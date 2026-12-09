@@ -524,7 +524,7 @@ class UserBrowserSweeperTest {
 
     private BrowserScreens screens() {
         return new BrowserScreens(
-            new FakeCdp(), new FakeCdp(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2));
+            new FakeCdp(), new FakeCdp(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), new BrowserCurrentScreen(new FakeCdp(), new FakeCdp()));
     }
 
 
@@ -537,7 +537,7 @@ class UserBrowserSweeperTest {
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
             Clock.systemUTC(),
             new BrowserScreens(
-                new FakeCdp(), new FakeCdp(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2)));
+                new FakeCdp(), new FakeCdp(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), new BrowserCurrentScreen(new FakeCdp(), new FakeCdp())));
     }
 
 

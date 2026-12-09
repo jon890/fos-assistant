@@ -142,7 +142,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("탭의 렌더러가 죽어 조작이나 누르기를 마치지 못하면 tab_crashed 로 새 탭에서 다시 열라고 안내한다")
+    @DisplayName("화면이 멈춰 조작이나 누르기를 마치지 못하면 tab_crashed 로 주소를 다시 열라고 안내한다")
     void crashedTabIsReportedForActAndClick() {
         RuntimeException crashed = new IllegalStateException("page act failed",
             new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Runtime.evaluate")));
@@ -153,7 +153,7 @@ class McpBrowserActGrantTest {
         String act = tools.act(caller, "T1", steps).toString();
         String click = tools.click(caller, "T1", "e1").toString();
 
-        assertThat(act).contains("tab_crashed", "browser_tab_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");
-        assertThat(click).contains("tab_crashed", "browser_tab_open", "있었다면 사라졌다").doesNotContain("\"unavailable\"");
+        assertThat(act).contains("tab_crashed", "browser_page_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");
+        assertThat(click).contains("tab_crashed", "browser_page_open", "있었다면 사라졌다").doesNotContain("\"unavailable\"");
     }
 }

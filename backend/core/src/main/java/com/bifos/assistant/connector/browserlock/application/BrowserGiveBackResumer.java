@@ -179,7 +179,8 @@ public class BrowserGiveBackResumer {
         key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
         HandoffCloseView closed = buttons.closeForGiveBack(user, card);
         if (closed.result() == HandoffCloseResult.CONTINUE) {
-            String text = doneText(closed.siteName(), card.handoff().need());
+            String text = doneText(closed.siteName(), card.handoff().need())
+                + turns.resumeNote(user.id(), card.handoff().at()).map(note -> " " + note).orElse("");
             sends.add(() -> send(user, card, text));
             return new Resumed(closed, key);
         }

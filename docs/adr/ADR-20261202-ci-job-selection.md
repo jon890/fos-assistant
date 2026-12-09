@@ -5,6 +5,7 @@
 - Date: 2026-12-02
 - 개정 2026-12-04: 느린 검사(브라우저 shard, E2E)를 PR 과 main push 에서 빼고 main 에서 6시간마다 도는 정기 실행으로 옮긴다. PR 이 경로 규칙으로 라벨 없이 느린 검사를 돌리던 규칙(경로 삭제, 모델 지시문, Hermes toolset 목록)을 없애고 `검사:전체` 라벨만 남긴다. "실행 종류", "브라우저와 E2E 를 언제 돌리는지", "결과" 가 바뀐다(사용자 결정 2026-12-04).
 - 개정 2026-12-04: main push 는 판정 job 을 돌리지 않는다. 브랜치 보호가 읽지 않는 이름인데, job 6개가 동시 job 한도에 밀려 runner 를 1\~3분씩 기다려 이 실행을 기다리는 이미지 게시가 늦었다. "판정 job", "실행 종류", 표의 main push 줄이 바뀐다.
+- 개정 2026-12-09: 백엔드 단위 검사 상한을 30분으로 올리고, core 와 app 을 갈래로 나눠 나란히 돌린다. 필수 검사 이름 `backend` 는 그대로다. 측정은 아래 "백엔드 단위 검사 시간" 이 갖는다.
 - **현재 규칙의 원본**: 경로 규칙과 판정은 `scripts/ci/ci-paths.mjs`, 필수 검사별 입력과 판정은 `scripts/ci/ci-required.ts`, job 구성은 `.github/workflows/ci.yml`, 머지 직전 판정은 `scripts/pr/merge-ready.mjs` 가 갖는다. 규칙의 대표 경우는 `scripts/ci/ci-paths.test.ts` 가 확인한다
 - **결정**: PR 의 바뀐 경로로 job 마다 돌릴지를 고른다. 필수 검사의 이름은 그대로 두고, 판정 job 이 돌려야 했던 job 은 `success` 만, 건너뛰기로 한 job 은 `skipped` 만 통과로 본다. 규칙은 보수적으로 두어 모르면 전체를 돌린다. 정기 실행(6시간마다)과 수동 실행은 전체를, main push 는 가벼운 검사만 돌리고 판정 job 은 돌리지 않는다. PR 은 `검사:전체` 라벨이 없으면 브라우저와 E2E 를 건너뛴다. merge queue 와 auto-merge 대신 `merge-ready.mjs` 의 판정으로 머지한다
 - **옮겨 온 곳**: [ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록, 측정은 원본에 남는다
@@ -41,6 +42,14 @@ PR 과 main push 는 빠른 검사만 돌아 약 10분 안에 끝내는 것을 �
 - 화면(`web/`)이나 화면이 부르는 API 를 바꾼 PR 은 PR 을 열기 전에 관련 브라우저 테스트 파일을 로컬에서 데스크톱과 모바일로 돌리고 결과를 PR 본문에 적는다. 정기 실행의 실패 이슈는 보이는 대로 바로 고친다(사용자 결정 2026-12-04). 절차는 AGENTS.md 의 "로컬 검사와 PR" 이 갖는다.
 - 웹 빌드와 Control Plane 이 필요 없는 브라우저 spec(`page.setContent` 만 쓰는 것)은 PR 에서도 라벨 없이 따로 돈다(2026-12-01). 몇 초면 끝나고, 그 spec 을 고친 PR 에서도 돌지 않던 빈틈을 막는다. 목록은 `web/test/browser/playwright.pure.config.ts` 의 `PURE_SPECS` 가 갖는다. 필수 검사로 더하지 않았고, 실패하면 `merge-ready.mjs` 가 머지를 막는다.
 - 정기 실행과 수동 실행에서 브라우저나 E2E 가 실패하면 `브라우저 실패`, `E2E 실패` 라벨의 이슈로 남긴다. 상주 루프와 사람은 이 라벨로 찾는다. 루프가 보는 main push 실행에는 느린 검사가 없어서다. 같은 실패의 반복은 열린 이슈에 재발 댓글로 모은다. 이슈는 공개되므로 주소, 경로, 인증값을 지운 뒤 남긴다.
+
+### 백엔드 단위 검사 시간
+
+2026-12-09 에 PR 의 `backend-unit` 성공 실행은 12.6분에서 20.0분까지 나왔고, 가장 긴 실행 [48292328461](https://github.com/jon890/fos-assistant/actions/runs/48292328461) 은 상한 20분과 같았다. 그 가운데 Gradle `test` 가 19.2분이었다. `backend-mysql` 은 4.4분에서 7.0분이었다. 같은 날 main push 는 경로 판정으로 이 job 을 건너뛴 것이 많아, main 에서 실제로 돈 시간은 전날 정기 실행으로 봤다. 정기 실행 [48144228958](https://github.com/jon890/fos-assistant/actions/runs/48144228958) 은 14.2분, [47975757290](https://github.com/jon890/fos-assistant/actions/runs/47975757290) 은 11.8분이었다.
+
+실행 48292328461 의 JUnit 보고서 합은 core 13.2분, app 17.5분이다. 이 합은 JVM 둘이 겹쳐 돌아 실제로 걸린 시간보다 길다. admin 모듈에는 단위 테스트가 없다.
+
+단위 검사는 `backend-unit-core`(`:core:test`)와 `backend-unit-app`(`:app:test`, `:admin:test`)로 나눠 한 job 의 matrix 에서 나란히 돈다. 필수 검사 이름 `backend` 와 브랜치 보호는 바꾸지 않는다. 갈래 상한은 30분이다. 나눔으로 동시 job 이 하나 늘지만, 이 검사가 PR 에서 가장 길어 그 비용을 받아들인다. 합성 loopback 이미지 준비는 app 갈래만 하고, 링크 경쟁 재현은 core 갈래만 한다. Gradle 캐시는 main 의 app 갈래만 저장한다. app 이 core 를 컴파일하므로 의존 범위가 더 넓다.
 
 ### 대안 기각
 

@@ -224,10 +224,14 @@ test("fos-ctx 가 등록하는 도구와 MCP 도구 찾기 중계는 한국어 �
 
 /**
  * 문장 표에 있지만 지금 등록하는 곳이 없는 이름이다. 지난 대화의 작업 과정이 이 이름으로 남아 있다.
+ * - 브라우저 탭 목록, 열기, 닫기: 현재 화면 도구로 바꾸기 전에 남은 대화 기록의 이름이다.
  * - `memory_link`: 기억 잇기 도구. 대체 제안으로 바뀌며 등록에서 빠졌다
  * - `task_*`: #818 이 Control Plane MCP 에 등록한다. 머지 전에 먼저 넣어 둔다
  */
 const UNREGISTERED_LABELS = new Set([
+  "browser_tabs",
+  "browser_tab_open",
+  "browser_tab_close",
   "memory_link",
   "task_list",
   "task_create",

@@ -4,8 +4,9 @@
  * <p>도는 줄과 끝난 줄의 말이 다르다. 표에 없는 도구와 이름이 없는 도구는 일반 문장으로 보인다.
  * 플러그인 도구는 Control Plane 이 붙여 보낸 서비스 이름과 도구 제목(`connector`)으로 「서비스 이름 · 도구 제목」 이다.
  * `agent_delegate` 는 Control Plane 이 맡김 대상에서 정한 에이전트 이름이 있으면 「이름에게 맡기고 있어요」 다. 모델이 준 인자는 쓰지 않는다.
- * 이 파일은 같은 폴더의 문장 표(`tool-label-table.ts`)만 부른다. 단위 테스트가 `node --test` 로 직접 불러서다.
+ * 이 파일은 같은 폴더의 문장 표(`tool-label-table.ts`)와 브라우저 도구 목록(`browser-tool-names.ts`)만 부른다. 단위 테스트가 `node --test` 로 직접 불러서다.
  */
+import { BROWSER_TOOLS } from "./browser-tool-names.ts";
 import { LABELS, type Label } from "./tool-label-table.ts";
 
 /** 플러그인 도구의 서비스 이름과 도구 제목이다. Control Plane 이 플러그인 선언에서 찾아 붙인다. */
@@ -59,20 +60,6 @@ export function toolLabel(
         : UNKNOWN;
   return running ? label.running : label.done;
 }
-
-/** 「내 브라우저」 도구다. Control Plane 이 이 도구의 `detail` 에 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」). */
-const BROWSER_TOOLS: readonly string[] = [
-  "browser_tabs",
-  "browser_page_read",
-  "browser_page_screenshot",
-  "browser_tab_close",
-  "browser_tab_open",
-  "browser_page_act",
-  "browser_page_click",
-  "service_connect",
-  "browser_turn_wait",
-  "browser_login_needed",
-];
 
 /** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문, 브라우저 도구의 사이트 이름만 사람 말이다. */
 export function isReadableDetail(toolName: string | null): boolean {

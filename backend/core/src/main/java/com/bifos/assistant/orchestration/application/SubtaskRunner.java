@@ -251,10 +251,8 @@ public class SubtaskRunner {
                 : GRANDCHILD_FAILED.formatted(name));
         }
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
-        if (!input.isBlank()) {
-            return input;
-        }
-        return browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK;
+        String resume = input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
+        return browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume);
     }
 
 

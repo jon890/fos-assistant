@@ -126,7 +126,10 @@ public class BrowserOwnership {
 
     /** 사람 차지 동안 원격 화면에 입력했다. 로그인 카드의 10분을 이어 센다. */
     public void humanInput(Long userId) {
-        charge.humanInput(userId);
+        if (owner(userId) == BrowserOwner.HUMAN) {
+            charge.humanInput(userId);
+        }
+        turns.humanInput(userId);
     }
 
 

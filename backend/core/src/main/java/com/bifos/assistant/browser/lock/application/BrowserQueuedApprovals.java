@@ -91,14 +91,16 @@ public class BrowserQueuedApprovals {
             waiting.put(slot, entry);
         }
         boolean human = turns.humanNow(userId);
+        Optional<String> origin = turns.approvalOrigin(userId, key);
         BrowserTurnAnswer answer = turns.change(userId, line -> {
+            origin.ifPresent(owner -> line.approvalOrigins.put(key, owner));
             line.touch(key);
             line.gaveUp.remove(key);
             BrowserTurnAnswer peeked = line.peekApproval(key, human, turns.now());
             if (peeked.granted()) {
                 line.holder.used = true;
             }
-            return peeked;
+            return turns.countHeld(line, key, peeked);
         });
         synchronized (running) {
             if (!answer.granted() || !waiting.remove(slot, entry)) {
@@ -107,6 +109,7 @@ public class BrowserQueuedApprovals {
             running.add(slot);
         }
         try {
+            turns.approvalGranted(userId, key);
             return Optional.of(run.get());
         } finally {
             if (!handed.remove(slot)) {
@@ -240,7 +243,7 @@ public class BrowserQueuedApprovals {
         Instant limit = clock.instant().minus(properties.current().giveUpAfter());
         for (Map.Entry<Slot, Waiting> found : List.copyOf(waiting.entrySet())) {
             Slot slot = found.getKey();
-            if (found.getValue().at().isAfter(limit) || !waiting.remove(slot, found.getValue())) {
+            if ((found.getValue().at().isAfter(limit) && !seats.gaveUp(slot.userId(), slot.key())) || !waiting.remove(slot, found.getValue())) {
                 continue;
             }
             seats.giveUp(slot.userId(), slot.key());
@@ -279,6 +282,7 @@ public class BrowserQueuedApprovals {
                 }
                 return;
             }
+            turns.approvalGranted(slot.userId(), slot.key());
             entry.run().run();
         } catch (RuntimeException ex) {
             log.warn("브라우저 차례가 온 승인의 실행이 실패했다 kind={}", ex.getClass().getSimpleName());
@@ -292,20 +296,36 @@ public class BrowserQueuedApprovals {
 
     /** 실행이 끝났다. 쥔 차례를 놓고 줄에서 뺀다. */
     private void finish(Slot slot) {
-        synchronized (running) {
-            running.remove(slot);
-        }
-        turns.change(slot.userId(), line -> {
+        boolean cleanup = turns.change(slot.userId(), line -> {
+            boolean owned = line.holds(slot.key()) || line.reserved.containsKey(slot.key());
             if (line.holds(slot.key())) {
                 line.holder = null;
+            }
+            String origin = line.approvalOrigins.remove(slot.key());
+            if (origin != null && line.reserved.containsKey(origin)) {
+                line.resuming.put(origin, clock.instant());
             }
             line.approvals.remove(slot.key());
             // 실행 중에 사람이 가져가 맡아 둔 자리로 갔다가 끝났으면 그 자리와 이어 가기 표시도 지운다. 남기면 돌려줄 때 끝난 열쇠가 다시 차례를 받는다
             line.reserved.remove(slot.key());
             line.resuming.remove(slot.key());
             line.forget(slot.key());
-            return null;
+            if (owned && line.holder == null && line.reserved.isEmpty()) {
+                line.cleanupPending = true;
+                return true;
+            }
+            return false;
         });
+        synchronized (running) {
+            running.remove(slot);
+        }
+        if (cleanup) {
+            try {
+                turns.refresh(slot.userId());
+            } catch (RuntimeException ex) {
+                log.warn("승인이 끝난 뒤 브라우저 창 정리에 실패했다 kind={}", ex.getClass().getSimpleName());
+            }
+        }
     }
 
 

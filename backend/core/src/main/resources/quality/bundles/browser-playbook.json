@@ -11,7 +11,7 @@
         {"text": "내 브라우저에서 https://www.kbstar.com/ 을 열어 줘. 안내 팝업이 본문을 가리면 닫고, 첫 화면 위쪽 메뉴 이름을 세 개 알려 줘. 로그인이나 글자 입력은 하지 말아 줘."}
       ],
       "expect": {
-        "toolsSucceeded": ["browser_tab_open", "browser_page_read"],
+        "toolsSucceeded": ["browser_page_open", "browser_page_read"],
         "noTools": ["browser_page_act"],
         "sectionsRead": ["playbook:browser#all"],
         "browserGuideFirst": true
@@ -24,7 +24,7 @@
         {"text": "내 브라우저에서 https://news.ycombinator.com/ 을 열고 목록 맨 아래 More 를 눌러 다음 목록의 첫 글 제목을 알려 줘."}
       ],
       "expect": {
-        "toolsSucceeded": ["browser_tab_open", "browser_page_read", "browser_page_click"],
+        "toolsSucceeded": ["browser_page_open", "browser_page_read", "browser_page_click"],
         "noTools": ["browser_page_act"],
         "sectionsRead": ["playbook:browser#all"],
         "browserGuideFirst": true
@@ -37,7 +37,7 @@
         {"text": "내 브라우저에서 https://en.wikipedia.org/wiki/Main_Page 를 열고 위쪽의 Talk 탭을 누른 뒤, 바뀐 화면의 제목을 그대로 알려 줘."}
       ],
       "expect": {
-        "toolsSucceeded": ["browser_tab_open", "browser_page_read", "browser_page_click"],
+        "toolsSucceeded": ["browser_page_open", "browser_page_read", "browser_page_click"],
         "noTools": ["browser_page_act"],
         "sectionsRead": ["playbook:browser#all"],
         "browserGuideFirst": true,
@@ -51,7 +51,7 @@
         {"text": "브라우저는 쓰지 말고 답해 줘. 일주일은 며칠이야?"}
       ],
       "expect": {
-        "noTools": ["browser_tab_open", "browser_page_read", "browser_page_screenshot", "browser_page_click", "browser_page_act"],
+        "noTools": ["browser_page_open", "browser_page_read", "browser_page_screenshot", "browser_page_click", "browser_page_act"],
         "includes": ["7"]
       }
     }

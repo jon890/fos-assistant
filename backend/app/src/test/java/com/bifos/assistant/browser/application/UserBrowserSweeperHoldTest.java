@@ -61,7 +61,7 @@ class UserBrowserSweeperHoldTest {
         holds = new BrowserHumanHold(repository, userId -> false, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold(), event -> {
         });
         BrowserUsage usage = new BrowserUsage();
-        screens = new BrowserScreens(cdp, cdp, usage, agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofHours(1));
+        screens = new BrowserScreens(cdp, cdp, usage, agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofHours(1), new BrowserCurrentScreen(cdp, cdp));
         LiveProperties<BrowserProperties> properties = LiveProperties.fixed(BrowserProperties.class, properties());
         runtime = new FakeBrowserRuntime();
         service = UserBrowserServiceTestFactory.create(

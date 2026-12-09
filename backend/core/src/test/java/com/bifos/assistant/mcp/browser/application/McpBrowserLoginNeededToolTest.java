@@ -66,19 +66,19 @@ class McpBrowserLoginNeededToolTest {
         when(caller.context()).thenReturn(mock(McpCallContext.class));
         when(control.status(OWNER)).thenReturn(AgentControlStatus.ALLOWED);
         when(access.turn(caller)).thenReturn(Optional.empty());
-        when(tabs.list(eq(7L), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "로그인", "https://www.linkedin.com/login"))));
+        var page = new CdpTarget("T1", "로그인", "https://www.linkedin.com/login");
+        when(tabs.current(7L)).thenReturn(Optional.of(page));
+        when(tabs.list(eq(7L), any())).thenReturn(new BrowserTabs(true, List.of(page)));
         when(requests.existing(any(), anyLong(), anyString())).thenReturn(Optional.empty());
     }
 
 
     @Test
-    @DisplayName("인자는 tab_id 하나만 받고, 다른 키나 빈 값이나 너무 긴 번호는 인자 오류다")
-    void parsesArguments() {
-        assertThat(McpBrowserLoginNeededTool.tabOf(JSON.readTree("{\"tab_id\":\" T1 \"}"))).contains("T1");
-        assertThat(McpBrowserLoginNeededTool.tabOf(JSON.readTree("{\"tab_id\":\"T1\",\"password\":\"x\"}"))).isEmpty();
-        assertThat(McpBrowserLoginNeededTool.tabOf(JSON.readTree("{\"tab_id\":\"\"}"))).isEmpty();
-        assertThat(McpBrowserLoginNeededTool.tabOf(JSON.readTree("{\"tab_id\":\"" + "a".repeat(65) + "\"}"))).isEmpty();
-        assertThat(McpBrowserLoginNeededTool.tabOf(JSON.readTree("{}"))).isEmpty();
+    @DisplayName("로그인 도구는 현재 화면을 쓰므로 인자를 받지 않는다")
+    void emptyArguments() {
+        var schema = JSON.valueToTree(tool.definition()).path("inputSchema");
+        assertThat(schema.path("properties").isEmpty()).isTrue();
+        assertThat(schema.path("additionalProperties").booleanValue()).isFalse();
     }
 
 
@@ -88,7 +88,7 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        Map<String, Object> result = tool.notify(caller, "T1");
+        Map<String, Object> result = tool.notify(caller);
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(text(result)).contains("login_required", "로그인 카드", "근거", "linkedin.com");
@@ -103,7 +103,7 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(verdict));
         when(requests.requestLogin(OWNER, 31L, "T1")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(text(tool.notify(caller, "T1"))).contains("login_required");
+        assertThat(text(tool.notify(caller))).contains("login_required");
         verify(requests).requestLogin(OWNER, 31L, "T1");
     }
 
@@ -113,7 +113,7 @@ class McpBrowserLoginNeededToolTest {
     void notLoginWritesNothing() {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.NOT_LOGIN));
 
-        Map<String, Object> result = tool.notify(caller, "T1");
+        Map<String, Object> result = tool.notify(caller);
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(text(result)).contains("not_login");
@@ -125,10 +125,10 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("같은 실행과 탭으로 띄운 카드가 있으면 탭 목록과 판단 없이 그 카드를 가리키고, 닫혔으면 사용자에게 알리라는 실패다")
     void existingCardSkipsJudge() {
         when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(BrowserLoginRequests.REQUESTED));
-        assertThat(text(tool.notify(caller, "T1"))).contains("login_required", "로그인 카드");
+        assertThat(text(tool.notify(caller))).contains("login_required", "로그인 카드");
 
         when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(BrowserLoginRequests.CLOSED));
-        Map<String, Object> closed = tool.notify(caller, "T1");
+        Map<String, Object> closed = tool.notify(caller);
         assertThat(closed.get("isError")).isEqualTo(true);
         assertThat(text(closed)).contains("이미 닫혔다", "내 브라우저");
 
@@ -143,8 +143,8 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1")).thenReturn(BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED);
 
-        assertThat(text(tool.notify(caller, "T1"))).contains("relogged", "다시 읽고");
-        assertThat(text(tool.notify(caller, "T1"))).contains("refreshed", "다시 읽어");
+        assertThat(text(tool.notify(caller))).contains("relogged", "다시 읽고");
+        assertThat(text(tool.notify(caller))).contains("refreshed", "다시 읽어");
     }
 
 
@@ -154,7 +154,7 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1")).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(text(tool.notify(caller, "T1"))).contains("login_required");
+        assertThat(text(tool.notify(caller))).contains("login_required");
         verify(requests, times(2)).requestLogin(OWNER, 31L, "T1");
     }
 
@@ -162,16 +162,18 @@ class McpBrowserLoginNeededToolTest {
     @Test
     @DisplayName("목록에 없는 탭, https 가 아닌 화면, 막은 사이트, 대화 없는 실행은 카드를 청하지 않는다")
     void boundaryRefusals() {
-        assertThat(text(tool.notify(caller, "OTHER"))).contains("unknown_tab");
+        var other = new CdpTarget("OTHER", "다른 화면", "https://example.com/");
+        when(tabs.current(7L)).thenReturn(Optional.of(other), Optional.of(new CdpTarget("T1", "로그인", "https://www.linkedin.com/login")));
+        assertThat(text(tool.notify(caller))).contains("page_changed");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_HTTPS, "http://old.example.com/", false, "example.com"));
-        assertThat(text(tool.notify(caller, "T1"))).contains("not_https");
+        assertThat(text(tool.notify(caller))).contains("not_https");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
-        assertThat(text(tool.notify(caller, "T1"))).contains("blocked_site");
+        assertThat(text(tool.notify(caller))).contains("blocked_site");
 
         when(origin.conversationId()).thenReturn(null);
-        assertThat(text(tool.notify(caller, "T1"))).contains("no_conversation");
+        assertThat(text(tool.notify(caller))).contains("no_conversation");
 
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), eq("OTHER"), anyBoolean());
         verify(requests, never()).requestLogin(any(), anyLong(), anyString());

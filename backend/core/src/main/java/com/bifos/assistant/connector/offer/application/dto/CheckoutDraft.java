@@ -17,53 +17,58 @@ import tools.jackson.databind.json.JsonMapper;
 /** 사용자 데이터 key 로만 읽는 주문서 준비와 카드 개정이다. */
 public record CheckoutDraft(long executionId, long rootId, long connectionId, String bindingUpdatedAt, String connectionUpdatedAt,
     String startedAt, String productTab, String productDocument, List<String> checkoutPages, List<String> avoidLabels,
-    long revision, Sheet sheet, boolean ended, Long handoffId) {
+    long revision, Sheet sheet, boolean ended, Long handoffId, Instant observedAt) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    public Instant screenObservedAt() {
+        return observedAt == null ? Instant.parse(startedAt) : observedAt;
+    }
+
 
     public Instant expiry() {
         return Instant.parse(startedAt).plusSeconds(1800);
     }
 
 
-    public CheckoutDraft navigated(String tab, String document) {
+    public CheckoutDraft navigated(String tab, String document, Instant readAt) {
         if (!PurchasePaymentEvidence.token(tab, 128) || !PurchasePaymentEvidence.token(document, 128)) {
             throw new IllegalArgumentException("invalid product tab");
         }
-        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, tab, document, checkoutPages, avoidLabels, revision, sheet, ended, null);
+        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, tab, document, checkoutPages, avoidLabels, revision, sheet, ended, null, readAt);
     }
 
 
-    public CheckoutDraft ready(Sheet observed) {
+    public CheckoutDraft ready(Sheet observed, Instant readAt) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision + 1, observed, false, null);
+            checkoutPages, avoidLabels, revision + 1, observed, false, null, readAt);
     }
 
 
     public CheckoutDraft end() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, true, null);
+            checkoutPages, avoidLabels, revision, sheet, true, null, observedAt);
     }
 
 
     /** 다시 찾기로 끝낸다. 열린 준비 넘기기를 사건 수신기가 닫을 수 있게 그 번호를 남긴다. */
     public CheckoutDraft endForRetry() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, true, handoffId);
+            checkoutPages, avoidLabels, revision, sheet, true, handoffId, observedAt);
     }
 
 
     /** 막힌 준비를 처음부터 다시 한다. 시작 시각과 개정은 그대로라 같은 준비 권한(같은 30분)을 쓴다. */
     public CheckoutDraft restart() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, null, null, checkoutPages,
-            avoidLabels, revision, null, false, null);
+            avoidLabels, revision, null, false, null, null);
     }
 
 
     public CheckoutDraft handoff(Long id) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, ended, id);
+            checkoutPages, avoidLabels, revision, sheet, ended, id, observedAt);
     }
 
 

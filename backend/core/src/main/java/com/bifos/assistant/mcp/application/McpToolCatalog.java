@@ -73,14 +73,12 @@ public class McpToolCatalog {
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
         Map.entry("connector_attach", "Show an approval card to attach a connected service via a new specialist agent."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
-        Map.entry("browser_tabs", "List the open tabs in the user browser."),
-        Map.entry("browser_page_read", "Read the visible text and clickable elements of a browser tab page."),
-        Map.entry("browser_page_screenshot", "Take a screenshot of the visible area of a browser tab page."),
-        Map.entry("browser_tab_open", "Open a new browser tab at a URL."),
-        Map.entry("browser_tab_close", "Close browser tabs by their tab id."),
+        Map.entry("browser_page_read", "Read the visible text and clickable elements of the current browser page."),
+        Map.entry("browser_page_screenshot", "Take a screenshot of the visible area of the current browser page."),
+        Map.entry("browser_page_open", "Navigate the current browser screen to a URL."),
         Map.entry("browser_page_click", "Click one element marked free to click in a browser page read result."),
         Map.entry("browser_page_act", "Act on a browser page with a batch of click, type, and select steps."),
-        Map.entry("browser_login_needed", "Report a login screen in a browser tab so the server can log in or ask the user."),
+        Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."));
 

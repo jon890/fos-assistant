@@ -847,6 +847,17 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("화면이 넘어가면 이전 구매 카드의 주문서 조작 허락이 사라진다")
+    void purchaseGrantEndsAtScreenPass() {
+        var scope = new BrowserTabScope(startAgentWait(), null);
+        assertThat(grants.find(user.id(), scope, TAB)).isPresent();
+        clock.set(clock.instant().plusSeconds(1));
+        jdbc.update("update user_browser set screen_passed_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
+        assertThat(grants.find(user.id(), scope, TAB)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("비서를 기다리는 수명이 지나면 구매 탭 허락이 끝난다")
     void grantEndsWithLifetime() {
         Long conversation = startAgentWait();
