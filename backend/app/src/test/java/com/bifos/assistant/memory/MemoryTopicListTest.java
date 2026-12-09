@@ -29,8 +29,10 @@ import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.presentation.MemoryController;
-import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
-import com.bifos.assistant.memory.presentation.MemoryDtos.RevisionView;
+import com.bifos.assistant.shared.contract.memory.MemoryListKind;
+import com.bifos.assistant.shared.contract.memory.MemoryListState;
+import com.bifos.assistant.shared.contract.memory.MemoryView;
+import com.bifos.assistant.shared.contract.memory.RevisionView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -133,9 +135,9 @@ class MemoryTopicListTest {
 
         assertThat(List.of(fact, plan, group, always, document))
             .extracting(id -> viewOf(id).kind())
-            .containsExactly("TOPIC", "TOPIC", "GROUP", "ALWAYS", "DOCUMENT");
+            .containsExactly(MemoryListKind.TOPIC, MemoryListKind.TOPIC, MemoryListKind.GROUP, MemoryListKind.ALWAYS, MemoryListKind.DOCUMENT);
         MemoryView factView = viewOf(fact);
-        assertThat(factView.state()).isEqualTo("ACTIVE");
+        assertThat(factView.state()).isEqualTo(MemoryListState.ACTIVE);
         assertThat(factView.key()).isEqualTo("memory-" + fact);
         assertThat(factView.summary()).isEqualTo("매운 것 못 먹음");
         assertThat(factView.merge()).isNull();
@@ -185,13 +187,13 @@ class MemoryTopicListTest {
 
         MemoryView archived = controller.archive(fact);
 
-        assertThat(archived.state()).isEqualTo("ARCHIVED");
+        assertThat(archived.state()).isEqualTo(MemoryListState.ARCHIVED);
         assertThat(archived.summary()).isEqualTo("저녁 걷기");
         assertThat(Objects.toString(assembler.assembleForOwner(DAD).instructions(), "")).doesNotContain("저녁 걷기");
 
         MemoryView restored = controller.restore(fact);
 
-        assertThat(restored.state()).isEqualTo("ACTIVE");
+        assertThat(restored.state()).isEqualTo(MemoryListState.ACTIVE);
         assertThat(repository.findById(fact).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(assembler.assembleForOwner(DAD).instructions()).contains("- [" + fact + "] 운동: 저녁 걷기");
     }

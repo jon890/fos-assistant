@@ -12,15 +12,14 @@ import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
-import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateMemoryRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceRequest;
-import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UndoForgetByProvenanceRequest;
-import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
-import com.bifos.assistant.memory.presentation.MemoryDtos.RevisionView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateMemoryRequest;
+import com.bifos.assistant.shared.contract.memory.ForgetByProvenanceView;
+import com.bifos.assistant.shared.contract.memory.MemoryView;
+import com.bifos.assistant.shared.contract.memory.RevisionView;
 import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -76,7 +75,7 @@ public class MemoryController {
         Map<Long, UndoableMerge> byMerge = merges.undoableMergesOf(user, readable);
         Map<Long, MemoryProfileHold> byHold = executionReads.holdsOf(readable);
         return readable.stream()
-            .map(memory -> MemoryView.from(
+            .map(memory -> MemoryViews.memory(
                 memory,
                 omitted.contains(memory.id()),
                 bySource.get(memory.id()),
@@ -91,9 +90,9 @@ public class MemoryController {
     @PostMapping
     public MemoryView create(@Valid @RequestBody CreateMemoryRequest request) {
         CurrentUser user = currentUser.require();
-        return MemoryView.from(memories.create(
+        return MemoryViews.memory(memories.create(
             user,
-            request.scope(),
+            MemoryViews.scope(request.scope()),
             request.title(),
             request.content(),
             Boolean.TRUE.equals(request.alwaysInject())));
@@ -102,7 +101,7 @@ public class MemoryController {
 
     @PatchMapping("/{id}")
     public MemoryView update(@PathVariable Long id, @Valid @RequestBody UpdateMemoryRequest request) {
-        return MemoryView.from(memories.update(currentUser.require(), id, request.content(), request.alwaysInject()));
+        return MemoryViews.memory(memories.update(currentUser.require(), id, request.content(), request.alwaysInject()));
     }
 
 
@@ -111,7 +110,7 @@ public class MemoryController {
     public List<RevisionView> revisions(@PathVariable Long id) {
         return memories.revisionsOf(currentUser.require(), id).stream()
             .filter(revision -> !MemoryCollection.TASK_KNOWLEDGE.equals(revision.collection()))
-            .map(RevisionView::from)
+            .map(MemoryViews::revision)
             .toList();
     }
 
@@ -119,14 +118,14 @@ public class MemoryController {
     /** 주인의 개인 맥락 주제 문서를 보관한다. 제목, 요약, 본문과 출처 표시는 그대로다. */
     @PostMapping("/{id}/archive")
     public MemoryView archive(@PathVariable Long id) {
-        return MemoryView.from(archiving.archive(currentUser.require(), id));
+        return MemoryViews.memory(archiving.archive(currentUser.require(), id));
     }
 
 
     /** 보관한 주제 문서를 보관 전 꺼내는 방식으로 되살린다. */
     @PostMapping("/{id}/restore")
     public MemoryView restore(@PathVariable Long id) {
-        return MemoryView.from(archiving.restore(currentUser.require(), id));
+        return MemoryViews.memory(archiving.restore(currentUser.require(), id));
     }
 
 
@@ -136,20 +135,20 @@ public class MemoryController {
      */
     @PostMapping("/forget-by-provenance")
     public ForgetByProvenanceView forgetByProvenance(@Valid @RequestBody ForgetByProvenanceRequest request) {
-        return ForgetByProvenanceView.of(forgetting.forgetByProvenance(currentUser.require(), MemoryProvenance.Kind.valueOf(request.kind().name())));
+        return MemoryViews.forgotten(forgetting.forgetByProvenance(currentUser.require(), MemoryViews.kind(request.kind())));
     }
 
 
     /** 출처별 지우기로 지운 뒤 아직 되돌릴 수 있는 요청자의 줄이다. 화면을 다시 열어도 되돌리기 줄을 보이는 데 쓴다. */
     @GetMapping("/forget-by-provenance")
     public ForgetByProvenanceView undoableByProvenance() {
-        return ForgetByProvenanceView.of(forgetting.undoableByProvenance(currentUser.require()));
+        return MemoryViews.forgotten(forgetting.undoableByProvenance(currentUser.require()));
     }
 
 
     @PostMapping("/forget-by-provenance/undo")
     public ForgetByProvenanceView undoForgetByProvenance(@Valid @RequestBody UndoForgetByProvenanceRequest request) {
-        return ForgetByProvenanceView.of(forgetting.undoByProvenance(currentUser.require(), request.ids()));
+        return MemoryViews.forgotten(forgetting.undoByProvenance(currentUser.require(), request.ids()));
     }
 
 
