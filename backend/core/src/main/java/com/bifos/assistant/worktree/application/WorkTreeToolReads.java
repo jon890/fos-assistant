@@ -3,6 +3,7 @@ package com.bifos.assistant.worktree.application;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.artifact.application.MessageFileTexts;
 import com.bifos.assistant.shared.contract.common.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
 import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
@@ -149,9 +150,9 @@ public class WorkTreeToolReads implements WorkTreeReads {
             return notFound();
         }
         body.put("title", file.get().title());
-        body.put("type", file.get().type());
+        body.put("type", file.get().type().value());
         fileTexts.text(user.id(), file.get(), LINK_CHARS).ifPresentOrElse(text -> body.put("text", text),
-            () -> body.put("note", "IMAGE".equals(file.get().type()) ? "그림이라 제목만 준다." : "글로 읽을 수 없는 파일이라 제목만 준다."));
+            () -> body.put("note", file.get().type() == MessageFileType.IMAGE ? "그림이라 제목만 준다." : "글로 읽을 수 없는 파일이라 제목만 준다."));
         return WorkTreeToolResult.ok(body);
     }
 
