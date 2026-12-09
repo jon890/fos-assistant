@@ -59,13 +59,13 @@
 
 ### 한 번에 읽는 양
 
-Hermes v0.21.6 의 소스로 결과 크기를 재는 방식을 확인했다.
+Hermes 의 소스로 결과 크기를 재는 방식을 확인했다. 처음에 v0.21.6 으로 보고, 저장소가 고정한 v0.23.5(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)에서도 같은 동작임을 독립 verify 가 확인했다.
 
 | 항목 | 확인한 동작 | 소스 |
 | --- | --- | --- |
 | 재는 글 | MCP 결과의 글 블록을 이어 `json.dumps({"result": 글}, ensure_ascii=False)` 로 감싼 문자열의 길이(코드 포인트). Hermes 의 `<untrusted_tool_result>` 감싸기는 이 판정 뒤에 붙어 결과 하나의 기준에는 들지 않고 200,000자 합에만 수백 자를 더한다 | `tools/mcp_tool_handlers.py`, `agent/tool_dispatch_helpers.py` |
 | 한 결과의 기준 | 그 길이가 50,000자를 넘으면 앞 1,500자와 저장 경로로 바뀐다. 모델의 문맥 창이 작으면 `min(50,000, 문맥 창 × 4 × 0.15)` 로 더 작아진다 | `tools/tool_result_storage.py`, `tools/budget_config.py` |
-| 200,000자 합 | 한 번의 모델 응답이 부른 도구 묶음마다 잰다. 차례로 부른 이어 읽기끼리는 더하지 않는다 | `agent/tool_executor.py` 의 `_finalize_tool_batch` |
+| 200,000자 합 | 한 번의 모델 응답이 부른 도구 묶음마다 잰다. 차례로 부른 이어 읽기끼리는 더하지 않는다. 문맥 창이 작으면 `max(16,000, min(200,000, 문맥 창 × 4 × 0.30))` 로 줄어든다. 128K 토큰 모델이면 약 153,600자라 이어 읽기를 한 응답에서 함께 셋 넘게 부르면 닿는다. 도구 설명이 함께 부르지 말라고 적는 까닭이다 | `agent/tool_executor.py` 의 `_finalize_tool_batch` |
 
 지어낸 가계부 글 40,000자를 위 방식으로 잰 결과다(측정 2026-12-09).
 
@@ -76,7 +76,7 @@ Hermes v0.21.6 의 소스로 결과 크기를 재는 방식을 확인했다.
 | 한국어 문장 | 40,591 | 40,806 |
 | 따옴표만 40,000개(최악) | 80,117 | |
 
-메타 첫 줄과 바깥 글 표시, Hermes 의 감싸기를 더한 고정 몫은 390자 안팎이다.
+메타 첫 줄과 바깥 글 표시, Hermes 의 감싸기를 더한 고정 몫은 설명 길이에 따라 400자에서 수천 자다(설명은 500자까지). 그래서 메타를 먼저 재고 남은 몫으로 본문을 자른다.
 40,000자 고정이면 따옴표 CSV 가 한도에 거의 닿고, 따옴표와 줄바꿈이 많은 글은 넘는다. 그래서 두 상한을 함께 둔다.
 
 - 본문은 한 번에 **40,000자까지**(스펙 DECISION2)
@@ -126,7 +126,7 @@ sequenceDiagram
 
 - 본문은 호출마다 다시 푼다. 상한 25MiB 의 파일을 한 번 푸는 비용이고, 이어 읽기 사이에 파일을 지우면 다음 호출이 바로 `NOT_FOUND` 가 되도록 캐시를 두지 않는다
 - 한 번에 큰 파일 여럿이 메모리에 오르지 않게 읽기 전용 자리 두 개를 새로 두고, 10초 안에 자리가 나지 않으면 `UNAVAILABLE` 이다. 보관이 쓰는 자리(`ArtifactVaultService` 의 보관 자리)와 나누지 않는다. 같이 쓰면 읽기와 자동 보관이 서로 기다린다. 기다림은 넣기 도구와 같은 10초다
-- 25MiB 글 파일 하나를 풀면 바이트, 푼 문자열(UTF-16 이라 글자당 2바이트), HTML 이면 뽑은 글이 함께 올라 한 호출이 100MB 안팎을 잠깐 쓴다. 자리 두 개는 이 몫을 200MB 안쪽으로 묶는다
+- 25MiB 글 파일 하나를 풀면 바이트, 푼 문자열(UTF-16 이라 글자당 2바이트), HTML 이면 뽑은 글이 함께 오르고, CP949 풀기와 HTML 뽑기는 임시 버퍼를 하나 더 잡는다. 한 호출이 100MB 를 넘을 수 있다는 추정이고 측정하지 않았다. 구현 PR 이 25MiB CP949 CSV 한 건을 읽는 테스트와 그때의 힙 사용 측정을 남기고, 측정이 크면 자리 수를 줄인다
 - 형식은 본문을 풀기 전에 경로의 확장자로 본다. 지금 `ArtifactVaultService.read` 는 형식 표에 없는 경로를 없는 파일(`missing`)로 던지는데, 찾기는 그런 옛 행을 종류 `other` 로 보여 준다. `VaultFileTexts` 는 주인 확인 조회(뿌리 행 찾기)와 형식 판정을 나눠, 행이 있고 형식이 글이 아니거나 표에 없으면 본문을 풀지 않고 제목과 설명만 읽어 `UNSUPPORTED_FORMAT` 으로 돌려준다
 
 ### 쓸 수 있는 실행
@@ -136,7 +136,7 @@ sequenceDiagram
 | 요청자 혼자 쓰는 에이전트의 대화, 예약 작업 | 읽는다 | REQ4 |
 | 그 실행이 맡긴 실행, Hermes 하위 에이전트 | 그 실행의 에이전트로 같은 판정을 한다. 맡은 쪽이 요청자 혼자 쓰는 에이전트면 읽는다 | 스펙 DECISION3. 판정 기준은 `McpCaller.originExecution` 의 에이전트로 찾기와 같다 |
 | 그룹 공개 에이전트, 주인이 다른 에이전트, 에이전트 없는 실행 | `NOT_ALLOWED` | 스펙 DECISION6 |
-| 먼저 살펴보기 트리 | 읽는다. `CHECK_TREE_TOOLS` 에 넣는다 | 스펙 DECISION17 |
+| 먼저 살펴보기 트리 | 읽는다. `CHECK_TREE_TOOLS` 에 넣는다 | 스펙 DECISION17. 사람이 없는 실행에서 읽은 글이 밖으로 나가는 위험도 ADR 이 감수한다(사용자 2026-12-09) |
 | 비서 제안 트리, 하루 정리 트리, 프로필 처음 나누기 트리 | `McpController` 의 지금 거절 | 스펙 DECISION17 |
 
 판정은 호출마다 한다. 실행 도중 에이전트를 그룹에 공개하면 그 뒤 호출부터 거절된다.
@@ -156,7 +156,7 @@ sequenceDiagram
 
 ### "작업 폴더" 단락
 
-`ChatTurnRunner` 가 실행 입력의 파일 공간 단락 뒤에 넣는다. 단락을 만드는 일은 새 클래스(`chat.turn.application` 의 `WorkFolderNotice`)가 맡는다.
+`ChatTurnRunner` 가 `ArtifactService.agentPreamble` 이 만든 글의 끝(스킬 안내 단락 뒤)에 붙인다. 그 글은 한 문자열이라 안쪽에 끼우지 않는다. 단락을 만드는 일은 새 클래스(`chat.turn.application` 의 `WorkFolderNotice`)가 맡는다.
 넣는 turn 은 결과물 폴더 단락을 받는 모든 turn(사람의 질문, 다시 생성, 맡긴 결과 전달, 예약 작업, 먼저 살펴보기, 로그인 뒤 이어 가기)이다. 찾기와 읽기가 예약 작업과 먼저 살펴보기에서도 되므로(스펙 DECISION17) 작업 폴더 안내도 같은 범위로 둔다. 하루 정리와 프로필 처음 나누기, 비서 제안 트리는 도구 판정이 파일 쓰기와 셸 계열을 받지 않으니 넣지 않는다.
 `ArtifactService.agentPreamble` 은 대화의 결과물 폴더와 보관을 다루는 단락이라 에이전트의 주인을 보지 않는다. 그 메서드에 주인 판정을 넣지 않으려는 것이다.
 
@@ -188,7 +188,7 @@ sequenceDiagram
 | --- | --- |
 | REQ1, REQ2, REQ4, REQ6 | `/mcp` 를 서명한 호출로 부르는 통합 테스트(H2, `McpFileSpaceSearchToolTest` 와 같은 틀). 찾기로 받은 CSV 링크로 읽기, 서비스 주소가 붙은 링크, 지운 파일, 다른 사용자의 파일, 링크 꼴이 아닌 글, 글 형식마다의 글, 엑셀과 그림의 `UNSUPPORTED_FORMAT` 과 제목, 그룹 공개 에이전트와 그 에이전트에게 맡긴 실행의 `NOT_ALLOWED`, 요청자 혼자 쓰는 에이전트에게 맡긴 실행의 성공, 대화를 지운 파일과 작업 폴더에서 가져온 파일 |
 | REQ3 | 같은 통합 테스트로 긴 파일의 첫 결과, 잘린 표시, `total`, `next_offset` 으로 이어 읽어 앞뒤가 빈틈없이 붙는지. 크기 셈은 단위 테스트로 따옴표만 있는 글과 따옴표 CSV, 제어 문자, 닫는 표시가 든 글에서 결과를 잰 길이가 48,000자 이하인지 본다. 기대 길이는 Java 셈이 아니라 Python `json.dumps` 로 실제로 잰 값을 테스트 자료로 고정해, 셈 규칙이 Hermes 와 어긋나면 테스트가 깨지게 한다 |
-| REQ3(인코딩) | `VaultTextDecoding` 단위 테스트. BOM, UTF-8, CP949 CSV, 둘 다 아닌 바이트, 줄바꿈 맞추기와 제어 문자 지우기 |
+| REQ3(인코딩) | `VaultTextDecoding` 단위 테스트. BOM, UTF-8, CP949 CSV, 둘 다 아닌 바이트, 줄바꿈 맞추기와 제어 문자 지우기. 25MiB CP949 CSV 한 건을 읽는 테스트와 힙 사용 측정 |
 | REQ5 | 통합 테스트가 성공과 실패 결과의 `<external-data>` 감싸기를 본다. 읽기 도구를 부른 대화에서 `memory_remember` 의 바깥 글 출처 표시와 할 일 끝내기가 상태를 바꾸지 않는지는 지금 판정 테스트(`McpMemoryRememberToolTest`, 할 일 끝내기의 `McpFollowUpDirectToolTest`)에 이 도구 이름의 경우를 더한다 |
 | REQ7 | 가짜 Hermes 시나리오(`test/e2e/scenarios/` 의 새 파일). 가짜 Hermes 가 찾기를 부르고 받은 링크로 읽기를 불러 답에 CSV 의 값이 있는지 본다. `McpToolCatalogTest` 가 영어 요지와 목록 순서를, 설명 단위 테스트가 찾기와 읽기의 쓰임 문장을 본다. 모델이 실제로 이 순서를 고르는지는 품질 묶음 |
 | REQ8 | `ChatTurnRunner` 의 실행 입력을 받는 가짜 Hermes 통합 테스트. 파일 도구가 켜진 혼자 쓰는 에이전트, 셸만 켜진 에이전트, 둘 다 꺼진 에이전트, toolset 을 읽지 못한 turn, 그룹 공개 에이전트의 입력. 스펙의 "가짜 Hermes 시나리오에서 파일 도구로 그 파일을 읽는다" 는 가짜 Hermes 가 Hermes 의 파일 도구와 실행 공간을 돌리지 못해 그대로는 확인할 수 없다. 입력 단락 검사와 품질 묶음의 작업 폴더 문항으로 대신한다 |
@@ -201,7 +201,7 @@ sequenceDiagram
 
 | 문서 | 고칠 것 | 언제 |
 | --- | --- | --- |
-| [`connector-policy/flow.md`](../../connectors/connector-policy/flow.md) 의 "흐름 판정 표" | RF-23 줄. "내 파일" 글이 읽은 에이전트(맡은 에이전트 포함)의 셸, `web`, `browser` 로 가는 흐름을 통제 없음으로 감수한다 | 이 설계 PR |
+| [`connector-policy/flow.md`](../../connectors/connector-policy/flow.md) 의 "흐름 판정 표" | RF-23 줄과 표 머리 문장. "내 파일" 글이 읽은 실행(비서, 맡은 에이전트, 예약 작업, 먼저 살펴보기)의 셸, `web`, `browser` 로 가는 흐름을 통제 없음으로 감수한다 | 이 설계 PR |
 | [`ADR-20261209 / delegated-file-read`](../../../../backend/docs/adr/ADR-20261209-delegated-file-read.md) | 맡은 에이전트의 읽기를 막는 장치 없이 감수하는 까닭(스펙 DECISION12) | 이 설계 PR |
 | [`hermes/docs/contract/sandbox.md`](../../../../hermes/docs/contract/sandbox.md) 의 "큰 도구 결과의 저장" | 재는 글이 `{"result": ...}` 로 감싼 JSON 이라는 것, 200,000자 합이 한 응답의 도구 묶음마다라는 것, 문맥 창에 따라 기준이 작아진다는 것 | 이 설계 PR |
 | [`platform/mcp/flow.md`](../../platform/mcp/flow.md) | 도구 목록, 먼저 살펴보기가 받는 읽기 도구, 도구 절 | 구현 PR |
@@ -211,7 +211,7 @@ sequenceDiagram
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 맡은 에이전트의 읽기를 막지 않고 감수한다 | domain-policy | [ADR-20261209 / delegated-file-read](../../../../backend/docs/adr/ADR-20261209-delegated-file-read.md). 여러 기능의 반출 판단에 다시 쓰이고 기각한 대안이 있다 | 이 설계의 "쓸 수 있는 실행", 흐름 판정 표 RF-23 |
+| 맡은 에이전트와 사람이 없는 실행의 읽기를 막지 않고 감수한다 | domain-policy | [ADR-20261209 / delegated-file-read](../../../../backend/docs/adr/ADR-20261209-delegated-file-read.md). 여러 기능의 반출 판단에 다시 쓰이고 기각한 대안이 있다 | 이 설계의 "쓸 수 있는 실행", 흐름 판정 표 RF-23 |
 | 크기 셈과 상한 | architecture | 필요 없음. 값과 셈 규칙은 이 설계와 코드 상수가 갖고, Hermes 동작은 계약 문서가 갖는다 | 이 설계의 "한 번에 읽는 양" |
 
 | ID | 결정 | 답 | 누가 | 근거 |
