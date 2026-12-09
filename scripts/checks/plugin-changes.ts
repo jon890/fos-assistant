@@ -29,6 +29,8 @@ const VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_LINES = 10;
 const MAX_LINE_LENGTH = 300;
+// connector_release.py 의 _CONTROL_RE 와 같은 범위다. C1 제어 문자와 줄 구분 문자도 든다.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const ROOT_EXCLUDED = new Set(["README.md", "CHANGELOG.md", "ICON-SOURCE.md", ".gitignore"]);
 // 플러그인 root 의 docs/ 는 묶음 빌더(connectors/package.ts 의 DOCS_DIR)가 설치본에 넣지 않는다.
 const ROOT_EXCLUDED_DIR = "docs/";
@@ -63,9 +65,10 @@ export function fragmentLines(body: string): string[] {
   if (lines.length > MAX_LINES) throw new Error(`조각 본문은 ${MAX_LINES}줄 이하여야 한다`);
   for (const line of lines) {
     if (!line.startsWith("- ") || line.slice(2).trim() === "") throw new Error("조각의 줄은 모두 `- ` 로 시작하는 목록 줄이어야 한다");
-    if (line.length > MAX_LINE_LENGTH) throw new Error(`조각의 한 줄은 ${MAX_LINE_LENGTH}자 이하여야 한다`);
+    // 글자 수와 제어 문자는 대시보드 plugin 의 판독기(connector_release.py)와 같게 센다. `- ` 뒤 글을 코드 포인트로 센다.
+    if ([...line.slice(2)].length > MAX_LINE_LENGTH) throw new Error(`조각의 한 줄은 ${MAX_LINE_LENGTH}자 이하여야 한다`);
     // 제어 문자가 있으면 화면이 바뀐 점 절 전체를 비운다.
-    if (/[\u0000-\u001f\u007f]/.test(line)) throw new Error("조각에 제어 문자가 있다");
+    if (CONTROL.test(line)) throw new Error("조각에 제어 문자가 있다");
   }
   return lines;
 }

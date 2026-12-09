@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { applyFragments, bumpVersion, CHANGES_DIR, insertEntry, type Plugin, type Read } from "./plugin-changes.ts";
+import { applyFragments, bumpVersion, CHANGES_DIR, fragmentLines, insertEntry, type Plugin, type Read } from "./plugin-changes.ts";
 
 const SCRIPT = join(import.meta.dirname, "plugin-changes.ts");
 const MAIL: Plugin = { name: "mail", root: "connectors/mail", key: "mail" };
@@ -30,6 +30,12 @@ test("조각 자리는 묶음 빌더와 배포 이미지가 읽는 connectors/ �
   assert.equal(CHANGES_DIR.startsWith("connectors/"), false);
   const ignore = readFileSync(join(import.meta.dirname, "../../connectors/Dockerfile.dockerignore"), "utf8");
   assert.equal(ignore.split("\n").some((line) => line.startsWith("!") && CHANGES_DIR.startsWith(line.slice(1))), false);
+});
+
+test("조각 줄의 글자 수는 판독기처럼 `- ` 뒤 글을 코드 포인트로 세어 300자까지 받는다", () => {
+  assert.deepEqual(fragmentLines(`- ${"가".repeat(300)}\n`), [`- ${"가".repeat(300)}`]);
+  assert.deepEqual(fragmentLines(`- ${"😀".repeat(300)}\n`), [`- ${"😀".repeat(300)}`]);
+  assert.throws(() => fragmentLines(`- ${"가".repeat(301)}\n`), /300자 이하/);
 });
 
 test("등급마다 버전 자리를 하나 올리고 아래 자리는 0 으로 둔다", () => {

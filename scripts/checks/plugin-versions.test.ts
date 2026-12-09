@@ -171,7 +171,9 @@ for (const [name, path, text, message] of [
   ["목록 줄이 아닌 본문", MAIL_FRAGMENT, "고쳤어요\n", /`- ` 로 시작하는 목록 줄/],
   ["빈 본문", MAIL_FRAGMENT, "\n", /조각 본문이 비었다/],
   ["10줄을 넘는 본문", MAIL_FRAGMENT, "- 줄\n".repeat(11), /10줄 이하/],
-  ["300자를 넘는 줄", MAIL_FRAGMENT, `- ${"가".repeat(299)}\n`, /300자 이하/],
+  ["300자를 넘는 줄", MAIL_FRAGMENT, `- ${"가".repeat(301)}\n`, /300자 이하/],
+  ["C1 제어 문자가 든 줄", MAIL_FRAGMENT, "- 검색\u0085결과를 고쳤어요\n", /제어 문자/],
+  ["줄 구분 문자가 든 줄", MAIL_FRAGMENT, "- 검색\u2028결과를 고쳤어요\n", /제어 문자/],
 ] as const) {
   test(`조각 꼴 검사: ${name}이면 실패한다`, () => {
     withRepository(RECORDED, (repo) => {
