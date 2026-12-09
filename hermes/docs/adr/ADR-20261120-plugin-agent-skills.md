@@ -5,6 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security`, `operations`
 - **현재 규칙의 원본**: 스펙 [`docs/features/agent/agent-skill/spec.md`](../../../docs/features/agent/agent-skill/spec.md)(DECISION1~DECISION5, DECISION7, DECISION16, DECISION17), 설계 [`docs/features/agent/agent-skill/design.md`](../../../docs/features/agent/agent-skill/design.md), 계약 [`connectors/README.md`](../../../connectors/README.md) 의 "스킬"
+- [ADR-141](../../../connectors/career/docs/adr/archive/ADR-141-일반-에이전트가-읽는-스킬은-plugin-의-agent-skills-에-두고-따로-올린다.md) 의 "일반 에이전트가 읽는 스킬은 따로 올린다" 를 이 결정이 대체한다. 스킬은 붙이기로 설치한다.
 
 ### 결정
 

@@ -55,7 +55,7 @@ flowchart TD
 
 `connector_list` 가 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과 칸과 링크 규칙은 [설계](design.md) 의 "`connector_list`" 가 갖는다.
 
-목록에 없는 서비스("카카오 연동해 줘")는 없다고 끝내지 않는다. 공식 웹 주소를 확실히 알면 비서가 `browser_tab_open` 으로 "내 브라우저" 에 열고 `browser_page_read` 로 읽어 일을 이어 가고, 로그인 화면이면 대화에 로그인 카드가 뜬다. 주소를 모르면 묻고, 브라우저를 쓸 수 없으면 도구 결과의 까닭과 링크(없으면 `/connections`)를 알린다(스펙 REQ5, DECISION36, DECISION37).
+목록에 없는 서비스("카카오 연동해 줘")는 없다고 끝내지 않는다. 공식 웹 주소를 확실히 알면 비서가 `browser_page_open` 으로 "내 브라우저" 에 열고 `browser_page_read` 로 읽어 일을 이어 가고, 로그인 화면이면 대화에 로그인 카드가 뜬다. 주소를 모르면 묻고, 브라우저를 쓸 수 없으면 도구 결과의 까닭과 링크(없으면 `/connections`)를 알린다(스펙 REQ5, DECISION36, DECISION37).
 
 바뀔 예정: "구글 캘린더 연결해 줘" 에 연결 화면 링크를 붙이지 않고 대화에 연결 카드를 띄운다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ1, DECISION2, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 "PR2 연결 도구"). 아직 구현하지 않았다.
 

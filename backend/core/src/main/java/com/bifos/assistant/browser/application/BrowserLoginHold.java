@@ -1,7 +1,10 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.google.common.collect.MapMaker;
 import com.google.common.util.concurrent.Striped;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.lang.ref.Reference;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +35,8 @@ public class BrowserLoginHold {
 
     /** 사용자마다 잠금이 지키는 사이트다. 카드 둘이 같은 브라우저에서 겹칠 수 있다. */
     private final Map<Long, List<Predicate<String>>> holds = new ConcurrentHashMap<>();
+    /** 로그인 시작과 도구 호출 사이의 잠금이다. 호출이 끝난 사용자의 잠금은 회수할 수 있다. */
+    private final Map<Long, ReentrantReadWriteLock> screenLocks = new MapMaker().weakValues().makeMap();
     private final Striped<Lock> transitions = Striped.lazyWeakLock(64);
     /** 사용자마다 지키는 로그인 탭이다. */
     private final Map<Long, Set<String>> tabs = new ConcurrentHashMap<>();
@@ -49,6 +54,33 @@ public class BrowserLoginHold {
 
     /** 로그인 탭을 여는 동안 사이트를 확인하기 전에는 모든 사이트를 지킨다. */
     public BrowserUsageHandle hold(Long userId, Long browserId, Predicate<String> protects) {
+        var screen = screenLocks.computeIfAbsent(userId, ignored -> new ReentrantReadWriteLock(true));
+        Lock lock = screen.writeLock();
+        lock.lock();
+        try {
+            return exclusive(userId, () -> register(userId, browserId, protects));
+        } finally {
+            lock.unlock();
+            Reference.reachabilityFence(screen);
+        }
+    }
+
+
+    /** 화면 작업 동안 같은 사용자의 로그인 시작만 기다리게 한다. 사람의 가져오기는 계속 가능하다. */
+    public <T> T withScreen(Long userId, Supplier<T> action) {
+        var screen = screenLocks.computeIfAbsent(userId, ignored -> new ReentrantReadWriteLock(true));
+        Lock lock = screen.readLock();
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+            Reference.reachabilityFence(screen);
+        }
+    }
+
+
+    private BrowserUsageHandle register(Long userId, Long browserId, Predicate<String> protects) {
         // 더하기와 빼기를 같은 키의 맵 갱신 안에서 한다. 마지막 잠금을 놓으며 줄을 지우는 것과 새로 잡는 것이 엇갈려도 잠금이 남는다
         holds.compute(userId, (id, current) -> {
             List<Predicate<String>> next = current == null ? new CopyOnWriteArrayList<>() : current;

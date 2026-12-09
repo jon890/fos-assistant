@@ -3,6 +3,8 @@ package com.bifos.assistant.browser.config;
 import java.time.Duration;
 import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -33,6 +35,7 @@ import org.springframework.validation.annotation.Validated;
  * 비어 있으면 중계가 꺼진다
  * @param gatewaySecret 옛 서명 비밀. 32자 이상이다. 서버 비밀값 {@code browser_gateway} 가 없을 때 기동하며 한 번 가져오는 데만
  * 쓴다(ADR-20261120 / server-secret). 중계의 켜짐은 저장소의 값이 정한다
+ * @param attachedWindowMax 현재 화면과 함께 남겨 둘 딸린 창의 상한
  * @param serviceRestartWait 브라우저 서비스에 닿지 못했을 때 서비스가 다시 뜨기를 기다리는 시간. 비어 있으면 10초다
  */
 @Validated
@@ -57,7 +60,8 @@ public record BrowserProperties(
     Duration waitHoldTimeout,
     String gatewayBaseUrl,
     String gatewaySecret,
-    Duration serviceRestartWait) {
+    Duration serviceRestartWait,
+    @DefaultValue("4") int attachedWindowMax) {
 
 
     private static final String PREFIX = "assistant.browser.";
@@ -80,7 +84,9 @@ public record BrowserProperties(
      * <p>중계의 두 값은 비어 있으면 중계만 꺼지고 기동한다. 값이 있으면 모양을 확인하고, 메시지에 값을 싣지 않는다. 주소는 바인딩
      * 표식을 붙인 모양이 대시보드의 검사를 지나는지도 본다. 지나지 못하면 대시보드가 바인딩 설치를 거절한다.
      */
+    @ConstructorBinding
     public BrowserProperties {
+        requireAtLeastOne("attached-window-max", attachedWindowMax);
         requireAtLeastOne("max-running", maxRunning);
         requirePositive("idle-timeout", idleTimeout);
         requirePositive("start-timeout", startTimeout);
@@ -126,6 +132,15 @@ public record BrowserProperties(
                 throw new IllegalStateException(PREFIX + "cpu must be positive: " + cpu);
             }
         }
+    }
+
+
+    public BrowserProperties(boolean enabled, String proxyUrl, String image, String network, Integer cdpPort, String profileRoot,
+        String profileHostRoot, String profileMount, int memoryMb, Double cpu, Integer pidsLimit, Integer shmMb, int maxRunning,
+        Duration idleTimeout, Duration startTimeout, Duration screenTimeout, Duration waitHoldTimeout, String gatewayBaseUrl, String gatewaySecret,
+        Duration serviceRestartWait) {
+        this(enabled, proxyUrl, image, network, cdpPort, profileRoot, profileHostRoot, profileMount, memoryMb, cpu, pidsLimit, shmMb, maxRunning,
+            idleTimeout, startTimeout, screenTimeout, waitHoldTimeout, gatewayBaseUrl, gatewaySecret, serviceRestartWait, 4);
     }
 
 

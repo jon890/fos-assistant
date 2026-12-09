@@ -40,6 +40,7 @@ import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
+import { useFollowUpConfirms } from "./use-follow-up-confirms";
 import { withResultRoots } from "./result-todos";
 import { lineOfferSets, useProductOffers } from "./use-product-offers";
 import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
@@ -159,6 +160,16 @@ export function useConversationTodo({
     refreshKey: `${refreshKey}:${taskRefresh}`,
     shownAnswers: todoAnswers,
   });
+  // 할 일 끝내기 확인 카드는 모든 대화에서 읽고 그 답의 할 일 카드 뒤에 둔다(follow-up-confirm-card design 「화면」).
+  const confirms = useFollowUpConfirms({
+    conversationId,
+    refreshKey: `${refreshKey}:${taskRefresh}`,
+    shownAnswers: todoAnswers,
+  });
+  const todosFor = (executionId: number | null | undefined) => [
+    ...followUps.forAnswer(executionId),
+    ...confirms.forAnswer(executionId),
+  ];
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const places = useMemo(
     // 시간이 지난 카드도 끝나지 않은 일이라 답이 화면에 없으면 맨 아래에 그린다. 셈에는 들지 않는다.
@@ -312,7 +323,7 @@ export function useConversationTodo({
   /** 그 답 아래에 그릴 맡긴 일 카드다. */
   const tasksFor = answerTaskSlots({
     cards: tasks.cards,
-    followUpsFor: followUps.forAnswer,
+    followUpsFor: todosFor,
     approvalsFor: approvals.renderForAnswer,
     offersFor: offers.forAnswer,
     taskView,
@@ -359,6 +370,7 @@ export function useConversationTodo({
           deliveryRetrying,
         ),
         ...followUps.loose,
+        ...confirms.loose,
         ...offers.loose,
         approvals.view,
         tasks.elsewhere.length > 0 ? (
@@ -370,11 +382,11 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 결과 메시지 아래에 그릴 할 일 카드다 */
-    resultTodos: followUps.forAnswer,
+    resultTodos: todosFor,
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,

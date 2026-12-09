@@ -68,7 +68,7 @@ class BrowserPlaybookSeedTest {
         jdbc.update("update memory set revision = 2 where document_key = ?", editedKey);
         String editedContent = jdbc.queryForObject("select content from memory where document_key = ?", String.class, editedKey);
 
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142748").load().migrate();
 
         var common = jdbc.queryForMap("select content, revision from memory where document_key = ?",
             PlaybookFormat.documentKey(PlaybookFormat.COMMON, PlaybookFormat.MAIN));
@@ -105,7 +105,7 @@ class BrowserPlaybookSeedTest {
             return null;
         });
 
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142748").load().migrate();
 
         assertThat(jdbc.queryForList("select content from memory where document_key = ?", String.class,
             PlaybookFormat.documentKey(PlaybookFormat.COMMON, PlaybookFormat.MAIN))).isEqualTo(List.of(existing));
