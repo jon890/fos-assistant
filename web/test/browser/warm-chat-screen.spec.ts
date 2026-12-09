@@ -194,7 +194,10 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
   // 새 대화 화면에서는 위 막대 가운데가 비므로 메시지가 있는 대화로 만든다(assistant-presence 스펙 DECISION21).
   await answerOf(page, `위 막대 검사 ${testInfo.project.name}`);
   const shell = page.getByTestId("composer-shell");
-  await expect(shell).toHaveCSS("border-top-left-radius", "28px");
+  await expect(shell).toHaveCSS("border-top-left-radius", "18px");
+  await shell.getByRole("textbox", { name: "메시지" }).focus();
+  await expect(shell).toHaveCSS("outline-width", "2px");
+  await expect(shell).toHaveCSS("outline-offset", "2px");
   expect(await shell.evaluate((node) => getComputedStyle(node).boxShadow)).not.toBe("none");
 
   if (testInfo.project.name !== "mobile") {

@@ -340,7 +340,14 @@ test("올린 참고 파일의 위치를 templates 로 바꿔 저장한다", asyn
       mimeType: "text/plain",
       buffer: Buffer.from("양식"),
     });
-    await page.getByLabel("form.txt 위치").selectOption("templates");
+    const location = page.getByLabel("form.txt 위치");
+    const selectBox = (await location.boundingBox())!;
+    const arrowBox = (await location.locator("..").locator("svg").boundingBox())!;
+    expect(arrowBox.x, "화살표는 선택 상자 안에 있다").toBeGreaterThan(selectBox.x);
+    const rightGap = selectBox.x + selectBox.width - arrowBox.x - arrowBox.width;
+    expect(rightGap, "화살표가 오른쪽 테두리를 벗어나지 않는다").toBeGreaterThan(0);
+    expect(rightGap, "화살표는 선택 상자의 오른쪽 여백에 붙어 있다").toBeLessThan(arrowBox.width);
+    await location.selectOption("templates");
     await page.getByRole("button", { name: "저장", exact: true }).click();
 
     await expect(page).toHaveURL(new RegExp(`/agents/${PERSONA_AGENT_CODE}$`));

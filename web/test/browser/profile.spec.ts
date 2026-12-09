@@ -24,6 +24,27 @@ async function saveSection(page: Page, label: string) {
   await expect(section(page, label).getByRole("status")).toHaveText("저장했어요");
 }
 
+test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같고 키보드 초점 선은 바깥으로 떨어진다", async ({
+  page, context, isolatedMember,
+}) => {
+  await setSession(context, isolatedMember);
+  expect((await page.request.post("/api/me/onboarding/visit")).ok()).toBe(true);
+  await page.goto("/settings/profile");
+  const name = section(page, "부를 이름").getByLabel("부를 이름");
+  const select = section(page, "말투").getByLabel("높임");
+  const save = section(page, "부를 이름").getByRole("button", { name: "저장" });
+  await name.fill("지수");
+  await page.keyboard.press("Tab");
+  for (const field of [name, select, save]) {
+    await field.focus();
+    await expect(field).toHaveCSS("height", "40px");
+    await expect(field).toHaveCSS("border-top-left-radius", "8px");
+    await expect(field).toHaveCSS("outline-style", "solid");
+    await expect(field).toHaveCSS("outline-width", "2px");
+    await expect(field).toHaveCSS("outline-offset", "2px");
+  }
+});
+
 test("다섯 칸을 저장하고 다시 열면 그 값이 보이며 주소 칸은 없다", async ({
   page,
   context,

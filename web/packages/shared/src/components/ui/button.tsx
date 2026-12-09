@@ -5,9 +5,9 @@ import { LoaderCircle } from "lucide-react";
 import { Slot } from "radix-ui";
 
 const buttonVariants = cva(
-  // 고침: 모서리를 rounded-md 로. 바탕 밖 투명 테두리(border-transparent)를 빼 단추 높이가 여백만으로 정해지게 한다. aria-invalid 의 dark: 덮어쓰기도 뺐다.
+  // 고침: 모서리를 rounded-md 로. aria-invalid 의 dark: 덮어쓰기도 뺐다.
   // 고침: 비활성을 투명도로 그리지 않는다. 강조 색이 바래면 다른 색 단추로 보이므로 변형마다 비활성 색을 둔다. 누르면 살짝 줄어든다.
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-fast outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:scale-[0.97] disabled:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-fast outline-none select-none focus-visible:border-ring focus-visible:control-focus active:not-aria-[haspopup]:scale-[0.97] disabled:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -24,13 +24,12 @@ const buttonVariants = cva(
           "hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground disabled:not-data-loading:text-muted-foreground",
         // 고침: destructive 바탕에 destructive-foreground 글자로 칠한다. 두 밝기 모드의 대비를 토큰 짝이 보장한다.
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 disabled:not-data-loading:bg-accent disabled:not-data-loading:text-muted-foreground",
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:not-data-loading:bg-accent disabled:not-data-loading:text-muted-foreground",
         // 고침: 링크는 강조 색을 쓰지 않는다. 글자색에 밑줄로 그린다.
         link: "text-foreground underline underline-offset-4 hover:text-foreground-soft disabled:not-data-loading:text-muted-foreground",
       },
       size: {
-        // 고침: 고정 높이 대신 control 토큰 여백으로 크기를 정한다.
-        default: "gap-1.5 px-control-x-md py-control-y-md",
+        default: "min-h-control-height gap-1.5 px-control-x-md py-1",
         xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         // 고침: 고정 높이 대신 control 토큰 여백으로 크기를 정한다.
         sm: "gap-1 px-control-x-sm py-control-y-sm [&_svg:not([class*='size-'])]:size-3.5",
