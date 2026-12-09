@@ -5,6 +5,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.mcp.filespace.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
@@ -43,6 +44,7 @@ public class McpToolCatalog {
         Map.entry("artifact_write", "Write an HTML, CSS, or image file as a conversation artifact."),
         Map.entry("file_space_put", "Put an artifact or workspace file into the user file space (my files)."),
         Map.entry("file_space_search", "Search the user file space (my files) by words, kind, or date."),
+        Map.entry("file_space_read", "Read the text of one file in the user file space (my files) by its link."),
         Map.entry("agent_list", "List agents the user can delegate work to, with their connectors and skills."),
         Map.entry("agent_delegate", "Delegate a single task that has no parts to split to another agent."),
         Map.entry("agent_delegate_steps", "Delegate one user task split into steps to other agents at once."),
@@ -204,6 +206,7 @@ public class McpToolCatalog {
                 approvalResume.definition(),
                 fileSpace.definition(),
                 McpFileSpaceSearch.definition(),
+                McpFileSpaceRead.definition(),
                 connectorList.definition(),
                 memoryRemember.definition(),
                 Map.of(

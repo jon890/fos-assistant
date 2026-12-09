@@ -344,6 +344,21 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("내 파일 읽기 도구를 부른 대화에서는 사람이 끝내 달라고 해도 할 일 상태를 바꾸지 않는다")
+    void keepsFollowUpAfterFileSpaceRead() throws Exception {
+        // 내 파일의 글은 웹에서 읽어 만든 것일 수 있어 바깥 글로 본다(file-space-read 스펙 REQ5, DECISION7)
+        askedByHuman();
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        toolStarted(run.id(), "mcp__fos_assistant__file_space_read");
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+
+        assertThat(isError(result)).isTrue();
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+    }
+
+
+    @Test
     @DisplayName("사람이 시키지 않은 실행은 끝내지 않고 사용자에게 물으라는 실패 결과를 주며, 스키마 밖 인자는 인자 오류다")
     void refusesFinishOutsideDirectedRun() throws Exception {
         followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));

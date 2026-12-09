@@ -190,6 +190,7 @@ class McpMemoryToolTest {
                 "approval_resume",
                 "file_space_put",
                 "file_space_search",
+                "file_space_read",
                 "connector_list",
                 "memory_remember",
                 "memory_search",
