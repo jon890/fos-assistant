@@ -49,6 +49,7 @@ import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
 import com.bifos.assistant.shared.contract.connectors.SpecialistAgentResponse;
 import com.bifos.assistant.shared.contract.connectors.StartUseCaseView;
+import com.bifos.assistant.task.domain.type.TaskState;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
@@ -171,7 +172,19 @@ public final class ConnectionDtos {
                 value.auth().usesOAuth() ? ConnectionAuthMethod.OAUTH : ConnectionAuthMethod.MANUAL, value.auth().provider(), value.auth().reconnectRequired()),
             oauthRevokeView(value.oauthRevoke()),
             autoSpecialistView(auto),
-            states.stream().map(state -> new ScheduledTaskStateView(state.key(), state.title(), ScheduledTaskStatusView.fromValue(state.state()))).toList());
+            states.stream().map(ConnectionDtos::scheduledTaskView).toList());
+    }
+
+
+    private static ScheduledTaskStateView scheduledTaskView(ScheduledTaskState task) {
+        ScheduledTaskStatusView status = ScheduledTaskState.LIMIT_REACHED.equals(task.state())
+            ? ScheduledTaskStatusView.LIMIT_REACHED
+            : switch (TaskState.valueOf(task.state())) {
+                case ACTIVE -> ScheduledTaskStatusView.ACTIVE;
+                case PAUSED -> ScheduledTaskStatusView.PAUSED;
+                case ARCHIVED -> ScheduledTaskStatusView.ARCHIVED;
+            };
+        return new ScheduledTaskStateView(task.key(), task.title(), status);
     }
 
 
