@@ -533,6 +533,39 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/follow-ups/{id}/accept
+  /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep:
+    post:
+      tags:
+      - proactive
+      operationId: keepFollowUpConfirm
+      description: 확인 카드에서 끝내지 않기를 누른다. 할 일은 바꾸지 않는다. 요청자의 그 카드나 할 일이 없으면 404, 할 일이 OPEN 이 아니면 409(FOLLOW_UP_STATE_CONFLICT)다. 두 번 눌러도 한 번과 같다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: answerExecutionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpConfirmView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep
   /api/v1/follow-ups/{id}/done:
     post:
       tags:

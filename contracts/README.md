@@ -88,7 +88,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 - 생성 작업은 영역 파일마다 하나(`generateContract<영역>`)이고 `compileJava` 가 그 작업에 기댄다. 결과는 `backend/core/build/generated/openapi/<영역>` 에 생기고 커밋하지 않는다.
 - 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 컨트롤러는 이 record 를 돌려주고, 칸을 채우는 코드만 직접 쓴다. `GeneratedResponseTypesTest` 가 옮긴 영역의 컨트롤러가 생성 타입만 돌려주는지 본다.
 - 이름이 `Request` 로 끝나는 스키마는 만들지 않는다. 요청 record 는 Bean Validation 을 달아 직접 쓴다. 요청 칸의 값이 계약 enum 이면 생성 enum 을 그 칸의 타입으로 쓴다.
-- 시각(`format: date-time`)은 `Instant`, 날짜는 `LocalDate`, `uuid` 는 `UUID` 가 된다. 생성 record 는 `null` 인 칸도 그대로 낸다.
+- 시각(`format: date-time`)은 `Instant`, 날짜는 `LocalDate`, `uuid` 는 `UUID` 가 된다. 필수 칸의 `null`은 응답에 남긴다. 생략할 수 있고 `null`을 허용하지 않는 칸은 값이 없으면 생략한다. 공통 오류 응답의 `reason`이 그 예다.
 - 칸 안에 enum 값을 바로 적지 않는다. 템플릿이 칸 안의 enum 타입을 만들지 않아 컴파일이 실패한다. 독립 스키마로 빼고 `$ref` 로 가리킨다.
 - 스키마 이름은 Java 최상위 클래스 이름이 되므로 운영 코드 전체에서 하나여야 한다(rule-78). 같은 값을 가진 직접 쓴 클래스는 지우고 생성 타입을 쓴다. 뜻이 다른 클래스와 겹치면 스키마 이름에 `View` 를 붙인다.
 - 영역 파일이 다른 파일의 스키마를 `$ref` 로 가리키면 그 스키마는 가리킨 쪽 영역의 생성 작업이 만든다. 그 영역을 먼저 옮기고 `importMappings` 로 클래스를 가리킨다.

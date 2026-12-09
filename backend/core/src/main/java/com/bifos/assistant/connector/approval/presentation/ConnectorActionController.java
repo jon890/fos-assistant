@@ -11,12 +11,12 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ActionView;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ApproveRequest;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ConversationGrantView;
-import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.GrantView;
+import com.bifos.assistant.shared.contract.connectors.GrantView;
 import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.contract.common.ErrorResponse;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -145,7 +145,7 @@ public class ConnectorActionController {
     @GetMapping("/connector-grants")
     public List<GrantView> grants() {
         return actions.grants(currentUser.require()).stream()
-            .map(GrantView::from)
+            .map(ConnectorActionDtos::grantView)
             .toList();
     }
 
@@ -161,6 +161,6 @@ public class ConnectorActionController {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> unreadableRequest() {
         return ResponseEntity.badRequest()
-            .body(new ErrorResponse(ErrorCode.VALIDATION_FAILED.name(), "invalid connector action request"));
+            .body(ErrorCode.VALIDATION_FAILED.response("invalid connector action request"));
     }
 }

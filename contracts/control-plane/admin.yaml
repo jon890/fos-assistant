@@ -2417,7 +2417,7 @@ components:
         title:
           type: string
         connectionStatus:
-          $ref: common.yaml#/components/schemas/ConnectionStatus
+          $ref: common.yaml#/components/schemas/ConnectionStatusView
         bound:
           type: boolean
         status:

@@ -4,19 +4,19 @@ import com.bifos.assistant.connector.connection.application.SpecialistAgentCreat
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorIcons;
-import com.bifos.assistant.connector.connection.application.dto.ConnectorIconView;
+import com.bifos.assistant.shared.contract.connectors.ConnectorIconView;
 import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
-import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.ConnectionView;
-import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.ConnectorView;
-import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.OptionView;
+import com.bifos.assistant.shared.contract.connectors.ConnectionView;
+import com.bifos.assistant.shared.contract.connectors.ConnectorView;
+import com.bifos.assistant.shared.contract.connectors.OptionView;
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.ValuesRequest;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.contract.common.ErrorResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -46,7 +46,7 @@ public class ConnectorConnectionController {
     @GetMapping("/connectors")
     public List<ConnectorView> catalog() {
         return connections.catalog(currentUser.require()).stream()
-            .map(ConnectorView::from)
+            .map(ConnectionDtos::connectorView)
             .toList();
     }
 
@@ -62,7 +62,7 @@ public class ConnectorConnectionController {
     @GetMapping("/connections/{id}")
     public ConnectionView read(@PathVariable String id) {
         CurrentUser user = currentUser.require();
-        return withTasks(user, id, ConnectionView.from(connections.read(user, id)));
+        return ConnectionDtos.connectionView(connections.read(user, id), null, scheduledTasks.of(user, id));
     }
 
 
@@ -71,7 +71,7 @@ public class ConnectorConnectionController {
         @PathVariable String id, @PathVariable String fieldKey, @RequestBody ValuesRequest request) {
         CurrentUser user = currentUser.require();
         return connections.options(user, id, fieldKey, request.values()).stream()
-            .map(OptionView::from)
+            .map(ConnectionDtos::optionView)
             .toList();
     }
 
@@ -98,7 +98,7 @@ public class ConnectorConnectionController {
             // 해제가 커밋된 뒤다. 연결이 만든 예약 작업을 멈춘다(ADR-20261130 / plugin-routines).
             lifecycle.forEach(listener -> listener.disconnected(user, id));
         }
-        return withTasks(user, id, ConnectionView.from(disconnected));
+        return ConnectionDtos.connectionView(disconnected, null, scheduledTasks.of(user, id));
     }
 
 
@@ -116,13 +116,7 @@ public class ConnectorConnectionController {
             // 전문 에이전트를 붙인 다음에 알린다. 그 플러그인이 선언한 정기 작업을 만들거나 다시 켠다(ADR-20261130 / plugin-routines).
             lifecycle.forEach(listener -> listener.ready(user, id));
         }
-        return withTasks(user, id, ConnectionView.from(snapshot, auto));
-    }
-
-
-    /** 그 플러그인이 선언한 정기 작업의 상태를 읽을 때 계산해 더한다. 단추 연결로 돌아온 화면이 연결을 다시 읽어도 같은 안내를 본다. */
-    private ConnectionView withTasks(CurrentUser user, String id, ConnectionView view) {
-        return view.withScheduledTasks(scheduledTasks.of(user, id));
+        return ConnectionDtos.connectionView(snapshot, auto, scheduledTasks.of(user, id));
     }
 
 
@@ -130,6 +124,6 @@ public class ConnectorConnectionController {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> unreadableRequest() {
         return ResponseEntity.badRequest()
-            .body(new ErrorResponse(ErrorCode.VALIDATION_FAILED.name(), "invalid connector request"));
+            .body(ErrorCode.VALIDATION_FAILED.response("invalid connector request"));
     }
 }

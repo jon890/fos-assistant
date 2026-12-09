@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application.port;
 
-import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
+import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.List;
 
@@ -11,5 +11,5 @@ import java.util.List;
 public interface ScheduledTaskStates {
 
     /** 선언 순서대로다. 줄이 없고 상한도 아니면 넣지 않는다. 카탈로그를 읽지 못하면 비어 있다. */
-    List<ScheduledTaskState> of(CurrentUser user, String connectorId);
+    List<ScheduledTaskStateView> of(CurrentUser user, String connectorId);
 }

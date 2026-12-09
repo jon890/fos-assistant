@@ -65,7 +65,7 @@ components:
         title:
           type: string
         connectionStatus:
-          $ref: '#/components/schemas/ConnectionStatus'
+          $ref: '#/components/schemas/ConnectionStatusView'
         bound:
           type: boolean
         status:
@@ -324,6 +324,33 @@ components:
           nullable: true
           format: date-time
         closedAt:
+          type: string
+          nullable: true
+          format: date-time
+    FollowUpConfirmView:
+      type: object
+      description: 할 일 끝내기 확인 카드 한 장이다. 제목과 기한은 읽는 때의 할 일 값이다
+      required:
+      - followUpId
+      - answerExecutionId
+      - state
+      - title
+      - dueAt
+      properties:
+        followUpId:
+          type: string
+          format: uuid
+        answerExecutionId:
+          type: integer
+          format: int64
+          description: 카드를 만든 답의 루트 실행 번호
+        state:
+          $ref: '#/components/schemas/FollowUpConfirmState'
+        title:
+          type: string
+          nullable: true
+          description: MISSING 이면 null 이다. 모델이 쓴 글일 수 있어 평문으로 그린다
+        dueAt:
           type: string
           nullable: true
           format: date-time
@@ -1253,7 +1280,7 @@ components:
     ToolsetTier:
       type: string
       enum: [OWNER, ADMIN]
-    ConnectionStatus:
+    ConnectionStatusView:
       type: string
       enum: [DISCONNECTED, PENDING, READY]
     AgentBindingStatus:
@@ -1264,6 +1291,15 @@ components:
     SkillSource:
       type: string
       enum: [UPLOADED, CONNECTOR, HERMES]
+    FollowUpConfirmState:
+      type: string
+      description: 확인 카드의 상태다. 할 일 상태가 앞서고, 할 일이 OPEN 일 때만 그대로 둠(KEPT)과 물음(ASK)을 나눈다. 할 일을 읽을 수 없으면 MISSING 이다
+      enum:
+      - ASK
+      - KEPT
+      - DONE
+      - DROPPED
+      - MISSING
     FollowUpStatus:
       type: string
       description: 할 일의 현재 상태다
