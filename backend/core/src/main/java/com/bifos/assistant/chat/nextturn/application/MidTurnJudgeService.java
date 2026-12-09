@@ -27,7 +27,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,7 +62,7 @@ public class MidTurnJudgeService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** 멈추려다 멈추지 못해 도는 답에 넣었다. 기록에는 {@code applied: STEER}, {@code failure: STOP_FAILED} 로 적는다. */
-    private static final String STOP_FAILED_STEER = "STEER_STOP_FAILED";
+    private static final String STOP_FAILED_STEER = MidTurnJudgeRecord.STOP_FAILED_STEER;
 
     private final MidTurnSwitch midTurn;
     private final PendingMessageStore pendingMessages;
@@ -177,7 +176,7 @@ public class MidTurnJudgeService {
                 // 반영하지 못하고 끝났다. 아직 그 판단의 표시가 남았으면 판단 실패와 같이 처리한다
                 applied = applyFailure(conversation, owner, item);
             }
-            record(judged, item, applied);
+            record(conversationId, judged, item, applied);
             dispatcher.getObject().tryNext(conversationId);
         }
     }
@@ -335,7 +334,8 @@ public class MidTurnJudgeService {
             if (waitingForJudge(item)) {
                 PendingMessage claimed = item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now);
                 if (mark(conversationId, item, queue -> queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now))) {
-                    record(null, claimed, apply(conversation, owner, claimed, MidTurnVerdict.failed("THREAD_FAILED")));
+                    MidTurnVerdict failed = MidTurnVerdict.failed("THREAD_FAILED");
+                    record(conversationId, new MidTurnJudged(failed, null, 0L), claimed, apply(conversation, owner, claimed, failed));
                 }
             }
         }
@@ -458,26 +458,17 @@ public class MidTurnJudgeService {
     }
 
 
-    /** 판단 줄에 {@code INTENT_JUDGED} 를 적는다. 줄이 없으면(판단 실행 전에 실패) 남길 곳이 없어 로그만 남긴다. 사용자 글은 넣지 않는다. */
-    private void record(MidTurnJudged judged, PendingMessage item, String applied) {
+    /**
+     * 판단 줄에 {@code INTENT_JUDGED} 를 적고 같은 값을 숫자와 정해진 값만 담은 로그 한 줄로 남긴다. 줄이 없으면(판단 실행 전에 실패) 로그만 남는다.
+     * 실행 기록의 {@code detail} 은 본문 칸이라 운영 조회 계정이 읽지 못해, 판단 시간과 결과는 이 로그로 센다(mid-turn-message README 「운영 확인」).
+     */
+    private void record(Long conversationId, MidTurnJudged judged, PendingMessage item, String applied) {
+        log.info("답 중 글을 판단했다 {}", MidTurnJudgeRecord.summary(conversationId, item.id(), judged, applied));
         if (judged == null || judged.executionId() == null) {
-            log.info("mid-turn judge not recorded pendingId={} applied={}", item.id(), applied);
             return;
         }
-        MidTurnVerdict verdict = judged.verdict();
-        Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("pendingId", item.id());
-        detail.put("intent", verdict.intent() == null ? null : verdict.intent().name().toLowerCase());
-        detail.put("ambiguous", verdict.ambiguous());
-        detail.put("target", verdict.target());
-        detail.put("card", verdict.card());
-        detail.put("followUp", verdict.followUp());
-        boolean stopFailed = STOP_FAILED_STEER.equals(applied);
-        detail.put("applied", stopFailed ? "STEER" : applied);
-        detail.put("failure", stopFailed ? "STOP_FAILED" : verdict.failure());
-        detail.put("elapsedMs", judged.elapsedMs());
         try {
-            judgeRecords.recordVerdict(judged.executionId(), JSON.writeValueAsString(detail));
+            judgeRecords.recordVerdict(judged.executionId(), JSON.writeValueAsString(MidTurnJudgeRecord.detail(item.id(), judged, applied)));
         } catch (RuntimeException ex) {
             log.warn("판단 기록을 남기지 못했다 executionId={}", judged.executionId(), ex);
         }
