@@ -24,7 +24,8 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   writeFileSync(join(checks, "check-plugin-versions.ts"), "process.exit(0);\n");
   writeFileSync(join(checks, "quality.ts"),
     `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`);
-  for (const command of ["node", "git", "pnpm", "bun", "python3"]) {
+  mkdirSync(join(directory, "browser-image"));
+  for (const command of ["node", "git", "npm", "pnpm", "bun", "python3"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }
   // 비교 기준을 구하지 못하면 경로 조건 단계와 구조 검사도 부른다.

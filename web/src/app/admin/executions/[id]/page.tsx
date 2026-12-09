@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { OwnExecutionDetail } from "@/components/execution/own-execution-detail";
+import { AdminExecutionDetail } from "@fos/admin/components/admin/admin-execution-detail.tsx";
 import { redirectMemberHome } from "@/lib/me";
 
 export default async function AdminExecutionPage({
@@ -21,7 +21,7 @@ export default async function AdminExecutionPage({
 
   return (
     <div className="mx-auto w-full max-w-5xl">
-      <OwnExecutionDetail executionId={Number(id)} />
+      <AdminExecutionDetail executionId={Number(id)} />
     </div>
   );
 }
