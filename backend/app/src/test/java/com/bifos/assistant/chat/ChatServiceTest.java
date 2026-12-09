@@ -24,6 +24,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
+import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.turn.application.AskFormat;
 import com.bifos.assistant.chat.turn.application.dto.TaskStepsGuide;
 import com.bifos.assistant.chat.turn.application.dto.ActivityUse;
@@ -445,7 +446,7 @@ class ChatServiceTest {
                 .isEqualTo(
                     artifactService.agentPreamble(conversations
                         .findById(turn.conversationId())
-                        .orElseThrow(), false) + "오늘 저녁 뭐 먹을까?");
+                        .orElseThrow(), false) + WorkFolderNotice.UNREADABLE + "오늘 저녁 뭐 먹을까?");
             // Memory 가 없어도 묻는 형식 안내와 단계가 붙은 부탁의 안내는 늘 붙는다(맡길 일 설계 「시작 글과 비서의 지시」).
             assertThat(command.instructions())
                 .contains("GFM", "| --- | --- |")
@@ -1575,7 +1576,7 @@ class ChatServiceTest {
         Conversation conversation = conversations.findById(turn.conversationId()).orElseThrow();
         assertThat(stub().received()).singleElement().satisfies(command -> {
             assertThat(command.input())
-                .isEqualTo(artifactService.agentPreamble(conversation, false)
+                .isEqualTo(artifactService.agentPreamble(conversation, false) + WorkFolderNotice.UNREADABLE
                     + new SkillCommand("shopping", "이번 주").hermesInput())
                 .contains("skill_view(name=\"shopping\")", "이번 주")
                 .doesNotContain("/shopping");
@@ -1657,7 +1658,7 @@ class ChatServiceTest {
 
         String expected = artifactService.agentPreamble(
             conversations.findById(first.conversationId()).orElseThrow(), false)
-            + new SkillCommand("shopping", "이번 주").hermesInput();
+            + WorkFolderNotice.UNREADABLE + new SkillCommand("shopping", "이번 주").hermesInput();
         assertThat(stub().received()).extracting(command -> command.input()).containsExactly(expected, expected);
         Long regenerated = relayed.getLast().executionId();
         assertThat(regenerated).isNotEqualTo(first.executionId());

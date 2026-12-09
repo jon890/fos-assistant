@@ -74,6 +74,12 @@ public interface CheckTurn {
     }
 
 
+    /** 실행 입력에 "작업 폴더" 단락을 넣을지다. 하루 정리, 프로필 처음 나누기, 비서 제안은 거짓이다. */
+    default boolean readsWorkFolder() {
+        return true;
+    }
+
+
     /** 대화방의 날 바뀜 판정을 받고 요약 단락을 입력 앞에 붙일지다. 기본 대화에서 도는 아침 브리핑만 참이다. */
     default boolean rollsRoom() {
         return false;

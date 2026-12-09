@@ -34,12 +34,33 @@ test("식 상수에 결제 단추 선택자와 「결제」 글이 없다", () =
   }
 });
 
-test("플러그인 소스 어디에도 결제 단추 선택자 조각이 없다", () => {
+/** 결제 단추 선택자를 둘 수 있는 유일한 파일. 실측한 결제 레이아웃이고 누르지 않는다(누르기는 `payment-click.ts`). */
+const PAYMENT_LAYOUT_FILE = "payment-layout.ts";
+
+test("결제 레이아웃 파일 말고는 플러그인 소스 어디에도 결제 단추 선택자 조각이 없다", () => {
   const dir = join(import.meta.dir, "../src");
-  for (const file of readdirSync(dir).filter((name) => name.endsWith(".ts"))) {
+  for (const file of readdirSync(dir).filter(
+    (name) => name.endsWith(".ts") && name !== PAYMENT_LAYOUT_FILE,
+  )) {
     const text = readFileSync(join(dir, file), "utf8");
     for (const fragment of FORBIDDEN) expect(text).not.toContain(fragment);
   }
+});
+
+test("결제 레이아웃은 결제 단추만 고르고 스스로 누르거나 결제로 이어지는 단추를 고르지 않는다", () => {
+  const text = readFileSync(
+    join(import.meta.dir, "../src", PAYMENT_LAYOUT_FILE),
+    "utf8",
+  );
+  expect(text).toContain("SubmitButton_button-pay");
+  for (const fragment of [
+    "NpayMoneyPromotionBanner",
+    "Counter_",
+    "area-button",
+  ])
+    expect(text).not.toContain(fragment);
+  for (const call of [".click(", "dispatchEvent", "Input.dispatch"])
+    expect(text).not.toContain(call);
 });
 
 test("누르는 식은 모두 스토어 호스트에서만 누르고, 주문서 식은 누르지 않는다", () => {

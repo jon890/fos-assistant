@@ -86,7 +86,7 @@ public class McpController {
      */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ, AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
-        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST, McpFileSpaceCalls.SEARCH,
+        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST, McpFileSpaceCalls.SEARCH, McpFileSpaceCalls.READ,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
         McpTaskTools.LIST, McpTaskTools.DELETE, McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
     /**
@@ -153,6 +153,7 @@ public class McpController {
             Map.entry(ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
             Map.entry(McpFileSpaceCalls.PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
             Map.entry(McpFileSpaceCalls.SEARCH, (caller, id, args) -> fileSpaceCalls.search(caller, id, args)),
+            Map.entry(McpFileSpaceCalls.READ, (caller, id, args) -> fileSpaceCalls.read(caller, id, args)),
             Map.entry(AGENT_LIST, this::listAgents),
             Map.entry(McpConnectorListTool.NAME, this::listConnectors),
             Map.entry(AGENT_STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),

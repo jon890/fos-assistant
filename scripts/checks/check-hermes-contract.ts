@@ -32,6 +32,8 @@ const CONTRACT_TESTS = [
   "test_connector_credential_contract.py",
   // 개인 구독 실행의 보조 호출과 하위 에이전트가 다른 provider 로 넘어가지 않는 근거다(Claude 구독 설계 「보조 호출과 하위 에이전트」).
   "test_claude_subscription_routing_contract.py",
+  // 내 파일 읽기 도구가 결과 크기를 맞추며 기대는 MCP 결과 감싸기와 크기 기준이다(docs/features/agent/file-space-read/design.md 「한 번에 읽는 양」).
+  "test_mcp_result_size_contract.py",
 ];
 
 class Exit extends Error {

@@ -129,7 +129,7 @@ PR2 를 PR1 보다 먼저 한다(스펙 DECISION12, 사용자 2026-12-08). PR2 �
 
 ## 다른 기능의 규칙 변경
 
-공통 도메인 규칙 변경은 없다. PR1, PR2, PR4는 변경하는 저장 칸과 공개, 내부 응답을 [스키마](../../../../backend/docs/data-schema.md)와 [API 계약](../../../../contracts/README.md)에 적는다. PR1은 [품질 평가](../agent-quality/design.md)의 실행 경로와 문항 기록을, PR2는 [fos-ctx 계약](../../../../hermes/plugins/fos-ctx/README.md)의 실행 보고를 갱신한다. PR3은 [모델과 사용량](../model-usage/README.md)의 첫 반응 시간 절에서 새 탭을 가리킨다.
+공통 도메인 규칙 변경은 없다. PR1, PR2, PR4는 변경하는 저장 칸과 공개, 내부 응답을 [스키마](../../../../backend/docs/data-schema.md)와 [API 계약](../../../../contracts/README.md)에 적는다. PR1은 [품질 평가](../agent-quality/design.md)의 실행 경로와 문항 기록을, PR2는 [fos-ctx 계약](../../../../hermes/plugins/fos-ctx/README.md)의 실행 보고를 갱신한다. PR3은 [모델과 사용량 흐름](../model-usage/flow.md)의 첫 반응 시간 절과 사용량 화면 표에서 새 탭을 가리킨다.
 
 ## 결정
 
