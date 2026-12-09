@@ -62,7 +62,7 @@ export const READ_PAYMENT_SHEET = `((expect) => {
   const own = (e) => e ? [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").replace(/\\s+/g, " ").trim() : "";
   const won = (text) => { const m = /^([0-9]{1,3}(?:,[0-9]{3})*)원$/.exec((text ?? "").replace(/\\s+/g, "")); return m ? Number(m[1].replace(/,/g, "")) : null; };
   if ([...document.querySelectorAll('[role="dialog"], [aria-modal="true"], input[type="password"]')].some(visible)) return null;
-  const rows = document.querySelectorAll(S.item);
+  const rows = [...document.querySelectorAll(S.item)].filter((e) => e.getAttribute(S.itemProductAttribute) !== null);
   if (rows.length !== 1) return null;
   const row = rows[0];
   let product = null;
@@ -85,7 +85,9 @@ export const READ_PAYMENT_SHEET = `((expect) => {
   const paid = /^[0-9]{1,9}$/.test(shown) ? Number(shown) : null;
   const total = won(document.querySelector(S.total)?.textContent);
   if (total === null || total !== won(document.querySelector(S.methodSummary)?.textContent) || total !== paid) return null;
-  if (!TOKEN.test(button.className)) return null;
+  const classes = (button.className ?? "").split(/\\s+/).filter(Boolean);
+  const print = classes.join("--");
+  if (classes.length < 1 || classes.length > 8 || !classes.every((c) => TOKEN.test(c)) || !TOKEN.test(print)) return null;
   if (won(document.querySelector(S.points)?.textContent) !== 0) return null;
   const later = document.querySelector(S.payLater);
   const easy = document.querySelector(S.easyCard);
@@ -100,7 +102,7 @@ export const READ_PAYMENT_SHEET = `((expect) => {
   const requiresConsent = !agreement || [...agreement.querySelectorAll('input[type="checkbox"]')].some((i) => !i.checked);
   return { button, sheet: {
     tab: expect.tab, document: Math.round(performance.timeOrigin * 1000).toString(36), checkoutRef: ref,
-    button: button.className, product, title, options, quantity: Number(count[1]), currency: "KRW",
+    button: print, product, title, options, quantity: Number(count[1]), currency: "KRW",
     orderTotalKrw: total, requiresConsent, card: { ref: chosen[0].id, label: name + " ••" + digits.slice(-2) },
   } };
 })`;

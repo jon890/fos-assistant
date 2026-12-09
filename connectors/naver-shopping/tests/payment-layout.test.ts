@@ -73,6 +73,8 @@ function sheet(
     consent?: boolean;
     cards?: typeof CARDS;
     host?: string;
+    buttonClass?: string;
+    nestedRow?: boolean;
   } = {},
 ) {
   const item = () =>
@@ -83,6 +85,8 @@ function sheet(
         node([ORDER_SHEET.itemTitle], { own: "가짜 상품" }, [
           node([".blind"], { text: "상품명" }),
         ]),
+        // 클래스 이름이 상품 줄 선택자에 함께 걸리는 안쪽 요소. 상품 번호 칸이 없어 줄로 세지 않는다
+        ...(change.nestedRow ? [node([ORDER_SHEET.item], {})] : []),
         node([ORDER_SHEET.itemOptionRow], {}, [
           node([ORDER_SHEET.itemOption], {
             text: change.option ?? ITEM_OPTION,
@@ -105,7 +109,7 @@ function sheet(
   );
   const button = node(
     [PAYMENT_SHEET.button],
-    { className: "SubmitButton_button-pay__abc12" },
+    { className: change.buttonClass ?? "SubmitButton_button-pay__abc12" },
     [node([".blind"], { text: change.paid ?? "12300" })],
   );
   const agreement = node(
@@ -290,6 +294,30 @@ test("동의 칸이 비어 있으면 동의가 필요하다고 읽어 승인 카
     (await layout.readSheet(tab(sheet({ consent: true })), expect1))
       ?.requiresConsent,
   ).toBe(true);
+});
+
+test("결제 단추 클래스가 여럿이면 클래스 이름들을 이어 한 낱말의 단추 지문으로 읽는다", async () => {
+  const read = await layout.readSheet(
+    tab(sheet({ buttonClass: " SubmitButton_button-pay__abc12  is-active " })),
+    expect1,
+  );
+  expect(read?.button).toBe("SubmitButton_button-pay__abc12--is-active");
+  // 공백 말고 다른 글자가 든 클래스는 지문으로 쓰지 않고 읽지 않은 것으로 본다
+  expect(
+    await layout.readSheet(
+      tab(sheet({ buttonClass: "SubmitButton_button-pay__abc12 a:b" })),
+      expect1,
+    ),
+  ).toBeNull();
+});
+
+test("상품 줄 선택자에 안쪽 요소가 함께 걸려도 상품 번호 칸이 있는 줄만 센다", async () => {
+  expect(
+    (await layout.readSheet(tab(sheet({ nestedRow: true })), expect1))?.product,
+  ).toBe("1000001");
+  expect(
+    await tab(sheet({ nestedRow: true })).evaluate(ORDER_SHEET_ITEMS),
+  ).toEqual([{ product: "1000001", options: ITEM_OPTION, quantity: 2 }]);
 });
 
 /** 합성 주문서 탭에서 결제 레이아웃 그대로 결제 직전 단계를 돈다. `executePayment` 가 묶는 방법과 같다. */
