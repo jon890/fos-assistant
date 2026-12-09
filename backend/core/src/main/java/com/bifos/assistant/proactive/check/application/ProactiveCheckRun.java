@@ -201,7 +201,7 @@ public class ProactiveCheckRun implements CheckTurn {
         if (check.trigger() == CheckTrigger.PROFILE_SEED) {
             return ProactiveCheckInstructions.PROFILE_SEED_RULES;
         }
-        if (suggest()) {
+        if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
             return ProactiveCheckInstructions.TASK_SUGGEST_RULES;
         }
         String base = ProactiveCheckInstructions.instructions(check.writesAllowed());
@@ -217,7 +217,7 @@ public class ProactiveCheckRun implements CheckTurn {
             input = briefing() ? briefingInput(now) : knowledgeSeed() ? knowledgeSeedInput(now)
                 : check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? organizeInput(now)
                     : check.trigger() == CheckTrigger.PROFILE_SEED ? deps.profileSeeds().input(check)
-                        : suggest() ? TaskSuggestResults.input(suggestContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
+                        : check.trigger() == CheckTrigger.TASK_SUGGEST ? TaskSuggestResults.input(suggestContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
                             : checkInput.buildInput(now);
         }
         return input;
@@ -284,8 +284,9 @@ public class ProactiveCheckRun implements CheckTurn {
     }
 
 
-    private boolean suggest() {
-        return check.trigger() == CheckTrigger.TASK_SUGGEST;
+    @Override
+    public boolean readsWorkFolder() {
+        return check.trigger().readsWorkFolder();
     }
 
 
@@ -347,7 +348,7 @@ public class ProactiveCheckRun implements CheckTurn {
         if (briefing()) {
             return results.briefingAnswer(output, briefingContext);
         }
-        if (suggest()) {
+        if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
             // 비서 제안은 답 대신 그 살펴보기 줄의 봉인 칸에 카드를 남긴다(task-catalog 설계 「제안 결과 받기(PR3)」)
             SuggestReceipt receipt = deps.taskSuggests().receive(check, output, suggestContext);
             return results.quietAnswer(receipt.outcome(), receipt.invalid());

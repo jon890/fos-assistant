@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.common.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.worktree.application.WorkTreeService;
@@ -56,7 +58,7 @@ class WorkTreeControllerTest {
             new ChatPlace(ROOM, 41L, null, null), false, false, List.of());
         WorkTreeItem running = new WorkTreeItem("task:42", WorkTreeKind.TASK, WorkTreeColumn.RUNNING, null, null,
             Instant.parse("2026-12-04T02:00:00Z"), new WorkTreeNow(null, null, null, null, 2, 5, null, null, false), List.of(), null, true, false,
-            List.of());
+            List.of(new MessageFile(11L, "그림", "figure.png", MessageFileType.IMAGE, false)));
         when(service.of(MEMBER)).thenReturn(new WorkTreeView(List.of(approval), List.of(running)));
 
         mvc.perform(get("/api/v1/work-tree"))
@@ -71,6 +73,7 @@ class WorkTreeControllerTest {
             .andExpect(jsonPath("$.waiting[0].steps[0].retry").value(true))
             .andExpect(jsonPath("$.waiting[0].chat.conversationId").value(ROOM.toString()))
             .andExpect(jsonPath("$.waiting[0].files").isArray())
+            .andExpect(jsonPath("$.running[0].files[0].type").value("IMAGE"))
             .andExpect(jsonPath("$.running[0].key").value("task:42"))
             .andExpect(jsonPath("$.running[0].now.done").value(2))
             .andExpect(jsonPath("$.running[0].now.total").value(5))

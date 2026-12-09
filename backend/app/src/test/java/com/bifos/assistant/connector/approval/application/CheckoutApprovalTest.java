@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -309,8 +310,10 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             Long.class, action.id())).isEqualTo(1L);
         assertThat(keptTabs.kept(user.id(), TAB, started)).as("살아 있는 표식의 탭은 닫지 않는다").isTrue();
         // 멈춤은 자동 turn 으로 모델에게 가고, 이어 가기 도구를 부르라는 안내가 붙는다
-        var delivered = results.undelivered(action.conversationId());
-        assertThat(delivered).singleElement().satisfies(result -> assertThat(result.input())
+        var delivered = awaitUndelivered(action.conversationId());
+        // 같은 곳이 또 실패하면 그때의 상태와 전달 표시를 남긴다
+        var row = jdbc.queryForList("select status, result_delivered_at from connector_action where id = ?", action.id());
+        assertThat(delivered).as("승인 줄 %s", row).singleElement().satisfies(result -> assertThat(result.input())
             .contains("상태: WAITING").contains("approval_resume"));
         // 같은 상품의 새 준비는 기다리는 동안 막는다
         assertThat(prepare(UUID.randomUUID().toString()).actionId()).isNull();
@@ -1053,6 +1056,26 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             .filter(view -> view.handoffId().equals(answer.actionId())).toList();
         assertThat(open).hasSize(1);
         return open.getFirst();
+    }
+
+
+    /**
+     * 그 대화의 아직 전하지 않은 결과가 생길 때까지 0.2초마다 다시 읽는다. 다시 로그인 일이 기다림을 사람에게 넘기며 전달 표시를 비우는 때가
+     * {@link #idle()} 보다 늦을 수 있어서다. 10초가 지나면 마지막으로 읽은 것을 돌려준다.
+     */
+    private List<AutoTurnResult> awaitUndelivered(Long conversationId) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        List<AutoTurnResult> found = results.undelivered(conversationId);
+        while (found.isEmpty() && System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(ex);
+            }
+            found = results.undelivered(conversationId);
+        }
+        return found;
     }
 
 

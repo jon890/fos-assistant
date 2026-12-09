@@ -1,0 +1,127 @@
+package com.bifos.assistant.mcp.presentation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
+import com.bifos.assistant.mcp.application.McpCallerResolver;
+import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
+import com.bifos.assistant.mcp.application.McpConnectorListTool;
+import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
+import com.bifos.assistant.mcp.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.application.McpFollowUpTools;
+import com.bifos.assistant.mcp.application.McpMediaObservationTools;
+import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
+import com.bifos.assistant.mcp.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpPrincipal;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.info.BuildProperties;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * {@code file_space_read} 를 받는 트리를 확인한다(file-space-read 설계의 「쓸 수 있는 실행」, 스펙 DECISION17). 먼저 살펴보기 트리는 쓰기 도구를
+ * 허용하지 않아도 읽기 도구로 넘기고, 비서 제안과 하루 정리, 프로필 처음 나누기 트리는 도구에 닿기 전에 거절한다.
+ */
+class McpFileSpaceReadTreeTest {
+    private static final CurrentUser OWNER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final McpCallerResolver callers = mock(McpCallerResolver.class);
+    private final McpToolService tools = mock(McpToolService.class);
+    private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
+    private final McpFileSpaceCalls fileSpace = mock(McpFileSpaceCalls.class);
+    private final ProactiveCheck check = mock(ProactiveCheck.class);
+    private McpController controller;
+
+
+    @BeforeEach
+    void setUp() {
+        controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
+            mock(McpArtifactCalls.class), fileSpace, callers, mock(McpMediaObservationTools.class),
+            mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
+            mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
+            mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpWorkTreeTools.class), checks, mock(BuildProperties.class));
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(31L);
+        when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
+        when(checks.checkOf(any())).thenReturn(Optional.of(check));
+        when(tools.notAllowedInCheck()).thenReturn(result("살펴보기 막힘"));
+        when(tools.notAllowedInOrganize()).thenReturn(result("정리 막힘"));
+        when(fileSpace.read(any(), any(), any())).thenReturn(Map.of("jsonrpc", "2.0", "id", 1, "result", result("읽음")));
+    }
+
+
+    @Test
+    @DisplayName("쓰기를 허용하지 않은 먼저 살펴보기 트리에서도 file_space_read 는 도구로 넘어간다")
+    void checkTreeReads() {
+        when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
+
+        assertThat(text(call())).isEqualTo("읽음");
+        verify(tools, never()).notAllowedInCheck();
+    }
+
+
+    @Test
+    @DisplayName("비서 제안 트리는 file_space_read 를 거절하고 도구를 부르지 않는다")
+    void suggestTreeRefuses() {
+        when(check.trigger()).thenReturn(CheckTrigger.TASK_SUGGEST);
+
+        assertThat(text(call())).isEqualTo("살펴보기 막힘");
+        verify(fileSpace, never()).read(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("하루 정리와 프로필 처음 나누기 트리는 file_space_read 를 거절하고 도구를 부르지 않는다")
+    void organizeTreesRefuse() {
+        when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        assertThat(text(call())).isEqualTo("정리 막힘");
+        when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
+        assertThat(text(call())).isEqualTo("정리 막힘");
+        verify(fileSpace, never()).read(any(), any(), any());
+    }
+
+
+    private static Map<String, Object> result(String text) {
+        return Map.of("isError", false, "content", List.of(Map.of("type", "text", "text", text)));
+    }
+
+
+    private static String text(JsonNode response) {
+        return response.path("result").path("content").path(0).path("text").stringValue();
+    }
+
+
+    private JsonNode call() {
+        ObjectNode arguments = json.createObjectNode().put("link", "/files?item=1");
+        arguments.putObject(McpCallContext.FIELD).put("sig", "signed");
+        ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
+        request.putObject("params").put("name", McpFileSpaceCalls.READ).set("arguments", arguments);
+        return json.valueToTree(controller.handle(null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
+    }
+}

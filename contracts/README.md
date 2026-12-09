@@ -89,7 +89,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 | --- | --- |
 | 기억 | 기억과 개인 작업 지식 |
 | 플러그인 연결 | 연결, 플러그인 목록, OAuth와 상시 허락 |
-| 공통 | 오류, 연결 상태와 바인딩, 승인과 상품 제안. 승인에 붙는 원고, 금융, 주문서와 결제 카드 표시 모델도 포함한다 |
+| 공통 | 오류, 연결 상태와 바인딩, 승인과 상품 제안. 승인에 붙는 원고, 금융, 주문서와 결제 카드 표시 모델, 끝난 일과 실행 트리가 함께 쓰는 첨부 응답도 포함한다 |
 
 - 생성 작업은 영역 파일마다 하나(`generateContract<영역>`)이고 `compileJava` 가 그 작업에 기댄다. 결과는 `backend/core/build/generated/openapi/<영역>` 에 생기고 커밋하지 않는다.
 - 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 컨트롤러는 이 record 를 돌려주고, 칸을 채우는 코드만 직접 쓴다. `GeneratedResponseTypesTest` 가 옮긴 영역의 컨트롤러가 생성 타입만 돌려주는지 본다.
@@ -109,7 +109,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 - 계약(`control-plane/`)을 바꾼 PR 은 새 조각이 있어야 하고, 조각만 더하고 계약을 바꾸지 않은 PR 은 실패한다. 설명만 바꿔도 조각을 더한다.
 - 조각은 더하기만 한다. 이미 main 에 있는 조각을 지우거나 고치면 실패한다.
 - 검사는 CI 의 `unit` 잡이 `scripts/contracts/changes.ts check` 로 돌린다.
-- main 에 조각이 들어오면 `contract-version` workflow 가 조각을 들어온 순서대로 버전과 기록 줄에 반영하고, 조각을 지운 버전 PR 을 연다. 버전 PR 의 head 브랜치는 `contract-version` 이고, 작성자는 저장소 변수 `CONTRACT_BOT_LOGIN` 의 봇 계정이다. 둘 중 하나만 맞으면 실패다.
+- main 에 조각이 들어오면 `contract-version` workflow 가 조각을 들어온 순서대로 버전과 기록 줄에 반영하고, 조각을 지운 버전 PR 을 연다. 버전 PR 의 head 브랜치는 `contract-version` 이고, 작성자는 저장소 변수 `CONTRACT_BOT_LOGIN` 의 봇 계정이다. 둘 중 하나만 맞으면 실패다. 같은 봇이 여는 플러그인 버전 PR(`plugin-version` 브랜치)은 계약을 바꾸지 않으므로 일반 PR 규칙으로 본다([`connectors/README.md`](../connectors/README.md) 의 "버전과 바뀐 점").
 - 버전 PR 의 변경은 그 base 에서 `scripts/contracts/changes.ts apply` 를 돌린 결과와 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
 
 ### 등급 기준

@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.artifact.application;
 
-import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.chat.artifact.application.dto.PutFileDetail;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.VaultLabel;
@@ -40,11 +41,11 @@ public class MessageFiles {
         }
         artifacts.byMessage(present).forEach((messageId, rows) -> rows.forEach(row -> found
             .computeIfAbsent(messageId, ignored -> new ArrayList<>())
-            .add(new MessageFile(row.id(), titleOf(ownerUserId, row), row.path(), row.isGeneratedImage() ? "IMAGE" : "HTML",
+            .add(new MessageFile(row.id(), titleOf(ownerUserId, row), row.path(), row.isGeneratedImage() ? MessageFileType.IMAGE : MessageFileType.HTML,
                 row.isDeleted()))));
         putFiles.byMessage(present).forEach((messageId, files) -> files.forEach(file -> found
             .computeIfAbsent(messageId, ignored -> new ArrayList<>())
-            .add(new MessageFile(file.vaultItemId(), titleOf(file), file.path(), "FILE", file.deleted()))));
+            .add(new MessageFile(file.vaultItemId(), titleOf(file), file.path(), MessageFileType.FILE, file.deleted()))));
         return found;
     }
 

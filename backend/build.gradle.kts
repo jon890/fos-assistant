@@ -560,6 +560,7 @@ project(":core") {
         "PreparedActionDisplay", "Row", "Notice", "OfferView",
         "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
+        "MessageFile", "MessageFileType",
     )
     contractModels("common", selectedModels = commonModels)
     val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")

@@ -55,6 +55,19 @@ class PlanPreviewInstructionsTest {
 
 
     @Test
+    @DisplayName("질문 카드에서 고른 답으로 남긴 기억은 정해진 조건으로 넘기지 말고, 맡은 에이전트가 ask_user 로 묻되 그 기억을 권장으로 고르게 적으라는 규칙을 넣는다")
+    void passesCardMemoryAsRecommendationNotCondition() {
+        AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
+
+        assertThat(result.instructions()).contains(
+            "‘질문 카드에서 고름’ 이 적힌 선호는 질문 카드 답에서 넓혀 남긴 것이라 정해진 조건이 아니다",
+            "계획의 questions 에 넣지 않고, 단계의 task 에도 정해진 조건으로 적지 않는다",
+            "ask_user 로 물어 정하되 기억한 선호를 권장으로 고르라고 적는다",
+            "직접 말해 둔 선호는 정해진 조건으로 적는다");
+    }
+
+
+    @Test
     @DisplayName("계획 카드 설정이 꺼져 있으면 대화 turn 의 지시문을 바꾸지 않는다")
     void leavesInstructionsWhenPlanPreviewIsOff() {
         AssembledContext context = new AssembledContext("공통 지침", 5);

@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
+import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
@@ -67,6 +68,7 @@ public class ConnectorHandoffController {
     static final int MAX_ACTION_BODY = 1024;
 
     private final ConnectorHandoffs handoffs;
+    private final HandoffViewSites viewSites;
     private final HandoffButtons buttons;
     private final HandoffLogins logins;
     private final HandoffConnections connections;
@@ -107,9 +109,11 @@ public class ConnectorHandoffController {
     public List<HandoffView> open(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
         // 다시 로그인 결과를 기다리는 동안은 카드를 띄우지 않는다(스펙 REQ4 의 카드 없이)
-        return handoffs.open(user, conversations.requireOwnId(user, conversationId)).stream()
+        List<HandoffView> open = handoffs.open(user, conversations.requireOwnId(user, conversationId)).stream()
             .filter(view -> !relogins.hidden(view.handoffId()))
             .toList();
+        // 탭 주소가 필요한 사이트 이름은 읽기 트랜잭션이 끝난 뒤 채운다(handoff-screen 설계 「서버의 비서 글(3번)」 4)
+        return viewSites.fill(user.id(), open);
     }
 
 

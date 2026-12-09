@@ -6,7 +6,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.artifact.application.dto.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -494,8 +495,8 @@ class FinishedWorkServiceTest {
         FinishedItem task = byKey(service.list(owner, null)).get("task:" + done.id());
 
         assertThat(task.files()).extracting(MessageFile::id, MessageFile::title, MessageFile::type, MessageFile::deleted)
-            .containsExactly(tuple(html, "summary.html", "HTML", false), tuple(gone, "old.html", "HTML", true),
-                tuple(put, "가계부.xlsx", "FILE", false));
+            .containsExactly(tuple(html, "summary.html", MessageFileType.HTML, false), tuple(gone, "old.html", MessageFileType.HTML, true),
+                tuple(put, "가계부.xlsx", MessageFileType.FILE, false));
         assertThat(byKey(service.list(owner, null)).values()).filteredOn(item -> item.kind() != FinishedKind.TASK)
             .allSatisfy(item -> assertThat(item.files()).isEmpty());
     }

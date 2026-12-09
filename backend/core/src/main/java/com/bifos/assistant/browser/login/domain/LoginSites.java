@@ -4,6 +4,7 @@ import com.google.common.net.InternetDomainName;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.net.URI;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -58,6 +59,22 @@ public final class LoginSites {
             InternetDomainName name = InternetDomainName.from(normalize(host));
             return name.isUnderPublicSuffix() ? Optional.of(name.topPrivateDomain().toString()) : Optional.empty();
         } catch (IllegalArgumentException | IllegalStateException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    /**
+     * 주소의 사이트(등록 도메인)다. 넘기기의 사이트 이름과 화면 사건의 탭마다 {@code site} 가 쓴다(docs/features/browser/handoff-screen/design.md 의
+     * 「서버의 비서 글(3번)」). 주소를 풀지 못하거나 호스트가 없거나 {@link #site} 가 정하지 못하면 빈 값이다.
+     */
+    public static Optional<String> urlSite(String url) {
+        if (url == null || url.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return site(URI.create(url).getHost());
+        } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }
     }
