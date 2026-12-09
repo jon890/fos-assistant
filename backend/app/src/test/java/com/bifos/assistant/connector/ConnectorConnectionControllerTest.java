@@ -2,7 +2,8 @@ package com.bifos.assistant.connector;
 
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
-import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
+import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
+import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.hamcrest.Matchers.hasSize;
@@ -302,7 +303,7 @@ class ConnectorConnectionControllerTest {
     void connectionCarriesScheduledTaskStates() throws Exception {
         when(service.read(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.READY));
         when(scheduledTasks.of(MEMBER, DEMO)).thenReturn(List.of(
-            new ScheduledTaskState("month-end-review", "말일 지출 리뷰", ScheduledTaskState.LIMIT_REACHED)))
+            new ScheduledTaskStateView("month-end-review", "말일 지출 리뷰", ScheduledTaskStatusView.LIMIT_REACHED)))
             .thenReturn(List.of());
 
         mvc.perform(get("/api/v1/connections/" + DEMO))

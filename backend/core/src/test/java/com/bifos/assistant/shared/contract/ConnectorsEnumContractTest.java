@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
-import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
@@ -67,7 +66,7 @@ class ConnectorsEnumContractTest {
     @DisplayName("정기 작업 상태는 작업 줄 상태 enum 에 상한 도달 값을 더한 것과 같다")
     void scheduledTaskStateIsTaskStateWithLimit() {
         List<String> expected = new ArrayList<>(names(TaskState.class));
-        expected.add(ScheduledTaskState.LIMIT_REACHED);
+        expected.add("LIMIT_REACHED");
 
         assertThat(values(property("ScheduledTaskStateView", "state"))).containsExactlyInAnyOrderElementsOf(expected);
     }

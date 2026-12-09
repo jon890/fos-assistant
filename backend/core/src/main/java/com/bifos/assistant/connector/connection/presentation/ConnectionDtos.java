@@ -16,7 +16,6 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyA
 import com.bifos.assistant.connector.connection.application.dto.ConnectorRestartSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
-import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
 import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.application.dto.ConnectorChange;
@@ -46,10 +45,8 @@ import com.bifos.assistant.shared.contract.connectors.OAuthRevokeStatus;
 import com.bifos.assistant.shared.contract.connectors.OAuthRevokeView;
 import com.bifos.assistant.shared.contract.connectors.OptionView;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
-import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
 import com.bifos.assistant.shared.contract.connectors.SpecialistAgentResponse;
 import com.bifos.assistant.shared.contract.connectors.StartUseCaseView;
-import com.bifos.assistant.task.domain.type.TaskState;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
@@ -157,7 +154,7 @@ public final class ConnectionDtos {
 
 
     /** 등록과 「연결 다시 확인」 의 응답이다. 연결 뒤 전문 에이전트를 저절로 붙인 결과를 함께 준다. */
-    static ConnectionView connectionView(ConnectionSnapshot value, AutoSpecialistResult auto, List<ScheduledTaskState> states) {
+    static ConnectionView connectionView(ConnectionSnapshot value, AutoSpecialistResult auto, List<ScheduledTaskStateView> states) {
         return new ConnectionView(
             value.connectorId(),
             connectionStatus(value.status()),
@@ -172,19 +169,7 @@ public final class ConnectionDtos {
                 value.auth().usesOAuth() ? ConnectionAuthMethod.OAUTH : ConnectionAuthMethod.MANUAL, value.auth().provider(), value.auth().reconnectRequired()),
             oauthRevokeView(value.oauthRevoke()),
             autoSpecialistView(auto),
-            states.stream().map(ConnectionDtos::scheduledTaskView).toList());
-    }
-
-
-    private static ScheduledTaskStateView scheduledTaskView(ScheduledTaskState task) {
-        ScheduledTaskStatusView status = ScheduledTaskState.LIMIT_REACHED.equals(task.state())
-            ? ScheduledTaskStatusView.LIMIT_REACHED
-            : switch (TaskState.valueOf(task.state())) {
-                case ACTIVE -> ScheduledTaskStatusView.ACTIVE;
-                case PAUSED -> ScheduledTaskStatusView.PAUSED;
-                case ARCHIVED -> ScheduledTaskStatusView.ARCHIVED;
-            };
-        return new ScheduledTaskStateView(task.key(), task.title(), status);
+            List.copyOf(states));
     }
 
 
