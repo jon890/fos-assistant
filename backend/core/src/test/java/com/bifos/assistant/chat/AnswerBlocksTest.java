@@ -166,6 +166,20 @@ class AnswerBlocksTest {
 
 
     @Test
+    @DisplayName("주소 안의 U+0085 도 웹과 같이 링크 주소로 남긴다")
+    void keepsNextLineCharacterInsideTheHref() {
+        String url = "https://example.com/\u0085a";
+        ResultBlock block = AnswerBlocks.parseResult(String.join("\n",
+            "<result title=\"아침 브리핑\">",
+            "<item>[글](" + url + ")</item>",
+            "</result>")).orElseThrow();
+
+        assertThat(block.items().getFirst().label()).isEqualTo("글");
+        assertThat(block.items().getFirst().href()).isEqualTo(url);
+    }
+
+
+    @Test
     @DisplayName("href 속성이 있으면 그 주소를 쓰고 이름에 같이 있는 마크다운은 글만 남긴다")
     void prefersHrefAttributeOverMarkdownInTheLabel() {
         ResultBlock block = AnswerBlocks.parseResult(String.join("\n",
@@ -248,7 +262,7 @@ class AnswerBlocksTest {
     }
 
 
-    /** 사례 표와 같은 꼴로 바꾼다. 이모지와 속성은 화면이 다르게 다뤄 비교하지 않는다. */
+    /** 사례 표와 같은 꼴로 바꾼다. 이모지와 그 밖 속성은 화면이 다르게 다뤄 비교하지 않는다. 주소는 비교한다. */
     private static Map<String, Object> shape(ResultBlock block) {
         Map<String, Object> shape = new LinkedHashMap<>();
         shape.put("title", block.title());
@@ -261,6 +275,7 @@ class AnswerBlocksTest {
             row.put("label", item.label());
             row.put("note", item.note());
             row.put("value", item.value());
+            row.put("href", item.href());
             items.add(row);
         }
         shape.put("items", items);

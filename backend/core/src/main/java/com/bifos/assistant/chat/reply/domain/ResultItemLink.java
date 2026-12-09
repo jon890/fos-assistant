@@ -19,11 +19,15 @@ final class ResultItemLink {
     /** 주소 상한이다. 넘으면 자르지 않고 링크를 뺀다. 발견의 {@code sourceUrl} 상한과 같다 */
     static final int MAX_HREF = 2000;
 
-    /** 이름 전체가 마크다운 링크 하나일 때만 나눈다. 1번 무리는 보이는 글, 2번 무리는 주소다 */
-    private static final Pattern MARKDOWN_LINK = Pattern.compile("^\\[([^\\[\\]]+)\\]\\((.+)\\)$");
+    /**
+     * 이름 전체가 마크다운 링크 하나일 때만 나눈다. 1번 무리는 보이는 글, 2번 무리는 주소다.
+     * 점은 {@link AnswerBlocks#ANY} 다. 자바 기본 점은 U+0085 를 받지 않아 웹과 갈라진다
+     */
+    private static final Pattern MARKDOWN_LINK = Pattern.compile(
+        "^\\[([^\\[\\]]+)\\]\\((" + AnswerBlocks.ANY + "+)\\)$");
 
-    /** 스킴 뒤의 호스트와, 있으면 경로다. 공백은 앞서 거른다 */
-    private static final Pattern HTTP_REST = Pattern.compile("^[^/?#]+(?:[/?#].*)?$");
+    /** 스킴 뒤의 호스트와, 있으면 경로다. 공백은 앞서 거른다. 점은 {@link AnswerBlocks#ANY} 다 */
+    private static final Pattern HTTP_REST = Pattern.compile("^[^/?#]+(?:[/?#]" + AnswerBlocks.ANY + "*)?$");
 
 
     /**

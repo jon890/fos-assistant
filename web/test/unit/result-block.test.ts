@@ -112,6 +112,15 @@ test("항목 이름의 긴 마크다운 링크는 보이는 글만 자르고 주
   assert.equal(parsed.items[0].note, "이번 주 소식");
 });
 
+test("주소 안의 U+0085 도 서버와 같이 링크 주소로 남긴다", () => {
+  const url = "https://example.com/\u0085a";
+  const parsed = block('<result title="아침 브리핑">', [
+    `<item>[글](${url})</item>`,
+  ]);
+  assert.equal(parsed.items[0].label, "글");
+  assert.equal(parsed.items[0].href, url);
+});
+
 test("이름 안의 마크다운 글이 120자를 넘으면 글만 자르고 주소는 남긴다", () => {
   const url = "https://example.com/article";
   const parsed = block('<result title="아침 브리핑">', [
