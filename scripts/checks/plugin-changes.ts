@@ -4,7 +4,8 @@
 //
 //   node scripts/checks/plugin-changes.ts apply [--date YYYY-MM-DD]
 //
-// 플러그인 PR 은 버전과 CHANGELOG.md 를 고치지 않고 조각 connectors/changes/<폴더>/<이름>.<major|minor|patch>.md 만 더한다.
+// 플러그인 PR 은 버전과 CHANGELOG.md 를 고치지 않고 조각 plugin-changes/<폴더>/<이름>.<major|minor|patch>.md 만 더한다.
+// 조각 자리는 connectors/ 밖이다. connectors/ 바로 아래 폴더는 묶음 빌더(connectors/package.ts)가 모두 플러그인으로 읽는다.
 // apply 는 main 에 들어온 순서대로 조각마다 버전을 한 칸 올리고 CHANGELOG.md 맨 위에 항목을 쓴 뒤 조각을 지운다.
 // 버전 봇 workflow(plugin-version.yml)가 부른다. unit job 이 의존을 설치하지 않고 돌리므로 Node 내장 모듈만 쓴다.
 import { execFileSync } from "node:child_process";
@@ -14,7 +15,7 @@ import { pathToFileURL } from "node:url";
 // 조각이 main 의 첫 부모 이력에 들어온 순서는 계약 조각과 같은 규칙으로 정한다.
 import { fragmentOrder, PLUGIN_VERSION_BRANCH } from "../contracts/changes.ts";
 
-export const CHANGES_DIR = "connectors/changes/";
+export const CHANGES_DIR = "plugin-changes/";
 export { PLUGIN_VERSION_BRANCH };
 export const MANIFEST = ".claude-plugin/plugin.json";
 /** 주 정의 파일과 같은 버전이면 함께 올리는 파일이다. 커리어의 package.json 이 여기 든다. */
@@ -23,7 +24,7 @@ const SYNCED_JSON = [".codex-plugin/plugin.json", "plugin.json", "package.json"]
 const SERVER_FILE = "src/server.ts";
 const SERVER_VERSION = /(new McpServer\(\{[^}]*?\bversion:\s*")(\d+\.\d+\.\d+)(")/;
 
-const FRAGMENT = /^connectors\/changes\/([a-z0-9-]+)\/([a-z0-9._-]+)\.(major|minor|patch)\.md$/;
+const FRAGMENT = /^plugin-changes\/([a-z0-9-]+)\/([a-z0-9._-]+)\.(major|minor|patch)\.md$/;
 const VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_LINES = 10;

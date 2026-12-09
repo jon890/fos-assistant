@@ -70,8 +70,8 @@ function withRepository(files: Record<string, string>, body: (repo: ReturnType<t
   }
 }
 
-const MAIL_FRAGMENT = "connectors/changes/mail/search.minor.md";
-const CAREER_FRAGMENT = "connectors/changes/career/local.patch.md";
+const MAIL_FRAGMENT = "plugin-changes/mail/search.minor.md";
+const CAREER_FRAGMENT = "plugin-changes/career/local.patch.md";
 
 test("설치되는 파일을 바꾸고 조각을 더하지 않으면 조각 자리를 알리며 실패한다", () => {
   withRepository(RECORDED, (repo) => {
@@ -80,7 +80,7 @@ test("설치되는 파일을 바꾸고 조각을 더하지 않으면 조각 자�
     const result = repo.check();
     assert.equal(result.code, 1);
     assert.match(result.output, /mail 의 설치되는 파일이 바뀌었는데 바뀐 점 조각이 없다/);
-    assert.match(result.output, /connectors\/changes\/mail\//);
+    assert.match(result.output, /plugin-changes\/mail\//);
     assert.match(result.output, /connectors\/mail\/src\/server\.ts/);
   });
 });
@@ -166,8 +166,8 @@ for (const path of [
 }
 
 for (const [name, path, text, message] of [
-  ["등급이 없는 이름", "connectors/changes/mail/search.md", "- 고쳤어요\n", /조각 이름은/],
-  ["플러그인이 없는 폴더", "connectors/changes/notes/search.patch.md", "- 고쳤어요\n", /notes 에 맞는 플러그인이 없다/],
+  ["등급이 없는 이름", "plugin-changes/mail/search.md", "- 고쳤어요\n", /조각 이름은/],
+  ["플러그인이 없는 폴더", "plugin-changes/notes/search.patch.md", "- 고쳤어요\n", /notes 에 맞는 플러그인이 없다/],
   ["목록 줄이 아닌 본문", MAIL_FRAGMENT, "고쳤어요\n", /`- ` 로 시작하는 목록 줄/],
   ["빈 본문", MAIL_FRAGMENT, "\n", /조각 본문이 비었다/],
   ["10줄을 넘는 본문", MAIL_FRAGMENT, "- 줄\n".repeat(11), /10줄 이하/],

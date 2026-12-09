@@ -51,7 +51,7 @@ covers: `docs/features/connectors/plugin-version/spec.md`
 
 ### 버전 올림
 
-저장소 플러그인은 PR 이 설치되는 파일을 바꾸면 버전 없는 바뀐 점 조각(`connectors/changes/`)을 더하고, 버전과 `CHANGELOG.md` 는 머지 뒤 버전 봇의 PR 이 조각을 반영해 올린다(사용자 결정 2026-12-09). PR 이 버전을 미리 정하던 때는 같은 플러그인을 고친 PR 끼리 버전과 `CHANGELOG.md` 가 계속 충돌했다.
+저장소 플러그인은 PR 이 설치되는 파일을 바꾸면 버전 없는 바뀐 점 조각(`plugin-changes/`)을 더하고, 버전과 `CHANGELOG.md` 는 머지 뒤 버전 봇의 PR 이 조각을 반영해 올린다(사용자 결정 2026-12-09). PR 이 버전을 미리 정하던 때는 같은 플러그인을 고친 PR 끼리 버전과 `CHANGELOG.md` 가 계속 충돌했다.
 `scripts/checks/check-plugin-versions.ts` 가 PR CI 와 `check-local.ts --fast` 에서 base 와 비교하고, `hermes/tests/test_plugin_versions.py` 가 버전 꼴과 변경 기록, 기록 주소를 본다. 대상 파일, 조각 꼴, 버전 PR 은 [플러그인 만들기](../../../../connectors/README.md) 의 "버전과 바뀐 점" 이 갖는다.
 
 ### 바깥 저장소 플러그인

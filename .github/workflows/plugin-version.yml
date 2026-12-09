@@ -1,6 +1,6 @@
 name: 플러그인 버전
 
-# main 에 플러그인 바뀐 점 조각(connectors/changes/)이 들어오면 버전 PR 하나로 모은다.
+# main 에 플러그인 바뀐 점 조각(plugin-changes/)이 들어오면 버전 PR 하나로 모은다.
 # 계약 버전(contract-version.yml)과 같은 App 과 같은 게시 스크립트를 쓴다.
 # 브랜치 plugin-version 은 이 봇만 쓰고, 돌 때마다 main 에서 다시 만든다.
 # 규칙은 connectors/README.md 의 「버전과 바뀐 점」 이 갖는다.
@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "connectors/changes/**"
+      - "plugin-changes/**"
       - ".github/workflows/plugin-version.yml"
   workflow_dispatch:
 
@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch -q origin main
-          pending=$(git ls-tree -r --name-only origin/main -- connectors/changes)
+          pending=$(git ls-tree -r --name-only origin/main -- plugin-changes)
           if [ -n "$pending" ]; then
             echo "pending=true" >> "$GITHUB_OUTPUT"
           else
@@ -67,7 +67,7 @@ jobs:
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           VERSION_BRANCH: plugin-version
           VERSION_APPLY: scripts/checks/plugin-changes.ts
-          VERSION_PATHS: connectors
+          VERSION_PATHS: connectors plugin-changes
           VERSION_TITLE: "docs(docs): 플러그인 바뀐 점 조각을 버전에 반영한다"
           VERSION_SUMMARY: "main 에 쌓인 플러그인 바뀐 점 조각을 버전과 CHANGELOG.md 항목으로 반영한다."
         run: |

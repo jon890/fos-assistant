@@ -190,7 +190,7 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
     git(parent, ["init", "-q", "-b", "main", root]);
     commitFile(root, "connectors/mail/.claude-plugin/plugin.json", '{\n  "name": "mail",\n  "version": "0.1.0"\n}\n', "플러그인");
     commitFile(root, "connectors/mail/CHANGELOG.md", "# 바뀐 점\n\n## 0.1.0 - 2026-12-01\n\n- 시작했어요\n", "기록");
-    commitFile(root, "connectors/changes/mail/search.minor.md", "- 찾을 수 있어요\n", "조각");
+    commitFile(root, "plugin-changes/mail/search.minor.md", "- 찾을 수 있어요\n", "조각");
     git(root, ["remote", "add", "origin", bare]);
     git(root, ["push", "-q", "origin", "main"]);
     fakeGh(binParent);
@@ -205,7 +205,7 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
         APP_SLUG: "contract-bot",
         VERSION_BRANCH: "plugin-version",
         VERSION_APPLY: join(import.meta.dirname, "..", "checks", "plugin-changes.ts"),
-        VERSION_PATHS: "connectors",
+        VERSION_PATHS: "connectors plugin-changes",
         VERSION_TITLE: "docs(docs): 플러그인 바뀐 점 조각을 버전에 반영한다",
         VERSION_SUMMARY: "플러그인 조각을 반영한다.",
         GIT_AUTHOR_NAME: "t",
@@ -216,7 +216,7 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
     });
     const shown = git(bare, ["show", "plugin-version:connectors/mail/.claude-plugin/plugin.json"]);
     assert.equal(JSON.parse(shown).version, "0.2.0");
-    assert.equal(git(bare, ["ls-tree", "-r", "--name-only", "plugin-version", "--", "connectors/changes"]).trim(), "");
+    assert.equal(git(bare, ["ls-tree", "-r", "--name-only", "plugin-version", "--", "plugin-changes"]).trim(), "");
     const log = readFileSync(join(binParent, "gh.log"), "utf8");
     assert.match(log, /--head plugin-version/);
     assert.match(log, /플러그인 바뀐 점 조각을 버전에 반영한다/);
