@@ -20,11 +20,16 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.responsetime.application.ExecutionResponseTimes;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeBundles;
+import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeBundle;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeKindBundles;
 import com.bifos.assistant.usage.responsetime.application.dto.Percentiles;
 import com.bifos.assistant.usage.responsetime.application.dto.RoundTripSummary;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +49,9 @@ class ResponseTimeAdminControllerTest {
 
     private final ResponseTimeBundles bundles = mock(ResponseTimeBundles.class);
     private final ModelSettingStore settings = mock(ModelSettingStore.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ResponseTimeAdminController(new CurrentUserProvider(), bundles, settings))
+    private final ExecutionResponseTimes executionResponseTimes = mock(ExecutionResponseTimes.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
+            new ResponseTimeAdminController(new CurrentUserProvider(), bundles, settings, executionResponseTimes))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(matchesContract("admin"))
         .build();
@@ -95,6 +102,44 @@ class ResponseTimeAdminControllerTest {
 
         verify(bundles).view(eq(2L), eq("HIGH"), eq("TOOL"), eq(4));
         verify(bundles).view(eq(3L), isNull(), isNull(), isNull());
+    }
+
+
+    @Test
+    @DisplayName("실행 상세의 응답 시간은 MEMBER 역할에게 403 이고 읽지 않는다")
+    void forbidsMemberDetail() throws Exception {
+        signIn(MEMBER);
+
+        mvc.perform(get("/api/v1/admin/usage/executions/{id}/response-time", 7)).andExpect(status().isForbidden());
+
+        verifyNoInteractions(executionResponseTimes);
+    }
+
+
+    @Test
+    @DisplayName("실행 상세의 응답 시간은 관리자 자신을 주인으로 읽고 비어 있는 칸까지 계약 모양으로 나온다")
+    void readsOwnExecutionDetail() throws Exception {
+        Instant at = Instant.parse("2026-12-10T01:00:00Z");
+        when(executionResponseTimes.of(2L, 7L)).thenReturn(new ExecutionResponseTime(7L, true,
+            new ExecutionResponseTime.PrepTimes(0, 10, 20, 30, 5, 35, 100),
+            List.of(new ExecutionResponseTime.Session("fos-root", false, false, null, List.of(
+                new ExecutionResponseTime.Call(1, 1, at, 900L, 200L, 10L, null, at),
+                new ExecutionResponseTime.Call(1, 2, at, null, null, null, 0L, null))))));
+        when(executionResponseTimes.of(2L, 8L)).thenReturn(new ExecutionResponseTime(8L, false, null, List.of()));
+        when(executionResponseTimes.of(2L, 9L)).thenThrow(new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "no such execution"));
+
+        signIn(ADMIN);
+        mvc.perform(get("/api/v1/admin/usage/executions/{id}/response-time", 7))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.preparation.totalMs").value(100))
+            .andExpect(jsonPath("$.sessions[0].expectedCalls").isEmpty())
+            .andExpect(jsonPath("$.sessions[0].calls[0].cacheReadTokens").isEmpty())
+            .andExpect(jsonPath("$.sessions[0].calls[1].cacheReadTokens").value(0));
+        mvc.perform(get("/api/v1/admin/usage/executions/{id}/response-time", 8))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.measured").value(false))
+            .andExpect(jsonPath("$.preparation").isEmpty());
+        mvc.perform(get("/api/v1/admin/usage/executions/{id}/response-time", 9)).andExpect(status().isNotFound());
     }
 
 

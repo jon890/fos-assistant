@@ -28,7 +28,12 @@ import com.bifos.assistant.quality.application.dto.DeployCheckView;
 import com.bifos.assistant.quality.application.dto.StartedDeployCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.responsetime.application.ExecutionResponseTimes;
+import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
+import com.bifos.assistant.user.domain.AppUser;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -61,6 +66,7 @@ public class QualityAdminController {
     private final BrowserGuideReport browserGuides;
     private final CurrentUserProvider currentUser;
     private final EvalResponseTimes evalResponseTimes;
+    private final ExecutionResponseTimes executionResponseTimes;
 
 
     /** 확인을 시작한다. 새로 시작하면 202, 이미 도는 확인을 돌려주면 200 이다. */
@@ -100,6 +106,16 @@ public class QualityAdminController {
     public ExecutionTree executionTree(@PathVariable Long executionId) {
         CurrentUser admin = currentUser.requireAdmin();
         return checks.tree(admin, executionId);
+    }
+
+
+    /** 평가 전용 사용자의 실행 하나에서 준비 시간 칸과 session 별 모델 왕복을 읽는다(응답 시간 추이 스펙 REQ12). 다른 사용자의 실행은 404 다. */
+    @GetMapping("/executions/{executionId}/response-time")
+    public ExecutionResponseTime executionResponseTime(@PathVariable Long executionId) {
+        CurrentUser admin = currentUser.requireAdmin();
+        AppUser evaluation = evaluationUsers.find(admin.groupId())
+            .orElseThrow(() -> new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "no such execution"));
+        return executionResponseTimes.of(evaluation.id(), executionId);
     }
 
 
