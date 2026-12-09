@@ -46,6 +46,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.stream.Stream;
+import java.util.Objects;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -470,7 +474,20 @@ class EvalRunner {
         }
         String cardStatus = lastCard == null ? null : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
         return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts,
-            cards.planCard(evaluation, conversationId), lastTurnTools, cards.shownQuestions(evaluation, conversationId));
+            cards.planCard(evaluation, conversationId), lastTurnTools, cards.shownQuestions(evaluation, conversationId))
+            .withHandoffGuide(handoffGuide(evaluation, conversationId));
+    }
+
+
+    /**
+     * 그 대화에 비서 글이 적힌 열린 로그인 넘기기가 있는가. 에이전트 도구의 로그인 줄과 사이트 연결 줄을 본다. 글의 내용은 보지 않고 봉인한 칸이 비었는지만 본다
+     * ({@code docs/features/browser/handoff-screen/design.md} 의 「검증 전략」 REQ7).
+     */
+    private boolean handoffGuide(CurrentUser evaluation, Long conversationId) {
+        return Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.SERVICE_CONNECT)
+            .flatMap(tool -> connectorActions.findOpenHandoffsOfTool(evaluation.id(), ControlPlaneActions.CONNECTOR_ID, tool).stream())
+            .anyMatch(action -> Objects.equals(action.conversationId(), conversationId) && action.handoff().need() == HandoffNeed.LOGIN
+                && action.handoff().guide() != null);
     }
 
 
