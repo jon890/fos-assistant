@@ -248,8 +248,10 @@ PR2 의 연결 칸 카드는 카탈로그의 `oauth.ready` 로 단추를 고르�
 | --- | --- |
 | `BlockedSites` 의 `blocked`, `site`, `SITE` 와 `BrowserSiteBlocks`, 관리자 "에이전트가 보지 않는 사이트" 화면과 API, 오류 코드 `BROWSER_BLOCKED_SITE_INVALID` | 주소 파서 `host()` 는 새 클래스 `WebHosts` 로 옮긴다. 내부 주소 판정(`BrowserTabControl.requireWebAddress`)과 도구 줄의 사이트 이름이 쓴다(스펙 DECISION80) |
 | 그룹 설정 `BROWSER_BLOCKED_SITES` 의 줄. DML 마이그레이션 하나가 지운다 | 링크 요소의 `blocked` 판정은 내부 주소만 본다 |
-| 로그인 설계의 묶음과 `loginBlocked`, 저장한 로그인의 `blocked` 칸과 「막힌 사이트」 상태, 기록 까닭 `site_blocked`, 판정 식의 「계정 로그인 화면 묶음에서만 `USERNAME`」 조건 | 비밀번호 칸 둘과 새 비밀번호 표시를 넣지도 저장하지도 않는 것 |
+| 로그인 설계의 묶음과 `loginBlocked`, 저장한 로그인의 `blocked` 칸과 "막힌 사이트" 상태, 새 기록에 쓰던 까닭 `site_blocked`, 판정 식의 "계정 로그인 화면 묶음에서만 `USERNAME`" 조건 | 비밀번호 칸 둘과 새 비밀번호 표시를 넣지도 저장하지도 않는 것 |
 | 탭 목록, 읽기, 사진, 조작, 닫기의 막는 사이트 거절과 결과 `blocked_site` | 그 자리의 내부 주소 거절. 결과 글은 「공개 웹이 아닌 주소라 열지 않았어요」 |
+
+이미 저장된 로그인 기록의 `site_blocked`는 읽기 전용 옛 값으로 보존한다. 사용자가 지난 기록을 열면 당시의 "막힌 사이트" 문구와 횟수가 계속 보인다. 새 기록에는 이 값을 쓰지 않는다.
 
 그룹 설정을 읽지 못하면 모든 사이트를 막던 동작도 함께 없어진다.
 `test/repo/connector-neutral.test.ts` 의 예외와 [rule-65](../../../code-rules/rule-65.md) 의 사이트 목록 예외를 지운다.

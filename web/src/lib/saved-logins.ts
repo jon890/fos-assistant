@@ -87,6 +87,7 @@ const RESULT_TEXT: Record<string, string> = {
   rate_limited: "시도 횟수 초과",
   not_login_page: "로그인 화면이 아님",
   unrelated_run: "상관없는 대화",
+  // 이미 저장된 로그인 기록을 읽을 때 당시 사유를 표시한다.
   site_blocked: "막힌 사이트",
   method_missing: "같은 로그인 단추를 찾지 못함",
   judged_not_login: "로그인 화면이 아니라고 판단함",

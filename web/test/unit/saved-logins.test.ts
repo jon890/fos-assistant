@@ -61,6 +61,19 @@ test("기록 문구는 종류와 까닭, 횟수를 보이고 모르는 코드는
   );
 });
 
+test("예전에 사이트 차단으로 막은 로그인은 당시 사유와 횟수를 표시한다", () => {
+  assert.equal(
+    savedLoginHistoryText({
+      day: "2026-12-01",
+      lastAt: "2026-12-01T10:00:00Z",
+      kind: "BLOCKED",
+      result: "site_blocked",
+      count: 2,
+    }),
+    "꺼내려는 것을 막았어요(막힌 사이트) 2번",
+  );
+});
+
 test("로그인 방식의 기록은 방식 문구로, 단추를 못 찾은 다시 로그인은 그 까닭으로 보인다", () => {
   const base = { day: "2026-12-03", lastAt: "2026-12-03T00:00:00Z" };
   assert.equal(
