@@ -692,7 +692,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("browser_login_needed 는 판단이 로그인 화면이 아니라 하면 not_login 이고, https 가 아닌 화면과 목록에 없는 탭, 문자열이 아닌 message 와 다른 인자는 거절하며, 어느 쪽도 줄과 알림을 내지 않는다")
+    @DisplayName("browser_login_needed 는 판단이 로그인 화면이 아니라 하면 not_login 이고, https 가 아닌 화면과 목록에 없는 탭, 문자열도 null 도 아닌 message 와 다른 인자는 거절하며, 어느 쪽도 줄과 알림을 내지 않는다")
     void loginNeededChecksBoundaryAndJudgment() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://news.example.com/today", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"이메일\"}");
@@ -700,6 +700,10 @@ class McpBrowserTabToolsTest {
         JsonNode notLogin = call("browser_login_needed", json.createObjectNode());
         assertThat(isError(notLogin)).as(text(notLogin)).isFalse();
         assertThat(text(notLogin)).contains("not_login").doesNotContain("화면 본문", "이메일");
+        // 선택 인자를 null 로 채운 호출은 글이 빠진 것과 같아 거절하지 않고 판단까지 간다
+        JsonNode nullMessage = call("browser_login_needed", json.createObjectNode().putNull("message"));
+        assertThat(isError(nullMessage)).as(text(nullMessage)).isFalse();
+        assertThat(text(nullMessage)).contains("not_login");
 
         cdp.pageRead = page("http://old.example.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
         judgeRuns.answer(LOGIN);
