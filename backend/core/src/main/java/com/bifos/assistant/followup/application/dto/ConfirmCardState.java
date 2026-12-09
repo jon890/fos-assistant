@@ -1,0 +1,18 @@
+package com.bifos.assistant.followup.application.dto;
+
+/**
+ * 확인 카드의 상태다. 할 일 상태가 앞선다. 표는 {@code docs/features/proactive/follow-up-confirm-card/design.md} 의 「카드 상태」 가 갖는다.
+ * 저장하지 않으므로 값을 바꿔도 마이그레이션이 없지만, 계약의 {@code FollowUpConfirmState} 와 값이 같아야 한다.
+ */
+public enum ConfirmCardState {
+    /** 할 일이 챙기는 중이고 그대로 둠을 누르지 않았다. 끝냄과 끝내지 않기 단추를 그린다. */
+    ASK,
+    /** 할 일이 챙기는 중이고 그대로 둠을 눌렀다. */
+    KEPT,
+    /** 할 일이 끝났다. */
+    DONE,
+    /** 할 일을 그만뒀다. */
+    DROPPED,
+    /** 할 일 줄이 없거나 카드가 갈 수 없는 상태(제안, 거절)다. */
+    MISSING
+}

@@ -1,3 +1,4 @@
+import { shoot } from "./warm-screenshot.ts";
 import { expect, test } from "./fixtures.ts";
 import { progressLine } from "./helpers.ts";
 import { readFileSync } from "node:fs";
@@ -5,7 +6,6 @@ import type {
   Locator,
   Page,
   Route,
-  TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
 
 const ACTION_ID = "0f0e0d0c-0b0a-4908-8706-050403020100";
@@ -1576,30 +1576,6 @@ async function expectTwinButtons(reject: Locator, approve: Locator) {
   expect(rejectBox.x).toBeLessThan(approveBox.x);
 }
 
-async function shootApproval(page: Page, card: Locator, testInfo: TestInfo, name: string) {
-  await page.mouse.move(0, 0);
-  for (const width of [360, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const theme of ["light", "dark"] as const) {
-      // 색 전환 도중이 찍히지 않게 전환을 끈다.
-      await page.evaluate((dark) => {
-        document.documentElement.classList.toggle("dark", dark);
-        for (const element of document.querySelectorAll("*"))
-          (element as HTMLElement).style.transition = "none";
-      }, theme === "dark");
-      // 폭을 바꾸면 패널이 다시 그려질 수 있어, 카드가 다시 붙은 뒤 찍힐 때까지 되풀이한다.
-      await expect(card).toBeVisible();
-      await expect(async () => {
-        await card.screenshot({
-          path: testInfo.outputPath(`warm-approval-${name}-${width}-${theme}.png`),
-        });
-      }).toPass();
-    }
-  }
-  await page.evaluate(() => document.documentElement.classList.remove("dark"));
-  await page.setViewportSize({ width: 360, height: 780 });
-}
-
 test.describe("360px 의 승인 단추 묶음", () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
@@ -1628,7 +1604,7 @@ test.describe("360px 의 승인 단추 묶음", () => {
     // 띠는 단추 위에 있다.
     const band = (await card.getByTestId("approval-checkout-band").boundingBox())!;
     expect(band.y).toBeLessThan((await approve.boundingBox())!.y);
-    await shootApproval(page, card, testInfo, "checkout");
+    await shoot(page, testInfo, "approval-checkout", card);
   });
 
   test("금융 매수 카드는 띠 없이 매수 주문 넣기를 보인다", async ({ page }) => {

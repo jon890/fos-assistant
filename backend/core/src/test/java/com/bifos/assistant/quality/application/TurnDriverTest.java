@@ -14,6 +14,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,7 @@ import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -119,6 +121,21 @@ class TurnDriverTest {
 
         doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "bad")).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
         assertThat(driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5))).isEqualTo(TurnOutcome.REJECTED);
+    }
+
+
+    @Test
+    @DisplayName("turn 이 끝난 대화는 남은 일 멈추기를 고를 때만 맡긴 자식 실행을 멈춘다")
+    void settleStopsDelegatedWorkOnlyWhenAsked() {
+        AgentExecution root = mock(AgentExecution.class);
+        when(root.id()).thenReturn(5L);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+
+        driver.settle(EVALUATION, CONVERSATION);
+        verify(delegations, never()).stopRunningChildrenOf(anyLong());
+
+        driver.settle(EVALUATION, CONVERSATION, true);
+        verify(delegations).stopRunningChildrenOf(5L);
     }
 
 

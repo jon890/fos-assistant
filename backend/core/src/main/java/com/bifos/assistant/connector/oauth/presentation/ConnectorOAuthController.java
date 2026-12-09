@@ -5,13 +5,13 @@ import com.bifos.assistant.connector.oauth.application.ConnectorOAuthFlows;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion.Outcome;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.CompleteRequest;
-import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.CompletionView;
+import com.bifos.assistant.shared.contract.connectors.CompletionView;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.StartRequest;
-import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.StartView;
+import com.bifos.assistant.shared.contract.connectors.StartView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.contract.common.ErrorResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -51,7 +51,7 @@ public class ConnectorOAuthController {
             // 붙인 다음 그 플러그인이 선언한 정기 작업을 만들거나 다시 켠다(ADR-20261130 / plugin-routines).
             readyFollowUps.afterReady(user, completion.connectorId());
         }
-        return CompletionView.from(completion);
+        return ConnectorOAuthDtos.completionView(completion);
     }
 
 
@@ -59,6 +59,6 @@ public class ConnectorOAuthController {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> unreadableRequest() {
         return ResponseEntity.badRequest()
-            .body(new ErrorResponse(ErrorCode.VALIDATION_FAILED.name(), "invalid connector request"));
+            .body(ErrorCode.VALIDATION_FAILED.response("invalid connector request"));
     }
 }

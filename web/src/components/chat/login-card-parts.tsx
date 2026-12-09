@@ -201,7 +201,7 @@ export function LoginInput({ className, ...props }: ComponentProps<"input">) {
   return (
     <Input
       className={cn(
-        "h-13 rounded-xl border-input bg-background px-4 text-base md:text-base focus-visible:border-(--mark-ring) focus-visible:ring-(--mark-ring)/25",
+        "h-13 rounded-xl border-input bg-background px-4 text-base md:text-base",
         className,
       )}
       {...props}

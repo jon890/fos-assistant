@@ -1,10 +1,12 @@
 package com.bifos.assistant.followup.presentation;
 
+import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpDueAt;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.CreateFollowUpRequest;
+import com.bifos.assistant.followup.presentation.FollowUpDtos.FollowUpConfirmView;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.FollowUpView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
@@ -32,6 +34,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class FollowUpController {
     private final FollowUpService followUps;
+    private final FollowUpConfirmCards confirmCards;
     private final CurrentUserProvider currentUser;
 
 
@@ -109,6 +112,13 @@ public class FollowUpController {
     @PostMapping("/{id}/done")
     public FollowUpView done(@PathVariable UUID id) {
         return FollowUpView.from(followUps.done(currentUser.require(), id));
+    }
+
+
+    /** 확인 카드에서 「끝내지 않기」 를 누른다. 할 일은 바꾸지 않는다. */
+    @PostMapping("/{id}/confirms/{answerExecutionId}/keep")
+    public FollowUpConfirmView keep(@PathVariable UUID id, @PathVariable long answerExecutionId) {
+        return FollowUpConfirmView.from(confirmCards.keep(currentUser.require(), id, answerExecutionId));
     }
 
 
