@@ -85,10 +85,10 @@ test("배포 뒤 확인 실패 알림은 공개 식별자 없이 관리자 품�
   );
 });
 
-test("저장한 로그인을 막은 알림은 공개 식별자 없이 내 브라우저 화면으로 간다", () => {
+test("저장한 로그인을 막은 알림은 공개 식별자 없이 외부 서비스 연결 화면으로 간다", () => {
   assert.equal(
     notificationHref(view({ kind: "SAVED_LOGIN_BLOCKED", targetType: "SAVED_LOGINS", targetId: null })),
-    "/browser",
+    "/connections",
   );
 });
 

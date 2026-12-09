@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
-import { SavedLoginMethod } from "@/components/browser/saved-login-method";
+import { SavedLoginMethod } from "@/components/connector/saved-login-method";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -12,7 +13,6 @@ import { describeFailure } from "@/components/error-message";
 import { formatWhen } from "@/lib/format";
 import {
   deleteSavedLogin,
-  fetchSavedLogins,
   RECENT_HISTORY,
   savedLoginHistoryText,
   providerMethod,
@@ -23,45 +23,34 @@ import {
   type SavedLoginItem,
   type SavedLoginList,
 } from "@/lib/saved-logins";
+import { cn } from "@/lib/utils";
 
 const SEND_FAILED = "요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.";
+const BUSY = "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.";
 
-type ConfirmDelete = { site: string; siteName: string; retry: boolean };
-
-/** 목록을 읽는다. 읽지 못하면 빈 값이다. */
-async function readList(): Promise<SavedLoginList | null> {
-  try {
-    const response = await fetchSavedLogins();
-    return response.ok ? ((await response.json()) as SavedLoginList) : null;
-  } catch {
-    return null;
-  }
-}
+type ConfirmDisconnect = { site: string; siteName: string; retry: boolean };
 
 /**
- * 「내 브라우저」 의 「저장한 로그인」 부분이다. 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR2 목록 API」 가 갖는다.
- * 브라우저가 없거나 기능이 꺼져도 보인다. 저장한 로그인은 브라우저와 따로 남기 때문이다.
+ * 「외부 서비스 연결」 화면의 저장한 로그인 줄과 「지운 로그인의 기록」 이다. 목록은 화면이 읽어 넘기고, 바꾼 목록은 `onList` 로 돌려준다.
+ * 「끊기」 는 저장한 값과 그 사이트의 쿠키를 함께 지운다(chat-service-connection design 「PR3 연결 관리 화면」). 줄을 누르면 아이디와
+ * 저장한 때, 스위치, 최근 기록이 펼쳐진다. 비밀번호는 어디에도 없다.
  */
-export function SavedLogins() {
-  const [list, setList] = useState<SavedLoginList | null>(null);
-  const [loadError, setLoadError] = useState(false);
+export function SavedLoginSection({
+  list,
+  showItems,
+  showDeleted,
+  onList,
+}: {
+  list: SavedLoginList;
+  showItems: boolean;
+  showDeleted: boolean;
+  onList(next: SavedLoginList): void;
+}) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<ConfirmDelete | null>(null);
+  const [confirming, setConfirming] = useState<ConfirmDisconnect | null>(null);
 
-  function apply(next: SavedLoginList | null) {
-    if (next === null) setLoadError(true);
-    else {
-      setList(next);
-      setLoadError(false);
-    }
-  }
-
-  useEffect(() => {
-    void readList().then(apply);
-  }, []);
-
-  /** 스위치와 지우기는 바뀐 목록을 돌려준다. */
+  /** 스위치와 끊기는 바뀐 목록을 돌려준다. */
   async function change(site: string, request: () => Promise<Response>) {
     // 응답이 목록 전체를 바꾸므로 한 번에 하나만 보낸다. 늦게 온 응답이 다른 사이트의 바뀐 값을 되돌리지 않게 한다
     if (pending !== null) return;
@@ -69,68 +58,68 @@ export function SavedLogins() {
     setError(null);
     try {
       const response = await request();
-      if (response.ok) setList((await response.json()) as SavedLoginList);
+      if (response.ok) onList((await response.json()) as SavedLoginList);
       else
-        setError(
-          await describeFailure(response, {
-            BROWSER_LOGIN_BUSY:
-              "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.",
-          }),
-        );
+        setError(await describeFailure(response, { BROWSER_LOGIN_BUSY: BUSY }));
     } catch {
       setError(SEND_FAILED);
     }
     setPending(null);
   }
 
+  const toggle = (site: string, enabled: boolean) =>
+    void change(site, () => setSavedLoginEnabled(site, enabled));
+  // 등급 구역 뒤에 서비스 이름 순으로 둔다(design 「PR3 연결 관리 화면」)
+  const items = showItems
+    ? [...list.items].sort((a, b) => a.siteName.localeCompare(b.siteName, "ko"))
+    : [];
+  const deleted = showDeleted ? list.deleted : [];
+  if (items.length === 0 && deleted.length === 0 && !error) return null;
+
   return (
-    <section
-      aria-label="저장한 로그인"
-      className="space-y-3 rounded-md border border-border p-4"
-    >
-      <h2 className="font-semibold">저장한 로그인</h2>
-      <p className="text-sm text-muted-foreground">
-        대화에서 로그인한 사이트의 아이디와 비밀번호를 암호화해 보관해요.
-        로그인이 끊기면 이 정보로 다시 로그인해요. 비밀번호는 다시 보이지
-        않아요.
-      </p>
-      {loadError ? (
+    <>
+      {items.length > 0 ? (
+        <section aria-labelledby="saved-logins-title" className="space-y-3">
+          <h2 id="saved-logins-title" className="text-lg font-semibold">
+            저장한 로그인
+          </h2>
+          {!list.available ? (
+            <Notice variant="warning">
+              지금은 저장한 로그인을 쓰지 않아요.
+            </Notice>
+          ) : null}
+          <ul className="space-y-3">
+            {items.map((item) => (
+              <SavedLoginRow
+                key={item.site}
+                item={item}
+                pending={pending}
+                onToggle={toggle}
+                onDisconnect={() =>
+                  setConfirming({
+                    site: item.site,
+                    siteName: item.siteName,
+                    retry: false,
+                  })
+                }
+                onMethod={(site, method) =>
+                  void change(site, () => setSavedLoginMethod(site, method))
+                }
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {error ? (
         <Notice variant="error" role="alert">
-          저장한 로그인을 읽지 못했어요.{" "}
-          <Button variant="link" onClick={() => void readList().then(apply)}>
-            다시 읽기
-          </Button>
+          {error}
         </Notice>
       ) : null}
-      {list && !list.available ? (
-        <Notice variant="warning">지금은 저장한 로그인을 쓰지 않아요.</Notice>
-      ) : null}
-      {list ? (
-        <SavedLoginItems
-          items={list.items}
-          pending={pending}
-          onToggle={(site, enabled) =>
-            void change(site, () => setSavedLoginEnabled(site, enabled))
-          }
-          onDelete={(item) =>
-            setConfirming({
-              site: item.site,
-              siteName: item.siteName,
-              retry: false,
-            })
-          }
-          onMethod={(site, method) =>
-            void change(site, () => setSavedLoginMethod(site, method))
-          }
-        />
-      ) : null}
-      {list && list.deleted.length > 0 ? (
+      {deleted.length > 0 ? (
         <DeletedSavedLogins
-          deleted={list.deleted}
+          deleted={deleted}
           pending={pending}
-          onToggle={(site, enabled) =>
-            void change(site, () => setSavedLoginEnabled(site, enabled))
-          }
+          onToggle={toggle}
           onRetry={(item) =>
             setConfirming({
               site: item.site,
@@ -140,23 +129,20 @@ export function SavedLogins() {
           }
         />
       ) : null}
-      {error ? (
-        <Notice variant="error" role="alert">
-          {error}
-        </Notice>
-      ) : null}
       {confirming ? (
         <DeleteBrowserDialog
           title={
             confirming.retry
               ? `${confirming.siteName} 쿠키를 다시 지울까요?`
-              : `${confirming.siteName} 로그인을 지울까요?`
+              : `${confirming.siteName} 연결을 끊을까요?`
           }
           description={`${
             confirming.retry
               ? "비서 브라우저에서 이 사이트의 쿠키를 다시 지워요."
-              : "저장한 로그인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워요."
+              : "저장한 로그인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워 로그아웃해요."
           } 브라우저가 꺼져 있으면 다음에 켤 때 쿠키를 지워요. 비서 브라우저가 지울 수 없는 쿠키는 남을 수 있어요.`}
+          confirmLabel={confirming.retry ? "다시 지우기" : "끊기"}
+          busyLabel={confirming.retry ? "지우는 중…" : "끊는 중…"}
           busy={pending === confirming.site}
           onCancel={() => setConfirming(null)}
           onConfirm={() =>
@@ -166,86 +152,93 @@ export function SavedLogins() {
           }
         />
       ) : null}
-    </section>
+    </>
   );
 }
 
-function SavedLoginItems({
-  items,
+function SavedLoginRow({
+  item,
   pending,
   onToggle,
-  onDelete,
+  onDisconnect,
   onMethod,
 }: {
-  items: SavedLoginList["items"];
+  item: SavedLoginItem;
   pending: string | null;
   onToggle(site: string, enabled: boolean): void;
-  onDelete(item: SavedLoginItem): void;
+  onDisconnect(): void;
   onMethod(site: string, method: string | null): void;
 }) {
-  if (items.length === 0)
-    return (
-      <p className="text-sm text-muted-foreground">
-        아직 저장한 로그인이 없어요.
-      </p>
-    );
+  const [open, setOpen] = useState(false);
+  const status = savedLoginStatusView(item);
+  // 간편 로그인으로 들어온 사이트는 아이디와 비밀번호가 없다
+  const methodOnly = item.username === "" && providerMethod(item) !== null;
+  const detailsId = `saved-login-details-${item.site}`;
   return (
-    <ul className="space-y-3">
-      {items.map((item) => {
-        const status = savedLoginStatusView(item);
-        // 간편 로그인으로 들어온 사이트는 아이디와 비밀번호가 없다. 지우기는 「방식 지우기」 하나다
-        const methodOnly =
-          item.username === "" && providerMethod(item) !== null;
-        return (
-          <li
-            key={item.site}
-            data-testid="saved-login"
-            className="space-y-2 rounded-md border border-border p-3"
-          >
-            <SiteName site={item.site} siteName={item.siteName}>
-              <Badge variant={status.variant}>{status.label}</Badge>
-            </SiteName>
-            <SavedLoginMethod
-              item={item}
-              locked={pending !== null}
-              onChange={onMethod}
-            />
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-              {methodOnly ? null : (
-                <>
-                  <dt className="text-muted-foreground">아이디</dt>
-                  <dd className="break-all">{item.username || "-"}</dd>
-                </>
-              )}
-              <dt className="text-muted-foreground">저장한 때</dt>
-              <dd>{item.savedAt ? formatWhen(item.savedAt) : "-"}</dd>
-              <dt className="text-muted-foreground">마지막으로 쓴 때</dt>
-              <dd>{item.lastUsedAt ? formatWhen(item.lastUsedAt) : "-"}</dd>
-            </dl>
-            <EnabledSwitch
-              site={item.site}
-              siteName={item.siteName}
-              enabled={item.enabled}
-              busy={pending === item.site}
-              locked={pending !== null}
-              onToggle={onToggle}
-            />
-            <RecentHistory history={item.history} />
-            {methodOnly ? null : (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pending !== null}
-                onClick={() => onDelete(item)}
-                aria-label={`${item.siteName} 로그인 지우기`}
-              >
-                지우기
-              </Button>
+    <li
+      data-testid="saved-login"
+      className="space-y-3 rounded-md border border-border p-3"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          onClick={() => setOpen((value) => !value)}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <SiteName site={item.site} siteName={item.siteName}>
+            <Badge variant={status.variant}>{status.label}</Badge>
+          </SiteName>
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              "ml-auto size-4 shrink-0 text-muted-foreground transition-transform",
+              open && "rotate-180",
             )}
-          </li>
-        );
-      })}
-    </ul>
+          />
+        </button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pending !== null}
+          onClick={onDisconnect}
+          aria-label={`${item.siteName} 끊기`}
+        >
+          끊기
+        </Button>
+      </div>
+      {open ? (
+        <div id={detailsId} className="space-y-2">
+          <SavedLoginMethod
+            item={item}
+            locked={pending !== null}
+            onChange={onMethod}
+          />
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            {methodOnly ? null : (
+              <>
+                <dt className="text-muted-foreground">아이디</dt>
+                <dd className="break-all">{item.username || "-"}</dd>
+              </>
+            )}
+            <dt className="text-muted-foreground">저장한 때</dt>
+            <dd>{item.savedAt ? formatWhen(item.savedAt) : "-"}</dd>
+            <dt className="text-muted-foreground">마지막으로 쓴 때</dt>
+            <dd>{item.lastUsedAt ? formatWhen(item.lastUsedAt) : "-"}</dd>
+          </dl>
+          <EnabledSwitch
+            site={item.site}
+            siteName={item.siteName}
+            enabled={item.enabled}
+            busy={pending === item.site}
+            locked={pending !== null}
+            onToggle={onToggle}
+          />
+          <RecentHistory history={item.history} />
+        </div>
+      ) : null}
+    </li>
   );
 }
 
@@ -261,8 +254,13 @@ function DeletedSavedLogins({
   onRetry(item: SavedLoginList["deleted"][number]): void;
 }) {
   return (
-    <div className="space-y-2 border-t border-border pt-3">
-      <h3 className="text-sm font-semibold">지운 로그인의 기록</h3>
+    <section
+      aria-labelledby="deleted-saved-logins-title"
+      className="space-y-2 border-t border-border pt-4"
+    >
+      <h2 id="deleted-saved-logins-title" className="text-sm font-semibold">
+        지운 로그인의 기록
+      </h2>
       <ul className="space-y-3">
         {deleted.map((item) => (
           <li
@@ -299,7 +297,7 @@ function DeletedSavedLogins({
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 }
 
@@ -361,12 +359,12 @@ function SiteName({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <span className="flex min-w-0 flex-wrap items-center gap-2">
       <span className="font-medium">{siteName}</span>
       {siteName !== site ? (
         <span className="text-sm text-muted-foreground">{site}</span>
       ) : null}
       {children}
-    </div>
+    </span>
   );
 }

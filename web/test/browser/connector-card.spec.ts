@@ -60,9 +60,13 @@ test("아이콘과 링크가 있는 카드가 도구 요약과 함께 보인다"
   await expect(link).toHaveAttribute("href", "https://example.com/rich");
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  // 연결 안 한 카드의 이름과 연결하기는 대화로 가는 단추라 링크는 펼친 두 링크뿐이다
   await expect(
     card.getByRole("link", { name: /검사용 rich-card/ }),
-  ).toHaveCount(4);
+  ).toHaveCount(2);
+  await expect(
+    card.getByRole("button", { name: "검사용 rich-card", exact: true }),
+  ).toBeVisible();
   await expect(link).toHaveAccessibleName(
     /공식 사이트.*검사용 rich-card.*새 탭/,
   );
@@ -198,13 +202,13 @@ test("긴 설명은 잘리지 않고 모두 보이며 아래 요소를 겹치거
   ).toBe(true);
 });
 
-test("카드의 설명 글을 눌러도 상세 화면으로 간다", async ({ page }) => {
-  await listConnectors(page, [rich]);
+test("연결한 카드의 설명 글을 눌러도 상세 화면으로 간다", async ({ page }) => {
+  await listConnectors(page, [{ ...rich, myStatus: "READY" }]);
   await page.route("**/api/connections/rich-card", (route) =>
     route.fulfill({
       json: {
         connectorId: "rich-card",
-        status: "DISCONNECTED",
+        status: "READY",
         secretPrefixes: {},
         values: {},
         checkedAt: null,
@@ -478,9 +482,10 @@ test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 연�
   await expect(cards.nth(2).getByTestId("connector-action")).toHaveAccessibleName(
     /^연결하기/,
   );
-  await expect(cards.nth(2).getByTestId("connector-action")).toHaveAttribute(
+  // 연결하기는 연결 화면이 아니라 대화로 가는 단추다(connections-list.spec.ts)
+  await expect(cards.nth(2).getByTestId("connector-action")).not.toHaveAttribute(
     "href",
-    "/connections/trial-new",
+    /.*/,
   );
 });
 
