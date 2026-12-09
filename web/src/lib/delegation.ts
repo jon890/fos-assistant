@@ -9,7 +9,7 @@ import { withParticle } from "./korean-particle.ts";
 /**
  * 이름표 한 벌이다. `AgentLabel` 을 그대로 받는다. 지운 에이전트는 네 칸이 모두 null 이다.
  */
-export type AgentLabel = components["schemas"]["AgentLabel"];
+export type AgentLabel = components["schemas"]["AgentLabelView"];
 
 /** 대화의 turn 이 바로 맡긴 위임 하나다. `DelegationLine` 을 그대로 받는다 */
 export type DelegationLine = components["schemas"]["DelegationLine"];
