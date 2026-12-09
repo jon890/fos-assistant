@@ -145,7 +145,8 @@ class WorkTaskCards {
         lineStates.forEach((subtaskId, lineState) -> {
             if (lineState == SubtaskLineState.BROWSER_WAIT) {
                 int ahead = browserTurns.ahead(userId, BrowserTurnKeys.subtask(subtaskId)).orElse(0);
-                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead, human), null, null));
+                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead, human), null, null,
+                    new TaskCardProgress.BrowserWait(human ? TaskCardProgress.BrowserWait.HUMAN : TaskCardProgress.BrowserWait.OTHER, human ? 0 : ahead)));
             }
         });
         return lines;

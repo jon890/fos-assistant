@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 import static com.bifos.assistant.browser.application.RecordingScreenSink.await;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,6 +13,8 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.net.URI;
 import java.time.Clock;
@@ -42,7 +45,8 @@ class BrowserScreenSessionAgentTabTest {
     private RecordingScreenSink sink;
     private ScheduledExecutorService scheduler;
     private BrowserOwnership owners;
-    private final AtomicReference<BrowserOwner> owner = new AtomicReference<>(BrowserOwner.NONE);
+    /** 사람 입력이 가는 주인이 기본이다. 아무도 쓰지 않을 때의 보기 전용은 따로 본다. */
+    private final AtomicReference<BrowserOwner> owner = new AtomicReference<>(BrowserOwner.HUMAN);
 
 
     @BeforeEach
@@ -55,6 +59,9 @@ class BrowserScreenSessionAgentTabTest {
         owners = mock(BrowserOwnership.class);
         when(owners.owner(anyLong())).thenAnswer(call -> owner.get());
         when(owners.refreshed(anyLong())).thenAnswer(call -> owner.get());
+        when(owners.view(anyLong())).thenAnswer(call -> new BrowserOwnerView(owner.get(),
+            owner.get() == BrowserOwner.HUMAN ? BrowserOwnerView.TAKEN : null, null, 0));
+        when(owners.holder(anyLong())).thenReturn(Optional.empty());
     }
 
 
@@ -92,7 +99,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("주인이 없으면 사람 탭은 Control Plane 이 다른 탭을 쥔 동안에도 조작된다")
+    @DisplayName("사람이 쥐었으면 사람 탭은 Control Plane 이 다른 탭을 쥔 동안에도 조작된다")
     void humanTabStillWorks() {
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "AGENT");
         BrowserScreenSession session = open(SLOW, null);
@@ -217,12 +224,56 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("시작 주소를 주고 열 때 아무도 쓰지 않으면 첫 탭에서 그 주소로 간다")
-    void opensStartUrlWhenNobodyOwns() {
+    @DisplayName("시작 주소를 주고 열 때 사람이 쥐었으면 첫 탭에서 그 주소로 간다")
+    void opensStartUrlWhenHumanOwns() {
         open(SLOW, "https://example.com/login");
 
         assertThat(cdp.attached).containsExactly("T1");
         assertThat(cdp.sent("Page.navigate")).extracting(FakeCdp.Sent::targetId).containsExactly("T1");
+    }
+
+
+    @Test
+    @DisplayName("아무도 쓰지 않으면 보기 전용이라 시작 주소로 가지 않고 누르기, 글자, 주소, 새로 고침이 가지 않으며 탭 고르기는 된다")
+    void viewOnlyWhenNobodyOwns() {
+        cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
+        owner.set(BrowserOwner.NONE);
+        BrowserScreenSession session = open(SLOW, "https://example.com/login");
+        cdp.frame("T1", 400, 800, 1);
+        int before = cdp.sent.size();
+
+        session.input(new BrowserScreenInput(Kind.MOUSE, "down", 0.5, 0.5, 0, null, null, null, null, 0, 0));
+        session.input(input(Kind.TEXT, null, "글자", null, null));
+        session.input(input(Kind.NAVIGATE, null, null, "https://example.com/x", null));
+        session.input(input(Kind.RELOAD, null, null, null, null));
+
+        assertThat(cdp.sent("Page.navigate")).isEmpty();
+        assertThat(cdp.sent.subList(before, cdp.sent.size())).isEmpty();
+        session.input(input(Kind.TAB, null, null, null, "T2"));
+        assertThat(cdp.attached).containsExactly("T1", "T2");
+    }
+
+
+    private long refreshes() {
+        return mockingDetails(owners).getInvocations().stream().filter(call -> call.getMethod().getName().equals("refreshed")).count();
+    }
+
+
+    @Test
+    @DisplayName("owner 사건은 처음 붙을 때 보내고 주인이 바뀔 때만 다시 보낸다")
+    void sendsOwnerOnStartAndOnChange() throws InterruptedException {
+        owner.set(BrowserOwner.NONE);
+        open(FAST, null);
+        assertThat(sink.data("owner")).containsExactly(BrowserOwnerView.NOBODY);
+
+        owner.set(BrowserOwner.HUMAN);
+        await(() -> sink.data("owner").size() >= 2);
+        // 탭 확인이 두 번 더 돈 뒤에도 같은 주인이면 다시 보내지 않는다. 시간 대신 판정을 다시 읽은 횟수로 기다린다
+        long checks = refreshes();
+        await(() -> refreshes() >= checks + 2);
+
+        assertThat(sink.data("owner")).containsExactly(BrowserOwnerView.NOBODY,
+            new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.TAKEN, null, 0));
     }
 
 

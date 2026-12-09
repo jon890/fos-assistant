@@ -171,7 +171,10 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
   ]);
   assert.ok(handoffDoneHint("PAYMENT_AUTH").includes("「인증하지 않을래요」"));
   for (const need of HANDOFF_NEEDS.filter(
-    (value) => value !== "PAYMENT" && value !== "PAYMENT_AUTH",
+    (value) =>
+      value !== "PAYMENT" &&
+      value !== "PAYMENT_AUTH" &&
+      value !== "HUMAN_BROWSER",
   )) {
     assert.deepEqual(handoffActions(need), [
       { label: "다 했어요", outcome: "DONE" },
@@ -180,6 +183,14 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
     assert.equal(handoffDoneHint(need), "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.");
   }
   assert.ok(handoffDoneHint("PAYMENT").includes("「사지 않을래요」"));
+});
+
+test("사람이 가져가서 멈춘 일의 카드는 「다 했어요」 대신 「돌려주기」 이고 안내도 돌려주기를 말한다", () => {
+  assert.deepEqual(handoffActions("HUMAN_BROWSER"), [
+    { label: "돌려주기", outcome: "DONE" },
+    { label: "그만할래요", outcome: "STOP" },
+  ]);
+  assert.ok(handoffDoneHint("HUMAN_BROWSER").includes("「돌려주기」"));
 });
 
 

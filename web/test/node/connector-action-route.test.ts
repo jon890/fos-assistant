@@ -311,6 +311,14 @@ test("브라우저 차례 기다림은 두 상태와 앞에 선 수만 옮기고
     listed.map((row: { browserQueue: unknown }) => row.browserQueue),
     [{ state: "QUEUED", ahead: 2 }, { state: "GAVE_UP", ahead: 0 }, null, null],
   );
+  assert.equal(
+    action.browserQueueText({ state: "QUEUED", ahead: 2 }),
+    "다른 작업이 브라우저를 쓰는 중이에요. 끝나면 바로 실행해요",
+  );
+  assert.equal(
+    action.browserQueueText({ state: "GAVE_UP", ahead: 0 }),
+    "브라우저를 쓸 수 없어 실행하지 못했어요. 다시 승인해 주세요",
+  );
 });
 
 test("요청한 에이전트의 이름표는 네 칸만 옮기고 없으면 null 이다", async () => {

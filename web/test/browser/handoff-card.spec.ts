@@ -591,7 +591,7 @@ test("넘기기가 없는 대화에는 카드를 그리지 않는다", async ({ 
   await expect(page.getByTestId("handoff-card")).toHaveCount(0);
 });
 
-test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치고, 화면에서 넘겨받으면 대화 번호를 보내고, 「돌려주기」 는 서버에 돌려주기만 보내고 글은 보내지 않는다", async ({
+test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치고, 화면에서 넘겨받으면 대화 번호를 보내고, 화면의 「돌려주기」 는 글을 보내지 않고 카드의 「돌려주기」 는 그 카드를 서버에서 닫는다", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -603,14 +603,22 @@ test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치
     bodies.push(route.request().postData());
     return route.fulfill({ status: 204 });
   });
-  let givenBack = 0;
+  const givenBack: (string | null)[] = [];
   await page.route("**/api/browser/give-back", (route) => {
-    givenBack += 1;
+    givenBack.push(route.request().postData());
     return route.fulfill({ status: 204 });
+  });
+  const closes: unknown[] = [];
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs/*/close`, (route) => {
+    closes.push(route.request().postDataJSON());
+    open = [];
+    return route.fulfill({ json: { result: "RESUMED", siteName: null } });
   });
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("handoff-card");
   await expect(card).toContainText("「내 브라우저」를 직접 쓰는 동안 멈췄어요");
+  await expect(card.getByRole("button", { name: "다 했어요", exact: true })).toHaveCount(0);
+  const sentBefore = await page.getByTestId("user-message").count();
   await card.getByRole("button", { name: "내 브라우저 열기" }).click();
   const panel = page.getByTestId("handoff-screen");
   await expect(panel).toBeVisible();
@@ -623,16 +631,16 @@ test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치
   await expect(panel.getByTestId("human-band")).toBeVisible();
   expect(bodies).toEqual([JSON.stringify({ conversationId })]);
 
-  // 대화를 만들 때 들어간 첫 글은 그대로 두고, 돌려주기 뒤에 글을 보내는 요청이 없는지 본다
-  const sent = await page.getByTestId("user-message").count();
-  const chatPosts: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().includes("/api/chat/")) chatPosts.push(request.url());
-  });
-  await panel.getByRole("button", { name: "돌려주기" }).click();
-  // 멈춘 일의 카드를 닫고 정해 둔 글을 넣는 것은 서버다(browser-lock 설계 「돌려주기와 이어 가기」). 화면은 글을 보내지 않는다
-  await expect.poll(() => givenBack).toBe(1);
-  await expect(progressLine(page)).toHaveText("확인할 일 1건");
-  await expect(page.getByTestId("user-message")).toHaveCount(sent);
-  expect(chatPosts).toEqual([]);
+  await panel.getByTestId("human-band").getByRole("button", { name: "돌려주기" }).click();
+  await expect.poll(() => givenBack).toEqual(["{}"]);
+  // 이어 가는 글은 서버가 넣는다. 화면은 글을 보내지 않는다(browser-lock 설계 DECISION17)
+  await expect(page.getByTestId("user-message")).toHaveCount(sentBefore);
+
+  // 카드와 화면 아래의 「돌려주기」 는 그 카드로 하는 돌려주기다. 좁은 화면은 화면이 카드를 덮어 화면 아래 단추를 누른다
+  await panel
+    .getByTestId("handoff-screen-actions")
+    .getByRole("button", { name: "돌려주기", exact: true })
+    .click();
+  await expect.poll(() => closes).toEqual([{ outcome: "DONE" }]);
+  await expect(page.getByTestId("user-message")).toHaveCount(sentBefore);
 });

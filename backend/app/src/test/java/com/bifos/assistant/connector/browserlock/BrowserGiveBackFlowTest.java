@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.browserlock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -14,12 +15,16 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.browserlock.application.BrowserGiveBackResumer;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
@@ -85,6 +90,9 @@ class BrowserGiveBackFlowTest {
 
     @Autowired
     BrowserTakenNotices takenNotices;
+
+    @Autowired
+    BrowserGiveBackResumer resumer;
 
     @Autowired
     BrowserTurnRequests turnRequests;
@@ -267,6 +275,54 @@ class BrowserGiveBackFlowTest {
         }
         assertThat(executions.findAll()).as("이어 가는 turn 이 그 대화에 열린다")
             .anyMatch(run -> readOnly.id().equals(run.conversationId()) && !run.id().equals(stopped.id()));
+    }
+
+
+    @Test
+    @DisplayName("띠의 다 했어요는 보이는 카드 하나만 닫고 그 카드의 글을 서버가 넣으며, 다른 대화의 결제 카드와 가져오기는 그대로 남는다")
+    void finishClosesOnlyThatCard() {
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        UUID other = card("PAYMENT", now.minus(Duration.ofMinutes(3)), origin, elsewhere);
+        UUID shown = card("PAYMENT", now.minus(Duration.ofMinutes(2)));
+        takenAt(now.minus(Duration.ofMinutes(1)));
+
+        HandoffCloseView view = resumer.finish(user(), shown);
+
+        assertThat(view.result()).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(outcomeOf(shown)).isEqualTo("DONE");
+        assertThat(outcomeOf(other)).isNull();
+        assertThat(sent()).filteredOn(text -> text.contains("결제를 마쳤어요")).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT human_held_at FROM user_browser WHERE id = ?", Timestamp.class, browserId)).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("띠의 다 했어요는 화면에서 열 수 없는 점검 자리 대화의 카드도 대화 번호 없이 마친다")
+    void finishClosesCardOfUnopenableConversation() {
+        Conversation check = conversations.save(Conversation.startedForCheckRun(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        UUID card = card("PAYMENT", now.minus(Duration.ofMinutes(2)), origin, check);
+
+        resumer.finish(user(), card);
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+    }
+
+
+    @Test
+    @DisplayName("띠의 다 했어요는 남의 카드와 이미 닫힌 카드를 없는 카드와 같은 응답으로 거절한다")
+    void finishRefusesOthersAndClosedCards() {
+        UUID card = card("PAYMENT", now.minus(Duration.ofMinutes(2)));
+        CurrentUser stranger = new CurrentUser(owner.id() + 100_000, "stranger@example.com", "남", 1L, UserRole.MEMBER);
+
+        assertThatThrownBy(() -> resumer.finish(stranger, card))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+        assertThat(outcomeOf(card)).isNull();
+
+        resumer.finish(user(), card);
+        assertThatThrownBy(() -> resumer.finish(user(), card))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+        assertThatThrownBy(() -> resumer.finish(user(), UUID.randomUUID()))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
     }
 
 

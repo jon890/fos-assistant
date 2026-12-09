@@ -154,6 +154,8 @@ class BrowserApprovalQueueFlowTest {
         assertThat(queued.status()).isEqualTo(ActionStatus.PENDING);
         assertThat(queued.browserQueue()).isEqualTo(BrowserQueueView.queued(1));
         assertThat(browserTurns.ahead(dad.id(), BrowserTurnKeys.action(actionId))).contains(1);
+        assertThat(actionService.listForConversation(dad, conversation.id())).filteredOn(view -> view.actionId().equals(actionId))
+            .extracting(ConnectorActionView::browserQueue).containsExactly(BrowserQueueView.queued(1));
 
         // 앞 일은 실행 줄이 없어 끝난 것으로 본다. 다시 보면 차례가 승인에 온다
         browserTurns.refresh(dad.id());

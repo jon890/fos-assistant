@@ -20,13 +20,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class HandoffSiteNames {
+public class HandoffSiteNames {
 
     private final ConnectorHandoffs handoffs;
     private final BrowserLeftTabs tabs;
 
 
-    String of(ConnectorAction action) {
+    public String of(ConnectorAction action) {
         if (!ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId())) {
             return handoffs.titleOf(action);
         }

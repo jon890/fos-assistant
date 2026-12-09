@@ -145,7 +145,8 @@ public class ConnectorActionService {
 
 
     /**
-     * 그 대화의 승인 줄이다. 답을 기다리는 줄 전부와 끝난 줄 가운데 최근 20개를 만든 순으로 준다.
+     * 그 대화의 승인 줄이다. 답을 기다리는 줄 전부와 끝난 줄 가운데 최근 20개를 만든 순으로 준다. 브라우저 차례를 기다리거나 너무 오래 기다려 포기한 승인은
+     * {@code browserQueue} 를 붙인다.
      *
      * @param conversationId 주인인 것을 이미 확인한 대화의 번호
      */
@@ -155,6 +156,9 @@ public class ConnectorActionService {
         return details.listForConversation(user, conversationId).stream()
             .filter(action -> !cardApprovals.contains(action.actionId())
                 || action.status() != ActionStatus.EXECUTING && action.status() != ActionStatus.WAITING)
+            // 브라우저 차례를 기다리거나 포기한 승인은 카드가 그 글을 보이도록 붙인다(browser-lock 스펙 REQ11)
+            .map(action -> action.status() == ActionStatus.WAITING || action.status() == ActionStatus.PENDING
+                ? action.withBrowserQueue(approvalBrowser.queue(user.id(), action.actionId()).orElse(null)) : action)
             .toList();
     }
 

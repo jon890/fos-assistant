@@ -61,6 +61,30 @@ public final class BrowserTurnKeys {
     }
 
 
+    /** 승인 줄의 열쇠면 그 승인 줄의 공개 번호다. */
+    public static Optional<UUID> actionId(String key) {
+        return uuid(key, ACTION);
+    }
+
+
+    /** 상품 카드 결제의 열쇠면 그 상품 카드의 공개 번호다. */
+    public static Optional<UUID> offerId(String key) {
+        return uuid(key, OFFER);
+    }
+
+
+    private static Optional<UUID> uuid(String key, String prefix) {
+        if (key == null || !key.startsWith(prefix)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(key.substring(prefix.length())));
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
+    }
+
+
     private static Optional<Long> number(String key, String prefix) {
         if (key == null || !key.startsWith(prefix)) {
             return Optional.empty();

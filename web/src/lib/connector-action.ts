@@ -75,6 +75,13 @@ export type ConnectorAction = {
 /** 승인한 실행의 브라우저 차례 기다림이다. `GAVE_UP` 은 너무 오래 기다려 실행하지 않았고 다시 승인하면 다시 줄에 선다 */
 export type BrowserQueue = { state: "QUEUED" | "GAVE_UP"; ahead: number };
 
+/** 승인 카드가 브라우저 차례 기다림에 보일 글이다(browser-lock 스펙 REQ11). */
+export function browserQueueText(queue: BrowserQueue): string {
+  return queue.state === "QUEUED"
+    ? "다른 작업이 브라우저를 쓰는 중이에요. 끝나면 바로 실행해요"
+    : "브라우저를 쓸 수 없어 실행하지 못했어요. 다시 승인해 주세요";
+}
+
 /** 이 대화에서 계속 허용 중인 도구 한 개다. 화면에는 `title` 을 보인다. */
 export type ConversationGrant = components["schemas"]["ConversationGrantView"];
 

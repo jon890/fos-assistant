@@ -18,6 +18,8 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
@@ -28,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -85,7 +88,7 @@ public class BrowserGiveBackResumer {
             List<Runnable> sends = new ArrayList<>();
             users.findById(event.userId())
                 .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()))
-                .ifPresent(user -> cards(event).values().forEach(card -> resume(user, card, sends).ifPresent(resumed::add)));
+                .ifPresent(user -> cards(event).values().forEach(card -> resume(user, card, sends).key().ifPresent(resumed::add)));
             sends.forEach(send -> {
                 try {
                     send.run();
@@ -125,26 +128,67 @@ public class BrowserGiveBackResumer {
 
 
     /**
-     * 카드 하나를 닫고 이어 간다. 넣을 글은 {@code sends} 에 모아 모든 카드를 닫은 뒤 넣는다. 이어 간 일의 차례 열쇠를 돌려준다. 실패하면 비어 있고 그 카드는
-     * 열린 채 남아 카드의 단추로 다시 할 수 있다.
+     * 띠의 「다 했어요」 다(설계 「PR2 화면과 API」 의 {@code POST /api/v1/handoffs/{handoffId}/finish}). 요청자의 열린 카드 하나만 돌려주기와 같은
+     * 처리로 닫고 이어 간다. 사람이 가져온 차례({@code human_held_at})는 건드리지 않고 다른 카드도 닫지 않는다. 대화 번호 없이 찾으므로 화면에서 열 수 없는
+     * 대화의 카드도 마친다.
+     *
+     * @throws ApiException 요청자의 열린 카드가 아니면 {@code CONVERSATION_NOT_FOUND}. 남의 카드와 없는 카드가 같은 응답이다. 카드를 닫다 실패하면 그
+     * 예외를 그대로 던진다
      */
-    private Optional<String> resume(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
+    public HandoffCloseView finish(CurrentUser user, UUID handoffId) {
+        ConnectorAction card = handoffs.findByPublicId(handoffId)
+            .filter(found -> Objects.equals(found.userId(), user.id()) && open(found))
+            .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this handoff does not exist"));
+        Resumed done = null;
+        try {
+            // 돌려주기와 달리 카드 처리의 실패를 삼키지 않는다. 띠가 성공처럼 보이지 않게 오류로 답한다
+            List<Runnable> sends = new ArrayList<>();
+            done = closeAndContinue(user, card, sends);
+            sends.forEach(Runnable::run);
+            return done.view();
+        } finally {
+            if (done == null || done.key().isEmpty()) {
+                // 이어 가지 않았으면 표시를 풀어 그 자리를 보통 판정으로 돌려보낸다
+                executions.findById(card.originExecutionId()).map(BrowserTurnKeys::of)
+                    .ifPresent(key -> turns.holdForHandOver(user.id(), key, false));
+            }
+            turns.refresh(user.id());
+        }
+    }
+
+
+    /**
+     * 카드 하나를 닫고 이어 간다. 넣을 글은 {@code sends} 에 모아 모든 카드를 닫은 뒤 넣는다. 이어 간 일의 차례 열쇠를 돌려준다. 실패하면 열쇠가 비어 있고 그
+     * 카드는 열린 채 남아 카드의 단추로 다시 할 수 있다.
+     */
+    private Resumed resume(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
+        try {
+            return closeAndContinue(user, card, sends);
+        } catch (RuntimeException ex) {
+            log.warn("browser give back card failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
+            return new Resumed(HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED), Optional.empty());
+        }
+    }
+
+
+    /** 그 일의 자리를 "돌려주는 중" 으로 표시하고 카드를 닫는다. 답이 {@code CONTINUE} 면 그 카드의 글을 {@code sends} 에 더한다. 실패는 부르는 쪽에 넘긴다. */
+    private Resumed closeAndContinue(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
         Optional<String> key = executions.findById(card.originExecutionId())
             .filter(execution -> Objects.equals(execution.userId(), user.id()))
             .map(BrowserTurnKeys::of);
-        try {
-            key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
-            HandoffCloseView closed = buttons.closeForGiveBack(user, card);
-            if (closed.result() == HandoffCloseResult.CONTINUE) {
-                String text = doneText(closed.siteName(), card.handoff().need());
-                sends.add(() -> send(user, card, text));
-                return key;
-            }
-            return closed.result() == HandoffCloseResult.RESUMED ? key : Optional.empty();
-        } catch (RuntimeException ex) {
-            log.warn("browser give back card failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
-            return Optional.empty();
+        key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
+        HandoffCloseView closed = buttons.closeForGiveBack(user, card);
+        if (closed.result() == HandoffCloseResult.CONTINUE) {
+            String text = doneText(closed.siteName(), card.handoff().need());
+            sends.add(() -> send(user, card, text));
+            return new Resumed(closed, key);
         }
+        return new Resumed(closed, closed.result() == HandoffCloseResult.RESUMED ? key : Optional.empty());
+    }
+
+
+    /** 카드 하나를 닫은 결과와 이어 간 일의 열쇠다. */
+    private record Resumed(HandoffCloseView view, Optional<String> key) {
     }
 
 

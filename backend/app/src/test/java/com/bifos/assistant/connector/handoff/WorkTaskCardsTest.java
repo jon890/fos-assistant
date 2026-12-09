@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -359,6 +361,7 @@ class WorkTaskCardsTest {
         SubtaskLineView waiting = card.subtasks().get(1);
         assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
         assertThat(waiting.progress().text()).isEqualTo("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건");
+        assertThat(waiting.progress().browserWait()).isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.OTHER, 1));
     }
 
 

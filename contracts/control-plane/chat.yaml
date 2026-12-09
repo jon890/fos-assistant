@@ -1359,6 +1359,34 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/close
+  /api/v1/handoffs/{handoffId}/finish:
+    post:
+      tags:
+      - chat
+      operationId: finishHandoff
+      description: 화면 위 띠의 "다 했어요" 다. 대화 번호 없이 요청자의 열린 부탁 카드 하나를 그 카드의 "다 했어요" 처럼 마치고 이어 가게 한다. 이어 가는 글이
+        필요하면 서버가 넣는다. 사람이 가져온 차례와 다른 카드는 건드리지 않는다. 남의 카드, 없는 카드, 닫힌 카드는 CONVERSATION_NOT_FOUND 다
+      parameters:
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandoffCloseView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/handoffs/{handoffId}/finish
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection:
     get:
       tags:
@@ -3587,6 +3615,22 @@ components:
           nullable: true
         connector:
           $ref: common.yaml#/components/schemas/ConnectorToolName
+        browserWait:
+          type: object
+          nullable: true
+          description: 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수다. HUMAN 이면 화면이 "돌려주기" 단추를 붙인다. 그 밖에는 null 이다
+          required:
+          - reason
+          - ahead
+          properties:
+            reason:
+              type: string
+              enum:
+              - HUMAN
+              - OTHER
+            ahead:
+              type: integer
+              format: int32
     TaskCardView:
       type: object
       required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions]
@@ -5590,6 +5634,14 @@ components:
             format: int64
           nullable: true
           description: 요청자가 올렸지만 보내지 않아 하루가 지나 지운 첨부의 번호다. 그 첨부를 보내려 해 거절한 ATTACHMENT_GONE 의 error 사건에만 있다
+        detailKind:
+          type: string
+          nullable: true
+          enum:
+          - browser_human
+          - browser_other
+          - browser_gave_up
+          description: browser_turn_wait 의 끝 tool 사건이 담는 기다리는 까닭이다. browser_human 은 사람이 브라우저를 쥐어 기다림, browser_other 는 다른 작업을 기다림, browser_gave_up 은 너무 오래 기다려 멈춤이다
       description: type 값에 따라 쓰는 칸이 다르다. 쓰지 않는 칸은 null 이거나 빠진다.
     ContentDraftInput:
       type: object

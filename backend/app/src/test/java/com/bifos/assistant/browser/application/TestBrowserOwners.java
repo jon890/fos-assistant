@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -20,6 +21,17 @@ public final class TestBrowserOwners {
         BrowserOwnership owners = mock(BrowserOwnership.class);
         when(owners.owner(anyLong())).thenReturn(BrowserOwner.NONE);
         when(owners.refreshed(anyLong())).thenReturn(BrowserOwner.NONE);
+        when(owners.view(anyLong())).thenReturn(BrowserOwnerView.NOBODY);
+        return owners;
+    }
+
+
+    /** 사람이 늘 쥔 판정이다. 원격 화면의 입력이 가는 화면 테스트가 쓴다. 사람만 입력한다(browser-lock 스펙 DECISION27). */
+    public static BrowserOwnership human() {
+        BrowserOwnership owners = mock(BrowserOwnership.class);
+        when(owners.owner(anyLong())).thenReturn(BrowserOwner.HUMAN);
+        when(owners.refreshed(anyLong())).thenReturn(BrowserOwner.HUMAN);
+        when(owners.view(anyLong())).thenReturn(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.TAKEN, null, 0));
         return owners;
     }
 

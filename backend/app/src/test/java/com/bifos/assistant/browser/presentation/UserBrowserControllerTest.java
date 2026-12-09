@@ -228,6 +228,8 @@ class UserBrowserControllerTest {
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk())
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
             .andExpect(jsonPath("$.agentControl.adminAllowed").value(true))
+            .andExpect(jsonPath("$.owner.owner").value("NONE"))
+            .andExpect(jsonPath("$.owner.human").doesNotExist())
             .andExpect(matchesContract("browser"));
 
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
@@ -367,7 +369,7 @@ class UserBrowserControllerTest {
         when(names.find(MEMBER.id())).thenReturn("아이");
         BrowserAgentControl control = new BrowserAgentControl(service, users, groupSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
-            new UserBrowserController(service, currentUser, holds, control, new SseShutdown()),
+            new UserBrowserController(service, currentUser, holds, control, new SseShutdown(), TestBrowserOwners.nobody()),
             new UserBrowserAdminController(service, names, currentUser, control, siteBlocks))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();

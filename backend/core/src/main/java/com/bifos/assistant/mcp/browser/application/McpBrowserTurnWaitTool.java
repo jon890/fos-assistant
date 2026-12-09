@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -49,17 +50,21 @@ public class McpBrowserTurnWaitTool {
                     case HANDED -> "handed";
                     default -> "gave_up";
                 };
+                if (answer.reason() == BrowserTurnReason.GAVE_UP) {
+                    toolSites.record(caller.executionId(), caller.context().toolCallId(), "브라우저를 오래 쓸 수 없어 멈췄어요", BrowserToolSites.GAVE_UP);
+                }
                 return McpToolService.jsonFailure(Map.of("status", status, "message", BrowserTurnRequests.text(answer.reason(), false)),
                     ToolFailureText.alternative(status, "브라우저를 다시 부르지 않고 지금 단계에서 짧게 끝낸다"));
             }
             case HUMAN -> {
-                toolSites.record(caller.executionId(), caller.context().toolCallId(), "사람이 쓰는 중");
+                toolSites.record(caller.executionId(), caller.context().toolCallId(), "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
                 body.put("status", "waiting");
                 body.put("ahead", 0);
                 body.put("message", "사용자가 브라우저를 쓰는 중이다. 사용자가 돌려주면 차례가 온다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
             }
             case OTHER -> {
-                toolSites.record(caller.executionId(), caller.context().toolCallId(), answer.ahead() > 0 ? "앞에 " + answer.ahead() + "건" : null);
+                toolSites.record(caller.executionId(), caller.context().toolCallId(), BrowserTurnRequests.waitingText(answer.ahead(), false),
+                    BrowserToolSites.OTHER);
                 body.put("status", "waiting");
                 body.put("ahead", answer.ahead());
                 body.put("message", "아직 브라우저 차례가 아니다. 다른 작업이 브라우저를 쓰는 중이다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");

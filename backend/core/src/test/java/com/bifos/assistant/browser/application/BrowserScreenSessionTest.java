@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
@@ -512,17 +513,18 @@ class BrowserScreenSessionTest {
     private BrowserScreenSession open(Duration timeout, Duration tabInterval, Duration heartbeat, String url) {
         BrowserScreenSession session = new BrowserScreenSession(
             BROWSER_ID, 201L, CDP, cdp, cdp, usage.open(BROWSER_ID), sink, agentTabs, scheduler, closed -> ended.set(true),
-            new BrowserScreenHold(nobody(), 201L));
+            new BrowserScreenHold(humanHeld(), 201L));
         session.start(url, timeout, tabInterval, heartbeat);
         return session;
     }
 
 
-    /** 아무도 쓰지 않는 브라우저의 주인 판정이다. */
-    private static BrowserOwnership nobody() {
+    /** 사람이 가져온 브라우저의 주인 판정이다. 사람만 원격 화면으로 입력한다. */
+    private static BrowserOwnership humanHeld() {
         BrowserOwnership owners = mock(BrowserOwnership.class);
-        when(owners.owner(anyLong())).thenReturn(BrowserOwner.NONE);
-        when(owners.refreshed(anyLong())).thenReturn(BrowserOwner.NONE);
+        when(owners.owner(anyLong())).thenReturn(BrowserOwner.HUMAN);
+        when(owners.refreshed(anyLong())).thenReturn(BrowserOwner.HUMAN);
+        when(owners.view(anyLong())).thenReturn(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.TAKEN, null, 0));
         return owners;
     }
 

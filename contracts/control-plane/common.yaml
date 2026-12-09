@@ -416,7 +416,7 @@ components:
     BrowserQueueView:
       type: object
       nullable: true
-      description: 승인한 실행이 브라우저 차례를 기다리는 모양이다. 승인 단추의 응답에만 있고 기다리지 않으면 null 이다
+      description: 승인한 실행이 브라우저 차례를 기다리는 모양이다. 승인 단추의 응답과 승인 줄 목록에 있고 기다리지도 포기하지도 않았으면 null 이다
       required: [state, ahead]
       properties:
         state:
