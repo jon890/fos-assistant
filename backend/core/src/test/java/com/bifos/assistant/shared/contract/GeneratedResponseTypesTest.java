@@ -6,6 +6,9 @@ import com.bifos.assistant.chat.turn.presentation.MemoryUseController;
 import com.bifos.assistant.memory.presentation.MemoryController;
 import com.bifos.assistant.memory.presentation.MemoryDocumentController;
 import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeController;
+import com.bifos.assistant.connector.connection.presentation.ConnectorConnectionController;
+import com.bifos.assistant.connector.connection.presentation.SpecialistAgentController;
+import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthController;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -30,6 +33,9 @@ class GeneratedResponseTypesTest {
 
     static Stream<Arguments> controllers() {
         return Stream.of(
+            Arguments.of(ConnectorConnectionController.class, "connectors"),
+            Arguments.of(SpecialistAgentController.class, "connectors"),
+            Arguments.of(ConnectorOAuthController.class, "connectors"),
             Arguments.of(MemoryController.class, "memory"),
             Arguments.of(MemoryDocumentController.class, "memory"),
             Arguments.of(TaskKnowledgeController.class, "memory"),

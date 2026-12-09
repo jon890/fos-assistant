@@ -10,7 +10,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.contract.common.ErrorResponse;
 import com.bifos.assistant.shared.web.OpensRun;
 import java.util.List;
 import java.util.Set;
@@ -112,6 +112,6 @@ public class ProductOfferController {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> unreadableRequest() {
         return ResponseEntity.badRequest()
-            .body(new ErrorResponse(ErrorCode.VALIDATION_FAILED.name(), "invalid product offer request"));
+            .body(ErrorCode.VALIDATION_FAILED.response("invalid product offer request"));
     }
 }

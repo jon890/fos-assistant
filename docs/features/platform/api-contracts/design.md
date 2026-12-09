@@ -126,6 +126,11 @@ contracts/
 
 ### 2단계: record DTO 생성 (REQ6)
 
+| 영역 | 생성하는 응답 | 남은 범위 |
+| --- | --- | --- |
+| 기억 | 기억 영역의 응답 | |
+| 플러그인 연결과 공통 | 연결, 목록, OAuth, 허락 응답과 여기에 쓰이는 공통 타입 및 오류 응답 | 승인과 상품 제안 경로의 `ActionView`, `OfferView` 및 첨부, 원고, 금융, 결제 카드 공통 모델은 후속 PR에서 함께 옮긴다. |
+
 - OpenAPI Generator Gradle 플러그인이 영역 파일마다 `build/generated/openapi` 에 record 를 만든다. 템플릿은 `contracts/templates/java-record/` 에 둔다. 참고 저장소의 `java-record` 템플릿과 같은 방식이고, 지금 계약이 쓰는 record 와 enum 부분만 이 저장소에서 새로 썼다. 참고 저장소는 공개 저장소가 아니라 원문을 옮기지 않았고, 그 템플릿의 `oneOf` 부모와 임의 JSON 값 부분은 지금 옮기는 영역에 쓰는 곳이 없다. 그 스키마를 가진 영역을 옮길 때 더한다.
 - 만드는 것은 응답 record 와 enum 이다. 이름이 `Request` 로 끝나는 스키마는 만들지 않는다. REQ6 이 응답 DTO 를 대상으로 하고 생성 record 에는 검증 annotation 이 없기 때문이다. 요청 record 는 Bean Validation 을 달아 직접 쓰고, 요청 칸의 값이 계약 enum 이면 생성 enum 을 그 칸의 타입으로 쓴다.
 - 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 계약 영역(`connectors`, `platform`, `internal` 등)은 Java 기능 패키지(`connector`, `usage` 등)와 1:1 로 맞지 않고, admin 아래에는 정해진 패키지만 둘 수 있다(rule-79). `shared` 는 층 순서 밖이라 어느 기능이든 쓸 수 있고, 생성 record 는 다른 패키지를 쓰지 않으므로 `shared` 가 도메인 패키지를 쓰지 않는다는 규칙도 지킨다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
@@ -135,8 +140,8 @@ contracts/
 - 백엔드 이미지는 웹과 같은 방식으로 `repo` build context 를 받아 builder 단계가 `contracts/` 를 `/contracts` 로 복사하고, Gradle 생성 작업이 `../contracts` 를 읽는다(`backend/Dockerfile`, `publish-images.yml`). PR CI 에는 백엔드 이미지를 빌드하는 job 이 없다. 이미지 빌드를 바꾸는 PR 은 머지 전에 Docker 로 한 번 빌드해 확인한다.
 - 생성 작업은 영역 파일마다 하나씩 두고 출력 폴더를 `build/generated/openapi/<영역>` 으로 나눈다. 모든 생성 작업을 main source set 에 넣고 `compileJava` 가 그 작업들에 기대게 한다.
 - 영역 파일은 진입 파일이 묶는 조각이라 `openapi`, `info` 줄이 없어 생성기가 그대로 읽지 못한다. 생성 작업 앞의 복사 작업이 계약 폴더를 `build/contract-specs/<영역>` 에 복사하고 그 영역 파일에 머리 줄을 붙인 사본을 만든다. 다른 파일을 가리키는 상대 `$ref` 는 복사본 옆에서 그대로 풀린다.
-- `common.yaml` 의 공용 스키마는 `common` 작업 하나만 `shared.contract.common` 에 만들고, 다른 영역 작업은 `importMappings` 로 그 클래스를 가리켜 다시 만들지 않는다. `common` 작업은 공용 스키마를 가리키는 첫 영역 PR 이 더한다. 공용 `ErrorResponse` 를 만들면 직접 쓴 `shared.error.ErrorResponse` 와 바꿔야 하고, 기억 영역의 스키마는 공용 스키마를 가리키지 않아 첫 적용 PR 에는 없다.
-- 계약의 `ErrorCode` enum 은 웹 비교용이라 Java 로 만들지 않는다. Java 의 `shared.error.ErrorCode` 와 단순 이름이 겹치기 때문이다. `common` 작업의 생성 제외 목록에 둔다.
+- `common.yaml` 의 공용 스키마는 `common` 작업 하나만 `shared.contract.common` 에 만들고, 다른 영역 작업은 `importMappings` 로 그 클래스를 가리켜 다시 만들지 않는다. 플러그인 연결 영역에서 쓰는 공통 타입과 오류 응답은 `common` 작업이 만든다. 오류의 선택 칸은 값이 없으면 생략하고 연결 응답의 필수 칸은 값이 없어도 남긴다.
+- 계약의 `ErrorCode` enum 은 웹 비교용이라 Java 로 만들지 않는다. Java 의 `shared.error.ErrorCode` 와 단순 이름이 겹치기 때문이다.
 - 계약 영역은 경로로 나뉘므로 그 영역의 컨트롤러가 다른 Java 패키지에 있을 수 있다. 기억 영역 계약의 `MemoryUseView`(이 답에 쓴 기억)는 컨트롤러가 대화 패키지에 있지만 기억 영역 PR 이 함께 옮긴다.
 - 3단계(컨트롤러 인터페이스 생성)는 2단계를 마친 뒤 따로 정한다. 지금 설계하지 않는다.
 

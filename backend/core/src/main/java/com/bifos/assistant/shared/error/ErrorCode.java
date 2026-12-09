@@ -1,5 +1,6 @@
 package com.bifos.assistant.shared.error;
 
+import com.bifos.assistant.shared.contract.common.ErrorResponse;
 import org.springframework.http.HttpStatus;
 
 /** 웹 클라이언트에 돌려주는 고정 오류 코드다. */
@@ -472,5 +473,11 @@ public enum ErrorCode {
 
     public HttpStatus status() {
         return status;
+    }
+
+
+    /** 선택 칸이 없는 오류 응답을 만든다. */
+    public ErrorResponse response(String message) {
+        return new ErrorResponse(name(), message, null, null, null, null);
     }
 }
