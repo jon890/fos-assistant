@@ -117,9 +117,18 @@ test("본문에 그릴 줄이 없는 카드는 빈 본문을 그리지 않는다
   await page.goto("/connections");
   const cards = page.getByTestId("connector-card");
   await expect(cards).toHaveCount(2);
-  await expect(cards.nth(0).locator("[data-slot=card-content]")).toHaveCount(0);
+  // 구역 안은 서비스 이름 순이라 카드는 제목으로 고른다.
+  await expect(
+    cards
+      .filter({ hasText: bare.title })
+      .locator("[data-slot=card-content]"),
+  ).toHaveCount(0);
   // 같은 선택자가 본문이 있는 카드에서는 잡힌다.
-  await expect(cards.nth(1).locator("[data-slot=card-content]")).toHaveCount(1);
+  await expect(
+    cards
+      .filter({ hasText: rich.title })
+      .locator("[data-slot=card-content]"),
+  ).toHaveCount(1);
 });
 
 test("사이트 로그인 안내와 로그인 링크를 그리지 않는다", async ({ page }) => {
@@ -408,12 +417,19 @@ test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄
       expectedColumns,
     );
   }
-  // 구역 안은 연결한 것을 먼저, 연결하지 않은 것을 뒤에 둔다. 연결한 카드에는 주 단추가 없다.
+  // 연결한 카드에는 주 단추가 없고, 연결하지 않은 카드의 주 단추는 연결하기다.
+  // 구역 안은 서비스 이름 순이라 카드는 제목으로 고른다.
   await expect(
-    stable.getByTestId("connector-card").first().getByTestId("connector-action"),
+    stable
+      .getByTestId("connector-card")
+      .filter({ hasText: "검사용 ready-grid" })
+      .getByTestId("connector-action"),
   ).toHaveCount(0);
   await expect(
-    experimental.getByTestId("connector-action").last(),
+    experimental
+      .getByTestId("connector-card")
+      .filter({ hasText: "검사용 extra-grid" })
+      .getByTestId("connector-action"),
   ).toHaveAccessibleName(/^연결하기/);
   await expect(
     stable.locator("[data-slot=card-description]").first(),
