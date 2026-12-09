@@ -415,7 +415,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `BROWSER_AGENT_CONTROL` 은 관리자가 그룹 전체의 에이전트 브라우저 조작을 켰는지다. `{"version":1,"enabled":false}` 이고 읽고 쓰는 일은 `BrowserAgentControl` 이 한다. 줄이 없으면 허용이고, 모르는 버전이나 깨진 JSON 은 끈 것으로 본다. 끄려던 값을 잃고 허용하는 쪽으로 틀리지 않게 하려는 것이다
 
-`BROWSER_BLOCKED_SITES` 는 관리자가 그룹에 더한 「내 브라우저」 의 막는 사이트다. `{"version":1,"sites":["example.com"]}` 이고 읽고 쓰는 일은 `BrowserSiteBlocks` 가 한다. 줄이 없으면 더한 사이트가 없고, 모르는 버전이나 깨진 JSON 은 모든 사이트를 막는다. 항목 모양과 상한은 [에이전트의 내 브라우저 조작 설계](../../docs/features/browser/agent-browser/design.md) 의 「PR4 관리자가 더하는 막는 사이트」 가 갖는다
+`BROWSER_BLOCKED_SITES` 는 관리자가 그룹에 더하던 "내 브라우저" 의 막는 사이트였다. 설정과 그 줄을 지웠고 새 마이그레이션 하나가 남은 줄을 지운다. 2026-12-09 사용자 재확인: 기존 차단 목록은 전환 없이 지운다. 되돌려도 옛 목록은 되살아나지 않는다([서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기))
 
 `TOOLSET` 은 그룹이 일반 에이전트 도구 화면에서 숨긴 toolset 이다. `{"version":1,"hidden":["<toolset 이름>", ...]}` 이고 이름은 이름 순에 중복이 없다. 읽고 쓰는 일은 `ToolsetVisibilityService` 가 한다.
 
@@ -1169,7 +1169,7 @@ action을 지우면 실행 내용도 지운다.
 `user_browser` 와 수명이 달라 브라우저를 지워도 남는다. `user_id` 에 외래 키를 두어 사용자 줄이 지워지면 함께 지워진다.
 `username_sealed`, `password_sealed` 는 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `browser_saved_login:<id>:column:<칸>:user:<user_id>` 다. 줄 번호가 AAD 에 들어가 값 없이 줄을 넣은 뒤 같은 트랜잭션에서 채운다. 두 칸과 `content_key_id` 가 비고 `login_method` 도 비면 사용자가 지운 줄이다.
 `content_key_id` 는 `user_data_key.id` 이지만 다른 암호문 칸과 같이 외래 키를 두지 않는다.
-`login_host` 는 저장할 때의 로그인 화면 호스트이고 저장한 값은 이 호스트에만 넣는다. 「막힌 사이트」 표시는 읽을 때 이 호스트로 판정한다.
+`login_host` 는 저장할 때의 로그인 화면 호스트이고 저장한 값은 이 호스트에만 넣는다.
 `enabled` 는 「저장과 자동 다시 로그인」 스위치다. 값을 지워도 남아 꺼 둔 저장이 지우기로 다시 켜지지 않는다.
 `cookie_clear_pending` 은 저장한 로그인 값을 지운 뒤 브라우저의 쿠키 삭제를 마칠 때까지 남기는 표시다. 값과 방식을 비우는 트랜잭션에서 켜고 쿠키를 지운 뒤 끈다. 지우기에 실패하면 표시를 남기고 켜진 브라우저는 끈다. 파티션 키를 나타낼 수 없는 쿠키는 건너뛰고, 그 쿠키만으로 표시를 켜 두지 않는다.
 `login_method` 는 그 사이트의 로그인 방식 JSON 이다. 간편 로그인이면 `{"kind": "PROVIDER", "label", "name", "site", "options": [{"name", "label", "site"}]}`, 사이트 자체 아이디면 `{"kind": "SITE"}` 이고, 비면 방식을 모른다. `site` 는 판단이 그 단추에 정한 제공자의 등록 도메인이고, 다시 로그인은 단추 글이 바뀌어도 `site` 가 같은 단추를 누른다. `site` 가 없는 옛 기록은 같은 글의 단추를 찾고, 간편 로그인을 다시 마치면 `site` 가 채워진다. JSON 칸이라 마이그레이션 없이 더했다. 간편 로그인으로 들어온 사이트는 값 칸이 빈 채 이 칸만 있는 줄이고, 그 줄의 `login_host` 는 방식을 기록할 때의 사이트 로그인 호스트다. 스위치가 꺼진 줄은 이 칸을 쓰지도 새로 기록하지도 않는다. 간편 로그인이면 `account` 에 그 제공자의 계정 고르기에서 고른 계정 항목 안 글 덩어리마다의 HMAC 목록(주인 데이터 key 의 쓰임별 key, 원문 없음)을 둘 수 있고, 목록 API 는 이 칸을 내보내지 않는다. 판정과 흐름은 같은 설계의 "PR7 로그인 방식 저장" 이 갖는다. `account` 는 같은 설계의 "PR9 동의와 계정 고르기" 가 갖는다.
