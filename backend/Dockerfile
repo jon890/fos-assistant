@@ -12,6 +12,9 @@ RUN mkdir -p core admin app \
 COPY core ./core
 COPY admin ./admin
 COPY app ./app
+# compileJava 가 계약에서 응답 record 를 만든다. 저장소의 계약을 로컬 개발과 같은 상대 경로(backend 옆)에 둔다.
+# 이 Dockerfile 은 저장소 root 를 repo 문맥으로 주어야 빌드된다(build-contexts: repo=.).
+COPY --from=repo contracts /contracts
 RUN gradle :app:bootJar --no-daemon
 
 # Stage 2: runtime

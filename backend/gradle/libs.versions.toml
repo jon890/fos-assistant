@@ -6,6 +6,7 @@ h2 = "2.4.240"
 jjwt = "0.13.0"
 swagger-parser = "2.1.49"
 openapi-request-validator = "3.0.0"
+openapi-generator = "7.25.0"
 lombok = "1.18.46"
 archunit = "1.5.1"
 commons-compress = "1.28.0"
@@ -84,3 +85,4 @@ spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 openrewrite = { id = "org.openrewrite.rewrite", version.ref = "openrewrite-plugin" }
+openapi-generator = { id = "org.openapi.generator", version.ref = "openapi-generator" }
