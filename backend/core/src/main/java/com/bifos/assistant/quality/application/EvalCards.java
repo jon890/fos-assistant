@@ -86,6 +86,18 @@ class EvalCards {
     }
 
 
+    /** 답 글 밖에서 사용자에게 물은 말이다. 시작 전 계획 카드의 조건 질문 이름과 맡긴 일의 열린 질문 카드에 보이는 묻는 문장을 모은다. */
+    List<String> cardQuestions(CurrentUser user, Long conversationId) {
+        var cards = taskCards.cards(user, conversationId).cards();
+        Stream<String> planQuestions = cards.stream().map(card -> card.plan())
+            .filter(plan -> plan != null && plan.state() == State.PLANNED)
+            .flatMap(plan -> plan.questions().stream().map(question -> question.label()));
+        Stream<String> askQuestions = openQuestions(user, conversationId).stream()
+            .flatMap(open -> open.card().questions().stream().map(question -> question.text()));
+        return Stream.concat(planQuestions, askQuestions).filter(Objects::nonNull).toList();
+    }
+
+
     EvalApprovalPress pressApprovals(CurrentUser user, Long conversationId, CardAction action, Set<UUID> seen) {
         UUID last = null;
         for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(

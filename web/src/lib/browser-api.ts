@@ -12,12 +12,16 @@ export type BrowserStatus = NonNullable<BrowserView["status"]>;
 /** 에이전트 조작 스위치다. `adminAllowed` 가 거짓이면 사용자가 켜 두었어도 쓰지 않는다. */
 export type AgentControl = NonNullable<BrowserView["agentControl"]>;
 
+/** 지금 브라우저를 누가 조작하는지다. 띠가 그린다(browser-lock 설계 「PR2 화면과 API」). */
+export type BrowserOwner = NonNullable<BrowserView["owner"]>;
+
 export {
   agentControlSwitch,
   browserAction,
   browserStatusView,
   failedToStop,
   fetchBrowser,
+  finishHandoff,
   giveBackBrowser,
   openBrowserScreen,
   sendScreenInput,

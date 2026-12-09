@@ -167,7 +167,8 @@ public class SavedLoginFill {
         WorkLogResult outcome = WorkLogResult.UNKNOWN;
         try {
             Judged last = fillLogged(entry, entry.site, executionId, workLog);
-            if (last.step() == LoginStep.DONE && !driver.resumeWork(entry.userId, entry.tab)) {
+            // 비서의 다시 로그인 동안 사람이 가져갔으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
+            if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.userId, entry.tab)) {
                 // 작업 탭을 읽을 수 있을 때까지 같은 로그인 탭을 카드가 이어받는다.
                 last = new Judged(LoginStep.SETTLED, last.form(), last.progress(), last.submitted());
             }
@@ -194,7 +195,8 @@ public class SavedLoginFill {
             List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login() && found.captcha() == null
                 && (found.stage() == JudgeStage.CREDENTIALS || (first && found.stage() == JudgeStage.WRONG))).map(SavedLoginFill::fields).orElse(List.of());
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled) && !(passwordFilled && fields.contains("password"));
-            if (!fillable) {
+            // 비서의 다시 로그인이면 넣기마다 사람이 가져갔는지 다시 본다. 가져갔으면 사람 차지가 된 브라우저에 더 넣지 않는다
+            if (!fillable || entry.taken.getAsBoolean()) {
                 break;
             }
             openLog(entry.userId, site, executionId, workLog);

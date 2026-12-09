@@ -78,6 +78,7 @@ public class ControlPlaneApprovals {
     private final BrowserApprovalWake wake;
     private final ConversationWriter conversationWriter;
     private final StoppedSubtaskActions stoppedSubtasks;
+    private final ConnectorApprovalBrowser approvalBrowser;
 
 
     /**
@@ -167,6 +168,24 @@ public class ControlPlaneApprovals {
      * 실행한 뒤 다른 트랜잭션이 결과를 적는다(서비스 개념 설계의 「승인 뒤 붙이기」). 부르는 쪽도 트랜잭션 없이 부른다.
      */
     public ConnectorActionView approve(CurrentUser user, UUID actionId) {
+        // 화면 조작 카드는 브라우저 차례 줄에 선다. 사람이 쥐었으면 줄에 서지 않고 지금의 사람이 쥔 결과로 끝낸다
+        // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+        if (usesBrowser(user, actionId) && !approvalBrowser.held(user.id())) {
+            return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId));
+        }
+        return approveNow(user, actionId);
+    }
+
+
+    private boolean usesBrowser(CurrentUser user, UUID actionId) {
+        return actions.findByPublicId(actionId)
+            .filter(action -> Objects.equals(action.userId(), user.id()) && action.status() == ActionStatus.PENDING)
+            .filter(action -> ControlPlaneActions.BROWSER_APPROVAL_TOOLS.contains(action.toolName()))
+            .isPresent();
+    }
+
+
+    private ConnectorActionView approveNow(CurrentUser user, UUID actionId) {
         Begun begun = transactions.execute(status -> begin(user, actionId));
         if (begun.view() != null) {
             return begun.view();

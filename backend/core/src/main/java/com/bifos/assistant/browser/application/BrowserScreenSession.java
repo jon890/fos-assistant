@@ -87,7 +87,7 @@ public class BrowserScreenSession {
     }
 
 
-    /** 지금 탭(없으면 새 빈 탭)에 붙어 screencast 를 시작한다. 주소를 주는데 첫 탭이 에이전트가 쥔 탭이면 새 탭에서 연다. 붙지 못하면 런타임 예외다. */
+    /** 지금 탭(없으면 새 빈 탭)에 붙어 screencast 를 시작한다. 주인이 입력을 막거나 Control Plane 이 첫 탭을 쥐었으면 시작 주소로 가지 않는다. 실패는 런타임 예외다. */
     void start(String url, Duration timeout, Duration tabInterval, Duration heartbeat) {
         List<CdpTarget> pages = targets.list(cdp);
         if (pages.isEmpty()) {
@@ -95,19 +95,14 @@ public class BrowserScreenSession {
         }
         String first = pages.get(0).id();
         Set<String> held = agentTabs.agentTabs(browserId, cdp, pages);
-        if (url != null && held.contains(first)) {
-            first = targets.create(cdp, "about:blank").id();
-            pages = targets.list(cdp);
-            held = agentTabs.agentTabs(browserId, cdp, pages);
-        }
         synchronized (lock) {
             tabs = pages;
             agent = held;
         }
-        attach(first, url);
+        attach(first, hold.blocksInput() || held.contains(first) ? null : url);
         sink.onClose(() -> close(null));
         sendTabs();
-        if (!hold.send(sink, !held.isEmpty())) {
+        if (!hold.send(sink)) {
             close(null);
         }
         long interval = tabInterval.toMillis();
@@ -132,10 +127,13 @@ public class BrowserScreenSession {
         if (input.kind() != BrowserScreenInput.Kind.TAB && current == null) {
             return;
         }
-        // 에이전트가 쥔 탭은 보기 전용이다. 탭 옮기기와 화면 크기만 받고 나머지는 원격 페이지로 보내지 않는다
+        // 비서나 승인한 실행이 쓰는 동안과 Control Plane 이 로그인 칸을 채우는 탭은 보기 전용이다. 탭 옮기기와 화면 크기만 받는다
         boolean viewOnly = input.kind() != BrowserScreenInput.Kind.TAB && input.kind() != BrowserScreenInput.Kind.RESIZE;
-        if (viewOnly && agentTabs.held(browserId, target)) {
+        if (viewOnly && (hold.blocksInput() || agentTabs.held(browserId, target))) {
             return;
+        }
+        if (viewOnly) {
+            hold.humanInput();
         }
         switch (input.kind()) {
             case TAB -> guard("tab switch", () -> selectTab(input.targetId()));
@@ -334,7 +332,7 @@ public class BrowserScreenSession {
     }
 
 
-    /** 탭 목록을 본다. 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 붙은 탭을 쥐면 FHD 로 바꾸고 놓으면 사람 화면 크기를 다시 보낸다. */
+    /** 탭 목록과 주인을 본다. 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 붙은 탭을 쥐면 FHD 로 바꾸고 놓으면 사람 화면 크기를 다시 보낸다. */
     private void pollTabs() {
         guard("tab check", () -> {
             List<CdpTarget> pages = listTabs();
@@ -362,11 +360,11 @@ public class BrowserScreenSession {
             } else if (attached != null && metrics != null && !heldBefore.contains(current) && held.contains(current)) {
                 command(attached, "Emulation.setDeviceMetricsOverride", AGENT_METRICS);
             }
-            if (next != null || !pages.equals(before) || !held.equals(heldBefore)) {
-                sendTabs();
-            }
-            if (!hold.send(sink, !held.isEmpty())) {
+            if (!hold.send(sink)) {
                 close(null);
+            }
+            if (next != null || !pages.equals(before) || !held.equals(heldBefore) || hold.ownerMoved()) {
+                sendTabs();
             }
         });
     }
@@ -418,7 +416,7 @@ public class BrowserScreenSession {
     private void sendTabs() {
         List<Map<String, Object>> views;
         synchronized (lock) {
-            views = BrowserScreenTabs.views(tabs, targetId, agent);
+            views = hold.tabViews(tabs, targetId);
         }
         if (!sink.send("tabs", views)) {
             close(null);

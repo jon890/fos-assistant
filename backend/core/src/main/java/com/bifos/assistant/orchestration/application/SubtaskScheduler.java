@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -348,6 +348,7 @@ public class SubtaskScheduler {
 
     /**
      * 브라우저 대기 줄이 차례 줄에 없으면(서버가 다시 떴다) 멈춘 순서로 다시 세우고, 받은 차례의 사건을 놓쳤으면 다시 줄 세운다(설계 「브라우저 차례(PR3)」).
+     * 브라우저 대기가 된 때부터 기다림 상한이 지났으면 줄에서 빼고 다시 세우지 않는다(browser-lock 스펙 REQ10).
      */
     private void requeueBrowserWaits(Long userId) {
         List<DelegatedSubtask> waiting = subtasks.findByUserIdAndStatus(userId, SubtaskStatus.BROWSER_WAIT).stream()
@@ -355,9 +356,7 @@ public class SubtaskScheduler {
             .toList();
         for (DelegatedSubtask subtask : waiting) {
             String key = BrowserTurnKeys.subtask(subtask.id());
-            if (!browserTurns.known(userId, key)) {
-                browserTurns.enqueueBlocked(userId, key);
-            }
+            browserTurns.keepBlocked(userId, key, subtask.pausedAt());
             if (browserTurns.usable(userId, key)) {
                 store.resumeBrowserWait(userId, subtask.id());
             }

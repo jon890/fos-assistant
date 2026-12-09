@@ -953,7 +953,7 @@ class UserBrowserServiceTest {
                 new FakeCdp(),
                 new FakeCdp(),
                 new BrowserUsage(),
-                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), mock(BrowserHumanHold.class),
+                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
                 () -> Duration.ofMinutes(30),
                 Duration.ofSeconds(2)),
             mock(BrowserHumanHold.class),

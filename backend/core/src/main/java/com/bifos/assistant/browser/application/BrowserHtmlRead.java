@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.net.PublicAddresses;
 import com.bifos.assistant.shared.net.PublicUrlRejectedException;
 import java.net.InetAddress;
@@ -26,7 +27,7 @@ public class BrowserHtmlRead {
     private static final int MAX_URL_CHARS = 2048;
 
     private final BrowserTabControl tabs;
-    private final BrowserHumanHold humanHold;
+    private final BrowserOwnership owners;
     private final BrowserLoginHold loginHold;
     private final CdpTargets targets;
     private final CdpConnector connector;
@@ -36,7 +37,7 @@ public class BrowserHtmlRead {
 
     public BrowserHtmlResponse read(Long userId, String url) {
         Optional<RunningBrowser> running = tabs.running(userId);
-        if (running.isEmpty() || humanHold.held(userId) || loginHold.held(userId)) {
+        if (running.isEmpty() || owners.human(userId) || loginHold.held(userId)) {
             return BrowserHtmlResponse.unavailable();
         }
         try {

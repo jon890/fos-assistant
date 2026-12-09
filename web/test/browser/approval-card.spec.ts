@@ -1668,3 +1668,25 @@ test.describe("360px 의 승인 단추 묶음", () => {
     expect(reject.height).toBeGreaterThanOrEqual(44);
   });
 });
+
+test("브라우저 차례를 기다리는 승인 줄은 단추 없이 「끝나면 바로 실행해요」 를, 너무 오래 기다린 줄은 다시 승인하라는 글과 단추를 보인다", async ({
+  page,
+}) => {
+  const { state } = await openWith(
+    page,
+    "브라우저 차례",
+    action({ browserQueue: { state: "QUEUED", ahead: 1 } }),
+  );
+  const card = page.getByTestId("approval-card");
+  await expect(card.getByTestId("approval-browser-queue")).toHaveText(
+    "다른 작업이 브라우저를 쓰는 중이에요. 끝나면 바로 실행해요",
+  );
+  await expect(card.getByRole("button", { name: /승인/ })).toHaveCount(0);
+
+  state.actions = [action({ browserQueue: { state: "GAVE_UP", ahead: 0 } })];
+  await page.reload();
+  await expect(card.getByTestId("approval-browser-queue")).toHaveText(
+    "브라우저를 쓸 수 없어 실행하지 못했어요. 다시 승인해 주세요",
+  );
+  await expect(card.getByRole("button", { name: /승인/ }).first()).toBeVisible();
+});

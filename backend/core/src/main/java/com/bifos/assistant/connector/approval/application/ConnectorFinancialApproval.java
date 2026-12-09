@@ -209,7 +209,7 @@ class ConnectorFinancialApproval {
                     if (redeliver) {
                         action.markDelivered(clock.instant());
                     }
-                    events.publishEvent(new CheckoutLoginStopped(action.publicId(), redeliver));
+                    events.publishEvent(new CheckoutLoginStopped(action.publicId(), action.userId(), redeliver));
                 } else {
                     new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
                 }

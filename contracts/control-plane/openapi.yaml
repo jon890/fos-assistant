@@ -89,6 +89,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/close:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1close'
+  /api/v1/handoffs/{handoffId}/finish:
+    $ref: './chat.yaml#/paths/~1api~1v1~1handoffs~1{handoffId}~1finish'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection/start:

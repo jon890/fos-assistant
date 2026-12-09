@@ -7,11 +7,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderSta
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -74,7 +75,6 @@ class BrowserLoginDriverTest {
 
     private final FakeCdp cdp = new FakeCdp();
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
-    private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
     /** 제출하면 그 탭의 화면을 바꾸는 규칙이다. */
@@ -131,7 +131,7 @@ class BrowserLoginDriverTest {
         when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
         when(sites.forUser(anyLong())).thenReturn(url -> false);
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(), agentTabs);
+        driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, sites, new BrowserUsage(), agentTabs);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -181,10 +181,15 @@ class BrowserLoginDriverTest {
         TestClock clock = new TestClock();
         clock.set(Instant.parse("2026-12-06T00:00:00Z"));
         Duration hold = Duration.ofMinutes(5);
-        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofSeconds(15));
-        BrowserTurns turns = new BrowserTurns(loginHold, (userId, key) -> HolderState.LOGIN, mock(ApplicationEventPublisher.class),
+        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10),
+            Duration.ofSeconds(15));
+        // 로그인 카드가 10분을 넘겨 사람 차지를 만들지 않는 일이다. 줄은 그 일을 빼지만 로그인 탭은 지킨다
+        BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
+        when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
+        when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
+        BrowserTurns turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.PARKED, mock(ApplicationEventPublisher.class),
             LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
-        assertThat(turns.request(OWNER, "turn:1", false).granted()).isTrue();
+        assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
         LoginTab loginTab = open();
         Judged waiting = driver.fill(OWNER, loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
         assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
@@ -220,7 +225,7 @@ class BrowserLoginDriverTest {
         });
         assertThat(cdp.closed).containsExactly(loginTab.tab());
         assertThat(loginHold.held(OWNER)).isFalse();
-        assertThat(turns.usable(OWNER, "turn:2")).isTrue();
+        assertThat(turns.request(OWNER, "turn:2", null, false).granted()).as("자리를 잃은 일을 이어 가는 turn 은 빈 줄에서 바로 받는다").isTrue();
     }
 
 
@@ -402,7 +407,7 @@ class BrowserLoginDriverTest {
         assertThat(driver.closeLeftLoginTabs(OWNER)).isZero();
 
         // 다시 뜬 Control Plane 은 잠금을 모른다
-        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, humans, new BrowserLoginHold(), sites, new BrowserUsage(), agentTabs);
+        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), sites, new BrowserUsage(), agentTabs);
         assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
         assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
