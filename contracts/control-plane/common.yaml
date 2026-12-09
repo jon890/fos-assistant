@@ -65,7 +65,7 @@ components:
         title:
           type: string
         connectionStatus:
-          $ref: '#/components/schemas/ConnectionStatus'
+          $ref: '#/components/schemas/ConnectionStatusView'
         bound:
           type: boolean
         status:
@@ -1236,7 +1236,7 @@ components:
     ToolsetTier:
       type: string
       enum: [OWNER, ADMIN]
-    ConnectionStatus:
+    ConnectionStatusView:
       type: string
       enum: [DISCONNECTED, PENDING, READY]
     AgentBindingStatus:

@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.application.port.ConnectionLifec
 import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
+import static org.hamcrest.Matchers.hasSize;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,7 +33,7 @@ import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummar
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorFieldSummary;
-import com.bifos.assistant.connector.connection.application.dto.ConnectorIconView;
+import com.bifos.assistant.shared.contract.connectors.ConnectorIconView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOAuthSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOption;
@@ -343,6 +344,8 @@ class ConnectorConnectionControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"values\":{\"token\":[\"" + TOKEN + "\"]}}"))
             .andExpect(status().isBadRequest())
+            .andExpect(matchesContract("connectors"))
+            .andExpect(jsonPath("$.*").value(hasSize(2)))
             .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
             .andReturn();
         assertThat(result.getResponse().getContentAsString()).doesNotContain(TOKEN);

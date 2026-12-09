@@ -5139,7 +5139,7 @@ components:
         connectorTitle:
           type: string
         status:
-          $ref: common.yaml#/components/schemas/ConnectionStatus
+          $ref: common.yaml#/components/schemas/ConnectionStatusView
         saved:
           type: boolean
         available:

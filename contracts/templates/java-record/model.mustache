@@ -40,7 +40,8 @@ public enum {{classname}} {
 @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 public record {{classname}}(
 {{#vars}}
-    @com.fasterxml.jackson.annotation.JsonProperty("{{baseName}}") {{{datatypeWithEnum}}} {{name}}{{^-last}},{{/-last}}
+{{^required}}{{^isNullable}}    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+{{/isNullable}}{{/required}}    @com.fasterxml.jackson.annotation.JsonProperty("{{baseName}}") {{{datatypeWithEnum}}} {{name}}{{^-last}},{{/-last}}
 {{/vars}}
 ) {}
 {{/isEnum}}
