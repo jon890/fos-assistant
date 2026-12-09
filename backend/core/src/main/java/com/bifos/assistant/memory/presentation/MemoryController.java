@@ -12,9 +12,7 @@ import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
-import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateMemoryRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.ForgetByProvenanceRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UndoForgetByProvenanceRequest;
@@ -94,7 +92,7 @@ public class MemoryController {
         CurrentUser user = currentUser.require();
         return MemoryViews.memory(memories.create(
             user,
-            request.scope() == null ? null : MemoryScope.valueOf(request.scope().name()),
+            MemoryViews.scope(request.scope()),
             request.title(),
             request.content(),
             Boolean.TRUE.equals(request.alwaysInject())));
@@ -137,7 +135,7 @@ public class MemoryController {
      */
     @PostMapping("/forget-by-provenance")
     public ForgetByProvenanceView forgetByProvenance(@Valid @RequestBody ForgetByProvenanceRequest request) {
-        return MemoryViews.forgotten(forgetting.forgetByProvenance(currentUser.require(), MemoryProvenance.Kind.valueOf(request.kind().name())));
+        return MemoryViews.forgotten(forgetting.forgetByProvenance(currentUser.require(), MemoryViews.kind(request.kind())));
     }
 
 

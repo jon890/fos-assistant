@@ -19,6 +19,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.shared.contract.memory.TaskKnowledgeCleanupReason;
 import com.bifos.assistant.shared.contract.memory.TaskKnowledgeGroup;
 import com.bifos.assistant.shared.contract.memory.TaskKnowledgeItem;
+import com.bifos.assistant.shared.contract.memory.TaskKnowledgeReviewAction;
 import com.bifos.assistant.shared.contract.memory.TaskKnowledgeRevision;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -104,7 +105,7 @@ public class TaskKnowledgeController {
     @PostMapping("/{id}/review")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void review(@PathVariable Long id, @Valid @RequestBody ReviewRequest request) {
-        reviews.review(current.require(), id, new PersonalTaskKnowledgeReview(request.expectedRevision(), request.action(),
+        reviews.review(current.require(), id, new PersonalTaskKnowledgeReview(request.expectedRevision(), action(request.action()),
             request.targetId(), request.targetRevision(), request.content()));
     }
 
@@ -120,6 +121,15 @@ public class TaskKnowledgeController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void propose(@PathVariable Long id) {
         proposals.submitPersonal(current.require(), id);
+    }
+
+
+    private static PersonalTaskKnowledgeReview.Action action(TaskKnowledgeReviewAction action) {
+        return switch (action) {
+            case KEEP -> PersonalTaskKnowledgeReview.Action.KEEP;
+            case ARCHIVE -> PersonalTaskKnowledgeReview.Action.ARCHIVE;
+            case MERGE -> PersonalTaskKnowledgeReview.Action.MERGE;
+        };
     }
 
 

@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
@@ -17,6 +18,7 @@ import com.bifos.assistant.shared.contract.memory.CollectionView;
 import com.bifos.assistant.shared.contract.memory.DocumentSummaryView;
 import com.bifos.assistant.shared.contract.memory.DocumentView;
 import com.bifos.assistant.shared.contract.memory.ForgetByProvenanceView;
+import com.bifos.assistant.shared.contract.memory.ForgetProvenanceKind;
 import com.bifos.assistant.shared.contract.memory.MemoryListKind;
 import com.bifos.assistant.shared.contract.memory.MemoryListState;
 import com.bifos.assistant.shared.contract.memory.MemoryScopeView;
@@ -69,7 +71,7 @@ public final class MemoryViews {
         MemoryProfileHold hold) {
         return new MemoryView(
             memory.id(),
-            MemoryScopeView.fromValue(memory.scope().name()),
+            scope(memory.scope()),
             memory.ownerUserId(),
             memory.groupId(),
             memory.title(),
@@ -121,7 +123,7 @@ public final class MemoryViews {
             return List.of();
         }
         return links.stream()
-            .map(link -> new ProvenanceView(ProvenanceKind.fromValue(link.kind().name()), link.at(), link.chatId(), link.executionId()))
+            .map(link -> new ProvenanceView(kind(link.kind()), link.at(), link.chatId(), link.executionId()))
             .toList();
     }
 
@@ -162,6 +164,49 @@ public final class MemoryViews {
 
     static CollectionView collection(MemoryCollection collection) {
         return new CollectionView(collection.key(), collection.displayName());
+    }
+
+
+    /**
+     * 기억의 범위를 화면에 보내는 값으로 바꾼다. 이름 문자열로 바꾸지 않고 값마다 적어, 도메인에 범위가 늘면 컴파일이 여기서 멈춘다.
+     * 서비스 공용 범위는 사용자가 읽는 목록에 오르지 않으므로 화면에 보내는 값이 없다.
+     */
+    public static MemoryScopeView scope(MemoryScope scope) {
+        return switch (scope) {
+            case USER -> MemoryScopeView.USER;
+            case GROUP -> MemoryScopeView.GROUP;
+            case SERVICE -> throw new IllegalStateException("a service scope memory has no screen view");
+        };
+    }
+
+
+    /** 화면이 고른 범위를 도메인 값으로 바꾼다. 범위를 보내지 않았으면 null 이고 만들기가 거절한다. */
+    static MemoryScope scope(MemoryScopeView scope) {
+        if (scope == null) {
+            return null;
+        }
+        return switch (scope) {
+            case USER -> MemoryScope.USER;
+            case GROUP -> MemoryScope.GROUP;
+        };
+    }
+
+
+    /** 화면이 고른 출처 표시를 도메인 값으로 바꾼다. 사람이 고르는 표시는 바깥 글과 사람이 묻지 않은 실행 둘이다. */
+    static MemoryProvenance.Kind kind(ForgetProvenanceKind kind) {
+        return switch (kind) {
+            case EXTERNAL -> MemoryProvenance.Kind.EXTERNAL;
+            case UNATTENDED -> MemoryProvenance.Kind.UNATTENDED;
+        };
+    }
+
+
+    private static ProvenanceKind kind(MemoryProvenance.Kind kind) {
+        return switch (kind) {
+            case EXTERNAL -> ProvenanceKind.EXTERNAL;
+            case UNATTENDED -> ProvenanceKind.UNATTENDED;
+            case CLEANUP -> ProvenanceKind.CLEANUP;
+        };
     }
 
 
