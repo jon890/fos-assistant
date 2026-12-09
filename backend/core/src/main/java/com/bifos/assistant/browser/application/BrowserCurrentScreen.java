@@ -55,19 +55,18 @@ public class BrowserCurrentScreen {
             Map<String, CdpTarget> byId = new LinkedHashMap<>();
             all.reversed().forEach(page -> byId.put(page.id(), page));
             windows.temporary.removeIf(id -> windows.seen.contains(id) && !byId.containsKey(id));
-            windows.plugins.keySet().removeIf(id -> windows.seen.contains(id) && !byId.containsKey(id));
-            windows.seen.clear();
-            windows.seen.addAll(byId.keySet());
+            Set<String> observed = new HashSet<>(byId.keySet());
             byId.keySet().removeAll(windows.temporary);
             windows.order.retainAll(byId.keySet());
             List<String> fresh = new ArrayList<>(byId.keySet());
             fresh.removeAll(windows.order);
-            if (fresh.size() > 1) {
-                appendInOpenerOrder(windows.order, fresh, openers(cdp));
-            } else {
-                windows.order.addAll(fresh);
+            if (!fresh.isEmpty()) {
+                windows.parents.putAll(openers(cdp));
+                appendInOpenerOrder(windows.order, fresh, windows.parents);
             }
-            List<String> live = windows.order.stream().filter(id -> !windows.plugins.containsKey(id) || windows.plugins.get(id).getAsBoolean()).toList();
+            windows.retainAncestors(observed);
+            Map<BooleanSupplier, Boolean> active = new HashMap<>();
+            List<String> live = windows.order.stream().filter(id -> windows.isLive(id, active)).toList();
             if (live.isEmpty()) {
                 CdpTarget blank = targets.create(cdp, "about:blank");
                 windows.order.add(blank.id());
@@ -112,7 +111,6 @@ public class BrowserCurrentScreen {
                 try {
                     targets.close(cdp, id);
                     windows.order.remove(id);
-                    windows.plugins.remove(id);
                 } catch (RuntimeException ex) {
                     log.warn("browser window close failed kind={}", ex.getClass().getSimpleName());
                 }
@@ -150,7 +148,6 @@ public class BrowserCurrentScreen {
             }
             targets.close(cdp, failedId);
             windows.order.remove(failedId);
-            windows.plugins.remove(failedId);
         }
     }
 
@@ -193,8 +190,38 @@ public class BrowserCurrentScreen {
 
     private static final class Windows {
         private final List<String> order = new ArrayList<>();
+        private final Map<String, String> parents = new HashMap<>();
         private final Map<String, BooleanSupplier> plugins = new HashMap<>();
         private final Set<String> seen = new HashSet<>();
         private final Set<String> temporary = new HashSet<>();
+
+
+        /** 자식이 남아 있으면 이미 닫힌 부모의 플러그인 판정도 남긴다. */
+        private void retainAncestors(Set<String> open) {
+            Set<String> retained = new HashSet<>();
+            for (String id : open) {
+                String current = id;
+                while (current != null && retained.add(current)) {
+                    current = parents.get(current);
+                }
+            }
+            parents.keySet().retainAll(retained);
+            plugins.keySet().removeIf(id -> seen.contains(id) && !retained.contains(id));
+            seen.clear();
+            seen.addAll(retained);
+        }
+
+
+        private boolean isLive(String id, Map<BooleanSupplier, Boolean> active) {
+            Set<String> visited = new HashSet<>();
+            while (id != null && visited.add(id)) {
+                BooleanSupplier plugin = plugins.get(id);
+                if (plugin != null) {
+                    return active.computeIfAbsent(plugin, BooleanSupplier::getAsBoolean);
+                }
+                id = parents.get(id);
+            }
+            return true;
+        }
     }
 }

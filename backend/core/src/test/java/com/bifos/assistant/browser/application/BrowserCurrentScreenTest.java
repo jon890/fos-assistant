@@ -92,6 +92,30 @@ class BrowserCurrentScreenTest {
 
 
     @Test
+    @DisplayName("플러그인 창이 연 팝업과 그 자식은 부모 창이 닫힌 뒤에도 연결이나 카드가 지킬 때만 보인다")
+    void popupInheritsPluginLifetime() {
+        var active = new AtomicBoolean(true);
+        var nested = page("nested");
+        when(connector.openers(CDP)).thenReturn(Map.of("child", "popup", "nested", "child"));
+        when(targets.list(CDP)).thenReturn(List.of(POPUP, BASE), List.of(CHILD, POPUP, BASE), List.of(nested, CHILD, BASE));
+        screens.current(1L, CDP);
+        screens.pluginWindow(1L, POPUP.id(), active::get);
+        assertThat(screens.current(1L, CDP)).isEqualTo(CHILD);
+        assertThat(screens.current(1L, CDP)).isEqualTo(nested);
+
+        active.set(false);
+        assertThat(screens.snapshot(1L, CDP).current()).isEqualTo(BASE);
+        active.set(true);
+        assertThat(screens.current(1L, CDP)).isEqualTo(nested);
+        active.set(false);
+        screens.trim(1L, CDP, 2, Set.of(), true);
+        Mockito.verify(targets).close(CDP, CHILD.id());
+        Mockito.verify(targets).close(CDP, nested.id());
+        Mockito.verify(targets, Mockito.never()).close(CDP, BASE.id());
+    }
+
+
+    @Test
     @DisplayName("상한을 넘으면 지키는 로그인 창을 건너뛰고 오래된 딸린 창을 닫으며 일이 끝나면 지금 화면만 남긴다")
     void preservesCurrentDuringCleanup() {
         CdpTarget latest = page("latest");
