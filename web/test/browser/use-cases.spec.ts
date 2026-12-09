@@ -263,7 +263,7 @@ test("카드를 누르면 상세 창이 목표 글과 번호 단계를 보이고
   await expect(page.getByTestId("use-case-connectable")).toHaveCount(0);
 });
 
-test("연결이 필요한 카드의 상세 창은 시작하기 대신 연결하기를 보이고 그 플러그인의 연결 화면으로 간다", async ({
+test("연결이 필요한 카드의 상세 창은 시작하기 대신 연결하기를 보이고 누르면 기본 대화에서 그 플러그인 연결을 부탁한다", async ({
   page,
 }) => {
   await page.route("**/api/use-cases", (route) =>
@@ -279,10 +279,12 @@ test("연결이 필요한 카드의 상세 창은 시작하기 대신 연결하�
   const detail = page.getByRole("dialog");
   await expect(detail.getByTestId("use-case-detail-step")).toHaveCount(3);
   await expect(detail.getByRole("button", { name: "시작하기" })).toHaveCount(0);
-  const connect = detail.getByRole("link", { name: "연결하기" });
-  await expect(connect).toHaveAttribute("href", "/connections/gmail");
-  await connect.click();
-  await expect(page).toHaveURL(/\/connections\/gmail$/);
+  await detail.getByRole("button", { name: "연결하기" }).click();
+
+  // 연결 화면 대신 기본 대화에서 「○○ 연결해 줘」 를 보낸다(chat-service-connection spec DECISION16)
+  const bubble = page.getByTestId("user-message");
+  await expect(bubble).toHaveCount(1);
+  await expect(bubble).toHaveText(/Gmail 연결해 줘/);
 });
 
 test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 글과 번호 단계가 함께 보인다", async ({

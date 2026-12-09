@@ -59,10 +59,8 @@ function changeMethod(state: FakeSavedLogins, found: Record<string, unknown>, me
 }
 
 async function fakeRoutes(page: Page, state: FakeSavedLogins) {
-  // 브라우저가 없는 사용자다. 저장한 로그인은 브라우저와 따로 보인다
-  await page.route("**/api/browser", (route) =>
-    json(route, { enabled: true, exists: false, idleTimeoutSeconds: 600 }),
-  );
+  // 플러그인이 없는 사용자다. 「외부 서비스 연결」 화면에 저장한 로그인만 보인다
+  await page.route("**/api/connectors", (route) => json(route, []));
   await page.route("**/api/browser/saved-logins", (route) =>
     json(route, state),
   );
@@ -108,7 +106,14 @@ async function fakeRoutes(page: Page, state: FakeSavedLogins) {
   });
 }
 
-test("저장한 로그인을 이름과 아이디, 상태, 최근 기록과 함께 보이고 비밀번호 칸은 없다", async ({
+/** 저장한 로그인 줄을 눌러 아이디, 스위치, 최근 기록을 펼친다. */
+async function openRow(page: Page, siteName: string) {
+  const row = page.getByTestId("saved-login").filter({ hasText: siteName });
+  await row.locator("[aria-expanded=false]").click();
+  return row;
+}
+
+test("외부 서비스 연결 화면에 저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 누르면 아이디와 최근 기록이 펼쳐지며 비밀번호 칸은 없다", async ({
   page,
 }) => {
   await fakeRoutes(page, {
@@ -120,23 +125,32 @@ test("저장한 로그인을 이름과 아이디, 상태, 최근 기록과 함�
     ],
     deleted: [],
   });
-  await page.goto("/browser");
+  await page.goto("/connections");
 
-  const section = page.getByRole("region", { name: "저장한 로그인" });
+  const section = page.getByRole("main");
   const rows = section.getByTestId("saved-login");
   await expect(rows).toHaveCount(3);
+  // 서비스 이름 순이다. 한국어 순서라 한글 이름이 먼저다
   await expect(rows.nth(0)).toContainText("네이버");
-  await expect(rows.nth(0)).toContainText("naver.com");
-  await expect(rows.nth(0)).toContainText("naver.com-id");
-  await expect(rows.nth(0)).toContainText("쓸 수 있음");
-  await expect(rows.nth(0)).toContainText("저장했어요");
-  await expect(rows.nth(1)).toContainText("막힌 사이트");
-  await expect(rows.nth(2)).toContainText("다시 확인 필요");
+  await expect(rows.nth(2)).toContainText("shop.example");
+  const naver = rows.filter({ hasText: "네이버" });
+  await expect(naver).toContainText("네이버");
+  await expect(naver).toContainText("naver.com");
+  await expect(naver).not.toContainText("naver.com-id");
+  await expect(naver.getByRole("button", { name: "네이버 끊기" })).toBeVisible();
+  // 「지우기」 는 「끊기」 하나로 합쳤다(chat-service-connection spec DECISION63)
+  await expect(section.getByRole("button", { name: /로그인 지우기$/ })).toHaveCount(0);
+  await openRow(page, "네이버");
+  await expect(naver).toContainText("naver.com-id");
+  await expect(naver).toContainText("쓸 수 있음");
+  await expect(naver).toContainText("저장했어요");
+  await expect(rows.filter({ hasText: "shop.example" })).toContainText("막힌 사이트");
+  await expect(rows.filter({ hasText: "원티드" })).toContainText("다시 확인 필요");
   await expect(section.locator('input[type="password"]')).toHaveCount(0);
   await expect(section.getByText("지금은 저장한 로그인을 쓰지 않아요.")).toHaveCount(0);
 });
 
-test("스위치를 끈 사이트를 지우면 목록에서 빠지고 지운 로그인의 기록에 꺼진 채 남아 다시 켤 수 있다", async ({
+test("스위치를 끈 사이트를 끊으면 목록에서 빠지고 지운 로그인의 기록에 꺼진 채 남아 다시 켤 수 있다", async ({
   page,
 }) => {
   await fakeRoutes(page, {
@@ -144,8 +158,9 @@ test("스위치를 끈 사이트를 지우면 목록에서 빠지고 지운 로�
     items: [item("naver.com", "네이버")],
     deleted: [],
   });
-  await page.goto("/browser");
-  const section = page.getByRole("region", { name: "저장한 로그인" });
+  await page.goto("/connections");
+  const section = page.getByRole("main");
+  await openRow(page, "네이버");
   const toggle = section.getByRole("switch", {
     name: "네이버 저장과 자동 다시 로그인",
   });
@@ -159,23 +174,23 @@ test("스위치를 끈 사이트를 지우면 목록에서 빠지고 지운 로�
   );
   await expect(toggle).not.toBeChecked();
 
-  await section.getByRole("button", { name: "네이버 로그인 지우기" }).click();
+  await section.getByRole("button", { name: "네이버 끊기" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(
-    dialog.getByRole("heading", { name: "네이버 로그인을 지울까요?" }),
+    dialog.getByRole("heading", { name: "네이버 연결을 끊을까요?" }),
   ).toBeVisible();
   await expect(dialog).toContainText(
     "비서 브라우저가 지울 수 없는 쿠키는 남을 수 있어요.",
   );
   await clickAndWaitForResponse(
     page,
-    dialog.getByRole("button", { name: "지우기" }),
+    dialog.getByRole("button", { name: "끊기" }),
     "DELETE",
     /^\/api\/browser\/saved-logins\/naver\.com$/,
   );
   await expect(dialog).toHaveCount(0);
   await expect(section.getByTestId("saved-login")).toHaveCount(0);
-  await expect(section.getByText("아직 저장한 로그인이 없어요.")).toBeVisible();
+  await expect(section.getByRole("heading", { name: "저장한 로그인" })).toHaveCount(0);
 
   const deleted = section.getByTestId("deleted-saved-login");
   await expect(section.getByText("지운 로그인의 기록")).toBeVisible();
@@ -193,7 +208,7 @@ test("스위치를 끈 사이트를 지우면 목록에서 빠지고 지운 로�
   await expect(deletedToggle).toBeChecked();
 });
 
-test("로그인 중이라 지우기를 거절하면 이유를 보여 주고 목록은 그대로 둔다", async ({ page }) => {
+test("사람이 브라우저를 쥐었거나 로그인 중이라 끊기를 거절하면 이유를 보여 주고 목록은 그대로 둔다", async ({ page }) => {
   await fakeRoutes(page, {
     available: true,
     items: [item("wanted.jobs", "원티드")],
@@ -202,19 +217,57 @@ test("로그인 중이라 지우기를 거절하면 이유를 보여 주고 목�
   await page.route("**/api/browser/saved-logins/wanted.jobs", (route) =>
     json(route, { code: "BROWSER_LOGIN_BUSY" }, 409),
   );
-  await page.goto("/browser");
+  await page.goto("/connections");
 
-  const section = page.getByRole("region", { name: "저장한 로그인" });
-  await section.getByRole("button", { name: "원티드 로그인 지우기" }).click();
+  const section = page.getByRole("main");
+  await section.getByRole("button", { name: "원티드 끊기" }).click();
   const dialog = page.getByRole("alertdialog");
   const response = page.waitForResponse(
     (candidate) => candidate.request().method() === "DELETE" && candidate.url().endsWith("/saved-logins/wanted.jobs"),
   );
-  await dialog.getByRole("button", { name: "지우기" }).click();
+  await dialog.getByRole("button", { name: "끊기" }).click();
   expect((await response).status()).toBe(409);
   await expect(section.getByRole("alert")).toHaveText("지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
   await expect(section.getByTestId("saved-login")).toContainText("원티드");
   await expect(section.getByTestId("deleted-saved-login")).toHaveCount(0);
+});
+
+test("끊기에서 쿠키 삭제가 실패해 500 이 오면 오류를 보이고 목록을 다시 읽어 지운 기록으로 옮긴다", async ({
+  page,
+}) => {
+  const state: FakeSavedLogins = {
+    available: true,
+    items: [item("naver.com", "네이버")],
+    deleted: [],
+  };
+  await fakeRoutes(page, state);
+  await page.route("**/api/browser/saved-logins/naver.com", (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    // 서버는 값을 지우고 쿠키 삭제를 남긴 채 500 을 낸다
+    state.items = [];
+    state.deleted.push({
+      site: "naver.com",
+      siteName: "네이버",
+      enabled: true,
+      cookieClearPending: true,
+      history: [],
+    });
+    return json(
+      route,
+      { code: "INTERNAL_ERROR", message: "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요." },
+      500,
+    );
+  });
+  await page.goto("/connections");
+  await page.getByRole("button", { name: "네이버 끊기" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "끊기" }).click();
+
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(main.getByTestId("saved-login")).toHaveCount(0);
+  await expect(main.getByTestId("deleted-saved-login")).toContainText(
+    "이 사이트의 쿠키 삭제가 남았어요",
+  );
 });
 
 test("삭제 대기 중인 쿠키는 화면을 다시 열어도 지울 수 있고 완료하면 안내가 사라진다", async ({
@@ -241,8 +294,8 @@ test("삭제 대기 중인 쿠키는 화면을 다시 열어도 지울 수 있�
       },
     ],
   });
-  await page.goto("/browser");
-  const section = page.getByRole("region", { name: "저장한 로그인" });
+  await page.goto("/connections");
+  const section = page.getByRole("main");
   const deleted = section.getByTestId("deleted-saved-login");
   await expect(deleted).toContainText(
     "이 사이트의 쿠키 삭제가 남았어요. 브라우저를 켜면 먼저 지워요.",
@@ -257,7 +310,7 @@ test("삭제 대기 중인 쿠키는 화면을 다시 열어도 지울 수 있�
   );
   await clickAndWaitForResponse(
     page,
-    dialog.getByRole("button", { name: "지우기" }),
+    dialog.getByRole("button", { name: "다시 지우기" }),
     "DELETE",
     /^\/api\/browser\/saved-logins\/wanted\.jobs$/,
   );
@@ -275,14 +328,14 @@ test("기능이 꺼졌거나 key 를 쓸 수 없으면 안내를 보이고 목�
     items: [item("naver.com", "네이버")],
     deleted: [],
   });
-  await page.goto("/browser");
-  const section = page.getByRole("region", { name: "저장한 로그인" });
+  await page.goto("/connections");
+  const section = page.getByRole("main");
   await expect(
     section.getByText("지금은 저장한 로그인을 쓰지 않아요."),
   ).toBeVisible();
   await expect(section.getByTestId("saved-login")).toHaveCount(1);
   await expect(
-    section.getByRole("button", { name: "네이버 로그인 지우기" }),
+    section.getByRole("button", { name: "네이버 끊기" }),
   ).toBeEnabled();
 });
 
@@ -296,19 +349,20 @@ const KAKAO = {
   ],
 };
 
-test("간편 로그인으로 들어온 사이트는 아이디 없이 방식을 보이고, 방식을 바꾸거나 지울 수 있다", async ({ page }) => {
+test("간편 로그인으로 들어온 사이트는 줄을 펼치면 아이디 없이 방식을 보이고, 방식을 바꾸거나 지울 수 있다", async ({ page }) => {
   await fakeRoutes(page, {
     available: true,
     items: [item("oliveyoung.co.kr", "올리브영", { username: "", method: KAKAO })],
     deleted: [],
   });
-  await page.goto("/browser");
-  const section = page.getByRole("region", { name: "저장한 로그인" });
+  await page.goto("/connections");
+  const section = page.getByRole("main");
+  await openRow(page, "올리브영");
   const method = section.getByTestId("saved-login-method");
   await expect(method).toContainText("카카오로 로그인");
-  // 아이디와 비밀번호가 없는 줄이라 아이디 칸과 줄 지우기가 없다
+  // 아이디와 비밀번호가 없는 줄이라 아이디 칸이 없다. 「끊기」 는 방식까지 함께 지우므로 이 줄에도 있다
   await expect(section.getByTestId("saved-login")).not.toContainText("아이디");
-  await expect(section.getByRole("button", { name: "올리브영 로그인 지우기" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "올리브영 끊기" })).toBeVisible();
 
   await method.getByRole("button", { name: "방식 바꾸기" }).click();
   await expect(method.getByRole("group", { name: "바꿀 로그인 방식" })).toBeVisible();
@@ -338,8 +392,9 @@ test("스위치가 꺼진 사이트의 방식은 흐리게 쓰지 않는다고 �
     items: [item("oliveyoung.co.kr", "올리브영", { username: "", method: KAKAO, enabled: false })],
     deleted: [],
   });
-  await page.goto("/browser");
-  const method = page.getByRole("region", { name: "저장한 로그인" }).getByTestId("saved-login-method");
+  await page.goto("/connections");
+  await openRow(page, "올리브영");
+  const method = page.getByRole("main").getByTestId("saved-login-method");
 
   await expect(method).toContainText("꺼져 있어 쓰지 않아요");
   await expect(method.getByText("카카오로 로그인")).toHaveClass(/opacity-50/);

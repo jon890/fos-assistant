@@ -124,6 +124,20 @@ export function inCategory(cases: UseCases, filter: CategoryFilter): UseCases {
 /** 「시작하기」 가 고른 글을 기본 대화에 넘기는 탭 사이 저장소의 이름이다. 주소에는 글을 넣지 않는다(design DECISION20) */
 export const USE_CASE_PROMPT_KEY = "use-case-prompt";
 
+/**
+ * 보낼 글을 탭 사이 저장소에 두고 기본 대화로 간다. 기본 대화가 준비되면 꺼내 한 번 보낸다(`useUseCaseHandoff`).
+ * 사용 사례의 「시작하기」 와 연결 화면의 「연결하기」 가 같은 길을 쓴다(chat-service-connection spec DECISION16).
+ * 저장소를 막은 브라우저는 글을 넘기지 못하고 대화로만 옮긴다.
+ */
+export function sendInChat(text: string, push: (href: string) => void): void {
+  try {
+    sessionStorage.setItem(USE_CASE_PROMPT_KEY, text);
+  } catch {
+    // 위 설명대로 대화로만 옮긴다.
+  }
+  push("/");
+}
+
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
