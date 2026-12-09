@@ -24,7 +24,9 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
@@ -59,10 +61,11 @@ class HandoffButtonsConnectTest {
     private final ConnectorConnectionRepository connections = mock(ConnectorConnectionRepository.class);
     private final HandoffSiteNames siteNames = mock(HandoffSiteNames.class);
     private final ConnectorConnectionService connectionService = mock(ConnectorConnectionService.class);
+    private final ConnectionReadyFollowUps readyFollowUps = mock(ConnectionReadyFollowUps.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
         siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class),
-        mock(SubtaskOfferWaits.class));
+        mock(SubtaskOfferWaits.class), readyFollowUps);
 
 
     private UUID card(boolean then) {
@@ -177,11 +180,36 @@ class HandoffButtonsConnectTest {
         when(connection.status()).thenReturn(ConnectionStatus.READY);
         when(connections.findByUserIdAndConnectorId(7L, "gmail")).thenReturn(Optional.of(connection));
 
+        ConnectionSnapshot registered = snapshot(ConnectionStatus.READY);
+        when(connectionService.register(OWNER, "gmail", Map.of())).thenReturn(registered);
+
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
 
-        InOrder order = inOrder(logins, connectionService);
+        InOrder order = inOrder(logins, connectionService, readyFollowUps);
         order.verify(logins).release(id, true);
         order.verify(connectionService).register(OWNER, "gmail", Map.of());
+        // 연결 화면의 등록과 같이 붙은 곳이 없으면 전문 에이전트를 만들어 붙인다(chat-service-connection 스펙 REQ2)
+        order.verify(readyFollowUps).afterReady(OWNER, "gmail");
+    }
+
+
+    @Test
+    @DisplayName("로그인 뒤 다시 확인이 통과했어도 연결이 READY 가 아니면 전문 에이전트를 만들지 않는다")
+    void pluginLoginDoneNotReadySkipsSpecialist() {
+        UUID id = card(ServiceConnectArgs.plugin("gmail", false), HandoffNeed.LOGIN, "TAB1");
+        ConnectionSnapshot registered = snapshot(ConnectionStatus.PENDING);
+        when(connectionService.register(OWNER, "gmail", Map.of())).thenReturn(registered);
+
+        buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE);
+
+        verify(readyFollowUps, never()).afterReady(any(), anyString());
+    }
+
+
+    private static ConnectionSnapshot snapshot(ConnectionStatus status) {
+        ConnectionSnapshot snapshot = mock(ConnectionSnapshot.class);
+        when(snapshot.status()).thenReturn(status);
+        return snapshot;
     }
 
 
@@ -196,5 +224,6 @@ class HandoffButtonsConnectTest {
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isNotEqualTo(HandoffCloseResult.CONNECTED);
 
         verify(conversations, never()).post(anyLong(), anyString());
+        verify(readyFollowUps, never()).afterReady(any(), anyString());
     }
 }

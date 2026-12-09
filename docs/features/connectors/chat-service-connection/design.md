@@ -126,6 +126,8 @@
 | 그 밖(일을 하다 뜬 카드) | 지금 그대로 잇는다 |
 
 연결한 플러그인을 전문 에이전트에 붙이는 일은 [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) PR2(#954)의 연결 뒤 붙이기가 그대로 한다.
+칸 있는 플러그인과 단추 연결은 카드가 연결 화면의 등록 API 와 단추 연결을 그대로 부르므로 그 경로가 붙인다.
+칸 없는 플러그인의 "연결하기"(`HandoffConnections.start`)와 로그인 뒤 재확인(`HandoffButtons`)은 등록 서비스를 직접 부르므로, 확인이 통과해 연결이 `READY` 면 `ConnectionReadyFollowUps` 로 같은 붙이기와 정기 작업 켜기를 한다. 이미 붙은 곳이 있거나 준비되지 않은 연결은 `SpecialistAgentCreator.createIfUnbound` 의 규칙대로 건너뛴다.
 
 **PR2 후반의 칸 없는 플러그인 로그인(스펙 DECISION76).** 네이버 쇼핑처럼 칸이 없는 플러그인의 연결 카드는 "연결하기" 하나이고, 누르면 지금 등록의 확인 도구가 돈다.
 확인 도구가 로그인 화면에서 멈추면 플러그인은 지금 도구처럼 성공 결과로 `status: HUMAN_ACTION_REQUIRED` 와 `handoff: {code, need: login, tab}` 를 낸다. 대시보드는 이 결과를 그대로 Control Plane 에 전하므로 대시보드 plugin 은 바꾸지 않는다.
