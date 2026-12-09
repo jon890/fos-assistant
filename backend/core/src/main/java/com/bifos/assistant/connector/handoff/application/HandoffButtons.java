@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
@@ -58,6 +59,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class HandoffButtons {
 
+    static final String PURCHASE_SCREEN_MISSING = "이 카드는 주문서를 열었던 화면을 확인할 수 없어 이어 갈 수 없어요. 주문서를 다시 준비해 주세요.";
     static final String TAB_GONE = "화면이 닫혀 이어 갈 수 없어요. 다시 맡겨 주세요.";
     static final String CONNECTION_GONE = "연결이 끊겨 이어 갈 수 없어요. 「외부 서비스 연결」을 확인한 뒤 다시 맡겨 주세요.";
     /** 그만둔 뒤의 알림 줄 끝 말이다. 마무리 turn 을 열지 못했을 때 대화의 다른 일은 그대로라는 것을 사람과 다음 turn 의 비서에게 함께 알린다. */
@@ -173,6 +175,10 @@ public class HandoffButtons {
             return view(user, conversationId, handoffId, outcome);
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
+        Optional<String> screenNote = outcome == HandoffCloseOutcome.DONE ? loginTurns.resumeNote(action) : Optional.empty();
+        if (screenNote.isPresent() && blocked.filter(TAB_GONE::equals).isPresent()) {
+            blocked = Optional.empty();
+        }
         HandoffNeed need = action.handoff().need();
         boolean loginTabGone = need == HandoffNeed.LOGIN && blocked.filter(TAB_GONE::equals).isPresent();
         if (loginTabGone && logins.loggedIn(user.id(), handoffId)) {
@@ -191,11 +197,18 @@ public class HandoffButtons {
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
-        if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION)) {
+        if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION || screenNote.isPresent())) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
-            String text = HandoffLoginContinuation.doneText(siteNames.of(action), need);
-            LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text,
-                () -> handoffs.close(action, false, closed));
+            String text = screenNote.map(note -> "[" + siteNames.of(action) + "] 사용자가 확인 카드를 마쳤어요. " + note
+                + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
+                .orElseGet(() -> HandoffLoginContinuation.doneText(siteNames.of(action), need));
+            LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
+                boolean didClose = handoffs.close(action, false, closed);
+                if (didClose) {
+                    screenNote.ifPresent(note -> notice(conversationId, note));
+                }
+                return didClose;
+            });
             if (giveBack) {
                 // 카드를 띄운 답이 아직 돌면 바로 이어 가지 못한다. 단추를 누른 사람이 없으므로 그 turn 이 닫힐 때 카드를 닫고 이어 가도록 미룬다
                 return HandoffCloseView.of(loginContinuation.resumeWhenIdle(request, () -> {
@@ -356,6 +369,10 @@ public class HandoffButtons {
 
     /** 이어 갈 수 없는 까닭의 알림 줄이다. 이어 갈 수 있으면 비어 있다. 탭 확인이 CDP 를 부르므로 트랜잭션 밖에서 부른다. [이어 하기] 판정({@link StoppedWorkReads})도 쓴다. */
     Optional<String> blocked(ConnectorAction action) {
+        if (action.risk() == ToolRisk.PURCHASE && action.status() == ActionStatus.WAITING
+            && action.handoff().tab() == null && action.handoff().need() != HandoffNeed.PAYMENT_AUTH) {
+            return Optional.of(PURCHASE_SCREEN_MISSING);
+        }
         // 에이전트의 화면 조작은 연결 없이 Control Plane 이 한다
         boolean connected = ControlPlaneActions.owns(action) || connections.findByUserIdAndConnectorId(action.userId(), action.connectorId())
             .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)

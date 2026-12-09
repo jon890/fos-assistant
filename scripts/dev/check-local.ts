@@ -28,6 +28,8 @@
 //   평가 묶음이 바뀌면 EvalBundlesTest, profile 설치 코드나 fos-ctx 가 바뀌면 Hermes 설치 대조 테스트를 추가로 돌린다.
 //   플러그인의 버전 파일(.claude-plugin/plugin.json), CHANGELOG.md, assistant.json 이 바뀌면 인자 카탈로그 계약 자료 대조 테스트를 돌린다.
 //   그 테스트는 플러그인의 생성 entry(dist)를 읽으므로 CI 의 hermes-python job 처럼 플러그인마다 lockfile 설치와 build 를 먼저 한다.
+//   contracts/ 아래가 바뀌면 CI unit job 과 같은 계약 변경 조각 검사(scripts/contracts/changes.ts check)를 origin/main 과의 공통 조상부터 HEAD 까지 돌린다.
+//   그 검사는 커밋만 읽으므로 커밋하지 않은 계약 변경이 있으면 알리고, 커밋한 뒤 다시 돌려야 확인된다.
 //   어느 경로가 어느 테스트를 부르는지는 check-local-select.ts 의 FAST_TEST_PATHS 가 갖는다.
 //   경로는 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 이름 변경 전후 경로와 추적하지 않은 파일도 포함한다.
 //   비교 기준이 없으면 모든 단계를 돌린다. 바뀐 파일이 없으면 특정 경로에 한정된 테스트만 건너뛴다.
@@ -283,11 +285,23 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
         "-k", "test_consumer_fixture_matches_actual_python_producer")(out),
     );
   };
+  // CI 는 PR 의 base 와 head 브랜치 이름을 넘긴다. 로컬은 origin/main 과의 공통 조상과 지금 브랜치 이름으로 같은 판정을 한다.
+  const checkContractFragments: Action = out => {
+    const base = capture("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"]).stdout.trim();
+    // PR 크기 단계처럼 공통 조상이 없으면 알리고 넘어간다. 판정은 PR CI 의 같은 검사가 한다.
+    if (base === "") { writeSync(out, "알림: 공통 조상을 구할 수 없어 계약 변경 조각 검사를 건너뛴다. PR CI 가 확인한다.\n"); return 0; }
+    if (capture("git", ["-C", ROOT, "status", "--porcelain", "--", "contracts"]).stdout.trim() !== "")
+      writeSync(out, "알림: 커밋하지 않은 계약 변경은 이 검사가 보지 않는다. 커밋한 뒤 다시 돌린다.\n");
+    const headRef = capture("git", ["-C", ROOT, "branch", "--show-current"]).stdout.trim();
+    return run(process.execPath, [join(ROOT, "scripts/contracts/changes.ts"), "check", "--base", base, "--head", "HEAD",
+      ...(headRef ? ["--head-ref", headRef] : [])], { cwd: ROOT }, out);
+  };
   const fastTests: Record<FastTest, Action> = {
     "purge-classification": cmd("./gradlew", ["test", "--tests", "*PurgeClassificationTest"], join(ROOT, "backend")),
     "eval-bundles": cmd("./gradlew", [":core:test", "--tests", "*EvalBundlesTest"], join(ROOT, "backend")),
     "profile-install": checkHermes([HERMES_YAML_REQUIREMENT], "-p", "test_dashboard_profile_api_connector_install_plugin.py"),
     "plugin-catalog": checkCatalog,
+    "contract-fragments": checkContractFragments,
   };
 
   const fileLength = cmd("node", [join(ROOT, "scripts/checks/check-file-length.mjs")]);

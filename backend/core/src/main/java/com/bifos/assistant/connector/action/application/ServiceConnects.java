@@ -231,11 +231,11 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     private Map<String, Object> open(CurrentUser user, AgentExecution origin, String url, String site, boolean then, boolean start) {
-        Optional<String> opened = tabs.open(user.id(), url, start);
+        var opened = tabs.navigate(user.id(), url, start);
         if (opened.isEmpty()) {
             return status(BROWSER_STOPPED);
         }
-        String tab = opened.get();
+        String tab = opened.get().id();
         Optional<LoginPage> page = pages.settle(user.id(), tab);
         if (page.isPresent()) {
             Optional<Map<String, Object>> moved = moved(user, origin, tab, page.get().url(), then);

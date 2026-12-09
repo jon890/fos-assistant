@@ -14,7 +14,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -503,6 +503,10 @@ function main(): number {
     const serviceAtStart = inside(identifier, "service");
     emit({ service_after_start: serviceAtStart, after_start_with_service: cgroup(identifier) });
     if (serviceAtStart === null) problems.push("service process was not found after start");
+
+    const loginProbe = readFileSync(new URL("../tests/login-screen.mjs", import.meta.url), "utf8");
+    emit(JSON.parse(docker([...asBackend, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+      image, "--input-type=module", "-"], { input: loginProbe })));
 
     // 서로 다른 사이트의 탭을 렌더러 상한만큼 열고 프로세스 수와 서비스 메모리를 잰다(REQ15).
     tabs("open", ["-e", `PROBE_URLS=${JSON.stringify(siteUrls(tabCount))}`]);

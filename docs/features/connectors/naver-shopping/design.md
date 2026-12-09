@@ -484,7 +484,20 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 | 결제수단 절 머리 | `#PAYMENT_WRAP` 안 `[class*="ContentSection_summary"] em` 에 같은 금액 | 둘째 금액. 두 값이 같을 때만 최종 금액으로 본다. 다르거나 비면 결과를 모르는 것이다 |
 | 금액의 구성 | 상품 500 → 400원(쿠폰 자동 적용), 배송비 2,900원, 총 주문금액 3,300원. 상품 상태의 `salePrice` 는 500 | 예상 합계를 판매가로 잡으면 최종 금액이 작거나 같아 결과 판정을 지난다. 할인이 상품 상태의 어느 칸에 있는지는 재지 않았다 |
 
-**금지 선택자**: 결제 단추 `div[class*="SubmitButton_area-button"] > button[class*="SubmitButton_button-pay"]`(굴러가는 숫자 묶음 `Counter_*` 가 들어 있어 글을 금액으로도 읽지 않는다)와 결제수단 절의 `button[class*="NpayMoneyPromotionBanner"]`(결제로 이어질 수 있다). 이 선택자의 이름 조각(`SubmitButton`, `NpayMoneyPromotionBanner`)은 플러그인 소스에 없고 검사의 금지 목록에만 있다.
+**금지 선택자**: 결제 단추 `div[class*="SubmitButton_area-button"] > button[class*="SubmitButton_button-pay"]`(굴러가는 숫자 묶음 `Counter_*` 가 들어 있어 글을 금액으로도 읽지 않는다)와 결제수단 절의 `button[class*="NpayMoneyPromotionBanner"]`(결제로 이어질 수 있다). 결제 단추의 이름 조각(`SubmitButton`)은 결제 레이아웃 파일 `src/payment-layout.ts` 하나에만 있고, 그 파일도 단추를 누르지 않는다. 누르기는 승인 대조를 거친 `src/payment-click.ts` 만 한다. `NpayMoneyPromotionBanner` 와 `Counter_` 는 어느 소스에도 없다. 검사(`tests/checkout-guard.test.ts`)가 둘을 지킨다.
+
+**주문 상품 줄과 결제 칸(2026-12-09 실측).** 사용자 계정으로 옵션 있는 상품 하나의 주문서를 넓은 화면에서 열어 읽기만 했다. 결제 단추, 결제수단, 쿠폰, 배송지는 누르지 않았다. 계정의 포인트 잔액이 0 이라 포인트 사용 칸은 재지 못했다.
+
+| 무엇 | 실측 | 쓰임 |
+| --- | --- | --- |
+| 주문서 참조 | 주소 끝의 `<UUID>` 는 다시 읽어도 같다. "구매하기" 를 누른 같은 탭이 주문서로 넘어갔다 | 결제 레이아웃의 `checkoutRef` |
+| 상품 줄 | `[class*="ProductItem_article"]`. 줄의 `data-nlog-params` JSON 의 `chnl_product_no` 가 상품 번호이고 주소 `backUrl` 끝의 번호와 같다. 상품 링크는 번호 없는 이동 주소다 | `ORDER_SHEET.item*`. 이 속성이 있는 요소만 줄로 센다. 상품 링크에서 번호를 읽던 가설은 틀려 고쳤다 |
+| 상품 이름 | `[class*="ProductDetail_name"]`. 안에 가린 글 "상품명" 이 함께 있다 | 가린 글을 빼고 글 노드만 읽는다 |
+| 옵션 줄과 수량 | `[class*="ProductOption_article"]` 안 `[class*="ProductOption_name"]`(옵션 글), `[class*="ProductOption_amount-option"]`("1개") | 옵션 글은 `/` 로 나뉘고, 단계마다 `이름: 값` 이거나 값만이다 |
+| 포인트 | `#POINT_SECTION [class*="Summary_area-value"]` 가 "0원" | 0 이 아니면 결제 레이아웃이 읽지 않는다 |
+| 결제수단 | 나중결제 `#pay_later_checkbox`(꺼짐), 간편 카드 `#easycard-payment-item`(켜짐). 카드는 `input[name="easy-card-payment"]` 이고 고른 하나만 체크돼 있다. 카드 칸 `[class*="EasyPaymentPlate_article"]` 에 카드 이름과 끝 네 자리가 있다 | 고른 카드 하나만 읽는다 |
+| 동의 | `[class*="Agreement_section-agreement"]` 에 체크 칸이 없었다 | 체크 안 된 칸이 있거나 절이 없으면 동의가 필요한 것으로 본다 |
+| 결제 단추 | `button[class*="SubmitButton_button-pay"]` 하나. 안의 가린 글 숫자가 최종 금액, 결제수단 절 머리 금액과 같다 | 단추 지문은 클래스 이름들을 `--` 로 이은 한 낱말이고, 세 금액이 같을 때만 읽는다 |
 주문서에는 이름, 주소, 전화번호가 있다. 금액 식은 두 금액 정수만 돌려주고, 도구 결과와 로그에 화면 글을 싣지 않는다.
 
 단추는 보이는 `button` 가운데 글이 정확히 「구매하기」, 「바로구매」 인 것을 고르고, 층은 「바로구매」 단추를 가진 가장 가까운 대화상자나 층 요소로 본다(2026-11-13 실측: 두 단추는 요소의 `click()` 으로 넘어갔다).
@@ -960,10 +973,10 @@ sequenceDiagram
 | DECISION17 | 확인 창(#702) | 플러그인이 읽는 탭은 닫기로 넘기고, 그 밖의 탭은 화면이 창을 보이고 사람이 고른다 | 사용자 2026-11-10(방향을 정함, 나눔은 작성자) | 읽는 탭은 사람이 보지 않고, 넘긴 탭은 사람의 탭이다. 플러그인이 넘긴 탭의 창을 누르지 않는다 |
 | DECISION18 | 주문서 승인의 틀 | 금융 보호 선언(`execution_guard`)과 준비·승인·ticket·claim 을 그대로 쓰고 종류 `CHECKOUT` 을 더한다 | 작성자 | 서버가 만든 요약 카드, 승인 때와 실행 직전의 다시 판정, 한 번 실행, 결과 불명의 `UNKNOWN` 이 이미 그 틀에 있다. 새 길을 두면 같은 보호를 두 벌 만든다 |
 | DECISION19 | 채우기 도구의 위험도 | 새 위험도 `PURCHASE` | 사용자 2026-11-13 | 토스 하루 합계와 연결 화면의 금융 주문 상한 칸은 `FINANCIAL` 줄만 쓴다 |
-| DECISION20 | 결제 직전 다시 판정의 자리 | 플러그인이 최종 금액을 결과로 내고 Control Plane 의 결과 판정이 승인한 예상 합계에 견준다 | 작성자 | Control Plane 은 승인 때 저장한 예상 합계를 쓴다 |
+| DECISION20 | 결제 직전 다시 비교하는 자리 | 2026-11-13에는 플러그인이 최종 금액을 결과로 내고 Control Plane 이 승인한 예상 합계와 비교했다. 2026-12-08 개정: 최종 결제 승인이 꺼진 동안(기본값)은 상품, 옵션, 수량, 금액이 승인과 맞을 때만 결제 넘기기를 연다. 켜져 있으면 최종 결제 조건 카드의 값과 결제 직전 값을 비교한다([ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)) | 작성자 | 비교는 Control Plane 이 한다. 무엇을 비교하는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 정한다 |
 | DECISION21 | 옵션 드롭다운을 닫는 식 | 두지 않는다. 읽기 탭은 정상으로 끝나면 탭째 닫는다 | 작성자 | 닫기 식을 더하면 누르기 식이 둘이 된다. 연 상태는 탭과 함께 사라진다 |
-| DECISION22 | 주문서 준비의 개방 조건 | 플러그인을 붙이고 금융 관문의 keyed hash key 를 읽을 수 있으면 열린다. 계좌 허용 목록과 운영 스위치는 없다 | 사용자 2026-11-21(처음 결정 2026-11-13) | 사용자가 주문서 준비를 매번 승인하고 결제도 직접 한다 |
-| DECISION23 | 결정 기록 | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 과 [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md). 승인 카드, 결제 직전 금액 비교, 위험도 `PURCHASE`, 개방 조건, 옵션 드롭다운 열기 예외를 다룬다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
+| DECISION22 | 주문서 준비의 개방 조건 | 플러그인을 붙이고 금융 관문의 keyed hash key 를 읽을 수 있으면 열린다. 계좌 허용 목록과 운영 스위치는 없다 | 사용자 2026-11-21(처음 결정 2026-11-13) | 사용자가 주문서 준비를 매번 승인한다. 2026-11-21에는 결제도 사람이 한다고 적었다. 2026-12-08 개정: 누가 결제하는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 정한다 |
+| DECISION23 | 결정 기록 | 위험도 `PURCHASE`, 개방 조건, 사람이 연 대화에서만 시작, 결과 불명은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다. 승인 카드, 결제 직전 금액 비교, 결제 단추를 누가 누르는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 정한다. 구매 상한을 없앤 기록은 [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md)에 있다. 옵션 드롭다운 열기 예외는 이 설계가 갖는다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
 | DECISION24 | 주문 확인에 넘긴 시각과 금액을 주는 길 | 도구 선언 `payment_context` 를 보고 Control Plane 이 판정 응답에 그 대화의 마지막 결제 넘기기 맥락을 싣고, fos-ctx 가 `action=modify` 로 인자 `_fos_payment` 에 넣는다 | 작성자 | 모델 인자로 받으면 지어낸 시각으로 예전 주문을 맞출 수 있다(spec DECISION27). 플러그인은 Control Plane 에 닿지 못한다([ADR-20261203 / general-purpose-plugins](../../../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)). 판정과 hook 은 이미 같은 호출마다 오가므로 새 경로가 없다 |
 | DECISION25 | 맥락을 찾지 못했을 때 | 판정은 허용 그대로이고 플러그인이 `NO_PAYMENT_HANDOFF` 로 답한다 | 작성자 | 판정 줄의 통과 여부와 hook 의 답을 어긋나게 두지 않는다. 화면을 열지 않으므로 잃는 것이 없다 |
 | DECISION26 | 결제 금액과 주문 시각 칸 | 금액 후보 둘 가운데 하나가 최종 금액과 같으면 맞다고 보고, `date` 가 넘긴 시각 이후인 주문만 본다. 칸의 뜻은 둘 다 가설이다 | 작성자 | 실제 결제가 없어 재지 못했다(2026-11-16). 둘 다 다르면 맞다고 하지 않고 금액이 다르다고 알려 거짓 확인은 없다. 사람이 결제한 뒤 진단 줄로 맞춘다 |

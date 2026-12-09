@@ -217,7 +217,7 @@ test("ADMIN 역할도 옛 사용자 사용량 주소는 404다", async ({ page }
   await expect(page.getByRole("heading", { name: "사용량", exact: true, level: 1 })).toHaveCount(0);
 });
 
-test("관리자 영역의 사용량에는 금액과 탭 넷이 있고 실행 한 줄은 관리자 영역의 상세로 간다", async ({ page }) => {
+test("관리자 영역의 사용량에는 금액과 모든 탭이 있고 실행 한 줄은 관리자 영역의 상세로 간다", async ({ page }) => {
   const sent = await page.request.post("/api/chat", { data: { text: "관리자 사용량 검사", agentCode: "browser" } });
   expect(sent.ok()).toBeTruthy();
   const executionId = ((await sent.json()) as { executionId: number }).executionId;
@@ -226,7 +226,7 @@ test("관리자 영역의 사용량에는 금액과 탭 넷이 있고 실행 한
   await expect(page.getByRole("heading", { name: "사용량과 비용", exact: true, level: 1 })).toBeVisible();
   await expect(page.getByText("API 가격으로 계산한 금액", { exact: true })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "사용량 탭" });
-  await expect(tabs.getByRole("link")).toHaveText(["요약", "실행 기록", "스킬", "설정별 사용량"]);
+  await expect(tabs.getByRole("link")).toHaveText(["요약", "실행 기록", "스킬", "설정별 사용량", "응답 시간"]);
 
   await tabs.getByRole("link", { name: "설정별 사용량", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/usage\?tab=fingerprints$/, { timeout: 15_000 });

@@ -5,6 +5,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.mcp.filespace.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
@@ -43,6 +44,7 @@ public class McpToolCatalog {
         Map.entry("artifact_write", "Write an HTML, CSS, or image file as a conversation artifact."),
         Map.entry("file_space_put", "Put an artifact or workspace file into the user file space (my files)."),
         Map.entry("file_space_search", "Search the user file space (my files) by words, kind, or date."),
+        Map.entry("file_space_read", "Read the text of one file in the user file space (my files) by its link."),
         Map.entry("agent_list", "List agents the user can delegate work to, with their connectors and skills."),
         Map.entry("agent_delegate", "Delegate a single task that has no parts to split to another agent."),
         Map.entry("agent_delegate_steps", "Delegate one user task split into steps to other agents at once."),
@@ -71,14 +73,12 @@ public class McpToolCatalog {
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
         Map.entry("connector_attach", "Show an approval card to attach a connected service via a new specialist agent."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
-        Map.entry("browser_tabs", "List the open tabs in the user browser."),
-        Map.entry("browser_page_read", "Read the visible text and clickable elements of a browser tab page."),
-        Map.entry("browser_page_screenshot", "Take a screenshot of the visible area of a browser tab page."),
-        Map.entry("browser_tab_open", "Open a new browser tab at a URL."),
-        Map.entry("browser_tab_close", "Close browser tabs by their tab id."),
+        Map.entry("browser_page_read", "Read the visible text and clickable elements of the current browser page."),
+        Map.entry("browser_page_screenshot", "Take a screenshot of the visible area of the current browser page."),
+        Map.entry("browser_page_open", "Navigate the current browser screen to a URL."),
         Map.entry("browser_page_click", "Click one element marked free to click in a browser page read result."),
         Map.entry("browser_page_act", "Act on a browser page with a batch of click, type, and select steps."),
-        Map.entry("browser_login_needed", "Report a login screen in a browser tab so the server can log in or ask the user."),
+        Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."));
 
@@ -204,6 +204,7 @@ public class McpToolCatalog {
                 approvalResume.definition(),
                 fileSpace.definition(),
                 McpFileSpaceSearch.definition(),
+                McpFileSpaceRead.definition(),
                 connectorList.definition(),
                 memoryRemember.definition(),
                 Map.of(

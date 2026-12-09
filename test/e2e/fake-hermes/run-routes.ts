@@ -36,6 +36,10 @@ import {
   SUBAGENT_MEMORY_PROBE,
   MEMORY_READ_PROBE,
   FOLLOW_UP_PROPOSE_PROBE,
+  FILE_SPACE_PUT_PROBE,
+  FILE_SPACE_READ_PROBE,
+  FILE_SPACE_TITLE,
+  FILE_SPACE_FACT,
   CONNECTOR_TOOL_PROBE,
   withoutAskGuide,
   withoutTurnDate,
@@ -56,6 +60,20 @@ import {
 } from "./scenario-fixtures.ts";
 /** 실행 제출, 중지와 상태 조회를 처리한다. */
 export function createRunRoutes(state: FakeHermesState, { authorized, runNotFound, releaseHeldRun }: ReturnType<typeof createLifecycle>, { writeArtifactViaMcp, uploadGeneratedImage, registerSubagent, readMemoryViaMcp, callControlPlaneToolViaMcp, judgeConnectorCalls, reportModelCalls }: ReturnType<typeof createMcp>) {
+  /** 가계부 HTML 을 결과물 폴더에 쓰고 「내 파일」 에 넣는다. 넣기 결과의 text 를 돌려준다. */
+  const putFileSpaceViaMcp = async (conversationId: string, sessionId: string | undefined): Promise<string> => {
+    const html = `<!doctype html><title>${FILE_SPACE_TITLE}</title><h1>${FILE_SPACE_TITLE}</h1><p>${FILE_SPACE_FACT}</p>`;
+    await callControlPlaneToolViaMcp("artifact_write", { conversation_id: conversationId, path: "budget/index.html", content: html }, sessionId);
+    return callControlPlaneToolViaMcp("file_space_put", { path: "budget/index.html", title: FILE_SPACE_TITLE }, sessionId);
+  };
+
+  /** 낱말로 찾아 첫 link 를 읽는다. 찾지 못하면 찾기 결과의 text 를 돌려준다. */
+  const readFileSpaceViaMcp = async (query: string, sessionId: string | undefined): Promise<string> => {
+    const found = await callControlPlaneToolViaMcp("file_space_search", { query }, sessionId);
+    const link = /\/files\?item=\d+/.exec(found)?.[0];
+    return link === undefined ? found : callControlPlaneToolViaMcp("file_space_read", { link }, sessionId);
+  };
+
   return async (request: IncomingMessage, response: ServerResponse, path: string): Promise<void> => {
       if (request.method === "POST") {
         const stopMatch = RUN_STOP_PATH.exec(path);
@@ -196,6 +214,11 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
             submitted.session_id,
           )
           : undefined;
+        const fileSpaceOutput = lastParagraph(input) === FILE_SPACE_PUT_PROBE && artifactConversationId !== undefined
+          ? await putFileSpaceViaMcp(artifactConversationId, submitted.session_id)
+          : input.startsWith(`${FILE_SPACE_READ_PROBE} `)
+            ? await readFileSpaceViaMcp(input.slice(FILE_SPACE_READ_PROBE.length + 1), submitted.session_id)
+            : undefined;
         const rememberCall = state.memoryRememberCalls.get(input);
         const rememberOutput = rememberCall !== undefined
           ? await callControlPlaneToolViaMcp("memory_remember", rememberCall, submitted.session_id)
@@ -266,6 +289,7 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
         const output = (proactiveRun ? script?.output ?? defaultProactiveOutput() : undefined)
           ?? memoryReadOutput
           ?? followUpProposeOutput
+          ?? fileSpaceOutput
           ?? rememberOutput
           ?? connectorOutput
           ?? (registeredChild === undefined ? undefined : `하위 에이전트 session: ${registeredChild}`)

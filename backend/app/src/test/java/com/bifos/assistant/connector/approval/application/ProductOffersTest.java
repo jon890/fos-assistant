@@ -8,53 +8,56 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
-import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
-import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
-import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
-import com.bifos.assistant.testsupport.CapturingTaskScheduler;
-import com.bifos.assistant.testsupport.InternalResponseContract;
-import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
+import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
-import com.bifos.assistant.connector.offer.application.dto.OfferView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
-import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
-import com.bifos.assistant.testsupport.OverridableLiveProperties;
-import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.contract.common.OfferView;
+import com.bifos.assistant.shared.contract.common.PurchaseApprovalView;
+import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.CapturingTaskScheduler;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.MysqlCase;
+import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
-import java.sql.Timestamp;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -320,7 +323,9 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
         String reply = resumes.resume(user, caller, null, false, id);
 
-        var action = actions.findByPublicId(onlyCard().actionId()).orElseThrow();
+        var actionId = onlyCard().actionId();
+        assertThat(actionId).as("금액 차이로 거절된 승인 줄을 카드에 연결한다. 응답: %s", reply).isNotNull();
+        var action = actions.findByPublicId(actionId).orElseThrow();
         assertThat(action.status()).isEqualTo(ActionStatus.FAILED);
         assertThat(action.errorCode()).isEqualTo("purchase_amount_changed");
         assertThat(action.handoff()).isNull();
@@ -731,6 +736,37 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제 카드에서 승인 전 화면이 넘어가면 결제 0건, screen_passed 기록, 다시 시작은 정상")
+    void screenPassedBeforePayment() throws Exception {
+        clock.set(now);
+        var old = prepareFinalPurchase();
+        var passed = Timestamp.from(now.plusSeconds(1));
+        jdbc.update("""
+            insert into user_browser (user_id, status, profile_key, version, started_at, screen_passed_at, created_at, updated_at)
+            values (?, 'RUNNING', ?, 0, ?, ?, ?, ?)
+            """, user.id(), "a".repeat(64), Timestamp.from(now.minusSeconds(1)), passed, passed, passed);
+        clock.set(now.plusSeconds(2));
+        var failed = approveAndWait(old);
+        assertThat(failed.status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(failed.errorCode()).isEqualTo("screen_passed");
+        assertThat(approveAndWait(old).publicId()).isEqualTo(failed.publicId());
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var previous = owners.resolve(profile, session, session);
+        previous.markFailed("screen_passed", clock.instant());
+        runs.saveAndFlush(previous);
+        session = "fos-" + UUID.randomUUID();
+        runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(previous.agentId()).profileName(profile)
+            .conversationId(previous.conversationId()).hermesSessionId(session).costMode(previous.costMode())
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        var fresh = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        assertThat(approveAndWait(fresh).status()).isEqualTo(ActionStatus.WAITING);
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("최종 승인 전에는 실행 줄이 없고 claim HTTP는 승인과 증거가 일치할 때만 한 번 허용한다")
     void finalPurchaseApprovesOneAttempt() throws Exception {
         var ready = prepareFinalPurchase();
@@ -778,7 +814,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
         assertThat(chosen.purchaseApproval()).isNull();
         assertThatThrownBy(() -> offers.decidePurchase(user, id, new PurchaseApprovalDecision(
-            1, PurchaseApprovalDecision.Decision.APPROVE, PurchaseApprovalView.PointsMode.ALL, UUID.randomUUID())))
+            1, PurchaseApprovalDecision.Decision.APPROVE, PurchasePointsMode.ALL, UUID.randomUUID())))
                 .isInstanceOf(ApiException.class);
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
     }
@@ -916,7 +952,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     void rejectsInvalidApprovalChoices() throws Exception {
         var ready = prepareFinalPurchase();
         var card = ready.purchaseApproval();
-        var mode = PurchaseApprovalView.PointsMode.ALL;
+        var mode = PurchasePointsMode.ALL;
         var approve = PurchaseApprovalDecision.Decision.APPROVE;
         var invalid = List.of(
             new PurchaseApprovalDecision(card.revision(), approve, mode, UUID.randomUUID()),
@@ -1079,6 +1115,9 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         questions.link(caller.treeRootId(), message);
         doAnswer(invocation -> {
             JsonNode asked = JSON.readTree((String)invocation.getArgument(3));
+            if (!asked.has("stage")) {
+                return offerAnswer.get();
+            }
             return CallResult.success("START".equals(asked.path("stage").stringValue())
                 ? JSON.readTree("{\"status\":\"NAVIGATE\",\"tab\":\"TAB1\",\"document\":\"PRODUCTDOC\"}")
                 : JSON.readTree("""
@@ -1104,7 +1143,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
     private static PurchaseApprovalDecision approve(PurchaseApprovalView card) {
         return new PurchaseApprovalDecision(card.revision(), PurchaseApprovalDecision.Decision.APPROVE,
-            PurchaseApprovalView.PointsMode.ALL, card.defaultCardId());
+            PurchasePointsMode.ALL, card.defaultCardId());
     }
 
 

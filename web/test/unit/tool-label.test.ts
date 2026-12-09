@@ -48,6 +48,14 @@ test("MCP 도구는 마지막 __ 뒤의 이름으로 표를 찾는다", () => {
     "파일 공간에서 찾았어요",
   );
   assert.equal(
+    toolLabel("mcp__fos_assistant__file_space_read", true),
+    "파일 공간의 파일을 읽고 있어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__file_space_read", false),
+    "파일 공간의 파일을 읽었어요",
+  );
+  assert.equal(
     toolLabel("mcp__fos_assistant__follow_up_propose", true),
     "할 일을 남기고 있어요",
   );
@@ -204,6 +212,9 @@ test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 
     "내 브라우저의 화면을 사진으로 봤어요",
   );
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_page_read"), true);
+  assert.equal(toolLabel("browser_page_open", false), "내 브라우저에서 주소로 이동했어요");
+  assert.equal(toolLabel("browser_tab_open", false), "내 브라우저에 탭을 열었어요");
+  assert.equal(isReadableDetail("browser_page_open"), true);
   assert.equal(isReadableDetail("browser_tab_open"), true);
   assert.equal(isReadableDetail("browser_page_click"), true);
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_exec"), false);

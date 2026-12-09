@@ -53,7 +53,7 @@ public final class WithheldToolContent {
      * REQ8). 도구 줄에는 서버가 적은 사이트 이름만 남는다({@code BrowserToolSites}). {@code browser_turn_wait} 는 탭을 다루지 않지만 같은 줄에 앞에 선
      * 건수를 적으려고 함께 둔다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」).
      */
-    public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open",
+    public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open", "browser_page_open",
         "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect", "browser_turn_wait", "browser_login_needed");
 
 

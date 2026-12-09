@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
@@ -22,6 +23,7 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
     private final ProductOfferRepository offers;
     private final CheckoutDrafts drafts;
     private final Clock clock;
+    private final ConnectorApprovalBrowser browsers;
 
 
     @Override
@@ -47,6 +49,7 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
             }
             boolean writable = product && !sheet && !draft.ended() && draft.handoffId() == null && drafts.enabled()
                 && clock.instant().isBefore(draft.expiry()) && Objects.equals(rootId, draft.rootId())
+                && !browsers.screenPassedSince(userId, draft.screenObservedAt())
                 && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft);
             var choice = JSON.readTree(offer.choice());
             List<String> options = new ArrayList<>();

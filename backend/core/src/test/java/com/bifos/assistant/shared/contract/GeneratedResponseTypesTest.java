@@ -3,12 +3,15 @@ package com.bifos.assistant.shared.contract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.turn.presentation.MemoryUseController;
-import com.bifos.assistant.memory.presentation.MemoryController;
-import com.bifos.assistant.memory.presentation.MemoryDocumentController;
-import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeController;
+import com.bifos.assistant.connector.approval.presentation.ConnectorActionController;
 import com.bifos.assistant.connector.connection.presentation.ConnectorConnectionController;
 import com.bifos.assistant.connector.connection.presentation.SpecialistAgentController;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthController;
+import com.bifos.assistant.connector.offer.presentation.ProductOfferController;
+import com.bifos.assistant.memory.presentation.MemoryController;
+import com.bifos.assistant.memory.presentation.MemoryDocumentController;
+import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeController;
+import com.bifos.assistant.shared.contract.common.ActionView;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -16,6 +19,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -33,6 +37,7 @@ class GeneratedResponseTypesTest {
 
     static Stream<Arguments> controllers() {
         return Stream.of(
+            Arguments.of(ProductOfferController.class, "common"),
             Arguments.of(ConnectorConnectionController.class, "connectors"),
             Arguments.of(SpecialistAgentController.class, "connectors"),
             Arguments.of(ConnectorOAuthController.class, "connectors"),
@@ -58,6 +63,16 @@ class GeneratedResponseTypesTest {
                 .satisfiesAnyOf(
                     type -> assertThat(type).isEqualTo(void.class),
                     type -> assertThat(type.getPackageName()).isEqualTo(CONTRACT_PACKAGE + area)));
+    }
+
+
+    @Test
+    @DisplayName("승인 목록과 승인·거절·확인 응답은 공통 계약에서 만든 승인 줄을 돌려준다")
+    void actionHandlersReturnGeneratedRows() {
+        assertThat(Arrays.stream(ConnectorActionController.class.getDeclaredMethods())
+            .filter(method -> List.of("list", "approve", "reject", "acknowledge").contains(method.getName())))
+                .isNotEmpty()
+                .allSatisfy(method -> assertThat(bodyType(method.getGenericReturnType())).isEqualTo(ActionView.class));
     }
 
 

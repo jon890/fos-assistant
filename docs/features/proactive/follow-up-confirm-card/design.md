@@ -216,7 +216,7 @@ PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 카드를 판단 피드백 사건에 두고 보관 정리에서 뺀다 | architecture | 새 ADR 은 필요 없다. 맡길 일 탭 카드가 같은 표에 카드 상태를 두는 선례를 따르고, 새 테이블과 칸이 없다. 되돌릴 때는 enum 값을 남기거나 카드 줄을 먼저 지운다(위 "카드 저장"). 보관 예외는 ADR-20261007 / decision-feedback 의 개정 줄로 남긴다 | `backend/docs/data-schema.md` 의 `decision_feedback_event` |
+| 카드를 판단 피드백 사건에 두고 보관 정리에서 뺀다 | architecture | 새 ADR 은 필요 없다. 맡길 일 탭 카드가 같은 표에 카드 상태를 두는 선례를 따르고, 새 테이블과 칸이 없다. 되돌릴 때는 enum 값을 남기거나 카드 줄을 먼저 지운다(위 "카드 저장"). 보관 예외는 [ADR-20261007 / decision-feedback](../../../../backend/docs/adr/ADR-20261007-decision-feedback.md) 의 개정 줄로 남긴다 | `backend/docs/data-schema.md` 의 `decision_feedback_event` |
 | 바깥 글을 읽은 대화의 끝내기를 카드로 받는다 | domain-policy | 필요 없음. 스펙 DECISION1, DECISION2 가 결정을 갖고, 흐름 판정은 read-data-flow ADR 이 정한 대로 판정 표의 줄이 갖는다 | 이 스펙, 플러그인 정책 흐름의 판정 표 |
 
 | ID | 결정 | 답 | 누가 | 근거 |

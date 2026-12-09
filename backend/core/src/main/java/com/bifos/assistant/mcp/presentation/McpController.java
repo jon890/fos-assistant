@@ -86,7 +86,7 @@ public class McpController {
      */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ, AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
-        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST, McpFileSpaceCalls.SEARCH,
+        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST, McpFileSpaceCalls.SEARCH, McpFileSpaceCalls.READ,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
         McpTaskTools.LIST, McpTaskTools.DELETE, McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
     /**
@@ -153,6 +153,7 @@ public class McpController {
             Map.entry(ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
             Map.entry(McpFileSpaceCalls.PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
             Map.entry(McpFileSpaceCalls.SEARCH, (caller, id, args) -> fileSpaceCalls.search(caller, id, args)),
+            Map.entry(McpFileSpaceCalls.READ, (caller, id, args) -> fileSpaceCalls.read(caller, id, args)),
             Map.entry(AGENT_LIST, this::listAgents),
             Map.entry(McpConnectorListTool.NAME, this::listConnectors),
             Map.entry(AGENT_STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
@@ -198,8 +199,8 @@ public class McpController {
             Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
                 .map(connector -> response(id, connectorAttach.attach(caller, connector)))
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
-            Map.entry(McpBrowserTabCalls.TABS, (caller, id, args) -> browserTabs.tabs(caller, id, args)), Map.entry(McpBrowserTabCalls.READ, (caller, id, args) -> browserTabs.read(caller, id, args)), Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
-            Map.entry(McpBrowserTabCalls.CLOSE, (caller, id, args) -> browserTabs.close(caller, id, args)), Map.entry(McpBrowserTabCalls.OPEN, (caller, id, args) -> browserTabs.open(caller, id, args)), Map.entry(McpBrowserTabCalls.ACT, (caller, id, args) -> browserTabs.act(caller, id, args)), Map.entry(McpBrowserTabCalls.SCREENSHOT, (caller, id, args) -> browserTabs.screenshot(caller, id, args)), Map.entry(McpBrowserTabCalls.CLICK, (caller, id, args) -> browserTabs.click(caller, id, args)),
+            Map.entry(McpBrowserTabCalls.READ, (caller, id, args) -> browserTabs.read(caller, id, args)), Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
+            Map.entry(McpBrowserTabCalls.OPEN, (caller, id, args) -> browserTabs.open(caller, id, args)), Map.entry(McpBrowserTabCalls.ACT, (caller, id, args) -> browserTabs.act(caller, id, args)), Map.entry(McpBrowserTabCalls.SCREENSHOT, (caller, id, args) -> browserTabs.screenshot(caller, id, args)), Map.entry(McpBrowserTabCalls.CLICK, (caller, id, args) -> browserTabs.click(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)));
     }
 
