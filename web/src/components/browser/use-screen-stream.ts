@@ -179,8 +179,7 @@ export function useScreenStream({
         const next = message.data;
         setScreen(next);
         onScreenRef.current?.(next);
-        if (document.activeElement !== addressRef.current)
-          setAddress(next.url);
+        if (document.activeElement !== addressRef.current) setAddress(next.url);
       } else if (message.event === "closed") {
         // 닫힘은 서버가 SSE 를 끝내기를 기다리지 않고 바로 그린다.
         close(CLOSED[message.data.reason] ?? LOST);
@@ -226,16 +225,7 @@ export function useScreenStream({
       open.current = false;
       controller.abort();
     };
-  }, [
-    attempt,
-    startUrl,
-    onOpen,
-    close,
-    resize,
-    send,
-    addressRef,
-    setAddress,
-  ]);
+  }, [attempt, startUrl, onOpen, close, resize, send, addressRef, setAddress]);
 
   useEffect(() => {
     const area = areaRef.current;
