@@ -86,6 +86,21 @@ async function setup({
   return { cdp, jobDir, photoDir, call, draft };
 }
 
+/**
+ * 작업 프로세스가 잠금을 지울 때까지 기다린 뒤 작업 디렉터리의 파일 이름을 돌려준다.
+ * 작업 프로세스는 끝난 상태를 쓴 다음 잠금을 지우므로, `draft_job` 이 끝난 상태를 돌려준 직후에는 잠금이 남아 있을 수 있다.
+ * 끝난 작업의 잠금은 다음 호출이 묵은 잠금으로 보고 지우므로 사용자에게 보이는 차이는 없다.
+ */
+async function filesAfterLockRelease(dir: string) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const names = await readdir(dir);
+    if (!names.some((name) => name.startsWith("lock-"))) return names.sort();
+    if (Date.now() >= deadline) throw new Error("LOCK_RELEASE_TIMEOUT");
+    await Bun.sleep(10);
+  }
+}
+
 /** 그 프로세스의 프로세스 묶음 번호. */
 async function pgid(pid: number) {
   const ps = Bun.spawn(["ps", "-o", "pgid=", "-p", String(pid)], { stdout: "pipe" });
@@ -121,7 +136,7 @@ test("save_draft 는 다른 프로세스 묶음의 작업 프로세스를 띄우
   });
   expect(job.body).not.toContainKey("pid");
   expect(job.body).not.toContainKey("heartbeat_at");
-  expect((await readdir(jobDir)).sort()).toEqual([
+  expect(await filesAfterLockRelease(jobDir)).toEqual([
     `${started.body.job_id}.finished`,
     `${started.body.job_id}.json`,
   ]);
@@ -336,7 +351,7 @@ test("overwrite_draft 는 덮어쓰기 작업 프로세스를 띄우고 draft_jo
       state: null,
     },
   });
-  expect((await readdir(jobDir)).sort()).toEqual([
+  expect(await filesAfterLockRelease(jobDir)).toEqual([
     `${started.body.job_id}.finished`,
     `${started.body.job_id}.json`,
   ]);
