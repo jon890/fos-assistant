@@ -77,8 +77,10 @@ def fake_platform_tools(config, platform):
     """허용 목록과 MCP 자동 허용 뒤 disabled_toolsets 를 빼는 순서를 흉내 낸다."""
     listed = (config.get("platform_toolsets") or {}).get(platform)
     enabled = set(listed) if isinstance(listed, list) else set(WIDE_TOOLSETS)
-    if "hermes-api-server" in enabled:
-        enabled.remove("hermes-api-server")
+    # `hermes-api-server`, `hermes-discord` 같은 platform 묶음 이름은 넓은 기본 묶음으로 푼다.
+    presets = {name for name in enabled if name.startswith("hermes-")}
+    if presets:
+        enabled -= presets
         enabled.update(WIDE_TOOLSETS)
     mcp_names = set(config.get("mcp_servers") or {})
     if "no_mcp" in enabled:

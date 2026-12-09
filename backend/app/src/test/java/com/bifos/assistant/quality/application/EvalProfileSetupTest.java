@@ -112,7 +112,9 @@ class EvalProfileSetupTest {
             .contains("물어볼 수 있는 빈 칸: 사는 곳과 시간대, 생일과 기념일.")
             .contains("답에 필요한데 모르는 사용자 정보면 묻는다")
             .contains("계획의 questions 중 고른다")
-            .contains("한 칸은 한 번만, 한 답에 프로필 칸은 하나만 묻는다")
+            .contains("asked 로 적고 한 번만")
+            .contains("글과 질문 카드는 한 답에 하나")
+            .contains("계획 조건은 여러 개다")
             .doesNotContain("계획 카드여도 답 글로");
         assertThat(assembler.withResponseInstructions(AssembledContext.empty(), evaluation, InstructionScope.CONVERSATION).instructions())
             .as("문항이 끝나면 건너뛴 칸이 지워져 묻기 규칙도 빠진다")

@@ -37,6 +37,8 @@ final class HermesCallFailure {
     private static final String SANDBOX_UNAVAILABLE_MESSAGE = "the isolated shell workspace is not configured";
     /** 정책에 없는 profile 이라 거절했을 때 plugin 이 넣는 {@code reason} 값이다(ADR-20261120 / no-local-shell). */
     private static final String SANDBOX_UNLISTED_REASON = "unlisted";
+    /** profile 설정 때문에 쓸 수 없을 때 plugin 이 400 응답의 {@code code} 칸에 넣는 값이다. */
+    private static final String CONFIG_CONFLICT_CODE = "profile_config_conflict";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 원인 사슬을 따라 내려가는 깊이의 상한이다. 순환하는 사슬에서 멈추게 한다. */
@@ -89,6 +91,30 @@ final class HermesCallFailure {
         }
         return Optional.of(new HermesRequestRejected(
             ErrorCode.AGENT_SANDBOX_UNAVAILABLE, SANDBOX_UNAVAILABLE_MESSAGE, response, unlisted));
+    }
+
+
+    /**
+     * plugin 이 그 profile 의 설정 때문에 도구 목록을 쓸 수 없다고 거절했으면 그 거절을 돌려준다.
+     *
+     * <p>400 이고 응답 본문 JSON 의 {@code code} 칸이 {@link #CONFIG_CONFLICT_CODE} 일 때만 값이 있다. 오류 코드는
+     * {@link #of} 와 같아 화면이 보는 응답은 달라지지 않는다. 이 칸을 모르는 옛 plugin 의 같은 거절은 값이 없다.
+     */
+    static Optional<HermesRequestRejected> configConflict(RestClientException cause, String message) {
+        if (!(cause instanceof RestClientResponseException response)
+            || response.getStatusCode().value() != HttpStatus.BAD_REQUEST.value()) {
+            return Optional.empty();
+        }
+        try {
+            JsonNode body = JSON.readTree(response.getResponseBodyAsString());
+            JsonNode code = body == null ? null : body.get("code");
+            if (code == null || !code.isTextual() || !CONFIG_CONFLICT_CODE.equals(code.asText())) {
+                return Optional.empty();
+            }
+        } catch (JacksonException ex) {
+            return Optional.empty();
+        }
+        return Optional.of(HermesRequestRejected.ofProfileConfigConflict(codeOf(cause), message, response));
     }
 
 
