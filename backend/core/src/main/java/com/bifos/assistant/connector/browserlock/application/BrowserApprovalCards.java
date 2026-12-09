@@ -17,9 +17,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 차례를 쥔 일이 브라우저를 쓰는 승인 카드를 띄우면 그 순간 차례를 놓게 한다(docs/features/browser/browser-lock/design.md 의 「승인 카드를 띄운 순간」,
- * 스펙 DECISION22). 사람이 바로 승인해도 자기 카드에 "다른 작업이 쓰는 중이에요" 가 뜨지 않게 하려는 것이다. 승인 카드는 사람 차지를 만들지 않으므로 맡아
- * 둔 자리에 두지 않는다. 대화의 답이 그 뒤 브라우저를 다시 부르면 다시 청한다.
+ * 브라우저를 쓰는 일이 승인 카드를 띄우면 그 화면을 보존한다. 승인한 실행은 카드를 만든 일의 차례로 이어 간다
+ * (docs/features/browser/browser-single-screen/design.md 의 「붙잡기」).
  */
 @Slf4j
 @Component
