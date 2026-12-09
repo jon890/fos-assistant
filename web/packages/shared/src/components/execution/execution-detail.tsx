@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "../ui/badge.tsx";
 import { recordedTierLabel } from "../../lib/model-tiers.ts";
@@ -155,10 +155,13 @@ export function ExecutionDetail({
   executionId,
   fetchTree,
   notFoundHref,
+  summaryExtra,
 }: {
   executionId: number;
   fetchTree: (executionId: number) => Promise<Response>;
   notFoundHref?: string;
+  /** 요약 아래에 덧붙일 관리자 전용 절. 관리자 실행 상세만 넘긴다(응답 시간 추이의 준비 시간과 모델 왕복) */
+  summaryExtra?: ReactNode;
 }) {
   const router = useRouter();
   const isAdmin = useAdminView();
@@ -327,6 +330,7 @@ export function ExecutionDetail({
         {isAdmin ? (
           <ContextSources sources={summary.contextSources ?? []} />
         ) : null}
+        {isAdmin ? summaryExtra : null}
       </header>
       <ExecutionTree
         tree={state.tree}
