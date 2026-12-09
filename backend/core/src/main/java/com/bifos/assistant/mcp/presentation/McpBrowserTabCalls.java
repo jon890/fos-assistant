@@ -59,11 +59,20 @@ public class McpBrowserTabCalls {
     private final ToolPurposes purposes;
 
 
+    /** 인자는 선택 {@code message}(문자열) 하나뿐이다. 문자열이 아니거나 다른 인자가 있으면 거절한다. */
     Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments != null && (!arguments.isObject() || !arguments.isEmpty())) {
+        if (arguments == null || arguments.isNull()) {
+            return response(id, loginNeeded.notify(caller, null));
+        }
+        if (!arguments.isObject()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, loginNeeded.notify(caller));
+        JsonNode message = arguments.get(McpBrowserLoginNeededTool.MESSAGE);
+        int expected = message == null ? 0 : 1;
+        if (arguments.size() != expected || message != null && !message.isString()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        return response(id, loginNeeded.notify(caller, message == null ? null : message.asString()));
     }
 
 

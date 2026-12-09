@@ -14,6 +14,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.HandoffGuides;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -22,6 +23,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -82,22 +84,27 @@ class BrowserLoginRequester implements BrowserLoginRequests {
      * <p>줄을 적기 전에 저장한 로그인으로 다시 로그인한다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」 의 에이전트 도구, 설계 DECISION11). 마치면 줄을
      * 적지 않고 대화에 알림 줄을 남긴 뒤 탭을 새로 고친다. 새로 연 탭에 로그인 칸이 없었으면 줄도 알림 줄도 없이 탭만 새로 고친다. 끝나지 않았으면 같은 대화와
      * 사이트의 열린 카드를 가리키거나, 없으면 줄을 적고 카드가 남은 로그인 탭을 이어받는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
+     *
+     * <p>비서 글은 {@link HandoffGuides#clean} 으로 다듬어 경로마다 이렇게 둔다(handoff-screen 설계 「서버의 비서 글(3번)」 3). 새 줄은 그 글을 두고,
+     * 같은 실행과 탭의 줄은 앞 글을 그대로 두며, 다시 쓰는 열린 카드는 새 글로 덮고(없으면 지운다), 다시 로그인으로 끝나면 버린다.
      */
     @Override
-    public String requestLogin(CurrentUser user, Long originExecutionId, String tabId) {
+    public String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide) {
         var origin = executions.findById(originExecutionId)
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
         }
+        String cleaned = HandoffGuides.clean(guide).orElse(null);
         Optional<RememberedConnect> connecting = connectTabs.take(user, originExecutionId, tabId);
         if (connecting.isPresent()) {
             // 사이트 연결이 연 탭에서 비서가 로그인 화면으로 옮겼다. 연결 카드로 적고 연결의 then 을 이어받는다(chat-service-connection 설계 「PR2 연결 도구」 의 3)
-            String status = requestConnect(user, origin, tabId, connecting.get().site(), connecting.get().then()).status();
+            String status = request(user, origin, tabId, connectKey(user, origin, connecting.get().site()), ControlPlaneActions.SERVICE_CONNECT,
+                new ServiceConnectArgs(connecting.get().site(), connecting.get().then()), cleaned).status();
             // 다시 로그인하려던 새 탭에 로그인 칸이 없어 탭만 새로 고쳤다. 브라우저 도구는 그 탭을 다시 읽는다
             return ServiceConnectRequests.NOT_LOGIN_PAGE.equals(status) ? REFRESHED : status;
         }
-        return request(user, origin, tabId, loginKey(user.id(), originExecutionId, tabId), ControlPlaneActions.BROWSER_LOGIN, null).status();
+        return request(user, origin, tabId, loginKey(user.id(), originExecutionId, tabId), ControlPlaneActions.BROWSER_LOGIN, null, cleaned).status();
     }
 
 
@@ -147,16 +154,20 @@ class BrowserLoginRequester implements BrowserLoginRequests {
 
     /**
      * 대화에서 부탁한 사이트 연결의 로그인 카드다. 같은 실행과 사이트면 줄은 하나다. 줄을 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치면 줄을 적지
-     * 않는다. {@code then} 이 거짓이면 그때 연결 알림 줄도 남긴다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
+     * 않는다. {@code then} 이 거짓이면 그때 연결 알림 줄도 남긴다. 연결 도구는 비서 글을 받지 않는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
      */
     ConnectRequested requestConnect(CurrentUser user, AgentExecution origin, String tabId, String site, boolean then) {
-        String target = ControlPlaneActions.SERVICE_CONNECT + ":" + user.id() + ":" + origin.id() + ":" + site;
-        return request(user, origin, tabId, Sha256.hex("fos-control-plane:" + target), ControlPlaneActions.SERVICE_CONNECT,
-            new ServiceConnectArgs(site, then));
+        return request(user, origin, tabId, connectKey(user, origin, site), ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs(site, then), null);
     }
 
 
-    private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect) {
+    private static String connectKey(CurrentUser user, AgentExecution origin, String site) {
+        return Sha256.hex("fos-control-plane:" + ControlPlaneActions.SERVICE_CONNECT + ":" + user.id() + ":" + origin.id() + ":" + site);
+    }
+
+
+    private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
+        String guide) {
         Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
         if (existing.isPresent()) {
             ActionHandoff handoff = existing.get().handoff();
@@ -186,7 +197,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         if (connect == null) {
             Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site());
             // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
-            if (open.isPresent() && touch(open.get())) {
+            if (open.isPresent() && touch(open.get(), guide)) {
                 // 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)은 그 카드가 이어받는다. 카드가 이미 로그인 탭을 가졌으면 adopt 가 닫는다
                 logins.adopt(open.get().publicId(), user.id(), result);
                 waitOn(user, tabId, result.site(), open.get().handoff().tab());
@@ -195,7 +206,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         }
         ConnectorAction written;
         try {
-            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect));
+            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect, guide));
         } catch (RuntimeException ex) {
             relogin.discard(user.id(), result);
             throw ex;
@@ -266,15 +277,17 @@ class BrowserLoginRequester implements BrowserLoginRequests {
 
 
     /**
-     * 이어받은 카드의 넘기기 시각을 새로 적어 웹이 그 카드를 다시 펼치게 한다. 그사이 카드가 닫혔거나 적지 못했으면 거짓이고, 부르는 쪽이 새 카드를
-     * 만든다.
+     * 이어받은 카드의 넘기기 시각을 새로 적어 웹이 그 카드를 다시 펼치게 한다. 화면의 비서 글은 이번 글로 덮고, 없으면 지워 앞 실행의 안내가 남지 않게
+     * 한다. 그사이 카드가 닫혔거나 적지 못했으면 거짓이고, 부르는 쪽이 새 카드를 만든다.
      */
-    private boolean touch(ConnectorAction card) {
+    private boolean touch(ConnectorAction card, String guide) {
         try {
             return Boolean.TRUE.equals(transactions.execute(status -> {
                 if (actions.touchHandoff(card.id(), clock.instant()) != 1) {
                     return false;
                 }
+                SealedText sealed = bodies.sealHandoffGuide(card, guide);
+                actions.guideHandoff(card.id(), sealed.content(), sealed.keyId());
                 new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(card));
                 return true;
             }));
@@ -296,7 +309,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
 
 
     private ConnectorAction write(CurrentUser user, AgentExecution origin, String dedupeKey, String tabId, String toolName,
-        ServiceConnectArgs connect) {
+        ServiceConnectArgs connect, String guide) {
         Instant now = clock.instant();
         String argsJson = connect == null ? null : connect.json();
         ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
@@ -306,6 +319,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         if (argsJson != null) {
             bodies.sealArgs(action, argsJson);
         }
+        bodies.guideHandoff(action, guide);
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
             NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));

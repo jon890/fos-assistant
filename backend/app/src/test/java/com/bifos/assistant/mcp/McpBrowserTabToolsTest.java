@@ -653,7 +653,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("읽기는 로그인 화면이어도 그대로 결과를 주고, 비서가 browser_login_needed 로 알리면 판단을 거쳐 로그인 카드와 알림을 하나 내며, 다시 알려도 같은 카드이고 카드가 그 탭을 지키며 「다 했어요」 로 이어 간다")
+    @DisplayName("읽기는 로그인 화면이어도 그대로 결과를 주고, 비서가 browser_login_needed 로 안내 글과 함께 알리면 판단을 거쳐 로그인 카드와 알림을 하나 내고 넘기기 응답에 그 글을 주며, 다시 알려도 같은 카드이고 카드가 그 탭을 지키며 「다 했어요」 로 이어 간다")
     void loginNeededRaisesLoginCard() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://www.linkedin.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}");
@@ -664,7 +664,7 @@ class McpBrowserTabToolsTest {
         assertThat(text(read)).contains("\"status\":\"ok\"").doesNotContain("login_required");
         assertThat(actions.findAll()).isEmpty();
 
-        JsonNode first = call("browser_login_needed", json.createObjectNode());
+        JsonNode first = call("browser_login_needed", json.createObjectNode().put("message", "비밀번호를 넣고 로그인해 주세요"));
         JsonNode again = call("browser_login_needed", json.createObjectNode());
 
         assertThat(isError(first)).as(text(first)).isFalse();
@@ -691,7 +691,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("browser_login_needed 는 판단이 로그인 화면이 아니라 하면 not_login 이고, https 가 아닌 화면과 목록에 없는 탭은 판단 없이 거절하며, 어느 쪽도 줄과 알림을 내지 않는다")
+    @DisplayName("browser_login_needed 는 판단이 로그인 화면이 아니라 하면 not_login 이고, https 가 아닌 화면과 목록에 없는 탭, 문자열이 아닌 message 와 다른 인자는 거절하며, 어느 쪽도 줄과 알림을 내지 않는다")
     void loginNeededChecksBoundaryAndJudgment() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://news.example.com/today", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"이메일\"}");
@@ -705,6 +705,9 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("not_https");
         assertThat(call("browser_login_needed", tabId("NOPE")).has("error")).isTrue();
         assertThat(call("browser_login_needed", json.createObjectNode().put("tab_id", "TAB2").put("password", "x")).has("error")).isTrue();
+        // 인자는 문자열 message 하나만 받는다
+        assertThat(call("browser_login_needed", json.createObjectNode().put("message", 3)).has("error")).isTrue();
+        assertThat(call("browser_login_needed", json.createObjectNode().put("message", "로그인해 주세요").put("tab_id", "TAB1")).has("error")).isTrue();
 
         assertThat(actions.findAll()).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();

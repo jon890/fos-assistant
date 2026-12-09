@@ -56,6 +56,17 @@ public class ActionHandoff {
     @Column(name = "handoff_note_key_id")
     private Long noteKeyId;
 
+    /**
+     * 넘겨받은 화면의 한 줄에 보일 비서 글이다. 비서가 로그인 알림에 쓴 글을 {@link HandoffGuides#clean} 으로 자른 것이다(docs/features/browser/
+     * handoff-screen/design.md 의 「서버의 비서 글(3번)」). 카드 제목과 알림에는 쓰지 않는다. 봉인해 두고 {@code ConnectorActionBodies#handoffGuide} 로
+     * 읽는다. 없으면 null 이다.
+     */
+    @Column(name = "handoff_guide", length = 2048)
+    private String guide;
+
+    @Column(name = "handoff_guide_key_id")
+    private Long guideKeyId;
+
 
     private ActionHandoff(HandoffNeed need, String tab, Instant at) {
         this.need = need;
@@ -83,6 +94,14 @@ public class ActionHandoff {
     public ActionHandoff note(String stored, Long keyId) {
         this.note = stored;
         this.noteKeyId = keyId;
+        return this;
+    }
+
+
+    /** 화면에 보일 봉인한 비서 글을 적는다. 막 적은 줄의 넘기기에만 쓴다. 열린 카드를 다시 쓸 때는 저장소의 조건부 갱신으로 덮는다. */
+    public ActionHandoff guide(String stored, Long keyId) {
+        this.guide = stored;
+        this.guideKeyId = keyId;
         return this;
     }
 

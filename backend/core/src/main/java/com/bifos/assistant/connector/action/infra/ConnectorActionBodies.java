@@ -90,6 +90,34 @@ public class ConnectorActionBodies implements ConnectorActionBodyOpener {
     }
 
 
+    /**
+     * 막 적은 줄의 넘기기에 화면에 보일 비서 글을 봉인해 적는다(docs/features/browser/handoff-screen/design.md 의 「서버의 비서 글(3번)」 3). 넘기기나
+     * 글이 없으면 아무것도 하지 않는다.
+     */
+    public void guideHandoff(ConnectorAction action, String plain) {
+        if (action.handoff() != null && plain != null) {
+            var sealed = seal(action, "handoff_guide", plain);
+            action.handoff().guide(sealed.content(), sealed.keyId());
+        }
+    }
+
+
+    /** 열린 카드를 다시 쓸 때 저장소의 조건부 갱신에 넣을 봉인한 비서 글이다. 글이 없으면 두 값 모두 null 이라 앞 글을 지운다. */
+    public SealedText sealHandoffGuide(ConnectorAction action, String plain) {
+        return plain == null ? new SealedText(null, null) : seal(action, "handoff_guide", plain);
+    }
+
+
+    /** 넘겨받은 화면에 보일 비서 글을 푼다. 없거나 풀지 못하면 null 이다. */
+    public String handoffGuide(ConnectorAction action) {
+        var handoff = action.handoff();
+        if (handoff == null || handoff.guide() == null) {
+            return null;
+        }
+        return handoff.guideKeyId() == null ? handoff.guide() : open(action, "handoff_guide", handoff.guideKeyId(), handoff.guide());
+    }
+
+
     /** 결과를 모르는 줄에 커넥터가 선언한 코드와 재시도 식별자를 봉인해 남긴다. 결과 본문은 아니다. */
     public void unknown(ConnectorAction action, String plain, Instant now) {
         var sealed = seal(action, "result_text", plain);
