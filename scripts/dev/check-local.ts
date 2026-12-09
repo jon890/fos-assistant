@@ -289,8 +289,9 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   const checkContractFragments: Action = out => {
     const base = spawnSync("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"], { encoding: "utf8", stdio: ["inherit", "pipe", out] });
     if (base.status !== 0 || (base.stdout ?? "").trim() === "") {
-      writeSync(out, "공통 조상을 구할 수 없어 계약 변경 조각을 검사하지 못했다.\n");
-      return 1;
+      // PR 크기 단계처럼 알리고 넘어간다. 판정은 PR CI 의 같은 검사가 한다.
+      writeSync(out, "알림: 공통 조상을 구할 수 없어 계약 변경 조각 검사를 건너뛴다. PR CI 가 확인한다.\n");
+      return 0;
     }
     const dirty = spawnSync("git", ["-C", ROOT, "status", "--porcelain", "--", "contracts"], { encoding: "utf8", stdio: ["inherit", "pipe", out] });
     if ((dirty.stdout ?? "").trim() !== "") {
