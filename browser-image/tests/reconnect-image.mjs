@@ -1,0 +1,99 @@
+// 합성 이미지의 서비스 PID만 신호로 제어한다. 브라우저와 중계는 계속 실행한다.
+const pid = Number(process.env.PROBE_SERVICE_PID);
+const create = async url => (await (await fetch(relay + "/json/new?" + encodeURIComponent(url), { method: "PUT" })).json()).id;
+const targetIds = async () => (await (await fetch(relay + "/json/list")).json()).filter(t => t.type === "page").map(t => t.id);
+const browserPath = new URL((await (await fetch(relay + "/json/version")).json()).webSocketDebuggerUrl).pathname;
+const browser = await cdp(browserPath);
+const created = [];
+const parentId = await create(site);
+created.push(parentId);
+const parent = await cdp("/devtools/page/" + parentId);
+async function until(work, ms = 4000) {
+  const end = performance.now() + ms;
+  do {
+    const result = await work();
+    if (result) return result;
+    await delay(20);
+  } while (performance.now() < end);
+  throw new Error("이미지 검사 조건 대기 마감");
+}
+async function loaded(id) {
+  const child = await cdp("/devtools/page/" + id);
+  try { await until(() => child.evaluate("document.readyState === 'complete' && document.title.startsWith('probe')")); }
+  finally { child.close(); }
+}
+async function popup(label, script) {
+  const start = performance.now();
+  const url = site + "?popup=" + label + (script ? "-js" : "-link");
+  await parent.send("Page.bringToFront");
+  await parent.evaluate("(() => {const a=document.createElement('a');a.target='_blank';a.href=" +
+    JSON.stringify(url) + ";" + (script ? "a.onclick=e=>{e.preventDefault();window.open(a.href)};" : "") + "a.style.cssText='position:fixed;inset:0;z-index:1000';document.body.replaceChildren(a);return true})()");
+  await parent.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 20, y: 20, button: "left", clickCount: 1 });
+  const release = parent.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 20, y: 20, button: "left", clickCount: 1 });
+  void release.catch(() => {});
+  const target = await until(async () => (await browser.send("Target.getTargets")).targetInfos.find(t => t.url === url));
+  await release;
+  created.push(target.targetId);
+  console.error(label + " 사이트가 연 창 로딩 확인");
+  await loaded(target.targetId);
+  assert.equal(target.openerId, parentId);
+  return Math.round(performance.now() - start);
+}
+async function windows(label) {
+  const link = await popup(label, false);
+  const script = await popup(label, true);
+  const relayStart = performance.now();
+  const id = await create(site + "?relay=" + label);
+  created.push(id);
+  console.error(label + " 중계가 연 창 로딩 확인");
+  await loaded(id);
+  return { link_ms: link, script_ms: script, relay_ms: Math.round(performance.now() - relayStart) };
+}
+try {
+  console.error("부모 창 로딩 확인");
+  await loaded(parentId);
+  assert.equal((await call("screen.tabs", { pluginTabs: [] })).result.currentTabId, parentId);
+  assert.equal((await call("screen.read", rules)).result.tabId, parentId);
+  const running = await windows("running");
+  process.kill(pid, "SIGSTOP");
+  let stopped;
+  console.error("서비스 정지 중 창 열기");
+  try { stopped = await windows("stopped"); }
+  finally { process.kill(pid, "SIGCONT"); }
+  const beforeDocument = await targetIds();
+  const pending = call("document.read", { url: "https://site1.test/delayed", blockedSites: [], ownedSites: [] }, "tool", 10000)
+    .catch(() => undefined);
+  const orphan = await until(async () => (await targetIds()).find(id => !beforeDocument.includes(id)));
+  process.kill(pid, "SIGKILL");
+  await pending;
+  console.error("서비스 종료 뒤 창 열기");
+  const killed = await windows("killed");
+  for (const id of created.splice(1).reverse()) await fetch(relay + "/json/close/" + id);
+  await parent.send("Page.enable");
+  console.error("재연결 전에 확인 창 열기");
+  const opened = once(parent.events, "Page.javascriptDialogOpening", { signal: AbortSignal.timeout(4000) });
+  await parent.evaluate("setTimeout(() => confirm('probe-dialog'), 0); true");
+  await opened;
+  const remoteStart = performance.now();
+  await until(async () => {
+    try { return (await call("screen.tabs", { pluginTabs: [] }, "screen", 200)).code === "timeout"; }
+    catch { return false; }
+  });
+  const connectedAt = performance.now();
+  const remote = await call("screen.tabs", { pluginTabs: [] }, "screen", 200);
+  const remoteMs = performance.now() - connectedAt;
+  assert.equal(remote.code, "timeout");
+  assert.ok(remoteMs < 200);
+  const blocked = await call("screen.read", rules, "tool", 650);
+  assert.deepEqual(blocked, { ok: false, code: "timeout", kind: "timeout" });
+  await parent.send("Page.handleJavaScriptDialog", { accept: true });
+  const recovered = await call("screen.tabs", { pluginTabs: [] });
+  assert.ok(recovered.result.tabs.some(tab => tab.id === parentId));
+  assert.ok(!(await targetIds()).includes(orphan));
+  console.log(JSON.stringify({ running, stopped, killed, orphan_cleaned: true, dialog_recovered: true, remote_ms: Math.round(remoteMs),
+    restart_and_recover_ms: Math.round(performance.now() - remoteStart) }));
+} finally {
+  parent.close();
+  browser.close();
+  for (const id of created.reverse()) await fetch(relay + "/json/close/" + id);
+}

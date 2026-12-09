@@ -205,7 +205,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 단계의 순서와 단계마다 이미지 PR 다음에 Control Plane PR 인 것은 스펙의 DECISION8, DECISION9 그대로다. 2단계와 3단계는 화면 하나 PR1 이 머지된 뒤 시작한다.
 
 **지금 화면은 서비스가 안다.** 화면 하나 설계의 `BrowserCurrentScreen`(창을 뜬 순서로 기억하고 가장 나중에 뜬 살아 있는 창을 지금 화면으로 답하는 규칙)을 2단계의 이미지 PR 이 서비스로 옮긴다. 규칙의 원본은 화면 하나 설계 그대로다.
-서비스는 창이 뜨고 닫히는 것을 Playwright 의 사건으로 바로 알기 때문에, 탭 목록을 읽어 맞추던 틈(누른 직후 창이 아직 목록에 없는 경우)이 없어진다.
+서비스는 창이 뜨고 닫히는 것을 Chromium 의 대상 생성과 종료 사건으로 바로 알기 때문에, 탭 목록을 읽어 맞추던 틈(누른 직후 창이 아직 목록에 없는 경우)이 없어진다.
 
 | 무엇 | 서비스 | Control Plane |
 | --- | --- | --- |
@@ -242,7 +242,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.tabs` | `{ pluginTabs }`. Control Plane 이 아는 중계 탭의 번호, 활성 상태와 보호 여부 | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 기존 `PageReadScript` 결과 | 한 번 |
+| `screen.read` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전) | 한 번 |
 | `screen.screenshot` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ pluginTabs, maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
@@ -250,6 +250,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | `screen.recover` | `{ tabId }`. 렌더러가 죽은 탭 | `{}`. 기존 렌더러 종료 처리를 실행 | 다시 보내지 않는다 |
 | `screen.temporary.open` | `{}`. 로그인 끝 확인이 부른다 | `{ tabId }` | 다시 보내지 않는다 |
 
+- `screen.read`의 `page`에는 격리된 실행 공간에서 읽기 식이 반환한 원값을 담는다. 글자 수와 요소 수 제한, 막힌 링크를 사람 몫으로 표시하는 처리, `shotUnsafe` 판정은 Control Plane의 `PageReadScript.parse`가 맡는다. TypeScript 원본은 누르기와 초점 옮기기의 `__COMMAND__` 분기까지 담고 `screen.read`는 명령 null로 실행한다. 이미지 검사는 Java가 도메인 목록과 상한을 치환한 기존 식과 TypeScript 식의 원값을 각각 직렬화해 바이트 단위로 대조한다.
 - `pluginTabs` 의 원소는 `{ id, active, guarded }` 다. 서비스는 창의 뜬 순서와 부모 관계를 기억하고 요청마다 중계 탭의 활성과 보호 여부를 반영한다. 연결을 복구할 때는 연 창 관계와 CDP 탭 목록으로 순서를 되살린다. 창 사건과 목록이 잠깐 어긋나면 살아 있는 목록과 다시 맞추고 한 요청에는 고른 창 하나만 쓴다. `screen.tabs` 와 두 화면 읽기는 창을 열거나 닫거나 앞으로 가져오지 않는다. 주소로 가기처럼 창이 꼭 필요한 기존 호출만 빈 화면을 만든다.
 - 주소로 가기, 누르기, 묶음 조작, 원격 화면 입력은 각 단계가 옮길 때까지 CDP 중계를 쓴다. Control Plane 이 승인과 차례 줄, 잠금, 닫아도 되는지의 판정을 갖는다. `screen.trim` 은 기존 정리 호출 자리에서만 쓰고 사람 차지, 로그인, 지킬 창의 기존 규칙을 그대로 적용한다.
 - 사진은 지금의 비밀번호 칸 가림, 비밀 칸과 막는 사이트의 끼워진 화면 판정, 문서가 바뀌었을 때의 폐기를 그대로 옮긴다. Control Plane 은 사진을 서명된 응답에서 받은 뒤 기존 도구 응답의 모양으로 바꾸고 가림 규칙을 적용한다.
@@ -286,11 +287,25 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 #### Playwright 연결과 이미지 실측
 
-[`connectOverCDP`](https://playwright.dev/docs/api/class-browsertype#browser-type-connect-over-cdp)에 `noDefaults: true` 를 주어 기본 브라우저 컨텍스트의 내려받기와 화면 설정을 유지한다. `ConnectOverCDPTransport` 로 서비스 프로세스 안에서만 메시지를 조정하고 Chromium 의 기존 loopback CDP 에 연결한다. 추가로 요청을 받는 포트는 열지 않는다. 바깥의 기존 CDP 중계는 그대로 쓴다. Playwright 가 보내는 `Target.setAutoAttach` 는 브라우저와 탭 세션 모두 `waitForDebuggerOnStart: false` 로 넘긴다. 이 값이 참이면 서비스가 멈췄을 때 새 창의 첫 탐색도 기다리게 된다.
+사용자 확인 2026-12-10. 연결과 창 관리는 Playwright가 맡는다. 화면 읽기, 사진, 문서 한 건은 기존 결과를 유지하기 위해 Playwright의 `CDPSession`으로 브라우저 명령을 보내고, 3단계부터 누르기와 묶음 조작에는 Playwright의 `Page` API를 쓴다.
+
+[`connectOverCDP`](https://playwright.dev/docs/api/class-browsertype#browser-type-connect-over-cdp)에 `noDefaults: true` 를 주어 기본 브라우저 컨텍스트의 내려받기와 화면 설정을 유지한다. `ConnectOverCDPTransport` 로 서비스 프로세스 안에서만 메시지를 조정하고 Chromium 의 기존 loopback CDP 에 연결한다. 추가로 요청을 받는 포트는 열지 않는다. 바깥의 기존 CDP 중계는 그대로 쓴다. Chromium의 대상 생성과 종료 알림으로 창의 순서와 부모를 기억한다. 브라우저 수준에서는 탭에 자동으로 붙지 않는다. 동작에 필요한 탭에 명시적으로 붙여 Playwright의 `Page`로 받는다. 그 탭의 iframe과 worker에는 대기 없이 붙는다. 클릭으로 열린 창도 클릭 전에 부모 번호로 생성 알림을 구독해 찾아낸 뒤 같은 방식으로 붙는다.
+
+Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스 정지 중 `window.open`으로 연 문서가 2.5초 안에 뜨지 않았고, 서비스 종료 뒤 2.5초 더 기다려도 열리지 않았다. 명시적으로 붙인 방식에서는 Playwright 클릭으로 새 창을 열고 그 창의 제목 읽기, 클릭, 사진(9,156바이트)을 확인했다. 다른 사이트 iframe에서도 버튼 클릭과 결과 기다리기가 성공했다.
+
+| 서비스 상태 | 링크로 연 첫 문서 | window.open으로 연 첫 문서 |
+| --- | ---: | ---: |
+| 실행 중 | 29ms | 30ms |
+| 정지 중 | 28ms | 29ms |
+| 종료 뒤 | 28ms | 28ms |
+
+모든 새 창의 부모 번호가 일치했다. 연결 전후 내려받기는 26ms와 29ms였고 파일 내용과 위치, 브라우저 설정이 같았다. 확인 창 세 종류 모두 중계가 답할 때까지 유지됐다. 연결 직후 서비스 RSS는 127,696,896바이트, 사용 힙은 25,915,320바이트였다.
+
+실제 서비스 이미지에서 측정한 RSS는 기동 직후 148,240KiB, 합성 사이트 탭을 연 뒤 148,572KiB, Playwright 연결과 읽기 뒤 153,880KiB였다. 같은 순서로 컨테이너 프로세스는 17, 23, 23개였고 스레드를 포함한 수는 133, 201, 202개였다. 1,002,323바이트 사진과 상한인 2,000,000바이트 HTML을 반환한 실행에서 사용 힙은 43,826,504바이트까지 올랐다. 여러 실행에서 잰 최대치의 두 배를 16MiB 단위로 올려 힙 상한을 96MiB로 두었다. 이미지 검사는 서비스가 종료될 때까지 기록한 최대 사용 힙의 두 배가 이 상한 안에 있는지 확인한다. 정지 중 링크와 스크립트 창은 각각 54ms와 48ms, 종료 뒤에는 54ms와 40ms에 열렸다. 원격 목록은 재연결 대기 중 2ms에 반환했고, 중계가 확인 창에 답한 뒤 재연결과 임시 문서 정리까지 확인했다.
 
 서비스는 컨텍스트에서 확인 창 사건을 받아 열린 상태로 둔다. 2단계 연결에서 Playwright 가 보내는 `Page.handleJavaScriptDialog` 도 Chromium 에 전달하지 않는다. 사람과 기존 플러그인의 연결은 계속 답할 수 있다. 확인 창이 열린 상태에서 재연결이 마감까지 끝나지 않으면 기존 `unavailable` 로 답해 잠시 뒤 다시 읽도록 안내하고, 뒤 호출에서 다시 붙는다. 서비스의 살아 있음 확인과 컨테이너를 되살리는 판정은 이 연결과 독립적으로 돈다.
 
-2026-12-09 에 기본 연결을 비교하고, 2026-12-10 에 포트를 추가하지 않는 연결로 다시 측정했다. 저장소 이미지의 가상 디스플레이에서 `playwright-core` 1.65.2 와 Debian Chromium 두 패치를 합성 페이지로 확인했다. 새 창은 첫 페이지의 스크립트가 실행된 때를 성공으로 봤다.
+아래 표는 탭 자동 연결을 사용한 앞선 실험이다. 새 사이트 창은 링크로 열었다. 2026-12-09 에 기본 연결을 비교하고, 2026-12-10 에 포트를 추가하지 않는 연결로 다시 측정했다. 저장소 이미지의 가상 디스플레이에서 `playwright-core` 1.65.2 와 Debian Chromium 두 패치를 합성 페이지로 확인했다. 새 창은 첫 페이지의 스크립트가 실행된 때를 성공으로 봤다.
 
 | 확인 | 결과 |
 | --- | --- |
@@ -360,6 +375,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 - **3번 이미지 PR**: Playwright 연결과 창 추적, 내부 동작과 실패 code 를 추가한다. 읽기 식은 TypeScript 원본으로 옮겨 기존과 같은 격리된 실행 공간에서 돌린다. 합성 페이지에서 기존 읽기 식과 같은 입력을 주고 직렬화한 결과를 바이트 단위로 비교한다. 사진의 가림, 임시 문서의 첫 응답과 정리, 서비스 정지나 종료 뒤 열린 창과 부모 관계, 열린 확인 창을 유지한 재연결 실패와 회복을 실제 이미지로 확인한다. 페이지에서 loopback 서비스 동작과 CDP 연결을 열 수 없는지 검사한다. 합성 화면 글, 사진, HTML, 쿼리가 든 주소는 기록에서 찾지 못하고 도구 결과와 같은 사이트 이름은 찾는지, 원격 화면의 목록 조회는 줄을 만들지 않는지 본다. 서비스 연결 전후를 포함해 메모리와 프로세스 수도 다시 잰다.
 - **3번 이미지 빌드와 CI**: `browser-image/` 에 `package.json` 과 `package-lock.json` 을 두고 빌드의 Node 단계에서 `npm ci --omit=dev --ignore-scripts` 로 설치한다. 최종 이미지에는 실행에 쓰는 의존만 복사한다. `.github/workflows/ci.yml` 의 이미지 단위 테스트와 `scripts/dev/check-local.ts` 의 해당 검사도 같은 lockfile 로 설치하고 기존 `node --test` 를 돌린다. `.github/workflows/browser-image.yml` 의 PR 과 정기 이미지 검사가 연결 실측을 재현한다. `.github/dependabot.yml` 에 `/browser-image` 의 `npm` 항목을 추가한다. `/web` 과 같은 보안 갱신 정책을 쓰고, Playwright 일반 버전 갱신은 이미지 회귀 검사를 붙인 PR 로 다룬다.
 - **3번 Control Plane PR**: 새 이미지 배포 뒤 합친다. `browser.service` 가 요청과 응답 검증을 맡고, `ConnectorSiteOwners` 에 목록 조회를 더한다. 비서 도구와 문서 읽기를 서비스로 보내면서 기존 도구용 CDP 읽기와 사진, `BrowserDocumentResponse` 의 임시 문서 처리, 도구 진입점의 선행 탭 조회, `BrowserCurrentScreen` 의 도구용 창 선택과 정리 코드를 지운다. 아직 CDP 로 조작하는 호출이 재사용하는 읽기 식은 TypeScript 원본에서 만든 리소스를 커밋한다. CI 가 그 원본에서 다시 만들어 커밋한 리소스와 바이트로 대조한다. 원격 화면의 중계 목록 경로와 임시 탭을 닫는 로그인 확인은 남은 단계에서 옮긴다.
+- 다음 Control Plane PR은 이미지에 둔 도메인 목록과 상한을 원본으로 삼아 backend 읽기 리소스를 생성한다. 그전에는 저장소 단위 테스트가 이미지 값과 Java 값을 대조한다.
 - **3번 Control Plane 검사**: 서비스 대역으로 사전 차단의 요청 0건, 정상 읽기와 사진의 동작 요청 한 번, 반환 주소 차단과 조회한 플러그인 안내, 중계가 쥔 창의 자손과 지킬 창의 읽기 거절을 본다. 그룹 차단과 플러그인 소유에 함께 걸리는 주소는 `blocked_site` 로 끝나고 연결 카드를 띄우지 않는지, 지킬 창 목록 조회가 실패하면 서비스에 보내지 않는지 확인한다. 읽기 중 사람이 가져간 경우 결과를 폐기하는지와 재시도, 원격 화면의 짧은 마감과 중계 연결도 확인한다. `ready` 는 기존 버전 확인이며 읽기 요청은 별도 탭 목록 호출 없이 한 번이다. 준비 확인을 포함한 전체 시간도 같은 페이지에서 옮기기 전과 후에 각각 10번 재어 중앙값을 PR 에 기록한다. 스펙의 성능 기준과 기존 도구 테스트, 배포 뒤 평가 묶음 비교를 적용한다.
 - **4번부터 9번**: 번호 하나가 이미지 PR 과 Control Plane PR 한 쌍이고, 8번은 플러그인마다 한 쌍이다. 단계를 시작하기 전에 이 문서에 그 단계의 절을 더한다.
 - 1번과 2번은 화면 하나 PR1 과 브라우저 잠금 PR1 을 기다리지 않는다. 2번이 고치는 `UserBrowserRevival`, `UserBrowserSweeper` 는 두 PR 이 고치는 차례 줄, 도구와 겹치는 줄이 적다. 겹치면 나중에 머지되는 쪽이 맞춘다.
@@ -414,5 +430,5 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | DECISION12 | Playwright 를 들이는 때 | 1단계의 서비스는 node 내장 모듈만 쓰고 Chromium 에 붙어 있지 않는다. `playwright-core` 와 붙어 있는 연결은 2단계의 이미지 PR 이 들인다 | 작성자 | 스펙의 단계 표는 1단계에서 비서 도구와 화면의 동작이 바뀌지 않는다고 적었다. Playwright 는 붙은 창의 확인 창을 스스로 닫고 새 창을 자기가 풀어 줄 때까지 멈춰 둘 수 있어, 1단계부터 붙이면 원격 화면과 플러그인이 쓰는 지금 동작이 바뀐다. 1단계의 두 동작은 CDP 의 HTTP 주소로 충분하다. 스펙 DECISION28 의 "Playwright 위에 만든다" 는 2단계부터 지킨다 |
 | DECISION13 | 사람이 쥔 브라우저를 버전 때문에 껐다 켠 뒤의 사람 잠금 | 새 브라우저가 `RUNNING` 이 되는 것과 같은 사용자 잠금 구간에서 사람 잠금을 다시 잡는다 | 작성자 | 지금 끄기는 사람 잠금을 푼다. 풀린 채 두면 사람이 "직접 할게요" 로 가져간 브라우저를 비서가 쓰게 된다. 켜진 뒤에 따로 잡으면 그사이 비서 도구가 끼어든다. 사람이 돌려주기 전에는 사람이 주인이라는 [브라우저 잠금 스펙](../browser-lock/spec.md) 의 규칙을 지키는 쪽이다 |
 | DECISION14 | 서비스가 거듭 죽어 꺼진 브라우저를 세는 방법 | 줄을 `FAILED` 로 바꾼 쪽이 되살리기 한 번으로 적는다. 비서 도구가 그 줄을 다시 켤 때는 상한만 보고 앞 되살리기와의 1분 간격은 보지 않으며 따로 세지 않는다 | 작성자 | 스펙 REQ10 은 이 끄기를 되살리기 한 번으로 세고 상한에 걸린 동안만 다시 켜지 않는다고 적었다. 지금 되살리기는 거절을 먼저 보고 끄기와 켜기를 한 번에 한다. 여기서는 컨테이너가 먼저 스스로 끝나므로 순서가 달라, 간격까지 보면 처음 죽은 직후의 호출이 늘 거절된다 |
-| DECISION15 | Playwright 가 기존 브라우저에 붙는 방법 | `ConnectOverCDPTransport` 로 서비스 안에서만 새 창을 멈추는 옵션과 확인 창 명령을 조정한다 | 작성자 | 기본 연결은 서비스가 멈췄을 때 새 창도 멈췄다. 포트를 여는 중계 대신 프로세스 안에서 조정하면 페이지가 접근할 새 주소가 생기지 않는다 |
+| DECISION15 | Playwright 가 기존 브라우저에 붙는 방법 | `ConnectOverCDPTransport` 로 서비스 안에서 창 생성 알림을 받고 선택한 창만 명시적으로 연결한다. 확인 창 응답은 사람과 기존 플러그인이 맡는다 | 작성자 | 기본 연결은 서비스가 멈췄을 때 새 창도 멈췄다. 포트를 여는 중계 대신 프로세스 안에서 조정하면 페이지가 접근할 새 주소가 생기지 않는다 |
 | DECISION16 | 창 정리와 복구를 서비스로 옮기는 때 | 현재 창의 선택과 함께 `screen.trim`, `screen.ensure`, `screen.recover` 를 2단계에 옮긴다 | 작성자 | 3단계까지 Control Plane 이 창을 지우고 서비스는 창을 고르는 방식이면 두 곳이 창 순서와 종류를 따로 기억해야 한다. 원격 화면의 CDP 목록 fallback 은 서비스가 멈춰도 사람이 쓰게 하려는 스펙 DECISION13 의 한시 예외다. 5단계가 이 경로를 없앤다 |
