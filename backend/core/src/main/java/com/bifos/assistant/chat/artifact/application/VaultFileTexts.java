@@ -34,7 +34,7 @@ public class VaultFileTexts {
     /** 글로 읽는 확장자다(스펙 DECISION1). */
     static final Set<String> TEXT_FORMATS = Set.of("html", "md", "txt", "csv", "tsv", "css");
     /**
-     * 동시에 푸는 읽기의 자리다. 25MiB 본문과 푼 글이 한꺼번에 여럿 메모리에 오르지 않게 한다(설계 DECISION8). 보관의 자리와 나눈다. 같이 쓰면
+     * 동시에 읽는 자리다. 행을 조회하기 전에 얻어 25MiB 암호문과 푼 글이 한꺼번에 여럿 메모리에 오르지 않게 한다(설계 DECISION8). 보관의 자리와 나눈다. 같이 쓰면
      * 읽기와 자동 보관이 서로 기다린다.
      */
     private static final int READ_SLOTS = 2;
@@ -54,6 +54,19 @@ public class VaultFileTexts {
      * @throws RuntimeException 본문을 풀지 못했다. 부르는 쪽이 일시 장애로 다룬다
      */
     public VaultFileText text(Long ownerUserId, Long id, int offset, int limit) {
+        // 조회한 행이 암호문 본문을 함께 가져오므로 자리를 먼저 얻는다. 기다리는 요청이 큰 본문을 쥐고 있지 않게 하려는 것이다
+        if (!acquire()) {
+            return VaultFileText.of(Status.BUSY);
+        }
+        try {
+            return read(ownerUserId, id, offset, limit);
+        } finally {
+            slots.release();
+        }
+    }
+
+
+    private VaultFileText read(Long ownerUserId, Long id, int offset, int limit) {
         Optional<ChatArtifact> found = rows.findByIdAndVaultUserIdAndVaultBundleIdIsNullAndDeletedAtIsNull(id, ownerUserId);
         if (found.isEmpty()) {
             return VaultFileText.of(Status.NOT_FOUND);
@@ -66,17 +79,10 @@ public class VaultFileTexts {
         if (format == null || !TEXT_FORMATS.contains(format)) {
             return new VaultFileText(Status.UNSUPPORTED_FORMAT, root.path(), title, description, format, null, 0);
         }
-        if (!acquire()) {
-            return VaultFileText.of(Status.BUSY);
-        }
-        try {
-            byte[] body = bodies.open(root);
-            return VaultTextDecoding.window(body, offset, limit, "html".equals(format))
-                .map(part -> new VaultFileText(Status.READ, root.path(), title, description, format, part.text(), part.total()))
-                .orElseGet(() -> new VaultFileText(Status.UNREADABLE_TEXT, root.path(), title, description, format, null, 0));
-        } finally {
-            slots.release();
-        }
+        byte[] body = bodies.open(root);
+        return VaultTextDecoding.window(body, offset, limit, "html".equals(format))
+            .map(part -> new VaultFileText(Status.READ, root.path(), title, description, format, part.text(), part.total()))
+            .orElseGet(() -> new VaultFileText(Status.UNREADABLE_TEXT, root.path(), title, description, format, null, 0));
     }
 
 
