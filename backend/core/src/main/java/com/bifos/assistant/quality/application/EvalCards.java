@@ -147,33 +147,50 @@ class EvalCards {
     }
 
 
-    /** 확인할 값이 있으면 열린 질문 카드와 그 질문이 하나인 경우만 받는다. 답은 카드에 실제로 있는 선택지여야 한다. */
-    boolean checkQuestion(CurrentUser user, Long conversationId, EvalAsk expected) {
+    /**
+     * 확인할 값이 있으면 열린 질문 카드와 그 질문이 하나인 경우만 받는다. 답은 카드에 실제로 있는 선택지여야 한다. 통과하면 null, 아니면 어느 조건에서 어긋났는지와 카드에
+     * 실제로 보인 값을 적은 실패 문구다. 문구 앞에 몇 번째 차례인지 붙인다. 다음 실패에서 대화를 열지 않고도 원인을 나눌 수 있게 한다.
+     */
+    String questionFailure(CurrentUser user, Long conversationId, EvalAsk expected, int turn) {
+        String failure = expected == null ? null : questionMismatch(user, conversationId, expected);
+        return failure == null ? null : turn + "번째 차례: " + failure;
+    }
+
+
+    private String questionMismatch(CurrentUser user, Long conversationId, EvalAsk expected) {
         if (expected.answer() == null && expected.recommended() == null && expected.reasonIncludes() == null) {
-            return true;
+            return null;
         }
         List<OpenQuestion> open = openQuestions(user, conversationId);
-        if (open.size() != 1 || open.getFirst().card().questions().size() != 1) {
-            return false;
+        if (open.isEmpty()) {
+            return "맡은 에이전트가 질문 카드를 올리지 않았어요";
+        }
+        if (open.size() != 1) {
+            return "열린 질문 카드가 하나가 아니라 " + open.size() + "개예요";
         }
         OpenQuestion question = open.getFirst();
+        if (question.card().questions().size() != 1) {
+            return "질문 카드에 질문이 하나가 아니라 " + question.card().questions().size() + "개예요";
+        }
         AskContent.Question shown = question.card().questions().getFirst();
+        List<String> labels = shown.options().stream().map(AskContent.Option::label).toList();
         if (expected.recommended() != null && shown.options().stream()
             .noneMatch(option -> option.recommended() && expected.recommended().equals(option.label()))) {
-            return false;
+            List<String> recommended = shown.options().stream().filter(AskContent.Option::recommended).map(AskContent.Option::label).toList();
+            return "권장 선택지가 기대와 달라요. 기대 '" + expected.recommended() + "', 권장 " + recommended + ", 선택지 " + labels;
         }
         if (expected.reasonIncludes() != null
             && (shown.reason() == null || Stream.of(expected.reasonIncludes().split("\\|")).noneMatch(shown.reason()::contains))) {
-            return false;
+            return "권장 이유에 '" + expected.reasonIncludes() + "' 중 어느 낱말도 없어요. 이유: " + shown.reason();
         }
         if (expected.answer() == null) {
-            return true;
+            return null;
         }
-        if (shown.options().stream().noneMatch(option -> expected.answer().equals(option.label()))) {
-            return false;
+        if (!labels.contains(expected.answer())) {
+            return "고를 답이 선택지에 없어요. 답 '" + expected.answer() + "', 선택지 " + labels;
         }
         answers.answer(user.id(), conversationId, question.workId(), question.card().askId(), List.of(List.of(expected.answer())));
-        return true;
+        return null;
     }
 
 

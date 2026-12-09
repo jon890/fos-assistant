@@ -93,7 +93,9 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -101,6 +103,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -234,6 +237,62 @@ class EvalRunnerTest {
             assertThat(result.reasonCode()).isEqualTo(EvalRunner.RULES);
             assertThat(result.failures()).singleElement().asString().contains("질문 카드 출처");
         }
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', quoteCharacter = '"', value = {
+        "권장 오후;오후;지난번에 오전을 골랐어요;권장 선택지가 기대와 달라요. 기대 '오전', 권장 [오후], 선택지 [오전, 오후]",
+        "이유 낱말 없음;오전;아침이 덜 붐벼요;권장 이유에 '기억|지난' 중 어느 낱말도 없어요. 이유: 아침이 덜 붐벼요",
+        "권장 이름 다름;오전 출발;지난번에 오전을 골랐어요;권장 선택지가 기대와 달라요. 기대 '오전', 권장 [오전 출발]"})
+    @DisplayName("질문 카드가 기대와 다르면 어긋난 조건과 카드에 보인 값을 실패 까닭에 적고 답하지 않는다")
+    void namesWhichQuestionCardCheckFailed(String scenario, String recommendedLabel, String reason, String failure) {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        List<AskContent.Option> options = recommendedLabel.equals("오전 출발")
+            ? List.of(new AskContent.Option("오전 출발", null, null, true), new AskContent.Option("오후 출발", null, null, false))
+            : List.of(new AskContent.Option("오전", null, null, recommendedLabel.equals("오전")),
+                new AskContent.Option("오후", null, null, recommendedLabel.equals("오후")));
+        stubOpenQuestions(new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false, options, reason));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", "기억|지난", null, false));
+        EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
+
+        verifyNoInteractions(questionAnswers);
+        ItemResult result = lastItem();
+        assertThat(result.status()).as(scenario).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(result.failures()).as(scenario).singleElement().asString().startsWith("1번째 차례: ").contains(failure);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2})
+    @DisplayName("열린 질문 카드가 없거나 한 카드에 질문이 둘이면 그 사실을 실패 까닭에 적는다")
+    void namesMissingOrSplitQuestionCard(int questions) {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        AskContent.Question one = new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false,
+            List.of(new AskContent.Option("오전", null, null, true)), "지난번에 오전을 골랐어요");
+        stubOpenQuestions(questions == 0 ? null : one, questions == 0 ? null : one);
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", null, null, false));
+        EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
+
+        assertThat(lastItem().failures()).singleElement().asString()
+            .contains(questions == 0 ? "질문 카드를 올리지 않았어요" : "질문이 하나가 아니라 2개예요");
+    }
+
+
+    /** 열린 질문 카드 하나에 주어진 질문을 담는다. 질문이 null 하나뿐이면 카드 없이 맡긴 일만 끝난 대화다. */
+    private void stubOpenQuestions(AskContent.Question... questions) {
+        TaskCardView work = mock(TaskCardView.class);
+        when(work.workId()).thenReturn(42L);
+        List<AskContent.Question> shown = Arrays.stream(questions).filter(Objects::nonNull).toList();
+        when(work.asks()).thenReturn(shown.isEmpty() ? List.of()
+            : List.of(new WorkAskView(15L, null, shown, AskState.OPEN, null, null, Instant.EPOCH)));
+        when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(new TaskCardsView(List.of(work), null, List.of(), List.of()));
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(true);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
     }
 
 
