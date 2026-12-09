@@ -51,24 +51,33 @@ SKILL_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 SKILL_TREE_LIMIT = 5000
 
 
-def _unlock_api_toolsets(config: dict, allowed: list, platforms: set, calculate) -> dict:
+def _unlock_api_toolsets(config: dict, allowed: list, platforms: set, calculate, coerce) -> dict:
     """요청한 API 도구를 `agent.disabled_toolsets` 에서 뺀 설정이다.
 
     Hermes 는 허용 목록을 계산한 뒤 `disabled_toolsets` 를 마지막에 빼므로, 거기 남은 이름은 목록에 있어도 열리지 않는다.
-    `disabled_toolsets` 는 모든 platform 에 걸린다. 빼면 목록이 없어 기본 toolset 을 쓰는 platform 에
-    그 도구가 열리므로, 계산 결과가 바뀌는 platform 은 지금 계산 결과를 명시 목록으로 먼저 고정한다.
-    목록이 이미 있는 platform 이 바뀌면 부르는 쪽의 다른 platform 검사가 거절한다.
+    `disabled_toolsets` 는 모든 platform 에 걸린다. 빼면 다른 platform 에 그 도구가 열리므로, 계산 결과가 바뀌는
+    platform 은 지금 계산 결과를 명시 목록으로 먼저 고정한다. 목록이 없어 기본 toolset 을 쓰는 platform 과,
+    `[hermes-discord]` 처럼 묶음 이름만 적어 그 묶음이 푼 도구가 바뀌는 platform 이 여기 든다.
+    푸는 이름을 운영자가 목록에 직접 적은 platform 은 고정하지 않는다. 그 이름을 지우게 되므로
+    부르는 쪽의 다른 platform 검사가 거절하고 운영자가 그 목록을 먼저 고친다.
+
+    `coerce` 는 Hermes 가 저장된 목록 값을 읽는 함수(`_coerce_platform_toolsets_value`)다. 문자열로 저장된 옛 목록도 목록으로 푼다.
     """
     agent = config.get("agent") or {}
     disabled = agent.get("disabled_toolsets")
     if not isinstance(disabled, list) or not set(allowed) & set(disabled):
         return config
+    lifted = set(allowed) & set(disabled)
     unlocked = {**config, "agent": {**agent, "disabled_toolsets": [name for name in disabled if name not in allowed]}}
     lists = dict(config.get("platform_toolsets") or {})
-    for name in sorted(platforms - set(lists)):
+    for name in sorted(platforms):
         before = calculate(config, name)
-        if calculate(unlocked, name) != before:
-            lists[name] = sorted(before)
+        if calculate(unlocked, name) == before:
+            continue
+        listed = coerce(lists.get(name), name)
+        if isinstance(listed, list) and lifted & {str(entry) for entry in listed}:
+            continue
+        lists[name] = sorted(before)
     unlocked["platform_toolsets"] = lists
     return unlocked
 
@@ -90,6 +99,21 @@ def _restore_config(path: pathlib.Path, original: bytes, written: bytes) -> None
     # 이 요청이 쓴 값일 때만 복원한다. 바깥의 새 수정은 덮어쓰지 않는다.
     if path.exists() and path.read_bytes() == written:
         _atomic_private_write(path, original)
+
+
+# profile 설정 때문에 이 목록을 쓸 수 없을 때 400 응답의 `code` 칸에 넣는 값이다.
+CONFIG_CONFLICT_CODE = "profile_config_conflict"
+
+
+def _config_conflict(detail: str):
+    """요청은 바르지만 그 profile 의 설정 때문에 쓸 수 없어 거절한다.
+
+    같은 요청을 다시 보내도 운영자가 profile 설정을 고치기 전에는 같은 거절이 난다. Control Plane 은 이 `code` 를 보고
+    기다리던 기본 도구를 다시 시도하지 않는다. 상태 코드는 이 칸을 모르는 옛 Control Plane 과 같게 400 으로 둔다.
+    """
+    from starlette.responses import JSONResponse
+
+    return JSONResponse({"detail": detail, "code": CONFIG_CONFLICT_CODE}, status_code=400)
 
 
 def _toolset_rejection(allowed) -> Optional[object]:
@@ -241,7 +265,8 @@ async def _check_config_update(request):
     try:
         import yaml
         from hermes_cli.profiles import get_profile_dir
-        from hermes_cli.tools_config import PLATFORMS, _get_platform_tools, _get_plugin_toolset_keys
+        from hermes_cli.tools_config import (
+            PLATFORMS, _coerce_platform_toolsets_value, _get_platform_tools, _get_plugin_toolset_keys)
         from hermes_cli.web_server_profiles import _config_profile_scope
         from toolsets import TOOLSETS
 
@@ -301,14 +326,15 @@ async def _check_config_update(request):
         # 대시보드의 설정 처리기와 같은 scope 를 쓴다.
         with _config_profile_scope(profile):
             if platform is not None:
-                updated = _unlock_api_toolsets(updated, platform["api_server"], platforms, _get_platform_tools)
+                updated = _unlock_api_toolsets(updated, platform["api_server"], platforms, _get_platform_tools,
+                                               _coerce_platform_toolsets_value)
             effective = set(_get_platform_tools(updated, "api_server"))
             other_changed = any(_get_platform_tools(saved, name) != _get_platform_tools(updated, name)
                                 for name in platforms)
         if platform is not None and ("memory" in effective or effective - set(platform["api_server"])):
-            return _rejected("요청 목록에 없는 API 도구가 열린다")
+            return _config_conflict("요청 목록에 없는 API 도구가 열린다")
         if other_changed:
-            return _rejected("다른 platform 의 도구 목록이 바뀐다")
+            return _config_conflict("다른 platform 의 도구 목록이 바뀐다")
         if skill_dirs and "skills" not in effective:
             return _rejected("skills 도구가 꺼진 채로 스킬을 게시할 수 없다")
         # 처리기의 병합은 본문의 키만 쓴다. 본문에 없는 disabled_toolsets, 고정 목록, terminal, approvals, image_gen,

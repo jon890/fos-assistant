@@ -218,6 +218,8 @@ Control Plane MCP(`fos-assistant`)의 서버 이름은 API 허용 목록에 계�
 등록된 MCP 서버 이름이 하나도 없는 목록은 모든 활성 MCP 서버를 통과시킬 수 있으므로, 알 수 없는 이름만 남은 목록을 허용해서는 안 된다.
 `_get_platform_tools`로 저장 뒤 실제 목록을 계산해 허용 목록과 대조한다.
 새 plugin toolset은 저장 목록에 없어도 자동으로 켜질 수 있고, `agent.disabled_toolsets`는 마지막에 적용되므로 둘 다 확인해야 한다.
+`agent.disabled_toolsets`에서 이름을 빼면 목록이 없는 platform 과 `hermes-discord` 같은 묶음 이름만 적은 platform 도 결과가 바뀐다. 대시보드 plugin 은 그런 platform 을 지금 계산 결과의 명시 목록으로 먼저 고정하므로, 그 platform 은 뒤에 Hermes 가 묶음에 더하는 도구를 자동으로 받지 않는다.
+profile 설정 때문에 고칠 수 없는 두 거절(다른 platform 의 목록이 바뀐다, 요청 밖 API 도구가 열린다)은 400 본문에 `code: profile_config_conflict`를 넣고, Control Plane 은 이 값을 받으면 그 기본 도구를 다시 켜려 하지 않는다.
 근거는 [도구 설정 계산](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/hermes_cli/tools_config.py)이다.
 
 #### 도구 목록 조회와 버전 차이

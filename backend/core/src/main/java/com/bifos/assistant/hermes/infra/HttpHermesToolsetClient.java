@@ -151,6 +151,10 @@ public class HttpHermesToolsetClient implements HermesToolsetClient {
             if (sandboxRejection.isPresent()) {
                 throw sandboxRejection.get();
             }
+            Optional<HermesRequestRejected> configConflict = HermesCallFailure.configConflict(ex, "could not write Hermes toolsets");
+            if (configConflict.isPresent()) {
+                throw configConflict.get();
+            }
             throw HermesCallFailure.of(ex, "could not write Hermes toolsets");
         }
     }

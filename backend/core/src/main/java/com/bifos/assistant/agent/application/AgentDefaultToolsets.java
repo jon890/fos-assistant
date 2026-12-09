@@ -131,6 +131,7 @@ public class AgentDefaultToolsets {
      * 켜지 않는다(ADR-20261203 / open-tool-tiers). 켤 수 있는 이름이 없으면 기다리지 않는다.
      *
      * @param pendingNames 기다리는 도구 이름. 비어 있지 않다
+     * @return 그 profile 의 설정 때문에 Hermes 가 거절했으면 {@link PendingToolsetOutcome#PROFILE_CONFLICT} 다
      * @throws ApiException Hermes 가 답하지 않았거나 쓴 도구가 켜지지 않았을 때. 다음 차례에 다시 본다
      */
     public PendingToolsetOutcome enablePending(Agent agent, List<String> pendingNames) {
@@ -159,6 +160,9 @@ public class AgentDefaultToolsets {
             // 이미 켜져 있어도 한 번은 다시 쓴다. 도구만 켜져 있고 이미지 서비스 설정이 없는 profile 에 설정을 넣으려는 것이다.
             toolsets.writeApiServerInSandbox(agent.hermesProfile(), List.copyOf(desired), agent.sandboxOwner());
         } catch (ApiException rejected) {
+            if (rejected instanceof HermesRequestRejected conflict && conflict.profileConfigConflict()) {
+                return PendingToolsetOutcome.PROFILE_CONFLICT;
+            }
             if (rejected.code() != ErrorCode.AGENT_SANDBOX_UNAVAILABLE) {
                 throw rejected;
             }
