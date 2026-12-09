@@ -178,7 +178,7 @@ export function Composer(props: Props) {
           disabled={disabled}
           placeholder="무엇이든 물어보세요"
           className={cn(
-            "max-h-[7.5rem] min-h-control-height w-full resize-none overflow-y-auto px-2 py-2",
+            "max-h-[7.5rem] min-h-(--control-height) w-full resize-none overflow-y-auto px-2 py-2",
             "bg-transparent text-base leading-6 outline-none disabled:opacity-50",
           )}
         />
