@@ -61,6 +61,10 @@ test("첫 접속에 창이 뜨고, 닫으면 다음 접속에 남은 단계부�
   await expect(
     dialog(first).getByRole("heading", { name: "어떻게 불러드릴까요?" }),
   ).toBeVisible();
+  const footer = dialog(first).locator('[data-slot="dialog-footer"]');
+  await expect(dialog(first)).toHaveCSS("border-bottom-left-radius", "14px");
+  await expect(footer).toHaveCSS("border-bottom-left-radius", "14px");
+  await expect(footer).toHaveCSS("border-bottom-right-radius", "14px");
   await dialog(first).getByLabel("부를 이름").fill("지수");
   await finishStep(first, "저장하고 다음");
   await expect(

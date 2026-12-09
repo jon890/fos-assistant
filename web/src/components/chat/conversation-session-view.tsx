@@ -263,7 +263,7 @@ export function ConversationSessionView({
         <div
           className={cn(
             startScreen
-              ? "flex min-h-0 flex-1 flex-col overflow-y-auto"
+              ? "-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1"
               : "shrink-0",
             settling && "hidden",
           )}
