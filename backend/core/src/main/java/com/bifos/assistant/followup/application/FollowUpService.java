@@ -312,6 +312,13 @@ public class FollowUpService {
     }
 
 
+    /** 시나리오를 돌리기 전에 평가 사용자의 열린 할 일과 제안을 지운다. 끝난 줄과 다른 사용자는 남긴다. */
+    @Transactional
+    public int deleteOpenAndProposed(CurrentUser user) {
+        return followUps.deleteByUserIdAndStatusIn(user.id(), LISTED);
+    }
+
+
     /** 제안을 거절한다. {@code PROPOSED} 만 받는다. */
     public FollowUpSnapshot reject(CurrentUser user, UUID id) {
         return transition(user, id, "rejected", FollowUpStatus.PROPOSED, FollowUp::reject, FeedbackEventType.REJECTED);
