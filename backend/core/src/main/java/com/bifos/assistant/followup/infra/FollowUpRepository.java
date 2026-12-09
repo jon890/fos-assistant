@@ -170,4 +170,10 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from FollowUp f where f.userId = :userId and f.conversationId = :conversationId")
     int deleteByUserIdAndConversationId(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
+
+
+    /** 그 사용자의 열린 할 일과 제안을 지운다. 끝난 줄은 남긴다. 지운 행 수를 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from FollowUp f where f.userId = :userId and f.status in :statuses")
+    int deleteByUserIdAndStatusIn(@Param("userId") Long userId, @Param("statuses") Collection<FollowUpStatus> statuses);
 }
