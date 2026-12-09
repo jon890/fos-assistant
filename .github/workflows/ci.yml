@@ -90,8 +90,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    # 2026-10-21 기준 성공 실행도 10~14분 걸리고 15분 상한에서 취소가 반복돼 여유를 둔다.
-    timeout-minutes: 20
+    # 2026-10-21 기준 성공 실행도 10~14분 걸리고 15분 상한에서 취소가 반복돼 20분으로 늘렸다.
+    # 2026-12-09 성공 실행이 19분 38초였고, main 을 합친 뒤 core 테스트가 끝나기 전에 20분에서 취소됐다.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
