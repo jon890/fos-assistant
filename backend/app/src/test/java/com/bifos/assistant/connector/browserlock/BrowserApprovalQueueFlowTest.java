@@ -37,7 +37,9 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.Duration;
+import com.bifos.assistant.testsupport.TestClock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -52,6 +54,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.ApplicationContext;
 
 /**
  * 승인한 실행이 브라우저 차례 줄에 서는 흐름을 실제 빈으로 본다(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 화면 조작 카드는
@@ -106,6 +109,12 @@ class BrowserApprovalQueueFlowTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TestClock clock;
+
+    @Autowired
+    ApplicationContext context;
 
     private CurrentUser dad;
     private Agent chief;
@@ -167,6 +176,40 @@ class BrowserApprovalQueueFlowTest {
             sleep();
         }
         assertThat(browserTurns.holder(dad.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("첫 인계에서 서버 시작 전에 만든 카드에만 재시작을 안내한다")
+    void firstPassDistinguishesCardsFromBeforeRestart() {
+        Instant startup = Instant.ofEpochMilli(context.getStartupDate());
+        Timestamp started = Timestamp.from(startup.minusSeconds(10));
+        jdbc.update("""
+            insert into user_browser (user_id, status, profile_key, version, started_at, created_at, updated_at)
+            values (?, 'RUNNING', ?, 0, ?, ?, ?)
+            """, dad.id(), "a".repeat(64), started, started, started);
+        clock.set(startup.plusSeconds(5));
+        browserTurns.request(dad.id(), "turn:" + root.id(), conversation.id(), false);
+        assertThat(browserTurns.resumeNote(dad.id(), startup.minusSeconds(1))).get().asString().contains("서버가 다시 시작");
+        assertThat(browserTurns.resumeNote(dad.id(), startup.plusSeconds(1))).get().asString().contains("다른 작업");
+    }
+
+
+    @Test
+    @DisplayName("화면 조작 카드를 만든 뒤 다른 작업이 화면을 쓰면 승인을 screen_passed 로 끝낸다")
+    void approvalExpiresWhenScreenPasses() {
+        Instant now = Instant.parse("2026-12-01T04:00:00Z");
+        clock.set(now);
+        UUID actionId = pageActCard();
+        Timestamp passed = Timestamp.from(now.plusSeconds(1));
+        jdbc.update("""
+            insert into user_browser (user_id, status, profile_key, version, started_at, screen_passed_at, created_at, updated_at)
+            values (?, 'RUNNING', ?, 0, ?, ?, ?, ?)
+            """, dad.id(), "a".repeat(64), Timestamp.from(now.minusSeconds(1)), passed, passed, passed);
+        clock.set(now.plusSeconds(2));
+        var result = actionService.approve(dad, actionId, null, false);
+        assertThat(result.status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(result.errorCode()).isEqualTo("screen_passed");
     }
 
 

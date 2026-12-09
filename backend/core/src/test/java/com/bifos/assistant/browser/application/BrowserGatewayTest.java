@@ -380,7 +380,7 @@ class BrowserGatewayTest {
         BrowserGateway gateway = gateway(tokens(BASE, SECRET));
         Instant started = Instant.parse("2026-11-17T00:00:00Z");
         when(browsers.get(OWNER)).thenReturn(Optional.of(new UserBrowserSnapshot(BROWSER_ID, OWNER,
-            UserBrowserStatus.RUNNING, null, started, started)));
+            UserBrowserStatus.RUNNING, null, started, started, started)));
         GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
         keptTabs.add("KEPT1");
 
@@ -400,7 +400,7 @@ class BrowserGatewayTest {
                     throw new IllegalStateException("db");
                 }
                 return keptTabs.contains(tab);
-            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold, startupCookies, revival);
+            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold, startupCookies, mock(BrowserCurrentScreen.class), revival);
     }
 
 

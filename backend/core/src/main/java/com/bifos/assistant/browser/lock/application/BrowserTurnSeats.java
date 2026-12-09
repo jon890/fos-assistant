@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
-import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
+import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserSeatCause;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -21,7 +21,7 @@ public class BrowserTurnSeats {
     /** 사람이 가져왔다. 쥔 쪽이 있으면 까닭 {@code TAKEN} 으로 맡아 둔 자리에 둔다. 가져오기를 커밋한 뒤 부른다. */
     public void takenOver(Long userId) {
         turns.change(userId, line -> {
-            line.reserveHolder(BrowserTurnReason.TAKEN);
+            line.reserveHolder(BrowserSeatCause.TAKEN);
             return null;
         });
     }
@@ -47,10 +47,13 @@ public class BrowserTurnSeats {
      */
     public void resuming(Long userId, String key, Long conversationId) {
         turns.change(userId, line -> {
+            if (line.passing) {
+                return null;
+            }
             line.touch(key);
             line.remember(key, conversationId);
             if (!line.inLine(key)) {
-                line.reserved.put(key, BrowserTurnReason.HANDED);
+                line.reserved.put(key, BrowserSeatCause.HANDED);
             }
             line.resuming.put(key, turns.now());
             return null;
@@ -62,7 +65,8 @@ public class BrowserTurnSeats {
     public void release(Long userId, String key) {
         turns.change(userId, line -> {
             if (line.holds(key)) {
-                line.holder = null;
+                line.reserveHolder(BrowserSeatCause.PENDING);
+                line.reservedSince.putIfAbsent(key, turns.now());
             }
             return null;
         });

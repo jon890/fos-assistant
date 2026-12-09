@@ -12,7 +12,6 @@ import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.usage.execution.application.ToolPurposes;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,8 +32,6 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 @RequiredArgsConstructor
 public class McpBrowserTabCalls {
-    static final String TABS = McpBrowserTabTools.TABS;
-    static final String CLOSE = McpBrowserTabTools.CLOSE;
     static final String OPEN = McpBrowserTabTools.OPEN;
     static final String READ = McpBrowserTabTools.READ;
     static final String ACT = McpBrowserTabTools.ACT;
@@ -53,9 +50,8 @@ public class McpBrowserTabCalls {
      * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고, 열기, 닫기, 쓰기가 아닌 누르기는 승인
      * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
-    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK, TURN_WAIT, LOGIN_NEEDED);
+    static final Set<String> NAMES = Set.of(READ, OPEN, ACT, SCREENSHOT, CLICK, TURN_WAIT, LOGIN_NEEDED);
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
-    private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
     private final McpBrowserTurnWaitTool turnWait;
@@ -63,17 +59,11 @@ public class McpBrowserTabCalls {
     private final ToolPurposes purposes;
 
 
-    Map<String, Object> tabs(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments != null && !arguments.isEmpty()) {
+    Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
+        if (arguments != null && (!arguments.isObject() || !arguments.isEmpty())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.list(caller));
-    }
-
-
-    Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return McpBrowserLoginNeededTool.tabOf(arguments).map(tab -> response(id, loginNeeded.notify(caller, tab)))
-            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+        return response(id, loginNeeded.notify(caller));
     }
 
 
@@ -82,11 +72,6 @@ public class McpBrowserTabCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, turnWait.await(caller));
-    }
-
-
-    Map<String, Object> close(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return tabIds(arguments).map(ids -> response(id, tools.close(caller, ids))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 
@@ -103,29 +88,24 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return withoutPurpose(caller, arguments).flatMap(McpBrowserTabCalls::tabId).map(tab -> response(id, tools.read(caller, tab)))
+        return withoutPurpose(caller, arguments).filter(JsonNode::isEmpty)
+            .map(ignored -> response(id, tools.read(caller)))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 
     Map<String, Object> screenshot(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return tabId(arguments).map(tab -> response(id, tools.screenshot(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+        if (arguments != null && (!arguments.isObject() || !arguments.isEmpty())) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        return response(id, tools.screenshot(caller));
     }
 
 
     Map<String, Object> click(McpCaller caller, JsonNode id, JsonNode given) {
-        Optional<JsonNode> rest = withoutPurpose(caller, given);
-        if (rest.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        JsonNode arguments = rest.get();
-        JsonNode tabValue = arguments.get("tab_id");
-        String ref = arguments.path("ref").asString("");
-        if (arguments.size() != 2 || tabValue == null || !tabValue.isString() || tabValue.asString().isBlank()
-            || tabValue.asString().length() > MAX_TAB_ID || !REF.matcher(ref).matches()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.click(caller, tabValue.asString().strip(), ref));
+        return withoutPurpose(caller, given).filter(args -> args.size() == 1 && REF.matcher(args.path("ref").asString("")).matches())
+            .map(args -> response(id, tools.click(caller, args.path("ref").asString())))
+            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 
@@ -135,16 +115,12 @@ public class McpBrowserTabCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         JsonNode arguments = rest.get();
-        JsonNode tabValue = arguments.get("tab_id");
         JsonNode handoff = arguments.get("handoff_required");
-        boolean validFields = handoff == null ? arguments.size() == 2 : arguments.size() == 3 && handoff.isBoolean();
-        Optional<String> tab = validFields && tabValue != null && tabValue.isString() && !tabValue.asString().isBlank()
-            && tabValue.asString().length() <= MAX_TAB_ID ? Optional.of(tabValue.asString().strip()) : Optional.empty();
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
-        if (tab.isEmpty() || steps.isEmpty()) {
+        if (steps.isEmpty() || (handoff == null ? arguments.size() != 1 : arguments.size() != 2 || !handoff.isBoolean())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.act(caller, tab.get(), steps.get(), handoff != null && handoff.asBoolean()));
+        return response(id, tools.act(caller, steps.get(), handoff != null && handoff.asBoolean()));
     }
 
 
@@ -200,34 +176,6 @@ public class McpBrowserTabCalls {
             }
         }
         return Optional.of(List.copyOf(steps));
-    }
-
-
-    /** {@code tab_id} 는 {@value #MAX_TAB_ID} 자까지의 비지 않은 글 하나다. */
-    static Optional<String> tabId(JsonNode arguments) {
-        JsonNode value = arguments.get("tab_id");
-        if (arguments.size() != 1 || value == null || !value.isString() || value.asString().isBlank()
-            || value.asString().length() > MAX_TAB_ID) {
-            return Optional.empty();
-        }
-        return Optional.of(value.asString().strip());
-    }
-
-
-    /** {@code tab_ids} 는 1개에서 {@link McpBrowserTabTools#MAX_CLOSE} 개의 비지 않은 글이다. 다른 키가 있으면 빈 값이다. */
-    static Optional<List<String>> tabIds(JsonNode arguments) {
-        JsonNode value = arguments.get("tab_ids");
-        if (arguments.size() != 1 || value == null || !value.isArray() || value.isEmpty() || value.size() > McpBrowserTabTools.MAX_CLOSE) {
-            return Optional.empty();
-        }
-        Set<String> ids = new LinkedHashSet<>();
-        for (JsonNode item : value) {
-            if (!item.isString() || item.asString().isBlank() || item.asString().length() > MAX_TAB_ID) {
-                return Optional.empty();
-            }
-            ids.add(item.asString().strip());
-        }
-        return Optional.of(List.copyOf(ids));
     }
 
 

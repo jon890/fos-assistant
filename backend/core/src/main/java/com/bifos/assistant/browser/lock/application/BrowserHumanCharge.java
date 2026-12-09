@@ -106,8 +106,8 @@ public class BrowserHumanCharge {
     private HumanCharge chargeOf(Long userId, UserBrowser browser) {
         Instant activeAt = humanInputs.get(userId);
         Instant takenAt = browser.heldByHuman() ? browser.humanHeldAt() : null;
-        boolean human = takenAt != null || browser.startedAt() != null && cards.holding(userId, browser.startedAt(), activeAt);
-        return new HumanCharge(human, !human && approvedRuns.running(userId), browser.startedAt(), takenAt, activeAt);
+        boolean human = takenAt != null || browser.screenSince() != null && cards.holding(userId, browser.screenSince(), activeAt);
+        return new HumanCharge(human, !human && approvedRuns.running(userId), browser.screenSince(), takenAt, activeAt);
     }
 
 }

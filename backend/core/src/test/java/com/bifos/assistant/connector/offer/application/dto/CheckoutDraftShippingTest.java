@@ -39,7 +39,7 @@ class CheckoutDraftShippingTest {
     @Test
     @DisplayName("결제 카드 JSON은 기본 카드와 선택 값의 null을 유지하고 결제 수단 선택지에서 포인트 전용 칸을 생략한다")
     void serializesCardChoices() {
-        var draft = new CheckoutDraft(1, 1, 1, "b", "c", "2026-12-08T00:00:00Z", "TAB1", "DOC0", List.of(), List.of(), 1, sheet(null), false, null);
+        var draft = new CheckoutDraft(1, 1, 1, "b", "c", "2026-12-08T00:00:00Z", "TAB1", "DOC0", List.of(), List.of(), 1, sheet(null), false, null, null);
         var view = draft.view(UUID.randomUUID(), Instant.parse("2026-12-08T00:01:00Z"), false);
         var json = JsonMapper.builder().build().valueToTree(view);
 
@@ -56,7 +56,7 @@ class CheckoutDraftShippingTest {
     @Test
     @DisplayName("배송지가 없는 주문서도 승인 카드를 막지 않고 facts 가 빈 목록이다")
     void missingShippingLeavesFactsEmpty() {
-        var draft = new CheckoutDraft(1, 1, 1, "b", "c", "2026-12-08T00:00:00Z", "TAB1", "DOC0", List.of(), List.of(), 1, sheet(null), false, null);
+        var draft = new CheckoutDraft(1, 1, 1, "b", "c", "2026-12-08T00:00:00Z", "TAB1", "DOC0", List.of(), List.of(), 1, sheet(null), false, null, null);
 
         var view = draft.view(UUID.randomUUID(), Instant.parse("2026-12-08T00:01:00Z"), false);
 

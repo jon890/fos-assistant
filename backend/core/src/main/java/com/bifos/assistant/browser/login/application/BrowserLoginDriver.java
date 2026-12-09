@@ -96,10 +96,8 @@ public class BrowserLoginDriver {
             }
             String sourceHost = BlockedSites.host(url.get());
             AtomicReference<String> loginHost = new AtomicReference<>();
-            BrowserUsageHandle hold = loginHold.exclusive(userId, () -> {
-                return loginHold.hold(userId, browser.browser().id(),
-                    site -> loginHost.get() == null || LoginSites.cookieDomain(site, loginHost.get()) || LoginSites.cookieDomain(site, sourceHost));
-            });
+            BrowserUsageHandle hold = loginHold.hold(userId, browser.browser().id(),
+                site -> loginHost.get() == null || LoginSites.cookieDomain(site, loginHost.get()) || LoginSites.cookieDomain(site, sourceHost));
             String created = null;
             BrowserUsageHandle guard = null;
             try {

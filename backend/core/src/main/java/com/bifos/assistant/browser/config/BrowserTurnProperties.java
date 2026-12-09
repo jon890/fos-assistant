@@ -25,7 +25,9 @@ public record BrowserTurnProperties(
     @DefaultValue("1m") Duration grantHold,
     @DefaultValue("3m") Duration resumeHold,
     @DefaultValue("10m") Duration giveUpAfter,
-    @DefaultValue("15s") Duration sweepDelay) {
+    @DefaultValue("15s") Duration sweepDelay,
+    @DefaultValue("30m") Duration cardHold,
+    @DefaultValue("5m") Duration heldGiveUpAfter) {
 
     /** 0 이하이면 기동을 멈춘다. 0 이면 차례를 받자마자 놓아 아무도 브라우저를 쓰지 못한다. */
     @ConstructorBinding
@@ -36,6 +38,14 @@ public record BrowserTurnProperties(
         requirePositive("resume-hold", resumeHold);
         requirePositive("give-up-after", giveUpAfter);
         requirePositive("sweep-delay", sweepDelay);
+        requirePositive("card-hold", cardHold);
+        requirePositive("held-give-up-after", heldGiveUpAfter);
+    }
+
+
+    public BrowserTurnProperties(Duration waitMax, Duration subtaskStartHold, Duration grantHold, Duration resumeHold, Duration giveUpAfter,
+        Duration sweepDelay) {
+        this(waitMax, subtaskStartHold, grantHold, resumeHold, giveUpAfter, sweepDelay, Duration.ofMinutes(30), Duration.ofMinutes(5));
     }
 
 

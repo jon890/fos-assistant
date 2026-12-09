@@ -124,6 +124,18 @@ public class PurchasePaymentExecutions {
     }
 
 
+    /** 다른 일이 주문서를 쓴 뒤의 승인은 실행 권한 없이 실패 결과만 남긴다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ConnectorAction screenPassed(ConnectorBinding binding, AgentExecution origin, String tool, Long offerId, Instant expiresAt) {
+        Instant now = clock.instant();
+        var action = action(binding, origin, tool, offerId, expiresAt, Sha256.hex("{}"), now);
+        action.beginExecution(now);
+        bodies.fail(action, "screen_passed", "그사이 다른 작업이 브라우저 화면을 썼어요. 주문서를 다시 준비해 주세요.", now);
+        signals().publishAfterCommit(List.of(action));
+        return action;
+    }
+
+
     /** 준비가 막히면 실행 권한 없이 사람이 이어 할 화면만 기록한다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectorAction preparationHandoff(ConnectorBinding binding, AgentExecution origin, String tool, HandoffNeed need,
