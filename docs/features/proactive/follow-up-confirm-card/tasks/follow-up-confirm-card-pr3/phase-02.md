@@ -59,5 +59,4 @@ node --test test/repo/quality-bundles.test.ts test/repo/doc-files.test.ts test/r
 | `docs/features/connectors/connector-policy/flow.md` | 수정 |
 | `docs/features/proactive/follow-up-confirm-card/README.md` | 수정 |
 | `docs/features/proactive/follow-up-confirm-card/flow.md` | 신규 |
-| `docs/features/README.md` | 수정 |
 | `docs/features/proactive/README.md` | 수정 |
