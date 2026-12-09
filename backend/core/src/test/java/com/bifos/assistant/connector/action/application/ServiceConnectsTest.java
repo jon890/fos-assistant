@@ -178,7 +178,7 @@ class ServiceConnectsTest {
         assertThat(written.getValue().handoff().need()).isEqualTo(HandoffNeed.CONNECTION);
         assertThat(written.getValue().handoff().tab()).isNull();
         verify(bodies).sealArgs(written.getValue(), ServiceConnectArgs.plugin("gmail", true).json());
-        verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
+        verify(tabs, never()).navigate(anyLong(), anyString(), anyBoolean());
     }
 
 
@@ -227,7 +227,7 @@ class ServiceConnectsTest {
     @DisplayName("관리자가 막은 사이트는 탭을 열지 않는다")
     void blockedSiteDoesNotOpen() {
         assertThat(connects.connect(OWNER, 31L, "https://blocked.example/", false, true)).containsEntry("status", ServiceConnectRequests.BLOCKED_SITE);
-        verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
+        verify(tabs, never()).navigate(anyLong(), anyString(), anyBoolean());
     }
 
 
@@ -243,7 +243,7 @@ class ServiceConnectsTest {
 
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("handoff_id", id.toString())
             .containsEntry("reused", true);
-        verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
+        verify(tabs, never()).navigate(anyLong(), anyString(), anyBoolean());
         verify(actions).replaceArgsHash(99L, Sha256.hex(new ServiceConnectArgs("timetreeapp.com", true).json()));
         verify(bodies).sealArgs(open, new ServiceConnectArgs("timetreeapp.com", true).json());
         verify(actions).touchHandoff(eq(99L), any());
@@ -269,7 +269,7 @@ class ServiceConnectsTest {
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
-        verify(tabs).open(7L, URL, true);
+        verify(tabs).navigate(7L, URL, true);
         verify(actions, never()).touchHandoff(anyLong(), any());
     }
 
@@ -283,7 +283,7 @@ class ServiceConnectsTest {
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
-        verify(tabs).open(7L, URL, true);
+        verify(tabs).navigate(7L, URL, true);
     }
 
 
