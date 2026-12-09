@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
+import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,9 +36,9 @@ final class CheckoutSheetReader {
             var sheet = new CheckoutDraft.Sheet(text(result, "tab"), text(result, "document"),
                 text(result, "checkoutRef"), text(result, "button"), text(result, "product"), text(result, "title"),
                 options, result.path("quantity").intValue(), result.path("orderTotalKrw").longValue(), result.path("usablePointsKrw").longValue(),
-                result.path("allAvailable").booleanValue(), result.path("noneAvailable").booleanValue(), cards, defaultCard, PointsMode.ALL,
+                result.path("allAvailable").booleanValue(), result.path("noneAvailable").booleanValue(), cards, defaultCard, PurchasePointsMode.ALL,
                 text(result, "shipping"));
-            return sheet.points(PointsMode.ALL).enabled() || sheet.points(PointsMode.NONE).enabled() ? sheet : null;
+            return sheet.points(PurchasePointsMode.ALL).enabled() || sheet.points(PurchasePointsMode.NONE).enabled() ? sheet : null;
         } catch (IllegalArgumentException ex) {
             return null;
         }
