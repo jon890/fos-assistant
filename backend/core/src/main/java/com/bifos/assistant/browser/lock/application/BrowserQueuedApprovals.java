@@ -300,6 +300,9 @@ public class BrowserQueuedApprovals {
                 line.holder = null;
             }
             line.approvals.remove(slot.key());
+            // 실행 중에 사람이 가져가 맡아 둔 자리로 갔다가 끝났으면 그 자리와 이어 가기 표시도 지운다. 남기면 돌려줄 때 끝난 열쇠가 다시 차례를 받는다
+            line.reserved.remove(slot.key());
+            line.resuming.remove(slot.key());
             line.forget(slot.key());
             return null;
         });
