@@ -37,6 +37,6 @@ public interface BrowserServiceLink {
     void pruneLogs(String profileKey, LocalDate todayUtc);
 
 
-    /** Control Plane 이 다시 떠도 같은 열쇠를 다시 만들 수 있는가. 거짓이면 뜰 때 넘긴 표시를 모두 비운다. */
+    /** 앞 기동이 넘긴 열쇠를 이번 기동이 다시 만들 수 있는가. 서버 비밀값을 이번에 새로 만들었으면 거짓이고, 그러면 뜰 때 넘긴 표시를 모두 비운다. */
     boolean keysPersist();
 }

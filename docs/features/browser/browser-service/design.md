@@ -91,7 +91,7 @@
 - **Control Plane 이 다시 뜨면**: `user_browser.container_id` 와 서버 비밀값으로 같은 열쇠를 다시 만든다. 열쇠를 줄마다 보관하지 않으므로 지울 것도 없다(스펙 DECISION22).
 - **KEK 가 없는 설치(사용자 결정 2026-12-09)**: KEK 없이 도는 설치는 지원하는 구성이고 지금도 브라우저를 쓴다. 그때는 `browser_service` 를 데이터베이스에 두지 못한다. 그때는 Control Plane 이 뜰 때 만든 값을 메모리에만 둔다. 원문으로 저장하는 길은 두지 않는다. Control Plane 이 다시 뜨면 앞 값이 사라지므로, 뜰 때 모든 줄의 `service_container_id` 를 비워 켜져 있던 브라우저가 다음에 쓸 때 한 번 껐다 켜지게 한다. KEK 가 없는 설치에서는 스펙 REQ9 의 "Control Plane 이 다시 떠도 꺼지지 않는다" 가 지켜지지 않는다. 이것은 [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) 의 "KEK 가 없을 때 저장을 거절한다. 값을 쓰는 기능은 꺼진 채 뜬다" 의 예외라 사용자가 정했다(DECISION1). 저장을 거절하는 것은 그대로이고, 값을 쓰는 기능을 끄지 않는 것이 예외다.
 - **고르지 않은 쪽**: KEK 가 없으면 브라우저 기능을 끄는 쪽이다. 고르면 KEK 가 없는 설치에서 2번 PR 을 배포한 뒤 "내 브라우저" 를 쓸 수 없게 되어 고르지 않았다.
-- **값을 바꾸지 않는다**: `browser_service` 는 단추 연결 서명 비밀처럼 Control Plane 이 만들고 사람이 값을 다루지 않는다. 관리자 화면에 새로 만드는 단추를 두지 않는다. KEK 를 바꿀 때의 다시 감싸기는 값이 그대로라 열쇠가 바뀌지 않는다. KEK 를 잃어 값이 새로 만들어지면 켜져 있던 브라우저는 서명이 맞지 않아 닿지 못함으로 끝나므로, 그때는 관리자가 브라우저를 끈다.
+- **값을 바꾸지 않는다**: `browser_service` 는 단추 연결 서명 비밀처럼 Control Plane 이 만들고 사람이 값을 다루지 않는다. 관리자 화면에 새로 만드는 단추를 두지 않는다. KEK 를 바꿀 때의 다시 감싸기는 값이 그대로라 열쇠가 바뀌지 않는다. KEK 를 나중에 넣었거나 저장된 줄을 잃어 이번 기동에서 값이 새로 만들어지면 앞 기동이 넘긴 열쇠와 맞지 않는다. 그대로 두면 켜져 있던 브라우저가 늘 닿지 못함으로 보이므로, KEK 가 없는 설치와 같이 뜰 때 모든 줄의 `service_container_id` 를 비워 다음에 쓸 때 한 번 껐다 켜지게 한다(`BrowserServiceSecret.persistent`).
 - **이미지**: 이미지의 파일과 빌드 인자에는 열쇠도 서버 비밀값도 없다. 열쇠 파일이 없이 뜬 서비스는 모든 동작을 `no_key` 로 거절한다.
 
 ### 인증
@@ -289,7 +289,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | 9 | 8단계 옛 길 닫기 | REQ6, REQ13 | 8 |
 
 - **1번**: `browser-image/`, `.github/workflows/browser-image.yml`, CI 의 경로 규칙(`scripts/ci/ci-paths.mjs`)을 바꾼다. 의존을 더하지 않으므로 단위 테스트의 실행 방법(`node --test`)은 그대로다. 서비스 폴더, 시작 스크립트의 서비스 다시 띄우기와 열쇠 파일 읽기, 서명 확인, 두 동작, 동작 기록, 이미지 검사의 새 확인을 담는다. 바로 시작할 수 있다. 머지한 뒤 운영 저장소가 새 이미지를 빌드해 배포한다. 앞 Control Plane 은 열쇠 파일을 쓰지 않으므로 이 이미지의 서비스는 떠 있되 아무 요청도 받지 않는다.
-- **2번**: backend 만 바꾼다. `connector` 는 `ConnectorApprovalBrowser` 의 호출 한 줄만 바뀐다. 서버 비밀값 `browser_service`, 컬럼 `service_container_id` 의 마이그레이션, 열쇠 파일 쓰기, 서비스 클라이언트, 버전 맞추기 진입점, 켜기와 살아 있음 확인의 서비스 옮기기, `SERVICE_FAILED` 처리, 기록 파일 점검을 담는다. 1번의 이미지가 운영에 배포된 뒤 머지한다. 웹은 고치지 않는다. 위험 라벨은 `pr-risk-labels.ts` 가 정한다.
+- **2번**: backend 만 바꾼다. `connector` 는 `ConnectorApprovalBrowser` 의 호출 한 줄이 바뀌고, 열린 넘기기 카드를 답하는 `ConnectorBrowserWaitDemand.handoffOpen` 이 생긴다. 서버 비밀값 `browser_service`, 컬럼 `service_container_id` 의 마이그레이션, 열쇠 파일 쓰기, 서비스 클라이언트, 버전 맞추기 진입점, 켜기와 살아 있음 확인의 서비스 옮기기, `SERVICE_FAILED` 처리, 기록 파일 점검을 담는다. 1번의 이미지가 운영에 배포된 뒤 머지한다. 웹은 고치지 않는다. 위험 라벨은 `pr-risk-labels.ts` 가 정한다.
 - **3번부터 9번**: 번호 하나가 이미지 PR 과 Control Plane PR 한 쌍이고, 8번은 플러그인마다 한 쌍이다. 3번은 화면 하나 PR1 이 머지된 뒤 시작한다. 3번의 이미지 PR 이 `playwright-core` 를 들이면서 단위 테스트 job 의 의존 설치(`.github/workflows/ci.yml`, `scripts/dev/check-local.ts`)와 의존 갱신 설정(`.github/dependabot.yml`)을 함께 고친다. 단계를 시작하기 전에 이 문서에 그 단계의 절을 더한다.
 - 1번과 2번은 화면 하나 PR1 과 브라우저 잠금 PR1 을 기다리지 않는다. 2번이 고치는 `UserBrowserRevival`, `UserBrowserSweeper` 는 두 PR 이 고치는 차례 줄, 도구와 겹치는 줄이 적다. 겹치면 나중에 머지되는 쪽이 맞춘다.
 

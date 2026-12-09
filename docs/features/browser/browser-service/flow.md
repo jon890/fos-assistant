@@ -52,7 +52,7 @@ flowchart TD
 
 ## Control Plane 쪽
 
-- 서버 비밀값 `browser_service` 하나에서 컨테이너마다의 열쇠를 계산한다(`ServiceKeys`). 열쇠는 보관하지 않는다. KEK 가 없는 설치는 그 값을 메모리에만 두고, 다시 뜨면 열쇠를 넘긴 표시(`user_browser.service_container_id`)를 모두 비운다.
+- 서버 비밀값 `browser_service` 하나에서 컨테이너마다의 열쇠를 계산한다(`ServiceKeys`). 열쇠는 보관하지 않는다. KEK 가 없는 설치는 그 값을 메모리에만 둔다. 이번 기동에서 값을 새로 만들었으면(KEK 가 없는 설치가 다시 떴거나, KEK 를 나중에 넣었거나, 저장된 줄을 잃었다) 뜰 때 열쇠를 넘긴 표시(`user_browser.service_container_id`)를 모두 비운다.
 - 서명과 전송은 `BrowserServiceClient` 가 한다. 응답 서명이 다르거나 서명 없는 거절(`no_key`, `bad_auth`)이면 닿지 못한 것으로 본다. 닿지 못했을 때 다시 보내도 되는 동작은 `service-restart-wait` 까지 기다려 서명을 새로 만들어 한 번 다시 보낸다.
 - Control Plane 이 쓰려는 동작 목록은 `ServiceOperation` 이고 `test/repo/browser-service-operations.test.ts` 가 이미지의 목록과 대조한다. 서명 글은 이미지의 견본 파일로 대조한다.
 - 켜진 브라우저를 쓰려는 자리가 지나는 진입점과 껐다 켜기, 서비스가 거듭 죽어 끝난 컨테이너의 처리, 기록 파일 정리는 [사용자 브라우저 흐름](../user-browser/flow.md) 의 "버전 맞추기", "서비스가 거듭 죽어 끝난 컨테이너", "점검과 재시작" 이 갖는다.

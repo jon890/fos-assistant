@@ -131,7 +131,18 @@ class BrowserServiceGateTest {
 
         assertThatCode(() -> gate().dropKey(PROFILE)).doesNotThrowAnyException();
         assertThat(deleted).containsExactly(PROFILE);
-        assertThat(gate().keysPersist()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이번 기동에서 서버 비밀값을 새로 만들었으면 앞 열쇠를 다시 만들지 못한다고 답하고, 저장된 값을 읽은 기동은 만들 수 있다고 답한다")
+    void keysPersistOnlyWhenSecretWasStoredBefore() {
+        InMemoryServerSecrets stored = new InMemoryServerSecrets();
+        BrowserServiceGate firstBoot = new BrowserServiceGate(null, new BrowserServiceSecret(stored), new NoopBrowserProfileStore());
+        BrowserServiceGate nextBoot = new BrowserServiceGate(null, new BrowserServiceSecret(stored), new NoopBrowserProfileStore());
+
+        assertThat(firstBoot.keysPersist()).isFalse();
+        assertThat(nextBoot.keysPersist()).isTrue();
     }
 
 

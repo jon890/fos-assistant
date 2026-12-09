@@ -88,14 +88,15 @@ public class UserBrowserSweeper {
 
 
     /**
-     * 서버 비밀값을 저장하지 못하는 설치에서는 다시 뜨면 앞의 열쇠를 다시 만들지 못한다. 열쇠를 넘긴 표시를 모두 비워, 켜져 있던 브라우저가
+     * 서버 비밀값을 이번 기동에서 새로 만들었으면 앞의 열쇠를 다시 만들지 못한다. 저장하지 못하는 설치가 다시 떴거나, KEK 를 나중에 넣었거나,
+     * 저장된 줄을 잃은 경우다. 그대로 두면 켜져 있던 브라우저가 늘 닿지 못함으로 보인다. 열쇠를 넘긴 표시를 모두 비워, 켜져 있던 브라우저가
      * 다음에 쓸 때 한 번 껐다 켜지게 한다(docs/features/browser/browser-service/design.md 의 「열쇠」). 기능이 꺼져 있어도 비운다.
      */
     void forgetLostKeys() {
-        if (serviceLink.keysPersist()) {
-            return;
-        }
         try {
+            if (serviceLink.keysPersist()) {
+                return;
+            }
             Integer cleared = new TransactionTemplate(transactions).execute(status -> browsers.clearServiceContainers());
             log.info("user browser service keys forgotten count={}", cleared);
         } catch (RuntimeException ex) {

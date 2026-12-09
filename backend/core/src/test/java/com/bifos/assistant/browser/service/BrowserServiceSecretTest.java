@@ -51,6 +51,27 @@ class BrowserServiceSecretTest {
 
 
     @Test
+    @DisplayName("KEK 가 있어도 이번 기동에서 값을 새로 만들었으면 앞 기동의 열쇠를 다시 만들지 못한다고 답하고, 다음 기동부터는 다시 만들 수 있다고 답한다")
+    void freshlyCreatedSecretIsNotPersistentInThatBoot() {
+        InMemoryServerSecrets secrets = new InMemoryServerSecrets();
+        BrowserServiceSecret firstBoot = new BrowserServiceSecret(secrets);
+
+        assertThat(firstBoot.persistent()).as("KEK 를 나중에 넣어 이번에 처음 만든 기동").isFalse();
+        assertThat(firstBoot.persistent()).as("같은 기동에서 다시 물어도 같다").isFalse();
+        assertThat(new BrowserServiceSecret(secrets).persistent()).as("저장된 값을 읽은 다음 기동").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("저장된 값의 모양이 맞지 않아 새로 만들었으면 앞 기동의 열쇠를 다시 만들지 못한다고 답한다")
+    void replacedMalformedSecretIsNotPersistent() {
+        InMemoryServerSecrets secrets = InMemoryServerSecrets.with(BrowserServiceSecret.SECRET_NAME, "not-a-key");
+
+        assertThat(new BrowserServiceSecret(secrets).persistent()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("저장된 값의 모양이 맞지 않으면 새로 만들어 덮어쓴다")
     void replacesMalformedStoredValue() {
         InMemoryServerSecrets secrets = InMemoryServerSecrets.with(BrowserServiceSecret.SECRET_NAME, "not-a-key");
