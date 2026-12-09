@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
+import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.task.application.BriefingSchedules;
@@ -120,7 +121,8 @@ class EvalCleaner {
                 continue;
             }
             try {
-                stoppedWork.release(evaluation, card.publicId());
+                // 승인한 실행이 아직 돌아 카드를 놓지 못했으면 비우기를 끝내지 않는다. 다시 비우기가 실행이 끝난 뒤 다시 놓는다
+                all &= stoppedWork.release(evaluation, card.publicId()) != StopReleaseResult.APPROVED_RUNNING;
             } catch (RuntimeException ex) {
                 all = false;
                 log.warn("평가 문항의 넘기기 카드를 놓지 못했다 actionId={}", card.publicId(), ex);
