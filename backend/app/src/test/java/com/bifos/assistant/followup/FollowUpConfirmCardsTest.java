@@ -51,6 +51,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -397,7 +398,7 @@ class FollowUpConfirmCardsTest {
             settled.add(row);
         }
         jdbc.update("UPDATE follow_up SET status = 'DONE', open_marker = NULL, closed_at = ? WHERE user_id = ? AND id <> ?",
-            java.sql.Timestamp.from(NOW), owner.id(), row(ask).id());
+            Timestamp.from(NOW), owner.id(), row(ask).id());
 
         List<ConfirmCard> listed = cards.list(owner, room.publicId());
 
