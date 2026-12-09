@@ -261,10 +261,10 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 
 | 기능 | 찾기 | 읽기 | 만들기와 쓰기 | 고치기 | 지우기 |
 | --- | --- | --- | --- | --- | --- |
-| 내 파일(보관함) | `file_space_search`. 요청자가 주인인 비공개 에이전트에서만 찾고 링크까지만 준다([workspace 스펙](../../agent/workspace/spec.md) REQ19, REQ20) | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11). 예외로 `work_tree_read` 의 `file:<번호>` 는 맡긴 일의 답에 묶인 파일의 글을 4,000자까지 읽는다. 실행 공간의 셸은 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
+| 내 파일(보관함) | `file_space_search`. 요청자가 주인인 비공개 에이전트에서만 찾고 링크까지만 준다([workspace 스펙](../../agent/workspace/spec.md) REQ19, REQ20) | 맡긴 일의 결과물만 읽는다. `work_tree_read` 의 `file:<번호>` 가 맡긴 일의 답에 묶인 HTML 결과물과 넣은 파일의 글을 4,000자까지 읽는다. 그 밖의 글은 아직 길이 없고, 읽는 길을 넓히는 범위는 새 스펙이 정한다([workspace 스펙](../../agent/workspace/spec.md) DECISION11, DECISION48). 실행 공간의 셸은 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
 | 에이전트 작업 폴더(`/workspace`) | 실행 공간의 셸 | 실행 공간의 셸. Control Plane 은 `file_space_put` 을 받았을 때만 읽기 전용으로 읽는다([ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md)) | 실행 공간의 셸([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) | 실행 공간의 셸 | 실행 공간의 셸. 승인 카드는 없고 fos-ctx 가 Hermes 가 위험하다고 분류한 명령만 막는다 |
 | 대화 결과물(대화 폴더) | 길 없음(정하지 않음) | 길 없음(막음, 폴더를 셸에 붙이지 않는다. [실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)). 예외로 `work_tree_read` 가 맡긴 일의 결과 HTML 을 읽는다 | `artifact_write` | `artifact_write` 로 같은 경로를 덮어쓴다 | 길 없음(정하지 않음). 보관 기간이 지나면 정리하고 사용자는 화면에서 지운다 |
-| 사진과 문서 첨부 | 실행 입력의 사진 구역과 "[이 대화의 문서 참조]". 셸은 그 사용자의 첨부 디렉터리 전체를 읽기 전용으로 본다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)) | 사진은 fos-ctx 의 `attachment_inspect`(같은 대화의 사진만)와 `vision_analyze`, 문서는 실행 공간의 셸([사진 첨부 계약](../../chat/attachment/flow.md)) | 사용자가 올린 것만. `content_draft_image` 는 만든 그림의 첨부 사본을 만든다 | 길 없음(정하지 않음) | 길 없음(정하지 않음). 보낸 사진을 지우는 단추도 없다 |
+| 사진과 문서 첨부 | 실행 입력의 사진 구역과 "[이 대화의 문서 참조]". 셸은 그 사용자의 첨부 디렉터리 전체를 읽기 전용으로 본다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 실행 입력은 이번 대화의 파일만 알려 주고, 셸로 다른 대화의 첨부를 읽는 것은 막지 않는다([첨부 스펙](../../chat/attachment/spec.md) DECISION5) | 사진은 fos-ctx 의 `attachment_inspect`(같은 대화의 사진만)와 `vision_analyze`, 문서는 실행 공간의 셸([사진 첨부 계약](../../chat/attachment/flow.md)) | 사용자가 올린 것만. `content_draft_image` 는 만든 그림의 첨부 사본을 만든다 | 길 없음(정하지 않음) | 길 없음(정하지 않음). 보낸 사진을 지우는 단추도 없다. 보내지 않은 첨부는 올린 지 하루가 지난 뒤 Control Plane 이 지운다([첨부 스펙](../../chat/attachment/spec.md) DECISION6) |
 | 사진 관찰 | `list_media_observations`(현재 대화) | `list_media_observations` | `record_media_observation` | `record_media_observation` 의 `expectedRevision`. 사용자가 정정한 값은 바꾸지 못한다 | 길 없음(정하지 않음). 첨부를 지울 때 함께 지워진다 |
 | 기억 | `memory_search`, 실행 입력의 요약 구역 | `memory_read` | `memory_remember`, 승인 카드 없이 바로 | `memory_remember` 의 `memory_id`, `replaces` | `memory_forget`. 이번 사람 메시지가 지우라고 한 기억만 카드 없이 지우고 되돌릴 수 있다. `knowledge_archive` 도 기억을 보관하며 이 조건이 없다 |
 | 개인 지식 문서 | `memory_search`, 요약 구역 | `memory_read`(링크 key 를 번호로 풀어 준다) | `knowledge_write`, 승인 카드 없이 바로 | `knowledge_write` 의 `memory_id`, `replaces` | `knowledge_archive`(보관, 되살릴 수 있다). `memory_forget` 도 지식 문서 줄을 받는다 |
@@ -283,7 +283,10 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 | 알림 | 길 없음(정하지 않음) | 길 없음(정하지 않음) | 직접 쓰는 길 없음(정하지 않음). 승인 카드와 질문 카드가 알림을 부른다 | 길 없음(정하지 않음) | 길 없음(정하지 않음) |
 | 지난 대화 | 길 없음(막음, [대화 참고 스펙](../../chat/chat-reference/spec.md) DECISION4). Hermes `session_search` 는 관리자 전용 도구이고 다른 profile 의 대화까지 읽는다 | 지금 대화는 Hermes session 이력. 그 밖은 길 없음(같은 DECISION4) | 해당 없음 | 길 없음(정하지 않음) | 길 없음(정하지 않음) |
 
-같은 데이터에 길이 둘인 곳이 있다. 내 파일의 글을 `work_tree_read` 의 `file:` 로 읽는 길과, 실행 공간의 셸이 그 사용자의 모든 대화의 첨부를 읽는 길이 따로 있다. 이 둘의 정리는 별도 스펙(보드 `mcp-two-paths`)이 맡는다.
+같은 데이터에 길이 둘인 곳은 아래처럼 정했다.
+
+- 내 파일의 글은 `file_space_search` 로 찾아 링크까지만 주고, 글은 `work_tree_read` 의 `file:` 로 맡긴 일의 결과물만 읽는다. 읽는 길을 넓히기로 했고 찾기와 읽기의 범위는 새 스펙이 정한다([workspace 스펙](../../agent/workspace/spec.md) DECISION11, DECISION48).
+- 사진과 문서 첨부는 사진 보기 도구가 같은 대화의 사진만 보고, 실행 공간의 셸은 그 사용자의 모든 대화의 첨부를 읽는다. 셸의 범위는 좁히지 않고, 보내지 않은 첨부를 올린 지 하루 뒤에 지워 셸에서 읽히는 기간을 줄인다([첨부 스펙](../../chat/attachment/spec.md) DECISION5 부터 DECISION9).
 
 #### API server 에서 MCP 도구를 여는 범위
 
