@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { covered, mergeScreens, ocrLines, overlaps, parseRunSteps, recordingFile, screenLines } from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
+import { covered, mergeScreens, ocrLines, overlaps, parseRunSteps, recordingFile, runWithin, screenLines } from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
 
 const RAW = [
   "Screen elements (tap coordinates in points):",
@@ -173,4 +173,20 @@ rl.on("line", (line) => {
   assert.match(result.stderr, /1초 제한 안에 동작이 끝나지 않아 wait 5000 부터 멈췄다/);
   assert.match(result.stderr, /녹화 파일을 남긴다: .*recording\.mov/);
   assert.equal(existsSync(mov), true);
+});
+
+test("record --run 의 동작이 시간 제한을 넘기면 동작이 띄운 하위 프로세스까지 끄고, 그 뒤에는 입력이 더 일어나지 않는다", async () => {
+  // mirror.ts 가 mirror.swift 바이너리를 자식으로 띄우는 구조를 흉내 낸다. 손자가 1초 뒤 파일을 쓰면 입력이 남은 것이다
+  const dir = mkdtempSync(join(tmpdir(), "run-within-"));
+  const marker = join(dir, "late-input");
+  const grandchild = `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x"), 1000)`;
+  const parent = `require("node:child_process").spawnSync(process.execPath, ["-e", ${JSON.stringify(grandchild)}])`;
+  await assert.rejects(runWithin(process.execPath, ["-e", parent], 300, "가짜 입력"), /제한 시간 안에 끝나지 않아 껐다/);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(existsSync(marker), false);
+});
+
+test("시간 안에 끝난 동작은 성공하고, 실패한 동작은 오류 글을 붙여 실패한다", async () => {
+  await runWithin(process.execPath, ["-e", ""], 5000, "빈 동작");
+  await assert.rejects(runWithin(process.execPath, ["-e", "console.error('입력 거절'); process.exit(3)"], 5000, "거절 동작"), /거절 동작 실패: 입력 거절/);
 });

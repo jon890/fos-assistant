@@ -22,7 +22,7 @@
 //       녹화를 켠 채 동작을 차례로 돌리고, 녹화를 끈 뒤 mirror.ts frames 로 프레임 폴더를 만들고 녹화 파일을 지운다(기본 timeout 120, fps 2)
 //       동작은 ; 나 줄바꿈으로 나누고, mirror.ts 의 tap, wheel, trackpad, swipe, flick, key 명령과 wait <ms>(그만큼 쉬기)만 받는다
 //         예: --run 'tap 140 838; wait 1500; key 53; wait 800'
-//       동작이 실패하거나 timeout 안에 끝나지 않으면 남은 동작을 멈추고 녹화를 끈 뒤, 녹화 파일을 지우지 않고 경로를 보이고 1 로 끝난다
+//       동작이 실패하거나 timeout 안에 끝나지 않으면 그 동작의 하위 프로세스까지 끄고 남은 동작을 멈춘다. 녹화를 끈 뒤 녹화 파일을 지우지 않고 경로를 보이고 1 로 끝난다
 //       frames 가 실패해도 녹화 파일은 남긴다. --run 은 넘기기 횟수, --swipe, --scroll, --wait 와 함께 주지 않는다
 //   ocr <이미지 폴더> [--area <위 y>,<아래 y> --height <창 높이>] [--direction up|down]
 //       폴더의 jpg, png 마다 mirroir-mcp recognize-text 로 글자를 읽어 같은 이름의 .txt 로 두고, 파일 이름 순서대로
@@ -249,11 +249,60 @@ async function readScreen(mirroir: Mirroir, settle: number, top: number, bottom:
   return screenLines(texts(result).join("\n"), top, bottom);
 }
 
-/** mirror.ts 의 명령을 부른다. 화면을 찍지 않는 입력(trackpad, key)이라 덮는 창을 띄우지 않는다. timeoutMs 가 지나면 자식을 끄고 실패시킨다. */
-function mirrorInput(args: string[], timeoutMs?: number): void {
-  const result = spawnSync("node", [join(SCRIPT_DIR, "mirror.ts"), ...args], { encoding: "utf8", timeout: timeoutMs });
-  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") throw new Error(`mirror.ts ${args.join(" ")} 가 제한 시간 안에 끝나지 않았다`);
+/** mirror.ts 의 명령을 부른다. 화면을 찍지 않는 입력(trackpad, key)이라 덮는 창을 띄우지 않는다. */
+function mirrorInput(args: string[]): void {
+  const result = spawnSync("node", [join(SCRIPT_DIR, "mirror.ts"), ...args], { encoding: "utf8" });
   if (result.status !== 0) throw new Error(`mirror.ts ${args.join(" ")} 실패: ${result.stderr.trim().slice(0, 300)}`);
+}
+
+/** 프로세스 그룹에 남은 프로세스가 있는지 본다. */
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 명령을 자기 프로세스 그룹으로 띄우고, timeoutMs 가 지나면 그룹 전체를 끈 뒤 모두 끝난 것을 확인하고 실패시킨다.
+ * mirror.ts 는 실제 입력을 보내는 mirror.swift 바이너리를 다시 자식으로 띄운다. Node 프로세스만 끄면 그 바이너리가 남아
+ * 녹화를 끈 뒤에도 미러링 화면을 계속 조작한다.
+ */
+export function runWithin(command: string, args: string[], timeoutMs: number, label: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { detached: true, stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    let timedOut = false;
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (child.pid !== undefined && groupAlive(child.pid)) process.kill(-child.pid, "SIGKILL");
+    }, timeoutMs);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(new Error(`${label} 를 띄우지 못했다: ${error.message}`));
+    });
+    child.on("close", async (code) => {
+      clearTimeout(timer);
+      if (!timedOut) {
+        if (code === 0) resolve();
+        else reject(new Error(`${label} 실패: ${stderr.trim().slice(0, 300)}`));
+        return;
+      }
+      // 자식이 끝난 뒤에도 같은 그룹의 손자가 남았으면 다시 끄고, 모두 끝날 때까지 기다린다
+      const pid = child.pid as number;
+      for (let k = 0; k < 50 && groupAlive(pid); k++) {
+        process.kill(-pid, "SIGKILL");
+        await sleep(100);
+      }
+      if (groupAlive(pid)) reject(new Error(`${label} 가 제한 시간 안에 끝나지 않았고, 끈 뒤에도 하위 프로세스가 남았다(프로세스 그룹 ${pid})`));
+      else reject(new Error(`${label} 가 제한 시간 안에 끝나지 않아 껐다`));
+    });
+  });
 }
 
 /** record --run 이 받는 mirror.ts 명령이다. 화면을 찍는 see, loop 와 녹화와 겹치는 frames 는 받지 않는다. */
@@ -419,7 +468,7 @@ async function recordRun(mirroir: Mirroir, steps: RunStep[], timeoutSeconds: num
       const label = step.kind === "wait" ? `wait ${step.ms}` : step.args.join(" ");
       if (left <= 0 || (step.kind === "wait" && step.ms > left)) throw new Error(`${timeoutSeconds}초 제한 안에 동작이 끝나지 않아 ${label} 부터 멈췄다`);
       if (step.kind === "wait") await sleep(step.ms);
-      else mirrorInput(step.args, left);
+      else await runWithin("node", [join(SCRIPT_DIR, "mirror.ts"), ...step.args], left, `mirror.ts ${label}`);
     }
   } catch (error) {
     failure = error instanceof Error ? error : new Error(String(error));
