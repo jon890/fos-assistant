@@ -12,7 +12,7 @@
 | [맡은 에이전트의 질문 카드](delegated-ask/README.md) | 일부 구현 | [스펙](delegated-ask/spec.md), [설계](delegated-ask/design.md) |
 | [맡긴 일의 계획과 진행](delegated-work/README.md) | 스펙만 | [스펙](delegated-work/spec.md) |
 | [실행 기록과 한도](execution/README.md) | 구현됨 | 없음 |
-| [비서가 "내 파일" 의 글을 읽기](file-space-read/README.md) | 스펙만 | [스펙](file-space-read/spec.md) |
+| [비서가 "내 파일" 과 작업 폴더의 글을 읽기](file-space-read/README.md) | 스펙만 | [스펙](file-space-read/spec.md) |
 | [문제를 말하면 고치는 데까지 이어 가기](infer-and-continue/README.md) | 구현됨 | [스펙](infer-and-continue/spec.md) |
 | [일 하나를 하위 작업으로 나눠 맡기는 큰 작업 카드](multi-task-card/README.md) | 구현됨 | [스펙](multi-task-card/spec.md), [설계](multi-task-card/design.md) |
 | [에이전트 도구 기본 열기](open-agent-tools/README.md) | 일부 구현 | [스펙](open-agent-tools/spec.md), [설계](open-agent-tools/design.md) |
