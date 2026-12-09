@@ -84,6 +84,6 @@ public class BrowserLeftTabs {
 
 
     private static boolean runningSince(UserBrowser browser, Instant since) {
-        return browser.status() == UserBrowserStatus.RUNNING && browser.startedAt() != null && !browser.startedAt().isAfter(since);
+        return browser.status() == UserBrowserStatus.RUNNING && browser.screenSince() != null && !browser.screenSince().isAfter(since);
     }
 }

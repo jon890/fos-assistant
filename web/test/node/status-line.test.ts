@@ -18,6 +18,7 @@ const catalog = browserCatalog([
 
 test("「내 브라우저」 도구와 브라우저를 쓰는 플러그인 도구만 브라우저 활동이다", () => {
   assert.equal(isBrowserTool("mcp__fos__browser_page_read", null), true);
+  assert.equal(isBrowserTool("browser_page_open", null), true);
   assert.equal(isBrowserTool("browser_tab_open", null), true);
   assert.equal(isBrowserTool("mcp__fos__service_connect", null, "timetreeapp.com"), true);
   assert.equal(isBrowserTool("service_connect", null, null), false);

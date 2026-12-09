@@ -198,6 +198,12 @@ public class ConnectorApprovalBrowser {
     }
 
 
+    /** 화면을 확인한 뒤 브라우저를 다시 켰거나 다른 일에 화면을 넘겼는가. */
+    public boolean screenPassedSince(Long userId, Instant observedAt) {
+        return browsers.get(userId).map(browser -> browser.screenSince() != null && browser.screenSince().isAfter(observedAt)).orElse(false);
+    }
+
+
     /** 사람이 그 사용자의 브라우저를 쥐고 있는가. 「직접 할게요」 와 열린 넘기기 카드 모두다. */
     public boolean held(Long userId) {
         return owners.human(userId);

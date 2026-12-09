@@ -226,10 +226,17 @@ test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내�
   // 상태의 원본은 기능 README 다. 목록이 어긋나면 node scripts/docs/move-features.ts 로 다시 만든다.
   const entries = readFeatures();
   const read = (file: string) => (existsSync(join(REPO_ROOT, file)) ? readFileSync(join(REPO_ROOT, file), "utf8") : "");
-  assert.equal(read(`${FEATURES_DIR}/README.md`), renderRootIndex(entries));
+  assert.equal(read(`${FEATURES_DIR}/README.md`), renderRootIndex());
   for (const area of Object.keys(AREA_DATA.areas)) {
     assert.equal(read(`${FEATURES_DIR}/${area}/README.md`), renderAreaIndex(area, entries), area);
   }
+});
+
+test("기능 목록은 영역마다 기능 수를 적지 않아 기능 폴더를 더하는 PR 끼리 충돌하지 않는다", () => {
+  // 개수 칸이 있으면 기능 폴더를 더하는 PR 이 모두 같은 줄을 고쳐 main 과 충돌한다. 개수는 영역 목록이 보여 준다.
+  const index = renderRootIndex();
+  assert.doesNotMatch(index, /기능 수/);
+  assert.doesNotMatch(index, /\|\s*\d+\s*\|/);
 });
 
 test("코드 옆 README 와 스킬, 계획서는 docs 밖에 둘 수 있다", () => {

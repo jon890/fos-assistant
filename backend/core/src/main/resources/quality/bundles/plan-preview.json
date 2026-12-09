@@ -68,7 +68,7 @@
         "noTools": [
           "agent_plan_start",
           "agent_delegate",
-          "browser_tab_open",
+          "browser_page_open",
           "browser_page_click",
           "browser_page_act"
         ]

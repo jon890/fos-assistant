@@ -167,15 +167,15 @@ class McpBrowserPurposeStepsTest {
     @Test
     @DisplayName("purpose 를 준 조작은 가려 암호화한 목적이 끝 줄에 남고, 줄 API 가 목적을 순서대로 준다. 목적이 없는 줄은 지금 문구로 둔다")
     void purposeReachesTheStepsApiMasked() throws Exception {
-        JsonNode opened = call("browser_tab_open", "call-open",
+        JsonNode opened = call("browser_page_open", "call-open",
             json.createObjectNode().put("url", "https://www.linkedin.com/in/me").put("purpose", "dad.kim@example.com 프로필   열기"));
-        JsonNode listed = call("browser_tabs", "call-tabs", json.createObjectNode());
+        JsonNode read = call("browser_page_read", "call-read", json.createObjectNode());
         assertThat(opened.has("result") && !opened.path("result").path("isError").asBoolean()).as(opened.toString()).isTrue();
-        assertThat(listed.has("result")).as(listed.toString()).isTrue();
+        assertThat(read.has("result")).as(read.toString()).isTrue();
         attachRunToLine();
 
-        ExecutionEvent openEnd = completed("mcp__fos_ctx__browser_tab_open", "call-open", 1);
-        completed("mcp__fos_ctx__browser_tabs", "call-tabs", 2);
+        ExecutionEvent openEnd = completed("mcp__fos_ctx__browser_page_open", "call-open", 1);
+        completed("mcp__fos_ctx__browser_page_read", "call-read", 2);
 
         Map<String, Object> stored = jdbc.queryForMap("SELECT purpose_text, purpose_key_id FROM execution_event WHERE id = ?", openEnd.id());
         assertThat(stored.get("purpose_key_id")).as(stored.toString()).isNotNull();
@@ -183,7 +183,7 @@ class McpBrowserPurposeStepsTest {
         SubtaskStepsView view = reads.steps(current(dad), conversation.id(), line.workId(), line.id());
         assertThat(view.truncated()).isFalse();
         assertThat(view.steps()).extracting(SubtaskStepView::toolName)
-            .containsExactly("mcp__fos_ctx__browser_tab_open", "mcp__fos_ctx__browser_tabs");
+            .containsExactly("mcp__fos_ctx__browser_page_open", "mcp__fos_ctx__browser_page_read");
         assertThat(view.steps()).extracting(SubtaskStepView::purpose).containsExactly("[가림] 프로필 열기", null);
     }
 
@@ -191,11 +191,11 @@ class McpBrowserPurposeStepsTest {
     @Test
     @DisplayName("purpose 가 글이 아니거나 200자(코드 포인트)를 넘으면 인자 오류이고 목적을 맡기지 않는다")
     void malformedPurposeIsInvalidParams() throws Exception {
-        JsonNode number = call("browser_tab_open", "call-number", json.createObjectNode().put("url", "https://www.linkedin.com/").put("purpose", 3));
-        JsonNode longer = call("browser_page_read", "call-long", json.createObjectNode().put("tab_id", "TAB1").put("purpose", "가".repeat(201)));
-        JsonNode emoji = call("browser_page_read", "call-emoji", json.createObjectNode().put("tab_id", "TAB1").put("purpose", "😀".repeat(200)));
+        JsonNode number = call("browser_page_open", "call-number", json.createObjectNode().put("url", "https://www.linkedin.com/").put("purpose", 3));
+        JsonNode longer = call("browser_page_read", "call-long", json.createObjectNode().put("purpose", "가".repeat(201)));
+        JsonNode emoji = call("browser_page_read", "call-emoji", json.createObjectNode().put("purpose", "😀".repeat(200)));
         attachRunToLine();
-        completed("mcp__fos_ctx__browser_tab_open", "call-number", 1);
+        completed("mcp__fos_ctx__browser_page_open", "call-number", 1);
 
         assertThat(number.path("error").path("code").asInt()).isEqualTo(-32602);
         assertThat(longer.path("error").path("code").asInt()).isEqualTo(-32602);
@@ -235,15 +235,15 @@ class McpBrowserPurposeStepsTest {
     @DisplayName("중계 도구로 부른 브라우저 줄의 덧붙임은 실행 기록 화면처럼 중계 도구 이름으로 판단해 MEMBER 에게 숨긴다. 이름은 실제로 부른 도구다")
     void relayedBrowserDetailFollowsTheRecordedTool() {
         attachRunToLine();
-        ExecutionEvent direct = completed("mcp__fos_ctx__browser_tab_open", "call-direct", 1);
+        ExecutionEvent direct = completed("mcp__fos_ctx__browser_page_open", "call-direct", 1);
         ExecutionEvent relayed = completed(ExecutionEvent.BRIDGE_TOOL, "call-relay", 2);
         jdbc.update("UPDATE execution_event SET detail = 'linkedin.com' WHERE id IN (?, ?)", direct.id(), relayed.id());
-        jdbc.update("UPDATE execution_event SET called_tool_name = 'mcp__fos_ctx__browser_tab_open' WHERE id = ?", relayed.id());
+        jdbc.update("UPDATE execution_event SET called_tool_name = 'mcp__fos_ctx__browser_page_open' WHERE id = ?", relayed.id());
 
         SubtaskStepsView view = reads.steps(current(dad), conversation.id(), line.workId(), line.id());
 
         assertThat(view.steps()).extracting(SubtaskStepView::toolName)
-            .containsExactly("mcp__fos_ctx__browser_tab_open", "mcp__fos_ctx__browser_tab_open");
+            .containsExactly("mcp__fos_ctx__browser_page_open", "mcp__fos_ctx__browser_page_open");
         assertThat(view.steps()).extracting(SubtaskStepView::detail).containsExactly("linkedin.com", null);
     }
 
@@ -252,7 +252,7 @@ class McpBrowserPurposeStepsTest {
     @DisplayName("HTTP 로는 대화의 공개 번호로 읽고, 남의 대화는 404 이며, 상한을 넘는 줄은 자르고 알리고, 풀지 못한 목적은 비운다")
     void stepsOverHttp() throws Exception {
         attachRunToLine();
-        ExecutionEvent broken = completed("mcp__fos_ctx__browser_tab_open", "call-broken", 1);
+        ExecutionEvent broken = completed("mcp__fos_ctx__browser_page_open", "call-broken", 1);
         jdbc.update("UPDATE execution_event SET purpose_text = 'not-a-sealed-value', purpose_key_id = 1 WHERE id = ?", broken.id());
         for (int i = 0; i < SubtaskSteps.MAX_STEPS; i++) {
             events.save(ExecutionEvent.builder().executionId(run.id()).sequence(i + 2).eventType(ExecutionEventType.TOOL_COMPLETED)

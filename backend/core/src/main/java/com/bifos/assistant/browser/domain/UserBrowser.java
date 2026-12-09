@@ -78,6 +78,10 @@ public class UserBrowser extends CreatedAtEntity {
     @Column(name = "started_at")
     private Instant startedAt;
 
+    /** 화면을 다른 일에 내준 시각이다. 오래된 엔티티 저장과 겹쳐도 조건부 갱신만 이 값을 쓴다. */
+    @Column(name = "screen_passed_at", insertable = false, updatable = false)
+    private Instant screenPassedAt;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -91,6 +95,12 @@ public class UserBrowser extends CreatedAtEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
+
+
+    /** 이번 켜기와 마지막 화면 인계 중 나중 시각이다. 켜지 않은 브라우저에는 화면이 없다. */
+    public Instant screenSince() {
+        return startedAt != null && screenPassedAt != null && screenPassedAt.isAfter(startedAt) ? screenPassedAt : startedAt;
+    }
 
 
     /** 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
