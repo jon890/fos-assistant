@@ -133,8 +133,10 @@ class EvalBundlesTest {
     @DisplayName("마지막 차례 기대를 쓰지 않은 운영 묶음 문항은 그 칸이 비어 지금처럼 대화 전체의 도구로만 판정된다")
     void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
         EvalBundles bundles = load("classpath:quality/bundles/");
-        // 마지막 차례 기대와 도구 대안(|)을 쓰는 묶음은 뺀다.
-        var others = bundles.all().stream().filter(bundle -> !Set.of("delegated-ask", "follow-up-confirm-card").contains(bundle.id()))
+        // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
+        // 마지막 차례 기대와 도구 대안(|)을 쓰는 할 일 끝내기 확인 카드 묶음은 뺀다
+        var others = bundles.all().stream()
+            .filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card").contains(bundle.id()))
             .flatMap(bundle -> bundle.questions().stream()).toList();
 
         assertThat(others).isNotEmpty().allSatisfy(question -> {

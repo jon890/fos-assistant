@@ -6,6 +6,7 @@ export const USAGE_TABS = [
   { value: "executions", label: "실행 기록" },
   { value: "skills", label: "스킬" },
   { value: "fingerprints", label: "설정별 사용량" },
+  { value: "response-times", label: "응답 시간" },
 ] as const;
 
 export type UsageTab = (typeof USAGE_TABS)[number]["value"];

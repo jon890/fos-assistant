@@ -272,13 +272,13 @@ test("실행 기록에 요청한 effort와 보완된 profile 기본 강도가 �
   await expect(rowOf(byDefaultId).getByTestId("execution-effort")).toHaveText("medium");
 });
 
-const TAB_LABELS = ["요약", "실행 기록", "스킬", "설정별 사용량"];
+const TAB_LABELS = ["요약", "실행 기록", "스킬", "설정별 사용량", "응답 시간"];
 
 function usageTabs(page: Page) {
   return page.getByRole("navigation", { name: "사용량 탭" });
 }
 
-test("관리자 영역의 사용량에는 탭 넷이 보이고 주소의 tab 값이 고른 탭이 된다", async ({ page }) => {
+test("관리자 영역의 사용량에는 모든 탭이 보이고 주소의 tab 값이 고른 탭이 된다", async ({ page }) => {
   const prefetchedTabs: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
