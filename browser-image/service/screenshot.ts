@@ -1,4 +1,4 @@
-import type { CDPSession, Protocol } from "playwright-core";
+import type { CDPSession, Page, Protocol } from "playwright-core";
 import { pageExpression } from "./page-read.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 
@@ -20,7 +20,7 @@ function framesReadable(tree: Protocol.Page.FrameTree, readable: (url: string) =
   });
 }
 
-export async function readScreen(session: CDPSession, beforeUrl: string, rules: SiteRules, photo: boolean, signal: AbortSignal) {
+export async function readScreen(page: Page, session: CDPSession, beforeUrl: string, rules: SiteRules, photo: boolean, signal: AbortSignal) {
   allowSite(beforeUrl, rules);
   const { frameTree } = await session.send("Page.getFrameTree");
   const { executionContextId } = await session.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "fos-read" });
@@ -37,14 +37,19 @@ export async function readScreen(session: CDPSession, beforeUrl: string, rules: 
   const readable = (url: string) => {
     try { allowSite(url, rules); return true; } catch { return false; }
   };
+  // Chromium은 별도 렌더러의 iframe을 최상위 CDP 프레임 트리에서 생략할 수 있다.
+  const actualFramesReadable = () => page.frames().every(frame => {
+    const url = frame.url();
+    return url === "about:blank" || url === "about:srcdoc" || readable(url);
+  });
   let imageBase64: string | undefined;
   if (photo) {
-    if (!safePhoto(value, readable) || !framesReadable(frameTree, readable)) throw new ScreenFailure("secret_visible");
+    if (!actualFramesReadable() || !safePhoto(value, readable) || !framesReadable(frameTree, readable)) throw new ScreenFailure("secret_visible");
     const { data } = await session.send("Page.captureScreenshot", { format: "jpeg", quality: 70 });
     if (!data || data.length > maxEncoded) throw new ScreenFailure("too_large");
     const afterCapture = await evaluate(expression);
     const current = await session.send("Page.getFrameTree");
-    if (!safePhoto(afterCapture, readable) || !framesReadable(current.frameTree, readable)) throw new ScreenFailure("secret_visible");
+    if (!actualFramesReadable() || !safePhoto(afterCapture, readable) || !framesReadable(current.frameTree, readable)) throw new ScreenFailure("secret_visible");
     imageBase64 = data;
   }
   const afterUrl = await evaluate("location.href");

@@ -24,7 +24,7 @@
 
 ### 2. 연결과 의존성 설치
 
-연결할 때 chromium.connectOverCDP에 noDefaults: true와 ConnectOverCDPTransport를 넘긴다. 기존 loopback 연결만 사용하고 브라우저, 탭 세션에서 Target.setAutoAttach의 waitForDebuggerOnStart를 false로 보낸다. Page.handleJavaScriptDialog는 Chromium에 전달하지 않고 요청을 마친다. 연결 마감은 transport를 닫고 다음 호출에서 새로 연결한다. 확인 창 때문에 마감이 지나면 code=timeout, kind=timeout으로 답한다. 실제 연결, 소켓 종료만 chromium_unreachable과 connect 또는 closed로 구분한다. 연결 마감은 요청의 남은 시간과 5초 중 짧은 값이다. 가짜 transport로 timeout과 closed를 구분한다. 기존 ready의 연결 실패 처리와 HTTP CDP 오류의 kind(ECONNREFUSED 등)는 유지한다.
+연결할 때 chromium.connectOverCDP에 noDefaults: true와 ConnectOverCDPTransport를 넘긴다. 기존 loopback 연결만 사용하고 브라우저에서 탭 자동 연결을 끄고 생성 알림으로 순서와 부모를 기억한다. 선택한 탭에 명시적으로 붙여 Playwright Page를 얻고 그 탭의 iframe과 worker만 대기 없이 연결한다. Page.handleJavaScriptDialog는 Chromium에 전달하지 않고 요청을 마친다. 연결 마감은 transport를 닫고 다음 호출에서 새로 연결한다. 확인 창 때문에 마감이 지나면 code=timeout, kind=timeout으로 답한다. 실제 연결, 소켓 종료만 chromium_unreachable과 connect 또는 closed로 구분한다. 연결 마감은 요청의 남은 시간과 5초 중 짧은 값이다. 가짜 transport로 timeout과 closed를 구분한다. 기존 ready의 연결 실패 처리와 HTTP CDP 오류의 kind(ECONNREFUSED 등)는 유지한다.
 
 ### 3. 통합과 회귀 검사
 

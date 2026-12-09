@@ -76,9 +76,9 @@ export class ScreenService {
         signal.addEventListener("abort", abort, { once: true });
         try {
           signal.throwIfAborted();
-          const session = await windows.session(tab.id, signal, true);
-          if (!session) throw new ScreenFailure("page_changed");
-          return await firstDocument(session, url, signal);
+          const selected = await windows.session(tab.id, signal);
+          if (!selected) throw new ScreenFailure("page_changed");
+          return await firstDocument(selected.session, url, signal);
         } finally {
           signal.removeEventListener("abort", abort);
           await (closing ?? close());
@@ -96,13 +96,14 @@ export class ScreenService {
         allowSite(page.url, siteRules);
         const crashed = () => windows.crashed.has(id);
         if (crashed()) throw new ScreenFailure("tab_crashed", { tabId: id });
-        const session = await windows.session(id, signal);
-        if (!session) throw new ScreenFailure("page_changed");
+        const selected = await windows.session(id, signal);
+        if (!selected) throw new ScreenFailure("page_changed");
+        const { session } = selected;
         const detach = () => { void session.detach().catch(() => {}); };
         signal.addEventListener("abort", detach, { once: true });
         try {
           signal.throwIfAborted();
-          const result = await readScreen(session, page.url, siteRules, op === "screen.screenshot", signal);
+          const result = await readScreen(selected.page, session, page.url, siteRules, op === "screen.screenshot", signal);
           return { tabId: id, openerTabIds: ancestors, ...result };
         } catch (error) {
           if (signal.aborted) throw new DeadlineExceeded();

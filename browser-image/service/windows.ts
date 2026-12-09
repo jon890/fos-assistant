@@ -146,39 +146,7 @@ export class BrowserWindows {
     return this.order.snapshot(pages, parents, plugins, hidden);
   }
 
-  async session(id: string, signal: AbortSignal, newlyCreated = false) {
-    const browser = await this.connection.get(signal);
-    const context = browser.contexts()[0];
-    const pages = new Set(context.pages());
-    let changed = Promise.withResolvers<void>();
-    const added = (page: import("playwright-core").Page) => { pages.add(page); changed.resolve(); };
-    const abort = () => changed.resolve();
-    context.on("page", added);
-    signal.addEventListener("abort", abort, { once: true });
-    try {
-      do {
-        signal.throwIfAborted();
-        for (const page of pages) {
-          pages.delete(page);
-          if (page.isClosed()) continue;
-          const session = await context.newCDPSession(page).catch(() => null);
-          if (!session) continue;
-          try {
-            const { targetInfo } = await session.send("Target.getTargetInfo");
-            if (targetInfo.targetId === id) return session;
-          } catch {
-            // 목록에 있던 창이 닫힌 경우 다음 창으로 간다.
-          }
-          await session.detach().catch(() => {});
-        }
-        if (!newlyCreated) return null;
-        await changed.promise;
-        changed = Promise.withResolvers<void>();
-      } while (!signal.aborted);
-      throw new DeadlineExceeded();
-    } finally {
-      context.off("page", added);
-      signal.removeEventListener("abort", abort);
-    }
+  session(id: string, signal: AbortSignal) {
+    return this.connection.session(id, signal);
   }
 }
