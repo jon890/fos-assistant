@@ -10,6 +10,7 @@
 - **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 「비밀값을 두는 곳」, [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 「사용자 브라우저 표」 의 `browser_saved_login`, 설계 [`in-chat-login/design.md`](../features/browser/in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」, 「PR2 저장 표」, 「PR2 사용 기록」
 - 스펙 [`in-chat-login/spec.md`](../features/browser/in-chat-login/spec.md) 의 DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 과 설계 DECISION5, DECISION8, DECISION9, DECISION20 을 옮긴다.
 - **개정(2026-12-10)**: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 "새로 연 로그인 탭" 을 바꾼다. 로그인 탭을 새로 열지 않고, 값을 넣기 전에 그 일의 화면을 캐시와 서비스 워커를 거치지 않는 새 문서로 다시 연다. 값을 새로 연 문서에만 넣는다는 보호는 그대로다. 아직 구현하지 않았다
+- **개정(2026-12-10)**: 꺼내는 때를 넓힌다. 비서가 로그인이 필요한 일에서 그 사이트의 로그인 주소로 알리면, 화면이 로그인 화면에서 멈추기 전에도, 쿠키로 로그인돼 있어도 저장한 로그인부터 쓴다. 저장한 로그인이 없으면 아이디와 비밀번호를 카드로 먼저 받는다. 값은 그 주소를 연 화면이 그 실행의 로그인 화면일 때만 꺼내고, 넣는 곳과 막는 꺼내기의 기준은 그대로다. 일마다 로그인을 확인해 사이트의 이상 로그인 탐지 위험이 늘어나는 것을 받아들였다(사용자 2026-12-10). 스펙 [`in-chat-login/spec.md`](../features/browser/in-chat-login/spec.md) 의 DECISION100 부터 DECISION102, 설계의 "PR10 저장한 로그인 먼저". 아직 구현하지 않았다
 
 ### 결정
 
