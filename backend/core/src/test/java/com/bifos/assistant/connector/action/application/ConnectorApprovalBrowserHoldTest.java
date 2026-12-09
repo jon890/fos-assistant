@@ -55,6 +55,24 @@ class ConnectorApprovalBrowserHoldTest {
 
 
     @Test
+    @DisplayName("줄 상태를 읽다가 실패하면 끝난 것으로 보지 않고 차례를 쥔 채 다음 간격에 다시 읽는다")
+    void keepsTurnWhenStateReadFails() {
+        UUID actionId = UUID.randomUUID();
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.status()).thenReturn(ActionStatus.SUCCEEDED);
+        when(actions.findByPublicId(actionId)).thenThrow(new IllegalStateException("db")).thenReturn(Optional.of(action));
+
+        browser.holdWhileExecuting(OWNER, actionId, () -> {
+        });
+
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
+        task.getValue().run();
+        verify(actions, times(2)).findByPublicId(actionId);
+    }
+
+
+    @Test
     @DisplayName("결과 묻기가 실패하고 줄을 읽지 못하면 차례를 쥐고 기다리지 않고 바로 놓는다")
     void releasesWhenRowMissing() {
         UUID actionId = UUID.randomUUID();

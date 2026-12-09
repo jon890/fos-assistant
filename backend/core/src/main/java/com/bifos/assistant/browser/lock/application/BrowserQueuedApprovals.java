@@ -50,8 +50,8 @@ public class BrowserQueuedApprovals {
     private final Set<Slot> gaveUp = ConcurrentHashMap.newKeySet();
     /** 실행 중에 남은 일을 새 스레드로 넘긴 열쇠다. 그 스레드가 끝날 때 차례를 놓는다 */
     private final Set<Slot> handed = ConcurrentHashMap.newKeySet();
-    /** 넘긴 일이 지금 도는 열쇠와 시작한 때(흐른 시간)다. 그 일 안에서 다시 넘기면 이어서 할 일로 모은다 */
-    private final Map<Slot, Long> handing = new ConcurrentHashMap<>();
+    /** 넘긴 일이 지금 도는 열쇠와 시작한 때다. 그 일 안에서 다시 넘기면 이어서 할 일로 모은다 */
+    private final Map<Slot, Instant> handing = new ConcurrentHashMap<>();
     /** 넘긴 일 안에서 다시 넘긴 일이다. 넘긴 일이 끝난 뒤 같은 스레드에서 차례를 쥔 채 차례로 한다 */
     private final Map<Slot, Queue<Runnable>> followUps = new ConcurrentHashMap<>();
     /** 같은 승인 열쇠로 들어오는 요청을 차례로 세우는 잠금이다 */
@@ -123,9 +123,10 @@ public class BrowserQueuedApprovals {
     public void handOff(Long userId, String key, String name, Runnable task) {
         Slot slot = new Slot(userId, key);
         handed.add(slot);
+        // 넘긴 때는 넘기는 쪽에서 적는다. 스레드가 늦게 떠도 상한을 넘긴 때부터 센다
+        handing.put(slot, clock.instant());
         try {
             backgroundTasks.start(name, () -> {
-                handing.put(slot, System.nanoTime());
                 try {
                     task.run();
                 } finally {
@@ -136,6 +137,7 @@ public class BrowserQueuedApprovals {
             });
         } catch (RuntimeException | Error ex) {
             handed.remove(slot);
+            handing.remove(slot);
             throw ex;
         }
     }
@@ -228,9 +230,9 @@ public class BrowserQueuedApprovals {
     /** 상한이 지난 기다리는 승인을 줄에서 빼고 포기를 알린다. 넘긴 일이 {@link #HAND_OFF_MAX} 를 넘겨 돌면 차례를 놓는다. */
     @Scheduled(fixedDelayString = "${assistant.browser-turn.sweep-delay:15s}", initialDelayString = "${assistant.browser-turn.sweep-delay:15s}")
     public void sweep() {
-        long now = System.nanoTime();
+        Instant handOffLimit = clock.instant().minus(HAND_OFF_MAX);
         handing.forEach((slot, since) -> {
-            if (now - since > HAND_OFF_MAX.toNanos() && running.contains(slot)) {
+            if (since.isBefore(handOffLimit) && running.contains(slot)) {
                 log.warn("넘긴 승인 실행이 상한을 넘겨 브라우저 차례를 놓는다");
                 finish(slot);
             }
@@ -253,6 +255,7 @@ public class BrowserQueuedApprovals {
 
 
     private void runQueued(Slot slot, Waiting entry) {
+        boolean requeued = false;
         try {
             boolean held = turns.change(slot.userId(), line -> {
                 if (!line.holds(slot.key())) {
@@ -263,10 +266,16 @@ public class BrowserQueuedApprovals {
                 return true;
             });
             if (!held) {
-                // 차례와 실행 사이에 사람이 가져가 맡아 둔 자리로 갔다. 다시 차례가 오기를 기다린다
+                // 차례와 실행 사이에 사람이 가져가 맡아 둔 자리로 갔다. 다시 차례가 오기를 기다린다. 이 호출은 더 실행하지 않으므로 끝에서 정리하지 않는다.
+                // 정리하면 그사이 다시 차례를 받아 시작한 실행의 차례를 놓는다
+                requeued = true;
                 synchronized (running) {
                     running.remove(slot);
                     waiting.putIfAbsent(slot, entry);
+                }
+                // 다시 줄에 넣기 전에 돌려주기로 차례가 다시 왔으면 그 사건을 놓쳤다. 이미 쥐었으면 지금 시작한다
+                if (turns.holder(slot.userId()).filter(slot.key()::equals).isPresent()) {
+                    onGranted(new BrowserTurnGranted(slot.userId(), slot.key()));
                 }
                 return;
             }
@@ -274,7 +283,7 @@ public class BrowserQueuedApprovals {
         } catch (RuntimeException ex) {
             log.warn("브라우저 차례가 온 승인의 실행이 실패했다 kind={}", ex.getClass().getSimpleName());
         } finally {
-            if (running.contains(slot) && !handed.remove(slot)) {
+            if (!requeued && running.contains(slot) && !handed.remove(slot)) {
                 finish(slot);
             }
         }
@@ -291,6 +300,9 @@ public class BrowserQueuedApprovals {
                 line.holder = null;
             }
             line.approvals.remove(slot.key());
+            // 실행 중에 사람이 가져가 맡아 둔 자리로 갔다가 끝났으면 그 자리와 이어 가기 표시도 지운다. 남기면 돌려줄 때 끝난 열쇠가 다시 차례를 받는다
+            line.reserved.remove(slot.key());
+            line.resuming.remove(slot.key());
             line.forget(slot.key());
             return null;
         });

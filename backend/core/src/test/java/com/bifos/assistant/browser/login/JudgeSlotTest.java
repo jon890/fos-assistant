@@ -1,7 +1,8 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;

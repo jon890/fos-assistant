@@ -34,7 +34,7 @@ class ConnectorBrowserHumanCardsReloginTest {
 
 
     @Test
-    @DisplayName("열린 로그인 카드는 사람 차지이고, 다시 로그인이 돌아도 그 승인 실행이 차례를 쥐지 않으면 사람 차지이며, 차례를 쥔 채 돌 때만 사람 차지가 아니다")
+    @DisplayName("열린 로그인 카드는 사람 차지이고, 다시 로그인이 돌아도 승인 줄에 없으면 사람 차지이며, 승인 열쇠가 차례를 쥐거나 줄에 선 채 돌 때만 사람 차지가 아니다")
     @SuppressWarnings("unchecked")
     void reloggingCardDoesNotCharge() {
         UUID id = UUID.randomUUID();
@@ -57,7 +57,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         when(relogins.running(id)).thenReturn(true);
         assertThat(cards.holding(OWNER, STARTED, null)).as("fos-ctx 알림 길처럼 차례 없이 도는 다시 로그인").isTrue();
 
-        when(queue.running(OWNER, BrowserTurnKeys.action(id))).thenReturn(true);
+        when(queue.active(OWNER, BrowserTurnKeys.action(id))).thenReturn(true);
         assertThat(cards.holding(OWNER, STARTED, null)).isFalse();
     }
 }

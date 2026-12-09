@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import java.util.LinkedHashMap;
@@ -25,6 +26,7 @@ public class McpApprovalResumeTool {
     public static final int MAX_STUCK = 200;
     private final ApprovalResumes resumes;
     private final BrowserToolAccess access;
+    private final AnsweredStuckCards answered;
 
 
     public Map<String, Object> resume(McpCaller caller) {
@@ -40,7 +42,9 @@ public class McpApprovalResumeTool {
     public Map<String, Object> resume(McpCaller caller, String stuck, boolean end, UUID offer) {
         if (stuck == null && !end) {
             // 이어 가는 실행은 브라우저를 쓴다. 승인 열쇠가 아니라 부른 일의 열쇠로 차례를 청해, 그 일이 쥔 채로 실행한다
-            // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+            // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 사용자가 멈춤 카드 대신 대화로 답했으면 그 카드를 먼저 닫아
+            // 그 카드의 사람 차지가 차례를 막지 않게 한다
+            answered.close(caller.originExecution());
             Optional<Map<String, Object>> refused = access.turn(caller);
             if (refused.isPresent()) {
                 return refused.get();

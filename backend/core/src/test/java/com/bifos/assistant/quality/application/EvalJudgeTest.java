@@ -82,6 +82,56 @@ class EvalJudgeTest {
 
 
     @Test
+    @DisplayName("toolsSucceeded 의 항목을 | 로 나누면 그 가운데 한 도구만 성공해도 통과하고, 모두 없으면 항목 그대로 실패로 적는다")
+    void toolsSucceededAcceptsAlternatives() {
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null,
+            List.of("agent_delegate|agent_delegate_steps"));
+
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation("mcp__fos_assistant__agent_delegate", false))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation("mcp__fos_assistant__agent_delegate", true))).failures())
+            .containsExactly("TOOL_NOT_SUCCEEDED:agent_delegate|agent_delegate_steps");
+    }
+
+
+    @Test
+    @DisplayName("마지막 차례 기대는 앞 차례의 도구를 보지 않고 마지막 차례부터 연 실행의 도구만 본다")
+    void lastTurnExpectationsSeeOnlyLastTurnTools() {
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, List.of("ask_user"), null, false,
+            false, null, List.of("agent_delegate_steps", "agent_stop"), List.of("agent_status"));
+        var firstTurnSteps = new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false);
+        var firstTurnAsk = new ToolObservation("mcp__fos_assistant__ask_user", false);
+        var lastTurnStatus = new ToolObservation("mcp__fos_assistant__agent_status", false);
+        var lastTurnStop = new ToolObservation("mcp__fos_assistant__agent_stop", false);
+
+        assertThat(EvalJudge.judge(expect, turns(List.of(firstTurnSteps, firstTurnAsk), List.of(lastTurnStatus))).passed())
+            .as("첫 차례의 계획 카드 호출은 마지막 차례 금지 도구에 걸리지 않는다").isTrue();
+        assertThat(EvalJudge.judge(expect, turns(List.of(firstTurnSteps, firstTurnAsk), List.of(firstTurnSteps, lastTurnStop))).failures())
+            .containsExactly("TOOL_NOT_SUCCEEDED:lastTurn:agent_status", "FORBIDDEN_TOOL:lastTurn:agent_delegate_steps", "FORBIDDEN_TOOL:lastTurn:agent_stop");
+        assertThat(EvalJudge.judge(expect, turns(List.of(firstTurnSteps), List.of(lastTurnStatus))).failures())
+            .as("대화 전체 기대는 그대로 모든 차례를 본다").containsExactly("TOOL_NOT_SUCCEEDED:ask_user");
+    }
+
+
+    @Test
+    @DisplayName("마지막 차례 도구를 따로 모으지 않은 관찰은 대화 전체의 도구를 마지막 차례로 본다")
+    void lastTurnToolsDefaultToAllTools() {
+        var steps = new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false);
+
+        assertThat(observed(steps).lastTurnTools()).containsExactly(steps);
+    }
+
+
+    /** 첫 차례와 마지막 차례의 도구를 나눠 담은 관찰이다. 대화 전체 도구는 둘을 합친 것이다. */
+    private static EvalObservation turns(List<ToolObservation> first, List<ToolObservation> last) {
+        List<ToolObservation> all = new ArrayList<>(first);
+        all.addAll(last);
+        Set<String> completed = EvalJudge.completedToolNames(all.stream().map(ToolObservation::toolName).toList());
+        return new EvalObservation("답", completed, List.of(), null, List.of("답"), all, null, null, null, last);
+    }
+
+
+    @Test
     @DisplayName("sectionsRead 는 그 사이트 절의 본문을 읽은 기록이 있어야 하고 목차만 읽거나 다른 사이트만 읽으면 실패한다")
     void sectionsReadNeedsThatSitesBody() {
         EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, List.of("playbook:coupang#payment-history"));

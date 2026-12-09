@@ -135,13 +135,41 @@ class EvalObservationTest {
         messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "연결된 플러그인 알려 줘", NOW));
         messages.save(ChatMessage.fromAssistant(conversation.id(), "연결된 플러그인은 없어요", root.id(), NOW.plusSeconds(11)));
 
-        EvalObservation observation = runner.observe(owner, conversation.id(), null, 0);
+        EvalObservation observation = runner.observe(owner, conversation.id(), null, 0, 0);
 
         assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list", "web_search");
         assertThat(observation.tools()).containsExactlyInAnyOrder(new ToolObservation("mcp__fos_assistant__connector_list", false),
             new ToolObservation("mcp__fos_assistant__agent_list", false), new ToolObservation("web_search", false));
         assertThat(observation.answer()).isEqualTo("연결된 플러그인은 없어요");
         assertThat(observation.answers()).containsExactly("연결된 플러그인은 없어요");
+    }
+
+
+    @Test
+    @DisplayName("마지막 차례의 도구는 그 차례부터 연 루트의 도구만 따로 모으고, 대화 전체의 도구에는 앞 차례도 남긴다")
+    void collectsLastTurnToolsFromLaterRoots() {
+        AgentExecution second = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(assistant.id())
+            .profileName(assistant.hermesProfile())
+            .costMode(CostMode.API)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(NOW.plusSeconds(20), NOW.plusSeconds(30))
+            .build());
+        try {
+            event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_delegate_steps", false);
+            event(second, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_status", false);
+
+            EvalObservation observation = runner.observe(owner, conversation.id(), null, 0, 1);
+
+            assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false),
+                new ToolObservation("mcp__fos_assistant__agent_status", false));
+            assertThat(observation.lastTurnTools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_status", false));
+        } finally {
+            jdbc.update("DELETE FROM execution_event WHERE execution_id = ?", second.id());
+            jdbc.update("DELETE FROM agent_execution WHERE id = ?", second.id());
+        }
     }
 
 

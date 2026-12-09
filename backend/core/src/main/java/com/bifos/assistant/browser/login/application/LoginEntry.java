@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** {@link BrowserLogins} 의 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
@@ -46,6 +48,11 @@ final class LoginEntry {
     byte[] savedUsername;
     /** 판단을 도는 실행 안에서 부르는가. 다시 로그인이 플러그인 호출이나 MCP 호출 안에서 부를 때 참이고, 카드가 이어받으면 거짓이다. */
     boolean child;
+    /**
+     * 비서가 저장 로그인으로 다시 로그인하는 흐름이면 사람이 「직접 할게요」 로 가져갔는지 묻는다. 참이면 다음 값 넣기와 제출을 하지 않는다. 카드에서 사람이 하는
+     * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
+     */
+    BooleanSupplier taken = () -> false;
     /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
     boolean newPassword;
@@ -148,8 +155,27 @@ final class LoginEntry {
     }
 
 
-    /** 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. */
-    record Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend) {
+    /**
+     * 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. {@code account} 는 계정 고르기 항목이면 그 안의 글
+     * 덩어리이고 아니면 빈 목록이다. 사람이 그 항목을 누르면 기억할 HMAC 을 만든다. 덩어리는 {@link #toString()} 에 내지 않는다.
+     */
+    record Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend, List<String> account) {
+
+        Pick {
+            account = List.copyOf(account);
+        }
+
+
+        /** 계정 항목이 아닌 단추다. */
+        Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend) {
+            this(element, doc, resend, List.of());
+        }
+
+
+        @Override
+        public String toString() {
+            return "Pick[" + element.n() + ", 글 숨김]";
+        }
     }
 
 

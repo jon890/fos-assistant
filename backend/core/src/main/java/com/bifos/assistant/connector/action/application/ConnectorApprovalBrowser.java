@@ -158,8 +158,9 @@ public class ConnectorApprovalBrowser {
         try {
             return actions.findByPublicId(actionId).map(action -> action.status() == ActionStatus.EXECUTING).orElse(false);
         } catch (RuntimeException ex) {
+            // 읽지 못한 것은 끝난 것이 아니다. 실행은 계속 브라우저를 쓸 수 있으므로 차례를 쥔 채 다음 간격에 다시 읽는다. 상한은 그대로 센다
             log.warn("approval execution state read failed actionId={} kind={}", actionId, ex.getClass().getSimpleName());
-            return false;
+            return true;
         }
     }
 

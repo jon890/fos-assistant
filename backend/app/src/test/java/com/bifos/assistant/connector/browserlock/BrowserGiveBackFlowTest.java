@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -162,7 +163,8 @@ class BrowserGiveBackFlowTest {
 
         assertThat(outcomeOf(first)).isEqualTo("DONE");
         assertThat(outcomeOf(other)).isEqualTo("DONE");
-        assertThat(sent()).filteredOn(text -> text.contains(GIVEN_BACK)).hasSize(2);
+        // 대기 메시지 둘이 다음 turn 에 한 글로 묶여 나갈 수도 있어 글 수가 아니라 넣은 글의 수를 센다
+        assertThat(sent().stream().mapToInt(text -> text.split(Pattern.quote(GIVEN_BACK), -1).length - 1).sum()).isEqualTo(2);
     }
 
 

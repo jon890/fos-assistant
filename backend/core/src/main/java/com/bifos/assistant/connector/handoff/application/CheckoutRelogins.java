@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -56,40 +57,43 @@ public class CheckoutRelogins {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onStopped(CheckoutLoginStopped event) {
         UUID key = event.actionId();
-        relogins.track(key);
+        Tracked tracked = new Tracked(key);
         try {
-            Runnable work = () -> run(key, event.redeliver());
-            if (!approvalBrowser.continueInTurn(event.userId(), key, "checkout-relogin-" + key, work)) {
-                tasks.start("checkout-relogin-" + key, work);
+            String name = "checkout-relogin-" + key;
+            Runnable work = () -> run(tracked, event.redeliver());
+            if (!approvalBrowser.continueInTurn(event.userId(), key, name, work)) {
+                // 승인 실행의 차례 밖에서 멈췄다(이어 가기 도구가 부른 일의 차례로 돈 길). 승인 열쇠로 줄에 서서 차례를 받은 뒤 그 차례 안에서 다시 로그인하고
+                // 이어 간다. 줄에서 기다리는 동안 그 로그인 카드는 사람 차지가 아니라 자기 카드에 막히지 않는다. 너무 오래 기다리면 카드로 넘긴다
+                approvalBrowser.inTurn(event.userId(), key, () -> approvalBrowser.continueInTurn(event.userId(), key, name, work),
+                    () -> fallback(tracked, event.redeliver()));
             }
         } catch (RuntimeException ex) {
             log.warn("checkout relogin start failed kind={}", ex.getClass().getSimpleName());
-            relogins.untrack(key);
-            fallback(key, event.redeliver());
+            fallback(tracked, event.redeliver());
         }
     }
 
 
     /** 다시 로그인하고 결과대로 이어 가거나 카드에 넘긴다. 던지지 않는다. */
-    void run(UUID key, boolean redeliver) {
+    void run(Tracked tracked, boolean redeliver) {
+        UUID key = tracked.key;
         Optional<ConnectorAction> found;
         try {
             found = waiting(key);
         } catch (RuntimeException ex) {
             log.warn("checkout relogin read failed kind={}", ex.getClass().getSimpleName());
-            relogins.untrack(key);
-            fallback(key, redeliver);
+            fallback(tracked, redeliver);
             return;
         }
         if (found.isEmpty()) {
-            relogins.untrack(key);
+            tracked.release();
             endedMeanwhile(key, redeliver);
             return;
         }
         ConnectorAction action = found.get();
         if (!possible(action)) {
             // 쓸 수 있는 저장한 로그인이 없다. 미룬 알림과 사건을 바로 낸다
-            announce(action, redeliver);
+            announce(tracked, action, redeliver);
             return;
         }
         Relogin result = Relogin.skipped("");
@@ -97,7 +101,7 @@ public class CheckoutRelogins {
             // 승인 API 가 커밋된 뒤 실행 밖에서 돈다. 판단 실행은 그 실행의 자식으로 세지 않는다
             result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId(), false);
         } finally {
-            settle(action, result, redeliver);
+            settle(tracked, action, result, redeliver);
         }
     }
 
@@ -106,7 +110,7 @@ public class CheckoutRelogins {
      * 결과 표대로 이어 가거나 카드에 넘긴다. 그사이 기다림이 끝났거나 넘기기가 닫혔으면 남은 로그인 탭만 닫는다. 이어 가는 실행이 끝날 때까지 카드는
      * {@code relogging} 안내를 보인다.
      */
-    private void settle(ConnectorAction action, Relogin result, boolean redeliver) {
+    private void settle(Tracked tracked, ConnectorAction action, Relogin result, boolean redeliver) {
         UUID key = action.publicId();
         boolean handed = false;
         try {
@@ -130,7 +134,7 @@ public class CheckoutRelogins {
                     // 위 조회와 이어 가기 사이에 일정이 기다림을 끝냈으면 끝낸 결과를 다시 전한다
                     Optional<ConnectorAction> kept = waiting(key);
                     if (kept.isPresent()) {
-                        announce(kept.get(), redeliver);
+                        announce(tracked, kept.get(), redeliver);
                     } else {
                         endedMeanwhile(key, redeliver);
                     }
@@ -141,26 +145,28 @@ public class CheckoutRelogins {
             reloginNotices.lines(result).forEach(line -> post(action, line));
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
-            announce(current.get(), redeliver);
+            announce(tracked, current.get(), redeliver);
         } catch (RuntimeException ex) {
             log.warn("checkout relogin settle failed kind={}", ex.getClass().getSimpleName());
             if (!handed) {
                 // 카드에 넘기지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
                 relogin.discard(action.userId(), result);
             }
-            fallback(key, redeliver);
+            fallback(tracked, redeliver);
         } finally {
-            relogins.untrack(key);
+            tracked.release();
         }
     }
 
 
     /** 결과를 처리하다 실패했다. 아직 기다리면 사람이 카드로 이어 가게 알린다. 던지지 않는다. */
-    private void fallback(UUID key, boolean redeliver) {
+    private void fallback(Tracked tracked, boolean redeliver) {
         try {
-            waiting(key).ifPresent(found -> announce(found, redeliver));
+            waiting(tracked.key).ifPresent(found -> announce(tracked, found, redeliver));
         } catch (RuntimeException ex) {
             log.warn("checkout relogin fallback failed kind={}", ex.getClass().getSimpleName());
+        } finally {
+            tracked.release();
         }
     }
 
@@ -203,9 +209,30 @@ public class CheckoutRelogins {
 
 
     /** 미뤘던 넘기기 알림과 변경 사건을 낸다. 사건이 카드를 다시 읽게 하고, 다시 로그인 동안 둔 전달 표시를 비워 기다림을 자동 turn 으로 전한다. 카드가 안내 대신 칸을 보이게 진행 표시를 먼저 지운다. */
-    private void announce(ConnectorAction action, boolean redeliver) {
-        relogins.untrack(action.publicId());
+    /** 카드를 사람에게 넘긴다. 넘기기 전에 이 다시 로그인의 진행 중 표시를 푼다. */
+    private void announce(Tracked tracked, ConnectorAction action, boolean redeliver) {
+        tracked.release();
         handoffs.announceCheckout(action, redeliver);
+    }
+
+
+    /** 한 번의 다시 로그인이 건 진행 중 표시다. 어느 길로 끝나도 한 번만 푼다. 넘긴 일 안에서 다시 멈춰 겹쳐도 짝이 맞는다. */
+    private final class Tracked {
+        private final UUID key;
+        private final AtomicBoolean released = new AtomicBoolean();
+
+
+        Tracked(UUID key) {
+            this.key = key;
+            relogins.track(key);
+        }
+
+
+        void release() {
+            if (released.compareAndSet(false, true)) {
+                relogins.untrack(key);
+            }
+        }
     }
 
 

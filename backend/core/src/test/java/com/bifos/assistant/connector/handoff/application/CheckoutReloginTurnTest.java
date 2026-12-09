@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
@@ -47,7 +49,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -70,6 +74,8 @@ class CheckoutReloginTurnTest {
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final ConnectorApprovalResume resumes = mock(ConnectorApprovalResume.class);
     private BrowserQueuedApprovals approvals;
+    private HandoffRelogins relogins;
+    private final Set<String> gone = ConcurrentHashMap.newKeySet();
 
 
     @Test
@@ -107,6 +113,67 @@ class CheckoutReloginTurnTest {
     }
 
 
+    @Test
+    @DisplayName("이어 가던 일이 다시 로그인 화면에서 멈추면 두 번째 다시 로그인과 이어 가기도 같은 차례 안에서 돌고, 끝나면 진행 중 표시가 남지 않는다")
+    void secondStopStaysInTurn() throws InterruptedException {
+        BrowserTurns turns = turns();
+        CheckoutRelogins checkout = checkout(turns);
+        List<String> attempts = new CopyOnWriteArrayList<>();
+        List<String> resumed = new CopyOnWriteArrayList<>();
+        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+            attempts.add(turns.holder(OWNER).orElse(""));
+            return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
+        });
+        when(resumes.resumeRelogged(OWNER, ACTION)).thenAnswer(call -> {
+            resumed.add(turns.holder(OWNER).orElse(""));
+            if (resumed.size() == 1) {
+                // 이어 간 실행이 다시 로그인 화면에서 멈춰 커밋 뒤 사건이 다시 온다
+                checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
+            }
+            return ReloggedResume.STARTED;
+        });
+
+        approvals.enter(OWNER, KEY, () -> {
+            checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
+            return true;
+        }, () -> {
+        });
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        assertThat(attempts).containsExactly(KEY, KEY);
+        assertThat(resumed).containsExactly(KEY, KEY);
+        assertThat(relogins.running(ACTION)).isFalse();
+        assertThat(turns.holder(OWNER)).isNotEqualTo(Optional.of(KEY));
+    }
+
+
+    @Test
+    @DisplayName("이어 가기 도구가 부른 일의 차례에서 멈추면 승인 열쇠로 줄에 서고, 그 일이 끝나 차례가 오면 승인 차례 안에서 다시 로그인하고 이어 간다")
+    void stopOutsideApprovalTurnQueuesApprovalKey() throws InterruptedException {
+        BrowserTurns turns = turns();
+        CheckoutRelogins checkout = checkout(turns);
+        List<String> attempts = new CopyOnWriteArrayList<>();
+        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+            attempts.add(turns.holder(OWNER).orElse(""));
+            return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
+        });
+        when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.STARTED);
+        assertThat(turns.request(OWNER, "turn:caller", null, false).granted()).isTrue();
+
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
+        tasks.awaitIdle(Duration.ofSeconds(5));
+        assertThat(attempts).as("부른 일이 차례를 쥔 동안은 기다린다").isEmpty();
+        assertThat(relogins.running(ACTION)).isTrue();
+
+        gone.add("turn:caller");
+        turns.refresh(OWNER);
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        assertThat(attempts).containsExactly(KEY);
+        assertThat(relogins.running(ACTION)).isFalse();
+    }
+
+
     private BrowserTurns turns() {
         clock.set(Instant.parse("2026-12-08T00:00:00Z"));
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
@@ -115,11 +182,22 @@ class CheckoutReloginTurnTest {
         BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
         when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> {
             String key = call.getArgument(1);
+            if (gone.contains(key)) {
+                return HolderState.GONE;
+            }
             return key.startsWith("action:") && !approvals.active(OWNER, key) ? HolderState.GONE : HolderState.ACTIVE;
         });
         var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
             Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));
-        BrowserTurns turns = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class), properties, clock);
+        // 차례를 받은 사건은 실제처럼 승인 줄이 듣는다
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        doAnswer(call -> {
+            if (call.getArgument(0) instanceof BrowserTurnGranted granted) {
+                approvals.onGranted(granted);
+            }
+            return null;
+        }).when(events).publishEvent(any(Object.class));
+        BrowserTurns turns = new BrowserTurns(charge, holders, events, properties, clock);
         approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
         return turns;
     }
@@ -137,7 +215,7 @@ class CheckoutReloginTurnTest {
         when(relogin.possible(OWNER)).thenReturn(true);
         SubtaskExecutionRepository subtasks = mock(SubtaskExecutionRepository.class);
         when(subtasks.findSubtaskId(anyLong())).thenReturn(null);
-        HandoffRelogins relogins = new HandoffRelogins(actions, mock(ConnectorHandoffs.class), relogin, mock(BrowserLogins.class),
+        relogins = new HandoffRelogins(actions, mock(ConnectorHandoffs.class), relogin, mock(BrowserLogins.class),
             mock(SavedLoginAlerts.class), mock(ConversationNotices.class), new ReloginNotices(), mock(HandoffLoginContinuation.class),
             mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC());
         ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(mock(ConnectorActionRepository.class), mock(ConnectorCatalogCache.class),

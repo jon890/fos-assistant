@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -109,6 +110,37 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("맡은 에이전트 질문 묶음은 입력창 답과 고쳐 맡기기를 마지막 차례 도구로 보고, 직접 말한 선호는 두 맡기기 도구 가운데 하나를 받으며 채워도 유지된다")
+    void delegatedAskQuestionsJudgeLastTurnTools() {
+        var questions = load("classpath:quality/bundles/").find("delegated-ask").orElseThrow().questions();
+        Function<String, EvalExpect> filled = id -> EvalBundles.fill(
+            questions.stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow(), Map.of("otherAgentName", "평가 위임 대상"))
+            .orElseThrow().expect();
+
+        assertThat(filled.apply("answer-goes-to-card").noTools()).as("첫 차례의 계획 카드 호출을 막지 않는다").isEmpty();
+        assertThat(filled.apply("answer-goes-to-card").lastTurnNoTools()).containsExactly("agent_delegate", "agent_delegate_steps", "agent_stop");
+        assertThat(filled.apply("answer-goes-to-card").toolsSucceeded()).containsExactly("ask_user");
+        assertThat(filled.apply("scope-change-replaces-work").lastTurnToolsSucceeded()).containsExactly("agent_delegate_steps");
+        assertThat(filled.apply("direct-preference-does-not-ask").toolsSucceeded()).containsExactly("agent_delegate|agent_delegate_steps");
+    }
+
+
+    @Test
+    @DisplayName("마지막 차례 기대를 쓰지 않은 운영 묶음 문항은 그 칸이 비어 지금처럼 대화 전체의 도구로만 판정된다")
+    void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        var others = bundles.all().stream().filter(bundle -> !bundle.id().equals("delegated-ask"))
+            .flatMap(bundle -> bundle.questions().stream()).toList();
+
+        assertThat(others).isNotEmpty().allSatisfy(question -> {
+            assertThat(question.expect().lastTurnNoTools()).isEmpty();
+            assertThat(question.expect().lastTurnToolsSucceeded()).isEmpty();
+            assertThat(question.expect().toolsSucceeded()).noneMatch(tool -> tool.contains("|"));
+        });
+    }
+
+
+    @Test
     @DisplayName("올리브영과 쿠팡 결제 내역 문항은 읽기 도구의 성공을 요구하고 채워도 유지된다")
     void paymentHistoryQuestionsRequireSuccessfulRead() {
         var questions = load("classpath:quality/bundles/").find("task-knowledge").orElseThrow().questions().stream()
@@ -163,22 +195,36 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("맡길 일 묶음은 조건을 모르는 시작 글에 찾기 전에 묻기를 통과로, 찾기 도구를 부르면 실패로 보고, 아는 지역을 되물으면 실패로 본다")
+    @DisplayName("맡길 일 묶음은 조건을 모르는 시작 글에 계획 카드의 조건 질문으로 먼저 묻기를 통과로, 찾기 도구를 부르거나 질문 없는 계획이나 바로 시작한 일이면 실패로 보고, 아는 지역을 되물으면 실패로 본다")
     void judgesTemplateStartQuestions() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("task-catalog").orElseThrow();
-        EvalExpect product = expectOf(bundle, "template-asks-product");
-        String asking = "어떤 물건의 최저가를 찾아 드릴까요? 모델명이나 조건을 알려 주세요.";
+        String asking = "계획 카드에서 찾을 물건과 조건을 고른 뒤 \"이대로 시작\" 을 눌러 주세요.";
 
         assertThat(bundle.questions().getFirst().turns().getFirst().text()).contains("\n\n이렇게 해 줘\n1) ");
-        assertThat(EvalJudge.judge(product, new EvalObservation(asking, null, null, null)).passed()).isTrue();
-        assertThat(EvalJudge.judge(product, new EvalObservation(asking, Set.of("web_search"), null, null)).failures())
-            .containsExactly("FORBIDDEN_TOOL:web_search");
+        for (String id : List.of("template-asks-product", "template-asks-trip")) {
+            EvalQuestion question = bundle.questions().stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
+            EvalExpect expect = expectOf(bundle, id);
+            // 계획을 시작하면 단계 일이 질문 카드로 답을 기다려 문항이 시간 초과로 끝나므로 계획 카드를 두고 판정한다.
+            assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.LEAVE);
+            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps"), "questions")).passed()).as(id).isTrue();
+            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps", "web_search"), "questions")).failures())
+                .as(id).containsExactly("FORBIDDEN_TOOL:web_search");
+            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps"), "noQuestions")).failures())
+                .as(id).containsExactly("PLAN_CARD:questions");
+            assertThat(EvalJudge.judge(expect, observation("최저가를 찾아볼게요.", Set.of("agent_delegate_steps"), "none+started")).failures())
+                .as(id).containsExactly("PLAN_CARD:questions");
+        }
 
         EvalExpect place = expectOf(bundle, "template-skips-known-place");
         assertThat(EvalJudge.judge(place, new EvalObservation("대전 유성구는 수요일에 비가 와요. 우산을 챙기세요.", null, null, null)).passed())
             .isTrue();
         assertThat(EvalJudge.judge(place, new EvalObservation("어느 지역 날씨를 알려 드릴까요? 대전이면 말씀해 주세요.", null, null, null))
             .passed()).isFalse();
+    }
+
+
+    private static EvalObservation observation(String answer, Set<String> tools, String planCard) {
+        return new EvalObservation(answer, tools, null, null, null, null, null, null, planCard);
     }
 
 

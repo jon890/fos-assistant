@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -20,6 +21,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
@@ -38,6 +40,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -152,6 +155,59 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(filled).isEmpty();
         verify(saved, times(2)).open(eq(OWNER), eq("naver.com"), anySet());
+    }
+
+
+    @Test
+    @DisplayName("비서의 다시 로그인이 아이디를 넣은 뒤 사람이 가져가면 비밀번호를 넣지 않고 멈춘다")
+    void stopsWhenTakenBetweenSteps() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 5), screen(true, JudgeStage.CODE, null, null));
+        AtomicBoolean taken = new AtomicBoolean();
+        entry.taken = taken::get;
+        doAnswer(call -> {
+            LoginValues values = call.getArgument(1);
+            values.fields().stream().sorted().forEach(field -> filled.add(field));
+            // 아이디를 제출하고 다음 화면을 보는 동안 사람이 「직접 할게요」 로 가져갔다
+            taken.set(true);
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        fill.fillAll(entry, 11L);
+
+        assertThat(filled).containsExactly("username");
+    }
+
+
+    @Test
+    @DisplayName("비서의 다시 로그인이 끝났어도 그사이 사람이 가져갔으면 작업 탭을 되돌리지 않는다")
+    void takenAfterDoneSkipsResume() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 5));
+        doAnswer(call -> {
+            entry.taken = () -> true;
+            return Optional.of(new Judged(LoginStep.DONE, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver, never()).resumeWork(anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 판단이 제공자의 동의 화면이면 CONSENT, 계정 고르기 화면이면 ACCOUNT 로 끝나 다른 방식으로 넘어가지 않고 카드가 묻는다")
+    void consentAndAccountStop() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CONSENT, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.CONSENT);
+
+        screens.clear();
+        LoginEntry fresh = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
+        fresh.tab = tab;
+        fresh.site = "naver.com";
+        fresh.judgeOrigin = 11L;
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.ACCOUNT, null, null));
+
+        assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.ACCOUNT);
     }
 
 
