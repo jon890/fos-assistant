@@ -24,9 +24,9 @@ public record ConnectorFinancialProperties(
     @DefaultValue List<String> allowedAccounts,
     @DefaultValue("") String digestKeyFile) {
 
-
     private static final String ACCOUNT = "[0-9]{1,19}";
     private static final String EMAIL = "[^\\s:@]+@[^\\s:@]+";
+
 
     /**
      * 형식이 틀린 허용 목록 항목과 두 번 나온 계좌는 기동을 멈춘다.
