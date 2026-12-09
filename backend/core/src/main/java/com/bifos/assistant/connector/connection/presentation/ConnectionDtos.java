@@ -37,7 +37,7 @@ import com.bifos.assistant.shared.contract.connectors.ConnectorLinkKind;
 import com.bifos.assistant.shared.contract.connectors.ConnectorOAuthSummaryView;
 import com.bifos.assistant.shared.contract.connectors.ConnectorReleaseTier;
 import com.bifos.assistant.shared.contract.connectors.ConnectorToolApproval;
-import com.bifos.assistant.shared.contract.connectors.ConnectorToolRisk;
+import com.bifos.assistant.shared.contract.common.ConnectorToolRisk;
 import com.bifos.assistant.shared.contract.connectors.ConnectorToolView;
 import com.bifos.assistant.shared.contract.connectors.ConnectorView;
 import com.bifos.assistant.shared.contract.connectors.DetachedAgentResponse;

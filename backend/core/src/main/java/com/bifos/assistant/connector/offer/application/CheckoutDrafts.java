@@ -19,24 +19,24 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.FinalPurchaseGate;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
 import com.bifos.assistant.connector.offer.application.dto.PurchasePaymentAttempt;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.contract.common.PurchaseApprovalView;
+import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -275,7 +275,7 @@ class CheckoutDrafts {
                 throw unavailable();
             }
             var sheet = draft.sheet();
-            PointsMode mode = pointsMode == null ? sheet.defaultPointsMode() : PointsMode.valueOf(pointsMode);
+            PurchasePointsMode mode = pointsMode == null ? sheet.defaultPointsMode() : PurchasePointsMode.valueOf(pointsMode);
             try {
                 var changed = sheet.defaults(mode, cardId == null ? sheet.defaultCardId() : cardId);
                 if (!changed.equals(sheet)) {

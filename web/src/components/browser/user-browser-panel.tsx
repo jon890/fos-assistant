@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,8 +12,9 @@ import { BrowserScreen } from "@/components/browser/browser-screen";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import {
   browserAction,
+  browserCanStart,
+  browserFailureNote,
   browserStatusView,
-  failedToStop,
   fetchBrowser,
   type BrowserAction,
   type BrowserView,
@@ -21,6 +22,14 @@ import {
 
 /** 켜거나 끄는 동안 상태를 다시 읽는 간격이다. */
 const POLL_MS = 2_000;
+
+/**
+ * 상태 변경 요청을 이 시간 안에 받지 못하면 진행 중 표시를 푼다.
+ * 서버 켜기 제한(30초)보다 길게 잡아, 느린 켜기는 끊지 않고 응답이 없는 요청만 푼다.
+ */
+const ACTION_WAIT_MS = 60_000;
+
+const BUSY_TEXT = "이미 처리 중이에요. 잠시만 기다려 주세요.";
 
 const LOADING_TEXT: Record<BrowserAction, string> = {
   create: "만드는 중…",
@@ -71,6 +80,7 @@ export function UserBrowserPanel({ startUrl }: { startUrl: string | null }) {
   const [view, setView] = useState<BrowserView | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState<BrowserAction | null>(null);
+  const pendingRef = useRef<BrowserAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [screen, setScreen] = useState(false);
@@ -102,18 +112,30 @@ export function UserBrowserPanel({ startUrl }: { startUrl: string | null }) {
   }, [moving, view]);
 
   async function run(action: BrowserAction) {
-    if (pending !== null) return;
+    // 비활성 단추는 누름이 핸들러에 닿지 않아 요청도 오류도 없다. 진행 중에도 누름을 받고, 이미 보낸 요청은 다시 보내지 않는다.
+    if (pendingRef.current !== null) {
+      setError(BUSY_TEXT);
+      return;
+    }
+    pendingRef.current = action;
     setPending(action);
     setError(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), ACTION_WAIT_MS);
+    let failure: string | null = null;
     try {
-      const response = await browserAction(action);
-      if (!response.ok) setError(await describeFailure(response));
+      const response = await browserAction(action, controller.signal);
+      if (!response.ok) failure = await describeFailure(response);
     } catch {
-      setError("요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.");
+      failure = "요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.";
+    } finally {
+      window.clearTimeout(timer);
+      apply(await readView());
+      pendingRef.current = null;
+      setPending(null);
+      setConfirming(false);
+      setError(failure);
     }
-    apply(await readView());
-    setPending(null);
-    setConfirming(false);
   }
 
   if (view === null || !view.enabled)
@@ -123,6 +145,8 @@ export function UserBrowserPanel({ startUrl }: { startUrl: string | null }) {
     });
 
   const minutes = Math.max(1, Math.round((view.idleTimeoutSeconds ?? 0) / 60));
+  const failureNote =
+    status === undefined ? null : browserFailureNote(status, view.lastError);
 
   return (
     <div className="space-y-4">
@@ -159,25 +183,19 @@ export function UserBrowserPanel({ startUrl }: { startUrl: string | null }) {
               {browserStatusView(status, view.lastError).label}
             </Badge>
           </div>
-          {status === "FAILED" ? (
-            <p className="text-sm text-muted-foreground">
-              {failedToStop(status, view.lastError)
-                ? "잠시 뒤 다시 꺼 주세요."
-                : "잠시 뒤 다시 켜 주세요."}
-            </p>
+          {failureNote ? (
+            <p className="text-sm text-muted-foreground">{failureNote}</p>
           ) : null}
           <p className="text-sm text-muted-foreground">
             쓰지 않으면 {minutes}분 뒤 저절로 꺼져요.
           </p>
           <div className="flex flex-wrap gap-2">
-            {status === "STOPPED" || status === "FAILED" ? (
+            {browserCanStart(status) ? (
               <Button
-                disabled={pending !== null}
+                aria-busy={pending === "start" || undefined}
                 onClick={() => void run("start")}
-                loading={pending === "start"}
-                loadingText={LOADING_TEXT.start}
               >
-                켜기
+                {pending === "start" ? LOADING_TEXT.start : "켜기"}
               </Button>
             ) : null}
             {!screen && (status === "RUNNING" || status === "STOPPED") ? (

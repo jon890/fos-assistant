@@ -198,7 +198,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `WRITE` | 되돌릴 수 있는 쓰기 | `required` | `required` |
 | `DESTRUCTIVE` | 되돌리기 어려운 쓰기 | `always` | `always` |
 | `FINANCIAL` | 돈이 움직인다 | `always` | `always` |
-| `PURCHASE` | 결제 직전까지 가는 구매 단계다. 결제는 사람이 한다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)) | `always` | `always` |
+| `PURCHASE` | 결제 직전까지 가는 구매 단계다. 최종 결제 승인이 꺼진 동안(기본값)은 사람이 결제하고, 켜져 있으면 최종 결제 조건 카드에서 승인한 뒤 보호된 결제 실행기가 결제 단추를 한 번 누른다([ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)). 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작하는 규칙은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다 | `always` | `always` |
 
 | `approval` | 뜻 |
 | --- | --- |
@@ -909,7 +909,8 @@ RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이�
 | RF-20 | 모델 공급자로 | 허용 | `WRAPPED_CONTEXT` | 없다. 대화에 쓰인 글은 요청의 일부다([`privacy.md`](../../../privacy.md)) | 해당 없음 |
 | RF-21 | 그 밖의 주인 등급 도구로 (`vision`) | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. `vision_analyze`는 모델이 준 HTTP(S) 주소를 Hermes에서 내려받는다. 주소 안전성과 사이트 정책 검사는 READ 본문 반출을 판정하지 않으므로 RF-09와 같은 길이다 | Hermes v0.21.5 소스 확인(2026-10-08). 아래 근거를 본다 |
 | RF-22 | 그 밖의 관리자 등급 도구로 (`tts`, `image_gen`, `video_gen`, `discord`, `homeassistant`, `spotify`, `computer_use`, `cronjob`, `session_search`) | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 관리자가 켠다. `cronjob` 은 글을 Hermes 예약 작업에 오래 남기고 그 작업은 local 로 돈다(RC-02) | 해당 없음 |
-| RF-23 | "내 파일" 의 글(`file_space_read` 결과)이 읽은 실행의 셸, `web`, `browser` 로. 비서 본인, 비서가 일을 맡긴 에이전트, 사람이 없는 예약 작업과 먼저 살펴보기가 모두 같다 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 읽기는 요청자 혼자 쓰는 에이전트에서만 되고 글은 바깥 글로 감싼다. 그 뒤의 흐름은 RF-08, RF-09, RF-10 과 같다. 맡은 에이전트와 사람이 없는 실행의 읽기를 막지 않고 감수한다([ADR-20261209 / delegated-file-read](../../../../backend/docs/adr/ADR-20261209-delegated-file-read.md)). 도구는 아직 구현하지 않았다 | RF-08, RF-09 의 `test_shell_web_and_browser_calls_are_not_inspected` 가 본다. 판정이 출처를 보지 않는다 |
+| RF-23 | "내 파일" 의 글(`file_space_read` 결과)이 읽은 실행의 셸, `web`, `browser` 로. 비서 본인, 비서가 일을 맡긴 에이전트, 사람이 없는 예약 작업과 먼저 살펴보기가 모두 같다 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 읽기는 요청자 혼자 쓰는 에이전트에서만 되고 글은 바깥 글로 감싼다. 그 뒤의 흐름은 RF-08, RF-09, RF-10 과 같다. 맡은 에이전트와 사람이 없는 실행의 읽기를 막지 않고 감수한다([ADR-20261209 / delegated-file-read](../../../../backend/docs/adr/ADR-20261209-delegated-file-read.md)). 도구 판정은 `McpFileSpaceRead` 가 갖고 `McpFileSpaceReadToolTest` 가 본다 | RF-08, RF-09 의 `test_shell_web_and_browser_calls_are_not_inspected` 가 본다. 판정이 출처를 보지 않는다 |
+| RF-24 | 바깥 글을 읽은 대화의 사람 메시지 실행에서 `follow_up_done` 으로 | 사용자 승인 | `PER_CALL_APPROVAL` | Control Plane. 서버는 할 일을 바꾸지 않고 확인 카드 사건 한 줄만 남긴다. 할 일을 끝내는 것은 사람이 카드에서 누른 할 일 끝냄 요청뿐이다. 범위는 RF-14 와 같다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기", 2026-12-10) | `McpFollowUpDirectToolTest` 의 `confirmsInsteadOfFinishingAfterOutsideText` |
 
 RF-21의 근거는 Hermes v0.21.5(태그 `v2026.9.24`)의 소스다.
 [`vision_tools.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/vision_tools.py)의 `_handle_vision_analyze`가 `image_url`을 넘기면 [`image_source.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/image_source.py)의 `resolve_image_source`가 HTTP(S) 입력을 주소 검사 뒤 HTTP GET으로 내려받는다.

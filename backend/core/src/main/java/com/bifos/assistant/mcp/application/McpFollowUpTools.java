@@ -5,8 +5,10 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
+import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
+import com.bifos.assistant.followup.application.dto.FollowUpMatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -44,6 +46,13 @@ public class McpFollowUpTools {
     static final String WORK_TREE_KEY = "follow-up:";
     static final String NOT_DIRECTED = "이 실행은 할 일을 끝내지 못한다. 바꾸지 않았다. 끝냈다고 말하지 않고, 사용자에게 끝났는지 묻고 /now 에서 끝낼 수 있다고 안내한다.";
     static final String UNAVAILABLE = "할 일을 지금 다루지 못했다. 했다고 말하지 않고, 잠시 뒤 다시 부탁하거나 /now 화면에서 하라고 안내한다.";
+    /** 끝났는지 물을 때 읽는 길이다. 카드 결과와 도구 설명에만 둔다(follow-up-confirm-card 설계 DECISION7). */
+    static final String CHECK_FINISHED = "카드를 띄운 할 일이 끝났는지 물으면 work_tree_list 를 column finished, query 에 그 title 로 불러 "
+        + "완료 열에서 보고, 결과의 state 로 끝남과 그만둠을 구분해 답한다.";
+    static final String CONFIRM = "끝내지 않았다. 이 대화는 바깥 글을 읽어 할 일을 바로 끝내지 못하고, 답 아래에 이 할 일의 확인 카드를 띄웠다. "
+        + "끝냈다고 말하지 않고, 답 아래 카드에서 「끝냄」 을 눌러 달라고 안내한다. " + CHECK_FINISHED;
+    static final String CONFIRM_EXISTS = "끝내지 않았고 새 카드도 만들지 않았다. 이 대화에 이 할 일의 누르지 않은 확인 카드가 이미 있다. "
+        + "끝냈다고 말하지 않고, 앞의 카드에서 「끝냄」 을 눌러 달라고 안내한다. " + CHECK_FINISHED;
     /**
      * 할 일을 바로 바꾸는 판정이 바깥 글을 읽지 않는다고 보는 도구다. 기억의 바로 저장 판정이 쓰는 목록에 할 일 목록과 끝내기를 더한다.
      * 더하지 않으면 목록을 읽은 대화가 바깥 글을 읽은 대화가 되어 「그거 끝냈어」 를 끝내지 못한다. 기억의 판정은 넓히지 않는다
@@ -55,6 +64,7 @@ public class McpFollowUpTools {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final DateTimeFormatter DUE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private final FollowUpAgentRequests requests;
+    private final FollowUpConfirmCards confirmCards;
     private final FollowUpService followUps;
     private final TurnQuestions turnQuestions;
     private final McpCaptureJudge captureJudge;
@@ -76,21 +86,38 @@ public class McpFollowUpTools {
      * 전체를 본다. 날이 바뀌면 앞 session 의 요약이 새 session 의 입력에 붙기 때문이다(follow-up-confirm-card 스펙 DECISION16).
      */
     boolean userDirected(McpCaller caller) {
+        return runOf(caller) == Run.DIRECT;
+    }
+
+
+    /**
+     * 끝내기 도구가 이 실행에서 무엇을 하는가(follow-up-confirm-card 설계의 「실행 나누기」). {@link #userDirected} 가 참이면 바로 바꾸고,
+     * 그 밖에 사람의 질문이 있는 루트 실행이 바깥 글을 읽은 대화(점검 대화가 아님)에서 돌면 할 일을 바꾸지 않고 확인 카드를 만든다. 나머지는
+     * 바꾸지 않는다.
+     */
+    private Run runOf(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
         if (origin.parentExecutionId() != null || origin.conversationId() == null || checkGuard.isCheckTree(origin)) {
-            return false;
+            return Run.NONE;
         }
+        Long conversationId = origin.conversationId();
         if (turnQuestions.questionOf(origin.id(), caller.user().id()).isPresent()) {
-            Long conversationId = origin.conversationId();
-            return !captureJudge.externalRead(conversationId, turnQuestions.followUpReadSince(conversationId).orElse(null), INTERNAL_TOOLS);
+            if (!captureJudge.externalRead(conversationId, turnQuestions.followUpReadSince(conversationId).orElse(null), INTERNAL_TOOLS)) {
+                return Run.DIRECT;
+            }
+            return outsideCheck(conversationId) ? Run.CONFIRM : Run.NONE;
         }
         // 사람의 질문이 없는 루트 실행 가운데 사람이 없는 실행으로 적힌 것이 예약 작업의 발화와 그 결과를 전하는 turn 이다.
         // 살펴보기의 결과를 전하는 turn 도 같은 표시라 점검 대화는 뺀다.
-        return executions.countUnattendedIn(List.of(origin.id())) > 0
-            && conversations.findById(origin.conversationId())
-                .map(Conversation::purpose)
-                .filter(purpose -> !purpose.isCheck())
-                .isPresent();
+        return executions.countUnattendedIn(List.of(origin.id())) > 0 && outsideCheck(conversationId) ? Run.DIRECT : Run.NONE;
+    }
+
+
+    private boolean outsideCheck(Long conversationId) {
+        return conversations.findById(conversationId)
+            .map(Conversation::purpose)
+            .filter(purpose -> !purpose.isCheck())
+            .isPresent();
     }
 
 
@@ -120,29 +147,85 @@ public class McpFollowUpTools {
     /** @param ref {@code follow_up_list} 의 id, 작업 보드 구역의 key({@code follow-up:<id>}), 제목 */
     public Map<String, Object> done(McpCaller caller, String ref) {
         try {
-            if (!userDirected(caller)) {
-                return failed("not_directed", NOT_DIRECTED, List.of());
-            }
-            FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
-            return switch (finished.status()) {
-                case DONE -> {
-                    Map<String, Object> body = new LinkedHashMap<>();
-                    body.put("status", "done");
-                    body.put("message", "할 일을 끝냈다. 화면에는 끝낸 할 일을 되돌리는 단추가 없다. 사용자가 잘못 끝냈다고 하면 "
-                        + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.");
-                    body.put("follow_up", item(finished.matches().getFirst()));
-                    body.put("link", "/now");
-                    yield McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(body)));
-                }
-                case AMBIGUOUS -> failed("ambiguous", "맞는 할 일이 여럿이라 바꾸지 않았다. 어느 것인지 사용자에게 되묻고 그 id 로 다시 부른다.",
-                    finished.matches());
-                case NOT_FOUND -> failed("not_found",
-                    "챙기는 할 일 가운데 그런 것이 없다. follow_up_list 로 확인한다. 아직 받아들이지 않은 제안은 /now 에서 받아들인 뒤 끝낸다.",
-                    List.of());
+            return switch (runOf(caller)) {
+                case DIRECT -> finish(caller, ref);
+                case CONFIRM -> confirm(caller, ref);
+                case NONE -> failed("not_directed", NOT_DIRECTED, List.of());
             };
         } catch (RuntimeException ex) {
             return unavailable(caller, ex);
         }
+    }
+
+
+    private Map<String, Object> finish(McpCaller caller, String ref) {
+        FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
+        return switch (finished.status()) {
+            case DONE -> {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("status", "done");
+                body.put("message", "할 일을 끝냈다. 화면에는 끝낸 할 일을 되돌리는 단추가 없다. 사용자가 잘못 끝냈다고 하면 "
+                    + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.");
+                body.put("follow_up", item(finished.matches().getFirst()));
+                body.put("link", "/now");
+                yield McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(body)));
+            }
+            case AMBIGUOUS -> ambiguous(finished.matches());
+            case NOT_ACCEPTED -> notAccepted();
+            case NOT_FOUND -> notFound();
+        };
+    }
+
+
+    /**
+     * 바깥 글을 읽은 대화의 사람 메시지 실행이다. 할 일은 바꾸지 않고 그 답 아래에 확인 카드를 남긴다. 할 일을 끝내는 것은 사람이 카드에서 누른
+     * 요청뿐이다(follow-up-confirm-card 설계의 「도구 결과」).
+     */
+    private Map<String, Object> confirm(McpCaller caller, String ref) {
+        FollowUpMatch found = requests.locate(caller.user(), withoutWorkTreeKey(ref));
+        return switch (found.status()) {
+            case ONE -> {
+                FollowUpSnapshot target = found.matches().getFirst();
+                AgentExecution origin = caller.originExecution();
+                yield switch (confirmCards.show(caller.user(), origin.conversationId(), origin.id(), target.publicId())) {
+                    case SHOWN -> confirmed("confirm", CONFIRM, target);
+                    case EXISTS -> confirmed("confirm_exists", CONFIRM_EXISTS, target);
+                    case TOO_MANY -> failed("too_many",
+                        "이 답의 확인 카드가 상한에 닿아 이 할 일은 카드를 만들지 않았고 끝내지도 않았다. 끝냈다고 말하지 않고, 카드가 없는 할 일은 "
+                            + "다시 말해 달라고 안내한다.",
+                        List.of());
+                    case NOT_OPEN -> notFound();
+                };
+            }
+            case AMBIGUOUS -> ambiguous(found.matches());
+            case NOT_ACCEPTED -> notAccepted();
+            case NOT_FOUND -> notFound();
+        };
+    }
+
+
+    private Map<String, Object> confirmed(String status, String message, FollowUpSnapshot target) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", status);
+        body.put("message", message);
+        body.put("follow_up", item(target));
+        return McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(body)));
+    }
+
+
+    private Map<String, Object> ambiguous(List<FollowUpSnapshot> candidates) {
+        return failed("ambiguous", "맞는 할 일이 여럿이라 바꾸지 않았다. 어느 것인지 사용자에게 되묻고 그 id 로 다시 부른다.", candidates);
+    }
+
+
+    private Map<String, Object> notAccepted() {
+        return failed("not_accepted",
+            "아직 받아들이지 않은 할 일 제안이라 바꾸지 않았다. 끝냈다고 말하지 않고, 대화의 제안 카드에서 먼저 받아들여 달라고 안내한다.", List.of());
+    }
+
+
+    private Map<String, Object> notFound() {
+        return failed("not_found", "챙기는 할 일 가운데 그런 것이 없다. follow_up_list 로 확인한다.", List.of());
     }
 
 
@@ -161,10 +244,14 @@ public class McpFollowUpTools {
                     + "그 구역에 있는 할 일을 묻거나 끝낼 때와 방금 follow_up_propose 로 남긴 것을 확인할 때는 부르지 않는다. 받아들이지 않은 제안은 나오지 않는다.",
                 Map.of(), List.of()),
             definition(DONE,
-                "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 바로 끝낸다. 사용자가 끝냈다고 하지 않았는데 "
-                    + "스스로 판단해 부르지 않는다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
-                    + "후보만 돌려주고 바꾸지 않으므로 사용자에게 어느 것인지 되묻는다. 끝낸 뒤 답에 무엇을 끝냈는지 적고 /now 링크를 붙인다. "
+                "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. 사용자가 끝냈다고 하지 않았는데 "
+                    + "스스로 판단해 부르지 않는다. 여러 할 일을 끝내 달라고 하면 할 일마다 부른다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
+                    + "후보만 돌려주고 바꾸지 않으므로 사용자에게 어느 것인지 되묻는다. "
+                    + "status done 이면 끝낸 것이다. 답에 무엇을 끝냈는지 적고 /now 링크를 붙인다. "
                     + "끝낸 할 일은 화면에서 되돌리지 못한다. 잘못 끝냈다고 하면 결과의 제목과 기한으로 다시 적는다. "
+                    + "바깥 글(웹, 메일)을 읽은 대화에서는 끝내지 않고 status confirm 이나 confirm_exists 로 답 아래에 확인 카드를 띄운다. "
+                    + "그때는 끝냈다고 말하지 않고 카드에서 「끝냄」 을 눌러 달라고 안내한다. "
+                    + CHECK_FINISHED + " "
                     + "isError 면 끝내지 못한 것이다. 끝냈다고 말하지 않고 message 대로 한다.",
                 Map.of("follow_up", Map.of("type", "string", "minLength", 1)), List.of("follow_up")));
     }
@@ -218,5 +305,16 @@ public class McpFollowUpTools {
         schema.put("properties", properties);
         schema.put("required", required);
         return Map.of("name", name, "description", description, "inputSchema", schema);
+    }
+
+
+    /** 끝내기 도구가 실행마다 하는 일이다. */
+    private enum Run {
+        /** 바로 끝낸다. */
+        DIRECT,
+        /** 할 일을 바꾸지 않고 확인 카드를 만든다. */
+        CONFIRM,
+        /** 바꾸지 않는다. */
+        NONE
     }
 }

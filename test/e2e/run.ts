@@ -59,6 +59,7 @@ import { artifactScenario } from "./scenarios/artifact.ts";
 import { AGENT_TOOLS_PROFILE, agentToolsScenario } from "./scenarios/agent-tools.ts";
 import { MCP_PRINCIPAL_PROFILE, mcpPrincipalScenario } from "./scenarios/mcp-principal.ts";
 import { FOLLOW_UP_MCP_PROFILE, followUpMcpScenario } from "./scenarios/follow-up-mcp.ts";
+import { FILE_SPACE_READ_PROFILE, fileSpaceReadMcpScenario } from "./scenarios/file-space-read-mcp.ts";
 import { MEMORY_REMEMBER_MCP_PROFILE, memoryRememberMcpScenario } from "./scenarios/memory-remember-mcp.ts";
 import { agentLifecycleScenario } from "./scenarios/agent-lifecycle.ts";
 import { NATIVE_DELEGATION_PROFILE, nativeDelegationScenario } from "./scenarios/native-delegation-mcp.ts";
@@ -130,6 +131,7 @@ const SCENARIOS: readonly Scenario[] = [
   artifactScenario,
   mcpPrincipalScenario,
   followUpMcpScenario,
+  fileSpaceReadMcpScenario,
   memoryRememberMcpScenario,
   nativeDelegationScenario,
   mediaObservationMcpScenario,
@@ -255,7 +257,7 @@ async function makeSkillRoot(work: string): Promise<string> {
 async function writeProfileKeys(work: string): Promise<string> {
   const keyDir = join(work, "keys");
   await mkdir(keyDir, { recursive: true });
-  for (const profileName of [DAD_BINDING.profileName, AGENT_TOOLS_PROFILE, MCP_PRINCIPAL_PROFILE, FOLLOW_UP_MCP_PROFILE, MEMORY_REMEMBER_MCP_PROFILE, NATIVE_DELEGATION_PROFILE, MEDIA_OBSERVATION_PROFILE, CONTENT_DRAFT_PROFILE, DELEGATION_PROFILE, CHAT_QUEUE_PROFILE]) {
+  for (const profileName of [DAD_BINDING.profileName, AGENT_TOOLS_PROFILE, MCP_PRINCIPAL_PROFILE, FOLLOW_UP_MCP_PROFILE, FILE_SPACE_READ_PROFILE, MEMORY_REMEMBER_MCP_PROFILE, NATIVE_DELEGATION_PROFILE, MEDIA_OBSERVATION_PROFILE, CONTENT_DRAFT_PROFILE, DELEGATION_PROFILE, CHAT_QUEUE_PROFILE]) {
     const keyFile = join(keyDir, profileName);
     await writeFile(keyFile, PROFILE_KEY);
     await chmod(keyFile, 0o600);
@@ -452,6 +454,7 @@ async function main(): Promise<void> {
       [AGENT_TOOLS_PROFILE]: PROFILE_KEY,
       [MCP_PRINCIPAL_PROFILE]: PROFILE_KEY,
       [FOLLOW_UP_MCP_PROFILE]: PROFILE_KEY,
+      [FILE_SPACE_READ_PROFILE]: PROFILE_KEY,
       [MEMORY_REMEMBER_MCP_PROFILE]: PROFILE_KEY,
       [NATIVE_DELEGATION_PROFILE]: PROFILE_KEY,
       [MEDIA_OBSERVATION_PROFILE]: PROFILE_KEY,
@@ -464,6 +467,7 @@ async function main(): Promise<void> {
       // 기본 toolset 에는 shell 과 file 이 있어 GROUP 에이전트로 등록되지 않는다. MCP 서버만 켠 profile 로 둔다.
       [MCP_PRINCIPAL_PROFILE]: ["fos-assistant"],
       [FOLLOW_UP_MCP_PROFILE]: ["fos-assistant"],
+      [FILE_SPACE_READ_PROFILE]: ["fos-assistant"],
       [MEMORY_REMEMBER_MCP_PROFILE]: ["fos-assistant"],
       [NATIVE_DELEGATION_PROFILE]: ["fos-assistant"],
       [MEDIA_OBSERVATION_PROFILE]: ["fos-assistant"],

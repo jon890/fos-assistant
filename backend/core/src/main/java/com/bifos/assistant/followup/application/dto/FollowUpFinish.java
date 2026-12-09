@@ -14,6 +14,8 @@ public record FollowUpFinish(Status status, List<FollowUpSnapshot> matches) {
         DONE,
         /** 여럿이 맞아 바꾸지 않았다. */
         AMBIGUOUS,
+        /** 챙기는 할 일은 맞는 것이 없고 받아들이지 않은 제안이 맞는다. 바꾸지 않았다. */
+        NOT_ACCEPTED,
         /** 챙기는 할 일 가운데 맞는 것이 없다. */
         NOT_FOUND
     }

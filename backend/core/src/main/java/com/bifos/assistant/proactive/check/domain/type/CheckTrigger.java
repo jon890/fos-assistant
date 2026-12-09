@@ -65,6 +65,15 @@ public enum CheckTrigger {
     }
 
 
+    /**
+     * 실행 입력에 "작업 폴더" 단락을 받는 계기인가. 하루 정리, 프로필 처음 나누기, 비서 제안은 파일 쓰기와 셸 계열 도구를 받지 않아 넣지 않는다
+     * (docs/features/agent/file-space-read/design.md 의 「"작업 폴더" 단락」).
+     */
+    public boolean readsWorkFolder() {
+        return this != MEMORY_ORGANIZE && this != PROFILE_SEED && this != TASK_SUGGEST;
+    }
+
+
     /** 사람이 지켜보지 않는 실행인가. 사용자 대화 한 자리를 남겨 두는 백그라운드 자리를 쓴다. */
     public boolean unattended() {
         return this != MANUAL;

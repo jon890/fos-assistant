@@ -580,6 +580,18 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("내 파일 읽기 도구를 시작한 대화의 기억은 근거가 질문에 있어도 바로 저장되고 바깥 글 표시가 붙는다")
+    void marksAfterFileSpaceRead() throws Exception {
+        // 내 파일의 글은 웹에서 읽어 만든 것일 수 있어 바깥 글로 본다(file-space-read 스펙 REQ5, DECISION7)
+        askedInThisTurn();
+        toolStarted("mcp__fos_assistant__file_space_read");
+
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
     @DisplayName("Hermes 도구 정의 검색과 설명은 표시를 붙이지 않고 중계 실행은 바깥 글 표시를 붙인다")
     void remembersAfterToolDiscoveryButProposesAfterRelay() throws Exception {
         askedInThisTurn();

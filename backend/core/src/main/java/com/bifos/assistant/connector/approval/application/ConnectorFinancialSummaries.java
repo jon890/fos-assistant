@@ -1,20 +1,23 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.approval.application.dto.PreparedActionDisplay;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.connector.financial.application.FinancialDigest;
-import com.bifos.assistant.connector.approval.application.dto.CheckoutActionSummary;
-import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary;
-import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary.Normalization;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.application.FinancialDigest;
 import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.contract.common.CheckoutActionSummary;
+import com.bifos.assistant.shared.contract.common.FinancialActionSummary;
+import com.bifos.assistant.shared.contract.common.Normalization;
+import com.bifos.assistant.shared.contract.common.Notice;
+import com.bifos.assistant.shared.contract.common.Option;
+import com.bifos.assistant.shared.contract.common.PreparedActionDisplay;
+import com.bifos.assistant.shared.contract.common.Row;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -115,38 +118,38 @@ public class ConnectorFinancialSummaries {
         try {
             var row = action.bodyErasedAt() == null ? contents.findById(action.id()).orElse(null) : null;
             if (row == null) {
-                return PreparedActionDisplay.unavailable();
+                return unavailablePreparedActionDisplay();
             }
             var snapshot = ConnectorExecutionSnapshot.open(action, row, cipher, digest);
             JsonNode display = JSON.readTree(snapshot.summaryJson()).get("display");
             if (display == null) {
-                return PreparedActionDisplay.unavailable();
+                return unavailablePreparedActionDisplay();
             }
             var manifest = manifests.computeIfAbsent(action.connectorId(),
                 connectorId -> ConnectorActionDetails.readManifest(catalog, connectorId)).orElseThrow();
             JsonNode stored = JSON.readTree(snapshot.scopeJson());
-            var scope = new LinkedHashMap<String, PreparedActionDisplay.Row>();
+            var scope = new LinkedHashMap<String, Row>();
             for (JsonNode field : manifest.executionGuard().path("scope_fields")) {
                 String arg = text(field, "arg");
                 String key = text(field, "field");
                 String label = manifest.fields().stream().filter(candidate -> candidate.key().equals(key))
                     .findFirst().orElseThrow().label();
                 if (label == null || label.isBlank() || !stored.has(arg)
-                    || scope.putIfAbsent(arg, new PreparedActionDisplay.Row(label, text(stored, arg))) != null) {
-                    return PreparedActionDisplay.unavailable();
+                    || scope.putIfAbsent(arg, new Row(label, text(stored, arg))) != null) {
+                    return unavailablePreparedActionDisplay();
                 }
             }
             if (!scope.keySet().equals(stored.propertyNames())) {
-                return PreparedActionDisplay.unavailable();
+                return unavailablePreparedActionDisplay();
             }
-            var rows = new ArrayList<PreparedActionDisplay.Row>();
-            display.get("rows").forEach(item -> rows.add(new PreparedActionDisplay.Row(text(item, "label"), text(item, "value"))));
-            var notices = new ArrayList<PreparedActionDisplay.Notice>();
-            display.get("notices").forEach(item -> notices.add(new PreparedActionDisplay.Notice(text(item, "tone"), text(item, "text"))));
+            var rows = new ArrayList<Row>();
+            display.get("rows").forEach(item -> rows.add(new Row(text(item, "label"), text(item, "value"))));
+            var notices = new ArrayList<Notice>();
+            display.get("notices").forEach(item -> notices.add(new Notice(text(item, "tone"), text(item, "text"))));
             return new PreparedActionDisplay(true, List.copyOf(scope.values()), text(display, "title"), rows, notices);
         } catch (RuntimeException ex) {
             log.warn("금융 승인 표시 블록을 열지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());
-            return PreparedActionDisplay.unavailable();
+            return unavailablePreparedActionDisplay();
         }
     }
 
@@ -155,21 +158,21 @@ public class ConnectorFinancialSummaries {
         try {
             var row = action.bodyErasedAt() == null ? contents.findById(action.id()).orElse(null) : null;
             if (row == null) {
-                return CheckoutActionSummary.unavailable();
+                return unavailableCheckoutActionSummary();
             }
             var snapshot = ConnectorExecutionSnapshot.open(action, row, cipher, digest);
             if (!ConnectorExecutionSnapshot.CHECKOUT.equals(snapshot.kind())) {
-                return CheckoutActionSummary.unavailable();
+                return unavailableCheckoutActionSummary();
             }
             JsonNode shown = JSON.readTree(snapshot.summaryJson());
-            var options = new ArrayList<CheckoutActionSummary.Option>();
-            shown.get("options").forEach(option -> options.add(new CheckoutActionSummary.Option(text(option, "name"), text(option, "value"))));
-            return new CheckoutActionSummary(true, text(shown, "title"), text(shown, "store"), options, shown.get("quantity").intValue(),
+            var options = new ArrayList<Option>();
+            shown.get("options").forEach(option -> options.add(new Option(text(option, "name"), text(option, "value"))));
+            return new CheckoutActionSummary(true, text(shown, "title"), text(shown, "store"), List.copyOf(options), shown.get("quantity").intValue(),
                 shown.get("itemAmountKrw").longValue(), shown.get("shippingFeeKrw").longValue(), shown.get("expectedTotalKrw").longValue(),
                 shown.get("regionalExtraFee").booleanValue(), text(shown, "url"));
         } catch (RuntimeException ex) {
             log.warn("주문서 카드 요약을 열지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());
-            return CheckoutActionSummary.unavailable();
+            return unavailableCheckoutActionSummary();
         }
     }
 
@@ -182,23 +185,23 @@ public class ConnectorFinancialSummaries {
 
     private FinancialActionSummary summary(ConnectorAction action) {
         if (action.bodyErasedAt() != null) {
-            return FinancialActionSummary.unavailable();
+            return unavailableFinancialActionSummary();
         }
         try {
             var row = contents.findById(action.id()).orElse(null);
             if (row == null) {
-                return FinancialActionSummary.unavailable();
+                return unavailableFinancialActionSummary();
             }
             var snapshot = ConnectorExecutionSnapshot.open(action, row, cipher, digest);
             JsonNode scope = JSON.readTree(snapshot.scopeJson());
             if (!ConnectorExecutionSnapshot.ORDER.equals(snapshot.kind()) || !scope.isObject() || scope.size() != 1) {
-                return FinancialActionSummary.unavailable();
+                return unavailableFinancialActionSummary();
             }
             JsonNode shown = JSON.readTree(snapshot.summaryJson());
             for (JsonNode notice : shown.path("display").path("notices")) {
                 // 옛 카드에는 동의 경고를 그릴 자리가 없다.
                 if (notice.has("consent")) {
-                    return FinancialActionSummary.unavailable();
+                    return unavailableFinancialActionSummary();
                 }
             }
             var changes = new ArrayList<Normalization>();
@@ -209,11 +212,11 @@ public class ConnectorFinancialSummaries {
             return new FinancialActionSummary(true, scope.properties().iterator().next().getValue().stringValue(),
                 text(shown, "operation"), text(shown, "symbol"), text(shown, "market"), currency,
                 text(shown, "side"), text(shown, "quantity"), text(shown, "orderAmount"), text(shown, "price"),
-                text(shown, "orderType"), text(shown, "timeInForce"), text(shown, "orderId"), changes);
+                text(shown, "orderType"), text(shown, "timeInForce"), text(shown, "orderId"), List.copyOf(changes));
         } catch (RuntimeException ex) {
             // 예외 메시지에는 원문이 섞일 수 있어 종류만 남긴다.
             log.warn("금융 승인 요약을 열지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());
-            return FinancialActionSummary.unavailable();
+            return unavailableFinancialActionSummary();
         }
     }
 
@@ -222,5 +225,20 @@ public class ConnectorFinancialSummaries {
     private static String text(JsonNode node, String name) {
         JsonNode value = node.get(name);
         return value == null || value.isNull() ? null : value.stringValue();
+    }
+
+
+    private static PreparedActionDisplay unavailablePreparedActionDisplay() {
+        return new PreparedActionDisplay(false, List.of(), null, List.of(), List.of());
+    }
+
+
+    private static CheckoutActionSummary unavailableCheckoutActionSummary() {
+        return new CheckoutActionSummary(false, null, null, List.of(), null, null, null, null, null, null);
+    }
+
+
+    private static FinancialActionSummary unavailableFinancialActionSummary() {
+        return new FinancialActionSummary(false, null, null, null, null, null, null, null, null, null, null, null, null, List.of());
     }
 }

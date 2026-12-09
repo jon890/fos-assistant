@@ -19,7 +19,7 @@
 | REQ9 | PR2. `task_delete` 는 지우지 않고 `connector_action` 에 Control Plane 승인 줄을 만든다(`ControlPlaneApprovals`, `connector.action`). 승인하면 port `ControlPlaneActionRunner` 를 `task` 가 구현해 지운다 |
 | REQ10 | PR2. 먼저 살펴보기에서 받는 조건은 `McpController` 가 정한다. 맡긴 실행의 대화는 origin 실행에서 정하고, 에이전트는 기본 비서다 |
 | REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`McpFollowUpTools.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
-| REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호나 제목. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다, 개정 2026-12-08)로 찾아 끝낸다. 바로 끝내는 조건은 REQ11 과 같은 판정이다 |
+| REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호나 제목. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다, 개정 2026-12-08)로 찾아 끝낸다. 바로 끝내는 조건은 REQ11 과 같은 판정이다. 바깥 글을 읽은 대화의 사람 메시지 실행은 끝내지 않고 확인 카드를 만든다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md), 개정 2026-12-10) |
 | REQ13 | PR3(2026-12-06 대체: 아래 "기억 지우기 승인 카드" 의 대체 줄). `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
 | REQ14 | PR3. 개념 목록의 기억 줄과 할 일 줄이 화면을 설명하고 새 도구를 가리킨다. 평가 세트에 직접 처리 문항을 더한다 |
 | REQ15 | PR4. 아래 「PR4 연결 붙이기 승인 카드」. `connector_attach` 는 붙이지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `ConnectorAttachRequests` 를 `connector.action` 이 구현하고, 승인하면 `ConnectorAttachRunner` 가 화면과 같은 `ConnectorBindingService.bind` 를 부른다 |
@@ -169,7 +169,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | --- | --- | --- |
 | `follow_up_propose` | `title`, `due_at`(선택), `waiting`(선택), `requested`(선택) | 할 일을 남긴다. `requested` 가 참이고 아래 「바로 바꾸는 실행」 이면 바로 챙기는 줄(`OPEN`)이고, 아니면 지금처럼 제안(`PROPOSED`)이다. 결과 글이 어느 쪽인지 알린다 |
 | `follow_up_list` | 없음 | 요청자가 챙기는 할 일(`OPEN`)마다 `id`, `title`, `due_at`, `waiting` 을 준다. 받아들이지 않은 제안은 주지 않는다 |
-| `follow_up_done` | `follow_up` | 챙기는 할 일 하나를 끝낸다. 결과에 끝낸 줄의 `title` 과 `due_at` 을 준다. 화면에는 끝낸 할 일을 되돌리는 동작이 없어, 잘못 끝냈다고 하면 에이전트가 그 값으로 다시 적는다(스펙 DECISION34) |
+| `follow_up_done` | `follow_up` | 챙기는 할 일 하나를 끝낸다. 결과에 끝낸 줄의 `title` 과 `due_at` 을 준다. 화면에는 끝낸 할 일을 되돌리는 동작이 없어, 잘못 끝냈다고 하면 에이전트가 그 값으로 다시 적는다(스펙 DECISION34). 바깥 글을 읽은 대화의 사람 메시지 실행에서는 끝내지 않고 답 아래 확인 카드를 만든다(`confirm`, `confirm_exists`, `too_many`). 결과 글과 상한은 [확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "도구 결과" 가 갖는다 |
 
 `requested` 는 모델이 「사용자가 이번 메시지에서, 또는 예약 작업의 지시문이 적어 두라고 시켰다」 고 알리는 값이다. 모델의 말만으로 바로 만들지 않고 실행의 출처가 함께 맞아야 한다. 스스로 판단한 후속 작업은 `requested` 없이 불러 제안으로 남긴다(스펙 DECISION5).
 
@@ -178,7 +178,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | origin 실행 | 판정 |
 | --- | --- |
 | 사람이 보낸 메시지의 루트 실행이고 그 대화가 바깥 글을 읽지 않았다 | 바로 바꾼다 |
-| 사람이 보낸 메시지의 루트 실행이지만 그 대화가 바깥 글을 읽었다 | 제안. 끝내기는 바꾸지 않는다 |
+| 사람이 보낸 메시지의 루트 실행이지만 그 대화가 바깥 글을 읽었다 | 제안. 끝내기는 할 일을 바꾸지 않고 확인 카드를 만든다(점검 대화는 바꾸지 않는다) |
 | 예약 작업의 발화로 도는 루트 실행(사람의 질문이 없고 사람이 없는 실행으로 적힌 루트, 점검 대화가 아님) | 바로 바꾼다. 바깥 글을 읽었어도 같다(스펙 DECISION31) |
 | 맡긴 실행, 먼저 살펴보기 트리, 점검 대화의 실행, 대화가 없는 실행, 그 밖의 실행 | 제안. 끝내기는 바꾸지 않는다 |
 
@@ -186,7 +186,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 바로 만드는 줄은 제안의 억제 규칙(거절한 제목, 대화의 제안 상한)을 쓰지 않는다. 같은 제목의 제안이 있으면 새로 만들지 않고 그 제안을 받아들이고, 이미 챙기는 줄이면 그대로 둔다. 한 실행이 바로 만드는 줄은 `FollowUpAgentRequests.MAX_DIRECT_PER_EXECUTION` 까지다. 건수 확인과 삽입은 사용자 줄을 잠가 차례로 하므로 나란히 불러도 넘지 않는다. 같은 제목의 제안은 잠가 읽은 뒤 받아들여, 그 사이 화면에서 커밋한 기한 변경이나 거절을 덮지 않는다. 바깥 글에 숨은 지시가 할 일을 끝없이 만들지 못하게 한다. 만든 실행은 제안처럼 `proposed_by_execution_id` 에 남긴다.
 
-`follow_up` 은 `follow_up_list` 의 `id` 나 제목이다. 번호가 맞으면 그 줄, 아니면 제목이 같은(공백과 대소문자 무시) 줄, 그것도 없으면 제목에 그 글이 든 줄이다. 열린 할 일은 사용자마다 제목이 하나뿐이라, 후보가 여럿인 경우는 제목의 일부가 여러 줄에 든 때다. 그때는 `status: ambiguous` 와 후보(`id`, `title`, `due_at`)만 돌려주고 바꾸지 않는다. 없거나 남의 줄이거나 아직 받아들이지 않은 제안이면 `not_found` 다(REQ17). 바로 바꾸는 실행이 아니면 `not_directed` 이고 사용자에게 끝났는지 물으라는 글이다(스펙 DECISION24).
+`follow_up` 은 `follow_up_list` 의 `id` 나 제목이다. 번호가 맞으면 그 줄, 아니면 제목이 같은(공백과 대소문자 무시) 줄, 그것도 없으면 제목에 그 글이 든 줄이다. 열린 할 일은 사용자마다 제목이 하나뿐이라, 후보가 여럿인 경우는 제목의 일부가 여러 줄에 든 때다. 그때는 `status: ambiguous` 와 후보(`id`, `title`, `due_at`)만 돌려주고 바꾸지 않는다. 없거나 남의 줄이면 `not_found` 이고, 챙기는 줄은 없는데 받아들이지 않은 제안이 맞으면 `not_accepted` 다(REQ17, 확인 카드 설계의 "도구 결과", 개정 2026-12-10). 바로 바꾸는 실행이 아니면 `not_directed` 이고 사용자에게 끝났는지 물으라는 글이다(스펙 DECISION24).
 
 할 일 제목은 모델이 쓴 글일 수 있어 목록과 후보를 바깥 글 표지로 감싼다. 세 도구의 인자와 결과는 실행 사건에 남기지 않는다(`HermesRunEventStream`).
 
