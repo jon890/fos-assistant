@@ -5166,7 +5166,7 @@ components:
           description: 다음 페이지가 없으면 null 이다
     HandoffView:
       type: object
-      required: [handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note]
+      required: [handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide, siteName]
       properties:
         handoffId:
           type: string
@@ -5209,6 +5209,15 @@ components:
         note:
           type: string
           nullable: true
+        guide:
+          type: string
+          nullable: true
+          maxLength: 40
+          description: 넘겨받은 화면의 한 줄에 보일 비서 글. 비서가 로그인 알림에 쓴 글을 줄바꿈과 서식 문자를 빈칸으로 바꾸고 40자로 자른 것이다. 카드 제목과 알림에는 쓰지 않는다. 없으면 null
+        siteName:
+          type: string
+          nullable: true
+          description: Control Plane 이 낸 넘기기의 사이트 이름(사이트 연결 인자나 남긴 탭의 지금 주소로 정한다). 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
     ConnectionCardView:
       type: object
       required: [connectorId, connectorTitle, status, saved, available, oauth, fields]

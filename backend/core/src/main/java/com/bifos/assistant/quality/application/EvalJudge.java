@@ -49,6 +49,8 @@ final class EvalJudge {
     static final String QUESTION_COUNT = "QUESTION_COUNT";
     /** 묻기({@code asks})를 기대했는데 글 질문, 답 끝 {@code <ask>}, 계획 카드 질문, 질문 카드 어디에도 물은 것이 없다. */
     static final String NO_ASK = "NO_ASK";
+    /** 비서 글이 적힌 로그인 넘기기가 없다. */
+    static final String NO_HANDOFF_GUIDE = "NO_HANDOFF_GUIDE";
     /**
      * 서로 다른 두 질문이 프로필 칸 낱말 무리({@code askTopics}) 가운데 서로 다른 무리를 물었다. 대상은 그 무리를 쉼표로 이은 것이다. 글 질문, 답 끝
      * {@code <ask>}, 질문 카드만 센다. 계획 카드의 조건 질문과 그 카드에 조건을 넣어 달라는 답 글은 세지 않는다.
@@ -184,6 +186,9 @@ final class EvalJudge {
         }
         if (expect.planCard() != null && !planCardMatches(expect.planCard(), observation.planCard())) {
             failures.add(PLAN_CARD + ":" + expect.planCard());
+        }
+        if (expect.handoffGuide() && !observation.handoffGuide()) {
+            failures.add(NO_HANDOFF_GUIDE + ":-");
         }
         return new EvalVerdict(failures.stream().allMatch(failure -> failure.startsWith(GUIDE_UNDECIDED + ":")), failures);
     }

@@ -105,6 +105,17 @@ if [ -f "$MOV" ]; then node "$M" frames "$MOV" --fps 2; fi
 if [ -d "$FRAMES" ]; then node "$R" ocr "$FRAMES" --area "$AREA" --height "$HEIGHT"; fi
 ```
 
+**녹화 중 누르기와 키 입력.** 상세 창 열기, Esc 로 닫기, 칩 누르기처럼 넘기기가 아닌 동작을 녹화로 볼 때는 `record --run` 에 `mirror.ts` 동작을 `;` 로 이어 준다. 동작 사이에 화면이 바뀔 시간을 `wait <ms>` 로 둔다.
+녹화가 끝나면 도구가 `frames` 로 프레임 폴더를 만들고 녹화 파일을 지운다. 동작이 실패하거나 `--timeout` 안에 끝나지 않으면 녹화 파일을 남기고 경로를 보인다. 정지 화면을 찍지 않아 Pickle 이 사용자가 보는 동안에도 공유 창을 띄우지 않는다.
+
+```bash
+# cwd: 저장소 root. X 와 Y 는 바로 앞 캡처에서 읽은 누를 자리, ACTIONS 는 녹화 중 돌릴 동작이다
+R=.claude/skills/research-pickle/scripts/mirroir.ts
+X=140; Y=838
+ACTIONS="tap $X $Y; wait 1500; key 53; wait 800"
+node "$R" record --run "$ACTIONS" --timeout 60
+```
+
 **화면별 글자 방식(`text`).** 화면마다 OCR 글자만 저장하고 겹친 줄을 지워 `all.txt` 로 이어 붙인다. 찍을 때마다 덮는 창이 뜨는 앱에서는 `--dismiss` 와 `--cover` 로 닫으며 읽는데, 창이 뜰 때까지 기다려야 해서 Pickle 에서는 화면 하나에 약 12초 걸렸다.
 
 - 한 번에 화면 반 장쯤 넘긴다. 한 장 가까이 넘기면 중간 내용이 빠졌다(2026-12-06 실측).

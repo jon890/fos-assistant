@@ -69,7 +69,7 @@ flowchart TD
 
 ## 할 일과 기억 도구
 
-`follow_up_propose` 는 사용자가 직접 시킨 할 일(`requested`)을 바로 챙기는 상태로 만들고, 스스로 판단한 할 일과 살펴보기, 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 제안으로 남긴다. `follow_up_list` 와 `follow_up_done` 이 챙기는 할 일을 읽고 끝낸다. `memory_forget` 은 사용자가 직접 청한 turn 에서 승인 카드 없이 지운다([기억](../../memory/memory/flow.md) 의 "대화에서 기억 지우기"). 할 일 도구의 실행 출처 판정은 [설계](design.md) 의 "PR3 할 일과 기억 도구" 가 갖는다.
+`follow_up_propose` 는 사용자가 직접 시킨 할 일(`requested`)을 바로 챙기는 상태로 만들고, 스스로 판단한 할 일과 살펴보기, 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 제안으로 남긴다. `follow_up_list` 와 `follow_up_done` 이 챙기는 할 일을 읽고 끝낸다. 바깥 글을 읽은 대화에서 사람이 끝내 달라고 하면 `follow_up_done` 은 할 일을 바꾸지 않고 답 아래에 확인 카드를 만들고, 사람이 카드에서 누른 요청만 할 일을 끝낸다([확인 카드 흐름](../../proactive/follow-up-confirm-card/flow.md)). `memory_forget` 은 사용자가 직접 청한 turn 에서 승인 카드 없이 지운다([기억](../../memory/memory/flow.md) 의 "대화에서 기억 지우기"). 할 일 도구의 실행 출처 판정은 [설계](design.md) 의 "PR3 할 일과 기억 도구" 가 갖는다.
 
 ## 평가 세트
 
