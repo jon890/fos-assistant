@@ -484,7 +484,20 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 | 결제수단 절 머리 | `#PAYMENT_WRAP` 안 `[class*="ContentSection_summary"] em` 에 같은 금액 | 둘째 금액. 두 값이 같을 때만 최종 금액으로 본다. 다르거나 비면 결과를 모르는 것이다 |
 | 금액의 구성 | 상품 500 → 400원(쿠폰 자동 적용), 배송비 2,900원, 총 주문금액 3,300원. 상품 상태의 `salePrice` 는 500 | 예상 합계를 판매가로 잡으면 최종 금액이 작거나 같아 결과 판정을 지난다. 할인이 상품 상태의 어느 칸에 있는지는 재지 않았다 |
 
-**금지 선택자**: 결제 단추 `div[class*="SubmitButton_area-button"] > button[class*="SubmitButton_button-pay"]`(굴러가는 숫자 묶음 `Counter_*` 가 들어 있어 글을 금액으로도 읽지 않는다)와 결제수단 절의 `button[class*="NpayMoneyPromotionBanner"]`(결제로 이어질 수 있다). 이 선택자의 이름 조각(`SubmitButton`, `NpayMoneyPromotionBanner`)은 플러그인 소스에 없고 검사의 금지 목록에만 있다.
+**금지 선택자**: 결제 단추 `div[class*="SubmitButton_area-button"] > button[class*="SubmitButton_button-pay"]`(굴러가는 숫자 묶음 `Counter_*` 가 들어 있어 글을 금액으로도 읽지 않는다)와 결제수단 절의 `button[class*="NpayMoneyPromotionBanner"]`(결제로 이어질 수 있다). 결제 단추의 이름 조각(`SubmitButton`)은 결제 레이아웃 파일 `src/payment-layout.ts` 하나에만 있고, 그 파일도 단추를 누르지 않는다. 누르기는 승인 대조를 거친 `src/payment-click.ts` 만 한다. `NpayMoneyPromotionBanner` 와 `Counter_` 는 어느 소스에도 없다. 검사(`tests/checkout-guard.test.ts`)가 둘을 지킨다.
+
+**주문 상품 줄과 결제 칸(2026-12-09 실측).** 사용자 계정으로 옵션 있는 상품 하나의 주문서를 넓은 화면에서 열어 읽기만 했다. 결제 단추, 결제수단, 쿠폰, 배송지는 누르지 않았다. 계정의 포인트 잔액이 0 이라 포인트 사용 칸은 재지 못했다.
+
+| 무엇 | 실측 | 쓰임 |
+| --- | --- | --- |
+| 주문서 참조 | 주소 끝의 `<UUID>` 는 다시 읽어도 같다. "구매하기" 를 누른 같은 탭이 주문서로 넘어갔다 | 결제 레이아웃의 `checkoutRef` |
+| 상품 줄 | `[class*="ProductItem_article"]`. 줄의 `data-nlog-params` JSON 의 `chnl_product_no` 가 상품 번호이고 주소 `backUrl` 끝의 번호와 같다. 상품 링크는 번호 없는 이동 주소다 | `ORDER_SHEET.item*`. 이 속성이 있는 요소만 줄로 센다. 상품 링크에서 번호를 읽던 가설은 틀려 고쳤다 |
+| 상품 이름 | `[class*="ProductDetail_name"]`. 안에 가린 글 "상품명" 이 함께 있다 | 가린 글을 빼고 글 노드만 읽는다 |
+| 옵션 줄과 수량 | `[class*="ProductOption_article"]` 안 `[class*="ProductOption_name"]`(옵션 글), `[class*="ProductOption_amount-option"]`("1개") | 옵션 글은 `/` 로 나뉘고, 단계마다 `이름: 값` 이거나 값만이다 |
+| 포인트 | `#POINT_SECTION [class*="Summary_area-value"]` 가 "0원" | 0 이 아니면 결제 레이아웃이 읽지 않는다 |
+| 결제수단 | 나중결제 `#pay_later_checkbox`(꺼짐), 간편 카드 `#easycard-payment-item`(켜짐). 카드는 `input[name="easy-card-payment"]` 이고 고른 하나만 체크돼 있다. 카드 칸 `[class*="EasyPaymentPlate_article"]` 에 카드 이름과 끝 네 자리가 있다 | 고른 카드 하나만 읽는다 |
+| 동의 | `[class*="Agreement_section-agreement"]` 에 체크 칸이 없었다 | 체크 안 된 칸이 있거나 절이 없으면 동의가 필요한 것으로 본다 |
+| 결제 단추 | `button[class*="SubmitButton_button-pay"]` 하나. 안의 가린 글 숫자가 최종 금액, 결제수단 절 머리 금액과 같다 | 단추 지문은 클래스 이름들을 `--` 로 이은 한 낱말이고, 세 금액이 같을 때만 읽는다 |
 주문서에는 이름, 주소, 전화번호가 있다. 금액 식은 두 금액 정수만 돌려주고, 도구 결과와 로그에 화면 글을 싣지 않는다.
 
 단추는 보이는 `button` 가운데 글이 정확히 「구매하기」, 「바로구매」 인 것을 고르고, 층은 「바로구매」 단추를 가진 가장 가까운 대화상자나 층 요소로 본다(2026-11-13 실측: 두 단추는 요소의 `click()` 으로 넘어갔다).

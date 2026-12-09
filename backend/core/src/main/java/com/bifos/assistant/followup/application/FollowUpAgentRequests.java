@@ -4,6 +4,7 @@ import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
+import com.bifos.assistant.followup.application.dto.FollowUpMatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.FollowUp;
@@ -126,17 +127,38 @@ public class FollowUpAgentRequests {
 
 
     /**
-     * 챙기는 할 일 하나를 끝낸다. {@code ref} 는 번호나 제목이다. 번호가 맞으면 그 줄, 아니면 제목이 같은 줄, 그것도 없으면 제목에 그 글이
-     * 든 줄이다. 여럿이 맞으면 바꾸지 않고 후보를 낸다. 남의 줄은 없는 것과 같다.
+     * 끝내 달라고 한 할 일을 찾는다. {@code ref} 는 번호나 제목이다. 번호가 맞으면 그 줄, 아니면 제목이 같은 줄, 그것도 없으면 제목에 그 글이
+     * 든 줄이다. 챙기는 줄에서 못 찾았을 때만 같은 규칙으로 받아들이지 않은 제안을 본다. 남의 줄은 없는 것과 같다.
      */
+    public FollowUpMatch locate(CurrentUser user, String ref) {
+        List<FollowUpSnapshot> rows = service.list(user);
+        List<FollowUpSnapshot> open = match(rows.stream().filter(row -> row.status() == FollowUpStatus.OPEN).toList(), ref);
+        if (open.size() == 1) {
+            return new FollowUpMatch(FollowUpMatch.Status.ONE, open);
+        }
+        if (!open.isEmpty()) {
+            return new FollowUpMatch(FollowUpMatch.Status.AMBIGUOUS, open);
+        }
+        List<FollowUpSnapshot> proposed = match(rows.stream().filter(row -> row.status() == FollowUpStatus.PROPOSED).toList(), ref);
+        return proposed.isEmpty()
+            ? new FollowUpMatch(FollowUpMatch.Status.NOT_FOUND, List.of())
+            : new FollowUpMatch(FollowUpMatch.Status.NOT_ACCEPTED, proposed);
+    }
+
+
+    /** 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 이고, 하나가 맞을 때만 끝낸다. 여럿이면 바꾸지 않고 후보를 낸다. */
     public FollowUpFinish finish(CurrentUser user, String ref) {
-        List<FollowUpSnapshot> matches = match(openOf(user), ref);
-        if (matches.size() != 1) {
-            return new FollowUpFinish(
-                matches.isEmpty() ? FollowUpFinish.Status.NOT_FOUND : FollowUpFinish.Status.AMBIGUOUS, matches);
+        FollowUpMatch found = locate(user, ref);
+        if (found.status() == FollowUpMatch.Status.AMBIGUOUS) {
+            return new FollowUpFinish(FollowUpFinish.Status.AMBIGUOUS, found.matches());
+        }
+        if (found.status() != FollowUpMatch.Status.ONE) {
+            return new FollowUpFinish(found.status() == FollowUpMatch.Status.NOT_ACCEPTED
+                ? FollowUpFinish.Status.NOT_ACCEPTED
+                : FollowUpFinish.Status.NOT_FOUND, List.of());
         }
         try {
-            return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, matches.getFirst().publicId())));
+            return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, found.matches().getFirst().publicId())));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;
