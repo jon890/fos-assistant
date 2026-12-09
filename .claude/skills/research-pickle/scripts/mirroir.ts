@@ -255,14 +255,32 @@ function mirrorInput(args: string[]): void {
   if (result.status !== 0) throw new Error(`mirror.ts ${args.join(" ")} 실패: ${result.stderr.trim().slice(0, 300)}`);
 }
 
-/** 프로세스 그룹에 남은 프로세스가 있는지 본다. */
-function groupAlive(pid: number): boolean {
+/**
+ * `ps -A -o pid=,pgid=,stat=` 출력에서 그 프로세스 그룹에 아직 도는 프로세스의 pid 를 꺼낸다.
+ * 끝났지만 회수되지 않은 좀비(상태 Z)는 입력을 보낼 수 없으므로 뺀다. 고아를 회수하지 않는 컨테이너에서는 좀비가 오래 남는다.
+ */
+export function liveGroupMembers(psOutput: string, pgid: number): number[] {
+  return psOutput
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .filter(([pid, group, stat]) => pid && Number(group) === pgid && stat && !stat.startsWith("Z"))
+    .map(([pid]) => Number(pid));
+}
+
+/** 프로세스 그룹 전체를 끈다. 이미 모두 끝났으면 아무 일도 하지 않는다. */
+function killGroup(pgid: number): void {
   try {
-    process.kill(-pid, 0);
-    return true;
+    process.kill(-pgid, "SIGKILL");
   } catch {
-    return false;
+    // 그룹이 이미 없다
   }
+}
+
+/** 프로세스 그룹에 아직 도는 프로세스가 있는지 본다. */
+function groupAlive(pgid: number): boolean {
+  const result = spawnSync("ps", ["-A", "-o", "pid=,pgid=,stat="], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`ps 로 프로세스를 보지 못했다: ${result.stderr.trim().slice(0, 300)}`);
+  return liveGroupMembers(result.stdout, pgid).length > 0;
 }
 
 /**
@@ -280,7 +298,7 @@ export function runWithin(command: string, args: string[], timeoutMs: number, la
     });
     const timer = setTimeout(() => {
       timedOut = true;
-      if (child.pid !== undefined && groupAlive(child.pid)) process.kill(-child.pid, "SIGKILL");
+      if (child.pid !== undefined) killGroup(child.pid);
     }, timeoutMs);
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -296,7 +314,7 @@ export function runWithin(command: string, args: string[], timeoutMs: number, la
       // 자식이 끝난 뒤에도 같은 그룹의 손자가 남았으면 다시 끄고, 모두 끝날 때까지 기다린다
       const pid = child.pid as number;
       for (let k = 0; k < 50 && groupAlive(pid); k++) {
-        process.kill(-pid, "SIGKILL");
+        killGroup(pid);
         await sleep(100);
       }
       if (groupAlive(pid)) reject(new Error(`${label} 가 제한 시간 안에 끝나지 않았고, 끈 뒤에도 하위 프로세스가 남았다(프로세스 그룹 ${pid})`));

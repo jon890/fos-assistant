@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { covered, mergeScreens, ocrLines, overlaps, parseRunSteps, recordingFile, runWithin, screenLines } from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
+import { covered, mergeScreens, ocrLines, overlaps, liveGroupMembers, parseRunSteps, recordingFile, runWithin, screenLines } from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
 
 const RAW = [
   "Screen elements (tap coordinates in points):",
@@ -189,4 +189,10 @@ test("record --run 의 동작이 시간 제한을 넘기면 동작이 띄운 하
 test("시간 안에 끝난 동작은 성공하고, 실패한 동작은 오류 글을 붙여 실패한다", async () => {
   await runWithin(process.execPath, ["-e", ""], 5000, "빈 동작");
   await assert.rejects(runWithin(process.execPath, ["-e", "console.error('입력 거절'); process.exit(3)"], 5000, "거절 동작"), /거절 동작 실패: 입력 거절/);
+});
+
+test("프로세스 그룹에 남은 것을 볼 때 좀비(끝났지만 회수되지 않은 프로세스)와 다른 그룹은 빼고 도는 프로세스만 센다", () => {
+  const ps = ["  101   100 S", "  102   100 Z", "  100   100 Zs", "  200   200 R", ""].join("\n");
+  assert.deepEqual(liveGroupMembers(ps, 100), [101]);
+  assert.deepEqual(liveGroupMembers(["  102   100 Z", "  100   100 Z+"].join("\n"), 100), []);
 });
