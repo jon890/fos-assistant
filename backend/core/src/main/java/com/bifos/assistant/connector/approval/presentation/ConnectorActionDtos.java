@@ -52,6 +52,7 @@ public final class ConnectorActionDtos {
 
     private static ConnectorToolRisk risk(ToolRisk risk) {
         return switch (risk) {
+            case null -> null;
             case READ -> ConnectorToolRisk.READ;
             case SENSITIVE -> ConnectorToolRisk.SENSITIVE;
             case WRITE -> ConnectorToolRisk.WRITE;
@@ -64,6 +65,7 @@ public final class ConnectorActionDtos {
 
     private static ActionStatusView status(ActionStatus status) {
         return switch (status) {
+            case null -> null;
             case PENDING -> ActionStatusView.PENDING;
             case EXECUTING -> ActionStatusView.EXECUTING;
             case SUCCEEDED -> ActionStatusView.SUCCEEDED;
