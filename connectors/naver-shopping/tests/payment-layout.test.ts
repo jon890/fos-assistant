@@ -30,6 +30,8 @@ type Node = {
   clicks?: number;
   /** 누르면 주문서가 어떻게 바뀌는지. 카드 라벨에만 둔다. */
   onClick?: () => void;
+  /** 라벨이 가리키는 요소(`label.control`) */
+  control?: Node;
   children?: Node[];
   parent?: Node;
 };
@@ -78,6 +80,8 @@ function sheet(
     installment?: string;
     /** 카드 라벨을 누를 때 하는 일. 기본은 그 카드를 고르고 나머지를 푼다 */
     choose?: "select" | "ignore" | "discount" | "dialog";
+    /** 둘째 카드의 라벨이 그 카드 라디오가 아닌 첫 카드 라디오를 가리킨다 */
+    strayLabel?: boolean;
     host?: string;
     buttonClass?: string;
     nestedRow?: boolean;
@@ -114,7 +118,7 @@ function sheet(
         node(['[role="dialog"], [aria-modal="true"], input[type="password"]']),
       );
   };
-  const plates = (change.cards ?? CARDS).map((card) => {
+  const plates = (change.cards ?? CARDS).map((card, at) => {
     const radio = node([PAYMENT_SHEET.card], {
       id: card.id,
       checked: card.checked,
@@ -122,7 +126,10 @@ function sheet(
     radios.push(radio);
     return node([PAYMENT_SHEET.cardPlate], {}, [
       radio,
-      node([PAYMENT_SHEET.cardLabel], { onClick: choose(radio) }),
+      node([PAYMENT_SHEET.cardLabel], {
+        onClick: choose(radio),
+        control: change.strayLabel && at === 1 ? radios[0] : radio,
+      }),
       node([PAYMENT_SHEET.cardName], { own: card.name }, [
         node([".blind"], { text: "카드" }),
       ]),
@@ -177,9 +184,19 @@ function all(from: Node): Node[] {
 }
 
 /** 합성 요소를 식이 쓰는 DOM 모양으로 감싼다. */
+const wrapped = new WeakMap<object, WeakMap<Node, any>>();
+
+/** 같은 합성 요소는 늘 같은 객체로 감싼다. 식이 `label.control === radio` 처럼 요소를 비교한다. */
 function wrap(item: Node, doc: object): any {
+  let cache = wrapped.get(doc);
+  if (!cache) wrapped.set(doc, (cache = new WeakMap()));
+  const known = cache.get(item);
+  if (known) return known;
   const view = (each: Node) => wrap(each, doc);
-  return {
+  const made = {
+    get control() {
+      return item.control ? view(item.control) : null;
+    },
     get id() {
       return item.id ?? "";
     },
@@ -224,6 +241,8 @@ function wrap(item: Node, doc: object): any {
       item.onClick?.();
     },
   };
+  cache.set(item, made);
+  return made;
 }
 
 /** 합성 주문서를 띄운 탭. 식은 `window`, `location`, `document`, `performance` 만 본다. */
@@ -330,8 +349,12 @@ test.each([
     { cards: CARDS.map((card) => ({ ...card, checked: true })) },
   ],
   [
-    "카드 번호 끝자리를 읽지 못한 카드가 있음",
-    { cards: [CARDS[0]!, { ...CARDS[1]!, digits: "" }] },
+    "미리 고른 카드의 번호 끝자리를 읽지 못함",
+    { cards: [{ ...CARDS[0]!, digits: "" }, CARDS[1]!] },
+  ],
+  [
+    "미리 고른 카드와 이름이 겹치는 카드가 있음",
+    { cards: [CARDS[0]!, { ...CARDS[1]!, name: "가짜 카드", digits: "9934" }] },
   ],
 ])(
   "읽지 못한 칸이 있으면 주문서를 읽지 않은 것으로 본다: %s",
@@ -339,6 +362,50 @@ test.each([
     expect(await layout.readSheet(tab(sheet(change)), expect1)).toBeNull();
   },
 );
+
+test.each([
+  [
+    "번호 끝자리를 읽지 못한 카드",
+    [CARDS[0]!, { ...CARDS[1]!, digits: "" }],
+    {},
+  ],
+  [
+    "이름이 서로 겹치는 두 카드",
+    [
+      CARDS[0]!,
+      CARDS[1]!,
+      { ...CARDS[1]!, id: "다른카드-0000-cccc", digits: "0078" },
+    ],
+    {},
+  ],
+  [
+    "서버가 거절하는 숫자 많은 이름의 카드",
+    [CARDS[0]!, { ...CARDS[1]!, name: "카드 123" }],
+    {},
+  ],
+  ["라벨이 다른 라디오를 가리키는 카드", CARDS, { strayLabel: true }],
+])(
+  "쓸 수 없는 카드는 그 카드만 후보에서 빼고 미리 고른 카드로 주문서를 읽는다: %s",
+  async (_, cards, change) => {
+    const read = await layout.readSheet(
+      tab(sheet({ cards, ...change })),
+      expect1,
+    );
+    expect(read?.cards).toEqual([
+      { ref: "가짜카드-0000-aaaa", label: "가짜 카드 ••34" },
+    ]);
+    expect(read?.lastCardRef).toBe("가짜카드-0000-aaaa");
+  },
+);
+
+test("라벨이 다른 라디오를 가리키는 카드를 승인했으면 라벨을 누르지 않고 넘긴다", async () => {
+  const built = sheet({ strayLabel: true });
+  const { result, claims } = await run(built, await otherCard(tab(sheet())));
+  expect(result).toEqual({ status: "HANDOFF" });
+  expect(claims).toEqual([]);
+  expect(built.radios.map((radio) => radio.checked)).toEqual([true, false]);
+  expect(built.button.clicks).toBe(0);
+});
 
 test("동의 칸이 비어 있으면 동의가 필요하다고 읽어 승인 카드를 만들지 않게 한다", async () => {
   expect(

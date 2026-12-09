@@ -11,7 +11,7 @@
  * - 고른 카드가 일시불이 아닌 주문서
  * - 주문 상품 줄이 둘 이상이거나 옵션 줄이 둘 이상인 주문서, 후불결제가 켜진 주문서, 카드 간편결제가 아닌 결제수단
  * - 보이는 대화상자나 비밀번호 칸이 있는 화면
- * 등록 카드는 주문서에 모두 라디오로 들어 있어(2026-12-10) 전부 승인 후보로 내고, 주문서가 미리 고른 카드를 기본값(`lastCardRef`)으로 둔다.
+ * 등록 카드는 주문서에 모두 라디오로 들어 있어(2026-12-10) 쓸 수 있는 카드를 전부 승인 후보로 내고, 주문서가 미리 고른 카드를 기본값(`lastCardRef`)으로 둔다.
  * 다른 카드를 승인했으면 결제 직전에 그 카드 칸을 한 번 누르고 다시 읽어 그 카드가 골라졌을 때만 이어 간다(`apply`).
  * 다른 카드를 고른 뒤의 화면은 실측에서 카드를 바꾸지 않아 재지 못했다. 고른 뒤 다시 읽지 못하면(대화상자, 금액 변화, 일시불 아님) 누르지 않고 넘긴다.
  * 결제 단추를 누른 뒤의 화면(결제 비밀번호, 완료)은 결제하지 않아 재지 못했다. 그래서 누른 뒤는 늘 결제 인증 넘기기로 사람에게 돌리고,
@@ -103,22 +103,31 @@ export const READ_PAYMENT_SHEET = `((expect) => {
   if (!later || later.checked || !easy || !easy.checked) return null;
   const radios = [...document.querySelectorAll(S.card)];
   if (radios.length < 1 || radios.length > 20) return null;
-  const cards = [];
-  let chosen = null;
+  // 카드 한 장을 쓸 수 없으면 그 카드만 후보에서 뺀다. 미리 고른 카드를 쓸 수 없을 때만 주문서를 넘긴다
+  const seen = new Set();
+  const read = [];
   for (const radio of radios) {
-    if (!radio.id || radio.id.length > 160 || cards.some((c) => c.ref === radio.id)) return null;
+    if (!radio.id || radio.id.length > 160 || seen.has(radio.id)) return null;
+    seen.add(radio.id);
     const plate = radio.closest(S.cardPlate);
     const name = own(plate?.querySelector(S.cardName)).slice(0, 40);
     const digits = [...(plate?.querySelectorAll(S.cardInfo) ?? [])].map(own).find((t) => /^[0-9]{2,4}$/.test(t));
-    if (!name || !digits) return null;
-    const card = { ref: radio.id, label: name + " ••" + digits.slice(-2) };
-    cards.push(card);
-    if (!radio.checked) continue;
-    // 고른 카드는 하나이고 일시불이어야 한다. 할부를 고른 주문서는 승인 조건과 달라 넘긴다
-    if (chosen || own(plate.querySelector(S.cardInstallment)) !== "일시불") return null;
-    chosen = card;
+    const label = name && digits ? name + " ••" + digits.slice(-2) : null;
+    // 서버는 숫자가 넷을 넘거나 참조와 같은 이름을 거절한다
+    const named = !!label && (label.match(/[0-9]/g) ?? []).length <= 4 && label !== radio.id;
+    // 고르지 않은 카드는 라벨이 그 라디오를 가리켜야 고를 수 있다
+    const pickable = radio.checked || plate?.querySelector(S.cardLabel)?.control === radio;
+    read.push({ radio, plate, label, usable: named && pickable });
   }
-  if (!chosen) return null;
+  const checked = read.filter((c) => c.radio.checked);
+  if (checked.length !== 1) return null;
+  // 이름이 겹치는 카드는 사람이 구분하지 못해 모두 뺀다
+  const usable = read.filter((c) => c.usable && read.filter((o) => o.label === c.label).length === 1);
+  const mine = checked[0];
+  // 고른 카드는 쓸 수 있고 일시불이어야 한다. 할부를 고른 주문서는 승인 조건과 달라 넘긴다
+  if (!usable.includes(mine) || own(mine.plate.querySelector(S.cardInstallment)) !== "일시불") return null;
+  const cards = usable.map((c) => ({ ref: c.radio.id, label: c.label }));
+  const chosen = cards[usable.indexOf(mine)];
   const agreement = document.querySelector(S.agreement);
   const requiresConsent = !agreement || [...agreement.querySelectorAll('input[type="checkbox"]')].some((i) => !i.checked);
   return { button, sheet: {
@@ -149,7 +158,8 @@ export const FIND_CARD_LABEL = `((expect, cardRef) => {
   const found = ${READ_PAYMENT_SHEET}(expect);
   if (!found || found.sheet.card.ref === cardRef || found.sheet.cards.filter((c) => c.ref === cardRef).length !== 1) return null;
   const radio = [...document.querySelectorAll(S.card)].find((i) => i.id === cardRef);
-  return radio?.closest(S.cardPlate)?.querySelector(S.cardLabel) ?? null;
+  const label = radio?.closest(S.cardPlate)?.querySelector(S.cardLabel);
+  return label && label.control === radio ? label : null;
 })`;
 
 const card = z.strictObject({
@@ -194,7 +204,7 @@ async function readOnce(
   }
 }
 
-/** 실측한 결제 레이아웃. 포인트는 잔액 0 일 때만 읽고, 카드는 등록 카드 전부를 승인 후보로 낸다. */
+/** 실측한 결제 레이아웃. 포인트는 잔액 0 일 때만 읽고, 카드는 쓸 수 있는 등록 카드 전부를 승인 후보로 낸다. */
 export function naverPaymentLayout(
   stepMs = 200,
   waitMs = 5_000,
