@@ -8,7 +8,8 @@ import lombok.NoArgsConstructor;
  *
  * <p>Hermes 는 결과의 글 블록을 {@code json.dumps({"result": 글}, ensure_ascii=False)} 로 감싼 문자열의 길이(코드 포인트)를 잰다. 그래서
  * {@code "}, {@code \}, {@code \b \f \n \r \t} 는 2자, 그 밖의 C0 제어 문자는 6자(역슬래시 u 와 16진수 네 자리), 나머지 코드 포인트는 1자이고 감싸기가 14자를 더한다.
- * 셈이 Hermes 와 어긋나면 테스트가 Python 으로 잰 고정 값과 달라져 깨진다.
+ * 셈이 Hermes 와 어긋나면 테스트가 Python 으로 잰 고정 값과 달라져 깨진다. Hermes 를 올릴 때 감싸기와 기준이 그대로인지는
+ * {@code hermes/tests/test_mcp_result_size_contract.py} 가 본다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ToolResultSize {
