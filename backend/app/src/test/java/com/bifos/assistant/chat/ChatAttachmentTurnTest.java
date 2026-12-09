@@ -29,6 +29,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
+import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -965,7 +966,7 @@ class ChatAttachmentTurnTest {
     /** 사진 단락보다 앞에 매 turn 붙는 결과물 폴더 단락이다. */
     private String artifactPreamble(Long conversationId) {
         return artifactService.agentPreamble(
-            conversations.findById(conversationId).orElseThrow(), false);
+            conversations.findById(conversationId).orElseThrow(), false) + WorkFolderNotice.UNREADABLE;
     }
 
 
