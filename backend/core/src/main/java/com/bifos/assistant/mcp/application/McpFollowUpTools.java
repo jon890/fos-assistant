@@ -14,7 +14,6 @@ import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -58,7 +57,7 @@ public class McpFollowUpTools {
     private final FollowUpAgentRequests requests;
     private final FollowUpService followUps;
     private final TurnQuestions turnQuestions;
-    private final ExecutionEventRepository executionEvents;
+    private final McpCaptureJudge captureJudge;
     private final AgentExecutionRepository executions;
     private final ConversationRepository conversations;
     private final ProactiveCheckGuard checkGuard;
@@ -72,8 +71,9 @@ public class McpFollowUpTools {
      * 실행이다. 예약 작업은 지시문이 사용자가 쓴 글이라 바깥 글을 읽었어도 참이다. 맡긴 실행, 먼저 살펴보기 트리, 점검 대화의 실행,
      * 대화가 없는 실행은 거짓이다.
      *
-     * <p>바깥 글은 {@code memory_remember} 의 바로 저장 판정이 쓰는 도구 목록에 할 일 목록과 끝내기를 더해 대화 전체를 본다. Hermes session 이 앞 turn 의
-     * 도구 결과를 이력으로 이어 가기 때문이다.
+     * <p>바깥 글은 {@code memory_remember} 의 출처 판정이 쓰는 도구 목록에 할 일 목록과 끝내기를 더하고, 옮긴 줄을 답장으로 집은 것도 센다.
+     * Hermes session 이 앞 turn 의 도구 결과를 이력으로 이어 가기 때문이다. 기본 대화는 바로 앞 session 의 시작부터 보고, 그 밖의 대화는 대화
+     * 전체를 본다. 날이 바뀌면 앞 session 의 요약이 새 session 의 입력에 붙기 때문이다(follow-up-confirm-card 스펙 DECISION16).
      */
     boolean userDirected(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
@@ -81,7 +81,8 @@ public class McpFollowUpTools {
             return false;
         }
         if (turnQuestions.questionOf(origin.id(), caller.user().id()).isPresent()) {
-            return !executionEvents.existsOutsideToolStartInConversation(origin.conversationId(), INTERNAL_TOOLS);
+            Long conversationId = origin.conversationId();
+            return !captureJudge.externalRead(conversationId, turnQuestions.followUpReadSince(conversationId).orElse(null), INTERNAL_TOOLS);
         }
         // 사람의 질문이 없는 루트 실행 가운데 사람이 없는 실행으로 적힌 것이 예약 작업의 발화와 그 결과를 전하는 turn 이다.
         // 살펴보기의 결과를 전하는 turn 도 같은 표시라 점검 대화는 뺀다.

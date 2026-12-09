@@ -367,7 +367,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | Control Plane MCP | ADR-082 의 켜짐 행과 같되, 서비스 데이터를 바로 바꾸는 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다. 승인 카드 없이 바뀌기 때문이다(spec REQ12 「쓰기는 승인 카드로만」). 기억 쓰기 도구는 받지 않는다 |
 | 상한 | 살펴보기의 시간(`max-duration`), 도구 호출(`max-tool-calls`), 맡기기(`max-delegations`) 상한을 브리핑에 걸지 않는다. 사람이 없는 실행의 Hermes 시간 한도(`hermes.background-run-timeout`)와 사용자 동시 실행 한도만 걸린다. 매일 깨우기의 상한 값은 바꾸지 않는다(DECISION14) |
 
-브리핑 지시(`ProactiveCheckInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기·쓰기 줄을 쓰되 결과 블록과 「다른 에이전트에 맡기지 않는다」(`DIRECT_RULE`)를 넣지 않는다. 연결한 서비스의 일은 「맡길 수 있는 에이전트」 에 읽기만 맡기고 `agent_status` 로 결과를 기다리라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰기는 사용자가 승인할 수 있게 준비만 하라고 한다.
+브리핑 지시(`ProactiveCheckInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기, 쓰기 줄을 쓰되 결과 블록과 "다른 에이전트에 맡기지 않는다"(`DIRECT_RULE`)를 넣지 않는다. 연결한 서비스의 일은 "맡길 수 있는 에이전트" 에 읽기만 맡기고 `agent_status` 로 결과를 기다리라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰면 좋을 일은 실행하지 않고, 새 소식이 사용자가 정해야 다음으로 이어지면 그 항목의 note에 할지 한 번 묻거나 제안하라고 한다. 이미 묻고 있는 일과 같으면 다시 묻지 않는다.
 답은 결과 블록 판정(`ProactiveCheckResults.answer`) 앞에서 계기로 갈라 `BRIEFING` 이면 아래 「결과」 표로 간다.
 
 **결과.**
