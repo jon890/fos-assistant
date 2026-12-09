@@ -16,7 +16,7 @@ public enum NotificationTargetType {
     PUSH_SETTINGS,
     /** 관리자의 「품질」 화면이다. 목록이라 공개 식별자 없이 가리킨다. */
     ADMIN_QUALITY,
-    /** 사용자의 「내 브라우저」 화면의 「저장한 로그인」 이다. 목록이라 공개 식별자 없이 가리킨다. */
+    /** 사용자의 「외부 서비스 연결」 화면의 「저장한 로그인」 이다. 목록이라 공개 식별자 없이 가리킨다. */
     SAVED_LOGINS,
     AI_SUBSCRIPTION,
     ADMIN_MODELS,

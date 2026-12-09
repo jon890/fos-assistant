@@ -7,15 +7,16 @@ import { describeFailure } from "@/components/error-message";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageFrame } from "@/components/ui/page-frame";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
+import { connectRequestText } from "@/lib/connection-filter";
 import { PAGE_HEADS } from "@/lib/page-head";
 import { fetchUseCases } from "@/lib/use-case-api";
 import {
   ALL_CATEGORIES,
   USE_CASE_CATEGORIES,
-  USE_CASE_PROMPT_KEY,
   caseKey,
   inCategory,
   safeUseCases,
+  sendInChat,
   shownCategories,
   startText,
   type CategoryFilter,
@@ -165,7 +166,7 @@ function SectionHead({
 
 /**
  * 맡길 일 탭이다(single-chat-ui spec REQ5, task-catalog spec REQ1, REQ2, REQ3). 카드를 누르면 상세 창이 열린다. 위 묶음의
- * 「시작하기」 는 목표 글과 번호 단계(`startText`)를 기본 대화에서 보내고, 아래 묶음의 「연결하기」 는 그 플러그인의 연결 화면으로 간다.
+ * 「시작하기」 는 목표 글과 번호 단계(`startText`)를 기본 대화에서 보내고, 아래 묶음의 「연결하기」 는 기본 대화에서 「○○ 연결해 줘」 를 보낸다.
  * 글은 주소에 넣지 않고 탭 사이 저장소로 넘긴다(single-chat-ui design DECISION20). 맨 위 범주 칩으로 두 묶음을 함께 거르고 처음은
  * 「전체」 다(single-chat-ui spec DECISION55).
  *
@@ -197,24 +198,22 @@ export function UseCaseList() {
   }, []);
   useEffect(load, [load]);
 
-  /** 보낼 글을 탭 사이 저장소에 두고 기본 대화로 간다. 저장소를 막은 브라우저는 글을 넘기지 못하고 대화로만 옮긴다 */
-  function sendInChat(text: string) {
-    try {
-      sessionStorage.setItem(USE_CASE_PROMPT_KEY, text);
-    } catch {
-      // 위 설명대로 대화로만 옮긴다.
-    }
-    router.push("/");
+  function start(card: UseCaseCard) {
+    sendInChat(startText(card.prompt, card.steps), router.push);
   }
 
-  function start(card: UseCaseCard) {
-    sendInChat(startText(card.prompt, card.steps));
+  /** 아래 묶음의 「연결하기」 는 연결 화면이 아니라 대화에서 「○○ 연결해 줘」 로 간다(chat-service-connection spec DECISION16). */
+  function connect(card: UseCaseCard) {
+    sendInChat(
+      connectRequestText(card.connectorTitle ?? card.connectorId ?? card.title),
+      router.push,
+    );
   }
 
   const catalog = useTaskCatalog();
   const actions = catalogActions({
     catalog,
-    sendInChat,
+    sendInChat: (text) => sendInChat(text, router.push),
     goToChat: () => router.push("/"),
     closeDetail: () => setDetailOpen(false),
   });
@@ -327,6 +326,7 @@ export function UseCaseList() {
         open={detailOpen}
         onOpenChange={setDetailOpen}
         onStart={start}
+        onConnect={connect}
         actions={actions}
       />
       <HiddenNotice shown={catalog.hidden !== null} onUndo={catalog.undo} />

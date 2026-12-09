@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -33,8 +32,8 @@ export type DetailTarget =
 /**
  * 맡길 일 카드의 상세 창이다. 맞춤 카드의 내용은 `catalog-detail.tsx` 가 그린다(task-catalog spec REQ8, REQ13).
  * 템플릿 카드는 아래와 같다(task-catalog spec REQ2, DECISION2, DECISION22). 아이콘, 제목, 한 줄 설명, 보내는 목표 글,
- * 「이렇게 할게요」 단계와 「시작하기」 를 보인다. 연결이 필요한 카드는 「시작하기」 대신 그 플러그인의 연결 화면으로 가는
- * 「연결하기」 다. 창은 아래에서 올라오고 넓은 화면은 가운데 폭만 쓴다.
+ * 「이렇게 할게요」 단계와 「시작하기」 를 보인다. 연결이 필요한 카드는 「시작하기」 대신 대화에서 「○○ 연결해 줘」 를 보내는
+ * 「연결하기」 다(chat-service-connection spec DECISION16). 창은 아래에서 올라오고 넓은 화면은 가운데 폭만 쓴다.
  *
  * <p>목록은 창 뒤에 그대로 있어 닫으면 보던 자리다. 창이 닫히는 동안에도 내용을 그리도록 부르는 쪽이 마지막 카드를 쥔다.
  */
@@ -43,12 +42,15 @@ export function UseCaseDetail({
   open,
   onOpenChange,
   onStart,
+  onConnect,
   actions,
 }: {
   target: DetailTarget | null;
   open: boolean;
   onOpenChange(next: boolean): void;
   onStart(card: UseCaseCard): void;
+  /** 아래 묶음 카드의 「연결하기」 다. 대화에서 「○○ 연결해 줘」 를 보낸다 */
+  onConnect(card: UseCaseCard): void;
   actions: CatalogActions;
 }) {
   return (
@@ -66,6 +68,7 @@ export function UseCaseDetail({
             card={target.card}
             connectable={target.connectable}
             onStart={onStart}
+            onConnect={onConnect}
           />
         ) : target?.kind === "resume" ? (
           // 카드마다 단추 상태를 새로 둔다. 앞 카드의 「이어 하기」 결과 문구가 남지 않게 한다.
@@ -90,10 +93,12 @@ function DetailBody({
   card,
   connectable,
   onStart,
+  onConnect,
 }: {
   card: UseCaseCard;
   connectable: boolean;
   onStart(card: UseCaseCard): void;
+  onConnect(card: UseCaseCard): void;
 }) {
   return (
     <>
@@ -137,12 +142,9 @@ function DetailBody({
       </div>
       <SheetFooter>
         {connectable ? (
-          <Link
-            href={`/connections/${card.connectorId}`}
-            className={buttonVariants({ className: "w-full" })}
-          >
+          <Button className="w-full" onClick={() => onConnect(card)}>
             연결하기
-          </Link>
+          </Button>
         ) : (
           <Button className="w-full" onClick={() => onStart(card)}>
             시작하기
