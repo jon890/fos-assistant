@@ -487,6 +487,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 **금지 선택자**: 결제 단추 `div[class*="SubmitButton_area-button"] > button[class*="SubmitButton_button-pay"]`(굴러가는 숫자 묶음 `Counter_*` 가 들어 있어 글을 금액으로도 읽지 않는다)와 결제수단 절의 `button[class*="NpayMoneyPromotionBanner"]`(결제로 이어질 수 있다). 결제 단추의 이름 조각(`SubmitButton`)은 결제 레이아웃 파일 `src/payment-layout.ts` 하나에만 있고, 그 파일도 단추를 누르지 않는다. 누르기는 승인 대조를 거친 `src/payment-click.ts` 만 한다. `NpayMoneyPromotionBanner` 와 `Counter_` 는 어느 소스에도 없다. 검사(`tests/checkout-guard.test.ts`)가 둘을 지킨다.
 
 **주문 상품 줄과 결제 칸(2026-12-09 실측).** 사용자 계정으로 옵션 있는 상품 하나의 주문서를 넓은 화면에서 열어 읽기만 했다. 결제 단추, 결제수단, 쿠폰, 배송지는 누르지 않았다. 계정의 포인트 잔액이 0 이라 포인트 사용 칸은 재지 못했다.
+2026-12-10 에 같은 계정으로 옵션 없는 상품 하나의 주문서를 다시 열어 결제수단 절을 읽기만 했다. 다른 카드는 고르지 않았다. 포인트 잔액은 이번에도 0 이었다.
 
 | 무엇 | 실측 | 쓰임 |
 | --- | --- | --- |
@@ -495,7 +496,8 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 | 상품 이름 | `[class*="ProductDetail_name"]`. 안에 가린 글 "상품명" 이 함께 있다 | 가린 글을 빼고 글 노드만 읽는다 |
 | 옵션 줄과 수량 | `[class*="ProductOption_article"]` 안 `[class*="ProductOption_name"]`(옵션 글), `[class*="ProductOption_amount-option"]`("1개") | 옵션 글은 `/` 로 나뉘고, 단계마다 `이름: 값` 이거나 값만이다 |
 | 포인트 | `#POINT_SECTION [class*="Summary_area-value"]` 가 "0원" | 0 이 아니면 결제 레이아웃이 읽지 않는다 |
-| 결제수단 | 나중결제 `#pay_later_checkbox`(꺼짐), 간편 카드 `#easycard-payment-item`(켜짐). 카드는 `input[name="easy-card-payment"]` 이고 고른 하나만 체크돼 있다. 카드 칸 `[class*="EasyPaymentPlate_article"]` 에 카드 이름과 끝 네 자리가 있다 | 고른 카드 하나만 읽는다 |
+| 결제수단 | 나중결제 `#pay_later_checkbox`(꺼짐), 간편 카드 `#easycard-payment-item`(켜짐). 카드는 `input[name="easy-card-payment"]` 이고 고른 하나만 체크돼 있다. 카드 칸 `[class*="EasyPaymentPlate_article"]` 에 카드 이름과 끝 네 자리가 있다 | 등록 카드 전부를 승인 후보로 읽고, 체크된 카드를 기본값으로 낸다 |
+| 등록 카드 목록(2026-12-10) | 등록 카드 전부가 가로로 넘기는 카드 묶음 안에 이미 그려져 있다. 따로 여는 목록은 없다. 카드마다 라디오 하나와 카드 칸 전체를 덮는 라벨 `[class*="EasyPaymentPlate_plate-label"]` 이 있다. 할부 단추 `[class*="EasyPaymentPlate_button-option"]` 는 글이 "일시불" 이고 고르지 않은 카드에서는 꺼져 있다. 맨 끝은 카드 등록 단추와 광고 칸이다 | 다른 카드를 승인하면 결제 직전에 그 카드의 라벨을 한 번 누르고, 다시 읽어 그 카드가 일시불로 골라졌을 때만 이어 간다. 고른 뒤의 화면은 카드를 바꾸지 않아 재지 못했다 |
 | 동의 | `[class*="Agreement_section-agreement"]` 에 체크 칸이 없었다 | 체크 안 된 칸이 있거나 절이 없으면 동의가 필요한 것으로 본다 |
 | 결제 단추 | `button[class*="SubmitButton_button-pay"]` 하나. 안의 가린 글 숫자가 최종 금액, 결제수단 절 머리 금액과 같다 | 단추 지문은 클래스 이름들을 `--` 로 이은 한 낱말이고, 세 금액이 같을 때만 읽는다 |
 주문서에는 이름, 주소, 전화번호가 있다. 금액 식은 두 금액 정수만 돌려주고, 도구 결과와 로그에 화면 글을 싣지 않는다.
