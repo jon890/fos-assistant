@@ -77,7 +77,10 @@ export function ResponseTimeSection({
         setFailure("응답 시간을 불러오지 못했어요.");
         return;
       }
-      setView((await response.json()) as ResponseTimeView);
+      const next = (await response.json()) as ResponseTimeView;
+      // 본문을 읽는 사이 단계를 또 바꿨으면 이 응답은 버린다.
+      if (asked !== generation.current) return;
+      setView(next);
     } catch {
       if (asked === generation.current)
         setFailure("응답 시간을 불러오지 못했어요.");

@@ -317,6 +317,7 @@ test("다른 품질 묶음을 고르면 그 묶음의 평가끼리 한 줄씩 �
   await select.selectOption(bundleId);
   const rows = page.getByTestId("eval-response-time").filter({ visible: true });
   await expect(rows).toHaveCount(2);
+  await expect(select).toHaveValue(bundleId);
   expect(askedBundle).toBe(bundleId);
   await expect(rows.nth(0)).toContainText("example-fixed-model");
   await expect(rows.nth(0)).toContainText("3.2초");
@@ -324,6 +325,45 @@ test("다른 품질 묶음을 고르면 그 묶음의 평가끼리 한 줄씩 �
   await expect(rows.nth(1)).toContainText("High");
   await expect(rows.nth(1)).toContainText("4.1초");
   await expect(rows.nth(1)).toContainText("3개");
+});
+
+test("다른 품질 묶음을 읽는 동안과 읽지 못했을 때는 앞 묶음의 선택과 줄을 그대로 둔다", async ({ page }, testInfo) => {
+  await freshAdmin(page, testInfo, "response-eval-hold");
+  await page.goto("/admin/usage?tab=response-times");
+  const section = page.getByTestId("eval-response-times");
+  const select = page.getByTestId("eval-response-time-bundle");
+  const second = select.locator("option").nth(1);
+  await expect(second, "평가 묶음이 둘 이상 있어야 한다").toBeAttached();
+  const firstId = await select.inputValue();
+  const secondId = (await second.getAttribute("value"))!;
+  // 첫 묶음의 줄은 서버가 그린 실제 값이다. 바뀌지 않았는지 보려고 글을 적어 둔다.
+  const before = await section.locator("table:visible, div.grid:visible, [data-testid] p:visible").allInnerTexts();
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let arrived: () => void = () => {};
+  const asked = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  await page.route(
+    (url) => /^\/api\/admin\/quality\/eval-bundles\/[^/]+\/response-times$/.test(url.pathname),
+    async (route: Route) => {
+      arrived();
+      await held;
+      return route.fulfill({ status: 500, json: { code: "INTERNAL", message: "실패" } });
+    },
+  );
+  await select.selectOption(secondId);
+  await asked;
+  await expect(section.getByRole("status")).toHaveText("불러오는 중…");
+  await expect(select).toHaveValue(firstId);
+  expect(await section.locator("table:visible, div.grid:visible, [data-testid] p:visible").allInnerTexts()).toEqual(before);
+  release();
+  await expect(section.getByRole("alert")).toHaveText("평가 비교를 불러오지 못했어요.");
+  await expect(section.getByRole("status")).toHaveCount(0);
+  await expect(select).toHaveValue(firstId);
+  expect(await section.locator("table:visible, div.grid:visible, [data-testid] p:visible").allInnerTexts()).toEqual(before);
 });
 
 test("MEMBER 역할은 응답 시간과 평가 비교의 서버 라우트를 받지 못한다", async ({ context, page }) => {
