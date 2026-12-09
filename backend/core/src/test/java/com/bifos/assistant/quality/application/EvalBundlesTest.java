@@ -83,14 +83,18 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("답 중 글 묶음의 맡긴 일 문항은 첫 차례만 앞 답만 기다리고, 기능이 켜진 평가 사용자에게만 돈다")
+    @DisplayName("답 중 글 묶음의 맡긴 일 문항은 두 차례 모두 답만 기다리고 둘째 차례는 새 계획을 시작하지 않으며, 기능이 켜진 평가 사용자에게만 돈다")
     void midTurnBundleNeedsSettingAndAfterAnswer() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
         Map<String, String> values = Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "true");
 
         assertThat(bundle.questions()).extracting(EvalQuestion::id).containsExactly("stop-open-work", "revise-open-work", "unrelated-while-work");
         assertThat(bundle.questions()).allSatisfy(question -> {
-            assertThat(question.turns()).extracting(EvalTurn::afterAnswer).containsExactly(true, false);
+            // 둘째 차례도 답만 기다려야 맡긴 일이 질문 카드나 승인 카드로 멈춰도 상한까지 기다리지 않는다
+            assertThat(question.turns()).extracting(EvalTurn::afterAnswer).containsExactly(true, true);
+            assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.START, PlanAction.LEAVE);
+            // 브라우저 조사는 비용이 크다(한 문항 입력 약 297만 토큰). 검색 없이 끝나는 일만 맡긴다
+            assertThat(question.turns().getFirst().text()).contains("검색하지 말고");
             assertThat(EvalBundles.fill(question, values)).isPresent();
             assertThat(EvalBundles.fill(question, Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "false"))).as("기능이 꺼지면 건너뜀").isEmpty();
         });

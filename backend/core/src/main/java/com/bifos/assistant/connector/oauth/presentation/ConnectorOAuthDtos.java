@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.oauth.presentation;
 
+import com.bifos.assistant.shared.contract.connectors.OAuthCompletionOutcome;
+import com.bifos.assistant.shared.contract.connectors.CompletionView;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Map;
@@ -31,10 +33,6 @@ public final class ConnectorOAuthDtos {
         }
     }
 
-    /** @param authorizeUrl 사용자를 보낼 서비스의 로그인 주소 */
-    public record StartView(String authorizeUrl) {
-    }
-
     /** 서비스 화면에서 돌아온 주소의 query 를 웹이 그대로 옮긴 것이다. */
     public record CompleteRequest(String state, String code, String error, String setupAction) {
         @Override
@@ -43,10 +41,18 @@ public final class ConnectorOAuthDtos {
         }
     }
 
-    /** 결과 종류는 enum 이름 그대로 낸다. 칸의 뜻은 {@link ConnectorOAuthCompletion} 과 같다. */
-    public record CompletionView(String outcome, String connectorId, String authorizeUrl, String reason) {
-        static CompletionView from(ConnectorOAuthCompletion value) {
-            return new CompletionView(value.outcome().name(), value.connectorId(), value.authorizeUrl(), value.reason());
-        }
+
+    static CompletionView completionView(ConnectorOAuthCompletion value) {
+        return new CompletionView(switch (value.outcome()) {
+            case CONNECTED -> OAuthCompletionOutcome.CONNECTED;
+            case REAUTHORIZE -> OAuthCompletionOutcome.REAUTHORIZE;
+            case DENIED -> OAuthCompletionOutcome.DENIED;
+            case INVALID_STATE -> OAuthCompletionOutcome.INVALID_STATE;
+            case SCOPE_DENIED -> OAuthCompletionOutcome.SCOPE_DENIED;
+            case APP_REJECTED -> OAuthCompletionOutcome.APP_REJECTED;
+            case VERIFY_FAILED -> OAuthCompletionOutcome.VERIFY_FAILED;
+            case SUPERSEDED -> OAuthCompletionOutcome.SUPERSEDED;
+            case UNAVAILABLE -> OAuthCompletionOutcome.UNAVAILABLE;
+        }, value.connectorId(), value.authorizeUrl(), value.reason());
     }
 }

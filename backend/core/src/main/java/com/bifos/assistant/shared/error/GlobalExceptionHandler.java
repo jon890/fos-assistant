@@ -1,5 +1,7 @@
 package com.bifos.assistant.shared.error;
 
+import com.bifos.assistant.shared.contract.common.ErrorResponse;
+
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
@@ -38,7 +40,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PessimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleAgentLock(PessimisticLockingFailureException ex) {
         return ResponseEntity.status(ErrorCode.AGENT_BUSY.status())
-            .body(new ErrorResponse(ErrorCode.AGENT_BUSY.name(), "the agent is being updated"));
+            .body(ErrorCode.AGENT_BUSY.response("the agent is being updated"));
     }
 
 
@@ -49,7 +51,7 @@ public class GlobalExceptionHandler {
             .map(error -> error.getField() + " " + error.getDefaultMessage())
             .orElse("invalid request");
         return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.status())
-            .body(new ErrorResponse(ErrorCode.VALIDATION_FAILED.name(), message));
+            .body(ErrorCode.VALIDATION_FAILED.response(message));
     }
 
 
@@ -61,7 +63,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.status())
-            .body(new ErrorResponse(ErrorCode.VALIDATION_FAILED.name(), ex.getName() + " has an invalid format"));
+            .body(ErrorCode.VALIDATION_FAILED.response(ex.getName() + " has an invalid format"));
     }
 
 
@@ -74,7 +76,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex) {
         return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.status())
-            .body(new ErrorResponse(ErrorCode.VALIDATION_FAILED.name(), "the request body is not readable"));
+            .body(ErrorCode.VALIDATION_FAILED.response("the request body is not readable"));
     }
 
 
@@ -88,7 +90,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
         log.warn("upload rejected by the multipart limit: {}", ex.getMessage());
         return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.status())
-            .body(new ErrorResponse(ErrorCode.VALIDATION_FAILED.name(), "the upload is larger than the limit"));
+            .body(ErrorCode.VALIDATION_FAILED.response("the upload is larger than the limit"));
     }
 
 
@@ -104,8 +106,7 @@ public class GlobalExceptionHandler {
         var supported = ex.getSupportedHttpMethods();
         return ResponseEntity.status(ErrorCode.METHOD_NOT_ALLOWED.status())
             .allow(supported == null ? new HttpMethod[0] : supported.toArray(HttpMethod[]::new))
-            .body(new ErrorResponse(
-                ErrorCode.METHOD_NOT_ALLOWED.name(), "method " + ex.getMethod() + " is not supported"));
+            .body(ErrorCode.METHOD_NOT_ALLOWED.response("method " + ex.getMethod() + " is not supported"));
     }
 
 
@@ -119,7 +120,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleNoRoute(Exception ex) {
         log.debug("no route: {}", ex.getMessage());
         return ResponseEntity.status(ErrorCode.ROUTE_NOT_FOUND.status())
-            .body(new ErrorResponse(ErrorCode.ROUTE_NOT_FOUND.name(), "no such route"));
+            .body(ErrorCode.ROUTE_NOT_FOUND.response("no such route"));
     }
 
 
@@ -134,6 +135,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         log.error("unexpected error", ex);
         return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.status())
-            .body(new ErrorResponse(ErrorCode.INTERNAL_ERROR.name(), "internal error"));
+            .body(ErrorCode.INTERNAL_ERROR.response("internal error"));
     }
 }

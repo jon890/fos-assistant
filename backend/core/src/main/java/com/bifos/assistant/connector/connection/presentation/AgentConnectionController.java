@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.connection.presentation;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
-import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.AgentConnectionResponse;
+import com.bifos.assistant.shared.contract.common.AgentConnectionResponse;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.AgentConnectionsResponse;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -51,7 +51,7 @@ public class AgentConnectionController {
         if (isPrimary(user, code)) {
             throw new ApiException(ErrorCode.PRIMARY_AGENT_NO_CONNECTIONS, "connections are attached to specialist agents only");
         }
-        return AgentConnectionResponse.from(bindings.bind(user, code, connectorId));
+        return ConnectionDtos.agentConnectionResponse(bindings.bind(user, code, connectorId));
     }
 
 

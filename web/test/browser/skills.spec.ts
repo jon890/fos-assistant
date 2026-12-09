@@ -1,3 +1,4 @@
+import { shoot } from "./warm-screenshot.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import {
   expect,
@@ -329,7 +330,7 @@ test("텍스트가 아닌 파일은 참고 파일로 올리지 못한다", async
   await expect(page.getByRole("region", { name: "참고 파일" }).getByText("아직 참고 파일이 없어요.")).toBeVisible();
 });
 
-test("올린 참고 파일의 위치를 templates 로 바꿔 저장한다", async ({ page }) => {
+test("올린 참고 파일의 위치를 templates 로 바꿔 저장한다", async ({ page }, testInfo) => {
   const name = "template-skill";
   try {
     await page.goto(`/agents/${PERSONA_AGENT_CODE}/skills/new`);
@@ -340,7 +341,18 @@ test("올린 참고 파일의 위치를 templates 로 바꿔 저장한다", asyn
       mimeType: "text/plain",
       buffer: Buffer.from("양식"),
     });
-    await page.getByLabel("form.txt 위치").selectOption("templates");
+    const location = page.getByLabel("form.txt 위치");
+    const selectBox = (await location.boundingBox())!;
+    const arrowBox = (await location.locator("..").locator("svg").boundingBox())!;
+    expect(arrowBox.x, "화살표는 선택 상자 안에 있다").toBeGreaterThan(selectBox.x);
+    expect(arrowBox.y + arrowBox.height / 2, "화살표는 선택 상자 높이의 가운데에 있다")
+      .toBeCloseTo(selectBox.y + selectBox.height / 2, 0);
+    const rightGap = selectBox.x + selectBox.width - arrowBox.x - arrowBox.width;
+    expect(rightGap, "화살표가 오른쪽 테두리를 벗어나지 않는다").toBeGreaterThan(0);
+    expect(rightGap, "화살표는 선택 상자의 오른쪽 여백에 붙어 있다").toBeLessThan(arrowBox.width);
+    await location.focus();
+    await shoot(page, testInfo, "skill-select", page.getByRole("region", { name: "참고 파일" }));
+    await location.selectOption("templates");
     await page.getByRole("button", { name: "저장", exact: true }).click();
 
     await expect(page).toHaveURL(new RegExp(`/agents/${PERSONA_AGENT_CODE}$`));

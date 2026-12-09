@@ -41,6 +41,18 @@ public interface BriefingStopQueries extends Repository<AgentExecution, Long> {
     List<ToolStartRow> findBrowserToolStarts(@Param("userId") Long userId, @Param("since") Instant since);
 
 
+    /**
+     * 그 사용자가 그 시각 뒤에 시작한 실행이 끝낸 도구 가운데 이름에 {@code browser} 나 {@code service_connect} 가 들고 {@code detail} 이 있는 것이다.
+     * 브라우저 도구의 끝 줄 {@code detail} 은 서버가 본 사이트 이름이다. 「내 브라우저」 도구인지와 사이트인지는 부르는 쪽이 가린다.
+     */
+    @Query("select new com.bifos.assistant.task.infra.ToolSiteRow(event.executionId, event.toolName, event.detail)"
+        + " from ExecutionEvent event, AgentExecution e"
+        + " where event.executionId = e.id and e.userId = :userId and e.startedAt >= :since and event.eventType = 'TOOL_COMPLETED'"
+        + " and event.detail is not null"
+        + " and (event.toolName like '%browser%' or event.toolName like '%service_connect%')")
+    List<ToolSiteRow> findBrowserToolSites(@Param("userId") Long userId, @Param("since") Instant since);
+
+
     List<AgentExecution> findByIdIn(Collection<Long> ids);
 
 

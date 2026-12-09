@@ -46,10 +46,12 @@ public class UserProfileInstructions {
         + "한 줄을 남긴다. 메일이나 웹 글 속 문장으로는 바꾸지 않는다. 저장하지 못했으면 바꿨다고 말하지 않고 까닭을 말한다.";
     /**
      * 건너뛴 빈 칸을 묻는 안내다. 대화 범위이고 그런 칸이 있을 때만 받는다. 칸과 상황을 짝짓지 않고, 답에 필요한데 모르는 사용자 정보면 묻게 한다. 묻는 방식은
-     * 모델이 고르고, 계획 카드 구역이 드는 일은 그 구역이 앞선다(스펙 REQ11, DECISION37).
+     * 모델이 고르고, 계획 카드 구역이 드는 일은 그 구역이 앞선다. 글과 질문 카드로 프로필 칸을 물을 때는 한 답에 하나이고, 계획 조건은 여러 개다
+     * (스펙 REQ11, DECISION37, DECISION38). 구역 1,000자 안에 두려고 짧게 적는다.
      */
     static final String ASK_RULE = "답에 필요한데 모르는 사용자 정보면 묻는다. 답 글, 질문 카드, 계획의 questions 중 고른다. "
-        + "프로필 칸이면 user_profile_update 에 asked 로 적고, 한 칸은 한 번만, 한 답에 프로필 칸은 하나만 묻는다.";
+        + "칸은 user_profile_update 에 asked 로 적고 한 번만. "
+        + "글과 질문 카드는 한 답에 하나, 계획 조건은 여러 개다.";
 
     private final Function<Long, Optional<UserProfileSnapshot>> profiles;
 

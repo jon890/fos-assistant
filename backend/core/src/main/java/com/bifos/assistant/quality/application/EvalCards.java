@@ -20,6 +20,7 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
+import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -39,6 +40,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class EvalCards {
+
+    /** 아직 마무리하지 않은 일 카드의 상태다. */
+    private static final Set<TaskCardState> OPEN_WORK = Set.of(TaskCardState.NEEDS_ACTION, TaskCardState.RUNNING);
 
     private final ConnectorActionRepository connectorActions;
     private final ConnectorActionService approvals;
@@ -86,15 +90,21 @@ class EvalCards {
     }
 
 
-    /** 답 글 밖에서 사용자에게 물은 말이다. 시작 전 계획 카드의 조건 질문 이름과 맡긴 일의 열린 질문 카드에 보이는 묻는 문장을 모은다. */
-    List<String> cardQuestions(CurrentUser user, Long conversationId) {
+    /**
+     * 답 글 밖에서 사용자에게 물은 말이다. 시작 전 계획의 조건 질문과 맡긴 일의 질문 카드를 나눈다. 프로필 칸 판정은 계획 조건을 세지 않는다.
+     */
+    EvalObservation.ShownQuestions shownQuestions(CurrentUser user, Long conversationId) {
         var cards = taskCards.cards(user, conversationId).cards();
-        Stream<String> planQuestions = cards.stream().map(card -> card.plan())
+        List<String> planQuestions = cards.stream().map(card -> card.plan())
             .filter(plan -> plan != null && plan.state() == State.PLANNED)
-            .flatMap(plan -> plan.questions().stream().map(question -> question.label()));
-        Stream<String> askQuestions = openQuestions(user, conversationId).stream()
-            .flatMap(open -> open.card().questions().stream().map(question -> question.text()));
-        return Stream.concat(planQuestions, askQuestions).filter(Objects::nonNull).toList();
+            .flatMap(plan -> plan.questions().stream().map(question -> question.label()))
+            .filter(Objects::nonNull)
+            .toList();
+        List<String> cardQuestions = openQuestions(user, conversationId).stream()
+            .flatMap(open -> open.card().questions().stream().map(question -> question.text()))
+            .filter(Objects::nonNull)
+            .toList();
+        return new EvalObservation.ShownQuestions(planQuestions, cardQuestions);
     }
 
 
@@ -192,8 +202,16 @@ class EvalCards {
     }
 
 
-    void closeQuestions(CurrentUser user, Long conversationId) {
-        openQuestions(user, conversationId).stream().map(OpenQuestion::workId).distinct()
+    /**
+     * 대화에서 마무리하지 않은 맡긴 일을 하위 작업 중지 길로 그만둔다. 질문 카드에서 기다리는 일과 아직 도는 일이 모두 든다. 위임 자식 실행 멈추기는 계획으로 시작한
+     * 하위 작업을 멈추지 않고, 대화를 지워도 일은 멈추지 않는다.
+     */
+    void stopOpenWork(CurrentUser user, Long conversationId) {
+        taskCards.cards(user, conversationId).cards().stream()
+            .filter(card -> card.workId() != null)
+            .filter(card -> OPEN_WORK.contains(card.state()) || card.asks().stream().anyMatch(ask -> ask.state() == AskState.OPEN))
+            .map(card -> card.workId())
+            .distinct()
             .forEach(workId -> subtasks.stopWork(user.id(), conversationId, workId));
     }
 

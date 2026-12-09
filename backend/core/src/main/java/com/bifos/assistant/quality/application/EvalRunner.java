@@ -219,7 +219,7 @@ class EvalRunner {
         long answeredNanos = 0;
         try {
             Attempt attempt = converse(evaluation, opened, question, deadline);
-            driver.settle(evaluation, opened.current());
+            driver.settle(evaluation, opened.current(), question.turns().getLast().afterAnswer());
             // 걸린 시간은 답을 받을 때까지다. 출처 링크를 열어 보는 시간은 넣지 않는다.
             answeredNanos = System.nanoTime();
             if (attempt.skipped) {
@@ -283,13 +283,13 @@ class EvalRunner {
                 answerScore = null;
             }
             cleaned = true;
-            boolean closeQuestions = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null);
+            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
-                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, closeQuestions);
+                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, stopWork);
                 cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
             }
-            cleaned &= settleAndClean(evaluation, conversationId, startedAt, closeQuestions);
+            cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
@@ -321,9 +321,9 @@ class EvalRunner {
 
 
     /** 남은 카드를 거절하고 이어지는 실행과 결과 전달이 끝난 뒤 문항 대화가 만든 것을 비운다. */
-    private boolean settleAndClean(CurrentUser evaluation, Long conversationId, Instant startedAt, boolean closeQuestions) {
-        if (closeQuestions) {
-            cards.closeQuestions(evaluation, conversationId);
+    private boolean settleAndClean(CurrentUser evaluation, Long conversationId, Instant startedAt, boolean stopWork) {
+        if (stopWork) {
+            cards.stopOpenWork(evaluation, conversationId);
         }
         int rootsBefore = observer.roots(conversationId).size();
         boolean pending = !connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, evaluation.id(), ActionStatus.PENDING).isEmpty();
@@ -341,7 +341,7 @@ class EvalRunner {
     }
 
 
-    /** 차례를 보내고 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다(mid-turn-message). */
+    /** 차례를 보내고 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline) {
         Attempt attempt = new Attempt();
         Set<UUID> seen = new HashSet<>();
@@ -470,7 +470,7 @@ class EvalRunner {
         }
         String cardStatus = lastCard == null ? null : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
         return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts,
-            cards.planCard(evaluation, conversationId), lastTurnTools, cards.cardQuestions(evaluation, conversationId));
+            cards.planCard(evaluation, conversationId), lastTurnTools, cards.shownQuestions(evaluation, conversationId));
     }
 
 

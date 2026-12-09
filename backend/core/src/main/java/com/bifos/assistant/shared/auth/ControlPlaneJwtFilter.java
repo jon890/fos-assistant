@@ -1,7 +1,6 @@
 package com.bifos.assistant.shared.auth;
 
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.shared.error.ErrorResponse;
 import com.bifos.assistant.shared.error.FailureCause;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -216,6 +215,6 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
         response.setStatus(code.status().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write(json.writeValueAsString(new ErrorResponse(code.name(), message)));
+        response.getWriter().write(json.writeValueAsString(code.response(message)));
     }
 }
