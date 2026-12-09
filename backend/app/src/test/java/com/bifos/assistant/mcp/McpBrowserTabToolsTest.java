@@ -230,7 +230,7 @@ class McpBrowserTabToolsTest {
     void refusesWhenUserTurnsItOff() throws Exception {
         control.setUser(current(dad), false);
         for (int attempt = 0; attempt < 2; attempt++) {
-            JsonNode off = call("browser_tabs", json.createObjectNode());
+            JsonNode off = call("browser_page_read", json.createObjectNode());
             assertThat(isError(off)).isTrue();
             assertThat(text(off)).contains("user_off", "/browser").doesNotContain("받은 편지함");
         }
@@ -241,30 +241,30 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("기본 설정인 대화에서 탭 목록을 부르면 브라우저를 만들고 켠다")
+    @DisplayName("기본 설정인 대화에서 화면 이동을 요청하면 브라우저를 만들고 켠다")
     void startsMissingBrowserToListTabs() throws Exception {
         assertThat(browsers.get(dad.id())).isEmpty();
 
-        JsonNode listed = call("browser_tabs", json.createObjectNode());
+        JsonNode listed = call("browser_page_open", url("https://example.com/"));
 
         assertThat(isError(listed)).as(text(listed)).isFalse();
-        assertThat(text(listed)).contains("TAB1", "받은 편지함", "https://mail.example.com/inbox", "TAB2");
+        assertThat(text(listed)).contains("example.com").doesNotContain("tab_id");
         assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
     }
 
 
     @Test
-    @DisplayName("켜진 줄인데 컨테이너의 CDP 주소를 얻지 못하면 탭 목록이 브라우저를 끄고 다시 켜서 새 브라우저의 목록과 다시 켰다는 안내를 준다")
+    @DisplayName("켜진 줄인데 컨테이너의 CDP 주소를 얻지 못하면 화면 이동 도구가 브라우저를 다시 켜고 다시 켰다는 안내를 준다")
     void restartsUnreachableBrowserToListTabs() throws Exception {
         turnOn(dad);
         String dead = containerOf(dad);
         // 대역 proxy 가 그 컨테이너를 모르면 CDP 주소가 비어 있다. 줄은 RUNNING 그대로다
         runtime.containers().remove(dead);
 
-        JsonNode listed = call("browser_tabs", json.createObjectNode());
+        JsonNode listed = call("browser_page_open", url("https://example.com/"));
 
         assertThat(isError(listed)).as(text(listed)).isFalse();
-        assertThat(text(listed)).contains("TAB1", "browser_restarted", "열려 있던 탭은 사라졌고 로그인은 남아 있다");
+        assertThat(text(listed)).contains("browser_restarted", "열려 있던 탭은 사라졌고 로그인은 남아 있다");
         assertThat(containerOf(dad)).isNotNull().isNotEqualTo(dead);
         assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
     }
@@ -286,12 +286,12 @@ class McpBrowserTabToolsTest {
         action.handOff(ActionHandoff.tabOnly("TAB1", now));
         actions.saveAndFlush(action);
 
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1", "TAB2");
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("구매하기").doesNotContain("unknown_tab");
-        JsonNode shot = call("browser_page_screenshot", tabId("TAB1"));
+        assertThat(tabControl.current(dad.id())).get().extracting(CdpTarget::id).isEqualTo("TAB1");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("구매하기").doesNotContain("unknown_tab");
+        JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).as(text(shot)).isFalse();
         assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
-        assertThat(text(call("browser_tab_close", tabIds("TAB1")))).contains("unknown_tab");
+        assertThat(call("browser_page_read", tabId("TAB1")).has("error")).isTrue();
         assertThat(cdp.closed).isEmpty();
 
         for (BrowserTabScope scope : List.of(new BrowserTabScope(conversation.id() + 1, null), new BrowserTabScope(conversation.id(), 1L))) {
@@ -304,57 +304,52 @@ class McpBrowserTabToolsTest {
         assertThat(tabControl.read(mom.id(), "TAB1").status()).isEqualTo(PageReadStatus.OK);
 
         try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
-            assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB2").doesNotContain("TAB1");
-            assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("unknown_tab");
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("page_changed");
         }
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1", "TAB2");
+        assertThat(tabControl.current(dad.id())).get().extracting(CdpTarget::id).isEqualTo("TAB1");
 
         action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", now));
         actions.saveAndFlush(action);
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB2").doesNotContain("TAB1");
         // 열린 넘기기 카드는 사람 차지라 비서가 그 탭을 읽지 않는다(browser-lock 스펙 REQ1)
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("human_held").doesNotContain("\"status\":\"ok\"");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("human_held").doesNotContain("\"status\":\"ok\"");
     }
 
 
     @Test
-    @DisplayName("닫기는 카드 없이 그 탭만 바로 닫고 수만 돌려주며, 목록에 없는 번호가 하나라도 있으면 아무것도 닫지 않는다")
-    void closesWithoutCard() throws Exception {
+    @DisplayName("옛 탭 목록과 열기와 닫기 도구는 창을 바꾸지 않는다")
+    void rejectsRemovedTools() throws Exception {
         turnOn(dad);
-
-        assertThat(text(call("browser_tab_close", tabIds("TAB1", "NOPE")))).contains("unknown_tab");
+        for (String tool : List.of("browser_tabs", "browser_tab_open", "browser_tab_close")) {
+            JsonNode result = call(tool, json.createObjectNode());
+            assertThat(result.has("error") || isError(result)).isTrue();
+        }
         assertThat(cdp.closed).isEmpty();
-        JsonNode result = call("browser_tab_close", tabIds("TAB1"));
-
-        assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).contains("\"status\":\"ok\"", "\"closed\":1").doesNotContain("받은 편지함");
-        assertThat(cdp.closed).containsExactly("TAB1");
-        assertThat(actions.findAll()).isEmpty();
-        assertThat(notices()).isEmpty();
+        assertThat(cdp.created).isEmpty();
     }
 
 
     @Test
-    @DisplayName("공개 계정 주소는 카드 없이 열고 새 탭 번호를 돌려준다. 내부 주소는 열지 않는다")
+    @DisplayName("공개 계정 주소는 카드 없이 열고 도착한 사이트를 돌려준다. 내부 주소는 열지 않는다")
     void opensWithoutCard() throws Exception {
         turnOn(dad);
 
-        assertThat(text(call("browser_tab_open", url("http://192.168.0.1/admin")))).contains("invalid_url");
-        assertThat(text(call("browser_tab_open", url("file:///etc/passwd")))).contains("invalid_url");
+        assertThat(text(call("browser_page_open", url("http://192.168.0.1/admin")))).contains("invalid_url");
+        assertThat(text(call("browser_page_open", url("file:///etc/passwd")))).contains("invalid_url");
         assertThat(cdp.created).isEmpty();
 
-        JsonNode opened = call("browser_tab_open", url("https://accounts.google.com/"));
+        JsonNode opened = call("browser_page_open", url("https://accounts.google.com/"));
 
         assertThat(isError(opened)).as(text(opened)).isFalse();
-        assertThat(text(opened)).contains("\"status\":\"ok\"", "\"tab_id\"", "\"site\":\"accounts.google.com\"");
-        assertThat(cdp.created).containsExactly("https://accounts.google.com/");
+        assertThat(text(opened)).contains("\"status\":\"ok\"", "\"site\":\"accounts.google.com\"");
+        assertThat(text(opened)).doesNotContain("tab_id");
+        assertThat(cdp.created).isEmpty();
         assertThat(actions.findAll()).isEmpty();
     }
 
 
     @ParameterizedTest
     @EnumSource(value = CheckTrigger.class, names = {"MANUAL", "EVENT", "BRIEFING"})
-    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 탭을 읽고 열고 닫고 누르지만, 꺼진 브라우저는 켜지 않는다")
+    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 화면을 읽고 이동하고 누르지만, 꺼진 브라우저는 켜지 않는다")
     void checkTreeAcceptsBrowserTools(CheckTrigger trigger) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
@@ -362,20 +357,17 @@ class McpBrowserTabToolsTest {
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
-            assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("browser_stopped").doesNotContain("TAB1");
-            assertThat(text(call("browser_tab_open", url("https://www.example.com/")))).contains("browser_stopped");
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("browser_stopped").doesNotContain("TAB1");
+            assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("browser_stopped");
             assertThat(cdp.created).isEmpty();
 
             browsers.start(dad.id());
-            assertThat(isError(call("browser_tab_open", url("https://www.example.com/")))).isFalse();
-            assertThat(cdp.created).containsExactly("https://www.example.com/");
-            JsonNode closing = call("browser_tab_close", tabIds("TAB2"));
-            assertThat(isError(closing)).as(text(closing)).isFalse();
-            assertThat(cdp.closed).containsExactly("TAB2");
+            assertThat(isError(call("browser_page_open", url("https://www.example.com/")))).isFalse();
+            assertThat(cdp.created).isEmpty();
             cdp.pageRead = FREE;
-            JsonNode clicked = call("browser_page_click", click("TAB1", "e1"));
+            JsonNode clicked = call("browser_page_click", click("e1"));
             assertThat(isError(clicked)).as(text(clicked)).isFalse();
-            JsonNode typing = call("browser_page_act", act("TAB1", "e3", "type", "검색어"));
+            JsonNode typing = call("browser_page_act", act("e3", "type", "검색어"));
             assertThat(isError(typing)).as(text(typing)).isTrue();
             assertThat(text(typing)).contains("read_only_run");
             assertThat(actions.findAll()).isEmpty();
@@ -392,14 +384,14 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = FREE;
 
-        JsonNode link = call("browser_page_click", click("TAB1", "e1"));
+        JsonNode link = call("browser_page_click", click("e1"));
 
         assertThat(isError(link)).as(text(link)).isFalse();
         assertThat(text(link)).contains("\"status\":\"ok\"", "mail.example.com").doesNotContain("다음 쪽", "/inbox?page=2");
         assertThat(cdp.sent).contains("Page.navigate");
         assertThat(cdp.commands).isEmpty();
 
-        JsonNode more = call("browser_page_click", click("TAB1", "e2"));
+        JsonNode more = call("browser_page_click", click("e2"));
 
         assertThat(isError(more)).as(text(more)).isFalse();
         assertThat(cdp.commands).singleElement().asString().contains("\"ref\":\"e2\"", "\"op\":\"click\"", "\"free\":true");
@@ -416,8 +408,8 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = FREE;
         judgeRuns.answer(LOGIN);
 
-        JsonNode clicked = call("browser_page_click", click("TAB1", "e2"));
-        JsonNode typed = call("browser_page_act", act("TAB1", "e3", "type", "검색어"));
+        JsonNode clicked = call("browser_page_click", click("e2"));
+        JsonNode typed = call("browser_page_act", act("e3", "type", "검색어"));
 
         assertThat(isError(clicked)).isTrue();
         assertThat(text(clicked)).contains("login_screen", "browser_login_needed");
@@ -436,9 +428,9 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = OAUTH_LINK;
         int tabs = cdp.pages.size();
 
-        JsonNode clicked = call("browser_page_click", click("TAB1", "e1"));
-        JsonNode acted = call("browser_page_act", act("TAB1", "e1", "click", null));
-        JsonNode opened = call("browser_tab_open", url("https://kauth.example.com/oauth/authorize?client_id=abc&response_type=code"));
+        JsonNode clicked = call("browser_page_click", click("e1"));
+        JsonNode acted = call("browser_page_act", act("e1", "click", null));
+        JsonNode opened = call("browser_page_open", url("https://kauth.example.com/oauth/authorize?client_id=abc&response_type=code"));
 
         assertThat(text(clicked)).contains("login_screen", "승인 주소");
         assertThat(text(acted)).contains("login_screen", "승인 주소");
@@ -453,17 +445,17 @@ class McpBrowserTabToolsTest {
     @DisplayName("쓰기일 수 있는 요소와 사람 몫 요소는 바로 누르지 않고, 없는 탭과 스위치가 꺼진 브라우저도 조작하지 않는다")
     void refusesWriteClicks() throws Exception {
         control.setUser(current(dad), false);
-        assertThat(text(call("browser_page_click", click("TAB1", "e1")))).contains("user_off");
+        assertThat(text(call("browser_page_click", click("e1")))).contains("user_off");
         turnOn(dad);
         cdp.pageRead = FREE;
 
-        assertThat(text(call("browser_page_click", click("TAB1", "e3")))).contains("write_required", "browser_page_act");
-        assertThat(text(call("browser_page_click", click("TAB1", "e4")))).contains("human_only");
-        assertThat(text(call("browser_page_click", click("TAB1", "e9")))).contains("unknown_element");
-        assertThat(text(call("browser_page_click", click("NOPE", "e1")))).contains("unknown_tab");
+        assertThat(text(call("browser_page_click", click("e3")))).contains("write_required", "browser_page_act");
+        assertThat(text(call("browser_page_click", click("e4")))).contains("human_only");
+        assertThat(text(call("browser_page_click", click("e9")))).contains("unknown_element");
+        assertThat(call("browser_page_click", tabId("NOPE").put("ref", "e1")).has("error")).isTrue();
         assertThat(call("browser_page_click", tabId("TAB1")).has("error")).isTrue();
         control.setUser(current(dad), false);
-        assertThat(text(call("browser_page_click", click("TAB1", "e1")))).contains("user_off");
+        assertThat(text(call("browser_page_click", click("e1")))).contains("user_off");
 
         assertThat(cdp.sent).doesNotContain("Page.navigate");
         assertThat(cdp.commands).isEmpty();
@@ -478,9 +470,9 @@ class McpBrowserTabToolsTest {
 
         assertThat(call("browser_tab_close", tabIds()).has("error")).isTrue();
         assertThat(call("browser_tab_close", tabIds(new String[21])).has("error")).isTrue();
-        assertThat(call("browser_tab_open", url("https://www.example.com/" + "a".repeat(2001))).has("error")).isTrue();
+        assertThat(call("browser_page_open", url("https://www.example.com/" + "a".repeat(2001))).has("error")).isTrue();
         assertThat(call("browser_tabs", url("https://www.example.com/")).has("error")).isTrue();
-        assertThat(call("browser_page_click", click("TAB1", "x1")).has("error")).isTrue();
+        assertThat(call("browser_page_click", click("x1")).has("error")).isTrue();
     }
 
 
@@ -490,9 +482,9 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         control.setAdmin(dad.groupId(), false);
         try {
-            assertThat(text(call("browser_tab_close", tabIds("TAB1")))).contains("admin_off");
-            assertThat(text(call("browser_tab_open", url("https://www.example.com/")))).contains("admin_off");
-            assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
+            assertThat(text(call("browser_page_click", click("e1")))).contains("admin_off");
+            assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("admin_off");
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
             assertThat(cdp.closed).isEmpty();
             assertThat(cdp.created).isEmpty();
         } finally {
@@ -505,24 +497,23 @@ class McpBrowserTabToolsTest {
     @DisplayName("관리자가 막지 않은 은행 탭은 목록에 보이고 글과 사진을 승인 없이 읽는다")
     void readsAndPhotographsFinancialPage() throws Exception {
         control.setUser(current(dad), false);
-        cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("user_off").doesNotContain("받은 편지함");
+        cdp.pages.addFirst(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("user_off").doesNotContain("받은 편지함");
         turnOn(dad);
 
         cdp.pageRead = """
             {"result":{"value":{"url":"https://obank.kbstar.com/quics","title":"인터넷 뱅킹","text":"계좌 내역","elements":[],
             "secret_filled":false,"frames":[],"frames_truncated":false}}}
             """;
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1", "BANK1", "인터넷 뱅킹");
-        JsonNode bank = call("browser_page_read", tabId("BANK1"));
+        JsonNode bank = call("browser_page_read", json.createObjectNode());
         assertThat(isError(bank)).isFalse();
         assertThat(text(bank)).contains("계좌 내역");
-        JsonNode shot = call("browser_page_screenshot", tabId("BANK1"));
+        JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).isFalse();
         assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
         assertThat(actions.findAll()).isEmpty();
-        assertThat(text(call("browser_page_read", tabId("NOPE")))).contains("unknown_tab");
-        assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isTrue();
+        assertThat(call("browser_page_read", tabId("NOPE")).has("error")).isTrue();
+        assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isFalse();
         assertThat(call("browser_page_read", tabId("TAB1").put("x", 1)).has("error")).isTrue();
     }
 
@@ -536,15 +527,16 @@ class McpBrowserTabToolsTest {
             "secret_filled":false,"frames":[],"frames_truncated":false}}}
             """;
         siteBlocks.replace(dad.groupId(), List.of("news.example.com"));
+        cdp.pages.addFirst(cdp.pages.removeLast());
         try {
-            assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("TAB2", "오늘의 뉴스");
-            assertThat(text(call("browser_page_read", tabId("TAB2")))).contains("blocked_site");
-            assertThat(text(call("browser_page_screenshot", tabId("TAB2")))).contains("blocked_site");
-            assertThat(text(call("browser_page_click", click("TAB2", "e1")))).contains("blocked_site");
-            assertThat(text(call("browser_tab_open", url("https://m.news.example.com/")))).contains("blocked_site");
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("blocked_site");
+            assertThat(text(call("browser_page_screenshot", json.createObjectNode()))).contains("blocked_site");
+            assertThat(text(call("browser_page_click", click("e1")))).contains("blocked_site");
+            assertThat(text(call("browser_page_open", url("https://m.news.example.com/")))).contains("blocked_site");
             assertThat(actions.findAll()).isEmpty();
 
-            JsonNode shot = call("browser_page_screenshot", tabId("TAB1"));
+            cdp.pages.removeIf(page -> page.id().equals("TAB2"));
+            JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
             assertThat(isError(shot)).isFalse();
             assertThat(text(shot)).contains("\"site\":\"mail.example.com\"").doesNotContain("새 메일", "inbox");
             assertThat(shot.path("result").path("content").get(1).path("type").asString()).isEqualTo("image");
@@ -559,13 +551,13 @@ class McpBrowserTabToolsTest {
     @DisplayName("화면 조작은 스위치가 꺼졌으면 까닭을 돌려주고, 모양이 틀린 단계는 인자 오류이며, 카드를 만들지 않는다")
     void actRefusesBeforeReading() throws Exception {
         control.setUser(current(dad), false);
-        assertThat(text(call("browser_page_act", act("TAB1", "e1", "type", "홍길동")))).contains("user_off").doesNotContain("홍길동");
+        assertThat(text(call("browser_page_act", act("e1", "type", "홍길동")))).contains("user_off").doesNotContain("홍길동");
         turnOn(dad);
 
-        assertThat(call("browser_page_act", act("TAB1", "e1", "click", "글")).has("error")).isTrue();
-        assertThat(call("browser_page_act", act("TAB1", "x1", "click", null)).has("error")).isTrue();
+        assertThat(call("browser_page_act", act("e1", "click", "글")).has("error")).isTrue();
+        assertThat(call("browser_page_act", act("x1", "click", null)).has("error")).isTrue();
         assertThat(call("browser_page_act", tabId("TAB1")).has("error")).isTrue();
-        assertThat(text(call("browser_page_act", act("NOPE", "e1", "click", null)))).contains("unknown_tab");
+        assertThat(call("browser_page_act", act("e1", "click", null).put("tab_id", "NOPE")).has("error")).isTrue();
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -578,7 +570,7 @@ class McpBrowserTabToolsTest {
             {"result":{"value":{"url":"https://shop.example.com/checkout","title":"주문서","text":"본문","elements":[
             {"ref":"e1","kind":"input","label":"제목","input_type":"text"},
             {"ref":"e2","kind":"button","label":"결제하기","human_only":true,"reason":"payment"}]}}}""";
-        ObjectNode arguments = act("TAB1", "e1", "type", "안녕하세요");
+        ObjectNode arguments = act("e1", "type", "안녕하세요");
         ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
 
         JsonNode requested = call("browser_page_act", arguments);
@@ -597,7 +589,7 @@ class McpBrowserTabToolsTest {
         String unread = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ? AND read_at IS NULL";
         assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isEqualTo(1);
         // 넘기기 카드가 열린 동안은 사람 차지라 비서는 차례를 받지 못한다(browser-lock 스펙 REQ1)
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("not_your_turn").doesNotContain("TAB1");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn").doesNotContain("TAB1");
 
         cdp.pages.removeIf(page -> page.id().equals("TAB1"));
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
@@ -614,19 +606,19 @@ class McpBrowserTabToolsTest {
         cdp.loginForm = form("https://www.linkedin.com/login", "username", "password");
         judgeRuns.answer(LOGIN);
 
-        JsonNode read = call("browser_page_read", tabId("TAB1"));
+        JsonNode read = call("browser_page_read", json.createObjectNode());
         assertThat(text(read)).contains("\"status\":\"ok\"").doesNotContain("login_required");
         assertThat(actions.findAll()).isEmpty();
 
-        JsonNode first = call("browser_login_needed", tabId("TAB1"));
-        JsonNode again = call("browser_login_needed", tabId("TAB1"));
+        JsonNode first = call("browser_login_needed", json.createObjectNode());
+        JsonNode again = call("browser_login_needed", json.createObjectNode());
 
         assertThat(isError(first)).as(text(first)).isFalse();
         assertThat(text(first)).contains("login_required", "로그인 카드", "근거").doesNotContain("화면 본문");
         // 카드가 열린 뒤에는 사람 차지라 다시 알려도 차례를 받지 못하고 새 카드를 띄우지 않는다(browser-lock 스펙 REQ1)
         assertThat(text(again)).contains("not_your_turn");
         // 로그인 카드가 열린 동안은 사람 차지라 비서는 차례를 받지 못한다(browser-lock 스펙 REQ1)
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("not_your_turn").doesNotContain("화면 본문");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn").doesNotContain("화면 본문");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN);
             assertThat(open.tab()).isEqualTo("TAB1");
@@ -650,14 +642,14 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = page("https://news.example.com/today", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"이메일\"}");
 
-        JsonNode notLogin = call("browser_login_needed", tabId("TAB2"));
+        JsonNode notLogin = call("browser_login_needed", json.createObjectNode());
         assertThat(isError(notLogin)).as(text(notLogin)).isFalse();
         assertThat(text(notLogin)).contains("not_login").doesNotContain("화면 본문", "이메일");
 
         cdp.pageRead = page("http://old.example.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
         judgeRuns.answer(LOGIN);
-        assertThat(text(call("browser_login_needed", tabId("TAB2")))).contains("not_https");
-        assertThat(text(call("browser_login_needed", tabId("NOPE")))).contains("unknown_tab");
+        assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("not_https");
+        assertThat(call("browser_login_needed", tabId("NOPE")).has("error")).isTrue();
         assertThat(call("browser_login_needed", json.createObjectNode().put("tab_id", "TAB2").put("password", "x")).has("error")).isTrue();
 
         assertThat(actions.findAll()).isEmpty();
@@ -671,7 +663,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
 
-        ObjectNode arguments = act("TAB1", "e3", "click", null);
+        ObjectNode arguments = act("e3", "click", null);
         arguments.put("handoff_required", false);
         JsonNode requested = call("browser_page_act", arguments);
 
@@ -707,7 +699,7 @@ class McpBrowserTabToolsTest {
     void uncertainButtonEndsInHandoffCard() throws Exception {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
-        ObjectNode arguments = act("TAB1", "e2", "click", null);
+        ObjectNode arguments = act("e2", "click", null);
         arguments.put("handoff_required", true);
 
         JsonNode result = call("browser_page_act", arguments);
@@ -725,7 +717,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
 
-        JsonNode result = call("browser_page_act", act("TAB1", "e2", "click", null));
+        JsonNode result = call("browser_page_act", act("e2", "click", null));
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("done", "browser_page_read").doesNotContain("approval_requested");
@@ -740,7 +732,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
 
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("browser_page_act", "\"human_only\":true");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("browser_page_act", "\"human_only\":true");
         assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
             .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("handoff_required", "결과를 확인",
                 "그런 단추인지 판단이 어려우면", "handoff_required 는 승인을 받는 길이 아니다"));
@@ -775,14 +767,14 @@ class McpBrowserTabToolsTest {
 
         turnOn(dad);
         cdp.pageRead = FREE;
-        JsonNode clicked = call("browser_page_click", click("TAB1", "e2"));
+        JsonNode clicked = call("browser_page_click", click("e2"));
         assertThat(isError(clicked)).as(text(clicked)).isFalse();
         assertThat(text(clicked)).contains("눌렀다.").doesNotContain("다시 읽는다");
     }
 
 
-    private ObjectNode act(String tab, String ref, String action, String value) {
-        ObjectNode arguments = json.createObjectNode().put("tab_id", tab);
+    private ObjectNode act(String ref, String action, String value) {
+        ObjectNode arguments = json.createObjectNode();
         ObjectNode step = arguments.putArray("steps").addObject().put("ref", ref).put("action", action);
         if (value != null) {
             step.put("text", value);
@@ -791,8 +783,8 @@ class McpBrowserTabToolsTest {
     }
 
 
-    private ObjectNode click(String tab, String ref) {
-        return json.createObjectNode().put("tab_id", tab).put("ref", ref);
+    private ObjectNode click(String ref) {
+        return json.createObjectNode().put("ref", ref);
     }
 
 

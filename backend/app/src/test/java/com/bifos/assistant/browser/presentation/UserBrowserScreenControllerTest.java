@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -321,7 +322,7 @@ class UserBrowserScreenControllerTest {
 
     private MockMvc mvc(boolean enabled) {
         screens = new BrowserScreens(
-            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
+            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)), new BrowserCurrentScreen(cdp, cdp));
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,
             runtime(),

@@ -43,6 +43,7 @@ public class BrowserGateway {
     private final BrowserRunTabs runTabs;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
+    private final BrowserCurrentScreen screens;
 
 
     /**
@@ -157,6 +158,7 @@ public class BrowserGateway {
             return;
         }
         agentTabs.created(target.browserId(), targetId);
+        screens.pluginWindow(target.browserId(), targetId, () -> agentTabs.held(target.browserId(), targetId) || keeps(target, targetId));
     }
 
 
@@ -170,7 +172,7 @@ public class BrowserGateway {
         }
         try {
             return browsers.get(target.userId())
-                .map(browser -> browser.startedAt() == null || keptTabs.kept(target.userId(), tab, browser.startedAt()))
+                .map(browser -> browser.screenSince() == null || keptTabs.kept(target.userId(), tab, browser.screenSince()))
                 .orElse(true);
         } catch (RuntimeException ex) {
             log.warn("browser kept tab check failed kind={}", ex.getClass().getSimpleName());

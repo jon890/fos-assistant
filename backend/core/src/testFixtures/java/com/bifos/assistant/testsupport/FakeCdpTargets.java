@@ -109,7 +109,15 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                     commands.add(expression.substring(expression.lastIndexOf("})(") + 3));
                 }
                 String answer = switch (method) {
-                    case "Page.getFrameTree" -> "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}";
+                    case "Page.navigate" -> {
+                        String url = String.valueOf(params.get("url"));
+                        pages.replaceAll(page -> page.id().equals(targetId) ? new CdpTarget(targetId, page.title(), url) : page);
+                        yield "{\"frameId\":\"F1\",\"loaderId\":\"L1\"}";
+                    }
+                    case "Page.getFrameTree" -> {
+                        String url = pages.stream().filter(page -> page.id().equals(targetId)).map(CdpTarget::url).findFirst().orElse("");
+                        yield JSON.writeValueAsString(Map.of("frameTree", Map.of("frame", Map.of("id", "F1", "loaderId", "L1", "url", url))));
+                    }
                     case "Page.createIsolatedWorld" -> "{\"executionContextId\":7}";
                     case "Runtime.evaluate" -> "location.href".equals(expression) ? documentUrl()
                         : digest ? loginScreen()

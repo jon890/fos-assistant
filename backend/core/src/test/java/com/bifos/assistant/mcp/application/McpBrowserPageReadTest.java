@@ -5,7 +5,6 @@ import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
@@ -20,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -100,53 +98,15 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("켜도 되는 실행의 탭 목록은 먼저 브라우저를 준비한다")
-    void startsBeforeListing() {
-        when(startPolicy.canStart(execution)).thenReturn(true);
-        when(tabs.list(user.id(), caller.browserTabScope())).thenReturn(new BrowserTabs(true, List.of()));
-
-        assertThat(text(tools.list(caller))).contains("\"status\":\"ok\"");
-
-        var order = inOrder(browsers, tabs);
-        order.verify(browsers).ensureReachable(user.id());
-        order.verify(tabs).list(user.id(), caller.browserTabScope());
-    }
-
-
-    @Test
-    @DisplayName("시작을 막은 실행의 꺼진 브라우저는 빈 목록을 돌려준다")
-    void listsWithoutStarting() {
-        when(tabs.list(user.id(), caller.browserTabScope())).thenReturn(new BrowserTabs(false, List.of()));
-
-        assertThat(text(tools.list(caller))).contains("browser_stopped", "\"tabs\":[]");
-        verify(browsers, never()).ensureReachable(user.id());
-    }
-
-
-    @Test
     @DisplayName("동시 수가 차면 실패 결과와 대화 안내를 함께 낸다")
     void reportsCapacity() {
         when(execution.conversationId()).thenReturn(12L);
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
 
-        assertThat(text(tools.list(caller))).contains("browser_capacity");
-        verify(tabs, never()).list(user.id(), caller.browserTabScope());
+        assertThat(text(tools.read(caller, "A1"))).contains("browser_capacity");
+        verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
         verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
-    }
-
-
-    @Test
-    @DisplayName("응답하지 않던 브라우저를 다시 켰으면 탭 목록은 새 브라우저의 목록에 다시 켰고 탭이 사라졌다는 안내를 붙인다")
-    void listsWithRestartNotice() {
-        when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
-        when(tabs.list(user.id(), caller.browserTabScope())).thenReturn(new BrowserTabs(true, List.of()));
-
-        Map<String, Object> listed = tools.list(caller);
-
-        assertThat(listed.get("isError")).isEqualTo(false);
-        assertThat(text(listed)).contains("\"status\":\"ok\"", "browser_restarted", "다시 켰다", "열려 있던 탭은 사라졌고 로그인은 남아 있다");
     }
 
 
@@ -159,7 +119,7 @@ class McpBrowserPageReadTest {
         Map<String, Object> read = tools.read(caller, "A1");
 
         assertThat(read.get("isError")).isEqualTo(true);
-        assertThat(text(read)).contains("browser_restarted", "하지 않았다", "browser_tab_open").doesNotContain("unavailable");
+        assertThat(text(read)).contains("browser_restarted", "하지 않았다", "browser_page_open").doesNotContain("unavailable");
         verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
     }
 
@@ -169,7 +129,7 @@ class McpBrowserPageReadTest {
     void opensWithRestartNotice() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
-        when(tabs.open(7L, "https://shop.example.com/", true)).thenReturn(Optional.of("N1"));
+        when(tabs.navigate(7L, "https://shop.example.com/", true)).thenReturn(Optional.of(new CdpTarget("N1", "", "https://shop.example.com/")));
         // 그룹 설정을 읽지 못하면 모든 사이트를 막으므로 막는 사이트가 없는 대역을 쓴다
         BrowserSiteBlocks open = mock(BrowserSiteBlocks.class);
         when(open.forUser(7L)).thenReturn(url -> false);
@@ -180,21 +140,21 @@ class McpBrowserPageReadTest {
         Map<String, Object> opened = tools.open(caller, "https://shop.example.com/");
 
         assertThat(opened.get("isError")).as(text(opened)).isEqualTo(false);
-        assertThat(text(opened)).contains("\"tab_id\":\"N1\"", "browser_restarted", "다시 켰다");
+        assertThat(text(opened)).contains("browser_restarted", "다시 켰다").doesNotContain("tab_id");
     }
 
 
     @Test
-    @DisplayName("다시 켜도 켜지 못하면 탭 목록은 목록을 읽지 않고 unavailable 로 끝난다")
+    @DisplayName("다시 켜도 켜지 못하면 화면 읽기는 unavailable 로 끝난다")
     void reportsUnavailableWhenRestartFails() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "did not start"));
 
-        Map<String, Object> listed = tools.list(caller);
+        Map<String, Object> listed = tools.read(caller, "A1");
 
         assertThat(listed.get("isError")).isEqualTo(true);
         assertThat(text(listed)).contains("unavailable").doesNotContain("browser_restarted");
-        verify(tabs, never()).list(user.id(), caller.browserTabScope());
+        verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
     }
 
 
@@ -281,7 +241,7 @@ class McpBrowserPageReadTest {
         Map<String, Object> failed = tools.read(caller, "A1");
 
         assertThat(failed.get("isError")).isEqualTo(true);
-        assertThat(text(failed)).contains("tab_crashed").contains("browser_tab_open").doesNotContain("unavailable");
+        assertThat(text(failed)).contains("tab_crashed").contains("browser_page_open").doesNotContain("unavailable");
     }
 
 
@@ -295,22 +255,19 @@ class McpBrowserPageReadTest {
         Map<String, Object> failed = tools.read(caller, "A1");
 
         assertThat(failed.get("isError")).isEqualTo(true);
-        assertThat(text(failed)).contains("tab_crashed", "연달아", "멈춘다").doesNotContain("browser_tab_open");
+        assertThat(text(failed)).contains("tab_crashed", "연달아", "멈춘다").doesNotContain("browser_page_open");
     }
 
 
     @Test
-    @DisplayName("응답하지 않는 브라우저의 되살리기를 자원 부족으로 멈춘 동안 탭 목록은 목록을 읽지 않고 browser_strained 로 잠시 쓸 수 없다고 알린다")
+    @DisplayName("응답하지 않는 브라우저의 되살리기를 자원 부족으로 멈춘 동안 화면 읽기는 browser_strained 로 잠시 쓸 수 없다고 알린다")
     void reportsStrainedBrowser() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT));
 
-        Map<String, Object> listed = tools.list(caller);
         Map<String, Object> read = tools.read(caller, "A1");
 
-        assertThat(text(listed)).contains("browser_strained", "자원이 부족해 잠시 쓸 수 없다").doesNotContain("unavailable");
         assertThat(text(read)).contains("browser_strained");
-        verify(tabs, never()).list(user.id(), caller.browserTabScope());
         verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
     }
 
@@ -332,17 +289,9 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("닫기는 고른 탭의 호스트를 셋까지 잇고, 열기는 공개 웹 주소의 호스트만 적는다")
-    void recordsSitesForCloseAndOpen() {
+    @DisplayName("주소 열기는 공개 웹 주소의 호스트만 기록한다")
+    void recordsSiteForOpen() {
         when(execution.conversationId()).thenReturn(5L);
-        when(tabs.list(7L)).thenReturn(new BrowserTabs(true, List.of(
-            new CdpTarget("A1", "메일", "https://mail.example.com/inbox?q=secret"), new CdpTarget("A2", "메일 2", "https://mail.example.com/x"),
-            new CdpTarget("A3", "뉴스", "https://news.example.com/"), new CdpTarget("A4", "지도", "https://maps.example.com/"),
-            new CdpTarget("A5", "날씨", "https://weather.example.com/"))));
-
-        tools.close(caller, List.of("A1", "A2", "A3", "A4", "A5"));
-        assertThat(sites.site(31L, "call_1")).contains("mail.example.com, news.example.com, maps.example.com");
-
         McpCaller opener = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_2"));
         tools.open(opener, "https://shop.example.com/cart?item=1");
         assertThat(sites.site(31L, "call_2")).contains("shop.example.com");

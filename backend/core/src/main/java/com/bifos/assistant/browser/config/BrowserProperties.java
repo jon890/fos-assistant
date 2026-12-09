@@ -3,6 +3,8 @@ package com.bifos.assistant.browser.config;
 import java.time.Duration;
 import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -55,7 +57,8 @@ public record BrowserProperties(
     Duration screenTimeout,
     Duration waitHoldTimeout,
     String gatewayBaseUrl,
-    String gatewaySecret) {
+    String gatewaySecret,
+    @DefaultValue("4") int attachedWindowMax) {
 
 
     private static final String PREFIX = "assistant.browser.";
@@ -77,7 +80,9 @@ public record BrowserProperties(
      * <p>중계의 두 값은 비어 있으면 중계만 꺼지고 기동한다. 값이 있으면 모양을 확인하고, 메시지에 값을 싣지 않는다. 주소는 바인딩
      * 표식을 붙인 모양이 대시보드의 검사를 지나는지도 본다. 지나지 못하면 대시보드가 바인딩 설치를 거절한다.
      */
+    @ConstructorBinding
     public BrowserProperties {
+        requireAtLeastOne("attached-window-max", attachedWindowMax);
         requireAtLeastOne("max-running", maxRunning);
         requirePositive("idle-timeout", idleTimeout);
         requirePositive("start-timeout", startTimeout);
@@ -119,6 +124,14 @@ public record BrowserProperties(
                 throw new IllegalStateException(PREFIX + "cpu must be positive: " + cpu);
             }
         }
+    }
+
+
+    public BrowserProperties(boolean enabled, String proxyUrl, String image, String network, Integer cdpPort, String profileRoot,
+        String profileHostRoot, String profileMount, int memoryMb, Double cpu, Integer pidsLimit, Integer shmMb, int maxRunning,
+        Duration idleTimeout, Duration startTimeout, Duration screenTimeout, Duration waitHoldTimeout, String gatewayBaseUrl, String gatewaySecret) {
+        this(enabled, proxyUrl, image, network, cdpPort, profileRoot, profileHostRoot, profileMount, memoryMb, cpu, pidsLimit, shmMb, maxRunning,
+            idleTimeout, startTimeout, screenTimeout, waitHoldTimeout, gatewayBaseUrl, gatewaySecret, 4);
     }
 
 

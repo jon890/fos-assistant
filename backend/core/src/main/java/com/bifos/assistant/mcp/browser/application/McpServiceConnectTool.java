@@ -157,6 +157,7 @@ public class McpServiceConnectTool {
     private static Map<String, Object> answer(Map<String, Object> body) {
         String status = String.valueOf(body.get("status"));
         Map<String, Object> shown = new LinkedHashMap<>(body);
+        shown.remove("tab_id");
         switch (status) {
             case ServiceConnectRequests.LOGIN_REQUESTED -> {
                 shown.put("message", "대화에 로그인 카드를 띄웠다. 사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
@@ -170,7 +171,7 @@ public class McpServiceConnectTool {
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.NOT_LOGIN_PAGE -> {
-                shown.put("message", "연 화면이 로그인 화면이 아니다. tab_id 로 browser_page_read 를 불러 읽고, 이미 로그인돼 있으면 그렇다고 알린다. "
+                shown.put("message", "연 화면이 로그인 화면이 아니다. browser_page_read 로 지금 화면을 읽고, 이미 로그인돼 있으면 그렇다고 알린다. "
                     + "로그인 단추나 공식 로그인 주소를 찾으면 그 로그인 주소로 이 도구를 다시 부른다. 로그인을 확인하지 못했으면 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
@@ -242,7 +243,7 @@ public class McpServiceConnectTool {
                 + "(이미 연결돼 있으면 카드 없이 알린다). 목록에 없는 서비스(「TimeTree 연결해 줘」)는 그 서비스의 공식 웹 주소(url)로 부른다. url 과 connector_id 는 하나만 준다. "
                 + "연결과 함께 부탁한 일이 있으면(「연결하고 일정 보여 줘」) then 을 true 로 준다. 주소를 확실히 모르면 지어내지 말고 사용자에게 묻는다. "
                 + "주소를 플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 띄운다(connection_requested). 아니면 「내 브라우저」 탭으로 열어 로그인 화면이면 "
-                + "대화에 로그인 카드를 띄운다(login_requested). 로그인 화면이 아니면 not_login_page 와 tab_id 를 주므로 그 탭을 읽어 로그인 주소를 찾아 다시 부른다. "
+                + "대화에 로그인 카드를 띄운다(login_requested). 로그인 화면이 아니면 not_login_page 를 주므로 지금 화면을 읽어 로그인 주소를 찾아 다시 부른다. "
                 + "아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 사용자가 카드에서 넣는다. 카드가 떴으면 연결했다고 말하지 않는다. "
                 + "isError 면 message 의 까닭을 알리고 link 가 있으면 그대로 마크다운 링크로 붙인다.",
             "inputSchema", schema);

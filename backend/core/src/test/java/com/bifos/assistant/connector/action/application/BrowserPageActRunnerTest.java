@@ -15,6 +15,8 @@ import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -34,18 +36,20 @@ import org.junit.jupiter.api.Test;
 class BrowserPageActRunnerTest {
 
     private static final CurrentUser USER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
-    private static final Map<String, String> ARGS = Map.of("tab_id", "T1", "screen", "S1", "stop_at", "true",
+    private static final Map<String, String> ARGS = Map.of("screen", "S1", "stop_at", "true",
         "plan", "[{\"ref\":\"e1\",\"type\":true,\"text\":\"홍길동\"},{\"ref\":\"e2\",\"type\":false,\"text\":\"\"}]",
         "steps", "1. 「이름」 에 「홍길동」 넣기");
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserPageActs acts = mock(BrowserPageActs.class);
-    private final BrowserPageActRunner runner = new BrowserPageActRunner(control, acts, mock(AgentExecutionRepository.class), mock(RunWorkLogs.class));
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final BrowserPageActRunner runner = new BrowserPageActRunner(control, acts, tabs, mock(AgentExecutionRepository.class), mock(RunWorkLogs.class));
 
 
     @BeforeEach
     void setUp() {
         when(control.status(USER)).thenReturn(AgentControlStatus.ALLOWED);
+        when(tabs.current(USER.id())).thenReturn(java.util.Optional.of(new CdpTarget("T1", "", "about:blank")));
     }
 
 
@@ -77,7 +81,7 @@ class BrowserPageActRunnerTest {
 
         when(control.status(USER)).thenReturn(AgentControlStatus.USER_OFF);
         BrowserPageActs untouched = mock(BrowserPageActs.class);
-        assertThat(new BrowserPageActRunner(control, untouched, mock(AgentExecutionRepository.class), mock(RunWorkLogs.class)).run(USER, ARGS).succeeded()).isFalse();
+        assertThat(new BrowserPageActRunner(control, untouched, tabs, mock(AgentExecutionRepository.class), mock(RunWorkLogs.class)).run(USER, ARGS).succeeded()).isFalse();
         verify(untouched, never()).act(anyLong(), anyString(), anyString(), any(), anyBoolean(), any());
     }
 
@@ -142,7 +146,7 @@ class BrowserPageActRunnerTest {
     @Test
     @DisplayName("단계 목록을 읽지 못하면 실행하지 않는다")
     void refusesBrokenPlan() {
-        assertThat(runner.run(USER, Map.of("tab_id", "T1", "screen", "S1", "plan", "{broken")).succeeded()).isFalse();
+        assertThat(runner.run(USER, Map.of("screen", "S1", "plan", "{broken")).succeeded()).isFalse();
         verify(acts, never()).act(anyLong(), anyString(), anyString(), any(), anyBoolean(), any());
     }
 }

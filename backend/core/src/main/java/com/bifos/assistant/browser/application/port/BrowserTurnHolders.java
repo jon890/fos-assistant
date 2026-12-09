@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.application.port;
 
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import java.time.Instant;
+import java.util.Optional;
 
 /**
  * 브라우저 차례 줄의 열쇠가 가리키는 일이 아직 브라우저를 쓰는지 묻는다. {@code browser} 는 실행과 하위 작업, 넘기기를 모르므로 위 층이 구현한다.
@@ -16,6 +18,21 @@ public interface BrowserTurnHolders {
     HolderState state(Long userId, String key, HumanCharge charge);
 
 
+    /** 승인 카드를 띄운 실행의 차례 열쇠다. 해당하는 카드가 없으면 비어 있다. */
+    default Optional<String> approvalOrigin(Long userId, String key) {
+        return Optional.empty();
+    }
+
+
+    /** 서버 재시작 뒤에도 열린 넘기기 카드에서 자리와 그 시작 시각을 되찾는다. */
+    default Optional<HandoffSeat> handoffSeat(Long userId, HumanCharge charge) {
+        return Optional.empty();
+    }
+
+
+    record HandoffSeat(String key, Long conversationId, Instant at) {}
+
+
     /** 차례 줄이 열쇠를 다루는 방법을 정하는 상태다. */
     enum HolderState {
         /** 실행 중이거나 곧 실행한다. 쥔 차례와 줄의 자리를 지킨다 */
@@ -24,6 +41,8 @@ public interface BrowserTurnHolders {
         HANDED,
         /** 그 일이 띄운 카드가 열려 있지만 사람 차지를 만들지 않는다. 차례 후보로 올리지 않고 맡아 둔 자리에서 뺀다. 탭은 닫지 않는다 */
         PARKED,
+        /** 브라우저를 썼던 일이 승인이나 질문의 답을 기다린다 */
+        HOLDING,
         /** 하위 작업이 질문이나 승인을 기다리며 멈췄다. 쥔 쪽이면 놓는다. 탭은 닫지 않는다 */
         IDLE,
         /** 끝났다. 놓고 줄에서 뺀다 */

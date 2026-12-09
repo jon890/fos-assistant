@@ -153,7 +153,7 @@ class McpBrowserActGrantTest {
         String act = tools.act(caller, "T1", steps).toString();
         String click = tools.click(caller, "T1", "e1").toString();
 
-        assertThat(act).contains("tab_crashed", "browser_tab_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");
-        assertThat(click).contains("tab_crashed", "browser_tab_open", "있었다면 사라졌다").doesNotContain("\"unavailable\"");
+        assertThat(act).contains("tab_crashed", "browser_page_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");
+        assertThat(click).contains("tab_crashed", "browser_page_open", "있었다면 사라졌다").doesNotContain("\"unavailable\"");
     }
 }

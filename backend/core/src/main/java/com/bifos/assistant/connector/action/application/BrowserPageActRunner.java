@@ -2,6 +2,8 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -40,6 +42,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserPageActs acts;
+    private final BrowserTabControl tabs;
     private final AgentExecutionRepository executions;
     private final RunWorkLogs contexts;
 
@@ -70,10 +73,13 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             return refused.get();
         }
         Optional<List<PageStep>> steps = steps(args.get("plan"));
-        String tab = args.get("tab_id");
         boolean stop = "true".equals(args.get("stop_at"));
-        if (steps.isEmpty() || tab == null || args.get("screen") == null) {
+        if (steps.isEmpty() || args.get("screen") == null) {
             return ControlPlaneActionOutcome.failed("할 조작을 읽지 못했어요. 다시 부탁해 주세요");
+        }
+        String tab = tabs.current(user.id()).map(CdpTarget::id).orElse(null);
+        if (tab == null || args.containsKey("tab_id") && !tab.equals(args.get("tab_id"))) {
+            return ControlPlaneActionOutcome.failed("승인할 때의 화면이 사라져 조작을 멈췄어요. 지금 화면에서 다시 준비할게요", "screen_changed");
         }
         PageActResult result;
         try {

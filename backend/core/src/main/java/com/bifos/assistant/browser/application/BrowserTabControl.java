@@ -24,19 +24,15 @@ import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
-import java.net.InetAddress;
 import java.net.URI;
-import java.net.UnknownHostException;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,16 +54,10 @@ public class BrowserTabControl {
 
     /** 연 탭을 따라 올라가는 깊이의 상한이다. */
     private static final int MAX_LOGIN_OPENER_DEPTH = 5;
-    /** 0 으로 시작하지 않는 네 마디 십진 IPv4 표기다. */
-    private static final Pattern IPV4 = Pattern.compile("^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$");
-    /** 마디가 모두 숫자나 0x 16진수인 호스트다. 브라우저가 IP 로 읽는다. */
-    /** 받는 호스트 모양이다. 괄호 든 IPv6 이거나 소문자 ASCII 이름이다. */
-    private static final Pattern HOST = Pattern.compile("^(\\[[0-9a-f:.]+]|[a-z0-9._-]+)$");
     /** 사진의 JPEG 품질이다. 글자를 읽을 수 있고 크기가 작은 값이다. */
     private static final int SCREENSHOT_QUALITY = 70;
     /** 사진의 base64 글자 수 상한이다. 약 2MB 다. */
     static final int MAX_SCREENSHOT_BASE64 = 2 * 1024 * 1024 * 4 / 3;
-    private static final Pattern NUMERIC = Pattern.compile("^(0x[0-9a-f]*|[0-9]+)(\\.(0x[0-9a-f]*|[0-9]+))*$");
 
     private final UserBrowserRepository repository;
     private final UserBrowserService browsers;
@@ -81,6 +71,40 @@ public class BrowserTabControl {
     private final BrowserSiteBlocks sites;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
+    private final BrowserCurrentScreen screens;
+
+
+    /** 렌더러가 죽은 창만 정리한다. 복구 실패가 원래 도구의 결과를 가리지 않는다. */
+    public void crashed(Long userId, String target) {
+        try {
+            running(userId).ifPresent(browser -> screens.crashed(browser.browser().id(), browser.cdp(), target));
+        } catch (RuntimeException ex) {
+            log.warn("browser crashed window cleanup failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 켜진 브라우저에서 모델 도구가 쓸 지금 화면이다. */
+    public Optional<CdpTarget> current(Long userId) {
+        return running(userId).map(browser -> screens.current(browser.browser().id(), browser.cdp()));
+    }
+
+
+    /** 로그인 진행이 이 사용자의 브라우저를 보호하는지 본다. */
+    public boolean loginInProgress(Long userId) {
+        return loginHold.held(userId);
+    }
+
+
+    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 한 사용자의 작업을 직렬화한다. */
+    public <T> T withScreenAccess(Long userId, java.util.function.Supplier<T> action) {
+        return loginHold.exclusive(userId, () -> {
+            if (loginHold.held(userId)) {
+                throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login in progress");
+            }
+            return action.get();
+        });
+    }
 
 
     /** 그 주소의 지문이다. 승인 카드와 실행이 같은 값을 쓴다. */
@@ -107,6 +131,43 @@ public class BrowserTabControl {
         return new BrowserTabs(true, pages.stream()
             .filter(page -> !blocked.contains(page.id()) && !blockedSite.test(page.url()))
             .toList());
+    }
+
+
+    /** 지금 화면에 주소를 열고 실제로 도착한 최상위 문서를 확인한다. */
+    public Optional<CdpTarget> navigate(Long userId, String url, boolean start) {
+        return withScreenAccess(userId, () -> navigateCurrent(userId, url, start));
+    }
+
+
+    private Optional<CdpTarget> navigateCurrent(Long userId, String url, boolean start) {
+        requireWebAddress(url);
+        if (sites.forUser(userId).test(url)) {
+            throw new IllegalArgumentException("blocked site");
+        }
+        requireNotHeld(userId);
+        Optional<BrowserEndpoint> ready = start ? Optional.of(browsers.ensureRunning(userId))
+            : running(userId).map(browser -> new BrowserEndpoint(browser.browser().id(), browser.cdp()));
+        return ready.map(endpoint -> {
+            try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
+                CdpTarget current = screens.current(endpoint.browserId(), endpoint.cdp());
+                try (CdpConnection connection = connector.connect(endpoint.cdp(), current.id(), event -> {
+                }, () -> {
+                })) {
+                    JsonNode navigation = connection.send("Page.navigate", Map.of("url", url)).join();
+                    if (navigation.has("errorText")) {
+                        throw new IllegalStateException("page navigation failed");
+                    }
+                    JsonNode frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame");
+                    String loader = navigation.path("loaderId").asString("");
+                    if (!loader.isEmpty() && !loader.equals(frame.path("loaderId").asString(""))) {
+                        throw new IllegalStateException("page navigation changed");
+                    }
+                    browsers.touch(userId);
+                    return new CdpTarget(current.id(), "", frame.path("url").asString(""));
+                }
+            }
+        });
     }
 
 
@@ -176,7 +237,7 @@ public class BrowserTabControl {
             if (read.status() != PageReadStatus.OK) {
                 return read;
             }
-            if (read.shotUnsafe() || !framesReadable(connection.send("Page.getFrameTree", Map.of()).join().path("frameTree"), readable)) {
+            if (read.shotUnsafe() || !BrowserWebAddress.framesReadable(connection.send("Page.getFrameTree", Map.of()).join().path("frameTree"), readable)) {
                 return PageRead.failed(PageReadStatus.SECRET_VISIBLE);
             }
             String data = connection.send("Page.captureScreenshot", Map.of("format", "jpeg", "quality", SCREENSHOT_QUALITY))
@@ -191,21 +252,6 @@ public class BrowserTabControl {
             }
             return data.length() > MAX_SCREENSHOT_BASE64 ? PageRead.failed(PageReadStatus.TOO_LARGE) : PageRead.image(read.site(), data);
         });
-    }
-
-
-    /**
-     * 끼워진 화면들이 지금 있는 주소가 모두 읽어도 되는 주소인가. 페이지가 꾸미지 못하는 CDP 의 frame 주소라, 끼운 뒤 다른 곳으로 옮겨 간 화면도
-     * 잡는다. 빈 화면({@code about:blank}, {@code about:srcdoc})은 끼운 문서와 같은 출처라 읽기 식이 안을 본다.
-     */
-    static boolean framesReadable(JsonNode tree, Predicate<String> readable) {
-        for (JsonNode child : tree.path("childFrames")) {
-            String url = child.path("frame").path("url").asString("");
-            if (!(url.equals("about:blank") || url.equals("about:srcdoc") || readable.test(url)) || !framesReadable(child, readable)) {
-                return false;
-            }
-        }
-        return true;
     }
 
 
@@ -409,8 +455,8 @@ public class BrowserTabControl {
 
     private BrowserTabProtection protection(Long userId, RunningBrowser running, String tabId, BrowserTabScope scope) {
         try {
-            return running.browser().startedAt() == null ? BrowserTabProtection.KEPT
-                : keptTabs.protection(userId, tabId, running.browser().startedAt(), scope);
+            return running.browser().screenSince() == null ? BrowserTabProtection.KEPT
+                : keptTabs.protection(userId, tabId, running.browser().screenSince(), scope);
         } catch (RuntimeException ex) {
             log.warn("browser kept tab check failed kind={}", ex.getClass().getSimpleName());
             return BrowserTabProtection.KEPT;
@@ -439,49 +485,7 @@ public class BrowserTabControl {
     }
 
 
-    /**
-     * 사람이 보는 웹 주소인지 본다. {@code http}, {@code https} 이고, 브라우저 망 안이나 그 기계를 가리키는 주소(localhost, 점 없는 호스트,
-     * loopback·사설·link-local IP)가 아니어야 한다. 이름 풀이는 하지 않는다. 막는 사이트는 {@link BrowserSiteBlocks} 가 따로 본다.
-     *
-     * <p>{@code URI} 로 읽지 않는다. Chrome 은 쿼리의 {@code |} 같은 글자를 그대로 두고 열어, {@code URI} 로 읽으면 공개 페이지를 읽지
-     * 못한다. 호스트는 {@link BlockedSites#host} 로 꺼내고 ASCII 글자, 숫자, 점, 하이픈, 밑줄과 괄호 든 IPv6 만 받는다. {@code %} 로 숨긴
-     * 숫자 꼴 호스트를 Chrome 이 풀어 내부 주소로 가는 길을 막는다.
-     */
     public static void requireWebAddress(String url) {
-        String address = url == null ? "" : url.strip();
-        int separator = address.indexOf("://");
-        String scheme = separator < 0 ? "" : address.substring(0, separator).toLowerCase(Locale.ROOT);
-        String host = BlockedSites.host(address);
-        if (!("http".equals(scheme) || "https".equals(scheme)) || address.chars().anyMatch(c -> c < 0x21 || c == 0x7f)
-            || !HOST.matcher(host).matches() || internalHost(host)) {
-            throw new IllegalArgumentException("browser tab url is not a public web address");
-        }
-    }
-
-
-    /** 끝의 점을 떼고 본다. 숫자 꼴의 호스트는 0 으로 시작하지 않는 네 마디 십진 표기만 받는다. Chrome 이 8진수와 16진수로 읽기 때문이다. */
-    private static boolean internalHost(String raw) {
-        String host = raw.replaceAll("\\.+$", "");
-        if (NUMERIC.matcher(host).matches() && !IPV4.matcher(host).matches()) {
-            return true;
-        }
-        if (host.startsWith("[") || IPV4.matcher(host).matches()) {
-            try {
-                // IP 표기라 이름 풀이 없이 읽는다. 표기가 틀려 풀이로 넘어가 실패하면 내부 주소로 본다
-                InetAddress address = InetAddress.getByName(host.startsWith("[") ? host.substring(1, host.length() - 1) : host);
-                return address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress()
-                    || address.isAnyLocalAddress() || address.isMulticastAddress() || uniqueLocal(address);
-            } catch (UnknownHostException | IllegalArgumentException ex) {
-                return true;
-            }
-        }
-        return !host.contains(".") || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal");
-    }
-
-
-    /** IPv6 의 사설 범위(fc00::/7)다. {@link InetAddress#isSiteLocalAddress()} 는 옛 fec0::/10 만 본다. */
-    private static boolean uniqueLocal(InetAddress address) {
-        byte[] bytes = address.getAddress();
-        return bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
+        BrowserWebAddress.requireWebAddress(url);
     }
 }

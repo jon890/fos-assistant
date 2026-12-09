@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.shared.error.ApiException;
@@ -363,7 +364,7 @@ class UserBrowserControllerTest {
                 new FakeCdp(),
                 new BrowserUsage(),
                 new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
-                LiveProperties.fixed(BrowserProperties.class, properties(enabled))));
+                LiveProperties.fixed(BrowserProperties.class, properties(enabled)), new BrowserCurrentScreen(new FakeCdp(), new FakeCdp())));
         CurrentUserProvider currentUser = new CurrentUserProvider();
         UserDisplayNameService names = mock(UserDisplayNameService.class);
         when(names.find(MEMBER.id())).thenReturn("아이");

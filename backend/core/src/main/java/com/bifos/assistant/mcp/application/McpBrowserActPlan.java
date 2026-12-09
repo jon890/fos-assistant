@@ -59,12 +59,12 @@ final class McpBrowserActPlan {
 
     /** 읽기 실패와 같은 까닭(꺼짐, 없는 탭, 막는 사이트 같은)의 도구 결과다. */
     static Map<String, Object> readFailure(PageReadStatus read) {
-        String status = read.name().toLowerCase(Locale.ROOT);
+        String status = (read == PageReadStatus.UNKNOWN_TAB ? PageReadStatus.PAGE_CHANGED : read).name().toLowerCase(Locale.ROOT);
         return McpToolService.jsonFailure(Map.of("status", status, "message", READ_FAILURES.get(read)),
             read == PageReadStatus.BLOCKED_SITE || read == PageReadStatus.PAGE_UNREACHABLE ? ToolFailureText.askUser(status)
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
                     ? ToolFailureText.alternative(status, "사진을 다시 찍지 않고 browser_page_read 로 글을 읽는다")
-                    : ToolFailureText.alternative(status, "browser_tabs 로 목록을 다시 읽고 그 tab_id 로 다시 부른다"));
+                    : ToolFailureText.alternative(status, "browser_page_read 로 지금 화면을 다시 확인한다"));
     }
 
 
@@ -251,7 +251,7 @@ final class McpBrowserActPlan {
             Map.of("status", "tab_crashed", "message", "그 탭의 화면이 멈췄다(브라우저 메모리 부족 등). " + done + ". "
                 + (filling ? "그 탭에 채우던 값은 저장되지 않고 사라졌다" : "그 탭에 저장하지 않은 값이 있었다면 사라졌다") + ". 같은 탭은 다시 부르지 않는다."),
             ToolFailureText.alternative("tab_crashed",
-                "browser_tabs 로 그 탭의 주소를 보고 browser_tab_close 로 닫은 뒤 browser_tab_open 으로 같은 주소를 새로 열어 다시 읽는다. 새 탭도 멈추면 사용자에게 알린다"));
+                "browser_page_open 으로 같은 주소를 다시 연다. 다시 멈추면 사용자에게 알린다"));
     }
 
 
@@ -263,7 +263,7 @@ final class McpBrowserActPlan {
     static Map<String, Object> restarted() {
         return McpToolService.jsonFailure(
             Map.of("status", "browser_restarted", "message", RESTARTED_NOTICE + " 그 탭에서 하려던 일은 하지 않았다."),
-            ToolFailureText.alternative("browser_restarted", "browser_tab_open 으로 필요한 주소를 다시 열고 그 탭에서 이어서 한다"));
+            ToolFailureText.alternative("browser_restarted", "browser_page_open 으로 필요한 주소를 다시 열고 그 화면에서 이어서 한다"));
     }
 
 
@@ -280,5 +280,10 @@ final class McpBrowserActPlan {
         return McpToolService.jsonFailure(
             Map.of("status", "unavailable", "message", "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않고 잠시 뒤 다시 해 보겠다고 알린다."),
             ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다"));
+    }
+
+    static Map<String, Object> loginInProgress() {
+        return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "message", "로그인이 진행 중이다. 끝난 뒤 다시 한다."),
+            ToolFailureText.askUser("login_in_progress"));
     }
 }

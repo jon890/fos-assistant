@@ -56,6 +56,11 @@ public class McpBrowserTurnWaitTool {
                 return McpToolService.jsonFailure(Map.of("status", status, "message", BrowserTurnRequests.text(answer.reason(), false)),
                     ToolFailureText.alternative(status, "브라우저를 다시 부르지 않고 지금 단계에서 짧게 끝낸다"));
             }
+            case HELD -> {
+                toolSites.record(caller.executionId(), caller.context().toolCallId(), "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, answer.conversationId());
+                body.put("status", "waiting");
+                body.put("message", BrowserTurnRequests.text(answer.reason(), false));
+            }
             case HUMAN -> {
                 toolSites.record(caller.executionId(), caller.context().toolCallId(), "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
                 body.put("status", "waiting");
