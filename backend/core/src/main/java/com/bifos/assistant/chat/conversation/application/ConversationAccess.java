@@ -67,6 +67,15 @@ public class ConversationAccess {
     }
 
 
+    /**
+     * 주인의 지우지 않은 대화를 쓰기 잠금으로 읽는다. 삭제와 주인 조건을 잠그는 SQL 이 거르므로, 같은 트랜잭션에서 앞서 읽어 둔 대화가 그 뒤 다른 요청에서 지워졌어도
+     * 없는 대화로 본다. {@link #requireOwnForMessageWrite} 는 번호로만 잠가 이미 읽어 둔 지우기 전 객체를 돌려줄 수 있다.
+     */
+    public Conversation requireOwnActiveForUpdate(CurrentUser user, Long conversationId) {
+        return conversations.findActiveForUpdate(conversationId, user.id()).orElseThrow(ConversationAccess::notFound);
+    }
+
+
     /** 공개 식별자로 주인의 대화를 찾는다. 번호로 찾을 때와 같은 응답으로 숨긴다. */
     public Conversation requireOwn(CurrentUser user, UUID publicId) {
         return conversations

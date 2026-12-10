@@ -5,16 +5,24 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.worktree.application.ApprovalRetries;
+import com.bifos.assistant.worktree.application.dto.ApprovalRetryResult;
 import com.bifos.assistant.worktree.application.WorkTreeService;
 import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
 import com.bifos.assistant.worktree.application.dto.WorkTreeNow;
@@ -27,9 +35,11 @@ import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
 import com.bifos.assistant.worktree.presentation.WorkTreeController;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -39,8 +49,9 @@ class WorkTreeControllerTest {
     private static final UUID ACTION = UUID.fromString("019a0000-0000-7000-8000-000000000002");
 
     private final WorkTreeService service = mock(WorkTreeService.class);
+    private final ApprovalRetries retries = mock(ApprovalRetries.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new WorkTreeController(service, currentUser))
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new WorkTreeController(service, retries, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(matchesContract("agent"))
         .build();
@@ -79,5 +90,41 @@ class WorkTreeControllerTest {
             .andExpect(jsonPath("$.running[0].now.total").value(5))
             .andExpect(jsonPath("$.running[0].elsewhere").value(true));
         verify(service).of(MEMBER);
+    }
+
+
+    @Test
+    @DisplayName("다시 시도는 웹 토큰의 사용자와 본문의 대화 번호로 서버 동작을 부르고, 넣은 대기 글 번호와 확인한 승인 줄을 계약의 모양으로 낸다")
+    void retriesApproval() throws Exception {
+        when(currentUser.require()).thenReturn(MEMBER);
+        ConnectorActionView closed = new ConnectorActionView(ACTION, "drive", "upload", "올리기", ToolRisk.WRITE, ActionStatus.REJECTED,
+            "{\"to\":\"a@example.com\"}", null, "not_executable", Instant.parse("2026-12-04T01:00:00Z"), Instant.parse("2026-12-04T02:00:00Z"),
+            false, false, Map.of(), false, Instant.parse("2026-12-04T01:30:00Z"));
+        when(retries.retry(MEMBER, ACTION, ROOM)).thenReturn(new ApprovalRetryResult(31L, closed));
+
+        mvc.perform(post("/api/v1/work-tree/approvals/{actionId}/retry", ACTION).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"conversationId\":\"" + ROOM + "\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.pendingId").value(31))
+            .andExpect(jsonPath("$.action.actionId").value(ACTION.toString()))
+            .andExpect(jsonPath("$.action.status").value("REJECTED"))
+            .andExpect(jsonPath("$.action.acknowledgedAt").exists());
+        verify(retries).retry(MEMBER, ACTION, ROOM);
+    }
+
+
+    @Test
+    @DisplayName("다시 시도할 수 없는 줄은 409 CONNECTOR_ACTION_NOT_RETRYABLE 이고, 대화 번호가 없는 본문은 서버 동작을 부르지 않고 400 이다")
+    void rejectsRetry() throws Exception {
+        when(currentUser.require()).thenReturn(MEMBER);
+        when(retries.retry(MEMBER, ACTION, ROOM)).thenThrow(new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_RETRYABLE, "not retryable"));
+
+        mvc.perform(post("/api/v1/work-tree/approvals/{actionId}/retry", ACTION).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"conversationId\":\"" + ROOM + "\"}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("CONNECTOR_ACTION_NOT_RETRYABLE"));
+        mvc.perform(post("/api/v1/work-tree/approvals/{actionId}/retry", ACTION).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+        verify(retries).retry(MEMBER, ACTION, ROOM);
     }
 }

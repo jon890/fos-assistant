@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.nextturn.application.dto.PendingAppend;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
 import com.bifos.assistant.chat.reply.application.ReplyTargets;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
@@ -125,6 +126,30 @@ public class PendingMessageService {
     private PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
         List<PlanChoice> planChoices) {
+        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planChoices);
+        if (resume != null) {
+            return afterResumeQueued(appended.conversation(), appended.queue());
+        }
+        return afterAppend(appended);
+    }
+
+
+    /**
+     * 글을 대기 줄에 더하기만 한다. 화면 알림과 판단 시작, 다음 turn 열기는 하지 않는다. 부르는 쪽 트랜잭션이 있으면 그 안에서 더하므로, 다른 줄과 함께 되돌릴 일이 그
+     * 트랜잭션에서 이 메서드를 부르고 커밋한 뒤 {@link #afterAppend} 를 부른다(eval-screen-actions 설계 「다시 시도」 5번). 커밋 전에 turn 을 열면 되돌린 글을 그
+     * turn 이 찾는다.
+     *
+     * @param replyMessageId 가리킨 메시지 번호. 없으면 null
+     * @throws ApiException 가리킨 메시지가 이 대화에 없으면 {@code MESSAGE_NOT_FOUND}, 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
+     */
+    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId) {
+        return append(user, conversationId, text, false, replyMessageId, null, List.of());
+    }
+
+
+    private PendingAppend append(
+        CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
+        List<PlanChoice> planChoices) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
@@ -147,17 +172,21 @@ public class PendingMessageService {
             }
             return appended;
         });
-        if (resume != null) {
-            return afterResumeQueued(conversation, changed);
-        }
+        return new PendingAppend(conversation, changed, judgedId.get() != null);
+    }
+
+
+    /** {@link #append} 로 더한 글을 화면에 알리고, 판단을 시작하고, 다음 turn 을 연다. 더한 트랜잭션이 커밋한 뒤에 부른다. */
+    public PendingQueue afterAppend(PendingAppend appended) {
+        Conversation conversation = appended.conversation();
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
-        if (judgedId.get() != null) {
+        if (appended.judged()) {
             // 판단은 요청 밖에서 돈다. 이 응답은 판단을 기다리지 않는다
             judge.start(conversation.id());
         }
         dispatcher.tryNext(conversation.id());
         // 다시 읽은 줄에서는 그 글이 이미 다음 turn 으로 빠졌을 수 있다. 화면이 방금 보낸 글을 놓치지 않게 따로 담는다.
-        return queueOf(conversation.id()).withAdded(changed.items().getLast());
+        return queueOf(conversation.id()).withAdded(appended.added());
     }
 
 

@@ -308,6 +308,8 @@ public enum ErrorCode {
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
     CONNECTOR_ACTION_NOT_PENDING(HttpStatus.CONFLICT),
+    /** 그 승인 줄은 지금 다시 시도할 수 없다. 정책이 막았거나, 이미 확인했거나, 그 하위 작업이나 카드가 아직 돈다(작업 트리의 {@code retry} 가 거짓). */
+    CONNECTOR_ACTION_NOT_RETRYABLE(HttpStatus.CONFLICT),
     /** 없는 상품 고르기 카드와 남의 카드를 같은 응답으로 숨긴다. */
     PRODUCT_OFFER_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 상품 고르기 카드는 이미 골랐거나 취소했거나 수명이 지났다. 같은 카드로 주문서를 두 번 채우지 않는다. */
