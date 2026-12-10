@@ -606,10 +606,20 @@ test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히
   await page.goto(`/chat/${conversationId}`);
 
   const inline = page.getByTestId("task-card");
+  const scroll = page.getByTestId("message-scroll");
+  // 카드가 스크롤 내용에서 어디에 있는지를 재는 값이다. 접히면 목록이 짧아져 스크롤이 맨 위로 붙을 수 있어, 화면 좌표는 그만큼 내려간다.
+  const cardPlace = () =>
+    scroll.evaluate((element) => {
+      const card = element.querySelector("[data-testid='task-card']");
+      if (!(card instanceof HTMLElement)) return null;
+      const cardTop = card.getBoundingClientRect().top;
+      const viewTop = element.getBoundingClientRect().top;
+      return cardTop - viewTop + element.scrollTop;
+    });
   await expect(inline.getByTestId("work-subtasks")).toBeVisible();
   // 진행 중인 카드에는 접는 단추가 없다.
   await expect(inline.getByRole("button", { name: "접기" })).toHaveCount(0);
-  const top = (await inline.boundingBox())?.y;
+  const place = await cardPlace();
 
   cards = [workCard(executionId, "SUCCEEDED", reported("SUCCEEDED"), { resultExecutionId: executionId })];
   await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
@@ -617,13 +627,14 @@ test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히
   await expect(inline.getByTestId("task-card-name")).toHaveText("이번 달 가계부 정리");
   await expect(inline.getByTestId("work-card-count")).toHaveText("2건 가운데 2건 끝남");
   await expect(inline.getByRole("button", { name: "결과 보기" })).toBeVisible();
-  // 카드가 접혀도 카드 머리는 제자리에 있다(rule-69).
-  expect((await inline.boundingBox())?.y).toBe(top);
+  // 접혀도 카드 위에 줄이 늘거나 줄지 않는다(rule-69).
+  expect(await cardPlace()).toBe(place);
   await page.screenshot({ path: testInfo.outputPath("work-card-auto-collapsed.png") });
 
   await inline.getByRole("button", { name: "작업 목록 보기" }).click();
   await expect(inline.getByTestId("work-subtasks")).toBeVisible();
-  await expect(row(inline, "쿠팡 조회").getByTestId("work-subtask-state")).toBeVisible();
+  // 끝남인 줄은 상태 문구 대신 결과 한 줄을 보인다.
+  await expect(row(inline, "쿠팡 조회").getByTestId("work-subtask-summary")).toHaveText("쿠팡 결제 12건을 찾았어요");
   await inline.getByRole("button", { name: "접기" }).click();
   await expect(inline.getByTestId("work-subtasks")).toBeHidden();
 
