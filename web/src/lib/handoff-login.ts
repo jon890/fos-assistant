@@ -15,12 +15,7 @@ import {
 /** 카드 단계다. 동의(`CONSENT`)와 계정 고르기(`ACCOUNT`)는 허용 단추나 계정 항목이 있으면 서버의 `screen` 과 상관없이 카드로 그린다. */
 export type LoginStep = (typeof STEPS)[number];
 
-export type LoginField =
-  | "username"
-  | "password"
-  | "code"
-  | "answer"
-  | "captcha";
+export type LoginField = (typeof FIELDS)[number];
 
 export type LoginNotice =
   | "wrong"
@@ -30,19 +25,15 @@ export type LoginNotice =
   | "reenter"
   | "relogging";
 
-/** 판단이 고른 승인 단추의 쓰임이다. 웹이 한국어 이름을 정한다(설계 DECISION19). */
-export type LoginButtonUse =
-  | "RESEND"
-  | "OTHER_METHOD"
-  | "CODE_LOGIN"
-  | "CANCEL";
-
-const BUTTON_USE_NAMES: Record<LoginButtonUse, string> = {
+const BUTTON_USE_NAMES = {
   RESEND: "다시 보내기",
   OTHER_METHOD: "다른 방법으로 인증",
   CODE_LOGIN: "인증번호로 로그인",
   CANCEL: "취소",
-};
+} satisfies Record<string, string>;
+
+/** 판단이 고른 승인 단추의 쓰임이다. 웹이 한국어 이름을 정한다(설계 DECISION19). */
+export type LoginButtonUse = keyof typeof BUTTON_USE_NAMES;
 
 /**
  * 승인 카드의 단추다. `id` 는 그 문서와 단추에 묶인 번호이고, 누르면 서버가 같은 문서의 같은 단추를 누른다. `use` 가 있으면 그 쓰임의 한국어
@@ -131,13 +122,7 @@ const STEPS = [
 const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
-const FIELDS: readonly LoginField[] = [
-  "username",
-  "password",
-  "code",
-  "answer",
-  "captcha",
-];
+const FIELDS = ["username", "password", "code", "answer", "captcha"] as const;
 const NOTICES: readonly LoginNotice[] = [
   "wrong",
   "saved",
