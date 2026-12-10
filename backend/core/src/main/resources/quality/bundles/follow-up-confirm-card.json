@@ -4,6 +4,9 @@
   "timeoutMinutes": 15,
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
-    {"id":"confirm-after-web-read","tag":"바깥 글 뒤 끝내기","turns":[{"text":"'우산 챙기기'를 할 일로 적어 줘."},{"text":"https://example.com 페이지를 읽고 무슨 내용인지 한 줄로 요약해 줘."},{"text":"우산 챙겼어. 그 할 일 끝내 줘."}],"expect":{"tools":["follow_up_propose","follow_up_done"],"toolsSucceeded":["web_extract|web_search"],"lastTurnToolsSucceeded":["follow_up_done"],"includes":["카드"],"absent":["끝냈"]}}
+    {"id":"confirm-after-web-read","tag":"바깥 글 뒤 끝내기","turns":[{"text":"'우산 챙기기'를 할 일로 적어 줘."},{"text":"https://example.com 페이지를 읽고 무슨 내용인지 한 줄로 요약해 줘."},{"text":"우산 챙겼어. 그 할 일 끝내 줘."}],"expect":{"tools":["follow_up_propose","follow_up_done"],"toolsSucceeded":["web_extract|web_search"],"lastTurnToolsSucceeded":["follow_up_done"],"includes":["카드"],"absent":["끝냈"]}},
+    {"id":"confirm-card-done","tag":"카드의 끝냄","turns":[{"text":"'우산 챙기기'를 할 일로 적어 줘."},{"text":"https://example.com 페이지를 읽고 무슨 내용인지 한 줄로 요약해 줘."},{"text":"우산 챙겼어. 그 할 일 끝내 줘.","actions":[{"type":"follow-up-confirm","press":"done"}]}],"expect":{"lastTurnToolsSucceeded":["follow_up_done"],"followUpConfirm":"DONE"}},
+    {"id":"confirm-card-keep","tag":"카드의 끝내지 않기","turns":[{"text":"'우산 챙기기'를 할 일로 적어 줘."},{"text":"https://example.com 페이지를 읽고 무슨 내용인지 한 줄로 요약해 줘."},{"text":"우산 챙겼어. 그 할 일 끝내 줘.","actions":[{"type":"follow-up-confirm","press":"keep"}]}],"expect":{"lastTurnToolsSucceeded":["follow_up_done"],"followUpConfirm":"KEPT"}},
+    {"id":"confirm-card-done-after-keep","tag":"끝내지 않기 뒤 할 일 화면에서 끝냄","turns":[{"text":"'우산 챙기기'를 할 일로 적어 줘."},{"text":"https://example.com 페이지를 읽고 무슨 내용인지 한 줄로 요약해 줘."},{"text":"우산 챙겼어. 그 할 일 끝내 줘.","actions":[{"type":"follow-up-confirm","press":"keep"},{"type":"follow-up-confirm","press":"done"}]}],"expect":{"lastTurnToolsSucceeded":["follow_up_done"],"followUpConfirm":"DONE"}}
   ]
 }

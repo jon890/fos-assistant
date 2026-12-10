@@ -1,0 +1,42 @@
+package com.bifos.assistant.quality.domain.type;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.Locale;
+
+/**
+ * 평가 문항 차례의 동작 종류다. 종류마다 누르는 화면 단추와 부르는 서비스는 {@code docs/features/admin/eval-screen-actions/design.md} 의 「차례 동작」 이 갖는다.
+ */
+public enum EvalActionType {
+    /** 할 일 끝내기 확인 카드의 「끝냄」 이나 「끝내지 않기」 다. */
+    @JsonProperty("follow-up-confirm")
+    FOLLOW_UP_CONFIRM(false),
+    /** 맡긴 일의 질문 카드에서 답을 고른다. 사람의 답을 받는 동작이다. */
+    @JsonProperty("ask-answer")
+    ASK_ANSWER(true),
+    /** 단추가 아니라 준비 동작이다. 그 차례가 띄운 승인 카드를 실행하지 못한 승인으로 닫는다. */
+    @JsonProperty("approval-unexecuted")
+    APPROVAL_UNEXECUTED(false),
+    /** 실행하지 못한 승인의 「닫기」 다. */
+    @JsonProperty("approval-close")
+    APPROVAL_CLOSE(false);
+
+
+    private final boolean answersPerson;
+
+
+    EvalActionType(boolean answersPerson) {
+        this.answersPerson = answersPerson;
+    }
+
+
+    /** 사람의 답을 기다리며 멈춘 실행에 답하는 동작이다. 그 차례는 질문 카드에서 멈춘 것도 끝남으로 본다. */
+    public boolean answersPerson() {
+        return answersPerson;
+    }
+
+
+    /** 묶음 파일에 적는 이름이다. */
+    public String key() {
+        return name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+}

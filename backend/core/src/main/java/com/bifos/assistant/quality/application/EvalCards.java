@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
+import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
@@ -58,6 +59,7 @@ class EvalCards {
     private final DelegatedAskAnswers answers;
     private final SubtaskScheduler subtasks;
     private final MemoryCaptureService captures;
+    private final EvaluationSpendGuard spendGuard;
 
 
     boolean pressNextPlan(CurrentUser user, Long conversationId, PlanAction action, Set<Long> seen) {
@@ -119,6 +121,10 @@ class EvalCards {
         for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
             conversationId, user.id(), ActionStatus.PENDING)) {
             if (!seen.add(card.publicId()) || action == null || action == CardAction.LEAVE) {
+                continue;
+            }
+            if (action == CardAction.APPROVE && spendGuard.forbids(user.id(), card)) {
+                // 구매와 금융 카드는 문항이 승인하라고 적어도 누르지 않고 보류로 둔다. 결제는 사람만 승인한다(evaluation-user-access 스펙 DECISION15)
                 continue;
             }
             if (contentDrafts.select(user, card.publicId()).isPresent()) {

@@ -1,1 +1,0 @@
-맡길 일 탭의 비서 제안 경로 `/api/v1/task-catalog/suggestions`(상태 읽기), `/suggestions/prepare`(준비), `/suggestions/{id}/start`(시작), `/suggestions/{id}/hide`, `/suggestions/{id}/restore` 를 더했다. 시작할 제안이 그날 카드에 없으면 새 오류 코드 `TASK_SUGGESTION_NOT_FOUND` 다.

@@ -8,15 +8,20 @@ import com.bifos.assistant.connector.connection.presentation.ConnectorConnection
 import com.bifos.assistant.connector.connection.presentation.SpecialistAgentController;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthController;
 import com.bifos.assistant.connector.offer.presentation.ProductOfferController;
+import com.bifos.assistant.followup.presentation.ConversationFollowUpController;
+import com.bifos.assistant.followup.presentation.FollowUpController;
 import com.bifos.assistant.memory.presentation.MemoryController;
 import com.bifos.assistant.memory.presentation.MemoryDocumentController;
 import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeController;
+import com.bifos.assistant.shared.contract.chat.RoomFollowUpView;
 import com.bifos.assistant.shared.contract.common.ActionView;
+import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +42,7 @@ class GeneratedResponseTypesTest {
 
     static Stream<Arguments> controllers() {
         return Stream.of(
+            Arguments.of(FollowUpController.class, "common"),
             Arguments.of(ProductOfferController.class, "common"),
             Arguments.of(ConnectorConnectionController.class, "connectors"),
             Arguments.of(SpecialistAgentController.class, "connectors"),
@@ -73,6 +79,17 @@ class GeneratedResponseTypesTest {
             .filter(method -> List.of("list", "approve", "reject", "acknowledge").contains(method.getName())))
                 .isNotEmpty()
                 .allSatisfy(method -> assertThat(bodyType(method.getGenericReturnType())).isEqualTo(ActionView.class));
+    }
+
+
+    @Test
+    @DisplayName("대화별 할 일과 확인 카드 목록은 각각 대화 계약과 공통 계약의 응답을 돌려준다")
+    void conversationFollowUpHandlersReturnGeneratedRows() throws NoSuchMethodException {
+        var controller = ConversationFollowUpController.class;
+        assertThat(bodyType(controller.getMethod("list", UUID.class).getGenericReturnType()))
+            .isEqualTo(RoomFollowUpView.class);
+        assertThat(bodyType(controller.getMethod("confirms", UUID.class).getGenericReturnType()))
+            .isEqualTo(FollowUpConfirmView.class);
     }
 
 

@@ -43,7 +43,21 @@ public record {{classname}}(
 {{^required}}{{^isNullable}}    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 {{/isNullable}}{{/required}}    @com.fasterxml.jackson.annotation.JsonProperty("{{baseName}}") {{{datatypeWithEnum}}} {{name}}{{^-last}},{{/-last}}
 {{/vars}}
-) {}
+) {
+{{#vendorExtensions.x-log-fields}}
+{{#-first}}
+    /** 계약에서 로그에 허용한 필드만 출력한다. */
+    @Override
+    public String toString() {
+        var fields = new java.util.StringJoiner(", ", "{{classname}}[", "]");
+{{/-first}}
+        fields.add("{{.}}=" + {{.}});
+{{#-last}}
+        return fields.toString();
+    }
+{{/-last}}
+{{/vendorExtensions.x-log-fields}}
+}
 {{/isEnum}}
 {{/model}}
 {{/models}}

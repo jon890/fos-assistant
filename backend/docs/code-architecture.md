@@ -2,27 +2,13 @@
 
 Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 규칙을 갖는다.
 방향 규칙은 `ArchitectureRules.java` 가 강제하고, 까닭과 예외는 [코드 규칙 목록](../../docs/code-rules/INDEX.md)에서 찾는다.
-이 파일은 모듈 책임과 흐름, 검사 실행 및 기준 갱신 절차를 갖는다.
-
-## 관찰 연결의 모듈 배치
-
-REST, MCP와 chat.attachment.application의 페이지, 본문 검사는 구현되었다. 연결의 배치는 [사진 첨부 계약](../../docs/features/chat/attachment/flow.md#관찰-api와-mcp-연결)을 따른다.
-chat.attachment.application의 기존 저장 서비스를 유지하고 MediaObservationPages와 MediaObservationInputReader를 새 소비자로 둔다.
-공개 페이지 타입은 chat.attachment.application.dto.MediaObservationPage에 둔다.
-관찰 REST 요청·응답은 `chat.attachment.presentation.MediaObservationDtos`, MCP 인자는 `mcp.presentation.McpDtos`에 모은다.
-일반 대화 DTO는 `ChatDtos`에 두고, 관찰 DTO는 파일 길이 상한 안에서 기존 필드 설명을 보존하도록 관심사별로 나눈다.
-mcp.application.McpMediaObservationTools가 origin의 대화로 chat을 호출한다. chat은 MCP를 알지 않는다.
-McpToolCatalog는 기존 도구와 관찰 도구의 순서를 유지하고 끝에 memory_search 정의를 더하며 호출 시점의 설정을 읽는다.
-McpToolService는 catalog를 호출하고 실행 handler를 유지한다. McpController는 검색과 관찰 도구를 같은 요청자 판정 뒤에 처리한다.
-HermesRunEventStream이 새 도구의 start/complete/fail detail과 text를 수집 전에 null로 만든다.
-공용 시험 컨텍스트는 변경하지 않는다. Memory 검색의 detail·text 가림과 후보 질의 하나, COUNT 비조회를 확인하는 SQL 관측 대역도 유지한다.
-JSON 역직렬화 실패는 chat의 새 controller와 McpController 각각의 한정 예외 처리에서 안전한 응답으로 바꾼다.
-MCP의 처리는 도구 분기 전에 적용되며 공통 예외 로그에 원문·cause를 넘기지 않는다. 인증 실패는 기존 필터가 처리한다.
+이 파일은 패키지 배치와 책임, 패키지 사이를 부르는 순서, 검사 실행 및 기준 갱신 절차를 갖는다.
+기능 하나의 동작과 API 는 그 기능 폴더의 `flow.md` 가 갖는다([`docs/features/`](../../docs/features/README.md)).
 
 ## JPA 생성 시각
 
 순수 저장 시각은 `shared.domain.CreatedAtEntity`와 `AuditedEntity`의 JPA auditing으로 기록한다.
-생성 전용은 25개, 생성·변경은 8개다. 엔티티별 적용과 업무 시각 제외 판정은
+엔티티별 적용과 업무 시각 제외 판정은
 [ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 소유한다.
 base는 id·권한·행위자를 갖지 않는다. 생성 전용 엔티티에 변경 시각을 추가하지 않는다.
 
@@ -43,7 +29,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 목록과 각 쓰기 경계는 위 ADR의 bulk 표가 갖는다.
 
 검사는 기준 파일 없는 `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`과 `JpaAuditingPlacementTest`가 맡는다.
-두 base, 엔티티별 상속, 46개 created_at 판정, 설정·provider 각 1개와 업무 필드·getter의 annotation 금지를 확인한다.
+두 base, 엔티티별 상속, created_at 판정, 설정, provider 각 1개와 업무 필드, getter의 annotation 금지를 확인한다.
 `Auditable`와 actor auditing도 거절한다. 실제 callback·생성 보존·변경·no-op·bulk·rollback과 ORM/JDBC 정밀도는
 `JpaAuditingTest`가 H2 에서 확인한다. 칸의 정밀도는 `MysqlMigrationTest`가 실제 스키마로 대조한다.
 `JpaAuditingMigrationTest`는 빈 DB 전체 적용에서 감사 칸이 NULL 을 허용하는지 확인한다.
@@ -141,7 +127,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `worktree` | 작업 보드의 대기와 진행 중 작업 조립과 열 판정, `GET /api/v1/work-tree`. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/agent/work-tree/README.md`](../../docs/features/agent/work-tree/README.md), [ADR-20261207 / work-tree](adr/ADR-20261207-work-tree.md)) |
 | `attention` | 먼저 알리기의 판정과 지금 화면이 읽는 카드. 다른 패키지의 기록을 읽기만 한다([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
 | `taskcatalog` | 맡길 일 탭의 개인화 API. 하다 만 일 카드와 그 [이어 하기], 숨기기와 되돌리기. 읽고 고르기만 하고 원본의 쓰기는 각 패키지의 입구로 한다([`docs/features/agent/task-catalog/README.md`](../../docs/features/agent/task-catalog/README.md)) |
-| `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량. 아래 「실행 공간 파일」 |
+| `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량([`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "실행 공간 파일") |
 | `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
 
 검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
@@ -151,32 +137,9 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 두 패키지가 서로를 import 하면 한쪽을 바꿀 때 다른 쪽의 타입을 함께 바꿔야 하기 때문이다.
 검사: `ArchitectureRules.ORCHESTRATION_DOES_NOT_DEPEND_ON_MCP`, `ArchitectureRules.TOP_LEVEL_PACKAGES_FREE_OF_CYCLES`
 
-`AgentDelegationService`는 위임 권한과 깊이·한도 판정, 같은 호출의 재조회, 루트 잠금과 제출 마감 시각을 소유한다.
-같은 패키지의 package-private `DelegationRuns`가 실제 실행과 실행 중인 위임의 등록·조회·중지, 서버가 다시 뜬 뒤 남은 실행에 중지 보내기, 서버 전체 자리와 종료 사건 발행을 맡는다.
-공개 메서드와 생성자, 트랜잭션 경계는 서비스가 갖고, 서비스가 `BackgroundTasks`로 실행을 시작한다.
-실행 줄을 등록한 뒤 요청 스레드를 깨우며, 종료 때는 등록 해제, 루트 turn의 run 해제, 종료 표시, 자리 반환, 제출 대기 종료, 종료 사건 발행 순서를 지킨다.
-사용자 실행 한도 판정은 `DelegationRuns.isUserBusy` 하나를 서비스와 실행 경로가 함께 쓴다.
-
 **경로 변수와 요청 인자의 형식이 틀리면 어느 경로든 400 `VALIDATION_FAILED` 다.**
 처리는 `shared/error` 의 `GlobalExceptionHandler` 가 갖는다.
 요청 본문의 형식 오류는 이 규칙에 걸리지 않고 Control Plane 에서 500 이다. 본문의 대화 식별자는 web 서버 라우트가 먼저 검사해 400 으로 막는다.
-
-### 첨부 원본 조회
-
-`AttachmentService`는 대화 주인과 업로더, 전송·삭제·만료 상태를 확인하고 원본 읽기 전후의 SQL 재검증을 맡는다.
-`AttachmentInspection`은 표시 크기와 영역 디코딩, 개요·GIF/WebP용 원본 bytes의 크기와 MIME magic 검사를 맡는다.
-원본 읽기는 같은 패키지에서만 호출하며, 권한 판정과 Clock·트랜잭션 경계는 서비스가 유지한다.
-
-### 첨부 관찰
-
-첨부 관찰의 권한·원본 검사와 CAS/USER 보호는 `MediaObservationService`가 맡는다.
-`MediaObservationBodies`는 `crypto.domain.TextCipher`로 본문 한 칸을 암호화하며 메시지의 owner 캐시는 사용하지 않는다.
-저장과 삭제는 기존 `ChatContentMutationCoordinator`의 사용자·대화·첨부 잠금에 참가한다.
-`MediaObservationCleaner`의 참가 메서드는 MANDATORY이며 첨부·대화 삭제의 사전 callback에서 호출한다.
-만료 정리는 대상마다 별도 coordinator 트랜잭션을 연다. [관찰 저장](../../docs/features/chat/attachment/flow.md#관찰-저장과-사용자-정정)이 서비스 범위를 갖는다.
-
-`MediaObservationService.record`는 요청 UUID 로 그 요청이 만든 관찰 줄을 찾아 재시도에 답하고, 새 요청이면 새 revision 을 저장한다.
-완료 결과 재사용은 없다. 까닭은 [ADR-20261204 / media-observation-revision](adr/ADR-20261204-media-observation-revision.md)가 갖는다.
 
 ### 에이전트 설정
 
@@ -199,37 +162,6 @@ CI backend 검사에 함께 포함된다. 다른 관심사의 배치는 아직 �
 공개 서비스 값과 HTTP DTO, 저장 enum의 배치 원칙은 기존 규칙을 따른다.
 검사는 타입과 클래스에 직접 붙은 주석을 대상으로 한다.
 하위 prefix와 `@Bean` 메서드의 `ConfigurationProperties` 선언은 이 규칙의 검사 범위 밖이다.
-
-### 에이전트 도구
-
-`agent.application`의 도구 서비스(`AgentToolService`, `ToolsetCatalogService`, `ToolsetVisibilityService`, `AgentDefaultToolsets`)는 기본 도구 설정, 도구 조회와 저장, 카탈로그와 숨김을 맡는다.
-이 서비스들의 공개 반환값은 `agent.application.dto`에 둔다.
-HTTP 요청과 응답의 변환은 `agent.presentation`의 `AgentDtos`가 맡는다.
-profile 스킬 파일과 플러그인 바인딩을 읽는 port는 `agent.application.port`에,
-도구 등급과 공개 범위를 판정하는 정책과 저장 값은 `agent.domain`에 둔다.
-
-### 브라우저 활동 시각
-
-`UserBrowserService`의 공개 호출은 그대로 두고,
-같은 패키지의 package-private Spring 컴포넌트 `BrowserActivityTracker`를 생성자로 주입한다.
-기록기는 같은 저장소와 시계로 활동을 저장하고 사용자별 1분 제한 캐시를 갖는다.
-`touch`, 화면 열기와 입력은 기존 시점에 기록기를 부르고, 중지는 화면을 닫은 뒤 캐시를 지우고 상태를 바꾼다.
-켜진 브라우저만 저장하며 시계 역행이나 엔티티의 기록 거절 때는 DB의 활동 시각을 기억한다.
-낙관적 잠금 실패 때는 캐시를 갱신하지 않아 다음 활동이 다시 시도한다.
-켜기 잠금과 컨테이너 수명, CDP 대기는 `UserBrowserService`에 둔다.
-
-### 로그인 화면 입력
-
-로그인 화면의 연결, 잠금과 입력 상태는 `BrowserScreenSession`이 소유한다.
-같은 `application`의 package-private `BrowserScreenInputParams`는 좌표와 키 입력의 CDP 인자만 만든다.
-명령 전송과 실패 처리, 탭 전환과 종료는 세션에 남겨 연결 수명과 입력 변환을 함께 바꾸지 않도록 한다.
-
-### 스킬
-
-`skill.library.application.SkillService`는 권한, 에이전트 행 잠금, 트랜잭션과 스킬 게시 순서, `SkillsChanged` 사건을 맡는다.
-같은 패키지 안의 `PreviousSkillVersions`는 기존 `PreviousSkillStore`를 사용해 게시 뒤 이전 버전을 쓰고 지우며 보관 시각을 읽는다.
-이 세 작업의 실패는 기존 경고를 남기고 저장·삭제·원문 읽기를 계속한다. 시각이 없거나 읽지 못하면 `previousSavedAt`은 `null`이다.
-되돌리기의 엄격한 이전 본문 읽기는 `SkillService`에 남는다. 이전 버전이 없으면 `SKILL_NOT_FOUND`이며 읽기 실패를 무시하지 않는다.
 
 ### 에이전트 관리자 등록
 
@@ -332,10 +264,8 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 Control Plane 은 서비스별 코드를 갖지 않는다. 연결에 필요한 선언과 원격 서버 주소는 대시보드 카탈로그에서 온다([ADR-20261204 / connector-generic-connection](adr/ADR-20261204-connector-generic-connection.md)).
 OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)).
 카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
-`HttpHermesConnectorClient`는 카탈로그 HTTP 요청과 엄격한 JSON 파싱을 맡고, package-private `ConnectorCatalogDecoder`가 각 항목의 선언과 기본값을 읽는다. 보호 선언과 `execution_guard_manifest_sha256`은 같은 `ConnectorManifest`에 그대로 전달하며, 금융 준비와 승인 실행의 판정은 기존 client와 guard에 남는다.
 연결 값의 원본은 `connector_connection` 의 암호문 칸이고 `connector.connection.infra.ConnectorSecretStore` 가 감싸고 푼다. 도구 판정의 일회용 값 표식과 실행기의 값 받기(`POST /internal/connector-values`), 실행 밖 호출에 넣을 값 찾기(`hermes.application.port.ConnectorRequestValuesSource` 의 구현), 배포 때 옮기기는 `connector.secret` 이 맡는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md)).
 
-`connector.connection.application` 의 `ConnectorCallLimiter` 가 선택지 조회, 등록, 연결 확인을 사용자별로 제한한다. 한도는 `ConnectorProperties`(`assistant.connector`)가 갖고 상태는 JVM 메모리에 둔다. Control Plane 이 한 대라는 전제다.
 `agent` 가 바인딩을 알아야 하는 자리는 `agent.application` 에 둔 아래 port 로 부른다. `connector` 가 `agent` 보다 위라서다.
 
 | port | 하는 일 | 구현 | 부르는 곳 |
@@ -345,22 +275,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 | `AgentConnectorNames` | `readyConnectorNames`. 연결과 바인딩이 모두 `READY` 인 플러그인의 이름이다. 카탈로그 캐시가 비었으면 대시보드를 부르고, 읽지 못하면 이름을 비운다 | `ConnectorNameLookup` | 에이전트 목록과 `agent_list` 의 할 수 있는 일(`AgentCapabilitiesReader`) |
 | `AgentPurgeParticipant` | 지운 에이전트를 정리할 때 바인딩을 지우고, 연결과 승인 줄의 `agent_id` 를 비운다 | `ConnectorAgentPurge` | 지운 에이전트 정리 |
 
-웹은 `components/connector`와 `app/connections`, `app/connections/[id]`, 대응 서버 라우트가 맡는다. 입력 칸은 manifest 의 `fields` 로 그린다.
-특정 서비스 이름이 코드에 들어왔는지는 `test/repo/connector-neutral.test.ts` 가 보고, 예외도 그 시험이 갖는다.
-계약은 [플러그인 연결](../../docs/features/connectors/connector/flow.md)에 있다.
-
 `connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
-
-| 클래스 | 하는 일 |
-| --- | --- |
-| `connector.approval.presentation.ConnectorPolicyController` | `POST /internal/hermes/connector-policy`. profile 토큰으로 인증한 요청을 받아 서명을 확인하고 판정을 돌려준다 |
-| `connector.approval.application.dto.ConnectorPolicyRequest` | 요청 본문과 서명 검증. `_fos_ctx` 와 같은 key 를 쓰고 HMAC 은 `mcp.application.McpCallContext` 의 것을 부른다 |
-| `connector.approval.application.ConnectorPolicyService` | 실행과, 그 실행의 에이전트에 붙은 바인딩과, 카탈로그를 찾아 판정하고 `connector_action` 한 줄을 남긴다. 승인 줄이면 같은 트랜잭션에서 `APPROVAL_REQUESTED` 알림도 남긴다 |
-| `connector.approval.application.ConnectorFinancialIntake` | 플러그인의 금융 준비 도구 호출을 금융 준비로 넘긴다. 살펴보기 트리와 지금 열지 않는 동작은 줄 없이 막는다([ADR-20261013 / financial-order-opening](../../docs/adr/ADR-20261013-financial-order-opening.md)) |
-| `connector.approval.application.ConnectorApprovalReply` | 서비스가 승인 줄로 판정한 호출의 hook 응답을 조립하는 package-private 함수다. 대화가 없으면 승인 화면을 약속하지 않고, 승인 요청 번호와 차단 응답을 돌려준다 |
-| `connector.connection.application.ConnectorCatalogCache` | 판정 경로가 쓰는 카탈로그를 60초 동안 메모리에 둔다. 연결 화면은 쓰지 않는다. 에이전트 목록의 플러그인 이름(`ConnectorNameLookup`)만 쓴다. 이름은 60초 늦어도 위험이 없다 |
-| `connector.action.domain.ToolPolicyDecision` | 판정 함수. Hermes 와 DB 를 모른다 |
-| `connector.action.domain.ConnectorAction` | 판정 한 줄과 승인 줄. 승인 상태 전이를 갖는다 |
 
 **`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 설치와 확인 호출에 중계 주소를 넣으려고 `browser` 의 `BrowserGatewayTokens` 도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `attention` 은 `connector` 보다 위라 승인 대기를 읽으려고 `connector.action.application` 의 읽기 메서드를 부른다. `quality.taskoutcome` 도 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. `task` 는 예약 작업 지우기 승인 카드를 띄우려고 `connector.action.application.ControlPlaneApprovals` 를 부르고, 승인한 뒤의 지우기는 `connector.action.application.port.ControlPlaneActionRunner` 를 `task` 가 구현한다. `mcp` 의 예약 작업 도구는 `mcp.application.port.TaskRequests` 를 `task` 가 구현한다. 기억 지우기 승인 카드는 `mcp.application.port.MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인한 뒤의 지우기도 `connector.action` 의 `MemoryForgetRunner` 가 `memory.application.MemoryForgetting` 을 불러 한다. `memory` 와 `mcp` 는 `connector` 보다 아래 층이라 승인 줄을 직접 만들지 못한다. 연결 붙이기 승인 카드는 `mcp.application.port.ConnectorAttachRequests` 를 `connector.action` 이 구현하고, 승인한 뒤에는 `connector.action` 의 `ConnectorAttachRunner` 가 `connector.connection.application.ConnectorBindingService` 의 붙이기를 승인 트랜잭션 밖에서 부른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FREE_OF_CYCLES`
@@ -370,63 +285,13 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 1. `ChatController` 가 현재 사용자를 확인한다.
 2. `ChatService` 가 요청한 에이전트를 사용자가 쓸 수 있는지 확인하고 `conversation` 에 기록한다.
    이어지는 대화는 요청의 `agentCode` 를 무시하고 처음 기록한 에이전트를 쓴다.
-3. `ContextAssembler` 가 이 실행에 넣을 `instructions` 를 조립한다. 순서는 아래 표다.
+3. `ContextAssembler` 가 이 실행에 넣을 `instructions` 를 조립한다. 순서는 [대화 흐름](../../docs/features/chat/chat/flow.md) 의 "실행 지시문의 조립 순서" 가 갖는다.
 4. `ExecutionRecorder` 가 `RUNNING` 상태로 실행 한 줄을 먼저 만든다.
 5. `HermesProfileKeyStore` 가 그 profile 이름의 key 파일을 읽는다. 없으면 거기서 끝난다.
 6. `AgentRuntimes` 로 고른 런타임 구현(Hermes 는 `HermesAgentRuntime` 안의 `HttpHermesRunsClient`)이 실행을 제출하고 받은 `run_id` 를 그 자리에서 실행 줄에 적는다. 보내는 모델과 effort 는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/flow.md) 의 "모델 선택" 이 정한다.
 7. 스트림으로 오는 사건을 화면으로 중계하면서 `execution_event` 로도 옮겨 적는다.
 8. `CostEstimator` 가 토큰을 models.dev 가격표로 환산한다. 환산은 이 자리에서 한 번만 하고 쓴 가격표를 함께 적는다([ADR-004](adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md)).
 9. `ExecutionRecorder` 가 완료 기록 서비스에 위임해 4번에서 만든 줄을 끝난 상태로 갱신한다. 실패해도 그 줄은 남는다. 합계 규칙은 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/flow.md) 의 "합계와 완전성" 이 갖는다.
-
-`ChatService`는 일반·예약·살펴보기·대기 메시지·다시 생성 turn의 종료 사건을 `ChatTurnCompletion`으로 만든다.
-이 helper는 저장을 마친 `ChatTurn`의 취소 여부와 식별자만 읽어 `done` 또는 `stopped`를 고른다.
-사건을 보내는 시점과 잠금을 닫는 순서는 `ChatService`가 유지하고, 종료 사건은 `ChatTurnCompletion.eventOf`로 만든다.
-
-실행 기록의 공개 메서드는 `ExecutionRecorder`에 둔다. 시작과 실행 한도, 문맥 출처, 관측 상태와 시각 표시는 이 서비스가 맡는다.
-`ExecutionCompletionRecorder`는 완료·실패·취소 때 실제 provider와 모델, 사용량, 당시 가격과 버전, 종료 상태와 답을 같은 실행 줄에 저장한다.
-provider와 모델을 고르는 순서는 [Hermes 계약의 "Runs 응답과 사건의 버전 차이"](../../hermes/docs/contract/upgrade.md#runs-응답과-사건의-버전-차이)가 갖는다.
-최종 결과 없는 실패·취소는 이미 저장한 사용량을 보존하고, 취소의 후속 저장은 기존 종료 시각을 보존한다. 두 서비스 사이에 새 트랜잭션을 두지 않는다.
-
-`AgentExecution`은 실행 한 줄의 상태 전이와 사용량 대입을 맡는다. 성공·실패·취소가 받은 provider와 모델,
-토큰 네 칸은 private `recordUsage`에서 같은 순서로 적고, 비용과 종료 시각, 관측 종료와 상태 변경은 각 종료 메서드가 맡는다.
-공개 중첩 Builder와 JPA 필드 매핑은 유지하며, getter는 클래스의 `@Getter`가 만든다.
-
-`instructions` 를 조립하는 순서는 아래와 같다.
-
-| 순서 | 담는 것 |
-| --- | --- |
-| 1 | 공통 답변 지침(`ContextAssembler.withResponseInstructions`). 실행 범위마다 넣는 것은 [`docs/features/chat/answer-quality/flow.md`](../../docs/features/chat/answer-quality/flow.md#지침) 의 "지침" 이 갖는다 |
-| 2 | 「# 기억」 지침. `memory_remember` 를 받는 실행에만 붙는다 |
-| 2-1 | "# 이 사람의 프로필" 구역(`UserProfileInstructions`). 프로필이 켜진 사용자의 실행에만 붙는다. 값이 바뀔 때만 바뀌어 기억 문맥보다 앞에 둔다. 글과 범위마다의 안내는 [사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) 의 "실행 지시문의 프로필 구역(PR1)" 이 갖는다 |
-| 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "범위와 조립" 이 갖는다 |
-| 4 | 묻는 형식 안내(`chat/turn/application/AskFormat`). 사용자가 직접 답하는 대화 실행에만 붙는다 |
-| 5 | 이 turn 에만 붙는 지시(`TurnIntent`). 다시 생성, 결과 전달, 예약 작업, 먼저 살펴보기가 저마다 지시를 붙인다 |
-| 6 | 오늘 날짜 줄(`TurnDate`). 대화 실행에만 붙는다 |
-
-3 만 Memory 의 글자 상한 안에서 고르는 몫이고, 나머지는 상한과 따로 붙는다.
-묻는 형식은 `web/src/lib/ask.ts` 가 카드로 읽는다. 둘이 같은 형식을 말해야 한다.
-
-3 에 어느 항목이 드는지는 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "에이전트의 실행에 보이는 항목" 이 갖는다.
-
-### 문맥 조립
-
-`ContextAssembler`는 요청자의 권한, 후보 항목, 층 순서와 신선도를 결정한다.
-매 조립 호출마다 package-private `ContextBudgetWriter`를 새로 만들어 예산에 맞춘 글과 누락 항목, 문맥 묶음을 함께 조립한다.
-writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 넣는 층과 색인 층에서는 상한을 넘는 항목 하나만 건너뛰고 묶음의 원래 자리에 `OMITTED`로 남긴다.
-요약 구역의 `appendIfFits`는 남은 예산에 들어가지 않는 항목을 누락으로 기록하지 않고, `ContextAssembler`가 그 항목을 색인으로 돌린다.
-개인 사실 후보의 선택과 색인 예산 계산도 writer의 같은 렌더링 규칙을 쓴다.
-
-## 가격표
-
-`usage/pricing/infra/ModelsDevPriceCatalog` 가 models.dev 카탈로그를 읽어 메모리에 둔다.
-파일이 바뀌면 재기동 없이 다시 읽는다. 새 파일이 읽히지 않거나 가격이 하나도 없으면 이전 가격을 계속 쓴다.
-
-`usage/pricing/application/PriceCatalogSync` 가 그 파일을 models.dev 에서 받아 바꾼다([ADR-20261201 / pricing-sync](adr/ADR-20261201-pricing-sync.md)).
-기동할 때 한 번 받고, 그 뒤로는 성공한 지 하루가 지났거나 지난 받기가 실패했을 때 받는다.
-받기와 검사는 `usage/pricing/infra/ModelsDevCatalogDownloader` 가 한다. 실패하면 기존 파일을 그대로 두고, 내용이 같으면 파일을 다시 쓰지 않는다.
-그래서 그 파일이 있는 디렉터리는 컨테이너가 쓸 수 있게 붙인다. 검사와 e2e 는 `assistant.pricing.sync.cron` 을 `-` 로 두어 받기를 끈다.
-
-카탈로그가 없거나 읽히지 않아도 기동은 계속하고 금액만 비워 둔다.
 
 ## 합계 질의는 다른 도메인의 엔티티를 조인해도 된다
 
@@ -478,9 +343,6 @@ H2 검사 클래스를 상속한 MySQL 검사는 `@MysqlCase` 를 단 메서드�
 `application-test.yml` 의 `build/test-*` 디렉터리는 이름에 `${org.gradle.test.worker:0}` 를 넣었다. 검사가 그 디렉터리를 열 때는 경로를 적지 않고 `SkillProperties.root()` 처럼 설정 값을 읽는다.
 새로 파일을 쓰는 검사는 `@TempDir` 이나 위 설정 값을 쓰고, 서버 소켓은 0번 포트로 연다. 고정된 경로나 포트는 두 JVM 이 같은 곳을 쓰게 만든다. 근거는 [ADR-20261007 / test-context-base](adr/ADR-20261007-test-context-base.md) 의 「테스트 JVM 을 나눈다」 가 갖는다.
 
-`ContentDraftSnapshotJpaMigrationTest`는 공유 컨텍스트를 그대로 쓰며, 실제 Flyway·JPA 기동은 별도 H2 DB의 애플리케이션을 직접 띄워 검사 안에서 닫는다.
-기동용 컨텍스트를 Spring 검사 캐시에 넣으면 캐시에서 밀려난 `create-drop` 컨텍스트가 다른 검사의 공유 스키마를 지울 수 있다.
-`ContentDraftSnapshotContextIsolationTest`는 공유 검사와 claim 검사 컨텍스트가 이미 떠 있을 때도 기동과 종료 뒤에도 두 컨텍스트에서 공유 스키마를 읽을 수 있는지 확인한다.
 - 기반에 있는 타입은 `@Autowired` 로 받는다.
 - 설정 값을 바꿔야 하면 아래 「설정 바꾸기」 를 쓴다.
 - mock 이 필요하던 빈은 기반의 spy 로 올리고 `doReturn(...).when(spy)` 로 바꾼다. 정하지 않은 메서드는 실제로 돈다.
@@ -655,201 +517,3 @@ node scripts/checks/check-file-length.mjs --update
 갱신한 기준 파일은 같은 커밋에 넣는다. 새 코드는 기준 목록에 추가하지 않고 나눈다.
 Checkstyle의 `FileLength`와 lint의 `max-lines`는 이 검사로 대체한다.
 메서드와 함수 길이 경고는 그대로 유지한다.
-
-`RestartReconciler`는 기동 시 잡기와 묻기, 중지와 재시작, 대화 잠금의 획득과 해제 순서를 맡는다.
-같은 package의 `RecoveredConversationLock`은 복구한 대화 잠금의 handle과 아직 정해지지 않은 실행 수,
-실행 번호 목록과 루트 포함 여부만 담는다. Spring bean이 아니며 공개 API를 추가하지 않는다.
-변경 가능한 값은 `RestartReconciler`의 모니터로 지킨다.
-마지막 실행을 정한 뒤 대기 줄 멈춤과 끝 사건을 처리하고 handle을 닫는 순서도 그 클래스에 남는다.
-
-`MemoryService`는 읽기·권한·쓰기 잠금과 검색 트랜잭션을 맡고, 같은 package의
-`MemoryRevisionWriter`는 revision 저장, 배치 검증과 제안 중복 키 계산을 맡는다.
-writer는 facade의 트랜잭션 안에서 동작한다. 제목과 새 본문을 먼저 암호화한 뒤 이전 값을 revision 으로 저장하고 현재 줄에 암호문을 적는다.
-제목과 본문의 암호화는 `MemoryTexts` 가 한다. 아직 옮기지 않은 줄의 revision 은 주인 데이터 key 로 새로 암호화해 남긴다.
-`MemoryRelevanceSearch`는 기억 검색의 입력 검사와 관련도 점수, 커서 위치에서 자르기를 맡는다.
-권한 조건을 건 후보 SQL은 `memory.infra`의 `MemorySearchCandidates`가 맡는다. 둘 다
-`MemoryService.searchFor`의 읽기 전용 `REQUIRES_NEW`, 2초 제한 트랜잭션 안에서 실행한다.
-MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션의 제한을 물려받지 않는다.
-외부 호출자는 기존 facade를 그대로 사용한다.
-
-## 실행 공간 파일
-
-사용자가 「파일 공간」 화면에서 자기 실행 공간 `/workspace` 를 보는 길이다.
-결정은 [ADR-20261009 / workspace-explorer](../../docs/adr/ADR-20261009-workspace-explorer.md), 실행 공간의 모양은 [`hermes/docs/contract/sandbox.md`](../../hermes/docs/contract/sandbox.md#실행-공간) 의 "실행 공간" 이 갖는다.
-코드는 `backend` 의 최상위 패키지 `workspace` 에 둔다. 다른 패키지는 이 패키지를 쓰지 않는다.
-에이전트의 넣기 도구(`file_space_put`)가 실행 공간 파일을 읽는 길은 `mcp` 의 포트 `SandboxFiles` 를 `workspace` 가 구현한 `WorkspaceSandboxFiles` 다. 주인 디렉터리는 요청자가 아니라 origin 실행의 에이전트 주인 키(`Agent.sandboxOwner()`)로 고르고, 같은 루트와 링크 규칙으로 일반 파일 하나만 읽는다.
-
-### 설정
-
-| 키 | 환경 변수 | 비었을 때 |
-| --- | --- | --- |
-| `assistant.sandbox-workspace.root` | `ASSISTANT_SANDBOX_WORKSPACE_ROOT` | 기동한다. 상태 조회와 관리자 용량은 `available: false` 이고, 그 밖의 경로가 503 `WORKSPACE_UNAVAILABLE` 이다 |
-| `assistant.sandbox-workspace.delete-socket` | `ASSISTANT_SANDBOX_WORKSPACE_DELETE_SOCKET` | 기동한다. 지우기가 `WORKSPACE_DELETE_UNAVAILABLE` 이고 상태 조회는 `deletable: false` 다 |
-
-`root` 는 실행 공간 정책의 `workspace_root` 와 같은 디렉터리를 Control Plane 에서 본 경로다. 읽기 전용으로 붙인다.
-붙이는 일은 `fos-home-infra` 가 한다. 루트가 링크가 아닌 디렉터리가 아니어도 `WORKSPACE_UNAVAILABLE` 이다.
-
-### 경로 규칙
-
-요청자의 디렉터리는 `<root>/u<사용자 번호>` 하나다. 요청은 주인을 정하지 못한다.
-요청의 `path` 는 그 디렉터리 안의 상대 경로이고 `/` 로 조각을 나눈다. 빈 값은 그 디렉터리 자체다.
-
-| 거절하는 것 | 응답 |
-| --- | --- |
-| 빈 조각, `.`, `..`, NUL, 제어 문자, 맨 앞의 `/` | 400 `VALIDATION_FAILED` |
-| 전체 4,096 바이트, 조각 하나 255 바이트, 조각 64개를 넘는다 | 400 `VALIDATION_FAILED` |
-| 중간 조각이 디렉터리가 아니거나 심볼릭 링크다 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
-| 없는 경로 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
-
-중간 조각은 링크를 따라가지 않고 연다. `SecureDirectoryStream` 으로 조각마다 디렉터리 핸들을 열어(`openat` + `O_NOFOLLOW`), 판정한 뒤 다른 것으로 바뀐 경로를 따라가지 않는다. 핸들로 따라오므로 확인과 열기 사이에 중간 조각이 링크로 바뀌어도 열려 있는 핸들이 가리키는 파일은 바뀌지 않아 링크 바꿔치기 경쟁(#359)이 막힌다. 운영 이미지(`eclipse-temurin:25-jre`)와 CI(Linux)가 glibc 라 이 경로를 탄다.
-`SecureDirectoryStream` 을 쓸 수 없는 운영체제(musl)에서는 파일 공간을 끈다(fail-closed). 그 경우 모든 경로가 503 `WORKSPACE_UNAVAILABLE` 로 실패해 다른 사용자의 목록이나 본문이 새지 않는다. 개발 기계(macOS)도 `SecureDirectoryStream` 을 주므로 핸들 경로를 탄다.
-하드 링크 수와 읽기 권한은 경로로 다시 본다. 본문은 위 방법으로 연 것만 준다.
-하드 링크 수(`unix:nlink`)를 읽지 못하는 파일 시스템이면 1 로 본다.
-
-목록의 한 줄은 아래 종류 가운데 하나다.
-
-| `kind` | 무엇 | 본문 |
-| --- | --- | --- |
-| `DIRECTORY` | 디렉터리 | 목록으로 연다 |
-| `FILE` | 일반 파일 | 하드 링크가 하나이고 Control Plane 이 읽을 수 있을 때만 준다 |
-| `LINK` | 심볼릭 링크. 가리키는 곳을 읽지 않는다 | 주지 않는다 |
-| `OTHER` | FIFO, 소켓, 장치 | 주지 않는다 |
-
-`readable` 이 거짓이면 화면은 「읽을 수 없음」 을 보인다. 권한이 없는 파일, 하드 링크가 둘 이상인 파일, `LINK`, `OTHER` 가 그렇다.
-`openable` 은 이름이 주소 조각으로 쓸 수 있는지다. `%`, `;`, `\` 가 든 이름은 Control Plane 의 요청 방화벽이 주소에서 거절하므로 미리보기와 내려받기를 열지 않는다. 목록과 지우기는 `path` 인자로 하므로 그런 이름의 디렉터리도 열고 지운다.
-그런 디렉터리 안의 파일은 자기 이름이 괜찮아도 주소가 그 디렉터리 이름을 지나므로, 화면이 미리보기와 내려받기를 열지 않는다.
-
-### API
-
-모든 경로는 웹 토큰의 사용자로 판정한다. 웹 서버 라우트는 같은 경로를 `/api/workspace/...` 로 옮긴다.
-
-| 경로 | 하는 일 | 응답 |
-| --- | --- | --- |
-| `GET /api/v1/workspace` | 공간의 상태 | `{available, deletable, exists, runningExecutions, agents: [{code, name, shared}]}`. `exists` 는 사용자 디렉터리가 있는지다. `agents` 는 요청자가 주인이고 켜져 있으며 지우지 않은 에이전트이고, `shared` 는 그룹에 공개했는지다. `runningExecutions` 는 사용자 실행 한도가 세는 지금 쥔 자리 수다 |
-| `GET /api/v1/workspace/entries?path=&cursor=` | 디렉터리 한 페이지. 두 인자는 선택이다 | `{path, entries: [{name, kind, size, modifiedAt, readable, openable}], truncated, nextCursor}`. 전체 스트림에서 cursor 뒤의 가장 작은 1,001건을 유지하고 디렉터리 먼저, Java 이름 순서로 1,000건을 준다. `truncated`는 다음 페이지가 있다는 뜻이며 `nextCursor`는 표시한 마지막 키다. 끝이면 null이다. `size`는 `FILE`만 채운다. 사용자 디렉터리가 아직 없으면 빈 목록이다. cursor 검사와 2초 순회 예산, 동시 변경의 한계는 [`파일 공간`](../../docs/features/agent/workspace/flow.md)의 "목록 페이지"가 갖는다 |
-| `GET /api/v1/workspace/files/{경로}` | 미리보기 본문 | 아래 「본문 머리글」. 경로의 조각마다 URL 인코딩한다 |
-| `GET /api/v1/workspace/files/{경로}?download=1` | 내려받기 | 크기 상한 없이 스트림으로 준다 |
-| `DELETE /api/v1/workspace/entries?path=` | 지우기 | 아래 「지우기」 |
-| `GET /api/v1/admin/workspaces` | 실행 공간별 용량(사용자, 주인 없는 에이전트). `ADMIN` 만 | 아래 「관리자 용량」 |
-
-본문 경로의 오류는 아래와 같다. 루트 확인(503), 경로 검사(400) 다음에, 미리보기는 확장자(415), 크기(413), 종류(404), 읽기 권한(403) 차례로 판정한다. 내려받기는 종류와 읽기 권한만 본다.
-
-| 판정 | 응답 |
-| --- | --- |
-| `FILE` 이 아니다 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
-| 읽을 수 없다(권한, 하드 링크) | 403 `WORKSPACE_ENTRY_UNREADABLE` |
-| 미리보기를 정하지 않은 확장자 | 415 `WORKSPACE_PREVIEW_UNSUPPORTED` |
-| 미리보기 크기를 넘는다 | 413 `WORKSPACE_PREVIEW_TOO_LARGE` |
-
-목록에서 Control Plane 이 읽지 못하는 디렉터리는 403 `WORKSPACE_ENTRY_UNREADABLE` 이다. 예상하지 못한 입출력 오류는 500 `INTERNAL_ERROR` 이고 로그에는 사용자 번호와 예외 종류만 남는다.
-응답 본문은 파일을 연 시점의 크기까지만 보낸다. 그 사이 파일이 커져도 `Content-Length` 와 본문이 어긋나지 않는다.
-
-### 본문 머리글
-
-미리보기는 확장자로 형식을 정한다. 파일의 내용으로 형식을 짐작하지 않는다.
-
-| 확장자 | `Content-Type` | 크기 상한 |
-| --- | --- | --- |
-| `html`, `htm` | `text/html; charset=utf-8` | 5 MiB |
-| `png`, `jpg`, `jpeg`, `gif`, `webp` | 그 사진 형식 | 20 MiB |
-| `css` | `text/css; charset=utf-8`. HTML 미리보기가 상대 경로로 부르는 스타일이 적용되게 한다 | 1 MiB |
-| `csv`, `tsv` 와 아래 글 확장자, 확장자가 없는 이름 | `text/plain; charset=utf-8` | 1 MiB |
-
-글 확장자는 `txt`, `md`, `markdown`, `log`, `json`, `jsonl`, `yaml`, `yml`, `toml`, `ini`, `cfg`, `conf`, `env`, `py`, `js`, `mjs`, `cjs`, `ts`, `tsx`, `jsx`, `java`, `kt`, `go`, `rs`, `rb`, `sh`, `bash`, `zsh`, `sql`, `xml`, `svg`, `scss` 다.
-SVG 는 스크립트를 품을 수 있어 사진이 아니라 글로 보인다.
-확장자는 이름의 마지막 `.` 뒤를 소문자로 읽는다. `.` 으로 시작하고 다른 `.` 이 없는 이름은 그 뒤 전체가 확장자다. `.env` 는 `env` 라 글이고, `.gitignore` 는 `gitignore` 라 미리보기가 없다. `.` 이 없는 이름(`Makefile`)은 확장자가 없는 이름이다.
-
-| 머리글 | 미리보기 | 내려받기 |
-| --- | --- | --- |
-| `Content-Type` | 위 표 | `application/octet-stream` |
-| `Content-Disposition` | `inline; filename="<ASCII 로 옮긴 이름>"; filename*=UTF-8''<이름>` | `attachment; filename="<ASCII 로 옮긴 이름>"; filename*=UTF-8''<이름>` |
-| `Content-Security-Policy` | HTML 은 결과물과 같은 값([`docs/features/chat/attachment/flow.md`](../../docs/features/chat/attachment/flow.md) 의 "경로(결과물 파일)"). 그 밖은 `sandbox; default-src 'none'` | `sandbox; default-src 'none'` |
-| `X-Content-Type-Options` | `nosniff` | `nosniff` |
-| `Cache-Control` | `private, no-store` | `private, no-store` |
-
-`Content-Disposition` 은 Spring 의 `ContentDisposition` 에 이름과 UTF-8 을 주어 만든다. ASCII 로 옮긴 이름과 `"`, `\` 의 escape 는 Spring 이 정한다.
-web 서버 라우트는 이 다섯 머리글과 `Content-Length` 만 옮긴다.
-HTML 이 상대 경로로 부르는 CSS 와 사진은 같은 `files/` 아래 주소라 주인 확인 뒤에 받는다.
-
-### 로그와 기록
-
-본문은 로그와 실행 기록에 남기지 않는다. 도우미를 부른 지우기마다 사용자 번호, 상대 경로, 종류, 지운 항목 수, 결과를 `INFO` 로그 한 줄로 남긴다. 실패하면 일부가 지워졌을 수 있어 지운 항목 수를 `-` 로 적는다. 경로의 제어 문자는 `\uXXXX` 로 바꿔 로그 줄을 끊지 못하게 한다. 도우미를 부르기 전에 끝난 요청은 남기지 않는다.
-목록과 본문의 오류 로그는 사용자 번호와 오류 종류만 남기고 경로를 남기지 않는다.
-
-### 지우기
-
-**지우기는 경로 하나를 받는다.** 빈 경로(사용자 디렉터리 자체)는 400 `VALIDATION_FAILED` 다.
-Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 그 경로가 있는지 본 뒤 운영의 권한 도우미를 부른다.
-
-| 판정 | 응답 |
-| --- | --- |
-| 지운다 | 200 `{kind, entries, bytes}`. `entries` 는 지운 항목 수, `bytes` 는 지운 일반 파일의 크기 합이다 |
-| 도우미 socket 이 설정되지 않았다 | 503 `WORKSPACE_DELETE_UNAVAILABLE` |
-| 없는 경로, 링크를 지나는 경로 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
-| 상위 디렉터리를 Control Plane 이 읽지 못한다 | 403 `WORKSPACE_ENTRY_UNREADABLE`. 도우미를 부르지 않는다 |
-| 디렉터리 안의 항목이 10,000 개를 넘는다 | 409 `WORKSPACE_DELETE_TOO_MANY`. 아무것도 지우지 않는다 |
-| 도우미가 실패했거나 30초 안에 답하지 않았다 | 502 `WORKSPACE_DELETE_FAILED` |
-
-루트 확인(503 `WORKSPACE_UNAVAILABLE`)과 예상하지 못한 입출력 오류(500)는 위 「API」 절과 같다.
-
-**권한 도우미와의 계약.** 도우미는 `fos-home-infra` 가 만들고 운영한다. 이 저장소는 아래 계약만 갖는다.
-
-- socket 은 unix stream socket 이다. Control Plane 만 열 수 있게 둔다. 망에 열지 않는다
-- 요청 하나에 연결 하나다. Control Plane 이 UTF-8 JSON 한 줄을 `\n` 으로 끝내 보내고, 도우미가 JSON 한 줄로 답한 뒤 연결을 닫는다
-- 답 한 줄은 64 KiB 를 넘지 않는다. 넘거나 JSON 이 아니면 Control Plane 은 502 `WORKSPACE_DELETE_FAILED` 로 답한다
-- 요청은 `{"version": 1, "owner": "u12", "path": "reports/a.csv", "max_entries": 10000}` 이다
-- 성공 답은 `{"ok": true, "kind": "FILE", "entries": 1, "bytes": 2048}` 이다. `kind` 는 목록의 `kind` 와 같은 네 값이다
-- 실패 답은 `{"ok": false, "code": "<코드>"}` 이다. 코드는 아래 표의 다섯이다
-
-| 코드 | 뜻 | Control Plane 응답 |
-| --- | --- | --- |
-| `INVALID_REQUEST` | 주인 키나 경로가 규칙에 맞지 않는다 | 502 `WORKSPACE_DELETE_FAILED` |
-| `NOT_FOUND` | 없는 경로 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
-| `LINK_IN_PATH` | 중간 조각이 링크이거나 디렉터리가 아니다 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
-| `TOO_MANY_ENTRIES` | 디렉터리 안의 항목이 `max_entries` 를 넘는다. 아무것도 지우지 않았다 | 409 `WORKSPACE_DELETE_TOO_MANY` |
-| `FAILED` | 지우다 실패했다. 일부가 지워졌을 수 있다 | 502 `WORKSPACE_DELETE_FAILED` |
-
-도우미가 지킬 것은 아래와 같다.
-
-- 주인 키는 `^[a-z][a-z0-9-]{0,63}$` 이고, 지우는 범위는 `<workspace_root>/<주인 키>` 아래뿐이다. 주인 디렉터리 자체는 지우지 않는다
-- 경로 규칙은 위 「경로 규칙」 과 같다
-- 주인 디렉터리부터 조각마다 링크를 따라가지 않고 디렉터리 핸들로 연다. 마지막 조각이 링크면 링크만 지운다
-- 디렉터리는 먼저 안의 항목을 링크를 따라가지 않고 센다. `max_entries` 를 넘으면 지우지 않고 답한다. 넘지 않으면 안쪽부터 지운다
-- 지우는 크기에는 상한을 두지 않는다. 지우는 비용은 항목 수를 따르고 파일 크기를 따르지 않는다
-- 요청마다 시각, 주인 키, 경로, 종류, 지운 항목 수, 결과를 감사 기록 한 줄로 남긴다. 파일 본문은 읽지도 남기지도 않는다
-- 실행 공간 루트만 쓰기로 붙이고, 지우는 데 필요한 권한만 갖는다
-
-### 관리자 용량
-
-`GET /api/v1/admin/workspaces` 는 `{available, spaces: [{kind, id, name, bytes, entries, partial}]}` 를 준다.
-`kind` 는 `USER`(디렉터리 `u<번호>`) 나 `AGENT`(디렉터리 `a<번호>`) 이고 `name` 은 사용자 이름이나 에이전트 이름이다. 이름을 찾지 못하면 `null` 이다.
-번호는 0 으로 시작하지 않는다(`u01` 은 세지 않는다). 그 밖의 이름을 가진 디렉터리는 세지 않는다. 파일 이름과 경로는 응답에 없다.
-
-요청할 때 링크를 따라가지 않고 센다. `bytes` 는 일반 파일 크기의 합이다.
-공간 하나에 항목 200,000 개, 요청 전체에 30초를 넘기면 거기서 멈추고 `partial` 을 참으로 둔다. 시간은 항목 사이에서 확인하므로 디렉터리 하나를 여는 데 걸린 시간만큼은 넘길 수 있다. 읽지 못한 디렉터리는 항목으로 세고 `partial` 을 참으로 둔다.
-공간은 `USER`, `AGENT` 순서와 번호 순서로 센다. 30초가 지난 뒤의 공간은 세지 않고 `bytes` 와 `entries` 를 0, `partial` 을 참으로 두어 응답에 넣는다.
-줄은 `bytes` 가 큰 순서다.
-
-루트가 설정되지 않았거나 링크가 아닌 디렉터리가 아니면 200 과 `available` 거짓, 빈 `spaces` 다. 루트 바로 아래를 읽지 못하면 500 `INTERNAL_ERROR` 이고 로그에는 예외 종류만 남는다.
-
-### 원고 snapshot의 참가 경계
-
-chat의 `ContentDraftSnapshots`가 preview 저장과 현재 원본 재검사를 소유한다.
-`ContentDraftSnapshotInputs`는 기존 원고·revision 저장소(사진 참조는 revision 의 `assets_json`)와 복호화·reader를 사용하며 기존 `ContentDraftService`의 helper를 넓히지 않는다.
-`ContentDraftBindingAccess`는 DB 권한 검사와 잠금 밖의 선언 준비를 나누고 connector의 `ConnectorContentDraftBindings`가 구현한다.
-`ContentDraftBindingStamp`에는 식별자·수정 시각·profile·connector ID·정책 지문만 담는다. catalog 전체와 비밀값은 넘기지 않는다.
-`HttpContentDraftSnapshotClient`는 제한된 서비스 HTTP만 맡고, chat의 hash 검증은 요청과 응답 전체를 대조한다.
-독립 조회는 coordinator에 한 번 진입한다. 참가 API는 MANDATORY와 `requireParticipant`를 모두 확인한다.
-compiler와 catalog HTTP는 그 callback 밖에서 실행한다. 신규 도메인·port를 이유로 패키지 순서나 기존 구조 규칙을 바꾸지 않는다.
-참가 호출자는 밖에서 준비한 정책 포함 stamp를 반환 입력의 binding과 명시적으로 대조한 뒤 사용한다.
-참가 함수만으로 현재 catalog를 검증했다고 판단하지 않는다. 원격 catalog와 DB commit은 원자적이지 않다.
-`ContentDraftAuthorizationHash`는 서버의 캡처 값으로 권한 지문을 계산하여 같은 내용의 재사용 범위를 구별한다.
-저장된 캡처 값과 현재 권한·원본 검사를 유지하며 기존 행의 지문이나 캡처 값은 갱신하지 않는다.
-
-### 원고 저장 승인과 worker 허가
-
-승인 요청·job 조회 port `ContentDraftSaveRequests`·`ContentDraftJobQueries`와 반환 record는 chat에 두고 connector의 `ContentDraftJobs`가 구현한다.
-승인 분기 `ContentDraftSaveApproval`, 허가 `ContentDraftJobAuthorizer`, 서명 `ContentDraftSaveTicket`, 공유 잠금 `ContentDraftJobLocks`는 `connector.contentdraft.application`에 둔다.
-worker 시작 전송은 `ContentDraftJobStarter` port이며 구현 빈이 없으면 시작을 지원하지 않는 것으로 본다.
-chat의 원고 타입은 connector와 mcp를 import하지 않는다. 검사: `ContentDraftSnapshotArchitectureTest`가 기준 파일 없이 새 타입의 층 순서·순환과 반환 타입을 본다.
-흐름과 잠금 순서는 [원고 기능](../../docs/features/chat/content-draft/flow.md#승인-snapshot과-저장-job)이 갖는다.

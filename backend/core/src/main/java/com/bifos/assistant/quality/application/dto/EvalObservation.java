@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application.dto;
 
+import com.bifos.assistant.quality.screenaction.application.dto.EvalActionObservation;
 import java.util.List;
 import java.util.Set;
 
@@ -20,6 +21,7 @@ import java.util.Set;
  * @param cardQuestions 맡긴 일의 열린 질문 카드에 보이는 묻는 말. 답 글 밖에서 사용자에게 물은 것이다
  * @param planQuestions 시작 전 계획 카드의 조건 질문 이름. 무언가를 물었는지는 세고, 프로필 칸을 물었는지는 세지 않는다
  * @param handoffGuide 문항의 대화에 비서 글이 적힌 열린 로그인 넘기기가 있는가
+ * @param actions 차례 동작 뒤의 상태. 모으지 않았으면 {@link EvalActionObservation#NONE}
  */
 public record EvalObservation(
     String answer,
@@ -34,7 +36,8 @@ public record EvalObservation(
     List<ToolObservation> lastTurnTools,
     List<String> cardQuestions,
     List<String> planQuestions,
-    boolean handoffGuide) {
+    boolean handoffGuide,
+    EvalActionObservation actions) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -47,6 +50,16 @@ public record EvalObservation(
         guideVerdicts = guideVerdicts == null ? List.of() : List.copyOf(guideVerdicts);
         cardQuestions = cardQuestions == null ? List.of() : List.copyOf(cardQuestions);
         planQuestions = planQuestions == null ? List.of() : List.copyOf(planQuestions);
+        actions = actions == null ? EvalActionObservation.NONE : actions;
+    }
+
+
+    /** 동작 뒤 상태를 보지 않은 관찰이다. */
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard, List<ToolObservation> lastTurnTools,
+        List<String> cardQuestions, List<String> planQuestions, boolean handoffGuide) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools, cardQuestions,
+            planQuestions, handoffGuide, null);
     }
 
 
@@ -62,7 +75,14 @@ public record EvalObservation(
     /** 넘기기 비서 글 관찰을 더한 값이다. */
     public EvalObservation withHandoffGuide(boolean found) {
         return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
-            cardQuestions, planQuestions, found);
+            cardQuestions, planQuestions, found, actions);
+    }
+
+
+    /** 차례 동작 뒤 상태를 더한 값이다. */
+    public EvalObservation withActions(EvalActionObservation observed) {
+        return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
+            cardQuestions, planQuestions, handoffGuide, observed);
     }
 
 

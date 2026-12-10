@@ -1,0 +1,1 @@
+{"id":"ask-pick-and-text","title":"t","questions":[{"id":"a","tag":"x","turns":[{"text":"x","actions":[{"type":"ask-answer","pick":"recommended","text":"바다"}]}],"expect":{"includes":["x"]}}]}

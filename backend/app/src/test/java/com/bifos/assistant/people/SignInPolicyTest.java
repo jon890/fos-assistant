@@ -111,7 +111,7 @@ class SignInPolicyTest {
 
 
     @Test
-    @DisplayName("평가 전용 사용자 주소는 로그인 판정과 완료 기록에서 막지만 꺼진 주소로 보지 않는다")
+    @DisplayName("평가 전용 사용자 주소는 구글 로그인 판정과 완료 기록에서 막지만 꺼진 주소로 보지 않는다")
     void evaluationAddressCannotSignInButIsNotRevoked() {
         String email = "evaluation@quality.invalid";
         people.save(AllowedPerson.of(email, "평가 사용자", "eval-check"));
@@ -122,18 +122,19 @@ class SignInPolicyTest {
         assertThat(policy.recordCompletion(email)).isFalse();
         // 예약 작업 발화가 이 판정으로 주인을 확인하므로 평가 사용자를 막지 않는다.
         assertThat(policy.revoked(email)).isFalse();
+        assertThat(policy.enabled(email)).isPresent();
     }
 
 
     @Test
-    @DisplayName("사용자 접근 판정은 평가 전용 사용자를 들여보내지 않지만 자격을 잃은 사용자로도 보지 않아 브라우저 점검이 멈추지 않는다")
-    void evaluationUserIsNotAllowedButNotRevoked() {
+    @DisplayName("사용자 접근 판정은 허용 목록 줄이 켜진 평가 전용 사용자를 사람처럼 들여보내고 자격을 잃은 사용자로 보지 않는다")
+    void evaluationUserIsAllowedLikePerson() {
         String email = "evaluation@quality.invalid";
         people.save(AllowedPerson.of(email, "평가 사용자", "eval-check"));
         AppUser saved = users.save(AppUser.of(email, "평가 사용자", 1L, UserRole.MEMBER));
         transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
 
-        assertThat(access.allowed(saved.id())).isFalse();
+        assertThat(access.allowed(saved.id())).isTrue();
         assertThat(access.revoked(saved.id())).isFalse();
     }
 
@@ -148,6 +149,18 @@ class SignInPolicyTest {
         AppUser saved = users.save(AppUser.of(email, "평가 사용자", 1L, UserRole.MEMBER));
         transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
 
+        assertThat(access.revoked(saved.id())).isTrue();
+        assertThat(access.allowed(saved.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("평가 전용 사용자도 사람처럼 허용 목록 줄이 없으면 자격을 잃은 사용자로 본다")
+    void evaluationUserWithoutListRowIsRevoked() {
+        AppUser saved = users.save(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER));
+        transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
+
+        assertThat(access.allowed(saved.id())).isFalse();
         assertThat(access.revoked(saved.id())).isTrue();
     }
 

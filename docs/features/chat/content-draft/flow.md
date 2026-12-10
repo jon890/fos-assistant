@@ -265,6 +265,24 @@ Java의 네 compile slot과 dashboard의 기존 공유 네 호출 slot을 모두
 검증은 공유 golden의 Java UTF-8 바이트·두 지문, 실제 HTTP 대역, Spring 동시 revision·권한 철회·원본 교체, H2 마이그레이션과 fresh MySQL을 사용한다.
 이 절의 compile 검증은 운영 Hermes 왕복·실제 provider·실제 30장 canary를 실행하지 않는다. 승인·worker 시작·복구·공개 handler는 아래 절과 「후속 경계와 완료 판정」이 갖는다.
 
+### 원고 snapshot의 참가 경계
+
+chat의 `ContentDraftSnapshots`가 preview 저장과 현재 원본 재검사를 소유한다.
+`ContentDraftSnapshotInputs`는 기존 원고, revision 저장소(사진 참조는 revision 의 `assets_json`)와 복호화, reader를 사용하며 기존 `ContentDraftService`의 helper를 넓히지 않는다.
+`ContentDraftBindingAccess`는 DB 권한 검사와 잠금 밖의 선언 준비를 나누고 connector의 `ConnectorContentDraftBindings`가 구현한다.
+`ContentDraftBindingStamp`에는 식별자, 수정 시각, profile, connector ID, 정책 지문만 담는다. catalog 전체와 비밀값은 넘기지 않는다.
+`HttpContentDraftSnapshotClient`는 제한된 서비스 HTTP만 맡고, chat의 hash 검증은 요청과 응답 전체를 대조한다.
+독립 조회는 coordinator에 한 번 진입한다. 참가 API는 MANDATORY와 `requireParticipant`를 모두 확인한다.
+compiler와 catalog HTTP는 그 callback 밖에서 실행한다. 신규 도메인, port를 이유로 패키지 순서나 기존 구조 규칙을 바꾸지 않는다.
+참가 호출자는 밖에서 준비한 정책 포함 stamp를 반환 입력의 binding과 명시적으로 대조한 뒤 사용한다.
+참가 함수만으로 현재 catalog를 검증했다고 판단하지 않는다. 원격 catalog와 DB commit은 원자적이지 않다.
+`ContentDraftAuthorizationHash`는 서버의 캡처 값으로 권한 지문을 계산하여 같은 내용의 재사용 범위를 구별한다.
+저장된 캡처 값과 현재 권한, 원본 검사를 유지하며 기존 행의 지문이나 캡처 값은 갱신하지 않는다.
+
+`ContentDraftSnapshotJpaMigrationTest`는 공유 컨텍스트를 그대로 쓰며, 실제 Flyway, JPA 기동은 별도 H2 DB의 애플리케이션을 직접 띄워 검사 안에서 닫는다.
+기동용 컨텍스트를 Spring 검사 캐시에 넣으면 캐시에서 밀려난 `create-drop` 컨텍스트가 다른 검사의 공유 스키마를 지울 수 있다.
+`ContentDraftSnapshotContextIsolationTest`는 공유 검사와 claim 검사 컨텍스트가 이미 떠 있을 때도 기동과 종료 뒤에도 두 컨텍스트에서 공유 스키마를 읽을 수 있는지 확인한다.
+
 ## 승인 snapshot과 저장 job
 
 #396·#398의 새 글 임시저장을 기존 승인 줄과 서버가 예약한 worker jobId로 잇는다. 결정 근거는 [ADR-20261011 / content-snapshot-job](../../../adr/ADR-20261011-content-snapshot-job.md)이다.
@@ -436,6 +454,14 @@ CP 재기동 검사는 같은 합성 DB를 유지하며 JVM 안에서 운영 App
 macOS와 Linux CI 모두 기존 합성 Chrome image에 고정 의존성을 더한 Docker runner를 쓴다. 합성 CP와 worker가 서로 다른 첨부 경로를 쓰는 기존 fixture 계약을 유지하고 Linux에서는 host-gateway로 CP에 닿는다. 실제 계정 env는 복사하지 않는다. Bun·Docker 부재를 skip하지 않으며 자식·컨테이너·합성 사진을 finally에서 정리한다.
 runner는 최종 Dockerfile(`test.Dockerfile`에 runner가 덧붙인 줄), `package.json`, `bun.lock`의 hash를 태그로 쓰는 image를 만들며, 같은 태그의 image가 이미 있으면 빌드를 건너뛴다. CI `backend-tests`의 `unit` 갈래는 이 입력 파일에 runner 파일을 더한 hash를 키로 image를 캐시에 두고 복원한다(첫 빌드 66~76초). 입력이 바뀌면 태그와 키가 바뀌어 옛 image로 돌지 않는다.
 응답 한도를 실제로 기다리는 검사는 한도를 줄여서 돌린다. `HttpContentDraftSnapshotClient`의 compile·status 응답 한도는 운영 5초이고, `HttpContentDraftSnapshotClientTest`의 두 검사는 한도를 받는 생성자로 1초를 준다. `ConnectorExecutionClaimTestSupport`는 `hermes.read-timeout`을 4초로 둔다. 응답을 쥔 채 다른 작업을 기다리는 사례의 대기 상한(2초)보다 충분히 길게(2배) 잡은 값이다.
+
+### 원고 저장 승인과 worker 허가
+
+승인 요청, job 조회 port `ContentDraftSaveRequests`, `ContentDraftJobQueries`와 반환 record는 chat에 두고 connector의 `ContentDraftJobs`가 구현한다.
+승인 분기 `ContentDraftSaveApproval`, 허가 `ContentDraftJobAuthorizer`, 서명 `ContentDraftSaveTicket`, 공유 잠금 `ContentDraftJobLocks`는 `connector.contentdraft.application`에 둔다.
+worker 시작 전송은 `ContentDraftJobStarter` port이며 구현 빈이 없으면 시작을 지원하지 않는 것으로 본다.
+chat의 원고 타입은 connector와 mcp를 import하지 않는다. 검사: `ContentDraftSnapshotArchitectureTest`가 기준 파일 없이 새 타입의 층 순서, 순환과 반환 타입을 본다.
+흐름과 잠금 순서는 이 절 앞의 [승인 snapshot과 저장 job](#승인-snapshot과-저장-job) 이 갖는다.
 
 ## 단계별 합성 판정
 
