@@ -4,6 +4,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { remarkTopicLinks, type TopicTarget } from "../../src/lib/topic-links.ts";
 
 const topics = new Map<string, TopicTarget>([
@@ -61,4 +62,20 @@ test("굵은 글 안의 key 도 링크로 바꾼다", () => {
 
 test("대문자가 섞인 괄호는 key 로 보지 않는다", () => {
   assert.equal(html("[[Budget]]"), "<p>[[Budget]]</p>");
+});
+
+test("표 안 제목의 세로줄은 칸을 나누지 않는다", () => {
+  const titled = new Map<string, TopicTarget>([
+    ["budget", { id: 12, title: "수입 | 지출" }],
+  ]);
+  const markup = renderToStaticMarkup(
+    createElement(ReactMarkdown, {
+      remarkPlugins: [remarkGfm, [remarkTopicLinks, titled]],
+      children: "| [[budget]] | 확인 |\n| --- | --- |\n",
+    }),
+  );
+  assert.equal(
+    markup,
+    '<table><thead><tr><th><a href="/memory?memory=12">수입 | 지출</a></th><th>확인</th></tr></thead></table>',
+  );
 });
