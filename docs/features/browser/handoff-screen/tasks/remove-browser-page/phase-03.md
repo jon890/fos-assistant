@@ -6,7 +6,7 @@
 
 설계 "다른 기능 문서의 고침" 표가 2번에 둔 본문 개정과, `/browser` 화면을 지금 동작으로 적은 문서를 고친다.
 
-**범위 외**: 지난 결정과 측정 기록에 남은 `/browser` 언급(보관 ADR, 지난 설계의 결정 근거)은 그때의 기록이라 고치지 않는다.
+**범위 외**: 지시서 경로 밖의 루트 `README.md`, `README.ko.md`, `connectors/` 의 글(네이버 쇼핑 README, 커리어 플러그인 안내 글)은 다음 일로 넘긴다. 지난 결정과 측정 기록에 남은 `/browser` 언급(보관 ADR, 지난 설계의 결정 근거)은 그때의 기록이라 고치지 않는다.
 
 ## 컨텍스트
 
@@ -27,6 +27,8 @@
 - `docs/features/browser/user-browser/flow.md`: 사용자가 `/browser` 에서 만들고 켜는 설명, 도구 줄과 시작 주소 설명, "내 브라우저" 화면에서 켜는 길, `user-browser-screen.spec.ts` 가 보는 것을 새 꼴(연결 화면의 브라우저 칸, 무대 모드만)로 고친다.
 - `docs/features/browser/user-browser/README.md`: covers 의 `web/src/app/browser/` 를 지우거나 새 칸 파일로 바꾼다.
 - `web/docs/code-architecture.md`: 주소 표의 `/browser`, 탭 바를 숨기는 곳, 설정 틀 주소 목록.
+- `docs/features/browser/agent-browser/flow.md`, `docs/features/browser/in-chat-login/flow.md`, `docs/features/platform/users/flow.md`, `docs/features/proactive/attention/flow.md`: `/browser` 를 지금 화면으로 적은 줄.
+- `web/docs/adr/ADR-20261210-handoff-stage.md`: "메뉴의 `/browser` 화면은 이 결정에 들지 않고 지금 꼴이다" 를 고친다.
 - `docs/features/browser/handoff-screen/README.md`: 2번 구현을 적고 상태 줄을 맞춘다. 배포 뒤 사람 확인에 브라우저 칸 확인 한 줄을 더한다.
 
 ## 검증
@@ -49,3 +51,8 @@ grep -rn '/browser`' docs/features/browser/user-browser/flow.md web/docs/code-ar
 | `docs/features/browser/user-browser/README.md` | 수정 |
 | `web/docs/code-architecture.md` | 수정 |
 | `docs/features/browser/handoff-screen/README.md` | 수정 |
+| `docs/features/browser/agent-browser/flow.md` | 수정 |
+| `docs/features/browser/in-chat-login/flow.md` | 수정 |
+| `docs/features/platform/users/flow.md` | 수정 |
+| `docs/features/proactive/attention/flow.md` | 수정 |
+| `web/docs/adr/ADR-20261210-handoff-stage.md` | 수정 |
