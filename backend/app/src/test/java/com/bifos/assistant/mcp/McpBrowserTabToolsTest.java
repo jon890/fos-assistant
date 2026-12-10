@@ -234,11 +234,11 @@ class McpBrowserTabToolsTest {
         for (int attempt = 0; attempt < 2; attempt++) {
             JsonNode off = call("browser_page_read", json.createObjectNode());
             assertThat(isError(off)).isTrue();
-            assertThat(text(off)).contains("user_off", "/browser").doesNotContain("받은 편지함");
+            assertThat(text(off)).contains("user_off", "/connections#browser").doesNotContain("받은 편지함");
         }
 
         assertThat(browsers.get(dad.id())).isEmpty();
-        assertThat(notices()).singleElement().asString().contains("비서가 내 브라우저를 쓰지 않게 꺼 두셨어요", "/browser");
+        assertThat(notices()).singleElement().asString().contains("비서가 내 브라우저를 쓰지 않게 꺼 두셨어요", "[브라우저 설정](/connections#browser)");
     }
 
 
@@ -299,12 +299,12 @@ class McpBrowserTabToolsTest {
 
         for (BrowserTabScope scope : List.of(new BrowserTabScope(conversation.id() + 1, null), new BrowserTabScope(conversation.id(), 1L))) {
             assertThat(tabControl.list(dad.id(), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
-            assertThat(tabControl.read(dad.id(), "TAB1", scope).status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+            assertThat(tabControl.read(dad.id(), scope, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         }
 
         // CDP 대역은 두 브라우저에 같은 탭 번호를 돌려준다.
         assertThat(tabControl.list(mom.id()).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
-        assertThat(tabControl.read(mom.id(), "TAB1").status()).isEqualTo(PageReadStatus.OK);
+        assertThat(tabControl.read(mom.id(), null, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
 
         try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("page_changed");

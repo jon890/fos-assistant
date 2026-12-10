@@ -21,13 +21,14 @@ class PageReadScriptTest {
     @DisplayName("읽기 식은 상한을 채운 채로 실린다")
     void expressionHasLimits() {
         assertThat(PageReadScript.EXPRESSION)
-            .doesNotContain("__MAX_")
-            .contains("const MAX_TEXT = " + PageReadScript.MAX_TEXT + ";")
-            .contains("const MAX_ELEMENTS = " + PageReadScript.MAX_ELEMENTS + ";")
-            .contains("const MAX_HUMAN_EXTRA = " + PageReadScript.MAX_HUMAN_EXTRA + ";")
-            .contains("const MAX_PAYMENT_EXTRA = " + PageReadScript.MAX_PAYMENT_EXTRA + ";")
-            .contains("const MAX_REF = " + PageReadScript.MAX_REF + ";")
-            .contains("const MAX_OPTIONS = " + PageReadScript.MAX_OPTIONS + ";");
+            .doesNotContain("__MAX_", "__FINANCIAL_DOMAINS__")
+            .contains("\"MAX_TEXT\":" + PageReadScript.MAX_TEXT + ",")
+            .contains("\"MAX_ELEMENTS\":" + PageReadScript.MAX_ELEMENTS + ",")
+            .contains("\"MAX_HUMAN_EXTRA\":" + PageReadScript.MAX_HUMAN_EXTRA + ",")
+            .contains("\"MAX_PAYMENT_EXTRA\":" + PageReadScript.MAX_PAYMENT_EXTRA + ",")
+            .contains("\"MAX_REF\":" + PageReadScript.MAX_REF + ",")
+            .contains("\"MAX_OPTIONS\":" + PageReadScript.MAX_OPTIONS + ",")
+            .contains("\"MAX_ALL_OPTIONS\":" + PageReadScript.MAX_ALL_OPTIONS + "}");
     }
 
 
@@ -119,9 +120,9 @@ class PageReadScriptTest {
     @Test
     @DisplayName("요소 하나를 다루는 식은 그 요소의 번호, 할 일, 종류, 이름을 넣고 읽기 식은 명령 없이 돈다")
     void commandCarriesTarget() {
-        assertThat(PageReadScript.EXPRESSION).endsWith("})(null)\n").doesNotContain("__COMMAND__");
+        assertThat(PageReadScript.EXPRESSION).contains("})(null,{").doesNotContain("__COMMAND__");
         assertThat(PageReadScript.command("e3", "click", "button", "다음 \"단계\""))
-            .contains("({\"ref\":\"e3\",\"op\":\"click\",\"kind\":\"button\",\"label\":\"다음 \\\"단계\\\"\"})");
+            .contains("})({\"ref\":\"e3\",\"op\":\"click\",\"kind\":\"button\",\"label\":\"다음 \\\"단계\\\"\"},{");
     }
 
 

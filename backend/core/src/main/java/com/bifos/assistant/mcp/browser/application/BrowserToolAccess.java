@@ -32,7 +32,7 @@ public class BrowserToolAccess {
     private static final Map<AgentControlStatus, String> OFF_REASONS = Map.of(
         AgentControlStatus.FEATURE_OFF, "이 서버에서 「내 브라우저」 기능이 꺼져 있다. 브라우저를 다룰 수 없다고 알린다.",
         AgentControlStatus.ADMIN_OFF, "관리자가 에이전트의 브라우저 조작을 꺼 두었다. 관리자에게 부탁하라고 알린다.",
-        AgentControlStatus.USER_OFF, "사용자가 에이전트의 브라우저 조작을 꺼 두었다. link 의 화면에서 「에이전트가 쓰게 하기」 를 켜라고 안내한다.");
+        AgentControlStatus.USER_OFF, "사용자가 에이전트의 브라우저 조작을 꺼 두었다. link 의 화면 아래 브라우저 칸에서 \"에이전트가 이 브라우저를 쓰게 하기\" 를 켜라고 안내한다.");
 
     private final BrowserStartPolicy policy;
     private final UserBrowserRevival browsers;
@@ -100,7 +100,7 @@ public class BrowserToolAccess {
         body.put("status", status.name().toLowerCase(Locale.ROOT));
         body.put("message", OFF_REASONS.get(status));
         if (status == AgentControlStatus.USER_OFF) {
-            body.put("link", "/browser");
+            body.put("link", "/connections#browser");
             post(caller, Reason.USER_OFF);
         } else if (status == AgentControlStatus.ADMIN_OFF) {
             post(caller, Reason.ADMIN_OFF);

@@ -35,13 +35,10 @@ export const PLACES: readonly Place[] = [
 export function PlaceNav({
   variant,
   current,
-  hidden = false,
   dots = [],
 }: {
   variant: "rail" | "tabs";
   current: PlaceKey | null;
-  /** 탭 바를 숨긴다. 키보드가 올라왔거나 원격 화면처럼 화면 전체를 쓰는 곳이다(spec DECISION19) */
-  hidden?: boolean;
   /** 점을 붙일 곳이다. 「할 일」 곳은 챙기는 할 일이 있을 때다(todo-screen spec DECISION9) */
   dots?: readonly PlaceKey[];
 }) {
@@ -55,7 +52,6 @@ export function PlaceNav({
         rail
           ? "hidden w-20 shrink-0 flex-col gap-1 border-r border-border bg-muted px-2 py-3 md:flex"
           : "grid shrink-0 grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden",
-        hidden && "hidden md:hidden",
       )}
     >
       {PLACES.map((place) => {

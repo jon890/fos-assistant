@@ -38,11 +38,10 @@
 | `/agents/{code}` | 에이전트 하나의 설정. 성격, 도구, 스킬, 먼저 살펴보기와 매일 깨우기. 주인과 `ADMIN` 에게 공개와 삭제 |
 | `/agents/{code}/skills/new` | 새 스킬. 주인과 `ADMIN` |
 | `/agents/{code}/skills/{name}` | 올린 스킬 편집. 주인과 `ADMIN` |
-| `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 전문 에이전트에 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) |
+| `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 전문 에이전트에 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) 맨 아래 "브라우저" 칸(`#browser`)에 "에이전트가 이 브라우저를 쓰게 하기" 스위치와 "모든 사이트에서 로그아웃" 만 둔다. 없앤 `/browser` 는 이 칸으로 보낸다([`docs/features/browser/handoff-screen/spec.md`](../../docs/features/browser/handoff-screen/spec.md) REQ9, REQ10) |
 | `/connections/{id}` | 플러그인 하나의 외부 서비스 연결 화면. 머리에 아이콘, 이름, 설명, 링크를 보이고, 계정을 연결하고, 이 연결을 붙인 에이전트를 보인다 |
 | `/connections/oauth/callback` | 단추 연결의 서비스 화면에서 돌아오는 주소. 결과를 그 연결 화면으로 넘긴다([`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md) 의 「웹 화면」) |
 | `/connections/accountbook` | 옛 주소. `/connections/{id}` 로 넘긴다 |
-| `/browser` | 내 브라우저. 만들기, 켜기, 끄기, 지우기와 자동 중지 안내, 켜져 있거나 꺼져 있을 때 로그인 화면(「화면 열기」). `?url=` 은 화면을 열 때 갈 시작 주소이고 `http`, `https` 가 아니면 무시한다. 설정의 「연결」 묶음과 `/connections` 위쪽의 「내 브라우저」 링크로 간다. 원격 화면이 폭과 높이를 다 쓰므로 휴대폰의 아래 탭 바를 숨긴다([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
 | `/files` | 파일 공간. "내 파일" 목록을 먼저 보이고 "에이전트 작업 폴더" 는 링크로 들어간다. 옛 실행 공간 주소(`?path=`, `?file=`)는 `/files/workspace` 의 같은 자리로 넘긴다. 설정의 "내 데이터" 묶음에서 간다. [`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "파일 공간" |
 | `/files/workspace` | 에이전트 작업 폴더. 내 에이전트들이 함께 쓰는 실행 공간의 목록, 미리보기, 내려받기, 지우기. `?path=` 는 연 디렉터리이고 `?file=` 은 미리 보는 파일이다 |
 | `/dev-docs` | 개발 문서. 로그인한 모든 사용자. 배포 커밋의 로드맵(`docs/prd.md` 의 「로드맵」)과 문서 목록. 설정의 「도움말」 묶음에서 간다([`docs/features/admin/dev-overview/README.md`](../../docs/features/admin/dev-overview/README.md)) |
@@ -113,7 +112,7 @@
 
 판정은 `components/shell/place-of.ts` 가 한다. 기본 대화에서 「대화」 를 다시 누르면 옮기지 않고 메시지를 맨 아래로 내린다(spec DECISION20). `/` 로 옮기면 서버가 같은 대화로 다시 넘겨 화면을 새로 읽기 때문이다.
 
-**아래 탭 바를 숨기는 곳.** 작업 과정이나 결과물 패널의 시트가 화면을 덮는 동안, 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안, `/browser` 에서 숨긴다(spec DECISION19 개정). 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이, 원격 화면은 그 상자의 `data-card-screen` 표시와 `body:has([data-card-screen])` 규칙이 갖는다. 대화 옆 할 일 패널은 없다([ADR-20261204 / no-side-panel](adr/ADR-20261204-no-side-panel.md)).
+**아래 탭 바를 숨기는 곳.** 작업 과정이나 결과물 패널의 시트가 화면을 덮는 동안, 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 숨긴다(spec DECISION19 개정). 주소로 숨기는 곳은 없다. 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이, 원격 화면은 그 상자의 `data-card-screen` 표시와 `body:has([data-card-screen])` 규칙이 갖는다. 대화 옆 할 일 패널은 없다([ADR-20261204 / no-side-panel](adr/ADR-20261204-no-side-panel.md)).
 
 **키보드가 올라온 동안.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었으면 body 를 보이는 화면의 높이와 위치에 고정한다. 아이폰 Safari 는 키보드가 올라와도 창이 줄지 않아, 이렇게 해야 탭 바가 키보드 바로 위에, 입력창이 그 위에 온다. 창이 함께 주는 안드로이드 Chrome 은 조건이 맞지 않아 `interactive-widget=resizes-content` 로 같은 배치가 된다. 판정과 값은 `use-keyboard-viewport.ts`, 고정은 `globals.css` 의 `html[data-keyboard="open"]` 규칙이 갖는다.
 
@@ -143,7 +142,7 @@
 
 ### 설정 틀
 
-`/settings`, `/agents`, `/browser`, `/files`, `/dev-docs`, `/tasks`, `/memory` 와 그 아래, 로그인한 `/privacy` 는 설정 틀을 쓴다. 설정 틀은 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 놓인다. `/connections` 는 「연결」 곳이라 설정 틀 밖이다.
+`/settings`, `/agents`, `/files`, `/dev-docs`, `/tasks`, `/memory` 와 그 아래, 로그인한 `/privacy` 는 설정 틀을 쓴다. 설정 틀은 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 놓인다. `/connections` 는 "연결" 곳이라 설정 틀 밖이다.
 어느 경로가 드는지와 묶음 목록은 `web/src/components/shell/settings-area.ts` 가 갖는다. 「대화」 묶음(지난 대화, 예약 작업, 기억)이 있고, 묶음 목록 맨 아래의 「계정」 묶음(이름, 「화면 밝기」 라디오 셋, `ADMIN` 만 「관리자 화면」, 「로그아웃」)은 주소가 없는 줄이라 `settings-account.tsx` 가 목록 안에서 바로 동작하게 그린다.
 
 - 머리에 「설정」 과 오른쪽 「대화로」 를 둔다. 「대화로」 는 관리자 틀의 「사용 화면으로 돌아가기」 와 같이 늘 `/` 로 간다. 대화가 하나라 마지막 대화를 기억할 까닭이 없다.

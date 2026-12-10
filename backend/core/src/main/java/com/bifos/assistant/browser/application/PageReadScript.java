@@ -18,6 +18,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 탭에서 돌릴 읽기 식({@code browser/page-read.js})과 그 답의 해석이다. 답은 페이지가 만든 값이라 정한 칸만, 정한 길이까지 옮긴다.
@@ -57,21 +58,16 @@ final class PageReadScript {
     static final String EXPRESSION = TEMPLATE.replace("__COMMAND__", "null");
 
 
+    /**
+     * 리소스는 이미지의 원본에서 만든 것이라 상한이 이미 들어 있다({@code scripts/dev/generate-page-read.ts}). 사이트 이름인 금융 도메인만 여기서 넣는다.
+     */
     private static String load() {
         try (InputStream in = PageReadScript.class.getResourceAsStream("/browser/page-read.js");
             InputStream financial = PageReadScript.class.getResourceAsStream("/browser/financial-domains.json")) {
             if (in == null || financial == null) {
                 throw new IllegalStateException("page read script is missing");
             }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8)
-                .replace("__FINANCIAL_DOMAINS__", JSON.readTree(financial).toString())
-                .replace("__MAX_TEXT__", String.valueOf(MAX_TEXT))
-                .replace("__MAX_ELEMENTS__", String.valueOf(MAX_ELEMENTS))
-                .replace("__MAX_HUMAN_EXTRA__", String.valueOf(MAX_HUMAN_EXTRA))
-                .replace("__MAX_PAYMENT_EXTRA__", String.valueOf(MAX_PAYMENT_EXTRA))
-                .replace("__MAX_REF__", String.valueOf(MAX_REF))
-                .replace("__MAX_OPTIONS__", String.valueOf(MAX_OPTIONS))
-                .replace("__MAX_ALL_OPTIONS__", String.valueOf(MAX_ALL_OPTIONS));
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("__FINANCIAL_DOMAINS__", JSON.readTree(financial).toString());
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
@@ -109,6 +105,17 @@ final class PageReadScript {
      */
     static PageRead parse(JsonNode result, String site) {
         return parse(result, site, url -> true);
+    }
+
+
+    /**
+     * 브라우저 서비스가 돌려준 읽기 식의 원값을 읽는다. 서비스는 {@code Runtime.evaluate} 의 답에서 값만 꺼내 준다. 판정은 {@link #parse(JsonNode, String, Predicate)}
+     * 와 같다.
+     */
+    static PageRead parseValue(JsonNode value, String site, Predicate<String> allowed) {
+        ObjectNode result = JSON.createObjectNode();
+        result.putObject("result").set("value", value);
+        return parse(result, site, allowed);
     }
 
 

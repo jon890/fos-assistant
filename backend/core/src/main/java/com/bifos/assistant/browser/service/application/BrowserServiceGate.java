@@ -30,9 +30,12 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserServiceGate implements BrowserServiceLink {
 
-    /** 사람의 원격 화면은 서비스로 옮기기 전까지 CDP 로 돌아 목록이 비어 있다. */
+    /**
+     * 사람의 원격 화면은 서비스로 옮기기 전까지 CDP 로 돌아 목록이 비어 있다. 원격 화면이 지금 화면을 물을 때 쓰는 {@code screen.tabs} 는 실패하면 중계의 목록으로
+     * 이어 가므로 사람 쪽 목록에 넣지 않는다.
+     */
     static final Map<BrowserUse, Set<ServiceOperation>> USED = Map.of(
-        BrowserUse.AUTOMATION, Set.of(ServiceOperation.READY, ServiceOperation.STARTUP_TRIM),
+        BrowserUse.AUTOMATION, Set.of(ServiceOperation.values()),
         BrowserUse.HUMAN_SCREEN, Set.of());
     /** 서비스가 서명해 준 실패 가운데 Chromium 이 답하지 않았다는 뜻의 원인 code 다. */
     static final Set<String> CHROMIUM_SILENT = Set.of("timeout", "chromium_unreachable");

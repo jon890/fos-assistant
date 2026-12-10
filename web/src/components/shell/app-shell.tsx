@@ -22,7 +22,7 @@ import {
 } from "./chat-chrome";
 import { MobileTopBar } from "./mobile-top-bar";
 import { NavPendingBody, NavStatus } from "./nav-pending";
-import { hidesTabBar, placeOf } from "./place-of";
+import { placeOf } from "./place-of";
 import { PlaceNav } from "./places";
 import { shellRoleState } from "./role-state";
 import { ScreenTransition } from "./screen-transition";
@@ -157,12 +157,7 @@ function ShellBody({
                 </div>
               </>
             )}
-            <PlaceNav
-              variant="tabs"
-              current={place}
-              hidden={hidesTabBar(pathname)}
-              dots={dots}
-            />
+            <PlaceNav variant="tabs" current={place} dots={dots} />
           </div>
         </div>
       </ChatChromeProvider>

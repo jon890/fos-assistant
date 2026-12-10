@@ -34,7 +34,7 @@ export function ScreenStage({
   useScreenEscape(true, onClose);
   useBackToClose(narrow && !entryPending, onClose, { release: "unmount" });
 
-  // 전체 화면이면 초점을 화면 안으로 옮기고 뒤 화면을 막는다. 크게 보기(`useScreenFullscreen`)와 같은 방식이다.
+  // 전체 화면이면 초점을 화면 안으로 옮기고 뒤 화면을 막는다.
   useEffect(() => {
     const element = box.current;
     if (!narrow || !element) return;

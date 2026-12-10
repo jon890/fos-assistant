@@ -97,6 +97,7 @@ public class ChatController {
     @PostMapping("/messages")
     public SendMessageResponse send(@Valid @RequestBody SendMessageRequest request) {
         CurrentUser user = currentUser.require();
+        String text = request.validatedText();
         // 답장은 흐르는 보내기만 받는다. 화면은 흐르는 보내기만 쓰고, 받지 않는 칸을 조용히 버리지 않는다(스펙 chat-reference).
         if (request.reply() != null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a reply is sent through the stream");
@@ -104,7 +105,7 @@ public class ChatController {
         ChatTurn turn = chat.send(
             user,
             numberOf(user, request.conversationId()),
-            request.text(),
+            text,
             request.agentCode(),
             request.attachmentIds(),
             request.delegateTo(), request.planChoices());
@@ -125,12 +126,13 @@ public class ChatController {
     @PostMapping(path = "/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@Valid @RequestBody SendMessageRequest request) {
         CurrentUser user = currentUser.require();
+        String text = request.validatedText();
         // 스트림 안에서 바꿔야 없는 대화가 지금처럼 SSE error 사건으로 알려진다.
         // 도구의 명령 원문과 내부 값은 보내기 직전에 보는 사람에 맞춰 뺀다. 근거는 ADR-038 과 ADR-063 에 있다.
         return streams.open(send -> chat.stream(
             user,
             numberOf(user, request.conversationId()),
-            request.text(),
+            text,
             request.agentCode(),
             request.attachmentIds(),
             request.delegateTo(),

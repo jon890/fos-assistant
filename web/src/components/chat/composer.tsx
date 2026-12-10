@@ -18,6 +18,18 @@ import { useComposerAttachments } from "./use-composer-attachments";
 import { useComposerInput } from "./use-composer-input";
 import { useComposerOutgoing } from "./use-composer-outgoing";
 import { useOutgoingNavigation } from "./use-outgoing-navigation";
+import {
+  MAX_ATTACHMENTS,
+  MAX_ATTACHMENT_BYTES,
+} from "./composer-attachment-utils";
+import {
+  insertPastedText,
+  MAX_MESSAGE_LENGTH,
+  MESSAGE_LENGTH_NOTICE,
+  PASTE_ATTACHMENT_HINT,
+  PASTE_ATTACHMENT_THRESHOLD,
+  PASTED_TEXT_FILENAME,
+} from "./composer-text";
 
 export function Composer(props: Props) {
   const composing = useRef(false);
@@ -54,6 +66,8 @@ export function Composer(props: Props) {
     fileInputRef,
     sendDisabled,
     outgoing,
+    itemsRef,
+    setPickNotice,
   } = state;
   const composerModel = useComposerModel({ ...state, ...props });
   const { saveModelTier } = composerModel;
@@ -63,7 +77,7 @@ export function Composer(props: Props) {
     ...composerModel,
     readsDocuments,
   });
-  const { handleFiles, removeItem } = composerAttachments;
+  const { handleFiles, addFiles, removeItem } = composerAttachments;
   const { trySend } = useComposerOutgoing({
     ...state,
     ...props,
@@ -87,6 +101,8 @@ export function Composer(props: Props) {
     activeSkillIndex,
     handleKeyDown,
   } = composerInput;
+  const canAttachText = acceptsAttachments && readsDocuments !== false;
+  const remaining = MAX_MESSAGE_LENGTH - value.length;
 
   useEffect(() => {
     onBlockingChange?.(blocking);
@@ -175,6 +191,33 @@ export function Composer(props: Props) {
             composing.current = false;
           }}
           onKeyDown={handleKeyDown}
+          onPaste={(event) => {
+            const text = event.clipboardData.getData("text/plain");
+            if (text.length <= PASTE_ATTACHMENT_THRESHOLD) return;
+            if (!canAttachText || running || outgoing) return;
+            const file = new File([text], PASTED_TEXT_FILENAME, {
+              type: "text/plain",
+            });
+            if (
+              itemsRef.current.length >= MAX_ATTACHMENTS ||
+              file.size > MAX_ATTACHMENT_BYTES
+            ) {
+              setPickNotice(
+                "첨부 한도를 넘어서 붙여넣은 글을 입력창에 넣었어요.",
+              );
+              return;
+            }
+            event.preventDefault();
+            const target = event.currentTarget;
+            const start = target.selectionStart;
+            const end = target.selectionEnd;
+            void addFiles([file]).then((attached) => {
+              if (attached) return;
+              // 대화를 만들지 못해 첨부가 빠졌으면 붙여넣은 글을 입력창에 되돌려 다시 보낼 수 있게 한다
+              const restored = insertPastedText(target.value, start, end, text);
+              changeValue(restored.value, restored.caret);
+            });
+          }}
           disabled={disabled}
           placeholder="무엇이든 물어보세요"
           className={cn(
@@ -182,6 +225,18 @@ export function Composer(props: Props) {
             "bg-transparent text-base leading-6 outline-none disabled:opacity-50",
           )}
         />
+        {value.length >= PASTE_ATTACHMENT_THRESHOLD ? (
+          <p
+            className={cn(
+              "px-2 text-xs",
+              remaining < 0 ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {remaining < 0
+              ? `${MESSAGE_LENGTH_NOTICE}${canAttachText && !running ? ` ${PASTE_ATTACHMENT_HINT}` : ""}`
+              : `${canAttachText ? "" : `${MESSAGE_LENGTH_NOTICE} `}${remaining.toLocaleString("ko-KR")}자 더 쓸 수 있어요`}
+          </p>
+        ) : null}
         <div
           data-testid="composer-actions"
           className="flex min-w-0 items-center gap-1"

@@ -5,7 +5,6 @@ import {
   Brain,
   CalendarClock,
   FolderOpen,
-  Globe,
   KeyRound,
   ListChecks,
   ShieldQuestion,
@@ -63,10 +62,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       { href: "/settings/notifications", label: "알림", icon: Bell },
       { href: "/settings/briefing", label: "아침 브리핑", icon: Sunrise },
     ],
-  },
-  {
-    label: "연결",
-    links: [{ href: "/browser", label: "내 브라우저", icon: Globe }],
   },
   {
     label: "내 데이터",

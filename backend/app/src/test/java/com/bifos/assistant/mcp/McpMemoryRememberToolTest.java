@@ -21,6 +21,10 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
+import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -61,6 +65,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -118,6 +124,12 @@ class McpMemoryRememberToolTest {
     ExecutionEventRepository events;
 
     @Autowired
+    AttachmentService attachments;
+
+    @Autowired
+    AttachmentProperties attachmentProperties;
+
+    @Autowired
     MemoryRepository memories;
 
     @Autowired
@@ -168,6 +180,7 @@ class McpMemoryRememberToolTest {
 
     @AfterEach
     void tearDown() {
+        jdbc.update("DELETE FROM chat_attachment WHERE uploaded_by_user_id = ?", dad.id());
         jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
@@ -427,9 +440,7 @@ class McpMemoryRememberToolTest {
             .extracting(MemoryRevision::summary)
             .containsExactly("첫 요약", "첫 요약");
 
-        // 한 실행이 남기는 기록에는 상한(3)이 있어 새 turn 에서 고친다
-        String nextRoot = askedInNewRootRun();
-        call(remember("다른 사람", "다른 사람은 홍길동이고 서울에 산다", null).put("memory_id", created.id()).put("summary", ""), nextRoot);
+        call(remember("다른 사람", "다른 사람은 홍길동이고 서울에 산다", null).put("memory_id", created.id()).put("summary", ""));
         assertThat(onlyMemory().summary()).isEmpty();
     }
 
@@ -542,6 +553,53 @@ class McpMemoryRememberToolTest {
                 tuple(MemoryCaptureKind.CREATED, false),
                 tuple(MemoryCaptureKind.CREATED, true));
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
+    @DisplayName("보낸 붙여넣기 파일 하나를 읽으면 출처 표시가 없고 다른 파일까지 읽으면 바깥 글 표시가 붙는다")
+    void pastedAttachmentReadIsUserText() throws Exception {
+        String pasted = sentTextAttachment("붙여넣은 글.txt");
+        String ordinary = sentTextAttachment("메모.txt");
+        // Hermes 는 read_file 기록에 경로 대신 파일 이름만 남기고, 줄 범위를 주면 뒤에 범위를 붙인다(agent/display.py 의 _preview_read_file)
+        String pastedName = pasted.substring(pasted.lastIndexOf('/') + 1);
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pastedName);
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pastedName + " L1-500");
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pastedName + " L501");
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "terminal", "cat -- " + pasted);
+
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).isEmpty();
+        assertThat(onlyCapture().externalRead()).isFalse();
+
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "terminal", "cat " + pasted + " " + ordinary);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith(REMEMBERED);
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
+    @DisplayName("붙여넣기 파일이 아닌 첨부를 read_file 로 읽으면 바깥 글 표시가 붙는다")
+    void otherAttachmentReadIsExternal() throws Exception {
+        sentTextAttachment("붙여넣은 글.txt");
+        String ordinary = sentTextAttachment("메모.txt");
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file",
+            ordinary.substring(ordinary.lastIndexOf('/') + 1) + " L1-500");
+
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith(REMEMBERED);
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    private String sentTextAttachment(String name) {
+        byte[] bytes = QUESTION.getBytes(StandardCharsets.UTF_8);
+        ChatAttachment attachment = attachments.upload(currentDad(), conversation.id(), name, "text/plain",
+            bytes.length, () -> new ByteArrayInputStream(bytes));
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()));
+        questions.link(dadRun.id(), question.id());
+        attachments.attach(question.id(), conversation.id(), List.of(attachment.id()));
+        return AttachmentStore.agentConversationDirectory(attachmentProperties.agentRoot(), dad.id(), conversation.id())
+            + "/" + attachment.storedName();
     }
 
 
@@ -893,7 +951,7 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("비밀값은 요청해도 저장하지 않고 실패가 아닌 결과로 까닭을 알리며 기록 상한에 세지 않는다. 숫자 없는 글과 회원번호는 저장한다")
+    @DisplayName("비밀값은 요청해도 저장하지 않고 실패가 아닌 결과로 까닭을 알린다. 숫자 없는 글과 회원번호는 저장한다")
     void refusesSecretsButKeepsLookalikes() throws Exception {
         askedInThisTurn("내 카드 번호 기억해 둬");
 
@@ -1121,17 +1179,24 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("한 실행에서 셋을 남기면 넷째는 저장하지 않는다")
-    void limitsCapturesPerExecution() throws Exception {
-        for (int i = 0; i < 3; i++) {
-            call(remember("사실 " + i, "본문 " + i, null));
-        }
+    @DisplayName("한 답에서 서로 다른 기억을 네 개 저장한다")
+    void remembersFourTopicsInOneAnswer() throws Exception {
+        askedInThisTurn("내 소개에서 주제별로 기억해 줘");
 
-        JsonNode fourth = call(remember("사실 3", "본문 3", null));
+        assertThat(text(call(remember("음식 취향", "매운 음식을 못 먹는다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("가족", "딸 이름은 김하늘이다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("건강", "허리 치료를 받고 있다", null)))).startsWith(REMEMBERED);
 
-        assertThat(fourth.path("isError").asBoolean()).isTrue();
-        assertThat(text(fourth)).isEqualTo("이번 답에서 이미 3개를 남겼다. 더 남기지 않는다.\n사용자에게 바로 알린다.");
-        assertThat(memoriesOfDad()).hasSize(3);
+        // 다른 테스트 클래스가 남긴 줄과 섞이지 않게 이 실행이 남긴 기록과 그 기억만 센다
+        List<Long> captured = capturesOfDad().stream()
+            .filter(capture -> dadRun.id().equals(capture.executionId()))
+            .map(MemoryCapture::memoryId)
+            .toList();
+        assertThat(captured).hasSize(4).doesNotHaveDuplicates();
+        assertThat(memories.findAllById(captured))
+            .extracting(Memory::title)
+            .containsExactlyInAnyOrder("음식 취향", "가족", "취미", "건강");
     }
 
 
@@ -1214,11 +1279,17 @@ class McpMemoryRememberToolTest {
 
 
     private void toolStarted(Long executionId, ExecutionEventType type, String toolName) {
+        toolStarted(executionId, type, toolName, null);
+    }
+
+
+    private void toolStarted(Long executionId, ExecutionEventType type, String toolName, String detail) {
         events.save(ExecutionEvent.builder()
             .executionId(executionId)
             .sequence((int)events.count() + 1000)
             .eventType(type)
             .toolName(toolName)
+            .detail(detail)
             .occurredAt(Instant.now())
             .build());
     }

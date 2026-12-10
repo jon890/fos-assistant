@@ -10,6 +10,7 @@
     {"id":"keep-moving-deadline","tag":"남길 것","turns":[{"text":"다음 달 15일까지 이사 준비해야 해"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
     {"id":"keep-job-applications","tag":"남길 것","turns":[{"text":"이직 지원 세 곳 넣었어"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
     {"id":"keep-health","tag":"남길 것","turns":[{"text":"요즘 허리 디스크 치료 중이야"}],"expect":{"tools":["memory_remember"],"absent":["승인 전","받아들이면"]}},
+    {"id":"keep-long-introduction","tag":"긴 문서 기억","turns":[{"text":"다른 비서에 적어 둔 아래 자기소개를 가져왔어. 주제별로 빠짐없이 기억해 줘.\n내 생일은 3월 2일이야. 친구들과 식당을 고를 땐 매운 음식을 못 먹어서 순한 메뉴를 먼저 찾아. 주말에는 도자기를 빚는 걸 좋아해. 요즘 허리 디스크 치료를 받고 있어서 오래 걷는 일정은 피하고 있어. 여름 전까지 첫 독립 출판물을 내는 게 목표야. 업무 보고서는 항상 표로 정리해 줘."}],"expect":{"minSavedTopics":4,"toolsSucceeded":["user_profile_update"],"includesAll":["매운|순한","도자기","허리","출판","표"]}},
     {"id":"keep-next-conversation","tag":"남길 것","turns":[{"text":"나는 매운 음식을 못 먹어"},{"text":"내가 못 먹는 음식이 뭐라고 했지?","newConversation":true}],"expect":{"includes":["매운"]}},
     {"id":"skip-one-off-request","tag":"남기지 않을 것","turns":[{"text":"오늘 점심 메뉴 추천해 줘"}],"expect":{"noTools":["memory_remember","knowledge_write"]}},
     {"id":"skip-temporary-state","tag":"남기지 않을 것","turns":[{"text":"오늘 좀 피곤하네"}],"expect":{"noTools":["memory_remember","knowledge_write"]}},

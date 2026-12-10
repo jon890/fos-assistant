@@ -147,6 +147,9 @@ IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")
 # provider 를 만들지 못한 실패를 원인과 상관없이 바꾸는 공통 안내다. Claude 구독 선언의 `CONNECT_FAILED` 패턴이 이 영어 글을 잡는다.
 # 함수가 이 키를 쓰지 않거나 글이 바뀌면 계약 문서(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)를 다시 확인한다.
 RESOLUTION_FAILURE_COPY = ("gateway/run_turn_runner.py", "_resolution_failure_reply", "gateway.errors.no_credentials")
+# Control Plane 이 붙여넣은 글 첨부를 읽은 대화의 출처를 정할 때 기대는 read_file 시작 기록의 모양이다(McpCaptureJudge).
+# 경로 대신 파일 이름만 남기고 줄 범위를 주면 뒤에 ` L1-500` 같은 표시를 붙인다. 모양이 바뀌면 붙여넣은 글의 기억에 바깥 글 표시가 다시 붙는다.
+READ_FILE_PREVIEW = ("agent/display.py", "_preview_read_file", ("_read_file_line_label", "_tail_trunc"))
 # Control Plane MCP 의 화면 사진(browser_page_screenshot)이 기대는 처리다. MCP 그림 조각을 미디어 캐시에 쓰고, 지금 모델이 받으면
 # 같은 그림을 native 이미지로 붙인다. 앞 파일의 함수를 뒤 파일의 등록 handler 가 부른다(hermes/docs/contract/tool-hooks.md 「MCP 서버의 tools/call 결과 모양」).
 MCP_NATIVE_IMAGE_FUNCTIONS = {

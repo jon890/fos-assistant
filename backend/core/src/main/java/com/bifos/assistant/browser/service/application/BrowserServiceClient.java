@@ -41,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class BrowserServiceClient {
 
-    /** 1단계의 두 동작은 Control Plane 이 스스로 부른다. 부른 쪽은 서명에 들어가고 서비스가 동작 기록에 적는다. */
+    /** 켜기와 살아 있음 확인은 Control Plane 이 스스로 부른다. 부른 쪽은 서명에 들어가고 서비스가 동작 기록에 적는다. */
     static final String CALLER = "system";
     /** 서비스가 다시 뜨기를 기다리며 {@code ready} 를 다시 보는 간격이다. */
     static final Duration POLL_INTERVAL = Duration.ofMillis(500);
@@ -74,37 +74,60 @@ public class BrowserServiceClient {
      * @param awaitRestart 닿지 못했을 때 서비스가 다시 뜨기를 기다려 한 번 다시 보낼지. 켜는 중에는 부르는 쪽이 스스로 되풀이하므로 거짓이다
      */
     public ServiceReply call(ServiceOperation operation, String containerId, URI cdp, Duration deadline, boolean awaitRestart) {
+        return call(operation, containerId, cdp, deadline, awaitRestart, CALLER, NO_BODY);
+    }
+
+
+    /**
+     * 본문이 있는 동작 하나를 부른다. 닿지 못해 다시 보낼 때는 같은 본문을 새 서명으로 보낸다.
+     *
+     * @param caller 부른 쪽. 서명에 들어간다
+     * @param body JSON 본문
+     */
+    public ServiceReply call(
+        ServiceOperation operation, String containerId, URI cdp, Duration deadline, boolean awaitRestart, String caller, byte[] body) {
         byte[] authKey = ServiceKeys.authKey(ServiceKeys.containerKey(secret.secret(), containerId));
-        ServiceReply first = once(operation, authKey, cdp, deadline);
+        ServiceReply first = once(operation, authKey, cdp, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
         if (!(first instanceof ServiceReply.Unreachable) || !awaitRestart || !operation.retryable()) {
             return first;
         }
         Instant until = clock.instant().plus(properties.current().serviceRestartWait());
         while (clock.instant().isBefore(until)) {
             pause.accept(POLL_INTERVAL);
-            ServiceReply ready = once(ServiceOperation.READY, authKey, cdp, READY_DEADLINE);
+            ServiceReply ready = once(ServiceOperation.READY, authKey, cdp, READY_DEADLINE, READY_DEADLINE.plus(TRANSPORT_MARGIN), CALLER, NO_BODY);
             if (!(ready instanceof ServiceReply.Unreachable)) {
-                return operation == ServiceOperation.READY ? ready : once(operation, authKey, cdp, deadline);
+                return operation == ServiceOperation.READY ? ready
+                    : once(operation, authKey, cdp, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
             }
         }
         return ServiceReply.UNREACHABLE;
     }
 
 
-    private ServiceReply once(ServiceOperation operation, byte[] authKey, URI cdp, Duration deadline) {
+    /**
+     * 준비 확인이나 다시 보내기 없이 한 번만 보내고 왕복 전체를 {@code roundTrip} 안에 끝낸다. 원격 화면처럼 서비스를 기다리다 막히면 안 되는 쪽이 쓴다.
+     */
+    public ServiceReply callOnce(ServiceOperation operation, String containerId, URI cdp, Duration roundTrip, String caller, byte[] body) {
+        byte[] authKey = ServiceKeys.authKey(ServiceKeys.containerKey(secret.secret(), containerId));
+        return once(operation, authKey, cdp, roundTrip, roundTrip, caller, body);
+    }
+
+
+    private ServiceReply once(
+        ServiceOperation operation, byte[] authKey, URI cdp, Duration deadline, Duration timeout, String caller, byte[] body) {
         String time = Long.toString(clock.millis());
         String deadlineMillis = Long.toString(deadline.toMillis());
         String nonce = nonce();
         String signature = ServiceSignature.request(
-            authKey, operation.method(), operation.path(), CALLER, time, deadlineMillis, nonce, NO_BODY);
+            authKey, operation.method(), operation.path(), caller, time, deadlineMillis, nonce, body);
         Map<String, String> headers = Map.of(
             ServiceSignature.TIME, time,
             ServiceSignature.NONCE, nonce,
-            ServiceSignature.CALLER, CALLER,
+            ServiceSignature.CALLER, caller,
             ServiceSignature.DEADLINE, deadlineMillis,
             ServiceSignature.SIGNATURE, signature);
         Optional<ServiceResponse> sent = transport.send(new ServiceRequest(
-            address(cdp, operation.path()), operation.method(), headers, NO_BODY, deadline.plus(TRANSPORT_MARGIN)));
+            address(cdp, operation.path()), operation.method(), headers, body, timeout));
         if (sent.isEmpty()) {
             return ServiceReply.UNREACHABLE;
         }
@@ -124,7 +147,7 @@ public class BrowserServiceClient {
             if (root.path("ok").asBoolean(false)) {
                 return new ServiceReply.Ok(root.path("result"));
             }
-            return new ServiceReply.Failed(root.path("code").asString(""));
+            return new ServiceReply.Failed(root.path("code").asString(""), root);
         } catch (JacksonException ex) {
             return ServiceReply.UNREACHABLE;
         }

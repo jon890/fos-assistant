@@ -1,0 +1,132 @@
+package com.bifos.assistant.browser.domain;
+
+import java.net.URI;
+import java.util.List;
+import java.util.Set;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 컨테이너 안의 브라우저 서비스에 지금 화면을 다루는 동작을 시킨다(docs/features/browser/browser-service/design.md 의 「2단계 읽는 동작」).
+ *
+ * <p>지금 화면은 서비스가 고른다. 동작에 탭 번호를 주지 않는다. 판정(스위치, 사람 차지, 로그인 잠금, 차례)은 부르는 쪽이 먼저 끝내고, 돌아온 주소와 탭 번호를
+ * 다시 판정한다. 서명과 요청·응답의 모양 확인은 구현이 한다. 응답의 모양이 다르면 닿지 못한 것으로 답한다.
+ */
+public interface BrowserScreenLink {
+
+    /** 서비스가 답한 부른 쪽이다. 서명에 들어가고 동작 기록에 남는다. */
+    String TOOL = "tool";
+    String SCREEN = "screen";
+    String LOGIN = "login";
+    String SYSTEM = "system";
+
+
+    /** 부를 컨테이너다. 열쇠는 컨테이너 번호로, 주소는 CDP 주소로 만든다. */
+    record Target(String containerId, URI cdp) {
+    }
+
+    /**
+     * Control Plane 이 아는 중계 탭이다.
+     *
+     * @param active 중계 연결이 쥐고 있는가
+     * @param guarded 넘기기 카드나 로그인이 지키는가
+     */
+    record PluginTab(String id, boolean active, boolean guarded) {
+    }
+
+    /**
+     * 읽기와 사진에 붙이는 판정 목록이다.
+     *
+     * @param ownedSites 플러그인이 맡는 사이트. 판정 순서대로다
+     * @param excludedTabIds 지킬 창. 지금 화면이 이 창이면 읽지 않는다
+     * @param relayTabIds 중계가 직접 쥔 창. 이 창과 이 창이 연 창은 읽지 않는다
+     * @param loginTabIds 로그인 흐름이 지키는 창. 이 창이 연 창은 읽지 않는다
+     */
+    record Rules(List<OwnedSite> ownedSites, List<PluginTab> pluginTabs, Set<String> excludedTabIds, Set<String> relayTabIds,
+        Set<String> loginTabIds) {
+    }
+
+    /** 서비스가 본 창 하나다. */
+    record Tab(String id, String url) {
+    }
+
+    /** 지금 화면과 살아 있는 창이다. 살아 있는 창이 없으면 {@code currentTabId} 가 null 이다. */
+    record Tabs(String currentTabId, List<Tab> tabs) {
+    }
+
+    /**
+     * 읽기나 사진의 결과다. 주소 셋은 동작 직전, 읽은 문서, 동작 직후의 것이다.
+     *
+     * @param openerTabIds 이 창을 연 창들. 가까운 쪽부터다
+     * @param page 읽기 식의 원값. 사진이면 null
+     * @param image 사진의 base64. 읽기면 null
+     */
+    record Screen(String tabId, List<String> openerTabIds, String beforeUrl, String documentUrl, String afterUrl, JsonNode page,
+        String image) {
+    }
+
+    /** 문서 한 건의 첫 응답이다. {@code html} 은 200 HTML 일 때만 있다. */
+    record Document(String afterUrl, int status, String location, byte[] html, String contentType) {
+    }
+
+    /** 서비스 호출의 결과다. */
+    sealed interface Reply<T> {
+    }
+
+    /** 서명이 확인된 성공이다. */
+    record Done<T>(T value) implements Reply<T> {
+    }
+
+    /**
+     * 서명이 확인된 실패다.
+     *
+     * @param code 서비스의 원인 code
+     * @param kind 브라우저 오류의 종류. {@code CdpFailure.Kind} 의 소문자 이름이거나 빈 글
+     * @param connectorId {@code owned_site} 일 때 일치한 플러그인 번호. 없으면 빈 글
+     * @param tabId {@code tab_crashed} 일 때 복구할 탭 번호. 없으면 빈 글
+     */
+    record Refused<T>(String code, String kind, String connectorId, String tabId) implements Reply<T> {
+    }
+
+    /** 닿지 못했다. 응답이 없거나 서명이나 모양을 확인하지 못했다. */
+    record Unreachable<T>() implements Reply<T> {
+    }
+
+
+    /** 지금 화면과 살아 있는 창을 묻는다. 창을 열거나 닫지 않는다. */
+    Reply<Tabs> tabs(Target target, List<PluginTab> pluginTabs);
+
+
+    /**
+     * 원격 화면이 지금 화면을 묻는다. 왕복 전체에 짧은 마감을 두고 준비 확인이나 다시 보내기 없이 한 번만 보낸다. 실패하면 부르는 쪽이 중계의 목록으로 이어 간다.
+     */
+    Reply<Tabs> tabsForScreen(Target target, List<PluginTab> pluginTabs);
+
+
+    /** 지금 화면의 보이는 글과 요소를 읽는다. */
+    Reply<Screen> read(Target target, Rules rules);
+
+
+    /** 지금 화면의 보이는 영역을 찍는다. */
+    Reply<Screen> screenshot(Target target, Rules rules);
+
+
+    /** 임시 탭에서 공개 HTTPS 문서의 첫 응답만 받는다. 탭은 서비스가 닫는다. */
+    Reply<Document> document(Target target, String url, List<OwnedSite> ownedSites);
+
+
+    /** 지금 화면이다. 살아 있는 창이 없으면 빈 화면을 만든다. */
+    Reply<Tab> ensure(Target target, List<PluginTab> pluginTabs);
+
+
+    /** 딸린 창을 상한에 맞추거나 일이 끝나 지금 화면만 남긴다. */
+    Reply<Void> trim(Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing,
+        boolean onlyOverflow);
+
+
+    /** 렌더러가 죽은 탭을 정리한다. 서비스는 그 탭이 여전히 죽어 있을 때만 닫는다. */
+    Reply<Void> recover(Target target, String tabId);
+
+
+    /** 로그인 끝 확인이 쓸 임시 탭을 연다. 서비스는 이 탭을 지금 화면으로 세지 않는다. 닫는 것은 부른 쪽이다. */
+    Reply<String> openTemporary(Target target);
+}
