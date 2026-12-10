@@ -186,6 +186,12 @@ public class LoginCards {
             finish.accept(entry);
             return state(entry, null);
         }
+        if (!login && entry.provider == null && entry.heldUsername != null && entry.heldUsername.length > 0 && entry.heldPassword != null) {
+            // "판단 전" 기본 칸 카드로 받은 값이 있다. 원격 화면으로 마친 로그인은 그 값으로 저장한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」)
+            BrowserLogins.useHeld(entry);
+            finish.accept(entry);
+            return state(entry, null);
+        }
         if (login || !saveable) {
             return unsaved(entry);
         }

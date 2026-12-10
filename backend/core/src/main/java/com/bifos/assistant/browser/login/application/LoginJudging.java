@@ -92,6 +92,12 @@ public class LoginJudging {
     }
 
 
+    /** 그 탭의 화면 요약을 읽어 {@link #now} 로 판단한다. 요약을 읽지 못하면 빈 값이다. */
+    Optional<JudgeSlot.Result> nowOn(LoginEntry entry, String tab) {
+        return elements.digest(entry.userId, tab).flatMap(digest -> now(entry, digest));
+    }
+
+
     /**
      * 그 화면의 판단을 지금 받는다. 값을 넣기 직전에 카드가 보인 판단을 그 화면으로 옮기지 못했을 때 쓴다. 다른 판단이 돌고 있으면 끝나기를 기다린다.
      *
@@ -194,6 +200,8 @@ public class LoginJudging {
         values.add(entry.username);
         values.add(entry.password);
         values.add(entry.savedUsername);
+        values.add(entry.heldUsername);
+        values.add(entry.heldPassword);
         for (byte[] value : values) {
             if (value != null && value.length > 0) {
                 held.add(new String(value, StandardCharsets.UTF_8));

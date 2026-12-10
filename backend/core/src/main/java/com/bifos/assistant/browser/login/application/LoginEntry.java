@@ -42,6 +42,13 @@ final class LoginEntry {
     byte[] username;
     byte[] password;
     /**
+     * "판단 전" 기본 칸 카드로 받아 아직 사이트에 넣지 않은 아이디와 비밀번호다(in-chat-login 설계 「PR10 저장한 로그인 먼저」). 아이디만 먼저 받는 화면의
+     * 다음 칸, 쿠키로 이미 로그인된 화면이나 원격 화면으로 마친 로그인의 저장에 쓴다. 간편 로그인으로 끝나면 쓰지 않는다. {@link #valuesAt} 부터 10분, 끝,
+     * 카드 닫힘 가운데 먼저 오는 때 지운다. 없으면 null 이다.
+     */
+    byte[] heldUsername;
+    byte[] heldPassword;
+    /**
      * 이 흐름의 탭에 넣은 저장 아이디다(다시 로그인, 다시 요청, 간편 로그인 계정 탭). 저장 후보가 아니라 판단 요약에서 가리는 데만 쓰고, 로그인 탭을 닫을
      * 때 지운다. 저장 비밀번호는 넣은 뒤 바로 지워 여기 두지 않는다(설계 「PR8 화면 요약」, 스펙 REQ7).
      */
@@ -287,13 +294,15 @@ final class LoginEntry {
 
     void wipe() {
         Optional.ofNullable(captured.getAndSet(null)).ifPresent(LoginCredentials::wipe);
-        for (byte[] value : new byte[][] {username, password}) {
+        for (byte[] value : new byte[][] {username, password, heldUsername, heldPassword}) {
             if (value != null) {
                 Arrays.fill(value, (byte)0);
             }
         }
         username = null;
         password = null;
+        heldUsername = null;
+        heldPassword = null;
     }
 
 
