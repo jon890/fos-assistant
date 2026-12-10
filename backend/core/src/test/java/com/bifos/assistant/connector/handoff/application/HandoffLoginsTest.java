@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.LoginFollows;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
@@ -56,8 +57,9 @@ class HandoffLoginsTest {
     private final HandoffRelogins relogins = mock(HandoffRelogins.class);
     private final LoginApprovals approvals = mock(LoginApprovals.class);
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
+    private final LoginFollows follows = new LoginFollows();
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
-        mock(HandoffLoginTurns.class), simpleAuths);
+        mock(HandoffLoginTurns.class), simpleAuths, follows);
 
 
     @BeforeEach
@@ -125,6 +127,38 @@ class HandoffLoginsTest {
         assertThatThrownBy(() -> api.retry(OWNER, CONVERSATION, HANDOFF))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         verifyNoInteractions(approvals);
+    }
+
+
+    @Test
+    @DisplayName("(c) 다른 카드의 로그인을 따라가는 넘기기는 칸 없이 elsewhere 로 보이고 제출과 원격 화면은 BROWSER_LOGIN_BUSY 이며, 앞 카드가 닫히면 보통 카드다")
+    void followerShowsElsewhereUntilTheLeaderCloses() {
+        ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        UUID leaderId = UUID.randomUUID();
+        ConnectorAction leader = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB0", Instant.now()));
+        when(actions.findByPublicId(leaderId)).thenReturn(Optional.of(leader));
+        when(gate.enterCard(OWNER.id())).thenReturn(true);
+        follows.follow(HANDOFF, leaderId, "naver.com");
+
+        LoginCardState state = api.view(OWNER, CONVERSATION, HANDOFF);
+
+        assertThat(state.notice()).isEqualTo("elsewhere");
+        assertThat(state.siteName()).isEqualTo("네이버");
+        assertThat(state.fields()).isEmpty();
+        verify(logins, never()).view(anyLong(), any(), anyString(), any());
+        assertThatThrownBy(() -> api.submit(OWNER, CONVERSATION, HANDOFF, new LoginValues(Map.of("password", "x".getBytes(StandardCharsets.UTF_8)))))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThatThrownBy(() -> api.screen(OWNER, CONVERSATION, HANDOFF))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+
+        // 앞 카드를 그만뒀다. 따라가던 넘기기는 보통 로그인 카드가 된다
+        when(actions.findByPublicId(leaderId)).thenReturn(Optional.empty());
+        LoginCardState own = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of("username", "password"), null, "TAB1");
+        when(logins.view(OWNER.id(), HANDOFF, "TAB1", ORIGIN)).thenReturn(own);
+
+        assertThat(api.view(OWNER, CONVERSATION, HANDOFF)).isEqualTo(own);
+        assertThat(follows.of(HANDOFF)).isEmpty();
     }
 
 

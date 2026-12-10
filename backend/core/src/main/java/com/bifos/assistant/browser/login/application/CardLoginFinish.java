@@ -14,10 +14,12 @@ import org.springframework.stereotype.Component;
 public class CardLoginFinish {
 
     private final BrowserLogins logins;
+    private final LoginJudging judging;
+    private final LoginFollows follows;
 
 
     /** 사람이 휴대폰에서 승인했다고 누르면 남긴 작업 탭부터 확인한다. 아직이면 카드와 로그인 탭을 그대로 둔다. */
-    public void confirmApproval(Long userId, UUID key) {
+    public void confirmApproval(Long userId, UUID key, String stuckTab, Long origin) {
         LoginEntry entry = logins.entry(userId, key).orElse(null);
         if (entry == null || entry.step != LoginStep.SETTLED) {
             return;

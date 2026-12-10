@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.LoginFollows;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -77,6 +78,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final LoginPages pages;
     private final LoginWaits waits;
     private final ReloginNotices reloginNotices;
+    private final LoginFollows follows;
 
 
     /**
