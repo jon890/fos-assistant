@@ -13,7 +13,13 @@ import {
   type HandoffAction,
   type HandoffWatch,
 } from "@/lib/handoff";
-import { handoffSiteName, stageActions, stageLine } from "@/lib/handoff-stage";
+import {
+  handoffSiteName,
+  stageActions,
+  stageGuide,
+  stageKind,
+  stageLine,
+} from "@/lib/handoff-stage";
 
 /** 카드 자리 화면은 브라우저 상태를 다시 읽을 것이 없다. 렌더마다 같은 함수여야 화면 연결이 다시 열리지 않는다. */
 const NOOP = () => {};
@@ -120,6 +126,9 @@ export function HandoffScreen({
           <ScreenBar
             ctx={ctx}
             line={line}
+            guide={stageGuide(handoff.guide, changed)}
+            kind={stageKind(handoff.need)}
+            site
             tools
             left={{ label: left.label, onClick: () => onDone(actions[0]) }}
             right={{ label: right.label, onClick: () => onDone(actions[1]) }}

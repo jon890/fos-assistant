@@ -34,13 +34,49 @@ export function stageText(need: HandoffNeed, siteName: string | null): string {
 }
 
 /**
- * 정해 둔 글에 붙일 사이트 이름이다. 플러그인이 낸 넘기기는 플러그인 이름이고, Control Plane 이 낸 넘기기(사람 몫 단추, 사람이 쥔
- * 브라우저)는 탭 주소로 서버가 정해 웹이 알 수 없어 붙이지 않는다(설계 DECISION6).
+ * 정해 둔 글에 붙일 사이트 이름이다. 서버가 넘기기 응답에 `siteName` 을 주면 그것이다. Control Plane 이 낸 넘기기(사람 몫 단추, 사람이
+ * 쥔 브라우저)만 서버가 탭 주소로 정해 준다. 그 이름이 없으면 플러그인이 낸 넘기기는 플러그인 이름이고, Control Plane 이 낸 넘기기는
+ * 플러그인 이름이 「에이전트의 브라우저 조작」 같은 공용 이름이라 붙이지 않는다(설계 DECISION6).
  */
 export function handoffSiteName(handoff: Handoff): string | null {
+  const named = handoff.siteName?.trim();
+  if (named) return named;
   if (handoff.need === "HUMAN_STEP" || handoff.need === "HUMAN_BROWSER")
     return null;
   return handoff.connectorTitle;
+}
+
+/** 비서 글 아래 작은 글에 보일 넘기기 종류다(설계 「웹의 비서 글(4번)」 의 `stageKind` 표). */
+const STAGE_KIND: Record<HandoffNeed, string> = {
+  LOGIN: "로그인",
+  CAPTCHA: "보안 확인",
+  DEVICE_CHECK: "기기 인증",
+  BOT_CHECK: "자동 접속 확인",
+  UNEXPECTED_PAGE: "화면 확인",
+  HUMAN_BROWSER: "직접 쓰기",
+  CONNECTION: "서비스 연결",
+  PAYMENT: "결제",
+  PAYMENT_AUTH: "결제 인증",
+  TAB_CHECK: "탭 확인",
+  HUMAN_STEP: "마지막 단계",
+};
+
+/** 넘기기 종류의 짧은 이름이다. 예: 「보안 확인」. */
+export function stageKind(need: HandoffNeed): string {
+  return STAGE_KIND[need];
+}
+
+/**
+ * 얇은 줄에 보일 비서 글이다(스펙 REQ7). 비었으면 null 이다. 넘긴 화면의 주소가 바뀌었으면 「화면이 바뀌었어요」 글이 앞서도록
+ * null 이다. 비서 글이 다 마쳤는지 알리는 글(REQ6)을 가리지 않게 한다.
+ */
+export function stageGuide(
+  guide: string | null | undefined,
+  changed: boolean,
+): string | null {
+  const text = guide?.trim();
+  if (!text || changed) return null;
+  return text;
 }
 
 /** 낱말 끝 글자의 받침으로 목적격 조사를 고른다. 한글이 아니면 「를」 이다. */

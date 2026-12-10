@@ -72,10 +72,8 @@ export function useComposerOutgoing({
     if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     if (item.attachmentId !== null && item.conversationId !== null)
       void deleteAttachment(item.conversationId, item.attachmentId);
-    publish({
-      ...message,
-      items: message.items.filter((candidate) => candidate.key !== key),
-    });
+    const items = message.items.filter((candidate) => candidate.key !== key);
+    publish(message.text || items.length > 0 ? { ...message, items } : null);
   }
 
   const sendOutgoing = useCallback(async () => {
@@ -129,7 +127,11 @@ export function useComposerOutgoing({
           (succeeded || !mountedRef.current || !kept.includes(item))
         )
           URL.revokeObjectURL(item.previewUrl);
-      if (!succeeded && mountedRef.current)
+      if (
+        !succeeded &&
+        mountedRef.current &&
+        (message.text !== "" || kept.length > 0)
+      )
         publish({
           ...message,
           items: kept,
