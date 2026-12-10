@@ -6,9 +6,8 @@ import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 /** 대상 화면이다. 「외부 서비스 연결」 은 「연결」 곳, 나머지는 설정 틀에서 보인다. */
 const SCREENS = [
   { url: "/agents", title: "에이전트", action: true, settings: true },
-  { url: "/connections", title: "외부 서비스 연결", action: true, settings: false },
+  { url: "/connections", title: "외부 서비스 연결", action: false, settings: false },
   { url: "/use-cases", title: "맡길 일", action: false, settings: false },
-  { url: "/browser", title: "내 브라우저", action: false, settings: true },
   { url: "/files", title: "파일 공간", action: true, settings: true },
   { url: "/dev-docs", title: "개발 문서", action: false, settings: true },
   { url: "/tasks", title: "예약 작업", action: true, settings: true },
@@ -137,13 +136,6 @@ const CLIENT_LISTS = [
     empty: { items: [], nextCursor: null, usedBytes: 0, quotaBytes: 5 * GIB, full: false },
     // 처음 여는 기기는 사진 탭이다(스펙 workspace DECISION39, DECISION43).
     emptyText: "아직 사진이 없어요",
-  },
-  {
-    title: "내 브라우저",
-    url: "/browser",
-    api: "/api/browser",
-    empty: { enabled: true, exists: false, idleTimeoutSeconds: 600 },
-    emptyText: "아직 브라우저가 없어요",
   },
 ] as const;
 

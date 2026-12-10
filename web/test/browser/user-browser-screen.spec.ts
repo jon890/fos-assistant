@@ -5,9 +5,25 @@ import type {
 import { expect, test } from "./fixtures.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
 
+/**
+ * 원격 화면의 입력 변환과 연결 수명이다(docs/features/browser/user-browser/flow.md 의 「로그인 화면」). 「내 브라우저」 화면을 없앤 뒤로는
+ * 넘기기 카드의 「내 브라우저 열기」 로 연 화면에서 본다(handoff-screen 스펙 REQ9). 얇은 줄과 잠금 상태는 `handoff-card.spec.ts`,
+ * `browser-card.spec.ts` 가 본다.
+ */
+
 /** 서버가 알리는 지금 화면이다. 브라우저에는 화면이 하나뿐이라 탭 목록이 없다. */
 const SCREEN = { title: "로그인", url: "https://example.com/login", attached: false };
 const AGENT_OWNER = { owner: "AGENT", human: null, work: null, more: 0 };
+
+/** 화면을 열 넘기기 카드 하나다. 모양은 `handoff-card.spec.ts` 와 같다. */
+const HANDOFF = {
+  handoffId: "0190f5b4-0000-7000-8000-0000000000aa",
+  connectorId: "naver-shopping",
+  connectorTitle: "네이버 쇼핑",
+  need: "DEVICE_CHECK",
+  tab: "ABCDEF0123456789",
+  createdAt: "2026-11-10T00:00:00Z",
+};
 
 
 type Fake = Awaited<ReturnType<typeof fakeScreen>>;
@@ -34,70 +50,18 @@ async function drawnBox(screen: Locator) {
   });
 }
 
-test("화면 폭을 넓히고 전체 화면에서 크기를 맞춘 뒤 닫는다", async ({
-  page,
-}) => {
-  const fake = await fakeScreen(page);
-  const screen = await openScreen(page, fake);
-  const initial = (await screen.boundingBox())!;
-  expect(initial.width).toBeGreaterThan(
-    page.viewportSize()!.width > 700 ? 672 : 300,
-  );
-  expect(initial.height).toBeLessThan(page.viewportSize()!.height);
-  await page.getByRole("button", { name: "전체 화면", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "로그인 화면" })).toBeVisible();
-  await waitForScreenSize(screen, fake);
-  await page.getByRole("button", { name: "전체 화면 닫기" }).click();
-  await expect(page.getByRole("dialog", { name: "로그인 화면" })).toHaveCount(
-    0,
-  );
-  await expect(
-    page.getByRole("button", { name: "전체 화면", exact: true }),
-  ).toBeFocused();
-});
-
-test("전체 화면 API 가 막혀도 오버레이를 열고 Escape 로 닫는다", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    Element.prototype.requestFullscreen = () =>
-      Promise.reject(new Error("unsupported"));
-  });
-  const fake = await fakeScreen(page);
-  await openScreen(page, fake);
-  await page.getByRole("button", { name: "전체 화면", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "로그인 화면" });
-  await expect(dialog).toBeVisible();
-  const box = (await dialog.boundingBox())!;
-  expect(box.x).toBe(0);
-  expect(box.width).toBe(page.viewportSize()!.width);
-  expect(box.height).toBe(page.viewportSize()!.height);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page.locator("dialog").evaluate((element) => element.matches(":modal")),
-    )
-    .toBe(false);
-  await page.getByRole("button", { name: "전체 화면", exact: true }).click();
-  await expect(dialog).toBeVisible();
-  await page.getByRole("button", { name: "전체 화면 닫기" }).click();
-  await expect(dialog).toHaveCount(0);
-});
-
 test("1920 폭과 크기 상한 밖에서도 프레임 비율과 클릭 좌표를 지킨다", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.addInitScript(() => {
-    Element.prototype.requestFullscreen = () =>
-      Promise.reject(new Error("unsupported"));
-  });
   const fake = await fakeScreen(page);
   const screen = await openScreen(page, fake);
-  await page.getByRole("button", { name: "전체 화면", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "로그인 화면" })).toBeVisible();
+  // 카드 자리 화면은 대화 폭이라 그림 칸을 상한보다 넓게 늘려 원격 크기가 1600 에서 멈추는지 본다.
   const area = screen.locator("..");
+  await area.evaluate((el) => {
+    el.style.width = "1700px";
+    el.style.maxWidth = "none";
+  });
   await expect
     .poll(() => area.evaluate((el) => el.clientWidth))
     .toBeGreaterThan(1600);
@@ -210,7 +174,7 @@ test("휠과 터치 드래그는 실제 CDP 페이지의 스크롤 위치를 바
   await remote.close();
 });
 
-test("휠은 본문을 움직이지 않고 단추와 페이지 키도 원격으로 간다", async ({
+test("휠은 본문을 움직이지 않고 원격으로 가며 페이지 키도 원격으로 간다", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -226,19 +190,6 @@ test("휠은 본문을 움직이지 않고 단추와 페이지 키도 원격으�
   expect(await page.locator("main").evaluate((main) => main.scrollTop)).toBe(
     scrollTop,
   );
-  await page.getByRole("button", { name: "아래로", exact: true }).click();
-  await page.getByRole("button", { name: "위로", exact: true }).click();
-  await expect
-    .poll(() => ofType(fake.inputs, "wheel").map((input) => input.deltaY))
-    .toEqual([120, 600, -600]);
-  await page.getByRole("button", { name: "처음으로" }).click();
-  await page.getByRole("button", { name: "끝으로" }).click();
-  await expect
-    .poll(() => ofType(fake.inputs, "scroll"))
-    .toEqual([
-      { type: "scroll", action: "top" },
-      { type: "scroll", action: "bottom" },
-    ]);
   await page.getByLabel("화면에 글자 넣기").focus();
   await page.keyboard.press("PageUp");
   await page.keyboard.press("PageDown");
@@ -246,16 +197,6 @@ test("휠은 본문을 움직이지 않고 단추와 페이지 키도 원격으�
   await expect
     .poll(() => ofType(fake.inputs, "key").map((input) => input.key))
     .toEqual(["PageUp", "PageDown", "Space"]);
-  const down = page.getByRole("button", { name: "아래로", exact: true });
-  await down.hover();
-  await page.mouse.down();
-  await expect
-    .poll(() => ofType(fake.inputs, "wheel").length)
-    .toBeGreaterThanOrEqual(6);
-  await page.mouse.up();
-  const count = ofType(fake.inputs, "wheel").length;
-  await page.waitForTimeout(450);
-  expect(ofType(fake.inputs, "wheel")).toHaveLength(count);
 });
 
 function ofType(inputs: Input[], type: string): Input[] {
@@ -279,9 +220,23 @@ async function waitForScreenSize(screen: Locator, fake: Fake) {
     .toBe(true);
 }
 
-async function openScreen(page: Page, fake: Fake, path = "/browser") {
-  await page.goto(path);
-  await page.getByRole("button", { name: "화면 열기" }).click();
+/** 새 대화에 넘기기 카드 하나를 두고 연다. 화면은 아직 펼치지 않는다. */
+async function openCard(page: Page) {
+  const created = await page.request.post("/api/chat", {
+    data: { text: `원격 화면 ${Date.now()}`, agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId } = (await created.json()) as { conversationId: string };
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
+    route.fulfill({ json: [HANDOFF] }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  return page.getByTestId("handoff-card").getByRole("button", { name: "내 브라우저 열기" });
+}
+
+/** 넘기기 카드의 화면을 펼치고 첫 프레임과 지금 화면을 밀어 넣은 뒤 그 그림을 돌려준다. */
+async function openScreen(page: Page, fake: Fake) {
+  await (await openCard(page)).click();
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
@@ -295,23 +250,14 @@ async function openScreen(page: Page, fake: Fake, path = "/browser") {
   return screen;
 }
 
-test("화면을 열어 누르고 글자를 넣고 굴리면 입력이 가고, 탭 고르기 없이 지금 화면의 제목과 주소를 따라가며 닫힘을 알린다", async ({
+test("화면을 열어 누르고 글자를 넣고 굴리면 입력이 가고, 시작 주소와 탭 입력 없이 지금 화면을 따라가며 닫힘을 알린다", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
-  const screen = await openScreen(
-    page,
-    fake,
-    "/browser?url=https%3A%2F%2FEXAMPLE.com%2Flogin",
-  );
+  const screen = await openScreen(page, fake);
 
-  // 시작 주소는 정규화해 첫 연결에만 넘긴다.
-  expect(new URL((await fake.opens())[0]!).searchParams.get("url")).toBe(
-    "https://example.com/login",
-  );
-  await expect(page.getByRole("textbox", { name: "주소" })).toHaveValue(
-    "https://example.com/login",
-  );
+  // 넘겨받은 화면은 시작 주소 없이 지금 화면을 연다.
+  expect(new URL((await fake.opens())[0]!).searchParams.get("url")).toBeNull();
   const resize = ofType(fake.inputs, "resize")[0]!;
   expect(resize.height).toBeGreaterThanOrEqual(320);
   expect(resize.height).toBeLessThanOrEqual(page.viewportSize()!.height);
@@ -344,16 +290,12 @@ test("화면을 열어 누르고 글자를 넣고 굴리면 입력이 가고, �
     .poll(() => ofType(fake.inputs, "wheel").map((input) => input.deltaY))
     .toEqual([120]);
 
-  // 탭을 고르는 칸이 없다. 제목과 주소는 서버가 알린 지금 화면을 따라간다.
+  // 주소 칸과 탭 고르기가 없다. 딸린 창이 떠도 탭 입력을 보내지 않는다.
+  await expect(page.getByRole("textbox", { name: "주소" })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "탭" })).toHaveCount(0);
-  await expect(page.getByTestId("screen-title")).toHaveText("로그인");
   await fake.push([
     ["screen", { title: "간편 로그인", url: "https://sso.example.com/popup", attached: true }],
   ]);
-  await expect(page.getByTestId("screen-title")).toHaveText("간편 로그인");
-  await expect(page.getByRole("textbox", { name: "주소" })).toHaveValue(
-    "https://sso.example.com/popup",
-  );
   expect(ofType(fake.inputs, "tab")).toEqual([]);
 
   await fake.push([["closed", { reason: "stopped" }]]);
@@ -437,12 +379,12 @@ test("말없이 끊기면 다시 열고, 입력이 닫힌 화면에 닿으면 �
 
 test("화면을 열지 못하면 할 일만 알리고 다시 열 수 있다", async ({ page }) => {
   const fake = await fakeScreen(page);
-  await page.goto("/browser");
+  const opener = await openCard(page);
   await fake.fail(502, {
     code: "BROWSER_START_FAILED",
     message: "browser did not answer",
   });
-  await page.getByRole("button", { name: "화면 열기" }).click();
+  await opener.click();
 
   await expect(
     page.getByText("브라우저를 켜지 못했어요. 잠시 뒤 다시 켜 주세요."),
@@ -499,28 +441,6 @@ test("한글은 조합이 끝난 뒤 한 번 보내고, 빈 입력칸의 지우�
     .toEqual([{ type: "key", key: "Backspace" }]);
 });
 
-test("옛 링크의 tab 인자와 옛 서버의 tabs 사건은 무시하고 탭 입력을 보내지 않는다", async ({
-  page,
-}) => {
-  const fake = await fakeScreen(page);
-  await openScreen(page, fake, "/browser?tab=B2");
-
-  await fake.push([
-    ["tabs", [{ id: "B2", title: "팝업", url: "https://example.com/popup", active: false }]],
-  ]);
-  // 사건은 온 순서대로 처리된다. 뒤따른 확인 창에 답한 입력이 닿은 뒤에 탭 입력을 센다.
-  await fake.push([["dialog", { open: true, type: "alert", message: "" }]]);
-  await page
-    .getByRole("alertdialog", { name: "사이트 확인 창" })
-    .getByRole("button", { name: "확인" })
-    .click();
-  await expect
-    .poll(() => ofType(fake.inputs, "dialog"))
-    .toEqual([{ type: "dialog", action: "accept" }]);
-  expect(ofType(fake.inputs, "tab")).toEqual([]);
-  await expect(page.getByTestId("screen-title")).toHaveText("로그인");
-});
-
 test("사이트의 확인 창을 보이고 고른 답을 보내며, 창이 닫히면 거둔다", async ({
   page,
 }) => {
@@ -546,208 +466,6 @@ test("사이트의 확인 창을 보이고 고른 답을 보내며, 창이 닫�
   await expect
     .poll(() => ofType(fake.inputs, "dialog").map((input) => input.action))
     .toEqual(["dismiss", "accept"]);
-});
-
-test("에이전트가 쓰는 화면은 띠의 「직접 할게요」 로 넘겨받고, 화면 누르기와 Esc 는 확인 띠만 띄우며, 「돌려주기」 는 잠금만 푼다", async ({
-  page,
-}) => {
-  const fake = await fakeScreen(page);
-  const calls: { path: string; body: string | null }[] = [];
-  for (const path of ["takeover", "give-back"])
-    await page.route(`**/api/browser/${path}`, (route) => {
-      calls.push({ path, body: route.request().postData() });
-      return route.fulfill({ status: 204 });
-    });
-  const screen = await openScreen(page, fake);
-  await fake.push([["owner", { ...AGENT_OWNER, owner: "APPROVED" }]]);
-  // 승인한 실행 중이면 단추가 없고 눌러도 묻지 않는다.
-  await expect(page.getByTestId("agent-band")).toHaveText(
-    "승인한 작업을 마무리하는 중이에요.",
-  );
-  await screen.click();
-  await expect(page.getByTestId("takeover-confirm")).toHaveCount(0);
-
-  await fake.push([["owner", AGENT_OWNER]]);
-  const band = page.getByTestId("agent-band");
-  await expect(band).toContainText("에이전트가 쓰는 중이에요.");
-  await screen.click();
-  const confirm = page.getByTestId("takeover-confirm");
-  await expect(confirm).toContainText("직접 하시겠어요?");
-  await confirm.getByRole("button", { name: "계속 볼게요" }).click();
-  await expect(confirm).toHaveCount(0);
-  await page.getByRole("dialog", { name: "내 브라우저 크게 보기" }).press("Escape");
-  await expect(confirm).toBeVisible();
-  expect(ofType(fake.inputs, "mouse")).toEqual([]);
-  expect(calls).toEqual([]);
-
-  await confirm.getByRole("button", { name: "직접 할게요" }).click();
-  await expect(page.getByTestId("human-band")).toContainText("직접 하는 중이에요.");
-  // /browser 에는 대화가 없어 대화 번호를 싣지 않는다.
-  expect(calls).toEqual([{ path: "takeover", body: "{}" }]);
-  const box = await drawnBox(screen);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(() => ofType(fake.inputs, "mouse").length).toBeGreaterThan(0);
-
-  await page.getByRole("button", { name: "돌려주기" }).click();
-  await expect(page.getByTestId("human-band")).toHaveCount(0);
-  expect(calls.map((call) => call.path)).toEqual(["takeover", "give-back"]);
-  await expect(page.getByTestId("user-message")).toHaveCount(0);
-});
-
-const CHAT = "11111111-1111-4111-8111-111111111111";
-const CARD = "22222222-2222-4222-8222-222222222222";
-
-test("owner 사건으로 다섯 띠를 2초 안에 바꿔 그리고, 일 이름은 대화로 가며 사람이 아닐 때는 보기 전용이다", async ({
-  page,
-}) => {
-  const fake = await fakeScreen(page);
-  const finished: string[] = [];
-  await page.route("**/api/handoffs/*/finish", (route) => {
-    finished.push(new URL(route.request().url()).pathname);
-    // 두 번째는 다른 곳에서 먼저 마쳐 없는 카드다
-    return finished.length > 1
-      ? route.fulfill({
-          status: 404,
-          json: { code: "CONVERSATION_NOT_FOUND", message: "" },
-        })
-      : route.fulfill({ json: { result: "CONTINUE", siteName: null } });
-  });
-  const screen = await openScreen(page, fake);
-  const quick = { timeout: 2_000 };
-
-  await fake.push([
-    [
-      "owner",
-      {
-        owner: "AGENT",
-        human: null,
-        work: { label: "깃허브 이슈 등록", conversationId: CHAT, handoffId: null },
-        more: 0,
-      },
-    ],
-  ]);
-  const agent = page.getByTestId("agent-band");
-  await expect(agent).toHaveText(/에이전트가 쓰는 중이에요: 깃허브 이슈 등록/, quick);
-  await expect(agent.getByRole("link", { name: "깃허브 이슈 등록" })).toHaveAttribute(
-    "href",
-    `/chat/${CHAT}`,
-  );
-
-  await fake.push([
-    ["owner", { owner: "APPROVED", human: null, work: { label: "결제", conversationId: null, handoffId: null }, more: 0 }],
-  ]);
-  await expect(agent).toHaveText("승인한 작업을 마무리하는 중이에요: 결제", quick);
-  await expect(agent.getByRole("button")).toHaveCount(0);
-  await screen.click();
-  await expect(page.getByTestId("takeover-confirm")).toHaveCount(0);
-
-  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
-  const idle = page.getByTestId("idle-band");
-  await expect(idle).toContainText("보기 전용이에요.", quick);
-  await expect(idle.getByRole("button", { name: "직접 할게요" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "주소" })).toBeDisabled();
-  await screen.click();
-  await expect(page.getByTestId("takeover-confirm")).toContainText("직접 하시겠어요?");
-  await page.getByRole("button", { name: "계속 볼게요" }).click();
-  expect(ofType(fake.inputs, "mouse")).toEqual([]);
-
-  await fake.push([
-    [
-      "owner",
-      {
-        owner: "HUMAN",
-        human: "HANDED",
-        work: { label: "쿠팡 로그인", conversationId: CHAT, handoffId: CARD },
-        more: 1,
-      },
-    ],
-  ]);
-  const human = page.getByTestId("human-band");
-  await expect(human).toHaveText(/비서가 부탁한 일을 하는 중이에요: 쿠팡 로그인 외 1건/, quick);
-  await human.getByRole("button", { name: "다 했어요" }).click();
-  await expect.poll(() => finished).toEqual([`/api/handoffs/${CARD}/finish`]);
-  await human.getByRole("button", { name: "다 했어요" }).click();
-  await expect(
-    page.getByRole("region", { name: "로그인 화면" }).getByRole("alert"),
-  ).toContainText("이미 마친 일이에요.");
-
-  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
-  await expect(human).toContainText("직접 하는 중이에요.", quick);
-  await expect(human.getByRole("button", { name: "돌려주기" })).toBeVisible();
-  const box = await drawnBox(screen);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(() => ofType(fake.inputs, "mouse").length).toBeGreaterThan(0);
-});
-
-test("가져오기 응답보다 사람 차지 owner 사건이 먼저 와도 보기 전용이라 열지 못한 시작 주소를 응답 뒤에 연다", async ({
-  page,
-}) => {
-  const fake = await fakeScreen(page);
-  let release: () => void = () => {};
-  const answered = new Promise<void>((resolve) => (release = resolve));
-  await page.route("**/api/browser/takeover", async (route) => {
-    await answered;
-    await route.fulfill({ status: 204 });
-  });
-  await openScreen(page, fake, "/browser?url=https%3A%2F%2Fexample.com%2Flogin");
-  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
-  await page.getByTestId("idle-band").getByRole("button", { name: "직접 할게요" }).click();
-
-  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
-  await expect(page.getByTestId("human-band")).toContainText("직접 하는 중이에요.");
-  release();
-
-  await expect
-    .poll(() => ofType(fake.inputs, "navigate"))
-    .toEqual([{ type: "navigate", url: "https://example.com/login" }]);
-});
-
-test("돌려주기 응답보다 이어 간 일의 owner 사건이 먼저 오면 그 사건의 띠를 그대로 둔다", async ({
-  page,
-}) => {
-  const fake = await fakeScreen(page);
-  let release: () => void = () => {};
-  const answered = new Promise<void>((resolve) => (release = resolve));
-  await page.route("**/api/browser/give-back", async (route) => {
-    await answered;
-    await route.fulfill({ status: 204 });
-  });
-  await openScreen(page, fake);
-  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
-  await page.getByTestId("human-band").getByRole("button", { name: "돌려주기" }).click();
-
-  await fake.push([
-    [
-      "owner",
-      {
-        owner: "AGENT",
-        human: null,
-        work: { label: "깃허브 이슈 등록", conversationId: CHAT, handoffId: null },
-        more: 0,
-      },
-    ],
-  ]);
-  await expect(page.getByTestId("agent-band")).toContainText("깃허브 이슈 등록");
-  release();
-  await expect(page.getByTestId("agent-band").getByRole("button", { name: "직접 할게요" })).toBeEnabled();
-  await expect(page.getByTestId("agent-band")).toContainText("에이전트가 쓰는 중이에요: 깃허브 이슈 등록");
-  await expect(page.getByTestId("idle-band")).toHaveCount(0);
-});
-
-test("아무도 쓰지 않아 시작 주소로 가지 못한 화면은 「직접 할게요」 뒤에 그 주소를 연다", async ({
-  page,
-}) => {
-  const fake = await fakeScreen(page);
-  await page.route("**/api/browser/takeover", (route) => route.fulfill({ status: 204 }));
-  await openScreen(page, fake, "/browser?url=https%3A%2F%2Fexample.com%2Flogin");
-  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
-
-  await page.getByTestId("idle-band").getByRole("button", { name: "직접 할게요" }).click();
-
-  await expect(page.getByTestId("human-band")).toContainText("직접 하는 중이에요.");
-  await expect
-    .poll(() => ofType(fake.inputs, "navigate"))
-    .toEqual([{ type: "navigate", url: "https://example.com/login" }]);
 });
 
 
@@ -796,7 +514,13 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 360, height: 780 });
   });
 
-  test("클립보드의 글은 「휴대폰에서 붙여넣기」 한 번에 글자 입력 하나로 간다", async ({ page }) => {
+  /** 붙여넣기 그림 단추는 휴대폰 폭의 얇은 줄에만 있다(handoff-screen 스펙 REQ1). */
+  function phoneOnly(testInfo: { project: { name: string } }) {
+    test.skip(testInfo.project.name !== "mobile", "붙여넣기 그림 단추는 휴대폰 폭에만 있다");
+  }
+
+  test("클립보드의 글은 「휴대폰에서 붙여넣기」 한 번에 글자 입력 하나로 간다", async ({ page }, testInfo) => {
+    phoneOnly(testInfo);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
@@ -812,7 +536,8 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     await expect(page.getByRole("textbox", { name: "붙여넣을 글" })).toHaveCount(0);
   });
 
-  test("클립보드를 읽지 못하면 붙여 넣을 칸이 뜨고 「넣기」 로 같은 길로 보내며, 글이 다른 요청에 실리지 않는다", async ({ page }) => {
+  test("클립보드를 읽지 못하면 붙여 넣을 칸이 뜨고 「넣기」 로 같은 길로 보내며, 글이 다른 요청에 실리지 않는다", async ({ page }, testInfo) => {
+    phoneOnly(testInfo);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
@@ -834,11 +559,12 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     expect(urls.filter((url) => url.includes("654321"))).toEqual([]);
   });
 
-  test("에이전트가 쓰는 화면에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다", async ({ page }) => {
+  test("에이전트가 쓰는 화면에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다", async ({ page }, testInfo) => {
     const fake = await fakeScreen(page);
     const screen = await openScreen(page, fake);
     await fake.push([["owner", AGENT_OWNER]]);
-    await expect(page.getByRole("button", { name: "휴대폰에서 붙여넣기" })).toBeDisabled();
+    if (testInfo.project.name === "mobile")
+      await expect(page.getByRole("button", { name: "휴대폰에서 붙여넣기" })).toBeDisabled();
     await waitForScreenSize(screen, fake);
     const before = remoteInputs(fake);
 

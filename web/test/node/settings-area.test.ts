@@ -6,14 +6,13 @@ import {
   selectedSettingsHref,
 } from "../../src/components/shell/settings-area.ts";
 
-test("설정 묶음에 작업 기록, 예약 작업, 기억이 들고 외부 서비스 연결은 들지 않는다", () => {
+test("설정 묶음에 작업 기록, 예약 작업, 기억이 들고 외부 서비스 연결과 없앤 「내 브라우저」 는 들지 않는다", () => {
   assert.deepEqual(
     SETTINGS_GROUPS.map((group) => [group.label, group.links.map((link) => link.href)]),
     [
       ["비서", ["/settings/profile", "/agents", "/settings/ai-subscription"]],
       ["대화", ["/settings/work-log", "/tasks", "/memory"]],
       ["알림", ["/settings/notifications", "/settings/briefing"]],
-      ["연결", ["/browser"]],
       ["내 데이터", ["/files"]],
       ["도움말", ["/dev-docs", "/privacy"]],
     ],
@@ -21,9 +20,9 @@ test("설정 묶음에 작업 기록, 예약 작업, 기억이 들고 외부 서
 });
 
 test("설정 화면만 설정 틀이며 실행 상세와 사용량 주소는 들지 않는다", () => {
-  for (const pathname of ["/settings", "/settings/notifications", "/settings/history", "/agents", "/agents/browser/skills/new", "/browser", "/files", "/files/workspace", "/dev-docs/docs/prd.md", "/tasks", "/tasks/1", "/memory"])
+  for (const pathname of ["/settings", "/settings/notifications", "/settings/history", "/agents", "/agents/browser/skills/new", "/files", "/files/workspace", "/dev-docs/docs/prd.md", "/tasks", "/tasks/1", "/memory"])
     assert.equal(isSettingsArea(pathname, true), true, pathname);
-  for (const pathname of ["/usage", "/usage/executions", "/executions/12", "/", "/chat/abc", "/connections", "/connections/x", "/use-cases", "/admin/usage", "/agentsx"])
+  for (const pathname of ["/usage", "/usage/executions", "/executions/12", "/", "/chat/abc", "/connections", "/connections/x", "/browser", "/use-cases", "/admin/usage", "/agentsx"])
     assert.equal(isSettingsArea(pathname, true), false, pathname);
 });
 

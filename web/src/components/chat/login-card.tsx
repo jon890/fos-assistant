@@ -286,10 +286,8 @@ function LoginScreen({
     <ScreenStage testId="login-card-screen" label={line} onClose={onClose}>
       <BrowserScreen
         key={screenKey}
-        startUrl={null}
         conversationId={conversationId}
         onOpen={noop}
-        onClose={onClose}
         onReopen={onReopen}
         fill={narrow}
         bar={(ctx) => (

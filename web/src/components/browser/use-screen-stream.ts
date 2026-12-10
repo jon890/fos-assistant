@@ -54,24 +54,18 @@ const LOST = "화면 연결이 끊겼어요. 다시 열어 주세요.";
 
 /**
  * 로그인 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
- * 시작 주소는 첫 연결에만 쓴다. 다시 열 때는 지금 화면을 그대로 본다. 탭을 고르지 않는다. 서버가 지금 화면을 따라가고 `screen` 사건으로 알린다.
+ * 시작 주소 없이 지금 화면을 연다. 다시 열 때도 지금 화면을 그대로 본다. 탭을 고르지 않는다. 서버가 지금 화면을 따라가고 `screen` 사건으로 알린다.
  * 옛 웹을 위해 한 배포 동안 오는 `tabs` 사건은 읽지 않는다.
  */
 export function useScreenStream({
-  startUrl,
   onOpen,
   onScreen,
   areaRef,
-  addressRef,
-  setAddress,
 }: {
-  startUrl: string | null;
   onOpen: () => void;
   /** SSE 의 `screen` 사건을 받을 때마다 알린다. 넘기기 카드 자리 화면이 넘긴 화면의 주소를 본다. */
   onScreen?: (screen: ScreenView) => void;
   areaRef: RefObject<HTMLDivElement | null>;
-  addressRef: RefObject<HTMLInputElement | null>;
-  setAddress: (url: string) => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [frame, setFrame] = useState<Frame | null>(null);
@@ -179,19 +173,17 @@ export function useScreenStream({
         const next = message.data;
         setScreen(next);
         onScreenRef.current?.(next);
-        if (document.activeElement !== addressRef.current) setAddress(next.url);
       } else if (message.event === "closed") {
         // 닫힘은 서버가 SSE 를 끝내기를 기다리지 않고 바로 그린다.
         close(CLOSED[message.data.reason] ?? LOST);
       }
     };
     const run = async () => {
-      let url = attempt === 0 ? startUrl : null;
       let retries = 0;
       let connected = false;
       while (!controller.signal.aborted) {
         try {
-          const response = await openBrowserScreen(url, controller.signal);
+          const response = await openBrowserScreen(null, controller.signal);
           // 이미 한 번 붙은 뒤의 5xx 는 Control Plane 이 잠깐 닿지 않는 것이다. 다음 대기로 넘긴다.
           if (!response.ok && !(connected && response.status >= 500))
             return close(await describeFailure(response));
@@ -199,7 +191,6 @@ export function useScreenStream({
           connected = true;
           generation.current += 1;
           open.current = true;
-          url = null;
           onOpen();
           sentSize.current = "";
           resize();
@@ -225,7 +216,7 @@ export function useScreenStream({
       open.current = false;
       controller.abort();
     };
-  }, [attempt, startUrl, onOpen, close, resize, send, addressRef, setAddress]);
+  }, [attempt, onOpen, close, resize, send]);
 
   useEffect(() => {
     const area = areaRef.current;
