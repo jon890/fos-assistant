@@ -11,6 +11,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
+import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -59,6 +60,10 @@ public class EvalActionChecks {
         String type = action.type().key();
         if (!FIELDS.get(action.type()).containsAll(setFields(action))) {
             throw invalid(name, "question " + questionId + " has a " + type + " action with fields it does not read");
+        }
+        if (action.when() == ActionTiming.DURING && (action.type() != EvalActionType.BROWSER_TAKEOVER || turn.scheduled())) {
+            // 차례 도중에 할 때를 아는 동작은 가져오기뿐이고, 예약 작업 차례는 도는 동안 부를 곳이 없다
+            throw invalid(name, "question " + questionId + " has a " + type + " action during a turn that cannot run it");
         }
         switch (action.type()) {
             case FOLLOW_UP_CONFIRM -> {
@@ -118,6 +123,8 @@ public class EvalActionChecks {
             boolean valid = shaped(item.site(), McpTaskKnowledgeWrites.SELECTOR_MAX) && shaped(item.section(), McpTaskKnowledgeWrites.SECTION_MAX)
                 && filled(item.title(), TaskKnowledge.TITLE_MAX) && filled(item.content(), TaskKnowledge.CONTENT_MAX)
                 && !MemorySecrets.present(item.site(), item.section(), item.title(), item.content());
+            // 사이트와 구역을 합친 열쇠가 저장 칸에 들어가야 준비 중 저장 예외가 나지 않는다
+            valid &= item.documentKey().length() <= TaskKnowledge.DOCUMENT_KEY_MAX;
             if (!valid || !keys.add(item.documentKey())) {
                 throw invalid(name, "question " + question.id() + " prepares task knowledge that the write tool would refuse or repeats a key");
             }

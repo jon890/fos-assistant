@@ -73,10 +73,20 @@ class TurnDriver {
     /** {@link #send(CurrentUser, Long, String, List, Instant)} 와 같고, {@code replyTo} 가 있으면 그 메시지를 가리키는 답장으로 보낸다. */
     TurnOutcome send(
         CurrentUser evaluation, Long conversationId, String text, List<Long> attachmentIds, Long replyTo, Instant deadline) {
+        return send(evaluation, conversationId, text, attachmentIds, replyTo, deadline, null);
+    }
+
+
+    /**
+     * {@link #send(CurrentUser, Long, String, List, Long, Instant)} 와 같고, 차례가 도는 동안 {@code during} 을 되풀이해 부른다. {@code during} 이 참이 되면
+     * 더 부르지 않고 차례가 끝나기를 기다린다.
+     */
+    TurnOutcome send(
+        CurrentUser evaluation, Long conversationId, String text, List<Long> attachmentIds, Long replyTo, Instant deadline, BooleanSupplier during) {
         // 실제 사용과 같은 흐르는 경로로 보내야 답 글이 흐른 시각이 남는다(응답 시간 추이 스펙 DECISION30)
         ReplyPick reply = replyTo == null ? null : new ReplyPick(replyTo, null, null);
         return drive(evaluation, conversationId, deadline,
-            () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)));
+            () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)), during);
     }
 
 
@@ -89,11 +99,11 @@ class TurnDriver {
             } finally {
                 turns.close(handle);
             }
-        });
+        }, null);
     }
 
 
-    private TurnOutcome drive(CurrentUser evaluation, Long conversationId, Instant deadline, Runnable action) {
+    private TurnOutcome drive(CurrentUser evaluation, Long conversationId, Instant deadline, Runnable action, BooleanSupplier during) {
         int rootsBefore = observer.roots(conversationId).size();
         CompletableFuture<Void> sent = new CompletableFuture<>();
         background.start("quality-send-" + conversationId, () -> {
@@ -104,6 +114,9 @@ class TurnDriver {
                 sent.completeExceptionally(ex);
             }
         });
+        if (during != null) {
+            waitUntil(deadline, () -> sent.isDone() || during.getAsBoolean());
+        }
         if (!waitUntil(deadline, sent::isDone)) {
             // 마감 때 아직 turn 을 열지 않았거나 실행 번호가 붙기 전일 수 있다. 끝날 때까지 되풀이해 멈춰, 늦게 열린 turn 도 제출 즉시 멈춘다.
             waitUntil(clock.instant().plus(STOP_GRACE), () -> {

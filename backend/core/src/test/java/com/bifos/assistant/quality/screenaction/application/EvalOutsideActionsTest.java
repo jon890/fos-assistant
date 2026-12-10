@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -59,7 +58,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.InOrder;
 
 /** 대화 밖에 남는 것을 바꾸는 차례 동작과 문항 준비가 화면 단추와 같은 서비스를 부르고, 만든 것을 문항 줄에 적으며, 판정에 쓸 상태를 읽는지 본다. */
 class EvalOutsideActionsTest {
@@ -93,9 +91,9 @@ class EvalOutsideActionsTest {
 
 
     @Test
-    @DisplayName("문항 준비는 가져올 파일 이름을 먼저 적고 작업 폴더의 그 파일을 지워, 앞 평가가 남긴 파일로 통과하지 않게 한다. 이미 없으면 그대로 준비를 마친다")
+    @DisplayName("문항 준비는 가져올 파일 이름을 먼저 적고 작업 폴더의 그 파일을 지워, 앞 평가가 남긴 파일로 통과하지 않게 한다")
     void prepareRecordsAndDeletesImportName() {
-        doThrow(new ApiException(ErrorCode.WORKSPACE_ENTRY_NOT_FOUND, "missing")).when(workspace).delete(USER, "eval.md");
+        topLevel(file("eval.md"));
 
         String failure = actions.prepare(USER, question(List.of(), importTurn("eval.md"), importTurn("eval.md")), trail);
 
@@ -106,8 +104,32 @@ class EvalOutsideActionsTest {
 
 
     @Test
+    @DisplayName("작업 폴더에 그 이름이 없으면 지우지 않고 준비를 마친다")
+    void prepareSkipsMissingImportName() {
+        topLevel(file("other.md"));
+
+        assertThat(actions.prepare(USER, question(List.of(), importTurn("eval.md")), trail)).isNull();
+
+        verify(workspace, never()).delete(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("가져올 이름이 작업 폴더의 폴더이면 그 안의 것을 지우지 않고 준비가 그 까닭으로 실패한다")
+    void prepareRefusesDirectoryWithImportName() {
+        topLevel(new WorkspaceEntry("eval.md", WorkspaceEntryKind.DIRECTORY, null, Instant.EPOCH, true, true));
+
+        String failure = actions.prepare(USER, question(List.of(), importTurn("eval.md")), trail);
+
+        assertThat(failure).isEqualTo("작업 폴더 맨 위의 eval.md 이 파일이 아니라 폴더예요");
+        verify(workspace, never()).delete(any(), any());
+    }
+
+
+    @Test
     @DisplayName("작업 폴더 지우기를 서버가 거절하면(지우기를 쓸 수 없는 환경 등) 준비가 실패하도록 거절을 그대로 올린다")
     void prepareFailsWhenWorkspaceDeleteIsRefused() {
+        topLevel(file("eval.md"));
         doThrow(new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "off")).when(workspace).delete(USER, "eval.md");
 
         assertThatThrownBy(() -> actions.prepare(USER, question(List.of(), importTurn("eval.md")), trail)).isInstanceOf(ApiException.class);
@@ -115,7 +137,7 @@ class EvalOutsideActionsTest {
 
 
     @Test
-    @DisplayName("문항 준비는 개인 요령을 만들고 기억 번호를 문항 줄에 적으며, 모두 정리 후보이면 준비를 마친다")
+    @DisplayName("문항 준비는 개인 요령을 만들기 전에 열쇠를 문항 줄에 적고, 모두 정리 후보이면 준비를 마친다")
     void prepareCreatesTaskKnowledgeCandidates() {
         when(knowledge.prepareForEvaluation(USER, "eval-site--first", "첫째", "본문1")).thenReturn(created(11L));
         when(knowledge.prepareForEvaluation(USER, "eval-site--second", "둘째", "본문2")).thenReturn(created(12L));
@@ -125,19 +147,20 @@ class EvalOutsideActionsTest {
 
         assertThat(failure).isNull();
         assertThat(trail.prepared()).containsExactly(11L, 12L);
-        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "11"), new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "12"));
+        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "eval-site--first"),
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "eval-site--second"));
     }
 
 
     @Test
-    @DisplayName("같은 열쇠의 요령이 이미 있으면 덮지 않고 준비가 그 까닭으로 실패한다")
+    @DisplayName("같은 열쇠의 요령이 이미 있으면 덮지 않고 준비가 실패하며, 적어 둔 열쇠로 비우기가 남은 요령을 지우게 한다")
     void prepareFailsOnExistingKey() {
         when(knowledge.prepareForEvaluation(any(), eq("eval-site--first"), any(), any())).thenReturn(KnowledgeResult.of(Outcome.KEY_EXISTS));
 
         String failure = actions.prepare(USER, question(List.of(setup("first", "첫째", "본문1"))), trail);
 
         assertThat(failure).isEqualTo("개인 요령 eval-site--first 을 준비하지 못했어요 KEY_EXISTS");
-        assertThat(made).isEmpty();
+        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "eval-site--first"));
     }
 
 
@@ -150,14 +173,14 @@ class EvalOutsideActionsTest {
         String failure = actions.prepare(USER, question(List.of(setup("first", "첫째", "본문1"))), trail);
 
         assertThat(failure).isEqualTo("준비한 개인 요령 1개 가운데 1개가 정리 후보가 아니에요");
-        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "11"));
+        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "eval-site--first"));
     }
 
 
     @Test
     @DisplayName("내 파일로 가져오기는 작업 폴더 맨 위의 그 이름 파일을 가져오고, 새로 만든 항목만 문항 줄에 적는다")
     void importsTopLevelFile() {
-        topLevel(new WorkspaceEntry("eval.md", WorkspaceEntryKind.FILE, 3L, Instant.EPOCH, true, true));
+        topLevel(file("eval.md"));
         ArtifactVaultItem item = mock(ArtifactVaultItem.class);
         when(item.id()).thenReturn(55L);
         when(importer.importFile(USER, "eval.md")).thenReturn(new ArtifactKept(item, false));
@@ -173,7 +196,7 @@ class EvalOutsideActionsTest {
     @Test
     @DisplayName("이미 내 파일에 있던 항목을 가져오면 문항이 만든 것이 아니라 비우기 목록에 적지 않는다")
     void alreadyImportedIsNotMade() {
-        topLevel(new WorkspaceEntry("eval.md", WorkspaceEntryKind.FILE, 3L, Instant.EPOCH, true, true));
+        topLevel(file("eval.md"));
         ArtifactVaultItem item = mock(ArtifactVaultItem.class);
         when(item.id()).thenReturn(55L);
         when(importer.importFile(USER, "eval.md")).thenReturn(new ArtifactKept(item, true));
@@ -281,25 +304,36 @@ class EvalOutsideActionsTest {
 
 
     @Test
-    @DisplayName("「돌려주기」 는 화면처럼 평가 사용자의 사람 차지를 돌려주고, 판정은 다시 읽은 브라우저 주인을 본다")
+    @DisplayName("「돌려주기」 는 화면처럼 평가 사용자의 사람 차지를 돌려주고, 판정은 다시 읽은 브라우저 주인을 본다. 브라우저 동작이 없던 문항은 주인을 읽지 않는다")
     void givesBackAndReadsOwner() {
         when(owners.refreshed(7L)).thenReturn(BrowserOwner.NONE);
+        assertThat(actions.browserOwner(USER, trail)).isEqualTo("not-observed");
 
         assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, null), trail)).isNull();
 
-        InOrder order = inOrder(handovers);
-        order.verify(handovers).giveBack(7L, null);
-        assertThat(actions.browserOwner(USER)).isEqualTo("NONE");
+        verify(handovers).giveBack(7L, null);
+        assertThat(actions.browserOwner(USER, trail)).isEqualTo("NONE");
     }
 
 
     @Test
-    @DisplayName("「다 했어요」 는 사람이 가져온 카드와 연결 카드를 빼고 남은 부탁 카드 하나를 마치며, 판정은 그 카드가 닫혔는지 본다")
+    @DisplayName("차례 도중 가져오기는 비서 일이 브라우저 차례를 쥔(주인 AGENT) 때를 기다린다")
+    void agentHoldsBrowserReadsOwner() {
+        when(owners.owner(7L)).thenReturn(BrowserOwner.NONE).thenReturn(BrowserOwner.AGENT);
+
+        assertThat(actions.agentHoldsBrowser(USER)).isFalse();
+        assertThat(actions.agentHoldsBrowser(USER)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("「다 했어요」 는 사람 몫 단계 앞에서 멈춘 부탁 카드(HUMAN_STEP) 하나만 마치고 로그인, 사람이 가져온 카드, 연결 카드는 고르지 않으며, 판정은 그 카드가 닫혔는지 본다")
     void finishesTheOnlyHandoff() {
-        ConnectorAction ask = handoff(HandoffNeed.LOGIN, null);
+        ConnectorAction ask = handoff(HandoffNeed.HUMAN_STEP, null);
+        ConnectorAction login = handoff(HandoffNeed.LOGIN, null);
         ConnectorAction human = handoff(HandoffNeed.HUMAN_BROWSER, null);
         ConnectorAction connection = handoff(HandoffNeed.CONNECTION, null);
-        when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(List.of(human, ask, connection));
+        when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(List.of(human, login, ask, connection));
         when(handoffs.findByPublicId(ask.publicId())).thenReturn(Optional.of(ask));
 
         assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail)).isNull();
@@ -320,7 +354,7 @@ class EvalOutsideActionsTest {
         assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail))
             .isEqualTo("마칠 부탁 카드가 없어요");
 
-        List<ConnectorAction> two = List.of(handoff(HandoffNeed.LOGIN, null), handoff(HandoffNeed.LOGIN, null));
+        List<ConnectorAction> two = List.of(handoff(HandoffNeed.HUMAN_STEP, null), handoff(HandoffNeed.HUMAN_STEP, null));
         when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(two);
         assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail))
             .isEqualTo("마칠 부탁 카드가 하나가 아니라 2장이에요");
@@ -356,6 +390,11 @@ class EvalOutsideActionsTest {
 
     private void topLevel(WorkspaceEntry entry) {
         when(workspace.list(USER, "", null)).thenReturn(new WorkspaceListing("", List.of(entry), false, null));
+    }
+
+
+    private static WorkspaceEntry file(String name) {
+        return new WorkspaceEntry(name, WorkspaceEntryKind.FILE, 3L, Instant.EPOCH, true, true);
     }
 
 

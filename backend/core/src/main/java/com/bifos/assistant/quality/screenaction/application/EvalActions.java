@@ -18,6 +18,7 @@ import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.domain.EvalAction;
@@ -31,6 +32,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -101,6 +103,53 @@ public class EvalActions {
 
 
     /**
+     * 차례가 도는 동안 부를 확인이다(설계 「동작하는 때와 기다림」 의 {@code during}). 부를 때마다 다음 동작을 할 때가 됐는지 보고, 됐으면 한다. 가져오기는 비서 일이
+     * 브라우저 차례를 쥔 때다. 그래야 그 일이 「사람이 가져감」 으로 멈추고 이어 갈 카드를 남긴다.
+     *
+     * @return 동작을 모두 했거나 하나가 실패하면 참이 되는 확인
+     */
+    public BooleanSupplier during(CurrentUser user, Long conversationId, UUID conversationPublicId, List<EvalAction> actions, EvalActionTrail trail) {
+        trail.startDuring();
+        return () -> {
+            while (trail.duringFailure() == null && trail.duringCount() < actions.size()) {
+                EvalAction action = actions.get(trail.duringCount());
+                if (action.type() == EvalActionType.BROWSER_TAKEOVER && !outside.agentHoldsBrowser(user)) {
+                    return false;
+                }
+                String failure = run(user, conversationId, conversationPublicId, action, trail);
+                if (failure != null) {
+                    trail.duringFailed("동작 " + action.type().key() + ": " + failure);
+                } else {
+                    trail.duringDone();
+                }
+            }
+            return true;
+        };
+    }
+
+
+    /**
+     * 차례가 끝난 뒤 차례 도중 동작의 결과다.
+     *
+     * @param index 0부터 센 차례 번호
+     * @return 하지 못한 까닭을 {@code n번째 차례 도중 동작 <종류>: } 뒤에 붙인 문구. 모두 했거나 차례 도중 동작이 없으면 null
+     */
+    public String duringFailure(int index, List<EvalAction> actions, EvalActionTrail trail) {
+        if (actions.isEmpty()) {
+            return null;
+        }
+        String prefix = (index + 1) + "번째 차례 도중 ";
+        if (trail.duringFailure() != null) {
+            return prefix + trail.duringFailure();
+        }
+        if (trail.duringCount() < actions.size()) {
+            return prefix + "동작 " + actions.get(trail.duringCount()).type().key() + ": 차례가 끝날 때까지 비서가 브라우저를 쥐지 않았어요";
+        }
+        return null;
+    }
+
+
+    /**
      * 그 대화에 사람의 답을 기다리는 열린 넘기기 카드(사람이 가져가 멈춘 카드, 비서가 맡긴 단계의 부탁 카드)가 있다. 사람의 답을 받는 동작이 있는 차례는 이 멈춤도
      * 끝남으로 본다(설계 「동작하는 때와 기다림」).
      */
@@ -113,7 +162,7 @@ public class EvalActions {
     public EvalActionObservation observe(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
         return new EvalActionObservation(confirmState(user, conversationPublicId, trail), askResumeProblem(user, conversationId, trail),
             trail.acknowledged() != null && connectorActions.findByPublicId(trail.acknowledged()).map(row -> row.acknowledgedAt() != null).orElse(false),
-            outside.importedFile(user, trail), outside.taskKnowledge(user, trail), outside.browserOwner(user), outside.handoffClosed(trail));
+            outside.importedFile(user, trail), outside.taskKnowledge(user, trail), outside.browserOwner(user, trail), outside.handoffClosed(trail));
     }
 
 

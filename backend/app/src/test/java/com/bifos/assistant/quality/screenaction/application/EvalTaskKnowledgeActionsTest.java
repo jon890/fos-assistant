@@ -1,8 +1,10 @@
 package com.bifos.assistant.quality.screenaction.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
@@ -12,6 +14,8 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -22,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 문항 준비가 만든 개인 요령이 실제 정리 후보 판정에 들고, 화면과 같은 검토 서비스로 보관과 합치기가 되며, 비우기가 그 요령을 지워 다음 평가가 같은 열쇠로 다시 준비할 수
@@ -45,6 +50,12 @@ class EvalTaskKnowledgeActionsTest {
     @Autowired
     MemoryRepository memories;
 
+    @Autowired
+    TaskKnowledge knowledge;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
     private CurrentUser user;
 
 
@@ -52,6 +63,7 @@ class EvalTaskKnowledgeActionsTest {
     void setUp() {
         AppUser saved = users.save(AppUser.of("evaluation-" + UUID.randomUUID() + "@quality.invalid", "평가 사용자", GROUP, UserRole.MEMBER));
         user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
+        jdbc.update("UPDATE app_user SET evaluation = true WHERE id = ?", saved.id());
     }
 
 
@@ -70,7 +82,7 @@ class EvalTaskKnowledgeActionsTest {
         assertThat(actions.run(user, 1L, UUID.randomUUID(), archive, trail)).isNull();
         assertThat(actions.taskKnowledge(user, trail)).isEqualTo(EvalActionChecks.ARCHIVED);
 
-        assertThat(cleaner.clean(user, made)).isTrue();
+        assertThat(cleaner.clean(user, made, true)).isTrue();
         assertThat(trail.prepared()).allSatisfy(id -> assertThat(memories.findById(id)).isEmpty());
         EvalActionTrail again = new EvalActionTrail();
         again.recordsTo(thing -> {
@@ -96,18 +108,33 @@ class EvalTaskKnowledgeActionsTest {
 
 
     @Test
-    @DisplayName("같은 열쇠의 요령이 이미 있으면 덮어쓰지 않고 준비가 실패한다")
-    void refusesExistingKey() {
+    @DisplayName("같은 열쇠의 요령이 남아 있으면(앞 평가가 만든 뒤 적기 전에 멈춤) 덮어쓰지 않고 준비가 실패하고, 실패한 문항이 적어 둔 열쇠로 비우기가 남은 요령을 지운다")
+    void refusesExistingKeyAndCleansByKey() {
         EvalActionTrail trail = new EvalActionTrail();
         trail.recordsTo(thing -> {
         });
         assertThat(actions.prepare(user, question("eval-cleanup-twice"), trail)).isNull();
 
+        List<MadeThing> made = new ArrayList<>();
         EvalActionTrail again = new EvalActionTrail();
-        again.recordsTo(thing -> {
-        });
+        again.recordsTo(made::add);
         assertThat(actions.prepare(user, question("eval-cleanup-twice"), again)).isEqualTo(
             "개인 요령 eval-cleanup-twice--first 을 준비하지 못했어요 KEY_EXISTS");
+
+        assertThat(cleaner.clean(user, made, true)).isTrue();
+        assertThat(knowledge.personalDocumentId(user, "eval-cleanup-twice--first")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("평가 표시가 없는 사람 계정은 준비 전용 길로 요령을 만들지 못하고 아무 줄도 남지 않는다")
+    void refusesPersonAccount() {
+        AppUser person = users.save(AppUser.of("person-" + UUID.randomUUID() + "@example.com", "사람", GROUP, UserRole.MEMBER));
+        CurrentUser personUser = new CurrentUser(person.id(), person.email(), person.displayName(), person.groupId(), person.role());
+
+        assertThatThrownBy(() -> knowledge.prepareForEvaluation(personUser, "eval-person--first", "제목", "본문"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FORBIDDEN));
+        assertThat(knowledge.personalDocumentId(personUser, "eval-person--first")).isEmpty();
     }
 
 

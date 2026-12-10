@@ -26,6 +26,9 @@ public final class EvalActionTrail {
     private Long imported;
     private UUID finishedHandoff;
     private int afterActionFrom = -1;
+    private boolean browserTouched;
+    private int duringDone;
+    private String duringFailure;
 
 
     /** 만든 것을 문항 줄에 적는 곳이다. 실행기가 문항을 시작할 때 정한다. */
@@ -149,6 +152,47 @@ public final class EvalActionTrail {
     /** 동작이 없었으면 -1 이다. */
     public int afterActionFrom() {
         return afterActionFrom;
+    }
+
+
+    /** 브라우저 가져오기나 돌려주기를 했다. 판정이 브라우저 주인을 읽을지 정한다. */
+    public void touchedBrowser() {
+        browserTouched = true;
+    }
+
+
+    public boolean browserTouched() {
+        return browserTouched;
+    }
+
+
+    /** 차례 도중 동작을 새 차례에서 처음부터 센다. */
+    public void startDuring() {
+        duringDone = 0;
+        duringFailure = null;
+    }
+
+
+    /** 차례 도중 동작 하나를 마쳤다. */
+    public void duringDone() {
+        duringDone++;
+    }
+
+
+    /** 이번 차례에서 마친 차례 도중 동작 수다. */
+    public int duringCount() {
+        return duringDone;
+    }
+
+
+    /** 차례 도중 동작이 실패했다. 부르는 쪽이 차례를 마친 뒤 이 까닭으로 문항을 멈춘다. */
+    public void duringFailed(String failure) {
+        duringFailure = failure;
+    }
+
+
+    public String duringFailure() {
+        return duringFailure;
     }
 
 

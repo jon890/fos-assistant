@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.screenaction.application;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -28,10 +29,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.workspace.application.WorkspaceImportService;
 import com.bifos.assistant.workspace.application.WorkspaceService;
-import com.bifos.assistant.workspace.domain.WorkspaceEntry;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
-import com.bifos.assistant.workspace.domain.WorkspaceListing;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -76,15 +74,18 @@ public class EvalOutsideActions {
         for (String name : names) {
             trail.made(EvalMadeCleaner.WORKSPACE_PATH, name);
             // 지우지 못하는 거절(지우기를 쓸 수 없는 환경 등)은 그대로 올라가 준비 실패가 된다
-            EvalMadeCleaner.deleteWorkspaceFile(workspace, user, name);
+            if (!EvalMadeCleaner.deleteWorkspaceFile(workspace, user, name)) {
+                return "작업 폴더 맨 위의 " + name + " 이 파일이 아니라 폴더예요";
+            }
         }
         for (EvalTaskKnowledgeSetup item : question.setup().taskKnowledge()) {
+            // 만들기 전에 열쇠를 적는다. 만든 뒤 적기 전에 멈춰도 다시 비우기가 열쇠로 찾아 지운다
+            trail.made(EvalMadeCleaner.TASK_KNOWLEDGE, item.documentKey());
             KnowledgeResult result = knowledge.prepareForEvaluation(user, item.documentKey(), item.title(), item.content());
             if (result.outcome() != Outcome.CREATED) {
                 return "개인 요령 " + item.documentKey() + " 을 준비하지 못했어요 " + result.outcome().name();
             }
             trail.prepared(result.memoryId());
-            trail.made(EvalMadeCleaner.TASK_KNOWLEDGE, String.valueOf(result.memoryId()));
         }
         List<Long> prepared = trail.prepared();
         if (!prepared.isEmpty()) {
@@ -112,11 +113,13 @@ public class EvalOutsideActions {
                 requireBrowser();
                 // 사람 차지를 먼저 적는다. 적은 뒤 가져오기가 실패하면 비우기가 쥐지 않은 브라우저를 보고 그대로 둔다
                 trail.made(EvalMadeCleaner.BROWSER_HOLD, conversationPublicId.toString());
+                trail.touchedBrowser();
                 handovers.takeOver(user.id(), conversationPublicId.toString());
                 yield null;
             }
             case BROWSER_GIVE_BACK -> {
                 requireBrowser();
+                trail.touchedBrowser();
                 handovers.giveBack(user.id(), null);
                 yield null;
             }
@@ -128,7 +131,7 @@ public class EvalOutsideActions {
 
     /** 작업 폴더 맨 위의 그 이름의 파일 하나를 「내 파일로 가져오기」 한다. 이미 내 파일에 있던 항목이면 문항이 만든 것이 아니라 적지 않는다. */
     private String importFile(CurrentUser user, String name, EvalActionTrail trail) {
-        long found = topLevel(user).stream().filter(entry -> entry.kind() == WorkspaceEntryKind.FILE && entry.name().equals(name)).count();
+        long found = EvalMadeCleaner.topLevel(workspace, user).stream().filter(entry -> entry.kind() == WorkspaceEntryKind.FILE && entry.name().equals(name)).count();
         if (found != 1) {
             return "작업 폴더 맨 위에 " + name + " 파일이 없어요";
         }
@@ -138,19 +141,6 @@ public class EvalOutsideActions {
         }
         trail.imported(kept.item().id());
         return null;
-    }
-
-
-    /** 작업 폴더 맨 위 목록이다. 화면처럼 쪽마다 읽는다. 폴더가 아직 없으면 빈 목록이다. */
-    private List<WorkspaceEntry> topLevel(CurrentUser user) {
-        List<WorkspaceEntry> entries = new ArrayList<>();
-        String cursor = null;
-        do {
-            WorkspaceListing page = workspace.list(user, "", cursor);
-            entries.addAll(page.entries());
-            cursor = page.truncated() ? page.nextCursor() : null;
-        } while (cursor != null);
-        return entries;
     }
 
 
@@ -176,10 +166,13 @@ public class EvalOutsideActions {
     }
 
 
-    /** 그 대화의 열린 부탁 카드 하나를 띠의 「다 했어요」 로 마친다. 사람이 가져와 멈춘 카드는 「돌려주기」 가, 연결 카드는 연결이 닫으므로 고르지 않는다. */
+    /**
+     * 그 대화의 열린 부탁 카드 하나를 띠의 「다 했어요」 로 마친다. 비서의 화면 조작이 사람 몫 단계 앞에서 멈춘 카드({@code HUMAN_STEP})만 고른다. 로그인 같은 다른
+     * 넘기기 카드를 닫아 거짓 통과하지 않게 한다.
+     */
     private String finish(CurrentUser user, Long conversationId, EvalActionTrail trail) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id()).stream()
-            .filter(card -> card.handoff().need() != HandoffNeed.CONNECTION && card.handoff().need() != HandoffNeed.HUMAN_BROWSER)
+            .filter(card -> card.handoff().need() == HandoffNeed.HUMAN_STEP)
             .toList();
         if (open.size() != 1) {
             return open.isEmpty() ? "마칠 부탁 카드가 없어요" : "마칠 부탁 카드가 하나가 아니라 " + open.size() + "장이에요";
@@ -240,9 +233,15 @@ public class EvalOutsideActions {
     }
 
 
-    /** 판정 때 평가 사용자 브라우저의 주인이다. 사람 차지를 다시 읽는다. */
-    public String browserOwner(CurrentUser user) {
-        return owners.refreshed(user.id()).name();
+    /** 판정 때 평가 사용자 브라우저의 주인이다. 사람 차지를 다시 읽는다. 브라우저 동작이 없던 문항은 읽지 않는다. */
+    public String browserOwner(CurrentUser user, EvalActionTrail trail) {
+        return trail.browserTouched() ? owners.refreshed(user.id()).name() : "not-observed";
+    }
+
+
+    /** 비서 일이 평가 사용자의 브라우저 차례를 쥐었다. 차례 도중의 가져오기가 이때를 기다린다. */
+    public boolean agentHoldsBrowser(CurrentUser user) {
+        return owners.owner(user.id()) == BrowserOwner.AGENT;
     }
 
 

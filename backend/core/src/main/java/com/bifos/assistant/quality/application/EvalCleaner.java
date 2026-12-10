@@ -101,10 +101,11 @@ class EvalCleaner {
      * 문항이 대화 밖에 만든 것({@link ItemResult#made()})을 종류마다 되돌린다. 판정 직후와 다시 비우기가 대화 비우기({@link #cleanQuestion}) 뒤에 부른다.
      * 그래야 사람이 쥔 브라우저를 돌려주기 전에 그 대화의 넘기기 카드가 놓여 문항의 일이 다시 돌지 않는다. 종류와 되돌리는 길은 {@link EvalMadeCleaner} 가 갖는다.
      *
+     * @param conversationsCleaned 그 문항의 대화 비우기가 끝났다. 거짓이면 넘기기 카드가 남았을 수 있어 사람이 쥔 브라우저는 돌려주지 않고 다음 비우기로 미룬다
      * @return 모두 되돌렸으면 참. 모르는 종류가 있으면 거짓이라, 그 줄은 비우기 끝남을 적지 않고 그 종류를 아는 버전이 다시 비운다
      */
-    boolean cleanMade(CurrentUser evaluation, List<MadeThing> made) {
-        return madeCleaner.clean(evaluation, made);
+    boolean cleanMade(CurrentUser evaluation, List<MadeThing> made, boolean conversationsCleaned) {
+        return madeCleaner.clean(evaluation, made, conversationsCleaned);
     }
 
 
@@ -237,10 +238,12 @@ class EvalCleaner {
                     Instant ended = index + 1 < items.size() && items.get(index + 1).startedAt() != null
                         ? items.get(index + 1).startedAt()
                         : run.finishedAt();
+                    boolean conversationsCleaned = true;
                     for (Long conversationId : item.conversationIds()) {
-                        all &= cleanQuestion(user, conversationId, item.startedAt(), ended);
+                        conversationsCleaned &= cleanQuestion(user, conversationId, item.startedAt(), ended);
                     }
-                    all &= cleanMade(user, item.made());
+                    // 대화를 비우지 못해도 다른 종류는 되돌린다
+                    all &= cleanMade(user, item.made(), conversationsCleaned) & conversationsCleaned;
                     for (Long setupId : item.setupConversationIds()) {
                         // 앞 대화는 판정에 쓰지 않아 보관하지 않는다. 지우지 못했으면 비우기 끝남을 적지 않아 다음에 다시 지운다
                         all &= deployCheckCleaner.dropConversation(user, setupId);

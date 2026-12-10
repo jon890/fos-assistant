@@ -4,19 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -368,13 +372,31 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("준비할 요령의 사이트와 구역을 합친 열쇠는 저장 칸 길이(128자)까지 받고 한 글자라도 넘으면 묶음을 읽지 않는다")
+    void taskKnowledgeKeyFitsStoredLength() {
+        EvalActionChecks checks = new EvalActionChecks();
+
+        checks.setup("b.json", knowledgeQuestion("a".repeat(TaskKnowledge.DOCUMENT_KEY_MAX - "--first".length())));
+        assertThatThrownBy(() -> checks.setup("b.json", knowledgeQuestion("a".repeat(TaskKnowledge.DOCUMENT_KEY_MAX - "--first".length() + 1))))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("b.json");
+    }
+
+
+    private static EvalQuestion knowledgeQuestion(String site) {
+        return new EvalQuestion("q", "tag", List.of(new EvalTurn("x", null, null)), null, false, null, null,
+            new EvalSetup(null, List.of(new EvalTaskKnowledgeSetup(site, "first", "제목", "본문"))));
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
         "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
         "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state",
         "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section", "browser-owner-without-takeover",
-        "takeover-with-field", "after-action-without-action"})
+        "takeover-with-field", "after-action-without-action", "during-not-takeover", "task-knowledge-long-key"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))

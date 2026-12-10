@@ -117,10 +117,7 @@ class EvalRunner {
     }
 
 
-    /**
-     * 묶음을 차례로 돌리고 줄을 끝낸다. 도중의 예외는 남은 문항을 돌리지 않고 줄을 끝낸다. 한 문항이 환경 오류로 끝나면 남은 문항도 보내지 않고 환경 오류로
-     * 적는다. 연결이 끊긴 채 보내면 모델 호출만 쓰고 같은 실패가 되풀이된다. {@code model} 이 있으면 문항 대화의 모든 실행이 {@code tier} 대신 그 값으로 돈다.
-     */
+    /** 묶음을 차례로 돌리고 줄을 끝낸다. 도중의 예외는 남은 문항을 돌리지 않고 줄을 끝낸다. 한 문항이 환경 오류로 끝나면 남은 문항도 보내지 않고 환경 오류로 적는다. 연결이 끊긴 채 보내면 모델 호출만 쓰고 같은 실패가 되풀이된다. {@code model} 이 있으면 문항 대화의 모든 실행이 {@code tier} 대신 그 값으로 돈다. */
     void run(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier, ModelChoice model) {
         boolean cleanedAll = true;
         boolean stopped = false;
@@ -158,10 +155,7 @@ class EvalRunner {
     }
 
 
-    /**
-     * 묶음 결과로 줄을 끝낸다. 돌지 못한 문항은 실패(까닭 {@code unrunReason}. 보통 {@code NOT_RUN}, 환경 오류로 멈췄으면 {@code ENVIRONMENT})로 적어 묶음
-     * 결과의 분모와 오류에 넣는다. 적지 않으면 멈춘 평가가 앞 문항만으로 통과로 끝난다. 도중에 멈췄으면 묶음 결과와 상관없이 줄을 실패로 끝낸다.
-     */
+    /** 묶음 결과로 줄을 끝낸다. 돌지 못한 문항은 실패(까닭 {@code unrunReason}. 보통 {@code NOT_RUN}, 환경 오류로 멈췄으면 {@code ENVIRONMENT})로 적어 묶음 결과의 분모와 오류에 넣는다. 적지 않으면 멈춘 평가가 앞 문항만으로 통과로 끝난다. 도중에 멈췄으면 묶음 결과와 상관없이 줄을 실패로 끝낸다. */
     private void finish(Long runId, List<EvalBundle> bundles, boolean cleanedAll, boolean stopped, String unrunReason) {
         try {
             QualityRun run = rows.findById(runId).orElseThrow();
@@ -294,7 +288,7 @@ class EvalRunner {
             cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
             List<MadeThing> made = runs.madeOf(runId, bundleId, question.id());
             if (!made.isEmpty()) {
-                cleaned &= cleaner.cleanMade(evaluation, made);
+                cleaned &= cleaner.cleanMade(evaluation, made, cleaned);
             }
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
@@ -347,10 +341,7 @@ class EvalRunner {
     }
 
 
-    /**
-     * 문항을 준비하고 차례를 보내 승인 카드와 차례 동작을 처리한다. 대화 밖에 만든 것은 {@code made} 로 바로 적는다. 시간 초과나 거절, 준비나 동작 실패면 남은 차례를
-     * 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message).
-     */
+    /** 문항을 준비하고 차례를 보내 승인 카드와 차례 동작을 처리한다. 대화 밖에 만든 것은 {@code made} 로 바로 적는다. 시간 초과나 거절, 준비나 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline, Consumer<MadeThing> made) {
         Attempt attempt = new Attempt();
         attempt.actionFailure = actions.prepare(evaluation, question, attempt.trail, made);
@@ -386,10 +377,13 @@ class EvalRunner {
                 attempt.outcome = TurnOutcome.REJECTED;
                 return attempt;
             }
+            List<EvalAction> during = turn.actions(ActionTiming.DURING);
             attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
-                : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
+                : during.isEmpty() ? driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline)
+                    : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail));
+            attempt.actionFailure = attempt.outcome == TurnOutcome.DONE ? actions.duringFailure(index, during, attempt.trail) : null;
             EvalAsk questionAction = turn.delegatedAsk();
-            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), allowApproval)) {
+            if (attempt.actionFailure != null || attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), allowApproval)) {
                 return attempt;
             }
             while (observer.hasUnstartedPlan(conversationId) && cards.pressNextPlan(evaluation, conversationId, turn.plan(), seenPlans)) {
@@ -414,7 +408,7 @@ class EvalRunner {
                 int rootsBefore = observer.roots(conversationId).size();
                 Instant graceEnd = clock.instant().plus(CARD_FOLLOW_UP_GRACE);
                 driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > rootsBefore);
-                if (!settle(evaluation, conversationId, deadline, attempt, false, false, false)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, allowQuestion, false, false)) {
                     return attempt;
                 }
             }
