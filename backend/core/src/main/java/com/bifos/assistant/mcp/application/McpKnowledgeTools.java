@@ -59,7 +59,7 @@ public class McpKnowledgeTools {
         + "옛 문서의 document_key 를 그대로 쓰면 새 문서가 그 key 를 넘겨받는다. "
         + "새 문서를 만들려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
         + "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 남기지 않고 user_profile_update 로 쓴다. 그런 글이면 status=profile_field 가 돌아온다. "
-        + "한 번의 답에서 기억과 합쳐 3개까지 남긴다. 결과 글대로 사용자에게 알린다.";
+        + "결과 글대로 사용자에게 알린다. 긴 문서를 기억해 달라고 하면 남길 내용을 주제별로 나눠 모두 저장하고, 실제로 저장한 항목을 답에 한 줄씩 알린다.";
     private static final String ARCHIVE_DESCRIPTION = "끝난 일이나 더 쓰지 않을 개인 지식 문서나 기억을 보관한다(예: 사용자가 「이사 끝났어」 라고 하면 이사 준비 문서). "
         + "바로 보관된다. 보관한 것은 어느 실행에도 들어가지 않고 /memory 에서 되살릴 수 있다. memory_id 에 그 번호를 준다.";
 
@@ -163,7 +163,6 @@ public class McpKnowledgeTools {
                 "같은 document_key 의 지식 문서를 사용자가 지웠고 아직 되돌릴 수 있다.", "다른 document_key 로 다시 부른다"));
             case TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
                 "고치거나 보관할 지식 문서나 기억을 찾지 못했다.", "memory_search 로 번호를 찾아 다시 부른다"));
-            case TOO_MANY -> failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다. 더 남기지 않는다."));
             case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
             case NO_SOURCE -> failure(ToolFailureText.alternative(

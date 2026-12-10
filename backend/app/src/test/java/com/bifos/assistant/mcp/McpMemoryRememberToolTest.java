@@ -440,9 +440,7 @@ class McpMemoryRememberToolTest {
             .extracting(MemoryRevision::summary)
             .containsExactly("첫 요약", "첫 요약");
 
-        // 한 실행이 남기는 기록에는 상한(3)이 있어 새 turn 에서 고친다
-        String nextRoot = askedInNewRootRun();
-        call(remember("다른 사람", "다른 사람은 홍길동이고 서울에 산다", null).put("memory_id", created.id()).put("summary", ""), nextRoot);
+        call(remember("다른 사람", "다른 사람은 홍길동이고 서울에 산다", null).put("memory_id", created.id()).put("summary", ""));
         assertThat(onlyMemory().summary()).isEmpty();
     }
 
@@ -953,7 +951,7 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("비밀값은 요청해도 저장하지 않고 실패가 아닌 결과로 까닭을 알리며 기록 상한에 세지 않는다. 숫자 없는 글과 회원번호는 저장한다")
+    @DisplayName("비밀값은 요청해도 저장하지 않고 실패가 아닌 결과로 까닭을 알린다. 숫자 없는 글과 회원번호는 저장한다")
     void refusesSecretsButKeepsLookalikes() throws Exception {
         askedInThisTurn("내 카드 번호 기억해 둬");
 
@@ -1181,17 +1179,24 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("한 실행에서 셋을 남기면 넷째는 저장하지 않는다")
-    void limitsCapturesPerExecution() throws Exception {
-        for (int i = 0; i < 3; i++) {
-            call(remember("사실 " + i, "본문 " + i, null));
-        }
+    @DisplayName("한 답에서 서로 다른 기억을 네 개 저장한다")
+    void remembersFourTopicsInOneAnswer() throws Exception {
+        askedInThisTurn("내 소개에서 주제별로 기억해 줘");
 
-        JsonNode fourth = call(remember("사실 3", "본문 3", null));
+        assertThat(text(call(remember("음식 취향", "매운 음식을 못 먹는다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("가족", "딸 이름은 김하늘이다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("건강", "허리 치료를 받고 있다", null)))).startsWith(REMEMBERED);
 
-        assertThat(fourth.path("isError").asBoolean()).isTrue();
-        assertThat(text(fourth)).isEqualTo("이번 답에서 이미 3개를 남겼다. 더 남기지 않는다.\n사용자에게 바로 알린다.");
-        assertThat(memoriesOfDad()).hasSize(3);
+        // 다른 테스트 클래스가 남긴 줄과 섞이지 않게 이 실행이 남긴 기록과 그 기억만 센다
+        List<Long> captured = capturesOfDad().stream()
+            .filter(capture -> dadRun.id().equals(capture.executionId()))
+            .map(MemoryCapture::memoryId)
+            .toList();
+        assertThat(captured).hasSize(4).doesNotHaveDuplicates();
+        assertThat(memories.findAllById(captured))
+            .extracting(Memory::title)
+            .containsExactlyInAnyOrder("음식 취향", "가족", "취미", "건강");
     }
 
 

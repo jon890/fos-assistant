@@ -52,7 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class MemoryForgetting {
     /** 대화의 지우기 기록 종류다. */
-    public static final Set<MemoryCaptureKind> KINDS = Set.of(MemoryCaptureKind.FORGOTTEN, MemoryCaptureKind.FORGOTTEN_PART);
+    private static final Set<MemoryCaptureKind> KINDS = Set.of(MemoryCaptureKind.FORGOTTEN, MemoryCaptureKind.FORGOTTEN_PART);
     /** 되돌리기 시간이다. 그 안에도 같은 대화에 메시지를 보내면 끝난다(설계 DECISION6). */
     public static final Duration UNDO_WINDOW = Duration.ofHours(24);
     /** 메시지 뒤 확정이 훑는 기록의 나이다. 더 오래된 기록은 시간 정리가 이미 확정했다. */
