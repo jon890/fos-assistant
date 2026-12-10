@@ -307,6 +307,21 @@ class HermesSourceTest(unittest.TestCase):
             self.trees[path] = _parse(path)
         return self.trees[path]
 
+    def test_read_file_preview_keeps_file_name_and_line_range(self):
+        """read_file 시작 기록이 경로 대신 파일 이름과 줄 범위 표시만 남기는지 기준 버전의 실제 함수로 본다."""
+        file, name, helpers = contract.READ_FILE_PREVIEW
+        wanted = {name, *helpers}
+        nodes = [node for node in self.tree(self.root / file).body
+                 if isinstance(node, ast.FunctionDef) and node.name in wanted]
+        self.assertEqual(wanted, {node.name for node in nodes}, "read_file 미리보기 함수가 옮겨졌다")
+        namespace = {"Path": pathlib.Path}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), file, "exec"), namespace)
+        preview = namespace[name]
+        stored = "/agent/attachments/7/42/12.txt"
+        self.assertEqual("12.txt", preview({"path": stored}, 0))
+        self.assertEqual("12.txt L1-500", preview({"path": stored, "offset": 1, "limit": 500}, 0))
+        self.assertEqual("12.txt L501", preview({"path": stored, "offset": 501, "limit": 1}, 0))
+
     def test_shared_wire_matches_upstream_event_callback(self):
         """공유 사건 표본의 칸을 기준 버전 callback의 실제 출력과 대조한다."""
         source = self.root / "gateway/platforms/api_server_runs.py"

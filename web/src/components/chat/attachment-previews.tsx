@@ -1,13 +1,22 @@
 "use client";
 
 import { LoaderCircle, X } from "lucide-react";
+import { useState } from "react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { attachmentPlaceholder } from "./variants";
 import { DocumentChip } from "./document-chip";
 import {
   isDocumentName,
   type AttachmentItem,
 } from "./composer-attachment-utils";
+import { PASTED_TEXT_FILENAME } from "./composer-text";
 
 /** 입력창 위에 보이는, 아직 보내지 않은 사진 미리보기와 문서 칩이다. 문서는 파일 이름과 형식만 보인다 */
 export function AttachmentPreviews({
@@ -34,16 +43,20 @@ export function AttachmentPreviews({
             </div>
           ) : isDocumentName(item.file.name) ? (
             <div className="relative">
-              <DocumentChip
-                name={item.file.name}
-                testId="attachment-document"
-                className="h-16"
-              />
+              {item.file.name === PASTED_TEXT_FILENAME ? (
+                <PastedTextPreview file={item.file} />
+              ) : (
+                <DocumentChip
+                  name={item.file.name}
+                  testId="attachment-document"
+                  className="h-16"
+                />
+              )}
               {item.status === "uploading" ? (
                 <span
                   data-testid="attachment-uploading"
                   aria-hidden="true"
-                  className="absolute inset-0 flex items-center justify-center bg-background/60"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/60"
                 >
                   <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
                 </span>
@@ -85,5 +98,40 @@ export function AttachmentPreviews({
         </div>
       ))}
     </div>
+  );
+}
+
+function PastedTextPreview({ file }: { file: File }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (open && text === null) {
+          void file.text().then(setText, () => setText("글을 열지 못했어요."));
+        }
+      }}
+    >
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className="rounded-md focus-visible:control-focus"
+        >
+          <DocumentChip
+            name={file.name}
+            testId="attachment-document"
+            className="h-16"
+          />
+        </button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>{file.name}</DialogTitle>
+        <DialogDescription className="sr-only">
+          보내기 전 붙여넣은 글을 확인해요
+        </DialogDescription>
+        <pre className="max-h-[60dvh] overflow-auto text-sm break-words whitespace-pre-wrap">
+          {text ?? "글을 읽고 있어요."}
+        </pre>
+      </DialogContent>
+    </Dialog>
   );
 }

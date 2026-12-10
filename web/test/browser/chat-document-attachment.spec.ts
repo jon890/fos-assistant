@@ -4,6 +4,14 @@ import type { Page } from "../../node_modules/@playwright/test/index.js";
 /** 머리가 맞는 작은 PDF 다. 서버는 확장자로 형식을 정하고 `%PDF-` 머리를 확인한다. */
 const PDF = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n", "ascii");
 
+async function paste(page: Page, text: string) {
+  const input = page.getByRole("textbox", { name: "메시지" });
+  await input.focus();
+  // 브라우저 기본 붙여넣기까지 거쳐 입력값이 남는지 확인한다.
+  await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+  await page.keyboard.press("ControlOrMeta+V");
+}
+
 /** 대화 에이전트의 도구 응답을 정한다. 문서를 읽을 수 있는지는 `shellOrFileEnabled` 로 정한다. */
 async function agentTools(page: Page, shellOrFileEnabled: boolean) {
   await page.route("**/api/agents/*/tools", async (route) => {
@@ -125,4 +133,69 @@ test("메뉴의 「파일」 로 CSV 를 고르면 서버가 받아 형식 칩�
   // 서버가 거절하면 칩 대신 실패 문구가 남는다. 올리기가 끝난 뒤에도 칩이 남아야 받은 것이다
   await expect(chip).toContainText("CSV");
   await expect(page.getByTestId("attachment-notice")).toHaveCount(0);
+});
+
+test("4,000자까지는 입력에 남기고 넘으면 글을 확인하고 지울 수 있는 TXT로 붙인다", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await agentTools(page, true);
+  await page.goto("/new");
+  const input = page.getByRole("textbox", { name: "메시지" });
+  const short = "가".repeat(4_000);
+  await paste(page, short);
+  await expect(input).toHaveValue(short);
+  await expect(page.getByTestId("attachment-document")).toHaveCount(0);
+
+  await input.fill("기존 질문");
+  const long = "나".repeat(4_001) + "\n끝";
+  await paste(page, long);
+  const chip = page.getByRole("button", { name: /붙여넣은 글\.txt/ });
+  await expect(input).toHaveValue("기존 질문");
+  await chip.click();
+  const preview = page.getByRole("dialog", { name: "붙여넣은 글.txt" });
+  await expect(preview).toContainText(long);
+  await preview.getByRole("button", { name: "닫기" }).click();
+  await page.getByRole("button", { name: "파일 지우기" }).click();
+  await expect(chip).toHaveCount(0);
+});
+
+test("붙여넣은 글 첨부만 보내도 대화에 파일과 비서의 답이 남는다", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await agentTools(page, true);
+  await page.goto("/new");
+  const long = "기억할 글\n".repeat(2_000);
+  await paste(page, long);
+  await expect(page.getByTestId("attachment-document")).toContainText("붙여넣은 글.txt");
+  await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue("");
+  await page.getByRole("button", { name: "보내기" }).click();
+  const sent = page.getByTestId("message-document");
+  await expect(sent).toContainText("붙여넣은 글.txt");
+  await expect(page.getByTestId("assistant-message")).toBeVisible();
+  const download = await page.request.get((await sent.getAttribute("href"))!);
+  expect(await download.text()).toBe(long);
+});
+
+test("문서를 읽지 못하면 붙여넣은 글을 그대로 두고 8,000자까지 보내도록 안내한다", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await agentTools(page, false);
+  await page.goto("/new");
+  await page.getByRole("button", { name: "사진 첨부" }).click();
+  await expect(page.getByTestId("attach-document")).toHaveAttribute("data-disabled", "");
+  await page.keyboard.press("Escape");
+  const input = page.getByRole("textbox", { name: "메시지" });
+  await paste(page, "가".repeat(4_001));
+  await expect(input).toHaveValue("가".repeat(4_001));
+  await expect(page.getByText("3,999자 더 쓸 수 있어요")).toBeVisible();
+  await expect(page.getByTestId("attachment-document")).toHaveCount(0);
+  await input.fill("가".repeat(8_001));
+  await expect(page.getByText("메시지는 8,000자까지 보낼 수 있어요.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "보내기" })).toBeDisabled();
 });

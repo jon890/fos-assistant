@@ -3492,6 +3492,21 @@ components:
           maxLength: 100
     SendMessageRequest:
       type: object
+      description: 본문과 첨부 중 하나는 있어야 한다. 첨부만 보내면 서버가 기본 질문을 넣는다.
+      anyOf:
+      - required: [text]
+        properties:
+          text:
+            type: string
+            pattern: '\S'
+      - required: [attachmentIds]
+        properties:
+          attachmentIds:
+            type: array
+            items:
+              type: integer
+              format: int64
+            minItems: 1
       properties:
         conversationId:
           type: string
@@ -3500,6 +3515,7 @@ components:
           type: string
           maxLength: 8000
           minLength: 0
+          description: 본문은 UTF-16 코드 단위로 8,000자까지 받는다. 첨부가 있으면 생략하거나 빈 문자열을 보낼 수 있다.
         agentCode:
           type: string
         attachmentIds:
@@ -3519,8 +3535,6 @@ components:
           description: 사용자가 계획 카드에서 고르던 조건. 실행 입력에만 넣는다
           items:
             $ref: "#/components/schemas/PlanChoice"
-      required:
-      - text
     SendMessageResponse:
       type: object
       required: [conversationId, executionId, assistantText]
