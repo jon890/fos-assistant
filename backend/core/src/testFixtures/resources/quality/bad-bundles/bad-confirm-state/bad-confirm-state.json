@@ -1,0 +1,1 @@
+{"id":"bad-confirm-state","title":"t","questions":[{"id":"a","tag":"x","turns":[{"text":"x","actions":[{"type":"follow-up-confirm","press":"done"}]}],"expect":{"followUpConfirm":"FINISHED"}}]}

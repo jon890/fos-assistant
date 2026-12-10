@@ -2,10 +2,9 @@ package com.bifos.assistant.followup.presentation;
 
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.RoomFollowUps;
-import com.bifos.assistant.followup.presentation.FollowUpDtos.FollowUpConfirmView;
-import com.bifos.assistant.followup.presentation.FollowUpDtos.FollowUpView;
-import com.bifos.assistant.followup.presentation.FollowUpDtos.RoomFollowUpView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.chat.RoomFollowUpView;
+import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +28,7 @@ public class ConversationFollowUpController {
     @GetMapping("/api/v1/chat/conversations/{conversationId}/follow-ups")
     public List<RoomFollowUpView> list(@PathVariable UUID conversationId) {
         return followUps.list(currentUser.require(), conversationId).stream()
-            .map(row -> new RoomFollowUpView(FollowUpView.from(row.followUp()), row.answerExecutionId()))
+            .map(row -> new RoomFollowUpView(FollowUpDtos.from(row.followUp()), row.answerExecutionId()))
             .toList();
     }
 
@@ -37,6 +36,6 @@ public class ConversationFollowUpController {
     /** 그 대화의 할 일 끝내기 확인 카드다. 대화의 목적은 가리지 않는다. 설계는 {@code docs/features/proactive/follow-up-confirm-card/design.md} 의 「API」 다. */
     @GetMapping("/api/v1/chat/conversations/{conversationId}/follow-up-confirms")
     public List<FollowUpConfirmView> confirms(@PathVariable UUID conversationId) {
-        return confirmCards.list(currentUser.require(), conversationId).stream().map(FollowUpConfirmView::from).toList();
+        return confirmCards.list(currentUser.require(), conversationId).stream().map(FollowUpDtos::from).toList();
     }
 }

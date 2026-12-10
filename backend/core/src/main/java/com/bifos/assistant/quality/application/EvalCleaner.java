@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.quality.application.dto.DeployCheckItems;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
@@ -16,6 +17,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
@@ -89,6 +91,22 @@ class EvalCleaner {
         all &= deployCheckCleaner.forgetCaptured(evaluation, conversationId);
         all &= deleteFollowUps(evaluation, conversationId);
         all &= deleteVaultItems(evaluation, conversationId);
+        return all;
+    }
+
+
+    /**
+     * 문항이 대화 밖에 만든 것({@link ItemResult#made()})을 종류마다 되돌린다. 판정 직후와 다시 비우기가 부른다. 이미 되돌린 것은 끝난 것으로 본다. 종류마다
+     * 되돌리는 길은 그 종류를 만드는 동작과 함께 더한다(docs/features/admin/eval-screen-actions/design.md 의 「비우기」).
+     *
+     * @return 모두 되돌렸으면 참. 모르는 종류가 있으면 거짓이라, 그 줄은 비우기 끝남을 적지 않고 그 종류를 아는 버전이 다시 비운다
+     */
+    boolean cleanMade(CurrentUser evaluation, List<MadeThing> made) {
+        boolean all = true;
+        for (MadeThing thing : made) {
+            log.warn("평가 문항이 만든 것의 종류를 몰라 되돌리지 못했다 userId={} kind={}", evaluation.id(), thing.kind());
+            all = false;
+        }
         return all;
     }
 
@@ -225,6 +243,7 @@ class EvalCleaner {
                     for (Long conversationId : item.conversationIds()) {
                         all &= cleanQuestion(user, conversationId, item.startedAt(), ended);
                     }
+                    all &= cleanMade(user, item.made());
                     for (Long setupId : item.setupConversationIds()) {
                         // 앞 대화는 판정에 쓰지 않아 보관하지 않는다. 지우지 못했으면 비우기 끝남을 적지 않아 다음에 다시 지운다
                         all &= deployCheckCleaner.dropConversation(user, setupId);

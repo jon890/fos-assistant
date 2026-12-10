@@ -561,10 +561,12 @@ project(":core") {
         "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",
+        "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState",
     )
     contractModels("common", selectedModels = commonModels)
     val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")
     contractModels("connectors", commonModels = commonModels, requestOnly = requestOnly)
+    contractModels("chat", selectedModels = setOf("RoomFollowUpView"), commonModels = commonModels)
     contractModels("memory")
     exportTestClasses()
 }
