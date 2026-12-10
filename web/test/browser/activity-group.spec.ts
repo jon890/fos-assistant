@@ -90,3 +90,50 @@ test("같은 페이지 읽기가 이어지면 횟수가 오르고 답의 첫 글
     for (; paused > 0; paused -= 1) await hermes.releaseLongActivity();
   }
 });
+
+test("중간 안내가 첫 글을 지운 뒤 다시 펼치면 다음 글에서 작업 과정이 접히지 않는다", async ({
+  page,
+  hermes,
+}) => {
+  const input = "작업 과정 재접힘 검사";
+  const notice = "안내를 먼저 볼게요";
+  const answer = "이어서 온 답이에요";
+  await script(input, [
+    { event: "tool.started", tool: "web_extract", preview: "https://example.com/a" },
+    { event: SCRIPT_PAUSE_EVENT },
+    { event: "message.delta", delta: notice },
+    { event: "message.interim", text: notice, already_streamed: true },
+    { event: SCRIPT_PAUSE_EVENT },
+    { event: "message.delta", delta: answer },
+    { event: SCRIPT_PAUSE_EVENT },
+    { event: "tool.completed", tool: "web_extract", duration: 0.2, error: false },
+  ]);
+  let paused = 3;
+  try {
+    await send(page, input);
+    const live = page.locator('[data-testid="activity-block"][data-mode="live"]');
+    const toggle = live.getByTestId("activity-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await hermes.releaseLongActivity();
+    paused -= 1;
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("assistant-body").filter({ hasText: notice })).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await hermes.releaseLongActivity();
+    paused -= 1;
+    await expect(page.getByTestId("assistant-body")).toContainText(answer);
+    await expect(page.getByTestId("assistant-body")).not.toContainText(notice);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(live).toHaveAttribute("data-mode", "live");
+
+    await hermes.releaseLongActivity();
+    paused -= 1;
+  } finally {
+    for (; paused > 0; paused -= 1) await hermes.releaseLongActivity();
+  }
+});

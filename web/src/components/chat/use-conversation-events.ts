@@ -11,6 +11,7 @@ import { readEventStream } from "@/lib/stream";
 import { fetchRunningTurn } from "@/lib/chat-api";
 import type { ChatEvent } from "@/lib/chat-event";
 import {
+  newTurnStreamState,
   TurnStreamState,
   TurnStreamCallbacks,
   RunningTurn,
@@ -131,13 +132,16 @@ export function useConversationEvents({
             ),
         );
     } else if (event.type === "delta" && event.text) {
-      // 답의 첫 조각이 오면 작업 과정을 한 번 접는다. 사람이 다시 펼치면 다음 조각은 접지 않는다.
-      if (state.textState.text === event.text) {
+      // 답 글의 첫 조각에서 한 번만 접는다. 중간 안내가 본문을 비워도 다시 접지 않는다.
+      if (!state.activityAutoCollapsed) {
+        state.activityAutoCollapsed = true;
         setLiveExpanded(false);
         liveExpandedRef.current = false;
       }
       callbacks.onDelta?.(event.text);
     } else if (event.type === "reset") {
+      // 답 글을 다시 시작하면 다음 첫 조각에서 한 번 더 접는다.
+      state.activityAutoCollapsed = false;
       callbacks.onReset?.();
       setActivity((previous) => previous && applyChatEvent(previous, event));
     } else if (event.type === "interim") {
@@ -306,7 +310,7 @@ export function useConversationEvents({
     if (event.type === "started") {
       const pendingId = `assistant-auto-${Date.now()}`;
       autoTurn.current = {
-        state: { started: false, done: false, reportedError: false },
+        state: newTurnStreamState(),
         pendingId,
         answer: createPendingAnswer(
           setTurns,
