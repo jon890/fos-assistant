@@ -18,7 +18,23 @@ public enum ServiceOperation {
     /** 서비스의 이름표와 가진 동작, Chromium 이 답하는지를 묻는다. */
     READY("ready", "GET", true),
     /** 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. */
-    STARTUP_TRIM("startup.trim", "POST", true);
+    STARTUP_TRIM("startup.trim", "POST", true),
+    /** 지금 화면과 살아 있는 창을 묻는다. */
+    SCREEN_TABS("screen.tabs", "POST", true),
+    /** 지금 화면의 보이는 글과 요소를 읽는다. */
+    SCREEN_READ("screen.read", "POST", true),
+    /** 지금 화면을 찍는다. */
+    SCREEN_SCREENSHOT("screen.screenshot", "POST", true),
+    /** 임시 탭에서 문서 한 건의 첫 응답을 받는다. */
+    DOCUMENT_READ("document.read", "POST", true),
+    /** 딸린 창을 상한에 맞추거나 지금 화면만 남긴다. */
+    SCREEN_TRIM("screen.trim", "POST", false),
+    /** 지금 화면을 돌려주고 없으면 빈 화면을 만든다. */
+    SCREEN_ENSURE("screen.ensure", "POST", false),
+    /** 렌더러가 죽은 탭을 정리한다. */
+    SCREEN_RECOVER("screen.recover", "POST", false),
+    /** 로그인 끝 확인이 쓸 임시 탭을 연다. */
+    SCREEN_TEMPORARY_OPEN("screen.temporary.open", "POST", false);
 
 
     private final String operationName;
