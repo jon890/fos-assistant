@@ -563,7 +563,11 @@ class McpMemoryRememberToolTest {
     void pastedAttachmentReadIsUserText() throws Exception {
         String pasted = sentTextAttachment("붙여넣은 글.txt");
         String ordinary = sentTextAttachment("메모.txt");
-        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pasted);
+        // Hermes 는 read_file 기록에 경로 대신 파일 이름만 남기고, 줄 범위를 주면 뒤에 범위를 붙인다(agent/display.py 의 _preview_read_file)
+        String pastedName = pasted.substring(pasted.lastIndexOf('/') + 1);
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pastedName);
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pastedName + " L1-500");
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pastedName + " L501");
         toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "terminal", "cat -- " + pasted);
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "홍길동이야")))).startsWith(REMEMBERED);
@@ -571,6 +575,19 @@ class McpMemoryRememberToolTest {
         assertThat(onlyCapture().externalRead()).isFalse();
 
         toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "terminal", "cat " + pasted + " " + ordinary);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith(REMEMBERED);
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
+    @DisplayName("붙여넣기 파일이 아닌 첨부를 read_file 로 읽으면 바깥 글 표시가 붙는다")
+    void otherAttachmentReadIsExternal() throws Exception {
+        sentTextAttachment("붙여넣은 글.txt");
+        String ordinary = sentTextAttachment("메모.txt");
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file",
+            ordinary.substring(ordinary.lastIndexOf('/') + 1) + " L1-500");
+
         assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith(REMEMBERED);
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
