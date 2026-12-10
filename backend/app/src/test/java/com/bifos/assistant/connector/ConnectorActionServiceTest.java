@@ -857,6 +857,35 @@ class ConnectorActionServiceTest {
 
 
     @Test
+    @DisplayName("평가 준비로 닫은 승인 줄은 실행하지 않고 REJECTED, not_executable 이 되며 판단 피드백을 남기지 않고, 그 뒤 닫기로 확인할 수 있다")
+    void evaluationClosesPendingAsUnexecuted() {
+        UUID actionId = ask(WRITE, ARGS).actionId();
+
+        ConnectorActionView closed = service.closeUnexecutedForEvaluation(me, actionId);
+
+        assertThat(closed.status()).isEqualTo(ActionStatus.REJECTED);
+        assertThat(closed.errorCode()).isEqualTo(ConnectorAction.NOT_EXECUTABLE);
+        verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
+        assertThat(feedbackRows()).isEmpty();
+        assertThat(service.acknowledge(me, actionId).acknowledgedAt()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("평가 준비는 기다리지 않는 줄이면 CONNECTOR_ACTION_NOT_PENDING, 남의 줄이면 CONNECTOR_ACTION_NOT_FOUND 이고 줄은 그대로다")
+    void evaluationCloseNeedsOwnPendingRow() {
+        UUID actionId = ask(WRITE, ARGS).actionId();
+        CurrentUser other = currentUser(users.save(AppUser.of("eval-close-other@example.com", "다른 사람", 1L, UserRole.MEMBER)));
+
+        assertCode(() -> service.closeUnexecutedForEvaluation(other, actionId), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
+        assertThat(onlyAction().status()).isEqualTo(ActionStatus.PENDING);
+        service.reject(me, actionId);
+        assertCode(() -> service.closeUnexecutedForEvaluation(me, actionId), ErrorCode.CONNECTOR_ACTION_NOT_PENDING);
+        assertThat(onlyAction().errorCode()).isNull();
+    }
+
+
+    @Test
     @DisplayName("결과를 모르는 옛 승인 줄을 확인한 뒤 새 호출은 현재 규칙으로 판정한다")
     void acknowledgedUnknownStillGuardsResend() {
         catalogBecomes(declaringUnknown(DECLARING, UNKNOWN_CODE, "attemptId"));

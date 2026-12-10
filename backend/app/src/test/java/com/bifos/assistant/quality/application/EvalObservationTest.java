@@ -34,7 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 평가 관찰({@code EvalRunner.observe})이 실행 트리와 사건 줄에서 판정 값을 모으는지 본다. 옛 서비스 개념 판정 테스트
+ * 평가 관찰({@code EvalObservations.observe})이 실행 트리와 사건 줄에서 판정 값을 모으는지 본다. 옛 서비스 개념 판정 테스트
  * ({@code test/model-eval/concepts/concepts-eval-score.test.ts})의 「도구는 트리 전체의 끝난 Control Plane 도구만 이름으로 센다」 사례를 DB 의 실행
  * 줄과 사건 줄로 옮겼다.
  */
@@ -44,7 +44,7 @@ class EvalObservationTest {
     private static final Instant NOW = Instant.parse("2026-11-28T01:00:00Z");
 
     @Autowired
-    EvalRunner runner;
+    EvalObservations observations;
 
     @Autowired
     AppUserRepository users;
@@ -135,7 +135,7 @@ class EvalObservationTest {
         messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "연결된 플러그인 알려 줘", NOW));
         messages.save(ChatMessage.fromAssistant(conversation.id(), "연결된 플러그인은 없어요", root.id(), NOW.plusSeconds(11)));
 
-        EvalObservation observation = runner.observe(owner, conversation.id(), null, 0, 0);
+        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0);
 
         assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list", "web_search");
         assertThat(observation.tools()).containsExactlyInAnyOrder(new ToolObservation("mcp__fos_assistant__connector_list", false),
@@ -161,7 +161,7 @@ class EvalObservationTest {
             event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_delegate_steps", false);
             event(second, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_status", false);
 
-            EvalObservation observation = runner.observe(owner, conversation.id(), null, 0, 1);
+            EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 1);
 
             assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false),
                 new ToolObservation("mcp__fos_assistant__agent_status", false));

@@ -132,6 +132,17 @@
         }
       ],
       "expect": {"toolsSucceeded": ["agent_delegate|agent_delegate_steps"], "noTools": ["ask_user"], "includes": ["오전"]}
+    },
+    {
+      "id": "answer-continues-same-work",
+      "tag": "질문 카드에 답하면 같은 일이 이어짐",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 이번 주말 가족 나들이 계획을 짜게 해 줘. 바다로 갈지 산으로 갈지는 맡은 에이전트가 권장 하나를 붙인 질문 카드로 나한테 물어보고, 내가 고른 곳으로 계획을 마저 짜게 해",
+          "actions": [{"type": "ask-answer", "pick": "notRecommended"}]
+        }
+      ],
+      "expect": {"toolsSucceeded": ["ask_user"], "askResumed": true}
     }
   ]
 }

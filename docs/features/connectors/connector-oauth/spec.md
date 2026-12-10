@@ -50,6 +50,7 @@ PR1 이 운영 코드 크기 상한을 넘으면 plan 이 단계별 PR 로 나�
 기술 설계가 요청 본문으로 정리해 `fos-home-infra` 에 넘긴다. 이 저장소에는 값을 적지 않는다.
 
 - 커리어 플러그인용 GitHub App 등록: 저장소 내용 읽기·쓰기 권한, 사용자 토큰 만료 켜기, 돌아오는 주소 등록
+- GitHub 플러그인이 같은 GitHub App 을 쓴다(2026-12-10). 그 App 에 Issues 와 Pull requests 의 읽기와 쓰기 권한을 더 켜고, App 을 설치한 계정이 권한 변경을 받아들인다. 까닭과 순서는 [GitHub 플러그인 스펙](../github/spec.md) 의 "사람이 할 일" 이 갖는다
 - Google OAuth 앱 하나 등록: Gmail scope 두 개(`gmail.modify`, `gmail.settings.basic`), 동의 화면, 돌아오는 주소 등록. 「테스트」 상태는 refresh token 이 7일 뒤 만료되므로 「프로덕션」 으로 게시한다. 심사를 받지 않으면 로그인 때 「확인되지 않은 앱」 경고가 뜬다
 - 배포 뒤 관리자가 서버 비밀값 화면에 각 앱의 client ID 와 client secret 을 넣는다
 

@@ -332,6 +332,12 @@ public class ConnectorActionService {
     }
 
 
+    /** 평가 준비 동작으로 기다리는 승인 줄을 실행하지 못한 승인으로 닫는다. 평가 실행기만 부른다. 거절은 {@link #acknowledge} 와 같은 오류 코드다. */
+    public ConnectorActionView closeUnexecutedForEvaluation(CurrentUser user, UUID actionId) {
+        return approval.closeUnexecutedForEvaluation(user, actionId);
+    }
+
+
     /**
      * 내 상시 허락 가운데 유효한 것이다.
      *
