@@ -154,7 +154,7 @@ contracts/
 - 진입 파일 `info.version` 은 1.0.0 에서 시작한다. `info.description` 맨 위에 `X.Y.Z 은 …` 기록 줄을 새것이 위로 쌓는다.
 - PR 은 `contracts/changes/<이름>.<등급>.md` 를 더한다. 이름은 브랜치 이름에서 `jon890/` 을 뺀 슬러그다. 본문은 기록 줄 문장이다.
 - `test/repo/doc-files.test.ts` 는 `docs/` 밖의 Markdown 을 정해진 자리만 허용한다. PR1 이 `OUTSIDE_DOCS` 에 `^contracts/changes/[a-z0-9._-]+\.(major|minor|patch)\.md$` 를 더하고, 까닭(계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다)을 주석으로 남긴다. 맞는 이름과 틀린 이름(등급 없음, 하위 폴더)의 테스트도 함께 더한다. `contracts/README.md` 는 이미 README 규칙이 허용한다.
-- `scripts/contracts/changes.ts check --base <SHA> --head <SHA>` 가 아래를 본다. CI 의 `unit` 잡에서 PR 이벤트일 때만 돌고, base 는 이벤트의 `pull_request.base.sha` 로 고정한다(지금 `unit` 잡이 마이그레이션 버전 검사의 기준을 고르는 방식과 같다). `unit` 은 필수 검사 이름이고 의존성 없이 도는 잡이다. 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
+- `scripts/contracts/changes.ts check --base <SHA> --head <SHA>` 가 아래를 본다. CI 의 `unit` 잡에서 PR 이벤트일 때만 돌고, base 는 체크아웃한 merge 커밋의 첫째 부모(`HEAD^1`, CI 가 합친 main)로 고정한다. 이벤트의 `pull_request.base.sha` 는 그 뒤 main 에 들어온 커밋을 빠뜨려 그 변경을 이 PR 의 변경으로 잡을 수 있어 쓰지 않는다(2026-12-10 개정, 마이그레이션과 플러그인 버전 검사도 같은 기준을 쓴다). `unit` 은 필수 검사 이름이고 의존성 없이 도는 잡이다. 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
 - 일반 PR 은 아래를 지킨다.
   - `contracts/control-plane/` 을 바꿨으면 새 조각이 있다. 새 조각이 있으면 계약을 바꿨다.
   - 조각은 더하기만 한다. base 에 있던 조각을 지우거나 고치면 실패다.
@@ -164,7 +164,7 @@ contracts/
   - 진입 파일 `info.description` 은 `description: |` 자리를 유지한다. 이 줄이 아니면 `apply` 가 기록 줄을 넣지 못하므로 실패다.
 - 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다. 예외로 같은 봇이 `plugin-version` 브랜치로 연 플러그인 버전 PR 은 일반 PR 규칙으로 본다(2026-12-09 개정, [`connectors/README.md`](../../../../connectors/README.md) 의 "버전과 바뀐 점"). CI 의 `unit` 잡은 작성자 로그인을 저장소 변수 `CONTRACT_BOT_LOGIN` 과 비교한다. 변수가 비어 있으면 그 브랜치는 통과하지 못한다.
   - 같은 base 에서 `apply` 를 다시 돌린 결과와 PR 의 전체 변경이 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
-  - CI 는 `pull_request` 이벤트가 checkout 하는 GitHub 임시 머지 결과에서 돌고, 기대 결과는 같은 이벤트의 `pull_request.base.sha` 에서 `apply` 를 돌려 만든다. 그 사이 main 에 새 조각이 들어와 기대 결과가 달라지면 실패한다. main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
+  - CI 는 `pull_request` 이벤트가 checkout 하는 GitHub 임시 머지 결과에서 돌고, 기대 결과는 그 머지 결과의 첫째 부모(`HEAD^1`)에서 `apply` 를 돌려 만든다. 그 사이 main 에 새 조각이 들어와 기대 결과가 달라지면 실패한다. main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
   - 버전 PR 의 CI 가 통과한 뒤 다른 계약 PR 이 머지되면, 봇이 브랜치를 다시 만들기 전에 머지 큐가 이전 CI 결과로 버전 PR 을 머지할 수 있다. 이것을 막으려고 `scripts/pr/merge-ready.mjs` 의 `sharedGroups` 에 `contracts: "^contracts/"` 묶음을 더한다(PR2). PR 과 main 이 둘 다 `contracts/` 를 바꿨으면 이전 CI 결과를 믿지 않고 다시 합쳐 검사하게 된다. 코디네이터 쪽 설정 파일이 기본값을 덮어쓰면 그 파일에도 같은 줄을 더하도록 PR2 본문에 적는다.
   - `scripts/pr/merge-ready.mjs` 의 테스트에 이 경우(버전 PR 은 진입 파일과 조각을, main 은 영역 파일과 새 조각을 바꿈)를 더해 다시 검사할 사유가 나오는지 확인한다.
   - 실제 머지 큐(orch)는 저장소 스크립트의 기본값이 아니라 코디네이터 설정 `queue.shared_groups` 를 읽어 판정한다. 그래서 스크립트 테스트만으로는 실제 큐가 이전 CI 로 머지하는 것을 막지 못한다. **PR2 를 머지하기 전에** 코디네이터가 큐 설정에 같은 `contracts` 묶음을 넣고, 위 경우를 실제 큐 판정에 넣어 최신화가 필요하다고 나오는지 확인한다. worker 는 큐 설정을 고치지 않으므로 이것은 "사람 할 일" 에 둔다. 설정은 반영됐다(2026-12-04). PR2 는 큐 판정 확인만 남는다.

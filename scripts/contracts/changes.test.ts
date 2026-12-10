@@ -296,3 +296,64 @@ test("apply 명령이 작업 트리의 조각을 버전으로 바꾸고 지운�
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+/**
+ * PR CI 의 체크아웃을 흉내 낸다. PR 브랜치는 낡은 base(이벤트의 base.sha)에서 갈라졌고,
+ * 그 뒤 main 에 계약 버전 PR 이 들어왔다. CI 는 그 main 과 브랜치를 합친 merge 커밋(첫째 부모가 main)을 받는다.
+ */
+function repoWithStaleBaseMerge(): string {
+  const root = mkdtempSync(join(tmpdir(), "contract-stale-base-"));
+  gitIn(root, ["init", "-q", "-b", "main"]);
+  mkdirSync(join(root, "contracts/control-plane"), { recursive: true });
+  writeFileSync(join(root, ENTRY_FILE), ENTRY);
+  writeFileSync(join(root, "README.md"), "# 저장소\n");
+  gitIn(root, ["add", "."]);
+  gitIn(root, ["commit", "-q", "-m", "첫 계약"]);
+  gitIn(root, ["branch", "stale-base"]);
+  gitIn(root, ["checkout", "-q", "-b", "feature"]);
+  writeFileSync(join(root, "README.md"), "# 저장소\n\n설명을 고쳤다.\n");
+  gitIn(root, ["commit", "-q", "-am", "계약 밖 변경"]);
+  gitIn(root, ["checkout", "-q", "main"]);
+  writeFileSync(
+    join(root, ENTRY_FILE),
+    ENTRY.replace("version: 1.0.0", "version: 1.1.0").replace("  description: |\n", "  description: |\n    1.1.0 은 경로를 더했다.\n"),
+  );
+  gitIn(root, ["commit", "-q", "-am", "계약 버전 PR"]);
+  gitIn(root, ["merge", "-q", "--no-ff", "feature", "-m", "merge"]);
+  return root;
+}
+
+function runCheckCli(root: string, base: string): { code: number; output: string } {
+  try {
+    const output = execFileSync(process.execPath, [join(import.meta.dirname, "changes.ts"), "check", "--base", base, "--head", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { code: 0, output };
+  } catch (error) {
+    const failed = error as { status: number; stdout: string; stderr: string };
+    return { code: failed.status, output: failed.stdout + failed.stderr };
+  }
+}
+
+test("낡은 base 로 비교하면 그 뒤 main 에 들어온 계약 버전 PR 의 변경을 이 PR 의 변경으로 잘못 잡는다(재현)", () => {
+  const root = repoWithStaleBaseMerge();
+  try {
+    const result = runCheckCli(root, "stale-base");
+    assert.equal(result.code, 1);
+    assert.match(result.output, /info\.version 은 버전 PR 만 바꾼다/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("CI 가 합친 main(merge 커밋의 첫째 부모)과 비교하면 계약을 고치지 않은 PR 은 통과한다", () => {
+  const root = repoWithStaleBaseMerge();
+  try {
+    const result = runCheckCli(root, "HEAD^1");
+    assert.equal(result.code, 0, result.output);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
