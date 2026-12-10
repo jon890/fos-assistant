@@ -12,7 +12,7 @@ public enum SaveOutcome {
     REPLACED("saved"),
     /** 설정 값이 꺼졌거나 데이터 key 를 쓸 수 없어 저장하지 않았다. */
     UNAVAILABLE("save_unavailable"),
-    /** 로그인을 막는 사이트라 저장하지 않았다. */
+    /** 로그인 호스트가 그 사이트의 것이 아니거나 공개 웹 주소가 아니라 저장하지 않았다. */
     BLOCKED(null),
     /** 그 사이트의 스위치가 꺼져 있어 저장하지 않았다. */
     DISABLED(null),

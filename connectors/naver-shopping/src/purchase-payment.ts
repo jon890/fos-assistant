@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { verifyApproval, type Authority } from "./approval.ts";
 import { ToolError } from "./errors.ts";
+import { confirmPaidOrder, type OrderCheckDeps } from "./order-check.ts";
 import { clickApprovedPayment } from "./payment-click.ts";
 import { isOrderSheet } from "./fill-sheet.ts";
 import { ORDER_SHEET } from "./fields.ts";
@@ -57,6 +58,9 @@ const purchaseRead = z.discriminatedUnion("stage", [
     tab: token,
     document: token,
     checkoutRef: token,
+    product: text,
+    chargeKrw: amount,
+    sinceMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   }),
 ]);
 
@@ -214,6 +218,7 @@ export async function preparePurchase(
   env: Env,
   input: unknown,
   layout?: PaymentLayout,
+  orders?: OrderCheckDeps,
 ) {
   const request = purchaseRead.parse(input);
   const cdp = browserUrl(env);
@@ -241,16 +246,11 @@ export async function preparePurchase(
       throw error;
     }
   }
+  // 인증 뒤 주문 확인은 주문서 탭이 아니라 결제 내역을 새 탭에서 읽는다. 결제 뒤 화면은 실측하지 못했고, 결제 내역은 운영에서 읽고 있다
+  if (request.stage === "CONFIRM")
+    return confirmPaidOrder(env, request, orders);
   const deadline = Date.now() + 10_000;
   const tabs = await listTabs(cdp, remaining(deadline)());
-  if (request.stage === "CONFIRM") {
-    const tab = tabs.find((item) => item.id === request.tab);
-    if (!layout || !tab) return { status: "UNKNOWN" };
-    const result = await withTab(cdp, tab, deadline, (page) =>
-      layout.result(page, request.document, request.checkoutRef),
-    );
-    return result.status === "CONFIRMED" ? result : { status: "UNKNOWN" };
-  }
   const own = tabs.find((item) => item.id === request.productTab);
   if (!own) return { status: "HANDOFF" };
   const children = tabs.filter(

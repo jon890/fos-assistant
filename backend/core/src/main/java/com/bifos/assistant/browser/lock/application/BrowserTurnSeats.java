@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.lock.application;
 
 import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserSeatCause;
+import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -70,6 +71,16 @@ public class BrowserTurnSeats {
             }
             return null;
         });
+    }
+
+
+    /**
+     * 그 열쇠를 막은 붙잡힌 자리다. 다른 일이 승인이나 질문, 넘기기 카드의 확인을 기다리며 화면을 붙잡았을 때만 있다. 줄을 바꾸지 않으므로 카드 응답을
+     * 만들 때 읽는다(browser-single-screen 설계 「붙잡힌 동안의 기다림」 의 링크).
+     */
+    public Optional<BrowserHeldBy> heldBy(Long userId, String key) {
+        boolean human = turns.humanNow(userId);
+        return turns.read(userId, Optional.empty(), line -> line.heldBy(key, human));
     }
 
 

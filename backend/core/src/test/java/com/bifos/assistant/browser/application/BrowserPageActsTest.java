@@ -9,7 +9,6 @@ import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -121,7 +120,7 @@ class BrowserPageActsTest {
         };
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
-            keptTabs, owners, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users), new BrowserLoginHold(),
+            keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(cdp, cdp), mock(UserBrowserRevival.class));
         acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs, workLogResults);
         when(workLogs.record(any())).thenAnswer(call -> {
@@ -183,21 +182,16 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("관리자가 더한 사이트면 실행 전에 막고, 단계 사이에 그 사이트로 가면 남은 단계를 멈춘다")
-    void refusesGroupBlockedSiteBeforeAndBetweenSteps() {
-        when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"booking.example.com\"]}"));
-        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false).status())
-            .isEqualTo(PageActStatus.BLOCKED_SITE);
-        assertThat(cdp.attached).isEmpty();
+    @DisplayName("단계 사이에 내부 주소로 이동하면 남은 단계를 멈춘다")
+    void stopsWhenPageMovesToInternalAddressBetweenSteps() {
 
-        when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"pay.example\"]}"));
         cdp.onSend = () -> {
             FakeCdp.Sent last = cdp.sent.getLast();
             if ("Runtime.evaluate".equals(last.method())) {
                 boolean command = String.valueOf(last.params().get("expression")).contains("\"op\":");
-                // 첫 단계를 한 뒤 페이지가 관리자가 막은 사이트로 간다
+                // 첫 단계가 끝난 뒤 내부 주소로 이동한다
                 cdp.responses.put("Runtime.evaluate", command ? OK
-                    : cdp.sent("Runtime.evaluate").size() > 1 ? read(ELEMENTS).replace(URL, "https://www.pay.example/") : readValue);
+                    : cdp.sent("Runtime.evaluate").size() > 1 ? read(ELEMENTS).replace(URL, "https://office.internal/") : readValue);
             }
         };
         PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
@@ -382,17 +376,16 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("사람이 쥐고 있으면 붙지 않고, 목록에 없는 탭과 막는 사이트에는 붙지 않는다")
-    void refusesHeldUnknownAndBlocked() {
-        when(groupSettings.read(1L, BrowserSiteBlocks.KEY)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"kbstar.com\"]}"));
+    @DisplayName("사람이 쥐고 있으면 붙지 않고, 목록에 없는 탭과 내부 주소에는 붙지 않는다")
+    void refusesHeldUnknownAndInternal() {
         when(owners.human(OWNER)).thenReturn(true);
         assertThatThrownBy(() -> acts.act(OWNER, "T1", "s", List.of(PageStep.click("e2")), false, LOG))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         when(owners.human(OWNER)).thenReturn(false);
 
         assertThat(acts.act(OWNER, "NOPE", "s", List.of(PageStep.click("e2")), false, LOG).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
-        cdp.pages.add(new CdpTarget("BANK", "은행", "https://obank.kbstar.com/"));
-        assertThat(acts.act(OWNER, "BANK", "s", List.of(PageStep.click("e2")), false, LOG).status()).isEqualTo(PageActStatus.BLOCKED_SITE);
+        cdp.pages.add(new CdpTarget("INNER", "사내", "https://office.internal/"));
+        assertThat(acts.act(OWNER, "INNER", "s", List.of(PageStep.click("e2")), false, LOG).status()).isEqualTo(PageActStatus.NON_PUBLIC_ADDRESS);
         assertThat(cdp.attached).isEmpty();
     }
 
@@ -457,13 +450,12 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 막는 사이트로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
+    @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 내부 주소로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
     void refusesWriteClicks() {
-        when(groupSettings.read(1L, BrowserSiteBlocks.KEY)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"kbstar.com\"]}"));
         readValue = read("""
             [{"ref":"e1","kind":"button","label":"다음"},
             {"ref":"e2","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true},
-            {"ref":"e3","kind":"link","label":"은행","href":"https://obank.kbstar.com/","free_click":true},
+            {"ref":"e3","kind":"link","label":"사내","href":"https://office.internal/","free_click":true},
             {"ref":"e4","kind":"input","label":"동의","toggle":true,"checked":false,"free_click":true}]""");
 
         assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);

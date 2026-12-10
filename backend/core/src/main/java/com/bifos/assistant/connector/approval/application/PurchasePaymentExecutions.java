@@ -82,6 +82,7 @@ public class PurchasePaymentExecutions {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ConnectorApprovalBrowser browsers;
+    private final PurchaseOrderScreens screens;
 
 
     /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
@@ -202,17 +203,28 @@ public class PurchasePaymentExecutions {
     }
 
 
+    /** 인증 뒤 확인에 쓰는 값이다. 결제 권한을 쓴 시각(없으면 승인한 시각)보다 앞선 주문은 이 결제의 주문이 아니다. */
+    private record Paid(PurchasePaymentEvidence evidence, Long originExecutionId, Long productOfferId, Instant consumedAt) {
+    }
+
+
     private void confirm(Long userId, UUID actionId, boolean read) {
         var tx = new TransactionTemplate(transactionManager);
-        var evidence = tx.execute(status -> {
+        var paid = tx.execute(status -> {
             var action = actions.findByPublicId(actionId).filter(row -> authentication(row, userId)).orElse(null);
             return action == null ? null : contents.findById(action.id())
-                .flatMap(row -> ConnectorExecutionSnapshot.open(action, row, cipher, digest).payment()).orElse(null);
+                .flatMap(row -> ConnectorExecutionSnapshot.open(action, row, cipher, digest).payment()
+                    .map(evidence -> new Paid(evidence, action.originExecutionId(), action.productOfferId(),
+                        row.consumedAt() != null ? row.consumedAt() : action.decidedAt())))
+                .orElse(null);
         });
-        if (evidence == null) {
+        if (paid == null) {
             return;
         }
-        var receipt = read ? readReceipt(actionId, evidence) : null;
+        var evidence = paid.evidence();
+        // 먼저 돌려받은 탭 화면을 판단 한 번으로 본다. 완료로 읽히지 않을 때만 결제 내역을 한 번 읽는다(설계 「인증 뒤 주문 확인」)
+        boolean onScreen = read && screens.completed(userId, paid.originExecutionId(), paid.productOfferId(), evidence);
+        var receipt = read && !onScreen ? readReceipt(actionId, evidence, paid.consumedAt()) : null;
         tx.executeWithoutResult(status -> {
             users.findByIdForUpdate(userId).orElseThrow(ConnectorActionDetails::notFound);
             var action = actions.findByPublicIdForUpdate(actionId).filter(row -> authentication(row, userId)).orElse(null);
@@ -221,7 +233,7 @@ public class PurchasePaymentExecutions {
             }
             var now = clock.instant();
             action.resume(now);
-            if (receipt != null && receipt.ok() && PurchasePaymentOutcome.confirmed(receipt.result(), evidence)) {
+            if (onScreen || receipt != null && receipt.ok() && PurchasePaymentOutcome.confirmed(receipt.result(), evidence)) {
                 PurchasePaymentOutcome.recordConfirmed(action, bodies, now);
                 contents.findByActionIdForUpdate(action.id()).ifPresent(row -> remember(action, row, evidence));
             } else {
@@ -242,12 +254,13 @@ public class PurchasePaymentExecutions {
     }
 
 
-    private CallResult readReceipt(UUID actionId, PurchasePaymentEvidence evidence) {
+    private CallResult readReceipt(UUID actionId, PurchasePaymentEvidence evidence, Instant since) {
         try {
             var context = current.readContext(actionId);
             var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow();
             String prepare = manifest.executionGuard().path("purchase_prepare_tool").stringValue();
-            var args = JSON.createObjectNode().put("v", 1).put("stage", "CONFIRM").put("tab", evidence.tab()).put("document", evidence.document()).put("checkoutRef", evidence.checkoutRef());
+            var args = JSON.createObjectNode().put("v", 1).put("stage", "CONFIRM").put("tab", evidence.tab()).put("document", evidence.document()).put("checkoutRef", evidence.checkoutRef())
+                .put("product", evidence.product()).put("chargeKrw", evidence.chargeKrw()).put("sinceMs", since.toEpochMilli());
             return hermes.prepareOffer(context.profile(), context.connectorId(), HermesToolName.of(context.mcpServer(), prepare), args.toString());
         } catch (RuntimeException ex) {
             log.warn("결제 결과 조회 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());

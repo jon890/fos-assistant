@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.site.application;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -30,7 +30,7 @@ public class CatalogSiteOwners implements ConnectorSiteOwners {
 
     @Override
     public Optional<SiteOwner> owner(CurrentUser user, String url) {
-        String host = BlockedSites.host(url);
+        String host = WebHosts.host(url);
         if (host.isEmpty()) {
             return Optional.empty();
         }

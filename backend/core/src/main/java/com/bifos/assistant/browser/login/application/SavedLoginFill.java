@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -47,7 +47,6 @@ public class SavedLoginFill {
 
     private final SavedLogins savedLogins;
     private final BrowserLoginDriver driver;
-    private final BrowserSiteBlocks sites;
     private final SavedLoginWorkLogs workLogs;
     private final LoginElements elements;
     private final LoginJudging judging;
@@ -71,9 +70,9 @@ public class SavedLoginFill {
         if (target.isEmpty()) {
             return Optional.empty();
         }
-        boolean blockedSite = sites.loginForUser(userId).test(form.url());
+        boolean blockedSite = BrowserTabControl.nonPublicAddress(form.url());
         if (blockedSite || !form.https() || !LoginSites.belongs(form.host(), site) || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
-            record(userId, site, SavedLoginEvent.BLOCKED, blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE);
+            record(userId, site, SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
             return Optional.empty();
         }
         Optional<Judged> last = forPerson(entry);
@@ -96,7 +95,7 @@ public class SavedLoginFill {
             return Optional.empty();
         }
         Optional<SavedLoginTarget> target = savedLogins.target(userId, accountSite).filter(SavedLoginTarget::hasValues);
-        if (target.isEmpty() || sites.loginForUser(userId).test(form.url()) || !form.https() || !LoginSites.belongs(form.host(), accountSite)
+        if (target.isEmpty() || BrowserTabControl.nonPublicAddress(form.url()) || !form.https() || !LoginSites.belongs(form.host(), accountSite)
             || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
             return Optional.empty();
         }

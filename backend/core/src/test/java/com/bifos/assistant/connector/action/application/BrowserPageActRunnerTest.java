@@ -132,7 +132,7 @@ class BrowserPageActRunnerTest {
     @DisplayName("실패는 까닭마다 오류 코드를 적고, 문단을 나누는 사이 글이 빈 결과는 editor_cleared 다")
     void failuresCarryErrorCodes() {
         for (var pair : List.of(List.of(PageActStatus.BROWSER_STOPPED, "browser_stopped"), List.of(PageActStatus.UNKNOWN_TAB, "unknown_tab"),
-            List.of(PageActStatus.BLOCKED_SITE, "blocked_site"), List.of(PageActStatus.TAKEN_OVER, "taken_over"),
+            List.of(PageActStatus.NON_PUBLIC_ADDRESS, "non_public_address"), List.of(PageActStatus.TAKEN_OVER, "taken_over"),
             List.of(PageActStatus.EDITOR_CLEARED, "editor_cleared"))) {
             when(acts.act(anyLong(), anyString(), anyString(), any(), anyBoolean(), any())).thenReturn(new PageActResult((PageActStatus)pair.get(0), 0));
 

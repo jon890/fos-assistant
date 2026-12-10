@@ -6,7 +6,6 @@ import static com.bifos.assistant.mcp.domain.BrowserToolNotices.SHOT_NOTICE;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -15,7 +14,7 @@ import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -81,7 +80,6 @@ public class McpBrowserTabTools {
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
     private final BrowserTabRequests requests;
-    private final BrowserSiteBlocks sites;
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
     private final BrowserPageActs acts;
@@ -353,13 +351,13 @@ public class McpBrowserTabTools {
                 "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다."),
                 ToolFailureText.alternative(status, "browser_page_read 로 다시 읽고 그 ref 로 다시 부른다"));
             case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(McpBrowserActPlan::unavailable);
-            case BROWSER_STOPPED, UNKNOWN_TAB, BLOCKED_SITE, PAGE_UNREACHABLE -> McpBrowserActPlan.readFailure(PageReadStatus.valueOf(click.status().name()));
+            case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> McpBrowserActPlan.readFailure(PageReadStatus.valueOf(click.status().name()));
             case TAKEN_OVER -> humanHeld("누르지 않았다");
         };
     }
 
 
-    /** 그 주소를 지금 화면에 연다. 공개 웹 주소가 아니거나 막는 사이트면 열지 않는다. 먼저 살펴보기 트리에서는 꺼진 브라우저를 켜지 않는다. */
+    /** 그 주소를 지금 화면에 연다. 공개 웹 주소가 아니면 열지 않는다. 먼저 살펴보기 트리에서는 꺼진 브라우저를 켜지 않는다. */
     public Map<String, Object> open(McpCaller caller, String url) {
         try {
             BrowserTabControl.requireWebAddress(url);
@@ -372,12 +370,7 @@ public class McpBrowserTabTools {
         if (off.isPresent()) {
             return off.get();
         }
-        toolSites.record(caller.executionId(), caller.context().toolCallId(), BlockedSites.host(url));
-        if (sites.forUser(caller.user().id()).test(url)) {
-            return McpToolService.jsonFailure(
-                Map.of("status", "blocked_site", "message", "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다."),
-                ToolFailureText.askUser("blocked_site"));
-        }
+        toolSites.record(caller.executionId(), caller.context().toolCallId(), WebHosts.host(url));
         Optional<Map<String, Object>> owned = LoginScreenGuard.oauth(url).or(() -> ownedSites.refusal(caller, url.strip()));
         if (owned.isPresent()) {
             return owned.get();
@@ -398,16 +391,13 @@ public class McpBrowserTabTools {
             try {
                 BrowserTabControl.requireWebAddress(arrived);
             } catch (IllegalArgumentException ex) {
-                return McpBrowserActPlan.readFailure(PageReadStatus.BLOCKED_SITE);
-            }
-            if (sites.forUser(caller.user().id()).test(arrived)) {
-                return McpBrowserActPlan.readFailure(PageReadStatus.BLOCKED_SITE);
+                return McpBrowserActPlan.readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
             }
             Optional<Map<String, Object>> blocked = LoginScreenGuard.oauth(arrived).or(() -> ownedSites.refusal(caller, arrived));
             if (blocked.isPresent()) {
                 return blocked.get();
             }
-            String arrivedSite = BlockedSites.host(arrived);
+            String arrivedSite = WebHosts.host(arrived);
             taskKnowledgeTrail.visitScreen(caller.executionId(), arrivedSite);
             runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), opened.get().id(), arrivedSite);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "site", arrivedSite));

@@ -15,7 +15,6 @@ function item(extra: Partial<SavedLoginItem>): SavedLoginItem {
     savedAt: "2026-12-01T00:00:00Z",
     lastUsedAt: null,
     status: "READY",
-    blocked: false,
     enabled: true,
     history: [],
     method: null,
@@ -23,15 +22,11 @@ function item(extra: Partial<SavedLoginItem>): SavedLoginItem {
   };
 }
 
-test("막힌 사이트는 다시 확인 필요보다 먼저 보인다", () => {
+test("저장한 값이 유효한지에 따라 상태를 표시한다", () => {
   assert.equal(savedLoginStatusView(item({})).label, "쓸 수 있음");
   assert.equal(
     savedLoginStatusView(item({ status: "RECHECK" })).label,
     "다시 확인 필요",
-  );
-  assert.equal(
-    savedLoginStatusView(item({ status: "RECHECK", blocked: true })).label,
-    "막힌 사이트",
   );
 });
 
@@ -58,6 +53,19 @@ test("기록 문구는 종류와 까닭, 횟수를 보이고 모르는 코드는
       count: 1,
     }),
     "기록",
+  );
+});
+
+test("예전에 사이트 차단으로 막은 로그인은 당시 사유와 횟수를 표시한다", () => {
+  assert.equal(
+    savedLoginHistoryText({
+      day: "2026-12-01",
+      lastAt: "2026-12-01T10:00:00Z",
+      kind: "BLOCKED",
+      result: "site_blocked",
+      count: 2,
+    }),
+    "꺼내려는 것을 막았어요(막힌 사이트) 2번",
   );
 });
 

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
@@ -36,8 +35,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -81,8 +78,7 @@ class McpBrowserActGrantTest {
         when(contexts.of(execution)).thenReturn(log.context());
         var ownedSites = mock(BrowserOwnedSites.class);
         when(ownedSites.owns(caller)).thenReturn(url -> false);
-        tools = new McpBrowserTabTools(control, tabs, requests, new BrowserSiteBlocks(mock(GroupSettingStore.class),
-            mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
+        tools = new McpBrowserTabTools(control, tabs, requests, new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
                 mock(BrowserTurnRequests.class)),
             purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));

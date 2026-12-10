@@ -174,7 +174,7 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("목록에 없는 탭, https 가 아닌 화면, 막은 사이트, 대화 없는 실행은 카드를 청하지 않는다")
+    @DisplayName("목록에 없는 탭, https 가 아닌 화면, 공개 웹이 아닌 주소, 대화 없는 실행은 카드를 청하지 않는다")
     void boundaryRefusals() {
         var other = new CdpTarget("OTHER", "다른 화면", "https://example.com/");
         when(tabs.current(7L)).thenReturn(Optional.of(other), Optional.of(new CdpTarget("T1", "로그인", "https://www.linkedin.com/login")));
@@ -184,7 +184,7 @@ class McpBrowserLoginNeededToolTest {
         assertThat(text(tool.notify(caller, null))).contains("not_https");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
-        assertThat(text(tool.notify(caller, null))).contains("blocked_site");
+        assertThat(text(tool.notify(caller, null))).contains("non_public_address");
 
         when(origin.conversationId()).thenReturn(null);
         assertThat(text(tool.notify(caller, null))).contains("no_conversation");

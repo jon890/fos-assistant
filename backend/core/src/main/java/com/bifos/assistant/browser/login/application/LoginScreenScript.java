@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -224,7 +224,7 @@ final class LoginScreenScript {
      * 최상위 문서와 같은 등록 도메인의 보이는 끼워진 화면을 읽은 화면 요약이다. 최상위는 {@code expression} 으로, 끼워진 화면은 {@link #DIGEST} 로
      * 읽고 그 화면의 요소와 글 덩어리에 화면 번호를 붙여 더한다. 끼워진 화면 하나를 읽지 못하면 그 화면과 그 아래만 뺀다.
      *
-     * @param skip 안을 읽지 않을 끼워진 화면 주소. 그룹이 막은 사이트다
+     * @param skip 안을 읽지 않을 끼워진 화면 주소. 공개 웹 주소가 아닌 곳이다
      * @throws IllegalStateException 최상위 문서를 읽지 못했다
      */
     static LoginScreenDigest read(CdpConnection connection, String expression, Predicate<String> skip) {
@@ -259,7 +259,7 @@ final class LoginScreenScript {
             }
             String frameId = child.path("frame").path("id").asString("");
             String url = child.path("frame").path("url").asString("");
-            // 다른 등록 도메인이나 http 화면은 안을 보지 않고, 그 아래 화면도 부모가 다른 등록 도메인이라 보지 않는다. 그룹이 막은 사이트도 읽지 않는다
+            // 다른 등록 도메인이나 http 화면은 안을 보지 않고, 그 아래 화면도 부모가 다른 등록 도메인이라 보지 않는다. 공개 웹 주소가 아닌 화면도 읽지 않는다
             if (frameId.isEmpty() || !sameSite(url, walk.site()) || walk.skip().test(url)) {
                 continue;
             }
@@ -298,7 +298,7 @@ final class LoginScreenScript {
 
 
     private static String host(String url) {
-        return BlockedSites.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+        return WebHosts.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
     }
 
 

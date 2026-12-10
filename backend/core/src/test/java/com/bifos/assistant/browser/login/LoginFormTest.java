@@ -56,7 +56,7 @@ class LoginFormTest {
 
 
     @Test
-    @DisplayName("로그인 호스트의 인증번호 칸은 CODE 이고 막는 사이트나 다른 호스트에서는 아니다")
+    @DisplayName("로그인 호스트의 인증번호 칸은 CODE 이고 공개 웹이 아닌 주소나 다른 호스트에서는 아니다")
     void code() {
         LoginForm form = form(LOGIN, FIRST + 5, false, "code");
 

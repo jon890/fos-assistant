@@ -12,7 +12,7 @@ import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpConnection;
@@ -45,7 +45,7 @@ import tools.jackson.databind.JsonNode;
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
  *
  * <p>사용자 번호로만 브라우저를 고른다. 다른 사용자의 탭 번호를 받아도 그 사용자의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
- * 카드가 지키는 탭, 그룹이 막는 사이트({@link BrowserSiteBlocks})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 구매를 이어 가도록 넘긴 탭은 해당
+ * 카드가 지키는 탭, 공개 웹 주소가 아닌 탭은 목록에서 빼고 닫지도 읽지도 않는다. 구매를 이어 가도록 넘긴 탭은 해당
  * 대화와 하위 작업에서 목록에 보이고 읽힌다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 실패 결과에 탭 제목과
  * 주소를 넣지 않는다.
  */
@@ -70,7 +70,6 @@ public class BrowserTabControl {
     private final BrowserKeptTabs keptTabs;
     private final BrowserOwnership owners;
     private final BrowserUsage usage;
-    private final BrowserSiteBlocks sites;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
     private final BrowserCurrentScreen screens;
@@ -130,9 +129,8 @@ public class BrowserTabControl {
         }
         List<CdpTarget> pages = targets.list(running.get().cdp());
         Set<String> blocked = blocked(userId, running.get(), pages, scope);
-        Predicate<String> blockedSite = sites.forUser(userId);
         return new BrowserTabs(true, pages.stream()
-            .filter(page -> !blocked.contains(page.id()) && !blockedSite.test(page.url()))
+            .filter(page -> !blocked.contains(page.id()) && !nonPublicAddress(page.url()))
             .toList());
     }
 
@@ -145,9 +143,6 @@ public class BrowserTabControl {
 
     private Optional<CdpTarget> navigateCurrent(Long userId, String url, boolean start) {
         requireWebAddress(url);
-        if (sites.forUser(userId).test(url)) {
-            throw new IllegalArgumentException("blocked site");
-        }
         requireNotHeld(userId);
         Optional<BrowserEndpoint> ready = start ? Optional.of(revival.ensureUsable(userId, BrowserUse.AUTOMATION).endpoint())
             : running(userId).map(browser -> new BrowserEndpoint(browser.browser().id(), browser.cdp()));
@@ -178,14 +173,11 @@ public class BrowserTabControl {
      * 그 주소로 새 탭을 연다. 꺼져 있으면 {@code start} 가 참일 때만 켠다. 먼저 살펴보기는 켜지 않는다(profile-browser-sync 설계 DECISION9).
      *
      * @return 연 탭 번호. 꺼져 있고 켜지 않았으면 빈 값이다
-     * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니거나 막는 사이트다
+     * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니다
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 켜지 못하면 {@link UserBrowserRevival#ensureUsable} 의 오류
      */
     public Optional<String> open(Long userId, String url, boolean start) {
         requireWebAddress(url);
-        if (sites.forUser(userId).test(url)) {
-            throw new IllegalArgumentException("browser tab url is a blocked site");
-        }
         requireNotHeld(userId);
         Optional<BrowserEndpoint> ready = start
             ? Optional.of(revival.ensureUsable(userId, BrowserUse.AUTOMATION).endpoint())
@@ -204,7 +196,7 @@ public class BrowserTabControl {
 
     /**
      * 그 탭의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않는다. 꺼진 브라우저는 켜지 않는다. 붙기 전에 탭이 목록에 있고 공개 웹
-     * 주소이면서 막는 사이트가 아닌지 보고, 식이 돈 페이지의 주소도 같은 판정으로 본다. 읽은 뒤 탭 주소가 그대로인지 다시 본다. 그 사이 다른
+     * 주소인지 보고, 식이 돈 페이지의 주소도 같은 판정으로 본다. 읽은 뒤 탭 주소가 그대로인지 다시 본다. 그 사이 다른
      * 페이지로 갔으면 읽은 것을 버린다.
      *
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
@@ -222,7 +214,7 @@ public class BrowserTabControl {
 
 
     /**
-     * 그 탭의 보이는 영역을 JPEG 로 찍는다. 읽기({@link #read})와 같은 판정을 거친다. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 막는 사이트의 화면이
+     * 그 탭의 보이는 영역을 JPEG 로 찍는다. 읽기({@link #read})와 같은 판정을 거친다. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 검사하지 못한 화면이
      * 끼워져 있으면 찍지 않는다(「PR4 화면 사진」). 찍은 뒤 탭 주소가 바뀌었으면 사진을 버린다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
      *
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
@@ -249,7 +241,7 @@ public class BrowserTabControl {
                 throw new IllegalStateException("screenshot missing");
             }
             // 찍는 사이 다른 문서로 옮겨 갔으면 읽은 문서와 다른 화면이라 버린다. 주소를 확인하지 못해도 버린다
-            String after = BlockedSites.host(evaluate(connection, context, "location.href").path("result").path("value").asString(""));
+            String after = WebHosts.host(evaluate(connection, context, "location.href").path("result").path("value").asString(""));
             if (!after.equals(read.site())) {
                 return PageRead.failed(PageReadStatus.PAGE_CHANGED);
             }
@@ -273,7 +265,7 @@ public class BrowserTabControl {
             return PageRead.failed(PageReadStatus.BROWSER_STOPPED);
         }
         URI cdp = running.get().cdp();
-        Predicate<String> readable = readable(userId);
+        Predicate<String> readable = url -> !nonPublicAddress(url);
         try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
             List<CdpTarget> pages = targets.list(cdp);
             Set<String> busy = busyTabs(userId, running.get(), pages);
@@ -286,7 +278,7 @@ public class BrowserTabControl {
                 return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
             }
             if (!readable.test(page.get().url())) {
-                return PageRead.failed(PageReadStatus.BLOCKED_SITE);
+                return PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS);
             }
             PageRead read;
             try (CdpConnection connection = connector.connect(cdp, tabId, event -> {
@@ -324,11 +316,10 @@ public class BrowserTabControl {
             List<CdpTarget> pages = targets.list(cdp);
             Map<String, CdpTarget> byId = pages.stream().collect(Collectors.toMap(CdpTarget::id, Function.identity(), (a, b) -> a));
             Set<String> blocked = blocked(userId, running.get(), pages);
-            Predicate<String> blockedSite = sites.forUser(userId);
             int closed = 0;
             for (TabRef ref : refs) {
                 CdpTarget page = byId.get(ref.id());
-                if (page == null || blocked.contains(page.id()) || blockedSite.test(page.url()) || !urlHash(page.url()).equals(ref.urlHash())) {
+                if (page == null || blocked.contains(page.id()) || nonPublicAddress(page.url()) || !urlHash(page.url()).equals(ref.urlHash())) {
                     continue;
                 }
                 try {
@@ -368,10 +359,10 @@ public class BrowserTabControl {
     /**
      * 그 공간에서 읽기 식을 한 번 돌린다. 식이 돈 주소가 {@code readable} 을 지나지 않으면 {@link PageReadStatus#PAGE_CHANGED} 다.
      *
-     * @param readable {@link #readable(Long)} 이 만든 그 사용자의 판정
+     * @param readable 공개 웹 주소 판정
      */
     static PageRead readOn(CdpConnection connection, long context, String url, Predicate<String> readable) {
-        return PageReadScript.parse(evaluate(connection, context, PageReadScript.EXPRESSION), BlockedSites.host(url), readable);
+        return PageReadScript.parse(evaluate(connection, context, PageReadScript.EXPRESSION), WebHosts.host(url), readable);
     }
 
 
@@ -474,17 +465,14 @@ public class BrowserTabControl {
     }
 
 
-    /** 그 사용자가 읽어도 되는 주소인지의 판정이다. 공개 웹 주소이고 그 그룹이 막는 사이트가 아니다. 한 동작에 한 번 만든다. */
-    Predicate<String> readable(Long userId) {
-        Predicate<String> blockedSite = sites.forUser(userId);
-        return url -> {
-            try {
-                requireWebAddress(url);
-            } catch (IllegalArgumentException ex) {
-                return false;
-            }
-            return !blockedSite.test(url);
-        };
+    /** 공개 웹 주소 검사에서 거절하는 주소인가. */
+    public static boolean nonPublicAddress(String url) {
+        try {
+            requireWebAddress(url);
+            return false;
+        } catch (IllegalArgumentException ex) {
+            return true;
+        }
     }
 
 

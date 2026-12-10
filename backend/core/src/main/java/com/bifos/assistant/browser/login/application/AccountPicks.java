@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.AccountTab;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
@@ -50,7 +50,6 @@ public class AccountPicks {
     private final SavedLogins savedLogins;
     private final SavedLoginWorkLogs workLogs;
     private final LoginElements elements;
-    private final BrowserSiteBlocks sites;
 
 
     /**
@@ -116,7 +115,7 @@ public class AccountPicks {
      * <ul>
      * <li>판단이 계정 고르기이고 동의 안내({@code consent})가 없다. 허용 단추만 있어도 고르지 않는다</li>
      * <li>간편 로그인 진행이 있고 같은 사이트 팝업이 아니며, 판단한 탭이 그 계정 로그인 탭이다</li>
-     * <li>그 화면이 {@code https} 이고 등록 도메인이 그 제공자 사이트이며 로그인을 막는 사이트가 아니다</li>
+     * <li>그 화면이 {@code https} 이고 등록 도메인이 그 제공자 사이트이며 공개 웹 주소다</li>
      * <li>그 문서에서 아직 해 보지 않았다</li>
      * <li>사이트 줄의 방식이 이 진행의 제공자다(로그인한 적이 있는 조합)</li>
      * </ul>
@@ -130,7 +129,7 @@ public class AccountPicks {
             return Optional.empty();
         }
         boolean providerScreen = digest.https() && LoginSites.site(digest.host()).filter(site -> site.equals(stage.accountSite)).isPresent();
-        if (!providerScreen || sites.loginForUser(entry.userId).test(digest.url()) || !stage.accountTried.add(tab + "\n" + digest.timeOrigin())) {
+        if (!providerScreen || BrowserTabControl.nonPublicAddress(digest.url()) || !stage.accountTried.add(tab + "\n" + digest.timeOrigin())) {
             return Optional.empty();
         }
         Optional<LoginMethod> method = savedLogins.method(entry.userId, entry.site).filter(known -> known.kind() == LoginMethod.Kind.PROVIDER

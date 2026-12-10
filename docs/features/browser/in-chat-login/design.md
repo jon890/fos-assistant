@@ -127,6 +127,8 @@ PR8 과 PR9 는 판단을 모델로 옮기고 경계는 지금 자리에 둔다(
 
 ### PR1 막는 사이트의 묶음
 
+2026-12-09 개정: 로그인 전용 목록과 관리자 목록은 지웠다. 저장과 자동 입력은 공개 웹 주소 검사와 사이트별 저장 스위치만 보고, 금융 사이트도 저장한다([서비스 연결 설계](../../connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기)). 아래는 지우기 전의 설계다.
+
 로그인 정보 저장과 자동 입력은 로그인 전용 목록(`BlockedSites.loginBlocked`)과 관리자 목록(`BrowserSiteBlocks`)을 본다. 로그인 전용 목록에는 은행과 카드, 증권과 간편결제, 결제대행, 정부 본인 인증, 계정 설정과 비밀번호 관리자가 있다. 계정 로그인 호스트(`nid.naver.com`, `accounts.google.com`, `accounts.kakao.com`, `appleid.apple.com`)는 이 목록에서 제외한다(스펙 DECISION29). 판정은 넣는 순간의 최상위 호스트로 한다.
 
 계정 설정(`myaccount.google.com`, `account.apple.com`, `account.microsoft.com`)과 비밀번호 관리자에서는 저장과 자동 입력을 막는다. 같은 호스트에서 비밀번호 칸이 둘이거나 새 비밀번호 표시가 있으면 `UNKNOWN` 으로 판정한다. 비밀번호를 다시 확인하는 화면은 설계 DECISION4 에 따라 막는다.

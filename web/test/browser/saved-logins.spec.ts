@@ -28,7 +28,6 @@ function item(site: string, siteName: string, extra: object = {}) {
     savedAt: "2026-11-30T01:00:00Z",
     lastUsedAt: null,
     status: "READY",
-    blocked: false,
     enabled: true,
     history: [
       {
@@ -120,7 +119,7 @@ test("외부 서비스 연결 화면에 저장한 로그인을 이름과 상태,
     available: true,
     items: [
       item("naver.com", "네이버"),
-      item("shop.example", "shop.example", { blocked: true }),
+      item("shop.example", "shop.example"),
       item("wanted.jobs", "원티드", { status: "RECHECK" }),
     ],
     deleted: [],
@@ -144,7 +143,7 @@ test("외부 서비스 연결 화면에 저장한 로그인을 이름과 상태,
   await expect(naver).toContainText("naver.com-id");
   await expect(naver).toContainText("쓸 수 있음");
   await expect(naver).toContainText("저장했어요");
-  await expect(rows.filter({ hasText: "shop.example" })).toContainText("막힌 사이트");
+  await expect(rows.filter({ hasText: "shop.example" })).toContainText("쓸 수 있음");
   await expect(rows.filter({ hasText: "원티드" })).toContainText("다시 확인 필요");
   await expect(section.locator('input[type="password"]')).toHaveCount(0);
   await expect(section.getByText("지금은 저장한 로그인을 쓰지 않아요.")).toHaveCount(0);

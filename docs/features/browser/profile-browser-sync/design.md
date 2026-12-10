@@ -274,7 +274,7 @@ flowchart TD
 | 화면이 승인 때와 달라 하지 않음 | `screen_changed` |
 | 브라우저가 꺼져 있음 | `browser_stopped` |
 | 탭이 없거나 다른 작업이 씀 | `unknown_tab` |
-| 막는 사이트 | `blocked_site` |
+| 공개 웹이 아닌 주소(2026-12-09 개정 전에는 막는 사이트, `blocked_site`) | `non_public_address` |
 | 스위치가 꺼짐 | `switched_off` |
 | 사람이 쥐고 있었음 | `human_held` |
 | 「직접 할게요」 로 가져감 | `taken_over` |
