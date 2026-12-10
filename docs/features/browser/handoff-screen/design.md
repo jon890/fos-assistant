@@ -54,7 +54,7 @@ type ScreenBarContext = {
   inputOff: boolean;           // 끊겼거나 보기 전용이면 참
   focusKeys(): void;           // 숨은 글자 칸에 초점을 둔다(키보드 그림 단추)
   send(input: ScreenInput): void; // 붙여넣기 그림 단추
-  currentSite: string | null;  // 4번. 지금 탭의 등록 도메인
+  currentSite: string | null | undefined;  // 4번. 지금 탭의 등록 도메인. 정하지 못하면 null, 첫 화면 사건 전이면 undefined
 };
 ```
 
