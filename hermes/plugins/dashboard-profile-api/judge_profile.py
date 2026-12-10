@@ -44,6 +44,7 @@ def _apply_judge_template(name: str) -> None:
     from hermes_cli import profiles as profiles_mod
     from hermes_cli.config import save_config
     from hermes_cli.tools_config import _get_platform_tools
+    from hermes_cli.web_server_profiles import _config_profile_scope
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 
     template = yaml.safe_load(JUDGE_TEMPLATE_PATH.read_text(encoding="utf-8"))
@@ -63,7 +64,10 @@ def _apply_judge_template(name: str) -> None:
         save_config(config, strip_defaults=False)
         (profile_dir / profiles_mod.NO_BUNDLED_SKILLS_MARKER).touch()
         written = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-        enabled = _get_platform_tools(written, "api_server")
+        # 계산 함수는 그 profile 의 비밀값을 읽는다. 공유 gateway 는 multiplex 로 돌아 scope 밖에서 읽으면
+        # UnscopedSecretError 가 난다. 이 profile 의 scope 만 연다(toolconfig 의 계산과 같다).
+        with _config_profile_scope(name):
+            enabled = _get_platform_tools(written, "api_server")
     finally:
         reset_hermes_home_override(token)
     if not judge_ready(written, enabled):
@@ -79,13 +83,17 @@ def _judge_readiness_response(name):
     try:
         from hermes_cli.profiles import get_profile_dir, profile_exists
         from hermes_cli.tools_config import _get_platform_tools
+        from hermes_cli.web_server_profiles import _config_profile_scope
         from starlette.responses import JSONResponse
         import yaml
 
         if not profile_exists(name):
             return _rejected("없는 profile 이다", 404)
         config = yaml.safe_load((get_profile_dir(name) / "config.yaml").read_text(encoding="utf-8")) or {}
-        ready = judge_ready(config, _get_platform_tools(config, "api_server"))
+        # 만들 때와 같은 까닭으로 이 profile 의 secret scope 안에서 계산한다.
+        with _config_profile_scope(name):
+            enabled = _get_platform_tools(config, "api_server")
+        ready = judge_ready(config, enabled)
         return JSONResponse({"version": 1, "ready": ready}, status_code=200)
     except Exception as error:
         logger.warning("dashboard-profile-api: 판정 profile 설정을 읽지 못했다: %s", _failure_kind(error))

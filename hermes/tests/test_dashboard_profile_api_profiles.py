@@ -112,6 +112,29 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         readiness = self.request("/api/profiles/alice/judge-readiness", "GET", token="valid", full_response=True)
         self.assertEqual(readiness.body, {"version": 1, "ready": True})
 
+    def test_judge_profile_computes_tools_inside_its_secret_scope(self):
+        """판정 profile 을 만들고 준비를 볼 때 도구 계산을 그 profile 의 secret scope 안에서 부른다(multiplex gateway 의 UnscopedSecretError 회귀)."""
+        class UnscopedSecretError(RuntimeError):
+            pass
+
+        seen = []
+
+        # 공유 gateway 처럼 scope 없이 비밀값을 읽으면 예외를 낸다.
+        def scoped_platform_tools(config, platform):
+            seen.append(self.scope["profile"])
+            if self.scope["profile"] is None:
+                raise UnscopedSecretError("secret read without a profile scope")
+            return fake_platform_tools(config, platform)
+
+        self.tools._get_platform_tools = scoped_platform_tools
+        self.assertEqual(self.create({"name": "alice", "no_skills": True, "kind": "judge"}), 200)
+        self.assertEqual(self.deleted, [])
+        readiness = self.request("/api/profiles/alice/judge-readiness", "GET", token="valid", full_response=True)
+        self.assertEqual(readiness.status_code, 200)
+        self.assertEqual(readiness.body, {"version": 1, "ready": True})
+        self.assertEqual(seen, ["alice", "alice"])
+        self.assertIsNone(self.scope["profile"])
+
     def test_create_judge_profile_removes_profile_when_tools_open(self):
         """판정 profile 에 도구가 하나라도 열리면 만든 profile 을 지우고 500 이다."""
         self.tools._get_platform_tools = lambda config, platform: {"web"}
