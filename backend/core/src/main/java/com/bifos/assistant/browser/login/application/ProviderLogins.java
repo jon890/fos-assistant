@@ -52,7 +52,7 @@ public class ProviderLogins {
             if (entry.provider != null) {
                 return LoginCards.state(entry, driver.judge(userId, entry.working(), entry.progress).form());
             }
-            if (entry.tab == null && !logins.openTab(entry, userId, stuckTab)) {
+            if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
                 entry.step = LoginStep.UNKNOWN;
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }

@@ -59,20 +59,32 @@ public class McpBrowserTabCalls {
     private final ToolPurposes purposes;
 
 
-    /** 인자는 선택 {@code message}(문자열) 하나뿐이다. null 은 빠진 것과 같다. 문자열이 아니거나 다른 인자가 있으면 거절한다. */
+    /**
+     * 인자는 선택 {@code message}(문자열)와 선택 {@code url}(문자열, 화면 열기와 같은 길이 상한)이다. null 은 빠진 것과 같다. 문자열이 아니거나, 빈
+     * 주소이거나, 다른 인자가 있으면 거절한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의 도구 인자).
+     */
     Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (arguments == null || arguments.isNull()) {
-            return response(id, loginNeeded.notify(caller, null));
+            return response(id, loginNeeded.notify(caller, null, null));
         }
         if (!arguments.isObject()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        JsonNode message = arguments.get(McpBrowserLoginNeededTool.MESSAGE);
-        int expected = message == null ? 0 : 1;
-        if (arguments.size() != expected || message != null && !message.isString() && !message.isNull()) {
+        JsonNode message = present(arguments.get(McpBrowserLoginNeededTool.MESSAGE));
+        JsonNode url = present(arguments.get(McpBrowserLoginNeededTool.URL));
+        boolean onlyKnown = arguments.propertyNames().stream()
+            .allMatch(name -> McpBrowserLoginNeededTool.MESSAGE.equals(name) || McpBrowserLoginNeededTool.URL.equals(name));
+        if (!onlyKnown || message != null && !message.isString()
+            || url != null && (!url.isString() || url.asString().isBlank() || url.asString().length() > McpBrowserTabTools.MAX_URL)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, loginNeeded.notify(caller, message == null || message.isNull() ? null : message.asString()));
+        return response(id, loginNeeded.notify(caller, message == null ? null : message.asString(), url == null ? null : url.asString().strip()));
+    }
+
+
+    /** 빠졌거나 null 인 인자는 null 이다. */
+    private static JsonNode present(JsonNode node) {
+        return node == null || node.isNull() ? null : node;
     }
 
 
