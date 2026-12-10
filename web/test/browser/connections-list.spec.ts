@@ -364,6 +364,25 @@ test("브라우저 칸은 기능이 꺼졌으면 없고, 브라우저가 없거�
   await expect(section.getByRole("alert")).not.toContainText("BROWSER_BUSY");
 });
 
+test("브라우저 칸을 켜는 중에 열면 다 켜질 때까지 상태를 다시 읽어 로그아웃 단추가 풀린다", async ({ page }) => {
+  await fakeRoutes(page);
+  let answer: unknown = { ...BROWSER, status: "STARTING" };
+  let reads = 0;
+  await page.route("**/api/browser", (route) => {
+    reads += 1;
+    return route.fulfill({ json: answer });
+  });
+  const logOut = page
+    .getByTestId("browser-section")
+    .getByRole("button", { name: "모든 사이트에서 로그아웃" });
+
+  await page.goto("/connections");
+  await expect(logOut).toBeDisabled();
+  answer = BROWSER;
+  await expect(logOut).toBeEnabled();
+  expect(reads).toBeGreaterThanOrEqual(2);
+});
+
 test("없앤 「내 브라우저」 화면의 옛 주소는 검색어를 버리고 외부 서비스 연결 화면의 브라우저 칸으로 간다", async ({
   page,
 }) => {
