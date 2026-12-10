@@ -17,7 +17,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
@@ -68,14 +67,13 @@ class ServiceConnectsTest {
     private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserLeftTabs leftTabs = mock(BrowserLeftTabs.class);
-    private final BrowserSiteBlocks siteBlocks = mock(BrowserSiteBlocks.class);
     private final LoginPages pages = mock(LoginPages.class);
     private final ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
     private final ServiceConnectTabs connectTabs = mock(ServiceConnectTabs.class);
     private final BrowserLoginRequester requester = mock(BrowserLoginRequester.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
-    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, siteBlocks, pages, owners, connectTabs, requester,
+    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, pages, owners, connectTabs, requester,
         conversations, mock(NotificationService.class), mock(ApplicationEventPublisher.class), transactions,
         Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC));
     private AgentExecution origin;
@@ -92,7 +90,6 @@ class ServiceConnectsTest {
         // 첫 판단은 따로 정하지 않으면 실패다. 로그인 화면으로 보지 않는다
         when(pages.screen(any(), any(), any(), any(), anyBoolean())).thenReturn(new LoginScreenCheck(ScreenVerdict.FAILED, "", true, ""));
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
-        when(siteBlocks.forUser(7L)).thenReturn(url -> url.contains("blocked.example"));
         when(owners.owner(eq(OWNER), anyString())).thenReturn(Optional.empty());
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of());
         when(tabs.navigate(7L, URL, true)).thenReturn(Optional.of(new CdpTarget("T1", "", URL)));
@@ -132,7 +129,7 @@ class ServiceConnectsTest {
 
 
     @Test
-    @DisplayName("옮겨 간 주소를 플러그인이 맡으면 탭을 닫고 그 플러그인의 연결 카드이고, 막은 사이트면 blocked_site 이며, 판정하지 못하면 닫고 unavailable 이다")
+    @DisplayName("옮겨 간 주소를 플러그인이 맡으면 탭을 닫고 그 플러그인의 연결 카드이고, 공개 웹이 아닌 주소면 invalid_url 이며, 판정하지 못하면 닫고 unavailable 이다")
     void movedAddressIsCheckedAgain() {
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://mail.google.com/", "mail.google.com")));
         SiteOwner gmail = new SiteOwner("gmail", "Gmail", false, "/connections/gmail");
@@ -146,14 +143,14 @@ class ServiceConnectsTest {
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.CONNECTION_REQUESTED)
             .containsEntry("connector", "gmail");
 
-        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://blocked.example/", "blocked.example")));
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.BLOCKED_SITE);
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://office.internal/", "office.internal")));
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.INVALID_URL);
 
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://other.example/", "other.example")));
         when(owners.owner(OWNER, "https://other.example/")).thenThrow(new IllegalStateException("catalog"));
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.UNAVAILABLE);
 
-        // 막는 사이트로 옮겨 간 탭도 닫히도록 일반 닫기가 아니라 연 쪽이 회수하는 길로 닫는다
+        // 공개 웹이 아닌 주소로 옮겨 간 탭도 닫히도록 일반 닫기가 아니라 연 쪽이 회수하는 길로 닫는다
         verify(leftTabs, times(3)).close(eq(7L), eq("T1"), any());
         verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean());
     }
@@ -224,9 +221,9 @@ class ServiceConnectsTest {
 
 
     @Test
-    @DisplayName("관리자가 막은 사이트는 탭을 열지 않는다")
-    void blockedSiteDoesNotOpen() {
-        assertThat(connects.connect(OWNER, 31L, "https://blocked.example/", false, true)).containsEntry("status", ServiceConnectRequests.BLOCKED_SITE);
+    @DisplayName("공개 웹이 아닌 주소는 탭을 열지 않는다")
+    void nonPublicAddressDoesNotOpen() {
+        assertThat(connects.connect(OWNER, 31L, "https://office.internal/", false, true)).containsEntry("status", ServiceConnectRequests.INVALID_URL);
         verify(tabs, never()).navigate(anyLong(), anyString(), anyBoolean());
     }
 

@@ -39,7 +39,6 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 
 아래는 지금 Control Plane 에 남은 서비스 전용 흔적이다. 고치지 않고 적어 두며, 그 기능을 고치는 PR 이 플러그인 선언으로 옮긴다.
 
-- `backend/core/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java` 는 에이전트가 열지 않을 금융과 정부 사이트의 기본 목록을 갖는다. 서비스 중립 검사의 예외 목록에 있다.
 - `backend/core/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorConditionalSnapshot.java` 는 조건주문의 칸 이름과 상태 값을 직접 안다. 증권 플러그인 하나의 조건주문 모양이 Control Plane 의 검증 코드에 들어 있다.
 
 ## 사용자와 profile, 에이전트, 대화
@@ -124,7 +123,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 - 도메인 목록, 사이트별 셀렉터, 사이트 이름 조건으로 동작을 나누지 않는다. 플러그인 코드도 같다.
 - 화면이나 응답을 읽은 결과를 모델에 주고 모델이 다음 행동을 고르게 한다.
 - 사이트마다의 순서와 요령은 [작업 지식](features/memory/task-knowledge/README.md) 의 playbook 에 적어 모델이 따르게 한다.
-- 코드가 정하는 것은 안전 경계(승인, 결제 금지, 비밀값, 권한)와 모델이 판단할 재료를 모으는 일이다. 안전 경계에 쓰는 사이트 목록(`BlockedSites`, 금융 호스트 목록)은 이 원칙의 예외다.
+- 코드가 정하는 것은 안전 경계(승인, 결제 금지, 비밀값, 권한)와 모델이 판단할 재료를 모으는 일이다. 안전 경계에 쓰는 금융 호스트 목록은 이 원칙의 예외다.
 
 ## 화면을 검증하는 방법
 

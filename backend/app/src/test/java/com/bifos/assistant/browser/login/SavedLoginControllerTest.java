@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
@@ -86,9 +85,6 @@ class SavedLoginControllerTest {
     BinaryCipher cipher;
 
     @Autowired
-    BrowserSiteBlocks siteBlocks;
-
-    @Autowired
     Clock clock;
 
     @Autowired
@@ -134,7 +130,7 @@ class SavedLoginControllerTest {
             .andExpect(jsonPath("$.items[0].siteName").value("네이버"))
             .andExpect(jsonPath("$.items[0].username").value("kid-id"))
             .andExpect(jsonPath("$.items[0].status").value("READY"))
-            .andExpect(jsonPath("$.items[0].blocked").value(false))
+            .andExpect(jsonPath("$.items[0].blocked").doesNotExist())
             .andExpect(jsonPath("$.items[0].enabled").value(true))
             .andExpect(jsonPath("$.items[0].savedAt").isNotEmpty())
             .andExpect(jsonPath("$.items[0].history[?(@.kind == 'FAILED')].result").value("wrong_unsure"))
@@ -258,7 +254,7 @@ class SavedLoginControllerTest {
         save(owner, "naver.com", "nid.naver.com", "kid-id");
         signIn(owner);
         MockMvc mvc = mvc(new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            new SavedLoginProperties(false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs,
             browsers, loginHold, cookies, browserService));
 
         mvc.perform(get("/api/v1/browser/saved-logins"))

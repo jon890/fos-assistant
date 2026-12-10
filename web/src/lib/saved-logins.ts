@@ -59,12 +59,11 @@ export function deleteSavedLogin(site: string): Promise<Response> {
   });
 }
 
-/** 상태 표시다. 막힌 사이트가 다시 확인 필요보다 먼저다. 막힌 동안은 값을 쓰지 않기 때문이다. */
+/** 저장한 값을 다시 확인해야 하는지 표시한다. */
 export function savedLoginStatusView(item: SavedLoginItem): {
   label: string;
-  variant: "success" | "warning" | "destructive";
+  variant: "success" | "warning";
 } {
-  if (item.blocked) return { label: "막힌 사이트", variant: "destructive" };
   if (item.status === "RECHECK")
     return { label: "다시 확인 필요", variant: "warning" };
   return { label: "쓸 수 있음", variant: "success" };
@@ -87,6 +86,7 @@ const RESULT_TEXT: Record<string, string> = {
   rate_limited: "시도 횟수 초과",
   not_login_page: "로그인 화면이 아님",
   unrelated_run: "상관없는 대화",
+  // 이미 저장된 로그인 기록을 읽을 때 당시 사유를 표시한다.
   site_blocked: "막힌 사이트",
   method_missing: "같은 로그인 단추를 찾지 못함",
   judged_not_login: "로그인 화면이 아니라고 판단함",

@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -63,7 +63,6 @@ public class BrowserRelogin {
     private final BrowserLoginDriver driver;
     private final BrowserOwnership owners;
     private final BrowserLoginHold loginHold;
-    private final BrowserSiteBlocks sites;
     private final ReloginGate gate;
     private final BrowserLogins logins;
     private final SavedLoginFill fill;
@@ -159,7 +158,7 @@ public class BrowserRelogin {
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
             return Relogin.skipped(site);
         }
-        Predicate<String> blocked = sites.loginForUser(userId);
+        Predicate<String> blocked = BrowserTabControl::nonPublicAddress;
         boolean blockedSite = blocked.test(form.url());
         if (blockedSite || !form.https() || !LoginSites.belongs(form.host(), site)) {
             if (siteRow == null) {
@@ -167,7 +166,7 @@ public class BrowserRelogin {
                 return Relogin.skipped(site);
             }
             // 경계가 어긋났다. 모델 판단과 상관없이 막는다
-            SavedLoginReason reason = blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE;
+            SavedLoginReason reason = SavedLoginReason.NOT_LOGIN_PAGE;
             savedLogins.record(userId, site, SavedLoginEvent.BLOCKED, reason);
             return Relogin.blocked(site, reason, !blockedSite);
         }

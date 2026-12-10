@@ -101,7 +101,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             case TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요", "taken_over");
             case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요", "browser_stopped");
             case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요", "unknown_tab");
-            case BLOCKED_SITE -> ControlPlaneActionOutcome.failed("에이전트가 다루지 않는 사이트라 하지 않았어요", "blocked_site");
+            case NON_PUBLIC_ADDRESS -> ControlPlaneActionOutcome.failed("공개 웹이 아닌 주소라 하지 않았어요", "non_public_address");
             case NOT_LOGGED -> ControlPlaneActionOutcome.failed((result.done() > 0 ? "조작 " + result.done() + "개를 한 뒤 " : "")
                 + "작업 기록을 남기지 못해 남은 조작을 하지 않았어요. 잠시 뒤 다시 부탁해 주세요", "work_log_unavailable");
         };

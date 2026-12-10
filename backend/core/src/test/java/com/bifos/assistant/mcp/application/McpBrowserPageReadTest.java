@@ -11,10 +11,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
-import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -81,7 +78,7 @@ class McpBrowserPageReadTest {
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
     }
 
 
@@ -146,10 +143,7 @@ class McpBrowserPageReadTest {
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
         when(tabs.navigate(7L, "https://shop.example.com/", true)).thenReturn(Optional.of(new CdpTarget("N1", "", "https://shop.example.com/")));
-        // 그룹 설정을 읽지 못하면 모든 사이트를 막으므로 막는 사이트가 없는 대역을 쓴다
-        BrowserSiteBlocks open = mock(BrowserSiteBlocks.class);
-        when(open.forUser(7L)).thenReturn(url -> false);
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), open, sites, runFrames, null,
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null,
             new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null,
             mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
 
@@ -233,10 +227,10 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("CDP 실패는 화면 글 없이 unavailable 로, 막는 사이트는 blocked_site 로 돌려준다")
+    @DisplayName("CDP 실패는 화면 글 없이 unavailable 로, 공개 웹이 아닌 주소는 non_public_address 로 돌려준다")
     void mapsFailures() {
         when(tabs.read(7L, "A1", caller.browserTabScope())).thenThrow(new IllegalStateException("page read failed"));
-        when(tabs.read(7L, "B1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.BLOCKED_SITE));
+        when(tabs.read(7L, "B1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
 
         Map<String, Object> failed = tools.read(caller, "A1");
         Map<String, Object> blocked = tools.read(caller, "B1");
@@ -244,7 +238,7 @@ class McpBrowserPageReadTest {
         assertThat(failed.get("isError")).isEqualTo(true);
         assertThat(text(failed)).contains("unavailable").doesNotContain("page read failed");
         assertThat(blocked.get("isError")).isEqualTo(true);
-        assertThat(text(blocked)).contains("blocked_site");
+        assertThat(text(blocked)).contains("non_public_address");
     }
 
 
@@ -296,7 +290,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("비밀 칸이나 끼워진 막는 사이트 때문에 찍지 않았으면 같은 사진을 다시 찍지 말고 글을 읽으라고 안내한다")
+    @DisplayName("비밀 칸이나 검사하지 못한 끼워진 화면 때문에 찍지 않았으면 같은 사진을 다시 찍지 말고 글을 읽으라고 안내한다")
     void secretVisibleSuggestsReadingText() {
         when(tabs.screenshot(7L, "A1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.SECRET_VISIBLE));
 

@@ -20,7 +20,6 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
      * 값이나 로그인 방식이 있는 줄 하나다.
      *
      * @param username 아이디. 풀지 못했거나 방식만 있는 줄이면 빈 글이다
-     * @param blocked 지금 로그인을 막는 사이트인가. 읽을 때 {@code login_host} 로 판정한다
      * @param method 기록한 로그인 방식. 없으면 null 이다. 스위치가 꺼진 줄의 방식은 쓰지 않지만 보인다
      */
     public record Item(
@@ -30,7 +29,6 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
         Instant savedAt,
         Instant lastUsedAt,
         SavedLoginStatus status,
-        boolean blocked,
         boolean enabled,
         List<History> history,
         LoginMethod method) {

@@ -1,8 +1,6 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,14 +77,12 @@ class BrowserTabControlTest {
     private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
     private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
-    private final BrowserSiteBlocks siteBlocks = new BrowserSiteBlocks(groupSettings, users);
     private BrowserAgentTabs agentTabs;
     private BrowserTabControl control;
 
 
     @BeforeEach
     void setUp() {
-        groupBlocks(null);
         running(OWNER, 11L, "c-owner", OWNER_CDP);
         running(OTHER, 12L, "c-other", OTHER_CDP);
         ownerCdp.pages.add(new CdpTarget("A1", "내 메일", "https://mail.example.com/inbox"));
@@ -97,7 +93,7 @@ class BrowserTabControlTest {
         when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, OWNER_CDP), false));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp), revival);
+            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp), revival);
     }
 
 
@@ -285,7 +281,7 @@ class BrowserTabControlTest {
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> {
                 throw new IllegalStateException("down");
-            }, holds, new BrowserUsage(), siteBlocks, loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp), revival);
+            }, holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp), revival);
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
     }
@@ -328,21 +324,17 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("막는 사이트의 탭은 목록에서 빠지고 닫지도 읽지도 않으며, 공개 웹 주소가 아닌 탭도 읽지 않는다")
-    void blockedSitesAreHiddenAndNotRead() {
-        groupBlocks("{\"version\":1,\"sites\":[\"kbstar.com\",\"accounts.google.com\"]}");
-        ownerCdp.pages.add(new CdpTarget("A3", "은행", "https://obank.kbstar.com/transfer"));
-        ownerCdp.pages.add(new CdpTarget("A4", "설정", "chrome://settings/passwords"));
+    @DisplayName("공개 웹의 합성 은행은 목록에 보이고 읽을 수 있지만 내부 주소의 탭은 목록과 읽기에서 제외한다")
+    void readsPublicBankAndRefusesInternalTab() {
+        String bank = "https://bank.example/account";
+        ownerCdp.pages.add(new CdpTarget("A3", "은행", bank));
+        ownerCdp.pages.add(new CdpTarget("A4", "내부", "https://office.internal/"));
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", bank));
 
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2", "A4");
-        assertThat(control.read(OWNER, "A3").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
-        assertThat(control.read(OWNER, "A4").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
-        assertThat(control.close(OWNER, List.of(new TabRef("A3", BrowserTabControl.urlHash("https://obank.kbstar.com/transfer")))))
-            .isEqualTo(new TabCloseResult(0, 1));
-        assertThatThrownBy(() -> control.open(OWNER, "https://accounts.google.com/signin", true))
-            .isInstanceOf(IllegalArgumentException.class);
-        assertThat(ownerCdp.attached).isEmpty();
-        verify(revival, never()).ensureUsable(anyLong(), any());
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).contains("A3").doesNotContain("A4");
+        assertThat(control.read(OWNER, "A3").status()).isEqualTo(PageReadStatus.OK);
+        assertThat(control.read(OWNER, "A4").status()).isEqualTo(PageReadStatus.NON_PUBLIC_ADDRESS);
+        assertThatThrownBy(() -> control.open(OWNER, "https://office.internal/", true)).isInstanceOf(IllegalArgumentException.class);
     }
 
 
@@ -352,7 +344,7 @@ class BrowserTabControlTest {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
         ownerCdp.onSend = () -> {
             ownerCdp.pages.removeIf(page -> page.id().equals("A1"));
-            ownerCdp.pages.add(new CdpTarget("A1", "은행", "https://obank.kbstar.com/"));
+            ownerCdp.pages.add(new CdpTarget("A1", "다른 곳", "https://other.example.com/"));
         };
 
         PageRead read = control.read(OWNER, "A1");
@@ -387,10 +379,9 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("식이 돈 페이지의 주소가 막는 사이트면 탭 목록의 주소가 그대로여도 읽은 것을 버린다")
-    void readDiscardsWhenScriptRanOnBlockedSite() {
-        groupBlocks("{\"version\":1,\"sites\":[\"kbstar.com\"]}");
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://obank.kbstar.com/"));
+    @DisplayName("식이 돈 페이지의 주소가 내부 주소면 탭 목록의 주소가 그대로여도 읽은 것을 버린다")
+    void readDiscardsWhenScriptRanOnInternalAddress() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://office.internal/"));
 
         PageRead read = control.read(OWNER, "A1");
 
@@ -410,17 +401,6 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("URI 로 읽지 못하는 막는 사이트 주소의 탭도 목록에서 빠진다")
-    void hidesBlockedTabWithUnparsableAddress() {
-        groupBlocks("{\"version\":1,\"sites\":[\"kbstar.com\",\"kbcard.com\"]}");
-        ownerCdp.pages.add(new CdpTarget("A3", "은행", "https://www.kbstar.com/a?q=x|y"));
-        ownerCdp.pages.add(new CdpTarget("A5", "카드", "https://my_card.kbcard.com/{x}"));
-
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
-    }
-
-
-    @Test
     @DisplayName("꺼진 브라우저는 켜지 않고 읽지 않으며, 사람이 쥐고 있으면 읽지 않는다")
     void readDoesNotStartOrReadWhileHeld() {
         when(holds.human(OWNER)).thenReturn(true);
@@ -434,35 +414,6 @@ class BrowserTabControlTest {
         assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
         verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(ownerCdp.attached).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("관리자가 그룹에 더한 사이트는 기본 목록처럼 목록, 읽기, 닫기, 열기, 사진에서 모두 빠진다")
-    void groupBlockedSitesAreHiddenEverywhere() {
-        groupBlocks("{\"version\":1,\"sites\":[\"news.example.com\"]}");
-
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1");
-        assertThat(control.read(OWNER, "A2").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
-        assertThat(control.screenshot(OWNER, "A2").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
-        assertThat(control.close(OWNER, List.of(new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/")))))
-            .isEqualTo(new TabCloseResult(0, 1));
-        assertThatThrownBy(() -> control.open(OWNER, "https://m.news.example.com/today", true)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(ownerCdp.attached).isEmpty();
-        // 다른 그룹의 사용자에게는 막지 않는다
-        assertThat(control.list(OTHER).tabs()).extracting(CdpTarget::id).containsExactly("B1");
-    }
-
-
-    @Test
-    @DisplayName("관리자가 더한 목록을 읽지 못하거나 사용자를 찾지 못하면 모든 사이트를 막는다")
-    void unreadableGroupBlocksBlockEverything() {
-        groupBlocks("{\"version\":2,\"sites\":[]}");
-
-        assertThat(control.list(OWNER).tabs()).isEmpty();
-        assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
-        when(users.findById(OTHER)).thenReturn(Optional.empty());
-        assertThat(control.list(OTHER).tabs()).isEmpty();
     }
 
 
@@ -525,9 +476,8 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("막는 사이트나 공개 웹 주소가 아닌 화면이 끼워져 있으면 찍지 않고, 공개 사이트가 끼워진 화면은 찍는다")
+    @DisplayName("안을 검사하지 못한 프레임은 공개 주소여도 사진을 찍지 않는다")
     void screenshotRefusesBlockedFrames() {
-        groupBlocks("{\"version\":1,\"sites\":[\"accounts.google.com\"]}");
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
             SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://maps.example.com/embed\",\"https://accounts.google.com/o/oauth2\"]")));
@@ -542,22 +492,23 @@ class BrowserTabControlTest {
 
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
             SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://maps.example.com/embed\"]")));
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.OK);
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
     }
 
 
     @Test
-    @DisplayName("끼운 뒤 막는 사이트로 옮겨 간 화면은 CDP 의 frame 주소로 잡아 찍지 않는다")
-    void screenshotRefusesFrameThatMovedToBlockedSite() {
-        groupBlocks("{\"version\":1,\"sites\":[\"tosspayments.com\"]}");
+    @DisplayName("끼운 뒤 내부 주소로 옮겨 간 화면은 CDP 의 frame 주소로 잡아 찍지 않고, 읽기 식이 보지 못한 공개 주소의 화면은 찍힌다(알려진 한계)")
+    void screenshotRefusesFrameThatMovedToInternalAddress() {
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
-            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://mail.example.com/pay\"]")));
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
         ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"},\"childFrames\":[{\"frame\":"
-            + "{\"id\":\"F2\",\"url\":\"about:blank\"},\"childFrames\":[{\"frame\":{\"id\":\"F3\",\"url\":\"https://pay.tosspayments.com/card\"}}]}]}}");
+            + "{\"id\":\"F2\",\"url\":\"about:blank\"},\"childFrames\":[{\"frame\":{\"id\":\"F3\",\"url\":\"https://office.internal/card\"}}]}]}}");
         assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
         assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
 
+        // 알려진 한계(사용자 방향 2026-12-10): 읽기 식이 보지 못한 끼워진 화면(닫힌 shadow root 안의 iframe)은 CDP 의 frame 주소가 공개 웹 주소면 찍힌다.
+        // 자식 프레임에 붙어 비밀 칸을 검사하지 않는다(서비스 연결 설계의 "PR6 남은 사이트 목록 지우기")
         ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"},\"childFrames\":[{\"frame\":"
             + "{\"id\":\"F2\",\"url\":\"https://maps.example.com/embed\"}}]}}");
         assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.OK);
@@ -565,9 +516,8 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("관리자가 더한 사이트가 끼워진 화면도 찍지 않고, 상한보다 큰 사진은 버린다")
-    void screenshotRefusesGroupBlockedFrameAndLargeImage() {
-        groupBlocks("{\"version\":1,\"sites\":[\"widget.example\"]}");
+    @DisplayName("비밀 칸을 검사하지 못한 끼워진 화면이 있으면 찍지 않고, 상한보다 큰 사진은 버린다")
+    void screenshotRefusesUncheckedFrameAndLargeImage() {
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"" + "A".repeat(BrowserTabControl.MAX_SCREENSHOT_BASE64 + 1) + "\"}");
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
             SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://pay.widget.example/card\"]")));
@@ -577,19 +527,6 @@ class BrowserTabControlTest {
         PageRead large = control.screenshot(OWNER, "A1");
         assertThat(large.status()).isEqualTo(PageReadStatus.TOO_LARGE);
         assertThat(large.image()).isEmpty();
-    }
-
-
-    /** 사용자 OWNER 는 그룹 1, OTHER 는 그룹 2 이고 그룹 1 에 그 막는 사이트 설정이 있다. {@code null} 이면 설정 줄이 없다. */
-    private void groupBlocks(String json) {
-        AppUser owner = mock(AppUser.class);
-        when(owner.groupId()).thenReturn(1L);
-        AppUser other = mock(AppUser.class);
-        when(other.groupId()).thenReturn(2L);
-        when(users.findById(OWNER)).thenReturn(Optional.of(owner));
-        when(users.findById(OTHER)).thenReturn(Optional.of(other));
-        when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.ofNullable(json));
-        when(groupSettings.read(2L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.empty());
     }
 
 
