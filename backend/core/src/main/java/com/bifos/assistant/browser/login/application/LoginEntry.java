@@ -269,6 +269,18 @@ final class LoginEntry {
     }
 
 
+    /** 판단 전 카드로 받아 쥔 아이디와 비밀번호를 0 으로 채워 지운다. */
+    void dropHeld() {
+        for (byte[] value : new byte[][] {heldUsername, heldPassword}) {
+            if (value != null) {
+                Arrays.fill(value, (byte)0);
+            }
+        }
+        heldUsername = null;
+        heldPassword = null;
+    }
+
+
     /**
      * 쥔 아이디와 비밀번호를 저장 후보가 빈 칸에만 옮긴다. 사이트에 넣지 않고 마친 로그인을 저장할 때 쓴다. 카드로 고쳐 실제로 제출한 값이 있으면 그 값이
      * 먼저다.

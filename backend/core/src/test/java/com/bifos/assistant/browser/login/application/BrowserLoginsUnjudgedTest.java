@@ -294,6 +294,27 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
+    @DisplayName("로그인 주소가 다른 등록 도메인의 로그인 화면(외부 SSO 등)으로 옮겨 가면 카드에 보인 사이트로 받은 값을 넣거나 저장하지 않고 지운 뒤 새 사이트의 카드를 보인다")
+    void redirectedToOtherSiteDoesNotFill() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "shop.example");
+        loginTabShows("로그인");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}");
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"),
+            LoginForm.Progress.FRESH));
+
+        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+
+        assertThat(filled).isEmpty();
+        assertThat(savedValues).isEmpty();
+        assertThat(state.site()).isEqualTo("coupang.com");
+        assertThat(state.step()).as("새 사이트의 화면은 지금 카드처럼 판단한다").isEqualTo(LoginStep.JUDGING);
+        logins.end(key, true);
+        assertThat(savedValues).as("받은 값은 다른 사이트로 저장되지 않는다").isEmpty();
+    }
+
+
+    @Test
     @DisplayName("판단이 실패하면 값을 넣지 않고 큰 화면 단추의 UNKNOWN 이다")
     void judgeFailureIsUnknown() {
         UUID key = UUID.randomUUID();

@@ -83,10 +83,11 @@ public class LoginCards {
     }
 
 
-    /** "판단 전" 이면 그 표시를 빼고 참이다. 다른 사용자의 표시는 건드리지 않는다. */
-    boolean takeUnjudged(UUID key, Long userId) {
+    /** "판단 전" 이면 그 표시를 빼고 기본 칸 카드에 보인 사이트를 돌려준다. 아니면 빈 값이다. 다른 사용자의 표시는 건드리지 않는다. */
+    Optional<String> takeUnjudged(UUID key, Long userId) {
         Unjudged waiting = unjudged.get(key);
-        return waiting != null && Objects.equals(waiting.userId(), userId) && unjudged.remove(key, waiting);
+        boolean taken = waiting != null && Objects.equals(waiting.userId(), userId) && unjudged.remove(key, waiting);
+        return taken ? Optional.of(waiting.site()) : Optional.empty();
     }
 
 
@@ -108,13 +109,21 @@ public class LoginCards {
      * </ul>
      *
      * @param judging 로그인 탭을 판단하는 일. 판단이 이 카드 상태를 쓰므로 빈으로 받지 않고 부르는 쪽이 넘긴다
+     * @param shownSite 기본 칸 카드에 보인 사이트. 연 로그인 탭의 등록 도메인이 다르면 받은 값을 쓰지 않는다
      */
-    LoginCardState firstSubmit(BrowserLogins logins, LoginJudging judging, LoginEntry entry, Long userId, String stuckTab, LoginValues values) {
+    LoginCardState firstSubmit(BrowserLogins logins, LoginJudging judging, LoginEntry entry, Long userId, String stuckTab, LoginValues values,
+        String shownSite) {
         values.get("username").ifPresent(value -> entry.heldUsername = LoginEntry.replace(entry.heldUsername, value));
         values.get("password").ifPresent(value -> entry.heldPassword = LoginEntry.replace(entry.heldPassword, value));
         if (!openTab(entry, userId, stuckTab)) {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
+        }
+        if (!Objects.equals(entry.site, shownSite)) {
+            // 로그인 주소가 다른 등록 도메인의 로그인 화면(외부 SSO 등)으로 옮겨 갔다. 카드에 보인 사이트로 받은 값을 그 도메인에 넣거나 저장하지 않고
+            // 지우며, 새 사이트의 카드를 보인다
+            entry.dropHeld();
+            return logins.viewTab(entry, userId);
         }
         String tab = entry.working().tab();
         Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);

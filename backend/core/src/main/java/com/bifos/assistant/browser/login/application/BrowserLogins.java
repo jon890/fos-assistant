@@ -144,10 +144,11 @@ public class BrowserLogins {
                 entry.touchedAt = clock.instant();
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
                 entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
-                if (entry.tab == null && !entry.finished && !entry.reenter && cards.takeUnjudged(key, userId)) {
+                Optional<String> shown = entry.tab == null && !entry.finished && !entry.reenter ? cards.takeUnjudged(key, userId) : Optional.empty();
+                if (shown.isPresent()) {
                     entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
                     entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
-                    return cards.firstSubmit(this, judging, entry, userId, stuckTab, values);
+                    return cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get());
                 }
                 return submitLocked(entry, userId, stuckTab, values);
             } finally {
