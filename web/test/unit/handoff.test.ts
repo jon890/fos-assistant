@@ -12,7 +12,6 @@ import {
   HUMAN_BROWSER_DONE,
   handoffKey,
   newHandoffs,
-  rebaseHandoffWatch,
   safeHandoff,
   safeHandoffClose,
   safeHandoffCloseSite,
@@ -112,7 +111,7 @@ test("딸린 창이 아닌 첫 화면의 주소를 기준으로 삼고, 딸린 �
   });
 });
 
-test("넘긴 화면의 주소가 기준과 다르면 묻고, # 뒤만 다르거나 딸린 창이 뜬 것이면 묻지 않는다", () => {
+test("넘긴 화면의 주소가 기준과 다르면 바뀐 것이고, # 뒤만 다르거나 딸린 창이 뜬 것이면 바뀐 것이 아니다", () => {
   const watching = { phase: "watching", base: "https://nid.example/login" } as const;
   assert.equal(watchHandoffScreen(watching, view("https://nid.example/login")).changed, false);
   assert.equal(watchHandoffScreen(watching, view("https://nid.example/login#step2")).changed, false);
@@ -121,14 +120,6 @@ test("넘긴 화면의 주소가 기준과 다르면 묻고, # 뒤만 다르거�
   assert.deepEqual(watchHandoffScreen(watching, view("https://shop.example/list")).state, watching);
 });
 
-test("「아직이에요」 는 마지막으로 본 화면의 주소를 새 기준으로 삼고, 본 화면이 없으면 다음 화면을 기다린다", () => {
-  assert.deepEqual(rebaseHandoffWatch(view("https://nid.example/otp#a")), {
-    phase: "watching",
-    base: "https://nid.example/otp",
-  });
-  assert.deepEqual(rebaseHandoffWatch(null), { phase: "waiting" });
-  assert.deepEqual(rebaseHandoffWatch(view("https://sso.example/popup", true)), { phase: "waiting" });
-});
 
 test("처음 읽은 번호에 없는 넘기기만 새 넘기기로 보고 받은 순서를 지킨다", () => {
   const first = { ...row, handoffId: "a" } as Handoff;

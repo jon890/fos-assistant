@@ -44,12 +44,12 @@
 
 ### 3. `web/src/components/media/use-back-to-close.ts`
 
-`useBackToClose(open, onBack, options?: { release?: "unmount" })`. `release: "unmount"` 면 마운트 해제(열림이 꺼지거나 부품이 내려감) 때 `pushed.current` 이고 `history.state` 에 `LAYER_KEY` 가 있으면 `pushed.current = false` 로 바꾼 뒤 `history.back()` 한다. 칸을 넣는 effect 와 별도의 effect 로 두고, `reactStrictMode` 의 가짜 해제와 재마운트에서 칸이 빠지지 않게 해제 정리를 `setTimeout(0)` 로 미뤄 재마운트가 `pushed.current` 를 다시 켰으면 빼지 않는다. 다른 화면으로 가는 쪽을 위해 `replaceLayer(href, router)` 대신 돌려준 값에 `pushed` 를 읽는 `layered(): boolean` 을 더한다(일 이름 링크가 `router.replace` 를 고를 때 쓴다).
+`useBackToClose(open, onBack, options?: { release?: "unmount" })`. `release: "unmount"` 면 칸을 넣는 effect 와 따로 둔 effect 가 열린 동안 `alive` ref 를 켜고, 정리에서 끈 뒤 `setTimeout(0)` 안에서 `alive` 가 다시 켜지지 않았고(가짜 해제 뒤 재마운트가 아님) `pushed.current` 이며 `history.state` 에 `LAYER_KEY` 가 있으면 `pushed.current = false` 뒤 `history.back()` 한다. 다른 화면으로 가는 쪽을 위해 모듈 함수 `leaveLayer(router, href)` 를 더한다. 지금 칸에 표시가 있으면 `history.replaceState` 로 표시를 지우고 `router.replace(href)`, 없으면 `router.push(href)` 다. `leaveLayer` 는 phase 02 에서 쓰고 그때 더해도 된다.
 
 ### 4. 단위 테스트
 
 - `web/test/unit/handoff-stage.test.ts`(신규): `stageText` 표의 모든 `need`(사이트 이름 있음, 없음), `handoffSiteName` 의 두 Control Plane 종류, `stageLine` 의 바뀐 글("다 했어요를", "결제했어요를", "인증을 마쳤어요를", "돌려주기를", 받침 있는 가짜 이름 "확인을"), `stageActions` 표 전부.
-- `web/test/unit/screen-escape.test.ts`(신규): `escapeFolds` 의 Esc, 다른 키, 조합 중, 안쪽 층 열림.
+- `web/test/unit/screen-escape.test.ts`(신규): `escapeFolds` 의 Esc, 다른 키, 조합 중, 안쪽 층 열림. 쌓임(`pushScreen`, `popScreen`, `foldTop`)의 맨 위만 접기와 `innerLayerOpen` 의 껍데기 안 층 빼기는 phase 02 에서 쌓임을 순수 함수로 뗄 때 더한다.
 
 ## 검증
 

@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { BrowserScreenToolbar } from "@/components/browser/browser-screen-toolbar";
@@ -20,7 +26,27 @@ import { cn } from "cn";
 import { ScreenFrame } from "./screen-frame";
 import { ScreenDialog } from "./screen-dialog";
 import { ScreenHoldBand, useScreenHold } from "./screen-hold-band";
-import { asksTakeOver, blocksInput, holdBand } from "@/lib/screen-hold";
+import {
+  asksTakeOver,
+  blocksInput,
+  holdBand,
+  type HoldBand,
+} from "@/lib/screen-hold";
+
+/**
+ * 무대 모드의 얇은 줄이 쓰는 화면 상태다. 동작은 `docs/features/browser/handoff-screen/design.md` 의 「무대 모드」 가 갖는다.
+ */
+export type ScreenBarContext = {
+  /** 지금 잠금 상태다. 끊겼으면 null 이다 */
+  band: HoldBand | null;
+  /** 「직접 할게요」, 「돌려주기」, 확인 줄이다 */
+  holds: ReturnType<typeof useScreenHold>;
+  /** 끊겼거나 보기 전용이면 참이다 */
+  inputOff: boolean;
+  /** 숨은 글자 칸에 초점을 둔다. 사용자 누름 안에서 불러야 휴대폰 키보드가 뜬다 */
+  focusKeys(): void;
+  send(input: ScreenInput): void;
+};
 
 /** 조합 중 Enter 와 조합이 끝난 뒤의 Enter 가 같은 누름이라고 보는 간격이다. */
 const ENTER_DEDUP_MS = 100;
@@ -38,6 +64,7 @@ export function BrowserScreen({
   conversationId = null,
   onGivenBack,
   fill = false,
+  bar,
 }: {
   startUrl: string | null;
   onOpen: () => void;
@@ -52,6 +79,11 @@ export function BrowserScreen({
   onGivenBack?: () => void;
   /** 부모 flex 열의 남는 높이를 원격 화면 칸이 채운다. 좁은 폭의 넘기기 전체 화면이 쓴다. */
   fill?: boolean;
+  /**
+   * 있으면 무대 모드다. 도구 줄, 「전체 화면」, 스크롤 단추, 위 띠, Esc 로 묻기를 그리지 않고 그림 칸 아래에 이것이 그린 얇은 줄을 둔다.
+   * 넘겨받은 화면과 보기 화면이 쓴다(`docs/features/browser/handoff-screen/design.md` 의 「무대 모드」).
+   */
+  bar?: (ctx: ScreenBarContext) => ReactNode;
 }) {
   const [address, setAddress] = useState(startUrl ?? "");
   const areaRef = useRef<HTMLDivElement>(null);
@@ -105,6 +137,40 @@ export function BrowserScreen({
     frameHeight: frame?.height ?? 0,
     viewOnlyPress: viewOnly ? holds.viewOnlyPress : undefined,
   });
+  if (bar)
+    return (
+      <StageView
+        bar={bar}
+        closed={closed}
+        notice={notice}
+        dialog={dialog && !inputOff ? dialog : null}
+        onReopen={onReopen ?? reopen}
+        frame={
+          <ScreenFrame
+            areaRef={areaRef}
+            imgRef={imgRef}
+            fill={fill}
+            frame={frame}
+            closed={closed !== null}
+            pointer={pointer}
+          >
+            <ScreenKeyboard
+              keysRef={keysRef}
+              send={send}
+              off={inputOff}
+              stage
+            />
+          </ScreenFrame>
+        }
+        ctx={{
+          band,
+          holds,
+          inputOff,
+          focusKeys: () => keysRef.current?.focus(),
+          send,
+        }}
+      />
+    );
   return (
     <dialog
       ref={dialogRef}
@@ -200,16 +266,65 @@ export function BrowserScreen({
   );
 }
 
+/**
+ * 무대 모드의 화면이다. 끊김 알림과 「다시 열기」, 오류, 사이트 확인 창, 그림 칸, 그 아래 진입점이 그린 얇은 줄만 둔다
+ * (handoff-screen 스펙 REQ1, DECISION28).
+ */
+function StageView({
+  bar,
+  closed,
+  notice,
+  dialog,
+  onReopen,
+  frame,
+  ctx,
+}: {
+  bar: (ctx: ScreenBarContext) => ReactNode;
+  closed: string | null;
+  notice: string | null;
+  dialog: ComponentProps<typeof ScreenDialog>["dialog"] | null;
+  onReopen: () => void;
+  frame: ReactNode;
+  ctx: ScreenBarContext;
+}) {
+  return (
+    <section
+      aria-label="내 브라우저 화면"
+      className="flex min-h-0 flex-1 flex-col gap-2"
+    >
+      {closed ? (
+        <Notice variant="info" role="status">
+          <span>{closed}</span>
+          <Button size="sm" className="ml-2" onClick={onReopen}>
+            다시 열기
+          </Button>
+        </Notice>
+      ) : null}
+      {notice ? (
+        <Notice variant="error" role="alert">
+          {notice}
+        </Notice>
+      ) : null}
+      {dialog ? <ScreenDialog dialog={dialog} send={ctx.send} /> : null}
+      {frame}
+      {bar(ctx)}
+    </section>
+  );
+}
+
 /** 글자 조합과 키 입력은 프레임 크기나 전체 화면 전환과 독립적으로 유지한다. */
 function ScreenKeyboard({
   keysRef,
   send,
   off,
+  stage = false,
 }: {
   keysRef: React.RefObject<HTMLInputElement | null>;
   send: (input: ScreenInput) => void;
   /** 화면이 닫혔거나 보기 전용이면 키를 보내지 않는다. */
   off: boolean;
+  /** 무대 모드면 Escape 를 원격 페이지로 보내지 않는다. 화면을 접는 Esc 다(handoff-screen 스펙 DECISION37). */
+  stage?: boolean;
 }) {
   const composing = useRef(false);
   const pendingEnter = useRef(false);
@@ -256,6 +371,7 @@ function ScreenKeyboard({
     }
     // Shift+Tab 은 화면 밖으로 초점을 옮기게 둔다.
     if (event.key === "Tab" && event.shiftKey) return;
+    if (stage && event.key === "Escape") return;
     const input = screenKey(event.key);
     if (!input) return;
     event.preventDefault();

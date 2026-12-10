@@ -2,7 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Monitor } from "lucide-react";
-import { BrowserScreen } from "@/components/browser/browser-screen";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  BrowserScreen,
+  type ScreenBarContext,
+} from "@/components/browser/browser-screen";
+import { ScreenBar, type BarButton } from "@/components/browser/screen-bar";
+import { BAND_TEXT } from "@/components/browser/screen-hold-band";
+import { ScreenStage } from "@/components/browser/screen-stage";
+import { leaveLayer } from "@/components/media/use-back-to-close";
+import { useMediaQuery } from "@/components/ui/use-media-query";
+import { bandLabel } from "@/lib/screen-hold";
 import {
   readBrowserCard,
   readBrowserFrame,
@@ -122,6 +133,8 @@ export function BrowserCard({
   }, [visible, done, conversationId, executionId]);
 
   const title = name ?? tab?.site ?? "내 브라우저";
+  const narrow = useMediaQuery("(min-width: 1024px)") === false;
+  const close = () => onScreenChange(false);
   const changed = !done && tab?.changed === true;
   const canOpen = !done && tab?.live === true && !changed;
 
@@ -140,21 +153,23 @@ export function BrowserCard({
         }
       >
         {screenOpen && canOpen ? (
-          <div
-            data-testid="browser-card-screen"
-            data-card-screen=""
-            className="fixed inset-0 z-50 space-y-2 overflow-auto bg-background p-3 lg:static lg:bg-transparent lg:p-0"
+          <ScreenStage
+            testId="browser-card-screen"
+            label={`${title} 화면`}
+            onClose={close}
           >
             <BrowserScreen
               key={screenKey}
               startUrl={null}
               conversationId={conversationId}
               onOpen={noop}
-              onClose={() => onScreenChange(false)}
+              onClose={close}
               onReopen={() => setScreenKey((value) => value + 1)}
               onGivenBack={onGivenBack}
+              fill={narrow}
+              bar={(ctx) => <ViewBar ctx={ctx} onClose={close} />}
             />
-          </div>
+          </ScreenStage>
         ) : (
           <button
             type="button"
@@ -195,5 +210,76 @@ export function BrowserCard({
         )}
       </ChatCardFrame>
     </div>
+  );
+}
+
+/**
+ * 보기 화면의 얇은 줄이다. 한 줄과 오른쪽 단추는 잠금 상태로 정한다(handoff-screen 스펙 REQ8, 설계 「얇은 줄의 내용」). 비서가 쓰는 중이면
+ * 「비서가 쓰는 중이에요: <일 이름>」 과 「직접 할게요」, 가져간 뒤면 「직접 하는 중이에요」 와 「돌려주기」 다. 일 이름을 누르면 화면을 접고
+ * 그 일의 대화로 간다. 휴대폰의 그림 단추는 사람이 쥔 동안만 붙는다.
+ */
+function ViewBar({
+  ctx,
+  onClose,
+}: {
+  ctx: ScreenBarContext;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const { band, holds } = ctx;
+  const label = band ? bandLabel(band) : null;
+  const href = band?.conversationId ? `/chat/${band.conversationId}` : null;
+  const name =
+    label && href ? (
+      <Link
+        href={href}
+        className="underline underline-offset-2"
+        onClick={(event) => {
+          event.preventDefault();
+          onClose();
+          leaveLayer(router, href);
+        }}
+      >
+        {label}
+      </Link>
+    ) : (
+      label
+    );
+  const text =
+    band === null
+      ? "내 브라우저 화면이에요"
+      : band.kind === "agent"
+        ? "비서가 쓰는 중이에요"
+        : BAND_TEXT[band.kind];
+  const right: BarButton | null =
+    band === null || band.kind === "approved"
+      ? null
+      : band.kind === "taken"
+        ? { label: "돌려주기", onClick: holds.onGiveBack, disabled: holds.busy }
+        : band.kind === "handed"
+          ? {
+              label: "다 했어요",
+              onClick: holds.onFinish,
+              disabled: holds.busy || !band.handoffId,
+            }
+          : {
+              label: "직접 할게요",
+              onClick: holds.onTakeOver,
+              disabled: holds.busy,
+            };
+  return (
+    <ScreenBar
+      ctx={ctx}
+      line={
+        <>
+          {text}
+          {label ? ": " : null}
+          {name}
+        </>
+      }
+      tools={band?.kind === "taken" || band?.kind === "handed"}
+      left={{ label: "닫기", onClick: onClose }}
+      right={right}
+    />
   );
 }

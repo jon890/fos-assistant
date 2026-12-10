@@ -32,24 +32,44 @@ export function escapeFolds(
 }
 
 /** 화면 껍데기 밖에 Esc 를 먼저 받을 층이 열려 있는가. */
-export function innerLayerOpen(doc: Document): boolean {
+export function innerLayerOpen(
+  doc: Pick<Document, "querySelectorAll">,
+): boolean {
   for (const element of doc.querySelectorAll(INNER_LAYERS)) {
     if (element.closest("[data-screen-stage]") === null) return true;
   }
   return false;
 }
 
-function onKeyDown(event: KeyboardEvent) {
-  const top = stack[stack.length - 1];
-  if (!top || !escapeFolds(event, innerLayerOpen(document))) return;
-  event.preventDefault();
-  event.stopPropagation();
-  top.close();
+/** 화면을 쌓임에 올린다. 쌓임이 비었다 첫 화면이 오르면 참을 돌려줘 부르는 쪽이 처리기를 붙인다. */
+export function pushScreen(entry: Entry): boolean {
+  stack.push(entry);
+  return stack.length === 1;
 }
 
-/** 열린 화면 수다. 단위 테스트와 문제를 살필 때 쓴다. */
-export function escapeStackSize(): number {
-  return stack.length;
+/** 화면을 쌓임에서 내린다. 쌓임이 비면 참을 돌려줘 부르는 쪽이 처리기를 뗀다. */
+export function popScreen(entry: Entry): boolean {
+  const index = stack.indexOf(entry);
+  if (index !== -1) stack.splice(index, 1);
+  return stack.length === 0;
+}
+
+/** 이 Esc 로 맨 위 화면만 접는다. 접었으면 참이고 부르는 쪽이 사건을 멈춘다. */
+export function foldTop(
+  event: { key: string; isComposing: boolean },
+  innerOpen: boolean,
+): boolean {
+  const top = stack[stack.length - 1];
+  if (!top || !escapeFolds(event, innerOpen)) return false;
+  top.close();
+  return true;
+}
+
+function onKeyDown(event: KeyboardEvent) {
+  if (stack.length === 0) return;
+  if (!foldTop(event, innerLayerOpen(document))) return;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 /** 열린 동안 이 화면을 쌓임에 올린다. Esc 는 맨 위 화면의 `onClose` 만 부른다. */
@@ -61,13 +81,10 @@ export function useScreenEscape(open: boolean, onClose: () => void): void {
   useEffect(() => {
     if (!open) return;
     const entry: Entry = { close: () => latest.current() };
-    if (stack.length === 0)
+    if (pushScreen(entry))
       window.addEventListener("keydown", onKeyDown, { capture: true });
-    stack.push(entry);
     return () => {
-      const index = stack.indexOf(entry);
-      if (index !== -1) stack.splice(index, 1);
-      if (stack.length === 0)
+      if (popScreen(entry))
         window.removeEventListener("keydown", onKeyDown, { capture: true });
     };
   }, [open]);

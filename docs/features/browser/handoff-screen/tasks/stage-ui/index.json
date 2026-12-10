@@ -29,8 +29,8 @@
     "REQ8",
     "REQ11"
   ],
-  "total_phases": 2,
-  "current_phase": 2,
+  "total_phases": 3,
+  "current_phase": 3,
   "phases": [
     {
       "number": 1,
@@ -46,6 +46,21 @@
     {
       "number": 2,
       "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ3",
+        "REQ4",
+        "REQ5",
+        "REQ6",
+        "REQ8",
+        "REQ11"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
       "execution_profile": "standard",
       "requirements": [
         "REQ1",

@@ -303,7 +303,7 @@ function won(value: unknown): number | null {
 
 /**
  * 패널이 넘긴 화면의 주소를 보는 상태다. `waiting` 은 바탕 화면의 첫 주소를 기다리고, `watching` 은 기준 주소와 비교한다.
- * 동작은 `docs/features/browser/browser-single-screen/design.md` 의 「원격 화면」 의 넘긴 화면의 끝 묻기가 갖는다.
+ * 동작은 `docs/features/browser/handoff-screen/spec.md` 의 REQ6 이 갖는다.
  */
 export type HandoffWatch =
   { phase: "waiting" } | { phase: "watching"; base: string };
@@ -318,7 +318,7 @@ function withoutHash(url: string): string {
 }
 
 /**
- * SSE 의 `screen` 사건 하나를 받아 다음 상태와, 끝났는지 물어야 하는지를 돌려준다. 딸린 창(간편 로그인 팝업, 본인 인증 창)이 뜨거나
+ * SSE 의 `screen` 사건 하나를 받아 다음 상태와, 넘긴 화면이 바뀌었는지를 돌려준다. 딸린 창(간편 로그인 팝업, 본인 인증 창)이 뜨거나
  * 닫히는 것은 화면이 바뀐 것으로 보지 않는다(browser-single-screen 스펙 DECISION26). 딸린 창이 아닌 화면의 주소만 본다.
  */
 export function watchHandoffScreen(
@@ -333,13 +333,6 @@ export function watchHandoffScreen(
     };
   }
   return { state, changed: withoutHash(screen.url) !== state.base };
-}
-
-/** 「아직이에요」 다. 마지막으로 본 딸린 창이 아닌 화면의 주소를 새 기준으로 삼는다. 아직 본 것이 없으면 다음 화면이 기준이다. */
-export function rebaseHandoffWatch(screen: ScreenUrl | null): HandoffWatch {
-  return screen && !screen.attached
-    ? { phase: "watching", base: withoutHash(screen.url) }
-    : { phase: "waiting" };
 }
 
 /**
