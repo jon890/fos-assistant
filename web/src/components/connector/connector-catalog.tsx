@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { BrowserSection } from "@/components/connector/browser-section";
 import { ConnectorCard } from "@/components/connector/connector-catalog-card";
 import { usePluginDisconnect } from "@/components/connector/plugin-disconnect";
 import { SavedLoginSection } from "@/components/connector/saved-login-rows";
@@ -179,18 +180,7 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
   }
 
   return (
-    <PageFrame
-      {...PAGE_HEADS.connections}
-      action={
-        // 사이트 로그인이 필요한 연결은 내 브라우저를 쓴다. 설정 목록까지 돌아가지 않고 여기서 간다.
-        <Link
-          href="/browser"
-          className="text-sm text-foreground underline underline-offset-4 hover:text-foreground-soft"
-        >
-          내 브라우저
-        </Link>
-      }
-    >
+    <PageFrame {...PAGE_HEADS.connections}>
       <div className="space-y-6">
         <FilterChips filter={filter} />
         {disconnect.view}
@@ -273,6 +263,10 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
             </Button>
           </Notice>
         ) : null}
+        {/* 브라우저 칸은 필터와 상관없이 맨 아래에 둔다(handoff-screen 스펙 REQ10) */}
+        <BrowserSection
+          ready={(connectors !== null || error !== null) && saved !== undefined}
+        />
       </div>
     </PageFrame>
   );

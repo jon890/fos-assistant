@@ -174,14 +174,6 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
     await expect(page.locator("html")).not.toHaveAttribute("data-keyboard", "open");
     await expect.poll(tabBottom).toBeGreaterThan(page.viewportSize()!.height - 2);
   });
-
-  test("내 브라우저 화면에서는 탭 바가 없다", async ({ page }) => {
-    await page.goto("/");
-    await expect(places(page)).toBeVisible();
-    await page.goto("/browser");
-    await expect(page.locator("main").first()).toHaveAttribute("aria-busy", "false");
-    await expect(page.locator("[data-tab-bar]")).toBeHidden();
-  });
 });
 
 test("기본 대화의 위쪽에는 가운데 비서 묶음만 있고 「할 일」 단추가 없으며 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {

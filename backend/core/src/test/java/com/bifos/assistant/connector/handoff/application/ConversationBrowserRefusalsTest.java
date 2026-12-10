@@ -23,7 +23,7 @@ class ConversationBrowserRefusalsTest {
         refusals.post(1L, 9L, Reason.ADMIN_OFF);
         refusals.post(2L, 9L, Reason.USER_OFF);
 
-        verify(notices, times(2)).save(9L, "비서가 내 브라우저를 쓰지 않게 꺼 두셨어요. [내 브라우저 설정](/browser)");
+        verify(notices, times(2)).save(9L, "비서가 내 브라우저를 쓰지 않게 꺼 두셨어요. [브라우저 설정](/connections#browser)");
         verify(notices).save(9L, "관리자가 비서의 브라우저 사용을 꺼 두었어요");
     }
 }
