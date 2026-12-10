@@ -44,7 +44,7 @@
 
 **사이트 이름을 코드에 두지 않는다.** 구매 흐름 스펙의 원칙(backend 와 웹은 서비스 이름을 모르는 공통 장치)을 따른다. playbook 메타데이터는 공용 파일의 앞머리, 구매 일 판정은 플러그인 선언의 공통 칸(카드 도구, 구매 위험 도구, 결제 확인 도구)으로 정한다.
 
-**이름.** 이 저장소에서 `task` 는 예약 작업이다. 작업 지식의 코드 이름은 `task-knowledge`(collection), `taskknowledge`(패키지), `task_knowledge_*`(도구)로 쓰고 `task` 하나로 줄이지 않는다. AGENTS.md 용어 표에 "작업 지식, 코드는 `task-knowledge`" 줄을 PR2 에서 더한다.
+**이름.** 이 저장소에서 `task` 는 예약 작업이다. 작업 지식의 코드 이름은 `task-knowledge`(collection), `taskknowledge`(패키지), `task_knowledge_*`(도구)로 쓰고 `task` 하나로 줄이지 않는다. [docs/glossary.md](../../../glossary.md) 에 "작업 지식, 코드는 `task-knowledge`" 줄을 PR2 에서 더한다.
 
 ## 인터페이스와 데이터
 
@@ -317,7 +317,7 @@
 | 작업 사실을 지식 문서에 남기라는 지시(개인 지식 그래프, 먼저 살펴보기의 처음 채우기) | [개인 지식 그래프](../../proactive/personal-knowledge/flow.md) 의 지금 동작 | PR4a |
 | 네이버 쇼핑 스킬의 길과 우회, 실패 코드 | [네이버 쇼핑 기능 파일](../../connectors/naver-shopping/README.md) | PR2 |
 | 패키지 의존 규칙의 예외(`quality` 가 `connector` 를 읽는다) | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 "`attention` 밖의 패키지는 `connector` 를 import 하지 않는다" | PR1 |
-| 용어 "작업 지식" 의 코드 이름 | 저장소 root `AGENTS.md` 의 용어 표 | PR2 |
+| 용어 "작업 지식" 의 코드 이름 | [docs/glossary.md](../../../glossary.md) | PR2 |
 
 ## 결정
 
