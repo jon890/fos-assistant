@@ -199,9 +199,13 @@ export function useComposerAttachments({
   }
 
   async function handleFiles(event: ChangeEvent<HTMLInputElement>) {
-    if (running || outgoingRef.current) return;
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
+    await addFiles(files);
+  }
+
+  async function addFiles(files: File[]) {
+    if (running || outgoingRef.current) return;
     if (files.length === 0) return;
 
     // 문서는 확장자로, 사진은 형식으로 받는다. 서버도 같은 기준으로 다시 확인한다.
@@ -310,6 +314,7 @@ export function useComposerAttachments({
     deleteAttachment,
     uploadOne,
     handleFiles,
+    addFiles,
     removeItem,
   };
 }
