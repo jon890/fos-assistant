@@ -30,6 +30,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Clock;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -58,7 +59,7 @@ class HandoffLoginsTest {
     private final HandoffRelogins relogins = mock(HandoffRelogins.class);
     private final LoginApprovals approvals = mock(LoginApprovals.class);
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
-    private final LoginWaits follows = new LoginWaits(mock(BrowserLoginDriver.class), java.time.Clock.systemUTC());
+    private final LoginWaits follows = new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC());
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
         mock(HandoffLoginTurns.class), simpleAuths, follows);
 
