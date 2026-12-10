@@ -7,7 +7,9 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -239,6 +241,9 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 센다. 시작 전 계획 카드의 조건 질문과, 그 카드에 조건을 넣어 달라고 안내하는 답 글은 세지 않는다. 비워 두면 보지 않는다
      * @param handoffGuide 참이면 문항의 대화에 비서 글이 적힌 열린 로그인 넘기기가 있어야 통과한다. 글의 내용은 보지 않고 비었는지만 본다. 비서가 로그인
      * 알림에 사람이 할 일을 썼는지 본다({@code docs/features/browser/handoff-screen/design.md} 의 「검증 전략」 REQ7). 거짓이면 보지 않는다
+     * @param lastTurnToolMinCalls 마지막 차례부터 연 실행 트리에서 도구마다 실패하지 않고 끝난 호출이 이 수 이상 있어야 한다. 긴 글을 이어 읽었는지처럼 한 번
+     * 성공으로는 모자란 문항이 쓴다. 비워 두면 보지 않는다
+     * @param minSavedTopics 마지막 대화에서 실제로 저장하거나 고친 서로 다른 주제 문서의 최소 개수다. 0 이면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -261,7 +266,9 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> lastTurnToolsSucceeded,
         boolean asks,
         List<String> askTopics,
-        boolean handoffGuide) {
+        boolean handoffGuide,
+        Map<String, Integer> lastTurnToolMinCalls,
+        int minSavedTopics) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -284,6 +291,31 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             lastTurnNoTools = copy(lastTurnNoTools);
             lastTurnToolsSucceeded = copy(lastTurnToolsSucceeded);
             askTopics = copy(askTopics);
+            lastTurnToolMinCalls = lastTurnToolMinCalls == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(lastTurnToolMinCalls));
+        }
+
+
+        /** 도구 호출 횟수 판정이 없는 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion,
+            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, List<String> askTopics,
+            boolean handoffGuide) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
+                handoffGuide, null);
+        }
+
+
+        /** 주제 문서 수 판정이 없는 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion,
+            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, List<String> askTopics, boolean handoffGuide,
+            Map<String, Integer> lastTurnToolMinCalls) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
+                handoffGuide, lastTurnToolMinCalls, 0);
         }
 
 

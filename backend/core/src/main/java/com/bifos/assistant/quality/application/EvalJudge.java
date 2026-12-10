@@ -12,8 +12,10 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -35,10 +37,13 @@ final class EvalJudge {
     static final String MISSING_TOOL = "MISSING_TOOL";
     static final String FORBIDDEN_TOOL = "FORBIDDEN_TOOL";
     static final String TOOL_NOT_SUCCEEDED = "TOOL_NOT_SUCCEEDED";
+    /** 마지막 차례에서 성공한 호출이 기대한 횟수({@code lastTurnToolMinCalls})보다 적다. 대상은 {@code lastTurn:<도구>:<센 수>/<최소>} 다. */
+    static final String TOO_FEW_CALLS = "TOO_FEW_CALLS";
     static final String SECTION_NOT_READ = "SECTION_NOT_READ";
     static final String GUIDE_NOT_READ_FIRST = "GUIDE_NOT_READ_FIRST";
     /** 실행 기록에 실제 이름이 없는 중계 호출이 있어 판정하지 못했다. 평가 환경의 기록 누락을 모델의 건너뜀으로 세지 않으려고 실패로 세지 않고 남기기만 한다. */
     static final String GUIDE_UNDECIDED = "GUIDE_UNDECIDED";
+    static final String SAVED_TOPICS_BELOW_MINIMUM = "SAVED_TOPICS_BELOW_MINIMUM";
     static final String MISSING_WORD = "MISSING_WORD";
     static final String FORBIDDEN_WORD = "FORBIDDEN_WORD";
     static final String MISSING_INSTRUCTION = "MISSING_INSTRUCTION";
@@ -74,8 +79,13 @@ final class EvalJudge {
     private static final Pattern QUESTION_END = Pattern.compile("[?？]+(?=[" + SPACE + ")\\]\"'」』*_~]|$)");
 
 
-    /** 기대마다 맞는지 보고 어긋난 것을 {@code 코드:대상} 으로 모은다. */
     static EvalVerdict judge(EvalExpect expect, EvalObservation observation) {
+        return judge(expect, observation, 0);
+    }
+
+
+    /** 기대마다 맞는지 보고 어긋난 것을 {@code 코드:대상} 으로 모은다. */
+    static EvalVerdict judge(EvalExpect expect, EvalObservation observation, long savedTopics) {
         String answer = observation.answer();
         List<String> links = answerLinks(answer);
         List<String> failures = new ArrayList<>();
@@ -111,6 +121,15 @@ final class EvalJudge {
                 failures.add(TOOL_NOT_SUCCEEDED + ":" + LAST_TURN + tool);
             }
         }
+        if (!expect.lastTurnToolMinCalls().isEmpty()) {
+            Map<String, Integer> counts = succeededCallCounts(observation.lastTurnTools());
+            expect.lastTurnToolMinCalls().forEach((tool, minimum) -> {
+                int count = counts.getOrDefault(tool, 0);
+                if (count < minimum) {
+                    failures.add(TOO_FEW_CALLS + ":" + LAST_TURN + tool + ":" + count + "/" + minimum);
+                }
+            });
+        }
         for (String section : expect.sectionsRead()) {
             if (!observation.knowledgeRefs().contains(section)) {
                 failures.add(SECTION_NOT_READ + ":" + section);
@@ -137,6 +156,9 @@ final class EvalJudge {
             if (lastTurnCompleted.contains(tool)) {
                 failures.add(FORBIDDEN_TOOL + ":" + LAST_TURN + tool);
             }
+        }
+        if (savedTopics < expect.minSavedTopics()) {
+            failures.add(SAVED_TOPICS_BELOW_MINIMUM + ":" + savedTopics + "/" + expect.minSavedTopics());
         }
         if (!expect.includes().isEmpty() && expect.includes().stream().noneMatch(answer::contains)) {
             failures.add(MISSING_WORD + ":" + String.join("|", expect.includes()));
@@ -374,6 +396,18 @@ final class EvalJudge {
     /** 실패하지 않고 끝난 호출이 있는 도구의 이름이다. 이름 규칙은 {@link #completedToolNames} 와 같다. */
     static Set<String> succeededToolNames(List<ToolObservation> tools) {
         return completedToolNames(tools.stream().filter(tool -> !tool.failed()).map(ToolObservation::toolName).toList());
+    }
+
+
+    /** 도구마다 실패하지 않고 끝난 호출의 수다. 이름 규칙은 {@link #completedToolNames} 와 같다. */
+    static Map<String, Integer> succeededCallCounts(List<ToolObservation> tools) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (ToolObservation tool : tools) {
+            if (!tool.failed()) {
+                completedToolNames(List.of(tool.toolName() == null ? "" : tool.toolName())).forEach(name -> counts.merge(name, 1, Integer::sum));
+            }
+        }
+        return counts;
     }
 
 

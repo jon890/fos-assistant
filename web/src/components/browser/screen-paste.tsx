@@ -7,21 +7,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { textInputs, type ScreenInput } from "./screen-input";
 
 /**
- * 「휴대폰에서 붙여넣기」 단추와, 클립보드를 읽지 못할 때 여는 붙여 넣을 칸이다(single-chat-ui spec REQ10, DECISION30).
+ * 얇은 줄의 「휴대폰에서 붙여넣기」 그림 단추와, 클립보드를 읽지 못할 때 여는 붙여 넣을 칸이다(single-chat-ui spec REQ10, DECISION30).
  *
  * <p>글은 키보드와 같은 글자 입력 길(`textInputs` 로 나눈 `text` 입력)로만 보낸다. 그 길이 로그와 오류 응답에 글을 남기지 않는다. 읽은 글은 상태에
- * 남기지 않고, 칸의 글은 보낸 뒤 비운다. 칸은 화면 안에 그린다. 전체 화면에서 열어도 보이게 하려는 것이다.
+ * 남기지 않고, 칸의 글은 보낸 뒤 비운다. 칸은 얇은 줄 안에 그려 휴대폰 전체 화면에서도 보인다.
  */
 export function ScreenPaste({
   send,
   off,
-  icon = false,
 }: {
   send: (input: ScreenInput) => void;
   /** 화면이 닫혔거나 에이전트가 쥔 탭이면 단추와 칸을 끈다 */
   off: boolean;
-  /** 넘겨받은 화면의 얇은 줄처럼 글 대신 작은 그림 단추로 그린다. 붙여 넣을 칸은 같다 */
-  icon?: boolean;
 }) {
   const [manual, setManual] = useState(false);
   const [text, setText] = useState("");
@@ -43,26 +40,15 @@ export function ScreenPaste({
 
   return (
     <>
-      {icon ? (
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="휴대폰에서 붙여넣기"
-          disabled={off}
-          onClick={() => void paste()}
-        >
-          <ClipboardPaste aria-hidden />
-        </Button>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={off}
-          onClick={() => void paste()}
-        >
-          휴대폰에서 붙여넣기
-        </Button>
-      )}
+      <Button
+        variant="outline"
+        size="icon"
+        aria-label="휴대폰에서 붙여넣기"
+        disabled={off}
+        onClick={() => void paste()}
+      >
+        <ClipboardPaste aria-hidden />
+      </Button>
       {manual ? (
         <form
           className="flex w-full flex-col gap-2"

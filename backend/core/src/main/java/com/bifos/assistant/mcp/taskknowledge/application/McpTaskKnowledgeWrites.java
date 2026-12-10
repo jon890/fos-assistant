@@ -50,6 +50,7 @@ public class McpTaskKnowledgeWrites {
         return List.of(
             definition(WRITE, "새로 알게 된 절차나 사용자가 말한 작업 사실을 개인 요령으로 바로 남긴다. 먼저 task_knowledge_read 로 찾는다. "
                 + "새 요령은 title 과 사이트의 site, section 또는 사이트 없는 일의 topic 을 쓴다. 사이트를 가리지 않는 화면 요령은 site 에 browser 를 쓴다. "
+                + "긴 문서를 기억해 달라고 하면 남길 작업 사실과 절차를 주제별로 나눠 모두 저장하고, 실제로 저장한 항목을 답에 한 줄씩 알린다. "
                 + "보관했던 자리에 새 요령을 남기면 기존 요령을 새 본문으로 되살린다. "
                 + "이미 읽은 개인 요령을 고칠 때는 읽은 item_id 와 revision 을 item_id 와 expected_revision 에 준다. content 에 저장할 전체 본문을 준다. "
                 + "이 실행에서 사이트 일을 끝내며 새 길을 확인했다면 proposal 에 화면 위치와 절차만 쓴다. "
@@ -129,7 +130,6 @@ public class McpTaskKnowledgeWrites {
                 case KEY_EXISTS -> McpToolService.success("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId()
                     + " 이다. 고치려면 먼저 다시 읽고 item_id 와 expected_revision 을 준다."
                     + submitProposal(caller, key.get(), args));
-                case TOO_MANY -> McpToolService.failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다."));
                 case KEY_FORGOTTEN -> McpToolService.failure(ToolFailureText.askUser("같은 자리의 개인 요령을 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
                 case SECRET_REFUSED -> McpToolService.success(McpToolService.SECRET_REFUSED);
                 default -> throw new IllegalStateException("unexpected task knowledge write outcome");
@@ -172,7 +172,6 @@ public class McpTaskKnowledgeWrites {
         return switch (saved.outcome()) {
             case UPDATED -> McpToolService.success("개인 요령을 고쳤다. 번호는 " + id + " 이다." + submitProposal(caller, proposalKey, args));
             case ALREADY_KNOWN -> McpToolService.success("같은 내용이 이미 있다." + submitProposal(caller, proposalKey, args));
-            case TOO_MANY -> McpToolService.failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다."));
             case SECRET_REFUSED -> McpToolService.success(McpToolService.SECRET_REFUSED);
             default -> throw new IllegalStateException("unexpected task knowledge revise outcome");
         };

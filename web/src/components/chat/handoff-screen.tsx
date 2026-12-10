@@ -113,11 +113,9 @@ export function HandoffScreen({
     <ScreenStage testId="handoff-screen" label="내 브라우저" onClose={onClose}>
       <BrowserScreen
         key={screenKey}
-        startUrl={null}
         conversationId={conversationId}
         onGivenBack={onGivenBack}
         onOpen={NOOP}
-        onClose={onClose}
         onScreen={onScreen}
         onReopen={() => {
           onReset();

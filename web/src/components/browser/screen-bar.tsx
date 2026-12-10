@@ -5,7 +5,7 @@ import { Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import type { ScreenBarContext } from "./stage-view";
-import { ScreenHoldBand } from "./screen-hold-band";
+import { TakeOverConfirm } from "./screen-hold-band";
 import { ScreenPaste } from "./screen-paste";
 
 /** 얇은 줄의 글자 단추 하나다. */
@@ -66,7 +66,7 @@ export function ScreenBar({
       data-testid="screen-bar"
       className="space-y-2 border-t border-border pt-2 text-sm"
     >
-      {ctx.holds.confirm ? <ScreenHoldBand {...ctx.holds} /> : null}
+      {ctx.holds.confirm ? <TakeOverConfirm {...ctx.holds} /> : null}
       {notice}
       <div>
         {guide ? (
@@ -113,7 +113,7 @@ export function ScreenBar({
             >
               <Keyboard aria-hidden />
             </Button>
-            <ScreenPaste send={ctx.send} off={ctx.inputOff} icon />
+            <ScreenPaste send={ctx.send} off={ctx.inputOff} />
           </>
         ) : null}
         <div className="ml-auto flex gap-2">

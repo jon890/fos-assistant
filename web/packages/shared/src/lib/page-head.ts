@@ -14,10 +14,6 @@ export const PAGE_HEADS = {
     description:
       "쓰는 서비스의 계정을 연결하면 에이전트가 그 서비스로 일을 도와요.",
   },
-  browser: {
-    title: "내 브라우저",
-    description: "연결에 필요한 사이트에 로그인해 두는 나만의 브라우저예요.",
-  },
   files: {
     title: "파일 공간",
     description: "대화에서 에이전트가 만든 파일이 모이는 곳이에요.",
