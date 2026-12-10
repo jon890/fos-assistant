@@ -14,6 +14,7 @@
 | [안정 플러그인과 실험 플러그인](connector-tiers/README.md) | 일부 구현 | [스펙](connector-tiers/spec.md), [설계](connector-tiers/design.md) |
 | [금융 워크벤치 근거를 담은 주문 제안](financial-evidence-order-proposal/README.md) | 스펙만 | [스펙](financial-evidence-order-proposal/spec.md) |
 | [금융 워크벤치 플러그인](financial-workbench/README.md) | 구현됨 | [스펙](financial-workbench/spec.md) |
+| [GitHub 플러그인](github/README.md) | 스펙만 | [스펙](github/spec.md), [설계](github/design.md) |
 | [Gmail 플러그인](gmail-connector/README.md) | 구현됨 | 없음 |
 | [네이버 블로그 플러그인](naver-blog-connector/README.md) | 구현됨 | [스펙](naver-blog-connector/spec.md), [설계](naver-blog-connector/design.md) |
 | [네이버 쇼핑 플러그인](naver-shopping/README.md) | 구현됨 | [스펙](naver-shopping/spec.md), [설계](naver-shopping/design.md) |
