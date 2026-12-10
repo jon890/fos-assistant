@@ -6,9 +6,9 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.CreateFollowUpRequest;
-import com.bifos.assistant.followup.presentation.FollowUpDtos.FollowUpConfirmView;
-import com.bifos.assistant.followup.presentation.FollowUpDtos.FollowUpView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
+import com.bifos.assistant.shared.contract.common.FollowUpView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Instant;
@@ -41,7 +41,7 @@ public class FollowUpController {
     @GetMapping
     public List<FollowUpView> list() {
         return followUps.list(currentUser.require()).stream()
-            .map(FollowUpView::from)
+            .map(FollowUpDtos::from)
             .toList();
     }
 
@@ -53,7 +53,7 @@ public class FollowUpController {
             request.dueAt() == null ? null : FollowUpDueAt.parseWithOffset(request.dueAt()),
             Boolean.TRUE.equals(request.waiting()),
             request.conversationId() == null ? null : parseConversationId(request.conversationId()));
-        return FollowUpView.from(followUps.create(currentUser.require(), input));
+        return FollowUpDtos.from(followUps.create(currentUser.require(), input));
     }
 
 
@@ -92,39 +92,39 @@ public class FollowUpController {
             }
             dueAt = FollowUpDueAt.parseWithOffset(dueAtNode.asString());
         }
-        return FollowUpView.from(
+        return FollowUpDtos.from(
             followUps.update(currentUser.require(), id, new FollowUpPatch(title, dueAtPresent, dueAt, waiting)));
     }
 
 
     @PostMapping("/{id}/accept")
     public FollowUpView accept(@PathVariable UUID id) {
-        return FollowUpView.from(followUps.accept(currentUser.require(), id));
+        return FollowUpDtos.from(followUps.accept(currentUser.require(), id));
     }
 
 
     @PostMapping("/{id}/reject")
     public FollowUpView reject(@PathVariable UUID id) {
-        return FollowUpView.from(followUps.reject(currentUser.require(), id));
+        return FollowUpDtos.from(followUps.reject(currentUser.require(), id));
     }
 
 
     @PostMapping("/{id}/done")
     public FollowUpView done(@PathVariable UUID id) {
-        return FollowUpView.from(followUps.done(currentUser.require(), id));
+        return FollowUpDtos.from(followUps.done(currentUser.require(), id));
     }
 
 
     /** 확인 카드에서 「끝내지 않기」 를 누른다. 할 일은 바꾸지 않는다. */
     @PostMapping("/{id}/confirms/{answerExecutionId}/keep")
     public FollowUpConfirmView keep(@PathVariable UUID id, @PathVariable long answerExecutionId) {
-        return FollowUpConfirmView.from(confirmCards.keep(currentUser.require(), id, answerExecutionId));
+        return FollowUpDtos.from(confirmCards.keep(currentUser.require(), id, answerExecutionId));
     }
 
 
     @PostMapping("/{id}/drop")
     public FollowUpView drop(@PathVariable UUID id) {
-        return FollowUpView.from(followUps.drop(currentUser.require(), id));
+        return FollowUpDtos.from(followUps.drop(currentUser.require(), id));
     }
 
 
