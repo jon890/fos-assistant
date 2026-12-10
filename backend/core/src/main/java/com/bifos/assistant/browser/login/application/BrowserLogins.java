@@ -214,7 +214,7 @@ public class BrowserLogins {
 
     /**
      * 카드가 원격 화면을 연다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 열고, 그 탭에 제출 감지를 건다(설계 「PR2 저장」 의 원격 화면 예외). 돌려준
-     * {@code tab} 이 화면으로 열 탭이다. 로그인 탭을 열지 못하면(막는 사이트, {@code https} 아님) 멈춘 탭을 감지 없이 연다.
+     * {@code tab} 이 화면으로 열 탭이다. 로그인 탭을 열지 못하면(공개 웹 주소나 {@code https} 가 아님) 멈춘 탭을 감지 없이 연다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */
@@ -228,6 +228,7 @@ public class BrowserLogins {
             entry.touchedAt = clock.instant();
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다
             cards.takeUnjudged(key, userId);
+            cards.noteScreen(entry, userId, stuckTab);
             if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
@@ -243,7 +244,7 @@ public class BrowserLogins {
 
     /**
      * 사람이 원격 화면에서 「다 했어요」 를 눌렀다. 제출 감지가 받은 값이 있고 로그인 탭에 로그인 칸이 남지 않았으면 끝난 것으로 보고 저장한다. 값을 받지
-     * 못했고 저장할 수 있으면 {@code reenter} 로 아이디와 비밀번호 칸을 다시 보이게 한다. 그 밖에는 저장 없이 끝을 돌려주고, 카드 닫기가 로그인 탭을 닫는다.
+     * 못했고 저장할 수 있으면 {@code reenter} 로 아이디와 비밀번호 칸을 다시 보이게 한다. 카드가 넣을 칸을 찾지 못한 화면에서 연 원격 화면이면 다시 묻지 않는다. 그 밖에는 저장 없이 끝을 돌려주고, 카드 닫기가 로그인 탭을 닫는다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */

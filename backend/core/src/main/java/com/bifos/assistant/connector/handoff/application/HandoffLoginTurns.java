@@ -4,7 +4,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -285,7 +285,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
         if (address == null || address.isBlank()) {
             return Optional.empty();
         }
-        String host = address.contains("://") ? BlockedSites.host(address) : address.strip();
+        String host = address.contains("://") ? WebHosts.host(address) : address.strip();
         return LoginSites.site(host);
     }
 }

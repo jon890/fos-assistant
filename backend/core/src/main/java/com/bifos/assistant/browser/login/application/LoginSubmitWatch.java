@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpConnection;
@@ -34,7 +33,6 @@ public class LoginSubmitWatch {
 
     private final BrowserTabControl tabs;
     private final CdpConnector connector;
-    private final BrowserSiteBlocks sites;
 
 
     /**
@@ -50,7 +48,7 @@ public class LoginSubmitWatch {
         }
         CdpConnection connection = null;
         try {
-            Predicate<String> blocked = sites.loginForUser(userId);
+            Predicate<String> blocked = BrowserTabControl::nonPublicAddress;
             connection = connector.connect(running.get().cdp(), tab.tab(), event -> submitted(event, tab.loginHost(), blocked, onSubmit), () -> {
             });
             // Page 를 켜야 새 문서마다 격리 공간에 감지 식이 걸린다(실제 Chromium 에서 확인)
@@ -76,8 +74,8 @@ public class LoginSubmitWatch {
 
 
     /**
-     * 감지 식이 보낸 값을 바이트로 읽어 넘긴다. 첫 줄은 제출한 문서의 주소다. 로그인 호스트의 {@code https} 최상위에서 제출했고 로그인을 막는 사이트가
-     * 아닐 때만 넘긴다. 외부 로그인으로 옮겨 간 다른 호스트의 값은 이 사이트의 값이 아니다(설계 DECISION20). 그 밖의 사건은 버린다. 값은 로그에 남기지
+     * 감지 식이 보낸 값을 바이트로 읽어 넘긴다. 첫 줄은 제출한 문서의 주소다. 로그인 호스트의 {@code https} 최상위에서 제출했고 공개 웹 주소일
+     * 때만 넘긴다. 외부 로그인으로 옮겨 간 다른 호스트의 값은 이 사이트의 값이 아니다(설계 DECISION20). 그 밖의 사건은 버린다. 값은 로그에 남기지
      * 않는다.
      */
     private static void submitted(CdpEvent event, String loginHost, Predicate<String> blocked, Consumer<LoginValues> onSubmit) {

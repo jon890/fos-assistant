@@ -47,16 +47,47 @@ class BrowserRunFramesTest {
 
 
     @Test
-    @DisplayName("적은 브라우저가 지금 요청자의 브라우저면 탭을 주고, 다시 만들어진 다른 브라우저면 탭도 그림도 없다")
+    @DisplayName("적은 브라우저가 지금 요청자의 브라우저면 켜진 카드를 주고, 다시 만들어진 다른 브라우저면 꺼진 카드이고 그림이 없다")
     void onlyOwnBrowser() {
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
         frames.record(OWNER, 50L, "T1", "news.example.com");
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("T1", "news.example.com", true));
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
 
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser(12L), CDP)));
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("T1", "news.example.com", false));
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", false, false));
         assertThat(frames.frame(OWNER, 50L)).isEmpty();
         verify(usage, never()).open(any());
+    }
+
+
+    @Test
+    @DisplayName("실행이 화면을 적은 뒤 화면이 다른 일에 넘어가면 카드가 changed 이고 그림을 찍지 않으며, 넘어가지 않았으면 changed 가 아니다")
+    void changedAfterScreenPassed() {
+        UserBrowser browser = browser(11L);
+        ReflectionTestUtils.setField(browser, "startedAt", Instant.now().minusSeconds(600));
+        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        frames.record(OWNER, 50L, "T1", "news.example.com");
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
+
+        ReflectionTestUtils.setField(browser, "screenPassedAt", Instant.now().plusSeconds(60));
+
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, true));
+        assertThat(frames.frame(OWNER, 50L)).isEmpty();
+        verify(usage, never()).open(any());
+    }
+
+
+    @Test
+    @DisplayName("실행이 화면을 적은 뒤 브라우저가 다시 켜지면 카드가 changed 다")
+    void changedAfterRestart() {
+        UserBrowser browser = browser(11L);
+        ReflectionTestUtils.setField(browser, "startedAt", Instant.now().minusSeconds(600));
+        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        frames.record(OWNER, 50L, "T1", "news.example.com");
+
+        ReflectionTestUtils.setField(browser, "startedAt", Instant.now().plusSeconds(60));
+
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, true));
     }
 
 

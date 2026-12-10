@@ -14,7 +14,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
@@ -53,9 +52,8 @@ class McpBrowserLoginNeededToolTest {
     private final LoginPages pages = mock(LoginPages.class);
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
-    private final BrowserSiteBlocks siteBlocks = mock(BrowserSiteBlocks.class);
     private final McpBrowserTabTools pageTools = mock(McpBrowserTabTools.class);
-    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, siteBlocks, pageTools);
+    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools);
     private final AgentExecution origin = mock(AgentExecution.class);
     private McpCaller caller;
 
@@ -77,7 +75,6 @@ class McpBrowserLoginNeededToolTest {
         when(tabs.list(eq(7L), any())).thenReturn(new BrowserTabs(true, List.of(page)));
         when(requests.existing(any(), anyLong(), anyString())).thenReturn(Optional.empty());
         when(requests.existingAt(any(), anyLong(), anyString())).thenReturn(Optional.empty());
-        when(siteBlocks.forUser(7L)).thenReturn(url -> false);
         when(pageTools.open(eq(caller), anyString())).thenReturn(McpToolService.success("{\"status\":\"ok\"}"));
     }
 
@@ -183,7 +180,7 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("목록에 없는 탭, https 가 아닌 화면, 막은 사이트, 대화 없는 실행은 카드를 청하지 않는다")
+    @DisplayName("목록에 없는 탭, https 가 아닌 화면, 공개 웹이 아닌 주소, 대화 없는 실행은 카드를 청하지 않는다")
     void boundaryRefusals() {
         var other = new CdpTarget("OTHER", "다른 화면", "https://example.com/");
         when(tabs.current(7L)).thenReturn(Optional.of(other), Optional.of(new CdpTarget("T1", "로그인", "https://www.linkedin.com/login")));
@@ -193,7 +190,7 @@ class McpBrowserLoginNeededToolTest {
         assertThat(text(tool.notify(caller, null, null))).contains("not_https");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
-        assertThat(text(tool.notify(caller, null, null))).contains("blocked_site");
+        assertThat(text(tool.notify(caller, null, null))).contains("non_public_address");
 
         when(origin.conversationId()).thenReturn(null);
         assertThat(text(tool.notify(caller, null, null))).contains("no_conversation");
@@ -253,15 +250,13 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("PR10: http 주소, 공개 웹이 아닌 주소, 그룹이 막은 사이트, OAuth 승인 주소는 열지 않고 카드도 청하지 않는다")
+    @DisplayName("PR10: http 주소, 공개 웹이 아닌 주소, OAuth 승인 주소는 열지 않고 카드도 청하지 않는다")
     void urlBoundaryRefusals() {
         assertThat(text(tool.notify(caller, null, "http://www.coupang.com/login"))).contains("not_https");
         assertThat(text(tool.notify(caller, null, "https://127.0.0.1/login"))).contains("invalid_url");
         assertThat(text(tool.notify(caller, null, "file:///etc/passwd"))).contains("invalid_url");
         assertThat(text(tool.notify(caller, null, "https://accounts.google.com/o/oauth2/v2/auth?client_id=a&redirect_uri=https%3A%2F%2Fx.example%2Fcb"
             + "&response_type=code&scope=openid"))).doesNotContain("login_required");
-        when(siteBlocks.forUser(7L)).thenReturn(url -> url.contains("blocked.example"));
-        assertThat(text(tool.notify(caller, null, "https://blocked.example/login"))).contains("blocked_site");
 
         verify(pageTools, never()).open(any(), anyString());
         verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any());

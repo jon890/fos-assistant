@@ -922,7 +922,6 @@ components:
       - savedAt
       - lastUsedAt
       - status
-      - blocked
       - enabled
       - history
       - method
@@ -943,8 +942,6 @@ components:
           format: date-time
         status:
           $ref: '#/components/schemas/SavedLoginStatus'
-        blocked:
-          type: boolean
         enabled:
           type: boolean
         history:
@@ -1249,7 +1246,6 @@ components:
       - BROWSER_LOGIN_BUSY
       - BROWSER_APPROVAL_RUNNING
       - BROWSER_AGENT_CONTROL_OFF
-      - BROWSER_BLOCKED_SITE_INVALID
       - SAVED_LOGIN_NOT_FOUND
       - WORKSPACE_UNAVAILABLE
       - WORKSPACE_ENTRY_NOT_FOUND

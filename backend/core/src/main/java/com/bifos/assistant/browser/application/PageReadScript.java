@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.shared.util.Sha256;
 import java.io.IOException;
@@ -168,7 +168,7 @@ final class PageReadScript {
             String reason = row.path("reason").asString("");
             String href = "link".equals(kind) ? row.path("href").asString("") : "";
             if (!href.isEmpty() && !allowed.test(href)) {
-                // 목적지가 공개 웹 주소가 아니거나 막는 사이트인 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다
+                // 목적지가 공개 웹 주소가 아닌 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다
                 element.put("human_only", true);
                 element.put("reason", "blocked");
             } else if (row.path("human_only").asBoolean(false)) {
@@ -187,14 +187,14 @@ final class PageReadScript {
         }
         String text = value.path("text").asString("");
         // 사이트는 식이 실제로 돈 문서의 주소에서 얻는다. 앞서 조회한 탭 목록의 주소는 그 사이 바뀌었을 수 있다
-        String documentSite = BlockedSites.host(value.path("url").asString(""));
+        String documentSite = WebHosts.host(value.path("url").asString(""));
         if (documentSite.isEmpty()) {
             // 식이 돈 문서의 주소를 확인하지 못하면 어느 사이트의 글인지 알 수 없어 버린다
             return PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
         return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
-            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value, allowed),
+            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value),
             "");
     }
 
@@ -233,22 +233,11 @@ final class PageReadScript {
     }
 
 
-    /**
-     * 사진을 찍으면 안 되는 화면인가(「PR4 화면 사진」). 비밀 칸에 값이 있거나, 안을 볼 수 없는 끼워진 화면의 주소가 {@code allowed} 를
-     * 지나지 않거나, 판정 칸이 없거나 잘렸으면 참이다. 사진은 끼워진 화면까지 담는다.
-     */
-    static boolean shotUnsafe(JsonNode value, Predicate<String> allowed) {
+    /** 비밀 칸에 값이 있거나 검사하지 못한 프레임이 있으면 사진을 막는다. 판정이 누락되거나 잘린 경우도 같다. */
+    private static boolean shotUnsafe(JsonNode value) {
         JsonNode frames = value.path("frames");
-        if (!value.path("secret_filled").isBoolean() || value.path("secret_filled").asBoolean() || !frames.isArray()
-            || value.path("frames_truncated").asBoolean(true)) {
-            return true;
-        }
-        for (JsonNode frame : frames) {
-            if (!allowed.test(frame.asString(""))) {
-                return true;
-            }
-        }
-        return false;
+        return !value.path("secret_filled").isBoolean() || value.path("secret_filled").asBoolean()
+            || !frames.isArray() || !frames.isEmpty() || value.path("frames_truncated").asBoolean(true);
     }
 
 

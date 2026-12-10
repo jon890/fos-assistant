@@ -399,8 +399,6 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers'
   /api/v1/admin/browsers/agent-control:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers~1agent-control'
-  /api/v1/admin/browsers/blocked-sites:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers~1blocked-sites'
   /api/v1/admin/browsers/{id}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers~1{id}'
   /api/v1/admin/browsers/{id}/stop:
@@ -655,6 +653,8 @@ components:
       $ref: './platform.yaml#/components/schemas/NotificationReadEvent'
     BrowserScreenFrame:
       $ref: './browser.yaml#/components/schemas/BrowserScreenFrame'
+    BrowserScreenView:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenView'
     BrowserScreenTabs:
       $ref: './browser.yaml#/components/schemas/BrowserScreenTabs'
     BrowserScreenDialog:

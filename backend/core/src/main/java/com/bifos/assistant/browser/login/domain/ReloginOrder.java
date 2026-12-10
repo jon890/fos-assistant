@@ -65,7 +65,7 @@ public final class ReloginOrder {
      * @param fieldsChosen 판단이 아이디나 비밀번호 칸을 골랐는가
      * @param buttons 판단이 찾은 간편 로그인 단추. {@code site} 가 제공자 등록 도메인이다
      * @param providerRows 제공자 등록 도메인마다의 줄. 줄이 없는 제공자는 빠져 있다
-     * @param blockedSite 등록 도메인이 로그인을 막는 사이트인가
+     * @param blockedSite 로그인 화면 주소가 공개 웹 주소가 아닌가
      */
     public static List<Way> order(Row siteRow, boolean fieldsChosen, List<LoginMethod.Option> buttons, Map<String, Row> providerRows,
         Predicate<String> blockedSite) {

@@ -508,7 +508,7 @@ class LoginJudgingTest {
         List<String> remembered = JudgeDoubles.accountPicks().macs(7L, List.of("김철수")).orElseThrow();
         when(saved.method(7L, "shop-example.com"))
             .thenReturn(Optional.of(LoginMethod.provider("IdP 로 계속", "IdP", "idp-example.com", List.of()).withAccount(remembered)));
-        AccountPicks picks = new AccountPicks(JudgeDoubles.userMacs(), saved, mock(SavedLoginWorkLogs.class), elements, JudgeDoubles.openSites());
+        AccountPicks picks = new AccountPicks(JudgeDoubles.userMacs(), saved, mock(SavedLoginWorkLogs.class), elements);
         LoginCards cards = mock(LoginCards.class);
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of("{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}")),
             cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), picks, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));

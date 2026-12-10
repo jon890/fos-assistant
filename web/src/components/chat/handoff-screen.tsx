@@ -10,13 +10,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { BrowserScreen } from "@/components/browser/browser-screen";
-import type { ScreenTab } from "@/components/browser/use-screen-stream";
+import type { ScreenView } from "@/components/browser/use-screen-stream";
 import {
   handoffActions,
   handoffBrowserHref,
   handoffDoneHint,
   rebaseHandoffWatch,
-  watchHandoffTab,
+  watchHandoffScreen,
   type Handoff,
   type HandoffAction,
   type HandoffWatch,
@@ -26,8 +26,8 @@ import {
 /** 카드 자리 화면은 브라우저 상태를 다시 읽을 것이 없다. 렌더마다 같은 함수여야 화면 연결이 다시 열리지 않는다. */
 const NOOP = () => {};
 
-/** 넘긴 탭의 주소 바뀜을 판정하는 기준과 마지막으로 받은 탭 목록이다 */
-type WatchState = { watch: HandoffWatch; lastTabs: readonly ScreenTab[] };
+/** 넘긴 화면의 주소 바뀜을 판정하는 기준과 마지막으로 받은 딸린 창이 아닌 화면이다 */
+type WatchState = { watch: HandoffWatch; lastScreen: ScreenView | null };
 
 /**
  * 넘기기 번호마다 주소 바뀜의 기준과 "화면이 바뀌었어요" 표시를 든다. 같은 넘기기 카드가 답 아래와 대화 맨 아래 사이를 옮겨
@@ -43,18 +43,17 @@ export function useHandoffWatches() {
       ...(on ? [handoffId] : []),
     ]);
   }, []);
-  /** 넘긴 탭의 주소가 바뀌었으면 끝났는지 묻는다 */
-  const onTabs = useCallback(
-    (handoff: Handoff, tabs: readonly ScreenTab[]) => {
+  /** 넘긴 화면의 주소가 바뀌었으면 끝났는지 묻는다. 딸린 창이 뜨거나 닫히는 것으로는 묻지 않는다 */
+  const onScreen = useCallback(
+    (handoff: Handoff, view: ScreenView) => {
       const before = watches.current.get(handoff.handoffId);
-      const next = watchHandoffTab(
+      const next = watchHandoffScreen(
         before?.watch ?? { phase: "waiting" },
-        handoff.tab,
-        tabs,
+        view,
       );
       watches.current.set(handoff.handoffId, {
         watch: next.state,
-        lastTabs: tabs,
+        lastScreen: view.attached ? (before?.lastScreen ?? null) : view,
       });
       if (next.changed) setChanged(handoff.handoffId, true);
     },
@@ -63,10 +62,11 @@ export function useHandoffWatches() {
   /** 「아직이에요」 다. 지금 주소를 새 기준으로 삼아 다시 바뀔 때만 묻는다 */
   const notYet = useCallback(
     (handoff: Handoff) => {
-      const lastTabs = watches.current.get(handoff.handoffId)?.lastTabs ?? [];
+      const lastScreen =
+        watches.current.get(handoff.handoffId)?.lastScreen ?? null;
       watches.current.set(handoff.handoffId, {
-        watch: rebaseHandoffWatch(handoff.tab, lastTabs),
-        lastTabs,
+        watch: rebaseHandoffWatch(lastScreen),
+        lastScreen,
       });
       setChanged(handoff.handoffId, false);
     },
@@ -74,7 +74,7 @@ export function useHandoffWatches() {
   );
   return {
     changed: (handoffId: string) => changedIds.includes(handoffId),
-    onTabs,
+    onScreen,
     notYet,
   };
 }
@@ -92,7 +92,7 @@ function escapeBelongsToScreen(target: EventTarget | null): boolean {
  * 화면 넘기기 카드 자리에 펼치는 원격 화면이다. 1024px 이상은 카드 바로 아래에, 그보다 좁으면 전체 화면으로 덮는다.
  * 동작은 `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  *
- * <p>넘긴 탭의 주소가 바뀌면 끝났는지 묻기만 하고 보내지 않는다. 판정 기준은 넘기기 번호마다 hook 이 들어(`onTabs`, `onNotYet`),
+ * <p>시작 탭 없이 지금 화면을 연다. 넘긴 화면의 주소가 바뀌면 끝났는지 묻기만 하고 보내지 않는다. 판정 기준은 넘기기 번호마다 hook 이 들어(`onScreen`, `onNotYet`),
  * 다른 창에 밀린 뒤 「다시 열기」 로 화면을 새로 만들거나 카드가 자리를 옮겨도 기준 주소가 남는다(rule-69). 전체 화면이면 뒤 화면을 막고(`inert`)
  * Esc 를 먼저 받아 화면만 접는다. 대화 화면의 Esc 처리는 이미 처리된 사건을 건너뛰어 도는 답을 멈추지 않는다.
  */
@@ -100,7 +100,7 @@ export function HandoffScreen({
   handoff,
   conversationId,
   changed,
-  onTabs,
+  onScreen,
   onNotYet,
   onClose,
   onDone,
@@ -110,8 +110,8 @@ export function HandoffScreen({
   conversationId: string | null;
   /** 주소가 바뀌어 끝났는지 묻는 중이다 */
   changed: boolean;
-  /** 받은 탭 목록이다. 넘긴 탭의 주소가 바뀌었는지 hook 이 판정한다 */
-  onTabs(tabs: readonly ScreenTab[]): void;
+  /** 받은 지금 화면이다. 넘긴 화면의 주소가 바뀌었는지 hook 이 판정한다 */
+  onScreen(view: ScreenView): void;
   /** 「아직이에요」 다. 지금 주소를 새 기준으로 삼는다 */
   onNotYet(): void;
   /** 화면만 접는다. 넘기기는 열린 채 둔다 */
@@ -121,7 +121,7 @@ export function HandoffScreen({
   onGivenBack(): void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  // 다시 열 때마다 화면을 새로 만들어 첫 탭 목록에서 넘긴 탭으로 다시 옮긴다.
+  // 다시 열 때마다 화면을 새로 만들어 연결을 처음부터 다시 연다.
   const [screenKey, setScreenKey] = useState(0);
   const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const actions = handoffActions(handoff.need);
@@ -169,7 +169,7 @@ export function HandoffScreen({
     >
       <div className="flex justify-end">
         <a
-          href={handoffBrowserHref(handoff)}
+          href={handoffBrowserHref()}
           target="_blank"
           rel="noopener"
           data-testid="handoff-open-window"
@@ -182,12 +182,11 @@ export function HandoffScreen({
       <BrowserScreen
         key={screenKey}
         startUrl={null}
-        startTab={handoff.tab}
         conversationId={conversationId}
         onGivenBack={onGivenBack}
         onOpen={NOOP}
         onClose={onClose}
-        onTabs={onTabs}
+        onScreen={onScreen}
         onReopen={() => setScreenKey((value) => value + 1)}
         fill={narrow}
       />

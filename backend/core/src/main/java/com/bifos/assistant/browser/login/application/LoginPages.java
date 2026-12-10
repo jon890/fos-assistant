@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
@@ -57,7 +56,6 @@ public class LoginPages {
     private final LoginElements elements;
     private final LoginJudge judge;
     private final Clock clock;
-    private final BrowserSiteBlocks sites;
     /** 같은 화면의 판단 결과다. 실패는 넣지 않는다. */
     private final Map<String, Remembered> judged = new ConcurrentHashMap<>();
     /** 지금 돌고 있는 같은 화면의 판단이다. */
@@ -107,8 +105,8 @@ public class LoginPages {
             return LoginScreenCheck.UNREADABLE;
         }
         LoginScreenDigest digest = read.get();
-        if (!readable(userId, digest.url())) {
-            // 그룹이 막은 사이트나 공개 웹이 아닌 화면의 글은 판단 실행에 보내지 않는다. 주소도 돌려주지 않는다
+        if (BrowserTabControl.nonPublicAddress(digest.url())) {
+            // 공개 웹이 아닌 화면의 글은 판단 실행에 보내지 않는다. 주소도 돌려주지 않는다
             return new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, "");
         }
         String site = LoginSites.site(digest.host()).orElse(digest.host());
@@ -153,17 +151,6 @@ public class LoginPages {
             running.remove(key, mine);
         }
         return verdict;
-    }
-
-
-    /** 공개 웹 주소이고 그 사용자의 그룹이 막은 사이트가 아닌가. 읽기 도구와 같은 판정이다. */
-    private boolean readable(Long userId, String url) {
-        try {
-            BrowserTabControl.requireWebAddress(url);
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
-        return !sites.forUser(userId).test(url);
     }
 
 

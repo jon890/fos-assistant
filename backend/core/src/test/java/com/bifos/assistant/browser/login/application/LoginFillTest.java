@@ -2,13 +2,11 @@ package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
@@ -29,7 +27,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +67,6 @@ class LoginFillTest {
     private List<Inner> inners = List.of();
     /** 끼워진 화면 문서가 초점을 쥐었는가. */
     private boolean innerFocused = true;
-    private final Set<String> blockedHosts = new HashSet<>();
     private static final double INNER_ORIGIN = 2002;
 
 
@@ -95,13 +91,10 @@ class LoginFillTest {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
-        when(sites.loginForUser(anyLong())).thenReturn(address -> blockedHosts.stream().anyMatch(address::contains));
-        when(sites.forUser(anyLong())).thenReturn(url -> false);
-        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), sites, new BrowserUsage(),
+        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(300));
-        fill = new LoginFill(driver, sites, judging);
+        fill = new LoginFill(driver, judging);
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         cdp.pages.add(new CdpTarget("LOGIN1", "", LOGIN));
@@ -504,10 +497,9 @@ class LoginFillTest {
 
 
     @Test
-    @DisplayName("칸이 든 끼워진 화면의 호스트가 로그인을 막는 사이트(같은 등록 도메인의 계정 설정)면 넣지 않는다")
-    void refusesBlockedFrameHost() {
-        inners = List.of(new Inner("F2", "F1", "https://account.example.com/frame", true, frameForm()));
-        blockedHosts.add("account.example.com");
+    @DisplayName("칸이 든 끼워진 화면의 호스트가 내부 주소면 넣지 않는다")
+    void refusesInternalFrameHost() {
+        inners = List.of(new Inner("F2", "F1", "https://account.internal/frame", true, frameForm()));
 
         assertThat(fill.fill(shown(FRAME_ANSWER), values()).orElseThrow().submitted()).isFalse();
         assertThat(typed).isEmpty();

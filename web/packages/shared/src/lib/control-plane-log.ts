@@ -91,14 +91,87 @@ export function describeError(error: unknown): string {
   return parts.join(" ");
 }
 
-export function warnControlPlane(failure: ControlPlaneFailure): void {
+function describeFailure(failure: ControlPlaneFailure): string {
   const parts = [`[control-plane] stage=${failure.stage}`];
   if (failure.method) parts.push(`method=${failure.method}`);
   parts.push(`path=${redactControlPlanePath(failure.path)}`);
   if (failure.status !== undefined) parts.push(`status=${failure.status}`);
   if (failure.dropped !== undefined) parts.push(`dropped=${failure.dropped}`);
   if (failure.error !== undefined) parts.push(describeError(failure.error));
-  console.warn(parts.join(" "));
+  return parts.join(" ");
+}
+
+export function warnControlPlane(failure: ControlPlaneFailure): void {
+  console.warn(describeFailure(failure));
+}
+
+/** fetch 실패의 원인이 연결 거절인가. Node fetch 는 원인을 `cause` 에, 여러 주소를 시도하면 `cause.errors` 에 둔다. */
+export function connectionRefused(error: unknown): boolean {
+  const cause = (error as { cause?: { code?: unknown; errors?: unknown } })
+    ?.cause;
+  if (cause?.code === "ECONNREFUSED") return true;
+  const errors = cause?.errors;
+  return (
+    Array.isArray(errors) &&
+    errors.length > 0 &&
+    errors.every(
+      (item) => (item as { code?: unknown })?.code === "ECONNREFUSED",
+    )
+  );
+}
+
+/**
+ * 연결 거절이 이 시간 넘게 이어지면 배포가 아니라 Control Plane 이 죽은 것으로 보고 에러로 남긴다.
+ *
+ * <p>배포 중 Control Plane 이 멈추는 시간(실측 15~19초)보다 넉넉하게 둔다. 열린 화면은 5초마다 SSE 를 다시
+ * 열므로, 죽은 채로 이 시간이 지나면 다음 거절에서 에러가 남는다.
+ */
+export const REFUSED_ALERT_MS = 60_000;
+
+/**
+ * 거절 사이가 이 시간보다 벌어지면 앞 거절과 이어 세지 않는다.
+ *
+ * <p>`REFUSED_ALERT_MS` 의 두 배로 둔다. 브라우저는 뒤로 간 탭의 타이머를 1분 단위로 늦추므로, 그런 탭 하나만 열려
+ * 있어도 Control Plane 이 죽어 있으면 거절이 이어진 것으로 센다.
+ */
+const REFUSED_GAP_MS = 2 * REFUSED_ALERT_MS;
+
+/**
+ * 이 web 서버 프로세스가 본 연결 거절이 언제부터 이어지는지다.
+ *
+ * <p>Control Plane 의 응답을 하나라도 받으면 비운다. 거절 사이가 `REFUSED_GAP_MS` 보다 벌어져도 새로 센다.
+ * 한가한 동안 요청이 없어 응답을 받지 못한 채 다음 배포를 맞아도 앞 배포부터 이어진 것으로 세지 않는다.
+ */
+const refusals: { since: number | null; last: number } = {
+  since: null,
+  last: 0,
+};
+
+/** 거절 하나를 세고 거절이 이어진 시간(ms)을 돌려준다. */
+function noteRefused(now: number): number {
+  if (refusals.since === null || now - refusals.last > REFUSED_GAP_MS)
+    refusals.since = now;
+  refusals.last = now;
+  return now - refusals.since;
+}
+
+/** 거절을 센 기록을 비운다. Control Plane 에 닿았을 때와 테스트 사이에 부른다. */
+export function resetRefusals(): void {
+  refusals.since = null;
+  refusals.last = 0;
+}
+
+/**
+ * 연결 거절을 남긴다. 배포 중 거절은 경고 한 줄이고, `REFUSED_ALERT_MS` 넘게 이어지면 에러 한 줄이다.
+ * 둘 다 스택을 찍지 않는다.
+ */
+function logRefused(failure: ControlPlaneFailure): void {
+  const refusedFor = noteRefused(Date.now());
+  if (refusedFor < REFUSED_ALERT_MS) {
+    console.warn(describeFailure(failure));
+    return;
+  }
+  console.error(`${describeFailure(failure)} refused_for_ms=${refusedFor}`);
 }
 
 /** 부르는 쪽이 끊은 것인지 본다. 이때는 실패가 아니라 로그를 남기지 않는다. */
@@ -151,15 +224,20 @@ export async function fetchControlPlane(
       ? AbortSignal.any([callerSignal, limit])
       : (limit ?? callerSignal);
   try {
-    return await fetchImpl(url, { ...init, signal });
+    const response = await fetchImpl(url, { ...init, signal });
+    resetRefusals();
+    return response;
   } catch (error) {
-    if (!abortedByCaller(callerSignal))
-      warnControlPlane({
+    if (!abortedByCaller(callerSignal)) {
+      const failure: ControlPlaneFailure = {
         stage: "fetch",
         method: init.method ?? "GET",
         path: options.path,
         error,
-      });
+      };
+      if (connectionRefused(error)) logRefused(failure);
+      else warnControlPlane(failure);
+    }
     throw error;
   } finally {
     if (timer !== undefined) clearTimeout(timer);

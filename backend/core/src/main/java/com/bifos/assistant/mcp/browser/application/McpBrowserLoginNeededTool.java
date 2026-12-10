@@ -1,13 +1,12 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
@@ -60,7 +59,6 @@ public class McpBrowserLoginNeededTool {
     private final LoginPages pages;
     private final BrowserLoginRequests requests;
     private final BrowserToolSites toolSites;
-    private final BrowserSiteBlocks siteBlocks;
     private final McpBrowserTabTools pageTools;
 
 
@@ -102,7 +100,7 @@ public class McpBrowserLoginNeededTool {
 
     /**
      * 비서가 화면을 보기 전에 그 사이트의 로그인 주소로 알린다(in-chat-login 설계 「PR10 저장한 로그인 먼저」, 스펙 REQ36, DECISION100 부터 DECISION102).
-     * 공개 웹 주소, {@code https}, 그룹이 막지 않은 사이트, OAuth 승인 요청이 아닌 주소만 연다. 같은 실행과 사이트로 이미 띄운 카드가 있으면 열지 않고 그
+     * 공개 웹 주소, {@code https}, OAuth 승인 요청이 아닌 주소만 연다. 같은 실행과 사이트로 이미 띄운 카드가 있으면 열지 않고 그
      * 카드를 가리킨다. 그 밖에는 화면 열기 도구와 같은 길로 이 실행의 탭에 열고, 저장한 로그인으로 로그인하거나 카드를 띄운다. 쿠키로 이미 로그인된 화면이면
      * {@code not_login} 이다. 사이트 이름과 로그인 주소 목록은 서버에 없다.
      */
@@ -115,14 +113,11 @@ public class McpBrowserLoginNeededTool {
         if (!"https".equalsIgnoreCase(URI.create(url).getScheme())) {
             return failure("not_https", "https 가 아닌 주소라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
-        if (siteBlocks.forUser(caller.user().id()).test(url)) {
-            return failure("blocked_site", "관리자가 막은 사이트라 로그인 카드를 띄우지 않았다. " + ASK_USER);
-        }
         Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url);
         if (oauth.isPresent()) {
             return oauth.get();
         }
-        String host = BlockedSites.host(url);
+        String host = WebHosts.host(url);
         String site = LoginSites.site(host).orElse(host);
         Optional<String> existing = requests.existingAt(caller.user(), caller.originExecution().id(), site);
         if (existing.isPresent()) {
@@ -187,7 +182,7 @@ public class McpBrowserLoginNeededTool {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
         if (screen.verdict() == ScreenVerdict.BLOCKED) {
-            return failure("blocked_site", "관리자가 막은 사이트이거나 공개 웹 주소가 아니라 로그인 카드를 띄우지 않았다. " + ASK_USER);
+            return failure("non_public_address", "공개 웹이 아닌 주소라 열지 않았어요. " + ASK_USER);
         }
         if (screen.verdict() == ScreenVerdict.UNREADABLE) {
             return unavailable();

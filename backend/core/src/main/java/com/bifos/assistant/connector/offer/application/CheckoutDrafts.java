@@ -18,7 +18,6 @@ import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
-import com.bifos.assistant.connector.financial.application.FinalPurchaseGate;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
@@ -68,7 +67,6 @@ class CheckoutDrafts {
     private final ConnectorApprovalBrowser browsers;
     private final HermesConnectorClient hermes;
     private final ConnectorExecutionGuard guards;
-    private final FinalPurchaseGate gate;
     private final PurchasePaymentExecutions payments;
     private final TextCipher cipher;
     private final ApplicationEventPublisher events;
@@ -78,11 +76,6 @@ class CheckoutDrafts {
     private final BrowserTurnSeats seats;
 
 
-    boolean enabled() {
-        return gate.enabled();
-    }
-
-
     static boolean requested(ProductOffer offer) {
         var flag = offer.choice() == null ? null : JSON.readTree(offer.choice()).path("final_purchase");
         return flag != null && flag.isBoolean() && flag.booleanValue();
@@ -90,6 +83,12 @@ class CheckoutDrafts {
 
 
     Optional<CheckoutDraft> read(ProductOffer offer) {
+        return open(cipher, offer);
+    }
+
+
+    /** 카드에 봉인한 주문서 준비를 사용자 데이터 key 로 연다. 봉인한 것이 없으면 빈 값이다. */
+    static Optional<CheckoutDraft> open(TextCipher cipher, ProductOffer offer) {
         if (offer.checkoutDraftKeyId() == null || offer.sealedCheckoutDraft() == null) {
             return Optional.empty();
         }
@@ -110,7 +109,7 @@ class CheckoutDrafts {
 
 
     String resume(CurrentUser user, AgentExecution caller, ProductOffer offer, String stuck, boolean end) {
-        if (!enabled() || browsers.held(user.id())) {
+        if (browsers.held(user.id())) {
             return "주문서 준비를 이어 갈 수 없어요. 열린 탭을 확인해 주세요.";
         }
         var tool = tools(offer.connectorId());
@@ -315,7 +314,7 @@ class CheckoutDrafts {
         var origin = executions.findById(draft.executionId()).orElseThrow(CheckoutDrafts::unavailable);
         PurchasePaymentEvidence evidence = null;
         if (request.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
-            if (!enabled() || browsers.held(offer.userId())) {
+            if (browsers.held(offer.userId())) {
                 throw unavailable();
             }
             try {
@@ -406,7 +405,7 @@ class CheckoutDrafts {
                 var bound = binding(offer);
                 return new Refresh(draft, offer.connectorId(), bound.agent().hermesProfile(), bound.mcpServer(), offer.choice());
             })).orElse(null));
-        if (input == null || !enabled() || browsers.held(userId)) {
+        if (input == null || browsers.held(userId)) {
             return;
         }
         var args = JSON.createObjectNode().put("v", 1).put("stage", "READ").put("productTab", input.draft().productTab());

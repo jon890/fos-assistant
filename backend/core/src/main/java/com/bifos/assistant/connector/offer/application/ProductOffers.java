@@ -119,7 +119,7 @@ public class ProductOffers {
         Long conversationId = offers.findConversationIdByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
         var found = offers.findByPublicIdAndUserId(offerId, user.id());
-        boolean useFinal = purchaseApproval && drafts.enabled() && found.filter(drafts::supports).isPresent();
+        boolean useFinal = purchaseApproval && found.filter(drafts::supports).isPresent();
         Long subtaskId = found.map(offer -> subtaskExecutions.findSubtaskId(offer.originExecutionId())).orElse(null);
         var tx = new TransactionTemplate(transactionManager);
         try {

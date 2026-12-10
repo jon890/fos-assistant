@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -15,6 +16,18 @@ import org.junit.jupiter.api.Test;
 class SavedLoginHistoryTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+
+
+    @Test
+    @DisplayName("사이트 차단 기록은 90일이 지난 뒤에도 당시 사유와 횟수가 목록에 보인다")
+    void preservesLegacyBlockedHistory() {
+        SavedLoginHistory history = SavedLoginHistory.parse("""
+            {"days":[{"day":"2026-12-01","kind":"BLOCKED","result":"site_blocked","count":2,"lastAt":"2026-12-01T10:00:00Z"}],"attempts":[]}
+            """);
+
+        assertThat(SavedLoginList.History.of(history, NOW.plus(Duration.ofDays(120)))).containsExactly(
+            new SavedLoginList.History(LocalDate.parse("2026-12-01"), "BLOCKED", "site_blocked", 2, NOW));
+    }
 
 
     @Test

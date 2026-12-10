@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import java.util.stream.Collectors;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -124,9 +123,6 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     AllowedPersonRepository people;
-
-    @Autowired
-    BrowserSiteBlocks siteBlocks;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -517,15 +513,15 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("관리자가 막지 않은 은행 탭은 목록에 보이고 글과 사진을 승인 없이 읽는다")
+    @DisplayName("금융 사이트 탭도 목록에 보이고 글과 사진을 승인 없이 읽는다")
     void readsAndPhotographsFinancialPage() throws Exception {
         control.setUser(current(dad), false);
-        cdp.pages.addFirst(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
+        cdp.pages.addFirst(new CdpTarget("BANK1", "인터넷 뱅킹", "https://bank.example.com/quics"));
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("user_off").doesNotContain("받은 편지함");
         turnOn(dad);
 
         cdp.pageRead = """
-            {"result":{"value":{"url":"https://obank.kbstar.com/quics","title":"인터넷 뱅킹","text":"계좌 내역","elements":[],
+            {"result":{"value":{"url":"https://bank.example.com/quics","title":"인터넷 뱅킹","text":"계좌 내역","elements":[],
             "secret_filled":false,"frames":[],"frames_truncated":false}}}
             """;
         JsonNode bank = call("browser_page_read", json.createObjectNode());
@@ -542,48 +538,31 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("허용 주소에서 차단 사이트에 도착하면 내용을 숨기고 그 화면에서 다른 허용 주소로 이동할 수 있다")
-    void redirectIntoAndNavigateOutOfBlockedSite() throws Exception {
+    @DisplayName("공개 주소에서 내부 주소에 도착하면 내용을 숨기고 그 화면에서 다른 공개 주소로 이동할 수 있다")
+    void redirectIntoAndNavigateOutOfInternalAddress() throws Exception {
         turnOn(dad);
-        siteBlocks.replace(dad.groupId(), List.of("news.example.com"));
-        try {
-            cdp.navigationDestination = "https://news.example.com/private";
-            String redirected = text(call("browser_page_open", url("https://mail.example.com/link")));
-            assertThat(redirected).contains("blocked_site").doesNotContain("private");
-            cdp.navigationDestination = null;
-            assertThat(text(call("browser_page_open", url("https://shop.example.com/")))).contains("shop.example.com", "\"status\":\"ok\"");
-        } finally {
-            jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_BLOCKED_SITES'");
-        }
+        cdp.navigationDestination = "https://office.internal/private";
+        String redirected = text(call("browser_page_open", url("https://mail.example.com/link")));
+        assertThat(redirected).contains("non_public_address").doesNotContain("private");
+        cdp.navigationDestination = null;
+        assertThat(text(call("browser_page_open", url("https://bank.example/")))).contains("bank.example", "\"status\":\"ok\"");
     }
 
 
     @Test
-    @DisplayName("관리자가 더한 사이트는 목록, 읽기, 사진, 열기에서 빠지고, 사진은 글과 JPEG 그림 두 조각으로 돌아온다")
-    void groupBlockedSitesAndScreenshot() throws Exception {
+    @DisplayName("사진은 사이트 이름만 든 글과 JPEG 그림 두 조각으로 돌아온다")
+    void screenshotReturnsTextAndImage() throws Exception {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"새 메일","elements":[],
             "secret_filled":false,"frames":[],"frames_truncated":false}}}
             """;
-        siteBlocks.replace(dad.groupId(), List.of("news.example.com"));
-        cdp.pages.addFirst(cdp.pages.removeLast());
-        try {
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("blocked_site");
-            assertThat(text(call("browser_page_screenshot", json.createObjectNode()))).contains("blocked_site");
-            assertThat(text(call("browser_page_click", click("e1")))).contains("blocked_site");
-            assertThat(text(call("browser_page_open", url("https://m.news.example.com/")))).contains("blocked_site");
-            assertThat(actions.findAll()).isEmpty();
+        JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
+        assertThat(isError(shot)).isFalse();
+        assertThat(text(shot)).contains("\"site\":\"mail.example.com\"").doesNotContain("새 메일", "inbox");
+        assertThat(shot.path("result").path("content").get(1).path("type").asString()).isEqualTo("image");
+        assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
 
-            cdp.pages.removeIf(page -> page.id().equals("TAB2"));
-            JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
-            assertThat(isError(shot)).isFalse();
-            assertThat(text(shot)).contains("\"site\":\"mail.example.com\"").doesNotContain("새 메일", "inbox");
-            assertThat(shot.path("result").path("content").get(1).path("type").asString()).isEqualTo("image");
-            assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
-        } finally {
-            jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_BLOCKED_SITES'");
-        }
     }
 
 

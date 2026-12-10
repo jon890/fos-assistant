@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpEvent;
@@ -90,7 +90,7 @@ final class ProviderWatch implements AutoCloseable {
             || frame == null || frame.isEmpty() || !frame.equals(params.path("frameId").asString(""))) {
             return;
         }
-        String host = BlockedSites.host(params.path("request").path("url").asString(""));
+        String host = WebHosts.host(params.path("request").path("url").asString(""));
         if (host != null && !host.isBlank() && !LoginSites.belongs(host, site)) {
             accountStep = true;
         }
