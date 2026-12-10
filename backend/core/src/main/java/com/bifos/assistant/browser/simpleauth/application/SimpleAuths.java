@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
@@ -38,6 +40,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -45,7 +48,7 @@ import org.springframework.stereotype.Service;
  * 넘기기마다 하나인 간편인증 카드의 진행 기록이다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」, 「PR8 본인 정보 저장」).
  *
  * <p>카드가 받은 값과 저장한 본인 정보로 로그인 잠금 아래 새로 연 인증 탭에 넣고 요청한 뒤, 휴대폰 승인을 기다리는 동안 그 탭과 잠금을 쥔다. 끝 판정이면
- * 본인 정보를 저장하고 인증 탭을 남긴 채 잠금만 놓는다. 그 밖의 끝(카드 닫힘, 승인 기다림 5분, 넣지 못함)에서는 칸을 비우고 인증 탭을 닫는다. 기록은
+ * 본인 정보를 저장하고 인증 탭을 남긴 채 잠금만 놓는다. 그 밖의 끝(카드 닫힘, 승인 기다림 5분, 사람의 가져오기, 넣지 못함)에서는 칸을 비우고 인증 탭을 닫는다. 기록은
  * 메모리에만 있고, 값은 바이트로만 쥐며 로그와 응답에 넣지 않는다.
  */
 @Slf4j
@@ -62,6 +65,7 @@ public class SimpleAuths {
     private final SimpleAuthScreens screens;
     private final SavedIdentities identities;
     private final SavedLoginWorkLogs workLogs;
+    private final BrowserHumanHold humans;
     private final Clock clock;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 인증 탭을 다시 열지 못하게 한다. */
@@ -301,7 +305,7 @@ public class SimpleAuths {
         }
         if (watch == SimpleAuthWatch.DONE) {
             finish(entry);
-        } else if (watch == SimpleAuthWatch.GONE || entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(clock.instant())) {
+        } else if (watch == SimpleAuthWatch.GONE || lapsed(entry, clock.instant())) {
             expire(entry);
         }
         log.debug("simple auth checked handoff={} step={}", key, entry.step);
@@ -405,7 +409,7 @@ public class SimpleAuths {
     }
 
 
-    /** 승인 기다림이 5분을 넘은 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 브라우저 점검 간격으로 돈다. */
+    /** 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 브라우저 점검 간격으로 돈다. */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
         Instant now = clock.instant();
@@ -415,7 +419,7 @@ public class SimpleAuths {
                 return;
             }
             try {
-                if (entry.step == Step.APPROVAL && entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now)) {
+                if (entry.step == Step.APPROVAL && lapsed(entry, now)) {
                     expire(entry);
                 } else if (entry.step != Step.APPROVAL && entry.touchedAt.plus(LIFETIME).isBefore(now)) {
                     entries.remove(key, entry);
@@ -425,6 +429,34 @@ public class SimpleAuths {
             }
         });
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
+    }
+
+
+    /** 승인을 더 기다리지 않을 기록인가. 5분이 지났거나, 사람이 브라우저를 직접 쥐었다. */
+    private boolean lapsed(Entry entry, Instant now) {
+        return entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now) || humans.held(entry.userId);
+    }
+
+
+    /**
+     * 사람이 브라우저를 가져갔으면 그 사용자의 승인 기다림을 바로 끝낸다. 넣어 둔 값이 사람이 보는 화면에 남지 않게 칸을 비우고 인증 탭을 닫는다. 요청이 잠금을
+     * 쥔 기록은 건너뛰고, 다음 카드 읽기나 주기 점검이 끝낸다(rule-68).
+     */
+    @EventListener
+    public void onOwnerChanged(BrowserOwnerChanged event) {
+        if (entries.values().stream().noneMatch(entry -> Objects.equals(entry.userId, event.userId()) && entry.step == Step.APPROVAL)
+            || !humans.held(event.userId())) {
+            return;
+        }
+        entries.values().stream().filter(entry -> Objects.equals(entry.userId, event.userId()) && entry.lock.tryLock()).forEach(entry -> {
+            try {
+                if (entry.step == Step.APPROVAL) {
+                    expire(entry);
+                }
+            } finally {
+                entry.lock.unlock();
+            }
+        });
     }
 
 

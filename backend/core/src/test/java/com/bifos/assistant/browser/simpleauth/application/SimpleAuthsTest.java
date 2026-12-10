@@ -7,6 +7,8 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarge
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
@@ -73,6 +75,7 @@ class SimpleAuthsTest {
     private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
     private final SavedIdentities identities = mock(SavedIdentities.class);
     private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
+    private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
     private final AtomicInteger released = new AtomicInteger();
     private Instant now = Instant.parse("2026-12-10T00:00:00Z");
     private final Clock clock = new Clock() {
@@ -93,7 +96,7 @@ class SimpleAuthsTest {
             return now;
         }
     };
-    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, clock);
+    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, humans, clock);
     private final UUID key = UUID.randomUUID();
     private final SimpleAuthPlan plan = new SimpleAuthPlan(HOST,
         List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡"), new SimpleAuthPlan.Target("sig-app-2", "가짜패스")),
@@ -210,6 +213,44 @@ class SimpleAuthsTest {
         verify(screens).clearAndClose(eq(OWNER), any());
         verify(identities, never()).save(any(), any(), any(), any());
         assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("승인을 기다리는 중 사람이 브라우저를 가져가면 바로 칸을 비우고 인증 탭을 닫고 잠금을 놓는다")
+    void takeOverEndsApprovalWait() {
+        submit(full());
+        when(humans.held(OWNER)).thenReturn(true);
+
+        auths.onOwnerChanged(new BrowserOwnerChanged(OWNER));
+
+        verify(screens).clearAndClose(eq(OWNER), any());
+        verify(identities, never()).save(any(), any(), any(), any());
+        assertThat(released.get()).isEqualTo(1);
+        assertThat(view().step()).isEqualTo(Step.EXPIRED);
+    }
+
+
+    @Test
+    @DisplayName("사람이 가져가지 않은 주인 변경 알림에는 승인 기다림을 그대로 둔다")
+    void ownerChangeWithoutHumanKeepsWaiting() {
+        submit(full());
+
+        auths.onOwnerChanged(new BrowserOwnerChanged(OWNER));
+
+        verify(screens, never()).clearAndClose(any(), any());
+        assertThat(view().step()).isEqualTo(Step.APPROVAL);
+    }
+
+
+    @Test
+    @DisplayName("가져오기 알림을 놓쳤어도 카드가 다시 읽을 때 사람이 쥐고 있으면 승인 기다림을 끝낸다")
+    void viewEndsApprovalWaitWhenHumanHolds() {
+        submit(full());
+        when(humans.held(OWNER)).thenReturn(true);
+
+        assertThat(view().step()).isEqualTo(Step.EXPIRED);
+        verify(screens).clearAndClose(eq(OWNER), any());
     }
 
 
