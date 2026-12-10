@@ -30,7 +30,7 @@ const restrictedSyntaxRule = {
 
 // Next.js 의 ESLint 규칙 no-location-assign-relative-destination 을 옮긴 것이다(MIT, @next/eslint-plugin-next 16.4.6).
 // oxlint 에 없고, 원래 플러그인을 불러오면 쓰지 않는 ESLint 가 peer 의존으로 함께 설치되어 옮겨 둔다.
-// 변수는 원본처럼 선언에서 준 값만 따라가고, `let` 은 다시 대입하지 않을 때만 따라간다.
+// 변수 값은 원본처럼 선언의 초기값이나 호출 바로 앞의 마지막 대입을 따라간다. 따라가는 범위는 lastValue 가 정한다.
 const ABSOLUTE_URL = /^(?:[a-z][\d+.a-z-]*:|\/\/)/i;
 const LOCATION_OWNERS = new Set(["window", "globalThis", "document", "self"]);
 
@@ -62,27 +62,65 @@ function isGlobal(sourceCode, identifier) {
   );
 }
 
-/** 값의 앞부분을 코드만 보고 알 수 있으면 그 문자열을 낸다. */
-function staticPrefix(node, sourceCode) {
+/** 값의 앞부분을 코드만 보고 알 수 있으면 그 문자열을 낸다. use 는 그 값을 쓰는 자리다. */
+function staticPrefix(node, sourceCode, use = node) {
   if (node.type === "Literal" && typeof node.value === "string")
     return node.value;
   if (node.type === "TemplateLiteral")
     return node.quasis[0].value.cooked ?? node.quasis[0].value.raw;
   if (node.type === "BinaryExpression" && node.operator === "+")
-    return staticPrefix(node.left, sourceCode);
+    return staticPrefix(node.left, sourceCode, use);
   if (node.type === "Identifier") {
-    let scope = sourceCode.getScope(node);
-    while (scope && !scope.set.has(node.name)) scope = scope.upper;
-    const variable = scope?.set.get(node.name);
-    const definition = variable?.defs.at(-1);
-    if (definition?.type !== "Variable" || !definition.node.init) return null;
-    const { kind } = definition.parent;
-    // 선언의 초기값 말고 다시 대입하는 곳이 있으면 값을 코드만 보고 알 수 없다.
-    const reassigned = variable.references.some(
-      (reference) => reference.isWrite() && !reference.init,
-    );
-    if (kind === "var" || (kind === "let" && reassigned)) return null;
-    return staticPrefix(definition.node.init, sourceCode);
+    const value = lastValue(node, sourceCode, use);
+    return value ? staticPrefix(value, sourceCode, value) : null;
+  }
+  return null;
+}
+
+/** 식을 감싼 가장 안쪽 문장을 낸다. */
+function statementOf(node) {
+  let current = node;
+  while (current.parent && !current.parent.type.endsWith("Statement")) {
+    if (current.parent.type === "Program") return null;
+    current = current.parent;
+  }
+  return current.parent ?? null;
+}
+
+/**
+ * use 자리에서 변수 identifier 가 가진 값을 코드만 보고 알 수 있으면 그 식을 낸다.
+ * `const` 와 다시 대입하지 않는 `let` 은 선언의 초기값이다.
+ * 다시 대입하는 `let` 은 use 앞의 마지막 대입이 use 를 감싼 블록의 문장일 때만 그 값을 따라간다.
+ * 그 대입이 use 밖의 분기나 반복 안에 있거나, use 뒤에만 대입이 있으면 어느 값이 들어올지 몰라 따라가지 않는다.
+ */
+function lastValue(identifier, sourceCode, use) {
+  let scope = sourceCode.getScope(identifier);
+  while (scope && !scope.set.has(identifier.name)) scope = scope.upper;
+  const variable = scope?.set.get(identifier.name);
+  const definition = variable?.defs.at(-1);
+  if (definition?.type !== "Variable") return null;
+  const { kind } = definition.parent;
+  if (kind === "var") return null;
+  const writes = variable.references.filter(
+    (reference) => reference.isWrite() && !reference.init,
+  );
+  if (writes.length === 0) return definition.node.init ?? null;
+  if (kind !== "let") return null;
+  const before = writes
+    .filter((reference) => reference.identifier.range[1] <= use.range[0])
+    .sort((a, b) => a.identifier.range[0] - b.identifier.range[0]);
+  const last = before.at(-1)?.identifier;
+  const assignment = last?.parent;
+  if (
+    assignment?.type !== "AssignmentExpression" ||
+    assignment.operator !== "=" ||
+    assignment.left !== last
+  )
+    return null;
+  const assigned = statementOf(assignment);
+  if (!assigned) return null;
+  for (let node = use; node; node = node.parent) {
+    if (node.parent === assigned.parent) return assignment.right;
   }
   return null;
 }
@@ -131,7 +169,8 @@ const locationAssignRule = {
 
 // eslint-plugin-react 의 react/no-deprecated 를 옮긴 것이다(MIT, eslint-plugin-react 7.37.5).
 // oxlint 에 없다. React 19 에서 지웠거나 쓰지 않게 된 API 와 이름을 바꾼 클래스 생명주기 메서드를 막는다.
-// 원본처럼 `React.x` 꼴의 식, react 패키지에서 꺼낸 이름, 클래스 컴포넌트의 생명주기 메서드를 본다.
+// 원본처럼 `React.x` 꼴의 식, react 패키지에서 꺼낸 이름, 클래스 컴포넌트와 createReactClass 의 생명주기 메서드를 본다.
+// 부모 클래스와 식의 이름은 소스 글자가 아니라 AST 로 읽어 주석과 줄바꿈에 흔들리지 않는다.
 const DEPRECATED_REACT = {
   "React.renderComponent": "React.render",
   "React.renderComponentToString": "React.renderToString",
@@ -173,7 +212,7 @@ const REACT_MODULES = {
   "react-dom": "ReactDOM",
   "react-dom/server": "ReactDOMServer",
 };
-const COMPONENT_BASE = /^(?:React\.)?(?:Pure)?Component$/;
+const COMPONENT_NAMES = new Set(["Component", "PureComponent"]);
 
 function deprecatedMessage(name) {
   const replacement = name.startsWith("component")
@@ -196,29 +235,60 @@ function reactModule(node) {
   return null;
 }
 
+/** 속성 이름을 낸다. 원본처럼 `[name]` 은 변수 이름을 이름으로 본다. */
 function keyName(key) {
   if (key.type === "Identifier") return key.name;
   if (key.type === "Literal") return String(key.value);
   return null;
 }
 
+/** `React.PropTypes.component`, `this.transferPropsTo` 같은 식을 주석과 공백 없이 점으로 이은 이름으로 낸다. */
+function memberPath(node) {
+  if (node.type === "Identifier") return node.name;
+  if (node.type === "ThisExpression") return "this";
+  if (node.type !== "MemberExpression") return null;
+  const object = memberPath(node.object);
+  const property =
+    node.computed && node.property.type !== "Literal"
+      ? null
+      : keyName(node.property);
+  return object && property ? `${object}.${property}` : null;
+}
+
+/** `Component`, `PureComponent`, `React.Component` 처럼 React 컴포넌트의 부모 클래스인지 본다. */
+function isComponentBase(node) {
+  const name = memberPath(node);
+  if (!name) return false;
+  const [owner, base, extra] = name.split(".");
+  return base === undefined
+    ? COMPONENT_NAMES.has(owner)
+    : owner === "React" && extra === undefined && COMPONENT_NAMES.has(base);
+}
+
+/** `createReactClass({...})`, `React.createClass({...})` 에 준 객체인지 본다. */
+function isCreateClassSpec(node) {
+  const call = node.parent;
+  if (call?.type !== "CallExpression" || call.arguments[0] !== node)
+    return false;
+  const callee = memberPath(call.callee);
+  return callee === "createReactClass" || callee === "React.createClass";
+}
+
 const noDeprecatedReactRule = {
   create(context) {
-    const { sourceCode } = context;
     function check(node, name) {
       if (name && Object.hasOwn(DEPRECATED_REACT, name))
         context.report({ node, message: deprecatedMessage(name) });
     }
-    function checkClass(node) {
-      if (!node.superClass) return;
-      if (!COMPONENT_BASE.test(sourceCode.getText(node.superClass))) return;
-      for (const member of node.body.body) {
+    function checkLifecycles(members) {
+      for (const member of members) {
         if (
           member.type !== "MethodDefinition" &&
-          member.type !== "PropertyDefinition"
+          member.type !== "PropertyDefinition" &&
+          member.type !== "Property"
         )
           continue;
-        const name = member.computed ? null : keyName(member.key);
+        const name = keyName(member.key);
         if (DEPRECATED_LIFECYCLES.has(name))
           context.report({
             node: member.key,
@@ -226,9 +296,16 @@ const noDeprecatedReactRule = {
           });
       }
     }
+    function checkClass(node) {
+      if (node.superClass && isComponentBase(node.superClass))
+        checkLifecycles(node.body.body);
+    }
     return {
       MemberExpression(node) {
-        check(node, sourceCode.getText(node));
+        check(node, memberPath(node));
+      },
+      ObjectExpression(node) {
+        if (isCreateClassSpec(node)) checkLifecycles(node.properties);
       },
       ImportDeclaration(node) {
         const owner = REACT_MODULES[node.source.value];

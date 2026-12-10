@@ -72,6 +72,53 @@ export function mount(node: Element) {
   window.location.assign(next);
 }
 `,
+  // 부모 클래스와 메서드 이름을 소스 글자가 아니라 AST 로 읽는지, createReactClass 도 보는지 본다.
+  "web/src/components/sample/legacy-forms.tsx": `import React from "react";
+import createReactClass from "create-react-class";
+
+const componentWillUpdate = "componentWillUpdate";
+class Base {}
+
+export class Commented extends React /* base */.Component {
+  componentWillMount() {}
+  render() {
+    return null;
+  }
+}
+export class Computed extends React.PureComponent {
+  [componentWillUpdate]() {}
+  render() {
+    return null;
+  }
+}
+export const Old = createReactClass({
+  componentWillReceiveProps() {},
+  render() {
+    return null;
+  },
+});
+export class NotReact extends Base {
+  componentWillMount() {}
+}
+`,
+  // 다시 대입한 let 은 호출을 감싼 블록에서 마지막으로 대입한 값을 따라간다.
+  "web/src/components/sample/redirect.ts": `export function go(flag: boolean) {
+  let dest = "/old";
+  dest = "/chat";
+  window.location.assign(dest);
+  let late = "https://example.com";
+  late = "/chat";
+  if (flag) window.location.href = late;
+  let branch = "/a";
+  if (flag) branch = "https://example.com";
+  window.location.assign(branch);
+  let after = "/a";
+  for (const _ of [1]) {
+    window.location.assign(after);
+    after = "https://example.com";
+  }
+}
+`,
   "web/src/components/sample/picture.tsx": `import Image from "next/image";
 
 export function Picture() {
@@ -116,6 +163,11 @@ const EXPECTED = [
   ["web/src/components/sample/legacy.tsx", 12, "eslint(prefer-const)", "error"],
   ["web/src/components/sample/legacy.tsx", 13, "fos(no-location-assign-relative-destination)", "warning"],
   ["web/src/components/sample/legacy.tsx", 14, "eslint(no-unused-vars)", "warning"],
+  ["web/src/components/sample/legacy-forms.tsx", 8, "fos(no-deprecated-react)", "error"],
+  ["web/src/components/sample/legacy-forms.tsx", 14, "fos(no-deprecated-react)", "error"],
+  ["web/src/components/sample/legacy-forms.tsx", 20, "fos(no-deprecated-react)", "error"],
+  ["web/src/components/sample/redirect.ts", 4, "fos(no-location-assign-relative-destination)", "warning"],
+  ["web/src/components/sample/redirect.ts", 7, "fos(no-location-assign-relative-destination)", "warning"],
   ["web/src/components/sample/picture.tsx", 4, "jsx-a11y(alt-text)", "warning"],
   ["web/probe.jsx", 1, "jsx-a11y(alt-text)", "warning"],
   ["web/probe.jsx", 1, "next(no-img-element)", "warning"],
