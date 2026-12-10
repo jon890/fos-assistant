@@ -210,17 +210,36 @@ final class ApprovalRetryText {
 
 
     private static String scalar(JsonNode value) {
-        if (value.isIntegralNumber()) {
-            return value.bigIntegerValue().toString();
-        }
         if (value.isNumber()) {
-            BigDecimal decimal = value.decimalValue().stripTrailingZeros();
-            return decimal.scale() <= 0 ? decimal.toBigInteger().toString() : decimal.toPlainString();
+            return number(value.doubleValue());
         }
         if (value.isString()) {
             return StringNode.valueOf(value.asString()).toString();
         }
         return value.isBoolean() ? String.valueOf(value.asBoolean()) : "null";
+    }
+
+
+    /**
+     * 브라우저의 숫자 글과 같게 쓴다. 웹은 JSON 숫자를 double 로 읽으므로 큰 정수도 double 로 바꾼 값이고, 절댓값이 {@code 1e21} 이상이거나
+     * {@code 1e-6} 미만이면 {@code 1e+21}, {@code 1.5e-7} 처럼 지수로 쓴다.
+     */
+    private static String number(double number) {
+        if (!Double.isFinite(number)) {
+            return "null";
+        }
+        if (number == 0) {
+            return "0";
+        }
+        BigDecimal decimal = new BigDecimal(Double.toString(number)).stripTrailingZeros();
+        double size = Math.abs(number);
+        if (size >= 1e-6 && size < 1e21) {
+            return decimal.scale() <= 0 ? decimal.toBigInteger().toString() : decimal.toPlainString();
+        }
+        String digits = decimal.unscaledValue().abs().toString();
+        int exponent = decimal.precision() - decimal.scale() - 1;
+        String mantissa = digits.length() == 1 ? digits : digits.charAt(0) + "." + digits.substring(1);
+        return (number < 0 ? "-" : "") + mantissa + "e" + (exponent >= 0 ? "+" : "-") + Math.abs(exponent);
     }
 
 

@@ -95,6 +95,19 @@ class ApprovalRetryTextTest {
     }
 
 
+    @Test
+    @DisplayName("숫자 대상은 브라우저와 같게 쓴다. 큰 정수는 double 로 바꾼 값이고, 1e21 이상이나 1e-6 미만은 지수로 쓴다")
+    void numberLikeBrowser() {
+        assertThat(ApprovalRetryText.argTarget("{\"n\":1e21}", JSON)).isEqualTo("1e+21");
+        assertThat(ApprovalRetryText.argTarget("{\"n\":1000000000000000000000}", JSON)).isEqualTo("1e+21");
+        assertThat(ApprovalRetryText.argTarget("{\"n\":12345678901234567890}", JSON)).isEqualTo("12345678901234567000");
+        assertThat(ApprovalRetryText.argTarget("{\"n\":-2.50}", JSON)).isEqualTo("-2.5");
+        assertThat(ApprovalRetryText.argTarget("{\"n\":0.000001}", JSON)).isEqualTo("0.000001");
+        assertThat(ApprovalRetryText.argTarget("{\"n\":1.5e-7}", JSON)).isEqualTo("1.5e-7");
+        assertThat(ApprovalRetryText.argTarget("{\"n\":-1.25e30}", JSON)).isEqualTo("-1.25e+30");
+    }
+
+
     private static WorkTreeView view(WorkTreeItem item) {
         return new WorkTreeView(List.of(item), List.of());
     }

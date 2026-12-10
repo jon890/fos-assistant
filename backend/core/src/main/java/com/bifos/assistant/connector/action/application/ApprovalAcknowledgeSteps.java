@@ -11,7 +11,6 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -24,14 +23,14 @@ import org.springframework.transaction.annotation.Transactional;
  * 트랜잭션으로 묶을 때 쓴다(docs/features/admin/eval-screen-actions/design.md 의 「다시 시도」 2번과 5번). 「닫기」 단추 하나는 지금처럼
  * {@code ConnectorActionService.acknowledge} 가 맡는다.
  *
- * <p>잠금 순서는 두 승인 길과 같다. 사용자 행이 먼저이고 승인 줄이 다음이다.
+ * <p>사용자 행은 잠그지 않고 승인 줄만 잠근다. 지금 대화의 모델 바꾸기는 대화 줄 다음에 사용자 행을 잠그므로, 다시 시도가 사용자 행, 승인 줄, 대화 줄 순서로 잠그면
+ * 두 요청이 서로를 기다린다. 같은 줄을 두 번 누른 요청은 승인 줄 잠금과 조건부 확인이 막는다. 지금 「닫기」 도 승인 줄만 잠근다.
  */
 @Component
 public class ApprovalAcknowledgeSteps {
     private static final String NOT_PENDING_MESSAGE = "this connector action is not waiting for approval";
 
     private final ConnectorActionRepository actions;
-    private final AppUserRepository users;
     private final ConnectorActionDetails details;
     private final ConnectorActionSignals signals;
     private final Clock clock;
@@ -39,7 +38,6 @@ public class ApprovalAcknowledgeSteps {
 
     public ApprovalAcknowledgeSteps(
         ConnectorActionRepository actions,
-        AppUserRepository users,
         ConnectorCatalogCache catalog,
         ConnectorConnectionRepository connections,
         BrowserApprovalWake browserWake,
@@ -48,7 +46,6 @@ public class ApprovalAcknowledgeSteps {
         ConversationNotices conversations,
         Clock clock) {
         this.actions = actions;
-        this.users = users;
         this.details = new ConnectorActionDetails(actions, catalog, clock, connections, browserWake);
         this.signals = new ConnectorActionSignals(events, notifications, conversations);
         this.clock = clock;
@@ -56,13 +53,12 @@ public class ApprovalAcknowledgeSteps {
 
 
     /**
-     * 사용자 행과 그 승인 줄을 차례로 잠근다. 같은 줄을 두 번 누른 요청은 앞 요청이 커밋할 때까지 여기서 기다린다.
+     * 그 승인 줄을 잠근다. 같은 줄을 두 번 누른 요청은 앞 요청이 커밋할 때까지 여기서 기다린다.
      *
      * @throws ApiException 없는 줄과 남의 줄은 {@code CONNECTOR_ACTION_NOT_FOUND}
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectorAction lock(CurrentUser user, UUID actionId) {
-        users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
         return actions.findByPublicIdForUpdate(actionId)
             .filter(found -> found.userId().equals(user.id()))
             .orElseThrow(ConnectorActionDetails::notFound);
@@ -77,13 +73,19 @@ public class ApprovalAcknowledgeSteps {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectorAction acknowledge(ConnectorAction locked) {
-        if (locked.status() != ActionStatus.UNKNOWN && !ConnectorAction.unexecuted(locked.status(), locked.errorCode())) {
+        if (!acknowledgeable(locked)) {
             throw new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_PENDING, NOT_PENDING_MESSAGE);
         }
         if (actions.acknowledge(locked.id(), locked.status(), clock.instant()) == 0) {
             throw new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_PENDING, NOT_PENDING_MESSAGE);
         }
         return actions.findById(locked.id()).orElseThrow(ConnectorActionDetails::notFound);
+    }
+
+
+    /** 확인을 받는 줄인가. 결과를 모르는 줄과 시스템이 실행하지 못하고 닫은 줄이다. 「닫기」 단추의 길도 같은 기준을 쓴다. */
+    public static boolean acknowledgeable(ConnectorAction action) {
+        return action.status() == ActionStatus.UNKNOWN || ConnectorAction.unexecuted(action.status(), action.errorCode());
     }
 
 

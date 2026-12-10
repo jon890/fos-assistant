@@ -51,6 +51,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -231,7 +238,7 @@ class ApprovalRetriesTest {
         AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(600), NOW.minusSeconds(590), ExecutionStatus.SUCCEEDED);
         UUID lost = fixture.action(answer, "drive", "upload", "WRITE", "REJECTED", NOW.minusSeconds(500), null);
         fixture.refuse(lost, ConnectorAction.NOT_EXECUTABLE, null);
-        ApprovalAcknowledgeSteps failing = new ApprovalAcknowledgeSteps(actions, users, catalog, connections, browserWake, events, notifications, notices,
+        ApprovalAcknowledgeSteps failing = new ApprovalAcknowledgeSteps(actions, catalog, connections, browserWake, events, notifications, notices,
             Clock.systemUTC()) {
             @Override
             public ConnectorAction acknowledge(ConnectorAction locked) {
@@ -247,6 +254,66 @@ class ApprovalRetriesTest {
         assertThat(PendingQueueFixtures.rows(pendingRows, room.id())).isEmpty();
         assertThat(stub().received()).isEmpty();
         assertThat(userMessages()).isEmpty();
+        assertThat(actions.findByPublicId(lost).orElseThrow().acknowledgedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("모델 바꾸기처럼 같은 사용자의 사용자 행을 잠근 트랜잭션이 있어도 다시 시도는 그 행을 기다리지 않고 끝난다. 대화 줄 다음에 사용자 행을 잠그는 길과 서로 기다리지 않는다")
+    void retriesWithoutUserRowLock() throws Exception {
+        AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(600), NOW.minusSeconds(590), ExecutionStatus.SUCCEEDED);
+        UUID lost = fixture.action(answer, "drive", "upload", "WRITE", "REJECTED", NOW.minusSeconds(500), null);
+        fixture.refuse(lost, ConnectorAction.NOT_EXECUTABLE, null);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                users.findByIdForUpdate(owner.id()).orElseThrow();
+                held.countDown();
+                await(release);
+            }));
+            await(held);
+            try {
+                ApprovalRetryResult result = retries.retry(owner, lost, room.publicId());
+                assertThat(result.action().acknowledgedAt()).isNotNull();
+            } finally {
+                release.countDown();
+            }
+            holder.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        awaitIdle(room.id());
+        assertThat(userMessages()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 시도가 승인 줄을 잠근 뒤 대화 지우기가 먼저 커밋되면 거절하고, 지운 대화에 글을 넣지 않으며 승인 줄도 확인하지 않는다")
+    void rejectsWhenConversationDeletedMidway() {
+        AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(600), NOW.minusSeconds(590), ExecutionStatus.SUCCEEDED);
+        UUID lost = fixture.action(answer, "drive", "upload", "WRITE", "REJECTED", NOW.minusSeconds(500), null);
+        fixture.refuse(lost, ConnectorAction.NOT_EXECUTABLE, null);
+        TransactionTemplate separate = new TransactionTemplate(transactionManager);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // 승인 줄을 잠근 바로 뒤, 대화 줄을 잠그기 전에 다른 요청이 대화를 지우고 커밋한 상황이다
+        ApprovalAcknowledgeSteps deletingMidway = new ApprovalAcknowledgeSteps(actions, catalog, connections, browserWake, events, notifications, notices,
+            Clock.systemUTC()) {
+            @Override
+            public ConnectorAction lock(CurrentUser user, UUID actionId) {
+                ConnectorAction locked = super.lock(user, actionId);
+                separate.executeWithoutResult(status -> conversations.deleteIfActive(room.id(), owner.id(), NOW));
+                return locked;
+            }
+        };
+        ApprovalRetries racing = new ApprovalRetries(access, entry, deletingMidway, workTree, approvals, messages, pending, json, transactionManager);
+
+        // H2 는 커밋된 최신 값을 읽어 작업 트리가 먼저 그 줄을 빼고 409 로 거절한다. MySQL 의 반복 읽기 스냅샷에서는 작업 트리가 지우기 전 모습을 보므로,
+        // 대화 줄을 잠그는 읽기(ConversationAccess.requireOwnForMessageWrite)가 지운 대화를 보고 막는다
+        assertThatThrownBy(() -> racing.retry(owner, lost, room.publicId()))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isIn(ErrorCode.CONNECTOR_ACTION_NOT_RETRYABLE, ErrorCode.CONVERSATION_NOT_FOUND));
+        assertThat(PendingQueueFixtures.rows(pendingRows, room.id())).isEmpty();
         assertThat(actions.findByPublicId(lost).orElseThrow().acknowledgedAt()).isNull();
     }
 
@@ -273,6 +340,18 @@ class ApprovalRetriesTest {
 
     private void awaitIdle(Long conversationId) {
         awaitUntil(() -> !turns.markOf(conversationId).running());
+    }
+
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
+                fail("다른 트랜잭션이 %s 안에 잠그지 못했다", WAIT_LIMIT);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            fail("기다리는 중에 끊겼다");
+        }
     }
 
 
