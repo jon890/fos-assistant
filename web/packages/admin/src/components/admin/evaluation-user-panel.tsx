@@ -37,7 +37,8 @@ export function EvaluationUserPanel({
     try {
       const response = await prepareEvaluationUser(profile);
       const payload = (await response.json().catch(() => ({}))) as
-        EvaluationUserStatus | { code?: string; message?: string };
+        | EvaluationUserStatus
+        | { code?: string; message?: string };
       if (response.ok) {
         const next = payload as EvaluationUserStatus;
         if (!next.ready) setNotice("다시 준비했어요. 아직 빠진 것이 있어요.");

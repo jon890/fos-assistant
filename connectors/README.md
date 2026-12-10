@@ -157,7 +157,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 - TypeScript 로 쓰고 `@modelcontextprotocol/sdk` 와 `zod` 를 포함해 의존성을 한 JavaScript 파일로 묶는다. 생성 entry는 Git에 커밋하지 않는다. 실행할 때 패키지를 내려받지 않는다
 - `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다
 - 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
-- 변경된 TypeScript 는 `node scripts/checks/quality.ts check` 와 `fix` 가 web 에 설치한 Prettier 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
+- 변경된 TypeScript 는 `node scripts/checks/quality.ts check` 와 `fix` 가 web 에 설치한 oxfmt 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
 - 외부 호출에는 제한 시간을 둔다. 대시보드가 확인 도구를 기다리는 시간은 10초, 승인한 호출을 기다리는 시간은 60초다
 - 외부에서 온 글을 결과에 담을 때 길이를 자른다

@@ -346,6 +346,23 @@ abstract class FinancialConnectorTestBase {
     }
 
 
+    /**
+     * 이 fixture 의 사용자를 평가 전용 사용자로 표시한다. 같은 컨텍스트의 다른 검사가 그룹의 평가 전용 사용자로 읽지 않도록 검사 뒤
+     * {@link #clearEvaluation} 이 되돌린다.
+     */
+    void markEvaluation() {
+        jdbc.update("update app_user set evaluation = true where id = ?", user.id());
+    }
+
+
+    @AfterEach
+    void clearEvaluation() {
+        if (user != null) {
+            jdbc.update("update app_user set evaluation = false where id = ?", user.id());
+        }
+    }
+
+
     Long otherUser() {
         return tx().execute(status -> users.saveAndFlush(AppUser.of(UUID.randomUUID() + "@example.test", "다른 사람", 1L,
             UserRole.MEMBER))).id();

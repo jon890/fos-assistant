@@ -2,6 +2,8 @@ package com.bifos.assistant.connector.handoff.presentation;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -219,6 +221,38 @@ public class ConnectorHandoffController {
             throw ex;
         }
         return logins.submit(user, conversation, handoffId, values);
+    }
+
+
+    /** 간편인증 카드의 상태다. 값은 없다. 주인의 대화가 아니거나 열린 간편인증 넘기기가 아니면 없는 대화와 같은 응답이다. */
+    @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth")
+    public SimpleAuthCardState simpleAuth(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return logins.simpleAuthView(user, conversations.requireOwnId(user, conversationId), handoffId);
+    }
+
+
+    /**
+     * 간편인증 카드의 값을 인증 탭에 넣고 요청한다. 본문은 바이트로 받아 칸만 꺼내고 글로 만들지 않는다. 빈 객체면 저장한 본인 정보로만 요청한다.
+     */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth")
+    public SimpleAuthCardState submitSimpleAuth(@PathVariable UUID conversationId, @PathVariable UUID handoffId,
+        @RequestBody(required = false) byte[] body) {
+        if (body == null || body.length == 0 || body.length > MAX_LOGIN_BODY) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "simple auth card body is invalid");
+        }
+        SimpleAuthValues values = SimpleAuthValues.read(body);
+        Arrays.fill(body, (byte)0);
+        CurrentUser user;
+        Long conversation;
+        try {
+            user = currentUser.require();
+            conversation = conversations.requireOwnId(user, conversationId);
+        } catch (RuntimeException ex) {
+            values.wipe();
+            throw ex;
+        }
+        return logins.simpleAuthSubmit(user, conversation, handoffId, values);
     }
 
 

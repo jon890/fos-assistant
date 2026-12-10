@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain.entity;
 
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,12 +26,15 @@ import lombok.experimental.Accessors;
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖는다. 아이디와 비밀번호는 암호문만 두고, 원문은 이 객체에도 없다. 지운 줄은 두
  * 암호문과 key 번호가 비고 스위치와 기록은 남는다. 로그인 방식({@code login_method})만 있고 값은 없는 줄도 있다(설계 「PR7 로그인 방식 저장」).
  *
+ * <p>간편인증 줄({@link SavedLoginKind#SIMPLE_AUTH})은 아이디와 비밀번호 칸이 비고 본인 정보 JSON 의 암호문({@code identity_sealed}) 하나만
+ * 둔다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 본인 정보 저장」).
+ *
  * <p>모든 갱신은 같은 트랜잭션에서 새로 읽은 엔티티로 하고 {@link Version} 으로 조건을 건다(rule-68).
  */
 @Entity
 @Table(
     name = "browser_saved_login",
-    uniqueConstraints = @UniqueConstraint(name = "uk_browser_saved_login_user_site", columnNames = {"user_id", "site"}))
+    uniqueConstraints = @UniqueConstraint(name = "uk_browser_saved_login_user_kind_site", columnNames = {"user_id", "kind", "site"}))
 @Getter
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -46,6 +50,10 @@ public class BrowserSavedLogin {
     @Column(name = "site", nullable = false, updatable = false, length = 253)
     private String site;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "kind", nullable = false, updatable = false, length = 16)
+    private SavedLoginKind kind;
+
     @Column(name = "login_host", nullable = false, length = 253)
     private String loginHost;
 
@@ -54,6 +62,9 @@ public class BrowserSavedLogin {
 
     @Column(name = "password_sealed", length = 1024)
     private String passwordSealed;
+
+    @Column(name = "identity_sealed", length = 4096)
+    private String identitySealed;
 
     @Column(name = "content_key_id")
     private Long contentKeyId;
@@ -90,6 +101,7 @@ public class BrowserSavedLogin {
         BrowserSavedLogin row = new BrowserSavedLogin();
         row.userId = userId;
         row.site = site;
+        row.kind = SavedLoginKind.LOGIN;
         row.loginHost = loginHost;
         row.status = SavedLoginStatus.READY;
         row.enabled = true;
@@ -99,9 +111,30 @@ public class BrowserSavedLogin {
     }
 
 
-    /** 값이 있는 줄인가. 지운 줄은 거짓이다. */
+    /** 값 없이 새 간편인증 줄을 만든다. 넣은 뒤 같은 트랜잭션에서 {@link #storeIdentity} 로 암호문을 채운다. */
+    public static BrowserSavedLogin emptyIdentity(Long userId, String site, String loginHost, Instant now) {
+        BrowserSavedLogin row = empty(userId, site, loginHost, now);
+        row.kind = SavedLoginKind.SIMPLE_AUTH;
+        return row;
+    }
+
+
+    /** 값이 있는 줄인가. 지운 줄은 거짓이다. 간편인증 줄은 본인 정보의 암호문을 본다. */
     public boolean hasValues() {
+        if (kind == SavedLoginKind.SIMPLE_AUTH) {
+            return identitySealed != null && contentKeyId != null;
+        }
         return usernameSealed != null && passwordSealed != null && contentKeyId != null;
+    }
+
+
+    /** 본인 정보의 암호문을 쓰고 쓸 수 있는 상태로 둔다. 로그인 호스트도 이번 간편인증의 것으로 바꾼다. */
+    public void storeIdentity(String loginHost, String identitySealed, Long keyId, Instant now) {
+        this.loginHost = loginHost;
+        this.identitySealed = identitySealed;
+        this.contentKeyId = keyId;
+        this.status = SavedLoginStatus.READY;
+        this.savedAt = now;
     }
 
 
@@ -116,10 +149,11 @@ public class BrowserSavedLogin {
     }
 
 
-    /** 두 암호문과 key 번호를 비운다. 스위치와 기록, 로그인 호스트는 남긴다. */
+    /** 암호문과 key 번호를 비운다. 스위치와 기록, 로그인 호스트는 남긴다. */
     public void clearValues() {
         this.usernameSealed = null;
         this.passwordSealed = null;
+        this.identitySealed = null;
         this.contentKeyId = null;
     }
 

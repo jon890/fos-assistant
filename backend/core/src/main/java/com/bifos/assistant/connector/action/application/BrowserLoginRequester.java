@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -197,8 +198,10 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     @Override
     public boolean waiting(Long userId, String tabId) {
         try {
-            return actions.findOpenHandoffsOfTool(userId, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN).stream()
-                .anyMatch(action -> action.handoff().need() == HandoffNeed.LOGIN && tabId.equals(action.handoff().tab()));
+            // 간편인증 카드가 열린 탭도 같다. 카드가 값을 받는 동안 비서가 그 화면을 다루지 않는다
+            return Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.BROWSER_SIMPLE_AUTH)
+                .flatMap(tool -> actions.findOpenHandoffsOfTool(userId, ControlPlaneActions.CONNECTOR_ID, tool).stream())
+                .anyMatch(action -> action.handoff().need().signIn() && tabId.equals(action.handoff().tab()));
         } catch (RuntimeException ex) {
             log.warn("open browser login lookup failed kind={}", ex.getClass().getSimpleName());
             return false;

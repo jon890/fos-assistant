@@ -14,7 +14,10 @@ export async function agentToolsRoute(
   const { code } = await context.params;
   if (!AGENT_CODE_PATTERN.test(code)) {
     return NextResponse.json(
-      { code: "VALIDATION_FAILED", message: "에이전트 코드 형식이 올바르지 않아요." },
+      {
+        code: "VALIDATION_FAILED",
+        message: "에이전트 코드 형식이 올바르지 않아요.",
+      },
       { status: 400 },
     );
   }
@@ -27,13 +30,22 @@ export async function agentToolsRoute(
   }
 
   const path = `/api/v1/${admin ? "admin/" : ""}agents/${code}/tools`;
-  const opened = await requestControlPlane(path, body === undefined ? {} : { method: "PUT", body });
+  const opened = await requestControlPlane(
+    path,
+    body === undefined ? {} : { method: "PUT", body },
+  );
   if (!opened.ok) {
-    return NextResponse.json({ code: opened.code, message: opened.message }, { status: opened.status });
+    return NextResponse.json(
+      { code: opened.code, message: opened.message },
+      { status: opened.status },
+    );
   }
   // Control Plane 본문을 그대로 보내 `missingToolsets` 같은 오류 칸을 보존한다.
   return new NextResponse(opened.response.body, {
     status: opened.response.status,
-    headers: { "Content-Type": opened.response.headers.get("Content-Type") ?? "application/json" },
+    headers: {
+      "Content-Type":
+        opened.response.headers.get("Content-Type") ?? "application/json",
+    },
   });
 }

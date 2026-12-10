@@ -29,8 +29,8 @@ function commitAll(message: string): void {
   git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", message);
 }
 
-function runChangedFiles(): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync("node", [SCRIPT], { cwd: join(repo, "web"), encoding: "utf8" });
+function runChangedFiles(...command: string[]): { status: number | null; stdout: string; stderr: string } {
+  const result = spawnSync("node", [SCRIPT, ...command], { cwd: join(repo, "web"), encoding: "utf8" });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -52,7 +52,7 @@ test("공통 조상 뒤에 바뀐 web 파일과 새 web 파일만 낸다", () =>
   git("checkout", "-q", "-b", "feature");
   write("web/src/base.ts", "export const base = 2;\n");
   write("web/src/[code]/route.ts", "export const route = 1;\n");
-  write("web/notes.txt", "Prettier 가 다루지 않는 확장자\n");
+  write("web/notes.txt", "oxfmt 가 다루지 않는 확장자\n");
   write("api/outside.ts", "export const outside = 1;\n");
   git("rm", "-q", "web/src/gone.md");
   commitAll("feature");
@@ -94,4 +94,27 @@ test("origin/main 이 없으면 까닭을 표준 오류에 내고 2 로 끝난�
   assert.equal(result.status, 2);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /origin\/main/);
+});
+
+test("명령을 주면 바뀐 파일을 하나씩 따로 된 인자로 붙여 실행하고 그 종료 코드로 끝난다", () => {
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "-q", "-b", "feature");
+  write("web/src/a b.ts", "export const spaced = 1;\n");
+  write("web/src/plain.ts", "export const plain = 1;\n");
+
+  // 받은 인자를 JSON 으로 내고 3 으로 끝나는 명령이다. 이름의 공백에서 경로가 나뉘면 인자가 셋이 된다.
+  const printArgs = "console.log(JSON.stringify(process.argv.slice(1))); process.exit(3)";
+  const result = runChangedFiles("node", "-e", printArgs, "--", "--check");
+
+  assert.equal(result.status, 3, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), ["--check", "src/a b.ts", "src/plain.ts"]);
+});
+
+test("명령을 주어도 바뀐 파일이 없으면 실행하지 않고 0 으로 끝난다", () => {
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "-q", "-b", "feature");
+
+  const result = runChangedFiles("node", "-e", "process.exit(3)");
+
+  assert.equal(result.status, 0, result.stderr);
 });

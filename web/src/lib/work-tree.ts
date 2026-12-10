@@ -14,7 +14,11 @@ import { subtaskStateText, type SubtaskLineState } from "./work-card.ts";
  */
 
 export type WorkTreeKind =
-  "TASK" | "FOLLOW_UP" | "APPROVAL" | "HANDOFF" | "ASK";
+  | "TASK"
+  | "FOLLOW_UP"
+  | "APPROVAL"
+  | "HANDOFF"
+  | "ASK";
 export type WorkTreeColumn = "WAITING" | "RUNNING";
 export type WorkTreeWait = "APPROVAL" | "ASK" | "HANDOFF" | "FOLLOW_UP";
 export type WorkTreeStepKind = "APPROVAL" | "HANDOFF" | "SUBTASK" | "QUESTION";

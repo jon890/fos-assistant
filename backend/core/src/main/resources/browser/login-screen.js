@@ -3,7 +3,7 @@
 // 사이트 이름, 승인 낱말, 단추 글 모양 규칙이 없다.
 // 요소 번호(n)는 보이는지와 상관없이 ELEMENTS 에 맞는 요소 전체의 문서 차례라 같은 문서에서 다른 요소가 숨거나 나타나도 바뀌지 않는다.
 // 번호를 DOM 에 적지 않는다. locate 는 요소를 화면 안으로 옮기고 그 가운데의 맨 위 요소가 그 요소나 그 안일 때 좌표를 돌려주고, focus 는
-// 쓸 수 있는 입력 칸에 우리가 넣은 표시(data-fos-login)를 남기고 초점을 준다. 둘 다 같은 문서(origin)이고 같은 번호의 요소가 같은 태그,
+// 쓸 수 있는 입력 칸에 우리가 넣은 표시(data-fos-login)를 남기고 초점을 준다. choose 는 고를 칸(select)에서 글이 같은 선택지를 고른다. 모두 같은 문서(origin)이고 같은 번호의 요소가 같은 태그,
 // 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다), 명령에 담긴 type, name, id, autocomplete 일 때만 다룬다. 이름표가 없는 칸 앞에 숨은 요소가 끼어
 // 번호가 밀려도 다른 칸에 넣지 않는다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
 // 같은 등록 도메인의 끼워진 화면에서도 그 화면의 격리된 실행 공간에서 같은 식이 돈다(설계 「PR9 같은 등록 도메인의 끼워진 화면」).
@@ -36,7 +36,7 @@
       if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;
       if (!refVisible(el)) continue;
       seen += 1;
-      if (wanted.has(seen)) found.push(el);
+      if (wanted.has(seen)) found.push({ ref: "e" + seen, el });
       if (seen >= last) break;
     }
     return found;
@@ -95,10 +95,23 @@
           setter.call(el, "");
           el.dispatchEvent(new Event("input", { bubbles: true }));
         }
+        if (el instanceof HTMLSelectElement && el.selectedIndex > 0) {
+          el.selectedIndex = 0;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        }
       }
       return { top: window === window.top, ok: true };
     }
-    if (order.op === "locate" || order.op === "focus" || order.op === "box") {
+    // 간편인증 카드가 고를 칸(select)의 보이는 선택지 글이다. 값은 돌려주지 않는다
+    if (order.op === "options") {
+      const options = {};
+      for (const n of order.ns || []) {
+        const el = all[n];
+        if (el instanceof HTMLSelectElement) options[n] = Array.from(el.options).filter((option) => !option.disabled && option.value !== "").slice(0, 30).map((option) => clean(option.text).slice(0, 40));
+      }
+      return { top: window === window.top, ok: true, options };
+    }
+    if (order.op === "locate" || order.op === "focus" || order.op === "box" || order.op === "choose") {
       const el = order.n >= PICTURES ? pics[order.n - PICTURES] : all[order.n];
       const own = el && attrs(el);
       const same = el && performance.timeOrigin === order.origin && el.tagName.toLowerCase() === order.tag && labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") &&
@@ -117,6 +130,17 @@
           viewWidth: window.innerWidth,
           viewHeight: window.innerHeight,
         };
+      }
+      if (order.op === "choose") {
+        // 고를 칸에서 글이 같은 선택지 하나를 고른다. 사람이 카드에서 고른 글이고, 같은 글이 둘 이상이거나 없으면 고르지 않는다
+        if (!(el instanceof HTMLSelectElement)) return { top: window === window.top, ok: false };
+        const matched = Array.from(el.options).filter((option) => !option.disabled && clean(option.text).slice(0, 40) === order.option);
+        if (matched.length !== 1) return { top: window === window.top, ok: false };
+        document.documentElement.setAttribute("data-fos-login", "");
+        el.value = matched[0].value;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return { top: window === window.top, ok: true };
       }
       if (order.op === "focus") {
         if (!(el instanceof HTMLInputElement) || el.readOnly) return { top: window === window.top, ok: false };
@@ -159,7 +183,8 @@
     // 조작 도구가 누르거나 글자를 넣으려는 요소(refs)는 꼭 담는다. 레이어 팝업 안의 링크 모양 간편 로그인 단추가 링크 수백 개에 밀려 빠지지 않게 하려는 것이다.
     // 먼저 대상 없이 200개를 고르고, 대상과 그 안팎 요소가 그 안에 있으면 그대로 둔다. 그래서 요약이 대상 없을 때와 같아 같은 화면의 판단을 다시 쓴다.
     // 빠졌을 때만 순위가 가장 낮은 요소를 대상으로 바꾼다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서 도구 거절」)
-    const targets = refTargets(order.refs);
+    const refs = refTargets(order.refs);
+    const targets = refs.map(({ el }) => el);
     const targeted = (el) => targets.some((target) => target === el || target.contains(el) || el.contains(target));
     let chosen = visibleAll;
     if (visibleAll.length > 200) {
@@ -201,6 +226,8 @@
       texts,
       elements,
       frames,
+      // 읽기 식의 요소 번호가 가리킨 요소의 이 요약 번호다. 요약 요소가 아니면 -1 이다. 간편인증 카드 요청이 비서가 적은 요소를 찾는 데 쓴다
+      refs: refs.map(({ ref, el }) => ({ ref, n: all.indexOf(el) })),
     };
   }
 })(__COMMAND__)

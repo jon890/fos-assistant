@@ -48,6 +48,7 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
     /** 부탁 카드의 단계 이름이다. 띠가 「쿠팡 로그인」 처럼 사이트 이름 뒤에 붙인다. */
     private static final Map<HandoffNeed, String> STEPS = Map.ofEntries(
         Map.entry(HandoffNeed.LOGIN, "로그인"),
+        Map.entry(HandoffNeed.SIMPLE_AUTH, "간편인증"),
         Map.entry(HandoffNeed.CAPTCHA, "보안 확인"),
         Map.entry(HandoffNeed.DEVICE_CHECK, "기기 인증"),
         Map.entry(HandoffNeed.BOT_CHECK, "자동 접속 확인"),

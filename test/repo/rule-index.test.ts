@@ -76,7 +76,7 @@ function problemsOf(index: string, files: Map<string, string>, readSource: (file
         if (!declaration.test(code)) problems.push(`${id}: ArchRule 선언과 번호가 다르다`);
       }
       if (source.endsWith("checkstyle.xml") && !code.includes(`"${name}"`)) problems.push(`${id}: Checkstyle 이름이 없다`);
-      if (source.endsWith("eslint.config.mjs") && !code.includes(`"${name}"`)) problems.push(`${id}: ESLint 이름이 없다`);
+      if (source.endsWith("oxlint.config.ts") && !code.includes(`"${name}"`)) problems.push(`${id}: oxlint 규칙 이름이 없다`);
     }
   }
   for (const file of files.keys()) {

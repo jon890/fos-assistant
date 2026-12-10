@@ -1,9 +1,10 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
