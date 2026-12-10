@@ -386,6 +386,47 @@ test("저장한 값으로 다시 로그인하는 동안은 칸 없이 한 줄과
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeVisible();
 });
 
+test("다른 카드에서 같은 사이트에 로그인하는 중이면 「로그인하는 중이에요」 를 보이고 누를 수 없는 단추는 막아 둔다", async ({ page }) => {
+  const elsewhere = { ...STATE, step: "UNKNOWN", fields: [], notice: "elsewhere", screen: "secondary" };
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
+    route.fulfill({ json: [{ ...HANDOFF, originExecutionId: executionId }] }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route) => route.fulfill({ json: elsewhere }));
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
+  await expect(card.getByRole("status")).toContainText("로그인하는 중이에요");
+  await expect(card.getByTestId("login-card-text")).toHaveText("다른 카드에서 로그인을 마치면 이어서 해요.");
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toBeDisabled();
+  await expect(card.getByRole("button", { name: "그만할래요" })).toBeEnabled();
+});
+
+test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누르면 카드를 둔 채 아직 로그인이 안 됐다고 알린다", async ({ page }) => {
+  const { card, closes } = await cardWithLogin(page, SETTLED, []);
+  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+  let ready = false;
+  await page.route(`**/handoffs/${ID}/close`, (route) => ready ? route.fallback() : route.fulfill({
+    status: 409,
+    json: { code: "BROWSER_LOGIN_NOT_DONE", message: "" },
+  }));
+
+  const done = card.getByRole("button", { name: "로그인을 마쳤어요" });
+  await done.click();
+  await expect(card).toContainText("아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.");
+  await expect(done).toBeVisible();
+  expect(closes).toEqual([]);
+
+  ready = true;
+  await done.click();
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "DONE" }]);
+});
+
 test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸은 비어 있다", async ({ page }) => {
   const { card } = await cardWithLogin(page, STATE, [
     { ...STATE, step: "WRONG", notice: "wrong" },
