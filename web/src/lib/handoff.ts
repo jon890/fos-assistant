@@ -246,14 +246,6 @@ export function inChatHandoff(need: HandoffNeed): boolean {
 /** 넘기기 응답의 `tab` 모양이다. 웹은 이 값을 쓰지 않고 모양만 본다. */
 export const HANDOFF_TAB_PATTERN = /^[A-Za-z0-9]{1,128}$/;
 
-/**
- * 「내 브라우저 열기」 가 갈 주소다. 브라우저에는 화면이 하나뿐이라 탭을 고르지 않고 지금 화면을 연다
- * (`docs/features/browser/browser-single-screen/design.md` 의 「PR2 화면과 API」).
- */
-export function handoffBrowserHref(): string {
-  return "/browser";
-}
-
 /** 응답 한 줄을 계약대로 읽는다. 모양이 틀린 줄은 버린다. */
 export function safeHandoff(value: unknown): Handoff | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;

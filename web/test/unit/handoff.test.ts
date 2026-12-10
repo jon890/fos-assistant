@@ -6,7 +6,6 @@ import {
   handoffCloseSends,
   handoffActions,
   handoffDoneText,
-  handoffBrowserHref,
   handoffDoneHint,
   inChatHandoff,
   HUMAN_BROWSER_DONE,
@@ -74,10 +73,6 @@ test("결제 넘기기는 두 금액을 읽고, 탭 번호가 비어 온 줄도 
   const lost = safeHandoff({ ...row, need: "TAB_CHECK", tab: null });
   assert.equal(lost?.tab, null);
   assert.equal(safeHandoff({ ...row, need: "LOGIN", tab: null })?.need, "LOGIN");
-});
-
-test("「내 브라우저 열기」 는 탭을 고르지 않고 내 브라우저의 지금 화면으로 간다", () => {
-  assert.equal(handoffBrowserHref(), "/browser");
 });
 
 test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화면의 글은 이어 가 달라는 말로 끝난다", () => {
