@@ -183,7 +183,7 @@ public class McpBrowserSimpleAuthRequestTool {
         Map<String, Object> ref = Map.of("type", "string", "pattern", REF.pattern());
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("apps", Map.of("type", "array", "minItems", 1, "maxItems", MAX_APPS, "items", ref, "description",
-            "인증 앱 선택지(카카오톡, 네이버, PASS 같은 단추나 선택 칸) 요소 번호 목록. 화면에 보이는 선택지를 모두 적는다."));
+            "인증 앱 선택지(인증에 쓸 앱을 고르는 단추나 선택 칸) 요소 번호 목록. 화면에 보이는 선택지를 모두 적는다."));
         properties.put("fields", Map.of("type", "array", "maxItems", SimpleAuthValues.KINDS.size(), "description",
             "화면이 묻는 본인 정보 칸을 빠짐없이 적는다. kind 는 name(이름), birth(생년월일), gender_digit(주민등록번호 뒷자리의 첫 숫자), "
                 + "rrn_back(주민등록번호 뒷자리), phone(휴대폰 번호), carrier(통신사) 가운데 하나이고 같은 kind 를 두 번 쓰지 않는다.",
