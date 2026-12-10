@@ -20,7 +20,10 @@ export async function POST(request: Request) {
     } | null;
     planChoices?: unknown;
   };
-  if (!body.text || body.text.trim().length === 0) {
+  if (
+    (!body.text || body.text.trim().length === 0) &&
+    (body.attachmentIds?.length ?? 0) === 0
+  ) {
     return errorResponse(
       "VALIDATION_FAILED",
       "보낼 내용을 입력해 주세요.",

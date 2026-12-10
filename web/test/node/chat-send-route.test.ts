@@ -65,6 +65,13 @@ const sendRequest = () =>
     body: JSON.stringify({ text: "보낼 글", attachmentIds: [7, 8] }),
   });
 
+const attachmentOnlyRequest = () =>
+  new Request("https://example.test/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "", attachmentIds: [7] }),
+  });
+
 test("스트림 없는 보내기 BFF 는 지운 첨부 거절의 번호를 오류 본문에 넘긴다", async () => {
   const route = await loadRoute("route.ts", {
     callContract: async () => ({ ok: false, status: 410, ...GONE }),
@@ -100,4 +107,69 @@ test("스트림 보내기 BFF 는 error 사건의 번호를 SSE 그대로 넘긴
   const response = await route.POST(sendRequest());
   assert.equal(response.status, 200);
   assert.equal(await response.text(), event);
+});
+
+test("일반 보내기 BFF 는 내용이 비어도 첨부 번호가 있으면 요청을 전달한다", async () => {
+  let forwarded: unknown;
+  const route = await loadRoute("route.ts", {
+    callContract: async (
+      _method: string,
+      _path: string,
+      options: { body: unknown },
+    ) => {
+      forwarded = options.body;
+      return { ok: true, data: { accepted: true } };
+    },
+  });
+  const response = await route.POST(attachmentOnlyRequest());
+  assert.equal(response.status, 200);
+  assert.equal(
+    JSON.stringify(forwarded),
+    JSON.stringify({
+      conversationId: null,
+      text: "",
+      agentCode: null,
+      attachmentIds: [7],
+    }),
+  );
+});
+
+test("스트림 보내기 BFF 는 내용이 비어도 첨부 번호가 있으면 스트림을 연다", async () => {
+  let forwarded: unknown;
+  const route = await loadRoute("stream/route.ts", {
+    requestControlPlane: async (_path: string, options: { body: unknown }) => {
+      forwarded = options.body;
+      return {
+        ok: true,
+        response: new Response("data: {}\n\n", {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      };
+    },
+  });
+  const response = await route.POST(attachmentOnlyRequest());
+  assert.equal(response.status, 200);
+  assert.equal(
+    JSON.stringify(forwarded),
+    JSON.stringify({
+      conversationId: null,
+      text: "",
+      agentCode: null,
+      attachmentIds: [7],
+      reply: null,
+    }),
+  );
+});
+
+test("첨부 없이 내용이 빈 보내기는 두 BFF 가 거절한다", async () => {
+  const emptyRequest = () =>
+    new Request("https://example.test/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "", attachmentIds: [] }),
+    });
+  const regular = await loadRoute("route.ts", {});
+  const streaming = await loadRoute("stream/route.ts", {});
+  assert.equal((await regular.POST(emptyRequest())).status, 400);
+  assert.equal((await streaming.POST(emptyRequest())).status, 400);
 });

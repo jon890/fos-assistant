@@ -18,12 +18,13 @@ test.describe("넓은 화면", () => {
       ["비서", ["내 프로필", "에이전트"]],
       ["대화", ["작업 기록", "예약 작업", "기억"]],
       ["알림", ["알림", "아침 브리핑"]],
-      ["연결", ["내 브라우저"]],
       ["내 데이터", ["파일 공간"]],
       ["도움말", ["개발 문서", "데이터 보관 안내"]],
     ] as const)
       await expect(menu.getByRole("group", { name: group }).getByRole("link")).toHaveText([...links]);
-    // 「외부 서비스 연결」 은 「연결」 곳이라 설정 묶음에 없다.
+    // 「외부 서비스 연결」 은 「연결」 곳이라 설정 묶음에 없고, 「내 브라우저」 화면은 없앴다(handoff-screen 스펙 REQ9).
+    await expect(menu.getByRole("group", { name: "연결" })).toHaveCount(0);
+    await expect(menu.getByRole("link", { name: "내 브라우저" })).toHaveCount(0);
     await expect(menu.getByRole("link", { name: "외부 서비스 연결" })).toHaveCount(0);
     const account = menu.getByRole("group", { name: "계정" });
     await expect(account.getByText("화면 밝기", { exact: true })).toBeVisible();

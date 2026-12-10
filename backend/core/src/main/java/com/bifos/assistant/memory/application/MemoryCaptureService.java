@@ -46,8 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 에이전트가 {@code memory_remember} 로 남기는 기록을 저장하고, 대화에 그릴 기록을 내고, 사람이 되돌린다(ADR-20261204 / memory-auto-save).
  *
- * <p>출처와 상관없이 바로 저장하고, 부르는 쪽이 실행 기록으로 정한 출처 표시({@link MemoryRememberRequest#provenance()})를 더한다. 이 클래스는
- * collection 과 한 실행의 상한을 본다.
+ * <p>출처와 상관없이 바로 저장하고, 부르는 쪽이 실행 기록으로 정한 출처 표시({@link MemoryRememberRequest#provenance()})를 더한다. 실행이 쓸 수 있는 collection 을 확인한다.
  */
 @Service
 @Slf4j
@@ -55,8 +54,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class MemoryCaptureService {
 
-    /** 한 실행이 남길 수 있는 기록의 수다. 바로 저장과 제안을 함께 센다. */
-    public static final int PER_EXECUTION_MAX = 3;
     /** 하루 정리가 옮기거나 버린 제안을 지울 때 버전에 적는 바뀐 까닭이다. */
     static final String ORGANIZE_PROPOSAL = "organize:proposal";
 
@@ -91,15 +88,15 @@ public class MemoryCaptureService {
             return MemoryRememberResult.of(MemoryRememberOutcome.SECRET_REFUSED);
         }
         List<Long> proposals = List.of();
-        if (organize != null) {
+        if (organize == null) {
+            limit.lockWrites(user);
+        } else {
             OrganizeScope.Gate gate = limit.organizeGate(user, organize, request.memoryId(), request.replaces(), false);
             if (gate.refused()) {
                 return MemoryRememberResult.of(gate.refusal() == OrganizeScope.Refusal.NO_SOURCE
                     ? MemoryRememberOutcome.NO_SOURCE : MemoryRememberOutcome.DAILY_LIMIT);
             }
             proposals = gate.proposals();
-        } else if (limit.reached(user, request.executionId())) {
-            return MemoryRememberResult.of(MemoryRememberOutcome.TOO_MANY);
         }
         if (request.memoryId() != null) {
             return update(user, access, request, proposals);

@@ -67,7 +67,7 @@ export function useConversationSend({
   ): Promise<boolean> {
     const text = (replacementText ?? draft).trim();
     if (
-      text.length === 0 ||
+      (text.length === 0 && attachmentIds.length === 0) ||
       sending ||
       sentTurnToken.current !== null ||
       (conversationId === null && agentCode.length === 0)
@@ -207,7 +207,9 @@ export function useConversationSend({
       setTurns((previous) => withoutGoneAttachments(previous, pendingId, gone));
       setActivity(emptyActivity(Date.now()));
     });
-    const dropGone = goneDropper.drop;
+    const dropGone = (code: string, ids?: number[] | null) =>
+      goneDropper.drop(code, ids) &&
+      (text.length > 0 || goneDropper.ids().length > 0);
 
     /** `started` 전에 거절된 글을 대기 메시지로 넣었다. 전송이 끝난 것으로 알린다. */
     let queuedInstead = false;

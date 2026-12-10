@@ -1,9 +1,11 @@
-import type { Page } from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
+import { asPage } from "./message-pages.ts";
 
 /**
  * 「외부 서비스 연결」 화면의 한 목록과 필터, 대화로 가는 「연결하기」 다(chat-service-connection spec REQ4, DECISION16, DECISION94,
- * DECISION95). 끊기와 펼친 줄의 내용은 `saved-logins.spec.ts` 가 본다.
+ * DECISION95). 끊기와 펼친 줄의 내용은 `saved-logins.spec.ts` 가 본다. 맨 아래 브라우저 칸과 없앤 「내 브라우저」 화면의 옛 주소는
+ * handoff-screen 스펙 REQ9, REQ10 이다.
  */
 
 function plugin(
@@ -59,10 +61,23 @@ const SAVED = {
   ],
 };
 
+/** 브라우저가 있고 꺼져 있는 상태다. 스위치는 꺼져 있다. */
+const BROWSER = {
+  enabled: true,
+  exists: true,
+  status: "STOPPED",
+  lastError: null,
+  startedAt: null,
+  lastActiveAt: null,
+  idleTimeoutSeconds: 600,
+  agentControl: { enabled: false, adminAllowed: true },
+};
+
 async function fakeRoutes(page: Page) {
   await page.route("**/api/connectors", (route) =>
     route.fulfill({ json: CONNECTORS }),
   );
+  await page.route("**/api/browser", (route) => route.fulfill({ json: BROWSER }));
   await page.route("**/api/browser/saved-logins", (route) =>
     route.fulfill({ json: SAVED }),
   );
@@ -90,12 +105,12 @@ test("전체는 플러그인 등급 구역 뒤에 저장한 로그인을 두고 
     page.getByTestId("connection-filter").filter({ hasText: "전체" }),
   ).toHaveAttribute("aria-current", "page");
 
-  // 화면 순서: 플러그인 구역, 저장한 로그인, 지운 로그인의 기록
+  // 화면 순서: 플러그인 구역, 저장한 로그인, 지운 로그인의 기록, 브라우저 칸
   const headings = await page
     .getByRole("main")
     .getByRole("heading", { level: 2 })
     .allTextContents();
-  expect(headings).toEqual(["안정", "저장한 로그인", "지운 로그인의 기록"]);
+  expect(headings).toEqual(["안정", "저장한 로그인", "지운 로그인의 기록", "브라우저"]);
 });
 
 test("연결함은 다시 연결이 필요한 것까지 연결한 플러그인과 저장한 로그인만 보이고 새로 고쳐도 남는다", async ({
@@ -265,13 +280,172 @@ test("플러그인 목록을 읽지 못해도 저장한 로그인은 보이고 �
   await expect(page.getByTestId("deleted-saved-login")).toHaveCount(1);
 });
 
-test("내 브라우저 화면에는 저장한 로그인 목록이 없다", async ({ page }) => {
-  await page.route("**/api/browser", (route) =>
-    route.fulfill({
-      json: { enabled: true, exists: false, idleTimeoutSeconds: 600 },
-    }),
-  );
-  await page.goto("/browser");
-  await expect(page.getByRole("main")).toBeVisible();
-  await expect(page.getByText("저장한 로그인")).toHaveCount(0);
+test("맨 아래 브라우저 칸에는 「에이전트가 이 브라우저를 쓰게 하기」 스위치와 「모든 사이트에서 로그아웃」 만 있고, 확인 뒤에만 브라우저 지우기를 한 번 보낸다", async ({
+  page,
+}) => {
+  await fakeRoutes(page);
+  const deletes: string[] = [];
+  const controls: unknown[] = [];
+  await page.route("**/api/browser", (route) => {
+    if (route.request().method() === "DELETE") deletes.push(route.request().url());
+    return route.fulfill({ json: BROWSER });
+  });
+  await page.route("**/api/browser/agent-control", (route) => {
+    controls.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { ...BROWSER, agentControl: { enabled: true, adminAllowed: true } },
+    });
+  });
+  await page.goto("/connections");
+
+  // 헤더의 「내 브라우저」 링크는 없다(handoff-screen 스펙 REQ9)
+  await expect(page.getByRole("main").getByRole("link", { name: "내 브라우저" })).toHaveCount(0);
+  const section = page.getByTestId("browser-section");
+  await expect(section.getByRole("heading", { name: "브라우저" })).toBeVisible();
+  const switcher = section.getByRole("switch", { name: "에이전트가 이 브라우저를 쓰게 하기" });
+  await expect(switcher).toBeVisible();
+  // 만들기, 켜기, 끄기, 화면 열기 단추는 어디에도 없다
+  await expect(section.getByRole("button")).toHaveText(["모든 사이트에서 로그아웃"]);
+  await expect(
+    page.getByRole("button", { name: /브라우저 만들기|^켜기$|^끄기$|화면 열기/ }),
+  ).toHaveCount(0);
+
+  await switcher.click();
+  await expect.poll(() => controls).toEqual([{ enabled: true }]);
+  await expect(switcher).toBeChecked();
+
+  await section.getByRole("button", { name: "모든 사이트에서 로그아웃" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "모든 사이트에서 로그아웃할까요?" });
+  await expect(dialog).toContainText("저장한 로그인은 남아요.");
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(deletes).toEqual([]);
+
+  await section.getByRole("button", { name: "모든 사이트에서 로그아웃" }).click();
+  await dialog.getByRole("button", { name: "로그아웃", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(deletes).toHaveLength(1);
 });
+
+test("브라우저 칸은 기능이 꺼졌으면 없고, 브라우저가 없거나 켜는 중이면 로그아웃을 누를 수 없으며, 읽기나 로그아웃에 실패하면 문장으로 알린다", async ({
+  page,
+}) => {
+  await fakeRoutes(page);
+  let answer: { status: number; json: unknown } = { status: 200, json: { enabled: false } };
+  await page.route("**/api/browser", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 409, json: { code: "BROWSER_BUSY", message: "busy" } })
+      : route.fulfill(answer),
+  );
+  const section = page.getByTestId("browser-section");
+  const logOut = section.getByRole("button", { name: "모든 사이트에서 로그아웃" });
+
+  await page.goto("/connections");
+  await expect(page.getByTestId("saved-login")).toHaveCount(1);
+  await expect(section).toHaveCount(0);
+
+  answer = { status: 200, json: { enabled: true, exists: false, idleTimeoutSeconds: 600 } };
+  await page.reload();
+  await expect(logOut).toBeDisabled();
+
+  answer = { status: 200, json: { ...BROWSER, status: "STARTING" } };
+  await page.reload();
+  await expect(logOut).toBeDisabled();
+
+  answer = { status: 500, json: { code: "INTERNAL", message: "x" } };
+  await page.reload();
+  await expect(section.getByRole("alert")).toContainText("브라우저 상태를 읽지 못했어요.");
+
+  answer = { status: 200, json: BROWSER };
+  await section.getByRole("button", { name: "다시 읽기" }).click();
+  await logOut.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "로그아웃", exact: true }).click();
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByRole("alert")).not.toContainText("BROWSER_BUSY");
+});
+
+test("브라우저 칸을 켜는 중에 열면 다 켜질 때까지 상태를 다시 읽어 로그아웃 단추가 풀린다", async ({ page }) => {
+  await fakeRoutes(page);
+  let answer: unknown = { ...BROWSER, status: "STARTING" };
+  let reads = 0;
+  await page.route("**/api/browser", (route) => {
+    reads += 1;
+    return route.fulfill({ json: answer });
+  });
+  const logOut = page
+    .getByTestId("browser-section")
+    .getByRole("button", { name: "모든 사이트에서 로그아웃" });
+
+  await page.goto("/connections");
+  await expect(logOut).toBeDisabled();
+  answer = BROWSER;
+  await expect(logOut).toBeEnabled();
+  expect(reads).toBeGreaterThanOrEqual(2);
+});
+
+test("없앤 「내 브라우저」 화면의 옛 주소는 검색어를 버리고 외부 서비스 연결 화면의 브라우저 칸으로 간다", async ({
+  page,
+}) => {
+  await fakeRoutes(page);
+  await page.goto("/browser?tab=x&url=https%3A%2F%2Fexample.com");
+  await expect(page).toHaveURL(/\/connections#browser$/);
+  await expect(page.getByTestId("browser-section").getByRole("heading", { name: "브라우저" })).toBeInViewport();
+});
+
+/** 기본 대화가 아닌 새 대화를 만들고 그 이력 끝에 서버가 남기는 모양의 알림 줄을 더한다. */
+async function openRoomWithLine(page: Page, content: string) {
+  const created = await page.request.post("/api/chat", {
+    data: { text: `브라우저 설정 링크 ${Date.now()}`, agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId } = (await created.json()) as { conversationId: string };
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route: Route) => {
+      const response = await route.fetch();
+      const turns = (await response.json()).messages as Record<string, unknown>[];
+      const line = {
+        ...turns[0],
+        id: 9_000_000_101,
+        role: "SYSTEM",
+        content,
+        senderName: null,
+        executionId: null,
+        status: null,
+        replacesMessageId: null,
+        delegations: [],
+        deliveredResults: [],
+        attachments: [],
+        artifacts: [],
+        reply: null,
+        notice: null,
+      };
+      await route.fulfill({ response, json: asPage([...turns, line]) });
+    },
+  );
+  await page.goto(`/chat/${conversationId}`);
+}
+
+for (const suffix of ["[브라우저 설정](/connections#browser)", "[내 브라우저 설정](/browser)"]) {
+  test(`브라우저를 꺼 둔 알림 줄(${suffix})의 「브라우저 설정」 은 목록을 늦게 읽어도 연결 화면의 브라우저 칸을 보인다`, async ({
+    page,
+  }) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/connectors", async (route) => {
+      await held;
+      await route.fulfill({ json: CONNECTORS });
+    });
+    await page.route("**/api/browser/saved-logins", (route) => route.fulfill({ json: SAVED }));
+    await page.route("**/api/browser", (route) => route.fulfill({ json: BROWSER }));
+    await openRoomWithLine(page, `비서가 내 브라우저를 쓰지 않게 꺼 두셨어요. ${suffix}`);
+
+    const link = page.getByTestId("room-notice-link");
+    await expect(link).toHaveText("브라우저 설정");
+    await link.click();
+    await expect(page).toHaveURL(/\/connections#browser$/);
+    release();
+    await expect(page.getByTestId("connector-card")).toHaveCount(4);
+    await expect(page.getByTestId("browser-section").getByRole("heading", { name: "브라우저" })).toBeInViewport();
+  });
+}

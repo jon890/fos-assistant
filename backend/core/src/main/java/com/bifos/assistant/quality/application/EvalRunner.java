@@ -243,7 +243,7 @@ class EvalRunner {
                     status = passed ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                     reason = answerScore == null ? EvalJudge.NO_ANSWER : passed ? null : RULES;
                 } else {
-                    EvalVerdict verdict = EvalJudge.judge(question.expect(), observation);
+                    EvalVerdict verdict = cards.judge(evaluation, opened.current(), question.expect(), observation);
                     status = verdict.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                     reason = verdict.passed() ? null : RULES;
                     failures = verdict.failures();

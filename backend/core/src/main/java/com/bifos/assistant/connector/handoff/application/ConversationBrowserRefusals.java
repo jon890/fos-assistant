@@ -55,7 +55,7 @@ public class ConversationBrowserRefusals implements BrowserRefusalNotices {
 
     private static String message(Reason reason) {
         return switch (reason) {
-            case USER_OFF -> "비서가 내 브라우저를 쓰지 않게 꺼 두셨어요. [내 브라우저 설정](/browser)";
+            case USER_OFF -> "비서가 내 브라우저를 쓰지 않게 꺼 두셨어요. [브라우저 설정](/connections#browser)";
             case ADMIN_OFF -> "관리자가 비서의 브라우저 사용을 꺼 두었어요";
             case BROWSER_CAPACITY -> "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요";
         };

@@ -158,10 +158,8 @@ export function BrowserCard({
           >
             <BrowserScreen
               key={screenKey}
-              startUrl={null}
               conversationId={conversationId}
               onOpen={noop}
-              onClose={close}
               onReopen={() => setScreenKey((value) => value + 1)}
               onGivenBack={onGivenBack}
               fill={narrow}

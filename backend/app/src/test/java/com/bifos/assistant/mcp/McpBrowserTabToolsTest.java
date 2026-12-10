@@ -234,11 +234,11 @@ class McpBrowserTabToolsTest {
         for (int attempt = 0; attempt < 2; attempt++) {
             JsonNode off = call("browser_page_read", json.createObjectNode());
             assertThat(isError(off)).isTrue();
-            assertThat(text(off)).contains("user_off", "/browser").doesNotContain("받은 편지함");
+            assertThat(text(off)).contains("user_off", "/connections#browser").doesNotContain("받은 편지함");
         }
 
         assertThat(browsers.get(dad.id())).isEmpty();
-        assertThat(notices()).singleElement().asString().contains("비서가 내 브라우저를 쓰지 않게 꺼 두셨어요", "/browser");
+        assertThat(notices()).singleElement().asString().contains("비서가 내 브라우저를 쓰지 않게 꺼 두셨어요", "[브라우저 설정](/connections#browser)");
     }
 
 

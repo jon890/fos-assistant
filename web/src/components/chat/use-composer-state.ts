@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { Props } from "./composer-types";
+import { MAX_MESSAGE_LENGTH } from "./composer-text";
 import {
   AttachmentItem,
   type OutgoingMessage,
@@ -44,7 +45,8 @@ export function useComposerState({ disabled, value }: Props) {
   const blocking = creatingConversation || hasBlockingAttachment || savingModel;
   const sendDisabled =
     disabled ||
-    value.trim().length === 0 ||
+    value.length > MAX_MESSAGE_LENGTH ||
+    (value.trim().length === 0 && items.length === 0) ||
     creatingConversation ||
     savingModel ||
     outgoing !== null;

@@ -48,7 +48,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * {@code docs/features/memory/memory/flow.md} 의 「지식 문서」 가 갖는다.
  *
  * <p>출처와 상관없이 바로 쓰고 부르는 쪽이 정한 출처 표시를 더한다(ADR-20261204 / memory-auto-save). {@code replaces} 로 옛 문서를 합치면
- * {@link MemoryMerges} 가 옛 문서를 지우기 대기로 두고 key 를 넘겨받는다. 한 실행의 기록 상한은 기억과 함께 센다. {@code memory_read} 가 덧붙이는 링크 풀이도 갖는다.
+ * {@link MemoryMerges} 가 옛 문서를 지우기 대기로 두고 key 를 넘겨받는다. {@code memory_read} 가 덧붙이는 링크 풀이도 갖는다.
  */
 @Service
 @Slf4j
@@ -83,7 +83,7 @@ public class KnowledgeDocuments {
 
 
     /**
-     * 하루 정리 트리의 쓰기다. {@code organize} 가 null 이면 보통 쓰기와 같다. 하루 정리면 그 collection 이 지식이어야 하고, 한 답 상한 대신 하루 상한을 보며,
+     * 하루 정리 트리의 쓰기다. {@code organize} 가 null 이면 보통 쓰기와 같다. 하루 정리면 그 collection 이 지식이어야 하고, 하루 상한을 보며,
      * 출처 없는 쓰기를 거절하고, {@code replaces} 의 남은 제안을 옮긴 뒤 지운다(설계 「하루 정리(PR2)」 의 쓰기).
      *
      * @param access 부른 에이전트가 읽는 범위. 그 범위 밖의 옛 문서는 합치지 않는다
@@ -94,7 +94,8 @@ public class KnowledgeDocuments {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
         if (organize == null) {
-            return guarded(user, request.executionId(), () -> request.memoryId() == null ? create(user, access, request, List.of()) : revise(user, request, List.of()));
+            limit.lockWrites(user);
+            return encrypted(() -> request.memoryId() == null ? create(user, access, request, List.of()) : revise(user, request, List.of()));
         }
         if (!COLLECTION.equals(organize.collection())) {
             return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -120,10 +121,12 @@ public class KnowledgeDocuments {
     /** 하루 정리 트리의 보관이다. {@code organize} 가 null 이면 보통 보관과 같다. 하루 정리의 보관은 하루 상한에 센다. */
     @Transactional
     public KnowledgeResult archive(CurrentUser user, MemoryAccess access, KnowledgeArchiveRequest request, OrganizeScope organize) {
-        if (organize != null && limit.organizeGate(user, organize, request.memoryId(), List.of(), true).refused()) {
+        if (organize == null) {
+            limit.lockWrites(user);
+        } else if (limit.organizeGate(user, organize, request.memoryId(), List.of(), true).refused()) {
             return KnowledgeResult.of(Outcome.DAILY_LIMIT);
         }
-        Supplier<KnowledgeResult> action = () -> {
+        return encrypted(() -> {
             Optional<Memory> found = archiving.lockedTopic(user, access, request.memoryId());
             if (found.isEmpty()) {
                 return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -140,8 +143,7 @@ public class KnowledgeDocuments {
             archiving.place(user, target, true);
             record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.ARCHIVED, base, request.externalRead());
             return new KnowledgeResult(Outcome.ARCHIVED, target.id());
-        };
-        return organize == null ? guarded(user, request.executionId(), action) : encrypted(action);
+        });
     }
 
 
@@ -321,15 +323,6 @@ public class KnowledgeDocuments {
             return 0;
         }
         return captures.countByExecutionsAndCollection(userId, executionIds, MemoryCaptureKind.PROPOSED, COLLECTION);
-    }
-
-
-    /** 그 실행의 기록이 상한에 닿았으면 쓰지 않고, 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
-    private KnowledgeResult guarded(CurrentUser user, Long executionId, Supplier<KnowledgeResult> action) {
-        if (limit.reached(user, executionId)) {
-            return KnowledgeResult.of(Outcome.TOO_MANY);
-        }
-        return encrypted(action);
     }
 
 
