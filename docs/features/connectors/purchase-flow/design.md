@@ -2,6 +2,7 @@
 
 스펙은 [`spec.md`](spec.md)(사용자 확인 2026-12-07)다. 이 문서는 스펙을 지금 코드와 맞춰 본 구조, 모듈 책임, PR 나눔과 검증 전략을 갖는다.
 현재 결제 승인 경계의 근거는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 갖는다.
+평가 전용 사용자의 구매 승인(판매처 고르기, 구매 승인 카드, 최종 결제 승인)은 사람이 없으므로 서버가 `EVALUATION_SPEND_FORBIDDEN` 으로 거절한다. 자리와 규칙은 [평가 사용자를 실제 사용자처럼 쓰기 설계](../../admin/evaluation-user-access/design.md) 의 "구매와 금융 승인" 이 갖는다.
 
 2026-12-07 개정(스펙 REQ13 부터 REQ15, DECISION29 부터 DECISION40): 로그인 뒤 구매 흐름을 맡긴 일 카드 한 장으로 만든다. 상품 고르기 카드를 하위 작업의 기다림으로 삼고, 담당이 고르는 길과 시간 지남, 다시 찾기를 더한다. 이 개정이 닿는 곳은 아래 "PR6 카드 한 장(서버)", "PR7 카드 한 장(웹)" 과 각 표의 PR6, PR7 줄이다. 하위 작업과 카드의 일반 규칙(고르기 카드 기다림, 시간 지남, 단계 보기)은 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "플러그인 카드 기다림과 단계 보기(2026-12-07)" 가 갖는다. 사람 단추 없이 주문서 준비를 시작하는 근거도 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md) 가 갖는다.
 
