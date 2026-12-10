@@ -94,6 +94,74 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
+/** 비서가 로그인 알림에 쓴 40자 글이다. 서버가 이미 40자로 잘라 「…」 를 붙였다. */
+const GUIDE = "휴대폰으로 온 인증 번호 6자리를 넣고 확인 단추를 눌러 주세요. 그다…";
+
+test("비서 글이 있는 로그인 넘기기의 넘겨받은 화면은 한 줄을 그 글로 바꿔 위에 「비서의 안내」, 아래에 「로그인」 과 지금 화면의 사이트 주소를 보이고, 주소는 화면을 따라 바뀌며 정하지 못하면 「주소를 확인할 수 없어요」 다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId, executionId } = await created.json();
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: [{ ...HANDOFF, originExecutionId: executionId, guide: GUIDE, siteName: null }],
+      }),
+  );
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
+    route.fulfill({ json: { site: "", siteName: "", step: "UNKNOWN", fields: [], notice: null, tab: TAB } }),
+  );
+
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+  const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
+  // 비서 글은 카드 제목을 바꾸지 않는다(handoff-screen 스펙 DECISION22).
+  await expect(card).toContainText("로그인이 필요해요");
+  await expect(card).not.toContainText(GUIDE);
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
+  const screen = card.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+
+  const bar = screen.getByTestId("screen-bar");
+  const line = bar.getByTestId("screen-bar-line");
+  await expect(line).toHaveText(GUIDE);
+  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveText("비서의 안내");
+  // 40자 글은 두 줄까지만 보인다(스펙 DECISION18).
+  await expect(line).toHaveCSS("-webkit-line-clamp", "2");
+  await expect(bar.getByTestId("screen-bar-kind")).toHaveText("로그인");
+  // 첫 화면 사건 전에는 주소 칸을 비워 두어 경고가 깜박이지 않는다(설계 「웹의 비서 글(4번)」).
+  await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
+
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["screen", { title: "로그인", url: "https://example.com/login", attached: false }],
+  ]);
+  await expect(screen.getByRole("img", { name: "내 브라우저 화면" })).toBeVisible();
+  // `site` 칸이 없는 사건(옛 서버)도 정하지 못한 것으로 보지 않는다.
+  await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
+
+  await fake.push([
+    ["screen", { title: "로그인", url: "https://nid.naver.com/login", attached: false, site: "naver.com" }],
+  ]);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText("naver.com");
+  // 주소는 지금 보이는 화면을 따라 바뀐다(스펙 DECISION30).
+  await fake.push([
+    ["screen", { title: "확인", url: "https://login.example-pay.co.kr/", attached: false, site: "example-pay.co.kr" }],
+  ]);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText("example-pay.co.kr");
+  // 서버가 등록 도메인을 정하지 못한 주소면 같은 자리에 대신하는 글을 보인다(설계 DECISION10).
+  await fake.push([
+    ["screen", { title: "확인", url: "http://192.0.2.10/login", attached: false, site: null }],
+  ]);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText("주소를 확인할 수 없어요");
+  await expect(line).toHaveText(GUIDE);
+});
+
 test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 접힌 채 남는다", async ({
   page,
 }) => {

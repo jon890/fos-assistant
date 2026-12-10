@@ -185,6 +185,43 @@ test("카드의 「내 브라우저 열기」 는 그 카드 자리에 넘겨받
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
+test("비서 글이 없는 넘기기의 화면은 정해 둔 글 그대로이고 「비서의 안내」 와 넘기기 종류 없이 지금 화면의 사이트 주소만 작게 보이며, 서버가 준 사이트 이름은 정해 둔 글에 붙는다", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const fake = await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  // 사람 몫 단추 넘기기는 Control Plane 이 낸 것이라 플러그인 이름이 공용 이름이고, 사이트 이름은 서버가 탭 주소로 정해 준다(설계 DECISION6).
+  const step = {
+    ...HANDOFF,
+    connectorId: "browser-agent",
+    connectorTitle: "에이전트의 브라우저 조작",
+    need: "HUMAN_STEP",
+    guide: null,
+    siteName: "쿠팡",
+  };
+  await routeHandoffs(page, conversationId, () => [step]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("handoff-card");
+  // 카드 제목은 지금처럼 정해 둔 글이다(handoff-screen 스펙 DECISION22).
+  await expect(card).toContainText("「내 브라우저」에서 마지막 단계를 직접 해 주세요");
+  await card.getByRole("button", { name: "내 브라우저 열기" }).click();
+  const bar = page.getByTestId("handoff-screen").getByTestId("screen-bar");
+  await expect(bar.getByTestId("screen-bar-line")).toHaveText("쿠팡에서 마지막 단계를 직접 해 주세요");
+  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
+  await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
+
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["screen", { ...view("https://cart.coupang.com/checkout"), site: "coupang.com" }],
+  ]);
+  // 비서 글이 없어도 사이트 주소는 보인다(스펙 DECISION21).
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText("coupang.com");
+  await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
+});
+
 test("1024px 부터 카드 자리에, 1023px 은 전체 화면으로 펼친다", async ({
   page,
 }, testInfo) => {

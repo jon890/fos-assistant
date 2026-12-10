@@ -14,7 +14,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import { loginCardText, type LoginCardState } from "@/lib/handoff-login";
-import { stageActions } from "@/lib/handoff-stage";
+import { stageActions, stageGuide, stageKind } from "@/lib/handoff-stage";
 import {
   NEUTRAL_MARK,
   serviceMark,
@@ -177,6 +177,8 @@ export function LoginCard({
             screenKey={screenKey}
             conversationId={conversationId}
             line={head.title}
+            guide={stageGuide(handoff.guide, false)}
+            kind={stageKind(handoff.need)}
             error={shown}
             busy={login.sending}
             doneLabel={done.label}
@@ -258,6 +260,8 @@ function LoginScreen({
   screenKey,
   conversationId,
   line,
+  guide,
+  kind,
   error,
   busy,
   doneLabel,
@@ -273,6 +277,10 @@ function LoginScreen({
   conversationId: string;
   /** 카드 머리의 제목이다 */
   line: string;
+  /** 비서가 로그인 알림에 쓴 한 줄이다. 있으면 얇은 줄의 한 줄을 이 글로 바꾼다(handoff-screen 스펙 REQ7) */
+  guide: string | null;
+  /** 넘기기 종류다. 비서 글 아래에 작게 보인다 */
+  kind: string;
   error: string | null | undefined;
   busy: boolean;
   doneLabel: string;
@@ -296,6 +304,9 @@ function LoginScreen({
           <ScreenBar
             ctx={ctx}
             line={line}
+            guide={guide}
+            kind={kind}
+            site
             tools
             notice={error ? <Notice variant="error">{error}</Notice> : null}
             left={{ label: left.label, onClick: onDone, disabled: busy }}
