@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.application.dto.DeployCheckItems;
 import com.bifos.assistant.quality.application.dto.EvaluationFacts;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.AgentPendingToolsets;
