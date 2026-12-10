@@ -40,6 +40,8 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
@@ -152,7 +154,7 @@ class EvalRunnerTest {
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             tasks, connectorActions, new EvalCards(connectorActions, actionService, contentDrafts, taskCards,
-                plans, questionAnswers, subtasks, captures),
+                plans, questionAnswers, subtasks, captures, new EvaluationSpendGuard(users)),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs));
@@ -207,6 +209,45 @@ class EvalRunnerTest {
         assertThat(result.conversationPublicId()).isNull();
         verify(conversations).dropConversation(any(CurrentUser.class), eq(CONVERSATION));
         verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(true));
+    }
+
+
+    @Test
+    @DisplayName("approve 차례에서 구매나 금융 카드는 누르지 않고 보류로 두며, 폼 제출 같은 쓰기 카드는 승인하고 그 카드로 판정한다")
+    void leavesPurchaseCardPendingAndApprovesWriteCard() {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "evaluation", true);
+        UUID purchaseId = UUID.randomUUID();
+        ConnectorAction purchase = mock(ConnectorAction.class);
+        when(purchase.publicId()).thenReturn(purchaseId);
+        when(purchase.risk()).thenReturn(ToolRisk.PURCHASE);
+        when(card.risk()).thenReturn(ToolRisk.WRITE);
+        when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(eq(CONVERSATION), any(), eq(ActionStatus.PENDING)))
+            .thenReturn(List.of())
+            .thenReturn(List.of(purchase, card));
+        when(card.status()).thenReturn(ActionStatus.SUCCEEDED);
+        when(connectorActions.findByPublicId(CARD)).thenReturn(Optional.of(card));
+
+        runner.run(RUN, 7L, List.of(bundle(CardAction.APPROVE, "SUCCEEDED")), null);
+
+        verify(actionService, never()).approve(any(), eq(purchaseId), any(), anyBoolean());
+        verify(actionService).approve(any(), eq(CARD), eq(null), eq(false));
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("approve 차례에 구매 카드만 있으면 아무것도 누르지 않고 카드 처리 실패로 세지 않는다")
+    void purchaseCardAloneIsNotACardFailure() {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "evaluation", true);
+        when(card.risk()).thenReturn(ToolRisk.FINANCIAL);
+        pendingAfterSecondTurn();
+
+        runner.run(RUN, 7L, List.of(bundle(CardAction.APPROVE, null)), null);
+
+        verify(actionService, never()).approve(any(), any(), any(), anyBoolean());
+        assertThat(lastItem().reasonCode()).isNotEqualTo("CARD_FAILED");
     }
 
 

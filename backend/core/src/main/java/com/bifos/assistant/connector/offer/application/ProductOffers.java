@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
 import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
@@ -83,6 +84,7 @@ public class ProductOffers {
     private final BrowserQueuedApprovals approvals;
     private final BrowserOwnership owners;
     private final SubtaskOfferWaits offerWaits;
+    private final EvaluationSpendGuard spendGuard;
 
 
     /**
@@ -118,6 +120,8 @@ public class ProductOffers {
         // 카드 엔티티를 올리지 않는다. 이 읽기와 잠금이 한 영속성 컨텍스트에 있으면 잠금 전 상태로 고르게 된다.
         Long conversationId = offers.findConversationIdByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
+        // 판매처 단추는 주문서 채우기의 사람 승인이다. 평가 전용 사용자는 대화 줄과 트랜잭션 전에 거절한다(evaluation-user-access 설계)
+        spendGuard.requireHuman(user.id());
         var found = offers.findByPublicIdAndUserId(offerId, user.id());
         boolean useFinal = purchaseApproval && found.filter(drafts::supports).isPresent();
         Long subtaskId = found.map(offer -> subtaskExecutions.findSubtaskId(offer.originExecutionId())).orElse(null);
@@ -286,6 +290,10 @@ public class ProductOffers {
     public OfferView decidePurchase(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision) {
         var own = offers.findByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
+        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
+            // 결제 승인은 사람만 한다. 사람이 브라우저를 쥔 길과 차례 줄의 길 모두 그 앞에서 거절한다(evaluation-user-access 설계)
+            spendGuard.requireHuman(user.id());
+        }
         if (!CheckoutDrafts.requested(own)) {
             throw CheckoutDrafts.unavailable();
         }

@@ -231,6 +231,26 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("평가 전용 사용자도 금융 준비 호출이 사람처럼 PENDING 승인 줄이 되지만, 승인은 EVALUATION_SPEND_FORBIDDEN 이고 줄은 PENDING 이며 금융 POST 와 claim 이 없고 거절은 통과한다")
+    void evaluationUserCannotApproveFinancialAction() {
+        markEvaluation();
+        var requested = prepare(UUID.randomUUID().toString(), trade("create_order", ARGS));
+        assertThat(requested.allowed()).isFalse();
+        assertThat(requested.actionId()).isNotNull();
+        assertThat(action(requested).status()).isEqualTo(ActionStatus.PENDING);
+
+        assertThatThrownBy(() -> publicApproval.approve(user, requested.actionId(), null, false))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.EVALUATION_SPEND_FORBIDDEN);
+        assertThat(action(requested).status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(counters().path("financial").intValue()).isZero();
+        assertThat(claims()).isZero();
+
+        assertThat(publicApproval.reject(user, requested.actionId()).status()).isEqualTo(ActionStatus.REJECTED);
+        assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
     @DisplayName("공개 승인은 금융 POST 를 한 번 보내고 다시 승인하면 NOT_PENDING 이며 claim 을 재생해도 더 보내지 않는다")
     void publicApprovalSendsOneFinancialPost() {
         var requested = prepare(UUID.randomUUID().toString(), trade("create_order", ARGS));

@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -82,6 +83,7 @@ public class ConnectorActionService {
     private final ConnectorActionSignals signals;
     private final ConnectorApprovalBrowser approvalBrowser;
     private final OfferApprovals offerApprovals;
+    private final EvaluationSpendGuard spendGuard;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 여기서 만들고,
@@ -120,6 +122,7 @@ public class ConnectorActionService {
         this.approvalBrowser = approvalBrowser;
         this.financialApproval = financialApproval;
         this.controlPlane = controlPlane;
+        this.spendGuard = new EvaluationSpendGuard(users);
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         this.details = new ConnectorActionDetails(actions, catalog, clock, connections, browserWake);
         this.signals = new ConnectorActionSignals(events, notifications, conversations);
@@ -279,7 +282,7 @@ public class ConnectorActionService {
      * {@link #approve(CurrentUser, UUID, GrantPeriod)} 와 같다.
      *
      * <p>저장 위험도가 {@code FINANCIAL} 이나 {@code PURCHASE} 인 줄은 금융 승인으로 보낸다(ADR-20261013 / financial-order-opening). 남의 줄은 입력을 보기 전에
-     * 없는 줄과 같은 응답이다. 입력 오류를 먼저 내면 그 줄이 있다는 단서가 된다. 금융 줄은 상시 허락도 대화 허락도 받지 않는다.
+     * 없는 줄과 같은 응답이다. 입력 오류를 먼저 내면 그 줄이 있다는 단서가 된다. 금융 줄은 상시 허락도 대화 허락도 받지 않는다. 평가 전용 사용자의 금융 줄은 브라우저를 켜기 전에 거절한다(evaluation-user-access 설계).
      *
      * @param conversationGrant 옛 클라이언트의 대화 허락 요청이다. 참이면 거절한다
      */
@@ -294,6 +297,9 @@ public class ConnectorActionService {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "control plane actions take no grant");
             }
             return controlPlane.approve(user, actionId);
+        }
+        if (stored.isPresent() && ConnectorFinancialIntake.owns(stored.get()) && user.id().equals(stored.get().userId())) {
+            spendGuard.requireHuman(user.id());
         }
         // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다. 차례가 아니면 줄 그대로 기다림을 알린다
         // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
