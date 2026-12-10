@@ -70,7 +70,7 @@ PR2 는 착수할 때 그 PR 의 절만 이 파일에서 고치고 그 부분의
 | 도구 | 위험도 | 인자 | 결과 | GitHub 호출 |
 | --- | --- | --- | --- | --- |
 | `check_github_connection` | `READ` | 없음 | `login` | `GET /user` |
-| `list_github_repositories` | `READ` | `page`(선택) | 이 연결이 닿는 저장소의 `repo`, `private`, `description`. 한 쪽 100개, 다음 쪽 여부 | `GET /user/installations`, `GET /user/installations/{id}/repositories` |
+| `list_github_repositories` | `READ` | `page`(선택) | 이 연결이 닿는 저장소의 `repo`, `private`, `description`. 한 쪽 100개, 다음 쪽 여부 | 아래 "연결 방식마다의 저장소 조회" |
 | `search_github_issues` | `READ` | `repo`, `query`(선택), `state`(`open`, `closed`, `all`. 기본 `open`), `labels`(선택), `max_results`(기본 10, 30까지), `page`(선택) | 이슈마다 번호, 제목, 상태, 라벨, 작성자, 만든 때와 고친 때, 댓글 수, 링크. PR 은 빼고 다음 쪽 여부를 준다 | `query` 가 있으면 `GET /search/issues`(`repo:`, `is:issue` 를 붙인다), 없으면 `GET /repos/{repo}/issues` |
 | `get_github_issue` | `READ` | `repo`, `number` | 제목, 상태, 본문, 라벨, 작성자, 링크, 최근 댓글 30개(작성자, 때, 본문). 본문은 20,000자, 댓글은 하나에 5,000자에서 자르고 잘림 표시와 전체 댓글 수를 준다 | `GET /repos/{repo}/issues/{number}`, `.../comments` |
 | `list_github_labels` | `READ` | `repo` | 라벨 이름과 설명. 100개까지, 넘으면 잘림 표시 | `GET /repos/{repo}/labels` |
@@ -83,6 +83,19 @@ PR2 는 착수할 때 그 PR 의 절만 이 파일에서 고치고 그 부분의
 - `add_github_issue_comment` 는 PR 번호에도 쓸 수 있다. GitHub 이 PR 의 대화 댓글을 같은 경로로 받는다. 도구 설명에 적는다
 - 라벨 쓰기는 먼저 `list_github_labels` 와 같은 호출로 저장소 라벨을 읽어 이름을 대소문자 구분 없이 대조한다. 없는 이름이 하나라도 있으면 아무것도 쓰지 않고 `GITHUB_UNKNOWN_LABEL` 로 끝낸다. GitHub 이 없는 라벨을 조용히 버리거나 새로 만드는 동작에 기대지 않는다
 - 외부 호출의 제한 시간은 호출마다 8초, 도구 하나의 전체 상한은 25초다
+
+### 연결 방식마다의 저장소 조회
+
+App 설치를 읽는 호출은 단추 연결의 토큰(GitHub App 사용자 토큰)만 받는다. 직접 입력한 token 은 그 호출을 쓰지 못하므로 연결 방식마다 조회를 나눈다.
+방식은 토큰 통로 주소가 있으면 단추 연결, 비었으면 직접 입력으로 정한다.
+
+| 방식 | `list_github_repositories` | 403 이나 404 를 받았을 때 그 저장소에 닿는지 보는 방법 |
+| --- | --- | --- |
+| 단추 연결 | `GET /user/installations`, `GET /user/installations/{id}/repositories`. 설치하며 고른 저장소만 나온다 | 같은 호출의 목록에 그 저장소가 있는지 본다 |
+| 직접 입력 | `GET /user/repos`. 그 계정이 닿는 저장소가 나오고 token 이 고른 저장소보다 넓을 수 있다. 결과에 `scope: "account"` 를 두어 모델이 "token 이 고른 저장소만 쓸 수 있다" 고 말하게 한다 | `GET /repos/{repo}` 가 404 면 닿지 못하는 저장소로, 200 이면 닿는 저장소로 본다 |
+
+직접 입력 연결에서는 저장소가 보이는데 쓰기가 403 이면 token 이 그 저장소를 고르지 않았거나 권한이 없는 것이라 `GITHUB_PERMISSION_MISSING` 이다. 스킬은 이 방식의 `GITHUB_REPO_NOT_ACCESSIBLE` 과 `GITHUB_PERMISSION_MISSING` 에 App 설치 대신 "token 의 저장소 선택과 Issues, Pull requests 권한을 확인해 달라" 를 안내한다. 어느 방식인지는 `check_github_connection` 과 `list_github_repositories` 결과의 `auth`(`oauth`, `token`) 칸으로 모델이 안다.
+직접 입력한 token 이 `GET /user/repos` 를 받는지는 PR1 이 GitHub 문서의 token 허용 표와 실제 token 으로 확인한다. 받지 않으면 직접 입력 연결의 `list_github_repositories` 는 `GITHUB_PERMISSION_MISSING` 으로 답하고 저장소 이름을 사용자에게 묻게 한다.
 
 ### 이슈 등록의 순서
 
@@ -150,7 +163,7 @@ flowchart TD
 | `GITHUB_UNAVAILABLE` | 시간 초과, 연결 실패, 5xx | `unavailable`, `retry_later` | 잠시 뒤 다시 한다고 답한다 |
 | `GITHUB_WRITE_UNKNOWN` | 쓰기를 보냈는데 됐는지 모른다 | `outcome_unknown` | 바로 다시 쓰지 않고 이슈를 조회해 확인한 뒤 말한다 |
 
-- 403 이나 404 를 받으면 `list_github_repositories` 와 같은 호출(`GET /user/installations/{id}/repositories`)로 그 저장소가 이 연결이 닿는 목록에 있는지 본다. 없으면 `GITHUB_REPO_NOT_ACCESSIBLE`, 있으면 403 은 `GITHUB_PERMISSION_MISSING`, 404 는 `GITHUB_NOT_FOUND` 다. 목록을 읽지 못하면 `GITHUB_UNAVAILABLE` 이다. GitHub 은 App 을 설치하지 않은 비공개 저장소를 404 로, 공개 저장소의 쓰기를 403 으로 답할 수 있어 상태 숫자만으로 나누지 않는다
+- 403 이나 404 를 받으면 위 "연결 방식마다의 저장소 조회" 의 방법으로 그 저장소가 이 연결이 닿는 저장소인지 본다. 없으면 `GITHUB_REPO_NOT_ACCESSIBLE`, 있으면 403 은 `GITHUB_PERMISSION_MISSING`, 404 는 `GITHUB_NOT_FOUND` 다. 그것을 읽지 못하면 `GITHUB_UNAVAILABLE` 이다. GitHub 은 App 을 설치하지 않은 비공개 저장소를 404 로, 공개 저장소의 쓰기를 403 으로 답할 수 있어 상태 숫자만으로 나누지 않는다
 - App 을 설치하지 않은 공개 저장소의 읽기는 GitHub 이 허락하면 그대로 답한다. 막지 않는다
 - 까닭은 표준 오류에 진단 줄(`github_diagnostic`)로 남긴다. 단계와 HTTP 상태 숫자만 담고 응답 본문, 주소, 토큰, 사용자 글은 담지 않는다
 - 읽기 도구는 token 이 비었거나 401 이면 오류 대신 `status: "HUMAN_ACTION_REQUIRED"` 와 `handoff: {code, need: "connection"}` 결과를 내 대화에 연결 카드가 뜨게 한다([플러그인 만들기](../../../../connectors/README.md)의 연결 칸 넘기기 계약). 단추 연결 플러그인의 선례는 커리어의 `get_github_profile` 이다
@@ -183,16 +196,17 @@ flowchart TD
 | 도구 | 위험도 | 인자 | 결과 | GitHub 호출 |
 | --- | --- | --- | --- | --- |
 | `list_github_pull_requests` | `READ` | `repo`, `state`(기본 `open`), `max_results`(기본 10, 30까지), `page` | PR 마다 번호, 제목, 상태, 초안 여부, 작성자, 기준 브랜치와 작업 브랜치, 고친 때, 링크 | `GET /repos/{repo}/pulls` |
-| `get_github_pull_request` | `READ` | `repo`, `number` | 제목, 본문(20,000자까지), 상태, 초안과 머지 여부, 브랜치, 마지막 커밋 SHA, 바뀐 파일 수와 더하고 뺀 줄 수, 링크 | `GET /repos/{repo}/pulls/{number}` |
-| `list_github_pull_request_files` | `READ` | `repo`, `number`, `page` | 한 쪽에 파일 30개. 파일마다 경로, 상태, 더하고 뺀 줄 수, `patch`. `patch` 는 파일 하나에 8,000자, 한 결과에 40,000자에서 자르고 `patch_truncated` 로 알린다. 다음 쪽 여부를 준다 | `GET /repos/{repo}/pulls/{number}/files` |
-| `create_github_pull_request_review` | `WRITE` | `repo`, `number`, `body`(총평), `comments`(선택. 항목은 `path`, `line`, `side`(기본 `RIGHT`), `body`. 50개까지) | 리뷰 링크, 올라간 줄 댓글 수, `verified` | `POST /repos/{repo}/pulls/{number}/reviews` 에 `event: COMMENT`, 마지막 커밋 SHA 를 고정해 보낸 뒤 그 리뷰를 다시 읽는다 |
+| `get_github_pull_request` | `READ` | `repo`, `number` | 제목, 본문(20,000자까지), 상태, 초안과 머지 여부, 브랜치, 마지막 커밋 SHA(`head_sha`), 바뀐 파일 수와 더하고 뺀 줄 수, 링크 | `GET /repos/{repo}/pulls/{number}` |
+| `list_github_pull_request_files` | `READ` | `repo`, `number`, `page` | 한 쪽에 파일 30개. 파일마다 경로, 상태, 더하고 뺀 줄 수, `patch`. `patch` 는 파일 하나에 8,000자, 한 결과에 40,000자에서 자르고 `patch_truncated` 로 알린다. 다음 쪽 여부와 이 쪽을 읽은 때의 `head_sha` 를 준다 | `GET /repos/{repo}/pulls/{number}/files`, `GET /repos/{repo}/pulls/{number}` |
+| `create_github_pull_request_review` | `WRITE` | `repo`, `number`, `commit_id`(읽은 `head_sha`, 40자 SHA), `body`(총평), `comments`(선택. 항목은 `path`, `line`, `side`(기본 `RIGHT`), `body`. 50개까지) | 리뷰 링크, 올라간 줄 댓글 수, `verified` | 올리기 전에 PR 의 `head_sha` 를 읽어 `commit_id` 와 대조한 뒤, `POST /repos/{repo}/pulls/{number}/reviews` 에 `event: COMMENT` 와 그 `commit_id` 를 보내고 그 리뷰를 다시 읽는다 |
 
 - 리뷰 종류는 서버가 `COMMENT` 로 고정하고 인자로 받지 않는다(spec DECISION10). 테스트가 대역이 받은 요청의 `event` 를 본다
+- **리뷰는 읽은 커밋에만 단다.** 모델이 `get_github_pull_request` 와 파일 쪽마다 받은 `head_sha` 가 모두 같을 때만 그 값을 `commit_id` 로 준다. 쪽을 읽는 사이 값이 바뀌었으면 처음부터 다시 읽는다. 쓰기 도구는 올리기 직전의 `head_sha` 가 `commit_id` 와 다르면 아무것도 올리지 않고 `GITHUB_PULL_REQUEST_CHANGED`(`invalid_input`, `recheck`)로 끝낸다. 읽고 쓰는 사이 새 커밋이 올라와도 같은 경로와 줄 번호의 다른 코드에 댓글이 붙지 않게 한다. 대조와 올리기 사이에 올라온 커밋은 GitHub 이 `commit_id` 기준으로 댓글을 붙여 지난 커밋의 댓글로 보인다
 - `body` 와 `comments` 가 모두 비면 `GITHUB_INVALID_INPUT` 이다
 - 줄 댓글의 줄이 diff 밖이면 GitHub 이 422 로 리뷰 전체를 거절한다. `GITHUB_INVALID_INPUT` 으로 끝내고 일부만 올리지 않는다. 스킬이 `list_github_pull_request_files` 의 `patch` 에 있는 줄만 가리키게 한다
 - 결과 하나가 MCP 결과 상한([Hermes 계약](../../../../hermes/docs/contract/sandbox.md)의 큰 도구 결과 저장)을 넘지 않게 한 결과의 `patch` 합을 40,000자로 둔다
 - 리뷰 쓰기가 답을 받지 못하면 그 PR 의 리뷰에서 이 사용자가 방금 올린 같은 총평을 찾고, 없으면 `GITHUB_WRITE_UNKNOWN` 이다
-- 스킬에 리뷰 순서(PR 정보, 파일 쪽마다 읽기, 한 리뷰로 올리기)와 "잘린 파일은 읽지 못했다고 밝힌다" 를 더한다
+- 스킬에 리뷰 순서(PR 정보, 파일 쪽마다 읽기와 `head_sha` 확인, 읽은 `head_sha` 로 한 리뷰 올리기), `GITHUB_PULL_REQUEST_CHANGED` 면 바뀐 내용을 다시 읽고 올린다는 것과 "잘린 파일은 읽지 못했다고 밝힌다" 를 더한다
 
 ## 실패와 일관성
 
@@ -208,15 +222,15 @@ flowchart TD
 
 | 요구 | 어디서 | 무엇을 본다 |
 | --- | --- | --- |
-| REQ1 | 플러그인 테스트(로컬 HTTP 대역), 공통 계약 검사 | 토큰 통로에서 받은 토큰이 요청 머리말로 간다. 통로 주소가 비면 token 칸을 쓴다. 토큰이 결과와 진단 줄에 없다. 값 없이 떠서 도구 목록을 낸다. 선언과 서버의 도구 목록, 위험도, `read_only_hint` 가 맞다 |
+| REQ1 | 플러그인 테스트(로컬 HTTP 대역), 공통 계약 검사 | 토큰 통로에서 받은 토큰이 요청 머리말로 간다. 통로 주소가 비면 token 칸을 쓴다. 저장소 목록이 단추 연결에서는 설치 호출로, 직접 입력에서는 `GET /user/repos` 로 간다. 토큰이 결과와 진단 줄에 없다. 값 없이 떠서 도구 목록을 낸다. 선언과 서버의 도구 목록, 위험도, `read_only_hint` 가 맞다 |
 | REQ2 | 플러그인 테스트 | 검색어가 `repo:` 와 `is:issue` 를 달고 간다. 검색어 없는 목록에서 PR 이 빠진다. 본문과 댓글이 상한에서 잘리고 표시가 붙는다 |
 | REQ3 | 플러그인 테스트 | 대역이 받은 등록 요청이 인자와 같다. 등록 뒤 그 번호의 조회 요청이 간다. 다시 조회가 실패하면 `verified` 가 거짓이다 |
 | REQ4 | 플러그인 테스트 | 같은 제목(공백과 대소문자만 다른 것 포함)이 내 최근 이슈나 검색 결과에 있으면 등록 요청이 가지 않는다. 닫힌 이슈와 PR 은 막지 않는다. 등록 응답을 끊은 대역에서 방금 만든 이슈를 찾아 답하고, 찾지 못하면 `GITHUB_WRITE_UNKNOWN` 이다. 두 후보 호출이 모두 실패하면 등록하지 않는다 |
 | REQ5 | 플러그인 테스트 | 없는 라벨이면 쓰기 요청이 하나도 가지 않는다. 댓글과 라벨 요청이 인자와 같다 |
-| REQ6 | 플러그인 테스트 | GitHub 응답(401, 목록에 없는 저장소의 403과 404, 목록에 있는 저장소의 403과 번호 404, 한도 403과 429, 422, 5xx, 시간 초과)마다 표의 코드가 나온다. 대역이 받은 메서드와 경로의 쌍이 허용 목록 밖이면 실패한다 |
+| REQ6 | 플러그인 테스트 | GitHub 응답(401, 목록에 없는 저장소의 403과 404, 목록에 있는 저장소의 403과 번호 404, 한도 403과 429, 422, 5xx, 시간 초과)마다 표의 코드가 나온다. 닿는 저장소 판정을 단추 연결과 직접 입력 두 방식으로 각각 본다. 대역이 받은 메서드와 경로의 쌍이 허용 목록 밖이면 실패한다 |
 | REQ7 | Control Plane 테스트(`connector.oauth`) | 같은 client ID 의 다른 쓸 수 있는 단추 연결이 있으면 대시보드 취소를 부르지 않고 `failed` 와 건너뛴 까닭으로 답한다. client ID 가 다르거나 다른 연결이 쓸 수 없는 상태면 지금처럼 취소한다. 공유 앱(Google)의 지금 판정이 그대로다. 화면은 컴포넌트 테스트와 연결 화면 브라우저 테스트로 까닭마다의 문구를 본다 |
 | REQ8 | 플러그인 테스트 | 파일 쪽 넘기기, `patch` 의 파일별 상한과 결과 상한, 잘림 표시 |
-| REQ9 | 플러그인 테스트 | 요청의 `event` 가 늘 `COMMENT` 다. 줄 댓글의 경로와 줄이 인자와 같다. 422 에서 `GITHUB_INVALID_INPUT` 이다 |
+| REQ9 | 플러그인 테스트 | 요청의 `event` 가 늘 `COMMENT` 다. 요청의 `commit_id` 가 인자와 같고, PR 의 `head_sha` 가 인자와 다르면 리뷰 요청이 가지 않고 `GITHUB_PULL_REQUEST_CHANGED` 다. 줄 댓글의 경로와 줄이 인자와 같다. 422 에서 `GITHUB_INVALID_INPUT` 이다 |
 
 ### 실제 계정으로 확인
 
