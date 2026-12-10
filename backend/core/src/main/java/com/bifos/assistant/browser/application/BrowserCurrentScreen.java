@@ -125,8 +125,12 @@ public class BrowserCurrentScreen {
             if (container == null) {
                 return Optional.empty();
             }
-            return service.tabsForScreen(new Target(container, cdp), pluginTabs(browserId)) instanceof BrowserScreenLink.Done<BrowserScreenLink.Tabs> done
-                ? Optional.of(done.value()) : Optional.empty();
+            if (service.tabsForScreen(new Target(container, cdp), pluginTabs(browserId)) instanceof BrowserScreenLink.Done<BrowserScreenLink.Tabs> done) {
+                return Optional.of(done.value());
+            }
+            // 브라우저를 다시 켜 컨테이너가 바뀌었을 수 있다. 다음에는 번호를 다시 읽는다
+            windows.containerId = null;
+            return Optional.empty();
         } catch (RuntimeException ex) {
             log.debug("browser screen service lookup failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();

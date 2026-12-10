@@ -86,6 +86,22 @@ class BrowserCurrentScreenTest {
 
 
     @Test
+    @DisplayName("원격 화면의 서비스 조회가 실패하면 다음에는 컨테이너 번호를 다시 읽고, 답하는 동안은 다시 읽지 않는다")
+    void screenRereadsContainerAfterServiceFailure() {
+        screens.snapshot(1L, CDP);
+        screens.snapshot(1L, CDP);
+        Mockito.verify(repository, Mockito.times(1)).findById(1L);
+
+        service.unreachable = true;
+        screens.snapshot(1L, CDP);
+        service.unreachable = false;
+        screens.snapshot(1L, CDP);
+
+        Mockito.verify(repository, Mockito.times(2)).findById(1L);
+    }
+
+
+    @Test
     @DisplayName("원격 화면은 서비스가 답하면 그 지금 화면을 쓰고 화면용 조회로 묻는다")
     void screenUsesServiceChoice() {
         open.addFirst(POPUP);
