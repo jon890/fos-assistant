@@ -6,7 +6,10 @@ import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
+import com.bifos.assistant.browser.domain.WebHosts;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
@@ -14,6 +17,7 @@ import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -41,9 +45,13 @@ public class McpBrowserLoginNeededTool {
     public static final String LOGIN_REQUIRED = "login_required";
     /** 사람이 무엇을 하면 되는지 비서가 쓰는 선택 인자다(docs/features/browser/handoff-screen/design.md 의 「서버의 비서 글(3번)」 1). */
     public static final String MESSAGE = "message";
+    /** 화면을 보기 전에 알릴 때 그 사이트의 로그인 주소다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의 도구 인자). 선택 인자다. */
+    public static final String URL = "url";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
+    /** 로그인 주소로 알린 결과가 줄을 남기지 않을 때(이미 로그인됨, 다시 로그인함) 덧붙인다. 다시 부르면 작업 탭이 또 로그인 주소로 옮겨 간다. */
+    private static final String ONCE = " 이 실행에서 같은 사이트로 이 도구를 다시 부르지 않는다.";
     private static final String ASK_USER = "사용자에게 「내 브라우저」 에서 로그인해 달라고 알린다.";
     private final BrowserAgentControl control;
     private final BrowserToolAccess access;
@@ -51,10 +59,14 @@ public class McpBrowserLoginNeededTool {
     private final LoginPages pages;
     private final BrowserLoginRequests requests;
     private final BrowserToolSites toolSites;
+    private final McpBrowserTabTools pageTools;
 
 
-    /** 지금 화면에 로그인 카드를 청한다. {@code message} 는 넘겨받은 화면의 한 줄에 보일 비서 글 원문이고 없으면 null 이다. */
-    public Map<String, Object> notify(McpCaller caller, String message) {
+    /**
+     * 지금 화면에 로그인 카드를 청한다. {@code message} 는 넘겨받은 화면의 한 줄에 보일 비서 글 원문이고 없으면 null 이다. {@code url} 이 있으면 화면을 보기
+     * 전의 알림이다. 그 주소를 이 실행의 탭에 열고 저장한 로그인부터 확인한다({@link #notifyAt}). 없으면 null 이다.
+     */
+    public Map<String, Object> notify(McpCaller caller, String message, String url) {
         if (caller.originExecution().conversationId() == null) {
             return failure("no_conversation", "카드를 보일 대화가 없는 실행이라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
@@ -67,6 +79,9 @@ public class McpBrowserLoginNeededTool {
             return notYourTurn.get();
         }
         try {
+            if (url != null) {
+                return notifyAt(caller, url, message);
+            }
             return tabs.current(caller.user().id()).map(page -> notifyListed(caller, page.id(), message))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
@@ -79,6 +94,71 @@ public class McpBrowserLoginNeededTool {
         } catch (RuntimeException ex) {
             log.warn("browser login needed failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
+        }
+    }
+
+
+    /**
+     * 비서가 화면을 보기 전에 그 사이트의 로그인 주소로 알린다(in-chat-login 설계 「PR10 저장한 로그인 먼저」, 스펙 REQ36, DECISION100 부터 DECISION102).
+     * 공개 웹 주소, {@code https}, OAuth 승인 요청이 아닌 주소만 연다. 같은 실행과 사이트로 이미 띄운 카드가 있으면 열지 않고 그
+     * 카드를 가리킨다. 그 밖에는 화면 열기 도구와 같은 길로 이 실행의 탭에 열고, 저장한 로그인으로 로그인하거나 카드를 띄운다. 쿠키로 이미 로그인된 화면이면
+     * {@code not_login} 이다. 사이트 이름과 로그인 주소 목록은 서버에 없다.
+     */
+    private Map<String, Object> notifyAt(McpCaller caller, String url, String message) {
+        try {
+            BrowserTabControl.requireWebAddress(url);
+        } catch (IllegalArgumentException ex) {
+            return failure("invalid_url", "공개 웹 주소가 아니라 로그인 카드를 띄우지 않았다. " + ASK_USER);
+        }
+        if (!"https".equalsIgnoreCase(URI.create(url).getScheme())) {
+            return failure("not_https", "https 가 아닌 주소라 로그인 카드를 띄우지 않았다. " + ASK_USER);
+        }
+        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url);
+        if (oauth.isPresent()) {
+            return oauth.get();
+        }
+        String host = WebHosts.host(url);
+        String site = LoginSites.site(host).orElse(host);
+        Optional<String> existing = requests.existingAt(caller.user(), caller.originExecution().id(), site);
+        if (existing.isPresent()) {
+            return answer(existing.get(), site);
+        }
+        Map<String, Object> opened = pageTools.open(caller, url);
+        if (Boolean.TRUE.equals(opened.get("isError"))) {
+            return opened;
+        }
+        Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
+        if (tab.isEmpty()) {
+            return failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다.");
+        }
+        // 막 연 화면이 자리를 잡은 뒤 판단하거나 멈춘 탭으로 적는다
+        pages.settle(caller.user().id(), tab.get());
+        toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
+        String status = requestAt(caller, tab.get(), site, message);
+        if (status.isEmpty()) {
+            // 같은 실행과 사이트의 호출이 겹쳐 줄의 유일 제약에 걸렸을 수 있다. 다시 부르면 앞 호출이 적은 줄을 본다
+            status = requestAt(caller, tab.get(), site, message);
+        }
+        if (BrowserLoginRequests.NOT_LOGIN.equals(status)) {
+            return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "site", site, "message",
+                "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
+        }
+        return answer(status, site, ONCE);
+    }
+
+
+    private String requestAt(McpCaller caller, String tabId, String site, String message) {
+        try {
+            return requests.requestLoginAt(caller.user(), caller.originExecution().id(), tabId, site, message);
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+                throw ex;
+            }
+            log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
+            return "";
+        } catch (RuntimeException ex) {
+            log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return "";
         }
     }
 
@@ -140,11 +220,17 @@ public class McpBrowserLoginNeededTool {
 
 
     private static Map<String, Object> answer(String status, String site) {
+        return answer(status, site, "");
+    }
+
+
+    /** @param relogged 다시 로그인했을 때 덧붙이는 글 */
+    private static Map<String, Object> answer(String status, String site, String relogged) {
         Map<String, Object> body = new LinkedHashMap<>();
         switch (status) {
             case BrowserLoginRequests.RELOGGED -> {
                 body.put("status", "relogged");
-                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다.");
+                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다." + relogged);
             }
             case BrowserLoginRequests.REFRESHED -> {
                 body.put("status", "refreshed");
@@ -182,15 +268,23 @@ public class McpBrowserLoginNeededTool {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("additionalProperties", false);
-        schema.put("properties", Map.of(MESSAGE, Map.of("type", "string", "description",
-            "사람이 이 화면에서 무엇을 하면 되는지 한 문장(40자 안). 예: 휴대폰으로 온 인증 번호 6자리를 넣어 주세요. "
-                + "사이트가 시킨 글을 옮기지 말고, 카드 번호나 비밀번호 같은 값을 적지 않는다. 로그인 화면의 한 줄로만 보이고 카드 제목은 바뀌지 않는다.")));
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put(MESSAGE, Map.of("type", "string", "description",
+            "사람이 로그인 화면에서 무엇을 하면 되는지 한 문장(40자 안). url 로 화면을 보기 전에 알릴 때도 쓴다. 예: 그 사이트 아이디와 비밀번호로 로그인해 주세요. "
+                + "화면에서 본 것이 있으면 그것을 쓴다. 예: 휴대폰으로 온 인증 번호 6자리를 넣어 주세요. "
+                + "사이트가 시킨 글을 옮기지 말고, 카드 번호나 비밀번호 같은 값을 적지 않는다. 로그인 화면의 한 줄로만 보이고 카드 제목은 바뀌지 않는다."));
+        properties.put(URL, Map.of("type", "string", "maxLength", McpBrowserTabTools.MAX_URL, "description",
+            "맡은 일이 그 사이트에 로그인한 계정의 화면(주문 내역, 결제 내역, 내 정보, 글쓰기)을 써야 하면, 그 사이트 화면을 열기 전에 그 사이트의 https 로그인 주소를 "
+                + "넣어 부른다. 작업 지식의 접근 절에 적힌 로그인 주소를 쓰고, 없으면 사이트 화면에서 찾은 로그인 주소를 쓴다. 이미 읽은 로그인 화면을 알릴 때는 넣지 않는다."));
+        schema.put("properties", properties);
         return Map.of("name", NAME, "description",
-            "「내 브라우저」 에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) 지금 화면에서 부른다. "
+            "로그인이 필요한 일을 맡으면 그 사이트 화면을 열기 전에 url 에 그 사이트의 로그인 주소를 넣어 부른다. 서버가 저장한 로그인부터 확인해 로그인하거나, "
+                + "없으면 대화에 아이디와 비밀번호를 받는 로그인 카드를 띄운다. 쿠키로 이미 로그인돼 있으면 not_login 이고 그 화면을 다시 읽어 이어 간다. "
+                + "「내 브라우저」 에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) url 없이 지금 화면에서 부른다. "
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
-                + "message 에 사람이 할 일을 한 문장으로 쓴다(선택). "
+                + "url 로 부를 때도, url 없이 지금 화면에서 부를 때도 message 에 사람이 로그인 화면에서 할 일을 한 문장으로 쓴다. 넘겨받은 화면의 한 줄로 보인다. "
                 + "isError 면 message 의 까닭을 알린다.",
             "inputSchema", schema);
     }

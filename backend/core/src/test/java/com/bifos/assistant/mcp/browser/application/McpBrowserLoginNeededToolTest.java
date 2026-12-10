@@ -21,12 +21,15 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +52,8 @@ class McpBrowserLoginNeededToolTest {
     private final LoginPages pages = mock(LoginPages.class);
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
-    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites);
+    private final McpBrowserTabTools pageTools = mock(McpBrowserTabTools.class);
+    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools);
     private final AgentExecution origin = mock(AgentExecution.class);
     private McpCaller caller;
 
@@ -70,18 +74,30 @@ class McpBrowserLoginNeededToolTest {
         when(tabs.current(7L)).thenReturn(Optional.of(page));
         when(tabs.list(eq(7L), any())).thenReturn(new BrowserTabs(true, List.of(page)));
         when(requests.existing(any(), anyLong(), anyString())).thenReturn(Optional.empty());
+        when(requests.existingAt(any(), anyLong(), anyString())).thenReturn(Optional.empty());
+        when(pageTools.open(eq(caller), anyString())).thenReturn(McpToolService.success("{\"status\":\"ok\"}"));
     }
 
 
     @Test
-    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 사람이 할 일을 쓰는 선택 문자열 message 하나만 받으며 설명이 40자와 금지 값을 알린다")
+    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message 와 url 만 받으며 message 설명이 40자와 금지 값을 알린다")
     void onlyOptionalMessage() {
         var schema = JSON.valueToTree(tool.definition()).path("inputSchema");
-        assertThat(schema.path("properties").propertyNames()).containsExactly("message");
+        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url");
         assertThat(schema.path("properties").path("message").path("type").asString()).isEqualTo("string");
         assertThat(schema.path("properties").path("message").path("description").asString()).contains("40자", "카드 번호", "비밀번호", "옮기지");
         assertThat(schema.path("required").isMissingNode()).isTrue();
         assertThat(schema.path("additionalProperties").booleanValue()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("로그인 주소로 화면을 보기 전에 알릴 때도 message 를 쓰라고 도구 설명과 message 설명이 함께 알린다. 빠지면 넘겨받은 화면에 비서 글이 없다")
+    void asksMessageWithUrl() {
+        var definition = JSON.valueToTree(tool.definition());
+        assertThat(definition.path("description").asString()).contains("url 로 부를 때도").contains("message 에");
+        assertThat(definition.path("description").asString()).doesNotContain("(선택)");
+        assertThat(definition.path("inputSchema").path("properties").path("message").path("description").asString()).contains("url 로 화면을 보기 전에 알릴 때도 쓴다");
     }
 
 
@@ -91,7 +107,7 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(text(tool.notify(caller, "비밀번호를 넣어 주세요\n"))).contains("login_required");
+        assertThat(text(tool.notify(caller, "비밀번호를 넣어 주세요\n", null))).contains("login_required");
         verify(requests).requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n");
     }
 
@@ -102,7 +118,7 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1", null)).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        Map<String, Object> result = tool.notify(caller, null);
+        Map<String, Object> result = tool.notify(caller, null, null);
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(text(result)).contains("login_required", "로그인 카드", "근거", "linkedin.com");
@@ -117,7 +133,7 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(verdict));
         when(requests.requestLogin(OWNER, 31L, "T1", null)).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(text(tool.notify(caller, null))).contains("login_required");
+        assertThat(text(tool.notify(caller, null, null))).contains("login_required");
         verify(requests).requestLogin(OWNER, 31L, "T1", null);
     }
 
@@ -127,7 +143,7 @@ class McpBrowserLoginNeededToolTest {
     void notLoginWritesNothing() {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.NOT_LOGIN));
 
-        Map<String, Object> result = tool.notify(caller, null);
+        Map<String, Object> result = tool.notify(caller, null, null);
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(text(result)).contains("not_login");
@@ -139,10 +155,10 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("같은 실행과 탭으로 띄운 카드가 있으면 탭 목록과 판단 없이 그 카드를 가리키고, 닫혔으면 사용자에게 알리라는 실패다")
     void existingCardSkipsJudge() {
         when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(BrowserLoginRequests.REQUESTED));
-        assertThat(text(tool.notify(caller, null))).contains("login_required", "로그인 카드");
+        assertThat(text(tool.notify(caller, null, null))).contains("login_required", "로그인 카드");
 
         when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(BrowserLoginRequests.CLOSED));
-        Map<String, Object> closed = tool.notify(caller, null);
+        Map<String, Object> closed = tool.notify(caller, null, null);
         assertThat(closed.get("isError")).isEqualTo(true);
         assertThat(text(closed)).contains("이미 닫혔다", "내 브라우저");
 
@@ -157,8 +173,8 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1", null)).thenReturn(BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED);
 
-        assertThat(text(tool.notify(caller, null))).contains("relogged", "다시 읽고");
-        assertThat(text(tool.notify(caller, null))).contains("refreshed", "다시 읽어");
+        assertThat(text(tool.notify(caller, null, null))).contains("relogged", "다시 읽고").doesNotContain("다시 부르지 않는다");
+        assertThat(text(tool.notify(caller, null, null))).contains("refreshed", "다시 읽어");
     }
 
 
@@ -168,7 +184,7 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1", null)).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(text(tool.notify(caller, null))).contains("login_required");
+        assertThat(text(tool.notify(caller, null, null))).contains("login_required");
         verify(requests, times(2)).requestLogin(OWNER, 31L, "T1", null);
     }
 
@@ -178,19 +194,94 @@ class McpBrowserLoginNeededToolTest {
     void boundaryRefusals() {
         var other = new CdpTarget("OTHER", "다른 화면", "https://example.com/");
         when(tabs.current(7L)).thenReturn(Optional.of(other), Optional.of(new CdpTarget("T1", "로그인", "https://www.linkedin.com/login")));
-        assertThat(text(tool.notify(caller, null))).contains("page_changed");
+        assertThat(text(tool.notify(caller, null, null))).contains("page_changed");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_HTTPS, "http://old.example.com/", false, "example.com"));
-        assertThat(text(tool.notify(caller, null))).contains("not_https");
+        assertThat(text(tool.notify(caller, null, null))).contains("not_https");
 
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
-        assertThat(text(tool.notify(caller, null))).contains("non_public_address");
+        assertThat(text(tool.notify(caller, null, null))).contains("non_public_address");
 
         when(origin.conversationId()).thenReturn(null);
-        assertThat(text(tool.notify(caller, null))).contains("no_conversation");
+        assertThat(text(tool.notify(caller, null, null))).contains("no_conversation");
 
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), eq("OTHER"), anyBoolean());
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("PR10: url 을 주면 화면 열기 도구로 그 주소를 이 실행의 탭에 열고, 화면 판단 없이 그 사이트(등록 도메인)로 로그인 요청을 청해 login_required 를 준다")
+    void urlOpensLoginAddressAndRequestsBySite() {
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", "로그인해 주세요")).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        Map<String, Object> result = tool.notify(caller, "로그인해 주세요", "https://login.coupang.com/login/login.pang");
+
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(text(result)).contains("login_required", "로그인 카드", "coupang.com");
+        verify(pageTools).open(caller, "https://login.coupang.com/login/login.pang");
+        verify(pages).settle(7L, "T1");
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+        verify(toolSites).record(eq(31L), any(), eq("coupang.com"));
+    }
+
+
+    @Test
+    @DisplayName("PR10: url 로 연 화면이 쿠키로 이미 로그인돼 있으면 not_login 으로 카드 없이 화면을 다시 읽어 이어 가고 같은 사이트로 다시 부르지 말라고 한다")
+    void urlAlreadyLoggedInIsNotLogin() {
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null)).thenReturn(BrowserLoginRequests.NOT_LOGIN);
+
+        Map<String, Object> result = tool.notify(caller, null, "https://login.coupang.com/login/login.pang");
+
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(text(result)).contains("not_login", "browser_page_read", "같은 사이트로 이 도구를 다시 부르지 않는다").doesNotContain("login_required");
+    }
+
+
+    @Test
+    @DisplayName("PR10: url 로 저장한 로그인을 마치면 relogged 로 화면을 다시 읽고 이어 가며 같은 사이트로 다시 부르지 말라고 한다")
+    void urlReloggedResumes() {
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null)).thenReturn(BrowserLoginRequests.RELOGGED);
+
+        assertThat(text(tool.notify(caller, null, "https://login.coupang.com/login/login.pang"))).contains("relogged", "다시 읽고",
+            "같은 사이트로 이 도구를 다시 부르지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("PR10: 같은 실행과 사이트로 이미 띄운 카드가 있으면 주소를 다시 열지 않고 그 카드를 가리킨다")
+    void urlSecondCallPointsToSameCard() {
+        when(requests.existingAt(OWNER, 31L, "coupang.com")).thenReturn(Optional.of(BrowserLoginRequests.REQUESTED));
+
+        assertThat(text(tool.notify(caller, null, "https://www.coupang.com/np/mypage"))).contains("login_required");
+        verify(pageTools, never()).open(any(), anyString());
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("PR10: http 주소, 공개 웹이 아닌 주소, OAuth 승인 주소는 열지 않고 카드도 청하지 않는다")
+    void urlBoundaryRefusals() {
+        assertThat(text(tool.notify(caller, null, "http://www.coupang.com/login"))).contains("not_https");
+        assertThat(text(tool.notify(caller, null, "https://127.0.0.1/login"))).contains("invalid_url");
+        assertThat(text(tool.notify(caller, null, "file:///etc/passwd"))).contains("invalid_url");
+        assertThat(text(tool.notify(caller, null, "https://accounts.google.com/o/oauth2/v2/auth?client_id=a&redirect_uri=https%3A%2F%2Fx.example%2Fcb"
+            + "&response_type=code&scope=openid"))).doesNotContain("login_required");
+
+        verify(pageTools, never()).open(any(), anyString());
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 화면 열기 도구가 거절하면(차례 아님, 맡는 플러그인 사이트 등) 그 결과를 그대로 돌려주고 카드를 청하지 않는다")
+    void urlOpenRefusalPassesThrough() {
+        Map<String, Object> refusal = McpToolService.jsonFailure(Map.of("status", "not_your_turn", "message", "차례가 아니다"),
+            ToolFailureText.askUser("not_your_turn"));
+        when(pageTools.open(eq(caller), anyString())).thenReturn(refusal);
+
+        assertThat(tool.notify(caller, null, "https://login.coupang.com/login/login.pang")).isSameAs(refusal);
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any());
     }
 
 

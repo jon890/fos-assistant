@@ -101,7 +101,8 @@ public class McpBrowserTabTools {
 
     /** 권한과 차례를 먼저 확인한 뒤 현재 창에 도구를 적용한다. */
     private Map<String, Object> onCurrent(McpCaller caller, Function<String, Map<String, Object>> action) {
-        return onScreen(caller, "화면을 찾지 못했다", () -> tabs.current(caller.user().id()).map(page -> action.apply(page.id()))
+        return onScreen(caller, "화면을 찾지 못했다", () -> tabs.current(caller.user().id())
+            .map(page -> McpBrowserActPlan.blankScreen(page.url()).orElseGet(() -> action.apply(page.id())))
             .orElseGet(() -> McpBrowserActPlan.readFailure(PageReadStatus.BROWSER_STOPPED)));
     }
 
@@ -306,7 +307,10 @@ public class McpBrowserTabTools {
             earlierLogins.siteUsed(caller.originExecution(), read.site());
         }
         if (read.status() != PageReadStatus.OK) {
-            failure.putAll(McpBrowserActPlan.readFailure(read.status()));
+            // 공개 웹 주소가 아니라서 읽지 못했을 때만 아직 아무 주소도 열지 않은 빈 화면인지 묻는다. 읽기가 성공하는 길에서는 묻지 않는다
+            Optional<Map<String, Object>> blank = read.status() != PageReadStatus.NON_PUBLIC_ADDRESS ? Optional.empty()
+                : tabs.current(caller.user().id()).flatMap(page -> McpBrowserActPlan.blankScreen(page.url()));
+            failure.putAll(blank.orElseGet(() -> McpBrowserActPlan.readFailure(read.status())));
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());

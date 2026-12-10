@@ -124,16 +124,21 @@ export function useConversationHandoffs({
   const router = useRouter();
   const pathname = usePathname();
 
-  /** 카드의 「내 브라우저 열기」 다. 다른 카드의 화면은 접고, 펼친 카드를 다시 누르면 접는다 */
+  const { reset: resetWatch } = watches;
+  /**
+   * 카드의 「내 브라우저 열기」 다. 다른 카드의 화면은 접고, 펼친 카드를 다시 누르면 접는다. 펼칠 때 주소 바뀜의 기준을 비워 그때 화면을
+   * 새 기준으로 삼는다(handoff-screen 스펙 DECISION31)
+   */
   const open = useCallback(
     (handoff: Handoff) => {
       if (inChatHandoff(handoff.need)) return;
+      if (screen !== handoff.handoffId) resetWatch(handoff);
       setScreen((current) =>
         current === handoff.handoffId ? null : handoff.handoffId,
       );
       stopFollowing(conversationId);
     },
-    [conversationId],
+    [conversationId, resetWatch, screen],
   );
 
   /** 화면만 접고 넘기기는 열린 채 둔다. 초점을 그 카드의 「내 브라우저 열기」 로 돌린다 */
@@ -217,6 +222,7 @@ export function useConversationHandoffs({
     entered !== handoffKey(latest)
   ) {
     setEntered(handoffKey(latest));
+    if (screen !== latest.handoffId) watches.reset(latest);
     setScreen(latest.handoffId);
     setEntrySeek(latest.handoffId);
   }
@@ -283,7 +289,7 @@ export function useConversationHandoffs({
         conversationId={conversationId}
         changed={watches.changed(id)}
         onScreen={(view) => watches.onScreen(handoff, view)}
-        onNotYet={() => watches.notYet(handoff)}
+        onReset={() => watches.reset(handoff)}
         onClose={() => closeScreen(id)}
         onDone={(action) => done(handoff, action)}
         onGivenBack={givenBack}

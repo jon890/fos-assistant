@@ -297,6 +297,17 @@ html[data-keyboard="open"] [data-tab-bar] {
   padding-bottom: 0;
 }
 
+/* 넘겨받은 화면과 보기 화면이 휴대폰 화면 전체를 덮는 동안 키보드가 올라오면 덮개를 보이는 화면에 맞춘다. 얇은 줄이 키보드 위에 남고 원격 화면 칸이 줄어든다. */
+/* 아이폰은 키보드가 올라와도 fixed 덮개가 줄지 않는다. 값은 components/shell/use-keyboard-viewport.ts 가, 꼴은 components/browser/screen-stage.tsx 가 둔다(docs/features/browser/handoff-screen/design.md). */
+@media (width < 1024px) {
+  html[data-keyboard="open"] [data-screen-stage] {
+    top: var(--keyboard-viewport-top, 0px);
+    bottom: auto;
+    height: var(--keyboard-viewport-height, 100dvh);
+    padding-bottom: 0.5rem;
+  }
+}
+
 /* 새 대화 화면의 비서 캐릭터는 키보드가 올라온 동안 숨겨 입력창과 인사가 밀리지 않게 한다(assistant-presence 스펙 DECISION18). */
 /* 아이폰은 창이 줄지 않아 키보드 표지로, 안드로이드 Chrome 은 창이 줄어 세로 높이로 안다. 30rem 은 키보드 없는 360x640 휴대폰의 보이는 높이보다 낮다. */
 html[data-keyboard="open"] [data-start-assistant] {
