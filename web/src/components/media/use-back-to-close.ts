@@ -5,6 +5,12 @@ import { useCallback, useEffect, useRef } from "react";
 /** 이 화면이 넣은 이력 칸에 적는 표시다. 같은 칸을 두 번 넣지 않게 한다. */
 const LAYER_KEY = "__backToClose";
 
+/**
+ * 지금 이력 칸을 함께 쓰는 열린 층의 수다. 칸이 이미 있으면 새 층은 칸을 더 넣지 않고 같은 칸을 쓴다. 그래서 내려가는 층은 다른 층이
+ * 아직 쓰는 칸을 빼지 않는다. 빼면 그 뒤로 가기를 남은 층이 받아 접힌다.
+ */
+let holders = 0;
+
 /** 지금 이력 칸이 이 훅이 넣은 칸인가. */
 function markedNow(): boolean {
   const state: unknown = window.history.state;
@@ -49,13 +55,17 @@ export function useBackToClose(
       );
     }
     pushed.current = true;
+    holders += 1;
     function handlePop() {
       if (!pushed.current) return;
       pushed.current = false;
       latest.current();
     }
     window.addEventListener("popstate", handlePop);
-    return () => window.removeEventListener("popstate", handlePop);
+    return () => {
+      holders -= 1;
+      window.removeEventListener("popstate", handlePop);
+    };
   }, [open]);
   // 칸을 넣는 effect 와 따로 둔다. 넣는 effect 의 정리는 재마운트에서도 돌기 때문이다.
   useEffect(() => {
@@ -65,7 +75,8 @@ export function useBackToClose(
       alive.current = false;
       window.setTimeout(() => {
         // 가짜 해제 뒤 다시 마운트됐거나 칸이 이미 빠졌으면 그대로 둔다
-        if (alive.current || !pushed.current || !markedNow()) return;
+        if (alive.current || !pushed.current || !markedNow() || holders > 0)
+          return;
         pushed.current = false;
         window.history.back();
       }, 0);
