@@ -199,10 +199,15 @@ export function useComposerAttachments({
   }
 
   async function handleFiles(event: ChangeEvent<HTMLInputElement>) {
-    if (running || outgoingRef.current) return;
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (files.length === 0) return;
+    await addFiles(files);
+  }
+
+  /** 고른 파일을 첨부로 올린다. 올릴 파일을 하나라도 목록에 남겼으면 참이다 */
+  async function addFiles(files: File[]): Promise<boolean> {
+    if (running || outgoingRef.current) return false;
+    if (files.length === 0) return false;
 
     // 문서는 확장자로, 사진은 형식으로 받는다. 서버도 같은 기준으로 다시 확인한다.
     // 문서를 읽지 못하는 에이전트면 사진 고르기 창에서 고른 문서도 올리기 전에 막는다
@@ -250,7 +255,7 @@ export function useComposerAttachments({
     }
     setPickNotice(notices.length > 0 ? notices.join(" ") : null);
 
-    if (toUpload.length === 0) return;
+    if (toUpload.length === 0) return false;
 
     const newItems = toUpload.map((file) => ({
       key: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -273,7 +278,7 @@ export function useComposerAttachments({
       );
       itemsRef.current = retained;
       if (mountedRef.current) setItems(retained);
-      return;
+      return false;
     }
 
     for (let index = 0; index < toUpload.length; index++) {
@@ -283,6 +288,7 @@ export function useComposerAttachments({
       updateItem(item.key, { conversationId: targetConversationId });
       void uploadOne(toUpload[index]!, targetConversationId, item.key);
     }
+    return true;
   }
 
   function removeItem(key: string) {
@@ -310,6 +316,7 @@ export function useComposerAttachments({
     deleteAttachment,
     uploadOne,
     handleFiles,
+    addFiles,
     removeItem,
   };
 }
