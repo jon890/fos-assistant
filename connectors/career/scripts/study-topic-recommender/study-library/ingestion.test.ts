@@ -50,6 +50,9 @@ const feedSource: ReadingSource = {
   adapter: "feed",
 };
 
+const oldLangChainFeed = "https://blog.langchain.com/rss/";
+const newLangChainFeed = "https://www.langchain.com/blog/rss.xml";
+
 const pageSource: ReadingSource = {
   key: "page-source",
   title: "Page Source",
@@ -81,6 +84,46 @@ afterEach(() => {
 });
 
 describe("study-library ingestion", () => {
+  test("피드가 리다이렉트 끝에 HTML을 반환하면 원인을 남기고 다른 소스는 계속 수집한다", async () => {
+    const mock = new MockClient();
+    const blogUrl = "https://www.langchain.com/blog";
+    const redirectedHtml = new Response("<!doctype html><html><body>LangChain</body></html>", {
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+    Object.defineProperties(redirectedHtml, { url: { value: blogUrl }, redirected: { value: true } });
+    const brokenXml = { ...feedSource, key: "broken-xml", feedUrl: "https://example.com/broken.xml" };
+    const unavailable = { ...feedSource, key: "unavailable", feedUrl: "https://example.com/unavailable.xml" };
+    const responses = new Map([
+      [oldLangChainFeed, redirectedHtml],
+      [brokenXml.feedUrl, response("<rss><channel>")],
+      [unavailable.feedUrl, new Response("down", { status: 503, headers: { "Content-Type": "text/html" } })],
+      [feedSource.feedUrl, response(rss([{ title: "Post", url: "https://example.com/post" }]))],
+    ]);
+
+    const result = await collectAndIngestStudyLibrary({
+      client: mock as unknown as StudyLibraryClient,
+      sources: [{ ...feedSource, key: "langchain-blog", feedUrl: oldLangChainFeed }, brokenXml, unavailable, feedSource],
+      mode: "recent",
+      maxItems: 10,
+      timeoutMs: 1000,
+      fetchImpl: async (url) => responses.get(String(url))!,
+    });
+
+    expect(result.statuses).toEqual([
+      expect.objectContaining({
+        sourceKey: "langchain-blog",
+        status: "failed",
+        acceptedCount: 0,
+        cursorUpdated: false,
+        reason: `feed 콘텐츠 유형 오류 (HTTP 200, ${blogUrl}, text/html)`,
+      }),
+      expect.objectContaining({ sourceKey: brokenXml.key, status: "failed", reason: "feed XML 파싱 실패" }),
+      expect.objectContaining({ sourceKey: unavailable.key, status: "failed", reason: "HTTP 503" }),
+      { sourceKey: feedSource.key, status: "ingested", acceptedCount: 1, cursorUpdated: true },
+    ]);
+    expect(mock.payloads.map((payload) => payload.sourceKey)).toEqual([feedSource.key]);
+  });
+
   test("recent cursor의 lastSeen 자료는 제외하고 새 자료와 다음 cursor를 함께 저장한다", async () => {
     const mock = new MockClient();
     mock.cursor.cursor = { lastSeen: [readingContentKey(canonicalizeReadingUrl("https://example.com/old"))] };
@@ -550,6 +593,40 @@ describe("library collect-only CLI", () => {
   function feed(items: Array<{ title: string; url: string }>): typeof fetch {
     return (async () => response(rss(items))) as unknown as typeof fetch;
   }
+
+  test("기존 LangChain 출처는 새 RSS 주소에서 글을 수집하고 같은 소스의 커서를 갱신한다", async () => {
+    const client = await workspaceWithSource();
+    await client.putSource("langchain-blog", {
+      title: "LangChain",
+      category: "ai",
+      url: "https://www.langchain.com/blog",
+      feedUrl: oldLangChainFeed,
+      adapter: "feed",
+      enabled: true,
+      note: null,
+      expectedVersion: 0,
+    });
+    const post = "https://www.langchain.com/blog/post";
+    const requests: string[] = [];
+    globalThis.fetch = (async (url) => {
+      requests.push(String(url));
+      return new Response(rss([{ title: "LangChain 글", url: post }]), {
+        headers: { "Content-Type": "application/rss+xml" },
+      });
+    }) as typeof fetch;
+    process.argv = ["bun", "morning_reading_cli.ts", "--collect-only", "--source-key", "langchain-blog"];
+
+    await main();
+
+    expect(requests).toEqual([newLangChainFeed]);
+    expect((await client.getSources()).sources).toContainEqual(expect.objectContaining({
+      sourceKey: "langchain-blog", feedUrl: oldLangChainFeed, version: 1,
+    }));
+    expect(await client.getSourceCursor("langchain-blog", "recent")).toMatchObject({
+      version: 1,
+      cursor: { lastSeen: [readingContentKey(post)] },
+    });
+  });
 
   test("--reset-cursor는 archive 단일 source에서만 허용된다", async () => {
     await workspaceWithSource();

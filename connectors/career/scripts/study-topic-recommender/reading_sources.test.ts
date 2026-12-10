@@ -15,4 +15,10 @@ describe("외부 읽을거리 소스", () => {
       .toEqual(["later", "first"]);
   });
 
+  test("LangChain에 따로 등록한 RSS 주소와 다른 소스의 주소는 그대로 쓴다", () => {
+    const customFeed = { key: "langchain-blog", title: "LangChain", category: "ai", adapter: "feed", feedUrl: "https://example.com/custom.xml" } as const;
+    const otherFeed = { ...customFeed, key: "other-blog", feedUrl: "https://blog.langchain.com/rss/" };
+
+    expect(normalizeReadingSources([customFeed, otherFeed]).sources).toEqual([customFeed, otherFeed]);
+  });
 });
