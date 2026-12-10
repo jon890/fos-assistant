@@ -69,7 +69,7 @@ flowchart TD
 - 볼 수 없는 항목과 없는 항목은 같은 응답으로 답한다. 항목이 있다는 사실이 새지 않게 한다.
 - 넘친 항목은 잘라 넣지 않고 그 항목만 뺀다.
 - 주인 key 를 풀지 못한 기억은 실행과 검색에 쓰지 않고 목록에 "읽지 못함" 으로 보인다.
-- 한 실행의 기록 상한에 닿거나 받지 않는 collection 이면 저장하지 않는다.
+- 받지 않는 collection 이면 저장하지 않는다.
 - 대화의 지우기는 다음 사용자 메시지 전이고 24시간 안이면 되돌릴 수 있다.
 
 ## 기억 검색의 구현 계약
@@ -330,7 +330,7 @@ flowchart TD
 - `summary` 는 요약 구역에 들 한 줄 요약이고 200자까지다. 새 항목이면 주지 않을 때 요약이 없다. `memory_id` 로 고칠 때 주지 않으면 지금 요약을 두고, 빈 글이면 지운다. 본문과 요약이 모두 같으면 "이미 안다" 다. 같은 제목과 본문의 기존 항목은 요약이 달라도 같은 사실로 본다
 - `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 `-32602` 다(`McpDtos.MemoryRememberArguments.validReplaces`)
 - 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 고치기는 그 항목의 꺼내는 방식을 그대로 둔다
-- 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `status=secret_refused` 로 시작하는 결과 글을 돌려준다. 기록 상한에 세지 않는다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다
+- 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `status=secret_refused` 로 시작하는 결과 글을 돌려준다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다
 - 먼저 살펴보기 트리에서는 받지 않는다. 결과 글은 "먼저 살펴보기는 기억을 쓰지 않는다." 다
 - `collection` 이 `knowledge` 면 "지식은 이 도구로 남기지 않는다" 로 거절하고 `knowledge_write` 를 쓰라고 알린다. 개인 지식 collection 만 받는 에이전트는 "이 에이전트는 기억을 남길 수 없다" 다
 - **fos-ctx 가 이 도구를 서명 필수로 안다.**
@@ -343,7 +343,7 @@ flowchart TD
 에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않고 모르는 칸은 `-32602` 라 지식 밖 문서와 그룹 지식을 쓰는 길이 없다
-- 기억과 같이 바로 쓰고 보관하며 출처 표시를 남긴다(보관은 본문이 바뀌지 않아 표시를 더하지 않는다). 옛 인자 `propose_only` 는 받고 버린다. 비밀값이 있으면 쓰지 않는다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다
+- 기억과 같이 바로 쓰고 보관하며 출처 표시를 남긴다(보관은 본문이 바뀌지 않아 표시를 더하지 않는다). 옛 인자 `propose_only` 는 받고 버린다. 비밀값이 있으면 쓰지 않는다
 - `knowledge_write` 는 `summary`(200자까지)를 받는다. 새 문서는 준 값이나 빈 글이고, 고칠 때 주지 않으면 지금 요약을 둔다. 요약은 매 실행의 요약 구역에 든다
 - `memory-` 로 시작하는 새 key 는 기억 몫이라 `knowledge_write` 와 문서 API 가 받지 않는다. 기억 항목은 저장할 때 `memory-<번호>` key 를 받는다(`MemoryTopicKeys`). 같은 주인과 collection 에 그 key 가 이미 있으면 짧은 무작위 꼬리를 붙인다
 - `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 남은 제안이 있으면 본문이 같을 때 받아들이고(되돌리면 제안으로 돌아간다), 다르면 그 제안을 지우고 이번 본문으로 새로 만든다. 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 고치기는 본문만 바꾸고 제목은 그대로다
@@ -375,12 +375,12 @@ flowchart TD
 
 이 판정 뒤에 공통으로 본다.
 
-- 한 실행이 남긴 기록이 `MemoryCaptureService.PER_EXECUTION_MAX` 에 닿았거나, `collection` 이 그 에이전트가 받는 collection 이 아니면 저장하지 않는다
-- 새 기억(`memory_id` 와 `replaces` 없음)과 새 지식 문서는 만들기 전에 비슷한 주제를 본다(`McpSimilarTopics`, `MemoryTopicSimilarity`). 후보는 요청자의 쓰는 중(보관 아님) 개인 맥락 주제 문서 가운데 그 실행이 받는 collection 의 것이고, 두 도구 모두 기억과 지식 문서를 함께 본다. 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의로 지금 검색의 관련도 점수(`MemoryRelevance`)와 기준값을 그대로 쓴다. 관련 있다고 나온 문서 가운데 그 origin 실행에 이미 보인 것(`execution_context_source` 의 `MEMORY_SIMILAR` 줄)을 빼고 남으면 만들지 않고 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)를 `status=similar_found` 로 돌려주며 그 문서들을 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`)로 남긴다. 같은 답에서 이미 보인 문서만 다시 걸리면 만든다. 제목과 본문이 똑같은 문서가 있으면 돌려보내지 않고 아래 같은 글 규칙이 답한다. 비밀값이 든 글은 보지 않는다. 기록 상한에 세지 않는다
+- `collection` 이 그 에이전트가 받는 collection 이 아니면 저장하지 않는다
+- 새 기억(`memory_id` 와 `replaces` 없음)과 새 지식 문서는 만들기 전에 비슷한 주제를 본다(`McpSimilarTopics`, `MemoryTopicSimilarity`). 후보는 요청자의 쓰는 중(보관 아님) 개인 맥락 주제 문서 가운데 그 실행이 받는 collection 의 것이고, 두 도구 모두 기억과 지식 문서를 함께 본다. 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의로 지금 검색의 관련도 점수(`MemoryRelevance`)와 기준값을 그대로 쓴다. 관련 있다고 나온 문서 가운데 그 origin 실행에 이미 보인 것(`execution_context_source` 의 `MEMORY_SIMILAR` 줄)을 빼고 남으면 만들지 않고 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)를 `status=similar_found` 로 돌려주며 그 문서들을 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`)로 남긴다. 같은 답에서 이미 보인 문서만 다시 걸리면 만든다. 제목과 본문이 똑같은 문서가 있으면 돌려보내지 않고 아래 같은 글 규칙이 답한다. 비밀값이 든 글은 보지 않는다
 - 같은 사용자의 같은 제목과 본문이 있으면 새 줄을 만들지 않는다. 그 줄이 남은 제안이면 요약이 달라도 받아들이고 이번 호출의 요약과 표시를 둔다. 그 줄이 거절 줄이면 지우고 새로 만든다. 사용자가 "기억해" 라고 한 글이 옛 거절 때문에 남지 않는 일을 막는다
 - 중복 후보는 번호만 찾은 뒤 쓰기 잠금으로 처음 읽는다. 잠근 뒤에도 중복 키가 같을 때 현재 상태로 수락과 기록을 정한다. 그 사이 본문이 바뀌어 키가 달라졌으면 원래 항목은 보존하고 새 항목을 만든다
 - `memory_id` 는 요청자의 `USER` 범위 `MEMORY` 항목이고 `ACCEPTED` 이고 풀리며 대체되지 않았고 받는 collection 이어야 한다. 아니면 "고칠 기억을 찾지 못했다" 다. 맞으면 본문을 고치고 제목과 꺼내는 방식은 그대로다
-- 상한과 새 중복 항목의 INSERT는 직렬화하지 않는다. 한 실행이 도구를 나란히 부르면 상한을 넘거나 도구 오류가 날 수 있다. 할 일 제안과 같은 수준으로 둔다
+- 같은 사용자의 도구 쓰기는 사용자 줄을 잠가 차례로 처리한다. 나란히 호출해도 같은 기억이나 문서 key 가 중복으로 생기지 않게 한다
 
 #### 합치기
 
@@ -405,7 +405,7 @@ flowchart TD
 - 코드 단계는 비밀값 자리를 `[지움]` 으로 바꾸고(남는 내용이 없으면 줄을 지운다) 거절 줄과 옛 대체 줄을 지운다. 바꾸거나 지운 줄의 모든 버전 값을 지우고 바뀐 까닭에 `organize:secret`, `organize:rejected`, `organize:superseded` 를 적는다
 - 모델 실행의 기억 도구와 조립은 그 collection 하나의 요청자 개인 기억만 다룬다. 기억 도구 다섯(`memory_search`, `memory_read`, `memory_remember`, `knowledge_write`, `knowledge_archive`) 밖의 Control Plane 도구, 플러그인 도구, 내장 도구, 바깥 안전 목록 도구는 막힌다
 - 쓰기는 출처가 있어야 한다. 새 문서는 `replaces`, 고치기는 `replaces` 의 고치기 제안 번호가 있어야 하고 아니면 "정리에서는 새 기억을 만들지 않는다" 다. `replaces` 의 남은 제안은 옮긴 뒤 값 없이 바로 지운다(`organize:proposal`). 쓴 문서에는 `CLEANUP` 표시와 옛 문서, 제안에서 이어받은 표시만 붙는다
-- 한 답 상한 대신 그날 그 사용자의 하루 정리가 남긴 합치기와 보관 10개(`MemoryCaptureLimit.ORGANIZE_DAILY_MAX`)를 센다. 제안만 옮긴 기록(`previous_status = PROPOSED`)은 세지 않는다
+- 그날 그 사용자의 하루 정리가 남긴 합치기와 보관은 합쳐서 10개까지 받는다(`MemoryCaptureLimit.ORGANIZE_DAILY_MAX`). 제안만 옮긴 기록(`previous_status = PROPOSED`)은 세지 않는다
 - 모델은 같은 주제를 합치고, 남기지 않을 것과 끝난 진행 중인 일, 마감이 지나 더 쓸 일이 없는 문서를 보관한다. 반복하는 일과 마감이 지났어도 진행 중인 일은 남기고, 확실하지 않으면 남긴다. 사람이 되살린 그대로인 문서(지금 보관이 아니고, 마지막 보관 버전과 제목, 본문이 같은 문서)는 이 실행의 `knowledge_archive` 가 보관하지 않고 "사람이 되살린 문서라 보관하지 않았다" 를 돌려준다. 되살린 뒤 고쳤으면 다시 보관 대상이다
 - 성공한 정리 뒤 그 collection 의 남은 제안을 지운다(`organize:dropped`). 실패하면 지우지 않는다
 - 그날 더 열 collection 이 없는 사용자에게 바뀐 것이 있으면 기본 대화에 알림 줄 하나("기억을 정리했어요", 보관뿐이면 "기억 n개를 보관했어요")와 `/memory` 링크를 남긴다. 그날 정비 작업의 규칙 보관(`MAINTENANCE_APPLIED`)도 보관 수에 더하고, 하루 정리를 열지 않은 사용자도 규칙 보관이 있으면 받는다
