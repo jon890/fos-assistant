@@ -241,6 +241,37 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
+    @DisplayName("기본 칸 카드의 비밀번호가 틀려 카드에서 고쳐 넣은 뒤 인증번호 단계를 원격 화면에서 마치면 처음 값이 아니라 고쳐 넣은 비밀번호를 저장한다")
+    void correctedPasswordWinsOverHeldOnRemoteDone() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        loginTabShows("로그인");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}");
+        LoginForm.Progress submitted = new LoginForm.Progress("login.coupang.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"),
+            false);
+        doAnswer(call -> {
+            LoginValues values = call.getArgument(1);
+            filled.add(Map.of("fields", String.join(",", new TreeSet<>(values.fields()))));
+            return Optional.of(filled.size() == 1 ? new Judged(LoginStep.WRONG, form(LOGIN, "username", "password"), submitted, true)
+                : new Judged(LoginStep.CODE, form(LOGIN, "code"), submitted, true));
+        }).when(fill).fill(any(), any());
+        logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        Map<String, byte[]> fixed = new HashMap<>();
+        fixed.put("password", "fixed-pw".getBytes(StandardCharsets.UTF_8));
+        logins.submit(OWNER, key, STUCK, new LoginValues(fixed), ORIGIN);
+
+        when(watcher.watch(eq(OWNER), any(), any())).thenReturn(() -> {
+        });
+        logins.screen(OWNER, key, STUCK);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.coupang.com/"), LoginForm.Progress.FRESH));
+        LoginCardState done = logins.done(OWNER, key);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/fixed-pw");
+    }
+
+
+    @Test
     @DisplayName("판단이 실패하면 값을 넣지 않고 큰 화면 단추의 UNKNOWN 이다")
     void judgeFailureIsUnknown() {
         UUID key = UUID.randomUUID();

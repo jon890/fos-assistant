@@ -269,13 +269,16 @@ final class LoginEntry {
     }
 
 
-    /** 쥔 아이디와 비밀번호를 저장 후보로 옮긴다. 사이트에 넣지 않고 마친 로그인을 저장할 때 쓴다. */
+    /**
+     * 쥔 아이디와 비밀번호를 저장 후보가 빈 칸에만 옮긴다. 사이트에 넣지 않고 마친 로그인을 저장할 때 쓴다. 카드로 고쳐 실제로 제출한 값이 있으면 그 값이
+     * 먼저다.
+     */
     void useHeld() {
-        if (heldUsername != null) {
-            username = replace(username, heldUsername);
+        if (heldUsername != null && username == null) {
+            username = heldUsername.clone();
         }
-        if (heldPassword != null) {
-            password = replace(password, heldPassword);
+        if (heldPassword != null && password == null) {
+            password = heldPassword.clone();
         }
     }
 
