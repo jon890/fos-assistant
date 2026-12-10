@@ -222,6 +222,34 @@ test("비서 글이 없는 넘기기의 화면은 정해 둔 글 그대로이고
   await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
 });
 
+test("비서 글이 있는 넘기기도 넘긴 화면의 주소가 바뀌면 한 줄이 「화면이 바뀌었어요」 로 바뀌고 「비서의 안내」 와 넘기기 종류는 사라지며 사이트 주소는 남는다", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const fake = await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  const guide = "보안 문자를 그림대로 넣어 주세요";
+  await routeHandoffs(page, conversationId, () => [{ ...NEWER, guide, siteName: null }]);
+  await page.goto(`/chat/${conversationId}`);
+
+  await page.getByTestId("handoff-card").getByRole("button", { name: "내 브라우저 열기" }).click();
+  const bar = page.getByTestId("handoff-screen").getByTestId("screen-bar");
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["screen", { ...view("https://captcha.example.com/check"), site: "example.com" }],
+  ]);
+  await expect(bar.getByTestId("screen-bar-line")).toHaveText(guide);
+  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveText("비서의 안내");
+  await expect(bar.getByTestId("screen-bar-kind")).toHaveText("보안 확인");
+
+  // 다 마쳤는지 알리는 글(handoff-screen 스펙 REQ6)을 비서 글이 가리지 않는다.
+  await fake.push([["screen", { ...view("https://shop.example.com/done"), site: "example.com" }]]);
+  await expect(bar.getByTestId("screen-bar-line")).toHaveText(/화면이 바뀌었어요/);
+  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
+  await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
+});
+
 test("1024px 부터 카드 자리에, 1023px 은 전체 화면으로 펼친다", async ({
   page,
 }, testInfo) => {
