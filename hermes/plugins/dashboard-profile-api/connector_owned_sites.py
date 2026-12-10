@@ -11,7 +11,7 @@ import re
 
 from .common import logger
 
-# Control Plane 의 사이트 모양 검사(`BlockedSites.SITE`)와 같은 식이다. 소문자 호스트이고 라벨이 둘 이상이다.
+# 소문자 호스트이고 라벨이 둘 이상이다.
 OWNED_SITE_RE = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 OWNED_SITES_MAX = 20
 

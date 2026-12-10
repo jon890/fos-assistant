@@ -103,4 +103,4 @@ flowchart TD
 2026-12-08 대조에서 기능 문서 두 곳이 코드보다 늦었다. 이 문서는 코드를 따랐다.
 
 - [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제) 에 있는 "바뀔 예정" 단락은 대화의 플러그인 연결 카드를 아직 구현하지 않았다고 적었다. 코드(`ConnectorHandoffController` 의 연결 넘기기 경로, `HandoffConnections`)와 [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) 는 구현됐다고 한다.
-- [대화 안 로그인 README](../features/browser/in-chat-login/README.md) 에 있는 "바뀔 예정" 단락은 저장한 값을 풀 때의 작업 기록과 연결만 부탁한 뒤의 "연결됐어요" 알림 줄을 앞으로 할 일로 적었다. 코드(`SavedLoginWorkLogs`, `ServiceConnects`)에는 둘 다 있다. 로그인을 막는 사이트 목록(`BlockedSites.loginBlocked`)은 아직 있다.
+- [대화 안 로그인 README](../features/browser/in-chat-login/README.md) 에 있는 "바뀔 예정" 단락은 저장한 값을 풀 때의 작업 기록과 연결만 부탁한 뒤의 "연결됐어요" 알림 줄을 앞으로 할 일로 적었다. 코드(`SavedLoginWorkLogs`, `ServiceConnects`)에는 둘 다 있다. 로그인 저장에는 사이트별 저장 스위치와 공개 주소 검사를 적용한다.

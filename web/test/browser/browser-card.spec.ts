@@ -3,6 +3,7 @@ import type {
   Page,
   Route,
 } from "../../node_modules/@playwright/test/index.js";
+import { fakeScreen, FRAME as SCREEN_FRAME } from "./fake-screen.ts";
 import { asPage } from "./message-pages.ts";
 
 /**
@@ -100,7 +101,7 @@ async function routeCard(
     `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
     (route) =>
       route.fulfill({
-        json: { tabId: TAB, site: "news.example.com", live: true },
+        json: { site: "news.example.com", live: true, changed: false },
       }),
   );
   await page.route(
@@ -425,4 +426,173 @@ test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 
   ]);
   // 카드 안쪽 여백(양쪽 12px)과 테두리만 빼고 폭을 꽉 채운다.
   expect(cardBox!.width - frameBox!.width).toBeLessThanOrEqual(28);
+});
+
+test("그 답이 본 화면이 다른 작업으로 바뀌면 카드는 그림 대신 「화면이 다른 작업으로 바뀌었어요」 를 보이고 눌러도 원격 화면을 열지 않는다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 읽어 줘",
+  );
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId);
+  let changed = false;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
+    (route) =>
+      route.fulfill({
+        json: { site: "news.example.com", live: !changed, changed },
+      }),
+  );
+  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            actionId: "0190f5b4-0000-7000-8000-0000000000ae",
+            connectorId: "browser",
+            toolName: "browser_page_act",
+            title: "화면 조작",
+            risk: "WRITE",
+            status: "EXECUTING",
+            argsJson: "{}",
+            resultText: null,
+            errorCode: null,
+            createdAt: "2026-12-07T00:00:00Z",
+            expiresAt: "2026-12-08T00:00:00Z",
+            grantAllowed: false,
+            hiddenArgs: false,
+            rootExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("browser-card");
+  const frame = card.getByTestId("browser-card-frame");
+  await expect(card.getByTestId("browser-card-image")).toBeVisible();
+  await expect(frame).toBeEnabled();
+  await expect(card.getByTestId("browser-card-changed")).toHaveCount(0);
+
+  // 카드는 2초마다 상태를 다시 읽는다. 다음 읽기부터 화면이 바뀌었다고 답한다.
+  changed = true;
+  await expect(card.getByTestId("browser-card-changed")).toHaveText(
+    "화면이 다른 작업으로 바뀌었어요",
+    { timeout: 10_000 },
+  );
+  await expect(card.getByTestId("browser-card-image")).toHaveCount(0);
+  await expect(frame).toBeDisabled();
+  await expect(card.getByTestId("browser-card-screen")).toHaveCount(0);
+});
+
+test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가 쓰는 중이에요: 일 이름」 과 「닫기」, 「직접 할게요」 를 두고, 가져간 뒤에는 「돌려주기」 로 바뀌며, Esc 는 묻지 않고 닫고 일 이름 링크로 간 뒤 뒤로 가기는 앞 대화로 간다", async ({
+  page,
+}, testInfo) => {
+  const mobile = testInfo.project.name === "mobile";
+  const fake = await fakeScreen(page);
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 읽어 줘",
+  );
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId);
+  const calls: { path: string; body: string | null }[] = [];
+  for (const path of ["takeover", "give-back"])
+    await page.route(`**/api/browser/${path}`, (route) => {
+      calls.push({ path, body: route.request().postData() });
+      return route.fulfill({ status: 204 });
+    });
+  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            actionId: "0190f5b4-0000-7000-8000-0000000000af",
+            connectorId: "browser",
+            toolName: "browser_page_act",
+            title: "화면 조작",
+            risk: "WRITE",
+            status: "EXECUTING",
+            argsJson: "{}",
+            resultText: null,
+            errorCode: null,
+            createdAt: "2026-12-07T00:00:00Z",
+            expiresAt: "2026-12-08T00:00:00Z",
+            grantAllowed: false,
+            hiddenArgs: false,
+            rootExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+  // 일 이름이 가리키는 다른 대화다. 테스트 사용자는 기본 대화 하나뿐이라 번호만 두고, 그 대화 읽기는 잠깐 실패로 답해
+  // 없는 대화를 기본 대화로 돌려보내는 길을 타지 않게 한다.
+  const other = { conversationId: "0190f5b4-0000-7000-8000-0000000000fe" };
+  await page.route(`**/api/chat/conversations/${other.conversationId}`, (route) =>
+    route.fulfill({ status: 503, json: { code: "UNAVAILABLE" } }),
+  );
+  const work = { label: "쿠폰 찾기", conversationId: other.conversationId, handoffId: null };
+
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("browser-card");
+  await expect(card.getByTestId("browser-card-image")).toBeVisible();
+  await card.getByTestId("browser-card-frame").click();
+  const screen = card.getByTestId("browser-card-screen");
+  await expect(screen).toBeVisible();
+  await fake.push([
+    ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
+    ["owner", { owner: "AGENT", human: null, work, more: 0 }],
+  ]);
+  const line = screen.getByTestId("screen-bar-line");
+  const actions = screen.getByTestId("screen-bar-actions");
+  // 도구 줄 없이 한 줄과 두 단추만 둔다(handoff-screen 스펙 REQ8)
+  await expect(line).toHaveText("비서가 쓰는 중이에요: 쿠폰 찾기");
+  await expect(screen.getByLabel("주소")).toHaveCount(0);
+  await expect(actions.getByRole("button", { name: "닫기", exact: true })).toBeVisible();
+  await expect(actions.getByRole("button", { name: "직접 할게요", exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "키보드" })).toHaveCount(0);
+
+  // 보기 전용 화면을 누르면 묻고, Esc 는 묻지 않고 화면을 닫는다
+  await screen.getByRole("img", { name: "내 브라우저 화면" }).click();
+  await expect(screen.getByTestId("takeover-confirm")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(screen).toHaveCount(0);
+  expect(calls).toEqual([]);
+
+  // 다시 열어 가져가면 「직접 하는 중이에요」 와 「돌려주기」 로 바뀌고 휴대폰은 그림 단추가 보인다
+  await card.getByTestId("browser-card-frame").click();
+  await expect(screen).toBeVisible();
+  await fake.push([
+    ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
+    ["owner", { owner: "AGENT", human: null, work, more: 0 }],
+  ]);
+  await actions.getByRole("button", { name: "직접 할게요", exact: true }).click();
+  await expect.poll(() => calls.map((call) => call.path)).toEqual(["takeover"]);
+  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await expect(line).toHaveText("직접 하는 중이에요");
+  await expect(actions.getByRole("button", { name: "돌려주기", exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "키보드" })).toHaveCount(mobile ? 1 : 0);
+  await expect(screen.getByRole("button", { name: "휴대폰에서 붙여넣기" })).toHaveCount(mobile ? 1 : 0);
+  // 닫아도 돌려주지 않는다. 사람이 쥔 채로 남는다
+  await page.keyboard.press("Escape");
+  await expect(screen).toHaveCount(0);
+  expect(calls.map((call) => call.path)).toEqual(["takeover"]);
+
+  // 일 이름 링크로 다른 대화에 간 뒤 뒤로 가기 한 번은 앞 대화로 간다(이력 칸이 새 대화를 도로 빼지 않는다)
+  await card.getByTestId("browser-card-frame").click();
+  await expect(screen).toBeVisible();
+  await fake.push([
+    ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
+    ["owner", { owner: "AGENT", human: null, work, more: 0 }],
+  ]);
+  await line.getByRole("link", { name: "쿠폰 찾기" }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${other.conversationId}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
 });

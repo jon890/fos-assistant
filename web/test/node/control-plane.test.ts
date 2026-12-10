@@ -11,7 +11,8 @@ import * as controlPlaneResult from "../../packages/shared/src/lib/control-plane
 
 type ControlPlane = {
   isSignInAllowed: (email: string) => Promise<boolean>;
-  callControlPlane: (path: string) => Promise<unknown>;
+  callControlPlane: (path: string, init?: object) => Promise<unknown>;
+  requestControlPlane: (path: string) => Promise<unknown>;
   callContract: (
     method: string,
     template: string,
@@ -275,21 +276,36 @@ test("쓰는 요청의 연결 거절은 서버에 닿지 않은 것이라 전달
   assert.deepEqual(JSON.parse(JSON.stringify(called)), updating);
 });
 
-test("조회와 SSE 의 연결 거절은 지금처럼 끊김으로 남아 화면이 다시 붙는다", async (t) => {
+test("조회와 SSE 의 연결 거절은 예외 대신 업데이트 중 503 결과로 돌려줘 화면이 다시 붙고 스택이 찍히지 않는다", async (t) => {
   // 화면은 5xx 일 때만 SSE 와 조회를 다시 시도한다. 409 로 바꾸면 재시작 뒤 다시 붙지 않는다.
-  t.mock.method(console, "warn", () => {});
+  // 예외로 던지면 Next.js 가 스택을 에러로 찍어 배포마다 운영 에러가 쌓인다.
+  controlPlaneLog.resetRefusals();
+  t.after(controlPlaneLog.resetRefusals);
+  const warn = t.mock.method(console, "warn", () => {});
+  const error = t.mock.method(console, "error", () => {});
   stubFetch(t, () => Promise.reject(refused()));
   const controlPlane = await loadControlPlane(ENV);
+  const updating = {
+    ok: false,
+    status: 503,
+    code: "SERVICE_UPDATING",
+    message: "업데이트 중이에요. 잠시 뒤 다시 시도해 주세요.",
+  };
 
+  const events = await controlPlane.requestControlPlane(
+    "/api/v1/chat/conversations/1/events",
+  );
+  const listed = await controlPlane.callControlPlane("/api/v1/notifications");
   const forwarded = await controlPlane.forwardControlPlane(
     "/api/v1/notifications/events",
     { method: "GET" },
   );
-  assert.equal(forwarded.ok, false);
-  assert.equal(forwarded.ok ? 0 : forwarded.status, 502);
-  await assert.rejects(
-    controlPlane.requestControlPlane("/api/v1/chat/conversations/1/events"),
-  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), updating);
+  assert.deepEqual(JSON.parse(JSON.stringify(listed)), updating);
+  assert.deepEqual(JSON.parse(JSON.stringify(forwarded)), updating);
+  assert.equal(warn.mock.calls.length, 3);
+  assert.equal(error.mock.calls.length, 0);
 });
 
 test("업로드 전달은 시간 한도를 두지 않고, 내려받기 전달은 응답 머리 한도를 둔다", async (t) => {

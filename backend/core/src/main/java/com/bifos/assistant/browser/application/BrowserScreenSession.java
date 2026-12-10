@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
+import com.bifos.assistant.browser.application.dto.BrowserWindowSnapshot;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
@@ -74,6 +75,8 @@ public class BrowserScreenSession {
     private List<CdpTarget> tabs = List.of();
     /** 마지막 탭 확인에서 에이전트가 쥔 탭이다. 입력 차단은 이 값이 아니라 입력마다 {@link BrowserAgentTabs} 를 본다. */
     private Set<String> agent = Set.of();
+    /** 마지막으로 보낸 {@code screen} 사건이다. 같으면 다시 보내지 않는다. */
+    private Map<String, Object> shownScreen;
     // 프레임 없이 연이어 다시 이은 횟수, 마지막 resize 인자, 마지막 프레임의 화면 크기(CSS 픽셀)다
     private int reconnects;
     private volatile Map<String, Object> metrics;
@@ -101,6 +104,7 @@ public class BrowserScreenSession {
         attach(first, hold.blocksInput() || held.contains(first) ? null : url);
         sink.onClose(() -> close(null));
         sendTabs();
+        sendScreen(screen);
         if (!hold.send(sink)) {
             close(null);
         }
@@ -321,6 +325,7 @@ public class BrowserScreenSession {
                 }
                 attach(screen.current().id(), null);
                 sendTabs();
+                sendScreen(screen);
             }));
         } catch (RejectedExecutionException ex) {
             close(STOPPED);
@@ -360,6 +365,7 @@ public class BrowserScreenSession {
             if (next != null || !pages.equals(before) || !held.equals(heldBefore) || hold.ownerMoved()) {
                 sendTabs();
             }
+            sendScreen(screen);
         });
     }
 
@@ -383,13 +389,28 @@ public class BrowserScreenSession {
     }
 
 
-    /** 탭 목록을 알린다. 받는 쪽이 끊겼으면 화면을 닫는다. */
+    /** 옛 웹을 위해 탭 목록을 알린다. 새 웹은 {@code screen} 사건을 쓴다. 받는 쪽이 끊겼으면 화면을 닫는다. */
     private void sendTabs() {
         List<Map<String, Object>> views;
         synchronized (lock) {
             views = hold.tabViews(tabs, targetId);
         }
         if (!sink.send("tabs", views)) {
+            close(null);
+        }
+    }
+
+
+    /** 지금 화면의 제목, 주소, 딸린 창 여부를 알린다. 앞서 보낸 것과 같으면 보내지 않는다. 받는 쪽이 끊겼으면 화면을 닫는다. */
+    private void sendScreen(BrowserWindowSnapshot screen) {
+        Map<String, Object> view = BrowserScreenTabs.screen(screen.current(), screen.attached());
+        synchronized (lock) {
+            if (view.equals(shownScreen)) {
+                return;
+            }
+            shownScreen = view;
+        }
+        if (!sink.send("screen", view)) {
             close(null);
         }
     }

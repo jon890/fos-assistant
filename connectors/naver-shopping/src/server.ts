@@ -218,12 +218,15 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
         tab: z.string().optional(),
         document: z.string().optional(),
         checkoutRef: z.string().optional(),
+        product: z.string().optional(),
+        chargeKrw: z.number().optional(),
+        sinceMs: z.number().optional(),
       },
       annotations: { readOnlyHint: true },
     },
     (input) =>
       guard(PURCHASE_READ_TOOL, () =>
-        preparePurchase(env, input, paymentLayout),
+        preparePurchase(env, input, paymentLayout, deps?.orders),
       ),
   );
   server.registerTool(

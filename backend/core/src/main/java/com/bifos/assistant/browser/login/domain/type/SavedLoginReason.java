@@ -13,6 +13,7 @@ public enum SavedLoginReason {
     RATE_LIMITED,
     NOT_LOGIN_PAGE,
     UNRELATED_RUN,
+    /** 이미 저장된 사이트 차단 기록을 읽을 때만 쓰는 옛 사유다. */
     SITE_BLOCKED,
     /** 로그인 방식을 기록하거나 바꾸거나 지웠다. */
     METHOD,

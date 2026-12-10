@@ -37,7 +37,8 @@ import java.util.UUID;
  * 다른 사건은 null
  * @param goneAttachmentIds 하루 정리로 지워 보내지 못한 첨부 번호. {@code ATTACHMENT_GONE} 의 {@code error} 사건만 담는다
  * @param detailKind {@code browser_turn_wait} 의 끝 {@code tool} 사건이 담는 기다리는 까닭({@code browser_human}, {@code browser_other},
- * {@code browser_gave_up}). 다른 사건은 null(browser-lock 설계 「PR2 화면과 API」)
+ * {@code browser_held}, {@code browser_gave_up}). 다른 사건은 null(browser-lock 설계 「PR2 화면과 API」)
+ * @param detailConversationId {@code detailKind} 가 {@code browser_held} 일 때 화면을 붙잡은 일의 대화 공개 번호. 요청자가 열 수 없으면 null
  */
 public record ChatEvent(
     String type,
@@ -69,7 +70,8 @@ public record ChatEvent(
     List<SentParts.Part> parts,
     Long continuesMessageId,
     List<Long> goneAttachmentIds,
-    String detailKind) {
+    String detailKind,
+    UUID detailConversationId) {
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -79,7 +81,7 @@ public record ChatEvent(
         ConnectorToolName connector, RoomNoticeLink notice, List<SentParts.Part> parts, Long continuesMessageId) {
         this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
-            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null, null);
+            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null, null, null);
     }
 
 
@@ -182,14 +184,15 @@ public record ChatEvent(
     }
 
 
-    /** 이 {@code tool} 사건에 기다리는 까닭을 더한 새 사건이다. 없으면 그대로다. */
-    public ChatEvent withDetailKind(String detailKind) {
+    /** 이 {@code tool} 사건에 기다리는 까닭과 화면을 붙잡은 대화를 더한 새 사건이다. 까닭이 없으면 그대로다. */
+    public ChatEvent withDetailKind(String detailKind, UUID detailConversationId) {
         if (detailKind == null) {
             return this;
         }
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
-            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind);
+            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
+            detailConversationId);
     }
 
 
@@ -225,7 +228,8 @@ public record ChatEvent(
     private ChatEvent redacted(String detail, String model, Long inputTokens, Long outputTokens) {
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
-            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind);
+            deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
+            detailConversationId);
     }
 
 
@@ -484,6 +488,6 @@ public record ChatEvent(
     /** {@code goneAttachmentIds} 는 하루 정리로 지운 첨부를 보내려 한 거절에만 있다. */
     public static ChatEvent error(String code, String message, List<Long> goneAttachmentIds) {
         return new ChatEvent("error", null, null, null, null, null, null, code, message, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds, null, null);
     }
 }

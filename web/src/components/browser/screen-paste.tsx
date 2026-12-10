@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { ClipboardPaste } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { textInputs, type ScreenInput } from "./screen-input";
@@ -14,10 +15,13 @@ import { textInputs, type ScreenInput } from "./screen-input";
 export function ScreenPaste({
   send,
   off,
+  icon = false,
 }: {
   send: (input: ScreenInput) => void;
   /** 화면이 닫혔거나 에이전트가 쥔 탭이면 단추와 칸을 끈다 */
   off: boolean;
+  /** 넘겨받은 화면의 얇은 줄처럼 글 대신 작은 그림 단추로 그린다. 붙여 넣을 칸은 같다 */
+  icon?: boolean;
 }) {
   const [manual, setManual] = useState(false);
   const [text, setText] = useState("");
@@ -39,14 +43,26 @@ export function ScreenPaste({
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={off}
-        onClick={() => void paste()}
-      >
-        휴대폰에서 붙여넣기
-      </Button>
+      {icon ? (
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="휴대폰에서 붙여넣기"
+          disabled={off}
+          onClick={() => void paste()}
+        >
+          <ClipboardPaste aria-hidden />
+        </Button>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={off}
+          onClick={() => void paste()}
+        >
+          휴대폰에서 붙여넣기
+        </Button>
+      )}
       {manual ? (
         <form
           className="flex w-full flex-col gap-2"

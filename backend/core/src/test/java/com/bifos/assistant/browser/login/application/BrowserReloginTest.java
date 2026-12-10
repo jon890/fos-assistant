@@ -18,7 +18,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -73,7 +72,6 @@ class BrowserReloginTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
-    private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
     private final ReloginGate gate = spy(new ReloginGate());
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
@@ -132,7 +130,7 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, fill, providers,
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, gate, logins, fill, providers,
             Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
         });
@@ -152,7 +150,6 @@ class BrowserReloginTest {
             return null;
         }).when(saved).markAttempt(eq(OWNER), anyString());
         Predicate<String> none = url -> false;
-        when(sites.loginForUser(OWNER)).thenReturn(none);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(OWNER), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
@@ -228,6 +225,65 @@ class BrowserReloginTest {
         assertThat(relogin.attempt(OWNER, STUCK, 13L).step()).isEqualTo(LoginStep.CODE);
         verify(logins, times(3)).park(any());
         verify(logins, never()).discard(any());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 비서가 알린 로그인 주소 화면이 쿠키로 이미 로그인돼 로그인 화면이 아니면 값을 풀지 않고 judged_not_login 이되, 실패로 기록하지 않는다")
+    void loginUrlNotLoginIsNotRecorded() {
+        stuckJudged(screen(false, null, null, null));
+
+        Relogin result = relogin.attemptAtLoginUrl(OWNER, STUCK, 11L);
+
+        assertThat(result.reason()).isEqualTo(SavedLoginReason.JUDGED_NOT_LOGIN);
+        assertThat(judgedEntries).hasSize(1);
+        verify(saved, never()).record(anyLong(), anyString(), any(), any());
+        verify(driver, never()).open(anyLong(), anyString());
+        verify(fill, never()).fillAll(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 비서가 알린 로그인 주소 화면이 로그인 화면이면 한 번의 판단으로 저장한 값을 넣는다")
+    void loginUrlLoginScreenUsesSavedValues() {
+        when(fill.fillAll(any(), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), LoginForm.Progress.FRESH));
+
+        Relogin result = relogin.attemptAtLoginUrl(OWNER, STUCK, 12L);
+
+        assertThat(result.done()).isTrue();
+        assertThat(judgedEntries).as("판단은 화면마다 한 번이다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("PR10: 저장한 로그인이 하나라도 쓸 수 있으면 해 볼 만하고, 쓸 줄이 없거나 기능이 꺼졌거나 그 사이트 스위치를 껐으면 해 보지 않는다")
+    void worthTrying() {
+        assertThat(relogin.worthTrying(OWNER, "naver.com")).isTrue();
+        assertThat(relogin.worthTrying(OWNER, "coupang.com")).as("다른 사이트 줄은 간편 로그인 제공자일 수 있다").isTrue();
+
+        rows.put("naver.com", new ReloginOrder.Row(false, true, null, null, 0));
+        assertThat(relogin.worthTrying(OWNER, "naver.com")).isFalse();
+
+        when(saved.anyReady(OWNER)).thenReturn(false);
+        assertThat(relogin.worthTrying(OWNER, "coupang.com")).isFalse();
+
+        when(saved.anyReady(OWNER)).thenReturn(true);
+        when(saved.available()).thenReturn(false);
+        assertThat(relogin.worthTrying(OWNER, "coupang.com")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("PR10: 그 사이트 줄에 저장값이나 기억한 방식이 있을 때만 그 사이트에 저장한 로그인이 있다고 보고, 다른 사이트 줄만 있으면 없다고 본다")
+    void siteSaved() {
+        assertThat(relogin.siteSaved(OWNER, "naver.com")).isTrue();
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).as("다른 사이트 줄만 있다").isFalse();
+
+        rows.put("coupang.com", new ReloginOrder.Row(true, false, null, null, 0));
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).as("값도 방식도 없는 줄").isFalse();
+
+        rows.put("coupang.com", new ReloginOrder.Row(true, false, LoginMethod.site(), null, 0));
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).isTrue();
     }
 
 
@@ -349,7 +405,7 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("https 가 아니면 판단과 상관없이 막고 알리고, 로그인을 막는 사이트는 막되 알리지 않으며, 같은 등록 도메인의 다른 호스트는 막지 않는다")
+    @DisplayName("https 가 아니면 판단과 상관없이 막고 알리고, 공개 웹이 아닌 주소는 막되 알리지 않으며, 같은 등록 도메인의 다른 호스트는 막지 않는다")
     void blocksAndAlerts() {
         fillReturns(LoginStep.DONE);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://m.naver.com/login", 1, "username", "password")));
@@ -365,11 +421,10 @@ class BrowserReloginTest {
         assertThat(other.reason()).isEqualTo(SavedLoginReason.NOT_LOGIN_PAGE);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
 
-        Predicate<String> blocked = url -> true;
-        when(sites.loginForUser(OWNER)).thenReturn(blocked);
-        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password")));
+        rows.put("office.internal", rows.get("naver.com"));
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://office.internal/login", 1, "username", "password")));
         Relogin site = relogin.attempt(OWNER, STUCK, 13L);
-        assertThat(site.reason()).isEqualTo(SavedLoginReason.SITE_BLOCKED);
+        assertThat(site.reason()).isEqualTo(SavedLoginReason.NOT_LOGIN_PAGE);
         assertThat(site.alert()).isFalse();
         verify(driver, never()).open(anyLong(), anyString());
         assertThat(judgedEntries).isEmpty();

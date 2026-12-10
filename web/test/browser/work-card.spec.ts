@@ -54,7 +54,7 @@ type Line = {
   name: string;
   agent: typeof SHOPPING;
   state: string;
-  progress: { text: string | null; toolName: string | null; browserWait?: { reason: string; ahead: number } } | null;
+  progress: { text: string | null; toolName: string | null; browserWait?: { reason: string; ahead: number; conversationId?: string | null } } | null;
   handoffIds: string[];
   approvalIds: string[];
   report?: unknown;
@@ -587,6 +587,33 @@ test("사람이 브라우저를 쥐어 기다리는 줄은 「브라우저를 �
   await row(card, "쿠팡 조회").getByRole("button", { name: "돌려주기" }).click();
   await expect.poll(() => bodies).toEqual(["{}"]);
   await expect(row(card, "쿠팡 조회").getByRole("button", { name: "돌려줬어요" })).toBeDisabled();
+});
+
+test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다리는 줄은 안내 글과 그 대화로 가는 링크를 보이고 「돌려주기」 는 없으며, 열 수 없는 대화면 링크도 없다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `붙잡힌 브라우저 대기 ${Date.now()}`);
+  const holder = "0190f5b4-0000-7000-8000-0000000000ee";
+  const text = "다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요";
+  await routeTasks(page, conversationId, () => [
+    workCard(executionId, "RUNNING", [
+      line(1, "쿠팡 조회", "BROWSER_WAIT", {
+        progress: { text, toolName: null, browserWait: { reason: "HELD", ahead: 0, conversationId: holder } },
+      }),
+      line(2, "올리브영 조회", "BROWSER_WAIT", {
+        progress: { text, toolName: null, browserWait: { reason: "HELD", ahead: 0, conversationId: null } },
+      }),
+    ]),
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  const held = row(card, "쿠팡 조회");
+  await expect(held.getByTestId("work-subtask-state")).toHaveText(text);
+  await expect(held.getByTestId("held-wait-link")).toHaveAttribute("href", `/chat/${holder}`);
+  await expect(held.getByRole("button", { name: "돌려주기" })).toHaveCount(0);
+  const hidden = row(card, "올리브영 조회");
+  await expect(hidden.getByTestId("work-subtask-state")).toHaveText(text);
+  await expect(hidden.getByTestId("held-wait-link")).toHaveCount(0);
+  await expect(hidden.getByRole("button", { name: "돌려주기" })).toHaveCount(0);
 });
 
 const reported = (state: string) => [

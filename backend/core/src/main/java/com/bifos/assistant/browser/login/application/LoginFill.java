@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -28,9 +28,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>값은 로그인 잠금 아래 Control Plane 이 연 로그인 탭(간편 로그인이면 계정 로그인 탭)에만 넣는다. 판단한 문서와 같은 문서면 판단의 요소를 그대로,
  * 멈춘 탭처럼 다른 문서에서 판단했으면 주소가 같고 고른 요소마다 서명이 하나만 맞을 때만 옮겨 쓰고(설계 DECISION37), 옮기지 못하면 지금 화면을 판단한다.
- * 넣기 직전에 모델 판단과 상관없이 {@code https} 최상위, 그 줄의 등록 도메인 아래 호스트(설계 「PR9 값을 넣는 범위」), 막는 사이트, 비밀번호 칸 수, 새 비밀번호
+ * 넣기 직전에 모델 판단과 상관없이 {@code https} 최상위, 그 줄의 등록 도메인 아래 호스트(설계 「PR9 값을 넣는 범위」), 공개 웹 주소, 비밀번호 칸 수, 새 비밀번호
  * 표시, 칸 종류를 다시 본다. 칸이 같은 등록 도메인의 끼워진 화면 안이면 고른 칸이 모두 그 한 화면에 있고, 그 화면이 {@code https} 이며 줄의 등록
- * 도메인 아래이고 막는 사이트가 아닐 때만 그 화면의 실행 공간에서 초점을 주고 넣는다(설계 「PR9 같은 등록 도메인의 끼워진 화면」). 판단의 제출 단추가 넣은 칸과 같은 양식의 단추 모양 요소이고 맨 위 요소면 누르고, 아니면 Enter 를 보낸다. 끝은 지금처럼
+ * 도메인 아래이고 공개 웹 주소일 때만 그 화면의 실행 공간에서 초점을 주고 넣는다(설계 「PR9 같은 등록 도메인의 끼워진 화면」). 판단의 제출 단추가 넣은 칸과 같은 양식의 단추 모양 요소이고 맨 위 요소면 누르고, 아니면 Enter 를 보낸다. 끝은 지금처럼
  * 판정 식이 기다리고, 넣은 문서의 호스트를 로그인 호스트로 본다. 값, 주소, 화면 글을 로그와 예외 메시지에 넣지 않는다. 진행 기록의 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다.
  */
 @Service
@@ -40,7 +40,6 @@ public class LoginFill {
     static final Set<String> CODE_TYPES = Set.of("", "text", "number", "tel");
 
     private final BrowserLoginDriver driver;
-    private final BrowserSiteBlocks sites;
     private final LoginJudging judging;
 
 
@@ -72,7 +71,7 @@ public class LoginFill {
 
     private Judged fill(CdpConnection connection, LoginEntry entry, LoginTab tab, LoginValues values) {
         long context = BrowserLoginDriver.isolatedContext(connection);
-        LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, sites.forUser(entry.userId));
+        LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress);
         LoginForm form = LoginFormScript.parse(BrowserLoginDriver.evaluate(connection, context, LoginFormScript.EXPRESSION));
         LoginForm.Progress before = entry.progress;
         LoginForm.Progress progress = driver.progress(entry.userId, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
@@ -189,7 +188,7 @@ public class LoginFill {
      * 표시는 최상위와 끼워진 화면을 함께 센다.
      */
     private boolean allowed(LoginEntry entry, LoginTab tab, LoginScreenDigest digest, Picks picks) {
-        if (!digest.https() || !LoginSites.belongs(digest.host(), entry.workingSite()) || sites.loginForUser(entry.userId).test(digest.url())
+        if (!digest.https() || !LoginSites.belongs(digest.host(), entry.workingSite()) || BrowserTabControl.nonPublicAddress(digest.url())
             || digest.newPassword() || !innerAllowed(entry, digest, picks)) {
             return false;
         }
@@ -210,7 +209,7 @@ public class LoginFill {
 
 
     /**
-     * 고른 칸이 모두 한 문서에 있고, 그 문서가 끼워진 화면이면 그 화면이 {@code https} 이고 줄의 등록 도메인 아래이며 로그인을 막는 사이트가 아닌가. 화면
+     * 고른 칸이 모두 한 문서에 있고, 그 문서가 끼워진 화면이면 그 화면이 {@code https} 이고 줄의 등록 도메인 아래이며 공개 웹 주소인가. 화면
      * 요약이 이미 최상위와 같은 등록 도메인이고 부모도 모두 같은 등록 도메인인 보이는 화면만 담았고, 여기서 칸이 든 화면을 다시 본다.
      */
     private boolean innerAllowed(LoginEntry entry, LoginScreenDigest digest, Picks picks) {
@@ -223,7 +222,7 @@ public class LoginFill {
             return true;
         }
         return digest.inner(frame).filter(inner -> inner.https() && LoginSites.belongs(inner.host(), entry.workingSite())
-            && !sites.loginForUser(entry.userId).test(inner.url())).isPresent();
+            && !BrowserTabControl.nonPublicAddress(inner.url())).isPresent();
     }
 
 
@@ -269,7 +268,7 @@ public class LoginFill {
         Map<Integer, LoginScreenDigest.Element> targets = new LinkedHashMap<>();
         LoginScreenDigest now;
         try {
-            now = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, sites.forUser(userId));
+            now = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress);
             LoginScreenDigest read = now;
             filled.forEach(element -> find(before, read, element.n()).ifPresent(found -> targets.put(found.n(), found)));
             if (picks.fields().containsKey("password")) {

@@ -26,7 +26,6 @@ const ROOT = join(import.meta.dirname, "../..");
 const EXCLUDED = new Set([
   // 브라우저가 제출과 확인을 사람에게 넘기는 호스트 목록이다.
   "backend/core/src/main/resources/browser/financial-domains.json",
-  "backend/core/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java",
   "backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
   "web/src/lib/service-marks.ts",
   "backend/core/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",

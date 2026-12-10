@@ -12,7 +12,6 @@ import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserScreens;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
@@ -102,8 +101,6 @@ class SavedLoginCookieClearTest {
     @Autowired
     BinaryCipher cipher;
     @Autowired
-    BrowserSiteBlocks sites;
-    @Autowired
     Clock clock;
     @Autowired
     PlatformTransactionManager transactions;
@@ -132,7 +129,7 @@ class SavedLoginCookieClearTest {
         doAnswer(call -> cdp(call.getArgument(0)).connect(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)))
             .when(connector).connect(any(), anyString(), any(), any());
         StaticListableBeanFactory services = new StaticListableBeanFactory();
-        saved = new SavedLogins(new SavedLoginProperties(true), cipher, rows, sites, clock, new TransactionTemplate(transactions),
+        saved = new SavedLogins(new SavedLoginProperties(true), cipher, rows, clock, new TransactionTemplate(transactions),
             workLogs, browsers, loginHold, new BrowserSiteCookies(connector, runtime), services.getBeanProvider(UserBrowserService.class));
         browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
             properties, clock, mock(BrowserScreens.class), humans, loginHold, saved);

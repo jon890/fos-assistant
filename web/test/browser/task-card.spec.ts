@@ -114,7 +114,8 @@ test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, �
   // 맡긴 일 카드 안의 넘기기도 원격 화면을 그 카드 안에서 펼친다(todo-screen design 「카드 자리의 원격 화면(PR2)」).
   await inline.getByRole("button", { name: "내 브라우저 열기" }).click();
   await expect(inline.getByTestId("handoff-screen")).toBeVisible();
-  await inline.getByTestId("handoff-screen").getByRole("button", { name: "닫기", exact: true }).click();
+  // 넘겨받은 화면에는 닫기 단추가 없다. Esc 가 화면만 접는다(handoff-screen 스펙 REQ5).
+  await page.keyboard.press("Escape");
   await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
   // 카드 안의 넘기기는 따로 세지 않는다. 맡긴 일 하나가 한 건이다(DECISION19).
   await expect(progressLine(page)).toHaveText("확인할 일 1건");

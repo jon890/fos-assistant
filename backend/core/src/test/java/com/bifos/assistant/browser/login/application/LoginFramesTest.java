@@ -191,12 +191,12 @@ class LoginFramesTest {
 
 
     @Test
-    @DisplayName("http 끼워진 화면과 그룹이 막은 사이트의 끼워진 화면은 읽지 않는다")
-    void skipsHttpAndBlockedFrames() {
+    @DisplayName("http 끼워진 화면과 건너뛸 주소로 받은 끼워진 화면은 읽지 않는다")
+    void skipsHttpAndSkippedFrames() {
         Screen screen = new Screen().frame("F1", null, TOP, true).frame("F2", "F1", "http://login.example.com/frame", true, input(0, "text", "아이디"))
-            .frame("F3", "F1", "https://blocked.example.com/frame", true, input(0, "text", "아이디"));
+            .frame("F3", "F1", "https://skipped.example.com/frame", true, input(0, "text", "아이디"));
 
-        LoginScreenDigest digest = LoginScreenScript.read(screen, LoginScreenScript.DIGEST, url -> url.contains("blocked."));
+        LoginScreenDigest digest = LoginScreenScript.read(screen, LoginScreenScript.DIGEST, url -> url.contains("skipped."));
 
         assertThat(digest.inner()).isEmpty();
         assertThat(screen.worlds).containsExactly("F1");

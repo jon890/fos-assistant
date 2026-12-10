@@ -216,6 +216,8 @@ paths:
                 schemas:
                   frame:
                     $ref: '#/components/schemas/BrowserScreenFrame'
+                  screen:
+                    $ref: '#/components/schemas/BrowserScreenView'
                   tabs:
                     $ref: '#/components/schemas/BrowserScreenTabs'
                   dialog:
@@ -516,8 +518,29 @@ components:
         height:
           type: integer
           format: int32
+    BrowserScreenView:
+      type: object
+      description: 지금 화면이다. 화면을 열 때와 지금 화면의 제목, 주소, 딸린 창 여부가 바뀔 때 온다. 웹은 이 사건으로 주소 칸과 제목을 그린다
+      required:
+      - title
+      - url
+      - attached
+      - site
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+        attached:
+          type: boolean
+          description: 지금 화면이 사이트가 띄운 딸린 창인가. 바탕 화면이면 false 다
+        site:
+          type: string
+          nullable: true
+          description: 지금 화면 주소의 등록 도메인(예 naver.com). tabs 사건의 같은 칸과 같은 값이다. 정하지 못하면 null
     BrowserScreenTabs:
       type: array
+      description: 옛 웹을 위한 탭 목록 사건이다. 새 웹은 screen 사건을 쓴다. 한 배포 동안 남기고 다음 브라우저 PR 이 지운다
       items:
         type: object
         required:

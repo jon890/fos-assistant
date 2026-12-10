@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
@@ -38,8 +37,7 @@ class LoginPagesTest {
     private final JudgeDoubles judge = new JudgeDoubles();
     private final LoginElements elements = mock(LoginElements.class);
     private final TestClock clock = new TestClock();
-    private final BrowserSiteBlocks sites = JudgeDoubles.openSites();
-    private final LoginPages pages = new LoginPages(mock(BrowserLoginDriver.class), elements, new LoginJudge(judge.port), clock, sites);
+    private final LoginPages pages = new LoginPages(mock(BrowserLoginDriver.class), elements, new LoginJudge(judge.port), clock);
 
 
     @Test
@@ -126,11 +124,10 @@ class LoginPagesTest {
 
 
     @Test
-    @DisplayName("그룹이 막은 사이트나 공개 웹이 아닌 화면은 판단에 보내지 않고 주소 없이 BLOCKED 다")
-    void blockedSiteNeverJudged() {
-        when(sites.forUser(USER)).thenReturn(url -> url.contains("blocked.example"));
+    @DisplayName("공개 웹이 아닌 화면은 판단에 보내지 않고 주소 없이 BLOCKED 다")
+    void nonPublicAddressNeverJudged() {
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://www.blocked.example/login", "로그인")));
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://office.internal/login", "로그인")));
         when(elements.digest(USER, "T2", List.of())).thenReturn(Optional.of(screen("http://127.0.0.1/login", "로그인")));
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
@@ -203,7 +200,7 @@ class LoginPagesTest {
                 Thread.currentThread().interrupt();
             }
             return Optional.of("{\"login\": true, \"stage\": \"credentials\"}");
-        }), clock, sites);
+        }), clock);
         when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://login.example.com/", "로그인")));
 
         var first = CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());

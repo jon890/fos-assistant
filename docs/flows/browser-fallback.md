@@ -84,7 +84,7 @@ flowchart TD
 
 ## 코드와 다른 기능 문서
 
-2026-12-07 대조에서 [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구) 끝의 "바뀔 예정" 단락은 공식 플러그인이 맡는 사이트로 보내는 일까지 아직 구현하지 않았다고 적었다. 코드(`BrowserOwnedSites`, `McpBrowserTabTools`)와 [대화로 하는 서비스 연결 README](../features/connectors/chat-service-connection/README.md) 는 브라우저 도구의 맡는 사이트 거절(열기, 읽기, 사진, 조작)이 구현됐다고 하므로 이 문서는 코드를 따랐다. 관리자 차단 목록을 없애는 일은 아직 구현 전이다.
+2026-12-07 대조에서 [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구) 끝의 "바뀔 예정" 단락은 공식 플러그인이 맡는 사이트로 보내는 일까지 아직 구현하지 않았다고 적었다. 코드(`BrowserOwnedSites`, `McpBrowserTabTools`)와 [대화로 하는 서비스 연결 README](../features/connectors/chat-service-connection/README.md) 는 브라우저 도구의 맡는 사이트 거절(열기, 읽기, 사진, 조작)이 구현됐다고 하므로 이 문서는 코드를 따랐다. 관리자 차단 목록은 그 뒤 없앴다.
 
 ## 브라우저를 두는 곳
 

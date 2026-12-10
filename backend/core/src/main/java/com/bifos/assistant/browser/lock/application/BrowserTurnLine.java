@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.lock.application;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -304,6 +305,29 @@ final class BrowserTurnLine {
             since = lastHumanInput;
         }
         return since.plus(limit).isAfter(now) ? null : seat.getKey();
+    }
+
+
+    /**
+     * 그 열쇠가 붙잡힌 자리 때문에 기다리는가. 줄을 바꾸지 않고 읽기만 한다. {@link #whileHuman} 과 {@link #peek} 이 {@code HELD} 로 답하는 조건과 같다.
+     *
+     * @param human 사람 차지 동안인가
+     */
+    Optional<BrowserHeldBy> heldBy(String key, boolean human) {
+        if (holds(key) || reserved.isEmpty() || reserved.containsKey(key) || gaveUp.contains(key)) {
+            return Optional.empty();
+        }
+        String owner = reserved.firstEntry().getKey();
+        if (human) {
+            return reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN)
+                ? Optional.of(new BrowserHeldBy(conversations.get(owner)))
+                : Optional.empty();
+        }
+        Long conversation = conversations.get(key);
+        boolean sameTurn = !parking.contains(owner) && !parking.contains(key) && conversation != null && conversation.equals(conversations.get(owner));
+        return holder == null && reserved.get(owner) == BrowserSeatCause.PENDING && !sameTurn
+            ? Optional.of(new BrowserHeldBy(conversations.get(owner)))
+            : Optional.empty();
     }
 
 

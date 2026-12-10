@@ -5,7 +5,7 @@
 **전체 대체** (2026-12-05). 현행 결정은 아래에서 확인한다.
 
 - [ADR-20261204 / no-side-panel](../ADR-20261204-no-side-panel.md) — 옆 패널을 없애고 카드는 대화 흐름에, 할 일과 끝난 일은 "할 일" 화면에 두는 것
-- [ADR-20261204 / handoff-in-card](../ADR-20261204-handoff-in-card.md) — 넘기기 원격 화면을 카드 자리에서 펼치는 것
+- [ADR-20261204 / handoff-in-card](ADR-20261204-handoff-in-card.md) — 넘기기 원격 화면을 카드 자리에서 펼치는 것
 
 - **Date**: 2026-12-04
 - **decision-type**: `architecture`

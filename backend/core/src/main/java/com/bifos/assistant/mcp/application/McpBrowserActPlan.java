@@ -37,11 +37,13 @@ final class McpBrowserActPlan {
     private static final Map<PageReadStatus, String> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, "브라우저가 꺼져 있다. 켜지 않았다.",
         PageReadStatus.UNKNOWN_TAB, "지금 그 화면에 접근할 수 없다. 다른 작업이 사용 중일 수 있다.",
-        PageReadStatus.BLOCKED_SITE, "관리자가 막은 사이트이거나 공개 웹 주소가 아니어서 읽지 않았다. 사용자가 직접 본다.",
+        PageReadStatus.NON_PUBLIC_ADDRESS, "공개 웹이 아닌 주소라 열지 않았어요.",
         PageReadStatus.PAGE_CHANGED, "읽는 사이 화면이 바뀌었다. 읽은 것을 버렸다.",
         PageReadStatus.PAGE_UNREACHABLE, "그 주소에 접속하지 못했다. 브라우저가 오류 화면을 띄웠다. 같은 주소를 되풀이해 열지 않는다.",
-        PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나, 관리자가 막은 사이트나 공개 웹 주소를 확인할 수 없는 화면이 끼워져 있어 사진을 찍지 않았다.",
+        PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나, 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다.",
         PageReadStatus.TOO_LARGE, "화면 사진이 너무 커서 버렸다. browser_page_read 로 글을 읽는다.");
+    /** 아무 주소도 열지 않은 화면의 주소 머리다. 브라우저가 처음 띄우는 빈 화면과 새 탭 화면이다. */
+    private static final List<String> BLANK_SCREENS = List.of("about:blank", "chrome://newtab", "chrome://new-tab-page");
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
     private static final Set<String> TEXT_INPUTS = Set.of("text", "search", "email", "tel", "url", "number");
     private static final Set<String> TEXT_KINDS = Set.of("textarea", "editor");
@@ -57,14 +59,28 @@ final class McpBrowserActPlan {
     }
 
 
-    /** 읽기 실패와 같은 까닭(꺼짐, 없는 탭, 막는 사이트 같은)의 도구 결과다. */
+    /** 읽기 실패와 같은 까닭(꺼짐, 없는 탭, 공개 웹이 아닌 주소 같은)의 도구 결과다. */
     static Map<String, Object> readFailure(PageReadStatus read) {
         String status = (read == PageReadStatus.UNKNOWN_TAB ? PageReadStatus.PAGE_CHANGED : read).name().toLowerCase(Locale.ROOT);
         return McpToolService.jsonFailure(Map.of("status", status, "message", READ_FAILURES.get(read)),
-            read == PageReadStatus.BLOCKED_SITE || read == PageReadStatus.PAGE_UNREACHABLE ? ToolFailureText.askUser(status)
+            read == PageReadStatus.NON_PUBLIC_ADDRESS || read == PageReadStatus.PAGE_UNREACHABLE ? ToolFailureText.askUser(status)
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
                     ? ToolFailureText.alternative(status, "사진을 다시 찍지 않고 browser_page_read 로 글을 읽는다")
                     : ToolFailureText.alternative(status, "browser_page_read 로 지금 화면을 다시 확인한다"));
+    }
+
+
+    /**
+     * 지금 화면이 아직 아무 주소도 열지 않은 빈 화면이면 그 결과다. 새로 켠 브라우저의 첫 화면이 이렇다. 공개 웹이 아닌 주소로 거절하면 모델이 주소를 받고도 열지 않고
+     * 멈추므로, 열기 도구로 주소를 열라고 안내한다(docs/features/browser/agent-browser/design.md 의 「빈 화면」).
+     */
+    static Optional<Map<String, Object>> blankScreen(String url) {
+        if (url != null && !url.isBlank() && BLANK_SCREENS.stream().noneMatch(url::startsWith)) {
+            return Optional.empty();
+        }
+        return Optional.of(McpToolService.jsonFailure(
+            Map.of("status", "no_page_open", "message", "아직 아무 주소도 열지 않은 빈 화면이다. 읽거나 조작할 것이 없다. 브라우저는 켜져 있고 고장이 아니다."),
+            ToolFailureText.alternative("no_page_open", "browser_page_open 으로 볼 주소를 연 뒤 browser_page_read 로 읽는다")));
     }
 
 

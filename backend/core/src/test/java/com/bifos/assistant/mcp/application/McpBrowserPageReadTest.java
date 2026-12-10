@@ -11,10 +11,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
-import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -43,6 +40,7 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -51,6 +49,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.Map;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,7 +81,7 @@ class McpBrowserPageReadTest {
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
     }
 
 
@@ -146,10 +146,7 @@ class McpBrowserPageReadTest {
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
         when(tabs.navigate(7L, "https://shop.example.com/", true)).thenReturn(Optional.of(new CdpTarget("N1", "", "https://shop.example.com/")));
-        // 그룹 설정을 읽지 못하면 모든 사이트를 막으므로 막는 사이트가 없는 대역을 쓴다
-        BrowserSiteBlocks open = mock(BrowserSiteBlocks.class);
-        when(open.forUser(7L)).thenReturn(url -> false);
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), open, sites, runFrames, null,
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null,
             new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null,
             mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
 
@@ -184,6 +181,46 @@ class McpBrowserPageReadTest {
 
         assertThat(sites.site(31L, "call_1")).isEmpty();
         verify(ownedSites).refuseRead(eq(caller), any(PageRead.class), anyMap());
+    }
+
+
+    @Test
+    @DisplayName("아직 아무 주소도 열지 않은 빈 화면을 읽으면 사용자에게 알리고 멈추라고 하지 않고 no_page_open 으로 주소를 열라고 안내한다")
+    void guidesToOpenOnBlankScreen() {
+        when(tabs.withScreenAccess(eq(7L), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        for (String blank : List.of("about:blank", "chrome://newtab/", "")) {
+            when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", blank)));
+
+            Map<String, Object> result = tools.read(caller);
+
+            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(text(result)).contains("no_page_open", ToolFailureText.NEXT_PREFIX + "browser_page_open").doesNotContain("non_public_address",
+                ToolFailureText.ASK_USER);
+        }
+        verify(tabs, never()).read(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("주소가 열린 지금 화면은 빈 화면 안내 없이 그대로 읽는다")
+    void readsOpenedCurrentScreen() {
+        when(tabs.withScreenAccess(eq(7L), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "은행", "https://bank.example.com/")));
+        when(tabs.read(7L, "A1", caller.browserTabScope())).thenReturn(new PageRead(PageReadStatus.OK, "bank.example.com", "은행", "안내", false, List.of(),
+            false, "S1"));
+
+        assertThat(text(tools.read(caller))).contains("\"status\":\"ok\"", "\"page_text\":\"안내\"");
+    }
+
+
+    @Test
+    @DisplayName("열기 도구 설명은 주소를 받으면 지금 화면을 읽기 전에 열라고 하고, 읽기 도구 설명은 먼저 열라고 가리킨다")
+    void describesOpenBeforeRead() {
+        Map<String, String> descriptions = McpBrowserTabDefinitions.all().stream()
+            .collect(Collectors.toMap(tool -> (String)tool.get("name"), tool -> (String)tool.get("description")));
+
+        assertThat(descriptions.get(McpBrowserTabDefinitions.OPEN)).contains("주소를 줬거나", "지금 화면을 먼저 읽지 않고", "browser_page_read", "열어 달라고 하지 않는다");
+        assertThat(descriptions.get(McpBrowserTabDefinitions.READ)).contains("먼저 browser_page_open", "no_page_open");
     }
 
 
@@ -233,10 +270,10 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("CDP 실패는 화면 글 없이 unavailable 로, 막는 사이트는 blocked_site 로 돌려준다")
+    @DisplayName("CDP 실패는 화면 글 없이 unavailable 로, 공개 웹이 아닌 주소는 non_public_address 로 돌려준다")
     void mapsFailures() {
         when(tabs.read(7L, "A1", caller.browserTabScope())).thenThrow(new IllegalStateException("page read failed"));
-        when(tabs.read(7L, "B1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.BLOCKED_SITE));
+        when(tabs.read(7L, "B1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
 
         Map<String, Object> failed = tools.read(caller, "A1");
         Map<String, Object> blocked = tools.read(caller, "B1");
@@ -244,7 +281,7 @@ class McpBrowserPageReadTest {
         assertThat(failed.get("isError")).isEqualTo(true);
         assertThat(text(failed)).contains("unavailable").doesNotContain("page read failed");
         assertThat(blocked.get("isError")).isEqualTo(true);
-        assertThat(text(blocked)).contains("blocked_site");
+        assertThat(text(blocked)).contains("non_public_address");
     }
 
 
@@ -296,7 +333,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("비밀 칸이나 끼워진 막는 사이트 때문에 찍지 않았으면 같은 사진을 다시 찍지 말고 글을 읽으라고 안내한다")
+    @DisplayName("비밀 칸이나 검사하지 못한 끼워진 화면 때문에 찍지 않았으면 같은 사진을 다시 찍지 말고 글을 읽으라고 안내한다")
     void secretVisibleSuggestsReadingText() {
         when(tabs.screenshot(7L, "A1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.SECRET_VISIBLE));
 

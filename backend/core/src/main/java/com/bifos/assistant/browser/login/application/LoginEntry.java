@@ -42,6 +42,13 @@ final class LoginEntry {
     byte[] username;
     byte[] password;
     /**
+     * "판단 전" 기본 칸 카드로 받아 아직 사이트에 넣지 않은 아이디와 비밀번호다(in-chat-login 설계 「PR10 저장한 로그인 먼저」). 아이디만 먼저 받는 화면의
+     * 다음 칸, 쿠키로 이미 로그인된 화면이나 원격 화면으로 마친 로그인의 저장에 쓴다. 간편 로그인으로 끝나면 쓰지 않는다. {@link #valuesAt} 부터 10분, 끝,
+     * 카드 닫힘 가운데 먼저 오는 때 지운다. 없으면 null 이다.
+     */
+    byte[] heldUsername;
+    byte[] heldPassword;
+    /**
      * 이 흐름의 탭에 넣은 저장 아이디다(다시 로그인, 다시 요청, 간편 로그인 계정 탭). 저장 후보가 아니라 판단 요약에서 가리는 데만 쓰고, 로그인 탭을 닫을
      * 때 지운다. 저장 비밀번호는 넣은 뒤 바로 지워 여기 두지 않는다(설계 「PR8 화면 요약」, 스펙 REQ7).
      */
@@ -66,6 +73,8 @@ final class LoginEntry {
     final AtomicReference<LoginCredentials> captured = new AtomicReference<>();
     /** 원격 화면으로 끝났는데 값을 받지 못해 카드가 다시 넣는 칸을 보이는 중이다. 받은 값은 사이트에 넣지 않고 저장으로 간다. */
     boolean reenter;
+    /** 카드가 넣을 칸을 찾지 못한 화면(보안 키패드처럼 글자를 직접 받지 않는 칸)에서 원격 화면을 열었다. 저장할 값이 처음부터 없어 다시 넣어 달라고 하지 않는다. */
+    boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
     /** 사람이 카드에서 마지막으로 보낸 요청의 때다. 로그인 탭과 잠금은 이때부터 10분 뒤 닫는다(설계 DECISION25). 점검이 잠금 없이 읽는다. */
@@ -260,6 +269,32 @@ final class LoginEntry {
     }
 
 
+    /** 판단 전 카드로 받아 쥔 아이디와 비밀번호를 0 으로 채워 지운다. */
+    void dropHeld() {
+        for (byte[] value : new byte[][] {heldUsername, heldPassword}) {
+            if (value != null) {
+                Arrays.fill(value, (byte)0);
+            }
+        }
+        heldUsername = null;
+        heldPassword = null;
+    }
+
+
+    /**
+     * 쥔 아이디와 비밀번호를 저장 후보가 빈 칸에만 옮긴다. 사이트에 넣지 않고 마친 로그인을 저장할 때 쓴다. 카드로 고쳐 실제로 제출한 값이 있으면 그 값이
+     * 먼저다.
+     */
+    void useHeld() {
+        if (heldUsername != null && (username == null || username.length == 0)) {
+            username = heldUsername.clone();
+        }
+        if (heldPassword != null && password == null) {
+            password = heldPassword.clone();
+        }
+    }
+
+
     /** 앞선 값을 지우고 새 값의 사본을 돌려준다. */
     static byte[] replace(byte[] old, byte[] value) {
         if (old != null) {
@@ -287,13 +322,15 @@ final class LoginEntry {
 
     void wipe() {
         Optional.ofNullable(captured.getAndSet(null)).ifPresent(LoginCredentials::wipe);
-        for (byte[] value : new byte[][] {username, password}) {
+        for (byte[] value : new byte[][] {username, password, heldUsername, heldPassword}) {
             if (value != null) {
                 Arrays.fill(value, (byte)0);
             }
         }
         username = null;
         password = null;
+        heldUsername = null;
+        heldPassword = null;
     }
 
 

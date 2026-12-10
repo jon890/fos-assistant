@@ -33,19 +33,19 @@ public class BrowserFrameController {
     private final BrowserRunFrames frames;
 
 
-    /** 카드가 보일 탭이다. 항목이 없으면 탭과 사이트가 비고 {@code live} 가 거짓이다. */
+    /** 카드가 보일 화면이다. 항목이 없으면 사이트가 비고 {@code live} 와 {@code changed} 가 거짓이다. */
     @GetMapping("/browser-card")
     public ResponseEntity<BrowserCardResponse> card(@PathVariable UUID conversationId, @PathVariable Long executionId) {
         CurrentUser user = currentUser.require();
         Long root = requireRoot(user, conversationId, executionId);
         BrowserCardResponse body = frames.card(user.id(), root)
-            .map(card -> new BrowserCardResponse(card.tabId(), card.site(), card.live()))
-            .orElse(new BrowserCardResponse(null, null, false));
+            .map(card -> new BrowserCardResponse(card.site(), card.live(), card.changed()))
+            .orElse(new BrowserCardResponse(null, false, false));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 
 
-    /** 그 탭의 보이는 영역이다. 항목이 없거나 브라우저가 꺼져 있으면 켜지 않고 204 다. */
+    /** 그 탭의 보이는 영역이다. 항목이 없거나 브라우저가 꺼져 있거나 화면이 다른 일에 넘어갔으면 켜지 않고 204 다. */
     @GetMapping("/browser-frame")
     public ResponseEntity<byte[]> frame(@PathVariable UUID conversationId, @PathVariable Long executionId) {
         CurrentUser user = currentUser.require();

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
@@ -77,7 +76,6 @@ class BrowserLoginDriverTest {
 
     private final FakeCdp cdp = new FakeCdp();
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
-    private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
     /** 제출하면 그 탭의 화면을 바꾸는 규칙이다. */
     private volatile UnaryOperator<Page> onSubmit = UnaryOperator.identity();
@@ -130,10 +128,8 @@ class BrowserLoginDriverTest {
     @BeforeEach
     void setUp() {
         BrowserTabControl tabs = runningTabs();
-        when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
-        when(sites.forUser(anyLong())).thenReturn(url -> false);
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, sites, new BrowserUsage(), agentTabs);
+        driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, new BrowserUsage(), agentTabs);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -197,7 +193,7 @@ class BrowserLoginDriverTest {
         assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
         SavedLogins saved = mock(SavedLogins.class);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved);
-        BrowserLogins logins = new BrowserLogins(driver, mock(LoginJudging.class), mock(LoginFill.class), mock(LoginSubmitWatch.class), saved,
+        BrowserLogins logins = new BrowserLogins(driver, mock(LoginJudging.class), mock(LoginFill.class), mock(LoginSubmitWatch.class),
             cards, BrowserLoginsTest.passthroughSteps(), clock);
         UUID key = UUID.randomUUID();
         logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", waiting.step(),
@@ -409,7 +405,7 @@ class BrowserLoginDriverTest {
         assertThat(driver.closeLeftLoginTabs(OWNER)).isZero();
 
         // 다시 뜬 Control Plane 은 잠금을 모른다
-        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), sites, new BrowserUsage(), agentTabs);
+        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), new BrowserUsage(), agentTabs);
         assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
         assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
@@ -429,7 +425,7 @@ class BrowserLoginDriverTest {
         LoginTab tab = open();
         List<String> got = new ArrayList<>();
 
-        Runnable stop = new LoginSubmitWatch(runningTabs(), cdp, sites).watch(OWNER, tab, values -> {
+        Runnable stop = new LoginSubmitWatch(runningTabs(), cdp).watch(OWNER, tab, values -> {
             got.add(new String(values.get("username").orElseThrow(), StandardCharsets.UTF_8) + "/"
                 + new String(values.get("password").orElseThrow(), StandardCharsets.UTF_8));
             values.wipe();
@@ -482,9 +478,9 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("http, 로그인을 막는 사이트, 브라우저 안 주소의 멈춘 탭이면 로그인 탭을 열지 않고 잠그지도 않는다")
+    @DisplayName("http 나 브라우저 안 주소의 멈춘 탭이면 로그인 탭을 열지 않고 잠그지도 않는다")
     void refusesToOpenUnsafeTabs() {
-        for (String url : List.of("http://nid.naver.com/login", "https://bank.example.com/login", "https://localhost/login")) {
+        for (String url : List.of("http://nid.naver.com/login", "https://localhost/login")) {
             cdp.pages.clear();
             stuck(url, "username", "password");
 
@@ -492,6 +488,22 @@ class BrowserLoginDriverTest {
             assertThat(loginHold.held(OWNER)).isFalse();
         }
         assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("합성 은행의 로그인 화면도 로그인 탭을 열고 카드로 받은 값을 넣어 제출한다")
+    void fillsSyntheticBankLogin() {
+        cdp.pages.clear();
+        stuck("https://login.bank.example/signin", "username", "password");
+        onSubmit = page -> page("https://www.bank.example/");
+
+        LoginTab tab = open();
+        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+        assertThat(tab.loginHost()).isEqualTo("login.bank.example");
+        assertThat(judged.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET);
     }
 
 
