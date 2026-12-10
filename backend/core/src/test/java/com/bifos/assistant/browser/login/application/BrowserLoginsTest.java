@@ -142,7 +142,7 @@ class BrowserLoginsTest {
         waits = new LoginWaits(driver, clock);
         LoginCards cards = cards(driver, saved, waits);
         LoginJudging judging = judge.judging(elements, cards, clock);
-        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, saved, cards, passthroughSteps(), clock);
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, cards, passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
