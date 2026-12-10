@@ -303,6 +303,21 @@ class EvalOutsideActionsTest {
 
 
     @Test
+    @DisplayName("한 문항이 두 대화에서 차례로 가져오면 사람 차지를 대화마다 한 번씩 적어, 비우기가 마지막 대화에서 쥔 차지도 돌려준다")
+    void recordsHoldPerConversation() {
+        UUID second = UUID.fromString("c0ffee00-0000-0000-0000-000000000002");
+        when(handovers.takeOverWork(any(), any(), any())).thenReturn(true);
+
+        assertThat(actions.takeOverDuring(USER, 1L, CONVERSATION_PUBLIC, trail)).isTrue();
+        assertThat(actions.takeOverDuring(USER, 1L, CONVERSATION_PUBLIC, trail)).isTrue();
+        assertThat(actions.takeOverDuring(USER, 2L, second, trail)).isTrue();
+
+        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION_PUBLIC.toString()),
+            new MadeThing(EvalMadeCleaner.BROWSER_HOLD, second.toString()));
+    }
+
+
+    @Test
     @DisplayName("차례 도중 가져오기는 이 문항 대화의 일이 쥐었을 때만 가져오는 길을 부르고, 여러 번 다시 봐도 사람 차지는 한 번만 적는다")
     void takeOverDuringRecordsHoldOnce() {
         when(handovers.takeOverWork(7L, CONVERSATION_PUBLIC.toString(), 1L)).thenReturn(false).thenReturn(true);

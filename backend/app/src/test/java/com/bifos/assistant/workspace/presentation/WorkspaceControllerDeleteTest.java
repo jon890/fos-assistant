@@ -22,8 +22,12 @@ import com.bifos.assistant.workspace.application.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceDeleter;
 import com.bifos.assistant.workspace.domain.WorkspaceDeletion;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
+import com.bifos.assistant.workspace.domain.WorkspacePath;
 import com.bifos.assistant.workspace.config.WorkspaceProperties;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +68,8 @@ class WorkspaceControllerDeleteTest {
 
     private final List<String> calls = new ArrayList<>();
     private RuntimeException helperFailure;
+    private PathChange beforeHelper = target -> {
+    };
 
 
     @BeforeEach
@@ -165,31 +171,49 @@ class WorkspaceControllerDeleteTest {
 
 
     @Test
-    @DisplayName("파일만 지우기는 파일이면 도우미에 항목 상한 0 으로 지우고, 없으면 도우미를 부르지 않고 끝난 것으로 답한다")
-    void deleteFileUsesZeroEntryLimit() throws Exception {
+    @DisplayName("파일만 지우기는 파일이면 도우미의 파일만 지우기를 불러 지우고, 없으면 도우미를 부르지 않고 끝난 것으로 답한다")
+    void deleteFileUsesFileOnlyHelper() throws Exception {
         Files.writeString(root.resolve("u301/a.txt"), "mine");
         WorkspaceService service = service(SOCKET);
 
         assertThat(service.deleteFile(MEMBER, "a.txt")).isTrue();
         assertThat(service.deleteFile(MEMBER, "missing.txt")).isTrue();
 
-        assertThat(calls).containsExactly("u301 a.txt 0");
+        assertThat(calls).containsExactly("u301 a.txt file-only");
+        assertThat(root.resolve("u301/a.txt")).doesNotExist();
     }
 
 
     @Test
-    @DisplayName("파일만 지우기는 그 이름이 폴더면 도우미를 부르지 않고 거짓이며, 확인 뒤 안에 항목이 있는 폴더로 바뀌어 도우미가 항목이 많다고 답해도 거짓이라 폴더가 남는다")
+    @DisplayName("파일만 지우기는 처음부터 폴더면 도우미를 부르지 않고 거짓이며, 확인 뒤 같은 이름이 빈 폴더나 내용 있는 폴더로 바뀌어도 도우미가 파일이 아니라고 답해 두 폴더가 남는다")
     void deleteFileKeepsDirectories() throws Exception {
         Files.createDirectory(root.resolve("u301/dir"));
-        Files.writeString(root.resolve("u301/swapped.txt"), "file at check time");
+        Files.writeString(root.resolve("u301/empty.txt"), "file at check time");
+        Files.writeString(root.resolve("u301/full.txt"), "file at check time");
         WorkspaceService service = service(SOCKET);
 
         assertThat(service.deleteFile(MEMBER, "dir")).isFalse();
         assertThat(calls).isEmpty();
 
-        helperFailure = new ApiException(ErrorCode.WORKSPACE_DELETE_TOO_MANY, "became a directory");
-        assertThat(service.deleteFile(MEMBER, "swapped.txt")).isFalse();
-        assertThat(calls).containsExactly("u301 swapped.txt 0");
+        beforeHelper = target -> {
+            Files.delete(target);
+            Files.createDirectory(target);
+            if (target.getFileName().toString().equals("full.txt")) {
+                Files.writeString(target.resolve("inner.txt"), "keep");
+            }
+        };
+        assertThat(service.deleteFile(MEMBER, "empty.txt")).isFalse();
+        assertThat(service.deleteFile(MEMBER, "full.txt")).isFalse();
+
+        assertThat(root.resolve("u301/empty.txt")).isDirectory();
+        assertThat(root.resolve("u301/full.txt/inner.txt")).hasContent("keep");
+    }
+
+
+    /** 도우미가 지우기 직전에 경로를 바꾼다. 확인과 지우기 사이의 경합을 만든다. */
+    private interface PathChange {
+
+        void change(Path target) throws IOException;
     }
 
 
@@ -202,12 +226,33 @@ class WorkspaceControllerDeleteTest {
 
 
     private WorkspaceService service(String socket) {
-        WorkspaceDeleter deleter = (owner, path, maxEntries) -> {
-            calls.add(owner + " " + path.value() + " " + maxEntries);
-            if (helperFailure != null) {
-                throw helperFailure;
+        WorkspaceDeleter deleter = new WorkspaceDeleter() {
+            @Override
+            public WorkspaceDeletion delete(String owner, WorkspacePath path, int maxEntries) {
+                calls.add(owner + " " + path.value() + " " + maxEntries);
+                if (helperFailure != null) {
+                    throw helperFailure;
+                }
+                return new WorkspaceDeletion(WorkspaceEntryKind.FILE, 1, 4);
             }
-            return new WorkspaceDeletion(WorkspaceEntryKind.FILE, 1, 4);
+
+
+            /** 도우미 계약대로 지울 때 종류를 다시 본다. 확인과 지우기 사이의 바뀜은 {@code beforeHelper} 가 만든다. */
+            @Override
+            public boolean deleteFile(String owner, WorkspacePath path) {
+                calls.add(owner + " " + path.value() + " file-only");
+                Path target = root.resolve(owner).resolve(path.value());
+                try {
+                    beforeHelper.change(target);
+                    if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                        return false;
+                    }
+                    Files.delete(target);
+                    return true;
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            }
         };
         WorkspaceService service = new WorkspaceService(
             LiveProperties.fixed(WorkspaceProperties.class, new WorkspaceProperties(root.toString(), socket)),

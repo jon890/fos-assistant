@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -28,6 +29,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.workspace.application.WorkspaceImportService;
 import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.domain.WorkspaceDeleter;
 import com.bifos.assistant.workspace.domain.WorkspaceCursor;
 import com.bifos.assistant.workspace.domain.WorkspaceEntry;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
@@ -321,9 +323,9 @@ class WorkspaceControllerTest {
             LiveProperties.fixed(WorkspaceProperties.class, new WorkspaceProperties(rootValue, "")),
             agentService,
             limiter,
-            (owner, path, maxEntries) -> {
-                throw new AssertionError("이 시험은 지우지 않는다");
-            });
+            mock(WorkspaceDeleter.class, call -> {
+                throw new AssertionError("이 테스트는 지우지 않는다");
+            }));
         return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, importer, new CurrentUserProvider()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("agent"))

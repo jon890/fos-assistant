@@ -13,4 +13,14 @@ public interface WorkspaceDeleter {
      * @param maxEntries 디렉터리 안의 항목이 이보다 많으면 아무것도 지우지 않는다
      */
     WorkspaceDeletion delete(String owner, WorkspacePath path, int maxEntries);
+
+
+    /**
+     * 일반 파일 하나만 지운다. 도우미가 지울 때 종류를 다시 보고 파일이 아니면 지우지 않는다(요청 version 2 의 {@code file_only}).
+     *
+     * @param owner 요청자로 만든 주인 키. 요청 값으로 정하지 않는다
+     * @param path 주인 디렉터리 자체가 아닌 경로
+     * @return 지웠으면 참. 그 경로가 일반 파일이 아니라 지우지 않았으면 거짓
+     */
+    boolean deleteFile(String owner, WorkspacePath path);
 }

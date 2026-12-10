@@ -112,7 +112,7 @@ public class EvalOutsideActions {
             case BROWSER_TAKEOVER -> {
                 requireBrowser();
                 // 사람 차지를 먼저 적는다. 적은 뒤 가져오기가 실패하면 비우기가 쥐지 않은 브라우저를 보고 그대로 둔다
-                trail.made(EvalMadeCleaner.BROWSER_HOLD, conversationPublicId.toString());
+                recordHold(conversationPublicId, trail);
                 trail.touchedBrowser();
                 handovers.takeOver(user.id(), conversationPublicId.toString());
                 yield null;
@@ -247,11 +247,17 @@ public class EvalOutsideActions {
      */
     public boolean takeOverDuring(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
         requireBrowser();
-        if (trail.holdOnce()) {
-            trail.made(EvalMadeCleaner.BROWSER_HOLD, conversationPublicId.toString());
-        }
+        recordHold(conversationPublicId, trail);
         trail.touchedBrowser();
         return handovers.takeOverWork(user.id(), conversationPublicId.toString(), conversationId);
+    }
+
+
+    /** 그 대화로 쥘 사람 차지를 대화마다 한 번 적는다. 비우기는 대화마다 그 대화에서 쥔 차지만 돌려준다. */
+    private static void recordHold(UUID conversationPublicId, EvalActionTrail trail) {
+        if (trail.holdOnce(conversationPublicId.toString())) {
+            trail.made(EvalMadeCleaner.BROWSER_HOLD, conversationPublicId.toString());
+        }
     }
 
 

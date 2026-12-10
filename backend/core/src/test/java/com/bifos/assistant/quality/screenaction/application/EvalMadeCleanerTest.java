@@ -131,6 +131,20 @@ class EvalMadeCleanerTest {
 
 
     @Test
+    @DisplayName("두 대화에서 차례로 가져온 문항을 비우면, 첫 대화의 차지는 이미 돌려줘 없고 두 번째 대화에서 쥔 마지막 차지를 돌려준다")
+    void givesBackLastConversationsHold() {
+        String second = "c0ffee00-0000-0000-0000-000000000002";
+        when(holds.held(7L)).thenReturn(true).thenReturn(true).thenReturn(false);
+        when(holds.heldFrom(7L)).thenReturn(Optional.of(second));
+
+        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION), new MadeThing(EvalMadeCleaner.BROWSER_HOLD, second)),
+            true)).isTrue();
+
+        verify(handovers, times(1)).giveBack(7L, null);
+    }
+
+
+    @Test
     @DisplayName("문항 대화의 넘기기 카드를 놓지 못했으면 사람 차지를 돌려주지 않고 다시 비울 것으로 남기며, 다른 종류는 그대로 되돌린다")
     void keepsHoldWhileCardsRemain() {
         when(holds.held(7L)).thenReturn(true);

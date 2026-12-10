@@ -89,6 +89,45 @@ class UnixSocketWorkspaceDeleterTest {
     }
 
 
+    @Test
+    @Timeout(10)
+    @DisplayName("파일만 지우기는 version 2 요청에 file_only 와 항목 상한 0 을 함께 보내, 칸을 모르는 옛 도우미도 안에 항목이 있는 폴더는 지우지 않게 하고, 성공 답이면 참이다")
+    void deleteFileSendsVersionTwoFileOnlyRequest() throws Exception {
+        Future<String> received = answerWith("{\"ok\":true,\"kind\":\"FILE\",\"entries\":1,\"bytes\":4}\n");
+
+        assertThat(deleter(Duration.ofSeconds(5)).deleteFile("u301", PATH)).isTrue();
+
+        JsonNode request = JsonMapper.builder().build().readTree(received.get());
+        assertThat(request.get("version").intValue()).isEqualTo(2);
+        assertThat(request.get("owner").asString()).isEqualTo("u301");
+        assertThat(request.get("path").asString()).isEqualTo("reports/a.csv");
+        assertThat(request.get("max_entries").intValue()).isZero();
+        assertThat(request.get("file_only").booleanValue()).isTrue();
+    }
+
+
+    @ParameterizedTest
+    @Timeout(10)
+    @ValueSource(strings = {"NOT_FILE", "TOO_MANY_ENTRIES"})
+    @DisplayName("파일만 지우기에 도우미가 파일이 아니라고(NOT_FILE) 답하거나, 칸을 모르는 옛 도우미가 폴더 안 항목이 많다고 답하면 지우지 않은 것으로 거짓이다")
+    void deleteFileReportsNotFile(String helperCode) {
+        answerWith("{\"ok\":false,\"code\":\"" + helperCode + "\"}\n");
+
+        assertThat(deleter(Duration.ofSeconds(5)).deleteFile("u301", PATH)).isFalse();
+    }
+
+
+    @Test
+    @Timeout(10)
+    @DisplayName("version 2 를 모르는 옛 도우미가 요청을 거절하면 지우기 실패로 올라가 아무것도 지운 것으로 보지 않는다")
+    void deleteFileFailsOnOldHelperRejection() {
+        answerWith("{\"ok\":false,\"code\":\"INVALID_REQUEST\"}\n");
+
+        assertThatThrownBy(() -> deleter(Duration.ofSeconds(5)).deleteFile("u301", PATH)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.WORKSPACE_DELETE_FAILED));
+    }
+
+
     @ParameterizedTest
     @Timeout(10)
     @CsvSource({

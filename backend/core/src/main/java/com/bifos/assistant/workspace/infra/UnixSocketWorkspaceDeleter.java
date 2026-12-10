@@ -61,16 +61,56 @@ public class UnixSocketWorkspaceDeleter implements WorkspaceDeleter {
 
     @Override
     public WorkspaceDeletion delete(String owner, WorkspacePath path, int maxEntries) {
+        try {
+            return parse(send(JSON.writeValueAsString(JSON.createObjectNode()
+                .put("version", 1)
+                .put("owner", owner)
+                .put("path", path.value())
+                .put("max_entries", maxEntries))));
+        } catch (NotFileException ex) {
+            // version 1 에는 없는 답이다
+            throw failed("workspace delete helper answered NOT_FILE for a version 1 request");
+        }
+    }
+
+
+    /**
+     * 요청 version 2 로 일반 파일만 지운다. 항목 상한 0 도 함께 보내, {@code file_only} 를 모르는 옛 도우미가 칸을 무시해도 안에 항목이 있는 폴더는 지우지 않는다.
+     * 옛 도우미가 version 2 를 거절하면 {@code WORKSPACE_DELETE_FAILED} 다.
+     */
+    @Override
+    public boolean deleteFile(String owner, WorkspacePath path) {
+        WorkspaceDeletion deleted;
+        try {
+            deleted = parse(send(JSON.writeValueAsString(JSON.createObjectNode()
+                .put("version", 2)
+                .put("owner", owner)
+                .put("path", path.value())
+                .put("max_entries", 0)
+                .put("file_only", true))));
+        } catch (NotFileException ex) {
+            return false;
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.WORKSPACE_DELETE_TOO_MANY) {
+                // file_only 를 모르는 옛 도우미가 항목 상한 0 으로 안에 항목이 있는 폴더를 남겼다
+                return false;
+            }
+            throw ex;
+        }
+        if (deleted.kind() != WorkspaceEntryKind.FILE) {
+            // file_only 를 모르는 도우미가 빈 폴더를 지웠다. 도우미를 version 2 로 올려야 한다
+            log.warn("workspace delete helper removed a non-file for a file-only request kind={}", deleted.kind());
+        }
+        return true;
+    }
+
+
+    private String send(String body) {
         WorkspaceProperties current = properties.current();
         if (!current.deletable()) {
             throw new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "workspace delete is not configured");
         }
-        String request = JSON.writeValueAsString(JSON.createObjectNode()
-            .put("version", 1)
-            .put("owner", owner)
-            .put("path", path.value())
-            .put("max_entries", maxEntries))
-            + "\n";
+        String request = body + "\n";
         String answer;
         try {
             answer = exchange(current.deleteSocket(), request.getBytes(StandardCharsets.UTF_8));
@@ -81,7 +121,7 @@ public class UnixSocketWorkspaceDeleter implements WorkspaceDeleter {
                 ex.getClass().getSimpleName());
             throw failed("workspace delete helper exchange failed");
         }
-        return parse(answer);
+        return answer;
     }
 
 
@@ -180,6 +220,7 @@ public class UnixSocketWorkspaceDeleter implements WorkspaceDeleter {
                     new ApiException(ErrorCode.WORKSPACE_ENTRY_NOT_FOUND, "workspace entry not found");
                 case "TOO_MANY_ENTRIES" ->
                     new ApiException(ErrorCode.WORKSPACE_DELETE_TOO_MANY, "workspace entry has too many entries");
+                case "NOT_FILE" -> new NotFileException();
                 default -> failed("workspace delete helper failed");
             };
         }
@@ -206,5 +247,17 @@ public class UnixSocketWorkspaceDeleter implements WorkspaceDeleter {
 
     private static ApiException failed(String message) {
         return new ApiException(ErrorCode.WORKSPACE_DELETE_FAILED, message);
+    }
+
+
+    /** 파일만 지우기 요청에 도우미가 그 경로가 일반 파일이 아니라고 답했다. {@link #deleteFile} 안에서만 쓰고 밖으로 나가지 않는다. */
+    private static final class NotFileException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+
+        NotFileException() {
+            super("workspace entry is not a regular file", null, false, false);
+        }
     }
 }

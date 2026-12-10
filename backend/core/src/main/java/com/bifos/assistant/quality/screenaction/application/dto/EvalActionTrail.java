@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.screenaction.application.dto;
 
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -27,7 +28,7 @@ public final class EvalActionTrail {
     private UUID finishedHandoff;
     private int afterActionFrom = -1;
     private boolean browserTouched;
-    private boolean holdRecorded;
+    private final Set<String> holdConversations = new HashSet<>();
     private int duringDone;
     private String duringFailure;
 
@@ -167,11 +168,11 @@ public final class EvalActionTrail {
     }
 
 
-    /** 처음 부를 때만 참이다. 차례 도중 가져오기가 여러 번 다시 봐도 사람 차지를 한 번만 적게 한다. */
-    public boolean holdOnce() {
-        boolean first = !holdRecorded;
-        holdRecorded = true;
-        return first;
+    /**
+     * 그 대화로 사람 차지를 처음 적을 때만 참이다. 차례 도중 가져오기가 여러 번 다시 봐도 대화마다 한 번만 적고, 문항이 새 대화에서 다시 가져오면 그 대화도 적는다.
+     */
+    public boolean holdOnce(String conversationPublicId) {
+        return holdConversations.add(conversationPublicId);
     }
 
 

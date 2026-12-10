@@ -149,8 +149,8 @@ public class WorkspaceService {
 
 
     /**
-     * 파일 하나만 지운다. 폴더면 지우지 않는다. 확인한 뒤 같은 이름이 폴더로 바뀌어도 도우미에 항목 상한 0 을 주므로 안에 항목이 있는 폴더는 지우지 않는다(빈 폴더는
-     * 지울 수 있다). 평가 문항의 준비와 비우기가 가져올 이름의 파일을 지울 때 쓴다.
+     * 일반 파일 하나만 지운다. 폴더면 지우지 않는다. 확인한 뒤 같은 이름이 폴더로 바뀌어도 도우미가 지울 때 종류를 다시 보고 파일이 아니면 지우지 않는다
+     * ({@link WorkspaceDeleter#deleteFile}). 평가 문항의 준비와 비우기가 가져올 이름의 파일을 지울 때 쓴다.
      *
      * @return 지웠거나 없으면 참. 그 경로가 파일이 아니면 거짓
      */
@@ -176,16 +176,15 @@ public class WorkspaceService {
             return false;
         }
         try {
-            WorkspaceDeletion deleted = deleter.delete(ownerKey(user), path, 0);
-            logDelete(user, path, deleted.kind().name(), String.valueOf(deleted.entries()), "OK");
-            return true;
+            boolean deleted = deleter.deleteFile(ownerKey(user), path);
+            logDelete(user, path, WorkspaceEntryKind.FILE.name(), deleted ? "1" : "0", deleted ? "OK" : "NOT_FILE");
+            return deleted;
         } catch (ApiException ex) {
             logDelete(user, path, WorkspaceEntryKind.FILE.name(), "-", ex.code().name());
-            return switch (ex.code()) {
-                case WORKSPACE_ENTRY_NOT_FOUND -> true;
-                case WORKSPACE_DELETE_TOO_MANY -> false;
-                default -> throw ex;
-            };
+            if (ex.code() == ErrorCode.WORKSPACE_ENTRY_NOT_FOUND) {
+                return true;
+            }
+            throw ex;
         }
     }
 

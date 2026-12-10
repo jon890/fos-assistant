@@ -48,19 +48,14 @@ public class BrowserHandovers {
 
     /**
      * 그 대화의 비서 일이 차례를 쥐었을 때만 사람이 브라우저를 가져온다. 같은 사용자의 다른 대화가 쥔 일은 멈추지 않는다. 평가 문항의 차례 도중 가져오기가 부른다
-     * (docs/features/admin/eval-screen-actions/design.md 의 「동작하는 때와 기다림」). 쥔 일을 먼저 맡아 둔 자리로 옮기므로, 사람 차지를 적기 전에 그 일이 다시
-     * 청해도 차례는 그 일에게만 돌아가고 다음 청하기가 {@code TAKEN} 으로 멈춘다.
+     * (docs/features/admin/eval-screen-actions/design.md 의 「동작하는 때와 기다림」). 확인, 사람 차지, 옮기기를 차례 줄의 잠금 하나 안에서 해, 확인한 뒤 그 일이
+     * 끝나 다른 대화가 차례를 받는 틈이 없다.
      *
      * @return 가져왔으면 참. 그 대화의 일이 쥐지 않았으면 아무것도 바꾸지 않고 거짓
+     * @throws com.bifos.assistant.shared.error.ApiException 사람 차지를 거절하면({@link BrowserHumanHold#takeOver}) 줄을 바꾸지 않고 그대로 올린다
      */
     public boolean takeOverWork(Long userId, String origin, Long conversationId) {
-        return userLocks.exclusive(userId, () -> {
-            if (!seats.takenOverIn(userId, conversationId)) {
-                return false;
-            }
-            holds.takeOver(userId, origin);
-            return true;
-        });
+        return userLocks.exclusive(userId, () -> seats.takenOverIn(userId, conversationId, () -> holds.takeOver(userId, origin)));
     }
 
 
