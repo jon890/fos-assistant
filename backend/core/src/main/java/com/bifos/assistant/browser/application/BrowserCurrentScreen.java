@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -97,19 +98,27 @@ public class BrowserCurrentScreen {
     }
 
 
-    /** 원격 화면이 쓸 지금 화면과 창 목록이다. 탭 목록 순서가 달라져도 이미 관찰한 창의 순서는 유지한다. */
+    /**
+     * 원격 화면이 쓸 지금 화면과 창 목록이다. 탭 목록 순서가 달라져도 이미 관찰한 창의 순서는 유지한다. 서비스가 이번에 답하지 못하면 마지막으로 답한 창 안에서만
+     * 고른다. 서비스가 문서 읽기로 바쁜 동안 그 임시 탭으로 화면이 옮겨 가지 않게 하려는 것이다. 한 번도 답한 적이 없으면 중계의 목록 그대로다.
+     */
     BrowserWindowSnapshot snapshot(Long browserId, URI cdp) {
         BrowserWindowSnapshot local = relaySnapshot(browserId, cdp);
-        Optional<BrowserScreenLink.Tabs> chosen = serviceTabs(browserId, cdp);
-        if (chosen.isEmpty() || chosen.get().currentTabId() == null) {
+        Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
+        Optional<BrowserScreenLink.Tabs> answered = serviceTabs(browserId, cdp).filter(tabs -> tabs.currentTabId() != null);
+        answered.ifPresent(tabs -> windows.served = new Served(tabs.tabs().stream().map(BrowserScreenLink.Tab::id).collect(Collectors.toSet()),
+            tabs.currentTabId()));
+        Served served = windows.served;
+        if (served == null) {
             return local;
         }
-        Set<String> live = new HashSet<>();
-        chosen.get().tabs().forEach(tab -> live.add(tab.id()));
-        List<CdpTarget> pages = local.pages().stream().filter(page -> live.contains(page.id())).toList();
-        return pages.stream().filter(page -> page.id().equals(chosen.get().currentTabId())).findFirst()
-            .map(current -> new BrowserWindowSnapshot(current, pages, attached(browserId, current.id())))
-            .orElse(local);
+        List<CdpTarget> pages = local.pages().stream().filter(page -> served.live().contains(page.id())).toList();
+        Optional<CdpTarget> current = pages.stream().filter(page -> page.id().equals(served.current())).findFirst();
+        if (current.isEmpty() && answered.isEmpty() && !pages.isEmpty()) {
+            // 마지막에 고른 창이 그 사이 닫혔다. 서비스가 알던 창 가운데 중계가 고른 창이나 가장 최근 창을 쓴다
+            current = Optional.of(pages.contains(local.current()) ? local.current() : pages.getLast());
+        }
+        return current.map(page -> new BrowserWindowSnapshot(page, pages, attached(browserId, page.id()))).orElse(local);
     }
 
 
@@ -248,6 +257,10 @@ public class BrowserCurrentScreen {
 
 
     /** 중계가 만든 창의 판정이다. */
+    /** 서비스가 마지막으로 답한 살아 있는 창과 지금 화면이다. */
+    private record Served(Set<String> live, String current) {
+    }
+
     private record Plugin(BooleanSupplier active, BooleanSupplier guarded) {
     }
 
@@ -258,6 +271,8 @@ public class BrowserCurrentScreen {
         private final Set<String> seen = new HashSet<>();
         /** 서비스를 부를 컨테이너 번호다. 브라우저가 꺼지면 이 객체와 함께 잊는다. */
         private volatile String containerId;
+        /** 서비스가 마지막으로 답한 창이다. 답한 적이 없으면 null 이다. */
+        private volatile Served served;
 
 
         /** 자식이 남아 있으면 이미 닫힌 부모의 플러그인 판정도 남긴다. */

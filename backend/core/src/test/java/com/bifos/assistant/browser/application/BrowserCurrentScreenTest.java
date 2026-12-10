@@ -131,6 +131,36 @@ class BrowserCurrentScreenTest {
 
 
     @Test
+    @DisplayName("서비스가 답하다가 답하지 못하는 동안 새로 생긴 임시 탭은 원격 화면의 지금 화면과 창 목록에 넣지 않는다")
+    void screenKeepsServedWindowsWhileServiceIsBusy() {
+        screens.snapshot(1L, CDP);
+        service.unreachable = true;
+        open.addFirst(new CdpTarget("temporary", "", "https://shop.example.com/item"));
+
+        var snapshot = screens.snapshot(1L, CDP);
+
+        assertThat(snapshot.current()).isEqualTo(BASE);
+        assertThat(snapshot.pages()).containsExactly(BASE);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 답하지 못하는 동안 마지막에 고른 창이 닫히면 서비스가 알던 창 가운데에서 지금 화면을 고른다")
+    void screenPicksAmongServedWindowsWhenChosenIsClosed() {
+        open.addFirst(POPUP);
+        screens.snapshot(1L, CDP);
+        service.unreachable = true;
+        open.remove(POPUP);
+        open.addFirst(new CdpTarget("temporary", "", "https://shop.example.com/item"));
+
+        var snapshot = screens.snapshot(1L, CDP);
+
+        assertThat(snapshot.current()).isEqualTo(BASE);
+        assertThat(snapshot.pages()).containsExactly(BASE);
+    }
+
+
+    @Test
     @DisplayName("원격 화면은 컨테이너 번호를 한 번만 읽고 브라우저가 꺼지면 다시 읽는다")
     void readsContainerOnce() {
         screens.snapshot(1L, CDP);
