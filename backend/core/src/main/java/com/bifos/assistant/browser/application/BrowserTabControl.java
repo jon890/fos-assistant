@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.dto.TabCloseResult;
 import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
@@ -14,6 +15,9 @@ import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
@@ -31,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -55,11 +58,7 @@ import tools.jackson.databind.JsonNode;
 public class BrowserTabControl {
 
     /** 연 탭을 따라 올라가는 깊이의 상한이다. */
-    private static final int MAX_LOGIN_OPENER_DEPTH = 5;
-    /** 사진의 JPEG 품질이다. 글자를 읽을 수 있고 크기가 작은 값이다. */
-    private static final int SCREENSHOT_QUALITY = 70;
-    /** 사진의 base64 글자 수 상한이다. 약 2MB 다. */
-    static final int MAX_SCREENSHOT_BASE64 = 2 * 1024 * 1024 * 4 / 3;
+    static final int MAX_LOGIN_OPENER_DEPTH = 5;
 
     private final UserBrowserRepository repository;
     private final UserBrowserService browsers;
@@ -74,21 +73,26 @@ public class BrowserTabControl {
     private final BrowserStartupCookies startupCookies;
     private final BrowserCurrentScreen screens;
     private final UserBrowserRevival revival;
+    private final BrowserScreenLink service;
 
 
     /** 렌더러가 죽은 창만 정리한다. 복구 실패가 원래 도구의 결과를 가리지 않는다. */
     public void crashed(Long userId, String target) {
         try {
-            running(userId).ifPresent(browser -> screens.crashed(browser.browser().id(), browser.cdp(), target));
+            running(userId).ifPresent(browser -> screens.crashed(browser, target));
         } catch (RuntimeException ex) {
             log.warn("browser crashed window cleanup failed kind={}", ex.getClass().getSimpleName());
         }
     }
 
 
-    /** 켜진 브라우저에서 모델 도구가 쓸 지금 화면이다. */
+    /**
+     * 켜진 브라우저에서 아직 CDP 로 하는 조작(누르기)이 쓸 지금 화면이다. 브라우저 서비스가 고른다.
+     *
+     * @throws IllegalStateException 서비스에 닿지 못했다
+     */
     public Optional<CdpTarget> current(Long userId) {
-        return running(userId).flatMap(browser -> screens.forTool(browser.browser().id(), browser.cdp()));
+        return running(userId).flatMap(screens::forTool);
     }
 
 
@@ -144,11 +148,14 @@ public class BrowserTabControl {
     private Optional<CdpTarget> navigateCurrent(Long userId, String url, boolean start) {
         requireWebAddress(url);
         requireNotHeld(userId);
-        Optional<BrowserEndpoint> ready = start ? Optional.of(revival.ensureUsable(userId, BrowserUse.AUTOMATION).endpoint())
-            : running(userId).map(browser -> new BrowserEndpoint(browser.browser().id(), browser.cdp()));
-        return ready.map(endpoint -> {
+        if (start) {
+            revival.ensureUsable(userId, BrowserUse.AUTOMATION);
+        }
+        return running(userId).map(browser -> {
+            BrowserEndpoint endpoint = new BrowserEndpoint(browser.browser().id(), browser.cdp());
             try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
-                CdpTarget current = screens.forTool(endpoint.browserId(), endpoint.cdp()).orElseThrow(() -> new IllegalStateException("page disappeared"));
+                // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 서비스가 빈 화면을 만든다
+                CdpTarget current = screens.ensure(browser);
                 try (CdpConnection connection = connector.connect(endpoint.cdp(), current.id(), event -> {
                 }, () -> {
                 })) {
@@ -195,107 +202,88 @@ public class BrowserTabControl {
 
 
     /**
-     * 그 탭의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않는다. 꺼진 브라우저는 켜지 않는다. 붙기 전에 탭이 목록에 있고 공개 웹
-     * 주소인지 보고, 식이 돈 페이지의 주소도 같은 판정으로 본다. 읽은 뒤 탭 주소가 그대로인지 다시 본다. 그 사이 다른
-     * 페이지로 갔으면 읽은 것을 버린다.
+     * 지금 화면의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않는다. 꺼진 브라우저는 켜지 않는다. 읽는 일은 브라우저 서비스가 하고 호출은 한 번이다
+     * (docs/features/browser/browser-service/design.md 의 「2단계 읽는 동작」). 사람이 쥐었는지와 지킬 창은 부르기 전에 보고, 돌아온 탭 번호와 주소를 다시 판정한다.
      *
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
-     * @throws IllegalStateException CDP 에 닿지 못했거나 읽기 식이 실패했다
+     * @param scope 그 범위에 구매를 이어 가도록 넘긴 탭은 읽을 수 있다
+     * @param ownedSites 플러그인이 맡는 사이트. 지금 화면이 여기 걸리면 {@link ScreenRead#connectorId()} 에 그 플러그인을 담아 돌려준다
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 읽는 사이 가져갔을 때도 결과를 버리고 던진다
+     * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 원인이 {@code CRASHED} 인 {@link CdpFailure} 다
      */
-    public PageRead read(Long userId, String tabId) {
-        return read(userId, tabId, null);
-    }
-
-
-    /** 탭을 그대로 읽되, 그 범위에 구매를 이어 가도록 넘긴 탭도 읽을 수 있다. */
-    public PageRead read(Long userId, String tabId, BrowserTabScope scope) {
-        return onPage(userId, tabId, scope, BrowserTabControl::readOn);
+    public ScreenRead read(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+        return onScreen(userId, scope, ownedSites, false);
     }
 
 
     /**
-     * 그 탭의 보이는 영역을 JPEG 로 찍는다. 읽기({@link #read})와 같은 판정을 거친다. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 검사하지 못한 화면이
-     * 끼워져 있으면 찍지 않는다(「PR4 화면 사진」). 찍은 뒤 탭 주소가 바뀌었으면 사진을 버린다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
-     *
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
-     * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
+     * 지금 화면의 보이는 영역을 JPEG 로 찍는다. 읽기({@link #read})와 같은 판정을 거친다. 비밀 칸에 값이 있거나 검사하지 못한 화면이 끼워져 있으면 서비스가 찍지
+     * 않는다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
      */
-    public PageRead screenshot(Long userId, String tabId) {
-        return screenshot(userId, tabId, null);
+    public ScreenRead screenshot(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+        return onScreen(userId, scope, ownedSites, true);
     }
 
 
-    /** 읽기와 같이, 그 범위에 구매를 이어 가도록 넘긴 탭도 찍을 수 있다. */
-    public PageRead screenshot(Long userId, String tabId, BrowserTabScope scope) {
-        return onPage(userId, tabId, scope, (connection, context, url, readable) -> {
-            PageRead read = readOn(connection, context, url, readable);
-            if (read.status() != PageReadStatus.OK) {
-                return read;
-            }
-            if (read.shotUnsafe() || !BrowserWebAddress.framesReadable(connection.send("Page.getFrameTree", Map.of()).join().path("frameTree"), readable)) {
-                return PageRead.failed(PageReadStatus.SECRET_VISIBLE);
-            }
-            String data = connection.send("Page.captureScreenshot", Map.of("format", "jpeg", "quality", SCREENSHOT_QUALITY))
-                .join().path("data").asString("");
-            if (data.isEmpty()) {
-                throw new IllegalStateException("screenshot missing");
-            }
-            // 찍는 사이 다른 문서로 옮겨 갔으면 읽은 문서와 다른 화면이라 버린다. 주소를 확인하지 못해도 버린다
-            String after = WebHosts.host(evaluate(connection, context, "location.href").path("result").path("value").asString(""));
-            if (!after.equals(read.site())) {
-                return PageRead.failed(PageReadStatus.PAGE_CHANGED);
-            }
-            return data.length() > MAX_SCREENSHOT_BASE64 ? PageRead.failed(PageReadStatus.TOO_LARGE) : PageRead.image(read.site(), data);
-        });
-    }
-
-
-    /** 붙은 탭에서 하는 읽기 한 번이다. */
-    @FunctionalInterface
-    private interface PageWork {
-        PageRead run(CdpConnection connection, long context, String url, Predicate<String> readable);
-    }
-
-
-    /** 읽기와 사진이 함께 쓰는 판정과 연결이다. 붙기 전과 뒤에 탭이 읽어도 되는 탭인지 보고, 뒤에 주소가 바뀌었으면 결과를 버린다. */
-    private PageRead onPage(Long userId, String tabId, BrowserTabScope scope, PageWork work) {
+    private ScreenRead onScreen(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites, boolean photo) {
         requireNotHeld(userId);
         Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
-            return PageRead.failed(PageReadStatus.BROWSER_STOPPED);
+            return ScreenRead.failed(PageReadStatus.BROWSER_STOPPED);
         }
-        URI cdp = running.get().cdp();
-        Predicate<String> readable = url -> !nonPublicAddress(url);
-        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
-            List<CdpTarget> pages = targets.list(cdp);
-            Set<String> busy = busyTabs(userId, running.get(), pages);
-            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tabId) && !busy.contains(each.id())).findFirst();
-            if (page.isEmpty()) {
-                return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
-            }
-            BrowserTabProtection protection = protection(userId, running.get(), tabId, scope);
-            if (protection == BrowserTabProtection.KEPT) {
-                return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
-            }
-            if (!readable.test(page.get().url())) {
-                return PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS);
-            }
-            PageRead read;
-            try (CdpConnection connection = connector.connect(cdp, tabId, event -> {
-            }, () -> {
-            })) {
-                read = work.run(connection, isolatedContext(connection), page.get().url(), readable);
-            } catch (CompletionException ex) {
-                throw new IllegalStateException("page read failed", ex);
-            }
-            String before = urlHash(page.get().url());
-            boolean same = targets.list(cdp).stream().anyMatch(each -> each.id().equals(tabId) && urlHash(each.url()).equals(before));
-            if (protection == BrowserTabProtection.PURCHASE && protection(userId, running.get(), tabId, scope) != BrowserTabProtection.PURCHASE) {
-                return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
-            }
-            browsers.touch(userId);
-            return same || read.status() != PageReadStatus.OK ? read : PageRead.failed(PageReadStatus.PAGE_CHANGED);
+        RunningBrowser browser = running.get();
+        Optional<BrowserScreenLink.Rules> rules = rules(userId, browser, scope, ownedSites);
+        if (rules.isEmpty()) {
+            // 지킬 창을 알 수 없으면 서비스에 보내지 않고 막는다
+            return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
         }
+        BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+        BrowserScreenLink.Reply<BrowserScreenLink.Screen> reply;
+        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+            reply = photo ? service.screenshot(target, rules.get()) : service.read(target, rules.get());
+        }
+        // 읽는 사이 사람이 가져갔으면 그 화면의 글과 사진을 비서에게 주지 않는다
+        requireNotHeld(userId);
+        return switch (reply) {
+            case BrowserScreenLink.Unreachable<BrowserScreenLink.Screen> unreachable -> throw new IllegalStateException("browser service unreachable");
+            case BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused -> BrowserScreenReplies.refused(refused);
+            case BrowserScreenLink.Done<BrowserScreenLink.Screen> done -> accepted(userId, browser, scope, ownedSites, done.value());
+        };
+    }
+
+
+    /** 서비스가 성공으로 답한 화면을 최신 판정으로 다시 보고 도구 결과로 옮긴다. 달라졌으면 내용을 버린다. */
+    private ScreenRead accepted(Long userId, RunningBrowser browser, BrowserTabScope scope, List<OwnedSite> ownedSites, BrowserScreenLink.Screen screen) {
+        // 읽는 사이 지킬 창이 됐거나 중계나 로그인이 쥐었으면 버린다
+        Optional<BrowserScreenLink.Rules> latest = rules(userId, browser, scope, ownedSites);
+        if (latest.isEmpty() || BrowserScreenReplies.inUse(latest.get(), screen)) {
+            return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
+        }
+        PageRead read = BrowserScreenReplies.page(screen);
+        browsers.touch(userId);
+        return new ScreenRead(screen.tabId(), read, null);
+    }
+
+
+    /**
+     * 읽기와 사진에 붙일 판정 목록이다. 지킬 창은 이번 켜기 이후의 넘기기와 사람 기다림, 로그인이 지키는 탭이다. 지킬 창을 읽지 못하면 빈 값이고 부르는 쪽은 서비스에
+     * 보내지 않는다.
+     */
+    private Optional<BrowserScreenLink.Rules> rules(Long userId, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+        if (running.browser().screenSince() == null) {
+            return Optional.empty();
+        }
+        Set<String> excluded;
+        try {
+            excluded = new HashSet<>(keptTabs.keptTabs(userId, running.browser().screenSince(), scope));
+        } catch (RuntimeException ex) {
+            log.warn("browser kept tab list failed kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+        Set<String> guarded = loginHold.guarded(userId);
+        excluded.addAll(guarded);
+        Long browserId = running.browser().id();
+        return Optional.of(new BrowserScreenLink.Rules(List.copyOf(ownedSites), screens.pluginTabs(browserId), Set.copyOf(excluded),
+            agentTabs.direct(browserId), loginHold.held(userId) ? Set.copyOf(guarded) : Set.of()));
     }
 
 

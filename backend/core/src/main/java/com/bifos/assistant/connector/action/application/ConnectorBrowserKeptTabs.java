@@ -5,9 +5,11 @@ import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.action.infra.ConnectorTabProtectionRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
 
-    private final ConnectorActionRepository actions;
+    private final ConnectorTabProtectionRepository actions;
     private final Clock clock;
 
 
@@ -38,5 +40,16 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
             case 1 -> BrowserTabProtection.PURCHASE;
             default -> BrowserTabProtection.KEPT;
         };
+    }
+
+
+    @Override
+    public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
+        Long conversationId = scope == null ? null : scope.conversationId();
+        Long subtaskId = scope == null ? null : scope.subtaskId();
+        return actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId).stream()
+            .filter(row -> ((Number)row[1]).intValue() != 1)
+            .map(row -> (String)row[0])
+            .collect(Collectors.toSet());
     }
 }

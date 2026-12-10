@@ -96,6 +96,21 @@ public class BrowserAgentTabs {
     }
 
 
+    /** 중계 연결이 붙었거나 중계가 막 만든 탭이다. 그 탭이 연 탭은 넣지 않는다. 브라우저 서비스가 연 창 관계로 자손을 찾는다. */
+    public Set<String> direct(Long browserId) {
+        Tabs tabs = browsers.get(browserId);
+        if (tabs == null) {
+            return Set.of();
+        }
+        synchronized (tabs) {
+            Instant now = clock.instant();
+            Set<String> ids = new HashSet<>(tabs.connections.keySet());
+            tabs.created.keySet().stream().filter(id -> tabs.direct(id, now)).forEach(ids::add);
+            return Set.copyOf(ids);
+        }
+    }
+
+
     /**
      * 지금 탭들 가운데 에이전트가 쥔 탭이다. 처음 보는 탭이 있고 쥔 탭이 하나라도 있으면 연 탭을 한 번 읽는다. 읽지 못하면 그 탭들의 연
      * 탭을 모르는 것으로 둔다.
