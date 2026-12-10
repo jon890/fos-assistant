@@ -15,3 +15,10 @@ covers: `docs/features/agent/task-catalog/spec.md`, `docs/features/agent/task-ca
 - 탭 화면: `web/src/components/use-cases/catalog-sections.tsx`, `web/src/components/use-cases/catalog-detail.tsx`, 상태는 `web/src/components/use-cases/use-task-catalog.ts`
 
 템플릿 화면의 지금 동작은 [기본 대화 하나와 아래 탭 바](../../chat/single-chat-ui/README.md) 의 "맡길 일 탭" 이, 하다 만 일의 원본은 [작업 트리](../work-tree/README.md) 와 [어제 멈춘 일 짚기](../../proactive/resume-yesterday/README.md) 가, 시작 뒤의 계획 카드는 [계획 미리보기](../plan-preview/README.md) 가 갖는다.
+
+## 배포 뒤 확인
+
+04:00 비서 제안 실행은 품질 묶음으로 돌릴 수 없어(설계의 "검증 전략") 운영 실행 기록으로 확인했다. 남은 운영 확인은 없다.
+
+- 2026-12-10 04:00 비서 제안 실행이 62초, 도구 호출 19회로 성공했다. 2026-12-09 에는 242초에 실행 시간 제한(4분)으로 멈췄고, 그 문제가 다시 생기지 않았다.
+- 연결한 서비스가 하나도 없는 사용자의 비서 제안이 판정 hook 이 없다는 까닭으로 막히지 않고 열려 10초에 성공했다. Hermes 가 연결 없는 profile 의 `policy_hook` 을 거짓으로 답하던 문제를 2026-12-09 에 고친 뒤의 결과다.

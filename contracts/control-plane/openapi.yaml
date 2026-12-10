@@ -449,6 +449,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}'
   /api/v1/admin/quality/evaluation-user:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evaluation-user'
+  /api/v1/admin/quality/executions/{executionId}/response-time:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1executions~1{executionId}~1response-time'
   /api/v1/admin/quality/executions/{executionId}/tree:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1executions~1{executionId}~1tree'
   /api/v1/admin/quality/scenario-runs:
@@ -505,6 +507,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1accept'
   /api/v1/admin/task-knowledge/proposals/{id}/reject:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1reject'
+  /api/v1/admin/usage/executions/{executionId}/response-time:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1usage~1executions~1{executionId}~1response-time'
   /api/v1/admin/usage/latency:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1usage~1latency'
   /api/v1/admin/usage/response-times:

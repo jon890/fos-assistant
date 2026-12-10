@@ -107,6 +107,15 @@ export function prepareEvaluationUser(
   });
 }
 
+/** 평가 전용 사용자의 실행 하나에서 준비 시간 칸과 모델 왕복을 읽는다. */
+export function fetchQualityExecutionResponseTime(
+  executionId: number,
+): Promise<Response> {
+  return fetch(`/api/admin/quality/executions/${executionId}/response-time`, {
+    cache: "no-store",
+  });
+}
+
 /** 평가 전용 사용자의 실행 트리다. 다른 사용자의 실행이면 404 다. */
 export function fetchQualityExecutionTree(
   executionId: number,
