@@ -4,7 +4,7 @@ import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
-import { STEP_MARGIN_MS, STEP_TIMEOUT_MS, parseAct, playwrightDriver, runAct } from "./acts.ts";
+import { STEP_MARGIN_MS, STEP_TIMEOUT_MS, parseAct, playwrightDriver, runAct, untilExpired } from "./acts.ts";
 
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -167,7 +167,7 @@ export class ScreenService {
           try {
             signal.throwIfAborted();
             const actId = body.actId as string;
-            const running = runAct(playwrightDriver(selected.page, session, selected.engine), act, siteRules, () => this.taken(actId), remaining);
+            const running = runAct(untilExpired(playwrightDriver(selected.page, session, selected.engine), () => signal.aborted), act, siteRules, () => this.taken(actId), remaining);
             void running.catch(() => {});
             return { tabId: id, ...await Promise.race([running, expired.promise]) };
           } catch (error) {

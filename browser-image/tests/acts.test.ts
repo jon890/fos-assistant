@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { type ActDriver, type ActRequest, parseAct, runAct } from "../service/acts.ts";
+import { type ActDriver, type ActRequest, parseAct, runAct, untilExpired } from "../service/acts.ts";
 import { elementSelector, selectorEngine } from "../service/page-read.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
@@ -218,6 +218,21 @@ test("멈춤을 받으면 남은 단계를 하지 않고, 동작이 실패하거
   const late = fakeScreen(elements);
   const short = await run(late.driver, request(steps), () => false, () => 100);
   assert.deepEqual([short.done, short.stopped, short.steps.length, late.calls], [0, "failed", 0, []]);
+});
+
+test("초점 옮기기가 마감 뒤에 끝나면 글자를 넣지 않고 남은 단계도 하지 않는다", async () => {
+  const screen = fakeScreen([{ ref: "e1", kind: "input", label: "이름" }, { ref: "e2", kind: "button", label: "저장" }]);
+  let expired = false;
+  const late = Promise.withResolvers<void>();
+  // 초점 옮기기가 늦게 끝나는 화면이다. 그 사이 마감이 지난다
+  const slow: ActDriver = { ...screen.driver, focus: async command => { await late.promise; return screen.driver.focus(command, 0); } };
+  const running = run(untilExpired(slow, () => expired), request([
+    { action: "type", target: target("e1", "input", "이름"), text: "probe-private-text" }, { action: "click", target: target("e2", "button", "저장") }]));
+  await new Promise(resolve => setImmediate(resolve));
+  expired = true;
+  late.resolve();
+  const result = await running;
+  assert.deepEqual([result.done, result.stopped, screen.calls], [0, "failed", ["focus e1"]]);
 });
 
 test("조작 요청은 정한 모양만 받는다", () => {

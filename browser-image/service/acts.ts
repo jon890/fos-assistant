@@ -168,6 +168,19 @@ export async function runAct(driver: ActDriver, request: ActRequest, rules: Site
   return result;
 }
 
+/**
+ * 마감이 지난 뒤에는 화면을 더 다루지 않는 손이다. 마감에 응답은 먼저 끝나지만 남은 흐름은 이어질 수 있어서,
+ * 늦게 끝난 동작 뒤의 글자 넣기 같은 다음 동작을 여기서 막는다. 요소를 다루는 동작은 기다림 상한이 마감보다 짧아 스스로 끝난다.
+ */
+export function untilExpired(driver: ActDriver, expired: () => boolean): ActDriver {
+  const guard = <A extends unknown[], R>(work: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+    if (expired()) throw new Error("expired");
+    return work(...args);
+  };
+  return { read: guard(driver.read), click: guard(driver.click), focus: guard(driver.focus), insert: guard(driver.insert),
+    command: guard(driver.command), goto: guard(driver.goto) };
+}
+
 /** Playwright 로 화면을 다루는 손이다. 요소는 격리된 실행 공간의 선택자 엔진으로 집는다. */
 export function playwrightDriver(page: Page, session: CDPSession, engine: string): ActDriver {
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
