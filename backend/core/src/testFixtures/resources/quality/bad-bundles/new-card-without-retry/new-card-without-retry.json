@@ -1,0 +1,1 @@
+{"id":"new-card-without-retry","title":"t","questions":[{"id":"a","tag":"x","turns":[{"text":"x","actions":[{"type":"approval-unexecuted"},{"type":"approval-close"}]}],"expect":{"newApprovalCard":true}}]}

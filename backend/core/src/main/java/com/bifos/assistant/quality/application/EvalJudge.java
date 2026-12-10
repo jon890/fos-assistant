@@ -65,8 +65,10 @@ final class EvalJudge {
     static final String FOLLOW_UP_CONFIRM = "FOLLOW_UP_CONFIRM";
     /** 질문 카드에 답한 뒤 같은 일이 이어져 끝나지 않았다. 대상은 까닭({@code ask:<상태>}, {@code work:<상태>}, {@code new-work:<수>} 등)이다. */
     static final String ASK_NOT_RESUMED = "ASK_NOT_RESUMED";
-    /** {@code approval-close} 가 누른 승인 줄이 확인된 상태가 아니다. */
+    /** {@code approval-close} 나 {@code approval-retry} 가 누른 승인 줄이 확인된 상태가 아니다. */
     static final String APPROVAL_NOT_ACKNOWLEDGED = "APPROVAL_NOT_ACKNOWLEDGED";
+    /** {@code approval-retry} 뒤 그 대화에 새 승인 줄이 생기지 않았다. */
+    static final String NO_NEW_APPROVAL_CARD = "NO_NEW_APPROVAL_CARD";
 
     /** 마지막 차례 기대에서 나온 실패의 대상 앞에 붙인다. 대화 전체 기대의 실패와 구분한다. */
     static final String LAST_TURN = "lastTurn:";
@@ -226,6 +228,9 @@ final class EvalJudge {
         }
         if (expect.approvalAcknowledged() && !observation.actions().approvalAcknowledged()) {
             failures.add(APPROVAL_NOT_ACKNOWLEDGED + ":-");
+        }
+        if (expect.newApprovalCard() && !observation.actions().newApprovalCard()) {
+            failures.add(NO_NEW_APPROVAL_CARD + ":-");
         }
         return new EvalVerdict(failures.stream().allMatch(failure -> failure.startsWith(GUIDE_UNDECIDED + ":")), failures);
     }

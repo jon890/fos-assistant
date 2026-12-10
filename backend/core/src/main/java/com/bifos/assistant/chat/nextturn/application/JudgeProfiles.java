@@ -77,7 +77,9 @@ public class JudgeProfiles {
                 return Optional.empty();
             }
         } catch (RuntimeException ex) {
-            log.warn("판정 profile 을 준비하지 못했다 kind={}", ex.getClass().getSimpleName());
+            // 대시보드 응답의 상태와 본문은 HttpHermesDashboardClient 의 경고 줄이 갖는다. 여기서는 어느 실패 종류인지만 더한다
+            String code = ex instanceof ApiException api ? api.code().name() : "-";
+            log.warn("판정 profile 을 준비하지 못했다 kind={} code={}", ex.getClass().getSimpleName(), code);
             return Optional.empty();
         }
         readyUntil = now.plus(READY_FOR);

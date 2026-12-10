@@ -320,18 +320,18 @@ class EvalJudgeTest {
 
 
     @Test
-    @DisplayName("동작 결과 판정은 누른 확인 카드의 상태, 답한 질문 카드의 같은 일 이어짐, 닫은 승인의 확인을 보고 다르면 기대와 실제를 적는다")
+    @DisplayName("동작 결과 판정은 누른 확인 카드의 상태, 답한 질문 카드의 같은 일 이어짐, 닫은 승인의 확인, 다시 시도 뒤 새 승인 카드를 보고 다르면 기대와 실제를 적는다")
     void judgesActionResults() {
-        EvalExpect expect = actionExpect("DONE", true, true);
+        EvalExpect expect = actionExpect("DONE", true, true, true);
         EvalObservation observed = new EvalObservation("끝냈어요", Set.of(), List.of(), null);
 
-        assertThat(EvalJudge.judge(expect, observed.withActions(new EvalActionObservation("DONE", null, true))).passed()).isTrue();
-        assertThat(EvalJudge.judge(expect, observed.withActions(new EvalActionObservation("KEPT", "new-work:1", false))).failures())
-            .containsExactly("FOLLOW_UP_CONFIRM:DONE/KEPT", "ASK_NOT_RESUMED:new-work:1", "APPROVAL_NOT_ACKNOWLEDGED:-");
+        assertThat(EvalJudge.judge(expect, observed.withActions(new EvalActionObservation("DONE", null, true, true))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.withActions(new EvalActionObservation("KEPT", "new-work:1", false, false))).failures())
+            .containsExactly("FOLLOW_UP_CONFIRM:DONE/KEPT", "ASK_NOT_RESUMED:new-work:1", "APPROVAL_NOT_ACKNOWLEDGED:-", "NO_NEW_APPROVAL_CARD:-");
         // 동작 결과를 모으지 않은 관찰은 기대가 있으면 미달이다
         assertThat(EvalJudge.judge(expect, observed).failures())
-            .containsExactly("FOLLOW_UP_CONFIRM:DONE/null", "ASK_NOT_RESUMED:not-observed", "APPROVAL_NOT_ACKNOWLEDGED:-");
-        assertThat(EvalJudge.judge(actionExpect(null, false, false), observed).passed()).isTrue();
+            .containsExactly("FOLLOW_UP_CONFIRM:DONE/null", "ASK_NOT_RESUMED:not-observed", "APPROVAL_NOT_ACKNOWLEDGED:-", "NO_NEW_APPROVAL_CARD:-");
+        assertThat(EvalJudge.judge(actionExpect(null, false, false, false), observed).passed()).isTrue();
     }
 
 
@@ -351,9 +351,9 @@ class EvalJudgeTest {
     }
 
 
-    private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged) {
+    private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged, boolean newApprovalCard) {
         return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
-            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged);
+            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard);
     }
 
 

@@ -32,6 +32,7 @@ class OpensRunCoverageTest {
         "ProductOfferController#decidePurchase",
         "ConnectorActionController#reject",
         "ConnectorActionController#acknowledge",
+        "WorkTreeController#retry",
         "SkillDelegationController#delegate",
         "ProactiveCheckController#start",
         "QualityAdminController#startCheck",
