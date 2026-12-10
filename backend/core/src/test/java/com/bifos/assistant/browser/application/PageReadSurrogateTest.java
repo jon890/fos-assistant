@@ -1,5 +1,10 @@
 package com.bifos.assistant.browser.application;
 
+import java.util.List;
+import java.util.Optional;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,9 +112,11 @@ class PageReadSurrogateTest {
         BrowserAgentControl control = mock(BrowserAgentControl.class);
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         when(control.status(user())).thenReturn(AgentControlStatus.ALLOWED);
-        when(tabs.read(7L, "A1", caller().browserTabScope())).thenReturn(read);
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("A1", read, null));
+        BrowserOwnedSites owned = mock(BrowserOwnedSites.class);
+        when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class), mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
+            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
     }
 
 
