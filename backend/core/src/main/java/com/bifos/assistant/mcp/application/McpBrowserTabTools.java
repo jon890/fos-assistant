@@ -100,7 +100,7 @@ public class McpBrowserTabTools {
                 if (refused.isPresent()) {
                     return refused.get();
                 }
-                return tabs.current(caller.user().id()).map(page -> action.apply(page.id()))
+                return tabs.current(caller.user().id()).map(page -> McpBrowserActPlan.blankScreen(page.url()).orElseGet(() -> action.apply(page.id())))
                     .orElseGet(() -> McpBrowserActPlan.readFailure(PageReadStatus.BROWSER_STOPPED));
             });
         } catch (ApiException ex) {
