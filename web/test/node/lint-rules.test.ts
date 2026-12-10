@@ -101,14 +101,15 @@ export class NotReact extends Base {
   componentWillMount() {}
 }
 `,
-  // 다시 대입한 let 은 호출을 감싼 블록에서 마지막으로 대입한 값을 따라간다.
+  // 다시 대입하는 let 은 호출과 같은 블록에서 호출 앞에 대입만 하는 문장의 값을 따라간다.
+  // 안쪽 문장의 호출, 분기, 반복의 머리, 조건식 안의 대입은 따라가지 않는다. 자기 값을 쓰는 대입은 그 앞의 값으로 읽는다.
   "web/src/components/sample/redirect.ts": `export function go(flag: boolean) {
   let dest = "/old";
   dest = "/chat";
   window.location.assign(dest);
-  let late = "https://example.com";
-  late = "/chat";
-  if (flag) window.location.href = late;
+  let inner = "https://example.com";
+  inner = "/chat";
+  if (flag) window.location.href = inner;
   let branch = "/a";
   if (flag) branch = "https://example.com";
   window.location.assign(branch);
@@ -117,7 +118,28 @@ export class NotReact extends Base {
     window.location.assign(after);
     after = "https://example.com";
   }
+  let joined = "https://example.com";
+  joined = joined + "/chat";
+  window.location.assign(joined);
+  let relative = "/a";
+  relative = relative + "/b";
+  window.location.assign(relative);
+  let other = "https://example.com";
+  if (flag) other = "/chat";
+  else window.location.assign(other);
+  let looped = "https://example.com";
+  for (let i = 0; i < 0; i++, looped = "/chat") {}
+  window.location.assign(looped);
 }
+export function early(flag: boolean) {
+  let dest = "https://example.com";
+  if (flag && (dest = "/chat")) return;
+  window.location.assign(dest);
+}
+`,
+  // 한 키에 점이 든 속성은 여러 단계의 React 속성이 아니다.
+  "web/src/components/sample/dotted-key.ts": `const React = { "PropTypes.component": "metadata" };
+export const metadata = React["PropTypes.component"];
 `,
   "web/src/components/sample/picture.tsx": `import Image from "next/image";
 
@@ -167,7 +189,7 @@ const EXPECTED = [
   ["web/src/components/sample/legacy-forms.tsx", 14, "fos(no-deprecated-react)", "error"],
   ["web/src/components/sample/legacy-forms.tsx", 20, "fos(no-deprecated-react)", "error"],
   ["web/src/components/sample/redirect.ts", 4, "fos(no-location-assign-relative-destination)", "warning"],
-  ["web/src/components/sample/redirect.ts", 7, "fos(no-location-assign-relative-destination)", "warning"],
+  ["web/src/components/sample/redirect.ts", 21, "fos(no-location-assign-relative-destination)", "warning"],
   ["web/src/components/sample/picture.tsx", 4, "jsx-a11y(alt-text)", "warning"],
   ["web/probe.jsx", 1, "jsx-a11y(alt-text)", "warning"],
   ["web/probe.jsx", 1, "next(no-img-element)", "warning"],

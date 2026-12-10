@@ -30,7 +30,8 @@ const restrictedSyntaxRule = {
 
 // Next.js 의 ESLint 규칙 no-location-assign-relative-destination 을 옮긴 것이다(MIT, @next/eslint-plugin-next 16.4.6).
 // oxlint 에 없고, 원래 플러그인을 불러오면 쓰지 않는 ESLint 가 peer 의존으로 함께 설치되어 옮겨 둔다.
-// 변수 값은 원본처럼 선언의 초기값이나 호출 바로 앞의 마지막 대입을 따라간다. 따라가는 범위는 lastValue 가 정한다.
+// 변수 값은 선언의 초기값과, 호출과 같은 블록에서 호출 앞에 대입만 하는 문장을 따라간다.
+// 원본은 마지막 대입을 따라가지만 제어 흐름을 보지 않아 실행되지 않는 대입으로도 경고했다. 따라가는 범위는 lastValue 가 정한다.
 const ABSOLUTE_URL = /^(?:[a-z][\d+.a-z-]*:|\/\/)/i;
 const LOCATION_OWNERS = new Set(["window", "globalThis", "document", "self"]);
 
@@ -62,36 +63,43 @@ function isGlobal(sourceCode, identifier) {
   );
 }
 
-/** 값의 앞부분을 코드만 보고 알 수 있으면 그 문자열을 낸다. use 는 그 값을 쓰는 자리다. */
-function staticPrefix(node, sourceCode, use = node) {
+/**
+ * 값의 앞부분을 코드만 보고 알 수 있으면 그 문자열을 낸다.
+ * use 는 그 값을 쓰는 자리이고, seen 은 이미 따라간 대입과 선언이다. 같은 것을 다시 만나면 멈춘다.
+ */
+function staticPrefix(node, sourceCode, use = node, seen = new Set()) {
   if (node.type === "Literal" && typeof node.value === "string")
     return node.value;
   if (node.type === "TemplateLiteral")
     return node.quasis[0].value.cooked ?? node.quasis[0].value.raw;
   if (node.type === "BinaryExpression" && node.operator === "+")
-    return staticPrefix(node.left, sourceCode, use);
+    return staticPrefix(node.left, sourceCode, use, seen);
   if (node.type === "Identifier") {
-    const value = lastValue(node, sourceCode, use);
-    return value ? staticPrefix(value, sourceCode, value) : null;
+    const source = lastValue(node, sourceCode, use);
+    if (!source || seen.has(source.from)) return null;
+    seen.add(source.from);
+    // 값 안의 변수는 그 값을 정한 대입이나 선언 앞의 값으로 읽는다.
+    return staticPrefix(source.value, sourceCode, source.from, seen);
   }
   return null;
 }
 
-/** 식을 감싼 가장 안쪽 문장을 낸다. */
+const BLOCKS = new Set(["BlockStatement", "Program", "StaticBlock"]);
+
+/** 식을 감싼 가장 안쪽 문장이나 선언을 낸다. */
 function statementOf(node) {
   let current = node;
-  while (current.parent && !current.parent.type.endsWith("Statement")) {
-    if (current.parent.type === "Program") return null;
+  while (current && !/(?:Statement|Declaration)$/.test(current.type))
     current = current.parent;
-  }
-  return current.parent ?? null;
+  return current ?? null;
 }
 
 /**
- * use 자리에서 변수 identifier 가 가진 값을 코드만 보고 알 수 있으면 그 식을 낸다.
+ * use 자리에서 변수 identifier 가 가진 값을 코드만 보고 알 수 있으면 그 식과, 값을 정한 노드를 낸다.
  * `const` 와 다시 대입하지 않는 `let` 은 선언의 초기값이다.
- * 다시 대입하는 `let` 은 use 앞의 마지막 대입이 use 를 감싼 블록의 문장일 때만 그 값을 따라간다.
- * 그 대입이 use 밖의 분기나 반복 안에 있거나, use 뒤에만 대입이 있으면 어느 값이 들어올지 몰라 따라가지 않는다.
+ * 다시 대입하는 `let` 은 use 앞의 마지막 대입이 `dest = "/chat";` 처럼 대입만 하는 문장이고,
+ * 그 문장이 use 를 담은 문장과 같은 블록에 있을 때만 그 값을 따라간다. use 앞에 대입이 없으면 같은 조건으로 선언의 초기값이다.
+ * 분기와 반복의 머리, 조건식 안의 대입, use 를 다른 분기나 안쪽 블록에서 쓰는 경우는 제어 흐름을 따지지 않고 따라가지 않는다.
  */
 function lastValue(identifier, sourceCode, use) {
   let scope = sourceCode.getScope(identifier);
@@ -104,25 +112,41 @@ function lastValue(identifier, sourceCode, use) {
   const writes = variable.references.filter(
     (reference) => reference.isWrite() && !reference.init,
   );
-  if (writes.length === 0) return definition.node.init ?? null;
+  if (writes.length === 0)
+    return definition.node.init
+      ? { value: definition.node.init, from: definition.node }
+      : null;
   if (kind !== "let") return null;
-  const before = writes
+  const last = writes
     .filter((reference) => reference.identifier.range[1] <= use.range[0])
-    .sort((a, b) => a.identifier.range[0] - b.identifier.range[0]);
-  const last = before.at(-1)?.identifier;
-  const assignment = last?.parent;
+    .sort((a, b) => a.identifier.range[0] - b.identifier.range[0])
+    .at(-1)?.identifier;
+  if (!last) {
+    // use 앞에 대입이 없으면, 선언이 use 를 담은 문장과 같은 블록에 있을 때만 초기값이다.
+    const declaration = definition.parent;
+    if (
+      !definition.node.init ||
+      !BLOCKS.has(declaration.parent?.type) ||
+      statementOf(use)?.parent !== declaration.parent
+    )
+      return null;
+    return { value: definition.node.init, from: definition.node };
+  }
+  const assignment = last.parent;
   if (
     assignment?.type !== "AssignmentExpression" ||
     assignment.operator !== "=" ||
     assignment.left !== last
   )
     return null;
-  const assigned = statementOf(assignment);
-  if (!assigned) return null;
-  for (let node = use; node; node = node.parent) {
-    if (node.parent === assigned.parent) return assignment.right;
-  }
-  return null;
+  const assigned = assignment.parent;
+  if (
+    assigned?.type !== "ExpressionStatement" ||
+    !BLOCKS.has(assigned.parent?.type) ||
+    statementOf(use)?.parent !== assigned.parent
+  )
+    return null;
+  return { value: assignment.right, from: assignment };
 }
 
 const locationAssignRule = {
@@ -242,27 +266,40 @@ function keyName(key) {
   return null;
 }
 
-/** `React.PropTypes.component`, `this.transferPropsTo` 같은 식을 주석과 공백 없이 점으로 이은 이름으로 낸다. */
+/**
+ * `React.PropTypes.component`, `this.transferPropsTo` 같은 식을 주석과 공백 없이 이름 배열로 낸다.
+ * `React["PropTypes.component"]` 처럼 한 키에 점이 든 것은 여러 단계 접근과 헷갈리지 않게 키 그대로 한 칸에 둔다.
+ */
 function memberPath(node) {
-  if (node.type === "Identifier") return node.name;
-  if (node.type === "ThisExpression") return "this";
+  if (node.type === "Identifier") return [node.name];
+  if (node.type === "ThisExpression") return ["this"];
   if (node.type !== "MemberExpression") return null;
   const object = memberPath(node.object);
   const property =
     node.computed && node.property.type !== "Literal"
       ? null
       : keyName(node.property);
-  return object && property ? `${object}.${property}` : null;
+  return object && property !== null ? [...object, property] : null;
+}
+
+/** 이름 배열을 DEPRECATED_REACT 의 키 꼴로 잇는다. 점이 든 칸이 있으면 어느 키와도 맞지 않게 null 을 낸다. */
+function dottedName(names) {
+  if (
+    !names ||
+    names.some((name) => typeof name !== "string" || name.includes("."))
+  )
+    return null;
+  return names.join(".");
 }
 
 /** `Component`, `PureComponent`, `React.Component` 처럼 React 컴포넌트의 부모 클래스인지 본다. */
 function isComponentBase(node) {
-  const name = memberPath(node);
-  if (!name) return false;
-  const [owner, base, extra] = name.split(".");
-  return base === undefined
-    ? COMPONENT_NAMES.has(owner)
-    : owner === "React" && extra === undefined && COMPONENT_NAMES.has(base);
+  const names = memberPath(node);
+  if (!names) return false;
+  if (names.length === 1) return COMPONENT_NAMES.has(names[0]);
+  return (
+    names.length === 2 && names[0] === "React" && COMPONENT_NAMES.has(names[1])
+  );
 }
 
 /** `createReactClass({...})`, `React.createClass({...})` 에 준 객체인지 본다. */
@@ -270,7 +307,7 @@ function isCreateClassSpec(node) {
   const call = node.parent;
   if (call?.type !== "CallExpression" || call.arguments[0] !== node)
     return false;
-  const callee = memberPath(call.callee);
+  const callee = dottedName(memberPath(call.callee));
   return callee === "createReactClass" || callee === "React.createClass";
 }
 
@@ -302,7 +339,7 @@ const noDeprecatedReactRule = {
     }
     return {
       MemberExpression(node) {
-        check(node, memberPath(node));
+        check(node, dottedName(memberPath(node)));
       },
       ObjectExpression(node) {
         if (isCreateClassSpec(node)) checkLifecycles(node.properties);
@@ -312,7 +349,7 @@ const noDeprecatedReactRule = {
         if (!owner) return;
         for (const specifier of node.specifiers) {
           if (specifier.type !== "ImportSpecifier") continue;
-          check(specifier, `${owner}.${keyName(specifier.imported)}`);
+          check(specifier, dottedName([owner, keyName(specifier.imported)]));
         }
       },
       VariableDeclarator(node) {
@@ -320,7 +357,7 @@ const noDeprecatedReactRule = {
         if (!owner || node.id.type !== "ObjectPattern") return;
         for (const property of node.id.properties) {
           if (property.type !== "Property" || property.computed) continue;
-          check(property, `${owner}.${keyName(property.key)}`);
+          check(property, dottedName([owner, keyName(property.key)]));
         }
       },
       ClassDeclaration: checkClass,
