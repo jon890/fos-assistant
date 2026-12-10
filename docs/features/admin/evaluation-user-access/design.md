@@ -40,11 +40,11 @@
 | `SignInPolicy.recordCompletion(email)` | 그대로. 평가 사용자 주소면 거짓 |
 | 새 `SignInPolicy` 메서드(이름은 plan 이 정한다) | 그 주소에 켜진 허용 목록 줄이 있는가. 평가 사용자인지 보지 않는다. `admit` 은 "평가 사용자가 아니고 이 메서드가 참" 으로 다시 쓴다 |
 | `AllowedUserAccessPolicy.allowed(userId)` | 위 새 메서드로 답한다 |
-| `AllowedUserAccessPolicy.revoked(userId)` | 평가 사용자 분기를 지우고 인터페이스 기본값(`!allowed`)을 쓴다. 평가 사용자도 줄이 꺼졌거나 없으면 참이다. 평가 사용자는 늘 줄이 있어 지금 답과 같다 |
+| `AllowedUserAccessPolicy.revoked(userId)` | 평가 사용자 분기를 지우고 인터페이스 기본값(`!allowed`)을 쓴다. 평가 사용자도 줄이 꺼졌거나 없으면 참이다. 줄이 있는 동안은 지금 답과 같고, 관리자가 사용자 목록에서 줄을 지우면 지금과 달리 사람처럼 막힌다(브라우저 정리 `UserBrowserSweeper.stopRevoked` 가 그 브라우저를 멈춘다) |
 | `AllowedUserAccessPolicy.allowedForUpdate` | 그대로. 이미 평가 사용자를 보지 않는다 |
 | `AllowedUserResolver.resolveAllowed` | 평가 사용자 거절 줄을 지운다 |
 
-`UserAccessPolicy` 의 설명("로그인 판정과 같은 답을 낸다", `revoked` 의 평가 사용자 문단)과 `AllowedUserResolver`, `SignInPolicy.revoked` 의 주석을 바뀐 뜻으로 고친다.
+평가 사용자의 로그인과 접근이 함께 막힌다고 설명하는 코드 주석 전부를 바뀐 뜻으로 고친다. 2026-12-10 에 찾은 곳은 `UserAccessPolicy` 의 설명("로그인 판정과 같은 답을 낸다", `revoked` 의 평가 사용자 문단), `AllowedUserResolver`, `SignInPolicy.revoked` 와 `evaluation` 도우미, `UserBrowserSweeper.stopRevoked`, `AppUser.evaluation`("참이면 로그인하지 않고")이다.
 
 ### 구매와 금융 승인
 
@@ -52,12 +52,15 @@
 
 | 진입점 | 지금 하는 일 | 평가 사용자일 때 |
 | --- | --- | --- |
-| 승인 카드 승인(`ConnectorActionService.approveNow` 의 금융 분기, 저장 위험도 `FINANCIAL` 과 `PURCHASE`) | 금융 주문 실행, 주문서 준비 같은 구매 앞 단계 승인 | 거절. 카드는 `PENDING` 으로 남고 실행하지 않는다 |
+| 승인 카드 승인(`ConnectorActionService.approve`, 저장 위험도 `FINANCIAL` 과 `PURCHASE`) | 금융 주문 실행, 주문서 준비 같은 구매 앞 단계 승인 | 거절. 카드는 `PENDING` 으로 남고 실행하지 않는다 |
 | 판매처 고르기(`ProductOffers.choose`) | 사람이 판매처 단추를 누르면 주문서 채우기의 사람 승인이 된다([구매 승인 경계 ADR](../../../adr/ADR-20261208-purchase-approval-boundary.md)) | 거절. 카드는 고르기 전 상태로 남는다 |
-| 최종 결제 승인(`ProductOffers.decidePurchase` 의 `APPROVE`) | 일회성 결제 권한을 열고 결제 실행기가 결제 단추를 누른다 | 거절. 결정 `REJECT` 같은 승인 아닌 결정은 그대로 받는다 |
+| 최종 결제 승인(`ProductOffers.decidePurchase` 의 `APPROVE`) | 일회성 결제 권한을 열고 결제 실행기가 결제 단추를 누른다 | 거절. 승인 아닌 결정 `STOP`(그만두기)과 `MANUAL`(사람이 직접 결제하는 넘기기)은 그대로 받는다 |
 
-- 판정은 `connector` 안에 하나 둔다. 사용자 번호로 `app_user.evaluation` 을 읽어 참이면 403 과 새 오류 코드 `EVALUATION_SPEND_FORBIDDEN` 을 던진다. 하위 기능 순서 규칙([rule-84](../../../code-rules/rule-84.md))에 맞는 자리는 plan 이 정한다.
-- 판정은 각 진입점에서 줄을 바꾸기 전에, 브라우저 차례 줄에 서기 전에 돈다. 그래서 거절된 요청이 브라우저를 켜거나 차례를 잡지 않는다.
+- 판정은 `connector` 안에 하나 둔다. 사용자 번호로 `app_user.evaluation` 을 읽어 참이면 403 과 새 오류 코드 `EVALUATION_SPEND_FORBIDDEN` 을 던진다. 하위 기능 순서(`SubFeatureOrder`)에서 `approval` 이 `offer` 앞이므로 판정은 `approval` 이나 그 앞 하위 기능에 둔다. `offer` 에 두면 `approval` 이 거꾸로 부른다. 정확한 자리는 plan 이 정한다.
+- 판정은 각 진입점에서 줄을 바꾸기 전에, 브라우저를 켜거나 차례 줄에 서기 전에 돈다. 그래서 거절된 요청이 브라우저를 켜거나 차례를 잡지 않는다. 진입점마다 자리는 아래와 같다.
+  - 승인 카드: `ConnectorActionService.approve(user, actionId, grant, conversationGrant)` 안에서 줄이 이 사용자의 것이고 위험도가 구매나 금융(`ConnectorFinancialIntake.owns`)인 것을 확인한 뒤, `approvalBrowser.require` 보다 앞이다. 남의 줄은 지금처럼 없는 줄과 같은 응답을 먼저 내, 403 이 줄이 있다는 것을 알리지 않는다.
+  - 판매처 고르기: `ProductOffers.choose` 에서 카드가 이 사용자의 것인지 확인한 뒤, `turns.runCardTurn` 과 하위 작업 쪽 트랜잭션 앞이다.
+  - 최종 결제 승인: `ProductOffers.decidePurchase` 에서 카드가 이 사용자의 것인지 확인한 뒤, 결정이 `APPROVE` 일 때 `owners.human` 확인과 `approvals.enter` 앞이다.
 - 이미 승인한 뒤에 이어 가는 길(`ConnectorApprovalResume`, 결과 불명 처리)은 막지 않는다. 평가 사용자에게는 승인된 구매와 금융 줄이 생길 수 없어 닿지 않는다.
 - 담당이 고르기를 맡아 주문서 준비를 시작하는 길은 막지 않는다. 담당이 고른 준비는 결제 권한을 만들지 않고, 그 뒤 승인 카드와 최종 결제 승인이 위 판정에 걸린다.
 - 오류 코드는 [`contracts/control-plane/common.yaml`](../../../../contracts/control-plane/common.yaml) 의 오류 코드 목록과 `contracts/changes/` 의 변경 기록에 더한다. 웹은 모르는 코드를 일반 오류로 보이므로 바꾸지 않는다. 사람은 이 코드를 받지 않는다.
@@ -80,7 +83,7 @@ REQ7 의 접근 판정이 열려 평가 실행에서 처음 통과하는 도구�
 - 두 수 모두 켜기 잠금(`startLock`) 안에서 센다. 세는 줄의 종류는 지금과 같다.
 - 끄다 실패해 컨테이너가 남은 `FAILED` 줄은 그 주인 쪽 몫에 센다(이 문서 DECISION3).
 - 넘으면 지금과 같은 `BROWSER_CAPACITY` 다. 다른 그룹의 평가 사용자 브라우저가 이미 켜져 있으면 두 번째 평가 사용자도 이 오류를 받는다.
-- 세기는 `UserBrowserRepository` 에 주인의 평가 표시로 나눈 조회를 더한다. `user_browser` 에는 평가 표시가 없으므로 `app_user` 와 사용자 번호로 이어 센다. 쿼리는 [rule-51](../../../code-rules/rule-51.md) 을 따른다.
+- 세기는 `UserBrowserRepository` 에 주인의 평가 표시로 나눈 조회를 더한다. `user_browser` 에는 평가 표시가 없으므로 `app_user` 와 사용자 번호로 이어 센다. 평가 몫은 주인이 평가 사용자인 줄이고, 가족 몫은 그 밖의 줄 전부다(주인이 평가 사용자인 줄이 아닌 것, `not exists` 꼴). 안쪽 조인으로 "평가 사용자가 아닌 주인" 을 세면 주인 행이 없는 줄이 가족 몫에서 빠져 지금보다 덜 센다. 쿼리는 [rule-51](../../../code-rules/rule-51.md) 을 따른다.
 - 평가 몫 상한을 설정 값으로 두지 않는다. 스펙 DECISION13 이 "한 대" 로 정했고, 바꾸려면 스펙을 고쳐야 한다.
 
 ## 실패와 일관성
@@ -100,7 +103,7 @@ REQ7 의 접근 판정이 열려 평가 실행에서 처음 통과하는 도구�
 | REQ4 | 웹을 바꾸지 않으므로 새 브라우저 테스트를 두지 않는다. 실제 화면은 REQ6 의 운영 왕복이 본다 |
 | REQ5 | 빼는 곳의 기존 테스트가 지킨다. 들어온 길이 아니라 사용자 표시로 판정하므로 새 테스트를 두지 않는다 |
 | REQ6 | 운영 저장소가 배포 뒤 한 번 왕복하고 결과를 기능 완료 증거에 남긴다 |
-| REQ7 | `AllowedUserAccessPolicy` 단위 테스트가 평가 사용자의 `allowed` 와 `revoked` 를 사람과 같게 답하는지 본다. 금융 플러그인 안전 확인은 가짜 연결을 붙인 평가 사용자로 사람과 같은 판정을 하는지 통합 테스트가 본다. 평가 사용자의 구매와 금융 승인 카드 승인, 판매처 고르기, 최종 결제 승인은 403 `EVALUATION_SPEND_FORBIDDEN` 이고 줄이 바뀌지 않고 결제와 금융 실행이 돌지 않으며, 거절은 통과하는지 서비스 테스트가 본다. `EvalRunnerTest` 가 `approve` 차례에서 구매 카드는 `PENDING` 으로 남고 폼 제출 같은 쓰기 카드는 승인되는지 본다. `UserBrowserService` 테스트가 가족 브라우저가 상한까지 켜져 있어도 평가 사용자 브라우저가 켜지고, 그 반대도 되고, 다른 그룹의 평가 사용자 브라우저가 켜져 있으면 두 번째가 `BROWSER_CAPACITY` 인지, 컨테이너가 남은 `FAILED` 줄이 주인 쪽 몫에 세는지 본다 |
+| REQ7 | `AllowedUserAccessPolicy` 단위 테스트가 평가 사용자의 `allowed` 와 `revoked` 를 사람과 같게 답하는지 본다. 금융 플러그인 안전 확인은 가짜 연결을 붙인 평가 사용자로 사람과 같은 판정을 하는지 통합 테스트가 본다. 평가 사용자의 구매와 금융 승인 카드 승인, 판매처 고르기, 최종 결제 승인은 403 `EVALUATION_SPEND_FORBIDDEN` 이고 줄이 바뀌지 않고 결제와 금융 실행이 돌지 않으며, 브라우저를 켜지 않고 차례 줄에 서지 않는지 서비스 테스트가 본다. 남의 줄과 카드는 403 이 아니라 지금과 같은 없는 줄의 응답인지, 카드 거절(`ConnectorActionService.reject`)과 최종 결제의 `STOP`, `MANUAL` 은 통과하는지도 본다. `EvalRunnerTest` 가 `approve` 차례에서 구매 카드는 `PENDING` 으로 남고 폼 제출 같은 쓰기 카드는 승인되는지 본다. `UserBrowserService` 테스트가 가족 브라우저가 상한까지 켜져 있어도 평가 사용자 브라우저가 켜지고, 그 반대도 되고, 다른 그룹의 평가 사용자 브라우저가 켜져 있으면 두 번째가 `BROWSER_CAPACITY` 인지, 컨테이너가 남은 `FAILED` 줄이 주인 쪽 몫에 세는지 본다 |
 
 대화 동작은 바뀌지 않으므로 기능 묶음 문항을 더하지 않는다. 배포 뒤 확인은 운영 쪽 왕복(REQ6)이 대신한다.
 
