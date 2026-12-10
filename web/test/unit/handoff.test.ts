@@ -60,6 +60,13 @@ test("비서 글과 서버가 정한 사이트 이름은 글이면 받고, 비�
   assert.equal(safeHandoff({ ...row, guide: "가".repeat(200) })?.guide?.length, 80);
 });
 
+test("사이트 이름은 서버처럼 코드 포인트 100개로 자르고 이모지 같은 글자를 반으로 자르지 않는다", () => {
+  /** 계약 HandoffView.siteName 의 maxLength 100 과 서버 자르기가 같은 단위여야 서버가 남긴 이름을 웹이 다시 깎지 않는다. */
+  const emoji = "😀".repeat(120);
+  assert.equal(safeHandoff({ ...row, siteName: emoji })?.siteName, "😀".repeat(100));
+  assert.equal(safeHandoff({ ...row, siteName: "가".repeat(100) })?.siteName, "가".repeat(100));
+});
+
 test("봇 탐지와 예상 밖 화면 줄도 카드로 읽고 정해 둔 제목을 쓴다", () => {
   assert.equal(safeHandoff({ ...row, need: "BOT_CHECK" })?.need, "BOT_CHECK");
   assert.equal(
