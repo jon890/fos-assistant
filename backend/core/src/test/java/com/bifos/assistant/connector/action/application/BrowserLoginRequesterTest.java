@@ -584,7 +584,7 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("(c) 따라가는 줄을 적는 사이 앞 카드가 로그인을 마쳐 닫혔으면 닫힘 사건을 한 번 더 내어 새 넘기기가 열린 채 남지 않게 한다")
+    @DisplayName("(c) 따라가는 줄을 적는 사이 앞 카드가 로그인을 마쳐 닫혔으면 지금 탭을 새로 고치고 닫힘 사건을 한 번 더 내어 새 넘기기가 열린 채 남지 않게 한다")
     void followerOfACardClosedMeanwhileGetsTheCloseEventAgain() {
         AgentExecution subtaskRun = mock(AgentExecution.class);
         when(subtaskRun.id()).thenReturn(32L);
@@ -606,6 +606,7 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLogin(OWNER, 32L, "TAB1", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         assertThat(waits.following(saved.get().publicId())).as("사건을 받는 쪽이 닫을 넘기기를 찾도록 기록은 먼저 둔다").isPresent();
+        verify(waits).reloadLate(OWNER.id(), "naver.com");
         verify(events).publishEvent(new ConnectorActionChanged(CONVERSATION, leader.publicId()));
     }
 

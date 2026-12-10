@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
@@ -366,7 +367,12 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         log.info("browser login follows an open card site={}", site.orElse(""));
         // 줄을 적는 사이 앞 카드가 닫혔으면 그 닫힘 사건은 따라가기 기록보다 먼저 지나가 다시 오지 않는다. 같은 사건을 한 번 더 내어, 로그인으로 끝난 카드면
         // 이 넘기기도 닫히고 그만둔 카드면 따라가기가 풀리게 한다
-        if (actions.findById(leader.id()).filter(now -> now.handoff() != null && now.handoff().closedAt() != null).isPresent()) {
+        Optional<ConnectorAction> closed = actions.findById(leader.id()).filter(now -> now.handoff() != null && now.handoff().closedAt() != null);
+        if (closed.isPresent()) {
+            if (closed.get().handoff().outcome() == HandoffOutcome.DONE) {
+                // 앞 카드가 닫히며 한 탭 새로 고침도 이 탭의 기록보다 먼저 지나갔다. 옛 로그인 화면으로 이어 가지 않게 여기서 새로 고친다
+                site.ifPresent(found -> waits.reloadLate(user.id(), found));
+            }
             events.publishEvent(new ConnectorActionChanged(leader.conversationId(), leader.publicId()));
         }
     }

@@ -78,6 +78,15 @@ public class LoginWaits {
     }
 
 
+    /**
+     * 그 사이트의 로그인이 이미 끝난 뒤에 기다리기 시작한 탭을 새로 고친다. 앞 카드가 닫히며 한 새로 고침이 이 탭의 기록보다 먼저 지나간 때다(설계 「같은
+     * 로그인을 기다리는 다른 하위 작업」). 주소가 그대로인 탭만 새로 고친다. 던지지 않는다.
+     */
+    public void reloadLate(Long userId, String site) {
+        reload(userId, site, "");
+    }
+
+
     /** 그 사이트의 카드 로그인을 마쳤다. 기다리던 탭 가운데 {@code done} 이 아니고 주소가 그대로인 탭을 새로 고친 뒤 기록을 뺀다. 던지지 않는다. */
     void reload(Long userId, String site, String done) {
         Map<String, Waiting> tabs = waits.remove(key(userId, site));
