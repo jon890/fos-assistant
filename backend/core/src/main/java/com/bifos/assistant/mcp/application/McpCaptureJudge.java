@@ -1,9 +1,13 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
+import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
+import com.bifos.assistant.mcp.infra.McpPastedTextReadRepository;
 import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.dto.OrganizeScope;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -11,6 +15,7 @@ import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -18,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -28,6 +34,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class McpCaptureJudge {
+    private static final String PASTED_TEXT_NAME = "붙여넣은 글.txt";
+    private static final Set<String> FILE_READING_TOOLS = Set.of("read_file", "terminal");
+
     /**
      * 바깥 글을 읽지 않는다고 보는 도구다. 대화가 이 밖의 도구를 시작했으면 그 대화에서 남긴 기억에 {@code EXTERNAL} 표시가 붙는다(ADR-20261204 / memory-auto-save).
      *
@@ -66,6 +75,9 @@ public class McpCaptureJudge {
 
     private final TurnQuestions turnQuestions;
     private final ExecutionEventRepository executionEvents;
+    private final McpPastedTextReadRepository pastedTextReads;
+    private final AttachmentService attachments;
+    private final AttachmentProperties attachmentProperties;
     private final ProactiveCheckGuard checkGuard;
     private final List<UnaskedRootRuns> unaskedRootRuns;
     private final MemoryMerges merges;
@@ -159,7 +171,27 @@ public class McpCaptureJudge {
      * 붙지 않는다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
      */
     boolean externalRead(Long conversationId) {
-        return externalRead(conversationId, turnQuestions.externalReadSince(conversationId).orElse(null), INTERNAL_TOOLS);
+        Instant since = turnQuestions.externalReadSince(conversationId).orElse(null);
+        if (turnQuestions.repliedToTransfer(conversationId, since)) {
+            return true;
+        }
+        if (!outsideToolStarted(conversationId, since, INTERNAL_TOOLS)) {
+            return false;
+        }
+        Set<String> pastedPaths = attachments.allOf(conversationId).stream()
+            .filter(attachment -> attachment.messageId() != null && !attachment.isPhoto()
+                && PASTED_TEXT_NAME.equals(attachment.originalName()))
+            .map(attachment -> AttachmentStore.agentConversationDirectory(
+                attachmentProperties.agentRoot(), attachment.uploadedByUserId(), conversationId) + "/" + attachment.storedName())
+            .collect(Collectors.toSet());
+        if (pastedPaths.isEmpty()) {
+            return true;
+        }
+        Set<String> internalOrFileReading = new HashSet<>(INTERNAL_TOOLS);
+        internalOrFileReading.addAll(FILE_READING_TOOLS);
+        return outsideToolStarted(conversationId, since, internalOrFileReading)
+            || pastedTextReads.readsIn(conversationId, since, FILE_READING_TOOLS).stream()
+                .anyMatch(event -> !readsOnlyPastedText(event, pastedPaths));
     }
 
 
@@ -171,9 +203,37 @@ public class McpCaptureJudge {
      * @param since 이 시각부터 본다. null 이면 대화 전체다
      */
     boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
-        boolean toolStarted = since == null
+        return outsideToolStarted(conversationId, since, internalTools) || turnQuestions.repliedToTransfer(conversationId, since);
+    }
+
+
+    private boolean outsideToolStarted(Long conversationId, Instant since, Set<String> internalTools) {
+        return since == null
             ? executionEvents.existsOutsideToolStartInConversation(conversationId, internalTools)
             : executionEvents.existsOutsideToolStartInConversationSince(conversationId, since, internalTools);
-        return toolStarted || turnQuestions.repliedToTransfer(conversationId, since);
+    }
+
+
+    /** 실제 인자가 붙여넣기 파일 하나를 가리키는 경우만 뺀다. 가려지거나 잘린 인자는 기존 판정을 따른다. */
+    private static boolean readsOnlyPastedText(ExecutionEvent event, Set<String> paths) {
+        String detail = event.detail();
+        if (detail == null) {
+            return false;
+        }
+        if ("read_file".equals(event.toolName())) {
+            return paths.contains(detail);
+        }
+        return paths.stream().anyMatch(file -> directCat(detail, file));
+    }
+
+
+    /** 셸의 리다이렉션, 여러 파일, 이어 붙인 명령을 받아들이지 않는다. */
+    private static boolean directCat(String command, String file) {
+        if (!file.matches("/[-/a-zA-Z0-9_.]+")) {
+            return false;
+        }
+        return command.equals("cat " + file) || command.equals("cat -- " + file)
+            || command.equals("cat '" + file + "'") || command.equals("cat -- '" + file + "'")
+            || command.equals("cat \"" + file + "\"") || command.equals("cat -- \"" + file + "\"");
     }
 }

@@ -21,6 +21,10 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
+import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -61,6 +65,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -118,6 +124,12 @@ class McpMemoryRememberToolTest {
     ExecutionEventRepository events;
 
     @Autowired
+    AttachmentService attachments;
+
+    @Autowired
+    AttachmentProperties attachmentProperties;
+
+    @Autowired
     MemoryRepository memories;
 
     @Autowired
@@ -168,6 +180,7 @@ class McpMemoryRememberToolTest {
 
     @AfterEach
     void tearDown() {
+        jdbc.update("DELETE FROM chat_attachment WHERE uploaded_by_user_id = ?", dad.id());
         jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
@@ -542,6 +555,36 @@ class McpMemoryRememberToolTest {
                 tuple(MemoryCaptureKind.CREATED, false),
                 tuple(MemoryCaptureKind.CREATED, true));
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
+    @DisplayName("보낸 붙여넣기 파일 하나를 읽으면 출처 표시가 없고 다른 파일까지 읽으면 바깥 글 표시가 붙는다")
+    void pastedAttachmentReadIsUserText() throws Exception {
+        String pasted = sentTextAttachment("붙여넣은 글.txt");
+        String ordinary = sentTextAttachment("메모.txt");
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pasted);
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "terminal", "cat -- " + pasted);
+
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).isEmpty();
+        assertThat(onlyCapture().externalRead()).isFalse();
+
+        toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "terminal", "cat " + pasted + " " + ordinary);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith(REMEMBERED);
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    private String sentTextAttachment(String name) {
+        byte[] bytes = QUESTION.getBytes(StandardCharsets.UTF_8);
+        ChatAttachment attachment = attachments.upload(currentDad(), conversation.id(), name, "text/plain",
+            bytes.length, () -> new ByteArrayInputStream(bytes));
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()));
+        questions.link(dadRun.id(), question.id());
+        attachments.attach(question.id(), conversation.id(), List.of(attachment.id()));
+        return AttachmentStore.agentConversationDirectory(attachmentProperties.agentRoot(), dad.id(), conversation.id())
+            + "/" + attachment.storedName();
     }
 
 
@@ -1214,11 +1257,17 @@ class McpMemoryRememberToolTest {
 
 
     private void toolStarted(Long executionId, ExecutionEventType type, String toolName) {
+        toolStarted(executionId, type, toolName, null);
+    }
+
+
+    private void toolStarted(Long executionId, ExecutionEventType type, String toolName, String detail) {
         events.save(ExecutionEvent.builder()
             .executionId(executionId)
             .sequence((int)events.count() + 1000)
             .eventType(type)
             .toolName(toolName)
+            .detail(detail)
             .occurredAt(Instant.now())
             .build());
     }
