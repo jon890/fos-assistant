@@ -40,6 +40,7 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -48,6 +49,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.Map;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -178,6 +181,46 @@ class McpBrowserPageReadTest {
 
         assertThat(sites.site(31L, "call_1")).isEmpty();
         verify(ownedSites).refuseRead(eq(caller), any(PageRead.class), anyMap());
+    }
+
+
+    @Test
+    @DisplayName("아직 아무 주소도 열지 않은 빈 화면을 읽으면 사용자에게 알리고 멈추라고 하지 않고 no_page_open 으로 주소를 열라고 안내한다")
+    void guidesToOpenOnBlankScreen() {
+        when(tabs.withScreenAccess(eq(7L), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        for (String blank : List.of("about:blank", "chrome://newtab/", "")) {
+            when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", blank)));
+
+            Map<String, Object> result = tools.read(caller);
+
+            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(text(result)).contains("no_page_open", ToolFailureText.NEXT_PREFIX + "browser_page_open").doesNotContain("non_public_address",
+                ToolFailureText.ASK_USER);
+        }
+        verify(tabs, never()).read(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("주소가 열린 지금 화면은 빈 화면 안내 없이 그대로 읽는다")
+    void readsOpenedCurrentScreen() {
+        when(tabs.withScreenAccess(eq(7L), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "은행", "https://bank.example.com/")));
+        when(tabs.read(7L, "A1", caller.browserTabScope())).thenReturn(new PageRead(PageReadStatus.OK, "bank.example.com", "은행", "안내", false, List.of(),
+            false, "S1"));
+
+        assertThat(text(tools.read(caller))).contains("\"status\":\"ok\"", "\"page_text\":\"안내\"");
+    }
+
+
+    @Test
+    @DisplayName("열기 도구 설명은 주소를 받으면 지금 화면을 읽기 전에 열라고 하고, 읽기 도구 설명은 먼저 열라고 가리킨다")
+    void describesOpenBeforeRead() {
+        Map<String, String> descriptions = McpBrowserTabDefinitions.all().stream()
+            .collect(Collectors.toMap(tool -> (String)tool.get("name"), tool -> (String)tool.get("description")));
+
+        assertThat(descriptions.get(McpBrowserTabDefinitions.OPEN)).contains("주소를 줬거나", "지금 화면을 먼저 읽지 않고", "browser_page_read", "열어 달라고 하지 않는다");
+        assertThat(descriptions.get(McpBrowserTabDefinitions.READ)).contains("먼저 browser_page_open", "no_page_open");
     }
 
 

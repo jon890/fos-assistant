@@ -108,7 +108,8 @@ Control Plane 은 플러그인 이름이나 서비스를 모른다(`test/repo/co
 ### 버전 올림 검사
 
 새 스크립트 `scripts/checks/check-plugin-versions.ts` 다. `check-migration-versions.mjs` 처럼 base 를 인자로 받고, base 와 HEAD 의 공통 조상에서 작업 트리까지 비교한다.
-CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌리고, `scripts/dev/check-local.ts --fast` 도 `origin/main` 으로 돌린다.
+CI 의 `unit` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 부모(`HEAD^1`, CI 가 합친 main)로 돌리고, `scripts/dev/check-local.ts --fast` 도 `origin/main` 으로 돌린다.
+이벤트의 `pull_request.base.sha` 는 그 뒤 main 에 들어온 버전 PR 을 빠뜨려, 그 변경을 이 PR 의 변경으로 잡을 수 있어 쓰지 않는다.
 
 | 대상 플러그인 | 버전을 올려야 하는 파일 |
 | --- | --- |

@@ -20,6 +20,15 @@ public class ReloginNotices {
      * 사이트 자체 아이디로 끝났으면 지금 글("저장한 로그인으로 ○○에 다시 로그인했어요.")이고, 제공자로 끝났으면 "○○ 계정으로 △△에 로그인했어요." 다.
      */
     public List<String> lines(Relogin result) {
+        return lines(result, false);
+    }
+
+
+    /**
+     * {@link #lines(Relogin)} 와 같고, {@code first} 면 사이트 자체 아이디로 끝난 줄을 "저장한 로그인으로 ○○에 로그인했어요." 로 쓴다. 비서가 로그인 주소로
+     * 알려 끊기기 전에 로그인한 때다(in-chat-login 설계 「PR10 저장한 로그인 먼저」).
+     */
+    public List<String> lines(Relogin result, boolean first) {
         String siteName = LoginSites.name(result.site());
         List<ReloginTry> tries = result.tries();
         List<String> lines = new ArrayList<>();
@@ -31,7 +40,7 @@ public class ReloginNotices {
         }
         if (result.done()) {
             ReloginTry last = tries.isEmpty() ? null : tries.getLast();
-            lines.add(last == null || last.provider() == null ? "저장한 로그인으로 " + siteName + "에 다시 로그인했어요."
+            lines.add(last == null || last.provider() == null ? "저장한 로그인으로 " + siteName + (first ? "에 로그인했어요." : "에 다시 로그인했어요.")
                 : last.providerName() + " 계정으로 " + siteName + "에 로그인했어요.");
         }
         return lines;

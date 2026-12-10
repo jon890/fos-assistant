@@ -21,6 +21,8 @@ public interface BrowserLoginRequests {
      * 모델이 화면으로 판단한다.
      */
     String REFRESHED = "refreshed";
+    /** 비서가 알린 로그인 주소를 연 화면이 로그인 화면이 아니다. 쿠키로 이미 로그인된 화면이다. 줄을 적지 않았고 값을 꺼내지 않았다. */
+    String NOT_LOGIN = "not_login";
 
 
     /**
@@ -33,6 +35,25 @@ public interface BrowserLoginRequests {
      * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED} 가운데 하나
      */
     String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
+
+
+    /**
+     * 비서가 화면을 보기 전에 알린 로그인 주소를 그 실행의 탭에 연 뒤 부른다(in-chat-login 설계 「PR10 저장한 로그인 먼저」, 스펙 REQ36). 그 사이트에 저장한
+     * 로그인이 있으면 쿠키와 상관없이 그것으로 로그인해 보고, 없으면 판단 없이 아이디와 비밀번호 칸만 받는 "판단 전" 카드의 넘기기 줄을 적는다. 같은 실행과
+     * 사이트면 줄은 하나다. 비서 글은 {@link #requestLogin} 과 같게 둔다.
+     *
+     * @param site 비서가 준 주소의 등록 도메인
+     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_LOGIN} 가운데 하나
+     */
+    String requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide);
+
+
+    /**
+     * 같은 실행과 사이트로 {@link #requestLoginAt} 이 적은 줄이 있으면 그 상태다. 던지지 않는다.
+     *
+     * @return 열렸으면 {@link #REQUESTED}, 닫혔으면 {@link #CLOSED}. 줄이 없거나 읽지 못하면 빈 값이다
+     */
+    Optional<String> existingAt(CurrentUser user, Long originExecutionId, String site);
 
 
     /**

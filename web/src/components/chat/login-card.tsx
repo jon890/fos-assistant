@@ -2,6 +2,9 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { BrowserScreen } from "@/components/browser/browser-screen";
+import { ScreenBar } from "@/components/browser/screen-bar";
+import { ScreenStage } from "@/components/browser/screen-stage";
+import { useMediaQuery } from "@/components/ui/use-media-query";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { ChatCardFrame } from "./chat-card-frame";
@@ -11,6 +14,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import { loginCardText, type LoginCardState } from "@/lib/handoff-login";
+import { stageActions } from "@/lib/handoff-stage";
 import {
   NEUTRAL_MARK,
   serviceMark,
@@ -170,16 +174,15 @@ export function LoginCard({
         )}
         {screenOpen ? (
           <LoginScreen
-            key={screenKey}
+            screenKey={screenKey}
             conversationId={conversationId}
+            line={head.title}
             error={shown}
             busy={login.sending}
             doneLabel={done.label}
-            stopLabel={stop.label}
             onClose={close}
             onReopen={() => setScreenKey((value) => value + 1)}
             onDone={() => void login.finishScreen(close)}
-            onStop={stopCard}
           />
         ) : (
           <LoginForm
@@ -247,57 +250,60 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
 }
 
 /**
- * 카드 안에서 연 원격 화면이다. 1024px 보다 좁으면 전체 화면으로 덮는다. 「다 했어요」 는 사람이 로그인을 마쳤다는 뜻이다. 「화면 접기」 는 서버를
- * 부르지 않고 원격 화면만 접어 카드의 칸과 단계로 돌아간다(설계 DECISION42, 스펙 DECISION90).
+ * 카드 안에서 연 넘겨받은 화면이다. 휴대폰(1024px 미만)은 화면 전체를 덮고 데스크톱은 카드 안에 펼친다. 얇은 줄의 한 줄은 카드 머리의
+ * 제목이고, 「다 했어요」 는 사람이 로그인을 마쳤다는 카드의 완료다. 「그만할래요」 는 서버를 부르지 않고 화면만 접어 카드의 칸과 단계로
+ * 돌아간다. 로그인 포기는 카드에 남은 단추가 맡는다(handoff-screen 스펙 REQ4, DECISION35, 설계 「진입점마다 단추」).
  */
 function LoginScreen({
+  screenKey,
   conversationId,
+  line,
   error,
   busy,
   doneLabel,
-  stopLabel,
   onClose,
   onReopen,
   onDone,
-  onStop,
 }: {
+  /**
+   * 「다시 열기」 마다 바뀐다. 원격 화면만 새로 만들고 껍데기는 그대로 둔다. 껍데기를 새로 만들면 옛 껍데기가 이력 칸을 빼는 뒤로 가기를
+   * 새 껍데기가 받아 화면이 접힌다
+   */
+  screenKey: number;
   conversationId: string;
+  /** 카드 머리의 제목이다 */
+  line: string;
   error: string | null | undefined;
   busy: boolean;
   doneLabel: string;
-  stopLabel: string;
   onClose: () => void;
   onReopen: () => void;
   onDone: () => void;
-  onStop: () => void;
 }) {
+  const narrow = useMediaQuery("(min-width: 1024px)") === false;
+  const [left, right] = stageActions({ kind: "login", doneLabel });
   return (
-    <div
-      data-testid="login-card-screen"
-      data-card-screen=""
-      className="fixed inset-0 z-50 space-y-3 overflow-auto bg-background p-3 lg:static lg:bg-transparent lg:p-0"
-    >
+    <ScreenStage testId="login-card-screen" label={line} onClose={onClose}>
       <BrowserScreen
+        key={screenKey}
         startUrl={null}
         conversationId={conversationId}
         onOpen={noop}
         onClose={onClose}
         onReopen={onReopen}
+        fill={narrow}
+        bar={(ctx) => (
+          <ScreenBar
+            ctx={ctx}
+            line={line}
+            tools
+            notice={error ? <Notice variant="error">{error}</Notice> : null}
+            left={{ label: left.label, onClick: onDone, disabled: busy }}
+            right={{ label: right.label, onClick: onClose }}
+          />
+        )}
       />
-      {error ? <Notice variant="error">{error}</Notice> : null}
-      <Button
-        type="button"
-        className={BRAND_BUTTON}
-        disabled={busy}
-        onClick={onDone}
-      >
-        {doneLabel}
-      </Button>
-      <div className="flex items-center justify-between gap-2">
-        <FootLink onClick={onClose}>화면 접기</FootLink>
-        <FootLink onClick={onStop}>{stopLabel}</FootLink>
-      </div>
-    </div>
+    </ScreenStage>
   );
 }
 
