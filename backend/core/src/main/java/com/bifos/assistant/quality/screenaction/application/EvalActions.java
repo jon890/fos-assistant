@@ -20,7 +20,7 @@ import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionObservation;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
+import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import java.util.HashSet;

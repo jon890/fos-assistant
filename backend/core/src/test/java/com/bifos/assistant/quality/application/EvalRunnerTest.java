@@ -36,7 +36,7 @@ import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
+import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;

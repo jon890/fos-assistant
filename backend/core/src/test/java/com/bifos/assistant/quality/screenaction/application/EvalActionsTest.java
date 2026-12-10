@@ -29,7 +29,7 @@ import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
+import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.shared.auth.CurrentUser;
