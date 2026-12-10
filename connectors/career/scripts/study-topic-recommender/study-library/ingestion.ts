@@ -160,13 +160,13 @@ export function buildIngestionPayload(input: {
   };
 }
 
-async function fetchText(url: string, timeoutMs: number, fetchImpl?: LibraryFetch): Promise<string> {
+async function fetchSourceResponse(url: string, timeoutMs: number, fetchImpl?: LibraryFetch): Promise<Response> {
   const response = await (fetchImpl ?? fetch)(url, {
     headers: { "User-Agent": "career-os-morning/1.0" },
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return await response.text();
+  return response;
 }
 
 function validXml(xml: string): boolean {
@@ -194,12 +194,18 @@ async function collectRecentSource(input: {
     const collected: CollectedReading[] = [];
     if (input.source.adapter === "page") {
       if (!input.source.url) throw new Error("page source URL 없음");
-      const html = await fetchText(input.source.url, input.timeoutMs, input.fetchImpl);
+      const response = await fetchSourceResponse(input.source.url, input.timeoutMs, input.fetchImpl);
+      const html = await response.text();
       if (!looksLikeHtmlDocument(html)) throw new Error("page HTML 구조가 아니다.");
       collected.push(...extractPageLinks(html, input.source.url, Number.MAX_SAFE_INTEGER));
     } else {
       if (!input.source.feedUrl) throw new Error("feed URL 없음");
-      const xml = await fetchText(input.source.feedUrl, input.timeoutMs, input.fetchImpl);
+      const response = await fetchSourceResponse(input.source.feedUrl, input.timeoutMs, input.fetchImpl);
+      const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+      if (mediaType === "text/html" || mediaType === "application/xhtml+xml") {
+        throw new Error(`feed 콘텐츠 유형 오류 (HTTP ${response.status}, ${response.url || input.source.feedUrl}, ${mediaType})`);
+      }
+      const xml = await response.text();
       if (!validXml(xml)) throw new Error("feed XML 파싱 실패");
       if (!hasFeedRoot(xml)) throw new Error("feed root가 rss 또는 feed가 아니다.");
       const entries = parseFeed(xml);
