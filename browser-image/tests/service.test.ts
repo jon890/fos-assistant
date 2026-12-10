@@ -201,7 +201,7 @@ test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주�
   assert.deepEqual((await service.call("screen.stop", { body: JSON.stringify({ actId: "act-1" }) })).body, responses["screen.stop"].body);
   assert.deepEqual((await service.call("screen.navigate", { body: "{}" })).body, responses["screen.navigate"].body);
   assert.deepEqual(calls[0].slice(2), ["system", 7000]);
-  assert.deepEqual(service.entries.map(({ ms, ...rest }) => rest), [
+  assert.deepEqual(service.entries.map(({ ms: _ms, ...rest }) => rest), [
     { site: "screen.example", op: "screen.act", caller: "system", result: "ok", code: undefined, kind: undefined, steps: 2 },
     { op: "screen.stop", caller: "system", result: "ok", code: undefined, kind: undefined },
     { op: "screen.navigate", caller: "system", result: "ok", code: undefined, kind: undefined },

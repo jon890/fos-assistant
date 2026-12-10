@@ -28,6 +28,8 @@ async function call(op, data, caller = "tool", deadline = 5000) {
 }
 
 /** 같은 동작을 times 번 부른 시간의 중앙값(ms)이다. */
+// 이 파일 뒤에 검사 파일을 붙여 한 모듈로 돌린다. 쓰는 곳은 붙인 파일(acting-image.mjs)에 있다
+// oxlint-disable-next-line no-unused-vars
 async function median(work, times = 10) {
   const taken = [];
   for (let i = 0; i < times; i++) {

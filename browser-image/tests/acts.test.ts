@@ -300,9 +300,9 @@ test("멈춤이 먼저 닿은 번호의 조작은 시작하지 않고, 마감 �
 
 test("도는 조작에 멈춤이 닿으면 하던 단계까지만 하고 taken 으로 답한다. 멈춤은 조작의 줄을 서지 않는다", async () => {
   const calls: string[] = [];
-  let service: ScreenService;
-  const windows = fakeWindows(two, calls, { onClick: () => void service.run("screen.stop", { actId: "act-1" }, "tool", signal()) });
-  service = new ScreenService(windows);
+  const made: { service?: ScreenService } = {};
+  const windows = fakeWindows(two, calls, { onClick: () => void made.service!.run("screen.stop", { actId: "act-1" }, "tool", signal()) });
+  const service = made.service = new ScreenService(windows);
   const result = await service.run("screen.act", actBody(), "tool", signal());
   assert.deepEqual([result.done, result.stopped, calls], [1, "taken", ["click"]]);
 });
