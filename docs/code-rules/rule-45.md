@@ -18,18 +18,20 @@
 [code-architecture.md](../../backend/docs/code-architecture.md)에서 확인한다.
 backend 아키텍처 문서는 freeze·Checkstyle 기준과 파일 길이 기준의 갱신 절차를 나눠 둔다.
 
-## 화면 기준 파일 관리
+## lint 기준 파일 관리
 
-지금 있는 error 위반은 `web/eslint-suppressions.json`(eslint 의 bulk suppressions)에 두고 새 위반만 실패시킨다.
+lint(oxlint)의 지금 있는 error 위반은 저장소 root 의 `oxlint-suppressions.json`(oxlint 의 bulk suppressions)에 두고 새 위반만 실패시킨다.
+oxlint 는 실행한 폴더의 이 파일만 읽으므로 저장소 root 에서 돌린다. `pnpm --dir web lint` 가 그렇게 돈다.
+기준 파일은 파일과 규칙마다 위반 수만 적는다. 같은 파일에서 같은 규칙의 위반이 그 수를 넘으면 실패한다.
 
 **기준에 든 위반은 허용이 아니라 줄여 갈 목록이다.** 위반을 고치면 기준도 같은 커밋에서 줄인다.
 
 | 언제 | 어떻게 |
 | --- | --- |
-| 기준에 든 위반을 고쳤다 | `pnpm lint` 가 「쓰지 않는 기준이 남았다」 며 2 로 끝난다. `pnpm exec eslint --prune-suppressions` 로 그 줄을 빼고 같은 커밋에 넣는다. `node scripts/checks/quality.ts fix` 도 이 명령을 돌린다 |
+| 기준에 든 위반을 고쳤다 | `pnpm --dir web lint` 가 "There are suppressions that do not occur anymore" 로 실패한다. `pnpm --dir web lint --prune-suppressions` 로 그 줄을 빼고 같은 커밋에 넣는다. `node scripts/checks/quality.ts fix` 도 이 명령을 돌린다 |
 | 새 위반이 생겼다 | 고친다 |
-| 꼭 받아들여야 한다 | `pnpm exec eslint --suppress-rule <규칙> <파일>` 로 더한다. 까닭을 커밋 메시지와 PR 본문에 적는다 |
-| 규칙을 새로 더했다 | `pnpm exec eslint --suppress-all` 로 기존 위반을 기준에 둔다. 그 규칙의 위반 수를 커밋 메시지에 적는다 |
+| 꼭 받아들여야 한다 | `pnpm --dir web lint --suppress-all` 로 더한 뒤, 받아들일 위반만 기준 파일에 늘었는지 diff 로 확인한다. oxlint 에는 규칙 하나만 더하는 옵션이 없다. 까닭을 커밋 메시지와 PR 본문에 적는다 |
+| 규칙을 새로 더했다 | `pnpm --dir web lint --suppress-all` 로 기존 위반을 기준에 둔다. 그 규칙의 위반 수를 커밋 메시지에 적는다 |
 
 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)에서 이어 읽는다.
 

@@ -174,8 +174,8 @@ class QualityAdminControllerTest {
 
 
     @Test
-    @DisplayName("다른 사용자의 에이전트 목록에 평가 사용자의 에이전트가 없고 평가 사용자 토큰은 401 이다")
-    void evaluationUserIsHidden() throws Exception {
+    @DisplayName("다른 사용자의 에이전트 목록에 평가 사용자의 에이전트가 없고, 평가 사용자 토큰은 일반 API 를 쓰되 관리자 API 는 403 이다")
+    void evaluationUserIsHiddenButActsLikeMember() throws Exception {
         api("POST", PATH, token(admin), "{\"hermesProfile\":\"" + PROFILE + "\"}");
         AppUser evaluation = users.findFirstByGroupIdAndEvaluationTrueOrderByIdAsc(1L).orElseThrow();
         List<String> evaluationCodes = agents.findAll().stream()
@@ -187,7 +187,8 @@ class QualityAdminControllerTest {
 
         assertThat(evaluationCodes).hasSize(2);
         assertThat(visible.toString()).doesNotContain(evaluationCodes.toArray(String[]::new));
-        assertThat(api("GET", "/api/v1/agents", token(evaluation), null).statusCode()).isEqualTo(401);
+        assertThat(api("GET", "/api/v1/agents", token(evaluation), null).statusCode()).isEqualTo(200);
+        assertThat(api("GET", "/api/v1/admin/people", token(evaluation), null).statusCode()).isEqualTo(403);
     }
 
 

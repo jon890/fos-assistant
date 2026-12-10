@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
+import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
@@ -20,7 +21,6 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyA
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
@@ -99,7 +99,7 @@ public class ConnectorFinancialIntake {
      * 다시 금융 준비로 넘기면 금융 준비가 같은 키의 줄을 찾아 같은 승인 번호로 답한다.
      */
     static boolean owns(ConnectorAction recorded) {
-        return recorded.risk() == ToolRisk.FINANCIAL || recorded.risk() == ToolRisk.PURCHASE;
+        return EvaluationSpendGuard.spends(recorded);
     }
 
 

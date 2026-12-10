@@ -110,7 +110,8 @@ export type StageAction = { label: string; kind: "done" | "stop" | "fold" };
 
 /** 화면을 연 곳이다. 넘기기 카드(알림 진입 포함)와 로그인 카드다. */
 export type StageEntry =
-  { kind: "handoff"; need: HandoffNeed } | { kind: "login"; doneLabel: string };
+  | { kind: "handoff"; need: HandoffNeed }
+  | { kind: "login"; doneLabel: string };
 
 /**
  * 진입점마다 두 단추다(스펙 REQ4, DECISION35). 넘기기 카드는 카드의 두 단추와 같은 이름과 뜻이다. 로그인 카드는 왼쪽이 카드의 완료이고

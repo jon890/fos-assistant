@@ -1,6 +1,9 @@
 /** 상태 배지가 쓰는 `Badge` 의 변형이다. */
 export type ExecutionStatusVariant =
-  "destructive" | "info" | "outline" | "success";
+  | "destructive"
+  | "info"
+  | "outline"
+  | "success";
 
 /**
  * 실행의 상태 배지 색을 고른다. 실행 기록과 실행 상세가 같은 규칙으로 그린다.
