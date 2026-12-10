@@ -102,6 +102,16 @@ flowchart TD
 
 결과 길이는 번호 자릿수에 따라 조금 다르다. 별도 MySQL 지연 회귀는 바깥 트랜잭션에 30초 제한을 둬도 검색 JDBC statement의 제한이 2초임을 확인했고, 5초 지연을 넣은 검색은 2,095ms에 실패했다. 후보 SELECT 가 하나이고 count 를 읽지 않는 것, 다른 조회의 timeout 미변경도 같은 도우미(`MemorySearchSqlProbe`)로 검사한다.
 
+`MemoryService`는 읽기, 권한, 쓰기 잠금과 검색 트랜잭션을 맡고, 같은 package의
+`MemoryRevisionWriter`는 revision 저장, 배치 검증과 제안 중복 키 계산을 맡는다.
+writer는 facade의 트랜잭션 안에서 동작한다. 제목과 새 본문을 먼저 암호화한 뒤 이전 값을 revision 으로 저장하고 현재 줄에 암호문을 적는다.
+제목과 본문의 암호화는 `MemoryTexts` 가 한다. 아직 옮기지 않은 줄의 revision 은 주인 데이터 key 로 새로 암호화해 남긴다.
+`MemoryRelevanceSearch`는 기억 검색의 입력 검사와 관련도 점수, 커서 위치에서 자르기를 맡는다.
+권한 조건을 건 후보 SQL은 `memory.infra`의 `MemorySearchCandidates`가 맡는다. 둘 다
+`MemoryService.searchFor`의 읽기 전용 `REQUIRES_NEW`, 2초 제한 트랜잭션 안에서 실행한다.
+MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션의 제한을 물려받지 않는다.
+외부 호출자는 기존 facade를 그대로 사용한다.
+
 ## 요구
 
 - Memory 는 에이전트가 실행할 때 `instructions` 로 받는 사실이다. 단일 소스는 Control Plane 데이터베이스이고 Hermes 의 내장 memory 는 쓰지 않는다. 권한은 주입으로 강제한다([ADR-003](../../../../backend/docs/adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md))
@@ -183,6 +193,14 @@ flowchart TD
 - 기동할 때 `MemoryTextMigration` 이 데이터 key 로 옮기지 않은 평문 줄을 줄마다 쓰기 잠금으로 다시 읽어 옮기고, 같은 트랜잭션에서 다시 풀어 평문 해시를 비교한다. 실패한 줄은 번호만 로그에 남기고 기동은 잇는다. [ADR-055](../../../../backend/docs/adr/archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 옛 key 는 읽지 않는다
 - 같은 글이 같은 값이어야 하는 칸(제안 중복 키, 임베딩 지문)은 주인 key 에서 뽑은 HMAC 이다(`MemoryTexts`). 평문의 SHA-256 을 DB 에 두지 않는다. 기동 이관이 SHA-256 이던 값을 HMAC 으로 바꾼다. 지금 글과 맞는 임베딩 지문은 그 자리에서 바꾸고 맞지 않는 지문은 벡터째 비운다. KEK 가 없는 설치는 SHA-256 을 쓴다
 - 제목과 본문은 질의로 찾지 않는다. 검색 후보와 임베딩 원천은 엔티티를 읽어 앱에서 푼다
+
+#### 문맥 조립
+
+`ContextAssembler`는 요청자의 권한, 후보 항목, 층 순서와 신선도를 결정한다.
+매 조립 호출마다 package-private `ContextBudgetWriter`를 새로 만들어 예산에 맞춘 글과 누락 항목, 문맥 묶음을 함께 조립한다.
+writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 넣는 층과 색인 층에서는 상한을 넘는 항목 하나만 건너뛰고 묶음의 원래 자리에 `OMITTED`로 남긴다.
+요약 구역의 `appendIfFits`는 남은 예산에 들어가지 않는 항목을 누락으로 기록하지 않고, `ContextAssembler`가 그 항목을 색인으로 돌린다.
+개인 사실 후보의 선택과 색인 예산 계산도 writer의 같은 렌더링 규칙을 쓴다.
 
 #### 요약 구역
 
