@@ -19,6 +19,9 @@ import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.runtime.application.dto.RunCommand;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
@@ -44,6 +47,13 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @RequiredArgsConstructor
 class ChatRunEvents {
+
+    /** 답이 빈 turn 에 다시 묻는 글이다. 이미 실행한 동작이 되풀이되지 않게 도구를 다시 부르지 말라고 함께 적는다. */
+    static final String ASK_AGAIN_INPUT = "방금 한 일을 사용자에게 답해 줘. 같은 도구를 다시 부르지 말고, 지금까지 한 일과 그 결과를 글로 답한다. "
+        + "도구가 거절됐거나 실패했으면 그 사실과 사용자가 다음에 할 수 있는 일을 알려 준다.";
+
+    /** 다시 묻는 run 의 시작 사건에 적는 글이다. 실행 기록에서 다시 물은 turn 을 센다. */
+    static final String ASK_AGAIN_EVENT = "EMPTY_ANSWER_RETRY";
 
     private final AgentConnectorBindings connectorBindings;
     private final ExecutionConnectorCalls connectorCalls;
@@ -89,18 +99,47 @@ class ChatRunEvents {
 
 
     /**
-     * 같은 실행 줄에 이어 붙는 다시 묻기 run 을 제출한다(answer-quality 스펙 REQ21). 제출 시각과 응답 시간의 제출 시각은 첫 run 의 것을 둔다.
-     * 재기동 뒤 대조가 도는 run 을 보도록 run 번호는 새 run 으로 바꾼다.
+     * 사람이 연 turn 의 첫 run 이 성공했는데 답 글이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21, DECISION46부터
+     * DECISION50). 다시 묻는 run 은 같은 실행 줄과 사건 번호에 이어 붙고 대화에는 메시지를 남기지 않는다. 결과는 두 run 을 합친 것이다.
+     * 예약 작업, 먼저 살펴보기, 사람이 없는 트리의 결과 전달은 지금 경로를 따른다.
+     *
+     * @param onEvent 화면으로 흘릴 곳. 한 번에 받는 경로면 null 이다
+     * @throws ApiException 다시 물어도 답이 비었다. 실행은 {@link ErrorCode#EMPTY_ANSWER} 실패로 남는다
      */
-    String submitAgain(PendingTurn again) {
-        intake.checkSubmit("chat-turn");
-        executions.beginEventObservation(again.execution());
-        lostRunRelease.beforeSubmit(again.command());
-        String runId = runtimes.of(again.command().target()).submit(again.command());
-        executions.attachRunId(again.execution(), runId);
-        append(again, ExecutionEventType.RUN_STARTED, EmptyAnswerRetry.EVENT_DETAIL);
-        turns.trackRootRun(again.execution().id(), again.command().target(), runId);
-        return runId;
+    RunResult askAgainIfEmpty(TurnHandle handle, PendingTurn pending, ModelChoice choice, RunResult first, Consumer<ChatEvent> onEvent) {
+        if (!first.succeededWithoutAnswer() || TurnIntent.unattended(pending.intent()) || turns.isStopConfirmed(handle)) {
+            return first;
+        }
+        log.info("empty answer, asking once more executionId={}", pending.execution().id());
+        RunCommand command = pending.command();
+        String session = first.sessionId() == null || first.sessionId().isBlank() ? command.sessionId() : first.sessionId();
+        PendingTurn again = new PendingTurn(
+            pending.user(), pending.conversation(), pending.agent(),
+            new RunCommand(command.target(), ASK_AGAIN_INPUT, command.instructions(), session, command.provider(), command.model(),
+                command.reasoningEffort()),
+            pending.execution(), pending.counter(), pending.streamed(), pending.intent(), pending.onEvent());
+        String runId = null;
+        RunResult merged;
+        try {
+            // 제출 시각과 응답 시간의 제출 시각은 첫 run 의 것을 둔다. 재기동 뒤 대조가 도는 run 을 보도록 run 번호는 새 run 으로 바꾼다
+            intake.checkSubmit("chat-turn");
+            executions.beginEventObservation(again.execution());
+            lostRunRelease.beforeSubmit(again.command());
+            runId = runtimes.of(command.target()).submit(again.command());
+            executions.attachRunId(again.execution(), runId);
+            append(again, ExecutionEventType.RUN_STARTED, ASK_AGAIN_EVENT);
+            turns.trackRootRun(again.execution().id(), command.target(), runId);
+            relay(again, runId, handle, onEvent);
+            merged = first.followedBy(awaitCompletion(again, runId));
+        } finally {
+            turns.untrackRun(pending.execution().id(), runId);
+        }
+        if (!merged.succeededWithoutAnswer() || turns.isStopConfirmed(handle)) {
+            return merged;
+        }
+        executions.fail(pending.execution(), pending.agent(), merged, choice, ErrorCode.EMPTY_ANSWER.name());
+        append(pending, ExecutionEventType.RUN_FAILED, ErrorCode.EMPTY_ANSWER.name());
+        throw new ApiException(ErrorCode.EMPTY_ANSWER, "the agent finished twice without an answer");
     }
 
 

@@ -101,7 +101,6 @@ public class ChatTurnRunner {
     private final BackgroundTasks background;
     private final ConversationEventHub hub;
     private final TurnResponseTimes responseTimes;
-    private final EmptyAnswerRetry emptyAnswers;
 
 
     /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
@@ -304,7 +303,7 @@ public class ChatTurnRunner {
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
                 // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
-                result = emptyAnswers.settle(
+                result = chatRunEvents.askAgainIfEmpty(
                     handle, pending, choice, chatRunEvents.awaitCompletion(pending, runId), streaming ? onEvent : null);
                 steerEnd.result = result;
             } catch (RuntimeException ex) {

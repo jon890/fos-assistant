@@ -225,9 +225,9 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 | 자리 | 맡는 일 |
 | --- | --- |
-| `EmptyAnswerRetry` | 첫 run 이 성공했는데 답이 비었고 사람이 연 turn 이면 같은 `PendingTurn` 의 실행 줄과 사건 번호, 흐른 글에 이어 다시 묻는 run 하나를 보낸다. 두 결과를 합쳐(답과 상태는 나중 run, 사용량은 합) 돌려주고, 그래도 비면 `EMPTY_ANSWER` 로 실행을 실패시키고 예외를 던진다 |
-| `ChatRunEvents.submitAgain` | 다시 묻는 run 을 제출한다. 제출 시각과 응답 시간의 제출 시각은 두고, run 번호와 사건 관측, 중지 대상 run 을 새 run 으로 바꾼다 |
-| `ChatTurnRunner` | 첫 run 을 기다린 직후 `EmptyAnswerRetry.settle` 을 부른다. 그 뒤의 성공, 중지, 실패 갈래는 지금과 같다 |
+| `ChatRunEvents.askAgainIfEmpty` | 첫 run 이 성공했는데 답이 비었고 사람이 연 turn 이면 같은 `PendingTurn` 의 실행 줄과 사건 번호, 흐른 글에 이어 다시 묻는 run 하나를 보낸다. 제출 시각과 응답 시간의 제출 시각은 첫 run 의 것을 두고, run 번호와 사건 관측, 중지 대상 run 은 새 run 으로 바꾼다. 그래도 비면 `EMPTY_ANSWER` 로 실행을 실패시키고 예외를 던진다 |
+| `RunResult.followedBy` | 두 run 의 결과를 합친다. 답과 상태는 나중 run 의 것이고 사용량은 더한다(`TokenUsage.plus`) |
+| `ChatTurnRunner` | 첫 run 을 기다린 직후 `ChatRunEvents.askAgainIfEmpty` 를 부른다. 그 뒤의 성공, 중지, 실패 갈래는 지금과 같다 |
 | 화면 | 새 오류 코드의 문구와 실행 상태 이름만 더한다. 오류 줄과 질문 아래 "다시 시도" 는 시작한 turn 이 실패할 때의 지금 동작이다 |
 
 - 다시 묻기 전과 다시 묻는 동안 중지가 확인되면 다시 묻지 않거나 중지로 끝난다.

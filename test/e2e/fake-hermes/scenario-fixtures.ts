@@ -120,7 +120,7 @@ export const EMPTY_ANSWER_PROBE = "빈 답 다시 묻기 검사";
 /** 다시 물어도 답이 공백뿐인 실행이다. 다시 묻는 run 도 빈 답으로 끝난다. */
 export const EMPTY_ANSWER_TWICE_PROBE = "빈 답 두 번 검사";
 
-/** Control Plane 이 다시 묻는 글의 앞머리다. `EmptyAnswerRetry.ASK_AGAIN_INPUT` 과 맞춘다. */
+/** Control Plane 이 다시 묻는 글의 앞머리다. `ChatRunEvents.ASK_AGAIN_INPUT` 과 맞춘다. */
 export const ASK_AGAIN_MARK = "방금 한 일을 사용자에게 답해 줘.";
 
 /** 이 글을 보내면 도구를 부르지 않고 답만 한다. 사건 스트림에는 답 조각과 끝 사건만 온다. */
