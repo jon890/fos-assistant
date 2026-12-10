@@ -55,7 +55,7 @@ import org.springframework.stereotype.Service;
 public class BrowserRelogin {
 
     /** 최근 1시간에 실제로 시도할 수 있는 횟수다(스펙 DECISION9). */
-    static final int MAX_ATTEMPTS = 3;
+    public static final int MAX_ATTEMPTS = 3;
     /** 같은 실행의 시도와 줄 없는 사이트의 시도를 기억하는 시간이다. 시도 상한의 창과 같다. */
     private static final Duration ORIGIN_MEMORY = Duration.ofHours(1);
 
