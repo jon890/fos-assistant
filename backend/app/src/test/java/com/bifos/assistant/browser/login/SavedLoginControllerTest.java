@@ -343,6 +343,20 @@ class SavedLoginControllerTest {
 
 
     @Test
+    @DisplayName("값을 꺼낸 뒤 끊은 본인 정보는 시도가 잡히지 않아 넣지 못한다")
+    void doesNotReserveAttemptOnDisconnectedIdentity() {
+        CurrentUser owner = user(UserRole.MEMBER);
+        SavedIdentities identities = identities(savedLogins);
+        identities.save(owner.id(), "example.com", "auth.example.com", identity());
+        assertThat(identities.open(owner.id(), null, "example.com")).isPresent();
+
+        savedLogins.delete(owner.id(), SavedLoginKind.SIMPLE_AUTH, "example.com");
+
+        assertThat(identities.reserveAttempt(owner.id(), "example.com", 3)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("같은 사이트의 로그인 줄과 간편인증 줄은 kind 로 따로 끄고 지운다")
     void changesAndDeletesByKind() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);

@@ -228,14 +228,6 @@ public class SimpleAuths {
             }
             boolean usedSaved = opened.isPresent() && (kinds.stream().anyMatch(kind -> given.get(kind).isEmpty()) || given.get(SimpleAuthValues.APP).isEmpty());
             boolean fresh = !given.fields().isEmpty();
-            if (usedSaved && !identities.reserveAttempt(entry.userId, entry.site, BrowserRelogin.MAX_ATTEMPTS)) {
-                // 꺼낸 뒤 다른 카드가 남은 시도를 먼저 잡았다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
-                identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
-                entry.missing = null;
-                entry.appMissing = true;
-                entry.savedSeen = false;
-                return state(entry);
-            }
             Optional<LoginTab> tab = driver.open(entry.userId, stuckTab).filter(open -> {
                 if (open.loginHost().equals(plan.host())) {
                     return true;
@@ -245,6 +237,16 @@ public class SimpleAuths {
                 open.release().close();
                 return false;
             });
+            // 인증 탭이 로그인 잠금을 쥔 뒤에 시도를 잡는다. 잠금이 있으면 끊기가 거절되므로, 여기서 쓸 수 있는 줄이면 넣는 동안 끊기지 않는다
+            if (usedSaved && tab.isPresent() && !identities.reserveAttempt(entry.userId, entry.site, BrowserRelogin.MAX_ATTEMPTS)) {
+                // 꺼낸 뒤 줄이 끊겼거나 다른 카드가 남은 시도를 먼저 잡았다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
+                release(entry.userId, tab.get(), true);
+                identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
+                entry.missing = null;
+                entry.appMissing = true;
+                entry.savedSeen = false;
+                return state(entry);
+            }
             Optional<SimpleAuthRequested> requested = tab.flatMap(open -> requestOn(entry, open, app.get(), merged));
             if (requested.isEmpty()) {
                 // 새 문서에서 같은 화면을 만들지 못했다. 값을 넣지 않았거나 비웠고, 멈춘 탭의 원격 화면에서 사람이 한다

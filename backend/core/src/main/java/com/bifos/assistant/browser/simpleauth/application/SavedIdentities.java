@@ -148,18 +148,21 @@ public class SavedIdentities {
 
 
     /**
-     * 실제로 넣기 전에 시도 한 번을 잡는다. 최근 1시간의 시도 수가 상한 아래일 때만 시도 시각을 더하고, 확인과 더하기를 한 트랜잭션에서 버전 조건으로 한다. 같은
-     * 사이트의 카드 둘이 함께 와도 상한을 넘겨 잡히지 않는다.
+     * 실제로 넣기 전에 시도 한 번을 잡는다. 지금도 쓸 수 있는 줄이고 최근 1시간의 시도 수가 상한 아래일 때만 시도 시각을 더하며, 확인과 더하기를 한
+     * 트랜잭션에서 버전 조건으로 한다. 같은 사이트의 카드 둘이 함께 와도 상한을 넘겨 잡히지 않는다. 부르는 쪽은 인증 탭이 로그인 잠금을 쥔 뒤에 불러, 값을
+     * 꺼낸 뒤 끊긴 줄의 값을 넣지 않게 한다.
      *
-     * @return 잡았으면 참. 상한에 닿았거나 줄이 없으면 거짓이고 저장값을 쓰면 안 된다
+     * @return 잡았으면 참. 상한에 닿았거나, 꺼졌거나 끊겨 쓸 수 없는 줄이거나, 기능이 꺼졌으면 거짓이고 저장값을 쓰면 안 된다
      */
     public boolean reserveAttempt(Long userId, String site, int limit) {
         Instant now = clock.instant();
-        return retrying(() -> transactions.execute(status -> repository.findByUserIdAndKindAndSite(userId, SavedLoginKind.SIMPLE_AUTH, LoginSites.key(site))
-            .filter(row -> row.readHistory().recentAttempts(now) < limit).map(row -> {
-                row.replaceHistory(row.readHistory().attempt(now));
-                return true;
-            }).orElse(false)));
+        if (!savedLogins.available()) {
+            return false;
+        }
+        return retrying(() -> transactions.execute(status -> ready(userId, site).filter(row -> row.readHistory().recentAttempts(now) < limit).map(row -> {
+            row.replaceHistory(row.readHistory().attempt(now));
+            return true;
+        }).orElse(false)));
     }
 
 

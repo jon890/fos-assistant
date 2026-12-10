@@ -450,7 +450,7 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("꺼낸 뒤 다른 카드가 남은 시도를 먼저 잡았으면 저장값을 넣지 않고 모든 칸과 앱을 다시 묻고, 막은 기록과 실패한 작업 기록을 남긴다")
+    @DisplayName("꺼낸 뒤 줄이 끊겼거나 다른 카드가 남은 시도를 먼저 잡았으면 연 인증 탭을 닫고 저장값을 넣지 않은 채 모든 칸과 앱을 다시 묻는다")
     void doesNotUseSavedWhenAttemptIsNotReserved() {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 2)));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
@@ -463,7 +463,9 @@ class SimpleAuthsTest {
         assertThat(state.fields()).hasSize(plan.fields().size());
         assertThat(state.apps()).isNotEmpty();
         assertThat(state.saved()).isFalse();
-        verify(driver, never()).open(any(), any());
+        verify(screens, never()).request(any(), any(), any(), any(), any());
+        verify(screens).clearAndClose(eq(OWNER), any());
+        assertThat(released.get()).isEqualTo(1);
         verify(identities).record(OWNER, SITE, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
         verify(workLogs).finished(55L, WorkLogResult.FAILED);
     }
