@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import { clickAndWaitForResponse, seedTaskKnowledge } from "./helpers.ts";
+import { expectNoHorizontalOverflow } from "./memory-page.ts";
 import type {
   Page,
   Route,
@@ -313,5 +314,44 @@ test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 
     await expect(target.getByText(content, { exact: true })).toBeVisible();
   } finally {
     for (const id of ids) await page.request.delete(`/api/task-knowledge/${id}`);
+  }
+});
+
+test("작업 지식 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({ page }, testInfo) => {
+  const { conversationId } = await createConversation(page, "요령 모양");
+  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
+  const title = `요령 모양 ${suffix}`;
+  const content = "## 신청\n\n- 포털\n- 근태\n\n**마감**\n\n첫째 줄\n둘째 줄";
+  const id = await seedTaskKnowledge(TEST_EMAIL, conversationId, title, content);
+  try {
+    await page.goto("/memory?knowledge");
+    const item = page.getByRole("listitem").filter({
+      has: page.getByRole("button", { name: title, exact: true }),
+    });
+    await item.getByRole("button", { name: title, exact: true }).click();
+    const body = item.getByTestId("knowledge-body");
+    await expect(body.getByRole("heading", { name: "신청", exact: true })).toBeVisible();
+    await expect(body.getByText("## 신청")).toHaveCount(0);
+    await expect(body.getByRole("listitem").filter({ hasText: "포털" })).toBeVisible();
+    await expect(body.getByRole("listitem").filter({ hasText: "근태" })).toBeVisible();
+    await expect(body.locator("strong", { hasText: "마감" })).toBeVisible();
+    await expect(body.getByText("**마감**")).toHaveCount(0);
+    expect(await body.innerText()).toMatch(/첫째 줄\n둘째 줄/);
+
+    await item.getByRole("button", { name: "고치기" }).click();
+    await item.getByRole("textbox", { name: "요령 내용" }).fill("고친 요령");
+    await clickAndWaitForResponse(
+      page,
+      item.getByRole("button", { name: "저장" }),
+      "PATCH",
+      new RegExp(`^/api/task-knowledge/${id}$`),
+    );
+    await expect(body.getByText("고친 요령")).toBeVisible();
+    await item.getByRole("button", { name: "이력 보기" }).click();
+    await item.getByText(/버전 1/).click();
+    await expect(item.getByText("## 신청")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    await page.request.delete(`/api/task-knowledge/${id}`);
   }
 });

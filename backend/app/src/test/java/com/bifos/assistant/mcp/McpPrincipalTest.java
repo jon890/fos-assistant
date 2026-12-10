@@ -395,9 +395,14 @@ class McpPrincipalTest {
         writeArguments.put("user_id", userB.id());
         writeArguments.set("_fos_ctx", McpCallSigner.context(sharedToken, "artifact_write", rootA));
         JsonNode written = body(send(sharedToken, toolCall("artifact_write", writeArguments)));
-        assertThat(written.path("error").path("code").asInt())
-            .as("모르는 인자: %s", written)
-            .isEqualTo(-32602);
+        assertThat(written.path("error").isMissingNode())
+            .as("모르는 인자는 거절하지 않는다: %s", written)
+            .isTrue();
+        assertThat(written.path("result").path("isError").asBoolean())
+            .as("넣은 user_id 로 요청자가 바뀌지 않는다: %s", written)
+            .isTrue();
+        assertThat(written.path("result").path("content").get(0).path("text").asString())
+            .isEqualTo("결과물을 저장할 수 없습니다.\n다음 방법: 다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다");
         assertThat(store.resolveInside(conversationB.id(), path)).isEmpty();
     }
 

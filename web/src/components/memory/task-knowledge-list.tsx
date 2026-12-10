@@ -19,6 +19,7 @@ import {
 } from "@/lib/task-knowledge";
 import { DeleteConfirm } from "./delete-confirm";
 import { ExpandableRow } from "./expandable-row";
+import { KnowledgeMarkdown } from "./knowledge-markdown";
 import { TaskKnowledgeReviewActions } from "./task-knowledge-review-actions";
 import { ProvenanceBadges, ProvenanceList } from "./memory-provenance";
 
@@ -323,9 +324,7 @@ function TipContent({
   return (
     <>
       {draft === undefined ? (
-        <p className="whitespace-pre-wrap break-words text-sm">
-          {item.content}
-        </p>
+        <KnowledgeMarkdown content={item.content} />
       ) : (
         <Textarea
           aria-label="요령 내용"
