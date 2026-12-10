@@ -45,6 +45,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.worktree.application.ApprovalRetries;
 import com.bifos.assistant.worktree.application.WorkTreeService;
 import com.bifos.assistant.worktree.application.dto.ApprovalRetryResult;
+import com.bifos.assistant.worktree.application.dto.WorkTreeView;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -154,6 +155,9 @@ class ApprovalRetriesTest {
 
     @Autowired
     ConversationNotices notices;
+
+    @Autowired
+    ApprovalAcknowledgeSteps steps;
 
     private FinishedWorkFixture fixture;
     private CurrentUser owner;
@@ -290,31 +294,47 @@ class ApprovalRetriesTest {
 
 
     @Test
-    @DisplayName("다시 시도가 승인 줄을 잠근 뒤 대화 지우기가 먼저 커밋되면 거절하고, 지운 대화에 글을 넣지 않으며 승인 줄도 확인하지 않는다")
+    @DisplayName("다시 시도가 작업 트리를 읽은 직후 다른 요청의 대화 지우기가 커밋되면 대화 없음으로 거절하고, 지운 대화에 글을 넣지 않으며 승인 줄도 확인하지 않는다")
     void rejectsWhenConversationDeletedMidway() {
         AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(600), NOW.minusSeconds(590), ExecutionStatus.SUCCEEDED);
         UUID lost = fixture.action(answer, "drive", "upload", "WRITE", "REJECTED", NOW.minusSeconds(500), null);
         fixture.refuse(lost, ConnectorAction.NOT_EXECUTABLE, null);
         TransactionTemplate separate = new TransactionTemplate(transactionManager);
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        // 승인 줄을 잠근 바로 뒤, 대화 줄을 잠그기 전에 다른 요청이 대화를 지우고 커밋한 상황이다
-        ApprovalAcknowledgeSteps deletingMidway = new ApprovalAcknowledgeSteps(actions, catalog, connections, browserWake, events, notifications, notices,
-            Clock.systemUTC()) {
+        // 작업 트리가 대화를 읽어 이 트랜잭션에 올려 둔 뒤, 대화 줄을 잠그기 전에 다른 요청이 대화를 지우고 커밋한 상황이다
+        WorkTreeService deletingAfterRead = new WorkTreeService(null, null, null, null, null, null, null, null) {
             @Override
-            public ConnectorAction lock(CurrentUser user, UUID actionId) {
-                ConnectorAction locked = super.lock(user, actionId);
+            public WorkTreeView of(CurrentUser user) {
+                WorkTreeView view = workTree.of(user);
+                // 맡긴 일 카드가 있으면 작업 트리는 이 조회로 대화를 읽어 이 트랜잭션의 영속성 컨텍스트에 올려 둔다(ConversationFacts)
+                conversations.findByUserIdAndIdIn(owner.id(), List.of(room.id()));
                 separate.executeWithoutResult(status -> conversations.deleteIfActive(room.id(), owner.id(), NOW));
-                return locked;
+                return view;
             }
         };
-        ApprovalRetries racing = new ApprovalRetries(access, entry, deletingMidway, workTree, approvals, messages, pending, json, transactionManager);
+        ApprovalRetries racing = new ApprovalRetries(access, entry, steps, deletingAfterRead, approvals, messages, pending, json, transactionManager);
 
-        // H2 는 커밋된 최신 값을 읽어 작업 트리가 먼저 그 줄을 빼고 409 로 거절한다. MySQL 의 반복 읽기 스냅샷에서는 작업 트리가 지우기 전 모습을 보므로,
-        // 대화 줄을 잠그는 읽기(ConversationAccess.requireOwnForMessageWrite)가 지운 대화를 보고 막는다
         assertThatThrownBy(() -> racing.retry(owner, lost, room.publicId()))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isIn(ErrorCode.CONNECTOR_ACTION_NOT_RETRYABLE, ErrorCode.CONVERSATION_NOT_FOUND));
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
         assertThat(PendingQueueFixtures.rows(pendingRows, room.id())).isEmpty();
+        assertThat(userMessages()).isEmpty();
         assertThat(actions.findByPublicId(lost).orElseThrow().acknowledgedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("같은 트랜잭션에서 대화를 읽어 둔 뒤 다른 요청이 그 대화를 지우고 커밋하면, 다시 시도가 쓰는 대화 줄 잠금은 읽어 둔 객체가 아니라 지운 상태를 보고 대화 없음으로 거절한다")
+    void activeLockSeesDeleteAfterRead() {
+        TransactionTemplate separate = new TransactionTemplate(transactionManager);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            conversations.findByUserIdAndIdIn(owner.id(), List.of(room.id()));
+            separate.executeWithoutResult(inner -> conversations.deleteIfActive(room.id(), owner.id(), NOW));
+
+            assertThatThrownBy(() -> access.requireOwnActiveForUpdate(owner, room.id()))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+        });
     }
 
 

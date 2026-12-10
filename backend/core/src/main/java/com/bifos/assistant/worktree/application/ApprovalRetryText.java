@@ -223,6 +223,8 @@ final class ApprovalRetryText {
     /**
      * 브라우저의 숫자 글과 같게 쓴다. 웹은 JSON 숫자를 double 로 읽으므로 큰 정수도 double 로 바꾼 값이고, 절댓값이 {@code 1e21} 이상이거나
      * {@code 1e-6} 미만이면 {@code 1e+21}, {@code 1.5e-7} 처럼 지수로 쓴다.
+     * double 범위 끝의 값은 다를 수 있다. 가장 작은 양수는 브라우저가 {@code 5e-324}, 여기는 {@code 4.9e-324} 이고, double 을 넘는 값은 브라우저가
+     * {@code Infinity}, 여기는 {@code null} 이다. 승인 인자에 그런 값이 오지 않아 맞추지 않는다.
      */
     private static String number(double number) {
         if (!Double.isFinite(number)) {

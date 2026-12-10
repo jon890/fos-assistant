@@ -94,8 +94,9 @@ public class ApprovalRetries {
                 .findFirst()
                 .orElse(null);
             String text = ApprovalRetryText.text(target, shown, json);
-            // 대화 줄은 승인 줄 다음에 잠근다. 잠근 뒤 지우지 않은 대화인지 다시 본다. 그 사이 대화 지우기가 커밋됐으면 글도 확인도 남기지 않는다.
-            access.requireOwnForMessageWrite(user, conversation.id());
+            // 대화 줄은 승인 줄 다음에 잠근다. 잠그는 SQL 이 지운 대화를 걸러, 그 사이 대화 지우기가 커밋됐으면 글도 확인도 남기지 않는다.
+            // 작업 트리를 읽으며 대화를 이미 읽어 두었으므로 번호로만 잠그는 조회는 지우기 전 객체를 돌려줄 수 있다.
+            access.requireOwnActiveForUpdate(user, conversation.id());
             PendingAppend appended = pending.append(user, conversation.id(), text, replyOf(target, conversation));
             return new Committed(appended, acknowledgements.acknowledge(locked));
         });
