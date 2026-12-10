@@ -2,6 +2,7 @@ package com.bifos.assistant.usage;
 
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.assertj.core.api.Assertions.tuple;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
@@ -12,6 +13,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -52,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 사용량 목록이 자식 여부를 어떻게 붙이는지 본다.
@@ -90,6 +95,9 @@ class UsageControllerTest {
 
     @Autowired
     ExecutionSkillUseRepository skillUses;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private UsageController controller;
@@ -144,6 +152,36 @@ class UsageControllerTest {
             mvc.perform(get("/api/v1/usage/executions/{id}/tree", execution.id())).andExpect(status().isOk());
             mvc.perform(get("/api/v1/usage/monthly-cost")).andExpect(status().isOk());
             mvc.perform(get("/api/v1/usage/skills")).andExpect(status().isOk());
+        }
+    }
+
+
+    @Test
+    @DisplayName("준비 내역과 모델 왕복이 있는 실행이라도 일반 실행 트리에는 그 칸과 왕복 수치가 실리지 않는다")
+    void treeLeavesOutResponseTimeDetail() throws Exception {
+        AgentExecution execution = execution(null, null);
+        jdbc.update("""
+                UPDATE agent_execution SET response_scope = 'CHAT', response_time_version = 1,
+                    response_prep_json = '{"wait":0,"save":1,"context":2,"memory":3,"tier":4,"other":5,"total":15}' WHERE id = ?
+                """, execution.id());
+        jdbc.update("""
+                INSERT INTO execution_event (execution_id, sequence, event_type, occurred_at, hermes_session_id, model_turn_key,
+                    model_request_key, model_call_sequence, duration_ms, input_tokens, output_tokens, cache_read_tokens, model_child_session,
+                    received_at)
+                VALUES (?, -1, 'MODEL_CALL', CURRENT_TIMESTAMP, 'fos-root', 'turn', 'request-1', 1, 4321, 98765, 10, 54321, false,
+                    CURRENT_TIMESTAMP)
+                """, execution.id());
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        try {
+            for (UserRole role : List.of(UserRole.ADMIN, UserRole.MEMBER)) {
+                signInAs(role);
+                mvc.perform(get("/api/v1/usage/executions/{id}/tree", execution.id()))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(allOf(not(containsString("preparation")), not(containsString("\"measured\"")),
+                        not(containsString("expectedCalls")), not(containsString("98765")), not(containsString("54321")))));
+            }
+        } finally {
+            jdbc.update("DELETE FROM execution_event WHERE execution_id = ?", execution.id());
         }
     }
 
