@@ -49,6 +49,7 @@ export default async function MemoryPage({
     return (
       <PageFrame {...PAGE_HEADS.memory}>
         <MemoryNavigation personal />
+        <MemoryImportGuide />
         <LoadFailure message={result.message} />
       </PageFrame>
     );

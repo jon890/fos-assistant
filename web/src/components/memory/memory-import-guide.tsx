@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 
 const MEMORY_EXPORT_PROMPT = `저에 대해 알고 있는 정보를 아래 항목별로 빠짐없이 정리해 주세요.
 
@@ -17,21 +18,45 @@ const MEMORY_EXPORT_PROMPT = `저에 대해 알고 있는 정보를 아래 항�
 제가 알려 준 사실만 적고 추측은 빼 주세요. 날짜를 아는 사실에는 해당 날짜를 붙여 주세요.
 비밀번호, 카드 번호, 주민등록번호 같은 비밀 정보는 적지 말아 주세요.`;
 
-export function MemoryImportGuide() {
-  const [notice, setNotice] = useState<string | null>(null);
+/** 복사 결과를 보여 주는 시간(ms)이다. */
+const COPY_NOTICE_MS = 2_000;
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 2_000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+type CopyNotice = "copied" | "failed";
+
+const COPY_NOTICE_TEXT: Record<CopyNotice, string> = {
+  copied: "복사했어요",
+  failed: "복사하지 못했어요. 아래 글을 직접 복사해 주세요.",
+};
+
+/**
+ * 다른 서비스의 기억을 대화로 옮기는 순서와 프롬프트다.
+ * 나에 대한 것 목록 위에만 둔다. 작업 지식은 한 사람의 기억이 아니다.
+ */
+export function MemoryImportGuide() {
+  const [notice, setNotice] = useState<CopyNotice | null>(null);
+  const noticeToken = useRef(0);
+
+  useEffect(
+    () => () => {
+      noticeToken.current += 1;
+    },
+    [],
+  );
+
+  function showNotice(kind: CopyNotice) {
+    const token = ++noticeToken.current;
+    setNotice(kind);
+    window.setTimeout(() => {
+      if (noticeToken.current === token) setNotice(null);
+    }, COPY_NOTICE_MS);
+  }
 
   async function copyPrompt() {
     try {
       await navigator.clipboard.writeText(MEMORY_EXPORT_PROMPT);
-      setNotice("복사했어요");
+      showNotice("copied");
     } catch {
-      setNotice("복사하지 못했어요. 아래 글을 직접 복사해 주세요.");
+      showNotice("failed");
     }
   }
 
@@ -44,30 +69,32 @@ export function MemoryImportGuide() {
         <ol className="list-decimal space-y-1 pl-5">
           <li>아래 프롬프트를 복사해 ChatGPT 같은 서비스에 보내 주세요.</li>
           <li>
-            나온 답을 이 비서와의 대화에 붙여 넣고, 끝에 “기억해 줘”를 덧붙여
-            보내 주세요.
+            {`나온 답을 이 비서와의 대화에 붙여 넣고, 끝에 "기억해 줘"라고 보내 주세요.`}
           </li>
           <li>
             비서가 주제별로 나눠 기억해요. 부를 이름, 사는 지역, 기념일, 직업
             같은 정보는 내 프로필에 넣어요.
           </li>
         </ol>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={copyPrompt}
-          >
-            복사
-          </Button>
-          <span className="text-muted-foreground" role="status">
-            {notice}
-          </span>
-        </div>
         <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-3">
           {MEMORY_EXPORT_PROMPT}
         </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          onClick={() => void copyPrompt()}
+        >
+          복사
+        </Button>
+        {notice ? (
+          <Notice
+            variant={notice === "copied" ? "success" : "error"}
+            role="status"
+          >
+            {COPY_NOTICE_TEXT[notice]}
+          </Notice>
+        ) : null}
       </div>
     </details>
   );
