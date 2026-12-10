@@ -4,6 +4,7 @@ import {
   cleanupMemories,
   confirmDelete,
   createDocument,
+  createMemory,
   expectNoHorizontalOverflow,
   memoryRow,
   openRow,
@@ -180,8 +181,10 @@ test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린�
     });
     await page.goto(`/memory?memory=${source.id}`);
     const sourceRow = memoryRow(page, title);
-    await expect(sourceRow.getByText("unknown (없는 문서)", { exact: true })).toBeVisible();
+    await expect(sourceRow.getByTestId("knowledge-body")).toContainText("unknown (없는 문서)");
     await expect(sourceRow.getByRole("link")).toHaveCount(1);
+    // 원문 HTML 은 대화 답과 같이 태그로 실행하지 않고 글자로 남긴다.
+    await expect(sourceRow.locator("script")).toHaveCount(0);
     await expect(sourceRow.getByText("<script>외부 글</script>", { exact: false })).toBeVisible();
     await sourceRow.getByRole("link", { name: targetTitle }).click();
 
@@ -205,5 +208,63 @@ test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린�
     await expect(page.getByText("찾을 수 없는 문서", { exact: true })).toBeVisible();
   } finally {
     await cleanupMemories(page, [title, targetTitle, sameKeyTitle]);
+  }
+});
+
+test("지식 문서 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({ page }, testInfo) => {
+  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
+  const title = `문서 모양 ${suffix}`;
+  const plainTitle = `옛 기억 ${suffix}`;
+  const targetTitle = `연결 문서 ${suffix}`;
+  const targetKey = `link-${suffix}`;
+  try {
+    await createDocument(page, {
+      collection: "knowledge",
+      documentKey: targetKey,
+      title: targetTitle,
+      content: "연결 본문",
+    });
+    await createDocument(page, {
+      collection: "knowledge",
+      documentKey: `body-${suffix}`,
+      title,
+      content: `## 준비\n\n- 상자\n- 테이프\n\n**주의**\n\n첫째 줄\n둘째 줄\n\n[[${targetKey}]]`,
+    });
+    await createMemory(page, {
+      scope: "USER",
+      title: plainTitle,
+      content: "## 그대로\n한 줄\n두 줄",
+    });
+    await page.goto("/memory");
+    await openRow(page, title);
+    const row = memoryRow(page, title);
+    const body = row.getByTestId("knowledge-body");
+    await expect(body.getByRole("heading", { name: "준비", exact: true })).toBeVisible();
+    await expect(body.getByText("## 준비")).toHaveCount(0);
+    await expect(body.getByRole("listitem").filter({ hasText: "상자" })).toBeVisible();
+    await expect(body.getByRole("listitem").filter({ hasText: "테이프" })).toBeVisible();
+    await expect(body.locator("strong", { hasText: "주의" })).toBeVisible();
+    await expect(body.getByText("**주의**")).toHaveCount(0);
+    expect(await body.innerText()).toMatch(/첫째 줄\n둘째 줄/);
+    await expect(body.getByRole("link", { name: targetTitle })).toBeVisible();
+
+    await openRow(page, plainTitle);
+    const plain = memoryRow(page, plainTitle);
+    await expect(plain.getByText("## 그대로")).toBeVisible();
+    await expect(plain.getByTestId("knowledge-body")).toHaveCount(0);
+    expect(await plain.innerText()).toMatch(/한 줄\n두 줄/);
+
+    await openRow(page, title);
+    await row.getByRole("button", { name: "고치기" }).click();
+    await row.getByRole("textbox").fill("고친 본문");
+    await row.getByRole("button", { name: "저장" }).click();
+    await expect(row.getByText("고친 본문")).toBeVisible();
+    await row.getByRole("button", { name: "이력 보기" }).click();
+    const history = row.getByRole("list", { name: "이력 목록" });
+    await expect(history.getByText("## 준비")).toBeVisible();
+    await expect(history.getByRole("heading", { name: "준비" })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    await cleanupMemories(page, [title, plainTitle, targetTitle]);
   }
 });

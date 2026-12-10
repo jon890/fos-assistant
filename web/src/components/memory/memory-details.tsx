@@ -4,6 +4,7 @@ import { MemoryHistory } from "./memory-history";
 import type { Memory } from "./memory-list";
 import { MemoryMerge } from "./memory-merge";
 import { ProvenanceList } from "./memory-provenance";
+import { KnowledgeMarkdown } from "./knowledge-markdown";
 import { MemoryText, type TopicLink } from "./memory-text";
 
 /** 펼친 줄의 내용이다. 요약과 본문, 꺼내는 방식, 합치기 줄, 출처 표시, 이력을 보인다. */
@@ -46,7 +47,11 @@ export function MemoryDetails({
               {memory.summary}
             </p>
           ) : null}
-          <MemoryText content={memory.content} topics={topics} />
+          {memory.collection === "knowledge" ? (
+            <KnowledgeMarkdown content={memory.content} topics={topics} />
+          ) : (
+            <MemoryText content={memory.content} topics={topics} />
+          )}
         </>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">

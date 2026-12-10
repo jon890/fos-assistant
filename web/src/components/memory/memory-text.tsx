@@ -4,7 +4,8 @@ import Link from "next/link";
 export type TopicLink = { id: number; title: string };
 
 /**
- * 본문은 평문으로 두고, 목록에서 찾은 key 에만 그 줄로 가는 내부 주소를 붙인다.
+ * 지식 문서가 아닌 본문이다. 평문으로 두고, 목록에서 찾은 key 에만 그 줄로 가는 내부 주소를 붙인다.
+ * 지식 문서 본문은 `KnowledgeMarkdown` 가 마크다운으로 그린다.
  * 이름을 바꿔도 key 는 그대로라 연결이 유지된다(docs/features/memory/memory-capture-rules/design.md 의 「key」).
  */
 export function MemoryText({
