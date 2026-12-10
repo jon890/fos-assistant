@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ExecutionEventRow, type MergedEventRow } from "./execution-event-row";
 import type { ExecutionEventView, ExecutionTreeNode } from "./execution-tree";
 import {
@@ -21,6 +22,17 @@ import {
  * 한쪽을 바꾸면 다른 쪽도 바꾼다.
  */
 const MAX_DEPTH = 8;
+
+/**
+ * 관리자 실행 상세에서 트리의 다른 실행을 그 실행의 상세로 여는 링크다. 맡긴 실행의 준비 시간과 모델 왕복은 그 실행의 상세에서 본다.
+ * 일반 사용자 화면과 작업 과정 패널은 넘기지 않는다.
+ *
+ * @property current 지금 열린 실행. 이 노드는 링크로 만들지 않는다
+ */
+export type ExecutionNodeLink = {
+  href: (executionId: number) => string;
+  current: number;
+};
 
 /**
  * `TOOL_STARTED` 를 그 뒤의 `TOOL_COMPLETED` 와 짝지어 한 줄로 만든다.
@@ -128,11 +140,13 @@ export function ExecutionNode({
   depth,
   isAdmin,
   showRuntime,
+  nodeLink,
 }: {
   node: ExecutionTreeNode;
   depth: number;
   isAdmin: boolean;
   showRuntime: boolean;
+  nodeLink?: ExecutionNodeLink;
 }) {
   // 답 중 글 판단 줄은 관리자가 판단이 맞았는지 보는 기록이다(mid-turn-message 스펙 REQ9). 사용자 본인의 실행 상세에는 그리지 않는다.
   const judge = isIntentJudgeNode(node);
@@ -155,7 +169,21 @@ export function ExecutionNode({
       data-testid="execution-node"
     >
       <div className="min-w-0 border-l border-border pl-3">
-        <p className="truncate text-sm font-medium">{label}</p>
+        <p className="truncate text-sm font-medium">
+          {nodeLink && node.executionId !== nodeLink.current ? (
+            // 트리의 노드 수가 정해져 있지 않아 미리 읽지 않는다(rule-61).
+            <Link
+              href={nodeLink.href(node.executionId)}
+              prefetch={false}
+              className="underline-offset-4 hover:underline"
+              data-testid="execution-node-link"
+            >
+              {label}
+            </Link>
+          ) : (
+            label
+          )}
+        </p>
         {showRuntime ? (
           <>
             <p
@@ -205,6 +233,7 @@ export function ExecutionNode({
                 depth={depth + 1}
                 isAdmin={isAdmin}
                 showRuntime={showRuntime}
+                nodeLink={nodeLink}
               />
             ))}
           {showsTruncated ? (
