@@ -19,11 +19,11 @@ class KnowledgeDocumentFormatToolTest {
             new McpTaskKnowledgeWrites(null, null, null, null, null).definitions(), McpTaskKnowledgeWrites.WRITE);
 
         assertThat(knowledge)
-            .contains("content 는 Markdown 문서다", "## 일정", "1월 15일에 이사한다", "항목 하나에 정보 하나", "가운뎃점", "번호 목록")
-            .contains("기존 문서를 고칠 때도 이 형식으로 다시 쓴다");
+            .contains("content 는 Markdown 문서다", "문서 안 요약", "summary 칸의 매 대화 요약과 다르다", "## 일정", "1월 15일에 이사한다")
+            .contains("항목 하나에 정보 하나", "가운뎃점", "번호 목록", "옛 사실은 빠뜨리지 않는다");
         assertThat(taskKnowledge)
             .contains("content 는 Markdown 문서다", "## 신청", "사내 포털에서 신청한다", "항목 하나에 정보 하나", "가운뎃점", "번호 목록")
-            .contains("기존 요령을 고칠 때도 이 형식으로 다시 쓴다");
+            .contains("기존 요령을 고칠 때도 이 형식으로 다시 쓴다", "옛 사실은 빠뜨리지 않는다");
     }
 
 
