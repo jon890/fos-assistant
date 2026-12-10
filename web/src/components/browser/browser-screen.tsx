@@ -98,6 +98,7 @@ export function BrowserScreen({
         inputOff,
         focusKeys: () => keysRef.current?.focus(),
         send,
+        currentSite: stream.screen?.site,
       }}
     />
   );
