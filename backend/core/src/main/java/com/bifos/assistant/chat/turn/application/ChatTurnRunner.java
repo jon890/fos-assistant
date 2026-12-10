@@ -101,6 +101,7 @@ public class ChatTurnRunner {
     private final BackgroundTasks background;
     private final ConversationEventHub hub;
     private final TurnResponseTimes responseTimes;
+    private final EmptyAnswerRetry emptyAnswers;
 
 
     /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
@@ -242,18 +243,8 @@ public class ChatTurnRunner {
                         resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
             } catch (ModelResolutionFailure failure) {
                 RuntimeException ex = failure.failure();
-                PendingTurn failed = chatTurnLifecycle.begin(
-                    user,
-                    routed,
-                    input,
-                    agentInput.images(),
-                    context,
-                    snapshot,
-                    ModelChoice.defaults(),
-                    null,
-                    intent,
-                    requestReceivedAt,
-                    onEvent);
+                PendingTurn failed = chatTurnLifecycle.begin(user, routed, input, agentInput.images(), context, snapshot,
+                    ModelChoice.defaults(), null, intent, requestReceivedAt, onEvent);
                 String code = ex instanceof ApiException api ? api.code().name() : "MODEL_TIER_RESOLVE_FAILED";
                 // 실패한 실행에도 질문을 잇는다. 맡김이면 이 연결로 맡김 질문을 가리고 다음 turn 에 실패로 싣는다.
                 chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId);
@@ -312,7 +303,9 @@ public class ChatTurnRunner {
                 deliveryInput.markCarried(conversation.id(), carried);
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
-                result = chatRunEvents.awaitCompletion(pending, runId);
+                // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
+                result = emptyAnswers.settle(
+                    handle, pending, choice, chatRunEvents.awaitCompletion(pending, runId), streaming ? onEvent : null);
                 steerEnd.result = result;
             } catch (RuntimeException ex) {
                 chatTurnStopper.cancelAndHoldIfStopConfirmed(handle, pending, choice);

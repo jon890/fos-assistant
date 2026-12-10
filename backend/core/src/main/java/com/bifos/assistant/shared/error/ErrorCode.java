@@ -130,6 +130,12 @@ public enum ErrorCode {
      * <p>실행 줄에 남는 이름이기도 하다.
      */
     PROVIDER_BLOCKED(HttpStatus.BAD_GATEWAY),
+    /**
+     * 실행이 성공으로 끝났는데 답 글이 비었고, 한 번 다시 물어도 비었다(answer-quality 스펙 REQ21). 화면은 질문 아래 「다시 시도」 를 보인다.
+     *
+     * <p>실행 줄에 남는 이름이기도 하다.
+     */
+    EMPTY_ANSWER(HttpStatus.BAD_GATEWAY),
     /** 하위 에이전트 실행이 실패했다. 실행 줄의 {@code error_code}에도 적는다. */
     ORCHESTRATION_STEP_FAILED(HttpStatus.BAD_GATEWAY),
     /**

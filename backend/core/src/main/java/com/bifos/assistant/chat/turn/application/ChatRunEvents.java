@@ -89,6 +89,22 @@ class ChatRunEvents {
 
 
     /**
+     * 같은 실행 줄에 이어 붙는 다시 묻기 run 을 제출한다(answer-quality 스펙 REQ21). 제출 시각과 응답 시간의 제출 시각은 첫 run 의 것을 둔다.
+     * 재기동 뒤 대조가 도는 run 을 보도록 run 번호는 새 run 으로 바꾼다.
+     */
+    String submitAgain(PendingTurn again) {
+        intake.checkSubmit("chat-turn");
+        executions.beginEventObservation(again.execution());
+        lostRunRelease.beforeSubmit(again.command());
+        String runId = runtimes.of(again.command().target()).submit(again.command());
+        executions.attachRunId(again.execution(), runId);
+        append(again, ExecutionEventType.RUN_STARTED, EmptyAnswerRetry.EVENT_DETAIL);
+        turns.trackRootRun(again.execution().id(), again.command().target(), runId);
+        return runId;
+    }
+
+
+    /**
      * Hermes 사건 스트림이 닫히거나 중지 유예가 끝날 때까지 읽는다.
      *
      * @param onEvent 사건을 화면으로 흘릴 곳. null 이면 한 번에 받는 경로라 실행 기록에만 남기고 답 조각 시각도 적지 않는다.
