@@ -32,6 +32,8 @@ import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -57,7 +59,7 @@ public final class ChatDtos {
      */
     public record SendMessageRequest(
         UUID conversationId,
-        @NotBlank @Size(max = 8000) String text,
+        String text,
         String agentCode,
         List<Long> attachmentIds,
         @Size(max = 64) String delegateTo,
@@ -77,6 +79,21 @@ public final class ChatDtos {
         public SendMessageRequest(
             UUID conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
             this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null);
+        }
+
+
+        /** 본문 길이를 검사하고 첨부만 보낸 요청에는 기본 질문을 넣는다. */
+        public String validatedText() {
+            if (text != null && text.length() > 8_000) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "메시지는 8,000자까지 보낼 수 있어요.");
+            }
+            if (text != null && !text.isBlank()) {
+                return text;
+            }
+            if (attachmentIds.isEmpty()) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "메시지를 쓰거나 파일을 붙여 주세요.");
+            }
+            return "첨부한 파일을 봐 주세요.";
         }
 
 

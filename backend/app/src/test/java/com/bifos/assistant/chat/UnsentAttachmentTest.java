@@ -254,6 +254,39 @@ class UnsentAttachmentTest {
 
 
     @Test
+    @DisplayName("첨부만 보낼 때 기본 질문을 저장하고 첨부를 묶는다")
+    void sendsAttachmentWithoutText() throws Exception {
+        Long room = freshRoom(dad).id();
+        ChatAttachment photo = upload(room, "photo.png");
+
+        mvc.perform(post("/api/v1/chat/messages").contentType(MediaType.APPLICATION_JSON)
+            .content(sendBody(room, photo.id()).replace("사진 봐 줘", " ")))
+            .andExpect(status().isOk());
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(room).getFirst().content())
+            .isEqualTo("첨부한 파일을 봐 주세요.");
+        assertThat(reload(photo).messageId()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("첨부 없이 빈 메시지는 거절하고 8,000자를 넘는 메시지는 한국어로 안내한다")
+    void rejectsEmptyAndOversizedMessages() throws Exception {
+        Long room = freshRoom(dad).id();
+        mvc.perform(post("/api/v1/chat/messages").contentType(MediaType.APPLICATION_JSON)
+            .content(sendBody(room).replace("사진 봐 줘", " ")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        mvc.perform(post("/api/v1/chat/messages/stream").contentType(MediaType.APPLICATION_JSON)
+            .content(sendBody(room).replace("사진 봐 줘", "가".repeat(8_001))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(jsonPath("$.message").value("메시지는 8,000자까지 보낼 수 있어요."));
+    }
+
+
+    @Test
     @DisplayName("스트림으로 보내도 error 사건에 ATTACHMENT_GONE 과 지운 첨부 번호가 담긴다")
     void streamErrorCarriesGoneIds() throws Exception {
         Long room = freshRoom(dad).id();
