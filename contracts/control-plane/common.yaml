@@ -918,6 +918,7 @@ components:
       required:
       - site
       - siteName
+      - kind
       - username
       - savedAt
       - lastUsedAt
@@ -925,11 +926,16 @@ components:
       - enabled
       - history
       - method
+      - identity
       properties:
         site:
           type: string
         siteName:
           type: string
+        kind:
+          $ref: '#/components/schemas/SavedLoginKind'
+        identity:
+          $ref: '#/components/schemas/SavedIdentity'
         username:
           type: string
         savedAt:
@@ -950,6 +956,29 @@ components:
             $ref: '#/components/schemas/History'
         method:
           $ref: '#/components/schemas/LoginMethod'
+    SavedLoginKind:
+      type: string
+      description: LOGIN 은 아이디와 비밀번호나 로그인 방식, SIMPLE_AUTH 는 간편인증 본인 정보다
+      enum:
+      - LOGIN
+      - SIMPLE_AUTH
+    SavedIdentity:
+      type: object
+      nullable: true
+      description: 간편인증 줄의 본인 정보 가운데 보이는 칸이다. 로그인 줄이거나 풀지 못했으면 null 이다. 주민등록번호 뒷자리, 생년월일, 성별 숫자는 어느 응답에도 없다
+      required:
+      - name
+      - phoneLast4
+      - app
+      properties:
+        name:
+          type: string
+        phoneLast4:
+          type: string
+          description: 휴대폰 번호의 뒤 네 자리다
+        app:
+          type: string
+          description: 저장한 인증 앱의 화면 이름이다
     SavedLoginStatus:
       type: string
       enum:
