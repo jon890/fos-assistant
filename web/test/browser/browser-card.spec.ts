@@ -597,6 +597,74 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
 });
 
+test("답 안 브라우저 카드의 보기 화면도 한 줄 아래에 지금 화면의 사이트 주소를 작게 보이고, 화면 사건을 따라 바뀌며 정하지 못하면 「주소를 확인할 수 없어요」 를 보인다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 읽어 줘",
+  );
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId);
+  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            actionId: "0190f5b4-0000-7000-8000-0000000000b0",
+            connectorId: "browser",
+            toolName: "browser_page_act",
+            title: "화면 조작",
+            risk: "WRITE",
+            status: "EXECUTING",
+            argsJson: "{}",
+            resultText: null,
+            errorCode: null,
+            createdAt: "2026-12-07T00:00:00Z",
+            expiresAt: "2026-12-08T00:00:00Z",
+            grantAllowed: false,
+            hiddenArgs: false,
+            rootExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+  const work = { label: "쿠폰 찾기", conversationId, handoffId: null };
+
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("browser-card");
+  await expect(card.getByTestId("browser-card-image")).toBeVisible();
+  await card.getByTestId("browser-card-frame").click();
+  const screen = card.getByTestId("browser-card-screen");
+  await expect(screen).toBeVisible();
+  await fake.push([
+    ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
+    ["owner", { owner: "AGENT", human: null, work, more: 0 }],
+  ]);
+  const bar = screen.getByTestId("screen-bar");
+  await expect(bar.getByTestId("screen-bar-line")).toHaveText("비서가 쓰는 중이에요: 쿠폰 찾기");
+  // 첫 화면 사건 전에는 비워 둔다. 열 때마다 「주소를 확인할 수 없어요」 가 깜박이지 않게 한다(handoff-screen 설계 「웹의 비서 글(4번)」)
+  await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
+
+  const page1 = { title: "쿠폰", url: "https://shop.example.com/coupons", attached: false };
+  await fake.push([["screen", { ...page1, site: "example.com" }]]);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
+  // 비서 글이 없는 화면이라 넘기기 종류와 「비서의 안내」 는 붙지 않는다
+  await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
+  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
+
+  // 비서가 다른 사이트로 옮겨 가면 주소도 따라 바뀐다(스펙 DECISION30)
+  await fake.push([["screen", { title: "결제", url: "https://pay.example.org/", attached: false, site: "example.org" }]]);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.org");
+
+  // 서버가 등록 도메인을 정하지 못하면 같은 자리에 대신하는 글을 보인다(설계 DECISION10)
+  await fake.push([["screen", { title: "내부", url: "http://intranet/", attached: false, site: null }]]);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText("주소를 확인할 수 없어요");
+});
+
 test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, 사람이 쥐지 않은 동안 누름은 원격에 가지 않으며, 부탁받은 일의 「다 했어요」 와 늦게 온 돌려주기 응답을 다룬다", async ({
   page,
 }) => {

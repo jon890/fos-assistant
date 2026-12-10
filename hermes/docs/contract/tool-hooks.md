@@ -32,6 +32,7 @@ Hermes v0.23.2의 `tools/arg_validation.py` `_closed_schema_refusal`은 내장 �
 ### 기억을 저장하는 MCP 도구의 설명
 
 Control Plane 은 `memory_remember`, `knowledge_write`, `task_knowledge_write` 의 설명에서 긴 문서를 기억해 달라는 요청을 다룬다. 남길 내용을 주제별로 나눠 모두 저장하고 답에 실제로 저장한 항목을 한 줄씩 적으라고 안내한다. 사용자 프로필을 켠 경우 그 칸에 해당하는 값은 `user_profile_update` 로 반영한다. [저장 기준](../../../docs/features/memory/memory-capture-rules/spec.md)이 항목별 판정을 정한다.
+`knowledge_write` 와 `task_knowledge_write` 의 본문은 짧은 Markdown 문서다. 맨 위에 한 줄 요약을 두고, 그 아래 `##` 절과 `-` 항목을 둔다. 항목 하나에 정보 하나다. `memory_remember` 의 한 줄 요약에는 이 형식을 적용하지 않는다.
 
 ### MCP 도구의 등록 이름
 

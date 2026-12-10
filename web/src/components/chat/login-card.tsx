@@ -304,7 +304,6 @@ function LoginScreen({
             line={line}
             guide={guide}
             kind={kind}
-            site
             tools
             notice={error ? <Notice variant="error">{error}</Notice> : null}
             left={{ label: left.label, onClick: onDone, disabled: busy }}
