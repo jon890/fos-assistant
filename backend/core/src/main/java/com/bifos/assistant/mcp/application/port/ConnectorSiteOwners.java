@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -24,4 +26,13 @@ public interface ConnectorSiteOwners {
      * @throws RuntimeException 카탈로그를 읽지 못했다
      */
     Optional<SiteOwner> byId(CurrentUser user, String connectorId);
+
+
+    /**
+     * 카탈로그의 맡는 사이트를 {@link #owner} 가 보는 순서대로 준다. 한 호스트가 여러 항목에 걸리면 앞의 항목이 맡는다. 브라우저 서비스에 판정 목록으로 보낸다
+     * (docs/features/browser/browser-service/design.md 의 「사이트 판정 순서와 응답」).
+     *
+     * @throws RuntimeException 카탈로그를 읽지 못했다. 부르는 쪽은 서비스에 보내지 않는다
+     */
+    List<OwnedSite> sites();
 }

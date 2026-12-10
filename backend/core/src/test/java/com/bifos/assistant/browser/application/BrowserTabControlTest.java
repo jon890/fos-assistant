@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.application.GroupSettingStore;
@@ -13,7 +14,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
-import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import java.util.HashMap;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -49,6 +61,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class BrowserTabControlTest {
 
     private static final Instant NOW = Instant.parse("2026-11-28T00:00:00Z");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Long OWNER = 7L;
     private static final Long OTHER = 8L;
     private static final URI OWNER_CDP = URI.create("http://192.0.2.10:9222");
@@ -77,6 +90,10 @@ class BrowserTabControlTest {
     private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
     private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
+    private final FakeBrowserScreens screens = FakeBrowserScreens.over(ownerCdp);
+    /** 그 범위에 구매를 이어 가도록 넘긴 탭이다. */
+    private final Map<String, BrowserTabScope> purchase = new HashMap<>();
+    private RuntimeException keptFailure;
     private BrowserAgentTabs agentTabs;
     private BrowserTabControl control;
 
@@ -93,7 +110,8 @@ class BrowserTabControlTest {
         when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, OWNER_CDP), false));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp), revival);
+            keptTabs(), holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp, screens, repository), revival,
+            screens);
     }
 
 
@@ -145,7 +163,8 @@ class BrowserTabControlTest {
 
         BrowserUsageHandle hold = loginHold.hold(OWNER, 11L);
         assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
-        assertThat(control.read(OWNER, "P1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        screens.current = "P1";
+        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
 
         ownerCdp.failOpeners = true;
         assertThat(control.list(OWNER).tabs()).isEmpty();
@@ -163,7 +182,8 @@ class BrowserTabControlTest {
         BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
 
         assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
-        assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        screens.current = "A1";
+        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         assertThat(control.close(OWNER, List.of(new TabRef("A1", BrowserTabControl.urlHash("https://mail.example.com/inbox")))))
             .isEqualTo(new TabCloseResult(0, 1));
 
@@ -278,255 +298,288 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("지킬 탭을 판정하지 못하면 그 탭을 목록에서 빼고 닫지 않는다")
     void keepsTabWhenKeptCheckFails() {
-        control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> {
-                throw new IllegalStateException("down");
-            }, holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(routed(), ownerCdp), revival);
+        keptFailure = new IllegalStateException("down");
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("읽기는 요청자의 탭에 붙어 보이는 글과 요소를 돌려주고 연결을 닫으며 사이트 이름만 담는다")
-    void readsOwnTabTextAndElements() {
+    @DisplayName("읽기는 서비스에 읽기 한 번만 보내고 지금 화면의 글과 요소, 사이트 이름, 고른 탭 번호를 돌려준다")
+    void readsCurrentScreenWithOneServiceCall() {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        screens.current = "A1";
 
-        PageRead read = control.read(OWNER, "A1");
+        ScreenRead read = control.read(OWNER, null, List.of());
 
-        assertThat(read.status()).isEqualTo(PageReadStatus.OK);
-        assertThat(read.site()).isEqualTo("mail.example.com");
-        assertThat(read.title()).isEqualTo("받은 편지함");
-        assertThat(read.text()).isEqualTo("새 메일 3통");
-        assertThat(read.elements()).extracting(row -> row.get("ref")).containsExactly("e1", "e2");
-        assertThat(read.elements().get(1)).containsEntry("human_only", true).containsEntry("reason", "secret");
-        assertThat(ownerCdp.attached).containsExactly("A1");
-        assertThat(ownerCdp.methods()).containsExactly("Inspector.enable", "Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate");
-        assertThat(ownerCdp.sent("Page.createIsolatedWorld").get(0).params()).containsEntry("frameId", "F1");
-        assertThat(ownerCdp.sent("Runtime.evaluate").get(0).params()).containsEntry("returnByValue", true).containsEntry("contextId", 7L);
-        assertThat(ownerCdp.closedByUs("A1")).isTrue();
-        assertThat(called).containsOnly(OWNER_CDP);
+        assertThat(read.tabId()).isEqualTo("A1");
+        assertThat(read.read().status()).isEqualTo(PageReadStatus.OK);
+        assertThat(read.read().site()).isEqualTo("mail.example.com");
+        assertThat(read.read().title()).isEqualTo("받은 편지함");
+        assertThat(read.read().text()).isEqualTo("새 메일 3통");
+        assertThat(read.read().elements()).hasSize(2);
+        assertThat(screens.calls).as("탭 목록을 따로 묻지 않는다").containsExactly("screen.read");
+        assertThat(ownerCdp.attached).as("Control Plane 이 CDP 로 붙지 않는다").isEmpty();
+        verify(browsers).touch(OWNER);
     }
 
 
     @Test
-    @DisplayName("남의 탭 번호, 쥔 탭, 지킬 탭은 붙지 않고 목록에 없는 탭으로 답한다")
-    void readRefusesTabsOutsideTheList() {
-        agentTabs.created(11L, "A1");
-        kept.add("A2");
+    @DisplayName("사진은 서비스에 사진 한 번만 보내고 JPEG 와 사이트 이름만 담는다")
+    void screenshotsCurrentScreenWithOneServiceCall() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
+        screens.current = "A1";
+        screens.image = "QUJD";
 
-        assertThat(control.read(OWNER, "B1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
-        assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
-        assertThat(control.read(OWNER, "A2").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
-        assertThat(ownerCdp.attached).isEmpty();
-        assertThat(otherCdp.attached).isEmpty();
+        ScreenRead shot = control.screenshot(OWNER, null, List.of());
+
+        assertThat(shot.read().status()).isEqualTo(PageReadStatus.OK);
+        assertThat(shot.read().image()).isEqualTo("QUJD");
+        assertThat(shot.read().site()).isEqualTo("mail.example.com");
+        assertThat(shot.read().text()).isEmpty();
+        assertThat(screens.calls).containsExactly("screen.screenshot");
     }
 
 
     @Test
-    @DisplayName("공개 웹의 합성 은행은 목록에 보이고 읽을 수 있지만 내부 주소의 탭은 목록과 읽기에서 제외한다")
-    void readsPublicBankAndRefusesInternalTab() {
-        String bank = "https://bank.example/account";
-        ownerCdp.pages.add(new CdpTarget("A3", "은행", bank));
-        ownerCdp.pages.add(new CdpTarget("A4", "내부", "https://office.internal/"));
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", bank));
-
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).contains("A3").doesNotContain("A4");
-        assertThat(control.read(OWNER, "A3").status()).isEqualTo(PageReadStatus.OK);
-        assertThat(control.read(OWNER, "A4").status()).isEqualTo(PageReadStatus.NON_PUBLIC_ADDRESS);
-        assertThatThrownBy(() -> control.open(OWNER, "https://office.internal/", true)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-
-    @Test
-    @DisplayName("읽는 사이 탭이 다른 페이지로 가면 읽은 것을 버린다")
-    void readDiscardsWhenPageMoved() {
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
-        ownerCdp.onSend = () -> {
-            ownerCdp.pages.removeIf(page -> page.id().equals("A1"));
-            ownerCdp.pages.add(new CdpTarget("A1", "다른 곳", "https://other.example.com/"));
-        };
-
-        PageRead read = control.read(OWNER, "A1");
-
-        assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
-        assertThat(read.text()).isEmpty();
-        assertThat(read.elements()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("주소에 접속하지 못해 Chrome 오류 화면이 뜬 탭을 읽으면 화면이 바뀌었다가 아니라 접속하지 못했다(page_unreachable)로 알린다")
-    void readReportsUnreachableOnChromeErrorPage() {
-        // 탭 목록에는 연 주소가 그대로 남고, 문서 주소만 Chrome 오류 화면이다(DNS 실패, 연결 거부, 인증서 오류)
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "chrome-error://chromewebdata/"));
-
-        PageRead read = control.read(OWNER, "A1");
-
-        assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_UNREACHABLE);
-        assertThat(read.text()).isEmpty();
-        assertThat(read.elements()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("Chrome 오류 화면이 뜬 탭은 사진도 찍지 않고 접속하지 못했다(page_unreachable)로 알린다")
-    void screenshotReportsUnreachableOnChromeErrorPage() {
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "chrome-error://chromewebdata/"));
-
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.PAGE_UNREACHABLE);
-    }
-
-
-    @Test
-    @DisplayName("식이 돈 페이지의 주소가 내부 주소면 탭 목록의 주소가 그대로여도 읽은 것을 버린다")
-    void readDiscardsWhenScriptRanOnInternalAddress() {
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://office.internal/"));
-
-        PageRead read = control.read(OWNER, "A1");
-
-        assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
-        assertThat(read.text()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("쿼리에 URI 가 읽지 못하는 글자가 든 공개 페이지도 읽는다")
-    void readsPublicPageWithUnusualQuery() {
-        ownerCdp.pages.add(new CdpTarget("A6", "검색", "https://shop.example.com/?filter=a|b"));
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://shop.example.com/?filter=a|b"));
-
-        assertThat(control.read(OWNER, "A6").status()).isEqualTo(PageReadStatus.OK);
-    }
-
-
-    @Test
-    @DisplayName("꺼진 브라우저는 켜지 않고 읽지 않으며, 사람이 쥐고 있으면 읽지 않는다")
-    void readDoesNotStartOrReadWhileHeld() {
+    @DisplayName("사람이 쥐었거나 브라우저가 꺼져 있거나 지킬 창을 읽지 못하면 서비스에 아무것도 보내지 않는다")
+    void refusesBeforeCallingService() {
         when(holds.human(OWNER)).thenReturn(true);
-        assertThatThrownBy(() -> control.read(OWNER, "A1"))
+        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-
         when(holds.human(OWNER)).thenReturn(false);
-        UserBrowser stopped = UserBrowser.create(OWNER, "p", NOW);
-        ReflectionTestUtils.setField(stopped, "id", 11L);
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(stopped));
-        assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
-        verify(revival, never()).ensureUsable(anyLong(), any());
-        assertThat(ownerCdp.attached).isEmpty();
+
+        keptFailure = new IllegalStateException("down");
+        assertThat(control.read(OWNER, null, List.of()).read().status()).as("다른 작업이 쓰는 중일 수 있다고 답한다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.screenshot(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        keptFailure = null;
+
+        when(repository.findByUserId(OWNER)).thenReturn(Optional.empty());
+        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
+
+        assertThat(screens.calls).isEmpty();
     }
 
 
     @Test
-    @DisplayName("찍는 사이에 다른 문서로 옮겨 갔으면 사진을 버리고, 읽기의 사이트는 식이 돈 문서의 주소에서 얻는다")
-    void dropsShotWhenDocumentChangedAndReadsSiteFromDocument() {
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
-        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
-        ownerCdp.responses.put("location.href", "{\"result\":{\"value\":\"https://other.example.com/\"}}");
-
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
-
-        ownerCdp.responses.put("location.href", "{}");
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
-    }
-
-
-    @Test
-    @DisplayName("사진은 읽기와 같은 판정을 거쳐 보이는 영역을 JPEG 로 찍고 연결을 닫으며 사이트 이름만 담는다")
-    void screenshotsOwnTab() {
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
-        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
-
-        PageRead shot = control.screenshot(OWNER, "A1");
-
-        assertThat(shot.status()).isEqualTo(PageReadStatus.OK);
-        assertThat(shot.image()).isEqualTo("/9j/AAA=");
-        assertThat(shot.site()).isEqualTo("mail.example.com");
-        assertThat(shot.text()).isEmpty();
-        assertThat(shot.elements()).isEmpty();
-        assertThat(ownerCdp.sent("Page.captureScreenshot").get(0).params()).containsEntry("format", "jpeg");
-        assertThat(ownerCdp.closedByUs("A1")).isTrue();
-        agentTabs.created(11L, "A1");
-        kept.add("A2");
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
-        assertThat(control.screenshot(OWNER, "A2").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
-        assertThat(control.screenshot(OWNER, "B1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
-    }
-
-
-    @Test
-    @DisplayName("비밀 칸에 값이 있거나 판정이 없으면 찍지 않고, 찍는 사이 다른 페이지로 가면 사진을 버린다")
-    void screenshotRefusesSecretsAndDiscardsMovedPage() {
-        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", "\"elements_truncated\":false,\"secret_filled\":true,\"frames\":[],\"frames_truncated\":false"));
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+    @DisplayName("지킬 창과 로그인이 지키는 창, 중계가 쥔 창과 로그인 창의 번호를 읽기 요청에 붙이고, 지금 화면이 그 창이나 그 자손이면 읽지 않는다")
+    void refusesWindowsInUse() {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
-        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
+        ownerCdp.pages.add(new CdpTarget("P1", "", "https://shop.example.com/popup"));
+        ownerCdp.openers.put("P1", "A1");
+        kept.add("A2");
+        agentTabs.created(11L, "A1");
 
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
-        ownerCdp.onSend = () -> {
-            ownerCdp.pages.removeIf(page -> page.id().equals("A1"));
-            ownerCdp.pages.add(new CdpTarget("A1", "다른 곳", "https://mail.example.com/other"));
+        screens.current = "A2";
+        assertThat(control.read(OWNER, null, List.of()).read().status()).as("지킬 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        screens.current = "P1";
+        assertThat(control.read(OWNER, null, List.of()).read().status()).as("중계가 쥔 창이 연 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+
+        BrowserScreenLink.Rules sent = screens.rules.getLast();
+        assertThat(sent.excludedTabIds()).containsExactly("A2");
+        assertThat(sent.relayTabIds()).containsExactly("A1");
+        assertThat(sent.loginTabIds()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("구매를 이어 가도록 넘긴 탭은 그 범위의 읽기에서 지킬 창으로 보내지 않는다")
+    void purchaseScopeReadsItsTab() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        BrowserTabScope scope = new BrowserTabScope(5L, null);
+        purchase.put("A1", scope);
+        screens.current = "A1";
+
+        assertThat(control.read(OWNER, scope, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
+        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("읽는 사이 사람이 가져가면 서비스가 읽은 결과를 버리고 사람이 쥔 것으로 끝낸다")
+    void discardsWhenHumanTakesOverDuringRead() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        screens.current = "A1";
+        screens.onRead = () -> when(holds.human(OWNER)).thenReturn(true);
+
+        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
+        assertThat(screens.calls).containsExactly("screen.read");
+        verify(browsers, never()).touch(OWNER);
+    }
+
+
+    @Test
+    @DisplayName("읽는 사이 지금 화면이 지킬 창이 되거나 중계가 쥐면 돌아온 탭 번호와 연 창을 다시 보고 결과를 버린다")
+    void discardsWhenWindowBecomesBusyDuringRead() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        screens.current = "A1";
+        screens.onRead = () -> kept.add("A1");
+        assertThat(control.read(OWNER, null, List.of()).read().status()).as("읽는 사이 지킬 창이 됐다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        kept.clear();
+
+        ownerCdp.pages.add(new CdpTarget("P1", "", "https://mail.example.com/inbox"));
+        ownerCdp.openers.put("P1", "A1");
+        screens.current = "P1";
+        screens.onRead = () -> agentTabs.created(11L, "A1");
+        assertThat(control.read(OWNER, null, List.of()).read().status()).as("읽는 사이 연 창을 중계가 쥐었다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 성공으로 답해도 돌아온 주소가 공개 웹 주소가 아니면 내용을 버린다")
+    void discardsContentOfNonPublicAddress() {
+        JsonNode page = JSON.readTree(EVALUATED).path("result").path("value");
+        screens.answer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Screen(
+            "A1", List.of(), "http://192.168.0.1/", "http://192.168.0.1/", "http://192.168.0.1/", page, null));
+        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+
+        screens.answer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Screen(
+            "A1", List.of(), "https://mail.example.com/inbox", "https://mail.example.com/inbox", "http://localhost/", null, "QUJD"));
+        assertThat(control.screenshot(OWNER, null, List.of()).read().status()).as("사진도 버린다").isEqualTo(PageReadStatus.PAGE_CHANGED);
+
+        screens.answer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Screen(
+            "A1", List.of(), "https://mail.example.com/inbox", "http://10.0.0.1/", "https://mail.example.com/inbox", page, null));
+        assertThat(control.read(OWNER, null, List.of()).read().status()).as("읽기 식이 돈 문서의 주소도 본다").isEqualTo(PageReadStatus.PAGE_CHANGED);
+    }
+
+
+    @Test
+    @DisplayName("플러그인이 맡는 사이트 목록을 서비스에 붙이고, 서비스가 맡는 사이트로 거절하면 그 플러그인 번호를 돌려주며 내용은 없다")
+    void returnsOwnerWhenServiceRefusesOwnedSite() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        screens.current = "A1";
+        List<OwnedSite> owned = List.of(new OwnedSite("example.com", "mail-plugin"));
+
+        ScreenRead read = control.read(OWNER, null, owned);
+
+        assertThat(read.connectorId()).isEqualTo("mail-plugin");
+        assertThat(read.read().status()).isNotEqualTo(PageReadStatus.OK);
+        assertThat(screens.rules.getLast().ownedSites()).isEqualTo(owned);
+    }
+
+
+    @Test
+    @DisplayName("내부 주소이면서 플러그인이 맡는 사이트에도 걸리는 화면은 내부 주소 거절로 끝나고 플러그인 번호를 돌려주지 않는다")
+    void internalAddressWinsOverOwnedSite() {
+        ownerCdp.pages.add(new CdpTarget("A9", "", "http://router.internal/"));
+        screens.current = "A9";
+
+        ScreenRead read = control.read(OWNER, null, List.of(new OwnedSite("router.internal", "router-plugin")));
+
+        assertThat(read.read().status()).isEqualTo(PageReadStatus.NON_PUBLIC_ADDRESS);
+        assertThat(read.connectorId()).isNull();
+    }
+
+
+    @ParameterizedTest(name = "{0} 는 {1}")
+    @CsvSource({
+        "blocked_site, NON_PUBLIC_ADDRESS",
+        "tab_in_use, UNKNOWN_TAB",
+        "page_changed, PAGE_CHANGED",
+        "page_unreachable, PAGE_UNREACHABLE",
+        "secret_visible, SECRET_VISIBLE",
+        "too_large, TOO_LARGE"})
+    @DisplayName("서비스의 원인 code 마다 옮기기 전과 같은 읽기 결과로 옮긴다")
+    void mapsServiceCodesToReadStatus(String code, PageReadStatus status) {
+        screens.answer = new BrowserScreenLink.Refused<>(code, "", "", "");
+
+        assertThat(control.screenshot(OWNER, null, List.of()).read().status()).isEqualTo(status);
+    }
+
+
+    @Test
+    @DisplayName("렌더러가 죽은 탭은 그 탭 번호를 담은 실패로 알리고, 복구는 서비스의 복구 동작에 맡긴다")
+    void crashedTabIsReportedAndRecoveredByService() {
+        screens.answer = new BrowserScreenLink.Refused<>("tab_crashed", "", "", "A1");
+
+        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+            .isInstanceOfSatisfying(CrashedTabException.class, ex -> {
+                assertThat(ex.tabId()).isEqualTo("A1");
+                assertThat(CdpFailure.crashed(ex)).isTrue();
+            });
+
+        control.crashed(OWNER, "A1");
+        assertThat(screens.calls).contains("screen.recover:A1");
+        assertThat(ownerCdp.closed).as("Control Plane 이 직접 닫지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("닿지 못했거나 서비스가 Chromium 에 닿지 못했다고 답하면 실패로 끝나고, Chromium 연결이 끊긴 것만 끊김 신호의 종류를 담는다")
+    void unreachableAndChromiumFailuresThrow() {
+        screens.answer = new BrowserScreenLink.Unreachable<>();
+        assertThatThrownBy(() -> control.read(OWNER, null, List.of())).isInstanceOf(IllegalStateException.class)
+            .satisfies(ex -> assertThat(CdpFailure.kindOf(ex)).isEmpty());
+
+        for (String code : List.of("chromium_unreachable", "timeout", "internal", "stale_request", "unknown_operation")) {
+            screens.answer = new BrowserScreenLink.Refused<>(code, "", "", "");
+            assertThatThrownBy(() -> control.read(OWNER, null, List.of())).as(code).isInstanceOf(IllegalStateException.class)
+                .satisfies(ex -> assertThat(CdpFailure.kindOf(ex)).isEmpty());
+        }
+
+        screens.answer = new BrowserScreenLink.Refused<>("chromium_unreachable", "closed", "", "");
+        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+            .satisfies(ex -> assertThat(CdpFailure.kindOf(ex)).contains(CdpFailure.Kind.CLOSED));
+        screens.answer = new BrowserScreenLink.Refused<>("chromium_unreachable", "connect", "", "");
+        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+            .satisfies(ex -> assertThat(CdpFailure.kindOf(ex)).contains(CdpFailure.Kind.CONNECT));
+    }
+
+
+    @Test
+    @DisplayName("누르기가 쓸 지금 화면은 서비스의 목록 동작으로 얻고, 주소로 가기는 살아 있는 창이 없으면 서비스가 만든 빈 화면에 연다")
+    void currentScreenComesFromService() {
+        screens.current = "A2";
+        assertThat(control.current(OWNER)).map(CdpTarget::id).contains("A2");
+        assertThat(screens.calls).containsExactly("screen.tabs");
+
+        ownerCdp.pages.clear();
+        screens.current = null;
+        ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\",\"url\":\"https://example.com/\"}}}");
+        assertThat(control.navigate(OWNER, "https://example.com/", true)).map(CdpTarget::url).contains("https://example.com/");
+        assertThat(screens.calls).contains("screen.ensure");
+
+        screens.unreachable = true;
+        assertThatThrownBy(() -> control.current(OWNER)).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    /** 넘기기 카드가 지키는 탭이다. 구매를 이어 가도록 넘긴 탭은 그 범위에서만 구매 탭이다. */
+    private BrowserKeptTabs keptTabs() {
+        return new BrowserKeptTabs() {
+            @Override
+            public boolean kept(long userId, String tab, Instant since) {
+                if (keptFailure != null) {
+                    throw keptFailure;
+                }
+                return kept.contains(tab) || purchase.containsKey(tab);
+            }
+
+
+            @Override
+            public BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
+                if (purchase.containsKey(tab) && purchase.get(tab).equals(scope)) {
+                    return BrowserTabProtection.PURCHASE;
+                }
+                return kept(userId, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
+            }
+
+
+            @Override
+            public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
+                if (keptFailure != null) {
+                    throw keptFailure;
+                }
+                Set<String> tabs = new HashSet<>(kept);
+                purchase.forEach((tab, owner) -> {
+                    if (!owner.equals(scope)) {
+                        tabs.add(tab);
+                    }
+                });
+                return tabs;
+            }
         };
-        PageRead shot = control.screenshot(OWNER, "A1");
-        assertThat(shot.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
-        assertThat(shot.image()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("안을 검사하지 못한 프레임은 공개 주소여도 사진을 찍지 않는다")
-    void screenshotRefusesBlockedFrames() {
-        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
-            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://maps.example.com/embed\",\"https://accounts.google.com/o/oauth2\"]")));
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
-            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"data:text/html,x\"]")));
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
-            SAFE_SHOT.replace("\"frames_truncated\":false", "\"frames_truncated\":true")));
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
-        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
-
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
-            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://maps.example.com/embed\"]")));
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
-        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("끼운 뒤 내부 주소로 옮겨 간 화면은 CDP 의 frame 주소로 잡아 찍지 않고, 읽기 식이 보지 못한 공개 주소의 화면은 찍힌다(알려진 한계)")
-    void screenshotRefusesFrameThatMovedToInternalAddress() {
-        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
-        ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"},\"childFrames\":[{\"frame\":"
-            + "{\"id\":\"F2\",\"url\":\"about:blank\"},\"childFrames\":[{\"frame\":{\"id\":\"F3\",\"url\":\"https://office.internal/card\"}}]}]}}");
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
-        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
-
-        // 알려진 한계(사용자 방향 2026-12-10): 읽기 식이 보지 못한 끼워진 화면(닫힌 shadow root 안의 iframe)은 CDP 의 frame 주소가 공개 웹 주소면 찍힌다.
-        // 자식 프레임에 붙어 비밀 칸을 검사하지 않는다(서비스 연결 설계의 "PR6 남은 사이트 목록 지우기")
-        ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"},\"childFrames\":[{\"frame\":"
-            + "{\"id\":\"F2\",\"url\":\"https://maps.example.com/embed\"}}]}}");
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.OK);
-    }
-
-
-    @Test
-    @DisplayName("비밀 칸을 검사하지 못한 끼워진 화면이 있으면 찍지 않고, 상한보다 큰 사진은 버린다")
-    void screenshotRefusesUncheckedFrameAndLargeImage() {
-        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"" + "A".repeat(BrowserTabControl.MAX_SCREENSHOT_BASE64 + 1) + "\"}");
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
-            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://pay.widget.example/card\"]")));
-        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
-
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
-        PageRead large = control.screenshot(OWNER, "A1");
-        assertThat(large.status()).isEqualTo(PageReadStatus.TOO_LARGE);
-        assertThat(large.image()).isEmpty();
     }
 
 

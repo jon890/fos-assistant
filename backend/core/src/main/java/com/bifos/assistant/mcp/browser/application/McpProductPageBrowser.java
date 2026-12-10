@@ -42,7 +42,11 @@ public class McpProductPageBrowser {
         if (turns.refusal(caller.originExecution()).isPresent()) {
             return BrowserHtmlResponse.unavailable();
         }
-        BrowserHtmlResponse response = html.read(userId, url);
+        var sites = ownedSites.sites(caller);
+        if (sites.isEmpty()) {
+            return BrowserHtmlResponse.unavailable();
+        }
+        BrowserHtmlResponse response = html.read(userId, url, sites.get());
         guard.requireCurrent(caller);
         return control.status(caller.user()).allowed() ? response : BrowserHtmlResponse.unavailable();
     }

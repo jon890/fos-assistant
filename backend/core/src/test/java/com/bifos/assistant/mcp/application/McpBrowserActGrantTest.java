@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,12 +73,13 @@ class McpBrowserActGrantTest {
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
         when(execution.conversationId()).thenReturn(40L);
-        when(tabs.read(7L, "T1", caller.browserTabScope())).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
+        screenOn("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "팝업 닫기")), false, "S1"));
         RunWorkLogs contexts = mock(RunWorkLogs.class);
         when(contexts.of(execution)).thenReturn(log.context());
         var ownedSites = mock(BrowserOwnedSites.class);
         when(ownedSites.owns(caller)).thenReturn(url -> false);
+        when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
                 mock(BrowserTurnRequests.class)),
@@ -151,5 +153,11 @@ class McpBrowserActGrantTest {
 
         assertThat(act).contains("tab_crashed", "browser_page_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");
         assertThat(click).contains("tab_crashed", "browser_page_open", "있었다면 사라졌다").doesNotContain("\"unavailable\"");
+    }
+
+
+    /** 서비스가 그 탭을 지금 화면으로 읽은 것으로 둔다. */
+    private void screenOn(String tab, PageRead read) {
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(tab, read, null));
     }
 }

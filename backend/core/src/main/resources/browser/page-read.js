@@ -1,27 +1,17 @@
-// 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」).
-// CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
-// 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
-// 사진을 찍기 전에도 이 식을 돌려 비밀 칸에 값이 있는지(secret_filled) 본다.
-// 사람만 할 요소(human_only)는 비밀번호·인증·카드 칸과 결제·증권 주문처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
-// 요소 번호(ref)는 보이는 요소의 차례다. 요소가 상한을 넘으면 그 뒤의 요소는 빼되 사람만 할 단추와 링크는 MAX_HUMAN_EXTRA 개까지 더
-// 넣는다. 그 가운데 MAX_PAYMENT_EXTRA 개는 결제·구매 단추 몫이라, 등록·신청 같은 단추가 앞에 많아도 구매 단추가 남는다.
-// 구매·결제 단추가 긴 메뉴 뒤에 있어도 에이전트가 그 단추 앞에서 멈추는 넘기기 카드를 띄울 수 있게 한다(「PR3 사람 몫 자동 멈춤」).
-// command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
-// 처음 읽었을 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
-// 고르기 칸에서 이름으로 선택지를 고르고(select), 편집기에 문단 나눔을 넣는다(paragraph).
-// 쓰기가 아닌 누르기(free_click)는 요소의 성질로만 정한다(docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인
-// 없는 동작」). 다른 문서로 가는 http(s) 링크와 펼치기 단추(aria-expanded), summary 만이다. 사이트 이름으로 나누지 않는다.
-((command) => {
-  const MAX_TEXT = __MAX_TEXT__;
-  const MAX_ELEMENTS = __MAX_ELEMENTS__;
-  const MAX_HUMAN_EXTRA = __MAX_HUMAN_EXTRA__;
-  const MAX_PAYMENT_EXTRA = __MAX_PAYMENT_EXTRA__;
+// 이 파일은 browser-image/service/page-read.ts 에서 만든다. 직접 고치지 않는다.
+// 다시 만들기: node scripts/dev/generate-page-read.ts
+// 명령 자리에 null(읽기)이나 요소 하나를 다루는 명령(JSON)을, 금융 도메인 자리에 financial-domains.json 을 넣어 식으로 쓴다.
+((command, limits, financialDomains) => {
+  const MAX_TEXT = limits.MAX_TEXT;
+  const MAX_ELEMENTS = limits.MAX_ELEMENTS;
+  const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
+  const MAX_PAYMENT_EXTRA = limits.MAX_PAYMENT_EXTRA;
   // 서버가 받는 번호의 끝이다
-  const MAX_REF = __MAX_REF__;
+  const MAX_REF = limits.MAX_REF;
   const MAX_LABEL = 80;
   // 고르기 칸 하나와 한 화면에서 돌려줄 선택지 이름 수의 상한이다
-  const MAX_OPTIONS = __MAX_OPTIONS__;
-  const MAX_ALL_OPTIONS = __MAX_ALL_OPTIONS__;
+  const MAX_OPTIONS = limits.MAX_OPTIONS;
+  const MAX_ALL_OPTIONS = limits.MAX_ALL_OPTIONS;
   const SECRET_AUTOCOMPLETE = /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
   const SECRET_LABEL = /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
@@ -69,7 +59,7 @@
     return clip(el.innerText || el.getAttribute("title") || el.getAttribute("alt"));
   };
   // 서버가 배포하는 금융 도메인 목록이다. 모델이 도구 인자로 바꿀 수 없다.
-  const FINANCIAL_DOMAINS = __FINANCIAL_DOMAINS__;
+  const FINANCIAL_DOMAINS = financialDomains;
   const financialHost = (host) => {
     const normalized = host.toLowerCase().replace(/\.$/, "");
     return FINANCIAL_DOMAINS.some((domain) => normalized === domain || normalized.endsWith("." + domain));
@@ -154,7 +144,7 @@
     if (kind === "input") row.input_type = cut((el.getAttribute("type") || "text").toLowerCase(), 20);
     if (el.disabled) row.disabled = true;
     if (el.readOnly) row.readonly = true;
-    // 링크의 목적지다. 서버가 공개 웹 주소인지 보고 모델에는 주지 않는다
+    // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
     if (kind === "link" && el.href) row.href = String(el.href);
     if (reason) {
       row.human_only = true;
@@ -239,7 +229,7 @@
   const raw = ((document.body && document.body.innerText) || "").replace(/\n{3,}/g, "\n\n").trim();
   // 사진을 찍어도 되는지 본다(「PR4 화면 사진」). 사진은 끼워진 화면(iframe)과 shadow DOM 까지 담으므로 그 안도 본다.
   // 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있는지만 보고 값은 돌려주지 않는다. 안을 볼 수 없는 다른 출처의 끼워진 화면은
-  // frames에 남긴다. 확인하지 못한 프레임이 하나라도 있으면 서버가 사진을 막는다
+  // 주소(frames)를 돌려주어 서버가 탭 주소와 같은 판정을 한다
   // 브라우저가 정리한 종류(el.type)로 본다. 모르는 type 값은 text 로 바뀐다. 값이 가려지거나 글로 보이지 않는 종류만 빼고
   // 나머지(글자, 숫자, 날짜·달 같은)는 값이 화면에 보이므로 모두 본다
   const HIDDEN_VALUE_TYPES = ["password", "hidden", "checkbox", "radio", "button", "submit", "reset", "image", "file", "range", "color"];
@@ -281,4 +271,4 @@
     elements,
     elements_truncated: more,
   };
-})(__COMMAND__)
+})(__COMMAND__,{"MAX_TEXT":20000,"MAX_ELEMENTS":150,"MAX_HUMAN_EXTRA":30,"MAX_PAYMENT_EXTRA":10,"MAX_REF":9999,"MAX_OPTIONS":100,"MAX_ALL_OPTIONS":400},__FINANCIAL_DOMAINS__)
