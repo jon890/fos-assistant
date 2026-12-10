@@ -530,15 +530,18 @@ jobs:
         run: node --test test/e2e/financial/test_local_check.ts
       - name: 마이그레이션 버전 검사
         env:
-          # PR 은 main 의 base, push 는 직전 main, 정기 실행은 현재 main 과 비교한다.
-          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          # PR 은 CI 가 합친 main(merge 커밋의 첫째 부모), push 는 직전 main, 정기 실행은 현재 main 과 비교한다.
+          # 이벤트의 base.sha 는 그 뒤 main 에 들어온 커밋을 빠뜨릴 수 있어 쓰지 않는다.
+          MIGRATION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before || github.sha }}
         run: node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
       # 설치되는 파일을 바꾼 저장소 플러그인이 바뀐 점 조각을 더했는지, 버전을 직접 올리지 않았는지 본다(connectors/README.md 의 「버전과 바뀐 점」).
       # plugin-version 브랜치의 봇 PR 은 같은 base 의 apply 결과와 같은지 본다.
+      # 기준은 CI 가 체크아웃한 merge 커밋의 첫째 부모(합친 main)다. 이벤트의 base.sha 는 낡을 수 있어,
+      # 그 뒤 main 에 들어온 버전 PR 의 변경이 이 PR 의 변경으로 잡힌다.
       - name: 플러그인 버전 조각 검사
         if: github.event_name == 'pull_request'
         env:
-          PLUGIN_BASE: ${{ github.event.pull_request.base.sha }}
+          PLUGIN_BASE: HEAD^1
           PLUGIN_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PLUGIN_AUTHOR: ${{ github.event.pull_request.user.login }}
           # 계약 버전 봇과 같은 App 이 연다. 비어 있으면 plugin-version 브랜치는 통과하지 못한다.
@@ -553,7 +556,8 @@ jobs:
       - name: 계약 변경 조각 검사
         if: github.event_name == 'pull_request'
         env:
-          CONTRACT_BASE: ${{ github.event.pull_request.base.sha }}
+          # 플러그인 버전 검사와 같은 까닭으로 merge 커밋의 첫째 부모(합친 main)와 비교한다.
+          CONTRACT_BASE: HEAD^1
           CONTRACT_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           CONTRACT_AUTHOR: ${{ github.event.pull_request.user.login }}
           # 비어 있으면 contract-version 브랜치는 통과하지 못한다. 값은 사람 할 일(design.md)이 정한다.
