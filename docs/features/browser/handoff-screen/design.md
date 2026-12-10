@@ -12,7 +12,7 @@
 | REQ3 | `ScreenStage` 가 1024px 이상에서는 지금처럼 카드 바로 아래에 펼친다(덮지 않는다). 도구 줄은 무대 모드라 없다 |
 | REQ4 | 진입점(넘기기 카드, 로그인 카드)마다 두 단추의 동작을 순수 함수 `stageActions` 가 정한다. 넘기기 카드는 지금 `done(handoff, action)` 을, 로그인 카드는 "다 했어요" 가 카드의 완료(`onDone`), "그만할래요" 가 화면 접기다. 카드 없는 알림 진입은 지금 코드에서 생기지 않아 만들지 않는다(아래 "카드 없는 알림 진입") |
 | REQ5 | 휴대폰은 `ScreenStage` 가 이력 한 칸을 넣어 뒤로 가기가 화면만 접고, 화면이 어떤 길로 내려가든 그 칸을 정리한다. Esc 는 새 훅 `useScreenEscape` 가 창 전체에서 먼저 받아 맨 위 화면만 접는다(아래 "Esc 와 뒤로 가기") |
-| REQ6 | 지금의 `watchHandoffTab` 판정을 그대로 쓰고, 바뀌면 묻는 줄과 "아직이에요" 대신 한 줄의 글을 바꾼다. 화면을 다시 열면 기준을 비워(`waiting`) 그때 받은 첫 탭 목록을 새 기준으로 삼는다 |
+| REQ6 | 지금의 `watchHandoffScreen` 판정을 그대로 쓰고, 바뀌면 묻는 줄과 "아직이에요" 대신 한 줄의 글을 바꾼다. 화면을 다시 열면 기준을 비워(`waiting`) 그때 받은 첫 탭 목록을 새 기준으로 삼는다 |
 | REQ7 | 3번: `browser_login_needed` 에 선택 인자 `message` 를 더하고, 넘기기 줄에 봉인한 안내 칸을 두어 넘기기 응답 `guide` 로 준다. 화면 사건의 탭마다 등록 도메인 `site` 를 더한다. 4번: `guide` 가 있으면 한 줄을 그 글로 바꾸고 "비서의 안내" 와 아래 작은 글을 그린다. 주소를 정하지 못하면 "주소를 확인할 수 없어요" 를 보인다(DECISION10) |
 | REQ8 | 답 안 브라우저 카드의 화면도 `ScreenStage` 와 무대 모드로 연다. 한 줄과 단추는 지금 띠(`ScreenHoldBand`)가 쓰던 잠금 상태(`holdBand`)로 정한다 |
 | REQ9 | `/browser` 를 `/connections#browser` 로 보내고, 설정 묶음과 연결 화면 머리의 링크, `/browser` 의 화면 부품을 지운다 |
@@ -206,7 +206,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 
 [브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 PR2 가 화면 사건에 `screen` 을 더하고 `tabs` 와 넘기기의 `tab` 을 없앤다. 그 PR 과 이 기능의 1번, 3번은 원격 화면의 같은 부품을 고친다. 어느 쪽이 먼저 머지되든 나중 PR 이 아래로 맞춘다.
 
-- 주소 바뀜 판정은 `watchHandoffTab` 의 입력(넘긴 탭의 주소)만 바꾼다. 화면 하나 PR2 뒤에는 `attached` 가 거짓인 `screen` 사건의 주소가 입력이고, 글은 이 설계의 REQ6 글이다
+- 주소 바뀜 판정은 `watchHandoffScreen` 의 입력(넘긴 탭의 주소)만 바꾼다. 화면 하나 PR2 뒤에는 `attached` 가 거짓인 `screen` 사건의 주소가 입력이고, 글은 이 설계의 REQ6 글이다
 - 등록 도메인 `site`: 3번이 화면 하나 PR2 보다 먼저 나가면 `tabs` 항목에 두고, 화면 하나 PR2 가 `screen` 사건을 더할 때 그 사건에도 둔다. 화면 하나 PR2 가 먼저 나가면 3번은 처음부터 `screen` 사건과 아직 남은 `tabs` 둘 다에 둔다. 4번은 `screen` 사건이 있으면 그것을, 없으면 `tabs` 의 `active` 항목을 읽는다
 
 ## 검증 전략
@@ -246,7 +246,7 @@ plan 이 볼 항목(재검 verify 의 비차단 지적):
 | [브라우저 화면 하나 설계](../browser-single-screen/design.md) | "원격 화면" 의 끝 묻기와 도구 줄 줄에 이 설계를 가리키는 개정 문장 | 이 설계 PR |
 | [사용자 브라우저 흐름](../user-browser/flow.md) | "대화 위 화면" 과 "로그인 화면" 을 새 꼴로 | 1번, 2번 |
 | [대화 안 로그인 흐름](../in-chat-login/flow.md), [브라우저 잠금 흐름](../browser-lock/flow.md) | 로그인 화면의 단추, 띠가 얇은 줄로 옮긴 것 | 1번 |
-| [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/ADR-20261204-handoff-in-card.md) | 새 웹 ADR `handoff-stage` 가 대체한다(DECISION1) | 1번 |
+| [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/archive/ADR-20261204-handoff-in-card.md) | 새 웹 ADR [ADR-20261210 / handoff-stage](../../../../web/docs/adr/ADR-20261210-handoff-stage.md) `handoff-stage` 가 대체한다(DECISION1) | 1번 |
 
 브라우저 영역 스펙(사용자 브라우저, 브라우저 잠금, 화면 하나, 함께 보기, 대화 안 로그인)의 고침 줄은 스펙 PR 이 이미 달았다. 그 본문의 개정 문장은 그 요구사항을 바꾸는 PR 이 단다.
 
@@ -254,7 +254,7 @@ plan 이 볼 항목(재검 verify 의 비차단 지적):
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
-| DECISION1 | 결정 기록 | 새 웹 ADR `handoff-stage`(넘겨받은 화면과 보기 화면은 한 껍데기와 얇은 줄로 열고, 열린 동안 Esc 는 어디서든 화면만 접는다)를 1번이 만들고 [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/ADR-20261204-handoff-in-card.md) 를 대체해 보관으로 옮긴다 | 작성자 | 그 ADR 의 "새 창으로 열기", "1024px 이상은 Esc 를 받지 않는다", 넘기기 화면만의 덮개가 모두 바뀐다. 부분 대체가 셋이라 현행 결정을 새 ADR 에 모은다(`docs/adr/INDEX.md` 의 작성 규칙). ADR 은 구현과 한 PR 로 올린다 |
+| DECISION1 | 결정 기록 | 새 웹 ADR `handoff-stage`(넘겨받은 화면과 보기 화면은 한 껍데기와 얇은 줄로 열고, 열린 동안 Esc 는 어디서든 화면만 접는다)를 1번이 만들고 [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/archive/ADR-20261204-handoff-in-card.md) 를 대체해 보관으로 옮긴다 | 작성자 | 그 ADR 의 "새 창으로 열기", "1024px 이상은 Esc 를 받지 않는다", 넘기기 화면만의 덮개가 모두 바뀐다. 부분 대체가 셋이라 현행 결정을 새 ADR 에 모은다(`docs/adr/INDEX.md` 의 작성 규칙). ADR 은 구현과 한 PR 로 올린다 |
 | DECISION2 | 진입점 셋의 화면 | `BrowserScreen` 에 무대 모드를 더하고 껍데기 `ScreenStage` 와 얇은 줄 `ScreenBar` 를 셋이 함께 쓴다 | 작성자 | 지금 셋이 같은 덮개 꼴을 따로 들고 있다. 입력 변환, 확인 창, 다시 열기, 잠금 상태를 두 벌로 두지 않는다. 도구 줄 꼴은 2번에서 `/browser` 와 함께 없어진다 |
 | DECISION3 | 비서 글을 둘 칸 | 넘기기 줄에 새 봉인 컬럼 `handoff_guide` 를 둔다. 지금 `handoff_note` 컬럼을 쓰지 않는다 | 작성자 | 맡긴 일의 결과 판정(`TaskSignals.handoffNote`, `TaskOutcomeJudge`)이 `handoff_note` 가 있으면 "비서가 주문서에 닿지 못해 넘겼다" 로 읽어, 로그인 줄에 같은 컬럼을 쓰면 그 판정이 틀어진다. 또 `note` 에는 Control Plane 이 정한 확인 안내와 구매 화면의 비서 글이 섞여 있어 "비서의 안내" 를 붙일지 정할 수 없고, 카드에도 보인다. 비서 글은 화면 한 줄에만 쓴다(스펙 DECISION22) |
 | DECISION4 | Esc 를 받는 자리 | 창의 붙잡기 단계에서 맨 위 화면이 받고 사건을 멈춘다. 다른 창, 확인 창, 메뉴가 열려 있으면 넘긴다 | 작성자 | 스펙 DECISION37 의 "어디서 누르든" 은 입력창의 Esc 도 포함한다. 거품 단계에서 막으면 풀이 예외(`escapeOnlyClosedTooltip`)가 막힌 Esc 도 대화 화면에 넘겨 답이 멈출 수 있다 |
