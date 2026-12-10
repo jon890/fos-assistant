@@ -43,6 +43,7 @@ export const Markdown = memo(function Markdown({
   streaming = false,
   bubbles = false,
   components: componentOverrides,
+  extraRemarkPlugins,
 }: {
   children: string;
   fades?: TailFade[];
@@ -54,6 +55,12 @@ export const Markdown = memo(function Markdown({
    * 지식 문서가 화면 안 `[[key]]` 링크만 새 창으로 열지 않을 때 쓴다.
    */
   components?: Partial<Components>;
+  /**
+   * 글을 읽은 뒤에 더 돌릴 플러그인이다.
+   * 지식 문서가 코드가 아닌 글의 `[[key]]` 만 주제 링크로 바꿀 때 쓴다.
+   * 대화 답은 넘기지 않는다.
+   */
+  extraRemarkPlugins?: PluggableList;
 }) {
   const source = normalizeMarkdown(children);
   const base = useMemo(() => markdownComponents(density), [density]);
@@ -81,6 +88,7 @@ export const Markdown = memo(function Markdown({
         remarkPlugins={[
           ...MARKDOWN_SYNTAX_PLUGINS,
           [remarkOpenFence, { streaming }],
+          ...(extraRemarkPlugins ?? []),
         ]}
         rehypePlugins={rehypePlugins}
         components={components}

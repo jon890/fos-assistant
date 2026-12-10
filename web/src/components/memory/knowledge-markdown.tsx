@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { Components } from "react-markdown";
 import { Markdown } from "@fos/shared/components/chat/markdown.tsx";
-import { linkTopicKeys, type TopicTarget } from "@/lib/topic-links";
+import { remarkTopicLinks, type TopicTarget } from "@/lib/topic-links";
 
 /** 지식 문서의 `[[key]]` 만 이 화면 안에서 연다. 그 밖 주소는 대화 답과 같이 새 창이다. */
 const TOPIC_HREF = /^\/memory\?memory=\d+$/;
@@ -46,11 +46,14 @@ export function KnowledgeMarkdown({
   /** 지식 문서의 `[[key]]` 를 풀 때 준다. 작업 지식 본문에는 주지 않는다. */
   topics?: ReadonlyMap<string, TopicTarget>;
 }) {
-  const source = topics ? linkTopicKeys(content, topics) : content;
   return (
     <div data-testid="knowledge-body">
-      <Markdown density="compact" components={components}>
-        {source}
+      <Markdown
+        density="compact"
+        components={components}
+        extraRemarkPlugins={topics ? [[remarkTopicLinks, topics]] : undefined}
+      >
+        {content}
       </Markdown>
     </div>
   );
