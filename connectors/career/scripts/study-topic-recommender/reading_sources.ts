@@ -1,3 +1,4 @@
+import feedUrlMoves from "./feed-url-moves.json" with { type: "json" };
 import {
   READING_CATEGORIES,
   type NormalizedReadingSources,
@@ -16,11 +17,9 @@ export function normalizeReadingSources(
   sources: readonly ReadingSource[]
 ): NormalizedReadingSources {
   const active = sources.filter((source) => source.enabled !== false).map((source) => {
-    // 등록된 옛 RSS 주소는 블로그 HTML로 이동한다. 수집 요청에만 새 RSS 주소를 쓴다.
-    if (source.key === "langchain-blog" && source.adapter === "feed" && source.feedUrl === "https://blog.langchain.com/rss/") {
-      return { ...source, feedUrl: "https://www.langchain.com/blog/rss.xml" };
-    }
-    return source;
+    if (source.adapter !== "feed") return source;
+    const move = feedUrlMoves.find(({ sourceKey, oldUrl }) => sourceKey === source.key && oldUrl === source.feedUrl);
+    return move ? { ...source, feedUrl: move.newUrl } : source;
   });
   const itemsByCategory = Object.fromEntries(
     READING_CATEGORIES.map((category) => [
