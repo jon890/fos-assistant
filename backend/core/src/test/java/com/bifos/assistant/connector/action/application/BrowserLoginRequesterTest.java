@@ -620,6 +620,22 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("PR10: 다른 사이트의 저장 줄로 간편 로그인을 해 봤다가 끝나지 않았으면 그 사이트 저장값이 없어도 판단 전 표시 없이 다시 로그인이 남긴 화면을 카드가 이어받는다")
+    void loginUrlTriedProviderWithoutSiteRowAdopts() {
+        when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(true);
+        Relogin tried = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "coupang.com", LoginStep.CODE, null, null);
+        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(tried);
+        when(relogin.siteSaved(OWNER.id(), "coupang.com")).thenReturn(false);
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        ConnectorAction row = saved.get();
+        verify(logins).adopt(row.publicId(), OWNER.id(), tried);
+        verify(logins, never()).unjudged(any(), anyLong(), anyString());
+    }
+
+
+    @Test
     @DisplayName("PR10: 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인을 해 보지 못했으면(접근 제한 화면 등) 저장한 로그인이 없을 때처럼 판단 전 줄을 적어 기본 칸 카드를 낸다")
     void loginUrlOtherSiteSavedOnlyWritesUnjudgedRow() {
         when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(true);
