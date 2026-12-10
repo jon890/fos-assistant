@@ -47,7 +47,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -302,8 +301,8 @@ public class McpController {
 
 
     /**
-     * 쓰기 도구를 허용한 살펴보기가 이 쓰기 도구를 받는가(ADR-082). 결과물은 그 살펴보기의 점검 대화에만 쓴다. 요청한 대화가 그 대화가
-     * 아니거나 대화 식별자를 읽지 못하면 받지 않는다. 같은 사용자의 다른 대화에 웹 결과에서 온 글을 쓰지 않게 하기 위해서다.
+     * 쓰기 도구를 허용한 살펴보기가 이 쓰기 도구를 받는가(ADR-082). 결과물은 그 살펴보기의 점검 대화에만 쓴다. 대화 번호를 비우면 origin
+     * 실행의 대화가 점검 대화일 때만 받는다. 값을 줬는데 그 대화가 아니거나 식별자를 읽지 못하면 받지 않는다.
      * {@code file_space_put} 은 대화 인자가 없어 origin 실행의 대화로 본다.
      */
     private boolean writeAllowedInCheck(String toolName, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
@@ -318,13 +317,9 @@ public class McpController {
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());
         }
-        JsonNode conversationId = arguments.get("conversation_id");
-        if (conversationId == null
-            || !conversationId.isTextual()
-            || !McpArtifactCalls.UUID_TEXT.matcher(conversationId.asString()).matches()) {
-            return false;
-        }
-        return checkGuard.isCheckConversation(check, UUID.fromString(conversationId.asString()));
+        return McpArtifactCalls.allowedOnCheckConversation(
+            check.conversationId(), caller.originExecution().conversationId(), arguments,
+            id -> checkGuard.isCheckConversation(check, id));
     }
 
 
