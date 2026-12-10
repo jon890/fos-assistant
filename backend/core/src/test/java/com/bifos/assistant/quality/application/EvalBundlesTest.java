@@ -148,6 +148,44 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("내 파일 긴 글 문항만 마지막 차례 읽기 두 번 이상을 요구하고 채워도 유지되며, 다른 운영 묶음 문항은 그 칸이 비어 판정이 바뀌지 않는다")
+    void onlyLongFileQuestionNeedsRepeatedReads() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        var longFile = bundles.find("file-space-read").orElseThrow().questions().stream()
+            .filter(question -> question.id().equals("long-file-continue")).findFirst().orElseThrow();
+
+        assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
+        assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
+        assertThat(bundles.all().stream().flatMap(bundle -> bundle.questions().stream()).filter(question -> question != longFile))
+            .isNotEmpty().allSatisfy(question -> assertThat(question.expect().lastTurnToolMinCalls()).isEmpty());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "null"})
+    @DisplayName("도구 호출 횟수 하한이 1보다 작거나 비었으면 무엇을 불러도 통과하므로 묶음 읽기를 멈춘다")
+    void rejectsNonPositiveMinCalls(String minimum, @TempDir Path bundleDir) throws IOException {
+        Files.writeString(bundleDir.resolve("bad-min-calls.json"), """
+            {
+              "id": "bad-min-calls",
+              "title": "호출 횟수 하한이 틀린 묶음",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "read",
+                "tag": "읽기",
+                "turns": [{"text": "내 파일의 긴 글을 끝까지 읽어 줘"}],
+                "expect": {"lastTurnToolMinCalls": {"file_space_read": %s}}
+              }]
+            }
+            """.formatted(minimum));
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("question read has an invalid lastTurnToolMinCalls entry");
+    }
+
+
+    @Test
     @DisplayName("올리브영과 쿠팡 결제 내역 문항은 읽기 도구의 성공을 요구하고 채워도 유지된다")
     void paymentHistoryQuestionsRequireSuccessfulRead() {
         var questions = load("classpath:quality/bundles/").find("task-knowledge").orElseThrow().questions().stream()

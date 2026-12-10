@@ -72,7 +72,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
-            new McpBrowserLoginNeededTool(null, null, null, null, null, null),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
 
@@ -268,7 +268,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
-            new McpBrowserLoginNeededTool(null, null, null, null, null, null),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
     }

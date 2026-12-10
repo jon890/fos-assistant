@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -110,6 +111,66 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     /**
      * {@inheritDoc}
      *
+     * <p>저장한 로그인이 있으면 {@link BrowserRelogin#attemptAtLoginUrl} 로 그 탭을 판단하고 해 본 뒤 지금 길과 같게 끝낸다(설계 「PR10 저장한 로그인 먼저」 의
+     * 3). 첫 판단이 로그인 화면이 아니면 줄 없이 {@link #NOT_LOGIN} 이다. 없으면 같은 대화와 사이트의 열린 카드를 가리키거나, 판단 없이 줄을 적고 진행 기록을
+     * "판단 전" 으로 둔다(같은 절의 4). CDP 를 부르므로 트랜잭션 밖에서 돈다.
+     */
+    @Override
+    public String requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide) {
+        var origin = executions.findById(originExecutionId)
+            .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null) {
+            return NO_CONVERSATION;
+        }
+        String cleaned = HandoffGuides.clean(guide).orElse(null);
+        String dedupeKey = siteLoginKey(user.id(), originExecutionId, site);
+        Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
+        if (existing.isPresent()) {
+            ActionHandoff handoff = existing.get().handoff();
+            return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
+        }
+        if (relogin.worthTrying(user.id(), site)) {
+            Relogin result = relogin.attemptAtLoginUrl(user.id(), tabId, origin.id());
+            if (result.reason() == SavedLoginReason.JUDGED_NOT_LOGIN) {
+                // 쿠키로 이미 로그인된 화면이다. 값을 꺼내지 않았고 비서가 화면을 다시 읽어 이어 간다
+                relogin.discard(user.id(), result);
+                return NOT_LOGIN;
+            }
+            boolean untried = result.outcome() == ReloginOutcome.SKIPPED && result.tries().isEmpty() && result.tab() == null;
+            if (!untried || relogin.siteSaved(user.id(), site)) {
+                return settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result, true).status();
+            }
+            // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
+        }
+        Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
+        if (open.isPresent() && touch(open.get(), cleaned)) {
+            waitOn(user, tabId, site, open.get().handoff().tab());
+            return REQUESTED;
+        }
+        ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, null, cleaned));
+        // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
+        logins.unjudged(written.publicId(), user.id(), site);
+        return REQUESTED;
+    }
+
+
+    @Override
+    public Optional<String> existingAt(CurrentUser user, Long originExecutionId, String site) {
+        try {
+            return actions.findByDedupeKey(siteLoginKey(user.id(), originExecutionId, site)).map(action -> {
+                ActionHandoff handoff = action.handoff();
+                return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
+            });
+        } catch (RuntimeException ex) {
+            log.warn("browser login row lookup failed kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    /**
+     * {@inheritDoc}
+     *
      * <p>사이트 연결이 연 탭에서 알리면 줄이 {@code service_connect} 키로 적히므로, 같은 실행과 탭의 열린 {@code service_connect} 로그인 카드도 찾는다.
      */
     @Override
@@ -160,6 +221,12 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     }
 
 
+    /** 비서가 로그인 주소로 알린 넘기기 줄의 {@code dedupe_key} 다. 같은 실행과 사이트면 줄은 하나다. 동작, 사용자, origin 실행, 사이트의 SHA-256 이다. */
+    private static String siteLoginKey(Long userId, Long originExecutionId, String site) {
+        return Sha256.hex("fos-control-plane:" + ControlPlaneActions.BROWSER_LOGIN + ":" + userId + ":" + originExecutionId + ":site:" + site);
+    }
+
+
     private static String connectKey(CurrentUser user, AgentExecution origin, String site) {
         return Sha256.hex("fos-control-plane:" + ControlPlaneActions.SERVICE_CONNECT + ":" + user.id() + ":" + origin.id() + ":" + site);
     }
@@ -173,8 +240,20 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             return new ConnectRequested(handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED, existing.get().publicId());
         }
         Relogin result = relogin.attempt(user.id(), tabId, origin.id());
+        return settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result, false);
+    }
+
+
+    /**
+     * 다시 로그인의 결과로 끝낸다. 마쳤으면 알림 줄을 남기고 탭을 새로 고치고, 새로 연 탭에 로그인 칸이 없었으면 탭만 새로 고치며, 그 밖에는 열린 카드를
+     * 이어받거나 줄을 적는다.
+     *
+     * @param first 비서가 로그인 주소로 알려 처음 로그인했는가. 알림 줄이 "다시" 없이 로그인했다고 쓴다(설계 「PR10 저장한 로그인 먼저」)
+     */
+    private ConnectRequested settle(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
+        String guide, Relogin result, boolean first) {
         // 다시 해 본 방식과 끝을 대화의 알림 줄로 남긴다(in-chat-login 설계 「PR9 저장한 방식으로 바로 로그인」)
-        reloginNotices.lines(result).forEach(line -> notice(origin, line));
+        reloginNotices.lines(result, first).forEach(line -> notice(origin, line));
         if (result.done()) {
             if (connect != null && !connect.then()) {
                 notice(origin, ServiceConnectArgs.connectedNotice(connect.site()));

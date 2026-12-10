@@ -81,7 +81,7 @@
 - **이름**: 읽기, 사진, 누르기, 묶음 조작은 지금 이름 그대로다. 주소로 가기는 `browser_tab_open` 을 `browser_page_open` 으로 바꾼다. 스펙 REQ1 이 탭 열기 도구가 보이지 않고 불러도 거절된다고 정했으므로 옛 이름을 남길 수 없다.
 - **탭 번호**: 어느 도구도 `tab_id` 를 받거나 돌려주지 않는다. `browser_login_needed` 의 `tab_id` 인자와 `service_connect` 결과의 `tab_id` 도 뺀다. 화면 조작 승인 카드는 탭 번호 대신 승인 때의 화면 지문만 갖는다.
 - **없애는 도구**: `browser_tabs`, `browser_tab_open`, `browser_tab_close` 를 도구 목록(`McpToolCatalog`)에서 뺀다. 목록에 없는 도구를 부르면 지금의 없는 도구 거절로 끝난다.
-- **실패 상태**: `unknown_tab` 이 없어진다. `browser_restarted` 는 지금처럼 그 호출이 브라우저를 되살렸을 때만 답하고 글을 "주소로 가기부터 다시 한다" 로 바꾼다. 꺼진 브라우저에서 읽기와 조작을 부르면 지금의 `browser_stopped` 그대로다.
+- **실패 상태**: `unknown_tab` 이 없어진다. `browser_restarted` 는 지금처럼 그 호출이 브라우저를 되살렸을 때만 답하고 글을 "주소로 가기부터 다시 한다" 로 바꾼다. 꺼진 브라우저에서 읽기와 조작을 부르면 지금의 `browser_stopped` 그대로다. 아직 주소를 열지 않은 빈 화면에서 부르면 `no_page_open` 으로 주소를 열라고 안내한다([내 브라우저 조작 설계](../agent-browser/design.md#빈-화면)).
 - **렌더러가 죽은 화면**(`tab_crashed`): 죽은 지금 화면이 딸린 창이면 그 창을 닫아 앞 화면으로 돌아오고, 바탕 화면이면 빈 화면으로 보낸다. 안내 글(`McpBrowserActPlan`)은 지금 없어질 세 도구(탭 닫기, 탭 열기, 탭 목록)를 가리키므로 "`browser_page_open` 으로 같은 주소를 다시 연다" 로 바꾼다.
 - **안내 글**: `browser_page_open` 의 설명에 "브라우저에는 화면이 하나뿐이다. 다른 주소로 가면 그 화면이 바뀐다. 탭 목록과 탭 정리는 없다" 를 둔다. 읽기와 조작 도구의 설명에는 "누른 뒤 사이트가 창을 띄우면 다음 읽기가 그 창을 읽는다. 창이 닫히면 앞 화면으로 돌아온다" 를 둔다. 서비스 개념 안내(`ServiceConceptsInstructions`)의 탭 정리 글도 같은 뜻으로 고친다.
 - **이름이 쓰이는 곳**: 화면 도구 목록(`BrowserScreenTools`), 승인 동작 이름(`ControlPlaneActions` 의 탭 열기와 탭 닫기), 묶음 조작의 실패 글(`McpBrowserActPlan`), 화면 안내 판단(`BrowserGuideJudge`), 실행 기록 가림(`WithheldToolContent`), 응답 종류(`ResponseKind`), 작업 지식 playbook, 품질 묶음, 플러그인의 스킬 글이다. 웹은 도구 이름표(`tool-label.ts`), 도구 종류(`tool-kind.ts`), 상태 줄(`status-line.ts`)이다. 웹은 지난 실행 기록을 그리려고 옛 이름도 남긴다.
