@@ -337,6 +337,10 @@ test("휴대폰의 뒤로 가기는 넘겨받은 화면만 접고 카드를 남�
   open = [];
   await screen.getByRole("button", { name: "다 했어요", exact: true }).click();
   await expect(screen).toHaveCount(0);
+  // 화면이 내려간 뒤 넣은 이력 칸을 한 박자 늦게 뺀다. 그 칸이 빠지기를 기다린다
+  await expect
+    .poll(() => page.evaluate(() => "__backToClose" in (history.state ?? {})))
+    .toBe(false);
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await page.goBack();
   await expect(page).toHaveURL(/\/use-cases$/);

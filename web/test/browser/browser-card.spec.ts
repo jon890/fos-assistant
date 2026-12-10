@@ -494,7 +494,6 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
 }, testInfo) => {
   const mobile = testInfo.project.name === "mobile";
   const fake = await fakeScreen(page);
-  const other = await createAnswer(page, "다른 일을 해 줘");
   const { conversationId, executionId } = await createAnswer(
     page,
     "사이트에서 읽어 줘",
@@ -531,6 +530,12 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
           },
         ],
       }),
+  );
+  // 일 이름이 가리키는 다른 대화다. 테스트 사용자는 기본 대화 하나뿐이라 번호만 두고, 그 대화 읽기는 잠깐 실패로 답해
+  // 없는 대화를 기본 대화로 돌려보내는 길을 타지 않게 한다.
+  const other = { conversationId: "0190f5b4-0000-7000-8000-0000000000fe" };
+  await page.route(`**/api/chat/conversations/${other.conversationId}`, (route) =>
+    route.fulfill({ status: 503, json: { code: "UNAVAILABLE" } }),
   );
   const work = { label: "쿠폰 찾기", conversationId: other.conversationId, handoffId: null };
 
@@ -587,8 +592,6 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
     ["owner", { owner: "AGENT", human: null, work, more: 0 }],
   ]);
   await line.getByRole("link", { name: "쿠폰 찾기" }).click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${other.conversationId}$`));
-  await expect(page.getByTestId("assistant-message").first()).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/chat/${other.conversationId}$`));
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
