@@ -30,8 +30,9 @@ const restrictedSyntaxRule = {
 
 // Next.js 의 ESLint 규칙 no-location-assign-relative-destination 을 옮긴 것이다(MIT, @next/eslint-plugin-next 16.4.6).
 // oxlint 에 없고, 원래 플러그인을 불러오면 쓰지 않는 ESLint 가 peer 의존으로 함께 설치되어 옮겨 둔다.
-// 변수 값은 선언의 초기값과, 호출과 같은 블록에서 호출 앞에 대입만 하는 문장을 따라간다.
-// 원본은 마지막 대입을 따라가지만 제어 흐름을 보지 않아 실행되지 않는 대입으로도 경고했다. 따라가는 범위는 lastValue 가 정한다.
+// 변수 값은 const 와 다시 대입하지 않는 let 의 초기값만 따라간다(fixedDeclarator).
+// 원본은 다시 대입한 변수의 마지막 대입도 따라가지만 실행 순서를 보지 않아 실행되지 않는 대입으로도 경고했다.
+// 그래서 다시 대입하는 변수에는 경고하지 않는다.
 const ABSOLUTE_URL = /^(?:[a-z][\d+.a-z-]*:|\/\/)/i;
 const LOCATION_OWNERS = new Set(["window", "globalThis", "document", "self"]);
 
@@ -65,88 +66,40 @@ function isGlobal(sourceCode, identifier) {
 
 /**
  * 값의 앞부분을 코드만 보고 알 수 있으면 그 문자열을 낸다.
- * use 는 그 값을 쓰는 자리이고, seen 은 이미 따라간 대입과 선언이다. 같은 것을 다시 만나면 멈춘다.
+ * seen 은 이미 따라간 선언이다. 선언끼리 서로를 가리키면 멈춘다.
  */
-function staticPrefix(node, sourceCode, use = node, seen = new Set()) {
+function staticPrefix(node, sourceCode, seen = new Set()) {
   if (node.type === "Literal" && typeof node.value === "string")
     return node.value;
   if (node.type === "TemplateLiteral")
     return node.quasis[0].value.cooked ?? node.quasis[0].value.raw;
   if (node.type === "BinaryExpression" && node.operator === "+")
-    return staticPrefix(node.left, sourceCode, use, seen);
+    return staticPrefix(node.left, sourceCode, seen);
   if (node.type === "Identifier") {
-    const source = lastValue(node, sourceCode, use);
-    if (!source || seen.has(source.from)) return null;
-    seen.add(source.from);
-    // 값 안의 변수는 그 값을 정한 대입이나 선언 앞의 값으로 읽는다.
-    return staticPrefix(source.value, sourceCode, source.from, seen);
+    const declarator = fixedDeclarator(node, sourceCode);
+    if (!declarator || seen.has(declarator)) return null;
+    seen.add(declarator);
+    return staticPrefix(declarator.init, sourceCode, seen);
   }
   return null;
 }
 
-const BLOCKS = new Set(["BlockStatement", "Program", "StaticBlock"]);
-
-/** 식을 감싼 가장 안쪽 문장이나 선언을 낸다. */
-function statementOf(node) {
-  let current = node;
-  while (current && !/(?:Statement|Declaration)$/.test(current.type))
-    current = current.parent;
-  return current ?? null;
-}
-
 /**
- * use 자리에서 변수 identifier 가 가진 값을 코드만 보고 알 수 있으면 그 식과, 값을 정한 노드를 낸다.
- * `const` 와 다시 대입하지 않는 `let` 은 선언의 초기값이다.
- * 다시 대입하는 `let` 은 use 앞의 마지막 대입이 `dest = "/chat";` 처럼 대입만 하는 문장이고,
- * 그 문장이 use 를 담은 문장과 같은 블록에 있을 때만 그 값을 따라간다. use 앞에 대입이 없으면 같은 조건으로 선언의 초기값이다.
- * 분기와 반복의 머리, 조건식 안의 대입, use 를 다른 분기나 안쪽 블록에서 쓰는 경우는 제어 흐름을 따지지 않고 따라가지 않는다.
+ * 변수 identifier 의 값이 선언의 초기값으로 정해져 있으면 그 선언을 낸다.
+ * `const` 와 선언 밖에서 한 번도 대입하지 않는 `let` 만 해당한다. 다른 함수 안의 대입도 대입으로 센다.
+ * 다시 대입하는 `let` 은 실행 순서를 따져야 값을 알 수 있어 따라가지 않고 경고하지 않는다.
  */
-function lastValue(identifier, sourceCode, use) {
+function fixedDeclarator(identifier, sourceCode) {
   let scope = sourceCode.getScope(identifier);
   while (scope && !scope.set.has(identifier.name)) scope = scope.upper;
   const variable = scope?.set.get(identifier.name);
   const definition = variable?.defs.at(-1);
-  if (definition?.type !== "Variable") return null;
-  const { kind } = definition.parent;
-  if (kind === "var") return null;
-  const writes = variable.references.filter(
+  if (definition?.type !== "Variable" || !definition.node.init) return null;
+  if (definition.parent.kind === "var") return null;
+  const reassigned = variable.references.some(
     (reference) => reference.isWrite() && !reference.init,
   );
-  if (writes.length === 0)
-    return definition.node.init
-      ? { value: definition.node.init, from: definition.node }
-      : null;
-  if (kind !== "let") return null;
-  const last = writes
-    .filter((reference) => reference.identifier.range[1] <= use.range[0])
-    .sort((a, b) => a.identifier.range[0] - b.identifier.range[0])
-    .at(-1)?.identifier;
-  if (!last) {
-    // use 앞에 대입이 없으면, 선언이 use 를 담은 문장과 같은 블록에 있을 때만 초기값이다.
-    const declaration = definition.parent;
-    if (
-      !definition.node.init ||
-      !BLOCKS.has(declaration.parent?.type) ||
-      statementOf(use)?.parent !== declaration.parent
-    )
-      return null;
-    return { value: definition.node.init, from: definition.node };
-  }
-  const assignment = last.parent;
-  if (
-    assignment?.type !== "AssignmentExpression" ||
-    assignment.operator !== "=" ||
-    assignment.left !== last
-  )
-    return null;
-  const assigned = assignment.parent;
-  if (
-    assigned?.type !== "ExpressionStatement" ||
-    !BLOCKS.has(assigned.parent?.type) ||
-    statementOf(use)?.parent !== assigned.parent
-  )
-    return null;
-  return { value: assignment.right, from: assignment };
+  return reassigned ? null : definition.node;
 }
 
 const locationAssignRule = {

@@ -101,40 +101,45 @@ export class NotReact extends Base {
   componentWillMount() {}
 }
 `,
-  // 다시 대입하는 let 은 호출과 같은 블록에서 호출 앞에 대입만 하는 문장의 값을 따라간다.
-  // 안쪽 문장의 호출, 분기, 반복의 머리, 조건식 안의 대입은 따라가지 않는다. 자기 값을 쓰는 대입은 그 앞의 값으로 읽는다.
+  // 다시 대입하는 let 은 실행 순서를 따져야 값을 알 수 있어 따라가지 않고 경고하지 않는다.
+  // 다른 함수 안의 대입도 다시 대입으로 센다. 다시 대입하지 않는 let 의 경고는 legacy.tsx 가 본다.
   "web/src/components/sample/redirect.ts": `export function go(flag: boolean) {
   let dest = "/old";
   dest = "/chat";
   window.location.assign(dest);
-  let inner = "https://example.com";
-  inner = "/chat";
-  if (flag) window.location.href = inner;
-  let branch = "/a";
-  if (flag) branch = "https://example.com";
-  window.location.assign(branch);
-  let after = "/a";
-  for (const _ of [1]) {
-    window.location.assign(after);
-    after = "https://example.com";
-  }
   let joined = "https://example.com";
   joined = joined + "/chat";
   window.location.assign(joined);
-  let relative = "/a";
-  relative = relative + "/b";
-  window.location.assign(relative);
-  let other = "https://example.com";
-  if (flag) other = "/chat";
-  else window.location.assign(other);
-  let looped = "https://example.com";
-  for (let i = 0; i < 0; i++, looped = "/chat") {}
-  window.location.assign(looped);
+  let branch = "/a";
+  if (flag) branch = "https://example.com";
+  window.location.assign(branch);
 }
-export function early(flag: boolean) {
-  let dest = "https://example.com";
-  if (flag && (dest = "/chat")) return;
+export function later() {
+  let dest = "/chat";
+  const navigate = () => window.location.assign(dest);
+  dest = "https://example.com";
+  navigate();
+}
+export function viaDefault() {
+  let dest = "/chat";
+  function navigate(result = window.location.assign(dest)) {
+    return result;
+  }
+  dest = "https://example.com";
+  navigate();
+}
+export function viaOther() {
+  let dest = "/chat";
+  update();
   window.location.assign(dest);
+  function update() {
+    dest = "https://example.com";
+  }
+}
+export function inRight() {
+  let dest = "https://example.com";
+  dest = "/chat" + String(window.location.assign(dest));
+  return dest;
 }
 `,
   // 한 키에 점이 든 속성은 여러 단계의 React 속성이 아니다.
@@ -188,8 +193,6 @@ const EXPECTED = [
   ["web/src/components/sample/legacy-forms.tsx", 8, "fos(no-deprecated-react)", "error"],
   ["web/src/components/sample/legacy-forms.tsx", 14, "fos(no-deprecated-react)", "error"],
   ["web/src/components/sample/legacy-forms.tsx", 20, "fos(no-deprecated-react)", "error"],
-  ["web/src/components/sample/redirect.ts", 4, "fos(no-location-assign-relative-destination)", "warning"],
-  ["web/src/components/sample/redirect.ts", 21, "fos(no-location-assign-relative-destination)", "warning"],
   ["web/src/components/sample/picture.tsx", 4, "jsx-a11y(alt-text)", "warning"],
   ["web/probe.jsx", 1, "jsx-a11y(alt-text)", "warning"],
   ["web/probe.jsx", 1, "next(no-img-element)", "warning"],
