@@ -224,6 +224,8 @@ public class SimpleAuths {
         Optional<SavedIdentityOpened> opened = needsSaved ? openSaved(entry, executionId) : Optional.empty();
         SimpleAuthValues merged = opened.map(saved -> given.orElse(saved.values())).orElseGet(() -> given.orElse(new SimpleAuthValues(Map.of())));
         opened.ifPresent(saved -> saved.values().wipe());
+        // 꺼낼 때 연 작업 기록을 이 호출이 끝냈거나 진행 기록에 넘겼는가. 도중에 던지면 실패로 끝낸다
+        boolean settled = opened.isEmpty();
         try {
             Optional<String> app = appOf(plan, given, opened.isPresent() ? merged : null);
             Set<String> missing = missing(plan, given, merged);
@@ -232,6 +234,7 @@ public class SimpleAuths {
                 entry.appMissing = app.isEmpty();
                 entry.savedSeen = opened.isPresent();
                 opened.ifPresent(saved -> workLogs.finished(saved.workLogId(), WorkLogResult.DONE));
+                settled = true;
                 return state(entry);
             }
             boolean usedSaved = opened.isPresent() && (kinds.stream().anyMatch(kind -> given.get(kind).isEmpty()) || given.get(SimpleAuthValues.APP).isEmpty());
@@ -255,6 +258,7 @@ public class SimpleAuths {
                 entry.step = Step.SCREEN;
                 entry.stuckTab = stuckTab;
                 finishSaved(entry, usedSaved, opened, false);
+                settled = true;
                 return state(entry);
             }
             entry.tab = tab.get();
@@ -265,8 +269,12 @@ public class SimpleAuths {
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
             entry.pending = fresh ? merged.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8)) : null;
             entry.step = Step.APPROVAL;
+            settled = true;
             return state(entry);
         } finally {
+            if (!settled) {
+                opened.ifPresent(saved -> workLogs.finished(saved.workLogId(), WorkLogResult.FAILED));
+            }
             merged.wipe();
         }
     }

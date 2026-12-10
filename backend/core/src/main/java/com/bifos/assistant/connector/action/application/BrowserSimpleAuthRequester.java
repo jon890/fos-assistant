@@ -27,6 +27,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -58,6 +59,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     private final SimpleAuthScreens screens;
     private final SimpleAuths auths;
     private final BrowserLoginRequests logins;
+    private final SessionOwnerResolver owners;
 
 
     @Override
@@ -90,7 +92,8 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         SimpleAuthPlan plan = verdict.plan();
         String cleaned = HandoffGuides.clean(guide).orElse(null);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, plan, cleaned));
-        if (origin.unattended()) {
+        if (owners.unattendedTree(origin)) {
+            // 루트로 판정한다. 예약 작업이나 먼저 살펴보기가 맡긴 자식 실행은 자기 줄에 사람 없음 표시가 없다.
             // 사람이 없는 트리에서는 저장한 본인 정보를 꺼내지 않는다. 카드가 남고 사람이 「인증 요청」 을 누르면 채운다
             return REQUESTED;
         }

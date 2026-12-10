@@ -30,6 +30,7 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -333,6 +334,19 @@ class SimpleAuthsTest {
         assertThat(state.saved()).isTrue();
         assertThat(state.apps()).isEmpty();
         assertThat(state.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("rrn_back", "carrier");
+        verify(driver, never()).open(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장값을 꺼낸 뒤 카드가 선택지에 없는 값을 보내 거절되면 꺼낼 때 연 작업 기록을 실패로 끝낸다")
+    void closesWorkLogWhenRequestThrows() {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름"), 55L)));
+
+        assertThatThrownBy(() -> submit(values("carrier", "선택지에 없는 값"))).isInstanceOf(ApiException.class);
+
+        verify(workLogs).finished(55L, WorkLogResult.FAILED);
         verify(driver, never()).open(any(), any());
     }
 

@@ -27,6 +27,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -59,9 +60,10 @@ class BrowserSimpleAuthRequesterTest {
     private final SimpleAuths auths = mock(SimpleAuths.class);
     private final BrowserLoginRequests logins = mock(BrowserLoginRequests.class);
     private final AgentExecution origin = mock(AgentExecution.class);
+    private final SessionOwnerResolver owners = mock(SessionOwnerResolver.class);
     private final UUID handoff = UUID.randomUUID();
     private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, mock(NotificationService.class), conversations,
-        mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins);
+        mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners);
 
 
     @BeforeEach
@@ -97,9 +99,10 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
-    @DisplayName("사람이 없는 트리에서는 저장한 본인 정보를 꺼내지 않고 카드만 남긴다")
+    @DisplayName("루트가 사람이 없는 실행이면 자기 줄에 표시가 없는 자식 실행이 불러도 저장한 본인 정보를 꺼내지 않고 카드만 남긴다")
     void doesNotOpenSavedIdentityInUnattendedTree() {
-        when(origin.unattended()).thenReturn(true);
+        when(origin.unattended()).thenReturn(false);
+        when(owners.unattendedTree(origin)).thenReturn(true);
 
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
 
