@@ -577,6 +577,10 @@ function main(): number {
     const selectedProbe = readFileSync(new URL("../tests/selected-page.mjs", import.meta.url), "utf8");
     emit(JSON.parse(docker(["exec", "-i", "-e", `PROBE_PORT=${cdpPort + 1}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
       identifier, "node", "--input-type=module", "-"], { input: selectedProbe })));
+    // 격리된 선택자 엔진이 기존 CDP 연결에서 도는지 본다(설계 "Playwright 로 요소를 다루는 방법" 의 "이미지 PR 이 먼저 확인할 것").
+    const engineProbe = readFileSync(new URL("../tests/engine-image.mjs", import.meta.url), "utf8");
+    emit(JSON.parse(docker(["exec", "-i", "-e", `PROBE_PORT=${cdpPort + 1}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+      identifier, "node", "--input-type=module", "-"], { input: engineProbe })));
     const listening = inside(identifier, "listeners");
     const client = readFileSync(new URL("../tests/image-client.mjs", import.meta.url), "utf8");
     const readingProbe = client + readFileSync(new URL("../tests/reading-image.mjs", import.meta.url), "utf8");
@@ -596,6 +600,12 @@ function main(): number {
     const shot = callService("screen.screenshot", "POST", "signed", key, rules);
     if (!shot.verified || !shot.body?.result?.imageBase64) throw new Error("화면 사진 실패: " + shot.body?.code);
     emit({ read_site: new URL(current.body.result.documentUrl).hostname, screenshot_bytes: Buffer.from(shot.body.result.imageBase64, "base64").length });
+
+    // 주소로 가기, 누르기, 묶음 조작, 멈춤을 합성 페이지에서 본다(스펙 REQ3). 동작마다 10번 잰 중앙값도 낸다.
+    const actingProbe = client + readFileSync(new URL("../tests/acting-image.mjs", import.meta.url), "utf8");
+    emit(JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${key}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+      image, "--input-type=module", "-"], { input: actingProbe })));
+    emit({ service_after_acts: inside(identifier, "service"), processes_after_acts: inside(identifier, "processes"), after_acts: cgroup(identifier) });
 
     const tabsBefore = tabs("list");
     const cookiesBefore = tabs("cookies");
@@ -624,7 +634,7 @@ function main(): number {
     // 기록에는 정한 칸만 있다(REQ11).
     const linesBefore: string[] = inside(identifier, "log");
     emit({ log_lines: linesBefore.length });
-    for (const marker of ["probe-private-screen", "probe-private-query", "probe-private-html", reading.image_prefix]) {
+    for (const marker of ["probe-private-screen", "probe-private-query", "probe-private-html", "probe-private-text", "probe-private-secret", reading.image_prefix]) {
       if (linesBefore.some(line => line.includes(marker))) problems.push("동작 기록에 문서 내용이 남았다");
     }
     const records = linesBefore.map(line => JSON.parse(line));
@@ -633,6 +643,8 @@ function main(): number {
       if (!records.some(row => row.code === code && row.site === new URL(siteUrls(1)[0]).hostname)) problems.push("실패 기록에 사이트가 없다: " + code);
     }
     if (records.some(row => row.op === "screen.tabs" && row.caller === "screen")) problems.push("원격 화면 목록이 기록에 남았다");
+    if (!records.some(row => row.op === "screen.act" && row.steps === 5 && row.site === new URL(siteUrls(1)[0]).hostname)) problems.push("조작 기록에 단계 수와 사이트가 없다");
+    if (!records.some(row => row.op === "screen.navigate" && row.code === "page_unreachable")) problems.push("닿지 못한 주소로 가기의 기록이 없다");
     problems.push(...logLineProblems(linesBefore, FIELDS));
     if (!linesBefore.some(line => line.includes('"op":"startup.trim"'))) problems.push("startup.trim was not logged");
     stopBrowser(identifier);
@@ -644,6 +656,10 @@ function main(): number {
     identifier = startBrowser();
     if (!waitCdp(started)) throw new Error("CDP did not answer within 30 seconds after restart");
     if (waitService(nextKey, 15_000)?.status !== 200) problems.push("signed ready did not succeed after container restart");
+    // 켠 직후의 첫 주소로 가기와 읽기가 성공하는지 본다. 이 서비스는 아직 화면 동작을 받은 적이 없다(설계 DECISION23).
+    const startupProbe = client + readFileSync(new URL("../tests/startup-image.mjs", import.meta.url), "utf8");
+    emit(JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${nextKey}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+      image, "--input-type=module", "-"], { input: startupProbe })));
     const crashProbe = client + readFileSync(new URL("../tests/crash-image.mjs", import.meta.url), "utf8");
     emit(JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${nextKey}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
       image, "--input-type=module", "-"], { input: crashProbe })));

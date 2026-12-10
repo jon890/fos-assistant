@@ -3,7 +3,11 @@ import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
-import type { Operation } from "./protocol.ts";
+import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
+import { STEP_TIMEOUT_MS, parseAct, playwrightDriver, runAct } from "./acts.ts";
+
+/** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
+const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 function invalid(): never { throw new ScreenFailure("internal"); }
 function list<T>(input: unknown, valid: (item: T) => boolean): T[] {
@@ -21,14 +25,40 @@ function rules(body: Record<string, unknown>): SiteRules {
 
 export class ScreenService {
   private windows: BrowserWindows;
-  constructor(windows: BrowserWindows) { this.windows = windows; }
-
-  run(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal, inspected?: (url: string) => void) {
-    return this.windows.exclusive(signal, () => this.execute(op, body, caller, signal, inspected));
+  private clock: () => number;
+  /** 멈춤을 받은 조작 번호와 잊는 시각이다. 조작보다 멈춤이 먼저 닿아도 그 조작을 시작하지 않게 마감 상한 동안 기억한다. */
+  private stops = new Map<string, number>();
+  constructor(windows: BrowserWindows, clock: () => number = () => performance.now()) {
+    this.windows = windows;
+    this.clock = clock;
   }
 
-  private async execute(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal, inspected?: (url: string) => void): Promise<Record<string, unknown>> {
+  /** deadlineMs 는 요청의 마감이다. 줄을 서서 기다린 시간도 여기서 뺀다. */
+  run(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal, inspected?: (url: string) => void, deadlineMs = MAX_DEADLINE_MS) {
+    // 멈춤은 화면 동작의 줄을 서지 않고 바로 받는다. 돌고 있는 조작이 다음 단계 전에 본다
+    if (op === "screen.stop") {
+      if (!isString(body.actId) || !ACT_ID.test(body.actId)) return Promise.reject(new ScreenFailure("internal"));
+      const now = this.clock();
+      for (const [id, until] of this.stops) if (until <= now) this.stops.delete(id);
+      this.stops.set(body.actId, now + MAX_DEADLINE_MS);
+      return Promise.resolve({});
+    }
+    const until = this.clock() + deadlineMs;
+    return this.windows.exclusive(signal, () => this.execute(op, body, caller, signal, inspected, () => until - this.clock()));
+  }
+
+  private taken(actId: string): boolean {
+    return (this.stops.get(actId) ?? 0) > this.clock();
+  }
+
+  private async execute(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal, inspected: ((url: string) => void) | undefined,
+    remaining: () => number): Promise<Record<string, unknown>> {
     const windows = this.windows;
+    if (op === "screen.act") {
+      if (!isString(body.actId) || !ACT_ID.test(body.actId) || !isString(body.tabId)) invalid();
+      // 멈춤이 먼저 닿은 조작은 브라우저에 닿기 전에 끝낸다
+      if (this.taken(body.actId)) return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
+    }
     const plugins = op === "document.read" || op === "screen.temporary.open" || op === "screen.recover" ? []
       : list<PluginTab>(body.pluginTabs, p => isString(p.id) && typeof p.active === "boolean" && typeof p.guarded === "boolean");
     const snapshot = await windows.snapshot(plugins, signal, caller !== "screen");
@@ -83,9 +113,33 @@ export class ScreenService {
           await (closing ?? close());
         }
       }
+      case "screen.navigate": {
+        if (!isString(body.url)) invalid();
+        inspected?.(body.url);
+        // 요청받은 주소를 한 번 더 본다. 떠나는 화면의 주소는 보지 않는다
+        allowSite(body.url, rules(body));
+        // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 빈 화면을 만든다
+        const tab = page ?? await windows.cdp.create(BLANK, signal);
+        if (page && await windows.connection.isCrashed(tab.id, signal)) throw new ScreenFailure("tab_crashed", { tabId: tab.id });
+        const selected = await windows.session(tab.id, signal);
+        if (!selected) throw new ScreenFailure("page_changed");
+        try {
+          // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
+          await selected.page.goto(body.url, { waitUntil: "commit", timeout: Math.max(1, Math.min(STEP_TIMEOUT_MS, remaining())) });
+        } catch {
+          if (signal.aborted) throw new DeadlineExceeded();
+          throw new ScreenFailure("page_unreachable");
+        } finally {
+          await selected.session.detach().catch(() => {});
+        }
+        return { tabId: tab.id, beforeUrl: tab.url, arrivedUrl: selected.page.url() };
+      }
       case "screen.read":
-      case "screen.screenshot": {
-        if (!page || !id) throw new ScreenFailure("blocked_site");
+      case "screen.screenshot":
+      case "screen.act": {
+        const act = op === "screen.act" ? parseAct(body) ?? invalid() : null;
+        // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
+        if (!page || !id) throw new ScreenFailure(act ? "page_changed" : "blocked_site");
         const ancestors = windows.order.ancestors(id);
         const busy = body.busyRootTabIds as Record<string, unknown>;
         if (typeof busy !== "object" || !busy) invalid();
@@ -95,12 +149,21 @@ export class ScreenService {
         const siteRules = rules(body);
         inspected?.(page.url);
         allowSite(page.url, siteRules);
+        if (act && id !== body.tabId) throw new ScreenFailure("page_changed");
         const crashed = () => windows.crashed.has(id);
         windows.crashed.delete(id);
         if (await windows.connection.isCrashed(id, signal) || crashed()) throw new ScreenFailure("tab_crashed", { tabId: id });
         const selected = await windows.session(id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
         const { session } = selected;
+        if (act) {
+          try {
+            const actId = body.actId as string;
+            return { tabId: id, ...await runAct(playwrightDriver(selected.page, session, selected.engine), act, siteRules, () => this.taken(actId), remaining) };
+          } finally {
+            await session.detach().catch(() => {});
+          }
+        }
         const detach = () => { void session.detach().catch(() => {}); };
         signal.addEventListener("abort", detach, { once: true });
         try {

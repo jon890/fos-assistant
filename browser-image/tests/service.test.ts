@@ -15,7 +15,7 @@ import { type CdpHttp, ChromiumUnreachable, type CdpPage, cdpHttp, trimStartup }
 import {
   HEADERS, OPERATIONS, authKey, parseKey, sealKey, signRequest, signResponse, sameSignature,
 } from "../service/protocol.ts";
-import { HEALTH_PATH, createService, readKeyFromFd } from "../service/server.ts";
+import { HEALTH_PATH, type ServiceOptions, createService, readKeyFromFd } from "../service/server.ts";
 
 const SERVER_SCRIPT = new URL("../service/server.ts", import.meta.url).pathname;
 const signing = JSON.parse(readFileSync(new URL("./fixtures/service/signing.json", import.meta.url), "utf8"));
@@ -154,11 +154,13 @@ async function listen(t: TestContext, server: Server): Promise<number> {
   return (server.address() as AddressInfo).port;
 }
 
-async function startService(t: TestContext, { key = randomBytes(32) as Buffer | null, allowed = "127.0.0.1", cdp = new FakeCdp() } = {}) {
+async function startService(t: TestContext, { key = randomBytes(32) as Buffer | null, allowed = "127.0.0.1", cdp = new FakeCdp(),
+  screen = undefined as ServiceOptions["screen"] } = {}) {
   const entries: ActionEntry[] = [];
   const rejected: string[] = [];
   const server = createService({
     key, allowed, cdp, log: { write: entry => void entries.push(entry) }, rejects: { rejected: reason => void rejected.push(reason) }, trimGapMs: 1,
+    screen, attached: () => !cdp.down,
   });
   const port = await listen(t, server);
   async function call(op: string, { method = OPERATIONS[op as keyof typeof OPERATIONS] ?? "POST", deadline = "5000", useKey = key, body = "" } = {}) {
@@ -174,7 +176,7 @@ async function startService(t: TestContext, { key = randomBytes(32) as Buffer | 
   return { port, call, entries, rejected, cdp };
 }
 
-test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응답 여부를 답하고 기록 한 줄을 남긴다", async t => {
+test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응답 여부, Playwright 연결이 붙었는지를 답하고 기록 한 줄을 남긴다", async t => {
   const service = await startService(t);
   const answer = await service.call("ready");
   assert.equal(answer.status, responses.ready.status);
@@ -184,6 +186,27 @@ test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응�
 
   service.cdp.down = true;
   assert.deepEqual((await service.call("ready")).body, responses.ready_chromium_down.body);
+});
+
+test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주소로 가기는 서명한 견본 모양으로 답한다", async t => {
+  const calls: unknown[][] = [];
+  const service = await startService(t, { screen: { run: async (op, body, caller, _signal, inspected, deadlineMs) => {
+    calls.push([op, body, caller, deadlineMs]);
+    if (op === "screen.act") inspected?.("https://screen.example/form?q=probe-private-query");
+    return responses[op].body.result;
+  } } });
+  const act = await service.call("screen.act", { body: JSON.stringify({ actId: "act-1", steps: [{ text: "probe-private-text" }] }), deadline: "7000" });
+  assert.deepEqual(act.body, responses["screen.act"].body);
+  assert.equal(act.verified, true);
+  assert.deepEqual((await service.call("screen.stop", { body: JSON.stringify({ actId: "act-1" }) })).body, responses["screen.stop"].body);
+  assert.deepEqual((await service.call("screen.navigate", { body: "{}" })).body, responses["screen.navigate"].body);
+  assert.deepEqual(calls[0].slice(2), ["system", 7000]);
+  assert.deepEqual(service.entries.map(({ ms, ...rest }) => rest), [
+    { site: "screen.example", op: "screen.act", caller: "system", result: "ok", code: undefined, kind: undefined, steps: 2 },
+    { op: "screen.stop", caller: "system", result: "ok", code: undefined, kind: undefined },
+    { op: "screen.navigate", caller: "system", result: "ok", code: undefined, kind: undefined },
+  ]);
+  assert.ok(!JSON.stringify(service.entries).includes("probe-private"));
 });
 
 test("startup.trim 은 빈 화면 하나를 남기고 복원된 탭을 닫으며, 빈 화면이 없으면 만든다(세 번 본다)", async t => {
