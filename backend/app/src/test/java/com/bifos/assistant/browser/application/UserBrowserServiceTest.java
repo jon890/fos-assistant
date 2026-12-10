@@ -1,5 +1,9 @@
 package com.bifos.assistant.browser.application;
 
+import java.util.UUID;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.user.domain.AppUser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -68,6 +72,9 @@ class UserBrowserServiceTest {
 
     /** 대역 proxy 가 켜진 컨테이너에 주는 CDP 주소다. */
     private static final URI FAKE_CDP = URI.create("http://192.0.2.10:9999");
+    /** 평가 몫 검사의 가족 사용자 번호다. 검사가 만드는 평가 전용 사용자의 번호와 겹치지 않게 크게 둔다. */
+    private static final Long FAMILY_A = 910_001L;
+    private static final Long FAMILY_B = 910_002L;
 
     @Autowired
     UserBrowserRepository repository;
@@ -90,7 +97,12 @@ class UserBrowserServiceTest {
     @Autowired
     ApplicationContext context;
 
+    @Autowired
+    AppUserRepository users;
+
     private FakeBrowserRuntime runtime;
+    /** 이 검사가 만든 평가 전용 사용자다. 검사 뒤 지운다. */
+    private final List<Long> evaluationUsers = new ArrayList<>();
     private final Set<String> profileDirs = ConcurrentHashMap.newKeySet();
     private final List<String> profileCalls = Collections.synchronizedList(new ArrayList<>());
     private final AtomicBoolean cdpReady = new AtomicBoolean(true);
@@ -122,6 +134,8 @@ class UserBrowserServiceTest {
     @AfterEach
     void tearDown() {
         jdbc.update("DELETE FROM user_browser");
+        users.deleteAllById(evaluationUsers);
+        evaluationUsers.clear();
     }
 
 
@@ -323,6 +337,57 @@ class UserBrowserServiceTest {
 
         runtime.failingActions().clear();
         assertThat(service.stop(101L).status()).isEqualTo(UserBrowserStatus.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("평가 전용 사용자 브라우저는 가족 상한에 세지 않아 가족이 상한까지 켤 수 있고, 다른 그룹의 평가 전용 사용자가 둘째로 켜면 BROWSER_CAPACITY 다")
+    void countsEvaluationBrowsersApartFromFamily() {
+        UserBrowserService service = service(true, 1);
+        Long first = evaluationUser(901L);
+        Long second = evaluationUser(902L);
+        for (Long userId : List.of(first, second, FAMILY_A, FAMILY_B)) {
+            service.create(userId);
+        }
+
+        assertThat(service.start(first).status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(service.start(FAMILY_A).status()).isEqualTo(UserBrowserStatus.RUNNING);
+
+        assertCode(() -> service.start(FAMILY_B), ErrorCode.BROWSER_CAPACITY);
+        assertCode(() -> service.start(second), ErrorCode.BROWSER_CAPACITY);
+        assertThat(repository.findByUserId(first).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("가족 브라우저가 상한까지 켜져 있어도 평가 전용 사용자 브라우저는 켜진다")
+    void startsEvaluationBrowserWhileFamilyIsFull() {
+        UserBrowserService service = service(true, 1);
+        Long evaluation = evaluationUser(901L);
+        service.create(FAMILY_A);
+        service.create(evaluation);
+        service.start(FAMILY_A);
+
+        assertThat(service.start(evaluation).status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
+    @DisplayName("끄다 실패해 컨테이너가 남은 평가 전용 사용자 브라우저는 평가 몫에만 세어 가족은 켜고 다른 평가 전용 사용자는 막힌다")
+    void countsFailedEvaluationBrowserInEvaluationShare() {
+        UserBrowserService service = service(true, 1);
+        Long first = evaluationUser(901L);
+        Long second = evaluationUser(902L);
+        for (Long userId : List.of(first, second, FAMILY_A)) {
+            service.create(userId);
+        }
+        service.start(first);
+        runtime.failingActions().add("stop");
+        assertCode(() -> service.stop(first), ErrorCode.BROWSER_STOP_FAILED);
+        runtime.failingActions().clear();
+
+        assertThat(service.start(FAMILY_A).status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertCode(() -> service.start(second), ErrorCode.BROWSER_CAPACITY);
     }
 
 
@@ -1009,6 +1074,15 @@ class UserBrowserServiceTest {
             assertThat(row.serviceContainerId()).isNull();
             assertThat(row.keyHanded()).isFalse();
         }
+    }
+
+
+    /** 그 그룹의 평가 전용 사용자를 만든다. 브라우저 줄은 사용자 번호로만 주인을 가리키므로 행만 있으면 된다. */
+    private Long evaluationUser(Long groupId) {
+        AppUser saved = users.save(AppUser.of("evaluation-" + UUID.randomUUID() + "@quality.invalid", "평가 사용자", groupId, UserRole.MEMBER));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
+        evaluationUsers.add(saved.id());
+        return saved.id();
     }
 
 

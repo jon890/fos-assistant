@@ -1,0 +1,60 @@
+package com.bifos.assistant.browser.simpleauth.application.dto;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
+
+/**
+ * 간편인증 카드의 지금 상태다(chat-service-connection 설계 「PR8 간편인증 카드」 의 카드 API). 값은 없다. 이름과 선택지는 화면에서 읽은 글이다.
+ *
+ * @param site 그 화면의 등록 도메인
+ * @param siteName 카드 제목에 쓸 사이트 이름
+ * @param step 카드 단계
+ * @param apps 고를 인증 앱. 저장한 앱을 그대로 쓰면 빈 목록이다
+ * @param fields 사람이 넣을 칸. 저장한 본인 정보로 채울 칸은 빠져 있다
+ * @param app 요청에 쓴(또는 저장해 둔) 인증 앱의 화면 이름. 없으면 null 이다
+ * @param saved 저장한 본인 정보로 채울 칸이 있는가. 참이고 {@code apps}, {@code fields} 가 비면 「인증 요청」 만 누르면 된다
+ * @param notice 카드에 알릴 코드. {@code saved} 는 저장함, {@code save_unavailable} 은 저장하지 못함, {@code expired} 는 승인을 받지 못함이다
+ * @param tab 원격 화면으로 열 탭. {@link Step#SCREEN} 에서만 있다
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record SimpleAuthCardState(String site, String siteName, Step step, List<App> apps, List<Field> fields, String app, boolean saved, String notice,
+    String tab) {
+
+    public SimpleAuthCardState {
+        apps = List.copyOf(apps);
+        fields = List.copyOf(fields);
+    }
+
+
+    public enum Step {
+        /** 앱과 본인 정보를 받는다. */
+        FORM,
+        /** 인증을 요청했고 휴대폰 승인을 기다린다. 웹이 2초마다 다시 읽는다. */
+        APPROVAL,
+        /** 간편인증을 마쳤다. 카드를 닫고 맡긴 일을 이어 간다. */
+        DONE,
+        /** 5분 안에 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫았다. */
+        EXPIRED,
+        /** 카드로 넣지 못하는 화면이다. {@code tab} 의 원격 화면에서 사람이 한다. */
+        SCREEN
+    }
+
+    /** 인증 앱 선택지 하나다. {@code id} 를 요청 본문의 {@code app} 으로 돌려보낸다. */
+    public record App(String id, String name) {
+    }
+
+    /**
+     * 사람이 넣을 칸 하나다.
+     *
+     * @param kind 요청 본문의 칸 이름
+     * @param label 화면의 이름표
+     * @param secret 비밀번호 칸처럼 가릴 칸인가
+     * @param options 고를 칸이면 선택지 글, 글자 칸이면 빈 목록이다. 고른 글을 그대로 보낸다
+     */
+    public record Field(String kind, String label, boolean secret, List<String> options) {
+
+        public Field {
+            options = List.copyOf(options);
+        }
+    }
+}

@@ -141,10 +141,11 @@ flowchart LR
 | 끄기 | `RUNNING`, `FAILED` | `STOPPED`. proxy 호출이 실패하면 `FAILED` 와 `stop_failed` |
 | 지우기 | `STOPPED`, `RUNNING`, `FAILED` | 줄 없음. 끈 줄을 그 버전으로 지운 뒤 프로필을 지운다. 그 사이 다른 전이가 줄을 바꿨으면 `BROWSER_BUSY` 이고 줄과 프로필이 남는다 |
 | 자동 중지 | `RUNNING` | `STOPPED`. 유휴 시간이 지났고 쓰는 중인 핸들(`BrowserUsage`)이 없을 때다. 멈추기 직전에 줄을 다시 읽어 아직 유휴인지 본다. 그 사용자가 사람을 기다리면(이번 켜기 뒤에 생긴 대화의 열린 화면 넘기기, 「내 브라우저」 를 쓰는 플러그인의 기다리는 승인) 유휴 시간을 `idle-timeout` 대신 `wait-hold-timeout` 으로 본다. 기다림은 `connector` 가 포트 `BrowserWaitDemand` 로 답하고, 묻다 실패하면 그 줄을 끄지 않는다([browser-cowork 스펙](../browser-cowork/spec.md) 의 REQ1) |
-| 사용자 끄기 | `RUNNING`, `FAILED` | `STOPPED`. 관리자가 허용 목록에서 사용자를 끈 것이 커밋된 뒤 돈다. 프로필과 줄은 남긴다. 평가 전용 사용자는 로그인하지 못해도 자격을 잃은 것이 아니라 점검이 멈추지 않는다(`UserAccessPolicy.revoked`) |
+| 사용자 끄기 | `RUNNING`, `FAILED` | `STOPPED`. 관리자가 허용 목록에서 사용자를 끈 것이 커밋된 뒤 돈다. 프로필과 줄은 남긴다. 평가 전용 사용자도 사람처럼 허용 목록 줄이 꺼졌거나 없을 때만 멈춘다(`UserAccessPolicy.revoked`) |
 | 직접 할게요(사람 잠금) | `RUNNING` | 그대로 `RUNNING` 이고 `human_held_at` 을 적는다. 브라우저를 쓰는 금융, 구매 승인 줄이 실행 중이면 `BROWSER_APPROVAL_RUNNING`(409)이다. "돌려주기", 끄기, 상태 맞추기로만 비운다. 잠긴 동안 자동 중지는 사람을 기다리는 것으로 본다. 아래 "사람 잠금" |
 
 - 동시 수는 `STARTING`, `RUNNING` 과 끄다 실패해 `container_id` 가 남은 `FAILED` 를 센다. 남은 컨테이너도 돌고 있을 수 있기 때문이다. 셀 때 켜기를 한 번에 하나만 하도록 잠근다.
+- 동시 수는 두 몫으로 센다. 평가 전용 사용자의 줄은 평가 몫(전체 합쳐 한 대)이고, 그 밖의 줄은 가족 몫(운영 값)이다. 컨테이너가 남은 `FAILED` 줄은 그 주인 쪽 몫에 센다. 켜는 사람 쪽 몫이 찼을 때만 `BROWSER_CAPACITY` 다([평가 사용자를 실제 사용자처럼 쓰기 설계](../../admin/evaluation-user-access/design.md) 의 "브라우저 동시 수").
 - 이미 `RUNNING` 인 것을 켜거나 `STOPPED` 인 것을 끄면 지금 상태를 그대로 돌려준다.
 - `STARTING` 이나 `STOPPING` 인 줄에 온 다른 전이는 `BROWSER_BUSY` 다. 지우기와 사용자 끄기도 같다.
 - 사용자 끄기가 `BUSY` 이거나 proxy 호출이 실패하면 로그만 남기고, 다음 점검이 꺼진 사용자의 `RUNNING` 과 `FAILED` 를 다시 끈다.

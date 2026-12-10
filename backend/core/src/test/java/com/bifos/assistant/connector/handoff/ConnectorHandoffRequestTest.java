@@ -45,8 +45,10 @@ class ConnectorHandoffRequestTest {
         assertThat(HandoffNeed.fromWire("BOT_CHECK")).isEmpty();
         assertThat(HandoffNeed.fromWire("payment")).isEmpty();
         assertThat(HandoffNeed.fromWire("tab_check")).isEmpty();
-        // 연결 카드는 「내 브라우저」 를 쓰지 않는다
-        assertThat(HandoffNeed.values()).filteredOn(need -> need != HandoffNeed.CONNECTION)
+        // 연결 카드와 간편인증 카드는 대화의 카드가 값을 받아 「내 브라우저」 를 쓰지 않는다
+        assertThat(HandoffNeed.fromWire("simple_auth")).isEmpty();
+        assertThat(HandoffNeed.SIMPLE_AUTH.title()).isNotBlank();
+        assertThat(HandoffNeed.values()).filteredOn(need -> need != HandoffNeed.CONNECTION && need != HandoffNeed.SIMPLE_AUTH)
             .allSatisfy(need -> assertThat(need.title()).startsWith("「내 브라우저」"));
         assertThat(HandoffNeed.CONNECTION.title()).isNotBlank();
     }

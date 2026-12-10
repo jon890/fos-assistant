@@ -1,9 +1,7 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.browser.login.domain.LoginJudgment;
-import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import java.util.List;

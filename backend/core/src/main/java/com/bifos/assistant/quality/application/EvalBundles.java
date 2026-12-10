@@ -138,7 +138,8 @@ public class EvalBundles {
             expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
             expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
             list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
-            expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged());
+            expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
+            expect.newApprovalCard());
         if (missing[0]) {
             return Optional.empty();
         }
@@ -348,7 +349,7 @@ public class EvalBundles {
                     throw invalid(name, "question " + questionId + " answers the delegated question twice");
                 }
             }
-            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE -> {
+            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE, APPROVAL_RETRY -> {
                 if (pressSet || answerSet) {
                     throw invalid(name, "question " + questionId + " has a " + type + " action with fields it does not read");
                 }
@@ -364,7 +365,11 @@ public class EvalBundles {
             throw invalid(name, "question " + question.id() + " expects an unknown follow-up confirm state " + expect.followUpConfirm());
         }
         requireAction(name, question, expect.askResumed(), EvalActionType.ASK_ANSWER, "askResumed");
-        requireAction(name, question, expect.approvalAcknowledged(), EvalActionType.APPROVAL_CLOSE, "approvalAcknowledged");
+        // 다시 시도도 그 줄을 확인한다
+        if (question.turns().stream().noneMatch(turn -> turn.has(EvalActionType.APPROVAL_RETRY))) {
+            requireAction(name, question, expect.approvalAcknowledged(), EvalActionType.APPROVAL_CLOSE, "approvalAcknowledged");
+        }
+        requireAction(name, question, expect.newApprovalCard(), EvalActionType.APPROVAL_RETRY, "newApprovalCard");
     }
 
 

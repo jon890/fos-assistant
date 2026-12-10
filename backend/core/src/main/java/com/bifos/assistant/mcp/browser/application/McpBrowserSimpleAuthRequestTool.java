@@ -1,0 +1,209 @@
+package com.bifos.assistant.mcp.browser.application;
+
+import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
+
+import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.config.SavedLoginProperties;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 비서가 읽은 간편인증 화면으로 대화에 간편인증 카드를 청하는 MCP 도구다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」,
+ * 스펙 REQ16).
+ *
+ * <p>인자의 요소는 화면 읽기 도구의 요소 번호다. 서버가 지금 화면에서 그 요소를 다시 읽어 종류를 확인하고, 카드의 이름은 화면 글로 채운다. 모델이 쓴 이름과
+ * 값은 받지 않는다. 화면이 묻는 칸을 카드로 다 받지 못하면 원격 화면의 로그인 카드를 띄운다. 결과에 화면 글을 넣지 않는다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class McpBrowserSimpleAuthRequestTool {
+    public static final String NAME = "browser_simple_auth_request";
+    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message");
+    private static final int MAX_APPS = 12;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String WAIT = "사용자가 카드에서 간편인증을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다.";
+    private static final String ASK_USER = "사용자에게 「내 브라우저」 에서 간편인증을 해 달라고 알린다.";
+
+    private final BrowserAgentControl control;
+    private final BrowserToolAccess access;
+    private final BrowserTabControl tabs;
+    private final SimpleAuthRequests requests;
+    private final SavedLoginProperties properties;
+
+
+    /** 도구를 내보이는가. 화면의 간편인증 카드가 나오기 전에는 꺼 둔다({@code assistant.browser.simple-auth-enabled}). */
+    public boolean enabled() {
+        return properties.simpleAuthEnabled();
+    }
+
+
+    /** 도구 인자를 읽는다. 모르는 인자, 모양이 다른 요소 번호, 같은 종류 두 번이면 빈 값이다. */
+    public static Optional<SimpleAuthCall> callOf(JsonNode arguments) {
+        if (arguments == null || !arguments.isObject() || !arguments.propertyNames().stream().allMatch(ARGUMENTS::contains)) {
+            return Optional.empty();
+        }
+        JsonNode apps = arguments.path("apps");
+        JsonNode fields = arguments.path("fields");
+        JsonNode entry = arguments.get("entry");
+        JsonNode message = arguments.get("message");
+        if (!apps.isArray() || apps.isEmpty() || apps.size() > MAX_APPS || !fields.isArray() || fields.size() > SimpleAuthValues.KINDS.size()
+            || !ref(arguments.path("submit")) || (entry != null && !entry.isNull() && !ref(entry))
+            || (message != null && !message.isNull() && !message.isString())) {
+            return Optional.empty();
+        }
+        List<String> appRefs = new ArrayList<>();
+        for (JsonNode app : apps) {
+            if (!ref(app)) {
+                return Optional.empty();
+            }
+            appRefs.add(app.asString());
+        }
+        List<SimpleAuthRequest.Field> fieldRefs = new ArrayList<>();
+        for (JsonNode field : fields) {
+            if (!field.isObject() || field.size() != 2 || !ref(field.path("ref")) || !SimpleAuthValues.KINDS.contains(field.path("kind").asString(""))) {
+                return Optional.empty();
+            }
+            fieldRefs.add(new SimpleAuthRequest.Field(field.path("ref").asString(), field.path("kind").asString()));
+        }
+        return Optional.of(new SimpleAuthCall(new SimpleAuthRequest(appRefs, fieldRefs, arguments.path("submit").asString(),
+            entry == null || entry.isNull() ? null : entry.asString()), message == null || message.isNull() ? null : message.asString()));
+    }
+
+
+    private static boolean ref(JsonNode node) {
+        return node.isString() && REF.matcher(node.asString()).matches();
+    }
+
+
+    /** 지금 화면에 간편인증 카드를 청한다. */
+    public Map<String, Object> request(McpCaller caller, SimpleAuthCall call) {
+        if (!enabled()) {
+            return failure("unavailable", "간편인증 카드를 아직 쓸 수 없다. " + ASK_USER);
+        }
+        if (caller.originExecution().conversationId() == null) {
+            return failure(SimpleAuthRequests.NO_CONVERSATION, "카드를 보일 대화가 없는 실행이라 간편인증 카드를 띄우지 않았다. " + ASK_USER);
+        }
+        AgentControlStatus status = control.status(caller.user());
+        if (!status.allowed()) {
+            return McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT)));
+        }
+        Optional<Map<String, Object>> notYourTurn = access.turn(caller);
+        if (notYourTurn.isPresent()) {
+            return notYourTurn.get();
+        }
+        try {
+            return tabs.current(caller.user().id())
+                .map(page -> answer(requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
+                .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
+                    ToolFailureText.askUser("human_held"));
+            }
+            log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.code());
+            return unavailable();
+        } catch (RuntimeException ex) {
+            log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return unavailable();
+        }
+    }
+
+
+    private static Map<String, Object> answer(String status) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", status);
+        switch (status) {
+            case SimpleAuthRequests.REQUESTED -> body.put("message", "대화에 간편인증 카드를 띄웠다. " + WAIT + " 카드에서 본인 정보를 넣고 휴대폰 앱에서 승인해 달라고 알린다.");
+            case SimpleAuthRequests.APPROVAL -> body.put("message", "저장한 본인 정보로 인증을 요청했고 대화에 카드를 띄웠다. " + WAIT + " 휴대폰 앱에서 승인해 달라고 알린다.");
+            case SimpleAuthRequests.REMOTE, BrowserLoginRequests.REQUESTED -> body.put("message",
+                "카드로 받지 못하는 칸이 있는 화면이라 화면에서 직접 하는 로그인 카드를 띄웠다. " + WAIT + " 카드에서 화면을 열어 직접 인증해 달라고 알린다.");
+            case BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED -> body.put("message",
+                "화면을 새로 고쳤다. browser_page_read 로 지금 화면을 다시 읽고 이어 간다.");
+            case SimpleAuthRequests.INVALID -> {
+                return McpToolService.jsonFailure(Map.of("status", status, "message", "적은 요소가 지금 화면에 없거나 종류가 맞지 않아 카드를 띄우지 않았다."),
+                    ToolFailureText.alternative(status, "browser_page_read 로 지금 화면을 다시 읽고 앱 선택지, 본인 정보 칸, 인증 요청 단추의 요소 번호를 다시 적어 부른다"));
+            }
+            case SimpleAuthRequests.BLOCKED -> {
+                return failure(status, "https 공개 웹 화면이 아니라 간편인증 카드를 띄우지 않았다. " + ASK_USER);
+            }
+            case SimpleAuthRequests.UNREADABLE -> {
+                return unavailable();
+            }
+            default -> {
+                String why = SimpleAuthRequests.CLOSED.equals(status) ? "이 실행에서 띄운 간편인증 카드가 이미 닫혔다"
+                    : SimpleAuthRequests.NO_CONVERSATION.equals(status) ? "카드를 보일 대화가 없는 실행이다" : "간편인증 카드를 띄우지 못했다";
+                return failure(status, why + ". " + ASK_USER);
+            }
+        }
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    private static Map<String, Object> failure(String status, String message) {
+        return McpToolService.jsonFailure(Map.of("status", status, "message", message), ToolFailureText.askUser(status));
+    }
+
+
+    private static Map<String, Object> unavailable() {
+        return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", "지금 화면을 보지 못했다. 카드를 띄우지 않았다."),
+            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 「내 브라우저」 에서 간편인증을 해 달라고 알린다"));
+    }
+
+
+    public List<Map<String, Object>> definitions() {
+        return enabled() ? List.of(definition(NAME)) : List.of();
+    }
+
+
+    private static Map<String, Object> definition(String name) {
+        Map<String, Object> ref = Map.of("type", "string", "pattern", REF.pattern());
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("apps", Map.of("type", "array", "minItems", 1, "maxItems", MAX_APPS, "items", ref, "description",
+            "인증 앱 선택지(인증에 쓸 앱을 고르는 단추나 선택 칸) 요소 번호 목록. 화면에 보이는 선택지를 모두 적는다."));
+        properties.put("fields", Map.of("type", "array", "maxItems", SimpleAuthValues.KINDS.size(), "description",
+            "화면이 묻는 본인 정보 칸을 빠짐없이 적는다. kind 는 name(이름), birth(생년월일), gender_digit(주민등록번호 뒷자리의 첫 숫자), "
+                + "rrn_back(주민등록번호 뒷자리), phone(휴대폰 번호), carrier(통신사) 가운데 하나이고 같은 kind 를 두 번 쓰지 않는다.",
+            "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("ref", "kind"),
+                "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", SimpleAuthValues.KINDS)))));
+        properties.put("submit", Map.of("type", "string", "pattern", REF.pattern(), "description", "인증 요청 단추의 요소 번호."));
+        properties.put("entry", Map.of("type", "string", "pattern", REF.pattern(), "description",
+            "간편인증 화면이 탭이나 단추를 눌러야 나오는 화면이면 그 탭이나 단추의 요소 번호. 주소를 열면 바로 보이는 화면이면 넣지 않는다."));
+        properties.put("message", Map.of("type", "string", "description", "사람이 무엇을 하면 되는지 한 문장(40자 안). 값을 적지 않는다."));
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("additionalProperties", false);
+        schema.put("required", List.of("apps", "fields", "submit"));
+        schema.put("properties", properties);
+        return Map.of("name", name, "description",
+            "「내 브라우저」 에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
+                + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
+                + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "
+                + "하고 approval_requested 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "
+                + "인자에 적지 않는다. 카드가 떴으면 사용자가 마칠 때까지 그 화면을 다루지 않는다. isError 면 message 의 까닭을 알린다.",
+            "inputSchema", schema);
+    }
+}

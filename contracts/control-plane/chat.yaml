@@ -1550,6 +1550,76 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth:
+    get:
+      tags:
+      - chat
+      operationId: simpleAuth
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleAuthCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth
+    post:
+      tags:
+      - chat
+      operationId: submitSimpleAuth
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: 본문은 4096 바이트까지고 모르는 칸, 글이 아닌 값, 같은 칸 두 번은 거절한다. 카드가 보인 칸만 보내고, 빈 객체면 저장한 본인 정보로만 요청한다
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimpleAuthSubmitRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleAuthCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action:
     post:
       tags:
@@ -5200,6 +5270,7 @@ components:
           - UNEXPECTED_PAGE
           - HUMAN_BROWSER
           - CONNECTION
+          - SIMPLE_AUTH
           - PAYMENT
           - PAYMENT_AUTH
           - TAB_CHECK
@@ -5533,6 +5604,113 @@ components:
           format: int64
         full:
           type: boolean
+    SimpleAuthSubmitRequest:
+      type: object
+      additionalProperties: false
+      description: 간편인증 카드의 값이다. 칸마다 UTF-8 로 120 바이트까지다. 서버는 값을 응답과 로그에 넣지 않는다
+      properties:
+        app:
+          type: string
+          maxLength: 120
+          description: 카드가 준 인증 앱 선택지의 id 다
+        name:
+          type: string
+          maxLength: 120
+        birth:
+          type: string
+          maxLength: 120
+        gender_digit:
+          type: string
+          maxLength: 120
+        rrn_back:
+          type: string
+          maxLength: 120
+          description: 주민등록번호 뒷자리다. 카드는 비밀번호 칸처럼 가리고 응답을 받으면 비운다
+        phone:
+          type: string
+          maxLength: 120
+        carrier:
+          type: string
+          maxLength: 120
+          description: 카드가 준 선택지 글 가운데 하나다
+    SimpleAuthStep:
+      type: string
+      description: FORM 은 값을 받는다. APPROVAL 은 휴대폰 승인을 기다리며 웹이 2초마다 다시 읽는다. DONE 은 마쳤으니 카드를 done 으로 닫는다. EXPIRED 는 5분 안에 승인을 받지 못했다. SCREEN 은 카드로 넣지 못해 tab 의 원격 화면에서 사람이 한다
+      enum:
+      - FORM
+      - APPROVAL
+      - DONE
+      - EXPIRED
+      - SCREEN
+    SimpleAuthApp:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: 요청 본문의 app 으로 돌려보낸다
+        name:
+          type: string
+          description: 화면에서 읽은 앱 이름이다
+    SimpleAuthField:
+      type: object
+      required: [kind, label, secret, options]
+      properties:
+        kind:
+          $ref: '#/components/schemas/SimpleAuthFieldKind'
+        label:
+          type: string
+          description: 화면에서 읽은 칸 이름표다. 비어 있을 수 있다
+        secret:
+          type: boolean
+          description: 비밀번호 칸처럼 가릴 칸인가
+        options:
+          type: array
+          description: 고를 칸이면 선택지 글이고 글자 칸이면 빈 목록이다. 고른 글을 그대로 보낸다
+          items:
+            type: string
+    SimpleAuthFieldKind:
+      type: string
+      description: 요청 본문의 칸 이름이다
+      enum:
+      - name
+      - birth
+      - gender_digit
+      - rrn_back
+      - phone
+      - carrier
+    SimpleAuthCardState:
+      type: object
+      required: [site, siteName, step, apps, fields, saved]
+      properties:
+        site:
+          type: string
+        siteName:
+          type: string
+        step:
+          $ref: '#/components/schemas/SimpleAuthStep'
+        apps:
+          type: array
+          description: 고를 인증 앱이다. 저장한 앱을 그대로 쓰면 빈 목록이다
+          items:
+            $ref: '#/components/schemas/SimpleAuthApp'
+        fields:
+          type: array
+          description: 사람이 넣을 칸이다. 저장한 본인 정보로 채울 칸은 빠진다
+          items:
+            $ref: '#/components/schemas/SimpleAuthField'
+        app:
+          type: string
+          description: 요청에 쓴 인증 앱의 화면 이름이다. 요청 전에는 없다
+        saved:
+          type: boolean
+          description: 저장한 본인 정보로 채울 칸이 있는가. FORM 에서 참이면 빈 객체를 보내 저장값으로 요청할 수 있다
+        notice:
+          type: string
+          description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함이다. 안내가 없으면 없다
+        tab:
+          type: string
+          description: SCREEN 에서 원격 화면으로 열 탭이다
     LoginSubmitRequest:
       type: object
       additionalProperties: false

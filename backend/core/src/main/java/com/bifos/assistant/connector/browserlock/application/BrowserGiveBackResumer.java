@@ -53,6 +53,7 @@ public class BrowserGiveBackResumer {
     /** 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같은 「다 했어요」 글이다. 서버가 넣으므로 같은 글을 갖는다. */
     private static final Map<HandoffNeed, String> DONE = Map.ofEntries(
         Map.entry(HandoffNeed.LOGIN, "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
+        Map.entry(HandoffNeed.SIMPLE_AUTH, "「내 브라우저」에서 간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요."),
         Map.entry(HandoffNeed.CAPTCHA, "「내 브라우저」에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
         Map.entry(HandoffNeed.DEVICE_CHECK, "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
         Map.entry(HandoffNeed.BOT_CHECK, "「내 브라우저」에서 자동 접속 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),

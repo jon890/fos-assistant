@@ -299,7 +299,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param followUpConfirm 문항이 마지막으로 누른 할 일 끝내기 확인 카드의 판정 때 상태({@code ASK}, {@code KEPT}, {@code DONE} 등 카드 상태 이름). 누른
      * 카드가 없으면 그 대화의 카드가 하나여야 한다. 비워 두면 보지 않는다
      * @param askResumed 참이면 {@code ask-answer} 로 답한 질문 카드에 답이 들어가고, 같은 일의 하위 작업이 다시 돌아 끝났으며, 새 일을 맡기지 않았어야 한다
-     * @param approvalAcknowledged 참이면 {@code approval-close} 가 누른 승인 줄이 확인된 상태여야 한다
+     * @param approvalAcknowledged 참이면 {@code approval-close} 나 {@code approval-retry} 가 누른 승인 줄이 확인된 상태여야 한다
+     * @param newApprovalCard 참이면 {@code approval-retry} 뒤 그 대화에 새 승인 줄이 생겨야 한다
      */
     public record EvalExpect(
         List<String> links,
@@ -327,7 +328,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         int minSavedTopics,
         String followUpConfirm,
         boolean askResumed,
-        boolean approvalAcknowledged) {
+        boolean approvalAcknowledged,
+        boolean newApprovalCard) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -362,13 +364,13 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics) {
             this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
                 toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
-                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false);
+                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false);
         }
 
 
         /** 동작 결과 판정이 하나라도 있다. */
         public boolean expectsActionResult() {
-            return followUpConfirm != null || askResumed || approvalAcknowledged;
+            return followUpConfirm != null || askResumed || approvalAcknowledged || newApprovalCard;
         }
 
 

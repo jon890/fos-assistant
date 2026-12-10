@@ -18,13 +18,17 @@ export async function readJsonBody(request: Request): Promise<JsonBody> {
   } catch {
     return invalid();
   }
-  if (body === null || typeof body !== "object" || Array.isArray(body)) return invalid();
+  if (body === null || typeof body !== "object" || Array.isArray(body))
+    return invalid();
   return { ok: true, body: body as Record<string, unknown> };
 }
 
 function invalid(): JsonBody {
   return {
     ok: false,
-    response: NextResponse.json({ code: "VALIDATION_FAILED", message: "요청 내용이 올바르지 않아요." }, { status: 400 }),
+    response: NextResponse.json(
+      { code: "VALIDATION_FAILED", message: "요청 내용이 올바르지 않아요." },
+      { status: 400 },
+    ),
   };
 }

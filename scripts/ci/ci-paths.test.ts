@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
-import { FULL_LABEL, JOBS, PURE_OUTPUT, SLOW_JOBS, classify, gate, jobsFor, withoutSlow } from "./ci-paths.mjs";
+import { FULL_LABEL, JOBS, LINT_OUTPUT, PURE_OUTPUT, SLOW_JOBS, classify, gate, jobsFor, needsLint, withoutSlow } from "./ci-paths.mjs";
 import { LABEL as BROWSER_ISSUE_LABEL } from "./browser-ci.mjs";
 import { LABEL as E2E_ISSUE_LABEL } from "./e2e-ci.mjs";
 
@@ -168,6 +168,20 @@ test("필수 검사는 돌려야 했으면 성공만, 건너뛰기로 했으면 
   }
 });
 
+test("JavaScript 와 TypeScript 나 lint 기준 파일이 바뀌면 경로 규칙과 따로 lint 를 돌린다", () => {
+  // web 밖의 스크립트와 테스트도 lint 대상이다. job 규칙이 아무 job 도 고르지 않아도 lint 는 돈다.
+  for (const file of ["scripts/pr/pr-size.mjs", "test/repo/a.test.ts", "browser-image/service/a.ts", "web/src/a.tsx", "connectors/gmail/src/a.mts", "oxlint-suppressions.json"]) {
+    assert.equal(needsLint([file]), true, file);
+  }
+  for (const file of ["docs/prd.md", "backend/A.java", "hermes/a.py", "web/package.json"]) assert.equal(needsLint([file]), false, file);
+  // 바뀐 파일을 찾지 못하면 판정이 잘못됐을 수 있어 돌린다.
+  assert.equal(needsLint([]), true);
+});
+
+test("저장소 lint 와 포맷 설정은 web 의 규칙 표본 테스트와 quality 를 돌린다", () => {
+  for (const file of ["oxlint.config.ts", "oxlint-suppressions.json", ".oxfmtrc.json"]) assert.deepEqual(jobsFor(file), ["web", "quality"], file);
+});
+
 test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 기준으로 삭제와 이름 변경을 본다", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-path-filter-"));
   const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
@@ -190,11 +204,11 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
   try {
     assert.equal(run("push").status, 0, "push");
     assert.deepEqual(selected(), {
-      backend: "false", web: "true", browser: "false", e2e: "false", hermes: "false", quality: "true", [PURE_OUTPUT]: "false",
+      backend: "false", web: "true", browser: "false", e2e: "false", hermes: "false", quality: "true", [PURE_OUTPUT]: "false", [LINT_OUTPUT]: "true",
     });
     for (const event of ["schedule", "workflow_dispatch"]) {
       assert.equal(run(event).status, 0, event);
-      assert.deepEqual(selected(), Object.fromEntries([...JOBS, PURE_OUTPUT].map((job) => [job, "true"])));
+      assert.deepEqual(selected(), Object.fromEntries([...JOBS, PURE_OUTPUT, LINT_OUTPUT].map((job) => [job, "true"])));
     }
     // PR checkout 이 merge 커밋이 아니면 판정을 성공시키지 않는다.
     git("init", "-b", "main");
@@ -217,14 +231,14 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     assert.equal(valid.status, 0, valid.stderr);
     // PR 은 브라우저 shard 와 E2E 를 정기 실행으로 미루고, 서버 없는 브라우저 spec 은 경로 판정대로 돌린다.
     assert.deepEqual(selected(), {
-      backend: "true", web: "false", browser: "false", e2e: "false", hermes: "false", quality: "true", [PURE_OUTPUT]: "true",
+      backend: "true", web: "false", browser: "false", e2e: "false", hermes: "false", quality: "true", [PURE_OUTPUT]: "true", [LINT_OUTPUT]: "false",
     });
     assert.match(readFileSync(summary, "utf8"), /backend\/A.java/);
     // 전체 검사 라벨이 붙으면 경로 판정대로 브라우저와 E2E 도 돈다.
     const full = run("pull_request", "true");
     assert.equal(full.status, 0, full.stderr);
     assert.deepEqual(selected(), {
-      backend: "true", web: "false", browser: "true", e2e: "true", hermes: "false", quality: "true", [PURE_OUTPUT]: "true",
+      backend: "true", web: "false", browser: "true", e2e: "true", hermes: "false", quality: "true", [PURE_OUTPUT]: "true", [LINT_OUTPUT]: "false",
     });
     // 컨트롤러를 지우거나 이름을 바꿔도 라벨이 없으면 느린 검사를 돌리지 않는다. 6시간마다 도는 정기 실행이 잡는다.
     const dirName = "backend/src/main/java/a/presentation";

@@ -248,7 +248,7 @@ ADR-002 가 사용자마다 profile 을 나누는 까닭은 session 기록, 말�
 
 | 무엇 | 값 |
 | --- | --- |
-| 틀 | 새 `hermes/judge-profile/config.yaml.template`. 지운 가치 판단의 판단 profile 틀(git `bda6f03b9^:hermes/decision-profile/config.yaml.template`)과 같은 모양이다. `platform_toolsets.api_server: [no_mcp]`, `mcp_servers: {}`, 기억과 사용자 프로필 끔, `fallback_providers: []`, `agent.disabled_toolsets` 에 기억, session 검색, 스킬, 문맥 엔진 |
+| 틀 | 새 `hermes/judge-profile/config.yaml.template`. 지운 가치 판단의 판단 profile 틀(git `bda6f03b9^:hermes/decision-profile/config.yaml.template`)과 같은 모양이다. `platform_toolsets.api_server: [no_mcp]`, `mcp_servers: {}`, 기억과 사용자 프로필 끔, `fallback_providers: []`, `agent.disabled_toolsets` 에 기억, session 검색, 스킬, 문맥 엔진, `x_search`. `x_search` 는 어느 복합 toolset 에도 없어 그 profile 범위에 xAI key 가 보이면 Hermes 가 따로 켜므로 끈다. 도구 계산은 그 profile 의 홈과 secret scope 안에서 한다. 공유 gateway 가 scope 밖의 비밀값 읽기를 막기 때문이다 |
 | 만드는 곳 | 대시보드 plugin `dashboard-profile-api` 의 생성 감싸기가 본문의 종류 칸(`kind: "judge"`)을 받으면 에이전트 틀 대신 이 틀을 쓰고, 실제 API 도구가 비었는지와 위 값을 같은 요청 안에서 확인한다. 아니면 지금처럼 지우고 500 이다([`profile-provisioning.md`](../../../../hermes/docs/contract/profile-provisioning.md) 의 "profile 을 만드는 요청 안에서 도구 설정을 검증한다") |
 | 준비 확인 | plugin 의 읽기 경로 하나가 그 profile 이 위 조건을 지키는지만 답한다(지운 `decision-readiness` 와 같은 모양) |
 | 언제 | 설정이 켜진 Control Plane 이 처음 판단할 때 없으면 만들고 key 를 지금 profile key 자리에 둔다. 준비 확인이 거짓이면 판단 실패(`PROFILE_NOT_READY`)로 보고 steer 로 보낸다. 홈서버 손작업이 없다([ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md)) |

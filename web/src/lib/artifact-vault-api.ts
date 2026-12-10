@@ -145,7 +145,11 @@ export function vaultArtifact(
 
 /** 결과물 하나의 자동 보관 상태다. `ChatDtos.ArtifactView.autoVault` 와 같은 값이다. 대상이 아니면 null 이다. */
 export type AutoVaultState =
-  "PENDING" | "RUNNING" | "DONE" | "SKIPPED" | "FAILED";
+  | "PENDING"
+  | "RUNNING"
+  | "DONE"
+  | "SKIPPED"
+  | "FAILED";
 
 /** `POST /api/artifact-vault/auto/retry` 의 응답이다. `error` 는 실패일 때의 오류 코드다. */
 export type AutoVaultStatus = {

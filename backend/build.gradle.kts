@@ -260,7 +260,10 @@ subprojects {
             excludeTags("mysql", "model-eval", "embedding-eval", "link-race")
         }
         // 전체 검사가 함께 보존하는 Spring 문맥은 기본 512MB 힙에 들어가지 않는다.
-        maxHeapSize = "1g"
+        // 2026-12-10 측정: 1g 에서 두 JVM 모두 Full GC 뒤 970~1013MB 가 살아 있었고 CI 가 OutOfMemoryError 로 떨어졌다. 가장 큰 덩어리는 구조 규칙
+        // 검사가 static 으로 쥔 ArchUnit 클래스 그래프다. 그것을 고칠 때까지 임시로 올려 두고, 고친 뒤 다시 측정해 1g 로 되돌린다.
+        // https://github.com/jon890/fos-assistant/issues/1700
+        maxHeapSize = "1536m"
         // Spring 이 띄운 검사 컨텍스트를 몇 개까지 메모리에 남겨 둘지다. 넘으면 가장 오래 쓰지 않은 것을 닫는다.
         // 2026-10-07 측정: 전체 검사가 띄우는 컨텍스트는 1개이고(HikariPool-N 의 최댓값이 1, Full GC 0번) 3번 연속 같았다.
         // 측정한 수보다 큰 가장 작은 값인 2 로 두어, 컨텍스트가 하나 늘어도 닫혀 다시 뜨지 않게 한다.

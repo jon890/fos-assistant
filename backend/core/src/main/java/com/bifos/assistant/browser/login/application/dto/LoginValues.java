@@ -45,17 +45,27 @@ public final class LoginValues {
      * @throws ApiException 모양이 틀리면 {@code VALIDATION_FAILED}
      */
     public static LoginValues read(byte[] body) {
+        return new LoginValues(parse(body, FIELDS, MAX_VALUE_BYTES));
+    }
+
+
+    /**
+     * 카드 본문의 글 칸을 바이트로 꺼낸다. 받는 칸({@code fields})과 칸 하나의 바이트 상한({@code max})만 다른 카드(간편인증)도 같은 길로 읽는다.
+     *
+     * @throws ApiException 모양이 틀리면 {@code VALIDATION_FAILED}
+     */
+    static Map<String, byte[]> parse(byte[] body, Set<String> fields, int max) {
         Map<String, byte[]> read = new HashMap<>();
         try (JsonParser parser = JSON.createParser(body)) {
             require(parser.nextToken() == JsonToken.START_OBJECT);
             JsonToken token;
             while ((token = parser.nextToken()) == JsonToken.PROPERTY_NAME) {
                 String field = parser.currentName();
-                require(FIELDS.contains(field) && !read.containsKey(field) && parser.nextToken() == JsonToken.VALUE_STRING);
-                read.put(field, utf8(parser.getStringCharacters(), parser.getStringOffset(), parser.getStringLength()));
+                require(fields.contains(field) && !read.containsKey(field) && parser.nextToken() == JsonToken.VALUE_STRING);
+                read.put(field, utf8(parser.getStringCharacters(), parser.getStringOffset(), parser.getStringLength(), max));
             }
             require(token == JsonToken.END_OBJECT && parser.nextToken() == null);
-            return new LoginValues(read);
+            return read;
         } catch (JacksonException | CharacterCodingException | ApiException ex) {
             read.values().forEach(value -> Arrays.fill(value, (byte)0));
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login card body is invalid");
@@ -63,14 +73,14 @@ public final class LoginValues {
     }
 
 
-    private static byte[] utf8(char[] chars, int offset, int length) throws CharacterCodingException {
+    private static byte[] utf8(char[] chars, int offset, int length, int max) throws CharacterCodingException {
         ByteBuffer encoded = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(chars, offset, length));
         byte[] value = new byte[encoded.remaining()];
         encoded.get(value);
         if (encoded.hasArray()) {
             Arrays.fill(encoded.array(), (byte)0);
         }
-        if (value.length > MAX_VALUE_BYTES) {
+        if (value.length > max) {
             Arrays.fill(value, (byte)0);
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login card value is too long");
         }
