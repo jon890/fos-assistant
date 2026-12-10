@@ -134,9 +134,12 @@ export async function runAct(driver: ActDriver, request: ActRequest, rules: Site
     }
     const url = isString(value?.url) ? value.url : "";
     if (index === 0 && url.startsWith("chrome-error://")) throw new ScreenFailure("page_unreachable");
-    if (url !== request.documentUrl || value.document !== request.document) {
-      if (index === 0) throw new ScreenFailure("page_changed");
-      return stop("changed");
+    if (index === 0 && (url !== request.documentUrl || value.document !== request.document)) throw new ScreenFailure("page_changed");
+    // 첫 단계 뒤에는 같은 문서인지만 본다. 앞 단계가 문서는 두고 주소만 바꾸는 사이트(pushState, # 조각)가 있다.
+    // 주소가 바뀌었으면 사이트 판정을 다시 하고, 응답의 직전 주소에는 실제로 본 주소를 넣는다
+    if (value.document !== request.document) return stop("changed");
+    if (index > 0 && url !== request.documentUrl) {
+      try { allowSite(url, rules); } catch { return stop("changed"); }
     }
     const rows = screenRows(value, publicUrl);
     if (index === 0) {

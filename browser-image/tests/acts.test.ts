@@ -139,6 +139,22 @@ test("중간에 화면이 바뀌면 남은 단계를 하지 않고, 번호만 �
   assert.deepEqual(navigated.calls, ["click e1"]);
 });
 
+test("앞 단계가 문서는 두고 주소만 바꿨으면 남은 단계를 이어서 하고, 바뀐 주소가 맡는 사이트면 멈춘다", async () => {
+  const elements = [{ ref: "e1", kind: "button", label: "글쓰기" }, { ref: "e2", kind: "input", label: "제목" }];
+  const steps = [{ action: "click", target: target("e1", "button", "글쓰기") }, { action: "type", target: target("e2", "input", "제목"), text: "제목 글" }];
+  // 누르면 pushState 로 주소만 /form 에서 /form/write 로 바뀌는 사이트다
+  const moved = fakeScreen(structuredClone(elements), { after: (calls, page) => { if (calls.length === 1) page.url = URL_NOW + "/write"; } });
+  const result = await run(moved.driver, request(steps));
+  assert.equal(result.done, 2);
+  assert.equal(result.stopped, undefined);
+  assert.deepEqual(result.steps.map(step => step.beforeUrl), [URL_NOW, URL_NOW + "/write"]);
+
+  // 바뀐 주소가 플러그인이 맡는 사이트면 남은 단계를 하지 않는다
+  const owned = fakeScreen(structuredClone(elements), { after: (calls, page) => { if (calls.length === 1) page.url = "https://owned.example.net/write"; } });
+  const stopped = await runAct(owned.driver, request(steps), { ownedSites: [{ host: "owned.example.net", connectorId: "probe" }] }, () => false, () => 60_000);
+  assert.deepEqual([stopped.done, stopped.stopped, owned.calls], [1, "changed", ["click e1"]]);
+});
+
 test("사람 몫 단추와 비밀 칸은 allowHuman 없이 누르지도 채우지도 않고, allowHuman 은 결제 단추의 누르기에만 통한다", async () => {
   const elements = [
     { ref: "e1", kind: "button", label: "결제하기", human_only: true, reason: "payment" },

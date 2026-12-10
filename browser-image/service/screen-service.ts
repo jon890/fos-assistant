@@ -4,7 +4,7 @@ import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
-import { STEP_TIMEOUT_MS, parseAct, playwrightDriver, runAct } from "./acts.ts";
+import { STEP_MARGIN_MS, STEP_TIMEOUT_MS, parseAct, playwrightDriver, runAct } from "./acts.ts";
 
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -125,7 +125,7 @@ export class ScreenService {
         if (!selected) throw new ScreenFailure("page_changed");
         try {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
-          await selected.page.goto(body.url, { waitUntil: "commit", timeout: Math.max(1, Math.min(STEP_TIMEOUT_MS, remaining())) });
+          await selected.page.goto(body.url, { waitUntil: "commit", timeout: Math.max(1, Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS)) });
         } catch {
           if (signal.aborted) throw new DeadlineExceeded();
           throw new ScreenFailure("page_unreachable");
