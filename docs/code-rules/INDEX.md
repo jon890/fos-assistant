@@ -62,7 +62,7 @@
 | [rule-39](rule-39.md) | 같은 표현은 단순한 boolean·표준 modifier·배열·long 표기를 쓴다. | [SimplifyBooleanExpression](../../backend/config/checkstyle/checkstyle.xml), [SimplifyBooleanReturn](../../backend/config/checkstyle/checkstyle.xml), [ModifierOrder](../../backend/config/checkstyle/checkstyle.xml), [UpperEll](../../backend/config/checkstyle/checkstyle.xml), [ArrayTypeStyle](../../backend/config/checkstyle/checkstyle.xml) |
 | [rule-40](rule-40.md) | Java 식별자는 타입·메서드·값 종류별 표준 이름 모양을 따른다. | [PackageName](../../backend/config/checkstyle/checkstyle.xml), [TypeName](../../backend/config/checkstyle/checkstyle.xml), [MethodName](../../backend/config/checkstyle/checkstyle.xml), [MemberName](../../backend/config/checkstyle/checkstyle.xml), [ParameterName](../../backend/config/checkstyle/checkstyle.xml), [LocalVariableName](../../backend/config/checkstyle/checkstyle.xml), [LocalFinalVariableName](../../backend/config/checkstyle/checkstyle.xml), [StaticVariableName](../../backend/config/checkstyle/checkstyle.xml), [LambdaParameterName](../../backend/config/checkstyle/checkstyle.xml), [RecordComponentName](../../backend/config/checkstyle/checkstyle.xml), [ClassTypeParameterName](../../backend/config/checkstyle/checkstyle.xml), [MethodTypeParameterName](../../backend/config/checkstyle/checkstyle.xml), [ConstantName](../../backend/config/checkstyle/checkstyle.xml) |
 | [rule-41](rule-41.md) | 문장·중괄호·메서드 구분은 정해진 형식을 따른다. | [EmptyLineSeparator](../../backend/config/checkstyle/checkstyle.xml), [OneStatementPerLine](../../backend/config/checkstyle/checkstyle.xml), [LeftCurly](../../backend/config/checkstyle/checkstyle.xml), [RightCurly](../../backend/config/checkstyle/checkstyle.xml), [NeedBraces](../../backend/config/checkstyle/checkstyle.xml) |
-| [rule-42](rule-42.md) | 긴 함수는 분리 후보로 표시한다. | [MethodLength](../../backend/config/checkstyle/checkstyle.xml), [max-lines-per-function](../../web/eslint.config.mjs) |
+| [rule-42](rule-42.md) | 긴 함수는 분리 후보로 표시한다. | [MethodLength](../../backend/config/checkstyle/checkstyle.xml), [max-lines-per-function](../../oxlint.config.ts) |
 | [rule-43](rule-43.md) | 포맷은 고정된 formatter와 바뀐 파일 범위로 적용한다. | [spotlessCheck](../../backend/build.gradle.kts), [format:check](../../web/package.json), [포맷 회귀](../../test/spotless-jdt.test.ts) |
 | [rule-44](rule-44.md) | 파일 길이 상한과 기존 위반 기준을 지킨다. | [파일 길이](../../scripts/checks/check-file-length.mjs) |
 | [rule-45](rule-45.md) | 기준 파일은 기존 위반을 줄이는 목록으로만 쓴다. | [기준 파일 관리](../../scripts/checks/quality.ts), [리뷰](../../AGENTS.md) |
@@ -75,11 +75,11 @@
 | [rule-52](rule-52.md) | 주석·문서·도메인 용어는 저장소 언어 규칙을 따른다. | [문서 참조](../../test/repo/doc-code-references.test.ts), [리뷰](../../AGENTS.md) |
 | [rule-53](rule-53.md) | 기능·ADR·구현 계획은 지정한 자리에 두고 끝난 계획은 지운다. | [문서 배치](../../test/repo/doc-files.test.ts), [ADR 목록](../../test/repo/adr-index.test.ts), [리뷰](../../AGENTS.md) |
 | [rule-54](rule-54.md) | 서버 HTTP 클라이언트는 timeout을 정하고 테스트 설정 파일 이름을 분리한다. | [리뷰](../../AGENTS.md) |
-| [rule-55](rule-55.md) | 브라우저의 API 호출은 서버 라우트와 lib 도우미를 거친다. | [no-restricted-globals](../../web/eslint.config.mjs), [no-restricted-syntax](../../web/eslint.config.mjs), [리뷰](../../AGENTS.md) |
+| [rule-55](rule-55.md) | 브라우저의 API 호출은 서버 라우트와 lib 도우미를 거친다. | [no-restricted-globals](../../oxlint.config.ts), [fos/no-restricted-syntax](../../oxlint.config.ts), [리뷰](../../AGENTS.md) |
 | [rule-56](rule-56.md) | 색·간격·움직임은 테마 토큰을 쓰고 예외 inline에는 이유를 단다. | [테마 토큰](../../web/test/unit/design-tokens.test.ts), [리뷰](../../AGENTS.md) |
 | [rule-57](rule-57.md) | 외부 글은 신뢰하지 않는 Markdown으로 그린다. | [리뷰](../../AGENTS.md) |
 | [rule-58](rule-58.md) | 사용자 문구는 해요체와 제품 용어를 쓰고 내부 값은 관리자 영역에서만 보인다. | [리뷰](../../AGENTS.md) |
-| [rule-59](rule-59.md) | web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓴다. | [no-restricted-imports](../../web/eslint.config.mjs), [리뷰](../../AGENTS.md) |
+| [rule-59](rule-59.md) | web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓴다. | [no-restricted-imports](../../oxlint.config.ts), [리뷰](../../AGENTS.md) |
 | [rule-60](rule-60.md) | 브라우저 테스트는 빌드·실행 환경을 분리하고 타이밍 가정을 두지 않는다. | [리뷰](../../AGENTS.md) |
 | [rule-61](rule-61.md) | 수가 정해지지 않은 목록과 비용 큰 탭은 자동 prefetch를 끈다. | [사용량 탭](../../web/test/browser/usage.spec.ts), [리뷰](../../AGENTS.md) |
 | [rule-62](rule-62.md) | 운영 코드에 테스트 전용 인증·상태 우회를 만들지 않는다. | [리뷰](../../AGENTS.md) |

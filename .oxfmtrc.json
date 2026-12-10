@@ -1,0 +1,15 @@
+{
+  "$schema": "./web/node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "web/.next",
+    "web/out",
+    "web/build",
+    "web/next-env.d.ts",
+    "web/src/lib/contracts/generated/",
+    "web/test",
+    "web/pnpm-lock.yaml",
+    "oxlint-suppressions.json"
+  ]
+}

@@ -4,7 +4,11 @@
  * <p>Node 테스트가 읽으므로 아이콘을 import 하지 않는다. 아이콘과 이름은 `places.ts` 가 붙인다.
  */
 export type PlaceKey =
-  "chat" | "todo" | "use-cases" | "connections" | "settings";
+  | "chat"
+  | "todo"
+  | "use-cases"
+  | "connections"
+  | "settings";
 
 function under(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);

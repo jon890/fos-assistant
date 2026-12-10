@@ -22,7 +22,13 @@ export type LiveItem = {
 
 /** 캐릭터의 모습이다. 무엇을 그리는지는 `AgentJelly` 와 globals.css 의 젤리 절이 정한다 */
 export type JellyMood =
-  "idle" | "thinking" | "tool" | "browser" | "waiting" | "done" | "failed";
+  | "idle"
+  | "thinking"
+  | "tool"
+  | "browser"
+  | "waiting"
+  | "done"
+  | "failed";
 
 /**
  * 되풀이해 움직이는지(`loop`), 눈만 깜박이는지(`blink`), 멈췄는지(`still`), 한 번 움직이고 멈추는지(`once`)다.

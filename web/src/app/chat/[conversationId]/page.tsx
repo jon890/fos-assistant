@@ -3,7 +3,9 @@ import { auth } from "@/auth";
 import { ChatPanel } from "@/components/chat-panel";
 import { isConversationId } from "@/lib/conversation-id";
 
-export default async function ConversationPage({ params }: {
+export default async function ConversationPage({
+  params,
+}: {
   params: Promise<{ conversationId: string }>;
 }) {
   const session = await auth();
