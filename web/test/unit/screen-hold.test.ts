@@ -20,7 +20,6 @@ test("owner 가 비서면 에이전트 띠에 일 이름과 대화가 붙고 보
       more: 0,
     },
     none,
-    false,
   );
   assert.deepEqual(band, {
     kind: "agent",
@@ -34,7 +33,7 @@ test("owner 가 비서면 에이전트 띠에 일 이름과 대화가 붙고 보
 });
 
 test("아무도 쓰지 않으면 보기 전용 띠이고 누르면 직접 할지 묻는다", () => {
-  const band = holdBand({ owner: "NONE", human: null, work: null, more: 0 }, none, false);
+  const band = holdBand({ owner: "NONE", human: null, work: null, more: 0 }, none);
   assert.equal(band?.kind, "idle");
   assert.equal(blocksInput(band), true);
   assert.equal(asksTakeOver(band), true);
@@ -44,7 +43,6 @@ test("승인한 작업을 마무리하는 중이면 보기 전용이지만 직�
   const band = holdBand(
     { owner: "APPROVED", work: { label: "결제", conversationId: null } },
     none,
-    false,
   );
   assert.equal(band?.kind, "approved");
   assert.equal(band?.label, "결제");
@@ -53,7 +51,7 @@ test("승인한 작업을 마무리하는 중이면 보기 전용이지만 직�
 });
 
 test("가져온 차례와 부탁받은 차례는 입력이 가고, 부탁받은 차례는 카드 번호와 남은 카드 수를 이름 뒤에 붙인다", () => {
-  const taken = holdBand({ owner: "HUMAN", human: "TAKEN" }, none, false);
+  const taken = holdBand({ owner: "HUMAN", human: "TAKEN" }, none);
   assert.equal(taken?.kind, "taken");
   assert.equal(blocksInput(taken), false);
 
@@ -65,7 +63,6 @@ test("가져온 차례와 부탁받은 차례는 입력이 가고, 부탁받은 
       more: 1,
     },
     none,
-    false,
   );
   assert.equal(handed?.kind, "handed");
   assert.equal(handed?.handoffId, card);
@@ -73,10 +70,9 @@ test("가져온 차례와 부탁받은 차례는 입력이 가고, 부탁받은 
   assert.equal(bandLabel(handed!), "쿠팡 로그인 외 1건");
 });
 
-test("옛 서버라 owner 가 없으면 hold 와 지금 탭의 agent 로 띠를 고르고, 아무도 쓰지 않으면 띠가 없다", () => {
-  assert.equal(holdBand(null, { human: true, approved: false }, false)?.kind, "taken");
-  assert.equal(holdBand(null, none, true)?.kind, "agent");
-  assert.equal(holdBand(null, { human: false, approved: true }, true)?.kind, "approved");
-  assert.equal(holdBand(null, none, false), null);
+test("첫 owner 사건이 오기 전에는 hold 로 사람이 쥐었는지만 보고, 쥐지 않았으면 띠가 없다", () => {
+  assert.equal(holdBand(null, { human: true, approved: false })?.kind, "taken");
+  assert.equal(holdBand(null, { human: false, approved: true }), null);
+  assert.equal(holdBand(null, none), null);
   assert.equal(blocksInput(null), false);
 });

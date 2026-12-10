@@ -272,8 +272,8 @@ export function naverPaymentLayout(
     },
     readButton: READ_PAYMENT_BUTTON,
     /**
-     * 누른 뒤의 화면(결제 비밀번호, 완료)은 재지 못했다. 누른 직후에는 결제 인증 넘기기로 사람에게 돌리고, 인증 뒤 주문 확인(`CONFIRM`)은
-     * 이 결제의 주문 참조를 읽지 못해 결과를 모르는 것으로 둔다. Control Plane 이 결제 내역 확인을 안내한다.
+     * 누른 뒤의 화면(결제 비밀번호, 완료)은 재지 못했다. 누른 직후에는 결제 인증 넘기기로 사람에게 돌린다. 인증 뒤 주문 확인(`CONFIRM`)은
+     * 이 화면이 아니라 결제 내역을 읽는다(`order-check.ts` 의 `confirmPaidOrder`).
      */
     async result() {
       return { status: "AUTH_REQUIRED" as const };

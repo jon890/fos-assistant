@@ -3,17 +3,18 @@
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { webUrl, type ScreenInput } from "@/components/browser/screen-input";
-import type { ScreenTab } from "@/components/browser/use-screen-stream";
 import { ScreenPaste } from "./screen-paste";
 
-/** 로그인 화면의 주소 칸, 이동, 뒤로, 새로고침, 키보드, 붙여넣기, 닫기, 탭 고르기다. */
+/**
+ * 원격 화면의 제목, 주소 칸, 이동, 뒤로, 새로고침, 키보드, 붙여넣기, 닫기다. 탭을 고르지 않는다. 브라우저에는 화면이 하나뿐이다
+ * (`docs/features/browser/browser-single-screen/spec.md` 의 REQ4).
+ */
 export function BrowserScreenToolbar({
   address,
   onAddress,
   addressRef,
-  tabs,
+  title,
   disabled,
   viewOnly = false,
   send,
@@ -24,9 +25,10 @@ export function BrowserScreenToolbar({
   address: string;
   onAddress: (value: string) => void;
   addressRef: RefObject<HTMLInputElement | null>;
-  tabs: readonly ScreenTab[];
+  /** 지금 화면의 제목이다. 아직 받지 못했거나 비어 있으면 그리지 않는다. */
+  title: string | null;
   disabled: boolean;
-  /** 지금 탭이 에이전트가 쥔 탭이다. 탭 고르기만 남기고 막는다. */
+  /** 사람이 쥐지 않아 보기 전용이다. 닫기만 남기고 막는다. */
   viewOnly?: boolean;
   send: (input: ScreenInput) => void;
   onNotice: (message: string | null) => void;
@@ -44,11 +46,18 @@ export function BrowserScreenToolbar({
     send({ type: "navigate", url });
   }
 
-  const active = tabs.find((tab) => tab.active);
   const off = disabled || viewOnly;
 
   return (
     <>
+      {title ? (
+        <p
+          data-testid="screen-title"
+          className="truncate text-sm font-medium text-foreground"
+        >
+          {title}
+        </p>
+      ) : null}
       <form onSubmit={navigate} className="flex gap-2">
         <Input
           ref={addressRef}
@@ -87,21 +96,6 @@ export function BrowserScreenToolbar({
         <Button variant="ghost" size="sm" onClick={onClose}>
           닫기
         </Button>
-        {tabs.length > 0 ? (
-          <NativeSelect
-            aria-label="탭"
-            className="w-full sm:w-64"
-            value={active?.id ?? ""}
-            disabled={disabled}
-            onChange={(event) => send({ type: "tab", id: event.target.value })}
-          >
-            {tabs.map((tab) => (
-              <option key={tab.id} value={tab.id}>
-                {tab.title || tab.url}
-              </option>
-            ))}
-          </NativeSelect>
-        ) : null}
       </div>
     </>
   );

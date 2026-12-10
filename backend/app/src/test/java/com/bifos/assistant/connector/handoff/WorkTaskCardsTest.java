@@ -8,6 +8,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -101,6 +102,9 @@ class WorkTaskCardsTest {
 
     @Autowired
     BrowserTurns browserTurns;
+
+    @Autowired
+    BrowserTurnSeats browserSeats;
 
     private AppUser owner;
     private Agent agent;
@@ -361,7 +365,33 @@ class WorkTaskCardsTest {
         SubtaskLineView waiting = card.subtasks().get(1);
         assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
         assertThat(waiting.progress().text()).isEqualTo("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건");
-        assertThat(waiting.progress().browserWait()).isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.OTHER, 1));
+        assertThat(waiting.progress().browserWait()).isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.OTHER, 1, null));
+    }
+
+
+    @Test
+    @DisplayName("다른 대화의 일이 승인을 기다리며 화면을 붙잡았으면 브라우저 대기 줄은 HELD 와 그 대화의 공개 번호를 주고, 지운 대화면 번호를 뺀다")
+    void browserWaitLineShowsHeldConversation() {
+        List<DelegatedSubtask> rows = work(1, List.of(List.of()));
+        clock.advance(Duration.ofSeconds(31));
+        jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(clock.instant()), rows.getFirst().id());
+        Conversation holding = conversations.save(Conversation.startedBy(owner.id(), "승인을 기다리는 대화", agent.id(), NOW));
+        browserTurns.request(owner.id(), "turn:held-own", holding.id(), false);
+        browserSeats.release(owner.id(), "turn:held-own");
+        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), conversation.id(), true);
+
+        SubtaskLineView waiting = onlyCard().subtasks().getFirst();
+
+        assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
+        assertThat(waiting.progress().text()).isEqualTo("다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요");
+        assertThat(waiting.progress().browserWait())
+            .isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, holding.publicId()));
+
+        // 붙잡은 대화를 지우면 열 수 없는 대화라 번호를 뺀다
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(clock.instant()), holding.id());
+
+        assertThat(onlyCard().subtasks().getFirst().progress().browserWait())
+            .isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, null));
     }
 
 

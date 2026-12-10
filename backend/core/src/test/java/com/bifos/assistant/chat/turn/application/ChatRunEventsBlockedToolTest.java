@@ -25,6 +25,9 @@ import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +37,7 @@ import org.junit.jupiter.api.Test;
 class ChatRunEventsBlockedToolTest {
 
     private final BrowserToolSites sites = new BrowserToolSites();
+    private final ConversationAccess conversations = mock(ConversationAccess.class);
     @SuppressWarnings("unchecked")
     private final ChatRunEvents events = new ChatRunEvents(
         mock(AgentConnectorBindings.class),
@@ -41,6 +45,7 @@ class ChatRunEventsBlockedToolTest {
         mock(ConnectorToolNames.class),
         mock(AgentRuntimes.class),
         sites,
+        conversations,
         mock(LostRunRelease.class),
         (LiveProperties<HermesProperties>)mock(LiveProperties.class),
         mock(ExecutionRecorder.class),
@@ -87,6 +92,30 @@ class ChatRunEventsBlockedToolTest {
 
         assertThat(sent).extracting(ChatEvent::detailKind).containsExactly(BrowserToolSites.HUMAN, null);
         assertThat(sent.get(0).detail()).isEqualTo("브라우저를 돌려주시면 이어 할게요");
+    }
+
+
+    @Test
+    @DisplayName("다른 작업이 붙잡은 화면을 기다리는 끝 사건은 detailKind 가 browser_held 이고 요청자가 열 수 있는 대화만 공개 번호로 담는다")
+    void forwardsHeldConversation() {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(7L);
+        when(execution.userId()).thenReturn(3L);
+        UUID publicId = UUID.randomUUID();
+        when(conversations.openablePublicId(3L, 40L)).thenReturn(Optional.of(publicId));
+        when(conversations.openablePublicId(3L, 41L)).thenReturn(Optional.empty());
+        PendingTurn pending = new PendingTurn(null, null, null, null, execution, new SequenceCounter(), new StringBuilder(), null, null);
+        sites.record(7L, "call-own", "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, 40L);
+        sites.record(7L, "call-hidden", "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, 41L);
+        sites.record(7L, "call-human", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+        List<ChatEvent> sent = new ArrayList<>();
+
+        events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-own")), sent::add);
+        events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-hidden")), sent::add);
+        events.forward(pending, sites.withSite(7L, completed("mcp__fos__browser_turn_wait", "call-human")), sent::add);
+
+        assertThat(sent).extracting(ChatEvent::detailKind).containsExactly(BrowserToolSites.HELD, BrowserToolSites.HELD, BrowserToolSites.HUMAN);
+        assertThat(sent).extracting(ChatEvent::detailConversationId).containsExactly(publicId, null, null);
     }
 
 
