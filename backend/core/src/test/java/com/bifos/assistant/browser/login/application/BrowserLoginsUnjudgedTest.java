@@ -261,6 +261,7 @@ class BrowserLoginsUnjudgedTest {
         assertThat(filled).containsExactly(Map.of("username", USER, "password", SECRET));
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(judge.runs).as("첫 제출에서 화면 판단은 한 번이다").hasSize(1);
     }
 
 
@@ -287,6 +288,7 @@ class BrowserLoginsUnjudgedTest {
         assertThat(filled).containsExactly(Map.of("fields", "username"), Map.of("fields", "password"));
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(judge.runs).as("아이디 뒤 비밀번호 화면은 판정 식 칸으로 넣어 첫 판단 한 번뿐이다").hasSize(1);
     }
 
 
