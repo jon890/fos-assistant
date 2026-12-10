@@ -3,7 +3,14 @@ import type { paths } from "@/lib/contracts/generated/control-plane";
 export type ContractPath = keyof paths;
 
 type HttpMethod =
-  "get" | "put" | "post" | "delete" | "patch" | "head" | "options" | "trace";
+  | "get"
+  | "put"
+  | "post"
+  | "delete"
+  | "patch"
+  | "head"
+  | "options"
+  | "trace";
 export type ContractMethod<Path extends ContractPath> = {
   [Method in HttpMethod]: paths[Path][Method] extends undefined
     ? never

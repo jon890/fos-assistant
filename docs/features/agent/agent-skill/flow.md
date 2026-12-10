@@ -313,6 +313,14 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "끝날 때") |
 | 서버가 다시 뜬다 | 도는 위임 실행은 기동 정리가 Hermes 에 물어 정하고, 아직 돌면 다시 붙어 결과를 적는다([`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "기동할 때 남은 실행 정리") |
 
+### 위임 서비스의 역할 나눔
+
+`AgentDelegationService`는 위임 권한과 깊이, 한도 판정, 같은 호출의 재조회, 루트 잠금과 제출 마감 시각을 소유한다.
+같은 패키지의 package-private `DelegationRuns`가 실제 실행과 실행 중인 위임의 등록, 조회, 중지, 서버가 다시 뜬 뒤 남은 실행에 중지 보내기, 서버 전체 자리와 종료 사건 발행을 맡는다.
+공개 메서드와 생성자, 트랜잭션 경계는 서비스가 갖고, 서비스가 `BackgroundTasks`로 실행을 시작한다.
+실행 줄을 등록한 뒤 요청 스레드를 깨우며, 종료 때는 등록 해제, 루트 turn의 run 해제, 종료 표시, 자리 반환, 제출 대기 종료, 종료 사건 발행 순서를 지킨다.
+사용자 실행 한도 판정은 `DelegationRuns.isUserBusy` 하나를 서비스와 실행 경로가 함께 쓴다.
+
 ### 위임 결과로 부모 대화를 깨우기
 
 결정은 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 에 있다. 코드는 `NextTurnDispatcher` 와 `DelegationWakeService` 가 갖는다. 대기 메시지를 먼저 보는 쪽은 [`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "응답 중 대기열" 이 갖는다.
@@ -501,6 +509,13 @@ plugin 은 셸 설정을 쓸 때 `<skill_root>/<profile>` 을 Hermes 의 스킬 
 - "이전 버전으로" 는 기존 저장 경로로 저장한다. 이미 있는 스킬이라 설명 60자와 개수 한도는 보지 않고, 비밀 요청 칸과 `scripts/` 조건은 본다
 - 새 스킬을 만들면 게시가 끝난 뒤 같은 이름의 남은 이전 버전을 지운다. 지운 스킬의 이전 버전이 새 스킬의 것으로 보이지 않게 하려는 것이다
 - `.previous` 가 링크이면 지우지 않고 거절한다. 마지막 스킬을 지울 때는 Hermes 가 이미 빈 `external_dirs` 를 받은 뒤 이 거절로 오류가 된다
+
+#### 이전 버전을 다루는 클래스
+
+`skill.library.application.SkillService`는 권한, 에이전트 행 잠금, 트랜잭션과 스킬 게시 순서, `SkillsChanged` 사건을 맡는다.
+같은 패키지 안의 `PreviousSkillVersions`는 기존 `PreviousSkillStore`를 사용해 게시 뒤 이전 버전을 쓰고 지우며 보관 시각을 읽는다.
+이 세 작업의 실패는 기존 경고를 남기고 저장, 삭제, 원문 읽기를 계속한다. 시각이 없거나 읽지 못하면 `previousSavedAt`은 `null`이다.
+되돌리기의 엄격한 이전 본문 읽기는 `SkillService`에 남는다. 이전 버전이 없으면 `SKILL_NOT_FOUND`이며 읽기 실패를 무시하지 않는다.
 
 ### 스킬 묶음 받기와 검사
 

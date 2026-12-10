@@ -292,7 +292,7 @@ class UserBrowserSweeperTest {
 
 
     @Test
-    @DisplayName("로그인은 막혀도 자격을 잃지 않은 평가 전용 사용자의 브라우저는 점검이 멈추지 않는다(1분마다 켜고 끄기 되풀이 방지)")
+    @DisplayName("구글 로그인은 막혀도 자격을 잃지 않은 평가 전용 사용자의 브라우저는 점검이 멈추지 않는다(1분마다 켜고 끄기 되풀이 방지)")
     void keepsEvaluationUserBrowser() {
         running(203L);
         UserAccessPolicy evaluation = new UserAccessPolicy() {

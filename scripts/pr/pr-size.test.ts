@@ -25,10 +25,10 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
     "web/dist/app.js", "web/.next/server/app.js", "web/build/report.json", "assets/app.bundle.js",
     "test/__snapshots__/a.snap", "web/test/browser/page.spec.ts-snapshots/page.png",
     "backend/app/config/archunit/store/stored.rules", "backend/config/checkstyle/baseline.xml",
-    "web/eslint-suppressions.json", "test/repo/migration-checksums.json",
+    "oxlint-suppressions.json", "test/repo/migration-checksums.json",
   ];
   for (const file of generated) assert.equal(excluded(file), true, file);
-  for (const file of ["src/lock.ts", "backend/config/checkstyle/suppressions.xml", "web/eslint.config.mjs", "src/build.ts", "scripts/pr/pr-size.test.ts"]) {
+  for (const file of ["src/lock.ts", "backend/config/checkstyle/suppressions.xml", "oxlint.config.ts", "src/build.ts", "scripts/pr/pr-size.test.ts"]) {
     assert.equal(excluded(file), false, file);
   }
   assert.deepEqual(countChanges(generated.map(file => `10\t20\t${file}\0`).join("") + "3\t4\tsrc/app.ts\0"), { production: 7, tests: 0, docs: 0, ignored: generated.length * 30 });

@@ -2,7 +2,7 @@
 
 브라우저의 API 호출은 서버 라우트와 lib 도우미를 거친다.
 
-검사: [no-restricted-globals](../../web/eslint.config.mjs), [no-restricted-syntax](../../web/eslint.config.mjs), [리뷰](../../AGENTS.md)
+검사: [no-restricted-globals](../../oxlint.config.ts), [fos/no-restricted-syntax](../../oxlint.config.ts), [리뷰](../../AGENTS.md)
 
 ## 까닭
 
@@ -16,8 +16,9 @@ lint는 직접 fetch와 일부 응답·본문 처리를 검사하지만 토큰 �
 
 ## 이 저장소의 사례
 
-[eslint.config.mjs](../../web/eslint.config.mjs)에서 확인한다.
-ESLint는 화면의 직접 fetch와 서버 라우트의 직접 본문 파싱을 별도로 검사한다.
+[oxlint.config.ts](../../oxlint.config.ts)에서 확인한다.
+oxlint는 화면의 직접 fetch와 서버 라우트의 직접 본문 파싱을 별도로 검사한다.
+서버 라우트 검사는 oxlint에 없는 ESLint의 no-restricted-syntax를 [lint-plugin.mjs](../../web/scripts/lint-plugin.mjs)가 같은 selector로 옮긴 것이다.
 
 ## 리뷰가 보는 것
 

@@ -2,7 +2,7 @@
 
 긴 함수는 분리 후보로 표시한다.
 
-검사: [MethodLength](../../backend/config/checkstyle/checkstyle.xml), [max-lines-per-function](../../web/eslint.config.mjs)
+검사: [MethodLength](../../backend/config/checkstyle/checkstyle.xml), [max-lines-per-function](../../oxlint.config.ts)
 
 ## 까닭
 
@@ -15,5 +15,5 @@ Java와 화면 코드는 밀도가 달라 상한이 다르다.
 
 ## 이 저장소의 사례
 
-[eslint.config.mjs](../../web/eslint.config.mjs)에서 확인한다.
-ESLint의 max-lines-per-function은 화면 함수의 분리 후보를 warning으로 알린다.
+[oxlint.config.ts](../../oxlint.config.ts)에서 확인한다.
+oxlint의 max-lines-per-function은 화면 함수의 분리 후보를 warning으로 알린다.

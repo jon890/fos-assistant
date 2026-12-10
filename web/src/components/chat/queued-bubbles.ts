@@ -310,7 +310,8 @@ export function adoptQueued(turns: Turn[], tempIds: Turn["id"][]): Turn[] {
 
 /** "읽음" 을 붙일 자리다. 행이면 그 줄, 대기 말풍선이면 그 대기 번호다 */
 export type ReadMarker =
-  { kind: "turn"; id: Turn["id"] } | { kind: "queued"; id: number };
+  | { kind: "turn"; id: Turn["id"] }
+  | { kind: "queued"; id: number };
 
 /**
  * "읽음" 을 붙일 자리를 고른다. 비서가 읽은 내 말 가운데 가장 최근 것이다(스펙 DECISION2, DECISION16).

@@ -727,8 +727,9 @@ export class FakeEditor {
       !expression.includes("JSON.stringify({x: r.left")
     ) {
       const index = indexIn(expression, "tpb*s.tlist");
-      const title = (this.listTitles ??
-        this.drafts.map((draft) => draft.title))[index];
+      const title = (
+        this.listTitles ?? this.drafts.map((draft) => draft.title)
+      )[index];
       if (expression.includes('querySelector("strong")'))
         return this.listOpen ? (title ?? "") : "";
       return this.listOpen && title !== undefined;
