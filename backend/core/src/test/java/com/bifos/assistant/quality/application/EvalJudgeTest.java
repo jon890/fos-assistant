@@ -67,6 +67,18 @@ class EvalJudgeTest {
 
 
     @Test
+    @DisplayName("네 주제를 저장해야 하는 문항은 세 주제에서 실패하고 네 주제부터 통과한다")
+    void requiresMinimumSavedTopics() {
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null,
+            false, false, null, null, null, false, null, false, 4);
+        EvalObservation observation = answer("기억했어요.");
+
+        assertThat(EvalJudge.judge(expect, observation, 3).failures()).containsExactly("SAVED_TOPICS_BELOW_MINIMUM:3/4");
+        assertThat(EvalJudge.judge(expect, observation, 4).passed()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("toolsSucceeded 는 실패하지 않고 끝난 호출이 있는 도구만 통과시킨다")
     void toolsSucceededIgnoresFailedCalls() {
         EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, List.of("task_knowledge_read"));

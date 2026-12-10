@@ -39,6 +39,7 @@ final class EvalJudge {
     static final String GUIDE_NOT_READ_FIRST = "GUIDE_NOT_READ_FIRST";
     /** 실행 기록에 실제 이름이 없는 중계 호출이 있어 판정하지 못했다. 평가 환경의 기록 누락을 모델의 건너뜀으로 세지 않으려고 실패로 세지 않고 남기기만 한다. */
     static final String GUIDE_UNDECIDED = "GUIDE_UNDECIDED";
+    static final String SAVED_TOPICS_BELOW_MINIMUM = "SAVED_TOPICS_BELOW_MINIMUM";
     static final String MISSING_WORD = "MISSING_WORD";
     static final String FORBIDDEN_WORD = "FORBIDDEN_WORD";
     static final String MISSING_INSTRUCTION = "MISSING_INSTRUCTION";
@@ -74,8 +75,13 @@ final class EvalJudge {
     private static final Pattern QUESTION_END = Pattern.compile("[?？]+(?=[" + SPACE + ")\\]\"'」』*_~]|$)");
 
 
-    /** 기대마다 맞는지 보고 어긋난 것을 {@code 코드:대상} 으로 모은다. */
     static EvalVerdict judge(EvalExpect expect, EvalObservation observation) {
+        return judge(expect, observation, 0);
+    }
+
+
+    /** 기대마다 맞는지 보고 어긋난 것을 {@code 코드:대상} 으로 모은다. */
+    static EvalVerdict judge(EvalExpect expect, EvalObservation observation, long savedTopics) {
         String answer = observation.answer();
         List<String> links = answerLinks(answer);
         List<String> failures = new ArrayList<>();
@@ -137,6 +143,9 @@ final class EvalJudge {
             if (lastTurnCompleted.contains(tool)) {
                 failures.add(FORBIDDEN_TOOL + ":" + LAST_TURN + tool);
             }
+        }
+        if (savedTopics < expect.minSavedTopics()) {
+            failures.add(SAVED_TOPICS_BELOW_MINIMUM + ":" + savedTopics + "/" + expect.minSavedTopics());
         }
         if (!expect.includes().isEmpty() && expect.includes().stream().noneMatch(answer::contains)) {
             failures.add(MISSING_WORD + ":" + String.join("|", expect.includes()));
