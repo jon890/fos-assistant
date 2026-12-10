@@ -131,6 +131,11 @@ export function useConversationEvents({
             ),
         );
     } else if (event.type === "delta" && event.text) {
+      // 답의 첫 조각이 오면 작업 과정을 한 번 접는다. 사람이 다시 펼치면 다음 조각은 접지 않는다.
+      if (state.textState.text === event.text) {
+        setLiveExpanded(false);
+        liveExpandedRef.current = false;
+      }
       callbacks.onDelta?.(event.text);
     } else if (event.type === "reset") {
       callbacks.onReset?.();
