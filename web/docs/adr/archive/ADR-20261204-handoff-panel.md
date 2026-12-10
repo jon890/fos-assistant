@@ -4,7 +4,7 @@
 
 **전체 대체** (2026-12-05). 현행 결정은 아래에서 확인한다.
 
-- [ADR-20261204 / handoff-in-card](../ADR-20261204-handoff-in-card.md) — 넘기기 원격 화면을 카드 자리에서 펼치는 것과 펼치는 때
+- [ADR-20261204 / handoff-in-card](ADR-20261204-handoff-in-card.md) — 넘기기 원격 화면을 카드 자리에서 펼치는 것과 펼치는 때
 
 - **Date**: 2026-12-04
 - **decision-type**: `architecture`

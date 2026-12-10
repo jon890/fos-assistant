@@ -70,7 +70,11 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   ] satisfies Parameters<typeof fake.push>[0];
   await fake.push(initialScreen);
   // 시작 탭 없이 지금 화면을 연다. 탭을 옮기는 입력을 보내지 않는다.
-  await expect(screen.getByTestId("screen-title")).toHaveText("로그인 화면");
+  await expect(screen.getByRole("img", { name: "내 브라우저 화면" })).toBeVisible();
+  // 도구 줄 없이 카드 제목과 같은 한 줄과 두 단추만 둔다(handoff-screen 스펙 REQ1, REQ11).
+  await expect(screen.getByLabel("주소")).toHaveCount(0);
+  await expect(screen.getByRole("button", { name: "새로고침" })).toHaveCount(0);
+  await expect(screen.getByTestId("screen-bar-line")).toHaveText("로그인이 필요해요");
   await expect(screen).toHaveCSS(
     "position",
     testInfo.project.name === "desktop" ? "static" : "fixed",
@@ -79,7 +83,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   await screen.getByRole("button", { name: "다시 열기" }).click();
   await expect.poll(fake.opens).toHaveLength(2);
   await fake.push(initialScreen);
-  await expect(screen.getByTestId("screen-title")).toHaveText("로그인 화면");
+  await expect(screen.getByRole("img", { name: "내 브라우저 화면" })).toBeVisible();
   expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
   await screen.getByRole("button", { name: "다 했어요" }).click();
 
@@ -376,7 +380,7 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
     ["frame", { data: FRAME, width: 400, height: 600 }],
     ["screen", { title: "로그인", url: "https://example.com/login", attached: false }],
   ]);
-  await expect(card.getByTestId("screen-title")).toHaveText("로그인");
+  await expect(card.getByRole("img", { name: "내 브라우저 화면" })).toBeVisible();
   expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
 });
 
@@ -403,7 +407,7 @@ test("원격 화면이 열려 있는 동안은 상태를 다시 읽지 않아, �
   expect(closes).toEqual([]);
 });
 
-test("원격 화면의 「화면 접기」 는 서버를 부르지 않고 화면만 접어 카드의 칸으로 돌아가고, 넘기기는 닫지 않는다", async ({ page }) => {
+test("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않고 화면만 접어 카드의 칸으로 돌아가고, 넘기기는 닫지 않는다", async ({ page }) => {
   const fake = await fakeScreen(page);
   const { card, closes } = await cardWithLogin(page, STATE, []);
   const dones: string[] = [];
@@ -416,7 +420,9 @@ test("원격 화면의 「화면 접기」 는 서버를 부르지 않고 화면
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
 
-  await screen.getByRole("button", { name: "화면 접기" }).click();
+  // 로그인 포기는 카드에 남은 단추가 맡는다(handoff-screen 스펙 DECISION35)
+  await expect(screen.getByRole("button", { name: "화면 접기" })).toHaveCount(0);
+  await screen.getByRole("button", { name: "그만할래요" }).click();
 
   await expect(screen).toHaveCount(0);
   await expect(card.getByLabel("아이디")).toBeVisible();
@@ -429,7 +435,7 @@ test("원격 화면의 「화면 접기」 는 서버를 부르지 않고 화면
   await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(2);
-  await screen.getByRole("button", { name: "화면 접기" }).click();
+  await page.keyboard.press("Escape");
   await expect(screen).toHaveCount(0);
 
   // 접은 카드의 「그만할래요」 는 넘기기를 한 번만 닫는다
@@ -568,7 +574,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
     ["frame", { data: FRAME, width: 400, height: 600 }],
     ["screen", { title: "로그인", url: "https://example.com/login", attached: false }],
   ]);
-  await expect(card.getByTestId("screen-title")).toHaveText("로그인");
+  await expect(card.getByRole("img", { name: "내 브라우저 화면" })).toBeVisible();
   expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
   await screen.getByRole("button", { name: "다 했어요" }).click();
   await expect(screen).toContainText("로그인하지 못했어요");
