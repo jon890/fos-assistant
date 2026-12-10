@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.connector.approval.application.PurchaseOrderScreens;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.task.application.BriefingStops;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
@@ -139,6 +140,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         PriceCatalog.class,
         ProactiveCheckGuard.class,
         ProactiveCheckService.class,
+        PurchaseOrderScreens.class,
         RecoveredRunRecorder.class,
         ResultDeliveryRecorder.class,
         ResultDeliveryRepository.class,

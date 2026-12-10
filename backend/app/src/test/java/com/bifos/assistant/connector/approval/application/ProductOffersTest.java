@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -121,6 +122,8 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     PurchaseTaskFacts purchaseTasks;
     @Autowired
     ConnectorPaymentContexts paymentContexts;
+    @Autowired
+    PurchaseOrderScreens screens;
     JsonNode checkout;
     ObjectNode offer;
     /** 카드 도구 대역이 돌려줄 값이다. */
@@ -1028,6 +1031,9 @@ class ProductOffersTest extends FinancialConnectorTestBase {
             assertThat(request.path("tab").stringValue()).isEqualTo("TAB2");
             assertThat(request.path("document").stringValue()).isEqualTo("DOC1");
             assertThat(request.path("checkoutRef").stringValue()).isEqualTo("DRAFT1");
+            assertThat(request.path("product").stringValue()).as("결제 내역에서 찾을 상품 번호").isNotBlank();
+            assertThat(request.path("chargeKrw").isIntegralNumber()).as("결제 내역에서 맞출 청구액").isTrue();
+            assertThat(request.path("sinceMs").longValue()).as("결제 권한을 쓴 시각 뒤의 주문만 본다").isPositive();
             return CallResult.success(JSON.createObjectNode().put("status", "CONFIRMED").put("document", "DOC1")
                 .put("checkoutRef", sameOrder ? "DRAFT1" : "OTHERDRAFT").put("orderRef", "ORDER1"));
         }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
@@ -1049,6 +1055,63 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         } finally {
             scheduler.reset();
         }
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("돌려받은 탭이 승인한 주문의 완료 화면이면 결제 내역을 읽지 않고 완료로 저장하며 다시 결제하지 않는다")
+    void confirmsFromReturnedScreenWithoutHistory() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        var waiting = approveAndWait(ready);
+        doReturn(true).when(screens).completed(any(), any(), any(), any());
+        doAnswer(invocation -> {
+            throw new AssertionError("화면에서 완료를 확인했으면 결제 내역을 읽지 않는다");
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+        scheduler.capture();
+        try {
+            assertThat(handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE))
+                .isEqualTo(HandoffCloseResult.RESUMED);
+            scheduler.drain().forEach(Runnable::run);
+            var settled = actions.findByPublicId(waiting.publicId()).orElseThrow();
+            assertThat(settled.status()).isEqualTo(ActionStatus.SUCCEEDED);
+            assertThat(settled.handoff().need()).as("탭 확인을 새로 열지 않는다").isEqualTo(HandoffNeed.PAYMENT_AUTH);
+            assertThat(purchaseTasks.startedSince(now.minusSeconds(1), false)).anySatisfy(task -> {
+                assertThat(task.actionId()).isEqualTo(settled.id());
+                assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
+            });
+        } finally {
+            scheduler.reset();
+        }
+        verify(screens).completed(any(), any(), any(), any());
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("돌려받은 탭이 완료 화면이 아니고 결제 내역에서도 주문을 못 찾으면 실패가 아니라 결과 모름이고 다시 결제하지 않는다")
+    void keepsUnknownWhenScreenAndHistoryMiss() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        var waiting = approveAndWait(ready);
+        doReturn(false).when(screens).completed(any(), any(), any(), any());
+        var historyReads = new AtomicInteger();
+        doAnswer(invocation -> {
+            historyReads.incrementAndGet();
+            return CallResult.success(JSON.createObjectNode().put("status", "UNKNOWN"));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+        scheduler.capture();
+        try {
+            handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+            scheduler.drain().forEach(Runnable::run);
+            var settled = actions.findByPublicId(waiting.publicId()).orElseThrow();
+            assertUnknownPayment(settled);
+            assertThat(settled.errorCode()).as("결과 모름은 실패 코드를 남기지 않는다").isNull();
+        } finally {
+            scheduler.reset();
+        }
+        assertThat(historyReads).as("결제 내역은 한 번만 읽는다").hasValue(1);
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
 
