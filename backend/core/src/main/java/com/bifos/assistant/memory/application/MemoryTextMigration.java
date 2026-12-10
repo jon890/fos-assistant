@@ -220,7 +220,8 @@ public class MemoryTextMigration implements ApplicationRunner {
 
     private Boolean migrateRevision(MemoryRevisionId id) {
         MemoryRevision row = revisions.findByIdForUpdate(id).orElse(null);
-        if (row == null || row.dataKeyId() != null) {
+        // 지운 값을 확정해 비운 줄은 옮길 글이 없다. 암호화하면 지우기 정리가 다시 비워 기동마다 되풀이한다
+        if (row == null || row.dataKeyId() != null || row.blanked()) {
             return null;
         }
         MemoryText plain = rewrite(row.stored(), row.readable(), row::title, row::content, row::summary, row::seal);

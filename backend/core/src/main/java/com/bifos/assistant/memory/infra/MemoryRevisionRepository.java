@@ -23,8 +23,14 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     long countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(Long ownerUserId, String reason, Instant since);
 
 
-    /** 데이터 key 로 옮기지 않은 revision 의 번호다(ADR-20261103 / memory-encryption). */
-    @Query("select r.id from MemoryRevision r where r.dataKeyId is null and r.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by r.id.memoryId, r.id.revision")
+    /**
+     * 데이터 key 로 옮기지 않은 revision 의 번호다(ADR-20261103 / memory-encryption).
+     *
+     * <p>지운 값을 확정해 제목과 본문을 비운 줄({@code erasedAt} 이 있고 본문이 빈 값)은 옮길 글이 없어 뺀다. 빼지 않으면 이관이 빈 글을 암호화하고,
+     * 지우기 정리가 그 암호문을 다시 비우며 {@code dataKeyId} 를 null 로 돌려 기동마다 같은 줄을 되풀이해 쓴다.
+     */
+    @Query("select r.id from MemoryRevision r where r.dataKeyId is null and r.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE"
+        + " and not (r.erasedAt is not null and r.storedContent = '') order by r.id.memoryId, r.id.revision")
     List<MemoryRevisionId> findIdsWithoutDataKey();
 
 

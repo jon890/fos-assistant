@@ -70,7 +70,8 @@ PR1, PR2, PR4 는 모두 `web` 안의 화면 틀이다. PR3 은 Control Plane �
 | --- | --- |
 | `/signin`, 로그인하지 않은 `/privacy` | 로그인 전 화면 |
 | `/admin` 아래 | 관리자 틀(그대로) |
-| `/settings`, `/agents`, `/connections`, `/browser`, `/files`, `/dev-docs` 와 그 아래, 로그인한 `/privacy` | 설정 틀 |
+| `/settings`, `/agents`, `/connections`, `/files`, `/dev-docs` 와 그 아래, 로그인한 `/privacy` | 설정 틀 |
+| `/browser` | 옛 주소다. 틀을 고르지 않고 `/connections#browser` 로 보낸다 |
 | 그 밖(`/`, `/new`, `/chat/{id}`, `/now`, `/tasks`, `/memory`, `/notifications` 등) | 사이드바 틀 |
 
 `/privacy` 에 로그인했는지는 레이아웃이 `auth()` 로 읽어 `AppShell` 에 `hasSession` 으로 넘긴다. Auth.js 의 세션 확인은 Control Plane 을 부르지 않는다. `/privacy` page 는 레이아웃의 값을 받지 못하므로 스스로 `auth()` 를 불러, 로그인한 사용자에게는 「로그인 화면으로」 단추와 「로그인 전에」 문장을 그리지 않는다.
