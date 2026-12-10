@@ -277,6 +277,20 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("PR10: 그 사이트 줄에 저장값이나 기억한 방식이 있을 때만 그 사이트에 저장한 로그인이 있다고 보고, 다른 사이트 줄만 있으면 없다고 본다")
+    void siteSaved() {
+        assertThat(relogin.siteSaved(OWNER, "naver.com")).isTrue();
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).as("다른 사이트 줄만 있다").isFalse();
+
+        rows.put("coupang.com", new ReloginOrder.Row(true, false, null, null, 0));
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).as("값도 방식도 없는 줄").isFalse();
+
+        rows.put("coupang.com", new ReloginOrder.Row(true, false, LoginMethod.site(), null, 0));
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).isTrue();
+    }
+
+
+    @Test
     @DisplayName("경계는 맞는데 판단이 로그인 화면이 아니라고 보면 값을 풀지 않고 judged_not_login 을 기록하며 알리지 않는다")
     void judgedNotLoginIsRecordedWithoutAlert() {
         stuckJudged(screen(false, null, null, null));

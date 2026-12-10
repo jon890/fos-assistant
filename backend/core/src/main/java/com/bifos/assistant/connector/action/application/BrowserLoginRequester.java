@@ -136,7 +136,11 @@ class BrowserLoginRequester implements BrowserLoginRequests {
                 relogin.discard(user.id(), result);
                 return NOT_LOGIN;
             }
-            return settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result, true).status();
+            boolean untried = result.outcome() == ReloginOutcome.SKIPPED && result.tries().isEmpty() && result.tab() == null;
+            if (!untried || relogin.siteSaved(user.id(), site)) {
+                return settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result, true).status();
+            }
+            // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
         if (open.isPresent() && touch(open.get(), cleaned)) {

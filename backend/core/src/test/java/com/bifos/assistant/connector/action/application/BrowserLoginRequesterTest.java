@@ -606,15 +606,34 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("PR10: 저장한 로그인으로 끝나지 않으면(접근 제한, 화면에 없는 제공자) 판단 전 표시 없이 줄을 적어 카드가 그 화면을 판단한다")
+    @DisplayName("PR10: 그 사이트에 저장한 로그인이 있는데 끝나지 않으면(접근 제한, 화면에 없는 제공자) 판단 전 표시 없이 줄을 적어 카드가 그 화면을 판단한다")
     void loginUrlFailedRelogWritesJudgedRow() {
         when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(true);
         when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("coupang.com"));
+        when(relogin.siteSaved(OWNER.id(), "coupang.com")).thenReturn(true);
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         assertThat(saved.get().handoff().tab()).isEqualTo("TAB1");
         verify(logins, never()).unjudged(any(), anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인을 해 보지 못했으면(접근 제한 화면 등) 저장한 로그인이 없을 때처럼 판단 전 줄을 적어 기본 칸 카드를 낸다")
+    void loginUrlOtherSiteSavedOnlyWritesUnjudgedRow() {
+        when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(true);
+        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("coupang.com"));
+        when(relogin.siteSaved(OWNER.id(), "coupang.com")).thenReturn(false);
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", "로그인해 주세요")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        ConnectorAction row = saved.get();
+        assertThat(row.handoff().tab()).isEqualTo("TAB1");
+        verify(logins).unjudged(row.publicId(), OWNER.id(), "coupang.com");
+        verify(logins, never()).adopt(any(), anyLong(), any());
+        verify(alerts, never()).blocked(anyLong(), any());
+        verify(conversations, never()).post(anyLong(), anyString());
     }
 
 

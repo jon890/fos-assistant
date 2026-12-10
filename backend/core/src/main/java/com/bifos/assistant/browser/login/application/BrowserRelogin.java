@@ -101,6 +101,21 @@ public class BrowserRelogin {
 
 
     /**
+     * 그 사이트 줄에 저장값이나 기억한 방식이 있는가. 다른 사이트의 저장 줄만 있어 이 사이트에서 해 보지 못했으면 거짓이고, 부르는 쪽은 저장한 로그인이 없을 때처럼
+     * 기본 칸 카드를 낸다(설계 「PR10 저장한 로그인 먼저」). DB 만 본다. 읽지 못하면 거짓이다.
+     */
+    public boolean siteSaved(Long userId, String site) {
+        try {
+            ReloginOrder.Row siteRow = siteRow(userId, site);
+            return siteRow != null && (siteRow.valuesUsable() || siteRow.method() != null);
+        } catch (RuntimeException ex) {
+            log.warn("saved login lookup failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /**
      * 비서가 알린 로그인 주소를 연 탭으로 저장한 로그인을 해 본다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의 3). {@link #attempt} 와 같되, 첫 판단이
      * 로그인 화면이 아니라고 하면 실패로 기록하지 않는다. 쿠키로 이미 로그인된 화면이라 일마다 생기는 일이어서, 기록하면 「저장한 로그인」 목록이 실패로 찬다.
      * 그때 결과는 {@link SavedLoginReason#JUDGED_NOT_LOGIN} 이다. 던지지 않는다.
