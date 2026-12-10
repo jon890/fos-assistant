@@ -30,6 +30,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -78,6 +80,9 @@ class DeployCheckApiTest {
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -272,9 +277,37 @@ class DeployCheckApiTest {
 
 
     @Test
+    @DisplayName("품질 실행 상세의 응답 시간은 평가 사용자의 실행만 읽고 관리자 자신의 실행은 404, MEMBER 는 403 이다")
+    void responseTimeOnlyForEvaluationRuns() throws Exception {
+        AppUser evaluation = evaluationUser();
+        Long evalRun = plainExecution(evaluation.id());
+        Long adminRun = plainExecution(admin.id());
+        try {
+            HttpResponse<String> found = api("GET", "/api/v1/admin/quality/executions/" + evalRun + "/response-time", admin);
+            assertThat(found.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(found.body()).path("measured").asBoolean()).isFalse();
+            assertThat(api("GET", "/api/v1/admin/quality/executions/" + adminRun + "/response-time", admin).statusCode()).isEqualTo(404);
+            assertThat(api("GET", "/api/v1/admin/quality/executions/" + evalRun + "/response-time", member).statusCode()).isEqualTo(403);
+        } finally {
+            jdbc.update("DELETE FROM agent_execution WHERE id IN (?, ?)", evalRun, adminRun);
+        }
+    }
+
+
+    @Test
     @DisplayName("다른 그룹이나 없는 확인은 404 다")
     void unknownCheckIsNotFound() throws Exception {
         assertThat(api("GET", CHECKS + "/" + UUID.randomUUID(), admin).statusCode()).isEqualTo(404);
+    }
+
+
+    /** 측정 칸이 빈 실행 한 줄이다. */
+    private Long plainExecution(Long userId) {
+        jdbc.update("""
+                INSERT INTO agent_execution (user_id, agent_id, profile_name, runtime, cost_mode, status, event_observation, started_at)
+                VALUES (?, 1, 'deploy-check-detail', 'HERMES', 'SUBSCRIPTION', 'SUCCEEDED', 'UNKNOWN', ?)
+                """, userId, Timestamp.from(Instant.now()));
+        return jdbc.queryForObject("SELECT MAX(id) FROM agent_execution WHERE profile_name = 'deploy-check-detail'", Long.class);
     }
 
 

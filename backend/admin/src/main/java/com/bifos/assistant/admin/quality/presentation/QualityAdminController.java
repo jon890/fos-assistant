@@ -28,6 +28,7 @@ import com.bifos.assistant.quality.application.dto.DeployCheckView;
 import com.bifos.assistant.quality.application.dto.StartedDeployCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -100,6 +101,14 @@ public class QualityAdminController {
     public ExecutionTree executionTree(@PathVariable Long executionId) {
         CurrentUser admin = currentUser.requireAdmin();
         return checks.tree(admin, executionId);
+    }
+
+
+    /** 평가 전용 사용자의 실행 하나에서 준비 시간 칸과 session 별 모델 왕복을 읽는다(응답 시간 추이 스펙 REQ12). 다른 사용자의 실행은 404 다. */
+    @GetMapping("/executions/{executionId}/response-time")
+    public ExecutionResponseTime executionResponseTime(@PathVariable Long executionId) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return checks.responseTime(admin, executionId);
     }
 
 
