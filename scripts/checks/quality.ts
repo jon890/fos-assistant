@@ -54,7 +54,8 @@ function runCheck(skip: { backend: boolean; web: boolean } = { backend: false, w
   rmSync(lintReport, { force: true });
   mkdirSync(join(WEB, "build"), { recursive: true });
   // JSON 보고서는 파일로 받는다. 실패한 위반과 경고는 quality-report.mjs 가 같은 JSON 에서 뽑는다.
-  const lint = run("pnpm", ["--dir", WEB, "lint", "--format", "json"], ROOT, lintReport);
+  // --silent: pnpm 이 표준 출력에 내는 실행 줄(`> ... lint`)이 보고서에 섞이면 JSON 으로 읽지 못한다.
+  const lint = run("pnpm", ["--silent", "--dir", WEB, "lint", "--format", "json"], ROOT, lintReport);
   const format = skip.web ? SKIPPED : run("pnpm", ["format:check"], WEB);
   const connectorFormat = run("node", [join(ROOT, "scripts/checks/format-connectors.mjs"), "check"]);
 
