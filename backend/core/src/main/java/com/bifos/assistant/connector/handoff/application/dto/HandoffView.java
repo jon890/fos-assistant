@@ -17,11 +17,22 @@ import java.util.UUID;
  * @param guide 넘겨받은 화면의 한 줄에 보일 비서 글. 비서가 로그인 알림에 쓴 글을 40자로 자른 것이다. 카드 제목에는 쓰지 않는다(handoff-screen 설계 「서버의
  * 비서 글(3번)」). 없거나 풀지 못하면 null
  * @param siteName Control Plane 이 낸 넘기기의 사이트 이름. 사이트 연결 인자나 남긴 탭의 지금 주소로 정한다. 플러그인의 넘기기와 정하지 못한 넘기기는 null
- * 이고 웹이 {@code connectorTitle} 을 쓴다(handoff-screen 설계 DECISION6)
+ * 이고 웹이 {@code connectorTitle} 을 쓴다(handoff-screen 설계 DECISION6). {@link #SITE_NAME_MAX} 자를 넘으면 앞쪽만 남긴다
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
     Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName) {
+
+
+    /** 사이트 이름의 최대 글자 수다. 계약 {@code HandoffView.siteName} 의 {@code maxLength} 와 웹 {@code safeHandoff} 가 같은 값을 쓴다. */
+    public static final int SITE_NAME_MAX = 100;
+
+    public HandoffView {
+        if (siteName != null && siteName.codePointCount(0, siteName.length()) > SITE_NAME_MAX) {
+            siteName = siteName.substring(0, siteName.offsetByCodePoints(0, SITE_NAME_MAX));
+        }
+    }
+
 
     /** 사이트 이름을 채운 값이다. */
     public HandoffView withSiteName(String name) {
