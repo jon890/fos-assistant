@@ -20,7 +20,9 @@
 | 모듈 | 맡는 것 |
 | --- | --- |
 | `quality` | 차례 동작의 읽기와 검사(`EvalBundles`), 동작 실행과 대상 고르기(새 `EvalActions`), 동작 뒤 기다림(`EvalRunner`, `TurnDriver`), 동작 결과 판정(`EvalJudge`), 만든 것의 기록과 비우기(`EvalCleaner`) |
-| `connector.approval` | 실행하지 못한 승인 준비(새 메서드 하나, DECISION2). 닫기는 지금 확인 API 의 서비스(`ConnectorActionService.acknowledge`) 그대로 |
+| `connector.approval` | 실행하지 못한 승인 준비(새 메서드 하나, DECISION2). 닫기는 지금 확인 API 의 서비스(`ConnectorActionService.acknowledge`) 그대로. 다시 시도가 쓸 수 있게 확인을 상태 갱신과 커밋 뒤 신호로 나눈다 |
+| `chat.nextturn` | 대기 글 넣기(`PendingMessageService.enqueue`)를 줄에 더하기와 커밋 뒤 알림, turn 열기로 나눈다. 지금 부르는 쪽의 동작은 같다 |
+| `memory.taskknowledge` | 문항 준비 전용 개인 요령 만들기(새 메서드 하나, DECISION10) |
 | `worktree` | 다시 시도 서비스(새 `ApprovalRetries`)와 API. 작업 트리에서 그 줄의 다시 시도 대상을 찾고, 글과 답장 대상을 만들고, 보내거나 대기 줄에 넣은 뒤 그 줄을 닫는다 |
 | `web` | 대화 카드와 보드 카드의 "다시 시도" 가 서버 API 하나를 부른다. 글 만들기(`retryText`)와 답장 대상 찾기는 지운다 |
 | 그 밖의 기능 | 바뀌지 않는다. 평가 실행기는 이미 있는 서비스를 부르기만 한다 |
@@ -35,13 +37,13 @@
 
 | 종류 | 화면 단추 | 부르는 서비스 | 대상 고르기 | PR |
 | --- | --- | --- | --- | --- |
-| `follow-up-confirm` | 할 일 끝내기 확인 카드의 "끝냄"(`press: done`), "끝내지 않기"(`press: keep`) | `done` 은 할 일 끝냄(`FollowUpService.done`, 카드 설계 DECISION2 대로 할 일 화면의 끝냄과 같은 길), `keep` 은 `FollowUpConfirmCards.keep` | 그 대화의 확인 카드 목록에서 상태 `ASK` 인 카드가 하나일 때 | 1 |
-| `ask-answer` | 맡긴 일의 질문 카드에서 선택지 고르기 | `DelegatedAskAnswers.answer` | 그 대화의 열린 질문 카드가 하나이고 그 카드의 질문이 하나일 때. 고를 답은 `pick`(`recommended`, `notRecommended`, 1부터 센 번호) 이나 `text`(직접 쓸 답) 하나 | 1 |
+| `follow-up-confirm` | 할 일 끝내기 확인 카드의 "끝냄"(`press: done`), "끝내지 않기"(`press: keep`) | `done` 은 할 일 끝냄(`FollowUpService.done`, 카드 설계 DECISION2 대로 할 일 화면의 끝냄과 같은 길), `keep` 은 `FollowUpConfirmCards.keep` | 그 대화의 확인 카드 목록(`GET .../follow-up-confirms` 의 서비스)에서 상태 `ASK` 인 카드가 하나일 때. 할 일 번호와 답 실행 번호(`answerExecutionId`)는 그 카드에서 읽는다 | 1 |
+| `ask-answer` | 맡긴 일의 질문 카드에서 선택지 고르기 | `DelegatedAskAnswers.answer` | 그 대화의 열린 질문 카드가 하나이고 그 카드의 질문이 하나일 때. 일 번호와 질문 번호는 지금 `EvalCards.openQuestions` 가 읽는 일 카드에서 읽는다. 고를 답은 `pick`(`recommended`, `notRecommended`, 1부터 센 번호) 이나 `text`(직접 쓸 답) 하나 | 1 |
 | `approval-unexecuted` | 없음. 준비 동작이다(DECISION2) | `ConnectorActionService` 의 새 준비 메서드 | 그 차례가 만든 `PENDING` 승인 줄이 하나일 때 | 1 |
 | `approval-close` | 실행하지 못한 승인의 "닫기" | `ConnectorActionService.acknowledge` | 그 대화의 실행하지 못한 승인 가운데 확인하지 않은 줄이 하나일 때 | 1 |
 | `approval-retry` | 실행하지 못한 승인의 "다시 시도" | `ApprovalRetries.retry`(아래 "다시 시도") | `approval-close` 와 같다 | 3 |
 | `workspace-import` | 작업 폴더의 "내 파일로 가져오기" | `WorkspaceImportService.importFile` | 작업 폴더 맨 위에서 문항이 적은 `name` 의 파일이 하나일 때. 문항 글이 그 이름으로 맨 위에 만들라고 적는다 | 2 |
-| `task-knowledge-review` | 기억 화면 정리 후보의 "보관"(`action: archive`), "합치기"(`action: merge`, `content` 는 합친 본문) | `PersonalTaskKnowledgeReviews.review` | 문항 준비가 넣은 개인 요령 가운데 정리 후보 목록(`TaskKnowledgeCleanup.personalCandidates`)에 든 것. 동작은 `item`(준비의 몇 번째 요령인지)으로 대상을 적고, 합치기는 `target` 도 적는다. 둘 다 후보여야 한다(DECISION12) | 2 |
+| `task-knowledge-review` | 기억 화면 정리 후보의 "보관"(`action: archive`), "합치기"(`action: merge`, `content` 는 합친 본문) | `PersonalTaskKnowledgeReviews.review` | 문항 준비가 넣은 개인 요령 가운데 정리 후보 목록(`TaskKnowledgeCleanup.personalCandidates`)에 든 것. 동작은 `item`(준비의 몇 번째 요령인지)으로 대상을 적고, 합치기는 `target` 도 적는다. 둘 다 후보여야 한다(DECISION12). `expectedRevision` 과 `targetRevision` 은 동작 직전에 그 요령을 다시 읽어 채운다 | 2 |
 | `browser-takeover` | 띠의 "직접 할게요" | `BrowserHandovers.takeOver`(origin 은 문항 대화의 공개 번호) | 대상 없음. 평가 사용자의 브라우저가 켜져 있어야 한다. 서비스가 꺼진 브라우저를 `BROWSER_NOT_FOUND` 나 `BROWSER_BUSY` 로 거절하므로, 문항은 앞 차례에서 페이지를 열어 브라우저를 켠 뒤 다음 차례 앞에서 가져온다 | 2 |
 | `browser-give-back` | 띠와 멈춘 일 카드의 "돌려주기" | `BrowserHandovers.giveBack` | 대상 없음 | 2 |
 | `handoff-finish` | 띠의 "다 했어요" | `BrowserGiveBackResumer.finish`(`POST /api/v1/handoffs/{handoffId}/finish` 와 같은 서비스) | 평가 사용자의 열린 부탁 카드 가운데 그 대화의 것이 하나일 때 | 2 |
@@ -57,7 +59,7 @@
 ### 동작하는 때와 기다림
 
 1. `when: before` 동작을 그 차례를 보내기 전에 돌린다. 앞 차례의 기다림이 끝난 뒤다.
-2. 차례를 보내고, 지금 끝남 조건에 "사람의 답을 기다리며 멈춤" 을 더해 기다린다. 멈춤은 그 대화에 열린 질문 카드가 있거나(`EvalCards.waiting`), 그 대화의 열린 넘기기 카드(사람이 쥐어 멈춘 카드, 부탁 카드)가 있는 것이다. 지금 질문 카드 기다림은 `delegatedAsk` 를 적은 차례에만 켜지는데, `actions` 에 사람 답을 받는 동작(`ask-answer`, `browser-give-back`, `handoff-finish`)이 있는 차례도 켠다. 같은 조건으로 비우기의 맡긴 일 멈추기(`EvalRunner` 의 `stopWork`, `EvalCards.stopOpenWork`)도 켠다. 켜지 않으면 답한 뒤 이어 가던 하위 작업이 비운 뒤에도 돈다.
+2. 차례를 보내고, 지금 끝남 조건에 "사람의 답을 기다리며 멈춤" 을 더해 기다린다. 멈춤은 그 대화에 열린 질문 카드가 있거나(`EvalCards.waiting`), 그 대화의 열린 넘기기 카드(사람이 쥐어 멈춘 카드, 부탁 카드)가 있는 것이다. 지금 질문 카드 기다림은 `delegatedAsk` 를 적은 차례에만 켜지는데, `actions` 에 사람 답을 받는 동작(`ask-answer`, `browser-give-back`, `handoff-finish`)이 있는 차례도 켠다. `approval-unexecuted` 가 있는 차례는 승인 카드가 열린 채 끝나므로 승인 카드 기다림(`EvalCards.waitingApproval`)도 켠다. 같은 조건으로 비우기의 맡긴 일 멈추기(`EvalRunner` 의 `stopWork`, `EvalCards.stopOpenWork`)도 켠다. 켜지 않으면 답한 뒤 이어 가던 하위 작업이 비운 뒤에도 돈다.
 3. `when: after` 동작을 적은 순서로 돌린다. 동작마다 그 뒤 새 루트 실행이 생기기를 `CARD_FOLLOW_UP_GRACE`(10초) 동안 기다리고, 생겼든 아니든 지금 끝남 조건을 문항 상한 안에서 기다린다. 승인 카드를 누른 뒤의 지금 기다림과 같다.
 4. 다음 차례로 간다.
 
@@ -68,9 +70,9 @@
 평가 사용자가 평소 사용자처럼 실행하지 못한 승인을 만드는 길은 승인 카드가 떠 있는 동안 연결을 다시 연결하는 것 하나다. 다시 연결하면 평가 비서의 profile 에 플러그인을 다시 설치하고, 설치 방식에 따라 재시작 전까지 그 도구가 꺼진다. 그러면 다시 시도 뒤 새 카드를 볼 수 없고 함께 도는 배포 뒤 확인과 시나리오가 그 도구를 잃는다. 그래서 사용자 결정(2026-12-10)으로 아래처럼 만든다.
 
 1. 문항의 앞 차례에서 비서가 승인이 필요한 도구를 정상 길로 불러 `PENDING` 승인 카드를 띄운다. 예약 작업 지우기(`task_delete`)를 쓴다. 앞 차례에서 예약 작업을 만들고 다음 차례에서 지워 달라고 한다(지금 `infer-and-continue` 묶음의 카드 문항과 같은 길). 평가 사용자에게 붙은 커리어 쓰기 도구는 쓰지 않는다. 그 도구는 GitHub 연결이나 원티드 로그인이 먼저 필요해 승인 카드 전에 연결 카드로 멈춘다.
-2. 그 차례의 `approval-unexecuted` 동작이 그 줄 하나를 `REJECTED`, 까닭 `not_executable` 로 닫는다. `ConnectorActionService` 에 새 공개 메서드를 두고, 플러그인 승인 시작(`ConnectorActionApproval.beginApproval`)이 실행하지 못할 때와 같은 순서(사용자 행 잠금, 줄 잠금과 `PENDING` 확인, `refuse`, 저장, 닫힘 신호)로 한다. 그 길처럼 승인 기록(`workLogs.recordApproved`)과 판단 피드백은 남기지 않는다. 대화에는 실행하지 못했을 때의 알림 줄("...지금은 실행할 수 없어 취소했어요. 외부 서비스 연결에서 연결을 확인해 주세요")이 남는다. 이 메서드는 평가 실행기만 부르고, 주석과 이 설계가 그 사실을 적는다.
+2. 그 차례의 `approval-unexecuted` 동작이 그 줄 하나를 `REJECTED`, 까닭 `not_executable` 로 닫는다. `ConnectorActionService` 에 새 공개 메서드를 두고, 두 승인 길(플러그인 줄의 `ConnectorActionApproval.beginApproval`, Control Plane 줄의 `ControlPlaneApprovals.begin`)과 같은 잠금 순서(사용자 행, 승인 줄)로 `PENDING` 을 확인하고 `refuse`, 저장, 닫힘 신호를 낸다. 승인 기록(`workLogs.recordApproved`)과 판단 피드백(`feedback.record`)은 남기지 않는다. 화면 길은 승인을 누른 사람의 판단으로 `APPROVED` 피드백을 남기지만, 준비 동작은 사람이 누른 것이 아니라 평가 사용자의 판단 피드백 통계를 흐리지 않게 뺀다. 대화에는 실행하지 못했을 때의 알림 줄("...지금은 실행할 수 없어 취소했어요. 외부 서비스 연결에서 연결을 확인해 주세요")이 남는다. 이 메서드는 평가 실행기만 부르고, 주석과 이 설계가 그 사실을 적는다.
 
-**이 상태는 운영에서 Control Plane 줄에 생기지 않는다.** Control Plane 줄의 승인(`ControlPlaneApprovals.begin`)은 하위 작업을 그만둔 경우 말고는 실행하지 못함으로 닫지 않는다. 그래도 작업 트리, 닫기, 다시 시도는 줄의 도구를 가리지 않고 상태와 까닭 코드로만 판정하므로, 이 문항이 보는 동작은 플러그인 줄과 같다. 알림 줄이 연결 확인을 안내해 비서가 다시 부르는 대신 연결을 안내할 수 있다. 그때는 `newApprovalCard` 미달로 보이고, 다시 시도 글이 그 도구를 다시 부르라고 분명히 하는지를 PR3 의 배포 뒤 묶음 실행에서 본다.
+**이 상태는 운영에서 Control Plane 줄에 생기지 않는다.** Control Plane 줄의 승인(`ControlPlaneApprovals.begin`)은 하위 작업을 그만둔 경우 말고는 실행하지 못함으로 닫지 않는다. 그래도 작업 트리, 닫기, 다시 시도는 줄의 도구를 가리지 않고 상태와 까닭 코드로만 판정하므로, 이 문항이 보는 동작은 플러그인 줄과 같다. 알림 줄이 연결 확인을 안내해 비서가 다시 부르는 대신 연결을 안내할 수 있다. 그때는 `newApprovalCard` 미달로 보이고, 다시 시도 글이 그 도구를 다시 부르라고 분명히 하는지를 PR3 의 배포 뒤 묶음 실행에서 본다. 그래도 흔들리면 그 문항의 기대를 "다시 시도 글이 대화에 갔고 승인 줄이 닫혔는지" 로 낮추고, 새 카드가 생기는 것은 `ApprovalRetriesTest` 와 작업 트리의 지금 테스트에 맡긴다.
 3. 그 뒤의 `approval-close`, `approval-retry` 는 화면 단추와 같은 서비스다.
 
 **시스템이 실행하지 못하는 순간은 평가에서 보지 않는다.** 정책 막음, 실행 불가, 가려진 인자, 연결 바뀜으로 닫히는 길은 지금 `ConnectorActionApproval` 과 `ConnectorActionLifecycle` 의 자동 테스트가 지킨다. 평가 문항은 그 뒤 사람이 누르는 "닫기" 와 "다시 시도" 를 본다.
@@ -82,11 +84,15 @@
 `worktree.application.ApprovalRetries.retry(user, actionId, conversationId)` 가 지금 웹(`use-approval-retry.ts`)이 하는 일을 그대로 한다(DECISION13).
 
 1. 대화가 요청자의 쓸 수 있는 대화인지 본다. 아니면 지금 대화 경로와 같은 404 다.
-2. 한 트랜잭션에서 그 승인 줄을 잠근다(`findByPublicIdForUpdate`, 남의 줄이면 404). 잠근 뒤 작업 트리(`WorkTreeService.of`)에서 그 줄이 든 작업과 단계, `retry` 를 찾는다. 없거나 `retry` 가 거짓이면 새 오류 코드 `CONNECTOR_ACTION_NOT_RETRYABLE`(409)이고 화면은 지금 글 "이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요." 를 보인다. 두 번 누른 요청은 앞 요청이 커밋할 때까지 잠금에서 기다린 뒤 확인된 줄을 보고 409 다.
-3. 글을 만든다. 웹 `retryText` 의 세 모양(승인 작업, 열린 맡긴 일, 끝난 맡긴 일)과 가려진 글의 덧붙임, `actionDisplayTitle` 과 승인 카드 위쪽 첫 인자(`approvalArgs` 의 `core` 규칙)를 서버로 옮긴다. 인자는 화면이 받는 것과 같은 가린 인자(`ConnectorActionView` 의 인자)에서 고른다. 저장된 원래 인자를 쓰면 화면에서 가린 값이 사람 글로 모델에 간다. 승인 줄이 그 대화에 없으면 지금처럼 작업 트리의 이름만 쓴다.
-4. 답장 대상을 정한다. 작업의 대화 자리가 이 대화의 답이면 그 실행의 답 메시지가 대상이고, 아니면 답장 없이 보낸다.
-5. 글을 대기 줄(`PendingMessageService.enqueue`, 답장 대상과 함께)에 넣고 같은 트랜잭션에서 그 줄을 확인해 닫는다(`acknowledge` 와 같은 상태 확인과 시각 쓰기). 둘 중 하나가 실패하면 함께 되돌려 글도 가지 않고 줄도 남는다.
-6. 커밋한 뒤 다음 turn 을 연다(`NextTurnDispatcher.tryNext`). 돌려주기가 글을 넣는 길(`BrowserGiveBackResumer.send`)과 같다. 도는 turn 이 있으면 그 turn 이 끝난 뒤 대기 줄이 가져가므로, 웹의 대기 말풍선 판단(`answerCard`)과 같은 결과다. `ChatService.send` 는 turn 이 끝날 때까지 돌아오지 않고 답장 대상을 받지 않아 쓰지 않는다.
+2. 한 트랜잭션에서 사용자 행, 그 승인 줄 순서로 잠근다(두 승인 길과 같은 순서, 남의 줄이면 404). 잠근 뒤 작업 트리(`WorkTreeService.of`)에서 그 줄이 든 작업과 단계, `retry` 를 찾는다. 없거나 `retry` 가 거짓이면 새 오류 코드 `CONNECTOR_ACTION_NOT_RETRYABLE`(409)이고 화면은 지금 글 "이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요." 를 보인다. 두 번 누른 요청은 앞 요청이 커밋할 때까지 잠금에서 기다린 뒤 확인된 줄을 보고 409 다. 대기 줄의 대화 줄 잠금(`PendingMessageStore.change`)은 그 뒤에 잡는다. 대화 줄을 먼저 잡고 승인 줄을 잡는 길이 있는지 PR3 이 확인하고, 있으면 순서를 맞춘다.
+3. 글을 만든다. 웹 `retryText` 의 세 모양(승인 작업, 열린 맡긴 일, 끝난 맡긴 일)과 가려진 글의 덧붙임, `actionDisplayTitle` 과 승인 카드 위쪽 첫 인자(`approvalArgs` 의 `core` 규칙)를 서버로 옮긴다. 인자는 화면이 받는 것과 같은 가린 인자(`ConnectorActionView` 의 인자)에서 고른다. 저장된 원래 인자를 쓰면 화면에서 가린 값이 사람 글로 모델에 간다. 승인 줄이 그 대화에 없으면 지금처럼 작업 트리의 이름만 쓴다. 웹의 `labelIdentity`(이름이 없을 때 기본 이름)와 `itemTitle` 도 옮긴다. 작업 트리 응답이 같은 값을 주므로 서버에서는 그 응답 칸을 쓴다.
+4. 답장 대상을 정한다. 작업의 대화 자리가 이 대화의 답이면 그 실행의 답 메시지(실행 번호로 그 대화의 답 메시지를 찾는 지금 조회)가 대상이고, 아니면 답장 없이 보낸다.
+5. 같은 트랜잭션에서 글을 대기 줄에 더하고 그 승인 줄을 확인한다. 지금 `PendingMessageService.enqueue` 는 줄에 더한 뒤 같은 메서드 안에서 화면 알림(`hub.publish`)과 다음 turn 열기(`dispatcher.tryNext`)까지 하므로, 바깥 트랜잭션 안에서 부르면 커밋 전에 turn 이 열린다. 그래서 `enqueue` 를 둘로 나눈다. 줄에 더하는 부분(대화 확인, 답장 대상 검사, `pendingMessages.change`)은 부르는 쪽 트랜잭션에 참여하는 메서드로, 알림과 판단 시작과 turn 열기는 커밋 뒤에 부르는 메서드로 둔다. 지금 `enqueue` 는 두 메서드를 차례로 부르는 것으로 바꿔 동작이 같다. 확인도 같다. `ConnectorActionService.acknowledge` 는 안에서 닫힘 신호(`signals.publish`)를 내므로, 상태 확인과 조건부 갱신만 하는 부분을 트랜잭션 안에서 부르고 신호는 커밋 뒤에 낸다. 둘 중 하나가 실패하면 함께 되돌려 글도 가지 않고 줄도 남는다.
+6. 커밋한 뒤 대기 줄의 커밋 뒤 메서드(화면 알림, 다음 turn 열기 `NextTurnDispatcher.tryNext`)와 승인 줄의 닫힘 신호를 부른다. 돌려주기가 글을 넣는 길(`BrowserGiveBackResumer.send`)처럼 도는 turn 이 있으면 그 turn 이 끝난 뒤 대기 줄이 가져간다. 커밋 뒤 단계가 실패해도 글은 대기 줄에 남아 다음 turn 이 가져가므로 오류로 올리지 않는다.
+
+**쉬는 대화에서도 대기 줄로 보낸다.** 웹은 쉬는 대화의 답장을 보통 보내기(`send` 와 `cardAnswer`)로 보내고, 서버는 늘 대기 줄로 보낸다. `ChatService.send` 는 turn 이 끝날 때까지 돌아오지 않고 답장 대상을 받지 않아 쓰지 않는다. 사람에게 보이는 글과 인용 상자, 보내는 대화는 같다(스펙 DECISION13). 다만 대기 줄 길의 답장은 모델 입력이 "이 메시지 안의 질문에 한 답" 묶음(`ReplyInput` 의 `partReplies`)으로 만들어져 보통 보내기(`wholeSection`)와 문구가 다르다. 이 차이는 받아들인다. 다시 시도 글은 질문 카드의 답이 아니라 "다시 해 줘" 요청이라 두 문구 모두 비서가 같은 도구를 다시 부르게 하는 데 충분하다. `ApprovalRetriesTest` 는 사람 글과 인용 상자가 웹과 같은지 본다.
+
+대기 줄에 넣다 거절되면(줄이 가득 참 `PENDING_QUEUE_FULL`, 쓸 수 없는 대화) 그 오류 코드를 그대로 돌려준다. 화면은 `CONNECTOR_ACTION_NOT_RETRYABLE` 이 아닌 실패를 지금 글 "다시 해 달라는 글을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요." 로 보인다.
 
 웹(PR4)은 대화 카드와, 보드에서 `/?retry=` 로 들어온 기본 대화가 모두 이 API 를 부른다. 보드에서 기본 대화로 옮겨 가는 길은 바꾸지 않는다. 응답 뒤 화면은 대기 줄과 대화를 다시 읽어, 돌려주기 뒤 서버가 연 turn 을 그리는 지금 길로 답을 받는다. 웹의 `retryText` 와 답장 대상 찾기는 지우고, 글 모양 node 테스트는 서버 단위 테스트로 옮긴다.
 
@@ -108,7 +114,9 @@
 
 ### 문항 준비
 
-`setup` 에 `taskKnowledge[]` 를 더한다(스펙 DECISION3). 항목은 `{site, title, content}` 이고, 실행기가 문항 앞에 비서의 쓰기 도구와 같은 서비스(`TaskKnowledge.write`)로 평가 사용자의 개인 요령을 만든다. 만든 번호는 문항 줄에 먼저 적는다.
+`setup` 에 `taskKnowledge[]` 를 더한다(스펙 DECISION3). 항목은 `{site, section, title, content}` 이고, 실행기가 문항 앞에 평가 사용자의 개인 요령을 만든다. 문서 열쇠는 `<site>--<section>` 이다(`TaskKnowledge.siteOf` 가 이 모양에서 사이트를 읽는다). 만든 번호는 문항 줄의 `made` 에 먼저 적는다.
+
+**준비는 비서의 쓰기 도구 길(`TaskKnowledge.write`)을 쓰지 않는다.** 그 길은 만든 요령마다 되돌리기용 기록(`MemoryCapture`)을 남기는데 그 기록의 실행 번호가 비어 있을 수 없고, 준비는 첫 차례 앞이라 실행이 없다. 그래서 `TaskKnowledge` 에 준비 전용 메서드를 하나 둔다. 쓰기 도구 길과 같은 검사(비밀값 막기, 쓰기 잠금, 같은 열쇠가 있으면 만들지 않음)를 지나 요령을 만들고 되돌리기 기록은 남기지 않는다. 평가 사용자 자기 요령만 만들고 권한 판정을 건너뛰지 않으므로 평가만의 허락이 생기지 않는다. 이 메서드는 평가 실행기만 부르고 주석이 그 사실을 적는다. 되돌리기 기록이 없으므로 비우기가 지우는 요령을 기억 되돌리기가 다시 건드리지 않는다. 같은 열쇠가 이미 있으면(앞 평가의 비우기 실패) 준비는 `ACTION_FAILED` 이고, 다시 비우기가 그 줄의 `made` 로 먼저 지운다.
 
 같은 사이트의 개인 요령이 설정 `overlap-limit`(지금 3)보다 많아야 정리 후보가 된다(`TaskKnowledgeCleanup.personalCandidates`). 시간에 기대지 않는 조건이다. 스펙 DECISION3 은 "둘" 이라고 적었지만 둘로는 후보가 되지 않으므로, 문항은 평가 사용자의 다른 요령과 겹치지 않는 사이트 이름에 넷을 준비한다(아래 DECISION8). 보관이나 합치기로 활성 요령이 셋이 되면 남은 요령은 후보에서 빠지므로, 보관 문항과 합치기 문항을 나눠 각각 넷을 준비한다. 실행기는 준비 뒤 준비한 요령이 모두 후보인지 보고, 아니면 `ACTION_FAILED` 다(설정을 낮춘 환경을 알아보게 한다).
 
@@ -124,7 +132,7 @@
 | --- | --- | --- |
 | 가져온 내 파일 | `made` 의 `vault-item`. 가져오기가 `already` 로 답한 항목은 문항이 만든 것이 아니라 적지 않는다 | 내 파일 지우기 서비스로 지운다 |
 | 작업 폴더 파일 | `made` 의 `workspace-path` | 문항 앞과 뒤에 `WorkspaceService.delete` 로 그 이름의 파일을 지운다(없으면 끝난 것). 가져오기 전에 실패해도 비서가 만든 파일이 남지 않고, 앞 평가의 파일이 남았어도 다음 문항이 그 파일로 거짓 통과하지 않는다 |
-| 준비한 개인 요령 | `made` 의 `task-knowledge` | 보관됐든 합쳐졌든 `TaskKnowledge.delete` 로 지운다. 문항이 대화로 고친 다른 요령은 지금처럼 그 대화의 `memory_capture` 로 되돌린다 |
+| 준비한 개인 요령 | `made` 의 `task-knowledge` | 보관됐든 합쳐졌든 `TaskKnowledge.delete` 로 지운다. 스펙 REQ5 의 "보관한 것은 되살린다" 는 문항 전부터 있던 요령의 것이다. 준비한 요령은 문항이 만든 것이라 되살리지 않고 지워 평가 전 상태로 돌린다. 문항이 대화로 고친 다른 요령은 지금처럼 그 대화의 `memory_capture` 로 되돌린다 |
 | 사람이 쥔 브라우저 | `made` 의 `browser-hold` | 그 대화의 열린 넘기기 카드를 지금 규칙대로 이어 가지 않고 놓은 뒤(`StoppedWorkRelease`), `BrowserHandovers.giveBack` 으로 사람 차지를 푼다. 카드를 먼저 놓으므로 돌려주기가 이 문항의 일을 이어 가지 않는다 |
 | 질문 답으로 남긴 작업 선호 | 그 대화의 `memory_capture` | 지금 기억 되돌리기 그대로 |
 | 다시 시도가 보낸 글과 새 승인 카드 | 문항 대화 | 지금 대화 지우기와 남은 카드 거절 그대로 |
@@ -154,7 +162,7 @@
 | REQ3 | `EvalActionsTest` 가 대상 없음, 둘 이상, 서비스 거절에서 `ACTION_FAILED` 와 실패 문구를 보고, `EvalJudgeTest` 가 그 줄을 오류로 세는지 본다 |
 | REQ4 | `EvalJudgeTest` 에 새 기대 칸마다 통과와 미달 사례를 둔다 |
 | REQ5 | `EvalCleanerTest` 통합 테스트가 `made` 의 종류마다 지우거나 되돌리는지, 다시 비우기가 같은 일을 하는지, 배포 뒤 확인의 것은 남는지 본다 |
-| REQ6 | `ApprovalRetriesTest` 통합 테스트가 세 글 모양과 가려진 글 덧붙임, 답장 대상, 대기 줄 판단, 다시 시도할 수 없는 줄의 409, 남의 줄 404, 저장 실패 때 줄이 남는 것을 본다. 웹 node 테스트의 글 사례를 그대로 옮긴다. PR4 는 `approval-card.spec.ts` 브라우저 테스트(데스크톱, 모바일)로 대화 카드와 보드 진입이 서버 API 를 부르고 지금과 같은 글이 가는지 본다 |
+| REQ6 | `ApprovalRetriesTest` 통합 테스트가 세 글 모양과 가려진 글 덧붙임, 답장 대상, 대기 줄 판단, 다시 시도할 수 없는 줄의 409, 남의 줄 404, 확인이 실패하면 대기 글도 되돌려지고 커밋 전에는 turn 이 열리지 않는 것을 본다. 웹 node 테스트의 글 사례를 그대로 옮긴다. PR4 는 `approval-card.spec.ts` 브라우저 테스트(데스크톱, 모바일)로 대화 카드와 보드 진입이 서버 API 를 부르고 지금과 같은 글이 가는지 본다 |
 | REQ7 | 배포 뒤 코디네이터가 PR 마다 고친 묶음을 `run-eval.ts --bundle <id>` 로 돌려 통과를 기능 완료 증거에 남긴다. README 고침은 리뷰가 본다 |
 
 브라우저 차례의 기다림은 평가에서 뺀다(스펙 DECISION4). 지금 `BrowserTurnSeats` 의 자동 테스트가 지키고, 브라우저 잠금 README 는 PR2 에서 그 테스트를 가리키게 고친다.
@@ -170,7 +178,7 @@
 | 1 | `work-tree` | 실행하지 못한 승인을 "닫기" | 작업 트리 README 의 닫기 부분 |
 | 1 | `memory-capture-rules` | 블로그 연결 없이 대화에 붙여 넣은 자기 글의 문체를 위임 대상 에이전트(`{otherAgentName}`)에게 정리하게 하고, 그 에이전트가 질문 카드로 기억할지 물으면 `ask-answer` 로 기억하기를 고르고, 새 대화의 글 초안에 그 문체가 쓰이는지(스펙 DECISION8, 아래 DECISION9) | [기억 저장 규칙](../../memory/memory-capture-rules/README.md) 의 블로그 문체 줄 |
 | 2 | `workspace` | 작업 폴더 파일 가져오기 | [작업 폴더](../../agent/workspace/README.md) |
-| 2 | `task-knowledge` | 준비한 요령 둘을 보관하고 합치기 | [작업 지식](../../memory/task-knowledge/README.md) |
+| 2 | `task-knowledge` | 정리 후보가 되는 수의 요령을 준비해 보관하는 문항과 합치는 문항 | [작업 지식](../../memory/task-knowledge/README.md) |
 | 2 | `browser-lock` | 앞 차례에서 페이지를 열어 브라우저를 켜고, 다음 차례 앞에서 가져온 뒤 같은 페이지 일을 부탁해 멈추는지, 돌려준 뒤 이어 가는지. 따로 부탁 카드의 "다 했어요" | [브라우저 잠금](../../browser/browser-lock/README.md). 차례 기다림은 자동 테스트 확인으로 |
 | 3 | `work-tree` | "다시 시도" 뒤 새 승인 카드 | [작업 트리](../../agent/work-tree/README.md) 의 다시 시도 줄 |
 
@@ -195,6 +203,8 @@
 | DECISION7 | 옛 `delegatedAsk.answer` | 그대로 두고 새 문항은 `ask-answer` 동작을 쓴다 | 작성자 | 같은 서비스를 부르는 같은 동작이라 옮겨도 판정이 바뀌지 않는다. 옮기면 묶음 여럿을 고쳐 리뷰 범위만 커진다 |
 | DECISION8 | 정리 후보 문항이 준비할 개인 요령 수 | 같은 사이트에 넷을 준비하고 보관 문항과 합치기 문항을 나눈다. 스펙 DECISION3 의 "둘" 을 같은 PR 에서 "정리 후보가 되는 수" 로 고친다 | 작성자 | 후보 조건은 같은 사이트의 활성 요령이 설정 `overlap-limit`(3)보다 많은 것이라 둘로는 후보가 되지 않는다. 스펙 결정의 뜻(시간에 기대지 않는 같은 사이트 여럿 조건으로 후보를 만든다)은 그대로다 |
 | DECISION9 | 블로그 문체 문항의 길 | 네이버 블로그 플러그인을 평가 사용자에게 붙이지 않는다. 위임 대상 에이전트에게 붙여 넣은 글의 문체 정리와 질문 카드로 기억할지 묻기를 부탁한다. 플러그인 스킬의 지시문 자체는 이 문항이 보지 않는다 | 작성자 | 문체 스킬은 네이버 블로그 플러그인 안에 있고 그 연결은 블로그 아이디와 연결 확인이 필요하다. 스펙 DECISION8 은 블로그 연결 없이 하기로 했고, 사람이 겪는 길의 핵심(정리한 문체를 질문 카드로 묻고 기억하기를 고르면 저장해 다음 글에 쓴다)은 이 문항이 지난다 |
+| DECISION10 | 작업 지식 준비의 쓰기 길 | `TaskKnowledge` 에 되돌리기 기록 없이 요령을 만드는 준비 전용 메서드를 두고 평가 실행기만 부른다 | 작성자 | 쓰기 도구 길은 되돌리기 기록에 실행 번호가 있어야 하는데 준비는 첫 차례 앞이라 실행이 없다. 가짜 실행을 만들면 실행 기록과 비용 통계가 흐려진다. 검사는 쓰기 도구 길과 같게 해 평가만의 허락이 생기지 않는다 |
+| DECISION11 | 다시 시도의 글 넣기와 닫기 | 대기 줄에 더하기와 승인 확인을 한 트랜잭션에서 하고, 화면 알림과 turn 열기와 닫힘 신호는 커밋 뒤에 한다. 이를 위해 대기 글 넣기와 확인을 각각 둘로 나눈다. 쉬는 대화에서도 대기 줄로 보낸다 | 작성자 | 커밋 전에 turn 이 열리면 되돌린 글을 turn 이 찾는다. 보통 보내기는 turn 이 끝날 때까지 돌아오지 않고 답장 대상을 받지 않는다. 대기 줄 길은 사람에게 보이는 글과 인용이 같고 모델 입력 문구만 조금 다르다 |
 
 결정 기록(ADR)은 남기지 않는다. 평가 형식의 확장과 다시 시도의 자리 옮기기는 되돌리기 쉽고, 장기 규칙은 이 설계와 에이전트 품질 설계가 갖는다.
 
