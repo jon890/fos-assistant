@@ -1128,8 +1128,15 @@ class McpMemoryRememberToolTest {
         assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith(REMEMBERED);
         assertThat(text(call(remember("건강", "허리 치료를 받고 있다", null)))).startsWith(REMEMBERED);
 
-        assertThat(memoriesOfDad()).hasSize(4);
-        assertThat(capturesOfDad()).hasSize(4);
+        // 다른 테스트 클래스가 남긴 줄과 섞이지 않게 이 실행이 남긴 기록과 그 기억만 센다
+        List<Long> captured = capturesOfDad().stream()
+            .filter(capture -> dadRun.id().equals(capture.executionId()))
+            .map(MemoryCapture::memoryId)
+            .toList();
+        assertThat(captured).hasSize(4).doesNotHaveDuplicates();
+        assertThat(memories.findAllById(captured))
+            .extracting(Memory::title)
+            .containsExactlyInAnyOrder("음식 취향", "가족", "취미", "건강");
     }
 
 
