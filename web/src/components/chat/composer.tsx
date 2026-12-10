@@ -23,6 +23,7 @@ import {
   MAX_ATTACHMENT_BYTES,
 } from "./composer-attachment-utils";
 import {
+  insertPastedText,
   MAX_MESSAGE_LENGTH,
   MESSAGE_LENGTH_NOTICE,
   PASTE_ATTACHMENT_HINT,
@@ -207,7 +208,15 @@ export function Composer(props: Props) {
               return;
             }
             event.preventDefault();
-            void addFiles([file]);
+            const target = event.currentTarget;
+            const start = target.selectionStart;
+            const end = target.selectionEnd;
+            void addFiles([file]).then((attached) => {
+              if (attached) return;
+              // 대화를 만들지 못해 첨부가 빠졌으면 붙여넣은 글을 입력창에 되돌려 다시 보낼 수 있게 한다
+              const restored = insertPastedText(target.value, start, end, text);
+              changeValue(restored.value, restored.caret);
+            });
           }}
           disabled={disabled}
           placeholder="무엇이든 물어보세요"
