@@ -24,7 +24,6 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyA
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
-import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
@@ -47,7 +46,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;
 import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.MysqlCase;
-import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.net.URI;
@@ -803,13 +801,13 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("설정을 켜지 않으면 새 화면이 요청해도 최종 승인 카드와 결제 실행이 열리지 않는다")
-    void keepsFinalPurchaseClosedByDefault() throws Exception {
+    @DisplayName("최종 결제 승인을 쓰는 판매처라도 화면이 최종 승인 카드를 그린다고 알리지 않으면 최종 승인 카드와 결제 실행이 열리지 않는다")
+    void keepsFinalPurchaseClosedWithoutApprovalScreen() throws Exception {
         useFinalPurchaseCatalog();
         showCard(UUID.randomUUID().toString());
         UUID id = onlyCard().offerId();
 
-        var chosen = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        var chosen = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2), false);
         background.awaitIdle(Duration.ofSeconds(10));
 
         assertThat(chosen.purchaseApproval()).isNull();
@@ -1101,8 +1099,6 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     private OfferView prepareFinalPurchase() throws Exception {
-        var current = gate.current();
-        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(current.allowedAccounts(), current.digestKeyFile(), true));
         useFinalPurchaseCatalog();
         showCard(UUID.randomUUID().toString());
         UUID id = offers.list(user, conversationId()).getLast().offerId();

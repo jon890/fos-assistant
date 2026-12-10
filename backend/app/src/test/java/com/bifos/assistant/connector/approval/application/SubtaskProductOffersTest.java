@@ -12,7 +12,6 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
-import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -36,7 +35,6 @@ import com.bifos.assistant.shared.contract.common.PurchaseFact;
 import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -91,9 +89,9 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     HandoffButtons buttons;
     @Autowired
     ConnectorExecutionClaims claims;
-    /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 최종 결제 승인이 꺼져 버린 답이다({@code ProductOfferIntakeService}). */
+    /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 판매처가 최종 결제 승인을 쓰지 못해 버린 답이다({@code ProductOfferIntakeService}). */
     static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
-    static final String PICK_FINAL_OFF = "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다.";
+    static final String PICK_FINAL_UNSUPPORTED = "이 판매처는 최종 결제 승인을 쓸 수 없어 사람이 고르게 카드를 열어 두었다.";
     static final String PICK = "{\"seller_url\":\"" + ProductOffersTest.SELLER_URL
         + "\",\"options\":{\"색상\":\"빨강\"},\"quantity\":2,\"reason\":\"delegated\"}";
     ObjectNode offer;
@@ -274,7 +272,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(List.of(storedStatus(expired), storedStatus(chosen), storedStatus(open))).containsOnly("CANCELLED");
         assertThatThrownBy(() -> offers.choose(user, open, new OfferChoice(0, Map.of("색상", "빨강"), 1)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
-        // 최종 결제 승인이 꺼진 동안 사람이 고른 카드다. 카드 번호 없는 이어 가기가 그 옛 고르기로 주문서 채우기 승인 줄을 열지 않는다
+        // 최종 승인 카드를 그리지 않는 화면에서 사람이 고른 카드다. 카드 번호 없는 이어 가기가 그 옛 고르기로 주문서 채우기 승인 줄을 열지 않는다
         resumes.resume(user, owners.resolve(profile, session, session), null, false, null);
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
             user.id())).isZero();
@@ -464,7 +462,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("최종 결제 승인이 켜져 있으면 담당의 pick 이 같은 호출에서 카드를 고르고, 승인 줄과 메시지 없이 같은 하위 작업만 그 카드로 주문서를 준비한다")
+    @DisplayName("최종 결제 승인을 쓰는 판매처면 담당의 pick 이 같은 호출에서 카드를 고르고, 승인 줄과 메시지 없이 같은 하위 작업만 그 카드로 주문서를 준비한다")
     void agentPickChoosesInSameCall() throws Exception {
         useFinalPurchase();
         Instant since = clock.instant();
@@ -497,7 +495,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("담당의 pick 이 원문에 없는 판매처거나 모양이 틀리면 카드를 열어 두고, 최종 결제 승인이 꺼져 있으면 버리고 열어 둔다")
+    @DisplayName("담당의 pick 이 원문에 없는 판매처거나 모양이 틀리면 카드를 열어 두고, 판매처가 최종 결제 승인을 쓰지 못하면 버리고 열어 둔다")
     void unusablePickLeavesOfferOpen() {
         useFinalPurchase();
         String missing = showCard(session, UUID.randomUUID().toString(),
@@ -507,10 +505,10 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(malformed).contains(PICK_UNUSABLE);
         assertThat(offers.list(user, conversationId())).extracting(OfferView::status).containsExactly("FOLDED", "OPEN");
 
-        var current = gate.current();
-        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(current.allowedAccounts(), current.digestKeyFile(), false));
+        doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::offered).toList()).when(hermes).readCatalog();
+        resetCache();
         String off = showCard(session, UUID.randomUUID().toString(), PICK);
-        assertThat(off).contains(PICK_FINAL_OFF);
+        assertThat(off).contains(PICK_FINAL_UNSUPPORTED);
         assertThat(offers.list(user, conversationId()).getLast().status()).isEqualTo("OPEN");
         assertThat(offers.list(user, conversationId()).getLast().choice()).isNull();
     }
@@ -714,8 +712,6 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     private void useFinalPurchase() {
-        var current = gate.current();
-        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(current.allowedAccounts(), current.digestKeyFile(), true));
         doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::withFinalPurchase).toList()).when(hermes).readCatalog();
         resetCache();
     }
