@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.crypto.domain.KeyOwner;
@@ -55,7 +54,7 @@ final class JudgeDoubles {
 
 
     LoginFill fill(BrowserLoginDriver driver, LoginJudging judging) {
-        return new LoginFill(driver, openSites(), judging);
+        return new LoginFill(driver, judging);
     }
 
 
@@ -81,7 +80,7 @@ final class JudgeDoubles {
 
     /** 계정 고르기 기억을 실제 HMAC 대역으로 만드는 부품이다. */
     static AccountPicks accountPicks() {
-        return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(SavedLoginWorkLogs.class), mock(LoginElements.class), openSites());
+        return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(SavedLoginWorkLogs.class), mock(LoginElements.class));
     }
 
 
@@ -91,14 +90,5 @@ final class JudgeDoubles {
         when(check.card(any(), any())).thenReturn(EndCheckVerdict.NOT_DONE);
         when(check.confirm(any(), any())).thenReturn(false);
         return check;
-    }
-
-
-    /** 막는 사이트가 없는 판정이다. */
-    static BrowserSiteBlocks openSites() {
-        BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
-        when(sites.loginForUser(any())).thenReturn(url -> false);
-        when(sites.forUser(any())).thenReturn(url -> false);
-        return sites;
     }
 }

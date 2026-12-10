@@ -10,6 +10,7 @@
 - **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 「비밀값을 두는 곳」, [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 「사용자 브라우저 표」 의 `browser_saved_login`, 설계 [`in-chat-login/design.md`](../features/browser/in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」, 「PR2 저장 표」, 「PR2 사용 기록」
 - 스펙 [`in-chat-login/spec.md`](../features/browser/in-chat-login/spec.md) 의 DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 과 설계 DECISION5, DECISION8, DECISION9, DECISION20 을 옮긴다.
 - **개정(2026-12-10)**: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 "새로 연 로그인 탭" 을 바꾼다. 로그인 탭을 새로 열지 않고, 값을 넣기 전에 그 일의 화면을 캐시와 서비스 워커를 거치지 않는 새 문서로 다시 연다. 값을 새로 연 문서에만 넣는다는 보호는 그대로다. 아직 구현하지 않았다
+- **개정(2026-12-10)**: 꺼내는 때를 넓힌다. 비서가 로그인이 필요한 일에서 그 사이트의 로그인 주소로 알리면, 화면이 로그인 화면에서 멈추기 전에도, 쿠키로 로그인돼 있어도 저장한 로그인부터 쓴다. 저장한 로그인이 없으면 아이디와 비밀번호를 카드로 먼저 받고, 받은 값은 쿠키로 이미 로그인된 화면이라 로그인을 끝까지 하지 않았어도 저장한다(코디네이터 대리 2026-12-10). 값은 그 주소를 연 화면이 그 실행의 로그인 화면일 때만 꺼내고, 넣는 곳과 막는 꺼내기의 기준은 그대로다. 일마다 로그인을 확인해 사이트의 이상 로그인 탐지 위험이 늘어나는 것을 받아들였다(사용자 2026-12-10). 스펙 [`in-chat-login/spec.md`](../features/browser/in-chat-login/spec.md) 의 DECISION100 부터 DECISION103, 설계의 "PR10 저장한 로그인 먼저". 아직 구현하지 않았다
 
 ### 결정
 
@@ -59,3 +60,7 @@
 - 데이터베이스 dump 만으로는 값을 읽지 못한다. KEK 를 빼면 저장과 다시 로그인이 멈추고 목록과 지우기는 된다.
 - 운영 조회 계정은 두 암호문 칸을 읽지 않는다([`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 「본문 칸과 운영 조회」).
 - 저장을 부르는 카드 운전기와 원격 화면 제출 감지, 저장한 값을 꺼내는 다시 로그인은 이 결정 위에서 뒤 PR 이 더한다. 그때도 값은 바이트로만 다니고 기록에는 값이 없다.
+
+## 2026-12-09 개정
+
+그룹의 사이트 차단 목록과 로그인 전용 목록을 지운다. 공개 주소 검사, 사이트별 저장 스위치와 비밀 칸 보호는 유지한다. [서비스 연결 설계](../features/connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기)

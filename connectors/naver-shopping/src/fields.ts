@@ -254,6 +254,15 @@ export const PURCHASE_HISTORY = {
 };
 /** 주문 확인이 보는 항목의 종류. 스마트스토어·브랜드스토어 주문이다. */
 export const ORDER_SERVICE_TYPE = "ORDER";
+
+/**
+ * 결제 인증 뒤 확인에서 결제가 끝난 주문으로 보는 결제 내역 상태(`status.name`). 2026-11-16 실측에서 본 값만 둔다(쇼핑 플러그인 설계의
+ * 결제 내역 칸 표). 취소, 미결제, 처음 보는 상태, 읽지 못한 상태는 결제 완료로 보지 않는다.
+ */
+export const PAID_ORDER_STATUSES: ReadonlySet<string> = new Set([
+  "PAYMENT_COMPLETED",
+  "PURCHASE_CONFIRMED",
+]);
 /** 고정 식이 한 번에 돌려주는 항목의 상한. 첫 페이지는 15건이었다. */
 export const ORDER_RAW_MAX = 100;
 

@@ -18,7 +18,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -73,7 +72,6 @@ class BrowserReloginTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
-    private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
     private final ReloginGate gate = spy(new ReloginGate());
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
@@ -132,7 +130,7 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, fill, providers,
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, gate, logins, fill, providers,
             Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
         });
@@ -152,7 +150,6 @@ class BrowserReloginTest {
             return null;
         }).when(saved).markAttempt(eq(OWNER), anyString());
         Predicate<String> none = url -> false;
-        when(sites.loginForUser(OWNER)).thenReturn(none);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(OWNER), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
@@ -349,7 +346,7 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("https 가 아니면 판단과 상관없이 막고 알리고, 로그인을 막는 사이트는 막되 알리지 않으며, 같은 등록 도메인의 다른 호스트는 막지 않는다")
+    @DisplayName("https 가 아니면 판단과 상관없이 막고 알리고, 공개 웹이 아닌 주소는 막되 알리지 않으며, 같은 등록 도메인의 다른 호스트는 막지 않는다")
     void blocksAndAlerts() {
         fillReturns(LoginStep.DONE);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://m.naver.com/login", 1, "username", "password")));
@@ -365,11 +362,10 @@ class BrowserReloginTest {
         assertThat(other.reason()).isEqualTo(SavedLoginReason.NOT_LOGIN_PAGE);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
 
-        Predicate<String> blocked = url -> true;
-        when(sites.loginForUser(OWNER)).thenReturn(blocked);
-        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password")));
+        rows.put("office.internal", rows.get("naver.com"));
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://office.internal/login", 1, "username", "password")));
         Relogin site = relogin.attempt(OWNER, STUCK, 13L);
-        assertThat(site.reason()).isEqualTo(SavedLoginReason.SITE_BLOCKED);
+        assertThat(site.reason()).isEqualTo(SavedLoginReason.NOT_LOGIN_PAGE);
         assertThat(site.alert()).isFalse();
         verify(driver, never()).open(anyLong(), anyString());
         assertThat(judgedEntries).isEmpty();

@@ -202,7 +202,6 @@ public class McpServiceConnectTool {
             case ServiceConnectRequests.NO_CONVERSATION -> "카드를 보일 대화가 없는 실행이라 연결하지 않았다.";
             case ServiceConnectRequests.BROWSER_STOPPED -> "「내 브라우저」 가 꺼져 있어 열지 않았다.";
             case ServiceConnectRequests.UNKNOWN_CONNECTOR -> "그 번호의 플러그인이 없다. connector_list 로 번호를 확인한다.";
-            case ServiceConnectRequests.BLOCKED_SITE -> "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다.";
             case ServiceConnectRequests.INVALID_URL -> "옮겨 간 주소가 공개 웹 주소가 아니라 열었던 화면을 닫았다.";
             default -> "지금 연결하지 못했다. " + NOT_DONE;
         };

@@ -17,18 +17,16 @@ import org.springframework.validation.annotation.Validated;
  * @param allowedAccounts 주문할 수 있는 계좌와 그 계좌를 쓰는 사용자. 항목은 {@code <계좌 순번>:<사용자 메일>} 이고 한 계좌는 한 번만 적는다.
  * 실행 scope 의 값이 목록의 계좌와 글자 그대로 같고 그 항목의 메일이 줄 주인의 메일이어야 한다. 메일은 대소문자를 가리지 않는다. 비면 아무 계좌도 주문하지 못한다
  * @param digestKeyFile 금융 줄의 DB 해시 칸을 keyed hash 하는 key 파일. 없거나 읽지 못하면 금융 관문이 닫힌다
- * @param finalPurchaseEnabled 최종 승인 카드가 연결된 주문서에서 결제를 제출할 수 있는가
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.connector.financial")
 public record ConnectorFinancialProperties(
     @DefaultValue List<String> allowedAccounts,
-    @DefaultValue("") String digestKeyFile,
-    @DefaultValue("false") boolean finalPurchaseEnabled) {
-
+    @DefaultValue("") String digestKeyFile) {
 
     private static final String ACCOUNT = "[0-9]{1,19}";
     private static final String EMAIL = "[^\\s:@]+@[^\\s:@]+";
+
 
     /**
      * 형식이 틀린 허용 목록 항목과 두 번 나온 계좌는 기동을 멈춘다.
@@ -47,11 +45,6 @@ public record ConnectorFinancialProperties(
                 throw new IllegalStateException("assistant.connector.financial.allowed-accounts must list each account once");
             }
         }
-    }
-
-
-    public ConnectorFinancialProperties(List<String> allowedAccounts, String digestKeyFile) {
-        this(allowedAccounts, digestKeyFile, false);
     }
 
 

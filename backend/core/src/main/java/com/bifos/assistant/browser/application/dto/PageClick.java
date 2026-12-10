@@ -13,7 +13,7 @@ public record PageClick(Status status, String site) {
         CLICKED,
         BROWSER_STOPPED,
         UNKNOWN_TAB,
-        BLOCKED_SITE,
+        NON_PUBLIC_ADDRESS,
         /** 그 탭이나 링크 목적지를 플러그인이 맡는다. 결과의 사이트는 맡는 쪽 호스트다. */
         OWNED_SITE,
         /** 읽는 사이 다른 페이지로 갔거나 누르기 직전 요소가 달라졌다. */

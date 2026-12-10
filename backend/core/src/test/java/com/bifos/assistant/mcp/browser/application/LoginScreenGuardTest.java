@@ -105,8 +105,8 @@ class LoginScreenGuardTest {
 
 
     @Test
-    @DisplayName("판단 입구가 막은 사이트라 판단에 보내지 않았으면 거절하지 않고 도구가 blocked_site 를 알리게 둔다")
-    void blockedSiteLeftToTool() {
+    @DisplayName("판단 입구가 공개 웹이 아닌 주소라 판단에 보내지 않았으면 거절하지 않고 도구가 non_public_address 를 알리게 둔다")
+    void nonPublicAddressLeftToTool() {
         when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
 
         assertThat(guard.refusal(caller, "T1")).isEmpty();

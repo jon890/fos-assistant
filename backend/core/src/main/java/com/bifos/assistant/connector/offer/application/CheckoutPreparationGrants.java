@@ -47,7 +47,7 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
             if (!product && !sheet) {
                 continue;
             }
-            boolean writable = product && !sheet && !draft.ended() && draft.handoffId() == null && drafts.enabled()
+            boolean writable = product && !sheet && !draft.ended() && draft.handoffId() == null
                 && clock.instant().isBefore(draft.expiry()) && Objects.equals(rootId, draft.rootId())
                 && !browsers.screenPassedSince(userId, draft.screenObservedAt())
                 && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft);

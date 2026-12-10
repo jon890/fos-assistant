@@ -126,8 +126,8 @@ class PageReadScriptTest {
 
 
     @Test
-    @DisplayName("목적지가 막는 사이트이거나 공개 웹 주소가 아닌 링크는 사람만 할 요소로 바꾸고 목적지는 옮기지 않는다")
-    void blocksLinksToBlockedSites() {
+    @DisplayName("목적지가 공개 웹 주소가 아닌 링크는 사람만 할 요소로 바꾸고 목적지는 옮기지 않는다")
+    void blocksLinksToNonPublicAddresses() {
         PageRead read = PageReadScript.parse(JSON.readTree("""
             {"result":{"value":{"url":"https://a.example.com/","elements":[
             {"ref":"e1","kind":"link","label":"로그인","href":"https://accounts.google.com/"},

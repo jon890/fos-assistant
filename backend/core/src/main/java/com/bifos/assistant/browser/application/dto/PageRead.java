@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param site 탭 주소의 호스트. 전체 주소는 담지 않는다
  * @param elements 요소마다 {@code ref}, {@code kind}, {@code label} 과, 사람만 할 요소면 {@code human_only}, {@code reason}
  * @param document 문서 지문. 주소와 그 문서가 열린 시각의 SHA-256 이다. 모델에 주지 않는다. 승인 지문은 {@link #screen(List)} 다
- * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 막는 사이트의 화면이 끼워져 있다. 값은 담지 않는다
+ * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 비밀 칸을 검사하지 못한 화면이 끼워져 있다. 값은 담지 않는다
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(

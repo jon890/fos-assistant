@@ -13,6 +13,7 @@ const NODE_TEST_READ_FILES = [
   "packages/shared/src/lib/markdown-syntax.ts",
   "packages/shared/src/lib/mermaid.ts",
   "packages/shared/src/lib/workspace-file.ts",
+  "src/components/chat/activity/activity-browser-wait.ts",
   "src/components/chat/activity/activity-delegation.ts",
   "src/components/chat/activity/activity-memory.ts",
   "src/components/chat/activity/activity-state.ts",

@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
@@ -71,7 +71,7 @@ final class BrowserLoginWork {
             return Optional.empty();
         }
         return Optional.of(entry.path("userTypedURL").asString(""))
-            .filter(BrowserLoginDriver::https).filter(url -> sameSite(before.host(), BlockedSites.host(url)));
+            .filter(BrowserLoginDriver::https).filter(url -> sameSite(before.host(), WebHosts.host(url)));
     }
 
 

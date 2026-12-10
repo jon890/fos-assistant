@@ -5,10 +5,9 @@ import type {
 import { expect, test } from "./fixtures.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
 
-const TABS = [
-  { id: "A1", title: "로그인", url: "https://example.com/login", active: true },
-  { id: "B2", title: "팝업", url: "https://example.com/popup", active: false },
-];
+/** 서버가 알리는 지금 화면이다. 브라우저에는 화면이 하나뿐이라 탭 목록이 없다. */
+const SCREEN = { title: "로그인", url: "https://example.com/login", attached: false };
+const AGENT_OWNER = { owner: "AGENT", human: null, work: null, more: 0 };
 
 
 type Fake = Awaited<ReturnType<typeof fakeScreen>>;
@@ -286,7 +285,7 @@ async function openScreen(page: Page, fake: Fake, path = "/browser") {
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
-    ["tabs", TABS],
+    ["screen", SCREEN],
   ]);
   const screen = page.getByRole("img", { name: "내 브라우저 화면" });
   await expect(screen).toBeVisible();
@@ -296,7 +295,7 @@ async function openScreen(page: Page, fake: Fake, path = "/browser") {
   return screen;
 }
 
-test("화면을 열어 누르고 글자를 넣고 굴리고 탭을 고르면 입력이 가고 닫힘을 알린다", async ({
+test("화면을 열어 누르고 글자를 넣고 굴리면 입력이 가고, 탭 고르기 없이 지금 화면의 제목과 주소를 따라가며 닫힘을 알린다", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -345,10 +344,17 @@ test("화면을 열어 누르고 글자를 넣고 굴리고 탭을 고르면 입
     .poll(() => ofType(fake.inputs, "wheel").map((input) => input.deltaY))
     .toEqual([120]);
 
-  await page.getByRole("combobox", { name: "탭" }).selectOption("B2");
-  await expect
-    .poll(() => ofType(fake.inputs, "tab"))
-    .toEqual([{ type: "tab", id: "B2" }]);
+  // 탭을 고르는 칸이 없다. 제목과 주소는 서버가 알린 지금 화면을 따라간다.
+  await expect(page.getByRole("combobox", { name: "탭" })).toHaveCount(0);
+  await expect(page.getByTestId("screen-title")).toHaveText("로그인");
+  await fake.push([
+    ["screen", { title: "간편 로그인", url: "https://sso.example.com/popup", attached: true }],
+  ]);
+  await expect(page.getByTestId("screen-title")).toHaveText("간편 로그인");
+  await expect(page.getByRole("textbox", { name: "주소" })).toHaveValue(
+    "https://sso.example.com/popup",
+  );
+  expect(ofType(fake.inputs, "tab")).toEqual([]);
 
   await fake.push([["closed", { reason: "stopped" }]]);
   await expect(page.getByText("브라우저가 꺼졌어요.")).toBeVisible();
@@ -493,19 +499,15 @@ test("한글은 조합이 끝난 뒤 한 번 보내고, 빈 입력칸의 지우�
     .toEqual([{ type: "key", key: "Backspace" }]);
 });
 
-test("화면 넘기기가 가리킨 탭이 처음 목록에 있으면 그리로 옮기고 다시 열 때는 옮기지 않는다", async ({
+test("옛 링크의 tab 인자와 옛 서버의 tabs 사건은 무시하고 탭 입력을 보내지 않는다", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
   await openScreen(page, fake, "/browser?tab=B2");
 
-  await expect
-    .poll(() => ofType(fake.inputs, "tab"))
-    .toEqual([{ type: "tab", id: "B2" }]);
-  // 연결이 끊겨 다시 열면 처음 탭 목록이 다시 온다. 이때는 옮기지 않는다.
-  await fake.end();
-  await expect.poll(fake.opens, { timeout: 10_000 }).toHaveLength(2);
-  await fake.push([["tabs", TABS]]);
+  await fake.push([
+    ["tabs", [{ id: "B2", title: "팝업", url: "https://example.com/popup", active: false }]],
+  ]);
   // 사건은 온 순서대로 처리된다. 뒤따른 확인 창에 답한 입력이 닿은 뒤에 탭 입력을 센다.
   await fake.push([["dialog", { open: true, type: "alert", message: "" }]]);
   await page
@@ -515,7 +517,8 @@ test("화면 넘기기가 가리킨 탭이 처음 목록에 있으면 그리로 
   await expect
     .poll(() => ofType(fake.inputs, "dialog"))
     .toEqual([{ type: "dialog", action: "accept" }]);
-  expect(ofType(fake.inputs, "tab")).toHaveLength(1);
+  expect(ofType(fake.inputs, "tab")).toEqual([]);
+  await expect(page.getByTestId("screen-title")).toHaveText("로그인");
 });
 
 test("사이트의 확인 창을 보이고 고른 답을 보내며, 창이 닫히면 거둔다", async ({
@@ -545,7 +548,7 @@ test("사이트의 확인 창을 보이고 고른 답을 보내며, 창이 닫�
     .toEqual(["dismiss", "accept"]);
 });
 
-test("에이전트가 쓰는 탭은 띠의 「직접 할게요」 로 넘겨받고, 화면 누르기와 Esc 는 확인 띠만 띄우며, 「돌려주기」 는 잠금만 푼다", async ({
+test("에이전트가 쓰는 화면은 띠의 「직접 할게요」 로 넘겨받고, 화면 누르기와 Esc 는 확인 띠만 띄우며, 「돌려주기」 는 잠금만 푼다", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -556,11 +559,7 @@ test("에이전트가 쓰는 탭은 띠의 「직접 할게요」 로 넘겨받�
       return route.fulfill({ status: 204 });
     });
   const screen = await openScreen(page, fake);
-  const agentTabs = [{ ...TABS[0], agent: true }, { ...TABS[1], agent: false }];
-  await fake.push([
-    ["tabs", agentTabs],
-    ["hold", { human: false, approved: true }],
-  ]);
+  await fake.push([["owner", { ...AGENT_OWNER, owner: "APPROVED" }]]);
   // 승인한 실행 중이면 단추가 없고 눌러도 묻지 않는다.
   await expect(page.getByTestId("agent-band")).toHaveText(
     "승인한 작업을 마무리하는 중이에요.",
@@ -568,7 +567,7 @@ test("에이전트가 쓰는 탭은 띠의 「직접 할게요」 로 넘겨받�
   await screen.click();
   await expect(page.getByTestId("takeover-confirm")).toHaveCount(0);
 
-  await fake.push([["hold", { human: false, approved: false }]]);
+  await fake.push([["owner", AGENT_OWNER]]);
   const band = page.getByTestId("agent-band");
   await expect(band).toContainText("에이전트가 쓰는 중이에요.");
   await screen.click();
@@ -589,7 +588,6 @@ test("에이전트가 쓰는 탭은 띠의 「직접 할게요」 로 넘겨받�
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect.poll(() => ofType(fake.inputs, "mouse").length).toBeGreaterThan(0);
 
-  await fake.push([["tabs", TABS]]);
   await page.getByRole("button", { name: "돌려주기" }).click();
   await expect(page.getByTestId("human-band")).toHaveCount(0);
   expect(calls.map((call) => call.path)).toEqual(["takeover", "give-back"]);
@@ -836,13 +834,10 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     expect(urls.filter((url) => url.includes("654321"))).toEqual([]);
   });
 
-  test("에이전트가 쥔 탭에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다", async ({ page }) => {
+  test("에이전트가 쓰는 화면에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다", async ({ page }) => {
     const fake = await fakeScreen(page);
     const screen = await openScreen(page, fake);
-    await fake.push([
-      ["tabs", [{ ...TABS[0], agent: true }, TABS[1]]],
-      ["hold", { human: false, approved: false }],
-    ]);
+    await fake.push([["owner", AGENT_OWNER]]);
     await expect(page.getByRole("button", { name: "휴대폰에서 붙여넣기" })).toBeDisabled();
     await waitForScreenSize(screen, fake);
     const before = remoteInputs(fake);

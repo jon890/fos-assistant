@@ -1,30 +1,27 @@
 import type { components } from "@/lib/contracts/generated/control-plane";
 import { callConnectorApi } from "@/lib/connector-action";
 
-/** 답 안 브라우저 카드가 보일 탭이다. 항목이 없으면 탭과 사이트가 비고 `live` 가 거짓이다. */
+/**
+ * 답 안 브라우저 카드의 상태다. 항목이 없으면 사이트가 비고 `live` 가 거짓이다. `changed` 는 그 답이 본 화면이 다른 작업으로
+ * 바뀌었다는 뜻이다(`docs/features/browser/browser-single-screen/design.md` 의 「답 안의 브라우저 카드」).
+ */
 export type BrowserCardTab = components["schemas"]["BrowserCardResponse"];
-
-const TAB_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** Control Plane 의 응답에서 모양이 맞는 칸만 남긴다. */
 export function safeBrowserCard(row: unknown): BrowserCardTab {
   const value = (row ?? {}) as Record<string, unknown>;
-  const tabId =
-    typeof value.tabId === "string" && TAB_PATTERN.test(value.tabId)
-      ? value.tabId
-      : null;
   const site =
     typeof value.site === "string" && value.site.length <= 300
       ? value.site
       : null;
-  return { tabId, site, live: value.live === true && tabId !== null };
+  return { site, live: value.live === true, changed: value.changed === true };
 }
 
 function base(conversationId: string, executionId: number): string {
   return `/api/chat/conversations/${conversationId}/executions/${executionId}`;
 }
 
-/** 그 답의 브라우저 카드 탭을 읽는다. */
+/** 그 답의 브라우저 카드 상태를 읽는다. */
 export const readBrowserCard = (conversationId: string, executionId: number) =>
   callConnectorApi<BrowserCardTab>(
     `${base(conversationId, executionId)}/browser-card`,

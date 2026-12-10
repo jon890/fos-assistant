@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
@@ -86,7 +85,6 @@ class ProviderLoginsTest {
     private final FakeCdp cdp = new FakeCdp();
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
     private volatile Consumer<LoginValues> captured;
@@ -148,23 +146,21 @@ class ProviderLoginsTest {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-03T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        when(sites.loginForUser(anyLong())).thenReturn(url -> false);
-        when(sites.forUser(anyLong())).thenReturn(url -> false);
         BrowserOwnership humans = mock(BrowserOwnership.class);
-        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, sites, new BrowserUsage(),
+        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, new BrowserUsage(),
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
-        LoginElements elements = new LoginElements(driver, loginHold, sites);
+        LoginElements elements = new LoginElements(driver, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
-        LoginCards cards = new LoginCards(driver, saved, sites, new LoginWaits(driver, Clock.systemUTC()));
+        LoginCards cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
             return Optional.ofNullable(judgeAnswer(judged));
         }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), judgeClock);
-        LoginFill loginFill = new LoginFill(driver, sites, judging);
-        SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
+        LoginFill loginFill = new LoginFill(driver, judging);
+        SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks());
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, saved, cards, steps, Clock.systemUTC());
@@ -175,7 +171,7 @@ class ProviderLoginsTest {
         });
         providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), Clock.systemUTC());
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, new ReloginGate(), logins, fill,
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
         when(saved.anyReady(OWNER)).thenReturn(true);
         when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {
@@ -407,18 +403,14 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("간편 로그인 단추만 있는 로그인 화면에도 선택지를 보이고, 로그인을 막는 사이트와 그룹이 막은 사이트에서는 선택지를 보이지 않는다")
-    void providerOnlyScreenAndBlockedSites() {
+    @DisplayName("간편 로그인 단추만 있는 공개 로그인 화면에서도 선택지를 보인다")
+    void providerOnlyScreen() {
         pages.put("STUCK", page(SITE_LOGIN, List.of(), List.of(LABEL)));
         LoginCardState state = card();
         assertThat(state.fields()).isEmpty();
         assertThat(state.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL);
 
-        when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("shop.example.com"));
-        assertThat(logins.view(OWNER, KEY, "STUCK").providers()).isEmpty();
-        when(sites.loginForUser(anyLong())).thenReturn(url -> false);
-        when(sites.forUser(anyLong())).thenReturn(url -> url.contains("shop.example.com"));
-        assertThat(logins.view(OWNER, KEY, "STUCK").providers()).isEmpty();
+        assertThat(logins.view(OWNER, KEY, "STUCK").providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL);
     }
 
 

@@ -26,12 +26,14 @@ const DEFAULT_RATIO = 16 / 9;
 const frameRatios = new Map<number, number>();
 
 /**
- * 답 안의 브라우저 카드다. 그 답의 실행이 다룬 마지막 탭의 그림과 상태 한 줄을 보인다. 동작은
- * `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」 가 갖는다.
+ * 답 안의 브라우저 카드다. 그 답의 실행이 다루는 지금 화면의 그림과 상태 한 줄을 보인다. 동작은
+ * `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」 와
+ * `docs/features/browser/browser-single-screen/design.md` 의 「답 안의 브라우저 카드」 가 갖는다.
  *
  * <p>그림은 카드가 화면에 보이고 끝나지 않았을 때만 2초마다 받는다. 끝나면 그림을 버린다. 그림 자리는 카드 폭을 꽉 채우고 높이는 받은
  * 그림(브라우저 화면)의 비율로 잡는다. 그림을 받기 전에는 16:9 이고, 한 번 받은 비율은 그림이 없어져도 지킨다.
- * 누르면 그 탭을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다. 끝난 카드는 감싼 요청 카드(`RequestCard`)가 접는 동안만 그려지고,
+ * 누르면 지금 화면을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다. 그 답이 본 화면이 다른 작업으로 바뀌었으면(`changed`)
+ * 그림 대신 바뀌었다는 글을 보이고 열지 않는다. 끝난 카드는 감싼 요청 카드(`RequestCard`)가 접는 동안만 그려지고,
  * 그동안 상태 글 없이 빈 그림 자리만 남긴다(chat-service-connection spec DECISION99).
  */
 export function BrowserCard({
@@ -80,7 +82,7 @@ export function BrowserCard({
     return () => observer.disconnect();
   }, []);
 
-  // 탭은 상태가 바뀔 때 다시 읽는다. 끝난 카드도 사이트 이름을 보이려 한 번 읽는다.
+  // 카드 상태는 답의 상태가 바뀔 때 다시 읽는다. 끝난 카드도 사이트 이름을 보이려 한 번 읽는다.
   useEffect(() => {
     let stale = false;
     void readBrowserCard(conversationId, executionId).then((result) => {
@@ -91,7 +93,7 @@ export function BrowserCard({
     };
   }, [conversationId, executionId, state]);
 
-  // 끝나지 않은 동안은 그림과 함께 탭도 다시 읽는다. 실행 중에 첫 기록이 늦거나 다른 탭으로 옮겨도 누르면 지금 탭을 연다.
+  // 끝나지 않은 동안은 그림과 함께 카드 상태도 다시 읽는다. 실행 중에 첫 기록이 늦거나 화면이 다른 작업으로 바뀐 것을 따라간다.
   useEffect(() => {
     if (!visible || done) return;
     let stale = false;
@@ -120,7 +122,8 @@ export function BrowserCard({
   }, [visible, done, conversationId, executionId]);
 
   const title = name ?? tab?.site ?? "내 브라우저";
-  const canOpen = !done && tab?.tabId != null && tab.live;
+  const changed = !done && tab?.changed === true;
+  const canOpen = !done && tab?.live === true && !changed;
 
   return (
     <div data-browser-card-execution={executionId}>
@@ -145,7 +148,6 @@ export function BrowserCard({
             <BrowserScreen
               key={screenKey}
               startUrl={null}
-              startTab={tab.tabId}
               conversationId={conversationId}
               onOpen={noop}
               onClose={() => onScreenChange(false)}
@@ -164,7 +166,14 @@ export function BrowserCard({
             style={{ aspectRatio: ratio }}
             className="flex w-full items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
           >
-            {frame && !done ? (
+            {changed ? (
+              <span
+                data-testid="browser-card-changed"
+                className="px-3 text-center text-sm text-muted-foreground"
+              >
+                화면이 다른 작업으로 바뀌었어요
+              </span>
+            ) : frame && !done ? (
               // eslint-disable-next-line @next/next/no-img-element -- 저장하지 않는 blob 그림이라 이미지 최적화를 거치지 않는다
               <img
                 data-testid="browser-card-image"

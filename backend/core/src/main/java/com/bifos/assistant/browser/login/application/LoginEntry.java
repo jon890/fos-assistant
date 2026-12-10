@@ -66,6 +66,8 @@ final class LoginEntry {
     final AtomicReference<LoginCredentials> captured = new AtomicReference<>();
     /** 원격 화면으로 끝났는데 값을 받지 못해 카드가 다시 넣는 칸을 보이는 중이다. 받은 값은 사이트에 넣지 않고 저장으로 간다. */
     boolean reenter;
+    /** 카드가 넣을 칸을 찾지 못한 화면(보안 키패드처럼 글자를 직접 받지 않는 칸)에서 원격 화면을 열었다. 저장할 값이 처음부터 없어 다시 넣어 달라고 하지 않는다. */
+    boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
     /** 사람이 카드에서 마지막으로 보낸 요청의 때다. 로그인 탭과 잠금은 이때부터 10분 뒤 닫는다(설계 DECISION25). 점검이 잠금 없이 읽는다. */

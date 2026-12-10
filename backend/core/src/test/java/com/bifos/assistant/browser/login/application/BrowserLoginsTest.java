@@ -119,7 +119,7 @@ class BrowserLoginsTest {
     }
 
 
-    /** 막는 사이트가 없는 판정과 받은 대역으로 만든 카드 상태다. */
+    /** 받은 대역으로 만든 카드 상태다. */
     static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved) {
         return cards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
     }
@@ -127,7 +127,7 @@ class BrowserLoginsTest {
 
     /** 받은 기다리는 탭 기록으로 만든 카드 상태다. */
     static LoginCards cards(BrowserLoginDriver driver, SavedLogins saved, LoginWaits waits) {
-        return new LoginCards(driver, saved, JudgeDoubles.openSites(), waits);
+        return new LoginCards(driver, saved, waits);
     }
 
 
@@ -688,6 +688,21 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("원격 화면을 열지 않은 카드 로그인은 보기와 값 넣기에서 제출 감지를 걸지 않는다")
+    void cardLoginWithoutScreenNeverWatches() {
+        UUID key = UUID.randomUUID();
+        LoginValues first = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+
+        logins.view(OWNER, key, STUCK);
+        logins.submit(OWNER, key, STUCK, first);
+
+        verify(watcher, never()).watch(anyLong(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("원격 화면을 열면 새 로그인 탭에 제출 감지를 걸고, 받은 값이 있고 로그인 칸이 사라졌으면 「다 했어요」 에 저장한 뒤 감지를 멈춘다")
     void screenCapturesSubmitAndSaves() {
         UUID key = UUID.randomUUID();
@@ -720,6 +735,27 @@ class BrowserLoginsTest {
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
         assertThat(stopped).hasValue(1);
         assertThat(released).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("카드가 넣을 칸을 찾지 못한 화면(보안 키패드)에서 원격 화면으로 마치면 값을 받지 못해도 다시 넣어 달라고 하지 않고 저장 없이 끝낸다")
+    void screenWithoutFieldsNeverAsksAgain() {
+        UUID key = UUID.randomUUID();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        when(saved.available()).thenReturn(true);
+        // 글자를 직접 받는 칸이 없는 로그인 화면이라 카드는 넣을 칸 없이 원격 화면만 권한다
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1)));
+        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.UNKNOWN);
+        logins.screen(OWNER, key, STUCK);
+
+        LoginCardState done = logins.done(OWNER, key);
+
+        assertThat(done.notice()).isNotEqualTo("reenter");
+        assertThat(done.fields()).isEmpty();
+        assertThat(savedValues).isEmpty();
     }
 
 

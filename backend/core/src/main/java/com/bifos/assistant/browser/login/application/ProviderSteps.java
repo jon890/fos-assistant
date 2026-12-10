@@ -5,7 +5,7 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -242,7 +242,7 @@ public class ProviderSteps {
                 }
                 if (!stage.accountStep) {
                     // 계정 단계 없이 사이트 도메인에 남은 팝업이다. 간편 로그인이 아니라 그 탭의 단계를 카드가 보인다
-                    stage.account = new LoginTab(page.id(), BlockedSites.host(page.url()), () -> {
+                    stage.account = new LoginTab(page.id(), WebHosts.host(page.url()), () -> {
                     }, null);
                     stage.accountSite = entry.site;
                     stage.sameSite = true;
@@ -262,7 +262,7 @@ public class ProviderSteps {
     /** 계정 로그인 탭을 정하고 캐시와 서비스 워커 없이 새로 고친 뒤 판정한다. 넣을 수 있는 계정 사이트 저장값이 있으면 넣는다. */
     private Judged account(LoginEntry entry, CdpTarget page, String accountSite, Long browserId, boolean count) {
         ProviderStage stage = entry.provider;
-        String host = BlockedSites.host(page.url());
+        String host = WebHosts.host(page.url());
         BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
         stage.account = new LoginTab(page.id(), host, hold, page.url());
         stage.accountSite = accountSite;
@@ -346,13 +346,13 @@ public class ProviderSteps {
             return stage.accountStep;
         }
         return pages.stream().filter(page -> page.id().equals(stage.account.tab())).findFirst()
-            .map(page -> BlockedSites.host(page.url())).map(host -> !host.isEmpty() && !LoginSites.belongs(host, stage.accountSite)).orElse(true);
+            .map(page -> WebHosts.host(page.url())).map(host -> !host.isEmpty() && !LoginSites.belongs(host, stage.accountSite)).orElse(true);
     }
 
 
     /** 등록 도메인이다. 공개 접미사 아래가 아니면 호스트 그대로, 호스트가 없으면 빈 글이다. */
     private static String site(String url) {
-        String host = BlockedSites.host(url);
+        String host = WebHosts.host(url);
         return LoginSites.site(host).orElse(host);
     }
 
@@ -390,7 +390,7 @@ public class ProviderSteps {
             ProviderStage stage = entry.provider;
             for (CdpTarget page : pages) {
                 boolean siteTab = page.id().equals(entry.tab.tab()) || stage.popups.containsKey(page.id());
-                if (!siteTab || !LoginSites.belongs(BlockedSites.host(page.url()), entry.site)) {
+                if (!siteTab || !LoginSites.belongs(WebHosts.host(page.url()), entry.site)) {
                     continue;
                 }
                 Optional<LoginForm> form = driver.inspect(entry.userId, page.id());

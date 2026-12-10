@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 로그인 판단 코드, 화면 요약 식, 판단 지시문, 간편 로그인을 고르고 따라가는 코드에 서비스 이름 목록이 없는지 본다(스펙 DECISION55, REQ28, 설계 DECISION26).
- * 서버는 사이트 이름을 모르는 공통 장치라 화면은 모델 판단으로 읽는다. 주석까지 본다. 카드 제목의 사이트 이름표({@code LoginSites})와 막는 사이트 묶음({@code BlockedSites})은 간편 로그인 판정이
+ * 서버는 사이트 이름을 모르는 공통 장치라 화면은 모델 판단으로 읽는다. 주석까지 본다. 카드 제목의 사이트 이름표({@code LoginSites})는 간편 로그인 판정이
  * 아니라 빼고, 승인 화면을 낱말로 알아보던 목록도 다시 생기지 않게 본다. 지어낸 이름(모모, Zeta)을 찾는 길은 {@code web/test/browser/login-screen-script.spec.ts} 가 실제 Chromium 에서 본다.
  */
 @DisplayName("로그인 판단 코드의 사이트 규칙")

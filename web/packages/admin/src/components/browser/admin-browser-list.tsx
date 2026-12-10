@@ -7,7 +7,6 @@ import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import { describeAdminError } from "@fos/shared/components/error-message.ts";
 import { AdminAgentControl } from "./admin-agent-control.tsx";
-import { AdminBlockedSites } from "./admin-blocked-sites.tsx";
 import { DeleteBrowserDialog } from "@fos/shared/components/browser/delete-browser-dialog.tsx";
 import { browserStatusView } from "@fos/shared/lib/browser-api.ts";
 import { formatWhen } from "@fos/shared/lib/format.ts";
@@ -78,7 +77,6 @@ export function AdminBrowserList() {
     <div className="mx-auto w-full max-w-3xl">
       <h1 className="mb-4 text-xl font-semibold">브라우저</h1>
       <AdminAgentControl />
-      <AdminBlockedSites />
       {loadError && browsers === null ? (
         <Notice variant="error" role="alert">
           브라우저 목록을 읽지 못했어요. 화면을 다시 열어 주세요.

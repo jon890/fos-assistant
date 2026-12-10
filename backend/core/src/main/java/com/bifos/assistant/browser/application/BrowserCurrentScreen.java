@@ -70,9 +70,12 @@ public class BrowserCurrentScreen {
             if (live.isEmpty()) {
                 CdpTarget blank = targets.create(cdp, "about:blank");
                 windows.order.add(blank.id());
-                return new BrowserWindowSnapshot(blank, List.of(blank));
+                return new BrowserWindowSnapshot(blank, List.of(blank), false);
             }
-            return new BrowserWindowSnapshot(byId.get(live.getLast()), all.stream().filter(page -> live.contains(page.id())).toList());
+            // 창 순서의 맨 앞이 바탕 화면이다. 그 뒤에 사이트가 띄운 창만 딸린 창이다. 중계가 만든 플러그인 창은 넘긴 화면 자체라 딸린 창으로 보지 않는다
+            String current = live.getLast();
+            return new BrowserWindowSnapshot(byId.get(current), all.stream().filter(page -> live.contains(page.id())).toList(),
+                !current.equals(windows.order.getFirst()) && !windows.plugins.containsKey(current));
         }
     }
 

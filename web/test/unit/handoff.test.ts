@@ -16,7 +16,7 @@ import {
   safeHandoff,
   safeHandoffClose,
   safeHandoffCloseSite,
-  watchHandoffTab,
+  watchHandoffScreen,
   type Handoff,
 } from "../../src/lib/handoff.ts";
 
@@ -64,7 +64,7 @@ test("봇 탐지와 예상 밖 화면 줄도 카드로 읽고 정해 둔 제목�
   );
 });
 
-test("결제 넘기기는 두 금액을 읽고, 탭 확인만 탭 없이 오며 탭 없는 화면으로 간다", () => {
+test("결제 넘기기는 두 금액을 읽고, 탭 번호가 비어 온 줄도 카드로 읽는다", () => {
   const payment = safeHandoff({ ...row, need: "PAYMENT", finalAmountKrw: 23000, expectedTotalKrw: 23000 });
   assert.equal(payment?.finalAmountKrw, 23000);
   assert.equal(payment?.expectedTotalKrw, 23000);
@@ -74,17 +74,11 @@ test("결제 넘기기는 두 금액을 읽고, 탭 확인만 탭 없이 오며 
   assert.equal(HANDOFF_TEXT.TAB_CHECK.title, "「내 브라우저」에 열린 탭을 확인해 주세요");
   const lost = safeHandoff({ ...row, need: "TAB_CHECK", tab: null });
   assert.equal(lost?.tab, null);
-  assert.equal(handoffBrowserHref(lost!), "/browser");
-  assert.equal(safeHandoff({ ...row, need: "LOGIN", tab: null }), null);
-  assert.deepEqual(watchHandoffTab({ phase: "waiting" }, null, [{ id: "A", url: "https://example.com" }]), {
-    state: { phase: "off" },
-    changed: false,
-  });
+  assert.equal(safeHandoff({ ...row, need: "LOGIN", tab: null })?.need, "LOGIN");
 });
 
-test("「내 브라우저 열기」 는 그 탭을 고른 채 내 브라우저 화면으로 간다", () => {
-  const handoff = safeHandoff(row)!;
-  assert.equal(handoffBrowserHref(handoff), "/browser?tab=ABCDEF0123456789");
+test("「내 브라우저 열기」 는 탭을 고르지 않고 내 브라우저의 지금 화면으로 간다", () => {
+  assert.equal(handoffBrowserHref(), "/browser");
 });
 
 test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화면의 글은 이어 가 달라는 말로 끝난다", () => {
@@ -105,45 +99,35 @@ test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화
   }
 });
 
-const TAB = "ABCDEF0123456789";
-const tabs = (url: string) => [
-  { id: "OTHER", url: "https://example.com/other" },
-  { id: TAB, url },
-];
+const view = (url: string, attached = false) => ({ url, attached });
 
-test("첫 탭 목록에 넘긴 탭이 있으면 그 주소를 기준으로 삼고, 없으면 더 묻지 않는다", () => {
-  assert.deepEqual(watchHandoffTab({ phase: "waiting" }, TAB, tabs("https://nid.example/login#top")), {
+test("딸린 창이 아닌 첫 화면의 주소를 기준으로 삼고, 딸린 창이 먼저 오면 기준을 잡지 않고 기다린다", () => {
+  assert.deepEqual(watchHandoffScreen({ phase: "waiting" }, view("https://nid.example/login#top")), {
     state: { phase: "watching", base: "https://nid.example/login" },
     changed: false,
   });
-  assert.deepEqual(watchHandoffTab({ phase: "waiting" }, TAB, [{ id: "OTHER", url: "https://example.com" }]), {
-    state: { phase: "off" },
+  assert.deepEqual(watchHandoffScreen({ phase: "waiting" }, view("https://sso.example/popup", true)), {
+    state: { phase: "waiting" },
     changed: false,
   });
 });
 
-test("넘긴 탭의 주소가 기준과 다르거나 탭이 닫히면 묻고, # 뒤만 다르면 묻지 않는다", () => {
+test("넘긴 화면의 주소가 기준과 다르면 묻고, # 뒤만 다르거나 딸린 창이 뜬 것이면 묻지 않는다", () => {
   const watching = { phase: "watching", base: "https://nid.example/login" } as const;
-  assert.equal(watchHandoffTab(watching, TAB, tabs("https://nid.example/login")).changed, false);
-  assert.equal(watchHandoffTab(watching, TAB, tabs("https://nid.example/login#step2")).changed, false);
-  assert.equal(watchHandoffTab(watching, TAB, tabs("https://shop.example/list")).changed, true);
-  assert.equal(watchHandoffTab(watching, TAB, [{ id: "OTHER", url: "https://nid.example/login" }]).changed, true);
-  assert.deepEqual(watchHandoffTab(watching, TAB, tabs("https://shop.example/list")).state, watching);
+  assert.equal(watchHandoffScreen(watching, view("https://nid.example/login")).changed, false);
+  assert.equal(watchHandoffScreen(watching, view("https://nid.example/login#step2")).changed, false);
+  assert.equal(watchHandoffScreen(watching, view("https://shop.example/list")).changed, true);
+  assert.equal(watchHandoffScreen(watching, view("https://sso.example/popup", true)).changed, false);
+  assert.deepEqual(watchHandoffScreen(watching, view("https://shop.example/list")).state, watching);
 });
 
-test("묻지 않기로 한 상태는 무엇을 받아도 그대로다", () => {
-  assert.deepEqual(watchHandoffTab({ phase: "off" }, TAB, tabs("https://shop.example")), {
-    state: { phase: "off" },
-    changed: false,
-  });
-});
-
-test("「아직이에요」 는 지금 주소를 새 기준으로 삼고, 넘긴 탭이 없으면 더 묻지 않는다", () => {
-  assert.deepEqual(rebaseHandoffWatch(TAB, tabs("https://nid.example/otp#a")), {
+test("「아직이에요」 는 마지막으로 본 화면의 주소를 새 기준으로 삼고, 본 화면이 없으면 다음 화면을 기다린다", () => {
+  assert.deepEqual(rebaseHandoffWatch(view("https://nid.example/otp#a")), {
     phase: "watching",
     base: "https://nid.example/otp",
   });
-  assert.deepEqual(rebaseHandoffWatch(TAB, []), { phase: "off" });
+  assert.deepEqual(rebaseHandoffWatch(null), { phase: "waiting" });
+  assert.deepEqual(rebaseHandoffWatch(view("https://sso.example/popup", true)), { phase: "waiting" });
 });
 
 test("처음 읽은 번호에 없는 넘기기만 새 넘기기로 보고 받은 순서를 지킨다", () => {
@@ -230,13 +214,11 @@ test("닫기 답은 계약 안의 값만 읽고, 처음 닫은 이어 가기만 
 });
 
 
-test("사람이 브라우저를 쓰는 중 넘기기는 탭 없이도 카드로 읽고, 다른 사람 화면은 탭 없이 오면 버린다", () => {
+test("사람이 브라우저를 쓰는 중 넘기기는 탭 없이도 카드로 읽는다", () => {
   const held = safeHandoff({ ...row, need: "HUMAN_BROWSER", tab: null });
   assert.equal(held?.tab, null);
   assert.equal(held?.need, "HUMAN_BROWSER");
-  assert.equal(safeHandoff({ ...row, need: "LOGIN", tab: null }), null);
   assert.equal(HANDOFF_TEXT.HUMAN_BROWSER.done, HUMAN_BROWSER_DONE);
-  assert.equal(handoffBrowserHref(held!), "/browser");
 });
 
 test("화면 조작이 멈춘 카드의 「다 했어요」 는 사람이 마지막 단추를 눌렀다고 알려 다시 누르지 않게 한다", () => {
