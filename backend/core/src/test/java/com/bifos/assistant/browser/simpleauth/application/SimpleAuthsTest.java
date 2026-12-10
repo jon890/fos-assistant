@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -306,6 +307,23 @@ class SimpleAuthsTest {
         assertThat(view().step()).isEqualTo(Step.DONE);
         verify(identities).record(OWNER, SITE, SavedLoginEvent.USED, null);
         verify(identities, never()).save(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장값을 쓴 요청이 끝날 때 사용 기록 저장이 실패해도 잠금을 놓고, 만료면 인증 탭도 닫는다")
+    void releasesEvenWhenEndRecordFails() {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
+            values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
+        doThrow(new IllegalStateException("db")).when(identities).record(any(), any(), any(), any());
+        assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isTrue();
+
+        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.GONE);
+
+        assertThat(view().step()).isEqualTo(Step.EXPIRED);
+        verify(screens).clearAndClose(eq(OWNER), any());
+        assertThat(released.get()).isEqualTo(1);
     }
 
 

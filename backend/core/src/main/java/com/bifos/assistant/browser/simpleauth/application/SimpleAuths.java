@@ -357,10 +357,7 @@ public class SimpleAuths {
         } finally {
             entry.wipe();
             entry.notice = outcome == null ? null : outcome.notice().orElse(null);
-            if (entry.usedSaved) {
-                identities.record(entry.userId, entry.site, SavedLoginEvent.USED, null);
-                Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, WorkLogResult.DONE));
-            }
+            recordEnd(entry, true);
             release(entry.userId, entry.tab, false);
             entry.tab = null;
         }
@@ -373,12 +370,23 @@ public class SimpleAuths {
         entry.step = Step.EXPIRED;
         entry.notice = "expired";
         entry.wipe();
-        if (entry.usedSaved) {
-            identities.record(entry.userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
-            Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, WorkLogResult.FAILED));
-        }
+        recordEnd(entry, false);
         release(entry.userId, entry.tab, true);
         entry.tab = null;
+    }
+
+
+    /** 저장값을 쓴 요청의 끝을 기록한다. 기록이 실패해도 인증 탭 정리와 잠금 놓기가 이어지게 던지지 않는다. */
+    private void recordEnd(Entry entry, boolean done) {
+        if (!entry.usedSaved) {
+            return;
+        }
+        try {
+            identities.record(entry.userId, entry.site, done ? SavedLoginEvent.USED : SavedLoginEvent.FAILED, done ? null : SavedLoginReason.TIMEOUT);
+            Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, done ? WorkLogResult.DONE : WorkLogResult.FAILED));
+        } catch (RuntimeException ex) {
+            log.warn("saved identity end record failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 
