@@ -1,0 +1,45 @@
+package com.bifos.assistant.mcp.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 지식 문서와 작업 지식 쓰기 도구 설명이 본문 형식과 예시를 말하는지 본다. 기억 한 줄 요약에는 적용하지 않는다. */
+class KnowledgeDocumentFormatToolTest {
+
+    @Test
+    @DisplayName("지식 문서와 작업 지식 쓰기 설명은 짧은 Markdown 본문 형식과 예시를 말한다")
+    void writeDescriptionsStateMarkdownShape() {
+        String knowledge = description(new McpKnowledgeTools(null, null, null, null).definitions(), McpKnowledgeTools.WRITE);
+        String taskKnowledge = description(
+            new McpTaskKnowledgeWrites(null, null, null, null, null).definitions(), McpTaskKnowledgeWrites.WRITE);
+
+        assertThat(knowledge)
+            .contains("content 는 Markdown 문서다", "## 일정", "1월 15일에 이사한다", "항목 하나에 정보 하나", "가운뎃점", "번호 목록")
+            .contains("기존 문서를 고칠 때도 이 형식으로 다시 쓴다");
+        assertThat(taskKnowledge)
+            .contains("content 는 Markdown 문서다", "## 신청", "사내 포털에서 신청한다", "항목 하나에 정보 하나", "가운뎃점", "번호 목록")
+            .contains("기존 요령을 고칠 때도 이 형식으로 다시 쓴다");
+    }
+
+
+    @Test
+    @DisplayName("기억 한 줄 요약 설명에는 지식 문서 본문 형식을 넣지 않는다")
+    void rememberSummarySkipsDocumentShape() {
+        assertThat(McpMemoryRemember.MEMORY_REMEMBER_DESCRIPTION)
+            .doesNotContain("항목 하나에 정보 하나", "## 일정", "## 짧은 절");
+    }
+
+
+    private static String description(List<Map<String, Object>> definitions, String name) {
+        return definitions.stream()
+            .filter(tool -> name.equals(tool.get("name")))
+            .map(tool -> (String)tool.get("description"))
+            .findFirst()
+            .orElseThrow();
+    }
+}
