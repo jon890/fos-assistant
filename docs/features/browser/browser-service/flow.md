@@ -37,8 +37,10 @@ flowchart TD
 - 주소는 CDP 중계 포트의 다음다음 포트다. Control Plane 의 고정 주소에서 온 연결만 받고, loopback 은 시작 스크립트의 살아 있음 확인(`GET /health`)만 받는다.
 - 열쇠 파일은 32바이트의 base64 한 줄이다. 서명 열쇠는 `HMAC-SHA256(컨테이너 열쇠, "auth")` 다.
 - 요청 머리는 `x-fos-time`(밀리초), `x-fos-nonce`, `x-fos-caller`, `x-fos-deadline`(받은 때부터의 밀리초), `x-fos-signature` 다. 서명 글은 설계의 "인증" 그대로이고 응답 서명은 `x-fos-signature` 머리로 온다.
-- 동작은 `GET /v1/ready` 와 `POST /v1/startup.trim` 이다. `ready` 는 `service`, `operations`, `chromium` 을 답한다. `startup.trim` 은 빈 화면 하나만 남기고 복원된 탭을 닫은 수(`closed`)를 답한다.
+- 동작은 `GET /v1/ready` 와 `POST /v1/startup.trim` 이다. `ready` 는 `service`, `operations`, `chromium` 과 Playwright 연결이 붙어 있는지(`attached`)를 답한다. 서비스는 뜨자마자 그 연결을 붙이기 시작하고 끊기면 다시 붙인다. `startup.trim` 은 빈 화면 하나만 남기고 복원된 탭을 닫은 수(`closed`)를 답한다.
 - 지금 화면을 다루는 동작은 `screen.tabs`, `screen.read`, `screen.screenshot`, `document.read`, `screen.trim`, `screen.ensure`, `screen.recover`, `screen.temporary.open` 이다. 요청 본문과 응답, 닿지 못했을 때 다시 보내는지는 [설계의 "서비스 내부 계약"](design.md#서비스-내부-계약) 표가 갖는다.
+- 화면을 바꾸는 동작은 `screen.navigate`(주소로 가기), `screen.act`(누르기와 묶음 조작), `screen.stop`(도는 조작 멈추기)이다. 서비스는 받은 대상이 지금 화면에 그대로일 때만 단계를 하고, 한 데까지를 `done` 과 `stopped` 로 답한다. 요청과 응답, 판정 순서는 [설계의 "3단계 바꾸는 동작"](design.md#3단계-바꾸는-동작) 이 갖는다. 대상 줄을 만드는 규칙의 견본은 `targets.json` 이다.
+- 요청의 `blockedSites` 와 `screen.trim` 의 `onlyOverflow` 는 와도 읽지 않는다. 그룹 차단 목록이 없어져 서비스는 내부 주소 거절과 플러그인이 맡는 사이트만 판정한다.
 - 실패는 `{"ok": false, "code": ..., "kind": ...}` 이고 주소, 화면 글, 예외 메시지를 넣지 않는다.
 
 | code | 상태 코드 | 응답 서명 |

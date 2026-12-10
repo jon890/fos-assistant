@@ -129,8 +129,6 @@ export class ScreenService {
         } catch {
           if (signal.aborted) throw new DeadlineExceeded();
           throw new ScreenFailure("page_unreachable");
-        } finally {
-          await selected.session.detach().catch(() => {});
         }
         return { tabId: tab.id, beforeUrl: tab.url, arrivedUrl: selected.page.url() };
       }
@@ -151,8 +149,12 @@ export class ScreenService {
         allowSite(page.url, siteRules);
         if (act && id !== body.tabId) throw new ScreenFailure("page_changed");
         const crashed = () => windows.crashed.has(id);
-        windows.crashed.delete(id);
-        if (await windows.connection.isCrashed(id, signal) || crashed()) throw new ScreenFailure("tab_crashed", { tabId: id });
+        // 이 연결이 붙인 뒤의 렌더러 종료는 연결의 사건이 알린다. 붙이기 전에 죽은 창과 사건이 온 창만 새 연결로 확인한다.
+        // 죽은 창을 사람이 다시 불러와 살렸을 수 있어서 사건만으로 거절하지 않는다
+        if (crashed() || !windows.connection.known(id)) {
+          windows.crashed.delete(id);
+          if (await windows.connection.isCrashed(id, signal) || crashed()) throw new ScreenFailure("tab_crashed", { tabId: id });
+        }
         const selected = await windows.session(id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
         const { session } = selected;
@@ -161,10 +163,10 @@ export class ScreenService {
             const actId = body.actId as string;
             return { tabId: id, ...await runAct(playwrightDriver(selected.page, session, selected.engine), act, siteRules, () => this.taken(actId), remaining) };
           } finally {
-            await session.detach().catch(() => {});
+            if (signal.aborted) await selected.drop();
           }
         }
-        const detach = () => { void session.detach().catch(() => {}); };
+        const detach = () => { void selected.drop(); };
         signal.addEventListener("abort", detach, { once: true });
         try {
           signal.throwIfAborted();
@@ -177,7 +179,6 @@ export class ScreenService {
           throw new ScreenFailure("page_changed");
         } finally {
           signal.removeEventListener("abort", detach);
-          await session.detach().catch(() => {});
         }
       }
       default: return invalid();

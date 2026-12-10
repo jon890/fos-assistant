@@ -1,4 +1,4 @@
-import { chromium, selectors as engines, type Browser, type Page, type ConnectOverCDPTransport } from "playwright-core";
+import { chromium, selectors as engines, type Browser, type CDPSession, type Page, type ConnectOverCDPTransport } from "playwright-core";
 import { selectorEngine } from "./page-read.ts";
 import { ChromiumUnreachable, DeadlineExceeded } from "./operations.ts";
 
@@ -27,8 +27,10 @@ let engineCount = 0;
 /** 붙지 못했을 때 다시 붙어 보기까지 쉬는 시간이다. */
 export const REATTACH_MS = 1000;
 
-type SelectPage = (id: string, signal: AbortSignal) => Promise<Page | null>;
+type SelectPage = ((id: string, signal: AbortSignal) => Promise<Page | null>) & { known(id: string): boolean };
 const selectors = new WeakMap<Browser, SelectPage>();
+// 창의 CDP 세션은 붙어 있는 동안 다시 쓴다. 호출마다 만들고 떼면 왕복이 둘 늘어난다.
+const sessions = new WeakMap<Page, Promise<CDPSession>>();
 
 async function connect(port: number): Promise<Browser> {
   const deadline = AbortSignal.timeout(5000);
@@ -78,7 +80,7 @@ async function connect(port: number): Promise<Browser> {
     engineNames.set(browser, engine);
     const pages = new Map<string, Page>();
     // 화면 동작은 직렬로 실행한다. 이 연결에서 직접 붙인 탭만 page 사건을 낸다.
-    selectors.set(browser, async (id, request) => {
+    selectors.set(browser, Object.assign(async (id: string, request: AbortSignal) => {
       const known = pages.get(id);
       if (known && !known.isClosed()) return known;
       request.throwIfAborted();
@@ -105,7 +107,7 @@ async function connect(port: number): Promise<Browser> {
         browser.off("disconnected", disconnected);
         context.off("page", opened);
       }
-    });
+    }, { known: (id: string) => pages.get(id)?.isClosed() === false }));
     deadline.throwIfAborted();
     return browser;
   } catch (error) {
@@ -155,10 +157,31 @@ export class BrowserConnection {
     }
   }
 
+  /** 이 연결이 이미 붙인 창인가. 붙인 뒤의 렌더러 종료는 연결의 사건으로 안다. */
+  known(id: string): boolean {
+    return this.browser?.isConnected() === true && selectors.get(this.browser)!.known(id);
+  }
+
+  /**
+   * 창과 그 창의 CDP 세션을 준다. 세션은 창에 붙어 있는 동안 다시 쓴다.
+   * 진행 중인 명령을 끊어야 할 때(마감)만 drop 으로 뗀다. 다음 호출이 새 세션을 만든다.
+   */
   async session(id: string, signal: AbortSignal) {
     const browser = await this.get(signal);
     const page = await selectors.get(browser)!(id, signal);
-    return page ? { page, session: await page.context().newCDPSession(page), engine: engineNames.get(browser)! } : null;
+    if (!page) return null;
+    let opening = sessions.get(page);
+    if (!opening) {
+      opening = page.context().newCDPSession(page);
+      sessions.set(page, opening);
+      opening.catch(() => sessions.delete(page));
+    }
+    const session = await opening;
+    const drop = async () => {
+      if (sessions.get(page) === opening) sessions.delete(page);
+      await session.detach().catch(() => {});
+    };
+    return { page, session, engine: engineNames.get(browser)!, drop };
   }
 
   /** 지금 Chromium 에 붙어 있는가. 준비 확인이 답한다. */

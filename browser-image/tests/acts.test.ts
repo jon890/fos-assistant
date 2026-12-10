@@ -237,10 +237,10 @@ function fakeWindows(elements: Element[], calls: string[], hooks: { onClick?: ()
   };
   const page = { locator: () => ({ click: async () => { calls.push("click"); hooks.onClick?.(); }, count: async () => 1 }) };
   return {
-    order: { order: ["A"], ancestors: () => [] }, crashed: new Set<string>(), connection: { isCrashed: async () => false },
+    order: { order: ["A"], ancestors: () => [] }, crashed: new Set<string>(), connection: { isCrashed: async () => false, known: () => true },
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({ currentTabId: "A", tabs: [{ id: "A", url: URL_NOW }] }),
-    session: async () => ({ page, session, engine: "fos1" }),
+    session: async () => ({ page, session, engine: "fos1", drop: async () => {} }),
   } as unknown as BrowserWindows;
 }
 
