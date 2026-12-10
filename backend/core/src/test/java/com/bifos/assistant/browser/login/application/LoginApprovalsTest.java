@@ -134,7 +134,7 @@ class LoginApprovalsTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved);
         LoginJudging judging = judge.judging(elements, cards, clock);
-        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), saved, cards,
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(),
             clock);

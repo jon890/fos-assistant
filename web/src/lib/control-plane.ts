@@ -4,6 +4,7 @@ import { auth, signOut } from "@/auth";
 import { isAccessRevoked, REVOKED_SIGN_OUT_PATH } from "@/lib/access-revoked";
 import {
   CONTROL_PLANE_TIMEOUT_MS,
+  connectionRefused,
   fetchControlPlane,
   SIGN_IN_TIMEOUT_MS,
   warnControlPlane,
@@ -128,8 +129,6 @@ export type ControlPlaneResponse =
  * Control Plane 이 재시작하는 틈의 연결 거절이다. 요청이 서버에 닿지 않은 것이 확실해 시작 전 거절과 같은
  * `SERVICE_UPDATING` 409 로 돌려준다. 화면은 글을 입력창에 되돌린다(무중단 배포 설계 DECISION8). 그 밖의 연결 실패는
  * 서버에 닿았을 수 있어 지금처럼 끊김으로 다룬다.
- *
- * <p>쓰는 요청에만 쓴다. SSE 와 조회(`GET`, `HEAD`)는 5xx 일 때만 다시 붙으므로 지금처럼 끊김으로 둔다.
  */
 const SERVICE_UPDATING = {
   ok: false,
@@ -138,25 +137,24 @@ const SERVICE_UPDATING = {
   message: "업데이트 중이에요. 잠시 뒤 다시 보내 주세요.",
 } as const;
 
-/** fetch 실패의 원인이 연결 거절인가. Node fetch 는 원인을 `cause` 에, 여러 주소를 시도하면 `cause.errors` 에 둔다. */
-export function connectionRefused(error: unknown): boolean {
-  const cause = (error as { cause?: { code?: unknown; errors?: unknown } })
-    ?.cause;
-  if (cause?.code === "ECONNREFUSED") return true;
-  const errors = cause?.errors;
-  return (
-    Array.isArray(errors) &&
-    errors.length > 0 &&
-    errors.every(
-      (item) => (item as { code?: unknown })?.code === "ECONNREFUSED",
-    )
-  );
-}
+/**
+ * 조회(`GET`, `HEAD`)와 SSE 가 재시작하는 틈에 거절당했을 때 돌려주는 결과다.
+ *
+ * <p>화면은 SSE 와 알림 조회를 5xx 일 때만 다시 붙이므로 409 가 아니라 503 으로 돌려준다. 예외를 던지면 Next.js 가
+ * 스택을 에러로 찍어 배포마다 운영 에러가 쌓인다. 거절이 오래 이어지는지는 `fetchControlPlane` 의 로그가 가린다.
+ */
+const SERVICE_UPDATING_READ = {
+  ok: false,
+  status: 503,
+  code: "SERVICE_UPDATING",
+  message: "업데이트 중이에요. 잠시 뒤 다시 시도해 주세요.",
+} as const;
 
-/** 쓰는 요청이 연결 거절로 실패했는가. 조회와 SSE 는 업데이트 중 결과로 바꾸지 않는다. */
-function refusedWrite(method: string, error: unknown): boolean {
+/** 연결 거절이면 요청 종류에 맞는 업데이트 중 결과를, 아니면 null 을 돌려준다. */
+function refusedResult(method: string, error: unknown) {
+  if (!connectionRefused(error)) return null;
   const read = ["GET", "HEAD"].includes(method.toUpperCase());
-  return !read && connectionRefused(error);
+  return read ? SERVICE_UPDATING_READ : SERVICE_UPDATING;
 }
 
 type Authorized =
@@ -245,7 +243,7 @@ export async function requestControlPlane(
   if (!authorized.ok) return authorized;
 
   // 연결 실패와 시간 초과는 `fetchControlPlane` 이 로그를 남기고 그대로 던진다. 부르는 라우트가 502 로 바꾼다.
-  // 쓰는 요청의 연결 거절만 업데이트 중 결과로 돌려준다.
+  // 연결 거절만 업데이트 중 결과로 돌려준다.
   let response: Response;
   try {
     response = await fetchControlPlane(
@@ -272,7 +270,8 @@ export async function requestControlPlane(
       },
     );
   } catch (error) {
-    if (refusedWrite(init.method ?? "GET", error)) return SERVICE_UPDATING;
+    const refused = refusedResult(init.method ?? "GET", error);
+    if (refused) return refused;
     throw error;
   }
   await endRevokedSession(response);
@@ -325,7 +324,8 @@ export async function forwardControlPlane(
         : { mode: "headers", ms: CONTROL_PLANE_TIMEOUT_MS },
     });
   } catch (error) {
-    if (refusedWrite(init.method, error)) return SERVICE_UPDATING;
+    const refused = refusedResult(init.method, error);
+    if (refused) return refused;
     return {
       ok: false,
       status: 502,

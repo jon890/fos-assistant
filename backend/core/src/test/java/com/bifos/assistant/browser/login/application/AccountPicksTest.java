@@ -48,7 +48,7 @@ class AccountPicksTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
     private final LoginElements elements = mock(LoginElements.class);
-    private final AccountPicks picks = new AccountPicks(JudgeDoubles.userMacs(), saved, workLogs, elements, JudgeDoubles.openSites());
+    private final AccountPicks picks = new AccountPicks(JudgeDoubles.userMacs(), saved, workLogs, elements);
     private LoginEntry entry;
 
 

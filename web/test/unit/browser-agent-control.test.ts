@@ -1,4 +1,4 @@
-import { setAdminAgentControl, setAdminBlockedSites } from "../../packages/admin/src/lib/browser-api.ts";
+import { setAdminAgentControl } from "../../packages/admin/src/lib/browser-api.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -51,21 +51,4 @@ test("스위치 요청은 서버 라우트에 PUT 으로 enabled 만 보낸다",
       ["/api/admin/browsers/agent-control", "PUT", '{"enabled":false}'],
     ],
   );
-});
-
-test("막는 사이트 요청은 서버 라우트에 PUT 으로 sites 만 보낸다", async () => {
-  const calls: { url: string; init?: RequestInit }[] = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    calls.push({ url, init });
-    return new Response("{}", { status: 200 });
-  }) as typeof fetch;
-  try {
-    await setAdminBlockedSites(["games.example"]);
-  } finally {
-    globalThis.fetch = original;
-  }
-  assert.equal(calls[0]?.url, "/api/admin/browsers/blocked-sites");
-  assert.equal(calls[0]?.init?.method, "PUT");
-  assert.equal(calls[0]?.init?.body, JSON.stringify({ sites: ["games.example"] }));
 });

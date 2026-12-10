@@ -2,7 +2,6 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
@@ -11,7 +10,7 @@ import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -37,7 +36,7 @@ import tools.jackson.databind.JsonNode;
  * 로그인 카드의 값을 사이트 로그인 칸에 넣는 운전기다(docs/features/browser/in-chat-login/design.md 의 「PR1 로그인 탭과 잠금」, 「PR1 카드 API」).
  *
  * <p>값은 멈춘 탭이 아니라 로그인 잠금 아래 Control Plane 이 새로 연 로그인 탭에만 넣는다(설계 DECISION5). 넣기 직전에 판정 식을 다시 돌려
- * {@code https} 최상위이고 로그인 호스트 그대로이며 로그인을 막는 사이트가 아닌지 본다(스펙 REQ8). 값은 바이트로 받고 CDP 글자 넣기의 인자를
+ * {@code https} 최상위이고 로그인 호스트 그대로이며 공개 웹 주소인지 본다(스펙 REQ8). 값은 바이트로 받고 CDP 글자 넣기의 인자를
  * 만들 때만 글로 바꾼다. 예외 메시지와 로그에 값, 주소, 화면 글을 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
@@ -51,7 +50,6 @@ public class BrowserLoginDriver {
     private final CdpTargets targets;
     private final CdpConnector connector;
     private final BrowserLoginHold loginHold;
-    private final BrowserSiteBlocks sites;
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
     /** 기다리는 시간이다. 테스트가 줄인다. */
@@ -82,7 +80,7 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 로그인 잠금 아래 멈춘 탭의 HTTPS 공개 주소를 새 탭으로 연다. 막힌 사이트면 빈 값이다. */
+    /** 로그인 잠금 아래 멈춘 탭의 HTTPS 공개 주소를 새 탭으로 연다. 공개 웹 주소가 아니면 빈 값이다. */
     public Optional<LoginTab> open(Long userId, String stuckTab) {
         RunningBrowser browser = tabs.running(userId).orElse(null);
         if (browser == null) {
@@ -90,11 +88,11 @@ public class BrowserLoginDriver {
         }
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
             Optional<String> url = targets.list(browser.cdp()).stream().filter(page -> page.id().equals(stuckTab)).map(CdpTarget::url).findFirst()
-                .filter(each -> https(each) && !sites.loginForUser(userId).test(each));
+                .filter(each -> https(each) && !BrowserTabControl.nonPublicAddress(each));
             if (url.isEmpty()) {
                 return Optional.empty();
             }
-            String sourceHost = BlockedSites.host(url.get());
+            String sourceHost = WebHosts.host(url.get());
             AtomicReference<String> loginHost = new AtomicReference<>();
             BrowserUsageHandle hold = loginHold.hold(userId, browser.browser().id(),
                 site -> loginHost.get() == null || LoginSites.cookieDomain(site, loginHost.get()) || LoginSites.cookieDomain(site, sourceHost));
@@ -167,7 +165,7 @@ public class BrowserLoginDriver {
             LoginForm.Progress progress = progress(userId, host, before.submitted(), before.submittedOrigin(), before.filled());
             LoginStep step = form.step(progress);
             List<String> fields = form.cardFields(step);
-            if (fields.isEmpty() || !Set.copyOf(fields).equals(values.fields()) || !form.https() || !inSite || sites.loginForUser(userId).test(form.url())
+            if (fields.isEmpty() || !Set.copyOf(fields).equals(values.fields()) || !form.https() || !inSite || BrowserTabControl.nonPublicAddress(form.url())
                 || form.count("password") > 1) {
                 return new Judged(step, form, progress);
             }
@@ -209,7 +207,7 @@ public class BrowserLoginDriver {
         if (tab.stuckTab() == null || tab.startUrl() == null) {
             return true;
         }
-        return onTab(userId, tab.stuckTab(), connection -> BrowserLoginWork.resume(this, connection, tab, sites.forUser(userId)))
+        return onTab(userId, tab.stuckTab(), connection -> BrowserLoginWork.resume(this, connection, tab, BrowserTabControl::nonPublicAddress))
             .orElse(false);
     }
 
@@ -221,9 +219,9 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 그 사용자의 판정에 쓸 진행이다. 로그인 호스트가 로그인을 막는 사이트인지 함께 정한다. */
+    /** 그 사용자의 판정에 쓸 진행이다. 로그인 호스트가 공개 웹 주소가 아닌지 함께 정한다. */
     public LoginForm.Progress progress(Long userId, String loginHost, Optional<LoginStep> submitted, double origin, Set<String> filled) {
-        return new LoginForm.Progress(loginHost, submitted, origin, Set.copyOf(filled), sites.loginForUser(userId).test("https://" + loginHost + "/"));
+        return new LoginForm.Progress(loginHost, submitted, origin, Set.copyOf(filled), BrowserTabControl.nonPublicAddress("https://" + loginHost + "/"));
     }
 
 

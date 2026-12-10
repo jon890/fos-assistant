@@ -398,8 +398,6 @@ public enum ErrorCode {
     BROWSER_APPROVAL_RUNNING(HttpStatus.CONFLICT),
     /** 관리자가 그룹 전체의 에이전트 브라우저 조작을 꺼 두어 사용자가 켜지 못한다(docs/features/browser/agent-browser/design.md). */
     BROWSER_AGENT_CONTROL_OFF(HttpStatus.CONFLICT),
-    /** 관리자가 더하려는 막는 사이트가 호스트 이름이 아니거나 상한을 넘는다. 아무것도 바꾸지 않았다. */
-    BROWSER_BLOCKED_SITE_INVALID(HttpStatus.BAD_REQUEST),
     /** 요청자에게 그 사이트의 저장한 로그인 줄이 없다. 남의 줄도 같은 응답이다(docs/features/browser/in-chat-login/design.md 의 「PR2 목록 API」). */
     SAVED_LOGIN_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 실행 공간 루트가 설정되지 않았거나 디렉터리가 아니다. 상태 조회 말고 모든 파일 공간 경로가 이 코드다. */

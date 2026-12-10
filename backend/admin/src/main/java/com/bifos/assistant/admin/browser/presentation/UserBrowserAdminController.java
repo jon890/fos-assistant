@@ -1,10 +1,7 @@
 package com.bifos.assistant.admin.browser.presentation;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
-import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminDtos.AdminBlockedSitesRequest;
-import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminDtos.AdminBlockedSitesView;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminDtos.AdminAgentControlRequest;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminDtos.AdminAgentControlView;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminDtos.AdminBrowserView;
@@ -12,7 +9,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -37,7 +33,6 @@ public class UserBrowserAdminController {
     private final UserDisplayNameService userNames;
     private final CurrentUserProvider currentUser;
     private final BrowserAgentControl agentControl;
-    private final BrowserSiteBlocks siteBlocks;
 
 
     @GetMapping
@@ -79,23 +74,5 @@ public class UserBrowserAdminController {
         CurrentUser admin = currentUser.requireAdmin();
         agentControl.setAdmin(admin.groupId(), AdminAgentControlRequest.required(body));
         return new AdminAgentControlView(agentControl.adminAllowed(admin.groupId()));
-    }
-
-
-    /** 그룹이 막는 사이트 목록이다. */
-    @GetMapping("/blocked-sites")
-    public AdminBlockedSitesView blockedSites() {
-        CurrentUser admin = currentUser.requireAdmin();
-        Optional<List<String>> sites = siteBlocks.sites(admin.groupId());
-        return new AdminBlockedSitesView(List.of(), sites.orElse(List.of()), sites.isPresent());
-    }
-
-
-    /** 그룹이 더한 막는 사이트를 통째로 바꾼다. 맞지 않는 항목이 있으면 아무것도 바꾸지 않는다. */
-    @PutMapping("/blocked-sites")
-    public AdminBlockedSitesView setBlockedSites(@RequestBody(required = false) AdminBlockedSitesRequest body) {
-        CurrentUser admin = currentUser.requireAdmin();
-        return new AdminBlockedSitesView(List.of(), siteBlocks.replace(admin.groupId(), AdminBlockedSitesRequest.required(body)),
-            true);
     }
 }

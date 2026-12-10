@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.domain;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.shared.util.Sha256;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Comparator;
@@ -151,7 +151,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
         /** 그 화면의 호스트다. 소문자이고 끝의 점은 뗀다. */
         public String host() {
-            return BlockedSites.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+            return WebHosts.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
         }
 
 
@@ -194,7 +194,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     /** 최상위 호스트다. 소문자이고 끝의 점은 뗀다. */
     public String host() {
-        return BlockedSites.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+        return WebHosts.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
     }
 
 

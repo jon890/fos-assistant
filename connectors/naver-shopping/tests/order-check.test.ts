@@ -2,7 +2,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { EXPRESSIONS, ORDER_HISTORY_STATE } from "../src/expressions.ts";
-import { checkOrder, type OrderCheckDeps } from "../src/order-check.ts";
+import {
+  checkOrder,
+  confirmPaidOrder,
+  type OrderCheckDeps,
+} from "../src/order-check.ts";
+import { preparePurchase } from "../src/purchase-payment.ts";
 import { parsePaymentContext } from "../src/parse-orders.ts";
 import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
@@ -356,4 +361,79 @@ test("확인되지 않으면 진단 줄에 결과 낱말과 까닭 낱말(produc
     expect(line).not.toContain("3300");
     expect(line).not.toContain(PRODUCT_NO);
   }
+});
+
+/** Control Plane 이 인증 뒤 확인에 넘기는 값. 결제 권한을 쓴 시각, 승인한 상품 번호와 청구액이다. */
+function paidQuery(extra: Record<string, unknown> = {}) {
+  return {
+    document: "DOC1",
+    checkoutRef: "DRAFT1",
+    product: PRODUCT_NO,
+    chargeKrw: 3300,
+    sinceMs: HANDED_OFF,
+    ...extra,
+  };
+}
+
+test("인증 뒤 확인은 결제 권한을 쓴 뒤의 같은 상품, 같은 금액 주문이 있을 때만 확인이고 주문번호 대신 만든 참조를 준다", async () => {
+  const { opened, deps } = history(nextData([item()]));
+  const result = await confirmPaidOrder(ENV, paidQuery(), deps);
+  expect(result).toMatchObject({
+    status: "CONFIRMED",
+    document: "DOC1",
+    checkoutRef: "DRAFT1",
+  });
+  if (result.status !== "CONFIRMED") throw new Error("unreachable");
+  expect(result.orderRef).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify(result)).not.toContain(SCREEN_TEXT[4]);
+  expect(opened).toEqual([
+    { url: ORDER_HISTORY_URL, expression: ORDER_HISTORY_STATE },
+  ]);
+});
+
+test.each([
+  ["금액이 다르면", [item()], { chargeKrw: 3000 }],
+  [
+    "다른 상품뿐이면",
+    [
+      item({
+        product: { ...item().product, no: "999" },
+        productDetailUrl: "https://smartstore.naver.com/main/products/999",
+      }),
+    ],
+    {},
+  ],
+  ["결제 권한을 쓰기 전 주문뿐이면", [item({ date: HANDED_OFF - 1 })], {}],
+  ["결제 내역이 비었으면", [], {}],
+  [
+    "취소된 주문이면",
+    [item({ status: { name: "CANCELED", text: "취소", color: "gray" } })],
+    {},
+  ],
+  ["상태를 읽지 못하면", [item({ status: null })], {}],
+])("인증 뒤 확인은 %s 결과 모름이다", async (_name, items, extra) => {
+  const { deps } = history(nextData(items));
+  expect(await confirmPaidOrder(ENV, paidQuery(extra), deps)).toEqual({
+    status: "UNKNOWN",
+  });
+});
+
+test("인증 뒤 확인에서 결제 내역 칸을 읽지 못하면 화면을 남기지 않고 결과 모름이다", async () => {
+  stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+  const { deps } = history(nextData([{ serviceType: "ORDER" }]));
+  expect(await confirmPaidOrder(ENV, paidQuery(), deps)).toEqual({
+    status: "UNKNOWN",
+  });
+});
+
+test("준비 도구의 CONFIRM 단계는 주문서 탭 없이 결제 내역으로 확인하고, 상품과 금액, 시각이 없으면 받지 않는다", async () => {
+  const { deps } = history(nextData([item()]));
+  const request = { v: 1, stage: "CONFIRM", tab: "TAB2", ...paidQuery() };
+  expect(await preparePurchase(ENV, request, undefined, deps)).toMatchObject({
+    status: "CONFIRMED",
+  });
+  const { sinceMs: _since, ...withoutTime } = request;
+  await expect(
+    preparePurchase(ENV, withoutTime, undefined, deps),
+  ).rejects.toThrow();
 });

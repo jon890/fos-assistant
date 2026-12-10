@@ -43,7 +43,7 @@ public class BrowserHtmlRead {
         }
         try {
             URI page = publicPage(url);
-            if (!tabs.readable(userId).test(page.toString())) {
+            if (BrowserTabControl.nonPublicAddress(page.toString())) {
                 return BrowserHtmlResponse.blocked();
             }
             return readInTab(running.get(), page);
