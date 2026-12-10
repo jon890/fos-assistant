@@ -36,6 +36,7 @@ import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -200,6 +201,24 @@ class McpBrowserPageReadTest {
             assertThat(text(result)).contains("no_page_open", ToolFailureText.NEXT_PREFIX + "browser_page_open").doesNotContain("non_public_address",
                 ToolFailureText.ASK_USER);
         }
+    }
+
+
+    @Test
+    @DisplayName("빈 화면에서는 사진과 묶음 조작, 누르기도 non_public_address 가 아니라 no_page_open 으로 주소를 열라고 안내한다")
+    void guidesToOpenOnBlankScreenForEveryScreenTool() {
+        screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
+        shotOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "about:blank")));
+
+        List<Map<String, Object>> results = List.of(tools.screenshot(caller),
+            tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false), tools.click(caller, "e1"));
+
+        assertThat(results).allSatisfy(result -> {
+            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(text(result)).contains("no_page_open", ToolFailureText.NEXT_PREFIX + "browser_page_open").doesNotContain("non_public_address",
+                ToolFailureText.ASK_USER);
+        });
     }
 
 
