@@ -4,6 +4,7 @@ FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a4203
 ARG SOURCE_COMMIT
 WORKDIR /src
 # 소스보다 의존성 층을 먼저 두어 lockfile이 같으면 설치를 재사용한다.
+COPY connectors/github/package.json connectors/github/bun.lock connectors/github/
 COPY connectors/gmail/package.json connectors/gmail/bun.lock connectors/gmail/
 COPY connectors/naver-blog/package.json connectors/naver-blog/bun.lock connectors/naver-blog/
 COPY connectors/naver-shopping/package.json connectors/naver-shopping/bun.lock connectors/naver-shopping/
