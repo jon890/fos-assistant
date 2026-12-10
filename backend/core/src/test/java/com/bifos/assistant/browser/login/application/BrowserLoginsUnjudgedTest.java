@@ -272,6 +272,28 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
+    @DisplayName("사이트가 아이디를 기억해 비밀번호 칸만 보이면 첫 제출에 값을 넣지 않고, 카드로 비밀번호만 제출해 마쳐도 기본 칸 카드로 받은 아이디와 함께 저장한다")
+    void passwordOnlyScreenSavesHeldUsername() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        loginTabShows("로그인");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"submit\": 3}");
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "password"), LoginForm.Progress.FRESH));
+
+        LoginCardState first = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+
+        assertThat(filled).isEmpty();
+        assertThat(first.fields()).containsExactly("password");
+        Map<String, byte[]> typed = new HashMap<>();
+        typed.put("password", "typed-pw".getBytes(StandardCharsets.UTF_8));
+        LoginCardState done = logins.submit(OWNER, key, STUCK, new LoginValues(typed), ORIGIN);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/typed-pw");
+    }
+
+
+    @Test
     @DisplayName("판단이 실패하면 값을 넣지 않고 큰 화면 단추의 UNKNOWN 이다")
     void judgeFailureIsUnknown() {
         UUID key = UUID.randomUUID();

@@ -274,7 +274,7 @@ final class LoginEntry {
      * 먼저다.
      */
     void useHeld() {
-        if (heldUsername != null && username == null) {
+        if (heldUsername != null && (username == null || username.length == 0)) {
             username = heldUsername.clone();
         }
         if (heldPassword != null && password == null) {

@@ -192,6 +192,10 @@ public class LoginCards {
                 boolean typed = entry.submits > 0 || entry.username != null;
                 savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
             }
+            if (entry.provider == null) {
+                // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
+                entry.useHeld();
+            }
             if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
                 return SaveOutcome.SKIPPED;
             }
