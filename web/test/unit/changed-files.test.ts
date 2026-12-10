@@ -52,7 +52,7 @@ test("공통 조상 뒤에 바뀐 web 파일과 새 web 파일만 낸다", () =>
   git("checkout", "-q", "-b", "feature");
   write("web/src/base.ts", "export const base = 2;\n");
   write("web/src/[code]/route.ts", "export const route = 1;\n");
-  write("web/notes.txt", "Prettier 가 다루지 않는 확장자\n");
+  write("web/notes.txt", "oxfmt 가 다루지 않는 확장자\n");
   write("api/outside.ts", "export const outside = 1;\n");
   git("rm", "-q", "web/src/gone.md");
   commitAll("feature");

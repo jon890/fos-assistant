@@ -1,14 +1,21 @@
-// web 에 설치한 Prettier 로 변경된 커넥터 TypeScript 를 검사하거나 고친다.
+// web 에 설치한 oxfmt 로 변경된 커넥터 TypeScript 를 검사하거나 고친다.
 // 생성 계약 구간은 generator --check 가 검사하고 여기서는 수작업 구간만 포맷한다.
+// 포맷 설정은 저장소 root 의 .oxfmtrc.json 을 쓴다. oxfmt 의 format 함수는 설정 파일을 찾지 않아 직접 읽어 넘긴다.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const require = createRequire(new URL("../../web/package.json", import.meta.url));
-const prettier = require("prettier");
+const { format } = await import(
+  new URL("../../web/node_modules/oxfmt/dist/index.js", import.meta.url).href
+);
+const {
+  $schema: _schema,
+  ignorePatterns: _ignored,
+  ...formatOptions
+} = JSON.parse(readFileSync(resolve(root, ".oxfmtrc.json"), "utf8"));
 const mode = process.argv[2];
 if (mode !== "check" && mode !== "fix") {
   console.error("사용법: node scripts/checks/format-connectors.mjs <check|fix>");
@@ -51,7 +58,7 @@ let failed = false;
 for (const file of files) {
   const absolute = resolve(root, file);
   const before = await readFile(absolute, "utf8");
-  // 생성 구간은 보존하고 나머지 문법과 공백은 일반 Prettier 규칙으로 검사한다.
+  // 생성 구간은 보존하고 나머지 문법과 공백은 일반 포맷 규칙으로 검사한다.
   const marker = "// CONTRACT-GENERATED:PLACEHOLDER";
   let generated;
   if (file === "connectors/tossinvest/src/api-contract-generated.ts") {
@@ -65,11 +72,13 @@ for (const file of files) {
     }
   }
   const source = generated ? before.replace(generated, () => marker) : before;
-  const options = await prettier.resolveConfig(absolute);
-  const formatted = await prettier.format(source, {
-    ...options,
-    filepath: absolute,
-  });
+  const result = await format(absolute, source, formatOptions);
+  if (result.errors.length > 0) {
+    console.error(`포맷 실패: ${file}\n${result.errors.map((error) => error.message).join("\n")}`);
+    failed = true;
+    continue;
+  }
+  const formatted = result.code;
   const after = generated
     ? formatted.replace(marker, () => generated)
     : formatted;

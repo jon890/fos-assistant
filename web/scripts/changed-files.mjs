@@ -1,11 +1,12 @@
-// `origin/main` 과의 공통 조상 뒤에 바뀐 web 파일 가운데 Prettier 가 다루는 것을 한 줄에 하나씩 낸다.
+// `origin/main` 과의 공통 조상 뒤에 바뀐 web 파일 가운데 oxfmt 가 다루는 것을 한 줄에 하나씩 낸다.
 // web/ 에서 실행하고, 경로는 web/ 기준이다. `format:check` 와 `format:changed` 가 이 목록을 함께 쓴다.
 // CI 의 unit job 은 의존을 설치하지 않으므로 Node 내장 모듈만 쓴다.
 import { execFileSync } from "node:child_process";
 import { extname } from "node:path";
 
-// 마크다운은 뺀다. Prettier 는 표의 열을 공백으로 맞추는데, 이 저장소의 문서 표는 맞추지 않고 쓴다.
-const PRETTIER_EXTENSIONS = new Set([
+// 마크다운은 뺀다. oxfmt 는 표의 열을 공백으로 맞추는데, 이 저장소의 문서 표는 맞추지 않고 쓴다.
+// 무시할 파일은 저장소 root 의 .oxfmtrc.json 이 정한다.
+const FORMAT_EXTENSIONS = new Set([
   ".js",
   ".jsx",
   ".mjs",
@@ -54,7 +55,7 @@ const changed = git(
 const untracked = git("ls-files", "--others", "--exclude-standard", "--", ".");
 
 const files = [...new Set(`${changed}${untracked}`.split("\n").filter(Boolean))]
-  .filter((file) => PRETTIER_EXTENSIONS.has(extname(file)))
+  .filter((file) => FORMAT_EXTENSIONS.has(extname(file)))
   .sort();
 
 if (files.length > 0) {
