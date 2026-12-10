@@ -152,8 +152,8 @@ class McpArtifactWriteToolTest {
             .asString())
                 .isEqualTo("ctx/index.html");
         assertThat(store.resolveInside(conversation.id(), "ctx/index.html")).isPresent();
-        assertThat(unknownKey.path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(store.resolveInside(conversation.id(), "ctx/other.html")).isEmpty();
+        assertThat(unknownKey.path("result").path("isError").asBoolean()).isFalse();
+        assertThat(store.resolveInside(conversation.id(), "ctx/other.html")).isPresent();
     }
 
 
@@ -283,24 +283,20 @@ class McpArtifactWriteToolTest {
                     .path("code")
                     .asInt())
                         .isEqualTo(-32602);
-        assertThat(body(raw(
+        JsonNode both = body(raw(
             dadToken,
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
                 + own.publicId()
-                + "\",\"path\":\"a.html\",\"content\":\"x\",\"source_url\":\"https://example.com/x.png\"}}}"))
-                    .path("error")
-                    .path("code")
-                    .asInt())
-                        .isEqualTo(-32602);
-        assertThat(body(raw(
+                + "\",\"path\":\"a.html\",\"content\":\"x\",\"source_url\":\"https://example.com/x.png\"}}}"));
+        assertThat(both.path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(both.path("error").path("data").asString()).contains("content", "source_url", "함께");
+        JsonNode extra = body(raw(
             dadToken,
             "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
                 + own.publicId()
-                + "\",\"path\":\"a.html\",\"content\":\"x\",\"base64\":\"x\"}}}"))
-                    .path("error")
-                    .path("code")
-                    .asInt())
-                        .isEqualTo(-32602);
+                + "\",\"path\":\"a.html\",\"content\":\"x\",\"base64\":\"x\"}}}"));
+        assertThat(extra.path("result").path("isError").asBoolean()).isFalse();
+        assertThat(store.resolveInside(own.id(), "a.html")).isPresent();
         assertThat(body(raw(
             dadToken,
             "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
@@ -524,9 +520,11 @@ class McpArtifactWriteToolTest {
         JsonNode artifact = tools.path("result").path("tools").get(1);
 
         assertThat(artifact.path("description").asString()).contains("5MB를 넘을 수 없다");
+        assertThat(artifact.path("description").asString()).contains("비우면 지금 대화");
         assertThat(artifact.path("description").asString())
             .contains("html", "css", "png", "jpg", "jpeg", "gif", "webp");
         assertThat(artifact.path("inputSchema").has("additionalProperties")).isFalse();
+        assertThat(artifact.path("inputSchema").path("required").toString()).contains("path").doesNotContain("conversation_id");
         assertThat(artifact.path("inputSchema").path("oneOf")).hasSize(2);
     }
 
@@ -546,6 +544,149 @@ class McpArtifactWriteToolTest {
         assertThat(result.path("result").path("isError").asBoolean()).isTrue();
         assertThat(result.path("result").path("content").get(0).path("text").asString())
             .doesNotContain("not-allowed", "private=value", "image.png");
+    }
+
+
+    @Test
+    @DisplayName("빈 conversation_id 로 html content 를 주면 지금 대화에 붙는다")
+    void attachesHtmlToCurrentConversationWhenConversationIdIsEmpty() throws Exception {
+        Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "", null, Instant.now()));
+        jdbc.update("UPDATE agent_execution SET conversation_id = ? WHERE id = ?", conversation.id(), dadRun.id());
+
+        JsonNode empty = body(raw(
+            dadToken,
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\"\",\"path\":\"empty.html\",\"content\":\"<p>빈</p>\"}}}"));
+        JsonNode omitted = body(raw(
+            dadToken,
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"path\":\"omitted.html\",\"content\":\"<p>생략</p>\"}}}"));
+        JsonNode blank = body(raw(
+            dadToken,
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\"   \",\"path\":\"blank.html\",\"content\":\"<p>공백</p>\"}}}"));
+
+        assertThat(empty.path("result").path("isError").asBoolean()).isFalse();
+        assertThat(omitted.path("result").path("isError").asBoolean()).isFalse();
+        assertThat(blank.path("result").path("isError").asBoolean()).isFalse();
+        assertThat(Files.readString(store.resolveInside(conversation.id(), "empty.html").orElseThrow()))
+            .isEqualTo("<p>빈</p>");
+        assertThat(Files.readString(store.resolveInside(conversation.id(), "omitted.html").orElseThrow()))
+            .isEqualTo("<p>생략</p>");
+        assertThat(Files.readString(store.resolveInside(conversation.id(), "blank.html").orElseThrow()))
+            .isEqualTo("<p>공백</p>");
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 대화 번호는 거절된다")
+    void rejectsAnotherUsersConversationId() throws Exception {
+        AppUser kid = users.save(AppUser.of("mcp-artifact-other-user@example.com", "아이", 1L, UserRole.MEMBER));
+        Conversation other = conversations.save(Conversation.startedBy(kid.id(), "", null, Instant.now()));
+        String path = "other-" + UUID.randomUUID() + ".html";
+
+        JsonNode refused = body(call(dadToken, other.publicId().toString(), path, "<p>x</p>"));
+
+        assertThat(refused.path("result").path("isError").asBoolean()).isTrue();
+        assertThat(store.resolveInside(other.id(), path)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("file: source_url 은 content 로 넣으라는 이유로 거절된다")
+    void rejectsFileSourceUrlAndTellsCallerToPutContent() throws Exception {
+        Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "", null, Instant.now()));
+
+        JsonNode rejected = body(raw(
+            dadToken,
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
+                + conversation.publicId()
+                + "\",\"path\":\"report.html\",\"source_url\":\"file:///workspace/report.html\"}}}"));
+
+        assertThat(rejected.path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(rejected.path("error").path("data").asString()).contains("content", "본문");
+        assertThat(rejected.toString()).doesNotContain("workspace", "report.html");
+        assertThat(store.resolveInside(conversation.id(), "report.html")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("content 와 source_url 이 둘 다 없으면 그 이유로 거절된다")
+    void rejectsWhenContentAndSourceUrlAreBothMissing() throws Exception {
+        Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "", null, Instant.now()));
+
+        JsonNode rejected = body(raw(
+            dadToken,
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
+                + conversation.publicId() + "\",\"path\":\"a.html\"}}}"));
+
+        assertThat(rejected.path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(rejected.path("error").path("data").asString()).contains("content", "source_url", "없다");
+        assertThat(store.resolveInside(conversation.id(), "a.html")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("source_url 로 이미지가 아닌 파일은 그 이유로 거절된다")
+    void rejectsNonImageSourceUrl() throws Exception {
+        Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "", null, Instant.now()));
+
+        JsonNode rejected = body(raw(
+            dadToken,
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
+                + conversation.publicId()
+                + "\",\"path\":\"draft.svg\",\"source_url\":\"https://images.example.com/a.svg\"}}}"));
+
+        assertThat(rejected.path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(rejected.path("error").path("data").asString()).contains("png", "content");
+        assertThat(rejected.toString()).doesNotContain("images.example.com");
+        assertThat(store.resolveInside(conversation.id(), "draft.svg")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("쓰기 도구를 허용한 먼저 살펴보기에서 빈 conversation_id 는 점검 대화에 쓴다")
+    void writesToCheckConversationWhenConversationIdIsEmpty() throws Exception {
+        Conversation conversation = conversations.save(
+            Conversation.startedForCheckRun(dad.id(), "먼저 살펴보기 빈 번호", null, Instant.now()));
+        Conversation other = conversations.save(Conversation.startedBy(dad.id(), "", null, Instant.now()));
+        jdbc.update("UPDATE agent_execution SET conversation_id = ? WHERE id = ?", other.id(), dadRun.id());
+        ProactiveCheck mismatch = ProactiveCheck.started(
+            dad.id(), 1L, conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
+        mismatch.attachRoot(dadRun.id(), dadRoot);
+        ProactiveCheck savedMismatch = checks.save(mismatch);
+        String mismatchPath = "check-empty-" + UUID.randomUUID() + ".html";
+        try {
+            JsonNode refused = body(raw(
+                dadToken,
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\"\",\"path\":\""
+                    + mismatchPath + "\",\"content\":\"<p>다른 대화</p>\"}}}"));
+
+            assertThat(refused.path("result").path("isError").asBoolean())
+                .as("origin 대화가 점검 대화가 아니면: %s", refused)
+                .isTrue();
+            assertThat(store.resolveInside(conversation.id(), mismatchPath)).isEmpty();
+        } finally {
+            checks.delete(savedMismatch);
+        }
+
+        jdbc.update("UPDATE agent_execution SET conversation_id = ? WHERE id = ?", conversation.id(), dadRun.id());
+        ProactiveCheck check = ProactiveCheck.started(
+            dad.id(), 1L, conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
+        check.attachRoot(dadRun.id(), dadRoot);
+        ProactiveCheck saved = checks.save(check);
+        String path = "check-empty-" + UUID.randomUUID() + ".html";
+        try {
+            JsonNode written = body(raw(
+                dadToken,
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\"\",\"path\":\""
+                    + path + "\",\"content\":\"<p>점검</p>\"}}}"));
+
+            assertThat(written.path("result").path("isError").asBoolean())
+                .as("점검 대화에 쓴 결과: %s", written)
+                .isFalse();
+            assertThat(Files.readString(store.resolveInside(conversation.id(), path).orElseThrow()))
+                .isEqualTo("<p>점검</p>");
+        } finally {
+            checks.delete(saved);
+        }
     }
 
 

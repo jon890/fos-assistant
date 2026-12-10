@@ -6,6 +6,7 @@
 - **areas**: `security`, `data`
 - **현재 규칙의 원본**: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md) 의 REQ12, REQ13, REQ14 와 DECISION25, DECISION26, DECISION27, DECISION30, [설계](../features/agent/open-agent-tools/design.md) 의 "PR5 작업 기록" 과 DECISION1 부터 DECISION4 까지와 DECISION7. 구현한 뒤에는 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 `work_log`
 - [ADR-038](ADR-038-도구의-명령-원문은-관리자에게만-보내고-사용자에게는-사람-말로-보인다.md) 에 작업 기록 화면에서 주인에게 원문을 보이는 예외를 두고, [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) 의 사용 기록 90일 보관과 [ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md) 의 값 내주기 기록을 개정한다. PR5a 가 테이블과 쓰기, 플러그인 쓰기와 보내기, 화면 조작 쓰기 단계, 결과 채우기와 정리를 구현했다. PR5b 에서 셸 명령과 비밀값 꺼내기를 구현했다. PR5c에서 본인 조회 API와 설정의 "작업 기록" 화면을 구현했다.
+- 2026-12-10 개정(사용자 결정): 화면 묶음 조작이 브라우저 서비스의 요청 한 번이 되면([브라우저 서비스 설계의 3단계](../features/browser/browser-service/design.md#작업-기록)) 모든 쓰기 단계의 줄을 그 요청 전에 커밋한다. 하나라도 커밋하지 못하면 조작을 보내지 않는다. 중간에 멈춰 하지 않은 뒤 단계의 줄은 실패로 채운다. 아직 구현하지 않았다
 
 ### 결정
 
