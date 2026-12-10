@@ -98,7 +98,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
    지금 막는 것은 이 저장소가 검토한 플러그인 코드뿐이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 의 "맥락").
    호출 판정(연결 주인과 실행 사용자 비교)은 모델이 부르는 도구만 막고 프로세스 자체를 막지 않는다.
    설계 중인 개인 Claude 구독([Claude 구독 스펙](features/admin/claude-subscription/spec.md) DECISION8)은 사용자의 구독 토큰을 profile 환경 파일에 두어 이 범위에 든다.
-   저장한 사이트 로그인과 간편인증은 아직 구현하지 않았고, 설계는 Control Plane 데이터베이스에 두어 이 범위 밖이다. 멈춘 탭에 남을 수 있는 플러그인 스크립트는 [로그인 설계](features/browser/in-chat-login/design.md) DECISION5 가 다룬다.
+   저장한 사이트 로그인과 간편인증의 설계는 Control Plane 데이터베이스에 두어 이 범위 밖이다. 멈춘 탭에 남을 수 있는 플러그인 스크립트는 [로그인 설계](features/browser/in-chat-login/design.md) DECISION5 가 다룬다.
    **처리: 연결 값은 사용자 비밀값 보관 기능이 정한 수준이다(스펙 REQ11, 2026-12-04).** 주인의 실행 중 도구 호출에만 값을 내주고, 떠 있는 프로세스가 이미 받은 값과 위에 적은 남는 구멍은 받아들인다.
    다음 기능 후보는 사용자별 플러그인 실행 단위로 프로세스를 나누는 것과, profile `.env` 의 AI credential 과 Control Plane MCP 토큰을 Hermes 쪽 파일 밖으로 옮기는 것이다. 사용자별 실행 단위로 나눌지, 그때까지 개인 자격증명을 Hermes 쪽 파일에 새로 두는 기능을 미룰지는 사용자 결정을 기다린다(2026-12-01).
 2. **Hermes gateway 의 profile 경계는 한 프로세스 안의 scope 다.**
@@ -168,7 +168,6 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 사이트 로그인 아이디와 비밀번호 | `browser_saved_login` 에 주인의 데이터 key 로 감싼 암호문만 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 비밀번호는 어느 웹 응답에도 없고, 주인의 「저장한 로그인」 목록만 아이디를 보인다([ADR-20261201 / saved-login](adr/ADR-20261201-saved-login.md)) |
 | 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
 | 단추 연결 서명 비밀 | 서버 비밀값 `server_secret` 의 `connector_oauth_signing`. 처음 쓸 때 Control Plane 이 만든다(같은 「서버 비밀값 줄」) |
-| 사용자가 저장한 사이트 로그인의 아이디와 비밀번호 | 바뀔 예정: 주인의 데이터 key 로 감싼 암호문으로 데이터베이스에 두고, Control Plane 만 풀어 그 사용자의 브라우저에 넣는다. key 를 쓸 수 없으면 저장을 거절한다([로그인 정보 보관과 대화 안 로그인 스펙](features/browser/in-chat-login/spec.md) REQ6, REQ7, 사용자 2026-11-30). 아직 구현하지 않았다 |
 
 데이터베이스에는 어떤 비밀값도 원문으로 넣지 않는다.
 서버 비밀값은 `server_secret` 에 KEK 로 감싸 두고 관리자 화면에서 넣고 바꾼다. 옮길 값과 남길 값, 옮기는 순서는 [ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md) 과 [서버 비밀값 스펙](features/platform/secret-store/spec.md) 이 갖는다.
@@ -177,11 +176,6 @@ profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있�
 
 ## 플러그인 비밀값을 두는 곳
 
-`connector_connection` 은 사용자, 플러그인, 상태, 칸 값, 마지막 확인 시각, Hermes 쪽에 옮길 값이 남았는지, 연결 값의 암호문, 선언하지 않은 도구 수를 저장한다.
-에이전트에 붙인 것은 `agent_connector_binding` 이 바인딩마다 상태와 재시작 대기를 저장한다([`backend/docs/data-schema.md`](../backend/docs/data-schema.md)).
-비밀 칸은 원문과 해시를 저장하지 않고, 값이 충분히 길 때만 앞부분을 남긴다. 길이 기준과 저장 칸은 [`backend/docs/data-schema.md`](../backend/docs/data-schema.md) 의 「connector_connection」 이 갖는다.
-화면은 연결된 상태에서 앞부분이 없는 필수 비밀 칸을 "입력됨" 으로만 보인다. 앞부분이 없는 선택 비밀 칸은 입력 여부를 응답으로 알 수 없어 보이지 않는다. 단, 단추 연결이 대신하는 선택 칸은 직접 입력한 연결에서 "입력 안 함" 을 보인다([`docs/features/connectors/connector/flow.md`](features/connectors/connector/flow.md)).
-브라우저는 등록을 제출한 직후 비밀 칸 입력을 비우고 다시 표시하지 않는다. 선택지를 고르는 동안은 작성 중인 입력을 쓰고, 조회가 실패해도 입력을 비운다.
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록과 로그에는 싣지 않는다.
 
