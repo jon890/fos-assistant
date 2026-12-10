@@ -390,6 +390,30 @@ class MemoryEncryptionTest {
 
 
     @Test
+    @DisplayName("지운 값을 확정해 비운 revision 은 기동 이관이 암호화하지 않아 지우기 정리와 번갈아 같은 줄을 되풀이해 쓰지 않는다")
+    void migrationSkipsBlankedErasedRevisions() {
+        Long memoryId = insertRow("USER", 1L, null, "제목", SECOND);
+        jdbc.update(
+            """
+                INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, collection, entry_type,
+                    status, title, content, retrieval, changed_at, erased_at)
+                VALUES (?, 1, 'UPDATED', 'USER', 1, 'core', 'MEMORY', 'ACCEPTED', '', '', 'SEARCH', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                """,
+            memoryId);
+
+        // 첫 기동: 메모리 줄만 옮기고 비운 revision 은 건드리지 않는다
+        assertThat(migration.migrate()).isEqualTo(1);
+        assertThat(revisionRows(memoryId)).singleElement().satisfies(row -> {
+            assertThat(row.get("CONTENT")).isEqualTo("");
+            assertThat(row.get("DATA_KEY_ID")).isNull();
+        });
+        // 두 번째 기동도 같은 줄을 세지 않는다
+        assertThat(migration.migrate()).isZero();
+        assertThat(revisionRepository.findIdsWithoutDataKey()).isEmpty();
+    }
+
+
+    @Test
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
     @DisplayName("이관이 한 줄에서 실패해도 다른 줄은 옮기고, 실패한 줄은 옛 모양 그대로이며 로그에 번호만 남는다")
     void migrationFailureLeavesOnlyThatRow(CapturedOutput output) {

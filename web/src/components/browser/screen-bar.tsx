@@ -25,14 +25,14 @@ const UNKNOWN_SITE = "주소를 확인할 수 없어요";
  * 「얇은 줄의 내용」 과 「웹의 비서 글(4번)」 이 갖는다.
  *
  * <p>비서 글(`guide`)이 있으면 한 줄 자리에 그 글을 두고 위에 「비서의 안내」 를 붙인다. 글은 Markdown 없이 글자로만 그린다(ADR-009).
- * `site` 면 한 줄 아래에 작게 넘기기 종류(비서 글이 있을 때만)와 지금 화면의 사이트 주소를 둔다(스펙 REQ7, DECISION19, DECISION21).
+ * 한 줄 아래에는 작게 넘기기 종류(비서 글이 있을 때만)와 지금 화면의 사이트 주소를 둔다(스펙 REQ7, DECISION19, DECISION21). 사이트 주소는
+ * 넘겨받은 화면과 보기 화면 모두 같은 자리, 같은 글로 보인다(스펙 REQ8).
  */
 export function ScreenBar({
   ctx,
   line,
   guide = null,
   kind = null,
-  site = false,
   left,
   right,
   tools,
@@ -44,8 +44,6 @@ export function ScreenBar({
   guide?: string | null;
   /** 넘기기 종류다. 비서 글이 있을 때만 작게 보인다 */
   kind?: string | null;
-  /** 지금 화면의 사이트 주소를 보이는 넘겨받은 화면이면 참이다 */
-  site?: boolean;
   left: BarButton;
   /** 없으면 왼쪽 단추 하나만 그린다(승인한 작업을 마무리하는 중인 보기 화면) */
   right: BarButton | null;
@@ -57,9 +55,7 @@ export function ScreenBar({
   const phone = useMediaQuery("(min-width: 1024px)") === false;
   // 첫 화면 사건 전(undefined)에는 비워 두고, 서버가 정하지 못한 null 일 때만 대신하는 글을 보인다
   const address =
-    !site || ctx.currentSite === undefined
-      ? null
-      : (ctx.currentSite ?? UNKNOWN_SITE);
+    ctx.currentSite === undefined ? null : (ctx.currentSite ?? UNKNOWN_SITE);
   const shownKind = guide ? kind : null;
   return (
     <div
