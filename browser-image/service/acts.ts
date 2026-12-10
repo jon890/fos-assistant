@@ -7,7 +7,7 @@
 import type { CDPSession, Page } from "playwright-core";
 import { elementSelector, pageExpression } from "./page-read.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
-import { locate, parseTarget, screenRows, type ScreenRow, type Target, targetRow, type TargetRow, unchanged } from "./targets.ts";
+import { locate, parseTarget, screenRows, type ScreenRow, type Target, targetRow, type TargetRow, type TargetState, unchanged } from "./targets.ts";
 
 /** 요소 하나를 다루는 기다림 상한이다. 옮기기 전 CDP 명령의 상한과 같다. */
 export const STEP_TIMEOUT_MS = 10_000;
@@ -38,7 +38,11 @@ export interface ActResult {
 }
 
 /** 요소 명령이다. 읽기 식의 명령 분기와 선택자 엔진이 같은 칸을 읽는다. */
-export interface ElementCommand { ref: string; kind: string; label: string; free?: boolean; allow_human?: boolean }
+export interface ElementCommand {
+  ref: string; kind: string; label: string; free?: boolean; allow_human?: boolean;
+  /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
+  seen: { document: string; state: TargetState; same: number };
+}
 
 /** 화면을 다루는 손이다. 실제는 Playwright 이고 단위 테스트는 대역을 쓴다. */
 export interface ActDriver {
@@ -73,9 +77,9 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
   return { documentUrl: body.documentUrl, document: body.document, steps };
 }
 
-async function perform(driver: ActDriver, step: ActStep, row: ScreenRow, rules: SiteRules, timeout: number): Promise<Outcome> {
+async function perform(driver: ActDriver, step: ActStep, row: ScreenRow, seen: ElementCommand["seen"], rules: SiteRules, timeout: number): Promise<Outcome> {
   const command: ElementCommand = { ref: row.ref, kind: row.kind, label: row.label, ...(step.free ? { free: true } : {}),
-    ...(step.allowHuman ? { allow_human: true } : {}) };
+    ...(step.allowHuman ? { allow_human: true } : {}), seen };
   switch (step.action) {
     case "click": return driver.click(command, timeout);
     case "select": return (await driver.command({ ...command, op: "select", option: step.option })).ok === true ? "ok" : "changed";
@@ -153,7 +157,11 @@ export async function runAct(driver: ActDriver, request: ActRequest, rules: Site
     if (!row || (row.human && !humanAllowed) || (step.free && !row.free)) return stop("changed");
     result.steps.push({ beforeUrl: url, document: request.document, target: targetRow(row) });
     let outcome: Outcome;
-    try { outcome = await perform(driver, step, row, rules, timeout); } catch { outcome = "failed"; }
+    // 읽기 식이 요소를 세는 것과 같은 원값에서 센다. 요소 수 상한 밖의 요소도 넣어야 엔진이 센 수와 같다
+    const raw = (Array.isArray((value as { elements?: unknown }).elements) ? (value as { elements: unknown[] }).elements : []) as { ref?: unknown; kind?: unknown; label?: unknown }[];
+    const self = raw.find(each => each?.ref === row.ref);
+    const same = raw.filter(each => each?.kind === self?.kind && each?.label === self?.label).length;
+    try { outcome = await perform(driver, step, row, { document: request.document, state: row.state, same }, rules, timeout); } catch { outcome = "failed"; }
     if (outcome !== "ok") return stop(outcome);
     result.done++;
   }

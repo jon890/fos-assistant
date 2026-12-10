@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { type ActDriver, type ActRequest, parseAct, runAct } from "../service/acts.ts";
 import { elementSelector, selectorEngine } from "../service/page-read.ts";
+import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
 import { allowSite } from "../service/sites.ts";
 import { locate, parseTarget, screenRows, targetRow, unchanged } from "../service/targets.ts";
@@ -244,8 +245,9 @@ test("선택자는 요소 명령을 선택자 문법의 글자 없이 담고, �
 });
 
 /** 화면 서비스의 창 대역이다. 지금 화면 하나와 그 화면의 대역 손을 준다. */
-function fakeWindows(elements: Element[], calls: string[], hooks: { onClick?: () => void } = {}) {
-  const read = async () => ({ result: { value: { elements, url: URL_NOW, document: DOCUMENT } } });
+function fakeWindows(elements: Element[], calls: string[], hooks: { onClick?: () => void; hang?: () => boolean } = {}) {
+  // hang 이 참이면 답하지 않는 렌더러처럼 읽기가 끝나지 않는다
+  const read = async () => hooks.hang?.() ? new Promise<never>(() => {}) : ({ result: { value: { elements, url: URL_NOW, document: DOCUMENT } } });
   const session = {
     send: async (method: string) => method === "Page.getFrameTree" ? { frameTree: { frame: { id: "frame" } } }
       : method === "Page.createIsolatedWorld" ? { executionContextId: 1 } : read(),
@@ -256,7 +258,7 @@ function fakeWindows(elements: Element[], calls: string[], hooks: { onClick?: ()
     order: { order: ["A"], ancestors: () => [] }, crashed: new Set<string>(), connection: { isCrashed: async () => false, known: () => true },
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({ currentTabId: "A", tabs: [{ id: "A", url: URL_NOW }] }),
-    session: async () => ({ page, session, engine: "fos1", drop: async () => {} }),
+    session: async () => ({ page, session, engine: "fos1", drop: async () => { calls.push("drop"); } }),
   } as unknown as BrowserWindows;
 }
 
@@ -288,6 +290,20 @@ test("도는 조작에 멈춤이 닿으면 하던 단계까지만 하고 taken �
   service = new ScreenService(windows);
   const result = await service.run("screen.act", actBody(), "tool", signal());
   assert.deepEqual([result.done, result.stopped, calls], [1, "taken", ["click"]]);
+});
+
+test("렌더러가 답하지 않아 조작이 끝나지 않으면 마감에 세션을 떼고 끝내서 다음 요청이 돈다", async () => {
+  const calls: string[] = [];
+  let hang = true;
+  const service = new ScreenService(fakeWindows(two, calls, { hang: () => hang }));
+  const deadline = new AbortController();
+  const stuck = service.run("screen.act", actBody(), "tool", deadline.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  deadline.abort();
+  await assert.rejects(stuck, DeadlineExceeded);
+  assert.deepEqual(calls, ["drop"]);
+  hang = false;
+  assert.equal((await service.run("screen.act", actBody({ actId: "act-2" }), "tool", signal())).done, 2);
 });
 
 test("조작은 Control Plane 이 읽은 창과 지금 화면이 다르거나 쓰는 중인 창이면 아무것도 하지 않는다", async () => {

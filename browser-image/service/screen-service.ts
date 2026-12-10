@@ -159,11 +159,22 @@ export class ScreenService {
         if (!selected) throw new ScreenFailure("page_changed");
         const { session } = selected;
         if (act) {
+          // 렌더러가 답하지 않으면 읽기나 명령이 끝나지 않는다. 마감이 오면 세션을 떼고 기다리지 않고 끝내 다음 요청의 줄을 푼다
+          const expired = Promise.withResolvers<never>();
+          void expired.promise.catch(() => {});
+          const abort = () => { void selected.drop(); expired.reject(new DeadlineExceeded()); };
+          signal.addEventListener("abort", abort, { once: true });
           try {
+            signal.throwIfAborted();
             const actId = body.actId as string;
-            return { tabId: id, ...await runAct(playwrightDriver(selected.page, session, selected.engine), act, siteRules, () => this.taken(actId), remaining) };
+            const running = runAct(playwrightDriver(selected.page, session, selected.engine), act, siteRules, () => this.taken(actId), remaining);
+            void running.catch(() => {});
+            return { tabId: id, ...await Promise.race([running, expired.promise]) };
+          } catch (error) {
+            if (signal.aborted) throw new DeadlineExceeded();
+            throw error;
           } finally {
-            if (signal.aborted) await selected.drop();
+            signal.removeEventListener("abort", abort);
           }
         }
         const detach = () => { void selected.drop(); };

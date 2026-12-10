@@ -138,6 +138,20 @@ try {
   const refused = await act({ ...now.base, actId: early, steps: [{ action: "click", target: now.target("보내기") }] });
   assert.deepEqual([refused.result, await page.evaluate("window.saved")], [{ tabId, done: 0, stopped: "taken", steps: [] }, 1]);
 
+  // 가려져 기다리는 사이 문서가 바뀌어 번호와 이름이 같은 단추가 새로 생겨도 그 단추를 누르지 않는다
+  const cover = `(() => { const cover = document.createElement("div"); cover.id = "cover";
+    cover.style.cssText = "position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.1)"; document.body.append(cover); return true; })()`;
+  await page.evaluate(cover);
+  now = await screen();
+  const waiting = act({ ...now.base, actId: actId(), steps: [{ action: "click", target: now.target("가려진 단추") }] }, 3000);
+  await delay(300);
+  await page.evaluate("location.reload(); true").catch(() => {});
+  await delay(100);
+  await until(() => page.evaluate("document.readyState === 'complete' && !document.getElementById('covered')").catch(() => false));
+  await page.evaluate("document.body.innerHTML=" + JSON.stringify(html) + "; true");
+  const replaced = await waiting;
+  assert.deepEqual([replaced.result.done, replaced.result.stopped !== undefined, await page.evaluate("window.coveredClicks")], [0, true, undefined], JSON.stringify(replaced));
+
   // 빠르기: 같은 페이지에서 동작마다 10번씩 잰 중앙값이다. 세 단계 조작은 체크 칸을 세 번 누른다
   await page.evaluate("document.body.innerHTML=" + JSON.stringify(html) + "; true");
   const medians = { read: await median(() => call("screen.read", rules)), screenshot: await median(() => call("screen.screenshot", rules)) };

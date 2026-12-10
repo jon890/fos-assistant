@@ -186,7 +186,13 @@ const readPage = (command, limits, financialDomains) => {
     // locate 는 요소를 다루지 않고 돌려주기만 한다. 선택자 엔진이 쓴다. 무엇을 하려는지(intent)로 같은 조건을 본다
     const intent = command.op === "locate" ? command.intent : command.op;
     const allowedHuman = command.allow_human === true && intent === "click" && row?.reason === "payment";
-    if (!row || row.kind !== command.kind || row.label !== command.label || (row.human_only && !allowedHuman) || row.disabled
+    // 서비스의 조작은 방금 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수(seen)를 함께 보낸다. 기다리는 사이 문서가
+    // 바뀌어 번호와 이름이 같은 다른 요소가 생겨도 그 요소를 다루지 않는다
+    const seen = command.seen;
+    const stateOf = (each) => (each.toggle === true && each.kind !== "select" ? (typeof each.checked === "boolean" ? each.checked : "unknown") : "");
+    const moved = !!seen && !!row && (String(performance.timeOrigin) !== seen.document || stateOf(row) !== seen.state
+      || elements.filter((each) => each.kind === row.kind && each.label === row.label).length !== seen.same);
+    if (!row || moved || row.kind !== command.kind || row.label !== command.label || (row.human_only && !allowedHuman) || row.disabled
       || (command.free && !row.free_click)
       || (intent === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))
       || (intent === "paragraph" && row.kind !== "editor")) {
