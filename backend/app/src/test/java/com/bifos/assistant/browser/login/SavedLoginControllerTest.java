@@ -328,6 +328,21 @@ class SavedLoginControllerTest {
 
 
     @Test
+    @DisplayName("저장한 본인 정보의 시도는 1시간 상한까지만 잡히고, 상한에 닿은 뒤와 저장한 줄이 없는 사이트는 잡히지 않는다")
+    void reservesAttemptsOnlyUpToLimit() {
+        CurrentUser owner = user(UserRole.MEMBER);
+        SavedIdentities identities = identities(savedLogins);
+        identities.save(owner.id(), "example.com", "auth.example.com", identity());
+
+        assertThat(identities.reserveAttempt(owner.id(), "example.com", 2)).isTrue();
+        assertThat(identities.reserveAttempt(owner.id(), "example.com", 2)).isTrue();
+        assertThat(identities.reserveAttempt(owner.id(), "example.com", 2)).isFalse();
+        assertThat(identities.reserveAttempt(owner.id(), "other.example", 2)).isFalse();
+        assertThat(identities.target(owner.id(), "example.com")).map(SavedIdentityTarget::recentAttempts).contains(2);
+    }
+
+
+    @Test
     @DisplayName("같은 사이트의 로그인 줄과 간편인증 줄은 kind 로 따로 끄고 지운다")
     void changesAndDeletesByKind() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);

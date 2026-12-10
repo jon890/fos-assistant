@@ -114,6 +114,7 @@ class SimpleAuthsTest {
         when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
         when(screens.clearAndClose(eq(OWNER), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
+        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), eq(HOST), any())).thenReturn(SaveOutcome.SAVED);
     }
 
@@ -366,7 +367,7 @@ class SimpleAuthsTest {
 
         ArgumentCaptor<SimpleAuthValues> filled = ArgumentCaptor.forClass(SimpleAuthValues.class);
         verify(screens).request(eq(OWNER), any(), eq(plan), eq("가짜톡"), filled.capture());
-        verify(identities).markAttempt(OWNER, SITE);
+        verify(identities).reserveAttempt(OWNER, SITE, 3);
         assertThat(view().step()).isEqualTo(Step.APPROVAL);
         assertThat(view().saved()).isTrue();
 
@@ -445,6 +446,26 @@ class SimpleAuthsTest {
 
         verify(workLogs).finished(55L, WorkLogResult.FAILED);
         verify(driver, never()).open(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("꺼낸 뒤 다른 카드가 남은 시도를 먼저 잡았으면 저장값을 넣지 않고 모든 칸과 앱을 다시 묻고, 막은 기록과 실패한 작업 기록을 남긴다")
+    void doesNotUseSavedWhenAttemptIsNotReserved() {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 2)));
+        when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
+            values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
+        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(false);
+
+        SimpleAuthCardState state = submit(values());
+
+        assertThat(state.step()).isEqualTo(Step.FORM);
+        assertThat(state.fields()).hasSize(plan.fields().size());
+        assertThat(state.apps()).isNotEmpty();
+        assertThat(state.saved()).isFalse();
+        verify(driver, never()).open(any(), any());
+        verify(identities).record(OWNER, SITE, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
+        verify(workLogs).finished(55L, WorkLogResult.FAILED);
     }
 
 

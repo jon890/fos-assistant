@@ -228,8 +228,13 @@ public class SimpleAuths {
             }
             boolean usedSaved = opened.isPresent() && (kinds.stream().anyMatch(kind -> given.get(kind).isEmpty()) || given.get(SimpleAuthValues.APP).isEmpty());
             boolean fresh = !given.fields().isEmpty();
-            if (usedSaved) {
-                identities.markAttempt(entry.userId, entry.site);
+            if (usedSaved && !identities.reserveAttempt(entry.userId, entry.site, BrowserRelogin.MAX_ATTEMPTS)) {
+                // 꺼낸 뒤 다른 카드가 남은 시도를 먼저 잡았다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
+                identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
+                entry.missing = null;
+                entry.appMissing = true;
+                entry.savedSeen = false;
+                return state(entry);
             }
             Optional<LoginTab> tab = driver.open(entry.userId, stuckTab).filter(open -> {
                 if (open.loginHost().equals(plan.host())) {
@@ -280,7 +285,7 @@ public class SimpleAuths {
     }
 
 
-    /** 저장한 본인 정보를 꺼낸다. 이 화면의 호스트에 저장한 줄이고 1시간 상한 안일 때만 푼다. 막았으면 기록을 남긴다. */
+    /** 저장한 본인 정보를 꺼낸다. 이 화면의 호스트에 저장한 줄이고 1시간 상한 안일 때만 푼다. 막았으면 기록을 남긴다. 시도는 넣기 직전에 따로 잡는다. */
     private Optional<SavedIdentityOpened> openSaved(Entry entry, Long executionId) {
         Optional<SavedIdentityTarget> target = identities.target(entry.userId, entry.site);
         if (target.isEmpty() || !target.get().loginHost().equals(entry.plan.host())) {

@@ -147,10 +147,19 @@ public class SavedIdentities {
     }
 
 
-    /** 실제로 넣기 전에 시도 시각을 더한다. 1시간 상한이 이것만 센다. 줄이 없으면 하지 않는다. */
-    public void markAttempt(Long userId, String site) {
+    /**
+     * 실제로 넣기 전에 시도 한 번을 잡는다. 최근 1시간의 시도 수가 상한 아래일 때만 시도 시각을 더하고, 확인과 더하기를 한 트랜잭션에서 버전 조건으로 한다. 같은
+     * 사이트의 카드 둘이 함께 와도 상한을 넘겨 잡히지 않는다.
+     *
+     * @return 잡았으면 참. 상한에 닿았거나 줄이 없으면 거짓이고 저장값을 쓰면 안 된다
+     */
+    public boolean reserveAttempt(Long userId, String site, int limit) {
         Instant now = clock.instant();
-        edit(userId, site, row -> row.replaceHistory(row.readHistory().attempt(now)));
+        return retrying(() -> transactions.execute(status -> repository.findByUserIdAndKindAndSite(userId, SavedLoginKind.SIMPLE_AUTH, LoginSites.key(site))
+            .filter(row -> row.readHistory().recentAttempts(now) < limit).map(row -> {
+                row.replaceHistory(row.readHistory().attempt(now));
+                return true;
+            }).orElse(false)));
     }
 
 
