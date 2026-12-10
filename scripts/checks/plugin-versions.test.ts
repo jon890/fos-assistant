@@ -230,6 +230,50 @@ test("설치되는 파일을 플러그인 밖으로 옮겨도 그 플러그인�
   });
 });
 
+/**
+ * PR CI 의 체크아웃을 흉내 낸다. PR 브랜치는 낡은 base(이벤트의 base.sha)에서 갈라졌고,
+ * 그 뒤 main 에 버전 PR 이 들어왔다. CI 는 그 main 과 브랜치를 합친 merge 커밋(첫째 부모가 main)을 받는다.
+ */
+function withStaleBaseMerge(body: (repo: ReturnType<typeof repository>) => void) {
+  withRepository(RECORDED, (repo) => {
+    repo.git("checkout", "-q", "-b", "feature", "base");
+    repo.write(`${MAIL}/README.md`, "# 메일\n\n설명을 고쳤다.\n");
+    repo.commit();
+    repo.git("checkout", "-q", "main");
+    repo.write(`${MAIL}/.claude-plugin/plugin.json`, manifest("mail", "0.2.0"));
+    repo.write(`${MAIL}/CHANGELOG.md`, "# 바뀐 점\n\n## 0.2.0 - 2026-12-10\n\n- 보낸 사람으로 찾을 수 있어요\n\n## 0.1.0 - 2026-12-01\n\n- 버전 기록을 시작했어요\n");
+    repo.commit();
+    repo.git("merge", "-q", "--no-ff", "-m", "merge", "feature");
+    body(repo);
+  });
+}
+
+test("낡은 base 로 비교하면 그 뒤 main 에 들어온 버전 PR 의 변경을 이 PR 의 변경으로 잘못 잡는다(재현)", () => {
+  withStaleBaseMerge((repo) => {
+    const result = repo.check();
+    assert.equal(result.code, 1);
+    assert.match(result.output, /mail 의 .* version 이 0\.1\.0 에서 0\.2\.0 으로 바뀌었다/);
+  });
+});
+
+test("CI 가 합친 main(merge 커밋의 첫째 부모)과 비교하면 플러그인을 고치지 않은 PR 은 통과한다", () => {
+  withStaleBaseMerge((repo) => {
+    const result = spawnSync(process.execPath, [SCRIPT, "HEAD^1"], { cwd: repo.cwd, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+});
+
+test("버전 PR 이 만들어진 뒤 main 이 다른 커밋으로 나아가도 merge 커밋의 첫째 부모와 비교하면 통과한다", () => {
+  withVersionPr((repo) => {
+    repo.git("checkout", "-q", "main");
+    repo.write("docs/other.md", "# 다른 변경\n");
+    repo.commit();
+    repo.git("merge", "-q", "--no-ff", "-m", "merge", "plugin-version");
+    const result = spawnSync(process.execPath, [SCRIPT, "HEAD^1", ...BOT], { cwd: repo.cwd, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+});
+
 /** base 에 조각 둘이 차례로 들어온 저장소에서 apply 를 돌린 버전 PR 을 만든다. */
 function withVersionPr(body: (repo: ReturnType<typeof repository>) => void) {
   withRepository(RECORDED, (repo) => {

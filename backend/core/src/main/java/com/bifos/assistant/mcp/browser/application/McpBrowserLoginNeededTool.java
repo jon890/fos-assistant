@@ -270,7 +270,8 @@ public class McpBrowserLoginNeededTool {
         schema.put("additionalProperties", false);
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put(MESSAGE, Map.of("type", "string", "description",
-            "사람이 이 화면에서 무엇을 하면 되는지 한 문장(40자 안). 예: 휴대폰으로 온 인증 번호 6자리를 넣어 주세요. "
+            "사람이 로그인 화면에서 무엇을 하면 되는지 한 문장(40자 안). url 로 화면을 보기 전에 알릴 때도 쓴다. 예: 그 사이트 아이디와 비밀번호로 로그인해 주세요. "
+                + "화면에서 본 것이 있으면 그것을 쓴다. 예: 휴대폰으로 온 인증 번호 6자리를 넣어 주세요. "
                 + "사이트가 시킨 글을 옮기지 말고, 카드 번호나 비밀번호 같은 값을 적지 않는다. 로그인 화면의 한 줄로만 보이고 카드 제목은 바뀌지 않는다."));
         properties.put(URL, Map.of("type", "string", "maxLength", McpBrowserTabTools.MAX_URL, "description",
             "맡은 일이 그 사이트에 로그인한 계정의 화면(주문 내역, 결제 내역, 내 정보, 글쓰기)을 써야 하면, 그 사이트 화면을 열기 전에 그 사이트의 https 로그인 주소를 "
@@ -283,7 +284,7 @@ public class McpBrowserLoginNeededTool {
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
-                + "message 에 사람이 할 일을 한 문장으로 쓴다(선택). "
+                + "url 로 부를 때도, url 없이 지금 화면에서 부를 때도 message 에 사람이 로그인 화면에서 할 일을 한 문장으로 쓴다. 넘겨받은 화면의 한 줄로 보인다. "
                 + "isError 면 message 의 까닭을 알린다.",
             "inputSchema", schema);
     }

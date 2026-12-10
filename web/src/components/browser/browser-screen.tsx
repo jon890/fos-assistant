@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { BrowserScreenToolbar } from "@/components/browser/browser-screen-toolbar";
@@ -20,6 +20,7 @@ import { cn } from "cn";
 import { ScreenFrame } from "./screen-frame";
 import { ScreenDialog } from "./screen-dialog";
 import { ScreenHoldBand, useScreenHold } from "./screen-hold-band";
+import { StageView, type ScreenBarContext } from "./stage-view";
 import { asksTakeOver, blocksInput, holdBand } from "@/lib/screen-hold";
 
 /** 조합 중 Enter 와 조합이 끝난 뒤의 Enter 가 같은 누름이라고 보는 간격이다. */
@@ -38,6 +39,7 @@ export function BrowserScreen({
   conversationId = null,
   onGivenBack,
   fill = false,
+  bar,
 }: {
   startUrl: string | null;
   onOpen: () => void;
@@ -52,6 +54,11 @@ export function BrowserScreen({
   onGivenBack?: () => void;
   /** 부모 flex 열의 남는 높이를 원격 화면 칸이 채운다. 좁은 폭의 넘기기 전체 화면이 쓴다. */
   fill?: boolean;
+  /**
+   * 있으면 무대 모드다. 도구 줄, 「전체 화면」, 스크롤 단추, 위 띠, Esc 로 묻기를 그리지 않고 그림 칸 아래에 이것이 그린 얇은 줄을 둔다.
+   * 넘겨받은 화면과 보기 화면이 쓴다(`docs/features/browser/handoff-screen/design.md` 의 「무대 모드」).
+   */
+  bar?: (ctx: ScreenBarContext) => ReactNode;
 }) {
   const [address, setAddress] = useState(startUrl ?? "");
   const areaRef = useRef<HTMLDivElement>(null);
@@ -105,6 +112,40 @@ export function BrowserScreen({
     frameHeight: frame?.height ?? 0,
     viewOnlyPress: viewOnly ? holds.viewOnlyPress : undefined,
   });
+  if (bar)
+    return (
+      <StageView
+        bar={bar}
+        closed={closed}
+        notice={notice}
+        dialog={dialog && !inputOff ? dialog : null}
+        onReopen={onReopen ?? reopen}
+        frame={
+          <ScreenFrame
+            areaRef={areaRef}
+            imgRef={imgRef}
+            fill={fill}
+            frame={frame}
+            closed={closed !== null}
+            pointer={pointer}
+          >
+            <ScreenKeyboard
+              keysRef={keysRef}
+              send={send}
+              off={inputOff}
+              stage
+            />
+          </ScreenFrame>
+        }
+        ctx={{
+          band,
+          holds,
+          inputOff,
+          focusKeys: () => keysRef.current?.focus(),
+          send,
+        }}
+      />
+    );
   return (
     <dialog
       ref={dialogRef}
@@ -205,11 +246,14 @@ function ScreenKeyboard({
   keysRef,
   send,
   off,
+  stage = false,
 }: {
   keysRef: React.RefObject<HTMLInputElement | null>;
   send: (input: ScreenInput) => void;
   /** 화면이 닫혔거나 보기 전용이면 키를 보내지 않는다. */
   off: boolean;
+  /** 무대 모드면 Escape 를 원격 페이지로 보내지 않는다. 화면을 접는 Esc 다(handoff-screen 스펙 DECISION37). */
+  stage?: boolean;
 }) {
   const composing = useRef(false);
   const pendingEnter = useRef(false);
@@ -256,6 +300,7 @@ function ScreenKeyboard({
     }
     // Shift+Tab 은 화면 밖으로 초점을 옮기게 둔다.
     if (event.key === "Tab" && event.shiftKey) return;
+    if (stage && event.key === "Escape") return;
     const input = screenKey(event.key);
     if (!input) return;
     event.preventDefault();
