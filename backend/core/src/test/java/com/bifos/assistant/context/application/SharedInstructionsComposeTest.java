@@ -125,6 +125,16 @@ class SharedInstructionsComposeTest {
     }
 
 
+    @Test
+    @DisplayName("PR10: 다시 로그인 절은 로그인이 필요한 일이면 화면을 열기 전에 로그인 주소로 알리라 하고, 읽은 로그인 화면은 url 없이 알리라 하며 사이트 이름이 없다")
+    void reloginSectionAsksLoginUrlFirst() {
+        String text = shared.compose(null, InstructionScope.CONVERSATION).split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
+
+        assertThat(text).contains("화면을 열기 전에 browser_login_needed 를 url 에", "작업 지식의 접근 절", "not_login", "url 없이 browser_login_needed")
+            .doesNotContain("쿠팡", "coupang", "네이버", "naver");
+    }
+
+
     private void rows(long groupId, Map<String, String> values) {
         when(settings.readByPrefix(eq(groupId), eq(GroupSetting.INSTRUCTION_PREFIX))).thenReturn(values);
     }
