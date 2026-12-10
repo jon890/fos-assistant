@@ -57,6 +57,8 @@ import {
   acceptsSteer,
   JUDGE_PROFILE,
   judgeVerdictFor,
+  ASK_AGAIN_MARK,
+  EMPTY_ANSWER_TWICE_PROBE,
 } from "./scenario-fixtures.ts";
 /** 실행 제출, 중지와 상태 조회를 처리한다. */
 export function createRunRoutes(state: FakeHermesState, { authorized, runNotFound, releaseHeldRun }: ReturnType<typeof createLifecycle>, { writeArtifactViaMcp, uploadGeneratedImage, registerSubagent, readMemoryViaMcp, callControlPlaneToolViaMcp, judgeConnectorCalls, reportModelCalls }: ReturnType<typeof createMcp>) {
@@ -286,7 +288,11 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           state.proactiveScript = undefined;
           state.proactiveInputs.push({ profile: profile!, input: submittedText(submitted.input) });
         }
-        const output = (proactiveRun ? script?.output ?? defaultProactiveOutput() : undefined)
+        // 다시 묻는 run 은 같은 세션의 앞 run 이 「빈 답 두 번」 이면 다시 빈 답이다
+        const askedAgainEmpty = input.startsWith(ASK_AGAIN_MARK) && submitted.session_id !== undefined
+          && [...state.runs.values()].filter((run) => run.session_id === submitted.session_id).at(-1)?.input === EMPTY_ANSWER_TWICE_PROBE
+          ? " " : undefined;
+        const output = askedAgainEmpty ?? (proactiveRun ? script?.output ?? defaultProactiveOutput() : undefined)
           ?? memoryReadOutput
           ?? followUpProposeOutput
           ?? fileSpaceOutput

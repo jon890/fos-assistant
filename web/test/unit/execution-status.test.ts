@@ -59,6 +59,7 @@ test("도는 중이거나 성공했거나 재시작으로 중단된 실행의 �
   assert.equal(executionStatusLabel({ status: "SUCCEEDED", errorCode: null }, false), "성공");
   assert.equal(executionStatusLabel({ status: "FAILED", errorCode: "ORPHANED" }, false), "중간에 중단됨");
   assert.equal(executionStatusLabel({ status: "FAILED", errorCode: "PROVIDER_BLOCKED" }, false), "모델을 쓸 수 없음");
+  assert.equal(executionStatusLabel({ status: "FAILED", errorCode: "EMPTY_ANSWER" }, false), "답을 만들지 못함");
   assert.equal(executionStatusLabel({ status: "FAILED", errorCode: "NO_MODEL_AVAILABLE" }, false),
     "사용할 수 있는 모델 없음");
 });
