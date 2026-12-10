@@ -13,7 +13,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.login.application.LoginFollows;
+import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
+import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
@@ -57,7 +58,7 @@ class HandoffLoginsTest {
     private final HandoffRelogins relogins = mock(HandoffRelogins.class);
     private final LoginApprovals approvals = mock(LoginApprovals.class);
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
-    private final LoginFollows follows = new LoginFollows();
+    private final LoginWaits follows = new LoginWaits(mock(BrowserLoginDriver.class), java.time.Clock.systemUTC());
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
         mock(HandoffLoginTurns.class), simpleAuths, follows);
 
@@ -158,7 +159,7 @@ class HandoffLoginsTest {
         when(logins.view(OWNER.id(), HANDOFF, "TAB1", ORIGIN)).thenReturn(own);
 
         assertThat(api.view(OWNER, CONVERSATION, HANDOFF)).isEqualTo(own);
-        assertThat(follows.of(HANDOFF)).isEmpty();
+        assertThat(follows.following(HANDOFF)).isEmpty();
     }
 
 

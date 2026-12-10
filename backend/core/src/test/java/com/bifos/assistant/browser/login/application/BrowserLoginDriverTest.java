@@ -204,7 +204,7 @@ class BrowserLoginDriverTest {
         logins.expire();
 
         assertThat(turns.known(OWNER, "turn:1")).isFalse();
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginFollows());
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
         assertThatThrownBy(() -> finish.confirmApproval(OWNER, key, "STUCK", null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(logins.entry(OWNER, key).orElseThrow().tab).isSameAs(loginTab);

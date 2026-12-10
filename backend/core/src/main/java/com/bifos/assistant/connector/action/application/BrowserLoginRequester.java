@@ -4,7 +4,6 @@ import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.login.application.LoginFollows;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -78,7 +77,6 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final LoginPages pages;
     private final LoginWaits waits;
     private final ReloginNotices reloginNotices;
-    private final LoginFollows follows;
 
 
     /**
@@ -327,7 +325,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         List<ConnectorAction> open = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
             .stream().filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
             .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null)
-            .filter(action -> sameSubtask(action, origin) == own && follows.of(action.publicId()).isEmpty()).toList();
+            .filter(action -> sameSubtask(action, origin) == own && waits.following(action.publicId()).isEmpty()).toList();
         if (open.isEmpty()) {
             return Optional.empty();
         }
@@ -362,7 +360,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
      */
     private void follow(CurrentUser user, ConnectorAction written, ConnectorAction leader, String tabId, String knownSite) {
         Optional<String> site = knownSite == null || knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
-        follows.follow(written.publicId(), leader.publicId(), site.orElse(""));
+        waits.follow(written.publicId(), leader.publicId(), site.orElse(""));
         site.ifPresent(found -> waits.waitOn(user.id(), found, tabId));
         log.info("browser login follows an open card site={}", site.orElse(""));
     }

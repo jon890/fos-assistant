@@ -1,11 +1,11 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.login.application.LoginFollows;
 import org.mockito.InOrder;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -61,6 +61,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -88,10 +89,10 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
     private final ServiceConnectTabs connectTabs = mock(ServiceConnectTabs.class);
     private final LoginPages pages = mock(LoginPages.class);
-    private final LoginWaits waits = mock(LoginWaits.class);
-    private final LoginFollows follows = new LoginFollows();
+    /** 따라가기 기록은 실제로 남아야 하므로 진짜 객체를 감싸 부른 것만 본다. */
+    private final LoginWaits waits = spy(new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices(), follows);
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices());
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 
@@ -429,7 +430,7 @@ class BrowserLoginRequesterTest {
 
         ConnectorAction row = saved.get();
         assertThat(row.handoff().need()).as("하위 작업이 기다리고 다시 깨어나려면 그 실행의 열린 넘기기가 있어야 한다").isEqualTo(HandoffNeed.LOGIN);
-        assertThat(follows.of(row.publicId())).get().satisfies(following -> {
+        assertThat(waits.following(row.publicId())).get().satisfies(following -> {
             assertThat(following.leader()).isEqualTo(leader.publicId());
             assertThat(following.site()).isEqualTo("naver.com");
         });

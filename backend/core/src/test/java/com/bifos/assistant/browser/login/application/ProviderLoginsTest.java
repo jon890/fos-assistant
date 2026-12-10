@@ -672,7 +672,7 @@ class ProviderLoginsTest {
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
         assertThat(logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginFollows());
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
 
         assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));

@@ -1,11 +1,12 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.login.application.LoginFollows;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
+import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginFollowing;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -48,7 +49,7 @@ public class HandoffLogins {
     static final String ELSEWHERE = "elsewhere";
 
     private final SimpleAuths simpleAuths;
-    private final LoginFollows follows;
+    private final LoginWaits waits;
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -58,7 +59,7 @@ public class HandoffLogins {
             // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
             return relogging();
         }
-        Optional<LoginFollows.Following> following = following(user, handoffId);
+        Optional<LoginFollowing> following = following(user, handoffId);
         if (following.isPresent()) {
             // 다른 카드에서 같은 사이트에 로그인하는 중이다. 칸 없이 안내만 보이고, 앞 카드가 끝나면 이 넘기기도 닫힌다
             String site = following.get().site();
@@ -73,15 +74,15 @@ public class HandoffLogins {
      * 그 넘기기가 따라가는 앞 카드다(in-chat-login 설계 「같은 로그인을 기다리는 다른 하위 작업」). 앞 카드가 주인의 열린 로그인 넘기기가 아니게 됐으면(그만둠 등)
      * 따라가기를 풀고 빈 값이다. 그 뒤로는 보통 로그인 카드다.
      */
-    private Optional<LoginFollows.Following> following(CurrentUser user, UUID handoffId) {
-        Optional<LoginFollows.Following> following = follows.of(handoffId);
+    private Optional<LoginFollowing> following(CurrentUser user, UUID handoffId) {
+        Optional<LoginFollowing> following = waits.following(handoffId);
         if (following.isEmpty()) {
             return following;
         }
         boolean leading = actions.findByPublicId(following.get().leader()).filter(leader -> Objects.equals(leader.userId(), user.id()))
             .filter(leader -> leader.handoff() != null && leader.handoff().need() == HandoffNeed.LOGIN && leader.handoff().closedAt() == null).isPresent();
         if (!leading) {
-            follows.release(handoffId);
+            waits.release(handoffId);
             return Optional.empty();
         }
         return following;

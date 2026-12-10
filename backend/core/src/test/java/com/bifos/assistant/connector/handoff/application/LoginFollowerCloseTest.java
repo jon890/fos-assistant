@@ -8,7 +8,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.browser.login.application.LoginFollows;
+import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
+import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -16,6 +17,12 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,7 +36,7 @@ class LoginFollowerCloseTest {
     private static final Instant AT = Instant.parse("2026-12-10T00:00:00Z");
     private static final Long CONVERSATION = 40L;
 
-    private final LoginFollows follows = new LoginFollows();
+    private final LoginWaits follows = new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC());
     private final ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
     private final ConnectorHandoffs handoffs = mock(ConnectorHandoffs.class);
     /** 뒤에서 돌 일을 바로 돌린다. */
@@ -46,7 +53,9 @@ class LoginFollowerCloseTest {
             return Thread.ofVirtual().unstarted(task);
         }
     };
-    private final LoginFollowerClose listener = new LoginFollowerClose(follows, actions, handoffs, now);
+    private final ConnectorSubtaskResumeListener listener = new ConnectorSubtaskResumeListener(actions, mock(ProductOfferRepository.class),
+        mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class), now, mock(SubtaskOfferWaits.class), mock(ConnectorActionRepository.class),
+        handoffs, follows);
     private final UUID leaderId = UUID.randomUUID();
     private final UUID followerId = UUID.randomUUID();
 
@@ -73,7 +82,7 @@ class LoginFollowerCloseTest {
         listener.onChanged(new ConnectorActionChanged(CONVERSATION, leaderId));
 
         verify(handoffs).close(follower, false, HandoffOutcome.DONE);
-        assertThat(follows.of(followerId)).isEmpty();
+        assertThat(follows.following(followerId)).isEmpty();
     }
 
 
@@ -87,7 +96,7 @@ class LoginFollowerCloseTest {
         listener.onChanged(new ConnectorActionChanged(CONVERSATION, leaderId));
 
         verify(handoffs, never()).close(any(), anyBoolean(), any());
-        assertThat(follows.of(followerId)).isEmpty();
+        assertThat(follows.following(followerId)).isEmpty();
     }
 
 
@@ -100,6 +109,6 @@ class LoginFollowerCloseTest {
         listener.onChanged(new ConnectorActionChanged(CONVERSATION, leaderId));
 
         verify(handoffs, never()).close(any(), anyBoolean(), any());
-        assertThat(follows.of(followerId)).isPresent();
+        assertThat(follows.following(followerId)).isPresent();
     }
 }

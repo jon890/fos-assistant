@@ -21,7 +21,7 @@ public class CardLoginFinish {
 
     private final BrowserLogins logins;
     private final LoginJudging judging;
-    private final LoginFollows follows;
+    private final LoginWaits follows;
 
 
     /**
@@ -37,7 +37,7 @@ public class CardLoginFinish {
      * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나 요청이 겹치면 {@code BROWSER_LOGIN_BUSY}
      */
     public void confirmApproval(Long userId, UUID key, String stuckTab, Long origin) {
-        if (follows.of(key).isPresent()) {
+        if (follows.following(key).isPresent()) {
             throw BrowserLogins.busy();
         }
         if (stuckTab != null && origin != null) {
