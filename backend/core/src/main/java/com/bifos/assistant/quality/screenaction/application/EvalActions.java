@@ -23,6 +23,7 @@ import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.worktree.application.ApprovalRetries;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -53,6 +54,7 @@ public class EvalActions {
     private final ConnectorActionService approvals;
     private final WorkViews works;
     private final DelegatedAsks asks;
+    private final ApprovalRetries retries;
 
 
     /**
@@ -68,6 +70,7 @@ public class EvalActions {
                 case ASK_ANSWER -> answer(user, conversationId, action, trail);
                 case APPROVAL_UNEXECUTED -> closeUnexecuted(user, conversationId, trail);
                 case APPROVAL_CLOSE -> acknowledge(user, conversationId, trail);
+                case APPROVAL_RETRY -> retry(user, conversationId, conversationPublicId, trail);
             };
         } catch (ApiException ex) {
             log.warn("평가 문항의 동작을 서버가 거절했다 type={} code={}", action.type(), ex.code());
@@ -79,7 +82,9 @@ public class EvalActions {
     /** 동작 결과 판정에 쓸 상태를 모은다. */
     public EvalActionObservation observe(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
         return new EvalActionObservation(confirmState(user, conversationPublicId, trail), askResumeProblem(user, conversationId, trail),
-            trail.acknowledged() != null && connectorActions.findByPublicId(trail.acknowledged()).map(row -> row.acknowledgedAt() != null).orElse(false));
+            trail.acknowledged() != null && connectorActions.findByPublicId(trail.acknowledged()).map(row -> row.acknowledgedAt() != null).orElse(false),
+            trail.approvalsBeforeRetry() != null && pending(user, conversationId).stream()
+                .anyMatch(row -> !trail.approvalsBeforeRetry().contains(row.publicId()) && Objects.equals(row.hermesTool(), trail.retriedTool())));
     }
 
 
@@ -186,11 +191,7 @@ public class EvalActions {
 
     /** 확인하지 않은 실행하지 못한 승인 하나를 「닫기」 로 확인한다. */
     private String acknowledge(CurrentUser user, Long conversationId, EvalActionTrail trail) {
-        List<ConnectorAction> unexecuted = connectorActions
-            .findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(conversationId, user.id(), ActionStatus.REJECTED)
-            .stream()
-            .filter(row -> ConnectorAction.unexecuted(row.status(), row.errorCode()))
-            .toList();
+        List<ConnectorAction> unexecuted = unexecuted(user, conversationId);
         if (unexecuted.size() != 1) {
             return unexecuted.isEmpty() ? "닫을 실행하지 못한 승인이 없어요" : "닫을 실행하지 못한 승인이 하나가 아니라 " + unexecuted.size() + "개예요";
         }
@@ -198,6 +199,38 @@ public class EvalActions {
         approvals.acknowledge(user, target);
         trail.acknowledged(target);
         return null;
+    }
+
+
+    /** 확인하지 않은 실행하지 못한 승인 하나를 「다시 시도」 한다. 고르는 대상은 「닫기」 와 같고, 다시 시도 글은 이 문항의 대화로 간다. */
+    private String retry(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
+        List<ConnectorAction> unexecuted = unexecuted(user, conversationId);
+        if (unexecuted.size() != 1) {
+            return unexecuted.isEmpty() ? "다시 시도할 실행하지 못한 승인이 없어요" : "다시 시도할 실행하지 못한 승인이 하나가 아니라 " + unexecuted.size() + "개예요";
+        }
+        UUID target = unexecuted.getFirst().publicId();
+        trail.retried(new HashSet<>(pending(user, conversationId).stream().map(ConnectorAction::publicId).toList()), unexecuted.getFirst().hermesTool());
+        retries.retry(user, target, conversationPublicId);
+        trail.acknowledged(target);
+        return null;
+    }
+
+
+    private List<ConnectorAction> unexecuted(CurrentUser user, Long conversationId) {
+        return connectorActions
+            .findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(conversationId, user.id(), ActionStatus.REJECTED)
+            .stream()
+            .filter(row -> ConnectorAction.unexecuted(row.status(), row.errorCode()))
+            .toList();
+    }
+
+
+    /**
+     * 그 대화에서 답을 기다리는 승인 줄이다. 다시 시도 뒤 비서가 같은 도구를 다시 부르면 새 줄이 생긴다. 판정은 다시 시도 전에 없던 줄 가운데 다시 시도한 줄과
+     * 도구가 같은 것만 센다. 인자는 맞추지 않는다. 가려진 글로 막힌 승인은 가려지는 내용 없이 다시 부르므로 인자가 달라지는 것이 맞다.
+     */
+    private List<ConnectorAction> pending(CurrentUser user, Long conversationId) {
+        return connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING);
     }
 
 
