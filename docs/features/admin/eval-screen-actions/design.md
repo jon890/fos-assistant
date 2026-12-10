@@ -162,7 +162,7 @@
 | REQ3 | `EvalActionsTest` 가 대상 없음, 둘 이상, 서비스 거절에서 `ACTION_FAILED` 와 실패 문구를 보고, `EvalJudgeTest` 가 그 줄을 오류로 세는지 본다 |
 | REQ4 | `EvalJudgeTest` 에 새 기대 칸마다 통과와 미달 사례를 둔다 |
 | REQ5 | `EvalCleanerTest` 통합 테스트가 `made` 의 종류마다 지우거나 되돌리는지, 다시 비우기가 같은 일을 하는지, 배포 뒤 확인의 것은 남는지 본다 |
-| REQ6 | `ApprovalRetriesTest` 통합 테스트가 세 글 모양과 가려진 글 덧붙임, 답장 대상, 대기 줄 판단, 다시 시도할 수 없는 줄의 409, 남의 줄 404, 확인이 실패하면 대기 글도 되돌려지고 커밋 전에는 turn 이 열리지 않는 것을 본다. 웹 node 테스트의 글 사례를 그대로 옮긴다. PR4 는 `approval-card.spec.ts` 브라우저 테스트(데스크톱, 모바일)로 대화 카드와 보드 진입이 서버 API 를 부르고 지금과 같은 글이 가는지 본다 |
+| REQ6 | `ApprovalRetriesTest` 통합 테스트가 세 글 모양과 가려진 글 덧붙임, 답장 대상, 대기 줄 판단, 다시 시도할 수 없는 줄의 409, 남의 줄 404, 확인이 실패하면 대기 글도 되돌려지고 커밋 전에는 turn 이 열리지 않는 것을 본다. 쉬는 대화에서 서버가 보낸 사용자 메시지의 글과 답장 연결(`reply` 칸)이 웹의 보통 보내기로 보낸 것과 같은지도 본다. 웹 node 테스트의 글 사례를 그대로 옮긴다. PR4 는 `approval-card.spec.ts` 브라우저 테스트(데스크톱, 모바일)로 대화 카드와 보드 진입이 서버 API 를 부르고 지금과 같은 글이 가는지 본다 |
 | REQ7 | 배포 뒤 코디네이터가 PR 마다 고친 묶음을 `run-eval.ts --bundle <id>` 로 돌려 통과를 기능 완료 증거에 남긴다. README 고침은 리뷰가 본다 |
 
 브라우저 차례의 기다림은 평가에서 뺀다(스펙 DECISION4). 지금 `BrowserTurnSeats` 의 자동 테스트가 지키고, 브라우저 잠금 README 는 PR2 에서 그 테스트를 가리키게 고친다.
@@ -189,6 +189,17 @@
 | 3 | [작업 트리 설계](../../agent/work-tree/design.md) 의 "실행하지 못한 승인" 과 DECISION16 | 다시 시도 글과 답장 대상, 대기 판단을 서버가 만든다는 개정 줄. 사용자에게 보이는 글과 대화는 그대로다 |
 | 3 | `contracts/control-plane/openapi.yaml`, `contracts/changes/` | 다시 시도 API 와 `CONNECTOR_ACTION_NOT_RETRYABLE` |
 | 4 | 작업 트리 README 와 `flow.md` | 웹이 서버 다시 시도를 부르는 흐름 |
+
+## plan 이 볼 항목
+
+설계를 바꾸지 않고 구현 계획을 닫을 때 적을 것이다.
+
+| PR | 항목 |
+| --- | --- |
+| 2 | 묶음 읽기(`EvalBundles`)가 `setup.taskKnowledge` 의 `section` 형식과 제목, 본문, 구역 이름 길이를 쓰기 도구 검사(`McpTaskKnowledgeWrites`)와 같은 상수로 본다. 상수는 두 벌을 만들지 않고 가져다 쓴다. `site`, `section` 의 비밀값도 막는다 |
+| 2 | 준비 전용 메서드는 같은 열쇠의 줄이 어떤 상태(살아 있음, 보관, 지우기 대기)로든 있으면 만들지 않고 실패를 돌려준다. 쓰기 도구 길처럼 보관 줄을 되살리지 않는다 |
+| 3 | 대기 글 넣기를 나눌 때 줄에 더하는 메서드는 더한 결과(`PendingMessages`)와 판단 표시를 돌려주고 커밋 뒤 메서드가 그것을 받는다. 이어 하기(`enqueueResume`) 길은 지금 모양을 지키고, 그 기존 테스트가 그대로 통과해야 한다 |
+| 3 | `ApprovalRetries.retry` 와 그 컨트롤러에는 `@Transactional` 을 붙이지 않고, 앞 단계(잠금, 대기 줄에 더하기, 확인)를 `TransactionTemplate` 으로 묶는다. 붙이면 커밋 뒤 단계가 커밋 전에 돈다. 검증 전략 REQ6 의 "커밋 전에는 turn 이 열리지 않는다" 테스트가 이 순서를 지킨다 |
 
 ## 결정
 
