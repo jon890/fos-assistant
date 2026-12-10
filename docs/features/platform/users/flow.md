@@ -93,7 +93,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 | 공통 지침 | `/admin/instructions`, `/admin/instructions/{key}` | 모든 에이전트 실행에 들어가는 공통 지침의 절 목록과 편집, 이력과 되돌리기, 실행 종류별 전체 미리보기([공통 지침](../../admin/shared-instructions/README.md)) | 없음 |
 | 사용자 | `/admin/people` | 사용자 추가, 사용 중지와 다시 허용, 마지막 로그인과 마지막 대화 시각 | 일반 화면의 "사용자 관리" 링크 |
 | 외부 서비스 연결 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 "다시 확인". 재시작은 운영 정기 작업이 한다([플러그인 연결](../../connectors/connector/flow.md)) | `/connections` 아래의 관리자 패널 |
-| 브라우저 | `/admin/browsers` | 모든 사용자 브라우저의 상태와 오류 코드, 끄기와 지우기 | 없음. `/browser` 는 내 브라우저만 보이고 오류 코드를 그리지 않는다 |
+| 브라우저 | `/admin/browsers` | 모든 사용자 브라우저의 상태와 오류 코드, 끄기와 지우기 | 없음. 사용자의 브라우저 칸(`/connections#browser`)은 스위치와 로그아웃만 보이고 오류 코드를 그리지 않는다 |
 | 파일 공간 | `/admin/workspaces` | 실행 공간마다 용량과 항목 수 | 없음. `/files` 는 내 공간만 보이고 관리자도 남의 공간을 열지 못한다 |
 | 서버 비밀값 | `/admin/secrets` | 서버 비밀값마다 입력됨 여부, 앞부분, 마지막 변경과 새로 만들기, 지우기. 원문은 보이지 않는다([`secret-store.md`](../secret-store/README.md)) | 없음 |
 

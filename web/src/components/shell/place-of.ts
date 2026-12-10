@@ -25,8 +25,3 @@ export function placeOf(
   if (inSettings) return "settings";
   return null;
 }
-
-/** 아래 탭 바를 숨기는 주소다. 원격 화면이 폭과 높이를 다 쓴다(spec DECISION19) */
-export function hidesTabBar(pathname: string): boolean {
-  return under(pathname, "/browser");
-}

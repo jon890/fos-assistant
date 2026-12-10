@@ -29,6 +29,10 @@ Hermes v0.23.2의 `tools/arg_validation.py` `_closed_schema_refusal`은 내장 �
 `attachment_inspect`도 hook이 `_fos_ctx`와 `_fos_inspect`를 덮어쓰므로 등록 스키마의 루트를 열고, handler의 `valid_args`가 모르는 키를 거절한다.
 서명 인자를 모델이 채울 속성이나 필수 인자로 노출하지 않는다. 중첩 객체의 스키마와 Control Plane의 인자·서명 검사는 그대로 적용한다.
 
+### 기억을 저장하는 MCP 도구의 설명
+
+Control Plane 은 `memory_remember`, `knowledge_write`, `task_knowledge_write` 의 설명에서 긴 문서를 기억해 달라는 요청을 다룬다. 남길 내용을 주제별로 나눠 모두 저장하고 답에 실제로 저장한 항목을 한 줄씩 적으라고 안내한다. 사용자 프로필을 켠 경우 그 칸에 해당하는 값은 `user_profile_update` 로 반영한다. [저장 기준](../../../docs/features/memory/memory-capture-rules/spec.md)이 항목별 판정을 정한다.
+
 ### MCP 도구의 등록 이름
 
 Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록한다.

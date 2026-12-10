@@ -577,20 +577,16 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("개인 요령도 같은 실행에서 지식 문서와 함께 저장 한도를 센다")
-    void sharesCaptureLimitWithKnowledgeDocuments() throws Exception {
-        for (int index = 1; index < MemoryCaptureService.PER_EXECUTION_MAX; index++) {
-            assertThat(text(call("knowledge_write", write("plan-" + index, "계획 " + index, "지식 문서를 남긴다"))))
-                .contains("지식 문서를 남겼다");
-        }
+    @DisplayName("한 답에서 지식 문서 세 개를 남긴 뒤에도 개인 요령을 더 저장한다")
+    void savesPersonalTipsAfterThreeKnowledgeDocuments() throws Exception {
+        assertThat(text(call("knowledge_write", write("moving", "이사 준비", "다음 달 이사를 한다")))).contains("지식 문서를 남겼다");
+        assertThat(text(call("knowledge_write", write("study", "자격증 공부", "정보처리기사 시험을 준비한다")))).contains("지식 문서를 남겼다");
+        assertThat(text(call("knowledge_write", write("garden", "텃밭 계획", "봄에 상추를 심는다")))).contains("지식 문서를 남겼다");
         var arguments = json.createObjectNode().put("topic", "보고서 자료").put("title", "자료 찾기").put("content", "팀 문서에서 찾는다");
         assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다");
 
-        JsonNode blocked = call("task_knowledge_write", arguments.put("topic", "공유 회의록"));
-        assertThat(blocked.path("isError").asBoolean()).isTrue();
-        assertThat(text(blocked)).contains("남길 수 있는 만큼");
         assertThat(captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()))
-            .hasSize(MemoryCaptureService.PER_EXECUTION_MAX);
+            .hasSize(4);
     }
 
 

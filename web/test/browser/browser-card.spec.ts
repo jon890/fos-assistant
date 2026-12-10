@@ -596,3 +596,111 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
 });
+
+test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, 사람이 쥐지 않은 동안 누름은 원격에 가지 않으며, 부탁받은 일의 「다 했어요」 와 늦게 온 돌려주기 응답을 다룬다", async ({
+  page,
+}) => {
+  // 없앤 「내 브라우저」 화면의 위 띠 테스트를 보기 화면의 얇은 줄로 옮겼다(handoff-screen 설계 2번, browser-lock 스펙 REQ1)
+  const fake = await fakeScreen(page);
+  const { conversationId, executionId } = await createAnswer(page, "사이트에서 읽어 줘");
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId);
+  const finished: string[] = [];
+  await page.route("**/api/handoffs/*/finish", (route) => {
+    finished.push(new URL(route.request().url()).pathname);
+    // 두 번째는 다른 곳에서 먼저 마쳐 없는 카드다
+    return finished.length > 1
+      ? route.fulfill({ status: 404, json: { code: "CONVERSATION_NOT_FOUND", message: "" } })
+      : route.fulfill({ json: { result: "CONTINUE", siteName: null } });
+  });
+  let releaseGiveBack: () => void = () => {};
+  const givenBack = new Promise<void>((resolve) => (releaseGiveBack = resolve));
+  await page.route("**/api/browser/give-back", async (route) => {
+    await givenBack;
+    await route.fulfill({ status: 204 });
+  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            actionId: "0190f5b4-0000-7000-8000-0000000000b0",
+            connectorId: "browser",
+            toolName: "browser_page_act",
+            title: "화면 조작",
+            risk: "WRITE",
+            status: "EXECUTING",
+            argsJson: "{}",
+            resultText: null,
+            errorCode: null,
+            createdAt: "2026-12-07T00:00:00Z",
+            expiresAt: "2026-12-08T00:00:00Z",
+            grantAllowed: false,
+            hiddenArgs: false,
+            rootExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+  const card = "0190f5b4-0000-7000-8000-0000000000c1";
+  const mice = () => fake.inputs.filter((input) => input.type === "mouse");
+
+  await page.goto(`/chat/${conversationId}`);
+  const browserCard = page.getByTestId("browser-card");
+  await browserCard.getByTestId("browser-card-frame").click();
+  const screen = browserCard.getByTestId("browser-card-screen");
+  await expect(screen).toBeVisible();
+  const image = screen.getByRole("img", { name: "내 브라우저 화면" });
+  const line = screen.getByTestId("screen-bar-line");
+  const actions = screen.getByTestId("screen-bar-actions");
+  const quick = { timeout: 2_000 };
+
+  // 승인한 작업 중이면 「닫기」 만 있고 눌러도 묻지 않는다
+  await fake.push([
+    ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
+    ["owner", { owner: "APPROVED", human: null, work: { label: "결제", conversationId: null, handoffId: null }, more: 0 }],
+  ]);
+  await expect(line).toHaveText("승인한 작업을 마무리하는 중이에요: 결제", quick);
+  await expect(actions.getByRole("button")).toHaveText(["닫기"]);
+  await image.click();
+  await expect(screen.getByTestId("takeover-confirm")).toHaveCount(0);
+
+  // 아무도 쓰지 않으면 보기 전용이고, 누르면 묻기만 하고 원격에 보내지 않는다
+  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
+  await expect(line).toHaveText("보기 전용이에요", quick);
+  await expect(actions.getByRole("button", { name: "직접 할게요", exact: true })).toBeVisible();
+  await image.click();
+  const confirm = screen.getByTestId("takeover-confirm");
+  await expect(confirm).toContainText("직접 하는 동안 에이전트는 기다려요.");
+  await confirm.getByRole("button", { name: "계속 볼게요" }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(mice()).toEqual([]);
+
+  // 부탁받은 일이면 「다 했어요」 가 그 카드를 마치고, 이미 마친 일이면 문장으로 알린다
+  await fake.push([
+    ["owner", { owner: "HUMAN", human: "HANDED", work: { label: "쿠팡 로그인", conversationId: null, handoffId: card }, more: 1 }],
+  ]);
+  await expect(line).toHaveText("비서가 부탁한 일을 하는 중이에요: 쿠팡 로그인 외 1건", quick);
+  const done = actions.getByRole("button", { name: "다 했어요", exact: true });
+  await done.click();
+  await expect.poll(() => finished).toEqual([`/api/handoffs/${card}/finish`]);
+  await done.click();
+  await expect(screen.getByRole("alert")).toContainText("이미 마친 일이에요.");
+
+  // 가져온 차례면 누름이 원격으로 간다
+  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await expect(line).toHaveText("직접 하는 중이에요", quick);
+  await image.click();
+  await expect.poll(() => mice().length).toBeGreaterThan(0);
+
+  // 돌려주기 응답보다 이어 간 일의 owner 사건이 먼저 오면 그 사건의 줄을 덮지 않는다
+  await actions.getByRole("button", { name: "돌려주기", exact: true }).click();
+  await fake.push([
+    ["owner", { owner: "AGENT", human: null, work: { label: "깃허브 이슈 등록", conversationId: null, handoffId: null }, more: 0 }],
+  ]);
+  await expect(line).toHaveText("비서가 쓰는 중이에요: 깃허브 이슈 등록", quick);
+  releaseGiveBack();
+  await expect(actions.getByRole("button", { name: "직접 할게요", exact: true })).toBeEnabled();
+  await expect(line).toHaveText("비서가 쓰는 중이에요: 깃허브 이슈 등록");
+});
