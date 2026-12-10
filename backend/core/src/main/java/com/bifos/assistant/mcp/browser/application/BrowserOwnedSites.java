@@ -1,9 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageRead;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
@@ -12,6 +9,8 @@ import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +30,6 @@ public class BrowserOwnedSites {
     private static final String STATUS = ServiceConnectRequests.PLUGIN_SITE;
     private final ConnectorSiteOwners owners;
     private final ServiceConnectRequests requests;
-    private final BrowserTabControl tabs;
 
 
     /** 그 주소를 플러그인이 맡으면 도구 결과를, 맡지 않으면 빈 값을 준다. */
@@ -48,25 +46,36 @@ public class BrowserOwnedSites {
 
 
     /**
-     * 그 탭의 지금 주소를 플러그인이 맡으면 읽기와 사진 전에 거절한다. 탭을 찾지 못하면 빈 값이고 읽기가 그 까닭을 준다. 목록을 읽지 못하면 그 뒤 읽기도
-     * 같은 까닭으로 실패하므로 빈 값이다.
+     * 브라우저 서비스에 보낼 맡는 사이트 목록이다. 구하지 못하면 빈 값이고 부르는 쪽은 서비스에 보내지 않고 {@link #listUnavailable()} 로 끝낸다.
      */
-    private Optional<Map<String, Object>> tabRefusal(McpCaller caller, String tabId, BrowserTabScope scope) {
-        Optional<CdpTarget> tab;
+    public Optional<List<OwnedSite>> sites(McpCaller caller) {
         try {
-            tab = tabs.list(caller.user().id(), scope).tabs().stream().filter(each -> each.id().equals(tabId)).findFirst();
+            return Optional.of(owners.sites());
         } catch (RuntimeException ex) {
+            log.warn("browser owned site list failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return Optional.empty();
         }
-        return tab.flatMap(found -> refusal(caller, found.url()));
     }
 
 
-    /** 그 탭이 지금 플러그인이 맡는 사이트면 거절을 {@code failure} 에 채우고 참이다. */
-    public boolean refuse(McpCaller caller, String tabId, Map<String, Object> failure, BrowserTabScope scope) {
-        Optional<Map<String, Object>> owned = tabRefusal(caller, tabId, scope);
-        owned.ifPresent(failure::putAll);
-        return owned.isPresent();
+    public static Map<String, Object> listUnavailable() {
+        return unavailable();
+    }
+
+
+    /**
+     * 서비스가 지금 화면을 플러그인이 맡는 사이트로 거절했을 때의 도구 결과다. 그 플러그인을 카탈로그에서 다시 찾아 요청자의 연결 상태로 안내를 만든다. 찾지 못하면 내용을 주지
+     * 않고 확인하지 못했다고 답한다.
+     */
+    public Map<String, Object> refusalFor(McpCaller caller, String connectorId) {
+        Optional<SiteOwner> owner;
+        try {
+            owner = owners.byId(caller.user(), connectorId);
+        } catch (RuntimeException ex) {
+            log.warn("browser owned site lookup failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return unavailable();
+        }
+        return owner.map(found -> found.connected() ? connected(found) : needsConnection(caller, found)).orElseGet(BrowserOwnedSites::unavailable);
     }
 
 

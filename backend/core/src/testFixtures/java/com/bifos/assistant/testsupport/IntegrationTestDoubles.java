@@ -1,5 +1,7 @@
 package com.bifos.assistant.testsupport;
 
+import java.util.List;
+import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns;
 import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
@@ -211,6 +213,17 @@ public class IntegrationTestDoubles {
     @Primary
     FakeCdpTargets fakeCdpTargets() {
         return new FakeCdpTargets();
+    }
+
+
+    /** 메모리의 탭 창구에서 지금 화면을 골라 읽는 브라우저 서비스의 화면 동작이다. */
+    @Bean
+    @Primary
+    FakeBrowserScreens fakeBrowserScreens(FakeCdpTargets cdp) {
+        FakeBrowserScreens screens = new FakeBrowserScreens(
+            () -> List.copyOf(cdp.pages), tab -> cdp.pageRead, () -> cdp.openers(null), url -> cdp.create(null, url));
+        screens.documentIsTab = true;
+        return screens;
     }
 
 

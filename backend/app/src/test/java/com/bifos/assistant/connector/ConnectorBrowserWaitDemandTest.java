@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserWaitDemand;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.action.infra.ConnectorTabProtectionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.mcp.McpCallSigner;
@@ -46,6 +47,9 @@ class ConnectorBrowserWaitDemandTest {
 
     @Autowired
     ConnectorActionRepository actions;
+
+    @Autowired
+    ConnectorTabProtectionRepository tabProtections;
 
     @Autowired
     AppUserRepository users;
@@ -148,7 +152,7 @@ class ConnectorBrowserWaitDemandTest {
     @Test
     @DisplayName("중계가 닫지 않을 탭은 이번 켜기 뒤의 열린 넘기기와 살아 있는 사람 기다림의 탭뿐이다")
     void keptTabsAreOpenHandoffsAndLiveWaits() {
-        var kept = new ConnectorBrowserKeptTabs(actions, Clock.fixed(NOW, ZoneOffset.UTC));
+        var kept = new ConnectorBrowserKeptTabs(tabProtections, Clock.fixed(NOW, ZoneOffset.UTC));
         handoff(owner, conversation.id(), NOW.minus(Duration.ofMinutes(5)), null);
         assertThat(kept.kept(owner.id(), "TAB1", STARTED)).isTrue();
         assertThat(kept.kept(owner.id(), "TAB2", STARTED)).isFalse();

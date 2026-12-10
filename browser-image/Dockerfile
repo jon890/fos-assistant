@@ -4,7 +4,7 @@
 # 결정과 근거는 docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
 # 시작 스크립트와 CDP 중계, 브라우저 서비스는 TypeScript 이고 node 가 타입 제거로 바로 실행한다. node 버전은 저장소의 .tool-versions 와 같다.
 # node 이미지를 기반으로 쓰지 않고 실행 파일만 복사한다. 그 이미지의 npm 과 UID 1000 의 node 사용자를 들이지 않으려는 것이다.
-FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
 
 WORKDIR /build
 COPY package.json package-lock.json ./
@@ -27,9 +27,10 @@ RUN for name in BROWSER_UID BROWSER_GID BROWSER_PROFILE_DIR BROWSER_CDP_PORT BRO
     done
 
 # xvfb 는 Chromium 을 headless 없이 띄울 가상 디스플레이다. /tmp/.X11-unix 는 root 소유의 sticky 디렉터리로 미리 만든다.
+# libc6 은 베이스 digest 에 든 판보다 새 보안 수정판을 빌드에서 받으려고 적는다. 새 digest 에 수정판이 들어오면 digest 를 올리는 다음 갱신 때 함께 정리한다.
 # libstdc++6 은 아래에서 복사하는 node 실행 파일이 기대는 라이브러리다. chromium 도 깔지만 그 의존에 기대지 않으려고 적는다.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium fonts-noto-cjk libstdc++6 xvfb \
+    && apt-get install -y --no-install-recommends chromium fonts-noto-cjk libc6 libstdc++6 xvfb \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g "$BROWSER_GID" browser \
     && useradd -u "$BROWSER_UID" -g browser -m browser \

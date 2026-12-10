@@ -9,6 +9,8 @@ import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,10 +36,19 @@ public class CatalogSiteOwners implements ConnectorSiteOwners {
         if (host.isEmpty()) {
             return Optional.empty();
         }
+        // 목록(sites)과 같은 순서로 본다. 서비스의 판정과 여기의 판정이 서로 다른 플러그인을 고르지 않게 한다
         return catalog.manifests().stream()
             .filter(manifest -> manifest.ownedSites().stream().anyMatch(site -> LoginSites.belongs(host, site)))
             .findFirst()
             .map(manifest -> ownerOf(user, manifest));
+    }
+
+
+    @Override
+    public List<OwnedSite> sites() {
+        return catalog.manifests().stream()
+            .flatMap(manifest -> manifest.ownedSites().stream().map(site -> new OwnedSite(site, manifest.id())))
+            .toList();
     }
 
 

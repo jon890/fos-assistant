@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,6 +60,7 @@ class McpProductPageBrowserTest {
         when(callers.resolve(principal, TOOL, body.get("_fos_ctx"))).thenReturn(caller);
         when(control.status(USER)).thenReturn(AgentControlStatus.ALLOWED);
         when(sites.owns(caller)).thenReturn(url -> false);
+        when(sites.sites(caller)).thenReturn(Optional.of(List.of()));
     }
 
 
@@ -67,9 +69,9 @@ class McpProductPageBrowserTest {
     void usesOnlySignedCaller() {
         body.put("userId", 9L).put("tabId", "other-tab");
         when(tabs.running(USER.id())).thenReturn(Optional.of(mock(RunningBrowser.class)));
-        when(html.read(USER.id(), URL)).thenReturn(BrowserHtmlResponse.response(URL, 200, null, null, null));
+        when(html.read(USER.id(), URL, List.of())).thenReturn(BrowserHtmlResponse.response(URL, 200, null, null, null));
         assertThat(subject.read(principal, body).outcome()).isEqualTo("response");
-        verify(html).read(USER.id(), URL);
+        verify(html).read(USER.id(), URL, List.of());
     }
 
 
@@ -108,9 +110,9 @@ class McpProductPageBrowserTest {
     @DisplayName("원본을 읽는 중 실행 권한이 없어지면 본문을 보내지 않는다")
     void rechecksCallerAfterRead() {
         when(tabs.running(USER.id())).thenReturn(Optional.of(mock(RunningBrowser.class)));
-        when(html.read(USER.id(), URL)).thenReturn(BrowserHtmlResponse.response(URL, 200, null, new byte[] {1}, "text/html"));
+        when(html.read(USER.id(), URL, List.of())).thenReturn(BrowserHtmlResponse.response(URL, 200, null, new byte[] {1}, "text/html"));
         doNothing().doThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "invalid context")).when(guard).requireCurrent(caller);
         assertThatThrownBy(() -> subject.read(principal, body)).isInstanceOf(ApiException.class);
-        verify(html).read(USER.id(), URL);
+        verify(html).read(USER.id(), URL, List.of());
     }
 }

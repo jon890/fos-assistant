@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -71,6 +73,7 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
         context.getBeanFactory().registerSingleton("relays", new EchoCdpRelayConnector());
         context.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
+        context.getBeanFactory().registerSingleton("browserScreens", new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> null));
         context.getBeanFactory().registerSingleton("loginJudgeRuns", new SwitchableLoginJudgeRuns(null));
         context.getBeanFactory().registerSingleton("contentStarter", new RecordingContentDraftJobStarter());
         context.getBeanFactory().registerSingleton("webPush", new RecordingWebPushClient());
@@ -173,6 +176,7 @@ class IntegrationTestIsolationTest {
             broken.getBeanFactory().registerSingleton("browsers", browsers);
             broken.getBeanFactory().registerSingleton("relays", new EchoCdpRelayConnector());
             broken.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
+            broken.getBeanFactory().registerSingleton("browserScreens", new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> null));
             broken.getBeanFactory().registerSingleton("loginJudgeRuns", new SwitchableLoginJudgeRuns(null));
             broken.getBeanFactory().registerSingleton("contentStarter", new RecordingContentDraftJobStarter());
             broken.getBeanFactory().registerSingleton("webPush", new RecordingWebPushClient());

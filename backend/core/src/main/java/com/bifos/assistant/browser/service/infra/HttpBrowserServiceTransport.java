@@ -27,8 +27,10 @@ import org.springframework.stereotype.Component;
 public class HttpBrowserServiceTransport implements BrowserServiceTransport {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
-    /** 응답 본문의 상한이다. 서비스의 답은 작은 JSON 이다. 넘으면 닿지 못한 것으로 본다. */
-    static final int MAX_BODY_BYTES = 64 * 1024;
+    /**
+     * 응답 본문의 상한이다. 가장 큰 답은 사진(약 2MB 의 base64)이나 문서 한 건(2MB 의 base64)을 담은 JSON 이다. 넘으면 닿지 못한 것으로 본다.
+     */
+    static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
 
     private final HttpClient client = HttpClient.newBuilder()
         .version(HttpClient.Version.HTTP_1_1)

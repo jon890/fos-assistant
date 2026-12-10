@@ -121,7 +121,7 @@ class BrowserPageActsTest {
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
-            mock(BrowserStartupCookies.class), new BrowserCurrentScreen(cdp, cdp), mock(UserBrowserRevival.class));
+            mock(BrowserStartupCookies.class), FakeBrowserScreens.relayOnly(cdp, cdp), mock(UserBrowserRevival.class), FakeBrowserScreens.over(cdp));
         acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs, workLogResults);
         when(workLogs.record(any())).thenAnswer(call -> {
             logged.add(call.getArgument(0));

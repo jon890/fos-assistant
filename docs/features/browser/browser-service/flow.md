@@ -2,10 +2,10 @@
 
 Control Plane 이 브라우저 컨테이너 안의 서비스에 서명한 요청을 보내고, 서비스가 동작을 돌려 서명한 응답과 기록 한 줄을 남기는 흐름이다.
 
-대조: 2026-12-09 (1단계 Control Plane PR)
+대조: 2026-12-10 (3번 Control Plane PR)
 
 기능 개요는 [README](README.md), 요구는 [스펙](spec.md), 구조와 단계는 [설계](design.md)에 있다.
-Control Plane 이 부르는 동작은 켜기의 준비 확인(`ready`)과 켠 직후 탭 정리(`startup.trim`), 쓰기 전의 버전과 살아 있음 확인(`ready`)이다. 그 밖의 브라우저 동작은 아직 CDP 중계로 돈다.
+Control Plane 이 부르는 동작은 켜기의 준비 확인(`ready`)과 켠 직후 탭 정리(`startup.trim`), 쓰기 전의 버전과 살아 있음 확인(`ready`), 그리고 지금 화면을 다루는 동작이다. 주소로 가기와 누르기, 묶음 조작, 원격 화면, 플러그인은 아직 CDP 중계로 돈다.
 
 ```mermaid
 ---
@@ -38,6 +38,7 @@ flowchart TD
 - 열쇠 파일은 32바이트의 base64 한 줄이다. 서명 열쇠는 `HMAC-SHA256(컨테이너 열쇠, "auth")` 다.
 - 요청 머리는 `x-fos-time`(밀리초), `x-fos-nonce`, `x-fos-caller`, `x-fos-deadline`(받은 때부터의 밀리초), `x-fos-signature` 다. 서명 글은 설계의 "인증" 그대로이고 응답 서명은 `x-fos-signature` 머리로 온다.
 - 동작은 `GET /v1/ready` 와 `POST /v1/startup.trim` 이다. `ready` 는 `service`, `operations`, `chromium` 을 답한다. `startup.trim` 은 빈 화면 하나만 남기고 복원된 탭을 닫은 수(`closed`)를 답한다.
+- 지금 화면을 다루는 동작은 `screen.tabs`, `screen.read`, `screen.screenshot`, `document.read`, `screen.trim`, `screen.ensure`, `screen.recover`, `screen.temporary.open` 이다. 요청 본문과 응답, 닿지 못했을 때 다시 보내는지는 [설계의 "서비스 내부 계약"](design.md#서비스-내부-계약) 표가 갖는다.
 - 실패는 `{"ok": false, "code": ..., "kind": ...}` 이고 주소, 화면 글, 예외 메시지를 넣지 않는다.
 
 | code | 상태 코드 | 응답 서명 |
@@ -49,11 +50,18 @@ flowchart TD
 | `chromium_unreachable` | 502 | 있음 |
 | `timeout` | 504 | 있음 |
 | `internal` | 500 | 있음 |
+| `blocked_site`, `owned_site` | 403 | 있음 |
+| `tab_in_use`, `page_changed`, `tab_crashed`, `secret_visible` | 409 | 있음 |
+| `too_large` | 413 | 있음 |
+| `page_unreachable` | 502 | 있음 |
 
 ## Control Plane 쪽
 
 - 서버 비밀값 `browser_service` 하나에서 컨테이너마다의 열쇠를 계산한다(`ServiceKeys`). 열쇠는 보관하지 않는다. KEK 가 없는 설치는 그 값을 메모리에만 둔다. 이번 기동에서 값을 새로 만들었으면(KEK 가 없는 설치가 다시 떴거나, KEK 를 나중에 넣었거나, 저장된 줄을 잃었다) 뜰 때 열쇠를 넘긴 표시(`user_browser.service_container_id`)를 모두 비운다.
 - 서명과 전송은 `BrowserServiceClient` 가 한다. 응답 서명이 다르거나 서명 없는 거절(`no_key`, `bad_auth`)이면 닿지 못한 것으로 본다. 닿지 못했을 때 다시 보내도 되는 동작은 `service-restart-wait` 까지 기다려 서명을 새로 만들어 한 번 다시 보낸다.
+- 지금 화면을 다루는 동작의 요청을 만들고 응답의 모양을 확인하는 것은 `BrowserServiceScreens` 다. 서명이 맞아도 약속한 칸이 없거나 모양이 다르면 닿지 못한 것으로 본다. `browser` 의 도구 쪽(`BrowserTabControl`, `BrowserHtmlRead`, `BrowserCurrentScreen`)은 포트 `BrowserScreenLink` 로만 부른다.
+- 읽기와 사진은 사람 차지와 로그인 잠금, 지킬 창 조회를 먼저 지나야 서비스에 요청 한 번을 보낸다. 답을 받은 뒤 사람 차지와 지킬 창, 돌아온 주소를 다시 보고, 달라졌으면 내용을 버린다. 실패 code 를 도구 상태로 옮기는 표는 [설계의 "사이트 판정 순서와 응답"](design.md#사이트-판정-순서와-응답)이 갖는다.
+- 원격 화면은 `screen.tabs` 를 왕복 200ms 마감으로 한 번만 묻고, 답이 없으면 중계의 탭 목록으로 고른 지금 화면을 그대로 쓴다.
 - Control Plane 이 쓰려는 동작 목록은 `ServiceOperation` 이고 `test/repo/browser-service-operations.test.ts` 가 이미지의 목록과 대조한다. 서명 글은 이미지의 견본 파일로 대조한다.
 - 켜진 브라우저를 쓰려는 자리가 지나는 진입점과 껐다 켜기, 서비스가 거듭 죽어 끝난 컨테이너의 처리, 기록 파일 정리는 [사용자 브라우저 흐름](../user-browser/flow.md) 의 "버전 맞추기", "서비스가 거듭 죽어 끝난 컨테이너", "점검과 재시작" 이 갖는다.
 

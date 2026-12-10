@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.browser.runcard.application.FakeRunCards;
@@ -394,12 +396,22 @@ class BrowserGatewayTest {
     private BrowserGateway gateway(BrowserGatewayTokens tokens) {
         BrowserGrantOwners owners = bindingId -> Optional.ofNullable(bindingOwners.get(bindingId));
         return new BrowserGateway(tokens, owners, userId -> !revoked.contains(userId), browsers, usage, agentTabs, holds, ownership,
-            (userId, tab, since) -> {
-                keptSince.add(since);
-                if ("FAIL".equals(tab)) {
-                    throw new IllegalStateException("db");
+            new BrowserKeptTabs() {
+
+                @Override
+                public boolean kept(long userId, String tab, Instant since) {
+                    keptSince.add(since);
+                    if ("FAIL".equals(tab)) {
+                        throw new IllegalStateException("db");
+                    }
+                    return keptTabs.contains(tab);
                 }
-                return keptTabs.contains(tab);
+
+
+                @Override
+                public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
+                    return Set.copyOf(keptTabs);
+                }
             }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold, startupCookies, mock(BrowserCurrentScreen.class), revival);
     }
 
