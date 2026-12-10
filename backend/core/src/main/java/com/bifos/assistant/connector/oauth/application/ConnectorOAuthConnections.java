@@ -16,6 +16,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -77,8 +78,9 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
 
 
     /**
-     * 취소 범위는 {@code docs/features/connectors/connector-oauth/design.md} 의 「취소 범위」 가 갖는다. 공유 앱은 토큰 하나를 취소하면 그 앱의 허락
-     * 전체가 사라져, 같은 사용자의 다른 연결이 그 앱을 쓰고 있으면 취소하지 않는다.
+     * 취소 범위는 {@code docs/features/connectors/connector-oauth/design.md} 의 「취소 범위」 가 갖는다. 취소는 그 앱의 허락 전체를 없애므로,
+     * 같은 사용자의 다른 연결이 그 앱을 쓰고 있으면 취소하지 않는다. 공유 앱은 제공자가 같으면, 플러그인마다 두는 앱은 앱 줄의 client ID 가
+     * 같으면 같은 앱이다.
      */
     @Override
     public ConnectionOAuthRevoke revoke(ConnectorConnection connection, Optional<ConnectorManifest> manifest) {
@@ -93,8 +95,11 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
         ConnectionOAuthRevoke failed = new ConnectionOAuthRevoke(Status.FAILED, declared.settingsUrl(), declared.installSettingsUrl());
         try {
             ConnectorOAuthApp app = apps.app(manifest.get()).orElse(null);
-            if (app == null || (declared.appScope() == AppScope.SHARED && sharedByAnother(connection))) {
+            if (app == null) {
                 return failed;
+            }
+            if (sharedByAnother(connection, declared.appScope(), app)) {
+                return new ConnectionOAuthRevoke(Status.FAILED, declared.settingsUrl(), declared.installSettingsUrl(), true);
             }
             // 메모리의 access token 은 넘기지 않는다. 그 사이 갱신으로 무효가 됐거나 만료됐을 수 있다. 대시보드가 최신 refresh token 으로
             // 새로 받아 취소한다. refresh token 은 암호문의 oauth 칸에서 꺼내 보낸다. 없으면 취소할 허락을 몰라 대시보드를 부르지 않는다.
@@ -115,12 +120,21 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
     }
 
 
-    /** 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 제공자를 쓰는가. */
-    private boolean sharedByAnother(ConnectorConnection connection) {
+    /**
+     * 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 앱을 쓰는가. 공유 앱은 제공자가 같으면 같은 앱이다. 플러그인마다 두는 앱은 관리자가 두
+     * 플러그인의 앱 줄에 같은 값을 넣었을 때만 같으므로 client ID 를 비교한다. 앱 줄을 읽지 못한 연결은 같은 앱이 아닌 것으로 본다.
+     */
+    private boolean sharedByAnother(ConnectorConnection connection, AppScope scope, ConnectorOAuthApp app) {
         String provider = connection.fields().auth().provider();
-        return connections.findByUserId(connection.userId()).stream()
-            .anyMatch(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY
-                && provider.equals(other.fields().auth().provider()));
+        List<String> others = connections.findByUserId(connection.userId()).stream()
+            .filter(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY
+                && provider.equals(other.fields().auth().provider()))
+            .map(ConnectorConnection::connectorId)
+            .toList();
+        if (scope == AppScope.SHARED || others.isEmpty()) {
+            return !others.isEmpty();
+        }
+        return apps.clientIds(others).containsValue(app.credentials().clientId());
     }
 
 
