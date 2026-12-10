@@ -472,6 +472,24 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("시도를 잡는 쓰기가 실패해도 연 인증 탭을 닫고 잠금을 놓으며 저장값을 넣지 않는다")
+    void closesTabWhenAttemptReserveThrows() {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
+            values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
+        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenThrow(new IllegalStateException("write failed"));
+
+        SimpleAuthCardState state = submit(values());
+
+        assertThat(state.step()).isEqualTo(Step.FORM);
+        verify(screens, never()).request(any(), any(), any(), any(), any());
+        verify(screens).clearAndClose(eq(OWNER), any());
+        assertThat(released.get()).isEqualTo(1);
+        verify(workLogs).finished(55L, WorkLogResult.FAILED);
+    }
+
+
+    @Test
     @DisplayName("1시간 상한을 넘은 저장값은 꺼내지 않고 막은 기록을 남긴다")
     void blocksRateLimitedIdentity() {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, BrowserRelogin.MAX_ATTEMPTS)));

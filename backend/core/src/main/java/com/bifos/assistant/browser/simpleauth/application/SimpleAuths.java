@@ -238,7 +238,7 @@ public class SimpleAuths {
                 return false;
             });
             // 인증 탭이 로그인 잠금을 쥔 뒤에 시도를 잡는다. 잠금이 있으면 끊기가 거절되므로, 여기서 쓸 수 있는 줄이면 넣는 동안 끊기지 않는다
-            if (usedSaved && tab.isPresent() && !identities.reserveAttempt(entry.userId, entry.site, BrowserRelogin.MAX_ATTEMPTS)) {
+            if (usedSaved && tab.isPresent() && !reserved(entry)) {
                 // 꺼낸 뒤 줄이 끊겼거나 다른 카드가 남은 시도를 먼저 잡았다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
                 release(entry.userId, tab.get(), true);
                 identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
@@ -273,6 +273,17 @@ public class SimpleAuths {
             }
             merged.wipe();
             saved.wipe();
+        }
+    }
+
+
+    /** 저장값을 쓸 시도 한 번을 잡는다. 잡는 쓰기가 실패해도 던지지 않고 못 잡은 것으로 보아, 부른 쪽이 연 인증 탭과 잠금을 정리하게 한다. */
+    private boolean reserved(Entry entry) {
+        try {
+            return identities.reserveAttempt(entry.userId, entry.site, BrowserRelogin.MAX_ATTEMPTS);
+        } catch (RuntimeException ex) {
+            log.warn("saved identity attempt reserve failed kind={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 
