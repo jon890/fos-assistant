@@ -129,9 +129,17 @@ export function connectionRefused(error: unknown): boolean {
 export const REFUSED_ALERT_MS = 60_000;
 
 /**
+ * 거절 사이가 이 시간보다 벌어지면 앞 거절과 이어 세지 않는다.
+ *
+ * <p>`REFUSED_ALERT_MS` 의 두 배로 둔다. 브라우저는 뒤로 간 탭의 타이머를 1분 단위로 늦추므로, 그런 탭 하나만 열려
+ * 있어도 Control Plane 이 죽어 있으면 거절이 이어진 것으로 센다.
+ */
+const REFUSED_GAP_MS = 2 * REFUSED_ALERT_MS;
+
+/**
  * 이 web 서버 프로세스가 본 연결 거절이 언제부터 이어지는지다.
  *
- * <p>Control Plane 의 응답을 하나라도 받으면 비운다. 거절 사이가 `REFUSED_ALERT_MS` 보다 벌어져도 새로 센다.
+ * <p>Control Plane 의 응답을 하나라도 받으면 비운다. 거절 사이가 `REFUSED_GAP_MS` 보다 벌어져도 새로 센다.
  * 한가한 동안 요청이 없어 응답을 받지 못한 채 다음 배포를 맞아도 앞 배포부터 이어진 것으로 세지 않는다.
  */
 const refusals: { since: number | null; last: number } = {
@@ -141,7 +149,7 @@ const refusals: { since: number | null; last: number } = {
 
 /** 거절 하나를 세고 거절이 이어진 시간(ms)을 돌려준다. */
 function noteRefused(now: number): number {
-  if (refusals.since === null || now - refusals.last > REFUSED_ALERT_MS)
+  if (refusals.since === null || now - refusals.last > REFUSED_GAP_MS)
     refusals.since = now;
   refusals.last = now;
   return now - refusals.since;

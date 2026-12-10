@@ -169,11 +169,29 @@ test("Control Plane 에 한 번 닿았거나 거절 사이가 오래 벌어지�
   t.mock.timers.tick(5_000);
   await refuseOnce("/api/v1/notifications");
 
-  // 요청이 없어 응답을 받지 못한 채 한참 뒤 다시 거절당해도 앞 거절과 이어 세지 않는다.
-  t.mock.timers.tick(REFUSED_ALERT_MS + 1_000);
+  // 요청이 없어 응답을 받지 못한 채 한참(경고 기준의 두 배 넘게) 뒤 다시 거절당해도 앞 거절과 이어 세지 않는다.
+  t.mock.timers.tick(2 * REFUSED_ALERT_MS + 1_000);
   await refuseOnce("/api/v1/notifications");
 
   assert.equal(error.mock.calls.length, 0);
+});
+
+test("뒤로 간 탭처럼 1분 남짓마다 거절당해도 이어진 것으로 세어 에러로 올린다", async (t) => {
+  resetRefusals();
+  t.after(resetRefusals);
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  t.mock.method(console, "warn", () => {});
+  const error = t.mock.method(console, "error", () => {});
+
+  // 브라우저는 뒤로 간 탭의 타이머를 1분 단위로 늦춘다. 그 사이 Control Plane 은 계속 죽어 있다.
+  await refuseOnce("/api/v1/notifications");
+  t.mock.timers.tick(REFUSED_ALERT_MS + 5_000);
+  await refuseOnce("/api/v1/notifications");
+
+  assert.deepEqual(
+    error.mock.calls.map((call) => call.arguments),
+    [[`${REFUSED_LINE} refused_for_ms=${REFUSED_ALERT_MS + 5_000}`]],
+  );
 });
 
 /** 받은 signal 이 끊길 때까지 응답하지 않는 fetch 다. */
