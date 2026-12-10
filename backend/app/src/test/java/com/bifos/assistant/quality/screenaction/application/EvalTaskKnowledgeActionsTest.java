@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.screenaction.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
@@ -108,12 +109,13 @@ class EvalTaskKnowledgeActionsTest {
 
 
     @Test
-    @DisplayName("같은 열쇠의 요령이 남아 있으면(앞 평가가 만든 뒤 적기 전에 멈춤) 덮어쓰지 않고 준비가 실패하고, 실패한 문항이 적어 둔 열쇠로 비우기가 남은 요령을 지운다")
-    void refusesExistingKeyAndCleansByKey() {
+    @DisplayName("같은 열쇠의 요령이 이미 있으면 덮어쓰지 않고 준비가 실패하고, 실패한 문항을 비워도 원래 있던 요령은 남는다")
+    void refusesExistingKeyAndKeepsIt() {
         EvalActionTrail trail = new EvalActionTrail();
         trail.recordsTo(thing -> {
         });
         assertThat(actions.prepare(user, question("eval-cleanup-twice"), trail)).isNull();
+        Long existing = trail.prepared().getFirst();
 
         List<MadeThing> made = new ArrayList<>();
         EvalActionTrail again = new EvalActionTrail();
@@ -121,8 +123,9 @@ class EvalTaskKnowledgeActionsTest {
         assertThat(actions.prepare(user, question("eval-cleanup-twice"), again)).isEqualTo(
             "개인 요령 eval-cleanup-twice--first 을 준비하지 못했어요 KEY_EXISTS");
 
+        assertThat(made).isEmpty();
         assertThat(cleaner.clean(user, made, true)).isTrue();
-        assertThat(knowledge.personalDocumentId(user, "eval-cleanup-twice--first")).isEmpty();
+        assertThat(memories.findById(existing)).isPresent();
     }
 
 
@@ -134,7 +137,7 @@ class EvalTaskKnowledgeActionsTest {
 
         assertThatThrownBy(() -> knowledge.prepareForEvaluation(personUser, "eval-person--first", "제목", "본문"))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FORBIDDEN));
-        assertThat(knowledge.personalDocumentId(personUser, "eval-person--first")).isEmpty();
+        assertThat(memories.findUserDocumentId(personUser.id(), MemoryCollection.TASK_KNOWLEDGE, "eval-person--first")).isEmpty();
     }
 
 

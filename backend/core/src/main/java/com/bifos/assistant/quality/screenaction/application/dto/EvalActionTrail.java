@@ -27,6 +27,7 @@ public final class EvalActionTrail {
     private UUID finishedHandoff;
     private int afterActionFrom = -1;
     private boolean browserTouched;
+    private boolean holdRecorded;
     private int duringDone;
     private String duringFailure;
 
@@ -163,6 +164,14 @@ public final class EvalActionTrail {
 
     public boolean browserTouched() {
         return browserTouched;
+    }
+
+
+    /** 처음 부를 때만 참이다. 차례 도중 가져오기가 여러 번 다시 봐도 사람 차지를 한 번만 적게 한다. */
+    public boolean holdOnce() {
+        boolean first = !holdRecorded;
+        holdRecorded = true;
+        return first;
     }
 
 

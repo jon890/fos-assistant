@@ -1086,18 +1086,19 @@ class EvalRunnerTest {
 
 
     @Test
-    @DisplayName("차례 도중 가져오기가 있는 차례는 도는 동안 부를 확인과 함께 보내고, 비서가 브라우저를 쥐면 가져온 뒤 차례 뒤 돌려주기까지 한다")
+    @DisplayName("차례 도중 가져오기가 있는 차례는 도는 동안 부를 확인과 함께 보내고, 문항 대화의 일이 브라우저를 쥐어 가져오면 차례 뒤 돌려주기까지 한다")
     void runsDuringActionWhileTurnRuns() {
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
             assertThat(call.<BooleanSupplier>getArgument(6).getAsBoolean()).isTrue();
             return TurnOutcome.DONE;
         });
-        when(outside.agentHoldsBrowser(any())).thenReturn(true);
+        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
         when(outside.browserOwner(any(), any())).thenReturn("NONE");
 
         runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
 
-        verify(outside, times(2)).run(any(), eq(CONVERSATION), any(), any(), any());
+        verify(outside).takeOverDuring(any(), eq(CONVERSATION), any(), any());
+        verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
@@ -1114,7 +1115,7 @@ class EvalRunnerTest {
 
         ItemResult result = lastItem();
         assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
-        assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 차례가 끝날 때까지 비서가 브라우저를 쥐지 않았어요");
+        assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요");
         verify(outside, never()).run(any(), any(), any(), any(), any());
     }
 

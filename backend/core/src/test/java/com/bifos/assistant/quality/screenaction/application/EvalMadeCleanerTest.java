@@ -3,7 +3,6 @@ package com.bifos.assistant.quality.screenaction.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -13,11 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
-import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
-import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
-import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
-import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultPage;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -25,10 +20,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.workspace.application.WorkspaceService;
-import com.bifos.assistant.workspace.domain.WorkspaceEntry;
-import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
-import com.bifos.assistant.workspace.domain.WorkspaceListing;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,72 +31,60 @@ class EvalMadeCleanerTest {
 
     private static final CurrentUser USER = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
     private static final String CONVERSATION = "c0ffee00-0000-0000-0000-000000000001";
-    private static final String KEY = "eval-site--first";
+    private static final String KNOWLEDGE_ID = "11";
 
     private final ArtifactVaultService vault = mock(ArtifactVaultService.class);
-    private final ArtifactVaultFinder vaultItems = mock(ArtifactVaultFinder.class);
     private final WorkspaceService workspace = mock(WorkspaceService.class);
     private final TaskKnowledge knowledge = mock(TaskKnowledge.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
     private final BrowserHandovers handovers = mock(BrowserHandovers.class);
-    private final EvalMadeCleaner cleaner = new EvalMadeCleaner(vault, vaultItems, workspace, knowledge, holds, handovers);
+    private final EvalMadeCleaner cleaner = new EvalMadeCleaner(vault, workspace, knowledge, holds, handovers);
 
 
     @BeforeEach
     void setUp() {
-        when(vaultItems.page(eq(7L), any())).thenReturn(new ArtifactVaultPage(List.of(), null, 0, 0, false));
-        topLevel(new WorkspaceEntry("eval.md", WorkspaceEntryKind.FILE, 3L, Instant.EPOCH, true, true));
-        when(knowledge.personalDocumentId(USER, KEY)).thenReturn(Optional.of(11L));
+        when(workspace.deleteFile(USER, "eval.md")).thenReturn(true);
     }
 
 
     @Test
-    @DisplayName("내 파일 항목, 작업 폴더 파일, 열쇠로 찾은 개인 요령을 종류마다 그 서비스로 지우고 모두 되돌렸다고 답한다")
+    @DisplayName("내 파일 항목, 작업 폴더 파일, 개인 요령을 종류마다 그 서비스로 지우고 모두 되돌렸다고 답한다. 작업 폴더는 파일만 지우는 길을 쓴다")
     void cleansEachKind() {
         boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.VAULT_ITEM, "55"), new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
-            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KEY)), true);
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)), true);
 
         assertThat(all).isTrue();
         verify(vault).delete(7L, 55L);
-        verify(workspace).delete(USER, "eval.md");
+        verify(workspace).deleteFile(USER, "eval.md");
+        verify(workspace, never()).delete(any(), any());
         verify(knowledge).delete(USER, 11L);
     }
 
 
     @Test
-    @DisplayName("이미 지워져 없다는 거절과 열쇠의 요령이 없음은 끝난 것으로 보아, 다시 비우기가 같은 줄을 여러 번 돌아도 끝난다")
+    @DisplayName("이미 지워져 없다는 거절은 끝난 것으로 보아, 다시 비우기가 같은 줄을 여러 번 돌아도 끝난다")
     void alreadyGoneIsDone() {
         doThrow(new ApiException(ErrorCode.ARTIFACT_NOT_FOUND, "gone")).when(vault).delete(7L, 55L);
-        doThrow(new ApiException(ErrorCode.WORKSPACE_ENTRY_NOT_FOUND, "gone")).when(workspace).delete(USER, "eval.md");
-        when(knowledge.personalDocumentId(USER, KEY)).thenReturn(Optional.empty());
+        doThrow(new ApiException(ErrorCode.MEMORY_NOT_FOUND, "gone")).when(knowledge).delete(USER, 11L);
 
         assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.VAULT_ITEM, "55"), new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
-            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KEY)), true)).isTrue();
-        verify(knowledge, never()).delete(any(), anyLong());
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)), true)).isTrue();
     }
 
 
     @Test
-    @DisplayName("작업 폴더 이름을 비울 때 그 이름으로 작업 폴더에서 가져온 내 파일도 지워, 가져온 뒤 문항 줄에 적기 전에 멈춘 항목이 남지 않는다")
-    void workspacePathSweepsImportedItems() {
-        ArtifactVaultItem imported = new ArtifactVaultItem(55L, "eval.md", 3, 1, Instant.EPOCH, "eval.md", null);
-        ArtifactVaultItem fromChat = new ArtifactVaultItem(56L, "eval.md", 3, 1, Instant.EPOCH, "eval.md", null);
-        ArtifactVaultItem otherName = new ArtifactVaultItem(57L, "eval-2.md", 3, 1, Instant.EPOCH, "eval-2.md", null);
-        when(vaultItems.page(eq(7L), any())).thenReturn(new ArtifactVaultPage(List.of(new ArtifactVaultEntry(imported, null, null, true),
-            new ArtifactVaultEntry(fromChat, null, null, false), new ArtifactVaultEntry(otherName, null, null, true)), null, 0, 0, false));
-
+    @DisplayName("작업 폴더 이름을 비울 때 같은 이름의 내 파일 항목은 찾아 지우지 않는다. 문항 전부터 있던 항목일 수 있어, 가져오기가 새로 만들었다고 적은 항목만 지운다")
+    void workspacePathKeepsExistingVaultItems() {
         assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md")), true)).isTrue();
 
-        verify(vault).delete(7L, 55L);
-        verify(vault, never()).delete(7L, 56L);
-        verify(vault, never()).delete(7L, 57L);
+        verify(vault, never()).delete(any(), anyLong());
     }
 
 
     @Test
-    @DisplayName("가져올 이름의 자리에 폴더가 있으면 문항이 만든 것이 아니라 그 안의 것을 지우지 않고 끝난 것으로 본다")
+    @DisplayName("가져올 이름의 자리에 폴더가 있으면(파일만 지우는 길이 거짓) 문항이 만든 것이 아니라 그 안의 것을 지우지 않고 끝난 것으로 본다")
     void keepsDirectoryWithTheName() {
-        topLevel(new WorkspaceEntry("eval.md", WorkspaceEntryKind.DIRECTORY, null, Instant.EPOCH, true, true));
+        when(workspace.deleteFile(USER, "eval.md")).thenReturn(false);
 
         assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md")), true)).isTrue();
 
@@ -116,10 +95,10 @@ class EvalMadeCleanerTest {
     @Test
     @DisplayName("다른 거절로 하나를 되돌리지 못해도 나머지를 계속 되돌리고, 다시 비우도록 거짓을 돌려준다")
     void otherFailureKeepsGoing() {
-        doThrow(new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "off")).when(workspace).delete(USER, "eval.md");
+        when(workspace.deleteFile(USER, "eval.md")).thenThrow(new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "off"));
 
         boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
-            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KEY)), true);
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)), true);
 
         assertThat(all).isFalse();
         verify(knowledge).delete(USER, 11L);
@@ -157,7 +136,7 @@ class EvalMadeCleanerTest {
         when(holds.held(7L)).thenReturn(true);
         when(holds.heldFrom(7L)).thenReturn(Optional.of(CONVERSATION));
 
-        boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION), new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KEY)),
+        boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION), new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)),
             false);
 
         assertThat(all).isFalse();
@@ -173,8 +152,4 @@ class EvalMadeCleanerTest {
         verify(handovers, never()).giveBack(any(), any());
     }
 
-
-    private void topLevel(WorkspaceEntry entry) {
-        when(workspace.list(USER, "", null)).thenReturn(new WorkspaceListing("", List.of(entry), false, null));
-    }
 }

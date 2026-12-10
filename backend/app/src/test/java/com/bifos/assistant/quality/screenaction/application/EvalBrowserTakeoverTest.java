@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.McpCallSigner;
@@ -46,6 +48,7 @@ class EvalBrowserTakeoverTest {
 
     private static final String PROFILE = "eval-takeover-test";
     private static final String TITLE = "평가 가져오기 대화";
+    private static final String OTHER_TITLE = "평가 가져오기 다른 대화";
     private static final String EMAIL = "eval-takeover@quality.invalid";
 
     @Autowired
@@ -53,6 +56,12 @@ class EvalBrowserTakeoverTest {
 
     @Autowired
     BrowserTurnRequests turnRequests;
+
+    @Autowired
+    BrowserTurns turns;
+
+    @Autowired
+    BrowserHumanHold holds;
 
     @Autowired
     AppUserRepository users;
@@ -109,6 +118,31 @@ class EvalBrowserTakeoverTest {
 
 
     @Test
+    @DisplayName("같은 평가 사용자의 다른 대화(함께 도는 배포 뒤 확인 등) 일이 브라우저를 쥐었으면 가져오지 않아 그 일을 멈추지 않고, 문항 대화의 일이 쥔 뒤에야 그 일만 TAKEN 과 카드로 멈춘다")
+    void takeoverSkipsOtherConversationsWork() {
+        Conversation other = conversations.save(Conversation.startedForRoom(user.id(), OTHER_TITLE, McpCallSigner.agentFor(agents, PROFILE).id(),
+            Instant.now().minus(Duration.ofHours(1))));
+        AgentExecution otherRun = McpCallSigner.running(executions, agents, user.id(), other.id(), PROFILE, "fos-" + UUID.randomUUID());
+        AgentExecution running = McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail);
+
+        assertThat(turnRequests.request(otherRun).granted()).isTrue();
+        assertThat(turnRequests.request(running).granted()).isFalse();
+        assertThat(during.getAsBoolean()).as("다른 대화의 일이 쥔 동안에는 가져오지 않는다").isFalse();
+        assertThat(turnRequests.request(otherRun).granted()).as("다른 대화의 일은 멈추지 않는다").isTrue();
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", otherRun.id());
+        turns.refresh(user.id());
+        assertThat(turnRequests.request(running).granted()).isTrue();
+        assertThat(during.getAsBoolean()).as("문항 대화의 일이 쥔 뒤 가져온다").isTrue();
+
+        assertThat(turnRequests.request(running).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        assertThat(openHumanBrowserCards()).isEqualTo(1);
+        assertThat(actions.handedOff(user, other.id())).isFalse();
+    }
+
+
+    @Test
     @DisplayName("비서 일이 브라우저를 쥐기 전에 가져오면 새 일은 사람 차지(HUMAN)만 받고 카드를 남기지 않는다. 그래서 차례 앞 가져오기로는 멈춤과 이어 가기를 볼 수 없다")
     void takeoverBeforeTurnLeavesNoCard() {
         EvalAction before = EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.BEFORE);
@@ -122,15 +156,15 @@ class EvalBrowserTakeoverTest {
 
 
     @Test
-    @DisplayName("차례가 끝날 때까지 비서가 브라우저를 쥐지 않으면 가져오지 않고, 차례 도중 동작 실패로 까닭을 남긴다")
+    @DisplayName("차례가 끝날 때까지 비서가 브라우저를 쥐지 않으면 가져오지 않고(사람 차지 없음), 차례 도중 동작 실패로 까닭을 남긴다. 먼저 적은 사람 차지 기록은 비우기가 쥐지 않은 브라우저를 보고 그대로 둔다")
     void reportsWhenAgentNeverHeldBrowser() {
         BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail);
 
         assertThat(during.getAsBoolean()).isFalse();
 
         assertThat(actions.duringFailure(1, List.of(takeover()), trail))
-            .isEqualTo("2번째 차례 도중 동작 browser-takeover: 차례가 끝날 때까지 비서가 브라우저를 쥐지 않았어요");
-        assertThat(made).isEmpty();
+            .isEqualTo("2번째 차례 도중 동작 browser-takeover: 차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요");
+        assertThat(holds.held(user.id())).isFalse();
     }
 
 
@@ -139,7 +173,7 @@ class EvalBrowserTakeoverTest {
         jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_taken'");
         jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
+        jdbc.update("DELETE FROM conversation WHERE title IN (?, ?)", TITLE, OTHER_TITLE);
         jdbc.update("DELETE FROM app_user WHERE email = ?", EMAIL);
     }
 

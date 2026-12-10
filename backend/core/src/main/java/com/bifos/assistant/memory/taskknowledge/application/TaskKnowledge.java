@@ -168,12 +168,6 @@ public class TaskKnowledge {
     }
 
 
-    /** 요청자의 개인 요령 가운데 그 문서 열쇠의 번호다. 상태(살아 있음, 보관, 지우기 대기)를 가리지 않는다. 평가 비우기가 준비한 요령을 열쇠로 찾는다. */
-    public Optional<Long> personalDocumentId(CurrentUser user, String documentKey) {
-        return memories.findUserDocumentId(user.id(), TASK_KNOWLEDGE, documentKey);
-    }
-
-
     @Transactional
     public KnowledgeResult reviseFromExecution(CurrentUser user, KnowledgeWriteRequest request, int expectedRevision) {
         // 새 요령을 남기는 경로와 같은 순서로 주인부터 잠근다.

@@ -164,7 +164,44 @@ class WorkspaceControllerDeleteTest {
     }
 
 
+    @Test
+    @DisplayName("파일만 지우기는 파일이면 도우미에 항목 상한 0 으로 지우고, 없으면 도우미를 부르지 않고 끝난 것으로 답한다")
+    void deleteFileUsesZeroEntryLimit() throws Exception {
+        Files.writeString(root.resolve("u301/a.txt"), "mine");
+        WorkspaceService service = service(SOCKET);
+
+        assertThat(service.deleteFile(MEMBER, "a.txt")).isTrue();
+        assertThat(service.deleteFile(MEMBER, "missing.txt")).isTrue();
+
+        assertThat(calls).containsExactly("u301 a.txt 0");
+    }
+
+
+    @Test
+    @DisplayName("파일만 지우기는 그 이름이 폴더면 도우미를 부르지 않고 거짓이며, 확인 뒤 안에 항목이 있는 폴더로 바뀌어 도우미가 항목이 많다고 답해도 거짓이라 폴더가 남는다")
+    void deleteFileKeepsDirectories() throws Exception {
+        Files.createDirectory(root.resolve("u301/dir"));
+        Files.writeString(root.resolve("u301/swapped.txt"), "file at check time");
+        WorkspaceService service = service(SOCKET);
+
+        assertThat(service.deleteFile(MEMBER, "dir")).isFalse();
+        assertThat(calls).isEmpty();
+
+        helperFailure = new ApiException(ErrorCode.WORKSPACE_DELETE_TOO_MANY, "became a directory");
+        assertThat(service.deleteFile(MEMBER, "swapped.txt")).isFalse();
+        assertThat(calls).containsExactly("u301 swapped.txt 0");
+    }
+
+
     private MockMvc mvc(String socket) {
+        return MockMvcBuilders.standaloneSetup(new WorkspaceController(service(socket), importer, new CurrentUserProvider()))
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("agent"))
+            .build();
+    }
+
+
+    private WorkspaceService service(String socket) {
         WorkspaceDeleter deleter = (owner, path, maxEntries) -> {
             calls.add(owner + " " + path.value() + " " + maxEntries);
             if (helperFailure != null) {
@@ -177,9 +214,6 @@ class WorkspaceControllerDeleteTest {
             agentService,
             limiter,
             deleter);
-        return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, importer, new CurrentUserProvider()))
-            .setControllerAdvice(new GlobalExceptionHandler())
-            .alwaysExpect(matchesContract("agent"))
-            .build();
+        return service;
     }
 }

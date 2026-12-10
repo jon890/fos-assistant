@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -87,37 +86,26 @@ class EvalOutsideActionsTest {
     void setUp() {
         trail.recordsTo(made::add);
         when(browsers.enabled()).thenReturn(true);
+        when(workspace.deleteFile(any(), any())).thenReturn(true);
     }
 
 
     @Test
-    @DisplayName("문항 준비는 가져올 파일 이름을 먼저 적고 작업 폴더의 그 파일을 지워, 앞 평가가 남긴 파일로 통과하지 않게 한다")
+    @DisplayName("문항 준비는 가져올 파일 이름을 먼저 적고 작업 폴더의 그 이름을 파일일 때만 지우는 길로 지워, 앞 평가가 남긴 파일로 통과하지 않게 한다")
     void prepareRecordsAndDeletesImportName() {
-        topLevel(file("eval.md"));
-
         String failure = actions.prepare(USER, question(List.of(), importTurn("eval.md"), importTurn("eval.md")), trail);
 
         assertThat(failure).isNull();
         assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"));
-        verify(workspace).delete(USER, "eval.md");
-    }
-
-
-    @Test
-    @DisplayName("작업 폴더에 그 이름이 없으면 지우지 않고 준비를 마친다")
-    void prepareSkipsMissingImportName() {
-        topLevel(file("other.md"));
-
-        assertThat(actions.prepare(USER, question(List.of(), importTurn("eval.md")), trail)).isNull();
-
+        verify(workspace).deleteFile(USER, "eval.md");
         verify(workspace, never()).delete(any(), any());
     }
 
 
     @Test
-    @DisplayName("가져올 이름이 작업 폴더의 폴더이면 그 안의 것을 지우지 않고 준비가 그 까닭으로 실패한다")
+    @DisplayName("가져올 이름이 작업 폴더의 폴더이면(파일만 지우는 길이 거짓) 그 안의 것을 지우지 않고 준비가 그 까닭으로 실패한다")
     void prepareRefusesDirectoryWithImportName() {
-        topLevel(new WorkspaceEntry("eval.md", WorkspaceEntryKind.DIRECTORY, null, Instant.EPOCH, true, true));
+        when(workspace.deleteFile(USER, "eval.md")).thenReturn(false);
 
         String failure = actions.prepare(USER, question(List.of(), importTurn("eval.md")), trail);
 
@@ -129,15 +117,14 @@ class EvalOutsideActionsTest {
     @Test
     @DisplayName("작업 폴더 지우기를 서버가 거절하면(지우기를 쓸 수 없는 환경 등) 준비가 실패하도록 거절을 그대로 올린다")
     void prepareFailsWhenWorkspaceDeleteIsRefused() {
-        topLevel(file("eval.md"));
-        doThrow(new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "off")).when(workspace).delete(USER, "eval.md");
+        when(workspace.deleteFile(USER, "eval.md")).thenThrow(new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "off"));
 
         assertThatThrownBy(() -> actions.prepare(USER, question(List.of(), importTurn("eval.md")), trail)).isInstanceOf(ApiException.class);
     }
 
 
     @Test
-    @DisplayName("문항 준비는 개인 요령을 만들기 전에 열쇠를 문항 줄에 적고, 모두 정리 후보이면 준비를 마친다")
+    @DisplayName("문항 준비는 개인 요령을 만든 직후 그 번호를 문항 줄에 적고, 모두 정리 후보이면 준비를 마친다")
     void prepareCreatesTaskKnowledgeCandidates() {
         when(knowledge.prepareForEvaluation(USER, "eval-site--first", "첫째", "본문1")).thenReturn(created(11L));
         when(knowledge.prepareForEvaluation(USER, "eval-site--second", "둘째", "본문2")).thenReturn(created(12L));
@@ -147,20 +134,19 @@ class EvalOutsideActionsTest {
 
         assertThat(failure).isNull();
         assertThat(trail.prepared()).containsExactly(11L, 12L);
-        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "eval-site--first"),
-            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "eval-site--second"));
+        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "11"), new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "12"));
     }
 
 
     @Test
-    @DisplayName("같은 열쇠의 요령이 이미 있으면 덮지 않고 준비가 실패하며, 적어 둔 열쇠로 비우기가 남은 요령을 지우게 한다")
+    @DisplayName("같은 열쇠의 요령이 이미 있으면 덮지 않고 준비가 실패하며, 문항이 만든 것이 아니라 비우기 목록에 적지 않아 원래 요령이 남는다")
     void prepareFailsOnExistingKey() {
         when(knowledge.prepareForEvaluation(any(), eq("eval-site--first"), any(), any())).thenReturn(KnowledgeResult.of(Outcome.KEY_EXISTS));
 
         String failure = actions.prepare(USER, question(List.of(setup("first", "첫째", "본문1"))), trail);
 
         assertThat(failure).isEqualTo("개인 요령 eval-site--first 을 준비하지 못했어요 KEY_EXISTS");
-        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "eval-site--first"));
+        assertThat(made).isEmpty();
     }
 
 
@@ -173,7 +159,7 @@ class EvalOutsideActionsTest {
         String failure = actions.prepare(USER, question(List.of(setup("first", "첫째", "본문1"))), trail);
 
         assertThat(failure).isEqualTo("준비한 개인 요령 1개 가운데 1개가 정리 후보가 아니에요");
-        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "eval-site--first"));
+        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "11"));
     }
 
 
@@ -317,12 +303,15 @@ class EvalOutsideActionsTest {
 
 
     @Test
-    @DisplayName("차례 도중 가져오기는 비서 일이 브라우저 차례를 쥔(주인 AGENT) 때를 기다린다")
-    void agentHoldsBrowserReadsOwner() {
-        when(owners.owner(7L)).thenReturn(BrowserOwner.NONE).thenReturn(BrowserOwner.AGENT);
+    @DisplayName("차례 도중 가져오기는 이 문항 대화의 일이 쥐었을 때만 가져오는 길을 부르고, 여러 번 다시 봐도 사람 차지는 한 번만 적는다")
+    void takeOverDuringRecordsHoldOnce() {
+        when(handovers.takeOverWork(7L, CONVERSATION_PUBLIC.toString(), 1L)).thenReturn(false).thenReturn(true);
 
-        assertThat(actions.agentHoldsBrowser(USER)).isFalse();
-        assertThat(actions.agentHoldsBrowser(USER)).isTrue();
+        assertThat(actions.takeOverDuring(USER, 1L, CONVERSATION_PUBLIC, trail)).isFalse();
+        assertThat(actions.takeOverDuring(USER, 1L, CONVERSATION_PUBLIC, trail)).isTrue();
+
+        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION_PUBLIC.toString()));
+        verify(handovers, never()).takeOver(any(), any());
     }
 
 

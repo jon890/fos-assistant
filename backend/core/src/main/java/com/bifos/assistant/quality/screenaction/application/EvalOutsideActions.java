@@ -3,7 +3,6 @@ package com.bifos.assistant.quality.screenaction.application;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -79,12 +78,13 @@ public class EvalOutsideActions {
             }
         }
         for (EvalTaskKnowledgeSetup item : question.setup().taskKnowledge()) {
-            // 만들기 전에 열쇠를 적는다. 만든 뒤 적기 전에 멈춰도 다시 비우기가 열쇠로 찾아 지운다
-            trail.made(EvalMadeCleaner.TASK_KNOWLEDGE, item.documentKey());
             KnowledgeResult result = knowledge.prepareForEvaluation(user, item.documentKey(), item.title(), item.content());
             if (result.outcome() != Outcome.CREATED) {
+                // 같은 열쇠의 요령이 이미 있으면 문항이 만든 것이 아니라 적지 않는다. 비우기가 원래 있던 요령을 지우지 않는다
                 return "개인 요령 " + item.documentKey() + " 을 준비하지 못했어요 " + result.outcome().name();
             }
+            // 만든 직후 번호를 적는다. 만든 뒤 적기 전에 멈추면 요령이 남고, 다음 준비가 KEY_EXISTS 로 실패해 알아본다
+            trail.made(EvalMadeCleaner.TASK_KNOWLEDGE, String.valueOf(result.memoryId()));
             trail.prepared(result.memoryId());
         }
         List<Long> prepared = trail.prepared();
@@ -239,9 +239,19 @@ public class EvalOutsideActions {
     }
 
 
-    /** 비서 일이 평가 사용자의 브라우저 차례를 쥐었다. 차례 도중의 가져오기가 이때를 기다린다. */
-    public boolean agentHoldsBrowser(CurrentUser user) {
-        return owners.owner(user.id()) == BrowserOwner.AGENT;
+    /**
+     * 차례 도중의 「직접 할게요」 다. 이 문항 대화의 비서 일이 브라우저 차례를 쥐었을 때만 가져온다. 같은 평가 사용자의 다른 대화(함께 도는 배포 뒤 확인 등)가 쥔 일은
+     * 멈추지 않는다. 사람 차지는 가져오기 전에 한 번만 적는다. 적은 뒤 가져오지 못하면 비우기가 쥐지 않은 브라우저를 보고 그대로 둔다.
+     *
+     * @return 가져왔으면 참. 아직 그 대화의 일이 쥐지 않았으면 거짓이고, 부르는 쪽이 다시 부른다
+     */
+    public boolean takeOverDuring(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
+        requireBrowser();
+        if (trail.holdOnce()) {
+            trail.made(EvalMadeCleaner.BROWSER_HOLD, conversationPublicId.toString());
+        }
+        trail.touchedBrowser();
+        return handovers.takeOverWork(user.id(), conversationPublicId.toString(), conversationId);
     }
 
 

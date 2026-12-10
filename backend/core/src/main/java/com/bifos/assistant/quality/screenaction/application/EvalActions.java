@@ -113,8 +113,13 @@ public class EvalActions {
         return () -> {
             while (trail.duringFailure() == null && trail.duringCount() < actions.size()) {
                 EvalAction action = actions.get(trail.duringCount());
-                if (action.type() == EvalActionType.BROWSER_TAKEOVER && !outside.agentHoldsBrowser(user)) {
-                    return false;
+                if (action.type() == EvalActionType.BROWSER_TAKEOVER) {
+                    // 확인과 가져오기를 한 잠금 안에서 한다. 이 문항 대화의 일이 쥐기 전이면 다음 부름에 다시 본다
+                    if (!tookOver(user, conversationId, conversationPublicId, trail)) {
+                        return trail.duringFailure() != null;
+                    }
+                    trail.duringDone();
+                    continue;
                 }
                 String failure = run(user, conversationId, conversationPublicId, action, trail);
                 if (failure != null) {
@@ -125,6 +130,22 @@ public class EvalActions {
             }
             return true;
         };
+    }
+
+
+    /**
+     * 이 문항 대화의 일이 쥐었을 때만 가져온다. 서버가 거절하면 까닭을 차례 도중 실패로 적는다.
+     *
+     * @return 가져왔으면 참. 아직 때가 아니거나 거절됐으면 거짓
+     */
+    private boolean tookOver(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
+        try {
+            return outside.takeOverDuring(user, conversationId, conversationPublicId, trail);
+        } catch (ApiException ex) {
+            log.warn("평가 문항의 차례 도중 가져오기를 서버가 거절했다 code={}", ex.code());
+            trail.duringFailed("동작 " + EvalActionType.BROWSER_TAKEOVER.key() + ": 서버가 거절했어요 " + ex.code().name());
+            return false;
+        }
     }
 
 
@@ -143,7 +164,7 @@ public class EvalActions {
             return prefix + trail.duringFailure();
         }
         if (trail.duringCount() < actions.size()) {
-            return prefix + "동작 " + actions.get(trail.duringCount()).type().key() + ": 차례가 끝날 때까지 비서가 브라우저를 쥐지 않았어요";
+            return prefix + "동작 " + actions.get(trail.duringCount()).type().key() + ": 차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요";
         }
         return null;
     }
