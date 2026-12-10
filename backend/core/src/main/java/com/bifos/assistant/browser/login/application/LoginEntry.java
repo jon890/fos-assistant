@@ -267,6 +267,17 @@ final class LoginEntry {
     }
 
 
+    /** 쥔 아이디와 비밀번호를 저장 후보로 옮긴다. 사이트에 넣지 않고 마친 로그인을 저장할 때 쓴다. */
+    void useHeld() {
+        if (heldUsername != null) {
+            username = replace(username, heldUsername);
+        }
+        if (heldPassword != null) {
+            password = replace(password, heldPassword);
+        }
+    }
+
+
     /** 앞선 값을 지우고 새 값의 사본을 돌려준다. */
     static byte[] replace(byte[] old, byte[] value) {
         if (old != null) {

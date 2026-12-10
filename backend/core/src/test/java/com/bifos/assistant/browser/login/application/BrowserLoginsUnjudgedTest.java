@@ -74,7 +74,7 @@ class BrowserLoginsUnjudgedTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
-        logins = new BrowserLogins(driver, judging, fill, watcher, saved, cards, BrowserLoginsTest.passthroughSteps(), clock);
+        logins = new BrowserLogins(driver, judging, fill, watcher, cards, BrowserLoginsTest.passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "login.coupang.com", () -> {
         });
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));

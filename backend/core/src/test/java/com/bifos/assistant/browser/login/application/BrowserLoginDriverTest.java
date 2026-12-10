@@ -197,7 +197,7 @@ class BrowserLoginDriverTest {
         assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
         SavedLogins saved = mock(SavedLogins.class);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved);
-        BrowserLogins logins = new BrowserLogins(driver, mock(LoginJudging.class), mock(LoginFill.class), mock(LoginSubmitWatch.class), saved,
+        BrowserLogins logins = new BrowserLogins(driver, mock(LoginJudging.class), mock(LoginFill.class), mock(LoginSubmitWatch.class),
             cards, BrowserLoginsTest.passthroughSteps(), clock);
         UUID key = UUID.randomUUID();
         logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", waiting.step(),
