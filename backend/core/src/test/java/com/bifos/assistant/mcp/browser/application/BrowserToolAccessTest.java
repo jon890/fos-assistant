@@ -27,6 +27,7 @@ class BrowserToolAccessTest {
     private final BrowserToolAccess access = new BrowserToolAccess(
         mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, mock(BrowserTurnRequests.class));
 
+
     private McpCaller caller() {
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
