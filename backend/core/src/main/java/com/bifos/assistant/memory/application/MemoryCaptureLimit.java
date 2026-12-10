@@ -14,7 +14,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 같은 실행에서 동시에 남기더라도 기억, 지식 문서, 작업 지식의 합계로 상한을 지킨다. */
+/** 같은 사용자의 대화 중 기억 쓰기를 직렬화하고 하루 정리의 합치기와 보관 수를 제한한다. */
 @Component
 @RequiredArgsConstructor
 public class MemoryCaptureLimit {
@@ -26,10 +26,9 @@ public class MemoryCaptureLimit {
     private final MemoryMerges merges;
 
 
-    /** 저장이 끝날 때까지 주인을 잠근다. 새 개인 문서의 같은 key 도 이 잠금 아래 확인한다. */
-    public boolean reached(CurrentUser user, Long executionId) {
+    /** 같은 기억이나 문서 key 가 동시에 생기지 않게 저장이 끝날 때까지 주인을 잠근다. */
+    public void lockWrites(CurrentUser user) {
         users.findByIdForUpdate(user.id());
-        return captures.countByExecutionIdAndKindNotIn(executionId, MemoryForgetting.KINDS) >= MemoryCaptureService.PER_EXECUTION_MAX;
     }
 
 
@@ -42,7 +41,7 @@ public class MemoryCaptureLimit {
      * @param archive 보관이면 참이다
      */
     public Gate organizeGate(CurrentUser user, OrganizeScope organize, Long memoryId, Collection<Long> replaces, boolean archive) {
-        users.findByIdForUpdate(user.id());
+        lockWrites(user);
         OrganizeScope.Sources sources = merges.lockedSourcesAmong(user, organize.collection(), replaces);
         List<Long> proposals = sources.proposals();
         List<Long> olds = memoryId == null ? sources.olds() : List.of();

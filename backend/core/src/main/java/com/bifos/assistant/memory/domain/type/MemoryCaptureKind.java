@@ -22,7 +22,7 @@ public enum MemoryCaptureKind {
     }
 
 
-    /** 대화의 기억 지우기가 남긴 기록인가. 되돌리기 시간이 있고 한 답의 기록 상한에 세지 않는다. */
+    /** 대화의 기억 지우기가 남긴 기록인가. 되돌리기 시간이 있다. */
     public static boolean forgetting(MemoryCaptureKind kind) {
         return kind == FORGOTTEN || kind == FORGOTTEN_PART;
     }

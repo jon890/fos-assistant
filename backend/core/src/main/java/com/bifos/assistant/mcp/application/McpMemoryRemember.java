@@ -54,7 +54,7 @@ public class McpMemoryRemember {
         + "새로 남기려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
         + "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 남기지 않고 user_profile_update 로 쓴다. 그런 글이면 status=profile_field 가 돌아온다. "
         + "사용자가 기억 정리를 부탁하면 같은 주제의 기억을 하나로 합쳐 새로 남기고 replaces 에 대신할 옛 번호를 준다. replaces 는 memory_id 와 함께 주지 않는다. "
-        + "한 번의 답에서 3개까지 남긴다. 결과 글대로 사용자에게 알린다.";
+        + "결과 글대로 사용자에게 알린다. 긴 문서를 기억해 달라고 하면 남길 내용을 주제별로 나눠 모두 저장하고, 실제로 저장한 항목을 답에 한 줄씩 알린다.";
 
     private final MemoryService memories;
     private final MemoryCaptureService memoryCaptures;
@@ -197,7 +197,6 @@ public class McpMemoryRemember {
             case ALREADY_KNOWN -> success("이미 같은 내용을 기억하고 있다. 새로 남기지 않았다." + replacedText(remembered, "대신했다"));
             case SUPERSEDED_BEFORE -> failure(ToolFailureText.askUser(
                 "같은 내용의 기억이 있지만 다른 기억이 대신하고 있어 쓰이지 않는다. 새로 남기지 않았다." + replacedText(remembered, "대신했다")));
-            case TOO_MANY -> failure(ToolFailureText.askUser("이번 답에서 이미 3개를 남겼다. 더 남기지 않는다."));
             case COLLECTION_NOT_ALLOWED -> failure(ToolFailureText.alternative("이 에이전트가 쓸 수 없는 collection 이다.", "collection 없이 다시 부른다"));
             case UPDATE_TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
                 "고칠 기억을 찾지 못했다.", "memory_id 없이 새로 남기고, 고치지 못해 새로 남겼다고 답에 한 줄 알린다"));

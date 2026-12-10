@@ -18,10 +18,6 @@ public interface MemoryCaptureRepository extends JpaRepository<MemoryCapture, Lo
     List<MemoryCapture> findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(Long userId, Long conversationId);
 
 
-    /** 한 실행이 남긴 기록 가운데 그 종류가 아닌 것의 수다. 한 실행의 상한을 셀 때 대화의 지우기 기록을 빼고 센다. */
-    long countByExecutionIdAndKindNotIn(Long executionId, Collection<MemoryCaptureKind> kinds);
-
-
     /** 한 대화에서 그 사용자가 남긴 그 종류의 되돌리지 않은 기록 가운데 {@code after} 뒤의 것이다. 메시지 뒤 확정이 쓴다. */
     List<MemoryCapture> findByUserIdAndConversationIdAndKindInAndUndoneAtIsNullAndCreatedAtAfter(
         Long userId, Long conversationId, Collection<MemoryCaptureKind> kinds, Instant after);

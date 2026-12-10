@@ -105,17 +105,14 @@ public class TaskKnowledge {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
         // 두 실행이 아직 없는 같은 key 를 동시에 추가하려 해도 한 줄만 생긴다.
-        boolean atLimit = limit.reached(user, request.executionId());
+        limit.lockWrites(user);
         var same = memories.findUserDocumentId(user.id(), TASK_KNOWLEDGE, request.documentKey())
             .flatMap(memories::findByIdForUpdate).orElse(null);
         if (same != null && same.status() != MemoryStatus.FORGOTTEN) {
             if (same.retrieval() == MemoryRetrieval.ARCHIVE) {
-                return updateFromExecution(user, same, request, MemoryRetrieval.SEARCH, atLimit);
+                return updateFromExecution(user, same, request, MemoryRetrieval.SEARCH);
             }
             return new KnowledgeResult(Outcome.KEY_EXISTS, same.id());
-        }
-        if (atLimit) {
-            return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         if (same != null) {
             // 출처별 지우기의 대기는 24시간 되돌리기를 지키려고 확정하지 않는다. 대화에서 지운 것만 먼저 확정하고 새로 쓴다
@@ -138,18 +135,17 @@ public class TaskKnowledge {
     @Transactional
     public KnowledgeResult reviseFromExecution(CurrentUser user, KnowledgeWriteRequest request, int expectedRevision) {
         // 새 요령을 남기는 경로와 같은 순서로 주인부터 잠근다.
-        boolean atLimit = limit.reached(user, request.executionId());
+        limit.lockWrites(user);
         Memory item = lockPersonal(user, request.memoryId());
         requireRevision(item, expectedRevision);
         if (item.retrieval() == MemoryRetrieval.ARCHIVE) {
             throw notFound();
         }
-        return updateFromExecution(user, item, request, item.retrieval(), atLimit);
+        return updateFromExecution(user, item, request, item.retrieval());
     }
 
 
-    private KnowledgeResult updateFromExecution(CurrentUser user, Memory item, KnowledgeWriteRequest request, MemoryRetrieval retrieval,
-        boolean atLimit) {
+    private KnowledgeResult updateFromExecution(CurrentUser user, Memory item, KnowledgeWriteRequest request, MemoryRetrieval retrieval) {
         if (!item.readable()) {
             throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "an unreadable memory cannot be revised");
         }
@@ -158,9 +154,6 @@ public class TaskKnowledge {
         }
         if (item.retrieval() == retrieval && item.content().equals(request.content())) {
             return new KnowledgeResult(Outcome.ALREADY_KNOWN, item.id());
-        }
-        if (atLimit) {
-            return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         int previousRevision = item.revision();
         entries.clearFailures(item.id(), previousRevision);

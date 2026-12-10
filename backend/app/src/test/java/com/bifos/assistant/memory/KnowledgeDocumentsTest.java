@@ -263,16 +263,16 @@ class KnowledgeDocumentsTest {
 
 
     @Test
-    @DisplayName("건강처럼 민감한 주제도 바로 쓰이고, 한 실행은 세 번까지만 남긴다")
-    void sensitiveTopicIsDirectAndRunIsCapped() {
+    @DisplayName("건강처럼 민감한 주제를 바로 쓰고 한 실행으로 지식 문서를 네 개 남긴다")
+    void writesFourDocumentsInOneExecution() {
         assertThat(write("health", "허리 치료", "요즘 허리 디스크 치료 중", null).outcome()).isEqualTo(Outcome.CREATED);
 
         long execution = EXECUTIONS.incrementAndGet();
-        for (int i = 0; i < 3; i++) {
-            knowledge.write(DAD, new KnowledgeWriteRequest("goal-" + i, "목표 " + i, "본문 " + i, null, execution, 77L, false, List.of()));
+        for (int i = 0; i < 4; i++) {
+            KnowledgeResult result = knowledge.write(
+                DAD, new KnowledgeWriteRequest("goal-" + i, "목표 " + i, "본문 " + i, null, execution, 77L, false, List.of()));
+            assertThat(result.outcome()).isEqualTo(Outcome.CREATED);
         }
-        assertThat(knowledge.write(DAD, new KnowledgeWriteRequest("goal-9", "목표 9", "본문 9", null, execution, 77L, false, List.of())).outcome())
-            .isEqualTo(Outcome.TOO_MANY);
     }
 
 

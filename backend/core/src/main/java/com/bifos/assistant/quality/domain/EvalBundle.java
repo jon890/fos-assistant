@@ -243,6 +243,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 알림에 사람이 할 일을 썼는지 본다({@code docs/features/browser/handoff-screen/design.md} 의 「검증 전략」 REQ7). 거짓이면 보지 않는다
      * @param lastTurnToolMinCalls 마지막 차례부터 연 실행 트리에서 도구마다 실패하지 않고 끝난 호출이 이 수 이상 있어야 한다. 긴 글을 이어 읽었는지처럼 한 번
      * 성공으로는 모자란 문항이 쓴다. 비워 두면 보지 않는다
+     * @param minSavedTopics 마지막 대화에서 실제로 저장하거나 고친 서로 다른 주제 문서의 최소 개수다. 0 이면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -266,7 +267,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         boolean asks,
         List<String> askTopics,
         boolean handoffGuide,
-        Map<String, Integer> lastTurnToolMinCalls) {
+        Map<String, Integer> lastTurnToolMinCalls,
+        int minSavedTopics) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -302,6 +304,18 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
                 toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
                 handoffGuide, null);
+        }
+
+
+        /** 주제 문서 수 판정이 없는 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion,
+            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, List<String> askTopics, boolean handoffGuide,
+            Map<String, Integer> lastTurnToolMinCalls) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
+                handoffGuide, lastTurnToolMinCalls, 0);
         }
 
 

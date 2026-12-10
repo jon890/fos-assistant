@@ -16,6 +16,8 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -23,7 +25,9 @@ import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.LinkedHashMap;
@@ -191,6 +195,23 @@ class EvalCards {
         }
         answers.answer(user.id(), conversationId, question.workId(), question.card().askId(), List.of(List.of(expected.answer())));
         return null;
+    }
+
+
+    EvalVerdict judge(CurrentUser user, Long conversationId, EvalExpect expect, EvalObservation observation) {
+        long savedTopics = expect.minSavedTopics() == 0 ? 0 : savedTopicCount(user, conversationId);
+        return EvalJudge.judge(expect, observation, savedTopics);
+    }
+
+
+    /** 한 문서를 여러 번 고쳐도 평가에서 한 주제로 센다. */
+    private long savedTopicCount(CurrentUser user, Long conversationId) {
+        return captures.capturesOf(user, conversationId).stream()
+            .map(CapturedMemory::capture)
+            .filter(row -> row.kind() == MemoryCaptureKind.CREATED || row.kind() == MemoryCaptureKind.UPDATED)
+            .map(MemoryCapture::memoryId)
+            .distinct()
+            .count();
     }
 
 
