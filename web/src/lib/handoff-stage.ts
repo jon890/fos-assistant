@@ -26,7 +26,7 @@ const STAGE_TEXT: Record<
   HUMAN_STEP: { text: "마지막 단계를 직접 해 주세요", join: "에서" },
 };
 
-/** 정해 둔 글이다. 예: 「네이버 보안 확인을 풀어 주세요」, 「쿠팡에서 결제해 주세요」. 이름이 없으면 글만 쓴다. */
+/** 정해 둔 글이다. 예: 「<사이트> 보안 확인을 풀어 주세요」, 「<사이트>에서 결제해 주세요」. 이름이 없으면 글만 쓴다. */
 export function stageText(need: HandoffNeed, siteName: string | null): string {
   const { text, join } = STAGE_TEXT[need];
   if (!siteName || join === "") return text;
