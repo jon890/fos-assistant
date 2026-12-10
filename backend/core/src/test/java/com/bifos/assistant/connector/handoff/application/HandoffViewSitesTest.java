@@ -77,4 +77,15 @@ class HandoffViewSitesTest {
 
         verify(tabs, never()).urls(anyLong());
     }
+
+
+    @Test
+    @DisplayName("사이트 이름이 100자를 넘으면 앞 100자만 남긴다. 계약의 maxLength 와 웹이 자르는 길이가 같아 응답이 계약을 어기지 않는다")
+    void siteNameIsCutToContractMax() {
+        String longName = "가".repeat(HandoffView.SITE_NAME_MAX + 20);
+
+        assertThat(view(ControlPlaneActions.CONNECTOR_ID, "T1", AT, null).withSiteName(longName).siteName()).isEqualTo("가".repeat(100));
+        assertThat(view(ControlPlaneActions.CONNECTOR_ID, "T1", AT, "가".repeat(100)).siteName()).hasSize(100);
+        assertThat(view(ControlPlaneActions.CONNECTOR_ID, "T1", AT, null).siteName()).isNull();
+    }
 }

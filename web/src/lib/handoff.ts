@@ -284,6 +284,7 @@ export function safeHandoff(value: unknown): Handoff | null {
       ? { originExecutionId: won(row.originExecutionId) }
       : {}),
     // 비서 글과 서버가 정한 사이트 이름은 넘겨받은 화면의 한 줄에 쓴다(handoff-screen 스펙 REQ7, REQ11). 칸이 없으면(옛 서버) 넣지 않는다
+    // 사이트 이름의 100자는 계약 HandoffView.siteName 의 maxLength 와 같다
     ...optionalText(row, "guide", 80),
     ...optionalText(row, "siteName", 100),
   };
