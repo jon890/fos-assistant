@@ -246,8 +246,9 @@ public final class McpDtos {
         String conversationId, String path, String content, String sourceUrl, String title, String description) {
         /** JSON의 snake_case 이름을 Java record의 이름으로 바꾼다. 선택 인자의 {@code null} 은 없는 것으로 본다. */
         static ArtifactWriteArguments from(JsonNode arguments) {
+            JsonNode conversation = arguments.get("conversation_id");
             return new ArtifactWriteArguments(
-                arguments.get("conversation_id").asString(),
+                conversation == null || !conversation.isTextual() ? "" : conversation.asString(),
                 arguments.get("path").asString(),
                 optional(arguments, "content"),
                 optional(arguments, "source_url"),
