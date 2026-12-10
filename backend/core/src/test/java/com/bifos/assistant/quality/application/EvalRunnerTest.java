@@ -1,6 +1,10 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.mockito.Mockito.doAnswer;
@@ -149,6 +153,8 @@ class EvalRunnerTest {
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
     private final TaskService tasks = mock(TaskService.class);
     private EvalObservations observations;
+    private final WorkViews workViews = mock(WorkViews.class);
+    private final DelegatedAsks delegatedAsks = mock(DelegatedAsks.class);
     private final EvaluationModelPins pins = new EvaluationModelPins();
     private final EvalUsageReader usageReader = mock(EvalUsageReader.class);
     private final FollowUpConfirmCards confirmCards = mock(FollowUpConfirmCards.class);
@@ -165,7 +171,7 @@ class EvalRunnerTest {
         observations = new EvalObservations(observer, tasks, connectorActions, cards, linkOpener, new ServiceTimeProperties("Asia/Seoul"));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             connectorActions, cards, observations,
-            new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService),
+            new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs));
@@ -1001,6 +1007,11 @@ class EvalRunnerTest {
             Instant.EPOCH)));
         when(work.state()).thenAnswer(call -> answered[0] ? TaskCardState.SUCCEEDED : TaskCardState.NEEDS_ACTION);
         when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(new TaskCardsView(List.of(work), null, List.of(), List.of()));
+        WorkSubtaskView line = mock(WorkSubtaskView.class);
+        when(line.workId()).thenReturn(42L);
+        when(line.status()).thenAnswer(call -> answered[0] ? SubtaskStatus.SUCCEEDED : SubtaskStatus.PAUSED);
+        when(workViews.of(any(), eq(CONVERSATION))).thenReturn(List.of(line));
+        when(delegatedAsks.stateOf(15L)).thenAnswer(call -> Optional.of(answered[0] ? AskState.ANSWERED : AskState.OPEN));
         // 답하기 전에는 맡긴 일이 끝나지 않는다. 질문 카드 멈춤을 끝남으로 보지 않으면 차례가 시간을 넘긴다
         when(observer.delegationSettled(CONVERSATION)).thenAnswer(call -> answered[0]);
         when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());

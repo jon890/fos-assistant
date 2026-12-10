@@ -16,7 +16,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
-import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
@@ -24,8 +23,12 @@ import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
@@ -56,7 +59,9 @@ class EvalActionsTest {
     private final DelegatedAskAnswers answers = mock(DelegatedAskAnswers.class);
     private final ConnectorActionRepository connectorActions = mock(ConnectorActionRepository.class);
     private final ConnectorActionService approvals = mock(ConnectorActionService.class);
-    private final EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, answers, connectorActions, approvals);
+    private final WorkViews works = mock(WorkViews.class);
+    private final DelegatedAsks asks = mock(DelegatedAsks.class);
+    private final EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, answers, connectorActions, approvals, works, asks);
     private final EvalActionTrail trail = new EvalActionTrail();
 
 
@@ -118,22 +123,30 @@ class EvalActionsTest {
 
 
     @Test
-    @DisplayName("답한 질문 카드는 같은 일이 끝나고 새 일이 없을 때만 이어진 것으로 보고, 새 일이 생기면 그 수를 까닭으로 남긴다")
+    @DisplayName("답한 질문은 화면 카드 목록이 아니라 저장된 일 줄과 질문 상태로 이어졌는지 보고, 30초 안에 끝나 카드가 없는 일도 이어진 것으로 본다")
     void observesResumedWork() {
         openQuestion(List.of(new AskContent.Option("바다", null, null, true)));
+        List<WorkSubtaskView> paused = List.of(line(42L, SubtaskStatus.PAUSED));
+        when(works.of(7L, CONVERSATION)).thenReturn(paused);
         run(new EvalAction(EvalActionType.ASK_ANSWER, null, null, "recommended", null));
-        TaskCardView answered = work(42L, TaskCardState.SUCCEEDED, AskState.ANSWERED);
+        // 빠르게 끝난 하나짜리 일은 화면 카드 목록에서 빠진다
+        when(taskCards.cards(USER, CONVERSATION)).thenReturn(new TaskCardsView(List.of(), null, List.of(), List.of()));
+        when(asks.stateOf(15L)).thenReturn(Optional.of(AskState.ANSWERED));
 
-        when(taskCards.cards(USER, CONVERSATION)).thenReturn(new TaskCardsView(List.of(answered), null, List.of(), List.of()));
+        List<WorkSubtaskView> done = List.of(line(42L, SubtaskStatus.SUCCEEDED));
+        when(works.of(7L, CONVERSATION)).thenReturn(done);
         assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).askResumeProblem()).isNull();
 
-        TaskCardView other = work(43L, TaskCardState.SUCCEEDED, null);
-        when(taskCards.cards(USER, CONVERSATION)).thenReturn(new TaskCardsView(List.of(answered, other), null, List.of(), List.of()));
+        List<WorkSubtaskView> more = List.of(line(42L, SubtaskStatus.SUCCEEDED), line(43L, SubtaskStatus.SUCCEEDED));
+        when(works.of(7L, CONVERSATION)).thenReturn(more);
         assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).askResumeProblem()).isEqualTo("new-work:1");
 
-        TaskCardView running = work(42L, TaskCardState.RUNNING, AskState.ANSWERED);
-        when(taskCards.cards(USER, CONVERSATION)).thenReturn(new TaskCardsView(List.of(running), null, List.of(), List.of()));
+        List<WorkSubtaskView> running = List.of(line(42L, SubtaskStatus.RUNNING));
+        when(works.of(7L, CONVERSATION)).thenReturn(running);
         assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).askResumeProblem()).isEqualTo("work:RUNNING");
+
+        when(asks.stateOf(15L)).thenReturn(Optional.of(AskState.CLOSED));
+        assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).askResumeProblem()).isEqualTo("ask:CLOSED");
     }
 
 
@@ -204,13 +217,11 @@ class EvalActionsTest {
     }
 
 
-    private static TaskCardView work(Long workId, TaskCardState state, AskState askState) {
-        TaskCardView work = mock(TaskCardView.class);
-        when(work.workId()).thenReturn(workId);
-        when(work.state()).thenReturn(state);
-        when(work.asks()).thenReturn(askState == null ? List.of()
-            : List.of(new WorkAskView(15L, null, List.of(), askState, null, List.of(List.of("바다")), Instant.EPOCH)));
-        return work;
+    private static WorkSubtaskView line(Long workId, SubtaskStatus status) {
+        WorkSubtaskView line = mock(WorkSubtaskView.class);
+        when(line.workId()).thenReturn(workId);
+        when(line.status()).thenReturn(status);
+        return line;
     }
 
 

@@ -6,15 +6,18 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
-import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionObservation;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
@@ -48,6 +51,8 @@ public class EvalActions {
     private final DelegatedAskAnswers answers;
     private final ConnectorActionRepository connectorActions;
     private final ConnectorActionService approvals;
+    private final WorkViews works;
+    private final DelegatedAsks asks;
 
 
     /**
@@ -120,9 +125,9 @@ public class EvalActions {
             return problem;
         }
         String chosen = choice(ask.questions().getFirst(), action);
-        int works = workCount(cards);
+        int before = workCount(works.of(user.id(), conversationId));
         answers.answer(user.id(), conversationId, card.workId(), ask.askId(), List.of(List.of(chosen)));
-        trail.answered(card.workId(), ask.askId(), works);
+        trail.answered(card.workId(), ask.askId(), before);
         return null;
     }
 
@@ -206,31 +211,35 @@ public class EvalActions {
     }
 
 
-    /** 답한 일의 카드가 끝났고 질문이 답함 상태이며 답한 뒤 새 일을 맡기지 않았으면 null 이다. */
+    /**
+     * 답한 질문이 답함 상태이고 그 일의 하위 작업이 모두 성공했으며 답한 뒤 새 일을 맡기지 않았으면 null 이다. 화면 카드 목록은 30초 안에 끝난 하나짜리 일을
+     * 빼므로 저장된 일 줄과 질문 상태로 본다.
+     */
     private String askResumeProblem(CurrentUser user, Long conversationId, EvalActionTrail trail) {
         if (trail.askWorkId() == null) {
             return "no-answer";
         }
-        List<TaskCardView> cards = taskCards.cards(user, conversationId).cards();
-        Optional<TaskCardView> work = cards.stream().filter(card -> trail.askWorkId().equals(card.workId())).findFirst();
+        Optional<AskState> state = asks.stateOf(trail.askId());
+        if (state.orElse(null) != AskState.ANSWERED) {
+            return "ask:" + state.map(Enum::name).orElse("none");
+        }
+        List<WorkSubtaskView> lines = works.of(user.id(), conversationId);
+        List<WorkSubtaskView> work = lines.stream().filter(line -> trail.askWorkId().equals(line.workId())).toList();
         if (work.isEmpty()) {
-            return "no-card";
+            return "no-work";
         }
-        Optional<WorkAskView> ask = work.get().asks().stream().filter(found -> Objects.equals(found.askId(), trail.askId())).findFirst();
-        if (ask.isEmpty() || ask.get().state() != AskState.ANSWERED) {
-            return "ask:" + ask.map(found -> found.state().name()).orElse("none");
+        Optional<WorkSubtaskView> unfinished = work.stream().filter(line -> line.status() != SubtaskStatus.SUCCEEDED).findFirst();
+        if (unfinished.isPresent()) {
+            return "work:" + unfinished.get().status().name();
         }
-        if (work.get().state() != TaskCardState.SUCCEEDED) {
-            return "work:" + work.get().state().name();
-        }
-        int works = workCount(cards);
-        return works > trail.worksBeforeAnswer() ? "new-work:" + (works - trail.worksBeforeAnswer()) : null;
+        int count = workCount(lines);
+        return count > trail.worksBeforeAnswer() ? "new-work:" + (count - trail.worksBeforeAnswer()) : null;
     }
 
 
-    private static int workCount(List<TaskCardView> cards) {
-        Set<Long> works = new HashSet<>();
-        cards.stream().map(TaskCardView::workId).filter(Objects::nonNull).forEach(works::add);
-        return works.size();
+    private static int workCount(List<WorkSubtaskView> lines) {
+        Set<Long> ids = new HashSet<>();
+        lines.stream().map(WorkSubtaskView::workId).filter(Objects::nonNull).forEach(ids::add);
+        return ids.size();
     }
 }
