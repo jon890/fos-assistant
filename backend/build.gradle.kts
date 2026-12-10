@@ -604,6 +604,7 @@ project(":core") {
         selectedModels = setOf(
             "WorkTreeKindView", "WorkTreeColumnView", "WorkTreeWaitView", "WorkTreeStepKindView",
             "WorkTreeNow", "WorkTreeStep", "WorkTreeItem", "WorkTreeView",
+            "ApprovalRetryView",
         ),
         commonModels = commonModels,
         externalModels = mapOf(
