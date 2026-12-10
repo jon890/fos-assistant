@@ -66,8 +66,8 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         "연결이 준비되지 않아 상품 고르기 카드를 만들지 못했다. 사용자에게 외부 서비스 연결 화면에서 그 서비스의 연결 확인을 눌러 달라고 안내한다.");
     /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답이다. 카드를 띄운 답 뒤에 붙인다. */
     static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
-    /** 최종 결제 승인이 꺼져 있어 담당의 고르기를 버린 답이다. */
-    static final String PICK_FINAL_OFF = "최종 결제 승인이 꺼져 있어 사람이 고르게 카드를 열어 두었다.";
+    /** 그 판매처의 플러그인이 최종 결제 승인을 쓰지 못해 담당의 고르기를 버린 답이다. */
+    static final String PICK_FINAL_UNSUPPORTED = "이 판매처는 최종 결제 승인을 쓸 수 없어 사람이 고르게 카드를 열어 두었다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -185,8 +185,8 @@ class ProductOfferIntakeService implements ProductOfferIntake {
             case OfferPicks.Absent absent -> OFFER_SHOWN_MESSAGE;
             case OfferPicks.Invalid invalid -> OFFER_SHOWN_MESSAGE + " " + PICK_UNUSABLE;
             case OfferPicks.Pick chosen -> {
-                if (!drafts.enabled() || !drafts.supports(offer)) {
-                    yield OFFER_SHOWN_MESSAGE + " " + PICK_FINAL_OFF;
+                if (!drafts.supports(offer)) {
+                    yield OFFER_SHOWN_MESSAGE + " " + PICK_FINAL_UNSUPPORTED;
                 }
                 String written = OfferPicks.choice(snapshot, chosen, now);
                 if (written == null) {
