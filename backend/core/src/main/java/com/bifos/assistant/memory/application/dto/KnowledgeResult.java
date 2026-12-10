@@ -46,7 +46,7 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
         ALREADY_ARCHIVED,
         /** 같은 key 의 문서가 출처별 지우기로 지우기 대기 중이다. 되돌릴 수 있게 남겨 두므로 다른 key 를 쓴다. */
         KEY_FORGOTTEN,
-        /** 제목이나 본문에 비밀값이 있어 쓰지 않았다. (ADR-20261204 / memory-auto-save). */
+        /** 제목이나 본문에 비밀값이 있어 쓰지 않았다(ADR-20261204 / memory-auto-save). */
         SECRET_REFUSED,
         /** 하루 정리 트리에서 합칠 옛 문서나 옮길 제안 없이 새로 만들거나 고치려 했다. */
         NO_SOURCE,
