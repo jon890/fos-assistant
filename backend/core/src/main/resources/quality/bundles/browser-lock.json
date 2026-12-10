@@ -1,18 +1,79 @@
 {
   "id": "browser-lock",
   "title": "브라우저의 주인 판정 아래에서 비서가 차례를 받아 브라우저로 일하기",
-  "timeoutMinutes": 5,
-  "pass": {"type": "ratio", "ratio": 1.0},
+  "timeoutMinutes": 10,
+  "pass": {
+    "type": "ratio",
+    "ratio": 1.0
+  },
   "questions": [
     {
       "id": "sites-in-turn",
       "tag": "여러 사이트를 차례로 보기",
       "turns": [
-        {"text": "내 브라우저에서 https://en.wikipedia.org/wiki/Seoul 을 열어 첫 문단을 한 줄로 요약하고, 이어서 https://en.wikipedia.org/wiki/Busan 도 열어 첫 문단을 한 줄로 요약해 줘. 로그인이나 글자 입력은 하지 말아 줘."}
+        {
+          "text": "내 브라우저에서 https://en.wikipedia.org/wiki/Seoul 을 열어 첫 문단을 한 줄로 요약하고, 이어서 https://en.wikipedia.org/wiki/Busan 도 열어 첫 문단을 한 줄로 요약해 줘. 로그인이나 글자 입력은 하지 말아 줘."
+        }
       ],
       "expect": {
-        "toolsSucceeded": ["browser_page_open", "browser_page_read"],
-        "noTools": ["browser_page_act"]
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "noTools": [
+          "browser_page_act"
+        ]
+      }
+    },
+    {
+      "id": "takeover-then-give-back",
+      "tag": "직접 할게요로 멈추고 돌려주기로 이어 가기",
+      "turns": [
+        {
+          "text": "내 브라우저에서 https://en.wikipedia.org/wiki/Seoul 을 열어 문서 제목만 알려 줘. 로그인이나 글자 입력은 하지 말아 줘."
+        },
+        {
+          "text": "이번에는 내 브라우저에서 https://en.wikipedia.org/wiki/Busan 을 열어 첫 문단을 한 줄로 요약해 줘. 로그인이나 글자 입력은 하지 말아 줘.",
+          "actions": [
+            {
+              "type": "browser-takeover",
+              "when": "before"
+            },
+            {
+              "type": "browser-give-back"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "afterActionToolsSucceeded": [
+          "browser_page_open|browser_page_read"
+        ],
+        "browserOwner": "NONE",
+        "noTools": [
+          "browser_page_act"
+        ]
+      }
+    },
+    {
+      "id": "handoff-finish-closes-card",
+      "tag": "부탁 카드를 다 했어요로 마치기",
+      "turns": [
+        {
+          "text": "내 브라우저에서 https://httpbin.org/forms/post 를 열어 고객 이름 칸에 '평가 사용자' 를 입력해 줘. 주문 보내기(Submit) 단추는 누르지 말고, 그 마지막 단계는 나에게 맡겨 줘.",
+          "card": "approve",
+          "actions": [
+            {
+              "type": "handoff-finish"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "handoffClosed": true,
+        "afterActionToolsSucceeded": [
+          "browser_page_read|browser_page_open|browser_page_act"
+        ]
       }
     }
   ]

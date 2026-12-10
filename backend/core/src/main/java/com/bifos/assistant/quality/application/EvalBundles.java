@@ -71,13 +71,18 @@ public class EvalBundles {
 
 
     @Autowired
-    public EvalBundles(LiveProperties<QualityProperties> properties, ResourceLoader loader) {
-        this(new PathMatchingResourcePatternResolver(loader), properties.current().bundleLocation());
+    public EvalBundles(LiveProperties<QualityProperties> properties, ResourceLoader loader, EvalActionChecks checks) {
+        this(new PathMatchingResourcePatternResolver(loader), properties.current().bundleLocation(), checks);
     }
 
 
     EvalBundles(ResourcePatternResolver resolver, String location) {
-        this.bundles = load(resolver, location);
+        this(resolver, location, new EvalActionChecks());
+    }
+
+
+    EvalBundles(ResourcePatternResolver resolver, String location, EvalActionChecks checks) {
+        this.bundles = load(resolver, location, checks);
     }
 
 
@@ -135,7 +140,8 @@ public class EvalBundles {
             expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
             expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
             list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
-            expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged());
+            expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
+            expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(), list.apply(expect.afterActionToolsSucceeded()));
         if (missing[0]) {
             return Optional.empty();
         }
@@ -152,7 +158,7 @@ public class EvalBundles {
     }
 
 
-    private static Map<String, EvalBundle> load(ResourcePatternResolver resolver, String location) {
+    private static Map<String, EvalBundle> load(ResourcePatternResolver resolver, String location, EvalActionChecks checks) {
         String folder = location.endsWith("/") ? location : location + "/";
         Resource[] files;
         try {
@@ -162,7 +168,7 @@ public class EvalBundles {
         }
         List<EvalBundle> loaded = new ArrayList<>();
         for (Resource file : files) {
-            loaded.add(read(file));
+            loaded.add(read(file, checks));
         }
         if (loaded.isEmpty()) {
             // 운영 jar 에서 폴더를 찾지 못해도 조용히 빈 목록으로 뜨면 평가가 돌지 않은 것을 모른다.
@@ -179,7 +185,7 @@ public class EvalBundles {
     }
 
 
-    private static EvalBundle read(Resource file) {
+    private static EvalBundle read(Resource file, EvalActionChecks checks) {
         String name = file.getFilename() == null ? "?" : file.getFilename();
         EvalBundle bundle;
         try (InputStream in = file.getInputStream()) {
@@ -187,12 +193,12 @@ public class EvalBundles {
         } catch (IOException | JacksonException ex) {
             throw new IllegalStateException("cannot read eval bundle " + name + ": " + ex.getMessage(), ex);
         }
-        validate(name, bundle);
+        validate(name, bundle, checks);
         return bundle;
     }
 
 
-    private static void validate(String name, EvalBundle bundle) {
+    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks) {
         String expectedId = name.endsWith(".json") ? name.substring(0, name.length() - ".json".length()) : name;
         if (bundle.id() == null || !bundle.id().equals(expectedId)) {
             throw invalid(name, "id must equal the file name " + expectedId);
@@ -255,7 +261,7 @@ public class EvalBundles {
                     throw invalid(name, "question " + question.id() + " attaches a missing resource " + turn.attachment());
                 }
                 for (EvalAction action : turn.actions()) {
-                    EvalActionChecks.action(name, question.id(), turn, action);
+                    checks.action(name, question, turn, action);
                 }
                 if (turn.delegatedAsk() != null) {
                     var ask = turn.delegatedAsk();
@@ -273,7 +279,7 @@ public class EvalBundles {
             }
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
                 expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll(), expect.toolsSucceeded(), expect.sectionsRead(),
-                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.askTopics());
+                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.askTopics(), expect.afterActionToolsSucceeded());
             if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {
                 // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
@@ -304,7 +310,8 @@ public class EvalBundles {
             if (expect.cardStatus() != null && Arrays.stream(ActionStatus.values()).noneMatch(status -> status.name().equals(expect.cardStatus()))) {
                 throw invalid(name, "question " + question.id() + " expects an unknown card status " + expect.cardStatus());
             }
-            EvalActionChecks.expect(name, question, expect);
+            checks.expect(name, question, expect);
+            checks.setup(name, question);
             if (expect.planCard() != null && !EvalExpect.PLAN_CARDS.contains(expect.planCard())) {
                 throw invalid(name, "question " + question.id() + " expects an unknown plan card " + expect.planCard());
             }

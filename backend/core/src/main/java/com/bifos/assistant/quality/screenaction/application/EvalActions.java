@@ -18,9 +18,11 @@ import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.quality.screenaction.application.dto.EvalActionObservation;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.domain.EvalAction;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import java.util.HashSet;
@@ -29,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -53,6 +56,7 @@ public class EvalActions {
     private final ConnectorActionService approvals;
     private final WorkViews works;
     private final DelegatedAsks asks;
+    private final EvalOutsideActions outside;
 
 
     /**
@@ -68,6 +72,8 @@ public class EvalActions {
                 case ASK_ANSWER -> answer(user, conversationId, action, trail);
                 case APPROVAL_UNEXECUTED -> closeUnexecuted(user, conversationId, trail);
                 case APPROVAL_CLOSE -> acknowledge(user, conversationId, trail);
+                case WORKSPACE_IMPORT, TASK_KNOWLEDGE_REVIEW, BROWSER_TAKEOVER, BROWSER_GIVE_BACK, HANDOFF_FINISH ->
+                    outside.run(user, conversationId, conversationPublicId, action, trail);
             };
         } catch (ApiException ex) {
             log.warn("평가 문항의 동작을 서버가 거절했다 type={} code={}", action.type(), ex.code());
@@ -76,10 +82,38 @@ public class EvalActions {
     }
 
 
+    /**
+     * 첫 차례 앞에 문항을 준비한다(설계 「문항 준비」). 이 문항의 동작과 준비가 대화 밖에 만든 것은 {@code made} 로 바로 문항 줄에 적는다.
+     *
+     * @return 준비하지 못한 까닭을 {@code 문항 준비: } 뒤에 붙인 문구. 했으면 null
+     */
+    public String prepare(CurrentUser user, EvalQuestion question, EvalActionTrail trail, Consumer<MadeThing> made) {
+        trail.recordsTo(made);
+        String failure;
+        try {
+            failure = outside.prepare(user, question, trail);
+        } catch (ApiException ex) {
+            log.warn("평가 문항의 준비를 서버가 거절했다 question={} code={}", question.id(), ex.code());
+            failure = "서버가 거절했어요 " + ex.code().name();
+        }
+        return failure == null ? null : "문항 준비: " + failure;
+    }
+
+
+    /**
+     * 그 대화에 사람의 답을 기다리는 열린 넘기기 카드(사람이 가져가 멈춘 카드, 비서가 맡긴 단계의 부탁 카드)가 있다. 사람의 답을 받는 동작이 있는 차례는 이 멈춤도
+     * 끝남으로 본다(설계 「동작하는 때와 기다림」).
+     */
+    public boolean handedOff(CurrentUser user, Long conversationId) {
+        return outside.handedOff(user, conversationId);
+    }
+
+
     /** 동작 결과 판정에 쓸 상태를 모은다. */
     public EvalActionObservation observe(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
         return new EvalActionObservation(confirmState(user, conversationPublicId, trail), askResumeProblem(user, conversationId, trail),
-            trail.acknowledged() != null && connectorActions.findByPublicId(trail.acknowledged()).map(row -> row.acknowledgedAt() != null).orElse(false));
+            trail.acknowledged() != null && connectorActions.findByPublicId(trail.acknowledged()).map(row -> row.acknowledgedAt() != null).orElse(false),
+            outside.importedFile(user, trail), outside.taskKnowledge(user, trail), outside.browserOwner(user), outside.handoffClosed(trail));
     }
 
 

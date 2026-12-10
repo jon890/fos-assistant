@@ -1,0 +1,110 @@
+package com.bifos.assistant.quality.screenaction.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.workspace.application.WorkspaceService;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 평가 문항이 대화 밖에 만든 것을 종류마다 되돌리고, 이미 없는 것은 끝난 것으로, 모르는 종류나 다른 거절은 다시 비울 것으로 남기는지 본다. */
+class EvalMadeCleanerTest {
+
+    private static final CurrentUser USER = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
+    private static final String CONVERSATION = "c0ffee00-0000-0000-0000-000000000001";
+
+    private final ArtifactVaultService vault = mock(ArtifactVaultService.class);
+    private final WorkspaceService workspace = mock(WorkspaceService.class);
+    private final TaskKnowledge knowledge = mock(TaskKnowledge.class);
+    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserHandovers handovers = mock(BrowserHandovers.class);
+    private final EvalMadeCleaner cleaner = new EvalMadeCleaner(vault, workspace, knowledge, holds, handovers);
+
+
+    @Test
+    @DisplayName("내 파일 항목, 작업 폴더 파일, 개인 요령을 종류마다 그 서비스로 지우고 모두 되돌렸다고 답한다")
+    void cleansEachKind() {
+        boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.VAULT_ITEM, "55"), new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "11")));
+
+        assertThat(all).isTrue();
+        verify(vault).delete(7L, 55L);
+        verify(workspace).delete(USER, "eval.md");
+        verify(knowledge).delete(USER, 11L);
+    }
+
+
+    @Test
+    @DisplayName("이미 지워져 없다는 거절은 끝난 것으로 보아, 다시 비우기가 같은 줄을 여러 번 돌아도 끝난다")
+    void alreadyGoneIsDone() {
+        doThrow(new ApiException(ErrorCode.ARTIFACT_NOT_FOUND, "gone")).when(vault).delete(7L, 55L);
+        doThrow(new ApiException(ErrorCode.WORKSPACE_ENTRY_NOT_FOUND, "gone")).when(workspace).delete(USER, "eval.md");
+        doThrow(new ApiException(ErrorCode.MEMORY_NOT_FOUND, "gone")).when(knowledge).delete(USER, 11L);
+
+        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.VAULT_ITEM, "55"), new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "11")))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다른 거절로 하나를 되돌리지 못해도 나머지를 계속 되돌리고, 다시 비우도록 거짓을 돌려준다")
+    void otherFailureKeepsGoing() {
+        doThrow(new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "off")).when(workspace).delete(USER, "eval.md");
+
+        boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "11")));
+
+        assertThat(all).isFalse();
+        verify(knowledge).delete(USER, 11L);
+    }
+
+
+    @Test
+    @DisplayName("모르는 종류는 되돌리지 못한 것으로 보아, 그 종류를 아는 버전이 다시 비우게 거짓을 돌려준다")
+    void unknownKindIsNotDone() {
+        assertThat(cleaner.clean(USER, List.of(new MadeThing("later-kind", "1")))).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("이 문항의 대화에서 쥔 사람 차지와 어디서 쥐었는지 잊은 차지는 돌려주고, 다른 대화에서 쥔 차지는 그대로 둔다")
+    void givesBackOnlyThisQuestionsHold() {
+        MadeThing hold = new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION);
+        when(holds.held(7L)).thenReturn(true);
+
+        when(holds.heldFrom(7L)).thenReturn(Optional.of("another-conversation"));
+        assertThat(cleaner.clean(USER, List.of(hold))).isTrue();
+        verify(handovers, never()).giveBack(any(), any());
+
+        when(holds.heldFrom(7L)).thenReturn(Optional.of(CONVERSATION));
+        assertThat(cleaner.clean(USER, List.of(hold))).isTrue();
+        when(holds.heldFrom(7L)).thenReturn(Optional.empty());
+        assertThat(cleaner.clean(USER, List.of(hold))).isTrue();
+        verify(handovers, times(2)).giveBack(7L, null);
+    }
+
+
+    @Test
+    @DisplayName("쥔 사람 차지가 없으면 돌려줄 것이 없어 끝난 것이다")
+    void noHoldIsDone() {
+        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION)))).isTrue();
+        verify(handovers, never()).giveBack(any(), any());
+    }
+}

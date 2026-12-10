@@ -22,6 +22,7 @@ import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
+import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -74,6 +75,7 @@ class EvalCleaner {
     private final ConnectorHandoffRepository handoffs;
     private final StoppedWorkRelease stoppedWork;
     private final BrowserTurnSeats browserSeats;
+    private final EvalMadeCleaner madeCleaner;
 
 
     /**
@@ -96,18 +98,13 @@ class EvalCleaner {
 
 
     /**
-     * 문항이 대화 밖에 만든 것({@link ItemResult#made()})을 종류마다 되돌린다. 판정 직후와 다시 비우기가 부른다. 이미 되돌린 것은 끝난 것으로 본다. 종류마다
-     * 되돌리는 길은 그 종류를 만드는 동작과 함께 더한다(docs/features/admin/eval-screen-actions/design.md 의 「비우기」).
+     * 문항이 대화 밖에 만든 것({@link ItemResult#made()})을 종류마다 되돌린다. 판정 직후와 다시 비우기가 대화 비우기({@link #cleanQuestion}) 뒤에 부른다.
+     * 그래야 사람이 쥔 브라우저를 돌려주기 전에 그 대화의 넘기기 카드가 놓여 문항의 일이 다시 돌지 않는다. 종류와 되돌리는 길은 {@link EvalMadeCleaner} 가 갖는다.
      *
      * @return 모두 되돌렸으면 참. 모르는 종류가 있으면 거짓이라, 그 줄은 비우기 끝남을 적지 않고 그 종류를 아는 버전이 다시 비운다
      */
     boolean cleanMade(CurrentUser evaluation, List<MadeThing> made) {
-        boolean all = true;
-        for (MadeThing thing : made) {
-            log.warn("평가 문항이 만든 것의 종류를 몰라 되돌리지 못했다 userId={} kind={}", evaluation.id(), thing.kind());
-            all = false;
-        }
-        return all;
+        return madeCleaner.clean(evaluation, made);
     }
 
 

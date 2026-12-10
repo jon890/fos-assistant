@@ -10,7 +10,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
-import com.bifos.assistant.quality.screenaction.application.EvalActionJudge;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionJudge;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -65,6 +65,8 @@ final class EvalJudge {
 
     /** 마지막 차례 기대에서 나온 실패의 대상 앞에 붙인다. 대화 전체 기대의 실패와 구분한다. */
     static final String LAST_TURN = "lastTurn:";
+    /** 마지막 차례 동작 뒤 기대({@code afterActionToolsSucceeded})에서 나온 실패의 대상 앞에 붙인다. */
+    static final String AFTER_ACTION = "afterAction:";
     private static final String TOOL_PREFIX = "mcp__fos_assistant__";
     /** JavaScript 의 {@code \\s} 와 같은 공백이다. Java 의 {@code \\s} 는 줄바꿈 없는 공백과 전각 공백을 잡지 않는다. */
     static final String SPACE = "\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
@@ -120,6 +122,12 @@ final class EvalJudge {
         for (String tool : expect.lastTurnToolsSucceeded()) {
             if (!anySucceeded(tool, lastTurnSucceeded)) {
                 failures.add(TOOL_NOT_SUCCEEDED + ":" + LAST_TURN + tool);
+            }
+        }
+        Set<String> afterActionSucceeded = succeededToolNames(observation.afterActionTools());
+        for (String tool : expect.afterActionToolsSucceeded()) {
+            if (!anySucceeded(tool, afterActionSucceeded)) {
+                failures.add(TOOL_NOT_SUCCEEDED + ":" + AFTER_ACTION + tool);
             }
         }
         if (!expect.lastTurnToolMinCalls().isEmpty()) {

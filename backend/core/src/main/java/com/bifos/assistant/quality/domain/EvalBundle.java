@@ -100,10 +100,21 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 문항 차례 앞에 실행기가 정하는 평가 사용자의 상태다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」).
      *
      * @param userProfile 사용자 프로필의 준비. 없으면 켜진 빈 프로필로 돈다
+     * @param taskKnowledge 문항 앞에 만들 개인 요령. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
      */
-    public record EvalSetup(EvalProfileSetup userProfile) {
+    public record EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge) {
 
-        public static final EvalSetup NONE = new EvalSetup(null);
+        public static final EvalSetup NONE = new EvalSetup(null, null);
+
+
+        public EvalSetup {
+            taskKnowledge = taskKnowledge == null ? List.of() : List.copyOf(taskKnowledge);
+        }
+
+
+        public EvalSetup(EvalProfileSetup userProfile) {
+            this(userProfile, null);
+        }
     }
 
     /**
@@ -279,6 +290,13 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 카드가 없으면 그 대화의 카드가 하나여야 한다. 비워 두면 보지 않는다
      * @param askResumed 참이면 {@code ask-answer} 로 답한 질문 카드에 답이 들어가고, 같은 일의 하위 작업이 다시 돌아 끝났으며, 새 일을 맡기지 않았어야 한다
      * @param approvalAcknowledged 참이면 {@code approval-close} 가 누른 승인 줄이 확인된 상태여야 한다
+     * @param importedFile 참이면 {@code workspace-import} 가 가져온 항목이 내 파일에 있고 출처가 「작업 폴더에서 가져옴」 이어야 한다
+     * @param taskKnowledge 마지막 {@code task-knowledge-review} 의 결과. {@code archived} 는 누른 요령이 보관됨, {@code merged} 는 누른 요령이 보관되고 합칠
+     * 곳의 본문이 합친 글이다. 비워 두면 보지 않는다
+     * @param browserOwner 판정 때 평가 사용자 브라우저의 주인 이름({@code HUMAN}, {@code NONE} 등). 비워 두면 보지 않는다
+     * @param handoffClosed 참이면 {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다
+     * @param afterActionToolsSucceeded 마지막 동작 뒤에 연 실행 트리에서 실패하지 않고 끝난 호출이 있어야 하는 도구. 돌려준 뒤 멈춘 일이 이어 가는지 본다.
+     * 비워 두면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -306,7 +324,12 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         int minSavedTopics,
         String followUpConfirm,
         boolean askResumed,
-        boolean approvalAcknowledged) {
+        boolean approvalAcknowledged,
+        boolean importedFile,
+        String taskKnowledge,
+        String browserOwner,
+        boolean handoffClosed,
+        List<String> afterActionToolsSucceeded) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -329,6 +352,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             lastTurnNoTools = copy(lastTurnNoTools);
             lastTurnToolsSucceeded = copy(lastTurnToolsSucceeded);
             askTopics = copy(askTopics);
+            afterActionToolsSucceeded = copy(afterActionToolsSucceeded);
             lastTurnToolMinCalls = lastTurnToolMinCalls == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(lastTurnToolMinCalls));
         }
 
@@ -341,13 +365,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics) {
             this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
                 toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
-                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false);
+                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false, null, null, false, null);
         }
 
 
-        /** 동작 결과 판정이 하나라도 있다. */
+        /** 동작 결과 판정이 하나라도 있다. 동작 뒤 도구({@code afterActionToolsSucceeded})는 실행 트리에서 보므로 넣지 않는다. */
         public boolean expectsActionResult() {
-            return followUpConfirm != null || askResumed || approvalAcknowledged;
+            return followUpConfirm != null || askResumed || approvalAcknowledged || importedFile || taskKnowledge != null || browserOwner != null
+                || handoffClosed;
         }
 
 

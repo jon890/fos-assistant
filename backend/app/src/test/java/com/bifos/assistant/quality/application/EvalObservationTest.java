@@ -135,7 +135,7 @@ class EvalObservationTest {
         messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "연결된 플러그인 알려 줘", NOW));
         messages.save(ChatMessage.fromAssistant(conversation.id(), "연결된 플러그인은 없어요", root.id(), NOW.plusSeconds(11)));
 
-        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0);
+        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, -1);
 
         assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list", "web_search");
         assertThat(observation.tools()).containsExactlyInAnyOrder(new ToolObservation("mcp__fos_assistant__connector_list", false),
@@ -161,7 +161,7 @@ class EvalObservationTest {
             event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_delegate_steps", false);
             event(second, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_status", false);
 
-            EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 1);
+            EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 1, -1);
 
             assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false),
                 new ToolObservation("mcp__fos_assistant__agent_status", false));

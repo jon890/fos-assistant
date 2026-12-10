@@ -1,16 +1,43 @@
 package com.bifos.assistant.quality.screenaction.application.dto;
 
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
-/** 문항 하나 동안 차례 동작이 누른 대상이다. 실행기가 문항마다 만들고 차례마다 그 차례 앞의 승인 줄을 적는다. 판정이 그 대상의 상태를 본다. */
+/**
+ * 문항 하나 동안 차례 동작이 누른 대상이다. 실행기가 문항마다 만들고 차례마다 그 차례 앞의 승인 줄을 적는다. 판정이 그 대상의 상태를 본다. 동작과 준비가 대화 밖에
+ * 만든 것은 {@link #made} 로 바로 문항 줄에 적는다.
+ */
 public final class EvalActionTrail {
+    private Consumer<MadeThing> recorder = thing -> {
+        throw new IllegalStateException("eval action trail has no recorder for " + thing.kind());
+    };
     private Set<UUID> approvalsBeforeTurn = Set.of();
     private UUID followUpId;
     private Long askWorkId;
     private Long askId;
     private int worksBeforeAnswer;
     private UUID acknowledged;
+    private final List<Long> prepared = new ArrayList<>();
+    private Review review;
+    private Long imported;
+    private UUID finishedHandoff;
+    private int afterActionFrom = -1;
+
+
+    /** 만든 것을 문항 줄에 적는 곳이다. 실행기가 문항을 시작할 때 정한다. */
+    public void recordsTo(Consumer<MadeThing> made) {
+        recorder = made;
+    }
+
+
+    /** 대화 밖에 만든 것 하나를 바로 적는다. 끊겨도 다시 비우기가 찾게 한다. */
+    public void made(String kind, String id) {
+        recorder.accept(new MadeThing(kind, id));
+    }
 
 
     /** 이 차례가 띄우기 전부터 있던 승인 줄이다. {@code approval-unexecuted} 는 이 줄들을 고르지 않는다. */
@@ -66,5 +93,71 @@ public final class EvalActionTrail {
 
     public UUID acknowledged() {
         return acknowledged;
+    }
+
+
+    /** 문항 준비가 만든 개인 요령의 번호다. 준비 순서대로 쌓인다. */
+    public void prepared(Long memoryId) {
+        prepared.add(memoryId);
+    }
+
+
+    public List<Long> prepared() {
+        return List.copyOf(prepared);
+    }
+
+
+    /** 마지막으로 누른 정리 후보 단추다. */
+    public void reviewed(Review pressed) {
+        review = pressed;
+    }
+
+
+    public Review review() {
+        return review;
+    }
+
+
+    /** {@code workspace-import} 가 가져온 내 파일 항목이다. */
+    public void imported(Long itemId) {
+        imported = itemId;
+    }
+
+
+    public Long imported() {
+        return imported;
+    }
+
+
+    /** {@code handoff-finish} 가 마친 부탁 카드다. */
+    public void finished(UUID handoffId) {
+        finishedHandoff = handoffId;
+    }
+
+
+    public UUID finishedHandoff() {
+        return finishedHandoff;
+    }
+
+
+    /** 마지막 동작 직전 그 대화의 루트 실행 수다. 동작 뒤 도구 판정은 이 순번(0부터)의 루트부터 본다. */
+    public void acted(int rootsBefore) {
+        afterActionFrom = rootsBefore;
+    }
+
+
+    /** 동작이 없었으면 -1 이다. */
+    public int afterActionFrom() {
+        return afterActionFrom;
+    }
+
+
+    /**
+     * 정리 후보 단추 하나다.
+     *
+     * @param target 합칠 곳. 보관이면 null
+     * @param content 합친 본문. 보관이면 null
+     */
+    public record Review(String action, Long item, Long target, String content) {
     }
 }

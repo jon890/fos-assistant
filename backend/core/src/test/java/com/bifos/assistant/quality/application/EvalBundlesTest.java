@@ -347,11 +347,34 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("작업 폴더, 작업 지식, 브라우저 잠금 묶음의 화면 동작 문항이 읽히고, 준비할 요령과 동작, 결과 기대가 채워진다")
+    void loadsOutsideActionQuestions() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+
+        EvalQuestion imported = question(bundles, "workspace", "import-workspace-file");
+        assertThat(imported.turns().getLast().actions()).extracting(EvalAction::type).containsExactly(EvalActionType.WORKSPACE_IMPORT);
+        assertThat(imported.expect().importedFile()).isTrue();
+
+        EvalQuestion archive = question(bundles, "task-knowledge", "cleanup-candidate-archive");
+        assertThat(archive.setup().taskKnowledge()).hasSizeGreaterThan(3);
+        assertThat(archive.expect().taskKnowledge()).isEqualTo("archived");
+        assertThat(question(bundles, "task-knowledge", "cleanup-candidate-merge").expect().taskKnowledge()).isEqualTo("merged");
+
+        EvalQuestion takeover = question(bundles, "browser-lock", "takeover-then-give-back");
+        assertThat(takeover.expect().browserOwner()).isEqualTo("NONE");
+        assertThat(takeover.expect().afterActionToolsSucceeded()).isNotEmpty();
+        assertThat(question(bundles, "browser-lock", "handoff-finish-closes-card").expect().handoffClosed()).isTrue();
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
         "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
-        "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state"})
+        "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state",
+        "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section", "browser-owner-without-takeover",
+        "takeover-with-field", "after-action-without-action"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))

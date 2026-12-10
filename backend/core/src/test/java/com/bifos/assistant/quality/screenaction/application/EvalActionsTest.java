@@ -61,7 +61,8 @@ class EvalActionsTest {
     private final ConnectorActionService approvals = mock(ConnectorActionService.class);
     private final WorkViews works = mock(WorkViews.class);
     private final DelegatedAsks asks = mock(DelegatedAsks.class);
-    private final EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, answers, connectorActions, approvals, works, asks);
+    private final EvalOutsideActions outside = mock(EvalOutsideActions.class);
+    private final EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, answers, connectorActions, approvals, works, asks, outside);
     private final EvalActionTrail trail = new EvalActionTrail();
 
 

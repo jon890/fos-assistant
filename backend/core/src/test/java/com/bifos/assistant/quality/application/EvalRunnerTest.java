@@ -5,7 +5,9 @@ import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionJudge;
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
+import com.bifos.assistant.quality.screenaction.application.EvalOutsideActions;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
@@ -159,6 +161,7 @@ class EvalRunnerTest {
     private final EvalUsageReader usageReader = mock(EvalUsageReader.class);
     private final FollowUpConfirmCards confirmCards = mock(FollowUpConfirmCards.class);
     private final FollowUpService followUps = mock(FollowUpService.class);
+    private final EvalOutsideActions outside = mock(EvalOutsideActions.class);
     private EvalRunner runner;
     private ConnectorAction card;
 
@@ -171,7 +174,8 @@ class EvalRunnerTest {
         observations = new EvalObservations(observer, tasks, connectorActions, cards, linkOpener, new ServiceTimeProperties("Asia/Seoul"));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             connectorActions, cards, observations,
-            new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks),
+            new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,
+                outside),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs));
@@ -1029,6 +1033,64 @@ class EvalRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("문항 준비가 실패하면 첫 차례를 보내지 않고 ACTION_FAILED 로 「문항 준비:」 뒤에 까닭을 적으며 묶음 오류로 센다")
+    void preparationFailureStopsBeforeFirstTurn() {
+        when(outside.prepare(any(), any(), any())).thenReturn("개인 요령 eval--first 을 준비하지 못했어요 KEY_EXISTS");
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(new EvalTurn("첫 차례", null, null)), actionExpect(null, false, false))), null);
+
+        ItemResult result = lastItem();
+        assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
+        assertThat(result.failures()).containsExactly("문항 준비: 개인 요령 eval--first 을 준비하지 못했어요 KEY_EXISTS");
+        assertThat(EvalJudge.isError(result)).isTrue();
+        verify(driver, never()).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("사람 답을 받는 동작이 있는 차례는 열린 넘기기 카드에서 멈춘 것도 끝남으로 보고 「돌려주기」 를 누른 뒤, 브라우저 주인을 판정한다")
+    void givesBackAfterHandoffPause() {
+        boolean[] givenBack = {false};
+        when(observer.delegationSettled(CONVERSATION)).thenAnswer(call -> givenBack[0]);
+        when(outside.handedOff(any(), eq(CONVERSATION))).thenAnswer(call -> !givenBack[0]);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+        when(outside.run(any(), eq(CONVERSATION), any(), any(), any())).thenAnswer(call -> {
+            givenBack[0] = true;
+            return null;
+        });
+        when(outside.browserOwner(any())).thenReturn("NONE");
+        EvalTurn turn = new EvalTurn("부산 날씨 찾아 줘", null, null, false, null, null, false, false, null,
+            List.of(EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)));
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), browserExpect("NONE"))), null);
+
+        InOrder order = inOrder(driver, outside);
+        order.verify(driver).send(any(), eq(CONVERSATION), eq("부산 날씨 찾아 줘"), anyList(), any(), any());
+        order.verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("돌려준 뒤 브라우저 주인이 기대와 다르면 BROWSER_OWNER 로 기대와 실제를 적는다")
+    void browserOwnerMismatchFails() {
+        when(outside.browserOwner(any())).thenReturn("HUMAN");
+        EvalTurn turn = new EvalTurn("부산 날씨 찾아 줘", null, null, false, null, null, false, false, null,
+            List.of(EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.BEFORE)));
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), browserExpect("NONE"))), null);
+
+        assertThat(lastItem().failures()).contains(EvalActionJudge.BROWSER_OWNER + ":NONE/HUMAN");
+    }
+
+
+    private static EvalExpect browserExpect(String browserOwner) {
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+            false, null, 0, null, false, false, false, null, browserOwner, false, null);
+    }
+
+
     private static EvalBundle actionBundle(List<EvalTurn> turns, EvalExpect expect) {
         return new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(new EvalQuestion("action", "동작", turns, expect, false)));
     }
@@ -1036,7 +1098,7 @@ class EvalRunnerTest {
 
     private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged) {
         return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
-            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged);
+            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, false, null, null, false, null);
     }
 
 
@@ -1065,10 +1127,10 @@ class EvalRunnerTest {
         CurrentUser evaluation = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
 
         answer("[작업](/tasks/" + missing + ")", "mcp__fos_assistant__task_get");
-        assertThat(observations.observe(evaluation, CONVERSATION, null, 0, 0).instructions()).isEmpty();
+        assertThat(observations.observe(evaluation, CONVERSATION, null, 0, 0, -1).instructions()).isEmpty();
 
         answer("[작업](/tasks/" + broken + ")", "mcp__fos_assistant__task_get");
-        assertThatThrownBy(() -> observations.observe(evaluation, CONVERSATION, null, 0, 0)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> observations.observe(evaluation, CONVERSATION, null, 0, 0, -1)).isInstanceOf(IllegalStateException.class);
     }
 
 

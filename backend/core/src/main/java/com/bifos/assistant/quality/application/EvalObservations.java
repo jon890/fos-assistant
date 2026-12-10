@@ -48,8 +48,9 @@ class EvalObservations {
     /**
      * 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, 도구는 문항의 모든 루트 트리에서 끝난 것이다. 끝나지 않은 도구 사건은 빼고 위임 자식
      * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다. 도구는 {@code toolsFrom} 번째(0부터) 루트부터 보고, 마지막 차례 기대의 도구는 {@code lastTurnFrom} 번째(차례마다 덮어써 마지막 차례가 연 첫 루트)부터 따로 모은다.
+     * 동작 뒤 도구는 {@code afterActionFrom} 번째(마지막 차례 동작 직전의 루트 수)부터 모으고, 동작이 없었으면(-1) 비운다.
      */
-    EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard, int toolsFrom, int lastTurnFrom) {
+    EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard, int toolsFrom, int lastTurnFrom, int afterActionFrom) {
         CheckObservation observation = observer.observe(evaluation, conversationId, false);
         String answer = "";
         List<String> answers = new ArrayList<>();
@@ -68,6 +69,8 @@ class EvalObservations {
         }
         List<String> toolNames = tools.stream().map(ToolObservation::toolName).toList();
         List<ToolObservation> lastTurnTools = observation.turns().stream().skip(lastTurnFrom).flatMap(turn -> turn.tools().stream()).toList();
+        List<ToolObservation> afterActionTools = afterActionFrom < 0 ? List.of()
+            : observation.turns().stream().skip(afterActionFrom).flatMap(turn -> turn.tools().stream()).toList();
         List<String> instructions = new ArrayList<>();
         for (String taskId : EvalJudge.linkedTaskIds(answer)) {
             try {
@@ -78,6 +81,7 @@ class EvalObservations {
         }
         String cardStatus = lastCard == null ? null : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
         return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts,
-            cards.planCard(evaluation, conversationId), lastTurnTools, cards.shownQuestions(evaluation, conversationId)).withHandoffGuide(cards.handoffGuide(evaluation, conversationId));
+            cards.planCard(evaluation, conversationId), lastTurnTools, cards.shownQuestions(evaluation, conversationId)).withHandoffGuide(cards.handoffGuide(evaluation, conversationId))
+                .withAfterActionTools(afterActionTools);
     }
 }
