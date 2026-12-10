@@ -556,7 +556,8 @@ jobs:
       - name: 계약 변경 조각 검사
         if: github.event_name == 'pull_request'
         env:
-          CONTRACT_BASE: ${{ github.event.pull_request.base.sha }}
+          # 플러그인 버전 검사와 같은 까닭으로 merge 커밋의 첫째 부모(합친 main)와 비교한다.
+          CONTRACT_BASE: HEAD^1
           CONTRACT_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           CONTRACT_AUTHOR: ${{ github.event.pull_request.user.login }}
           # 비어 있으면 contract-version 브랜치는 통과하지 못한다. 값은 사람 할 일(design.md)이 정한다.

@@ -7,14 +7,21 @@ import test from "node:test";
 
 const CI = readFileSync(join(import.meta.dirname, "../../.github/workflows/ci.yml"), "utf8");
 
+/** 그 이름의 env 줄이 하나뿐인지 보고 돌려준다. 같은 이름이 둘이면 한쪽만 고쳐질 수 있다. */
 function envLine(name: string): string {
-  const line = CI.split("\n").find((item) => item.trim().startsWith(`${name}:`));
-  assert.ok(line, `ci.yml 에 ${name} 줄이 없다`);
-  return line.trim();
+  const lines = CI.split("\n").filter((item) => item.trim().startsWith(`${name}:`));
+  assert.equal(lines.length, 1, `ci.yml 에 ${name} 줄이 하나여야 한다`);
+  return lines[0].trim();
 }
+
+const UNIT = CI.slice(CI.indexOf("\n  unit:\n"), CI.indexOf("\n  bun-audit:\n"));
 
 test("플러그인 버전 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
   assert.equal(envLine("PLUGIN_BASE"), "PLUGIN_BASE: HEAD^1");
+});
+
+test("계약 변경 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
+  assert.equal(envLine("CONTRACT_BASE"), "CONTRACT_BASE: HEAD^1");
 });
 
 test("마이그레이션 버전 검사는 PR 에서 base.sha 대신 merge 커밋의 첫째 부모와 비교한다", () => {
@@ -24,6 +31,10 @@ test("마이그레이션 버전 검사는 PR 에서 base.sha 대신 merge 커밋
 });
 
 test("unit job 은 HEAD^1 을 읽을 수 있게 전체 이력을 받는다", () => {
-  const unit = CI.slice(CI.indexOf("\n  unit:\n"), CI.indexOf("\n  bun-audit:\n"));
-  assert.match(unit, /fetch-depth: 0/);
+  assert.match(UNIT, /fetch-depth: 0/);
+});
+
+test("unit job 은 checkout ref 를 바꾸지 않아 HEAD^1 이 CI 가 합친 main 으로 남는다", () => {
+  // ref 를 PR head 로 바꾸면 HEAD^1 이 PR 의 직전 커밋이 되어 검사가 조용히 약해진다.
+  assert.doesNotMatch(UNIT, /^\s+ref:/m);
 });
