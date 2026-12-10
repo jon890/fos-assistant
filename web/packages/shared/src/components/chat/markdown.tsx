@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useMemo } from "react";
-import ReactMarkdown, { type Options } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import { cn } from "cn";
 import { normalizeMarkdown } from "./normalize-markdown.ts";
 import { MARKDOWN_SYNTAX_PLUGINS } from "../../lib/markdown-syntax.ts";
@@ -42,15 +42,32 @@ export const Markdown = memo(function Markdown({
   density = "comfortable",
   streaming = false,
   bubbles = false,
+  components: componentOverrides,
+  extraRemarkPlugins,
 }: {
   children: string;
   fades?: TailFade[];
   density?: MarkdownDensity;
   streaming?: boolean;
   bubbles?: boolean;
+  /**
+   * 대화 답의 부품 일부를 바꾼다.
+   * 지식 문서가 화면 안 `[[key]]` 링크만 새 창으로 열지 않을 때 쓴다.
+   */
+  components?: Partial<Components>;
+  /**
+   * 글을 읽은 뒤에 더 돌릴 플러그인이다.
+   * 지식 문서가 코드가 아닌 글의 `[[key]]` 만 주제 링크로 바꿀 때 쓴다.
+   * 대화 답은 넘기지 않는다.
+   */
+  extraRemarkPlugins?: PluggableList;
 }) {
   const source = normalizeMarkdown(children);
-  const components = useMemo(() => markdownComponents(density), [density]);
+  const base = useMemo(() => markdownComponents(density), [density]);
+  const components = useMemo(
+    () => (componentOverrides ? { ...base, ...componentOverrides } : base),
+    [base, componentOverrides],
+  );
   // 출처 절은 흐림이 제목 글을 span 으로 쪼개기 전에 찾고, 줄바꿈은 흐림이 위치로 구간을 찾은 뒤에 바꾼다.
   // 말풍선은 위치로 구간을 찾는 흐림이 끝난 뒤 맨 끝에 묶는다.
   const rehypePlugins: PluggableList = [rehypeSourceSection];
@@ -71,6 +88,7 @@ export const Markdown = memo(function Markdown({
         remarkPlugins={[
           ...MARKDOWN_SYNTAX_PLUGINS,
           [remarkOpenFence, { streaming }],
+          ...(extraRemarkPlugins ?? []),
         ]}
         rehypePlugins={rehypePlugins}
         components={components}

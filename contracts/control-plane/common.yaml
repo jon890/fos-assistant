@@ -283,6 +283,7 @@ components:
       type: string
       enum: [READY, EXECUTING, FINISHED, EXPIRED]
     FollowUpView:
+      x-log-fields: [id, status]
       type: object
       required:
       - id
@@ -303,7 +304,7 @@ components:
           type: string
           description: 모델이 쓴 글일 수 있어 평문으로 그린다
         status:
-          $ref: '#/components/schemas/FollowUpStatus'
+          $ref: '#/components/schemas/FollowUpStatusView'
         dueAt:
           type: string
           nullable: true
@@ -328,6 +329,7 @@ components:
           nullable: true
           format: date-time
     FollowUpConfirmView:
+      x-log-fields: [followUpId, answerExecutionId, state]
       type: object
       description: 할 일 끝내기 확인 카드 한 장이다. 제목과 기한은 읽는 때의 할 일 값이다
       required:
@@ -1329,7 +1331,7 @@ components:
       - DONE
       - DROPPED
       - MISSING
-    FollowUpStatus:
+    FollowUpStatusView:
       type: string
       description: 할 일의 현재 상태다
       enum:
