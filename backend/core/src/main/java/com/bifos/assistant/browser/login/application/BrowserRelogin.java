@@ -82,6 +82,40 @@ public class BrowserRelogin {
 
 
     /**
+     * 그 사이트에 해 볼 저장한 로그인이 있는가(in-chat-login 설계 「PR10 저장한 로그인 먼저」, 스펙 REQ36). 그 사이트 줄의 저장값이나 기억한 방식, 그 사용자의
+     * 다른 사이트 줄(간편 로그인 제공자일 수 있다) 가운데 쓸 수 있는 것이 있으면 참이다. 그 사이트 줄의 스위치를 껐으면 거짓이다. {@link #attempt} 가 판단 전에
+     * 건너뛰는 조건과 같다. DB 만 본다. 던지지 않는다.
+     */
+    public boolean worthTrying(Long userId, String site) {
+        try {
+            if (!savedLogins.available() || !savedLogins.anyReady(userId)) {
+                return false;
+            }
+            ReloginOrder.Row siteRow = siteRow(userId, site);
+            return siteRow == null || siteRow.enabled();
+        } catch (RuntimeException ex) {
+            log.warn("saved login lookup failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /**
+     * 비서가 알린 로그인 주소를 연 탭으로 저장한 로그인을 해 본다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의 3). {@link #attempt} 와 같되, 첫 판단이
+     * 로그인 화면이 아니라고 하면 실패로 기록하지 않는다. 쿠키로 이미 로그인된 화면이라 일마다 생기는 일이어서, 기록하면 「저장한 로그인」 목록이 실패로 찬다.
+     * 그때 결과는 {@link SavedLoginReason#JUDGED_NOT_LOGIN} 이다. 던지지 않는다.
+     */
+    public Relogin attemptAtLoginUrl(Long userId, String tab, Long originExecutionId) {
+        try {
+            return attemptChecked(userId, tab, originExecutionId, true, true);
+        } catch (RuntimeException ex) {
+            log.warn("relogin failed before trying kind={}", ex.getClass().getSimpleName());
+            return Relogin.skipped("");
+        }
+    }
+
+
+    /**
      * 그 탭의 로그인을 저장한 방식으로 다시 한다. 같은 사용자와 사이트의 시도가 돌고 있으면 새로 돌지 않고 그 결과를 기다린다. 결과의 {@code tab} 이
      * 있으면 부르는 쪽이 {@link BrowserLogins#adopt} 로 카드에 넘기거나 {@link #discard} 로 닫는다. 던지지 않는다.
      *
@@ -100,7 +134,7 @@ public class BrowserRelogin {
      */
     public Relogin attempt(Long userId, String tab, Long originExecutionId, boolean inRun) {
         try {
-            return attemptChecked(userId, tab, originExecutionId, inRun);
+            return attemptChecked(userId, tab, originExecutionId, inRun, false);
         } catch (RuntimeException ex) {
             log.warn("relogin failed before trying kind={}", ex.getClass().getSimpleName());
             return Relogin.skipped("");
@@ -108,7 +142,7 @@ public class BrowserRelogin {
     }
 
 
-    private Relogin attemptChecked(Long userId, String tab, Long originExecutionId, boolean inRun) {
+    private Relogin attemptChecked(Long userId, String tab, Long originExecutionId, boolean inRun, boolean atLoginUrl) {
         // 사람이 가져갔을 때만 건너뛴다. 넘기기 카드의 사람 차지는 보지 않는다. 다시 로그인은 차례를 쥔 일만 부르고, 그동안 열린 카드는 그 일이 띄운 로그인
         // 카드뿐이다(승인한 주문서 채우기가 로그인 카드를 적은 뒤 저장 로그인으로 다시 해 본다). 다른 일의 카드가 열려 있으면 차례 줄이 차례를 주지 않는다
         if (!savedLogins.available() || owners.taken(userId)) {
@@ -136,7 +170,7 @@ public class BrowserRelogin {
         Relogin result = Relogin.skipped(site);
         try {
             // 자리를 잡기 전에 읽은 줄은 그사이 다른 실행의 시도로 바뀌었을 수 있다. 자리를 잡은 뒤 다시 읽어 상한과 상태를 판정한다(rule-68)
-            result = seated(userId, tab, originExecutionId, inRun, form, site);
+            result = seated(userId, tab, originExecutionId, inRun, form, site, atLoginUrl);
             return result;
         } finally {
             mine.complete(result);
@@ -145,7 +179,7 @@ public class BrowserRelogin {
     }
 
 
-    private Relogin seated(Long userId, String tab, Long origin, boolean inRun, LoginForm form, String site) {
+    private Relogin seated(Long userId, String tab, Long origin, boolean inRun, LoginForm form, String site, boolean atLoginUrl) {
         Instant now = clock.instant();
         origins.values().removeIf(at -> at.isBefore(now.minus(ORIGIN_MEMORY)));
         unsavedTries.values().forEach(times -> times.removeIf(at -> at.isBefore(now.minus(ORIGIN_MEMORY))));
@@ -194,8 +228,11 @@ public class BrowserRelogin {
         base.shown = judged.get();
         base.shownTab = tab;
         if (!judgment.login()) {
-            // 경계는 맞는데 판단만 로그인 화면이 아니라고 본다. 모델이 틀릴 때마다 보안 알림이 쌓이지 않게 알리지 않는다
-            savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN);
+            // 경계는 맞는데 판단만 로그인 화면이 아니라고 본다. 모델이 틀릴 때마다 보안 알림이 쌓이지 않게 알리지 않는다. 비서가 알린 로그인 주소에서는
+            // 쿠키로 이미 로그인된 화면이 보통이라 기록하지 않는다(설계 「PR10 저장한 로그인 먼저」 의 3)
+            if (!atLoginUrl) {
+                savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN);
+            }
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN, false, site, LoginStep.NOT_LOGIN, null, null);
         }
         if ((judgment.stage() != JudgeStage.CREDENTIALS && judgment.stage() != JudgeStage.WRONG) || judgment.captcha() != null) {

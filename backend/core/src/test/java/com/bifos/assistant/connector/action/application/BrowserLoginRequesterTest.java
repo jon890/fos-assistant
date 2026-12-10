@@ -51,6 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -552,5 +553,82 @@ class BrowserLoginRequesterTest {
         when(card.originExecutionId()).thenReturn(30L);
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, tab, Instant.parse("2026-12-02T00:00:00Z")));
         return card;
+    }
+
+
+    @Test
+    @DisplayName("PR10: 로그인 주소로 알렸는데 저장한 로그인이 없으면 다시 로그인과 판단 없이 그 탭으로 줄을 적고, 진행 기록을 그 사이트의 판단 전으로 둔다")
+    void loginUrlWithoutSavedWritesUnjudgedRow() {
+        when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(false);
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", "로그인해 주세요")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        ConnectorAction row = saved.get();
+        assertThat(row.toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
+        assertThat(row.handoff().need()).isEqualTo(HandoffNeed.LOGIN);
+        assertThat(row.handoff().tab()).isEqualTo("TAB1");
+        verify(logins).unjudged(row.publicId(), OWNER.id(), "coupang.com");
+        verify(bodies).guideHandoff(row, "로그인해 주세요");
+        verify(relogin, never()).attempt(anyLong(), anyString(), any());
+        verify(relogin, never()).attemptAtLoginUrl(anyLong(), anyString(), any());
+        verify(pages, never()).screen(anyLong(), anyLong(), any(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 저장한 로그인이 있으면 쿠키와 상관없이 로그인 주소 화면으로 저장한 로그인을 해 보고, 마치면 다시 없이 로그인했다는 알림 줄과 relogged 다")
+    void loginUrlWithSavedLogsIn() {
+        when(relogin.worthTrying(OWNER.id(), "linkedin.com")).thenReturn(true);
+        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN))
+            .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "linkedin.com", null)).isEqualTo(BrowserLoginRequests.RELOGGED);
+
+        verify(conversations).post(CONVERSATION, "저장한 로그인으로 LinkedIn에 로그인했어요.");
+        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(actions, never()).saveAndFlush(any());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 첫 판단이 로그인 화면이 아니면(쿠키로 이미 로그인됨) 값을 꺼내지 않고 줄 없이 not_login 이다")
+    void loginUrlAlreadyLoggedInIsNotLogin() {
+        when(relogin.worthTrying(OWNER.id(), "linkedin.com")).thenReturn(true);
+        Relogin notLogin = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN, false, "linkedin.com", LoginStep.NOT_LOGIN, null, null);
+        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(notLogin);
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "linkedin.com", null)).isEqualTo(BrowserLoginRequests.NOT_LOGIN);
+
+        verify(actions, never()).saveAndFlush(any());
+        verify(alerts, never()).blocked(anyLong(), any());
+        verify(conversations, never()).post(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 저장한 로그인으로 끝나지 않으면(접근 제한, 화면에 없는 제공자) 판단 전 표시 없이 줄을 적어 카드가 그 화면을 판단한다")
+    void loginUrlFailedRelogWritesJudgedRow() {
+        when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(true);
+        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("coupang.com"));
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        assertThat(saved.get().handoff().tab()).isEqualTo("TAB1");
+        verify(logins, never()).unjudged(any(), anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 같은 실행과 사이트로 적은 줄이 있으면 새 줄 없이 그 줄의 상태를 가리킨다")
+    void loginUrlSecondCallSameRow() {
+        ConnectorAction existing = mock(ConnectorAction.class);
+        when(existing.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-02T00:00:00Z")));
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(existing));
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB2", "coupang.com", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(requester.existingAt(OWNER, ORIGIN, "coupang.com")).contains(BrowserLoginRequests.REQUESTED);
+
+        verify(actions, never()).saveAndFlush(any());
+        verify(relogin, never()).worthTrying(anyLong(), anyString());
     }
 }
