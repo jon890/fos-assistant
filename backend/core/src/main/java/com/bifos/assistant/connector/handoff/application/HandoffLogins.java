@@ -22,6 +22,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,9 @@ public class HandoffLogins {
     private final LoginApprovals approvals;
     private final ProviderLogins providers;
     private final HandoffLoginTurns turns;
+    /** 다른 카드의 로그인을 따라가는 넘기기의 카드 알림 값이다. 웹이 칸 없이 "로그인하는 중이에요" 를 보인다. */
+    static final String ELSEWHERE = "elsewhere";
+
     private final SimpleAuths simpleAuths;
     private final LoginFollows follows;
 
@@ -54,8 +58,41 @@ public class HandoffLogins {
             // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
             return relogging();
         }
+        Optional<LoginFollows.Following> following = following(user, handoffId);
+        if (following.isPresent()) {
+            // 다른 카드에서 같은 사이트에 로그인하는 중이다. 칸 없이 안내만 보이고, 앞 카드가 끝나면 이 넘기기도 닫힌다
+            String site = following.get().site();
+            return new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), ELSEWHERE, null).withScreen(LoginCardState.SECONDARY);
+        }
         // 판단은 그 넘기기를 낸 실행으로 돈다(설계 「PR8 판단 호출」)
         return logins.view(user.id(), handoffId, action.handoff().tab(), action.originExecutionId());
+    }
+
+
+    /**
+     * 그 넘기기가 따라가는 앞 카드다(in-chat-login 설계 「같은 로그인을 기다리는 다른 하위 작업」). 앞 카드가 주인의 열린 로그인 넘기기가 아니게 됐으면(그만둠 등)
+     * 따라가기를 풀고 빈 값이다. 그 뒤로는 보통 로그인 카드다.
+     */
+    private Optional<LoginFollows.Following> following(CurrentUser user, UUID handoffId) {
+        Optional<LoginFollows.Following> following = follows.of(handoffId);
+        if (following.isEmpty()) {
+            return following;
+        }
+        boolean leading = actions.findByPublicId(following.get().leader()).filter(leader -> Objects.equals(leader.userId(), user.id()))
+            .filter(leader -> leader.handoff() != null && leader.handoff().need() == HandoffNeed.LOGIN && leader.handoff().closedAt() == null).isPresent();
+        if (!leading) {
+            follows.release(handoffId);
+            return Optional.empty();
+        }
+        return following;
+    }
+
+
+    /** 따라가는 넘기기는 로그인을 받지 않는다. 카드의 값 넣기와 화면 열기, 단추를 거절한다. */
+    private void refuseFollower(CurrentUser user, UUID handoffId) {
+        if (following(user, handoffId).isPresent()) {
+            throw busy();
+        }
     }
 
 
@@ -74,7 +111,7 @@ public class HandoffLogins {
             values.wipe();
             throw ex;
         }
-        if (!gate.enterCard(user.id())) {
+        if (following(user, handoffId).isPresent() || !gate.enterCard(user.id())) {
             values.wipe();
             throw busy();
         }
@@ -91,6 +128,7 @@ public class HandoffLogins {
     public LoginCardState screen(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
         String tab = action.handoff().tab();
+        refuseFollower(user, handoffId);
         turns.touched(action);
         if (!gate.enterCard(user.id())) {
             throw busy();
@@ -134,6 +172,7 @@ public class HandoffLogins {
         if (relogins.running(handoffId)) {
             return relogging();
         }
+        refuseFollower(user, handoffId);
         if (!gate.enterCard(user.id())) {
             throw busy();
         }

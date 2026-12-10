@@ -43,6 +43,12 @@ public class LoginFollows {
     }
 
 
+    /** 그 카드를 따라가는 넘기기가 있는가. */
+    public boolean leads(UUID leader) {
+        return follows.values().stream().anyMatch(each -> each.leader().equals(leader));
+    }
+
+
     /** 그 카드를 따라가던 넘기기들을 꺼내며 기록에서 뺀다. 그 카드가 스스로 따라가던 기록도 뺀다. */
     public List<UUID> release(UUID leader) {
         follows.remove(leader);

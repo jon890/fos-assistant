@@ -145,12 +145,18 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             }
             // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
-        Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
+        Optional<ConnectorAction> open = openCard(user, origin, tabId, site, true);
         if (open.isPresent() && touch(open.get(), cleaned)) {
             waitOn(user, tabId, site, open.get().handoff().tab());
             return REQUESTED;
         }
-        ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, null, cleaned));
+        Optional<ConnectorAction> leader = openCard(user, origin, tabId, site, false);
+        ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, null, cleaned,
+            leader.isEmpty()));
+        if (leader.isPresent()) {
+            follow(user, written, leader.get(), tabId, site);
+            return REQUESTED;
+        }
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
         logins.unjudged(written.publicId(), user.id(), site);
         return REQUESTED;
@@ -278,7 +284,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         }
         alerts.blocked(user.id(), result);
         if (connect == null) {
-            Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site());
+            Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site(), true);
             // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
             if (open.isPresent() && touch(open.get(), guide)) {
                 // 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)은 그 카드가 이어받는다. 카드가 이미 로그인 탭을 가졌으면 adopt 가 닫는다
@@ -287,12 +293,18 @@ class BrowserLoginRequester implements BrowserLoginRequests {
                 return new ConnectRequested(REQUESTED, open.get().publicId());
             }
         }
+        // 다시 로그인이 로그인 탭을 남겼으면 이 카드가 그 탭으로 로그인을 받아야 하므로 따라가지 않는다
+        Optional<ConnectorAction> leader = connect == null && result.tab() == null ? openCard(user, origin, tabId, result.site(), false) : Optional.empty();
         ConnectorAction written;
         try {
-            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect, guide));
+            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect, guide, leader.isEmpty()));
         } catch (RuntimeException ex) {
             relogin.discard(user.id(), result);
             throw ex;
+        }
+        if (leader.isPresent()) {
+            follow(user, written, leader.get(), tabId, result.site());
+            return new ConnectRequested(REQUESTED, written.publicId());
         }
         logins.adopt(written.publicId(), user.id(), result);
         return new ConnectRequested(REQUESTED, written.publicId());
@@ -302,14 +314,20 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     /**
      * 그 대화에서 같은 사이트의 열린 로그인 카드다. 이어 간 실행이 같은 로그인 화면을 다시 만나도 카드를 하나로 둔다(in-chat-login 설계 「PR1 에이전트 도구의
      * 로그인 신호」). 같은 탭이면 바로 맞고, 다른 탭이면 그 카드의 탭을 지금 읽어 등록 도메인이 같을 때만 맞는다. 탭이 없어진 카드는 이어받지 않는다. 어느
-     * 쪽이든 카드가 이미 다른 사이트에 로그인하는 중이면 맞지 않는다. 같은 탭이 그사이 다른 사이트의 로그인 화면으로 옮겨 갔을 때다. 다른 하위 작업의
-     * 카드도 맞지 않는다({@link #sameSubtask}).
+     * 쪽이든 카드가 이미 다른 사이트에 로그인하는 중이면 맞지 않는다. 같은 탭이 그사이 다른 사이트의 로그인 화면으로 옮겨 갔을 때다.
+     *
+     * @param own 참이면 같은 하위 작업의 카드만 찾는다. 이어받을 카드다({@link #sameSubtask}). 거짓이면 다른 하위 작업이 띄운 카드만 찾는다. 이어받지 못해
+     * 따라갈 카드다({@link #follow}). 하위 작업의 실행만 따라간다. 다른 카드를 따라가는 넘기기는 로그인을 받지 않으므로 어느 쪽에도 맞지 않는다
      */
-    private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, String tabId, String knownSite) {
+    private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, String tabId, String knownSite, boolean own) {
+        if (!own && origin.subtaskId() == null) {
+            // 따라가는 넘기기는 앞 카드가 닫힐 때 하위 작업의 다시 실행으로만 이어 간다. 대화 turn 의 넘기기는 따라가지 않는다
+            return Optional.empty();
+        }
         List<ConnectorAction> open = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
             .stream().filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
             .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null)
-            .filter(action -> sameSubtask(action, origin)).toList();
+            .filter(action -> sameSubtask(action, origin) == own && follows.of(action.publicId()).isEmpty()).toList();
         if (open.isEmpty()) {
             return Optional.empty();
         }
@@ -334,6 +352,19 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private boolean sameSubtask(ConnectorAction card, AgentExecution origin) {
         return Objects.equals(card.originExecutionId(), origin.id()) || card.originExecutionId() != null && executions
             .findById(card.originExecutionId()).filter(cardOrigin -> Objects.equals(cardOrigin.subtaskId(), origin.subtaskId())).isPresent();
+    }
+
+
+    /**
+     * 새로 적은 넘기기가 다른 하위 작업의 로그인 카드를 따라가게 둔다(in-chat-login 설계 「같은 로그인을 기다리는 다른 하위 작업」). 사람은 앞 카드에서 한 번만
+     * 로그인한다. 이 넘기기는 하위 작업이 멈추고 다시 깨어나는 근거로만 열려 있고, 앞 카드가 로그인을 마치면 함께 닫힌다. 지금 탭은 로그인이 끝나면 주소가
+     * 그대로일 때 새로 고친다.
+     */
+    private void follow(CurrentUser user, ConnectorAction written, ConnectorAction leader, String tabId, String knownSite) {
+        Optional<String> site = knownSite == null || knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
+        follows.follow(written.publicId(), leader.publicId(), site.orElse(""));
+        site.ifPresent(found -> waits.waitOn(user.id(), found, tabId));
+        log.info("browser login follows an open card site={}", site.orElse(""));
     }
 
 
@@ -391,8 +422,9 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     }
 
 
+    /** @param announce 로그인 알림을 내는가. 다른 카드의 로그인을 따라가는 넘기기는 사람이 할 것이 없어 알리지 않는다 */
     private ConnectorAction write(CurrentUser user, AgentExecution origin, String dedupeKey, String tabId, String toolName,
-        ServiceConnectArgs connect, String guide) {
+        ServiceConnectArgs connect, String guide, boolean announce) {
         Instant now = clock.instant();
         String argsJson = connect == null ? null : connect.json();
         ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
@@ -403,7 +435,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             bodies.sealArgs(action, argsJson);
         }
         bodies.guideHandoff(action, guide);
-        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
+        conversations.publicIdOf(action.conversationId()).filter(conversation -> announce).ifPresent(conversation -> notifications.notify(user.id(),
             NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
         new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));

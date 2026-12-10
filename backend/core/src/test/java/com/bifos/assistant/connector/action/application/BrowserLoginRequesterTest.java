@@ -46,6 +46,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -107,6 +108,10 @@ class BrowserLoginRequesterTest {
         when(conversations.publicIdOf(CONVERSATION)).thenReturn(Optional.of(UUID.randomUUID()));
         when(actions.saveAndFlush(any(ConnectorAction.class))).thenAnswer(call -> {
             saved.set(call.getArgument(0));
+            if (saved.get().publicId() == null) {
+                // 저장할 때 붙는 공개 번호다
+                ReflectionTestUtils.setField(saved.get(), "publicId", UUID.randomUUID());
+            }
             return call.getArgument(0);
         });
         when(transactions.execute(any())).thenAnswer(call -> ((TransactionCallback<Object>)call.getArgument(0)).doInTransaction(

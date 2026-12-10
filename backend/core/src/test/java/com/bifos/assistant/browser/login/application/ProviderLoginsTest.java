@@ -675,14 +675,14 @@ class ProviderLoginsTest {
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginFollows());
 
         assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(finish.loggedIn(OWNER, KEY)).isFalse();
         assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
         assertThat(savedSites).isEmpty();
 
         closePopup(POPUP);
         assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(loginHold.held(OWNER)).isTrue();
 
         loginTabReturns();
