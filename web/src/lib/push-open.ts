@@ -4,7 +4,7 @@ import { notificationHref, type NotificationView } from "./notification.ts";
 /**
  * 푸시를 누르면 여는 `/n/<id>` 의 판단이다(docs/features/proactive/attention/spec.md 의 REQ6, 설계 DECISION7).
  *
- * <p>node 테스트가 이 파일을 바로 읽으므로 상대 경로로 import 한다(`eslint.config.mjs` 의 `NODE_TEST_READ_FILES`).
+ * <p>node 테스트가 이 파일을 바로 읽으므로 상대 경로로 import 한다(저장소 root `oxlint.config.ts` 의 `NODE_TEST_READ_FILES`).
  */
 
 /** 갈 곳이 없거나 읽음 표시가 실패했을 때 여는 곳이다. 알림 목록이 없어져 기본 대화를 연다(single-chat-ui spec DECISION18). */
@@ -12,7 +12,8 @@ export const NOTIFICATION_LIST_PATH = "/";
 
 /** 읽음 표시 결과다. `callContract` 의 결과와 모양이 같다. */
 export type MarkReadResult =
-  { ok: true; data: NotificationView } | { ok: false; status: number };
+  | { ok: true; data: NotificationView }
+  | { ok: false; status: number };
 
 /** 읽음 표시 결과에서 갈 곳을 정한다. */
 export function openTarget(result: MarkReadResult): string {

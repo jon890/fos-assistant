@@ -47,8 +47,8 @@ import {
 } from "@/lib/connection-oauth";
 import { fetchLoaded, type Loaded } from "@/lib/connection-load";
 
-type Pending =
-  "save" | "check" | "disconnect" | "oauth" | `options:${string}` | null;
+type PanelAction = "save" | "check" | "disconnect" | "oauth";
+type Pending = PanelAction | `options:${string}` | null;
 
 export function ConnectorConnectionPanel({
   id,

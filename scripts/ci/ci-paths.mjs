@@ -20,6 +20,8 @@ export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
 // 서버 없는 브라우저 spec(web/test/browser/playwright.pure.config.ts)을 돌릴지 내는 출력 이름.
 export const PURE_OUTPUT = "browser-pure";
+// quality job 이 lint 만 따로 돌릴지 내는 출력 이름. quality 판정이 false 여도 JavaScript 와 TypeScript 가 바뀌면 돈다.
+export const LINT_OUTPUT = "lint";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -28,6 +30,8 @@ export const RULES = [
   [/^\.github\/workflows\/ci\.yml$/, ALL],
   [/^scripts\/ci\/ci-paths\.mjs$/, ALL],
   [/^scripts\/ci\/ci-required\.ts$/, ALL],
+  // 저장소 전체 lint 와 포맷 설정이다. quality job 이 lint 를, web 의 node 테스트가 규칙 표본을 돌린다.
+  [/^(?:oxlint\.config\.ts|oxlint-suppressions\.json|\.oxfmtrc\.json)$/, ["web", "quality"]],
   // 스킬 본문은 실행에 주입하므로 설명 문서와 달리 Hermes 관련 검사를 돌린다.
   [/^hermes\/.*\/skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
   [/^connectors\/(?!career\/)[^/]+\/(?:.*\/)?skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
@@ -119,6 +123,15 @@ export function jobsFor(file) {
 }
 
 /**
+ * lint(oxlint)를 돌릴 파일인지. lint 는 저장소의 JavaScript 와 TypeScript 를 모두 보고 1초 안에 끝나,
+ * job 규칙과 따로 quality job 의 한 단계로 돈다. 바뀐 파일 목록이 비면 판정이 잘못됐을 수 있어 돌린다.
+ */
+export function needsLint(files) {
+  return files.length === 0 || files.some((file) => LINTED.test(file));
+}
+const LINTED = /(?:\.[cm]?[jt]sx?|^oxlint-suppressions\.json)$/;
+
+/**
  * 바뀐 파일 목록으로 job 마다 돌릴지와 처음 그렇게 정한 파일을 낸다.
  * 목록이 비면 판정이 잘못됐을 수 있어 모두 돌린다.
  */
@@ -183,8 +196,11 @@ function main() {
     const event = process.env.GITHUB_EVENT_NAME;
     let result;
     let pure;
+    let lint = true;
     if (event === "pull_request") {
-      const classified = classify(changedFiles());
+      const files = changedFiles();
+      const classified = classify(files);
+      lint = needsLint(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
       result = withoutSlow(classified, process.env.FULL_LABEL === "true");
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
@@ -196,7 +212,7 @@ function main() {
       pure = result.browser.run;
     }
     // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 merge-ready.mjs 가 머지를 막는다.
-    const lines = [...JOBS.map((job) => `${job}=${result[job].run}`), `${PURE_OUTPUT}=${pure}`];
+    const lines = [...JOBS.map((job) => `${job}=${result[job].run}`), `${PURE_OUTPUT}=${pure}`, `${LINT_OUTPUT}=${lint}`];
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
     const table = ["| job | 실행 | 처음 맞은 파일 |", "| --- | --- | --- |",
       ...JOBS.map((job) => `| ${job} | ${result[job].run ? "돌림" : "건너뜀"} | ${result[job].because ?? ""} |`)];

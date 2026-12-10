@@ -1,11 +1,20 @@
 import { Skeleton } from "./skeleton.tsx";
 
 export type PageSkeletonShape =
-  "cards" | "list" | "table" | "editor" | "tree" | "chat";
+  | "cards"
+  | "list"
+  | "table"
+  | "editor"
+  | "tree"
+  | "chat";
 export type PageSkeletonWidth = "2xl" | "3xl" | "4xl" | "5xl";
 export type PageSkeletonForm = "memory" | "person" | "agent";
 export type PageSkeletonDescription =
-  "usage" | "memory" | "agent" | "person" | "persona";
+  | "usage"
+  | "memory"
+  | "agent"
+  | "person"
+  | "persona";
 
 type Props = {
   shape: PageSkeletonShape;

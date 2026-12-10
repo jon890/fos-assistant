@@ -318,7 +318,8 @@ export function bulkApprovable(action: ConnectorAction): boolean {
 }
 
 export type ConnectorActionCallResult<T> =
-  { ok: true; data: T } | { ok: false; code: string; message: string };
+  | { ok: true; data: T }
+  | { ok: false; code: string; message: string };
 
 async function call<T>(
   path: string,

@@ -515,5 +515,5 @@ node scripts/checks/check-file-length.mjs --update
 `--update`는 기준값을 실제 줄 수로 낮춘다. 상한 이하가 됐거나 삭제된 파일은 목록에서 뺀다.
 새 항목을 추가하거나 기준값을 올리지 않으며, 위반이 있으면 기준 파일을 바꾸지 않는다.
 갱신한 기준 파일은 같은 커밋에 넣는다. 새 코드는 기준 목록에 추가하지 않고 나눈다.
-Checkstyle의 `FileLength`와 ESLint의 `max-lines`는 이 검사로 대체한다.
+Checkstyle의 `FileLength`와 lint의 `max-lines`는 이 검사로 대체한다.
 메서드와 함수 길이 경고는 그대로 유지한다.

@@ -37,7 +37,7 @@ test("quality.ts 는 실행 권한이 있고 quality-report.mjs 는 Node 로 부
   assert.equal(result.status, 0);
 });
 
-test("quality-report.mjs 는 경고만 경고 목록에 내고 eslint error 는 실패한 위반 절에 낸다", async () => {
+test("quality-report.mjs 는 경고만 경고 목록에 내고 oxlint error 와 기준 파일 오류는 실패한 위반 절에 낸다", async () => {
   const dir = await mkdtemp(join(tmpdir(), "quality-report-"));
   try {
     const checkstyle = join(dir, "main.xml");
@@ -52,35 +52,37 @@ test("quality-report.mjs 는 경고만 경고 목록에 내고 eslint error 는 
 </checkstyle>
 `,
     );
-    const eslint = join(dir, "eslint.json");
+    const oxlint = join(dir, "oxlint.json");
+    const label = (line: number) => [{ span: { offset: 0, length: 1, line, column: 1 } }];
     await writeFile(
-      eslint,
-      JSON.stringify([
-        {
-          filePath: `${dir}/b.ts`,
-          messages: [
-            { ruleId: "max-lines", severity: 1, line: 1, message: "파일이 400줄을 넘는다" },
-            { ruleId: "no-restricted-globals", severity: 2, line: 9, message: "fetch 금지" },
-          ],
-        },
-      ]),
+      oxlint,
+      JSON.stringify({
+        diagnostics: [
+          { code: "eslint(max-lines-per-function)", severity: "warning", filename: "b.ts", message: "함수가 150줄을 넘는다", labels: label(1) },
+          { code: "eslint(no-restricted-globals)", severity: "error", filename: "b.ts", message: "fetch 금지", labels: label(9) },
+          { code: "typescript(no-explicit-any)", severity: "error", filename: "c.ts", message: "any 금지", labels: label(3) },
+          { severity: "error", filename: "", message: "There are suppressions that do not occur anymore.", help: "Run `oxlint --prune-suppressions`", labels: [] },
+        ],
+      }),
     );
 
     const result = spawnSync(
       "node",
-      [QUALITY_REPORT, "--root", dir, "--checkstyle", checkstyle, "--eslint", eslint],
+      [QUALITY_REPORT, "--root", dir, "--checkstyle", checkstyle, "--oxlint", oxlint],
       { encoding: "utf8" },
     );
 
     assert.equal(result.status, 0);
     const [failed, warnings] = result.stdout.split("경고 목록(실패 아님)");
-    assert.match(failed, /실패한 위반\(eslint\)/);
-    assert.match(failed, /\[eslint no-restricted-globals\] 1건/);
+    assert.match(failed, /실패한 위반\(oxlint\)/);
+    assert.match(failed, /\[oxlint no-restricted-globals\] 1건/);
     assert.match(failed, /b\.ts:9 fetch 금지/);
+    assert.match(failed, /\[oxlint typescript\/no-explicit-any\] 1건/);
+    assert.match(failed, /\[oxlint 기준 파일\] 1건\n    oxlint-suppressions\.json There are suppressions that do not occur anymore\. Run `oxlint --prune-suppressions`/);
     assert.match(warnings, /\[Checkstyle FileLength\] 1건/);
     assert.match(warnings, /A\.java:1 File length is 567 lines/);
-    assert.match(warnings, /\[eslint max-lines\] 1건/);
-    assert.match(warnings, /b\.ts:1 파일이 400줄을 넘는다/);
+    assert.match(warnings, /\[oxlint max-lines-per-function\] 1건/);
+    assert.match(warnings, /b\.ts:1 함수가 150줄을 넘는다/);
     assert.doesNotMatch(warnings, /Checkstyle 실패 항목/);
     assert.doesNotMatch(warnings, /fetch 금지/);
     assert.doesNotMatch(result.stdout, /UnusedImports/);
@@ -96,14 +98,14 @@ test("quality-report.mjs 는 입력 보고서가 없으면 보고서 없음으�
       QUALITY_REPORT,
       "--checkstyle",
       "/nonexistent/main.xml",
-      "--eslint",
-      "/nonexistent/eslint.json",
+      "--oxlint",
+      "/nonexistent/oxlint.json",
     ],
     { encoding: "utf8" },
   );
 
   assert.equal(result.status, 0);
   assert.match(result.stdout, /Checkstyle: 보고서 없음/);
-  assert.match(result.stdout, /eslint: 보고서 없음/);
+  assert.match(result.stdout, /oxlint: 보고서 없음/);
   assert.doesNotMatch(result.stdout, /실패한 위반/);
 });

@@ -2,7 +2,8 @@ import { describeFailure } from "../components/error-message.ts";
 
 /** 실패하면 사용자에게 보일 문구와 오류 코드를 함께 돌려준다. 코드가 없으면 요청이 닿지 못한 것이다. */
 export type MemoryApiResult<T> =
-  { ok: true; data: T } | { ok: false; message: string; code: string | null };
+  | { ok: true; data: T }
+  | { ok: false; message: string; code: string | null };
 
 async function failure(response: Response): Promise<MemoryApiResult<never>> {
   // describeFailure 가 본문을 읽으므로 코드를 먼저 복제본에서 꺼낸다.
