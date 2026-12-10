@@ -9,6 +9,7 @@
 covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/components/memory/`, `web/src/app/memory/`, `web/src/components/chat/memory-*`, `web/src/components/chat/use-memory-*`, `web/packages/shared/src/lib/memory-api.ts`, `web/src/lib/memory-capture-api.ts`, `web/src/lib/memory-use-api.ts`, `hermes/plugins/fos-ctx/`
 
 질문마다 요청자와 에이전트가 볼 수 있는 기억을 골라 실행에 넣고, 에이전트가 본문을 찾아 읽고 새 사실을 바로 남기며, 사람은 대화와 기억 화면(`/memory`)에서 보고 고치고 지운다.
+기억 화면에서 "다른 서비스에서 옮겨 오기"를 펼치면 다른 서비스에 보낼 프롬프트를 복사하고, 그 답을 비서와의 대화에 붙여 넣어 기억해 달라고 요청하는 순서를 볼 수 있다.
 조립과 검색, 남기기와 지우기, 정비 루프, 문맥 묶음, 회수 측정의 실제 흐름과 계약은 [흐름 문서](flow.md) 가 그림과 함께 갖는다. 남길 것의 기준은 [기억 저장 기준과 자동 정리](../memory-capture-rules/README.md) 가 갖는다.
 
 처음 볼 곳은 이렇다.

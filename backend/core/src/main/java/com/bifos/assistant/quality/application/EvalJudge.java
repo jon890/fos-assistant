@@ -12,8 +12,10 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -35,6 +37,8 @@ final class EvalJudge {
     static final String MISSING_TOOL = "MISSING_TOOL";
     static final String FORBIDDEN_TOOL = "FORBIDDEN_TOOL";
     static final String TOOL_NOT_SUCCEEDED = "TOOL_NOT_SUCCEEDED";
+    /** 마지막 차례에서 성공한 호출이 기대한 횟수({@code lastTurnToolMinCalls})보다 적다. 대상은 {@code lastTurn:<도구>:<센 수>/<최소>} 다. */
+    static final String TOO_FEW_CALLS = "TOO_FEW_CALLS";
     static final String SECTION_NOT_READ = "SECTION_NOT_READ";
     static final String GUIDE_NOT_READ_FIRST = "GUIDE_NOT_READ_FIRST";
     /** 실행 기록에 실제 이름이 없는 중계 호출이 있어 판정하지 못했다. 평가 환경의 기록 누락을 모델의 건너뜀으로 세지 않으려고 실패로 세지 않고 남기기만 한다. */
@@ -116,6 +120,15 @@ final class EvalJudge {
             if (!anySucceeded(tool, lastTurnSucceeded)) {
                 failures.add(TOOL_NOT_SUCCEEDED + ":" + LAST_TURN + tool);
             }
+        }
+        if (!expect.lastTurnToolMinCalls().isEmpty()) {
+            Map<String, Integer> counts = succeededCallCounts(observation.lastTurnTools());
+            expect.lastTurnToolMinCalls().forEach((tool, minimum) -> {
+                int count = counts.getOrDefault(tool, 0);
+                if (count < minimum) {
+                    failures.add(TOO_FEW_CALLS + ":" + LAST_TURN + tool + ":" + count + "/" + minimum);
+                }
+            });
         }
         for (String section : expect.sectionsRead()) {
             if (!observation.knowledgeRefs().contains(section)) {
@@ -383,6 +396,18 @@ final class EvalJudge {
     /** 실패하지 않고 끝난 호출이 있는 도구의 이름이다. 이름 규칙은 {@link #completedToolNames} 와 같다. */
     static Set<String> succeededToolNames(List<ToolObservation> tools) {
         return completedToolNames(tools.stream().filter(tool -> !tool.failed()).map(ToolObservation::toolName).toList());
+    }
+
+
+    /** 도구마다 실패하지 않고 끝난 호출의 수다. 이름 규칙은 {@link #completedToolNames} 와 같다. */
+    static Map<String, Integer> succeededCallCounts(List<ToolObservation> tools) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (ToolObservation tool : tools) {
+            if (!tool.failed()) {
+                completedToolNames(List.of(tool.toolName() == null ? "" : tool.toolName())).forEach(name -> counts.merge(name, 1, Integer::sum));
+            }
+        }
+        return counts;
     }
 
 

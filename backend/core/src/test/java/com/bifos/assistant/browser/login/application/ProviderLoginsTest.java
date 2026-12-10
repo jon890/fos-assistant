@@ -163,7 +163,7 @@ class ProviderLoginsTest {
         SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks());
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
-        logins = new BrowserLogins(driver, judging, loginFill, watcher, saved, cards, steps, Clock.systemUTC());
+        logins = new BrowserLogins(driver, judging, loginFill, watcher, cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
             captured = call.getArgument(2);
             return (Runnable)() -> {
@@ -703,6 +703,8 @@ class ProviderLoginsTest {
         captured.accept(values("username", USER, "password", SECRET));
         closePopup(POPUP);
         loginTabReturns();
+        // 맥이 바쁘면 40ms 여유로는 끝 화면을 두 번 보지 못해 끝을 놓친다(doneWaitsForProviderEnd 와 같은 까닭). 이 검사도 여유를 넓힌다
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
 
         LoginCardState state = logins.done(OWNER, KEY);
 

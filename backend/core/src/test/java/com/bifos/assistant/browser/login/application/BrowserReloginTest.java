@@ -229,6 +229,65 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("PR10: 비서가 알린 로그인 주소 화면이 쿠키로 이미 로그인돼 로그인 화면이 아니면 값을 풀지 않고 judged_not_login 이되, 실패로 기록하지 않는다")
+    void loginUrlNotLoginIsNotRecorded() {
+        stuckJudged(screen(false, null, null, null));
+
+        Relogin result = relogin.attemptAtLoginUrl(OWNER, STUCK, 11L);
+
+        assertThat(result.reason()).isEqualTo(SavedLoginReason.JUDGED_NOT_LOGIN);
+        assertThat(judgedEntries).hasSize(1);
+        verify(saved, never()).record(anyLong(), anyString(), any(), any());
+        verify(driver, never()).open(anyLong(), anyString());
+        verify(fill, never()).fillAll(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("PR10: 비서가 알린 로그인 주소 화면이 로그인 화면이면 한 번의 판단으로 저장한 값을 넣는다")
+    void loginUrlLoginScreenUsesSavedValues() {
+        when(fill.fillAll(any(), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), LoginForm.Progress.FRESH));
+
+        Relogin result = relogin.attemptAtLoginUrl(OWNER, STUCK, 12L);
+
+        assertThat(result.done()).isTrue();
+        assertThat(judgedEntries).as("판단은 화면마다 한 번이다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("PR10: 저장한 로그인이 하나라도 쓸 수 있으면 해 볼 만하고, 쓸 줄이 없거나 기능이 꺼졌거나 그 사이트 스위치를 껐으면 해 보지 않는다")
+    void worthTrying() {
+        assertThat(relogin.worthTrying(OWNER, "naver.com")).isTrue();
+        assertThat(relogin.worthTrying(OWNER, "coupang.com")).as("다른 사이트 줄은 간편 로그인 제공자일 수 있다").isTrue();
+
+        rows.put("naver.com", new ReloginOrder.Row(false, true, null, null, 0));
+        assertThat(relogin.worthTrying(OWNER, "naver.com")).isFalse();
+
+        when(saved.anyReady(OWNER)).thenReturn(false);
+        assertThat(relogin.worthTrying(OWNER, "coupang.com")).isFalse();
+
+        when(saved.anyReady(OWNER)).thenReturn(true);
+        when(saved.available()).thenReturn(false);
+        assertThat(relogin.worthTrying(OWNER, "coupang.com")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("PR10: 그 사이트 줄에 저장값이나 기억한 방식이 있을 때만 그 사이트에 저장한 로그인이 있다고 보고, 다른 사이트 줄만 있으면 없다고 본다")
+    void siteSaved() {
+        assertThat(relogin.siteSaved(OWNER, "naver.com")).isTrue();
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).as("다른 사이트 줄만 있다").isFalse();
+
+        rows.put("coupang.com", new ReloginOrder.Row(true, false, null, null, 0));
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).as("값도 방식도 없는 줄").isFalse();
+
+        rows.put("coupang.com", new ReloginOrder.Row(true, false, LoginMethod.site(), null, 0));
+        assertThat(relogin.siteSaved(OWNER, "coupang.com")).isTrue();
+    }
+
+
+    @Test
     @DisplayName("경계는 맞는데 판단이 로그인 화면이 아니라고 보면 값을 풀지 않고 judged_not_login 을 기록하며 알리지 않는다")
     void judgedNotLoginIsRecordedWithoutAlert() {
         stuckJudged(screen(false, null, null, null));
