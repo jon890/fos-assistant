@@ -142,6 +142,18 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
                 self.assertEqual(seen, [name, name])
                 self.assertIsNone(self.scope["profile"])
 
+    def test_judge_profile_stays_toolless_when_xai_key_is_visible(self):
+        """그 profile 범위에 xAI key 가 보여 Hermes 가 x_search 를 더해도, 판정 틀이 끄므로 판정 profile 이 만들어지고 준비된다."""
+        def with_xai(config, platform):
+            # Hermes 는 복합 toolset 계산에서 x_search 를 더하고 disabled_toolsets 를 마지막에 뺀다.
+            enabled = fake_platform_tools({**config, "agent": {}}, platform) | {"x_search"}
+            return enabled - set((config.get("agent") or {}).get("disabled_toolsets") or [])
+
+        self.tools._get_platform_tools = with_xai
+        self.assertEqual(self.create({"name": "alice", "no_skills": True, "kind": "judge"}), 200)
+        readiness = self.request("/api/profiles/alice/judge-readiness", "GET", token="valid", full_response=True)
+        self.assertEqual(readiness.body, {"version": 1, "ready": True})
+
     def test_judge_readiness_skips_secret_scope_for_agent_profile(self):
         """설정만으로 판정 profile 이 아닌 에이전트 profile 은 비밀값 범위를 열지 않고 준비되지 않았다고 답한다."""
         seen = []
