@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
-import type { ScreenBarContext } from "./browser-screen";
+import type { ScreenBarContext } from "./stage-view";
 import { ScreenHoldBand } from "./screen-hold-band";
 import { ScreenPaste } from "./screen-paste";
 

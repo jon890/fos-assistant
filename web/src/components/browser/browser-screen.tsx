@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { BrowserScreenToolbar } from "@/components/browser/browser-screen-toolbar";
@@ -26,27 +20,8 @@ import { cn } from "cn";
 import { ScreenFrame } from "./screen-frame";
 import { ScreenDialog } from "./screen-dialog";
 import { ScreenHoldBand, useScreenHold } from "./screen-hold-band";
-import {
-  asksTakeOver,
-  blocksInput,
-  holdBand,
-  type HoldBand,
-} from "@/lib/screen-hold";
-
-/**
- * 무대 모드의 얇은 줄이 쓰는 화면 상태다. 동작은 `docs/features/browser/handoff-screen/design.md` 의 「무대 모드」 가 갖는다.
- */
-export type ScreenBarContext = {
-  /** 지금 잠금 상태다. 끊겼으면 null 이다 */
-  band: HoldBand | null;
-  /** 「직접 할게요」, 「돌려주기」, 확인 줄이다 */
-  holds: ReturnType<typeof useScreenHold>;
-  /** 끊겼거나 보기 전용이면 참이다 */
-  inputOff: boolean;
-  /** 숨은 글자 칸에 초점을 둔다. 사용자 누름 안에서 불러야 휴대폰 키보드가 뜬다 */
-  focusKeys(): void;
-  send(input: ScreenInput): void;
-};
+import { StageView, type ScreenBarContext } from "./stage-view";
+import { asksTakeOver, blocksInput, holdBand } from "@/lib/screen-hold";
 
 /** 조합 중 Enter 와 조합이 끝난 뒤의 Enter 가 같은 누름이라고 보는 간격이다. */
 const ENTER_DEDUP_MS = 100;
@@ -263,52 +238,6 @@ export function BrowserScreen({
         </div>
       </section>
     </dialog>
-  );
-}
-
-/**
- * 무대 모드의 화면이다. 끊김 알림과 「다시 열기」, 오류, 사이트 확인 창, 그림 칸, 그 아래 진입점이 그린 얇은 줄만 둔다
- * (handoff-screen 스펙 REQ1, DECISION28).
- */
-function StageView({
-  bar,
-  closed,
-  notice,
-  dialog,
-  onReopen,
-  frame,
-  ctx,
-}: {
-  bar: (ctx: ScreenBarContext) => ReactNode;
-  closed: string | null;
-  notice: string | null;
-  dialog: ComponentProps<typeof ScreenDialog>["dialog"] | null;
-  onReopen: () => void;
-  frame: ReactNode;
-  ctx: ScreenBarContext;
-}) {
-  return (
-    <section
-      aria-label="내 브라우저 화면"
-      className="flex min-h-0 flex-1 flex-col gap-2"
-    >
-      {closed ? (
-        <Notice variant="info" role="status">
-          <span>{closed}</span>
-          <Button size="sm" className="ml-2" onClick={onReopen}>
-            다시 열기
-          </Button>
-        </Notice>
-      ) : null}
-      {notice ? (
-        <Notice variant="error" role="alert">
-          {notice}
-        </Notice>
-      ) : null}
-      {dialog ? <ScreenDialog dialog={dialog} send={ctx.send} /> : null}
-      {frame}
-      {bar(ctx)}
-    </section>
   );
 }
 

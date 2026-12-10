@@ -4,13 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { Monitor } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  BrowserScreen,
-  type ScreenBarContext,
-} from "@/components/browser/browser-screen";
+import { BrowserScreen } from "@/components/browser/browser-screen";
 import { ScreenBar, type BarButton } from "@/components/browser/screen-bar";
 import { BAND_TEXT } from "@/components/browser/screen-hold-band";
 import { ScreenStage } from "@/components/browser/screen-stage";
+import type { ScreenBarContext } from "@/components/browser/stage-view";
 import { leaveLayer } from "@/components/media/use-back-to-close";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { bandLabel } from "@/lib/screen-hold";
