@@ -26,26 +26,36 @@ public class SignInPolicy implements SignInRevocation {
     private final Clock clock;
 
 
-    /** 들어와도 되면 그 사람을, 아니면 비어 있는 값을 돌려준다. */
+    /** 구글 로그인으로 들어와도 되면 그 사람을, 아니면 비어 있는 값을 돌려준다. 평가 전용 사용자는 {@link #enabled} 가 있어도 거절한다. */
     @Transactional(readOnly = true)
     public Optional<AllowedPerson> admit(String email) {
+        if (email == null || email.isBlank() || evaluation(AllowedPerson.normalizeEmail(email))) {
+            return Optional.empty();
+        }
+        return enabled(email);
+    }
+
+
+    /**
+     * 그 주소에 켜진 허용 목록 줄이 있으면 돌려준다. 평가 전용 사용자인지는 보지 않는다.
+     *
+     * <p>로그인이 아닌 접근 판정이 쓴다. 평가 전용 사용자도 일반 토큰과 웹 세션으로 사람처럼 들어온다
+     * (docs/features/admin/evaluation-user-access/design.md 의 「로그인 판정과 접근 판정」).
+     */
+    @Transactional(readOnly = true)
+    public Optional<AllowedPerson> enabled(String email) {
         if (email == null || email.isBlank()) {
             return Optional.empty();
         }
-        String normalized = AllowedPerson.normalizeEmail(email);
-        if (evaluation(normalized)) {
-            return Optional.empty();
-        }
-        return people.findByEmailAndEnabledTrue(normalized);
+        return people.findByEmailAndEnabledTrue(AllowedPerson.normalizeEmail(email));
     }
 
 
     /**
      * 그 주소의 줄이 꺼져 있는가.
      *
-     * <p>평가 전용 사용자는 여기서 막지 않는다. 예약 작업 발화가 이 판정으로 주인을 확인해, 막으면 배포 뒤 확인의 예약 작업 발화가 늘
-     * 건너뛰어진다(docs/features/admin/agent-quality/design.md 의 「숨기는 곳」). 로그인은 {@link #admit} 과
-     * {@link #recordCompletion} 이 막는다.
+     * <p>평가 전용 사용자도 사람처럼 줄이 꺼졌을 때만 참이다. 예약 작업 발화와 매 요청 인증이 이 판정을 쓴다. 평가 전용 사용자의 구글 로그인은
+     * {@link #admit} 과 {@link #recordCompletion} 이 따로 막는다.
      *
      * <p>줄이 없으면 거짓이다(ADR-059).
      */
@@ -76,7 +86,7 @@ public class SignInPolicy implements SignInRevocation {
     }
 
 
-    /** 평가 전용 사용자의 주소인가. 평가 전용 사용자는 로그인하지 않는다. */
+    /** 평가 전용 사용자의 주소인가. 평가 전용 사용자는 구글 로그인을 하지 않고 운영 쪽이 만든 토큰과 웹 세션으로만 들어온다. */
     private boolean evaluation(String normalizedEmail) {
         return users.findAllByNormalizedEmail(normalizedEmail).stream().anyMatch(AppUser::evaluation);
     }
