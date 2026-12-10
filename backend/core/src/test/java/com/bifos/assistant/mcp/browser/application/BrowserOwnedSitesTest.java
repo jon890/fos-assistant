@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.OwnedSite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -10,9 +11,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.application.dto.BrowserTabs;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
@@ -39,8 +37,7 @@ class BrowserOwnedSitesTest {
     private static final String GMAIL = "https://mail.google.com/";
     private final ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
     private final ServiceConnectRequests requests = mock(ServiceConnectRequests.class);
-    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final BrowserOwnedSites sites = new BrowserOwnedSites(owners, requests, tabs);
+    private final BrowserOwnedSites sites = new BrowserOwnedSites(owners, requests);
     private McpCaller caller;
 
 
@@ -119,18 +116,27 @@ class BrowserOwnedSitesTest {
 
 
     @Test
-    @DisplayName("탭의 지금 주소를 플러그인이 맡으면 읽기 전에 거절하고, 다른 탭이나 목록 실패는 거절하지 않는다")
-    void tabRefusalChecksCurrentAddress() {
-        var scope = caller.browserTabScope();
-        when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "메일", GMAIL), new CdpTarget("T2", "글", "https://example.com/"))));
-        when(owners.owner(OWNER, GMAIL)).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, "/connections/gmail")));
-        when(owners.owner(OWNER, "https://example.com/")).thenReturn(Optional.empty());
+    @DisplayName("서비스에 보낼 맡는 사이트 목록을 구하지 못하면 빈 값이고 확인하지 못했다는 결과로 끝낸다")
+    void siteListFailsClosed() {
+        when(owners.sites()).thenReturn(List.of(new OwnedSite("mail.google.com", "gmail")));
+        assertThat(sites.sites(caller)).contains(List.of(new OwnedSite("mail.google.com", "gmail")));
 
-        assertThat(sites.refuse(caller, "T1", new HashMap<>(), scope)).isTrue();
-        assertThat(sites.refuse(caller, "T2", new HashMap<>(), scope)).isFalse();
-        assertThat(sites.refuse(caller, "NOPE", new HashMap<>(), scope)).isFalse();
-        when(tabs.list(7L, scope)).thenThrow(new IllegalStateException("cdp"));
-        assertThat(sites.refuse(caller, "T1", new HashMap<>(), scope)).isFalse();
+        when(owners.sites()).thenThrow(new IllegalStateException("catalog"));
+        assertThat(sites.sites(caller)).isEmpty();
+        assertThat(BrowserOwnedSites.listUnavailable().toString()).contains("unavailable");
+    }
+
+
+    @Test
+    @DisplayName("서비스가 맡는 사이트로 거절하면 그 플러그인의 연결 상태로 안내하고, 플러그인을 찾지 못하면 확인하지 못했다고 답한다")
+    void refusalForServiceVerdict() {
+        when(owners.byId(OWNER, "gmail")).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, "/connections/gmail")));
+        when(owners.byId(OWNER, "gone")).thenReturn(Optional.empty());
+
+        assertThat(sites.refusalFor(caller, "gmail").toString()).contains("Gmail 플러그인");
+        assertThat(sites.refusalFor(caller, "gone").toString()).contains("unavailable");
+        when(owners.byId(OWNER, "gmail")).thenThrow(new IllegalStateException("catalog"));
+        assertThat(sites.refusalFor(caller, "gmail").toString()).contains("unavailable");
     }
 
 

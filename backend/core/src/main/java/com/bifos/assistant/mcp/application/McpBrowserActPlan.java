@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -292,5 +293,24 @@ final class McpBrowserActPlan {
     static Map<String, Object> readOnly() {
         return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다."),
             ToolFailureText.askUser("read_only_run"));
+    }
+
+
+    static Map<String, Object> startFailure(ErrorCode code) {
+        return code == ErrorCode.BROWSER_CAPACITY ? capacity() : unavailable();
+    }
+
+
+    static Map<String, Object> capacity() {
+        return McpToolService.jsonFailure(
+            Map.of("status", "browser_capacity", "message", "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요"),
+            ToolFailureText.askUser("browser_capacity"));
+    }
+
+
+    static Map<String, Object> humanHeld(String done) {
+        return McpToolService.jsonFailure(
+            Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. " + done + "."),
+            ToolFailureText.askUser("human_held"));
     }
 }

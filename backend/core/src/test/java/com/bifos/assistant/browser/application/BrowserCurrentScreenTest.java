@@ -1,15 +1,23 @@
 package com.bifos.assistant.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PluginTab;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
@@ -24,66 +32,111 @@ class BrowserCurrentScreenTest {
     private static final CdpTarget CHILD = page("child");
     private final CdpTargets targets = mock(CdpTargets.class);
     private final CdpConnector connector = mock(CdpConnector.class);
-    private final BrowserCurrentScreen screens = new BrowserCurrentScreen(targets, connector);
+    private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
+    private final UserBrowser browser = mock(UserBrowser.class);
+    private final List<CdpTarget> open = new ArrayList<>(List.of(BASE));
+    private final Map<String, String> openers = new HashMap<>();
+    private final FakeBrowserScreens service = new FakeBrowserScreens(() -> List.copyOf(open), tab -> null, () -> Map.copyOf(openers), url -> {
+        CdpTarget blank = new CdpTarget("blank", "", url);
+        open.addFirst(blank);
+        return blank;
+    });
+    private final BrowserCurrentScreen screens = new BrowserCurrentScreen(targets, connector, service, repository);
+
+
+    BrowserCurrentScreenTest() {
+        when(browser.id()).thenReturn(1L);
+        when(browser.containerId()).thenReturn("container");
+        when(repository.findById(1L)).thenReturn(Optional.of(browser));
+        when(targets.list(CDP)).thenAnswer(call -> List.copyOf(open));
+        when(connector.openers(CDP)).thenAnswer(call -> Map.copyOf(openers));
+    }
 
 
     @Test
-    @DisplayName("도구가 붙기 전에 팝업이 닫히면 남은 바탕 창을 다시 고른다")
-    void selectsAgainWhenPopupDisappears() {
-        when(targets.list(CDP)).thenReturn(List.of(POPUP, BASE), List.of(BASE));
-        assertThat(screens.forTool(1L, CDP)).contains(BASE);
+    @DisplayName("비서 도구의 지금 화면은 서비스가 고른 창이고 Control Plane 은 탭 목록을 읽지 않는다")
+    void toolScreenComesFromService() {
+        open.addFirst(POPUP);
+
+        assertThat(screens.forTool(running())).map(CdpTarget::id).contains("popup");
+        assertThat(service.calls).containsExactly("screen.tabs");
+        Mockito.verifyNoInteractions(targets);
+    }
+
+
+    @Test
+    @DisplayName("서비스에 닿지 못하면 비서 도구의 지금 화면은 실패하고 중계 목록으로 대신하지 않는다")
+    void toolScreenFailsWhenServiceIsDown() {
+        service.unreachable = true;
+
+        assertThatThrownBy(() -> screens.forTool(running())).isInstanceOf(IllegalStateException.class);
+        Mockito.verifyNoInteractions(targets);
+    }
+
+
+    @Test
+    @DisplayName("살아 있는 창이 없으면 도구의 지금 화면은 빈 값이고 주소로 갈 때만 서비스가 빈 화면을 만든다")
+    void ensuresBlankOnlyForNavigation() {
+        open.clear();
+
+        assertThat(screens.forTool(running())).isEmpty();
+        assertThat(screens.ensure(running()).id()).isEqualTo("blank");
+        assertThat(service.calls).containsExactly("screen.tabs", "screen.ensure");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면은 서비스가 답하면 그 지금 화면을 쓰고 화면용 조회로 묻는다")
+    void screenUsesServiceChoice() {
+        open.addFirst(POPUP);
+        service.current = "base";
+
+        var snapshot = screens.snapshot(1L, CDP);
+
+        assertThat(snapshot.current()).isEqualTo(BASE);
+        assertThat(snapshot.attached()).isFalse();
+        assertThat(service.calls).containsExactly("screen.tabs:screen");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면은 서비스가 답하지 못하면 중계의 탭 목록으로 고른 지금 화면을 그대로 쓴다")
+    void screenFallsBackToRelay() {
+        service.unreachable = true;
+        screens.snapshot(1L, CDP);
+        open.addFirst(POPUP);
+
+        var snapshot = screens.snapshot(1L, CDP);
+
+        assertThat(snapshot.current()).isEqualTo(POPUP);
+        assertThat(snapshot.attached()).isTrue();
+        assertThat(snapshot.pages()).containsExactly(POPUP, BASE);
+    }
+
+
+    @Test
+    @DisplayName("원격 화면은 컨테이너 번호를 한 번만 읽고 브라우저가 꺼지면 다시 읽는다")
+    void readsContainerOnce() {
+        screens.snapshot(1L, CDP);
+        screens.snapshot(1L, CDP);
+        Mockito.verify(repository, Mockito.times(1)).findById(1L);
+
+        screens.forget(1L);
+        screens.snapshot(1L, CDP);
+        Mockito.verify(repository, Mockito.times(2)).findById(1L);
     }
 
 
     @Test
     @DisplayName("바탕 화면만 있으면 딸린 창이 아니고, 팝업이 뜨면 딸린 창이며, 닫히면 다시 바탕 화면이다")
     void tellsAttachedWindow() {
-        when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(POPUP, BASE), List.of(BASE));
         assertThat(screens.snapshot(1L, CDP).attached()).isFalse();
+        open.addFirst(POPUP);
         var popup = screens.snapshot(1L, CDP);
         assertThat(popup.current()).isEqualTo(POPUP);
         assertThat(popup.attached()).isTrue();
+        open.remove(POPUP);
         assertThat(screens.snapshot(1L, CDP).attached()).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("죽은 팝업은 닫고 바탕 창이 죽으면 빈 창을 만든 뒤 닫는다")
-    void recoversOnlyCrashedPage() {
-        when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(POPUP, BASE), List.of(BASE));
-        screens.current(1L, CDP);
-        screens.current(1L, CDP);
-        screens.crashed(1L, CDP, POPUP.id());
-        Mockito.verify(targets).close(CDP, POPUP.id());
-        when(targets.create(CDP, "about:blank")).thenReturn(CHILD);
-        screens.crashed(1L, CDP, BASE.id());
-        var order = Mockito.inOrder(targets);
-        order.verify(targets).create(CDP, "about:blank");
-        order.verify(targets).close(CDP, BASE.id());
-    }
-
-
-    @Test
-    @DisplayName("팝업을 한꺼번에 발견해도 자식 창을 먼저 보여 주고 닫히면 앞 창으로 돌아온다")
-    void followsNestedPopup() {
-        when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(POPUP, CHILD, BASE), List.of(CHILD, BASE, POPUP), List.of(POPUP, BASE));
-        when(connector.openers(CDP)).thenReturn(Map.of("popup", "base", "child", "popup"));
-
-        assertThat(screens.current(1L, CDP)).isEqualTo(BASE);
-        assertThat(screens.current(1L, CDP)).isEqualTo(CHILD);
-        assertThat(screens.current(1L, CDP)).isEqualTo(CHILD);
-        assertThat(screens.current(1L, CDP)).isEqualTo(POPUP);
-    }
-
-
-    @Test
-    @DisplayName("문서 읽기용 임시 창만 남으면 빈 화면을 열고 임시 창은 지금 화면에서 제외한다")
-    void hidesTemporaryPage() {
-        when(targets.create(CDP, "about:blank")).thenReturn(POPUP, BASE);
-        assertThat(screens.openTemporary(1L, CDP)).isEqualTo(POPUP.id());
-        when(targets.list(CDP)).thenReturn(List.of(POPUP), List.of(POPUP, BASE));
-        assertThat(screens.current(1L, CDP)).isEqualTo(BASE);
-        assertThat(screens.current(1L, CDP)).isEqualTo(BASE);
     }
 
 
@@ -91,72 +144,66 @@ class BrowserCurrentScreenTest {
     @DisplayName("중계가 놓은 플러그인 창은 남아 있어도 앞 화면으로 돌아가고 승인 카드가 지키는 동안은 다시 보인다")
     void excludesReleasedPluginWindows() {
         var active = new AtomicBoolean(true);
-        when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(BASE), List.of(POPUP, BASE));
-        assertThat(screens.current(1L, CDP)).isEqualTo(BASE);
-        screens.pluginWindow(1L, POPUP.id(), active::get);
-        assertThat(screens.current(1L, CDP)).isEqualTo(BASE);
-        assertThat(screens.current(1L, CDP)).isEqualTo(POPUP);
-        active.set(false);
-        assertThat(screens.current(1L, CDP)).isEqualTo(BASE);
-        active.set(true);
-        assertThat(screens.current(1L, CDP)).isEqualTo(POPUP);
-    }
-
-
-    @Test
-    @DisplayName("중계가 만든 플러그인 창은 지금 화면이어도 딸린 창이 아니고, 그 창이 연 팝업은 딸린 창이다")
-    void pluginWindowIsNotAttached() {
-        when(connector.openers(CDP)).thenReturn(Map.of("child", "popup"));
-        when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(POPUP, BASE), List.of(CHILD, POPUP, BASE));
-        screens.current(1L, CDP);
-        screens.pluginWindow(1L, POPUP.id(), () -> true);
-
-        var plugin = screens.snapshot(1L, CDP);
-        assertThat(plugin.current()).isEqualTo(POPUP);
-        assertThat(plugin.attached()).isFalse();
-        var opened = screens.snapshot(1L, CDP);
-        assertThat(opened.current()).isEqualTo(CHILD);
-        assertThat(opened.attached()).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("플러그인 창이 연 팝업과 그 자식은 부모 창이 닫힌 뒤에도 연결이나 카드가 지킬 때만 보인다")
-    void popupInheritsPluginLifetime() {
-        var active = new AtomicBoolean(true);
-        var nested = page("nested");
-        when(connector.openers(CDP)).thenReturn(Map.of("child", "popup", "nested", "child"));
-        when(targets.list(CDP)).thenReturn(List.of(POPUP, BASE), List.of(CHILD, POPUP, BASE), List.of(nested, CHILD, BASE));
-        screens.current(1L, CDP);
-        screens.pluginWindow(1L, POPUP.id(), active::get);
-        assertThat(screens.current(1L, CDP)).isEqualTo(CHILD);
-        assertThat(screens.current(1L, CDP)).isEqualTo(nested);
+        var guarded = new AtomicBoolean(false);
+        screens.snapshot(1L, CDP);
+        screens.pluginWindow(1L, POPUP.id(), active::get, guarded::get);
+        open.addFirst(POPUP);
+        assertThat(screens.snapshot(1L, CDP).current()).isEqualTo(POPUP);
+        assertThat(screens.snapshot(1L, CDP).attached()).isFalse();
 
         active.set(false);
         assertThat(screens.snapshot(1L, CDP).current()).isEqualTo(BASE);
-        active.set(true);
-        assertThat(screens.current(1L, CDP)).isEqualTo(nested);
-        active.set(false);
-        screens.trim(1L, CDP, 2, Set.of(), true);
-        Mockito.verify(targets).close(CDP, CHILD.id());
-        Mockito.verify(targets).close(CDP, nested.id());
-        Mockito.verify(targets, Mockito.never()).close(CDP, BASE.id());
+        assertThat(screens.forTool(running())).map(CdpTarget::id).contains("base");
+        guarded.set(true);
+        assertThat(screens.snapshot(1L, CDP).current()).isEqualTo(POPUP);
+        assertThat(screens.pluginTabs(1L)).containsExactly(new PluginTab("popup", false, true));
     }
 
 
     @Test
-    @DisplayName("상한을 넘으면 지키는 로그인 창을 건너뛰고 오래된 딸린 창을 닫으며 일이 끝나면 지금 화면만 남긴다")
-    void preservesCurrentDuringCleanup() {
-        CdpTarget latest = page("latest");
-        when(targets.list(CDP)).thenReturn(List.of(latest, CHILD, POPUP, BASE));
-        screens.trim(1L, CDP, 2, Set.of("popup"), false);
-        Mockito.verify(targets).close(CDP, CHILD.id());
-        Mockito.verify(targets, Mockito.never()).close(CDP, POPUP.id());
-        when(targets.list(CDP)).thenReturn(List.of(latest, POPUP, BASE));
-        screens.trim(1L, CDP, 2, Set.of(), true);
-        Mockito.verify(targets).close(CDP, BASE.id());
-        Mockito.verify(targets).close(CDP, POPUP.id());
-        Mockito.verify(targets, Mockito.never()).close(CDP, latest.id());
+    @DisplayName("플러그인 창이 연 팝업은 딸린 창이고 연결이나 카드가 지킬 때만 보인다")
+    void popupInheritsPluginLifetime() {
+        var active = new AtomicBoolean(true);
+        openers.put("child", "popup");
+        screens.snapshot(1L, CDP);
+        screens.pluginWindow(1L, POPUP.id(), active::get, () -> false);
+        open.addFirst(POPUP);
+        screens.snapshot(1L, CDP);
+        open.addFirst(CHILD);
+
+        var opened = screens.snapshot(1L, CDP);
+        assertThat(opened.current()).isEqualTo(CHILD);
+        assertThat(opened.attached()).isTrue();
+        active.set(false);
+        assertThat(screens.snapshot(1L, CDP).current()).isEqualTo(BASE);
+    }
+
+
+    @Test
+    @DisplayName("창 맞추기와 죽은 창 정리, 임시 탭은 서비스 동작으로 가고 Control Plane 은 탭을 닫지 않는다")
+    void windowWorkGoesToService() {
+        screens.trim(browser, CDP, 2, Set.of("popup"), true, false);
+        screens.crashed(running(), "base");
+        assertThat(screens.openTemporary(running())).isEqualTo("blank");
+
+        assertThat(service.calls).containsExactly("screen.trim", "screen.recover:base", "screen.temporary.open");
+        Mockito.verifyNoInteractions(targets);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 창을 맞추지 못해도 인계는 멈추지 않고 임시 탭을 열지 못하면 실패로 알린다")
+    void windowWorkFailureKinds() {
+        service.unreachable = true;
+
+        screens.trim(browser, CDP, 2, Set.of(), true, false);
+        screens.crashed(running(), "base");
+        assertThatThrownBy(() -> screens.openTemporary(running())).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    private RunningBrowser running() {
+        return new RunningBrowser(browser, CDP);
     }
 
 

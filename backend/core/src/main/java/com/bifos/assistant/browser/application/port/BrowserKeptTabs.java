@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application.port;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import java.time.Instant;
+import java.util.Set;
 
 /**
  * 중계가 닫지 않을 탭인지 답한다. 사람이 풀고 있거나 이어 가기를 기다리는 탭이다(docs/features/browser/browser-cowork/spec.md 의 REQ9,
@@ -25,4 +26,13 @@ public interface BrowserKeptTabs {
     default BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
         return kept(userId, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
     }
+
+
+    /**
+     * 그 브라우저가 이번에 켜진 뒤 생긴 지킬 탭의 번호다. 그 범위에 구매를 이어 가도록 넘긴 탭은 뺀다. 브라우저 서비스에 읽지 않을 창으로 보낸다
+     * (docs/features/browser/browser-service/design.md 의 「사이트 판정 순서와 응답」).
+     *
+     * @throws RuntimeException 읽지 못했다. 부르는 쪽은 서비스에 보내지 않고 접근을 막는다
+     */
+    Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope);
 }

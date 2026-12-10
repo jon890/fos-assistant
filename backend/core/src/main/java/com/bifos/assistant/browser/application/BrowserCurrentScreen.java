@@ -1,9 +1,15 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserWindowSnapshot;
+import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PluginTab;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -19,7 +25,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-/** 브라우저별로 창이 열린 순서를 기억해 가장 최근에 열린 화면을 돌려준다. */
+/**
+ * 지금 화면을 답한다. 비서 도구의 지금 화면은 컨테이너 안의 브라우저 서비스가 고르고(docs/features/browser/browser-service/design.md 의 「2단계 읽는
+ * 동작」), 여기서는 서비스에 묻기만 한다. 창을 맞추고 죽은 창을 치우고 임시 탭을 여는 일도 서비스 동작이다.
+ *
+ * <p>원격 화면은 서비스가 멈춰도 보여야 한다. 그래서 중계의 탭 목록으로 창이 열린 순서를 기억하는 길을 남겨 두고, 서비스가 짧은 마감 안에 답하면 그 답의 지금
+ * 화면과 창 목록을 쓴다. 원격 화면을 서비스로 옮기는 단계에서 이 길을 없앤다.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -27,36 +39,116 @@ public class BrowserCurrentScreen {
 
     private final CdpTargets targets;
     private final CdpConnector connector;
+    private final BrowserScreenLink service;
+    private final UserBrowserRepository repository;
     private final Map<Long, Windows> browsers = new ConcurrentHashMap<>();
 
 
-    /** 탭 목록 순서가 달라져도 이미 관찰한 창의 순서는 유지한다. */
-    public CdpTarget current(Long browserId, URI cdp) {
-        return snapshot(browserId, cdp).current();
+    /**
+     * 비서 도구가 조작할 지금 화면이다. 살아 있는 창이 없으면 빈 값이다. 창을 열거나 닫지 않는다.
+     *
+     * @throws IllegalStateException 서비스에 닿지 못했거나 서비스가 거절했다
+     */
+    Optional<CdpTarget> forTool(RunningBrowser running) {
+        return switch (service.tabs(target(running), pluginTabs(running.browser().id()))) {
+            case BrowserScreenLink.Done<BrowserScreenLink.Tabs> done -> done.value().tabs().stream()
+                .filter(tab -> tab.id().equals(done.value().currentTabId()))
+                .findFirst()
+                .map(tab -> new CdpTarget(tab.id(), "", tab.url()));
+            case BrowserScreenLink.Refused<BrowserScreenLink.Tabs> refused -> throw new IllegalStateException("browser service refused code=" + refused.code());
+            case BrowserScreenLink.Unreachable<BrowserScreenLink.Tabs> unreachable -> throw new IllegalStateException("browser service unreachable");
+        };
     }
 
 
-    /** 도구가 붙기 직전에 창이 닫혔으면 한 번만 다시 고른다. 조작을 시작한 뒤에는 반복하지 않는다. */
-    Optional<CdpTarget> forTool(Long browserId, URI cdp) {
-        for (int attempt = 0; attempt < 2; attempt++) {
-            CdpTarget selected = current(browserId, cdp);
-            if (targets.list(cdp).stream().anyMatch(page -> page.id().equals(selected.id()))) {
-                return Optional.of(selected);
-            }
+    /**
+     * 주소로 갈 지금 화면이다. 살아 있는 창이 없으면 서비스가 빈 화면을 만든다.
+     *
+     * @throws IllegalStateException 서비스에 닿지 못했거나 서비스가 거절했다
+     */
+    CdpTarget ensure(RunningBrowser running) {
+        return switch (service.ensure(target(running), pluginTabs(running.browser().id()))) {
+            case BrowserScreenLink.Done<BrowserScreenLink.Tab> done -> new CdpTarget(done.value().id(), "", done.value().url());
+            case BrowserScreenLink.Refused<BrowserScreenLink.Tab> refused -> throw new IllegalStateException("browser service refused code=" + refused.code());
+            case BrowserScreenLink.Unreachable<BrowserScreenLink.Tab> unreachable -> throw new IllegalStateException("browser service unreachable");
+        };
+    }
+
+
+    /** Control Plane 이 아는 중계 탭과 그 탭이 지금 살아 있는지다. 서비스가 플러그인 창을 지금 화면 후보에서 빼거나 넣는 데 쓴다. */
+    List<PluginTab> pluginTabs(Long browserId) {
+        Windows windows = browsers.get(browserId);
+        if (windows == null) {
+            return List.of();
         }
-        return Optional.empty();
+        Map<String, Plugin> plugins;
+        synchronized (windows) {
+            plugins = Map.copyOf(windows.plugins);
+        }
+        // 판정은 잠금 밖에서 한다. 넘기기 카드 조회가 데이터베이스를 읽는다
+        return plugins.entrySet().stream()
+            .map(entry -> new PluginTab(entry.getKey(), entry.getValue().active().getAsBoolean(), entry.getValue().guarded().getAsBoolean()))
+            .toList();
     }
 
 
+    private static Target target(RunningBrowser running) {
+        return new Target(running.browser().containerId(), running.cdp());
+    }
+
+
+    /** 원격 화면이 쓸 지금 화면과 창 목록이다. 탭 목록 순서가 달라져도 이미 관찰한 창의 순서는 유지한다. */
     BrowserWindowSnapshot snapshot(Long browserId, URI cdp) {
+        BrowserWindowSnapshot local = relaySnapshot(browserId, cdp);
+        Optional<BrowserScreenLink.Tabs> chosen = serviceTabs(browserId, cdp);
+        if (chosen.isEmpty() || chosen.get().currentTabId() == null) {
+            return local;
+        }
+        Set<String> live = new HashSet<>();
+        chosen.get().tabs().forEach(tab -> live.add(tab.id()));
+        List<CdpTarget> pages = local.pages().stream().filter(page -> live.contains(page.id())).toList();
+        return pages.stream().filter(page -> page.id().equals(chosen.get().currentTabId())).findFirst()
+            .map(current -> new BrowserWindowSnapshot(current, pages, attached(browserId, current.id())))
+            .orElse(local);
+    }
+
+
+    /** 서비스가 짧은 마감 안에 답한 지금 화면이다. 답하지 못하면 빈 값이고 중계의 목록으로 이어 간다. 실패를 기록이나 되살리기 신호에 남기지 않는다. */
+    private Optional<BrowserScreenLink.Tabs> serviceTabs(Long browserId, URI cdp) {
+        try {
+            Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
+            String container = windows.containerId;
+            if (container == null) {
+                container = repository.findById(browserId).map(UserBrowser::containerId).orElse(null);
+                windows.containerId = container;
+            }
+            if (container == null) {
+                return Optional.empty();
+            }
+            return service.tabsForScreen(new Target(container, cdp), pluginTabs(browserId)) instanceof BrowserScreenLink.Done<BrowserScreenLink.Tabs> done
+                ? Optional.of(done.value()) : Optional.empty();
+        } catch (RuntimeException ex) {
+            log.debug("browser screen service lookup failed kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    private boolean attached(Long browserId, String current) {
+        Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
+        synchronized (windows) {
+            return !windows.order.isEmpty() && !current.equals(windows.order.getFirst()) && !windows.plugins.containsKey(current);
+        }
+    }
+
+
+    private BrowserWindowSnapshot relaySnapshot(Long browserId, URI cdp) {
         Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
         synchronized (windows) {
             List<CdpTarget> all = targets.list(cdp);
             Map<String, CdpTarget> byId = new LinkedHashMap<>();
             all.reversed().forEach(page -> byId.put(page.id(), page));
-            windows.temporary.removeIf(id -> windows.seen.contains(id) && !byId.containsKey(id));
             Set<String> observed = new HashSet<>(byId.keySet());
-            byId.keySet().removeAll(windows.temporary);
             windows.order.retainAll(byId.keySet());
             List<String> fresh = new ArrayList<>(byId.keySet());
             fresh.removeAll(windows.order);
@@ -65,7 +157,7 @@ public class BrowserCurrentScreen {
                 appendInOpenerOrder(windows.order, fresh, windows.parents);
             }
             windows.retainAncestors(observed);
-            Map<BooleanSupplier, Boolean> active = new HashMap<>();
+            Map<Plugin, Boolean> active = new HashMap<>();
             List<String> live = windows.order.stream().filter(id -> windows.isLive(id, active)).toList();
             if (live.isEmpty()) {
                 CdpTarget blank = targets.create(cdp, "about:blank");
@@ -80,89 +172,49 @@ public class BrowserCurrentScreen {
     }
 
 
-    /** 중계의 연결이나 넘기기 카드가 창을 지키는 동안만 화면 후보로 둔다. */
-    void pluginWindow(Long browserId, String target, BooleanSupplier active) {
+    /**
+     * 중계가 만든 창이다. 중계의 연결이 쥐었거나({@code active}) 넘기기 카드가 지키는({@code guarded}) 동안만 화면 후보로 둔다.
+     */
+    void pluginWindow(Long browserId, String target, BooleanSupplier active, BooleanSupplier guarded) {
         Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
         synchronized (windows) {
-            windows.plugins.put(target, active);
+            windows.plugins.put(target, new Plugin(active, guarded));
         }
     }
 
 
-    /** 인계 전에 지금 화면을 남기거나 오래된 딸린 창부터 설정 상한에 맞춘다. 임시 문서는 순서에 포함되지 않는다. */
-    public void trim(Long browserId, URI cdp, int maxAttached, Set<String> guarded, boolean finishing) {
-        trim(browserId, cdp, maxAttached, guarded, finishing, false);
-    }
-
-
-    public void trim(Long browserId, URI cdp, int maxAttached, Set<String> guarded, boolean finishing, boolean onlyOverflow) {
-        Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
-        synchronized (windows) {
-            CdpTarget active = snapshot(browserId, cdp).current();
-            List<String> order = List.copyOf(windows.order);
-            int limit = finishing ? 1 : maxAttached + 1;
-            if (onlyOverflow && order.size() <= limit) {
-                return;
+    /** 인계 전에 지금 화면을 남기거나 오래된 딸린 창부터 설정 상한에 맞춘다. 서비스가 닫는다. 실패는 종류만 남기고 던지지 않는다. */
+    public void trim(UserBrowser browser, URI cdp, int maxAttached, Set<String> guarded, boolean finishing, boolean onlyOverflow) {
+        try {
+            var reply = service.trim(new Target(browser.containerId(), cdp), pluginTabs(browser.id()), maxAttached, guarded, finishing, onlyOverflow);
+            if (!(reply instanceof BrowserScreenLink.Done<Void>)) {
+                log.warn("browser window trim failed code={}", reply instanceof BrowserScreenLink.Refused<Void> refused ? refused.code() : "unreachable");
             }
-            for (String id : order) {
-                if (windows.order.size() <= limit) {
-                    break;
-                }
-                if (id.equals(active.id()) || guarded.contains(id) || (!finishing && id.equals(order.getFirst()))) {
-                    continue;
-                }
-                try {
-                    targets.close(cdp, id);
-                    windows.order.remove(id);
-                } catch (RuntimeException ex) {
-                    log.warn("browser window close failed kind={}", ex.getClass().getSimpleName());
-                }
-            }
-            try (var session = connector.connectBrowser(cdp, ignored -> {
-            }, () -> {
-            })) {
-                int frames = 0;
-                for (var info : session.send("Target.getTargets", Map.of()).join().path("targetInfos")) {
-                    if ("iframe".equals(info.path("type").asString(""))) {
-                        frames++;
-                    }
-                }
-                log.info("browser windows={} iframes={} closed={}", windows.order.size(), frames, order.size() - windows.order.size());
-            } catch (RuntimeException ex) {
-                log.warn("browser window count={} frame count unavailable kind={}", windows.order.size(), ex.getClass().getSimpleName());
-            }
+        } catch (RuntimeException ex) {
+            log.warn("browser window trim failed kind={}", ex.getClass().getSimpleName());
         }
     }
 
 
-    /** 실패한 대상만 정리한다. 마지막 창이면 브라우저가 꺼지지 않게 빈 화면을 먼저 연다. */
-    void crashed(Long browserId, URI cdp, String failedId) {
-        Windows windows = browsers.get(browserId);
-        if (windows == null) {
-            return;
-        }
-        synchronized (windows) {
-            if (!windows.order.contains(failedId) || windows.temporary.contains(failedId)) {
-                return;
-            }
-            if (failedId.equals(windows.order.getFirst())) {
-                CdpTarget blank = targets.create(cdp, "about:blank");
-                windows.order.addFirst(blank.id());
-            }
-            targets.close(cdp, failedId);
-            windows.order.remove(failedId);
+    /** 렌더러가 죽은 창만 정리한다. 마지막 창이면 서비스가 빈 화면을 먼저 연다. */
+    void crashed(RunningBrowser running, String failedId) {
+        var reply = service.recover(target(running), failedId);
+        if (!(reply instanceof BrowserScreenLink.Done<Void>)) {
+            log.warn("browser crashed window cleanup failed code={}", reply instanceof BrowserScreenLink.Refused<Void> refused ? refused.code() : "unreachable");
         }
     }
 
 
-    /** 임시 창을 만드는 동안 목록 확인이 끼어들지 않도록 같은 잠금 안에서 번호를 등록한다. */
-    public String openTemporary(Long browserId, URI cdp) {
-        Windows windows = browsers.computeIfAbsent(browserId, unused -> new Windows());
-        synchronized (windows) {
-            String id = targets.create(cdp, "about:blank").id();
-            windows.temporary.add(id);
-            return id;
+    /**
+     * 로그인 끝 확인이 쓸 임시 탭을 연다. 서비스가 이 탭을 지금 화면으로 세지 않는다. 닫는 것은 부른 쪽이다.
+     *
+     * @throws IllegalStateException 서비스가 탭을 열지 못했다
+     */
+    public String openTemporary(RunningBrowser running) {
+        if (service.openTemporary(target(running)) instanceof BrowserScreenLink.Done<String> done) {
+            return done.value();
         }
+        throw new IllegalStateException("browser temporary tab failed");
     }
 
 
@@ -191,12 +243,17 @@ public class BrowserCurrentScreen {
     }
 
 
+    /** 중계가 만든 창의 판정이다. */
+    private record Plugin(BooleanSupplier active, BooleanSupplier guarded) {
+    }
+
     private static final class Windows {
         private final List<String> order = new ArrayList<>();
         private final Map<String, String> parents = new HashMap<>();
-        private final Map<String, BooleanSupplier> plugins = new HashMap<>();
+        private final Map<String, Plugin> plugins = new HashMap<>();
         private final Set<String> seen = new HashSet<>();
-        private final Set<String> temporary = new HashSet<>();
+        /** 서비스를 부를 컨테이너 번호다. 브라우저가 꺼지면 이 객체와 함께 잊는다. */
+        private volatile String containerId;
 
 
         /** 자식이 남아 있으면 이미 닫힌 부모의 플러그인 판정도 남긴다. */
@@ -215,12 +272,12 @@ public class BrowserCurrentScreen {
         }
 
 
-        private boolean isLive(String id, Map<BooleanSupplier, Boolean> active) {
+        private boolean isLive(String id, Map<Plugin, Boolean> active) {
             Set<String> visited = new HashSet<>();
             while (id != null && visited.add(id)) {
-                BooleanSupplier plugin = plugins.get(id);
+                Plugin plugin = plugins.get(id);
                 if (plugin != null) {
-                    return active.computeIfAbsent(plugin, BooleanSupplier::getAsBoolean);
+                    return active.computeIfAbsent(plugin, each -> each.active().getAsBoolean() || each.guarded().getAsBoolean());
                 }
                 id = parents.get(id);
             }

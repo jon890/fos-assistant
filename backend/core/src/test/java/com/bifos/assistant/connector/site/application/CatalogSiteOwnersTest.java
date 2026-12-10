@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.site.application;
 
+import com.bifos.assistant.browser.domain.OwnedSite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -51,6 +52,13 @@ class CatalogSiteOwnersTest {
         assertThat(owners.owner(OWNER, "https://google.com/")).isEmpty();
         assertThat(owners.owner(OWNER, "https://calendar.google.com/")).isEmpty();
         assertThat(owners.owner(OWNER, "https://mail.google.com.evil.example/")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("서비스에 보낼 목록은 카탈로그 순서대로 호스트와 플러그인 번호를 펼친 것이다")
+    void listsOwnedSitesInCatalogOrder() {
+        assertThat(owners.sites()).containsExactly(new OwnedSite("mail.google.com", "gmail"));
     }
 
 

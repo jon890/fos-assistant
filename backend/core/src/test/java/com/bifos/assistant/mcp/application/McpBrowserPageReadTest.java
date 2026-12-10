@@ -1,6 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.CrashedTabException;
+import java.util.function.Supplier;
+import static org.mockito.Mockito.reset;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
@@ -46,7 +49,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletionException;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,6 +79,8 @@ class McpBrowserPageReadTest {
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
+        when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
+        when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
     }
@@ -85,11 +89,11 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("읽은 탭을 그 호출의 루트 실행이 다룬 탭으로 브라우저 카드에 적고, 읽지 못한 탭은 적지 않는다")
     void recordsReadTabForRootExecution() {
-        when(tabs.read(7L, "A1", caller.browserTabScope())).thenReturn(new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "", false, List.of(),
+        screenOn("A1", new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "", false, List.of(),
             false, "S1"));
-        when(tabs.read(7L, "B1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.UNKNOWN_TAB));
 
         tools.read(caller, "A1");
+        screenOn("B1", PageRead.failed(PageReadStatus.UNKNOWN_TAB));
         tools.read(caller, "B1");
 
         verify(runFrames).record(7L, 30L, "A1", "mail.example.com");
@@ -105,7 +109,7 @@ class McpBrowserPageReadTest {
         when(browsers.ensureReachable(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
 
         assertThat(text(tools.read(caller, "A1"))).contains("browser_capacity");
-        verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
+        verify(tabs, never()).read(eq(7L), any(), any());
         verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
     }
 
@@ -133,7 +137,7 @@ class McpBrowserPageReadTest {
 
         assertThat(read.get("isError")).isEqualTo(true);
         assertThat(text(read)).contains("browser_restarted", "하지 않았다", "browser_page_open").doesNotContain("unavailable");
-        verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
+        verify(tabs, never()).read(eq(7L), any(), any());
     }
 
 
@@ -164,14 +168,14 @@ class McpBrowserPageReadTest {
 
         assertThat(listed.get("isError")).isEqualTo(true);
         assertThat(text(listed)).contains("unavailable").doesNotContain("browser_restarted");
-        verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
+        verify(tabs, never()).read(eq(7L), any(), any());
     }
 
 
     @Test
     @DisplayName("읽은 문서가 플러그인이 맡는 사이트의 것이면 읽은 내용을 돌려주지 않는다")
     void dropsContentWhenTabMovedToOwnedSite() {
-        when(tabs.read(7L, "A1", caller.browserTabScope())).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.com", "제목", "비밀 내용", false, List.of(), false, "S1"));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "제목", "비밀 내용", false, List.of(), false, "S1"));
         when(ownedSites.refuseRead(eq(caller), any(PageRead.class), anyMap())).thenReturn(true);
 
         tools.read(caller, "A1");
@@ -184,7 +188,7 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("읽으면 사이트, 제목, 보이는 글, 요소와 사이트 글의 지시를 따르지 않는다는 안내를 돌려준다")
     void returnsPageFields() {
-        when(tabs.read(7L, "A1", caller.browserTabScope())).thenReturn(new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "새 메일 3통", false,
+        screenOn("A1", new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "새 메일 3통", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제", "human_only", true, "reason", "payment")), false, "S1"));
 
         Map<String, Object> result = tools.read(caller, "A1");
@@ -200,7 +204,7 @@ class McpBrowserPageReadTest {
     @DisplayName("사진은 글 조각과 JPEG 그림 조각 둘로 돌려주고 도구 줄에는 사이트만 적는다")
     @SuppressWarnings("unchecked")
     void returnsScreenshotAsImageContent() {
-        when(tabs.screenshot(7L, "A1", caller.browserTabScope())).thenReturn(PageRead.image("mail.example.com", "/9j/AAA="));
+        shotOn("A1", PageRead.image("mail.example.com", "/9j/AAA="));
 
         Map<String, Object> result = tools.screenshot(caller, "A1");
 
@@ -216,7 +220,7 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("비밀 칸에 값이 보이면 사진 없이 secret_visible 로 돌려주고 사이트를 적지 않는다")
     void refusesScreenshotWithVisibleSecret() {
-        when(tabs.screenshot(7L, "A1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.SECRET_VISIBLE));
+        shotOn("A1", PageRead.failed(PageReadStatus.SECRET_VISIBLE));
 
         Map<String, Object> result = tools.screenshot(caller, "A1");
 
@@ -227,12 +231,61 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("서비스가 지금 화면을 플러그인이 맡는 사이트로 거절하면 그 플러그인 안내로 끝내고 화면 글을 주지 않는다")
+    void ownedSiteVerdictBecomesPluginGuide() {
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(null, PageRead.failed(PageReadStatus.PAGE_CHANGED), "gmail"));
+        when(ownedSites.refusalFor(caller, "gmail")).thenReturn(Map.of("isError", true, "content", List.of(Map.of("text", "plugin_site"))));
+
+        assertThat(text(tools.read(caller))).contains("plugin_site");
+        verifyNoMoreInteractions(runFrames);
+    }
+
+
+    @Test
+    @DisplayName("맡는 사이트 목록을 구하지 못하면 서비스에 읽기를 보내지 않는다")
+    void skipsReadWhenOwnedSiteListFails() {
+        when(ownedSites.sites(any())).thenReturn(Optional.empty());
+
+        assertThat(tools.read(caller).get("isError")).isEqualTo(true);
+        assertThat(tools.screenshot(caller).get("isError")).isEqualTo(true);
+        verify(tabs, never()).read(any(), any(), any());
+        verify(tabs, never()).screenshot(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("스위치를 끄면 읽기와 사진은 서비스에 아무것도 보내지 않는다")
+    void sendsNothingWhenSwitchIsOff() {
+        when(control.status(user)).thenReturn(AgentControlStatus.USER_OFF);
+
+        assertThat(tools.read(caller).get("isError")).isEqualTo(true);
+        assertThat(tools.screenshot(caller).get("isError")).isEqualTo(true);
+        verify(tabs, never()).read(any(), any(), any());
+        verify(tabs, never()).screenshot(any(), any(), any());
+        verify(tabs, never()).current(any());
+    }
+
+
+    @Test
+    @DisplayName("읽기는 탭을 먼저 찾지 않고 서비스가 고른 지금 화면의 번호를 브라우저 카드에 적는다")
+    void readsWithoutTabLookup() {
+        screenOn("A1", new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "", false, List.of(), false, "S1"));
+
+        assertThat(tools.read(caller).get("isError")).isNotEqualTo(true);
+        verify(tabs, never()).current(any());
+        verify(tabs, never()).list(any(), any());
+        verify(runFrames).record(7L, 30L, "A1", "mail.example.com");
+    }
+
+
+    @Test
     @DisplayName("CDP 실패는 화면 글 없이 unavailable 로, 공개 웹이 아닌 주소는 non_public_address 로 돌려준다")
     void mapsFailures() {
-        when(tabs.read(7L, "A1", caller.browserTabScope())).thenThrow(new IllegalStateException("page read failed"));
-        when(tabs.read(7L, "B1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
+        when(tabs.read(eq(7L), any(), any())).thenThrow(new IllegalStateException("page read failed"));
 
         Map<String, Object> failed = tools.read(caller, "A1");
+        reset(tabs);
+        screenOn("B1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
         Map<String, Object> blocked = tools.read(caller, "B1");
 
         assertThat(failed.get("isError")).isEqualTo(true);
@@ -245,10 +298,11 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("화면이 멈춰 읽지 못하면 unavailable 대신 tab_crashed 로 주소를 다시 열라고 안내한다")
     void mapsCrashedTab() {
-        when(tabs.read(7L, "A1", caller.browserTabScope())).thenThrow(new IllegalStateException("page read failed",
-            new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Inspector.enable"))));
+        when(tabs.read(eq(7L), any(), any())).thenThrow(new CrashedTabException("A1"));
 
         Map<String, Object> failed = tools.read(caller, "A1");
+
+        verify(tabs).crashed(7L, "A1");
 
         assertThat(failed.get("isError")).isEqualTo(true);
         assertThat(text(failed)).contains("tab_crashed", "화면", "browser_page_open").doesNotContain("탭", "unavailable");
@@ -258,8 +312,7 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("화면이 연달아 멈추면 재시도를 중단하고 사용자에게 알린다")
     void stopsOnRepeatedCrash() {
-        CdpFailure crash = new CdpFailure(CdpFailure.Kind.CRASHED, "Inspector.enable");
-        when(tabs.read(7L, "A1", caller.browserTabScope())).thenThrow(new IllegalStateException("page read failed", new CompletionException(crash)));
+        when(tabs.read(eq(7L), any(), any())).thenThrow(new CrashedTabException("A1"));
         when(browsers.cdpFailed(eq(7L), any())).thenReturn(true);
 
         Map<String, Object> failed = tools.read(caller, "A1");
@@ -278,7 +331,7 @@ class McpBrowserPageReadTest {
         Map<String, Object> read = tools.read(caller, "A1");
 
         assertThat(text(read)).contains("browser_strained");
-        verify(tabs, never()).read(7L, "A1", caller.browserTabScope());
+        verify(tabs, never()).read(eq(7L), any(), any());
     }
 
 
@@ -292,7 +345,7 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("비밀 칸이나 검사하지 못한 끼워진 화면 때문에 찍지 않았으면 같은 사진을 다시 찍지 말고 글을 읽으라고 안내한다")
     void secretVisibleSuggestsReadingText() {
-        when(tabs.screenshot(7L, "A1", caller.browserTabScope())).thenReturn(PageRead.failed(PageReadStatus.SECRET_VISIBLE));
+        shotOn("A1", PageRead.failed(PageReadStatus.SECRET_VISIBLE));
 
         assertThat(text(tools.screenshot(caller, "A1"))).contains("browser_page_read 로 글을 읽는다").doesNotContain("browser_tabs 로 목록을");
     }
@@ -308,5 +361,16 @@ class McpBrowserPageReadTest {
         McpCaller internal = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_3"));
         tools.open(internal, "http://192.168.0.1/admin");
         assertThat(sites.site(31L, "call_3")).isEmpty();
+    }
+
+
+    /** 서비스가 그 탭을 지금 화면으로 읽은 것으로 둔다. */
+    private void screenOn(String tab, PageRead read) {
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(tab, read, null));
+    }
+
+
+    private void shotOn(String tab, PageRead read) {
+        when(tabs.screenshot(eq(7L), any(), any())).thenReturn(new ScreenRead(tab, read, null));
     }
 }

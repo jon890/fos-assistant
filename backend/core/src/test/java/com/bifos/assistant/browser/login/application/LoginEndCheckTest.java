@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.FakeBrowserScreens;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -38,6 +40,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -62,10 +65,17 @@ class LoginEndCheckTest {
     private final LoginElements elements = mock(LoginElements.class);
     private final LoginJudge judge = mock(LoginJudge.class);
     private final AtomicInteger released = new AtomicInteger();
-    private final LoginEndCheck check = new LoginEndCheck(tabs, new BrowserCurrentScreen(targets, mock(CdpConnector.class)), loginHold, new BrowserUsage(), driver, elements, judge, JudgeDoubles.NOW,
+    private final LoginEndCheck check = new LoginEndCheck(tabs, screens(), loginHold, new BrowserUsage(), driver, elements, judge, JudgeDoubles.NOW,
         Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     private final LoginScreenDigest startPage = digest("https://www.linkedin.example/feed", 9);
     private LoginEntry entry;
+
+
+    /** 임시 탭을 서비스가 연다. 서비스 대역은 탭 창구 대역으로 탭을 만든다. */
+    private BrowserCurrentScreen screens() {
+        FakeBrowserScreens service = new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> targets.create(null, url));
+        return new BrowserCurrentScreen(targets, mock(CdpConnector.class), service, mock(UserBrowserRepository.class));
+    }
 
 
     private static LoginScreenDigest digest(String url, double origin) {
@@ -152,7 +162,7 @@ class LoginEndCheckTest {
                 return Thread.ofVirtual().unstarted(task);
             }
         };
-        LoginEndCheck background = new LoginEndCheck(tabs, new BrowserCurrentScreen(targets, mock(CdpConnector.class)), loginHold, new BrowserUsage(), driver, elements, judge, deferred,
+        LoginEndCheck background = new LoginEndCheck(tabs, screens(), loginHold, new BrowserUsage(), driver, elements, judge, deferred,
             Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         entry.savedUsername = "fos-test-user".getBytes(StandardCharsets.UTF_8);
         when(judge.judgeEnd(any(), any(), any())).thenReturn(Optional.empty());

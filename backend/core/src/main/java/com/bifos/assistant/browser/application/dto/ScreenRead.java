@@ -1,0 +1,15 @@
+package com.bifos.assistant.browser.application.dto;
+
+/**
+ * 브라우저 서비스가 지금 화면에서 읽거나 찍은 결과다.
+ *
+ * @param tabId 서비스가 고른 지금 화면의 탭 번호. 서비스가 창을 고르기 전에 끝났으면 null 이다. 비서 도구에 내보내지 않고 뒤따르는 조작과 기록에만 쓴다
+ * @param read 읽기나 사진의 결과
+ * @param connectorId 지금 화면이 플러그인이 맡는 사이트라 서비스가 거절했으면 그 플러그인 번호. 아니면 null 이다
+ */
+public record ScreenRead(String tabId, PageRead read, String connectorId) {
+
+    public static ScreenRead failed(PageReadStatus status) {
+        return new ScreenRead(null, PageRead.failed(status), null);
+    }
+}

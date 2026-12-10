@@ -1071,7 +1071,7 @@ class UserBrowserServiceTest {
                 new BrowserUsage(),
                 new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
                 () -> Duration.ofMinutes(30),
-                Duration.ofSeconds(2), new BrowserCurrentScreen(new FakeCdp(), new FakeCdp())),
+                Duration.ofSeconds(2), FakeBrowserScreens.relayOnly(new FakeCdp(), new FakeCdp())),
             mock(BrowserHumanHold.class),
             new BrowserLoginHold(),
             (userId, endpoint) -> {
