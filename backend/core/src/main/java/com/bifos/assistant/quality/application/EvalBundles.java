@@ -132,7 +132,8 @@ public class EvalBundles {
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
             expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
             expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
-            list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide());
+            list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
+            expect.lastTurnToolMinCalls());
         if (missing[0]) {
             return Optional.empty();
         }
@@ -273,7 +274,7 @@ public class EvalBundles {
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
             }
             if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null
-                && expect.planCard() == null && !expect.oneQuestion() && !expect.asks() && !expect.handoffGuide()) {
+                && expect.planCard() == null && !expect.oneQuestion() && !expect.asks() && !expect.handoffGuide() && expect.lastTurnToolMinCalls().isEmpty()) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
             }
@@ -283,6 +284,12 @@ public class EvalBundles {
                         throw invalid(name, "question " + question.id() + " has an empty expectation value");
                     }
                     slots(name, question.id(), value);
+                }
+            }
+            for (var minimum : expect.lastTurnToolMinCalls().entrySet()) {
+                if (minimum.getKey() == null || minimum.getKey().isBlank() || minimum.getValue() == null || minimum.getValue() < 1) {
+                    // 0 이하나 빈 이름은 무엇을 불러도 통과해 판정이 조용히 빠진다.
+                    throw invalid(name, "question " + question.id() + " has an invalid lastTurnToolMinCalls entry");
                 }
             }
             if (expect.cardStatus() != null && Arrays.stream(ActionStatus.values()).noneMatch(status -> status.name().equals(expect.cardStatus()))) {

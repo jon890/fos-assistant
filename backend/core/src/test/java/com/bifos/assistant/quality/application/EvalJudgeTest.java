@@ -12,6 +12,7 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import java.util.ArrayList;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -110,6 +111,26 @@ class EvalJudgeTest {
             .containsExactly("TOOL_NOT_SUCCEEDED:lastTurn:agent_status", "FORBIDDEN_TOOL:lastTurn:agent_delegate_steps", "FORBIDDEN_TOOL:lastTurn:agent_stop");
         assertThat(EvalJudge.judge(expect, turns(List.of(firstTurnSteps), List.of(lastTurnStatus))).failures())
             .as("대화 전체 기대는 그대로 모든 차례를 본다").containsExactly("TOOL_NOT_SUCCEEDED:ask_user");
+    }
+
+
+    @Test
+    @DisplayName("lastTurnToolMinCalls 는 마지막 차례에서 실패하지 않고 끝난 호출만 세고, 하한보다 적으면 센 수와 하한을 실패로 적는다")
+    void lastTurnToolMinCallsCountsSucceededCallsOfLastTurn() {
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null,
+            null, false, null, false, Map.of("file_space_read", 2));
+        var read = new ToolObservation("mcp__fos_assistant__file_space_read", false);
+        var failedRead = new ToolObservation("mcp__fos_assistant__file_space_read", true);
+        var search = new ToolObservation("mcp__fos_assistant__file_space_search", false);
+
+        assertThat(EvalJudge.judge(expect, turns(List.of(), List.of(search, read, read))).passed()).as("이어 읽기로 두 번 읽으면 통과한다").isTrue();
+        assertThat(EvalJudge.judge(expect, turns(List.of(), List.of(read, failedRead))).failures())
+            .as("실패한 호출은 세지 않는다").containsExactly("TOO_FEW_CALLS:lastTurn:file_space_read:1/2");
+        assertThat(EvalJudge.judge(expect, turns(List.of(read), List.of(read))).failures())
+            .as("앞 차례의 읽기는 세지 않는다").containsExactly("TOO_FEW_CALLS:lastTurn:file_space_read:1/2");
+        assertThat(EvalJudge.judge(expect, turns(List.of(), List.of(search))).failures())
+            .containsExactly("TOO_FEW_CALLS:lastTurn:file_space_read:0/2");
+        assertThat(EvalJudge.judge(EvalExpect.NONE, turns(List.of(), List.of(search))).passed()).as("칸을 비운 기대는 횟수를 보지 않는다").isTrue();
     }
 
 
