@@ -166,6 +166,10 @@ public class SimpleAuths {
                     entries.remove(key, entry);
                     throw closedCard();
                 }
+                if (entries.get(key) != entry) {
+                    // 잠금을 얻는 사이 주기 정리가 이 기록을 뺐다. 빠진 기록으로 인증 탭을 열면 아무도 정리하지 못한다
+                    throw BrowserLogins.busy();
+                }
                 entry.touchedAt = clock.instant();
                 if (entry.step != Step.FORM) {
                     return state(entry);

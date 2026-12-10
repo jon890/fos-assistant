@@ -31,6 +31,9 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.util.function.Function;
+import java.util.concurrent.ConcurrentHashMap;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -220,6 +223,29 @@ class SimpleAuthsTest {
 
         verify(screens).clearAndClose(eq(OWNER), any());
         assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("잠금을 얻는 사이 주기 정리가 진행 기록을 뺐으면 그 기록으로 인증 탭을 열지 않고 다시 보내라고 답한다")
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void doesNotRequestOnRemovedEntry() {
+        // 기록을 받은 직후 정리가 그 기록을 뺀 경합을 흉내 낸다
+        Map racing = new ConcurrentHashMap() {
+
+            @Override
+            public Object computeIfAbsent(Object mapKey, Function mapping) {
+                Object entry = super.computeIfAbsent(mapKey, mapping);
+                remove(mapKey);
+                return entry;
+            }
+        };
+        ReflectionTestUtils.setField(auths, "entries", racing);
+
+        assertThatThrownBy(() -> submit(full())).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+
+        verify(driver, never()).open(any(), any());
     }
 
 
