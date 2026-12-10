@@ -50,13 +50,13 @@ async function drawnBox(screen: Locator) {
   });
 }
 
-test("1920 폭과 크기 상한 밖에서도 프레임 비율과 클릭 좌표를 지킨다", async ({
+test("그림 칸이 크기 상한보다 커도 프레임 비율과 클릭 좌표를 지킨다", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.setViewportSize({ width: 1023, height: 1080 });
   const fake = await fakeScreen(page);
   const screen = await openScreen(page, fake);
-  // 카드 자리 화면은 대화 폭이라 그림 칸을 상한보다 넓게 늘려 원격 크기가 1600 에서 멈추는지 본다.
+  // 그림 칸을 상한보다 넓게 늘려 원격 크기가 1600 에서 멈추는지 본다.
   const area = screen.locator("..");
   await area.evaluate((el) => {
     el.style.width = "1700px";
@@ -220,8 +220,13 @@ async function waitForScreenSize(screen: Locator, fake: Fake) {
     .toBe(true);
 }
 
-/** 새 대화에 넘기기 카드 하나를 두고 연다. 화면은 아직 펼치지 않는다. */
+/**
+ * 새 대화에 넘기기 카드 하나를 두고 연다. 화면은 아직 펼치지 않는다. 입력 변환만 보므로 넓은 화면도 1023px 로 줄여 원격 화면이
+ * 화면 전체를 덮게 한다. 카드 자리에서는 답 목록이 따라 내려가며 그림 자리가 움직인다. 카드 자리 배치는 `handoff-card.spec.ts` 가 본다.
+ */
 async function openCard(page: Page) {
+  const size = page.viewportSize()!;
+  if (size.width >= 1024) await page.setViewportSize({ width: 1023, height: size.height });
   const created = await page.request.post("/api/chat", {
     data: { text: `원격 화면 ${Date.now()}`, agentCode: "browser" },
   });
