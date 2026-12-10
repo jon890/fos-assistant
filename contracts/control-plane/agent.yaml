@@ -1352,18 +1352,18 @@ components:
           description: changedAt 최근 것부터
           items:
             $ref: '#/components/schemas/WorkTreeItem'
-    WorkTreeKind:
+    WorkTreeKindView:
       type: string
       enum: [TASK, FOLLOW_UP, APPROVAL, HANDOFF, ASK]
-    WorkTreeColumn:
+    WorkTreeColumnView:
       type: string
       enum: [WAITING, RUNNING]
-    WorkTreeWait:
+    WorkTreeWaitView:
       type: string
       nullable: true
       description: 사람이 할 일의 종류다. 진행 중이면 null 이다. 실행하지 못한 승인을 확인할 일은 APPROVAL 이고 refusal 이 찬다
       enum: [APPROVAL, ASK, HANDOFF, FOLLOW_UP, null]
-    WorkTreeStepKind:
+    WorkTreeStepKindView:
       type: string
       enum: [APPROVAL, HANDOFF, SUBTASK, QUESTION]
     WorkTreeItem:
@@ -1374,30 +1374,18 @@ components:
           type: string
           description: task:<번호>, work:<번호>, follow-up:<공개 번호>, approval:<공개 번호>, approvals:<첫 줄 공개 번호>, handoff:<공개 번호>, ask:<메시지 번호>. 완료한 일 줄과 같은 규칙이다
         kind:
-          $ref: '#/components/schemas/WorkTreeKind'
+          $ref: '#/components/schemas/WorkTreeKindView'
         column:
-          $ref: '#/components/schemas/WorkTreeColumn'
+          $ref: '#/components/schemas/WorkTreeColumnView'
         title:
           type: string
           nullable: true
           description: 맡긴 일 카드는 작업 이름이나 큰 작업의 일 이름이고 없으면 null 이라 화면이 카드 머리 함수로 만든다
         agent:
-          type: object
-          nullable: true
-          description: TASK 만 찬다. 모양은 AgentLabel 과 같다
-          properties:
-            code:
-              type: string
-              nullable: true
-            name:
-              type: string
-              nullable: true
-            icon:
-              type: string
-              nullable: true
-            color:
-              type: string
-              nullable: true
+          description: TASK 만 찬다. 모양은 AgentLabel 과 같고, 아니면 null 이다
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AgentLabelView
+          - {type: string, nullable: true, enum: [null]}
         changedAt:
           type: string
           nullable: true
@@ -1426,7 +1414,7 @@ components:
       required: [retry]
       properties:
         wait:
-          $ref: '#/components/schemas/WorkTreeWait'
+          $ref: '#/components/schemas/WorkTreeWaitView'
         need:
           type: string
           nullable: true
@@ -1462,7 +1450,7 @@ components:
       required: [kind, retry, answered]
       properties:
         kind:
-          $ref: '#/components/schemas/WorkTreeStepKind'
+          $ref: '#/components/schemas/WorkTreeStepKindView'
         title:
           type: string
           nullable: true
@@ -1479,22 +1467,10 @@ components:
           type: string
           nullable: true
         agent:
-          type: object
-          nullable: true
-          description: 하위 작업을 맡은 에이전트. 모양은 AgentLabel 과 같다
-          properties:
-            code:
-              type: string
-              nullable: true
-            name:
-              type: string
-              nullable: true
-            icon:
-              type: string
-              nullable: true
-            color:
-              type: string
-              nullable: true
+          description: 하위 작업을 맡은 에이전트. 모양은 AgentLabel 과 같고, 하위 작업이 아니면 null 이다
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AgentLabelView
+          - {type: string, nullable: true, enum: [null]}
         actionId:
           type: string
           nullable: true

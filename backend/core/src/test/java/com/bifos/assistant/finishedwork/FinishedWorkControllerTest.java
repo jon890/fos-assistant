@@ -8,14 +8,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
-import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
-import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
-import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
-import com.bifos.assistant.finishedwork.application.dto.FinishedWorkView;
-import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
-import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.shared.contract.chat.ChatPlace;
+import com.bifos.assistant.shared.contract.chat.FinishedDetail;
+import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedKindView;
+import com.bifos.assistant.shared.contract.chat.FinishedStateView;
+import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
+import com.bifos.assistant.shared.contract.common.AgentLabelView;
 import com.bifos.assistant.finishedwork.presentation.FinishedWorkController;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -50,9 +50,9 @@ class FinishedWorkControllerTest {
         when(currentUser.require()).thenReturn(MEMBER);
         when(service.list(MEMBER, null)).thenReturn(new FinishedWorkView(LocalDate.parse("2026-12-04"), LocalDate.parse("2026-11-28"),
             LocalDate.parse("2026-12-04"), true, List.of(
-                new FinishedItem("task:42", FinishedKind.TASK, FinishedState.DONE, Instant.parse("2026-12-04T01:00:00Z"),
-                    LocalDate.parse("2026-12-04"), null, new AgentLabel("shop", "쇼핑 도우미", null, null),
-                    FinishedDetail.task("찾았어요.", null, List.of()), new ChatPlace(ROOM, 41L, null, "task:42"),
+                new FinishedItem("task:42", FinishedKindView.TASK, FinishedStateView.DONE, Instant.parse("2026-12-04T01:00:00Z"),
+                    LocalDate.parse("2026-12-04"), null, new AgentLabelView("shop", "쇼핑 도우미", null, null),
+                    new FinishedDetail("찾았어요.", null, null, null, null, List.of(), List.of()), new ChatPlace(ROOM, 41L, null, "task:42"),
                     List.of(new MessageFile(4294967297L, null, "", MessageFileType.FILE, true))))));
 
         mvc.perform(get("/api/v1/finished-work"))

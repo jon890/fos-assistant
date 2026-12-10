@@ -2,7 +2,7 @@ package com.bifos.assistant.worktree.presentation;
 
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.worktree.application.WorkTreeService;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
