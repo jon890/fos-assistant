@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { MemoryImportGuide } from "@/components/memory/memory-import-guide";
 import { MemoryList } from "@/components/memory/memory-list";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
@@ -64,6 +65,7 @@ export default async function MemoryPage({
   return (
     <PageFrame {...PAGE_HEADS.memory}>
       <MemoryNavigation personal />
+      <MemoryImportGuide />
       <MemoryList
         initialMemories={result.data}
         focusMemoryId={
