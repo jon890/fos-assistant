@@ -11,6 +11,7 @@ const addr = process.env.PROBE_ADDRESS;
 const key = authKey(Buffer.from(process.env.PROBE_KEY, "base64"));
 const relay = "http://" + addr + ":" + port;
 const service = "http://" + addr + ":" + (port + 2);
+// blockedSites 는 앞 단계의 Control Plane 이 아직 보내는 칸이다. 서비스가 읽지 않고 받는지 함께 본다(REQ13).
 const rules = { blockedSites: [], ownedSites: [], pluginTabs: [], excludedTabIds: [], busyRootTabIds: { relay: [], login: [] } };
 const site = process.env.PROBE_SITE;
 async function call(op, data, caller = "tool", deadline = 5000) {

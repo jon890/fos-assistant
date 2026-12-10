@@ -18,7 +18,7 @@ test("임시 탭만 남으면 현재 창이 비고 목록을 읽어도 다른 �
 });
 
 
-test("맞추기는 보호 창과 현재 창을 두고 일 끝 정리는 첫 창도 닫는다", async () => {
+test("맞추기는 보호 창과 현재 창을 두고 일 끝 정리는 첫 창도 닫는다. 앞 Control Plane 이 보낸 onlyOverflow 는 읽지 않고 받는다", async () => {
   const closed: string[] = [];
   const pages = ["first", "guarded", "old", "current"].map(id => ({ id, url: "https://example.org/" }));
   const state = {
@@ -34,6 +34,10 @@ test("맞추기는 보호 창과 현재 창을 두고 일 끝 정리는 첫 창�
   closed.length = 0;
   await service.run("screen.trim", { ...request, finishing: true }, "tool", new AbortController().signal);
   assert.deepEqual(closed, ["first", "old"]);
+  closed.length = 0;
+  const { onlyOverflow: _, ...without } = request;
+  await service.run("screen.trim", without, "tool", new AbortController().signal);
+  assert.deepEqual(closed, ["old"]);
 });
 
 test("창이 없으면 ensure만 빈 창을 만들고 recover는 죽은 창 번호만 정리한다", async () => {

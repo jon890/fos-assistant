@@ -590,7 +590,7 @@ function main(): number {
     if (!attached.verified || !attached.body?.result?.currentTabId) throw new Error("창 목록 연결 실패: " + attached.body?.code);
     const afterAttach = inside(identifier, "service");
     emit({ service_after_attach: afterAttach, processes_after_attach: inside(identifier, "processes"), attached: cgroup(identifier) });
-    const rules = { pluginTabs: [], ownedSites: [], blockedSites: [], excludedTabIds: [], busyRootTabIds: { relay: [], login: [] } };
+    const rules = { pluginTabs: [], ownedSites: [], excludedTabIds: [], busyRootTabIds: { relay: [], login: [] } };
     const current = callService("screen.read", "POST", "signed", key, rules);
     if (!current.verified || !current.body?.result?.page?.url) throw new Error("화면 읽기 실패: " + current.body?.code);
     const shot = callService("screen.screenshot", "POST", "signed", key, rules);

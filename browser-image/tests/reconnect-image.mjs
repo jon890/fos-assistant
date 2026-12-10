@@ -61,7 +61,7 @@ try {
   try { stopped = await windows("stopped"); }
   finally { process.kill(pid, "SIGCONT"); }
   const beforeDocument = await targetIds();
-  const pending = call("document.read", { url: "https://site1.test/delayed", blockedSites: [], ownedSites: [] }, "tool", 10000)
+  const pending = call("document.read", { url: "https://site1.test/delayed", ownedSites: [] }, "tool", 10000)
     .catch(() => undefined);
   const orphan = await until(async () => (await targetIds()).find(id => !beforeDocument.includes(id)));
   process.kill(pid, "SIGKILL");

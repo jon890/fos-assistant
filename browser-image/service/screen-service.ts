@@ -15,7 +15,6 @@ const strings = (s: unknown) => list<string>(s, isString);
 
 function rules(body: Record<string, unknown>): SiteRules {
   return {
-    blockedSites: strings(body.blockedSites),
     ownedSites: list<SiteRules["ownedSites"][number]>(body.ownedSites, item => isString(item.host) && isString(item.connectorId)),
   };
 }
@@ -43,8 +42,7 @@ export class ScreenService {
         return { tabId: tab.id, url: tab.url };
       }
       case "screen.trim": {
-        if (!Number.isSafeInteger(body.maxAttached) || Number(body.maxAttached) < 0 || typeof body.finishing !== "boolean"
-          || typeof body.onlyOverflow !== "boolean") invalid();
+        if (!Number.isSafeInteger(body.maxAttached) || Number(body.maxAttached) < 0 || typeof body.finishing !== "boolean") invalid();
         const protectedIds = new Set([...strings(body.guardedTabIds), ...plugins.filter(p => p.guarded).map(p => p.id)]);
         const order = windows.order.order;
         const limit = body.finishing ? 1 : Number(body.maxAttached) + 1;
