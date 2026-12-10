@@ -493,7 +493,7 @@ public class BrowserLogins {
     }
 
 
-    static ApiException busy() {
+    public static ApiException busy() {
         return new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a card login is in progress");
     }
 }

@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>상태 저장은 저장소의 짧은 트랜잭션 하나씩이다. proxy 호출과 준비 기다리기는 트랜잭션 밖에서 한다. 같은 줄을 다른 요청이 먼저 바꿨으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다.
  *
- * <p>동시 수는 {@code STARTING} 과 {@code RUNNING} 을 센다. Control Plane 은 한 프로세스이므로 세기와 {@code STARTING} 저장을 JVM 잠금 하나로 묶는다. 잠금 안에서 컨테이너를 기다리지 않는다.
+ * <p>동시 수는 {@code STARTING} 과 {@code RUNNING} 을 가족 몫과 평가 몫으로 나눠 센다({@link BrowserShares}). Control Plane 은 한 프로세스이므로 세기와 {@code STARTING} 저장을 JVM 잠금 하나로 묶는다. 잠금 안에서 컨테이너를 기다리지 않는다.
  */
 @Slf4j
 @Service
@@ -48,7 +48,6 @@ import org.springframework.stereotype.Service;
 public class UserBrowserService {
 
     private static final Duration POLL_INTERVAL = Duration.ofMillis(500);
-    private static final List<UserBrowserStatus> COUNTED = List.of(UserBrowserStatus.STARTING, UserBrowserStatus.RUNNING);
 
     private final UserBrowserRepository browsers;
     private final BrowserRuntime runtime;
@@ -141,12 +140,8 @@ public class UserBrowserService {
             if (browser.status() == UserBrowserStatus.STARTING || browser.status() == UserBrowserStatus.STOPPING) {
                 throw new ApiException(ErrorCode.BROWSER_BUSY, "user browser is changing");
             }
-            // 끄다 실패해 컨테이너가 남은 FAILED 도 돌고 있을 수 있어 함께 센다
-            long running = browsers.countByStatusIn(COUNTED)
-                + browsers.countByStatusAndContainerIdIsNotNull(UserBrowserStatus.FAILED);
-            if (running >= properties.current().maxRunning()) {
-                throw new ApiException(ErrorCode.BROWSER_CAPACITY, "too many browsers are running");
-            }
+            // 끄다 실패해 컨테이너가 남은 FAILED 도 돌고 있을 수 있어 주인 쪽 몫에 함께 센다. 평가 전용 사용자는 가족과 따로 센다
+            BrowserShares.requireRoom(browsers, userId, properties.current().maxRunning());
             browser.beginStart(clock.instant());
             return save(browser);
         } finally {

@@ -1,0 +1,640 @@
+{
+  ".claude/skills/research-pickle/scripts/mirroir.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "backend/core/src/main/resources/browser/page-read.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "browser-image/scripts/probe.ts": {
+    "typescript/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "browser-image/service/page-read.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "browser-image/tests/image-client.mjs": {
+    "no-unused-vars": {
+      "count": 8
+    }
+  },
+  "browser-image/tests/service.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/plugin/scripts/local-bundle.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/plugin/src/browser/cdp.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/career/plugin/src/github.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/career/plugin/src/tool-metadata.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/plugin/src/tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/career/plugin/src/wanted/tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    },
+    "typescript/no-this-alias": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/company-evidence/collectors/dart.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/feedback/exclusions.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/live-postings/adapters/kakaomobility.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/live-postings/adapters/kakaopay.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/live-postings/adapters/line-careers.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/live-postings/adapters/wanted.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/live-postings/types.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/live-postings/validator.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/position-recommender/position_run.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/resume-preparer/verified-claims/store.ts": {
+    "no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/study-topic-recommender/reading_selection.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/study-topic-recommender/study-library/contracts.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/career/scripts/study-topic-recommender/study-library/recommendations.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/gmail/src/compose.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/gmail/src/filter-tools.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/gmail/src/gmail-client.ts": {
+    "typescript/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "connectors/gmail/src/label-tools.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/gmail/src/mail-tools.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/gmail/src/message.ts": {
+    "typescript/no-explicit-any": {
+      "count": 15
+    }
+  },
+  "connectors/gmail/src/read-tools.ts": {
+    "typescript/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "connectors/gmail/src/tool-registration.ts": {
+    "typescript/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "connectors/naver-blog/src/cdp.ts": {
+    "typescript/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "connectors/naver-blog/src/editor/focus.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/naver-blog/src/editor/page.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/naver-blog/src/editor/save.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/naver-blog/tests/category-diagnostics.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/naver-blog/tests/content-snapshot-job.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/naver-blog/tests/content-snapshot-loopback-entry.ts": {
+    "no-unused-vars": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/naver-blog/tests/content-snapshot-loopback-runner.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/naver-blog/tests/drafts.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/naver-blog/tests/editor-open.chrome.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "connectors/naver-blog/tests/fake-cdp.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/naver-blog/tests/local-chrome.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/naver-blog/tests/worker.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/naver-shopping/src/approval.ts": {
+    "typescript/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "connectors/naver-shopping/src/cdp.ts": {
+    "typescript/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "connectors/naver-shopping/tests/approval.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "connectors/naver-shopping/tests/checkout.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/naver-shopping/tests/fake-browser.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/naver-shopping/tests/fake-shop.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/naver-shopping/tests/fill-expressions.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/naver-shopping/tests/naver-shopping.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/naver-shopping/tests/payment-layout.test.ts": {
+    "no-unused-vars": {
+      "count": 7
+    },
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/package.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "connectors/tossinvest/scripts/generate-contract.ts": {
+    "typescript/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "connectors/tossinvest/src/account-tools.ts": {
+    "typescript/no-explicit-any": {
+      "count": 8
+    }
+  },
+  "connectors/tossinvest/src/api-contract-generated.ts": {
+    "typescript/no-empty-object-type": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/tossinvest/src/api-contract.ts": {
+    "typescript/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "connectors/tossinvest/src/briefing-common.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/tossinvest/src/briefing-dividends.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/src/briefing-orders.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/src/client.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/tossinvest/src/conditional-result.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/tossinvest/src/execution-guard.ts": {
+    "typescript/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "connectors/tossinvest/src/financial-transport.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/tossinvest/src/official-response.ts": {
+    "typescript/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "connectors/tossinvest/src/read-tools.ts": {
+    "typescript/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "connectors/tossinvest/src/tool-registration.ts": {
+    "typescript/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "connectors/tossinvest/src/trading-body.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/src/transport.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/tests/account-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/tossinvest/tests/conditional-boundary-fixture.ts": {
+    "typescript/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "connectors/tossinvest/tests/conditional-financial.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 36
+    }
+  },
+  "connectors/tossinvest/tests/conditional-read-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/tossinvest/tests/conditional-response-boundary.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/tests/conditional-stdio.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/tossinvest/tests/conditional-trading.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "connectors/tossinvest/tests/execution-guard.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "connectors/tossinvest/tests/fixtures/conditional-entry.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/tests/fixtures/trading-entry.ts": {
+    "typescript/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "connectors/tossinvest/tests/indicator-csv-compatibility.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/tossinvest/tests/market-data-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/tossinvest/tests/market-info-boundaries.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/tests/market-info-stdio.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/tests/market-info-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/tossinvest/tests/official-fixture.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "connectors/tossinvest/tests/official-response.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/tests/order-read-stdio.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/tossinvest/tests/order-read-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "connectors/tossinvest/tests/ranking-indicator-production.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/tests/ranking-indicator-projection.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 8
+    }
+  },
+  "connectors/tossinvest/tests/ranking-indicator-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "connectors/tossinvest/tests/read-union-stdio.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 8
+    }
+  },
+  "connectors/tossinvest/tests/rest-coverage.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 11
+    }
+  },
+  "connectors/tossinvest/tests/rest-pagination.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "connectors/tossinvest/tests/sector-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "connectors/tossinvest/tests/statistics-official-response.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 12
+    }
+  },
+  "connectors/tossinvest/tests/stock-statistics-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 13
+    }
+  },
+  "connectors/tossinvest/tests/stock-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "connectors/tossinvest/tests/trading-review.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "connectors/tossinvest/tests/trading.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 11
+    }
+  },
+  "connectors/tossinvest/tests/transaction-tools.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "scripts/ci/browser-ci.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "scripts/ci/check-connector-bundle-servers.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "scripts/ci/e2e-ci.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "scripts/pr/pr-size.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "test/e2e/fake-hermes/dashboard.ts": {
+    "no-unused-vars": {
+      "count": 4
+    }
+  },
+  "test/e2e/fake-hermes/mcp.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/e2e/scenarios/chat-attachment.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/e2e/scenarios/connector-binding.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/e2e/scenarios/connector-policy.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/e2e/scenarios/content-snapshot-save.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/e2e/scenarios/proactive-check.ts": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/e2e/scenarios/streaming.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "web/src/components/chat/use-conversation-history.ts": {
+    "react/immutability": {
+      "count": 4
+    }
+  },
+  "web/test/browser/admin.spec.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "web/test/browser/chat-attachment.spec.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "web/test/browser/dev-docs.spec.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "web/test/browser/loading.spec.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "web/test/browser/motion.spec.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "web/test/browser/proactive-check.spec.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "web/test/browser/start-screen.spec.ts": {
+    "no-unused-vars": {
+      "count": 4
+    }
+  }
+}

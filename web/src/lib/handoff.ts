@@ -317,7 +317,8 @@ function won(value: unknown): number | null {
  * 동작은 `docs/features/browser/handoff-screen/spec.md` 의 REQ6 이 갖는다.
  */
 export type HandoffWatch =
-  { phase: "waiting" } | { phase: "watching"; base: string };
+  | { phase: "waiting" }
+  | { phase: "watching"; base: string };
 
 /** SSE 의 `screen` 사건에서 판정에 쓰는 칸이다. */
 type ScreenUrl = { url: string; attached: boolean };

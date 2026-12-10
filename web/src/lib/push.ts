@@ -66,7 +66,8 @@ export function pushSupported(): boolean {
 }
 
 export function notificationPermission():
-  NotificationPermission | "unsupported" {
+  | NotificationPermission
+  | "unsupported" {
   return typeof Notification === "undefined"
     ? "unsupported"
     : Notification.permission;

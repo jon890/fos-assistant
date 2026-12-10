@@ -11,9 +11,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 허용 목록에 켜져 있는 사용자인지 로그인 판정({@link SignInPolicy})으로 답한다.
+ * 허용 목록에 켜져 있는 사용자인지 {@link SignInPolicy#enabled} 로 답한다.
  *
- * <p>다른 기능이 {@code people}을 직접 쓰지 않도록 {@code shared.auth}의 접근 판정 인터페이스를 구현한다(ADR-059).
+ * <p>다른 기능이 {@code people}을 직접 쓰지 않도록 {@code shared.auth}의 접근 판정 인터페이스를 구현한다(ADR-059). 구글 로그인 판정
+ * {@link SignInPolicy#admit} 과 달리 평가 전용 사용자를 사람처럼 판정한다(docs/features/admin/evaluation-user-access/design.md).
  */
 @Component
 @RequiredArgsConstructor
@@ -29,17 +30,8 @@ public class AllowedUserAccessPolicy implements UserAccessPolicy {
     public boolean allowed(Long userId) {
         return users.findById(userId)
             .map(AppUser::email)
-            .flatMap(signInPolicy::admit)
+            .flatMap(signInPolicy::enabled)
             .isPresent();
-    }
-
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean revoked(Long userId) {
-        return users.findById(userId)
-            .map(user -> user.evaluation() ? signInPolicy.revoked(user.email()) : signInPolicy.admit(user.email()).isEmpty())
-            .orElse(true);
     }
 
 

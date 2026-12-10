@@ -1,0 +1,30 @@
+package com.bifos.assistant.browser.login.application.dto;
+
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+
+/**
+ * 간편인증 카드 요청의 판정이다(chat-service-connection 설계 「PR8 간편인증 카드」).
+ *
+ * @param plan 카드로 받을 수 있으면 넣고 누를 요소. 아니면 null 이다
+ * @param site 그 화면의 등록 도메인. 읽지 못했으면 빈 글이다
+ */
+public record SimpleAuthVerdict(Kind kind, SimpleAuthPlan plan, String site) {
+
+    public enum Kind {
+        /** 카드로 받는다. */
+        CARD,
+        /** 화면에 카드가 받지 못하는 칸이 있다. 원격 화면에서 사람이 한다. */
+        REMOTE,
+        /** 비서가 적은 요소가 그 화면에 없거나 종류가 맞지 않는다. 화면을 다시 읽고 다시 청한다. */
+        INVALID,
+        /** {@code https} 최상위 공개 웹 화면이 아니다. 값을 넣지 않는다. */
+        BLOCKED,
+        /** 화면을 읽지 못했다. */
+        UNREADABLE
+    }
+
+
+    public static SimpleAuthVerdict of(Kind kind, String site) {
+        return new SimpleAuthVerdict(kind, null, site);
+    }
+}

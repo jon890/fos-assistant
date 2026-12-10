@@ -1,1 +1,0 @@
-관리자 실행 상세가 실행 하나의 준비 시간 칸과 session 별 모델 왕복을 읽는 경로 `/api/v1/admin/usage/executions/{executionId}/response-time` 과 `/api/v1/admin/quality/executions/{executionId}/response-time` 을 더한다. 일반 실행 트리 응답은 바꾸지 않는다.

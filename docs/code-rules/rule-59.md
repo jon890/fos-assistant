@@ -2,7 +2,7 @@
 
 web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓴다.
 
-검사: [no-restricted-imports](../../web/eslint.config.mjs), [리뷰](../../AGENTS.md)
+검사: [no-restricted-imports](../../oxlint.config.ts), [리뷰](../../AGENTS.md)
 
 ## 까닭
 
@@ -15,7 +15,7 @@ NODE_TEST_READ_FILES와 그 런타임 의존은 상대 import를 쓴다.
 
 ## 이 저장소의 사례
 
-[eslint.config.mjs](../../web/eslint.config.mjs)에서 확인한다.
+[oxlint.config.ts](../../oxlint.config.ts)에서 확인한다.
 NODE_TEST_READ_FILES가 Node 테스트가 런타임에 읽는 모듈을 별도로 지정한다.
 
 ## 리뷰가 보는 것

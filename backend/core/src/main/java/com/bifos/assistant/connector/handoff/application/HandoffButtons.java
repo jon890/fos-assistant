@@ -197,7 +197,7 @@ public class HandoffButtons {
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
-        if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION || screenNote.isPresent())) {
+        if (closed == HandoffOutcome.DONE && (need.signIn() || need == HandoffNeed.CONNECTION || screenNote.isPresent())) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
             String text = screenNote.map(note -> "[" + siteNames.of(action) + "] 사용자가 확인 카드를 마쳤어요. " + note
                 + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
@@ -325,7 +325,7 @@ public class HandoffButtons {
             held.ifPresent(key -> loginTurns.release(user.id(), key));
             return HandoffCloseResult.ALREADY_CLOSED;
         }
-        boolean login = action.handoff().need() == HandoffNeed.LOGIN;
+        boolean login = action.handoff().need().signIn();
         if (subtasks.stopSubtask(user.id(), subtaskId, login) == SubtaskStopResult.APPROVED_RUNNING) {
             throw new ApiException(ErrorCode.CONNECTOR_ACTION_EXECUTING, "an approved action of this subtask is running");
         }
@@ -387,11 +387,12 @@ public class HandoffButtons {
 
     /**
      * 이어 가려면 남긴 탭이 있어야 하는 넘기기인가. 결제는 사람이 결제한 뒤 탭을 닫아도 주문 확인을 이어 간다. 사람이 마지막 단계를 마친 화면
-     * 조작도 탭을 닫아도 이어 간다.
+     * 조작도 탭을 닫아도 이어 간다. 간편인증은 마친 화면이 새로 연 인증 탭에 남으므로 멈춘 탭이 없어도 이어 간다.
      */
     private static boolean keepsTab(ConnectorAction action) {
         HandoffNeed need = action.handoff().need();
-        return action.handoff().tab() != null && need != HandoffNeed.PAYMENT && need != HandoffNeed.TAB_CHECK && need != HandoffNeed.HUMAN_STEP;
+        return action.handoff().tab() != null && need != HandoffNeed.PAYMENT && need != HandoffNeed.TAB_CHECK && need != HandoffNeed.HUMAN_STEP
+            && need != HandoffNeed.SIMPLE_AUTH;
     }
 
 

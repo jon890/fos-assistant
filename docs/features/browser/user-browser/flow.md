@@ -141,10 +141,11 @@ flowchart LR
 | 끄기 | `RUNNING`, `FAILED` | `STOPPED`. proxy 호출이 실패하면 `FAILED` 와 `stop_failed` |
 | 지우기 | `STOPPED`, `RUNNING`, `FAILED` | 줄 없음. 끈 줄을 그 버전으로 지운 뒤 프로필을 지운다. 그 사이 다른 전이가 줄을 바꿨으면 `BROWSER_BUSY` 이고 줄과 프로필이 남는다 |
 | 자동 중지 | `RUNNING` | `STOPPED`. 유휴 시간이 지났고 쓰는 중인 핸들(`BrowserUsage`)이 없을 때다. 멈추기 직전에 줄을 다시 읽어 아직 유휴인지 본다. 그 사용자가 사람을 기다리면(이번 켜기 뒤에 생긴 대화의 열린 화면 넘기기, 「내 브라우저」 를 쓰는 플러그인의 기다리는 승인) 유휴 시간을 `idle-timeout` 대신 `wait-hold-timeout` 으로 본다. 기다림은 `connector` 가 포트 `BrowserWaitDemand` 로 답하고, 묻다 실패하면 그 줄을 끄지 않는다([browser-cowork 스펙](../browser-cowork/spec.md) 의 REQ1) |
-| 사용자 끄기 | `RUNNING`, `FAILED` | `STOPPED`. 관리자가 허용 목록에서 사용자를 끈 것이 커밋된 뒤 돈다. 프로필과 줄은 남긴다. 평가 전용 사용자는 로그인하지 못해도 자격을 잃은 것이 아니라 점검이 멈추지 않는다(`UserAccessPolicy.revoked`) |
+| 사용자 끄기 | `RUNNING`, `FAILED` | `STOPPED`. 관리자가 허용 목록에서 사용자를 끈 것이 커밋된 뒤 돈다. 프로필과 줄은 남긴다. 평가 전용 사용자도 사람처럼 허용 목록 줄이 꺼졌거나 없을 때만 멈춘다(`UserAccessPolicy.revoked`) |
 | 직접 할게요(사람 잠금) | `RUNNING` | 그대로 `RUNNING` 이고 `human_held_at` 을 적는다. 브라우저를 쓰는 금융, 구매 승인 줄이 실행 중이면 `BROWSER_APPROVAL_RUNNING`(409)이다. "돌려주기", 끄기, 상태 맞추기로만 비운다. 잠긴 동안 자동 중지는 사람을 기다리는 것으로 본다. 아래 "사람 잠금" |
 
 - 동시 수는 `STARTING`, `RUNNING` 과 끄다 실패해 `container_id` 가 남은 `FAILED` 를 센다. 남은 컨테이너도 돌고 있을 수 있기 때문이다. 셀 때 켜기를 한 번에 하나만 하도록 잠근다.
+- 동시 수는 두 몫으로 센다. 평가 전용 사용자의 줄은 평가 몫(전체 합쳐 한 대)이고, 그 밖의 줄은 가족 몫(운영 값)이다. 컨테이너가 남은 `FAILED` 줄은 그 주인 쪽 몫에 센다. 켜는 사람 쪽 몫이 찼을 때만 `BROWSER_CAPACITY` 다([평가 사용자를 실제 사용자처럼 쓰기 설계](../../admin/evaluation-user-access/design.md) 의 "브라우저 동시 수").
 - 이미 `RUNNING` 인 것을 켜거나 `STOPPED` 인 것을 끄면 지금 상태를 그대로 돌려준다.
 - `STARTING` 이나 `STOPPING` 인 줄에 온 다른 전이는 `BROWSER_BUSY` 다. 지우기와 사용자 끄기도 같다.
 - 사용자 끄기가 `BUSY` 이거나 proxy 호출이 실패하면 로그만 남기고, 다음 점검이 꺼진 사용자의 `RUNNING` 과 `FAILED` 를 다시 끈다.
@@ -260,6 +261,16 @@ Chrome 은 정상 종료에서도 잠금을 남기고, 잠금에 앞 컨테이�
 | 라벨의 키에 해당하는 줄이 없거나 그 줄이 `STOPPED` 다 | 컨테이너를 지운다 |
 | `RUNNING` 이나 `FAILED` 인 줄이 가리키지 않는 같은 키의 컨테이너 | 컨테이너를 지운다 |
 
+### 브라우저 활동 시각
+
+`UserBrowserService`의 공개 호출은 그대로 두고,
+같은 패키지의 package-private Spring 컴포넌트 `BrowserActivityTracker`를 생성자로 주입한다.
+기록기는 같은 저장소와 시계로 활동을 저장하고 사용자별 1분 제한 캐시를 갖는다.
+`touch`, 화면 열기와 입력은 기존 시점에 기록기를 부르고, 중지는 화면을 닫은 뒤 캐시를 지우고 상태를 바꾼다.
+켜진 브라우저만 저장하며 시계 역행이나 엔티티의 기록 거절 때는 DB의 활동 시각을 기억한다.
+낙관적 잠금 실패 때는 캐시를 갱신하지 않아 다음 활동이 다시 시도한다.
+켜기 잠금과 컨테이너 수명, CDP 대기는 `UserBrowserService`에 둔다.
+
 ### 설정(사용자 브라우저)
 
 키와 env, 기본값은 `application.yml` 의 `assistant.browser` 와 그 주석이 갖는다.
@@ -330,6 +341,12 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 `screen` 사건(`{title, url, attached, site}`)은 지금 화면이다. `site` 는 주소의 등록 도메인이고 `tabs` 의 같은 칸과 같은 값이다. 처음 붙을 때와, 탭 확인(2초)에서 지금 화면의 제목이나 주소, 딸린 창 여부가 바뀌었을 때 보낸다. 넘기기 카드 자리 화면은 이 사건의 주소로 넘긴 화면이 바뀌었는지 본다. `attached` 는 지금 화면이 사이트가 띄운 딸린 창인가다.
 `owner` 사건(`{owner, human, work, more}`)은 처음 붙을 때와, 탭 확인(2초)에서 주인이나 얇은 줄에 보일 일이 바뀌었을 때 보낸다. `owner` 는 `AGENT`, `APPROVED`, `HUMAN`, `NONE` 이고, `human` 은 가져온 차례(`TAKEN`)와 부탁받은 차례(`HANDED`)를 나눈다. `work` 는 얇은 줄의 일 이름과 갈 대화, 부탁받은 차례면 보기 화면의 "다 했어요" 가 마칠 카드다. 이름을 고르는 규칙은 [브라우저 잠금 설계](../browser-lock/design.md) 의 "띠의 일 이름" 이 갖는다.
 옛 `hold` 사건(`{human, approved}`)과 `tabs` 사건, `tab` 입력은 한 배포 동안 오래 열린 옛 웹을 위해 남긴다. 웹은 `tabs` 를 읽지 않고 `tab` 입력을 보내지 않는다. 다음 브라우저 PR 이 지운다.
+
+#### 로그인 화면 입력
+
+로그인 화면의 연결, 잠금과 입력 상태는 `BrowserScreenSession`이 소유한다.
+같은 `application`의 package-private `BrowserScreenInputParams`는 좌표와 키 입력의 CDP 인자만 만든다.
+명령 전송과 실패 처리, 탭 전환과 종료는 세션에 남겨 연결 수명과 입력 변환을 함께 바꾸지 않도록 한다.
 
 #### 에이전트가 쥔 탭
 

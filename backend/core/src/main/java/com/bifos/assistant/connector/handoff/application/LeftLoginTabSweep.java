@@ -5,7 +5,9 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -45,7 +47,10 @@ public class LeftLoginTabSweep {
     /** 열린 로그인 넘기기가 있는 사용자마다 남은 로그인 탭을 닫는다. 던지지 않는다. */
     void sweep() {
         try {
-            for (Long userId : handoffs.findUsersWithOpen(HandoffNeed.LOGIN)) {
+            // 간편인증 카드의 인증 탭도 넣은 표시로 찾아 닫는다. 진행 기록이 메모리에만 있어 다시 뜨면 지킬 기록이 없다
+            Set<Long> users = new LinkedHashSet<>(handoffs.findUsersWithOpen(HandoffNeed.LOGIN));
+            users.addAll(handoffs.findUsersWithOpen(HandoffNeed.SIMPLE_AUTH));
+            for (Long userId : users) {
                 int closed = driver.closeLeftLoginTabs(userId);
                 if (closed > 0) {
                     log.info("closed left login tabs userId={} count={}", userId, closed);

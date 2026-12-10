@@ -1,25 +1,25 @@
 // 품질 검사 보고서에서 사람이 따로 봐야 할 것을 뽑아 낸다.
-// - eslint JSON 의 error: `--output-file` 을 주면 ESLint 가 표준 출력에 아무것도 내지 않아, 이 절이 없으면 어느 파일의 어느 규칙이 실패했는지 보이지 않는다.
+// - oxlint JSON 의 error: quality.ts 가 oxlint 의 출력을 파일로 받아, 이 절이 없으면 어느 파일의 어느 규칙이 실패했는지 보이지 않는다.
 // - 경고 목록: 실패시키지 않는 규칙(파일 길이, 메서드 길이 등)이 넘은 곳이다. 쪼갤 후보로 쓴다.
 // Checkstyle 의 error 는 Gradle 출력에 보이므로 여기서 다루지 않는다.
 //
-// 사용법: node scripts/checks/quality-report.mjs [--checkstyle <XML>]... [--eslint <JSON>] [--root <저장소 root>]
-// 인자를 주지 않으면 기본 보고서 경로를 읽는다. 환경 변수 QUALITY_CHECKSTYLE_REPORTS(쉼표로 구분)와 QUALITY_ESLINT_REPORT 로도 바꾼다.
+// 사용법: node scripts/checks/quality-report.mjs [--checkstyle <XML>]... [--oxlint <JSON>] [--root <저장소 root>]
+// 인자를 주지 않으면 기본 보고서 경로를 읽는다. 환경 변수 QUALITY_CHECKSTYLE_REPORTS(쉼표로 구분)와 QUALITY_OXLINT_REPORT 로도 바꾼다.
 // 입력이 없으면 「보고서 없음」 으로 한 줄 내고, 이 스크립트는 늘 0 으로 끝난다. Node 내장 모듈만 쓴다.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 function parseArgs(argv) {
-  const options = { checkstyle: [], eslint: undefined, root: undefined };
+  const options = { checkstyle: [], oxlint: undefined, root: undefined };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = argv[i + 1];
     if (flag === "--checkstyle" && value) {
       options.checkstyle.push(value);
       i++;
-    } else if (flag === "--eslint" && value) {
-      options.eslint = value;
+    } else if (flag === "--oxlint" && value) {
+      options.oxlint = value;
       i++;
     } else if (flag === "--root" && value) {
       options.root = value;
@@ -46,10 +46,10 @@ const checkstyleReports = options.checkstyle.length
         join(root, "backend/app/build/reports/checkstyle/main.xml"),
         join(root, "backend/app/build/reports/checkstyle/test.xml"),
       ];
-const eslintReport =
-  options.eslint ??
-  process.env.QUALITY_ESLINT_REPORT ??
-  join(root, "web/build/eslint-report.json");
+const oxlintReport =
+  options.oxlint ??
+  process.env.QUALITY_OXLINT_REPORT ??
+  join(root, "web/build/oxlint-report.json");
 
 function shortPath(file) {
   const rel = relative(root, isAbsolute(file) ? file : resolve(root, file));
@@ -108,20 +108,30 @@ function readCheckstyleWarnings(files) {
   return warnings;
 }
 
-/** eslint JSON 에서 error(severity 2)와 경고(severity 1)를 나눠 읽는다. */
-function readEslint(file) {
+// oxlint 의 `eslint(no-var)`, `typescript(no-explicit-any)` 를 설정 파일에 적는 이름 `no-var`, `typescript/no-explicit-any` 로 바꾼다.
+function oxlintRule(code) {
+  const match = /^([\w-]+)\((.+)\)$/.exec(code ?? "");
+  if (!match) return code || "구문 오류";
+  return match[1] === "eslint" ? match[2] : `${match[1]}/${match[2]}`;
+}
+
+/** oxlint JSON 에서 error 와 경고를 나눠 읽는다. 파일이 없는 진단(기준 파일 오류)은 위치 없이 보인다. */
+function readOxlint(file) {
   if (!existsSync(file)) return null;
+  const text = readFileSync(file, "utf8");
+  if (text.trim() === "") return null;
   const errors = [];
   const warnings = [];
-  for (const result of JSON.parse(readFileSync(file, "utf8"))) {
-    for (const message of result.messages) {
-      const item = {
-        rule: message.ruleId ?? "구문 오류",
-        location: `${shortPath(result.filePath)}:${message.line ?? 0}`,
-        message: message.message,
-      };
-      (message.severity === 2 ? errors : warnings).push(item);
-    }
+  for (const diagnostic of JSON.parse(text).diagnostics) {
+    const line = diagnostic.labels?.[0]?.span?.line ?? 0;
+    const item = {
+      rule: diagnostic.filename ? oxlintRule(diagnostic.code) : "기준 파일",
+      location: diagnostic.filename
+        ? `${shortPath(diagnostic.filename)}:${line}`
+        : "oxlint-suppressions.json",
+      message: [diagnostic.message, diagnostic.help].filter(Boolean).join(" "),
+    };
+    (diagnostic.severity === "error" ? errors : warnings).push(item);
   }
   return { errors, warnings };
 }
@@ -138,10 +148,10 @@ function printByRule(tool, items) {
   }
 }
 
-const eslint = readEslint(eslintReport);
-if (eslint && eslint.errors.length > 0) {
-  console.log("실패한 위반(eslint)");
-  printByRule("eslint", eslint.errors);
+const oxlint = readOxlint(oxlintReport);
+if (oxlint && oxlint.errors.length > 0) {
+  console.log("실패한 위반(oxlint)");
+  printByRule("oxlint", oxlint.errors);
   console.log("");
 }
 
@@ -154,10 +164,10 @@ if (checkstyleWarnings === null) {
 } else {
   printByRule("Checkstyle", checkstyleWarnings);
 }
-if (eslint === null) {
-  console.log("  eslint: 보고서 없음");
-} else if (eslint.warnings.length === 0) {
-  console.log("  eslint: 경고 없음");
+if (oxlint === null) {
+  console.log("  oxlint: 보고서 없음");
+} else if (oxlint.warnings.length === 0) {
+  console.log("  oxlint: 경고 없음");
 } else {
-  printByRule("eslint", eslint.warnings);
+  printByRule("oxlint", oxlint.warnings);
 }
