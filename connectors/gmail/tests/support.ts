@@ -21,7 +21,8 @@ export type RecordedRequest = {
 };
 
 export type Route =
-  Response | ((request: RecordedRequest) => Response | Promise<Response>);
+  | Response
+  | ((request: RecordedRequest) => Response | Promise<Response>);
 
 /** 실제 Google 대신 도구가 만든 HTTP 요청만 받는 짧게 사는 대역이다. */
 export class FakeGoogle {

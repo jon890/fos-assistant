@@ -48,7 +48,12 @@ import {
 import { fetchLoaded, type Loaded } from "@/lib/connection-load";
 
 type Pending =
-  "save" | "check" | "disconnect" | "oauth" | `options:${string}` | null;
+  | "save"
+  | "check"
+  | "disconnect"
+  | "oauth"
+  | `options:${string}`
+  | null;
 
 export function ConnectorConnectionPanel({
   id,

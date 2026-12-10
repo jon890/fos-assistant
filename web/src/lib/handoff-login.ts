@@ -16,7 +16,11 @@ import {
 export type LoginStep = (typeof STEPS)[number];
 
 export type LoginField =
-  "username" | "password" | "code" | "answer" | "captcha";
+  | "username"
+  | "password"
+  | "code"
+  | "answer"
+  | "captcha";
 
 export type LoginNotice =
   | "wrong"
@@ -28,7 +32,10 @@ export type LoginNotice =
 
 /** 판단이 고른 승인 단추의 쓰임이다. 웹이 한국어 이름을 정한다(설계 DECISION19). */
 export type LoginButtonUse =
-  "RESEND" | "OTHER_METHOD" | "CODE_LOGIN" | "CANCEL";
+  | "RESEND"
+  | "OTHER_METHOD"
+  | "CODE_LOGIN"
+  | "CANCEL";
 
 const BUTTON_USE_NAMES: Record<LoginButtonUse, string> = {
   RESEND: "다시 보내기",

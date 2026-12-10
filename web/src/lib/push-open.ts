@@ -12,7 +12,8 @@ export const NOTIFICATION_LIST_PATH = "/";
 
 /** 읽음 표시 결과다. `callContract` 의 결과와 모양이 같다. */
 export type MarkReadResult =
-  { ok: true; data: NotificationView } | { ok: false; status: number };
+  | { ok: true; data: NotificationView }
+  | { ok: false; status: number };
 
 /** 읽음 표시 결과에서 갈 곳을 정한다. */
 export function openTarget(result: MarkReadResult): string {
