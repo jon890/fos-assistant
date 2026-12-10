@@ -166,6 +166,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 브라우저 중계 서명 비밀 | 서버 비밀값 `server_secret` 의 `browser_gateway`. KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다 |
 | 브라우저 서비스에 보낼 요청의 서명 | 서버 비밀값 `server_secret` 의 `browser_service`. 처음 쓸 때 Control Plane 이 만들어 KEK 로 감싼 채로 둔다. 관리자 화면에서 새로 만들지 않는다. 여기서 컨테이너마다의 열쇠를 계산해 그 컨테이너를 켜기 직전에 사용자 프로필 폴더의 주인만 읽는 파일로 넘기고, 이미지의 시작 스크립트가 읽은 뒤 지운다. 값과 열쇠, 서명은 로그와 응답에 넣지 않는다. KEK 가 없는 설치는 저장하지 않고 프로세스 메모리에만 둔다([브라우저 서비스 설계](features/browser/browser-service/design.md) 의 "열쇠") |
 | 사이트 로그인 아이디와 비밀번호 | `browser_saved_login` 에 주인의 데이터 key 로 감싼 암호문만 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 비밀번호는 어느 웹 응답에도 없고, 주인의 「저장한 로그인」 목록만 아이디를 보인다([ADR-20261201 / saved-login](adr/ADR-20261201-saved-login.md)) |
+| 간편인증 본인 정보(이름, 생년월일, 주민등록번호 뒷자리, 휴대폰 번호 등) | 같은 표의 `SIMPLE_AUTH` 줄에 주인의 데이터 key 로 감싼 암호문 하나로 둔다. 저장한 사이트의 화면에만 넣고, 목록은 이름과 휴대폰 뒤 네 자리, 앱 이름만 보인다. 주민등록번호 뒷자리는 어느 웹 응답에도 없다([서비스 연결 설계](features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장") |
 | 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
 | 단추 연결 서명 비밀 | 서버 비밀값 `server_secret` 의 `connector_oauth_signing`. 처음 쓸 때 Control Plane 이 만든다(같은 「서버 비밀값 줄」) |
 | 사용자가 저장한 사이트 로그인의 아이디와 비밀번호 | 바뀔 예정: 주인의 데이터 key 로 감싼 암호문으로 데이터베이스에 두고, Control Plane 만 풀어 그 사용자의 브라우저에 넣는다. key 를 쓸 수 없으면 저장을 거절한다([로그인 정보 보관과 대화 안 로그인 스펙](features/browser/in-chat-login/spec.md) REQ6, REQ7, 사용자 2026-11-30). 아직 구현하지 않았다 |
