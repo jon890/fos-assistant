@@ -13,15 +13,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** 간편인증 카드가 무엇을 물을지 정한다. 받은 값과 저장값으로 채우지 못한 칸과 앱을 고르고, 값을 받는 카드를 만든다. 값은 응답에 넣지 않는다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class SimpleAuthAsks {
 
     private static final String APP_ID = "a";
-
-
-    private SimpleAuthAsks() {
-    }
 
 
     /** 카드에도 저장에도 값이 없어 다시 물을 칸이다. 저장한 값이 지금 화면의 선택지에 없으면 그 칸도 다시 묻는다. */
