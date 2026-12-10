@@ -1,0 +1,22 @@
+{
+  "name": "guide-screen",
+  "description": "넘겨받은 화면의 얇은 줄에 비서 글, 넘기기 종류, 지금 화면의 사이트 주소를 보인다",
+  "pr_scope": "설계 PR 나눔의 4번(스펙 PR3 의 웹 쪽). 서버 3번이 준 guide, siteName, 화면 사건 site 를 넘기기 카드 화면과 로그인 카드 화면에 그린다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-10",
+  "spec": "docs/features/browser/handoff-screen/spec.md",
+  "design": "docs/features/browser/handoff-screen/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": ["REQ7", "REQ11"],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": ["REQ7", "REQ11"]
+    }
+  ]
+}
