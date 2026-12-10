@@ -371,14 +371,14 @@ test("카드 머리의 그만두기는 일 그만두기 경로를 부르고 카�
   await expect(inline.getByTestId("task-card-state")).toHaveText("그만뒀어요");
   expect(workStops).toEqual([`/api/chat/conversations/${conversationId}/works/88/stop`]);
   // 접힌 카드에는 줄이 없고, 펼치면 줄이 보인다. 끝나지 않은 줄은 그만둠이고 옛 넘기기 카드는 없다(DECISION27).
-  await expect(inline.getByTestId("work-subtask")).toHaveCount(0);
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
   await inline.getByRole("button", { name: "작업 목록 보기" }).click();
   await expect(inline.getByTestId("work-subtask-state")).toHaveText(["끝났어요", "그만뒀어요", "그만뒀어요"]);
   await expect(inline.getByRole("button", { name: "내 브라우저 열기" })).toHaveCount(0);
   await row(inline, "올리브영 조회").getByRole("button", { name: "올리브영 조회" }).click();
   await expect(row(inline, "올리브영 조회").getByTestId("work-subtask-result")).toContainText("올리브영 결제 3건을 찾았어요");
   await inline.getByRole("button", { name: "접기" }).click();
-  await expect(inline.getByTestId("work-subtask")).toHaveCount(0);
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
 });
 
 test("결과를 정리하는 동안 머리 아래 한 줄이 보이고, 끝난 카드는 실패와 못 함을 세며 「결과 보기」 가 결과 답으로 간다", async ({ page }, testInfo) => {
@@ -410,7 +410,7 @@ test("결과를 정리하는 동안 머리 아래 한 줄이 보이고, 끝난 �
   await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
   await expect(inline.getByTestId("work-card-count")).toHaveText("4건 중 1건 실패, 1건 못 함");
   await expect(inline.getByTestId("task-card-progress")).toHaveCount(0);
-  await expect(inline.getByTestId("work-subtask")).toHaveCount(0);
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
   await expect(progressLine(page)).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("warm-work-card-ended.png") });
 
@@ -508,7 +508,7 @@ test("보고가 있는 줄은 아이콘과 결과 한 줄을 보이고, 펼치�
   expect(results).toEqual([]);
 });
 
-test("끝난 카드는 보고가 있으면 접히지 않고, 저장을 기다리는 칸과 다음 할 일 단추가 있는 줄은 펼쳐져 있다", async ({ page }, testInfo) => {
+test("일부 끝남으로 끝난 카드는 펼친 채 끝나 저장을 기다리는 칸과 다음 할 일 단추가 있는 줄이 펼쳐져 있고, 「접기」 로 접는다", async ({ page }, testInfo) => {
   const { conversationId, executionId } = await createConversation(page, `끝난 보고 가계부 ${Date.now()}`);
   let cards: unknown[] = [
     workCard(
@@ -528,7 +528,7 @@ test("끝난 카드는 보고가 있으면 접히지 않고, 저장을 기다리
   const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("task-card-state")).toHaveText("일부 끝남");
   await expect(inline.getByTestId("work-card-count")).toHaveText("3건 가운데 3건 끝남");
-  await expect(inline.getByRole("button", { name: "작업 목록 보기" })).toHaveCount(0);
+  await expect(inline.getByRole("button", { name: "접기" })).toHaveAttribute("aria-expanded", "true");
   await expect(inline.getByTestId("work-subtask")).toHaveCount(3);
   const ledger = row(inline, "가계부에 넣기");
   await expect(ledger.getByTestId("work-report-field-pill")).toHaveText(["반영함", "저장 기다림"]);
@@ -538,6 +538,9 @@ test("끝난 카드는 보고가 있으면 접히지 않고, 저장을 기다리
   // 반영하지 않은 칸이 없는 줄은 접혀 있다.
   await expect(row(inline, "올리브영 조회").getByTestId("work-report")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("work-card-report-ended.png"), fullPage: true });
+  await inline.getByRole("button", { name: "접기" }).click();
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
+  await expect(inline.getByRole("button", { name: "작업 목록 보기" })).toHaveAttribute("aria-expanded", "false");
 
   // 카드 머리로 그만둔 카드는 보고가 있어도 접히고, 펼치면 끝난 줄의 보고가 단추 없이 보인다(DECISION46, DECISION54).
   cards = [
@@ -549,7 +552,7 @@ test("끝난 카드는 보고가 있으면 접히지 않고, 저장을 기다리
   ];
   await page.reload();
   await expect(inline.getByTestId("task-card-state")).toHaveText("그만뒀어요");
-  await expect(inline.getByTestId("work-subtask")).toHaveCount(0);
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
   await inline.getByRole("button", { name: "작업 목록 보기" }).click();
   const stopped = row(inline, "가계부에 넣기");
   await expect(stopped.getByTestId("work-subtask-state")).toHaveText("그만뒀어요");
@@ -584,4 +587,86 @@ test("사람이 브라우저를 쥐어 기다리는 줄은 「브라우저를 �
   await row(card, "쿠팡 조회").getByRole("button", { name: "돌려주기" }).click();
   await expect.poll(() => bodies).toEqual(["{}"]);
   await expect(row(card, "쿠팡 조회").getByRole("button", { name: "돌려줬어요" })).toBeDisabled();
+});
+
+const reported = (state: string) => [
+  line(1, "올리브영 조회", "SUCCEEDED", { report: OLIVE_REPORT }),
+  line(2, "쿠팡 조회", state, state === "SUCCEEDED" ? { report: COUPANG_REPORT } : { progress: { text: "주문 내역을 읽고 있어요", toolName: null } }),
+];
+
+test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히고, 다시 펼치고 접을 수 있으며 고른 모양은 카드를 다시 읽어도 남는다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page, `끝나면 접힘 ${Date.now()}`);
+  let cards: unknown[] = [workCard(executionId, "RUNNING", reported("RUNNING"))];
+  let reads = 0;
+  // 답마다 곧 다시 읽으라고 해 같은 카드가 끝남으로 바뀌는 것을 본다.
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) => {
+    reads += 1;
+    return route.fulfill({ json: { cards, recheckAt: new Date().toISOString() } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("work-subtasks")).toBeVisible();
+  // 진행 중인 카드에는 접는 단추가 없다.
+  await expect(inline.getByRole("button", { name: "접기" })).toHaveCount(0);
+  const top = (await inline.boundingBox())?.y;
+
+  cards = [workCard(executionId, "SUCCEEDED", reported("SUCCEEDED"), { resultExecutionId: executionId })];
+  await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
+  await expect(inline.getByTestId("task-card-name")).toHaveText("이번 달 가계부 정리");
+  await expect(inline.getByTestId("work-card-count")).toHaveText("2건 가운데 2건 끝남");
+  await expect(inline.getByRole("button", { name: "결과 보기" })).toBeVisible();
+  // 카드가 접혀도 카드 머리는 제자리에 있다(rule-69).
+  expect((await inline.boundingBox())?.y).toBe(top);
+  await page.screenshot({ path: testInfo.outputPath("work-card-auto-collapsed.png") });
+
+  await inline.getByRole("button", { name: "작업 목록 보기" }).click();
+  await expect(inline.getByTestId("work-subtasks")).toBeVisible();
+  await expect(row(inline, "쿠팡 조회").getByTestId("work-subtask-state")).toBeVisible();
+  await inline.getByRole("button", { name: "접기" }).click();
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
+
+  // 사람이 펼친 카드는 목록을 다시 읽어도 펼친 채다.
+  await inline.getByRole("button", { name: "작업 목록 보기" }).click();
+  const seen = reads;
+  await expect.poll(() => reads).toBeGreaterThan(seen + 1);
+  await expect(inline.getByTestId("work-subtasks")).toBeVisible();
+  await expect(inline.getByRole("button", { name: "접기" })).toHaveAttribute("aria-expanded", "true");
+
+  // 새로 고침하면 끝난 카드는 접힌 채 시작한다.
+  await page.reload();
+  await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
+});
+
+test("실패로 끝난 카드와 확인 필요 카드는 접지 않고, 움직임 줄이기 설정에서는 접힘이 움직이지 않는다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `실패는 펼침 ${Date.now()}`);
+  let cards: unknown[] = [
+    workCard(executionId, "FAILED", [line(1, "올리브영 조회", "FAILED"), line(2, "쿠팡 조회", "SKIPPED")]),
+  ];
+  await routeTasks(page, conversationId, () => cards);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("task-card-state")).toHaveText("실패했어요");
+  await expect(inline.getByTestId("work-subtask-state")).toHaveText(["실패했어요", "앞 작업이 실패해 하지 않았어요"]);
+  await expect(inline.getByTestId("work-subtasks")).toBeVisible();
+  // 실패한 카드도 사람이 접을 수 있고, 움직임 줄이기 설정이면 높이가 움직이지 않는다.
+  await expect(inline.locator(":scope > .collapsible")).toHaveCSS("transition-property", "none");
+  await inline.getByRole("button", { name: "접기" }).click();
+  await expect(inline.getByTestId("work-subtasks")).toBeHidden();
+
+  cards = [
+    workCard(executionId, "NEEDS_ACTION", [
+      line(1, "올리브영 조회", "SUCCEEDED", { report: OLIVE_REPORT }),
+      line(2, "쿠팡 조회", "NEEDS_ACTION", { report: COUPANG_REPORT }),
+    ]),
+  ];
+  await page.reload();
+  await expect(inline.getByTestId("task-card-state")).toHaveText("확인 필요");
+  await expect(inline.getByTestId("work-subtasks")).toBeVisible();
+  await expect(inline.getByRole("button", { name: "작업 목록 보기" })).toHaveCount(0);
+  await expect(inline.getByRole("button", { name: "접기" })).toHaveCount(0);
 });
