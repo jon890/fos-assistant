@@ -22,7 +22,7 @@ export type ScreenBarContext = {
   focusKeys(): void;
   send(input: ScreenInput): void;
   /**
-   * 지금 화면 주소의 등록 도메인이다(예 naver.com). 서버가 정하지 못했으면 null 이다. 아직 화면 사건을 받지 못했거나 사건에 칸이 없으면
+   * 지금 화면 주소의 등록 도메인이다(예 example.com). 서버가 정하지 못했으면 null 이다. 아직 화면 사건을 받지 못했거나 사건에 칸이 없으면
    * undefined 다. 열 때마다 「주소를 확인할 수 없어요」 가 깜박이지 않게 둘을 나눈다(handoff-screen 설계 「웹의 비서 글(4번)」).
    */
   currentSite: string | null | undefined;
