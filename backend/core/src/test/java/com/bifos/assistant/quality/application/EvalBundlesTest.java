@@ -306,7 +306,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("PR1 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 실행하지 못한 승인 닫기, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
+    @DisplayName("화면 단추 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 실행하지 못한 승인 닫기, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
     void readsScreenActionQuestions() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         EvalQuestion keepThenDone = question(bundles, "follow-up-confirm-card", "confirm-card-done-after-keep");
@@ -326,7 +326,7 @@ class EvalBundlesTest {
             .containsExactly(EvalActionType.APPROVAL_UNEXECUTED, EvalActionType.APPROVAL_CLOSE);
         assertThat(close.turns().getLast().answersPerson()).isFalse();
         assertThat(close.expect().approvalAcknowledged()).isTrue();
-        assertThat(blog.turns().getFirst().actions()).extracting(EvalAction::text).containsExactly("기억하기");
+        assertThat(blog.turns().getFirst().actions()).extracting(EvalAction::pick).containsExactly("recommended");
         assertThat(blog.turns().getLast().newConversation()).isTrue();
     }
 

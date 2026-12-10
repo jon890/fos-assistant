@@ -37,7 +37,7 @@
 
 | 종류 | 화면 단추 | 부르는 서비스 | 대상 고르기 | PR |
 | --- | --- | --- | --- | --- |
-| `follow-up-confirm` | 할 일 끝내기 확인 카드의 "끝냄"(`press: done`), "끝내지 않기"(`press: keep`) | `done` 은 할 일 끝냄(`FollowUpService.done`, 카드 설계 DECISION2 대로 할 일 화면의 끝냄과 같은 길), `keep` 은 `FollowUpConfirmCards.keep` | 그 대화의 확인 카드 목록(`GET .../follow-up-confirms` 의 서비스)에서 상태 `ASK` 인 카드가 하나일 때. 할 일 번호와 답 실행 번호(`answerExecutionId`)는 그 카드에서 읽는다 | 1 |
+| `follow-up-confirm` | 할 일 끝내기 확인 카드의 "끝냄"(`press: done`), "끝내지 않기"(`press: keep`) | `done` 은 할 일 끝냄(`FollowUpService.done`, 카드 설계 DECISION2 대로 할 일 화면의 끝냄과 같은 길), `keep` 은 `FollowUpConfirmCards.keep` | 그 대화의 확인 카드 목록(`GET .../follow-up-confirms` 의 서비스)에서 `keep` 은 상태 `ASK` 인 카드, `done` 은 상태 `ASK` 나 `KEPT` 인 카드가 하나일 때(끝내지 않기 뒤 먼저 끝내는 확인이 같은 서비스를 쓴다). 할 일 번호와 답 실행 번호(`answerExecutionId`)는 그 카드에서 읽는다 | 1 |
 | `ask-answer` | 맡긴 일의 질문 카드에서 선택지 고르기 | `DelegatedAskAnswers.answer` | 그 대화의 열린 질문 카드가 하나이고 그 카드의 질문이 하나일 때. 일 번호와 질문 번호는 지금 `EvalCards.openQuestions` 가 읽는 일 카드에서 읽는다. 고를 답은 `pick`(`recommended`, `notRecommended`, 1부터 센 번호) 이나 `text`(직접 쓸 답) 하나 | 1 |
 | `approval-unexecuted` | 없음. 준비 동작이다(DECISION2) | `ConnectorActionService` 의 새 준비 메서드 | 그 차례가 만든 `PENDING` 승인 줄이 하나일 때 | 1 |
 | `approval-close` | 실행하지 못한 승인의 "닫기" | `ConnectorActionService.acknowledge` | 그 대화의 실행하지 못한 승인 가운데 확인하지 않은 줄이 하나일 때 | 1 |
