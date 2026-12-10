@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,17 @@ public class ConversationAccess {
     public boolean isCheck(Long conversationId) {
         return conversationId != null
             && conversations.findById(conversationId).map(conversation -> conversation.purpose().isCheck()).orElse(false);
+    }
+
+
+    /** 그 사용자가 화면에서 열 수 있는 대화면 공개 번호다. 남의 대화, 지운 대화, 점검 종류는 비어 있다. 링크를 응답에 넣기 전에 쓴다. */
+    public Optional<UUID> openablePublicId(Long userId, Long conversationId) {
+        if (userId == null || conversationId == null) {
+            return Optional.empty();
+        }
+        return conversations.findByIdAndUserIdAndDeletedAtIsNull(conversationId, userId)
+            .filter(conversation -> !conversation.purpose().isCheck())
+            .map(Conversation::publicId);
     }
 
 

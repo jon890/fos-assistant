@@ -148,6 +148,19 @@ export function waitsForGiveBack(
 }
 
 /**
+ * 다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다리는 줄이면 그 작업의 대화를 돌려준다. 그 줄이 아니면 `undefined`, 열 수 없는
+ * 대화면 `null` 이다. 줄에 「돌려주기」 대신 그 대화로 가는 링크를 붙인다(browser-single-screen 스펙 REQ6).
+ */
+export function heldWait(
+  line: Pick<SubtaskLine, "state" | "progress">,
+): string | null | undefined {
+  const wait = line.progress?.browserWait;
+  return line.state === "BROWSER_WAIT" && wait?.reason === "HELD"
+    ? wait.conversationId
+    : undefined;
+}
+
+/**
  * 큰 작업 카드 머리의 셈이다. 끝난 카드에 실패, 못 함, 그만둠인 줄이 섞였으면 「4건 중 1건 실패, 1건 못 함」 이다(spec REQ5). 그 밖은
  * 「3건 가운데 1건 끝남」 이고(spec REQ13), 진행 중에 실패한 줄이 있으면 뒤에 붙인다.
  */

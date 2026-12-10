@@ -282,7 +282,7 @@ export function useConversationHandoffs({
         handoff={handoff}
         conversationId={conversationId}
         changed={watches.changed(id)}
-        onTabs={(tabs) => watches.onTabs(handoff, tabs)}
+        onScreen={(view) => watches.onScreen(handoff, view)}
         onNotYet={() => watches.notYet(handoff)}
         onClose={() => closeScreen(id)}
         onDone={(action) => done(handoff, action)}

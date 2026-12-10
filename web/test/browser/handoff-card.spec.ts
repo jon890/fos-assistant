@@ -7,7 +7,6 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 
 const TAB = "ABCDEF0123456789";
-const OTHER_TAB = "FEDCBA9876543210";
 
 const HANDOFF = {
   handoffId: "0190f5b4-0000-7000-8000-0000000000aa",
@@ -22,7 +21,7 @@ const NEWER = {
   ...HANDOFF,
   handoffId: "0190f5b4-0000-7000-8000-0000000000bb",
   need: "CAPTCHA",
-  tab: OTHER_TAB,
+  tab: "FEDCBA9876543210",
   createdAt: "2026-11-10T00:01:00Z",
 };
 
@@ -69,11 +68,9 @@ function ofType(inputs: Input[], type: string): Input[] {
   return inputs.filter((input) => input.type === type);
 }
 
-function tabs(url: string, tab = TAB) {
-  return [
-    { id: "OTHER", title: "다른 탭", url: "https://example.com", active: true },
-    { id: tab, title: "넘긴 탭", url, active: false },
-  ];
+/** 서버가 알리는 지금 화면이다. 딸린 창(간편 로그인 팝업)이면 `attached` 가 참이다. */
+function view(url: string, attached = false) {
+  return { title: "넘긴 화면", url, attached };
 }
 
 test.afterEach(async ({ page }) => {
@@ -121,7 +118,7 @@ test("카드의 「내 브라우저 열기」 는 그 카드 자리에 원격 �
   await expect(cardPlace(page, DEVICE_TITLE).getByTestId("handoff-screen")).toHaveCount(1);
   await expect(page.getByTestId("handoff-open-window")).toHaveAttribute(
     "href",
-    `/browser?tab=${TAB}`,
+    "/browser",
   );
   await expect(page.getByTestId("handoff-open-window")).toHaveAttribute(
     "target",
@@ -129,12 +126,11 @@ test("카드의 「내 브라우저 열기」 는 그 카드 자리에 원격 �
   );
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
-    ["tabs", tabs("https://nid.example.com/login")],
+    ["screen", view("https://nid.example.com/login")],
   ]);
-  // 첫 탭 목록에서 넘긴 탭으로 한 번 옮긴다.
-  await expect
-    .poll(() => ofType(fake.inputs, "tab").map((input) => input.id))
-    .toEqual([TAB]);
+  // 시작 탭 없이 지금 화면을 연다. 탭을 옮기는 입력을 보내지 않는다.
+  await expect(screen.getByTestId("screen-title")).toHaveText("넘긴 화면");
+  expect(ofType(fake.inputs, "tab")).toEqual([]);
   // 다시 그려져도 화면 연결을 다시 열지 않는다.
   expect(await fake.opens()).toHaveLength(1);
 
@@ -229,7 +225,7 @@ test("휴대폰 폭 전체 화면에서 원격 화면은 머리 줄과 아래 �
   await expect(screen).toBeVisible();
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
-    ["tabs", tabs("https://nid.example.com/login")],
+    ["screen", view("https://nid.example.com/login")],
   ]);
   const image = screen.getByRole("img", { name: "내 브라우저 화면" });
   await expect(image).toBeVisible();
@@ -387,7 +383,7 @@ test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만
   ]);
 });
 
-test("넘긴 탭의 주소가 바뀌면 끝났는지 묻고, 「아직이에요」 뒤에는 다시 바뀔 때만 묻는다", async ({
+test("넘긴 화면의 주소가 바뀌면 끝났는지 묻고, 딸린 창이 뜨거나 닫히는 것으로는 묻지 않으며, 「아직이에요」 뒤에는 다시 바뀔 때만 묻는다", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -400,24 +396,28 @@ test("넘긴 탭의 주소가 바뀌면 끝났는지 묻고, 「아직이에요�
     .click();
   const changed = page.getByTestId("handoff-changed");
 
-  // 화면이 처음 열릴 때의 빈 목록으로는 판정을 끄지 않는다. 첫 탭 목록이 기준이다.
-  await fake.push([["tabs", tabs("https://nid.example.com/login")]]);
-  await fake.push([["tabs", tabs("https://nid.example.com/login#otp")]]);
-  await expect.poll(() => ofType(fake.inputs, "tab").length).toBe(1);
+  // 딸린 창이 아닌 첫 화면의 주소가 기준이다. # 뒤만 바뀐 것은 같은 화면이다.
+  await fake.push([["screen", view("https://nid.example.com/login")]]);
+  await fake.push([["screen", view("https://nid.example.com/login#otp")]]);
+  // 간편 로그인 팝업 같은 딸린 창이 뜨고 닫혀 바탕 화면으로 돌아와도 묻지 않는다(browser-single-screen 스펙 DECISION26).
+  await fake.push([["screen", view("https://sso.example.com/popup", true)]]);
+  await fake.push([["screen", view("https://nid.example.com/login")]]);
+  await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
+  await expect(page.getByTestId("handoff-screen").getByRole("img", { name: "내 브라우저 화면" })).toBeVisible();
   await expect(changed).toHaveCount(0);
 
-  await fake.push([["tabs", tabs("https://nid.example.com/otp")]]);
+  await fake.push([["screen", view("https://nid.example.com/otp")]]);
   await expect(changed).toContainText("화면이 바뀌었어요. 다 마치셨나요?");
   await changed.getByRole("button", { name: "아직이에요" }).click();
   await expect(changed).toHaveCount(0);
 
-  await fake.push([["tabs", tabs("https://nid.example.com/otp")]]);
+  await fake.push([["screen", view("https://nid.example.com/otp")]]);
   await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
   await expect(changed).toHaveCount(0);
 
-  // 넘긴 탭이 닫혀도 묻는다.
-  await fake.push([["tabs", tabs("https://example.com", "GONE")]]);
+  await fake.push([["screen", view("https://shop.example.com/done")]]);
   await expect(changed).toBeVisible();
+  expect(ofType(fake.inputs, "tab")).toEqual([]);
 });
 
 test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번에 하나만 펼치며, 새 답과 다른 넘기기의 판정은 넘어오지 않고, 넘기기가 닫히면 화면도 접힌다", async ({
@@ -443,8 +443,8 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번�
     .getByRole("button", { name: "내 브라우저 열기" })
     .click();
   await expect(cardPlace(page, CAPTCHA_TITLE).getByTestId("handoff-screen")).toBeVisible();
-  await fake.push([["tabs", tabs("https://captcha.example.com", OTHER_TAB)]]);
-  await fake.push([["tabs", tabs("https://shop.example.com", OTHER_TAB)]]);
+  await fake.push([["screen", view("https://captcha.example.com")]]);
+  await fake.push([["screen", view("https://shop.example.com")]]);
   await expect(page.getByTestId("handoff-changed")).toBeVisible();
 
   // 다른 카드에서 열면 앞의 화면은 접히고, 앞 넘기기의 판정은 넘어오지 않는다. 휴대폰은 전체 화면이 대화를 덮으므로 닫고 누른다.
@@ -546,7 +546,7 @@ test("화면의 「새 창으로 열기」 는 그 탭의 내 브라우저를 �
     page.getByTestId("handoff-open-window").click(),
   ]);
   expect(new URL(popup.url()).pathname + new URL(popup.url()).search).toBe(
-    `/browser?tab=${TAB}`,
+    "/browser",
   );
   await popup.close();
   await expect(screen).toHaveCount(0);
@@ -624,8 +624,8 @@ test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치
   await expect(panel).toBeVisible();
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
-    ["tabs", [{ id: TAB, title: "에이전트 탭", url: "https://shop.example.com", active: true, agent: true }]],
-    ["hold", { human: false, approved: false }],
+    ["screen", view("https://shop.example.com")],
+    ["owner", { owner: "AGENT", human: null, work: null, more: 0 }],
   ]);
   await panel.getByRole("button", { name: "직접 할게요" }).click();
   await expect(panel.getByTestId("human-band")).toBeVisible();

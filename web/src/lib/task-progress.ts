@@ -18,8 +18,20 @@ export type TaskProgress = {
   toolName: string | null;
   connector: ConnectorToolName | null;
   /** 브라우저 대기 줄의 기다리는 까닭과 앞에 선 수다(browser-lock 설계 「PR2 화면과 API」). 아니면 없다 */
-  browserWait?: { reason: "HUMAN" | "OTHER"; ahead: number } | null;
+  browserWait?: BrowserWait | null;
 };
+
+/**
+ * 브라우저 대기 줄의 까닭이다. `HELD` 는 다른 작업이 사용자의 확인을 기다리며 브라우저를 붙잡고 있다는 뜻이고, `conversationId` 는
+ * 그 작업의 대화다(browser-single-screen 스펙 REQ6). 열 수 없는 대화면 비어 온다.
+ */
+export type BrowserWait = {
+  reason: "HUMAN" | "OTHER" | "HELD";
+  ahead: number;
+  conversationId: string | null;
+};
+
+const CONVERSATION_ID = /^[0-9a-fA-F-]{36}$/;
 
 /** 카드에 보일 한 줄이다. 중간 안내면 화면이 「비서 안내」 라벨을 붙인다 */
 export type TaskProgressLine = { interim: boolean; text: string };
@@ -67,10 +79,17 @@ export function safeProgress(value: unknown): TaskProgress | null {
   const browserWait =
     wait &&
     typeof wait === "object" &&
-    (wait.reason === "HUMAN" || wait.reason === "OTHER")
+    (wait.reason === "HUMAN" ||
+      wait.reason === "OTHER" ||
+      wait.reason === "HELD")
       ? {
-          reason: wait.reason as "HUMAN" | "OTHER",
+          reason: wait.reason as BrowserWait["reason"],
           ahead: typeof wait.ahead === "number" ? wait.ahead : 0,
+          conversationId:
+            typeof wait.conversationId === "string" &&
+            CONVERSATION_ID.test(wait.conversationId)
+              ? wait.conversationId
+              : null,
         }
       : null;
   return browserWait

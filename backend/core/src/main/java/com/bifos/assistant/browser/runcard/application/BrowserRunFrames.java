@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
@@ -55,7 +56,7 @@ public class BrowserRunFrames {
     }
 
 
-    /** 카드가 보일 탭이다. 그 사용자의 브라우저 탭이 아니면 비어 있다. {@code live} 는 그 브라우저가 켜져 있는가다. */
+    /** 카드가 보일 화면이다. 적힌 것이 없으면 비어 있다. {@code live} 는 그 브라우저가 켜져 있는가다. */
     public Optional<RunCard> card(Long userId, Long rootExecutionId) {
         Optional<RunTab> tab = runTabs.find(rootExecutionId);
         if (tab.isEmpty()) {
@@ -63,15 +64,27 @@ public class BrowserRunFrames {
         }
         Optional<RunningBrowser> running = tabs.running(userId);
         boolean live = running.isPresent() && running.get().browser().id().equals(tab.get().browserId());
-        return Optional.of(new RunCard(tab.get().tabId(), tab.get().site(), live));
+        return Optional.of(new RunCard(tab.get().site(), live, live && changed(running.get(), tab.get())));
     }
 
 
-    /** 그 탭의 보이는 영역을 JPEG 로 찍는다. 항목이 없거나 브라우저가 꺼졌거나 그 탭이 없으면 비어 있다. */
+    /**
+     * 그 실행이 화면을 마지막으로 적은 뒤 화면이 다른 일에 넘어갔거나 브라우저가 다시 켜졌는가(browser-single-screen 설계 DECISION12). 같은 일의 승인한
+     * 실행과 이어 가는 turn 은 넘어간 때를 적지 않으므로 바뀐 것으로 보지 않는다.
+     */
+    private static boolean changed(RunningBrowser running, RunTab tab) {
+        Instant since = running.browser().screenSince();
+        return since != null && since.isAfter(tab.at());
+    }
+
+
+    /** 그 탭의 보이는 영역을 JPEG 로 찍는다. 항목이 없거나 브라우저가 꺼졌거나 그 탭이 없거나 화면이 다른 일에 넘어갔으면 비어 있다. */
     public Optional<byte[]> frame(Long userId, Long rootExecutionId) {
         Optional<RunTab> tab = runTabs.find(rootExecutionId);
         Optional<RunningBrowser> running = tabs.running(userId);
-        if (tab.isEmpty() || running.isEmpty() || !running.get().browser().id().equals(tab.get().browserId())) {
+        // 화면이 다른 일에 넘어간 뒤에는 찍지 않는다. 다른 일의 화면이 앞 답의 카드에 보이지 않게 한다
+        if (tab.isEmpty() || running.isEmpty() || !running.get().browser().id().equals(tab.get().browserId())
+            || changed(running.get(), tab.get())) {
             return Optional.empty();
         }
         String tabId = tab.get().tabId();
