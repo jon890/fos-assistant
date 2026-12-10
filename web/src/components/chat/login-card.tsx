@@ -172,7 +172,6 @@ export function LoginCard({
           <LoginScreen
             key={screenKey}
             conversationId={conversationId}
-            tab={login.screenTab ?? state?.tab ?? handoff.tab}
             error={shown}
             busy={login.sending}
             doneLabel={done.label}
@@ -253,7 +252,6 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
  */
 function LoginScreen({
   conversationId,
-  tab,
   error,
   busy,
   doneLabel,
@@ -264,7 +262,6 @@ function LoginScreen({
   onStop,
 }: {
   conversationId: string;
-  tab: string | null;
   error: string | null | undefined;
   busy: boolean;
   doneLabel: string;
@@ -282,7 +279,6 @@ function LoginScreen({
     >
       <BrowserScreen
         startUrl={null}
-        startTab={tab}
         conversationId={conversationId}
         onOpen={noop}
         onClose={onClose}

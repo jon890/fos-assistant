@@ -653,6 +653,8 @@ components:
       $ref: './platform.yaml#/components/schemas/NotificationReadEvent'
     BrowserScreenFrame:
       $ref: './browser.yaml#/components/schemas/BrowserScreenFrame'
+    BrowserScreenView:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenView'
     BrowserScreenTabs:
       $ref: './browser.yaml#/components/schemas/BrowserScreenTabs'
     BrowserScreenDialog:

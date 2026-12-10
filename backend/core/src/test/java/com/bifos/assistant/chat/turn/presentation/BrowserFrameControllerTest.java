@@ -55,15 +55,15 @@ class BrowserFrameControllerTest {
 
 
     @Test
-    @DisplayName("그 대화의 실행이면 트리 루트의 탭을 주고 그림은 JPEG 의 no-store 응답이다")
+    @DisplayName("그 대화의 실행이면 트리 루트의 카드를 화면이 바뀌었는지와 함께 주고 그림은 JPEG 의 no-store 응답이다")
     void returnsRootCardAndFrame() {
-        when(frames.card(7L, 50L)).thenReturn(Optional.of(new RunCard("T1", "news.example.com", true)));
+        when(frames.card(7L, 50L)).thenReturn(Optional.of(new RunCard("news.example.com", true, true)));
         when(frames.frame(7L, 50L)).thenReturn(Optional.of(new byte[] {1, 2}));
 
         var card = controller.card(CONVERSATION, 51L);
         var frame = controller.frame(CONVERSATION, 51L);
 
-        assertThat(card.getBody()).isEqualTo(new BrowserCardResponse("T1", "news.example.com", true));
+        assertThat(card.getBody()).isEqualTo(new BrowserCardResponse("news.example.com", true, true));
         assertThat(card.getHeaders().getCacheControl()).isEqualTo("no-store");
         assertThat(frame.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(frame.getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_JPEG);
@@ -73,12 +73,12 @@ class BrowserFrameControllerTest {
 
 
     @Test
-    @DisplayName("항목이 없거나 브라우저가 꺼져 있으면 탭이 비고 그림은 204 다")
+    @DisplayName("항목이 없거나 브라우저가 꺼져 있으면 사이트가 비고 바뀜 표시가 거짓이며 그림은 204 다")
     void emptyWithoutEntry() {
         when(frames.card(7L, 50L)).thenReturn(Optional.empty());
         when(frames.frame(7L, 50L)).thenReturn(Optional.empty());
 
-        assertThat(controller.card(CONVERSATION, 51L).getBody()).isEqualTo(new BrowserCardResponse(null, null, false));
+        assertThat(controller.card(CONVERSATION, 51L).getBody()).isEqualTo(new BrowserCardResponse(null, false, false));
         var frame = controller.frame(CONVERSATION, 51L);
         assertThat(frame.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(frame.getHeaders().getCacheControl()).isEqualTo("no-store");

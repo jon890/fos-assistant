@@ -3647,19 +3647,26 @@ components:
         browserWait:
           type: object
           nullable: true
-          description: 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수다. HUMAN 이면 화면이 "돌려주기" 단추를 붙인다. 그 밖에는 null 이다
+          description: 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수다. HUMAN 이면 화면이 "돌려주기" 단추를 붙이고, HELD 면 단추 없이 안내 글과 붙잡은 대화의 링크를 보인다. 그 밖에는 null 이다
           required:
           - reason
           - ahead
+          - conversationId
           properties:
             reason:
               type: string
               enum:
               - HUMAN
               - OTHER
+              - HELD
             ahead:
               type: integer
               format: int32
+            conversationId:
+              type: string
+              format: uuid
+              nullable: true
+              description: HELD 일 때 확인을 기다리며 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이거나 다른 까닭이면 null 이다
     TaskCardView:
       type: object
       required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions]
@@ -5330,16 +5337,16 @@ components:
           type: string
     BrowserCardResponse:
       type: object
-      required: [tabId, site, live]
+      required: [site, live, changed]
       properties:
-        tabId:
-          type: string
-          nullable: true
         site:
           type: string
           nullable: true
         live:
           type: boolean
+        changed:
+          type: boolean
+          description: 그 답이 화면을 마지막으로 쓴 뒤 화면이 다른 일에 넘어갔거나 브라우저가 다시 켜졌는가. true 면 화면이 원격 화면을 열지 않고 "화면이 다른 작업으로 바뀌었어요" 를 보인다
     ContentDraftSummary:
       type: object
       required: [draftId, revision, title, status, expiresAt]
@@ -5677,9 +5684,15 @@ components:
           nullable: true
           enum:
           - browser_human
+          - browser_held
           - browser_other
           - browser_gave_up
-          description: browser_turn_wait 의 끝 tool 사건이 담는 기다리는 까닭이다. browser_human 은 사람이 브라우저를 쥐어 기다림, browser_other 는 다른 작업을 기다림, browser_gave_up 은 너무 오래 기다려 멈춤이다
+          description: browser_turn_wait 의 끝 tool 사건이 담는 기다리는 까닭이다. browser_human 은 사람이 브라우저를 쥐어 기다림, browser_held 는 다른 작업이 확인을 기다리며 화면을 붙잡아 기다림, browser_other 는 다른 작업을 기다림, browser_gave_up 은 너무 오래 기다려 멈춤이다
+        detailConversationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: detailKind 가 browser_held 일 때 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이면 null 이다. 다른 사건은 null 이거나 빠진다
       description: type 값에 따라 쓰는 칸이 다르다. 쓰지 않는 칸은 null 이거나 빠진다.
     ContentDraftInput:
       type: object

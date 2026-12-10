@@ -243,14 +243,15 @@ export function inChatHandoff(need: HandoffNeed): boolean {
   return need === "LOGIN" || need === "CONNECTION";
 }
 
-/** 화면 입력 `tab` 의 `id` 와 같은 모양이다. */
+/** 넘기기 응답의 `tab` 모양이다. 웹은 이 값을 쓰지 않고 모양만 본다. */
 export const HANDOFF_TAB_PATTERN = /^[A-Za-z0-9]{1,128}$/;
 
-/** 「내 브라우저 열기」 가 갈 주소다. 그 탭을 고른 채 화면을 연다. */
-export function handoffBrowserHref(handoff: Handoff): string {
-  return handoff.tab === null
-    ? "/browser"
-    : `/browser?tab=${encodeURIComponent(handoff.tab)}`;
+/**
+ * 「내 브라우저 열기」 가 갈 주소다. 브라우저에는 화면이 하나뿐이라 탭을 고르지 않고 지금 화면을 연다
+ * (`docs/features/browser/browser-single-screen/design.md` 의 「PR2 화면과 API」).
+ */
+export function handoffBrowserHref(): string {
+  return "/browser";
 }
 
 /** 응답 한 줄을 계약대로 읽는다. 모양이 틀린 줄은 버린다. */
@@ -271,12 +272,8 @@ export function safeHandoff(value: unknown): Handoff | null {
     !connectorTitle ||
     !createdAt ||
     !HANDOFF_NEEDS.includes(need as HandoffNeed) ||
-    (tab === null
-      ? row.tab !== null ||
-        (need !== "TAB_CHECK" &&
-          need !== "HUMAN_BROWSER" &&
-          need !== "CONNECTION")
-      : !HANDOFF_TAB_PATTERN.test(tab))
+    // 탭 번호는 비어 와도 받는다. 웹은 그 값으로 화면을 고르지 않는다. 서버는 다음 브라우저 PR 에서 Control Plane 이 만든 넘기기의 칸을 비운다
+    (tab === null ? row.tab !== null : !HANDOFF_TAB_PATTERN.test(tab))
   )
     return null;
   return {
@@ -305,13 +302,14 @@ function won(value: unknown): number | null {
 }
 
 /**
- * 패널이 넘긴 탭의 주소를 보는 상태다. `waiting` 은 첫 탭 목록을 기다리고, `watching` 은 기준 주소와 비교하며, `off` 는
- * 넘긴 탭이 처음부터 없어 묻지 않는다. 동작은 `docs/features/browser/user-browser/design.md` 의 「주소 변화 판정」 이 갖는다.
+ * 패널이 넘긴 화면의 주소를 보는 상태다. `waiting` 은 바탕 화면의 첫 주소를 기다리고, `watching` 은 기준 주소와 비교한다.
+ * 동작은 `docs/features/browser/browser-single-screen/design.md` 의 「원격 화면」 의 넘긴 화면의 끝 묻기가 갖는다.
  */
 export type HandoffWatch =
-  { phase: "waiting" } | { phase: "watching"; base: string } | { phase: "off" };
+  { phase: "waiting" } | { phase: "watching"; base: string };
 
-type TabUrl = { id: string; url: string };
+/** SSE 의 `screen` 사건에서 판정에 쓰는 칸이다. */
+type ScreenUrl = { url: string; attached: boolean };
 
 /** `#` 뒤 조각만 다른 주소는 같은 화면으로 본다. */
 function withoutHash(url: string): string {
@@ -319,37 +317,29 @@ function withoutHash(url: string): string {
   return index === -1 ? url : url.slice(0, index);
 }
 
-/** SSE 의 탭 목록 하나를 받아 다음 상태와, 끝났는지 물어야 하는지를 돌려준다. */
-export function watchHandoffTab(
+/**
+ * SSE 의 `screen` 사건 하나를 받아 다음 상태와, 끝났는지 물어야 하는지를 돌려준다. 딸린 창(간편 로그인 팝업, 본인 인증 창)이 뜨거나
+ * 닫히는 것은 화면이 바뀐 것으로 보지 않는다(browser-single-screen 스펙 DECISION26). 딸린 창이 아닌 화면의 주소만 본다.
+ */
+export function watchHandoffScreen(
   state: HandoffWatch,
-  tab: string | null,
-  tabs: readonly TabUrl[],
+  screen: ScreenUrl,
 ): { state: HandoffWatch; changed: boolean } {
-  const target = tabs.find((candidate) => candidate.id === tab);
-  if (state.phase === "off") return { state, changed: false };
+  if (screen.attached) return { state, changed: false };
   if (state.phase === "waiting") {
-    return target
-      ? {
-          state: { phase: "watching", base: withoutHash(target.url) },
-          changed: false,
-        }
-      : { state: { phase: "off" }, changed: false };
+    return {
+      state: { phase: "watching", base: withoutHash(screen.url) },
+      changed: false,
+    };
   }
-  return {
-    state,
-    changed: !target || withoutHash(target.url) !== state.base,
-  };
+  return { state, changed: withoutHash(screen.url) !== state.base };
 }
 
-/** 「아직이에요」 다. 지금 주소를 새 기준으로 삼고, 넘긴 탭이 이미 없으면 더 묻지 않는다. */
-export function rebaseHandoffWatch(
-  tab: string | null,
-  tabs: readonly TabUrl[],
-): HandoffWatch {
-  const target = tabs.find((candidate) => candidate.id === tab);
-  return target
-    ? { phase: "watching", base: withoutHash(target.url) }
-    : { phase: "off" };
+/** 「아직이에요」 다. 마지막으로 본 딸린 창이 아닌 화면의 주소를 새 기준으로 삼는다. 아직 본 것이 없으면 다음 화면이 기준이다. */
+export function rebaseHandoffWatch(screen: ScreenUrl | null): HandoffWatch {
+  return screen && !screen.attached
+    ? { phase: "watching", base: withoutHash(screen.url) }
+    : { phase: "waiting" };
 }
 
 /**

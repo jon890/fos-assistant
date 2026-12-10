@@ -12,7 +12,7 @@ import {
 import { useScreenPointer } from "@/components/browser/use-screen-pointer";
 import {
   useScreenStream,
-  type ScreenTab,
+  type ScreenView,
 } from "@/components/browser/use-screen-stream";
 import { useScreenFullscreen } from "./use-screen-fullscreen";
 import { ScreenScrollControls } from "./screen-scroll-controls";
@@ -26,29 +26,24 @@ import { asksTakeOver, blocksInput, holdBand } from "@/lib/screen-hold";
 const ENTER_DEDUP_MS = 100;
 
 /**
- * 내 브라우저의 지금 탭을 그리고 누르기, 끌기, 글자를 보낸다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
+ * 내 브라우저의 지금 화면을 그리고 누르기, 끌기, 글자를 보낸다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
  * 입력 내용은 로그에 남기지 않는다.
  */
 export function BrowserScreen({
   startUrl,
-  startTab = null,
-  followAgent = false,
   onOpen,
   onClose,
-  onTabs,
+  onScreen,
   onReopen,
   conversationId = null,
   onGivenBack,
   fill = false,
 }: {
   startUrl: string | null;
-  startTab?: string | null;
-  /** 처음 연 화면을 에이전트가 쥔 탭으로 옮긴다. 「에이전트 화면 보기」 패널이 쓴다. */
-  followAgent?: boolean;
   onOpen: () => void;
   onClose: () => void;
-  /** 받은 탭 목록을 밖에 알린다. 넘기기 카드 자리 화면이 넘긴 탭의 주소를 본다. */
-  onTabs?: (tabs: readonly ScreenTab[]) => void;
+  /** 받은 지금 화면을 밖에 알린다. 넘기기 카드 자리 화면이 넘긴 화면의 주소를 본다. */
+  onScreen?: (screen: ScreenView) => void;
   /** 있으면 「다시 열기」 가 안에서 다시 잇지 않고 이것을 부른다. 넘기기 카드 자리 화면이 화면을 새로 만든다. */
   onReopen?: () => void;
   /** 대화 안 화면이면 그 대화의 공개 번호다. 「직접 할게요」 가 실어 보내 그 대화의 넘기기 알림을 줄인다. */
@@ -67,26 +62,16 @@ export function BrowserScreen({
     useScreenFullscreen();
   const stream = useScreenStream({
     startUrl,
-    startTab,
-    followAgent,
     onOpen,
-    onTabs,
+    onScreen,
     areaRef,
     addressRef,
     setAddress,
   });
-  const { frame, tabs, closed, notice, setNotice, send, reopen, dialog } =
+  const { frame, screen, closed, notice, setNotice, send, reopen, dialog } =
     stream;
   // 사람이 쥐지 않으면 보기 전용이다(browser-lock 스펙 REQ1). 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
-  // 옛 서버라 owner 사건이 없으면 지금 탭을 에이전트가 쥐었을 때만 막는다
-  const band =
-    closed === null
-      ? holdBand(
-          stream.owner,
-          stream.hold,
-          !stream.hold.human && tabs.some((tab) => tab.active && tab.agent),
-        )
-      : null;
+  const band = closed === null ? holdBand(stream.owner, stream.hold) : null;
   const viewOnly = blocksInput(band);
   const inputOff = closed !== null || viewOnly;
   // 보기 전용이면 서버가 시작 주소로 가지 않는다(browser-lock 스펙 DECISION27). 「직접 할게요」 뒤에 그 주소를 연다
@@ -171,7 +156,7 @@ export function BrowserScreen({
           address={address}
           onAddress={setAddress}
           addressRef={addressRef}
-          tabs={tabs}
+          title={screen?.title ?? null}
           disabled={closed !== null}
           viewOnly={viewOnly}
           send={send}

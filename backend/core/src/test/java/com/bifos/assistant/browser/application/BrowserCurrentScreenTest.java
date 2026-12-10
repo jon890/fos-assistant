@@ -36,6 +36,18 @@ class BrowserCurrentScreenTest {
 
 
     @Test
+    @DisplayName("바탕 화면만 있으면 딸린 창이 아니고, 팝업이 뜨면 딸린 창이며, 닫히면 다시 바탕 화면이다")
+    void tellsAttachedWindow() {
+        when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(POPUP, BASE), List.of(BASE));
+        assertThat(screens.snapshot(1L, CDP).attached()).isFalse();
+        var popup = screens.snapshot(1L, CDP);
+        assertThat(popup.current()).isEqualTo(POPUP);
+        assertThat(popup.attached()).isTrue();
+        assertThat(screens.snapshot(1L, CDP).attached()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("죽은 팝업은 닫고 바탕 창이 죽으면 빈 창을 만든 뒤 닫는다")
     void recoversOnlyCrashedPage() {
         when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(POPUP, BASE), List.of(BASE));
@@ -88,6 +100,23 @@ class BrowserCurrentScreenTest {
         assertThat(screens.current(1L, CDP)).isEqualTo(BASE);
         active.set(true);
         assertThat(screens.current(1L, CDP)).isEqualTo(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("중계가 만든 플러그인 창은 지금 화면이어도 딸린 창이 아니고, 그 창이 연 팝업은 딸린 창이다")
+    void pluginWindowIsNotAttached() {
+        when(connector.openers(CDP)).thenReturn(Map.of("child", "popup"));
+        when(targets.list(CDP)).thenReturn(List.of(BASE), List.of(POPUP, BASE), List.of(CHILD, POPUP, BASE));
+        screens.current(1L, CDP);
+        screens.pluginWindow(1L, POPUP.id(), () -> true);
+
+        var plugin = screens.snapshot(1L, CDP);
+        assertThat(plugin.current()).isEqualTo(POPUP);
+        assertThat(plugin.attached()).isFalse();
+        var opened = screens.snapshot(1L, CDP);
+        assertThat(opened.current()).isEqualTo(CHILD);
+        assertThat(opened.attached()).isTrue();
     }
 
 

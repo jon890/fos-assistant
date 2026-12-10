@@ -100,7 +100,7 @@ async function routeCard(
     `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
     (route) =>
       route.fulfill({
-        json: { tabId: TAB, site: "news.example.com", live: true },
+        json: { site: "news.example.com", live: true, changed: false },
       }),
   );
   await page.route(
@@ -425,4 +425,65 @@ test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 
   ]);
   // 카드 안쪽 여백(양쪽 12px)과 테두리만 빼고 폭을 꽉 채운다.
   expect(cardBox!.width - frameBox!.width).toBeLessThanOrEqual(28);
+});
+
+test("그 답이 본 화면이 다른 작업으로 바뀌면 카드는 그림 대신 「화면이 다른 작업으로 바뀌었어요」 를 보이고 눌러도 원격 화면을 열지 않는다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 읽어 줘",
+  );
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId);
+  let changed = false;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
+    (route) =>
+      route.fulfill({
+        json: { site: "news.example.com", live: !changed, changed },
+      }),
+  );
+  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            actionId: "0190f5b4-0000-7000-8000-0000000000ae",
+            connectorId: "browser",
+            toolName: "browser_page_act",
+            title: "화면 조작",
+            risk: "WRITE",
+            status: "EXECUTING",
+            argsJson: "{}",
+            resultText: null,
+            errorCode: null,
+            createdAt: "2026-12-07T00:00:00Z",
+            expiresAt: "2026-12-08T00:00:00Z",
+            grantAllowed: false,
+            hiddenArgs: false,
+            rootExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("browser-card");
+  const frame = card.getByTestId("browser-card-frame");
+  await expect(card.getByTestId("browser-card-image")).toBeVisible();
+  await expect(frame).toBeEnabled();
+  await expect(card.getByTestId("browser-card-changed")).toHaveCount(0);
+
+  // 카드는 2초마다 상태를 다시 읽는다. 다음 읽기부터 화면이 바뀌었다고 답한다.
+  changed = true;
+  await expect(card.getByTestId("browser-card-changed")).toHaveText(
+    "화면이 다른 작업으로 바뀌었어요",
+    { timeout: 10_000 },
+  );
+  await expect(card.getByTestId("browser-card-image")).toHaveCount(0);
+  await expect(frame).toBeDisabled();
+  await expect(card.getByTestId("browser-card-screen")).toHaveCount(0);
 });
