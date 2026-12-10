@@ -100,7 +100,7 @@ public class BrowserToolAccess {
         body.put("status", status.name().toLowerCase(Locale.ROOT));
         body.put("message", OFF_REASONS.get(status));
         if (status == AgentControlStatus.USER_OFF) {
-            body.put("link", "/browser");
+            body.put("link", "/connections#browser");
             post(caller, Reason.USER_OFF);
         } else if (status == AgentControlStatus.ADMIN_OFF) {
             post(caller, Reason.ADMIN_OFF);

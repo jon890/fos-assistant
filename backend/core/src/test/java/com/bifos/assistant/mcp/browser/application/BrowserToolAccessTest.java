@@ -1,0 +1,56 @@
+package com.bifos.assistant.mcp.browser.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
+import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
+import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 브라우저를 쓰지 못할 때 비서 도구가 받는 거절 결과다(docs/features/browser/handoff-screen/design.md 의 「"외부 서비스 연결" 화면의 브라우저 칸(2번)」). */
+class BrowserToolAccessTest {
+
+    private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
+    private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
+    private final BrowserToolAccess access = new BrowserToolAccess(
+        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, mock(BrowserTurnRequests.class));
+
+    private McpCaller caller() {
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(31L);
+        when(origin.conversationId()).thenReturn(40L);
+        return new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));
+    }
+
+
+    @Test
+    @DisplayName("사용자가 꺼 둔 거절은 링크로 외부 서비스 연결 화면의 브라우저 칸을 주고 대화에 알림 줄을 한 번 남긴다")
+    void userOffLinksToBrowserSection() {
+        Map<String, Object> body = access.refusal(caller(), AgentControlStatus.USER_OFF);
+
+        assertThat(body).containsEntry("status", "user_off").containsEntry("link", "/connections#browser");
+        verify(notices).post(31L, 40L, Reason.USER_OFF);
+    }
+
+
+    @Test
+    @DisplayName("관리자가 꺼 둔 거절은 사용자가 고칠 곳이 없어 링크를 주지 않는다")
+    void adminOffHasNoLink() {
+        Map<String, Object> body = access.refusal(caller(), AgentControlStatus.ADMIN_OFF);
+
+        assertThat(body).containsEntry("status", "admin_off").doesNotContainKey("link");
+        verify(notices).post(31L, 40L, Reason.ADMIN_OFF);
+    }
+}
