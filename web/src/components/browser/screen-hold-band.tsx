@@ -133,7 +133,7 @@ const TEST_ID: Record<HoldBand["kind"], string> = {
   idle: "idle-band",
 };
 
-const TEXT: Record<HoldBand["kind"], string> = {
+export const BAND_TEXT: Record<HoldBand["kind"], string> = {
   agent: "에이전트가 쓰는 중이에요",
   approved: "승인한 작업을 마무리하는 중이에요",
   taken: "직접 하는 중이에요",
@@ -194,7 +194,7 @@ export function ScreenHoldBand({
       className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm"
     >
       <span className="min-w-0 flex-1 break-words">
-        {TEXT[band.kind]}
+        {BAND_TEXT[band.kind]}
         {label ? ": " : "."}
         {label && band.conversationId ? (
           <Link
