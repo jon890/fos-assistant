@@ -405,6 +405,12 @@ test.each([
   ],
   ["결제 권한을 쓰기 전 주문뿐이면", [item({ date: HANDED_OFF - 1 })], {}],
   ["결제 내역이 비었으면", [], {}],
+  [
+    "취소된 주문이면",
+    [item({ status: { name: "CANCELED", text: "취소", color: "gray" } })],
+    {},
+  ],
+  ["상태를 읽지 못하면", [item({ status: null })], {}],
 ])("인증 뒤 확인은 %s 결과 모름이다", async (_name, items, extra) => {
   const { deps } = history(nextData(items));
   expect(await confirmPaidOrder(ENV, paidQuery(extra), deps)).toEqual({
