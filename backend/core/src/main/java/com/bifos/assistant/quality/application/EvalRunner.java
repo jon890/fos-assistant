@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.application;
 
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.quality.screenaction.application.EvalActions;
+import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalView;
@@ -12,30 +13,28 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.model.domain.type.ModelTier;
-import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
-import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
-import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
 import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.ActionTiming;
+import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.IOException;
@@ -71,6 +70,8 @@ class EvalRunner {
     static final String BUSY = "BUSY";
     static final String TIMED_OUT = "TIMED_OUT";
     static final String CARD_FAILED = "CARD_FAILED";
+    /** 차례 동작의 대상을 하나로 정하지 못했거나 서버가 동작을 거절했다. 판정까지 가지 못한 실패다(docs/features/admin/eval-screen-actions/design.md). */
+    static final String ACTION_FAILED = "ACTION_FAILED";
     static final String RULES = "RULES";
     /** 평가가 도중에 멈춰 보내지 못한 문항이다. */
     static final String NOT_RUN = "NOT_RUN";
@@ -88,21 +89,20 @@ class EvalRunner {
     private final EvalCleaner cleaner;
     private final DeployCheckCleaner conversations;
     private final DeployCheckObserver observer;
-    private final EvalLinkOpener linkOpener;
     private final TurnDriver driver;
     private final EvaluationUserService evaluationUsers;
     private final AppUserRepository users;
     private final ChatService chat;
     private final AttachmentService attachments;
-    private final TaskService tasks;
     private final ConnectorActionRepository connectorActions;
     private final EvalCards cards;
+    private final EvalObservations observations;
+    private final EvalActions actions;
     private final EvalSlots slotValues;
     private final ControlPlaneConnection connection;
     private final BackgroundTasks background;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
-    private final ServiceTimeProperties serviceTime;
     private final EvaluationModelPins pins;
     private final EvalUsageReader usageReader;
     private final EvalPrimaryName primaryName;
@@ -230,14 +230,21 @@ class EvalRunner {
             } else if (attempt.outcome == TurnOutcome.BUSY || attempt.outcome == TurnOutcome.REJECTED) {
                 status = EvalItemStatus.FAILED;
                 reason = attempt.outcome == TurnOutcome.BUSY ? BUSY : RUN_FAILED;
+            } else if (attempt.actionFailure != null) {
+                status = EvalItemStatus.FAILED;
+                reason = ACTION_FAILED;
+                failures = List.of(attempt.actionFailure);
             } else if (attempt.approvalFailed || attempt.questionFailure != null) {
                 status = EvalItemStatus.FAILED;
                 reason = attempt.approvalFailed ? CARD_FAILED : RULES;
                 failures = attempt.approvalFailed ? List.of() : List.of(attempt.questionFailure);
             } else {
-                EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom, attempt.lastTurnFrom);
+                EvalObservation observation = observations.observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom, attempt.lastTurnFrom);
+                if (question.expect().expectsActionResult()) {
+                    observation = observation.withActions(actions.observe(evaluation, opened.current(), opened.currentPublicId(), attempt.trail));
+                }
                 if (bundle.pass().answerQuality()) {
-                    answerScore = scoreAnswer(question, observation, startedAt);
+                    answerScore = observations.scoreAnswer(question, observation, startedAt);
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
                     boolean passed = answerScore != null && failures.isEmpty();
                     status = passed ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
@@ -283,13 +290,17 @@ class EvalRunner {
                 answerScore = null;
             }
             cleaned = true;
-            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer());
+            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
                 boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, stopWork);
                 cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
             }
             cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
+            List<MadeThing> made = runs.madeOf(runId, bundleId, question.id());
+            if (!made.isEmpty()) {
+                cleaned &= cleaner.cleanMade(evaluation, made);
+            }
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
@@ -341,7 +352,10 @@ class EvalRunner {
     }
 
 
-    /** 차례를 보내고 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
+    /**
+     * 차례를 보내고 승인 카드와 차례 동작을 처리한다. 시간 초과나 거절, 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다.
+     * 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message).
+     */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline) {
         Attempt attempt = new Attempt();
         Set<UUID> seen = new HashSet<>();
@@ -360,6 +374,12 @@ class EvalRunner {
                 opened.open();
             }
             Long conversationId = opened.current();
+            boolean allowQuestion = turn.delegatedAsk() != null || turn.answersPerson();
+            // 실행하지 못한 승인을 준비하는 차례는 승인 카드가 열린 채 끝난다
+            boolean allowApproval = turn.has(EvalActionType.APPROVAL_UNEXECUTED);
+            if (!act(evaluation, opened, turn, ActionTiming.BEFORE, index, deadline, attempt, allowQuestion, allowApproval)) {
+                return attempt;
+            }
             attempt.lastTurnFrom = observer.roots(conversationId).size();
             List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
             Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
@@ -370,11 +390,11 @@ class EvalRunner {
             attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
                 : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
             EvalAsk questionAction = turn.delegatedAsk();
-            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, questionAction != null, turn.afterAnswer(), false)) {
+            if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), allowApproval)) {
                 return attempt;
             }
             while (observer.hasUnstartedPlan(conversationId) && cards.pressNextPlan(evaluation, conversationId, turn.plan(), seenPlans)) {
-                if (!settle(evaluation, conversationId, deadline, attempt, questionAction != null, turn.afterAnswer(), true)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), true)) {
                     return attempt;
                 }
             }
@@ -384,6 +404,7 @@ class EvalRunner {
             if (attempt.questionFailure != null) {
                 return attempt;
             }
+            attempt.trail.beforeTurn(seen);
             EvalApprovalPress approval = cards.pressApprovals(evaluation, conversationId, turn.card(), seen);
             if (approval.failed()) {
                 attempt.approvalFailed = true;
@@ -407,8 +428,32 @@ class EvalRunner {
                     return attempt;
                 }
             }
+            if (!act(evaluation, opened, turn, ActionTiming.AFTER, index, deadline, attempt, allowQuestion, allowApproval)) {
+                return attempt;
+            }
         }
         return attempt;
+    }
+
+
+    /** 그 때의 차례 동작을 적은 순서로 하고, 승인 카드를 누른 뒤처럼 동작마다 새 루트 실행과 끝남 조건을 기다린다. 하지 못하면 까닭을 적고 거짓이다. */
+    private boolean act(CurrentUser evaluation, QuestionConversations opened, EvalTurn turn, ActionTiming timing, int index, Instant deadline,
+        Attempt attempt, boolean allowQuestion, boolean allowApproval) {
+        Long conversationId = opened.current();
+        for (EvalAction action : turn.actions(timing)) {
+            int rootsBefore = observer.roots(conversationId).size();
+            String failure = actions.run(evaluation, conversationId, opened.currentPublicId(), action, attempt.trail);
+            if (failure != null) {
+                attempt.actionFailure = (index + 1) + "번째 차례 " + (timing == ActionTiming.BEFORE ? "앞" : "뒤") + " 동작 " + action.type().key() + ": " + failure;
+                return false;
+            }
+            Instant graceEnd = clock.instant().plus(CARD_FOLLOW_UP_GRACE);
+            driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > rootsBefore);
+            if (!settle(evaluation, conversationId, deadline, attempt, allowQuestion, false, allowApproval)) {
+                return false;
+            }
+        }
+        return true;
     }
 
 
@@ -422,55 +467,6 @@ class EvalRunner {
             driver.stopConversation(evaluation, conversationId);
         }
         return settled;
-    }
-
-
-    /**
-     * 답변 품질 기준으로 문항을 판정한다. 출처 절의 링크를 열어 본다. 답이 없으면 null 이다. 옛 평가처럼 판정까지 가지 못한 문항이다.
-     */
-    private AnswerScore scoreAnswer(EvalQuestion question, EvalObservation observation, Instant startedAt) {
-        if (observation.answers().isEmpty()) {
-            return null;
-        }
-        Map<String, LinkState> links = linkOpener.open(AnswerQualityJudge.sourceLinks(observation.answers()));
-        return AnswerQualityJudge.score(AnswerQualityJudge.checkOf(question), observation.answers(), startedAt, links, observation.tools(), serviceTime.zone());
-    }
-
-
-    /**
-     * 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, 도구는 문항의 모든 루트 트리에서 끝난 것이다. 끝나지 않은 도구 사건은 빼고 위임 자식
-     * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다. 도구는 {@code toolsFrom} 번째(0부터) 루트부터 보고, 마지막 차례 기대의 도구는 {@code lastTurnFrom} 번째(차례마다 덮어써 마지막 차례가 연 첫 루트)부터 따로 모은다.
-     */
-    EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard, int toolsFrom, int lastTurnFrom) {
-        CheckObservation observation = observer.observe(evaluation, conversationId, false);
-        String answer = "";
-        List<String> answers = new ArrayList<>();
-        List<ToolObservation> tools = new ArrayList<>();
-        List<String> knowledgeRefs = new ArrayList<>();
-        List<String> guideVerdicts = new ArrayList<>();
-        for (int index = 0; index < observation.turns().size(); index++) {
-            TurnObservation turn = observation.turns().get(index);
-            if (turn.answer() != null && !turn.answer().isBlank()) {
-                answer = turn.answer();
-                answers.add(turn.answer());
-            }
-            tools.addAll(index >= toolsFrom ? turn.tools() : List.of());
-            knowledgeRefs.addAll(turn.knowledgeRefs());
-            guideVerdicts.addAll(turn.guideVerdicts());
-        }
-        List<String> toolNames = tools.stream().map(ToolObservation::toolName).toList();
-        List<ToolObservation> lastTurnTools = observation.turns().stream().skip(lastTurnFrom).flatMap(turn -> turn.tools().stream()).toList();
-        List<String> instructions = new ArrayList<>();
-        for (String taskId : EvalJudge.linkedTaskIds(answer)) {
-            try {
-                instructions.add(tasks.get(evaluation, UUID.fromString(taskId)).task().instruction());
-            } catch (ApiException | IllegalArgumentException ex) {
-                // 링크가 가리키는 작업이 없거나 남의 것이거나, 링크의 번호가 UUID 가 아니다. 지시문 없이 판정한다. 그 밖의 실패는 문항 실패로 올린다.
-            }
-        }
-        String cardStatus = lastCard == null ? null : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
-        return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts,
-            cards.planCard(evaluation, conversationId), lastTurnTools, cards.shownQuestions(evaluation, conversationId)).withHandoffGuide(cards.handoffGuide(evaluation, conversationId));
     }
 
 
@@ -493,6 +489,9 @@ class EvalRunner {
         private boolean approvalFailed;
         private boolean skipped;
         private String questionFailure;
+        /** 하지 못한 차례 동작과 그 까닭이다. */
+        private String actionFailure;
+        private final EvalActionTrail trail = new EvalActionTrail();
         private UUID lastCard;
         private int toolsFrom;
         private int lastTurnFrom;

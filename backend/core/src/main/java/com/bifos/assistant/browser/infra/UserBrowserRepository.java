@@ -16,8 +16,30 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     Optional<UserBrowser> findByUserId(Long userId);
 
 
-    /** 동시 수를 셀 때 {@code STARTING} 과 {@code RUNNING} 을 넘긴다. */
-    long countByStatusIn(Collection<UserBrowserStatus> statuses);
+    /**
+     * 주인이 평가 전용 사용자인 줄 가운데 돌고 있는 수다. 그룹과 상관없이 모두 센다. {@code counted} 는 {@code STARTING} 과 {@code RUNNING}, {@code failed} 는
+     * 컨테이너가 남았을 때만 세는 {@code FAILED} 다.
+     */
+    @Query("""
+            select count(b) from UserBrowser b
+             where (b.status in :counted or (b.status = :failed and b.containerId is not null))
+               and exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
+            """)
+    long countRunningOfEvaluation(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
+
+
+    /** 평가 몫이 아닌 줄 가운데 돌고 있는 수다. 주인 행이 없는 줄도 센다. 인자는 {@link #countRunningOfEvaluation} 과 같다. */
+    @Query("""
+            select count(b) from UserBrowser b
+             where (b.status in :counted or (b.status = :failed and b.containerId is not null))
+               and not exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
+            """)
+    long countRunningOfFamily(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
+
+
+    /** 그 사용자가 평가 전용 사용자인가. 켜기의 몫을 고를 때 읽는다. */
+    @Query("select count(u) > 0 from AppUser u where u.id = :userId and u.evaluation = true")
+    boolean ownerIsEvaluation(@Param("userId") Long userId);
 
 
     /** 자동 중지 후보다. {@code RUNNING} 과 유휴 기준 시각을 넘긴다. */
@@ -25,10 +47,6 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
 
 
     List<UserBrowser> findByStatusIn(Collection<UserBrowserStatus> statuses);
-
-
-    /** 끄다 실패해 컨테이너가 남았을 수 있는 줄을 센다. 그 컨테이너도 동시 수에 든다. */
-    long countByStatusAndContainerIdIsNotNull(UserBrowserStatus status);
 
 
     /** 끄다 실패해 컨테이너가 남았을 수 있는 줄이다. 점검이 다시 끈다. */

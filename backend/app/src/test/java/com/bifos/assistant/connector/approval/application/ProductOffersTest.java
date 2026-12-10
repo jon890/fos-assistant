@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.domain.UserBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -124,6 +127,8 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     ConnectorPaymentContexts paymentContexts;
     @Autowired
     PurchaseOrderScreens screens;
+    @Autowired
+    UserBrowserRepository browsers;
     JsonNode checkout;
     ObjectNode offer;
     /** 카드 도구 대역이 돌려줄 값이다. */
@@ -167,6 +172,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     void forgetOffers() {
         if (user != null) {
             jdbc.update("delete from product_offer where user_id = ?", user.id());
+            jdbc.update("delete from user_browser where user_id = ?", user.id());
         }
         resetCache();
     }
@@ -994,6 +1000,69 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> offers.decidePurchase(other, ready.offerId(), approve(ready.purchaseApproval())))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND));
         assertThat(onlyCard().actionId()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("평가 전용 사용자가 판매처를 고르면 EVALUATION_SPEND_FORBIDDEN 이고 카드는 열린 채 사용자 메시지와 주문서 준비가 없다")
+    void evaluationUserCannotChooseSeller() throws InterruptedException {
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+        int before = messages.findByConversationIdOrderByIdAsc(conversationId()).size();
+        markEvaluation();
+
+        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.EVALUATION_SPEND_FORBIDDEN);
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(onlyCard().status()).isEqualTo("OPEN");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).hasSize(before);
+        assertThat(prepareCalls.get()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("평가 전용 사용자의 최종 결제 승인은 EVALUATION_SPEND_FORBIDDEN 이고 결제가 돌지 않으며, 「직접 결제할게요」 는 그대로 받는다")
+    void evaluationUserCannotApproveFinalPurchaseButCanHandOver() throws Exception {
+        var ready = prepareFinalPurchase();
+        markEvaluation();
+
+        assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.EVALUATION_SPEND_FORBIDDEN);
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(onlyCard().actionId()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var decided = offers.decidePurchase(user, ready.offerId(),
+            new PurchaseApprovalDecision(ready.purchaseApproval().revision(), PurchaseApprovalDecision.Decision.MANUAL, null, null));
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(actions.findByPublicId(decided.actionId()).orElseThrow().errorCode()).isEqualTo("purchase_manual");
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("사람이 브라우저를 쥔 채 평가 전용 사용자가 보낸 최종 결제 승인도 EVALUATION_SPEND_FORBIDDEN 이고, 그만두기는 그대로 받는다")
+    void evaluationUserApprovalIsRefusedWhileHumanHoldsBrowser() throws Exception {
+        var ready = prepareFinalPurchase();
+        tx().executeWithoutResult(status -> {
+            var browser = UserBrowser.create(user.id(), "eval-spend-" + user.id(), now);
+            browser.beginStart(now);
+            browser.markRunning("eval-spend-container", now);
+            browsers.saveAndFlush(browser);
+        });
+        tx().executeWithoutResult(status -> assertThat(browsers.holdByHuman(user.id(), UserBrowserStatus.RUNNING, now)).isEqualTo(1));
+        markEvaluation();
+
+        assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.EVALUATION_SPEND_FORBIDDEN);
+        background.awaitIdle(Duration.ofSeconds(10));
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var stopped = offers.decidePurchase(user, ready.offerId(),
+            new PurchaseApprovalDecision(ready.purchaseApproval().revision(), PurchaseApprovalDecision.Decision.STOP, null, null));
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(actions.findByPublicId(stopped.actionId()).orElseThrow().status()).isNotEqualTo(ActionStatus.EXECUTING);
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
     }
 

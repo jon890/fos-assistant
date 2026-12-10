@@ -336,7 +336,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 #### 평가 전용 사용자 컬럼
 
 `evaluation` 은 BOOLEAN NOT NULL DEFAULT FALSE 다. 참이면 배포 뒤 확인과 품질 평가가 쓰는 평가 전용 사용자다. 그룹마다 많아야 하나다.
-이 사용자는 로그인하지 않고 일반 화면과 집계에서 빠진다. 뜻과 숨기는 곳은 [`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md) 의 「평가 전용 사용자」 가 갖는다.
+이 사용자는 구글 로그인만 하지 않고(운영 쪽이 만든 일반 토큰과 웹 세션으로는 들어온다) 일반 화면과 집계에서 빠진다. 뜻과 숨기는 곳은 [`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md) 의 "평가 전용 사용자" 가 갖는다.
 `AppUser` 엔티티는 이 컬럼을 넣기와 고치기에서 빼고 `AppUserRepository.markEvaluation` 의 전용 `UPDATE` 로만 켠다. 끄는 길은 두지 않는다.
 
 #### 푸시 기기와 설정 컬럼

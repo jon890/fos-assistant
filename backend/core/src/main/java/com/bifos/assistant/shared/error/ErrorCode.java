@@ -316,6 +316,8 @@ public enum ErrorCode {
     PRODUCT_OFFER_INVALID_CHOICE(HttpStatus.BAD_REQUEST),
     /** 고른 판매처의 주문서 승인 카드를 열지 못했다. 카드는 다시 고를 수 있게 열려 있다. */
     PRODUCT_OFFER_PREPARE_FAILED(HttpStatus.CONFLICT),
+    /** 평가 전용 사용자가 구매나 금융 승인을 보냈다. 평가 사용자 뒤에는 사람이 없어 결제와 금융 실행은 사람만 승인한다. 카드는 그대로다. */
+    EVALUATION_SPEND_FORBIDDEN(HttpStatus.FORBIDDEN),
     /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 그 사용자의 브라우저를 켜지 못했다. 줄은 기다림 그대로라 다시 승인할 수 있다. */
     CONNECTOR_BROWSER_UNAVAILABLE(HttpStatus.CONFLICT),
     /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 사람이 그 브라우저를 쥐고 있다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인할 수 있다. */

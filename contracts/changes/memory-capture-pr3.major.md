@@ -1,1 +1,0 @@
-기억 정비 후보 경로(GET /api/v1/memory/maintenance-candidates, PUT /api/v1/memory/maintenance-candidates/{id}/review)와 기억의 자동 보관 허락 칸(MemoryView.archivable, UpdateMemoryRequest.archivable)을 지웠다. 정비 규칙에 걸린 개인 기억은 정비 작업이 바로 보관한다.

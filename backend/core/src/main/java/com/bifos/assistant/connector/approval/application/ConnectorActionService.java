@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -58,12 +59,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 승인 줄의 승인과 거절, 승인한 호출의 실행, 상시 허락, 만료를 맡는다(ADR-050).
  *
- * <p>계약은 {@code docs/features/connectors/connector-policy/flow.md} 의 「플러그인 승인」 이 갖는다. 줄의 주인만 다룬다. 남의 줄은 관리자에게도 없는 줄과 같은
- * 응답이다. 인자 원문과 실행 결과는 로그에 싣지 않는다.
+ * <p>계약은 {@code docs/features/connectors/connector-policy/flow.md} 의 「플러그인 승인」 이 갖는다. 줄의 주인만 다룬다. 남의 줄은 관리자에게도 없는 줄과 같은 응답이다. 인자 원문과 실행 결과는 로그에 싣지 않는다.
  *
- * <p>한 번만 실행하는 것은 두 가지로 지킨다. {@code PENDING} 에서 {@code EXECUTING} 으로 가는 전이를 행 잠금 아래에서
- * 하고, 그 전이를 커밋한 뒤에만 실행을 보낸다. 실행을 보낸 뒤 서버가 죽어도 그 줄은 {@code PENDING} 으로 돌아가지
- * 않는다. 사건은 줄을 커밋한 뒤에 낸다.
+ * <p>한 번만 실행하는 것은 두 가지로 지킨다. {@code PENDING} 에서 {@code EXECUTING} 으로 가는 전이를 행 잠금 아래에서 하고, 그 전이를 커밋한 뒤에만 실행을 보낸다. 실행을 보낸 뒤 서버가 죽어도 그 줄은 {@code PENDING} 으로 돌아가지 않는다. 사건은 줄을 커밋한 뒤에 낸다.
  */
 @Service
 public class ConnectorActionService {
@@ -82,10 +80,10 @@ public class ConnectorActionService {
     private final ConnectorActionSignals signals;
     private final ConnectorApprovalBrowser approvalBrowser;
     private final OfferApprovals offerApprovals;
+    private final EvaluationSpendGuard spendGuard;
 
 
-    // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 여기서 만들고,
-    // Clock 은 빈으로 받는다. 검사가 시계를 고정해도 이 서비스가 같은 시계를 본다.
+    // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 여기서 만들고, Clock 은 빈으로 받는다. 검사가 시계를 고정해도 이 서비스가 같은 시계를 본다.
     @Autowired
     public ConnectorActionService(
         ConnectorActionRepository actions,
@@ -120,6 +118,7 @@ public class ConnectorActionService {
         this.approvalBrowser = approvalBrowser;
         this.financialApproval = financialApproval;
         this.controlPlane = controlPlane;
+        this.spendGuard = new EvaluationSpendGuard(users);
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         this.details = new ConnectorActionDetails(actions, catalog, clock, connections, browserWake);
         this.signals = new ConnectorActionSignals(events, notifications, conversations);
@@ -275,11 +274,10 @@ public class ConnectorActionService {
 
 
     /**
-     * 승인 요청을 받아 기존 카드를 실행한다. 실행 규칙은
-     * {@link #approve(CurrentUser, UUID, GrantPeriod)} 와 같다.
+     * 승인 요청을 받아 기존 카드를 실행한다. 실행 규칙은 {@link #approve(CurrentUser, UUID, GrantPeriod)} 와 같다.
      *
      * <p>저장 위험도가 {@code FINANCIAL} 이나 {@code PURCHASE} 인 줄은 금융 승인으로 보낸다(ADR-20261013 / financial-order-opening). 남의 줄은 입력을 보기 전에
-     * 없는 줄과 같은 응답이다. 입력 오류를 먼저 내면 그 줄이 있다는 단서가 된다. 금융 줄은 상시 허락도 대화 허락도 받지 않는다.
+     * 없는 줄과 같은 응답이다. 입력 오류를 먼저 내면 그 줄이 있다는 단서가 된다. 금융 줄은 상시 허락도 대화 허락도 받지 않는다. 평가 전용 사용자의 금융 줄은 브라우저를 켜기 전에 거절한다(evaluation-user-access 설계).
      *
      * @param conversationGrant 옛 클라이언트의 대화 허락 요청이다. 참이면 거절한다
      */
@@ -295,8 +293,10 @@ public class ConnectorActionService {
             }
             return controlPlane.approve(user, actionId);
         }
-        // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다. 차례가 아니면 줄 그대로 기다림을 알린다
-        // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
+        if (stored.isPresent() && ConnectorFinancialIntake.owns(stored.get()) && user.id().equals(stored.get().userId())) {
+            spendGuard.requireHuman(user.id());
+        }
+        // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다. 차례가 아니면 줄 그대로 기다림을 알린다 (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
         if (approvalBrowser.require(user, actionId) && grant == null && !conversationGrant) {
             return approvalBrowser.approveInTurn(user, actionId, () -> approveNow(user, actionId, stored, null, false));
         }
@@ -329,6 +329,12 @@ public class ConnectorActionService {
     /** 결과를 모르는 줄을 주인이 확인했다고 적는다. 상태와 안전 규칙은 바꾸지 않고 기다림 셈에서만 빠진다. */
     public ConnectorActionView acknowledge(CurrentUser user, UUID actionId) {
         return approval.acknowledge(user, actionId);
+    }
+
+
+    /** 평가 준비 동작으로 기다리는 승인 줄을 실행하지 못한 승인으로 닫는다. 평가 실행기만 부른다. 거절은 {@link #acknowledge} 와 같은 오류 코드다. */
+    public ConnectorActionView closeUnexecutedForEvaluation(CurrentUser user, UUID actionId) {
+        return approval.closeUnexecutedForEvaluation(user, actionId);
     }
 
 
