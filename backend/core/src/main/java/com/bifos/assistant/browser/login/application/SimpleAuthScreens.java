@@ -202,7 +202,8 @@ public class SimpleAuthScreens {
         if (!allowed(digest, plan) || fields.isEmpty()) {
             return Optional.empty();
         }
-        LoginScreenDigest.Doc doc = digest.docOf(fields.get().values().iterator().next()).orElseThrow();
+        // 앱만 고르고 요청하는 화면은 넣을 칸이 없다. 칸의 문서는 넣을 칸이 있을 때만 쓴다
+        LoginScreenDigest.Doc doc = fields.get().values().stream().findFirst().flatMap(digest::docOf).orElse(null);
         long context = BrowserLoginDriver.isolatedContext(connection);
         try {
             for (SimpleAuthPlan.Field field : plan.fields()) {

@@ -283,6 +283,21 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("본인 정보 칸 없이 앱만 고르고 요청하는 화면도 카드로 받아 앱과 요청 단추를 누른다")
+    void requestsOnScreenWithoutFields() {
+        elements = List.of(button(0, "가짜톡"), button(1, "가짜패스"), button(2, "인증 요청"));
+        SimpleAuthVerdict verdict = screens.judge(OWNER, TAB, new SimpleAuthRequest(List.of("e1", "e2"), List.of(), "e3", null));
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+
+        Optional<SimpleAuthRequested> requested = screens.request(OWNER, tab(), verdict.plan(), "가짜패스", new SimpleAuthValues(Map.of()));
+
+        assertThat(requested).isPresent();
+        assertThat(typed).isEmpty();
+        assertThat(cdp.sent("Input.dispatchMouseEvent")).hasSize(4);
+    }
+
+
+    @Test
     @DisplayName("인증 탭이 판정 때와 다른 호스트면 값을 넣지 않는다")
     void doesNotFillOnOtherHost() {
         SimpleAuthPlan plan = plan();
