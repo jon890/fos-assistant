@@ -2,8 +2,10 @@ package com.bifos.assistant.followup.presentation;
 
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
-import java.time.Instant;
-import java.util.UUID;
+import com.bifos.assistant.shared.contract.common.FollowUpConfirmState;
+import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
+import com.bifos.assistant.shared.contract.common.FollowUpStatusView;
+import com.bifos.assistant.shared.contract.common.FollowUpView;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -30,69 +32,29 @@ public final class FollowUpDtos {
         }
     }
 
-    /**
-     * @param conversationId 연결한 대화의 공개 식별자. 연결하지 않았거나 대화를 지웠으면 null
-     * @param proposed 에이전트가 제안했는가
-     */
-    public record FollowUpView(
-        UUID id,
-        String title,
-        String status,
-        Instant dueAt,
-        boolean waiting,
-        UUID conversationId,
-        boolean proposed,
-        Instant createdAt,
-        Instant acceptedAt,
-        Instant closedAt) {
 
-        public static FollowUpView from(FollowUpSnapshot snapshot) {
-            return new FollowUpView(
-                snapshot.publicId(),
-                snapshot.title(),
-                snapshot.status().name(),
-                snapshot.dueAt(),
-                snapshot.waiting(),
-                snapshot.conversationPublicId(),
-                snapshot.proposed(),
-                snapshot.createdAt(),
-                snapshot.acceptedAt(),
-                snapshot.closedAt());
-        }
-
-
-        /** 제목을 빼고 번호와 상태만 낸다. 제목을 로그에 남기지 않는다. */
-        @Override
-        public String toString() {
-            return "FollowUpView[id=" + id + ", status=" + status + "]";
-        }
+    static FollowUpView from(FollowUpSnapshot snapshot) {
+        FollowUpStatusView status = switch (snapshot.status()) {
+            case PROPOSED -> FollowUpStatusView.PROPOSED;
+            case OPEN -> FollowUpStatusView.OPEN;
+            case DONE -> FollowUpStatusView.DONE;
+            case DROPPED -> FollowUpStatusView.DROPPED;
+            case REJECTED -> FollowUpStatusView.REJECTED;
+        };
+        return new FollowUpView(snapshot.publicId(), snapshot.title(), status, snapshot.dueAt(),
+            snapshot.waiting(), snapshot.conversationPublicId(), snapshot.proposed(),
+            snapshot.createdAt(), snapshot.acceptedAt(), snapshot.closedAt());
     }
 
-    /**
-     * 기본 대화가 보일 할 일 한 줄이다.
-     *
-     * @param answerExecutionId 이 줄을 낸 기본 대화의 답의 실행 번호. 없으면 옆 패널 「할 일」 절에만 보인다
-     */
-    public record RoomFollowUpView(FollowUpView followUp, Long answerExecutionId) {
-    }
 
-    /**
-     * 할 일 끝내기 확인 카드 한 장이다. 계약은 {@code contracts/control-plane/common.yaml} 의 {@code FollowUpConfirmView} 다.
-     *
-     * @param state {@code ASK}, {@code KEPT}, {@code DONE}, {@code DROPPED}, {@code MISSING}
-     * @param title {@code MISSING} 이면 null
-     */
-    public record FollowUpConfirmView(UUID followUpId, long answerExecutionId, String state, String title, Instant dueAt) {
-
-        public static FollowUpConfirmView from(ConfirmCard card) {
-            return new FollowUpConfirmView(card.followUpId(), card.answerExecutionId(), card.state().name(), card.title(), card.dueAt());
-        }
-
-
-        /** 제목을 빼고 낸다. 제목을 로그에 남기지 않는다. */
-        @Override
-        public String toString() {
-            return "FollowUpConfirmView[followUpId=" + followUpId + ", answerExecutionId=" + answerExecutionId + ", state=" + state + "]";
-        }
+    static FollowUpConfirmView from(ConfirmCard card) {
+        FollowUpConfirmState state = switch (card.state()) {
+            case ASK -> FollowUpConfirmState.ASK;
+            case KEPT -> FollowUpConfirmState.KEPT;
+            case DONE -> FollowUpConfirmState.DONE;
+            case DROPPED -> FollowUpConfirmState.DROPPED;
+            case MISSING -> FollowUpConfirmState.MISSING;
+        };
+        return new FollowUpConfirmView(card.followUpId(), card.answerExecutionId(), state, card.title(), card.dueAt());
     }
 }
