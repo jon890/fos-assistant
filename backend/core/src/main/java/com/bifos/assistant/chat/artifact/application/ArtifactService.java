@@ -157,9 +157,9 @@ public class ArtifactService {
             + "대화 식별자: " + conversation.publicId() + "\n"
             // 조건 없이 「저장한다」 만 적으면 싼 모델이 요청과 상관없이 파일을 만든다(2026-09-29 gpt-6-luna 에서 확인).
             + "이 폴더는 사용자가 HTML 페이지나 이미지 같은 파일을 만들어 달라고 할 때만 쓴다. 그런 요청이 없으면 파일을 만들지 않고 답을 글로만 한다.\n"
-            + "artifact_write 도구가 있으면 그것으로 저장한다. conversation_id 에 이 대화 식별자를 넣고 path 는 상대 경로로 쓴다.\n"
+            + "artifact_write 도구가 있으면 그것으로 저장한다. conversation_id 는 비우면 이 대화에 쓴다. path 는 상대 경로로 쓴다.\n"
             + (sandboxed ? SANDBOX_FOLDER_LINE : FOLDER_FILE_TOOL_LINE)
-            + "artifact_write 에서는 HTML 과 CSS 는 content, HTML 이 부를 인터넷의 사진은 source_url 을 쓴다. 둘 중 하나만 넣는다. 파일 하나는 5MB 까지다.\n"
+            + "artifact_write 에서는 HTML 과 CSS 는 content, HTML 이 부를 인터넷의 사진은 source_url 을 쓴다. 둘 중 하나만 넣는다. 실행 공간의 파일은 content 에 본문을 넣는다. 파일 하나는 5MB 까지다.\n"
             + "HTML 이 사진을 부를 때는 이 폴더 안의 상대 경로를 쓴다.\n"
             // 위에 폴더 경로가 적혀 있어 모델이 그것을 답에 옮긴다(2026-09-29 운영에서 확인). 결과물은 답 아래에 자동으로 붙는다.
             + "이 폴더 경로와 파일 경로를 답에 쓰지 않는다. 만든 결과물은 답 아래에 자동으로 붙는다.\n"
