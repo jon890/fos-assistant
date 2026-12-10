@@ -28,8 +28,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,7 +57,6 @@ public class SimpleAuths {
     static final Duration APPROVAL_LIMIT = Duration.ofMinutes(5);
     /** 끝난 기록과 닫힌 표시를 두는 시간이다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
-    private static final String APP_ID = "a";
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthScreens screens;
@@ -126,7 +123,7 @@ public class SimpleAuths {
         }
         Entry entry = entries.get(key);
         if (entry == null || !Objects.equals(entry.userId, userId)) {
-            return form(site, plan, null, true, identities.target(userId, site).filter(target -> target.loginHost().equals(plan.host())).isPresent(), null);
+            return SimpleAuthAsks.form(site, plan, null, true, identities.target(userId, site).filter(target -> target.loginHost().equals(plan.host())).isPresent(), null);
         }
         if (!entry.lock.tryLock()) {
             // 요청이 잠금을 쥔 동안의 읽기는 마지막으로 알던 단계를 돌려준다
@@ -202,25 +199,6 @@ public class SimpleAuths {
     }
 
 
-    /** 카드에도 저장에도 값이 없어 다시 물을 칸이다. 저장한 값이 지금 화면의 선택지에 없으면 그 칸도 다시 묻는다. */
-    private static Set<String> missing(SimpleAuthPlan plan, SimpleAuthValues given, SimpleAuthValues merged) {
-        Set<String> missing = new LinkedHashSet<>();
-        for (SimpleAuthPlan.Field field : plan.fields()) {
-            Optional<String> value = merged.get(field.kind()).map(bytes -> new String(bytes, StandardCharsets.UTF_8));
-            if (field.select() && value.isPresent() && !field.options().contains(value.get())) {
-                if (given.get(field.kind()).isPresent()) {
-                    throw new ApiException(ErrorCode.VALIDATION_FAILED, "a chosen value is not one of the options");
-                }
-                value = Optional.empty();
-            }
-            if (value.isEmpty()) {
-                missing.add(field.kind());
-            }
-        }
-        return missing;
-    }
-
-
     private SimpleAuthCardState request(Entry entry, String stuckTab, SimpleAuthValues given, Long executionId) {
         SimpleAuthPlan plan = entry.plan;
         Set<String> kinds = plan.kinds();
@@ -233,12 +211,12 @@ public class SimpleAuths {
         // 꺼낼 때 연 작업 기록을 이 호출이 끝냈거나 진행 기록에 넘겼는가. 도중에 던지면 실패로 끝낸다
         boolean settled = opened.isEmpty();
         try {
-            Optional<String> app = appOf(plan, given, opened.isPresent() ? merged : null);
-            Set<String> missing = missing(plan, given, merged);
+            Optional<String> app = SimpleAuthAsks.appOf(plan, given, opened.isPresent() ? merged : null);
+            Set<String> missing = SimpleAuthAsks.missing(plan, given, merged);
             if (!missing.isEmpty() || app.isEmpty()) {
                 // 카드가 보낸 값은 보관하지 않는다. 저장값이 채우지 못하는 칸과 앱을 모두 다시 물어, 다음 제출이 빠짐없이 오게 한다
-                entry.missing = missing(plan, none, saved);
-                entry.appMissing = appOf(plan, none, opened.isPresent() ? saved : null).isEmpty();
+                entry.missing = SimpleAuthAsks.missing(plan, none, saved);
+                entry.appMissing = SimpleAuthAsks.appOf(plan, none, opened.isPresent() ? saved : null).isEmpty();
                 entry.savedSeen = opened.isPresent();
                 opened.ifPresent(found -> workLogs.finished(found.workLogId(), WorkLogResult.DONE));
                 settled = true;
@@ -309,22 +287,6 @@ public class SimpleAuths {
             return Optional.empty();
         }
         return identities.open(entry.userId, executionId, entry.site);
-    }
-
-
-    /** 누를 인증 앱의 화면 이름이다. 카드가 고른 번호가 먼저이고, 없으면 저장해 둔 앱 이름의 선택지다. */
-    private static Optional<String> appOf(SimpleAuthPlan plan, SimpleAuthValues given, SimpleAuthValues merged) {
-        Optional<String> picked = given.get(SimpleAuthValues.APP).map(bytes -> new String(bytes, StandardCharsets.UTF_8));
-        if (picked.isPresent()) {
-            for (int i = 0; i < plan.apps().size(); i++) {
-                if (picked.get().equals(APP_ID + i)) {
-                    return Optional.of(plan.apps().get(i).label());
-                }
-            }
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "the chosen app is not on this card");
-        }
-        return merged == null ? Optional.empty()
-            : merged.get(SimpleAuthValues.APP).map(bytes -> new String(bytes, StandardCharsets.UTF_8)).filter(name -> plan.app(name).isPresent());
     }
 
 
@@ -474,23 +436,10 @@ public class SimpleAuths {
 
     private SimpleAuthCardState state(Entry entry) {
         if (entry.step == Step.FORM) {
-            return form(entry.site, entry.plan, entry.missing, entry.appMissing, entry.savedSeen, entry.notice);
+            return SimpleAuthAsks.form(entry.site, entry.plan, entry.missing, entry.appMissing, entry.savedSeen, entry.notice);
         }
         return new SimpleAuthCardState(entry.site, LoginSites.name(entry.site), entry.step, List.of(), List.of(), entry.app, entry.usedSaved, entry.notice,
             entry.step == Step.SCREEN ? entry.stuckTab : null);
-    }
-
-
-    /** 값을 받는 카드다. {@code missing} 이 null 이면 화면이 묻는 칸을 모두, 아니면 그 칸만 보인다. */
-    private static SimpleAuthCardState form(String site, SimpleAuthPlan plan, Set<String> missing, boolean apps, boolean saved, String notice) {
-        List<SimpleAuthCardState.App> shownApps = new ArrayList<>();
-        for (int i = 0; apps && i < plan.apps().size(); i++) {
-            shownApps.add(new SimpleAuthCardState.App(APP_ID + i, plan.apps().get(i).label()));
-        }
-        List<SimpleAuthCardState.Field> fields = plan.fields().stream().filter(field -> missing == null || missing.contains(field.kind()))
-            .map(field -> new SimpleAuthCardState.Field(field.kind(), field.target().label(), SimpleAuthValues.SECRET.equals(field.kind()), field.options()))
-            .toList();
-        return new SimpleAuthCardState(site, LoginSites.name(site), Step.FORM, shownApps, fields, null, saved, notice, null);
     }
 
 
