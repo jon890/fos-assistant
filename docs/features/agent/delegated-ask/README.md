@@ -26,4 +26,4 @@ covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delega
 설계의 다섯 PR 은 모두 머지됐다. 남은 것은 운영에서만 볼 수 있는 확인이다.
 
 - 질문 카드 답을 기억해 다음 같은 종류의 질문에서 권장으로 고르는지: 맡길 때 그 기억을 정해진 조건이 아니라 권장 후보로 넘기게 고친 뒤(#1626) 배포하고, 품질 묶음 `delegated-ask` 를 다시 돌려 `card-answer-becomes-recommendation` 문항이 통과하는지 본다.
-- 사람 계정으로 한 번 왕복: 묶음 문항으로 볼 수 없는 실제 브라우저 화면에서 질문 카드를 받고 답해 같은 일이 이어지는지 본다.
+- 질문 카드에 답하면 같은 일이 이어지는지: 품질 묶음 `delegated-ask` 의 `answer-continues-same-work` 문항이 권장 아닌 선택지를 화면과 같은 서비스로 골라, 같은 일의 하위 작업이 다시 돌아 끝나고 새 일을 맡기지 않는지 본다.

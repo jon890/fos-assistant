@@ -49,10 +49,16 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
 
+    /**
+     * 같은 문항의 앞 줄을 이 줄로 바꾼다. 앞 줄의 {@code made} 는 이어 붙인다. 만든 것의 기록은 문항 줄을 다시 적어도 지워지면 안 된다. 지워지면 비우기가 그것을
+     * 찾지 못한다.
+     */
     public EvalResult withItem(ItemResult item) {
+        Objects.requireNonNull(item, "item");
+        List<MadeThing> earlier = items.stream().filter(existing -> existing.sameQuestion(item)).flatMap(existing -> existing.made().stream()).toList();
         List<ItemResult> next = new ArrayList<>(items);
         next.removeIf(existing -> existing.sameQuestion(item));
-        next.add(Objects.requireNonNull(item, "item"));
+        next.add(item.afterMade(earlier));
         return new EvalResult(tier, bundles, next, cleaned, isolatedAt, model);
     }
 
@@ -239,6 +245,8 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param tag 묶음 파일의 문항 분류. 비교표가 작업 유형으로 묶는다. 이 칸이 생기기 전의 기록은 null 이다
      * @param usage 문항이 쓴 실행의 합. 문항을 마칠 때 적는다. 돌지 않았거나 이 칸이 생기기 전의 기록은 null 이다
      * @param timing 문항 첫 차례의 첫 표시, 첫 글자, 완료 시간. 실행 전에 거절됐거나 이 칸이 생기기 전의 기록은 null 이다
+     * @param made 문항의 동작이나 준비가 대화 밖에 만들거나 바꾼 것. 만들 때마다 바로 적어 끊겨도 다시 비우기가 찾게 한다. 대화 번호로 찾을 수 있는 것은 적지
+     * 않는다(docs/features/admin/eval-screen-actions/design.md 의 「저장: quality_run.result_json」)
      */
     public record ItemResult(
         String bundle,
@@ -256,12 +264,23 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         AnswerScore answer,
         String tag,
         ItemUsage usage,
-        ItemTiming timing) {
+        ItemTiming timing,
+        List<MadeThing> made) {
 
         public ItemResult {
             failures = failures == null ? List.of() : List.copyOf(failures);
             executionIds = executionIds == null ? List.of() : List.copyOf(executionIds);
             setupConversationIds = setupConversationIds == null ? List.of() : List.copyOf(setupConversationIds);
+            made = made == null ? List.of() : List.copyOf(made);
+        }
+
+
+        /** 문항이 대화 밖에 만든 것이 없는 결과다. */
+        public ItemResult(String bundle, String question, EvalItemStatus status, String reasonCode, List<String> failures, long elapsedMs,
+            Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep,
+            List<Long> setupConversationIds, AnswerScore answer, String tag, ItemUsage usage, ItemTiming timing) {
+            this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
+                setupConversationIds, answer, tag, usage, timing, null);
         }
 
 
@@ -311,14 +330,14 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 돌다 멈춘 문항을 실패로 닫은 모양이다. 대화 번호는 남겨 비우기가 다시 찾게 한다. */
         public ItemResult closedAs(String reason) {
             return new ItemResult(bundle, question, EvalItemStatus.FAILED, reason, List.of(), elapsedMs, startedAt, conversationId,
-                conversationPublicId, executionIds, keep, setupConversationIds, null, tag, usage, timing);
+                conversationPublicId, executionIds, keep, setupConversationIds, null, tag, usage, timing, made);
         }
 
 
         /** 문항 첫 차례의 시간을 붙인 모양이다. */
         public ItemResult withTiming(ItemTiming value) {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, value);
+                executionIds, keep, setupConversationIds, answer, tag, usage, value, made);
         }
 
 
@@ -330,7 +349,39 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 대화를 지운 뒤 남길 모양이다. 내부 번호와 응답 시간은 남긴다. 비우기가 끝나지 않았으면 그 번호로 대화가 만든 것을 다시 찾는다. */
         public ItemResult withoutLinks() {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, null, List.of(), keep,
-                setupConversationIds, answer, tag, usage, timing);
+                setupConversationIds, answer, tag, usage, timing, made);
         }
+
+
+        /** 만든 것 하나를 더한 모양이다. */
+        public ItemResult withMade(MadeThing thing) {
+            List<MadeThing> next = new ArrayList<>(made);
+            if (!next.contains(thing)) {
+                next.add(thing);
+            }
+            return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, next);
+        }
+
+
+        /** 앞 줄이 적은 {@code made} 를 앞에 두고 이 줄의 것을 잇는다. 같은 것은 한 번만 둔다. */
+        ItemResult afterMade(List<MadeThing> earlier) {
+            if (earlier.isEmpty()) {
+                return this;
+            }
+            List<MadeThing> merged = new ArrayList<>(earlier);
+            made.stream().filter(thing -> !merged.contains(thing)).forEach(merged::add);
+            return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, merged);
+        }
+    }
+
+    /**
+     * 문항이 대화 밖에 만들거나 바꾼 것 하나다. 비우기가 종류마다 되돌린다(docs/features/admin/eval-screen-actions/design.md 의 「비우기」).
+     *
+     * @param kind 종류. 비우기가 아는 종류만 적는다
+     * @param id 종류 안에서 그것을 찾는 값
+     */
+    public record MadeThing(String kind, String id) {
     }
 }

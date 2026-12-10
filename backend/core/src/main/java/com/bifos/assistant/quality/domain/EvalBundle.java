@@ -5,7 +5,9 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfile.Place;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Tone;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
+import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
+import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -165,13 +167,42 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * (open-ask-cards 설계). 없으면 null
      * @param afterAnswer 참이면 이 차례의 답만 끝나면 다음 차례를 보내고 맡긴 일이 끝나기를 기다리지 않는다. 다음 차례를 보낼 때 맡긴 일이 이미 끝났으면 그 문항은
      * 건너뜀이다. 마지막 차례면 맡긴 일이 끝나기를 기다리지 않고 그 답으로 판정한 뒤 남은 일을 멈춘다(mid-turn-message 설계 「품질 묶음」)
+     * @param actions 이 차례 앞뒤에 실행기가 평가 사용자로 누르는 화면 단추 동작이다. 적은 순서로 돈다. 없으면 빈 목록이고 지금과 같이 돈다
+     * (docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」)
      */
     public record EvalTurn(
         String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
-        boolean afterAnswer, PlanAction plan) {
+        boolean afterAnswer, PlanAction plan, List<EvalAction> actions) {
 
         public EvalTurn {
             plan = plan == null ? PlanAction.START : plan;
+            actions = actions == null ? List.of() : List.copyOf(actions);
+        }
+
+
+        /** 동작이 없는 차례다. */
+        public EvalTurn(
+            String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
+            boolean afterAnswer, PlanAction plan) {
+            this(text, attachment, card, newConversation, replyTo, delegatedAsk, scheduled, afterAnswer, plan, null);
+        }
+
+
+        /** 그 때({@code when})에 할 동작이다. */
+        public List<EvalAction> actions(ActionTiming timing) {
+            return actions.stream().filter(action -> action.when() == timing).toList();
+        }
+
+
+        /** 사람의 답을 받는 동작이 있다. 그 차례는 질문 카드에서 멈춘 것도 끝남으로 보고, 비우기는 남은 맡긴 일을 멈춘다. */
+        public boolean answersPerson() {
+            return actions.stream().anyMatch(action -> action.type() != null && action.type().answersPerson());
+        }
+
+
+        /** 이 종류의 동작이 있다. */
+        public boolean has(EvalActionType type) {
+            return actions.stream().anyMatch(action -> action.type() == type);
         }
 
 
@@ -204,6 +235,27 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
 
         public EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo) {
             this(text, attachment, card, newConversation, replyTo, null);
+        }
+    }
+
+    /**
+     * 차례 앞뒤의 화면 단추 동작 하나다. 칸은 종류마다 다르고 묶음을 읽을 때 검사한다(docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」).
+     *
+     * @param when 차례를 보내기 전({@code before})인지 뒤({@code after})인지. 없으면 뒤다
+     * @param press {@code follow-up-confirm} 의 단추. {@code done} 은 「끝냄」, {@code keep} 은 「끝내지 않기」 다
+     * @param pick {@code ask-answer} 가 고를 선택지. {@code recommended}, {@code notRecommended}, 1부터 센 번호 가운데 하나다
+     * @param text {@code ask-answer} 가 직접 쓸 답. {@code pick} 과 함께 적지 않는다
+     */
+    public record EvalAction(EvalActionType type, ActionTiming when, String press, String pick, String text) {
+
+
+        public static final String DONE = "done";
+        public static final String KEEP = "keep";
+        public static final String RECOMMENDED = "recommended";
+        public static final String NOT_RECOMMENDED = "notRecommended";
+
+        public EvalAction {
+            when = when == null ? ActionTiming.AFTER : when;
         }
     }
 
@@ -244,6 +296,10 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param lastTurnToolMinCalls 마지막 차례부터 연 실행 트리에서 도구마다 실패하지 않고 끝난 호출이 이 수 이상 있어야 한다. 긴 글을 이어 읽었는지처럼 한 번
      * 성공으로는 모자란 문항이 쓴다. 비워 두면 보지 않는다
      * @param minSavedTopics 마지막 대화에서 실제로 저장하거나 고친 서로 다른 주제 문서의 최소 개수다. 0 이면 보지 않는다
+     * @param followUpConfirm 문항이 마지막으로 누른 할 일 끝내기 확인 카드의 판정 때 상태({@code ASK}, {@code KEPT}, {@code DONE} 등 카드 상태 이름). 누른
+     * 카드가 없으면 그 대화의 카드가 하나여야 한다. 비워 두면 보지 않는다
+     * @param askResumed 참이면 {@code ask-answer} 로 답한 질문 카드에 답이 들어가고, 같은 일의 하위 작업이 다시 돌아 끝났으며, 새 일을 맡기지 않았어야 한다
+     * @param approvalAcknowledged 참이면 {@code approval-close} 가 누른 승인 줄이 확인된 상태여야 한다
      */
     public record EvalExpect(
         List<String> links,
@@ -268,7 +324,10 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> askTopics,
         boolean handoffGuide,
         Map<String, Integer> lastTurnToolMinCalls,
-        int minSavedTopics) {
+        int minSavedTopics,
+        String followUpConfirm,
+        boolean askResumed,
+        boolean approvalAcknowledged) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -292,6 +351,24 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             lastTurnToolsSucceeded = copy(lastTurnToolsSucceeded);
             askTopics = copy(askTopics);
             lastTurnToolMinCalls = lastTurnToolMinCalls == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(lastTurnToolMinCalls));
+        }
+
+
+        /** 동작 결과 판정이 없는 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
+            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion,
+            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, List<String> askTopics, boolean handoffGuide,
+            Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
+                toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
+                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false);
+        }
+
+
+        /** 동작 결과 판정이 하나라도 있다. */
+        public boolean expectsActionResult() {
+            return followUpConfirm != null || askResumed || approvalAcknowledged;
         }
 
 

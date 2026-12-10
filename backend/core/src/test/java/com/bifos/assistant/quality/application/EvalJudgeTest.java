@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.screenaction.application.dto.EvalActionObservation;
 import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -315,6 +316,44 @@ class EvalJudgeTest {
         withSkipped.add(item(EvalItemStatus.SKIPPED, List.of()));
         assertThat(EvalJudge.bundleResult("b", rule, withSkipped)).isEqualTo(new BundleResult("b", "PASSED", 11, 12, 1, 0));
         assertThat(EvalJudge.bundleResult("b", rule, List.of()).status()).isEqualTo("FAILED");
+    }
+
+
+    @Test
+    @DisplayName("동작 결과 판정은 누른 확인 카드의 상태, 답한 질문 카드의 같은 일 이어짐, 닫은 승인의 확인을 보고 다르면 기대와 실제를 적는다")
+    void judgesActionResults() {
+        EvalExpect expect = actionExpect("DONE", true, true);
+        EvalObservation observed = new EvalObservation("끝냈어요", Set.of(), List.of(), null);
+
+        assertThat(EvalJudge.judge(expect, observed.withActions(new EvalActionObservation("DONE", null, true))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.withActions(new EvalActionObservation("KEPT", "new-work:1", false))).failures())
+            .containsExactly("FOLLOW_UP_CONFIRM:DONE/KEPT", "ASK_NOT_RESUMED:new-work:1", "APPROVAL_NOT_ACKNOWLEDGED:-");
+        // 동작 결과를 모으지 않은 관찰은 기대가 있으면 미달이다
+        assertThat(EvalJudge.judge(expect, observed).failures())
+            .containsExactly("FOLLOW_UP_CONFIRM:DONE/null", "ASK_NOT_RESUMED:not-observed", "APPROVAL_NOT_ACKNOWLEDGED:-");
+        assertThat(EvalJudge.judge(actionExpect(null, false, false), observed).passed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("동작 실패(ACTION_FAILED)는 까닭 문구가 있어도 판정까지 가지 못한 오류로 세어 비율을 넘어도 묶음이 통과하지 않는다")
+    void actionFailureIsAnError() {
+        List<ItemResult> items = new ArrayList<>(ran(10, 10));
+        items.add(new ItemResult("b", "q-action", EvalItemStatus.FAILED, EvalRunner.ACTION_FAILED, List.of("1번째 차례 뒤 동작 approval-close: 닫을 실행하지 못한 승인이 없어요"),
+            0, null, null, null, List.of(), false));
+
+        BundleResult result = EvalJudge.bundleResult("b", new PassRule(PassRule.RATIO, 0.85), items);
+
+        assertThat(EvalJudge.isError(items.getLast())).isTrue();
+        assertThat(EvalJudge.isError(item(EvalItemStatus.FAILED, List.of("MISSING_TOOL:x")))).isFalse();
+        assertThat(result.status()).isEqualTo("FAILED");
+        assertThat(result.errors()).isEqualTo(1);
+    }
+
+
+    private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged) {
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged);
     }
 
 
