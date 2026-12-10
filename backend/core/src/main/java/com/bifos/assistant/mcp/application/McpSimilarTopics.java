@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  * {@code docs/features/memory/memory-capture-rules/design.md} 의 「비슷한 주제 막기(PR2)」 가 갖는다.
  *
  * <p>돌려보낸 문서는 그 origin 실행의 {@code MEMORY_SIMILAR} 문맥 출처 줄로 남는다. 같은 답에서 이미 보인 문서만 다시 걸리면 모델이 다른 주제라고 판단한
- * 것으로 보고 만들게 둔다(설계 DECISION14). 기록 상한에 세지 않는다.
+ * 것으로 보고 만들게 둔다(설계 DECISION14).
  */
 @Slf4j
 @Component

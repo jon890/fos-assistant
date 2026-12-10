@@ -14,13 +14,11 @@ public enum MemoryRememberOutcome {
      * 같은 제목과 본문이 저장돼 있지만 다른 기억이 대체해 실리지 않는다(ADR-20261202 / table-drop-steps).
      */
     SUPERSEDED_BEFORE,
-    /** 한 실행의 상한에 닿았다. */
-    TOO_MANY,
     /** 그 에이전트가 받지 않는 collection 이다. */
     COLLECTION_NOT_ALLOWED,
     /** 고칠 항목을 찾지 못했다. 없거나, 남의 것이거나, 이 에이전트가 받지 않거나, 승인 전이다. */
     UPDATE_TARGET_NOT_FOUND,
-    /** 제목, 요약, 본문에 비밀값이 있어 저장하지 않았다. 기록 상한에 세지 않는다(ADR-20261204 / memory-auto-save). */
+    /** 제목, 요약, 본문에 비밀값이 있어 저장하지 않았다. (ADR-20261204 / memory-auto-save). */
     SECRET_REFUSED,
     /** 하루 정리 트리에서 합칠 옛 문서나 옮길 제안 없이 새로 만들거나 고치려 했다. */
     NO_SOURCE,
