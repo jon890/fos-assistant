@@ -1,0 +1,94 @@
+import { handoffActions, type Handoff, type HandoffNeed } from "./handoff.ts";
+
+/**
+ * 넘겨받은 화면 아래 얇은 줄의 한 줄 글과 두 단추의 뜻이다. 글과 뜻은 `docs/features/browser/handoff-screen/design.md` 의
+ * 「한 줄의 글」 과 「진입점마다 단추」 가 갖는다. 스펙 REQ11, DECISION35 가 바뀌면 이 파일과 그 단위 테스트만 고친다.
+ */
+
+/** 넘기기 종류마다 정해 둔 글이다. 사이트 이름이 있으면 앞에 붙인다. 카드 제목에서 「내 브라우저」 머리말을 뺀 문장이다. */
+const STAGE_TEXT: Record<
+  HandoffNeed,
+  { text: string; join: "" | "에서" | "에" | " " }
+> = {
+  LOGIN: { text: "로그인해 주세요", join: "에서" },
+  CAPTCHA: { text: "보안 확인을 풀어 주세요", join: " " },
+  DEVICE_CHECK: { text: "기기 인증을 해 주세요", join: " " },
+  BOT_CHECK: { text: "자동 접속 확인을 풀어 주세요", join: " " },
+  UNEXPECTED_PAGE: { text: "화면을 확인해 주세요", join: " " },
+  HUMAN_BROWSER: {
+    text: "직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요",
+    join: "",
+  },
+  CONNECTION: { text: "서비스 연결이 필요해요", join: "" },
+  PAYMENT: { text: "결제해 주세요", join: "에서" },
+  PAYMENT_AUTH: { text: "결제 인증을 마쳐 주세요", join: "에서" },
+  TAB_CHECK: { text: "열린 탭을 확인해 주세요", join: "에" },
+  HUMAN_STEP: { text: "마지막 단계를 직접 해 주세요", join: "에서" },
+};
+
+/** 정해 둔 글이다. 예: 「네이버 보안 확인을 풀어 주세요」, 「쿠팡에서 결제해 주세요」. 이름이 없으면 글만 쓴다. */
+export function stageText(need: HandoffNeed, siteName: string | null): string {
+  const { text, join } = STAGE_TEXT[need];
+  if (!siteName || join === "") return text;
+  return join === " " ? `${siteName} ${text}` : `${siteName}${join} ${text}`;
+}
+
+/**
+ * 정해 둔 글에 붙일 사이트 이름이다. 플러그인이 낸 넘기기는 플러그인 이름이고, Control Plane 이 낸 넘기기(사람 몫 단추, 사람이 쥔
+ * 브라우저)는 탭 주소로 서버가 정해 웹이 알 수 없어 붙이지 않는다(설계 DECISION6).
+ */
+export function handoffSiteName(handoff: Handoff): string | null {
+  if (handoff.need === "HUMAN_STEP" || handoff.need === "HUMAN_BROWSER")
+    return null;
+  return handoff.connectorTitle;
+}
+
+/** 낱말 끝 글자의 받침으로 목적격 조사를 고른다. 한글이 아니면 「를」 이다. */
+export function objectParticle(word: string): "를" | "을" {
+  const last = word.trim().codePointAt(word.trim().length - 1) ?? 0;
+  if (last < 0xac00 || last > 0xd7a3) return "를";
+  return (last - 0xac00) % 28 === 0 ? "를" : "을";
+}
+
+/**
+ * 얇은 줄의 한 줄이다. 넘긴 화면이 바뀌었으면 왼쪽 단추를 누르라고 알린다(스펙 REQ6, DECISION33). 아니면 정해 둔 글이다(REQ11).
+ */
+export function stageLine({
+  need,
+  siteName,
+  changed,
+  doneLabel,
+}: {
+  need: HandoffNeed;
+  siteName: string | null;
+  changed: boolean;
+  doneLabel: string;
+}): string {
+  if (changed)
+    return `화면이 바뀌었어요. 다 마치셨으면 ${doneLabel}${objectParticle(doneLabel)} 눌러 주세요`;
+  return stageText(need, siteName);
+}
+
+/** 얇은 줄의 글자 단추 하나다. `done` 과 `stop` 은 넘기기를 닫고, `fold` 는 화면만 접는다. */
+export type StageAction = { label: string; kind: "done" | "stop" | "fold" };
+
+/** 화면을 연 곳이다. 넘기기 카드(알림 진입 포함)와 로그인 카드다. */
+export type StageEntry =
+  { kind: "handoff"; need: HandoffNeed } | { kind: "login"; doneLabel: string };
+
+/**
+ * 진입점마다 두 단추다(스펙 REQ4, DECISION35). 넘기기 카드는 카드의 두 단추와 같은 이름과 뜻이다. 로그인 카드는 왼쪽이 카드의 완료이고
+ * 오른쪽 「그만할래요」 는 화면만 접는다. 로그인 포기는 카드에 남은 단추가 맡는다.
+ */
+export function stageActions(entry: StageEntry): [StageAction, StageAction] {
+  if (entry.kind === "login")
+    return [
+      { label: entry.doneLabel, kind: "done" },
+      { label: "그만할래요", kind: "fold" },
+    ];
+  const [done, stop] = handoffActions(entry.need);
+  return [
+    { label: done.label, kind: "done" },
+    { label: stop.label, kind: "stop" },
+  ];
+}

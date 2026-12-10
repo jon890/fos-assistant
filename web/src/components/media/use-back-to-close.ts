@@ -5,26 +5,43 @@ import { useCallback, useEffect, useRef } from "react";
 /** 이 화면이 넣은 이력 칸에 적는 표시다. 같은 칸을 두 번 넣지 않게 한다. */
 const LAYER_KEY = "__backToClose";
 
+/** 지금 이력 칸이 이 훅이 넣은 칸인가. */
+function markedNow(): boolean {
+  const state: unknown = window.history.state;
+  return (
+    typeof state === "object" &&
+    state !== null &&
+    LAYER_KEY in (state as Record<string, unknown>)
+  );
+}
+
 /**
- * 열린 동안 이력에 한 칸을 넣어 휴대폰의 뒤로 가기가 이 층(큰 사진 보기, 고르기)만 닫게 한다(스펙 workspace DECISION44).
+ * 열린 동안 이력에 한 칸을 넣어 휴대폰의 뒤로 가기가 이 층(큰 사진 보기, 고르기, 넘겨받은 화면)만 닫게 한다(스펙 workspace DECISION44).
  *
  * <p>뒤로 가기면 브라우저가 이미 칸을 뺐으므로 `onBack` 만 부른다. 닫기 단추와 Esc 는 돌려준 `close` 를 불러 `history.back()` 으로
- * 칸을 빼고, 그 뒤의 `popstate` 에서 `onBack` 이 불린다. 다른 화면으로 가는 단추는 `router.replace` 로 넣은 칸을 덮는다.
+ * 칸을 빼고, 그 뒤의 `popstate` 에서 `onBack` 이 불린다. 다른 화면으로 가는 단추는 `leaveLayer` 로 넣은 칸을 덮는다.
+ *
+ * <p>`release: "unmount"` 면 부모가 층을 바로 내리는 길(단추가 상태를 바꾸거나 서버가 넘기기를 닫음)도 받는다. 열림이 꺼지거나 부품이
+ * 내려갈 때 자기가 넣은 칸이 아직 지금 칸이면 `history.back()` 으로 뺀다. 개발 서버의 가짜 해제와 재마운트에서 칸을 빼지 않게 정리는 한
+ * 박자 미루고, 그사이 다시 열렸으면 빼지 않는다(`docs/features/browser/handoff-screen/design.md` 의 「Esc 와 뒤로 가기」).
  */
-export function useBackToClose(open: boolean, onBack: () => void) {
+export function useBackToClose(
+  open: boolean,
+  onBack: () => void,
+  options: { release?: "unmount" } = {},
+) {
   const latest = useRef(onBack);
   const pushed = useRef(false);
+  /** 해제 정리를 미루는 동안 다시 마운트됐는지 본다 */
+  const alive = useRef(false);
+  const releaseOnUnmount = options.release === "unmount";
   useEffect(() => {
     latest.current = onBack;
   });
   useEffect(() => {
     if (!open) return;
-    const state: unknown = window.history.state;
-    const marked =
-      typeof state === "object" &&
-      state !== null &&
-      LAYER_KEY in (state as Record<string, unknown>);
-    if (!marked) {
+    if (!markedNow()) {
+      const state: unknown = window.history.state;
       // Next.js 가 이력 칸에 둔 내부 값을 그대로 옮겨 앞 칸으로 돌아갈 때 라우터가 화면을 다시 읽지 않게 한다.
       window.history.pushState(
         { ...(state as Record<string, unknown> | null), [LAYER_KEY]: true },
@@ -40,9 +57,38 @@ export function useBackToClose(open: boolean, onBack: () => void) {
     window.addEventListener("popstate", handlePop);
     return () => window.removeEventListener("popstate", handlePop);
   }, [open]);
+  // 칸을 넣는 effect 와 따로 둔다. 넣는 effect 의 정리는 재마운트에서도 돌기 때문이다.
+  useEffect(() => {
+    if (!releaseOnUnmount || !open) return;
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      window.setTimeout(() => {
+        // 가짜 해제 뒤 다시 마운트됐거나 칸이 이미 빠졌으면 그대로 둔다
+        if (alive.current || !pushed.current || !markedNow()) return;
+        pushed.current = false;
+        window.history.back();
+      }, 0);
+    };
+  }, [releaseOnUnmount, open]);
   /** 넣은 칸을 빼며 닫는다. 칸이 없으면 바로 닫는다. */
   return useCallback(() => {
     if (pushed.current) window.history.back();
     else latest.current();
   }, []);
+}
+
+/**
+ * 층을 연 채 다른 화면으로 간다. 지금 칸이 층이 넣은 칸이면 표시를 지우고 그 칸을 새 화면으로 덮는다. 표시를 지우지 않으면 층이 내려갈 때
+ * 정리가 `history.back()` 으로 새 화면을 도로 빼고, 칸을 덮지 않으면 뒤로 가기 한 번이 빈 칸에 머문다.
+ */
+export function leaveLayer(
+  router: { push(href: string): void; replace(href: string): void },
+  href: string,
+): void {
+  if (!markedNow()) return router.push(href);
+  const rest = { ...(window.history.state as Record<string, unknown>) };
+  delete rest[LAYER_KEY];
+  window.history.replaceState(rest, "");
+  router.replace(href);
 }
