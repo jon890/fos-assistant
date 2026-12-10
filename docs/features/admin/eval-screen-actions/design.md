@@ -19,7 +19,7 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `quality` | 차례 동작의 읽기와 검사(`EvalBundles`), 동작 실행과 대상 고르기(새 `EvalActions`), 동작 뒤 기다림(`EvalRunner`, `TurnDriver`), 동작 결과 판정(`EvalJudge`), 만든 것의 기록과 비우기(`EvalCleaner`) |
+| `quality` | 차례 동작의 읽기와 검사(`EvalBundles`), 동작 실행과 대상 고르기(새 `EvalActions`. `quality.application` 이 클래스 상한(rule-75)에 닿아 하위 기능 `quality.screenaction` 에 둔다), 동작 뒤 기다림(`EvalRunner`, `TurnDriver`), 동작 결과 판정(`EvalJudge`), 만든 것의 기록과 비우기(`EvalCleaner`) |
 | `connector.approval` | 실행하지 못한 승인 준비(새 메서드 하나, DECISION2). 닫기는 지금 확인 API 의 서비스(`ConnectorActionService.acknowledge`) 그대로. 다시 시도가 쓸 수 있게 확인을 상태 갱신과 커밋 뒤 신호로 나눈다 |
 | `chat.nextturn` | 대기 글 넣기(`PendingMessageService.enqueue`)를 줄에 더하기와 커밋 뒤 알림, turn 열기로 나눈다. 지금 부르는 쪽의 동작은 같다 |
 | `memory.taskknowledge` | 문항 준비 전용 개인 요령 만들기(새 메서드 하나, DECISION10) |
