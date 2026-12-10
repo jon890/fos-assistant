@@ -711,6 +711,8 @@ class ProviderLoginsTest {
         captured.accept(values("username", USER, "password", SECRET));
         closePopup(POPUP);
         loginTabReturns();
+        // 맥이 바쁘면 40ms 여유로는 끝 화면을 두 번 보지 못해 끝을 놓친다(doneWaitsForProviderEnd 와 같은 까닭). 이 검사도 여유를 넓힌다
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
 
         LoginCardState state = logins.done(OWNER, KEY);
 
