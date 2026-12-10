@@ -271,7 +271,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | 완료한 일은 저장하지 않고 네 기록을 읽어 새 최상위 패키지가 모은다(DECISION1, DECISION2) | architecture, areas: data | PR1 이 `backend/docs/adr/` 에 새 ADR 로 남긴다. 사건 테이블을 더하는 안과 `attention` 에 두는 안을 기각한 이유를 남긴다 | 이 문서의 "완료한 일 응답(PR1)", `finishedwork` 코드 |
 | 대화 옆 패널을 없애고 할 일과 완료한 일은 메인 내비게이션 화면에서 본다(DECISION7) | architecture | PR2 가 [ADR-20261204 / no-side-panel](../../../../web/docs/adr/ADR-20261204-no-side-panel.md) 로 남기고 [ADR-20261204 / side-panel-tasks](../../../../web/docs/adr/archive/ADR-20261204-side-panel-tasks.md) 를 전체 대체로 보관한다 | 이 문서의 "옆 패널 지우기(PR2)", [확인할 카드는 대화 흐름에 두기](../chat-flow-only/README.md) |
-| 넘기기 원격 화면은 그 카드 자리에서 펼친다(DECISION6) | architecture | PR2 가 [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/ADR-20261204-handoff-in-card.md) 로 남기고 [ADR-20261204 / handoff-panel](../../../../web/docs/adr/archive/ADR-20261204-handoff-panel.md) 를 전체 대체로 보관한다 | 이 문서의 "카드 자리의 원격 화면(PR2)", [사람이 도와야 하는 지점](../../browser/user-browser/flow.md) 의 "대화 위 화면" |
+| 넘기기 원격 화면은 그 카드 자리에서 펼친다(DECISION6) | architecture | PR2 가 [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/archive/ADR-20261204-handoff-in-card.md) 로 남기고 [ADR-20261204 / handoff-panel](../../../../web/docs/adr/archive/ADR-20261204-handoff-panel.md) 를 전체 대체로 보관한다 | 이 문서의 "카드 자리의 원격 화면(PR2)", [사람이 도와야 하는 지점](../../browser/user-browser/flow.md) 의 "대화 위 화면" |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
