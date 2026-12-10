@@ -44,6 +44,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/specialist-agent.ts",
   "src/lib/status-line.ts",
   "src/lib/task-catalog.ts",
+  "src/lib/topic-links.ts",
   "src/lib/task-card.ts",
   "src/lib/task-progress.ts",
   "src/lib/task.ts",
