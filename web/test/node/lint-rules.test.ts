@@ -50,11 +50,47 @@ ${Array.from({ length: 160 }, (_, index) => `  items.push(${index});`).join("\n"
   return items;
 }
 `,
-  // web 밖에는 화면 규칙 없이 저장소 공통 규칙만 건다.
+  // React 클래스의 옛 API 와 render 반환, 다시 대입하지 않는 let 의 상대 경로 이동이다.
+  // web 화면 코드에서는 쓰지 않는 변수와 식이 ESLint 때처럼 경고다.
+  "web/src/components/sample/legacy.tsx": `import React from "react";
+import { render } from "react-dom";
+
+export class Legacy extends React.Component {
+  componentWillMount() {}
+  render() {
+    <div />;
+  }
+}
+export function mount(node: Element) {
+  render(<Legacy />, node);
+  let dest = "/chat";
+  window.location.assign(dest);
+  const unused = 1;
+  // 다시 대입하는 let 은 값을 알 수 없어 경고하지 않는다.
+  let next = "/a";
+  if (node) next = "https://example.com";
+  window.location.assign(next);
+}
+`,
+  "web/src/components/sample/picture.tsx": `import Image from "next/image";
+
+export function Picture() {
+  return <Image src="/x" width={1} height={1} />;
+}
+`,
+  // web 바로 아래 파일도 화면 코드다.
+  "web/probe.jsx": `export const Probe = () => <img src="/example" />;
+`,
+  // web 밖과 web/test 에는 화면 규칙 없이 저장소 공통 규칙만 error 로 건다.
   "scripts/sample.ts": `const value: any = 1;
 var old = value;
 fetch("/x");
+const unused = 1;
+1 + 2;
 export { old };
+`,
+  "web/test/sample.ts": `const unused = 1;
+1 + 2;
 `,
 };
 
@@ -74,8 +110,21 @@ const EXPECTED = [
   ["web/packages/shared/src/sample.ts", 1, "fos(workspace-imports)", "error"],
   ["web/packages/shared/src/sample.ts", 2, "fos(workspace-imports)", "error"],
   ["web/src/components/sample/long.ts", 1, "eslint(max-lines-per-function)", "warning"],
+  ["web/src/components/sample/legacy.tsx", 2, "fos(no-deprecated-react)", "error"],
+  ["web/src/components/sample/legacy.tsx", 5, "fos(no-deprecated-react)", "error"],
+  ["web/src/components/sample/legacy.tsx", 6, "react(require-render-return)", "error"],
+  ["web/src/components/sample/legacy.tsx", 12, "eslint(prefer-const)", "error"],
+  ["web/src/components/sample/legacy.tsx", 13, "fos(no-location-assign-relative-destination)", "warning"],
+  ["web/src/components/sample/legacy.tsx", 14, "eslint(no-unused-vars)", "warning"],
+  ["web/src/components/sample/picture.tsx", 4, "jsx-a11y(alt-text)", "warning"],
+  ["web/probe.jsx", 1, "jsx-a11y(alt-text)", "warning"],
+  ["web/probe.jsx", 1, "next(no-img-element)", "warning"],
   ["scripts/sample.ts", 1, "typescript(no-explicit-any)", "error"],
   ["scripts/sample.ts", 2, "eslint(no-var)", "error"],
+  ["scripts/sample.ts", 4, "eslint(no-unused-vars)", "error"],
+  ["scripts/sample.ts", 5, "eslint(no-unused-expressions)", "error"],
+  ["web/test/sample.ts", 1, "eslint(no-unused-vars)", "error"],
+  ["web/test/sample.ts", 2, "eslint(no-unused-expressions)", "error"],
 ].map((entry) => entry.join(" "));
 
 let workspace: LintWorkspace;

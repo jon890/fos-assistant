@@ -60,14 +60,15 @@ const WEB_APP_FILES = [
   "web/src/**",
   "web/packages/**",
   "web/scripts/**",
-  "web/*.{ts,mjs,js}",
+  "web/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
 ];
 
 // 저장소 전체에 거는 규칙이다. eslint-config-next 가 TypeScript 에 켜던 규칙 가운데 화면과 상관없는 것이다.
+// 모두 error 다. web 화면 코드만 ESLint 때처럼 두 규칙을 경고로 둔다(아래 WEB_RULES).
 const COMMON_RULES = {
   "no-array-constructor": "error",
-  "no-unused-expressions": "warn",
-  "no-unused-vars": "warn",
+  "no-unused-expressions": "error",
+  "no-unused-vars": "error",
   "no-var": "error",
   "prefer-const": "error",
   "prefer-rest-params": "error",
@@ -93,8 +94,11 @@ const COMMON_RULES = {
 
 // web 화면에만 거는 규칙이다. eslint-config-next 의 core-web-vitals 가 켜던 React, Next.js, 접근성 규칙이다.
 const WEB_RULES = {
+  "no-unused-expressions": "warn",
+  "no-unused-vars": "warn",
   "import/no-anonymous-default-export": "warn",
-  "jsx-a11y/alt-text": "warn",
+  // eslint-config-next 처럼 Next.js 의 `Image` 에도 대체 텍스트를 요구한다.
+  "jsx-a11y/alt-text": ["warn", { img: ["Image"] }],
   "jsx-a11y/aria-props": "warn",
   "jsx-a11y/aria-proptypes": "warn",
   "jsx-a11y/aria-unsupported-elements": "warn",
@@ -122,6 +126,8 @@ const WEB_RULES = {
   "nextjs/no-typos": "warn",
   "nextjs/no-unwanted-polyfillio": "warn",
   "fos/no-location-assign-relative-destination": "warn",
+  // oxlint 에 없는 react/no-deprecated 를 web/scripts/lint-plugin.mjs 로 옮겼다.
+  "fos/no-deprecated-react": "error",
   "react/display-name": "error",
   "react/error-boundaries": "error",
   "react/exhaustive-deps": "warn",
@@ -143,6 +149,8 @@ const WEB_RULES = {
   "react/preserve-manual-memoization": "error",
   "react/purity": "error",
   "react/refs": "error",
+  // oxlint 에서는 아직 nursery 묶음이지만 설정으로 켜면 돈다. lint-rules.test.ts 가 동작을 지킨다.
+  "react/require-render-return": "error",
   "react/rules-of-hooks": "error",
   "react/set-state-in-effect": "error",
   "react/set-state-in-render": "error",
