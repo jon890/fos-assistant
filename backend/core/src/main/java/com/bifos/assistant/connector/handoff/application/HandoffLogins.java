@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -71,7 +72,7 @@ public class HandoffLogins {
 
 
     /**
-     * 그 넘기기가 따라가는 앞 카드다(in-chat-login 설계 「같은 로그인을 기다리는 다른 하위 작업」). 앞 카드가 주인의 열린 로그인 넘기기가 아니게 됐으면(그만둠 등)
+     * 그 넘기기가 따라가는 앞 카드다(in-chat-login 설계 「같은 로그인을 기다리는 다른 하위 작업」). 앞 카드를 그만뒀거나 주인의 로그인 넘기기가 아니면
      * 따라가기를 풀고 빈 값이다. 그 뒤로는 보통 로그인 카드다.
      */
     private Optional<LoginFollowing> following(CurrentUser user, UUID handoffId) {
@@ -79,8 +80,11 @@ public class HandoffLogins {
         if (following.isEmpty()) {
             return following;
         }
+        // 로그인으로 끝난 앞 카드는 닫힘 사건이 이 넘기기를 곧 닫는다. 그 사건보다 이 읽기가 먼저 와도 기록을 지우지 않고 따라가는 카드로 둔다
         boolean leading = actions.findByPublicId(following.get().leader()).filter(leader -> Objects.equals(leader.userId(), user.id()))
-            .filter(leader -> leader.handoff() != null && leader.handoff().need() == HandoffNeed.LOGIN && leader.handoff().closedAt() == null).isPresent();
+            .filter(leader -> leader.handoff() != null && leader.handoff().need() == HandoffNeed.LOGIN
+                && (leader.handoff().closedAt() == null || leader.handoff().outcome() == HandoffOutcome.DONE))
+            .isPresent();
         if (!leading) {
             waits.release(handoffId);
             return Optional.empty();

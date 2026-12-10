@@ -25,6 +25,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -160,6 +161,31 @@ class HandoffLoginsTest {
         when(logins.view(OWNER.id(), HANDOFF, "TAB1", ORIGIN)).thenReturn(own);
 
         assertThat(api.view(OWNER, CONVERSATION, HANDOFF)).isEqualTo(own);
+        assertThat(follows.following(HANDOFF)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("(c) 앞 카드가 로그인으로 닫힌 직후 닫힘 사건보다 먼저 온 상태 읽기는 따라가기 기록을 지우지 않고, 그만둔 앞 카드면 지운다")
+    void readBeforeTheCloseEventKeepsFollowingADoneLeader() {
+        ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        UUID leaderId = UUID.randomUUID();
+        ActionHandoff done = ActionHandoff.open(HandoffNeed.LOGIN, "TAB0", Instant.now());
+        done.close(Instant.now(), HandoffOutcome.DONE);
+        ConnectorAction doneLeader = action(OWNER.id(), CONVERSATION, done);
+        when(actions.findByPublicId(leaderId)).thenReturn(Optional.of(doneLeader));
+        follows.follow(HANDOFF, leaderId, "naver.com");
+
+        assertThat(api.view(OWNER, CONVERSATION, HANDOFF).notice()).isEqualTo("elsewhere");
+        assertThat(follows.following(HANDOFF)).as("닫힘 사건이 이 넘기기를 닫을 수 있게 기록이 남아야 한다").isPresent();
+
+        ActionHandoff stopped = ActionHandoff.open(HandoffNeed.LOGIN, "TAB0", Instant.now());
+        stopped.close(Instant.now(), HandoffOutcome.STOPPED);
+        ConnectorAction stoppedLeader = action(OWNER.id(), CONVERSATION, stopped);
+        when(actions.findByPublicId(leaderId)).thenReturn(Optional.of(stoppedLeader));
+
+        api.view(OWNER, CONVERSATION, HANDOFF);
         assertThat(follows.following(HANDOFF)).isEmpty();
     }
 
