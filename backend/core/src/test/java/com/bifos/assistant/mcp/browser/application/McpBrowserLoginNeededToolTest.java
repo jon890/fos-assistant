@@ -92,6 +92,16 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
+    @DisplayName("로그인 주소로 화면을 보기 전에 알릴 때도 message 를 쓰라고 도구 설명과 message 설명이 함께 알린다. 빠지면 넘겨받은 화면에 비서 글이 없다")
+    void asksMessageWithUrl() {
+        var definition = JSON.valueToTree(tool.definition());
+        assertThat(definition.path("description").asString()).contains("url 로 부를 때도").contains("message 에");
+        assertThat(definition.path("description").asString()).doesNotContain("(선택)");
+        assertThat(definition.path("inputSchema").path("properties").path("message").path("description").asString()).contains("url 로 화면을 보기 전에 알릴 때도 쓴다");
+    }
+
+
+    @Test
     @DisplayName("message 를 주면 다듬지 않은 원문 그대로 로그인 요청에 넘긴다. 자르기는 넘기기를 적는 쪽이 한다")
     void passesMessageToRequest() {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
