@@ -1,9 +1,11 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.LoginSites;
+
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
-import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -122,6 +124,44 @@ final class LoginScreenScript {
     private static Map<String, Object> at(String op, double origin, LoginScreenDigest.Element element) {
         return Map.of("op", op, "origin", origin, "n", element.localN(), "tag", element.tag(), "label", element.label(), "type", element.type(), "name",
             element.name(), "id", element.id(), "autocomplete", element.autocomplete());
+    }
+
+
+    /** 같은 문서의 같은 번호와 서명인 고를 칸(select)에서 글이 {@code option} 인 선택지를 고르는 식이다. 간편인증 카드가 쓴다. */
+    static String choose(double origin, LoginScreenDigest.Element element, String option) {
+        Map<String, Object> command = new LinkedHashMap<>(at("choose", origin, element));
+        command.put("option", option);
+        return command(command);
+    }
+
+
+    /** 그 번호의 고를 칸마다 보이는 선택지 글을 읽는 식이다. */
+    static String options(Collection<Integer> ns) {
+        return command(Map.of("op", "options", "ns", List.copyOf(ns)));
+    }
+
+
+    /** 선택지 읽기 식의 답이다. 고를 칸의 요약 번호마다 선택지 글이고, 글은 40자까지 받는다. */
+    static Map<Integer, List<String>> options(JsonNode result) {
+        Map<Integer, List<String>> options = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonNode> entry : LoginFormScript.value(result).path("options").properties()) {
+            List<String> read = new ArrayList<>();
+            entry.getValue().forEach(text -> read.add(cut(text.asString(""), 40)));
+            options.put(Integer.valueOf(entry.getKey()), List.copyOf(read));
+        }
+        return options;
+    }
+
+
+    /** 화면 요약 식의 답에서 읽기 식의 요소 번호({@code e<N>})가 가리킨 요약 요소 번호를 읽는다. 요약 요소가 아닌 번호는 뺀다. */
+    static Map<String, Integer> refs(JsonNode result) {
+        Map<String, Integer> refs = new LinkedHashMap<>();
+        for (JsonNode row : LoginFormScript.value(result).path("refs")) {
+            if (row.path("ref").isString() && row.path("n").isInt() && row.path("n").asInt() >= 0) {
+                refs.put(row.path("ref").asString(), row.path("n").asInt());
+            }
+        }
+        return refs;
     }
 
 

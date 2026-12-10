@@ -229,8 +229,10 @@ class McpMediaObservationToolTest {
                 "memory_remember");
         var handlers = (Map<?, ?>)ReflectionTestUtils.getField(controller, "handlers");
         // 계획 보이기가 기본으로 켜져 있어 계획 시작 도구까지 모든 도구가 목록에 있다.
+        // 간편인증 카드 도구만 설정이 기본 꺼짐이라 목록에 없다. 불러도 쓸 수 없다고 답한다.
         assertThat(list).extracting(item -> item.path("name").asString())
-            .containsExactlyInAnyOrderElementsOf(handlers.keySet().stream().map(Object::toString).toList());
+            .containsExactlyInAnyOrderElementsOf(handlers.keySet().stream().map(Object::toString)
+                .filter(name -> !"browser_simple_auth_request".equals(name)).toList());
         for (JsonNode tool : list) {
             assertThat(tool.path("inputSchema").path("type").asString()).isEqualTo("object");
             assertThat(tool.path("inputSchema").path("properties").isObject()).isTrue();

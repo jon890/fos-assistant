@@ -1,0 +1,1 @@
+간편인증 카드의 GET, POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth 와 넘기기 단계 SIMPLE_AUTH 를 더하고, 저장한 로그인 목록의 줄에 kind 와 identity 를, PATCH 와 DELETE /api/v1/browser/saved-logins/{site} 에 kind 쿼리를 더한다.

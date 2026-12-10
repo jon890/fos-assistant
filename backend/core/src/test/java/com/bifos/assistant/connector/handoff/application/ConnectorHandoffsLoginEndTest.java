@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -46,10 +47,11 @@ class ConnectorHandoffsLoginEndTest {
     private final ConnectorHandoffRepository repository = mock(ConnectorHandoffRepository.class);
     private final TaskScheduler scheduler = mock(TaskScheduler.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
     private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
         mock(ConnectorCatalogCache.class), mock(BrowserHumanHold.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
         scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
-        mock(ConnectorActionRoots.class), logins, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
+        mock(ConnectorActionRoots.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
         mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class));
 
 
@@ -86,6 +88,23 @@ class ConnectorHandoffsLoginEndTest {
 
         verify(logins).end(done, true);
         verify(logins).end(superseded, false);
+    }
+
+
+    @Test
+    @DisplayName("간편인증 넘기기를 닫으면 간편인증 진행 기록을 끝내고 카드 로그인 기록은 건드리지 않는다")
+    void endsSimpleAuthProgress() {
+        runScheduled();
+        when(repository.close(anyList(), any(), any())).thenReturn(1);
+        UUID done = UUID.randomUUID();
+        UUID stopped = UUID.randomUUID();
+
+        handoffs.close(action(HandoffNeed.SIMPLE_AUTH, done), false, HandoffOutcome.DONE);
+        handoffs.close(action(HandoffNeed.SIMPLE_AUTH, stopped), true, HandoffOutcome.STOPPED);
+
+        verify(simpleAuths).end(done, true);
+        verify(simpleAuths).end(stopped, false);
+        verify(logins, never()).end(any(), anyBoolean());
     }
 
 

@@ -1,8 +1,5 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login.domain;
 
-import com.bifos.assistant.browser.login.domain.LoginJudgment;
-import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
-import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import java.util.ArrayList;
@@ -27,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 답 글은 예외와 로그에 넣지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class LoginJudgmentReader {
+public final class LoginJudgmentReader {
 
     /** 받는 답의 글자 수 상한이다. 넘으면 판단 실패다. */
     static final int MAX_ANSWER = 8_000;
@@ -58,7 +55,7 @@ final class LoginJudgmentReader {
      * @param digest 판단에 보인 화면 요약
      * @return 확인을 지난 판단. 판단 실패면 빈 값이다
      */
-    static Optional<LoginJudgment> read(String answer, LoginScreenDigest digest) {
+    public static Optional<LoginJudgment> read(String answer, LoginScreenDigest digest) {
         if (answer == null || answer.length() > MAX_ANSWER) {
             return Optional.empty();
         }

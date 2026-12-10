@@ -75,6 +75,7 @@ public class StoppedWorkReads {
         if (need != null && (action.handoff().closedAt() == null || action.status() == null)) {
             return switch (need) {
                 case LOGIN -> siteNames.of(action) + " 로그인";
+                case SIMPLE_AUTH -> siteNames.of(action) + " 간편인증";
                 case CONNECTION -> siteNames.of(action) + " 연결";
                 case CAPTCHA -> "보안 확인";
                 case DEVICE_CHECK -> "기기 인증";
