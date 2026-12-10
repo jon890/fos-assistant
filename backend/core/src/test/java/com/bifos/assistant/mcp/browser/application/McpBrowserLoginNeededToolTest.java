@@ -166,7 +166,7 @@ class McpBrowserLoginNeededToolTest {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1", null)).thenReturn(BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED);
 
-        assertThat(text(tool.notify(caller, null, null))).contains("relogged", "다시 읽고");
+        assertThat(text(tool.notify(caller, null, null))).contains("relogged", "다시 읽고").doesNotContain("다시 부르지 않는다");
         assertThat(text(tool.notify(caller, null, null))).contains("refreshed", "다시 읽어");
     }
 
@@ -220,23 +220,24 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("PR10: url 로 연 화면이 쿠키로 이미 로그인돼 있으면 not_login 으로 카드 없이 화면을 다시 읽어 이어 가라고 한다")
+    @DisplayName("PR10: url 로 연 화면이 쿠키로 이미 로그인돼 있으면 not_login 으로 카드 없이 화면을 다시 읽어 이어 가고 같은 사이트로 다시 부르지 말라고 한다")
     void urlAlreadyLoggedInIsNotLogin() {
         when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null)).thenReturn(BrowserLoginRequests.NOT_LOGIN);
 
         Map<String, Object> result = tool.notify(caller, null, "https://login.coupang.com/login/login.pang");
 
         assertThat(result.get("isError")).isEqualTo(false);
-        assertThat(text(result)).contains("not_login", "browser_page_read").doesNotContain("login_required");
+        assertThat(text(result)).contains("not_login", "browser_page_read", "같은 사이트로 이 도구를 다시 부르지 않는다").doesNotContain("login_required");
     }
 
 
     @Test
-    @DisplayName("PR10: url 로 저장한 로그인을 마치면 relogged 로 화면을 다시 읽고 이어 가라고 한다")
+    @DisplayName("PR10: url 로 저장한 로그인을 마치면 relogged 로 화면을 다시 읽고 이어 가며 같은 사이트로 다시 부르지 말라고 한다")
     void urlReloggedResumes() {
         when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null)).thenReturn(BrowserLoginRequests.RELOGGED);
 
-        assertThat(text(tool.notify(caller, null, "https://login.coupang.com/login/login.pang"))).contains("relogged", "다시 읽고");
+        assertThat(text(tool.notify(caller, null, "https://login.coupang.com/login/login.pang"))).contains("relogged", "다시 읽고",
+            "같은 사이트로 이 도구를 다시 부르지 않는다");
     }
 
 

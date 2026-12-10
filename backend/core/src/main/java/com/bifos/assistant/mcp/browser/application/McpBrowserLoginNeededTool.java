@@ -51,6 +51,8 @@ public class McpBrowserLoginNeededTool {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
+    /** 로그인 주소로 알린 결과가 줄을 남기지 않을 때(이미 로그인됨, 다시 로그인함) 덧붙인다. 다시 부르면 작업 탭이 또 로그인 주소로 옮겨 간다. */
+    private static final String ONCE = " 이 실행에서 같은 사이트로 이 도구를 다시 부르지 않는다.";
     private static final String ASK_USER = "사용자에게 「내 브라우저」 에서 로그인해 달라고 알린다.";
     private final BrowserAgentControl control;
     private final BrowserToolAccess access;
@@ -144,9 +146,9 @@ public class McpBrowserLoginNeededTool {
         }
         if (BrowserLoginRequests.NOT_LOGIN.equals(status)) {
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "site", site, "message",
-                "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다.")));
+                "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
         }
-        return answer(status, site);
+        return answer(status, site, ONCE);
     }
 
 
@@ -223,11 +225,17 @@ public class McpBrowserLoginNeededTool {
 
 
     private static Map<String, Object> answer(String status, String site) {
+        return answer(status, site, "");
+    }
+
+
+    /** @param relogged 다시 로그인했을 때 덧붙이는 글 */
+    private static Map<String, Object> answer(String status, String site, String relogged) {
         Map<String, Object> body = new LinkedHashMap<>();
         switch (status) {
             case BrowserLoginRequests.RELOGGED -> {
                 body.put("status", "relogged");
-                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다.");
+                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다." + relogged);
             }
             case BrowserLoginRequests.REFRESHED -> {
                 body.put("status", "refreshed");
