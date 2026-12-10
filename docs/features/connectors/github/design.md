@@ -16,7 +16,7 @@ PR2 는 착수할 때 그 PR 의 절만 이 파일에서 고치고 그 부분의
 | REQ4 | PR1 | 같은 도구가 등록 전에 같은 제목의 열린 이슈를 찾고, 답을 받지 못하면 방금 만든 이슈를 찾는다. 아래 "같은 제목 찾기" |
 | REQ5 | PR1 | 쓰기 도구 `add_github_issue_comment`, `update_github_issue_labels` 와 조회 도구 `list_github_labels`. 라벨 이름은 쓰기 전에 저장소 라벨과 대조한다 |
 | REQ6 | PR1 | GitHub 응답을 까닭마다 다른 오류 코드로 바꾸고, 스킬이 코드마다 사용자에게 할 안내를 적는다. 아래 "오류" |
-| REQ7 | PR1 | Control Plane 의 해제가 같은 client ID 를 쓰는 다른 연결이 있으면 취소를 건너뛴다. 아래 "같은 App 을 쓰는 연결의 해제" |
+| REQ7 | PR1, PR1 화면 | Control Plane 의 해제가 같은 client ID 를 쓰는 다른 연결이 있으면 취소를 건너뛰고, 화면이 그 까닭에 맞는 안내를 보인다. 아래 "같은 App 을 쓰는 연결의 해제" |
 | REQ8 | PR2 | 조회 도구 `list_github_pull_requests`, `get_github_pull_request`, `list_github_pull_request_files`. 아래 "코드 리뷰 도구(PR2)" |
 | REQ9 | PR2 | 쓰기 도구 `create_github_pull_request_review`. 리뷰 종류를 댓글로 고정한다 |
 
@@ -26,7 +26,8 @@ PR2 는 착수할 때 그 PR 의 절만 이 파일에서 고치고 그 부분의
 | --- | --- |
 | 새 플러그인 `connectors/github/` | GitHub REST 호출, 인자 검사, 같은 제목 찾기, 쓴 뒤 다시 읽기, 오류 코드, 스킬. GitHub 이라는 이름과 API 모양은 여기에만 있다([rule-65](../../../code-rules/rule-65.md)) |
 | Control Plane `connector.oauth` | 해제 때 취소를 건너뛸지 정하는 판정에 "같은 client ID" 조건을 더한다(REQ7). 서비스 이름을 모른 채 앱 줄의 값만 비교한다 |
-| 대시보드 plugin, 웹, Hermes profile | 바꾸지 않는다. 연결 단추와 토큰 통로, 도구 판정, 작업 기록은 지금 장치 그대로다 |
+| 웹 `/connections` | 해제 응답의 건너뛴 까닭에 따라 안내 문구를 나눈다(REQ7, "PR1 화면") |
+| 대시보드 plugin, Hermes profile | 바꾸지 않는다. 연결 단추와 토큰 통로, 도구 판정, 작업 기록은 지금 장치 그대로다 |
 
 새 테이블과 새 API 는 없다. 쓰기는 [돈만 승인](../../../adr/ADR-20261203-money-only-approval.md)대로 판정을 지나 한 번 실행되고 작업 기록에 남는다.
 쓸 수 있는 저장소의 목록을 우리 쪽에 저장하지 않는다. GitHub 이 토큰으로 닿는 저장소를 정하고, 닿지 않는 저장소는 GitHub 의 응답으로 안다(spec DECISION3).
@@ -121,6 +122,7 @@ flowchart TD
 
 제목은 앞뒤 공백을 빼고 이어진 공백을 하나로 줄인 뒤 소문자로 바꿔 비교한다(spec DECISION7). PR 은 뺀다.
 후보는 두 호출로 모은다. 둘 다 실패하면 등록하지 않고 `GITHUB_UNAVAILABLE` 로 끝낸다. 하나만 실패하면 받은 쪽으로 판정하고 등록한다.
+내가 만든 이슈 목록만 실패한 경우에는 검색 색인이 늦어 방금 만든 이슈와 겹칠 수 있다. 사용성을 먼저 두어 등록을 막지 않는다(spec REQ4 의 예외).
 
 | 호출 | 찾는 것 | 한계 |
 | --- | --- | --- |
@@ -128,7 +130,7 @@ flowchart TD
 | `GET /search/issues` 에 `repo:`, `is:issue`, `is:open`, `in:title` 과 제목 | 누가 만들었든 같은 제목의 열린 이슈 | 검색 색인이 늦어 방금 만든 이슈는 빠질 수 있다 |
 
 첫 호출이 방금 다시 보낸 요청(#1506 의 경우)을 막고, 둘째 호출이 남이 이미 올린 이슈를 막는다. `login` 은 `GET /user` 로 읽는다.
-답을 받지 못한 등록 요청 뒤에는 첫 호출을 한 번 더 부르고, 같은 제목이면서 요청을 보낸 때보다 뒤에 만들어진 이슈를 등록 결과로 답한다.
+답을 받지 못한 등록 요청 뒤에는 첫 호출을 한 번 더 부르고, 같은 제목의 열린 이슈가 있으면 등록 결과로 답한다. 만든 시각은 비교하지 않는다. 우리 쪽 시계와 GitHub 시계가 다르면 방금 만든 이슈를 놓치고, 등록 전 조회에서 같은 제목이 없음을 이미 확인했기 때문이다.
 두 사람이 같은 제목을 거의 동시에 등록하는 경합은 막지 않는다. GitHub 에 제목 유일 조건이 없고, 생겨도 사람이 하나를 닫으면 된다.
 
 ### 오류
@@ -139,8 +141,8 @@ flowchart TD
 | --- | --- | --- | --- |
 | `GITHUB_NOT_CONNECTED` | 토큰 통로 주소와 token 칸이 모두 비었다 | `credential_rejected`, `reconnect` | "외부 서비스 연결" 에서 GitHub 을 연결해 달라고 한다 |
 | `GITHUB_UNAUTHORIZED` | GitHub 이 401 로 답했다 | `credential_rejected`, `reconnect` | 다시 연결해 달라고 한다 |
-| `GITHUB_REPO_NOT_ACCESSIBLE` | 저장소 경로가 404 다. 저장소가 없거나 App 이 설치되지 않았다 | `invalid_input`, `fix_input` | 저장소 이름을 확인하고, 맞다면 "GitHub 에서 저장소 바꾸기" 로 그 저장소에 App 을 설치해 달라고 한다. `list_github_repositories` 로 지금 쓸 수 있는 저장소를 알려 준다 |
-| `GITHUB_PERMISSION_MISSING` | 403 이고 호출 한도가 아니다. App 권한이 꺼졌거나 사용자가 그 저장소에 쓸 권한이 없다 | `forbidden`, `reconnect` | App 의 Issues 와 Pull requests 권한과 권한 변경 수락을 확인해 달라고 한다 |
+| `GITHUB_REPO_NOT_ACCESSIBLE` | 저장소 호출이 403 이나 404 이고, 그 저장소가 이 연결이 닿는 저장소 목록에 없다. 저장소가 없거나 App 이 설치되지 않았다 | `invalid_input`, `fix_input` | 저장소 이름을 확인하고, 맞다면 "GitHub 에서 저장소 바꾸기" 로 그 저장소에 App 을 설치해 달라고 한다. `list_github_repositories` 로 지금 쓸 수 있는 저장소를 알려 준다 |
+| `GITHUB_PERMISSION_MISSING` | 403 이고 호출 한도가 아니며, 그 저장소가 이 연결이 닿는 저장소 목록에 있다. App 권한이 꺼졌거나 사용자가 그 저장소에 쓸 권한이 없다 | `forbidden`, `reconnect` | App 의 Issues 와 Pull requests 권한과 권한 변경 수락을 확인해 달라고 한다 |
 | `GITHUB_NOT_FOUND` | 저장소는 있는데 이슈나 PR 번호가 없다 | `invalid_input`, `fix_input` | 번호를 확인한다 |
 | `GITHUB_UNKNOWN_LABEL` | 저장소에 없는 라벨 이름이다 | `invalid_input`, `fix_input` | `list_github_labels` 의 라벨을 알려 주고 고르게 한다 |
 | `GITHUB_INVALID_INPUT` | 인자 모양이 틀렸거나 GitHub 이 422 로 답했다 | `invalid_input`, `fix_input` | 인자를 고친다 |
@@ -148,9 +150,10 @@ flowchart TD
 | `GITHUB_UNAVAILABLE` | 시간 초과, 연결 실패, 5xx | `unavailable`, `retry_later` | 잠시 뒤 다시 한다고 답한다 |
 | `GITHUB_WRITE_UNKNOWN` | 쓰기를 보냈는데 됐는지 모른다 | `outcome_unknown` | 바로 다시 쓰지 않고 이슈를 조회해 확인한 뒤 말한다 |
 
-- 저장소 404 와 번호 404 는 저장소 경로(`GET /repos/{repo}`)를 한 번 더 불러 나눈다
+- 403 이나 404 를 받으면 `list_github_repositories` 와 같은 호출(`GET /user/installations/{id}/repositories`)로 그 저장소가 이 연결이 닿는 목록에 있는지 본다. 없으면 `GITHUB_REPO_NOT_ACCESSIBLE`, 있으면 403 은 `GITHUB_PERMISSION_MISSING`, 404 는 `GITHUB_NOT_FOUND` 다. 목록을 읽지 못하면 `GITHUB_UNAVAILABLE` 이다. GitHub 은 App 을 설치하지 않은 비공개 저장소를 404 로, 공개 저장소의 쓰기를 403 으로 답할 수 있어 상태 숫자만으로 나누지 않는다
+- App 을 설치하지 않은 공개 저장소의 읽기는 GitHub 이 허락하면 그대로 답한다. 막지 않는다
 - 까닭은 표준 오류에 진단 줄(`github_diagnostic`)로 남긴다. 단계와 HTTP 상태 숫자만 담고 응답 본문, 주소, 토큰, 사용자 글은 담지 않는다
-- 읽기 도구는 token 이 비었거나 401 이면 오류 대신 `status: "HUMAN_ACTION_REQUIRED"` 와 `handoff: {code, need: "connection"}` 결과를 내 대화에 연결 카드가 뜨게 한다([플러그인 만들기](../../../../connectors/README.md)의 연결 칸 넘기기 계약). PR1 이 단추 연결 플러그인에서도 이 카드가 뜨는지 Control Plane 테스트로 확인하고, 뜨지 않으면 위 오류 코드로 둔다
+- 읽기 도구는 token 이 비었거나 401 이면 오류 대신 `status: "HUMAN_ACTION_REQUIRED"` 와 `handoff: {code, need: "connection"}` 결과를 내 대화에 연결 카드가 뜨게 한다([플러그인 만들기](../../../../connectors/README.md)의 연결 칸 넘기기 계약). 단추 연결 플러그인의 선례는 커리어의 `get_github_profile` 이다
 - 댓글 쓰기가 답을 받지 못하면 그 이슈의 최근 댓글에서 이 사용자가 방금 쓴 같은 본문을 찾는다. 있으면 성공으로 답하고 없으면 `GITHUB_WRITE_UNKNOWN` 이다
 
 ### 스킬
@@ -171,7 +174,8 @@ flowchart TD
 
 `ConnectorOAuthConnections.revoke` 의 건너뛰기 판정을 넓힌다. 지금은 공유 앱(Google)에서 같은 제공자의 다른 쓸 수 있는 단추 연결이 있을 때만 건너뛴다.
 플러그인마다 앱 줄을 두는 제공자에서는, 같은 사용자의 다른 쓸 수 있는 단추 연결의 앱 줄이 해제하는 연결의 앱 줄과 client ID 가 같을 때 건너뛴다.
-건너뛴 해제는 지금 Google 과 같이 `oauthRevoke.status: failed` 와 설정 화면 주소로 답해, 화면이 직접 거두는 안내를 보인다. 연결의 토큰은 우리 쪽에서 지워지므로 그 연결은 더 쓰이지 않는다.
+건너뛴 해제는 지금 Google 과 같이 `oauthRevoke.status: failed` 로 답하되, 다른 연결이 같은 앱을 써서 건너뛰었다는 까닭 칸을 응답에 더한다. 옛 화면은 이 칸을 모르고 지금 안내를 보인다. 연결의 토큰은 우리 쪽에서 지워지므로 그 연결은 더 쓰이지 않는다.
+화면 PR 이 그 까닭이면 "GitHub 설정에서 앱 허락을 직접 거둬 주세요" 대신 "다른 연결이 같은 앱을 쓰고 있어 GitHub 의 앱 허락은 남겼어요" 를 보인다. 직접 거두라는 안내를 따르면 사용자가 남은 연결까지 끊기 때문이다. Google 의 공유 앱 건너뛰기에도 같은 문구를 쓴다. 응답 칸은 계약([`contracts/README.md`](../../../../contracts/README.md))을 먼저 고친다.
 앱 줄을 읽지 못한 다른 연결은 같은 App 이 아닌 것으로 본다. 지금처럼 취소한다.
 
 ### 코드 리뷰 도구(PR2)
@@ -209,8 +213,8 @@ flowchart TD
 | REQ3 | 플러그인 테스트 | 대역이 받은 등록 요청이 인자와 같다. 등록 뒤 그 번호의 조회 요청이 간다. 다시 조회가 실패하면 `verified` 가 거짓이다 |
 | REQ4 | 플러그인 테스트 | 같은 제목(공백과 대소문자만 다른 것 포함)이 내 최근 이슈나 검색 결과에 있으면 등록 요청이 가지 않는다. 닫힌 이슈와 PR 은 막지 않는다. 등록 응답을 끊은 대역에서 방금 만든 이슈를 찾아 답하고, 찾지 못하면 `GITHUB_WRITE_UNKNOWN` 이다. 두 후보 호출이 모두 실패하면 등록하지 않는다 |
 | REQ5 | 플러그인 테스트 | 없는 라벨이면 쓰기 요청이 하나도 가지 않는다. 댓글과 라벨 요청이 인자와 같다 |
-| REQ6 | 플러그인 테스트 | GitHub 응답(401, 저장소 404, 번호 404, 권한 403, 한도 403과 429, 422, 5xx, 시간 초과)마다 표의 코드가 나온다. 대역이 받은 메서드와 경로의 쌍이 허용 목록 밖이면 실패한다 |
-| REQ7 | Control Plane 테스트(`connector.oauth`) | 같은 client ID 의 다른 쓸 수 있는 단추 연결이 있으면 대시보드 취소를 부르지 않고 `failed` 와 설정 주소로 답한다. client ID 가 다르거나 다른 연결이 쓸 수 없는 상태면 지금처럼 취소한다. 공유 앱(Google)의 지금 판정이 그대로다 |
+| REQ6 | 플러그인 테스트 | GitHub 응답(401, 목록에 없는 저장소의 403과 404, 목록에 있는 저장소의 403과 번호 404, 한도 403과 429, 422, 5xx, 시간 초과)마다 표의 코드가 나온다. 대역이 받은 메서드와 경로의 쌍이 허용 목록 밖이면 실패한다 |
+| REQ7 | Control Plane 테스트(`connector.oauth`) | 같은 client ID 의 다른 쓸 수 있는 단추 연결이 있으면 대시보드 취소를 부르지 않고 `failed` 와 건너뛴 까닭으로 답한다. client ID 가 다르거나 다른 연결이 쓸 수 없는 상태면 지금처럼 취소한다. 공유 앱(Google)의 지금 판정이 그대로다. 화면은 컴포넌트 테스트와 연결 화면 브라우저 테스트로 까닭마다의 문구를 본다 |
 | REQ8 | 플러그인 테스트 | 파일 쪽 넘기기, `patch` 의 파일별 상한과 결과 상한, 잘림 표시 |
 | REQ9 | 플러그인 테스트 | 요청의 `event` 가 늘 `COMMENT` 다. 줄 댓글의 경로와 줄이 인자와 같다. 422 에서 `GITHUB_INVALID_INPUT` 이다 |
 
@@ -225,8 +229,8 @@ flowchart TD
 | 3 | 테스트용 저장소에 이슈 등록을 요청한다 | 승인 카드 없이 등록되고 답에 링크가 있다. 작업 기록에 브라우저 도구가 없다 |
 | 4 | 같은 요청을 한 번 더 보낸다 | 이슈가 늘지 않고 이미 있는 이슈를 알려 준다 |
 | 5 | 그 이슈에 댓글과 라벨을 요청하고, 없는 라벨도 요청해 본다 | 댓글과 라벨이 보인다. 없는 라벨은 붙지 않고 쓸 수 있는 라벨을 알려 준다 |
-| 6 | App 을 설치하지 않은 저장소에 등록을 요청한다 | 설치 안내로 답하고 브라우저를 열지 않는다 |
-| 7 | GitHub 플러그인 연결을 해제한다 | 커리어 연결이 "연결됨" 그대로이고 직접 거두는 안내가 보인다 |
+| 6 | App 을 설치하지 않은 비공개 저장소와 공개 저장소에 각각 등록을 요청하고, 그 공개 저장소의 이슈 읽기도 요청한다 | 등록은 두 경우 모두 설치 안내로 답하고 브라우저를 열지 않는다. 공개 저장소의 읽기는 된다. GitHub 이 실제로 답한 상태 숫자를 PR 본문에 적는다 |
+| 7 | GitHub 플러그인 연결을 해제한다 | 커리어 연결이 "연결됨" 그대로다. 화면 PR 뒤에는 "다른 연결이 같은 앱을 쓰고 있어 허락을 남겼어요" 안내가 보인다 |
 | 8 | PR2 배포 뒤 테스트용 PR 의 변경 요약과 리뷰 댓글을 요청한다 | 댓글 종류의 리뷰 하나가 올라가고 줄 댓글이 맞는 줄에 있다. 승인 상태는 그대로다 |
 
 ## PR 나눔
@@ -234,9 +238,10 @@ flowchart TD
 | PR | 층 | 담는 것 |
 | --- | --- | --- |
 | PR1 | 서버 쪽(`connectors/`, 작은 `backend/` 변경) | `connectors/github/` 의 골격과 이슈 도구, 스킬, 테스트, 사용자 README, 첫 버전과 `CHANGELOG.md`. 묶음 빌드의 의존성 COPY, 생성 entry 의 `.gitignore`, `CODEOWNERS`, 서비스 중립 검사의 금지 낱말, 루트 README 두 파일의 플러그인 소개. `ConnectorOAuthConnections` 의 건너뛰기 판정과 테스트. 아래 "문서와 ADR" 의 PR1 줄 |
+| PR1 화면 | `web/` | 해제 응답의 건너뛴 까닭을 읽어 안내 문구를 나눈다. 연결 화면의 브라우저 테스트. PR1 뒤에 연다 |
 | PR2 | 서버 쪽(`connectors/`) | 코드 리뷰 도구 넷, 스킬의 리뷰 절, 테스트, 사용 사례, 바뀐 점 조각(`minor`), 문서의 PR2 줄 |
 
-PR1 이 `connectors/` 와 `backend/` 를 함께 바꾸지만 둘 다 서버 쪽 층이고 `backend/` 변경은 판정 하나와 그 테스트다. 웹 변경은 없다.
+PR1 이 `connectors/` 와 `backend/` 를 함께 바꾸지만 둘 다 서버 쪽 층이고 `backend/` 변경은 판정 하나, 응답 칸 하나와 그 테스트다. 웹 변경은 "PR1 화면" 으로 나눈다.
 PR1 은 `oauth` 선언을 가진 새 플러그인이라 위험 라벨 스크립트의 결과를 따르고, 기능 루프 PR 로 독립 verify 를 받는다.
 
 ## 문서와 ADR

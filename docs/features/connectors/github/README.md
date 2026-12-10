@@ -1,6 +1,6 @@
 # GitHub 플러그인
 
-상태: 스펙만
+상태: 설계까지
 
 covers: `docs/features/connectors/github/spec.md`
 
