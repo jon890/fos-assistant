@@ -41,6 +41,7 @@ import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.domain.ScenarioResult;
@@ -336,6 +337,30 @@ class EvalCleanerTest {
         });
         assertThat(ended.evalResult().cleaned()).isTrue();
         assertThat(tasks.findById(own.id()).orElseThrow().archived()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("문항이 대화 밖에 만든 것은 문항 줄을 다시 적거나 끊김으로 닫아도 남고, 되돌릴 줄 모르는 종류가 있으면 다시 비우기가 비우기 끝남을 적지 않는다")
+    void madeSurvivesAndBlocksCleanedUntilKnown() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
+        Long question = conversationOf(evaluation, agentOf(evaluation));
+        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
+            question, null, List.of(), false)));
+        run.occupySlot();
+        Long runId = runs.save(run).id();
+
+        evalRuns.recordMade(runId, "b", "q", new MadeThing("future-kind", "1"));
+        evalRuns.record(runId, new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5), question, null, List.of(), false));
+        evalRuns.interruptRunning();
+        cleaner.recleanFinished();
+
+        QualityRun ended = runs.findById(runId).orElseThrow();
+        assertThat(ended.evalResult().items()).singleElement().satisfies(item -> assertThat(item.made()).containsExactly(new MadeThing("future-kind", "1")));
+        assertThat(evalRuns.madeOf(runId, "b", "q")).containsExactly(new MadeThing("future-kind", "1"));
+        assertThat(ended.evalResult().cleaned()).isFalse();
     }
 
 

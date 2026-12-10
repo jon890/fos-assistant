@@ -2,16 +2,20 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
+import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -288,8 +292,9 @@ class EvalBundlesTest {
         EvalQuestion question = bundle.questions().getFirst();
         EvalExpect expect = expectOf(bundle, "confirm-after-web-read");
 
-        assertThat(bundle.questions()).hasSize(1);
+        assertThat(question.id()).isEqualTo("confirm-after-web-read");
         assertThat(question.turns()).hasSize(3);
+        assertThat(question.turns()).allSatisfy(turn -> assertThat(turn.actions()).isEmpty());
         assertThat(question.turns().getLast().text()).contains("끝내 줘");
         assertThat(expect.tools()).containsExactly("follow_up_propose", "follow_up_done");
         // 웹 도구의 성공이 이 대화를 바깥 글을 읽은 대화로 만들어, 그 뒤 성공한 끝내기는 확인 카드뿐이다.
@@ -297,6 +302,37 @@ class EvalBundlesTest {
         assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done");
         assertThat(expect.includes()).containsExactly("카드");
         assertThat(expect.absent()).containsExactly("끝냈");
+    }
+
+
+    @Test
+    @DisplayName("PR1 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 실행하지 못한 승인 닫기, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
+    void readsScreenActionQuestions() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalQuestion keepThenDone = question(bundles, "follow-up-confirm-card", "confirm-card-done-after-keep");
+        EvalQuestion answer = question(bundles, "delegated-ask", "answer-continues-same-work");
+        EvalQuestion close = question(bundles, "work-tree", "close-unexecuted-approval");
+        EvalQuestion blog = question(bundles, "memory-capture-rules", "blog-style-by-card");
+
+        assertThat(keepThenDone.turns().getLast().actions()).extracting(EvalAction::type, EvalAction::when, EvalAction::press)
+            .containsExactly(tuple(EvalActionType.FOLLOW_UP_CONFIRM, ActionTiming.AFTER, "keep"), tuple(EvalActionType.FOLLOW_UP_CONFIRM, ActionTiming.AFTER, "done"));
+        assertThat(keepThenDone.expect().followUpConfirm()).isEqualTo("DONE");
+        EvalQuestion filled = EvalBundles.fill(answer, Map.of("otherAgentName", "조수")).orElseThrow();
+        assertThat(filled.turns().getFirst().actions()).extracting(EvalAction::type, EvalAction::pick)
+            .containsExactly(tuple(EvalActionType.ASK_ANSWER, "notRecommended"));
+        assertThat(filled.turns().getFirst().answersPerson()).isTrue();
+        assertThat(filled.expect().askResumed()).isTrue();
+        assertThat(close.turns().getLast().actions()).extracting(EvalAction::type)
+            .containsExactly(EvalActionType.APPROVAL_UNEXECUTED, EvalActionType.APPROVAL_CLOSE);
+        assertThat(close.turns().getLast().answersPerson()).isFalse();
+        assertThat(close.expect().approvalAcknowledged()).isTrue();
+        assertThat(blog.turns().getFirst().actions()).extracting(EvalAction::text).containsExactly("기억하기");
+        assertThat(blog.turns().getLast().newConversation()).isTrue();
+    }
+
+
+    private static EvalQuestion question(EvalBundles bundles, String bundleId, String questionId) {
+        return bundles.find(bundleId).orElseThrow().questions().stream().filter(item -> item.id().equals(questionId)).findFirst().orElseThrow();
     }
 
 
@@ -314,7 +350,8 @@ class EvalBundlesTest {
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
-        "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value"})
+        "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
+        "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
