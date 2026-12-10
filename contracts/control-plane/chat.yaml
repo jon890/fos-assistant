@@ -5238,7 +5238,8 @@ components:
         siteName:
           type: string
           nullable: true
-          description: Control Plane 이 낸 넘기기의 사이트 이름(사이트 연결 인자나 남긴 탭의 지금 주소로 정한다). 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
+          maxLength: 100
+          description: Control Plane 이 낸 넘기기의 사이트 이름(사이트 연결 인자나 남긴 탭의 지금 주소로 정한다). 100자를 넘으면 서버가 앞 100자만 남긴다. 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
     ConnectionCardView:
       type: object
       required: [connectorId, connectorTitle, status, saved, available, oauth, fields]

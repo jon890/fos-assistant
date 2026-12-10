@@ -128,7 +128,6 @@ export function HandoffScreen({
             line={line}
             guide={stageGuide(handoff.guide, changed)}
             kind={stageKind(handoff.need)}
-            site
             tools
             left={{ label: left.label, onClick: () => onDone(actions[0]) }}
             right={{ label: right.label, onClick: () => onDone(actions[1]) }}
