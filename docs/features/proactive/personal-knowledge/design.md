@@ -60,7 +60,7 @@
 - 바로 저장 판정은 이 설계를 쓸 때 [기억](../../memory/memory/README.md) 에 있던 일곱 조건 그대로였다. 조건 1\~5 를 `McpMemoryRemember` 에서 꺼낸 판정기 하나로 두 도구가 쓰고, 6\~7 은 제목과 본문에 같은 민감 글 판정을 건다. 그 뒤 [기억 저장 기준](../../memory/memory-capture-rules/README.md) 이 조건 없이 바로 저장하게 바꿨고, 지금 규칙은 [기억 흐름](../../memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 과 `McpMemoryRemember` 가 갖는다. 끝났다는 말의 보관도 같은 조건이다(스펙 DECISION20).
 - 살펴보기 트리에서는 `memory_remember` 와 달리 받는다. 늘 제안으로 내린다(조건 2 가 이미 막는다). 무인 실행이 지식 문서를 바로 바꾸지 않게 하고, REQ9 의 고치기와 보관 제안을 낼 수 있게 하기 위해서다. 사건 실행과 브리핑 트리의 Control Plane MCP 판정(`McpController`, `EventToolGuard`)이 두 도구를 받는지는 구현 계획에서 확인한다.
 - `document_key` 형식과 본문 상한은 문서 API(ADR-057)와 같다. 받아들인 같은 key 문서가 있으면 새 문서 대신 "그 문서를 memory_id 로 고친다" 는 결과 글을 준다. 같은 key 의 새 문서 제안이 이미 있으면 "같은 제안이 이미 있다" 다.
-- 한 실행의 기록 상한(`MemoryCaptureService.PER_EXECUTION_MAX`, 지금 3)을 함께 센다. 바로 저장과 제안을 함께 센다. 처음 채우기(`KNOWLEDGE_SEED`) 실행만 이 상한을 5 로 둔다. 아래 "처음 채우기"
+- 한 답의 저장 수에는 상한을 두지 않는다([기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) DECISION19, 사용자 결정 2026-12-10). 멈추기 전의 처음 채우기(`KNOWLEDGE_SEED`) 실행은 상한을 5 로 두었다. 아래 "처음 채우기"
 - 도구 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`HermesRunEventStream` 의 비우기 목록에 더한다).
 - 지시는 기억 절(`ContextAssembler.MEMORY_INSTRUCTIONS`)과 살펴보기 지시(`ProactiveCheckInstructions`)에 개인 지식 단락을 더한다. 목표, 마감, 반복하는 일, 관계, 관심사, 작업 선호(예: 보고서는 표로), 작업 사실(예: 회사 휴가 신청 위치)은 예로만 쓴다(스펙 DECISION3). 새로 알게 된 작업 선호와 작업 사실은 `memory_remember` 보다 `knowledge_write` 로 먼저 남기라고 하고(스펙 DECISION17), 답하기 전에 그 일과 관련된 지식 문서를 `memory_read` 로 읽으라고 한다. 문구는 구현 계획에서 정함.
 
@@ -126,7 +126,7 @@
 - 작업 `KnowledgeSeedRunner` 가 짧은 주기로 `PENDING` 줄 하나를 골라 그 사용자의 기본 비서로 살펴보기 계기 `KNOWLEDGE_SEED` 를 연다. 한 번에 하나만 돌려 배포 직후 모델 비용과 사용자 자리가 몰리지 않게 한다. 주기는 구현 계획에서 정함.
 - 기본 비서가 없거나 허용 목록에서 꺼진 사용자는 돌리지 않고 `SKIPPED` 로 끝낸다. 그 사용자의 대화에 도는 turn 이 있으면 이번 차례를 건너뛴다(REQ13 과 같은 판정).
 - `KNOWLEDGE_SEED` 는 지금 살펴보기 시작 경로(`ProactiveCheckService.open`)를 쓰고 그때의 자리를 받는다. 지난 대화 정리 PR1 전에는 점검 대화, 뒤에는 `CHECK_RUN` 자리다. 그래서 이 PR 은 그 설계에 묶이지 않는다. 쓰기 허용은 거짓, 사용자 하루 발화 상한과 하루 3번에 세지 않는다. 답과 보고, 무소식 줄은 남기지 않는다.
-- 입력에 그 사용자의 열린 할 일 제목을 Control Plane 이 넣는다(`<external-data>`). 지시는 기억 색인과 그 할 일, 붙은 연결의 읽기 도구를 보고 목표와 마감, 작업 선호와 작업 사실의 지식 문서 초안을 `knowledge_write` 제안으로 5개까지 내라고 한다. 이미 기억에 있는 선호와 사실을 초안에 정리할 수는 있지만 원래 기억은 지우거나 바꾸지 않는다(스펙 DECISION17). 단서가 없으면 아무것도 내지 않는다. Control Plane 이 `KNOWLEDGE_SEED` 실행의 기록 상한을 5 로 두어 다섯 번째 제안 뒤의 `knowledge_write` 를 거절한다. 다른 실행의 상한 3 은 그대로다. 상한을 실행 종류로 고르는 방법은 구현 계획에서 정함.
+- 입력에 그 사용자의 열린 할 일 제목을 Control Plane 이 넣는다(`<external-data>`). 지시는 기억 색인과 그 할 일, 붙은 연결의 읽기 도구를 보고 목표와 마감, 작업 선호와 작업 사실의 지식 문서 초안을 `knowledge_write` 제안으로 5개까지 내라고 한다. 이미 기억에 있는 선호와 사실을 초안에 정리할 수는 있지만 원래 기억은 지우거나 바꾸지 않는다(스펙 DECISION17). 단서가 없으면 아무것도 내지 않는다. Control Plane 이 `KNOWLEDGE_SEED` 실행의 기록 상한을 5 로 두어 다섯 번째 제안 뒤의 `knowledge_write` 를 거절한다. 다른 실행의 상한은 그 뒤 없앴다(기억 저장 기준 스펙 DECISION19). 상한을 실행 종류로 고르는 방법은 구현 계획에서 정함.
 - 끝나면 그 트리가 만든 지식 제안 수를 세어 하나 이상이면 기본 대화에 `SYSTEM` 알림 줄 하나("검토할 지식 제안 N개가 있어요" 와 `/memory` 의 검토 절 링크)를 남기고 `DONE` 으로 적는다. 0 이면 줄 없이 `DONE` 이다. 문구와 링크를 그리는 법은 구현 계획에서 정함.
 - 실패하거나 멈추면 `attempts` 를 올리고 `PENDING` 으로 둔다. 상한 횟수를 넘으면 `FAILED` 로 끝낸다. 상한은 구현 계획에서 정함. 한 번이라도 제안을 만든 실행은 실패여도 `DONE` 으로 끝내 같은 제안이 두 번 생기지 않게 한다.
 
