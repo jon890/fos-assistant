@@ -138,6 +138,11 @@ public class LoginCards {
         }
         if (credentials && judgment.username() != null && judgment.password() == null && entry.heldUsername != null) {
             LoginCardState state = fillHeld(logins, entry, userId, true, false);
+            if (!entry.finished && entry.heldPassword != null && entry.progress.submitted().isPresent() && state.step() == LoginStep.JUDGING) {
+                // 아이디 뒤 화면의 판단이 뒤에서 돈다. 새 판단을 부르지 않고 그 판단이 끝나기를 기다려 카드를 다시 만든다
+                judging.nowOn(entry, entry.working().tab());
+                state = logins.viewTab(entry, userId);
+            }
             if (!entry.finished && entry.heldPassword != null && entry.progress.submitted().isPresent() && state.fields().equals(List.of("password"))) {
                 // 아이디를 먼저 받는 사이트다. 다음 화면의 비밀번호 칸에 받은 비밀번호를 넣는다
                 state = fillHeld(logins, entry, userId, false, true);

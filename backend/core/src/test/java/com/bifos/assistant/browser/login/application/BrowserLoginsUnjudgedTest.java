@@ -14,6 +14,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.time.Duration;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.locks.LockSupport;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -66,13 +72,15 @@ class BrowserLoginsUnjudgedTest {
     private BrowserLogins logins;
     private LoginTab tab;
 
+    private final Clock clock = mock(Clock.class);
+    private LoginCards cards;
+
 
     @BeforeEach
     void setUp() {
-        Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, fill, watcher, cards, BrowserLoginsTest.passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "login.coupang.com", () -> {
@@ -262,6 +270,59 @@ class BrowserLoginsUnjudgedTest {
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
         assertThat(judge.runs).as("첫 제출에서 화면 판단은 한 번이다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("아이디 뒤 비밀번호 화면의 판단이 뒤에서 늦게 끝나도 그 판단을 기다려 받은 비밀번호를 넣고, 같은 화면을 다시 판단하지 않는다")
+    void usernameFirstWaitsForBackgroundJudgment() {
+        List<LoginJudgeRun> runs = new CopyOnWriteArrayList<>();
+        LoginJudgeRuns slow = run -> {
+            runs.add(run);
+            if (runs.size() == 1) {
+                return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"submit\": 3}");
+            }
+            // 아이디 뒤 화면의 판단은 카드가 판단 중을 본 뒤에 끝난다
+            LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2}");
+        };
+        BackgroundTasks threads = new BackgroundTasks() {
+            @Override
+            public Thread start(String name, Runnable task) {
+                return Thread.ofVirtual().start(task);
+            }
+
+
+            @Override
+            public Thread unstarted(String name, Runnable task) {
+                return Thread.ofVirtual().unstarted(task);
+            }
+        };
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(slow), cards, threads, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), clock);
+        logins = new BrowserLogins(driver, judging, fill, watcher, cards, BrowserLoginsTest.passthroughSteps(), clock);
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        loginTabShows("로그인");
+        LoginForm.Progress afterUsername = new LoginForm.Progress("login.coupang.com", Optional.of(LoginStep.USERNAME), 1, Set.of("username"), false);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "password"), afterUsername));
+        doAnswer(call -> {
+            LoginValues values = call.getArgument(1);
+            filled.add(Map.of("fields", String.join(",", new TreeSet<>(values.fields()))));
+            if (filled.size() > 1) {
+                return Optional.of(new Judged(LoginStep.DONE, form("https://www.coupang.com/"), afterUsername, true));
+            }
+            when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "", 2, List.of(new LoginScreenDigest.Text(0, "비밀번호")),
+                List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호"), new LoginScreenDigest.Element(2, "button", "submit", "", "로그인")),
+                List.of())));
+            return Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "password"), afterUsername, true));
+        }).when(fill).fill(any(), any());
+
+        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+
+        assertThat(filled).containsExactly(Map.of("fields", "username"), Map.of("fields", "password"));
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(runs).as("화면마다 판단은 한 번이다").hasSize(2);
     }
 
 
