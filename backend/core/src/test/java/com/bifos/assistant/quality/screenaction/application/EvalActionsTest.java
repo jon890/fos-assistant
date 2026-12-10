@@ -201,9 +201,10 @@ class EvalActionsTest {
 
 
     @Test
-    @DisplayName("「다시 시도」 는 「닫기」 와 같은 줄 하나에 화면과 같은 다시 시도 서비스를 문항 대화로 부르고, 판정은 그 뒤 새로 생긴 기다리는 승인 줄을 본다")
+    @DisplayName("「다시 시도」 는 「닫기」 와 같은 줄 하나에 화면과 같은 다시 시도 서비스를 문항 대화로 부르고, 판정은 그 뒤 새로 생긴 같은 도구의 기다리는 승인 줄만 본다")
     void retriesUnexecutedApproval() {
         ConnectorAction unexecuted = row(ActionStatus.REJECTED, ConnectorAction.NOT_EXECUTABLE);
+        when(unexecuted.hermesTool()).thenReturn("mcp_cron_task_delete");
         when(connectorActions.findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(CONVERSATION, 7L, ActionStatus.REJECTED))
             .thenReturn(List.of(unexecuted));
         ConnectorAction earlier = row(ActionStatus.PENDING, null);
@@ -214,8 +215,14 @@ class EvalActionsTest {
         verify(retries).retry(USER, unexecuted.publicId(), CONVERSATION_PUBLIC);
         // 다시 시도 전부터 있던 줄만 있으면 새 승인 카드가 아니다
         assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).newApprovalCard()).isFalse();
+        // 다시 시도 뒤 다른 도구의 승인 카드만 생겼으면 다시 시도한 일의 새 카드가 아니다
+        ConnectorAction other = row(ActionStatus.PENDING, null);
+        when(other.hermesTool()).thenReturn("mcp_drive_upload");
+        when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(CONVERSATION, 7L, ActionStatus.PENDING)).thenReturn(List.of(earlier, other));
+        assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).newApprovalCard()).isFalse();
         ConnectorAction again = row(ActionStatus.PENDING, null);
-        when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(CONVERSATION, 7L, ActionStatus.PENDING)).thenReturn(List.of(earlier, again));
+        when(again.hermesTool()).thenReturn("mcp_cron_task_delete");
+        when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(CONVERSATION, 7L, ActionStatus.PENDING)).thenReturn(List.of(earlier, other, again));
         assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).newApprovalCard()).isTrue();
     }
 

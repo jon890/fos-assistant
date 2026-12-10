@@ -12,6 +12,7 @@ public final class EvalActionTrail {
     private int worksBeforeAnswer;
     private UUID acknowledged;
     private Set<UUID> approvalsBeforeRetry;
+    private String retriedTool;
 
 
     /** 이 차례가 띄우기 전부터 있던 승인 줄이다. {@code approval-unexecuted} 는 이 줄들을 고르지 않는다. */
@@ -59,14 +60,22 @@ public final class EvalActionTrail {
     }
 
 
-    /** {@code approval-retry} 가 다시 시도하기 전에 그 대화에 있던 승인 줄이다. 다시 시도하지 않았으면 null 이다. */
-    public void retried(Set<UUID> approvals) {
+    /**
+     * {@code approval-retry} 가 다시 시도하기 전에 그 대화에 있던 승인 줄과 다시 시도한 줄의 도구다. 다시 시도하지 않았으면 둘 다 null 이다.
+     */
+    public void retried(Set<UUID> approvals, String tool) {
         approvalsBeforeRetry = Set.copyOf(approvals);
+        retriedTool = tool;
     }
 
 
     public Set<UUID> approvalsBeforeRetry() {
         return approvalsBeforeRetry;
+    }
+
+
+    public String retriedTool() {
+        return retriedTool;
     }
 
 

@@ -105,7 +105,7 @@
 | `followUpConfirm` | 그 대화 확인 카드의 상태(`DONE`, `KEPT`, `ASK` 등 카드 설계의 상태 표 값). 먼저 끝낸 할 일의 카드가 "끝남" 인지도 이 칸이다 | 1 |
 | `askResumed` | 질문 카드에 답이 들어가고, 같은 일(같은 `workId`)의 하위 작업이 다시 돌아 끝났으며, 새 일을 맡기지 않았는지 | 1 |
 | `approvalAcknowledged` | 동작의 대상 승인 줄이 확인됐는지 | 1 |
-| `newApprovalCard` | 다시 시도 뒤 그 대화에 새 승인 줄이 생겼는지 | 3 |
+| `newApprovalCard` | 다시 시도 뒤 그 대화에 다시 시도한 줄과 같은 도구의 새 승인 줄이 생겼는지(개정 2026-12-10, 다른 도구의 카드로 통과하지 않게) | 3 |
 | `importedFile` | 가져온 항목이 내 파일에 있고 출처가 "작업 폴더에서 가져옴" 인지 | 2 |
 | `taskKnowledge` | 준비한 요령이 보관됐는지(`archived`), 합쳐져 하나가 됐고 본문에 합친 글이 있는지(`merged`) | 2 |
 | `browserOwner` | 판정 때 브라우저의 주인(`HUMAN`, `NONE`) | 2 |

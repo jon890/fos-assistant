@@ -83,7 +83,8 @@ public class EvalActions {
     public EvalActionObservation observe(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
         return new EvalActionObservation(confirmState(user, conversationPublicId, trail), askResumeProblem(user, conversationId, trail),
             trail.acknowledged() != null && connectorActions.findByPublicId(trail.acknowledged()).map(row -> row.acknowledgedAt() != null).orElse(false),
-            trail.approvalsBeforeRetry() != null && pendingIds(user, conversationId).stream().anyMatch(id -> !trail.approvalsBeforeRetry().contains(id)));
+            trail.approvalsBeforeRetry() != null && pending(user, conversationId).stream()
+                .anyMatch(row -> !trail.approvalsBeforeRetry().contains(row.publicId()) && Objects.equals(row.hermesTool(), trail.retriedTool())));
     }
 
 
@@ -208,7 +209,7 @@ public class EvalActions {
             return unexecuted.isEmpty() ? "다시 시도할 실행하지 못한 승인이 없어요" : "다시 시도할 실행하지 못한 승인이 하나가 아니라 " + unexecuted.size() + "개예요";
         }
         UUID target = unexecuted.getFirst().publicId();
-        trail.retried(new HashSet<>(pendingIds(user, conversationId)));
+        trail.retried(new HashSet<>(pending(user, conversationId).stream().map(ConnectorAction::publicId).toList()), unexecuted.getFirst().hermesTool());
         retries.retry(user, target, conversationPublicId);
         trail.acknowledged(target);
         return null;
@@ -224,11 +225,12 @@ public class EvalActions {
     }
 
 
-    /** 그 대화에서 답을 기다리는 승인 줄이다. 다시 시도 뒤 비서가 같은 도구를 다시 부르면 새 줄이 생긴다. */
-    private List<UUID> pendingIds(CurrentUser user, Long conversationId) {
-        return connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING).stream()
-            .map(ConnectorAction::publicId)
-            .toList();
+    /**
+     * 그 대화에서 답을 기다리는 승인 줄이다. 다시 시도 뒤 비서가 같은 도구를 다시 부르면 새 줄이 생긴다. 판정은 다시 시도 전에 없던 줄 가운데 다시 시도한 줄과
+     * 도구가 같은 것만 센다. 인자는 맞추지 않는다. 가려진 글로 막힌 승인은 가려지는 내용 없이 다시 부르므로 인자가 달라지는 것이 맞다.
+     */
+    private List<ConnectorAction> pending(CurrentUser user, Long conversationId) {
+        return connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING);
     }
 
 
