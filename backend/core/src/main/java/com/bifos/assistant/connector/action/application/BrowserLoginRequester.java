@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.HandoffGuides;
@@ -363,6 +364,11 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         waits.follow(written.publicId(), leader.publicId(), site.orElse(""));
         site.ifPresent(found -> waits.waitOn(user.id(), found, tabId));
         log.info("browser login follows an open card site={}", site.orElse(""));
+        // 줄을 적는 사이 앞 카드가 닫혔으면 그 닫힘 사건은 따라가기 기록보다 먼저 지나가 다시 오지 않는다. 같은 사건을 한 번 더 내어, 로그인으로 끝난 카드면
+        // 이 넘기기도 닫히고 그만둔 카드면 따라가기가 풀리게 한다
+        if (actions.findById(leader.id()).filter(now -> now.handoff() != null && now.handoff().closedAt() != null).isPresent()) {
+            events.publishEvent(new ConnectorActionChanged(leader.conversationId(), leader.publicId()));
+        }
     }
 
 

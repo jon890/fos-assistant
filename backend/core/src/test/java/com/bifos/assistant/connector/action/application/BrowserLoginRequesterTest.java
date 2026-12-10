@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -579,6 +580,33 @@ class BrowserLoginRequesterTest {
         requester.requestLogin(OWNER, ORIGIN, "TAB1", "인증 번호를 넣어 주세요");
 
         verify(bodies, never()).guideHandoff(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("(c) 따라가는 줄을 적는 사이 앞 카드가 로그인을 마쳐 닫혔으면 닫힘 사건을 한 번 더 내어 새 넘기기가 열린 채 남지 않게 한다")
+    void followerOfACardClosedMeanwhileGetsTheCloseEventAgain() {
+        AgentExecution subtaskRun = mock(AgentExecution.class);
+        when(subtaskRun.id()).thenReturn(32L);
+        when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
+        when(subtaskRun.agentId()).thenReturn(3L);
+        when(subtaskRun.subtaskId()).thenReturn(5L);
+        when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
+        ConnectorAction leader = openCard(CONVERSATION, "TAB0");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
+        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(relogin.attempt(OWNER.id(), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
+        // 고른 뒤 줄을 적는 사이 사람이 앞 카드에서 로그인을 마쳤다
+        ActionHandoff closed = ActionHandoff.open(HandoffNeed.LOGIN, "TAB0", Instant.parse("2026-12-02T00:00:00Z"));
+        closed.close(Instant.parse("2026-12-02T00:00:05Z"), HandoffOutcome.DONE);
+        ConnectorAction closedLeader = mock(ConnectorAction.class);
+        when(closedLeader.handoff()).thenReturn(closed);
+        when(actions.findById(90L)).thenReturn(Optional.of(closedLeader));
+
+        assertThat(requester.requestLogin(OWNER, 32L, "TAB1", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        assertThat(waits.following(saved.get().publicId())).as("사건을 받는 쪽이 닫을 넘기기를 찾도록 기록은 먼저 둔다").isPresent();
+        verify(events).publishEvent(new ConnectorActionChanged(CONVERSATION, leader.publicId()));
     }
 
 
