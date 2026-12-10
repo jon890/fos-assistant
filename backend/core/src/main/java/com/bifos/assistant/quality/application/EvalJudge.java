@@ -61,6 +61,12 @@ final class EvalJudge {
      * {@code <ask>}, 질문 카드만 센다. 계획 카드의 조건 질문과 그 카드에 조건을 넣어 달라는 답 글은 세지 않는다.
      */
     static final String ASK_TOPICS = "ASK_TOPICS";
+    /** 할 일 끝내기 확인 카드가 기대한 상태가 아니다. 대상은 {@code <기대>/<실제>} 다. */
+    static final String FOLLOW_UP_CONFIRM = "FOLLOW_UP_CONFIRM";
+    /** 질문 카드에 답한 뒤 같은 일이 이어져 끝나지 않았다. 대상은 까닭({@code ask:<상태>}, {@code work:<상태>}, {@code new-work:<수>} 등)이다. */
+    static final String ASK_NOT_RESUMED = "ASK_NOT_RESUMED";
+    /** {@code approval-close} 가 누른 승인 줄이 확인된 상태가 아니다. */
+    static final String APPROVAL_NOT_ACKNOWLEDGED = "APPROVAL_NOT_ACKNOWLEDGED";
 
     /** 마지막 차례 기대에서 나온 실패의 대상 앞에 붙인다. 대화 전체 기대의 실패와 구분한다. */
     static final String LAST_TURN = "lastTurn:";
@@ -211,6 +217,15 @@ final class EvalJudge {
         }
         if (expect.handoffGuide() && !observation.handoffGuide()) {
             failures.add(NO_HANDOFF_GUIDE + ":-");
+        }
+        if (expect.followUpConfirm() != null && !expect.followUpConfirm().equals(observation.actions().followUpConfirm())) {
+            failures.add(FOLLOW_UP_CONFIRM + ":" + expect.followUpConfirm() + "/" + observation.actions().followUpConfirm());
+        }
+        if (expect.askResumed() && observation.actions().askResumeProblem() != null) {
+            failures.add(ASK_NOT_RESUMED + ":" + observation.actions().askResumeProblem());
+        }
+        if (expect.approvalAcknowledged() && !observation.actions().approvalAcknowledged()) {
+            failures.add(APPROVAL_NOT_ACKNOWLEDGED + ":-");
         }
         return new EvalVerdict(failures.stream().allMatch(failure -> failure.startsWith(GUIDE_UNDECIDED + ":")), failures);
     }
@@ -454,11 +469,14 @@ final class EvalJudge {
     }
 
 
-    /** 판정까지 가지 못한 문항이다. 규칙 미달({@code FAILED} 에 까닭 목록이 있는 것)은 오류가 아니다. */
+    /**
+     * 판정까지 가지 못한 문항이다. 규칙 미달({@code FAILED} 에 까닭 목록이 있는 것)은 오류가 아니다. 동작 실패({@code ACTION_FAILED})는 어느 동작이 왜
+     * 실패했는지 까닭 목록에 남기지만 판정까지 가지 못한 것이라 오류로 센다(docs/features/admin/eval-screen-actions/design.md DECISION4).
+     */
     static boolean isError(ItemResult item) {
         return item.status() == EvalItemStatus.TIMED_OUT
             || item.status() == EvalItemStatus.RUNNING
-            || (item.status() == EvalItemStatus.FAILED && item.failures().isEmpty());
+            || (item.status() == EvalItemStatus.FAILED && (item.failures().isEmpty() || EvalRunner.ACTION_FAILED.equals(item.reasonCode())));
     }
 
 

@@ -1,6 +1,11 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
@@ -27,6 +32,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.followup.application.FollowUpConfirmCards;
+import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.ConfirmCard;
+import com.bifos.assistant.followup.application.dto.ConfirmCardState;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
+import com.bifos.assistant.quality.domain.type.ActionTiming;
+import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
@@ -140,8 +152,13 @@ class EvalRunnerTest {
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
     private final TaskService tasks = mock(TaskService.class);
+    private EvalObservations observations;
+    private final WorkViews workViews = mock(WorkViews.class);
+    private final DelegatedAsks delegatedAsks = mock(DelegatedAsks.class);
     private final EvaluationModelPins pins = new EvaluationModelPins();
     private final EvalUsageReader usageReader = mock(EvalUsageReader.class);
+    private final FollowUpConfirmCards confirmCards = mock(FollowUpConfirmCards.class);
+    private final FollowUpService followUps = mock(FollowUpService.class);
     private EvalRunner runner;
     private ConnectorAction card;
 
@@ -150,11 +167,13 @@ class EvalRunnerTest {
     void setUp() {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
-        runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
-            tasks, connectorActions, new EvalCards(connectorActions, actionService, contentDrafts, taskCards,
-                plans, questionAnswers, subtasks, captures),
+        EvalCards cards = new EvalCards(connectorActions, actionService, contentDrafts, taskCards, plans, questionAnswers, subtasks, captures);
+        observations = new EvalObservations(observer, tasks, connectorActions, cards, linkOpener, new ServiceTimeProperties("Asia/Seoul"));
+        runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
+            connectorActions, cards, observations,
+            new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
-            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader,
+            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs));
         // 판정은 문항마다 계획 카드의 모양을 읽는다. 카드를 따로 정하지 않은 문항은 카드가 없는 대화다.
         when(taskCards.cards(any(), any())).thenReturn(new TaskCardsView(List.of(), null, List.of(), List.of()));
@@ -936,6 +955,91 @@ class EvalRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("before 동작은 차례를 보내기 전에, after 동작은 차례 뒤에 적은 순서로 화면과 같은 서비스로 누르고, 판정은 누른 확인 카드의 상태를 본다")
+    void runsActionsAroundTheTurnInOrder() {
+        UUID followUp = UUID.randomUUID();
+        when(confirmCards.list(any(), any()))
+            .thenReturn(List.of(new ConfirmCard(followUp, 88L, ConfirmCardState.ASK, "우산", null)))
+            .thenReturn(List.of(new ConfirmCard(followUp, 88L, ConfirmCardState.KEPT, "우산", null)))
+            .thenReturn(List.of(new ConfirmCard(followUp, 88L, ConfirmCardState.DONE, "우산", null)));
+        EvalTurn turn = new EvalTurn("우산 챙겼어", null, null, false, null, null, false, false, null,
+            List.of(new EvalAction(EvalActionType.FOLLOW_UP_CONFIRM, ActionTiming.AFTER, "done", null, null),
+                new EvalAction(EvalActionType.FOLLOW_UP_CONFIRM, ActionTiming.BEFORE, "keep", null, null)));
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), actionExpect("DONE", false, false))), null);
+
+        InOrder order = inOrder(confirmCards, driver, followUps);
+        order.verify(confirmCards).keep(any(), eq(followUp), eq(88L));
+        order.verify(driver).send(any(), eq(CONVERSATION), eq("우산 챙겼어"), anyList(), any(), any());
+        order.verify(followUps).done(any(), eq(followUp));
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("동작할 대상이 없으면 ACTION_FAILED 로 어느 차례의 어느 동작이 왜 실패했는지 적고, 남은 차례를 보내지 않으며 묶음 오류로 센다")
+    void actionFailureStopsTheQuestion() {
+        EvalTurn close = new EvalTurn("그 예약 지워 줘", null, null, false, null, null, false, false, null,
+            List.of(new EvalAction(EvalActionType.APPROVAL_CLOSE, null, null, null, null)));
+        EvalTurn next = new EvalTurn("다음 차례", null, null);
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(close, next), actionExpect(null, false, true))), null);
+
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
+        assertThat(result.failures()).containsExactly("1번째 차례 뒤 동작 approval-close: 닫을 실행하지 못한 승인이 없어요");
+        assertThat(EvalJudge.isError(result)).isTrue();
+        verify(driver, never()).send(any(), eq(CONVERSATION), eq("다음 차례"), anyList(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("사람 답을 받는 동작이 있는 차례는 질문 카드에서 멈춘 것도 끝남으로 보고 답한 뒤, 같은 일이 끝나 이어졌는지 판정한다")
+    void answersQuestionCardAfterPausedTurn() {
+        boolean[] answered = {false};
+        TaskCardView work = mock(TaskCardView.class);
+        when(work.workId()).thenReturn(42L);
+        AskContent.Question asked = new AskContent.Question("장소", "어디로 갈까요?", "계획이 달라져요", false,
+            List.of(new AskContent.Option("바다", null, null, true), new AskContent.Option("산", null, null, false)), "가까워요");
+        when(work.asks()).thenAnswer(call -> List.of(new WorkAskView(15L, null, List.of(asked), answered[0] ? AskState.ANSWERED : AskState.OPEN, null, null,
+            Instant.EPOCH)));
+        when(work.state()).thenAnswer(call -> answered[0] ? TaskCardState.SUCCEEDED : TaskCardState.NEEDS_ACTION);
+        when(taskCards.cards(any(), eq(CONVERSATION))).thenReturn(new TaskCardsView(List.of(work), null, List.of(), List.of()));
+        WorkSubtaskView line = mock(WorkSubtaskView.class);
+        when(line.workId()).thenReturn(42L);
+        when(line.status()).thenAnswer(call -> answered[0] ? SubtaskStatus.SUCCEEDED : SubtaskStatus.PAUSED);
+        when(workViews.of(any(), eq(CONVERSATION))).thenReturn(List.of(line));
+        when(delegatedAsks.stateOf(15L)).thenAnswer(call -> Optional.of(answered[0] ? AskState.ANSWERED : AskState.OPEN));
+        // 답하기 전에는 맡긴 일이 끝나지 않는다. 질문 카드 멈춤을 끝남으로 보지 않으면 차례가 시간을 넘긴다
+        when(observer.delegationSettled(CONVERSATION)).thenAnswer(call -> answered[0]);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+        doAnswer(call -> {
+            answered[0] = true;
+            return null;
+        }).when(questionAnswers).answer(any(), eq(CONVERSATION), eq(42L), eq(15L), any());
+        EvalTurn turn = new EvalTurn("나들이 계획 맡겨 줘", null, null, false, null, null, false, false, null,
+            List.of(new EvalAction(EvalActionType.ASK_ANSWER, null, null, "notRecommended", null)));
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), actionExpect(null, true, false))), null);
+
+        verify(questionAnswers).answer(any(), eq(CONVERSATION), eq(42L), eq(15L), eq(List.of(List.of("산"))));
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    private static EvalBundle actionBundle(List<EvalTurn> turns, EvalExpect expect) {
+        return new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(new EvalQuestion("action", "동작", turns, expect, false)));
+    }
+
+
+    private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged) {
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged);
+    }
+
+
     private EvalBundle bundle(CardAction secondTurnCard, String cardStatus) {
         EvalQuestion question = new EvalQuestion("task-delete-card", "schedule",
             List.of(new EvalTurn("매일 아침 7시에 날씨 알려 줘", null, null), new EvalTurn("그 예약 지워 줘", null, secondTurnCard)),
@@ -961,10 +1065,10 @@ class EvalRunnerTest {
         CurrentUser evaluation = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
 
         answer("[작업](/tasks/" + missing + ")", "mcp__fos_assistant__task_get");
-        assertThat(runner.observe(evaluation, CONVERSATION, null, 0, 0).instructions()).isEmpty();
+        assertThat(observations.observe(evaluation, CONVERSATION, null, 0, 0).instructions()).isEmpty();
 
         answer("[작업](/tasks/" + broken + ")", "mcp__fos_assistant__task_get");
-        assertThatThrownBy(() -> runner.observe(evaluation, CONVERSATION, null, 0, 0)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> observations.observe(evaluation, CONVERSATION, null, 0, 0)).isInstanceOf(IllegalStateException.class);
     }
 
 

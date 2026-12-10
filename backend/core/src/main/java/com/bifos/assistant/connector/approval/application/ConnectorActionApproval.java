@@ -206,6 +206,23 @@ class ConnectorActionApproval {
 
 
     /**
+     * 평가 문항의 준비 동작으로 기다리는 승인 줄을 실행하지 못한 승인({@code not_executable})으로 닫는다. 평가 실행기만 부른다
+     * (docs/features/admin/eval-screen-actions/design.md 의 「실행하지 못한 승인 준비(DECISION2)」). 두 승인 길과 같은 순서로 사용자 행, 승인 줄을 잠근다. 사람이
+     * 누른 것이 아니라 판단 피드백과 작업 기록은 남기지 않고, 실행하지 못했을 때의 알림 줄은 닫힘 신호가 그대로 남긴다.
+     */
+    ConnectorActionView closeUnexecutedForEvaluation(CurrentUser user, UUID actionId) {
+        ConnectorAction closed = transactions.execute(status -> {
+            users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
+            ConnectorAction action = requirePending(user, actionId);
+            action.refuse(ConnectorAction.NOT_EXECUTABLE, now());
+            return actions.save(action);
+        });
+        signals.publish(closed);
+        return details.view(closed);
+    }
+
+
+    /**
      * 줄을 잠그고 승인할 수 있는지 본 뒤 {@code EXECUTING} 으로 바꾼다. 트랜잭션 안에서만 부른다.
      *
      * <p>기다리는 시간이 지났거나, 연결이 준비되지 않았거나, 판정한 실행의 에이전트에서 그 연결을 떼었거나, 지금 정책으로는

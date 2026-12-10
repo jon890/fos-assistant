@@ -9,6 +9,7 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
@@ -142,6 +143,33 @@ public class EvalRuns {
             run.recordEval(run.evalResult().withItem(recorded));
             return null;
         });
+    }
+
+
+    /**
+     * 도는 문항이 대화 밖에 만든 것 하나를 그 문항 줄에 바로 적는다. 끊겨도 다시 비우기가 이 기록으로 찾는다(docs/features/admin/eval-screen-actions/design.md 의
+     * 「저장」). 문항 줄은 시작 때 이미 있다. 줄이 끝났으면 {@code IllegalStateException} 이다.
+     */
+    public void recordMade(Long runId, String bundle, String question, MadeThing thing) {
+        slot.underLock(() -> {
+            QualityRun run = runs.findById(runId).orElseThrow();
+            ItemResult line = run.evalResult().items().stream()
+                .filter(item -> item.bundle().equals(bundle) && item.question().equals(question))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("no running eval item " + bundle + "/" + question));
+            run.recordEval(run.evalResult().withItem(line.withMade(thing)));
+            return null;
+        });
+    }
+
+
+    /** 그 문항 줄에 적힌 만든 것이다. 줄이 없으면 비어 있다. */
+    public List<MadeThing> madeOf(Long runId, String bundle, String question) {
+        return runs.findById(runId).stream()
+            .flatMap(run -> run.evalResult().items().stream())
+            .filter(item -> item.bundle().equals(bundle) && item.question().equals(question))
+            .flatMap(item -> item.made().stream())
+            .toList();
     }
 
 
