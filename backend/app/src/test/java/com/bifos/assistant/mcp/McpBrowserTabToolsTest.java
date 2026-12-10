@@ -299,12 +299,12 @@ class McpBrowserTabToolsTest {
 
         for (BrowserTabScope scope : List.of(new BrowserTabScope(conversation.id() + 1, null), new BrowserTabScope(conversation.id(), 1L))) {
             assertThat(tabControl.list(dad.id(), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
-            assertThat(tabControl.read(dad.id(), "TAB1", scope).status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+            assertThat(tabControl.read(dad.id(), scope, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         }
 
         // CDP 대역은 두 브라우저에 같은 탭 번호를 돌려준다.
         assertThat(tabControl.list(mom.id()).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
-        assertThat(tabControl.read(mom.id(), "TAB1").status()).isEqualTo(PageReadStatus.OK);
+        assertThat(tabControl.read(mom.id(), null, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
 
         try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("page_changed");

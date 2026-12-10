@@ -15,8 +15,8 @@ public sealed interface ServiceReply {
     record Ok(JsonNode result) implements ServiceReply {
     }
 
-    /** 서명이 확인된 실패다. code 는 서비스가 정한 원인 code 다. */
-    record Failed(String code) implements ServiceReply {
+    /** 서명이 확인된 실패다. code 는 서비스가 정한 원인 code 이고 body 는 실패 응답 본문 전체다. */
+    record Failed(String code, JsonNode body) implements ServiceReply {
     }
 
     /** 닿지 못했다. */

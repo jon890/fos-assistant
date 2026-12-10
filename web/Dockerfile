@@ -1,5 +1,5 @@
 # Stage 1: dependencies
-FROM node:26.14.0-alpine AS deps
+FROM node:26.15.0-alpine AS deps
 
 # Node 25 부터 배포본에 corepack 이 없어 npm 으로 pnpm 을 설치한다.
 RUN npm install -g pnpm@12.25.1
@@ -11,7 +11,7 @@ COPY packages/shared/package.json ./packages/shared/
 RUN pnpm install --frozen-lockfile
 
 # Stage 2: build
-FROM node:26.14.0-alpine AS builder
+FROM node:26.15.0-alpine AS builder
 
 # Node 25 부터 배포본에 corepack 이 없어 npm 으로 pnpm 을 설치한다.
 RUN npm install -g pnpm@12.25.1
@@ -36,7 +36,7 @@ ENV NEXT_PUBLIC_VIEW_TRANSITION=${NEXT_PUBLIC_VIEW_TRANSITION}
 RUN pnpm build
 
 # Stage 3: runtime
-FROM node:26.14.0-alpine AS runner
+FROM node:26.15.0-alpine AS runner
 
 WORKDIR /app
 

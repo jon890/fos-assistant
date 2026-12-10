@@ -163,7 +163,7 @@ public class LoginEndCheck {
         String created = null;
         BrowserUsageHandle guard = null;
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            created = screens.openTemporary(browser.browser().id(), browser.cdp());
+            created = screens.openTemporary(browser);
             guard = loginHold.guard(entry.userId, created);
             LoginTab check = new LoginTab(created, tab.loginHost(), guard, tab.startUrl());
             return driver.reopen(entry.userId, check) ? elements.digest(entry.userId, created) : Optional.empty();

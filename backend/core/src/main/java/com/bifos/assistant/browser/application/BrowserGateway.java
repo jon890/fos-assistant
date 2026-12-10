@@ -160,7 +160,7 @@ public class BrowserGateway {
             return;
         }
         agentTabs.created(target.browserId(), targetId);
-        screens.pluginWindow(target.browserId(), targetId, () -> agentTabs.held(target.browserId(), targetId) || keeps(target, targetId));
+        screens.pluginWindow(target.browserId(), targetId, () -> agentTabs.held(target.browserId(), targetId), () -> keeps(target, targetId));
     }
 
 

@@ -110,6 +110,24 @@ test("넘기기 라우트는 계약 안의 줄만 돌려주고 틀린 단계와 
   );
 });
 
+test("넘기기 라우트는 비서 글과 서버가 정한 사이트 이름을 넘겨받은 화면까지 그대로 넘긴다", async () => {
+  /** 이 라우트가 guide 와 siteName 을 버리면 운영에서 비서의 안내와 사이트 이름이 화면에 닿지 않아 깨진다(handoff-screen 스펙 REQ7, REQ11). */
+  const response = await getHandoffs([
+    { ...ROW, need: "LOGIN", guide: "인증 번호 6자리를 넣어 주세요", siteName: "쿠팡" },
+  ]);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), [
+    {
+      ...ROW,
+      need: "LOGIN",
+      finalAmountKrw: null,
+      expectedTotalKrw: null,
+      guide: "인증 번호 6자리를 넣어 주세요",
+      siteName: "쿠팡",
+    },
+  ]);
+});
+
 test("넘기기 라우트는 목록이 아닌 응답을 빈 목록으로 돌려준다", async () => {
   const response = await getHandoffs({ need: "LOGIN" });
 

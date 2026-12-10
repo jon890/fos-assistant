@@ -546,7 +546,7 @@ class BrowserScreenSessionTest {
 
     private BrowserScreenSession open(Duration timeout, Duration tabInterval, Duration heartbeat, String url) {
         BrowserScreenSession session = new BrowserScreenSession(
-            BROWSER_ID, 201L, CDP, cdp, cdp, new BrowserCurrentScreen(cdp, cdp), usage.open(BROWSER_ID), sink, agentTabs, scheduler, closed -> ended.set(true),
+            BROWSER_ID, 201L, CDP, cdp, cdp, FakeBrowserScreens.relayOnly(cdp, cdp), usage.open(BROWSER_ID), sink, agentTabs, scheduler, closed -> ended.set(true),
             new BrowserScreenHold(humanHeld(), 201L));
         session.start(url, timeout, tabInterval, heartbeat);
         return session;

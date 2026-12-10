@@ -98,7 +98,7 @@ class BrowserServiceClientTest {
         BrowserServiceClient client = new BrowserServiceClient(secret, request -> Optional.of(late.answer(request)), properties(), clock);
 
         assertThat(client.call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false))
-            .isEqualTo(new ServiceReply.Failed("stale_request"));
+            .isInstanceOfSatisfying(ServiceReply.Failed.class, failed -> assertThat(failed.code()).isEqualTo("stale_request"));
         assertThat(late.served()).isEmpty();
     }
 
@@ -109,7 +109,7 @@ class BrowserServiceClientTest {
         service.chromium(false);
 
         assertThat(client().call(ServiceOperation.STARTUP_TRIM, CONTAINER, CDP, DEADLINE, true))
-            .isEqualTo(new ServiceReply.Failed("chromium_unreachable"));
+            .isInstanceOfSatisfying(ServiceReply.Failed.class, failed -> assertThat(failed.code()).isEqualTo("chromium_unreachable"));
         assertThat(sent).hasSize(1);
     }
 
