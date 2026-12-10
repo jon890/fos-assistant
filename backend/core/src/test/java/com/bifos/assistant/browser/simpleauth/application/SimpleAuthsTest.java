@@ -136,6 +136,18 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("저장값 없이 일부 칸만 받으면 받은 값을 보관하지 않고 모든 칸과 앱을 다시 물어 다음 제출이 빠짐없이 오게 한다")
+    void asksEverythingAgainAfterPartialSubmit() {
+        SimpleAuthCardState state = submit(values("app", "a1", "name", "가짜이름"));
+
+        assertThat(state.step()).isEqualTo(Step.FORM);
+        assertThat(state.apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
+        assertThat(state.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("name", "rrn_back", "carrier");
+        verify(driver, never()).open(any(), any());
+    }
+
+
+    @Test
     @DisplayName("처음 읽은 카드는 화면이 묻는 칸과 앱을 모두 보이고 주민등록번호 뒷자리만 가린다")
     void showsFormWithEveryFieldAndApp() {
         SimpleAuthCardState state = view();

@@ -223,17 +223,20 @@ public class SimpleAuths {
         boolean needsSaved = !given.fields().containsAll(kinds) || given.get(SimpleAuthValues.APP).isEmpty();
         Optional<SavedIdentityOpened> opened = needsSaved ? openSaved(entry, executionId) : Optional.empty();
         SimpleAuthValues merged = opened.map(saved -> given.orElse(saved.values())).orElseGet(() -> given.orElse(new SimpleAuthValues(Map.of())));
-        opened.ifPresent(saved -> saved.values().wipe());
+        SimpleAuthValues none = new SimpleAuthValues(Map.of());
+        SimpleAuthValues saved = opened.map(found -> none.orElse(found.values())).orElse(none);
+        opened.ifPresent(found -> found.values().wipe());
         // 꺼낼 때 연 작업 기록을 이 호출이 끝냈거나 진행 기록에 넘겼는가. 도중에 던지면 실패로 끝낸다
         boolean settled = opened.isEmpty();
         try {
             Optional<String> app = appOf(plan, given, opened.isPresent() ? merged : null);
             Set<String> missing = missing(plan, given, merged);
             if (!missing.isEmpty() || app.isEmpty()) {
-                entry.missing = missing;
-                entry.appMissing = app.isEmpty();
+                // 카드가 보낸 값은 보관하지 않는다. 저장값이 채우지 못하는 칸과 앱을 모두 다시 물어, 다음 제출이 빠짐없이 오게 한다
+                entry.missing = missing(plan, none, saved);
+                entry.appMissing = appOf(plan, none, opened.isPresent() ? saved : null).isEmpty();
                 entry.savedSeen = opened.isPresent();
-                opened.ifPresent(saved -> workLogs.finished(saved.workLogId(), WorkLogResult.DONE));
+                opened.ifPresent(found -> workLogs.finished(found.workLogId(), WorkLogResult.DONE));
                 settled = true;
                 return state(entry);
             }
@@ -273,9 +276,10 @@ public class SimpleAuths {
             return state(entry);
         } finally {
             if (!settled) {
-                opened.ifPresent(saved -> workLogs.finished(saved.workLogId(), WorkLogResult.FAILED));
+                opened.ifPresent(found -> workLogs.finished(found.workLogId(), WorkLogResult.FAILED));
             }
             merged.wipe();
+            saved.wipe();
         }
     }
 
