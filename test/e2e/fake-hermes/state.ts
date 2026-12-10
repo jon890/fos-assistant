@@ -55,17 +55,17 @@ export function createFakeHermesState(
   const blockedProviders = new Set<string>();
   /** 입력 글과 그 입력의 대본이다. */
   const scripts = new Map<string, DemoScript>();
-  let busy = false;
+  const busy = false;
   let readinessOutage: "busy" | "unavailable" | "timeout" | undefined;
-  let submitCount = 0;
-  let modelOptionsCalls = 0;
-  let lastSubmittedRuntime: { provider?: string; model?: string; reasoningEffort?: string } = {};
-  let holdNextRun = false;
+  const submitCount = 0;
+  const modelOptionsCalls = 0;
+  const lastSubmittedRuntime: { provider?: string; model?: string; reasoningEffort?: string } = {};
+  const holdNextRun = false;
   /** 이 글로 시작하는 실행은 시나리오가 풀 때까지 도는 상태로 둔다. */
   let batchRunPrefix: string | undefined;
   /** 지연 중인 실행의 번호와 그 profile 이다. 완료나 중지로 빠진다. */
   const batchRuns = new Map<string, string>();
-  let maxTotalConcurrency = 0;
+  const maxTotalConcurrency = 0;
   const maxProfileConcurrency = new Map<string, number>();
   let heldRunId: string | undefined;
   let heldRunWaiter: (() => void) | undefined;
@@ -79,7 +79,7 @@ export function createFakeHermesState(
   const eventsWaiters = new Map<string, (() => void)[]>();
   /** `LONG_ACTIVITY_PROBE` 스트림이 기다리는 자리다. 풀면 나머지 사건을 보낸다. */
   let longActivityGate: (() => void) | undefined;
-  let holdNextSoul = false;
+  const holdNextSoul = false;
   /** 붙잡아 둔 성격 읽기 요청의 응답 객체와 보낼 본문이다. 풀릴 때 이것으로 응답을 끝낸다. */
   let heldSoul: { response: ServerResponse; payload: unknown } | undefined;
   const stoppedRuns: string[] = [];
@@ -87,10 +87,10 @@ export function createFakeHermesState(
   let lastSubmittedInstructions: string | undefined;
   let lastSubmittedOutput: string | undefined;
   let lastSubmittedInput: string | undefined;
-  let lastSubmittedImages: { label: string; url: string }[] = [];
-  let holdNextConfig = false;
-  let sandboxUnavailable = false;
-  let lastSandboxOwner: string | null = null;
+  const lastSubmittedImages: { label: string; url: string }[] = [];
+  const holdNextConfig = false;
+  const sandboxUnavailable = false;
+  const lastSandboxOwner: string | null = null;
   let heldConfigWaiter: (() => void) | undefined;
   let heldConfigReady: Promise<void> | undefined;
   let releaseConfig: (() => void) | undefined;
@@ -103,7 +103,7 @@ export function createFakeHermesState(
   let connectorPolicyEndpoint: string | undefined;
   const connectorToolCalls: ConnectorToolCall[] = [];
   /** `callConnectorTools` 를 부른 횟수다. 도구 호출 id 를 부를 때마다 다르게 만든다. */
-  let directConnectorCalls = 0;
+  const directConnectorCalls = 0;
   /** 다음 살펴보기 실행의 각본이다. 살펴보기 실행 하나가 가져간다. */
   let proactiveScript: ProactiveScript | undefined;
   /** `waitBeforeEvents` 각본이 기다리는 자리와 그것을 푸는 함수다. 각본을 넣을 때 만든다. */
