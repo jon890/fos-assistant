@@ -21,18 +21,41 @@ JUDGE_TEMPLATE_PATH = PLUGIN_DIR / "judge-config.yaml.template"
 JUDGE_DISABLED_TOOLSETS = frozenset({"memory", "session_search", "skills", "context_engine"})
 
 
-def judge_ready(config, toolsets) -> bool:
-    """판정 profile 이 도구, 기억, 스킬, MCP, 대체 provider 없이 도는지다. 계산한 API 도구가 비어야 한다."""
+def judge_config_ready(config) -> bool:
+    """판정 profile 의 설정 값이 기억, 스킬, MCP, 대체 provider 를 끄는지다. 비밀값을 읽지 않고 설정만 본다."""
     memory = config.get("memory") or {}
     disabled = set((config.get("agent") or {}).get("disabled_toolsets") or [])
-    return (not toolsets
-            and (config.get("platform_toolsets") or {}).get("api_server") == ["no_mcp"]
+    return ((config.get("platform_toolsets") or {}).get("api_server") == ["no_mcp"]
             and memory.get("provider") == "none"
             and memory.get("memory_enabled") is False
             and memory.get("user_profile_enabled") is False
             and config.get("fallback_providers") == []
             and config.get("mcp_servers") == {}
             and JUDGE_DISABLED_TOOLSETS <= disabled)
+
+
+def judge_ready(config, toolsets) -> bool:
+    """판정 profile 이 도구, 기억, 스킬, MCP, 대체 provider 없이 도는지다. 계산한 API 도구가 비어야 한다."""
+    return not toolsets and judge_config_ready(config)
+
+
+def _api_tools_in_scope(profile_dir, config):
+    """profile_dir 의 홈과 secret scope 안에서 API 도구를 계산한다.
+
+    계산 함수는 그 profile 의 비밀값(XAI_API_KEY 등)을 읽는다. 공유 gateway 는 multiplex 로 돌아 scope 밖에서 읽으면
+    UnscopedSecretError 가 난다. 홈을 먼저 이 디렉터리로 잡고 이름 없이 scope 를 연다. 이름을 넘기면 Hermes 가
+    `current` 같은 이름을 대시보드 자신의 별칭으로 풀어, 설정을 읽은 profile 과 비밀값을 읽는 profile 이 달라진다.
+    """
+    from hermes_cli.tools_config import _get_platform_tools
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+
+    token = set_hermes_home_override(str(profile_dir))
+    try:
+        with _config_profile_scope(None):
+            return _get_platform_tools(config, "api_server")
+    finally:
+        reset_hermes_home_override(token)
 
 
 def _apply_judge_template(name: str) -> None:
@@ -43,8 +66,6 @@ def _apply_judge_template(name: str) -> None:
     import yaml
     from hermes_cli import profiles as profiles_mod
     from hermes_cli.config import save_config
-    from hermes_cli.tools_config import _get_platform_tools
-    from hermes_cli.web_server_profiles import _config_profile_scope
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 
     template = yaml.safe_load(JUDGE_TEMPLATE_PATH.read_text(encoding="utf-8"))
@@ -64,12 +85,9 @@ def _apply_judge_template(name: str) -> None:
         save_config(config, strip_defaults=False)
         (profile_dir / profiles_mod.NO_BUNDLED_SKILLS_MARKER).touch()
         written = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-        # 계산 함수는 그 profile 의 비밀값을 읽는다. 공유 gateway 는 multiplex 로 돌아 scope 밖에서 읽으면
-        # UnscopedSecretError 가 난다. 이 profile 의 scope 만 연다(toolconfig 의 계산과 같다).
-        with _config_profile_scope(name):
-            enabled = _get_platform_tools(written, "api_server")
     finally:
         reset_hermes_home_override(token)
+    enabled = _api_tools_in_scope(profile_dir, written)
     if not judge_ready(written, enabled):
         raise ValueError("판정 profile 에 도구나 기억이 열린다: %s" % ", ".join(sorted(enabled)) or "설정")
     _write_managed_marker(profile_dir)
@@ -82,18 +100,15 @@ def _judge_readiness_response(name):
         return _rejected("profile 이름이 올바르지 않다", 400)
     try:
         from hermes_cli.profiles import get_profile_dir, profile_exists
-        from hermes_cli.tools_config import _get_platform_tools
-        from hermes_cli.web_server_profiles import _config_profile_scope
         from starlette.responses import JSONResponse
         import yaml
 
         if not profile_exists(name):
             return _rejected("없는 profile 이다", 404)
-        config = yaml.safe_load((get_profile_dir(name) / "config.yaml").read_text(encoding="utf-8")) or {}
-        # 만들 때와 같은 까닭으로 이 profile 의 secret scope 안에서 계산한다.
-        with _config_profile_scope(name):
-            enabled = _get_platform_tools(config, "api_server")
-        ready = judge_ready(config, enabled)
+        profile_dir = get_profile_dir(name)
+        config = yaml.safe_load((profile_dir / "config.yaml").read_text(encoding="utf-8")) or {}
+        # 설정만으로 판정 profile 이 아니면 비밀값 범위를 열지 않고 답한다. 에이전트 profile 의 비밀값을 읽지 않으려는 것이다.
+        ready = judge_config_ready(config) and judge_ready(config, _api_tools_in_scope(profile_dir, config))
         return JSONResponse({"version": 1, "ready": ready}, status_code=200)
     except Exception as error:
         logger.warning("dashboard-profile-api: 판정 profile 설정을 읽지 못했다: %s", _failure_kind(error))

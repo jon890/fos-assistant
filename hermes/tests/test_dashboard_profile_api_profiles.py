@@ -112,28 +112,60 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         readiness = self.request("/api/profiles/alice/judge-readiness", "GET", token="valid", full_response=True)
         self.assertEqual(readiness.body, {"version": 1, "ready": True})
 
-    def test_judge_profile_computes_tools_inside_its_secret_scope(self):
-        """판정 profile 을 만들고 준비를 볼 때 도구 계산을 그 profile 의 secret scope 안에서 부른다(multiplex gateway 의 UnscopedSecretError 회귀)."""
+    def scoped_platform_tools(self, seen):
+        """공유 gateway 처럼 scope 없이 비밀값을 읽으면 예외를 내는 도구 계산이다. 계산할 때의 scope 를 seen 에 남긴다."""
         class UnscopedSecretError(RuntimeError):
             pass
 
-        seen = []
-
-        # 공유 gateway 처럼 scope 없이 비밀값을 읽으면 예외를 낸다.
-        def scoped_platform_tools(config, platform):
+        def calculate(config, platform):
             seen.append(self.scope["profile"])
             if self.scope["profile"] is None:
                 raise UnscopedSecretError("secret read without a profile scope")
             return fake_platform_tools(config, platform)
 
-        self.tools._get_platform_tools = scoped_platform_tools
-        self.assertEqual(self.create({"name": "alice", "no_skills": True, "kind": "judge"}), 200)
-        self.assertEqual(self.deleted, [])
-        readiness = self.request("/api/profiles/alice/judge-readiness", "GET", token="valid", full_response=True)
-        self.assertEqual(readiness.status_code, 200)
-        self.assertEqual(readiness.body, {"version": 1, "ready": True})
-        self.assertEqual(seen, ["alice", "alice"])
-        self.assertIsNone(self.scope["profile"])
+        return calculate
+
+    def test_judge_profile_computes_tools_inside_its_secret_scope(self):
+        """판정 profile 을 만들고 준비를 볼 때 도구 계산을 그 profile 의 secret scope 안에서 부른다(multiplex gateway 의 UnscopedSecretError 회귀)."""
+        for name in ("alice", "current"):
+            with self.subTest(name=name):
+                seen = []
+                self.created_by_handler = [name]
+                self.tools._get_platform_tools = self.scoped_platform_tools(seen)
+                self.assertEqual(self.create({"name": name, "no_skills": True, "kind": "judge"}), 200)
+                self.assertEqual(self.deleted, [])
+                readiness = self.request("/api/profiles/%s/judge-readiness" % name, "GET", token="valid",
+                                         full_response=True)
+                self.assertEqual(readiness.status_code, 200)
+                self.assertEqual(readiness.body, {"version": 1, "ready": True})
+                # `current` 는 Hermes 가 대시보드 자신의 별칭으로 푸는 이름이다. 그래도 설정을 읽은 profile 의 scope 여야 한다.
+                self.assertEqual(seen, [name, name])
+                self.assertIsNone(self.scope["profile"])
+
+    def test_judge_readiness_skips_secret_scope_for_agent_profile(self):
+        """설정만으로 판정 profile 이 아닌 에이전트 profile 은 비밀값 범위를 열지 않고 준비되지 않았다고 답한다."""
+        seen = []
+        self.tools._get_platform_tools = self.scoped_platform_tools(seen)
+        response = self.request("/api/profiles/owner/judge-readiness", "GET", token="valid", full_response=True)
+        self.assertEqual(response.body, {"version": 1, "ready": False})
+        self.assertEqual(seen, [])
+
+    def test_judge_scope_restores_outer_scope_after_failure(self):
+        """도구 계산이 실패해도 판정 profile 의 scope 를 나가며 바깥 scope 를 되돌린다."""
+        config_path = self.root / "owner/config.yaml"
+        config_path.write_text(self.judge_template.read_text(encoding="utf-8"), encoding="utf-8")
+
+        def broken(config, platform):
+            self.assertEqual(self.scope["profile"], "owner")
+            raise KeyError("platform")
+
+        self.tools._get_platform_tools = broken
+        self.scope["profile"] = "outer"
+        try:
+            self.assertEqual(self.request("/api/profiles/owner/judge-readiness", "GET", token="valid"), 503)
+            self.assertEqual(self.scope["profile"], "outer")
+        finally:
+            self.scope["profile"] = None
 
     def test_create_judge_profile_removes_profile_when_tools_open(self):
         """판정 profile 에 도구가 하나라도 열리면 만든 profile 을 지우고 500 이다."""
