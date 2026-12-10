@@ -6,8 +6,14 @@ import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -23,7 +29,7 @@ import org.springframework.stereotype.Service;
 /**
  * 로그인 카드의 칸 API 다(docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」, 설계 DECISION6). 주인의 대화에 있는 열린
  * {@code LOGIN} 넘기기이고 남긴 탭이 있을 때만 진행 기록({@link BrowserLogins})을 부른다. 아니면 남의 대화와 같은 응답이다. CDP 를 부르므로
- * 트랜잭션 밖에서 돈다.
+ * 트랜잭션 밖에서 돈다. 간편인증 카드의 API(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」)도 여기서 받는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -36,6 +42,7 @@ public class HandoffLogins {
     private final LoginApprovals approvals;
     private final ProviderLogins providers;
     private final HandoffLoginTurns turns;
+    private final SimpleAuths simpleAuths;
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -155,5 +162,64 @@ public class HandoffLogins {
             .filter(found -> found.handoff() != null && found.handoff().need() == HandoffNeed.LOGIN && found.handoff().closedAt() == null
                 && found.handoff().tab() != null)
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist"));
+    }
+
+
+    /** 간편인증 카드의 지금 상태다. 열린 {@code SIMPLE_AUTH} 넘기기일 때만 읽는다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public SimpleAuthCardState simpleAuthView(CurrentUser user, Long conversationId, UUID handoffId) {
+        ConnectorAction action = openSimpleAuth(user, conversationId, handoffId);
+        SimpleAuthPlan plan = plan(action);
+        return simpleAuths.view(user.id(), handoffId, site(plan), plan);
+    }
+
+
+    /**
+     * 받은 값으로 간편인증을 요청한다. 넣고 누를 요소는 넘기기 줄의 암호문 인자에서 읽는다. 받은 값은 끝나면 지운다. 사람이 카드에서 한 요청이라 저장한 본인
+     * 정보를 꺼내는 실행이 없다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다.
+     */
+    public SimpleAuthCardState simpleAuthSubmit(CurrentUser user, Long conversationId, UUID handoffId, SimpleAuthValues values) {
+        ConnectorAction action;
+        SimpleAuthPlan plan;
+        try {
+            action = openSimpleAuth(user, conversationId, handoffId);
+            plan = plan(action);
+        } catch (ApiException ex) {
+            values.wipe();
+            throw ex;
+        }
+        if (!gate.enterCard(user.id())) {
+            values.wipe();
+            throw busy();
+        }
+        try {
+            return simpleAuths.submit(user.id(), handoffId, site(plan), plan, action.handoff().tab(), values, null);
+        } finally {
+            gate.leaveCard(user.id());
+        }
+    }
+
+
+    private ConnectorAction openSimpleAuth(CurrentUser user, Long conversationId, UUID handoffId) {
+        return actions.findByPublicId(handoffId)
+            .filter(found -> Objects.equals(found.userId(), user.id()) && Objects.equals(found.conversationId(), conversationId))
+            .filter(found -> found.handoff() != null && found.handoff().need() == HandoffNeed.SIMPLE_AUTH && found.handoff().closedAt() == null
+                && found.handoff().tab() != null && ControlPlaneActions.owns(found))
+            .orElseThrow(HandoffLogins::notFound);
+    }
+
+
+    private static SimpleAuthPlan plan(ConnectorAction action) {
+        // 풀리고 저장 해시와 맞는 인자만 쓴다. 넣고 누를 요소가 판정 때와 같아야 한다
+        return action.executableArgs().flatMap(SimpleAuthPlan::parse).orElseThrow(HandoffLogins::notFound);
+    }
+
+
+    private static String site(SimpleAuthPlan plan) {
+        return LoginSites.site(plan.host()).orElse(plan.host());
+    }
+
+
+    private static ApiException notFound() {
+        return new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist");
     }
 }

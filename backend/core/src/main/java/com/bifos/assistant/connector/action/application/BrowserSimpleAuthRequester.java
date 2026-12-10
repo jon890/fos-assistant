@@ -1,0 +1,125 @@
+package com.bifos.assistant.connector.action.application;
+
+import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.HandoffGuides;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.notification.domain.NotificationTarget;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 비서가 읽은 간편인증 화면을 Control Plane 동작 줄의 {@code SIMPLE_AUTH} 넘기기로 적는다(docs/features/connectors/chat-service-connection/design.md 의
+ * 「PR8 간편인증 카드」). 로그인 넘기기처럼 승인 없이 지난 줄에 넘기기만 적고, 판정한 요소(서명과 화면 글)를 암호문 인자 칸에 둔다. 값은 없다. CDP 를
+ * 부르므로 트랜잭션 밖에서 돈다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+class BrowserSimpleAuthRequester implements SimpleAuthRequests {
+
+    private final ConnectorActionRepository actions;
+    private final AgentExecutionRepository executions;
+    private final NotificationService notifications;
+    private final ConversationNotices conversations;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+    private final TransactionTemplate transactions;
+    private final ConnectorActionBodies bodies;
+    private final SimpleAuthScreens screens;
+    private final SimpleAuths auths;
+    private final BrowserLoginRequests logins;
+
+
+    @Override
+    public String request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide) {
+        AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null) {
+            return NO_CONVERSATION;
+        }
+        String dedupeKey = Sha256.hex("fos-control-plane:" + ControlPlaneActions.BROWSER_SIMPLE_AUTH + ":" + user.id() + ":" + originExecutionId + ":" + tabId);
+        Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
+        if (existing.isPresent()) {
+            ActionHandoff handoff = existing.get().handoff();
+            return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
+        }
+        SimpleAuthVerdict verdict = screens.judge(user.id(), tabId, request);
+        switch (verdict.kind()) {
+            case INVALID :
+                return INVALID;
+            case BLOCKED :
+                return BLOCKED;
+            case UNREADABLE :
+                return UNREADABLE;
+            case REMOTE :
+                // 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87)
+                String status = logins.requestLogin(user, originExecutionId, tabId, guide);
+                return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
+            default :
+                break;
+        }
+        SimpleAuthPlan plan = verdict.plan();
+        String cleaned = HandoffGuides.clean(guide).orElse(null);
+        ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, plan, cleaned));
+        if (origin.unattended()) {
+            // 사람이 없는 트리에서는 저장한 본인 정보를 꺼내지 않는다. 카드가 남고 사람이 「인증 요청」 을 누르면 채운다
+            return REQUESTED;
+        }
+        if (!auths.auto(user.id(), written.publicId(), verdict.site(), plan, tabId, originExecutionId)) {
+            return REQUESTED;
+        }
+        try {
+            conversations.post(origin.conversationId(), "저장한 본인 정보로 " + LoginSites.name(verdict.site()) + " 간편인증을 요청했어요");
+        } catch (RuntimeException ex) {
+            log.warn("simple auth notice failed kind={}", ex.getClass().getSimpleName());
+        }
+        return APPROVAL;
+    }
+
+
+    private ConnectorAction write(CurrentUser user, AgentExecution origin, String dedupeKey, String tabId, SimpleAuthPlan plan, String guide) {
+        Instant now = clock.instant();
+        String argsJson = plan.json();
+        String toolName = ControlPlaneActions.BROWSER_SIMPLE_AUTH;
+        ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
+            ControlPlaneActions.hermesTool(toolName), toolName, BrowserLoginRequester.DECISION, true, dedupeKey, Sha256.hex(argsJson), now);
+        action.handOff(ActionHandoff.open(HandoffNeed.SIMPLE_AUTH, tabId, now));
+        actions.saveAndFlush(action);
+        bodies.sealArgs(action, argsJson);
+        bodies.guideHandoff(action, guide);
+        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
+            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.SIMPLE_AUTH.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
+            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
+        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+        return action;
+    }
+}

@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
+import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
@@ -79,6 +80,7 @@ public class McpToolCatalog {
         Map.entry("browser_page_click", "Click one element marked free to click in a browser page read result."),
         Map.entry("browser_page_act", "Act on a browser page with a batch of click, type, and select steps."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
+        Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."));
 
@@ -98,6 +100,7 @@ public class McpToolCatalog {
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
+    private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
@@ -229,6 +232,7 @@ public class McpToolCatalog {
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(), workTree.definitions(),
             List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), McpBrowserTabDefinitions.all(),
+            browserSimpleAuth.definitions(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
             .map(tool -> prependEnglishLead(tool, delegation.planPreview()))

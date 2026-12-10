@@ -51,6 +51,11 @@ public final class ControlPlaneActions {
      */
     public static final String SERVICE_CONNECT = "service_connect";
     /**
+     * 비서가 읽은 간편인증 화면의 넘기기다. 통과한 줄에 {@code SIMPLE_AUTH} 넘기기만 적고, 판정한 화면 요소를 암호문 인자 칸에 둔다
+     * (docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). MCP 도구 이름이 아니다.
+     */
+    public static final String BROWSER_SIMPLE_AUTH = "browser_simple_auth";
+    /**
      * 사람이 「직접 할게요」 로 가져가 멈춘 비서 일의 넘기기다. 통과한 줄에 {@code HUMAN_BROWSER} 넘기기만 적는다(docs/features/browser/browser-lock/design.md
      * 의 「가져오기와 멈춤」). MCP 도구 이름이 아니다.
      */
@@ -79,6 +84,7 @@ public final class ControlPlaneActions {
         BROWSER_PAGE_ACT, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "브라우저 화면 조작", false, Set.of()),
         BROWSER_LOGIN, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "브라우저 로그인", false, Set.of()),
         SERVICE_CONNECT, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "서비스 연결", false, Set.of()),
+        BROWSER_SIMPLE_AUTH, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "브라우저 간편인증", false, Set.of()),
         BROWSER_TAKEN, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "사람이 쓰는 브라우저", false, Set.of()),
         TASK_DELETE, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "예약 작업 지우기", false, Set.of("task_id", "task", "next_run")),
         MEMORY_FORGET, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "기억 지우기", false, Set.of("memory_id", "revision")),
@@ -88,6 +94,7 @@ public final class ControlPlaneActions {
     private static final Map<String, String> SCREENS = Map.of(
         BROWSER_TAB_CLOSE, "내 브라우저 화면", BROWSER_TAB_OPEN, "내 브라우저 화면", BROWSER_PAGE_ACT, "내 브라우저 화면",
         BROWSER_LOGIN, "내 브라우저 화면", SERVICE_CONNECT, "내 브라우저 화면", BROWSER_TAKEN, "내 브라우저 화면",
+        BROWSER_SIMPLE_AUTH, "내 브라우저 화면",
         TASK_DELETE, "예약 작업 화면", MEMORY_FORGET, "기억 화면", CONNECTOR_ATTACH, "외부 서비스 연결 화면");
 
     /** 카드에 보이지 않는 실행 칸이다. 서버가 만든 값이라 사람에게 뜻이 없다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」). */

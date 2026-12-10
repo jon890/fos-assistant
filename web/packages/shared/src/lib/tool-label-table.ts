@@ -310,6 +310,11 @@ export const LABELS: Record<string, Label> = {
     running: "로그인이 필요한지 확인하고 있어요",
     done: "로그인이 필요하다고 알렸어요",
   },
+  // 간편인증 화면을 만난 비서가 서버에 카드를 요청한다(chat-service-connection 「PR8 간편인증 카드」).
+  browser_simple_auth_request: {
+    running: "간편인증 화면을 확인하고 있어요",
+    done: "간편인증 카드를 요청했어요",
+  },
   browser_page_click: {
     running: "내 브라우저의 화면에서 누르고 있어요",
     done: "내 브라우저의 화면에서 눌렀어요",

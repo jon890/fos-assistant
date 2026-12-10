@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
@@ -218,7 +219,7 @@ class SavedLoginsTest {
             .isEqualTo(SaveOutcome.BLOCKED);
 
         // 금융 사이트도 저장 스위치를 끄면 값을 바꾸지 않는다
-        savedLogins.setEnabled(owner, "bank.example", false);
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "bank.example", false);
         assertThat(savedLogins.save(owner, "bank.example", "login.bank.example", credentials(USERNAME, "new-" + PASSWORD)))
             .isEqualTo(SaveOutcome.DISABLED);
     }
@@ -229,7 +230,7 @@ class SavedLoginsTest {
     void skipsDisabledAndUnknownUsername() {
         Long owner = user();
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
-        savedLogins.setEnabled(owner, "naver.com", false);
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "naver.com", false);
         String before = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow().passwordSealed();
 
         LoginCredentials next = credentials(USERNAME, "new-" + PASSWORD);
@@ -248,9 +249,9 @@ class SavedLoginsTest {
     void refusesWithoutEncryptionOrSetting() {
         Long owner = user();
         SavedLogins off = new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs, browsers, loginHold, cookies, browserService);
+            new SavedLoginProperties(false, false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs, browsers, loginHold, cookies, browserService);
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
+            new SavedLoginProperties(true, false), new DisabledCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
             browsers, loginHold, cookies, browserService);
 
         assertThat(off.available()).isFalse();
@@ -268,7 +269,7 @@ class SavedLoginsTest {
     void keyFailureLeavesNoRowAndListStillWorks() {
         Long owner = user();
         SavedLogins brokenKey = new SavedLogins(
-            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
+            new SavedLoginProperties(true, false), new BrokenKeyCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
             browsers, loginHold, cookies, browserService);
         assertThat(brokenKey.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.UNAVAILABLE);
@@ -277,13 +278,13 @@ class SavedLoginsTest {
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
         savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
+            new SavedLoginProperties(true, false), new DisabledCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
             browsers, loginHold, cookies, browserService);
         SavedLoginList list = noKek.list(owner);
         assertThat(list.available()).isFalse();
         assertThat(list.items()).extracting(SavedLoginList.Item::username).containsOnly("");
-        noKek.setEnabled(owner, "naver.com", false);
-        noKek.delete(owner, "wanted.jobs");
+        noKek.setEnabled(owner, SavedLoginKind.LOGIN, "naver.com", false);
+        noKek.delete(owner, SavedLoginKind.LOGIN, "wanted.jobs");
         assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> {
             assertThat(item.site()).isEqualTo("naver.com");
             assertThat(item.enabled()).isFalse();
@@ -312,12 +313,12 @@ class SavedLoginsTest {
             CyclicBarrier both = new CyclicBarrier(2);
             Future<?> toggle = pool.submit(() -> {
                 both.await(5, TimeUnit.SECONDS);
-                savedLogins.setEnabled(owner, "naver.com", false);
+                savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "naver.com", false);
                 return null;
             });
             Future<?> delete = pool.submit(() -> {
                 both.await(5, TimeUnit.SECONDS);
-                savedLogins.delete(owner, "naver.com");
+                savedLogins.delete(owner, SavedLoginKind.LOGIN, "naver.com");
                 return null;
             });
             toggle.get(10, TimeUnit.SECONDS);
@@ -337,9 +338,9 @@ class SavedLoginsTest {
     void deleteKeepsSwitchAndHistory() {
         Long owner = user();
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
-        savedLogins.setEnabled(owner, "naver.com", false);
-        savedLogins.delete(owner, "naver.com");
-        savedLogins.delete(owner, "naver.com");
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "naver.com", false);
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "naver.com");
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "naver.com");
 
         BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
         assertThat(row.hasValues()).isFalse();
@@ -348,7 +349,7 @@ class SavedLoginsTest {
         assertThat(row.enabled()).isFalse();
         assertThat(kinds(row)).containsExactlyInAnyOrder(SavedLoginEvent.SAVED, SavedLoginEvent.DELETED);
 
-        savedLogins.setEnabled(owner, "naver.com", true);
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "naver.com", true);
         assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.SAVED);
 
@@ -371,14 +372,14 @@ class SavedLoginsTest {
         Instant old = clock.instant().minus(Duration.ofDays(120));
         String oldHistory = SavedLoginHistory.empty().add(SavedLoginEvent.SAVED, null, old).toJson();
         savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
-        savedLogins.delete(owner, "wanted.jobs");
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "wanted.jobs");
         savedLogins.save(owner, "kakao.com", "accounts.kakao.com", credentials(USERNAME, PASSWORD));
-        savedLogins.setEnabled(owner, "kakao.com", false);
-        savedLogins.delete(owner, "kakao.com");
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "kakao.com", false);
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "kakao.com");
         jdbc.update("UPDATE browser_saved_login SET history = ? WHERE user_id = ? AND site IN ('wanted.jobs', 'kakao.com')",
             oldHistory, owner);
         savedLogins.save(owner, "coupang.com", "login.coupang.com", credentials(USERNAME, PASSWORD));
-        savedLogins.delete(owner, "coupang.com");
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "coupang.com");
         jdbc.update("UPDATE browser_saved_login SET history = ? WHERE user_id = ? AND site = 'coupang.com'",
             SavedLoginHistory.empty().toJson(), owner);
 
@@ -444,7 +445,7 @@ class SavedLoginsTest {
         assertThat(recheck.history()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
 
         savedLogins.save(owner, "kakao.com", "accounts.kakao.com", credentials(USERNAME, PASSWORD));
-        savedLogins.setEnabled(owner, "kakao.com", false);
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "kakao.com", false);
         assertThat(savedLogins.target(owner, "kakao.com")).isEmpty();
         // 줄이 없는 사이트의 기록은 줄을 만들지 않는다
         savedLogins.record(owner, "linkedin.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
@@ -507,7 +508,7 @@ class SavedLoginsTest {
         Long owner = user();
         savedLogins.save(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", credentials(USERNAME, PASSWORD));
         savedLogins.record(owner, "oliveyoung.co.kr", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
-        savedLogins.delete(owner, "oliveyoung.co.kr");
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "oliveyoung.co.kr");
 
         savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
 
@@ -522,7 +523,7 @@ class SavedLoginsTest {
     void disabledSiteDoesNotRememberMethod() {
         Long owner = user();
         savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
-        savedLogins.setEnabled(owner, "oliveyoung.co.kr", false);
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "oliveyoung.co.kr", false);
 
         savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO.choose(NAVER_LABEL).orElseThrow());
 
@@ -538,19 +539,19 @@ class SavedLoginsTest {
 
         // 줄 없이 스위치만 꺼 둔 사이트(지운 줄)도 기록하지 않는다
         savedLogins.save(owner, "musinsa.com", "www.musinsa.com", credentials(USERNAME, PASSWORD));
-        savedLogins.setEnabled(owner, "musinsa.com", false);
-        savedLogins.delete(owner, "musinsa.com");
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "musinsa.com", false);
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "musinsa.com");
         savedLogins.rememberProvider(owner, "musinsa.com", "www.musinsa.com", KAKAO);
         assertThat(repository.findByUserIdAndSite(owner, "musinsa.com").orElseThrow().hasMethod()).isFalse();
         assertThat(savedLogins.method(owner, "musinsa.com")).isEmpty();
 
         // 스위치를 다시 켜면 남아 있던 방식을 쓴다
-        savedLogins.setEnabled(owner, "oliveyoung.co.kr", true);
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "oliveyoung.co.kr", true);
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).contains(KAKAO);
 
         // 카카오 줄의 스위치는 그 값만 정하고 다른 사이트의 방식을 바꾸지 않는다
         savedLogins.save(owner, "kakao.com", "accounts.kakao.com", credentials(USERNAME, PASSWORD));
-        savedLogins.setEnabled(owner, "kakao.com", false);
+        savedLogins.setEnabled(owner, SavedLoginKind.LOGIN, "kakao.com", false);
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).contains(KAKAO);
         assertThat(savedLogins.target(owner, "oliveyoung.co.kr")).isPresent();
     }
@@ -581,7 +582,7 @@ class SavedLoginsTest {
         savedLogins.save(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", credentials(USERNAME, PASSWORD));
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).contains(LoginMethod.site());
         assertThat(savedLogins.target(owner, "oliveyoung.co.kr").orElseThrow().method()).isNull();
-        savedLogins.delete(owner, "oliveyoung.co.kr");
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "oliveyoung.co.kr");
         BrowserSavedLogin deleted = repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow();
         assertThat(deleted.hasValues()).isFalse();
         assertThat(deleted.hasMethod()).isFalse();
@@ -589,7 +590,7 @@ class SavedLoginsTest {
 
         // 방식만 있는 줄도 지우기 하나로 목록에서 빠진다
         savedLogins.rememberProvider(owner, "musinsa.com", "www.musinsa.com", KAKAO);
-        savedLogins.delete(owner, "musinsa.com");
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "musinsa.com");
         assertThat(savedLogins.list(owner).deleted()).extracting(SavedLoginList.Deleted::site).contains("musinsa.com");
     }
 
