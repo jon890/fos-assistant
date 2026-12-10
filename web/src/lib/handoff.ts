@@ -290,7 +290,10 @@ export function safeHandoff(value: unknown): Handoff | null {
   };
 }
 
-/** 선택 글 칸이다. 글이면 앞뒤 빈칸을 지우고 `max` 자로 자른다. 비었거나 글이 아니면 null 이고, 칸이 없으면 넣지 않는다. */
+/**
+ * 선택 글 칸이다. 글이면 앞뒤 빈칸을 지우고 `max` 자로 자른다. 비었거나 글이 아니면 null 이고, 칸이 없으면 넣지 않는다. 글자 수는 서버
+ * (`HandoffGuides`, `HandoffView`)처럼 코드 포인트로 세어 이모지 같은 글자를 반으로 자르지 않는다.
+ */
 function optionalText(
   row: Record<string, unknown>,
   key: "guide" | "siteName",
@@ -299,7 +302,7 @@ function optionalText(
   if (!(key in row)) return {};
   const value = row[key];
   const text = typeof value === "string" ? value.trim() : "";
-  return { [key]: text ? text.slice(0, max) : null };
+  return { [key]: text ? Array.from(text).slice(0, max).join("") : null };
 }
 
 /** 원 단위 금액 칸이다. 0 이상 정수가 아니면 없는 것으로 본다. */
