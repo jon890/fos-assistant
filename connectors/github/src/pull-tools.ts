@@ -75,20 +75,43 @@ const pullSummary = (pull: GithubData | undefined) => ({
 });
 
 /**
- * 파일 한 쪽의 `patch` 를 자른다. 파일 하나는 8,000자, 한 결과는 40,000자까지 담는다.
+ * Hermes 가 결과의 크기를 재는 길이로 센 글의 값이다. 결과를 JSON 으로 쓴 뒤 Hermes 가 한 번 더 JSON 으로 감싸 재므로
+ * 따옴표와 역슬래시, 줄바꿈은 한 글자보다 길게 센다(hermes/docs/contract/sandbox.md 의 "재는 글").
+ * UTF-16 길이로 세어 실제보다 작게 세지 않는다.
+ */
+export const measuredLength = (text: string) =>
+  // 두 번 감싸며 붙은 앞뒤 따옴표 여섯 글자를 뺀다.
+  JSON.stringify(JSON.stringify(text)).length - 6;
+
+/** 앞에서부터 잘라 잰 길이가 `limit` 안에 드는 가장 긴 글이다. */
+function fitMeasured(points: string[], limit: number) {
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (measuredLength(points.slice(0, middle).join("")) <= limit) low = middle;
+    else high = middle - 1;
+  }
+  return points.slice(0, low).join("");
+}
+
+/**
+ * 파일 한 쪽의 `patch` 를 자른다. 파일 하나는 8,000자까지 담고, 한 결과는 Hermes 가 재는 길이로 40,000까지 담는다.
+ * 경로와 나머지 칸이 쓸 자리를 남겨 결과 하나가 Hermes 의 MCP 결과 상한(50,000)을 넘어 파일로 빠지지 않게 한다.
  * 결과 상한에 닿은 뒤의 파일은 `patch` 를 비우고 잘림 표시만 남긴다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다.
  */
-function fileViews(files: GithubData[]) {
+export function fileViews(files: GithubData[]) {
   let budget = PATCH_RESULT_MAX_CHARS;
   return files.map((file) => {
     const raw = typeof file?.patch === "string" ? file.patch : null;
     let patch: string | null = null;
     let truncated = false;
     if (raw !== null) {
-      const cut = truncate(raw, Math.min(PATCH_FILE_MAX_CHARS, budget));
-      patch = cut.text;
-      truncated = cut.truncated;
-      budget -= codePoints(cut.text);
+      const points = Array.from(raw);
+      const head = points.slice(0, PATCH_FILE_MAX_CHARS);
+      patch = fitMeasured(head, budget);
+      truncated = Array.from(patch).length < points.length;
+      budget -= measuredLength(patch);
     }
     return {
       path: short(file?.filename, REVIEW_PATH_MAX_CHARS),

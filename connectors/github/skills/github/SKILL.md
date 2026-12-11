@@ -70,7 +70,7 @@ description: GitHub 저장소의 이슈와 PR 을 찾고 읽고, 이슈를 등�
 리뷰 결과를 이렇게 전한다.
 
 - 답에 리뷰 링크(`url`)를 적는다
-- `verified` 가 거짓이면 리뷰는 올라갔지만 다시 읽어 확인하지 못했다고 말한다. `comments_posted` 가 보낸 줄 댓글 수와 다르면 그 사실도 말한다
+- `verified` 가 거짓이면 리뷰는 올라갔지만 다시 읽어 확인하지 못했다고 말한다. `comments_posted` 가 보낸 줄 댓글 수와 다르면 그 사실도 말한다. `comments_posted` 가 null 이면 올라간 줄 댓글 수를 확인하지 못한 것이라, 줄 댓글이 다 붙었는지 GitHub 의 그 PR 에서 봐 달라고 한다
 - `GITHUB_PULL_REQUEST_CHANGED` 면 읽은 뒤 새 커밋이 올라와 리뷰를 올리지 않은 것이다. 바뀐 내용을 1번부터 다시 읽고, 리뷰를 고쳐 새 `head_sha` 로 올린다
 - 줄 댓글 때문에 `GITHUB_INVALID_INPUT` 이면 리뷰 전체가 올라가지 않은 것이다. 줄 번호를 `patch` 에서 다시 확인해 고친 뒤 올린다
 

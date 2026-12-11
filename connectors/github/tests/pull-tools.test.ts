@@ -213,6 +213,41 @@ describe("PR 의 바뀐 파일", () => {
       },
     );
   });
+  test("따옴표와 줄바꿈이 많은 patch 30개라도 Hermes 가 재는 결과 길이가 MCP 상한 50,000을 넘지 않고 잘린 파일을 알린다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("GET", PULL, pull());
+        fake.on(
+          "GET",
+          `${PULL}/files`,
+          Array.from({ length: 30 }, (_, index) =>
+            file(
+              `src/very/long/directory/name/file-${index}.ts`,
+              '+"a"\\\n'.repeat(2_000),
+            ),
+          ),
+        );
+      },
+      async (client) => {
+        const result = await client.callTool({
+          name: "list_github_pull_request_files",
+          arguments: { repo: REPO, number: 7 },
+        });
+        const text = (result.content as Array<{ text: string }>)[0]!.text;
+        // Hermes 는 글 블록을 json.dumps({"result": 글}) 로 감싼 길이로 잰다.
+        const measured = JSON.stringify({ result: text }).length + 1;
+        expect(measured).toBeLessThanOrEqual(50_000);
+        const files = rows<{ patch: string; patch_truncated: boolean }>(
+          JSON.parse(text).files,
+        );
+        expect(files).toHaveLength(30);
+        expect(files.every((item) => item.patch_truncated)).toBe(true);
+        expect(files[0]!.patch.length).toBeGreaterThan(0);
+        expect(files[29]!.patch).toBe("");
+      },
+    );
+  });
 });
 
 describe("리뷰 달기", () => {
