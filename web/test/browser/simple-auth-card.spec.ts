@@ -177,3 +177,20 @@ test("승인을 받지 못했으면 다시 부탁하라고 알리고 칸 없이 
   await expect(card.getByRole("button", { name: "인증 요청" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeEnabled();
 });
+
+test("끝난 카드의 저절로 닫기가 실패하면 오류와 함께 다시 닫을 단추를 두고, 누르면 닫혀 이어 간다", async ({ page }) => {
+  /** 닫기 요청이 한 번 실패한 뒤 끝난 카드에 누를 단추가 없어 맡긴 일을 이어 가지 못하면 깨진다. */
+  const { card, closes } = await cardWith(page, DONE);
+  let fail = true;
+  await page.route(`**/handoffs/${ID}/close`, (route) => {
+    if (!fail) return route.fallback();
+    fail = false;
+    return route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR", message: "" } });
+  });
+  const again = card.getByRole("button", { name: "다 했어요" });
+  await expect(again).toBeVisible();
+  await expect(card.getByRole("button", { name: "그만할래요" })).toBeVisible();
+  await again.click();
+  await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "DONE" }]);
+});

@@ -115,6 +115,7 @@ export function SimpleAuthCard({
           mark={mark}
           name={name}
           error={errorNotice}
+          doneLabel={done.label}
           stopLabel={stop.label}
           onFinish={finish}
           onStop={stopCard}
@@ -207,6 +208,7 @@ function SimpleAuthLine({
   mark,
   name,
   error,
+  doneLabel,
   stopLabel,
   onFinish,
   onStop,
@@ -215,6 +217,7 @@ function SimpleAuthLine({
   mark: ServiceMark;
   name: string;
   error: ReactNode;
+  doneLabel: string;
   stopLabel: string;
   onFinish: () => void;
   onStop: () => void;
@@ -228,7 +231,18 @@ function SimpleAuthLine({
           title={`${name} 간편인증을 마쳤어요`}
           sub={simpleAuthDoneText(state)}
         />
-        {error}
+        {error ? (
+          // 저절로 닫기가 실패했으면 다시 닫을 단추와 그만두기를 둔다. 로그인 카드의 끝난 줄과 같다
+          <div className="space-y-2">
+            {error}
+            <Button type="button" className={BRAND_BUTTON} onClick={onFinish}>
+              {doneLabel}
+            </Button>
+            <div className="flex justify-end">
+              <FootLink onClick={onStop}>{stopLabel}</FootLink>
+            </div>
+          </div>
+        ) : null}
       </>
     );
   return (
