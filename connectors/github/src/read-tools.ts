@@ -7,7 +7,7 @@ import {
   SEARCH_MAX_RESULTS,
 } from "./constants.ts";
 import { GithubError } from "./errors.ts";
-import type { GithubCall } from "./github-client.ts";
+import type { GithubCall, GithubData } from "./github-client.ts";
 import {
   codePoints,
   labelsArg,
@@ -17,6 +17,7 @@ import {
   repoArg,
   short,
   truncate,
+  wholeNumber,
 } from "./inputs.ts";
 import {
   commentView,
@@ -33,7 +34,7 @@ import type { RegisterTool } from "./tool-registration.ts";
 const QUERY_MAX_CHARS = 200;
 const STATES = new Set(["open", "closed", "all"]);
 
-const repositoryView = (item: any) => ({
+const repositoryView = (item: GithubData) => ({
   repo: short(item?.full_name, 150),
   private: item?.private === true,
   description: short(item?.description),
@@ -45,7 +46,7 @@ const repositoryView = (item: any) => ({
  */
 async function installedRepositories(call: GithubCall, page: number) {
   let skip = page - 1;
-  let found: any[] | undefined;
+  let found: GithubData[] | undefined;
   let hasMore = false;
   for (const installation of await call.installations()) {
     const first = await call.installationRepositories(installation.id, 1);
@@ -153,10 +154,10 @@ export function registerReadTools(register: RegisterTool) {
             query: { q, per_page: max_results, page: wanted },
           })
         ).data;
-        const items: any[] = Array.isArray(data?.items) ? data.items : [];
-        const total = Number.isSafeInteger(data?.total_count)
-          ? data.total_count
-          : items.length;
+        const items: GithubData[] = Array.isArray(data?.items)
+          ? data.items
+          : [];
+        const total = wholeNumber(data?.total_count, items.length);
         return {
           issues: items
             .filter((item) => !isPullRequest(item))
@@ -174,7 +175,9 @@ export function registerReadTools(register: RegisterTool) {
           ...(names.length ? { labels: names.join(",") } : {}),
         },
       });
-      const items: any[] = Array.isArray(response.data) ? response.data : [];
+      const items: GithubData[] = Array.isArray(response.data)
+        ? response.data
+        : [];
       return {
         // 저장소 이슈 목록에는 PR 이 섞여 온다. 빼고 남은 수가 max_results 보다 적을 수 있다.
         issues: items.filter((item) => !isPullRequest(item)).map(issueSummary),
@@ -189,9 +192,10 @@ export function registerReadTools(register: RegisterTool) {
     { repo: z.string().default(""), number: z.number().int().default(0) },
     async ({ repo, number }, call) => {
       const target = repoArg(repo);
-      const issue = await readIssue(call, target, numberArg(number));
-      const total = Number.isSafeInteger(issue.comments) ? issue.comments : 0;
-      const comments = await recentComments(call, target, issue.number, total);
+      const wanted = numberArg(number);
+      const issue = await readIssue(call, target, wanted);
+      const total = wholeNumber(issue.comments, 0);
+      const comments = await recentComments(call, target, wanted, total);
       const body = truncate(issue.body, ISSUE_BODY_MAX_CHARS);
       return {
         number: issue.number,

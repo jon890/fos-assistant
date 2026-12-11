@@ -6,7 +6,7 @@ import {
   WRITE_BODY_MAX_CHARS,
 } from "./constants.ts";
 import { GithubError, type GithubErrorCode } from "./errors.ts";
-import type { GithubCall } from "./github-client.ts";
+import type { GithubCall, GithubData } from "./github-client.ts";
 import {
   labelsArg,
   link,
@@ -15,6 +15,7 @@ import {
   repoArg,
   short,
   textArg,
+  wholeNumber,
 } from "./inputs.ts";
 import {
   isPullRequest,
@@ -35,7 +36,7 @@ const DEFINITE: ReadonlySet<GithubErrorCode> = new Set([
   "GITHUB_RATE_LIMITED",
 ]);
 
-const sameTitle = (items: any[], title: string) =>
+const sameTitle = (items: GithubData[], title: string) =>
   items.find(
     (item) =>
       !isPullRequest(item) &&
@@ -116,7 +117,7 @@ async function findSameTitle(
   );
 }
 
-const issueResult = (issue: any) => ({
+const issueResult = (issue: GithubData) => ({
   number: issue?.number,
   title: short(issue?.title),
   url: link(issue?.html_url),
@@ -151,7 +152,7 @@ export function registerWriteTools(register: RegisterTool) {
             created_at: short(existing.created_at, 40),
           },
         };
-      let posted: any;
+      let posted: GithubData | undefined;
       try {
         posted = (
           await call.api("POST", `/repos/${target}/issues`, {
@@ -172,14 +173,15 @@ export function registerWriteTools(register: RegisterTool) {
           });
         return { created: true, verified: true, issue: issueResult(made) };
       }
-      if (!Number.isSafeInteger(posted?.number) || posted.number < 1)
+      const created = wholeNumber(posted?.number, 0);
+      if (!posted || created < 1)
         throw new GithubError("GITHUB_WRITE_UNKNOWN", {
           stage: "create",
           reason: "no_number",
         });
-      let read: any;
+      let read: GithubData;
       try {
-        read = await readIssue(call, target, posted.number);
+        read = await readIssue(call, target, created);
       } catch {
         return { created: true, verified: false, issue: issueResult(posted) };
       }
@@ -209,7 +211,7 @@ export function registerWriteTools(register: RegisterTool) {
       const target = repoArg(repo);
       const issueNumber = numberArg(number);
       const content = textArg(body, WRITE_BODY_MAX_CHARS);
-      let posted: any;
+      let posted: GithubData | undefined;
       try {
         posted = (
           await call.api(
@@ -229,7 +231,7 @@ export function registerWriteTools(register: RegisterTool) {
             call,
             target,
             issueNumber,
-            Number.isSafeInteger(issue.comments) ? issue.comments : 0,
+            wholeNumber(issue.comments, 0),
           );
           return comments
             .reverse()
@@ -245,17 +247,18 @@ export function registerWriteTools(register: RegisterTool) {
           });
         return { url: link(made.html_url), verified: true };
       }
-      if (!Number.isSafeInteger(posted?.id) || posted.id < 1)
+      const commentId = wholeNumber(posted?.id, 0);
+      if (!posted || commentId < 1)
         throw new GithubError("GITHUB_WRITE_UNKNOWN", {
           stage: "comment",
           reason: "no_id",
         });
       const verified = await call
-        .api("GET", `/repos/${target}/issues/comments/${posted.id}`, {
+        .api("GET", `/repos/${target}/issues/comments/${commentId}`, {
           repo: target,
         })
         .then(
-          (response) => response.data?.id === posted.id,
+          (response) => response.data?.id === commentId,
           () => false,
         );
       return { url: link(posted.html_url), verified };
@@ -324,7 +327,7 @@ export function registerWriteTools(register: RegisterTool) {
       // 아무것도 쓰지 못한 분명한 실패는 그대로 알린다.
       if (failure && written === 0 && !unknown) throw failure;
       // 여러 호출이라 일부만 바뀔 수 있다. 되돌리지 않고 다시 읽은 실제 라벨을 답한다.
-      let after: any;
+      let after: GithubData;
       try {
         after = await readIssue(call, target, issueNumber);
       } catch (error) {

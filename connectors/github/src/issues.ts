@@ -5,21 +5,21 @@ import {
   RECENT_COMMENTS,
 } from "./constants.ts";
 import { GithubError } from "./errors.ts";
-import type { GithubCall } from "./github-client.ts";
-import { link, short, truncate } from "./inputs.ts";
+import type { GithubCall, GithubData } from "./github-client.ts";
+import { link, short, truncate, wholeNumber } from "./inputs.ts";
 
 /** GitHub 이슈의 라벨 이름이다. 라벨은 글이나 `{name}` 객체로 온다. */
-export const labelNames = (issue: any): string[] =>
+export const labelNames = (issue: GithubData | undefined): string[] =>
   (Array.isArray(issue?.labels) ? issue.labels : [])
-    .map((label: any) => (typeof label === "string" ? label : label?.name))
+    .map((label) => (typeof label === "string" ? label : label?.name))
     .filter((name: unknown): name is string => typeof name === "string")
     .map((name: string) => short(name));
 
-export const isPullRequest = (issue: any) =>
+export const isPullRequest = (issue: GithubData | undefined) =>
   issue?.pull_request !== undefined && issue?.pull_request !== null;
 
 /** 목록과 검색 결과에 담는 이슈 하나다. 본문은 담지 않는다. */
-export const issueSummary = (issue: any) => ({
+export const issueSummary = (issue: GithubData | undefined) => ({
   number: issue?.number,
   title: short(issue?.title),
   state: short(issue?.state, 20),
@@ -27,11 +27,11 @@ export const issueSummary = (issue: any) => ({
   author: short(issue?.user?.login, 100),
   created_at: short(issue?.created_at, 40),
   updated_at: short(issue?.updated_at, 40),
-  comments: Number.isSafeInteger(issue?.comments) ? issue.comments : 0,
+  comments: wholeNumber(issue?.comments, 0),
   url: link(issue?.html_url),
 });
 
-export const commentView = (comment: any) => {
+export const commentView = (comment: GithubData | undefined) => {
   const body = truncate(comment?.body, COMMENT_BODY_MAX_CHARS);
   return {
     author: short(comment?.user?.login, 100),
@@ -77,11 +77,11 @@ export async function recentComments(
   repo: string,
   number: number,
   total: number,
-): Promise<any[]> {
+): Promise<GithubData[]> {
   if (total <= 0) return [];
   const path = `/repos/${repo}/issues/${number}/comments`;
   const last = Math.ceil(total / RECENT_COMMENTS);
-  const read = async (page: number): Promise<any[]> => {
+  const read = async (page: number): Promise<GithubData[]> => {
     const data = (
       await call.api("GET", path, {
         repo,
@@ -101,9 +101,14 @@ export async function labelPage(call: GithubCall, repo: string, page: number) {
     repo,
     query: { per_page: PAGE_SIZE, page },
   });
-  const labels: any[] = Array.isArray(response.data) ? response.data : [];
+  const labels: GithubData[] = Array.isArray(response.data)
+    ? response.data
+    : [];
   return {
-    labels: labels.filter((label) => typeof label?.name === "string"),
+    labels: labels.filter(
+      (label): label is GithubData & { name: string } =>
+        typeof label?.name === "string",
+    ),
     hasNext: response.hasNext,
   };
 }

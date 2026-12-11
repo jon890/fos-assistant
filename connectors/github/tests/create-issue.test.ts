@@ -105,7 +105,7 @@ describe("이슈 등록", () => {
           ...args,
           labels: ["bug"],
         });
-        expect(body.issue.labels).toEqual([]);
+        expect(body.issue).toMatchObject({ labels: [] });
         expect(body.labels_dropped).toBe(true);
       },
     );

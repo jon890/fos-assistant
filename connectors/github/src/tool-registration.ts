@@ -1,12 +1,19 @@
 import manifest from "../assistant.json";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { z } from "zod";
+import type {
+  McpServer,
+  ToolCallback,
+} from "@modelcontextprotocol/sdk/server/mcp.js";
 import { describeFailure } from "./errors.ts";
 import type { Github, GithubCall } from "./github-client.ts";
 
-export type RegisterTool = (
+export type RegisterTool = <Shape extends z.ZodRawShape>(
   name: string,
-  schema: any,
-  run: (input: any, call: GithubCall) => Promise<unknown>,
+  schema: Shape,
+  run: (
+    input: z.output<z.ZodObject<Shape>>,
+    call: GithubCall,
+  ) => Promise<unknown>,
 ) => void;
 
 /** 연결 칸을 다시 넣거나 단추로 다시 연결하면 풀리는 코드다. */
@@ -38,9 +45,14 @@ export function createToolRegistration(server: McpServer, github: Github) {
         inputSchema: schema,
         annotations: readOnly ? { readOnlyHint: true } : {},
       },
-      async (input: any) => {
+      (async (input: unknown) => {
         try {
-          return text(await run(input, github.call()));
+          return text(
+            await run(
+              input as z.output<z.ZodObject<typeof schema>>,
+              github.call(),
+            ),
+          );
         } catch (error) {
           const code = describeFailure(name, error);
           if (
@@ -56,7 +68,7 @@ export function createToolRegistration(server: McpServer, github: Github) {
             });
           return { ...text({ error: { code } }), isError: true };
         }
-      },
+      }) as ToolCallback<typeof schema>,
     );
   };
   return register;

@@ -20,7 +20,8 @@ export type RecordedRequest = {
 };
 
 export type Route =
-  Response | ((request: RecordedRequest) => Response | Promise<Response>);
+  | Response
+  | ((request: RecordedRequest) => Response | Promise<Response>);
 
 /**
  * 서버가 부를 수 있는 메서드와 경로의 전부다. 소스의 허용 목록과 따로 적어, 소스가 목록을 넓히면 이 테스트도 함께 고쳐야 통과한다.
@@ -194,8 +195,11 @@ export async function tool(
   const text = (result.content as Array<{ text: string }>)[0]?.text ?? "";
   for (const secret of [pastedToken, accessToken, MARK, upstreamText])
     expect(text).not.toContain(secret);
-  return { result, body: JSON.parse(text) as Record<string, any> };
+  return { result, body: JSON.parse(text) as Record<string, unknown> };
 }
+
+/** 도구 결과의 목록 칸을 테스트가 읽을 모양으로 본다. 값은 테스트의 기대값이 확인한다. */
+export const rows = <T>(value: unknown) => value as T[];
 
 export async function expectFailure(
   client: Client,

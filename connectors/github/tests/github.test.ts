@@ -20,7 +20,15 @@ import {
   tokenServer,
   tool,
   withMcp,
+  rows,
 } from "./support.ts";
+
+/** 이슈 읽기 결과의 댓글 한 줄에서 테스트가 읽는 칸이다. */
+interface Comment {
+  author: string;
+  body: string;
+  body_truncated: boolean;
+}
 
 describe("연결", () => {
   test("값 없이 떠서 선언과 같은 도구 목록을 내고, 읽기 도구만 읽기 표시가 있다", async () => {
@@ -221,16 +229,16 @@ describe("쓸 수 있는 저장소 목록", () => {
       },
       async (client) => {
         const first = (await tool(client, "list_github_repositories")).body;
-        expect(first.repositories.map((item: any) => item.repo)).toEqual([
-          REPO,
-        ]);
+        expect(
+          rows<{ repo: string }>(first.repositories).map((item) => item.repo),
+        ).toEqual([REPO]);
         expect(first.has_more).toBe(true);
         const second = (
           await tool(client, "list_github_repositories", { page: 2 })
         ).body;
-        expect(second.repositories.map((item: any) => item.repo)).toEqual([
-          "team/app",
-        ]);
+        expect(
+          rows<{ repo: string }>(second.repositories).map((item) => item.repo),
+        ).toEqual(["team/app"]);
         expect(second.has_more).toBe(false);
       },
     );
@@ -325,7 +333,9 @@ describe("이슈 찾기", () => {
           state: "all",
           max_results: 30,
         });
-        expect(body.issues.map((item: any) => item.number)).toEqual([3]);
+        expect(
+          rows<{ number: number }>(body.issues).map((item) => item.number),
+        ).toEqual([3]);
         expect(body.has_more).toBe(false);
         const sent = fake.seen("GET", `/repos/${REPO}/issues`)[0]!.query;
         expect(sent.get("state")).toBe("all");
@@ -390,9 +400,11 @@ describe("이슈 읽기", () => {
         expect(body.body_truncated).toBe(true);
         expect(body.comments_total).toBe(1);
         expect(body.comments_truncated).toBe(false);
-        expect(Array.from(body.comments[0].body as string)).toHaveLength(5_000);
-        expect(body.comments[0].body_truncated).toBe(true);
-        expect(body.comments[0].author).toBe("other");
+        expect(Array.from(rows<Comment>(body.comments)[0]!.body)).toHaveLength(
+          5_000,
+        );
+        expect(rows<Comment>(body.comments)[0]!.body_truncated).toBe(true);
+        expect(rows<Comment>(body.comments)[0]!.author).toBe("other");
       },
     );
   });
@@ -425,8 +437,8 @@ describe("이슈 읽기", () => {
         expect(body.comments_total).toBe(40);
         expect(body.comments_truncated).toBe(true);
         expect(body.comments).toHaveLength(30);
-        expect(body.comments[0].body).toBe("댓글 11");
-        expect(body.comments[29].body).toBe("댓글 40");
+        expect(rows<Comment>(body.comments)[0]!.body).toBe("댓글 11");
+        expect(rows<Comment>(body.comments)[29]!.body).toBe("댓글 40");
       },
     );
   });

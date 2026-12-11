@@ -22,6 +22,10 @@ export function truncate(value: unknown, limit: number) {
 }
 
 /** 제목과 이름처럼 짧은 외부 글이다. 글이 아니면 빈 글이다. */
+/** 안전한 정수면 그 값, 아니면 `fallback` 이다. GitHub 응답의 개수 칸을 믿지 않고 읽는 데 쓴다. */
+export const wholeNumber = (value: unknown, fallback: number) =>
+  typeof value === "number" && Number.isSafeInteger(value) ? value : fallback;
+
 export const short = (value: unknown, limit = SHORT_TEXT_MAX_CHARS) =>
   truncate(value, limit).text;
 

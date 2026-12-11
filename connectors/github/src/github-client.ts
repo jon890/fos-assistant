@@ -8,6 +8,7 @@ import {
   TOOL_DEADLINE_MS,
 } from "./constants.ts";
 import { errorClass, GithubError } from "./errors.ts";
+import { wholeNumber } from "./inputs.ts";
 import { clearProxyEnvironment, type Env } from "./runtime.ts";
 import { bounded, readToken } from "./token.ts";
 
@@ -21,9 +22,38 @@ export interface GithubOptions {
 /** 연결 방식이다. 토큰 통로 주소가 있으면 단추 연결(`oauth`), 비었으면 직접 입력(`token`)이다. */
 export type AuthMode = "oauth" | "token";
 
+/**
+ * GitHub 응답에서 이 플러그인이 읽는 칸이다. 응답의 모양을 믿지 않으므로 모든 칸이 없을 수 있고,
+ * 값의 종류는 쓰는 자리에서 다시 확인한다.
+ */
+export interface GithubData {
+  id?: number;
+  number?: number;
+  login?: string;
+  title?: string;
+  state?: string;
+  body?: string;
+  name?: string;
+  description?: string | null;
+  full_name?: string;
+  private?: boolean;
+  html_url?: string;
+  created_at?: string;
+  updated_at?: string;
+  comments?: number;
+  total_count?: number;
+  pull_request?: unknown;
+  user?: GithubData;
+  account?: GithubData;
+  labels?: Array<GithubData | string>;
+  items?: GithubData[];
+  installations?: GithubData[];
+  repositories?: GithubData[];
+}
+
 export interface GithubResponse {
   status: number;
-  data: any;
+  data: GithubData | undefined;
   /** 응답의 Link 머리말이 다음 쪽을 가리키는가. */
   hasNext: boolean;
   rateLimited: boolean;
@@ -149,7 +179,7 @@ export class GithubCall {
       );
     }
     const status = String(response.status);
-    let data: any = undefined;
+    let data: GithubData | undefined = undefined;
     try {
       const raw = await bounded(response);
       if (raw.length) data = JSON.parse(new TextDecoder().decode(raw));
@@ -285,13 +315,12 @@ export class GithubCall {
       : [];
     return items
       .filter(
-        (item: any) =>
-          Number.isSafeInteger(item?.id) &&
-          item.id > 0 &&
+        (item) =>
+          wholeNumber(item?.id, 0) > 0 &&
           typeof item?.account?.login === "string",
       )
       .slice(0, INSTALLATIONS_MAX)
-      .map((item: any) => ({ id: item.id, owner: item.account.login }));
+      .map((item) => ({ id: item.id!, owner: item.account!.login! }));
   }
 
   /** 설치 하나가 고른 저장소의 한 쪽이다. */
@@ -302,12 +331,12 @@ export class GithubCall {
       { query: { per_page: PAGE_SIZE, page } },
     );
     if (response.status !== 200) throw this.accessFailure(response);
-    const repositories: any[] = Array.isArray(response.data?.repositories)
+    const repositories: GithubData[] = Array.isArray(
+      response.data?.repositories,
+    )
       ? response.data.repositories
       : [];
-    const total = Number.isSafeInteger(response.data?.total_count)
-      ? (response.data.total_count as number)
-      : repositories.length;
+    const total = wholeNumber(response.data?.total_count, repositories.length);
     return { repositories, total, hasNext: response.hasNext };
   }
 
