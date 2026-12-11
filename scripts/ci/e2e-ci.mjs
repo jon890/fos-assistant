@@ -34,7 +34,9 @@ export function scenarioFrom(text) {
     const scenario = JSON.parse(line.slice("실패: ".length)).scenario;
     if (typeof scenario !== "string") return UNKNOWN_SCENARIO;
     // 이슈는 공개된다. 이름이 상수라도 같은 필터를 거치고 길이를 제한한다.
-    return publicError(scenario).split("\n")[0].slice(0, 120) || UNKNOWN_SCENARIO;
+    return (
+      publicError(scenario).split("\n")[0].slice(0, 120) || UNKNOWN_SCENARIO
+    );
   } catch {
     return UNKNOWN_SCENARIO;
   }
@@ -81,7 +83,8 @@ export async function publishFailure(scenario, api, context) {
   )
     return;
   const count =
-    2 + comments.filter((comment) => comment.body.includes("<!-- e2e-run:")).length;
+    2 +
+    comments.filter((comment) => comment.body.includes("<!-- e2e-run:")).length;
   await api("POST", `${prefix}/issues/${existing.number}/comments`, {
     body: `재발 ${count}회\n\n${body}`,
   });
@@ -90,15 +93,23 @@ export async function publishFailure(scenario, api, context) {
 async function main() {
   const [command, directory] = process.argv.slice(2);
   if (command !== "issues" || !directory) {
-    throw new Error("사용법: node scripts/ci/e2e-ci.mjs issues <실패 기록 폴더>");
+    throw new Error(
+      "사용법: node scripts/ci/e2e-ci.mjs issues <실패 기록 폴더>",
+    );
   }
   if (
-    !["schedule", "workflow_dispatch"].includes(process.env.GITHUB_EVENT_NAME) ||
+    !["schedule", "workflow_dispatch"].includes(
+      process.env.GITHUB_EVENT_NAME,
+    ) ||
     process.env.GITHUB_REF !== "refs/heads/main"
   ) {
-    throw new Error("main 의 schedule 과 workflow_dispatch 에서만 실패 이슈를 등록한다");
+    throw new Error(
+      "main 의 schedule 과 workflow_dispatch 에서만 실패 이슈를 등록한다",
+    );
   }
-  const text = await readFile(resolve(directory, RECORD_FILE), "utf8").catch(() => "");
+  const text = await readFile(resolve(directory, RECORD_FILE), "utf8").catch(
+    () => "",
+  );
   await publishFailure(scenarioFrom(text), githubApi(process.env.GH_TOKEN), {
     repository: process.env.GITHUB_REPOSITORY,
     runId: process.env.GITHUB_RUN_ID,

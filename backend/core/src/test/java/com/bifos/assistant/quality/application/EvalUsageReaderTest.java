@@ -40,6 +40,21 @@ class EvalUsageReaderTest {
 
 
     @Test
+    @DisplayName("에이전트 없는 판단 실행(답 중 글 판단)은 토큰과 금액에는 더하되 실제로 돈 모델에는 넣지 않아 고정 모델 불일치로 만들지 않는다")
+    void judgeRunIsNotServedModel() {
+        AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 0L);
+        AgentExecution judge = execution("openai-codex", "judge-model", ExecutionStatus.SUCCEEDED, null, 20L, 2L, null, 0L);
+        when(judge.agentId()).thenReturn(null);
+
+        ItemUsage usage = EvalUsageReader.count(List.of(root, judge), List.of());
+
+        assertThat(usage.inputTokens()).isEqualTo(120);
+        assertThat(usage.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
+        assertThat(EvalUsageReader.mismatched(new PinnedModel("openrouter", "vendor/model:free", null), usage)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("고정한 provider 나 모델과 다른 실행이 하나라도 있으면 불일치이고, 고정하지 않았으면 불일치가 아니다")
     void mismatchNeedsPinnedModel() {
         PinnedModel pinned = new PinnedModel("openrouter", "vendor/model:free", null);
@@ -65,6 +80,7 @@ class EvalUsageReaderTest {
         when(execution.actualCostMicros()).thenReturn(actual);
         when(execution.estimatedCostMicros()).thenReturn(estimated);
         when(execution.costCurrency()).thenReturn("USD");
+        when(execution.agentId()).thenReturn(1L);
         return execution;
     }
 

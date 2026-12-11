@@ -9,10 +9,20 @@ import {
 } from "../claim_ledger_schema.ts";
 import { claimFreshness, repositoryPath, snapshotsFor } from "./evidence.ts";
 import { claimKey } from "./identity.ts";
-import { defaultStateDir, groupForPath, readStateFiles, writeGroup } from "./store.ts";
+import {
+  defaultStateDir,
+  groupForPath,
+  readStateFiles,
+  writeGroup,
+} from "./store.ts";
 import type { VerifiedClaim } from "./schema.ts";
 
-const comparisonAxes = ["implementation", "ownership", "outcome", "experienceDepth"] as const;
+const comparisonAxes = [
+  "implementation",
+  "ownership",
+  "outcome",
+  "experienceDepth",
+] as const;
 
 /** 공고별 위치인 id와 location을 빼고, 재사용 안전성에 영향을 주는 원장 내용만 비교한다. */
 export function isSameRegisteredClaim(
@@ -46,20 +56,29 @@ export function promote(applicationDir: string, stateDir = defaultStateDir()) {
   const artifactPath = join(directory, "review/resume.html");
   const validation = validateClaimLedger(ledgerPath, artifactPath);
   if (!validation.passed)
-    throw new Error(`원장 검증에 실패해 반영하지 않습니다: ${validation.errors.join("; ")}`);
-  const ledger = ClaimLedgerSchema.parse(JSON.parse(readFileSync(ledgerPath, "utf8")));
+    throw new Error(
+      `원장 검증에 실패해 반영하지 않습니다: ${validation.errors.join("; ")}`,
+    );
+  const ledger = ClaimLedgerSchema.parse(
+    JSON.parse(readFileSync(ledgerPath, "utf8")),
+  );
   if (ledger.schemaVersion !== CURRENT_CLAIM_LEDGER_SCHEMA_VERSION)
     throw new Error("schemaVersion 3 원장만 반영할 수 있습니다.");
   if (ledger.claims.some((claim) => claim.verdict !== "safe"))
     throw new Error("모든 주장이 safe여야 반영할 수 있습니다.");
-  if (!existsSync(artifactPath) || ledger.artifactTextSha256 !== artifactTextSha256(artifactPath))
+  if (
+    !existsSync(artifactPath) ||
+    ledger.artifactTextSha256 !== artifactTextSha256(artifactPath)
+  )
     throw new Error("현재 HTML 문구 해시가 원장과 다릅니다.");
   const application = repositoryPath(directory, root);
   const ledgerRelative = repositoryPath(ledgerPath, root);
   const groups = new Map<string, VerifiedClaim[]>();
   for (const claim of ledger.claims) {
     const snapshots = snapshotsFor(claim, root);
-    const first = snapshots.find((item) => item.freshness !== "refresh_required");
+    const first = snapshots.find(
+      (item) => item.freshness !== "refresh_required",
+    );
     if (!first) continue;
     const value: VerifiedClaim = {
       claimKey: claimKey(claim.proposedText),
@@ -85,8 +104,12 @@ export function promote(applicationDir: string, stateDir = defaultStateDir()) {
     application,
     totalClaims: ledger.claims.length,
     storedClaims: results.length ? [...groups.values()].flat().length : 0,
-    changedFiles: results.filter((result) => result.changed).map((result) => result.path),
-    unchangedFiles: results.filter((result) => !result.changed).map((result) => result.path),
+    changedFiles: results
+      .filter((result) => result.changed)
+      .map((result) => result.path),
+    unchangedFiles: results
+      .filter((result) => !result.changed)
+      .map((result) => result.path),
   };
 }
 
@@ -106,7 +129,9 @@ export function assess(applicationDir: string, stateDir = defaultStateDir()) {
     };
   let ledger: ClaimLedger;
   try {
-    ledger = ClaimLedgerSchema.parse(JSON.parse(readFileSync(ledgerPath, "utf8")));
+    ledger = ClaimLedgerSchema.parse(
+      JSON.parse(readFileSync(ledgerPath, "utf8")),
+    );
   } catch {
     return {
       passed: true,
@@ -130,7 +155,10 @@ export function assess(applicationDir: string, stateDir = defaultStateDir()) {
       changedClaims: 0,
       unregisteredClaims: ledger.claims.length,
       rereadEvidence: [
-        { path: ledgerPath, reason: "현재 HTML과 일치하는 버전 3 원장이 필요합니다." },
+        {
+          path: ledgerPath,
+          reason: "현재 HTML과 일치하는 버전 3 원장이 필요합니다.",
+        },
       ],
     };
   const indexed = new Map(
@@ -154,7 +182,10 @@ export function assess(applicationDir: string, stateDir = defaultStateDir()) {
       changedClaims++;
       for (const reason of freshness.reasons) {
         const separator = reason.indexOf(": ");
-        reread.push({ path: separator >= 0 ? reason.slice(0, separator) : reason, reason });
+        reread.push({
+          path: separator >= 0 ? reason.slice(0, separator) : reason,
+          reason,
+        });
       }
     }
   }
@@ -171,7 +202,8 @@ export function assess(applicationDir: string, stateDir = defaultStateDir()) {
     changedClaims,
     unregisteredClaims,
     rereadEvidence: reread.sort(
-      (a, b) => a.path.localeCompare(b.path) || a.reason.localeCompare(b.reason),
+      (a, b) =>
+        a.path.localeCompare(b.path) || a.reason.localeCompare(b.reason),
     ),
   };
 }
@@ -187,7 +219,10 @@ export function search(query: string, stateDir = defaultStateDir()) {
         .join(" ");
       const corpus =
         `${entry.claim.proposedText} ${entry.evidenceSnapshots.map((item) => item.path).join(" ")} ${supports}`.toLocaleLowerCase();
-      const score = terms.reduce((sum, term) => sum + (corpus.includes(term) ? 1 : 0), 0);
+      const score = terms.reduce(
+        (sum, term) => sum + (corpus.includes(term) ? 1 : 0),
+        0,
+      );
       const freshness = claimFreshness(entry);
       return {
         score,
@@ -197,7 +232,10 @@ export function search(query: string, stateDir = defaultStateDir()) {
           path: item.path,
           axis: item.axis,
           locator: item.locator,
-          freshness: item.freshness === "tracked" && freshness.fresh ? "fresh" : item.freshness,
+          freshness:
+            item.freshness === "tracked" && freshness.fresh
+              ? "fresh"
+              : item.freshness,
         })),
         origins: entry.origins,
       };

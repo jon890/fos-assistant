@@ -43,7 +43,11 @@ function failureKind(error: unknown): string {
 /** fetch 로 부르는 CDP 의 HTTP 주소다. 마감으로 멈추면 DeadlineExceeded, 그 밖의 실패는 ChromiumUnreachable 이다. */
 export function cdpHttp(port: number): CdpHttp {
   const base = `http://127.0.0.1:${port}`;
-  async function call(path: string, method: string, signal: AbortSignal): Promise<unknown> {
+  async function call(
+    path: string,
+    method: string,
+    signal: AbortSignal,
+  ): Promise<unknown> {
     let response: Response;
     try {
       response = await fetch(base + path, { method, signal });
@@ -66,19 +70,33 @@ export function cdpHttp(port: number): CdpHttp {
   }
   const page = (value: unknown): CdpPage => {
     const item = value as { id?: unknown; url?: unknown };
-    if (typeof item?.id !== "string" || !TARGET_ID.test(item.id)) throw new ChromiumUnreachable("bad_target");
+    if (typeof item?.id !== "string" || !TARGET_ID.test(item.id))
+      throw new ChromiumUnreachable("bad_target");
     return { id: item.id, url: typeof item.url === "string" ? item.url : "" };
   };
   return {
-    version: async signal => void (await call("/json/version", "GET", signal)),
-    pages: async signal => {
+    version: async (signal) =>
+      void (await call("/json/version", "GET", signal)),
+    pages: async (signal) => {
       const body = await call("/json/list", "GET", signal);
       if (!Array.isArray(body)) throw new ChromiumUnreachable("bad_list");
       return body
-        .filter(item => item?.type === "page" && typeof item.id === "string" && TARGET_ID.test(item.id))
+        .filter(
+          (item) =>
+            item?.type === "page" &&
+            typeof item.id === "string" &&
+            TARGET_ID.test(item.id),
+        )
         .map(page);
     },
-    create: async (url, signal) => page(await call(`/json/new?${encodeURIComponent(url).replaceAll("+", "%20")}`, "PUT", signal)),
+    create: async (url, signal) =>
+      page(
+        await call(
+          `/json/new?${encodeURIComponent(url).replaceAll("+", "%20")}`,
+          "PUT",
+          signal,
+        ),
+      ),
     close: async (id, signal) => {
       if (!TARGET_ID.test(id)) throw new ChromiumUnreachable("bad_target");
       await call(`/json/close/${id}`, "GET", signal);
@@ -95,7 +113,11 @@ export interface ReadyResult {
 }
 
 /** 서비스의 이름표, 가진 동작의 목록, Chromium 의 loopback CDP 가 답하는지, Playwright 연결이 붙어 있는지를 돌려준다. */
-export async function ready(cdp: CdpHttp, signal: AbortSignal, attached: () => boolean = () => false): Promise<ReadyResult> {
+export async function ready(
+  cdp: CdpHttp,
+  signal: AbortSignal,
+  attached: () => boolean = () => false,
+): Promise<ReadyResult> {
   let chromium = true;
   try {
     await cdp.version(signal);
@@ -103,7 +125,12 @@ export async function ready(cdp: CdpHttp, signal: AbortSignal, attached: () => b
     if (error instanceof DeadlineExceeded) throw error;
     chromium = false;
   }
-  return { service: SERVICE_NAME, operations: Object.keys(OPERATIONS), chromium, attached: attached() };
+  return {
+    service: SERVICE_NAME,
+    operations: Object.keys(OPERATIONS),
+    chromium,
+    attached: attached(),
+  };
 }
 
 /** 남길 빈 화면의 주소다. 이미지가 Chromium 을 이 주소로 띄운다. */
@@ -131,12 +158,18 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
  * 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. 빈 화면이 없으면 하나 만든다.
  * 규칙은 옮기기 전 Control Plane 의 RestoredTabCleanup 그대로다. 닫은 탭의 수만 돌려주고 주소는 돌려주지 않는다.
  */
-export async function trimStartup(cdp: CdpHttp, signal: AbortSignal, gapMs = TRIM_GAP_MS): Promise<{ closed: number }> {
+export async function trimStartup(
+  cdp: CdpHttp,
+  signal: AbortSignal,
+  gapMs = TRIM_GAP_MS,
+): Promise<{ closed: number }> {
   let closed = 0;
   for (let round = 0; round < TRIM_ROUNDS; round++) {
     if (round > 0) await pause(gapMs, signal);
     const pages = await cdp.pages(signal);
-    const keep = pages.find(page => page.url === BLANK)?.id ?? (await cdp.create(BLANK, signal)).id;
+    const keep =
+      pages.find((page) => page.url === BLANK)?.id ??
+      (await cdp.create(BLANK, signal)).id;
     for (const page of pages) {
       if (page.id === keep) continue;
       await cdp.close(page.id, signal);

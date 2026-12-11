@@ -2,10 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import { clickAndWaitForResponse, seedTaskKnowledge } from "./helpers.ts";
 import { expectNoHorizontalOverflow } from "./memory-page.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 type Capture = Record<string, unknown> & { id: number; status: string };
 
@@ -40,7 +37,9 @@ async function createConversation(page: Page, label: string) {
   const conversationId = ((await created.json()) as { conversationId: string })
     .conversationId;
   const { messages } = (await (
-    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+    await page.request.get(
+      `/api/chat/conversations/${conversationId}/messages/page`,
+    )
   ).json()) as { messages: { role: string; executionId: number | null }[] };
   const executionId = messages.find(
     (message) => message.role === "ASSISTANT",
@@ -59,7 +58,12 @@ async function holdEvents(page: Page, conversationId: string) {
   );
 }
 
-async function open(page: Page, label: string, first: Capture[], delegated = false) {
+async function open(
+  page: Page,
+  label: string,
+  first: Capture[],
+  delegated = false,
+) {
   const { conversationId, executionId } = await createConversation(page, label);
   const state = {
     captures: first.map((c) =>
@@ -90,7 +94,12 @@ test.afterEach(async ({ page }) => {
 test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진다", async ({
   page,
 }) => {
-  const { state } = await open(page, "맡긴 기억 기록 검사 하나", [capture(0)], true);
+  const { state } = await open(
+    page,
+    "맡긴 기억 기록 검사 하나",
+    [capture(0)],
+    true,
+  );
   const undone: string[] = [];
   await page.route("**/api/memory-captures/*/undo", (route: Route) => {
     undone.push(route.request().url());
@@ -141,12 +150,16 @@ test("합친 기록 줄은 합친 수와 옛 제목을 보인다", async ({ page
   await expect(replaced).toContainText("둘째날 산책 메모");
 });
 
-test("되돌리기 시간이 끝난 합친 기록 줄은 되돌리기를 보이지 않는다", async ({ page }) => {
+test("되돌리기 시간이 끝난 합친 기록 줄은 되돌리기를 보이지 않는다", async ({
+  page,
+}) => {
   await open(page, "기억 기록 검사 확정된 합치기", [
     capture(0, { replacedTitles: ["첫째날 산책 메모"], undoable: false }),
   ]);
 
-  await expect(page.getByTestId("memory-capture-replaced")).toContainText("1개를 합쳤어요");
+  await expect(page.getByTestId("memory-capture-replaced")).toContainText(
+    "1개를 합쳤어요",
+  );
   await expect(page.getByTestId("memory-capture-undo")).toHaveCount(0);
 });
 
@@ -232,7 +245,10 @@ test("지우기를 되돌리지 못하면 이제는 되돌릴 수 없다는 안�
   await page.route("**/api/memory-captures/*/undo", (route: Route) =>
     route.fulfill({
       status: 409,
-      json: { code: "MEMORY_REVISION_CONFLICT", message: "the forget can no longer be undone" },
+      json: {
+        code: "MEMORY_REVISION_CONFLICT",
+        message: "the forget can no longer be undone",
+      },
     }),
   );
 
@@ -240,41 +256,70 @@ test("지우기를 되돌리지 못하면 이제는 되돌릴 수 없다는 안�
 
   await expect(
     page.getByTestId("memory-captures").getByRole("alert"),
-  ).toContainText("이제는 되돌릴 수 없어요.",
-  );
+  ).toContainText("이제는 되돌릴 수 없어요.");
 });
 
-test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인한다", async ({ page }, testInfo) => {
+test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인한다", async ({
+  page,
+}, testInfo) => {
   const { conversationId } = await createConversation(page, "개인 요령 검사");
   // 밀리초를 10진수로 쓰면 13자리 카드 번호로 판정되는 경우가 있다.
   const title = `휴가 신청 ${testInfo.project.name} ${Date.now().toString(36)}`;
-  const id = await seedTaskKnowledge(TEST_EMAIL, conversationId, title, "사내 포털에서 신청한다.");
+  const id = await seedTaskKnowledge(
+    TEST_EMAIL,
+    conversationId,
+    title,
+    "사내 포털에서 신청한다.",
+  );
   try {
     await page.goto(`/chat/${conversationId}`);
-    const capture = page.getByTestId("memory-capture").filter({ hasText: title });
+    const capture = page
+      .getByTestId("memory-capture")
+      .filter({ hasText: title });
     await expect(capture).toContainText(`${title} 요령을 남겼어요`);
     await expect(capture).not.toContainText("사내 포털에서 신청한다.");
-    await expect(capture.getByRole("button", { name: "되돌리기" })).toBeVisible();
+    await expect(
+      capture.getByRole("button", { name: "되돌리기" }),
+    ).toBeVisible();
     await capture.getByRole("link", { name: "작업 지식에서 보기" }).click();
-    await expect(page.getByRole("link", { name: "작업 지식", exact: true })).toHaveAttribute("aria-current", "page");
-    const item = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: title, exact: true }) });
+    await expect(
+      page.getByRole("link", { name: "작업 지식", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    const item = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("button", { name: title, exact: true }) });
     await expect(item.getByText("사내 포털에서 신청한다.")).toBeVisible();
     await item.getByRole("button", { name: "고치기" }).click();
-    await item.getByRole("textbox", { name: "요령 내용" }).fill("사내 포털의 근태 메뉴에서 신청한다.");
-    await clickAndWaitForResponse(page, item.getByRole("button", { name: "저장" }), "PATCH", new RegExp(`^/api/task-knowledge/${id}$`));
-    await expect(item.getByText("사내 포털의 근태 메뉴에서 신청한다.")).toBeVisible();
+    await item
+      .getByRole("textbox", { name: "요령 내용" })
+      .fill("사내 포털의 근태 메뉴에서 신청한다.");
+    await clickAndWaitForResponse(
+      page,
+      item.getByRole("button", { name: "저장" }),
+      "PATCH",
+      new RegExp(`^/api/task-knowledge/${id}$`),
+    );
+    await expect(
+      item.getByText("사내 포털의 근태 메뉴에서 신청한다."),
+    ).toBeVisible();
     await item.getByRole("button", { name: "이력 보기" }).click();
     await item.getByText(/버전 1/).click();
     await expect(item.getByText("사내 포털에서 신청한다.")).toBeVisible();
     await page.getByRole("link", { name: "나에 대한 것" }).click();
-    await expect(page.getByRole("link", { name: "나에 대한 것" })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "나에 대한 것" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      page.getByRole("button", { name: title, exact: true }),
+    ).toHaveCount(0);
   } finally {
     await page.request.delete(`/api/task-knowledge/${id}`);
   }
 });
 
-test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 요령과 합친다", async ({ page }) => {
+test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 요령과 합친다", async ({
+  page,
+}) => {
   const ids: number[] = [];
   const entries = [
     ["검색", "search", "검색 메뉴를 연다."],
@@ -284,45 +329,74 @@ test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 
   ] as const;
   try {
     for (const [title, section, content] of entries) {
-      const { conversationId } = await createConversation(page, `요령 정리 ${title}`);
-      ids.push(await seedTaskKnowledge(TEST_EMAIL, conversationId, title, content, {
-        site: "example-org", section,
-      }));
+      const { conversationId } = await createConversation(
+        page,
+        `요령 정리 ${title}`,
+      );
+      ids.push(
+        await seedTaskKnowledge(TEST_EMAIL, conversationId, title, content, {
+          site: "example-org",
+          section,
+        }),
+      );
     }
     await page.goto("/memory?knowledge");
-    const candidates = page.getByRole("region", { name: "정리 후보", exact: true });
+    const candidates = page.getByRole("region", {
+      name: "정리 후보",
+      exact: true,
+    });
     const keep = candidates.getByRole("button", { name: "검색", exact: true });
     await keep.click();
-    const kept = await clickAndWaitForResponse(page, page.getByRole("button", { name: "그대로 두기" }), "POST",
-      new RegExp(`^/api/task-knowledge/${ids[0]}/review$`));
+    const kept = await clickAndWaitForResponse(
+      page,
+      page.getByRole("button", { name: "그대로 두기" }),
+      "POST",
+      new RegExp(`^/api/task-knowledge/${ids[0]}/review$`),
+    );
     expect(kept.status()).toBe(204);
     await expect(keep).toHaveCount(0);
 
     await candidates.getByRole("button", { name: "상세", exact: true }).click();
     await page.getByRole("button", { name: "다른 요령과 합치기" }).click();
-    await page.getByRole("combobox", { name: "합친 본문을 남길 요령" }).selectOption(String(ids[2]));
+    await page
+      .getByRole("combobox", { name: "합친 본문을 남길 요령" })
+      .selectOption(String(ids[2]));
     const content = "상세 화면에서 저장 메뉴를 연다.";
     await page.getByRole("textbox", { name: "합쳐서 남길 내용" }).fill(content);
-    const merged = await clickAndWaitForResponse(page, page.getByRole("button", { name: "합치고 이 요령 보관" }), "POST",
-      new RegExp(`^/api/task-knowledge/${ids[1]}/review$`));
+    const merged = await clickAndWaitForResponse(
+      page,
+      page.getByRole("button", { name: "합치고 이 요령 보관" }),
+      "POST",
+      new RegExp(`^/api/task-knowledge/${ids[1]}/review$`),
+    );
     expect(merged.status()).toBe(204);
     const archived = page.locator(`#task-knowledge-${ids[1]}`);
     await expect(archived.getByText("보관됨", { exact: true })).toBeVisible();
-    await expect(candidates.getByRole("button", { name: "상세", exact: true })).toHaveCount(0);
+    await expect(
+      candidates.getByRole("button", { name: "상세", exact: true }),
+    ).toHaveCount(0);
     const target = page.locator(`#task-knowledge-${ids[2]}`);
     await target.getByRole("button", { name: "저장", exact: true }).click();
     await expect(target.getByText(content, { exact: true })).toBeVisible();
   } finally {
-    for (const id of ids) await page.request.delete(`/api/task-knowledge/${id}`);
+    for (const id of ids)
+      await page.request.delete(`/api/task-knowledge/${id}`);
   }
 });
 
-test("작업 지식 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({ page }, testInfo) => {
+test("작업 지식 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({
+  page,
+}, testInfo) => {
   const { conversationId } = await createConversation(page, "요령 모양");
   const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
   const title = `요령 모양 ${suffix}`;
   const content = "## 신청\n\n- 포털\n- 근태\n\n**마감**\n\n첫째 줄\n둘째 줄";
-  const id = await seedTaskKnowledge(TEST_EMAIL, conversationId, title, content);
+  const id = await seedTaskKnowledge(
+    TEST_EMAIL,
+    conversationId,
+    title,
+    content,
+  );
   try {
     await page.goto("/memory?knowledge");
     const item = page.getByRole("listitem").filter({
@@ -330,10 +404,16 @@ test("작업 지식 본문은 제목과 목록과 굵은 글씨로 보이고 옛
     });
     await item.getByRole("button", { name: title, exact: true }).click();
     const body = item.getByTestId("knowledge-body");
-    await expect(body.getByRole("heading", { name: "신청", exact: true })).toBeVisible();
+    await expect(
+      body.getByRole("heading", { name: "신청", exact: true }),
+    ).toBeVisible();
     await expect(body.getByText("## 신청")).toHaveCount(0);
-    await expect(body.getByRole("listitem").filter({ hasText: "포털" })).toBeVisible();
-    await expect(body.getByRole("listitem").filter({ hasText: "근태" })).toBeVisible();
+    await expect(
+      body.getByRole("listitem").filter({ hasText: "포털" }),
+    ).toBeVisible();
+    await expect(
+      body.getByRole("listitem").filter({ hasText: "근태" }),
+    ).toBeVisible();
     await expect(body.locator("strong", { hasText: "마감" })).toBeVisible();
     await expect(body.getByText("**마감**")).toHaveCount(0);
     expect(await body.innerText()).toMatch(/첫째 줄\n둘째 줄/);

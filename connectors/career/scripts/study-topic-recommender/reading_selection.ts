@@ -7,9 +7,15 @@ import {
   type ReadingStudyTopic,
 } from "./reading_contracts.js";
 
-export type { ReadingSelection, ReadingSelectionItem } from "./reading_contracts.js";
+export type {
+  ReadingSelection,
+  ReadingSelectionItem,
+} from "./reading_contracts.js";
 
-export function validateReadingSelection(selection: unknown, pool: ReadingCandidatePool): string[] {
+export function validateReadingSelection(
+  selection: unknown,
+  pool: ReadingCandidatePool,
+): string[] {
   const parsed = readingSelectionSchema.safeParse(selection);
   if (!parsed.success) {
     return parsed.error.issues.map((issue) => {
@@ -19,7 +25,9 @@ export function validateReadingSelection(selection: unknown, pool: ReadingCandid
   }
 
   const errors: string[] = [];
-  const candidatesById = new Map(pool.candidates.map((candidate) => [candidate.id, candidate]));
+  const candidatesById = new Map(
+    pool.candidates.map((candidate) => [candidate.id, candidate]),
+  );
   const seenCandidates = new Set<string>();
   const seenContentKeys = new Set<string>();
   const seenTopicKeys = new Set<string>();
@@ -52,33 +60,45 @@ export function validateReadingSelection(selection: unknown, pool: ReadingCandid
   }
   const seenRejections = new Set<string>();
   for (const rejection of parsed.data.rejections ?? []) {
-    if (!candidatesById.has(rejection.candidateId)) errors.push(`수집 결과에 없는 제외 candidateId: ${rejection.candidateId}`);
-    if (seenCandidates.has(rejection.candidateId)) errors.push(`추천 자료와 제외 자료가 겹친다: ${rejection.candidateId}`);
-    if (seenRejections.has(rejection.candidateId)) errors.push(`중복 제외 candidateId: ${rejection.candidateId}`);
+    if (!candidatesById.has(rejection.candidateId))
+      errors.push(
+        `수집 결과에 없는 제외 candidateId: ${rejection.candidateId}`,
+      );
+    if (seenCandidates.has(rejection.candidateId))
+      errors.push(`추천 자료와 제외 자료가 겹친다: ${rejection.candidateId}`);
+    if (seenRejections.has(rejection.candidateId))
+      errors.push(`중복 제외 candidateId: ${rejection.candidateId}`);
     seenRejections.add(rejection.candidateId);
   }
   return errors;
 }
 
-export function loadValidatedReadingSelection(path: string, pool: ReadingCandidatePool): ReadingSelection {
+export function loadValidatedReadingSelection(
+  path: string,
+  pool: ReadingCandidatePool,
+): ReadingSelection {
   const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
   const errors = validateReadingSelection(raw, pool);
-  if (errors.length > 0) throw new Error(`읽을거리 선택 검증 실패:\n- ${errors.join("\n- ")}`);
+  if (errors.length > 0)
+    throw new Error(`읽을거리 선택 검증 실패:\n- ${errors.join("\n- ")}`);
   return readingSelectionSchema.parse(raw);
 }
 
 export function topicsFromSelection(
   selection: ReadingSelection,
-  pool: ReadingCandidatePool
+  pool: ReadingCandidatePool,
 ): ReadingStudyTopic[] {
-  const candidatesById = new Map(pool.candidates.map((candidate) => [candidate.id, candidate]));
+  const candidatesById = new Map(
+    pool.candidates.map((candidate) => [candidate.id, candidate]),
+  );
   return selection.topics.map((topic) => ({
     topicKey: topic.topicKey,
     title: topic.title,
     careerQuestion: topic.careerQuestion,
     items: topic.items.map((item) => {
       const candidate = candidatesById.get(item.candidateId);
-      if (!candidate) throw new Error(`검증된 수집 항목을 찾을 수 없다: ${item.candidateId}`);
+      if (!candidate)
+        throw new Error(`검증된 수집 항목을 찾을 수 없다: ${item.candidateId}`);
       return {
         contentKey: candidate.contentKey,
         canonicalUrl: candidate.canonicalUrl,

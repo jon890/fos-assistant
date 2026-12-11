@@ -78,10 +78,10 @@ test("질문이 화면에 있으면 끝난 스킬 카드도 질문 아래에 남
     keys(flowTaskCards(CARDS, new Set([3]), new Set([40]), active)),
     ["answer", "skill", "skill-done"],
   );
-  assert.deepEqual(
-    keys(flowTaskCards(CARDS, new Set(), new Set(), active)),
-    ["answer", "skill"],
-  );
+  assert.deepEqual(keys(flowTaskCards(CARDS, new Set(), new Set(), active)), [
+    "answer",
+    "skill",
+  ]);
 });
 
 test("보이는 답의 실행 번호와 사람 메시지 번호를 나눠 모으고 받는 중인 답도 보이는 답으로 친다", () => {

@@ -11,7 +11,9 @@ export const jobPostingCollector: CompanyEvidenceCollector = {
       .map((posting) => Date.parse(posting.firstSeenAt))
       .filter(Number.isFinite);
     const oldest = first.length ? Math.min(...first) : input.now.getTime();
-    const recent = first.filter((value) => value >= input.now.getTime() - 30 * 86_400_000).length;
+    const recent = first.filter(
+      (value) => value >= input.now.getTime() - 30 * 86_400_000,
+    ).length;
     const shortHistory = oldest > input.now.getTime() - 30 * 86_400_000;
     return {
       diagnostics: [],

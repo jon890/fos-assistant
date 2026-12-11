@@ -26,8 +26,18 @@ function cardQuestion(extra: Record<string, unknown> = {}) {
         why: "결제 카드가 둘이에요. 가계부에 어느 쪽을 넣을지 정해야 해요",
         multiple: false,
         options: [
-          { label: "국민카드", emoji: null, description: null, recommended: false },
-          { label: "신한카드", emoji: "💳", description: "생활비 카드", recommended: true },
+          {
+            label: "국민카드",
+            emoji: null,
+            description: null,
+            recommended: false,
+          },
+          {
+            label: "신한카드",
+            emoji: "💳",
+            description: "생활비 카드",
+            recommended: true,
+          },
         ],
         reason: "지난달에도 생활비는 신한카드로만 넣었어요",
       },
@@ -49,10 +59,17 @@ test("질문 카드를 읽어 왜 묻는지, 권장, 이유와 물은 에이전�
   assert.equal(ask.closedReason, null);
   assert.equal(ask.answers, null);
   const [question] = ask.questions;
-  assert.equal(question.why, "결제 카드가 둘이에요. 가계부에 어느 쪽을 넣을지 정해야 해요");
+  assert.equal(
+    question.why,
+    "결제 카드가 둘이에요. 가계부에 어느 쪽을 넣을지 정해야 해요",
+  );
   assert.equal(question.reason, "지난달에도 생활비는 신한카드로만 넣었어요");
   assert.deepEqual(
-    question.options.map((option) => [option.label, option.recommended, option.emoji]),
+    question.options.map((option) => [
+      option.label,
+      option.recommended,
+      option.emoji,
+    ]),
     [
       ["국민카드", false, null],
       ["신한카드", true, "💳"],
@@ -64,7 +81,16 @@ test("선택지 없는 질문은 이유를 버리고, 답함은 답을, 닫힘�
   const asks = safeDelegatedAsks([
     cardQuestion({
       askId: 42,
-      questions: [{ header: null, text: "어느 달까지 넣을까요?", why: "기간을 정해야 해요", multiple: false, options: [], reason: "무시" }],
+      questions: [
+        {
+          header: null,
+          text: "어느 달까지 넣을까요?",
+          why: "기간을 정해야 해요",
+          multiple: false,
+          options: [],
+          reason: "무시",
+        },
+      ],
     }),
     cardQuestion({ askId: 43, state: "ANSWERED", answers: [["신한카드"]] }),
     cardQuestion({ askId: 44, state: "CLOSED", closedReason: "STOPPED" }),
@@ -72,7 +98,10 @@ test("선택지 없는 질문은 이유를 버리고, 답함은 답을, 닫힘�
     cardQuestion({ askId: 45, state: "CLOSED" }),
   ]);
 
-  assert.deepEqual(asks.map((ask) => ask.askId), [42, 43, 44, 45]);
+  assert.deepEqual(
+    asks.map((ask) => ask.askId),
+    [42, 43, 44, 45],
+  );
   assert.equal(asks[0].questions[0].reason, null);
   assert.deepEqual(asks[1].answers, [["신한카드"]]);
   assert.equal(asks[2].closedReason, "STOPPED");
@@ -86,10 +115,15 @@ test("그릴 수 없는 질문 카드는 버리고 나머지는 남긴다", () =
     cardQuestion({ askId: 2, state: "WAITING" }),
     cardQuestion({ askId: 3, questions: [] }),
     cardQuestion({ askId: 4, questions: [{ ...question, text: "  " }] }),
-    cardQuestion({ askId: 5, questions: [{ ...question, why: "가".repeat(401) }] }),
+    cardQuestion({
+      askId: 5,
+      questions: [{ ...question, why: "가".repeat(401) }],
+    }),
     cardQuestion({
       askId: 6,
-      questions: [{ ...question, options: [question.options[0], question.options[0]] }],
+      questions: [
+        { ...question, options: [question.options[0], question.options[0]] },
+      ],
     }),
     cardQuestion({ askId: 7, questions: Array(5).fill(question) }),
     cardQuestion({ askId: 8, answers: [[1]], state: "ANSWERED" }),
@@ -97,7 +131,10 @@ test("그릴 수 없는 질문 카드는 버리고 나머지는 남긴다", () =
     cardQuestion({ askId: 9 }),
   ]);
 
-  assert.deepEqual(asks.map((ask) => ask.askId), [9]);
+  assert.deepEqual(
+    asks.map((ask) => ask.askId),
+    [9],
+  );
 });
 
 test("닫힌 질문 카드의 문구는 그만둔 일과 끝나지 못한 일로 나뉜다", () => {
@@ -137,8 +174,18 @@ test("화면에서 그만둔 일 카드는 카드와 끝나지 않은 줄의 열
         startedAt: "2026-12-06T00:00:00Z",
         asks: [open],
         subtasks: [
-          { subtaskId: 1, name: "카드 내역 조회", state: "SUCCEEDED", asks: [] },
-          { subtaskId: 2, name: "가계부에 넣기", state: "NEEDS_ACTION", asks: [open] },
+          {
+            subtaskId: 1,
+            name: "카드 내역 조회",
+            state: "SUCCEEDED",
+            asks: [],
+          },
+          {
+            subtaskId: 2,
+            name: "가계부에 넣기",
+            state: "NEEDS_ACTION",
+            asks: [open],
+          },
         ],
       },
     ],
@@ -153,19 +200,36 @@ test("화면에서 그만둔 일 카드는 카드와 끝나지 않은 줄의 열
 });
 
 test("답 API 의 성공 답을 읽고 모양이 틀리면 버린다", () => {
-  assert.deepEqual(safeAskAnswer({ askId: 41, state: "ANSWERED", answers: [["신한카드"]] }), {
-    askId: 41,
-    state: "ANSWERED",
-    answers: [["신한카드"]],
-  });
-  assert.equal(safeAskAnswer({ askId: 41, state: "DONE", answers: null }), null);
-  assert.equal(safeAskAnswer({ askId: "41", state: "ANSWERED", answers: null }), null);
-  assert.equal(safeAskAnswer({ askId: 41, state: "ANSWERED", answers: "신한카드" }), null);
+  assert.deepEqual(
+    safeAskAnswer({ askId: 41, state: "ANSWERED", answers: [["신한카드"]] }),
+    {
+      askId: 41,
+      state: "ANSWERED",
+      answers: [["신한카드"]],
+    },
+  );
+  assert.equal(
+    safeAskAnswer({ askId: 41, state: "DONE", answers: null }),
+    null,
+  );
+  assert.equal(
+    safeAskAnswer({ askId: "41", state: "ANSWERED", answers: null }),
+    null,
+  );
+  assert.equal(
+    safeAskAnswer({ askId: 41, state: "ANSWERED", answers: "신한카드" }),
+    null,
+  );
 });
 
 test("라우트는 질문마다 고른 값의 배열을 상한 안에서만 받는다", () => {
-  assert.deepEqual(safeAnswersBody([["신한카드"], ["3월", "4월"]]), [["신한카드"], ["3월", "4월"]]);
-  assert.deepEqual(safeAnswersBody([Array(7).fill("값")]), [Array(7).fill("값")]);
+  assert.deepEqual(safeAnswersBody([["신한카드"], ["3월", "4월"]]), [
+    ["신한카드"],
+    ["3월", "4월"],
+  ]);
+  assert.deepEqual(safeAnswersBody([Array(7).fill("값")]), [
+    Array(7).fill("값"),
+  ]);
   for (const bad of [
     undefined,
     [],

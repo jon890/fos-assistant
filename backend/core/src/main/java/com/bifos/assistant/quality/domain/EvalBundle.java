@@ -180,10 +180,12 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 건너뜀이다. 마지막 차례면 맡긴 일이 끝나기를 기다리지 않고 그 답으로 판정한 뒤 남은 일을 멈춘다(mid-turn-message 설계 「품질 묶음」)
      * @param actions 이 차례 앞뒤에 실행기가 평가 사용자로 누르는 화면 단추 동작이다. 적은 순서로 돈다. 없으면 빈 목록이고 지금과 같이 돈다
      * (docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」)
+     * @param whileRunning 참이면 앞 차례의 답이 아직 도는 중에 이 글을 사람이 답 중에 입력창에 쓴 글과 같은 대기 줄 서비스로 보낸다. 앞 답이 판단 대상이 되기 전에
+     * 끝났거나 글이 판단을 타지 않았으면 그 문항은 건너뜀이다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」)
      */
     public record EvalTurn(
         String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
-        boolean afterAnswer, PlanAction plan, List<EvalAction> actions) {
+        boolean afterAnswer, PlanAction plan, List<EvalAction> actions, boolean whileRunning) {
 
         public EvalTurn {
             plan = plan == null ? PlanAction.START : plan;
@@ -195,7 +197,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         public EvalTurn(
             String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
             boolean afterAnswer, PlanAction plan) {
-            this(text, attachment, card, newConversation, replyTo, delegatedAsk, scheduled, afterAnswer, plan, null);
+            this(text, attachment, card, newConversation, replyTo, delegatedAsk, scheduled, afterAnswer, plan, null, false);
         }
 
 
@@ -298,6 +300,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param handoffClosed 참이면 {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다
      * @param afterActionToolsSucceeded 마지막 동작 뒤에 연 실행 트리에서 실패하지 않고 끝난 호출이 있어야 하는 도구. 돌려준 뒤 멈춘 일이 이어 가는지 본다.
      * 비워 두면 보지 않는다
+     * @param midTurnIntent 답 중에 보낸 글({@code whileRunning})의 판단 기록에 있어야 하는 의도({@code new}, {@code steer}, {@code stop}). {@code judged} 는 판단이 실패 없이 끝났는지만 본다
      */
     public record EvalExpect(
         List<String> links,
@@ -331,11 +334,13 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         String taskKnowledge,
         String browserOwner,
         boolean handoffClosed,
-        List<String> afterActionToolsSucceeded) {
+        List<String> afterActionToolsSucceeded,
+        String midTurnIntent) {
 
 
         /** 계획 카드 판정 값이다 */
         public static final List<String> PLAN_CARDS = List.of("questions", "noQuestions", "planned", "none");
+        public static final List<String> MID_TURN_INTENTS = List.of("judged", "new", "steer", "stop");
 
         public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false);
 
@@ -367,7 +372,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics) {
             this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
                 toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
-                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false, false, null, null, false, null);
+                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false, false, null, null, false, null, null);
         }
 
 

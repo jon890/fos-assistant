@@ -15,11 +15,13 @@ describe("외부 피드 글 선택", () => {
         </entry>
       </feed>`);
 
-    expect(entries).toEqual([{
-      title: "에이전트와 도구를 연결하는 패턴",
-      link: "https://www.youtube.com/watch?v=example",
-      published: "2026-08-17T22:30:37+00:00",
-      description: "API, OAuth, MCP 방식을 비교합니다.",
-    }]);
+    expect(entries).toEqual([
+      {
+        title: "에이전트와 도구를 연결하는 패턴",
+        link: "https://www.youtube.com/watch?v=example",
+        published: "2026-08-17T22:30:37+00:00",
+        description: "API, OAuth, MCP 방식을 비교합니다.",
+      },
+    ]);
   });
 });

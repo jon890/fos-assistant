@@ -8,10 +8,16 @@ import { runWorker } from "../src/worker.ts";
  * 기다리는 동안 시험이 작업 프로세스의 프로세스 묶음을 확인한다.
  * 사진은 실제 작업처럼 작업 프로세스의 env 가 가리키는 첨부 디렉터리로 다시 검사해 읽는다.
  */
-export const fakeRunDraft: typeof runDraft = async (env, blocks, input, onStage) => {
+export const fakeRunDraft: typeof runDraft = async (
+  env,
+  blocks,
+  input,
+  onStage,
+) => {
   await onStage("open");
   const images = blocks.filter((block) => block.type === "image");
-  for (const image of images) await readPhoto(input, image.file, env[ATTACHMENT_DIR_ENV]);
+  for (const image of images)
+    await readPhoto(input, image.file, env[ATTACHMENT_DIR_ENV]);
   await Bun.sleep(800);
   return {
     state: {
@@ -30,7 +36,11 @@ export const fakeRunDraft: typeof runDraft = async (env, blocks, input, onStage)
 };
 
 /** 덮어쓰기 대역. 브라우저에 닿지 않고 잠깐 기다린 뒤 사본 하나를 남기고 고친 것처럼 성공한다. */
-export const fakeRunOverwrite: typeof runOverwrite = async (_env, input, onStage) => {
+export const fakeRunOverwrite: typeof runOverwrite = async (
+  _env,
+  input,
+  onStage,
+) => {
   await onStage("open");
   await Bun.sleep(800);
   return {
@@ -50,6 +60,10 @@ export const fakeRunOverwrite: typeof runOverwrite = async (_env, input, onStage
 if (import.meta.main) {
   const index = process.argv.indexOf("--worker");
   const jobFile = index >= 0 ? process.argv[index + 1] : undefined;
-  if (jobFile) await runWorker(jobFile, { runDraft: fakeRunDraft, runOverwrite: fakeRunOverwrite });
+  if (jobFile)
+    await runWorker(jobFile, {
+      runDraft: fakeRunDraft,
+      runOverwrite: fakeRunOverwrite,
+    });
   process.exit(0);
 }

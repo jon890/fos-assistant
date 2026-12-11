@@ -102,7 +102,10 @@ test("답이 도는 중 보낸 글은 맨 아래 내 말풍선이 되고 차례�
   await expect(messageBox(page)).toHaveValue("");
   // 입력창 위 대기 칸은 없고, 도는 답 아래 맨 끝에 말풍선 둘이 보낸 순서로 있다.
   await expect(page.getByTestId("pending-queue")).toHaveCount(0);
-  await expect(page.getByTestId("queued-bubble").locator("p")).toHaveText(["창가로", "2명"]);
+  await expect(page.getByTestId("queued-bubble").locator("p")).toHaveText([
+    "창가로",
+    "2명",
+  ]);
   await expect(lastListItem(page)).toContainText("2명");
   await expect(page.getByTestId("queued-status")).toHaveCount(1);
   await expect(lastListItem(page).getByTestId("queued-status")).toHaveText(
@@ -172,7 +175,9 @@ test("중지하면 대기 말풍선이 멈춰 뒀어요로 바뀌고, 멈춘 동
   await expect(page.getByTestId("queued-status")).toContainText("멈춰 뒀어요");
   // 멈춘 말풍선은 대화 맨 아래에 남고 저마다 "보내기 취소" 가 있다. 사용자 메시지도 도는 turn 도 새로 생기지 않는다.
   await expect(lastListItem(page)).toContainText("중지 뒤에 보낼 글");
-  await expect(page.getByRole("button", { name: "보내기 취소" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "보내기 취소" })).toHaveCount(
+    1,
+  );
   await expect(page.getByTestId("user-message")).toHaveCount(1);
   await expect(stopButton(page)).toHaveCount(0);
 
@@ -240,10 +245,7 @@ test("대기 줄이 가득 차면 글을 되돌린다", async ({ page, hermes })
   await releaseAndSettle(page, hermes, 1);
 });
 
-test("대기 메시지를 받지 않으면 까닭을 알린다", async ({
-  page,
-  hermes,
-}) => {
+test("대기 메시지를 받지 않으면 까닭을 알린다", async ({ page, hermes }) => {
   await beginHeldTurn(page, hermes, "대기 미수신 첫 질문");
   await rejectEnqueue(page, "CONVERSATION_BUSY");
   await messageBox(page).fill("받지 않는 대기 글");
@@ -489,18 +491,18 @@ test.describe("휴대폰", () => {
     await beginHeldTurn(page, hermes, "휴대폰 첫 질문");
     await queueByButton(page, "길게 누를 글", 1);
     await longPress(page.getByTestId("queued-bubble"));
-    await expect(page.getByTestId("reply-menu").getByRole("menuitem")).toHaveText(
-      ["보내기 취소"],
-    );
+    await expect(
+      page.getByTestId("reply-menu").getByRole("menuitem"),
+    ).toHaveText(["보내기 취소"]);
     await page.getByRole("menuitem", { name: "보내기 취소" }).click();
     await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
     await expect(messageBox(page)).toHaveValue("길게 누를 글");
 
     await releaseAndSettle(page, hermes, 1);
     await longPress(page.getByTestId("user-message").first());
-    await expect(page.getByTestId("reply-menu").getByRole("menuitem")).toHaveText(
-      ["답장", "복사"],
-    );
+    await expect(
+      page.getByTestId("reply-menu").getByRole("menuitem"),
+    ).toHaveText(["답장", "복사"]);
   });
 });
 

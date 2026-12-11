@@ -111,22 +111,38 @@ test("카드 모양은 읽기 전용, 접힘, 시작 중, 열림 순으로 정�
     planLook({ ...plan, state: "UNSTARTED" }, true, before),
     "readonly",
   );
-  assert.equal(planLook({ ...plan, state: "UNSTARTED" }, false, before), "folded");
-  assert.equal(planLook({ ...plan, state: "EXPIRED" }, false, before), "folded");
-  assert.equal(planLook({ ...plan, state: "STARTING" }, false, before), "starting");
+  assert.equal(
+    planLook({ ...plan, state: "UNSTARTED" }, false, before),
+    "folded",
+  );
+  assert.equal(
+    planLook({ ...plan, state: "EXPIRED" }, false, before),
+    "folded",
+  );
+  assert.equal(
+    planLook({ ...plan, state: "STARTING" }, false, before),
+    "starting",
+  );
 });
 
 test("질문마다 값이 있어야 시작할 수 있고 바꾼 값은 마지막 값만 남는다", () => {
   assert.equal(planReady(QUESTIONS, { budget: "20만 원까지" }), false);
   // 공백만 쓴 직접 입력은 값이 아니다
-  assert.equal(planReady(QUESTIONS, { budget: "20만 원까지", room: "  " }), false);
+  assert.equal(
+    planReady(QUESTIONS, { budget: "20만 원까지", room: "  " }),
+    false,
+  );
   const picked = { budget: "30만 원까지", room: "한 방 4인" };
   assert.equal(planReady(QUESTIONS, picked), true);
   // 질문이 없으면 한 번에 시작한다(spec REQ5)
   assert.equal(planReady([], {}), true);
   // 고친 계획에 없는 질문의 값은 보내지 않는다
   assert.deepEqual(
-    currentChoices(QUESTIONS, { ...picked, gone: "옛 값", budget: " 25만 원 " }),
+    currentChoices(QUESTIONS, {
+      ...picked,
+      gone: "옛 값",
+      budget: " 25만 원 ",
+    }),
     { budget: "25만 원", room: "한 방 4인" },
   );
 });
@@ -146,7 +162,10 @@ test("시작 본문은 plannedAt 과 3개까지의 100자 이하 값만 받는�
   });
   assert.equal(safeStartBody({ plannedAt: "아님" }), null);
   assert.equal(
-    safeStartBody({ plannedAt: PLAN.plannedAt, choices: { a: "x".repeat(101) } }),
+    safeStartBody({
+      plannedAt: PLAN.plannedAt,
+      choices: { a: "x".repeat(101) },
+    }),
     null,
   );
   assert.equal(
@@ -164,7 +183,10 @@ test("planChoices 는 없으면 undefined, 모양이 틀리면 null 이다", () 
     { label: "방", value: "상관없음" },
   ]);
   assert.equal(safePlanChoices([{ label: "방" }]), null);
-  assert.equal(safePlanChoices(new Array(4).fill({ label: "a", value: "b" })), null);
+  assert.equal(
+    safePlanChoices(new Array(4).fill({ label: "a", value: "b" })),
+    null,
+  );
 });
 
 test("계획 카드 자리는 읽기 전용 대화, 이전 버전 보기, 이전 버전 답에서 읽기 전용이다", () => {
@@ -179,7 +201,12 @@ test("계획 카드 자리는 읽기 전용 대화, 이전 버전 보기, 이전
     answerVersion: { slotId: 1, index, count },
   });
   const visible = [answer(3, 0, 2), answer(4, 1, 2)];
-  const base = { visible, latestView: true, writable: true, liveExecutionId: null };
+  const base = {
+    visible,
+    latestView: true,
+    writable: true,
+    liveExecutionId: null,
+  };
   // 다시 만든 답의 이전 버전에 붙은 계획은 읽기만 된다
   assert.equal(planPlaceOf(base).place({ answerExecutionId: 3 }), "readonly");
   assert.equal(planPlaceOf(base).place({ answerExecutionId: 4 }), "open");
@@ -193,7 +220,9 @@ test("계획 카드 자리는 읽기 전용 대화, 이전 버전 보기, 이전
   );
   // 계획이 붙은 답이 아직 흐르면 단추를 막는다
   assert.equal(
-    planPlaceOf({ ...base, liveExecutionId: 4 }).place({ answerExecutionId: 4 }),
+    planPlaceOf({ ...base, liveExecutionId: 4 }).place({
+      answerExecutionId: 4,
+    }),
     "streaming",
   );
 });
@@ -205,11 +234,17 @@ test("질문 키가 constructor 나 __proto__ 처럼 객체의 상속 이름이�
   ];
   // 빈 선택에서 상속된 값을 읽어 터지지 않고 시작할 수 없다
   assert.equal(planReady(questions, {}), false);
-  const picked = { ...JSON.parse('{"__proto__": "상관없음"}'), constructor: "한 방" };
+  const picked = {
+    ...JSON.parse('{"__proto__": "상관없음"}'),
+    constructor: "한 방",
+  };
   assert.equal(planReady(questions, picked), true);
   assert.deepEqual(planChoiceList(questions, picked), [
     { label: "방", value: "한 방" },
     { label: "예산", value: "상관없음" },
   ]);
-  assert.equal(Object.hasOwn(currentChoices(questions, picked), "__proto__"), true);
+  assert.equal(
+    Object.hasOwn(currentChoices(questions, picked), "__proto__"),
+    true,
+  );
 });

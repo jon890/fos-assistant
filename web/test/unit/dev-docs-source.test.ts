@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { githubCommitUrl, githubFileUrl, sourceCommit } from "../../src/lib/dev-docs/source.ts";
+import {
+  githubCommitUrl,
+  githubFileUrl,
+  sourceCommit,
+} from "../../src/lib/dev-docs/source.ts";
 
 test("커밋 값은 소문자 40자리 16진수일 때만 받는다", () => {
   const before = process.env.SOURCE_COMMIT;
@@ -26,5 +30,8 @@ test("GitHub 주소는 경로를 조각마다 인코딩하고 커밋이 없으�
     githubFileUrl("docs/adr/한글.md", null, "절"),
     `https://github.com/jon890/fos-assistant/blob/main/docs/adr/${encodeURIComponent("한글.md")}#절`,
   );
-  assert.equal(githubCommitUrl("abc"), "https://github.com/jon890/fos-assistant/commit/abc");
+  assert.equal(
+    githubCommitUrl("abc"),
+    "https://github.com/jon890/fos-assistant/commit/abc",
+  );
 });

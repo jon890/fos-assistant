@@ -85,7 +85,11 @@ test("화면 상태는 서버, iOS 버전, iOS 탭, 지원, 허락, 등록 차�
     [{ permission: "granted", registered: false }, "ready"],
   ];
   for (const [input, expected] of cases)
-    assert.equal(pushScreenState({ ...BASE, ...input }), expected, JSON.stringify(input));
+    assert.equal(
+      pushScreenState({ ...BASE, ...input }),
+      expected,
+      JSON.stringify(input),
+    );
 });
 
 test("공개 키를 바이트로 바꾸고 기존 구독의 키와 비교한다", () => {

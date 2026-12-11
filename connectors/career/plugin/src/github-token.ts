@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { CareerError, errorClass, type CareerErrorCode, type FetchLike } from "./errors.ts";
+import {
+  CareerError,
+  errorClass,
+  type CareerErrorCode,
+  type FetchLike,
+} from "./errors.ts";
 
 const tokenSchema = z.object({ access_token: z.string().min(1) });
 
@@ -13,14 +18,19 @@ function channelCode(status: number): CareerErrorCode {
 function channelAddress(url: string): string | undefined {
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : undefined;
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
 /** 도구를 부를 때마다 통로에서 최신 토큰을 받아 메모리에서만 쓴다. */
-export function channelToken(url: string, fetchImpl: FetchLike = fetch): () => Promise<string> {
+export function channelToken(
+  url: string,
+  fetchImpl: FetchLike = fetch,
+): () => Promise<string> {
   const address = channelAddress(url);
   // GitHub 연결 설정 오류는 GitHub 도구를 부를 때만 알린다.
   if (!address)
@@ -63,7 +73,10 @@ export function channelToken(url: string, fetchImpl: FetchLike = fetch): () => P
     }
     const token = tokenSchema.safeParse(body);
     if (!token.success || !token.data.access_token.trim())
-      throw new CareerError("CAREER_INVALID_RESPONSE", undefined, { stage: "token_channel", reason: "no_access_token" });
+      throw new CareerError("CAREER_INVALID_RESPONSE", undefined, {
+        stage: "token_channel",
+        reason: "no_access_token",
+      });
     return token.data.access_token.trim();
   };
 }

@@ -1,4 +1,11 @@
-import { chromium, selectors as engines, type Browser, type CDPSession, type Page, type ConnectOverCDPTransport } from "playwright-core";
+import {
+  chromium,
+  selectors as engines,
+  type Browser,
+  type CDPSession,
+  type Page,
+  type ConnectOverCDPTransport,
+} from "playwright-core";
 import { selectorEngine } from "./page-read.ts";
 import { ChromiumUnreachable, DeadlineExceeded } from "./operations.ts";
 
@@ -16,8 +23,17 @@ export function forwardCommand(message: Command): Command | null {
   if (message.method === "Page.handleJavaScriptDialog") return null;
   if (message.method !== "Target.setAutoAttach") return message;
   const children = Boolean(message.sessionId && message.params?.autoAttach);
-  return { ...message, params: { ...message.params, autoAttach: children, waitForDebuggerOnStart: false,
-    filter: children ? [{ type: "iframe" }, { type: "worker" }, { exclude: true }] : undefined } };
+  return {
+    ...message,
+    params: {
+      ...message.params,
+      autoAttach: children,
+      waitForDebuggerOnStart: false,
+      filter: children
+        ? [{ type: "iframe" }, { type: "worker" }, { exclude: true }]
+        : undefined,
+    },
+  };
 }
 
 // 연결마다 새 이름으로 등록한 선택자 엔진의 이름이다. connect 가 적는다.
@@ -27,7 +43,10 @@ let engineCount = 0;
 /** 붙지 못했을 때 다시 붙어 보기까지 쉬는 시간이다. */
 export const REATTACH_MS = 1000;
 
-type SelectPage = ((id: string, signal: AbortSignal) => Promise<Page | null>) & { known(id: string): boolean };
+type SelectPage = ((
+  id: string,
+  signal: AbortSignal,
+) => Promise<Page | null>) & { known(id: string): boolean };
 const selectors = new WeakMap<Browser, SelectPage>();
 // 창의 CDP 세션은 붙어 있는 동안 다시 쓴다. 호출마다 만들고 떼면 왕복이 둘 늘어난다.
 const sessions = new WeakMap<Page, Promise<CDPSession>>();
@@ -39,29 +58,43 @@ async function connect(port: number): Promise<Browser> {
   deadline.addEventListener("abort", close, { once: true });
   try {
     const base = "http://127.0.0.1:" + port;
-    const response = await fetch(base + "/json/version", { signal: deadline, redirect: "error" });
+    const response = await fetch(base + "/json/version", {
+      signal: deadline,
+      redirect: "error",
+    });
     const endpoint = new URL((await response.json()).webSocketDebuggerUrl);
-    if (endpoint.origin !== base.replace("http:", "ws:") || !endpoint.pathname.startsWith("/devtools/browser/")) {
+    if (
+      endpoint.origin !== base.replace("http:", "ws:") ||
+      !endpoint.pathname.startsWith("/devtools/browser/")
+    ) {
       throw new ChromiumUnreachable("connect");
     }
     deadline.throwIfAborted();
-    const ws = socket = new WebSocket(endpoint);
+    const ws = (socket = new WebSocket(endpoint));
     await new Promise<void>((resolve, reject) => {
       ws.onopen = () => resolve();
-      ws.onerror = ws.onclose = () => reject(new ChromiumUnreachable("connect"));
+      ws.onerror = ws.onclose = () =>
+        reject(new ChromiumUnreachable("connect"));
     });
     const transport: ConnectOverCDPTransport = {
       send(raw) {
         const message = raw as Command;
         const next = forwardCommand(message);
         if (next) ws.send(JSON.stringify(next));
-        else queueMicrotask(() => transport.onmessage?.({ id: message.id, sessionId: message.sessionId, result: {} }));
+        else
+          queueMicrotask(() =>
+            transport.onmessage?.({
+              id: message.id,
+              sessionId: message.sessionId,
+              result: {},
+            }),
+          );
       },
       close,
     };
     let commandId = 0;
     const commands = new Map<number, (ok: boolean) => void>();
-    ws.onmessage = event => {
+    ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.id < 0) {
         commands.get(message.id)?.(!message.error);
@@ -69,51 +102,79 @@ async function connect(port: number): Promise<Browser> {
       } else transport.onmessage?.(message);
     };
     ws.onclose = () => transport.onclose?.("closed");
-    const browser = await chromium.connectOverCDP(transport, { noDefaults: true, timeout: 5000 });
+    const browser = await chromium.connectOverCDP(transport, {
+      noDefaults: true,
+      timeout: 5000,
+    });
     const context = browser.contexts()[0];
     context.on("dialog", () => {});
     // 선택자 엔진을 격리된 실행 공간에서 돌게 등록한다(설계 DECISION19). 창에 붙기 전이어야 해서 연결 직후에 한다.
     // 연결 전에 등록해 둔 엔진은 connectOverCDP 의 기본 컨텍스트로 넘어가지 않고(playwright-core 1.65.2), 같은 이름은 두 번
     // 등록하지 못한다. 그래서 연결마다 새 이름으로 등록한다. 등록은 그때 붙어 있는 컨텍스트에 바로 간다.
     const engine = "fos" + ++engineCount;
-    await engines.register(engine, { content: selectorEngine() }, { contentScript: true });
+    await engines.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
     engineNames.set(browser, engine);
     const pages = new Map<string, Page>();
     // 화면 동작은 직렬로 실행한다. 이 연결에서 직접 붙인 탭만 page 사건을 낸다.
-    selectors.set(browser, Object.assign(async (id: string, request: AbortSignal) => {
-      const known = pages.get(id);
-      if (known && !known.isClosed()) return known;
-      request.throwIfAborted();
-      const result = Promise.withResolvers<Page | null>();
-      const key = --commandId;
-      const opened = (page: Page) => result.resolve(page);
-      const disconnected = () => result.reject(new ChromiumUnreachable("closed"));
-      const abort = () => { close(); result.reject(new DeadlineExceeded()); };
-      context.once("page", opened);
-      browser.once("disconnected", disconnected);
-      request.addEventListener("abort", abort, { once: true });
-      commands.set(key, ok => { if (!ok) result.resolve(null); });
-      try {
-        ws.send(JSON.stringify({ id: key, method: "Target.attachToTarget", params: { targetId: id, flatten: true } }));
-        const page = await result.promise;
-        if (page) {
-          pages.set(id, page);
-          page.once("close", () => pages.delete(id));
-        }
-        return page;
-      } finally {
-        commands.delete(key);
-        request.removeEventListener("abort", abort);
-        browser.off("disconnected", disconnected);
-        context.off("page", opened);
-      }
-    }, { known: (id: string) => pages.get(id)?.isClosed() === false }));
+    selectors.set(
+      browser,
+      Object.assign(
+        async (id: string, request: AbortSignal) => {
+          const known = pages.get(id);
+          if (known && !known.isClosed()) return known;
+          request.throwIfAborted();
+          const result = Promise.withResolvers<Page | null>();
+          const key = --commandId;
+          const opened = (page: Page) => result.resolve(page);
+          const disconnected = () =>
+            result.reject(new ChromiumUnreachable("closed"));
+          const abort = () => {
+            close();
+            result.reject(new DeadlineExceeded());
+          };
+          context.once("page", opened);
+          browser.once("disconnected", disconnected);
+          request.addEventListener("abort", abort, { once: true });
+          commands.set(key, (ok) => {
+            if (!ok) result.resolve(null);
+          });
+          try {
+            ws.send(
+              JSON.stringify({
+                id: key,
+                method: "Target.attachToTarget",
+                params: { targetId: id, flatten: true },
+              }),
+            );
+            const page = await result.promise;
+            if (page) {
+              pages.set(id, page);
+              page.once("close", () => pages.delete(id));
+            }
+            return page;
+          } finally {
+            commands.delete(key);
+            request.removeEventListener("abort", abort);
+            browser.off("disconnected", disconnected);
+            context.off("page", opened);
+          }
+        },
+        { known: (id: string) => pages.get(id)?.isClosed() === false },
+      ),
+    );
     deadline.throwIfAborted();
     return browser;
   } catch (error) {
     close();
-    if (deadline.aborted || (error as Error).name === "TimeoutError") throw new DeadlineExceeded();
-    throw new ChromiumUnreachable(socket?.readyState === WebSocket.CLOSED ? "closed" : "connect");
+    if (deadline.aborted || (error as Error).name === "TimeoutError")
+      throw new DeadlineExceeded();
+    throw new ChromiumUnreachable(
+      socket?.readyState === WebSocket.CLOSED ? "closed" : "connect",
+    );
   } finally {
     deadline.removeEventListener("abort", close);
   }
@@ -140,9 +201,15 @@ export class BrowserConnection {
     const ws = new WebSocket(`ws://127.0.0.1:${this.port}/devtools/page/${id}`);
     const result = Promise.withResolvers<boolean>();
     const abort = () => result.reject(new DeadlineExceeded());
-    const lost = () => result.reject(this.browser?.isConnected() ? new ScreenFailure("page_changed") : new ChromiumUnreachable("closed"));
-    ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Inspector.enable" }));
-    ws.onmessage = event => {
+    const lost = () =>
+      result.reject(
+        this.browser?.isConnected()
+          ? new ScreenFailure("page_changed")
+          : new ChromiumUnreachable("closed"),
+      );
+    ws.onopen = () =>
+      ws.send(JSON.stringify({ id: 1, method: "Inspector.enable" }));
+    ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
       if (msg.method === "Inspector.targetCrashed") result.resolve(true);
       if (msg.id === 1 && !msg.error) result.resolve(false);
@@ -150,8 +217,9 @@ export class BrowserConnection {
     };
     ws.onclose = ws.onerror = lost;
     signal.addEventListener("abort", abort, { once: true });
-    try { return await result.promise; }
-    finally {
+    try {
+      return await result.promise;
+    } finally {
       signal.removeEventListener("abort", abort);
       ws.close();
     }
@@ -159,7 +227,10 @@ export class BrowserConnection {
 
   /** 이 연결이 이미 붙인 창인가. 붙인 뒤의 렌더러 종료는 연결의 사건으로 안다. */
   known(id: string): boolean {
-    return this.browser?.isConnected() === true && selectors.get(this.browser)!.known(id);
+    return (
+      this.browser?.isConnected() === true &&
+      selectors.get(this.browser)!.known(id)
+    );
   }
 
   /**
@@ -196,14 +267,27 @@ export class BrowserConnection {
   }
 
   private attach(): Promise<Browser> {
-    this.connecting ??= connect(this.port).then(browser => {
-      this.browser = browser;
-      browser.once("disconnected", () => { if (this.kept) void this.attach().catch(() => {}); });
-      return browser;
-    }, error => {
-      if (this.kept) setTimeout(() => void this.attach().catch(() => {}), REATTACH_MS).unref();
-      throw error;
-    }).finally(() => { this.connecting = undefined; });
+    this.connecting ??= connect(this.port)
+      .then(
+        (browser) => {
+          this.browser = browser;
+          browser.once("disconnected", () => {
+            if (this.kept) void this.attach().catch(() => {});
+          });
+          return browser;
+        },
+        (error) => {
+          if (this.kept)
+            setTimeout(
+              () => void this.attach().catch(() => {}),
+              REATTACH_MS,
+            ).unref();
+          throw error;
+        },
+      )
+      .finally(() => {
+        this.connecting = undefined;
+      });
     return this.connecting;
   }
 
@@ -213,7 +297,10 @@ export class BrowserConnection {
     const aborted = Promise.withResolvers<never>();
     const abort = () => aborted.reject(new DeadlineExceeded());
     signal.addEventListener("abort", abort, { once: true });
-    try { return await Promise.race([this.attach(), aborted.promise]); }
-    finally { signal.removeEventListener("abort", abort); }
+    try {
+      return await Promise.race([this.attach(), aborted.promise]);
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
   }
 }

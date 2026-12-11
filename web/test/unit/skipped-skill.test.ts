@@ -16,7 +16,9 @@ test("이름 겹침만 있으면 이름을 바꾸거나 지우라고 안내한�
 });
 
 test("실행 공간 미등록이나 env 없음은 관리자에게 문의하라고 안내한다", () => {
-  assert.deepEqual(skippedSkillMessages(["sandbox_unregistered"]), [NO_SANDBOX]);
+  assert.deepEqual(skippedSkillMessages(["sandbox_unregistered"]), [
+    NO_SANDBOX,
+  ]);
   assert.deepEqual(skippedSkillMessages(["sandbox_env_missing"]), [NO_SANDBOX]);
   assert.deepEqual(
     skippedSkillMessages(["sandbox_unregistered", "sandbox_env_missing"]),

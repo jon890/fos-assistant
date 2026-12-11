@@ -7,7 +7,12 @@ import { diagnosticCode, logDiagnostic } from "./errors.ts";
 
 /** 채우기의 단계. 진단 줄의 `stage` 다. 순서는 design.md 「채우기 진단」 이 갖는다. */
 export type FillStage =
-  "approval" | "tab" | "login" | "price" | "claim" | "sheet";
+  | "approval"
+  | "tab"
+  | "login"
+  | "price"
+  | "claim"
+  | "sheet";
 
 /** 실행 시각 낱말. UTC 의 `yyyymmdd.hhmmss` 다. 진단 줄의 관문을 지나도록 숫자와 `.` 만 쓴다. */
 export function runTime(at: Date) {

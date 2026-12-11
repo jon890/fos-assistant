@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -29,7 +36,12 @@ function git(cwd: string, args: string[]): string {
   });
 }
 
-function commitFile(cwd: string, file: string, body: string, message: string): void {
+function commitFile(
+  cwd: string,
+  file: string,
+  body: string,
+  message: string,
+): void {
   mkdirSync(join(cwd, file, ".."), { recursive: true });
   writeFileSync(join(cwd, file), body);
   git(cwd, ["add", file]);
@@ -37,17 +49,36 @@ function commitFile(cwd: string, file: string, body: string, message: string): v
 }
 
 /** 옛 커밋에는 조각 하나, 최신 main 에는 조각 셋이 있는 원격과 그 클론을 만든다. */
-function remoteWithThreeFragments(): { parent: string; root: string; bare: string } {
+function remoteWithThreeFragments(): {
+  parent: string;
+  root: string;
+  bare: string;
+} {
   const parent = mkdtempSync(join(tmpdir(), "contract-publish-"));
   const bare = join(parent, "bare.git");
   const root = join(parent, "work");
   git(parent, ["init", "-q", "--bare", "-b", "main", bare]);
   git(parent, ["init", "-q", "-b", "main", root]);
   commitFile(root, "contracts/control-plane/openapi.yaml", ENTRY, "첫 계약");
-  commitFile(root, "contracts/changes/one.minor.md", "경로를 더했다.\n", "조각 하나");
+  commitFile(
+    root,
+    "contracts/changes/one.minor.md",
+    "경로를 더했다.\n",
+    "조각 하나",
+  );
   const old = git(root, ["rev-parse", "HEAD"]).trim();
-  commitFile(root, "contracts/changes/two.patch.md", "설명을 고쳤다.\n", "조각 둘");
-  commitFile(root, "contracts/changes/three.major.md", "큰 변경을 넣었다.\n", "조각 셋");
+  commitFile(
+    root,
+    "contracts/changes/two.patch.md",
+    "설명을 고쳤다.\n",
+    "조각 둘",
+  );
+  commitFile(
+    root,
+    "contracts/changes/three.major.md",
+    "큰 변경을 넣었다.\n",
+    "조각 셋",
+  );
   git(root, ["remote", "add", "origin", bare]);
   git(root, ["push", "-q", "origin", "main"]);
   git(root, ["checkout", "-q", "--detach", old]);
@@ -59,14 +90,17 @@ function fakeGh(dir: string, openPulls: unknown[] = []): void {
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(dir, "pr-list.json"), JSON.stringify(openPulls));
-  writeFileSync(join(bin, "gh"), `#!/bin/bash
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/bin/bash
 printf '%s\\n' "$*" >> "${dir}/gh.log"
 if [ "$1" = "pr" ] && [ "$2" = "list" ]; then
   cat "${dir}/pr-list.json"
   exit 0
 fi
 exit 0
-`);
+`,
+  );
   chmodSync(join(bin, "gh"), 0o755);
 }
 
@@ -90,10 +124,23 @@ test("늦은 실행은 트리거 커밋이 아니라 최신 main 을 적용한�
         GIT_COMMITTER_EMAIL: "t@example.com",
       },
     });
-    const shown = git(bare, ["show", "contract-version:contracts/control-plane/openapi.yaml"]);
+    const shown = git(bare, [
+      "show",
+      "contract-version:contracts/control-plane/openapi.yaml",
+    ]);
     assert.equal(readVersion(shown), "2.0.0");
     assert.equal(readRecordLines(shown)[0], "    2.0.0 은 큰 변경을 넣었다.");
-    assert.equal(git(bare, ["ls-tree", "-r", "--name-only", "contract-version", "--", "contracts/changes"]).trim(), "");
+    assert.equal(
+      git(bare, [
+        "ls-tree",
+        "-r",
+        "--name-only",
+        "contract-version",
+        "--",
+        "contracts/changes",
+      ]).trim(),
+      "",
+    );
   } finally {
     rmSync(parent, { recursive: true, force: true });
     rmSync(binParent, { recursive: true, force: true });
@@ -106,7 +153,9 @@ test("푸시 직전에 main 이 바뀌면 그 main 으로 다시 적용한다", 
   const hook = join(binParent, "hook.sh");
   try {
     fakeGh(binParent);
-    writeFileSync(hook, `#!/bin/bash
+    writeFileSync(
+      hook,
+      `#!/bin/bash
 set -euo pipefail
 if [ -f ${JSON.stringify(join(binParent, "ran"))} ]; then
   exit 0
@@ -118,7 +167,8 @@ printf '%s\\n' '한 줄을 더했다.' > contracts/changes/four.patch.md
 git add contracts/changes/four.patch.md
 git commit -q -m '조각 넷'
 git push -q origin main
-`);
+`,
+    );
     chmodSync(hook, 0o755);
     execFileSync("bash", [join(import.meta.dirname, "publish-version.sh")], {
       cwd: root,
@@ -136,7 +186,10 @@ git push -q origin main
         GIT_COMMITTER_EMAIL: "t@example.com",
       },
     });
-    const shown = git(bare, ["show", "contract-version:contracts/control-plane/openapi.yaml"]);
+    const shown = git(bare, [
+      "show",
+      "contract-version:contracts/control-plane/openapi.yaml",
+    ]);
     assert.equal(readVersion(shown), "2.0.1");
     assert.equal(readRecordLines(shown)[0], "    2.0.1 은 한 줄을 더했다.");
   } finally {
@@ -150,12 +203,14 @@ test("gh pr list 가 app/<slug> 작성자로 돌려준 열린 버전 PR 이 있�
   const binParent = mkdtempSync(join(tmpdir(), "contract-gh-"));
   try {
     // 실제 gh pr list --json author 는 GitHub App 작성자를 app/<slug> 로 돌려준다.
-    fakeGh(binParent, [{
-      number: 1516,
-      author: { is_bot: true, login: "app/contract-bot" },
-      headRepositoryOwner: { login: "jon890" },
-      isCrossRepository: false,
-    }]);
+    fakeGh(binParent, [
+      {
+        number: 1516,
+        author: { is_bot: true, login: "app/contract-bot" },
+        headRepositoryOwner: { login: "jon890" },
+        isCrossRepository: false,
+      },
+    ]);
     execFileSync("bash", [join(import.meta.dirname, "publish-version.sh")], {
       cwd: root,
       encoding: "utf8",
@@ -188,9 +243,24 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
   try {
     git(parent, ["init", "-q", "--bare", "-b", "main", bare]);
     git(parent, ["init", "-q", "-b", "main", root]);
-    commitFile(root, "connectors/mail/.claude-plugin/plugin.json", '{\n  "name": "mail",\n  "version": "0.1.0"\n}\n', "플러그인");
-    commitFile(root, "connectors/mail/CHANGELOG.md", "# 바뀐 점\n\n## 0.1.0 - 2026-12-01\n\n- 시작했어요\n", "기록");
-    commitFile(root, "plugin-changes/mail/search.minor.md", "- 찾을 수 있어요\n", "조각");
+    commitFile(
+      root,
+      "connectors/mail/.claude-plugin/plugin.json",
+      '{\n  "name": "mail",\n  "version": "0.1.0"\n}\n',
+      "플러그인",
+    );
+    commitFile(
+      root,
+      "connectors/mail/CHANGELOG.md",
+      "# 바뀐 점\n\n## 0.1.0 - 2026-12-01\n\n- 시작했어요\n",
+      "기록",
+    );
+    commitFile(
+      root,
+      "plugin-changes/mail/search.minor.md",
+      "- 찾을 수 있어요\n",
+      "조각",
+    );
     git(root, ["remote", "add", "origin", bare]);
     git(root, ["push", "-q", "origin", "main"]);
     fakeGh(binParent);
@@ -204,7 +274,12 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
         GITHUB_REPOSITORY_OWNER: "jon890",
         APP_SLUG: "contract-bot",
         VERSION_BRANCH: "plugin-version",
-        VERSION_APPLY: join(import.meta.dirname, "..", "checks", "plugin-changes.ts"),
+        VERSION_APPLY: join(
+          import.meta.dirname,
+          "..",
+          "checks",
+          "plugin-changes.ts",
+        ),
         VERSION_PATHS: "connectors plugin-changes",
         VERSION_TITLE: "docs(docs): 플러그인 바뀐 점 조각을 버전에 반영한다",
         VERSION_SUMMARY: "플러그인 조각을 반영한다.",
@@ -214,9 +289,22 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
         GIT_COMMITTER_EMAIL: "t@example.com",
       },
     });
-    const shown = git(bare, ["show", "plugin-version:connectors/mail/.claude-plugin/plugin.json"]);
+    const shown = git(bare, [
+      "show",
+      "plugin-version:connectors/mail/.claude-plugin/plugin.json",
+    ]);
     assert.equal(JSON.parse(shown).version, "0.2.0");
-    assert.equal(git(bare, ["ls-tree", "-r", "--name-only", "plugin-version", "--", "plugin-changes"]).trim(), "");
+    assert.equal(
+      git(bare, [
+        "ls-tree",
+        "-r",
+        "--name-only",
+        "plugin-version",
+        "--",
+        "plugin-changes",
+      ]).trim(),
+      "",
+    );
     const log = readFileSync(join(binParent, "gh.log"), "utf8");
     assert.match(log, /--head plugin-version/);
     assert.match(log, /플러그인 바뀐 점 조각을 버전에 반영한다/);

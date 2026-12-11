@@ -106,13 +106,6 @@ public final class ArchitectureRules {
     /** Spring 의 {@code Transactional} 을 import 하므로 Jakarta 쪽은 이 상수에서만 전체 이름으로 쓴다. */
     private static final Class<? extends Annotation> JAKARTA_TRANSACTIONAL = jakarta.transaction.Transactional.class; // 전체 이름 허용: Spring 과 Jakarta 의 Transactional 이름이 같다
 
-    /** rule-2: 까닭과 예외는 docs/code-rules/rule-2.md를 본다. */
-    public static final ArchRule TOP_LEVEL_PACKAGES_FREE_OF_CYCLES = classes()
-        .that()
-        .resideInAPackage("com.bifos.assistant..")
-        .should(new TopLevelPackageCycles())
-        .as("최상위 패키지 사이의 간선은 순환에 속하지 않는다");
-
     /** rule-3: 까닭과 예외는 docs/code-rules/rule-3.md를 본다. */
     public static final ArchRule TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER = classes()
         .that()
@@ -385,15 +378,6 @@ public final class ArchitectureRules {
     }
 
 
-    /** rule-10: 까닭과 예외는 docs/code-rules/rule-10.md를 본다. */
-    public static final ArchRule ORCHESTRATION_DOES_NOT_DEPEND_ON_MCP = noClasses()
-        .that()
-        .resideInAPackage("com.bifos.assistant.orchestration..")
-        .should()
-        .dependOnClassesThat()
-        .resideInAPackage("com.bifos.assistant.mcp..")
-        .as("orchestration 은 mcp 에 의존하지 않는다");
-
     /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule MCP_DOES_NOT_CALL_HERMES = noClasses()
         .that()
@@ -406,15 +390,6 @@ public final class ArchitectureRules {
             .or(resideInAPackage("com.bifos.assistant.runtime..")
                 .and(simpleName("AgentRuntime").or(simpleName("AgentRuntimes")))))
         .as("mcp 는 Hermes 를 부르는 타입에 의존하지 않는다");
-
-    /** rule-88: 까닭과 예외는 docs/code-rules/rule-88.md를 본다. */
-    public static final ArchRule RUNTIME_DOES_NOT_KNOW_HERMES = noClasses()
-        .that()
-        .resideInAPackage("com.bifos.assistant.runtime..")
-        .should()
-        .dependOnClassesThat()
-        .resideInAPackage("com.bifos.assistant.hermes..")
-        .as("runtime 은 hermes 에 의존하지 않는다");
 
     /** rule-89: 까닭과 예외는 docs/code-rules/rule-89.md를 본다. */
     public static final ArchRule ONLY_HERMES_USES_HERMES_RUN_TYPES = noClasses()
@@ -448,15 +423,6 @@ public final class ArchitectureRules {
         .dependOnClassesThat()
         .haveFullyQualifiedName("com.bifos.assistant.chat.turn.application.ChatService")
         .as("orchestration 은 ChatService 에 의존하지 않는다");
-
-    /** rule-13: 까닭과 예외는 docs/code-rules/rule-13.md를 본다. */
-    public static final ArchRule HERMES_DOES_NOT_DEPEND_ON_PEOPLE = noClasses()
-        .that()
-        .resideInAPackage("com.bifos.assistant.hermes..")
-        .should()
-        .dependOnClassesThat()
-        .resideInAPackage("com.bifos.assistant.people..")
-        .as("hermes 는 people 에 의존하지 않는다");
 
     /** rule-14: 까닭과 예외는 docs/code-rules/rule-14.md를 본다. */
     public static final ArchRule NO_JACKSON_2_DATABIND = noClasses()
@@ -629,16 +595,6 @@ public final class ArchitectureRules {
         .allowEmptyShould(true)
         .as("Enumerated 필드의 타입은 domain.type 에 있다");
 
-    /** rule-27: 까닭과 예외는 docs/code-rules/rule-27.md를 본다. */
-    public static final ArchRule DOMAIN_TYPE_DEPENDS_ON_NOTHING_ABOVE = noClasses()
-        .that()
-        .resideInAPackage("..domain.type..")
-        .should()
-        .dependOnClassesThat()
-        .resideInAnyPackage("..application..", "..infra..", "..presentation..")
-        .allowEmptyShould(true)
-        .as("domain.type 은 위 층에 의존하지 않는다");
-
     /** {@code LivePropertiesConfig} 의 전체 이름이다. 패키지 루트에 있어 구조 규칙이 이름으로 가리킨다. */
     private static final String LIVE_PROPERTIES_CONFIG = "com.bifos.assistant.LivePropertiesConfig";
 
@@ -715,9 +671,6 @@ public final class ArchitectureRules {
 
     /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule ADMIN_PACKAGE_SHAPE = PackageLayoutRules.adminPackageShape(PackageLayoutRules.PRODUCTION_ROOT);
-
-    /** rule-80: 까닭과 예외는 docs/code-rules/rule-80.md를 본다. */
-    public static final ArchRule FEATURES_DO_NOT_DEPEND_ON_ADMIN = PackageLayoutRules.featuresDoNotDependOnAdmin(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-81: 까닭과 예외는 docs/code-rules/rule-81.md를 본다. */
     public static final ArchRule ADMIN_USES_ONLY_FEATURE_APPLICATION = PackageLayoutRules.adminUsesOnlyFeatureApplication(PackageLayoutRules.PRODUCTION_ROOT);

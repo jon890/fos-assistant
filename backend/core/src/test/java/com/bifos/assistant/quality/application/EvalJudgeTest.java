@@ -381,13 +381,13 @@ class EvalJudgeTest {
     private static EvalExpect outsideExpect(boolean importedFile, String taskKnowledge, String browserOwner, boolean handoffClosed,
         List<String> afterActionTools) {
         return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
-            false, null, 0, null, false, false, false, importedFile, taskKnowledge, browserOwner, handoffClosed, afterActionTools);
+            false, null, 0, null, false, false, false, importedFile, taskKnowledge, browserOwner, handoffClosed, afterActionTools, null);
     }
 
 
     private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged, boolean newApprovalCard) {
         return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
-            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, false, null, null, false, null);
+            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, false, null, null, false, null, null);
     }
 
 

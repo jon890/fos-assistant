@@ -170,7 +170,9 @@ test("붙여넣은 글 첨부만 보내도 대화에 파일과 비서의 답이 
   await page.goto("/new");
   const long = "기억할 글\n".repeat(2_000);
   await paste(page, long);
-  await expect(page.getByTestId("attachment-document")).toContainText("붙여넣은 글.txt");
+  await expect(page.getByTestId("attachment-document")).toContainText(
+    "붙여넣은 글.txt",
+  );
   await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue("");
   await page.getByRole("button", { name: "보내기" }).click();
   const sent = page.getByTestId("message-document");
@@ -188,7 +190,10 @@ test("문서를 읽지 못하면 붙여넣은 글을 그대로 두고 8,000자�
   await agentTools(page, false);
   await page.goto("/new");
   await page.getByRole("button", { name: "사진 첨부" }).click();
-  await expect(page.getByTestId("attach-document")).toHaveAttribute("data-disabled", "");
+  await expect(page.getByTestId("attach-document")).toHaveAttribute(
+    "data-disabled",
+    "",
+  );
   await page.keyboard.press("Escape");
   const input = page.getByRole("textbox", { name: "메시지" });
   await paste(page, "가".repeat(4_001));
@@ -196,6 +201,8 @@ test("문서를 읽지 못하면 붙여넣은 글을 그대로 두고 8,000자�
   await expect(page.getByText("3,999자 더 쓸 수 있어요")).toBeVisible();
   await expect(page.getByTestId("attachment-document")).toHaveCount(0);
   await input.fill("가".repeat(8_001));
-  await expect(page.getByText("메시지는 8,000자까지 보낼 수 있어요.")).toBeVisible();
+  await expect(
+    page.getByText("메시지는 8,000자까지 보낼 수 있어요."),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "보내기" })).toBeDisabled();
 });

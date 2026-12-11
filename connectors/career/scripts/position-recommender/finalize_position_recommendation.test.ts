@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { RecommendationResponse } from "../lib/career-store/positions/schema.ts";
 import { finalizeRecommendation } from "./finalize_position_recommendation.ts";
@@ -59,11 +65,16 @@ function response(): RecommendationResponse {
         companyName: "대기 회사",
         disposition: "analyze",
         reason: null,
-        signals: ["growth-scope", "team-growth", "compensation-upside"].map((axis) => ({
-          axis: axis as "growth-scope" | "team-growth" | "compensation-upside",
-          level: "unknown" as const,
-          evidenceIds: [],
-        })),
+        signals: ["growth-scope", "team-growth", "compensation-upside"].map(
+          (axis) => ({
+            axis: axis as
+              | "growth-scope"
+              | "team-growth"
+              | "compensation-upside",
+            level: "unknown" as const,
+            evidenceIds: [],
+          }),
+        ),
         evidence: [],
       },
     ],
@@ -168,7 +179,9 @@ test("수집 경고가 없으면 최종 답변 줄도 만들지 않는다", asyn
       join(directory, "index.html"),
     );
     expect(result.collectionWarnings).toEqual([]);
-    expect(readFileSync(join(directory, "index.html"), "utf8")).not.toContain("수집 경고");
+    expect(readFileSync(join(directory, "index.html"), "utf8")).not.toContain(
+      "수집 경고",
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

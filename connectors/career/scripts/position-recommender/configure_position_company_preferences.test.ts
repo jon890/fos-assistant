@@ -6,7 +6,9 @@ import { companyPreferenceUpdateSchema } from "../lib/career-store/positions/sch
 import { configurePositionCompanyPreferences } from "./configure_position_company_preferences.ts";
 
 function temporaryInput(value: string): { directory: string; path: string } {
-  const directory = mkdtempSync(join(tmpdir(), "position-company-preferences-"));
+  const directory = mkdtempSync(
+    join(tmpdir(), "position-company-preferences-"),
+  );
   const path = join(directory, "preferences.json");
   writeFileSync(path, value);
   return { directory, path };
@@ -24,7 +26,11 @@ test("회사 정책을 입력 순서대로 반영하고 같은 입력에는 같�
   );
   const calls: Array<{ companyKey: string; idempotencyKey: string }> = [];
   const createClient = () => ({
-    async updateCompanyPreference(key: string, value: unknown, idempotencyKey: string) {
+    async updateCompanyPreference(
+      key: string,
+      value: unknown,
+      idempotencyKey: string,
+    ) {
       const parsed = companyPreferenceUpdateSchema.parse(value);
       calls.push({ companyKey: key, idempotencyKey });
       return { ...parsed, updatedAt: "2026-09-17T00:00:00.000Z" };
@@ -32,8 +38,14 @@ test("회사 정책을 입력 순서대로 반영하고 같은 입력에는 같�
   });
 
   try {
-    const first = await configurePositionCompanyPreferences(temporary.path, createClient);
-    const second = await configurePositionCompanyPreferences(temporary.path, createClient);
+    const first = await configurePositionCompanyPreferences(
+      temporary.path,
+      createClient,
+    );
+    const second = await configurePositionCompanyPreferences(
+      temporary.path,
+      createClient,
+    );
     expect(first).toEqual({
       passed: true,
       appliedCount: 2,

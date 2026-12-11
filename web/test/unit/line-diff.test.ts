@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { countChanges, diffLines } from "../../packages/admin/src/lib/line-diff.ts";
+import {
+  countChanges,
+  diffLines,
+} from "../../packages/admin/src/lib/line-diff.ts";
 
 test("같은 글은 모든 줄이 같은 줄이다", () => {
   const lines = diffLines("가\n나", "가\n나");

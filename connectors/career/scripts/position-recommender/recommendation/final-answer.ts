@@ -15,7 +15,8 @@
 import type { RecommendationRunType } from "./schema.ts";
 
 /** 실패한 소스가 있을 때 마지막에 붙이는 문장. */
-export const COLLECTION_WARNING_NOTE = "일부 공고를 확인하지 못해 후보가 누락됐을 수 있습니다.";
+export const COLLECTION_WARNING_NOTE =
+  "일부 공고를 확인하지 못해 후보가 누락됐을 수 있습니다.";
 
 /**
  * 소스별 경고 줄 뒤에 `COLLECTION_WARNING_NOTE`를 붙여 돌려준다.
@@ -26,7 +27,8 @@ export function collectionWarningLines(run: RecommendationRunType): string[] {
   if (warnings.length === 0) return [];
   return [
     ...warnings.map(
-      (warning) => `${warning.source} · ${warning.status} · 실패 ${warning.failedCount}건`,
+      (warning) =>
+        `${warning.source} · ${warning.status} · 실패 ${warning.failedCount}건`,
     ),
     COLLECTION_WARNING_NOTE,
   ];

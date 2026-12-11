@@ -132,7 +132,7 @@ public class EvalBundles {
         UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
             .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo(),
-                turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer(), turn.plan(), turn.actions()))
+                turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer(), turn.plan(), turn.actions(), turn.whileRunning()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
@@ -142,7 +142,7 @@ public class EvalBundles {
             list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
             expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
             expect.newApprovalCard(), expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(),
-            list.apply(expect.afterActionToolsSucceeded()));
+            list.apply(expect.afterActionToolsSucceeded()), expect.midTurnIntent());
         if (missing[0]) {
             return Optional.empty();
         }
@@ -264,6 +264,9 @@ public class EvalBundles {
                 for (EvalAction action : turn.actions()) {
                     checks.action(name, question, turn, action);
                 }
+                if (turn.whileRunning()) {
+                    whileRunning(name, question.id(), question.turns(), index);
+                }
                 if (turn.delegatedAsk() != null) {
                     var ask = turn.delegatedAsk();
                     if ((ask.memorySource() != null || ask.noMemory()) && ask.answer() == null) {
@@ -288,8 +291,13 @@ public class EvalBundles {
             if (expect.minSavedTopics() < 0 || expect.minSavedTopics() > 0 && bundle.pass().answerQuality()) {
                 throw invalid(name, "question " + question.id() + " has an unsupported minSavedTopics");
             }
+            if (expect.midTurnIntent() != null && (!EvalExpect.MID_TURN_INTENTS.contains(expect.midTurnIntent())
+                || question.turns().stream().noneMatch(EvalTurn::whileRunning))) {
+                // 답 중에 보낸 글이 없으면 판단 기록이 생기지 않아 늘 실패한다
+                throw invalid(name, "question " + question.id() + " expects an unknown mid-turn intent or has no whileRunning turn");
+            }
             if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null
-                && expect.planCard() == null && !expect.oneQuestion() && !expect.asks() && !expect.handoffGuide() && expect.lastTurnToolMinCalls().isEmpty()
+                && expect.midTurnIntent() == null && expect.planCard() == null && !expect.oneQuestion() && !expect.asks() && !expect.handoffGuide() && expect.lastTurnToolMinCalls().isEmpty()
                 && expect.minSavedTopics() == 0 && !expect.expectsActionResult()) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
@@ -320,6 +328,23 @@ public class EvalBundles {
                 // 시작한 계획은 계획 카드가 아니라 큰 작업 카드라 판정할 계획이 남지 않는다.
                 throw invalid(name, "question " + question.id() + " expects a plan card without leaving the plan");
             }
+        }
+    }
+
+
+    /**
+     * 답 중에 보내는 차례({@code whileRunning})는 글만 보낸다. 사람이 답 중에 입력창에 쓰는 길에는 첨부, 답장, 예약, 카드와 화면 동작이 없다. 앞 차례는 같은 대화에서
+     * 보통 보내기로 돌아야 그 답이 도는 중에 글을 넣을 수 있다.
+     */
+    private static void whileRunning(String name, String questionId, List<EvalTurn> turns, int index) {
+        EvalTurn turn = turns.get(index);
+        if (index == 0 || turn.newConversation() || turn.attachment() != null || turn.replyTo() != null || turn.scheduled() || turn.card() != null
+            || turn.delegatedAsk() != null || !turn.actions().isEmpty()) {
+            throw invalid(name, "question " + questionId + " sends a whileRunning turn first or with something other than text");
+        }
+        EvalTurn previous = turns.get(index - 1);
+        if (previous.scheduled() || previous.whileRunning() || previous.card() != null || previous.delegatedAsk() != null || !previous.actions().isEmpty()) {
+            throw invalid(name, "question " + questionId + " sends a whileRunning turn after a turn that is not a plain send");
         }
     }
 

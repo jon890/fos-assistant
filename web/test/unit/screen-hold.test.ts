@@ -16,7 +16,11 @@ test("owner 가 비서면 에이전트 띠에 일 이름과 대화가 붙고 보
     {
       owner: "AGENT",
       human: null,
-      work: { label: "깃허브 이슈 등록", conversationId: chat, handoffId: null },
+      work: {
+        label: "깃허브 이슈 등록",
+        conversationId: chat,
+        handoffId: null,
+      },
       more: 0,
     },
     none,
@@ -33,7 +37,10 @@ test("owner 가 비서면 에이전트 띠에 일 이름과 대화가 붙고 보
 });
 
 test("아무도 쓰지 않으면 보기 전용 띠이고 누르면 직접 할지 묻는다", () => {
-  const band = holdBand({ owner: "NONE", human: null, work: null, more: 0 }, none);
+  const band = holdBand(
+    { owner: "NONE", human: null, work: null, more: 0 },
+    none,
+  );
   assert.equal(band?.kind, "idle");
   assert.equal(blocksInput(band), true);
   assert.equal(asksTakeOver(band), true);

@@ -5,12 +5,19 @@ let ready;
 for (;;) {
   ready = await call("ready", undefined, "system").catch(() => null);
   if (ready?.result?.chromium && ready.result.attached) break;
-  if (performance.now() - started > 15000) throw new Error("ready 의 attached 가 참이 되지 않았다: " + JSON.stringify(ready));
+  if (performance.now() - started > 15000)
+    throw new Error(
+      "ready 의 attached 가 참이 되지 않았다: " + JSON.stringify(ready),
+    );
   await delay(50);
 }
 const attachedMs = Math.round(performance.now() - started);
 const url = site + "first?q=probe-private-query";
-const navigated = await call("screen.navigate", { url, ownedSites: [], pluginTabs: [] });
+const navigated = await call("screen.navigate", {
+  url,
+  ownedSites: [],
+  pluginTabs: [],
+});
 assert.equal(navigated.code, undefined, "켠 직후 첫 주소로 가기 실패");
 assert.equal(navigated.result.arrivedUrl, url);
 assert.equal(navigated.result.beforeUrl, "about:blank");
@@ -18,4 +25,11 @@ const read = await call("screen.read", rules);
 assert.equal(read.code, undefined, "켠 직후 첫 읽기 실패");
 assert.equal(read.result.tabId, navigated.result.tabId);
 assert.equal(read.result.documentUrl, url);
-console.log(JSON.stringify({ first_calls_after_start: true, attached_wait_ms: attachedMs, first_navigate_and_read_ms: Math.round(performance.now() - started) - attachedMs }));
+console.log(
+  JSON.stringify({
+    first_calls_after_start: true,
+    attached_wait_ms: attachedMs,
+    first_navigate_and_read_ms:
+      Math.round(performance.now() - started) - attachedMs,
+  }),
+);

@@ -64,21 +64,36 @@ export function parseMeasurement(stdout: string): MonthlyMeasurement[] {
 }
 
 /** `extraArguments` 는 `--merge <파일>` 처럼 측정 스크립트에 그대로 넘길 인자다. */
-export function agentUsageCommand(extraArguments: readonly string[] = []): string[] {
-  return ["python3", "-", ...(extraArguments[0] === "--daily-json" ? extraArguments : ["--json", ...extraArguments])];
+export function agentUsageCommand(
+  extraArguments: readonly string[] = [],
+): string[] {
+  return [
+    "python3",
+    "-",
+    ...(extraArguments[0] === "--daily-json"
+      ? extraArguments
+      : ["--json", ...extraArguments]),
+  ];
 }
 
-export async function runAgentUsageScript(extraArguments: readonly string[] = []): Promise<string> {
+export async function runAgentUsageScript(
+  extraArguments: readonly string[] = [],
+): Promise<string> {
   const child = Bun.spawn(agentUsageCommand(extraArguments), {
     stdin: new Blob([agentUsageScript]),
     stdout: "pipe",
     stderr: "inherit",
   });
-  const [stdout, exitCode] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  const [stdout, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    child.exited,
+  ]);
   if (exitCode !== 0) throw new Error("측정 스크립트가 실패했다.");
   return stdout;
 }
 
-export async function measureUsage(run: MeasurementRunner = runAgentUsageScript): Promise<MonthlyMeasurement[]> {
+export async function measureUsage(
+  run: MeasurementRunner = runAgentUsageScript,
+): Promise<MonthlyMeasurement[]> {
   return parseMeasurement(await run());
 }

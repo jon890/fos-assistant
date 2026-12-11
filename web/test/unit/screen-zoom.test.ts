@@ -34,11 +34,19 @@ test("두 손가락 사이를 두 배로 벌리면 배율이 2 이고 시작할 
 test("벌린 채 가운데를 옮기면 그 점을 따라가고, 거리가 0 이면 시작 그대로다", () => {
   const start = { scale: 2, x: -100, y: -100 };
   const from = { distance: 100, midX: 100, midY: 100 };
-  const zoom = pinchZoom(start, from, { distance: 100, midX: 80, midY: 90 }, AREA);
+  const zoom = pinchZoom(
+    start,
+    from,
+    { distance: 100, midX: 80, midY: 90 },
+    AREA,
+  );
   // 시작 때 가운데 있던 그림의 점 (100, 100) 이 새 가운데 (80, 90) 로 온다.
   assert.equal(100 * zoom.scale + zoom.x, 80);
   assert.equal(100 * zoom.scale + zoom.y, 90);
-  assert.deepEqual(pinchZoom(start, { ...from, distance: 0 }, from, AREA), start);
+  assert.deepEqual(
+    pinchZoom(start, { ...from, distance: 0 }, from, AREA),
+    start,
+  );
 });
 
 test("커진 화면을 끌면 그만큼 옮기고 가장자리에서 멈춘다", () => {
@@ -50,8 +58,15 @@ test("커진 화면을 끌면 그만큼 옮기고 가장자리에서 멈춘다",
 
 test("두 손가락의 거리와 가운데 점은 영역 안 좌표이고 변환 글은 이동 뒤 배율이다", () => {
   assert.deepEqual(
-    pinchOf({ clientX: 10, clientY: 20 }, { clientX: 40, clientY: 60 }, { left: 5, top: 10 }),
+    pinchOf(
+      { clientX: 10, clientY: 20 },
+      { clientX: 40, clientY: 60 },
+      { left: 5, top: 10 },
+    ),
     { distance: 50, midX: 20, midY: 30 },
   );
-  assert.equal(zoomTransform({ scale: 2, x: -10, y: 5 }), "translate(-10px, 5px) scale(2)");
+  assert.equal(
+    zoomTransform({ scale: 2, x: -10, y: 5 }),
+    "translate(-10px, 5px) scale(2)",
+  );
 });

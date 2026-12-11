@@ -81,6 +81,7 @@ class EvalObservations {
         String cardStatus = lastCard == null ? null : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
         return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts,
             cards.planCard(evaluation, conversationId), lastTurnTools, cards.shownQuestions(evaluation, conversationId)).withHandoffGuide(cards.handoffGuide(evaluation, conversationId))
-                .withAfterActionTools(afterActionTools);
+                .withAfterActionTools(afterActionTools)
+                .withMidTurnJudgments(observer.midTurnJudgments(conversationId));
     }
 }

@@ -1,5 +1,9 @@
 import { formatSeoulIsoDate } from "../../lib/date-format.ts";
-import type { MorningReadingReport, ReadingCareerValue, ReadingRecommendation } from "../reading_contracts.js";
+import type {
+  MorningReadingReport,
+  ReadingCareerValue,
+  ReadingRecommendation,
+} from "../reading_contracts.js";
 
 const CAREER_VALUE_LABELS: Record<ReadingCareerValue, string> = {
   "current-work": "현재 업무 적용",
@@ -19,13 +23,16 @@ function escapeHtml(value: unknown): string {
 
 function safeHttpsUrl(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== "https:") throw new Error(`HTTPS가 아닌 추천 URL: ${value}`);
+  if (url.protocol !== "https:")
+    throw new Error(`HTTPS가 아닌 추천 URL: ${value}`);
   return url.toString();
 }
 
 function renderCard(item: ReadingRecommendation): string {
   const url = safeHttpsUrl(item.url);
-  const published = item.published ? `<span>게시 ${escapeHtml(item.published)}</span>` : "";
+  const published = item.published
+    ? `<span>게시 ${escapeHtml(item.published)}</span>`
+    : "";
   return `<article class="card">
     <div class="meta"><span>${escapeHtml(item.sourceName)}</span><span>${escapeHtml(item.category)}</span>${published}</div>
     <h3><a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(item.title)}</a></h3>
@@ -39,10 +46,14 @@ function renderTopics(report: MorningReadingReport): string {
   if (report.topics.length === 0) {
     return '<section class="empty"><h2>오늘은 새로운 추천이 없습니다</h2><p>이미 추천한 자료를 다시 채우지 않았습니다.</p></section>';
   }
-  return report.topics.map((topic, index) => `<section class="topic">
+  return report.topics
+    .map(
+      (topic, index) => `<section class="topic">
     <div class="topic-heading"><span>${String(index + 1).padStart(2, "0")}</span><div><h2>${escapeHtml(topic.title)}</h2><p>${escapeHtml(topic.careerQuestion)}</p></div></div>
     <div class="grid">${topic.items.map(renderCard).join("\n")}</div>
-  </section>`).join("\n");
+  </section>`,
+    )
+    .join("\n");
 }
 
 export function morningHtmlFilename(generatedAt: string): string {
@@ -51,7 +62,10 @@ export function morningHtmlFilename(generatedAt: string): string {
 
 export function buildMorningHtml(report: MorningReadingReport): string {
   const date = formatSeoulIsoDate(report.generatedAt);
-  const recommendationCount = report.topics.reduce((count, topic) => count + topic.items.length, 0);
+  const recommendationCount = report.topics.reduce(
+    (count, topic) => count + topic.items.length,
+    0,
+  );
 
   return `<!doctype html>
 <html lang="ko">

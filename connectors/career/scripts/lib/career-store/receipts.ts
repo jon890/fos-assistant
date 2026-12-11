@@ -20,7 +20,11 @@ export async function runWithReceipt<T>(
 ): Promise<T> {
   const key = idempotencyKey?.trim();
   if (!key || key.length > MAX_KEY_LENGTH) {
-    throw new CareerStoreError(400, "BAD_REQUEST", "Idempotency-Key가 필요합니다.");
+    throw new CareerStoreError(
+      400,
+      "BAD_REQUEST",
+      "Idempotency-Key가 필요합니다.",
+    );
   }
   const requestHash = canonicalRequestHash(body);
   // 처리와 응답 기록을 한 transaction 으로 묶는다. handler 안의 쓰기 transaction 은 이 안에서 그대로 돈다.
@@ -46,7 +50,13 @@ export async function runWithReceipt<T>(
       `INSERT OR IGNORE INTO request_receipts
          (idempotency_key, request_hash, response_status, response_body, created_at)
        VALUES (?, ?, ?, ?, ?)`,
-      [key, requestHash, status, JSON.stringify(result ?? null), new Date().toISOString()],
+      [
+        key,
+        requestHash,
+        status,
+        JSON.stringify(result ?? null),
+        new Date().toISOString(),
+      ],
     );
     return result;
   });

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatFullTime, formatRelative } from "../../packages/shared/src/lib/format.ts";
+import {
+  formatFullTime,
+  formatRelative,
+} from "../../packages/shared/src/lib/format.ts";
 
 const NOW = new Date("2026-10-05T12:00:00Z");
 
@@ -16,7 +19,11 @@ const CASES: [string, string, string][] = [
 
 for (const [name, value, expected] of CASES) {
   test(`상대 시각: ${name} 「${expected}」 다`, () => {
-    assert.equal(formatRelative(value, NOW), expected, `${value} 를 ${NOW.toISOString()} 기준으로 적은 글`);
+    assert.equal(
+      formatRelative(value, NOW),
+      expected,
+      `${value} 를 ${NOW.toISOString()} 기준으로 적은 글`,
+    );
   });
 }
 

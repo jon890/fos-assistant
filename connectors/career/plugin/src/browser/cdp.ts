@@ -5,7 +5,14 @@ import { CareerError, configuredValue } from "../errors.ts";
 // naver-blog 플러그인과 같은 계약이다. 이 코드는 옛 저장소에서 따로 썼던 것을 옮겼다.
 
 /** Bun 의 fetch 와 WebSocket 이 읽는 프록시 변수다. 중계 주소는 내부 주소라 프록시가 닿지 못한다. */
-const PROXY_ENVIRONMENT_KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
+const PROXY_ENVIRONMENT_KEYS = [
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+];
 
 const HTTP_TIMEOUT_MS = 5_000;
 const COMMAND_TIMEOUT_MS = 30_000;
@@ -21,20 +28,26 @@ export const HUMAN_HELD_CLOSE = 4423;
  * 다른 요청과 GitHub 요청에는 영향이 없다.
  */
 function withoutProxy<T>(start: () => T): T {
-  const saved = PROXY_ENVIRONMENT_KEYS.map((key) => [key, process.env[key]] as const);
+  const saved = PROXY_ENVIRONMENT_KEYS.map(
+    (key) => [key, process.env[key]] as const,
+  );
   for (const key of PROXY_ENVIRONMENT_KEYS) delete process.env[key];
   try {
     return start();
   } finally {
-    for (const [key, value] of saved) if (value !== undefined) process.env[key] = value;
+    for (const [key, value] of saved)
+      if (value !== undefined) process.env[key] = value;
   }
 }
 
 const unreachable = () => new CareerError("CAREER_BROWSER_UNREACHABLE");
-const humanHeld = (tab?: string) => new CareerError("CAREER_BROWSER_IN_USE", tab ? { tab } : undefined);
+const humanHeld = (tab?: string) =>
+  new CareerError("CAREER_BROWSER_IN_USE", tab ? { tab } : undefined);
 
 /** 설치가 `CAREER_BROWSER_URL` 에 넣은 중계 주소다. 비었거나 없으면 undefined 다. */
-export function browserEndpoint(env: Record<string, string | undefined>): string | undefined {
+export function browserEndpoint(
+  env: Record<string, string | undefined>,
+): string | undefined {
   const value = configuredValue(env.CAREER_BROWSER_URL);
   return value ? value.replace(/\/+$/, "") : undefined;
 }
@@ -43,7 +56,10 @@ export function browserEndpoint(env: Record<string, string | undefined>): string
 export async function httpJson(
   endpoint: string,
   path: string,
-  { method = "GET", timeoutMs = HTTP_TIMEOUT_MS }: { method?: string; timeoutMs?: number } = {},
+  {
+    method = "GET",
+    timeoutMs = HTTP_TIMEOUT_MS,
+  }: { method?: string; timeoutMs?: number } = {},
 ): Promise<unknown> {
   let text: string;
   try {
@@ -72,7 +88,10 @@ export async function httpJson(
  * 브라우저가 준 WebSocket 주소에서 경로만 떼어 우리가 받은 호스트에 붙인다.
  * 경로는 받은 엔드포인트 경로(중계의 접근 토큰)와 `devtools/` 아래여야 한다.
  */
-export function wsUrlFor(endpoint: string, webSocketDebuggerUrl: string): string {
+export function wsUrlFor(
+  endpoint: string,
+  webSocketDebuggerUrl: string,
+): string {
   let base: URL;
   let debuggerPath: string;
   try {
@@ -90,7 +109,11 @@ function pageOf(wsUrl: string): string | undefined {
   return /\/devtools\/page\/([A-Za-z0-9]+)$/.exec(wsUrl)?.[1];
 }
 
-type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
+type Pending = {
+  resolve: (value: any) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
 
 export type Evaluation<T> = { ok: true; value: T } | { ok: false };
 
@@ -108,14 +131,18 @@ export class CdpSession {
   ) {
     socket.addEventListener("message", (event) => this.receive(event.data));
     socket.addEventListener("close", (event) => {
-      if (event.code === HUMAN_HELD_CLOSE) this.failure = () => humanHeld(this.tab);
+      if (event.code === HUMAN_HELD_CLOSE)
+        this.failure = () => humanHeld(this.tab);
       this.shutdown();
     });
     socket.addEventListener("error", () => this.shutdown());
   }
 
   /** `Origin` 헤더 없이 연결한다. 중계는 웹 페이지에서 온 것 같은 요청을 거절한다. */
-  static connect(wsUrl: string, timeoutMs = COMMAND_TIMEOUT_MS): Promise<CdpSession> {
+  static connect(
+    wsUrl: string,
+    timeoutMs = COMMAND_TIMEOUT_MS,
+  ): Promise<CdpSession> {
     return new Promise((resolve, reject) => {
       let socket: WebSocket;
       try {
@@ -124,13 +151,20 @@ export class CdpSession {
         reject(unreachable());
         return;
       }
-      const timer = setTimeout(() => {
-        socket.close();
-        reject(unreachable());
-      }, Math.max(1, timeoutMs));
+      const timer = setTimeout(
+        () => {
+          socket.close();
+          reject(unreachable());
+        },
+        Math.max(1, timeoutMs),
+      );
       const fail = (event: Event) => {
         clearTimeout(timer);
-        reject((event as CloseEvent).code === HUMAN_HELD_CLOSE ? humanHeld(pageOf(wsUrl)) : unreachable());
+        reject(
+          (event as CloseEvent).code === HUMAN_HELD_CLOSE
+            ? humanHeld(pageOf(wsUrl))
+            : unreachable(),
+        );
       };
       socket.addEventListener("error", fail, { once: true });
       socket.addEventListener("close", fail, { once: true });
@@ -148,14 +182,21 @@ export class CdpSession {
   }
 
   /** 명령을 보내고 같은 id 의 응답을 기다린다. 브라우저의 오류 문구는 버린다. */
-  send<T = any>(method: string, params: Record<string, unknown> = {}, timeoutMs = COMMAND_TIMEOUT_MS): Promise<T> {
+  send<T = any>(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs = COMMAND_TIMEOUT_MS,
+  ): Promise<T> {
     if (this.closed) return Promise.reject(this.failure());
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(unreachable());
-      }, Math.max(1, timeoutMs));
+      const timer = setTimeout(
+        () => {
+          this.pending.delete(id);
+          reject(unreachable());
+        },
+        Math.max(1, timeoutMs),
+      );
       this.pending.set(id, { resolve, reject, timer });
       try {
         this.socket.send(JSON.stringify({ id, method, params }));
@@ -168,8 +209,14 @@ export class CdpSession {
   }
 
   /** 페이지에서 표현식을 실행한다. 페이지 예외는 `{ok: false}` 이고, 연결이 끊기면 예외를 던진다. */
-  async evaluate<T>(expression: string, timeoutMs = COMMAND_TIMEOUT_MS): Promise<Evaluation<T>> {
-    const reply = await this.send<{ result?: { value?: unknown }; exceptionDetails?: unknown }>(
+  async evaluate<T>(
+    expression: string,
+    timeoutMs = COMMAND_TIMEOUT_MS,
+  ): Promise<Evaluation<T>> {
+    const reply = await this.send<{
+      result?: { value?: unknown };
+      exceptionDetails?: unknown;
+    }>(
       "Runtime.evaluate",
       { expression, awaitPromise: true, returnByValue: true },
       timeoutMs,
@@ -206,16 +253,24 @@ export class CdpSession {
         if (this.closed) reject(this.failure());
         else resolve();
       };
-      const timer = setTimeout(() => {
-        set.delete(done);
-        reject(unreachable());
-      }, Math.max(1, timeoutMs));
+      const timer = setTimeout(
+        () => {
+          set.delete(done);
+          reject(unreachable());
+        },
+        Math.max(1, timeoutMs),
+      );
       set.add(done);
     });
   }
 
   private receive(data: unknown) {
-    let message: { id?: number; method?: string; result?: unknown; error?: unknown };
+    let message: {
+      id?: number;
+      method?: string;
+      result?: unknown;
+      error?: unknown;
+    };
     try {
       message = JSON.parse(String(data));
     } catch {
@@ -230,7 +285,8 @@ export class CdpSession {
       else entry.resolve(message.result);
       return;
     }
-    if (message.method) for (const done of [...(this.waiters.get(message.method) ?? [])]) done();
+    if (message.method)
+      for (const done of [...(this.waiters.get(message.method) ?? [])]) done();
   }
 
   private shutdown() {
@@ -241,7 +297,8 @@ export class CdpSession {
       entry.reject(this.failure());
       this.pending.delete(id);
     }
-    for (const set of this.waiters.values()) for (const done of [...set]) done();
+    for (const set of this.waiters.values())
+      for (const done of [...set]) done();
   }
 }
 
@@ -256,9 +313,17 @@ type TargetInfo = { id?: unknown; webSocketDebuggerUrl?: unknown };
 export function relayBrowser(endpoint: string): BrowserLink {
   return {
     async openTab(url) {
-      const target = (await httpJson(endpoint, `/json/new?${encodeURI(url)}`, { method: "PUT" })) as TargetInfo;
-      if (typeof target?.id !== "string" || typeof target.webSocketDebuggerUrl !== "string") throw unreachable();
-      const session = await CdpSession.connect(wsUrlFor(endpoint, target.webSocketDebuggerUrl));
+      const target = (await httpJson(endpoint, `/json/new?${encodeURI(url)}`, {
+        method: "PUT",
+      })) as TargetInfo;
+      if (
+        typeof target?.id !== "string" ||
+        typeof target.webSocketDebuggerUrl !== "string"
+      )
+        throw unreachable();
+      const session = await CdpSession.connect(
+        wsUrlFor(endpoint, target.webSocketDebuggerUrl),
+      );
       return { tabId: target.id, session };
     },
     async closeTab(tabId) {

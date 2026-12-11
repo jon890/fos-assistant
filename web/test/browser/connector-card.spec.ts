@@ -119,15 +119,11 @@ test("본문에 그릴 줄이 없는 카드는 빈 본문을 그리지 않는다
   await expect(cards).toHaveCount(2);
   // 구역 안은 서비스 이름 순이라 카드는 제목으로 고른다.
   await expect(
-    cards
-      .filter({ hasText: bare.title })
-      .locator("[data-slot=card-content]"),
+    cards.filter({ hasText: bare.title }).locator("[data-slot=card-content]"),
   ).toHaveCount(0);
   // 같은 선택자가 본문이 있는 카드에서는 잡힌다.
   await expect(
-    cards
-      .filter({ hasText: rich.title })
-      .locator("[data-slot=card-content]"),
+    cards.filter({ hasText: rich.title }).locator("[data-slot=card-content]"),
   ).toHaveCount(1);
 });
 
@@ -201,9 +197,7 @@ test("긴 설명은 잘리지 않고 모두 보이며 아래 요소를 겹치거
       boxes[i - 1].y + boxes[i - 1].height,
     );
   const last = boxes[boxes.length - 1];
-  expect(last.y + last.height).toBeLessThanOrEqual(
-    cardBox.y + cardBox.height,
-  );
+  expect(last.y + last.height).toBeLessThanOrEqual(cardBox.y + cardBox.height);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -382,8 +376,7 @@ test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄
       nodes.map((node) => {
         const card = node.getBoundingClientRect();
         const top = (selector: string) =>
-          node.querySelector(selector)!.getBoundingClientRect().top -
-          card.top;
+          node.querySelector(selector)!.getBoundingClientRect().top - card.top;
         return {
           height: card.height,
           title: top("[data-slot=card-title]"),
@@ -404,8 +397,7 @@ test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄
     // 설명이 전부 보여 카드 높이는 줄마다 다를 수 있다. 같은 줄의 카드는 grid 가 같은 높이로 늘린다.
     for (const item of layout) {
       const row = layout.filter((other) => other.top === item.top);
-      for (const other of row)
-        expect(other.height).toBeCloseTo(item.height, 0);
+      for (const other of row) expect(other.height).toBeCloseTo(item.height, 0);
       expect(item.title).toBeCloseTo(layout[0].title, 0);
       expect(item.description).toBeCloseTo(layout[0].description, 0);
       const withAction = layout.find((other) => other.action !== null);
@@ -541,8 +533,12 @@ test("위쪽 탭은 주소를 바꾸지 않고 같은 화면의 구역 제목으
 test("항목이 없는 등급은 구역과 탭을 그리지 않는다", async ({ page }) => {
   await listConnectors(page, [connector("trial-a"), connector("trial-b")]);
   await page.goto("/connections");
-  await expect(page.getByRole("region", { name: "실험", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "안정", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "실험", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "안정", exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByTestId("connector-tier-tab")).toHaveText(["실험"]);
 });
 
@@ -673,8 +669,12 @@ for (const viewport of [
     ])
       expect(shown).not.toContain(hidden);
     await expect(text.locator("img")).toHaveCount(0);
-    await expect(tools.getByText("바로 실행해요", { exact: true })).toHaveCount(4);
-    await expect(tools.getByText("실행 전에 물어봐요", { exact: true })).toHaveCount(0);
+    await expect(tools.getByText("바로 실행해요", { exact: true })).toHaveCount(
+      4,
+    );
+    await expect(
+      tools.getByText("실행 전에 물어봐요", { exact: true }),
+    ).toHaveCount(0);
     await expect(text).toHaveCSS("white-space", "pre-wrap");
     expect(
       await page.evaluate(
@@ -711,7 +711,11 @@ test("넓은 화면에서도 두 열까지만 보인다", async ({ page }) => {
 });
 
 const CHANGES = [
-  { version: "0.3.0", date: "2026-12-03", items: ["셋째 바뀐 점", "**굵게** 그대로"] },
+  {
+    version: "0.3.0",
+    date: "2026-12-03",
+    items: ["셋째 바뀐 점", "**굵게** 그대로"],
+  },
   { version: "0.2.0", date: "2026-12-02", items: ["둘째 바뀐 점"] },
   { version: "0.1.0", date: "2026-12-01", items: ["버전 기록을 시작했어요"] },
 ];
@@ -777,9 +781,9 @@ for (const viewport of [
     expect(Math.abs(versionBox.y - titleBox.y)).toBeLessThan(titleBox.height);
     // 버전을 누르면 상세 화면으로 가지 않고 최근 바뀐 점이 펼쳐진다.
     await expect(version).toHaveAttribute("aria-expanded", "false");
-    await expect(releasedCard.getByTestId("connector-card-changes")).toHaveCount(
-      0,
-    );
+    await expect(
+      releasedCard.getByTestId("connector-card-changes"),
+    ).toHaveCount(0);
     await version.click();
     await expect(page).toHaveURL(/\/connections$/);
     await expect(version).toHaveAttribute("aria-expanded", "true");
@@ -838,7 +842,9 @@ test("직접 만든 서비스만 카드에 서비스 열기가 보이고, 잘 �
   await expect(service).toBeVisible();
   await expect(service).toHaveAttribute("href", "https://example.com/own");
   await expect(service).toHaveAttribute("target", "_blank");
-  await expect(service).toHaveAccessibleName(/서비스 열기.*검사용 own-card.*새 탭/);
+  await expect(service).toHaveAccessibleName(
+    /서비스 열기.*검사용 own-card.*새 탭/,
+  );
   // 같은 주소를 「자세히」 에 다시 두지 않고 README 만 남긴다.
   await own.getByTestId("connector-details").locator("summary").click();
   await expect(own.getByTestId("connector-link")).toHaveCount(0);
@@ -890,14 +896,18 @@ test("연결 화면은 이름 아래 버전과 최근 바뀐 점, 전체 기록 
   );
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(link).toHaveAccessibleName(/전체 기록.*검사용 release-card.*새 탭/);
+  await expect(link).toHaveAccessibleName(
+    /전체 기록.*검사용 release-card.*새 탭/,
+  );
 });
 
 test("버전이나 바뀐 점이 없으면 연결 화면에 그 줄과 절을 그리지 않는다", async ({
   page,
 }) => {
   await openConnection(page, connector("plain-card"));
-  await expect(page.getByRole("heading", { name: "할 수 있는 일" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "할 수 있는 일" }),
+  ).toBeVisible();
   await expect(page.getByTestId("connector-version")).toHaveCount(0);
   await expect(page.getByTestId("connector-changes")).toHaveCount(0);
 });

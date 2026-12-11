@@ -8,15 +8,23 @@ const axes = (claim: ClaimLedger["claims"][number]) => [
   ["implementation", claim.implementation] as const,
   ["ownership", claim.ownership] as const,
   ["outcome", claim.outcome] as const,
-  ...(claim.experienceDepth ? [["experienceDepth", claim.experienceDepth] as const] : []),
+  ...(claim.experienceDepth
+    ? [["experienceDepth", claim.experienceDepth] as const]
+    : []),
 ];
 
 export function repositoryPath(path: string, root = process.cwd()): string {
   if (/^https?:\/\//i.test(path)) return path;
-  return relative(root, isAbsolute(path) ? path : resolve(root, path)).replaceAll("\\", "/");
+  return relative(
+    root,
+    isAbsolute(path) ? path : resolve(root, path),
+  ).replaceAll("\\", "/");
 }
 
-export function snapshotsFor(claim: ClaimLedger["claims"][number], root = process.cwd()) {
+export function snapshotsFor(
+  claim: ClaimLedger["claims"][number],
+  root = process.cwd(),
+) {
   return axes(claim)
     .flatMap(([axis, value]) =>
       value.evidence.map((evidence) => {
@@ -60,8 +68,15 @@ export function claimFreshness(
   root = process.cwd(),
 ): { fresh: boolean; reasons: string[] } {
   const reasons: string[] = [];
-  for (const axis of ["implementation", "ownership", "outcome", "experienceDepth"] as const) {
-    const snapshots = claim.evidenceSnapshots.filter((snapshot) => snapshot.axis === axis);
+  for (const axis of [
+    "implementation",
+    "ownership",
+    "outcome",
+    "experienceDepth",
+  ] as const) {
+    const snapshots = claim.evidenceSnapshots.filter(
+      (snapshot) => snapshot.axis === axis,
+    );
     if (!snapshots.length) continue;
     let hasTracked = false;
     for (const snapshot of snapshots) {
@@ -76,7 +91,9 @@ export function claimFreshness(
       for (const snapshot of snapshots.filter(
         (snapshot) => snapshot.freshness === "refresh_required",
       )) {
-        reasons.push(`${snapshot.path}: ${axis} 축 HTTPS runtime 근거 재확인 필요`);
+        reasons.push(
+          `${snapshot.path}: ${axis} 축 HTTPS runtime 근거 재확인 필요`,
+        );
       }
     }
   }

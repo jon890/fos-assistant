@@ -47,7 +47,14 @@ const PREFIX = "media-pipeline ";
 const ID = /^[1-9][0-9]{0,18}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEYS = {
-  embedded: ["schemaVersion", "stage", "conversationId", "count", "assets", "missing"],
+  embedded: [
+    "schemaVersion",
+    "stage",
+    "conversationId",
+    "count",
+    "assets",
+    "missing",
+  ],
   draftReferenced: [
     "schemaVersion",
     "stage",
@@ -75,7 +82,9 @@ const OUTCOME = /^[A-Z][A-Z_]{0,63}$/;
  * 사건의 칸을 허용 목록으로만 받는다. 번호와 자리, 장수 밖의 칸이나 글이 섞이면 거절한다.
  * 본문 없는 사건 계약이 깨졌는지를 이 검사가 잡는다.
  */
-export function validateBackendPipelineEvent(value: unknown): BackendPipelineEvent {
+export function validateBackendPipelineEvent(
+  value: unknown,
+): BackendPipelineEvent {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("BACKEND_EVENT_INVALID");
   const raw = value as Record<string, unknown>;
@@ -151,12 +160,15 @@ export function validateBackendPipelineEvent(value: unknown): BackendPipelineEve
     event.revision < 1
   )
     throw new Error("BACKEND_EVENT_INVALID");
-  if (new Set(ids).size !== ids.length) throw new Error("BACKEND_EVENT_DUPLICATE_ID");
+  if (new Set(ids).size !== ids.length)
+    throw new Error("BACKEND_EVENT_DUPLICATE_ID");
   return event;
 }
 
 /** 로그 줄에서 `media-pipeline {...}` 만 골라 검사한다. 다른 줄은 보지 않는다. */
-export function parseBackendPipelineEvents(log: string): BackendPipelineEvent[] {
+export function parseBackendPipelineEvents(
+  log: string,
+): BackendPipelineEvent[] {
   const events: BackendPipelineEvent[] = [];
   for (const line of log.split("\n")) {
     const start = line.indexOf(`${PREFIX}{`);
@@ -189,16 +201,14 @@ export function backendEvidence(
     if (!assetKey) throw new Error("BACKEND_EVENT_FOREIGN_ID");
     return assetKey;
   };
-  const passed = event.assets.map(
-    (asset): PipelineEvidenceV1 => ({
-      schemaVersion: 1,
-      runId,
-      assetKey: keyOf(asset.assetId),
-      stage: event.stage,
-      status: "PASS",
-      scope,
-    }),
-  );
+  const passed = event.assets.map((asset): PipelineEvidenceV1 => ({
+    schemaVersion: 1,
+    runId,
+    assetKey: keyOf(asset.assetId),
+    stage: event.stage,
+    status: "PASS",
+    scope,
+  }));
   const failed = (event.stage === "embedded" ? event.missing : []).map(
     (assetId): PipelineEvidenceV1 => ({
       schemaVersion: 1,

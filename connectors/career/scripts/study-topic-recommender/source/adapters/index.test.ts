@@ -15,28 +15,34 @@ describe("읽을거리 소스 어댑터", () => {
   });
 
   test("설정이 없으면 feedUrl과 url 순으로 추론한다", () => {
-    expect(resolveReadingSourceAdapter({
-      key: "feed",
-      category: "geek",
-      title: "피드",
-      url: "https://example.com",
-      feedUrl: "https://example.com/feed",
-    })?.id).toBe("feed");
-    expect(resolveReadingSourceAdapter({
-      key: "page",
-      category: "geek",
-      title: "페이지",
-      url: "https://example.com",
-    })?.id).toBe("page");
+    expect(
+      resolveReadingSourceAdapter({
+        key: "feed",
+        category: "geek",
+        title: "피드",
+        url: "https://example.com",
+        feedUrl: "https://example.com/feed",
+      })?.id,
+    ).toBe("feed");
+    expect(
+      resolveReadingSourceAdapter({
+        key: "page",
+        category: "geek",
+        title: "페이지",
+        url: "https://example.com",
+      })?.id,
+    ).toBe("page");
   });
 
   test("YouTube 채널 전용 어댑터를 선택한다", () => {
-    expect(resolveReadingSourceAdapter({
-      key: "video",
-      category: "video",
-      title: "영상 채널",
-      url: "https://www.youtube.com/@example",
-      adapter: "youtube",
-    })?.id).toBe("youtube");
+    expect(
+      resolveReadingSourceAdapter({
+        key: "video",
+        category: "video",
+        title: "영상 채널",
+        url: "https://www.youtube.com/@example",
+        adapter: "youtube",
+      })?.id,
+    ).toBe("youtube");
   });
 });

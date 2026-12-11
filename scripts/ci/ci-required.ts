@@ -7,7 +7,12 @@
 // 규칙과 까닭은 docs/adr/ADR-20261202-ci-job-selection.md 가 갖는다. CI 에서 의존 설치 없이 돌아 Node 내장 모듈만 쓴다.
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { checkShards, githubApi, latestJobs, runJobsPath } from "./browser-ci.mjs";
+import {
+  checkShards,
+  githubApi,
+  latestJobs,
+  runJobsPath,
+} from "./browser-ci.mjs";
 import { gate } from "./ci-paths.mjs";
 
 type Need = { result?: string; outputs?: Record<string, string> };
@@ -32,11 +37,31 @@ export const SHARDS = 5;
 
 export const REQUIRED: Required[] = [
   { name: "backend", flag: "backend", works: ["backend-tests"] },
-  { name: "web", flag: "web", works: ["quality"], requires: "quality", result: (needs) => needs.quality?.outputs?.["web-result"] },
+  {
+    name: "web",
+    flag: "web",
+    works: ["quality"],
+    requires: "quality",
+    result: (needs) => needs.quality?.outputs?.["web-result"],
+  },
   { name: "e2e", flag: "e2e", works: ["e2e-tests"] },
-  { name: "hermes", flag: "hermes", works: ["hermes-connectors", "hermes-python"] },
-  { name: "browser-mobile", flag: "browser", works: ["browser-backend", "browser"], shards: "mobile" },
-  { name: "browser-desktop", flag: "browser", works: ["browser-backend", "browser"], shards: "desktop" },
+  {
+    name: "hermes",
+    flag: "hermes",
+    works: ["hermes-connectors", "hermes-python"],
+  },
+  {
+    name: "browser-mobile",
+    flag: "browser",
+    works: ["browser-backend", "browser"],
+    shards: "mobile",
+  },
+  {
+    name: "browser-desktop",
+    flag: "browser",
+    works: ["browser-backend", "browser"],
+    shards: "desktop",
+  },
 ];
 
 /** works 의 결과를 하나로 합친다. 모두 success 여야 success 다. */
@@ -52,19 +77,34 @@ export function judge(needs: Needs): Verdict[] {
   const changes = needs.changes?.result;
   return REQUIRED.map((required) => {
     if (required.requires && needs[required.requires]?.result !== "success") {
-      return { name: required.name, pass: false, reason: `${required.requires} job 이 성공하지 않았다: ${needs[required.requires]?.result || "없음"}` };
+      return {
+        name: required.name,
+        pass: false,
+        reason: `${required.requires} job 이 성공하지 않았다: ${needs[required.requires]?.result || "없음"}`,
+      };
     }
     const run = needs.changes?.outputs?.[required.flag];
-    const result = required.result ? required.result(needs) : combined(needs, required.works);
+    const result = required.result
+      ? required.result(needs)
+      : combined(needs, required.works);
     return { name: required.name, ...gate({ changes, run, result }) };
   });
 }
 
 /** 판정을 통과한 브라우저 이름의 폭별 shard 가 모두 한 번씩 성공했는지 본다. 실패한 shard 가 취소로 숨지 않게 한다. */
-export function withShards(verdicts: Verdict[], needs: Needs, jobs: unknown[]): Verdict[] {
+export function withShards(
+  verdicts: Verdict[],
+  needs: Needs,
+  jobs: unknown[],
+): Verdict[] {
   return verdicts.map((verdict) => {
     const required = REQUIRED.find((entry) => entry.name === verdict.name);
-    if (!verdict.pass || !required?.shards || needs.changes?.outputs?.[required.flag] !== "true") return verdict;
+    if (
+      !verdict.pass ||
+      !required?.shards ||
+      needs.changes?.outputs?.[required.flag] !== "true"
+    )
+      return verdict;
     try {
       checkShards(jobs, required.shards, SHARDS);
       return { ...verdict, reason: `${verdict.reason}. 모든 shard 성공` };
@@ -77,7 +117,8 @@ export function withShards(verdicts: Verdict[], needs: Needs, jobs: unknown[]): 
 /** 인자로 받은 필수 검사 이름. REQUIRED 에 없는 이름이면 오류다. */
 export function nameArgument(args: string[]): string {
   const name = args[0];
-  if (!REQUIRED.some((required) => required.name === name)) throw new Error(`필수 검사 이름이 아니다: ${name ?? "없음"}`);
+  if (!REQUIRED.some((required) => required.name === name))
+    throw new Error(`필수 검사 이름이 아니다: ${name ?? "없음"}`);
   return name;
 }
 
@@ -86,16 +127,35 @@ async function main(args: string[]): Promise<void> {
   const name = nameArgument(args);
   let verdicts = judge(needs).filter((verdict) => verdict.name === name);
   const required = REQUIRED.find((entry) => entry.name === name)!;
-  if (verdicts[0].pass && required.shards && needs.changes?.outputs?.[required.flag] === "true") {
+  if (
+    verdicts[0].pass &&
+    required.shards &&
+    needs.changes?.outputs?.[required.flag] === "true"
+  ) {
     // 실패한 job 만 재실행하면 앞 attempt 에서 성공한 shard 는 다시 돌지 않는다. latestJobs 가 이름마다 마지막 attempt 만 남긴다.
     const api = githubApi(process.env.GH_TOKEN);
-    const jobs = latestJobs(await api("GET", runJobsPath(process.env.GITHUB_REPOSITORY, process.env.GITHUB_RUN_ID)));
+    const jobs = latestJobs(
+      await api(
+        "GET",
+        runJobsPath(process.env.GITHUB_REPOSITORY, process.env.GITHUB_RUN_ID),
+      ),
+    );
     verdicts = withShards(verdicts, needs, jobs);
   }
   const [verdict] = verdicts;
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${verdict.name}: ${verdict.pass ? "통과" : "실패"}. ${verdict.reason}\n`);
-  console.log(`${verdict.pass ? "통과" : "실패"} ${verdict.name}: ${verdict.reason}`);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      `${verdict.name}: ${verdict.pass ? "통과" : "실패"}. ${verdict.reason}\n`,
+    );
+  console.log(
+    `${verdict.pass ? "통과" : "실패"} ${verdict.name}: ${verdict.reason}`,
+  );
   if (!verdict.pass) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main(process.argv.slice(2));
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+)
+  await main(process.argv.slice(2));

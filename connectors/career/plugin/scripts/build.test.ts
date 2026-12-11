@@ -13,8 +13,12 @@ async function buildInto(outdir: string) {
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-  if (exitCode !== 0) throw new Error(`build exited with ${exitCode}: ${stderr}`);
+  const [stderr, exitCode] = await Promise.all([
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  if (exitCode !== 0)
+    throw new Error(`build exited with ${exitCode}: ${stderr}`);
 }
 
 let first = "";
@@ -27,12 +31,16 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(() => {
-  for (const out of [first, second]) if (out) rmSync(out, { recursive: true, force: true });
+  for (const out of [first, second])
+    if (out) rmSync(out, { recursive: true, force: true });
 });
 
 test("독립 빌드 두 번이 MCP 실행 파일과 로컬 실행기 번들을 같은 바이트로 만든다", () => {
   const files = ["career-local.js", "career-mcp.js"];
   expect(readdirSync(first).sort()).toEqual(files);
   expect(readdirSync(second).sort()).toEqual(files);
-  for (const file of files) expect(readFileSync(join(first, file)), file).toEqual(readFileSync(join(second, file)));
+  for (const file of files)
+    expect(readFileSync(join(first, file)), file).toEqual(
+      readFileSync(join(second, file)),
+    );
 });

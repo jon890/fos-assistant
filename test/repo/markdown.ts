@@ -44,7 +44,8 @@ export function sectionNames(markdown: string): Set<string> {
  * 큰따옴표 절 이름을 믿는 대상이다. 기능 README 와 flow.md 는 절을 서로 옮기므로 낫표 대신 큰따옴표로 적은 참조도 본다.
  * 다른 문서 뒤의 큰따옴표는 ADR 문장이나 화면 문구를 인용하는 일이 많아 절 이름으로 읽지 않는다.
  */
-export const QUOTED_SECTION_TARGET = /^docs\/features\/[^/]+\/[^/]+\/(?:README|flow)\.md$/;
+export const QUOTED_SECTION_TARGET =
+  /^docs\/features\/[^/]+\/[^/]+\/(?:README|flow)\.md$/;
 
 /** 헤딩 글을 GitHub(github-slugger)가 만드는 앵커로 바꾼다. 링크는 글만 남기고 백틱을 지운 뒤 소문자로 바꾸고, 글자, 숫자, 결합 문자, 공백, `_`, `-` 밖의 기호를 지우고 공백을 `-` 로 바꾼다. 한글은 그대로 남는다. */
 export function githubSlug(heading: string): string {
@@ -65,7 +66,10 @@ export function anchorsOf(markdown: string): Set<string> {
   const used = new Set<string>();
   const counts = new Map<string, number>();
   for (const line of blankFences(markdown)) {
-    for (const match of line.matchAll(/<a\s[^>]*?\b(?:id|name)\s*=\s*["']([^"']+)["']/gi)) anchors.add(match[1].toLowerCase());
+    for (const match of line.matchAll(
+      /<a\s[^>]*?\b(?:id|name)\s*=\s*["']([^"']+)["']/gi,
+    ))
+      anchors.add(match[1].toLowerCase());
     const heading = /^ {0,3}#{1,6}\s+(.*)$/.exec(line);
     if (!heading) continue;
     const base = githubSlug(heading[1]);

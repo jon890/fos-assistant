@@ -53,7 +53,13 @@ test("5개로 늘린 shard도 마지막 shard 실패와 누락을 통과시키�
     }));
     checkShards(jobs, project, 5);
     assert.throws(() => checkShards(jobs.slice(0, 4), project, 5));
-    assert.throws(() => checkShards([...jobs.slice(0, 4), { ...jobs[4], conclusion: "failure" }], project, 5));
+    assert.throws(() =>
+      checkShards(
+        [...jobs.slice(0, 4), { ...jobs[4], conclusion: "failure" }],
+        project,
+        5,
+      ),
+    );
   }
 });
 

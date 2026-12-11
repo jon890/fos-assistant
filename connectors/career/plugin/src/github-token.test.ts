@@ -23,7 +23,10 @@ for (const [status, code] of [
   [503, "CAREER_GITHUB_UNAVAILABLE"],
 ] as const) {
   test(`통로의 ${status} 오류를 알릴 때 응답 본문과 주소를 숨긴다`, async () => {
-    const current = channelToken(channel, async () => new Response("sample-private-body", { status }));
+    const current = channelToken(
+      channel,
+      async () => new Response("sample-private-body", { status }),
+    );
     const result = await current().catch(safeError);
     expect(result).toMatchObject({ code });
     expect(JSON.stringify(result)).not.toContain("sample-private-body");

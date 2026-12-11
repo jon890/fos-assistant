@@ -47,17 +47,17 @@ export type ClaimVerdict = {
     /** 픽셀 표식으로 자리를 구분할 수 있는지. 같은 바이트는 첨부 번호로만, 같은 표식은 바이트로만 구분한다 */
     pixelIdentity: "UNIQUE" | "SHA_ONLY" | "AMBIGUOUS";
   }[];
-  delivery:
-    | "NATIVE"
-    | "FALLBACK"
-    | "PARTIAL_FAILURE"
-    | "FAILED"
-    | "UNMEASURED";
+  delivery: "NATIVE" | "FALLBACK" | "PARTIAL_FAILURE" | "FAILED" | "UNMEASURED";
 };
 
 const RECEIVED: readonly VisionRoute[] = ["NATIVE", "AUX_DESCRIPTION"];
-const confirmed = (observation: RecordedObservation, kind: ObservationClaim["kind"]) =>
-  observation.claims.some((claim) => claim.kind === kind && claim.confidence === "CONFIRMED");
+const confirmed = (
+  observation: RecordedObservation,
+  kind: ObservationClaim["kind"],
+) =>
+  observation.claims.some(
+    (claim) => claim.kind === kind && claim.confidence === "CONFIRMED",
+  );
 
 /**
  * 받은 입력보다 많이 읽었다는 주장을 오류로 거절하고, 사진마다 받은 경로와 run 전체의 전달 상태를 돌려준다.
@@ -111,8 +111,12 @@ export function judgeObservationClaims(
       )
         throw new Error("OVERCLAIM_SMALL_TEXT");
     }
-    const sameBytes = traits.filter((other) => other.bytesSha256 === trait.bytesSha256).length;
-    const sameMarker = traits.filter((other) => other.expectedMarker === trait.expectedMarker).length;
+    const sameBytes = traits.filter(
+      (other) => other.bytesSha256 === trait.bytesSha256,
+    ).length;
+    const sameMarker = traits.filter(
+      (other) => other.expectedMarker === trait.expectedMarker,
+    ).length;
     return {
       assetKey: trait.assetKey,
       route,
@@ -158,7 +162,11 @@ export function fakeProviderRoutes(
 ): Map<string, VisionRoute> {
   const routes = new Map<string, VisionRoute>();
   const route: VisionRoute =
-    provider === "vision" ? "NATIVE" : provider === "unsupported" ? "AUX_DESCRIPTION" : "STRIPPED";
+    provider === "vision"
+      ? "NATIVE"
+      : provider === "unsupported"
+        ? "AUX_DESCRIPTION"
+        : "STRIPPED";
   for (const key of embeddedKeys) routes.set(key, route);
   for (const key of missingKeys) {
     if (routes.has(key)) throw new Error("ROUTE_CONFLICT");
