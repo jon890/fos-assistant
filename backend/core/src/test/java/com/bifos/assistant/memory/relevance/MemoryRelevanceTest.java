@@ -8,7 +8,7 @@ import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.context.application.dto.ContextSelection;
-import com.bifos.assistant.memory.application.EmbeddingText;
+import com.bifos.assistant.memory.domain.EmbeddingText;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
 import com.bifos.assistant.memory.application.KeywordScorer;
 import com.bifos.assistant.memory.application.MemoryRelevance;
