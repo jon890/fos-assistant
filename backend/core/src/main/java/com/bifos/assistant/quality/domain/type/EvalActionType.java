@@ -21,7 +21,22 @@ public enum EvalActionType {
     APPROVAL_CLOSE(false),
     /** 실행하지 못한 승인의 「다시 시도」 다. 화면 단추와 같은 서버 동작({@code ApprovalRetries})을 부른다. */
     @JsonProperty("approval-retry")
-    APPROVAL_RETRY(false);
+    APPROVAL_RETRY(false),
+    /** 작업 폴더의 「내 파일로 가져오기」 다. */
+    @JsonProperty("workspace-import")
+    WORKSPACE_IMPORT(false),
+    /** 기억 화면 정리 후보의 「보관」 이나 「합치기」 다. */
+    @JsonProperty("task-knowledge-review")
+    TASK_KNOWLEDGE_REVIEW(false),
+    /** 브라우저 띠의 「직접 할게요」 다. 사람이 브라우저를 쥔다. */
+    @JsonProperty("browser-takeover")
+    BROWSER_TAKEOVER(false),
+    /** 브라우저 띠의 「돌려주기」 다. 사람이 쥐어 멈춘 일에 답하는 동작이다. */
+    @JsonProperty("browser-give-back")
+    BROWSER_GIVE_BACK(true),
+    /** 부탁 카드 띠의 「다 했어요」 다. 비서가 사람에게 맡긴 단계에 답하는 동작이다. */
+    @JsonProperty("handoff-finish")
+    HANDOFF_FINISH(true);
 
 
     private final boolean answersPerson;
@@ -32,7 +47,7 @@ public enum EvalActionType {
     }
 
 
-    /** 사람의 답을 기다리며 멈춘 실행에 답하는 동작이다. 그 차례는 질문 카드에서 멈춘 것도 끝남으로 본다. */
+    /** 사람의 답을 기다리며 멈춘 실행에 답하는 동작이다. 그 차례는 질문 카드와 넘기기 카드에서 멈춘 것도 끝남으로 본다. */
     public boolean answersPerson() {
         return answersPerson;
     }
