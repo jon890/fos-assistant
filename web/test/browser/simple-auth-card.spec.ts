@@ -75,7 +75,9 @@ test("앱을 고르고 화면이 묻는 칸을 채워 인증을 요청하면 승
 
   const request = card.getByRole("button", { name: "인증 요청" });
   await expect(request).toBeDisabled();
-  await card.getByLabel("네이버").check();
+  // 선택지는 라디오를 감춘 단추 모양 이름표다. 이름표를 누르면 고른다
+  await card.locator("label").filter({ hasText: "네이버" }).click();
+  await expect(card.getByRole("radio", { name: "네이버" })).toBeChecked();
   await card.getByLabel("이름").fill("김합성");
   await card.getByLabel("생년월일").fill("900101");
   const rrn = card.getByLabel("주민등록번호 뒷자리");
@@ -138,7 +140,7 @@ test("카드로 넣지 못하는 화면이면 「화면에서 직접 할게요�
   const { card, closes } = await cardWith(page, { ...FORM, step: "SCREEN", apps: [], fields: [], tab: "ABC123" });
   await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
   await expect(card).toContainText("카드로 넣을 수 없어요");
-  expect(fake.opens()).toHaveLength(0);
+  expect(await fake.opens()).toHaveLength(0);
   await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
   const screen = card.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
