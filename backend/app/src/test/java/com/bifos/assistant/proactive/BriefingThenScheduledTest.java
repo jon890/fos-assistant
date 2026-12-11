@@ -150,7 +150,7 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    @DisplayName("예약 작업이 맡긴 결과 보고는 브리핑을 되풀이하지 않고, 루트가 먼저 끝났어도 셸 횟수와 기록 링크를 보여 준다")
+    @DisplayName("예약 작업이 맡긴 결과 보고는 브리핑을 되풀이하지 않고, 맡긴 일이 셸을 썼어도 셸 횟수와 기록 링크를 붙이지 않는다")
     void scheduledDelegationReportShowsShellUse(boolean skillTask) throws InterruptedException {
         stub().willAnswer(command -> answer(BRIEFING));
         fire(briefing, SEVEN);
@@ -213,7 +213,7 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
             .doesNotContain(TurnIntent.FULL_ANSWER_RULE, BRIEFING_RULE, "과 아침 브리핑은 결론 문장 뒤에");
         assertThat(delivery.input()).contains("합성 공고 셋").doesNotContain("아침 브리핑을 시작한다");
         assertThat(assistantAnswers()).containsExactly(
-            BRIEFING, TASK_ANSWER + "\n\n셸 명령 1개를 실행했어요 ([실행 기록](/executions/" + delegated.id() + "))");
+            BRIEFING, TASK_ANSWER);
     }
 
 

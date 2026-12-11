@@ -7,11 +7,9 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
-import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
-import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +31,6 @@ class TaskRunFinisher {
     private final ChatMessageRepository messages;
     private final TaskNotices notices;
     private final ConversationNotices conversationNotices;
-    private final ExecutionToolOutcomes toolOutcomes;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -48,11 +45,17 @@ class TaskRunFinisher {
      * @param answer turn 의 마지막 답 글. 실패했거나 답이 없으면 null
      */
     void finishSafely(Long runId, Long executionId, String answer, boolean cancelled, boolean failed) {
-        finishSafely(runId, executionId, answer, cancelled, failed, false);
+        finishSafely(runId, executionId, answer, null, cancelled, failed, false);
     }
 
 
-    void finishSafely(Long runId, Long executionId, String answer, boolean cancelled, boolean failed, boolean asked) {
+    /**
+     * 도는 줄의 결과를 적고 알린다. 완료 알림의 본문으로 쓸 요약 한 줄을 함께 받는다.
+     *
+     * @param summary 답 끝에서 뗀 알림용 요약 한 줄. 완료 알림의 본문이 된다. 없으면 null 이다
+     * @param asked 맡긴 일이 질문을 남기고 멈췄다
+     */
+    void finishSafely(Long runId, Long executionId, String answer, String summary, boolean cancelled, boolean failed, boolean asked) {
         try {
             ChatMessage line = transactions.execute(status -> {
                 TaskRun run = runs.findByIdForUpdate(runId).orElse(null);
@@ -65,20 +68,17 @@ class TaskRunFinisher {
                     return conversationNotices.save(run.conversationId(), "맡긴 일이 질문을 남겼어요").orElse(null);
                 }
                 Task task = tasks.findById(run.taskId()).orElseThrow();
-                long shellCalls = executionId != null && task.kind() == TaskKind.TURN && task.connectorOrigin() == null
-                    ? toolOutcomes.shellCalls(executionId) : 0;
                 boolean silent = answer != null && TaskRunStarter.NOTHING_TO_REPORT.equals(answer.strip());
-                boolean emptyAnswer = answer == null || answer.isBlank();
                 if (failed) {
                     run.fail(TaskRunReason.FAILED, executionId, now);
                 } else if (cancelled) {
                     run.cancel(executionId, now);
-                } else if (silent || (shellCalls > 0 && emptyAnswer)) {
+                } else if (silent) {
                     run.succeedQuietly(executionId, now);
                 } else {
                     run.succeed(executionId, now);
                 }
-                notices.announce(task, run, shellCalls);
+                notices.announce(task, run, summary);
                 return null;
             });
             if (line != null) {

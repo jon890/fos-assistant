@@ -73,9 +73,8 @@ public record ScenarioDefinition(
      * 평가 사용자의 사람 없는 예약 작업 하나다(docs/features/admin/scenario-checks/flow.md 의 "작업 단계").
      *
      * @param prompt 모델에 줄 지시. 실행기는 이 글을 명령으로 돌리지 않는다
-     * @param at 셸 사용 알림의 보낼 시각을 정할 때만 지금으로 볼 서비스 시간대의 시각({@code HH:mm}). 없으면 실제 시각이다
      */
-    public record TaskFire(String prompt, String at) {
+    public record TaskFire(String prompt) {
     }
 
     /** 아침 브리핑이 브리핑 연결의 줄처럼 읽을 가상 소식이다. 실제 서비스의 값이 아니라 정의에 적은 합성 값이다. */

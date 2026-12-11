@@ -18,7 +18,6 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,8 +28,7 @@ class TaskNoticesBodyTest {
     private static final NoticeVoice CASUAL_JISU = new NoticeVoice(true, "지수");
 
     private final NotificationService notifications = mock(NotificationService.class);
-    private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class), mock(ProactiveQuietHours.class),
-        taskId -> Optional.empty());
+    private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class));
 
 
     @Test
@@ -46,17 +44,28 @@ class TaskNoticesBodyTest {
 
 
     @Test
-    @DisplayName("셸을 쓴 실패 알림은 까닭 문장과 셸 문장을 둘 다 받는 사람의 말투로 이어 붙인다")
-    void failedWithShellLine() {
+    @DisplayName("실패 알림 본문은 까닭 문장뿐이고 셸 사용 줄을 붙이지 않는다")
+    void failedHasNoShellLine() {
         TaskRun run = run(TaskRunStatus.FAILED, TaskRunReason.FAILED);
         when(run.executionId()).thenReturn(42L);
 
-        notices.announce(task(), run, 2);
+        notices.announce(task(), run, null);
 
         NoticeBody body = captured(NotificationKind.TASK_FAILED);
-        assertThat(body.kind()).isEqualTo(NoticeBody.Kind.SENTENCE);
-        assertThat(body.textFor(CASUAL_JISU)).isEqualTo("지수, 실행 중에 문제가 생겼어\n셸 명령 2개를 실행했어");
-        assertThat(body.textFor(NoticeVoice.DEFAULT)).isEqualTo("실행 중에 문제가 생겼어요\n셸 명령 2개를 실행했어요");
+        assertThat(body.textFor(NoticeVoice.DEFAULT)).isEqualTo("실행 중에 문제가 생겼어요");
+    }
+
+
+    @Test
+    @DisplayName("성공 알림 본문은 모델이 답 끝에 쓴 요약 한 줄 그대로다")
+    void succeededCarriesSummary() {
+        Task task = task();
+        when(task.notifyPolicy()).thenReturn(NotifyPolicy.ALWAYS);
+
+        notices.announce(task, run(TaskRunStatus.SUCCEEDED, null), "새 채용 공고 3건, 마감 임박 1건");
+
+        NoticeBody body = captured(NotificationKind.TASK_SUCCEEDED);
+        assertThat(body.textFor(CASUAL_JISU)).isEqualTo("새 채용 공고 3건, 마감 임박 1건");
     }
 
 
@@ -71,7 +80,7 @@ class TaskNoticesBodyTest {
 
 
     @Test
-    @DisplayName("셸을 쓰지 않고 마친 성공 알림은 빈 본문이라 호칭만 있는 본문을 만들지 않는다")
+    @DisplayName("요약 줄 없이 마친 성공 알림은 빈 본문이라 호칭만 있는 본문을 만들지 않는다")
     void succeededWithoutShellIsEmpty() {
         Task task = task();
         when(task.notifyPolicy()).thenReturn(NotifyPolicy.ALWAYS);

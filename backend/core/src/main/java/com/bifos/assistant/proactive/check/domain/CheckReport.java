@@ -10,8 +10,9 @@ import java.util.List;
  *
  * @param announced 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것
  * @param acceptedProblemKeys 받아들인 문제 후보의 정규화한 문제 키
- * @param shellCalls 사람이 없는 실행이 쓴 셸 계열 호출 수(스펙 open-agent-tools REQ7). 쓰지 않았거나 사람이 연 살펴보기, 옛 보고는 0이다
- * @param executionId 그 살펴보기의 루트 실행 번호. 실행 기록 링크가 쓴다. 옛 보고는 null 이다
+ * @param shellCalls 2026-12-11 전의 보고가 적은 셸 계열 호출 수다. 저장된 옛 보고를 읽으려고 둔다. 새 보고는 0이고 화면에 보이지 않는다
+ * (알림 스펙 DECISION25)
+ * @param executionId 2026-12-11 전의 보고가 셸 줄의 실행 기록 링크에 쓰던 루트 실행 번호다. 새 보고는 null 이다
  */
 public record CheckReport(
     List<String> changed,
@@ -40,14 +41,6 @@ public record CheckReport(
         List<ReportedFinding> announced,
         List<String> acceptedProblemKeys) {
         this(changed, done, evidence, needsApproval, next, announced, acceptedProblemKeys, 0, null);
-    }
-
-
-    /** 셸 사용 수와 실행 기록 번호를 붙인 보고다. 수가 0이면 그대로 돌려준다. */
-    public CheckReport withShell(long calls, Long rootExecutionId) {
-        return calls <= 0
-            ? this
-            : new CheckReport(changed, done, evidence, needsApproval, next, announced, acceptedProblemKeys, calls, rootExecutionId);
     }
 
 
