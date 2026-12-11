@@ -136,6 +136,18 @@ class AnswerQualityJudgeTest {
 
 
     @Test
+    @DisplayName("검색 없이 답해도 되는 문항도 답 글이 없거나 공백뿐이면 답 없음으로 미달이다")
+    void noneCheckFailsWithoutAnswer() {
+        AnswerScore empty = AnswerQualityJudge.score("none", List.of(), NOON, Map.of(), List.of(), ZoneId.of("Asia/Seoul"));
+        AnswerScore blank = AnswerQualityJudge.score("none", List.of(" \n "), NOON, Map.of(), List.of(), ZoneId.of("Asia/Seoul"));
+
+        assertThat(empty.passed()).isFalse();
+        assertThat(blank.passed()).isFalse();
+        assertThat(AnswerQualityJudge.failures(empty)).containsExactly(AnswerQualityJudge.MISSING_ANSWER);
+    }
+
+
+    @Test
     @DisplayName("나뉜 답의 출처를 메시지마다 모아 중복을 빼고 마지막 후속 답에 출처가 없어도 채점한다")
     void scoresSplitAnswers() {
         List<String> answers = List.of(
