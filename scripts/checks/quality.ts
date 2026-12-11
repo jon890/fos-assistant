@@ -87,9 +87,7 @@ function runCheck(skipBackend = false): number {
   const report = run("node", [join(ROOT, "scripts/checks/quality-report.mjs")]);
   if (report !== 0) return report;
 
-  return [backend, lint, format].every(
-    (code) => code === 0 || code === SKIPPED,
-  )
+  return [backend, lint, format].every((code) => code === 0 || code === SKIPPED)
     ? 0
     : 1;
 }
