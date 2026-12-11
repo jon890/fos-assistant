@@ -18,14 +18,23 @@ class NoticeSummaryTest {
 
 
     @Test
-    @DisplayName("표지가 맨 끝 줄이 아니면 예시로 보고 답을 그대로 두며 요약이 없다")
-    void keepsMarkerInMiddle() {
-        String answer = "<notice>예시</notice>\n이렇게 쓰면 돼요.";
+    @DisplayName("요약 줄 뒤에 멈춘 일 표지나 선택 카드가 와도 요약 줄만 떼고 뒤 표지는 그대로 둔다")
+    void splitsBeforeTrailingMarkers() {
+        NoticeSummary done = NoticeSummary.split("좋은 아침이에요.\n\n<notice>회의 1건</notice>\n<resume-done id=\"a1\"/>");
+        NoticeSummary ask = NoticeSummary.split("고를 게 있어요.\n\n<notice>공고 2건</notice>\n\n<ask>\n<question header=\"고르기\">어느 쪽?</question>\n</ask>");
 
-        NoticeSummary split = NoticeSummary.split(answer);
+        assertThat(done).isEqualTo(new NoticeSummary("좋은 아침이에요.\n\n<resume-done id=\"a1\"/>", "회의 1건"));
+        assertThat(ask.summary()).isEqualTo("공고 2건");
+        assertThat(ask.text()).isEqualTo("고를 게 있어요.\n\n<ask>\n<question header=\"고르기\">어느 쪽?</question>\n</ask>");
+    }
 
-        assertThat(split.text()).isEqualTo(answer);
-        assertThat(split.summary()).isNull();
+
+    @Test
+    @DisplayName("코드 블록 안의 표지는 예시로 보고 답을 그대로 두며 요약이 없다")
+    void keepsMarkerInCodeBlock() {
+        String answer = "이렇게 써요.\n```\n<notice>예시</notice>\n```";
+
+        assertThat(NoticeSummary.split(answer)).isEqualTo(new NoticeSummary(answer, null));
     }
 
 
@@ -38,12 +47,15 @@ class NoticeSummaryTest {
 
 
     @Test
-    @DisplayName("요약 안의 연속 공백은 하나로 접고, 80자를 넘으면 79자와 말줄임표로 자른다")
+    @DisplayName("요약 안의 연속 공백은 하나로 접고, 80자를 넘으면 79자와 말줄임표로 자르며 이모지를 반으로 자르지 않는다")
     void shortensLongSummary() {
         String summary = NoticeSummary.split("답\n<notice>" + "가".repeat(100) + "</notice>").summary();
 
         assertThat(summary).hasSize(NoticeSummary.MAX_LENGTH).endsWith("…");
         assertThat(NoticeSummary.split("답\n<notice>회의\t2건   메일 1건</notice>").summary()).isEqualTo("회의 2건 메일 1건");
+        String emoji = NoticeSummary.split("답\n<notice>" + "가".repeat(78) + "📅📅📅</notice>").summary();
+        assertThat(emoji.codePointCount(0, emoji.length())).as("이모지를 반으로 자르지 않는다").isEqualTo(NoticeSummary.MAX_LENGTH);
+        assertThat(emoji).endsWith("📅…");
     }
 
 

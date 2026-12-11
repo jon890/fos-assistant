@@ -78,7 +78,8 @@ public sealed interface TurnIntent {
      * 사람이 없는 실행의 답 끝에 알림용 요약 한 줄을 쓰라는 지시다. Control Plane 이 그 줄을 대화에서 떼어 알림 본문에 넣는다(알림 스펙 DECISION25).
      * 아침 브리핑 지시도 같은 글을 쓴다.
      */
-    String NOTICE_LINE_RULE = "답을 마치면 맨 끝 줄에 휴대폰 알림에 보일 결과의 핵심 한 줄을 <notice>새 채용 공고 3건, 마감 임박 1건</notice> 처럼 쓴다. "
+    String NOTICE_LINE_RULE = "답을 마치면 답 글 끝에 휴대폰 알림에 보일 결과의 핵심 한 줄을 <notice>새 채용 공고 3건, 마감 임박 1건</notice> 처럼 한 줄로 따로 쓴다. "
+        + "선택 카드(<ask>) 같은 다른 표지가 있으면 그 앞에 둔다. "
         + "80자 안으로 결과만 쓰고 인사, 한 일의 과정, 실행한 명령, 비밀값은 넣지 않는다. 이 줄은 대화에 보이지 않는다. [SILENT] 로 답할 때는 쓰지 않는다.";
 
     String SCHEDULED_INSTRUCTION = "예약 작업으로 연 turn 이다. 이 작업의 시각과 주기는 이미 등록되어 있으니 같은 작업을 다시 만들지 않는다. "

@@ -1,14 +1,18 @@
 package com.bifos.assistant.chat.reply.domain;
 
+import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * 사람이 없는 실행의 답 끝에 모델이 쓴 알림용 요약 한 줄({@code <notice>…</notice>})을 답에서 떼어 낸다(알림 스펙 DECISION25).
  *
- * <p>예약 작업과 아침 브리핑의 지시가 답 맨 끝 줄에 이 표지를 쓰라고 한다. Control Plane 은 그 줄을 대화에 남기지 않고 알림 본문에만 넣는다.
- * 맨 끝의 빈 줄이 아닌 줄만 본다. 답 중간이나 코드 블록 안의 같은 모양은 예시로 보고 건드리지 않는다. 요약은 한 줄로 접고 {@link #MAX_LENGTH}
- * 글자에서 자른다. 알림 본문에 모델 답 전문을 넣지 않는 규칙(`backend/docs/data-schema.md` 의 「notification」)을 지키려는 상한이다.
+ * <p>예약 작업과 아침 브리핑의 지시가 답 끝에 이 표지 줄을 쓰라고 한다. Control Plane 은 그 줄을 대화에 남기지 않고 알림 본문에만 넣는다.
+ * 답 끝에 다른 표지 줄({@code <resume-done/>}, 선택 카드 {@code <ask>})이 뒤따를 수 있어 맨 끝 줄만 보지 않고, 코드 블록 밖에서 줄 전체가 표지인
+ * 마지막 줄을 뗀다. 코드 블록 안의 같은 모양은 예시라 건드리지 않는다. 요약은 그림 경로를 가리고 한 줄로 접어 {@link #MAX_LENGTH} 글자에서
+ * 자른다. 알림 본문에 모델 답 전문을 넣지 않는 규칙(`backend/docs/data-schema.md` 의 「notification」)을 지키려는 상한이다.
  *
  * @param text 표지 줄을 뗀 답. 표지가 없으면 받은 답 그대로다
  * @param summary 요약 한 줄. 표지가 없거나 비었으면 null 이다
@@ -19,27 +23,45 @@ public record NoticeSummary(String text, String summary) {
     public static final int MAX_LENGTH = 80;
 
     private static final Pattern NOTICE = Pattern.compile("^<notice>(.*)</notice>$");
+    private static final Pattern FENCE = Pattern.compile("^(`{3,}|~{3,})");
     private static final Pattern BLANKS = Pattern.compile(AnswerBlocks.SPACE + "+");
 
 
-    /** 답의 맨 끝 줄이 표지면 떼어 내고 요약을 돌려준다. null 은 빈 답으로 본다. */
+    /** 코드 블록 밖의 마지막 표지 줄을 떼어 내고 요약을 돌려준다. null 은 빈 답으로 본다. */
     public static NoticeSummary split(String answer) {
         if (answer == null || answer.isBlank()) {
             return new NoticeSummary(answer == null ? "" : answer, null);
         }
-        String trimmed = answer.stripTrailing();
-        int lineStart = trimmed.lastIndexOf('\n') + 1;
-        Matcher matcher = NOTICE.matcher(trimmed.substring(lineStart).strip());
-        if (!matcher.matches()) {
+        List<String> lines = new ArrayList<>(List.of(answer.split("\n", -1)));
+        int found = -1;
+        String fence = null;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i).strip();
+            Matcher opening = FENCE.matcher(line);
+            if (fence == null && opening.find()) {
+                fence = opening.group(1).substring(0, 3);
+            } else if (fence != null && line.startsWith(fence)) {
+                fence = null;
+            } else if (fence == null && NOTICE.matcher(line).matches()) {
+                found = i;
+            }
+        }
+        if (found < 0) {
             return new NoticeSummary(answer, null);
         }
-        String text = trimmed.substring(0, lineStart).stripTrailing();
-        return new NoticeSummary(text, shorten(matcher.group(1)));
+        Matcher matcher = NOTICE.matcher(lines.get(found).strip());
+        matcher.matches();
+        lines.remove(found);
+        // 뗀 줄 양쪽이 모두 빈 줄이면 빈 줄 하나를 함께 지워 문단 사이가 두 칸이 되지 않게 한다
+        if (found > 0 && found < lines.size() && lines.get(found - 1).isBlank() && lines.get(found).isBlank()) {
+            lines.remove(found);
+        }
+        return new NoticeSummary(String.join("\n", lines).stripTrailing(), shorten(matcher.group(1)));
     }
 
 
     private static String shorten(String raw) {
-        String line = BLANKS.matcher(raw).replaceAll(" ").strip();
+        String line = BLANKS.matcher(MediaPathMask.strip(raw)).replaceAll(" ").strip();
         if (line.isEmpty()) {
             return null;
         }
