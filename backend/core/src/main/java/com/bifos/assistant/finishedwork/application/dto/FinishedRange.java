@@ -1,5 +1,6 @@
 package com.bifos.assistant.finishedwork.application.dto;
 
+import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
 import java.util.Map;
 
 /**
