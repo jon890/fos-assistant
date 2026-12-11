@@ -58,12 +58,18 @@ test("coversProblems 는 covers 가 없는 기능 파일과 추적 파일이 없
   ]);
 });
 
-test("저장소의 모든 기능 README covers 는 추적 파일과 맞는다", () => {
-  const root = resolve(import.meta.dirname, "../..");
+function assertFeatureCovers(root: string) {
   const docs = new Map([...readFeatures(root).keys()].map((feature) => [feature, readFileSync(join(root, feature), "utf8")]));
   assert.ok(docs.size > 0, "기능 README 를 찾지 못했다");
-  const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
-  assert.deepEqual(coversProblems(docs, tracked), []);
+  const files = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard"], {
+    cwd: root,
+    encoding: "utf8",
+  }).split("\0").filter(Boolean);
+  assert.deepEqual(coversProblems(docs, files), []);
+}
+
+test("저장소의 모든 기능 README covers 는 파일 경로와 맞는다", () => {
+  assertFeatureCovers(resolve(import.meta.dirname, "../.."));
 });
 
 test("staleFeatures 는 covers 아래만 바뀌고 기능 README 와 flow.md 가 그대로인 기능만 이름 순서로 낸다", () => {
@@ -127,6 +133,16 @@ function repository(t: test.TestContext) {
     });
   return { root, git, put, run, base: git("rev-parse", "HEAD"), summary: () => readFileSync(summary, "utf8") };
 }
+
+test("새 기능 README 의 covers 는 git add 전에도 같은 폴더의 spec.md 를 찾는다", (t) => {
+  const repo = repository(t);
+  // 경고 테스트용으로 covers 를 빼 둔 README 는 이 사례에서 제외한다.
+  rmSync(join(repo.root, "docs/features/chat/chat/README.md"));
+  const feature = "docs/features/chat/new-feature";
+  repo.put(`${feature}/README.md`, `# 새 기능\n\ncovers: \`${feature}/spec.md\`\n`);
+  repo.put(`${feature}/spec.md`, "# 스펙\n");
+  assertFeatureCovers(repo.root);
+});
 
 test("스크립트는 covers 경로를 바꾸고 기능 파일을 그대로 둔 PR 에 경고 한 줄을 내고 0 으로 끝난다", (t) => {
   const repo = repository(t);
