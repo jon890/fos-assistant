@@ -4271,7 +4271,7 @@ components:
         notice:
           type: string
           nullable: true
-          description: 안내가 없으면 null 이다
+          description: 안내가 없으면 null 이다. `elsewhere` 는 같은 사이트의 다른 로그인 카드가 끝나기를 기다리는 카드다. 칸과 단추 없이 "로그인하는 중이에요" 만 보인다
         tab:
           type: string
           nullable: true

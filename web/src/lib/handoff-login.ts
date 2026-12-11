@@ -23,7 +23,8 @@ export type LoginNotice =
   | "save_unavailable"
   | "save_skipped"
   | "reenter"
-  | "relogging";
+  | "relogging"
+  | "elsewhere";
 
 const BUTTON_USE_NAMES = {
   RESEND: "다시 보내기",
@@ -130,6 +131,7 @@ const NOTICES: readonly LoginNotice[] = [
   "save_skipped",
   "reenter",
   "relogging",
+  "elsewhere",
 ];
 
 /**
@@ -290,6 +292,8 @@ export function loginErrorMessage(code: string): string {
 export function loginCardText(state: LoginCardState): string | null {
   if (state.notice === "relogging")
     return "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.";
+  if (state.notice === "elsewhere")
+    return "다른 카드에서 로그인을 마치면 이어서 해요.";
   if (state.notice === "reenter")
     return "다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요?";
   if (state.notice === "wrong" || state.step === "WRONG")
