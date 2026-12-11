@@ -45,8 +45,15 @@ function cleanup(): void {
 }
 
 /** 명령을 돌리고 실패하면 그 종료 코드로 끝낸다(셸의 set -e). */
-function must(command: string, args: string[], stdout: "inherit" | "ignore" | "pipe" = "inherit"): string {
-  const result = spawnSync(command, args, { encoding: "utf8", stdio: ["inherit", stdout, "inherit"] });
+function must(
+  command: string,
+  args: string[],
+  stdout: "inherit" | "ignore" | "pipe" = "inherit",
+): string {
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    stdio: ["inherit", stdout, "inherit"],
+  });
   if (result.error) {
     console.error(`${command}: ${result.error.message}`);
     throw new Exit(127);
@@ -61,25 +68,47 @@ function sleep(seconds: number): void {
 
 function main(args: string[]): number {
   // 표식은 비정상 종료로 정리하지 못해 남은 컨테이너를 머지 뒤 정리(orch cleanup sweep)가 찾는 데 쓴다.
-  must("docker", ["run", "-d", "--name", NAME, "--label", "fos-assistant.temp=mysql-migration-check",
-    "-e", `MYSQL_ROOT_PASSWORD=${ROOT_PASSWORD}`,
-    "-p", "127.0.0.1::3306",
-    "--health-cmd", `mysqladmin ping --protocol=tcp -h 127.0.0.1 -uroot -p${ROOT_PASSWORD} --silent`,
-    "--health-interval", "2s", "--health-retries", "60",
-    ...DISPOSABLE_CONTAINER,
-    IMAGE,
-    "--character-set-server=utf8mb4",
-    "--collation-server=utf8mb4_unicode_ci",
-    ...DISPOSABLE_SERVER], "ignore");
+  must(
+    "docker",
+    [
+      "run",
+      "-d",
+      "--name",
+      NAME,
+      "--label",
+      "fos-assistant.temp=mysql-migration-check",
+      "-e",
+      `MYSQL_ROOT_PASSWORD=${ROOT_PASSWORD}`,
+      "-p",
+      "127.0.0.1::3306",
+      "--health-cmd",
+      `mysqladmin ping --protocol=tcp -h 127.0.0.1 -uroot -p${ROOT_PASSWORD} --silent`,
+      "--health-interval",
+      "2s",
+      "--health-retries",
+      "60",
+      ...DISPOSABLE_CONTAINER,
+      IMAGE,
+      "--character-set-server=utf8mb4",
+      "--collation-server=utf8mb4_unicode_ci",
+      ...DISPOSABLE_SERVER,
+    ],
+    "ignore",
+  );
 
-  const hostPort = must("docker", ["port", NAME, "3306/tcp"], "pipe").split("\n")[0].replace(/.*:/, "");
+  const hostPort = must("docker", ["port", NAME, "3306/tcp"], "pipe")
+    .split("\n")[0]
+    .replace(/.*:/, "");
 
   // 이미지는 초기화하는 동안 소켓으로만 받는 임시 서버를 띄웠다가 내린다. TCP 로 붙어야 준비된 것이다.
   // 그 판정은 컨테이너의 health check 가 하고 여기서는 상태만 읽는다.
   let ready = false;
   for (let attempt = 0; attempt < 60; attempt++) {
-    const health = spawnSync("docker", ["inspect", "--format", "{{.State.Health.Status}}", NAME],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+    const health = spawnSync(
+      "docker",
+      ["inspect", "--format", "{{.State.Health.Status}}", NAME],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    );
     if ((health.stdout ?? "").trim() === "healthy") {
       ready = true;
       break;
@@ -89,7 +118,9 @@ function main(args: string[]): number {
   if (!ready) {
     console.error("MySQL 이 2분 안에 준비되지 않았다.");
     const logs = spawnSync("docker", ["logs", NAME], { encoding: "utf8" });
-    const lines = `${logs.stdout ?? ""}${logs.stderr ?? ""}`.replace(/\n$/, "").split("\n");
+    const lines = `${logs.stdout ?? ""}${logs.stderr ?? ""}`
+      .replace(/\n$/, "")
+      .split("\n");
     console.error(lines.slice(-20).join("\n"));
     return 1;
   }
@@ -104,13 +135,20 @@ function main(args: string[]): number {
       MIGRATION_MYSQL_PASSWORD: ROOT_PASSWORD,
     },
   });
-  return gradle.error ? 127 : gradle.status ?? 1;
+  return gradle.error ? 127 : (gradle.status ?? 1);
 }
 
 if (import.meta.main) {
   // 신호로 멈춰도 컨테이너를 지운다. 신호 번호는 셸처럼 128 을 더한 값으로 끝낸다.
-  for (const [signal, number] of [["SIGINT", 2], ["SIGTERM", 15], ["SIGHUP", 1]] as const) {
-    process.on(signal, () => { cleanup(); process.exit(128 + number); });
+  for (const [signal, number] of [
+    ["SIGINT", 2],
+    ["SIGTERM", 15],
+    ["SIGHUP", 1],
+  ] as const) {
+    process.on(signal, () => {
+      cleanup();
+      process.exit(128 + number);
+    });
   }
   try {
     process.exitCode = main(process.argv.slice(2));

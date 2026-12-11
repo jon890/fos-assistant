@@ -22,7 +22,8 @@ export function parseCovers(markdown) {
   for (const line of markdown.split(/\r?\n/)) {
     const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
-      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length)
+        fence = null;
       continue;
     }
     if (marker) {
@@ -31,7 +32,8 @@ export function parseCovers(markdown) {
     }
     if (/^##\s/.test(line)) break;
     if (!line.startsWith("covers:")) continue;
-    for (const match of line.matchAll(/`([^`]+)`/g)) paths.push(match[1].trim());
+    for (const match of line.matchAll(/`([^`]+)`/g))
+      paths.push(match[1].trim());
   }
   return paths;
 }
@@ -72,9 +74,15 @@ export function staleFeatures(changed, features) {
   const touched = new Set(changed);
   const stale = [];
   for (const feature of [...features.keys()].sort()) {
-    if (touched.has(feature) || touched.has(feature.replace(/README\.md$/, "flow.md"))) continue;
+    if (
+      touched.has(feature) ||
+      touched.has(feature.replace(/README\.md$/, "flow.md"))
+    )
+      continue;
     const covers = features.get(feature) ?? [];
-    const files = changed.filter((file) => covers.some((path) => coveredBy(file, path)));
+    const files = changed.filter((file) =>
+      covers.some((path) => coveredBy(file, path)),
+    );
     if (files.length) stale.push({ feature, files });
   }
   return stale;
@@ -96,7 +104,9 @@ export function coversProblems(docs, tracked) {
     }
     for (const path of covers) {
       if (!tracked.some((file) => coveredBy(file, path))) {
-        problems.push(`${feature}: covers 경로 ${path}와 맞는 추적 파일이 없다.`);
+        problems.push(
+          `${feature}: covers 경로 ${path}와 맞는 추적 파일이 없다.`,
+        );
       }
     }
   }
@@ -126,9 +136,15 @@ export function readFeatures(root = ".") {
   if (!existsSync(dir)) return features;
   for (const area of readdirSync(dir, { withFileTypes: true })) {
     if (!area.isDirectory()) continue;
-    for (const id of readdirSync(join(dir, area.name), { withFileTypes: true })) {
+    for (const id of readdirSync(join(dir, area.name), {
+      withFileTypes: true,
+    })) {
       const feature = `${FEATURES_DIR}${area.name}/${id.name}/README.md`;
-      if (id.isDirectory() && existsSync(join(root, feature))) features.set(feature, parseCovers(readFileSync(join(root, feature), "utf8")));
+      if (id.isDirectory() && existsSync(join(root, feature)))
+        features.set(
+          feature,
+          parseCovers(readFileSync(join(root, feature), "utf8")),
+        );
     }
   }
   return features;
@@ -136,21 +152,31 @@ export function readFeatures(root = ".") {
 
 function main([base, head = "HEAD"]) {
   if (!base) {
-    console.log("알림: 비교할 base 가 없어 기능 문서 covers 검사를 건너뛴다. 사용법: node scripts/ci/check-feature-covers.mjs <base> [head]");
+    console.log(
+      "알림: 비교할 base 가 없어 기능 문서 covers 검사를 건너뛴다. 사용법: node scripts/ci/check-feature-covers.mjs <base> [head]",
+    );
     return;
   }
   let changed;
   try {
     // -z 는 한글 경로가 따옴표로 바뀌지 않게 하고, --no-renames 는 이름 바뀜을 옛 경로와 새 경로 둘로 낸다.
-    changed = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", `${base}...${head}`], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    })
+    changed = execFileSync(
+      "git",
+      ["diff", "--name-only", "--no-renames", "-z", `${base}...${head}`],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    )
       .split("\0")
       .filter(Boolean);
   } catch (error) {
-    const reason = String(error.stderr || error.message).trim().split("\n")[0];
-    console.log(`알림: ${base}...${head} 를 비교하지 못해 기능 문서 covers 검사를 건너뛴다. ${reason}`);
+    const reason = String(error.stderr || error.message)
+      .trim()
+      .split("\n")[0];
+    console.log(
+      `알림: ${base}...${head} 를 비교하지 못해 기능 문서 covers 검사를 건너뛴다. ${reason}`,
+    );
     return;
   }
   const stale = staleFeatures(changed, readFeatures());
@@ -160,22 +186,32 @@ function main([base, head = "HEAD"]) {
     console.log(`::warning file=${feature}::${escapeCommand(message)}`);
     summary.push(`- \`${feature}\`: ${message}`);
   }
-  console.log(`기능 문서 covers 검사: 바뀐 파일 ${changed.length}개, 경고 ${stale.length}개 (기준: ${base}...${head})`);
+  console.log(
+    `기능 문서 covers 검사: 바뀐 파일 ${changed.length}개, 경고 ${stale.length}개 (기준: ${base}...${head})`,
+  );
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile && summary.length) {
     try {
-      appendFileSync(summaryFile, `### 기능 문서 covers 검사\n\n${summary.join("\n")}\n`);
+      appendFileSync(
+        summaryFile,
+        `### 기능 문서 covers 검사\n\n${summary.join("\n")}\n`,
+      );
     } catch (error) {
       console.log(`알림: 작업 요약에 경고를 적지 못했다. ${error.message}`);
     }
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   try {
     main(process.argv.slice(2));
   } catch (error) {
-    console.log(`알림: 기능 문서 covers 검사가 중간에 멈췄다. ${error.message}`);
+    console.log(
+      `알림: 기능 문서 covers 검사가 중간에 멈췄다. ${error.message}`,
+    );
   }
   process.exitCode = 0;
 }

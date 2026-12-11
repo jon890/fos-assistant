@@ -34,11 +34,16 @@ async function fakeSubscriptions(
     await route.fulfill({ json: rows });
   });
   await page.route("**/api/ai-subscriptions/*", async (route: Route) => {
-    const provider = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+    const provider =
+      new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
     if (route.request().method() === "DELETE") {
       removed.push(provider);
       rows = rows.flatMap((row) =>
-        row.provider !== provider ? [row] : row.offered ? [{ ...row, credential: null }] : [],
+        row.provider !== provider
+          ? [row]
+          : row.offered
+            ? [{ ...row, credential: null }]
+            : [],
       );
       await route.fulfill({ status: 204, body: "" });
       return;
@@ -46,7 +51,10 @@ async function fakeSubscriptions(
     const { value } = route.request().postDataJSON() as { value: string };
     saved.push(value);
     const answer = onSave(value);
-    if (answer.status === 200) rows = rows.map((row) => (row.provider === provider ? (answer.json as Row) : row));
+    if (answer.status === 200)
+      rows = rows.map((row) =>
+        row.provider === provider ? (answer.json as Row) : row,
+      );
     await route.fulfill({ status: answer.status, json: answer.json });
   });
   return { saved, removed };
@@ -59,15 +67,27 @@ test("형식이 틀린 값은 칸 아래에 안내하고, 맞는 값은 입력�
     value === "good-token-value-0001"
       ? {
           status: 200,
-          json: { ...OFFERED, credential: { prefix: "good", savedAt: "2026-12-02T01:00:00Z", state: "ACTIVE" } },
+          json: {
+            ...OFFERED,
+            credential: {
+              prefix: "good",
+              savedAt: "2026-12-02T01:00:00Z",
+              state: "ACTIVE",
+            },
+          },
         }
-      : { status: 400, json: { code: "SUBSCRIPTION_TOKEN_FORMAT", message: "x" } },
+      : {
+          status: 400,
+          json: { code: "SUBSCRIPTION_TOKEN_FORMAT", message: "x" },
+        },
   );
 
   await page.goto("/settings/ai-subscription");
   const card = page.getByRole("region", { name: "개인 구독" });
   await expect(card.getByText("초과 사용을 꺼 두세요.")).toBeVisible();
-  await expect(card.getByText("자기 PC 에서 토큰을 만들어 붙여 넣어 주세요.")).toBeVisible();
+  await expect(
+    card.getByText("자기 PC 에서 토큰을 만들어 붙여 넣어 주세요."),
+  ).toBeVisible();
 
   await card.getByLabel("토큰").fill("wrong");
   await card.getByRole("button", { name: "저장" }).click();
@@ -85,7 +105,9 @@ test("형식이 틀린 값은 칸 아래에 안내하고, 맞는 값은 입력�
   expect(calls.saved).toEqual(["wrong", "good-token-value-0001"]);
 });
 
-test("서버가 토큰을 저장할 수 없으면 「지금은 토큰을 저장할 수 없어요」 를 알린다", async ({ page }) => {
+test("서버가 토큰을 저장할 수 없으면 「지금은 토큰을 저장할 수 없어요」 를 알린다", async ({
+  page,
+}) => {
   await fakeSubscriptions(page, [OFFERED], () => ({
     status: 503,
     json: { code: "SUBSCRIPTION_TOKEN_UNSTORABLE", message: "x" },
@@ -96,14 +118,31 @@ test("서버가 토큰을 저장할 수 없으면 「지금은 토큰을 저장�
   await card.getByLabel("토큰").fill("good-token-value-0001");
   await card.getByRole("button", { name: "저장" }).click();
 
-  await expect(card.getByRole("alert")).toContainText("지금은 토큰을 저장할 수 없어요");
+  await expect(card.getByRole("alert")).toContainText(
+    "지금은 토큰을 저장할 수 없어요",
+  );
 });
 
-test("관리자가 끈 구독에 남은 토큰은 지우기만 되고 지우면 줄이 사라진다", async ({ page }) => {
+test("관리자가 끈 구독에 남은 토큰은 지우기만 되고 지우면 줄이 사라진다", async ({
+  page,
+}) => {
   const calls = await fakeSubscriptions(
     page,
-    [{ ...OFFERED, offered: false, credential: { prefix: "good", savedAt: "2026-12-02T01:00:00Z", state: "ACTIVE" } }],
-    () => ({ status: 409, json: { code: "SUBSCRIPTION_NOT_OFFERED", message: "x" } }),
+    [
+      {
+        ...OFFERED,
+        offered: false,
+        credential: {
+          prefix: "good",
+          savedAt: "2026-12-02T01:00:00Z",
+          state: "ACTIVE",
+        },
+      },
+    ],
+    () => ({
+      status: 409,
+      json: { code: "SUBSCRIPTION_NOT_OFFERED", message: "x" },
+    }),
   );
 
   await page.goto("/settings/ai-subscription");
@@ -111,13 +150,20 @@ test("관리자가 끈 구독에 남은 토큰은 지우기만 되고 지우면 
   await expect(card.getByText(/관리자가 이 구독을 꺼 두었어요/)).toBeVisible();
   await expect(card.getByLabel("토큰")).toHaveCount(0);
   await card.getByRole("button", { name: "토큰 지우기" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "지우기" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
 
-  await expect(page.getByText("지금 넣을 수 있는 AI 구독이 없어요.")).toBeVisible();
+  await expect(
+    page.getByText("지금 넣을 수 있는 AI 구독이 없어요."),
+  ).toBeVisible();
   expect(calls.removed).toEqual(["personal-sub"]);
 });
 
-test("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄이 없고, 있으면 보인다", async ({ page }) => {
+test("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄이 없고, 있으면 보인다", async ({
+  page,
+}) => {
   await fakeSubscriptions(page, [], () => ({ status: 409, json: {} }));
   await page.goto("/settings");
   await expect(page.getByRole("link", { name: "에이전트" })).toBeVisible();
@@ -130,7 +176,11 @@ test("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄
 });
 
 test("토큰을 저장하는 동안에는 지우기를 누를 수 없다", async ({ page }) => {
-  const credential = { prefix: "good", savedAt: "2026-12-02T01:00:00Z", state: "ACTIVE" };
+  const credential = {
+    prefix: "good",
+    savedAt: "2026-12-02T01:00:00Z",
+    state: "ACTIVE",
+  };
   const row = { ...OFFERED, credential };
   const release = Promise.withResolvers<void>();
   await page.route("**/api/ai-subscriptions", async (route: Route) => {
@@ -146,7 +196,9 @@ test("토큰을 저장하는 동안에는 지우기를 누를 수 없다", async
   await card.getByLabel("새 토큰으로 바꾸기").fill("good-token-value-0002");
   await card.getByRole("button", { name: "저장" }).click();
 
-  await expect(card.getByRole("button", { name: "토큰 지우기" })).toBeDisabled();
+  await expect(
+    card.getByRole("button", { name: "토큰 지우기" }),
+  ).toBeDisabled();
   release.resolve();
   await expect(card.getByRole("button", { name: "토큰 지우기" })).toBeEnabled();
 });

@@ -13,16 +13,29 @@ const FAST_TEST_PATHS = {
     "backend/core/src/testFixtures/resources/purge/",
   ],
   "eval-bundles": ["backend/core/src/main/resources/quality/bundles/"],
-  "profile-install": ["hermes/plugins/dashboard-profile-api/", "hermes/plugins/fos-ctx/"],
-  "plugin-catalog": [/^connectors\/[^/]+\/(?:\.claude-plugin\/plugin\.json|CHANGELOG\.md|assistant\.json)$/],
+  "profile-install": [
+    "hermes/plugins/dashboard-profile-api/",
+    "hermes/plugins/fos-ctx/",
+  ],
+  "plugin-catalog": [
+    /^connectors\/[^/]+\/(?:\.claude-plugin\/plugin\.json|CHANGELOG\.md|assistant\.json)$/,
+  ],
   "contract-fragments": ["contracts/"],
 } satisfies Record<string, Array<string | RegExp>>;
 export type FastTest = keyof typeof FAST_TEST_PATHS;
 
-const matches = (input: string | RegExp, file: string) => typeof input === "string" ? file.startsWith(input) : input.test(file);
+const matches = (input: string | RegExp, file: string) =>
+  typeof input === "string" ? file.startsWith(input) : input.test(file);
 
 /** --fast 가 바뀐 경로로 정한 단계별 실행 여부와, 건너뛴 단계의 까닭. */
-export type FastPlan = { web: boolean; gradle: boolean; quality: boolean; lint: boolean; tests: FastTest[]; skipped: string[] };
+export type FastPlan = {
+  web: boolean;
+  gradle: boolean;
+  quality: boolean;
+  lint: boolean;
+  tests: FastTest[];
+  skipped: string[];
+};
 
 /**
  * 웹과 품질 단계는 CI 의 classify 를 쓴다. 특정 경로에 한정된 테스트는 각 입력 경로로 고른다.
@@ -30,7 +43,15 @@ export type FastPlan = { web: boolean; gradle: boolean; quality: boolean; lint: 
  */
 export function fastPlan(files: string[] | null, all = false): FastPlan {
   const targeted = Object.keys(FAST_TEST_PATHS) as FastTest[];
-  if (all || files === null) return { web: true, gradle: true, quality: true, lint: true, tests: targeted, skipped: [] };
+  if (all || files === null)
+    return {
+      web: true,
+      gradle: true,
+      quality: true,
+      lint: true,
+      tests: targeted,
+      skipped: [],
+    };
   const result = classify(files);
   const web = result.web.run;
   const quality = result.quality.run;
@@ -38,12 +59,21 @@ export function fastPlan(files: string[] | null, all = false): FastPlan {
   // 품질 단계가 lint 를 함께 돌린다. 품질을 건너뛰어도 JavaScript 와 TypeScript 가 바뀌면 lint 만 따로 돈다(CI 와 같다).
   const lint = needsLint(files);
   const skipped: string[] = [];
-  if (!web) skipped.push("web-typecheck, web-test, 품질의 web 포맷 검사 (CI 의 web job 입력이 바뀌지 않음)");
-  if (!gradle) skipped.push("arch-test, 품질의 Gradle 검사 (CI 의 backend 와 quality job 입력이 함께 바뀌지 않음)");
+  if (!web)
+    skipped.push(
+      "web-typecheck, web-test, 품질의 web 포맷 검사 (CI 의 web job 입력이 바뀌지 않음)",
+    );
+  if (!gradle)
+    skipped.push(
+      "arch-test, 품질의 Gradle 검사 (CI 의 backend 와 quality job 입력이 함께 바뀌지 않음)",
+    );
   if (!quality) skipped.push("quality (CI 의 quality job 입력이 바뀌지 않음)");
-  if (!quality && !lint) skipped.push("lint (JavaScript 와 TypeScript 가 바뀌지 않음)");
-  const tests = targeted.filter(test => {
-    const changed = FAST_TEST_PATHS[test].some(input => files.some(file => matches(input, file)));
+  if (!quality && !lint)
+    skipped.push("lint (JavaScript 와 TypeScript 가 바뀌지 않음)");
+  const tests = targeted.filter((test) => {
+    const changed = FAST_TEST_PATHS[test].some((input) =>
+      files.some((file) => matches(input, file)),
+    );
     if (!changed) skipped.push(`${test}: 변경이 없어 건너뛴다.`);
     return changed;
   });

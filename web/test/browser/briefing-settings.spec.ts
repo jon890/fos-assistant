@@ -8,7 +8,12 @@ type Setting = {
   enabled: boolean;
   time: string;
   nextFireAt: string | null;
-  connectors?: Array<{ connectorId: string; title: string; lineSummary: string | null; enabled: boolean }>;
+  connectors?: Array<{
+    connectorId: string;
+    title: string;
+    lineSummary: string | null;
+    enabled: boolean;
+  }>;
 };
 
 async function fakeBriefing(page: Page, initial: Setting) {
@@ -39,23 +44,31 @@ const DEFAULT: Setting = {
 };
 
 test("아침 브리핑이 켜짐과 07:00 으로 보이고 08:30 으로 바꿔 저장한다", async ({
-    page,
-  }) => {
-    const saved = await fakeBriefing(page, DEFAULT);
+  page,
+}) => {
+  const saved = await fakeBriefing(page, DEFAULT);
 
-    await page.goto("/settings/briefing");
+  await page.goto("/settings/briefing");
 
-    await expect(page.getByRole("heading", { name: "아침 브리핑" })).toBeVisible();
-    await expect(page.getByRole("switch", { name: "아침 브리핑 받기" })).toBeChecked();
-    await expect(page.getByLabel("시각(한국 시간)")).toHaveValue("07:00");
-    await page.getByLabel("시각(한국 시간)").fill("08:30");
-    await page.getByRole("button", { name: "저장" }).click();
+  await expect(
+    page.getByRole("heading", { name: "아침 브리핑" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: "아침 브리핑 받기" }),
+  ).toBeChecked();
+  await expect(page.getByLabel("시각(한국 시간)")).toHaveValue("07:00");
+  await page.getByLabel("시각(한국 시간)").fill("08:30");
+  await page.getByRole("button", { name: "저장" }).click();
 
-    await expect(page.getByRole("main").getByRole("status")).toHaveText("저장했어요");
-    expect(saved).toEqual([{ enabled: true, time: "08:30" }]);
-  });
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(
+    "저장했어요",
+  );
+  expect(saved).toEqual([{ enabled: true, time: "08:30" }]);
+});
 
-test("끄고 저장하면 꺼짐으로 보내고 다음 브리핑 안내가 사라진다", async ({ page }) => {
+test("끄고 저장하면 꺼짐으로 보내고 다음 브리핑 안내가 사라진다", async ({
+  page,
+}) => {
   const saved = await fakeBriefing(page, DEFAULT);
 
   await page.goto("/settings/briefing");
@@ -63,7 +76,9 @@ test("끄고 저장하면 꺼짐으로 보내고 다음 브리핑 안내가 사�
   await page.getByRole("switch", { name: "아침 브리핑 받기" }).click();
   await page.getByRole("button", { name: "저장" }).click();
 
-  await expect(page.getByRole("main").getByRole("status")).toHaveText("저장했어요");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(
+    "저장했어요",
+  );
   expect(saved).toEqual([{ enabled: false, time: "07:00" }]);
   await expect(page.getByText(/다음 브리핑:/)).toHaveCount(0);
 });
@@ -76,10 +91,22 @@ test("설정 목록에 「아침 브리핑」 줄이 있다", async ({ page }) =
   await expect(page.getByRole("link", { name: "아침 브리핑" })).toBeVisible();
 });
 
-test("서비스 저장 응답이 역순으로 와도 두 스위치와 입력 중인 시각이 남는다", async ({ page }) => {
+test("서비스 저장 응답이 역순으로 와도 두 스위치와 입력 중인 시각이 남는다", async ({
+  page,
+}) => {
   const connectors = [
-    { connectorId: "notes", title: "메모", lineSummary: "새 메모를 알려줘요", enabled: true },
-    { connectorId: "calendar", title: "일정", lineSummary: null, enabled: true },
+    {
+      connectorId: "notes",
+      title: "메모",
+      lineSummary: "새 메모를 알려줘요",
+      enabled: true,
+    },
+    {
+      connectorId: "calendar",
+      title: "일정",
+      lineSummary: null,
+      enabled: true,
+    },
     { connectorId: "mail", title: "메일", lineSummary: null, enabled: true },
   ];
   await fakeBriefing(page, { ...DEFAULT, enabled: false, connectors });
@@ -120,5 +147,7 @@ test("서비스 저장 응답이 역순으로 와도 두 스위치와 입력 중
   await expect(calendar).not.toBeChecked();
   await expect(mail).toBeChecked();
   await expect(page.getByLabel("시각(한국 시간)")).toHaveValue("09:30");
-  await expect(page.getByRole("switch", { name: "아침 브리핑 받기" })).not.toBeChecked();
+  await expect(
+    page.getByRole("switch", { name: "아침 브리핑 받기" }),
+  ).not.toBeChecked();
 });

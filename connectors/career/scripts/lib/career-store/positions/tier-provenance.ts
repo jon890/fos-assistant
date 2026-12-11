@@ -1,4 +1,7 @@
-import type { CompanyTierSource, StoredCompanyTierAssessment } from "./stored.ts";
+import type {
+  CompanyTierSource,
+  StoredCompanyTierAssessment,
+} from "./stored.ts";
 import { companyTierEvidenceSchema } from "./schema.ts";
 
 /** 추천 응답이 공고마다 담는 회사 tier 출처다. 모델 평가일 때만 근거가 붙는다. */
@@ -31,7 +34,9 @@ export function companyTierProvenanceFields(
     companyTierAssessmentId: assessment.companyTierAssessmentId,
     companyTierAssessedAt: assessment.assessedAt,
     companyTierValidUntil: assessment.validUntil,
-    ...(assessment.confidence === null ? {} : { companyTierConfidence: assessment.confidence }),
+    ...(assessment.confidence === null
+      ? {}
+      : { companyTierConfidence: assessment.confidence }),
     companyTierReason: assessment.reason,
     companyTierEvidenceUrls: evidenceUrls(assessment),
   };

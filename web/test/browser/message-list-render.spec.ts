@@ -47,14 +47,25 @@ async function installRenderCounter(page: Page) {
             counter.ids.add(id);
           }
         }
-        if (FUNCTION_TAGS.has(fiber.tag) && (fiber.flags & PERFORMED_WORK) !== 0) next = true;
+        if (
+          FUNCTION_TAGS.has(fiber.tag) &&
+          (fiber.flags & PERFORMED_WORK) !== 0
+        )
+          next = true;
         // 이번 커밋에서 손대지 않은 하위 트리는 지난 커밋의 표시를 갖고 있으므로 내려가지 않는다.
         if (fiber.child && fiber.child !== fiber.alternate?.child) {
-          for (let child: Fiber | null = fiber.child; child; child = child.sibling) stack.push([child, next]);
+          for (
+            let child: Fiber | null = fiber.child;
+            child;
+            child = child.sibling
+          )
+            stack.push([child, next]);
         }
       }
     };
-    (window as unknown as { __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }).__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    (
+      window as unknown as { __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }
+    ).__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
       renderers: new Map(),
       supportsFiber: true,
       isDisabled: false,
@@ -93,39 +104,58 @@ function history(conversationId: string) {
   });
 }
 
-test("긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다시 그리지 않는다", async ({ page }) => {
+test("긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다시 그리지 않는다", async ({
+  page,
+}) => {
   test.setTimeout(MEASURE ? 240_000 : 90_000);
   await page.goto("/new");
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("첫 질문");
   await page.getByRole("button", { name: "보내기", exact: true }).click();
-  await expect(page.getByTestId("assistant-message").locator("time")).toHaveCount(1, { timeout: 30_000 });
+  await expect(
+    page.getByTestId("assistant-message").locator("time"),
+  ).toHaveCount(1, { timeout: 30_000 });
   const conversationId = conversationIdOf(page.url());
 
   // 저장된 이력을 긴 대화로 바꾸고, 답 스트림은 검사가 조각을 밀어 넣을 때까지 열어 둔다.
-  await page.route(`**/conversations/${conversationId}/messages/page*`, (route) =>
-    route.fulfill({ json: asPage(history(conversationId)) }),
+  await page.route(
+    `**/conversations/${conversationId}/messages/page*`,
+    (route) => route.fulfill({ json: asPage(history(conversationId)) }),
   );
   await installRenderCounter(page);
   await page.addInitScript((conversationId) => {
     const original = window.fetch.bind(window);
     window.fetch = (input, init) => {
-      if (typeof input === "string" && input === "/api/chat/stream" && init?.method === "POST") {
+      if (
+        typeof input === "string" &&
+        input === "/api/chat/stream" &&
+        init?.method === "POST"
+      ) {
         const encoder = new TextEncoder();
         const body = new ReadableStream<Uint8Array>({
           start(controller) {
-            const send = (event: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+            const send = (event: unknown) =>
+              controller.enqueue(
+                encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
+              );
             send({ type: "started", conversationId, executionId: 987_654 });
-            (window as unknown as CounterWindow).__push = (text) => send({ type: "delta", text });
+            (window as unknown as CounterWindow).__push = (text) =>
+              send({ type: "delta", text });
           },
         });
-        return Promise.resolve(new Response(body, { headers: { "Content-Type": "text/event-stream" } }));
+        return Promise.resolve(
+          new Response(body, {
+            headers: { "Content-Type": "text/event-stream" },
+          }),
+        );
       }
       return original(input, init);
     };
   }, conversationId);
   await page.reload();
-  await expect(page.getByTestId("assistant-message")).toHaveCount(HISTORY_SIZE / 2);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(
+    HISTORY_SIZE / 2,
+  );
   await expect(page.locator("main")).toHaveAttribute("aria-busy", "false");
 
   const cdp = await page.context().newCDPSession(page);
@@ -135,14 +165,18 @@ test("긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다�
   }
   const metrics = async () => {
     const { metrics } = await cdp.send("Performance.getMetrics");
-    const value = (name: string) => metrics.find((metric) => metric.name === name)?.value ?? 0;
+    const value = (name: string) =>
+      metrics.find((metric) => metric.name === name)?.value ?? 0;
     return {
       script: value("ScriptDuration"),
       layout: value("LayoutDuration") + value("RecalcStyleDuration"),
       task: value("TaskDuration"),
     };
   };
-  const diff = (before: Awaited<ReturnType<typeof metrics>>, after: Awaited<ReturnType<typeof metrics>>) => ({
+  const diff = (
+    before: Awaited<ReturnType<typeof metrics>>,
+    after: Awaited<ReturnType<typeof metrics>>,
+  ) => ({
     scriptMs: Math.round((after.script - before.script) * 1000),
     layoutMs: Math.round((after.layout - before.layout) * 1000),
     taskMs: Math.round((after.task - before.task) * 1000),
@@ -157,33 +191,45 @@ test("긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다�
   const readCounter = () =>
     page.evaluate(() => {
       const counter = (window as unknown as CounterWindow).__rowRenders;
-      return { commits: counter.commits, rows: counter.rows, ids: [...counter.ids] };
+      return {
+        commits: counter.commits,
+        rows: counter.rows,
+        ids: [...counter.ids],
+      };
     });
 
   // 스크롤만 하는 동안의 처리 시간과 프레임 간격이다.
   if (MEASURE) {
     await resetCounter();
     const before = await metrics();
-    const frames = await page.getByTestId("message-scroll").evaluate(async (element) => {
-      const gaps: number[] = [];
-      let last = performance.now();
-      element.scrollTop = element.scrollHeight;
-      for (let step = 0; step < 120; step++) {
-        element.scrollTop -= 250;
-        await new Promise(requestAnimationFrame);
-        const now = performance.now();
-        gaps.push(now - last);
-        last = now;
-      }
-      gaps.sort((left, right) => left - right);
-      return {
-        p50: Math.round(gaps[Math.floor(gaps.length * 0.5)]),
-        p95: Math.round(gaps[Math.floor(gaps.length * 0.95)]),
-        over50: gaps.filter((gap) => gap > 50).length,
-      };
-    });
-    const scroll = { ...diff(before, await metrics()), frames, renders: await readCounter() };
-    console.log(`[측정] 스크롤 120걸음: ${JSON.stringify({ ...scroll, renders: { commits: scroll.renders.commits, rows: scroll.renders.rows } })}`);
+    const frames = await page
+      .getByTestId("message-scroll")
+      .evaluate(async (element) => {
+        const gaps: number[] = [];
+        let last = performance.now();
+        element.scrollTop = element.scrollHeight;
+        for (let step = 0; step < 120; step++) {
+          element.scrollTop -= 250;
+          await new Promise(requestAnimationFrame);
+          const now = performance.now();
+          gaps.push(now - last);
+          last = now;
+        }
+        gaps.sort((left, right) => left - right);
+        return {
+          p50: Math.round(gaps[Math.floor(gaps.length * 0.5)]),
+          p95: Math.round(gaps[Math.floor(gaps.length * 0.95)]),
+          over50: gaps.filter((gap) => gap > 50).length,
+        };
+      });
+    const scroll = {
+      ...diff(before, await metrics()),
+      frames,
+      renders: await readCounter(),
+    };
+    console.log(
+      `[측정] 스크롤 120걸음: ${JSON.stringify({ ...scroll, renders: { commits: scroll.renders.commits, rows: scroll.renders.rows } })}`,
+    );
     await page.getByTestId("message-scroll").evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
@@ -191,15 +237,26 @@ test("긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다�
 
   await composer.fill("긴 답 받기 검사");
   await page.getByRole("button", { name: "보내기", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as CounterWindow).__push)).toBe("function");
-  await expect(page.getByTestId("user-message").last()).toContainText("긴 답 받기 검사");
+  await expect
+    .poll(() =>
+      page.evaluate(() => typeof (window as unknown as CounterWindow).__push),
+    )
+    .toBe("function");
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    "긴 답 받기 검사",
+  );
   await resetCounter();
   const before = MEASURE ? await metrics() : null;
   const DELTAS = 40;
   for (let index = 1; index <= DELTAS; index++) {
-    await page.evaluate((text) => (window as unknown as CounterWindow).__push(text), `${index}번째 조각이에요. `);
+    await page.evaluate(
+      (text) => (window as unknown as CounterWindow).__push(text),
+      `${index}번째 조각이에요. `,
+    );
   }
-  await expect(page.getByTestId("assistant-message").last()).toContainText(`${DELTAS}번째 조각이에요.`);
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
+    `${DELTAS}번째 조각이에요.`,
+  );
   const renders = await readCounter();
   if (MEASURE && before) {
     console.log(

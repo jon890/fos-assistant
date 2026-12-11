@@ -1,6 +1,10 @@
 import { expect, setAgentVisibility, setSession, test } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
-import type { BrowserContext, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import type {
+  BrowserContext,
+  Page,
+  TestInfo,
+} from "../../node_modules/@playwright/test/index.js";
 import { isolatedUser } from "./helpers.ts";
 
 const AGENT_CODE = "browser";
@@ -25,13 +29,22 @@ async function ownedAgent(
   const owner = isolatedUser(testInfo, "tools-owner");
   const profile = owner.email.split("@")[0];
   const added = await page.request.post("/api/admin/people", {
-    data: { email: owner.email, displayName: owner.name, hermesProfile: profile },
+    data: {
+      email: owner.email,
+      displayName: owner.name,
+      hermesProfile: profile,
+    },
   });
-  expect(added.ok(), `사람을 더하지 못했다: ${added.status()} ${await added.text()}`).toBeTruthy();
+  expect(
+    added.ok(),
+    `사람을 더하지 못했다: ${added.status()} ${await added.text()}`,
+  ).toBeTruthy();
   await setSession(context, owner);
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
   await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-  const listed = (await (await page.request.get("/api/admin/agents")).json()) as {
+  const listed = (await (
+    await page.request.get("/api/admin/agents")
+  ).json()) as {
     code: string;
     hermesProfile: string;
   }[];
@@ -51,12 +64,9 @@ async function makePrivate(page: Page, code = AGENT_CODE) {
 }
 
 async function disableConfigurableTools(page: Page, code = AGENT_CODE) {
-  const response = await page.request.put(
-    `/api/admin/agents/${code}/tools`,
-    {
-      data: { enabled: [] },
-    },
-  );
+  const response = await page.request.put(`/api/admin/agents/${code}/tools`, {
+    data: { enabled: [] },
+  });
   expect(response.ok()).toBeTruthy();
 }
 
@@ -122,7 +132,9 @@ test("관리자가 브라우저 도구를 켤 때 확인 창을 거친다", asyn
     );
     await browser.getByRole("switch").click();
 
-    const dialog = page.getByRole("alertdialog", { name: "브라우저 도구 켜기" });
+    const dialog = page.getByRole("alertdialog", {
+      name: "브라우저 도구 켜기",
+    });
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText("이 도구는 웹 브라우저를 조작할 수 있어요.", {
@@ -363,9 +375,10 @@ test("스위치를 Space 로 켜고 끈다", async ({ page }) => {
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(browser).toHaveAttribute("aria-checked", "false");
     await page.reload();
-    await expect(
-      toolRow(page, "브라우저").getByRole("switch"),
-    ).toHaveAttribute("aria-checked", "false");
+    await expect(toolRow(page, "브라우저").getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
   } finally {
     await makePrivate(page);
     await disableConfigurableTools(page);

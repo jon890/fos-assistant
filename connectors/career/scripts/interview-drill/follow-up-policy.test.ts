@@ -3,9 +3,16 @@ import { MAX_FOLLOW_UP_DEPTH, nextFollowUpAxis } from "./follow-up-policy.ts";
 
 describe("꼬리질문 깊이 정책", () => {
   test("충분한 답변은 판단, 반례, 운영과 근거 경계까지 깊어진다", () => {
-    expect(Array.from({ length: MAX_FOLLOW_UP_DEPTH }, (_, depth) => {
-      return nextFollowUpAxis("pass", depth);
-    })).toEqual(["decision", "counterexample", "operations", "evidence-boundary"]);
+    expect(
+      Array.from({ length: MAX_FOLLOW_UP_DEPTH }, (_, depth) => {
+        return nextFollowUpAxis("pass", depth);
+      }),
+    ).toEqual([
+      "decision",
+      "counterexample",
+      "operations",
+      "evidence-boundary",
+    ]);
     expect(nextFollowUpAxis("pass", MAX_FOLLOW_UP_DEPTH)).toBeNull();
   });
 
@@ -20,4 +27,3 @@ describe("꼬리질문 깊이 정책", () => {
     expect(nextFollowUpAxis("fail", 1)).toBeNull();
   });
 });
-

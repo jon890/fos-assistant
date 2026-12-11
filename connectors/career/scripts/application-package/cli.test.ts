@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runPackageCommand } from "./cli.ts";
@@ -13,14 +21,21 @@ let errorSpy: ReturnType<typeof spyOn>;
 beforeEach(() => {
   logged = [];
   errored = [];
-  logSpy = spyOn(console, "log").mockImplementation((...values: unknown[]) => { logged.push(values.join(" ")); });
-  errorSpy = spyOn(console, "error").mockImplementation((...values: unknown[]) => { errored.push(values.join(" ")); });
+  logSpy = spyOn(console, "log").mockImplementation((...values: unknown[]) => {
+    logged.push(values.join(" "));
+  });
+  errorSpy = spyOn(console, "error").mockImplementation(
+    (...values: unknown[]) => {
+      errored.push(values.join(" "));
+    },
+  );
 });
 
 afterEach(() => {
   logSpy.mockRestore();
   errorSpy.mockRestore();
-  for (const directory of directories.splice(0)) rmSync(directory, { force: true, recursive: true });
+  for (const directory of directories.splice(0))
+    rmSync(directory, { force: true, recursive: true });
 });
 
 function temporaryDirectory(): string {
@@ -49,7 +64,8 @@ function questionsFile(): string {
         topic: "position-question",
         category: "platform",
         difficulty: "advanced",
-        question: "여러 팀이 함께 쓰는 예시 플랫폼의 공통 계약을 어떻게 설계하겠습니까?",
+        question:
+          "여러 팀이 함께 쓰는 예시 플랫폼의 공통 계약을 어떻게 설계하겠습니까?",
         intent: "공통 플랫폼 책임에 맞는 판단을 확인한다.",
         answerSignals: ["입출력 계약", "오류 경계"],
         positionFitHint: "지원 포지션의 핵심 책임과 연결한다.",
@@ -63,7 +79,11 @@ function questionsFile(): string {
 /** 검토 화면을 그릴 수 있는 최소 지원 디렉터리다. */
 function applicationDirectory(): string {
   const directory = temporaryDirectory();
-  write(directory, "evidence/status.md", "# 예시 회사 지원\n\n- readiness: needs_user_input\n\n## 제출 준비 상태\n\n내용\n");
+  write(
+    directory,
+    "evidence/status.md",
+    "# 예시 회사 지원\n\n- readiness: needs_user_input\n\n## 제출 준비 상태\n\n내용\n",
+  );
   write(directory, "evidence/fit.md", "## 결론\n\n예시 결론 문장\n");
   write(directory, "evidence/interview-questions.json", questionsFile());
   return directory;
@@ -72,15 +92,26 @@ function applicationDirectory(): string {
 describe("package validate", () => {
   test("내부 정보가 없는 제출 문서는 0 으로 끝나고 결과 JSON 을 낸다", async () => {
     const directory = applicationDirectory();
-    write(directory, "evidence/resume-draft.md", "## 경력\n\n예시 서비스를 운영했다.\n");
+    write(
+      directory,
+      "evidence/resume-draft.md",
+      "## 경력\n\n예시 서비스를 운영했다.\n",
+    );
 
     expect(await runPackageCommand(["validate", directory], {})).toBe(0);
-    expect(JSON.parse(logged.join("\n"))).toMatchObject({ passed: true, errors: [] });
+    expect(JSON.parse(logged.join("\n"))).toMatchObject({
+      passed: true,
+      errors: [],
+    });
   });
 
   test("제출 이력서에 내부 근거 경로가 있으면 1 로 끝난다", async () => {
     const directory = applicationDirectory();
-    write(directory, "evidence/resume-draft.md", "## 경력\n\nsources/fos-study/task/example.md\n");
+    write(
+      directory,
+      "evidence/resume-draft.md",
+      "## 경력\n\nsources/fos-study/task/example.md\n",
+    );
 
     expect(await runPackageCommand(["validate", directory], {})).toBe(1);
     const result = JSON.parse(logged.join("\n"));
@@ -110,13 +141,19 @@ describe("package render", () => {
     const directory = applicationDirectory();
     const destination = join(temporaryDirectory(), "nested", "review.html");
 
-    expect(await runPackageCommand(["render", directory, destination], {})).toBe(0);
+    expect(
+      await runPackageCommand(["render", directory, destination], {}),
+    ).toBe(0);
     expect(existsSync(destination)).toBe(true);
   });
 
   test("제출 문서에 내부 경로가 있으면 화면을 만들지 않고 1 로 끝난다", async () => {
     const directory = applicationDirectory();
-    write(directory, "evidence/resume-draft.md", "## 경력\n\nsources/fos-study/task/example.md\n");
+    write(
+      directory,
+      "evidence/resume-draft.md",
+      "## 경력\n\nsources/fos-study/task/example.md\n",
+    );
 
     expect(await runPackageCommand(["render", directory], {})).toBe(1);
     expect(existsSync(join(directory, "application-package.html"))).toBe(false);
@@ -147,7 +184,11 @@ describe("package question-schema", () => {
 
   test("형식이 틀린 질문 파일은 1 로 끝난다", async () => {
     const directory = applicationDirectory();
-    write(directory, "evidence/interview-questions.json", JSON.stringify({ schemaVersion: 1, questions: [] }));
+    write(
+      directory,
+      "evidence/interview-questions.json",
+      JSON.stringify({ schemaVersion: 1, questions: [] }),
+    );
 
     expect(await runPackageCommand(["question-schema", directory], {})).toBe(1);
     expect(errored.join("\n")).toContain("형식이 올바르지 않다");
@@ -161,7 +202,9 @@ describe("package question-schema", () => {
 describe("package check-sources", () => {
   // git 최신 검사는 지웠다. 근거는 career-evidence 스킬이 작업 폴더에 받는다.
   test("지운 check-sources 는 모르는 하위 명령으로 2 로 끝난다", async () => {
-    expect(await runPackageCommand(["check-sources", "--no-fetch"], {})).toBe(2);
+    expect(await runPackageCommand(["check-sources", "--no-fetch"], {})).toBe(
+      2,
+    );
     expect(errored.join("\n")).not.toContain("  check-sources");
   });
 });
@@ -179,15 +222,46 @@ describe("package report", () => {
     const root = temporaryDirectory();
     const directory = applicationIn(root);
     const environment = { CAREER_WORKSPACE_ROOT: root };
-    expect(await runPackageCommand(["report", directory, join(directory, "application-package.html")], environment)).toBe(0);
-    expect(await runPackageCommand(["report", directory, join(directory, "review", "resume.html")], environment)).toBe(0);
-    const copies = logged.filter((line) => line.startsWith("리포트 사본: ")).map((line) => line.slice("리포트 사본: ".length));
-    expect(copies.map((copy) => copy.replace(/\d{4}-\d{2}-\d{2}/, "<날짜>").replace(/-[0-9a-f]{6}\.html$/, "-<해시>.html"))).toEqual([
-      join(root, "reports", "<날짜>-application-example-company--backend-<해시>.html"),
-      join(root, "reports", "<날짜>-resume-example-company--backend-<해시>.html"),
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(directory, "application-package.html")],
+        environment,
+      ),
+    ).toBe(0);
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(directory, "review", "resume.html")],
+        environment,
+      ),
+    ).toBe(0);
+    const copies = logged
+      .filter((line) => line.startsWith("리포트 사본: "))
+      .map((line) => line.slice("리포트 사본: ".length));
+    expect(
+      copies.map((copy) =>
+        copy
+          .replace(/\d{4}-\d{2}-\d{2}/, "<날짜>")
+          .replace(/-[0-9a-f]{6}\.html$/, "-<해시>.html"),
+      ),
+    ).toEqual([
+      join(
+        root,
+        "reports",
+        "<날짜>-application-example-company--backend-<해시>.html",
+      ),
+      join(
+        root,
+        "reports",
+        "<날짜>-resume-example-company--backend-<해시>.html",
+      ),
     ]);
     expect(readFileSync(copies[0]!, "utf8")).toBe("<html>검토 화면</html>");
-    expect(logged.filter((line) => line.startsWith("다음 단계: ") && line.includes("file_space_put"))).toHaveLength(2);
+    expect(
+      logged.filter(
+        (line) =>
+          line.startsWith("다음 단계: ") && line.includes("file_space_put"),
+      ),
+    ).toHaveLength(2);
   });
 
   test("지원 폴더 밖의 파일, 모르는 이름, 작업 폴더 밖의 지원 폴더는 2 로 끝나고 복사하지 않는다", async () => {
@@ -195,9 +269,24 @@ describe("package report", () => {
     const directory = applicationIn(root);
     const environment = { CAREER_WORKSPACE_ROOT: root };
     write(root, "resume.html", "<html>밖</html>");
-    expect(await runPackageCommand(["report", directory, join(root, "resume.html")], environment)).toBe(2);
-    expect(await runPackageCommand(["report", directory, join(directory, "notes.html")], environment)).toBe(2);
-    expect(await runPackageCommand(["report", directory, join(directory, "application-package.html")], { CAREER_WORKSPACE_ROOT: temporaryDirectory() })).toBe(2);
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(root, "resume.html")],
+        environment,
+      ),
+    ).toBe(2);
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(directory, "notes.html")],
+        environment,
+      ),
+    ).toBe(2);
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(directory, "application-package.html")],
+        { CAREER_WORKSPACE_ROOT: temporaryDirectory() },
+      ),
+    ).toBe(2);
     expect(await runPackageCommand(["report", directory], environment)).toBe(2);
     expect(existsSync(join(root, "reports"))).toBe(false);
   });
@@ -209,11 +298,26 @@ describe("package report", () => {
     write(first, "application-package.html", "첫째");
     write(second, "application-package.html", "둘째");
     const environment = { CAREER_WORKSPACE_ROOT: root };
-    expect(await runPackageCommand(["report", first, join(first, "application-package.html")], environment)).toBe(0);
-    expect(await runPackageCommand(["report", second, join(second, "application-package.html")], environment)).toBe(0);
-    const copies = logged.filter((line) => line.startsWith("리포트 사본: ")).map((line) => line.slice("리포트 사본: ".length));
+    expect(
+      await runPackageCommand(
+        ["report", first, join(first, "application-package.html")],
+        environment,
+      ),
+    ).toBe(0);
+    expect(
+      await runPackageCommand(
+        ["report", second, join(second, "application-package.html")],
+        environment,
+      ),
+    ).toBe(0);
+    const copies = logged
+      .filter((line) => line.startsWith("리포트 사본: "))
+      .map((line) => line.slice("리포트 사본: ".length));
     expect(new Set(copies).size).toBe(2);
-    expect(copies.map((copy) => readFileSync(copy, "utf8"))).toEqual(["첫째", "둘째"]);
+    expect(copies.map((copy) => readFileSync(copy, "utf8"))).toEqual([
+      "첫째",
+      "둘째",
+    ]);
   });
 
   test("지원 폴더 안의 링크가 작업 폴더 밖 파일을 가리키면 2 로 끝나고 복사하지 않는다", async () => {
@@ -222,20 +326,44 @@ describe("package report", () => {
     const outside = join(temporaryDirectory(), "secret.html");
     writeFileSync(outside, "<html>밖의 파일</html>");
     symlinkSync(outside, join(directory, "resume-review.html"));
-    expect(await runPackageCommand(["report", directory, join(directory, "resume-review.html")], { CAREER_WORKSPACE_ROOT: root })).toBe(2);
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(directory, "resume-review.html")],
+        { CAREER_WORKSPACE_ROOT: root },
+      ),
+    ).toBe(2);
     expect(existsSync(join(root, "reports"))).toBe(false);
   });
 
   test("바꿔 쓰면 같아지는 이름의 지원 건도 사본 이름이 겹치지 않고, 알리는 경로는 받은 작업 폴더 경로로 시작한다", async () => {
     const root = temporaryDirectory();
-    const directories = [["a-", "b"], ["a", "-b"], ["a--b", "c"], ["a-b", "c"], ["a b", "c"]].map(([company, role]) => join(root, "applications", company!, role!));
-    directories.forEach((directory, index) => write(directory, "application-package.html", `지원 ${index}`));
+    const directories = [
+      ["a-", "b"],
+      ["a", "-b"],
+      ["a--b", "c"],
+      ["a-b", "c"],
+      ["a b", "c"],
+    ].map(([company, role]) => join(root, "applications", company!, role!));
+    directories.forEach((directory, index) =>
+      write(directory, "application-package.html", `지원 ${index}`),
+    );
     const environment = { CAREER_WORKSPACE_ROOT: root };
-    for (const directory of directories) expect(await runPackageCommand(["report", directory, join(directory, "application-package.html")], environment)).toBe(0);
-    const copies = logged.filter((line) => line.startsWith("리포트 사본: ")).map((line) => line.slice("리포트 사본: ".length));
+    for (const directory of directories)
+      expect(
+        await runPackageCommand(
+          ["report", directory, join(directory, "application-package.html")],
+          environment,
+        ),
+      ).toBe(0);
+    const copies = logged
+      .filter((line) => line.startsWith("리포트 사본: "))
+      .map((line) => line.slice("리포트 사본: ".length));
     expect(new Set(copies).size).toBe(directories.length);
-    expect(copies.map((copy) => readFileSync(copy, "utf8"))).toEqual(directories.map((_, index) => `지원 ${index}`));
-    for (const copy of copies) expect(copy.startsWith(join(root, "reports") + "/")).toBe(true);
+    expect(copies.map((copy) => readFileSync(copy, "utf8"))).toEqual(
+      directories.map((_, index) => `지원 ${index}`),
+    );
+    for (const copy of copies)
+      expect(copy.startsWith(join(root, "reports") + "/")).toBe(true);
     // 바꿔 쓰지 않은 이름에는 해시가 붙지 않는다.
     expect(copies[3]).toMatch(/-application-a-b--c\.html$/);
   });
@@ -244,20 +372,37 @@ describe("package report", () => {
     const root = temporaryDirectory();
     const directory = applicationIn(root);
     const environment = { CAREER_WORKSPACE_ROOT: root };
-    expect(await runPackageCommand(["report", directory, join(directory, "application-package.html")], environment)).toBe(0);
-    const copy = logged.find((line) => line.startsWith("리포트 사본: "))!.slice("리포트 사본: ".length);
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(directory, "application-package.html")],
+        environment,
+      ),
+    ).toBe(0);
+    const copy = logged
+      .find((line) => line.startsWith("리포트 사본: "))!
+      .slice("리포트 사본: ".length);
     const victim = join(temporaryDirectory(), "victim.txt");
     writeFileSync(victim, "지키는 내용");
     rmSync(copy);
     symlinkSync(victim, copy);
-    expect(await runPackageCommand(["report", directory, join(directory, "application-package.html")], environment)).toBe(1);
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(directory, "application-package.html")],
+        environment,
+      ),
+    ).toBe(1);
     expect(readFileSync(victim, "utf8")).toBe("지키는 내용");
   });
 
   test("이름은 맞지만 없는 파일은 1 로 끝난다", async () => {
     const root = temporaryDirectory();
     const directory = applicationIn(root);
-    expect(await runPackageCommand(["report", directory, join(directory, "resume.pdf")], { CAREER_WORKSPACE_ROOT: root })).toBe(1);
+    expect(
+      await runPackageCommand(
+        ["report", directory, join(directory, "resume.pdf")],
+        { CAREER_WORKSPACE_ROOT: root },
+      ),
+    ).toBe(1);
     expect(errored.join("\n")).toContain("파일이 없습니다");
   });
 });
@@ -267,7 +412,8 @@ describe("package 사용법", () => {
     expect(await runPackageCommand(["nope"], {})).toBe(2);
     const output = errored.join("\n");
     expect(output).toContain("모르는 하위 명령입니다: nope");
-    for (const command of ["validate", "render", "question-schema", "report"]) expect(output).toContain(command);
+    for (const command of ["validate", "render", "question-schema", "report"])
+      expect(output).toContain(command);
     expect(output).not.toContain("check-sources");
   });
 

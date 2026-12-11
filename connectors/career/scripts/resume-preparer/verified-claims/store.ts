@@ -19,7 +19,9 @@ export function defaultStateDir(root = process.cwd()): string {
 }
 
 export function groupForPath(path: string): string {
-  const clean = path.replace(/^career-os\//, "").replace(/[^A-Za-z0-9._/-]/g, "_");
+  const clean = path
+    .replace(/^career-os\//, "")
+    .replace(/[^A-Za-z0-9._/-]/g, "_");
   if (clean.startsWith("sources/fos-study/task/"))
     return `task/${clean.slice("sources/fos-study/task/".length)}.json`;
   if (clean.startsWith("library/profiles/"))
@@ -46,7 +48,9 @@ export function readStateFiles(
     try {
       raw = JSON.parse(readFileSync(path, "utf8"));
     } catch (error) {
-      throw new Error(`검증 완료 주장 상태 파일을 읽을 수 없습니다: ${path}: ${error}`);
+      throw new Error(
+        `검증 완료 주장 상태 파일을 읽을 수 없습니다: ${path}: ${error}`,
+      );
     }
     const parsed = VerifiedClaimsFileSchema.safeParse(raw);
     if (!parsed.success) {
@@ -66,7 +70,11 @@ export function writeGroup(
   const path = join(stateDir, group);
   const old = existsSync(path)
     ? VerifiedClaimsFileSchema.parse(JSON.parse(readFileSync(path, "utf8")))
-    : { schemaVersion: VERIFIED_CLAIMS_SCHEMA_VERSION, groupKey: group, claims: [] };
+    : {
+        schemaVersion: VERIFIED_CLAIMS_SCHEMA_VERSION,
+        groupKey: group,
+        claims: [],
+      };
   const byKey = new Map(old.claims.map((claim) => [claim.claimKey, claim]));
   for (const addition of additions) {
     const current = byKey.get(addition.claimKey);
@@ -76,19 +84,26 @@ export function writeGroup(
         .filter(
           (origin, index, all) =>
             index ===
-            all.findIndex((candidate) => JSON.stringify(candidate) === JSON.stringify(origin)),
+            all.findIndex(
+              (candidate) =>
+                JSON.stringify(candidate) === JSON.stringify(origin),
+            ),
         )
         .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
       const merged = { ...addition, origins };
-      if (JSON.stringify(current) !== JSON.stringify(merged)) byKey.set(addition.claimKey, merged);
+      if (JSON.stringify(current) !== JSON.stringify(merged))
+        byKey.set(addition.claimKey, merged);
     }
   }
   const next = {
     ...old,
-    claims: [...byKey.values()].sort((a, b) => a.claimKey.localeCompare(b.claimKey)),
+    claims: [...byKey.values()].sort((a, b) =>
+      a.claimKey.localeCompare(b.claimKey),
+    ),
   };
   const encoded = `${JSON.stringify(next, null, 2)}\n`;
-  if (existsSync(path) && readFileSync(path, "utf8") === encoded) return { changed: false, path };
+  if (existsSync(path) && readFileSync(path, "utf8") === encoded)
+    return { changed: false, path };
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, encoded);

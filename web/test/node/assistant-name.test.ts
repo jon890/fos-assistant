@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assistantNameOf, chosenAssistantName, subjectOf, type AgentView } from "../../packages/shared/src/lib/agent.ts";
+import {
+  assistantNameOf,
+  chosenAssistantName,
+  subjectOf,
+  type AgentView,
+} from "../../packages/shared/src/lib/agent.ts";
 
 /** 기본 비서에게 지은 이름과 기다림 글의 조사를 본다(docs/features/chat/agent-avatar/spec.md 의 REQ2, DECISION12, DECISION21). */
 
@@ -17,7 +22,10 @@ function agent(name: string, primary: boolean): AgentView {
 }
 
 test("기본 비서의 이름이 기본 이름이 아니면 지은 이름이다", () => {
-  assert.equal(assistantNameOf([agent("쇼핑 담당", false), agent("토리", true)]), "토리");
+  assert.equal(
+    assistantNameOf([agent("쇼핑 담당", false), agent("토리", true)]),
+    "토리",
+  );
 });
 
 test("기본 이름이거나 기본 비서가 없으면 지은 이름이 없다", () => {

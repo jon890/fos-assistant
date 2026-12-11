@@ -16,7 +16,12 @@ export type LegacyRequest = {
 };
 export type LegacyGiven =
   | { kind: "sql"; label: string; statement: string }
-  | { kind: "request"; label: string; responseStatus: number; request: LegacyRequest };
+  | {
+      kind: "request";
+      label: string;
+      responseStatus: number;
+      request: LegacyRequest;
+    };
 export type LegacyCase = {
   id: string;
   given: LegacyGiven[];
@@ -24,7 +29,9 @@ export type LegacyCase = {
   response: { status: number; body: unknown; volatileResponsePaths: string[] };
 };
 
-export const legacyCases = (JSON.parse(readFileSync(capturePath, "utf8")) as { cases: LegacyCase[] }).cases;
+export const legacyCases = (
+  JSON.parse(readFileSync(capturePath, "utf8")) as { cases: LegacyCase[] }
+).cases;
 
 export function legacyCase(id: string): LegacyCase {
   const found = legacyCases.find((entry) => entry.id === id);
@@ -40,16 +47,19 @@ export function materializeBody(path: string, body: unknown): unknown {
   if (typeof body !== "object" || body === null) return body;
   const copy = structuredClone(body) as Record<string, unknown>;
   if (path === ANALYSIS_POLICY_PATH) delete copy.candidateContextVersion;
-  for (const result of (copy.results as Array<Record<string, unknown>> | undefined) ?? []) {
-    if (!Array.isArray(result.signals) || !Array.isArray(result.evidence)) continue;
+  for (const result of (copy.results as
+    | Array<Record<string, unknown>>
+    | undefined) ?? []) {
+    if (!Array.isArray(result.signals) || !Array.isArray(result.evidence))
+      continue;
     const evidence = result.evidence as Array<Record<string, unknown>>;
     evidence.forEach((item, index) => {
       item.id ??= `legacy-evidence-${index + 1}`;
     });
     for (const signal of result.signals as Array<Record<string, unknown>>) {
-      signal.evidenceIds ??= signal.level === "unknown" ? [] : evidence.map((item) => item.id);
+      signal.evidenceIds ??=
+        signal.level === "unknown" ? [] : evidence.map((item) => item.id);
     }
   }
   return copy;
 }
-

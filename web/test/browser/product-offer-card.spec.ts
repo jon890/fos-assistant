@@ -42,7 +42,9 @@ function snapshot(overrides: Record<string, unknown> = {}) {
         store: "가게B",
         url: "https://shop.example/b/2",
         price_krw: 17900,
-        options: [{ name: "맛", values: [value("담백", 0), value("달콤", 0, true)] }],
+        options: [
+          { name: "맛", values: [value("담백", 0), value("달콤", 0, true)] },
+        ],
         options_unknown: false,
         shipping: { fee_krw: 0, free_over_krw: null },
         regional_extra: true,
@@ -57,7 +59,9 @@ function snapshot(overrides: Record<string, unknown> = {}) {
         regional_extra: false,
       },
     ],
-    others: [{ store: "가게D", price_krw: 15000, url: "https://shop.example/d/4" }],
+    others: [
+      { store: "가게D", price_krw: 15000, url: "https://shop.example/d/4" },
+    ],
     defaults: { options: ["달콤"], quantity: 2 },
     ...overrides,
   };
@@ -135,7 +139,10 @@ for (const width of [1280, 360]) {
 
     const choose = card.getByTestId("product-offer-choose");
     // 가게A: (18900 + 500) × 2 = 38800, 30000 이상이라 배송비 0. 가게B 의 달콤은 품절이다.
-    await expect(choose).toHaveText(["38,800원 · 주문서 준비", "고를 수 없어요"]);
+    await expect(choose).toHaveText([
+      "38,800원 · 주문서 준비",
+      "고를 수 없어요",
+    ]);
     await expect(choose.nth(1)).toBeDisabled();
     // 옵션을 모르는 판매처와 바로 살 수 없는 판매처는 가격과 링크만 보인다.
     const sellers = card.getByTestId("product-offer-seller");
@@ -150,7 +157,10 @@ for (const width of [1280, 360]) {
     await card.getByLabel("맛").selectOption("담백");
     await card.getByRole("button", { name: "수량 줄이기" }).click();
     // 가게A: 18900 + 3000, 가게B: 17900 + 0
-    await expect(choose).toHaveText(["21,900원 · 주문서 준비", "17,900원 · 주문서 준비"]);
+    await expect(choose).toHaveText([
+      "21,900원 · 주문서 준비",
+      "17,900원 · 주문서 준비",
+    ]);
     await card.getByLabel("맛").selectOption("초코");
     await expect(choose.first()).toHaveText("21,900원 · 주문서 준비");
     await expect(sellers.first()).toContainText(
@@ -186,7 +196,9 @@ test("판매처 단추는 고른 값만 보내고, 주문을 요청했다고 표
     "POST",
     /\/choose$/,
   );
-  await expect(card).toContainText("가게A에서 38,800원으로 주문 진행을 요청했어요.");
+  await expect(card).toContainText(
+    "가게A에서 38,800원으로 주문 진행을 요청했어요.",
+  );
   expect(sent).toEqual({ seller: 0, options: { 맛: "달콤" }, quantity: 2 });
   await expect(card.getByTestId("product-offer-choose").first()).toBeDisabled();
   await expect(card.getByTestId("product-offer-cancel")).toHaveCount(0);
@@ -203,12 +215,14 @@ for (const width of [1280, 360]) {
     await page.route(`**/api/product-offers/${OFFER_ID}/choose`, (route) =>
       route.fulfill({ status: 409, json: { code: "CONVERSATION_BUSY" } }),
     );
-    const refused = page.waitForResponse(
-      (response) => new URL(response.url()).pathname.endsWith("/choose"),
+    const refused = page.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith("/choose"),
     );
     await seller.click();
     expect((await refused).status()).toBe(409);
-    await expect(card.getByRole("alert")).toHaveText("답변이 끝나면 다시 눌러 주세요.");
+    await expect(card.getByRole("alert")).toHaveText(
+      "답변이 끝나면 다시 눌러 주세요.",
+    );
     await expect(card.getByLabel("맛")).toHaveValue("달콤");
     await expect(seller).toHaveText("38,800원 · 주문서 준비");
     await expect(seller).toBeEnabled();
@@ -226,8 +240,8 @@ test("고를 수 없는 값이라고 서버가 거절하면 안내를 보이고 
       json: { code: "PRODUCT_OFFER_INVALID_CHOICE", message: "" },
     }),
   );
-  const refused = page.waitForResponse(
-    (response) => new URL(response.url()).pathname.endsWith("/choose"),
+  const refused = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/choose"),
   );
   await card.getByTestId("product-offer-choose").first().click();
   expect((await refused).status()).toBe(400);
@@ -267,7 +281,8 @@ for (const width of [1280, 360]) {
     await expect(card.getByLabel("맛")).toHaveCount(0);
     const choose = card.getByTestId("product-offer-choose");
     await expect(choose).toHaveCount(2);
-    for (const button of await choose.all()) await expect(button).toBeDisabled();
+    for (const button of await choose.all())
+      await expect(button).toBeDisabled();
     const overflow = await card.evaluate(
       (element) => element.scrollWidth > element.clientWidth,
     );
@@ -324,20 +339,25 @@ test("판매처 단추를 두 번 빨리 눌러도 고르기 요청은 한 번�
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(`**/api/product-offers/${OFFER_ID}/choose`, async (route) => {
-    chooses += 1;
-    await held;
-    return route.fulfill({
-      json: offer({
-        status: "CHOSEN",
-        choice: { store: "가게A", total_krw: 38800, quantity: 2 },
-      }),
-    });
-  });
+  await page.route(
+    `**/api/product-offers/${OFFER_ID}/choose`,
+    async (route) => {
+      chooses += 1;
+      await held;
+      return route.fulfill({
+        json: offer({
+          status: "CHOSEN",
+          choice: { store: "가게A", total_krw: 38800, quantity: 2 },
+        }),
+      });
+    },
+  );
   await card.getByTestId("product-offer-choose").first().dblclick();
   await expect.poll(() => chooses).toBe(1);
   release();
-  await expect(card).toContainText("가게A에서 38,800원으로 주문 진행을 요청했어요.");
+  await expect(card).toContainText(
+    "가게A에서 38,800원으로 주문 진행을 요청했어요.",
+  );
   expect(chooses).toBe(1);
 });
 
@@ -361,7 +381,9 @@ test("이미 고르거나 끝난 카드라는 답이면 안내 없이 카드 목
     });
   });
   await card.getByTestId("product-offer-choose").first().click();
-  await expect(card).toContainText("가게B에서 35,800원으로 주문 진행을 요청했어요.");
+  await expect(card).toContainText(
+    "가게B에서 35,800원으로 주문 진행을 요청했어요.",
+  );
   expect(state.offerReads).toBeGreaterThan(reads);
   await expect(card.getByRole("alert")).toHaveCount(0);
 });

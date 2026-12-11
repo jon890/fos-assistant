@@ -15,13 +15,18 @@ async function send(page: Page, text: string): Promise<void> {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다", async ({ page }, testInfo) => {
+test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다", async ({
+  page,
+}, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const nav = places(page);
   await expect(nav).toHaveCount(1);
   await expect(nav.getByRole("link")).toHaveText(PLACE_LABELS);
-  await expect(nav.getByRole("link", { name: "대화" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "대화" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   const box = (await nav.boundingBox())!;
   const viewport = page.viewportSize()!;
   if (testInfo.project.name === "mobile") {
@@ -33,41 +38,65 @@ test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목�
     expect(box.x).toBeLessThan(2);
     expect(box.height).toBeGreaterThan(viewport.height / 2);
   }
-  await expect(page.getByRole("navigation", { name: "대화 목록" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "대화 목록" })).toHaveCount(
+    0,
+  );
   await expect(page.getByRole("link", { name: "새 대화" })).toHaveCount(0);
-  await expect(page.getByRole("searchbox", { name: "대화 검색" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "사이드바 열기" })).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  await expect(page.getByRole("searchbox", { name: "대화 검색" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("button", { name: "사이드바 열기" })).toHaveCount(
+    0,
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(viewport.width);
 });
 
-test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다", async ({ page }) => {
+test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const room = page.url();
   await places(page).getByRole("link", { name: "연결" }).click();
   await expect(page).toHaveURL(/\/connections$/);
-  await expect(places(page).getByRole("link", { name: "연결" })).toHaveAttribute("aria-current", "page");
+  await expect(
+    places(page).getByRole("link", { name: "연결" }),
+  ).toHaveAttribute("aria-current", "page");
   await places(page).getByRole("link", { name: "설정" }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(places(page).getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
-  await places(page).getByRole("link", { name: /^할 일/ }).click();
+  await expect(
+    places(page).getByRole("link", { name: "설정" }),
+  ).toHaveAttribute("aria-current", "page");
+  await places(page)
+    .getByRole("link", { name: /^할 일/ })
+    .click();
   await expect(page).toHaveURL(/\/todo$/);
-  await expect(places(page).getByRole("link", { name: /^할 일/ })).toHaveAttribute("aria-current", "page");
+  await expect(
+    places(page).getByRole("link", { name: /^할 일/ }),
+  ).toHaveAttribute("aria-current", "page");
   await places(page).getByRole("link", { name: "맡길 일" }).click();
   await expect(page).toHaveURL(/\/use-cases$/);
-  await expect(page.getByRole("heading", { name: "맡길 일", level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "맡길 일", level: 1 }),
+  ).toBeVisible();
   await places(page).getByRole("link", { name: "대화" }).click();
   await expect(page).toHaveURL(room);
 });
 
-test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이어진다", async ({ page }, testInfo) => {
+test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이어진다", async ({
+  page,
+}, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const room = page.url();
   await waitForStartComposer(page);
   const text = `기본 대화 검사 ${testInfo.project.name} ${Date.now()}`;
   await send(page, text);
-  await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("assistant-message").last()).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page).toHaveURL(room);
   await page.reload();
   await expect(page.getByTestId("user-message").last()).toContainText(text);
@@ -80,16 +109,21 @@ test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이
   await expect(page.getByTestId("assistant-message").last()).toBeInViewport();
 });
 
-test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을 유지한다", async ({ page }, testInfo) => {
+test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을 유지한다", async ({
+  page,
+}, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const room = page.url();
   const rowPath = `/api/chat/conversations/${new URL(room).pathname.split("/").at(-1)}`;
   let rowAvailable = false;
-  await page.route((url) => url.pathname === rowPath, async (route) => {
-    if (rowAvailable) await route.continue();
-    else await route.fulfill({ status: 503 });
-  });
+  await page.route(
+    (url) => url.pathname === rowPath,
+    async (route) => {
+      if (rowAvailable) await route.continue();
+      else await route.fulfill({ status: 503 });
+    },
+  );
 
   await page.reload();
   const retry = page.getByRole("button", { name: "대화 정보 다시 읽기" });
@@ -103,12 +137,17 @@ test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을
   await expect(retry).toHaveCount(0);
 
   rowAvailable = false;
-  await send(page, `대화 정보 재시도 검사 ${testInfo.project.name} ${Date.now()}`);
+  await send(
+    page,
+    `대화 정보 재시도 검사 ${testInfo.project.name} ${Date.now()}`,
+  );
   await expect(retry).toBeVisible();
   await composer.fill("다음에 보내려고 쓰던 글");
   await expect(page).toHaveURL(room);
   // 답변을 마칠 때 자동으로 다시 읽는다. 그 요청도 실패한 뒤에 수동 재시도만 성공하게 한다.
-  await expect(page.getByRole("button", { name: "중지", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "중지", exact: true }),
+  ).toHaveCount(0);
   await expect(retry).toBeVisible();
   rowAvailable = true;
   await retry.click();
@@ -116,11 +155,18 @@ test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을
   await expect(composer).toHaveValue("다음에 보내려고 쓰던 글");
 });
 
-test("없앤 주소는 기본 대화로 넘어가고 새 대화 단축키는 아무것도 열지 않는다", async ({ page }) => {
+test("없앤 주소는 기본 대화로 넘어가고 새 대화 단축키는 아무것도 열지 않는다", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const room = page.url();
-  for (const old of ["/new", "/now", "/now?tab=notifications", "/notifications"]) {
+  for (const old of [
+    "/new",
+    "/now",
+    "/now?tab=notifications",
+    "/notifications",
+  ]) {
     await page.goto(old);
     await expect(page, old).toHaveURL(room);
   }
@@ -136,7 +182,9 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
     test.skip(testInfo.project.name !== "mobile", "탭 바는 휴대폰에만 있다");
   });
 
-  test("입력창을 눌러 키보드가 올라오면 탭 바가 키보드 바로 위에, 입력창이 그 위에 붙고 내리면 돌아온다", async ({ page }) => {
+  test("입력창을 눌러 키보드가 올라오면 탭 바가 키보드 바로 위에, 입력창이 그 위에 붙고 내리면 돌아온다", async ({
+    page,
+  }) => {
     await page.goto("/");
     await waitForStartComposer(page);
     await expect(places(page)).toBeVisible();
@@ -151,8 +199,12 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
     }, KEYBOARD);
     await textbox.focus();
     // 입력창이 다시 만들어지지 않는지 보려고 표시를 단다.
-    await textbox.evaluate((element) => element.setAttribute("data-same-input", ""));
-    await page.evaluate(() => window.visualViewport!.dispatchEvent(new Event("resize")));
+    await textbox.evaluate((element) =>
+      element.setAttribute("data-same-input", ""),
+    );
+    await page.evaluate(() =>
+      window.visualViewport!.dispatchEvent(new Event("resize")),
+    );
     await expect(page.locator("html")).toHaveAttribute("data-keyboard", "open");
     const visibleBottom = page.viewportSize()!.height - KEYBOARD;
     await expect(places(page)).toBeVisible();
@@ -161,39 +213,61 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
       const box = (await places(page).boundingBox())!;
       return box.y + box.height;
     };
-    await expect.poll(async () => Math.abs((await tabBottom()) - visibleBottom)).toBeLessThan(2);
+    await expect
+      .poll(async () => Math.abs((await tabBottom()) - visibleBottom))
+      .toBeLessThan(2);
     const tabs = (await places(page).boundingBox())!;
     const input = (await textbox.boundingBox())!;
     expect(input.y + input.height).toBeLessThanOrEqual(tabs.y);
     await expect(textbox).toBeFocused();
     await expect(textbox).toHaveAttribute("data-same-input", "");
     await page.evaluate(() => {
-      Object.defineProperty(window.visualViewport!, "height", { configurable: true, get: () => window.innerHeight });
+      Object.defineProperty(window.visualViewport!, "height", {
+        configurable: true,
+        get: () => window.innerHeight,
+      });
       window.visualViewport!.dispatchEvent(new Event("resize"));
     });
-    await expect(page.locator("html")).not.toHaveAttribute("data-keyboard", "open");
-    await expect.poll(tabBottom).toBeGreaterThan(page.viewportSize()!.height - 2);
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-keyboard",
+      "open",
+    );
+    await expect
+      .poll(tabBottom)
+      .toBeGreaterThan(page.viewportSize()!.height - 2);
   });
 });
 
-test("기본 대화의 위쪽에는 가운데 비서 묶음만 있고 「할 일」 단추가 없으며 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
+test("기본 대화의 위쪽에는 가운데 비서 묶음만 있고 「할 일」 단추가 없으며 휴대폰은 머리 줄이 없다", async ({
+  page,
+}, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   await waitForStartComposer(page);
   await send(page, `머리 줄 검사 ${Date.now()}`);
-  await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("assistant-message").last()).toBeVisible({
+    timeout: 30_000,
+  });
   // 「할 일」 단추는 메인 내비게이션의 「할 일」 곳으로 옮겼다(todo-screen spec REQ6).
   await expect(page.getByTestId("todo-entry")).toHaveCount(0);
   if (testInfo.project.name === "mobile") {
     const header = page.getByRole("banner").first();
     // 검사용 기본 비서는 이름을 지어 두어 위 막대 가운데에 앱 이름 대신 그 이름과 얼굴이 보인다(agent-avatar spec DECISION24, assistant-presence spec REQ1).
-    await expect(header.getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
+    await expect(header.getByTestId("top-bar-title")).not.toHaveText(
+      "검사용 비서",
+    );
     await expect(header.getByTestId("assistant-face")).toBeVisible();
     // 머리 줄의 에이전트 이름표가 없다.
-    await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
+    await expect(
+      page.getByRole("main").getByText("에이전트", { exact: true }),
+    ).toBeHidden();
   } else {
     // 넓은 화면의 머리 줄은 기본 비서의 이름표 대신 가운데 비서 묶음을 둔다(assistant-presence spec REQ3).
-    await expect(page.getByTestId("header-presence").getByTestId("header-assistant-face")).toBeVisible();
-    await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
+    await expect(
+      page.getByTestId("header-presence").getByTestId("header-assistant-face"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("에이전트", { exact: true }),
+    ).toBeHidden();
   }
 });

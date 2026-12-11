@@ -11,17 +11,23 @@ import test from "node:test";
 import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
-const COPIES = /^connectors\/[^/]+\/scripts\/(build|check-bundle)\.(?:ts|js|mjs|cjs)$/;
+const COPIES =
+  /^connectors\/[^/]+\/scripts\/(build|check-bundle)\.(?:ts|js|mjs|cjs)$/;
 
 /** 바로 아래 플러그인에 둔 복사본마다 공용 스크립트를 쓰라는 문구를 돌려준다. */
 export function copiedBuildScripts(files: readonly string[]): string[] {
   return files
     .filter((file) => COPIES.test(file))
-    .map((file) => `${file}: 공용 connectors/plugin-build.ts 와 connectors/plugin-check-bundle.ts 를 package.json 의 build, check:bundle 에서 부른다`);
+    .map(
+      (file) =>
+        `${file}: 공용 connectors/plugin-build.ts 와 connectors/plugin-check-bundle.ts 를 package.json 의 build, check:bundle 에서 부른다`,
+    );
 }
 
 test("바로 아래 플러그인에 빌드와 묶음 검사 스크립트의 복사본이 없다", () => {
-  const problems = copiedBuildScripts(trackedWorktreeFiles(ROOT, ["connectors"]));
+  const problems = copiedBuildScripts(
+    trackedWorktreeFiles(ROOT, ["connectors"]),
+  );
   assert.deepEqual(problems, [], `복사본이 있다:\n${problems.join("\n")}`);
 });
 

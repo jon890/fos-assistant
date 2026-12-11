@@ -15,7 +15,9 @@ export type SqlValue = string | number | bigint | boolean | null | undefined;
 type Row = Record<string, unknown>;
 
 /** 커리어 작업 폴더의 루트다. 데이터 파일, 맥락 문서 입력, 실행 폴더, 리포트가 이 아래에 있다. */
-export function resolveCareerStoreRoot(environment: Environment = process.env): string {
+export function resolveCareerStoreRoot(
+  environment: Environment = process.env,
+): string {
   const configured = environment.CAREER_WORKSPACE_ROOT?.trim();
   return configured ? resolve(configured) : DEFAULT_CAREER_WORKSPACE_ROOT;
 }
@@ -72,21 +74,35 @@ export class CareerDatabase implements SqlClient {
     return this.raw.query(sql).all(...params.map(bind)) as T[];
   }
 
-  get<T extends Row = Row>(sql: string, params: SqlValue[] = []): T | undefined {
-    return (this.raw.query(sql).get(...params.map(bind)) as T | null) ?? undefined;
+  get<T extends Row = Row>(
+    sql: string,
+    params: SqlValue[] = [],
+  ): T | undefined {
+    return (
+      (this.raw.query(sql).get(...params.map(bind)) as T | null) ?? undefined
+    );
   }
 
-  async queryRaw<T = Row[]>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T> {
+  async queryRaw<T = Row[]>(
+    strings: TemplateStringsArray,
+    ...values: unknown[]
+  ): Promise<T> {
     const query = fragment(strings, values);
     return this.all(query.text, query.params) as T;
   }
 
-  async executeRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<number> {
+  async executeRaw(
+    strings: TemplateStringsArray,
+    ...values: unknown[]
+  ): Promise<number> {
     const query = fragment(strings, values);
     return this.run(query.text, query.params);
   }
 
-  async queryRawUnsafe<T = Row[]>(text: string, ...params: unknown[]): Promise<T> {
+  async queryRawUnsafe<T = Row[]>(
+    text: string,
+    ...params: unknown[]
+  ): Promise<T> {
     return this.all(text, params as SqlValue[]) as T;
   }
 
@@ -134,7 +150,10 @@ export function placeholders(values: readonly unknown[]): string {
 }
 
 function userVersion(db: Database): number {
-  return Number((db.query("PRAGMA user_version").get() as { user_version: number }).user_version);
+  return Number(
+    (db.query("PRAGMA user_version").get() as { user_version: number })
+      .user_version,
+  );
 }
 
 /**
@@ -183,10 +202,15 @@ export function openCareerStore(
   let db: Database | undefined;
   try {
     db = new Database(file, { create: true });
-    db.exec(`PRAGMA busy_timeout = ${Math.trunc(options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS)}`);
+    db.exec(
+      `PRAGMA busy_timeout = ${Math.trunc(options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS)}`,
+    );
     if (existed) {
-      const check = db.query("PRAGMA integrity_check").all() as Array<{ integrity_check: string }>;
-      if (check.length !== 1 || check[0]?.integrity_check !== "ok") throw corruptError();
+      const check = db.query("PRAGMA integrity_check").all() as Array<{
+        integrity_check: string;
+      }>;
+      if (check.length !== 1 || check[0]?.integrity_check !== "ok")
+        throw corruptError();
     }
     db.exec("PRAGMA journal_mode = WAL");
     migrate(db);
@@ -216,7 +240,10 @@ export class SqlFragment {
   ) {}
 }
 
-function fragment(strings: readonly string[], values: readonly unknown[]): SqlFragment {
+function fragment(
+  strings: readonly string[],
+  values: readonly unknown[],
+): SqlFragment {
   let text = strings[0] ?? "";
   const params: SqlValue[] = [];
   values.forEach((value, index) => {
@@ -245,7 +272,13 @@ export const Sql = {
 
 /** 태그 붙은 템플릿으로 질의를 실행한다. `${값}` 은 자리표시자로 묶인다. */
 export interface SqlClient {
-  queryRaw<T = Row[]>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T>;
-  executeRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<number>;
+  queryRaw<T = Row[]>(
+    strings: TemplateStringsArray,
+    ...values: unknown[]
+  ): Promise<T>;
+  executeRaw(
+    strings: TemplateStringsArray,
+    ...values: unknown[]
+  ): Promise<number>;
   queryRawUnsafe<T = Row[]>(text: string, ...params: unknown[]): Promise<T>;
 }

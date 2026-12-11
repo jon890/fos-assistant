@@ -16,17 +16,26 @@ import type { AgentConnectionsView } from "../../../test/e2e/connector-support.t
 
 const tool = `mcp__${DEMO_CONNECTOR.mcp_server}__write_note`;
 
-test.skip(!process.env.BROWSER_CONNECTOR_CALLS_LOG, "탐색 QA 실행 명령으로 도구 호출 기록을 남긴다.");
+test.skip(
+  !process.env.BROWSER_CONNECTOR_CALLS_LOG,
+  "탐색 QA 실행 명령으로 도구 호출 기록을 남긴다.",
+);
 
 async function waitForBinding(page: Page, code: string) {
   await expect
-    .poll(async () => {
-      const response = await page.request.get(`/api/agents/${code}/connections`);
-      expect(response.ok()).toBeTruthy();
-      const { connections } = (await response.json()) as AgentConnectionsView;
-      return connections.find(({ connectorId }) => connectorId === DEMO_CONNECTOR.id)
-        ?.status;
-    }, { timeout: 30_000 })
+    .poll(
+      async () => {
+        const response = await page.request.get(
+          `/api/agents/${code}/connections`,
+        );
+        expect(response.ok()).toBeTruthy();
+        const { connections } = (await response.json()) as AgentConnectionsView;
+        return connections.find(
+          ({ connectorId }) => connectorId === DEMO_CONNECTOR.id,
+        )?.status;
+      },
+      { timeout: 30_000 },
+    )
     .toBe("READY");
 }
 
@@ -52,11 +61,17 @@ for (const decision of ["approve", "reject"] as const) {
       await bindDemoConnector(isolatedMember.email, code);
       await waitForBinding(page, code);
 
-      const conversationId = await openConversationWith(page, code, isolatedMember.email);
-      const note = `탐색 QA ${decision} ${testInfo.project.name} ${testInfo.repeatEachIndex}`;
-      await page.getByRole("textbox", { name: "메시지" }).fill(
-        `${CONNECTOR_TOOL_PROBE}\n${tool} ${JSON.stringify({ text: note })}`,
+      const conversationId = await openConversationWith(
+        page,
+        code,
+        isolatedMember.email,
       );
+      const note = `탐색 QA ${decision} ${testInfo.project.name} ${testInfo.repeatEachIndex}`;
+      await page
+        .getByRole("textbox", { name: "메시지" })
+        .fill(
+          `${CONNECTOR_TOOL_PROBE}\n${tool} ${JSON.stringify({ text: note })}`,
+        );
       await page.getByRole("button", { name: "보내기" }).click();
       const card = page.getByTestId("approval-card");
       await expect(card).toContainText(note);
@@ -65,7 +80,10 @@ for (const decision of ["approve", "reject"] as const) {
       const actions = async () => {
         const response = await page.request.get(actionsUrl);
         expect(response.ok()).toBeTruthy();
-        return (await response.json()) as { actionId: string; status: string }[];
+        return (await response.json()) as {
+          actionId: string;
+          status: string;
+        }[];
       };
       const [pending] = await actions();
       expect(pending?.status).toBe("PENDING");
@@ -74,18 +92,26 @@ for (const decision of ["approve", "reject"] as const) {
       await expect(card).toContainText(note);
       await expect(card).toHaveAttribute("data-status", "PENDING");
       expect(await actions()).toEqual(expect.arrayContaining([pending]));
-      await page.screenshot({ path: testInfo.outputPath("pending-after-reload.png") });
+      await page.screenshot({
+        path: testInfo.outputPath("pending-after-reload.png"),
+      });
 
       const decisionPath = `/api/connector-actions/${pending!.actionId}/${decision}`;
       const requests: string[] = [];
       page.on("request", (request) => {
-        if (request.method() === "POST" && new URL(request.url()).pathname === decisionPath) {
+        if (
+          request.method() === "POST" &&
+          new URL(request.url()).pathname === decisionPath
+        ) {
           requests.push(request.method());
         }
       });
       const [response] = await Promise.all([
-        page.waitForResponse((reply) =>
-          reply.request().method() === "POST" && new URL(reply.url()).pathname === decisionPath),
+        page.waitForResponse(
+          (reply) =>
+            reply.request().method() === "POST" &&
+            new URL(reply.url()).pathname === decisionPath,
+        ),
         card.getByTestId(`approval-${decision}`).click({
           clickCount: decision === "approve" ? 2 : 1,
         }),
@@ -94,11 +120,14 @@ for (const decision of ["approve", "reject"] as const) {
       const status = decision === "approve" ? "SUCCEEDED" : "REJECTED";
       expect(await response.json()).toMatchObject({ status });
       await expect(card).toHaveCount(0);
-      const notice = decision === "approve" ? "실행이 끝났어요" : "요청을 거절했어요";
+      const notice =
+        decision === "approve" ? "실행이 끝났어요" : "요청을 거절했어요";
       await expect(page.getByText(notice, { exact: false })).toBeVisible();
       expect(requests).toHaveLength(1);
       expect(await actions()).toEqual(
-        expect.arrayContaining([expect.objectContaining({ actionId: pending!.actionId, status })]),
+        expect.arrayContaining([
+          expect.objectContaining({ actionId: pending!.actionId, status }),
+        ]),
       );
       await page.screenshot({ path: testInfo.outputPath("decision.png") });
     } finally {

@@ -1,4 +1,10 @@
-import { ADDRESS, CONTROL, INVISIBLE, ENCODED_WORD, INVISIBLE_MARKS } from "./constants.ts";
+import {
+  ADDRESS,
+  CONTROL,
+  INVISIBLE,
+  ENCODED_WORD,
+  INVISIBLE_MARKS,
+} from "./constants.ts";
 import { GmailError } from "./errors.ts";
 import { decodeHeader, encodeSubjectHeader } from "./message.ts";
 

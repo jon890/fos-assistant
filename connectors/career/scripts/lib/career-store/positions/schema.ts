@@ -22,7 +22,10 @@ export const analysisPolicySchema = z
   })
   .strict()
   .superRefine((policy, context) => {
-    if (policy.prioritySlots + policy.agingSlots !== policy.dailyAnalysisLimit) {
+    if (
+      policy.prioritySlots + policy.agingSlots !==
+      policy.dailyAnalysisLimit
+    ) {
       context.addIssue({
         code: "custom",
         path: ["prioritySlots"],
@@ -79,7 +82,10 @@ export const analysisUpdateSchema = z
   })
   .strict()
   .superRefine((analysis, context) => {
-    const sum = Object.values(analysis.scoreBreakdown).reduce((total, value) => total + value, 0);
+    const sum = Object.values(analysis.scoreBreakdown).reduce(
+      (total, value) => total + value,
+      0,
+    );
     if (sum !== analysis.fitScore) {
       context.addIssue({
         code: "custom",
@@ -140,9 +146,16 @@ export const recommendationRequestSchema = z
   })
   .strict();
 
-export const companyPreferenceUpdateSchema = companyPreferenceSchema.omit({ updatedAt: true });
+export const companyPreferenceUpdateSchema = companyPreferenceSchema.omit({
+  updatedAt: true,
+});
 
-export const analysisStatusSchema = z.enum(["fresh", "new", "changed", "stale"]);
+export const analysisStatusSchema = z.enum([
+  "fresh",
+  "new",
+  "changed",
+  "stale",
+]);
 
 export const analysisQueueCandidateSchema = z
   .object({
@@ -210,7 +223,10 @@ export const companyTierQueueCompanySchema = z
         message: "첫 평가 회사에는 이전 평가를 담지 않습니다.",
       });
     }
-    if (company.assessmentStatus === "stale" && company.priorValidUntil === null) {
+    if (
+      company.assessmentStatus === "stale" &&
+      company.priorValidUntil === null
+    ) {
       context.addIssue({
         code: "custom",
         path: ["priorValidUntil"],
@@ -295,7 +311,9 @@ export const companyTierResultSchema = z
         message: "성장 범위와 보상 상승과 팀 성장 신호가 한 번씩 필요합니다.",
       });
     }
-    const ids = new Set(result.evidence.map((entry) => entry.id).filter(Boolean));
+    const ids = new Set(
+      result.evidence.map((entry) => entry.id).filter(Boolean),
+    );
     for (const [index, signal] of result.signals.entries()) {
       if (signal.level !== "unknown" && signal.evidenceIds.length === 0) {
         context.addIssue({
@@ -390,7 +408,8 @@ export function refineCompanyTierProvenance(
         context.addIssue({
           code: "custom",
           path: [path],
-          message: "모델 평가 tier에는 평가 ID와 시각과 만료일과 신뢰도와 이유가 필요합니다.",
+          message:
+            "모델 평가 tier에는 평가 ID와 시각과 만료일과 신뢰도와 이유가 필요합니다.",
         });
       }
     }
@@ -401,7 +420,8 @@ export function refineCompanyTierProvenance(
       context.addIssue({
         code: "custom",
         path: [path],
-        message: "사람 override와 기본 tier에는 모델 평가 정보를 담지 않습니다.",
+        message:
+          "사람 override와 기본 tier에는 모델 평가 정보를 담지 않습니다.",
       });
     }
   }
@@ -467,7 +487,9 @@ export const publicCompanyAssessmentSchema = z
     evidence: z.array(companyTierEvidenceSchema),
   })
   .strict();
-export type PublicCompanyAssessment = z.infer<typeof publicCompanyAssessmentSchema>;
+export type PublicCompanyAssessment = z.infer<
+  typeof publicCompanyAssessmentSchema
+>;
 
 export const recommendationResponseSchema = z
   .object({
@@ -680,7 +702,9 @@ export const companyEvidenceSaveResponseSchema = z
   .strict();
 
 export type CompanyEvidence = z.infer<typeof companyEvidenceSchema>;
-export const storedCompanyEvidenceSchema = companyEvidenceSchema.safeExtend({ id: nonEmpty });
+export const storedCompanyEvidenceSchema = companyEvidenceSchema.safeExtend({
+  id: nonEmpty,
+});
 export type StoredCompanyEvidence = z.infer<typeof storedCompanyEvidenceSchema>;
 export const companyActivePostingSchema = z
   .object({
@@ -690,9 +714,15 @@ export const companyActivePostingSchema = z
   })
   .strict();
 export type CompanyActivePosting = z.infer<typeof companyActivePostingSchema>;
-export type CompanyEvidenceSourceType = z.infer<typeof companyEvidenceSourceTypeSchema>;
-export type CompanyEvidenceRequest = z.infer<typeof companyEvidenceRequestSchema>;
-export type CompanyEvidenceSaveResponse = z.infer<typeof companyEvidenceSaveResponseSchema>;
+export type CompanyEvidenceSourceType = z.infer<
+  typeof companyEvidenceSourceTypeSchema
+>;
+export type CompanyEvidenceRequest = z.infer<
+  typeof companyEvidenceRequestSchema
+>;
+export type CompanyEvidenceSaveResponse = z.infer<
+  typeof companyEvidenceSaveResponseSchema
+>;
 
 export type PositionExclusion = z.infer<typeof positionExclusionSchema>;
 export type ExclusionsRequest = z.infer<typeof exclusionsRequestSchema>;
@@ -701,19 +731,35 @@ export type AnalysisPolicy = z.infer<typeof analysisPolicySchema>;
 export type CompanyPreference = z.infer<typeof companyPreferenceSchema>;
 export type AnalysisUpdate = z.infer<typeof analysisUpdateSchema>;
 export type CollectionRequest = z.infer<typeof collectionRequestSchema>;
-export type AnalysisResultsRequest = z.infer<typeof analysisResultsRequestSchema>;
-export type AnalysisResultsResponse = z.infer<typeof analysisResultsResponseSchema>;
+export type AnalysisResultsRequest = z.infer<
+  typeof analysisResultsRequestSchema
+>;
+export type AnalysisResultsResponse = z.infer<
+  typeof analysisResultsResponseSchema
+>;
 export type AnalysisFailure = z.infer<typeof analysisFailureSchema>;
 export type AnalysisFailureCode = z.infer<typeof analysisFailureCodeSchema>;
 export type AnalysisQueueResponse = z.infer<typeof analysisQueueResponseSchema>;
-export type CompanyTierQueueResponse = z.infer<typeof companyTierQueueResponseSchema>;
+export type CompanyTierQueueResponse = z.infer<
+  typeof companyTierQueueResponseSchema
+>;
 export type CompanyTierResult = z.infer<typeof companyTierResultSchema>;
 export type CompanyTierFailure = z.infer<typeof companyTierFailureSchema>;
-export type CompanyTierReportedFailureCode = z.infer<typeof companyTierFailureCodeSchema>;
-export type CompanyTierResultsRequest = z.infer<typeof companyTierResultsRequestSchema>;
-export type CompanyTierResultsResponse = z.infer<typeof companyTierResultsResponseSchema>;
-export type PositionPreparationResponse = z.infer<typeof positionPreparationResponseSchema>;
+export type CompanyTierReportedFailureCode = z.infer<
+  typeof companyTierFailureCodeSchema
+>;
+export type CompanyTierResultsRequest = z.infer<
+  typeof companyTierResultsRequestSchema
+>;
+export type CompanyTierResultsResponse = z.infer<
+  typeof companyTierResultsResponseSchema
+>;
+export type PositionPreparationResponse = z.infer<
+  typeof positionPreparationResponseSchema
+>;
 export type CompanyTierRecommendationSummary = z.infer<
   typeof companyTierRecommendationSummarySchema
 >;
-export type RecommendationResponse = z.infer<typeof recommendationResponseSchema>;
+export type RecommendationResponse = z.infer<
+  typeof recommendationResponseSchema
+>;

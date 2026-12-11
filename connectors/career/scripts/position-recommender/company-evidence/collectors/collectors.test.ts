@@ -4,7 +4,11 @@ import { githubCollector } from "./github.ts";
 import { jobPostingCollector } from "./job-posting.ts";
 import { collectCompanyEvidence } from "./registry.ts";
 import { techBlogCollector } from "./tech-blog.ts";
-import type { CollectorInput, CompanyEvidenceCollector, EvidenceFetcher } from "./types.ts";
+import type {
+  CollectorInput,
+  CompanyEvidenceCollector,
+  EvidenceFetcher,
+} from "./types.ts";
 
 const now = new Date("2026-09-24T00:00:00.000Z");
 
@@ -26,7 +30,11 @@ function input(
     preference,
     existingEvidence: [],
     activePostings: [
-      { title: "백엔드 개발자", url: "https://example.com/jobs/1", firstSeenAt: "2026-09-18" },
+      {
+        title: "백엔드 개발자",
+        url: "https://example.com/jobs/1",
+        firstSeenAt: "2026-09-18",
+      },
     ],
     now,
     fetcher,
@@ -68,7 +76,9 @@ describe("인증키가 필요 없는 회사 근거 수집기", () => {
   });
 
   test("RSS 404와 GitHub 403은 근거 없이 진단만 남긴다", async () => {
-    expect((await techBlogCollector.collect(input(reply("", 404)))).evidence).toEqual([]);
+    expect(
+      (await techBlogCollector.collect(input(reply("", 404)))).evidence,
+    ).toEqual([]);
     const result = await githubCollector.collect(input(reply("", 403)));
     expect(result.evidence).toEqual([]);
     expect(result.diagnostics[0]).toContain("403");
@@ -113,9 +123,14 @@ describe("인증키가 필요 없는 회사 근거 수집기", () => {
         throw new Error("고정된 실패");
       },
     };
-    const result = await collectCompanyEvidence(input(reply("")), [broken, jobPostingCollector]);
+    const result = await collectCompanyEvidence(input(reply("")), [
+      broken,
+      jobPostingCollector,
+    ]);
     expect(result.diagnostics).toEqual(["broken: 수집 실패"]);
-    expect(result.evidence.map((entry) => entry.sourceType)).toEqual(["job-posting"]);
+    expect(result.evidence.map((entry) => entry.sourceType)).toEqual([
+      "job-posting",
+    ]);
     expect(result.evidence[0]?.summary).toContain("수집 이력이 30일보다 짧아");
   });
 
@@ -126,8 +141,12 @@ describe("인증키가 필요 없는 회사 근거 수집기", () => {
       stargazers_count: index,
       pushed_at: "2026-09-20T00:00:00Z",
     }));
-    const result = await githubCollector.collect(input(reply(JSON.stringify(repos))));
-    expect((result.evidence[0]?.payloadJson.repos as unknown[]).length).toBe(20);
+    const result = await githubCollector.collect(
+      input(reply(JSON.stringify(repos))),
+    );
+    expect((result.evidence[0]?.payloadJson.repos as unknown[]).length).toBe(
+      20,
+    );
     expect(result.evidence[0]!.summary.length).toBeLessThanOrEqual(500);
   });
 });

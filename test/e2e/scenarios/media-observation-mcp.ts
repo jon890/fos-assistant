@@ -338,7 +338,14 @@ export const mediaObservationMcpScenario: Scenario = {
         recordRequestsAfterSave === mapping.rows.length,
         "record 요청 카운터가 저장 요청을 세지 못했다",
       );
-      await checkPipelineEvidence(context, token, session, fixtures, sent, sentIds);
+      await checkPipelineEvidence(
+        context,
+        token,
+        session,
+        fixtures,
+        sent,
+        sentIds,
+      );
       const native = `native-${randomUUID()}`;
       const registered = await fetch(
         `${context.api.replace(/\/api\/v1$/, "")}/internal/hermes/session-bindings/subagent`,
@@ -501,7 +508,10 @@ export const mediaObservationMcpScenario: Scenario = {
             contextFor(token, RECORD, nextSession),
           ),
         );
-        expect(large.revision === 2, "큰 본문이 새 revision으로 저장되지 않았다");
+        expect(
+          large.revision === 2,
+          "큰 본문이 새 revision으로 저장되지 않았다",
+        );
       }
       const budgetSeen: string[] = [];
       let budgetCursor: string | null = null;

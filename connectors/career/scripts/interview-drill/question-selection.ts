@@ -1,4 +1,8 @@
-import { INTERVIEW_BARS, inferredInterviewBar, type InterviewBar } from "./follow-up-policy.ts";
+import {
+  INTERVIEW_BARS,
+  inferredInterviewBar,
+  type InterviewBar,
+} from "./follow-up-policy.ts";
 
 export type SelectableQuestion = {
   id: string;
@@ -31,14 +35,21 @@ function previousDate(date: string): string {
 function interviewBar(question: SelectableQuestion): InterviewBar {
   return question.bar ?? inferredInterviewBar(question.difficulty);
 }
-function barPriorityBoost(question: SelectableQuestion, target?: InterviewBar): number {
+function barPriorityBoost(
+  question: SelectableQuestion,
+  target?: InterviewBar,
+): number {
   if (!target) return 0;
   const distance = Math.abs(
-    INTERVIEW_BARS.indexOf(target) - INTERVIEW_BARS.indexOf(interviewBar(question)),
+    INTERVIEW_BARS.indexOf(target) -
+      INTERVIEW_BARS.indexOf(interviewBar(question)),
   );
   return distance === 0 ? 2 : distance === 1 ? 1 : 0;
 }
-function inWindow(question: SelectableQuestion, target?: InterviewBar): boolean {
+function inWindow(
+  question: SelectableQuestion,
+  target?: InterviewBar,
+): boolean {
   if (!target) return true;
   const index = INTERVIEW_BARS.indexOf(interviewBar(question));
   const targetIndex = INTERVIEW_BARS.indexOf(target);
@@ -54,7 +65,11 @@ function selectWithStretch<Q extends SelectableQuestion>(
   const selected = pool.slice(0, count);
   if (!target || count === 0 || target === "global-scale") return selected;
   const stretchBar = INTERVIEW_BARS[INTERVIEW_BARS.indexOf(target) + 1];
-  if (!stretchBar || selected.some((item) => interviewBar(item.q) === stretchBar)) return selected;
+  if (
+    !stretchBar ||
+    selected.some((item) => interviewBar(item.q) === stretchBar)
+  )
+    return selected;
   const stretch = pool.find((item) => interviewBar(item.q) === stretchBar);
   return stretch ? [...selected.slice(0, -1), stretch] : selected;
 }
@@ -66,7 +81,9 @@ function sequenceOrder(question: SelectableQuestion): number {
   if (question.sequenceHint === "closing") return 4;
   if (question.difficulty === "basic") return 1;
   if (
-    question.tags?.some((tag) => ["incident", "customer-impact"].includes(tag)) ||
+    question.tags?.some((tag) =>
+      ["incident", "customer-impact"].includes(tag),
+    ) ||
     question.topic.includes("failure") ||
     question.topic.includes("retry")
   )
@@ -99,7 +116,11 @@ export function toDrillProgress(
   );
 }
 
-export function dueForReview(progress: DrillProgress, topic: string, today: string): boolean {
+export function dueForReview(
+  progress: DrillProgress,
+  topic: string,
+  today: string,
+): boolean {
   const next = progress[topic]?.next_review_date;
   return next != null && next <= today;
 }
@@ -107,15 +128,23 @@ export function dueForReview(progress: DrillProgress, topic: string, today: stri
 export function selectFromBank<Q extends SelectableQuestion>(
   bank: Q[],
   progress: DrillProgress,
-  options: { today: string; maxCount?: number; target?: InterviewBar; mixApplication?: boolean },
+  options: {
+    today: string;
+    maxCount?: number;
+    target?: InterviewBar;
+    mixApplication?: boolean;
+  },
 ): Q[] {
   const { today: currentDay, target } = options;
   const maxCount = options.maxCount ?? 5;
   const eligible = bank
     .map((q) => {
       const entry = progress[q.topic];
-      const due = !entry?.next_review_date || entry.next_review_date <= currentDay;
-      const recent = entry?.last_passed != null && entry.last_passed >= previousDate(currentDay);
+      const due =
+        !entry?.next_review_date || entry.next_review_date <= currentDay;
+      const recent =
+        entry?.last_passed != null &&
+        entry.last_passed >= previousDate(currentDay);
       let priority = recent
         ? -1
         : due && (entry?.fail_count ?? 0) > 0
@@ -126,7 +155,9 @@ export function selectFromBank<Q extends SelectableQuestion>(
               ? 1
               : 0;
       if (priority >= 0)
-        priority += (q.sourceScope === "application" ? 10 : 0) + barPriorityBoost(q, target);
+        priority +=
+          (q.sourceScope === "application" ? 10 : 0) +
+          barPriorityBoost(q, target);
       return { q, priority };
     })
     .filter((item) => item.priority >= 0 && inWindow(item.q, target))

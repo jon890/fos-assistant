@@ -38,13 +38,36 @@ const EXCLUDED = new Set([
   "web/src/app/connections/accountbook/page.tsx",
 ]);
 
-const FORBIDDEN = ["accountbook", "ACCOUNTBOOK_", "fab_", "가계부", "gmail", "googleapis", "naver", "네이버", "tossinvest", "TOSSINVEST_", "토스증권", "financial-workbench", "FINANCIAL_WORKBENCH_", "fwb_", "워크벤치"].map((word) => word.toLowerCase());
+const FORBIDDEN = [
+  "accountbook",
+  "ACCOUNTBOOK_",
+  "fab_",
+  "가계부",
+  "gmail",
+  "googleapis",
+  "naver",
+  "네이버",
+  "tossinvest",
+  "TOSSINVEST_",
+  "토스증권",
+  "financial-workbench",
+  "FINANCIAL_WORKBENCH_",
+  "fwb_",
+  "워크벤치",
+].map((word) => word.toLowerCase());
 
 /** 금지 낱말이 든 파일의 경로를 돌려준다. 읽는 방법을 받아 파일 없이도 시험한다. */
-export function findForbidden(files: readonly string[], read: (file: string) => string): string[] {
+export function findForbidden(
+  files: readonly string[],
+  read: (file: string) => string,
+): string[] {
   return files.filter((file) => {
     // 사이트별 요령은 Java 코드 대신 이 리소스에서 읽는다.
-    if (EXCLUDED.has(file) || /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)) return false;
+    if (
+      EXCLUDED.has(file) ||
+      /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)
+    )
+      return false;
     const text = read(file).toLowerCase();
     return FORBIDDEN.some((word) => text.includes(word));
   });
@@ -61,23 +84,37 @@ test("운영 코드에 특정 서비스의 이름이 없다", () => {
   ]);
   assert.ok(files.length > 0, "검사할 파일 목록이 비었다");
 
-  const offenders = findForbidden(files, (file) => readFileSync(join(ROOT, file), "utf8"));
+  const offenders = findForbidden(files, (file) =>
+    readFileSync(join(ROOT, file), "utf8"),
+  );
 
-  assert.deepEqual(offenders, [], `금지 낱말이 든 파일이 있다: ${offenders.join(", ")}`);
+  assert.deepEqual(
+    offenders,
+    [],
+    `금지 낱말이 든 파일이 있다: ${offenders.join(", ")}`,
+  );
 });
 
 test("금지 낱말이 든 파일은 그 이름을 돌려준다", () => {
   const contents: Record<string, string> = {
-    "backend/src/main/A.java": "class A { String k = \"ACCOUNTBOOK_URL\"; }",
+    "backend/src/main/A.java": 'class A { String k = "ACCOUNTBOOK_URL"; }',
     "web/src/b.tsx": "<p>가계부 연결</p>",
     "web/src/c.ts": "const prefix = 'FAB_';",
     "hermes/plugins/x/__init__.py": "NAME = 'accountbook'",
     "web/src/ok.ts": "const connector = 'generic';",
   };
 
-  const offenders = findForbidden(Object.keys(contents), (file) => contents[file]!);
+  const offenders = findForbidden(
+    Object.keys(contents),
+    (file) => contents[file]!,
+  );
 
-  assert.deepEqual(offenders, ["backend/src/main/A.java", "web/src/b.tsx", "web/src/c.ts", "hermes/plugins/x/__init__.py"]);
+  assert.deepEqual(offenders, [
+    "backend/src/main/A.java",
+    "web/src/b.tsx",
+    "web/src/c.ts",
+    "hermes/plugins/x/__init__.py",
+  ]);
 });
 
 test("예외 목록의 파일은 금지 낱말이 있어도 걸리지 않는다", () => {

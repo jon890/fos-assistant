@@ -44,10 +44,14 @@ export async function completeCompanyTierAssessment(
     ...updates.failures.map((failure) => failure.companyKey),
   ];
   const duplicated = [
-    ...new Set(submitted.filter((key, index) => submitted.indexOf(key) !== index)),
+    ...new Set(
+      submitted.filter((key, index) => submitted.indexOf(key) !== index),
+    ),
   ];
   if (duplicated.length > 0) {
-    throw new Error(`평가 결과와 실패 보고에 같은 회사가 함께 있습니다: ${joinKeys(duplicated)}`);
+    throw new Error(
+      `평가 결과와 실패 보고에 같은 회사가 함께 있습니다: ${joinKeys(duplicated)}`,
+    );
   }
   const missing = open.filter((key) => !submitted.includes(key));
   const unexpected = submitted.filter((key) => !open.includes(key));
@@ -64,7 +68,11 @@ export async function completeCompanyTierAssessment(
   };
   const idempotencyKey = `company-tier-results:${queue.companyTierRunId}:${canonicalRequestHash(body).slice(7, 23)}`;
   const client = createClient();
-  const result = await client.saveCompanyTierResults(queue.companyTierRunId, body, idempotencyKey);
+  const result = await client.saveCompanyTierResults(
+    queue.companyTierRunId,
+    body,
+    idempotencyKey,
+  );
 
   let analysisRunId: string | null = null;
   let analysisQueueOutput: string | null = null;
@@ -76,7 +84,11 @@ export async function completeCompanyTierAssessment(
     analysisRunId = analysisQueue.analysisRunId;
     const resolvedOutput = resolve(analysisQueueOutputPath);
     mkdirSync(dirname(resolvedOutput), { recursive: true });
-    writeFileSync(resolvedOutput, `${JSON.stringify(analysisQueue, null, 2)}\n`, "utf8");
+    writeFileSync(
+      resolvedOutput,
+      `${JSON.stringify(analysisQueue, null, 2)}\n`,
+      "utf8",
+    );
     analysisQueueOutput = resolvedOutput;
   }
 
@@ -96,7 +108,8 @@ export async function completeCompanyTierAssessment(
 
 const spec: CliSpec = {
   name: "complete_company_tier_assessment.ts",
-  summary: "회사 tier 평가 결과를 Backend에 반영하고 이어서 공고 분석 큐를 만든다.",
+  summary:
+    "회사 tier 평가 결과를 Backend에 반영하고 이어서 공고 분석 큐를 만든다.",
   options: {
     "--queue": { value: true, description: "준비 단계 회사 tier 큐 JSON" },
     "--input": { value: true, description: "모델 회사 tier 평가 갱신 JSON" },
@@ -117,8 +130,14 @@ if (import.meta.main) {
       typeof inputPath !== "string" ||
       typeof analysisQueueOutputPath !== "string"
     ) {
-      throw new Error("--queue, --input과 --analysis-queue-output이 필요합니다.");
+      throw new Error(
+        "--queue, --input과 --analysis-queue-output이 필요합니다.",
+      );
     }
-    return completeCompanyTierAssessment(queuePath, inputPath, analysisQueueOutputPath);
+    return completeCompanyTierAssessment(
+      queuePath,
+      inputPath,
+      analysisQueueOutputPath,
+    );
   });
 }

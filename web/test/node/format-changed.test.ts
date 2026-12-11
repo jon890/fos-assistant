@@ -19,7 +19,11 @@ let repo: string;
 function git(...args: string[]): void {
   execFileSync("git", args, {
     cwd: repo,
-    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
   });
 }
 
@@ -43,7 +47,16 @@ beforeEach(() => {
   write("web/src/base.ts", "export const base = 1;\n");
   git("init", "-q", "-b", "main");
   git("add", "-A");
-  git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "base");
+  git(
+    "-c",
+    "user.name=test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "-q",
+    "-m",
+    "base",
+  );
   git("update-ref", "refs/remotes/origin/main", "HEAD");
 });
 

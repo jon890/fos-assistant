@@ -19,7 +19,9 @@ export type PositionExclusionsSource = {
 export type PositionExclusions = BackendPositionExclusion[];
 export type EnrichedPositionExclusion = BackendPositionExclusion;
 
-function validatePositionExclusions(rules: BackendPositionExclusion[]): PositionExclusions {
+function validatePositionExclusions(
+  rules: BackendPositionExclusion[],
+): PositionExclusions {
   for (const rule of rules) {
     if (rule.scope === "posting") {
       sourceIdSchema.parse(rule.source);
@@ -53,7 +55,9 @@ export async function loadPositionExclusions(
   } catch (error) {
     // 저장소가 잠겼거나 깨졌으면 감싸지 않는다. 실행기가 그 code 를 첫 줄에 내야 한다.
     if (error instanceof CareerStoreError) throw error;
-    throw new Error(`FAIL position exclusions: ${exclusionFailureReason(error)}`);
+    throw new Error(
+      `FAIL position exclusions: ${exclusionFailureReason(error)}`,
+    );
   }
 }
 
@@ -68,7 +72,10 @@ export function filterExcludedPostings(
   const rejectedBySource = new Map<string, number>();
   const eligible = posts.filter((post) => {
     if (matchExclusion(index, post) === null) return true;
-    rejectedBySource.set(post.source, (rejectedBySource.get(post.source) ?? 0) + 1);
+    rejectedBySource.set(
+      post.source,
+      (rejectedBySource.get(post.source) ?? 0) + 1,
+    );
     return false;
   });
   return { eligible, rejectedBySource };

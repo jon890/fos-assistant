@@ -22,9 +22,17 @@ export function contractCalls(fake: Fake) {
         headers?: Record<string, string>;
       },
     ) => {
-      const path = contractPath(template as Parameters<typeof contractPath>[0], options);
+      const path = contractPath(
+        template as Parameters<typeof contractPath>[0],
+        options,
+      );
       const upper = method.toUpperCase();
-      if (upper === "GET" && options?.body === undefined && options?.headers === undefined) return fake(path);
+      if (
+        upper === "GET" &&
+        options?.body === undefined &&
+        options?.headers === undefined
+      )
+        return fake(path);
       return fake(path, {
         method: upper,
         ...(options?.body === undefined ? {} : { body: options.body }),

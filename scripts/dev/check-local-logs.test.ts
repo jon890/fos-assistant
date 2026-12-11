@@ -1,29 +1,58 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
 
 function runCheck(fail: boolean, failPublicSafe = false) {
-  const directory = realpathSync(mkdtempSync(join(tmpdir(), "check-local-logs-")));
+  const directory = realpathSync(
+    mkdtempSync(join(tmpdir(), "check-local-logs-")),
+  );
   const checks = join(directory, "scripts/checks");
   const dev = join(directory, "scripts/dev");
   const bin = join(directory, "bin");
   const logs = join(directory, "temporary logs");
-  for (const folder of [checks, dev, bin, logs]) mkdirSync(folder, { recursive: true });
-  copyFileSync(new URL("./check-local.ts", import.meta.url), join(dev, "check-local.ts"));
-  copyFileSync(new URL("./check-local-select.ts", import.meta.url), join(dev, "check-local-select.ts"));
+  for (const folder of [checks, dev, bin, logs])
+    mkdirSync(folder, { recursive: true });
+  copyFileSync(
+    new URL("./check-local.ts", import.meta.url),
+    join(dev, "check-local.ts"),
+  );
+  copyFileSync(
+    new URL("./check-local-select.ts", import.meta.url),
+    join(dev, "check-local-select.ts"),
+  );
   mkdirSync(join(directory, "scripts/ci"), { recursive: true });
-  copyFileSync(new URL("../ci/ci-paths.mjs", import.meta.url), join(directory, "scripts/ci/ci-paths.mjs"));
-  const stdout = Array.from({ length: 65 }, (_, index) => `output-${index + 1}\n`).join("");
+  copyFileSync(
+    new URL("../ci/ci-paths.mjs", import.meta.url),
+    join(directory, "scripts/ci/ci-paths.mjs"),
+  );
+  const stdout = Array.from(
+    { length: 65 },
+    (_, index) => `output-${index + 1}\n`,
+  ).join("");
   const output = stdout + "stderr-output\n";
   // 검사 스크립트 대역은 check-local.ts 처럼 지금 Node 로 돈다.
-  writeFileSync(join(checks, "check-public-safe.ts"),
-    `console.log("synthetic-private-marker");\nprocess.exit(${failPublicSafe ? 1 : 0});\n`);
+  writeFileSync(
+    join(checks, "check-public-safe.ts"),
+    `console.log("synthetic-private-marker");\nprocess.exit(${failPublicSafe ? 1 : 0});\n`,
+  );
   writeFileSync(join(checks, "check-plugin-versions.ts"), "process.exit(0);\n");
-  writeFileSync(join(checks, "quality.ts"),
-    `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`);
+  writeFileSync(
+    join(checks, "quality.ts"),
+    `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`,
+  );
   mkdirSync(join(directory, "browser-image"));
   for (const command of ["node", "git", "npm", "pnpm", "bun", "python3"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
@@ -34,13 +63,21 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   mkdirSync(join(directory, "connectors/demo"), { recursive: true });
   writeFileSync(join(directory, "connectors/demo/assistant.json"), "{}\n");
   mkdirSync(join(directory, "hermes/tests"), { recursive: true });
-  writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
-  const run = (args = ["--fast"], env: Record<string, string> = {}) => spawnSync(process.execPath, [join(dev, "check-local.ts"), ...args], {
-    cwd: directory,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: "temporary logs", ...env },
-    encoding: "utf8",
-    timeout: 30_000,
+  writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", {
+    mode: 0o755,
   });
+  const run = (args = ["--fast"], env: Record<string, string> = {}) =>
+    spawnSync(process.execPath, [join(dev, "check-local.ts"), ...args], {
+      cwd: directory,
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        TMPDIR: "temporary logs",
+        ...env,
+      },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
   return { directory, output, run, bin, logs };
 }
 
@@ -51,8 +88,11 @@ test("사용법이나 Node 버전 오류에서는 로그 폴더를 만들지 않
       assert.equal(fixture.run(args).status, 2);
       assert.deepEqual(readdirSync(fixture.logs), []);
     }
-    writeFileSync(join(fixture.bin, "node"),
-      '#!/bin/bash\nif [ "$1" = -p ]; then echo 20.0.0; else exit 1; fi\n', { mode: 0o755 });
+    writeFileSync(
+      join(fixture.bin, "node"),
+      '#!/bin/bash\nif [ "$1" = -p ]; then echo 20.0.0; else exit 1; fi\n',
+      { mode: 0o755 },
+    );
     assert.equal(fixture.run().status, 2);
     assert.deepEqual(readdirSync(fixture.logs), []);
   } finally {
@@ -73,7 +113,9 @@ test("실패 단계의 마지막 줄에 절대 경로를 보이고 원본 전체
       assert.ok(match, result.stderr);
       const log = match[1];
       assert.ok(isAbsolute(log));
-      assert.ok(log.startsWith(join(fixture.directory, "temporary logs") + "/"));
+      assert.ok(
+        log.startsWith(join(fixture.directory, "temporary logs") + "/"),
+      );
       assert.equal(readFileSync(log, "utf8"), fixture.output);
       assert.ok(!existsSync(join(log, "../public-safe.log")));
       assert.ok(!result.stderr.includes("output-1\n"));
@@ -93,7 +135,11 @@ test("공개 정보 검사가 실패하면 출력은 보이되 원본 로그를 
     const result = fixture.run();
     assert.equal(result.status, 1, result.stderr);
     assert.ok(result.stderr.includes("synthetic-private-marker"));
-    assert.ok(result.stderr.includes("공개 정보 검사 로그는 비공개 값이 남지 않도록 보존하지 않는다."));
+    assert.ok(
+      result.stderr.includes(
+        "공개 정보 검사 로그는 비공개 값이 남지 않도록 보존하지 않는다.",
+      ),
+    );
     assert.ok(!result.stderr.includes("원본 로그:"));
     assert.deepEqual(readdirSync(fixture.logs), []);
   } finally {
@@ -113,7 +159,10 @@ test("모든 단계가 성공하면 실행 로그 폴더를 지운다", () => {
     assert.match(result.stdout, /plugin-catalog\s+통과/);
     // 대역 git 은 공통 조상을 내지 않으므로 계약 변경 조각 검사는 알리고 넘어간다.
     assert.match(result.stdout, /contract-fragments\s*통과/);
-    assert.match(result.stdout, /알림: 공통 조상을 구할 수 없어 계약 변경 조각 검사를 건너뛴다/);
+    assert.match(
+      result.stdout,
+      /알림: 공통 조상을 구할 수 없어 계약 변경 조각 검사를 건너뛴다/,
+    );
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }
@@ -122,9 +171,11 @@ test("모든 단계가 성공하면 실행 로그 폴더를 지운다", () => {
 test("PR 크기 스크립트가 오류로 끝나면 뒤 검사와 로그를 남긴 뒤 실패한다", () => {
   const fixture = runCheck(false);
   try {
-    writeFileSync(join(fixture.bin, "node"),
+    writeFileSync(
+      join(fixture.bin, "node"),
       '#!/bin/bash\nif [ "$1" = scripts/pr/pr-size.mjs ]; then echo "크기 판정 오류"; exit 1; fi\nexit 0\n',
-      { mode: 0o755 });
+      { mode: 0o755 },
+    );
     const result = fixture.run();
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stdout, /pr-size\s+실패/);
@@ -132,7 +183,10 @@ test("PR 크기 스크립트가 오류로 끝나면 뒤 검사와 로그를 남�
     assert.match(result.stderr, /나머지 빠른 검사를 통과했다/);
     assert.equal(result.stderr.trimEnd().split("\n").at(-1), "실패: pr-size");
     const [runDirectory] = readdirSync(fixture.logs);
-    assert.equal(readFileSync(join(fixture.logs, runDirectory, "pr-size.log"), "utf8"), "크기 판정 오류\n");
+    assert.equal(
+      readFileSync(join(fixture.logs, runDirectory, "pr-size.log"), "utf8"),
+      "크기 판정 오류\n",
+    );
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }
@@ -142,19 +196,37 @@ test("로컬 크기 단계는 main·공통 조상 없음만 건너뛰고 스크�
   const fixture = runCheck(false);
   try {
     // 공통 조상이 없으면 purge 분류 검사도 돈다. gradlew 대역은 fixture 가 둔다.
-    writeFileSync(join(fixture.bin, "git"), [
-      "#!/bin/bash",
-      'if [ "$3 $4" = "branch --show-current" ]; then echo "$BRANCH"; exit 0; fi',
-      'if [ "$3" = merge-base ]; then exit "$ANCESTOR"; fi',
-      "exit 0",
-    ].join("\n"), { mode: 0o755 });
-    writeFileSync(join(fixture.bin, "node"),
-      '#!/bin/bash\nif [ "$1" = scripts/pr/pr-size.mjs ]; then echo "나눌 경계 후보"; exit 1; fi\nexit 0\n', { mode: 0o755 });
-    for (const [branch, ancestor, expected] of [["main", 0, 0], ["topic", 1, 0], ["topic", 0, 1]] as const) {
-      const result = fixture.run(["--fast"], { BRANCH: branch, ANCESTOR: String(ancestor) });
+    writeFileSync(
+      join(fixture.bin, "git"),
+      [
+        "#!/bin/bash",
+        'if [ "$3 $4" = "branch --show-current" ]; then echo "$BRANCH"; exit 0; fi',
+        'if [ "$3" = merge-base ]; then exit "$ANCESTOR"; fi',
+        "exit 0",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(fixture.bin, "node"),
+      '#!/bin/bash\nif [ "$1" = scripts/pr/pr-size.mjs ]; then echo "나눌 경계 후보"; exit 1; fi\nexit 0\n',
+      { mode: 0o755 },
+    );
+    for (const [branch, ancestor, expected] of [
+      ["main", 0, 0],
+      ["topic", 1, 0],
+      ["topic", 0, 1],
+    ] as const) {
+      const result = fixture.run(["--fast"], {
+        BRANCH: branch,
+        ANCESTOR: String(ancestor),
+      });
       assert.equal(result.status, expected, result.stderr);
       if (expected) assert.match(result.stderr, /경계 후보/);
-      else assert.match(result.stdout, /pr-size\s+통과[^\n]*\n알림: main 브랜치이거나 공통 조상을 구할 수 없어 PR 크기를 건너뛴다/);
+      else
+        assert.match(
+          result.stdout,
+          /pr-size\s+통과[^\n]*\n알림: main 브랜치이거나 공통 조상을 구할 수 없어 PR 크기를 건너뛴다/,
+        );
     }
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
@@ -166,19 +238,26 @@ test("낡은 빌드와 개발 타입을 지운 다음 현재 라우트 타입으
   try {
     for (const types of [".next/types", ".next/dev/types"]) {
       mkdirSync(join(fixture.directory, "web", types), { recursive: true });
-      writeFileSync(join(fixture.directory, "web", types, "stale.ts"), "낡은 타입");
+      writeFileSync(
+        join(fixture.directory, "web", types, "stale.ts"),
+        "낡은 타입",
+      );
     }
-    writeFileSync(join(fixture.bin, "pnpm"), [
-      "#!/bin/bash",
-      'if [ "$1" = --version ]; then exit 0; fi',
-      'cd "$2" || exit 1',
-      'if [ "$3" = exec ] && [ "$4 $5" = "next typegen" ]; then',
-      "  test ! -e .next/types/stale.ts && test ! -e .next/dev/types/stale.ts || exit 1",
-      "  mkdir -p .next/types && touch .next/types/current.ts",
-      'elif [ "$3" = typecheck ]; then',
-      "  test -f .next/types/current.ts",
-      "fi",
-    ].join("\n"), { mode: 0o755 });
+    writeFileSync(
+      join(fixture.bin, "pnpm"),
+      [
+        "#!/bin/bash",
+        'if [ "$1" = --version ]; then exit 0; fi',
+        'cd "$2" || exit 1',
+        'if [ "$3" = exec ] && [ "$4 $5" = "next typegen" ]; then',
+        "  test ! -e .next/types/stale.ts && test ! -e .next/dev/types/stale.ts || exit 1",
+        "  mkdir -p .next/types && touch .next/types/current.ts",
+        'elif [ "$3" = typecheck ]; then',
+        "  test -f .next/types/current.ts",
+        "fi",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
     const result = fixture.run();
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /web-typecheck\s+통과/);
@@ -190,7 +269,11 @@ test("낡은 빌드와 개발 타입을 지운 다음 현재 라우트 타입으
 test("pnpm 이 없으면 web-install 전에 서명 확인 안내를 내고 멈춘다", () => {
   const fixture = runCheck(false);
   try {
-    writeFileSync(join(fixture.bin, "pnpm"), "#!/bin/bash\necho 'sigstore failed' >&2\nexit 1\n", { mode: 0o755 });
+    writeFileSync(
+      join(fixture.bin, "pnpm"),
+      "#!/bin/bash\necho 'sigstore failed' >&2\nexit 1\n",
+      { mode: 0o755 },
+    );
     const result = fixture.run();
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /mise 2026\.12\.2/);
@@ -215,19 +298,25 @@ test("추적하지 않는 Markdown 만 경고하고 빠른 검사는 계속한�
     }
     // 파일 목록은 실제 Git 으로 확인하고, 나머지 검사 의존성은 기존 대역을 쓴다.
     const git = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-    writeFileSync(join(fixture.bin, "git"),
-      `#!/bin/bash\nif [ "\${3}" = ls-files ]; then exec '${git}' "$@"; fi\nexit 0\n`, { mode: 0o755 });
+    writeFileSync(
+      join(fixture.bin, "git"),
+      `#!/bin/bash\nif [ "\${3}" = ls-files ]; then exec '${git}' "$@"; fi\nexit 0\n`,
+      { mode: 0o755 },
+    );
     const result = fixture.run();
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /알림: 추적하지 않는 Markdown 파일/);
     assert.ok(result.stdout.includes("new document.md"));
-    for (const file of ["tracked.md", "ignored.md", "code.ts"]) assert.ok(!result.stdout.includes(file));
+    for (const file of ["tracked.md", "ignored.md", "code.ts"])
+      assert.ok(!result.stdout.includes(file));
     assert.ok(result.stdout.includes("빠른 검사를 모두 통과했다."));
     assert.match(result.stdout, /plugin-catalog\s+통과/);
     rmSync(join(fixture.directory, "new document.md"));
     const withoutNewDocs = fixture.run();
     assert.equal(withoutNewDocs.status, 0, withoutNewDocs.stderr);
-    assert.ok(!withoutNewDocs.stdout.includes("알림: 추적하지 않는 Markdown 파일"));
+    assert.ok(
+      !withoutNewDocs.stdout.includes("알림: 추적하지 않는 Markdown 파일"),
+    );
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }

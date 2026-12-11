@@ -6,7 +6,10 @@ import { z } from "zod";
 
 const slug = z
   .string()
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "소문자, 숫자와 하이픈만 사용할 수 있다.");
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    "소문자, 숫자와 하이픈만 사용할 수 있다.",
+  );
 
 const question = z.object({
   id: slug,
@@ -23,7 +26,9 @@ const question = z.object({
   origin: z.enum(["posting_requirement", "evidence_defense", "experience_gap"]),
   evidenceBoundary: z.string().min(10),
   tags: z.array(z.string().min(1)).optional(),
-  sequenceHint: z.enum(["opening", "early", "middle", "late", "closing"]).optional(),
+  sequenceHint: z
+    .enum(["opening", "early", "middle", "late", "closing"])
+    .optional(),
 });
 
 export const applicationInterviewQuestionsFile = z.object({
@@ -59,7 +64,9 @@ export function loadApplicationInterviewQuestions(
     JSON.parse(readFileSync(filePath, "utf8")),
   );
   if (!parsed.success) {
-    throw new Error(`interview-questions.json 형식이 올바르지 않다.\n${z.prettifyError(parsed.error)}`);
+    throw new Error(
+      `interview-questions.json 형식이 올바르지 않다.\n${z.prettifyError(parsed.error)}`,
+    );
   }
 
   const ids = new Set<string>();
@@ -69,7 +76,8 @@ export function loadApplicationInterviewQuestions(
     ids.add(item.id);
 
     const normalized = item.question.replace(/\s+/g, " ").trim();
-    if (questionTexts.has(normalized)) throw new Error(`중복 질문 문장이 있다: ${item.id}`);
+    if (questionTexts.has(normalized))
+      throw new Error(`중복 질문 문장이 있다: ${item.id}`);
     questionTexts.add(normalized);
   }
 
@@ -77,9 +85,13 @@ export function loadApplicationInterviewQuestions(
 }
 
 /** 질문 파일을 검증하고 요약을 출력한다. 종료 코드를 돌려주고 프로세스를 끝내지 않는다. */
-export function runApplicationQuestionSchemaCli(inputPath: string | undefined): number {
+export function runApplicationQuestionSchemaCli(
+  inputPath: string | undefined,
+): number {
   if (!inputPath) {
-    console.error("사용법: application_question_schema.ts <application-directory|evidence/interview-questions.json>");
+    console.error(
+      "사용법: application_question_schema.ts <application-directory|evidence/interview-questions.json>",
+    );
     return 2;
   }
 

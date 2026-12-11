@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { collectArchiveSource, initialArchiveCursorForSource } from "./registry.js";
+import {
+  collectArchiveSource,
+  initialArchiveCursorForSource,
+} from "./registry.js";
 import type { ReadingSource } from "../../reading_contracts.js";
 
 function response(body: unknown, init: ResponseInit = {}): Response {
@@ -35,37 +38,40 @@ const kakao: ReadingSource = {
 };
 
 describe("archive source registry", () => {
-  test.each([kurly, olive])("sitemap index cursor가 다음 sitemap과 URL 위치를 보존한다: %p", async (source) => {
-    const fetchImpl = async (url: string | URL | Request) => {
-      const href = String(url);
-      if (href.endsWith("sitemap-index.xml")) {
-        return response(`<sitemapindex>
+  test.each([kurly, olive])(
+    "sitemap index cursor가 다음 sitemap과 URL 위치를 보존한다: %p",
+    async (source) => {
+      const fetchImpl = async (url: string | URL | Request) => {
+        const href = String(url);
+        if (href.endsWith("sitemap-index.xml")) {
+          return response(`<sitemapindex>
           <sitemap><loc>${source.url}post-1.xml</loc></sitemap>
           <sitemap><loc>${source.url}post-2.xml</loc></sitemap>
         </sitemapindex>`);
-      }
-      return response(`<urlset>
+        }
+        return response(`<urlset>
         <url><loc>${source.url}a</loc></url>
         <url><loc>${source.url}b</loc></url>
       </urlset>`);
-    };
+      };
 
-    const result = await collectArchiveSource({
-      source,
-      cursor: initialArchiveCursorForSource(source),
-      context: { maxItems: 1, timeoutMs: 1000, fetchImpl },
-    });
+      const result = await collectArchiveSource({
+        source,
+        cursor: initialArchiveCursorForSource(source),
+        context: { maxItems: 1, timeoutMs: 1000, fetchImpl },
+      });
 
-    expect(result.status).toBe("collected");
-    expect(result.items).toHaveLength(1);
-    expect(result.items[0].kind).toBe("page-link");
-    expect(result.items[0].published).toBe("");
-    expect(result.cursor).toMatchObject({
-      currentSitemap: `${source.url}post-1.xml`,
-      lastUrl: `${source.url}a`,
-      done: false,
-    });
-  });
+      expect(result.status).toBe("collected");
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0].kind).toBe("page-link");
+      expect(result.items[0].published).toBe("");
+      expect(result.cursor).toMatchObject({
+        currentSitemap: `${source.url}post-1.xml`,
+        lastUrl: `${source.url}a`,
+        done: false,
+      });
+    },
+  );
 
   test("Kakao 수집기는 /posts/ 경로만 후보로 만든다", async () => {
     const result = await collectArchiveSource({
@@ -74,14 +80,17 @@ describe("archive source registry", () => {
       context: {
         maxItems: 10,
         timeoutMs: 1000,
-        fetchImpl: async () => response(`<urlset>
+        fetchImpl: async () =>
+          response(`<urlset>
           <url><loc>https://tech.kakao.com/posts/635</loc></url>
           <url><loc>https://tech.kakao.com/events/1</loc></url>
         </urlset>`),
       },
     });
 
-    expect(result.items.map((item) => item.url)).toEqual(["https://tech.kakao.com/posts/635"]);
+    expect(result.items.map((item) => item.url)).toEqual([
+      "https://tech.kakao.com/posts/635",
+    ]);
     expect(result.cursor?.done).toBe(true);
   });
 
@@ -91,7 +100,8 @@ describe("archive source registry", () => {
       title: "Video",
       category: "video",
       url: "https://www.youtube.com/@example",
-      feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012",
+      feedUrl:
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012",
       adapter: "youtube",
     };
 
@@ -111,12 +121,16 @@ describe("archive source registry", () => {
       title: "Video",
       category: "video",
       url: "https://www.youtube.com/@example",
-      feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012",
+      feedUrl:
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012",
       adapter: "youtube",
     };
     const items = Array.from({ length: 50 }, (_, index) => ({
       contentDetails: { videoId: `video-${index}` },
-      snippet: { title: `Video ${index}`, publishedAt: "2026-09-07T00:00:00.000Z" },
+      snippet: {
+        title: `Video ${index}`,
+        publishedAt: "2026-09-07T00:00:00.000Z",
+      },
     }));
 
     const result = await collectArchiveSource({
@@ -134,8 +148,16 @@ describe("archive source registry", () => {
     expect(result.cursor).toMatchObject({
       pendingVideoIds: ["video-48", "video-49"],
       pendingVideos: [
-        { videoId: "video-48", title: "Video 48", published: "2026-09-07T00:00:00.000Z" },
-        { videoId: "video-49", title: "Video 49", published: "2026-09-07T00:00:00.000Z" },
+        {
+          videoId: "video-48",
+          title: "Video 48",
+          published: "2026-09-07T00:00:00.000Z",
+        },
+        {
+          videoId: "video-49",
+          title: "Video 49",
+          published: "2026-09-07T00:00:00.000Z",
+        },
       ],
       pageToken: null,
       nextPageToken: "next-page",
@@ -149,16 +171,23 @@ describe("archive source registry", () => {
       title: "Video",
       category: "video",
       url: "https://www.youtube.com/@example",
-      feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012",
+      feedUrl:
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012",
       adapter: "youtube",
     };
     const firstPage = Array.from({ length: 50 }, (_, index) => ({
       contentDetails: { videoId: `first-${index}` },
-      snippet: { title: `First ${index}`, publishedAt: `2026-09-07T00:00:${String(index).padStart(2, "0")}.000Z` },
+      snippet: {
+        title: `First ${index}`,
+        publishedAt: `2026-09-07T00:00:${String(index).padStart(2, "0")}.000Z`,
+      },
     }));
     const secondPage = Array.from({ length: 50 }, (_, index) => ({
       contentDetails: { videoId: `second-${index}` },
-      snippet: { title: `Second ${index}`, publishedAt: `2026-09-08T00:00:${String(index).padStart(2, "0")}.000Z` },
+      snippet: {
+        title: `Second ${index}`,
+        publishedAt: `2026-09-08T00:00:${String(index).padStart(2, "0")}.000Z`,
+      },
     }));
     const requestedPageTokens: Array<string | null> = [];
     const fetchImpl = async (url: string | URL | Request) => {
@@ -173,17 +202,31 @@ describe("archive source registry", () => {
     const first = await collectArchiveSource({
       source,
       cursor: initialArchiveCursorForSource(source),
-      context: { maxItems: 48, timeoutMs: 1000, youtubeApiKey: "api-key", fetchImpl },
+      context: {
+        maxItems: 48,
+        timeoutMs: 1000,
+        youtubeApiKey: "api-key",
+        fetchImpl,
+      },
     });
     const second = await collectArchiveSource({
       source,
       cursor: first.cursor,
-      context: { maxItems: 48, timeoutMs: 1000, youtubeApiKey: "api-key", fetchImpl },
+      context: {
+        maxItems: 48,
+        timeoutMs: 1000,
+        youtubeApiKey: "api-key",
+        fetchImpl,
+      },
     });
 
     expect(requestedPageTokens).toEqual([null, "next-page"]);
     expect(second.items).toHaveLength(48);
-    expect(second.items.slice(0, 3).map((item) => item.title)).toEqual(["First 48", "First 49", "Second 0"]);
+    expect(second.items.slice(0, 3).map((item) => item.title)).toEqual([
+      "First 48",
+      "First 49",
+      "Second 0",
+    ]);
     expect(new Set(second.items.map((item) => item.url)).size).toBe(48);
     expect(second.cursor).toMatchObject({
       pageToken: "next-page",
@@ -199,7 +242,8 @@ describe("archive source registry", () => {
       title: "Video",
       category: "video",
       url: "https://www.youtube.com/@example",
-      feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012",
+      feedUrl:
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UC1234567890123456789012",
       adapter: "youtube",
     };
     const result = await collectArchiveSource({
@@ -210,8 +254,16 @@ describe("archive source registry", () => {
         nextPageToken: null,
         pendingVideoIds: ["tail-1", "tail-2"],
         pendingVideos: [
-          { videoId: "tail-1", title: "Tail 1", published: "2026-09-07T00:00:00.000Z" },
-          { videoId: "tail-2", title: "Tail 2", published: "2026-09-07T00:00:01.000Z" },
+          {
+            videoId: "tail-1",
+            title: "Tail 1",
+            published: "2026-09-07T00:00:00.000Z",
+          },
+          {
+            videoId: "tail-2",
+            title: "Tail 2",
+            published: "2026-09-07T00:00:01.000Z",
+          },
         ],
         apiKeyRequired: true,
         done: false,
@@ -226,8 +278,15 @@ describe("archive source registry", () => {
       },
     });
 
-    expect(result.items.map((item) => item.title)).toEqual(["Tail 1", "Tail 2"]);
-    expect(result.cursor).toMatchObject({ pendingVideoIds: [], pendingVideos: [], done: true });
+    expect(result.items.map((item) => item.title)).toEqual([
+      "Tail 1",
+      "Tail 2",
+    ]);
+    expect(result.cursor).toMatchObject({
+      pendingVideoIds: [],
+      pendingVideos: [],
+      done: true,
+    });
   });
 
   test("sitemap digest가 바뀌면 실패하고 cursor를 진행하지 않는다", async () => {
@@ -254,7 +313,10 @@ describe("archive source registry", () => {
   });
 
   test("malformed sitemap과 wrong root는 빈 완료가 아니라 실패로 처리한다", async () => {
-    for (const body of ["<urlset><url>", "<html><body>not sitemap</body></html>"]) {
+    for (const body of [
+      "<urlset><url>",
+      "<html><body>not sitemap</body></html>",
+    ]) {
       const result = await collectArchiveSource({
         source: kakao,
         cursor: initialArchiveCursorForSource(kakao),
@@ -310,13 +372,19 @@ describe("archive source registry", () => {
     const fetchImpl = async (url: string | URL | Request) => {
       const href = String(url);
       if (href.endsWith("sitemap-index.xml")) {
-        return response(`<sitemapindex>${
-          Array.from({ length: sitemapCount }, (_, index) => `<sitemap><loc>https://helloworld.kurly.com/sitemap-${index}.xml</loc></sitemap>`).join("")
-        }</sitemapindex>`);
+        return response(
+          `<sitemapindex>${Array.from(
+            { length: sitemapCount },
+            (_, index) =>
+              `<sitemap><loc>https://helloworld.kurly.com/sitemap-${index}.xml</loc></sitemap>`,
+          ).join("")}</sitemapindex>`,
+        );
       }
       requestedSitemaps.push(href);
       const index = href.match(/sitemap-(\d+)\.xml/)?.[1] ?? "unknown";
-      return response(`<urlset><url><loc>https://helloworld.kurly.com/post-${index}</loc></url></urlset>`);
+      return response(
+        `<urlset><url><loc>https://helloworld.kurly.com/post-${index}</loc></url></urlset>`,
+      );
     };
 
     let cursor = initialArchiveCursorForSource(kurly);
@@ -328,7 +396,9 @@ describe("archive source registry", () => {
         context: { maxItems: 1, timeoutMs: 1000, fetchImpl },
       });
       firstPosts.push(result.items[0].url);
-      expect(Buffer.byteLength(JSON.stringify(result.cursor), "utf8")).toBeLessThanOrEqual(64 * 1024);
+      expect(
+        Buffer.byteLength(JSON.stringify(result.cursor), "utf8"),
+      ).toBeLessThanOrEqual(64 * 1024);
       cursor = result.cursor;
     }
 
@@ -351,7 +421,9 @@ describe("archive source registry", () => {
       });
       cursor = result.cursor;
       if (index === 1000) {
-        expect(Buffer.byteLength(JSON.stringify(cursor), "utf8")).toBeLessThanOrEqual(64 * 1024);
+        expect(
+          Buffer.byteLength(JSON.stringify(cursor), "utf8"),
+        ).toBeLessThanOrEqual(64 * 1024);
       }
     }
 
@@ -360,7 +432,9 @@ describe("archive source registry", () => {
       currentSitemap: null,
       done: true,
     });
-    expect(requestedSitemaps.at(-1)).toBe("https://helloworld.kurly.com/sitemap-1299.xml");
+    expect(requestedSitemaps.at(-1)).toBe(
+      "https://helloworld.kurly.com/sitemap-1299.xml",
+    );
     expect(new Set(requestedSitemaps).size).toBe(sitemapCount);
   }, 20_000);
 
@@ -380,9 +454,14 @@ describe("archive source registry", () => {
       context: {
         maxItems: 1,
         timeoutMs: 1000,
-        fetchImpl: async (url: string | URL | Request) => String(url).endsWith("sitemap-index.xml")
-          ? response("<sitemapindex><sitemap><loc>https://helloworld.kurly.com/post.xml</loc></sitemap></sitemapindex>")
-          : response("<urlset><url><loc>https://helloworld.kurly.com/a</loc></url><url><loc>https://helloworld.kurly.com/b</loc></url></urlset>"),
+        fetchImpl: async (url: string | URL | Request) =>
+          String(url).endsWith("sitemap-index.xml")
+            ? response(
+                "<sitemapindex><sitemap><loc>https://helloworld.kurly.com/post.xml</loc></sitemap></sitemapindex>",
+              )
+            : response(
+                "<urlset><url><loc>https://helloworld.kurly.com/a</loc></url><url><loc>https://helloworld.kurly.com/b</loc></url></urlset>",
+              ),
       },
     });
     expect(first.status).toBe("collected");
@@ -393,9 +472,14 @@ describe("archive source registry", () => {
       context: {
         maxItems: 1,
         timeoutMs: 1000,
-        fetchImpl: async (url: string | URL | Request) => String(url).endsWith("sitemap-index.xml")
-          ? response("<sitemapindex><sitemap><loc>https://helloworld.kurly.com/post.xml</loc></sitemap></sitemapindex>")
-          : response("<urlset><url><loc>https://helloworld.kurly.com/changed</loc></url></urlset>"),
+        fetchImpl: async (url: string | URL | Request) =>
+          String(url).endsWith("sitemap-index.xml")
+            ? response(
+                "<sitemapindex><sitemap><loc>https://helloworld.kurly.com/post.xml</loc></sitemap></sitemapindex>",
+              )
+            : response(
+                "<urlset><url><loc>https://helloworld.kurly.com/changed</loc></url></urlset>",
+              ),
       },
     });
 

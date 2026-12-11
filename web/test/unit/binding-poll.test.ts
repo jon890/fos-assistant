@@ -32,5 +32,8 @@ test("이미 READY 이거나 붙지 않았으면 기다리지 않는다", () => 
     isAwaitingApply({ status: "READY", restartRequired: false }),
     false,
   );
-  assert.equal(isAwaitingApply({ status: null, restartRequired: false }), false);
+  assert.equal(
+    isAwaitingApply({ status: null, restartRequired: false }),
+    false,
+  );
 });

@@ -10,9 +10,17 @@ const spec: CliSpec = {
   ],
   options: {
     "--artifact": { value: true, description: "대조할 산출물" },
-    "--accent": { value: true, description: "강조색", pattern: /^#[0-9a-fA-F]{6}$/ },
+    "--accent": {
+      value: true,
+      description: "강조색",
+      pattern: /^#[0-9a-fA-F]{6}$/,
+    },
     "--strict": { description: "엄격 모드" },
-    "--out": { value: true, description: "출력 경로", fallback: "review/out.json" },
+    "--out": {
+      value: true,
+      description: "출력 경로",
+      fallback: "review/out.json",
+    },
   },
 };
 
@@ -24,11 +32,15 @@ describe("parseArgs", () => {
   });
 
   test("값이 없는 옵션은 true 로 둔다", () => {
-    expect(parseArgs(["a.json", "--strict"], spec).options["--strict"]).toBe(true);
+    expect(parseArgs(["a.json", "--strict"], spec).options["--strict"]).toBe(
+      true,
+    );
   });
 
   test("주지 않은 옵션에 fallback 을 채운다", () => {
-    expect(parseArgs(["a.json"], spec).options["--out"]).toBe("review/out.json");
+    expect(parseArgs(["a.json"], spec).options["--out"]).toBe(
+      "review/out.json",
+    );
   });
 
   test("required 가 아닌 위치 인자는 없어도 된다", () => {
@@ -45,12 +57,18 @@ describe("parseArgs", () => {
 
   test("값이 필요한 옵션에 값이 없으면 UsageError", () => {
     expect(() => parseArgs(["a.json", "--artifact"], spec)).toThrow(UsageError);
-    expect(() => parseArgs(["a.json", "--artifact", "--strict"], spec)).toThrow(UsageError);
+    expect(() => parseArgs(["a.json", "--artifact", "--strict"], spec)).toThrow(
+      UsageError,
+    );
   });
 
   test("pattern 에 맞지 않으면 UsageError", () => {
-    expect(() => parseArgs(["a.json", "--accent", "orange"], spec)).toThrow(UsageError);
-    expect(() => parseArgs(["a.json", "--accent", "#FF6F0F"], spec)).not.toThrow();
+    expect(() => parseArgs(["a.json", "--accent", "orange"], spec)).toThrow(
+      UsageError,
+    );
+    expect(() =>
+      parseArgs(["a.json", "--accent", "#FF6F0F"], spec),
+    ).not.toThrow();
   });
 
   test("--help 는 옵션으로 남긴다", () => {

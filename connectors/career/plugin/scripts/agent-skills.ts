@@ -30,11 +30,16 @@ export const HOST_ONLY_PATTERNS: readonly RegExp[] = [
  * 특정 사용자의 근거 저장소와 지운 근거 설정을 막는 패턴이다. 근거는 그 사용자가 대화로 준 문서만 쓴다(커리어 근거 스펙 REQ3).
  * 예시가 필요하면 가상의 일반 예시로 쓴다.
  */
-export const USER_SPECIFIC_PATTERNS: readonly RegExp[] = [/fos-study/i, /CAREER_EVIDENCE_DIR/, /check-sources/];
+export const USER_SPECIFIC_PATTERNS: readonly RegExp[] = [
+  /fos-study/i,
+  /CAREER_EVIDENCE_DIR/,
+  /check-sources/,
+];
 
 export function userSpecificFindings(path: string, content: string): string[] {
   return USER_SPECIFIC_PATTERNS.filter((pattern) => pattern.test(content)).map(
-    (pattern) => `${path}: 특정 사용자의 근거 자리나 지운 근거 설정이 있다 ${pattern}`,
+    (pattern) =>
+      `${path}: 특정 사용자의 근거 자리나 지운 근거 설정이 있다 ${pattern}`,
   );
 }
 
@@ -62,18 +67,23 @@ function filesUnder(directory: string): string[] {
     .sort((left, right) => left.name.localeCompare(right.name))
     .flatMap((entry) => {
       const path = join(directory, entry.name);
-      if (entry.isSymbolicLink()) throw new Error(`링크는 스킬에 넣지 않는다: ${path}`);
+      if (entry.isSymbolicLink())
+        throw new Error(`링크는 스킬에 넣지 않는다: ${path}`);
       return entry.isDirectory() ? filesUnder(path) : [path];
     });
 }
 
 /** 스킬 목록과 디렉터리의 어긋남, 빠진 `SKILL.md`, 다른 실행 환경 전용 표현, 특정 사용자 전제다. 비었으면 맞다. */
 export function agentSkillProblems(): string[] {
-  const directories = readdirSync(AGENT_SKILLS_DIRECTORY, { withFileTypes: true })
+  const directories = readdirSync(AGENT_SKILLS_DIRECTORY, {
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
   const problems: string[] = [];
-  for (const name of directories) if (!AGENT_SKILLS.includes(name)) problems.push(`${name}: 스킬 목록에 없는 디렉터리다`);
+  for (const name of directories)
+    if (!AGENT_SKILLS.includes(name))
+      problems.push(`${name}: 스킬 목록에 없는 디렉터리다`);
   for (const name of AGENT_SKILLS) {
     const directory = join(AGENT_SKILLS_DIRECTORY, name);
     if (!existsSync(join(directory, "SKILL.md"))) {
@@ -83,7 +93,10 @@ export function agentSkillProblems(): string[] {
     for (const file of filesUnder(directory)) {
       const path = `${name}/${relative(directory, file)}`;
       const content = readFileSync(file, "utf8");
-      problems.push(...hostOnlyFindings(path, content), ...userSpecificFindings(path, content));
+      problems.push(
+        ...hostOnlyFindings(path, content),
+        ...userSpecificFindings(path, content),
+      );
     }
   }
   return problems;

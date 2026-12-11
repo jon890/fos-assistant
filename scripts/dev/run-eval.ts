@@ -26,8 +26,18 @@ export const USAGE = `사용법:
 
 export class UsageError extends Error {}
 
-export type PinnedModel = { provider: string; model: string; reasoningEffort: string | null };
-export type Options = { bundles: string[]; tier: string | null; model: PinnedModel | null; pollMs: number; maxWaitMs: number };
+export type PinnedModel = {
+  provider: string;
+  model: string;
+  reasoningEffort: string | null;
+};
+export type Options = {
+  bundles: string[];
+  tier: string | null;
+  model: PinnedModel | null;
+  pollMs: number;
+  maxWaitMs: number;
+};
 
 /** 문항이 쓴 실행의 합이다. 서버의 `EvalResult.ItemUsage` 와 같다. */
 export type ItemUsage = {
@@ -37,7 +47,11 @@ export type ItemUsage = {
   outputTokens: number;
   costMicros: number | null;
   currency: string | null;
-  served: { provider: string | null; model: string | null; reasoningEffort: string | null }[];
+  served: {
+    provider: string | null;
+    model: string | null;
+    reasoningEffort: string | null;
+  }[];
   errorCodes: string[];
 };
 
@@ -74,10 +88,15 @@ export type EvalView = {
   }[];
 };
 
-function positive(value: string | undefined, name: string, fallback: number): number {
+function positive(
+  value: string | undefined,
+  name: string,
+  fallback: number,
+): number {
   if (value === undefined) return fallback;
   const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) throw new UsageError(`${name} 는 양수여야 한다`);
+  if (!Number.isFinite(parsed) || parsed <= 0)
+    throw new UsageError(`${name} 는 양수여야 한다`);
   return parsed;
 }
 
@@ -105,37 +124,66 @@ export function parseOptions(argv: string[]): Options | "help" {
   const { values } = parsed;
   if (values.help) return "help";
   const bundles = values.bundle ?? [];
-  for (const bundle of bundles) if (!/^[a-z0-9][a-z0-9-]*$/.test(bundle)) throw new UsageError(`묶음 id 형식이 틀렸다: ${bundle}`);
+  for (const bundle of bundles)
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(bundle))
+      throw new UsageError(`묶음 id 형식이 틀렸다: ${bundle}`);
   const tier = values.tier ?? null;
-  if (tier !== null && !TIERS.includes(tier)) throw new UsageError(`모르는 모델 단계다: ${tier}`);
-  const model = pinnedModel(values.provider, values.model, values["reasoning-effort"], values["allow-paid"] ?? false);
-  if (model !== null && tier !== null) throw new UsageError("--tier 와 --model 은 함께 쓰지 못한다");
+  if (tier !== null && !TIERS.includes(tier))
+    throw new UsageError(`모르는 모델 단계다: ${tier}`);
+  const model = pinnedModel(
+    values.provider,
+    values.model,
+    values["reasoning-effort"],
+    values["allow-paid"] ?? false,
+  );
+  if (model !== null && tier !== null)
+    throw new UsageError("--tier 와 --model 은 함께 쓰지 못한다");
   return {
     bundles: [...new Set(bundles)],
     tier,
     model,
-    pollMs: positive(values["poll-seconds"], "--poll-seconds", DEFAULT_POLL_SECONDS) * 1000,
-    maxWaitMs: positive(values["max-wait-minutes"], "--max-wait-minutes", DEFAULT_MAX_WAIT_MINUTES) * 60_000,
+    pollMs:
+      positive(values["poll-seconds"], "--poll-seconds", DEFAULT_POLL_SECONDS) *
+      1000,
+    maxWaitMs:
+      positive(
+        values["max-wait-minutes"],
+        "--max-wait-minutes",
+        DEFAULT_MAX_WAIT_MINUTES,
+      ) * 60_000,
   };
 }
 
-function pinnedModel(rawProvider: string | undefined, rawModel: string | undefined, rawEffort: string | undefined, allowPaid: boolean): PinnedModel | null {
+function pinnedModel(
+  rawProvider: string | undefined,
+  rawModel: string | undefined,
+  rawEffort: string | undefined,
+  allowPaid: boolean,
+): PinnedModel | null {
   // 서버의 ModelChoice 처럼 앞뒤 공백을 지운 값으로 검사한다. 지우기 전 값으로 보면 " openrouter " 가 무료 경로 검사를 빠져나간다
   const provider = rawProvider?.trim();
   const model = rawModel?.trim();
   const effort = rawEffort?.trim() || undefined;
   if (rawProvider === undefined && rawModel === undefined) {
-    if (effort !== undefined) throw new UsageError("--reasoning-effort 는 --model 과 함께 쓴다");
+    if (effort !== undefined)
+      throw new UsageError("--reasoning-effort 는 --model 과 함께 쓴다");
     if (allowPaid) throw new UsageError("--allow-paid 는 --model 과 함께 쓴다");
     return null;
   }
-  if (!provider || !model) throw new UsageError("--provider 와 --model 은 함께 준다");
-  if (effort !== undefined && !EFFORTS.includes(effort)) throw new UsageError(`모르는 강도다: ${effort}`);
-  if (FREE_ONLY_PROVIDERS.includes(provider.toLowerCase()) && !model.endsWith(":free") && !allowPaid)
-    throw new UsageError(`${provider} 의 모델 id 가 ":free" 로 끝나지 않는다. 유료 경로로 돌리려면 --allow-paid 를 준다`);
+  if (!provider || !model)
+    throw new UsageError("--provider 와 --model 은 함께 준다");
+  if (effort !== undefined && !EFFORTS.includes(effort))
+    throw new UsageError(`모르는 강도다: ${effort}`);
+  if (
+    FREE_ONLY_PROVIDERS.includes(provider.toLowerCase()) &&
+    !model.endsWith(":free") &&
+    !allowPaid
+  )
+    throw new UsageError(
+      `${provider} 의 모델 id 가 ":free" 로 끝나지 않는다. 유료 경로로 돌리려면 --allow-paid 를 준다`,
+    );
   return { provider, model, reasoningEffort: effort ?? null };
 }
-
 
 /** 끝난 평가의 종료 코드다. 환경 오류는 품질 미달이 아니라 돌리는 환경의 문제라 2 다. */
 export function exitCodeOf(view: EvalView): number {
@@ -158,21 +206,37 @@ const ITEM_STATUS: Record<string, string> = {
   RUNNING: "도는 중",
 };
 
-const cell = (text: string) => text.replaceAll("|", "\\|").replaceAll("\n", " ");
-const seconds = (ms: number | null) => (ms === null ? "-" : `${Math.round(ms / 1000)}초`);
-const percent = (part: number, whole: number) => (whole === 0 ? "-" : `${Math.round((part / whole) * 100)}% (${part}/${whole})`);
-const money = (micros: number | null, currency: string | null) => (micros === null ? "-" : `${(micros / 1_000_000).toFixed(4)} ${currency ?? ""}`.trim());
-const tokens = (usage: ItemUsage | null | undefined) => (usage ? `${usage.inputTokens}/${usage.outputTokens}` : "-");
+const cell = (text: string) =>
+  text.replaceAll("|", "\\|").replaceAll("\n", " ");
+const seconds = (ms: number | null) =>
+  ms === null ? "-" : `${Math.round(ms / 1000)}초`;
+const percent = (part: number, whole: number) =>
+  whole === 0 ? "-" : `${Math.round((part / whole) * 100)}% (${part}/${whole})`;
+const money = (micros: number | null, currency: string | null) =>
+  micros === null
+    ? "-"
+    : `${(micros / 1_000_000).toFixed(4)} ${currency ?? ""}`.trim();
+const tokens = (usage: ItemUsage | null | undefined) =>
+  usage ? `${usage.inputTokens}/${usage.outputTokens}` : "-";
 const servedText = (usage: ItemUsage | null | undefined) =>
   usage && usage.served.length > 0
-    ? usage.served.map((it) => `${it.provider ?? "?"}/${it.model ?? "?"}${it.reasoningEffort ? ` (${it.reasoningEffort})` : ""}`).join(", ")
+    ? usage.served
+        .map(
+          (it) =>
+            `${it.provider ?? "?"}/${it.model ?? "?"}${it.reasoningEffort ? ` (${it.reasoningEffort})` : ""}`,
+        )
+        .join(", ")
     : "-";
 
 type Item = EvalView["items"][number];
 
 /** 판정까지 가지 못한 문항이다. 서버의 `EvalJudge.isError` 와 같다. 규칙 미달은 실패 코드가 있어 여기에 들지 않는다. */
 export function isError(item: Item): boolean {
-  return item.status === "TIMED_OUT" || item.status === "RUNNING" || (item.status === "FAILED" && item.failures.length === 0);
+  return (
+    item.status === "TIMED_OUT" ||
+    item.status === "RUNNING" ||
+    (item.status === "FAILED" && item.failures.length === 0)
+  );
 }
 
 /**
@@ -190,14 +254,26 @@ export function summaryByTag(items: Item[]): string[] {
     const group = ran.filter((item) => (item.tag ?? "-") === tag);
     const judged = group.filter((item) => !isError(item));
     const passed = judged.filter((item) => item.status === "PASSED").length;
-    const elapsed = group.reduce((sum, item) => sum + item.elapsedMs, 0) / group.length;
-    const usages = group.map((item) => item.usage).filter((usage): usage is ItemUsage => Boolean(usage));
-    const sum = (pick: (usage: ItemUsage) => number) => usages.reduce((total, usage) => total + pick(usage), 0);
+    const elapsed =
+      group.reduce((sum, item) => sum + item.elapsedMs, 0) / group.length;
+    const usages = group
+      .map((item) => item.usage)
+      .filter((usage): usage is ItemUsage => Boolean(usage));
+    const sum = (pick: (usage: ItemUsage) => number) =>
+      usages.reduce((total, usage) => total + pick(usage), 0);
     const costs = usages.filter((usage) => usage.costMicros !== null);
-    const cost = costs.length === 0 ? null : costs.reduce((total, usage) => total + (usage.costMicros ?? 0), 0);
+    const cost =
+      costs.length === 0
+        ? null
+        : costs.reduce((total, usage) => total + (usage.costMicros ?? 0), 0);
     const reasons = new Map<string, number>();
     for (const item of group.filter(isError)) {
-      for (const code of [item.status === "TIMED_OUT" ? "TIMED_OUT" : item.reasonCode ?? item.status, ...(item.usage?.errorCodes ?? [])])
+      for (const code of [
+        item.status === "TIMED_OUT"
+          ? "TIMED_OUT"
+          : (item.reasonCode ?? item.status),
+        ...(item.usage?.errorCodes ?? []),
+      ])
         reasons.set(code, (reasons.get(code) ?? 0) + 1);
     }
     lines.push(
@@ -218,29 +294,49 @@ export function report(view: EvalView): string {
     "",
     "| 묶음 | 결과 | 통과 | 돈 문항 | 건너뜀 | 오류 | 기준 미달 |",
     "| --- | --- | --- | --- | --- | --- | --- |",
-    ...view.bundles.map((bundle) =>
-      `| ${cell(bundle.id)} | ${BUNDLE_STATUS[bundle.status ?? ""] ?? bundle.status ?? "-"} | ${bundle.passed} | ${bundle.ran} | ${bundle.skipped} | ${bundle.errors} | ${cell((bundle.answer?.reasons ?? []).join(", ") || "-")} |`),
+    ...view.bundles.map(
+      (bundle) =>
+        `| ${cell(bundle.id)} | ${BUNDLE_STATUS[bundle.status ?? ""] ?? bundle.status ?? "-"} | ${bundle.passed} | ${bundle.ran} | ${bundle.skipped} | ${bundle.errors} | ${cell((bundle.answer?.reasons ?? []).join(", ") || "-")} |`,
+    ),
     "",
     "| 묶음 | 문항 | 결과 | 까닭 | 걸린 시간 | 남긴 대화 | 실행 | 도구 호출 | 토큰(입력/출력) | 금액 | 실제로 돈 모델 |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...view.items.map((item) => {
-      const reason = [item.reasonCode, ...item.failures, ...(item.usage?.errorCodes ?? [])].filter((value): value is string => Boolean(value)).join(", ");
-      return `| ${cell(item.bundle)} | ${cell(item.question)} | ${ITEM_STATUS[item.status] ?? item.status} | ${cell(reason || "-")} | ${seconds(item.elapsedMs)} | ${item.conversationPublicId ?? "-"} | ${item.executionIds.join(", ") || "-"} | ` +
-        `${item.usage?.toolCalls ?? "-"} | ${tokens(item.usage)} | ${money(item.usage?.costMicros ?? null, item.usage?.currency ?? null)} | ${cell(servedText(item.usage))} |`;
+      const reason = [
+        item.reasonCode,
+        ...item.failures,
+        ...(item.usage?.errorCodes ?? []),
+      ]
+        .filter((value): value is string => Boolean(value))
+        .join(", ");
+      return (
+        `| ${cell(item.bundle)} | ${cell(item.question)} | ${ITEM_STATUS[item.status] ?? item.status} | ${cell(reason || "-")} | ${seconds(item.elapsedMs)} | ${item.conversationPublicId ?? "-"} | ${item.executionIds.join(", ") || "-"} | ` +
+        `${item.usage?.toolCalls ?? "-"} | ${tokens(item.usage)} | ${money(item.usage?.costMicros ?? null, item.usage?.currency ?? null)} | ${cell(servedText(item.usage))} |`
+      );
     }),
   ];
-  if (view.items.some((item) => item.tag)) lines.push("", ...summaryByTag(view.items));
-  const compare = view.items.filter((item) => item.keep && item.conversationPublicId);
+  if (view.items.some((item) => item.tag))
+    lines.push("", ...summaryByTag(view.items));
+  const compare = view.items.filter(
+    (item) => item.keep && item.conversationPublicId,
+  );
   if (compare.length > 0) {
-    lines.push("", "사람 비교 문항의 대화는 관리자 「품질」 화면의 평가 기록에서 열어 ChatGPT 의 답과 나란히 본다:");
-    for (const item of compare) lines.push(`- ${item.bundle}/${item.question}: ${item.conversationPublicId}`);
+    lines.push(
+      "",
+      "사람 비교 문항의 대화는 관리자 「품질」 화면의 평가 기록에서 열어 ChatGPT 의 답과 나란히 본다:",
+    );
+    for (const item of compare)
+      lines.push(
+        `- ${item.bundle}/${item.question}: ${item.conversationPublicId}`,
+      );
   }
   return lines.join("\n");
 }
 
 function requireEnv(names: string[]): Record<string, string> {
   const missing = names.filter((name) => !process.env[name]);
-  if (missing.length > 0) throw new UsageError(`환경 변수가 없다: ${missing.join(", ")}`);
+  if (missing.length > 0)
+    throw new UsageError(`환경 변수가 없다: ${missing.join(", ")}`);
   return Object.fromEntries(names.map((name) => [name, process.env[name]!]));
 }
 
@@ -252,7 +348,8 @@ export function baseUrlOf(value: string): string {
   } catch {
     throw new UsageError("FOS_EVAL_BASE_URL 이 주소 형식이 아니다");
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new UsageError("FOS_EVAL_BASE_URL 은 http 나 https 주소여야 한다");
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+    throw new UsageError("FOS_EVAL_BASE_URL 은 http 나 https 주소여야 한다");
   return value.replace(/\/+$/, "");
 }
 
@@ -260,21 +357,36 @@ export function baseUrlOf(value: string): string {
  * 관리자 API 를 부른다. 실패하면 상태 코드와 응답의 `code` 만 담은 오류를 던진다.
  * 토큰, 주소, 응답 본문은 넣지 않는다. 연결 실패는 `fetch` 의 문구에 주소가 들어 있어 오류 종류 이름만 쓴다.
  */
-async function call(baseUrl: string, token: string, method: string, path: string, body?: unknown): Promise<Response> {
+async function call(
+  baseUrl: string,
+  token: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
-      headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
-    throw new Error(`${method} ${path} 요청을 보내지 못했다(${error instanceof Error ? error.name : "알 수 없는 오류"})`);
+    throw new Error(
+      `${method} ${path} 요청을 보내지 못했다(${error instanceof Error ? error.name : "알 수 없는 오류"})`,
+    );
   }
   if (!response.ok) {
-    const parsed = (await response.json().catch(() => ({}))) as { code?: unknown };
-    throw new Error(`${method} ${path} 실패: HTTP ${response.status}${typeof parsed.code === "string" ? ` ${parsed.code}` : ""}`);
+    const parsed = (await response.json().catch(() => ({}))) as {
+      code?: unknown;
+    };
+    throw new Error(
+      `${method} ${path} 실패: HTTP ${response.status}${typeof parsed.code === "string" ? ` ${parsed.code}` : ""}`,
+    );
   }
   return response;
 }
@@ -287,7 +399,8 @@ async function main(argv: string[]): Promise<number> {
   }
   const env = requireEnv(["FOS_EVAL_BASE_URL", "FOS_EVAL_TOKEN"]);
   const baseUrl = baseUrlOf(env.FOS_EVAL_BASE_URL);
-  const request = (method: string, path: string, body?: unknown) => call(baseUrl, env.FOS_EVAL_TOKEN, method, path, body);
+  const request = (method: string, path: string, body?: unknown) =>
+    call(baseUrl, env.FOS_EVAL_TOKEN, method, path, body);
   const started = await request("POST", "/api/v1/admin/quality/evals", {
     bundles: options.bundles,
     ...(options.tier ? { tier: options.tier } : {}),
@@ -295,18 +408,24 @@ async function main(argv: string[]): Promise<number> {
   });
   let view = (await started.json()) as EvalView;
   if (started.status !== 202) {
-    console.error(`이미 평가가 돌고 있다: ${view.publicId}. 끝난 뒤 다시 돌린다.`);
+    console.error(
+      `이미 평가가 돌고 있다: ${view.publicId}. 끝난 뒤 다시 돌린다.`,
+    );
     return 2;
   }
   console.error(`평가를 시작했다: ${view.publicId}`);
   const deadline = Date.now() + options.maxWaitMs;
   while (view.status === "RUNNING") {
     if (Date.now() > deadline) {
-      console.error(`기다림 상한을 넘겼다. 평가 ${view.publicId} 는 계속 돈다. 관리자 「품질」 화면에서 결과를 본다.`);
+      console.error(
+        `기다림 상한을 넘겼다. 평가 ${view.publicId} 는 계속 돈다. 관리자 「품질」 화면에서 결과를 본다.`,
+      );
       return 2;
     }
     await new Promise((resolve) => setTimeout(resolve, options.pollMs));
-    view = (await (await request("GET", `/api/v1/admin/quality/evals/${view.publicId}`)).json()) as EvalView;
+    view = (await (
+      await request("GET", `/api/v1/admin/quality/evals/${view.publicId}`)
+    ).json()) as EvalView;
   }
   console.log(report(view));
   return exitCodeOf(view);
@@ -316,7 +435,11 @@ if (import.meta.main) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      console.error(error instanceof UsageError ? `${error.message}\n\n${USAGE}` : (error as Error).message);
+      console.error(
+        error instanceof UsageError
+          ? `${error.message}\n\n${USAGE}`
+          : (error as Error).message,
+      );
       process.exit(2);
     },
   );

@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { draftChanges, type DraftContent, draftRevision, LineComparisonError } from "../changes.ts";
+import {
+  draftChanges,
+  type DraftContent,
+  draftRevision,
+  LineComparisonError,
+} from "../changes.ts";
 import {
   type DocumentDraft,
   DocumentShapeError,
@@ -9,11 +14,28 @@ import {
 } from "../document.ts";
 import { ToolError } from "../errors.ts";
 import { type Env, readConnection } from "../session.ts";
-import { editorDocument, loadDraft, type TempDraft, tempDraftCount, tempDrafts } from "./drafts.ts";
+import {
+  editorDocument,
+  loadDraft,
+  type TempDraft,
+  tempDraftCount,
+  tempDrafts,
+} from "./drafts.ts";
 import { EditorError } from "./editor-error.ts";
 import { open } from "./open.ts";
-import { clickSave, removeTags, setDocument, withTitle } from "./overwrite-page.ts";
-import { ABORTED, closeTab, type EditorOptions, type EditorPage, openWriteTab } from "./page.ts";
+import {
+  clickSave,
+  removeTags,
+  setDocument,
+  withTitle,
+} from "./overwrite-page.ts";
+import {
+  ABORTED,
+  closeTab,
+  type EditorOptions,
+  type EditorPage,
+  openWriteTab,
+} from "./page.ts";
 import { readSettings, settings } from "./settings.ts";
 
 /** 덮어쓰기 작업이 받는 인자. `revision` 과 `changes` 는 승인 카드에 보인 그대로다. */
@@ -65,7 +87,8 @@ function readContent(page: EditorPage, doc: EditorDocument): DocumentDraft {
   try {
     return documentToDraft(doc);
   } catch (error) {
-    if (error instanceof DocumentShapeError) throw page.fail("editor_failed", error.message);
+    if (error instanceof DocumentShapeError)
+      throw page.fail("editor_failed", error.message);
     throw error;
   }
 }
@@ -93,8 +116,13 @@ async function backup(
   const savedBefore = await tempDraftCount(pageA, blogId);
   const originalBefore = before.find((draft) => draft.draft_id === draftId);
   const known = new Set(before.map((draft) => draft.draft_id));
-  const title = [...(BACKUP_PREFIX + content.title)].slice(0, TITLE_MAX).join("");
-  const copy: EditorDocument = { ...withTitle(original, title), documentId: "" };
+  const title = [...(BACKUP_PREFIX + content.title)]
+    .slice(0, TITLE_MAX)
+    .join("");
+  const copy: EditorDocument = {
+    ...withTitle(original, title),
+    documentId: "",
+  };
 
   const tab = await openWriteTab(cdpUrl, blogId, options).catch((error) => {
     if (error instanceof EditorError)
@@ -109,16 +137,28 @@ async function backup(
     const doc = await editorDocument(pageB);
     const id = String(doc.documentId ?? "");
     if (id === draftId || known.has(id))
-      throw pageB.fail("editor_failed", "사본 탭의 문서 번호가 기존 글을 가리킨다");
+      throw pageB.fail(
+        "editor_failed",
+        "사본 탭의 문서 번호가 기존 글을 가리킨다",
+      );
     const read = readContent(pageB, doc);
     if (read.title !== title || read.body !== content.body)
-      throw pageB.fail("editor_failed", "사본 탭에 넣은 문서가 원래 글과 다르다");
+      throw pageB.fail(
+        "editor_failed",
+        "사본 탭에 넣은 문서가 원래 글과 다르다",
+      );
     await settings(
       pageB,
-      { title, category: current.category, tags: current.tags, body: content.body },
+      {
+        title,
+        category: current.category,
+        tags: current.tags,
+        body: content.body,
+      },
       randomUUID(),
     );
-    if (!(await clickSave(pageB))) throw pageB.fail("backup_failed", "사본의 저장 단추를 찾지 못했다");
+    if (!(await clickSave(pageB)))
+      throw pageB.fail("backup_failed", "사본의 저장 단추를 찾지 못했다");
 
     let originalChanged = false;
     let created: TempDraft | undefined;
@@ -131,25 +171,35 @@ async function backup(
         const originalNow = now.find((draft) => draft.draft_id === draftId);
         originalChanged = Boolean(
           originalBefore &&
-            originalNow &&
-            (originalNow.title !== originalBefore.title ||
-              originalNow.saved_at !== originalBefore.saved_at),
+          originalNow &&
+          (originalNow.title !== originalBefore.title ||
+            originalNow.saved_at !== originalBefore.saved_at),
         );
         const fresh = now.filter((draft) => !known.has(draft.draft_id));
         const named = fresh.filter((draft) => draft.title === title);
-        created = fresh.length === 1 && named.length === 1 ? named[0] : undefined;
+        created =
+          fresh.length === 1 && named.length === 1 ? named[0] : undefined;
         if (originalChanged || created) break;
       }
     } catch (error) {
-      if (error instanceof EditorError && error.message === ABORTED) throw error;
-      throw pageB.fail("backup_failed", "사본의 저장 단추를 누른 뒤 확인하지 못했다");
+      if (error instanceof EditorError && error.message === ABORTED)
+        throw error;
+      throw pageB.fail(
+        "backup_failed",
+        "사본의 저장 단추를 누른 뒤 확인하지 못했다",
+      );
     }
     if (originalChanged)
-      throw pageB.fail("backup_failed", "사본을 저장하는 동안 원래 글이 바뀌었다", {
-        original_changed: true,
-        ...(created ? { backup_draft_id: created.draft_id } : {}),
-      });
-    if (!created) throw pageB.fail("backup_failed", "목록에 사본이 생기지 않았다");
+      throw pageB.fail(
+        "backup_failed",
+        "사본을 저장하는 동안 원래 글이 바뀌었다",
+        {
+          original_changed: true,
+          ...(created ? { backup_draft_id: created.draft_id } : {}),
+        },
+      );
+    if (!created)
+      throw pageB.fail("backup_failed", "목록에 사본이 생기지 않았다");
     return { draftId: created.draft_id, title, savedBefore };
   } finally {
     pageB.close();
@@ -158,13 +208,22 @@ async function backup(
 }
 
 /** 그 글의 고친 시각이 바뀌고 임시저장 수가 사본 하나만 늘었는지 본다. 확인하면 그 수를 돌려준다. */
-async function confirmSaved(page: EditorPage, blogId: string, draftId: string, before: string, expected: number) {
+async function confirmSaved(
+  page: EditorPage,
+  blogId: string,
+  draftId: string,
+  before: string,
+  expected: number,
+) {
   const interval = page.times.saveSeconds / SAVE_TRIES;
   for (let i = 0; i < SAVE_TRIES; i++) {
     await page.sleep(interval);
-    const target = (await tempDrafts(page, blogId)).find((draft) => draft.draft_id === draftId);
+    const target = (await tempDrafts(page, blogId)).find(
+      (draft) => draft.draft_id === draftId,
+    );
     // 고친 시각을 읽지 못했으면 저장을 확인한 것이 아니다. 수는 사본을 만든 뒤 이미 맞다.
-    if (!target || target.saved_at === null || target.saved_at === before) continue;
+    if (!target || target.saved_at === null || target.saved_at === before)
+      continue;
     const count = await tempDraftCount(page, blogId);
     if (count === expected) return count;
   }
@@ -205,7 +264,10 @@ export async function runOverwrite(
     try {
       await loadDraft(page, blogId, input.draft_id);
     } catch (error) {
-      if (error instanceof ToolError && error.code === "NAVER_BLOG_DRAFT_NOT_FOUND")
+      if (
+        error instanceof ToolError &&
+        error.code === "NAVER_BLOG_DRAFT_NOT_FOUND"
+      )
         throw page.fail("draft_not_found", "그 글이 임시저장 목록에 없다");
       throw error;
     }
@@ -214,23 +276,48 @@ export async function runOverwrite(
     const original = await editorDocument(page);
     const content = readContent(page, original);
     const { category, tags } = await readSettings(page);
-    const current = { title: content.title, category, tags, body: content.body };
-    const edited = { title: input.title, category: input.category, tags: input.tags, body: input.body };
+    const current = {
+      title: content.title,
+      category,
+      tags,
+      body: content.body,
+    };
+    const edited = {
+      title: input.title,
+      category: input.category,
+      tags: input.tags,
+      body: input.body,
+    };
     if (draftRevision(current) !== input.revision)
       throw page.fail("draft_changed", "읽은 뒤에 그 글이 바뀌었다");
     if (draftChanges(current, edited) !== input.changes)
-      throw page.fail("changes_mismatch", "승인한 바뀌는 내용이 지금 글과 다르다");
+      throw page.fail(
+        "changes_mismatch",
+        "승인한 바뀌는 내용이 지금 글과 다르다",
+      );
     let built: EditorDocument;
     try {
       built = draftToDocument(original, input.title, input.body);
     } catch (error) {
       if (error instanceof DocumentShapeError)
-        throw page.fail("component_not_found", "본문의 기존 구성요소 줄이 그 글에 없다");
+        throw page.fail(
+          "component_not_found",
+          "본문의 기존 구성요소 줄이 그 글에 없다",
+        );
       throw error;
     }
 
     await enter("backup");
-    const copy = await backup(page, cdpUrl, blogId, input.draft_id, original, content, current, tabOptions);
+    const copy = await backup(
+      page,
+      cdpUrl,
+      blogId,
+      input.draft_id,
+      original,
+      content,
+      current,
+      tabOptions,
+    );
     backupId = copy.draftId;
 
     await enter("apply");
@@ -243,11 +330,21 @@ export async function runOverwrite(
       appliedContent.title !== expected.title ||
       appliedContent.body !== expected.body
     )
-      throw page.fail("editor_failed", "편집기에 넣은 문서가 만든 문서와 다르다");
+      throw page.fail(
+        "editor_failed",
+        "편집기에 넣은 문서가 만든 문서와 다르다",
+      );
 
     await enter("settings");
-    await removeTags(page, tags.filter((tag) => !input.tags.includes(tag)));
-    await settings(page, { ...edited, tags: input.tags.filter((tag) => !tags.includes(tag)) }, randomUUID());
+    await removeTags(
+      page,
+      tags.filter((tag) => !input.tags.includes(tag)),
+    );
+    await settings(
+      page,
+      { ...edited, tags: input.tags.filter((tag) => !tags.includes(tag)) },
+      randomUUID(),
+    );
 
     await enter("save");
     const ready = await editorDocument(page);
@@ -261,22 +358,40 @@ export async function runOverwrite(
       !sameSet(readySettings.tags, input.tags)
     )
       throw page.fail("editor_failed", "저장하기 전 편집기가 고친 글과 다르다");
-    const targetBefore = (await tempDrafts(page, blogId)).find((draft) => draft.draft_id === input.draft_id);
+    const targetBefore = (await tempDrafts(page, blogId)).find(
+      (draft) => draft.draft_id === input.draft_id,
+    );
     if (!targetBefore?.saved_at)
-      throw page.fail("editor_failed", "목록에서 그 글의 고친 시각을 읽지 못해 저장하지 않는다");
+      throw page.fail(
+        "editor_failed",
+        "목록에서 그 글의 고친 시각을 읽지 못해 저장하지 않는다",
+      );
 
     page.throwIfAborted();
     await onStage("save_clicking");
     let savedAfter: number | null;
     try {
       // JS 의 `.click()` 은 저장되지 않는다. 사람이 누른 것으로 인정되는 마우스 이벤트를 쓴다.
-      if (!(await clickSave(page))) throw page.fail("save_unconfirmed", "저장 단추를 누르지 못했다");
-      savedAfter = await confirmSaved(page, blogId, input.draft_id, targetBefore.saved_at, copy.savedBefore + 1);
+      if (!(await clickSave(page)))
+        throw page.fail("save_unconfirmed", "저장 단추를 누르지 못했다");
+      savedAfter = await confirmSaved(
+        page,
+        blogId,
+        input.draft_id,
+        targetBefore.saved_at,
+        copy.savedBefore + 1,
+      );
     } catch (error) {
-      throw page.fail("save_unconfirmed", `저장 단추를 누른 뒤 확인하지 못했다: ${(error as Error).message}`);
+      throw page.fail(
+        "save_unconfirmed",
+        `저장 단추를 누른 뒤 확인하지 못했다: ${(error as Error).message}`,
+      );
     }
     if (savedAfter === null)
-      throw page.fail("save_unconfirmed", "저장 단추는 눌렀지만 그 글이 고쳐진 것을 목록에서 확인하지 못했다");
+      throw page.fail(
+        "save_unconfirmed",
+        "저장 단추는 눌렀지만 그 글이 고쳐진 것을 목록에서 확인하지 못했다",
+      );
 
     let state: OverwriteResult["state"] = null;
     try {
@@ -284,7 +399,12 @@ export async function runOverwrite(
       const doc = readContent(page, await editorDocument(page));
       const now = await readSettings(page);
       state = {
-        revision: draftRevision({ title: doc.title, category: now.category, tags: now.tags, body: doc.body }),
+        revision: draftRevision({
+          title: doc.title,
+          category: now.category,
+          tags: now.tags,
+          body: doc.body,
+        }),
       };
     } catch {
       state = null;
@@ -298,7 +418,8 @@ export async function runOverwrite(
       state,
     };
   } catch (error) {
-    if (error instanceof LineComparisonError) throw page.fail("editor_failed", error.message);
+    if (error instanceof LineComparisonError)
+      throw page.fail("editor_failed", error.message);
     if (!backupId) throw error;
     // 사본을 확인한 뒤의 실패는 사용자가 사본을 찾을 수 있게 사본 번호를 싣는다.
     if (error instanceof EditorError)
@@ -306,9 +427,14 @@ export async function runOverwrite(
         ...error.extra,
         backup_draft_id: backupId,
       });
-    throw new EditorError("editor_failed", page.stage, "사본을 만든 뒤 멈췄다", {
-      backup_draft_id: backupId,
-    });
+    throw new EditorError(
+      "editor_failed",
+      page.stage,
+      "사본을 만든 뒤 멈췄다",
+      {
+        backup_draft_id: backupId,
+      },
+    );
   } finally {
     page.close();
     await closeTab(cdpUrl, targetId).catch(() => {});

@@ -37,7 +37,8 @@ export async function runPackageCommand(
   switch (command) {
     case "validate": {
       const [applicationDirectory] = rest;
-      if (!applicationDirectory) return usageError("<application-directory> 인자가 필요합니다.");
+      if (!applicationDirectory)
+        return usageError("<application-directory> 인자가 필요합니다.");
       try {
         const result = validateApplicationPackage(applicationDirectory);
         console.log(JSON.stringify(result, null, 2));
@@ -49,7 +50,8 @@ export async function runPackageCommand(
     }
     case "render": {
       const [applicationDirectory, outputPath] = rest;
-      if (!applicationDirectory) return usageError("<application-directory> 인자가 필요합니다.");
+      if (!applicationDirectory)
+        return usageError("<application-directory> 인자가 필요합니다.");
       try {
         console.log(renderApplicationPackage(applicationDirectory, outputPath));
         return 0;
@@ -62,19 +64,32 @@ export async function runPackageCommand(
       return runApplicationQuestionSchemaCli(rest[0]);
     case "report": {
       const [applicationDirectory, file] = rest;
-      if (!applicationDirectory || !file) return usageError("<application-directory> 와 <file> 인자가 필요합니다.");
+      if (!applicationDirectory || !file)
+        return usageError(
+          "<application-directory> 와 <file> 인자가 필요합니다.",
+        );
       try {
-        const copy = copyReport({ root: resolveCareerStoreRoot(environment), applicationDirectory, file, now: new Date() });
+        const copy = copyReport({
+          root: resolveCareerStoreRoot(environment),
+          applicationDirectory,
+          file,
+          now: new Date(),
+        });
         console.log(`리포트 사본: ${copy}`);
-        console.log("다음 단계: 이 파일을 file_space_put 으로 「내 파일」 에 넣는다");
+        console.log(
+          "다음 단계: 이 파일을 file_space_put 으로 「내 파일」 에 넣는다",
+        );
         return 0;
       } catch (error) {
-        if (error instanceof ReportCopyUsageError) return usageError(error.message);
+        if (error instanceof ReportCopyUsageError)
+          return usageError(error.message);
         console.error(messageOf(error));
         return 1;
       }
     }
     default:
-      return usageError(command ? `모르는 하위 명령입니다: ${command}` : undefined);
+      return usageError(
+        command ? `모르는 하위 명령입니다: ${command}` : undefined,
+      );
   }
 }

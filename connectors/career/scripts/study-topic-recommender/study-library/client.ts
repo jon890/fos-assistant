@@ -28,21 +28,31 @@ export interface StudyLibraryClientOptions {
   environment?: Environment;
 }
 
-export type StudyLibrarySearchParams = Record<string, string | number | boolean | null | undefined>;
+export type StudyLibrarySearchParams = Record<
+  string,
+  string | number | boolean | null | undefined
+>;
 
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   const record = value as Record<string, unknown>;
-  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+    .join(",")}}`;
 }
 
 function hashKey(prefix: string, value: unknown): string {
   return `${prefix}:${createHash("sha256").update(canonicalJson(value), "utf8").digest("hex")}`;
 }
 
-function withoutEmpty(params: StudyLibrarySearchParams): Record<string, string | number | boolean> {
-  return Object.fromEntries(Object.entries(params).filter(([, value]) => value != null)) as Record<string, string | number | boolean>;
+function withoutEmpty(
+  params: StudyLibrarySearchParams,
+): Record<string, string | number | boolean> {
+  return Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value != null),
+  ) as Record<string, string | number | boolean>;
 }
 
 /**
@@ -53,59 +63,100 @@ export class StudyLibraryClient {
   private readonly store: StudyStore;
 
   constructor(options: StudyLibraryClientOptions = {}) {
-    this.store = options.store ?? new StudyStore(openCareerStore(options.environment ?? process.env));
+    this.store =
+      options.store ??
+      new StudyStore(openCareerStore(options.environment ?? process.env));
   }
 
   async getSources(): Promise<StudyLibrarySourcesResponse> {
-    return studyLibrarySourcesResponseSchema.parse(await this.store.listSources());
+    return studyLibrarySourcesResponseSchema.parse(
+      await this.store.listSources(),
+    );
   }
 
-  async putSource(sourceKey: string, body: StudyLibrarySourcePutPayload): Promise<StudyLibrarySourceUpsertResponse> {
+  async putSource(
+    sourceKey: string,
+    body: StudyLibrarySourcePutPayload,
+  ): Promise<StudyLibrarySourceUpsertResponse> {
     return studyLibrarySourceUpsertResponseSchema.parse(
-      await this.store.upsertSource(sourceKey, body, hashKey("source", { sourceKey, payload: body })),
-    );
-  }
-
-  async getSourceCursor(sourceKey: string, mode: "recent" | "archive"): Promise<StudyLibraryCursorResult> {
-    return studyLibraryCursorResultSchema.parse(await this.store.getCursor(sourceKey, mode));
-  }
-
-  async createIngestion(body: unknown): Promise<StudyLibraryIngestionResult> {
-    return studyLibraryIngestionResultSchema.parse(
-      await this.store.createIngestion(body, (body as { idempotencyKey?: string }).idempotencyKey ?? ""),
-    );
-  }
-
-  async getCandidates(searchParams: StudyLibrarySearchParams = {}): Promise<StudyLibraryCandidatePage> {
-    return studyLibraryCandidatePageSchema.parse(await this.store.getCandidates(withoutEmpty(searchParams)));
-  }
-
-  async createRecommendationRun(body: unknown): Promise<StudyLibraryRecommendationRunResult> {
-    const value = body as { reportId: string; generatedAt: string };
-    return studyLibraryRecommendationRunResultSchema.parse(
-      await this.store.createRecommendationRun(
+      await this.store.upsertSource(
+        sourceKey,
         body,
-        hashKey("recommendation", { reportId: value.reportId, generatedAt: value.generatedAt }),
+        hashKey("source", { sourceKey, payload: body }),
       ),
     );
   }
 
-  async createPublication(body: unknown): Promise<StudyLibraryPublicationResult> {
-    return studyLibraryPublicationResultSchema.parse(
-      await this.store.createPublication(body, (body as { idempotencyKey?: string }).idempotencyKey ?? ""),
+  async getSourceCursor(
+    sourceKey: string,
+    mode: "recent" | "archive",
+  ): Promise<StudyLibraryCursorResult> {
+    return studyLibraryCursorResultSchema.parse(
+      await this.store.getCursor(sourceKey, mode),
     );
   }
 
-  async getRecommendationRunStatus(reportId: string): Promise<{ reportId: string; exists: boolean }> {
-    return studyLibraryRecommendationStatusSchema.parse(await this.store.getRecommendationRunStatus(reportId));
+  async createIngestion(body: unknown): Promise<StudyLibraryIngestionResult> {
+    return studyLibraryIngestionResultSchema.parse(
+      await this.store.createIngestion(
+        body,
+        (body as { idempotencyKey?: string }).idempotencyKey ?? "",
+      ),
+    );
+  }
+
+  async getCandidates(
+    searchParams: StudyLibrarySearchParams = {},
+  ): Promise<StudyLibraryCandidatePage> {
+    return studyLibraryCandidatePageSchema.parse(
+      await this.store.getCandidates(withoutEmpty(searchParams)),
+    );
+  }
+
+  async createRecommendationRun(
+    body: unknown,
+  ): Promise<StudyLibraryRecommendationRunResult> {
+    const value = body as { reportId: string; generatedAt: string };
+    return studyLibraryRecommendationRunResultSchema.parse(
+      await this.store.createRecommendationRun(
+        body,
+        hashKey("recommendation", {
+          reportId: value.reportId,
+          generatedAt: value.generatedAt,
+        }),
+      ),
+    );
+  }
+
+  async createPublication(
+    body: unknown,
+  ): Promise<StudyLibraryPublicationResult> {
+    return studyLibraryPublicationResultSchema.parse(
+      await this.store.createPublication(
+        body,
+        (body as { idempotencyKey?: string }).idempotencyKey ?? "",
+      ),
+    );
+  }
+
+  async getRecommendationRunStatus(
+    reportId: string,
+  ): Promise<{ reportId: string; exists: boolean }> {
+    return studyLibraryRecommendationStatusSchema.parse(
+      await this.store.getRecommendationRunStatus(reportId),
+    );
   }
 
   /** 저장한 추천 실행을 최신순으로 읽는다. 실행마다 사용자가 기록한 게시 링크가 함께 온다. */
   async listRecommendationRuns(limit?: number) {
-    return this.store.listRecommendationRuns(limit === undefined ? {} : { limit });
+    return this.store.listRecommendationRuns(
+      limit === undefined ? {} : { limit },
+    );
   }
 }
 
-export function createStudyLibraryClient(options: StudyLibraryClientOptions = {}): StudyLibraryClient {
+export function createStudyLibraryClient(
+  options: StudyLibraryClientOptions = {},
+): StudyLibraryClient {
   return new StudyLibraryClient(options);
 }

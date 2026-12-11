@@ -18,7 +18,9 @@ const {
 } = JSON.parse(readFileSync(resolve(root, ".oxfmtrc.json"), "utf8"));
 const mode = process.argv[2];
 if (mode !== "check" && mode !== "fix") {
-  console.error("사용법: node scripts/checks/format-connectors.mjs <check|fix>");
+  console.error(
+    "사용법: node scripts/checks/format-connectors.mjs <check|fix>",
+  );
   process.exit(2);
 }
 
@@ -29,16 +31,23 @@ function git(...args) {
 const base = git("merge-base", "HEAD", "origin/main");
 // 내용이 바뀐 파일만 본다. 내용 그대로 옮긴 파일(R100)은 옮기기 전에 이 검사를 받은 것이라 다시 보지 않는다.
 // 옮기기 전 자리와 짝을 지으려고 경로를 좁히지 않고 이름 변경을 찾은 뒤 거른다.
-const records = git("diff", "--name-status", "-z", "--find-renames", base).split("\0");
+const records = git(
+  "diff",
+  "--name-status",
+  "-z",
+  "--find-renames",
+  base,
+).split("\0");
 const changed = [];
-for (let index = 0; index < records.length - 1; ) {
+for (let index = 0; index < records.length - 1;) {
   const status = records[index];
   const renamed = /^[RC]/.test(status);
   const path = records[index + (renamed ? 2 : 1)];
   index += renamed ? 3 : 2;
   if (status === "D" || status === "R100" || status === "C100") continue;
   // 커리어 모듈은 이 포맷 검사 밖이다. connectors/ 로 모으기 전에도 보지 않았다.
-  if (path.startsWith("connectors/") && !path.startsWith("connectors/career/")) changed.push(path);
+  if (path.startsWith("connectors/") && !path.startsWith("connectors/career/"))
+    changed.push(path);
 }
 const untracked = git(
   "ls-files",
@@ -74,7 +83,9 @@ for (const file of files) {
   const source = generated ? before.replace(generated, () => marker) : before;
   const result = await format(absolute, source, formatOptions);
   if (result.errors.length > 0) {
-    console.error(`포맷 실패: ${file}\n${result.errors.map((error) => error.message).join("\n")}`);
+    console.error(
+      `포맷 실패: ${file}\n${result.errors.map((error) => error.message).join("\n")}`,
+    );
     failed = true;
     continue;
   }

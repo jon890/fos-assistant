@@ -14,7 +14,11 @@ function git(...args: string[]): string {
   return execFileSync("git", args, {
     cwd: repo,
     encoding: "utf8",
-    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
   });
 }
 
@@ -26,12 +30,32 @@ function write(file: string, content: string): void {
 
 function commitAll(message: string): void {
   git("add", "-A");
-  git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", message);
+  git(
+    "-c",
+    "user.name=test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "-q",
+    "-m",
+    message,
+  );
 }
 
-function runChangedFiles(...command: string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync("node", [SCRIPT, ...command], { cwd: join(repo, "web"), encoding: "utf8" });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+function runChangedFiles(...command: string[]): {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+} {
+  const result = spawnSync("node", [SCRIPT, ...command], {
+    cwd: join(repo, "web"),
+    encoding: "utf8",
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 beforeEach(() => {
@@ -103,11 +127,16 @@ test("명령을 주면 바뀐 파일을 하나씩 따로 된 인자로 붙여 �
   write("web/src/plain.ts", "export const plain = 1;\n");
 
   // 받은 인자를 JSON 으로 내고 3 으로 끝나는 명령이다. 이름의 공백에서 경로가 나뉘면 인자가 셋이 된다.
-  const printArgs = "console.log(JSON.stringify(process.argv.slice(1))); process.exit(3)";
+  const printArgs =
+    "console.log(JSON.stringify(process.argv.slice(1))); process.exit(3)";
   const result = runChangedFiles("node", "-e", printArgs, "--", "--check");
 
   assert.equal(result.status, 3, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), ["--check", "src/a b.ts", "src/plain.ts"]);
+  assert.deepEqual(JSON.parse(result.stdout), [
+    "--check",
+    "src/a b.ts",
+    "src/plain.ts",
+  ]);
 });
 
 test("명령을 주어도 바뀐 파일이 없으면 실행하지 않고 0 으로 끝난다", () => {

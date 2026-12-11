@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -33,10 +37,16 @@ async function fetchJson(
     },
     signal: AbortSignal.timeout(20_000),
   });
-  return { ok: response.ok, status: response.status, data: await response.json() };
+  return {
+    ok: response.ok,
+    status: response.status,
+    data: await response.json(),
+  };
 }
 
-async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; text: string }> {
+async function fetchHtml(
+  url: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
   const response = await fetch(url, {
     headers: {
       "User-Agent": "Mozilla/5.0 (fos-assistant position recommender)",
@@ -44,7 +54,11 @@ async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; te
     },
     signal: AbortSignal.timeout(20_000),
   });
-  return { ok: response.ok, status: response.status, text: await response.text() };
+  return {
+    ok: response.ok,
+    status: response.status,
+    text: await response.text(),
+  };
 }
 
 function htmlText(html: string): string {
@@ -57,9 +71,17 @@ function htmlText(html: string): string {
   );
 }
 
-function section(text: string, start: string, ends: string[], limit: number): string {
+function section(
+  text: string,
+  start: string,
+  ends: string[],
+  limit: number,
+): string {
   const end = ends.join("|");
-  return cleanDetail(text.match(new RegExp(`${start}([\\s\\S]*?)(?:${end})`))?.[1] ?? "", limit);
+  return cleanDetail(
+    text.match(new RegExp(`${start}([\\s\\S]*?)(?:${end})`))?.[1] ?? "",
+    limit,
+  );
 }
 
 function skillsFromText(text: string): string[] {
@@ -82,15 +104,25 @@ function skillsFromText(text: string): string[] {
     "LLM",
   ];
   const lower = text.toLowerCase();
-  return skills.filter((skill) => lower.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => lower.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
-export function parseKakaoBankPosting(notice: RecruitNotice, html: string): Posting | null {
+export function parseKakaoBankPosting(
+  notice: RecruitNotice,
+  html: string,
+): Posting | null {
   const text = htmlText(html);
   const title = norm(notice.recruitNoticeName);
   const fullText = `${title} ${notice.recruitClassName} ${text}`;
   if (!title || !/지원|모집기간|접수기간/.test(text)) return null;
-  if (isContractRole(title) || isNonTargetTitle(title) || !isTargetRole(fullText)) return null;
+  if (
+    isContractRole(title) ||
+    isNonTargetTitle(title) ||
+    !isTargetRole(fullText)
+  )
+    return null;
   const url = `${HOST}/jobs/${notice.recruitNoticeSn}`;
   return {
     source: "kakaobank-careers",
@@ -121,7 +153,12 @@ export function parseKakaoBankPosting(notice: RecruitNotice, html: string): Post
       ["우대사항", "근무\\s*관련\\s*정보"],
       650,
     ),
-    preferred: section(text, "우대사항", ["근무\\s*관련\\s*정보", "지원\\s*관련\\s*정보"], 500),
+    preferred: section(
+      text,
+      "우대사항",
+      ["근무\\s*관련\\s*정보", "지원\\s*관련\\s*정보"],
+      500,
+    ),
   };
 }
 
@@ -130,21 +167,29 @@ export const kakaobankCareersAdapter: SourceAdapter = {
   name: "kakaobank-careers",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    const listing = await fetchJson(LISTING_URL, { method: "POST", body: "{}" });
+    const listing = await fetchJson(LISTING_URL, {
+      method: "POST",
+      body: "{}",
+    });
     const list =
       listing.ok && listing.data && typeof listing.data === "object"
         ? ((listing.data as { list?: RecruitNotice[] }).list ?? [])
         : [];
-    if (!listing.ok) errors.push(`kakaobank-careers listing: HTTP ${listing.status}`);
+    if (!listing.ok)
+      errors.push(`kakaobank-careers listing: HTTP ${listing.status}`);
     const postings: Posting[] = [];
     let skippedCount = 0;
     let failedCount = listing.ok ? 0 : 1;
     for (const notice of list) {
       try {
-        const detail = await fetchHtml(`${HOST}/jobs/${notice.recruitNoticeSn}`);
+        const detail = await fetchHtml(
+          `${HOST}/jobs/${notice.recruitNoticeSn}`,
+        );
         if (!detail.ok) {
           failedCount++;
-          errors.push(`kakaobank-careers detail ${notice.recruitNoticeSn}: HTTP ${detail.status}`);
+          errors.push(
+            `kakaobank-careers detail ${notice.recruitNoticeSn}: HTTP ${detail.status}`,
+          );
           continue;
         }
         const posting = parseKakaoBankPosting(notice, detail.text);

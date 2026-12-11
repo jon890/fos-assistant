@@ -1,8 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 /** 대역 응답에 쓰는 UUID 다. 번호마다 다른 값을 만든다. */
 const uuid = (n: number) =>
@@ -279,7 +276,9 @@ test("확인하지 않은 UNKNOWN 원고는 접지 않고 「확인했어요」 
   page,
 }) => {
   const conversationId = await createConversation(page, "원고 UNKNOWN");
-  const state = { actions: [draftAction(conversationId, "UNKNOWN", "UNKNOWN")] };
+  const state = {
+    actions: [draftAction(conversationId, "UNKNOWN", "UNKNOWN")],
+  };
   const counts = await routeDraft(page, conversationId, state);
   await page.route(
     `**/api/connector-actions/${ACTION_ID}/acknowledge`,
@@ -306,9 +305,7 @@ test("확인하지 않은 UNKNOWN 원고는 접지 않고 「확인했어요」 
   expect(counts.posts).toBe(1);
 });
 
-test("확인한 UNKNOWN 원고는 대화에 다시 쌓지 않는다", async ({
-  page,
-}) => {
+test("확인한 UNKNOWN 원고는 대화에 다시 쌓지 않는다", async ({ page }) => {
   const conversationId = await createConversation(page, "원고 확인함");
   const counts = await routeDraft(page, conversationId, {
     actions: [
@@ -327,7 +324,9 @@ test("확인한 UNKNOWN 원고는 대화에 다시 쌓지 않는다", async ({
 });
 
 for (const status of ["FAILED"] as const) {
-  test(`처음부터 ${status} 인 원고는 대화에 그리지 않고 다시 저장하지 않는다`, async ({ page }) => {
+  test(`처음부터 ${status} 인 원고는 대화에 그리지 않고 다시 저장하지 않는다`, async ({
+    page,
+  }) => {
     const conversationId = await createConversation(page, `원고 ${status}`);
     const counts = await routeDraft(page, conversationId, {
       actions: [draftAction(conversationId, status, status)],
@@ -409,7 +408,10 @@ test("사용자가 거절하면 새 미리보기 안내 대신 거절했다는 �
   const approve = card.getByTestId("content-draft-approve");
   await expect(approve).toHaveText("승인");
   await expect(reject).toHaveText("그만두기");
-  const [rejectBox, approveBox] = [await reject.boundingBox(), await approve.boundingBox()];
+  const [rejectBox, approveBox] = [
+    await reject.boundingBox(),
+    await approve.boundingBox(),
+  ];
   expect(rejectBox!.x).toBeLessThan(approveBox!.x);
   expect(Math.abs(rejectBox!.width - approveBox!.width)).toBeLessThanOrEqual(1);
   expect(rejectBox!.height).toBeGreaterThanOrEqual(44);
@@ -514,9 +516,7 @@ test("끝난 원고 job 만 있으면 대화에 쌓지 않고 이전 페이지�
   expect(counts.posts).toBe(0);
 });
 
-test("원고 job 목록이 비면 원고 카드가 없다", async ({
-  page,
-}) => {
+test("원고 job 목록이 비면 원고 카드가 없다", async ({ page }) => {
   const conversationId = await createConversation(page, "원고 빈 목록");
   const counts = await routeDraft(page, conversationId, { actions: [] });
   await page.goto(`/chat/${conversationId}`);
