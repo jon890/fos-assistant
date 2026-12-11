@@ -134,6 +134,15 @@ final class BrowserTurnRefresh {
     }
 
 
+    /**
+     * 줄의 잠금 안에서 쓸 사람 차지다. 잠금 밖에서 읽은 뒤 잠금을 기다리는 사이 가져오기가 사람 차지를 적었으면 그 마지막 판정이 앞선다. 사람 차지로만 바꾸므로 차례를
+     * 더 주는 쪽으로는 바뀌지 않는다(docs/features/admin/eval-screen-actions/design.md 의 「동작하는 때와 기다림」).
+     */
+    static Optional<HumanCharge> latest(Optional<HumanCharge> read, Optional<HumanCharge> last) {
+        return last.filter(HumanCharge::human).or(() -> read);
+    }
+
+
     /** 사람 차지인가. 읽지 못했으면 사람 차지로 보고 차례를 주지 않는다. */
     static boolean humanHolds(Optional<HumanCharge> human) {
         return human.map(HumanCharge::human).orElse(true);

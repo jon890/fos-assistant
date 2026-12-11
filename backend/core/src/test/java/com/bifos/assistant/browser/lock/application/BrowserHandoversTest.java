@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -67,6 +68,7 @@ class BrowserHandoversTest {
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         when(charge.known(anyLong())).thenAnswer(call -> human.get());
         when(charge.read(anyLong())).thenAnswer(call -> human.get().orElseThrow());
+        when(charge.lastKnown(anyLong())).thenAnswer(call -> human.get());
         turns = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class), LiveProperties.fixed(BrowserTurnProperties.class, properties), clock,
             mock(BrowserScreenLifecycle.class));
         handovers = new BrowserHandovers(holds, new BrowserLoginHold(), new BrowserTurnSeats(turns), mock(ApplicationEventPublisher.class));
@@ -117,21 +119,20 @@ class BrowserHandoversTest {
 
 
     @Test
-    @DisplayName("확인한 뒤 사람 차지를 적는 동안 원래 일이 끝나고 다른 대화가 차례를 청해도, 그 처리는 가져오기가 끝날 때까지 줄의 잠금에서 기다려 다른 대화가 차례를 받지 못한다")
+    @DisplayName("다른 대화의 청하기가 사람 차지를 적기 전 상태(없음)를 읽고 줄의 잠금을 기다리는 동안, 원래 일이 끝나고 사람 차지가 적혀 주인 변경 사건으로 줄을 다시 봐도, 그 청하기는 잠금 안에서 마지막 사람 차지로 판정해 차례를 받지 못한다")
     void otherConversationWaitsUntilTakeoverEnds() throws Exception {
         assertThat(turns.request(USER, MINE, MY_CONVERSATION, false).granted()).isTrue();
         AtomicReference<CompletableFuture<BrowserTurnAnswer>> racing = new AtomicReference<>();
         doAnswer(call -> {
-            // 원래 일이 끝나 줄을 다시 보고, 다른 대화가 차례를 청하는 것을 다른 스레드에서 시작한다
-            states.put(MINE, HolderState.GONE);
+            // 다른 대화의 청하기가 사람 차지 없음을 읽은 뒤 줄의 잠금 앞에서 멈추게 한다
             Thread thread = Thread.currentThread();
-            racing.set(CompletableFuture.supplyAsync(() -> {
-                turns.refresh(USER);
-                return turns.request(USER, OTHER, OTHER_CONVERSATION, false);
-            }));
+            racing.set(CompletableFuture.supplyAsync(() -> turns.request(USER, OTHER, OTHER_CONVERSATION, false)));
             awaitBlockedOrDone(racing.get(), thread);
             assertThat(racing.get()).as("가져오기가 줄의 잠금을 쥔 동안에는 끝나지 않는다").isNotDone();
+            // 원래 일이 끝났고, 사람 차지를 적은 뒤 운영처럼 같은 스레드에서 주인 변경 사건으로 줄을 다시 본다
+            states.put(MINE, HolderState.GONE);
             human.set(Optional.of(taken()));
+            turns.onOwnerChanged(new BrowserOwnerChanged(USER));
             return null;
         }).when(holds).takeOver(USER, "conv-1");
 
