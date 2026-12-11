@@ -38,14 +38,10 @@ public record NoticeSummary(String text, String summary) {
         String fence = null;
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i).strip();
-            Matcher opening = FENCE.matcher(line);
-            if (fence == null && opening.find()) {
-                fence = opening.group(1).substring(0, 3);
-            } else if (fence != null && line.startsWith(fence)) {
-                fence = null;
-            } else if (fence == null && NOTICE.matcher(line).matches()) {
+            if (fence == null && NOTICE.matcher(line).matches()) {
                 found = i;
             }
+            fence = nextFence(fence, line);
         }
         if (found < 0) {
             return new NoticeSummary(answer, null);
@@ -70,15 +66,29 @@ public record NoticeSummary(String text, String summary) {
     public static String visibleWhileStreaming(String streamed) {
         String[] lines = streamed.split("\n", -1);
         StringBuilder visible = new StringBuilder();
+        String fence = null;
         for (int i = 0; i < lines.length - 1; i++) {
-            if (!NOTICE.matcher(lines[i].strip()).matches()) {
+            String line = lines[i].strip();
+            boolean notice = fence == null && NOTICE.matcher(line).matches();
+            fence = nextFence(fence, line);
+            if (!notice) {
                 visible.append(lines[i]).append('\n');
             }
         }
         String tail = lines[lines.length - 1];
-        String head = tail.stripLeading();
-        boolean maybeNotice = !head.isEmpty() && (OPEN.startsWith(head) || head.startsWith(OPEN));
+        String head = tail.strip();
+        boolean maybeNotice = fence == null && !head.isEmpty() && (OPEN.startsWith(head) || head.startsWith(OPEN));
         return maybeNotice ? visible.toString() : visible.append(tail).toString();
+    }
+
+
+    /** 그 줄을 지난 뒤의 코드 블록 상태다. 블록 밖이면 null, 안이면 여는 울타리 세 글자다. */
+    private static String nextFence(String fence, String line) {
+        Matcher opening = FENCE.matcher(line);
+        if (fence == null) {
+            return opening.find() ? opening.group(1).substring(0, 3) : null;
+        }
+        return line.startsWith(fence) ? null : fence;
     }
 
 

@@ -39,6 +39,17 @@ class NoticeSummaryTest {
 
 
     @Test
+    @DisplayName("흘리는 동안에도 코드 블록 안의 표지 예시는 빼거나 보류하지 않고, 블록 밖의 표지 줄만 뺀다")
+    void streamKeepsMarkerInCodeBlock() {
+        String example = "이렇게 써요.\n```\n<notice>예시</notice>\n";
+
+        assertThat(NoticeSummary.visibleWhileStreaming(example)).isEqualTo(example);
+        assertThat(NoticeSummary.visibleWhileStreaming("이렇게 써요.\n```\n<noti")).isEqualTo("이렇게 써요.\n```\n<noti");
+        assertThat(NoticeSummary.visibleWhileStreaming(example + "```\n<notice>요약</notice>\n끝")).isEqualTo(example + "```\n끝");
+    }
+
+
+    @Test
     @DisplayName("표지만 있는 답은 빈 답과 요약이 되고, 빈 표지는 요약이 없다")
     void markerOnlyAndBlankMarker() {
         assertThat(NoticeSummary.split("<notice>회의 2건</notice>")).isEqualTo(new NoticeSummary("", "회의 2건"));
