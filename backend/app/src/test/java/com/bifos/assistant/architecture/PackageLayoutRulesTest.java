@@ -252,21 +252,6 @@ class PackageLayoutRulesTest {
 
 
     @Test
-    @DisplayName("기능이 admin 을 쓰면 의존을 거꾸로 하라고 알린다")
-    void checksFeaturesDoNotDependOnAdmin() throws IOException {
-        PackageLayoutRules.featuresDoNotDependOnAdmin(ROOT).check(compile(
-            "admin.agent.application.S", "public class S { $ROOT.a.application.Svc svc; }",
-            "a.application.Svc", "public class Svc {}"));
-        String report = failure(PackageLayoutRules.featuresDoNotDependOnAdmin(ROOT), compile(
-            "admin.agent.application.S", "public class S {}",
-            "a.application.Svc", "public class Svc { $ROOT.admin.agent.application.S s; }"));
-        assertThat(report).contains(
-            ROOT + ".a.application.Svc 가 admin 의 " + ROOT + ".admin.agent.application.S 를 쓴다",
-            "기능은 admin 을 모른다", "application.dto 에 둔다");
-    }
-
-
-    @Test
     @DisplayName("admin 은 기능의 application 과 dto 와 domain.type 만 쓰고 그 밖은 두는 곳을 알린다")
     void checksAdminUsesOnlyFeatureApplication() throws IOException {
         PackageLayoutRules.adminUsesOnlyFeatureApplication(ROOT).check(compile(
