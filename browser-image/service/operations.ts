@@ -1,5 +1,5 @@
-// 1단계의 두 동작이다. Chromium 에는 컨테이너 안 loopback CDP 의 HTTP 주소로만 닿고 연결을 유지하지 않는다.
-// 그래서 서비스가 떠 있어도 비서 도구와 원격 화면, 플러그인이 쓰는 CDP 중계의 동작이 바뀌지 않는다(설계 DECISION12).
+// 준비 확인과 켠 직후의 탭 정리다. Chromium 에는 컨테이너 안 loopback CDP 의 HTTP 주소로만 닿는다.
+// 화면 동작이 쓰는 Playwright 연결은 connection.ts 가 갖고, 준비 확인은 그 연결이 붙어 있는지만 답에 더한다.
 
 import { OPERATIONS, SERVICE_NAME } from "./protocol.ts";
 
@@ -90,10 +90,12 @@ export interface ReadyResult {
   service: string;
   operations: string[];
   chromium: boolean;
+  /** Playwright 연결이 Chromium 에 붙어 있는가. 켜기가 이것이 참이 될 때까지 기다린다. */
+  attached: boolean;
 }
 
-/** 서비스의 이름표, 가진 동작의 목록, Chromium 의 loopback CDP 가 답하는지를 돌려준다. */
-export async function ready(cdp: CdpHttp, signal: AbortSignal): Promise<ReadyResult> {
+/** 서비스의 이름표, 가진 동작의 목록, Chromium 의 loopback CDP 가 답하는지, Playwright 연결이 붙어 있는지를 돌려준다. */
+export async function ready(cdp: CdpHttp, signal: AbortSignal, attached: () => boolean = () => false): Promise<ReadyResult> {
   let chromium = true;
   try {
     await cdp.version(signal);
@@ -101,7 +103,7 @@ export async function ready(cdp: CdpHttp, signal: AbortSignal): Promise<ReadyRes
     if (error instanceof DeadlineExceeded) throw error;
     chromium = false;
   }
-  return { service: SERVICE_NAME, operations: Object.keys(OPERATIONS), chromium };
+  return { service: SERVICE_NAME, operations: Object.keys(OPERATIONS), chromium, attached: attached() };
 }
 
 /** 남길 빈 화면의 주소다. 이미지가 Chromium 을 이 주소로 띄운다. */

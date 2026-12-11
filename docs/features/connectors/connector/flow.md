@@ -186,6 +186,9 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 
 플러그인 선언에는 그 플러그인이 맡는 사이트를 적는 칸(`owned_sites`)이 있다([대화로 하는 서비스 연결 설계](../chat-service-connection/design.md) 의 "PR2 맡는 사이트").
 
+화면은 연결된 상태에서 앞부분이 없는 필수 비밀 칸을 "입력됨" 으로만 보인다. 앞부분이 없는 선택 비밀 칸은 입력 여부를 응답으로 알 수 없어 보이지 않는다. 단, 단추 연결이 대신하는 선택 칸은 직접 입력한 연결에서 "입력 안 함" 을 보인다.
+브라우저는 등록을 제출한 직후 비밀 칸 입력을 비우고 다시 표시하지 않는다. 선택지를 고르는 동안은 작성 중인 입력을 쓰고, 조회가 실패해도 입력을 비운다.
+
 ### 연결 뒤 전문 에이전트에 붙이기
 
 연결을 마치면 고르는 화면 없이 그 연결만 맡는 「<서비스> 담당」 전문 에이전트에 저절로 붙는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION48, DECISION54). 에이전트를 고르는 영역은 없다.
@@ -536,6 +539,8 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 토큰으로 부른 `PUT /api/config` 가 `platform_toolsets` 를 보내면, 소유 기록의 바인딩 항목이 설치한 서버 이름이 요청의 `api_server` 목록에 모두 있어야 한다. 하나라도 빠지면 409 다.
 Hermes 처리기가 목록을 통째로 바꾸므로 조용히 지워지는 길을 남기지 않는다.
 그래서 Control Plane 의 도구 저장과 스킬 게시는 붙은 플러그인 서버 이름을 함께 보낸다. 스킬 경로만 쓰는 요청은 이 검사를 하지 않는다.
+
+`HttpHermesConnectorClient`는 카탈로그 HTTP 요청과 엄격한 JSON 파싱을 맡고, package-private `ConnectorCatalogDecoder`가 각 항목의 선언과 기본값을 읽는다. 보호 선언과 `execution_guard_manifest_sha256`은 같은 `ConnectorManifest`에 그대로 전달하며, 금융 준비와 승인 실행의 판정은 기존 client와 guard에 남는다.
 
 ### 플러그인 형식과 원격 MCP
 

@@ -5,7 +5,11 @@
  */
 
 export type BrowserStatus =
-  "STOPPED" | "STARTING" | "RUNNING" | "STOPPING" | "FAILED";
+  | "STOPPED"
+  | "STARTING"
+  | "RUNNING"
+  | "STOPPING"
+  | "FAILED";
 
 /** 에이전트 조작 스위치다. `adminAllowed` 가 거짓이면 사용자가 켜 두었어도 쓰지 않는다. */
 export type AgentControl = { enabled: boolean; adminAllowed: boolean };

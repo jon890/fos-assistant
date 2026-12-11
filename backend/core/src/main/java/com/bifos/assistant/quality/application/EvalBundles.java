@@ -141,7 +141,8 @@ public class EvalBundles {
             expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
             list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
             expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
-            expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(), list.apply(expect.afterActionToolsSucceeded()));
+            expect.newApprovalCard(), expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(),
+            list.apply(expect.afterActionToolsSucceeded()));
         if (missing[0]) {
             return Optional.empty();
         }

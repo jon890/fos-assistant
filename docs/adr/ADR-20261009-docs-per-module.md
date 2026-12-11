@@ -7,6 +7,8 @@
 - [ADR-20261009 / adr-per-module](ADR-20261009-adr-per-module.md) 이 ADR 의 자리를 정한 것을 문서 전체로 넓힌다.
 - 개정 2026-12-01: 플러그인 모듈 루트 `connectors/` 를 더한다. 이 모듈은 `docs/` 를 두지 않고 입구 `AGENTS.md` 와 코드 옆 `README.md` 만 둔다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 가 갖는다. 예외 표의 「`hermes/connectors/` 의 README」 는 `connectors/` 의 README 로 읽는다.
 - 개정 2026-12-03: 플러그인 폴더(`connectors/<id>/`, 커리어는 `connectors/career/`)에 그 플러그인 하나의 결정만 담는 `docs/adr/` 를 둘 수 있다. 다른 문서는 여전히 두지 않는다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 의 개정 줄이 갖는다.
+- 개정 2026-12-10: "결정" 절의 "`##` 하나가 기능이나 화면 하나다" 는 코드 구조 문서(`code-architecture.md`)에 적용하지 않는다. 코드 구조 문서는 디렉터리와 패키지 배치, 모듈 경계, 층 순서, 여러 기능에 걸친 공통 규약만 갖고, 기능 하나의 동작과 API, 설정, 흐름은 그 기능 폴더의 `flow.md` 가 갖는다([ADR-20261206 / flow-docs](ADR-20261206-flow-docs.md)). 이때 기능 절을 기능 폴더로 옮겼다(사용자 결정).
+- 개정 2026-12-10: 용어 표는 루트 `docs/glossary.md` 에 둔다. 에이전트가 매번 읽는 `AGENTS.md` 를 짧게 두려고 표만 분리한다(사용자 결정 2026-12-10). 예외 까닭은 `test/repo/doc-files.test.ts` 의 예외 목록이 갖는다.
 
 ### 결정
 

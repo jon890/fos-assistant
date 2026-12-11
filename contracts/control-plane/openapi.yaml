@@ -1,8 +1,71 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 1.0.0
+  version: 22.1.2
   description: |
+    22.1.2 은 할 일 상태 스키마 이름을 FollowUpStatusView 로 맞추고 할 일과 확인 응답을 계약에서 생성한다.
+    22.1.1 은 넘기기 응답 HandoffView 의 siteName 에 상한 maxLength 100 을 적는다. 서버가 100자를 넘는 이름의 앞 100자만 남긴다.
+    22.1.0 은 대화 보내기에서 본문 없이 첨부만 보낼 수 있고, 서버가 첨부를 봐 달라는 질문을 넣는다.
+    22.0.0 은 관리자의 사이트 차단 목록 API와 오류 코드 BROWSER_BLOCKED_SITE_INVALID, 저장한 로그인 목록 응답의 blocked 칸을 지운다.
+    21.0.0 은 화면 사건에 screen(title, url, attached, site)을 더하고, 답의 브라우저 카드에서 tabId 를 빼고 changed 를 더하며, 브라우저 대기 줄의 까닭에 HELD 와 conversationId 를, 대화 사건의 detailKind 에 browser_held 와 detailConversationId 를 더한다.
+    20.6.0 은 관리자 실행 상세가 실행 하나의 준비 시간 칸과 session 별 모델 왕복을 읽는 경로 `/api/v1/admin/usage/executions/{executionId}/response-time` 과 `/api/v1/admin/quality/executions/{executionId}/response-time` 을 더한다. 일반 실행 트리 응답은 바꾸지 않는다.
+    20.5.1 은 첨부 응답의 파일 종류를 공통 스키마로 분리했다.
+    20.5.0 은 넘기기 응답 HandoffView 에 비서 글 guide 와 사이트 이름 siteName 을 더하고, 브라우저 화면 사건 tabs 의 항목마다 등록 도메인 site 를 더한다.
+    20.4.2 은 승인과 상품 제안의 응답과 카드 모델을 공통 계약에서 생성한다.
+    20.4.1 은 플러그인 연결 응답의 열거 값을 독립 스키마로 옮기고 공통 오류와 연결 응답을 계약에서 생성한다. 응답 JSON은 그대로다.
+    20.4.0 은 할 일 끝내기 확인 카드의 목록 경로와 그대로 둠 경로를 더한다.
+    20.3.0 은 브라우저 상태 응답과 원격 화면 사건에 주인과 띠의 일(owner)을, 띠의 다 했어요 API(POST /api/v1/handoffs/{handoffId}/finish)를, 진행 중 도구 줄에 기다리는 까닭(detailKind), 하위 작업 줄에 browserWait, 승인 줄 목록에 browserQueue 를 더한다.
+    20.2.0 은 승인 응답 ActionView 에 브라우저 차례를 기다리는 모양 browserQueue 를 더하고, 대화의 하위 일 줄 SubtaskLineView 에 시간 지남의 까닭 timedOut(브라우저 차례를 너무 오래 기다려 포기한 줄은 BROWSER)을 더하고, 브라우저 돌려주기 요청이 멈춘 넘기기 카드를 가리키는 handoffId 를 받는다.
+    20.1.1 은 기억 영역의 범위 enum 스키마 이름을 MemoryScopeView 로 바꾸고 출처 표시의 종류를 독립 enum 스키마 ProvenanceKind 로 뺀다. 응답 모양은 그대로다.
+    20.1.0 은 로그인 카드에 제공자의 정보 제공 동의 단계 CONSENT 와 계정 고르기 단계 ACCOUNT, 그 칸 consent 와 accounts 를 더했다.
+    20.0.0 은 대화 영역에서 값이 정해진 문자열 칸(결과 전달 상태와 메시지의 결과 전달 상태, 하위 작업 결과 상태, 연결 카드 상태, 연결하기 결과, 로그인 카드 단추 무게, 바꾼 칸 상태, 승인 단추 쓰임)을 공용 enum 스키마로 적는다.
+    19.0.0 은 정형 응답을 내는 내부 경로(/internal)의 응답 검사를 붙이며, 응답 스키마의 항상 오는 칸을 필수로 두고 null 이 오는 칸(토큰 만료 시각, 가장 오래 기다린 시각)을 null 허용으로 적고, 플러그인 넘기기와 값 받기의 빈 응답 모양을 채우고, 배포 받지 않기 상태와 값 받기 거절 까닭을 enum 으로 적고, 토큰 통로의 본문 없는 거절과 profile 토큰 필터의 본문 없는 401, 그림 올리기와 그림 출처의 5XX, 평가 모델 호출 기록의 400 오류 본문을 적는다.
+    18.0.0 은 개인 작업 지식(사용자 작업 지식 목록, 이력, 수정, 삭제, 정리, 공용 제안)의 응답 검사를 붙이며, 사이트별 묶음(TaskKnowledgeGroup)과 이력(TaskKnowledgeRevision)의 모든 칸을 필수로 두고, 이력에서 개인 요령 응답에 오지 않는 deployed 칸을 빼고, 요령 수정에 400 응답을 적는다.
+    17.0.0 은 플러그인 연결 영역(연결, 단추 연결, 전문 에이전트, 승인 요청, 상시 허락, 플러그인 목록, 상품 카드)의 응답에 항상 오는 칸과 null 로 오는 칸을 적고, 연결 상태와 도구 위험도, 승인 방식, 단추 연결 결과, 전문 에이전트 자동 붙이기 결과, 허락 취소 결과, 정기 작업 상태, 링크 종류와 등급을 enum 으로 좁히며, 이 영역의 모든 연산에 5XX 오류 응답을 적는다. 대화 영역 승인 줄에도 쓰는 공용 원고 저장 요약(ContentDraftActionSummary)은 모든 칸을 필수로 두고 stage, errorCode, errorReason 을 null 가능으로 바꾼다.
+    16.0.0 은 대화 영역 작업 경로(맡긴 일, 일, 넘기기와 로그인 카드, 글 초안, 보관함, 끝난 일, 사용 사례)의 항상 오는 필드와 null 로 오는 필드를 실제 응답에 맞추고, 로그인 카드에 간편 로그인 선택지, 인증번호 요청, 보안 질문, 그림 글자 칸과 단계를 더하며, 원고 snapshot 오류의 code 만 담는 응답을 적는다.
+    15.0.0 은 대화와 메시지 API에서 항상 오는 필드와 null 로 오는 필드를 실제 응답에 맞추고, 대화 SSE 이벤트의 위임 줄, 끼어들기, 알림 줄, 글 경계를 공용 스키마로 연결한다.
+    14.0.0 은 관리자, 구독, 사용량 API에서 항상 오는 필드와 null 로 오는 필드를 실제 응답에 맞추고 모델 단계 값을 공용 스키마로 연결한다.
+    13.7.0 은 작업 폴더 파일을 내 파일로 가져오는 POST /api/v1/workspace/import 와 오류 코드 WORKSPACE_IMPORT_TOO_LARGE 를 더하고, 작업 폴더 줄에 importable, 내 파일 항목에 fromWorkspace 를 더한다.
+    13.6.1 은 관리자 시나리오 실행 단계의 `action` 설명에 평가 사용자의 예약 작업을 한 번 발화하는 `task` 를 더한다.
+    13.6.0 은 내 프로필 고치기 본문에 화면이 본 칸 값 expected 를 더하고, 그 값이 잠근 뒤 읽은 지금 값과 다르면 거절하는 오류 code PROFILE_FIELD_CHANGED 를 더했다.
+    13.5.0 은 보내기 거절의 오류 본문(ErrorResponse)과 스트림 error 사건(ChatStreamEvent)에 선택 칸 goneAttachmentIds 를 더한다. 올린 지 하루가 지나 지운 요청자의 첨부를 보내려 하면 410 ATTACHMENT_GONE 과 함께 그 번호를 담는다.
+    13.4.0 은 기억 목록 응답의 기억 항목에 사용자 프로필로 옮기는 중인 칸과 실행에서 빠지는지를 알리는 profileMoving 을 더했다.
+    13.3.0 은 시간이 지난 하위 작업 카드의 다시 찾기 POST /api/v1/product-offers/{offerId}/retry 와 카드 상태 RETRIED, 넘기기 닫기의 RETRY, 구매 승인 카드의 facts 와 choices 를 더한다.
+    13.2.0 은 시나리오 실행 응답의 단계 행동(StepView.action)에 가상 소식으로 아침 브리핑을 한 번 발화하는 brief 를 더하고 send, press, brief 의 뜻을 적는다.
+    13.1.0 은 관리자가 자기 대화 turn 의 응답 시간을 일 종류마다 20건 묶음으로 읽는 경로 `/api/v1/admin/usage/response-times` 와, 같은 품질 묶음의 평가끼리 문항 응답 시간을 비교하는 경로 `/api/v1/admin/quality/eval-bundles/{bundleId}/response-times` 를 더한다.
+    13.0.0 은 맡긴 일 카드의 줄과 카드 상태에 시간 지남(TIMED_OUT)을, 줄에 그 하위 작업이 띄운 상품 고르기 카드 번호(offerIds)를, 보고에 단계 보고(steps)와 칸의 단계 종류(stage)를 더했다.
+    12.2.0 은 맡길 일 탭의 비서 제안 경로 `/api/v1/task-catalog/suggestions`(상태 읽기), `/suggestions/prepare`(준비), `/suggestions/{id}/start`(시작), `/suggestions/{id}/hide`, `/suggestions/{id}/restore` 를 더했다. 시작할 제안이 그날 카드에 없으면 새 오류 코드 `TASK_SUGGESTION_NOT_FOUND` 다.
+    12.1.0 은 내 프로필 읽기와 고치기, 칸 확인 경로와 온보딩 접속, 진행, 단계 끝내기 경로를 더하고 오류 code PROFILE_NOT_READY, PROFILE_FIELD_EMPTY 를 더했다.
+    12.0.0 은 기억 정비 후보 경로(GET /api/v1/memory/maintenance-candidates, PUT /api/v1/memory/maintenance-candidates/{id}/review)와 기억의 자동 보관 허락 칸(MemoryView.archivable, UpdateMemoryRequest.archivable)을 지웠다. 정비 규칙에 걸린 개인 기억은 정비 작업이 바로 보관한다.
+    11.1.0 은 계획 카드의 시작 API와 대화 전송 및 대기 저장의 계획 조건을 추가한다.
+    11.0.0 은 관리자 모델 설정 응답의 필수 필드, null 허용과 갱신 상태를 실제 서버 응답에 맞췄다.
+    10.1.0 은 플러그인이 모델 왕복과 턴 종료 표식을 보내는 내부 경로 `/internal/hermes/model-trace` 를 더한다.
+    10.0.0 은 먼저 살펴보기와 할 일, 예약 작업, 브리핑 응답의 필수 칸과 null 허용, 상태 값을 실제 응답에 맞췄다.
+    9.6.0 은 사용 사례 목록의 카드에 이렇게 할게요 단계(`steps`)를 더한다.
+    9.5.0 은 맡길 일 탭의 이어서 하기 경로 `/api/v1/task-catalog/resume`(읽기, 이어 하기)와 `/resume/hide`, `/resume/restore` 를 더했다. 숨기기의 `requestKey` 는 1자에서 100자이고 같은 열쇠의 재전송은 한 번만 적는다.
+    9.4.0 은 답 중 보낸 글의 판단 상태(PendingJudgment)와 "지금 반영" 경로(POST .../pending/{pendingId}/steer), 질문 조각의 판단 한 줄(line), 말풍선 상태 값 RESENT, STOPPED, ALREADY_DONE 의 설명을 더했다.
+    9.3.0 은 출처별 지우기로 지운 뒤 아직 되돌릴 수 있는 요청자의 줄 번호를 읽는 GET /api/v1/memories/forget-by-provenance 를 더한다.
+    9.2.0 은 작업 보드의 대기와 진행 중 작업을 주는 GET /api/v1/work-tree 를 더하고, 완료한 일의 맡긴 일 줄에 결과물 파일 files 칸을 더한다.
+    9.1.0 은 내 파일 목록에 사진을 제외한 파일 조회 조건을 더하고, 보관본 여러 개를 지운 결과와 지운 뒤의 용량을 한 요청으로 받는다.
+    9.0.0 은 기억의 받아들이기와 거절 경로(POST /api/v1/memories/{id}/accept, /reject)를 지웠다. 남은 제안은 하루 정리가 처리한다.
+    8.0.0 은 에이전트와 스킬, 작업 폴더, 작업 기록의 실제 응답에 맞춰 필수 칸과 null 허용, 응답 상태를 바로잡는다.
+    7.2.0 은 완료한 일에 before 인자와 to, earlier 칸을 더하고, 결과 모름 확인 API 가 실행하지 못한 승인 줄도 받는다.
+    7.1.0 은 관리자 공용 playbook 응답에 브라우저 공통 항목 표시(common), 겹친 줄 까닭(COMMON_OVERLAP, overlapLines), 배포가 바꾼 이력 표시(deployed)를 더하고, 브라우저 공통 요령을 먼저 읽은 비율 API 를 더한다.
+    7.0.0 은 맡긴 일 카드에 시작하지 않은 계획 카드의 상태 PLAN 과 계획(plan), 계획으로 시작한 일의 조건 줄(conditions)을 더한다.
+    6.0.1 은 예약 작업과 아침 브리핑의 질문으로 생긴 일 카드는 연결된 메시지 없이 대화 끝에 표시한다고 명시한다.
+    6.0.0 은 기억의 작업 지식 API 는 개인 요령만 조회하고, 개인 요령과 관리자 공용 파일 목록에 정리 후보와 확인 요청을 더한다.
+    5.0.0 은 상품 카드에 주문서의 결제 조건과 최종 승인 경로를 더했다.
+    4.1.0 은 지운 로그인의 쿠키 삭제가 남아 있는지 저장한 로그인 목록에서 알려 준다.
+    4.0.0 은 플랫폼 응답의 필수 필드와 사용자 역할을 명시하고, 알림의 실행 기록 대상과 생성 및 읽음 이벤트를 실제 응답에 맞춘다.
+    3.1.0 은 개인 사이트 요령을 공용 작업 지식으로 제안하고 관리자가 검토해 공용 파일에 반영할 수 있다.
+    3.0.0 은 내 브라우저 상태와 저장한 로그인 목록의 필수 필드, null 허용 범위, 상태 값, 서버 오류를 실제 API 응답에 맞췄다.
+    2.3.0 은 저장한 로그인 목록의 간편 로그인 방식과 그 고를 거리에 제공자 등록 도메인 site 를 더했다.
+    2.2.0 은 공용 작업 지식을 읽고 관리자가 파일을 편집하거나 되돌리는 경로를 더했다. 구매 품질 응답에 공용 파일 변경일도 표시한다.
+    2.1.0 은 기억 목록 응답에 한 목록으로 그리는 칸(kind, state, key, summary, collection, merge)을 더하고, 기억의 이력, 보관, 되살리기 경로와 출처별 한꺼번에 지우기와 그 되돌리기 경로를 더했다.
+    2.0.0 은 기억 응답에서 항상 오는 필드와 null을 허용하는 필드를 실제 응답에 맞춰 명시한다.
+    1.3.0 은 Firecrawl과 Jina가 모두 읽지 못한 상품 페이지를 실행 사용자의 브라우저에서 읽는 내부 경로를 추가한다.
+    1.2.0 은 개인 작업 지식의 목록, 수정, 삭제, 이력 경로를 더하고 대화의 저장 기록에 작업 지식 표시를 더했다.
+    1.1.0 은 Hermes가 평가 실행의 모델 호출과 턴 종료를 기록하는 내부 경로를 더했다.
     1.0.0 은 지금 코드에서 처음 뽑은 계약이다.
   license:
     name: Apache-2.0
@@ -99,6 +162,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection~1start'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login'
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1simple-auth'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1action'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done:
@@ -221,6 +286,8 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1work-log~1{publicId}~1raw'
   /api/v1/work-tree:
     $ref: './agent.yaml#/paths/~1api~1v1~1work-tree'
+  /api/v1/work-tree/approvals/{actionId}/retry:
+    $ref: './agent.yaml#/paths/~1api~1v1~1work-tree~1approvals~1{actionId}~1retry'
   /api/v1/workspace:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace'
   /api/v1/workspace/entries:

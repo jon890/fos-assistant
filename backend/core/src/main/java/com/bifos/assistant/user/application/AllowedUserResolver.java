@@ -49,9 +49,8 @@ public class AllowedUserResolver implements TokenUserResolver {
         if (signInRevocation.revoked(email)) {
             return Optional.empty();
         }
-        AppUser user = provisioning.resolve(email, displayName);
-        // 평가 전용 사용자는 로그인하지 않는다. 그 주소로 서명된 토큰이 생겨도 매 요청에서 막는다(docs/features/admin/agent-quality/design.md).
-        return user.evaluation() ? Optional.empty() : Optional.of(user);
+        // 평가 전용 사용자도 사람처럼 통과한다. 구글 로그인만 막는다(docs/features/admin/evaluation-user-access/design.md).
+        return Optional.of(provisioning.resolve(email, displayName));
     }
 
 

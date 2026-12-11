@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.login.domain.SavedAccountMatcher;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
@@ -186,7 +187,7 @@ public class SavedLogins implements BrowserStartupCookies {
      */
     public void setMethod(Long userId, String site, String choice) {
         Instant now = clock.instant();
-        change(userId, site, row -> {
+        change(userId, SavedLoginKind.LOGIN, site, row -> {
             boolean had = row.hasMethod();
             if (choice == null) {
                 if (had) {
@@ -299,41 +300,41 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 사이트의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다. */
-    public void setEnabled(Long userId, String site, boolean enabled) {
-        change(userId, site, row -> row.changeEnabled(enabled));
+    /** 사이트의 그 종류 줄의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다. */
+    public void setEnabled(Long userId, SavedLoginKind kind, String site, boolean enabled) {
+        change(userId, kind, site, row -> row.changeEnabled(enabled));
     }
 
 
     /** 사람이 브라우저를 쥐었거나 해당 사이트에 로그인 중이면 거절한다. 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
-    public void delete(Long userId, String site) {
+    public void delete(Long userId, SavedLoginKind kind, String site) {
         loginHold.exclusive(userId, () -> {
-            disconnect(userId, site);
+            disconnect(userId, kind, site);
             return null;
         });
     }
 
 
-    private void disconnect(Long userId, String site) {
+    private void disconnect(Long userId, SavedLoginKind kind, String site) {
         Instant now = clock.instant();
         Optional<UserBrowser> browser = browsers.findByUserId(userId);
-        BrowserSavedLogin saved = change(userId, site, row -> {
+        BrowserSavedLogin saved = change(userId, kind, site, row -> {
             if (browser.filter(UserBrowser::heldByHuman).isPresent() || loginHold.held(userId, row.site())) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
             }
             row.disconnect(now, browser.isPresent());
         });
         if (saved.cookieClearPending()) {
-            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> clearRunningCookies(row, saved.site()));
+            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> clearRunningCookies(row, saved));
         }
     }
 
 
-    private void clearRunningCookies(UserBrowser browser, String site) {
+    private void clearRunningCookies(UserBrowser browser, BrowserSavedLogin saved) {
         Long userId = browser.userId();
         try {
-            cookies.clearRunning(browser, site);
-            markCookiesCleared(userId, site);
+            cookies.clearRunning(browser, saved.site());
+            markCookiesCleared(saved);
         } catch (RuntimeException ex) {
             loginHold.closeRelays(browser.id());
             try {
@@ -351,7 +352,7 @@ public class SavedLogins implements BrowserStartupCookies {
     public void clearPending(Long userId, URI endpoint) {
         for (BrowserSavedLogin row : repository.findByUserIdAndCookieClearPendingTrue(userId)) {
             cookies.clear(endpoint, row.site());
-            markCookiesCleared(userId, row.site());
+            markCookiesCleared(row);
         }
     }
 
@@ -362,8 +363,8 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    private void markCookiesCleared(Long userId, String site) {
-        change(userId, site, row -> row.changeCookieClearPending(false));
+    private void markCookiesCleared(BrowserSavedLogin saved) {
+        change(saved.userId(), saved.kind(), saved.site(), row -> row.changeCookieClearPending(false));
     }
 
 
@@ -446,9 +447,9 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    private BrowserSavedLogin change(Long userId, String site, Consumer<BrowserSavedLogin> edit) {
+    private BrowserSavedLogin change(Long userId, SavedLoginKind kind, String site, Consumer<BrowserSavedLogin> edit) {
         return retrying(() -> transactions.execute(status -> {
-            BrowserSavedLogin row = repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            BrowserSavedLogin row = repository.findByUserIdAndKindAndSite(userId, kind, LoginSites.key(site))
                 .orElseThrow(() -> new ApiException(ErrorCode.SAVED_LOGIN_NOT_FOUND, "saved login not found"));
             edit.accept(row);
             return row;
@@ -480,7 +481,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     /** 이 칸의 AAD 다. 줄 번호와 칸, 주인을 담아 다른 줄이나 칸으로 옮긴 암호문은 열리지 않는다. */
-    static String aad(BrowserSavedLogin row, String column) {
+    public static String aad(BrowserSavedLogin row, String column) {
         return "browser_saved_login:" + row.id() + ":column:" + column + ":user:" + row.userId();
     }
 

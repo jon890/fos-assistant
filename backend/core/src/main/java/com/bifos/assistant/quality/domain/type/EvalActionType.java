@@ -19,6 +19,9 @@ public enum EvalActionType {
     /** 실행하지 못한 승인의 「닫기」 다. */
     @JsonProperty("approval-close")
     APPROVAL_CLOSE(false),
+    /** 실행하지 못한 승인의 「다시 시도」 다. 화면 단추와 같은 서버 동작({@code ApprovalRetries})을 부른다. */
+    @JsonProperty("approval-retry")
+    APPROVAL_RETRY(false),
     /** 작업 폴더의 「내 파일로 가져오기」 다. */
     @JsonProperty("workspace-import")
     WORKSPACE_IMPORT(false),

@@ -37,6 +37,7 @@ public class EvalActionChecks {
         EvalActionType.ASK_ANSWER, Set.of("pick", "text"),
         EvalActionType.APPROVAL_UNEXECUTED, Set.of(),
         EvalActionType.APPROVAL_CLOSE, Set.of(),
+        EvalActionType.APPROVAL_RETRY, Set.of(),
         EvalActionType.WORKSPACE_IMPORT, Set.of("name"),
         EvalActionType.TASK_KNOWLEDGE_REVIEW, Set.of("action", "item", "target", "content"),
         EvalActionType.BROWSER_TAKEOVER, Set.of(),
@@ -91,7 +92,7 @@ public class EvalActionChecks {
                 }
             }
             case TASK_KNOWLEDGE_REVIEW -> review(name, question, action);
-            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE, BROWSER_TAKEOVER, BROWSER_GIVE_BACK, HANDOFF_FINISH -> {
+            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE, APPROVAL_RETRY, BROWSER_TAKEOVER, BROWSER_GIVE_BACK, HANDOFF_FINISH -> {
                 // 읽는 칸이 없다. 위에서 다른 칸이 없는 것을 봤다
             }
         }
@@ -145,7 +146,11 @@ public class EvalActionChecks {
             throw invalid(name, "question " + question.id() + " expects an unknown browser owner " + expect.browserOwner());
         }
         requireAction(name, question, expect.askResumed(), EvalActionType.ASK_ANSWER, "askResumed");
-        requireAction(name, question, expect.approvalAcknowledged(), EvalActionType.APPROVAL_CLOSE, "approvalAcknowledged");
+        // 다시 시도도 그 줄을 확인한다
+        if (question.turns().stream().noneMatch(turn -> turn.has(EvalActionType.APPROVAL_RETRY))) {
+            requireAction(name, question, expect.approvalAcknowledged(), EvalActionType.APPROVAL_CLOSE, "approvalAcknowledged");
+        }
+        requireAction(name, question, expect.newApprovalCard(), EvalActionType.APPROVAL_RETRY, "newApprovalCard");
         requireAction(name, question, expect.importedFile(), EvalActionType.WORKSPACE_IMPORT, "importedFile");
         requireAction(name, question, expect.taskKnowledge() != null, EvalActionType.TASK_KNOWLEDGE_REVIEW, "taskKnowledge");
         requireAction(name, question, expect.browserOwner() != null, EvalActionType.BROWSER_TAKEOVER, "browserOwner");

@@ -10,7 +10,8 @@ import type { TaskCardActions } from "./task-card";
 
 /** 질문 카드 답의 결과다. 성공이면 서버가 적은 답, 실패면 카드 아래에 보일 글이다 */
 export type AskAnswerOutcome =
-  { ok: true; answers: string[][] | null } | { ok: false; message: string };
+  | { ok: true; answers: string[][] | null }
+  | { ok: false; message: string };
 
 /**
  * 맡은 에이전트가 일 카드에 올린 질문 카드 하나다(docs/features/agent/delegated-ask/design.md 의 「화면」).

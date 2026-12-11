@@ -31,6 +31,8 @@ public final class EvalActionTrail {
     private final Set<String> holdConversations = new HashSet<>();
     private int duringDone;
     private String duringFailure;
+    private Set<UUID> approvalsBeforeRetry;
+    private String retriedTool;
 
 
     /** 만든 것을 문항 줄에 적는 곳이다. 실행기가 문항을 시작할 때 정한다. */
@@ -90,7 +92,26 @@ public final class EvalActionTrail {
     }
 
 
-    /** {@code approval-close} 가 확인한 승인 줄이다. */
+    /**
+     * {@code approval-retry} 가 다시 시도하기 전에 그 대화에 있던 승인 줄과 다시 시도한 줄의 도구다. 다시 시도하지 않았으면 둘 다 null 이다.
+     */
+    public void retried(Set<UUID> approvals, String tool) {
+        approvalsBeforeRetry = Set.copyOf(approvals);
+        retriedTool = tool;
+    }
+
+
+    public Set<UUID> approvalsBeforeRetry() {
+        return approvalsBeforeRetry;
+    }
+
+
+    public String retriedTool() {
+        return retriedTool;
+    }
+
+
+    /** {@code approval-close} 나 {@code approval-retry} 가 확인한 승인 줄이다. */
     public void acknowledged(UUID id) {
         acknowledged = id;
     }

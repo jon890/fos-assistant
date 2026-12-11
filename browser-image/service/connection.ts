@@ -1,4 +1,5 @@
-import { chromium, type Browser, type Page, type ConnectOverCDPTransport } from "playwright-core";
+import { chromium, selectors as engines, type Browser, type CDPSession, type Page, type ConnectOverCDPTransport } from "playwright-core";
+import { selectorEngine } from "./page-read.ts";
 import { ChromiumUnreachable, DeadlineExceeded } from "./operations.ts";
 
 import { ScreenFailure } from "./sites.ts";
@@ -19,12 +20,20 @@ export function forwardCommand(message: Command): Command | null {
     filter: children ? [{ type: "iframe" }, { type: "worker" }, { exclude: true }] : undefined } };
 }
 
-type SelectPage = (id: string, signal: AbortSignal) => Promise<Page | null>;
-const selectors = new WeakMap<Browser, SelectPage>();
+// 연결마다 새 이름으로 등록한 선택자 엔진의 이름이다. connect 가 적는다.
+const engineNames = new WeakMap<Browser, string>();
+let engineCount = 0;
 
-async function connect(port: number, signal: AbortSignal): Promise<Browser> {
-  const timeout = AbortSignal.timeout(5000);
-  const deadline = AbortSignal.any([signal, timeout]);
+/** 붙지 못했을 때 다시 붙어 보기까지 쉬는 시간이다. */
+export const REATTACH_MS = 1000;
+
+type SelectPage = ((id: string, signal: AbortSignal) => Promise<Page | null>) & { known(id: string): boolean };
+const selectors = new WeakMap<Browser, SelectPage>();
+// 창의 CDP 세션은 붙어 있는 동안 다시 쓴다. 호출마다 만들고 떼면 왕복이 둘 늘어난다.
+const sessions = new WeakMap<Page, Promise<CDPSession>>();
+
+async function connect(port: number): Promise<Browser> {
+  const deadline = AbortSignal.timeout(5000);
   let socket: WebSocket | undefined;
   const close = () => socket?.close();
   deadline.addEventListener("abort", close, { once: true });
@@ -63,9 +72,15 @@ async function connect(port: number, signal: AbortSignal): Promise<Browser> {
     const browser = await chromium.connectOverCDP(transport, { noDefaults: true, timeout: 5000 });
     const context = browser.contexts()[0];
     context.on("dialog", () => {});
+    // 선택자 엔진을 격리된 실행 공간에서 돌게 등록한다(설계 DECISION19). 창에 붙기 전이어야 해서 연결 직후에 한다.
+    // 연결 전에 등록해 둔 엔진은 connectOverCDP 의 기본 컨텍스트로 넘어가지 않고(playwright-core 1.65.2), 같은 이름은 두 번
+    // 등록하지 못한다. 그래서 연결마다 새 이름으로 등록한다. 등록은 그때 붙어 있는 컨텍스트에 바로 간다.
+    const engine = "fos" + ++engineCount;
+    await engines.register(engine, { content: selectorEngine() }, { contentScript: true });
+    engineNames.set(browser, engine);
     const pages = new Map<string, Page>();
     // 화면 동작은 직렬로 실행한다. 이 연결에서 직접 붙인 탭만 page 사건을 낸다.
-    selectors.set(browser, async (id, request) => {
+    selectors.set(browser, Object.assign(async (id: string, request: AbortSignal) => {
       const known = pages.get(id);
       if (known && !known.isClosed()) return known;
       request.throwIfAborted();
@@ -92,7 +107,7 @@ async function connect(port: number, signal: AbortSignal): Promise<Browser> {
         browser.off("disconnected", disconnected);
         context.off("page", opened);
       }
-    });
+    }, { known: (id: string) => pages.get(id)?.isClosed() === false }));
     deadline.throwIfAborted();
     return browser;
   } catch (error) {
@@ -104,11 +119,15 @@ async function connect(port: number, signal: AbortSignal): Promise<Browser> {
   }
 }
 
-/** 시작 확인은 CDP HTTP만 쓴다. 화면 동작에서 처음 연결하고 끊긴 뒤의 호출에서 다시 붙는다. */
+/**
+ * Chromium 에 붙어 있는 Playwright 연결이다. keep 을 부르면 요청을 기다리지 않고 붙기 시작하고 끊기면 스스로 다시 붙는다.
+ * 부르지 않으면 화면 동작이 올 때 붙는다. 연결 한 번은 요청의 마감과 무관하게 자기 마감(5초)까지 간다.
+ */
 export class BrowserConnection {
   private port: number;
   private browser?: Browser;
   private connecting?: Promise<Browser>;
+  private kept = false;
 
   constructor(port: number) {
     this.port = port;
@@ -138,17 +157,63 @@ export class BrowserConnection {
     }
   }
 
+  /** 이 연결이 이미 붙인 창인가. 붙인 뒤의 렌더러 종료는 연결의 사건으로 안다. */
+  known(id: string): boolean {
+    return this.browser?.isConnected() === true && selectors.get(this.browser)!.known(id);
+  }
+
+  /**
+   * 창과 그 창의 CDP 세션을 준다. 세션은 창에 붙어 있는 동안 다시 쓴다.
+   * 진행 중인 명령을 끊어야 할 때(마감)만 drop 으로 뗀다. 다음 호출이 새 세션을 만든다.
+   */
   async session(id: string, signal: AbortSignal) {
     const browser = await this.get(signal);
     const page = await selectors.get(browser)!(id, signal);
-    return page ? { page, session: await page.context().newCDPSession(page) } : null;
+    if (!page) return null;
+    let opening = sessions.get(page);
+    if (!opening) {
+      opening = page.context().newCDPSession(page);
+      sessions.set(page, opening);
+      opening.catch(() => sessions.delete(page));
+    }
+    const session = await opening;
+    const drop = async () => {
+      if (sessions.get(page) === opening) sessions.delete(page);
+      await session.detach().catch(() => {});
+    };
+    return { page, session, engine: engineNames.get(browser)!, drop };
   }
 
-  get(signal: AbortSignal, wait = true): Promise<Browser> {
-    if (this.browser?.isConnected()) return Promise.resolve(this.browser);
-    if (!wait) return Promise.reject(new DeadlineExceeded());
-    this.connecting ??= connect(this.port, signal).then(browser => this.browser = browser)
-      .finally(() => { this.connecting = undefined; });
+  /** 지금 Chromium 에 붙어 있는가. 준비 확인이 답한다. */
+  attached(): boolean {
+    return this.browser?.isConnected() === true;
+  }
+
+  /** 뜨자마자 붙기 시작하고, 붙지 못했거나 끊기면 다시 붙는다(설계 DECISION23). */
+  keep(): void {
+    this.kept = true;
+    void this.attach().catch(() => {});
+  }
+
+  private attach(): Promise<Browser> {
+    this.connecting ??= connect(this.port).then(browser => {
+      this.browser = browser;
+      browser.once("disconnected", () => { if (this.kept) void this.attach().catch(() => {}); });
+      return browser;
+    }, error => {
+      if (this.kept) setTimeout(() => void this.attach().catch(() => {}), REATTACH_MS).unref();
+      throw error;
+    }).finally(() => { this.connecting = undefined; });
     return this.connecting;
+  }
+
+  async get(signal: AbortSignal, wait = true): Promise<Browser> {
+    if (this.browser?.isConnected()) return this.browser;
+    if (!wait || signal.aborted) throw new DeadlineExceeded();
+    const aborted = Promise.withResolvers<never>();
+    const abort = () => aborted.reject(new DeadlineExceeded());
+    signal.addEventListener("abort", abort, { once: true });
+    try { return await Promise.race([this.attach(), aborted.promise]); }
+    finally { signal.removeEventListener("abort", abort); }
   }
 }

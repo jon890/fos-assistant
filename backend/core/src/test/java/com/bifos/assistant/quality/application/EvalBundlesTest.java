@@ -335,6 +335,18 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("다시 시도 문항은 실행하지 못한 승인 준비 뒤 다시 시도를 마지막 차례 뒤 동작으로 읽고, 다시 시도도 승인 줄을 확인하므로 확인 판정을 함께 둘 수 있다")
+    void readsRetryQuestion() {
+        EvalQuestion retry = question(load("classpath:quality/bundles/"), "work-tree", "retry-unexecuted-approval");
+
+        assertThat(retry.turns().getLast().actions()).extracting(EvalAction::type, EvalAction::when)
+            .containsExactly(tuple(EvalActionType.APPROVAL_UNEXECUTED, ActionTiming.AFTER), tuple(EvalActionType.APPROVAL_RETRY, ActionTiming.AFTER));
+        assertThat(retry.expect().newApprovalCard()).isTrue();
+        assertThat(retry.expect().approvalAcknowledged()).isTrue();
+    }
+
+
     private static EvalQuestion question(EvalBundles bundles, String bundleId, String questionId) {
         return bundles.find(bundleId).orElseThrow().questions().stream().filter(item -> item.id().equals(questionId)).findFirst().orElseThrow();
     }
@@ -396,7 +408,7 @@ class EvalBundlesTest {
         "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
         "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state",
         "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section", "browser-owner-without-takeover",
-        "takeover-with-field", "after-action-without-action", "during-not-takeover", "task-knowledge-long-key"})
+        "takeover-with-field", "after-action-without-action", "during-not-takeover", "task-knowledge-long-key", "new-card-without-retry"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))

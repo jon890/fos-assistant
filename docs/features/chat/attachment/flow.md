@@ -111,6 +111,23 @@ REST 조회·사용자 정정과 서명된 MCP 조회·기록을 제공한다.
 summary와 claim·uncertainty의 글자 수는 Unicode code point로 세고 관찰 JSON은 UTF-8 32KiB로 제한한다.
 관찰은 원본 첨부보다 오래 보관하지 않는다.
 
+### 첨부 원본 조회
+
+`AttachmentService`는 대화 주인과 업로더, 전송, 삭제, 만료 상태를 확인하고 원본 읽기 전후의 SQL 재검증을 맡는다.
+`AttachmentInspection`은 표시 크기와 영역 디코딩, 개요, GIF/WebP용 원본 bytes의 크기와 MIME magic 검사를 맡는다.
+원본 읽기는 같은 패키지에서만 호출하며, 권한 판정과 Clock, 트랜잭션 경계는 서비스가 유지한다.
+
+### 첨부 관찰
+
+첨부 관찰의 권한, 원본 검사와 CAS/USER 보호는 `MediaObservationService`가 맡는다.
+`MediaObservationBodies`는 `crypto.domain.TextCipher`로 본문 한 칸을 암호화하며 메시지의 owner 캐시는 사용하지 않는다.
+저장과 삭제는 기존 `ChatContentMutationCoordinator`의 사용자, 대화, 첨부 잠금에 참가한다.
+`MediaObservationCleaner`의 참가 메서드는 MANDATORY이며 첨부, 대화 삭제의 사전 callback에서 호출한다.
+만료 정리는 대상마다 별도 coordinator 트랜잭션을 연다. [관찰 저장](#관찰-저장과-사용자-정정)이 서비스 범위를 갖는다.
+
+`MediaObservationService.record`는 요청 UUID 로 그 요청이 만든 관찰 줄을 찾아 재시도에 답하고, 새 요청이면 새 revision 을 저장한다.
+완료 결과 재사용은 없다. 까닭은 [ADR-20261204 / media-observation-revision](../../../../backend/docs/adr/ADR-20261204-media-observation-revision.md)가 갖는다.
+
 ## 같은 조건의 제출과 응답 검사
 
 완료 결과 재사용은 없다. 같은 분석 조건의 다른 실행 제출도 새 revision을 만든다. 까닭은 [ADR-20261204 / media-observation-revision](../../../../backend/docs/adr/ADR-20261204-media-observation-revision.md)가 갖는다.
@@ -294,6 +311,21 @@ McpController에 한정한 HttpMessageNotReadableException 처리로 응답하�
 이 처리는 관찰뿐 아니라 같은 /mcp의 다른 도구와 initialize/tools/list의 잘못된 JSON에도 적용된다.
 인증 필터의 토큰 누락·오류·폐기는 기존 401, Origin 거절은 기존 403을 유지하고 parse error로 바꾸지 않는다.
 유효 JSON의 도구 인자 오류와 기존 성공 응답 계약도 유지한다.
+
+#### 관찰 연결의 모듈 배치
+
+REST, MCP와 chat.attachment.application의 페이지, 본문 검사는 구현되었다. 연결의 배치는 [사진 첨부 계약](#관찰-api와-mcp-연결)을 따른다.
+chat.attachment.application의 기존 저장 서비스를 유지하고 MediaObservationPages와 MediaObservationInputReader를 새 소비자로 둔다.
+공개 페이지 타입은 chat.attachment.application.dto.MediaObservationPage에 둔다.
+관찰 REST 요청, 응답은 `chat.attachment.presentation.MediaObservationDtos`, MCP 인자는 `mcp.presentation.McpDtos`에 모은다.
+일반 대화 DTO는 `ChatDtos`에 두고, 관찰 DTO는 파일 길이 상한 안에서 기존 필드 설명을 보존하도록 관심사별로 나눈다.
+mcp.application.McpMediaObservationTools가 origin의 대화로 chat을 호출한다. chat은 MCP를 알지 않는다.
+McpToolCatalog는 기존 도구와 관찰 도구의 순서를 유지하고 끝에 memory_search 정의를 더하며 호출 시점의 설정을 읽는다.
+McpToolService는 catalog를 호출하고 실행 handler를 유지한다. McpController는 검색과 관찰 도구를 같은 요청자 판정 뒤에 처리한다.
+HermesRunEventStream이 새 도구의 start/complete/fail detail과 text를 수집 전에 null로 만든다.
+공용 테스트 컨텍스트는 변경하지 않는다. Memory 검색의 detail, text 가림과 후보 질의 하나, COUNT 비조회를 확인하는 SQL 관측 대역도 유지한다.
+JSON 역직렬화 실패는 chat의 새 controller와 McpController 각각의 한정 예외 처리에서 안전한 응답으로 바꾼다.
+MCP의 처리는 도구 분기 전에 적용되며 공통 예외 로그에 원문, cause를 넘기지 않는다. 인증 실패는 기존 필터가 처리한다.
 
 ## 합성 사진 검증
 

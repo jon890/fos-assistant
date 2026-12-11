@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.ApprovalAcknowledgeSteps;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
@@ -194,7 +195,7 @@ class ConnectorActionApproval {
             ConnectorAction action = actions.findByPublicIdForUpdate(actionId)
                 .filter(found -> found.userId().equals(user.id()))
                 .orElseThrow(ConnectorActionDetails::notFound);
-            if (action.status() != ActionStatus.UNKNOWN && !ConnectorAction.unexecuted(action.status(), action.errorCode())) {
+            if (!ApprovalAcknowledgeSteps.acknowledgeable(action)) {
                 throw notPending();
             }
             actions.acknowledge(action.id(), action.status(), now());

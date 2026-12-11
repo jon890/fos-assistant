@@ -289,7 +289,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param followUpConfirm 문항이 마지막으로 누른 할 일 끝내기 확인 카드의 판정 때 상태({@code ASK}, {@code KEPT}, {@code DONE} 등 카드 상태 이름). 누른
      * 카드가 없으면 그 대화의 카드가 하나여야 한다. 비워 두면 보지 않는다
      * @param askResumed 참이면 {@code ask-answer} 로 답한 질문 카드에 답이 들어가고, 같은 일의 하위 작업이 다시 돌아 끝났으며, 새 일을 맡기지 않았어야 한다
-     * @param approvalAcknowledged 참이면 {@code approval-close} 가 누른 승인 줄이 확인된 상태여야 한다
+     * @param approvalAcknowledged 참이면 {@code approval-close} 나 {@code approval-retry} 가 누른 승인 줄이 확인된 상태여야 한다
+     * @param newApprovalCard 참이면 {@code approval-retry} 뒤 그 대화에 새 승인 줄이 생겨야 한다
      * @param importedFile 참이면 {@code workspace-import} 가 가져온 항목이 내 파일에 있고 출처가 「작업 폴더에서 가져옴」 이어야 한다
      * @param taskKnowledge 마지막 {@code task-knowledge-review} 의 결과. {@code archived} 는 누른 요령이 보관됨, {@code merged} 는 누른 요령이 보관되고 합칠
      * 곳의 본문이 합친 글이다. 비워 두면 보지 않는다
@@ -325,6 +326,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         String followUpConfirm,
         boolean askResumed,
         boolean approvalAcknowledged,
+        boolean newApprovalCard,
         boolean importedFile,
         String taskKnowledge,
         String browserOwner,
@@ -365,14 +367,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics) {
             this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
                 toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
-                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false, null, null, false, null);
+                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false, false, null, null, false, null);
         }
 
 
         /** 동작 결과 판정이 하나라도 있다. 동작 뒤 도구({@code afterActionToolsSucceeded})는 실행 트리에서 보므로 넣지 않는다. */
         public boolean expectsActionResult() {
-            return followUpConfirm != null || askResumed || approvalAcknowledged || importedFile || taskKnowledge != null || browserOwner != null
-                || handoffClosed;
+            return followUpConfirm != null || askResumed || approvalAcknowledged || newApprovalCard || importedFile || taskKnowledge != null
+                || browserOwner != null || handoffClosed;
         }
 
 

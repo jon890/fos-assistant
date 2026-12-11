@@ -1,0 +1,217 @@
+// 묶음 조작(screen.act)이다. 누르기는 단계 하나짜리 조작이다.
+//
+// 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다. 서비스는 받은 대상이 지금 화면에 그대로일 때만 단계를 한다.
+// 첫 단계 전에는 모든 단계의 대상을 엄격하게 대조하고, 단계마다 직전에 화면을 다시 읽어 대상을 찾는다.
+// 계약과 판정 순서는 docs/features/browser/browser-service/design.md 의 "3단계 바꾸는 동작" 이 갖는다.
+
+import type { CDPSession, Page } from "playwright-core";
+import { elementSelector, pageExpression } from "./page-read.ts";
+import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { locate, parseTarget, screenRows, type ScreenRow, type Target, targetRow, type TargetRow, type TargetState, unchanged } from "./targets.ts";
+
+/** 요소 하나를 다루는 기다림 상한이다. 옮기기 전 CDP 명령의 상한과 같다. */
+export const STEP_TIMEOUT_MS = 10_000;
+/** 남은 마감이 이보다 짧으면 단계를 시작하지 않는다. 응답을 서명해 돌려줄 시간을 남긴다. */
+export const STEP_MARGIN_MS = 300;
+const ACTIONS = ["click", "type", "select", "goto"] as const;
+
+export interface ActStep {
+  action: (typeof ACTIONS)[number];
+  target: Target;
+  text?: string;
+  option?: string;
+  href?: string;
+  free: boolean;
+  allowHuman: boolean;
+}
+
+export interface ActRequest { documentUrl: string; document: string; steps: ActStep[] }
+
+/** 끝까지 하지 못한 까닭이다. */
+export type Stopped = "changed" | "cleared" | "taken" | "failed";
+type Outcome = "ok" | Exclude<Stopped, "taken">;
+
+export interface ActResult {
+  done: number;
+  stopped?: Stopped;
+  steps: { beforeUrl: string; document: string; target: TargetRow }[];
+}
+
+/** 요소 명령이다. 읽기 식의 명령 분기와 선택자 엔진이 같은 칸을 읽는다. */
+export interface ElementCommand {
+  ref: string; kind: string; label: string; free?: boolean; allow_human?: boolean;
+  /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
+  seen: { document: string; state: TargetState; same: number };
+}
+
+/** 화면을 다루는 손이다. 실제는 Playwright 이고 단위 테스트는 대역을 쓴다. */
+export interface ActDriver {
+  /** 읽기 식의 원값이다. 읽지 못하면 던진다. */
+  read(): Promise<{ url?: unknown; document?: unknown }>;
+  click(command: ElementCommand, timeout: number): Promise<Outcome>;
+  /** 초점을 옮기고 있던 글을 고른다. */
+  focus(command: ElementCommand, timeout: number): Promise<Outcome>;
+  insert(text: string): Promise<void>;
+  /** 읽기 식의 명령 분기(고르기, 문단 나눔)를 격리된 실행 공간에서 돌린다. */
+  command(command: ElementCommand & { op: "select" | "paragraph"; option?: string; after?: string }): Promise<{ ok?: boolean; cleared?: boolean }>;
+  goto(url: string, timeout: number): Promise<void>;
+}
+
+const isString = (value: unknown): value is string => typeof value === "string";
+
+/** 요청 본문의 조작 부분을 확인한다. 모양이 맞지 않으면 null 이다. */
+export function parseAct(body: Record<string, unknown>): ActRequest | null {
+  if (!isString(body.documentUrl) || !isString(body.document) || !Array.isArray(body.steps) || body.steps.length === 0) return null;
+  const steps: ActStep[] = [];
+  for (const raw of body.steps) {
+    const step = (raw ?? {}) as Record<string, unknown>;
+    const target = parseTarget(step.target);
+    const action = ACTIONS.find(each => each === step.action);
+    if (!target || !action) return null;
+    for (const name of ["text", "option", "href"]) if (step[name] !== undefined && !isString(step[name])) return null;
+    for (const name of ["free", "allowHuman"]) if (step[name] !== undefined && typeof step[name] !== "boolean") return null;
+    if ((action === "type" && !isString(step.text)) || (action === "select" && !isString(step.option)) || (action === "goto" && !isString(step.href))) return null;
+    steps.push({ action, target, text: step.text as string | undefined, option: step.option as string | undefined,
+      href: step.href as string | undefined, free: step.free === true, allowHuman: step.allowHuman === true });
+  }
+  return { documentUrl: body.documentUrl, document: body.document, steps };
+}
+
+async function perform(driver: ActDriver, step: ActStep, row: ScreenRow, seen: ElementCommand["seen"], rules: SiteRules, timeout: number): Promise<Outcome> {
+  const command: ElementCommand = { ref: row.ref, kind: row.kind, label: row.label, ...(step.free ? { free: true } : {}),
+    ...(step.allowHuman ? { allow_human: true } : {}), seen };
+  switch (step.action) {
+    case "click": return driver.click(command, timeout);
+    case "select": return (await driver.command({ ...command, op: "select", option: step.option })).ok === true ? "ok" : "changed";
+    case "goto": {
+      // 그 링크의 지금 목적지가 Control Plane 이 판정한 주소와 같을 때만 간다
+      if (row.kind !== "link" || row.href !== step.href) return "changed";
+      try { allowSite(row.href, rules); } catch { return "changed"; }
+      await driver.goto(row.href, timeout);
+      return "ok";
+    }
+    case "type": {
+      const focused = await driver.focus(command, timeout);
+      if (focused !== "ok") return focused;
+      const text = step.text ?? "";
+      if (row.kind !== "editor" || !text.includes("\n")) {
+        // 초점이 간 칸에 사람이 친 것처럼 넣는다. 사이트의 입력 처리가 값을 알아챈다
+        await driver.insert(text);
+        return "ok";
+      }
+      // 편집기의 줄바꿈은 조각 사이에 문단 나눔으로 넣는다. 키 사건을 보내지 않아 Enter 로 보내는 편집기도 보내지 않는다
+      const pieces = text.split("\n");
+      let after = "";
+      for (const [index, piece] of pieces.entries()) {
+        if (piece !== "") {
+          await driver.insert(piece);
+          after = piece;
+        }
+        if (index < pieces.length - 1 && (await driver.command({ ...command, op: "paragraph", after })).ok !== true) return "cleared";
+      }
+      return "ok";
+    }
+  }
+}
+
+/**
+ * 단계를 차례로 한다. 첫 단계 전에 아무것도 하지 않고 끝나는 거절은 ScreenFailure 로 던지고, 그 뒤는 한 데까지를 돌려준다.
+ *
+ * @param taken 멈춤을 받았는가. 단계 사이에서만 본다. 이미 시작한 단계 하나는 끝까지 갈 수 있다
+ * @param remaining 남은 마감(ms)
+ */
+export async function runAct(driver: ActDriver, request: ActRequest, rules: SiteRules, taken: () => boolean, remaining: () => number): Promise<ActResult> {
+  const publicUrl = (url: string) => {
+    try { allowSite(url, { ownedSites: [] }); return true; } catch { return false; }
+  };
+  const result: ActResult = { done: 0, steps: [] };
+  const stop = (stopped: Stopped): ActResult => ({ ...result, stopped });
+  for (const [index, step] of request.steps.entries()) {
+    if (taken()) return stop("taken");
+    const timeout = Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS);
+    if (timeout <= 0) return stop("failed");
+    let value: { url?: unknown; document?: unknown };
+    try { value = await driver.read(); } catch {
+      // 앞 단계가 페이지를 옮기는 중이면 읽지 못한다
+      if (index === 0) throw new ScreenFailure("page_changed");
+      return stop("changed");
+    }
+    const url = isString(value?.url) ? value.url : "";
+    if (index === 0 && url.startsWith("chrome-error://")) throw new ScreenFailure("page_unreachable");
+    if (index === 0 && (url !== request.documentUrl || value.document !== request.document)) throw new ScreenFailure("page_changed");
+    // 첫 단계 뒤에는 같은 문서인지만 본다. 앞 단계가 문서는 두고 주소만 바꾸는 사이트(pushState, # 조각)가 있다.
+    // 주소가 바뀌었으면 사이트 판정을 다시 하고, 응답의 직전 주소에는 실제로 본 주소를 넣는다
+    if (value.document !== request.document) return stop("changed");
+    if (index > 0 && url !== request.documentUrl) {
+      try { allowSite(url, rules); } catch { return stop("changed"); }
+    }
+    const rows = screenRows(value, publicUrl);
+    if (index === 0) {
+      allowSite(url, rules);
+      // 승인 지문과 같은 엄격한 비교다. 모든 단계의 대상이 그대로여야 첫 단계를 시작한다
+      if (!request.steps.every(each => unchanged(rows, each.target))) throw new ScreenFailure("page_changed");
+    }
+    const row = index === 0 ? unchanged(rows, step.target) : locate(rows, step.target);
+    // 사람 몫 요소는 구매 허락이 연 결제 단추의 누르기만 한다. 비밀 칸은 표시가 있어도 다루지 않는다
+    const humanAllowed = step.allowHuman && step.action === "click" && row?.reason === "payment";
+    if (!row || (row.human && !humanAllowed) || (step.free && !row.free)) return stop("changed");
+    result.steps.push({ beforeUrl: url, document: request.document, target: targetRow(row) });
+    let outcome: Outcome;
+    // 읽기 식이 요소를 세는 것과 같은 원값에서 센다. 요소 수 상한 밖의 요소도 넣어야 엔진이 센 수와 같다
+    const raw = (Array.isArray((value as { elements?: unknown }).elements) ? (value as { elements: unknown[] }).elements : []) as { ref?: unknown; kind?: unknown; label?: unknown }[];
+    const self = raw.find(each => each?.ref === row.ref);
+    const same = raw.filter(each => each?.kind === self?.kind && each?.label === self?.label).length;
+    try { outcome = await perform(driver, step, row, { document: request.document, state: row.state, same }, rules, timeout); } catch { outcome = "failed"; }
+    if (outcome !== "ok") return stop(outcome);
+    result.done++;
+  }
+  return result;
+}
+
+/**
+ * 마감이 지난 뒤에는 화면을 더 다루지 않는 손이다. 마감에 응답은 먼저 끝나지만 남은 흐름은 이어질 수 있어서,
+ * 늦게 끝난 동작 뒤의 글자 넣기 같은 다음 동작을 여기서 막는다. 요소를 다루는 동작은 기다림 상한이 마감보다 짧아 스스로 끝난다.
+ */
+export function untilExpired(driver: ActDriver, expired: () => boolean): ActDriver {
+  const guard = <A extends unknown[], R>(work: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+    if (expired()) throw new Error("expired");
+    return work(...args);
+  };
+  return { read: guard(driver.read), click: guard(driver.click), focus: guard(driver.focus), insert: guard(driver.insert),
+    command: guard(driver.command), goto: guard(driver.goto) };
+}
+
+/** Playwright 로 화면을 다루는 손이다. 요소는 격리된 실행 공간의 선택자 엔진으로 집는다. */
+export function playwrightDriver(page: Page, session: CDPSession, engine: string): ActDriver {
+  // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
+  async function evaluate(expression: string) {
+    const { frameTree } = await session.send("Page.getFrameTree");
+    const { executionContextId } = await session.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "fos-read" });
+    const answer = await session.send("Runtime.evaluate", { expression, contextId: executionContextId, returnByValue: true });
+    if (answer.exceptionDetails || !answer.result.value) throw new ScreenFailure("page_changed");
+    return answer.result.value;
+  }
+  // 상한 안에 다루지 못했을 때 요소가 사라진 것인지 가려졌거나 멈춘 것인지 나눈다
+  async function settle(selector: string, work: () => Promise<void>): Promise<Outcome> {
+    try {
+      await work();
+      return "ok";
+    } catch {
+      return await page.locator(selector).count().catch(() => 1) === 0 ? "changed" : "failed";
+    }
+  }
+  return {
+    read: () => evaluate(pageExpression()),
+    click: (command, timeout) => {
+      const selector = elementSelector(engine, { ...command, intent: "click" });
+      return settle(selector, () => page.locator(selector).click({ timeout }));
+    },
+    focus: (command, timeout) => {
+      const selector = elementSelector(engine, { ...command, intent: "focus" });
+      return settle(selector, () => page.locator(selector).selectText({ timeout }));
+    },
+    insert: text => page.keyboard.insertText(text),
+    command: command => evaluate(pageExpression(command)),
+    goto: async (url, timeout) => void await page.goto(url, { waitUntil: "commit", timeout }),
+  };
+}
