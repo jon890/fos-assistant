@@ -156,7 +156,10 @@ export function useBrowserCards({
     ...handoffs
       .filter((handoff) => handoff.originExecutionId === executionId)
       .map((handoff): HumanWait =>
-        handoff.need === "LOGIN" ? "login" : "human",
+        // 간편인증 카드도 로그인을 기다리는 중이다(chat-service-connection 설계의 상태 줄 표)
+        handoff.need === "LOGIN" || handoff.need === "SIMPLE_AUTH"
+          ? "login"
+          : "human",
       ),
     ...approvals
       .filter(

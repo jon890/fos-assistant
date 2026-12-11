@@ -3,7 +3,6 @@ import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentLabel } from "@/lib/delegation";
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import { CONNECTOR_ID_PATTERN, type ToolRisk } from "@/lib/connection";
 import {
@@ -25,6 +24,7 @@ import {
 } from "@/lib/content-draft-snapshot";
 import type { FinancialSummary } from "@/lib/financial-summary";
 import { isPublicId } from "@/lib/conversation-id";
+import type { ApprovalRetryResult } from "@/lib/connector-action-retry";
 import { safePreparedDisplay } from "@/lib/prepared-display-route";
 import { safeCheckout } from "@/lib/checkout-summary-route";
 
@@ -76,19 +76,21 @@ export function connectorActionResponse<T>(result: ControlPlaneResult<T>) {
   return NextResponse.json(result.data, { status: result.status });
 }
 
-type Kind = "actions" | "action" | "grants" | "conversationGrants" | "none";
+type Kind =
+  | "actions"
+  | "action"
+  | "retry"
+  | "grants"
+  | "conversationGrants"
+  | "none";
 
-/** 응답 모양이 계약과 달라 읽다가 던져도 고정 오류로 돌린다. */
+/** 응답 모양이 계약과 달라 읽다가 던져도 고정 오류로 돌린다. 호출은 계약 경로의 `callContract` 다. */
 export async function connectorActionCall<T>(
-  target: string | (() => Promise<ControlPlaneResult<unknown>>),
+  target: () => Promise<ControlPlaneResult<unknown>>,
   kind: Kind,
-  init: { method?: string; body?: unknown } = {},
 ): Promise<ControlPlaneResult<T>> {
   try {
-    const result =
-      typeof target === "string"
-        ? await callControlPlane<unknown>(target, init)
-        : await target();
+    const result = await target();
     if (!result.ok) return result;
     return { ...result, data: safeData(kind, result.data) as T };
   } catch {
@@ -106,9 +108,21 @@ function safeData(kind: Kind, value: unknown) {
       return list(value).map(safeGrant);
     case "conversationGrants":
       return list(value).map(safeConversationGrant);
+    case "retry":
+      return safeRetry(value);
     case "none":
       return null;
   }
+}
+
+/** 실행하지 못한 승인의 다시 시도 응답이다. 넣은 대기 글 번호와 닫은 승인 줄만 옮긴다. */
+function safeRetry(value: unknown): ApprovalRetryResult {
+  const item = record(value);
+  if (!Number.isSafeInteger(item.pendingId)) throw new Error();
+  return {
+    pendingId: item.pendingId as number,
+    action: safeAction(item.action),
+  };
 }
 
 function list(value: unknown): unknown[] {

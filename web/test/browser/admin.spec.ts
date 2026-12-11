@@ -58,14 +58,6 @@ async function otherPersonsAgent(
   return found as OtherAgent;
 }
 
-/** 에이전트가 여럿이라 검사가 보는 카드 하나로 좁힌다. */
-function browserCard(page: Page) {
-  return page
-    .getByRole("region", { name: "등록된 에이전트" })
-    .locator("article")
-    .filter({ hasText: "브라우저 비서" });
-}
-
 function adminSection(page: Page) {
   return page.getByRole("region", { name: "관리" });
 }

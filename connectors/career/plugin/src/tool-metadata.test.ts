@@ -122,7 +122,7 @@ test("설명을 바꿔도 승인 정책과 입력 스키마를 바꾸지 않는�
   const strip = (declared: typeof manifest) =>
     Object.fromEntries(
       Object.entries(declared.tools).map(
-        ([name, { description: _, ...policy }]) => [name, policy],
+        ([name, { description: _description, ...policy }]) => [name, policy],
       ),
     );
   expect(strip(altered)).toEqual(strip(manifest));

@@ -62,7 +62,7 @@ class ChatWorkEnumContractTest {
     @DisplayName("작업 경로 응답의 enum 칸 값이 Java enum 과 같다")
     @MethodSource("enums")
     void propertyEnumMatchesJava(String schema, String property, Class<? extends Enum<?>> type) {
-        Schema<?> owner = ContractFiles.load().getComponents().getSchemas().get(schema);
+        Schema<?> owner = ReadOnlyContract.schemas().get(schema);
         Schema<?> found = owner.getProperties().get(property);
 
         assertThat(values(found)).as(schema + "." + property).containsExactlyInAnyOrderElementsOf(names(type));
@@ -73,7 +73,7 @@ class ChatWorkEnumContractTest {
     @DisplayName("작업 경로가 쓰는 공용 enum 스키마 값이 Java enum 과 같다")
     @MethodSource("shared")
     void sharedEnumMatchesJava(String schema, Class<? extends Enum<?>> type) {
-        Schema<?> found = ContractFiles.load().getComponents().getSchemas().get(schema);
+        Schema<?> found = ReadOnlyContract.schemas().get(schema);
 
         assertThat(values(found)).as(schema).containsExactlyInAnyOrderElementsOf(names(type));
     }
@@ -125,7 +125,7 @@ class ChatWorkEnumContractTest {
     @DisplayName("Java 가 정해진 값만 내는 문자열 칸은 공용 enum 스키마를 가리킨다")
     @MethodSource("refs")
     void propertyRefersSharedEnum(String schema, String property, String shared) {
-        Schema<?> owner = ContractFiles.load().getComponents().getSchemas().get(schema);
+        Schema<?> owner = ReadOnlyContract.schemas().get(schema);
         Schema<?> found = owner.getProperties().get(property);
 
         assertThat(refName(found)).as(schema + "." + property).isEqualTo(shared);
@@ -161,7 +161,7 @@ class ChatWorkEnumContractTest {
 
 
     private static Schema<?> shared(String schema) {
-        return ContractFiles.load().getComponents().getSchemas().get(schema);
+        return ReadOnlyContract.schemas().get(schema);
     }
 
 

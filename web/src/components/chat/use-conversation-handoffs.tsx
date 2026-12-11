@@ -23,8 +23,7 @@ import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
 import { HandoffCard } from "./handoff-list";
 import { HandoffScreen, useHandoffWatches } from "./handoff-screen";
 import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
-import { ConnectionCard } from "./connection-card";
-import { LoginCard } from "./login-card";
+import { InChatHandoffCard } from "./in-chat-handoff-card";
 import { useHandoffResumes } from "./use-handoff-resumes";
 import { loginCardSlots } from "./login-card-slots";
 import { EMPTY_SHARE, mergeShare, type LoginShare } from "./use-login-share";
@@ -322,25 +321,15 @@ export function useConversationHandoffs({
   const loginCards = logins.map((handoff) => ({
     handoffId: handoff.handoffId,
     executionId: handoff.originExecutionId,
-    card: !conversationId ? null : handoff.need === "CONNECTION" ? (
-      <ConnectionCard
-        key={handoff.handoffId}
-        conversationId={conversationId}
-        handoff={handoff}
-        jump={loginJump?.startsWith(`${handoff.handoffId}@`) ?? false}
-        jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
-        error={
-          loginError?.id === handoff.handoffId ? loginError.message : undefined
-        }
-        onDone={done}
-      />
-    ) : (
-      <LoginCard
+    card: !conversationId ? null : (
+      <InChatHandoffCard
         key={handoff.handoffId}
         conversationId={conversationId}
         handoff={handoff}
         jump={loginJump?.startsWith(`${handoff.handoffId}@`) ? loginJump : null}
-        jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
+        jumpFromNotice={Boolean(
+          entry && handoff.handoffId === latest?.handoffId,
+        )}
         screenOpen={handoff.handoffId === loginScreen}
         shared={{
           value: loginShares[handoff.handoffId] ?? EMPTY_SHARE,

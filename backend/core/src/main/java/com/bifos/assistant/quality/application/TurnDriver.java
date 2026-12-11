@@ -1,6 +1,11 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.nextturn.application.SteerService;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -15,6 +20,8 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Clock;
 import java.util.function.Consumer;
 import java.util.Collections;
@@ -28,6 +35,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,6 +58,10 @@ class TurnDriver {
     private static final Set<ErrorCode> BUSY = Set.of(ErrorCode.USER_BUSY, ErrorCode.CONVERSATION_BUSY);
 
     private final ChatService chat;
+    private final AttachmentService attachments;
+    private final PendingMessageService pending;
+    private final SteerService steer;
+    private final MidTurnJudgeService judge;
     private final TurnCancellation turns;
     private final AgentDelegationService delegations;
     private final DeployCheckObserver observer;
@@ -87,6 +100,43 @@ class TurnDriver {
         ReplyPick reply = replyTo == null ? null : new ReplyPick(replyTo, null, null);
         return drive(evaluation, conversationId, deadline,
             () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)), during);
+    }
+
+
+    /**
+     * 앞 차례를 보내는 동안 {@link #send(CurrentUser, Long, String, List, Long, Instant, BooleanSupplier)} 의 도중 할 일로 쓸 답 중 보내기다. 답이 판단 대상
+     * turn(Hermes run 이 붙은 turn)으로 돌면 그 글을 사람이 답 중에 입력창에 쓴 글과 같이 대기 줄 서비스에 한 번 넣는다. 그 전에 답이 끝나면 넣지 않는다.
+     */
+    BooleanSupplier whileRunning(CurrentUser evaluation, Long conversationId, MidTurnSend midTurn) {
+        return () -> {
+            if (!midTurn.sent() && steer.runningRoot(conversationId).isPresent()) {
+                midTurn.markSent(pending.enqueue(evaluation, conversationId, midTurn.text(), true).added().judgment() != null);
+            }
+            return midTurn.sent();
+        };
+    }
+
+
+    /**
+     * 답 중에 보낸 글의 판단이 끝났다. 대기 줄이 비었고 판단 스레드도 끝났다. 판단은 대기 글을 반영해 줄에서 뺀 뒤 판단 기록({@code INTENT_JUDGED})을 따로 저장하므로
+     * 줄만 보면 기록 전에 판정할 수 있다.
+     */
+    boolean midTurnSettled(CurrentUser evaluation, Long conversationId) {
+        return pending.queue(evaluation, conversationId).items().isEmpty() && !judge.judging(conversationId);
+    }
+
+
+    /** 차례와 함께 보낼 {@code quality/} 아래 리소스 파일을 사람이 올리는 것과 같은 첨부 서비스로 그 대화에 올리고 첨부 번호를 돌려준다. */
+    Long upload(CurrentUser evaluation, Long conversationId, String name) {
+        byte[] bytes;
+        try (InputStream in = new ClassPathResource("quality/" + name).getInputStream()) {
+            bytes = in.readAllBytes();
+        } catch (IOException ex) {
+            throw new IllegalStateException("cannot read the eval attachment " + name, ex);
+        }
+        // 문서(xlsx, pptx, csv 등)는 서버가 올린 이름의 확장자로 형식을 정하므로 이 형식은 사진에만 쓰인다
+        String type = name.endsWith(".png") ? "image/png" : "image/jpeg";
+        return attachments.upload(evaluation, conversationId, name, type, bytes.length, new ByteArrayResource(bytes)).id();
     }
 
 

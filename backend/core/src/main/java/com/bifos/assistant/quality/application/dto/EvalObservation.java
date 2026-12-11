@@ -23,6 +23,7 @@ import java.util.Set;
  * @param handoffGuide 문항의 대화에 비서 글이 적힌 열린 로그인 넘기기가 있는가
  * @param actions 차례 동작 뒤의 상태. 모으지 않았으면 {@link EvalActionObservation#NONE}
  * @param afterActionTools 마지막 차례 동작 뒤에 연 실행 트리의 끝난 도구 사건. 동작이 없었거나 모으지 않았으면 비어 있다
+ * @param midTurnJudgments 답 중에 보낸 글의 판단 기록. 만든 순서다. 모으지 않았으면 빈 목록
  */
 public record EvalObservation(
     String answer,
@@ -39,7 +40,8 @@ public record EvalObservation(
     List<String> planQuestions,
     boolean handoffGuide,
     EvalActionObservation actions,
-    List<ToolObservation> afterActionTools) {
+    List<ToolObservation> afterActionTools,
+    List<MidTurnJudgment> midTurnJudgments) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -54,6 +56,16 @@ public record EvalObservation(
         planQuestions = planQuestions == null ? List.of() : List.copyOf(planQuestions);
         actions = actions == null ? EvalActionObservation.NONE : actions;
         afterActionTools = afterActionTools == null ? List.of() : List.copyOf(afterActionTools);
+        midTurnJudgments = midTurnJudgments == null ? List.of() : List.copyOf(midTurnJudgments);
+    }
+
+
+    /** 답 중 글 판단 기록을 보지 않은 관찰이다. */
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard, List<ToolObservation> lastTurnTools,
+        List<String> cardQuestions, List<String> planQuestions, boolean handoffGuide, EvalActionObservation actions, List<ToolObservation> afterActionTools) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools, cardQuestions,
+            planQuestions, handoffGuide, actions, afterActionTools, null);
     }
 
 
@@ -78,21 +90,28 @@ public record EvalObservation(
     /** 넘기기 비서 글 관찰을 더한 값이다. */
     public EvalObservation withHandoffGuide(boolean found) {
         return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
-            cardQuestions, planQuestions, found, actions, afterActionTools);
+            cardQuestions, planQuestions, found, actions, afterActionTools, midTurnJudgments);
+    }
+
+
+    /** 답 중 글 판단 기록을 더한 값이다. */
+    public EvalObservation withMidTurnJudgments(List<MidTurnJudgment> judged) {
+        return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
+            cardQuestions, planQuestions, handoffGuide, actions, afterActionTools, judged);
     }
 
 
     /** 차례 동작 뒤 상태를 더한 값이다. */
     public EvalObservation withActions(EvalActionObservation observed) {
         return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
-            cardQuestions, planQuestions, handoffGuide, observed, afterActionTools);
+            cardQuestions, planQuestions, handoffGuide, observed, afterActionTools, midTurnJudgments);
     }
 
 
     /** 마지막 차례 동작 뒤에 연 실행 트리의 도구를 더한 값이다. */
     public EvalObservation withAfterActionTools(List<ToolObservation> observed) {
         return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
-            cardQuestions, planQuestions, handoffGuide, actions, observed);
+            cardQuestions, planQuestions, handoffGuide, actions, observed, midTurnJudgments);
     }
 
 
