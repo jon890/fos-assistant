@@ -26,6 +26,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +39,7 @@ import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -231,6 +233,21 @@ class TurnDriverTest {
         } finally {
             release.countDown();
         }
+    }
+
+
+    @Test
+    @DisplayName("차례가 닫혔어도 루트 종료 기록과 맡긴 일 정리가 끝나기까지 사용량 수집을 기다린다")
+    void waitsForRootAndDelegationAfterTurnCloses() {
+        AgentExecution root = mock(AgentExecution.class);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+        when(root.status()).thenReturn(ExecutionStatus.RUNNING, ExecutionStatus.CANCELLED, ExecutionStatus.CANCELLED);
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false, true);
+
+        assertThat(driver.awaitStopped(CONVERSATION)).isTrue();
+
+        verify(root, atLeastOnce()).status();
+        verify(observer, times(2)).delegationSettled(CONVERSATION);
     }
 
 

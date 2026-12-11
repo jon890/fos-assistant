@@ -206,6 +206,8 @@ class EvalRunnerTest {
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(CONVERSATION))).thenReturn(true);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
+        when(cleaner.finishQuestionCleanup(eq(RUN), any(), any(), any(), anyBoolean()))
+            .thenAnswer(call -> EvalCleanupOutcome.of(call.getArgument(4)));
         when(conversations.dropConversation(any(CurrentUser.class), eq(CONVERSATION))).thenReturn(true);
         when(contentDrafts.select(any(), any())).thenReturn(Optional.empty());
         card = mock(ConnectorAction.class);
@@ -1277,20 +1279,23 @@ class EvalRunnerTest {
     }
 
 
-    @Test
-    @DisplayName("승인한 브라우저 조작이 돌아 도중 가져오기가 거절되면 실행이 마감까지 이어져도 거절 코드가 묶음 오류에 남는다")
-    void keepsTakeoverRejectionWhenTurnWouldTimeOut() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("도중 가져오기가 거절되면 거절 코드를 남기고, 실행이 끝난 경우에만 사용량을 읽는다")
+    void keepsTakeoverRejectionWhenTurnWouldTimeOut(boolean stopped) {
         when(connection.atEnd("eval-primary")).thenReturn(false);
         ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
-        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
-            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
+        ItemUsage usageAfterStop = new ItemUsage(1, 2, 13, 21, null, null,
+            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of());
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(usageAfterStop);
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
             call.<BooleanSupplier>getArgument(6).getAsBoolean();
             return TurnOutcome.TIMED_OUT;
         });
         when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any()))
             .thenThrow(new ApiException(ErrorCode.BROWSER_APPROVAL_RUNNING, "approval is running"));
-        when(driver.running(CONVERSATION)).thenReturn(true);
+        when(driver.awaitStopped(CONVERSATION)).thenReturn(stopped);
+        when(driver.running(CONVERSATION)).thenReturn(!stopped);
         when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
 
         runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null, pinned);
@@ -1301,9 +1306,17 @@ class EvalRunnerTest {
         assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 서버가 거절했어요 BROWSER_APPROVAL_RUNNING");
         assertThat(EvalJudge.isError(result)).isTrue();
         verify(driver, never()).settle(any(), eq(CONVERSATION), anyBoolean());
-        InOrder cleanup = inOrder(cleaner, driver);
-        cleanup.verify(cleaner).rejectPending(any(), eq(CONVERSATION));
+        InOrder cleanup = inOrder(cleaner, driver, usageReader);
         cleanup.verify(driver).stopConversation(any(), eq(CONVERSATION));
+        cleanup.verify(driver).awaitStopped(CONVERSATION);
+        if (stopped) {
+            cleanup.verify(usageReader).read(List.of(), CONVERSATION);
+            assertThat(result.usage()).isEqualTo(usageAfterStop);
+        } else {
+            verify(usageReader, never()).read(any(), any());
+            assertThat(result.usage()).isNull();
+        }
+        cleanup.verify(cleaner).rejectPending(any(), eq(CONVERSATION));
     }
 
 

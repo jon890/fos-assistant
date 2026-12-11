@@ -264,10 +264,14 @@ class EvalRunner {
         Long conversationId = opened.current();
         ItemUsage usage = null;
         try {
+            if (duringRejected) {
+                cards.stopOpenWork(evaluation, conversationId);
+                driver.stopConversation(evaluation, conversationId);
+            }
+            // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
+            usage = !duringRejected || driver.awaitStopped(conversationId) ? usageReader.read(opened.setupIds(), conversationId) : null;
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
-            // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
-            usage = usageReader.read(opened.setupIds(), conversationId);
             String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
             if (unjudged != null) {
                 // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
@@ -284,11 +288,7 @@ class EvalRunner {
                 cleaned &= settleAndClean(evaluation, setupId, startedAt, stopWork) && conversations.dropConversation(evaluation, setupId);
             }
             cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
-            cleanup = EvalCleanupOutcome.of(cleaned);
-            List<MadeThing> made = runs.madeOf(runId, bundleId, question.id());
-            if (!made.isEmpty()) {
-                cleanup = cleanup.and(cleaner.cleanMade(runId, bundleId, question.id(), evaluation, made, cleaned));
-            }
+            cleanup = cleaner.finishQuestionCleanup(runId, bundleId, question.id(), evaluation, cleaned);
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.

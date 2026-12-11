@@ -20,6 +20,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
@@ -237,6 +238,14 @@ class TurnDriver {
         } else if (stopWork) {
             stopConversation(evaluation, conversationId);
         }
+    }
+
+
+    /** 동작 거절로 멈춘 문항의 사용량을 읽기 전에 루트와 맡긴 일의 종료 기록을 기다린다. */
+    boolean awaitStopped(Long conversationId) {
+        return waitUntil(clock.instant().plus(STOP_GRACE), () -> !running(conversationId)
+            && observer.roots(conversationId).stream().noneMatch(root -> root.status() == ExecutionStatus.RUNNING)
+            && observer.delegationSettled(conversationId));
     }
 
 
