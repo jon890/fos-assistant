@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const repo = fileURLToPath(new URL("../../", import.meta.url));
 const inputs = [
   "backend/core/src/main/resources/db/migration/probe.sql",
   "backend/core/src/main/java/db/migration/Probe.java",
