@@ -11,7 +11,10 @@ import {
 } from "../../src/lib/handoff-stage.ts";
 import type { Handoff, HandoffNeed } from "../../src/lib/handoff.ts";
 
-const handoff = (need: HandoffNeed, connectorTitle = "네이버 쇼핑"): Handoff => ({
+const handoff = (
+  need: HandoffNeed,
+  connectorTitle = "네이버 쇼핑",
+): Handoff => ({
   handoffId: "0190f5b4-0000-7000-8000-000000000001",
   connectorId: "naver-shopping",
   connectorTitle,
@@ -35,7 +38,8 @@ test("정해 둔 글은 넘기기 종류마다 설계 표의 글이고 사이트
     ["HUMAN_STEP", "네이버에서 마지막 단계를 직접 해 주세요"],
     ["HUMAN_BROWSER", "직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요"],
   ];
-  for (const [need, text] of table) assert.equal(stageText(need, "네이버"), text, need);
+  for (const [need, text] of table)
+    assert.equal(stageText(need, "네이버"), text, need);
 });
 
 test("사이트 이름이 없으면 머리 없이 글만 보인다", () => {
@@ -48,27 +52,51 @@ test("사이트 이름이 없으면 머리 없이 글만 보인다", () => {
 test("서버가 사이트 이름을 주지 않으면 플러그인 넘기기는 플러그인 이름을, 사람 몫 단추와 사람이 쥔 브라우저 넘기기는 이름 없이 쓴다", () => {
   /** 서버의 siteName 이 없을 때 「에이전트의 브라우저 조작 마지막 단계」 같은 글이 나오면 깨진다(설계 DECISION6). */
   assert.equal(handoffSiteName(handoff("CAPTCHA", "쿠팡")), "쿠팡");
-  assert.equal(handoffSiteName(handoff("HUMAN_STEP", "에이전트의 브라우저 조작")), null);
-  assert.equal(handoffSiteName(handoff("HUMAN_BROWSER", "에이전트의 브라우저 조작")), null);
-  assert.equal(handoffSiteName({ ...handoff("HUMAN_STEP"), siteName: null }), null);
-  assert.equal(handoffSiteName({ ...handoff("HUMAN_STEP"), siteName: "  " }), null);
+  assert.equal(
+    handoffSiteName(handoff("HUMAN_STEP", "에이전트의 브라우저 조작")),
+    null,
+  );
+  assert.equal(
+    handoffSiteName(handoff("HUMAN_BROWSER", "에이전트의 브라우저 조작")),
+    null,
+  );
+  assert.equal(
+    handoffSiteName({ ...handoff("HUMAN_STEP"), siteName: null }),
+    null,
+  );
+  assert.equal(
+    handoffSiteName({ ...handoff("HUMAN_STEP"), siteName: "  " }),
+    null,
+  );
 });
 
 test("서버가 넘기기 응답에 사이트 이름을 주면 정해 둔 글에 그 이름을 쓴다", () => {
   /** Control Plane 이 낸 넘기기의 siteName 을 웹이 버리면 「마지막 단계를 직접 해 주세요」 처럼 이름 없는 글로 남아 깨진다(스펙 REQ11). */
-  const step = { ...handoff("HUMAN_STEP", "에이전트의 브라우저 조작"), siteName: "쿠팡" };
+  const step = {
+    ...handoff("HUMAN_STEP", "에이전트의 브라우저 조작"),
+    siteName: "쿠팡",
+  };
   assert.equal(handoffSiteName(step), "쿠팡");
   assert.equal(
-    stageLine({ need: "HUMAN_STEP", siteName: handoffSiteName(step), changed: false, doneLabel: "다 했어요" }),
+    stageLine({
+      need: "HUMAN_STEP",
+      siteName: handoffSiteName(step),
+      changed: false,
+      doneLabel: "다 했어요",
+    }),
     "쿠팡에서 마지막 단계를 직접 해 주세요",
   );
-  assert.equal(handoffSiteName({ ...handoff("HUMAN_BROWSER"), siteName: "네이버" }), "네이버");
+  assert.equal(
+    handoffSiteName({ ...handoff("HUMAN_BROWSER"), siteName: "네이버" }),
+    "네이버",
+  );
 });
 
 test("넘기기 종류의 짧은 이름은 설계 표의 이름이다", () => {
   /** 비서 글 아래 작은 글의 넘기기 종류가 설계 「웹의 비서 글(4번)」 표와 다르면 깨진다. */
   const table: [HandoffNeed, string][] = [
     ["LOGIN", "로그인"],
+    ["SIMPLE_AUTH", "간편인증"],
     ["CAPTCHA", "보안 확인"],
     ["DEVICE_CHECK", "기기 인증"],
     ["BOT_CHECK", "자동 접속 확인"],
@@ -83,7 +111,10 @@ test("넘기기 종류의 짧은 이름은 설계 표의 이름이다", () => {
 
 test("비서 글은 비었거나 넘긴 화면이 바뀌었으면 보이지 않는다", () => {
   /** 비서 글이 「화면이 바뀌었어요」 글을 가리거나 빈 「비서의 안내」 가 붙으면 깨진다(스펙 REQ6, REQ7). */
-  assert.equal(stageGuide("인증 번호 6자리를 넣어 주세요", false), "인증 번호 6자리를 넣어 주세요");
+  assert.equal(
+    stageGuide("인증 번호 6자리를 넣어 주세요", false),
+    "인증 번호 6자리를 넣어 주세요",
+  );
   assert.equal(stageGuide("  안내  ", false), "안내");
   assert.equal(stageGuide("인증 번호 6자리를 넣어 주세요", true), null);
   assert.equal(stageGuide(null, false), null);
@@ -94,15 +125,40 @@ test("비서 글은 비었거나 넘긴 화면이 바뀌었으면 보이지 않�
 test("넘긴 화면이 바뀌면 왼쪽 단추 이름을 넣은 글로 바뀌고 받침에 맞는 조사를 고른다", () => {
   /** 스펙 REQ6, DECISION33 의 「화면이 바뀌었어요」 글이 단추 이름과 맞지 않으면 깨진다. */
   const changed = (doneLabel: string) =>
-    stageLine({ need: "CAPTCHA", siteName: "네이버", changed: true, doneLabel });
-  assert.equal(changed("다 했어요"), "화면이 바뀌었어요. 다 마치셨으면 다 했어요를 눌러 주세요");
-  assert.equal(changed("결제했어요"), "화면이 바뀌었어요. 다 마치셨으면 결제했어요를 눌러 주세요");
-  assert.equal(changed("인증을 마쳤어요"), "화면이 바뀌었어요. 다 마치셨으면 인증을 마쳤어요를 눌러 주세요");
-  assert.equal(changed("돌려주기"), "화면이 바뀌었어요. 다 마치셨으면 돌려주기를 눌러 주세요");
-  assert.equal(changed("확인"), "화면이 바뀌었어요. 다 마치셨으면 확인을 눌러 주세요");
+    stageLine({
+      need: "CAPTCHA",
+      siteName: "네이버",
+      changed: true,
+      doneLabel,
+    });
+  assert.equal(
+    changed("다 했어요"),
+    "화면이 바뀌었어요. 다 마치셨으면 다 했어요를 눌러 주세요",
+  );
+  assert.equal(
+    changed("결제했어요"),
+    "화면이 바뀌었어요. 다 마치셨으면 결제했어요를 눌러 주세요",
+  );
+  assert.equal(
+    changed("인증을 마쳤어요"),
+    "화면이 바뀌었어요. 다 마치셨으면 인증을 마쳤어요를 눌러 주세요",
+  );
+  assert.equal(
+    changed("돌려주기"),
+    "화면이 바뀌었어요. 다 마치셨으면 돌려주기를 눌러 주세요",
+  );
+  assert.equal(
+    changed("확인"),
+    "화면이 바뀌었어요. 다 마치셨으면 확인을 눌러 주세요",
+  );
   assert.equal(objectParticle("OK"), "를");
   assert.equal(
-    stageLine({ need: "CAPTCHA", siteName: "네이버", changed: false, doneLabel: "다 했어요" }),
+    stageLine({
+      need: "CAPTCHA",
+      siteName: "네이버",
+      changed: false,
+      doneLabel: "다 했어요",
+    }),
     "네이버 보안 확인을 풀어 주세요",
   );
 });

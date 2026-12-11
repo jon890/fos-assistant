@@ -27,7 +27,9 @@ export const streamHeartbeatScenario: Scenario = {
     // 붙잡은 동안에는 heartbeat 말고 오는 바이트가 없다. 제한 시간을 read() 와 경쟁시켜야
     // heartbeat 가 깨졌을 때 read() 가 끝없이 기다리지 않고 5초 뒤 실패한다.
     const timedOut = Symbol("timed out");
-    const timeout = new Promise<typeof timedOut>((resolve) => setTimeout(() => resolve(timedOut), 5_000));
+    const timeout = new Promise<typeof timedOut>((resolve) =>
+      setTimeout(() => resolve(timedOut), 5_000),
+    );
     while (!/^:ping$/m.test(received)) {
       const chunk = await Promise.race([reader.read(), timeout]);
       if (chunk === timedOut || chunk.done) break;
@@ -38,7 +40,10 @@ export const streamHeartbeatScenario: Scenario = {
       context.hermes.releaseHeldRun();
       await reader.cancel();
     }
-    expect(/^:ping$/m.test(received), `붙잡은 동안 주석 줄이 오지 않았다: ${JSON.stringify(received.slice(-300))}`);
+    expect(
+      /^:ping$/m.test(received),
+      `붙잡은 동안 주석 줄이 오지 않았다: ${JSON.stringify(received.slice(-300))}`,
+    );
 
     step("풀어 준 실행은 평소처럼 끝난다");
     context.hermes.releaseHeldRun();
@@ -47,6 +52,9 @@ export const streamHeartbeatScenario: Scenario = {
       if (done) break;
       received += decoder.decode(value, { stream: true });
     }
-    expect(received.includes('"type":"done"'), `풀어 준 뒤 done 사건이 오지 않았다: ${JSON.stringify(received.slice(-300))}`);
+    expect(
+      received.includes('"type":"done"'),
+      `풀어 준 뒤 done 사건이 오지 않았다: ${JSON.stringify(received.slice(-300))}`,
+    );
   },
 };

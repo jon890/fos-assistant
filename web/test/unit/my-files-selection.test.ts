@@ -9,7 +9,8 @@ import {
   toggle,
 } from "../../src/lib/my-files-selection.ts";
 
-const range = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
+const range = (from: number, count: number) =>
+  Array.from({ length: count }, (_, index) => from + index);
 
 test("하나씩 고르다 100개를 넘으려 하면 더 고르지 않고 상한에 닿았다고 알린다", () => {
   const full = range(1, SELECTION_LIMIT);

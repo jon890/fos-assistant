@@ -8,10 +8,22 @@ import { expect, test } from "@playwright/test";
  * (docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 서버를 부르지 않는다.
  */
 const SOURCE = readFileSync(
-  join(import.meta.dirname, "../../../backend/core/src/main/resources/browser/page-read.js"),
+  join(
+    import.meta.dirname,
+    "../../../backend/core/src/main/resources/browser/page-read.js",
+  ),
   "utf8",
 )
-  .replace("__FINANCIAL_DOMAINS__", readFileSync(new URL("../../../backend/core/src/main/resources/browser/financial-domains.json", import.meta.url), "utf8"))
+  .replace(
+    "__FINANCIAL_DOMAINS__",
+    readFileSync(
+      new URL(
+        "../../../backend/core/src/main/resources/browser/financial-domains.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  )
   .replace("__MAX_TEXT__", "20000")
   .replace("__MAX_ELEMENTS__", "150")
   .replace("__MAX_HUMAN_EXTRA__", "30")
@@ -28,84 +40,183 @@ const FORM = `
   <button disabled>제출</button>
   <div contenteditable="true" aria-label="본문">초안</div>`;
 
-type Row = { ref: string; kind: string; label: string; human_only?: boolean; reason?: string };
+type Row = {
+  ref: string;
+  kind: string;
+  label: string;
+  human_only?: boolean;
+  reason?: string;
+};
 
 function read() {
   return SOURCE.replace("__COMMAND__", "null");
 }
 
 function command(ref: string, op: string, kind: string, label: string) {
-  return SOURCE.replace("__COMMAND__", JSON.stringify({ ref, op, kind, label }));
+  return SOURCE.replace(
+    "__COMMAND__",
+    JSON.stringify({ ref, op, kind, label }),
+  );
 }
 
-test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기는 편집기 요소다", async ({ page }) => {
+test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기는 편집기 요소다", async ({
+  page,
+}) => {
   await page.setContent(FORM);
   const value = (await page.evaluate(read())) as { elements: Row[] };
   const byLabel = new Map(value.elements.map((row) => [row.label, row]));
 
-  expect(byLabel.get("인증번호 6자리")).toMatchObject({ human_only: true, reason: "secret" });
-  expect(byLabel.get("결제하기")).toMatchObject({ kind: "link", human_only: true, reason: "payment" });
+  expect(byLabel.get("인증번호 6자리")).toMatchObject({
+    human_only: true,
+    reason: "secret",
+  });
+  expect(byLabel.get("결제하기")).toMatchObject({
+    kind: "link",
+    human_only: true,
+    reason: "payment",
+  });
   expect(byLabel.get("본문")).toMatchObject({ kind: "editor" });
   expect(byLabel.get("이름")?.human_only).toBeUndefined();
-  expect((byLabel.get("결제하기") as Row & { href?: string }).href).toMatch(/#pay$/);
+  expect((byLabel.get("결제하기") as Row & { href?: string }).href).toMatch(
+    /#pay$/,
+  );
 });
 
-test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례의 번호로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다", async ({ page }) => {
-  const menu = Array.from({ length: 200 }, (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`).join("");
-  await page.setContent(`${menu}<button type="button">장바구니</button><a href="#buy">구매하기</a>`);
+test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례의 번호로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다", async ({
+  page,
+}) => {
+  const menu = Array.from(
+    { length: 200 },
+    (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`,
+  ).join("");
+  await page.setContent(
+    `${menu}<button type="button">장바구니</button><a href="#buy">구매하기</a>`,
+  );
   await page.evaluate(() => {
     (window as unknown as { clicked: string[] }).clicked = [];
     for (const el of document.querySelectorAll("a, button"))
       el.addEventListener("click", (event) => {
         event.preventDefault();
-        (window as unknown as { clicked: string[] }).clicked.push(el.textContent ?? "");
+        (window as unknown as { clicked: string[] }).clicked.push(
+          el.textContent ?? "",
+        );
       });
   });
-  const value = (await page.evaluate(read())) as { elements: Row[]; elements_truncated: boolean };
+  const value = (await page.evaluate(read())) as {
+    elements: Row[];
+    elements_truncated: boolean;
+  };
 
   expect(value.elements_truncated).toBe(true);
   expect(value.elements).toHaveLength(151);
   expect(value.elements[149]).toMatchObject({ ref: "e150", label: "메뉴 150" });
-  expect(value.elements[150]).toMatchObject({ ref: "e202", kind: "link", label: "구매하기", human_only: true, reason: "payment" });
-  expect(value.elements.find((row) => row.label === "장바구니")).toBeUndefined();
-  expect(await page.evaluate(command("e202", "click", "link", "구매하기"))).toMatchObject({ ok: false });
-  expect(await page.evaluate(command("e201", "click", "button", "장바구니"))).toMatchObject({ ok: false });
-  expect(await page.evaluate(command("e3", "click", "link", "메뉴 3"))).toMatchObject({ ok: true });
-  expect(await page.evaluate(() => (window as unknown as { clicked: string[] }).clicked)).toEqual(["메뉴 3"]);
+  expect(value.elements[150]).toMatchObject({
+    ref: "e202",
+    kind: "link",
+    label: "구매하기",
+    human_only: true,
+    reason: "payment",
+  });
+  expect(
+    value.elements.find((row) => row.label === "장바구니"),
+  ).toBeUndefined();
+  expect(
+    await page.evaluate(command("e202", "click", "link", "구매하기")),
+  ).toMatchObject({ ok: false });
+  expect(
+    await page.evaluate(command("e201", "click", "button", "장바구니")),
+  ).toMatchObject({ ok: false });
+  expect(
+    await page.evaluate(command("e3", "click", "link", "메뉴 3")),
+  ).toMatchObject({ ok: true });
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { clicked: string[] }).clicked,
+    ),
+  ).toEqual(["메뉴 3"]);
 });
 
-test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매 단추 몫은 남고, 단추와 링크가 아닌 요소는 보지 않는다", async ({ page }) => {
-  const menu = Array.from({ length: 150 }, (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`).join("");
-  const reviews = Array.from({ length: 40 }, () => `<button type="button">리뷰 등록</button>`).join("");
+test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매 단추 몫은 남고, 단추와 링크가 아닌 요소는 보지 않는다", async ({
+  page,
+}) => {
+  const menu = Array.from(
+    { length: 150 },
+    (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`,
+  ).join("");
+  const reviews = Array.from(
+    { length: 40 },
+    () => `<button type="button">리뷰 등록</button>`,
+  ).join("");
   await page.setContent(
     `${menu}<input type="password" aria-label="비밀번호">${reviews}<a href="#buy">구매하기</a><form><button>바로 구매</button></form>`,
   );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
   expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(0);
-  expect(rows.find((row) => row.label === "구매하기")).toMatchObject({ ref: "e192", reason: "payment" });
+  expect(rows.find((row) => row.label === "구매하기")).toMatchObject({
+    ref: "e192",
+    reason: "payment",
+  });
   // 양식을 제출하는 구매 단추도 결제 단추 몫으로 남는다
-  expect(rows.find((row) => row.label === "바로 구매")).toMatchObject({ ref: "e193", human_only: true, reason: "payment" });
+  expect(rows.find((row) => row.label === "바로 구매")).toMatchObject({
+    ref: "e193",
+    human_only: true,
+    reason: "payment",
+  });
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
 });
 
-test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다", async ({ page }) => {
-  const html = '<form><button>확인</button><span role="button">계속</span></form><div role="dialog"><button>예</button><button>확인하기</button><button>완료</button><button>다음</button><button>주문하기</button><button>결제하기</button><a href="#confirm" role="button">확인</a></div>';
-  for (const [host, protectedHost] of [["trade.tossinvest.com", true], ["tossinvest.com.example.test", false]] as const) {
+test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다", async ({
+  page,
+}) => {
+  const html =
+    '<form><button>확인</button><span role="button">계속</span></form><div role="dialog"><button>예</button><button>확인하기</button><button>완료</button><button>다음</button><button>주문하기</button><button>결제하기</button><a href="#confirm" role="button">확인</a></div>';
+  for (const [host, protectedHost] of [
+    ["trade.tossinvest.com", true],
+    ["tossinvest.com.example.test", false],
+  ] as const) {
     const url = `https://${host}/`;
-    await page.route(url, (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+    await page.route(url, (route) =>
+      route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+    );
     await page.goto(url);
-    const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
-    expect(rows.filter((row) => row.reason === "financial_submit").map((row) => row.label)).toEqual(
-      protectedHost ? ["확인", "계속", "예", "확인하기", "완료", "다음", "주문하기", "결제하기", "확인"] : [],
+    const rows = ((await page.evaluate(read())) as { elements: Row[] })
+      .elements;
+    expect(
+      rows
+        .filter((row) => row.reason === "financial_submit")
+        .map((row) => row.label),
+    ).toEqual(
+      protectedHost
+        ? [
+            "확인",
+            "계속",
+            "예",
+            "확인하기",
+            "완료",
+            "다음",
+            "주문하기",
+            "결제하기",
+            "확인",
+          ]
+        : [],
     );
     if (protectedHost) {
       for (const kind of ["button", "link"]) {
-        const confirmation = rows.find((row) => row.label === "확인" && row.kind === kind)!;
+        const confirmation = rows.find(
+          (row) => row.label === "확인" && row.kind === kind,
+        )!;
         for (const allowHuman of [false, true]) {
-          const submit = SOURCE.replace("__COMMAND__", JSON.stringify({
-            ref: confirmation.ref, op: "click", kind, label: "확인", allow_human: allowHuman,
-          }));
+          const submit = SOURCE.replace(
+            "__COMMAND__",
+            JSON.stringify({
+              ref: confirmation.ref,
+              op: "click",
+              kind,
+              label: "확인",
+              allow_human: allowHuman,
+            }),
+          );
           expect(await page.evaluate(submit)).toMatchObject({ ok: false });
         }
       }
@@ -114,46 +225,81 @@ test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식
 });
 
 test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다", async ({ page }) => {
-  await page.setContent(`<form><input name="q"><button>확인</button><button type="button">다른 날짜</button></form>`);
+  await page.setContent(
+    `<form><input name="q"><button>확인</button><button type="button">다른 날짜</button></form>`,
+  );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
   expect(rows.find((row) => row.label === "확인")?.human_only).toBeUndefined();
-  expect(rows.find((row) => row.label === "다른 날짜")?.human_only).toBeUndefined();
+  expect(
+    rows.find((row) => row.label === "다른 날짜")?.human_only,
+  ).toBeUndefined();
 });
 
-test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도는 사람에게 넘긴다", async ({ page }) => {
-  await page.setContent(`<button>계정 변경</button><button>회원 탈퇴</button><button>구독 해지</button><button>매수</button><button>매도</button><button>Sell</button><button>Submit Order</button><button>Trade</button><button>주식 매매</button>`);
+test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도는 사람에게 넘긴다", async ({
+  page,
+}) => {
+  await page.setContent(
+    `<button>계정 변경</button><button>회원 탈퇴</button><button>구독 해지</button><button>매수</button><button>매도</button><button>Sell</button><button>Submit Order</button><button>Trade</button><button>주식 매매</button>`,
+  );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.filter((row) => row.human_only).map((row) => row.label)).toEqual(["매수", "매도", "Sell", "Submit Order", "Trade", "주식 매매"]);
+  expect(rows.filter((row) => row.human_only).map((row) => row.label)).toEqual([
+    "매수",
+    "매도",
+    "Sell",
+    "Submit Order",
+    "Trade",
+    "주식 매매",
+  ]);
 });
 
-test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({ page }) => {
+test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({
+  page,
+}) => {
   await page.setContent(FORM);
   await page.evaluate(() => {
     (window as unknown as { clicked: string[] }).clicked = [];
     for (const el of document.querySelectorAll("a, button"))
       el.addEventListener("click", (event) => {
         event.preventDefault();
-        (window as unknown as { clicked: string[] }).clicked.push(el.textContent ?? "");
+        (window as unknown as { clicked: string[] }).clicked.push(
+          el.textContent ?? "",
+        );
       });
   });
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
   const ref = (label: string) => rows.find((row) => row.label === label)!.ref;
 
-  expect(await page.evaluate(command(ref("다음"), "click", "button", "다른 이름"))).toMatchObject({ ok: false });
-  expect(await page.evaluate(command(ref("결제하기"), "click", "link", "결제하기"))).toMatchObject({ ok: false });
-  expect(await page.evaluate(command(ref("제출"), "click", "button", "제출"))).toMatchObject({ ok: false });
-  expect(await page.evaluate(command(ref("다음"), "click", "button", "다음"))).toMatchObject({ ok: true });
-  expect(await page.evaluate(() => (window as unknown as { clicked: string[] }).clicked)).toEqual(["다음"]);
+  expect(
+    await page.evaluate(command(ref("다음"), "click", "button", "다른 이름")),
+  ).toMatchObject({ ok: false });
+  expect(
+    await page.evaluate(command(ref("결제하기"), "click", "link", "결제하기")),
+  ).toMatchObject({ ok: false });
+  expect(
+    await page.evaluate(command(ref("제출"), "click", "button", "제출")),
+  ).toMatchObject({ ok: false });
+  expect(
+    await page.evaluate(command(ref("다음"), "click", "button", "다음")),
+  ).toMatchObject({ ok: true });
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { clicked: string[] }).clicked,
+    ),
+  ).toEqual(["다음"]);
 });
 
-test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화면의 요소 목록을 바꾸지 않는다", async ({ page }) => {
+test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화면의 요소 목록을 바꾸지 않는다", async ({
+  page,
+}) => {
   await page.setContent(FORM);
   const before = (await page.evaluate(read())) as { elements: Row[] };
   const name = before.elements.find((row) => row.label === "이름")!;
 
-  expect(await page.evaluate(command(name.ref, "focus", "input", "이름"))).toMatchObject({ ok: true });
+  expect(
+    await page.evaluate(command(name.ref, "focus", "input", "이름")),
+  ).toMatchObject({ ok: true });
   await page.keyboard.insertText("홍길동");
 
   expect(await page.inputValue("#name")).toBe("홍길동");
@@ -161,15 +307,27 @@ test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화�
   expect(after.elements).toEqual(before.elements);
 });
 
-test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공으로 세지 않는다", async ({ page }) => {
-  await page.setContent(`<label for="addr">주소</label><input id="addr" type="text" readonly value="서울">`);
-  const row = ((await page.evaluate(read())) as { elements: (Row & { readonly?: boolean })[] }).elements[0];
+test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공으로 세지 않는다", async ({
+  page,
+}) => {
+  await page.setContent(
+    `<label for="addr">주소</label><input id="addr" type="text" readonly value="서울">`,
+  );
+  const row = (
+    (await page.evaluate(read())) as {
+      elements: (Row & { readonly?: boolean })[];
+    }
+  ).elements[0];
 
   expect(row.readonly).toBe(true);
-  expect(await page.evaluate(command(row.ref, "focus", "input", "주소"))).toMatchObject({ ok: false });
+  expect(
+    await page.evaluate(command(row.ref, "focus", "input", "주소")),
+  ).toMatchObject({ ok: false });
 });
 
-test("인증번호·카드 칸에 값이 있으면 secret_filled 가 참이고 값은 돌려주지 않으며, 비밀번호 칸의 값은 보지 않는다", async ({ page }) => {
+test("인증번호·카드 칸에 값이 있으면 secret_filled 가 참이고 값은 돌려주지 않으며, 비밀번호 칸의 값은 보지 않는다", async ({
+  page,
+}) => {
   await page.setContent(
     `<label for="pw">비밀번호</label><input id="pw" type="password"><label for="code">인증번호</label><input id="code" type="text">`,
   );
@@ -181,22 +339,32 @@ test("인증번호·카드 칸에 값이 있으면 secret_filled 가 참이고 �
   expect(JSON.stringify(value)).not.toContain("123456");
 });
 
-test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보고, 안을 볼 수 없는 끼워진 화면은 주소를 돌려준다", async ({ page }) => {
+test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보고, 안을 볼 수 없는 끼워진 화면은 주소를 돌려준다", async ({
+  page,
+}) => {
   await page.setContent(
     `<div id="host"></div><iframe id="same" srcdoc="<label for='c'>카드 번호</label><input id='c'>" style="width:200px;height:80px"></iframe>`,
   );
   await page.evaluate(() => {
-    const root = document.getElementById("host")!.attachShadow({ mode: "open" });
+    const root = document
+      .getElementById("host")!
+      .attachShadow({ mode: "open" });
     root.innerHTML = `<label for="otp">인증번호</label><input id="otp" type="text">`;
   });
   const frame = page.frameLocator("#same");
   await frame.locator("#c").waitFor();
-  expect(await page.evaluate(read())).toMatchObject({ secret_filled: false, frames: [], frames_truncated: false });
+  expect(await page.evaluate(read())).toMatchObject({
+    secret_filled: false,
+    frames: [],
+    frames_truncated: false,
+  });
   await frame.locator("#c").fill("4111111111111111");
   expect(await page.evaluate(read())).toMatchObject({ secret_filled: true });
   await page.setContent(`<div id="host"></div>`);
   await page.evaluate(() => {
-    const root = document.getElementById("host")!.attachShadow({ mode: "open" });
+    const root = document
+      .getElementById("host")!
+      .attachShadow({ mode: "open" });
     root.innerHTML = `<input aria-label="인증번호" value="123456">`;
   });
   const shadow = await page.evaluate(read());
@@ -206,36 +374,56 @@ test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보�
   await page.setContent(
     `<iframe src="https://widget.invalid/card" style="width:200px;height:80px"></iframe><input type="checkbox" aria-label="비밀번호 표시" checked>`,
   );
-  expect(await page.evaluate(read())).toMatchObject({ secret_filled: false, frames: ["https://widget.invalid/card"] });
+  expect(await page.evaluate(read())).toMatchObject({
+    secret_filled: false,
+    frames: ["https://widget.invalid/card"],
+  });
 });
 
-test("달·날짜 종류의 카드 유효기간 칸도 값이 있으면 secret_filled 가 참이다", async ({ page }) => {
-  await page.setContent(`<input id="exp" type="month" autocomplete="cc-exp" aria-label="유효기간">`);
+test("달·날짜 종류의 카드 유효기간 칸도 값이 있으면 secret_filled 가 참이다", async ({
+  page,
+}) => {
+  await page.setContent(
+    `<input id="exp" type="month" autocomplete="cc-exp" aria-label="유효기간">`,
+  );
   expect(await page.evaluate(read())).toMatchObject({ secret_filled: false });
   await page.fill("#exp", "2030-12");
   expect(await page.evaluate(read())).toMatchObject({ secret_filled: true });
 });
 
-test("상한에 이모지가 걸리면 그 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로 바꾸며, 자른 이름으로도 그 요소를 누른다", async ({ page }) => {
+test("상한에 이모지가 걸리면 그 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로 바꾸며, 자른 이름으로도 그 요소를 누른다", async ({
+  page,
+}) => {
   await page.setContent(`<p id="body"></p><button id="go"></button>`);
   await page.evaluate(() => {
     document.getElementById("body")!.textContent = "가".repeat(19999) + "😀끝";
     document.getElementById("go")!.textContent = "다".repeat(79) + "😀";
     document.title = "제목 \uDE00 " + "나".repeat(300);
   });
-  const value = (await page.evaluate(read())) as { text: string; text_truncated: boolean; title: string; elements: Row[] };
-  const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  const value = (await page.evaluate(read())) as {
+    text: string;
+    text_truncated: boolean;
+    title: string;
+    elements: Row[];
+  };
+  const lone =
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
   expect(value.text).toHaveLength(19999);
   expect(value.text_truncated).toBe(true);
   expect(value.title.startsWith("제목 � ")).toBe(true);
   const button = value.elements.find((row) => row.kind === "button")!;
   expect(button.label).toBe("다".repeat(79));
-  for (const each of [value.text, value.title, button.label]) expect(lone.test(each)).toBe(false);
-  expect(await page.evaluate(command(button.ref, "click", "button", button.label))).toMatchObject({ ok: true });
+  for (const each of [value.text, value.title, button.label])
+    expect(lone.test(each)).toBe(false);
+  expect(
+    await page.evaluate(command(button.ref, "click", "button", button.label)),
+  ).toMatchObject({ ok: true });
 });
 
-test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 새로 고치면 문서가 바뀐다", async ({ page }) => {
+test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 새로 고치면 문서가 바뀐다", async ({
+  page,
+}) => {
   // 네이버 첫 화면처럼 뉴스·광고 링크가 수시로 바뀌는 화면이다(「PR3 화면 묶음 조작」 의 화면 지문)
   await page.goto("about:blank");
   await page.setContent(`
@@ -246,17 +434,22 @@ test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 
   const first = (await page.evaluate(read())) as Read;
   // 첫 읽기 뒤에 사이트 스크립트가 소식 영역을 갈아 끼운 것처럼 바꾼다. 시간 간격에 기대지 않는다
   await page.evaluate(() => {
-    document.getElementById("news")!.innerHTML = "<li><a href='#n2'>둘째 소식</a></li><li><a href='#n3'>셋째 소식</a></li>";
+    document.getElementById("news")!.innerHTML =
+      "<li><a href='#n2'>둘째 소식</a></li><li><a href='#n3'>셋째 소식</a></li>";
   });
   const later = (await page.evaluate(read())) as Read;
-  const search = (value: Read) => value.elements.find((row) => row.kind === "input");
+  const search = (value: Read) =>
+    value.elements.find((row) => row.kind === "input");
 
   // 움직이는 영역의 요소 목록은 달라졌지만, 승인 지문이 보는 문서와 검색창은 그대로다
   expect(later.elements).not.toEqual(first.elements);
   expect(later.document).toBe(first.document);
   expect(later.url).toBe(first.url);
   expect(search(later)).toEqual(search(first));
-  expect(search(first)).toMatchObject({ ref: "e1", label: "검색어를 입력해 주세요." });
+  expect(search(first)).toMatchObject({
+    ref: "e1",
+    label: "검색어를 입력해 주세요.",
+  });
 
   await page.reload();
   const reloaded = (await page.evaluate(read())) as Read;
@@ -273,7 +466,9 @@ type Judged = Row & {
   options_truncated?: boolean;
 };
 
-test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, summary 뿐이다", async ({ page }) => {
+test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, summary 뿐이다", async ({
+  page,
+}) => {
   // 판정은 요소의 성질로만 한다(profile-browser-sync 설계의 「두 번째 PR 쓰기 판정과 승인 없는 동작」)
   await page.setContent(`
     <a href="https://example.invalid/projects">모든 프로젝트 보기</a>
@@ -291,13 +486,16 @@ test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, su
     <form><button aria-expanded="false">펼치며 제출</button></form>
     <button type="button" aria-expanded="false" disabled>꺼진 펼치기</button>
     <a href="https://example.invalid/pay">결제하기</a>`);
-  const rows = ((await page.evaluate(read())) as { elements: Judged[] }).elements;
+  const rows = ((await page.evaluate(read())) as { elements: Judged[] })
+    .elements;
   const free = rows.filter((row) => row.free_click).map((row) => row.label);
 
   expect(free).toEqual(["모든 프로젝트 보기", "더 보기", "접힌 글"]);
 });
 
-test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이름과 선택지 이름을 돌려준다", async ({ page }) => {
+test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이름과 선택지 이름을 돌려준다", async ({
+  page,
+}) => {
   await page.setContent(`
     <label><input type="checkbox" checked>현재 이 프로젝트 작업 중</label>
     <label><input type="radio" name="r">하나</label>
@@ -307,39 +505,79 @@ test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이�
     <select id="y"><option value="">연도</option><option>2024</option><option selected>2025</option><option disabled>2026</option></select>
     <label for="many">많은 칸</label>
     <select id="many">${Array.from({ length: 120 }, (_, i) => `<option>${i}</option>`).join("")}</select>`);
-  const rows = ((await page.evaluate(read())) as { elements: Judged[] }).elements;
+  const rows = ((await page.evaluate(read())) as { elements: Judged[] })
+    .elements;
   const by = (label: string) => rows.find((row) => row.label === label)!;
 
-  expect(by("현재 이 프로젝트 작업 중")).toMatchObject({ toggle: true, checked: true });
-  expect(by("하나")).toMatchObject({ toggle: true, radio: true, checked: false });
-  expect(by("인맥에게 알리기")).toMatchObject({ kind: "button", toggle: true, checked: true });
+  expect(by("현재 이 프로젝트 작업 중")).toMatchObject({
+    toggle: true,
+    checked: true,
+  });
+  expect(by("하나")).toMatchObject({
+    toggle: true,
+    radio: true,
+    checked: false,
+  });
+  expect(by("인맥에게 알리기")).toMatchObject({
+    kind: "button",
+    toggle: true,
+    checked: true,
+  });
   // 정할 수 없는 상태는 칸이 없다. 모르는 것이다
   expect(by("일부 선택")).toMatchObject({ toggle: true });
   expect(by("일부 선택").checked).toBeUndefined();
-  expect(by("시작 연도")).toMatchObject({ kind: "select", selected: "2025", options: ["연도", "2024", "2025"] });
+  expect(by("시작 연도")).toMatchObject({
+    kind: "select",
+    selected: "2025",
+    options: ["연도", "2024", "2025"],
+  });
   expect(by("많은 칸").options).toHaveLength(100);
   expect(by("많은 칸").options_truncated).toBe(true);
 });
 
 test("펼치기 명령은 free_click 이 그대로일 때만 누른다", async ({ page }) => {
-  await page.setContent(`<button type="button" id="more" aria-expanded="false">더 보기</button>`);
+  await page.setContent(
+    `<button type="button" id="more" aria-expanded="false">더 보기</button>`,
+  );
   await page.evaluate(() => {
     (window as unknown as { clicked: number }).clicked = 0;
-    document.getElementById("more")!.addEventListener("click", () => (window as unknown as { clicked: number }).clicked++);
+    document
+      .getElementById("more")!
+      .addEventListener(
+        "click",
+        () => (window as unknown as { clicked: number }).clicked++,
+      );
   });
   const free = (ref: string, kind: string, label: string) =>
-    SOURCE.replace("__COMMAND__", JSON.stringify({ ref, op: "click", kind, label, free: true }));
+    SOURCE.replace(
+      "__COMMAND__",
+      JSON.stringify({ ref, op: "click", kind, label, free: true }),
+    );
 
-  expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({ ok: true });
+  expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({
+    ok: true,
+  });
   // 읽은 뒤 사이트가 펼치기 표시를 뗐으면 누르지 않는다
-  await page.evaluate(() => document.getElementById("more")!.removeAttribute("aria-expanded"));
-  expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({ ok: false });
-  expect(await page.evaluate(() => (window as unknown as { clicked: number }).clicked)).toBe(1);
+  await page.evaluate(() =>
+    document.getElementById("more")!.removeAttribute("aria-expanded"),
+  );
+  expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({
+    ok: false,
+  });
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { clicked: number }).clicked,
+    ),
+  ).toBe(1);
 });
 
-test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 않고 문단을 나누며, 글이 비면 나누지 않는다", async ({ page }) => {
+test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 않고 문단을 나누며, 글이 비면 나누지 않는다", async ({
+  page,
+}) => {
   // Enter 키를 받으면 글을 비우고 「보냄」 을 적는 메신저 모양의 편집기다
-  await page.setContent(`<div id="chat" contenteditable="true" aria-label="메시지"></div><p id="log"></p>`);
+  await page.setContent(
+    `<div id="chat" contenteditable="true" aria-label="메시지"></div><p id="log"></p>`,
+  );
   await page.evaluate(() => {
     const chat = document.getElementById("chat")!;
     chat.addEventListener("keydown", (event) => {
@@ -351,33 +589,73 @@ test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 �
     });
   });
   const run = (op: string, extra: Record<string, string> = {}) =>
-    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op, kind: "editor", label: "메시지", ...extra })));
+    page.evaluate(
+      SOURCE.replace(
+        "__COMMAND__",
+        JSON.stringify({
+          ref: "e1",
+          op,
+          kind: "editor",
+          label: "메시지",
+          ...extra,
+        }),
+      ),
+    );
 
   expect(await run("focus")).toMatchObject({ ok: true });
   await page.keyboard.insertText("첫 문단");
-  expect(await run("paragraph", { after: "첫 문단" })).toMatchObject({ ok: true });
+  expect(await run("paragraph", { after: "첫 문단" })).toMatchObject({
+    ok: true,
+  });
   await page.keyboard.insertText("둘째 문단");
 
-  const text = await page.evaluate(() => document.getElementById("chat")!.innerText);
-  expect(text.split("\n").filter((line) => line.trim() !== "")).toEqual(["첫 문단", "둘째 문단"]);
+  const text = await page.evaluate(
+    () => document.getElementById("chat")!.innerText,
+  );
+  expect(text.split("\n").filter((line) => line.trim() !== "")).toEqual([
+    "첫 문단",
+    "둘째 문단",
+  ]);
   expect(await page.textContent("#log")).toBe("");
 
   // 보내기로 다룬 편집기가 글을 비웠으면 다음 문단 나눔은 하지 않는다
-  await page.evaluate(() => (document.getElementById("chat")!.textContent = ""));
-  expect(await run("paragraph", { after: "둘째 문단" })).toMatchObject({ ok: false, cleared: true });
+  await page.evaluate(
+    () => (document.getElementById("chat")!.textContent = ""),
+  );
+  expect(await run("paragraph", { after: "둘째 문단" })).toMatchObject({
+    ok: false,
+    cleared: true,
+  });
 });
 
-test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, change 사건을 낸다", async ({ page }) => {
+test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, change 사건을 낸다", async ({
+  page,
+}) => {
   await page.setContent(
     `<label for="y">시작 연도</label><select id="y"><option value="">연도</option><option value="a">2024</option><option value="b">2025</option><option value="">해당 없음</option><option value="c" disabled>2026</option><optgroup label="지난" disabled><option value="d">2020</option></optgroup></select>`,
   );
   await page.evaluate(() => {
     (window as unknown as { events: string[] }).events = [];
     for (const type of ["input", "change"])
-      document.getElementById("y")!.addEventListener(type, () => (window as unknown as { events: string[] }).events.push(type));
+      document
+        .getElementById("y")!
+        .addEventListener(type, () =>
+          (window as unknown as { events: string[] }).events.push(type),
+        );
   });
   const choose = (option: string) =>
-    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op: "select", kind: "select", label: "시작 연도", option })));
+    page.evaluate(
+      SOURCE.replace(
+        "__COMMAND__",
+        JSON.stringify({
+          ref: "e1",
+          op: "select",
+          kind: "select",
+          label: "시작 연도",
+          option,
+        }),
+      ),
+    );
 
   expect(await choose("2023")).toMatchObject({ ok: false });
   // 꺼진 선택지와 꺼진 묶음 안의 선택지는 고르지 않는다
@@ -387,23 +665,50 @@ test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, 
   expect(await page.inputValue("#y")).toBe("b");
   // 값이 같은 선택지(연도, 해당 없음)가 있어도 이름으로 찾은 그 선택지를 고른다
   expect(await choose("해당 없음")).toMatchObject({ ok: true });
-  expect(await page.evaluate(() => (document.getElementById("y") as HTMLSelectElement).selectedIndex)).toBe(3);
-  expect(await page.evaluate(() => (window as unknown as { events: string[] }).events)).toEqual(["input", "change", "input", "change"]);
+  expect(
+    await page.evaluate(
+      () => (document.getElementById("y") as HTMLSelectElement).selectedIndex,
+    ),
+  ).toBe(3);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { events: string[] }).events,
+    ),
+  ).toEqual(["input", "change", "input", "change"]);
 });
 
-test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 직후 알아채고 다음 조각을 넣지 않게 한다", async ({ page }) => {
+test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 직후 알아채고 다음 조각을 넣지 않게 한다", async ({
+  page,
+}) => {
   // 문단 나눔 입력 사건을 보내기로 다뤄 글을 비우는 편집기다. execCommand 는 input 사건(insertParagraph)을 낸다
-  await page.setContent(`<div id="chat" contenteditable="true" aria-label="메시지"></div>`);
+  await page.setContent(
+    `<div id="chat" contenteditable="true" aria-label="메시지"></div>`,
+  );
   await page.evaluate(() => {
     const chat = document.getElementById("chat")!;
     chat.addEventListener("input", (event) => {
-      if ((event as InputEvent).inputType === "insertParagraph") chat.textContent = "";
+      if ((event as InputEvent).inputType === "insertParagraph")
+        chat.textContent = "";
     });
   });
   const run = (op: string, extra: Record<string, string> = {}) =>
-    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op, kind: "editor", label: "메시지", ...extra })));
+    page.evaluate(
+      SOURCE.replace(
+        "__COMMAND__",
+        JSON.stringify({
+          ref: "e1",
+          op,
+          kind: "editor",
+          label: "메시지",
+          ...extra,
+        }),
+      ),
+    );
 
   expect(await run("focus")).toMatchObject({ ok: true });
   await page.keyboard.insertText("첫 문단");
-  expect(await run("paragraph", { after: "첫 문단" })).toMatchObject({ ok: false, cleared: true });
+  expect(await run("paragraph", { after: "첫 문단" })).toMatchObject({
+    ok: false,
+    cleared: true,
+  });
 });

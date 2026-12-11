@@ -19,9 +19,12 @@ async function lastExecutionId(
   email = TEST_EMAIL,
 ): Promise<number> {
   const token = await controlPlaneToken(email);
-  const response = await page.request.get(`${CONTROL_PLANE_BASE_URL}/api/v1/usage/executions?limit=1`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const response = await page.request.get(
+    `${CONTROL_PLANE_BASE_URL}/api/v1/usage/executions?limit=1`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
   expect(response.ok()).toBeTruthy();
   const [execution] = (await response.json()) as { id: number }[];
   return execution.id;
@@ -215,9 +218,24 @@ test("관리자 실행 상세에만 실은 문맥이 보이고 MEMBER 의 일반
     root: {
       ...tree.root,
       contextSources: [
-        { source: "MEMORY_ALWAYS", ref: "memory:9101", bodyMode: "INLINE", freshness: "FRESH" },
-        { source: "MEMORY_INDEX", ref: "memory:9102", bodyMode: "TITLE_ONLY", freshness: "STALE" },
-        { source: "SOMETHING_NEW", ref: "memory:9103", bodyMode: "OMITTED", freshness: "UNKNOWN" },
+        {
+          source: "MEMORY_ALWAYS",
+          ref: "memory:9101",
+          bodyMode: "INLINE",
+          freshness: "FRESH",
+        },
+        {
+          source: "MEMORY_INDEX",
+          ref: "memory:9102",
+          bodyMode: "TITLE_ONLY",
+          freshness: "STALE",
+        },
+        {
+          source: "SOMETHING_NEW",
+          ref: "memory:9103",
+          bodyMode: "OMITTED",
+          freshness: "UNKNOWN",
+        },
       ],
     },
   };
@@ -325,8 +343,12 @@ test("도구 사건 둘과 하위 에이전트 사건이 각각 한 줄로 보�
   await expect(tree).toBeVisible();
   await expect(tree.locator('[data-tool="fake-tool"]')).toHaveCount(1);
   await expect(tree.locator('[data-tool="fake-reader"]')).toHaveCount(1);
-  await expect(tree.locator('[data-tool="fake-tool"]')).toContainText("도구를 썼어요");
-  await expect(tree.locator('[data-tool="fake-reader"]')).toContainText("도구를 썼어요");
+  await expect(tree.locator('[data-tool="fake-tool"]')).toContainText(
+    "도구를 썼어요",
+  );
+  await expect(tree.locator('[data-tool="fake-reader"]')).toContainText(
+    "도구를 썼어요",
+  );
   await expect(tree.getByText("도구: ", { exact: false })).toHaveCount(0);
   await expect(tree.getByText("도우미: ", { exact: false })).toHaveCount(1);
   await expect(tree.getByText("끝나지 않음")).toHaveCount(0);
@@ -473,22 +495,44 @@ test("노드 아래가 잘린 것이면 위쪽 안내를 따로 그리지 않아
 });
 
 const RAW_COMMAND = "ls-원본-명령";
-const RAW_RESULT = '{"output":"terminal-raw-result-아주-길게-적어-좁은-화면에서-가로로-넘치는지-확인하는-자리-0123456789-0123456789-0123456789"}';
+const RAW_RESULT =
+  '{"output":"terminal-raw-result-아주-길게-적어-좁은-화면에서-가로로-넘치는지-확인하는-자리-0123456789-0123456789-0123456789"}';
 
 /** `terminal` 도구를 쓴 실행 하나짜리 트리다. 명령과 결과는 사람 말이 아니라 줄에 그리지 않는 원본이다. */
 function terminalTreeFixture() {
   const event = (sequence: number, eventType: string, detail: string) => ({
-    sequence, eventType, toolName: "terminal", subagentName: null, hermesSessionId: null, detail, model: null,
-    inputTokens: null, outputTokens: null, durationMs: eventType === "TOOL_COMPLETED" ? 2_100 : null,
-    failed: eventType === "TOOL_COMPLETED" ? false : null, occurredAt: new Date().toISOString(),
+    sequence,
+    eventType,
+    toolName: "terminal",
+    subagentName: null,
+    hermesSessionId: null,
+    detail,
+    model: null,
+    inputTokens: null,
+    outputTokens: null,
+    durationMs: eventType === "TOOL_COMPLETED" ? 2_100 : null,
+    failed: eventType === "TOOL_COMPLETED" ? false : null,
+    occurredAt: new Date().toISOString(),
   });
   return {
     truncated: false,
     root: {
-      truncated: false, executionId: 980, agentCode: "terminal-agent-code", agentName: "명령 비서", status: "SUCCEEDED",
-      model: "example-model", inputTokens: 10, outputTokens: 20, estimatedCostMicros: 1000, latencyMs: 2_500,
-      startedAt: new Date().toISOString(), children: [],
-      events: [event(1, "TOOL_STARTED", RAW_COMMAND), event(2, "TOOL_COMPLETED", RAW_RESULT)],
+      truncated: false,
+      executionId: 980,
+      agentCode: "terminal-agent-code",
+      agentName: "명령 비서",
+      status: "SUCCEEDED",
+      model: "example-model",
+      inputTokens: 10,
+      outputTokens: 20,
+      estimatedCostMicros: 1000,
+      latencyMs: 2_500,
+      startedAt: new Date().toISOString(),
+      children: [],
+      events: [
+        event(1, "TOOL_STARTED", RAW_COMMAND),
+        event(2, "TOOL_COMPLETED", RAW_RESULT),
+      ],
     },
   };
 }
@@ -498,7 +542,9 @@ test("품질 실행 상세는 평가 실행 조회로 트리를 그린다", asyn
     route.fulfill({ json: terminalTreeFixture() }),
   );
   const treeResponse = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/admin/quality/executions/980/tree",
+    (response) =>
+      new URL(response.url()).pathname ===
+      "/api/admin/quality/executions/980/tree",
   );
   await page.goto("/admin/quality/executions/980");
   expect((await treeResponse).ok()).toBeTruthy();
@@ -506,7 +552,10 @@ test("품질 실행 상세는 평가 실행 조회로 트리를 그린다", asyn
   await expect(page.getByTestId("execution-tree")).toBeVisible();
 });
 
-test("관리자는 붐벼서 실패한 실행의 상세에서 안내 문구와 오류 코드를 함께 본다", async ({ page, hermes }) => {
+test("관리자는 붐벼서 실패한 실행의 상세에서 안내 문구와 오류 코드를 함께 본다", async ({
+  page,
+  hermes,
+}) => {
   await hermes.busy();
   try {
     const response = await page.request.post("/api/chat", {
@@ -520,17 +569,25 @@ test("관리자는 붐벼서 실패한 실행의 상세에서 안내 문구와 �
 
   await page.goto(`/admin/executions/${id}`);
   const row = page.getByTestId("execution-event-row");
-  await expect(row).toHaveText("실행 실패: 지금 요청이 많아요. 잠시 뒤 다시 보내 주세요. (HERMES_BUSY)");
+  await expect(row).toHaveText(
+    "실행 실패: 지금 요청이 많아요. 잠시 뒤 다시 보내 주세요. (HERMES_BUSY)",
+  );
   // 머리 요약의 내부 값도 그대로 보인다.
   await expect(page.getByText("입력 토큰", { exact: true })).toBeVisible();
   await expect(page.getByText("환산 금액", { exact: true })).toBeVisible();
 });
 
-test("관리자는 도구 결과의 원본을 줄에서 보지 않고 원본 보기를 눌러야 본다", async ({ page }) => {
-  await page.route("**/api/usage/executions/*/tree", (route) => route.fulfill({ json: terminalTreeFixture() }));
+test("관리자는 도구 결과의 원본을 줄에서 보지 않고 원본 보기를 눌러야 본다", async ({
+  page,
+}) => {
+  await page.route("**/api/usage/executions/*/tree", (route) =>
+    route.fulfill({ json: terminalTreeFixture() }),
+  );
   await page.goto("/admin/executions/980");
 
-  const terminal = page.getByTestId("execution-tree").locator('[data-tool="terminal"]');
+  const terminal = page
+    .getByTestId("execution-tree")
+    .locator('[data-tool="terminal"]');
   await expect(terminal).toContainText("작업을 했어요");
   await expect(terminal.getByText(RAW_RESULT)).toBeHidden();
   await expect(terminal.getByText(RAW_COMMAND)).toHaveCount(0);
@@ -541,8 +598,13 @@ test("관리자는 도구 결과의 원본을 줄에서 보지 않고 원본 보
   await expect(terminal.getByText(RAW_RESULT)).toBeVisible();
   await expect(raw).toContainText("terminal");
   // 펼친 원본이 좁은 폭에서도 화면을 가로로 밀지 않는다.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
-    .toBeLessThanOrEqual(0);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
 });
 
 /**
@@ -555,15 +617,27 @@ test.describe("MEMBER 역할 사용자의 실행 상세", () => {
   const AGENT_NAME = "심부름 비서";
 
   function memberOf(projectName: string) {
-    return { email: `tree-member-${projectName}@example.com`, name: "실행 상세 보는 사용자" };
+    return {
+      email: `tree-member-${projectName}@example.com`,
+      name: "실행 상세 보는 사용자",
+    };
   }
 
-  async function createAgent(page: import("../../node_modules/@playwright/test/index.js").Page): Promise<string> {
-    const created = await page.request.post("/api/agents", { data: { name: AGENT_NAME } });
-    expect(created.status(), `에이전트를 만들지 못했다: ${created.status()}`).toBe(201);
+  async function createAgent(
+    page: import("../../node_modules/@playwright/test/index.js").Page,
+  ): Promise<string> {
+    const created = await page.request.post("/api/agents", {
+      data: { name: AGENT_NAME },
+    });
+    expect(
+      created.status(),
+      `에이전트를 만들지 못했다: ${created.status()}`,
+    ).toBe(201);
     const code = ((await created.json()) as { code: string }).code;
     // 새 대화는 기본 비서로만 열린다(스펙 assistant-hub REQ4). 이 사용자는 허용 목록 없이 들어와 만든 에이전트를 기본 비서로 둔다.
-    const me = (await (await page.request.get("/api/me")).json()) as { email: string };
+    const me = (await (await page.request.get("/api/me")).json()) as {
+      email: string;
+    };
     await usePrimary(me.email, code);
     return code;
   }
@@ -580,23 +654,36 @@ test.describe("MEMBER 역할 사용자의 실행 상세", () => {
     // 기본 비서는 지울 수 없어 먼저 없앤다.
     await clearPrimary(memberOf(testInfo.project.name).email);
     const response = await page.request.get("/api/agents");
-    const mine = ((await response.json()) as { code: string; ownedByMe: boolean }[]).filter((agent) => agent.ownedByMe);
+    const mine = (
+      (await response.json()) as { code: string; ownedByMe: boolean }[]
+    ).filter((agent) => agent.ownedByMe);
     for (const agent of mine) {
       const deleted = await page.request.delete(`/api/agents/${agent.code}`);
-      expect(deleted.status(), `검사가 만든 에이전트 ${agent.code} 를 지우지 못했다`).toBe(204);
+      expect(
+        deleted.status(),
+        `검사가 만든 에이전트 ${agent.code} 를 지우지 못했다`,
+      ).toBe(204);
     }
   });
 
-  test("붐벼서 실패한 실행의 상세에 오류 코드 없이 안내 문구만 보인다", async ({ page, hermes }, testInfo) => {
+  test("붐벼서 실패한 실행의 상세에 오류 코드 없이 안내 문구만 보인다", async ({
+    page,
+    hermes,
+  }, testInfo) => {
     const agentCode = await createAgent(page);
     await hermes.busy();
     try {
-      const response = await page.request.post("/api/chat", { data: { text: "붐빔 상세 검사", agentCode } });
+      const response = await page.request.post("/api/chat", {
+        data: { text: "붐빔 상세 검사", agentCode },
+      });
       expect(response.status()).toBe(429);
     } finally {
       await hermes.clearBusy();
     }
-    const id = await lastExecutionId(page, memberOf(testInfo.project.name).email);
+    const id = await lastExecutionId(
+      page,
+      memberOf(testInfo.project.name).email,
+    );
 
     await page.goto(`/executions/${id}`);
     await expect(page.getByTestId("execution-event-row")).toHaveText(
@@ -605,39 +692,65 @@ test.describe("MEMBER 역할 사용자의 실행 상세", () => {
     const main = page.getByRole("main");
     await expect(main).not.toContainText("HERMES_BUSY");
     // 제목과 머리 요약에는 에이전트 이름, 상태, 고른 단계, 걸린 시간만 남는다.
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(AGENT_NAME);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      AGENT_NAME,
+    );
     await expect(main).not.toContainText(agentCode);
-    await expect(main.locator("dt")).toHaveText(["에이전트", "상태", "단계", "걸린 시간"]);
+    await expect(main.locator("dt")).toHaveText([
+      "에이전트",
+      "상태",
+      "단계",
+      "걸린 시간",
+    ]);
     // 걸린 시간은 밀리초로 보이지 않는다.
     await expect(main.locator("dl")).not.toContainText("ms");
   });
 
-  test("자기 실행의 상세에 도구 결과의 원본을 펼치는 자리가 없다", async ({ page }, testInfo) => {
+  test("자기 실행의 상세에 도구 결과의 원본을 펼치는 자리가 없다", async ({
+    page,
+  }, testInfo) => {
     const agentCode = await createAgent(page);
-    const sent = await page.request.post("/api/chat/stream", { data: { text: "원본 가림 검사", agentCode } });
+    const sent = await page.request.post("/api/chat/stream", {
+      data: { text: "원본 가림 검사", agentCode },
+    });
     expect(sent.ok(), `대화를 보내지 못했다: ${sent.status()}`).toBeTruthy();
     await sent.text();
-    const id = await lastExecutionId(page, memberOf(testInfo.project.name).email);
+    const id = await lastExecutionId(
+      page,
+      memberOf(testInfo.project.name).email,
+    );
 
     await page.goto(`/executions/${id}`);
     const tree = page.getByTestId("execution-tree");
-    await expect(tree.locator('[data-tool="fake-tool"]')).toContainText("도구를 썼어요");
+    await expect(tree.locator('[data-tool="fake-tool"]')).toContainText(
+      "도구를 썼어요",
+    );
     await expect(page.getByTestId("activity-raw")).toHaveCount(0);
   });
 
-  test("도구 결과의 원본이 응답에 와도 줄에도 원본 보기에도 그리지 않는다", async ({ page }) => {
-    await page.route("**/api/usage/executions/*/tree", (route) => route.fulfill({ json: terminalTreeFixture() }));
+  test("도구 결과의 원본이 응답에 와도 줄에도 원본 보기에도 그리지 않는다", async ({
+    page,
+  }) => {
+    await page.route("**/api/usage/executions/*/tree", (route) =>
+      route.fulfill({ json: terminalTreeFixture() }),
+    );
     await page.goto("/executions/980");
 
-    const terminal = page.getByTestId("execution-tree").locator('[data-tool="terminal"]');
+    const terminal = page
+      .getByTestId("execution-tree")
+      .locator('[data-tool="terminal"]');
     await expect(terminal).toContainText("작업을 했어요");
     await expect(page.getByTestId("activity-raw")).toHaveCount(0);
     await expect(page.getByText(RAW_RESULT)).toHaveCount(0);
     // 에이전트 코드와 모델은 응답에 있어도 그리지 않는다.
-    await expect(page.getByRole("main")).not.toContainText("terminal-agent-code");
+    await expect(page.getByRole("main")).not.toContainText(
+      "terminal-agent-code",
+    );
     await expect(page.getByRole("main")).not.toContainText("example-model");
     // 트리가 준 걸린 시간 2.5초는 초 단위로만 보인다.
     await expect(page.getByRole("main").locator("dl")).not.toContainText("ms");
-    await expect(page.getByRole("main").locator("dl dd").last()).toHaveText("2초");
+    await expect(page.getByRole("main").locator("dl dd").last()).toHaveText(
+      "2초",
+    );
   });
 });

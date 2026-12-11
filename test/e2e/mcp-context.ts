@@ -30,9 +30,19 @@ export function signedCallContext(
   toolCallId: string,
 ): FosCallContext {
   const key = createHash("sha256").update(token, "utf8").digest("hex");
-  const signed = ["v1", toolName, rootSessionId, sessionId, toolCallId].join("\n");
-  const sig = createHmac("sha256", Buffer.from(key, "utf8")).update(signed, "utf8").digest("hex");
-  return { v: 1, root_session_id: rootSessionId, session_id: sessionId, tool_call_id: toolCallId, sig };
+  const signed = ["v1", toolName, rootSessionId, sessionId, toolCallId].join(
+    "\n",
+  );
+  const sig = createHmac("sha256", Buffer.from(key, "utf8"))
+    .update(signed, "utf8")
+    .digest("hex");
+  return {
+    v: 1,
+    root_session_id: rootSessionId,
+    session_id: sessionId,
+    tool_call_id: toolCallId,
+    sig,
+  };
 }
 
 export type SubagentRegistration = {
@@ -53,8 +63,15 @@ export function signedSubagentRegistration(
   childSessionId: string,
 ): SubagentRegistration {
   const key = createHash("sha256").update(token, "utf8").digest("hex");
-  const signed = ["v1-subagent", parentRootSessionId, parentSessionId, childSessionId].join("\n");
-  const sig = createHmac("sha256", Buffer.from(key, "utf8")).update(signed, "utf8").digest("hex");
+  const signed = [
+    "v1-subagent",
+    parentRootSessionId,
+    parentSessionId,
+    childSessionId,
+  ].join("\n");
+  const sig = createHmac("sha256", Buffer.from(key, "utf8"))
+    .update(signed, "utf8")
+    .digest("hex");
   return {
     v: 1,
     parent_session_id: parentSessionId,
@@ -93,8 +110,17 @@ export function signedPolicyRequest(
 ): ConnectorPolicyRequest {
   const key = createHash("sha256").update(token, "utf8").digest("hex");
   const argsHash = createHash("sha256").update(argsJson, "utf8").digest("hex");
-  const signed = ["v1-connector-policy", hermesTool, rootSessionId, sessionId, toolCallId, argsHash].join("\n");
-  const sig = createHmac("sha256", Buffer.from(key, "utf8")).update(signed, "utf8").digest("hex");
+  const signed = [
+    "v1-connector-policy",
+    hermesTool,
+    rootSessionId,
+    sessionId,
+    toolCallId,
+    argsHash,
+  ].join("\n");
+  const sig = createHmac("sha256", Buffer.from(key, "utf8"))
+    .update(signed, "utf8")
+    .digest("hex");
   return {
     v: 1,
     root_session_id: rootSessionId,
@@ -122,9 +148,28 @@ export function signedGeneratedImage(
   prompt: string,
   image: Buffer,
 ): Record<string, unknown> {
-  const sha = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
+  const sha = (value: string | Buffer) =>
+    createHash("sha256").update(value).digest("hex");
   const key = sha(token);
-  const signed = ["v1-generated-image", rootSessionId, sessionId, toolCallId, sha(image), sha(title), sha(prompt)].join("\n");
-  const sig = createHmac("sha256", Buffer.from(key, "utf8")).update(signed, "utf8").digest("hex");
-  return { v: 1, root_session_id: rootSessionId, session_id: sessionId, tool_call_id: toolCallId, title, prompt, sig };
+  const signed = [
+    "v1-generated-image",
+    rootSessionId,
+    sessionId,
+    toolCallId,
+    sha(image),
+    sha(title),
+    sha(prompt),
+  ].join("\n");
+  const sig = createHmac("sha256", Buffer.from(key, "utf8"))
+    .update(signed, "utf8")
+    .digest("hex");
+  return {
+    v: 1,
+    root_session_id: rootSessionId,
+    session_id: sessionId,
+    tool_call_id: toolCallId,
+    title,
+    prompt,
+    sig,
+  };
 }

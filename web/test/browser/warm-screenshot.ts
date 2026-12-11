@@ -4,12 +4,19 @@ import { expect } from "./fixtures.ts";
 export async function setTheme(page: Page, theme: "light" | "dark") {
   await page.evaluate((dark) => {
     document.documentElement.classList.toggle("dark", dark);
-    for (const element of document.querySelectorAll("*")) (element as HTMLElement).style.transition = "none";
+    for (const element of document.querySelectorAll("*"))
+      (element as HTMLElement).style.transition = "none";
   }, theme === "dark");
 }
 
 /** 두 폭과 두 밝기에서 화면을 찍어 `warm-` 사진으로 남긴다(warm-companion 설계 "스크린샷 기준"). */
-export async function shoot(page: Page, testInfo: TestInfo, name: string, target?: Locator, widths = [360, 1280]) {
+export async function shoot(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  target?: Locator,
+  widths = [360, 1280],
+) {
   await page.mouse.move(0, 0);
   const original = page.viewportSize()!;
   for (const width of widths) {

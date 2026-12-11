@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
@@ -14,29 +20,62 @@ function check(added: string[], existing = ["V80__old.sql"], sql?: string) {
   try {
     const migrations = join(root, directory);
     mkdirSync(migrations, { recursive: true });
-    for (const file of existing) writeFileSync(join(migrations, file), "CREATE TABLE legacy (id INT);\n");
-    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
+    for (const file of existing)
+      writeFileSync(join(migrations, file), "CREATE TABLE legacy (id INT);\n");
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: root, stdio: "pipe" });
     git("init", "--quiet");
     git("add", ".");
-    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "base");
-    for (const file of added) writeFileSync(join(migrations, file), sql ?? "SELECT 1;\n");
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--quiet",
+      "-m",
+      "base",
+    );
+    for (const file of added)
+      writeFileSync(join(migrations, file), sql ?? "SELECT 1;\n");
     const args = sql === undefined ? ["HEAD"] : ["--check-comments", "HEAD"];
-    return spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8" });
+    return spawnSync(process.execPath, [script, ...args], {
+      cwd: root,
+      encoding: "utf8",
+    });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
 test("기존 숫자 버전과 이미 머지된 시각 버전은 그대로 허용한다", () => {
-  assert.equal(check([], ["V80__old.sql", "V82__merged.sql", "V20990101000000__merged.sql"]).status, 0);
+  assert.equal(
+    check(
+      [],
+      ["V80__old.sql", "V82__merged.sql", "V20990101000000__merged.sql"],
+    ).status,
+    0,
+  );
 });
 
 test("새 UTC 시각 버전과 뒤늦게 도착한 낮은 시각 버전을 허용한다", () => {
-  assert.equal(check(["V20261001000000__late.sql"], ["V80__old.sql", "V20261002000000__first.sql"]).status, 0);
+  assert.equal(
+    check(
+      ["V20261001000000__late.sql"],
+      ["V80__old.sql", "V20261002000000__first.sql"],
+    ).status,
+    0,
+  );
 });
 
 test("새 숫자 버전과 시각 형식 밖의 SQL 을 거절한다", () => {
-  for (const file of ["V83__new.sql", "V20261001__short.sql", "R__repeat.sql", "wrong.sql", "V20261001000000__.sql"]) {
+  for (const file of [
+    "V83__new.sql",
+    "V20261001__short.sql",
+    "R__repeat.sql",
+    "wrong.sql",
+    "V20261001000000__.sql",
+  ]) {
     const result = check([file]);
     assert.equal(result.status, 1, file);
     assert.match(result.stderr, /형식/);
@@ -44,7 +83,11 @@ test("새 숫자 버전과 시각 형식 밖의 SQL 을 거절한다", () => {
 });
 
 test("같은 시각 버전과 기존 버전의 Flyway 표기 중복을 거절한다", () => {
-  for (const files of [["V20261001000000__a.sql", "V20261001000000__b.sql"], ["V080__copy.sql"], ["V80_0__copy.sql"]]) {
+  for (const files of [
+    ["V20261001000000__a.sql", "V20261001000000__b.sql"],
+    ["V080__copy.sql"],
+    ["V80_0__copy.sql"],
+  ]) {
     const result = check(files);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /버전 중복/);
@@ -53,7 +96,10 @@ test("같은 시각 버전과 기존 버전의 Flyway 표기 중복을 거절한
 
 test("새 SQL 에서 컬럼별 COMMENT 를 확인하며 주석과 제약 조건을 구별한다", () => {
   const file = "V20261001000000__comments.sql";
-  const result = check([file], undefined, `
+  const result = check(
+    [file],
+    undefined,
+    `
     CREATE TABLE sample (
       id INT COMMENT '식별자',
       amount DECIMAL(8, 2) /* COMMENT '설명처럼 보이는 주석' */,
@@ -65,7 +111,8 @@ test("새 SQL 에서 컬럼별 COMMENT 를 확인하며 주석과 제약 조건�
       ADD COLUMN description VARCHAR(80) DEFAULT 'COMMENT ''가짜''; , )',
       ADD COLUMN enabled BOOLEAN COMMENT '켜졌는가',
       ADD INDEX ix_amount (amount) COMMENT '금액 색인';
-  `);
+  `,
+  );
   assert.equal(result.status, 1);
   assert.deepEqual(result.stderr.trim().split("\n"), [
     `COMMENT 누락: ${directory}/${file} (컬럼 sample.amount)`,
@@ -76,7 +123,10 @@ test("새 SQL 에서 컬럼별 COMMENT 를 확인하며 주석과 제약 조건�
 });
 
 test("새 SQL 에 설명이 있으면 main 에 이미 있는 SQL 의 옛 정의와 함께 통과한다", () => {
-  const result = check(["V20261001000000__comments.sql"], undefined, `
+  const result = check(
+    ["V20261001000000__comments.sql"],
+    undefined,
+    `
     CREATE TABLE IF NOT EXISTS sample (
       id INT COMMENT '식별자',
       PRIMARY KEY (id)
@@ -86,12 +136,19 @@ test("새 SQL 에 설명이 있으면 main 에 이미 있는 SQL 의 옛 정의�
       second_value VARCHAR(80) COMMENT '쉼표, 괄호), 인용부호 '' 포함'
     );
     ALTER TABLE sample ADD score DECIMAL(8, 2) COMMENT '점수';
-  `);
+  `,
+  );
   assert.equal(result.status, 0, result.stderr);
 });
 
 test("존재하지 않는 날짜와 범위 밖 시각을 거절한다", () => {
-  for (const stamp of ["20260230000000", "20261301000000", "20261001240000", "20261001006000", "20261001000060"]) {
+  for (const stamp of [
+    "20260230000000",
+    "20261301000000",
+    "20261001240000",
+    "20261001006000",
+    "20261001000060",
+  ]) {
     const result = check([`V${stamp}__invalid.sql`]);
     assert.equal(result.status, 1, stamp);
     assert.match(result.stderr, /올바른 UTC/);
@@ -99,16 +156,26 @@ test("존재하지 않는 날짜와 범위 밖 시각을 거절한다", () => {
 });
 
 test("지금보다 1일 넘게 미래인 시각을 거절한다", () => {
-  const stamp = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().replace(/\D/g, "").slice(0, 14);
+  const stamp = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .replace(/\D/g, "")
+    .slice(0, 14);
   const result = check([`V${stamp}__future.sql`]);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /1일 넘게 미래/);
 });
 
 test("1일 안의 시각은 허용하고 기준 ref 가 없으면 실패한다", () => {
-  const stamp = new Date(Date.now() + 23 * 60 * 60 * 1000).toISOString().replace(/\D/g, "").slice(0, 14);
+  const stamp = new Date(Date.now() + 23 * 60 * 60 * 1000)
+    .toISOString()
+    .replace(/\D/g, "")
+    .slice(0, 14);
   assert.equal(check([`V${stamp}__near.sql`]).status, 0);
-  const result = spawnSync(process.execPath, [script, "refs/heads/missing-numbering-test"], { encoding: "utf8" });
+  const result = spawnSync(
+    process.execPath,
+    [script, "refs/heads/missing-numbering-test"],
+    { encoding: "utf8" },
+  );
   assert.equal(result.status, 1);
 });
 
@@ -120,15 +187,30 @@ test("기존 불변 검사도 시각 버전의 체크섬 변경을 잡는다", (
     const file = "V20261001000000__locked.sql";
     const sql = "SELECT 1;\n";
     writeFileSync(join(root, directory, file), sql);
-    writeFileSync(join(root, "test/repo/migration-checksums.json"), JSON.stringify({
-      [file]: createHash("sha256").update(sql).digest("hex"),
-    }));
+    writeFileSync(
+      join(root, "test/repo/migration-checksums.json"),
+      JSON.stringify({
+        [file]: createHash("sha256").update(sql).digest("hex"),
+      }),
+    );
     const immutable = join(root, "test/repo/migration-immutable.test.ts");
-    writeFileSync(immutable, readFileSync(join(import.meta.dirname, "../../test/repo/migration-immutable.test.ts")));
+    writeFileSync(
+      immutable,
+      readFileSync(
+        join(
+          import.meta.dirname,
+          "../../test/repo/migration-immutable.test.ts",
+        ),
+      ),
+    );
     // 부모의 테스트 IPC 를 물려받지 않고 별도 검사 프로세스의 종료 코드를 읽는다.
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
-    const run = () => spawnSync(process.execPath, ["--test", immutable], { encoding: "utf8", env });
+    const run = () =>
+      spawnSync(process.execPath, ["--test", immutable], {
+        encoding: "utf8",
+        env,
+      });
     assert.equal(run().status, 0);
     writeFileSync(join(root, directory, file), `${sql}-- 바뀐 주석\n`);
     const result = run();

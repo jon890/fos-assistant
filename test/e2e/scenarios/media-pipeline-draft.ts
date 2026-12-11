@@ -13,7 +13,11 @@ import {
   type EmbeddedEvent,
 } from "../../support/media-pipeline-log.ts";
 import { expect, fail, step, type Context } from "../harness.ts";
-import { callTool, contextFor, type ToolResult } from "../delegation-support.ts";
+import {
+  callTool,
+  contextFor,
+  type ToolResult,
+} from "../delegation-support.ts";
 
 const WRITE = "content_draft_write";
 type DraftView = { draft: { draftId: string; revision: number } };
@@ -36,7 +40,9 @@ async function waitForEvent<T extends BackendPipelineEvent>(
   what: string,
 ): Promise<T> {
   for (let attempt = 0; attempt < 100; attempt++) {
-    const found = parseBackendPipelineEvents(await context.readBackendLog()).filter(match);
+    const found = parseBackendPipelineEvents(
+      await context.readBackendLog(),
+    ).filter(match);
     if (found.length > 1) fail(`${what} 사건이 중복됐다`);
     if (found.length === 1) return found[0]!;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -58,21 +64,27 @@ export async function checkPipelineEvidence(
 ): Promise<void> {
   step("Control Plane 단계 사건으로 실은 사진과 원고 참조를 집계한다");
   const assetKeys = new Map(
-    sent.map((fixture, position) => [String(sentIds[position]), fixture.assetKey]),
+    sent.map((fixture, position) => [
+      String(sentIds[position]),
+      fixture.assetKey,
+    ]),
   );
   const ours = (event: EmbeddedEvent) =>
-    [...event.assets.map((asset) => asset.assetId), ...event.missing].some((id) =>
-      assetKeys.has(id),
+    [...event.assets.map((asset) => asset.assetId), ...event.missing].some(
+      (id) => assetKeys.has(id),
     );
   const embedded = await waitForEvent(
     context,
-    (event): event is EmbeddedEvent => event.stage === "embedded" && ours(event),
+    (event): event is EmbeddedEvent =>
+      event.stage === "embedded" && ours(event),
     "실은 사진",
   );
   expect(
     embedded.count === 30 &&
       embedded.missing.length === 0 &&
-      embedded.assets.every((asset, position) => asset.assetId === String(sentIds[position])),
+      embedded.assets.every(
+        (asset, position) => asset.assetId === String(sentIds[position]),
+      ),
     "실은 사진 사건의 첨부 순서가 보낸 순서와 다르다",
   );
   expect(
@@ -90,7 +102,12 @@ export async function checkPipelineEvidence(
       WRITE,
       {
         requestId: randomUUID(),
-        draft: { title: "합성 사진 원고", category: "분류", tags: [], blocks: blocks(sentIds) },
+        draft: {
+          title: "합성 사진 원고",
+          category: "분류",
+          tags: [],
+          blocks: blocks(sentIds),
+        },
       },
       contextFor(token, WRITE, session),
     ),
@@ -105,12 +122,20 @@ export async function checkPipelineEvidence(
       {
         draftId: first.draftId,
         expectedRevision: 1,
-        draft: { title: "합성 사진 원고", category: "분류", tags: [], blocks: blocks(kept) },
+        draft: {
+          title: "합성 사진 원고",
+          category: "분류",
+          tags: [],
+          blocks: blocks(kept),
+        },
       },
       contextFor(token, WRITE, session),
     ),
   ).draft;
-  expect(second.revision === 2, "가운데 사진을 뺀 원고가 새 판을 만들지 못했다");
+  expect(
+    second.revision === 2,
+    "가운데 사진을 뺀 원고가 새 판을 만들지 못했다",
+  );
   const referenced = async (revision: number) =>
     waitForEvent(
       context,
@@ -125,23 +150,22 @@ export async function checkPipelineEvidence(
   expect(
     full.assets.every(
       (asset, index) =>
-        asset.assetId === String(sentIds[index]) && asset.position === index + 1,
+        asset.assetId === String(sentIds[index]) &&
+        asset.position === index + 1,
     ),
     "원고 참조 사건의 첨부·블록 자리가 원고와 다르다",
   );
   const judge = (runId: string, draftEvent: DraftReferencedEvent) => {
-    const uploaded = sent.map(
-      (fixture): PipelineEvidenceV1 => ({
-        schemaVersion: 1,
-        runId,
-        assetKey: fixture.assetKey,
-        stage: "uploaded",
-        status: "PASS",
-        scope: "FAKE_HERMES",
-        byteLength: fixture.byteLength,
-        sha256: fixture.bytesSha256!,
-      }),
-    );
+    const uploaded = sent.map((fixture): PipelineEvidenceV1 => ({
+      schemaVersion: 1,
+      runId,
+      assetKey: fixture.assetKey,
+      stage: "uploaded",
+      status: "PASS",
+      scope: "FAKE_HERMES",
+      byteLength: fixture.byteLength,
+      sha256: fixture.bytesSha256!,
+    }));
     return reducePipelineEvidence(fixtures, runId, [
       ...uploaded,
       ...backendEvidence(embedded, runId, assetKeys, "FAKE_HERMES"),
@@ -168,7 +192,9 @@ export async function checkPipelineEvidence(
     "전달과 참조 사건만으로 판독 성공을 만들었다",
   );
   const passed = (stage: string) =>
-    whole.events.filter((event) => event.stage === stage && event.status === "PASS").length;
+    whole.events.filter(
+      (event) => event.stage === stage && event.status === "PASS",
+    ).length;
   console.log(
     JSON.stringify({
       uploaded: passed("uploaded"),

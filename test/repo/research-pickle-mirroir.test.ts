@@ -6,7 +6,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { covered, mergeScreens, ocrLines, overlaps, liveGroupMembers, parseRunSteps, recordingFile, runWithin, screenLines } from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
+import {
+  covered,
+  mergeScreens,
+  ocrLines,
+  overlaps,
+  liveGroupMembers,
+  parseRunSteps,
+  recordingFile,
+  runWithin,
+  screenLines,
+} from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
 
 const RAW = [
   "Screen elements (tap coordinates in points):",
@@ -17,20 +27,47 @@ const RAW = [
 ].join("\n");
 
 test("describe_screen 응답에서 영역 안의 글자만 위에서 아래 순서로 꺼낸다", () => {
-  assert.deepEqual(screenLines(RAW, 160, 760), ["확인했어요", "어제 이야기한 일정 정리했어요"]);
+  assert.deepEqual(screenLines(RAW, 160, 760), [
+    "확인했어요",
+    "어제 이야기한 일정 정리했어요",
+  ]);
 });
 
 test("describe_screen 응답에 좌표가 하나도 없으면 형식이 바뀐 것이라 실패한다", () => {
-  assert.throws(() => screenLines("화면 글자\n다른 줄", 160, 760), /좌표를 읽지 못했다/);
+  assert.throws(
+    () => screenLines("화면 글자\n다른 줄", 160, 760),
+    /좌표를 읽지 못했다/,
+  );
 });
 
 test("위로 넘길 때 앞 화면 맨 위 줄이 새 화면에 있으면 겹친 것으로 본다. 띄어쓰기 차이는 무시한다", () => {
-  assert.equal(overlaps(["둘째 메시지입니다", "셋째 메시지입니다"], ["첫째 메시지입니다", "둘째메시지 입니다"], true), true);
-  assert.equal(overlaps(["둘째 메시지입니다", "셋째 메시지입니다"], ["영번째 메시지", "첫째 메시지입니다"], true), false);
+  assert.equal(
+    overlaps(
+      ["둘째 메시지입니다", "셋째 메시지입니다"],
+      ["첫째 메시지입니다", "둘째메시지 입니다"],
+      true,
+    ),
+    true,
+  );
+  assert.equal(
+    overlaps(
+      ["둘째 메시지입니다", "셋째 메시지입니다"],
+      ["영번째 메시지", "첫째 메시지입니다"],
+      true,
+    ),
+    false,
+  );
 });
 
 test("아래로 넘길 때는 앞 화면 맨 아래 줄을 본다. 4자 미만의 짧은 줄은 건너뛴다", () => {
-  assert.equal(overlaps(["첫째 메시지입니다", "네"], ["첫째 메시지입니다", "넷째 메시지입니다"], false), true);
+  assert.equal(
+    overlaps(
+      ["첫째 메시지입니다", "네"],
+      ["첫째 메시지입니다", "넷째 메시지입니다"],
+      false,
+    ),
+    true,
+  );
 });
 
 test("위로 넘기며 모은 화면은 예전 것부터 겹친 줄을 지워 잇고, 빠진 곳에는 표시를 넣는다", () => {
@@ -54,7 +91,14 @@ test("같은 응답이 되풀이돼도 연속으로 겹친 구간으로 이어 �
     ["질문", "확인했습니다", "새 질문", "확인했습니다", "다음 답변"],
     ["앞선 내용", "질문", "확인했습니다"],
   ];
-  assert.deepEqual(mergeScreens(screens, new Set(), true), ["앞선 내용", "질문", "확인했습니다", "새 질문", "확인했습니다", "다음 답변"]);
+  assert.deepEqual(mergeScreens(screens, new Set(), true), [
+    "앞선 내용",
+    "질문",
+    "확인했습니다",
+    "새 질문",
+    "확인했습니다",
+    "다음 답변",
+  ]);
 });
 
 test("새 화면 맨 위의 잘린 말풍선 한 줄은 건너뛰고 잇는다", () => {
@@ -62,28 +106,56 @@ test("새 화면 맨 위의 잘린 말풍선 한 줄은 건너뛰고 잇는다",
     ["잘린 줄", "둘째 메시지입니다", "셋째 메시지입니다"],
     ["첫째 메시지입니다", "둘째 메시지입니다"],
   ];
-  assert.deepEqual(mergeScreens(screens, new Set(), true), ["첫째 메시지입니다", "둘째 메시지입니다", "셋째 메시지입니다"]);
+  assert.deepEqual(mergeScreens(screens, new Set(), true), [
+    "첫째 메시지입니다",
+    "둘째 메시지입니다",
+    "셋째 메시지입니다",
+  ]);
 });
 
 test("mirroir-mcp 가 응답 없이 끝나면 도구가 오류와 종료 코드 1 로 끝난다", () => {
   const bin = mkdtempSync(join(tmpdir(), "fake-npx-"));
   writeFileSync(join(bin, "npx"), "#!/bin/sh\nsleep 0.2\nexit 1\n");
   chmodSync(join(bin, "npx"), 0o755);
-  const script = fileURLToPath(new URL("../../.claude/skills/research-pickle/scripts/mirroir.ts", import.meta.url));
-  const result = spawnSync(process.execPath, [script, "call", "status", "{}"], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const script = fileURLToPath(
+    new URL(
+      "../../.claude/skills/research-pickle/scripts/mirroir.ts",
+      import.meta.url,
+    ),
+  );
+  const result = spawnSync(process.execPath, [script, "call", "status", "{}"], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /응답 없이 끝났다/);
 });
 
 test("text 와 record 는 넘기는 방법(--swipe 또는 --scroll)을 하나만 받는다. 없거나 둘 다 주면 미러링을 건드리기 전에 사용법 오류로 끝난다", () => {
-  const script = fileURLToPath(new URL("../../.claude/skills/research-pickle/scripts/mirroir.ts", import.meta.url));
+  const script = fileURLToPath(
+    new URL(
+      "../../.claude/skills/research-pickle/scripts/mirroir.ts",
+      import.meta.url,
+    ),
+  );
   for (const args of [
     ["text", "5", "--area", "195,750"],
-    ["text", "5", "--area", "195,750", "--swipe", "205,235,560", "--scroll", "205,400,300"],
+    [
+      "text",
+      "5",
+      "--area",
+      "195,750",
+      "--swipe",
+      "205,235,560",
+      "--scroll",
+      "205,400,300",
+    ],
     ["record", "5"],
     ["record", "5", "--swipe", "205,235,560", "--scroll", "205,400,300"],
   ]) {
-    const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    const result = spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8",
+    });
     assert.equal(result.status, 2, args.join(" "));
     assert.match(result.stderr, /하나만 준다/);
   }
@@ -91,7 +163,10 @@ test("text 와 record 는 넘기는 방법(--swipe 또는 --scroll)을 하나만
 
 test("덮는 창은 화면 요소의 글자가 정확히 같을 때만 떠 있는 것으로 본다. 대화 안에 그 낱말이 섞여 있으면 아니다", () => {
   const sheet = [...RAW.split("\n"), '- "공유하기" at (69, 767)'].join("\n");
-  const chat = [...RAW.split("\n"), '- "사진을 공유하기 전에 확인할게요" at (180, 500)'].join("\n");
+  const chat = [
+    ...RAW.split("\n"),
+    '- "사진을 공유하기 전에 확인할게요" at (180, 500)',
+  ].join("\n");
   assert.equal(covered(sheet, "공유하기"), true);
   assert.equal(covered(chat, "공유하기"), false);
   assert.equal(covered(RAW, "공유하기"), false);
@@ -99,22 +174,59 @@ test("덮는 창은 화면 요소의 글자가 정확히 같을 때만 떠 있�
 
 test("recognize-text 의 정규화 좌표(원점 왼쪽 아래)를 위에서 아래 순서로 바꾸고, 영역 밖의 머리 막대와 입력 막대 글자는 뺀다", () => {
   const rows = [
-    { text: "아래 메시지", boundingBox: [[0.1, 0.3], [0.5, 0.02]] },
-    { text: "피클", boundingBox: [[0.4, 0.85], [0.1, 0.02]] },
-    { text: "위 메시지", boundingBox: [[0.1, 0.6], [0.5, 0.02]] },
-    { text: "메시지 보내기", boundingBox: [[0.1, 0.13], [0.4, 0.02]] },
+    {
+      text: "아래 메시지",
+      boundingBox: [
+        [0.1, 0.3],
+        [0.5, 0.02],
+      ],
+    },
+    {
+      text: "피클",
+      boundingBox: [
+        [0.4, 0.85],
+        [0.1, 0.02],
+      ],
+    },
+    {
+      text: "위 메시지",
+      boundingBox: [
+        [0.1, 0.6],
+        [0.5, 0.02],
+      ],
+    },
+    {
+      text: "메시지 보내기",
+      boundingBox: [
+        [0.1, 0.13],
+        [0.4, 0.02],
+      ],
+    },
   ];
-  assert.deepEqual(ocrLines(rows), ["피클", "위 메시지", "아래 메시지", "메시지 보내기"]);
-  assert.deepEqual(ocrLines(rows, { top: 195, bottom: 750, height: 898 }), ["위 메시지", "아래 메시지"]);
+  assert.deepEqual(ocrLines(rows), [
+    "피클",
+    "위 메시지",
+    "아래 메시지",
+    "메시지 보내기",
+  ]);
+  assert.deepEqual(ocrLines(rows, { top: 195, bottom: 750, height: 898 }), [
+    "위 메시지",
+    "아래 메시지",
+  ]);
 });
 
 test("record --run 의 글을 ; 와 줄바꿈으로 나눠 mirror.ts 동작과 wait 로 바꾸고, 빈 동작은 건너뛴다", () => {
-  assert.deepEqual(parseRunSteps("tap 140 838; wait 1500;\n key 53 cmd ;; trackpad 205 400 -450"), [
-    { kind: "mirror", args: ["tap", "140", "838"] },
-    { kind: "wait", ms: 1500 },
-    { kind: "mirror", args: ["key", "53", "cmd"] },
-    { kind: "mirror", args: ["trackpad", "205", "400", "-450"] },
-  ]);
+  assert.deepEqual(
+    parseRunSteps(
+      "tap 140 838; wait 1500;\n key 53 cmd ;; trackpad 205 400 -450",
+    ),
+    [
+      { kind: "mirror", args: ["tap", "140", "838"] },
+      { kind: "wait", ms: 1500 },
+      { kind: "mirror", args: ["key", "53", "cmd"] },
+      { kind: "mirror", args: ["trackpad", "205", "400", "-450"] },
+    ],
+  );
 });
 
 test("record --run 은 녹화를 켜기 전에 받지 않는 명령, 숫자가 아닌 인자, 빈 동작을 사용법 오류로 막는다", () => {
@@ -127,20 +239,36 @@ test("record --run 은 녹화를 켜기 전에 받지 않는 명령, 숫자가 �
 });
 
 test("stop_recording 응답에서 녹화 파일 경로를 꺼내고, 경로가 없으면 없다고 돌려준다", () => {
-  assert.equal(recordingFile("Recording saved to: /tmp/mirroir rec/2026-12-10.mov"), "/tmp/mirroir rec/2026-12-10.mov");
-  assert.equal(recordingFile("Recording stopped but no file was produced"), undefined);
+  assert.equal(
+    recordingFile("Recording saved to: /tmp/mirroir rec/2026-12-10.mov"),
+    "/tmp/mirroir rec/2026-12-10.mov",
+  );
+  assert.equal(
+    recordingFile("Recording stopped but no file was produced"),
+    undefined,
+  );
 });
 
 test("record --run 을 넘기기 횟수나 --scroll, --wait 와 함께 주거나 동작이 틀리면 미러링을 건드리기 전에 사용법 오류로 끝난다", () => {
-  const script = fileURLToPath(new URL("../../.claude/skills/research-pickle/scripts/mirroir.ts", import.meta.url));
+  const script = fileURLToPath(
+    new URL(
+      "../../.claude/skills/research-pickle/scripts/mirroir.ts",
+      import.meta.url,
+    ),
+  );
   for (const [args, message] of [
     [["record", "5", "--run", "tap 1 2"], /함께 주지 않는다/],
-    [["record", "--run", "tap 1 2", "--scroll", "205,400,300"], /함께 주지 않는다/],
+    [
+      ["record", "--run", "tap 1 2", "--scroll", "205,400,300"],
+      /함께 주지 않는다/,
+    ],
     [["record", "--run", "tap 1 2", "--wait", "10"], /함께 주지 않는다/],
     [["record", "--run", "see a"], /만 받는다/],
     [["record", "--run", "tap 1 2", "--timeout", "0"], /0 보다 크다/],
   ] as const) {
-    const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    const result = spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8",
+    });
     assert.equal(result.status, 2, args.join(" "));
     assert.match(result.stderr, message);
   }
@@ -164,13 +292,32 @@ rl.on("line", (line) => {
 `,
   );
   chmodSync(join(bin, "npx"), 0o755);
-  const script = fileURLToPath(new URL("../../.claude/skills/research-pickle/scripts/mirroir.ts", import.meta.url));
-  const result = spawnSync(process.execPath, [script, "record", "--run", "wait 100; wait 5000; tap 1 2", "--timeout", "1"], {
-    encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
-  });
+  const script = fileURLToPath(
+    new URL(
+      "../../.claude/skills/research-pickle/scripts/mirroir.ts",
+      import.meta.url,
+    ),
+  );
+  const result = spawnSync(
+    process.execPath,
+    [
+      script,
+      "record",
+      "--run",
+      "wait 100; wait 5000; tap 1 2",
+      "--timeout",
+      "1",
+    ],
+    {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    },
+  );
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /1초 제한 안에 동작이 끝나지 않아 wait 5000 부터 멈췄다/);
+  assert.match(
+    result.stderr,
+    /1초 제한 안에 동작이 끝나지 않아 wait 5000 부터 멈췄다/,
+  );
   assert.match(result.stderr, /녹화 파일을 남긴다: .*recording\.mov/);
   assert.equal(existsSync(mov), true);
 });
@@ -181,18 +328,38 @@ test("record --run 의 동작이 시간 제한을 넘기면 동작이 띄운 하
   const marker = join(dir, "late-input");
   const grandchild = `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x"), 1000)`;
   const parent = `require("node:child_process").spawnSync(process.execPath, ["-e", ${JSON.stringify(grandchild)}])`;
-  await assert.rejects(runWithin(process.execPath, ["-e", parent], 300, "가짜 입력"), /제한 시간 안에 끝나지 않아 껐다/);
+  await assert.rejects(
+    runWithin(process.execPath, ["-e", parent], 300, "가짜 입력"),
+    /제한 시간 안에 끝나지 않아 껐다/,
+  );
   await new Promise((resolve) => setTimeout(resolve, 1500));
   assert.equal(existsSync(marker), false);
 });
 
 test("시간 안에 끝난 동작은 성공하고, 실패한 동작은 오류 글을 붙여 실패한다", async () => {
   await runWithin(process.execPath, ["-e", ""], 5000, "빈 동작");
-  await assert.rejects(runWithin(process.execPath, ["-e", "console.error('입력 거절'); process.exit(3)"], 5000, "거절 동작"), /거절 동작 실패: 입력 거절/);
+  await assert.rejects(
+    runWithin(
+      process.execPath,
+      ["-e", "console.error('입력 거절'); process.exit(3)"],
+      5000,
+      "거절 동작",
+    ),
+    /거절 동작 실패: 입력 거절/,
+  );
 });
 
 test("프로세스 그룹에 남은 것을 볼 때 좀비(끝났지만 회수되지 않은 프로세스)와 다른 그룹은 빼고 도는 프로세스만 센다", () => {
-  const ps = ["  101   100 S", "  102   100 Z", "  100   100 Zs", "  200   200 R", ""].join("\n");
+  const ps = [
+    "  101   100 S",
+    "  102   100 Z",
+    "  100   100 Zs",
+    "  200   200 R",
+    "",
+  ].join("\n");
   assert.deepEqual(liveGroupMembers(ps, 100), [101]);
-  assert.deepEqual(liveGroupMembers(["  102   100 Z", "  100   100 Z+"].join("\n"), 100), []);
+  assert.deepEqual(
+    liveGroupMembers(["  102   100 Z", "  100   100 Z+"].join("\n"), 100),
+    [],
+  );
 });

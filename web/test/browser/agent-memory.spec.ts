@@ -5,7 +5,9 @@ import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /** 아무도 대화하지 않는 에이전트다. 받는 영역을 바꿔도 다른 검사의 실행에 닿지 않는다. */
 const AGENT_CODE = PERSONA_EMPTY_AGENT_CODE;
-const API_PATH = new RegExp(`^/api/admin/agents/${AGENT_CODE}/memory-collections$`);
+const API_PATH = new RegExp(
+  `^/api/admin/agents/${AGENT_CODE}/memory-collections$`,
+);
 
 function section(page: Page) {
   return page.getByTestId("agent-memory-section");
@@ -25,7 +27,10 @@ async function reset(page: Page): Promise<void> {
     `/api/admin/agents/${AGENT_CODE}/memory-collections`,
     { data: { collections: [{ collection: "core" }] } },
   );
-  expect(response.ok(), `받는 영역을 되돌리지 못했다: ${response.status()}`).toBeTruthy();
+  expect(
+    response.ok(),
+    `받는 영역을 되돌리지 못했다: ${response.status()}`,
+  ).toBeTruthy();
 }
 
 async function openAgent(page: Page): Promise<void> {
@@ -53,7 +58,9 @@ test("관리자가 빠진 영역을 보고 붙이면 다시 열어도 남고 최
     const save = section(page).getByRole("button", { name: "기억 영역 저장" });
     await expect(save).toBeDisabled();
 
-    await row.getByRole("checkbox", { name: "커리어 받음", exact: true }).check();
+    await row
+      .getByRole("checkbox", { name: "커리어 받음", exact: true })
+      .check();
     await expect(row.getByText(/받지 않아요/)).toHaveCount(0);
     await expect(save).toBeEnabled();
 
@@ -62,11 +69,19 @@ test("관리자가 빠진 영역을 보고 붙이면 다시 열어도 남고 최
     await expect(save).toBeDisabled();
 
     await openAgent(page);
-    await expect(careerRow(page).getByRole("checkbox", { name: "커리어 받음", exact: true })).toBeChecked();
+    await expect(
+      careerRow(page).getByRole("checkbox", {
+        name: "커리어 받음",
+        exact: true,
+      }),
+    ).toBeChecked();
     await expect(careerRow(page).getByText(/받지 않아요/)).toHaveCount(0);
     // 반복 실행에서 같은 기록이 쌓이므로 최근 변경 목록의 첫 줄만 본다.
     await expect(
-      section(page).getByRole("list", { name: "최근 변경" }).getByRole("listitem").first(),
+      section(page)
+        .getByRole("list", { name: "최근 변경" })
+        .getByRole("listitem")
+        .first(),
     ).toContainText("커리어 붙임");
   } finally {
     await reset(page);
@@ -76,7 +91,10 @@ test("관리자가 빠진 영역을 보고 붙이면 다시 열어도 남고 최
 
 test("개인 지식은 관리자가 끌 수 없다", async ({ page }) => {
   await openAgent(page);
-  const knowledge = section(page).getByRole("checkbox", { name: "개인 지식 받음", exact: true });
+  const knowledge = section(page).getByRole("checkbox", {
+    name: "개인 지식 받음",
+    exact: true,
+  });
   await expect(knowledge).toBeChecked();
   await expect(knowledge).toBeDisabled();
 });
@@ -84,28 +102,38 @@ test("개인 지식은 관리자가 끌 수 없다", async ({ page }) => {
 test("저장이 실패하면 고른 값이 남고 오류를 보인다", async ({ page }) => {
   await reset(page);
   try {
-    await page.route(`**/api/admin/agents/${AGENT_CODE}/memory-collections`, async (route) => {
-      if (route.request().method() !== "PUT") return route.fallback();
-      return route.fulfill({
-        status: 409,
-        contentType: "application/json",
-        body: JSON.stringify({ code: "AGENT_BUSY", message: "busy" }),
-      });
-    });
+    await page.route(
+      `**/api/admin/agents/${AGENT_CODE}/memory-collections`,
+      async (route) => {
+        if (route.request().method() !== "PUT") return route.fallback();
+        return route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "AGENT_BUSY", message: "busy" }),
+        });
+      },
+    );
     await openAgent(page);
 
     const row = careerRow(page);
-    await row.getByRole("checkbox", { name: "커리어 받음", exact: true }).check();
+    await row
+      .getByRole("checkbox", { name: "커리어 받음", exact: true })
+      .check();
     const failed = page.waitForResponse(
       (response) =>
-        response.request().method() === "PUT" && API_PATH.test(new URL(response.url()).pathname),
+        response.request().method() === "PUT" &&
+        API_PATH.test(new URL(response.url()).pathname),
     );
     await section(page).getByRole("button", { name: "기억 영역 저장" }).click();
     expect((await failed).status()).toBe(409);
 
     await expect(section(page).getByRole("alert")).toBeVisible();
-    await expect(row.getByRole("checkbox", { name: "커리어 받음", exact: true })).toBeChecked();
-    await expect(section(page).getByRole("button", { name: "기억 영역 저장" })).toBeEnabled();
+    await expect(
+      row.getByRole("checkbox", { name: "커리어 받음", exact: true }),
+    ).toBeChecked();
+    await expect(
+      section(page).getByRole("button", { name: "기억 영역 저장" }),
+    ).toBeEnabled();
   } finally {
     await page.unroute(`**/api/admin/agents/${AGENT_CODE}/memory-collections`);
     await reset(page);

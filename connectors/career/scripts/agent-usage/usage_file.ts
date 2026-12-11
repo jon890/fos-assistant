@@ -41,7 +41,10 @@ const snapshotSchema = z.object({
   previous: z.object(recordedValuesShape).optional(),
 });
 
-const usageFileSchema = z.object({ schemaVersion: z.literal(1), snapshots: z.array(snapshotSchema) });
+const usageFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  snapshots: z.array(snapshotSchema),
+});
 
 export type UsageSnapshot = z.infer<typeof snapshotSchema>;
 
@@ -53,7 +56,10 @@ const FILLABLE_FIELDS = ["agentHours", "wallHours"] as const;
 export type FillableField = (typeof FILLABLE_FIELDS)[number];
 
 /** 날짜별 기록에서 낸 한 달 값. 추정한 달이면 `estimated` 와 기록이 남은 날 수를 함께 갖는다. */
-export type DailyMonthTotal = MonthlyMeasurement & { estimated: boolean; coveredDays: number };
+export type DailyMonthTotal = MonthlyMeasurement & {
+  estimated: boolean;
+  coveredDays: number;
+};
 
 /** 수집기가 쓰는 만큼의 기록 저장소. 테스트는 대역을 넣는다. */
 export type UsageSnapshotStore = {
@@ -69,19 +75,31 @@ export type UsageSnapshotStore = {
    * 이미 있는 달에서 기록에 없던 칸만 다시 잰 값으로 채운다. 토큰과 비용처럼 이미 있는 값은 바꾸지 않는다.
    * 다시 잰 토큰이 기록보다 작으면 채운 값이 일부 세션 기록 기준이라고 note 에 남긴다.
    */
-  fillMissing(measurement: MonthlyMeasurement, options: { note: string }): Promise<{ filled: FillableField[] }>;
+  fillMissing(
+    measurement: MonthlyMeasurement,
+    options: { note: string },
+  ): Promise<{ filled: FillableField[] }>;
   /**
    * 날짜별 기록에서 낸 달 값을 쓴다. 기록이 없으면 만든다.
    * 추정이 아닌 기록은 Claude 와 Codex 토큰이 둘 다 기록 이상일 때만 바꾼다. 바뀌기 전 값은 `previous` 에 남긴다.
    * 하나라도 작으면 바꾸지 않는다(`kept`). 다른 기기 합계를 더한 기록이나 지워지기 전에 잰 기록을 지키려는 것이다.
    */
-  putFromDays(total: DailyMonthTotal, measuredOn: string, note?: string): Promise<{ created: boolean; replaced: boolean; kept: boolean }>;
+  putFromDays(
+    total: DailyMonthTotal,
+    measuredOn: string,
+    note?: string,
+  ): Promise<{ created: boolean; replaced: boolean; kept: boolean }>;
 };
 
-export function resolveUsageFilePath(environment: Record<string, string | undefined>, home: string): string {
+export function resolveUsageFilePath(
+  environment: Record<string, string | undefined>,
+  home: string,
+): string {
   const configured = environment[USAGE_FILE_ENV]?.trim();
-  if (!configured) return join(home, ".fos-career", "agent-usage", "snapshots.json");
-  if (!isAbsolute(configured)) throw new Error(`${USAGE_FILE_ENV} 는 절대 경로여야 한다.`);
+  if (!configured)
+    return join(home, ".fos-career", "agent-usage", "snapshots.json");
+  if (!isAbsolute(configured))
+    throw new Error(`${USAGE_FILE_ENV} 는 절대 경로여야 한다.`);
   return configured;
 }
 
@@ -90,22 +108,34 @@ export function readUsageFile(filePath: string): UsageSnapshot[] {
   const json = readJsonFile(filePath);
   if (json === undefined) return [];
   const parsed = usageFileSchema.safeParse(json);
-  if (!parsed.success) throw new Error(`사용량 파일이 계약과 다르다: ${filePath}`);
-  if (new Set(parsed.data.snapshots.map((snapshot) => snapshot.month)).size !== parsed.data.snapshots.length) {
+  if (!parsed.success)
+    throw new Error(`사용량 파일이 계약과 다르다: ${filePath}`);
+  if (
+    new Set(parsed.data.snapshots.map((snapshot) => snapshot.month)).size !==
+    parsed.data.snapshots.length
+  ) {
     throw new Error(`사용량 파일에 같은 달이 두 번 있다: ${filePath}`);
   }
   return parsed.data.snapshots;
 }
 
 function writeUsageFile(filePath: string, snapshots: UsageSnapshot[]): void {
-  const sorted = [...snapshots].sort((left, right) => left.month.localeCompare(right.month));
-  writeJsonFileAtomically(filePath, { schemaVersion: 1, snapshots: sorted }, ".snapshots");
+  const sorted = [...snapshots].sort((left, right) =>
+    left.month.localeCompare(right.month),
+  );
+  writeJsonFileAtomically(
+    filePath,
+    { schemaVersion: 1, snapshots: sorted },
+    ".snapshots",
+  );
 }
 
 const formatTokens = (value: number) => value.toLocaleString("en-US");
 
 /** 바꾸기 전 값. 그 앞의 `previous` 는 넣지 않아 한 단계만 남는다. */
-function previousOf(snapshot: UsageSnapshot): z.infer<typeof snapshotSchema>["previous"] {
+function previousOf(
+  snapshot: UsageSnapshot,
+): z.infer<typeof snapshotSchema>["previous"] {
   const { month: _month, previous: _previous, ...values } = snapshot;
   return values;
 }
@@ -121,11 +151,17 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
     },
     async putMeasured(measurement, measuredOn, options = {}) {
       const snapshots = readUsageFile(filePath);
-      const existing = snapshots.findIndex((snapshot) => snapshot.month === measurement.month);
+      const existing = snapshots.findIndex(
+        (snapshot) => snapshot.month === measurement.month,
+      );
       const note = options.replaceNote?.trim();
       if (existing >= 0 && !note) return { created: false, replaced: false };
       const before = existing >= 0 ? snapshots[existing]! : undefined;
-      if (before && (measurement.claudeTokens < before.claudeTokens || measurement.codexTokens < before.codexTokens)) {
+      if (
+        before &&
+        (measurement.claudeTokens < before.claudeTokens ||
+          measurement.codexTokens < before.codexTokens)
+      ) {
         throw new UsageShrinkError(
           `다시 잰 토큰이 기록보다 작아 바꾸지 않았다. ` +
             `Claude 기록 ${formatTokens(before.claudeTokens)}, 다시 잰 값 ${formatTokens(measurement.claudeTokens)}. ` +
@@ -147,17 +183,31 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
     },
     async fillMissing(measurement, options) {
       const snapshots = readUsageFile(filePath);
-      const existing = snapshots.findIndex((snapshot) => snapshot.month === measurement.month);
-      if (existing < 0) throw new Error(`${measurement.month} 은 기록이 없어 채울 칸이 없다. 기록이 없는 달은 --fill-missing 없이 수집한다.`);
+      const existing = snapshots.findIndex(
+        (snapshot) => snapshot.month === measurement.month,
+      );
+      if (existing < 0)
+        throw new Error(
+          `${measurement.month} 은 기록이 없어 채울 칸이 없다. 기록이 없는 달은 --fill-missing 없이 수집한다.`,
+        );
       const before = snapshots[existing]!;
-      const filled = FILLABLE_FIELDS.filter((field) => before[field] === undefined);
+      const filled = FILLABLE_FIELDS.filter(
+        (field) => before[field] === undefined,
+      );
       if (filled.length === 0) return { filled };
-      const partial = measurement.claudeTokens < before.claudeTokens || measurement.codexTokens < before.codexTokens;
+      const partial =
+        measurement.claudeTokens < before.claudeTokens ||
+        measurement.codexTokens < before.codexTokens;
       const added =
-        `${options.note.trim()} (채운 칸: ${filled.join(", ")}` + (partial ? ". 다시 잰 토큰이 기록보다 작아 일부 세션 기록 기준이다)" : ")");
+        `${options.note.trim()} (채운 칸: ${filled.join(", ")}` +
+        (partial
+          ? ". 다시 잰 토큰이 기록보다 작아 일부 세션 기록 기준이다)"
+          : ")");
       snapshots[existing] = snapshotSchema.parse({
         ...before,
-        ...Object.fromEntries(filled.map((field) => [field, measurement[field]])),
+        ...Object.fromEntries(
+          filled.map((field) => [field, measurement[field]]),
+        ),
         note: joinNote(before.note, added),
         previous: previousOf(before),
       });
@@ -166,9 +216,16 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
     },
     async putFromDays(total, measuredOn, note) {
       const snapshots = readUsageFile(filePath);
-      const existing = snapshots.findIndex((snapshot) => snapshot.month === total.month);
+      const existing = snapshots.findIndex(
+        (snapshot) => snapshot.month === total.month,
+      );
       const before = existing >= 0 ? snapshots[existing]! : undefined;
-      if (before && !before.estimated && (total.claudeTokens < before.claudeTokens || total.codexTokens < before.codexTokens)) {
+      if (
+        before &&
+        !before.estimated &&
+        (total.claudeTokens < before.claudeTokens ||
+          total.codexTokens < before.codexTokens)
+      ) {
         return { created: false, replaced: false, kept: true };
       }
       const snapshot: UsageSnapshot = snapshotSchema.parse({
@@ -180,7 +237,8 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
         ...(note ? { note } : {}),
         ...(before ? { previous: previousOf(before) } : {}),
       });
-      if (before && sameMonthValues(before, snapshot)) return { created: false, replaced: false, kept: false };
+      if (before && sameMonthValues(before, snapshot))
+        return { created: false, replaced: false, kept: false };
       if (existing >= 0) snapshots[existing] = snapshot;
       else snapshots.push(snapshot);
       writeUsageFile(filePath, snapshots);
@@ -191,12 +249,44 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
 
 /** 측정값에서 기록 칸만 고른다. 날짜별 합계의 추정 칸 같은 다른 칸이 섞이지 않게 한다. */
 function monthlyValues(measurement: MonthlyMeasurement): MonthlyMeasurement {
-  const { month, claudeTokens, codexTokens, claudeCostUsd, codexCostUsd, sessions, unpricedTokens, agentHours, wallHours } = measurement;
-  return { month, claudeTokens, codexTokens, claudeCostUsd, codexCostUsd, sessions, unpricedTokens, agentHours, wallHours };
+  const {
+    month,
+    claudeTokens,
+    codexTokens,
+    claudeCostUsd,
+    codexCostUsd,
+    sessions,
+    unpricedTokens,
+    agentHours,
+    wallHours,
+  } = measurement;
+  return {
+    month,
+    claudeTokens,
+    codexTokens,
+    claudeCostUsd,
+    codexCostUsd,
+    sessions,
+    unpricedTokens,
+    agentHours,
+    wallHours,
+  };
 }
 
 /** 날짜별 기록으로 다시 낸 값이 기록과 같은지. 같으면 날마다 돌아도 기록과 previous 를 바꾸지 않는다. */
 function sameMonthValues(before: UsageSnapshot, after: UsageSnapshot): boolean {
-  const keys = ["claudeTokens", "codexTokens", "claudeCostUsd", "codexCostUsd", "sessions", "unpricedTokens", "agentHours", "wallHours", "source", "estimated", "coveredDays"] as const;
+  const keys = [
+    "claudeTokens",
+    "codexTokens",
+    "claudeCostUsd",
+    "codexCostUsd",
+    "sessions",
+    "unpricedTokens",
+    "agentHours",
+    "wallHours",
+    "source",
+    "estimated",
+    "coveredDays",
+  ] as const;
   return keys.every((key) => before[key] === after[key]);
 }

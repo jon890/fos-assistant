@@ -22,8 +22,12 @@ export const POSITION_SETTINGS_HELP = `  position_run.ts configure-policy --inpu
 
 export class PositionSettingsUsageError extends Error {}
 
-export function isPositionSettingsCommand(command: string | undefined): boolean {
-  return (POSITION_SETTINGS_COMMANDS as readonly string[]).includes(command ?? "");
+export function isPositionSettingsCommand(
+  command: string | undefined,
+): boolean {
+  return (POSITION_SETTINGS_COMMANDS as readonly string[]).includes(
+    command ?? "",
+  );
 }
 
 function inputPath(args: string[]): string {
@@ -67,11 +71,18 @@ export async function runPositionSettingsCommand(
     if (Array.isArray(input)) {
       const store = createStore();
       for (const entry of input) {
-        const { updatedAt: _updatedAt, ...rest } = entry as Record<string, unknown>;
+        const { updatedAt: _updatedAt, ...rest } = entry as Record<
+          string,
+          unknown
+        >;
         // SQLite 는 대소문자를 구분해 비교한다. 수집기가 공고에서 만드는 키와 같은 정규화를 거쳐야 선호가 적용된다.
         const key = companyKey(String(rest.companyKey ?? ""));
         const body = { ...rest, companyKey: key };
-        await store.updateCompanyPreference(key, body, settingsKey("company-preference"));
+        await store.updateCompanyPreference(
+          key,
+          body,
+          settingsKey("company-preference"),
+        );
       }
       writeLine(`회사 선호 저장: ${input.length}곳`);
       return 0;
@@ -89,8 +100,13 @@ export async function runPositionSettingsCommand(
   if (action === "put") {
     const input = readJson(inputPath(actionArgs));
     // 배열이면 `exclusions get` 이 내는 목록 꼴로 본다(옛 Backend 의 조회 응답도 같다).
-    const body = Array.isArray(input) ? { schemaVersion: 2, exclusions: input } : input;
-    const saved = await createStore().replaceExclusions(body, settingsKey("exclusions"));
+    const body = Array.isArray(input)
+      ? { schemaVersion: 2, exclusions: input }
+      : input;
+    const saved = await createStore().replaceExclusions(
+      body,
+      settingsKey("exclusions"),
+    );
     writeLine(`제외 규칙 저장: ${saved.length}건(만료되지 않은 규칙)`);
     return 0;
   }

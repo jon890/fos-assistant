@@ -1,6 +1,13 @@
 // 코드 규칙: rule-47. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 /** 실행할 profile 은 요청자가 고른 에이전트에서만 나온다는 것을 본다. */
-import { call, expect, expectStatus, step, usePrimary, type Scenario } from "../harness.ts";
+import {
+  call,
+  expect,
+  expectStatus,
+  step,
+  usePrimary,
+  type Scenario,
+} from "../harness.ts";
 
 /** 사용량 시나리오가 기대하는 provider 와 모델이다. 에이전트는 모델을 갖지 않아 가짜 Hermes 의 기본 런타임 값과 같게 둔다. */
 export const DAD_BINDING = {

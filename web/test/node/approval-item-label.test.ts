@@ -12,7 +12,10 @@ type Case = { name: string; args: string | null; label: string | null };
 const cases = (
   JSON.parse(
     readFileSync(
-      new URL("../../../test/fixtures/approval-item-label.json", import.meta.url),
+      new URL(
+        "../../../test/fixtures/approval-item-label.json",
+        import.meta.url,
+      ),
       "utf8",
     ),
   ) as { cases: Case[] }

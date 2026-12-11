@@ -4,14 +4,25 @@
 // 사용법: node scripts/checks/check-connectors.ts
 // 종료 코드: 0 통과, 1 커넥터 검사 실패, 2 Bun 버전이 다르다. 그 밖에는 실패한 명령의 종료 코드다.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 // 빌드와 검사에 쓰는 Bun 은 저장소 root .tool-versions 의 bun 이 정한다. CI 의 setup-bun 도 같은 파일을 읽는다.
-const EXPECTED_BUN = readFileSync(join(ROOT, ".tool-versions"), "utf8").match(/^bun\s+(\S+)/m)?.[1];
+const EXPECTED_BUN = readFileSync(join(ROOT, ".tool-versions"), "utf8").match(
+  /^bun\s+(\S+)/m,
+)?.[1];
 
 class Exit extends Error {
   readonly code: number;
@@ -33,10 +44,10 @@ function must(command: string, args: string[]): void {
 
 /** 명령을 비동기로 돌려 종료 코드를 돌려준다. 출력은 받은 fd 로 보낸다. */
 function runTo(out: number, command: string, args: string[]): Promise<number> {
-  return new Promise(done => {
+  return new Promise((done) => {
     const child = spawn(command, args, { stdio: ["ignore", out, out] });
     child.on("error", () => done(127));
-    child.on("close", code => done(code ?? 1));
+    child.on("close", (code) => done(code ?? 1));
   });
 }
 
@@ -50,7 +61,10 @@ async function checkConnector(dir: string, out: number): Promise<number> {
 }
 
 async function main(): Promise<number> {
-  const version = spawnSync("bun", ["--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  const version = spawnSync("bun", ["--version"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   if (version.error) throw new Exit(127);
   const actualBun = (version.stdout ?? "").trim();
   if (!EXPECTED_BUN) {
@@ -58,29 +72,38 @@ async function main(): Promise<number> {
     return 2;
   }
   if (actualBun !== EXPECTED_BUN) {
-    console.error(`커넥터 검사는 Bun ${EXPECTED_BUN}이 필요하다. 현재는 ${actualBun}이다.`);
+    console.error(
+      `커넥터 검사는 Bun ${EXPECTED_BUN}이 필요하다. 현재는 ${actualBun}이다.`,
+    );
     return 2;
   }
 
   const base = join(ROOT, "connectors");
   // 바로 아래 플러그인만 본다. 커리어처럼 플러그인을 안에 둔 서비스 전용 모듈은 CI 의 따로 된 단계가 검사한다.
-  const connectors = readdirSync(base).sort()
-    .map(name => join(base, name))
-    .filter(dir => statSync(dir).isDirectory() && existsSync(join(dir, "assistant.json")));
+  const connectors = readdirSync(base)
+    .sort()
+    .map((name) => join(base, name))
+    .filter(
+      (dir) =>
+        statSync(dir).isDirectory() && existsSync(join(dir, "assistant.json")),
+    );
 
   // 설치는 Bun 의 전역 캐시를 함께 쓰므로 차례로 한다. 몇 초면 끝난다.
-  for (const dir of connectors) must("bun", ["install", "--cwd", dir, "--frozen-lockfile"]);
+  for (const dir of connectors)
+    must("bun", ["install", "--cwd", dir, "--frozen-lockfile"]);
 
   // 커넥터끼리는 파일과 포트를 공유하지 않으므로 타입 검사, 테스트, 묶음 검사를 커넥터마다 동시에 돈다.
   // 출력이 섞이지 않게 커넥터별 파일에 모았다가 끝난 뒤 차례로 보인다.
-  const logDir = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "check-connectors."));
+  const logDir = mkdtempSync(
+    join(process.env.TMPDIR || tmpdir(), "check-connectors."),
+  );
   try {
-    const running = connectors.map(dir => {
+    const running = connectors.map((dir) => {
       const name = dir.split("/").at(-1)!;
       const log = join(logDir, `${name}.log`);
       const fd = openSync(log, "w");
       const state = { name, log, done: false, code: 0 };
-      const promise = checkConnector(dir, fd).then(code => {
+      const promise = checkConnector(dir, fd).then((code) => {
         closeSync(fd);
         state.done = true;
         state.code = code;
@@ -89,7 +112,8 @@ async function main(): Promise<number> {
     });
     // 커넥터 하나가 멈추면 CI 시간 제한에 묻히지 않게 1분마다 아직 도는 커넥터 이름을 알린다.
     const progress = setInterval(() => {
-      for (const { state } of running) if (!state.done) console.error(`아직 도는 중: ${state.name}`);
+      for (const { state } of running)
+        if (!state.done) console.error(`아직 도는 중: ${state.name}`);
     }, 60_000);
     const failed: string[] = [];
     try {
@@ -112,18 +136,35 @@ async function main(): Promise<number> {
 
   // 루트의 묶음 생산 코드도 커넥터에 고정한 기존 TypeScript 의존성으로 검사한다.
   const gmail = join(base, "gmail/node_modules");
-  must("bun", [join(gmail, "typescript/bin/tsc"),
-    "--noEmit", "--strict", "--skipLibCheck", "--target", "ESNext", "--module", "ESNext",
-    "--moduleResolution", "bundler", "--allowImportingTsExtensions",
-    "--typeRoots", join(gmail, "@types"),
-    join(base, "package.ts"), join(base, "package.test.ts")]);
+  must("bun", [
+    join(gmail, "typescript/bin/tsc"),
+    "--noEmit",
+    "--strict",
+    "--skipLibCheck",
+    "--target",
+    "ESNext",
+    "--module",
+    "ESNext",
+    "--moduleResolution",
+    "bundler",
+    "--allowImportingTsExtensions",
+    "--typeRoots",
+    join(gmail, "@types"),
+    join(base, "package.ts"),
+    join(base, "package.test.ts"),
+  ]);
   must("bun", ["test", join(base, "package.test.ts")]);
   return 0;
 }
 
 if (import.meta.main) {
-  main().then(code => { process.exitCode = code; }, error => {
-    if (!(error instanceof Exit)) throw error;
-    process.exitCode = error.code;
-  });
+  main().then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error) => {
+      if (!(error instanceof Exit)) throw error;
+      process.exitCode = error.code;
+    },
+  );
 }

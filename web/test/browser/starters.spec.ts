@@ -1,42 +1,67 @@
 import { FAKE_STARTER_PROMPTS } from "../../../test/e2e/fake-hermes.ts";
-import { CONVERSATION_URL, expect, PERSONA_AGENT_CODE, test } from "./fixtures.ts";
+import {
+  CONVERSATION_URL,
+  expect,
+  PERSONA_AGENT_CODE,
+  test,
+} from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
 
 const STARTERS_PATTERN = "**/api/agents/*/starters";
 
 /** 추천 질문 응답 한 건의 모양이다 */
-function startersBody(status: "READY" | "GENERATING" | "NONE", prompts: string[]) {
+function startersBody(
+  status: "READY" | "GENERATING" | "NONE",
+  prompts: string[],
+) {
   return { prompts, status };
 }
 
-test("가로채지 않고 열면 가짜 Hermes 가 만든 네 추천이 칩으로 보이고 누르면 그 글로 보낸다", async ({ page }) => {
+test("가로채지 않고 열면 가짜 Hermes 가 만든 네 추천이 칩으로 보이고 누르면 그 글로 보낸다", async ({
+  page,
+}) => {
   await page.goto("/new");
 
   // 추천을 처음 만드는 경우라도 다시 읽기가 끝나면 채워진다.
   for (const prompt of FAKE_STARTER_PROMPTS) {
-    await expect(page.getByRole("button", { name: prompt, exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByRole("button", { name: prompt, exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
   }
 
-  await page.getByRole("button", { name: FAKE_STARTER_PROMPTS[0], exact: true }).click();
+  await page
+    .getByRole("button", { name: FAKE_STARTER_PROMPTS[0], exact: true })
+    .click();
 
-  await expect(page.getByTestId("user-message").last()).toContainText(FAKE_STARTER_PROMPTS[0]);
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    FAKE_STARTER_PROMPTS[0],
+  );
   await expect(page).toHaveURL(CONVERSATION_URL);
-  await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("assistant-message").last()).toBeVisible({
+    timeout: 30_000,
+  });
 });
 
-test("만드는 중이면 자리를 비워 두었다가 다시 읽어 칩을 채운다", async ({ page }) => {
+test("만드는 중이면 자리를 비워 두었다가 다시 읽어 칩을 채운다", async ({
+  page,
+}) => {
   let requests = 0;
   await page.route(STARTERS_PATTERN, async (route) => {
     requests += 1;
     await route.fulfill({
-      json: requests === 1 ? startersBody("GENERATING", []) : startersBody("READY", ["채워진 추천이다"]),
+      json:
+        requests === 1
+          ? startersBody("GENERATING", [])
+          : startersBody("READY", ["채워진 추천이다"]),
     });
   });
   await page.goto("/new");
 
   await expect.poll(() => requests).toBeGreaterThanOrEqual(1);
   await expect(page.getByRole("list", { name: "추천 질문" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "채워진 추천이다", exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(
+    page.getByRole("button", { name: "채워진 추천이다", exact: true }),
+  ).toBeVisible({ timeout: 10_000 });
   expect(requests, "채워질 때까지 나간 읽기").toBe(2);
 });
 
@@ -49,11 +74,16 @@ test("추천이 나타나도 입력창이 움직이지 않는다", async ({ page
     }
     browserRequests += 1;
     await route.fulfill({
-      json: browserRequests === 1 ? startersBody("GENERATING", []) : startersBody("READY", FAKE_STARTER_PROMPTS),
+      json:
+        browserRequests === 1
+          ? startersBody("GENERATING", [])
+          : startersBody("READY", FAKE_STARTER_PROMPTS),
     });
   });
   const composerTop = async () => {
-    const box = await page.getByRole("textbox", { name: "메시지" }).boundingBox();
+    const box = await page
+      .getByRole("textbox", { name: "메시지" })
+      .boundingBox();
     expect(box, "입력창의 위치").not.toBeNull();
     return box!.y;
   };
@@ -61,14 +91,23 @@ test("추천이 나타나도 입력창이 움직이지 않는다", async ({ page
   await waitForStartComposer(page);
 
   // 읽는 중일 때의 자리 표시가 보이는 동안의 위치를 기준으로 삼는다.
-  await expect(page.getByRole("status").filter({ hasText: "추천 질문을 읽는 중" })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "추천 질문을 읽는 중" }),
+  ).toBeVisible();
   const loadingTop = await composerTop();
 
-  await expect(page.getByRole("button", { name: FAKE_STARTER_PROMPTS[0], exact: true })).toBeVisible({ timeout: 10_000 });
-  expect(await composerTop(), "칩이 나타난 뒤 입력창 위치").toBeCloseTo(loadingTop, 0);
+  await expect(
+    page.getByRole("button", { name: FAKE_STARTER_PROMPTS[0], exact: true }),
+  ).toBeVisible({ timeout: 10_000 });
+  expect(await composerTop(), "칩이 나타난 뒤 입력창 위치").toBeCloseTo(
+    loadingTop,
+    0,
+  );
 });
 
-test("세 번 다시 읽어도 만드는 중이면 자리를 비워 두고 더 읽지 않는다", async ({ page }) => {
+test("세 번 다시 읽어도 만드는 중이면 자리를 비워 두고 더 읽지 않는다", async ({
+  page,
+}) => {
   let requests = 0;
   await page.route(STARTERS_PATTERN, async (route) => {
     requests += 1;
@@ -87,22 +126,39 @@ test("세 번 다시 읽어도 만드는 중이면 자리를 비워 두고 더 �
 test("에이전트 상세에는 추천 질문 편집 절이 없다", async ({ page }) => {
   await page.goto(`/agents/${PERSONA_AGENT_CODE}`);
 
-  await expect(page.getByRole("textbox", { name: "성격 비서 성격" })).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "성격 비서 성격" }),
+  ).toBeVisible();
   await expect(page.getByText("추천 질문")).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "성격 비서 소개" })).toHaveCount(0);
+  await expect(
+    page.getByRole("textbox", { name: "성격 비서 소개" }),
+  ).toHaveCount(0);
 });
 
-test("긴 주소가 든 추천도 360px 에서 단추 안에서 줄을 바꾸고 오른쪽이 잘리지 않는다", async ({ page }) => {
-  const prompt = "https://smartstore.naver.com/example-store/products/1234567890?NaPm=ct%3Dabcdefgh%7Cci%3Dexample 이 상품 가격 알려줘";
+test("긴 주소가 든 추천도 360px 에서 단추 안에서 줄을 바꾸고 오른쪽이 잘리지 않는다", async ({
+  page,
+}) => {
+  const prompt =
+    "https://smartstore.naver.com/example-store/products/1234567890?NaPm=ct%3Dabcdefgh%7Cci%3Dexample 이 상품 가격 알려줘";
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.route(STARTERS_PATTERN, (route) => route.fulfill({ json: startersBody("READY", [prompt]) }));
+  await page.route(STARTERS_PATTERN, (route) =>
+    route.fulfill({ json: startersBody("READY", [prompt]) }),
+  );
   await page.goto("/new");
 
   const chip = page.getByRole("button", { name: prompt, exact: true });
   await expect(chip).toBeVisible();
-  const list = await page.getByRole("list", { name: "추천 질문" }).boundingBox();
+  const list = await page
+    .getByRole("list", { name: "추천 질문" })
+    .boundingBox();
   const box = await chip.boundingBox();
-  expect(box!.x + box!.width, "추천 단추의 오른쪽 끝").toBeLessThanOrEqual(list!.x + list!.width + 0.5);
+  expect(box!.x + box!.width, "추천 단추의 오른쪽 끝").toBeLessThanOrEqual(
+    list!.x + list!.width + 0.5,
+  );
   // 단추의 글이 단추 밖으로 넘치지 않는다.
-  expect(await chip.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(
+    await chip.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
 });

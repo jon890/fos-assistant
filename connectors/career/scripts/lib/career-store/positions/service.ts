@@ -50,7 +50,10 @@ import {
   type PublicCompanyAssessment,
   type RecommendationResponse,
 } from "./schema.ts";
-import type { CompanyTierSource, StoredCompanyTierAssessment } from "./stored.ts";
+import type {
+  CompanyTierSource,
+  StoredCompanyTierAssessment,
+} from "./stored.ts";
 import { companyTierProvenanceFields } from "./tier-provenance.ts";
 
 /** 회사 tier 평가 임차권의 길이. 이 시간이 지나면 처리 중 표시를 회수한다. */
@@ -68,7 +71,13 @@ type AnalysisStatus = "fresh" | "new" | "changed" | "stale";
 const DECISION_ORDER = { recommend: 0, consider: 1, hold: 2 } as const;
 
 /** 추천 순위의 4차 기준. 마감이 급한 공고가 앞이다. */
-const URGENCY_ORDER = { urgent: 0, soon: 1, normal: 2, no_deadline: 3, unknown: 4 } as const;
+const URGENCY_ORDER = {
+  urgent: 0,
+  soon: 1,
+  normal: 2,
+  no_deadline: 3,
+  unknown: 4,
+} as const;
 
 /** 공고 하나의 회사 tier 와 그 출처. 모델 평가일 때만 평가 본문이 붙는다. */
 type ResolvedTier = {
@@ -92,7 +101,10 @@ function publicDiagnostics(
   diagnostics: Array<{ source: string; status: string; failedCount: number }>,
 ) {
   return diagnostics
-    .filter((diagnostic) => diagnostic.status === "partial" || diagnostic.status === "failed")
+    .filter(
+      (diagnostic) =>
+        diagnostic.status === "partial" || diagnostic.status === "failed",
+    )
     .sort((left, right) => left.source.localeCompare(right.source))
     .map((diagnostic) => ({
       source: diagnostic.source,
@@ -119,12 +131,16 @@ function analysisStatusOf(
   );
   if (fresh) return "fresh";
   if (analyses.length === 0) return "new";
-  if (!analyses.some((analysis) => analysis.contentHash === contentHash)) return "changed";
+  if (!analyses.some((analysis) => analysis.contentHash === contentHash))
+    return "changed";
   return "stale";
 }
 
 /** 회사마다 하나씩 고른 tier 출처를 추천 응답의 집계로 바꾼다. */
-function tierSourceSummary(sources: CompanyTierSource[], assessmentFailedCount: number) {
+function tierSourceSummary(
+  sources: CompanyTierSource[],
+  assessmentFailedCount: number,
+) {
   return {
     manualCount: sources.filter((source) => source === "manual").length,
     modelCount: sources.filter((source) => source === "model").length,
@@ -133,7 +149,9 @@ function tierSourceSummary(sources: CompanyTierSource[], assessmentFailedCount: 
   };
 }
 
-function groupAnalyses(rows: PositionAnalysisRow[]): Map<string, PositionAnalysisRow[]> {
+function groupAnalyses(
+  rows: PositionAnalysisRow[],
+): Map<string, PositionAnalysisRow[]> {
   const grouped = new Map<string, PositionAnalysisRow[]>();
   for (const row of rows) {
     const values = grouped.get(row.positionId) ?? [];
@@ -173,12 +191,19 @@ export class PositionsService {
   }
 
   async listCompanyPreferences(): Promise<CompanyPreference[]> {
-    const preferences = await this.repository.listPreferences(this.repository.reader());
-    return preferences.sort((left, right) => left.companyKey.localeCompare(right.companyKey));
+    const preferences = await this.repository.listPreferences(
+      this.repository.reader(),
+    );
+    return preferences.sort((left, right) =>
+      left.companyKey.localeCompare(right.companyKey),
+    );
   }
 
   async listActiveCompanyPostings(companyKey: string) {
-    return this.repository.listActiveCompanyPostings(companyKey, this.repository.reader());
+    return this.repository.listActiveCompanyPostings(
+      companyKey,
+      this.repository.reader(),
+    );
   }
 
   async updateCompanyPreference(
@@ -187,10 +212,19 @@ export class PositionsService {
     now = new Date().toISOString(),
   ): Promise<CompanyPreference> {
     if (value.companyKey !== companyKeyParam) {
-      throw new ApiError(409, "VERSION_CONFLICT", "회사 식별자가 요청 경로와 다릅니다.");
+      throw new ApiError(
+        409,
+        "VERSION_CONFLICT",
+        "회사 식별자가 요청 경로와 다릅니다.",
+      );
     }
-    const preference = companyPreferenceSchema.parse({ ...value, updatedAt: now });
-    await this.repository.transaction((tx) => this.repository.upsertPreference(preference, tx));
+    const preference = companyPreferenceSchema.parse({
+      ...value,
+      updatedAt: now,
+    });
+    await this.repository.transaction((tx) =>
+      this.repository.upsertPreference(preference, tx),
+    );
     return preference;
   }
 
@@ -200,7 +234,10 @@ export class PositionsService {
    * 판정 기준 날짜는 Seoul 기준이다. `expiresAt` 이 오늘이면 아직 적용하고 다음 날부터 뺀다.
    */
   async listExclusions(now = new Date()): Promise<PositionExclusion[]> {
-    return this.repository.listExclusions(todaySeoulIsoDate(now), this.repository.reader());
+    return this.repository.listExclusions(
+      todaySeoulIsoDate(now),
+      this.repository.reader(),
+    );
   }
 
   /**
@@ -235,9 +272,16 @@ export class PositionsService {
     request: CompanyEvidenceRequest,
   ): Promise<CompanyEvidenceSaveResponse> {
     return this.repository.transaction(async (tx) => {
-      const run = await this.repository.lockCompanyTierRun(companyTierRunId, tx);
+      const run = await this.repository.lockCompanyTierRun(
+        companyTierRunId,
+        tx,
+      );
       if (!run) {
-        throw new ApiError(404, "NOT_FOUND", "회사 tier 실행을 찾을 수 없습니다.");
+        throw new ApiError(
+          404,
+          "NOT_FOUND",
+          "회사 tier 실행을 찾을 수 없습니다.",
+        );
       }
       if (run.status === "completed") {
         throw new ApiError(
@@ -247,7 +291,10 @@ export class PositionsService {
         );
       }
       const rows: CompanyEvidenceRow[] = request.companies.flatMap((company) =>
-        company.evidence.map((evidence) => ({ ...evidence, companyKey: company.companyKey })),
+        company.evidence.map((evidence) => ({
+          ...evidence,
+          companyKey: company.companyKey,
+        })),
       );
       const saved = await this.repository.saveCompanyEvidence(rows, tx);
       // 요청 배열 길이가 아니라 이 요청이 다룬 서로 다른 출처 수를 센다.
@@ -256,9 +303,14 @@ export class PositionsService {
       // 그 키로 행은 남아 있고, 이관 뒤 행 수 대조가 보려는 것이 그 「지금 있는 행」 이다.
       const savedByCompany = new Map<string, number>();
       for (const row of saved) {
-        savedByCompany.set(row.companyKey, (savedByCompany.get(row.companyKey) ?? 0) + 1);
+        savedByCompany.set(
+          row.companyKey,
+          (savedByCompany.get(row.companyKey) ?? 0) + 1,
+        );
       }
-      const companyKeys = [...new Set(request.companies.map((company) => company.companyKey))];
+      const companyKeys = [
+        ...new Set(request.companies.map((company) => company.companyKey)),
+      ];
       return {
         companyTierRunId: run.companyTierRunId,
         companies: companyKeys.map((key) => ({
@@ -294,19 +346,33 @@ export class PositionsService {
     return this.repository.transaction(async (tx) => {
       const policy = await this.requirePolicy(tx);
       await this.repository.lockCollectionRun(collectionRunId, collectedAt, tx);
-      const existingRun = await this.repository.findCompanyTierRunByCollectionRun(
-        collectionRunId,
-        tx,
-      );
+      const existingRun =
+        await this.repository.findCompanyTierRunByCollectionRun(
+          collectionRunId,
+          tx,
+        );
       if (existingRun) {
         // 재전송은 문서를 다시 읽지 않고 처음 저장할 때 tier 실행에 적은 기준 버전으로 응답한다.
-        return this.preparationResponse(tx, existingRun.candidateContextVersion, existingRun, now);
+        return this.preparationResponse(
+          tx,
+          existingRun.candidateContextVersion,
+          existingRun,
+          now,
+        );
       }
       const contextVersion = await this.requireContextVersion(tx);
 
       const upserted = await this.storeCandidates(request, tx);
-      await this.repository.upsertDiagnostics(collectionRunId, request.pool.sourceDiagnostics, tx);
-      await this.repository.insertCollectionItems(collectionRunId, upserted, tx);
+      await this.repository.upsertDiagnostics(
+        collectionRunId,
+        request.pool.sourceDiagnostics,
+        tx,
+      );
+      await this.repository.insertCollectionItems(
+        collectionRunId,
+        upserted,
+        tx,
+      );
       await this.repository.completeCollectionRun(
         collectionRunId,
         collectedAt,
@@ -314,9 +380,21 @@ export class PositionsService {
         request.pool.filterSummary.personalExcludedCount,
         tx,
       );
-      await this.refreshPendingSince(request, contextVersion, upserted, now, tx);
+      await this.refreshPendingSince(
+        request,
+        contextVersion,
+        upserted,
+        now,
+        tx,
+      );
 
-      const run = await this.openCompanyTierRun(request, policy, contextVersion, now, tx);
+      const run = await this.openCompanyTierRun(
+        request,
+        policy,
+        contextVersion,
+        now,
+        tx,
+      );
       return this.preparationResponse(tx, contextVersion, run, now);
     });
   }
@@ -328,7 +406,10 @@ export class PositionsService {
   ): Promise<CompanyTierResultsResponse> {
     return this.repository.transaction(async (tx) => {
       const policy = await this.requirePolicy(tx);
-      const run = await this.repository.lockCompanyTierRun(companyTierRunId, tx);
+      const run = await this.repository.lockCompanyTierRun(
+        companyTierRunId,
+        tx,
+      );
       if (!run || run.collectionRunId !== request.collectionRunId) {
         throw new ApiError(
           409,
@@ -336,7 +417,10 @@ export class PositionsService {
           "회사 tier 실행과 수집 실행이 일치하지 않습니다.",
         );
       }
-      const items = await this.repository.listCompanyTierRunItems(companyTierRunId, tx);
+      const items = await this.repository.listCompanyTierRunItems(
+        companyTierRunId,
+        tx,
+      );
       const submittedKeys = [
         ...request.results.map((result) => result.companyKey),
         ...request.failures.map((failure) => failure.companyKey),
@@ -354,10 +438,18 @@ export class PositionsService {
             "이 회사 tier 실행이 고르지 않은 회사가 결과에 있습니다.",
           );
         }
-        return this.companyTierResultsResponse(run.companyTierRunId, run.status, items, false);
+        return this.companyTierResultsResponse(
+          run.companyTierRunId,
+          run.status,
+          items,
+          false,
+        );
       }
 
-      if (Date.parse(now) - Date.parse(run.createdAt) >= COMPANY_TIER_LEASE_MS) {
+      if (
+        Date.parse(now) - Date.parse(run.createdAt) >=
+        COMPANY_TIER_LEASE_MS
+      ) {
         throw new ApiError(
           409,
           "COMPANY_TIER_LEASE_EXPIRED",
@@ -366,7 +458,10 @@ export class PositionsService {
       }
 
       const openKeys = items
-        .filter((item) => item.resultStatus === "pending" || item.resultStatus === "failed")
+        .filter(
+          (item) =>
+            item.resultStatus === "pending" || item.resultStatus === "failed",
+        )
         .map((item) => item.companyKey);
       if (
         new Set(submittedKeys).size !== submittedKeys.length ||
@@ -380,11 +475,20 @@ export class PositionsService {
         );
       }
 
-      const applied = await this.applyCompanyTierResults(run, policy, items, request, now, tx);
+      const applied = await this.applyCompanyTierResults(
+        run,
+        policy,
+        items,
+        request,
+        now,
+        tx,
+      );
       const status = applied.some((item) => item.resultStatus === "failed")
         ? ("partial" as const)
         : ("completed" as const);
-      const assessedNowCount = applied.filter((item) => item.resultStatus === "created").length;
+      const assessedNowCount = applied.filter(
+        (item) => item.resultStatus === "created",
+      ).length;
       await this.repository.closeCompanyTierRun(
         run.companyTierRunId,
         status,
@@ -392,7 +496,12 @@ export class PositionsService {
         now,
         tx,
       );
-      return this.companyTierResultsResponse(run.companyTierRunId, status, applied, true);
+      return this.companyTierResultsResponse(
+        run.companyTierRunId,
+        status,
+        applied,
+        true,
+      );
     });
   }
 
@@ -408,13 +517,27 @@ export class PositionsService {
   ): Promise<AnalysisQueueResponse> {
     return this.repository.transaction(async (tx) => {
       const policy = await this.requirePolicy(tx);
-      const collection = await this.repository.findCollectionRun(collectionRunId, tx);
-      if (!collection) throw new ApiError(404, "NOT_FOUND", "수집 실행을 찾을 수 없습니다.");
-      await this.repository.lockCollectionRun(collectionRunId, collection.collectedAt, tx);
+      const collection = await this.repository.findCollectionRun(
+        collectionRunId,
+        tx,
+      );
+      if (!collection)
+        throw new ApiError(404, "NOT_FOUND", "수집 실행을 찾을 수 없습니다.");
+      await this.repository.lockCollectionRun(
+        collectionRunId,
+        collection.collectedAt,
+        tx,
+      );
 
-      const existing = await this.repository.findAnalysisRunByCollection(collectionRunId, tx);
+      const existing = await this.repository.findAnalysisRunByCollection(
+        collectionRunId,
+        tx,
+      );
       if (existing) {
-        const stored = await this.repository.findAnalysisRunWithItems(existing.analysisRunId, tx);
+        const stored = await this.repository.findAnalysisRunWithItems(
+          existing.analysisRunId,
+          tx,
+        );
         return this.queueResponse(tx, stored!.run, stored!.items, now);
       }
 
@@ -423,9 +546,16 @@ export class PositionsService {
         now,
         tx,
       );
-      const tierRun = await this.repository.findCompanyTierRunByCollectionRun(collectionRunId, tx);
+      const tierRun = await this.repository.findCompanyTierRunByCollectionRun(
+        collectionRunId,
+        tx,
+      );
       if (!tierRun) {
-        throw new ApiError(409, "COMPANY_TIER_RUN_MISSING", "회사 tier 실행이 아직 없습니다.");
+        throw new ApiError(
+          409,
+          "COMPANY_TIER_RUN_MISSING",
+          "회사 tier 실행이 아직 없습니다.",
+        );
       }
       if (tierRun.status === "pending") {
         throw new ApiError(
@@ -467,7 +597,10 @@ export class PositionsService {
         selected,
         tx,
       );
-      const stored = await this.repository.findAnalysisRunWithItems(run.analysisRunId, tx);
+      const stored = await this.repository.findAnalysisRunWithItems(
+        run.analysisRunId,
+        tx,
+      );
       return this.queueResponse(tx, run, stored!.items, now);
     });
   }
@@ -486,15 +619,30 @@ export class PositionsService {
     return this.repository.transaction(async (tx) => {
       const run = await this.repository.lockAnalysisRun(analysisRunId, tx);
       if (!run || run.collectionRunId !== request.collectionRunId) {
-        throw new ApiError(409, "VERSION_CONFLICT", "분석 실행과 수집 실행이 일치하지 않습니다.");
+        throw new ApiError(
+          409,
+          "VERSION_CONFLICT",
+          "분석 실행과 수집 실행이 일치하지 않습니다.",
+        );
       }
-      const items = (await this.repository.findAnalysisRunWithItems(analysisRunId, tx))!.items;
+      const items = (await this.repository.findAnalysisRunWithItems(
+        analysisRunId,
+        tx,
+      ))!.items;
       if (run.status === "completed") {
-        return this.resultsResponse(run.analysisRunId, run.status, items, false);
+        return this.resultsResponse(
+          run.analysisRunId,
+          run.status,
+          items,
+          false,
+        );
       }
 
       const openIds = items
-        .filter((item) => item.resultStatus === "pending" || item.resultStatus === "failed")
+        .filter(
+          (item) =>
+            item.resultStatus === "pending" || item.resultStatus === "failed",
+        )
         .map((item) => item.positionId);
       const submittedIds = [
         ...request.results.map((result) => result.positionId),
@@ -512,11 +660,19 @@ export class PositionsService {
         );
       }
 
-      const applied = await this.applyAnalysisResults(run, items, request, now, tx);
+      const applied = await this.applyAnalysisResults(
+        run,
+        items,
+        request,
+        now,
+        tx,
+      );
       const status = applied.some((item) => item.resultStatus === "failed")
         ? ("partial" as const)
         : ("completed" as const);
-      const analyzedNowCount = applied.filter((item) => item.resultStatus === "created").length;
+      const analyzedNowCount = applied.filter(
+        (item) => item.resultStatus === "created",
+      ).length;
       await this.repository.updateAnalysisRunStatus(
         run.analysisRunId,
         status,
@@ -538,12 +694,23 @@ export class PositionsService {
     now = new Date().toISOString(),
   ): Promise<RecommendationResponse> {
     return this.repository.transaction(async (tx) => {
-      const run = await this.repository.lockRecommendationRun(analysisRunId, tx);
-      if (!run) throw new ApiError(404, "NOT_FOUND", "분석 실행을 찾을 수 없습니다.");
-      const stored = await this.repository.findStoredRecommendation({ analysisRunId }, tx);
+      const run = await this.repository.lockRecommendationRun(
+        analysisRunId,
+        tx,
+      );
+      if (!run)
+        throw new ApiError(404, "NOT_FOUND", "분석 실행을 찾을 수 없습니다.");
+      const stored = await this.repository.findStoredRecommendation(
+        { analysisRunId },
+        tx,
+      );
       if (stored) return this.storedRecommendationResponse(stored, tx);
       if (run.status === "pending") {
-        throw new ApiError(409, "VERSION_CONFLICT", "분석 실행이 끝나지 않았습니다.");
+        throw new ApiError(
+          409,
+          "VERSION_CONFLICT",
+          "분석 실행이 끝나지 않았습니다.",
+        );
       }
       const policy = await this.requirePolicy(tx);
       const inputs = await this.repository.findRecommendationInputs(
@@ -563,9 +730,15 @@ export class PositionsService {
    * 추천 실행 ID 는 분석 실행 ID 에서 만들어지므로 아직 만들지 않은 추천도 가리킬 수 있다.
    * 그때는 그 자리에서 만든다.
    */
-  async getRun(id: string): Promise<AnalysisQueueResponse | RecommendationResponse> {
-    const found = await this.repository.findRunById(id, this.repository.reader());
-    if (!found) throw new ApiError(404, "NOT_FOUND", "실행을 찾을 수 없습니다.");
+  async getRun(
+    id: string,
+  ): Promise<AnalysisQueueResponse | RecommendationResponse> {
+    const found = await this.repository.findRunById(
+      id,
+      this.repository.reader(),
+    );
+    if (!found)
+      throw new ApiError(404, "NOT_FOUND", "실행을 찾을 수 없습니다.");
     if (found.kind === "recommendation-missing") {
       return this.createRecommendation(found.analysisRunId);
     }
@@ -579,17 +752,31 @@ export class PositionsService {
       }
       // 실행 조회는 정책을 읽지 않는다. 집계에 필요한 두 버전이 실행 행에 있다.
       // 정책을 읽으면 정책 미설정 상태의 조회가 409 로 끝나 전환 전과 달라진다.
-      const stored = await this.repository.findAnalysisRunWithItems(found.analysisRunId, tx);
-      return this.queueResponse(tx, stored!.run, stored!.items, stored!.run.createdAt);
+      const stored = await this.repository.findAnalysisRunWithItems(
+        found.analysisRunId,
+        tx,
+      );
+      return this.queueResponse(
+        tx,
+        stored!.run,
+        stored!.items,
+        stored!.run.createdAt,
+      );
     });
   }
 
   // ------------------------------------------------------------------ 내부 흐름
 
   private async requirePolicy(tx: DbClient): Promise<AnalysisPolicy> {
-    const parsed = analysisPolicySchema.safeParse(await this.repository.findPolicy(tx));
+    const parsed = analysisPolicySchema.safeParse(
+      await this.repository.findPolicy(tx),
+    );
     if (!parsed.success) {
-      throw new ApiError(409, "POLICY_NOT_CONFIGURED", "포지션 분석 정책이 준비되지 않았습니다.");
+      throw new ApiError(
+        409,
+        "POLICY_NOT_CONFIGURED",
+        "포지션 분석 정책이 준비되지 않았습니다.",
+      );
     }
     return parsed.data;
   }
@@ -623,11 +810,17 @@ export class PositionsService {
     await this.repository.ensureSources(
       [
         ...postings.map((posting) => posting.source),
-        ...request.pool.sourceDiagnostics.map((diagnostic) => diagnostic.source),
+        ...request.pool.sourceDiagnostics.map(
+          (diagnostic) => diagnostic.source,
+        ),
       ],
       tx,
     );
-    const upserted = await this.repository.upsertPositions(postings, request.pool.collectedAt, tx);
+    const upserted = await this.repository.upsertPositions(
+      postings,
+      request.pool.collectedAt,
+      tx,
+    );
     await this.repository.markMissingPositionsNotSeen(
       request.pool.sourceDiagnostics
         .filter((diagnostic) => diagnostic.status === "ok")
@@ -647,7 +840,10 @@ export class PositionsService {
     tx: DbClient,
   ): Promise<void> {
     const analyses = groupAnalyses(
-      await this.repository.listAnalysesForCollection(request.pool.collectionRunId, tx),
+      await this.repository.listAnalysesForCollection(
+        request.pool.collectionRunId,
+        tx,
+      ),
     );
     const fresh: string[] = [];
     const waiting: string[] = [];
@@ -661,7 +857,12 @@ export class PositionsService {
       );
       (status === "fresh" ? fresh : waiting).push(entry.positionId);
     }
-    await this.repository.setPendingSince(fresh, null, request.pool.collectedAt, tx);
+    await this.repository.setPendingSince(
+      fresh,
+      null,
+      request.pool.collectedAt,
+      tx,
+    );
     await this.repository.setPendingSince(
       waiting,
       request.pool.collectedAt,
@@ -691,7 +892,9 @@ export class PositionsService {
       tx,
     );
     const run: CompanyTierRunRow = {
-      companyTierRunId: stableUuid(`company-tier:${request.pool.collectionRunId}`),
+      companyTierRunId: stableUuid(
+        `company-tier:${request.pool.collectionRunId}`,
+      ),
       collectionRunId: request.pool.collectionRunId,
       candidateContextVersion: contextVersion,
       contractVersion: request.companyTierContractVersion,
@@ -733,7 +936,9 @@ export class PositionsService {
     const created: StoredCompanyTierAssessment[] = [];
     const updates: CompanyTierRunItemUpdate[] = [];
     const applied = items.map((item) => ({ ...item }));
-    const appliedByKey = new Map(applied.map((item) => [item.companyKey, item]));
+    const appliedByKey = new Map(
+      applied.map((item) => [item.companyKey, item]),
+    );
 
     for (const result of request.results) {
       const item = byKey.get(result.companyKey)!;
@@ -770,7 +975,9 @@ export class PositionsService {
         ].sort()[0]!,
       };
       if (!existing) created.push(assessment);
-      const resultStatus = existing ? ("reused" as const) : ("created" as const);
+      const resultStatus = existing
+        ? ("reused" as const)
+        : ("created" as const);
       updates.push({
         companyTierRunId: run.companyTierRunId,
         companyKey: result.companyKey,
@@ -824,7 +1031,9 @@ export class PositionsService {
   ): Promise<AnalysisRunItemRow[]> {
     const byId = new Map(items.map((item) => [item.positionId, item]));
     const reusable = await this.repository.findAnalysesForVersions(
-      request.results.map((result) => byId.get(result.positionId)!.positionVersionId),
+      request.results.map(
+        (result) => byId.get(result.positionId)!.positionVersionId,
+      ),
       run.candidateContextVersion,
       run.contractVersion,
       tx,
@@ -840,7 +1049,9 @@ export class PositionsService {
     // 정책은 새 분석의 보관 기한을 정할 때만 필요하다.
     // 실패만 온 요청에서도 읽으면 정책 미설정 상태의 반영이 409 로 끝나 전환 전과 달라진다.
     const staleAfterDays =
-      request.results.length === 0 ? 0 : (await this.requirePolicy(tx)).staleAfterDays;
+      request.results.length === 0
+        ? 0
+        : (await this.requirePolicy(tx)).staleAfterDays;
     for (const result of request.results) {
       const item = byId.get(result.positionId)!;
       const existingId = reusable.get(item.positionVersionId);
@@ -858,7 +1069,9 @@ export class PositionsService {
           companyTierAtAnalysis: item.companyTier,
         });
       }
-      const resultStatus = existingId ? ("reused" as const) : ("created" as const);
+      const resultStatus = existingId
+        ? ("reused" as const)
+        : ("created" as const);
       updates.push({
         analysisRunId: run.analysisRunId,
         positionId: result.positionId,
@@ -904,7 +1117,10 @@ export class PositionsService {
     items: AnalysisRunItemRow[],
     generatedAt: string,
   ): Promise<AnalysisQueueResponse> {
-    const positions = await this.repository.listCollectionPositions(run.collectionRunId, tx);
+    const positions = await this.repository.listCollectionPositions(
+      run.collectionRunId,
+      tx,
+    );
     return analysisQueueResponseSchema.parse({
       schemaVersion: 2,
       collectionRunId: run.collectionRunId,
@@ -965,7 +1181,11 @@ export class PositionsService {
     if (assessment && assessment.recommendedTier !== null) {
       return { tier: assessment.recommendedTier, source: "model", assessment };
     }
-    return { tier: policy.defaultCompanyTier, source: "default", assessment: undefined };
+    return {
+      tier: policy.defaultCompanyTier,
+      source: "default",
+      assessment: undefined,
+    };
   }
 
   /** 후보 회사와 비교 기준 회사의 공개 가능한 축만 추천 응답에 싣는다. */
@@ -979,7 +1199,8 @@ export class PositionsService {
     const benchmarks = (await this.repository.listPreferences(tx)).filter(
       (preference) => preference.disposition === "benchmark",
     );
-    for (const benchmark of benchmarks) names.set(benchmark.companyKey, benchmark.companyName);
+    for (const benchmark of benchmarks)
+      names.set(benchmark.companyKey, benchmark.companyName);
     const assessments = await this.repository.findValidAssessments(
       [...names.keys()],
       contextVersion,
@@ -995,28 +1216,31 @@ export class PositionsService {
           const parsed = companyTierEvidenceSchema.safeParse(value);
           return parsed.success ? [parsed.data] : [];
         });
-        const availableIds = new Set(evidence.map((item) => item.id).filter(Boolean));
-        const signals = (["growth-scope", "team-growth", "compensation-upside"] as const).map(
-          (axis) => {
-            const raw = assessment?.signals[axis];
-            const parsed = companyTierSignalSchema.safeParse(
-              raw && typeof raw === "object" ? { axis, ...raw } : null,
-            );
-            const signal = parsed.success ? parsed.data : null;
-            const evidenceIds =
-              signal?.level === "unknown"
-                ? []
-                : (signal?.evidenceIds.filter((id) => availableIds.has(id)) ?? []);
-            return {
-              axis,
-              level:
-                signal && signal.level !== "unknown" && evidenceIds.length > 0
-                  ? signal.level
-                  : ("unknown" as const),
-              evidenceIds,
-            };
-          },
+        const availableIds = new Set(
+          evidence.map((item) => item.id).filter(Boolean),
         );
+        const signals = (
+          ["growth-scope", "team-growth", "compensation-upside"] as const
+        ).map((axis) => {
+          const raw = assessment?.signals[axis];
+          const parsed = companyTierSignalSchema.safeParse(
+            raw && typeof raw === "object" ? { axis, ...raw } : null,
+          );
+          const signal = parsed.success ? parsed.data : null;
+          const evidenceIds =
+            signal?.level === "unknown"
+              ? []
+              : (signal?.evidenceIds.filter((id) => availableIds.has(id)) ??
+                []);
+          return {
+            axis,
+            level:
+              signal && signal.level !== "unknown" && evidenceIds.length > 0
+                ? signal.level
+                : ("unknown" as const),
+            evidenceIds,
+          };
+        });
         return {
           companyKey: key,
           companyName,
@@ -1049,12 +1273,16 @@ export class PositionsService {
     }));
     const ranked = entries
       .filter(
-        (entry): entry is RecommendationEntry & { analysis: RecommendationAnalysisRow } =>
-          entry.analysis !== undefined,
+        (
+          entry,
+        ): entry is RecommendationEntry & {
+          analysis: RecommendationAnalysisRow;
+        } => entry.analysis !== undefined,
       )
       .sort(
         (left, right) =>
-          DECISION_ORDER[left.analysis.decision] - DECISION_ORDER[right.analysis.decision] ||
+          DECISION_ORDER[left.analysis.decision] -
+            DECISION_ORDER[right.analysis.decision] ||
           right.analysis.fitScore - left.analysis.fitScore ||
           left.tier - right.tier ||
           URGENCY_ORDER[left.position.posting.closeUrgency] -
@@ -1064,7 +1292,9 @@ export class PositionsService {
     const analyses = groupAnalyses(inputs.analyses);
     const pending = entries
       .filter((entry) => entry.analysis === undefined)
-      .sort((left, right) => left.position.positionId.localeCompare(right.position.positionId))
+      .sort((left, right) =>
+        left.position.positionId.localeCompare(right.position.positionId),
+      )
       .map((entry) => ({
         candidateId: entry.position.posting.id,
         company: entry.position.posting.company,
@@ -1098,7 +1328,8 @@ export class PositionsService {
     ).length;
     const reusedCount = ranked.length - analyzedNowCount;
     const sourceByCompany = new Map<string, CompanyTierSource>();
-    for (const entry of entries) sourceByCompany.set(entry.position.companyKey, entry.source);
+    for (const entry of entries)
+      sourceByCompany.set(entry.position.companyKey, entry.source);
     const parsed = recommendationResponseSchema.parse({
       schemaVersion: 1,
       recommendationRunId: stableUuid(`recommendation:${run.analysisRunId}`),
@@ -1110,11 +1341,18 @@ export class PositionsService {
       recommendations: ranking.filter((entry) => entry.decision !== "hold"),
       companyAssessments: await this.companyAssessmentsForRun(
         new Map(
-          entries.map((entry) => [entry.position.companyKey, entry.position.posting.company]),
+          entries.map((entry) => [
+            entry.position.companyKey,
+            entry.position.posting.company,
+          ]),
         ),
         run.candidateContextVersion,
-        (await this.repository.findCompanyTierRunByCollectionRun(run.collectionRunId, tx))
-          ?.contractVersion ?? DEFAULT_COMPANY_TIER_CONTRACT_VERSION,
+        (
+          await this.repository.findCompanyTierRunByCollectionRun(
+            run.collectionRunId,
+            tx,
+          )
+        )?.contractVersion ?? DEFAULT_COMPANY_TIER_CONTRACT_VERSION,
         now.slice(0, 10),
         tx,
       ),
@@ -1156,7 +1394,9 @@ export class PositionsService {
         companyTier: entry.tier,
         companyTierSource: entry.source,
         companyTierAssessmentId:
-          entry.source === "model" ? (entry.assessment?.companyTierAssessmentId ?? null) : null,
+          entry.source === "model"
+            ? (entry.assessment?.companyTierAssessmentId ?? null)
+            : null,
       })),
       tx,
     );
@@ -1186,7 +1426,9 @@ export class PositionsService {
       companyTier: item.companyTier,
       ...companyTierProvenanceFields(
         item.companyTierSource,
-        item.companyTierAssessmentId ? assessments.get(item.companyTierAssessmentId) : undefined,
+        item.companyTierAssessmentId
+          ? assessments.get(item.companyTierAssessmentId)
+          : undefined,
       ),
       decision: item.decision,
       fitScore: item.fitScore,
@@ -1203,14 +1445,23 @@ export class PositionsService {
     // 같은 추천 실행인데 만들 때와 다시 읽을 때의 집계가 달라진다.
     const sourceByCompany = new Map<string, CompanyTierSource>();
     for (const entry of [...ranking, ...pendingCandidates]) {
-      sourceByCompany.set(companyKey(entry.company), entry.companyTierSource ?? "default");
+      sourceByCompany.set(
+        companyKey(entry.company),
+        entry.companyTierSource ?? "default",
+      );
     }
-    const diagnostics = await this.repository.listCollectionDiagnostics(stored.collectionRunId, tx);
+    const diagnostics = await this.repository.listCollectionDiagnostics(
+      stored.collectionRunId,
+      tx,
+    );
     const tierRun = await this.repository.findCompanyTierRunByCollectionRun(
       stored.collectionRunId,
       tx,
     );
-    const analysisRun = await this.repository.findAnalysisRunWithItems(stored.analysisRunId, tx);
+    const analysisRun = await this.repository.findAnalysisRunWithItems(
+      stored.analysisRunId,
+      tx,
+    );
     return recommendationResponseSchema.parse({
       schemaVersion: 1,
       recommendationRunId: stored.recommendationRunId,
@@ -1243,7 +1494,10 @@ export class PositionsService {
       companyTierSummary: tierSourceSummary(
         [...sourceByCompany.values()],
         tierRun
-          ? await this.repository.countFailedCompanyTierItems(tierRun.companyTierRunId, tx)
+          ? await this.repository.countFailedCompanyTierItems(
+              tierRun.companyTierRunId,
+              tx,
+            )
           : 0,
       ),
       collectionHealth: {
@@ -1269,12 +1523,20 @@ export class PositionsService {
     run: CompanyTierRunRow,
     generatedAt: string,
   ): Promise<PositionPreparationResponse> {
-    const positions = await this.repository.listCollectionPositions(run.collectionRunId, tx);
+    const positions = await this.repository.listCollectionPositions(
+      run.collectionRunId,
+      tx,
+    );
     return positionPreparationResponseSchema.parse({
       schemaVersion: 2,
       collectionRunId: run.collectionRunId,
       generatedAt,
-      companyTierQueue: await this.companyTierQueueResponse(tx, run, positions, generatedAt),
+      companyTierQueue: await this.companyTierQueueResponse(
+        tx,
+        run,
+        positions,
+        generatedAt,
+      ),
       summary: await this.analysisSummary(
         tx,
         run.collectionRunId,
@@ -1301,8 +1563,14 @@ export class PositionsService {
     analysisContractVersion: number,
     generatedAt: string,
   ) {
-    const collection = await this.repository.findCollectionRun(collectionRunId, tx);
-    const diagnostics = await this.repository.listCollectionDiagnostics(collectionRunId, tx);
+    const collection = await this.repository.findCollectionRun(
+      collectionRunId,
+      tx,
+    );
+    const diagnostics = await this.repository.listCollectionDiagnostics(
+      collectionRunId,
+      tx,
+    );
     const analyses = groupAnalyses(
       await this.repository.listAnalysesForCollection(collectionRunId, tx),
     );
@@ -1315,7 +1583,10 @@ export class PositionsService {
         generatedAt,
       ),
     );
-    const analysisRun = await this.repository.findAnalysisRunByCollection(collectionRunId, tx);
+    const analysisRun = await this.repository.findAnalysisRunByCollection(
+      collectionRunId,
+      tx,
+    );
     const items = analysisRun?.resultStatuses ?? [];
     return {
       activeCount: positions.length,
@@ -1326,7 +1597,9 @@ export class PositionsService {
       newCount: statuses.filter((status) => status === "new").length,
       changedCount: statuses.filter((status) => status === "changed").length,
       staleCount: statuses.filter((status) => status === "stale").length,
-      completedCount: items.filter((status) => status === "created" || status === "reused").length,
+      completedCount: items.filter(
+        (status) => status === "created" || status === "reused",
+      ).length,
       failedCount: items.filter((status) => status === "failed").length,
       warningSourceCount: publicDiagnostics(diagnostics).length,
     };
@@ -1338,8 +1611,13 @@ export class PositionsService {
     positions: CollectionPositionRow[],
     generatedAt: string,
   ): Promise<CompanyTierQueueResponse> {
-    const items = await this.repository.listCompanyTierRunItems(run.companyTierRunId, tx);
-    const companyKeys = [...new Set(positions.map((position) => position.companyKey))];
+    const items = await this.repository.listCompanyTierRunItems(
+      run.companyTierRunId,
+      tx,
+    );
+    const companyKeys = [
+      ...new Set(positions.map((position) => position.companyKey)),
+    ];
     const preferences = await this.repository.findPreferencesFor(
       [...new Set([...companyKeys, ...items.map((item) => item.companyKey)])],
       tx,
@@ -1363,9 +1641,13 @@ export class PositionsService {
       if (urls.length < 3) urls.push(position.postingUrl);
       urlsByCompany.set(position.companyKey, urls);
     }
-    const manualCount = companyKeys.filter((key) => preferences.get(key)?.tier != null).length;
+    const manualCount = companyKeys.filter(
+      (key) => preferences.get(key)?.tier != null,
+    ).length;
     const modelCount = companyKeys.filter(
-      (key) => preferences.get(key)?.tier == null && valid.get(key)?.recommendedTier != null,
+      (key) =>
+        preferences.get(key)?.tier == null &&
+        valid.get(key)?.recommendedTier != null,
     ).length;
     return companyTierQueueResponseSchema.parse({
       schemaVersion: 1,
@@ -1384,7 +1666,9 @@ export class PositionsService {
           : {}),
         priorTier: item.priorTier,
         priorReason:
-          item.assessmentStatus === "new" ? null : (latest.get(item.companyKey)?.reason ?? null),
+          item.assessmentStatus === "new"
+            ? null
+            : (latest.get(item.companyKey)?.reason ?? null),
         priorValidUntil:
           item.assessmentStatus === "new"
             ? null
@@ -1396,13 +1680,18 @@ export class PositionsService {
         modelCount,
         defaultCount: companyKeys.length - manualCount - modelCount,
         queuedCount: items.length,
-        newCount: items.filter((item) => item.assessmentStatus === "new").length,
-        staleCount: items.filter((item) => item.assessmentStatus === "stale").length,
+        newCount: items.filter((item) => item.assessmentStatus === "new")
+          .length,
+        staleCount: items.filter((item) => item.assessmentStatus === "stale")
+          .length,
         completedCount: items.filter(
-          (item) => item.resultStatus === "created" || item.resultStatus === "reused",
+          (item) =>
+            item.resultStatus === "created" || item.resultStatus === "reused",
         ).length,
-        failedCount: items.filter((item) => item.resultStatus === "failed").length,
-        pendingCount: items.filter((item) => item.resultStatus === "pending").length,
+        failedCount: items.filter((item) => item.resultStatus === "failed")
+          .length,
+        pendingCount: items.filter((item) => item.resultStatus === "pending")
+          .length,
       },
     });
   }

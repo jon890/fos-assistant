@@ -113,7 +113,12 @@ test("넘기기 라우트는 계약 안의 줄만 돌려주고 틀린 단계와 
 test("넘기기 라우트는 비서 글과 서버가 정한 사이트 이름을 넘겨받은 화면까지 그대로 넘긴다", async () => {
   /** 이 라우트가 guide 와 siteName 을 버리면 운영에서 비서의 안내와 사이트 이름이 화면에 닿지 않아 깨진다(handoff-screen 스펙 REQ7, REQ11). */
   const response = await getHandoffs([
-    { ...ROW, need: "LOGIN", guide: "인증 번호 6자리를 넣어 주세요", siteName: "쿠팡" },
+    {
+      ...ROW,
+      need: "LOGIN",
+      guide: "인증 번호 6자리를 넣어 주세요",
+      siteName: "쿠팡",
+    },
   ]);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), [
@@ -207,7 +212,11 @@ async function closeHandoff(
 
 test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 사이트 이름만 돌려준다", async () => {
   const calls: unknown[] = [];
-  const done = await closeHandoff({ outcome: "DONE" }, { result: "CONTINUE" }, calls);
+  const done = await closeHandoff(
+    { outcome: "DONE" },
+    { result: "CONTINUE" },
+    calls,
+  );
 
   assert.equal(done.status, 200);
   assert.deepEqual(await done.json(), { result: "CONTINUE" });
@@ -218,24 +227,58 @@ test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 �
       init: { method: "POST", body: { outcome: "DONE" } },
     },
   ]);
-  const named = await closeHandoff({ outcome: "DONE" }, { result: "CONTINUE", siteName: " 네이버 ", extra: 1 });
-  assert.deepEqual(await named.json(), { result: "CONTINUE", siteName: "네이버" });
-  assert.equal((await closeHandoff({ outcome: "LATER" }, { result: "CONTINUE" })).status, 400);
-  assert.equal((await closeHandoff({ outcome: "STOP" }, { result: "MAYBE" })).status, 502);
+  const named = await closeHandoff(
+    { outcome: "DONE" },
+    { result: "CONTINUE", siteName: " 네이버 ", extra: 1 },
+  );
+  assert.deepEqual(await named.json(), {
+    result: "CONTINUE",
+    siteName: "네이버",
+  });
+  assert.equal(
+    (await closeHandoff({ outcome: "LATER" }, { result: "CONTINUE" })).status,
+    400,
+  );
+  assert.equal(
+    (await closeHandoff({ outcome: "STOP" }, { result: "MAYBE" })).status,
+    502,
+  );
   // 막힌 주문서 준비 넘기기의 「다시 하기」 도 그대로 넘긴다. 받을 넘기기인지는 서버가 본다.
   const retried: unknown[] = [];
-  assert.equal((await closeHandoff({ outcome: "RETRY" }, { result: "RESUMED" }, retried)).status, 200);
-  assert.deepEqual(JSON.parse(JSON.stringify(retried))[0].init.body, { outcome: "RETRY" });
+  assert.equal(
+    (await closeHandoff({ outcome: "RETRY" }, { result: "RESUMED" }, retried))
+      .status,
+    200,
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(retried))[0].init.body, {
+    outcome: "RETRY",
+  });
 });
 
 test("「다시 하기」 는 예상하지 못한 화면 넘기기이고 그 줄의 가장 새 고른 카드에 승인 칸이 아직 없을 때만 그 카드 번호를 준다", () => {
   const chosen = { offerId: "a", status: "CHOSEN", purchaseApproval: null };
-  assert.equal(stuckPreparationOffer("UNEXPECTED_PAGE", [{ ...chosen, offerId: "old", status: "FOLDED" }, chosen]), "a");
-  assert.equal(stuckPreparationOffer("UNEXPECTED_PAGE", [{ ...chosen, status: "OPEN" }]), null, "아직 고르지 않음");
-  assert.equal(stuckPreparationOffer("UNEXPECTED_PAGE", []), null, "카드 없는 줄");
+  assert.equal(
+    stuckPreparationOffer("UNEXPECTED_PAGE", [
+      { ...chosen, offerId: "old", status: "FOLDED" },
+      chosen,
+    ]),
+    "a",
+  );
+  assert.equal(
+    stuckPreparationOffer("UNEXPECTED_PAGE", [{ ...chosen, status: "OPEN" }]),
+    null,
+    "아직 고르지 않음",
+  );
+  assert.equal(
+    stuckPreparationOffer("UNEXPECTED_PAGE", []),
+    null,
+    "카드 없는 줄",
+  );
   assert.equal(stuckPreparationOffer("CAPTCHA", [chosen]), null, "다른 넘기기");
   assert.equal(
-    stuckPreparationOffer("UNEXPECTED_PAGE", [{ ...chosen, purchaseApproval: { revision: 1 } }]),
+    stuckPreparationOffer("UNEXPECTED_PAGE", [
+      { ...chosen, purchaseApproval: { revision: 1 } },
+    ]),
     null,
     "주문서를 읽은 뒤(결제 단계)의 넘기기",
   );
@@ -243,7 +286,19 @@ test("「다시 하기」 는 예상하지 못한 화면 넘기기이고 그 줄
 
 test("「다시 하기」 거절은 준비 시간 지남과 다시 할 수 없는 넘기기를 나눠 알리고, 다른 단추의 거절은 서버 글 그대로다", () => {
   const retry = { label: "다시 하기", outcome: "RETRY" } as const;
-  assert.equal(handoffCloseError(retry, { code: "PRODUCT_OFFER_NOT_OPEN", message: "" }), RETRY_EXPIRED);
-  assert.equal(handoffCloseError(retry, { code: "VALIDATION_FAILED", message: "" }), RETRY_INVALID);
-  assert.equal(handoffCloseError({ label: "다 했어요", outcome: "DONE" }, { code: "X", message: "서버 글" }), "서버 글");
+  assert.equal(
+    handoffCloseError(retry, { code: "PRODUCT_OFFER_NOT_OPEN", message: "" }),
+    RETRY_EXPIRED,
+  );
+  assert.equal(
+    handoffCloseError(retry, { code: "VALIDATION_FAILED", message: "" }),
+    RETRY_INVALID,
+  );
+  assert.equal(
+    handoffCloseError(
+      { label: "다 했어요", outcome: "DONE" },
+      { code: "X", message: "서버 글" },
+    ),
+    "서버 글",
+  );
 });

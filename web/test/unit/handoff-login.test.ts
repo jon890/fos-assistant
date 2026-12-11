@@ -37,22 +37,39 @@ const APPROVAL = {
   remaining: 299,
   expired: false,
   actions: [
-    { id: "0123456789abcdef0123456789abcdef", label: "다른 방법으로 인증", resend: false, use: "OTHER_METHOD" as const },
+    {
+      id: "0123456789abcdef0123456789abcdef",
+      label: "다른 방법으로 인증",
+      resend: false,
+      use: "OTHER_METHOD" as const,
+    },
   ],
 };
 
 test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받는다", () => {
   assert.deepEqual(safeLoginCardState(STATE), STATE);
-  assert.equal(safeLoginCardState({ ...STATE, step: "DONE", notice: "reenter" })?.notice, "reenter");
   assert.equal(
-    safeLoginCardState({ ...STATE, step: "UNKNOWN", fields: [], notice: "relogging", tab: null })?.notice,
+    safeLoginCardState({ ...STATE, step: "DONE", notice: "reenter" })?.notice,
+    "reenter",
+  );
+  assert.equal(
+    safeLoginCardState({
+      ...STATE,
+      step: "UNKNOWN",
+      fields: [],
+      notice: "relogging",
+      tab: null,
+    })?.notice,
     "relogging",
   );
-  assert.deepEqual(safeLoginCardState({ ...STATE, tab: null, notice: "saved" }), {
-    ...STATE,
-    tab: null,
-    notice: "saved",
-  });
+  assert.deepEqual(
+    safeLoginCardState({ ...STATE, tab: null, notice: "saved" }),
+    {
+      ...STATE,
+      tab: null,
+      notice: "saved",
+    },
+  );
   for (const broken of [
     { ...STATE, step: "PASSWORD" },
     { ...STATE, fields: ["username", "otp"] },
@@ -71,7 +88,10 @@ test("승인 칸은 안내 3개, 남은 초 0~1800, 단추 4개와 정한 모양
   const { approval: _omitted, ...withoutApproval } = STATE;
   assert.equal(safeLoginCardState(withoutApproval)?.approval, null);
   assert.deepEqual(
-    safeLoginCardState({ ...settled, approval: { ...APPROVAL, remaining: null, expired: true, actions: [] } })?.approval,
+    safeLoginCardState({
+      ...settled,
+      approval: { ...APPROVAL, remaining: null, expired: true, actions: [] },
+    })?.approval,
     { ...APPROVAL, remaining: null, expired: true, actions: [] },
   );
   for (const broken of [
@@ -82,26 +102,60 @@ test("승인 칸은 안내 3개, 남은 초 0~1800, 단추 4개와 정한 모양
     { ...APPROVAL, expired: "no" },
     { ...APPROVAL, actions: [{ ...APPROVAL.actions[0], id: "ABCDEF0123" }] },
     { ...APPROVAL, actions: [{ ...APPROVAL.actions[0], id: "abc" }] },
-    { ...APPROVAL, actions: [{ ...APPROVAL.actions[0], label: "x".repeat(81) }] },
+    {
+      ...APPROVAL,
+      actions: [{ ...APPROVAL.actions[0], label: "x".repeat(81) }],
+    },
     { ...APPROVAL, actions: [{ ...APPROVAL.actions[0], use: "APPROVE" }] },
     "approval",
   ])
-    assert.equal(safeLoginCardState({ ...settled, approval: broken }), null, JSON.stringify(broken));
+    assert.equal(
+      safeLoginCardState({ ...settled, approval: broken }),
+      null,
+      JSON.stringify(broken),
+    );
 });
 
 test("새 단계와 화면 단추 자리를 받고, 옛 서버가 자리를 주지 않으면 카드로 할 수 없는 단계만 큰 화면 단추다", () => {
-  assert.equal(safeLoginCardState({ ...STATE, step: "JUDGING", fields: [], screen: "secondary" })?.step, "JUDGING");
-  assert.equal(safeLoginCardState({ ...STATE, step: "NOT_LOGIN", fields: [], screen: "primary" })?.screen, "primary");
+  assert.equal(
+    safeLoginCardState({
+      ...STATE,
+      step: "JUDGING",
+      fields: [],
+      screen: "secondary",
+    })?.step,
+    "JUDGING",
+  );
+  assert.equal(
+    safeLoginCardState({
+      ...STATE,
+      step: "NOT_LOGIN",
+      fields: [],
+      screen: "primary",
+    })?.screen,
+    "primary",
+  );
   const { screen: _screen, ...old } = STATE;
   assert.equal(safeLoginCardState(old)?.screen, "secondary");
-  assert.equal(safeLoginCardState({ ...old, step: "UNKNOWN", fields: [] })?.screen, "primary");
-  assert.equal(safeLoginCardState({ ...old, step: "NOT_LOGIN", fields: [] })?.screen, "primary");
+  assert.equal(
+    safeLoginCardState({ ...old, step: "UNKNOWN", fields: [] })?.screen,
+    "primary",
+  );
+  assert.equal(
+    safeLoginCardState({ ...old, step: "NOT_LOGIN", fields: [] })?.screen,
+    "primary",
+  );
   assert.equal(safeLoginCardState({ ...STATE, screen: "big" }), null);
 });
 
 test("동의와 계정 고르기 단계를 받고, 서버가 큰 화면 단추로 보내면 그대로 큰 화면 단추다", () => {
   for (const step of ["CONSENT", "ACCOUNT"]) {
-    const state = safeLoginCardState({ ...STATE, step, fields: [], screen: "primary" });
+    const state = safeLoginCardState({
+      ...STATE,
+      step,
+      fields: [],
+      screen: "primary",
+    });
     assert.equal(state?.step, step);
     assert.equal(state?.screen, "primary");
   }
@@ -109,13 +163,26 @@ test("동의와 계정 고르기 단계를 받고, 서버가 큰 화면 단추�
 
 test("동의 안내와 계정 항목을 계약 모양대로 받고, 빠지면 null 과 빈 목록이며, 번호나 글이 계약 밖이면 카드 상태를 버린다", () => {
   const consent = { items: ["이름", "이메일 주소"], allow: "0123456789abcdef" };
-  const accounts = [{ id: "fedcba9876543210", texts: ["홍길동", "a@example.com"] }];
-  const read = safeLoginCardState({ ...STATE, step: "CONSENT", fields: [], screen: "primary", consent, accounts });
+  const accounts = [
+    { id: "fedcba9876543210", texts: ["홍길동", "a@example.com"] },
+  ];
+  const read = safeLoginCardState({
+    ...STATE,
+    step: "CONSENT",
+    fields: [],
+    screen: "primary",
+    consent,
+    accounts,
+  });
   assert.deepEqual(read?.consent, consent);
   assert.deepEqual(read?.accounts, accounts);
   assert.equal(safeLoginCardState(STATE)?.consent, null);
   assert.deepEqual(safeLoginCardState(STATE)?.accounts, []);
-  assert.equal(safeLoginCardState({ ...STATE, consent: { items: ["이름"], allow: null } })?.consent?.allow, null);
+  assert.equal(
+    safeLoginCardState({ ...STATE, consent: { items: ["이름"], allow: null } })
+      ?.consent?.allow,
+    null,
+  );
   for (const broken of [
     { consent: { items: ["이름"], allow: "not-an-id" } },
     { consent: { items: "이름", allow: null } },
@@ -125,7 +192,11 @@ test("동의 안내와 계정 항목을 계약 모양대로 받고, 빠지면 nu
     { accounts: [{ id: "x", texts: ["a"] }] },
     { accounts: "a" },
   ])
-    assert.equal(safeLoginCardState({ ...STATE, ...broken }), null, JSON.stringify(broken));
+    assert.equal(
+      safeLoginCardState({ ...STATE, ...broken }),
+      null,
+      JSON.stringify(broken),
+    );
 });
 
 test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80자까지의 화면 글을 자르지 않고 보인다", () => {
@@ -134,7 +205,10 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
     ...STATE,
     step: "SETTLED",
     fields: [],
-    approval: { ...APPROVAL, actions: [{ ...APPROVAL.actions[0], label: long, use: null }] },
+    approval: {
+      ...APPROVAL,
+      actions: [{ ...APPROVAL.actions[0], label: long, use: null }],
+    },
   };
   const action = safeLoginCardState(settled)?.approval?.actions[0];
   assert.ok(action);
@@ -142,7 +216,10 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
   assert.equal(approvalActionText({ ...action, use: "RESEND" }), "다시 보내기");
   const { use: _use, ...oldAction } = APPROVAL.actions[0];
   assert.equal(
-    safeLoginCardState({ ...settled, approval: { ...APPROVAL, actions: [oldAction] } })?.approval?.actions[0].use,
+    safeLoginCardState({
+      ...settled,
+      approval: { ...APPROVAL, actions: [oldAction] },
+    })?.approval?.actions[0].use,
     null,
   );
 });
@@ -174,45 +251,91 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
     /다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요/,
   );
   assert.match(
-    loginCardText({ ...STATE, step: "UNKNOWN", fields: [], notice: "relogging" }) ?? "",
+    loginCardText({
+      ...STATE,
+      step: "UNKNOWN",
+      fields: [],
+      notice: "relogging",
+    }) ?? "",
     /저장한 로그인 정보로 다시 로그인하고 있어요/,
   );
-  assert.equal(loginCardText({ ...STATE, step: "JUDGING", fields: [] }), "로그인 화면을 읽고 있어요.");
-  assert.match(loginCardText({ ...STATE, step: "NOT_LOGIN", fields: [] }) ?? "", /로그인 화면을 찾지 못했어요/);
-  assert.equal(loginErrorMessage("SOMETHING"), loginErrorMessage("INTERNAL_ERROR"));
+  assert.equal(
+    loginCardText({ ...STATE, step: "JUDGING", fields: [] }),
+    "로그인 화면을 읽고 있어요.",
+  );
+  assert.match(
+    loginCardText({ ...STATE, step: "NOT_LOGIN", fields: [] }) ?? "",
+    /로그인 화면을 찾지 못했어요/,
+  );
+  assert.equal(
+    loginErrorMessage("SOMETHING"),
+    loginErrorMessage("INTERNAL_ERROR"),
+  );
 });
 
 test("칸 API 아래 동작은 원격 화면, 마치기, 승인 카드 단추, 다시 요청, 간편 로그인 고르기다", () => {
-  assert.deepEqual([...LOGIN_STEPS], ["screen", "done", "action", "retry", "method"]);
+  assert.deepEqual(
+    [...LOGIN_STEPS],
+    ["screen", "done", "action", "retry", "method"],
+  );
 });
 
 test("간편 로그인 선택지와 계정 사이트는 계약 안의 모양만 받고, 빠지면 빈 선택지와 null 이다", () => {
   // 이름은 판단이 고른 제공자 사이트의 이름표라 단추 글 안에 없어도 받는다
   const providers = [
     { id: ID, name: "모모", label: "모모로 로그인" },
-    { id: "fedcba9876543210", name: "zeta-id.net", label: "Continue with Zeta" },
+    {
+      id: "fedcba9876543210",
+      name: "zeta-id.net",
+      label: "Continue with Zeta",
+    },
   ];
-  const provider = { site: "momo.example", siteName: "momo.example", name: "모모" };
-  assert.deepEqual(safeLoginCardState({ ...STATE, providers, provider }), { ...STATE, providers, provider });
+  const provider = {
+    site: "momo.example",
+    siteName: "momo.example",
+    name: "모모",
+  };
+  assert.deepEqual(safeLoginCardState({ ...STATE, providers, provider }), {
+    ...STATE,
+    providers,
+    provider,
+  });
   const { providers: _providers, provider: _provider, ...old } = STATE;
   assert.deepEqual(safeLoginCardState(old), STATE);
   for (const broken of [
     { providers: [{ id: ID, name: "", label: "로그인" }] },
     { providers: [{ name: "모모", label: "모모로 로그인" }] },
     { providers: [{ id: "MOMO", name: "모모", label: "모모로 로그인" }] },
-    { providers: [{ id: ID, name: "모모", label: `모모로 로그인${"x".repeat(40)}` }] },
-    { providers: Array.from({ length: 6 }, (_, i) => ({ id: ID, name: `n${i}`, label: `n${i} login` })) },
+    {
+      providers: [
+        { id: ID, name: "모모", label: `모모로 로그인${"x".repeat(40)}` },
+      ],
+    },
+    {
+      providers: Array.from({ length: 6 }, (_, i) => ({
+        id: ID,
+        name: `n${i}`,
+        label: `n${i} login`,
+      })),
+    },
     { providers: "모모" },
     { provider: { site: "momo.example", siteName: "모모" } },
     { provider: "momo.example" },
   ]) {
-    assert.equal(safeLoginCardState({ ...STATE, ...broken }), null, JSON.stringify(broken));
+    assert.equal(
+      safeLoginCardState({ ...STATE, ...broken }),
+      null,
+      JSON.stringify(broken),
+    );
   }
 });
 
 test("기억한 간편 로그인은 선택지와 같은 모양만 받고, 빠지면 null 이다", () => {
   const method = { id: ID, name: "모모", label: "모모로 로그인" };
-  assert.deepEqual(safeLoginCardState({ ...STATE, method }), { ...STATE, method });
+  assert.deepEqual(safeLoginCardState({ ...STATE, method }), {
+    ...STATE,
+    method,
+  });
   const { method: _method, ...old } = STATE;
   assert.deepEqual(safeLoginCardState(old), STATE);
   for (const broken of [
@@ -221,15 +344,22 @@ test("기억한 간편 로그인은 선택지와 같은 모양만 받고, 빠지
     { id: ID, name: "모모" },
     "모모로 로그인",
   ]) {
-    assert.equal(safeLoginCardState({ ...STATE, method: broken }), null, JSON.stringify(broken));
+    assert.equal(
+      safeLoginCardState({ ...STATE, method: broken }),
+      null,
+      JSON.stringify(broken),
+    );
   }
 });
 
 test("간편 로그인 이름 뒤 조사는 받침을 따른다", () => {
-  assert.deepEqual(
-    ["모모", "구글", "페이스북", "Zeta", "열"].map(withRo),
-    ["모모로", "구글로", "페이스북으로", "Zeta로", "열로"],
-  );
+  assert.deepEqual(["모모", "구글", "페이스북", "Zeta", "열"].map(withRo), [
+    "모모로",
+    "구글로",
+    "페이스북으로",
+    "Zeta로",
+    "열로",
+  ]);
 });
 
 test("2단계 인증 요청 단추, 보안 질문, 그림 글자는 계약 안의 모양만 받고, 빠지면 빈 목록과 null 이다", () => {
@@ -240,24 +370,55 @@ test("2단계 인증 요청 단추, 보안 질문, 그림 글자는 계약 안�
   const question = "가장 기억에 남는 선생님 이름은?";
   const captcha = { image: PNG, refresh: ID };
   assert.deepEqual(
-    safeLoginCardState({ ...STATE, step: "CODE", fields: ["code"], codeRequests }),
+    safeLoginCardState({
+      ...STATE,
+      step: "CODE",
+      fields: ["code"],
+      codeRequests,
+    }),
     { ...STATE, step: "CODE", fields: ["code"], codeRequests },
   );
   assert.deepEqual(
-    safeLoginCardState({ ...STATE, step: "QUESTION", fields: ["answer"], question }),
+    safeLoginCardState({
+      ...STATE,
+      step: "QUESTION",
+      fields: ["answer"],
+      question,
+    }),
     { ...STATE, step: "QUESTION", fields: ["answer"], question },
   );
   assert.deepEqual(
-    safeLoginCardState({ ...STATE, step: "CAPTCHA", fields: ["captcha"], captcha: { image: PNG } }),
-    { ...STATE, step: "CAPTCHA", fields: ["captcha"], captcha: { image: PNG, refresh: null } },
+    safeLoginCardState({
+      ...STATE,
+      step: "CAPTCHA",
+      fields: ["captcha"],
+      captcha: { image: PNG },
+    }),
+    {
+      ...STATE,
+      step: "CAPTCHA",
+      fields: ["captcha"],
+      captcha: { image: PNG, refresh: null },
+    },
   );
   assert.deepEqual(safeLoginCardState({ ...STATE, captcha })?.captcha, captcha);
-  const { codeRequests: _requests, question: _question, captcha: _captcha, ...old } = STATE;
+  const {
+    codeRequests: _requests,
+    question: _question,
+    captcha: _captcha,
+    ...old
+  } = STATE;
   assert.deepEqual(safeLoginCardState(old), STATE);
   for (const broken of [
     { codeRequests: [{ id: ID, label: "문자로 받기" }] },
     { codeRequests: [{ id: "x", label: "문자로 받기", resend: false }] },
-    { codeRequests: Array.from({ length: 4 }, () => ({ id: ID, label: "받기", resend: false })) },
+    {
+      codeRequests: Array.from({ length: 4 }, () => ({
+        id: ID,
+        label: "받기",
+        resend: false,
+      })),
+    },
     { question: "" },
     { question: "질".repeat(201) },
     { captcha: { image: "https://evil.example/c.png" } },
@@ -267,17 +428,36 @@ test("2단계 인증 요청 단추, 보안 질문, 그림 글자는 계약 안�
     { captcha: { image: PNG, refresh: "다른 그림" } },
     { captcha: PNG },
   ]) {
-    assert.equal(safeLoginCardState({ ...STATE, ...broken }), null, JSON.stringify(broken).slice(0, 80));
+    assert.equal(
+      safeLoginCardState({ ...STATE, ...broken }),
+      null,
+      JSON.stringify(broken).slice(0, 80),
+    );
   }
 });
 
 test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으로 정한다", () => {
-  assert.equal(loginCardText({ ...STATE, step: "QUESTION", fields: ["answer"] }), "화면의 질문에 답해 주세요.");
-  assert.equal(loginCardText({ ...STATE, step: "CAPTCHA", fields: ["captcha"] }), "그림의 글자를 넣어 주세요.");
-  assert.equal(loginCardText({ ...STATE, step: "CODE", fields: ["code"] }), "문자로 받은 인증번호를 넣어 주세요.");
+  assert.equal(
+    loginCardText({ ...STATE, step: "QUESTION", fields: ["answer"] }),
+    "화면의 질문에 답해 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "CAPTCHA", fields: ["captcha"] }),
+    "그림의 글자를 넣어 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "CODE", fields: ["code"] }),
+    "문자로 받은 인증번호를 넣어 주세요.",
+  );
   const codeRequests = [{ id: ID, label: "메일로 받기", resend: false }];
-  assert.equal(loginCardText({ ...STATE, step: "CODE", fields: ["code"], codeRequests }), "받은 인증번호를 넣어 주세요.");
-  assert.equal(loginCardText({ ...STATE, step: "CODE", fields: [], codeRequests }), "인증번호를 받을 곳을 골라 주세요.");
+  assert.equal(
+    loginCardText({ ...STATE, step: "CODE", fields: ["code"], codeRequests }),
+    "받은 인증번호를 넣어 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "CODE", fields: [], codeRequests }),
+    "인증번호를 받을 곳을 골라 주세요.",
+  );
 });
 
 test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체 안내로 알린다", () => {

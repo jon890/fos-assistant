@@ -18,7 +18,9 @@ export const ADDRESS_TURNS = 1;
 /** 아무도 듣지 않는 주소다. 확인이 실패해야 하는 것을 검사하는 데 쓴다. */
 const UNREACHABLE = "http://127.0.0.1:1/p/dad";
 
-async function addressOf(context: Parameters<Scenario["run"]>[0]): Promise<string> {
+async function addressOf(
+  context: Parameters<Scenario["run"]>[0],
+): Promise<string> {
   const list = expectStatus(
     await call(context, "/admin/agents", { token: context.tokens.dad }),
     200,
@@ -58,21 +60,34 @@ export const agentAddressScenario: Scenario = {
     try {
       step("주소를 비워 보내면 지금 값이 그대로 남는다");
       expectStatus(await patch(context, null), 200, "주소 없는 변경");
-      expect(await addressOf(context) === original, "주소를 비워 보냈는데 값이 바뀌었다");
+      expect(
+        (await addressOf(context)) === original,
+        "주소를 비워 보냈는데 값이 바뀌었다",
+      );
 
       step("닿지 않는 주소는 저장하지 않고 무엇이 왔는지 알린다");
       const refused = await patch(context, UNREACHABLE);
-      expect(refused.status === 400, `닿지 않는 주소가 거절되지 않았다: ${refused.status}`);
+      expect(
+        refused.status === 400,
+        `닿지 않는 주소가 거절되지 않았다: ${refused.status}`,
+      );
       expect(
         refused.body.includes("could not reach"),
         `무엇이 막혔는지 알리지 않았다: ${refused.body}`,
       );
-      expect(await addressOf(context) === original, "확인이 실패했는데 주소가 바뀌었다");
+      expect(
+        (await addressOf(context)) === original,
+        "확인이 실패했는데 주소가 바뀌었다",
+      );
 
       step("끝에 슬래시를 붙여 보내면 떼고 저장한다");
       const moved = `${gateway.baseUrl}/p/${DAD_BINDING.profileName}`;
-      expectStatus(await patch(context, `${moved}/`), 200, "슬래시를 붙인 주소 변경");
-      expect(await addressOf(context) === moved, "끝의 슬래시를 떼지 않았다");
+      expectStatus(
+        await patch(context, `${moved}/`),
+        200,
+        "슬래시를 붙인 주소 변경",
+      );
+      expect((await addressOf(context)) === moved, "끝의 슬래시를 떼지 않았다");
 
       step("주소를 옮긴 뒤 실행이 새 주소로 나간다");
       const turn = expectStatus(

@@ -81,8 +81,7 @@ test("실제 도구 컴포넌트는 요약을 HTML로 실행하지 않고 제목
   assert.ok(!html.includes("<script>"));
   assert.ok(!html.includes("write_secret_tool"));
   assert.ok(
-    html.indexOf("바로 실행해요") <
-      html.indexOf("connector-tool-caption"),
+    html.indexOf("바로 실행해요") < html.indexOf("connector-tool-caption"),
   );
 });
 
@@ -115,10 +114,7 @@ test("표준 플러그인은 도구를 바로 실행한다고 알리고 마지�
   );
   assert.match(counted, /이 연결의 도구는 바로 실행해요/);
   assert.match(counted, /도구 3개를 받았어요/);
-  assert.match(
-    counted,
-    /그 가운데 1개는 읽기 전용이에요/,
-  );
+  assert.match(counted, /그 가운데 1개는 읽기 전용이에요/);
 
   const noReadOnly = renderToStaticMarkup(
     loaded.StandardPluginTools({ listedTools: 2, readOnlyTools: 0 }),

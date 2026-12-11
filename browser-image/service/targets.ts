@@ -13,13 +13,21 @@ const MAX_LABEL = 80;
 export type TargetState = boolean | "unknown" | "";
 
 /** 응답과 대조에 쓰는 대상 줄이다. */
-export interface TargetRow { ref: string; kind: string; label: string; human: boolean; state: TargetState }
+export interface TargetRow {
+  ref: string;
+  kind: string;
+  label: string;
+  human: boolean;
+  state: TargetState;
+}
 
 /** 화면 전체의 요소 줄 하나다. 차례는 번호, 종류, 이름, 사람 몫 여부다. */
 export type NameRow = [string, string, string, boolean];
 
 /** Control Plane 이 단계에 적어 보낸 대상이다. rows 는 종류와 이름이 같은 요소가 여럿일 때만 온다. */
-export interface Target extends TargetRow { rows?: NameRow[] }
+export interface Target extends TargetRow {
+  rows?: NameRow[];
+}
 
 /** 지금 화면의 요소 하나다. 대상 줄에 서비스가 단계를 해도 되는지 볼 칸을 더했다. */
 export interface ScreenRow extends TargetRow {
@@ -49,7 +57,10 @@ export function clip(value: string, max: number): string {
  * 읽기 식의 원값에서 지금 화면의 요소 줄을 만든다. 요소 수 상한과 그 뒤의 사람 몫 요소 몫, 목적지가 공개 웹 주소가 아닌 링크를
  * 사람 몫으로 보는 것이 Control Plane 과 같다.
  */
-export function screenRows(value: unknown, publicUrl: (url: string) => boolean): ScreenRow[] {
+export function screenRows(
+  value: unknown,
+  publicUrl: (url: string) => boolean,
+): ScreenRow[] {
   const elements = (value as { elements?: unknown })?.elements;
   const out: ScreenRow[] = [];
   let payments = 0;
@@ -62,39 +73,77 @@ export function screenRows(value: unknown, publicUrl: (url: string) => boolean):
     const reason = typeof row.reason === "string" ? row.reason : "";
     if (out.length >= limits.MAX_ELEMENTS) {
       if (row.human_only !== true) continue;
-      if (reason === "payment" && payments < limits.MAX_PAYMENT_EXTRA) payments++;
-      else if (others < limits.MAX_HUMAN_EXTRA - limits.MAX_PAYMENT_EXTRA) others++;
+      if (reason === "payment" && payments < limits.MAX_PAYMENT_EXTRA)
+        payments++;
+      else if (others < limits.MAX_HUMAN_EXTRA - limits.MAX_PAYMENT_EXTRA)
+        others++;
       else continue;
     }
-    const href = kind === "link" && typeof row.href === "string" ? row.href : "";
+    const href =
+      kind === "link" && typeof row.href === "string" ? row.href : "";
     const human = (href !== "" && !publicUrl(href)) || row.human_only === true;
     const toggle = row.toggle === true && kind !== "select";
     out.push({
-      ref, kind, label: clip(typeof row.label === "string" ? row.label : "", MAX_LABEL), human,
-      state: toggle ? (typeof row.checked === "boolean" ? row.checked : "unknown") : "",
-      reason, href,
-      free: !human && row.free_click === true && row.toggle !== true && row.disabled !== true && (kind === "link" ? href !== "" : kind === "button"),
+      ref,
+      kind,
+      label: clip(typeof row.label === "string" ? row.label : "", MAX_LABEL),
+      human,
+      state: toggle
+        ? typeof row.checked === "boolean"
+          ? row.checked
+          : "unknown"
+        : "",
+      reason,
+      href,
+      free:
+        !human &&
+        row.free_click === true &&
+        row.toggle !== true &&
+        row.disabled !== true &&
+        (kind === "link" ? href !== "" : kind === "button"),
     });
   }
   return out;
 }
 
 export function targetRow(row: TargetRow): TargetRow {
-  return { ref: row.ref, kind: row.kind, label: row.label, human: row.human, state: row.state };
+  return {
+    ref: row.ref,
+    kind: row.kind,
+    label: row.label,
+    human: row.human,
+    state: row.state,
+  };
 }
 
-const sameName = (one: TargetRow, other: TargetRow) => one.kind === other.kind && one.label === other.label;
-const sameRows = (now: ScreenRow[], rows: NameRow[]) => rows.length === now.length
-  && now.every((row, index) => { const [ref, kind, label, human] = rows[index]; return row.ref === ref && row.kind === kind && row.label === label && row.human === human; });
+const sameName = (one: TargetRow, other: TargetRow) =>
+  one.kind === other.kind && one.label === other.label;
+const sameRows = (now: ScreenRow[], rows: NameRow[]) =>
+  rows.length === now.length &&
+  now.every((row, index) => {
+    const [ref, kind, label, human] = rows[index];
+    return (
+      row.ref === ref &&
+      row.kind === kind &&
+      row.label === label &&
+      row.human === human
+    );
+  });
 
 /**
  * 같은 번호의 요소가 승인 때와 같은가. 종류, 이름, 사람 몫 여부, 켜짐 상태가 같아야 하고, 이름이 같은 요소가 여럿이면 화면 전체의
  * 요소 줄도 같아야 한다. 번호가 밀린 것은 받지 않는다. 승인 지문과 같은 엄격한 비교다.
  */
 export function unchanged(now: ScreenRow[], target: Target): ScreenRow | null {
-  const row = now.find(each => each.ref === target.ref);
-  if (!row || !sameName(row, target) || row.human !== target.human || row.state !== target.state) return null;
-  const several = now.filter(each => sameName(each, target)).length > 1;
+  const row = now.find((each) => each.ref === target.ref);
+  if (
+    !row ||
+    !sameName(row, target) ||
+    row.human !== target.human ||
+    row.state !== target.state
+  )
+    return null;
+  const several = now.filter((each) => sameName(each, target)).length > 1;
   if (several !== (target.rows !== undefined)) return null;
   return !several || sameRows(now, target.rows!) ? row : null;
 }
@@ -105,20 +154,48 @@ export function unchanged(now: ScreenRow[], target: Target): ScreenRow | null {
  */
 export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
   if (target.rows !== undefined) return unchanged(now, target);
-  const found = now.filter(each => sameName(each, target));
-  return found.length === 1 && found[0].human === target.human && found[0].state === target.state ? found[0] : null;
+  const found = now.filter((each) => sameName(each, target));
+  return found.length === 1 &&
+    found[0].human === target.human &&
+    found[0].state === target.state
+    ? found[0]
+    : null;
 }
 
 /** 요청의 대상 모양을 확인한다. 맞지 않으면 null 이다. */
 export function parseTarget(input: unknown): Target | null {
   const target = (input ?? {}) as Record<string, unknown>;
   const state = target.state;
-  if (typeof target.ref !== "string" || !REF.test(target.ref) || typeof target.kind !== "string" || !KINDS.includes(target.kind)
-    || typeof target.label !== "string" || typeof target.human !== "boolean"
-    || !(typeof state === "boolean" || state === "unknown" || state === "")) return null;
-  const parsed: Target = { ref: target.ref, kind: target.kind, label: target.label, human: target.human, state };
+  if (
+    typeof target.ref !== "string" ||
+    !REF.test(target.ref) ||
+    typeof target.kind !== "string" ||
+    !KINDS.includes(target.kind) ||
+    typeof target.label !== "string" ||
+    typeof target.human !== "boolean" ||
+    !(typeof state === "boolean" || state === "unknown" || state === "")
+  )
+    return null;
+  const parsed: Target = {
+    ref: target.ref,
+    kind: target.kind,
+    label: target.label,
+    human: target.human,
+    state,
+  };
   if (target.rows === undefined) return parsed;
-  if (!Array.isArray(target.rows) || !target.rows.every(row => Array.isArray(row) && row.length === 4
-    && typeof row[0] === "string" && typeof row[1] === "string" && typeof row[2] === "string" && typeof row[3] === "boolean")) return null;
+  if (
+    !Array.isArray(target.rows) ||
+    !target.rows.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === 4 &&
+        typeof row[0] === "string" &&
+        typeof row[1] === "string" &&
+        typeof row[2] === "string" &&
+        typeof row[3] === "boolean",
+    )
+  )
+    return null;
   return { ...parsed, rows: target.rows as NameRow[] };
 }

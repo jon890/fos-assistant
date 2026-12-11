@@ -1,6 +1,10 @@
 // 당근 채용 수집기.
 // 채용 사이트는 클라이언트 렌더라 HTML 파싱이 불안정하지만, Greenhouse job board API가 공개돼 있어 이걸 단일 출처로 쓴다.
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -12,10 +16,12 @@ import {
 } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
-const BOARD_URL = "https://boards-api.greenhouse.io/v1/boards/daangn/jobs?content=true";
+const BOARD_URL =
+  "https://boards-api.greenhouse.io/v1/boards/daangn/jobs?content=true";
 // Greenhouse의 absolute_url은 about.daangn.com 쿼리 형태라 사람이 열기 불편하다.
 // 실제 공고 화면은 careers.daangn.com의 role 경로다.
-const PUBLIC_URL = (id: number) => `https://careers.daangn.com/jobs/role/${id}/`;
+const PUBLIC_URL = (id: number) =>
+  `https://careers.daangn.com/jobs/role/${id}/`;
 
 interface GreenhouseJob {
   id: number;
@@ -29,14 +35,20 @@ interface GreenhouseJob {
   departments?: Array<{ name?: string }>;
 }
 
-async function fetchJson<T>(url: string): Promise<{ ok: boolean; status: number; data: T | null }> {
+async function fetchJson<T>(
+  url: string,
+): Promise<{ ok: boolean; status: number; data: T | null }> {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": UA, Accept: "application/json" },
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) return { ok: false, status: response.status, data: null };
-    return { ok: true, status: response.status, data: (await response.json()) as T };
+    return {
+      ok: true,
+      status: response.status,
+      data: (await response.json()) as T,
+    };
   } catch {
     return { ok: false, status: 0, data: null };
   }
@@ -63,7 +75,10 @@ function section(text: string, start: RegExp, stop: RegExp, max = 650): string {
   if (!startMatch || startMatch.index === undefined) return "";
   const rest = text.slice(startMatch.index + startMatch[0].length);
   const stopMatch = rest.match(stop);
-  return cleanDetail(rest.slice(0, stopMatch?.index ?? Math.min(rest.length, 1800)), max);
+  return cleanDetail(
+    rest.slice(0, stopMatch?.index ?? Math.min(rest.length, 1800)),
+    max,
+  );
 }
 
 function skillsFromText(text: string): string[] {
@@ -89,7 +104,9 @@ function skillsFromText(text: string): string[] {
     "RAG",
   ];
   const lower = text.toLowerCase();
-  return known.filter((skill) => lower.includes(skill.toLowerCase())).slice(0, 12);
+  return known
+    .filter((skill) => lower.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 export function parseDaangnJob(job: GreenhouseJob): Posting | null {
@@ -108,7 +125,9 @@ export function parseDaangnJob(job: GreenhouseJob): Posting | null {
     body,
     /이런\s*일을\s*해요|주요\s*업무|담당\s*업무|What you will do/i,
   );
-  const departments = (job.departments ?? []).map((department) => department.name ?? "").join(" ");
+  const departments = (job.departments ?? [])
+    .map((department) => department.name ?? "")
+    .join(" ");
   if (!isTargetRole(`${title} ${departments} ${mainTasks}`)) return null;
 
   const closesAt = (job.application_deadline ?? "").slice(0, 10);

@@ -14,7 +14,7 @@ export function selectReadings(input: {
 }): ReadingSelectionResult {
   const selection = loadValidatedReadingSelection(
     resolve(input.selectionPath),
-    input.pool
+    input.pool,
   );
 
   return {

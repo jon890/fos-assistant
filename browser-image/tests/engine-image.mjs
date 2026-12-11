@@ -16,11 +16,38 @@ try {
   await page.setContent(`<button onclick="window.trusted=event.isTrusted">펼치기</button><button onclick="window.paid=1">결제하기</button>
     <input type="password" aria-label="비밀번호"><input aria-label="이름">`);
   const pay = { ref: "e2", kind: "button", label: "결제하기" };
-  const count = command => page.locator(elementSelector(engine, command)).count();
-  const before = [await count({ ref: "e1", kind: "button", label: "펼치기", intent: "click" }), await count({ ...pay, intent: "click" }),
-    await count({ ...pay, intent: "click", allow_human: true }), await count({ ref: "e1", kind: "button", label: "다른 이름", intent: "click" }),
-    await count({ ref: "e3", kind: "input", label: "비밀번호", intent: "focus", allow_human: true }),
-    await count({ ref: "e1", kind: "button", label: "펼치기", intent: "click", free: true })];
+  const count = (command) =>
+    page.locator(elementSelector(engine, command)).count();
+  const before = [
+    await count({
+      ref: "e1",
+      kind: "button",
+      label: "펼치기",
+      intent: "click",
+    }),
+    await count({ ...pay, intent: "click" }),
+    await count({ ...pay, intent: "click", allow_human: true }),
+    await count({
+      ref: "e1",
+      kind: "button",
+      label: "다른 이름",
+      intent: "click",
+    }),
+    await count({
+      ref: "e3",
+      kind: "input",
+      label: "비밀번호",
+      intent: "focus",
+      allow_human: true,
+    }),
+    await count({
+      ref: "e1",
+      kind: "button",
+      label: "펼치기",
+      intent: "click",
+      free: true,
+    }),
+  ];
   assert.deepEqual(before, [1, 0, 1, 0, 0, 0]);
   // 페이지 세계의 내장 함수를 판정이 지워지는 쪽으로 바꿔 끼운다. 엔진이 페이지 세계에서 돌면 결제 단추가 사람 몫이 아니게 된다
   await page.evaluate(() => {
@@ -28,18 +55,60 @@ try {
     Element.prototype.getAttribute = () => null;
     Element.prototype.matches = () => false;
     Document.prototype.querySelectorAll = () => [];
-    Object.defineProperty(HTMLElement.prototype, "innerText", { get: () => "일반 단추" });
+    Object.defineProperty(HTMLElement.prototype, "innerText", {
+      get: () => "일반 단추",
+    });
     window.getComputedStyle = () => ({ visibility: "hidden", display: "none" });
   });
-  assert.equal(await page.evaluate(() => /결제/.test("결제하기")), false, "페이지 세계의 내장 함수가 바뀌지 않았다");
-  assert.deepEqual([await count({ ...pay, intent: "click" }), await count({ ...pay, intent: "click", allow_human: true }),
-    await count({ ref: "e3", kind: "input", label: "비밀번호", intent: "focus" })], [0, 1, 0]);
+  assert.equal(
+    await page.evaluate(() => /결제/.test("결제하기")),
+    false,
+    "페이지 세계의 내장 함수가 바뀌지 않았다",
+  );
+  assert.deepEqual(
+    [
+      await count({ ...pay, intent: "click" }),
+      await count({ ...pay, intent: "click", allow_human: true }),
+      await count({
+        ref: "e3",
+        kind: "input",
+        label: "비밀번호",
+        intent: "focus",
+      }),
+    ],
+    [0, 1, 0],
+  );
   // 엔진이 돌려준 요소를 Playwright 가 실제 마우스 사건으로 누르고, 글자는 고른 뒤 넣는다
-  await page.locator(elementSelector(engine, { ref: "e1", kind: "button", label: "펼치기", intent: "click" })).click({ timeout: 3000 });
+  await page
+    .locator(
+      elementSelector(engine, {
+        ref: "e1",
+        kind: "button",
+        label: "펼치기",
+        intent: "click",
+      }),
+    )
+    .click({ timeout: 3000 });
   assert.equal(await page.evaluate(() => window.trusted), true);
-  await page.locator(elementSelector(engine, { ref: "e4", kind: "input", label: "이름", intent: "focus" })).selectText({ timeout: 3000 });
+  await page
+    .locator(
+      elementSelector(engine, {
+        ref: "e4",
+        kind: "input",
+        label: "이름",
+        intent: "focus",
+      }),
+    )
+    .selectText({ timeout: 3000 });
   await page.keyboard.insertText("probe");
-  assert.equal(await page.evaluate(() => document.querySelectorAll.call === undefined ? "" : document.getElementsByTagName("input")[1].value), "probe");
+  assert.equal(
+    await page.evaluate(() =>
+      document.querySelectorAll.call === undefined
+        ? ""
+        : document.getElementsByTagName("input")[1].value,
+    ),
+    "probe",
+  );
   assert.equal(await page.evaluate(() => window.paid), undefined);
   console.log(JSON.stringify({ isolated_selector_engine: true }));
 } finally {

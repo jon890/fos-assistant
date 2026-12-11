@@ -20,11 +20,16 @@ async function createConversation(page: Page, text: string) {
     data: { text, agentCode: "browser" },
   });
   expect(created.ok()).toBeTruthy();
-  const conversationId = ((await created.json()) as { conversationId: string }).conversationId;
+  const conversationId = ((await created.json()) as { conversationId: string })
+    .conversationId;
   const { messages } = (await (
-    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+    await page.request.get(
+      `/api/chat/conversations/${conversationId}/messages/page`,
+    )
   ).json()) as { messages: { role: string; executionId: number | null }[] };
-  const executionId = messages.find((message) => message.role === "ASSISTANT")?.executionId;
+  const executionId = messages.find(
+    (message) => message.role === "ASSISTANT",
+  )?.executionId;
   expect(executionId).toBeTruthy();
   return { conversationId, executionId: executionId as number };
 }
@@ -33,13 +38,38 @@ async function createConversation(page: Page, text: string) {
 const LINKEDIN = {
   kind: "profile",
   basis: "기준 원고",
-  summary: "헤드라인을 원고대로 바꿨어요. 소개는 저장 직전에서 멈췄고, NHN 경력은 아직이에요",
+  summary:
+    "헤드라인을 원고대로 바꿨어요. 소개는 저장 직전에서 멈췄고, NHN 경력은 아직이에요",
   fields: [
-    { name: "헤드라인", before: "백엔드 개발자", after: "8년차 자바 백엔드 개발자", state: "applied", waitLabel: null, sensitive: false },
-    { name: "소개", before: null, after: null, state: "waiting", waitLabel: "저장 기다림", sensitive: false },
-    { name: "NHN 경력", before: null, after: null, state: "not_yet", waitLabel: null, sensitive: false },
+    {
+      name: "헤드라인",
+      before: "백엔드 개발자",
+      after: "8년차 자바 백엔드 개발자",
+      state: "applied",
+      waitLabel: null,
+      sensitive: false,
+    },
+    {
+      name: "소개",
+      before: null,
+      after: null,
+      state: "waiting",
+      waitLabel: "저장 기다림",
+      sensitive: false,
+    },
+    {
+      name: "NHN 경력",
+      before: null,
+      after: null,
+      state: "not_yet",
+      waitLabel: null,
+      sensitive: false,
+    },
   ],
-  nextAction: { label: "소개 저장하러 가기", url: "https://www.linkedin.example/in/me/edit/about" },
+  nextAction: {
+    label: "소개 저장하러 가기",
+    url: "https://www.linkedin.example/in/me/edit/about",
+  },
   view: { site: "LinkedIn", url: "https://www.linkedin.example/in/me" },
 };
 
@@ -91,51 +121,108 @@ async function routeTasks(
   cards: () => unknown[],
   recheckAt: () => string | null = () => null,
 ) {
-  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) =>
-    route.fulfill({ json: { cards: cards(), recheckAt: recheckAt() } }),
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/tasks`,
+    (route: Route) =>
+      route.fulfill({ json: { cards: cards(), recheckAt: recheckAt() } }),
   );
 }
 
-test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 보이고 작업 과정을 펼치면 목적이 보인다", async ({ page }, testInfo) => {
-  const { conversationId, executionId } = await createConversation(page, `LinkedIn 갱신 ${Date.now()}`);
+test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 보이고 작업 과정을 펼치면 목적이 보인다", async ({
+  page,
+}, testInfo) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `LinkedIn 갱신 ${Date.now()}`,
+  );
   const report = {
     ...LINKEDIN,
     fields: [
       ...LINKEDIN.fields,
-      { name: "연락처 이메일", before: null, after: null, state: "applied", waitLabel: null, sensitive: true },
+      {
+        name: "연락처 이메일",
+        before: null,
+        after: null,
+        state: "applied",
+        waitLabel: null,
+        sensitive: true,
+      },
     ],
   };
   await routeTasks(page, conversationId, () => [
-    singleWork(executionId, "SUCCEEDED", "SUCCEEDED", report, { partial: true, resultExecutionId: executionId }),
+    singleWork(executionId, "SUCCEEDED", "SUCCEEDED", report, {
+      partial: true,
+      resultExecutionId: executionId,
+    }),
   ]);
   const steps: string[] = [];
-  await page.route(`**/api/chat/conversations/${conversationId}/works/*/subtasks/*/steps`, (route: Route) => {
-    steps.push(new URL(route.request().url()).pathname);
-    return route.fulfill({
-      json: {
-        steps: [
-          { toolName: "browser_page_click", connector: null, purpose: "소개 수정 창 열기", detail: null, failed: false, blocked: false },
-          { toolName: "browser_page_read", connector: null, purpose: null, detail: null, failed: true, blocked: false },
-        ],
-        truncated: false,
-      },
-    });
-  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/works/*/subtasks/*/steps`,
+    (route: Route) => {
+      steps.push(new URL(route.request().url()).pathname);
+      return route.fulfill({
+        json: {
+          steps: [
+            {
+              toolName: "browser_page_click",
+              connector: null,
+              purpose: "소개 수정 창 열기",
+              detail: null,
+              failed: false,
+              blocked: false,
+            },
+            {
+              toolName: "browser_page_read",
+              connector: null,
+              purpose: null,
+              detail: null,
+              failed: true,
+              blocked: false,
+            },
+          ],
+          truncated: false,
+        },
+      });
+    },
+  );
   await page.goto(`/chat/${conversationId}`);
 
   const card = page.getByTestId("task-card");
-  await expect(card.getByTestId("task-card-name")).toHaveText("커리어에게 맡긴 일");
+  await expect(card.getByTestId("task-card-name")).toHaveText(
+    "커리어에게 맡긴 일",
+  );
   await expect(card.getByTestId("task-card-state")).toHaveText("일부 끝남");
   await expect(card.getByRole("button", { name: "결과 보기" })).toBeVisible();
-  await expect(card.getByTestId("work-report-title")).toHaveText("LinkedIn 프로필 갱신");
-  await expect(card.getByTestId("work-kind-icon")).toHaveAttribute("data-kind", "profile");
-  await expect(card.getByTestId("work-report-basis")).toHaveText("기준 원고 · 4칸 가운데 2칸 반영");
-  await expect(card.getByTestId("work-report-summary")).toHaveText(LINKEDIN.summary);
-  await expect(card.getByTestId("work-report-field-name")).toHaveText(["헤드라인", "소개", "NHN 경력", "연락처 이메일"]);
-  await expect(card.getByTestId("work-report-field-pill")).toHaveText(["반영함", "저장 기다림", "아직", "반영함"]);
+  await expect(card.getByTestId("work-report-title")).toHaveText(
+    "LinkedIn 프로필 갱신",
+  );
+  await expect(card.getByTestId("work-kind-icon")).toHaveAttribute(
+    "data-kind",
+    "profile",
+  );
+  await expect(card.getByTestId("work-report-basis")).toHaveText(
+    "기준 원고 · 4칸 가운데 2칸 반영",
+  );
+  await expect(card.getByTestId("work-report-summary")).toHaveText(
+    LINKEDIN.summary,
+  );
+  await expect(card.getByTestId("work-report-field-name")).toHaveText([
+    "헤드라인",
+    "소개",
+    "NHN 경력",
+    "연락처 이메일",
+  ]);
+  await expect(card.getByTestId("work-report-field-pill")).toHaveText([
+    "반영함",
+    "저장 기다림",
+    "아직",
+    "반영함",
+  ]);
   const headline = card.getByTestId("work-report-field").first();
   await expect(headline.locator("del")).toHaveText("백엔드 개발자");
-  await expect(headline.getByTestId("work-report-field-after")).toHaveText("8년차 자바 백엔드 개발자");
+  await expect(headline.getByTestId("work-report-field-after")).toHaveText(
+    "8년차 자바 백엔드 개발자",
+  );
   // 가린 칸은 전과 후 없이 이름과 알약만 보인다(DECISION44).
   const email = card.getByTestId("work-report-field").last();
   await expect(email.getByTestId("work-report-field-before")).toHaveCount(0);
@@ -145,48 +232,72 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
   await expect(save).toHaveAttribute("href", LINKEDIN.nextAction.url);
   await expect(save).toHaveAttribute("target", "_blank");
   await expect(save).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(card.getByRole("link", { name: "LinkedIn에서 보기" })).toHaveAttribute("href", LINKEDIN.view.url);
-  await page.screenshot({ path: testInfo.outputPath("work-report-partial.png"), fullPage: true });
+  await expect(
+    card.getByRole("link", { name: "LinkedIn에서 보기" }),
+  ).toHaveAttribute("href", LINKEDIN.view.url);
+  await page.screenshot({
+    path: testInfo.outputPath("work-report-partial.png"),
+    fullPage: true,
+  });
 
-  const toggle = card.getByRole("button", { name: "작업 과정 보기(조작 12번)" });
+  const toggle = card.getByRole("button", {
+    name: "작업 과정 보기(조작 12번)",
+  });
   await toggle.click();
   await expect(card.getByTestId("work-step")).toHaveCount(2);
-  await expect(card.getByTestId("work-step").first()).toHaveText("소개 수정 창 열기");
+  await expect(card.getByTestId("work-step").first()).toHaveText(
+    "소개 수정 창 열기",
+  );
   // 목적을 적지 않은 줄은 지금 도구 문구로 보인다.
-  await expect(card.getByTestId("work-step").last()).not.toContainText("browser_page_read");
-  await expect(card.getByTestId("work-step").last()).toContainText("실패했어요");
+  await expect(card.getByTestId("work-step").last()).not.toContainText(
+    "browser_page_read",
+  );
+  await expect(card.getByTestId("work-step").last()).toContainText(
+    "실패했어요",
+  );
   // 접었다 펼쳐도 다시 읽지 않는다.
   await toggle.click();
   await toggle.click();
   await expect(card.getByTestId("work-step")).toHaveCount(2);
-  expect(steps).toEqual([`/api/chat/conversations/${conversationId}/works/77/subtasks/501/steps`]);
+  expect(steps).toEqual([
+    `/api/chat/conversations/${conversationId}/works/77/subtasks/501/steps`,
+  ]);
 });
 
-test("승인을 기다리는 일 카드는 그때까지의 보고 아래에 승인 카드가 있고 행동 단추가 없다", async ({ page }) => {
-  const { conversationId, executionId } = await createConversation(page, `소개 저장 승인 ${Date.now()}`);
-  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
-    route.fulfill({
-      json: [
-        {
-          actionId: ACTION_ID,
-          connectorId: "demo-notes",
-          toolName: "write_note",
-          title: "소개 저장",
-          risk: "WRITE",
-          status: "PENDING",
-          argsJson: JSON.stringify({ title: "소개" }),
-          resultText: null,
-          errorCode: null,
-          createdAt: "2026-12-06T00:00:00Z",
-          expiresAt: "2026-12-07T00:00:00Z",
-          grantAllowed: true,
-          hiddenArgs: false,
-        },
-      ],
-    }),
+test("승인을 기다리는 일 카드는 그때까지의 보고 아래에 승인 카드가 있고 행동 단추가 없다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `소개 저장 승인 ${Date.now()}`,
+  );
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    (route: Route) =>
+      route.fulfill({
+        json: [
+          {
+            actionId: ACTION_ID,
+            connectorId: "demo-notes",
+            toolName: "write_note",
+            title: "소개 저장",
+            risk: "WRITE",
+            status: "PENDING",
+            argsJson: JSON.stringify({ title: "소개" }),
+            resultText: null,
+            errorCode: null,
+            createdAt: "2026-12-06T00:00:00Z",
+            expiresAt: "2026-12-07T00:00:00Z",
+            grantAllowed: true,
+            hiddenArgs: false,
+          },
+        ],
+      }),
   );
   await routeTasks(page, conversationId, () => [
-    singleWork(executionId, "NEEDS_ACTION", "NEEDS_ACTION", LINKEDIN, { approvalIds: [ACTION_ID] }),
+    singleWork(executionId, "NEEDS_ACTION", "NEEDS_ACTION", LINKEDIN, {
+      approvalIds: [ACTION_ID],
+    }),
   ]);
   await page.goto(`/chat/${conversationId}`);
 
@@ -203,10 +314,17 @@ test("승인을 기다리는 일 카드는 그때까지의 보고 아래에 승�
   expect(fields && approvalBox && approvalBox.y > fields.y).toBeTruthy();
 });
 
-test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 보고가 없는 끝난 일은 지금처럼 한 줄로 접힌다", async ({ page }) => {
-  const { conversationId, executionId } = await createConversation(page, `진행 중 일 ${Date.now()}`);
+test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 보고가 없는 끝난 일은 지금처럼 한 줄로 접힌다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `진행 중 일 ${Date.now()}`,
+  );
   const startedAt = new Date(Date.now() - 3 * 60_000 - 5_000).toISOString();
-  let cards: unknown[] = [singleWork(executionId, "RUNNING", "RUNNING", LINKEDIN, { startedAt })];
+  let cards: unknown[] = [
+    singleWork(executionId, "RUNNING", "RUNNING", LINKEDIN, { startedAt }),
+  ];
   await routeTasks(page, conversationId, () => cards);
   await page.goto(`/chat/${conversationId}`);
 
@@ -217,7 +335,11 @@ test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 
   await expect(card.getByTestId("work-report-field")).toHaveCount(3);
   await expect(card.getByTestId("work-report-links")).toHaveCount(0);
 
-  cards = [singleWork(executionId, "SUCCEEDED", "SUCCEEDED", null, { resultExecutionId: executionId })];
+  cards = [
+    singleWork(executionId, "SUCCEEDED", "SUCCEEDED", null, {
+      resultExecutionId: executionId,
+    }),
+  ];
   await page.reload();
   await expect(card.getByTestId("task-card-state")).toHaveText("끝났어요");
   await expect(card.getByTestId("work-report")).toHaveCount(0);
@@ -225,8 +347,13 @@ test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 
   await expect(card).toHaveClass(/px-3 py-2/);
 });
 
-test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 수가 늘면 접지 않고 새로 읽어 셈과 목록을 맞춘다", async ({ page }) => {
-  const { conversationId, executionId } = await createConversation(page, `이어 가는 일 ${Date.now()}`);
+test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 수가 늘면 접지 않고 새로 읽어 셈과 목록을 맞춘다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `이어 가는 일 ${Date.now()}`,
+  );
   let stepCount = 1;
   // 답마다 곧 다시 읽으라고 해 조작 수가 바뀌는 것을 본다.
   await routeTasks(
@@ -241,22 +368,25 @@ test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 �
   );
   const purposes = ["소개 수정 창 열기", "소개 글 넣기"];
   let calls = 0;
-  await page.route(`**/api/chat/conversations/${conversationId}/works/*/subtasks/*/steps`, (route: Route) => {
-    calls += 1;
-    return route.fulfill({
-      json: {
-        steps: purposes.slice(0, stepCount).map((purpose) => ({
-          toolName: "browser_page_click",
-          connector: null,
-          purpose,
-          detail: null,
-          failed: false,
-          blocked: false,
-        })),
-        truncated: false,
-      },
-    });
-  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/works/*/subtasks/*/steps`,
+    (route: Route) => {
+      calls += 1;
+      return route.fulfill({
+        json: {
+          steps: purposes.slice(0, stepCount).map((purpose) => ({
+            toolName: "browser_page_click",
+            connector: null,
+            purpose,
+            detail: null,
+            failed: false,
+            blocked: false,
+          })),
+          truncated: false,
+        },
+      });
+    },
+  );
   await page.goto(`/chat/${conversationId}`);
 
   const card = page.getByTestId("task-card");
@@ -266,21 +396,45 @@ test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 �
   stepCount = 2;
   const toggle = card.getByRole("button", { name: "작업 과정 보기(조작 2번)" });
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(card.getByTestId("work-step")).toHaveText(["소개 수정 창 열기", "소개 글 넣기"]);
+  await expect(card.getByTestId("work-step")).toHaveText([
+    "소개 수정 창 열기",
+    "소개 글 넣기",
+  ]);
   expect(calls).toBe(2);
 });
 
-test("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 보이고, 그만둔 카드는 접힌 채 펼치면 보고 칸이 단추 없이 보인다", async ({ page }) => {
-  const { conversationId, executionId } = await createConversation(page, `찾아보기 일 ${Date.now()}`);
-  const research = { kind: "research", basis: null, summary: "봄 제철 과일 세 가지를 찾았어요", fields: [], nextAction: null, view: null };
-  let cards: unknown[] = [singleWork(executionId, "SUCCEEDED", "SUCCEEDED", research, { resultExecutionId: executionId })];
+test("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 보이고, 그만둔 카드는 접힌 채 펼치면 보고 칸이 단추 없이 보인다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `찾아보기 일 ${Date.now()}`,
+  );
+  const research = {
+    kind: "research",
+    basis: null,
+    summary: "봄 제철 과일 세 가지를 찾았어요",
+    fields: [],
+    nextAction: null,
+    view: null,
+  };
+  let cards: unknown[] = [
+    singleWork(executionId, "SUCCEEDED", "SUCCEEDED", research, {
+      resultExecutionId: executionId,
+    }),
+  ];
   await routeTasks(page, conversationId, () => cards);
   await page.goto(`/chat/${conversationId}`);
 
   const card = page.getByTestId("task-card");
   await expect(card.getByTestId("task-card-state")).toHaveText("끝났어요");
-  await expect(card.getByTestId("work-kind-icon")).toHaveAttribute("data-kind", "research");
-  await expect(card.getByTestId("work-report-summary")).toHaveText("봄 제철 과일 세 가지를 찾았어요");
+  await expect(card.getByTestId("work-kind-icon")).toHaveAttribute(
+    "data-kind",
+    "research",
+  );
+  await expect(card.getByTestId("work-report-summary")).toHaveText(
+    "봄 제철 과일 세 가지를 찾았어요",
+  );
   await expect(card.getByTestId("work-report-basis")).toHaveCount(0);
   await expect(card.getByTestId("work-report-fields")).toHaveCount(0);
   // 끝나도 접지 않는다(DECISION52).

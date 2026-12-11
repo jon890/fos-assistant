@@ -53,7 +53,9 @@ const line = (value: unknown) =>
 
 test("Control Plane 로그에서 단계 사건만 골라 읽는다", () => {
   const events = parseBackendPipelineEvents(
-    ["다른 로그 {\"text\":\"본문\"}", line(embedded), line(referenced), ""].join("\n"),
+    ['다른 로그 {"text":"본문"}', line(embedded), line(referenced), ""].join(
+      "\n",
+    ),
   );
   assert.deepEqual(events, [embedded, referenced]);
 });
@@ -62,7 +64,11 @@ test("허용 목록 밖의 칸, 글, 잘못된 번호와 자리는 거절한다"
   const broken: unknown[] = [
     { ...embedded, caption: "사진 설명" },
     { ...referenced, title: "원고 제목" },
-    { ...embedded, assets: [{ assetId: "11", position: 0, text: "x" }], count: 1 },
+    {
+      ...embedded,
+      assets: [{ assetId: "11", position: 0, text: "x" }],
+      count: 1,
+    },
     { ...embedded, assets: [{ assetId: "abc", position: 0 }], count: 1 },
     { ...embedded, count: 3 },
     { ...embedded, assets: [embedded.assets[1], embedded.assets[0]] },
@@ -74,7 +80,10 @@ test("허용 목록 밖의 칸, 글, 잘못된 번호와 자리는 거절한다"
     { ...embedded, schemaVersion: 2 },
   ];
   for (const value of broken) {
-    assert.throws(() => parseBackendPipelineEvents(line(value)), /BACKEND_EVENT_/);
+    assert.throws(
+      () => parseBackendPipelineEvents(line(value)),
+      /BACKEND_EVENT_/,
+    );
   }
   assert.throws(
     () => parseBackendPipelineEvents("media-pipeline {잘린"),
@@ -99,14 +108,24 @@ test("첨부 번호를 manifest 키로 잇고 싣지 못한 사진은 실패로 
     ],
   );
   assert.throws(
-    () => backendEvidence(event!, "run-1", new Map([["11", "synthetic-1"]]), "FAKE_HERMES"),
+    () =>
+      backendEvidence(
+        event!,
+        "run-1",
+        new Map([["11", "synthetic-1"]]),
+        "FAKE_HERMES",
+      ),
     /BACKEND_EVENT_FOREIGN_ID/,
   );
 });
 
 test("지난 사진 참조와 원본 조회 사건의 정상 줄을 받는다", () => {
   const events = parseBackendPipelineEvents(
-    [line(pastReferenced), line(inspected), line({ ...inspected, mode: "OVERVIEW", outcome: "OK" })].join("\n"),
+    [
+      line(pastReferenced),
+      line(inspected),
+      line({ ...inspected, mode: "OVERVIEW", outcome: "OK" }),
+    ].join("\n"),
   );
   assert.deepEqual(events, [
     pastReferenced,
@@ -128,14 +147,23 @@ test("지난 사진 참조와 원본 조회 사건의 허용 밖 칸과 값은 �
     { ...pastReferenced, assets: [{ assetId: "11", position: 1 }], count: 1 },
   ];
   for (const value of broken) {
-    assert.throws(() => parseBackendPipelineEvents(line(value)), /BACKEND_EVENT_INVALID/);
+    assert.throws(
+      () => parseBackendPipelineEvents(line(value)),
+      /BACKEND_EVENT_INVALID/,
+    );
   }
 });
 
 test("원본 조회 사건은 단계 증거로 바꾸지 않는다", () => {
   const [event] = parseBackendPipelineEvents(line(inspected));
   assert.throws(
-    () => backendEvidence(event!, "run-1", new Map([["11", "synthetic-1"]]), "FAKE_HERMES"),
+    () =>
+      backendEvidence(
+        event!,
+        "run-1",
+        new Map([["11", "synthetic-1"]]),
+        "FAKE_HERMES",
+      ),
     /BACKEND_EVENT_STAGE_UNSUPPORTED/,
   );
 });

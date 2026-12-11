@@ -53,9 +53,9 @@ async function getCatalog(items: unknown[]): Promise<Response> {
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
       ...contractCalls(async (path: string) => {
-          assert.equal(path, "/api/v1/connectors");
-          return { ok: true, status: 200, data: items };
-        }),
+        assert.equal(path, "/api/v1/connectors");
+        return { ok: true, status: 200, data: items };
+      }),
     },
     "@/lib/agent-connections-block": connectionBlock,
     "@/lib/connection": connection,
@@ -257,7 +257,10 @@ test("실제 GET은 도구 제목도 요약과 같은 규칙으로 정제한다"
 test("실제 GET은 공통 경계마다 정책을 보존하고 요약만 정제하며 모델용 설명은 버린다", async () => {
   const vectors = JSON.parse(
     await readFile(
-      new URL("../../../test/fixtures/connector-tool-descriptions.json", import.meta.url),
+      new URL(
+        "../../../test/fixtures/connector-tool-descriptions.json",
+        import.meta.url,
+      ),
       "utf8",
     ),
   );
@@ -291,7 +294,12 @@ test("실제 GET은 공통 경계마다 정책을 보존하고 요약만 정제�
 });
 
 test("실제 GET은 금융 보호 표시를 참일 때만 옮기고 다른 값은 거짓으로 읽는다", async () => {
-  const tool = { title: "주문서 채우기", risk: "PURCHASE", approval: "ALWAYS", grant: false };
+  const tool = {
+    title: "주문서 채우기",
+    risk: "PURCHASE",
+    approval: "ALWAYS",
+    grant: false,
+  };
   const response = await getCatalog([
     summary({
       tools: [
@@ -356,16 +364,27 @@ test("웹 카탈로그 라우트는 ownerBrowser 표시를 참일 때만 옮기�
 test("시작 사례는 제목과 글만 옮기고, 비었거나 없으면 null 이며 셸 필요 표시는 참일 때만 옮긴다", async () => {
   const response = await getCatalog([
     summary({
-      startUseCase: { id: "start", title: " 시작하기 ", prompt: "시작해 줘", extra: "x" },
+      startUseCase: {
+        id: "start",
+        title: " 시작하기 ",
+        prompt: "시작해 줘",
+        extra: "x",
+      },
       needsShell: true,
     }),
-    summary({ startUseCase: { id: "start", title: "", prompt: "시작해 줘" }, needsShell: "true" }),
+    summary({
+      startUseCase: { id: "start", title: "", prompt: "시작해 줘" },
+      needsShell: "true",
+    }),
     summary({ startUseCase: undefined, needsShell: undefined }),
   ]);
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(
-    body.map((item: { startUseCase: unknown; needsShell: boolean }) => [item.startUseCase, item.needsShell]),
+    body.map((item: { startUseCase: unknown; needsShell: boolean }) => [
+      item.startUseCase,
+      item.needsShell,
+    ]),
     [
       [{ title: "시작하기", prompt: "시작해 줘" }, true],
       [null, false],
@@ -375,11 +394,22 @@ test("시작 사례는 제목과 글만 옮기고, 비었거나 없으면 null �
 });
 
 test("붙은 에이전트 줄은 빠진 스킬을 옮기고 옛 응답은 빈 목록으로 읽는다", async () => {
-  const binding = { agentCode: "a-made", agentName: "담당", status: "READY", restartRequired: false, applyFailed: false };
+  const binding = {
+    agentCode: "a-made",
+    agentName: "담당",
+    status: "READY",
+    restartRequired: false,
+    applyFailed: false,
+  };
   const response = await getCatalog([
     summary({
       bindings: [
-        { ...binding, skippedSkills: [{ name: "memo", reasons: ["sandbox_env_missing"], extra: 1 }] },
+        {
+          ...binding,
+          skippedSkills: [
+            { name: "memo", reasons: ["sandbox_env_missing"], extra: 1 },
+          ],
+        },
         binding,
       ],
     }),
@@ -387,7 +417,9 @@ test("붙은 에이전트 줄은 빠진 스킬을 옮기고 옛 응답은 빈 �
   assert.equal(response.status, 200);
   const [item] = await response.json();
   assert.deepEqual(
-    item.bindings.map((entry: { skippedSkills: unknown }) => entry.skippedSkills),
+    item.bindings.map(
+      (entry: { skippedSkills: unknown }) => entry.skippedSkills,
+    ),
     [[{ name: "memo", reasons: ["sandbox_env_missing"] }], []],
   );
 });
@@ -439,16 +471,30 @@ test("버전과 바뀐 점, 기록 주소를 옮기고 모양이 틀린 칸만 n
   const changelogUrl = "https://example.com/demo/CHANGELOG.md";
   const response = await getCatalog([
     summary({ version: "0.2.0", changes, changelogUrl, extra: "버림" }),
-    summary({ version: "0.2.0", changes: [...changes, changes[0], changes[1]] }),
-    summary({ version: "0.2.0", changes: [{ ...changes[0], items: Array(11).fill("줄") }] }),
+    summary({
+      version: "0.2.0",
+      changes: [...changes, changes[0], changes[1]],
+    }),
+    summary({
+      version: "0.2.0",
+      changes: [{ ...changes[0], items: Array(11).fill("줄") }],
+    }),
     summary({ version: "0.2.0", changes: [{ ...changes[0], items: [1] }] }),
-    summary({ version: "0.2.0", changes: "글", changelogUrl: "http://example.com/x" }),
+    summary({
+      version: "0.2.0",
+      changes: "글",
+      changelogUrl: "http://example.com/x",
+    }),
     summary({ version: 2, changes }),
   ]);
   assert.equal(response.status, 200);
   const body = (await response.json()) as Record<string, unknown>[];
   assert.deepEqual(
-    body.map(({ version, changes: found, changelogUrl: url }) => ({ version, changes: found, changelogUrl: url })),
+    body.map(({ version, changes: found, changelogUrl: url }) => ({
+      version,
+      changes: found,
+      changelogUrl: url,
+    })),
     [
       { version: "0.2.0", changes, changelogUrl },
       { version: "0.2.0", changes: null, changelogUrl: null },

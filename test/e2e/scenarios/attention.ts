@@ -7,7 +7,13 @@
 import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";
 
 type Turn = { conversationId: string };
-type Item = { itemKey: string; stateKey: string; attention: string; channel: string; conversationId: string | null };
+type Item = {
+  itemKey: string;
+  stateKey: string;
+  attention: string;
+  channel: string;
+  conversationId: string | null;
+};
 type Card = { key: string; status: string; nowCount: number; items: Item[] };
 type View = { nowCount: number; cards: Card[] };
 
@@ -34,7 +40,11 @@ export const attentionScenario: Scenario = {
         await call(context, "/chat/messages", {
           method: "POST",
           token,
-          body: { conversationId: started.conversationId, text: "목록을 다시 정리해 줘", agentCode: "dad" },
+          body: {
+            conversationId: started.conversationId,
+            text: "목록을 다시 정리해 줘",
+            agentCode: "dad",
+          },
         }),
         429,
         "붐빌 때 보낸 turn",
@@ -43,14 +53,32 @@ export const attentionScenario: Scenario = {
       context.hermes.clearBusy();
     }
 
-    step("실패 카드에 그 대화가 NOW 와 IN_APP 으로 있고 응답에 오류 코드가 없다");
-    const viewed = expectStatus(await call(context, "/attention", { token }), 200, "지금 화면");
-    expect(!viewed.body.includes("HERMES_BUSY"), `응답에 실행의 오류 코드가 실렸다:\n${viewed.body}`);
+    step(
+      "실패 카드에 그 대화가 NOW 와 IN_APP 으로 있고 응답에 오류 코드가 없다",
+    );
+    const viewed = expectStatus(
+      await call(context, "/attention", { token }),
+      200,
+      "지금 화면",
+    );
+    expect(
+      !viewed.body.includes("HERMES_BUSY"),
+      `응답에 실행의 오류 코드가 실렸다:\n${viewed.body}`,
+    );
     const view = viewed.json<View>();
     const failure = failuresOf(view).find((item) => item.itemKey === itemKey);
-    expect(failure !== undefined, `실패 카드에 ${itemKey} 가 없다:\n${viewed.body}`);
-    expect(failure!.attention === "NOW", `실패 항목이 NOW 가 아니다: ${failure!.attention}`);
-    expect(failure!.channel === "IN_APP", `실패 항목의 channel 이 IN_APP 이 아니다: ${failure!.channel}`);
+    expect(
+      failure !== undefined,
+      `실패 카드에 ${itemKey} 가 없다:\n${viewed.body}`,
+    );
+    expect(
+      failure!.attention === "NOW",
+      `실패 항목이 NOW 가 아니다: ${failure!.attention}`,
+    );
+    expect(
+      failure!.channel === "IN_APP",
+      `실패 항목의 channel 이 IN_APP 이 아니다: ${failure!.channel}`,
+    );
     expect(
       failure!.conversationId === started.conversationId,
       `실패 항목의 대화가 다르다: ${failure!.conversationId}`,
@@ -70,11 +98,19 @@ export const attentionScenario: Scenario = {
     step("실패 카드에서 숨기면 그 카드와 건수에서 빠진다");
     const hide = { card: "failures", itemKey, stateKey: failure!.stateKey };
     expectStatus(
-      await call(context, "/attention/hide", { method: "POST", token, body: hide }),
+      await call(context, "/attention/hide", {
+        method: "POST",
+        token,
+        body: hide,
+      }),
       204,
       "실패 항목 숨기기",
     );
-    const hidden = expectStatus(await call(context, "/attention", { token }), 200, "숨긴 뒤 지금 화면");
+    const hidden = expectStatus(
+      await call(context, "/attention", { token }),
+      200,
+      "숨긴 뒤 지금 화면",
+    );
     expect(
       !failuresOf(hidden.json<View>()).some((item) => item.itemKey === itemKey),
       `숨겼는데 실패 카드에 ${itemKey} 가 남았다:\n${hidden.body}`,
@@ -91,20 +127,34 @@ export const attentionScenario: Scenario = {
 
     step("같은 숨기기를 다시 보내도 204 다");
     expectStatus(
-      await call(context, "/attention/hide", { method: "POST", token, body: hide }),
+      await call(context, "/attention/hide", {
+        method: "POST",
+        token,
+        body: hide,
+      }),
       204,
       "같은 숨기기 다시 보내기",
     );
 
     step("되돌리면 실패 카드에 다시 보인다");
     expectStatus(
-      await call(context, "/attention/restore", { method: "POST", token, body: { card: "failures", itemKey } }),
+      await call(context, "/attention/restore", {
+        method: "POST",
+        token,
+        body: { card: "failures", itemKey },
+      }),
       204,
       "실패 항목 되돌리기",
     );
-    const restored = expectStatus(await call(context, "/attention", { token }), 200, "되돌린 뒤 지금 화면");
+    const restored = expectStatus(
+      await call(context, "/attention", { token }),
+      200,
+      "되돌린 뒤 지금 화면",
+    );
     expect(
-      failuresOf(restored.json<View>()).some((item) => item.itemKey === itemKey),
+      failuresOf(restored.json<View>()).some(
+        (item) => item.itemKey === itemKey,
+      ),
       `되돌렸는데 실패 카드에 ${itemKey} 가 없다:\n${restored.body}`,
     );
 
@@ -128,27 +178,44 @@ export const attentionScenario: Scenario = {
       await call(context, "/chat/messages", {
         method: "POST",
         token,
-        body: { conversationId: started.conversationId, text: "목록을 다시 정리해 줘", agentCode: "dad" },
+        body: {
+          conversationId: started.conversationId,
+          text: "목록을 다시 정리해 줘",
+          agentCode: "dad",
+        },
       }),
       200,
       "다시 보낸 turn",
     );
-    const resolved = expectStatus(await call(context, "/attention", { token }), 200, "해소 뒤 지금 화면");
+    const resolved = expectStatus(
+      await call(context, "/attention", { token }),
+      200,
+      "해소 뒤 지금 화면",
+    );
     expect(
-      !failuresOf(resolved.json<View>()).some((item) => item.itemKey === itemKey),
+      !failuresOf(resolved.json<View>()).some(
+        (item) => item.itemKey === itemKey,
+      ),
       `다시 성공했는데 실패 카드에 ${itemKey} 가 남았다:\n${resolved.body}`,
     );
 
     // 토큰 없는 요청은 다른 /api/v1 경로와 같이 보안 필터가 403 으로 막는다.
     step("토큰 없이 부르면 거절한다");
     expectStatus(await call(context, "/attention"), 403, "토큰 없는 지금 화면");
-    expectStatus(await call(context, "/attention/summary"), 403, "토큰 없는 지금 화면 건수");
+    expectStatus(
+      await call(context, "/attention/summary"),
+      403,
+      "토큰 없는 지금 화면 건수",
+    );
   },
 };
 
 function failuresOf(view: View): Item[] {
   const card = view.cards.find((each) => each.key === "failures");
-  expect(card !== undefined, `실패 카드가 없다: ${JSON.stringify(view.cards.map((each) => each.key))}`);
+  expect(
+    card !== undefined,
+    `실패 카드가 없다: ${JSON.stringify(view.cards.map((each) => each.key))}`,
+  );
   expect(card!.status === "OK", `실패 카드를 읽지 못했다: ${card!.status}`);
   return card!.items;
 }

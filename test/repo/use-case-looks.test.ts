@@ -8,31 +8,50 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { USE_CASE_CATEGORIES, USE_CASE_ICONS } from "../../web/src/lib/use-cases.ts";
+import {
+  USE_CASE_CATEGORIES,
+  USE_CASE_ICONS,
+} from "../../web/src/lib/use-cases.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const GENERAL = "backend/core/src/main/resources/use-cases/general.json";
-const SERVER_CATEGORIES = "backend/core/src/main/java/com/bifos/assistant/usecase/domain/UseCaseCategories.java";
+const SERVER_CATEGORIES =
+  "backend/core/src/main/java/com/bifos/assistant/usecase/domain/UseCaseCategories.java";
 
-type Declared = { id: string; category?: unknown; icon?: unknown; steps?: unknown };
+type Declared = {
+  id: string;
+  category?: unknown;
+  icon?: unknown;
+  steps?: unknown;
+};
 
 /** 사례를 선언한 파일과 그 사례들이다. 커리어처럼 설치 단위가 `plugin/` 아래인 모듈도 본다. */
 function declarations(onlyStable = false): Array<[string, Declared[]]> {
-  const found: Array<[string, Declared[]]> = [[GENERAL, JSON.parse(readFileSync(join(ROOT, GENERAL), "utf8"))]];
-  for (const entry of readdirSync(join(ROOT, "connectors"), { withFileTypes: true })) {
+  const found: Array<[string, Declared[]]> = [
+    [GENERAL, JSON.parse(readFileSync(join(ROOT, GENERAL), "utf8"))],
+  ];
+  for (const entry of readdirSync(join(ROOT, "connectors"), {
+    withFileTypes: true,
+  })) {
     if (!entry.isDirectory()) continue;
-    for (const relative of [`connectors/${entry.name}/assistant.json`, `connectors/${entry.name}/plugin/assistant.json`]) {
+    for (const relative of [
+      `connectors/${entry.name}/assistant.json`,
+      `connectors/${entry.name}/plugin/assistant.json`,
+    ]) {
       if (!existsSync(join(ROOT, relative))) continue;
       const declared = JSON.parse(readFileSync(join(ROOT, relative), "utf8"));
       if (onlyStable && declared.tier !== "stable") continue;
-      if (Array.isArray(declared.use_cases)) found.push([relative, declared.use_cases]);
+      if (Array.isArray(declared.use_cases))
+        found.push([relative, declared.use_cases]);
     }
   }
   return found;
 }
 
 test("저장소의 사용 사례는 화면이 아는 범주와 아이콘을 선언한다", () => {
-  const categories = new Set<string>(USE_CASE_CATEGORIES.map((category) => category.id));
+  const categories = new Set<string>(
+    USE_CASE_CATEGORIES.map((category) => category.id),
+  );
   const icons = new Set<string>(USE_CASE_ICONS);
   const files = declarations();
   assert.ok(files.length > 1, "사례를 선언한 플러그인을 찾지 못했다");
@@ -68,7 +87,10 @@ test("서버의 범주 목록과 화면의 범주 표가 같은 순서의 같은
   const listed = source.match(/IDS = List\.of\(([^)]*)\)/);
   assert.ok(listed, `${SERVER_CATEGORIES} 에서 IDS 목록을 찾지 못했다`);
   const server = [...listed[1].matchAll(/"([^"]+)"/g)].map((found) => found[1]);
-  assert.deepEqual(server, USE_CASE_CATEGORIES.map((category) => category.id));
+  assert.deepEqual(
+    server,
+    USE_CASE_CATEGORIES.map((category) => category.id),
+  );
 });
 
 test("서버의 범주 이름이 화면 범주 표의 이름과 같은 순서로 같다", () => {
@@ -76,5 +98,8 @@ test("서버의 범주 이름이 화면 범주 표의 이름과 같은 순서로
   const listed = source.match(/LABELS = List\.of\(([^)]*)\)/);
   assert.ok(listed, `${SERVER_CATEGORIES} 에서 LABELS 목록을 찾지 못했다`);
   const server = [...listed[1].matchAll(/"([^"]+)"/g)].map((found) => found[1]);
-  assert.deepEqual(server, USE_CASE_CATEGORIES.map((category) => category.label));
+  assert.deepEqual(
+    server,
+    USE_CASE_CATEGORIES.map((category) => category.label),
+  );
 });

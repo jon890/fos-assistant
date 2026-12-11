@@ -59,7 +59,9 @@ test("기억을 옮기는 안내를 펼치고 프롬프트 원문을 복사한�
   await expect(page.getByText("복사했어요", { exact: true })).toBeHidden();
 });
 
-test("작업 지식 화면에는 기억을 옮기는 안내를 두지 않는다", async ({ page }) => {
+test("작업 지식 화면에는 기억을 옮기는 안내를 두지 않는다", async ({
+  page,
+}) => {
   await page.goto("/memory?knowledge");
   await expect(page.getByRole("link", { name: "작업 지식" })).toHaveAttribute(
     "aria-current",

@@ -18,7 +18,10 @@ const axisLabels = {
 } as const;
 const levelLabels = { low: "낮음", medium: "보통", high: "높음" } as const;
 
-function companyAssessment(assets: RenderAssets, company: PublicCompanyAssessment): string {
+function companyAssessment(
+  assets: RenderAssets,
+  company: PublicCompanyAssessment,
+): string {
   const evidenceById = new Map(
     company.evidence.filter((item) => item.id).map((item) => [item.id, item]),
   );
@@ -42,8 +45,14 @@ function companyAssessment(assets: RenderAssets, company: PublicCompanyAssessmen
         "report-company-axis",
         {
           name: axisLabels[signal.axis],
-          level: signal.level === "unknown" ? "근거 없음" : levelLabels[signal.level],
-          className: signal.level === "unknown" ? "axis-unknown" : `axis-${signal.level}`,
+          level:
+            signal.level === "unknown"
+              ? "근거 없음"
+              : levelLabels[signal.level],
+          className:
+            signal.level === "unknown"
+              ? "axis-unknown"
+              : `axis-${signal.level}`,
         },
         { evidence },
       );
@@ -57,8 +66,13 @@ function companyAssessment(assets: RenderAssets, company: PublicCompanyAssessmen
   );
 }
 
-function companySections(assets: RenderAssets, run: RecommendationRunType): string {
-  const candidates = run.companyAssessments.filter((item) => item.disposition === "analyze");
+function companySections(
+  assets: RenderAssets,
+  run: RecommendationRunType,
+): string {
+  const candidates = run.companyAssessments.filter(
+    (item) => item.disposition === "analyze",
+  );
   return [
     candidates.length
       ? fragment(
@@ -66,31 +80,49 @@ function companySections(assets: RenderAssets, run: RecommendationRunType): stri
           "report-section",
           { title: "회사별 판정" },
           {
-            content: candidates.map((item) => companyAssessment(assets, item)).join(""),
+            content: candidates
+              .map((item) => companyAssessment(assets, item))
+              .join(""),
           },
         )
       : "",
   ].join("\n");
 }
 
-function list(assets: RenderAssets, values: string[], name = "report-list"): string {
+function list(
+  assets: RenderAssets,
+  values: string[],
+  name = "report-list",
+): string {
   return fragment(
     assets,
     name,
     {},
-    { items: values.map((value) => fragment(assets, "list-item", { value })).join("") },
+    {
+      items: values
+        .map((value) => fragment(assets, "list-item", { value }))
+        .join(""),
+    },
   );
 }
 
-function card(assets: RenderAssets, item: RecommendationItemType, rank: number): string {
-  const fields: [string, string][] = [["공고 링크", link(assets, item.postingUrl)]];
+function card(
+  assets: RenderAssets,
+  item: RecommendationItemType,
+  rank: number,
+): string {
+  const fields: [string, string][] = [
+    ["공고 링크", link(assets, item.postingUrl)],
+  ];
   return fragment(
     assets,
     "report-card",
     { rank, company: item.company, title: item.title },
     {
       fields: fields
-        .map(([label, value]) => fragment(assets, "report-field", { label }, { value }))
+        .map(([label, value]) =>
+          fragment(assets, "report-field", { label }, { value }),
+        )
         .join(""),
     },
   );
@@ -111,7 +143,11 @@ function recommendationSection(
           {
             cards: items
               .map((item, index) =>
-                card(assets, item, rankByCandidate.get(item.candidateId) ?? index + 1),
+                card(
+                  assets,
+                  item,
+                  rankByCandidate.get(item.candidateId) ?? index + 1,
+                ),
               )
               .join("\n"),
           },
@@ -126,7 +162,11 @@ function recommendationSection(
   );
 }
 
-function rankingItem(assets: RenderAssets, item: RankedCandidateType, index: number): string {
+function rankingItem(
+  assets: RenderAssets,
+  item: RankedCandidateType,
+  index: number,
+): string {
   return fragment(assets, "report-ranking-item", {
     rank: index + 1,
     company: item.company,
@@ -136,7 +176,10 @@ function rankingItem(assets: RenderAssets, item: RankedCandidateType, index: num
   });
 }
 
-function rankingSection(assets: RenderAssets, items: RankedCandidateType[]): string {
+function rankingSection(
+  assets: RenderAssets,
+  items: RankedCandidateType[],
+): string {
   return fragment(
     assets,
     "report-section",
@@ -146,18 +189,29 @@ function rankingSection(assets: RenderAssets, items: RankedCandidateType[]): str
         assets,
         "report-ranking",
         {},
-        { items: items.map((item, index) => rankingItem(assets, item, index)).join("\n") },
+        {
+          items: items
+            .map((item, index) => rankingItem(assets, item, index))
+            .join("\n"),
+        },
       ),
     },
   );
 }
 
 function pendingNote(item: PendingCandidateType): string {
-  const label = { new: "미분석", changed: "공고 변경", stale: "분석 만료" } as const;
+  const label = {
+    new: "미분석",
+    changed: "공고 변경",
+    stale: "분석 만료",
+  } as const;
   return label[item.analysisStatus];
 }
 
-function pendingSection(assets: RenderAssets, run: RecommendationRunType): string {
+function pendingSection(
+  assets: RenderAssets,
+  run: RecommendationRunType,
+): string {
   if (run.pendingCandidates.length === 0) return "";
   return fragment(
     assets,
@@ -186,7 +240,10 @@ function pendingSection(assets: RenderAssets, run: RecommendationRunType): strin
   );
 }
 
-function collectionWarnings(assets: RenderAssets, run: RecommendationRunType): string {
+function collectionWarnings(
+  assets: RenderAssets,
+  run: RecommendationRunType,
+): string {
   if (run.collectionHealth.warningSources.length === 0) return "";
   return fragment(
     assets,
@@ -196,14 +253,18 @@ function collectionWarnings(assets: RenderAssets, run: RecommendationRunType): s
       content: list(
         assets,
         run.collectionHealth.warningSources.map(
-          (warning) => `${warning.source} · ${warning.status} · 실패 ${warning.failedCount}건`,
+          (warning) =>
+            `${warning.source} · ${warning.status} · 실패 ${warning.failedCount}건`,
         ),
       ),
     },
   );
 }
 
-export function renderReportContent(run: RecommendationRunType, assets: RenderAssets): string {
+export function renderReportContent(
+  run: RecommendationRunType,
+  assets: RenderAssets,
+): string {
   const rankByCandidate = new Map(
     run.ranking.map((item, index) => [item.candidateId, index + 1] as const),
   );

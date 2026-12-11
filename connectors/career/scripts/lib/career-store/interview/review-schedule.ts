@@ -25,7 +25,10 @@ export function nextTopicProgress(
     return {
       passCount,
       failCount: current.failCount,
-      nextReviewDate: addDays(evaluatedOn, REVIEW_INTERVALS_DAYS[Math.min(passCount - 1, 5)]),
+      nextReviewDate: addDays(
+        evaluatedOn,
+        REVIEW_INTERVALS_DAYS[Math.min(passCount - 1, 5)],
+      ),
       lastPassedDate: evaluatedOn,
     };
   }
@@ -44,6 +47,8 @@ export function seoulDate(now: Date): string {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now);
-  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const value = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
   return `${value.year}-${value.month}-${value.day}`;
 }

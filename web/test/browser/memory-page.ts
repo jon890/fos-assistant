@@ -13,7 +13,8 @@ export function memoryRow(page: Page, title: string) {
 /** 줄을 눌러 펼친다. 이미 펼쳐져 있으면 그대로 둔다. */
 export async function openRow(page: Page, title: string) {
   const toggle = memoryRow(page, title).getByRole("button", { name: title });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true")
+    await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
@@ -23,16 +24,26 @@ export async function openRow(page: Page, title: string) {
  * <p>확인 창이 열린 동안에는 나머지 화면이 접근성 트리에서 빠진다. 닫히기 전에 줄 수를 세면 지우지 않은 줄도 0 으로 센다.
  */
 export async function confirmDelete(page: Page, title: string) {
-  const removed = page.waitForResponse((response) => response.request().method() === "DELETE");
+  const removed = page.waitForResponse(
+    (response) => response.request().method() === "DELETE",
+  );
   await memoryRow(page, title).getByRole("button", { name: "지우기" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "지우기" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
   await removed;
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 }
 
 export async function createMemory(
   page: Page,
-  input: { scope: "USER" | "GROUP"; title: string; content: string; alwaysInject?: boolean },
+  input: {
+    scope: "USER" | "GROUP";
+    title: string;
+    content: string;
+    alwaysInject?: boolean;
+  },
 ) {
   const response = await page.request.post("/api/memories", {
     data: { alwaysInject: false, ...input },
@@ -43,7 +54,12 @@ export async function createMemory(
 
 export async function createDocument(
   page: Page,
-  input: { collection?: string; documentKey: string; title: string; content: string },
+  input: {
+    collection?: string;
+    documentKey: string;
+    title: string;
+    content: string;
+  },
 ) {
   const response = await page.request.post("/api/memory-documents", {
     data: { collection: "career", ...input },
@@ -54,10 +70,16 @@ export async function createDocument(
 
 /** 제목이 같은 기억과 문서를 지운다. 뒤 검사의 목록에 남지 않게 한다. */
 export async function cleanupMemories(page: Page, titles: string[]) {
-  const memories = (await (await page.request.get("/api/memories")).json()) as { id: number; title: string }[];
-  const documents = (await (await page.request.get("/api/memory-documents")).json()) as { id: number; title: string }[];
+  const memories = (await (await page.request.get("/api/memories")).json()) as {
+    id: number;
+    title: string;
+  }[];
+  const documents = (await (
+    await page.request.get("/api/memory-documents")
+  ).json()) as { id: number; title: string }[];
   for (const row of [...memories, ...documents]) {
-    if (titles.includes(row.title)) await page.request.delete(`/api/memories/${row.id}`);
+    if (titles.includes(row.title))
+      await page.request.delete(`/api/memories/${row.id}`);
   }
 }
 
@@ -67,7 +89,9 @@ export async function reloadMemoryListBySaving(page: Page, title: string) {
   const row = memoryRow(page, title);
   await row.getByRole("button", { name: "고치기" }).click();
   const reloaded = page.waitForResponse(
-    (response) => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/memories",
+    (response) =>
+      response.request().method() === "GET" &&
+      new URL(response.url()).pathname === "/api/memories",
   );
   await row.getByRole("button", { name: "저장" }).click();
   await reloaded;
@@ -76,5 +100,7 @@ export async function reloadMemoryListBySaving(page: Page, title: string) {
 export async function expectNoHorizontalOverflow(page: Page) {
   const viewportWidth = page.viewportSize()?.width;
   expect(viewportWidth).toBeDefined();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth!);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(viewportWidth!);
 }

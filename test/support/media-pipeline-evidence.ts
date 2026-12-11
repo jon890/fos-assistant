@@ -13,7 +13,11 @@ export const PIPELINE_STAGES = [
 export type PipelineStage = (typeof PIPELINE_STAGES)[number];
 export type EvidenceStatus = "PASS" | "FAIL" | "UNMEASURED";
 export type EvidenceScope =
-  "SYNTHETIC" | "FAKE_HERMES" | "FAKE_CDP" | "REAL_PROVIDER" | "REAL_BROWSER";
+  | "SYNTHETIC"
+  | "FAKE_HERMES"
+  | "FAKE_CDP"
+  | "REAL_PROVIDER"
+  | "REAL_BROWSER";
 export type PipelineEvidenceV1 = {
   schemaVersion: 1;
   runId: string;

@@ -314,6 +314,8 @@ export function safeRevoke(value: unknown): ConnectionOAuthRevoke | null {
     status: item.status,
     settingsUrl: link(item.settingsUrl),
     installSettingsUrl: link(item.installSettingsUrl),
+    // 옛 Control Plane 은 이 칸을 내지 않는다. 참이 아니면 지금 안내를 보인다.
+    sharedApp: item.sharedApp === true,
   };
 }
 

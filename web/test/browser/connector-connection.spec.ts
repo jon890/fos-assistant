@@ -291,7 +291,9 @@ test("상태 줄은 칸 값을 보이지 않고, 연결된 뒤에는 입력 칸�
   await page.reload();
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
   await expect(page.getByLabel("토큰", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("connection-edit").locator("summary")).toBeHidden();
+  await expect(
+    page.getByTestId("connection-edit").locator("summary"),
+  ).toBeHidden();
 });
 
 test("연결된 상태에서 값 바꾸기를 펼쳐 저장하면 입력 칸을 다시 접는다", async ({
@@ -404,9 +406,7 @@ test("형식이 틀린 id 는 서버를 부르지 않고 찾을 수 없는 화�
     page.getByRole("heading", { level: 1, name: "찾을 수 없는 서비스예요" }),
   ).toBeVisible();
   await expect(page.getByTestId("connector-not-found")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "다시 읽기" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "다시 읽기" })).toHaveCount(0);
   expect(called).toEqual([]);
 });
 
@@ -783,7 +783,9 @@ test("확인할 값이 없어 연결 확인이 거절되면 연결을 다시 읽
   await expect(page.getByText("raw upstream")).toHaveCount(0);
 });
 
-test("연결 상세에서 허락 목록을 불러오거나 표시하지 않는다", async ({ page }) => {
+test("연결 상세에서 허락 목록을 불러오거나 표시하지 않는다", async ({
+  page,
+}) => {
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
     route.fulfill({ json: ready }),
   );
@@ -798,7 +800,9 @@ test("연결 상세에서 허락 목록을 불러오거나 표시하지 않는�
   await expect(page.getByText("묻지 않고 실행하는 동작")).toHaveCount(0);
 });
 
-test("도구를 선언하지 않은 플러그인은 안내 한 줄을 보인다", async ({ page }) => {
+test("도구를 선언하지 않은 플러그인은 안내 한 줄을 보인다", async ({
+  page,
+}) => {
   await page.route("**/api/connectors", (route) =>
     route.fulfill({ json: [{ ...demoConnector, tools: [] }] }),
   );

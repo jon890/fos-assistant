@@ -1,5 +1,16 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
-import { classify, cleanDetail, closeWindow, isNonTargetTitle, isTargetRole, norm } from "../policy.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
+import {
+  classify,
+  cleanDetail,
+  closeWindow,
+  isNonTargetTitle,
+  isTargetRole,
+  norm,
+} from "../policy.ts";
 
 // KRAFTON은 Greenhouse 공개 board(token: krafton)를 쓴다.
 // content=true 한 번의 listing 호출로 전체 공고의 JD 본문·마감·부서·고용형태를 모두 받는다.
@@ -11,7 +22,11 @@ const LISTING_URL = `https://boards-api.greenhouse.io/v1/boards/${BOARD}/jobs?co
 
 // 고용형태 metadata 중 단기·연구·인턴 계열만 제외한다.
 // Regular(정규직)과 Professional Contractor(전문계약직)는 수집한다(사용자 결정).
-const EXCLUDED_EMPLOYMENT_TYPES = new Set(["Internship", "Contractor", "Contract"]);
+const EXCLUDED_EMPLOYMENT_TYPES = new Set([
+  "Internship",
+  "Contractor",
+  "Contract",
+]);
 
 const SKILL_VOCAB = [
   "Java",
@@ -52,7 +67,9 @@ interface GreenhouseJob {
   metadata?: { name: string; value: unknown }[];
 }
 
-async function fetchJson(url: string): Promise<{ ok: boolean; status: number; data: unknown }> {
+async function fetchJson(
+  url: string,
+): Promise<{ ok: boolean; status: number; data: unknown }> {
   const response = await fetch(url, {
     headers: {
       Accept: "application/json",
@@ -80,18 +97,30 @@ function htmlText(content: string, limit = 6000): string {
   );
 }
 
-function section(text: string, start: string, ends: string[], limit: number): string {
+function section(
+  text: string,
+  start: string,
+  ends: string[],
+  limit: number,
+): string {
   const end = ends.join("|");
-  return cleanDetail(text.match(new RegExp(`${start}([\\s\\S]*?)(?:${end})`))?.[1] ?? "", limit);
+  return cleanDetail(
+    text.match(new RegExp(`${start}([\\s\\S]*?)(?:${end})`))?.[1] ?? "",
+    limit,
+  );
 }
 
 function employmentType(job: GreenhouseJob): string {
-  return String(job.metadata?.find((m) => m.name === "Employment Type")?.value ?? "");
+  return String(
+    job.metadata?.find((m) => m.name === "Employment Type")?.value ?? "",
+  );
 }
 
 function skillsFromText(text: string): string[] {
   const lower = text.toLowerCase();
-  return SKILL_VOCAB.filter((skill) => lower.includes(skill.toLowerCase())).slice(0, 12);
+  return SKILL_VOCAB.filter((skill) =>
+    lower.includes(skill.toLowerCase()),
+  ).slice(0, 12);
 }
 
 export function parseKraftonJob(job: GreenhouseJob): Posting | null {
@@ -151,7 +180,8 @@ export const kraftonCareersAdapter: SourceAdapter = {
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
     const listing = await fetchJson(LISTING_URL);
-    if (!listing.ok) errors.push(`krafton-careers listing: HTTP ${listing.status}`);
+    if (!listing.ok)
+      errors.push(`krafton-careers listing: HTTP ${listing.status}`);
     const jobs =
       listing.ok && listing.data && typeof listing.data === "object"
         ? ((listing.data as { jobs?: GreenhouseJob[] }).jobs ?? [])
