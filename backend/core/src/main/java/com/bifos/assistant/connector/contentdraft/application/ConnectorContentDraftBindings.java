@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.contentdraft.application;
 
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotHash;
+import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftBindingStamp;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftBindingChoiceException;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;

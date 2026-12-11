@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.presentation;
 
 import com.bifos.assistant.browser.application.BrowserGateway;
-import com.bifos.assistant.browser.application.GatewayRewriter;
 import com.bifos.assistant.browser.application.dto.GatewayTarget;
 import com.bifos.assistant.browser.domain.CdpGatewayHttp;
 import com.bifos.assistant.browser.domain.CdpReply;

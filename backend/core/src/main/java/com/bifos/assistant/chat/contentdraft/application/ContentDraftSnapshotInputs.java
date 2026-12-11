@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.contentdraft.application;
 
+import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import java.util.Map;

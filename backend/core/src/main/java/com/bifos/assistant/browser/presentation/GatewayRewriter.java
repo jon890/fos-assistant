@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.application;
+package com.bifos.assistant.browser.presentation;
 
 import java.net.URI;
 import java.util.regex.Matcher;
@@ -15,7 +15,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 바꾸고, 아니면 그 칸을 뺀다. 브라우저 대상 번호는 GUID 라 {@code -} 가 든다. 컨테이너 주소가 나가지 않도록 DevTools 화면 주소 두 칸도 뺀다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class GatewayRewriter {
+final class GatewayRewriter {
 
     private static final String WEB_SOCKET = "webSocketDebuggerUrl";
     private static final Pattern DEVTOOLS_PATH = Pattern.compile("^/devtools/(page|browser)/([A-Za-z0-9-]{1,128})$");

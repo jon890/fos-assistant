@@ -1,7 +1,7 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
-import com.bifos.assistant.feedback.application.FeedbackLabeler;
+import com.bifos.assistant.feedback.domain.FeedbackLabeler;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
