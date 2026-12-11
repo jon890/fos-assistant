@@ -16,7 +16,7 @@ class ContentDraftSnapshotJpaMigrationTest {
     @Test
     @DisplayName("H2의 실제 Flyway 스키마로 snapshot과 job 엔티티를 검증한다")
     void validatesSnapshotAndJobAgainstMigratedSchema() {
-        // 공유 검사 캐시에 세 번째 컨텍스트를 넣으면 기존 create-drop 컨텍스트가 닫혀 다른 검사의 DB를 지운다.
+        // 공유 검사 캐시에 컨텍스트를 더 넣으면 캐시가 다른 검사의 컨텍스트를 닫아 다시 띄우게 만든다.
         // 실제 애플리케이션은 별도 DB로 띄우고 이 검사 안에서 닫아 캐시의 수명과 분리한다.
         var url = "jdbc:h2:mem:content-preview-migration-" + UUID.randomUUID() + ";MODE=MySQL";
         try (var context = new SpringApplicationBuilder(AssistantApplication.class, IntegrationTestDoubles.class)
