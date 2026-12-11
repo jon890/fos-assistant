@@ -59,7 +59,7 @@ try {
   otherSite.hostname = "site2.test";
   await page.evaluate("new Promise(resolve=>{const f=document.createElement('iframe');f.onload=()=>resolve(true);f.src=" +
     JSON.stringify(otherSite.href) + ";document.body.append(f)})");
-  assert.equal((await call("screen.screenshot", { ...rules, blockedSites: [otherSite.hostname] })).code, "secret_visible");
+  assert.equal((await call("screen.screenshot", { ...rules, ownedSites: [{ host: otherSite.hostname, connectorId: "probe" }] })).code, "secret_visible");
   await page.evaluate("document.querySelector('iframe').remove(); true");
   await page.send("Page.enable");
   for (const fn of ["alert", "confirm", "prompt"]) {
@@ -89,7 +89,7 @@ try {
   const photoBytes = Buffer.from(largePhoto.result.imageBase64, "base64").length;
   assert.ok(photoBytes > 500_000);
   await page.evaluate("document.querySelector('canvas').remove(); true");
-  const documentRules = { blockedSites: [], ownedSites: [] };
+  const documentRules = { ownedSites: [] };
   const ref = "https://site1.test";
   const beforeTabs = (await call("screen.tabs", { pluginTabs: [] })).result.tabs;
   const doc = await call("document.read", { ...documentRules, url: ref + "/redirect" });

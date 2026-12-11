@@ -21,6 +21,9 @@ export const OPERATIONS = {
   "screen.ensure": "POST",
   "screen.recover": "POST",
   "screen.temporary.open": "POST",
+  "screen.navigate": "POST",
+  "screen.act": "POST",
+  "screen.stop": "POST",
 } as const;
 
 export type Operation = keyof typeof OPERATIONS;
@@ -37,6 +40,10 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "screen.ensure": false,
   "screen.recover": false,
   "screen.temporary.open": false,
+  // 주소로 가기도 한 번만 통하는 링크를 두 번 열 수 있어 다시 보내지 않는다. 멈춤은 여러 번 받아도 같다
+  "screen.navigate": false,
+  "screen.act": false,
+  "screen.stop": true,
 };
 
 /** 실패 응답의 원인 code 와 HTTP 상태 코드다. */
