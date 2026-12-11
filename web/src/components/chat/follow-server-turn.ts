@@ -70,14 +70,15 @@ export function followServerTurnOf({
     if (selectionVersion.current !== version || drawing()) return;
     // 이력을 먼저 읽어 다시 시도 글을 그린 뒤 도는 답을 본다. 보는 동안 온 그 turn 의 SSE 사건은 보는 중 걸러 낸다.
     // 읽는 사이에 SSE 로 답이 시작됐거나 사람이 새 글을 보냈으면 이력을 덮지 않는다. 덮으면 그 임시 답과 임시 질문이 지워진다.
+    // 이력을 읽지 못하면 반영만 건너뛰고, 이미 확인한 도는 실행은 그대로 본다. 보지 않으면 그 답이 끝날 때까지 진행 표시와 중지가 없다.
     const page = await readMessagePage(id, null).catch(() => null);
-    if (page === null || selectionVersion.current !== version || drawing())
-      return;
-    applyMessagePage(
-      { setTurns, turnsRef, setPages, tailLow, setTailStart },
-      page,
-      null,
-    );
+    if (selectionVersion.current !== version || drawing()) return;
+    if (page !== null)
+      applyMessagePage(
+        { setTurns, turnsRef, setPages, tailLow, setTailStart },
+        page,
+        null,
+      );
     if (running?.running) beginObserving(id, version, running);
   };
 }
