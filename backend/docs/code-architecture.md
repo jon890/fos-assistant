@@ -798,9 +798,8 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 - 요청 하나에 연결 하나다. Control Plane 이 UTF-8 JSON 한 줄을 `\n` 으로 끝내 보내고, 도우미가 JSON 한 줄로 답한 뒤 연결을 닫는다
 - 답 한 줄은 64 KiB 를 넘지 않는다. 넘거나 JSON 이 아니면 Control Plane 은 502 `WORKSPACE_DELETE_FAILED` 로 답한다
 - 요청은 `{"version": 1, "owner": "u12", "path": "reports/a.csv", "max_entries": 10000}` 이다
-- 일반 파일만 지우는 요청은 `{"version": 2, "owner": "u12", "path": "eval.md", "max_entries": 0, "file_only": true}` 이다. 평가 문항의 작업 폴더 비우기만 보낸다. 도우미는 지울 때 마지막 조각을 링크를 따라가지 않고 다시 보고, 일반 파일이 아니면 아무것도 지우지 않고 `NOT_FILE` 로 답한다. `max_entries` 0 을 함께 보내, `file_only` 를 모르는 도우미가 칸을 무시해도 안에 항목이 있는 폴더는 지우지 않는다. version 2 를 모르는 도우미는 `INVALID_REQUEST` 로 거절한다
 - 성공 답은 `{"ok": true, "kind": "FILE", "entries": 1, "bytes": 2048}` 이다. `kind` 는 목록의 `kind` 와 같은 네 값이다
-- 실패 답은 `{"ok": false, "code": "<코드>"}` 이다. 코드는 아래 표와 같다
+- 실패 답은 `{"ok": false, "code": "<코드>"}` 이다. 코드는 아래 표의 다섯이다
 
 | 코드 | 뜻 | Control Plane 응답 |
 | --- | --- | --- |
@@ -808,7 +807,6 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 | `NOT_FOUND` | 없는 경로 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
 | `LINK_IN_PATH` | 중간 조각이 링크이거나 디렉터리가 아니다 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
 | `TOO_MANY_ENTRIES` | 디렉터리 안의 항목이 `max_entries` 를 넘는다. 아무것도 지우지 않았다 | 409 `WORKSPACE_DELETE_TOO_MANY` |
-| `NOT_FILE` | `file_only` 요청의 경로가 일반 파일이 아니다. 아무것도 지우지 않았다 | 평가 비우기가 지우지 않은 것으로 본다(화면 API 로는 나가지 않는다) |
 | `FAILED` | 지우다 실패했다. 일부가 지워졌을 수 있다 | 502 `WORKSPACE_DELETE_FAILED` |
 
 도우미가 지킬 것은 아래와 같다.

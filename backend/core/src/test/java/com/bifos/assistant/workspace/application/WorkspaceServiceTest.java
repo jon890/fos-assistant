@@ -11,7 +11,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
-import com.bifos.assistant.workspace.domain.WorkspaceDeleter;
 import com.bifos.assistant.workspace.domain.WorkspaceCursor;
 import com.bifos.assistant.workspace.domain.WorkspaceEntry;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
@@ -66,9 +65,9 @@ class WorkspaceServiceTest {
             LiveProperties.fixed(WorkspaceProperties.class, new WorkspaceProperties(value, "")),
             mock(AgentService.class),
             mock(UserExecutionLimiter.class),
-            mock(WorkspaceDeleter.class, call -> {
-                throw new AssertionError("목록 테스트는 지우지 않는다");
-            }));
+            (owner, path, limit) -> {
+                throw new AssertionError("목록 시험은 지우지 않는다");
+            });
     }
 
 

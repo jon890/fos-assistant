@@ -31,6 +31,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,6 +69,7 @@ class WorkspaceControllerDeleteTest {
 
     private final List<String> calls = new ArrayList<>();
     private RuntimeException helperFailure;
+    private boolean contractHelper;
     private PathChange beforeHelper = target -> {
     };
 
@@ -171,30 +173,30 @@ class WorkspaceControllerDeleteTest {
 
 
     @Test
-    @DisplayName("파일만 지우기는 파일이면 도우미의 파일만 지우기를 불러 지우고, 없으면 도우미를 부르지 않고 끝난 것으로 답한다")
-    void deleteFileUsesFileOnlyHelper() throws Exception {
+    @DisplayName("파일만 지우기는 파일이면 도우미에 항목 상한 0 으로 지우고, 없으면 도우미를 부르지 않고 끝난 것으로 답한다")
+    void deleteFileUsesZeroEntryLimit() throws Exception {
         Files.writeString(root.resolve("u301/a.txt"), "mine");
         WorkspaceService service = service(SOCKET);
 
         assertThat(service.deleteFile(MEMBER, "a.txt")).isTrue();
         assertThat(service.deleteFile(MEMBER, "missing.txt")).isTrue();
 
-        assertThat(calls).containsExactly("u301 a.txt file-only");
-        assertThat(root.resolve("u301/a.txt")).doesNotExist();
+        assertThat(calls).containsExactly("u301 a.txt 0");
     }
 
 
     @Test
-    @DisplayName("파일만 지우기는 처음부터 폴더면 도우미를 부르지 않고 거짓이며, 확인 뒤 같은 이름이 빈 폴더나 내용 있는 폴더로 바뀌어도 도우미가 파일이 아니라고 답해 두 폴더가 남는다")
-    void deleteFileKeepsDirectories() throws Exception {
+    @DisplayName("파일만 지우기는 처음부터 폴더면 도우미를 부르지 않고 거짓이다. 확인 뒤 내용 있는 폴더로 바뀌면 도우미가 항목 상한 0 으로 지우지 않아 폴더와 안의 파일이 남고, 빈 폴더로 바뀌면 지워질 수 있다(받아들인 범위)")
+    void deleteFileKeepsDirectoriesWithContent() throws Exception {
         Files.createDirectory(root.resolve("u301/dir"));
-        Files.writeString(root.resolve("u301/empty.txt"), "file at check time");
         Files.writeString(root.resolve("u301/full.txt"), "file at check time");
+        Files.writeString(root.resolve("u301/empty.txt"), "file at check time");
         WorkspaceService service = service(SOCKET);
 
         assertThat(service.deleteFile(MEMBER, "dir")).isFalse();
         assertThat(calls).isEmpty();
 
+        contractHelper = true;
         beforeHelper = target -> {
             Files.delete(target);
             Files.createDirectory(target);
@@ -202,11 +204,12 @@ class WorkspaceControllerDeleteTest {
                 Files.writeString(target.resolve("inner.txt"), "keep");
             }
         };
-        assertThat(service.deleteFile(MEMBER, "empty.txt")).isFalse();
         assertThat(service.deleteFile(MEMBER, "full.txt")).isFalse();
-
-        assertThat(root.resolve("u301/empty.txt")).isDirectory();
         assertThat(root.resolve("u301/full.txt/inner.txt")).hasContent("keep");
+
+        assertThat(service.deleteFile(MEMBER, "empty.txt")).isTrue();
+        assertThat(root.resolve("u301/empty.txt")).doesNotExist();
+        assertThat(calls).containsExactly("u301 full.txt 0", "u301 empty.txt 0");
     }
 
 
@@ -214,6 +217,26 @@ class WorkspaceControllerDeleteTest {
     private interface PathChange {
 
         void change(Path target) throws IOException;
+    }
+
+
+    /** 계약(backend/docs/code-architecture.md 의 「권한 도우미와의 계약」)대로 지우는 대역이다. 폴더는 안의 항목을 세어 상한을 넘으면 지우지 않는다. */
+    private WorkspaceDeletion contractDelete(String owner, WorkspacePath path, int maxEntries) throws IOException {
+        Path target = root.resolve(owner).resolve(path.value());
+        beforeHelper.change(target);
+        if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+            long entries;
+            try (Stream<Path> inside = Files.list(target)) {
+                entries = inside.count();
+            }
+            if (entries > maxEntries) {
+                throw new ApiException(ErrorCode.WORKSPACE_DELETE_TOO_MANY, "too many");
+            }
+            Files.delete(target);
+            return new WorkspaceDeletion(WorkspaceEntryKind.DIRECTORY, 1, 0);
+        }
+        Files.delete(target);
+        return new WorkspaceDeletion(WorkspaceEntryKind.FILE, 1, 0);
     }
 
 
@@ -226,33 +249,19 @@ class WorkspaceControllerDeleteTest {
 
 
     private WorkspaceService service(String socket) {
-        WorkspaceDeleter deleter = new WorkspaceDeleter() {
-            @Override
-            public WorkspaceDeletion delete(String owner, WorkspacePath path, int maxEntries) {
-                calls.add(owner + " " + path.value() + " " + maxEntries);
-                if (helperFailure != null) {
-                    throw helperFailure;
-                }
-                return new WorkspaceDeletion(WorkspaceEntryKind.FILE, 1, 4);
+        WorkspaceDeleter deleter = (owner, path, maxEntries) -> {
+            calls.add(owner + " " + path.value() + " " + maxEntries);
+            if (helperFailure != null) {
+                throw helperFailure;
             }
-
-
-            /** 도우미 계약대로 지울 때 종류를 다시 본다. 확인과 지우기 사이의 바뀜은 {@code beforeHelper} 가 만든다. */
-            @Override
-            public boolean deleteFile(String owner, WorkspacePath path) {
-                calls.add(owner + " " + path.value() + " file-only");
-                Path target = root.resolve(owner).resolve(path.value());
+            if (contractHelper) {
                 try {
-                    beforeHelper.change(target);
-                    if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
-                        return false;
-                    }
-                    Files.delete(target);
-                    return true;
+                    return contractDelete(owner, path, maxEntries);
                 } catch (IOException ex) {
                     throw new UncheckedIOException(ex);
                 }
             }
+            return new WorkspaceDeletion(WorkspaceEntryKind.FILE, 1, 4);
         };
         WorkspaceService service = new WorkspaceService(
             LiveProperties.fixed(WorkspaceProperties.class, new WorkspaceProperties(root.toString(), socket)),
