@@ -30,14 +30,15 @@ function fixture() {
     writeFileSync(target, content);
     if (executable) chmodSync(target, 0o755);
   }
-  put(
-    "scripts/dev/check-local.ts",
-    readFileSync(join(repo, "scripts/dev/check-local.ts"), "utf8"),
-  );
-  put(
-    "scripts/dev/check-local-select.ts",
-    readFileSync(join(repo, "scripts/dev/check-local-select.ts"), "utf8"),
-  );
+  for (const file of [
+    "check-local.ts",
+    "check-local-actions.ts",
+    "check-local-run.ts",
+    "check-local-select.ts",
+  ]) {
+    const script = join("scripts/dev", file);
+    put(script, readFileSync(join(repo, script), "utf8"));
+  }
   put(
     "scripts/ci/ci-paths.mjs",
     readFileSync(join(repo, "scripts/ci/ci-paths.mjs"), "utf8"),
