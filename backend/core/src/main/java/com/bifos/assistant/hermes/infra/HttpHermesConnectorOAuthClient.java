@@ -179,7 +179,7 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
      * 파일 없는 교환과 갱신의 응답이다. refresh token 이 빠졌으면 교환은 받을 수 없는 답이라 {@code UNAVAILABLE} 이고, 갱신은 보낸 값으로 본다.
      *
      * @param sent 갱신에 보낸 refresh token. 교환이면 null
-     * @param scopes 받은 scope 를 읽는가. 교환만 읽는다
+     * @param scopes 받은 scope 와 설치 여부를 읽는가. 교환만 읽는다
      */
     private static Grant grant(JsonNode body, String sent, boolean scopes) {
         Token token = token(body);
@@ -204,7 +204,9 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
         if (refreshToken == null) {
             return Grant.failed(Outcome.UNAVAILABLE);
         }
-        return new Grant(token, refreshToken, granted);
+        // 설치 여부는 GitHub 교환만 준다. 칸이 없거나(옛 대시보드, 다른 제공자) 참거짓이 아니면 모른다고 본다.
+        JsonNode installed = scopes ? body.get("installed") : null;
+        return new Grant(token, refreshToken, granted, installed != null && installed.isBoolean() ? installed.booleanValue() : null);
     }
 
 

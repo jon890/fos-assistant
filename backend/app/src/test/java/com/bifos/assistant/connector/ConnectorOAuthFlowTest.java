@@ -100,6 +100,9 @@ class ConnectorOAuthFlowTest {
     private static final String REFRESH_TOKEN = "refresh-token-for-test-1";
     private static final String LEGACY = "demo-legacy";
     private static final String LOGIN = "https://accounts.example.test/login";
+    private static final String INSTALL = "https://accounts.example.test/apps/demo-app/installations/new";
+    /** 같은 GitHub App 을 함께 쓰는 다른 플러그인(운영의 커리어 플러그인 자리)이다. */
+    private static final String SIBLING = "demo-career";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired
@@ -185,14 +188,14 @@ class ConnectorOAuthFlowTest {
         ConnectorConnection reserved = connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow();
         assertThat(reserved.status()).as("끝나기 전에는 연결로 보이지 않는다").isEqualTo(ConnectionStatus.DISCONNECTED);
         Authorization sent = authorization();
-        assertThat(sent.mode()).isEqualTo(Mode.INSTALL);
+        assertThat(sent.mode()).as("GitHub App 도 허락 화면으로 먼저 보낸다").isEqualTo(Mode.AUTHORIZE);
         assertThat(sent.appSlug()).isEqualTo("demo-app");
         assertThat(sent.clientId()).isEqualTo("example-client");
         assertThat(sent.redirectUri()).isEqualTo(REDIRECT);
-        assertThat(sent.codeChallenge()).as("설치 화면은 challenge 를 받지 않는다").isNull();
+        assertThat(sent.codeChallenge()).as("허락 화면에는 challenge 를 넣는다").isNotBlank();
         assertThat(sent.state()).startsWith("v1." + owner.id() + "." + CONNECTOR + ".");
 
-        String completeBody = mvc.perform(complete(sent.state(), CODE, null, "install"))
+        String completeBody = mvc.perform(complete(sent.state(), CODE, null, null))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.outcome").value("CONNECTED"))
             .andExpect(jsonPath("$.connectorId").value(CONNECTOR))
@@ -207,7 +210,7 @@ class ConnectorOAuthFlowTest {
         order.verify(hermes).call(CONNECTOR, "verify", Map.of("repo", "me/notes"), null, exchange.getValue().tokenUrl());
         assertThat(exchange.getValue().code()).isEqualTo(CODE);
         assertThat(nonce).isNotBlank();
-        assertThat(exchange.getValue().codeVerifier()).isNull();
+        assertThat(ConnectorOAuthSigner.pkceChallenge(exchange.getValue().codeVerifier())).isEqualTo(sent.codeChallenge());
         assertThat(exchange.getValue().redirectUri()).isEqualTo(REDIRECT);
         assertThat(exchange.getValue().credentials().clientSecret()).isEqualTo(CLIENT_SECRET);
         verify(oauth, never()).discard(any(), any(), any(), any(), any());
@@ -332,6 +335,106 @@ class ConnectorOAuthFlowTest {
         assertThat(tokens.pending(connection.id(), nonce)).isEmpty();
         assertThat(tokens.current(connection.id())).isEmpty();
         assertThat(secrets.openSecrets(connection.id(), owner.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("GitHub App 이 이미 설치된 계정은 허락 화면에서 돌아오면 설치 화면을 거치지 않고 바로 연결된다")
+    void alreadyInstalledAccountConnectsWithoutInstallScreen() throws Exception {
+        String state = started("{\"repo\":\"me/notes\"}");
+
+        mvc.perform(complete(state, CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+
+        ArgumentCaptor<Authorization> sent = ArgumentCaptor.forClass(Authorization.class);
+        verify(oauth, times(1)).authorizeUrl(sent.capture());
+        assertThat(sent.getValue().mode()).isEqualTo(Mode.AUTHORIZE);
+        verify(oauth, never()).discard(any(), any(), any(), any(), any());
+        assertThat(connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("GitHub App 이 설치되지 않은 계정은 허락 뒤 설치 화면으로 한 번 보내고, 설치하고 돌아오면 연결된다. 같은 App 을 쓰는 다른 플러그인 연결은 그대로다")
+    void notInstalledAccountGoesThroughInstallScreenAndKeepsSiblingConnection() throws Exception {
+        ConnectorConnection sibling = siblingConnected();
+        String state = started("{\"repo\":\"me/notes\"}");
+        when(oauth.exchangeStateless(any())).thenReturn(granted(false), granted(true));
+        when(oauth.authorizeUrl(any())).thenReturn(INSTALL);
+
+        mvc.perform(complete(state, CODE, null, null))
+            .andExpect(jsonPath("$.outcome").value("REAUTHORIZE"))
+            .andExpect(jsonPath("$.authorizeUrl").value(INSTALL));
+
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow();
+        assertThat(connection.status()).as("설치 전에는 연결로 보이지 않는다").isEqualTo(ConnectionStatus.DISCONNECTED);
+        String nonce = exchangedNonce();
+        // 받은 access token 하나만 취소한다. App 허락(grant) 취소는 같은 App 의 다른 연결까지 끊으므로 부르지 않는다.
+        verify(oauth).discard(eq(connection.vault()), eq(CONNECTOR), eq(nonce), any(), eq(ACCESS_TOKEN));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+        assertThat(tokens.pending(connection.id(), nonce)).isEmpty();
+        Authorization install = authorization();
+        assertThat(install.mode()).isEqualTo(Mode.INSTALL);
+        assertThat(install.appSlug()).isEqualTo("demo-app");
+        assertThat(install.codeChallenge()).as("설치 화면은 challenge 를 받지 않는다").isNull();
+        assertThat(install.state()).isNotEqualTo(state);
+        mvc.perform(complete(state, CODE, null, null)).andExpect(jsonPath("$.outcome").value("INVALID_STATE"));
+
+        // 설치를 마치면 GitHub 이 「설치 때 사용자 인증 요청」 으로 코드와 setup_action=install 을 주며 돌아온다.
+        mvc.perform(complete(install.state(), CODE, null, "install")).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+
+        ArgumentCaptor<Exchange> exchanges = ArgumentCaptor.forClass(Exchange.class);
+        verify(oauth, times(2)).exchangeStateless(exchanges.capture());
+        assertThat(exchanges.getAllValues().getLast().nonce()).as("같은 대기 상태를 이어 쓴다").isEqualTo(nonce);
+        assertThat(exchanges.getAllValues().getLast().codeVerifier()).isNull();
+        assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+        ConnectorConnection keptSibling = connections.findById(sibling.id()).orElseThrow();
+        assertThat(keptSibling.status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(keptSibling.fields()).isEqualTo(sibling.fields());
+        assertThat(secrets.openSecrets(sibling.id(), owner.id()).orElseThrow().oauth()).isNotNull();
+        verify(oauth, never()).discard(eq(sibling.vault()), any(), any(), any(), any());
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("설치 화면에서 돌아왔는데도 설치가 보이지 않으면 설치 화면을 다시 돌지 않고 연결한다")
+    void installScreenIsShownOnlyOnce() throws Exception {
+        String state = started("{\"repo\":\"me/notes\"}");
+        when(oauth.exchangeStateless(any())).thenReturn(granted(false));
+
+        mvc.perform(complete(state, CODE, null, null)).andExpect(jsonPath("$.outcome").value("REAUTHORIZE"));
+        mvc.perform(complete(authorization().state(), CODE, null, "install")).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+
+        verify(oauth, times(2)).authorizeUrl(any());
+    }
+
+
+    @Test
+    @DisplayName("설치 여부를 주지 않는 옛 Hermes 의 교환 답은 설치된 것으로 보고 지금처럼 연결한다")
+    void unknownInstallationConnectsAsBefore() throws Exception {
+        when(oauth.exchangeStateless(any())).thenReturn(new Grant(
+            new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))), REFRESH_TOKEN, List.of("repo")));
+
+        mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+
+        verify(oauth, times(1)).authorizeUrl(any());
+        verify(oauth, never()).discard(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("설치 화면에서 거절하고 돌아오면 지금처럼 거절로 끝나고 아무것도 저장하지 않는다")
+    void deniedOnInstallScreenStoresNothing() throws Exception {
+        String state = started("{\"repo\":\"me/notes\"}");
+        when(oauth.exchangeStateless(any())).thenReturn(granted(false));
+        mvc.perform(complete(state, CODE, null, null)).andExpect(jsonPath("$.outcome").value("REAUTHORIZE"));
+
+        mvc.perform(complete(authorization().state(), null, "access_denied", null)).andExpect(jsonPath("$.outcome").value("DENIED"));
+
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow();
+        assertThat(connection.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        assertThat(secrets.openSecrets(connection.id(), owner.id())).isEmpty();
+        verify(oauth, times(1)).exchangeStateless(any());
     }
 
 
@@ -500,7 +603,30 @@ class ConnectorOAuthFlowTest {
 
 
     private Grant granted() {
-        return new Grant(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))), REFRESH_TOKEN, List.of("repo"));
+        return granted(true);
+    }
+
+
+    /** 교환 성공 답이다. {@code installed} 는 대시보드가 받은 토큰으로 본 GitHub App 설치 여부다. */
+    private Grant granted(boolean installed) {
+        return new Grant(
+            new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))), REFRESH_TOKEN, List.of("repo"), installed);
+    }
+
+
+    /** 같은 GitHub App 으로 단추 연결을 마친 다른 플러그인 연결이다. 그 뒤의 호출 기록은 지운다. */
+    private ConnectorConnection siblingConnected() throws Exception {
+        when(hermes.readCatalog()).thenReturn(List.of(
+            manifest(CONNECTOR, true, ConnectorManifest.TRANSPORT_LOCAL), manifest(PLAIN, false, ConnectorManifest.TRANSPORT_LOCAL),
+            manifest(LEGACY, true, null), manifest(SIBLING, true, ConnectorManifest.TRANSPORT_LOCAL)));
+        when(hermes.call(eq(SIBLING), eq("verify"), any(), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
+        apps.save(SIBLING, "example-client", CLIENT_SECRET, "demo-app", admin.id());
+        mvc.perform(start(SIBLING, REDIRECT, "{\"repo\":\"me/career\"}")).andExpect(status().isOk());
+        mvc.perform(complete(authorization().state(), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+        ConnectorConnection sibling = connections.findByUserIdAndConnectorId(owner.id(), SIBLING).orElseThrow();
+        assertThat(sibling.status()).isEqualTo(ConnectionStatus.READY);
+        Mockito.clearInvocations(oauth);
+        return sibling;
     }
 
 

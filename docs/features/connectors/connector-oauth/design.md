@@ -135,7 +135,7 @@ begin 이 단추 밖 칸을 담은 대기 보관 파일 `<보관 파일 id>.pend
 | --- | --- | --- |
 | `POST /api/connector-oauth/authorize-url` | 플러그인 id, `mode`(`install`·`authorize`), client ID, App 이름, 돌아오는 주소, 상태 값, PKCE challenge | 로그인 주소. GitHub `install` 은 App 설치 화면, `authorize` 는 일반 허락 화면. Google 은 동의 화면(`access_type=offline`, `prompt=consent`) |
 | `POST /api/connector-oauth/begin` | 보관 파일 id, 단추 밖 칸 값 | 대기 보관 파일을 쓰고 `nonce` 를 답한다 |
-| `POST /api/connector-oauth/exchange` | 보관 파일 id, `nonce`, client ID·secret, 코드, PKCE verifier(있을 때), 돌아오는 주소, 통로 주소 | `outcome`. 성공하면 대기 OAuth 파일을 쓰고 access token 과 만료 시각을 답한다. Google 은 받은 scope 가 요청과 다르면 `scope_denied` |
+| `POST /api/connector-oauth/exchange` | 보관 파일 id, `nonce`, client ID 와 secret, 코드, PKCE verifier(있을 때), 돌아오는 주소, 통로 주소 | `outcome`. 성공하면 대기 OAuth 파일을 쓰고 access token 과 만료 시각을 답한다. Google 은 받은 scope 가 요청과 다르면 `scope_denied`. GitHub 은 받은 access token 으로 `GET /user/installations` 를 읽어 그 App 의 설치가 있는지 `installed`(읽지 못하면 null)로 함께 답한다(아래 "GitHub App 설치") |
 | `POST /api/connector-oauth/commit` | 보관 파일 id, `nonce`, 본 연결 통로 주소 | 대기 파일 둘을 본 자리로 옮긴다. 대기 파일의 통로 주소는 대기 표식이라 본 자리 OAuth 파일에는 받은 본 연결 주소를 쓴다. 주소가 비면 400 이다. OAuth 파일을 먼저 쓰고, 보관 파일 쓰기가 실패하면 OAuth 파일을 앞 상태로 되돌린다. `nonce` 가 다르면 409 |
 | `POST /api/connector-oauth/discard` | 보관 파일 id, `nonce`, client ID·secret, access token | 대기 파일을 지운다. GitHub 은 그 access token 하나만 취소한다. Google 은 취소하지 않는다(아래 「취소 범위」) |
 | `POST /api/connector-oauth/refresh` | 보관 파일 id, client ID·secret | `outcome`, access token, 만료 시각. 바뀐 refresh token 은 답하기 전에 OAuth 파일에 쓴다 |
@@ -153,7 +153,7 @@ begin 이 단추 밖 칸을 담은 대기 보관 파일 `<보관 파일 id>.pend
 | `GET /internal/connector-token/{표식}` | 토큰 통로. JWT 없이 받는다(`SecurityConfig` 에 `permitAll`, 브라우저 중계와 같은 자리). `{access_token, expires_at}` |
 
 **상태 값**은 `v1.<사용자 번호>.<플러그인 id>.<만료 epoch 초>.<무작위 16바이트>.<HMAC>` 이다. 서명할 글에 돌아오는 주소와 begin 의 `nonce` 를 넣는다. PKCE verifier 는 `HMAC(서명 비밀, "pkce" + 무작위 값)` 으로 만들어 저장하지 않는다. 시작 때 받은 begin 의 `nonce`, 단추 밖 칸의 비밀 아닌 값과 비밀 칸 앞부분을 그 무작위 값을 key 로 메모리에 10분 둔다(서버 한 대 전제). complete 는 상태 값의 서명을 그 `nonce` 와 함께 검사하고, 서명이 맞으면 그 기억을 지워 한 번만 받은 뒤 exchange·commit·discard 에 넘긴다.
-시작은 보관 파일 이름이 필요해 연결 행이 없으면 `DISCONNECTED` 상태의 행을 먼저 만든다. 로그인 주소의 방식은 앱 줄에 App 이름이 있으면 `install`, 없으면 `authorize` 다. Control Plane 은 제공자 이름으로 나누지 않는다.
+시작은 보관 파일 이름이 필요해 연결 행이 없으면 `DISCONNECTED` 상태의 행을 먼저 만든다. 시작의 로그인 주소는 늘 `authorize` 다. `install` 은 앱 줄에 App 이름이 있고 돌아온 교환이 설치가 없다고 답했을 때만 쓴다(아래 "GitHub App 설치"). Control Plane 은 제공자 이름으로 나누지 않는다.
 `complete` 는 실패도 HTTP 200 의 결과 값으로 답한다. 값의 목록은 [`connector.md`](../connector/flow.md) 의 "단추 연결(OAuth)" 이 갖는다.
 
 **토큰 통로 표식**은 세 가지다. 서명할 글은 `v1`, 종류, 번호, (대기면) `nonce` 다.
@@ -185,7 +185,7 @@ sequenceDiagram
   C->>D: begin(칸 값) → nonce
   C->>D: authorize-url(client ID, 상태 값, challenge)
   C-->>W: 로그인 주소
-  W->>S: 사용자가 로그인·허락(GitHub 은 설치와 저장소 고르기)
+  W->>S: 사용자가 로그인·허락(GitHub App 이 설치되지 않았으면 돌아온 뒤 설치와 저장소 고르기를 한 번 더 한다)
   S->>W: /connections/oauth/callback?code&state
   W->>C: oauth/complete
   C->>D: exchange(client secret, code, p 표식 주소)
@@ -196,9 +196,17 @@ sequenceDiagram
   C-->>W: 연결됨
 ```
 
-**PKCE**: Google 과 GitHub `authorize` 주소에는 challenge 를 넣고 교환에 verifier 를 보낸다. GitHub `install` 화면은 challenge 를 받을 자리가 없어 verifier 없이 교환한다. 상태 값은 두 경우 모두 쓴다. GitHub 이 설치 화면에서 상태 값을 돌려주는지와 PKCE 동작은 실제 GitHub 왕복으로 확인한다.
+**PKCE**: Google 과 GitHub `authorize` 주소에는 challenge 를 넣고 교환에 verifier 를 보낸다. GitHub `install` 화면은 challenge 를 받을 자리가 없어 verifier 없이 교환한다. 상태 값은 두 경우 모두 쓴다.
 
-**이미 설치된 GitHub App**: 설치 화면이 저장소 설정으로 끝나고 `setup_action=update` 에 코드가 없을 수 있다. 그때 Control Plane 은 같은 대기 `nonce` 로 상태 값을 새로 만들어 `authorize` 주소를 답하고 웹이 한 번 더 보낸다.
+**GitHub App 설치**(2026-12-11 개정): 단추는 설치 화면이 아니라 `authorize` 허락 화면으로 먼저 보낸다.
+처음 설계는 설치 화면으로 보내고, 이미 설치된 계정은 설치 화면이 `setup_action=update` 로 돌아온다고 전제했다. 그런데 App 설정의 "설치 때 사용자 인증 요청(Request user authorization during installation)" 을 켜면 Setup URL 이 꺼지고 "업데이트 뒤 돌려보내기(Redirect on update)" 는 켜도 저장되지 않는다. 그래서 이미 설치된 계정이 "Configure" 를 누르면 GitHub 의 설치 설정 화면에서 끝나고 돌아오지 않았다. 같은 App 을 커리어 플러그인도 써서 App 설정을 바꾸는 길은 쓰지 않는다.
+
+- 허락하고 돌아오면 대시보드가 교환한 토큰으로 `GET /user/installations` 를 읽어 `installed` 를 답한다. 사용자 토큰은 자기 App 의 설치만 본다.
+- `installed=true` 이면 설치 화면 없이 지금처럼 확인 도구, 연결 커밋으로 끝난다.
+- `installed=false` 이면 Control Plane 이 받은 access token 하나만 취소(discard)하고, 같은 대기 `nonce` 로 상태 값을 새로 만들어 `install` 주소를 `REAUTHORIZE` 로 답한다. 웹이 그 주소로 보낸다. App 허락(grant)은 취소하지 않는다. 같은 App 을 쓰는 다른 플러그인 연결의 토큰까지 끊기기 때문이다.
+- 설치를 마치면 GitHub 이 "설치 때 사용자 인증 요청" 으로 코드와 `setup_action=install` 을 주며 돌아온다. 이 교환은 설치 여부와 상관없이 연결한다. 고르기를 끝내지 않은 사용자가 설치 화면을 다시 돌지 않게 하려는 것이다.
+- `installed` 가 없거나 null 이면(옛 대시보드, 설치 목록을 읽지 못함) 설치된 것으로 보고 연결한다. backend 와 Hermes 가운데 어느 쪽을 먼저 배포해도 연결이 막히지 않는다. 옛 대시보드와 새 Control Plane 이면 설치 안 된 계정은 저장소 없는 연결이 되고, 새 대시보드와 옛 Control Plane 이면 이 칸을 읽지 않아 고치기 전과 같다.
+- 설치 화면이 코드 없이 `setup_action` 만 주고 돌아오면 같은 대기 `nonce` 로 `authorize` 주소를 답해 한 번 더 보낸다.
 
 **확인 도구**: 지금 등록의 확인 경로를 쓰되 `oauth: "pending"` 으로 부른다. 통과하면 commit, 메모리 대기 칸을 현재 칸으로 옮기기, 연결 `READY` 와 `auth.method=oauth`, 붙은 바인딩 다시 설치 순서다. 나머지는 지금 등록 표([connector.md](../connector/flow.md) "연결의 등록, 확인, 해제")와 같다. 방식을 바꾸지 않은 다시 연결은 서버 정의가 그대로라 재시작 대기가 생기지 않는다. 붙여 넣기에서 단추로 바꾸면 보관 파일이 바뀌어 지금처럼 재시작 대기가 된다.
 

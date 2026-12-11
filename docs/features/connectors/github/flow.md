@@ -13,7 +13,7 @@ config:
 ---
 flowchart TD
   connect{연결 방법}:::web
-  button[GitHub 단추로 앱을 설치하며 저장소를 고른다]:::web
+  button[GitHub 단추로 허락한다. 앱이 설치되지 않은 계정만 설치하며 저장소를 고른다]:::web
   paste[fine-grained token 을 붙여 넣는다]:::web
   check[대시보드가 check_github_connection 으로 계정 이름을 읽어 확인한다]:::plugin
   ask[사용자가 대화에서 이슈나 PR 일을 부탁한다]:::web
