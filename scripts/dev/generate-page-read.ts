@@ -10,7 +10,10 @@ import { writeFileSync } from "node:fs";
 import { pageExpression } from "../../browser-image/service/page-read.ts";
 import { financialDomains } from "../../browser-image/service/read-values.ts";
 
-export const RESOURCE = new URL("../../backend/core/src/main/resources/browser/page-read.js", import.meta.url);
+export const RESOURCE = new URL(
+  "../../backend/core/src/main/resources/browser/page-read.js",
+  import.meta.url,
+);
 const MARK = { __fos_command: "__COMMAND__" };
 const HEADER = [
   "// 이 파일은 browser-image/service/page-read.ts 에서 만든다. 직접 고치지 않는다.",
@@ -22,10 +25,17 @@ const HEADER = [
 export function render(): string {
   const marked = JSON.stringify(MARK);
   const expression = pageExpression(MARK);
-  const text = HEADER + "\n" + expression.replace(marked, "__COMMAND__").replace(JSON.stringify(financialDomains), "__FINANCIAL_DOMAINS__") + "\n";
+  const text =
+    HEADER +
+    "\n" +
+    expression
+      .replace(marked, "__COMMAND__")
+      .replace(JSON.stringify(financialDomains), "__FINANCIAL_DOMAINS__") +
+    "\n";
   // 쓰는 쪽이 첫 자리만 바꾸기도 하므로 자리는 하나씩이어야 한다
   for (const slot of ["__COMMAND__", "__FINANCIAL_DOMAINS__"]) {
-    if (text.split(slot).length !== 2) throw new Error("읽기 식에 " + slot + " 자리가 한 번만 있어야 한다");
+    if (text.split(slot).length !== 2)
+      throw new Error("읽기 식에 " + slot + " 자리가 한 번만 있어야 한다");
   }
   return text;
 }

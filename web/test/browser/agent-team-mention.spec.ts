@@ -37,7 +37,9 @@ test("입력창에 `@` 를 쳐도 에이전트를 고르는 목록과 맡기기 
 
     const composer = page.getByRole("textbox", { name: "메시지" });
     await composer.fill("@목록 검사 쇼핑 운동화 찾아줘");
-    await expect(page.getByRole("listbox", { name: "에이전트 고르기" })).toHaveCount(0);
+    await expect(
+      page.getByRole("listbox", { name: "에이전트 고르기" }),
+    ).toHaveCount(0);
     await composer.press("Enter");
 
     await expect(page.getByTestId("assistant-message")).toHaveCount(2);
@@ -45,7 +47,10 @@ test("입력창에 `@` 를 쳐도 에이전트를 고르는 목록과 맡기기 
     await expect(page.getByTestId("delegate-chip")).toHaveCount(0);
     // 기본 대화의 기본 비서 답은 이름을 그리지 않는다(chat-service-connection spec REQ13).
     await expect(
-      page.getByTestId("assistant-message").last().getByTestId("answer-agent-name"),
+      page
+        .getByTestId("assistant-message")
+        .last()
+        .getByTestId("answer-agent-name"),
     ).toHaveCount(0);
   } finally {
     await clearPrimary(isolatedMember.email);
@@ -90,7 +95,9 @@ test("지난 `@` 맡김은 맡긴 줄과 그 에이전트 이름표의 답으로
     await expect(answers.last().getByTestId("answer-agent-name")).toHaveText(
       "쇼핑 담당",
     );
-    await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(0);
+    await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(
+      0,
+    );
   } finally {
     await clearPrimary(isolatedMember.email);
     for (const code of [shopper, chief]) {

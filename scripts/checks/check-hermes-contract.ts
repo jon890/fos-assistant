@@ -46,9 +46,17 @@ class Exit extends Error {
 
 /** hermes_contract.py 의 상수 하나를 읽는다. */
 function contract(name: string): string {
-  const result = spawnSync("python3", ["-I", "-c",
-    "import sys; sys.path.insert(0, sys.argv[1]); import hermes_contract as c; print(getattr(c, sys.argv[2]))",
-    join(ROOT, "hermes/tests"), name], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  const result = spawnSync(
+    "python3",
+    [
+      "-I",
+      "-c",
+      "import sys; sys.path.insert(0, sys.argv[1]); import hermes_contract as c; print(getattr(c, sys.argv[2]))",
+      join(ROOT, "hermes/tests"),
+      name,
+    ],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+  );
   if (result.error || result.status !== 0) throw new Exit(result.status ?? 1);
   return result.stdout.replace(/\n+$/, "");
 }
@@ -65,8 +73,22 @@ function fetchSource(target: string, work: string): string {
   console.log(`Hermes ${tag} 의 소스를 받는다`);
   // CI 의 필수 검사에서 돈다. 일시적인 네트워크 실패로 떨어지지 않게 세 번까지 받는다.
   for (let attempt = 1; ; attempt++) {
-    const clone = spawnSync("git", ["-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1",
-      "--branch", tag, repository, sourceDir], { stdio: "inherit" });
+    const clone = spawnSync(
+      "git",
+      [
+        "-c",
+        "advice.detachedHead=false",
+        "clone",
+        "--quiet",
+        "--depth",
+        "1",
+        "--branch",
+        tag,
+        repository,
+        sourceDir,
+      ],
+      { stdio: "inherit" },
+    );
     if (clone.status === 0) break;
     rmSync(sourceDir, { recursive: true, force: true });
     if (attempt === 3) {
@@ -77,11 +99,16 @@ function fetchSource(target: string, work: string): string {
   }
   if (tag === pinned) {
     const expected = contract("HERMES_COMMIT");
-    const head = spawnSync("git", ["-C", sourceDir, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+    const head = spawnSync("git", ["-C", sourceDir, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    });
     if (head.status !== 0) throw new Exit(head.status ?? 1);
     const actual = head.stdout.trim();
     if (actual !== expected) {
-      console.error(`tag ${tag} 가 ${actual} 를 가리킨다. 계약의 HERMES_COMMIT 은 ${expected} 다`);
+      console.error(
+        `tag ${tag} 가 ${actual} 를 가리킨다. 계약의 HERMES_COMMIT 은 ${expected} 다`,
+      );
       throw new Exit(1);
     }
   }
@@ -105,11 +132,29 @@ function main(args: string[]): number {
 
     console.log(`계약을 확인할 소스: ${sourceDir}`);
     for (const pattern of CONTRACT_TESTS) {
-      const result = spawnSync("python3", ["-I", "-m", "unittest", "discover", "-s", "hermes/tests", "-p", pattern, "-v"], {
-        cwd: ROOT,
-        stdio: "inherit",
-        env: { ...process.env, HERMES_SOURCE: sourceDir, HERMES_CONTRACT_REQUIRED: "1" },
-      });
+      const result = spawnSync(
+        "python3",
+        [
+          "-I",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "hermes/tests",
+          "-p",
+          pattern,
+          "-v",
+        ],
+        {
+          cwd: ROOT,
+          stdio: "inherit",
+          env: {
+            ...process.env,
+            HERMES_SOURCE: sourceDir,
+            HERMES_CONTRACT_REQUIRED: "1",
+          },
+        },
+      );
       if (result.error || result.status !== 0) return result.status ?? 1;
     }
     return 0;

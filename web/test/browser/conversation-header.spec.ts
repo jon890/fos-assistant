@@ -1,9 +1,5 @@
 import { expect, setSession, test } from "./fixtures.ts";
-import {
-  clearPrimary,
-  relabelExecution,
-  usePrimary,
-} from "./helpers.ts";
+import { clearPrimary, relabelExecution, usePrimary } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
@@ -43,25 +39,35 @@ test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답�
     const { executionId } = (await mentioned.json()) as { executionId: number };
     await relabelExecution(isolatedMember.email, executionId, shopper);
 
-    const history = page.waitForResponse((response) =>
-      new URL(response.url()).pathname ===
-        `/api/chat/conversations/${conversationId}/messages/page` && response.ok(),
+    const history = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname ===
+          `/api/chat/conversations/${conversationId}/messages/page` &&
+        response.ok(),
     );
     await page.goto(`/chat/${conversationId}`);
     await (await history).finished();
     const answers = page.getByTestId("assistant-message");
     await expect(answers).toHaveCount(2);
-    await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(0);
-    await expect(answers.first().locator(":scope > .agent-avatar")).toHaveCount(0);
+    await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(
+      0,
+    );
+    await expect(answers.first().locator(":scope > .agent-avatar")).toHaveCount(
+      0,
+    );
     await expect(answers.last().getByTestId("answer-agent-name")).toHaveText(
       "이름 검사 쇼핑",
     );
     // `@` 맡김 답 옆 이름표는 원 배지가 아니라 맡은 에이전트의 움직이지 않는 젤리다(assistant-presence spec REQ6).
-    await expect(answers.last().locator(":scope > .agent-avatar svg")).toHaveAttribute("data-motion", "still");
+    await expect(
+      answers.last().locator(":scope > .agent-avatar svg"),
+    ).toHaveAttribute("data-motion", "still");
     if (testInfo.project.name !== "mobile") {
       await expect(page.getByTestId("header-presence")).toHaveCount(1);
       // 넓은 화면 머리 줄은 가운데에 지은 이름을 보이고, 에이전트 이름 줄은 없다(assistant-presence spec REQ3).
-      await expect(page.getByTestId("header-assistant-name")).toHaveText("이름 검사 비서");
+      await expect(page.getByTestId("header-assistant-name")).toHaveText(
+        "이름 검사 비서",
+      );
       await expect(page.getByTestId("conversation-agent-name")).toBeHidden();
     }
   } finally {
@@ -94,18 +100,30 @@ test("대화와 에이전트 목록을 읽는 동안 머리 줄은 '등록된 �
     const rowPath = `/api/chat/conversations/${conversationId}`;
     let releaseRow = () => {};
     let releaseAgents = () => {};
-    const rowGate = new Promise<void>((resolve) => { releaseRow = resolve; });
-    const agentsGate = new Promise<void>((resolve) => { releaseAgents = resolve; });
-    await page.route((url) => url.pathname === rowPath, async (route) => {
-      await rowGate;
-      await route.continue();
+    const rowGate = new Promise<void>((resolve) => {
+      releaseRow = resolve;
     });
-    await page.route((url) => url.pathname === "/api/agents", async (route) => {
-      await agentsGate;
-      await route.continue();
+    const agentsGate = new Promise<void>((resolve) => {
+      releaseAgents = resolve;
     });
+    await page.route(
+      (url) => url.pathname === rowPath,
+      async (route) => {
+        await rowGate;
+        await route.continue();
+      },
+    );
+    await page.route(
+      (url) => url.pathname === "/api/agents",
+      async (route) => {
+        await agentsGate;
+        await route.continue();
+      },
+    );
 
-    const rowRequested = page.waitForRequest((request) => new URL(request.url()).pathname === rowPath);
+    const rowRequested = page.waitForRequest(
+      (request) => new URL(request.url()).pathname === rowPath,
+    );
     try {
       await page.goto(`/chat/${conversationId}`);
       await rowRequested;

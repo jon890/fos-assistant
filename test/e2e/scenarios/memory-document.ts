@@ -37,7 +37,10 @@ export const memoryDocumentScenario: Scenario = {
       200,
       "collection 목록",
     ).json<{ key: string }[]>();
-    expect(collections.some((item) => item.key === "identity"), "collection 목록에 identity 가 없다");
+    expect(
+      collections.some((item) => item.key === "identity"),
+      "collection 목록에 identity 가 없다",
+    );
 
     step("문서를 만든다");
     const created = expectStatus(
@@ -54,14 +57,22 @@ export const memoryDocumentScenario: Scenario = {
       200,
       "문서 만들기",
     ).json<DocumentView>();
-    expect(created.revision === 1, `만든 문서의 판이 다르다: ${JSON.stringify(created)}`);
+    expect(
+      created.revision === 1,
+      `만든 문서의 판이 다르다: ${JSON.stringify(created)}`,
+    );
 
     step("같은 이름으로 다시 만들지 못한다");
     const duplicate = expectStatus(
       await call(context, "/memory-documents", {
         method: "POST",
         token: aunt,
-        body: { collection: "identity", documentKey, title: "t", content: FIRST },
+        body: {
+          collection: "identity",
+          documentKey,
+          title: "t",
+          content: FIRST,
+        },
       }),
       409,
       "같은 이름의 문서",
@@ -72,9 +83,11 @@ export const memoryDocumentScenario: Scenario = {
     );
 
     step("문서는 Memory 한 목록에 DOCUMENT 종류로 나온다");
-    const memories = expectStatus(await call(context, "/memories", { token: aunt }), 200, "Memory 목록").json<
-      MemoryView[]
-    >();
+    const memories = expectStatus(
+      await call(context, "/memories", { token: aunt }),
+      200,
+      "Memory 목록",
+    ).json<MemoryView[]>();
     const listed = memories.filter((memory) => memory.id === created.id);
     expect(
       listed.length === 1 && listed[0]?.kind === "DOCUMENT",
@@ -82,12 +95,26 @@ export const memoryDocumentScenario: Scenario = {
     );
 
     step("다른 사용자는 읽지 못한다");
-    expectStatus(await call(context, `/memory-documents/${created.id}`, { token: context.tokens.kid }), 404, "남의 문서");
+    expectStatus(
+      await call(context, `/memory-documents/${created.id}`, {
+        token: context.tokens.kid,
+      }),
+      404,
+      "남의 문서",
+    );
 
-    const readAs = (token: string | undefined) => call(context, `/memory-documents/${created.id}`, { token });
+    const readAs = (token: string | undefined) =>
+      call(context, `/memory-documents/${created.id}`, { token });
     step("사용자 JWT로 본문과 판 번호를 읽는다");
-    const first = expectStatus(await readAs(aunt), 200, "사용자 문서 읽기").json<DocumentView>();
-    expect(first.content === FIRST && first.revision === 1, `읽은 본문이나 판이 다르다: ${JSON.stringify(first)}`);
+    const first = expectStatus(
+      await readAs(aunt),
+      200,
+      "사용자 문서 읽기",
+    ).json<DocumentView>();
+    expect(
+      first.content === FIRST && first.revision === 1,
+      `읽은 본문이나 판이 다르다: ${JSON.stringify(first)}`,
+    );
 
     step("고친 뒤 판 번호가 오른다");
     expectStatus(
@@ -99,8 +126,15 @@ export const memoryDocumentScenario: Scenario = {
       200,
       "문서 고치기",
     );
-    const second = expectStatus(await readAs(aunt), 200, "고친 뒤 읽기").json<DocumentView>();
-    expect(second.content === SECOND && second.revision === 2, `고친 글이나 판이 다르다: ${JSON.stringify(second)}`);
+    const second = expectStatus(
+      await readAs(aunt),
+      200,
+      "고친 뒤 읽기",
+    ).json<DocumentView>();
+    expect(
+      second.content === SECOND && second.revision === 2,
+      `고친 글이나 판이 다르다: ${JSON.stringify(second)}`,
+    );
 
     step("낡은 판 번호는 거절한다");
     const stale = expectStatus(
@@ -121,9 +155,11 @@ export const memoryDocumentScenario: Scenario = {
     expectStatus(await readAs(undefined), 403, "토큰 없는 읽기");
 
     step("사용자를 끄면 기존 JWT도 거절한다");
-    const people = expectStatus(await call(context, "/admin/people", { token: dad }), 200, "사람 목록").json<
-      PersonView[]
-    >();
+    const people = expectStatus(
+      await call(context, "/admin/people", { token: dad }),
+      200,
+      "사람 목록",
+    ).json<PersonView[]>();
     const person = people.find((item) => item.email === NEW_PERSON.email);
     expect(person !== undefined, "더한 사람이 목록에 없다");
     expectStatus(
@@ -151,10 +187,24 @@ export const memoryDocumentScenario: Scenario = {
       200,
       "사용자 켜기",
     );
-    const restored = expectStatus(await readAs(aunt), 200, "다시 켠 뒤 읽기").json<DocumentView>();
-    expect(restored.content === SECOND && restored.revision === 2, "접근 해제와 복구가 문서를 바꿨다");
+    const restored = expectStatus(
+      await readAs(aunt),
+      200,
+      "다시 켠 뒤 읽기",
+    ).json<DocumentView>();
+    expect(
+      restored.content === SECOND && restored.revision === 2,
+      "접근 해제와 복구가 문서를 바꿨다",
+    );
 
     step("뒤 시나리오에 남기지 않는다");
-    expectStatus(await call(context, `/memories/${created.id}`, { method: "DELETE", token: aunt }), 200, "문서 지우기");
+    expectStatus(
+      await call(context, `/memories/${created.id}`, {
+        method: "DELETE",
+        token: aunt,
+      }),
+      200,
+      "문서 지우기",
+    );
   },
 };

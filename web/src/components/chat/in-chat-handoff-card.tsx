@@ -1,0 +1,72 @@
+"use client";
+
+import type { Handoff, HandoffAction } from "@/lib/handoff";
+import { ConnectionCard } from "./connection-card";
+import { LoginCard } from "./login-card";
+import { SimpleAuthCard } from "./simple-auth-card";
+import type { LoginShared } from "./use-login-share";
+
+/**
+ * 답 아래에 그리는 넘기기 카드를 단계로 고른다. 연결 칸은 연결 카드, 간편인증은 간편인증 카드, 로그인은 로그인 카드다
+ * (`inChatHandoff` 가 고른 단계만 온다).
+ */
+export function InChatHandoffCard({
+  conversationId,
+  handoff,
+  jump,
+  jumpFromNotice,
+  screenOpen,
+  shared,
+  error,
+  onScreenChange,
+  onDone,
+}: {
+  conversationId: string;
+  handoff: Handoff;
+  /** 펼치라는 신호다. 그 넘기기의 열쇠일 때만 값이 있다 */
+  jump: string | null;
+  jumpFromNotice: boolean;
+  screenOpen: boolean;
+  shared: LoginShared;
+  error: string | undefined;
+  onScreenChange: (open: boolean) => void;
+  onDone: (handoff: Handoff, action: HandoffAction) => void;
+}) {
+  if (handoff.need === "CONNECTION")
+    return (
+      <ConnectionCard
+        conversationId={conversationId}
+        handoff={handoff}
+        jump={jump !== null}
+        jumpFromNotice={jumpFromNotice}
+        error={error}
+        onDone={onDone}
+      />
+    );
+  if (handoff.need === "SIMPLE_AUTH")
+    return (
+      <SimpleAuthCard
+        conversationId={conversationId}
+        handoff={handoff}
+        jump={jump}
+        jumpFromNotice={jumpFromNotice}
+        screenOpen={screenOpen}
+        error={error}
+        onScreenChange={onScreenChange}
+        onDone={onDone}
+      />
+    );
+  return (
+    <LoginCard
+      conversationId={conversationId}
+      handoff={handoff}
+      jump={jump}
+      jumpFromNotice={jumpFromNotice}
+      screenOpen={screenOpen}
+      shared={shared}
+      error={error}
+      onScreenChange={onScreenChange}
+      onDone={onDone}
+    />
+  );
+}

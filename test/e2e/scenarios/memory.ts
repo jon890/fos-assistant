@@ -19,7 +19,8 @@ type MemoryView = {
 type AgentToken = { id: number; token: string };
 
 /** 요청자를 정하지 못한 MCP 호출이 받는 도구 결과 문구다. 이유를 가리지 않고 같다. */
-const INVALID_CALL_CONTEXT = "호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.\n사용자에게 바로 알린다.";
+const INVALID_CALL_CONTEXT =
+  "호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.\n사용자에게 바로 알린다.";
 
 /** 사용량 시나리오보다 먼저 Memory 권한과 주입 확인을 위해 실행하는 대화 수다. */
 export const MEMORY_CONTEXT_TURNS = 4;
@@ -76,7 +77,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "GROUP", title: "그룹", content: "그룹 내용", alwaysInject: false },
+        body: {
+          scope: "GROUP",
+          title: "그룹",
+          content: "그룹 내용",
+          alwaysInject: false,
+        },
       }),
       200,
       "그룹 Memory 생성",
@@ -85,7 +91,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.kid,
-        body: { scope: "GROUP", title: "허용 안 됨", content: "내용", alwaysInject: false },
+        body: {
+          scope: "GROUP",
+          title: "허용 안 됨",
+          content: "내용",
+          alwaysInject: false,
+        },
       }),
       403,
       "member 그룹 Memory 생성",
@@ -108,12 +119,19 @@ export const memoryScenario: Scenario = {
       "member 그룹 Memory 삭제",
     );
 
-    step("다른 사용자의 개인 항목은 Hermes 요청 instructions 에 들어가지 않는다");
+    step(
+      "다른 사용자의 개인 항목은 Hermes 요청 instructions 에 들어가지 않는다",
+    );
     const dadMemory = expectStatus(
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "아빠 선호", content: "아빠만 아는 내용", alwaysInject: true },
+        body: {
+          scope: "USER",
+          title: "아빠 선호",
+          content: "아빠만 아는 내용",
+          alwaysInject: true,
+        },
       }),
       200,
       "아빠 개인 Memory 생성",
@@ -122,7 +140,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.kid,
-        body: { scope: "USER", title: "아이 비밀", content: "아이만 아는 비밀 내용", alwaysInject: true },
+        body: {
+          scope: "USER",
+          title: "아이 비밀",
+          content: "아이만 아는 비밀 내용",
+          alwaysInject: true,
+        },
       }),
       200,
       "아이 개인 Memory 생성",
@@ -139,33 +162,52 @@ export const memoryScenario: Scenario = {
     );
     const instructions = context.hermes.lastSubmittedInstructions();
     expect(instructions !== undefined, "Hermes 요청에 instructions 가 없다");
-    expect(instructions.includes(dadMemory.content), "내 개인 Memory 가 Hermes 요청에 없다");
+    expect(
+      instructions.includes(dadMemory.content),
+      "내 개인 Memory 가 Hermes 요청에 없다",
+    );
     expect(
       !instructions.includes(kidMemory.content),
       "다른 사용자의 개인 Memory 가 Hermes 요청에 들어갔다",
     );
     expectStatus(
-      await call(context, `/memories/${dadMemory.id}`, { method: "DELETE", token: context.tokens.dad }),
+      await call(context, `/memories/${dadMemory.id}`, {
+        method: "DELETE",
+        token: context.tokens.dad,
+      }),
       200,
       "아빠 개인 Memory 정리",
     );
     expectStatus(
-      await call(context, `/memories/${kidMemory.id}`, { method: "DELETE", token: context.tokens.kid }),
+      await call(context, `/memories/${kidMemory.id}`, {
+        method: "DELETE",
+        token: context.tokens.kid,
+      }),
       200,
       "아이 개인 Memory 정리",
     );
     expectStatus(
-      await call(context, `/memories/${group.id}`, { method: "DELETE", token: context.tokens.dad }),
+      await call(context, `/memories/${group.id}`, {
+        method: "DELETE",
+        token: context.tokens.dad,
+      }),
       200,
       "그룹 Memory 정리",
     );
 
-    step("본문이 상한을 넘는 항목이 있어도 나머지와 색인이 instructions 에 들어간다");
+    step(
+      "본문이 상한을 넘는 항목이 있어도 나머지와 색인이 instructions 에 들어간다",
+    );
     const tooLong = expectStatus(
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "너무 긴 항목", content: "가".repeat(11_000), alwaysInject: true },
+        body: {
+          scope: "USER",
+          title: "너무 긴 항목",
+          content: "가".repeat(11_000),
+          alwaysInject: true,
+        },
       }),
       200,
       "상한을 넘는 Memory 생성",
@@ -174,7 +216,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "짧은 항목", content: "짧게 남긴 사실", alwaysInject: true },
+        body: {
+          scope: "USER",
+          title: "짧은 항목",
+          content: "짧게 남긴 사실",
+          alwaysInject: true,
+        },
       }),
       200,
       "짧은 Memory 생성",
@@ -183,7 +230,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "색인만 하는 제목", content: "색인 본문", alwaysInject: false },
+        body: {
+          scope: "USER",
+          title: "색인만 하는 제목",
+          content: "색인 본문",
+          alwaysInject: false,
+        },
       }),
       200,
       "색인 Memory 생성",
@@ -198,7 +250,10 @@ export const memoryScenario: Scenario = {
       "긴 Memory 가 있는 대화",
     );
     const withLongMemory = context.hermes.lastSubmittedInstructions();
-    expect(withLongMemory !== undefined, "긴 Memory 가 있는 요청에 instructions 가 없다");
+    expect(
+      withLongMemory !== undefined,
+      "긴 Memory 가 있는 요청에 instructions 가 없다",
+    );
     expect(
       !withLongMemory.includes(tooLong.content),
       "상한을 넘는 Memory 본문이 instructions 에 들어갔다",
@@ -217,25 +272,37 @@ export const memoryScenario: Scenario = {
       "빠진 항목 표시 확인",
     ).json<MemoryView[]>();
     expect(
-      omittedList.filter((memory) => memory.omittedFromContext).map((memory) => memory.id).join() ===
-        String(tooLong.id),
+      omittedList
+        .filter((memory) => memory.omittedFromContext)
+        .map((memory) => memory.id)
+        .join() === String(tooLong.id),
       "빠진 항목 표시가 상한을 넘는 항목 하나에만 붙지 않았다",
     );
     for (const memory of [tooLong, alsoInjected, indexedOnly]) {
       expectStatus(
-        await call(context, `/memories/${memory.id}`, { method: "DELETE", token: context.tokens.dad }),
+        await call(context, `/memories/${memory.id}`, {
+          method: "DELETE",
+          token: context.tokens.dad,
+        }),
         200,
         "긴 Memory 검사 정리",
       );
     }
 
-    step("같은 사용자와 같은 에이전트가 받는 Memory 구역은 항상 층 본문과 색인이 정해진 모양 그대로다");
+    step(
+      "같은 사용자와 같은 에이전트가 받는 Memory 구역은 항상 층 본문과 색인이 정해진 모양 그대로다",
+    );
     // 화면으로 만든 짧은 개인 사실은 본문이 요약이라 요약 구역에 들고, 긴 본문은 색인에 제목만 있다(docs/features/memory/memory/flow.md 의 「요약 구역」).
     const groupAlways = expectStatus(
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "GROUP", title: "그룹 사실", content: "우리 그룹은 주말에 장을 본다", alwaysInject: true },
+        body: {
+          scope: "GROUP",
+          title: "그룹 사실",
+          content: "우리 그룹은 주말에 장을 본다",
+          alwaysInject: true,
+        },
       }),
       200,
       "항상 싣는 그룹 Memory 생성",
@@ -244,7 +311,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "개인 사실", content: "아빠는 국수를 맵지 않게 먹는다", alwaysInject: true },
+        body: {
+          scope: "USER",
+          title: "개인 사실",
+          content: "아빠는 국수를 맵지 않게 먹는다",
+          alwaysInject: true,
+        },
       }),
       200,
       "항상 싣는 개인 Memory 생성",
@@ -253,7 +325,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "지원 이력", content: `요약 없이 주제만 실리는 본문 ${"가".repeat(200)}`, alwaysInject: false },
+        body: {
+          scope: "USER",
+          title: "지원 이력",
+          content: `요약 없이 주제만 실리는 본문 ${"가".repeat(200)}`,
+          alwaysInject: false,
+        },
       }),
       200,
       "요약 없이 주제만 요약 구역에 드는 개인 Memory 생성",
@@ -262,7 +339,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "딸 이름", content: "딸 이름은 홍지수다", alwaysInject: false },
+        body: {
+          scope: "USER",
+          title: "딸 이름",
+          content: "딸 이름은 홍지수다",
+          alwaysInject: false,
+        },
       }),
       200,
       "요약 구역에 드는 짧은 개인 Memory 생성",
@@ -271,7 +353,12 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "GROUP", title: "그룹 일정", content: "색인으로만 실리는 그룹 본문", alwaysInject: false },
+        body: {
+          scope: "GROUP",
+          title: "그룹 일정",
+          content: "색인으로만 실리는 그룹 본문",
+          alwaysInject: false,
+        },
       }),
       200,
       "색인에만 싣는 그룹 Memory 생성",
@@ -304,18 +391,31 @@ export const memoryScenario: Scenario = {
       `- [${groupIndexed.id}] ${groupIndexed.title}`,
     ].join("\n\n");
     const shaped = context.hermes.lastSubmittedInstructions();
-    expect(shaped !== undefined, "Memory 구역 모양을 보는 요청에 instructions 가 없다");
+    expect(
+      shaped !== undefined,
+      "Memory 구역 모양을 보는 요청에 instructions 가 없다",
+    );
     expect(
       shaped.includes(expectedMemorySection),
       `Memory 구역이 정해진 모양과 다르다:\n${shaped}`,
     );
     expect(
-      !shaped.includes(userIndexed.content) && !shaped.includes(groupIndexed.content),
+      !shaped.includes(userIndexed.content) &&
+        !shaped.includes(groupIndexed.content),
       "주제만 싣는 항목의 본문이 instructions 에 들어갔다",
     );
-    for (const memory of [groupAlways, userAlways, userIndexed, userFact, groupIndexed]) {
+    for (const memory of [
+      groupAlways,
+      userAlways,
+      userIndexed,
+      userFact,
+      groupIndexed,
+    ]) {
       expectStatus(
-        await call(context, `/memories/${memory.id}`, { method: "DELETE", token: context.tokens.dad }),
+        await call(context, `/memories/${memory.id}`, {
+          method: "DELETE",
+          token: context.tokens.dad,
+        }),
         200,
         "Memory 구역 모양 검사 정리",
       );
@@ -386,7 +486,9 @@ export const memoryScenario: Scenario = {
       created.push(target);
       // 요약 구역은 최근에 고친 것부터 담고(topic-recent-v1) 색인은 번호 순으로 담는다.
       // 합성 자료를 검색할 항목보다 나중에 고쳐 두면, 번호가 가장 크고 오래된 검색할 항목이 두 곳 모두에서 빠진다.
-      for (const filler of created.filter((memory) => memory.id !== target.id)) {
+      for (const filler of created.filter(
+        (memory) => memory.id !== target.id,
+      )) {
         expectStatus(
           await call(context, `/memories/${filler.id}`, {
             method: "PATCH",
@@ -487,10 +589,7 @@ export const memoryScenario: Scenario = {
           data.nextCursor === null,
         "누락 항목 검색 결과나 마지막 페이지가 다르다",
       );
-      expect(
-        !wrapped.includes(target.content),
-        "검색이 본문까지 반환했다",
-      );
+      expect(!wrapped.includes(target.content), "검색이 본문까지 반환했다");
       const read = await mcp("memory_read", { id: target.id });
       expect(
         !read.result.isError && read.result.content[0]?.text === target.content,
@@ -508,7 +607,8 @@ export const memoryScenario: Scenario = {
       const denied = await mcp("memory_read", { id: target.id });
       expect(
         denied.result.isError &&
-          denied.result.content[0]?.text === "Memory 항목을 읽을 수 없습니다.\n다음 방법: memory_search 로 다른 항목을 찾는다",
+          denied.result.content[0]?.text ===
+            "Memory 항목을 읽을 수 없습니다.\n다음 방법: memory_search 로 다른 항목을 찾는다",
         "권한 철회 뒤에도 본문을 읽었다",
       );
     } finally {
@@ -548,7 +648,11 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "MCP 개인", content: "MCP 에서도 숨겨야 하는 내용" },
+        body: {
+          scope: "USER",
+          title: "MCP 개인",
+          content: "MCP 에서도 숨겨야 하는 내용",
+        },
       }),
       200,
       "MCP 대상 Memory 생성",
@@ -564,7 +668,10 @@ export const memoryScenario: Scenario = {
     ).json<MemoryView>();
     // 토큰은 profile 만 증명한다. 요청자는 서명한 루트 session 으로 찾은 도는 실행의 사용자라,
     // 서명이 없거나 도는 실행이 없는 루트로 서명한 호출은 누구의 권한으로도 돌지 않는다.
-    for (const [who, profileName] of [["아이", AGENT_TOOLS_PROFILE], ["아빠", DAD_BINDING.profileName]] as const) {
+    for (const [who, profileName] of [
+      ["아이", AGENT_TOOLS_PROFILE],
+      ["아빠", DAD_BINDING.profileName],
+    ] as const) {
       const issued = expectStatus(
         await call(context, "/admin/agent-tokens", {
           method: "POST",
@@ -578,37 +685,81 @@ export const memoryScenario: Scenario = {
         const idleRoot = `fos-${randomUUID()}`;
         const attempts = [
           ["서명 없음", undefined],
-          ["도는 실행이 없는 루트", signedCallContext(issued.token, "memory_read", idleRoot, idleRoot, `call_${randomUUID()}`)],
+          [
+            "도는 실행이 없는 루트",
+            signedCallContext(
+              issued.token,
+              "memory_read",
+              idleRoot,
+              idleRoot,
+              `call_${randomUUID()}`,
+            ),
+          ],
         ] as const;
         for (const [attempt, _fos_ctx] of attempts) {
           for (const memory of [dadOnly, kidOwn]) {
-            const response = await fetch(context.api.replace("/api/v1", "/mcp"), {
-              method: "POST",
-              headers: { Authorization: `Bearer ${issued.token}`, "Content-Type": "application/json" },
-              body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "memory_read", arguments: { id: memory.id, user_id: 1, _fos_ctx } } }),
-            });
+            const response = await fetch(
+              context.api.replace("/api/v1", "/mcp"),
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${issued.token}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  jsonrpc: "2.0",
+                  id: 1,
+                  method: "tools/call",
+                  params: {
+                    name: "memory_read",
+                    arguments: { id: memory.id, user_id: 1, _fos_ctx },
+                  },
+                }),
+              },
+            );
             const text = await response.text();
-            expect(response.status === 200, `${who} profile 토큰의 MCP 요청이 처리되지 않았다(${attempt}): ${response.status}`);
-            const body = JSON.parse(text) as { result?: { isError?: boolean; content?: { text?: string }[] } };
-            expect(body.result?.isError === true && body.result.content?.[0]?.text === INVALID_CALL_CONTEXT,
-              `${who} profile 토큰이 호출 맥락 오류로 거절되지 않았다(${attempt}): ${text}`);
-            expect(!text.includes(dadOnly.content) && !text.includes(kidOwn.content),
-              `${who} profile 토큰만으로 Memory 본문이 나왔다(${attempt})`);
+            expect(
+              response.status === 200,
+              `${who} profile 토큰의 MCP 요청이 처리되지 않았다(${attempt}): ${response.status}`,
+            );
+            const body = JSON.parse(text) as {
+              result?: { isError?: boolean; content?: { text?: string }[] };
+            };
+            expect(
+              body.result?.isError === true &&
+                body.result.content?.[0]?.text === INVALID_CALL_CONTEXT,
+              `${who} profile 토큰이 호출 맥락 오류로 거절되지 않았다(${attempt}): ${text}`,
+            );
+            expect(
+              !text.includes(dadOnly.content) && !text.includes(kidOwn.content),
+              `${who} profile 토큰만으로 Memory 본문이 나왔다(${attempt})`,
+            );
           }
         }
       } finally {
-        expectStatus(await call(context, `/admin/agent-tokens/${issued.id}`, { method: "DELETE", token: context.tokens.dad }),
+        expectStatus(
+          await call(context, `/admin/agent-tokens/${issued.id}`, {
+            method: "DELETE",
+            token: context.tokens.dad,
+          }),
           200,
-          `${who} profile MCP 토큰 폐기`);
+          `${who} profile MCP 토큰 폐기`,
+        );
       }
     }
     expectStatus(
-      await call(context, `/memories/${dadOnly.id}`, { method: "DELETE", token: context.tokens.dad }),
+      await call(context, `/memories/${dadOnly.id}`, {
+        method: "DELETE",
+        token: context.tokens.dad,
+      }),
       200,
       "MCP 대상 Memory 정리",
     );
     expectStatus(
-      await call(context, `/memories/${kidOwn.id}`, { method: "DELETE", token: context.tokens.kid }),
+      await call(context, `/memories/${kidOwn.id}`, {
+        method: "DELETE",
+        token: context.tokens.kid,
+      }),
       200,
       "MCP 본인 Memory 정리",
     );

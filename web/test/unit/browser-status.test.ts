@@ -12,14 +12,29 @@ test("서비스가 거듭 죽어 꺼진 브라우저는 켜기를 두고 까닭�
     browserFailureNote("FAILED", "service_failed"),
     "브라우저 서비스가 여러 번 멈춰 꺼졌어요. 다시 켜 주세요.",
   );
-  assert.equal(browserStatusView("FAILED", "service_failed").label, "켜지 못했어요");
-  assert.equal(browserFailureNote("FAILED", "service_failed")?.includes("service_failed"), false);
+  assert.equal(
+    browserStatusView("FAILED", "service_failed").label,
+    "켜지 못했어요",
+  );
+  assert.equal(
+    browserFailureNote("FAILED", "service_failed")?.includes("service_failed"),
+    false,
+  );
 });
 
 test("끄다 실패한 브라우저와 그 밖의 켜기 실패는 하던 안내를 유지한다", () => {
-  assert.equal(browserFailureNote("FAILED", "stop_failed"), "잠시 뒤 다시 꺼 주세요.");
-  assert.equal(browserStatusView("FAILED", "stop_failed").label, "끄지 못했어요");
-  assert.equal(browserFailureNote("FAILED", "start_failed"), "잠시 뒤 다시 켜 주세요.");
+  assert.equal(
+    browserFailureNote("FAILED", "stop_failed"),
+    "잠시 뒤 다시 꺼 주세요.",
+  );
+  assert.equal(
+    browserStatusView("FAILED", "stop_failed").label,
+    "끄지 못했어요",
+  );
+  assert.equal(
+    browserFailureNote("FAILED", "start_failed"),
+    "잠시 뒤 다시 켜 주세요.",
+  );
   assert.equal(browserFailureNote("FAILED", null), "잠시 뒤 다시 켜 주세요.");
   assert.equal(browserCanStart("FAILED"), true);
 });

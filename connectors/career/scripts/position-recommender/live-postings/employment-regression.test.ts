@@ -6,7 +6,10 @@ import { createPostingEligibilityPolicy } from "./validator.ts";
 
 const policy = createPostingEligibilityPolicy();
 const now = new Date("2026-10-07T00:00:00Z");
-function server(title = "Backend Engineer", body = "LLM 서빙 API 개발 및 운영") {
+function server(
+  title = "Backend Engineer",
+  body = "LLM 서빙 API 개발 및 운영",
+) {
   const parsed = parseWoowahanRecruit(
     { recruitSeq: 1, recruitNumber: "synthetic-1", recruitName: title },
     body,
@@ -45,15 +48,24 @@ for (const term of [
   });
 }
 
-for (const employment of ["Intern", "Contractor", "Temporary", "계약직", "Freelance"]) {
+for (const employment of [
+  "Intern",
+  "Contractor",
+  "Temporary",
+  "계약직",
+  "Freelance",
+]) {
   test(`명시적 비정규 고용은 제외한다: ${employment}`, () => {
     expect(isContractRole(employment)).toBe(true);
-    expect(policy.evaluate({ ...server(), employmentType: employment }, now).rejectionCode).toBe(
-      "ineligible_employment",
-    );
     expect(
-      policy.evaluate({ ...server(), title: `Backend Engineer (${employment})` }, now)
+      policy.evaluate({ ...server(), employmentType: employment }, now)
         .rejectionCode,
+    ).toBe("ineligible_employment");
+    expect(
+      policy.evaluate(
+        { ...server(), title: `Backend Engineer (${employment})` },
+        now,
+      ).rejectionCode,
     ).toBe("ineligible_employment");
     expect(
       postingFromTossApiJob(
@@ -89,9 +101,10 @@ for (const [employmentType, title] of [
   ["계약직", "Backend Engineer (Full-time)"],
 ]) {
   test(`고용형태와 제목이 어긋나도 비정규 표기는 제외한다: ${employmentType} / ${title}`, () => {
-    expect(policy.evaluate({ ...server(), title, employmentType }, now).rejectionCode).toBe(
-      "ineligible_employment",
-    );
+    expect(
+      policy.evaluate({ ...server(), title, employmentType }, now)
+        .rejectionCode,
+    ).toBe("ineligible_employment");
     expect(
       postingFromTossApiJob(
         {},

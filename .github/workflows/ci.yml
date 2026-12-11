@@ -48,7 +48,7 @@ jobs:
       hermes: ${{ steps.paths.outputs.hermes }}
       quality: ${{ steps.paths.outputs.quality }}
       browser-pure: ${{ steps.paths.outputs.browser-pure }}
-      lint: ${{ steps.paths.outputs.lint }}
+      js-quality: ${{ steps.paths.outputs.js-quality }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -199,18 +199,18 @@ jobs:
             backend/app/build/test-results
           if-no-files-found: ignore
           retention-days: 7
-      # JVM 을 나눈 효과를 클래스별 시간으로 재려고 성공한 실행의 보고서도 짧게 둔다.
-      - name: 성공한 백엔드 검사 보고서
-        if: success()
+      # 테스트 시간 기록이다. JUnit XML 만 올려 orch 가 테스트 클래스별 시간을 모은다(이름은 test-times-* 로 맞춘다).
+      # 성공한 실행의 보고서(backend-report-ok-*)를 대신한다. 실패한 실행도 올리고, orch 가 실패한 묶음을 시간 기록에서 뺀다.
+      # 업로드가 실패해도 검사 결과는 바꾸지 않는다.
+      - name: 테스트 시간 기록
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: backend-report-ok-${{ matrix.module }}-attempt-${{ github.run_attempt }}
-          path: |
-            backend/core/build/test-results
-            backend/admin/build/test-results
-            backend/app/build/test-results
+          name: test-times-backend-${{ matrix.module }}-attempt-${{ github.run_attempt }}
+          path: backend/*/build/test-results/**/TEST-*.xml
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 7
 
   # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
   browser-backend:
@@ -306,10 +306,12 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps chromium
       # 웹 서버를 띄우기 전에 빌드하고 그 결과를 띄운다(web/test/browser/web-server.ts). 따로 빌드하지 않는다.
+      # junit 결과는 테스트 시간 기록이다. 아래 연속 통과 단계는 이 파일을 덮지 않는다.
       - name: 브라우저 shard 검사
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
-        run: pnpm test:browser --project=${{ matrix.project }} --shard=${{ matrix.shard }}/5 --reporter=list,json
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ runner.temp }}/test-times-browser-${{ matrix.project }}-${{ matrix.shard }}.xml
+        run: pnpm test:browser --project=${{ matrix.project }} --shard=${{ matrix.shard }}/5 --reporter=list,json,junit
       # 전체 검사가 통과한 뒤에도 변경 spec과 매일 회귀 묶음은 재시도 없이 3회 연속 통과해야 한다.
       # JSON 결과는 마지막 단계의 결과로 바꿔, 반복 단계에서 실패한 spec도 기존 실패 이슈 집계에 들어간다.
       - name: 브라우저 변경 spec 연속 통과
@@ -324,6 +326,15 @@ jobs:
         with:
           name: browser-report-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: 테스트 시간 기록
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-times-browser-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times-browser-${{ matrix.project }}-${{ matrix.shard }}.xml
           if-no-files-found: ignore
           retention-days: 7
       # 화면 PR 의 모양 증거다. 테스트가 warm- 으로 시작하는 이름으로 남긴 사진만 통과해도 올린다(docs/features/chat/warm-companion/design.md 의 「스크린샷 기준」).
@@ -521,7 +532,21 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
-      - run: node --test 'test/**/*.test.ts' 'scripts/**/*.test.ts'
+      # spec 출력은 그대로 두고, 파일별 시간을 JUnit XML 로도 남긴다(scripts/ci/node-test-times-reporter.ts).
+      - name: 저장소 단위 테스트
+        run: >-
+          node --test --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=./scripts/ci/node-test-times-reporter.ts --test-reporter-destination="$RUNNER_TEMP/test-times-unit.xml"
+          'test/**/*.test.ts' 'scripts/**/*.test.ts'
+      - name: 테스트 시간 기록
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-times-unit-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times-unit.xml
+          if-no-files-found: ignore
+          retention-days: 7
       # 사용자 브라우저 이미지의 시작 스크립트와 CDP 중계다. 프로필 잠금 테스트는 runner 의 perl 을 쓴다.
       - name: 브라우저 이미지 단위 테스트
         run: |
@@ -711,7 +736,7 @@ jobs:
           test "$CHANGES_RESULT" = success
           test "$SHOULD_RUN" = true || test "$SHOULD_RUN" = false
           test "$WEB_RUN" = true || test "$WEB_RUN" = false
-      # 바뀐 파일만 검사하는 도구(Spotless, OpenRewrite, oxfmt)가 origin/main 이력을 쓴다. 깊이를 제한하지 않고 모두 받는다.
+      # 바뀐 파일만 검사하는 도구(Spotless, OpenRewrite)가 origin/main 이력을 쓴다. 깊이를 제한하지 않고 모두 받는다.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
@@ -728,11 +753,11 @@ jobs:
         env:
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
-        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.lint == 'true'
+        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.lint == 'true'
+        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
         with:
           node-version-file: .tool-versions
           cache: pnpm
@@ -741,12 +766,14 @@ jobs:
         if: needs.changes.outputs.quality == 'true'
       - run: cd web && pnpm install --frozen-lockfile
         id: install
-        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.lint == 'true'
-      # lint(oxlint)는 저장소 전체 JavaScript 와 TypeScript 를 1초 안에 본다. quality 판정이 false 여도 그 파일이 바뀌면 돈다.
-      # quality 판정이 true 면 아래 quality.ts check 가 같은 lint 를 돌린다.
-      - name: lint
-        if: needs.changes.outputs.quality != 'true' && needs.changes.outputs.lint == 'true'
-        run: pnpm --dir web lint
+        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
+      # 검사 대상이 바뀌면 Gradle 검사 없이도 저장소 전체 lint 와 포맷을 본다.
+      # quality 판정이 true 면 아래 quality.ts check 가 같은 검사를 돌린다.
+      - name: lint 와 포맷
+        if: needs.changes.outputs.quality != 'true' && needs.changes.outputs.js-quality == 'true'
+        run: |
+          pnpm --dir web lint
+          pnpm --dir web format:check
       # 경고도 실패로 본다. 예외는 contracts/.redocly.lint-ignore.yaml 에 까닭과 함께 있다.
       - name: 계약 lint
         if: needs.changes.outputs.quality == 'true'
@@ -766,10 +793,23 @@ jobs:
           CONTROL_PLANE_BASE_URL: http://build-time-placeholder
           AUTH_GOOGLE_ID: build-time-placeholder
           AUTH_GOOGLE_SECRET: build-time-placeholder
+          # test:node 가 이 값을 node --test 앞에 넣는다. 파일별 시간을 JUnit XML 로도 남긴다.
+          NODE_TEST_REPORTER_ARGS: >-
+            --test-reporter=spec --test-reporter-destination=stdout
+            --test-reporter=../scripts/ci/node-test-times-reporter.ts --test-reporter-destination=${{ runner.temp }}/test-times-web.xml
         run: |
           pnpm test:node
           pnpm typecheck
           pnpm build
+      - name: 테스트 시간 기록
+        if: ${{ !cancelled() && steps.web-tests.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-times-web-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times-web.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
   # 필수 검사 이름 backend, web, e2e, hermes, browser-mobile, browser-desktop 을 이름마다 job 하나로 판정한다.
   # job 결과가 그 이름의 check run 이 된다. GITHUB_TOKEN 으로 check run 을 API 로 만들면 다른 실행의 check suite 에 붙어

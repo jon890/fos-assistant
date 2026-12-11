@@ -2,14 +2,23 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { firstOptionValue } from "../../lib/cli.ts";
-import { RecommendationRun, type RecommendationRunType } from "../recommendation/schema.ts";
+import {
+  RecommendationRun,
+  type RecommendationRunType,
+} from "../recommendation/schema.ts";
 import { loadRenderAssets } from "./assets.ts";
 import { renderRecommendationHtml } from "./recommendation-html.ts";
 import { escapeHtml } from "./template.ts";
 
 const unsafeText = [
-  { pattern: /(?:\/Users\/|\/home\/)[^\s"'<>]*/i, message: "로컬 절대 경로가 포함됐다" },
-  { pattern: /(?:localhost|127\.0\.0\.1|0\.0\.0\.0)/i, message: "로컬 호스트가 포함됐다" },
+  {
+    pattern: /(?:\/Users\/|\/home\/)[^\s"'<>]*/i,
+    message: "로컬 절대 경로가 포함됐다",
+  },
+  {
+    pattern: /(?:localhost|127\.0\.0\.1|0\.0\.0\.0)/i,
+    message: "로컬 호스트가 포함됐다",
+  },
   { pattern: /현재 연봉|서류 탈락/, message: "비공개 커리어 정보가 포함됐다" },
   { pattern: /\bassessment\s*[:：=]/i, message: "비공개 회사 판정이 포함됐다" },
 ];
@@ -46,10 +55,15 @@ function occurrenceCount(html: string, value: string): number {
   return html.split(value).length - 1;
 }
 
-export function validateReportHtml(html: string, recommendation: unknown): string[] {
+export function validateReportHtml(
+  html: string,
+  recommendation: unknown,
+): string[] {
   const parsed = RecommendationRun.safeParse(recommendation);
   if (!parsed.success)
-    return parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+    return parsed.error.issues.map(
+      (issue) => `${issue.path.join(".")}: ${issue.message}`,
+    );
   const errors: string[] = [];
   // 건수 요약이나 공고 이름처럼 공개 필드와 같은 문구는 정상 출력 횟수만 허용한다.
   const publicHtml = renderRecommendationHtml(
@@ -64,7 +78,8 @@ export function validateReportHtml(html: string, recommendation: unknown): strin
     ),
   );
   if (containsPrivateValue) errors.push("비공개 분석 문구가 HTML에 포함됐다");
-  if (!/^\s*<!doctype html>/i.test(html)) errors.push("HTML 문서에 doctype이 없다.");
+  if (!/^\s*<!doctype html>/i.test(html))
+    errors.push("HTML 문서에 doctype이 없다.");
   if (!/<title>\s*[^<]+\s*<\/title>/i.test(html))
     errors.push("HTML 문서에 비어 있지 않은 title이 필요하다.");
   if (!/<meta\s+[^>]*name=["']viewport["'][^>]*>/i.test(html))
@@ -72,8 +87,8 @@ export function validateReportHtml(html: string, recommendation: unknown): strin
   for (const check of unsafeText) {
     if (check.pattern.test(html)) errors.push(check.message);
   }
-  const hrefs = [...html.matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi)].map((match) =>
-    htmlAttributeValue(match[1]),
+  const hrefs = [...html.matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi)].map(
+    (match) => htmlAttributeValue(match[1]),
   );
   for (const href of hrefs) {
     if (
@@ -85,12 +100,18 @@ export function validateReportHtml(html: string, recommendation: unknown): strin
       errors.push(`허용하지 않는 링크 형식이다: ${href.slice(0, 80)}`);
     }
   }
-  for (const item of [...parsed.data.ranking, ...parsed.data.pendingCandidates]) {
+  for (const item of [
+    ...parsed.data.ranking,
+    ...parsed.data.pendingCandidates,
+  ]) {
     if (!hrefs.includes(item.postingUrl))
       errors.push(`순위 공고 링크가 HTML에 없다: ${item.candidateId}`);
   }
   for (const warning of parsed.data.collectionHealth.warningSources) {
-    if (!html.includes(warning.source) || !html.includes(`실패 ${warning.failedCount}건`)) {
+    if (
+      !html.includes(warning.source) ||
+      !html.includes(`실패 ${warning.failedCount}건`)
+    ) {
       errors.push(`수집 경고가 HTML에 없다: ${warning.source}`);
     }
   }

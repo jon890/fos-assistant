@@ -40,7 +40,7 @@ function linkTitle(value: string): string {
   const heading = value.match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i);
   if (heading) return decodeHtml(heading[1]);
   const namedTitle = value.match(
-    /<([a-z][a-z0-9]*)\b[^>]*\bclass\s*=\s*["'][^"']*title[^"']*["'][^>]*>([\s\S]*?)<\/\1>/i
+    /<([a-z][a-z0-9]*)\b[^>]*\bclass\s*=\s*["'][^"']*title[^"']*["'][^>]*>([\s\S]*?)<\/\1>/i,
   );
   return decodeHtml(namedTitle?.[2] ?? value);
 }
@@ -49,10 +49,18 @@ function comparableHost(hostname: string): string {
   return hostname.replace(/^www\./, "").toLowerCase();
 }
 
-export function extractPageLinks(html: string, sourceUrl: string, limit: number) {
+export function extractPageLinks(
+  html: string,
+  sourceUrl: string,
+  limit: number,
+) {
   const source = new URL(sourceUrl);
-  const found = new Map<string, { title: string; url: string; published: string; kind: "page-link" }>();
-  const pattern = /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const found = new Map<
+    string,
+    { title: string; url: string; published: string; kind: "page-link" }
+  >();
+  const pattern =
+    /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of html.matchAll(pattern)) {
     const title = linkTitle(match[2] ?? "");
     if (title.length < 4 || NAVIGATION_TITLES.has(title.toLowerCase())) {
@@ -65,11 +73,19 @@ export function extractPageLinks(html: string, sourceUrl: string, limit: number)
       continue;
     }
     url.hash = "";
-    if (url.protocol !== "https:" || comparableHost(url.hostname) !== comparableHost(source.hostname)) {
+    if (
+      url.protocol !== "https:" ||
+      comparableHost(url.hostname) !== comparableHost(source.hostname)
+    ) {
       continue;
     }
     if (url.toString() === source.toString() || url.pathname === "/") continue;
-    found.set(url.toString(), { title, url: url.toString(), published: "", kind: "page-link" });
+    found.set(url.toString(), {
+      title,
+      url: url.toString(),
+      published: "",
+      kind: "page-link",
+    });
     if (found.size >= limit) break;
   }
   return [...found.values()];
@@ -90,7 +106,7 @@ export const pageSourceAdapter: ReadingSourceAdapter = {
         const links = extractPageLinks(
           await response.text(),
           url,
-          context.maxCandidatesPerSource
+          context.maxCandidatesPerSource,
         );
         return links;
       }

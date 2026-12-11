@@ -3,7 +3,9 @@ import { expect, test } from "./fixtures.ts";
 // 서버 액션 헤더(`Next-Action`)의 모양이 틀린 요청은 proxy 가 400 으로 막고(src/proxy.ts),
 // 로그인 화면의 진짜 서버 액션은 그대로 통과하는지 실제 웹 서버로 본다.
 
-test("서버 액션 헤더 값이 x 인 POST 는 웹 서버가 400 으로 바로 돌려보낸다", async ({ page }) => {
+test("서버 액션 헤더 값이 x 인 POST 는 웹 서버가 400 으로 바로 돌려보낸다", async ({
+  page,
+}) => {
   const response = await page.request.post("/signin", {
     headers: { "Next-Action": "x" },
     data: "[]",
@@ -14,12 +16,18 @@ test("서버 액션 헤더 값이 x 인 POST 는 웹 서버가 400 으로 바로
   expect(response.headers()["x-proxy-rejected"]).toBe("malformed-action-id");
 });
 
-test("로그인 버튼의 서버 액션은 proxy 를 지나 Google 로그인으로 보낸다", async ({ page }) => {
+test("로그인 버튼의 서버 액션은 proxy 를 지나 Google 로그인으로 보낸다", async ({
+  page,
+}) => {
   // 실제 Google 에 닿지 않게 로그인 화면 이동을 대역 응답으로 받는다.
   let googleUrl = "";
   await page.route("https://accounts.google.com/**", async (route) => {
     googleUrl = route.request().url();
-    await route.fulfill({ status: 200, contentType: "text/html", body: "<p>google</p>" });
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<p>google</p>",
+    });
   });
   await page.goto("/signin");
   const actionResponse = page.waitForResponse(

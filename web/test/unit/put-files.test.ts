@@ -16,7 +16,13 @@ test("제목이 있으면 제목, 없으면 파일 이름이다", () => {
     putFileName({ path: "reports/가계부.xlsx", title: "11월 가계부" }),
     "11월 가계부",
   );
-  assert.equal(putFileName({ path: "reports/가계부.xlsx", title: null }), "가계부.xlsx");
-  assert.equal(putFileName({ path: "reports/가계부.xlsx", title: "  " }), "가계부.xlsx");
+  assert.equal(
+    putFileName({ path: "reports/가계부.xlsx", title: null }),
+    "가계부.xlsx",
+  );
+  assert.equal(
+    putFileName({ path: "reports/가계부.xlsx", title: "  " }),
+    "가계부.xlsx",
+  );
   assert.equal(putFileName({ path: "제주/index.html" }), "제주");
 });

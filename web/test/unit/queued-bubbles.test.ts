@@ -134,7 +134,10 @@ test("판단 중, 넣는 중, 멈추는 중인 글은 보내기를 취소하지 
 test("판단 상태는 지금 대기 줄의 값으로 바뀌고, 줄에서 빠진 글은 마지막으로 본 상태를 지킨다", () => {
   const known = learn(
     [],
-    [{ ...pendingMessage(1), judgment: "JUDGING" }, { ...pendingMessage(2), judgment: "JUDGING" }],
+    [
+      { ...pendingMessage(1), judgment: "JUDGING" },
+      { ...pendingMessage(2), judgment: "JUDGING" },
+    ],
   );
   const next = withLiveState(known, {
     held: false,
@@ -334,14 +337,14 @@ test("확인 읽기로 읽음 표시한 대기 말풍선이 있으면 그 가운
 
 test("보통 보내기의 띄운 말풍선은 차례가 열린 뒤에만 읽음이 된다", () => {
   const turns = [turn(1, "USER"), turn("pending-1", "USER")];
-  assert.deepEqual(
-    readMarkerTarget(turns, [], { tempStarted: false }),
-    { kind: "turn", id: 1 },
-  );
-  assert.deepEqual(
-    readMarkerTarget(turns, [], { tempStarted: true }),
-    { kind: "turn", id: "pending-1" },
-  );
+  assert.deepEqual(readMarkerTarget(turns, [], { tempStarted: false }), {
+    kind: "turn",
+    id: 1,
+  });
+  assert.deepEqual(readMarkerTarget(turns, [], { tempStarted: true }), {
+    kind: "turn",
+    id: "pending-1",
+  });
 });
 
 test("사용자 행이 없으면 읽음을 붙이지 않는다", () => {

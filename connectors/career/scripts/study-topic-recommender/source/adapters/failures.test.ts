@@ -14,11 +14,17 @@ const dirs: string[] = [];
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
-async function collect(sources: ReadingSource[], fetchImpl: (url: string) => Promise<Response>) {
-  globalThis.fetch = mock(async (input: string | URL | Request) => fetchImpl(String(input))) as unknown as typeof fetch;
+async function collect(
+  sources: ReadingSource[],
+  fetchImpl: (url: string) => Promise<Response>,
+) {
+  globalThis.fetch = mock(async (input: string | URL | Request) =>
+    fetchImpl(String(input)),
+  ) as unknown as typeof fetch;
   const cacheDir = mkdtempSync(join(tmpdir(), "reading-failures."));
   dirs.push(cacheDir);
   const pool = await collectReadingCandidatePool({
@@ -35,17 +41,40 @@ describe("소스별 실패 목록", () => {
   test("페이지가 503 이면 page_http_503, 닿지 못하면 예외 종류를 남긴다", async () => {
     const log = await collect(
       [
-        { key: "down", title: "down", category: "techBlog", url: "https://down.example/blog", adapter: "page" },
-        { key: "gone", title: "gone", category: "techBlog", url: "https://gone.example/blog", adapter: "page" },
+        {
+          key: "down",
+          title: "down",
+          category: "techBlog",
+          url: "https://down.example/blog",
+          adapter: "page",
+        },
+        {
+          key: "gone",
+          title: "gone",
+          category: "techBlog",
+          url: "https://gone.example/blog",
+          adapter: "page",
+        },
       ],
       async (url) => {
-        if (url.includes("down.example")) return new Response("secret body", { status: 503 });
+        if (url.includes("down.example"))
+          return new Response("secret body", { status: 503 });
         throw new TypeError("connect failed");
       },
     );
     expect(log).toEqual([
-      { sourceKey: "down", status: "no-articles", candidateCount: 0, failures: ["page_http_503"] },
-      { sourceKey: "gone", status: "no-articles", candidateCount: 0, failures: ["page_typeerror"] },
+      {
+        sourceKey: "down",
+        status: "no-articles",
+        candidateCount: 0,
+        failures: ["page_http_503"],
+      },
+      {
+        sourceKey: "gone",
+        status: "no-articles",
+        candidateCount: 0,
+        failures: ["page_typeerror"],
+      },
     ]);
   });
 
@@ -53,13 +82,33 @@ describe("소스별 실패 목록", () => {
     const atom = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>글</title><link rel="alternate" href="https://ok.example/post"/><published>2026-09-03T00:00:00Z</published></entry></feed>`;
     const log = await collect(
       [
-        { key: "missing", title: "missing", category: "techBlog", feedUrl: "https://missing.example/feed.xml", adapter: "feed" },
-        { key: "ok", title: "ok", category: "techBlog", feedUrl: "https://ok.example/feed.xml", adapter: "feed" },
+        {
+          key: "missing",
+          title: "missing",
+          category: "techBlog",
+          feedUrl: "https://missing.example/feed.xml",
+          adapter: "feed",
+        },
+        {
+          key: "ok",
+          title: "ok",
+          category: "techBlog",
+          feedUrl: "https://ok.example/feed.xml",
+          adapter: "feed",
+        },
       ],
-      async (url) => (url.includes("missing") ? new Response("", { status: 404 }) : new Response(atom, { status: 200 })),
+      async (url) =>
+        url.includes("missing")
+          ? new Response("", { status: 404 })
+          : new Response(atom, { status: 200 }),
     );
     expect(log).toEqual([
-      { sourceKey: "missing", status: "no-articles", candidateCount: 0, failures: ["feed_http_404"] },
+      {
+        sourceKey: "missing",
+        status: "no-articles",
+        candidateCount: 0,
+        failures: ["feed_http_404"],
+      },
       { sourceKey: "ok", status: "collected", candidateCount: 1 },
     ]);
   });
@@ -72,14 +121,23 @@ describe("소스별 실패 목록", () => {
           title: "video",
           category: "video",
           url: "https://www.youtube.com/@example",
-          feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=example",
+          feedUrl:
+            "https://www.youtube.com/feeds/videos.xml?channel_id=example",
           adapter: "youtube",
         },
       ],
-      async (url) => new Response("", { status: url.includes("feeds/videos.xml") ? 503 : 429 }),
+      async (url) =>
+        new Response("", {
+          status: url.includes("feeds/videos.xml") ? 503 : 429,
+        }),
     );
     expect(log).toEqual([
-      { sourceKey: "video", status: "no-articles", candidateCount: 0, failures: ["feed_http_503", "youtube_page_http_429"] },
+      {
+        sourceKey: "video",
+        status: "no-articles",
+        candidateCount: 0,
+        failures: ["feed_http_503", "youtube_page_http_429"],
+      },
     ]);
   });
 });

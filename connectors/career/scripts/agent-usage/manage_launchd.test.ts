@@ -1,13 +1,34 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { XMLParser } from "fast-xml-parser";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LAUNCHD_LABEL, LEGACY_LAUNCHD_LABELS, manageLaunchd, renderPlist, type LaunchdDeps } from "./manage_launchd.ts";
+import {
+  LAUNCHD_LABEL,
+  LEGACY_LAUNCHD_LABELS,
+  manageLaunchd,
+  renderPlist,
+  type LaunchdDeps,
+} from "./manage_launchd.ts";
 
-const templatePath = join(import.meta.dir, "launchd", "agent-usage.plist.template");
+const templatePath = join(
+  import.meta.dir,
+  "launchd",
+  "agent-usage.plist.template",
+);
 const template = readFileSync(templatePath, "utf8");
-const values = { bunPath: "/opt/example/bin/bun", repoRoot: "/opt/example/repo", logDir: "/opt/example/logs" };
+const values = {
+  bunPath: "/opt/example/bin/bun",
+  repoRoot: "/opt/example/repo",
+  logDir: "/opt/example/logs",
+};
 
 type Node = Record<string, unknown>;
 
@@ -22,9 +43,12 @@ function dictToMap(dict: Node[]): Map<string, unknown> {
 }
 
 function parsePlist(xml: string): Map<string, unknown> {
-  const parsed = new XMLParser({ preserveOrder: true, ignoreAttributes: true }).parse(xml) as Node[];
+  const parsed = new XMLParser({
+    preserveOrder: true,
+    ignoreAttributes: true,
+  }).parse(xml) as Node[];
   const plist = parsed.find((node) => "plist" in node)!.plist as Node[];
-  return dictToMap((plist[0]!.dict as Node[]));
+  return dictToMap(plist[0]!.dict as Node[]);
 }
 
 function textOf(node: unknown, tag: string): string {
@@ -41,17 +65,22 @@ describe("plist 틀", () => {
   test("연결값과 외부 주소가 없다", () => {
     expect(rendered).not.toMatch(/CAREER_BACKEND|TOKEN/);
     expect(template).not.toMatch(/CAREER_BACKEND|TOKEN/);
-    const body = rendered.split("\n").filter((line) => !line.startsWith("<!DOCTYPE"));
+    const body = rendered
+      .split("\n")
+      .filter((line) => !line.startsWith("<!DOCTYPE"));
     expect(body.join("\n")).not.toContain("http");
     expect(template).not.toContain("/Users/");
   });
 
   test("Label 이 상수와 같다", () => {
-    expect(textOf(parsePlist(rendered).get("Label"), "string")).toBe(LAUNCHD_LABEL);
+    expect(textOf(parsePlist(rendered).get("Label"), "string")).toBe(
+      LAUNCHD_LABEL,
+    );
   });
 
   test("ProgramArguments 가 순서대로 bun, env 파일을 읽지 않는 옵션, 수집기다", () => {
-    const array = (parsePlist(rendered).get("ProgramArguments") as Node).array as Node[];
+    const array = (parsePlist(rendered).get("ProgramArguments") as Node)
+      .array as Node[];
     expect(array.map((item) => textOf(item, "string"))).toEqual([
       "/opt/example/bin/bun",
       "--no-env-file",
@@ -61,7 +90,9 @@ describe("plist 틀", () => {
 
   test("매일 10시 0분이고 RunAtLoad 가 꺼져 있다", () => {
     const map = parsePlist(rendered);
-    const interval = dictToMap((map.get("StartCalendarInterval") as Node).dict as Node[]);
+    const interval = dictToMap(
+      (map.get("StartCalendarInterval") as Node).dict as Node[],
+    );
     expect(textOf(interval.get("Hour"), "integer")).toBe("10");
     expect(textOf(interval.get("Minute"), "integer")).toBe("0");
     expect(map.get("RunAtLoad")).toHaveProperty("false");
@@ -69,12 +100,17 @@ describe("plist 틀", () => {
 
   test("& 가 든 경로도 파싱된다", () => {
     const xml = renderPlist(template, { ...values, repoRoot: "/opt/a&b/repo" });
-    const array = (parsePlist(xml).get("ProgramArguments") as Node).array as Node[];
-    expect(textOf(array[2], "string")).toBe("/opt/a&b/repo/connectors/career/scripts/agent-usage/collect_usage.ts");
+    const array = (parsePlist(xml).get("ProgramArguments") as Node)
+      .array as Node[];
+    expect(textOf(array[2], "string")).toBe(
+      "/opt/a&b/repo/connectors/career/scripts/agent-usage/collect_usage.ts",
+    );
   });
 
   test("상대 경로는 던진다", () => {
-    expect(() => renderPlist(template, { ...values, repoRoot: "relative/repo" })).toThrow();
+    expect(() =>
+      renderPlist(template, { ...values, repoRoot: "relative/repo" }),
+    ).toThrow();
   });
 });
 
@@ -111,9 +147,11 @@ describe("manageLaunchd", () => {
     rmSync(repoRoot, { recursive: true, force: true });
   });
 
-  const plistPath = () => join(home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
+  const plistPath = () =>
+    join(home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
   const legacyLabel = LEGACY_LAUNCHD_LABELS[0];
-  const legacyPlistPath = () => join(home, "Library", "LaunchAgents", `${legacyLabel}.plist`);
+  const legacyPlistPath = () =>
+    join(home, "Library", "LaunchAgents", `${legacyLabel}.plist`);
   const writeLegacyPlist = () => {
     mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
     writeFileSync(legacyPlistPath(), "x");
@@ -157,7 +195,11 @@ describe("manageLaunchd", () => {
     expect(manageLaunchd(["install"], deps)).toBe(0);
     expect(existsSync(legacyPlistPath())).toBe(false);
     expect(existsSync(plistPath())).toBe(true);
-    expect(calls[0]).toEqual(["launchctl", "bootout", `gui/${uid}/${legacyLabel}`]);
+    expect(calls[0]).toEqual([
+      "launchctl",
+      "bootout",
+      `gui/${uid}/${legacyLabel}`,
+    ]);
   });
 
   test("install --dry-run 은 옛 plist 를 남기고 지울 파일로 알린다", () => {
@@ -172,7 +214,11 @@ describe("manageLaunchd", () => {
     writeLegacyPlist();
     expect(manageLaunchd(["uninstall"], deps)).toBe(0);
     expect(existsSync(legacyPlistPath())).toBe(false);
-    expect(calls).toContainEqual(["launchctl", "bootout", `gui/${uid}/${legacyLabel}`]);
+    expect(calls).toContainEqual([
+      "launchctl",
+      "bootout",
+      `gui/${uid}/${legacyLabel}`,
+    ]);
   });
 
   test("install 은 career-os/.env 가 없어도 등록한다", () => {
@@ -203,10 +249,15 @@ describe("manageLaunchd", () => {
 
   test("status 는 Claude Code 기록 보존 기간을 알린다", () => {
     manageLaunchd(["status"], deps);
-    expect(output.some((line) => line.startsWith("CLEANUP_PERIOD 30일"))).toBe(true);
+    expect(output.some((line) => line.startsWith("CLEANUP_PERIOD 30일"))).toBe(
+      true,
+    );
 
     mkdirSync(join(home, ".claude"), { recursive: true });
-    writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ cleanupPeriodDays: 120 }));
+    writeFileSync(
+      join(home, ".claude", "settings.json"),
+      JSON.stringify({ cleanupPeriodDays: 120 }),
+    );
     output.length = 0;
     manageLaunchd(["status"], deps);
     expect(output).toContain("CLEANUP_PERIOD 120일");
@@ -214,7 +265,9 @@ describe("manageLaunchd", () => {
     writeFileSync(join(home, ".claude", "settings.json"), "{");
     output.length = 0;
     manageLaunchd(["status"], deps);
-    expect(output.some((line) => line.startsWith("CLEANUP_PERIOD_UNKNOWN"))).toBe(true);
+    expect(
+      output.some((line) => line.startsWith("CLEANUP_PERIOD_UNKNOWN")),
+    ).toBe(true);
   });
 
   test("모르는 명령은 2 다", () => {

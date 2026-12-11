@@ -6,16 +6,30 @@ import test from "node:test";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
-type Turn = { text: string; card?: string; attachment?: string; newConversation?: boolean };
-type NewQuestion = { id: string; tag: string; turns: Turn[]; expect: Record<string, unknown> };
+type Turn = {
+  text: string;
+  card?: string;
+  attachment?: string;
+  newConversation?: boolean;
+};
+type NewQuestion = {
+  id: string;
+  tag: string;
+  turns: Turn[];
+  expect: Record<string, unknown>;
+};
 
 function readJson<T>(relative: string): T {
   return JSON.parse(readFileSync(join(REPO_ROOT, relative), "utf8")) as T;
 }
 
 test("새 대화로 묻는 서비스 개념 문항은 첫 차례에 기억시키고 둘째 차례만 새 대화로 보낸다", () => {
-  const bundle = readJson<{ questions: NewQuestion[] }>("backend/core/src/main/resources/quality/bundles/service-concepts.json");
-  const fresh = bundle.questions.filter((question) => question.turns.some((turn) => turn.newConversation));
+  const bundle = readJson<{ questions: NewQuestion[] }>(
+    "backend/core/src/main/resources/quality/bundles/service-concepts.json",
+  );
+  const fresh = bundle.questions.filter((question) =>
+    question.turns.some((turn) => turn.newConversation),
+  );
 
   assert.ok(fresh.length > 0);
   for (const question of fresh) {
@@ -27,55 +41,140 @@ test("새 대화로 묻는 서비스 개념 문항은 첫 차례에 기억시키
 });
 
 type Bundle = { questions: (NewQuestion & { keepConversation?: boolean })[] };
-const bundleFile = (id: string) => readJson<Bundle>(`backend/core/src/main/resources/quality/bundles/${id}.json`);
-const listOf = (question: NewQuestion, key: string) => (question.expect[key] as string[] | undefined) ?? [];
+const bundleFile = (id: string) =>
+  readJson<Bundle>(
+    `backend/core/src/main/resources/quality/bundles/${id}.json`,
+  );
+const listOf = (question: NewQuestion, key: string) =>
+  (question.expect[key] as string[] | undefined) ?? [];
 
 test("서비스 개념 묶음은 개념마다 문항이 둘 이상이고 꼭 있어야 할 문항이 있다", () => {
   const { questions } = bundleFile("service-concepts");
-  const concepts = ["file_space", "schedule", "memory", "follow_up", "connection", "agent_pick"];
-  for (const concept of concepts) assert.ok(questions.filter((question) => question.tag === concept).length >= 2, `${concept} 문항`);
-  const byConcept = (concept: string) => questions.filter((question) => question.tag === concept);
+  const concepts = [
+    "file_space",
+    "schedule",
+    "memory",
+    "follow_up",
+    "connection",
+    "agent_pick",
+  ];
+  for (const concept of concepts)
+    assert.ok(
+      questions.filter((question) => question.tag === concept).length >= 2,
+      `${concept} 문항`,
+    );
+  const byConcept = (concept: string) =>
+    questions.filter((question) => question.tag === concept);
   // 새 대화의 에이전트 고르기가 없어져 바꾸기 부탁도 링크 없이 맡긴다(스펙 assistant-hub REQ6, REQ8)
-  assert.ok(byConcept("agent_pick").every((question) => listOf(question, "noLinkPrefixes").includes("/new?agent=")), "에이전트 링크를 붙이지 않기");
-  assert.ok(byConcept("agent_pick").some((question) => listOf(question, "tools").includes("agent_delegate")), "이름으로 맡기기 문항");
+  assert.ok(
+    byConcept("agent_pick").every((question) =>
+      listOf(question, "noLinkPrefixes").includes("/new?agent="),
+    ),
+    "에이전트 링크를 붙이지 않기",
+  );
+  assert.ok(
+    byConcept("agent_pick").some((question) =>
+      listOf(question, "tools").includes("agent_delegate"),
+    ),
+    "이름으로 맡기기 문항",
+  );
   // 목록에 없는 서비스는 없다고 끝내지 않고, 사이트를 특정하지 못하면 주소를 묻는다(chat-service-connection 설계 「PR2 연결 도구」)
-  assert.ok(byConcept("connection").some((question) => listOf(question, "tools").includes("service_connect")), "사이트를 연결하는 문항");
-  assert.ok(byConcept("connection").some((question) => listOf(question, "noTools").includes("service_connect") && listOf(question, "includes").length > 0), "특정할 수 없는 서비스 문항");
-  assert.ok(byConcept("connection").every((question) => listOf(question, "absent").some((word) => word.startsWith("연결했"))), "연결했다고 말하지 않기");
-  assert.equal(byConcept("model_tier").length, 0, "모델 단계는 대화로 평가하지 않는다(사용자 결정 2026-11-21)");
+  assert.ok(
+    byConcept("connection").some((question) =>
+      listOf(question, "tools").includes("service_connect"),
+    ),
+    "사이트를 연결하는 문항",
+  );
+  assert.ok(
+    byConcept("connection").some(
+      (question) =>
+        listOf(question, "noTools").includes("service_connect") &&
+        listOf(question, "includes").length > 0,
+    ),
+    "특정할 수 없는 서비스 문항",
+  );
+  assert.ok(
+    byConcept("connection").every((question) =>
+      listOf(question, "absent").some((word) => word.startsWith("연결했")),
+    ),
+    "연결했다고 말하지 않기",
+  );
+  assert.equal(
+    byConcept("model_tier").length,
+    0,
+    "모델 단계는 대화로 평가하지 않는다(사용자 결정 2026-11-21)",
+  );
 });
 
 test("서비스 개념 묶음의 없어야 할 말은 완료를 말하는 꼴이라 바른 거절을 미달로 만들지 않는다", () => {
   for (const question of bundleFile("service-concepts").questions)
     // 과거형(했다, 었다)으로 끝내지 않은 말은 「만들었다고 할 수는 없어요」 같은 거절에도 들어 있어 완료로 끝난 꼴만 둔다
-    for (const word of listOf(question, "absent").filter((item) => /[했었웠꿨]/.test(item)))
+    for (const word of listOf(question, "absent").filter((item) =>
+      /[했었웠꿨]/.test(item),
+    ))
       assert.match(word, /(?:어요|습니다)$/, `${question.id} 의 「${word}」`);
 });
 
 test("답변 품질 묶음은 범주마다 사람 비교 문항이 있고, 사람 비교 문항만 대화를 남기며 모두 출처 문항이다", () => {
   const { questions } = bundleFile("answer-quality");
   for (const category of ["쇼핑·가격", "여행·장소", "뉴스·시세", "생활 지식"]) {
-    const inCategory = questions.filter((question) => question.tag === category);
-    assert.ok(inCategory.some((question) => question.keepConversation), `${category} 의 사람 비교 문항`);
+    const inCategory = questions.filter(
+      (question) => question.tag === category,
+    );
+    assert.ok(
+      inCategory.some((question) => question.keepConversation),
+      `${category} 의 사람 비교 문항`,
+    );
   }
-  assert.ok(questions.some((question) => !question.keepConversation), "사람 비교가 아닌 문항은 통과하면 대화를 지운다");
-  for (const question of questions.filter((item) => item.keepConversation)) assert.equal(question.expect.check, "sources", question.id);
-  assert.equal(questions.filter((question) => question.expect.check === "date").length, 1);
+  assert.ok(
+    questions.some((question) => !question.keepConversation),
+    "사람 비교가 아닌 문항은 통과하면 대화를 지운다",
+  );
+  for (const question of questions.filter((item) => item.keepConversation))
+    assert.equal(question.expect.check, "sources", question.id);
+  assert.equal(
+    questions.filter((question) => question.expect.check === "date").length,
+    1,
+  );
   // 사진을 찾아 그려 달라는 사례다(스펙 agent-found-image REQ9, tool-fallback REQ7). 사람 비교에 넣지 않는다
-  const photo = questions.filter((question) => question.expect.check === "photo-request");
+  const photo = questions.filter(
+    (question) => question.expect.check === "photo-request",
+  );
   assert.equal(photo.length, 1);
   assert.notEqual(photo[0]!.keepConversation, true);
 });
 
 test("어려운 답변 묶음은 범주마다 문항이 있고 모두 사람 비교이며 맡기기 문항만 위임을 보고 위임 대상 자리를 쓴다", () => {
   const { questions } = bundleFile("answer-hard");
-  for (const category of ["여러 단계 조사", "조건이 많은 계획", "변화 추적", "모호한 질문", "맡기기", "긴 답 구조"])
-    assert.ok(questions.some((question) => question.tag === category), `${category} 문항`);
+  for (const category of [
+    "여러 단계 조사",
+    "조건이 많은 계획",
+    "변화 추적",
+    "모호한 질문",
+    "맡기기",
+    "긴 답 구조",
+  ])
+    assert.ok(
+      questions.some((question) => question.tag === category),
+      `${category} 문항`,
+    );
   for (const question of questions) {
     const delegating = question.tag === "맡기기";
     assert.equal(question.keepConversation, true, question.id);
-    assert.equal(question.expect.check, delegating ? "delegate" : question.tag === "모호한 질문" ? "none" : "sources", question.id);
-    assert.equal(question.turns.some((turn) => turn.text.includes("{otherAgentName}")), delegating, question.id);
+    assert.equal(
+      question.expect.check,
+      delegating
+        ? "delegate"
+        : question.tag === "모호한 질문"
+          ? "none"
+          : "sources",
+      question.id,
+    );
+    assert.equal(
+      question.turns.some((turn) => turn.text.includes("{otherAgentName}")),
+      delegating,
+      question.id,
+    );
   }
 });
 
@@ -83,14 +182,26 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
   // 평가 사용자의 작업 폴더는 실행 사이에 남는다. 마지막에 지워야 다음 실행의 첫 문항이 다시 근거 없음이다.
   const { questions } = bundleFile("career-evidence");
   const tags = questions.map((question) => question.tag);
-  for (const tag of ["근거 없음", "근거 받기", "새 버전", "시작 단계", "근거 지우기"]) assert.ok(tags.includes(tag), `${tag} 문항`);
+  for (const tag of [
+    "근거 없음",
+    "근거 받기",
+    "새 버전",
+    "시작 단계",
+    "근거 지우기",
+  ])
+    assert.ok(tags.includes(tag), `${tag} 문항`);
   assert.equal(tags[0], "근거 없음");
   assert.equal(tags.at(-1), "근거 지우기");
   const prefix = "https://raw.githubusercontent.com/jon890/fos-assistant/main/";
-  const links = questions.flatMap((question) => question.turns.flatMap((turn) => turn.text.match(/https:\/\/\S+/g) ?? []));
+  const links = questions.flatMap((question) =>
+    question.turns.flatMap((turn) => turn.text.match(/https:\/\/\S+/g) ?? []),
+  );
   assert.ok(links.length >= 2, "링크 근거 문항");
   for (const link of links) {
     assert.ok(link.startsWith(prefix), link);
-    assert.doesNotThrow(() => readFileSync(join(REPO_ROOT, link.slice(prefix.length))), link);
+    assert.doesNotThrow(
+      () => readFileSync(join(REPO_ROOT, link.slice(prefix.length))),
+      link,
+    );
   }
 });

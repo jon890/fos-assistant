@@ -1,7 +1,4 @@
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { contrast, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -277,7 +274,9 @@ test("디렉터리를 열고 경로 줄의 「작업 폴더」 로 돌아온다"
   await entryRow(page, "보고서")
     .getByRole("link", { name: "보고서", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/files\/workspace\?path=%EB%B3%B4%EA%B3%A0%EC%84%9C$/);
+  await expect(page).toHaveURL(
+    /\/files\/workspace\?path=%EB%B3%B4%EA%B3%A0%EC%84%9C$/,
+  );
   await expect(crumbNav(page).getByText("보고서")).toHaveAttribute(
     "aria-current",
     "page",
@@ -384,7 +383,9 @@ test("주소로 쓸 수 없는 이름의 디렉터리는 열리지만 그 안의
   await expect(page.getByTestId("workspace-preview")).toHaveCount(0);
 });
 
-test("옛 실행 공간 주소는 작업 폴더의 그 자리로 넘어가고 목록이 400 이면 경로 안내와 맨 위로 가기가 보인다", async ({ page }) => {
+test("옛 실행 공간 주소는 작업 폴더의 그 자리로 넘어가고 목록이 400 이면 경로 안내와 맨 위로 가기가 보인다", async ({
+  page,
+}) => {
   await fakeWorkspaceRoutes(page, { available: true, failures: { 잘못: 400 } });
   await page.goto(`/files?path=${encodeURIComponent("잘못")}`);
   await expect(page).toHaveURL(/\/files\/workspace\?path=%EC%9E%98%EB%AA%BB$/);

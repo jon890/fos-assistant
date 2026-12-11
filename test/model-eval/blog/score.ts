@@ -7,7 +7,11 @@ import type {
 /** 합성 사진 하나의 정답 허용 표기다. */
 export type PhotoAnswer = { id: string; accept: string[] };
 /** 평가가 보낸 메시지 하나다. `attachmentIds` 와 `photoIds` 는 같은 자리끼리 짝이다. */
-export type RunMessage = { executionId: number | null; attachmentIds: number[]; photoIds: string[] };
+export type RunMessage = {
+  executionId: number | null;
+  attachmentIds: number[];
+  photoIds: string[];
+};
 /** 새 대화 하나에서 시나리오를 한 번 돌린 기록이다. */
 export type RunRecord = {
   scenarioId: string;
@@ -18,8 +22,17 @@ export type RunRecord = {
 };
 export type RunOutcome = "PASS" | "FAIL" | "INCONCLUSIVE";
 export type PhotoIssue = "참조 누락" | "조회 누락" | "판독 실패" | "원고 누락";
-export type PhotoResult = { photoId: string; attachmentId: number; issues: PhotoIssue[] };
-export type RunScore = { outcome: RunOutcome; reasons: string[]; notes: string[]; photos: PhotoResult[] };
+export type PhotoResult = {
+  photoId: string;
+  attachmentId: number;
+  issues: PhotoIssue[];
+};
+export type RunScore = {
+  outcome: RunOutcome;
+  reasons: string[];
+  notes: string[];
+  photos: PhotoResult[];
+};
 
 export type ScoreInput = {
   run: RunRecord;
@@ -59,9 +72,13 @@ function callsAttachment(html: string, attachmentId: number): boolean {
 }
 
 /** 결과물 HTML 가운데 이 실행의 첨부를 하나라도 부르는 마지막 것을 고른다. */
-export function previewOf(htmls: string[], attachmentIds: number[]): string | null {
+export function previewOf(
+  htmls: string[],
+  attachmentIds: number[],
+): string | null {
   for (let i = htmls.length - 1; i >= 0; i--) {
-    if (attachmentIds.some((id) => callsAttachment(htmls[i], id))) return htmls[i];
+    if (attachmentIds.some((id) => callsAttachment(htmls[i], id)))
+      return htmls[i];
   }
   return null;
 }
@@ -87,14 +104,18 @@ function lastMessageEvents(
     if (event.stage !== "embedded") return;
     const owners = idsOf(event)
       .map((id) => messageOf.get(id))
-      .filter((owner): owner is number => owner !== undefined && owner < lastIndex);
+      .filter(
+        (owner): owner is number => owner !== undefined && owner < lastIndex,
+      );
     if (owners.length === 0) return;
     boundary = Math.max(boundary, i);
     const next = events[i + 1];
     const owner = Math.min(...owners);
     if (
       next?.stage === "referenced" &&
-      next.assets.every((asset) => (messageOf.get(asset.assetId) ?? Infinity) < owner)
+      next.assets.every(
+        (asset) => (messageOf.get(asset.assetId) ?? Infinity) < owner,
+      )
     )
       boundary = Math.max(boundary, i + 1);
   });
@@ -109,14 +130,17 @@ function lastMessageEvents(
 
 /** 마지막 메시지의 실행 하나를 사진 조회, 되묻지 않음, 원고의 사진 반영으로 판정한다. */
 export function scoreRun(input: ScoreInput): RunScore {
-  const { run, answers, events, status, failedTools, truncated, preview } = input;
+  const { run, answers, events, status, failedTools, truncated, preview } =
+    input;
   const notes = [...new Set(failedTools)].map((name) => `${name} 실패`);
   const environment: string[] = [];
   if (run.error) environment.push(`실행 오류: ${run.error}`);
   if (status !== "SUCCEEDED") environment.push(`실행 상태 ${status ?? "없음"}`);
-  if (preview === null && failedTools.length > 0) environment.push("네이버 블로그 도구 실패");
+  if (preview === null && failedTools.length > 0)
+    environment.push("네이버 블로그 도구 실패");
   if (truncated) environment.push("실행 트리 잘림");
-  if (environment.length > 0) return { outcome: "INCONCLUSIVE", reasons: environment, notes, photos: [] };
+  if (environment.length > 0)
+    return { outcome: "INCONCLUSIVE", reasons: environment, notes, photos: [] };
 
   const messageOf = new Map<string, number>();
   run.messages.forEach((message, index) => {
@@ -125,12 +149,22 @@ export function scoreRun(input: ScoreInput): RunScore {
   // 대화 번호는 실행 입력을 만들 때의 사건으로만 찾는다. 조회 사건은 남의 대화 번호를 달고 올 수 있다
   const conversations = new Set(
     events
-      .filter((event) => event.stage !== "inspected" && idsOf(event).some((id) => messageOf.has(id)))
+      .filter(
+        (event) =>
+          event.stage !== "inspected" &&
+          idsOf(event).some((id) => messageOf.has(id)),
+      )
       .map((event) => event.conversationId),
   );
   if (conversations.size === 0)
-    return { outcome: "INCONCLUSIVE", reasons: ["로그에 대화 사건 없음"], notes, photos: [] };
-  if (preview === null) return { outcome: "FAIL", reasons: ["미리보기 없음"], notes, photos: [] };
+    return {
+      outcome: "INCONCLUSIVE",
+      reasons: ["로그에 대화 사건 없음"],
+      notes,
+      photos: [],
+    };
+  if (preview === null)
+    return { outcome: "FAIL", reasons: ["미리보기 없음"], notes, photos: [] };
 
   const own = events.filter((event) => conversations.has(event.conversationId));
   const lastIndex = run.messages.length - 1;
@@ -138,7 +172,12 @@ export function scoreRun(input: ScoreInput): RunScore {
   const executions = new Set(input.executionIds);
   const inspectedOk = new Set(
     own
-      .filter((event) => event.stage === "inspected" && executions.has(event.executionId) && event.outcome === "OK")
+      .filter(
+        (event) =>
+          event.stage === "inspected" &&
+          executions.has(event.executionId) &&
+          event.outcome === "OK",
+      )
       .flatMap(idsOf),
   );
   const referencedIds = new Set(referenced ? idsOf(referenced) : []);
@@ -167,14 +206,17 @@ export function scoreRun(input: ScoreInput): RunScore {
     });
   });
   const reasons = answers === null ? ["정답 없음"] : [];
-  const outcome: RunOutcome = photos.some((photo) => photo.issues.length > 0) ? "FAIL" : "PASS";
+  const outcome: RunOutcome = photos.some((photo) => photo.issues.length > 0)
+    ? "FAIL"
+    : "PASS";
   return { outcome, reasons, notes, photos };
 }
 
 /** 정한 횟수만큼 돌았고 모두 통과해야 시나리오가 통과다. */
 export function scoreScenario(runs: RunOutcome[], repeat: number): RunOutcome {
   if (runs.includes("FAIL")) return "FAIL";
-  if (runs.length === repeat && runs.every((outcome) => outcome === "PASS")) return "PASS";
+  if (runs.length === repeat && runs.every((outcome) => outcome === "PASS"))
+    return "PASS";
   return "INCONCLUSIVE";
 }
 

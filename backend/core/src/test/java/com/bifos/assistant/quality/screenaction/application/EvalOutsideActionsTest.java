@@ -438,7 +438,7 @@ class EvalOutsideActionsTest {
 
 
     private static EvalTurn importTurn(String name) {
-        return new EvalTurn("파일 만들어 줘", null, null, false, null, null, false, false, null, List.of(importAction(name)));
+        return new EvalTurn("파일 만들어 줘", null, null, false, null, null, false, false, null, List.of(importAction(name)), false);
     }
 
 

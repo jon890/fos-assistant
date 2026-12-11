@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.application.dto.MidTurnJudgment;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
@@ -222,6 +223,7 @@ final class EvalJudge {
             failures.add(NO_HANDOFF_GUIDE + ":-");
         }
         failures.addAll(EvalActionJudge.failures(expect, observation.actions()));
+        failures.addAll(MidTurnJudgment.failures(expect.midTurnIntent(), observation.midTurnJudgments()));
         return new EvalVerdict(failures.stream().allMatch(failure -> failure.startsWith(GUIDE_UNDECIDED + ":")), failures);
     }
 

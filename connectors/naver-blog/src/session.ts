@@ -21,9 +21,11 @@ const NAVER_DOMAINS = new Set(["naver.com", ".naver.com"]);
 export function readConnection(env: Env) {
   const cdpUrl = env.NAVER_BLOG_BROWSER_URL ?? "";
   const blogId = env.NAVER_BLOG_ID ?? "";
-  if (!BLOG_ID_PATTERN.test(blogId)) throw new ToolError("NAVER_BLOG_INVALID_INPUT");
+  if (!BLOG_ID_PATTERN.test(blogId))
+    throw new ToolError("NAVER_BLOG_INVALID_INPUT");
   if (!cdpUrl) throw new ToolError("NAVER_BLOG_BROWSER_UNREACHABLE");
-  if (!BROWSER_URL_PATTERN.test(cdpUrl)) throw new ToolError("NAVER_BLOG_INVALID_INPUT");
+  if (!BROWSER_URL_PATTERN.test(cdpUrl))
+    throw new ToolError("NAVER_BLOG_INVALID_INPUT");
   return { cdpUrl, blogId };
 }
 
@@ -40,13 +42,18 @@ export async function sessionStatus(
   const remaining = () => Math.max(1, deadline - Date.now());
 
   // 중계는 꺼진 브라우저를 켜느라 이 요청을 붙잡을 수 있어 남은 시간을 모두 쓴다.
-  const version = await httpJson(cdpUrl, "/json/version", { timeoutMs: remaining() });
+  const version = await httpJson(cdpUrl, "/json/version", {
+    timeoutMs: remaining(),
+  });
   const debuggerUrl = (version as { webSocketDebuggerUrl?: unknown } | null)
     ?.webSocketDebuggerUrl;
   if (typeof debuggerUrl !== "string")
     throw new ToolError("NAVER_BLOG_BROWSER_UNREACHABLE");
 
-  const session = await CdpSession.connect(wsUrlFor(cdpUrl, debuggerUrl), remaining());
+  const session = await CdpSession.connect(
+    wsUrlFor(cdpUrl, debuggerUrl),
+    remaining(),
+  );
   try {
     const { cookies } = await session.send<{ cookies?: unknown }>(
       "Storage.getCookies",

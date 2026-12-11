@@ -8,7 +8,10 @@ import { expect, test } from "@playwright/test";
  * (docs/features/browser/in-chat-login/design.md 의 「PR8 화면 요약」, 「PR8 값 넣기와 제출의 경계」). 서버를 부르지 않는다.
  */
 const SOURCE = readFileSync(
-  join(import.meta.dirname, "../../../backend/core/src/main/resources/browser/login-screen.js"),
+  join(
+    import.meta.dirname,
+    "../../../backend/core/src/main/resources/browser/login-screen.js",
+  ),
   "utf8",
 );
 
@@ -17,7 +20,14 @@ type Digest = {
   url: string;
   timeOrigin: number;
   texts: { n: number; text: string; within: number }[];
-  elements: { n: number; tag: string; type: string; label: string; form: number; href: string }[];
+  elements: {
+    n: number;
+    tag: string;
+    type: string;
+    label: string;
+    form: number;
+    href: string;
+  }[];
   frames: { host: string }[];
 };
 
@@ -25,7 +35,9 @@ function command(order: Record<string, unknown>) {
   return SOURCE.replace("__COMMAND__", JSON.stringify(order));
 }
 
-test("화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요소, 쿼리를 담지 않는다", async ({ page }) => {
+test("화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요소, 쿼리를 담지 않는다", async ({
+  page,
+}) => {
   await page.route("https://login.example.com/**", (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",
@@ -47,7 +59,9 @@ test("화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요�
   expect(json).not.toContain("fos-test-secret");
   expect(json).not.toContain("숨김");
   expect(json).not.toContain("가림");
-  expect(digest.elements.map((each) => [each.tag, each.type, each.label])).toEqual([
+  expect(
+    digest.elements.map((each) => [each.tag, each.type, each.label]),
+  ).toEqual([
     ["input", "", "아이디"],
     ["input", "password", "비밀번호"],
     ["button", "button", "보기"],
@@ -60,32 +74,68 @@ test("화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요�
   expect(digest.texts.map((each) => each.text)).toContain("처음 오셨나요?");
 });
 
-test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주고, 초점은 입력 칸에만 준다", async ({ page }) => {
+test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주고, 초점은 입력 칸에만 준다", async ({
+  page,
+}) => {
   await page.setContent(`<input aria-label="아이디"><button>로그인</button>`);
   const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
   const [field, button] = digest.elements;
 
   const located = (await page.evaluate(
-    command({ op: "locate", origin: digest.timeOrigin, n: button.n, tag: "button", label: "로그인" }),
+    command({
+      op: "locate",
+      origin: digest.timeOrigin,
+      n: button.n,
+      tag: "button",
+      label: "로그인",
+    }),
   )) as { ok: boolean; x?: number };
   expect(located.ok).toBe(true);
   expect(located.x).toBeGreaterThan(0);
   const otherLabel = (await page.evaluate(
-    command({ op: "locate", origin: digest.timeOrigin, n: button.n, tag: "button", label: "가입" }),
+    command({
+      op: "locate",
+      origin: digest.timeOrigin,
+      n: button.n,
+      tag: "button",
+      label: "가입",
+    }),
   )) as { ok: boolean };
   expect(otherLabel.ok).toBe(false);
   const otherDocument = (await page.evaluate(
-    command({ op: "locate", origin: digest.timeOrigin + 1, n: button.n, tag: "button", label: "로그인" }),
+    command({
+      op: "locate",
+      origin: digest.timeOrigin + 1,
+      n: button.n,
+      tag: "button",
+      label: "로그인",
+    }),
   )) as { ok: boolean };
   expect(otherDocument.ok).toBe(false);
 
   const focused = (await page.evaluate(
-    command({ op: "focus", origin: digest.timeOrigin, n: field.n, tag: "input", label: "아이디" }),
+    command({
+      op: "focus",
+      origin: digest.timeOrigin,
+      n: field.n,
+      tag: "input",
+      label: "아이디",
+    }),
   )) as { ok: boolean };
   expect(focused.ok).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.hasAttribute("data-fos-login"))).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      document.documentElement.hasAttribute("data-fos-login"),
+    ),
+  ).toBe(true);
   const buttonFocus = (await page.evaluate(
-    command({ op: "focus", origin: digest.timeOrigin, n: button.n, tag: "button", label: "로그인" }),
+    command({
+      op: "focus",
+      origin: digest.timeOrigin,
+      n: button.n,
+      tag: "button",
+      label: "로그인",
+    }),
   )) as { ok: boolean };
   expect(buttonFocus.ok).toBe(false);
 
@@ -94,9 +144,12 @@ test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주
   expect(await page.inputValue("input")).toBe("");
 });
 
-
-test("이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, 같은 번호의 다른 칸에 초점을 주지 않는다", async ({ page }) => {
-  await page.setContent(`<form><input name="user"><input type="password" name="pw"></form>`);
+test("이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, 같은 번호의 다른 칸에 초점을 주지 않는다", async ({
+  page,
+}) => {
+  await page.setContent(
+    `<form><input name="user"><input type="password" name="pw"></form>`,
+  );
   const digest = (await page.evaluate(command({ op: "digest" }))) as Digest & {
     elements: { name: string; id: string; autocomplete: string }[];
   };
@@ -114,17 +167,29 @@ test("이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, �
       autocomplete: password.autocomplete,
     });
   // 아이디를 넣은 뒤 사이트가 양식 앞에 숨은 요소를 넣어 아이디 칸이 1번이 됐다
-  await page.evaluate(() => document.forms[0].prepend(Object.assign(document.createElement("input"), { type: "hidden" })));
+  await page.evaluate(() =>
+    document.forms[0].prepend(
+      Object.assign(document.createElement("input"), { type: "hidden" }),
+    ),
+  );
 
   const shifted = (await page.evaluate(order(password.n))) as { ok: boolean };
   expect(shifted.ok).toBe(false);
-  expect(await page.evaluate(() => document.activeElement?.getAttribute("name") ?? null)).toBeNull();
+  expect(
+    await page.evaluate(
+      () => document.activeElement?.getAttribute("name") ?? null,
+    ),
+  ).toBeNull();
   const moved = (await page.evaluate(order(password.n + 1))) as { ok: boolean };
   expect(moved.ok).toBe(true);
-  expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("pw");
+  expect(
+    await page.evaluate(() => document.activeElement?.getAttribute("name")),
+  ).toBe("pw");
 });
 
-test("보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌표만 돌려준다", async ({ page }) => {
+test("보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌표만 돌려준다", async ({
+  page,
+}) => {
   await page.setContent(`<form><input aria-label="아이디"><input type="password" aria-label="비밀번호">
     <button type="button" id="show">보기</button><button id="login">로그인</button></form>`);
   const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
@@ -132,7 +197,13 @@ test("보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌
   expect(login).toBeDefined();
 
   const located = (await page.evaluate(
-    command({ op: "locate", origin: digest.timeOrigin, n: login?.n, tag: "button", label: "로그인" }),
+    command({
+      op: "locate",
+      origin: digest.timeOrigin,
+      n: login?.n,
+      tag: "button",
+      label: "로그인",
+    }),
   )) as { ok: boolean; x: number; y: number };
   const box = await page.locator("#login").boundingBox();
   const show = await page.locator("#show").boundingBox();
@@ -148,10 +219,18 @@ test("보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌
 });
 
 // 1x1 투명 PNG 다. 그림 크기는 width, height 속성이 정한다
-const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const DOT = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 
-test("보이는 요소가 200개를 넘으면 문서 끝에 붙은 로그인 창의 칸과 단추를 먼저 담고 번호는 문서 차례 그대로다", async ({ page }) => {
-  const links = Array.from({ length: 300 }, (_, i) => `<a href="/goods/${i}">상품 ${i}</a>`).join("");
+test("보이는 요소가 200개를 넘으면 문서 끝에 붙은 로그인 창의 칸과 단추를 먼저 담고 번호는 문서 차례 그대로다", async ({
+  page,
+}) => {
+  const links = Array.from(
+    { length: 300 },
+    (_, i) => `<a href="/goods/${i}">상품 ${i}</a>`,
+  ).join("");
   await page.route("https://shop.example.com/**", (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",
@@ -164,16 +243,22 @@ test("보이는 요소가 200개를 넘으면 문서 끝에 붙은 로그인 창
   const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
 
   expect(digest.elements).toHaveLength(200);
-  expect(digest.elements.map((each) => each.label)).toEqual(expect.arrayContaining(["아이디", "카카오로 로그인"]));
+  expect(digest.elements.map((each) => each.label)).toEqual(
+    expect.arrayContaining(["아이디", "카카오로 로그인"]),
+  );
   const numbers = digest.elements.map((each) => each.n);
   expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
   expect(digest.elements.at(-1)!.label).toBe("카카오로 로그인");
   expect(digest.elements.at(-1)!.n).toBe(301);
 });
 
-
-test("링크가 300개인 화면의 레이어 팝업 안 링크 모양 간편 로그인 단추는 조작 대상(읽기 식의 요소 번호)으로 주면 요약에 들고, 기본 200개 안의 대상은 요약을 바꾸지 않는다", async ({ page }) => {
-  const links = Array.from({ length: 300 }, (_, i) => `<a href="/goods/${i}">상품 ${i}</a>`).join("");
+test("링크가 300개인 화면의 레이어 팝업 안 링크 모양 간편 로그인 단추는 조작 대상(읽기 식의 요소 번호)으로 주면 요약에 들고, 기본 200개 안의 대상은 요약을 바꾸지 않는다", async ({
+  page,
+}) => {
+  const links = Array.from(
+    { length: 300 },
+    (_, i) => `<a href="/goods/${i}">상품 ${i}</a>`,
+  ).join("");
   await page.route("https://shop.example.com/**", (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",
@@ -184,18 +269,30 @@ test("링크가 300개인 화면의 레이어 팝업 안 링크 모양 간편 �
   await page.goto("https://shop.example.com/");
   const plain = (await page.evaluate(command({ op: "digest" }))) as Digest;
   // 읽기 식은 보이는 요소를 1 부터 센다. 링크 300개 뒤의 레이어 링크가 e301 이다
-  const targeted = (await page.evaluate(command({ op: "digest", refs: ["e301"] }))) as Digest;
-  const inside = (await page.evaluate(command({ op: "digest", refs: ["e1"] }))) as Digest;
+  const targeted = (await page.evaluate(
+    command({ op: "digest", refs: ["e301"] }),
+  )) as Digest;
+  const inside = (await page.evaluate(
+    command({ op: "digest", refs: ["e1"] }),
+  )) as Digest;
 
-  expect(plain.elements.map((each) => each.label)).not.toContain("카카오로 로그인");
+  expect(plain.elements.map((each) => each.label)).not.toContain(
+    "카카오로 로그인",
+  );
   expect(targeted.elements).toHaveLength(200);
-  expect(targeted.elements.map((each) => each.label)).toContain("카카오로 로그인");
+  expect(targeted.elements.map((each) => each.label)).toContain(
+    "카카오로 로그인",
+  );
   expect(inside.elements).toEqual(plain.elements);
 });
 
-
-test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 이름으로 쓰지 않으며, box 는 같은 문서의 같은 그림에만 문서 기준 좌표를 준다", async ({ page }) => {
-  const small = Array.from({ length: 22 }, (_, i) => `<img src="/img/p${i}.png?v=1" width="80" height="30">`).join("");
+test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 이름으로 쓰지 않으며, box 는 같은 문서의 같은 그림에만 문서 기준 좌표를 준다", async ({
+  page,
+}) => {
+  const small = Array.from(
+    { length: 22 },
+    (_, i) => `<img src="/img/p${i}.png?v=1" width="80" height="30">`,
+  ).join("");
   await page.route("https://login.example.com/**", (route) =>
     route.request().url().endsWith("/login")
       ? route.fulfill({
@@ -224,7 +321,16 @@ test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 �
   expect(JSON.stringify(digest)).not.toMatch(/data:|blob:|base64/);
 
   const box = (order: Record<string, unknown>) =>
-    page.evaluate(command({ op: "box", origin: digest.timeOrigin, n: 100000, tag: "img", label: "", ...order })) as Promise<{
+    page.evaluate(
+      command({
+        op: "box",
+        origin: digest.timeOrigin,
+        n: 100000,
+        tag: "img",
+        label: "",
+        ...order,
+      }),
+    ) as Promise<{
       ok: boolean;
       x: number;
       y: number;
@@ -234,7 +340,11 @@ test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 �
   const picture = await box({});
   const placed = await page.evaluate(() => {
     const rect = document.getElementById("data")!.getBoundingClientRect();
-    return { x: rect.left + window.scrollX, y: rect.top + window.scrollY, scrolled: window.scrollY };
+    return {
+      x: rect.left + window.scrollX,
+      y: rect.top + window.scrollY,
+      scrolled: window.scrollY,
+    };
   });
   expect(picture.ok).toBe(true);
   expect(placed.scrolled).toBeGreaterThan(0);
@@ -245,5 +355,7 @@ test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 �
   expect((await box({ n: 100004 })).ok).toBe(false);
   expect((await box({ n: 100004, label: "p0.png" })).ok).toBe(true);
   const button = digest.elements.find((each) => each.label === "확인");
-  expect((await box({ n: button?.n, tag: "button", label: "확인" })).ok).toBe(false);
+  expect((await box({ n: button?.n, tag: "button", label: "확인" })).ok).toBe(
+    false,
+  );
 });

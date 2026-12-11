@@ -399,7 +399,10 @@ test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 �
   const state = await openWith(
     page,
     { ...offer(approval()), rootExecutionId: 987654321 },
-    () => ({ status: 409, json: { code: "PRODUCT_OFFER_NOT_OPEN", message: "" } }),
+    () => ({
+      status: 409,
+      json: { code: "PRODUCT_OFFER_NOT_OPEN", message: "" },
+    }),
   );
   const section = page.getByTestId("purchase-approval");
   await section.getByTestId("purchase-approval-points-NONE").check();
@@ -410,8 +413,9 @@ test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 �
       `/api/chat/conversations/${state.conversationId}/messages/page`,
     )
   ).json()) as { messages: { role: string; executionId: number | null }[] };
-  const answer = messages.find((message) => message.role === "ASSISTANT")
-    ?.executionId;
+  const answer = messages.find(
+    (message) => message.role === "ASSISTANT",
+  )?.executionId;
   expect(answer).toBeTruthy();
   state.offers = [{ ...offer(approval()), rootExecutionId: answer }];
   // 옮기기 전 칸에 표시를 달아 둔다. 다시 그려진 칸에는 이 표시가 없다.
@@ -425,7 +429,9 @@ test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 �
   await expect(page.locator("[data-before-move]")).toHaveCount(0);
   const moved = page.getByTestId("purchase-approval");
   await expect(moved).toHaveCount(1);
-  await expect(moved.getByTestId("purchase-approval-points-NONE")).toBeChecked();
+  await expect(
+    moved.getByTestId("purchase-approval-points-NONE"),
+  ).toBeChecked();
   await expect(moved.getByTestId("purchase-approval-card")).toHaveValue(CARD_A);
   await expect(moved.getByTestId("purchase-approval-approve")).toHaveText(
     "40,800원 결제",

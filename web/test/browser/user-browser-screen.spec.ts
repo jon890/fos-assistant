@@ -12,7 +12,11 @@ import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
  */
 
 /** 서버가 알리는 지금 화면이다. 브라우저에는 화면이 하나뿐이라 탭 목록이 없다. */
-const SCREEN = { title: "로그인", url: "https://example.com/login", attached: false };
+const SCREEN = {
+  title: "로그인",
+  url: "https://example.com/login",
+  attached: false,
+};
 const AGENT_OWNER = { owner: "AGENT", human: null, work: null, more: 0 };
 
 /** 화면을 열 넘기기 카드 하나다. 모양은 `handoff-card.spec.ts` 와 같다. */
@@ -24,7 +28,6 @@ const HANDOFF = {
   tab: "ABCDEF0123456789",
   createdAt: "2026-11-10T00:00:00Z",
 };
-
 
 type Fake = Awaited<ReturnType<typeof fakeScreen>>;
 
@@ -226,17 +229,23 @@ async function waitForScreenSize(screen: Locator, fake: Fake) {
  */
 async function openCard(page: Page) {
   const size = page.viewportSize()!;
-  if (size.width >= 1024) await page.setViewportSize({ width: 1023, height: size.height });
+  if (size.width >= 1024)
+    await page.setViewportSize({ width: 1023, height: size.height });
   const created = await page.request.post("/api/chat", {
     data: { text: `원격 화면 ${Date.now()}`, agentCode: "browser" },
   });
   expect(created.ok()).toBeTruthy();
-  const { conversationId } = (await created.json()) as { conversationId: string };
-  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
-    route.fulfill({ json: [HANDOFF] }),
+  const { conversationId } = (await created.json()) as {
+    conversationId: string;
+  };
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) => route.fulfill({ json: [HANDOFF] }),
   );
   await page.goto(`/chat/${conversationId}`);
-  return page.getByTestId("handoff-card").getByRole("button", { name: "내 브라우저 열기" });
+  return page
+    .getByTestId("handoff-card")
+    .getByRole("button", { name: "내 브라우저 열기" });
 }
 
 /** 넘기기 카드의 화면을 펼치고 첫 프레임과 지금 화면을 밀어 넣은 뒤 그 그림을 돌려준다. */
@@ -299,7 +308,14 @@ test("화면을 열어 누르고 글자를 넣고 굴리면 입력이 가고, �
   await expect(page.getByRole("textbox", { name: "주소" })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "탭" })).toHaveCount(0);
   await fake.push([
-    ["screen", { title: "간편 로그인", url: "https://sso.example.com/popup", attached: true }],
+    [
+      "screen",
+      {
+        title: "간편 로그인",
+        url: "https://sso.example.com/popup",
+        attached: true,
+      },
+    ],
   ]);
   expect(ofType(fake.inputs, "tab")).toEqual([]);
 
@@ -473,16 +489,25 @@ test("사이트의 확인 창을 보이고 고른 답을 보내며, 창이 닫�
     .toEqual(["dismiss", "accept"]);
 });
 
-
 /** 터치 포인터 사건의 값이다. 첫 손가락(7)이 기본 포인터다. */
 function touchAt(clientX: number, clientY: number, pointerId = 7) {
-  return { pointerType: "touch", pointerId, isPrimary: pointerId === 7, button: 0, clientX, clientY };
+  return {
+    pointerType: "touch",
+    pointerId,
+    isPrimary: pointerId === 7,
+    button: 0,
+    clientX,
+    clientY,
+  };
 }
 
 /** 그림에 건 확대 변환(`translate(x, y) scale(s)`)과 영역 안쪽의 원점, 크기다. */
 async function zoomOf(screen: Locator) {
   return screen.evaluate((img: HTMLImageElement) => {
-    const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(img.style.transform);
+    const match =
+      /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(
+        img.style.transform,
+      );
     const area = img.parentElement!;
     const rect = area.getBoundingClientRect();
     return {
@@ -511,20 +536,28 @@ async function pinchOpen(screen: Locator) {
 }
 
 function remoteInputs(fake: Fake) {
-  return fake.inputs.filter((input) => ["mouse", "wheel", "resize", "text"].includes(input.type)).length;
+  return fake.inputs.filter((input) =>
+    ["mouse", "wheel", "resize", "text"].includes(input.type),
+  ).length;
 }
 
 test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
   test.beforeEach(async ({ page }, testInfo) => {
-    if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 360, height: 780 });
+    if (testInfo.project.name === "mobile")
+      await page.setViewportSize({ width: 360, height: 780 });
   });
 
   /** 붙여넣기 그림 단추는 휴대폰 폭의 얇은 줄에만 있다(handoff-screen 스펙 REQ1). */
   function phoneOnly(testInfo: { project: { name: string } }) {
-    test.skip(testInfo.project.name !== "mobile", "붙여넣기 그림 단추는 휴대폰 폭에만 있다");
+    test.skip(
+      testInfo.project.name !== "mobile",
+      "붙여넣기 그림 단추는 휴대폰 폭에만 있다",
+    );
   }
 
-  test("클립보드의 글은 「휴대폰에서 붙여넣기」 한 번에 글자 입력 하나로 간다", async ({ page }, testInfo) => {
+  test("클립보드의 글은 「휴대폰에서 붙여넣기」 한 번에 글자 입력 하나로 간다", async ({
+    page,
+  }, testInfo) => {
     phoneOnly(testInfo);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "clipboard", {
@@ -537,16 +570,25 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
 
     await page.getByRole("button", { name: "휴대폰에서 붙여넣기" }).click();
 
-    await expect.poll(() => ofType(fake.inputs, "text")).toEqual([{ type: "text", text: "123456" }]);
-    await expect(page.getByRole("textbox", { name: "붙여넣을 글" })).toHaveCount(0);
+    await expect
+      .poll(() => ofType(fake.inputs, "text"))
+      .toEqual([{ type: "text", text: "123456" }]);
+    await expect(
+      page.getByRole("textbox", { name: "붙여넣을 글" }),
+    ).toHaveCount(0);
   });
 
-  test("클립보드를 읽지 못하면 붙여 넣을 칸이 뜨고 「넣기」 로 같은 길로 보내며, 글이 다른 요청에 실리지 않는다", async ({ page }, testInfo) => {
+  test("클립보드를 읽지 못하면 붙여 넣을 칸이 뜨고 「넣기」 로 같은 길로 보내며, 글이 다른 요청에 실리지 않는다", async ({
+    page,
+  }, testInfo) => {
     phoneOnly(testInfo);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
-        value: { readText: () => Promise.reject(new DOMException("denied", "NotAllowedError")) },
+        value: {
+          readText: () =>
+            Promise.reject(new DOMException("denied", "NotAllowedError")),
+        },
       });
     });
     const urls: string[] = [];
@@ -559,41 +601,56 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     await field.fill("654321");
     await page.getByRole("button", { name: "넣기", exact: true }).click();
 
-    await expect.poll(() => ofType(fake.inputs, "text")).toEqual([{ type: "text", text: "654321" }]);
+    await expect
+      .poll(() => ofType(fake.inputs, "text"))
+      .toEqual([{ type: "text", text: "654321" }]);
     await expect(field).toHaveCount(0);
     expect(urls.filter((url) => url.includes("654321"))).toEqual([]);
   });
 
-  test("에이전트가 쓰는 화면에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다", async ({ page }, testInfo) => {
+  test("에이전트가 쓰는 화면에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다", async ({
+    page,
+  }, testInfo) => {
     const fake = await fakeScreen(page);
     const screen = await openScreen(page, fake);
     await fake.push([["owner", AGENT_OWNER]]);
     if (testInfo.project.name === "mobile")
-      await expect(page.getByRole("button", { name: "휴대폰에서 붙여넣기" })).toBeDisabled();
+      await expect(
+        page.getByRole("button", { name: "휴대폰에서 붙여넣기" }),
+      ).toBeDisabled();
     await waitForScreenSize(screen, fake);
     const before = remoteInputs(fake);
 
     await pinchOpen(screen);
 
-    await expect.poll(async () => (await zoomOf(screen)).scale).toBeGreaterThan(1);
+    await expect
+      .poll(async () => (await zoomOf(screen)).scale)
+      .toBeGreaterThan(1);
     expect(remoteInputs(fake)).toBe(before);
   });
 
-  test("두 손가락으로 벌리면 그림만 커지고, 커진 동안 끌기는 이동이며, 옮긴 뒤 누른 자리는 변환을 푼 원격 좌표로 간다", async ({ page }) => {
+  test("두 손가락으로 벌리면 그림만 커지고, 커진 동안 끌기는 이동이며, 옮긴 뒤 누른 자리는 변환을 푼 원격 좌표로 간다", async ({
+    page,
+  }) => {
     const fake = await fakeScreen(page);
     const screen = await openScreen(page, fake);
     await waitForScreenSize(screen, fake);
     const before = remoteInputs(fake);
 
     await pinchOpen(screen);
-    await expect.poll(async () => (await zoomOf(screen)).scale).toBeCloseTo(2, 1);
+    await expect
+      .poll(async () => (await zoomOf(screen)).scale)
+      .toBeCloseTo(2, 1);
     expect(remoteInputs(fake)).toBe(before);
 
     const zoomed = await zoomOf(screen);
     const startX = zoomed.left + zoomed.width / 2;
     const startY = zoomed.top + zoomed.height / 2;
     await screen.dispatchEvent("pointerdown", touchAt(startX, startY));
-    await screen.dispatchEvent("pointermove", touchAt(startX + 30, startY + 40));
+    await screen.dispatchEvent(
+      "pointermove",
+      touchAt(startX + 30, startY + 40),
+    );
     await screen.dispatchEvent("pointerup", touchAt(startX + 30, startY + 40));
     const moved = await zoomOf(screen);
     expect(moved.x).not.toBe(zoomed.x);

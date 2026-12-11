@@ -1,5 +1,12 @@
 /** 구독형 바인딩의 실행도 API 가격으로 환산해 기록하고 합계를 내는지 본다. */
-import { call, expect, expectStatus, step, type Response, type Scenario } from "../harness.ts";
+import {
+  call,
+  expect,
+  expectStatus,
+  step,
+  type Response,
+  type Scenario,
+} from "../harness.ts";
 import { DAD_BINDING } from "./binding.ts";
 import { ADDRESS_TURNS } from "./agent-address.ts";
 import { CHAT_TURNS } from "./chat.ts";
@@ -20,7 +27,12 @@ const MICROS_PER_RUN = 1440;
 const HELD_RUN_TIMEOUT_MS = 5_000;
 /** 추천 질문을 만든 실행도 같은 바인딩으로 돌아 같은 금액이 남는다. */
 const COMPLETED_TURNS =
-  CHAT_TURNS + MEMORY_CONTEXT_TURNS + ADDRESS_TURNS + STARTER_RUNS + SKILL_READ_TURNS + SKILL_COMMAND_TURNS;
+  CHAT_TURNS +
+  MEMORY_CONTEXT_TURNS +
+  ADDRESS_TURNS +
+  STARTER_RUNS +
+  SKILL_READ_TURNS +
+  SKILL_COMMAND_TURNS;
 
 type ExecutionView = {
   id: number;
@@ -53,7 +65,9 @@ export const usageCostScenario: Scenario = {
   async run(context) {
     step("실행마다 바인딩의 provider 와 모델이 남는다");
     const executions = expectStatus(
-      await call(context, "/usage/executions?limit=10", { token: context.tokens.dad }),
+      await call(context, "/usage/executions?limit=10", {
+        token: context.tokens.dad,
+      }),
       200,
       "사용량 조회",
     ).json<ExecutionView[]>();
@@ -68,20 +82,30 @@ export const usageCostScenario: Scenario = {
         `사용량에 에이전트가 담기지 않았다: ${execution.agentCode} / ${execution.agentName}`,
       );
       expect(
-        execution.provider === DAD_BINDING.provider && execution.model === DAD_BINDING.model,
+        execution.provider === DAD_BINDING.provider &&
+          execution.model === DAD_BINDING.model,
         `바인딩의 provider 와 모델이 기록되지 않았다: ${execution.provider} / ${execution.model}`,
       );
-      expect(typeof execution.contextChars === "number", "사용량 응답에 contextChars 가 없다");
+      expect(
+        typeof execution.contextChars === "number",
+        "사용량 응답에 contextChars 가 없다",
+      );
     }
 
     step("구독형 바인딩의 실행도 API 가격으로 환산해 적는다");
     for (const execution of executions) {
-      expect(execution.costMode === "SUBSCRIPTION", `구독형 바인딩이 아니다: ${execution.costMode}`);
+      expect(
+        execution.costMode === "SUBSCRIPTION",
+        `구독형 바인딩이 아니다: ${execution.costMode}`,
+      );
       expect(
         execution.estimatedCostMicros === MICROS_PER_RUN,
         `환산 금액이 ${MICROS_PER_RUN} 이 아니다: ${execution.estimatedCostMicros}`,
       );
-      expect(execution.costCurrency === "USD", `통화가 USD 가 아니다: ${execution.costCurrency}`);
+      expect(
+        execution.costCurrency === "USD",
+        `통화가 USD 가 아니다: ${execution.costCurrency}`,
+      );
       expect(
         execution.pricingVersion?.startsWith("models.dev@") === true,
         `가격표를 적지 않았다: ${execution.pricingVersion}`,
@@ -97,16 +121,21 @@ export const usageCostScenario: Scenario = {
 
     const expected = MICROS_PER_RUN * COMPLETED_TURNS;
     expect(
-      monthly.estimatedCostMicros === expected && monthly.pricedExecutions === COMPLETED_TURNS,
+      monthly.estimatedCostMicros === expected &&
+        monthly.pricedExecutions === COMPLETED_TURNS,
       `합계가 실행 ${COMPLETED_TURNS}건의 ${expected} 이 아니다: ${JSON.stringify(monthly)}`,
     );
     expect(
       monthly.unpricedExecutions === 0,
       `가격을 찾지 못한 실행이 있다: ${JSON.stringify(monthly)}`,
     );
-    expect(monthly.currency === "USD", `합계의 통화가 USD 가 아니다: ${monthly.currency}`);
     expect(
-      monthly.totalExecutions === monthly.pricedExecutions + monthly.unpricedExecutions,
+      monthly.currency === "USD",
+      `합계의 통화가 USD 가 아니다: ${monthly.currency}`,
+    );
+    expect(
+      monthly.totalExecutions ===
+        monthly.pricedExecutions + monthly.unpricedExecutions,
       `실행 건수가 가격을 찾은 것과 찾지 못한 것의 합이 아니다: ${JSON.stringify(monthly)}`,
     );
 
@@ -120,7 +149,9 @@ export const usageCostScenario: Scenario = {
       `구독 경로 실행 수가 ${COMPLETED_TURNS} 이 아니다: ${monthly.subscriptionExecutions}`,
     );
 
-    step("돌고 있는 실행은 목록에 보이지만 가격을 찾지 못한 실행으로 세지 않는다");
+    step(
+      "돌고 있는 실행은 목록에 보이지만 가격을 찾지 못한 실행으로 세지 않는다",
+    );
     const pendingController = new AbortController();
     let pendingTurn: Promise<Response> | undefined;
     try {
@@ -134,14 +165,21 @@ export const usageCostScenario: Scenario = {
       await waitForHeldRun(context);
 
       const running = expectStatus(
-        await call(context, "/usage/executions?limit=10", { token: context.tokens.dad }),
+        await call(context, "/usage/executions?limit=10", {
+          token: context.tokens.dad,
+        }),
         200,
         "실행 중 사용량 조회",
       ).json<ExecutionView[]>();
-      expect(running.some((execution) => execution.status === "RUNNING"), "RUNNING 실행이 목록에 없다");
+      expect(
+        running.some((execution) => execution.status === "RUNNING"),
+        "RUNNING 실행이 목록에 없다",
+      );
 
       const whileRunning = expectStatus(
-        await call(context, "/usage/monthly-cost", { token: context.tokens.dad }),
+        await call(context, "/usage/monthly-cost", {
+          token: context.tokens.dad,
+        }),
         200,
         "실행 중 합계 조회",
       ).json<MonthlyCostView>();
@@ -152,7 +190,10 @@ export const usageCostScenario: Scenario = {
     } finally {
       context.hermes.releaseHeldRun();
       if (pendingTurn !== undefined) {
-        const response = await waitForPendingTurn(pendingTurn, pendingController);
+        const response = await waitForPendingTurn(
+          pendingTurn,
+          pendingController,
+        );
         expectStatus(response, 200, "유지했던 대화");
       }
     }
@@ -170,7 +211,11 @@ async function waitForPendingTurn(
       new Promise<never>((_, reject) => {
         timeout = setTimeout(() => {
           controller.abort();
-          reject(new Error(`보류 실행 요청이 ${HELD_RUN_TIMEOUT_MS}ms 안에 끝나지 않았다`));
+          reject(
+            new Error(
+              `보류 실행 요청이 ${HELD_RUN_TIMEOUT_MS}ms 안에 끝나지 않았다`,
+            ),
+          );
         }, HELD_RUN_TIMEOUT_MS);
       }),
     ]);
@@ -179,14 +224,21 @@ async function waitForPendingTurn(
   }
 }
 
-async function waitForHeldRun(context: Parameters<Scenario["run"]>[0]): Promise<void> {
+async function waitForHeldRun(
+  context: Parameters<Scenario["run"]>[0],
+): Promise<void> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
       context.hermes.waitForHeldRun(),
       new Promise<never>((_, reject) => {
         timeout = setTimeout(
-          () => reject(new Error(`Hermes 가 ${HELD_RUN_TIMEOUT_MS}ms 안에 보류 실행을 받지 못했다`)),
+          () =>
+            reject(
+              new Error(
+                `Hermes 가 ${HELD_RUN_TIMEOUT_MS}ms 안에 보류 실행을 받지 못했다`,
+              ),
+            ),
           HELD_RUN_TIMEOUT_MS,
         );
       }),

@@ -13,7 +13,10 @@ export async function main(): Promise<never> {
     ({ positional, options }) => ({
       passed: true,
       query: positional[0],
-      results: search(positional[0], options["--state-dir"] as string | undefined),
+      results: search(
+        positional[0],
+        options["--state-dir"] as string | undefined,
+      ),
     }),
   );
 }

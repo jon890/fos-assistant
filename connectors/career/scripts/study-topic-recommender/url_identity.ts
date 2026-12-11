@@ -4,9 +4,11 @@ const TRACKING_PARAMETERS = new Set(["fbclid", "feature", "gclid", "si"]);
 
 function youtubeVideoId(url: URL): string | undefined {
   const hostname = url.hostname.toLowerCase().replace(/^www\./, "");
-  if (hostname === "youtu.be") return url.pathname.split("/").filter(Boolean)[0];
+  if (hostname === "youtu.be")
+    return url.pathname.split("/").filter(Boolean)[0];
   if (hostname === "youtube.com" || hostname.endsWith(".youtube.com")) {
-    if (url.pathname === "/watch") return url.searchParams.get("v") ?? undefined;
+    if (url.pathname === "/watch")
+      return url.searchParams.get("v") ?? undefined;
     const parts = url.pathname.split("/").filter(Boolean);
     if (["embed", "live", "shorts"].includes(parts[0] ?? "")) return parts[1];
   }
@@ -15,14 +17,19 @@ function youtubeVideoId(url: URL): string | undefined {
 
 export function canonicalizeReadingUrl(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== "https:") throw new Error(`HTTPS URL이어야 한다: ${value}`);
+  if (url.protocol !== "https:")
+    throw new Error(`HTTPS URL이어야 한다: ${value}`);
 
   const videoId = youtubeVideoId(url);
-  if (videoId) return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+  if (videoId)
+    return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
 
   url.hash = "";
   for (const key of [...url.searchParams.keys()]) {
-    if (key.toLowerCase().startsWith("utm_") || TRACKING_PARAMETERS.has(key.toLowerCase())) {
+    if (
+      key.toLowerCase().startsWith("utm_") ||
+      TRACKING_PARAMETERS.has(key.toLowerCase())
+    ) {
       url.searchParams.delete(key);
     }
   }

@@ -6,7 +6,10 @@ import { postingCandidatePoolSchema } from "./live-postings/contracts.ts";
 import type { PositionStore } from "./position-store.ts";
 import { createPositionStore } from "./position-store.ts";
 
-type PreparationClient = Pick<PositionStore, "saveCollection" | "createPositionAnalysisRun">;
+type PreparationClient = Pick<
+  PositionStore,
+  "saveCollection" | "createPositionAnalysisRun"
+>;
 type ClientFactory = () => PreparationClient;
 
 export async function preparePositionAnalysis(

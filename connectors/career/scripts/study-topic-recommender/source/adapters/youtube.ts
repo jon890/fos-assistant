@@ -1,4 +1,8 @@
-import { failureWord, type CollectedReading, type ReadingSourceAdapter } from "./types.js";
+import {
+  failureWord,
+  type CollectedReading,
+  type ReadingSourceAdapter,
+} from "./types.js";
 import { feedSourceAdapter } from "./feed.js";
 
 type JsonObject = Record<string, unknown>;
@@ -12,7 +16,9 @@ function textValue(value: unknown): string {
   if (typeof value.simpleText === "string") return value.simpleText.trim();
   if (!Array.isArray(value.runs)) return "";
   return value.runs
-    .map((run) => isObject(run) && typeof run.text === "string" ? run.text : "")
+    .map((run) =>
+      isObject(run) && typeof run.text === "string" ? run.text : "",
+    )
     .join("")
     .trim();
 }
@@ -51,7 +57,11 @@ function extractJsonObject(html: string, marker: string): unknown {
 }
 
 function initialData(html: string): unknown {
-  for (const marker of ["var ytInitialData = ", "window[\"ytInitialData\"] = ", "ytInitialData = "]) {
+  for (const marker of [
+    "var ytInitialData = ",
+    'window["ytInitialData"] = ',
+    "ytInitialData = ",
+  ]) {
     const value = extractJsonObject(html, marker);
     if (value !== undefined) return value;
   }
@@ -62,11 +72,14 @@ function rendererToVideo(renderer: unknown): CollectedReading | null {
   if (!isObject(renderer) || typeof renderer.videoId !== "string") return null;
   const title = textValue(renderer.title);
   if (!title) return null;
-  const excerpt = textValue(renderer.descriptionSnippet)
-    || (Array.isArray(renderer.detailedMetadataSnippets)
-      ? renderer.detailedMetadataSnippets.map((item) => {
-        return isObject(item) ? textValue(item.snippetText) : "";
-      }).find(Boolean) ?? ""
+  const excerpt =
+    textValue(renderer.descriptionSnippet) ||
+    (Array.isArray(renderer.detailedMetadataSnippets)
+      ? (renderer.detailedMetadataSnippets
+          .map((item) => {
+            return isObject(item) ? textValue(item.snippetText) : "";
+          })
+          .find(Boolean) ?? "")
       : "");
   return {
     title,
@@ -78,28 +91,35 @@ function rendererToVideo(renderer: unknown): CollectedReading | null {
 }
 
 function lockupToVideo(renderer: unknown): CollectedReading | null {
-  if (!isObject(renderer) || typeof renderer.contentId !== "string") return null;
+  if (!isObject(renderer) || typeof renderer.contentId !== "string")
+    return null;
   const metadata = isObject(renderer.metadata) ? renderer.metadata : undefined;
-  const lockupMetadata = metadata && isObject(metadata.lockupMetadataViewModel)
-    ? metadata.lockupMetadataViewModel
-    : undefined;
-  const titleValue = lockupMetadata && isObject(lockupMetadata.title)
-    ? lockupMetadata.title.content
-    : undefined;
+  const lockupMetadata =
+    metadata && isObject(metadata.lockupMetadataViewModel)
+      ? metadata.lockupMetadataViewModel
+      : undefined;
+  const titleValue =
+    lockupMetadata && isObject(lockupMetadata.title)
+      ? lockupMetadata.title.content
+      : undefined;
   if (typeof titleValue !== "string" || !titleValue.trim()) return null;
 
-  const detail = lockupMetadata && isObject(lockupMetadata.metadata)
-    ? lockupMetadata.metadata.contentMetadataViewModel
-    : undefined;
-  const rows = isObject(detail) && Array.isArray(detail.metadataRows)
-    ? detail.metadataRows
-    : [];
-  const firstRow = isObject(rows[0]) && Array.isArray(rows[0].metadataParts)
-    ? rows[0].metadataParts
-    : [];
-  const publishedPart = isObject(firstRow[1]) && isObject(firstRow[1].text)
-    ? firstRow[1].text.content
-    : undefined;
+  const detail =
+    lockupMetadata && isObject(lockupMetadata.metadata)
+      ? lockupMetadata.metadata.contentMetadataViewModel
+      : undefined;
+  const rows =
+    isObject(detail) && Array.isArray(detail.metadataRows)
+      ? detail.metadataRows
+      : [];
+  const firstRow =
+    isObject(rows[0]) && Array.isArray(rows[0].metadataParts)
+      ? rows[0].metadataParts
+      : [];
+  const publishedPart =
+    isObject(firstRow[1]) && isObject(firstRow[1].text)
+      ? firstRow[1].text.content
+      : undefined;
 
   return {
     title: titleValue.trim(),
@@ -109,7 +129,10 @@ function lockupToVideo(renderer: unknown): CollectedReading | null {
   };
 }
 
-export function extractYouTubeVideos(html: string, limit: number): CollectedReading[] {
+export function extractYouTubeVideos(
+  html: string,
+  limit: number,
+): CollectedReading[] {
   const root = initialData(html);
   if (root === undefined) return [];
 
@@ -139,7 +162,8 @@ export function extractYouTubeVideos(html: string, limit: number): CollectedRead
 function channelVideosUrl(value: string): string | null {
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || !url.hostname.endsWith("youtube.com")) return null;
+    if (url.protocol !== "https:" || !url.hostname.endsWith("youtube.com"))
+      return null;
     url.pathname = `${url.pathname.replace(/\/$/, "")}/videos`;
     url.search = "";
     url.hash = "";
@@ -173,7 +197,10 @@ export const youtubeSourceAdapter: ReadingSourceAdapter = {
         context.onFailure?.(failureWord("youtube_page", response.status));
         return [];
       }
-      return extractYouTubeVideos(await response.text(), context.maxCandidatesPerSource);
+      return extractYouTubeVideos(
+        await response.text(),
+        context.maxCandidatesPerSource,
+      );
     } catch (error) {
       context.onFailure?.(failureWord("youtube_page", error));
       return [];

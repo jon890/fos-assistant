@@ -177,7 +177,10 @@ test("코드 블록은 줄이 끝난 뒤에 줄 단위로 보인다", () => {
   assert.equal(h.text(), "설명 입니다\n```js\nconst a = 1;\n");
   h.reveal.receive(" = 2;\n```\n끝 ");
   h.advance(300);
-  assert.equal(h.text(), "설명 입니다\n```js\nconst a = 1;\nconst bb = 2;\n```\n끝 ");
+  assert.equal(
+    h.text(),
+    "설명 입니다\n```js\nconst a = 1;\nconst bb = 2;\n```\n끝 ",
+  );
 });
 
 test("reset 은 받은 글과 보인 글을 모두 비운다", () => {

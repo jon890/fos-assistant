@@ -83,7 +83,9 @@ test("날짜 묶음은 응답 순서대로 최근 날짜부터다", () => {
 test("비서가 한 일만 다섯 줄을 넘으면 접고 다른 종류는 접지 않는다", () => {
   const rows = [
     item("task", "TASK", "2026-12-04"),
-    ...Array.from({ length: 7 }, (_, i) => item(`log${i}`, "AGENT", "2026-12-04")),
+    ...Array.from({ length: 7 }, (_, i) =>
+      item(`log${i}`, "AGENT", "2026-12-04"),
+    ),
     item("follow", "FOLLOW_UP", "2026-12-04"),
   ];
   const folded = foldAgentRows(rows, false);
@@ -109,78 +111,157 @@ test("종류와 상태 글은 스펙의 이름이다", () => {
 
 test("맡긴 일 제목은 대화 카드 머리 글이고 지운 에이전트도 이름이 있다", () => {
   const agent = { code: "shop", name: "쇼핑 담당", icon: null, color: null };
-  assert.equal(itemTitle(item("t", "TASK", "2026-12-04", { title: null, agent })), "쇼핑 담당에게 맡긴 일");
-  assert.match(itemTitle(item("t", "TASK", "2026-12-04", { title: null })), /에게 맡긴 일$/);
+  assert.equal(
+    itemTitle(item("t", "TASK", "2026-12-04", { title: null, agent })),
+    "쇼핑 담당에게 맡긴 일",
+  );
+  assert.match(
+    itemTitle(item("t", "TASK", "2026-12-04", { title: null })),
+    /에게 맡긴 일$/,
+  );
 });
 
 test("맡긴 일을 펼친 결과는 끝남이면 첫 문장, 실패면 까닭, 그만둠이면 그만뒀어요다", () => {
   const base = item("t", "TASK", "2026-12-04");
-  const done = { ...base, detail: { ...base.detail, result: "장보기를 마쳤어요." } };
+  const done = {
+    ...base,
+    detail: { ...base.detail, result: "장보기를 마쳤어요." },
+  };
   assert.deepEqual(resultLines(done, when), ["장보기를 마쳤어요."]);
   const failed = { ...base, state: "FAILED" as FinishedState };
   assert.deepEqual(resultLines(failed, when), ["끝내지 못했어요"]);
-  const busy = { ...failed, detail: { ...base.detail, errorCode: "HERMES_BUSY" } };
+  const busy = {
+    ...failed,
+    detail: { ...base.detail, errorCode: "HERMES_BUSY" },
+  };
   assert.deepEqual(resultLines(busy, when), ["요청이 많아 거절됨"]);
-  assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when), ["그만뒀어요"]);
+  assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when), [
+    "그만뒀어요",
+  ]);
 });
 
 test("할 일을 펼친 결과는 기한과 끝냈어요나 그만뒀어요다", () => {
   const base = item("f", "FOLLOW_UP", "2026-12-04");
-  const due = { ...base, detail: { ...base.detail, dueAt: "2026-12-05T00:00:00Z" } };
-  assert.deepEqual(resultLines(due, when), ["기한 [2026-12-05T00:00:00Z]", "끝냈어요"]);
-  assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when), ["그만뒀어요"]);
+  const due = {
+    ...base,
+    detail: { ...base.detail, dueAt: "2026-12-05T00:00:00Z" },
+  };
+  assert.deepEqual(resultLines(due, when), [
+    "기한 [2026-12-05T00:00:00Z]",
+    "끝냈어요",
+  ]);
+  assert.deepEqual(resultLines({ ...base, state: "DROPPED" }, when), [
+    "그만뒀어요",
+  ]);
 });
 
 test("승인한 일을 펼친 결과는 제목과 대상, 결과이고 확인한 결과 모름은 안내 없이 결과 모름 글, 실행하지 못한 실패는 까닭 글이다", () => {
   const base = item("a", "APPROVAL", "2026-12-04", { title: "메일 보내기" });
   const target = { ...base, detail: { ...base.detail, target: "Gmail" } };
   assert.deepEqual(resultLines(target, when), ["메일 보내기, Gmail", "했어요"]);
-  assert.deepEqual(resultLines({ ...target, state: "FAILED" }, when), ["메일 보내기, Gmail", "실패했어요"]);
-  assert.deepEqual(resultLines({ ...target, state: "DROPPED" }, when), ["메일 보내기, Gmail", "그만뒀어요"]);
+  assert.deepEqual(resultLines({ ...target, state: "FAILED" }, when), [
+    "메일 보내기, Gmail",
+    "실패했어요",
+  ]);
+  assert.deepEqual(resultLines({ ...target, state: "DROPPED" }, when), [
+    "메일 보내기, Gmail",
+    "그만뒀어요",
+  ]);
   const unknown = {
     ...target,
     state: "UNKNOWN" as FinishedState,
     detail: { ...target.detail, acknowledgeNotice: "CONTENT_DRAFT" as const },
   };
-  assert.deepEqual(resultLines(unknown, when), ["메일 보내기, Gmail", "결과를 모르겠어요"]);
+  assert.deepEqual(resultLines(unknown, when), [
+    "메일 보내기, Gmail",
+    "결과를 모르겠어요",
+  ]);
   const refused = (errorCode: string) => ({
     ...target,
     state: "FAILED" as FinishedState,
     detail: { ...target.detail, errorCode },
   });
-  assert.deepEqual(resultLines(refused("policy_denied"), when), ["메일 보내기, Gmail", "정책상 실행할 수 없어요"]);
-  assert.deepEqual(resultLines(refused("connection_changed"), when), ["메일 보내기, Gmail", "연결이 바뀌어 실행하지 않았어요"]);
-  assert.deepEqual(resultLines(refused("not_executable"), when), ["메일 보내기, Gmail", "실행하지 못했어요"]);
+  assert.deepEqual(resultLines(refused("policy_denied"), when), [
+    "메일 보내기, Gmail",
+    "정책상 실행할 수 없어요",
+  ]);
+  assert.deepEqual(resultLines(refused("connection_changed"), when), [
+    "메일 보내기, Gmail",
+    "연결이 바뀌어 실행하지 않았어요",
+  ]);
+  assert.deepEqual(resultLines(refused("not_executable"), when), [
+    "메일 보내기, Gmail",
+    "실행하지 못했어요",
+  ]);
 });
 
 test("비서가 한 일을 펼친 결과는 대상과 작업 기록의 결과다", () => {
   const base = item("l", "AGENT", "2026-12-04");
   const site = { ...base, detail: { ...base.detail, target: "네이버 블로그" } };
   assert.deepEqual(resultLines(site, when), ["네이버 블로그", "했어요"]);
-  assert.deepEqual(resultLines({ ...site, state: "UNKNOWN" }, when), ["네이버 블로그", "결과를 모르겠어요"]);
+  assert.deepEqual(resultLines({ ...site, state: "UNKNOWN" }, when), [
+    "네이버 블로그",
+    "결과를 모르겠어요",
+  ]);
 });
 
 test("맡긴 일 안의 줄과 승인 묶음의 건 글이다", () => {
   assert.equal(
-    lineText({ kind: "AGENT", title: "Gmail 에서 메일 보내기를 했다", target: "Gmail", state: "DONE", finishedAt: "" }),
+    lineText({
+      kind: "AGENT",
+      title: "Gmail 에서 메일 보내기를 했다",
+      target: "Gmail",
+      state: "DONE",
+      finishedAt: "",
+    }),
     "Gmail 에서 메일 보내기를 했다 · 했어요",
   );
   assert.equal(
-    lineText({ kind: "APPROVAL", title: "메일 보내기", target: "Gmail", state: "FAILED", finishedAt: "" }),
+    lineText({
+      kind: "APPROVAL",
+      title: "메일 보내기",
+      target: "Gmail",
+      state: "FAILED",
+      finishedAt: "",
+    }),
     "메일 보내기, Gmail · 실패했어요",
   );
-  assert.equal(memberText({ actionId: "x", state: "DONE", label: "a@example.com" }, 0), "a@example.com · 했어요");
-  assert.equal(memberText({ actionId: "x", state: "DONE", label: null }, 1), "2번째 · 했어요");
+  assert.equal(
+    memberText({ actionId: "x", state: "DONE", label: "a@example.com" }, 0),
+    "a@example.com · 했어요",
+  );
+  assert.equal(
+    memberText({ actionId: "x", state: "DONE", label: null }, 1),
+    "2번째 · 했어요",
+  );
 });
 
 test("대화에서 보기 주소는 답이면 at, 질문 메시지면 atMessage 이고 카드 열쇠를 붙인다", () => {
   assert.equal(
-    chatHref({ conversationId: "c1", executionId: 12, messageId: null, card: "task:12" }),
+    chatHref({
+      conversationId: "c1",
+      executionId: 12,
+      messageId: null,
+      card: "task:12",
+    }),
     "/chat/c1?at=12&card=task%3A12",
   );
   assert.equal(
-    chatHref({ conversationId: "c1", executionId: null, messageId: 7, card: "task:3" }),
+    chatHref({
+      conversationId: "c1",
+      executionId: null,
+      messageId: 7,
+      card: "task:3",
+    }),
     "/chat/c1?atMessage=7&card=task%3A3",
   );
-  assert.equal(chatHref({ conversationId: "c1", executionId: 5, messageId: null, card: null }), "/chat/c1?at=5");
+  assert.equal(
+    chatHref({
+      conversationId: "c1",
+      executionId: 5,
+      messageId: null,
+      card: null,
+    }),
+    "/chat/c1?at=5",
+  );
 });

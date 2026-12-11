@@ -5,7 +5,11 @@ import { CareerStoreError } from "./errors.ts";
 export function parseRequest<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
-    throw new CareerStoreError(400, "BAD_REQUEST", "요청 본문이 계약과 다릅니다.");
+    throw new CareerStoreError(
+      400,
+      "BAD_REQUEST",
+      "요청 본문이 계약과 다릅니다.",
+    );
   }
   return parsed.data;
 }

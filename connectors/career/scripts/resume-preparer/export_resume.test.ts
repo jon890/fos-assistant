@@ -18,7 +18,15 @@ import {
   resolveChromeBin,
 } from "./export_resume.ts";
 import { checkResumeHtml } from "./check_resume_html.ts";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "../lib/test-timeouts.ts";
@@ -106,18 +114,24 @@ describe("resume exporter", () => {
       { page: 2, pdfPages: 2, textLength: 1840 },
     ]);
 
-    expect(lines[0]).toBe("2쪽이 PDF 2쪽으로 넘쳤습니다. 이 쪽의 내용을 줄이거나 구분을 추가하세요.");
+    expect(lines[0]).toBe(
+      "2쪽이 PDF 2쪽으로 넘쳤습니다. 이 쪽의 내용을 줄이거나 구분을 추가하세요.",
+    );
     expect(lines.at(-1)).toBe("쪽별 본문 글자 수: 1쪽 1120자, 2쪽 1840자");
   });
 
   test("쪽마다 한 쪽에 들어가면 쪽 사이 규칙을 확인하라고 알린다", () => {
-    const lines = describePageOverflow([{ page: 1, pdfPages: 1, textLength: 900 }]);
+    const lines = describePageOverflow([
+      { page: 1, pdfPages: 1, textLength: 900 },
+    ]);
 
     expect(lines[0]).toContain("모두 한 쪽에 들어갑니다");
   });
 
   test("쪽 수를 확인하지 못한 쪽을 따로 알린다", () => {
-    const lines = describePageOverflow([{ page: 3, pdfPages: undefined, textLength: 900 }]);
+    const lines = describePageOverflow([
+      { page: 3, pdfPages: undefined, textLength: 900 },
+    ]);
 
     expect(lines[0]).toContain("쪽 수를 확인하지 못한 쪽: 3쪽");
   });
@@ -127,14 +141,23 @@ describe("resume exporter", () => {
     try {
       const overflowing = resume.replace(
         "- 제품 백엔드를 운영했습니다.",
-        Array.from({ length: 80 }, (_, index) => `- 제품 백엔드를 운영하며 처리한 ${index + 1}번째 과제입니다.`).join("\n"),
+        Array.from(
+          { length: 80 },
+          (_, index) =>
+            `- 제품 백엔드를 운영하며 처리한 ${index + 1}번째 과제입니다.`,
+        ).join("\n"),
       );
       const resumePath = join(directory, "evidence", "resume-draft.md");
       mkdirSync(join(directory, "evidence"), { recursive: true });
       writeFileSync(resumePath, overflowing);
 
       const result = Bun.spawnSync({
-        cmd: [process.execPath, join(import.meta.dir, "export_resume.ts"), "--application-dir", directory],
+        cmd: [
+          process.execPath,
+          join(import.meta.dir, "export_resume.ts"),
+          "--application-dir",
+          directory,
+        ],
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -151,7 +174,9 @@ describe("resume exporter", () => {
 
   test("Chrome 후보 가운데 있는 파일이 없으면 빈 문자열을 돌려준다", () => {
     expect(resolveChromeBin(["/없는/경로/chrome"])).toBe("");
-    expect(resolveChromeBin(["/없는/경로/chrome", process.execPath])).toBe(process.execPath);
+    expect(resolveChromeBin(["/없는/경로/chrome", process.execPath])).toBe(
+      process.execPath,
+    );
   });
 
   test("CLI는 --html-only 면 PDF 없이 HTML 만 만들고 0 으로 끝난다", () => {
@@ -162,11 +187,20 @@ describe("resume exporter", () => {
       // 앞 실행이 남긴 PDF 다. 지금 HTML 과 다른 내용이라 남으면 안 된다.
       writeFileSync(join(directory, "resume.pdf"), "이전 PDF");
       const result = Bun.spawnSync({
-        cmd: [process.execPath, join(import.meta.dir, "export_resume.ts"), "--application-dir", directory, "--html-only"],
+        cmd: [
+          process.execPath,
+          join(import.meta.dir, "export_resume.ts"),
+          "--application-dir",
+          directory,
+          "--html-only",
+        ],
         stdout: "pipe",
         stderr: "pipe",
       });
-      expect({ exitCode: result.exitCode, stderr: result.stderr.toString() }).toEqual({ exitCode: 0, stderr: "" });
+      expect({
+        exitCode: result.exitCode,
+        stderr: result.stderr.toString(),
+      }).toEqual({ exitCode: 0, stderr: "" });
       expect(result.stdout.toString()).toContain("PDF 도구 없음");
       expect(result.stdout.toString()).toContain("이전 PDF 삭제");
       expect(existsSync(join(directory, "review", "resume.html"))).toBe(true);
@@ -176,12 +210,16 @@ describe("resume exporter", () => {
     }
   }, 60000);
 
-  test("기본값은 경력 섹션부터 두 번째 페이지에 배치한다", () => {
-    const [firstPage, secondPage] = renderMarkdownPages(resume);
-    expect(firstPage).not.toContain('id="career"');
-    expect(secondPage).toContain('id="career"');
-    expect(secondPage).toContain('class="period"');
-  }, SUBPROCESS_TEST_TIMEOUT_MS);
+  test(
+    "기본값은 경력 섹션부터 두 번째 페이지에 배치한다",
+    () => {
+      const [firstPage, secondPage] = renderMarkdownPages(resume);
+      expect(firstPage).not.toContain('id="career"');
+      expect(secondPage).toContain('id="career"');
+      expect(secondPage).toContain('class="period"');
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 
   test("공고별 디자인이 없으면 스킬 CSS를 기본값으로 사용한다", () => {
     const directory = mkdtempSync(join(tmpdir(), "resume-design-default-"));
@@ -216,39 +254,45 @@ describe("resume exporter", () => {
     );
   });
 
-  test("CLI는 css 코드 블록이 없는 Markdown 디자인을 오류로 종료한다", () => {
-    const directory = mkdtempSync(join(tmpdir(), "resume-design-cli-"));
-    try {
-      const resumePath = join(directory, "evidence", "resume-draft.md");
-      const designPath = join(directory, "design.md");
-      const htmlPath = join(directory, "review", "resume.html");
-      mkdirSync(join(directory, "evidence"), { recursive: true });
-      writeFileSync(resumePath, resume);
-      writeFileSync(designPath, "# 디자인\n\n본문 설명");
+  test(
+    "CLI는 css 코드 블록이 없는 Markdown 디자인을 오류로 종료한다",
+    () => {
+      const directory = mkdtempSync(join(tmpdir(), "resume-design-cli-"));
+      try {
+        const resumePath = join(directory, "evidence", "resume-draft.md");
+        const designPath = join(directory, "design.md");
+        const htmlPath = join(directory, "review", "resume.html");
+        mkdirSync(join(directory, "evidence"), { recursive: true });
+        writeFileSync(resumePath, resume);
+        writeFileSync(designPath, "# 디자인\n\n본문 설명");
 
-      const result = Bun.spawnSync({
-        cmd: [
-          process.execPath,
-          join(import.meta.dir, "export_resume.ts"),
-          "--application-dir",
-          directory,
-          "--design",
-          designPath,
-          "--html",
-          htmlPath,
-          "--chrome-bin",
-          "/not-used",
-        ],
-        stdout: "pipe",
-        stderr: "pipe",
-      });
+        const result = Bun.spawnSync({
+          cmd: [
+            process.execPath,
+            join(import.meta.dir, "export_resume.ts"),
+            "--application-dir",
+            directory,
+            "--design",
+            designPath,
+            "--html",
+            htmlPath,
+            "--chrome-bin",
+            "/not-used",
+          ],
+          stdout: "pipe",
+          stderr: "pipe",
+        });
 
-      expect(result.exitCode).toBe(2);
-      expect(result.stderr.toString()).toContain("Markdown 디자인 파일에는 css 코드 블록이 필요합니다.");
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  }, SUBPROCESS_TEST_TIMEOUT_MS);
+        expect(result.exitCode).toBe(2);
+        expect(result.stderr.toString()).toContain(
+          "Markdown 디자인 파일에는 css 코드 블록이 필요합니다.",
+        );
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 
   test("명시적 구분은 경력 항목 사이에서 페이지를 나누고 연속 표지를 만든다", () => {
     const markedResume = resume.replace(
@@ -277,13 +321,19 @@ describe("resume exporter", () => {
     expect(html).toContain('data-page="01 / 03"');
     expect(html).toContain('data-page="02 / 03"');
     expect(html).toContain('data-page="03 / 03"');
-    expect(html).not.toContain('data-continuation-label="주요 프로젝트 · 계속"');
+    expect(html).not.toContain(
+      'data-continuation-label="주요 프로젝트 · 계속"',
+    );
     expect(html).not.toContain('data-continuation-label="경력 · 계속"');
   });
 
   test("내용 없는 페이지를 만드는 구분 표시는 거부한다", () => {
-    expect(() => renderMarkdownPages(`${PAGE_BREAK_MARKER}\n${resume}`)).toThrow();
-    expect(() => renderMarkdownPages(`${resume}\n${PAGE_BREAK_MARKER}`)).toThrow();
+    expect(() =>
+      renderMarkdownPages(`${PAGE_BREAK_MARKER}\n${resume}`),
+    ).toThrow();
+    expect(() =>
+      renderMarkdownPages(`${resume}\n${PAGE_BREAK_MARKER}`),
+    ).toThrow();
   });
 
   test("4단계 제목을 회사 아래 프로젝트 제목으로 렌더링한다", () => {
@@ -312,17 +362,21 @@ describe("resume exporter", () => {
 - 다음 상위 항목
 `;
     const [page] = renderMarkdownPages(markdown);
-    expect(page).toContain("<li>상위 항목</li>\n<ul>\n<li>하위 항목</li>\n</ul>");
+    expect(page).toContain(
+      "<li>상위 항목</li>\n<ul>\n<li>하위 항목</li>\n</ul>",
+    );
     expect(page.match(/<ul>/g)).toHaveLength(2);
     expect(page.match(/<\/ul>/g)).toHaveLength(2);
   });
 
   test("문서 제목을 첫 번째 제목에서 가져온다", () => {
-    expect(documentTitle("# 김테스트 경력기술서\n\n본문")).toBe("김테스트 경력기술서");
-    expect(documentTitle("본문만 있는 문서")).toBe("이력서");
-    expect(renderHtml("# 김테스트 경력기술서\n\n## 프로필\n\n내용\n", designCss)).toContain(
-      "<title>김테스트 경력기술서</title>",
+    expect(documentTitle("# 김테스트 경력기술서\n\n본문")).toBe(
+      "김테스트 경력기술서",
     );
+    expect(documentTitle("본문만 있는 문서")).toBe("이력서");
+    expect(
+      renderHtml("# 김테스트 경력기술서\n\n## 프로필\n\n내용\n", designCss),
+    ).toContain("<title>김테스트 경력기술서</title>");
   });
 });
 
@@ -341,17 +395,23 @@ function temporaryDirectory(prefix: string): string {
 }
 
 afterEach(() => {
-  for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
+  for (const directory of temporaryDirectories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
 });
 
 describe("로고 디렉터리", () => {
   test("주어진 디렉터리의 index.json 으로 h3 제목에 로고를 붙인다", () => {
     const logoDir = temporaryDirectory("resume-logos-");
     writeFileSync(join(logoDir, "example.png"), ONE_PIXEL_PNG);
-    writeFileSync(join(logoDir, "index.json"), JSON.stringify({ map: { 예시회사: "example.png" } }));
+    writeFileSync(
+      join(logoDir, "index.json"),
+      JSON.stringify({ map: { 예시회사: "example.png" } }),
+    );
 
     const html = inlineOrganizationLogos("<h3>예시회사 백엔드</h3>", logoDir);
-    expect(html).toContain(`data:image/png;base64,${ONE_PIXEL_PNG.toString("base64")}`);
+    expect(html).toContain(
+      `data:image/png;base64,${ONE_PIXEL_PNG.toString("base64")}`,
+    );
     expect(html).toContain("예시회사 백엔드</h3>");
   });
 
@@ -365,10 +425,17 @@ describe("로고 디렉터리", () => {
   test("renderHtml 은 로고 디렉터리를 줄 때만 로고를 붙인다", () => {
     const logoDir = temporaryDirectory("resume-logos-render-");
     writeFileSync(join(logoDir, "example.png"), ONE_PIXEL_PNG);
-    writeFileSync(join(logoDir, "index.json"), JSON.stringify({ map: { "회사 A": "example.png" } }));
+    writeFileSync(
+      join(logoDir, "index.json"),
+      JSON.stringify({ map: { "회사 A": "example.png" } }),
+    );
 
-    expect(renderHtml(resume, designCss, "", "", logoDir)).toContain("data:image/png;base64,");
-    expect(renderHtml(resume, designCss)).not.toContain("data:image/png;base64,");
+    expect(renderHtml(resume, designCss, "", "", logoDir)).toContain(
+      "data:image/png;base64,",
+    );
+    expect(renderHtml(resume, designCss)).not.toContain(
+      "data:image/png;base64,",
+    );
   });
 });
 
@@ -389,7 +456,10 @@ async function runProcess(command: string[], cwd: string) {
 
 describe("템플릿 번들", () => {
   test("export_resume.ts 는 파일 위치에 기대어 템플릿을 읽지 않는다", () => {
-    const source = readFileSync(join(import.meta.dir, "export_resume.ts"), "utf8");
+    const source = readFileSync(
+      join(import.meta.dir, "export_resume.ts"),
+      "utf8",
+    );
     expect(source).not.toContain("import.meta.dir");
     expect(source).not.toMatch(/readFileSync\(\s*join\(/);
     expect(source).not.toContain("TEMPLATE_DIR");
@@ -397,37 +467,63 @@ describe("템플릿 번들", () => {
 
   test("텍스트 import 한 템플릿은 템플릿 파일과 같다", () => {
     const templates = join(import.meta.dir, "templates");
-    expect(DEFAULT_DESIGN_CSS).toBe(readFileSync(join(templates, "resume.css"), "utf8"));
-    expect(DOCUMENT_TEMPLATE).toBe(readFileSync(join(templates, "resume.html"), "utf8"));
-    expect(PAGE_TEMPLATE).toBe(readFileSync(join(templates, "resume-page.html"), "utf8"));
+    expect(DEFAULT_DESIGN_CSS).toBe(
+      readFileSync(join(templates, "resume.css"), "utf8"),
+    );
+    expect(DOCUMENT_TEMPLATE).toBe(
+      readFileSync(join(templates, "resume.html"), "utf8"),
+    );
+    expect(PAGE_TEMPLATE).toBe(
+      readFileSync(join(templates, "resume-page.html"), "utf8"),
+    );
   });
 
-  test("번들한 뒤 다른 위치에서 실행해도 같은 템플릿과 CSS 를 쓴다", async () => {
-    const templates = join(import.meta.dir, "templates");
-    const expected = {
-      document: readFileSync(join(templates, "resume.html"), "utf8").length,
-      page: readFileSync(join(templates, "resume-page.html"), "utf8").length,
-      css: readFileSync(join(templates, "resume.css"), "utf8").length,
-    };
-    const buildDirectory = temporaryDirectory("resume-bundle-");
-    const entry = join(buildDirectory, "entry.ts");
-    const bundle = join(buildDirectory, "bundle.js");
-    writeFileSync(
-      entry,
-      [
-        `import { DEFAULT_DESIGN_CSS, DOCUMENT_TEMPLATE, PAGE_TEMPLATE } from ${JSON.stringify(join(import.meta.dir, "export_resume.ts"))};`,
-        "console.log(JSON.stringify({ document: DOCUMENT_TEMPLATE.length, page: PAGE_TEMPLATE.length, css: DEFAULT_DESIGN_CSS.length }));",
-      ].join("\n"),
-    );
-    // 같은 프로세스의 Bun.build 는 다른 테스트와 모듈 해석을 공유하므로 별도 프로세스에서 빌드한다.
-    const built = await runProcess(
-      [process.execPath, "build", entry, "--target", "bun", "--outfile", bundle],
-      buildDirectory,
-    );
-    expect({ exitCode: built.exitCode, stderr: built.stderr }).toMatchObject({ exitCode: 0 });
+  test(
+    "번들한 뒤 다른 위치에서 실행해도 같은 템플릿과 CSS 를 쓴다",
+    async () => {
+      const templates = join(import.meta.dir, "templates");
+      const expected = {
+        document: readFileSync(join(templates, "resume.html"), "utf8").length,
+        page: readFileSync(join(templates, "resume-page.html"), "utf8").length,
+        css: readFileSync(join(templates, "resume.css"), "utf8").length,
+      };
+      const buildDirectory = temporaryDirectory("resume-bundle-");
+      const entry = join(buildDirectory, "entry.ts");
+      const bundle = join(buildDirectory, "bundle.js");
+      writeFileSync(
+        entry,
+        [
+          `import { DEFAULT_DESIGN_CSS, DOCUMENT_TEMPLATE, PAGE_TEMPLATE } from ${JSON.stringify(join(import.meta.dir, "export_resume.ts"))};`,
+          "console.log(JSON.stringify({ document: DOCUMENT_TEMPLATE.length, page: PAGE_TEMPLATE.length, css: DEFAULT_DESIGN_CSS.length }));",
+        ].join("\n"),
+      );
+      // 같은 프로세스의 Bun.build 는 다른 테스트와 모듈 해석을 공유하므로 별도 프로세스에서 빌드한다.
+      const built = await runProcess(
+        [
+          process.execPath,
+          "build",
+          entry,
+          "--target",
+          "bun",
+          "--outfile",
+          bundle,
+        ],
+        buildDirectory,
+      );
+      expect({ exitCode: built.exitCode, stderr: built.stderr }).toMatchObject({
+        exitCode: 0,
+      });
 
-    const result = await runProcess([process.execPath, "--no-env-file", bundle], temporaryDirectory("resume-run-"));
-    expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
-    expect(JSON.parse(result.stdout)).toEqual(expected);
-  }, SUBPROCESS_TEST_TIMEOUT_MS);
+      const result = await runProcess(
+        [process.execPath, "--no-env-file", bundle],
+        temporaryDirectory("resume-run-"),
+      );
+      expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({
+        exitCode: 0,
+        stderr: "",
+      });
+      expect(JSON.parse(result.stdout)).toEqual(expected);
+    },
+    SUBPROCESS_TEST_TIMEOUT_MS,
+  );
 });

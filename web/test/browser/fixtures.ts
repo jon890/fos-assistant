@@ -297,7 +297,11 @@ export async function connectDemoConnector(
   if (!options.keepAutoSpecialist) {
     for (const made of [first.autoSpecialist, view.autoSpecialist]) {
       if (made?.status !== "ATTACHED" || !made.agentCode) continue;
-      const deleted = await callAs(email, "DELETE", `/api/v1/agents/${made.agentCode}`);
+      const deleted = await callAs(
+        email,
+        "DELETE",
+        `/api/v1/agents/${made.agentCode}`,
+      );
       if (!deleted.ok)
         throw new Error(
           `저절로 만든 전문 에이전트를 지우지 못했다: ${made.agentCode} ${deleted.status}`,
@@ -621,7 +625,10 @@ function controlPlaneCommand(): [string, string[]] {
     .filter((entry) => entry !== "")
     .map((entry) => join(root, entry))
     .join(delimiter);
-  return ["java", ["-cp", classpath, "com.bifos.assistant.AssistantApplication"]];
+  return [
+    "java",
+    ["-cp", classpath, "com.bifos.assistant.AssistantApplication"],
+  ];
 }
 
 function startControlPlane(
@@ -861,7 +868,12 @@ export const test = base.extend<{
     if (!realOnboarding)
       await context.route(/\/api\/me\/onboarding(\/|$)/, (route) =>
         route.fulfill({
-          json: { active: false, remaining: [], autoOpen: false, banner: false },
+          json: {
+            active: false,
+            remaining: [],
+            autoOpen: false,
+            banner: false,
+          },
         }),
       );
     waitForStreamedContentAfterLoad(page, waitForShellReady);

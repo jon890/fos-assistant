@@ -10,14 +10,27 @@ import * as api from "../../packages/admin/src/lib/shared-instructions-api.ts";
  * 공통 지침 서버 라우트 다섯을 실제로 실행한다. Control Plane 호출과 같은 출처 확인만 바꾸고, 받은 경로와 요청을 `calls` 에 남긴다.
  * 브라우저 검사는 이 라우트를 가로채므로 경로와 본문 전달은 여기서 본다.
  */
-const webRequire = createRequire(new URL("../../package.json", import.meta.url));
+const webRequire = createRequire(
+  new URL("../../package.json", import.meta.url),
+);
 
-type Answer = { ok: true; status: number; data: unknown } | { ok: false; status: number; code: string; message: string };
+type Answer =
+  | { ok: true; status: number; data: unknown }
+  | { ok: false; status: number; code: string; message: string };
 
-async function load(file: string, dependencies: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const source = await readFile(new URL(`../../src/${file}`, import.meta.url), "utf8");
+async function load(
+  file: string,
+  dependencies: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const source = await readFile(
+    new URL(`../../src/${file}`, import.meta.url),
+    "utf8",
+  );
   const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
   }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
@@ -31,18 +44,25 @@ async function load(file: string, dependencies: Record<string, unknown>): Promis
 
 async function routes(answer: Answer, calls: unknown[]) {
   const apiResponse = await load("lib/api-response.ts", {});
-  const helper = await load("app/api/admin/shared-instructions/route-helper.ts", {
-    "@/lib/api-response": apiResponse,
-    "@/lib/json-body": await load("lib/json-body.ts", {}),
-    "@/lib/same-origin": { rejectCrossOrigin: () => null },
-    "@fos/admin/lib/shared-instructions-api.ts": api,
-    "@/lib/control-plane": {
-      callContract: async (method: string, path: string, options?: unknown) => {
-        calls.push({ method, path, options });
-        return answer;
+  const helper = await load(
+    "app/api/admin/shared-instructions/route-helper.ts",
+    {
+      "@/lib/api-response": apiResponse,
+      "@/lib/json-body": await load("lib/json-body.ts", {}),
+      "@/lib/same-origin": { rejectCrossOrigin: () => null },
+      "@fos/admin/lib/shared-instructions-api.ts": api,
+      "@/lib/control-plane": {
+        callContract: async (
+          method: string,
+          path: string,
+          options?: unknown,
+        ) => {
+          calls.push({ method, path, options });
+          return answer;
+        },
       },
     },
-  });
+  );
   const dependencies = {
     "@/lib/api-response": apiResponse,
     "@fos/admin/lib/shared-instructions-api.ts": api,
@@ -52,10 +72,20 @@ async function routes(answer: Answer, calls: unknown[]) {
   const base = "app/api/admin/shared-instructions";
   return {
     list: (await load(`${base}/route.ts`, dependencies)) as { GET: Handler },
-    preview: (await load(`${base}/preview/route.ts`, dependencies)) as { GET: Handler },
-    section: (await load(`${base}/[key]/route.ts`, dependencies)) as { GET: Handler; PUT: Handler },
-    restore: (await load(`${base}/[key]/restore/route.ts`, dependencies)) as { POST: Handler },
-    defaultChange: (await load(`${base}/[key]/default-change/route.ts`, dependencies)) as { POST: Handler },
+    preview: (await load(`${base}/preview/route.ts`, dependencies)) as {
+      GET: Handler;
+    },
+    section: (await load(`${base}/[key]/route.ts`, dependencies)) as {
+      GET: Handler;
+      PUT: Handler;
+    },
+    restore: (await load(`${base}/[key]/restore/route.ts`, dependencies)) as {
+      POST: Handler;
+    },
+    defaultChange: (await load(
+      `${base}/[key]/default-change/route.ts`,
+      dependencies,
+    )) as { POST: Handler },
   };
 }
 
@@ -84,19 +114,60 @@ test("라우트 다섯은 설계의 Control Plane 경로와 메서드, 본문으
 
   await route.list.GET(new Request("http://localhost/"));
   await route.preview.GET(new Request("http://localhost/?scope=PROACTIVE"));
-  await route.section.GET(new Request("http://localhost/"), params("SERVICE_CONCEPTS"));
-  await route.section.PUT(json("PUT", { body: "글", revision: 2 }), params("SERVICE_CONCEPTS"));
-  await route.restore.POST(json("POST", { toRevision: 1, revision: 2 }), params("SERVICE_CONCEPTS"));
-  const last = await route.defaultChange.POST(json("POST", { action: "KEEP", revision: 2 }), params("SERVICE_CONCEPTS"));
+  await route.section.GET(
+    new Request("http://localhost/"),
+    params("SERVICE_CONCEPTS"),
+  );
+  await route.section.PUT(
+    json("PUT", { body: "글", revision: 2 }),
+    params("SERVICE_CONCEPTS"),
+  );
+  await route.restore.POST(
+    json("POST", { toRevision: 1, revision: 2 }),
+    params("SERVICE_CONCEPTS"),
+  );
+  const last = await route.defaultChange.POST(
+    json("POST", { action: "KEEP", revision: 2 }),
+    params("SERVICE_CONCEPTS"),
+  );
 
   assert.equal(last.status, 200);
   assert.deepEqual(plain(calls), [
     { method: "get", path: "/api/v1/admin/shared-instructions" },
-    { method: "get", path: "/api/v1/admin/shared-instructions/preview", options: { query: { scope: "PROACTIVE" } } },
-    { method: "get", path: "/api/v1/admin/shared-instructions/{key}", options: { params: { key: "SERVICE_CONCEPTS" } } },
-    { method: "put", path: "/api/v1/admin/shared-instructions/{key}", options: { params: { key: "SERVICE_CONCEPTS" }, body: { body: "글", revision: 2 } } },
-    { method: "post", path: "/api/v1/admin/shared-instructions/{key}/restore", options: { params: { key: "SERVICE_CONCEPTS" }, body: { toRevision: 1, revision: 2 } } },
-    { method: "post", path: "/api/v1/admin/shared-instructions/{key}/default-change", options: { params: { key: "SERVICE_CONCEPTS" }, body: { action: "KEEP", revision: 2 } } },
+    {
+      method: "get",
+      path: "/api/v1/admin/shared-instructions/preview",
+      options: { query: { scope: "PROACTIVE" } },
+    },
+    {
+      method: "get",
+      path: "/api/v1/admin/shared-instructions/{key}",
+      options: { params: { key: "SERVICE_CONCEPTS" } },
+    },
+    {
+      method: "put",
+      path: "/api/v1/admin/shared-instructions/{key}",
+      options: {
+        params: { key: "SERVICE_CONCEPTS" },
+        body: { body: "글", revision: 2 },
+      },
+    },
+    {
+      method: "post",
+      path: "/api/v1/admin/shared-instructions/{key}/restore",
+      options: {
+        params: { key: "SERVICE_CONCEPTS" },
+        body: { toRevision: 1, revision: 2 },
+      },
+    },
+    {
+      method: "post",
+      path: "/api/v1/admin/shared-instructions/{key}/default-change",
+      options: {
+        params: { key: "SERVICE_CONCEPTS" },
+        body: { action: "KEEP", revision: 2 },
+      },
+    },
   ]);
 });
 
@@ -105,11 +176,32 @@ test("틀린 열쇠와 실행 종류는 Control Plane 을 부르지 않고 400 �
   const route = await routes(OK, calls);
 
   for (const key of ["../x", "service_concepts"]) {
-    assert.equal((await route.section.GET(new Request("http://localhost/"), params(key))).status, 400, key);
-    assert.equal((await route.restore.POST(json("POST", { toRevision: null, revision: 0 }), params(key))).status, 400, key);
+    assert.equal(
+      (await route.section.GET(new Request("http://localhost/"), params(key)))
+        .status,
+      400,
+      key,
+    );
+    assert.equal(
+      (
+        await route.restore.POST(
+          json("POST", { toRevision: null, revision: 0 }),
+          params(key),
+        )
+      ).status,
+      400,
+      key,
+    );
   }
-  assert.equal((await route.preview.GET(new Request("http://localhost/?scope=NOPE"))).status, 400);
-  assert.equal((await route.preview.GET(new Request("http://localhost/"))).status, 400);
+  assert.equal(
+    (await route.preview.GET(new Request("http://localhost/?scope=NOPE")))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await route.preview.GET(new Request("http://localhost/"))).status,
+    400,
+  );
   assert.deepEqual(calls, []);
 });
 
@@ -118,10 +210,16 @@ test("충돌과 읽지 못한 줄은 상태와 코드를 그대로 넘긴다", a
     [409, "SHARED_INSTRUCTION_CONFLICT"],
     [500, "SHARED_INSTRUCTION_UNREADABLE"],
   ] as const) {
-    const route = await routes({ ok: false, status, code, message: "원문" }, []);
+    const route = await routes(
+      { ok: false, status, code, message: "원문" },
+      [],
+    );
     const response =
       status === 409
-        ? await route.section.PUT(json("PUT", { body: "글", revision: 0 }), params("SERVICE_CONCEPTS"))
+        ? await route.section.PUT(
+            json("PUT", { body: "글", revision: 0 }),
+            params("SERVICE_CONCEPTS"),
+          )
         : await route.list.GET(new Request("http://localhost/"));
     assert.equal(response.status, status);
     assert.equal(((await response.json()) as { code: string }).code, code);

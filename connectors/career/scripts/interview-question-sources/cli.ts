@@ -5,7 +5,10 @@ import { dirname, resolve } from "node:path";
 import { firstOptionValue } from "../lib/cli.ts";
 import { interviewQuestionSources } from "../../config/interview-question-sources.ts";
 import { collectInterviewSourceCandidatePool } from "./candidate_pool.ts";
-import { activeInterviewQuestionSources, validateInterviewQuestionSources } from "./sources.ts";
+import {
+  activeInterviewQuestionSources,
+  validateInterviewQuestionSources,
+} from "./sources.ts";
 
 export type InterviewSourcesResult =
   | { status: "ok"; sources: number }
@@ -30,7 +33,9 @@ export async function runInterviewQuestionSources(
   }
 
   if (command !== "collect") {
-    throw new Error("사용법: cli.ts <validate|list|collect> [--output path] [--cache-dir path]");
+    throw new Error(
+      "사용법: cli.ts <validate|list|collect> [--output path] [--cache-dir path]",
+    );
   }
 
   const output = firstOptionValue(args, "--output");
@@ -58,7 +63,10 @@ export async function runInterviewQuestionSources(
 
 if (import.meta.main) {
   try {
-    const result = await runInterviewQuestionSources(process.argv[2] ?? "validate", process.argv);
+    const result = await runInterviewQuestionSources(
+      process.argv[2] ?? "validate",
+      process.argv,
+    );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

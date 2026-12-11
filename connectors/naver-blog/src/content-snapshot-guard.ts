@@ -20,7 +20,9 @@ const COMPILED_CAP = 262144;
 const PLACEHOLDER_CONVERSATION = "00000000-0000-4000-8000-000000000000";
 
 export type SnapshotGuardCode =
-  "snapshot_invalid" | "authorize_denied" | "photo_mismatch";
+  | "snapshot_invalid"
+  | "authorize_denied"
+  | "photo_mismatch";
 
 /**
  * 원고 snapshot 검사가 막은 이유. 본문·경로·ticket 을 싣지 않는다.

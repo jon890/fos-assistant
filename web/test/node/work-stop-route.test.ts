@@ -83,14 +83,21 @@ async function stopWork(
     ) => Promise<Response>;
   };
   const headers: Record<string, string> = origin ? { origin } : {};
-  return route.POST(new Request("http://localhost/", { method: "POST", headers }), {
-    params: Promise.resolve({ conversationId: CONVERSATION, workId }),
-  });
+  return route.POST(
+    new Request("http://localhost/", { method: "POST", headers }),
+    {
+      params: Promise.resolve({ conversationId: CONVERSATION, workId }),
+    },
+  );
 }
 
 test("일 그만두기 라우트는 일 번호를 서버의 일 그만두기 경로로 넘기고 계약대로 읽은 일 카드를 돌려준다", async () => {
   const calls: unknown[] = [];
-  const response = await stopWork("7", { result: "STOPPED", card: CARD }, calls);
+  const response = await stopWork(
+    "7",
+    { result: "STOPPED", card: CARD },
+    calls,
+  );
 
   assert.equal(response.status, 200);
   const body = (await response.json()) as {
@@ -112,7 +119,11 @@ test("일 그만두기 라우트는 일 번호를 서버의 일 그만두기 경
 test("일 그만두기 라우트는 정수가 아닌 일 번호를 Control Plane 에 넘기지 않고 400 이다", async () => {
   for (const workId of ["0", "-1", "7a", "../7"]) {
     const calls: unknown[] = [];
-    const response = await stopWork(workId, { result: "STOPPED", card: CARD }, calls);
+    const response = await stopWork(
+      workId,
+      { result: "STOPPED", card: CARD },
+      calls,
+    );
     assert.equal(response.status, 400, workId);
     assert.deepEqual(calls, [], workId);
   }
@@ -126,7 +137,12 @@ test("일 그만두기 라우트는 모양이 틀린 답을 502 로 바꾼다", 
 
 test("다른 출처의 그만두기 요청은 Control Plane 을 부르지 않고 403 이다", async () => {
   const calls: unknown[] = [];
-  const response = await stopWork("7", { result: "STOPPED", card: CARD }, calls, "https://evil.example.test");
+  const response = await stopWork(
+    "7",
+    { result: "STOPPED", card: CARD },
+    calls,
+    "https://evil.example.test",
+  );
 
   assert.equal(response.status, 403);
   assert.deepEqual(calls, []);

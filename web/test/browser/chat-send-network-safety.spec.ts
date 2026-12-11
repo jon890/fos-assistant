@@ -145,9 +145,9 @@ test.beforeEach(async ({ context, page, isolatedMember }) => {
 test.afterEach(async ({ context, page, isolatedMember }) => {
   await setSession(context, isolatedMember);
   await clearPrimary(isolatedMember.email);
-  expect(
-    (await page.request.delete(`/api/agents/${ownAgent}`)).status(),
-  ).toBe(204);
+  expect((await page.request.delete(`/api/agents/${ownAgent}`)).status()).toBe(
+    204,
+  );
 });
 
 for (const existing of [false, true]) {
@@ -247,7 +247,7 @@ for (const existing of [false, true]) {
         if (mode !== "before") {
           const room = await page.request.get("/api/chat/room");
           const listing = {
-            items: room.ok() ? [((await room.json()) as { id: string })] : [],
+            items: room.ok() ? [(await room.json()) as { id: string }] : [],
           };
           await expect
             .poll(async () => {
@@ -371,4 +371,3 @@ for (const status of [404, 405, 415, 501, 502]) {
     });
   }
 }
-

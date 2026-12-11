@@ -1,7 +1,11 @@
 // LINE Careers 수집기.
 // 사이트가 Gatsby 정적 빌드라 목록 HTML에는 공고 링크가 없다(클라이언트 렌더).
 // 대신 Gatsby가 함께 배포하는 page-data.json이 Strapi 원본 데이터를 그대로 담고 있어 이걸 단일 출처로 쓴다.
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -41,14 +45,20 @@ interface StrapiJob {
   cities?: StrapiNamed[];
 }
 
-async function fetchJson<T>(url: string): Promise<{ ok: boolean; status: number; data: T | null }> {
+async function fetchJson<T>(
+  url: string,
+): Promise<{ ok: boolean; status: number; data: T | null }> {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": UA, Accept: "application/json" },
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) return { ok: false, status: response.status, data: null };
-    return { ok: true, status: response.status, data: (await response.json()) as T };
+    return {
+      ok: true,
+      status: response.status,
+      data: (await response.json()) as T,
+    };
   } catch (error) {
     return { ok: false, status: 0, data: null };
   }
@@ -71,8 +81,10 @@ function closesAtFor(job: StrapiJob): string {
 /** 한국 근무 정규직 Engineering 공고 가운데 기술 직무를 남긴다. 분야(job_fields)는 공통 직무 필터만 본다. */
 export function isKoreaEngineeringJob(job: StrapiJob): boolean {
   if (!job.publish || !job.is_public) return false;
-  if (!names(job.employment_type).some((type) => /full-time/i.test(type))) return false;
-  if (!names(job.job_unit).some((unit) => /engineering/i.test(unit))) return false;
+  if (!names(job.employment_type).some((type) => /full-time/i.test(type)))
+    return false;
+  if (!names(job.job_unit).some((unit) => /engineering/i.test(unit)))
+    return false;
   if (!names(job.cities).some((city) => KOREA_CITIES.has(city))) return false;
 
   const title = job.title || job.title_en || "";
@@ -91,7 +103,11 @@ function publicUrl(id: number): string {
 }
 
 /** page-data의 상세 본문은 마크다운 문자열이다. 섹션 헤더로 잘라 쓴다. */
-function sectionFrom(body: string, headers: RegExp, stopHeaders: RegExp): string {
+function sectionFrom(
+  body: string,
+  headers: RegExp,
+  stopHeaders: RegExp,
+): string {
   const startMatch = body.match(headers);
   if (!startMatch || startMatch.index === undefined) return "";
   const rest = body.slice(startMatch.index + startMatch[0].length);
@@ -119,7 +135,9 @@ function skillsFromText(text: string): string[] {
     "gRPC",
   ];
   const lower = text.toLowerCase();
-  return known.filter((skill) => lower.includes(skill.toLowerCase())).slice(0, 12);
+  return known
+    .filter((skill) => lower.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 export function buildLinePosting(job: StrapiJob, detailBody: string): Posting {
@@ -143,11 +161,16 @@ export function buildLinePosting(job: StrapiJob, detailBody: string): Posting {
     openedAt: (job.start_date ?? "").slice(0, 10),
     ...closeWindow(closesAt),
     category: "Engineering",
-    summary: cities ? `근무지: ${cities}. LINE Careers 공식 공고` : "LINE Careers 공식 공고",
+    summary: cities
+      ? `근무지: ${cities}. LINE Careers 공식 공고`
+      : "LINE Careers 공식 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: closesAt,
-    mainTasks: extractPostingRoleDuties(detailBody, /담당\s*업무|주요\s*업무|What you will do/i),
+    mainTasks: extractPostingRoleDuties(
+      detailBody,
+      /담당\s*업무|주요\s*업무|What you will do/i,
+    ),
     requirements: sectionFrom(
       detailBody,
       /자격\s*요건|지원\s*자격|Qualifications/i,
@@ -167,8 +190,9 @@ function longestString(value: unknown, depth = 0): string {
   if (typeof value === "string") return value.length > 200 ? value : "";
   if (Array.isArray(value))
     return (
-      value.map((item) => longestString(item, depth + 1)).sort((a, b) => b.length - a.length)[0] ??
-      ""
+      value
+        .map((item) => longestString(item, depth + 1))
+        .sort((a, b) => b.length - a.length)[0] ?? ""
     );
   if (value && typeof value === "object") {
     return (
@@ -186,7 +210,9 @@ export const lineCareersAdapter: SourceAdapter = {
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
     const listing = await fetchJson<{
-      result?: { data?: { allStrapiJobs?: { edges?: Array<{ node: StrapiJob }> } } };
+      result?: {
+        data?: { allStrapiJobs?: { edges?: Array<{ node: StrapiJob }> } };
+      };
     }>(LIST_URL);
     if (!listing.ok || !listing.data) {
       const message = `line-careers listing: HTTP ${listing.status}`;
@@ -216,7 +242,9 @@ export const lineCareersAdapter: SourceAdapter = {
       const detail = await fetchJson<unknown>(detailUrl(job.strapiId));
       if (!detail.ok) {
         failedCount++;
-        errors.push(`line-careers detail ${job.strapiId}: HTTP ${detail.status}`);
+        errors.push(
+          `line-careers detail ${job.strapiId}: HTTP ${detail.status}`,
+        );
         // 목록 데이터만으로도 개별 공고 URL과 open 근거는 충분하므로 본문 없이 유지한다.
         postings.push(buildLinePosting(job, ""));
         continue;

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { CareerDatabase } from "../database.ts";
 import { CareerStoreError } from "../errors.ts";
-import { cleanupCareerWorkspaces, createCareerWorkspace } from "../test-support.ts";
+import {
+  cleanupCareerWorkspaces,
+  createCareerWorkspace,
+} from "../test-support.ts";
 import {
   ANALYSIS_POLICY_PATH,
   legacyCases as cases,
@@ -23,8 +26,16 @@ const HTTP_ONLY = new Set([
 ]);
 
 function expectedBody(path: string, body: unknown): unknown {
-  if (path !== ANALYSIS_POLICY_PATH || typeof body !== "object" || body === null) return body;
-  const { candidateContextVersion: _removed, ...rest } = body as Record<string, unknown>;
+  if (
+    path !== ANALYSIS_POLICY_PATH ||
+    typeof body !== "object" ||
+    body === null
+  )
+    return body;
+  const { candidateContextVersion: _removed, ...rest } = body as Record<
+    string,
+    unknown
+  >;
   return rest;
 }
 
@@ -32,9 +43,12 @@ function expectedBody(path: string, body: unknown): unknown {
 const LATER_RESPONSE_FIELDS = ["companyAssessments"];
 
 function withoutLaterFields(body: unknown): unknown {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return body;
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return body;
   return Object.fromEntries(
-    Object.entries(body).filter(([key]) => !LATER_RESPONSE_FIELDS.includes(key)),
+    Object.entries(body).filter(
+      ([key]) => !LATER_RESPONSE_FIELDS.includes(key),
+    ),
   );
 }
 
@@ -43,9 +57,14 @@ function maskVolatile(value: unknown, paths: string[]): unknown {
   for (const path of paths) {
     const tokens = path.split(/[.[\]]/).filter(Boolean);
     let cursor: unknown = masked;
-    for (const token of tokens.slice(0, -1)) cursor = (cursor as Record<string, unknown>)?.[token];
+    for (const token of tokens.slice(0, -1))
+      cursor = (cursor as Record<string, unknown>)?.[token];
     const last = tokens.at(-1)!;
-    if (cursor && typeof cursor === "object" && last in (cursor as Record<string, unknown>)) {
+    if (
+      cursor &&
+      typeof cursor === "object" &&
+      last in (cursor as Record<string, unknown>)
+    ) {
       (cursor as Record<string, unknown>)[last] = "<실행마다 달라지는 값>";
     }
   }
@@ -58,7 +77,11 @@ function runGivenSql(db: CareerDatabase, statement: string): void {
     db.run(statement);
     return;
   }
-  if (statement.startsWith("UPDATE company_tier_assessment_runs SET created_at = DATE_SUB(NOW(3), INTERVAL 3 HOUR)")) {
+  if (
+    statement.startsWith(
+      "UPDATE company_tier_assessment_runs SET created_at = DATE_SUB(NOW(3), INTERVAL 3 HOUR)",
+    )
+  ) {
     db.run("UPDATE company_tier_assessment_runs SET created_at = ?", [
       new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
     ]);
@@ -90,7 +113,10 @@ async function withCurrentPositionIds(
   }
   if (!("candidates" in queue)) return copy;
   const open = queue.candidates
-    .filter((item) => item.resultStatus === "pending" || item.resultStatus === "failed")
+    .filter(
+      (item) =>
+        item.resultStatus === "pending" || item.resultStatus === "failed",
+    )
     .map((item) => item.positionId);
   for (const entry of [...(copy.results ?? []), ...(copy.failures ?? [])]) {
     const next = open.shift();
@@ -99,15 +125,24 @@ async function withCurrentPositionIds(
   return copy;
 }
 
-async function dispatch(store: PositionStore, request: LegacyRequest): Promise<unknown> {
+async function dispatch(
+  store: PositionStore,
+  request: LegacyRequest,
+): Promise<unknown> {
   const key = request.headers.idempotencyKey ?? "";
   const body = materializeBody(request.path, request.body);
   const route = `${request.method} ${request.path.slice(PREFIX.length)}`;
   let match: RegExpMatchArray | null;
-  if (route === "PUT /analysis-policy") return store.configureAnalysisPolicy(body, key);
-  if (route === "GET /company-preferences") return store.listCompanyPreferences();
+  if (route === "PUT /analysis-policy")
+    return store.configureAnalysisPolicy(body, key);
+  if (route === "GET /company-preferences")
+    return store.listCompanyPreferences();
   if ((match = route.match(/^PUT \/company-preferences\/(.+)$/))) {
-    return store.updateCompanyPreference(decodeURIComponent(match[1]!), body, key);
+    return store.updateCompanyPreference(
+      decodeURIComponent(match[1]!),
+      body,
+      key,
+    );
   }
   if (route === "POST /collection-runs") return store.saveCollection(body, key);
   if ((match = route.match(/^POST \/collection-runs\/(.+)\/analysis-runs$/))) {
@@ -124,17 +159,28 @@ async function dispatch(store: PositionStore, request: LegacyRequest): Promise<u
     );
   }
   if (route === "POST /recommendation-runs") {
-    return store.createRecommendation((body as { analysisRunId: string }).analysisRunId, key);
+    return store.createRecommendation(
+      (body as { analysisRunId: string }).analysisRunId,
+      key,
+    );
   }
-  if ((match = route.match(/^GET \/runs\/(.+)$/))) return store.getRun(match[1]!);
+  if ((match = route.match(/^GET \/runs\/(.+)$/)))
+    return store.getRun(match[1]!);
   throw new Error(`저장 모듈에 대응하는 메서드가 없는 요청: ${route}`);
 }
 
-async function send(store: PositionStore, request: LegacyRequest): Promise<Reply> {
+async function send(
+  store: PositionStore,
+  request: LegacyRequest,
+): Promise<Reply> {
   try {
     const body = await dispatch(store, request);
-    const created = request.method === "POST" && !request.path.endsWith("/results");
-    return { status: created ? 201 : 200, body: JSON.parse(JSON.stringify(body)) };
+    const created =
+      request.method === "POST" && !request.path.endsWith("/results");
+    return {
+      status: created ? 201 : 200,
+      body: JSON.parse(JSON.stringify(body)),
+    };
   } catch (error) {
     if (!(error instanceof CareerStoreError)) throw error;
     return { status: error.status, body: { error: { code: error.code } } };
@@ -149,9 +195,13 @@ describe("전환 전 HTTP 계약 기록을 저장 모듈에 다시 돌린다", (
     expect([...HTTP_ONLY].filter((id) => !ids.has(id))).toEqual([]);
   });
 
-  for (const entry of cases.filter((candidate) => !HTTP_ONLY.has(candidate.id))) {
+  for (const entry of cases.filter(
+    (candidate) => !HTTP_ONLY.has(candidate.id),
+  )) {
     test(entry.id, async () => {
-      const { db } = createCareerWorkspace({ "position-preferences": "예시 선호 문장" });
+      const { db } = createCareerWorkspace({
+        "position-preferences": "예시 선호 문장",
+      });
       const store = new PositionStore(db);
       for (const given of entry.given) {
         if (given.kind === "sql") {
@@ -159,19 +209,26 @@ describe("전환 전 HTTP 계약 기록을 저장 모듈에 다시 돌린다", (
           continue;
         }
         const reply = await send(store, given.request);
-        expect(reply.status, `선행 요청 ${given.label}`).toBe(given.responseStatus);
+        expect(reply.status, `선행 요청 ${given.label}`).toBe(
+          given.responseStatus,
+        );
       }
 
       const reply = await send(store, entry.request);
       expect(reply.status).toBe(entry.response.status);
       if (reply.status >= 400) {
         const expected = entry.response.body as { error: { code: string } };
-        expect((reply.body as { error: { code: string } }).error.code).toBe(expected.error.code);
+        expect((reply.body as { error: { code: string } }).error.code).toBe(
+          expected.error.code,
+        );
         return;
       }
       const volatile = entry.response.volatileResponsePaths;
       expect(maskVolatile(withoutLaterFields(reply.body), volatile)).toEqual(
-        maskVolatile(expectedBody(entry.request.path, entry.response.body), volatile),
+        maskVolatile(
+          expectedBody(entry.request.path, entry.response.body),
+          volatile,
+        ),
       );
     });
   }

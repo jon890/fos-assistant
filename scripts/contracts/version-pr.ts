@@ -23,7 +23,11 @@ export function isSameBot(actual: string | undefined, login: string): boolean {
 }
 
 /** 이 저장소 소유 브랜치와 봇 작성자가 함께 맞는 열린 PR 번호. 없으면 null. */
-export function selectVersionPr(pulls: readonly ListedPull[], owner: string, login: string): number | null {
+export function selectVersionPr(
+  pulls: readonly ListedPull[],
+  owner: string,
+  login: string,
+): number | null {
   for (const pull of pulls) {
     if (!isSameBot(pull.author?.login, login)) continue;
     if (pull.headRepositoryOwner?.login !== owner) continue;
@@ -45,7 +49,9 @@ function main(args: string[]): number {
   const owner = option(args, "--owner");
   const login = option(args, "--author");
   if (!owner || !login) {
-    console.error("사용법: node scripts/contracts/version-pr.ts --owner <소유자> --author <로그인>");
+    console.error(
+      "사용법: node scripts/contracts/version-pr.ts --owner <소유자> --author <로그인>",
+    );
     return 2;
   }
   try {
@@ -59,6 +65,9 @@ function main(args: string[]): number {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   process.exitCode = main(process.argv.slice(2));
 }

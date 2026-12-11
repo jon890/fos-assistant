@@ -82,7 +82,7 @@ export const POLICY_DENIED = "policy_denied";
 
 /** 넘기기 단계마다 기다리는 카드의 화면 이름이다(설계 「기다리는 카드 종류의 화면 이름」) */
 function handoffKind(need: string | null): string {
-  if (need === "login") return "로그인할 일";
+  if (need === "login" || need === "simple_auth") return "로그인할 일";
   if (need === "connection") return "연결할 일";
   return "내 브라우저에서 할 일";
 }
@@ -120,7 +120,8 @@ function waitText(wait: WorkTreeWait, need: string | null): string {
     case "ASK":
       return "답을 기다려요";
     case "HANDOFF":
-      if (need === "login") return "로그인을 기다려요";
+      if (need === "login" || need === "simple_auth")
+        return "로그인을 기다려요";
       if (need === "connection") return "연결을 기다려요";
       return "내 브라우저에서 할 일을 기다려요";
     case "FOLLOW_UP":

@@ -18,7 +18,10 @@ test("글 문단은 한 줄씩, 그 밖의 구성요소는 종류마다 번호�
     document: {
       components: [
         { "@ctype": "documentTitle", title: [paragraph("가상", "국수")] },
-        { "@ctype": "text", value: [paragraph("첫 줄"), paragraph("둘", "째\n줄"), paragraph()] },
+        {
+          "@ctype": "text",
+          value: [paragraph("첫 줄"), paragraph("둘", "째\n줄"), paragraph()],
+        },
         { "@ctype": "image" },
         { "@ctype": "image" },
         { "@ctype": "sticker" },
@@ -42,7 +45,8 @@ test("글 문단은 한 줄씩, 그 밖의 구성요소는 종류마다 번호�
     "[기존 구성요소 2]",
   ]);
   expect(result.existing.map((item) => item.index)).toEqual([2, 3, 4, 5, 6, 7]);
-  for (const item of result.existing) expect(EXISTING_LINE.test(item.line)).toBe(true);
+  for (const item of result.existing)
+    expect(EXISTING_LINE.test(item.line)).toBe(true);
 });
 
 test.each([
@@ -50,7 +54,14 @@ test.each([
   ["제목이 없는 문서", { document: { components: [] } }],
   [
     "value 가 없는 글 구성요소",
-    { document: { components: [{ "@ctype": "documentTitle", title: [] }, { "@ctype": "text" }] } },
+    {
+      document: {
+        components: [
+          { "@ctype": "documentTitle", title: [] },
+          { "@ctype": "text" },
+        ],
+      },
+    },
   ],
   [
     "nodes 가 없는 문단",
@@ -60,13 +71,19 @@ test.each([
   expect(() => documentToDraft(data as never)).toThrow(DocumentShapeError);
 });
 
-const NEW_ID = /^SE-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const NEW_ID =
+  /^SE-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** 꾸밈 칸을 넣은 문단. 다시 쓴 문단이 원래 객체를 그대로 옮겼는지 본다. */
 const styled = (id: string, value: string) => ({
   id,
   nodes: [
-    { id: `${id}-node`, value, style: { fontSizeCode: "fs19", bold: true }, "@ctype": "textNode" },
+    {
+      id: `${id}-node`,
+      value,
+      style: { fontSizeCode: "fs19", bold: true },
+      "@ctype": "textNode",
+    },
   ],
   "@ctype": "paragraph",
 });
@@ -114,7 +131,12 @@ const sample = (): EditorDocument =>
         { id: "SE-a", src: "https://example.com/a.jpg", "@ctype": "image" },
         { id: "SE-b", src: "https://example.com/b.jpg", "@ctype": "image" },
         { id: "SE-s", packCode: "가상", "@ctype": "sticker" },
-        { id: "SE-t2", layout: "default", value: [styled("SE-p3", "셋째 줄")], "@ctype": "text" },
+        {
+          id: "SE-t2",
+          layout: "default",
+          value: [styled("SE-p3", "셋째 줄")],
+          "@ctype": "text",
+        },
       ],
     },
   }) as EditorDocument;
@@ -123,45 +145,82 @@ const components = (data: EditorDocument) => data.document!.components!;
 /** 글이 아닌 구성요소의 id 차례. */
 const existingIds = (data: EditorDocument) =>
   components(data)
-    .filter((component) => component["@ctype"] !== "documentTitle" && component["@ctype"] !== "text")
+    .filter(
+      (component) =>
+        component["@ctype"] !== "documentTitle" &&
+        component["@ctype"] !== "text",
+    )
     .map((component) => component.id);
 
 /** 비교 표 상한을 넘고 같은 글자가 반복되는 문서. 사진 앞뒤 문단의 id 도 서로 다르다. */
 const longDocument = () => ({
-  document: { components: [
-    titleComponent("원본"),
-    { "@ctype": "text", value: Array.from({ length: 1000 }, (_, i) => styled(`앞-${i}`, i === 999 ? "끝" : "가")) },
-    { id: "사진", "@ctype": "image", src: "https://example.com/image.jpg" },
-    { "@ctype": "text", value: Array.from({ length: 1000 }, (_, i) => styled(`뒤-${i}`, "가")) },
-  ] },
+  document: {
+    components: [
+      titleComponent("원본"),
+      {
+        "@ctype": "text",
+        value: Array.from({ length: 1000 }, (_, i) =>
+          styled(`앞-${i}`, i === 999 ? "끝" : "가"),
+        ),
+      },
+      { id: "사진", "@ctype": "image", src: "https://example.com/image.jpg" },
+      {
+        "@ctype": "text",
+        value: Array.from({ length: 1000 }, (_, i) => styled(`뒤-${i}`, "가")),
+      },
+    ],
+  },
 });
 
 test("2,000개 중복 문단의 제목만 고쳐도 문단 id, 꾸밈과 사진을 보존한다", () => {
   const original = longDocument();
-  const result = draftToDocument(original, "수정", documentToDraft(original).body);
-  expect(components(result).map(c => c["@ctype"])).toEqual(components(original).map(c => c["@ctype"]));
+  const result = draftToDocument(
+    original,
+    "수정",
+    documentToDraft(original).body,
+  );
+  expect(components(result).map((c) => c["@ctype"])).toEqual(
+    components(original).map((c) => c["@ctype"]),
+  );
   expect(components(result)[1]!.value).toEqual(components(original)[1]!.value);
   expect(components(result)[3]!.value).toEqual(components(original)[3]!.value);
   expect(components(result)[2]).toEqual(components(original)[2]);
 });
 
-test.each(["교체", "삽입", "삭제"])("긴 본문 가운데 한 줄 %s 시 앞뒤 중복 문단과 사진을 보존한다", (change) => {
-  const original = longDocument();
-  const before = documentToDraft(original).body.split("\n");
-  before.splice(999, change === "삽입" ? 0 : 1, ...(change === "삭제" ? [] : ["수정"]));
-  const result = draftToDocument(original, "원본", before.join("\n"));
-  const paragraphs = components(result).filter(c => c["@ctype"] === "text").flatMap(c => c.value!);
-  expect(paragraphs.slice(0, 999)).toEqual(components(original)[1]!.value!.slice(0, 999));
-  expect(paragraphs.slice(-1000)).toEqual(components(original)[3]!.value!);
-  expect(components(result).find(c => c["@ctype"] === "image")).toEqual(components(original)[2]);
-  expect(documentToDraft(result).body).toBe(before.join("\n"));
-});
+test.each(["교체", "삽입", "삭제"])(
+  "긴 본문 가운데 한 줄 %s 시 앞뒤 중복 문단과 사진을 보존한다",
+  (change) => {
+    const original = longDocument();
+    const before = documentToDraft(original).body.split("\n");
+    before.splice(
+      999,
+      change === "삽입" ? 0 : 1,
+      ...(change === "삭제" ? [] : ["수정"]),
+    );
+    const result = draftToDocument(original, "원본", before.join("\n"));
+    const paragraphs = components(result)
+      .filter((c) => c["@ctype"] === "text")
+      .flatMap((c) => c.value!);
+    expect(paragraphs.slice(0, 999)).toEqual(
+      components(original)[1]!.value!.slice(0, 999),
+    );
+    expect(paragraphs.slice(-1000)).toEqual(components(original)[3]!.value!);
+    expect(components(result).find((c) => c["@ctype"] === "image")).toEqual(
+      components(original)[2],
+    );
+    expect(documentToDraft(result).body).toBe(before.join("\n"));
+  },
+);
 
 test("앞뒤를 뺀 비교 구간도 상한을 넘으면 원본 꾸밈을 버리는 대신 거절한다", () => {
   const original = longDocument();
   const copy = structuredClone(original);
-  const after = Array.from({ length: 2000 }, (_, i) => i === 1000 ? "가" : "나").join("\n");
-  expect(() => draftToDocument(original, "원본", after)).toThrow("문단의 꾸밈을 안전하게 보존할 수 없습니다");
+  const after = Array.from({ length: 2000 }, (_, i) =>
+    i === 1000 ? "가" : "나",
+  ).join("\n");
+  expect(() => draftToDocument(original, "원본", after)).toThrow(
+    "문단의 꾸밈을 안전하게 보존할 수 없습니다",
+  );
   expect(original).toEqual(copy);
 });
 
@@ -210,7 +269,10 @@ test("고친 글로 만든 문서는 기존 구성요소를 본문 차례로 옮
 
   // 제목은 원래 구성요소와 첫 문단, 첫 노드의 id 를 지키고 루트 칸은 그대로다.
   expect(list[0]).toEqual(titleComponent("가상 칼국수"));
-  expect({ ...result, document: { ...result.document, components: [] } }).toEqual({
+  expect({
+    ...result,
+    document: { ...result.document, components: [] },
+  }).toEqual({
     ...copy,
     document: { ...copy.document, components: [] },
   });
@@ -241,14 +303,19 @@ test.each([
   ["원래 글에 없는 기존 구성요소 줄", "첫 줄\n[기존 지도 1]"],
   ["두 번 쓴 기존 구성요소 줄", "[기존 사진 1]\n첫 줄\n[기존 사진 1]"],
 ])("%s 는 DocumentShapeError 다", (_, body) => {
-  expect(() => draftToDocument(sample(), "가상 국수", body)).toThrow(DocumentShapeError);
+  expect(() => draftToDocument(sample(), "가상 국수", body)).toThrow(
+    DocumentShapeError,
+  );
 });
 
 test("빈 본문은 빈 문단 하나의 글 구성요소가 된다", () => {
   const result = draftToDocument(sample(), "가상 국수", "");
 
   const list = components(result);
-  expect(list.map((component) => component["@ctype"])).toEqual(["documentTitle", "text"]);
+  expect(list.map((component) => component["@ctype"])).toEqual([
+    "documentTitle",
+    "text",
+  ]);
   expect(list[1]!.value).toEqual([fresh("")]);
   expect(documentToDraft(result).body).toBe("");
 });

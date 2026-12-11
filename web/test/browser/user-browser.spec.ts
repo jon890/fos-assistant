@@ -12,7 +12,9 @@ function json(route: Route, body: unknown, status = 200) {
   });
 }
 
-test("관리자는 브라우저 목록에서 켜진 브라우저를 끈다", async ({ page }, testInfo) => {
+test("관리자는 브라우저 목록에서 켜진 브라우저를 끈다", async ({
+  page,
+}, testInfo) => {
   const rows = [
     {
       id: 1,
@@ -46,10 +48,16 @@ test("관리자는 브라우저 목록에서 켜진 브라우저를 끈다", asy
     }),
   ).toHaveAttribute("aria-current", "page");
   if (testInfo.project.name === "mobile") await page.keyboard.press("Escape");
-  const first = page.getByTestId("admin-browser").filter({ hasText: "사용자A" });
-  const second = page.getByTestId("admin-browser").filter({ hasText: "사용자B" });
+  const first = page
+    .getByTestId("admin-browser")
+    .filter({ hasText: "사용자A" });
+  const second = page
+    .getByTestId("admin-browser")
+    .filter({ hasText: "사용자B" });
   await expect(first.getByText("켜져 있어요")).toBeVisible();
-  await expect(second.getByText("오류 코드 BROWSER_START_FAILED")).toBeVisible();
+  await expect(
+    second.getByText("오류 코드 BROWSER_START_FAILED"),
+  ).toBeVisible();
 
   await clickAndWaitForResponse(
     page,

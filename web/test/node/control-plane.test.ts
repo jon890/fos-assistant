@@ -47,7 +47,9 @@ async function loadControlPlane(
   );
   const dependencies: Record<string, unknown> = {
     "@/auth": {
-      auth: async () => ({ user: { email: "user@example.com", name: "사용자" } }),
+      auth: async () => ({
+        user: { email: "user@example.com", name: "사용자" },
+      }),
       signOut: async () => {},
     },
     "next/navigation": { redirect: () => {} },
@@ -84,10 +86,14 @@ test("계약 경로의 변수를 인코딩하고 기존 Control Plane 호출로 
   const { calls } = stubFetch(t, async () => Response.json([]));
   const { callContract } = await loadControlPlane(ENV);
 
-  const result = await callContract("get", "/api/v1/chat/conversations/{conversationId}/memory-uses", {
-    params: { conversationId: "a/b" },
-    query: { executionIds: "1,2" },
-  });
+  const result = await callContract(
+    "get",
+    "/api/v1/chat/conversations/{conversationId}/memory-uses",
+    {
+      params: { conversationId: "a/b" },
+      query: { executionIds: "1,2" },
+    },
+  );
 
   const url = new URL(calls[0].url);
   assert.equal(url.pathname, "/api/v1/chat/conversations/a%2Fb/memory-uses");
@@ -107,7 +113,10 @@ test("계약 호출은 계약이 적은 머리글을 메서드, 본문과 함께
   });
 
   const headers = new Headers(calls[0].init?.headers);
-  assert.equal(new URL(calls[0].url).pathname, "/api/v1/product-offers/offer-1/choose");
+  assert.equal(
+    new URL(calls[0].url).pathname,
+    "/api/v1/product-offers/offer-1/choose",
+  );
   assert.equal(calls[0].init?.method, "POST");
   assert.equal(calls[0].init?.body, JSON.stringify({ seller: 1 }));
   assert.equal(headers.get("X-Fos-Purchase-Approval"), "1");
@@ -123,24 +132,39 @@ test("알림 첫 쪽 요청은 커서 없이 쪽 크기를 보내고 읽지 않�
     query: { cursor: undefined, limit: "1" },
   });
 
-  assert.equal(calls[0].url, "http://control-plane.test/api/v1/notifications?limit=1");
+  assert.equal(
+    calls[0].url,
+    "http://control-plane.test/api/v1/notifications?limit=1",
+  );
   assert.deepEqual(result, { ok: true, status: 200, data: page });
 });
 
 test("공용 작업 지식 저장이 충돌하면 계약 경로로 요청하고 현재 원문을 응답에 유지한다", async (t) => {
-  const conflict = { code: "MEMORY_REVISION_CONFLICT", current: { content: "현재 원문" } };
-  const { calls } = stubFetch(t, async () => Response.json(conflict, { status: 409 }));
+  const conflict = {
+    code: "MEMORY_REVISION_CONFLICT",
+    current: { content: "현재 원문" },
+  };
+  const { calls } = stubFetch(t, async () =>
+    Response.json(conflict, { status: 409 }),
+  );
   const { requestContract } = await loadControlPlane(ENV);
-  const result = await requestContract("patch", "/api/v1/admin/task-knowledge/playbooks/{site}", {
-    params: { site: "example" },
-    query: { path: "pages/one.md" },
-    body: { expectedRevision: 1, content: "새 원문" },
-  });
+  const result = await requestContract(
+    "patch",
+    "/api/v1/admin/task-knowledge/playbooks/{site}",
+    {
+      params: { site: "example" },
+      query: { path: "pages/one.md" },
+      body: { expectedRevision: 1, content: "새 원문" },
+    },
+  );
 
-  assert.equal(calls[0].url, "http://control-plane.test/api/v1/admin/task-knowledge/playbooks/example?path=pages%2Fone.md");
+  assert.equal(
+    calls[0].url,
+    "http://control-plane.test/api/v1/admin/task-knowledge/playbooks/example?path=pages%2Fone.md",
+  );
   assert.equal(calls[0].init?.method, "PATCH");
   assert.equal(result.ok && result.response.status, 409);
-  assert.deepEqual(result.ok && await result.response.json(), conflict);
+  assert.deepEqual(result.ok && (await result.response.json()), conflict);
 });
 
 function stubFetch(
@@ -148,10 +172,14 @@ function stubFetch(
   answer: (url: string, init?: RequestInit) => Promise<Response>,
 ): { calls: { url: string; init?: RequestInit }[] } {
   const calls: { url: string; init?: RequestInit }[] = [];
-  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
-    calls.push({ url, init });
-    return answer(url, init);
-  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return answer(url, init);
+    },
+  );
   return { calls };
 }
 
@@ -310,7 +338,10 @@ test("조회와 SSE 의 연결 거절은 예외 대신 업데이트 중 503 결�
 
 test("업로드 전달은 시간 한도를 두지 않고, 내려받기 전달은 응답 머리 한도를 둔다", async (t) => {
   t.mock.method(console, "warn", () => {});
-  const { calls } = stubFetch(t, async () => new Response(null, { status: 204 }));
+  const { calls } = stubFetch(
+    t,
+    async () => new Response(null, { status: 204 }),
+  );
   const controlPlane = await loadControlPlane(ENV);
 
   await controlPlane.forwardControlPlane("/api/v1/workspace/files/a.txt", {
