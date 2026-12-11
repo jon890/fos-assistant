@@ -1,11 +1,14 @@
 package com.bifos.assistant.admin.toolset.presentation;
 
-import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
-import com.bifos.assistant.agent.application.AgentToolService;
-import com.bifos.assistant.admin.toolset.presentation.ToolsetAdminDtos.ToolsetView;
 import com.bifos.assistant.admin.toolset.presentation.ToolsetAdminDtos.UpdateToolsetsRequest;
+import com.bifos.assistant.agent.application.AgentToolService;
+import com.bifos.assistant.agent.application.dto.AgentToolView;
+import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.common.ToolsetTier;
+import com.bifos.assistant.shared.contract.common.ToolsetView;
+import com.bifos.assistant.shared.contract.common.ToolsetsView;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,23 +29,27 @@ public class AgentToolAdminController {
 
 
     @GetMapping
-    public ToolsetAdminDtos.ToolsetsView read(@PathVariable String code) {
+    public ToolsetsView read(@PathVariable String code) {
         CurrentUser user = currentUser.requireAdmin();
         return view(tools.readAsAdmin(user, code));
     }
 
 
     @PutMapping
-    public ToolsetAdminDtos.ToolsetsView write(
-        @PathVariable String code, @Valid @RequestBody UpdateToolsetsRequest request) {
+    public ToolsetsView write(@PathVariable String code, @Valid @RequestBody UpdateToolsetsRequest request) {
         CurrentUser user = currentUser.requireAdmin();
         return view(tools.writeAsAdmin(user, code, request.enabled()));
     }
 
 
-    private static ToolsetAdminDtos.ToolsetsView view(AgentToolsetsView source) {
-        return new ToolsetAdminDtos.ToolsetsView(
-            source.toolsets().stream().map(ToolsetView::from).toList(), source.unclassifiedEnabled(),
+    private static ToolsetsView view(AgentToolsetsView source) {
+        return new ToolsetsView(source.toolsets().stream().map(AgentToolAdminController::toolset).toList(), source.unclassifiedEnabled(),
             source.shellOrFileEnabled(), source.skillsEnabled());
+    }
+
+
+    private static ToolsetView toolset(AgentToolView source) {
+        return new ToolsetView(source.name(), source.label(), source.description(), ToolsetTier.valueOf(source.tier()), source.enabled(),
+            source.editable(), source.requiresPrivate(), source.hidden());
     }
 }

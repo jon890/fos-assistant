@@ -1,7 +1,6 @@
 package com.bifos.assistant.agent.presentation;
 
 import com.bifos.assistant.agent.application.dto.PersonaSnapshot;
-import com.bifos.assistant.agent.application.dto.AgentToolView;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
@@ -141,37 +140,7 @@ public final class AgentDtos {
     public record ChangeVisibilityRequest(@NotNull AgentVisibility visibility) {
     }
 
-    /** 에이전트 API 실행에 켤 toolset 전체다. */
+    /** 에이전트 API 실행에 켤 toolset 전체다. 응답은 계약에서 만든 {@code ToolsetsView} 다. */
     public record UpdateToolsetsRequest(@NotNull List<@NotBlank String> enabled) {
-    }
-
-    /** 도구 선택 화면이 보여 주는 toolset 한 줄이다. */
-    public record ToolsetView(
-        String name,
-        String label,
-        String description,
-        String tier,
-        boolean enabled,
-        boolean editable,
-        boolean requiresPrivate,
-        boolean hidden) {
-        static ToolsetView from(AgentToolView source) {
-            return new ToolsetView(
-                source.name(),
-                source.label(),
-                source.description(),
-                source.tier(),
-                source.enabled(),
-                source.editable(),
-                source.requiresPrivate(),
-                source.hidden());
-        }
-    }
-
-    public record ToolsetsView(
-        List<ToolsetView> toolsets,
-        List<String> unclassifiedEnabled,
-        boolean shellOrFileEnabled,
-        boolean skillsEnabled) {
     }
 }

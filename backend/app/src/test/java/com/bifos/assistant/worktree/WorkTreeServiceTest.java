@@ -9,7 +9,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
-import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedItem;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -23,12 +23,12 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.worktree.application.WorkTreeService;
-import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
-import com.bifos.assistant.worktree.application.dto.WorkTreeStep;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
-import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
-import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
+import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -127,15 +127,15 @@ class WorkTreeServiceTest {
         WorkTreeView view = service.of(owner);
 
         assertThat(view.running()).extracting(WorkTreeItem::key, WorkTreeItem::kind).containsExactly(
-            tuple("task:" + running.id(), WorkTreeKind.TASK));
+            tuple("task:" + running.id(), WorkTreeKindView.TASK));
         assertThat(view.running().getFirst().agent().name()).isEqualTo("쇼핑 도우미");
         assertThat(view.running().getFirst().now().waitFor()).isNull();
         assertThat(view.running().getFirst().chat().executionId()).isEqualTo(first.id());
         assertThat(view.running().getFirst().chat().card()).isEqualTo("task:" + running.id());
         assertThat(view.waiting()).extracting(WorkTreeItem::key).containsExactly("task:" + asking.id());
         WorkTreeItem waiting = view.waiting().getFirst();
-        assertThat(waiting.column()).isEqualTo(WorkTreeColumn.WAITING);
-        assertThat(waiting.now().waitFor()).isEqualTo(WorkTreeWait.APPROVAL);
+        assertThat(waiting.column()).isEqualTo(WorkTreeColumnView.WAITING);
+        assertThat(waiting.now().waitFor()).isEqualTo(WorkTreeWaitView.APPROVAL);
         assertThat(waiting.steps()).extracting(WorkTreeStep::actionId, WorkTreeStep::state).containsExactly(tuple(inner, "PENDING"));
         assertThat(keys(view)).doesNotContain("approval:" + inner, "task:" + done.id());
     }
@@ -171,13 +171,13 @@ class WorkTreeServiceTest {
             "approval:" + denied, "approval:" + page);
         assertThat(view.running()).extracting(WorkTreeItem::key).containsExactly("approval:" + page);
         assertThat(items.get("approvals:" + mailA).steps()).extracting(WorkTreeStep::actionId).containsExactly(mailA, mailB);
-        assertThat(items.get("approvals:" + mailA).now().waitFor()).isEqualTo(WorkTreeWait.APPROVAL);
+        assertThat(items.get("approvals:" + mailA).now().waitFor()).isEqualTo(WorkTreeWaitView.APPROVAL);
         assertThat(items.get("approvals:" + mailA).chat().executionId()).isEqualTo(answer.id());
         assertThat(items.get("approvals:" + lostA).now().refusal()).isEqualTo("not_executable");
         assertThat(items.get("approvals:" + lostA).steps()).extracting(WorkTreeStep::refusal, WorkTreeStep::retry)
             .containsExactly(tuple("not_executable", true), tuple("not_executable", true));
         assertThat(items.get("approval:" + denied).now().refusal()).isEqualTo("policy_denied");
-        assertThat(items.get("approval:" + unknown).column()).isEqualTo(WorkTreeColumn.WAITING);
+        assertThat(items.get("approval:" + unknown).column()).isEqualTo(WorkTreeColumnView.WAITING);
     }
 
 
@@ -213,9 +213,9 @@ class WorkTreeServiceTest {
         assertThat(items.get("approval:" + checkApproval).chat()).isNull();
         assertThat(items.get("approval:" + archiveApproval).elsewhere()).isTrue();
         WorkTreeItem login = items.get("handoff:" + checkLogin);
-        assertThat(login.kind()).isEqualTo(WorkTreeKind.HANDOFF);
+        assertThat(login.kind()).isEqualTo(WorkTreeKindView.HANDOFF);
         assertThat(login.title()).isEqualTo("naver-shopping");
-        assertThat(login.now().waitFor()).isEqualTo(WorkTreeWait.HANDOFF);
+        assertThat(login.now().waitFor()).isEqualTo(WorkTreeWaitView.HANDOFF);
         assertThat(login.now().need()).isEqualTo("login");
         assertThat(keys(service.of(stranger))).containsExactly("approval:" + strangerApproval, "follow-up:" + strangerFollowUp);
     }
@@ -235,8 +235,8 @@ class WorkTreeServiceTest {
 
         assertThat(keys(view)).containsExactlyInAnyOrder("approval:" + scheduledApproval, "task:" + turn.id());
         WorkTreeItem card = byKey(view).get("task:" + turn.id());
-        assertThat(card.column()).isEqualTo(WorkTreeColumn.WAITING);
-        assertThat(card.now().waitFor()).isEqualTo(WorkTreeWait.HANDOFF);
+        assertThat(card.column()).isEqualTo(WorkTreeColumnView.WAITING);
+        assertThat(card.now().waitFor()).isEqualTo(WorkTreeWaitView.HANDOFF);
         assertThat(card.now().need()).isEqualTo("login");
         assertThat(card.now().label()).isEqualTo("naver-shopping");
         assertThat(card.steps()).extracting(WorkTreeStep::actionId, WorkTreeStep::state).containsExactly(tuple(login, "OPEN"));
@@ -262,7 +262,7 @@ class WorkTreeServiceTest {
         assertThat(view.waiting()).extracting(WorkTreeItem::key).containsExactly("approval:" + newerApproval, "approval:" + olderApproval,
             "follow-up:" + sooner, "follow-up:" + later, "follow-up:" + undated);
         assertThat(byKey(view).get("follow-up:" + sooner).now().dueAt()).isEqualTo(NOW.plusSeconds(86400));
-        assertThat(byKey(view).get("follow-up:" + sooner).now().waitFor()).isEqualTo(WorkTreeWait.FOLLOW_UP);
+        assertThat(byKey(view).get("follow-up:" + sooner).now().waitFor()).isEqualTo(WorkTreeWaitView.FOLLOW_UP);
     }
 
 
@@ -283,9 +283,9 @@ class WorkTreeServiceTest {
 
         assertThat(keys(view)).containsExactly("ask:" + openAnswer);
         WorkTreeItem ask = view.waiting().getFirst();
-        assertThat(ask.kind()).isEqualTo(WorkTreeKind.ASK);
+        assertThat(ask.kind()).isEqualTo(WorkTreeKindView.ASK);
         assertThat(ask.title()).isEqualTo("어디서 살까요?");
-        assertThat(ask.now().waitFor()).isEqualTo(WorkTreeWait.ASK);
+        assertThat(ask.now().waitFor()).isEqualTo(WorkTreeWaitView.ASK);
         assertThat(ask.steps()).extracting(WorkTreeStep::title, WorkTreeStep::text).containsExactly(tuple("가게", "어디서 살까요?"));
         assertThat(ask.chat().conversationId()).isEqualTo(room.publicId());
     }
@@ -304,7 +304,7 @@ class WorkTreeServiceTest {
         assertThat(keys(view)).containsExactly("task:" + done.id());
         WorkTreeItem card = view.waiting().getFirst();
         assertThat(card.ended()).isTrue();
-        assertThat(card.now().waitFor()).isEqualTo(WorkTreeWait.APPROVAL);
+        assertThat(card.now().waitFor()).isEqualTo(WorkTreeWaitView.APPROVAL);
         assertThat(card.now().refusal()).isEqualTo("hidden_args");
         assertThat(card.steps()).extracting(WorkTreeStep::actionId, WorkTreeStep::refusal, WorkTreeStep::retry)
             .containsExactly(tuple(refused, "hidden_args", true));
@@ -367,7 +367,7 @@ class WorkTreeServiceTest {
         assertThat(keys(view)).containsExactly("work:" + search.id());
         WorkTreeItem work = view.waiting().getFirst();
         assertThat(work.title()).isEqualTo("이사 준비");
-        assertThat(work.now().waitFor()).isEqualTo(WorkTreeWait.ASK);
+        assertThat(work.now().waitFor()).isEqualTo(WorkTreeWaitView.ASK);
         assertThat(work.now().label()).isEqualTo("비교");
         assertThat(work.now().done()).isEqualTo(1);
         assertThat(work.now().total()).isEqualTo(3);
@@ -391,7 +391,7 @@ class WorkTreeServiceTest {
         WorkTreeView view = service.of(owner);
 
         assertThat(keys(view)).containsExactly("approval:" + paid);
-        assertThat(view.waiting().getFirst().now().waitFor()).isEqualTo(WorkTreeWait.HANDOFF);
+        assertThat(view.waiting().getFirst().now().waitFor()).isEqualTo(WorkTreeWaitView.HANDOFF);
         assertThat(view.waiting().getFirst().now().need()).isEqualTo("login");
         assertThat(finishedWork.list(owner, null).items()).extracting(FinishedItem::key).doesNotContain("approval:" + paid);
 

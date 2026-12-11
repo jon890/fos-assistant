@@ -11,7 +11,8 @@ export class ScreenFailure extends Error {
   }
 }
 
-export interface SiteRules { blockedSites: string[]; ownedSites: { host: string; connectorId: string }[] }
+/** 요청에 붙어 오는 플러그인이 맡는 사이트다. 그룹 차단 목록은 없어져 받지 않는다(와도 읽지 않는다). */
+export interface SiteRules { ownedSites: { host: string; connectorId: string }[] }
 
 /** 도구의 BlockedSites.host와 같은 사이트 이름을 기록한다. */
 export function siteHost(url: string): string {
@@ -41,7 +42,6 @@ export function allowSite(url: string, rules: SiteRules): string {
     throw new ScreenFailure("blocked_site");
   }
   const matches = (name: string) => host === name || host.endsWith("." + name);
-  if (rules.blockedSites.some(matches)) throw new ScreenFailure("blocked_site");
   const owner = rules.ownedSites.find(item => matches(item.host));
   if (owner) throw new ScreenFailure("owned_site", { connectorId: owner.connectorId });
   return host;

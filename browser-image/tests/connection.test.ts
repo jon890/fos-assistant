@@ -17,6 +17,21 @@ test("Playwright가 확인 창에 답하지 않고 다른 CDP 명령은 그대�
   assert.equal(forwardCommand(msg), msg);
 });
 
+test("연결을 지키면 요청을 기다리지 않고 붙기 시작하고, 붙지 못하면 다시 붙어 본다", async t => {
+  let asked = 0;
+  const server = createServer((_req, res) => { asked++; res.statusCode = 500; res.end(); });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const connection = new BrowserConnection((server.address() as import("node:net").AddressInfo).port);
+  assert.equal(connection.attached(), false);
+  connection.keep();
+  const until = performance.now() + 4000;
+  while (asked < 2 && performance.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.ok(asked >= 2, "붙지 못한 뒤 다시 붙어 보지 않았다");
+  assert.equal(connection.attached(), false);
+});
+
 test("닫힌 포트, 연결 뒤 끊긴 소켓, 응답 마감은 서로 다른 실패가 된다", async t => {
   const server = createServer((_req, res) => {
     res.end(JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/test` }));
@@ -41,5 +56,6 @@ test("닫힌 포트, 연결 뒤 끊긴 소켓, 응답 마감은 서로 다른 �
   hang = true;
   await assert.rejects(connection.get(controller.signal), { message: "deadline exceeded" });
   await new Promise<void>(resolve => server.close(() => resolve()));
-  await assert.rejects(connection.get(new AbortController().signal), { kind: "connect" });
+  // 앞 연결 시도는 요청의 마감과 무관하게 이어지므로 새 연결로 닫힌 포트를 본다
+  await assert.rejects(new BrowserConnection(port).get(new AbortController().signal), { kind: "connect" });
 });

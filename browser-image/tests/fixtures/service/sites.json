@@ -2,32 +2,35 @@
   {
     "url": "https://u@Sub.Example.ORG.:443/search?q=a|b",
     "host": "sub.example.org",
-    "blockedSites": [
-      "example.org"
+    "ownedSites": [
+      {
+        "host": "example.org",
+        "connectorId": "first"
+      }
     ],
-    "ownedSites": [],
-    "error": "blocked_site"
+    "error": "owned_site",
+    "connectorId": "first"
   },
   {
     "url": "https://notexample.org",
     "host": "notexample.org",
-    "blockedSites": [
-      "example.org"
+    "ownedSites": [
+      {
+        "host": "example.org",
+        "connectorId": "first"
+      }
     ],
-    "ownedSites": [],
     "error": null
   },
   {
     "url": "http://[::1]:80/",
     "host": "[::1]",
-    "blockedSites": [],
     "ownedSites": [],
     "error": "blocked_site"
   },
   {
     "url": "https://shop.example.org",
     "host": "shop.example.org",
-    "blockedSites": [],
     "ownedSites": [
       {
         "host": "example.org",

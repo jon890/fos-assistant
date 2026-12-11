@@ -2,7 +2,10 @@ package com.bifos.assistant.admin.toolset.presentation;
 
 import com.bifos.assistant.agent.application.ToolsetCatalogService;
 import com.bifos.assistant.agent.application.ToolsetVisibilityService;
+import com.bifos.assistant.agent.application.dto.ToolsetCatalogView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.admin.CatalogToolsetView;
+import com.bifos.assistant.shared.contract.admin.EnabledToolsetAgentView;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -25,10 +28,8 @@ public class ToolsetAdminController {
 
 
     @GetMapping
-    public List<ToolsetAdminDtos.CatalogToolsetView> read() {
-        return catalog.read(currentUser.requireAdmin()).stream()
-            .map(ToolsetAdminDtos.CatalogToolsetView::from)
-            .toList();
+    public List<CatalogToolsetView> read() {
+        return catalog.read(currentUser.requireAdmin()).stream().map(ToolsetAdminController::view).toList();
     }
 
 
@@ -36,5 +37,11 @@ public class ToolsetAdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void save(@Valid @RequestBody ToolsetAdminDtos.HiddenToolsetsRequest request) {
         visibility.save(currentUser.requireAdmin(), request.hidden());
+    }
+
+
+    private static CatalogToolsetView view(ToolsetCatalogView source) {
+        return new CatalogToolsetView(source.name(), source.label(), source.description(), source.hidden(),
+            source.enabledAgents().stream().map(agent -> new EnabledToolsetAgentView(agent.code(), agent.name())).toList());
     }
 }

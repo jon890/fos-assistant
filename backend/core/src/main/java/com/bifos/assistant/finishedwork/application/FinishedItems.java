@@ -1,20 +1,24 @@
 package com.bifos.assistant.finishedwork.application;
 
-import com.bifos.assistant.shared.contract.common.MessageFile;
+import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.domain.ApprovalGroupKey;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
-import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
-import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
-import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
-import com.bifos.assistant.finishedwork.application.dto.FinishedLine;
-import com.bifos.assistant.finishedwork.application.dto.FinishedMember;
 import com.bifos.assistant.finishedwork.domain.FirstSentence;
 import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
 import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.shared.contract.chat.ChatPlace;
+import com.bifos.assistant.shared.contract.chat.FinishedDetail;
+import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedKindView;
+import com.bifos.assistant.shared.contract.chat.FinishedLine;
+import com.bifos.assistant.shared.contract.chat.FinishedMember;
+import com.bifos.assistant.shared.contract.chat.FinishedStateView;
+import com.bifos.assistant.shared.contract.common.AgentLabelView;
+import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
@@ -95,8 +99,8 @@ final class FinishedItems {
                 }
             } else if (shown(card) && approval.executed()) {
                 // 카드 안의 그만둔 승인과 실행하지 못한 승인은 그 카드의 상태(그만둠, 확인 전 대기)에 든다
-                lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(FinishedKind.APPROVAL, approval.title(),
-                    approval.pluginName(), stateOf(approval), approval.endedAt()));
+                lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(kindOf(FinishedKind.APPROVAL),
+                    approval.title(), approval.pluginName(), stateView(stateOf(approval)), approval.endedAt()));
             }
         }
         for (SettledWorkLog write : writes) {
@@ -106,8 +110,8 @@ final class FinishedItems {
             FinishedTaskCard card = write.executionId() == null ? null : cardOfExecution.get(write.executionId());
             if (card != null) {
                 if (shown(card)) {
-                    lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(FinishedKind.AGENT, write.summary(),
-                        write.target(), FinishedState.valueOf(write.result().name()), write.resultAt()));
+                    lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(kindOf(FinishedKind.AGENT),
+                        write.summary(), write.target(), stateView(FinishedState.valueOf(write.result().name())), write.resultAt()));
                 }
             } else if (!write.resultAt().isBefore(from)
                 && attended(write.executionId(), conversationsByPublicId.get(write.conversationPublicId()))) {
@@ -156,23 +160,23 @@ final class FinishedItems {
                 card.answerExecutionId() == null ? card.anchorMessageId() : null, card.key());
         }
         return item(card.key(), FinishedKind.TASK, state, card.finishedAt(), null, card,
-            FinishedDetail.task(result, state == FinishedState.FAILED ? card.errorCode() : null, sorted), chat);
+            FinishedDetails.task(result, state == FinishedState.FAILED ? card.errorCode() : null, sorted), chat);
     }
 
 
     private FinishedItem followUp(ClosedFollowUp followUp) {
         FinishedState state = followUp.status() == FollowUpStatus.DONE ? FinishedState.DONE : FinishedState.DROPPED;
         return item("follow-up:" + followUp.publicId(), FinishedKind.FOLLOW_UP, state, followUp.closedAt(), followUp.title(), null,
-            FinishedDetail.followUp(followUp.dueAt()), place(conversations.get(followUp.conversationId()), followUp.proposedByExecutionId()));
+            FinishedDetails.followUp(followUp.dueAt()), place(conversations.get(followUp.conversationId()), followUp.proposedByExecutionId()));
     }
 
 
     private FinishedItem approval(FinishedApproval approval) {
         FinishedState state = stateOf(approval);
         String notice = state != FinishedState.UNKNOWN ? null
-            : approval.contentDraft() ? FinishedDetail.CONTENT_DRAFT_NOTICE : FinishedDetail.ACTION_NOTICE;
+            : approval.contentDraft() ? FinishedDetails.CONTENT_DRAFT_NOTICE : FinishedDetails.ACTION_NOTICE;
         return item("approval:" + approval.publicId(), FinishedKind.APPROVAL, state, approval.endedAt(), approval.title(), null,
-            FinishedDetail.approval(approval.pluginName(), notice, refusalOf(approval), List.of()),
+            FinishedDetails.approval(approval.pluginName(), notice, refusalOf(approval), List.of()),
             place(conversations.get(approval.conversationId()), approval.originExecutionId()));
     }
 
@@ -189,10 +193,10 @@ final class FinishedItems {
                 : states.contains(FinishedState.DROPPED) ? FinishedState.DROPPED : FinishedState.DONE;
         Instant finishedAt = group.stream().map(FinishedApproval::endedAt).max(Comparator.naturalOrder()).orElseThrow();
         List<FinishedMember> members = group.stream()
-            .map(approval -> new FinishedMember(approval.publicId(), stateOf(approval), approval.label()))
+            .map(approval -> new FinishedMember(approval.publicId(), stateView(stateOf(approval)), approval.label()))
             .toList();
         return item("approvals:" + first.publicId(), FinishedKind.APPROVAL, state, finishedAt, first.title(), null,
-            FinishedDetail.approval(first.pluginName(), state == FinishedState.UNKNOWN ? FinishedDetail.ACTION_NOTICE : null,
+            FinishedDetails.approval(first.pluginName(), state == FinishedState.UNKNOWN ? FinishedDetails.ACTION_NOTICE : null,
                 refusalOf(first), members),
             place(conversations.get(first.conversationId()), first.originExecutionId()));
     }
@@ -200,7 +204,7 @@ final class FinishedItems {
 
     private FinishedItem agent(SettledWorkLog write) {
         return item("log:" + write.publicId(), FinishedKind.AGENT, FinishedState.valueOf(write.result().name()), write.resultAt(),
-            write.summary(), null, FinishedDetail.agent(write.target()),
+            write.summary(), null, FinishedDetails.agent(write.target()),
             place(conversationsByPublicId.get(write.conversationPublicId()), write.executionId()));
     }
 
@@ -229,8 +233,29 @@ final class FinishedItems {
 
     private FinishedItem item(String key, FinishedKind kind, FinishedState state, Instant finishedAt, String title, FinishedTaskCard card,
         FinishedDetail detail, ChatPlace chat) {
-        return new FinishedItem(key, kind, state, finishedAt, LocalDate.ofInstant(finishedAt, zone), title,
-            card == null ? null : card.agent(), detail, chat, card == null ? List.of() : files.getOrDefault(card.key(), List.of()));
+        List<MessageFile> attached = List.of();
+        if (card != null) {
+            List<MessageFile> found = files.get(card.key());
+            attached = found == null ? List.of() : found;
+        }
+        return new FinishedItem(key, kindOf(kind), stateView(state), finishedAt, LocalDate.ofInstant(finishedAt, zone), title,
+            card == null ? null : label(card.agent()), detail, chat, attached);
+    }
+
+
+    private static FinishedKindView kindOf(FinishedKind kind) {
+        return FinishedKindView.valueOf(kind.name());
+    }
+
+
+    private static FinishedStateView stateView(FinishedState state) {
+        return FinishedStateView.valueOf(state.name());
+    }
+
+
+    /** 화면 이름표다. 지운 에이전트는 칸이 비어 있는 객체로 남고, 맡긴 일이 아니면 null 이다. */
+    private static AgentLabelView label(AgentLabel agent) {
+        return agent == null ? null : new AgentLabelView(agent.code(), agent.name(), agent.icon(), agent.color());
     }
 
 

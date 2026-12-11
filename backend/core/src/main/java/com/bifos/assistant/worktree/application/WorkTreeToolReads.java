@@ -1,25 +1,25 @@
 package com.bifos.assistant.worktree.application;
 
-import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.artifact.application.MessageFileTexts;
-import com.bifos.assistant.shared.contract.common.MessageFile;
-import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
-import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
-import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
 import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
 import com.bifos.assistant.finishedwork.application.dto.ResultAnswer;
-import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
+import com.bifos.assistant.shared.contract.chat.FinishedDetail;
+import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedKindView;
+import com.bifos.assistant.shared.contract.common.AgentLabelView;
+import com.bifos.assistant.shared.contract.common.MessageFile;
+import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.mcp.application.dto.WorkTreeListQuery;
 import com.bifos.assistant.mcp.application.dto.WorkTreeToolResult;
 import com.bifos.assistant.mcp.application.port.WorkTreeReads;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
-import com.bifos.assistant.worktree.application.dto.WorkTreeStep;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
-import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
+import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -272,11 +272,11 @@ public class WorkTreeToolReads implements WorkTreeReads {
 
 
     private static String titleOf(FinishedItem item) {
-        return item.title() != null ? item.title() : item.kind() == FinishedKind.TASK ? agentTitle(item.agent()) : null;
+        return item.title() != null ? item.title() : item.kind() == FinishedKindView.TASK ? agentTitle(item.agent()) : null;
     }
 
 
-    private static String agentTitle(AgentLabel agent) {
+    private static String agentTitle(AgentLabelView agent) {
         return agent != null && agent.name() != null ? agent.name() + "에게 맡긴 일" : "맡긴 일";
     }
 
@@ -295,8 +295,8 @@ public class WorkTreeToolReads implements WorkTreeReads {
     }
 
 
-    private static String columnName(WorkTreeColumn column) {
-        return column == WorkTreeColumn.WAITING ? "waiting" : "running";
+    private static String columnName(WorkTreeColumnView column) {
+        return column == WorkTreeColumnView.WAITING ? "waiting" : "running";
     }
 
 
