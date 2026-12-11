@@ -120,7 +120,7 @@ contracts/
 - `package.json` 의 `predev`, `prebuild`, `pretypecheck`, `pretest:node` 가 생성을 부른다. 브라우저 테스트와 E2E 는 `dev` 나 `build` 를 거치므로 따로 걸지 않는다.
 - 지금 `callControlPlane(path)` 는 `/api/v1/x/${id}` 처럼 값이 채워진 문자열을 받아 그 문자열로는 계약의 경로 키를 고를 수 없다. 그래서 `web/src/lib/control-plane.ts` 에 새 함수 `callContract(method, template, { params, query, body })` 를 더한다. `template` 은 계약의 경로 키(`/api/v1/x/{id}`)이고 함수가 `params` 로 주소를 채운다. 응답 타입은 `paths[template][method]` 의 2xx 응답 본문이다. 결과는 지금처럼 `ControlPlaneResult` 로 돌려준다.
 - `requestControlPlane` 과 `forwardControlPlane` 으로 응답을 그대로 넘기는 Next 경로는 서버 쪽에서 본문을 읽지 않는다. 그 응답을 읽는 브라우저 코드가 직접 쓴 타입 대신 생성된 `components["schemas"]` 타입을 쓴다. 영역 PR 이 그 영역의 브라우저 쪽 타입도 함께 바꾼다.
-- 옛 `callControlPlane<T>` 는 영역 PR 이 옮길 때까지 남기고, 마지막 영역 PR 이 지운다.
+- 라우트는 `callContract` 를 쓴다. `callControlPlane` 은 그 함수가 응답 본문을 읽는 구현으로 `web/src/lib/control-plane.ts` 안에만 남는다.
 - 생성 스크립트는 계약 폴더를 환경 변수 `CONTRACTS_DIR` 로 받고 기본값은 `../contracts` 다. `web/Dockerfile` 의 builder 단계(WORKDIR `/app`)가 `repo` build context 에서 `contracts/` 를 `/contracts` 로 복사하므로 기본값이 그대로 맞는다. `repo` context 는 지금 runner 단계의 문서 복사에만 쓰지만 같은 빌드에 이미 주어져 있다.
 - ky 와 클라이언트 생성은 이번 범위 밖이다(스펙 DECISION10). `fetchControlPlane` 을 바꾸지 않는다.
 
@@ -197,7 +197,7 @@ contracts/
 | REQ1 | CI `quality` 잡의 Redocly lint(필수 검사 `quality` 와 `web` 이 함께 실패한다). `ContractPathsTest` 가 범위 안 경로가 모두 계약에 있음을 본다 |
 | REQ2 | PR1 의 백엔드 테스트가 로그인한 사용자로 `/v3/api-docs` 와 `/swagger-ui/index.html` 에 404 를 받는다. 로그인하지 않은 요청의 상태 코드는 단정하지 않는다. 배포 뒤 코디네이터가 같은 경로를 확인한다 |
 | REQ3 | 영역 PR 마다 응답 검사를 붙인 테스트. `OpenApiResponseContractTest` 가 칸을 지우거나 타입을 바꾼 응답이 실패하는지 본다 |
-| REQ4 | 웹 `typecheck`. 영역 PR 이 그 영역 호출에 `unknown` 이 남지 않았음을 grep 검사로 보인다. 마지막 영역 PR 이 `callControlPlane<` 옛 시그니처를 지운다 |
+| REQ4 | 웹 `typecheck`. 계약 칸 이름이 바뀌면 생성 타입과 `ContractFieldsCovered` 가 실패한다. `web/test/node/contract-call-sites.test.ts` 가 라우트의 `callControlPlane` 직접 호출을 실패로 본다 |
 | REQ5 | `ContractPathsTest`. 계약에 없는 경로를 더한 컨트롤러로 실패하는지 같은 테스트 파일이 본다 |
 | REQ6 | 2단계 영역 PR 의 컴파일과 응답 검사 |
 | REQ7 | `scripts/contracts/changes.ts` 의 Node 테스트(조각 누락, 직접 버전 수정, 적용 순서). workflow 는 버전 봇 PR 머지 뒤 첫 계약 PR 로 확인한다 |
