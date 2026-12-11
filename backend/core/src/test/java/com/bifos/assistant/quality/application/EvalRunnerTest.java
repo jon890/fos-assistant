@@ -1188,7 +1188,7 @@ class EvalRunnerTest {
         when(observer.delegationSettled(CONVERSATION)).thenAnswer(call -> givenBack[0]);
         when(outside.handedOff(any(), eq(CONVERSATION))).thenAnswer(call -> !givenBack[0]);
         when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
-        when(outside.run(any(), eq(CONVERSATION), any(), any(), any())).thenAnswer(call -> {
+        when(outside.run(any(), eq(CONVERSATION), any(), any())).thenAnswer(call -> {
             givenBack[0] = true;
             return null;
         });
@@ -1200,7 +1200,7 @@ class EvalRunnerTest {
 
         InOrder order = inOrder(driver, outside);
         order.verify(driver).send(any(), eq(CONVERSATION), eq("부산 날씨 찾아 줘"), anyList(), any(), any());
-        order.verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        order.verify(outside).run(any(), eq(CONVERSATION), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
@@ -1210,7 +1210,7 @@ class EvalRunnerTest {
     void browserOwnerMismatchFails() {
         when(outside.browserOwner(any(), any())).thenReturn("HUMAN");
         EvalTurn turn = new EvalTurn("부산 날씨 찾아 줘", null, null, false, null, null, false, false, null,
-            List.of(EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.BEFORE)), false);
+            List.of(EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)), false);
 
         runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), browserExpect("NONE"))), null);
 
@@ -1231,7 +1231,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
 
         verify(outside).takeOverDuring(any(), eq(CONVERSATION), any(), any());
-        verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        verify(outside).run(any(), eq(CONVERSATION), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
@@ -1255,7 +1255,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
 
         verify(outside, times(2)).takeOverDuring(any(), eq(CONVERSATION), any(), any());
-        verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        verify(outside).run(any(), eq(CONVERSATION), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
@@ -1273,7 +1273,7 @@ class EvalRunnerTest {
         ItemResult result = lastItem();
         assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
         assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요");
-        verify(outside, never()).run(any(), any(), any(), any(), any());
+        verify(outside, never()).run(any(), any(), any(), any());
     }
 
 
@@ -1352,7 +1352,7 @@ class EvalRunnerTest {
         when(observer.delegationSettled(CONVERSATION)).thenAnswer(call -> finished[0]);
         when(outside.handedOff(any(), eq(CONVERSATION))).thenAnswer(call -> !finished[0]);
         when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
-        when(outside.run(any(), eq(CONVERSATION), any(), any(), any())).thenAnswer(call -> {
+        when(outside.run(any(), eq(CONVERSATION), any(), any())).thenAnswer(call -> {
             finished[0] = true;
             return null;
         });
@@ -1362,7 +1362,7 @@ class EvalRunnerTest {
 
         runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), handoffExpect())), null);
 
-        verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        verify(outside).run(any(), eq(CONVERSATION), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 

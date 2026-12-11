@@ -281,8 +281,7 @@ class EvalRunner {
                 || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
-                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, stopWork);
-                cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
+                cleaned &= settleAndClean(evaluation, setupId, startedAt, stopWork) && conversations.dropConversation(evaluation, setupId);
             }
             cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
             cleanup = EvalCleanupOutcome.of(cleaned);

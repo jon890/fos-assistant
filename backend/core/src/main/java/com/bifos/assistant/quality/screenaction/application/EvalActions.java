@@ -79,8 +79,9 @@ public class EvalActions {
                 case APPROVAL_UNEXECUTED -> closeUnexecuted(user, conversationId, trail);
                 case APPROVAL_CLOSE -> acknowledge(user, conversationId, trail);
                 case APPROVAL_RETRY -> retry(user, conversationId, conversationPublicId, trail);
-                case WORKSPACE_IMPORT, TASK_KNOWLEDGE_REVIEW, BROWSER_TAKEOVER, BROWSER_GIVE_BACK, HANDOFF_FINISH ->
-                    outside.run(user, conversationId, conversationPublicId, action, trail);
+                case WORKSPACE_IMPORT, TASK_KNOWLEDGE_REVIEW, BROWSER_GIVE_BACK, HANDOFF_FINISH ->
+                    outside.run(user, conversationId, action, trail);
+                case BROWSER_TAKEOVER -> throw new IllegalArgumentException("browser-takeover must run during the turn");
             };
         } catch (ApiException ex) {
             log.warn("평가 문항의 동작을 서버가 거절했다 type={} code={}", action.type(), ex.code());

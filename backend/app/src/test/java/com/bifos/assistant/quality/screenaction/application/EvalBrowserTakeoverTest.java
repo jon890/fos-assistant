@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.screenaction.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -142,14 +143,15 @@ class EvalBrowserTakeoverTest {
 
 
     @Test
-    @DisplayName("비서 일이 브라우저를 쥐기 전에 가져오면 새 일은 사람 차지(HUMAN)만 받고 카드를 남기지 않는다. 그래서 차례 앞 가져오기로는 멈춤과 이어 가기를 볼 수 없다")
-    void takeoverBeforeTurnLeavesNoCard() {
+    @DisplayName("차례 앞 가져오기를 실행기에 직접 넘겨도 거절하고 뒤이어 시작한 비서 일이 브라우저 차례를 받는다")
+    void rejectsTakeoverBeforeTurnWithoutHoldingBrowser() {
         EvalAction before = EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.BEFORE);
-        assertThat(actions.run(user, conversation.id(), conversation.publicId(), before, trail)).isNull();
+        assertThatThrownBy(() -> actions.run(user, conversation.id(), conversation.publicId(), before, trail))
+            .isInstanceOf(IllegalArgumentException.class);
 
         AgentExecution fresh = McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
 
-        assertThat(turnRequests.request(fresh).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        assertThat(turnRequests.request(fresh).reason()).isEqualTo(BrowserTurnReason.GRANTED);
         assertThat(openHumanBrowserCards()).isZero();
     }
 
