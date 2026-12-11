@@ -55,7 +55,6 @@
 | [rule-36](rule-36.md) | 로거는 Slf4j로 선언한다. | [lombokLogger](../../backend/config/checkstyle/checkstyle.xml) |
 | [rule-42](rule-42.md) | 긴 함수는 분리 후보로 표시한다. | [MethodLength](../../backend/config/checkstyle/checkstyle.xml), [max-lines-per-function](../../oxlint.config.ts) |
 | [rule-43](rule-43.md) | 고정된 formatter로 Java는 바뀐 파일을, JavaScript와 TypeScript는 저장소 전체를 검사한다. | [spotlessCheck](../../backend/build.gradle.kts), [format:check](../../web/package.json), [포맷 회귀](../../test/spotless-jdt.test.ts) |
-| [rule-44](rule-44.md) | 파일 길이 상한과 기존 위반 기준을 지킨다. | [파일 길이](../../scripts/checks/check-file-length.mjs) |
 | [rule-45](rule-45.md) | 기준 파일은 기존 위반을 줄이는 목록으로만 쓴다. | [기준 파일 관리](../../scripts/checks/quality.ts), [리뷰](../../AGENTS.md) |
 | [rule-46](rule-46.md) | 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../AGENTS.md) |
 | [rule-47](rule-47.md) | 실행 profile은 요청자의 바인딩에서만 고른다. | [요청자 바인딩](../../test/e2e/scenarios/binding.ts), [대화의 profile 유지](../../test/e2e/scenarios/chat.ts), [리뷰](../../AGENTS.md) |
@@ -114,6 +113,7 @@
 | [rule-10](rule-10.md) | 폐지했다. rule-3 의 순서표에서 mcp 가 orchestration 위에 있다. |
 | [rule-13](rule-13.md) | 폐지했다. rule-3 의 순서표에서 people 이 hermes 위에 있다. |
 | [rule-27](rule-27.md) | 폐지했다. rule-5 의 층 방향이 domain 에서 위 층으로 가는 의존을 막는다. |
+| [rule-44](rule-44.md) | 폐지했다. 상한 바로 아래로 맞추려고 파일을 떼면 같은 가변 상태를 나눠 쓰는 얕은 모듈이 생겨, 파일 크기는 모듈 구조로 다루고 함수 길이만 rule-42 가 본다. |
 | [rule-37](rule-37.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-38](rule-38.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-39](rule-39.md) | [rule-35](rule-35.md)로 합쳤다. |
@@ -144,7 +144,6 @@
 | rule-26 | rule-30, rule-31 | 엔티티와 저장 타입은 `domain.entity`, `domain.type` 에 둔다 |
 | rule-32 | rule-33, rule-34, rule-36, rule-86, rule-87 | Lombok 선언과 생성자 주입 |
 | rule-35 | (완료) | Checkstyle 표준 검사 |
-| rule-42 | rule-44 | 함수와 파일 길이 |
 | rule-45 | rule-78 | 기준 파일 |
 | rule-46 | rule-67 | 공개 저장소의 운영값 |
 | rule-47 | rule-48, rule-49, rule-62 | 권한 경계 |
@@ -158,11 +157,11 @@
 | rule-76 | rule-77 | 하위 기능 |
 | rule-79 | rule-81, rule-82, rule-83, rule-84 | admin 경계 |
 
-묶지 않고 그대로 두는 번호는 rule-43, rule-54, rule-56, rule-65, rule-68 이다.
+묶지 않고 그대로 두는 번호는 rule-42, rule-43, rule-54, rule-56, rule-65, rule-68 이다.
 
 요약과 다르게 정한 곳은 아래와 같다.
 
-- 감사 요약은 68개를 22개 묶음으로 잡았다. 다시 읽어 50개를 25개 묶음에 합치고 11개를 폐지한다. 남는 번호는 30개다.
+- 감사 요약은 68개를 22개 묶음으로 잡았다. 다시 읽어 48개를 24개 묶음에 합치고 12개를 폐지한다. 남는 번호는 30개다.
 - rule-30, rule-31 은 사용자 결정대로 폐지하지 않는다. 엔티티 묶음(rule-26)에 넣고, 엔티티를 `domain.entity` 로 옮기는 작업이 끝나면 검사 범위를 모든 기능으로 넓힌다.
 - rule-4 는 rule-3 이 막지 않는다. `shared` 가 층 순서표에 없어 따로 검사하므로 폐지하지 않고 rule-3 에 합친다.
 - rule-87 은 엔티티 묶음이 아니라 Lombok 묶음에 둔다. 검사가 Lombok annotation 을 소스에서 읽는 같은 도구이기 때문이다.
@@ -194,7 +193,7 @@ rule-61 과 rule-63 은 자동화 방법을 찾지 못해 리뷰로 둔다.
 3. 클래스 이름을 고정한 폐지(rule-7, 8, 9, 23). 관련 테스트 코드 약 1,600줄을 지운다.
 4. rule-58 을 web 문서로 옮기고 폐지한다.
 5. backend 구조 묶음(rule-3, 5, 11, 26, 70, 76, 79). ArchRule 의 `/** rule-N: */` 주석을 남길 번호로 바꾼다.
-6. backend 코드 모양 묶음(rule-1, 14, 15, 16, 21, 24, 32, 42, 45, 50).
+6. backend 코드 모양 묶음(rule-1, 14, 15, 16, 21, 24, 32, 45, 50).
 7. 리뷰가 함께 보는 묶음(rule-46, 47, 52, 55, 59, 61, 63). 루트 `AGENTS.md` 의 리뷰 규칙 표를 남길 번호로 바꾼다.
 8. 자동화(rule-54, 56, 57, 60, 62). 도구를 더하면 검사 칸에서 `리뷰` 를 줄인다.
 9. 엔티티 이동이 끝난 뒤 rule-26 묶음의 검사 범위를 모든 기능으로 넓힌다.

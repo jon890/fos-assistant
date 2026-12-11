@@ -92,7 +92,7 @@ main/test Java 전체를 확인하거나 적용할 때는 위 명령에 `-Pforma
 
 전체 포맷 커밋을 `git blame`에서 제외하려면 저장소 루트에서 `git config blame.ignoreRevsFile .git-blame-ignore-revs`를 실행한다.
 
-포맷 범위와 커밋 분리는 [rule-43](../docs/code-rules/rule-43.md), 파일 길이는 [rule-44](../docs/code-rules/rule-44.md), 기존 위반 기준은 [rule-45](../docs/code-rules/rule-45.md)를 따른다.
+포맷 범위와 커밋 분리는 [rule-43](../docs/code-rules/rule-43.md), 기존 위반 기준은 [rule-45](../docs/code-rules/rule-45.md)를 따른다.
 
 ## JPA auditing 범위
 
