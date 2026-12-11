@@ -1,0 +1,343 @@
+/**
+ * PR 을 읽고 댓글 종류의 리뷰를 다는 도구다(design.md 의 "코드 리뷰 도구(PR2)").
+ * 리뷰 종류는 서버가 `COMMENT` 로 고정하고, 모델이 읽은 커밋과 지금 PR 의 마지막 커밋이 같을 때만 올린다.
+ */
+import { z } from "zod";
+import {
+  CLOCK_SKEW_MS,
+  COMMIT_SHA,
+  EXTERNAL_NOTICE,
+  ISSUE_BODY_MAX_CHARS,
+  PAGE_SIZE,
+  PATCH_FILE_MAX_CHARS,
+  PATCH_RESULT_MAX_CHARS,
+  PULL_FILES_PAGE_SIZE,
+  REVIEW_CHECK_PAGES,
+  REVIEW_COMMENTS_MAX,
+  REVIEW_PATH_MAX_CHARS,
+  SEARCH_MAX_RESULTS,
+  WRITE_BODY_MAX_CHARS,
+} from "./constants.ts";
+import { GithubError } from "./errors.ts";
+import type { GithubCall, GithubData } from "./github-client.ts";
+import {
+  codePoints,
+  link,
+  numberArg,
+  pageArg,
+  repoArg,
+  short,
+  textArg,
+  truncate,
+  wholeNumber,
+} from "./inputs.ts";
+import { login } from "./issues.ts";
+import type { RegisterTool } from "./tool-registration.ts";
+
+const STATES = new Set(["open", "closed", "all"]);
+const SIDES = new Set(["LEFT", "RIGHT"]);
+
+const invalid = () => new GithubError("GITHUB_INVALID_INPUT");
+
+const asObject = (data: unknown) => {
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw new GithubError("GITHUB_UNAVAILABLE", {
+      stage: "api",
+      reason: "not_object",
+    });
+  return data as GithubData;
+};
+
+/** PR 의 마지막 커밋 SHA 다. 소문자로 맞춰 비교한다. GitHub 이 주지 않으면 빈 글이다. */
+const headSha = (pull: GithubData) => {
+  const sha = pull.head?.sha;
+  return typeof sha === "string" && COMMIT_SHA.test(sha)
+    ? sha.toLowerCase()
+    : "";
+};
+
+async function readPull(call: GithubCall, repo: string, number: number) {
+  return asObject(
+    (await call.api("GET", `/repos/${repo}/pulls/${number}`, { repo })).data,
+  );
+}
+
+const pullSummary = (pull: GithubData | undefined) => ({
+  number: pull?.number,
+  title: short(pull?.title),
+  state: short(pull?.state, 20),
+  draft: pull?.draft === true,
+  author: short(pull?.user?.login, 100),
+  base: short(pull?.base?.ref, 200),
+  head: short(pull?.head?.ref, 200),
+  updated_at: short(pull?.updated_at, 40),
+  url: link(pull?.html_url),
+});
+
+/**
+ * 파일 한 쪽의 `patch` 를 자른다. 파일 하나는 8,000자, 한 결과는 40,000자까지 담는다.
+ * 결과 상한에 닿은 뒤의 파일은 `patch` 를 비우고 잘림 표시만 남긴다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다.
+ */
+function fileViews(files: GithubData[]) {
+  let budget = PATCH_RESULT_MAX_CHARS;
+  return files.map((file) => {
+    const raw = typeof file?.patch === "string" ? file.patch : null;
+    let patch: string | null = null;
+    let truncated = false;
+    if (raw !== null) {
+      const cut = truncate(raw, Math.min(PATCH_FILE_MAX_CHARS, budget));
+      patch = cut.text;
+      truncated = cut.truncated;
+      budget -= codePoints(cut.text);
+    }
+    return {
+      path: short(file?.filename, REVIEW_PATH_MAX_CHARS),
+      status: short(file?.status, 20),
+      additions: wholeNumber(file?.additions, 0),
+      deletions: wholeNumber(file?.deletions, 0),
+      patch,
+      patch_truncated: truncated,
+    };
+  });
+}
+
+/** 리뷰의 줄 댓글 인자다. 경로와 줄, 쪽, 본문을 검사하고 GitHub 이 받는 모양으로 바꾼다. */
+const commentShape = z.object({
+  path: z.string().default(""),
+  line: z.number().int().default(0),
+  side: z.string().default("RIGHT"),
+  body: z.string().default(""),
+});
+
+function reviewCommentsArg(value: Array<z.output<typeof commentShape>>) {
+  if (value.length > REVIEW_COMMENTS_MAX) throw invalid();
+  return value.map((item) => {
+    const path = item.path.trim();
+    if (!path || codePoints(path) > REVIEW_PATH_MAX_CHARS) throw invalid();
+    const side = item.side.trim().toUpperCase();
+    if (!SIDES.has(side)) throw invalid();
+    return {
+      path,
+      line: numberArg(item.line),
+      side,
+      body: textArg(item.body, WRITE_BODY_MAX_CHARS),
+    };
+  });
+}
+
+/**
+ * 답을 받지 못한 리뷰를 찾는다. 그 PR 의 리뷰에서 이 사용자가 이번 요청 무렵에 같은 커밋에 올린 같은 총평을 찾는다.
+ * 리뷰 목록은 오래된 것부터 오므로 쪽을 끝까지(최대 `REVIEW_CHECK_PAGES` 쪽) 읽고 뒤에서부터 본다.
+ */
+async function findPostedReview(
+  call: GithubCall,
+  repo: string,
+  number: number,
+  commitId: string,
+  body: string,
+  startedAt: number,
+) {
+  const author = await login(call);
+  const reviews: GithubData[] = [];
+  for (let page = 1; page <= REVIEW_CHECK_PAGES; page += 1) {
+    const response = await call.api(
+      "GET",
+      `/repos/${repo}/pulls/${number}/reviews`,
+      { repo, query: { per_page: PAGE_SIZE, page } },
+    );
+    if (Array.isArray(response.data)) reviews.push(...response.data);
+    if (!response.hasNext) break;
+  }
+  return reviews
+    .reverse()
+    .find(
+      (review) =>
+        review?.user?.login === author &&
+        (review?.body ?? "") === body &&
+        typeof review?.commit_id === "string" &&
+        review.commit_id.toLowerCase() === commitId &&
+        Date.parse(review?.submitted_at ?? "") >= startedAt - CLOCK_SKEW_MS,
+    );
+}
+
+export function registerPullTools(register: RegisterTool) {
+  register(
+    "list_github_pull_requests",
+    {
+      repo: z.string().default(""),
+      state: z.string().default("open"),
+      max_results: z.number().int().default(10),
+      page: z.number().int().default(1),
+    },
+    async ({ repo, state, max_results, page }, call) => {
+      const target = repoArg(repo);
+      const wanted = pageArg(page);
+      if (
+        !STATES.has(state) ||
+        max_results < 1 ||
+        max_results > SEARCH_MAX_RESULTS
+      )
+        throw invalid();
+      const response = await call.api("GET", `/repos/${target}/pulls`, {
+        repo: target,
+        query: { state, per_page: max_results, page: wanted },
+      });
+      return {
+        pull_requests: (Array.isArray(response.data) ? response.data : []).map(
+          pullSummary,
+        ),
+        has_more: response.hasNext,
+        notice: EXTERNAL_NOTICE,
+      };
+    },
+  );
+
+  register(
+    "get_github_pull_request",
+    { repo: z.string().default(""), number: z.number().int().default(0) },
+    async ({ repo, number }, call) => {
+      const target = repoArg(repo);
+      const pull = await readPull(call, target, numberArg(number));
+      const body = truncate(pull.body, ISSUE_BODY_MAX_CHARS);
+      return {
+        ...pullSummary(pull),
+        body: body.text,
+        body_truncated: body.truncated,
+        merged: pull.merged === true,
+        head_sha: headSha(pull),
+        changed_files: wholeNumber(pull.changed_files, 0),
+        additions: wholeNumber(pull.additions, 0),
+        deletions: wholeNumber(pull.deletions, 0),
+        created_at: short(pull.created_at, 40),
+        notice: EXTERNAL_NOTICE,
+      };
+    },
+  );
+
+  register(
+    "list_github_pull_request_files",
+    {
+      repo: z.string().default(""),
+      number: z.number().int().default(0),
+      page: z.number().int().default(1),
+    },
+    async ({ repo, number, page }, call) => {
+      const target = repoArg(repo);
+      const pullNumber = numberArg(number);
+      const wanted = pageArg(page);
+      // PR 을 먼저 읽는다. 둘 사이에 새 커밋이 올라오면 옛 head_sha 를 주게 되고, 그 값으로 올린 리뷰는 대조에서 멈춘다.
+      // 순서를 바꾸면 옛 파일에 새 head_sha 를 붙여 주게 되어 리뷰가 다른 코드에 붙을 수 있다.
+      const pull = await readPull(call, target, pullNumber);
+      const response = await call.api(
+        "GET",
+        `/repos/${target}/pulls/${pullNumber}/files`,
+        {
+          repo: target,
+          query: { per_page: PULL_FILES_PAGE_SIZE, page: wanted },
+        },
+      );
+      return {
+        head_sha: headSha(pull),
+        files: fileViews(Array.isArray(response.data) ? response.data : []),
+        has_more: response.hasNext,
+        notice: EXTERNAL_NOTICE,
+      };
+    },
+  );
+
+  register(
+    "create_github_pull_request_review",
+    {
+      repo: z.string().default(""),
+      number: z.number().int().default(0),
+      commit_id: z.string().default(""),
+      body: z.string().default(""),
+      comments: z.array(commentShape).default([]),
+    },
+    async ({ repo, number, commit_id, body, comments }, call) => {
+      const target = repoArg(repo);
+      const pullNumber = numberArg(number);
+      const commitId = commit_id.trim().toLowerCase();
+      if (!COMMIT_SHA.test(commitId)) throw invalid();
+      const content = textArg(body, WRITE_BODY_MAX_CHARS, false);
+      const lines = reviewCommentsArg(comments);
+      if (!content.trim() && !lines.length) throw invalid();
+      // 읽은 커밋에만 단다. 읽은 뒤 새 커밋이 올라왔으면 같은 경로와 줄 번호의 다른 코드에 댓글이 붙으므로 아무것도 올리지 않는다.
+      const current = headSha(await readPull(call, target, pullNumber));
+      if (current !== commitId)
+        throw new GithubError("GITHUB_PULL_REQUEST_CHANGED", {
+          stage: "review",
+          reason: current ? "head_moved" : "no_head",
+        });
+      const path = `/repos/${target}/pulls/${pullNumber}/reviews`;
+      const startedAt = Date.now();
+      let posted: GithubData;
+      try {
+        posted = asObject(
+          (
+            await call.api("POST", path, {
+              repo: target,
+              body: {
+                commit_id: commitId,
+                // 리뷰 종류는 인자로 받지 않는다. 승인과 변경 요청은 하지 않는다(spec DECISION10).
+                event: "COMMENT",
+                ...(content.trim() ? { body: content } : {}),
+                ...(lines.length ? { comments: lines } : {}),
+              },
+            })
+          ).data,
+        );
+      } catch (error) {
+        if (!(error instanceof GithubError) || !error.outcomeUnknown)
+          throw error;
+        // 답을 받지 못했다. 다시 보내지 않고 이 사용자가 방금 올린 같은 총평의 리뷰를 찾는다.
+        const made = await findPostedReview(
+          call,
+          target,
+          pullNumber,
+          commitId,
+          content.trim() ? content : "",
+          startedAt,
+        ).catch(() => undefined);
+        if (!made)
+          throw new GithubError("GITHUB_WRITE_UNKNOWN", {
+            stage: "review",
+            ...error.diagnostic,
+          });
+        return {
+          url: link(made.html_url),
+          comments_posted: null,
+          verified: true,
+        };
+      }
+      const reviewId = wholeNumber(posted.id, 0);
+      if (reviewId < 1)
+        throw new GithubError("GITHUB_WRITE_UNKNOWN", {
+          stage: "review",
+          reason: "no_id",
+        });
+      // 올린 리뷰와 그 줄 댓글을 다시 읽어 확인한다. 읽지 못해도 리뷰는 올라갔으므로 verified 만 거짓으로 둔다.
+      const reread = await call
+        .api("GET", `${path}/${reviewId}`, { repo: target })
+        .then(
+          (response) => response.data?.id === reviewId,
+          () => false,
+        );
+      const posted_comments = await call
+        .api("GET", `${path}/${reviewId}/comments`, {
+          repo: target,
+          query: { per_page: PAGE_SIZE },
+        })
+        .then(
+          (response) =>
+            Array.isArray(response.data) ? response.data.length : null,
+          () => null,
+        );
+      return {
+        url: link(posted.html_url),
+        comments_posted: posted_comments,
+        verified: reread && posted_comments === lines.length,
+      };
+    },
+  );
+}
