@@ -85,7 +85,8 @@ class DeployCheckObserver {
 
     /** 그 대화의 실행 트리에 지금까지 적힌 마지막 사건 번호다. 사건이 없으면 0 이다. 차례 동작 뒤 도구를 고르는 경계다. */
     long lastEventId(Long conversationId) {
-        return treeEvents(conversationId).stream().mapToLong(ExecutionEvent::id).max().orElse(0);
+        List<Long> ids = treeExecutionIds(conversationId);
+        return ids.isEmpty() ? 0L : events.lastTreeEventId(ids);
     }
 
 
@@ -99,9 +100,14 @@ class DeployCheckObserver {
 
 
     private List<ExecutionEvent> treeEvents(Long conversationId) {
-        List<Long> rootIds = roots(conversationId).stream().map(AgentExecution::id).toList();
-        List<Long> allIds = Stream.concat(rootIds.stream(), descendants(rootIds).stream().map(AgentExecution::id)).toList();
+        List<Long> allIds = treeExecutionIds(conversationId);
         return allIds.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(allIds);
+    }
+
+
+    private List<Long> treeExecutionIds(Long conversationId) {
+        List<Long> rootIds = roots(conversationId).stream().map(AgentExecution::id).toList();
+        return Stream.concat(rootIds.stream(), descendants(rootIds).stream().map(AgentExecution::id)).toList();
     }
 
 

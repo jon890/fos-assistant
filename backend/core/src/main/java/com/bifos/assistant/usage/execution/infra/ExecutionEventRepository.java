@@ -93,6 +93,14 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
         @Param("executionIds") Collection<Long> executionIds);
 
 
+    /** 실행 트리에서 모델 측정 줄을 뺀 마지막 사건 번호다. 사건이 없으면 0 이다. */
+    @Query("""
+            select coalesce(max(event.id), 0) from ExecutionEvent event
+             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END')
+            """)
+    long lastTreeEventId(@Param("executionIds") Collection<Long> executionIds);
+
+
     /** 그 실행의 모델 왕복과 턴 종료 표식 줄을 받은 순서대로 읽는다. {@code uk_execution_event_seq} 의 앞 칸을 탄다. */
     @Query("""
             select event from ExecutionEvent event
