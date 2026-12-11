@@ -3,10 +3,11 @@ import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 /**
  * 시스템이 실행하지 못한 승인의 대화 카드와 「다시 시도」, 「닫기」, 보드에서 들어온 `?retry=` 를 본다
- * (docs/features/agent/work-tree/spec.md 의 REQ8, DECISION17, design.md 의 「실행하지 못한 승인」).
+ * (docs/features/agent/work-tree/spec.md 의 REQ8, DECISION17, docs/features/admin/eval-screen-actions/design.md 의 「다시 시도」 와 REQ6).
  *
- * <p>대화와 답은 실제 Control Plane 과 가짜 Hermes 로 만든다. 승인 줄과 작업 트리, 확인 응답은 대역으로 준다. 어떤 줄이 실행하지 못한 승인이
- * 되는지와 확인 API 는 backend 통합 테스트(`WorkTreeServiceTest`, `ConnectorActionControllerTest`)가 본다. 휴대폰 폭은 360px 로 줄여 본다.
+ * <p>대화와 답은 실제 Control Plane 과 가짜 Hermes 로 만든다. 승인 줄과 작업 트리, 확인 응답은 대역으로 준다. 「다시 시도」 는 화면이 글을 만들지 않고
+ * 서버의 다시 시도 API 하나를 부르는지 본다. 그 API 의 대역은 서버가 하는 일처럼 다시 시도 글을 실제 대기 줄에 넣고 응답한다. 글 모양과 답장 대상,
+ * 줄 닫기는 backend 테스트(`ApprovalRetryTextTest`, `ApprovalRetriesTest`)가 본다. 휴대폰 폭은 360px 로 줄여 본다.
  */
 
 test.beforeEach(async ({ page }, testInfo) => {
@@ -15,7 +16,14 @@ test.beforeEach(async ({ page }, testInfo) => {
 
 const ACTION_ID = "0f0e0d0c-0b0a-4908-8706-0504030201c1";
 
-type Sent = { text: string; reply: { messageId: number } | null };
+/** 다시 시도 API 가 받은 본문이다 */
+type RetryCall = { conversationId: string };
+
+/** 다시 시도 API 대역이 할 일이다. 서버처럼 글을 대기 줄에 넣거나, 다시 시도할 수 없다고 거절하거나, 실제 서버로 보낸다 */
+type RetryServer =
+  | { kind: "queue"; text: string; replyMessageId: number | null }
+  | { kind: "refuse" }
+  | { kind: "real" };
 
 /** 기본 대화에 질문 하나를 보내 답을 저장하고, 그 대화 번호와 답의 실행 번호, 메시지 번호를 돌려준다 */
 async function roomWithAnswer(page: Page) {
@@ -72,42 +80,66 @@ function waitingApproval(refusal: string, retry: boolean, chat: unknown) {
 }
 
 /**
- * 승인 줄, 작업 트리, 확인 API 를 대역한다. 확인하면 승인 줄이 확인한 줄로 바뀌고 작업 트리에서 빠진다. 보낸 글은 실제 서버로 보내고
- * 그 본문을 모은다.
+ * 승인 줄, 작업 트리, 확인 API, 다시 시도 API 를 대역한다. 확인하거나 다시 시도하면 승인 줄이 확인한 줄로 바뀌고 작업 트리에서 빠진다.
+ * 화면이 글을 직접 보내는지 보려고 보통 보내기와 대기 줄 쓰기의 본문도 모은다.
  */
-async function routeRetry(page: Page, errorCode: string, retry: boolean, place: { conversationId: string; executionId: number } | null) {
-  const state = { acknowledged: 0, sent: [] as Sent[] };
-  await page.route("**/api/chat/conversations/*/connector-actions", (route: Route) =>
-    route.fulfill({
-      json: [action(errorCode, place?.executionId ?? null, state.acknowledged > 0 ? "2026-12-04T04:00:00Z" : null)],
-    }),
-  );
+async function routeRetry(
+  page: Page,
+  errorCode: string,
+  retry: boolean,
+  place: { conversationId: string; executionId: number } | null,
+  server: RetryServer = { kind: "refuse" },
+) {
+  const state = { acknowledged: 0, retried: 0, calls: [] as RetryCall[], sent: [] as unknown[] };
+  const closed = () => state.acknowledged + state.retried > 0;
+  const row = () => action(errorCode, place?.executionId ?? null, closed() ? "2026-12-04T04:00:00Z" : null);
+  await page.route("**/api/chat/conversations/*/connector-actions", (route: Route) => route.fulfill({ json: [row()] }));
   await page.route("**/api/work-tree", (route: Route) =>
     route.fulfill({
       json: {
-        waiting:
-          state.acknowledged > 0
-            ? []
-            : [waitingApproval(errorCode, retry, place && { ...place, messageId: null, card: null })],
+        waiting: closed() ? [] : [waitingApproval(errorCode, retry, place && { ...place, messageId: null, card: null })],
         running: [],
       },
     }),
   );
   await page.route(`**/api/connector-actions/${ACTION_ID}/acknowledge`, (route: Route) => {
     state.acknowledged += 1;
-    return route.fulfill({ json: action(errorCode, place?.executionId ?? null, "2026-12-04T04:00:00Z") });
+    return route.fulfill({ json: row() });
   });
+  await page.route(`**/api/work-tree/approvals/${ACTION_ID}/retry`, async (route: Route) => {
+    const call = route.request().postDataJSON() as RetryCall;
+    state.calls.push(call);
+    if (server.kind === "real") return route.continue();
+    if (server.kind === "refuse")
+      return route.fulfill({
+        status: 409,
+        json: { code: "CONNECTOR_ACTION_NOT_RETRYABLE", message: "이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요." },
+      });
+    // 서버가 하는 일처럼 다시 시도 글을 그 대화의 실제 대기 줄에 넣는다. 쉬는 대화면 서버가 곧 그 글로 turn 을 연다.
+    const queued = await page.request.post(`/api/chat/conversations/${call.conversationId}/pending`, {
+      data: { text: server.text, steer: false, ...(server.replyMessageId === null ? {} : { replyMessageId: server.replyMessageId }) },
+    });
+    expect(queued.ok(), `대기 줄에 넣지 못했다: ${queued.status()}`).toBeTruthy();
+    const { added } = (await queued.json()) as { added: { id: number } };
+    state.retried += 1;
+    return route.fulfill({ json: { pendingId: added.id, action: row() } });
+  });
+  // 화면이 스스로 보내는 글이다. 다시 시도 글은 서버가 넣으므로 비어 있어야 한다. 대역이 넣는 대기 글은 page.request 라 여기 걸리지 않는다.
   await page.route("**/api/chat/stream", (route: Route) => {
-    const body = route.request().postDataJSON() as Sent;
-    state.sent.push({ text: body.text, reply: body.reply });
+    state.sent.push(route.request().postDataJSON());
+    return route.continue();
+  });
+  await page.route("**/api/chat/conversations/*/pending", (route: Route) => {
+    if (route.request().method() === "POST") state.sent.push(route.request().postDataJSON());
     return route.continue();
   });
   return state;
 }
 
-test("대화의 실행하지 못한 승인 카드는 까닭과 다시 시도, 닫기를 보이고, 다시 시도는 그 답에 답장으로 다시 해 달라는 글을 보낸 뒤 카드를 닫는다", async ({ page }) => {
+test("대화 카드의 다시 시도는 서버의 다시 시도 API 를 그 대화로 한 번 부르고, 서버가 넣은 다시 시도 글과 그 답이 보이며 카드가 닫힌다", async ({ page }) => {
   const room = await roomWithAnswer(page);
-  const state = await routeRetry(page, "connection_changed", true, room);
+  const text = `실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘`;
+  const state = await routeRetry(page, "connection_changed", true, room, { kind: "queue", text, replyMessageId: room.messageId });
   await page.reload();
 
   const card = page.getByTestId("unexecuted-approval");
@@ -117,10 +149,13 @@ test("대화의 실행하지 못한 승인 카드는 까닭과 다시 시도, �
   await expect(card.getByRole("button", { name: "닫기" })).toBeVisible();
   await card.getByRole("button", { name: "다시 시도" }).click();
 
-  await expect(page.getByTestId("user-message").last()).toContainText(`실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘`);
+  await expect(page.getByTestId("user-message").last()).toContainText(text);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
   await expect(card).toHaveCount(0);
-  expect(state.acknowledged).toBe(1);
-  expect(state.sent).toEqual([{ text: `실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘`, reply: expect.objectContaining({ messageId: room.messageId }) }]);
+  expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
+  // 글은 서버가 넣고 줄도 서버가 닫는다. 화면은 글을 보내지 않고 확인 API 도 부르지 않는다.
+  expect(state.sent).toEqual([]);
+  expect(state.acknowledged).toBe(0);
 });
 
 test("정책이 막은 승인 카드는 다시 시도 없이 닫기만 있고 닫으면 흐름에서 빠진다", async ({ page }) => {
@@ -137,10 +172,11 @@ test("정책이 막은 승인 카드는 다시 시도 없이 닫기만 있고 �
   expect(state.sent).toEqual([]);
 });
 
-test("보드의 다시 시도는 기본 대화로 가서 주소의 값을 지우고 가려진 글로 막힌 승인을 가려지는 내용 없이 다시 해 달라고 한 번 보낸다", async ({ page }) => {
-  await roomWithAnswer(page);
-  // 기본 대화 밖 승인이라 답장 없이 보낸다.
-  const state = await routeRetry(page, "hidden_args", true, null);
+test("보드의 다시 시도는 기본 대화로 가서 주소의 값을 지우고 그 기본 대화로 서버의 다시 시도 API 를 한 번 부른다", async ({ page }) => {
+  const room = await roomWithAnswer(page);
+  // 기본 대화 밖 승인이라 서버가 답장 없이 넣는다.
+  const text = `실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘 가려지는 내용 없이`;
+  const state = await routeRetry(page, "hidden_args", true, null, { kind: "queue", text, replyMessageId: null });
   await page.goto("/todo");
 
   const board = page.getByTestId("todo-waiting").locator(`[data-key="approval:${ACTION_ID}"]`);
@@ -148,10 +184,44 @@ test("보드의 다시 시도는 기본 대화로 가서 주소의 값을 지우
   await board.getByRole("link", { name: "다시 시도" }).click();
 
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]+$/);
-  await expect(page.getByTestId("user-message").last()).toContainText(`실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘 가려지는 내용 없이`);
-  await expect.poll(() => state.acknowledged).toBe(1);
-  expect(state.sent).toEqual([{ text: `실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘 가려지는 내용 없이`, reply: null }]);
+  await expect(page.getByTestId("user-message").last()).toContainText(text);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+  expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
+  expect(state.sent).toEqual([]);
+  expect(state.acknowledged).toBe(0);
   await expect(page.getByTestId("unexecuted-approval")).toHaveCount(0);
+});
+
+test("서버가 다시 시도할 수 없다고 거절하면 카드에 닫기를 눌러 달라는 안내가 보이고 글이 가지 않으며 카드가 남는다", async ({ page }) => {
+  const room = await roomWithAnswer(page);
+  const state = await routeRetry(page, "connection_changed", true, room, { kind: "refuse" });
+  await page.reload();
+
+  const card = page.getByTestId("unexecuted-approval");
+  await card.getByRole("button", { name: "다시 시도" }).click();
+
+  await expect(card).toContainText("이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요.");
+  expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
+  expect(state.sent).toEqual([]);
+  await expect(page.getByTestId("user-message")).toHaveCount(1);
+  await expect(card.getByRole("button", { name: "닫기" })).toBeVisible();
+});
+
+test("다시 시도 요청이 실제 서버까지 가서 그 승인을 찾지 못하면 다시 눌러 달라는 안내가 보이고 글이 가지 않는다", async ({ page }) => {
+  const room = await roomWithAnswer(page);
+  // 승인 줄은 대역이라 실제 서버에는 없다. 웹 서버 라우트를 거쳐 Control Plane 이 거절하는 길을 본다.
+  const state = await routeRetry(page, "connection_changed", true, room, { kind: "real" });
+  await page.reload();
+
+  const card = page.getByTestId("unexecuted-approval");
+  const answered = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/work-tree/approvals/${ACTION_ID}/retry`);
+  await card.getByRole("button", { name: "다시 시도" }).click();
+  expect((await answered).status()).toBe(404);
+
+  await expect(card).toContainText("다시 해 달라는 글을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요.");
+  expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
+  expect(state.sent).toEqual([]);
+  await expect(page.getByTestId("user-message")).toHaveCount(1);
 });
 
 test("그 일이 아직 돌고 있어 서버가 다시 시도를 막은 승인은 대화 카드에 닫기만 있다", async ({ page }) => {

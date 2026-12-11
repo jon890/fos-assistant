@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   failedApprovals,
-  findRetryTarget,
   itemTitle,
   kindLabel,
   nowText,
+  retryable,
   retryHref,
-  retryText,
   stepText,
   withoutFinished,
   type WorkTreeItem,
@@ -19,7 +18,7 @@ import { roomEntryQuery } from "../../src/lib/notification.ts";
 import { fileHref, fileTitle, type FinishedFile } from "../../src/lib/finished-work.ts";
 
 /**
- * 「할 일」 보드 작업 카드의 종류 이름, 지금 단계 글, 단계 글, 완료와 겹친 열쇠 빼기, 실행하지 못한 승인의 다시 시도 글을 본다
+ * 「할 일」 보드 작업 카드의 종류 이름, 지금 단계 글, 단계 글, 완료와 겹친 열쇠 빼기, 실행하지 못한 승인을 다시 시도할 수 있는지를 본다
  * (docs/features/agent/work-tree/design.md 의 「지금 단계」, 「보드 화면(PR2)」, 「실행하지 못한 승인」).
  */
 
@@ -167,42 +166,11 @@ function view(waiting: WorkTreeItem[]): WorkTreeView {
   return { waiting, running: [] };
 }
 
-test("승인 작업의 다시 시도 글은 제목과 대상이고, 가려진 글로 막혔으면 끝에 가려지는 내용 없이를 붙인다", () => {
+test("승인 한 건은 열쇠의 번호로, 맡긴 일 안의 실패는 단계의 번호로 찾아 서버가 준 retry 로 다시 시도할 수 있다고 본다", () => {
   const single = item({ now: now({ wait: "APPROVAL", label: "장바구니 담기", refusal: "connection_changed", retry: true }) });
-  const target = findRetryTarget(view([single]), "a1");
-  assert.ok(target);
-  assert.equal(target.retry, true);
-  assert.equal(
-    retryText(target, { title: "장바구니 담기", target: "우유 2개" }),
-    `실행하지 못한 "장바구니 담기"(우유 2개)을 다시 해 줘`,
-  );
-  assert.equal(retryText(target, { title: null, target: null }), `실행하지 못한 "장바구니 담기"을 다시 해 줘`);
-  const hidden = findRetryTarget(
-    view([item({ now: now({ wait: "APPROVAL", label: "글 올리기", refusal: "hidden_args", retry: true }) })]),
-    "a1",
-  );
-  assert.ok(hidden);
-  assert.equal(
-    retryText(hidden, { title: "글 올리기", target: null }),
-    `실행하지 못한 "글 올리기"을 다시 해 줘 가려지는 내용 없이`,
-  );
-});
-
-test("맡긴 일 안의 실패는 일이 열려 있으면 그 하위 작업을 다시 해 달라고, 끝났으면 같은 에이전트에게 다시 맡겨 달라고 보낸다", () => {
+  assert.equal(retryable(view([single]), "a1"), true);
   const subtask = step({ kind: "SUBTASK", title: "상품 담기", agent: SHOPPING, actionId: "c1", refusal: "not_executable", retry: true });
-  const work = item({ key: "work:7", kind: "TASK", title: "이사 준비", steps: [subtask] });
-  const open = findRetryTarget(view([work]), "c1");
-  assert.ok(open);
-  assert.equal(
-    retryText(open, { title: "장바구니 담기", target: null }),
-    `"이사 준비" 의 "상품 담기" 을 다시 해 줘. "장바구니 담기" 을 실행하지 못했어`,
-  );
-  const ended = findRetryTarget(view([{ ...work, ended: true }]), "c1");
-  assert.ok(ended);
-  assert.equal(
-    retryText(ended, { title: "장바구니 담기", target: null }),
-    `쇼핑 담당에게 "상품 담기" 을 다시 맡겨 줘. "장바구니 담기" 을 실행하지 못했어`,
-  );
+  assert.equal(retryable(view([item({ key: "work:7", kind: "TASK", title: "이사 준비", steps: [subtask] })]), "c1"), true);
 });
 
 test("하위 작업이 돌고 있거나 정책이 막은 실패는 서버의 retry 가 거짓이라 다시 시도 대상이 아니고, 모르는 번호는 찾지 못한다", () => {
@@ -212,8 +180,8 @@ test("하위 작업이 돌고 있거나 정책이 막은 실패는 서버의 ret
     column: "RUNNING",
     steps: [step({ kind: "SUBTASK", actionId: "d1", refusal: "not_executable", retry: false })],
   });
-  assert.equal(findRetryTarget({ waiting: [], running: [running] }, "d1")?.retry, false);
-  assert.equal(findRetryTarget(view([item()]), "zz"), null);
+  assert.equal(retryable({ waiting: [], running: [running] }, "d1"), false);
+  assert.equal(retryable(view([item()]), "zz"), false);
 });
 
 test("보드의 다시 시도 주소는 홈을 거쳐 기본 대화로 간다", () => {
