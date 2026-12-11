@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
@@ -12,7 +13,6 @@ import com.bifos.assistant.chat.artifact.application.ArtifactAutoVault;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
-import com.bifos.assistant.chat.conversation.application.port.ScheduledTurnExecutions;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.starter.application.StarterSuggestionService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -24,7 +24,6 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.application.dto.AssembledContext;
-import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -71,7 +70,6 @@ class ChatTurnLifecycle {
     private final ResultDeliveryRecorder resultDeliveries;
     private final ChatRunEvents chatRunEvents;
     private final AgentRuntimes runtimes;
-    private final ScheduledTurnExecutions scheduledTurns;
     private final OpenWorkInstructions openWork;
     private final ResponseTimeRecorder responseTimes;
     private final TransactionTemplate transactions;
@@ -211,7 +209,9 @@ class ChatTurnLifecycle {
         if (pending.intent() instanceof TurnIntent.ProactiveCheck proactive) {
             return finishCheck(pending, proactive.check(), execution.id(), answer);
         }
-        answer = reportShellUse(pending.intent(), execution.id(), answer);
+        // 예약 작업의 답 끝 알림용 요약 줄은 대화에 남기지 않고 알림 본문으로만 넘긴다(알림 스펙 DECISION25)
+        NoticeSummary notice = pending.intent() instanceof TurnIntent.Scheduled ? NoticeSummary.split(answer) : new NoticeSummary(answer, null);
+        answer = notice.text();
         String saved = answer;
         // 답 저장과 응답 시간의 답 저장 시각을 한 트랜잭션에 둔다. 답 저장이 실패한 실행을 완료로 세지 않는다(응답 시간 추이 설계)
         ChatMessage message = transactions.execute(status -> {
@@ -226,21 +226,8 @@ class ChatTurnLifecycle {
             execution.id(),
             answer,
             message.id(),
-            false);
-    }
-
-
-    /** 예약 작업의 답이나 위임 결과를 전하는 답에 그 실행의 셸 사용을 덧붙인다. */
-    private String reportShellUse(TurnIntent intent, Long executionId, String answer) {
-        return switch (intent) {
-            case TurnIntent.Scheduled scheduled when scheduled.userTask() -> scheduledTurns.reportShellUse(answer, executionId, List.of());
-            case TurnIntent.DelegationResults results when results.fromUnattended() || results.retry() ->
-                scheduledTurns.reportShellUse(answer, null, results.items().stream()
-                    .filter(item -> item.source() == ContextSource.DELEGATION_RESULT)
-                    .map(item -> Long.valueOf(item.ref().substring("execution:".length())))
-                    .distinct().toList());
-            default -> answer;
-        };
+            false,
+            notice.summary());
     }
 
 
@@ -288,6 +275,9 @@ class ChatTurnLifecycle {
                 pending.onEvent()
                     .accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
             }
+        }
+        if (pending.intent() instanceof TurnIntent.Scheduled) {
+            answer = NoticeSummary.split(answer).text();
         }
         ChatMessage message = answer.isBlank() ? null : messages.save(answerMessage(pending, answer, execution.id()));
         if (result != null

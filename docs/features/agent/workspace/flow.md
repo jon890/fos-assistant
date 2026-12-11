@@ -298,7 +298,7 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 
 | 코드 | 뜻 | Control Plane 응답 |
 | --- | --- | --- |
-| `INVALID_REQUEST` | 주인 키나 경로가 규칙에 맞지 않는다 | 502 `WORKSPACE_DELETE_FAILED` |
+| `INVALID_REQUEST` | 주인 키, 경로, 항목 상한 등 요청값이 규칙에 맞지 않는다 | 502 `WORKSPACE_DELETE_FAILED` |
 | `NOT_FOUND` | 없는 경로 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
 | `LINK_IN_PATH` | 중간 조각이 링크이거나 디렉터리가 아니다 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
 | `TOO_MANY_ENTRIES` | 디렉터리 안의 항목이 `max_entries` 를 넘는다. 아무것도 지우지 않았다 | 409 `WORKSPACE_DELETE_TOO_MANY` |
@@ -313,6 +313,8 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 - 지우는 크기에는 상한을 두지 않는다. 지우는 비용은 항목 수를 따르고 파일 크기를 따르지 않는다
 - 요청마다 시각, 주인 키, 경로, 종류, 지운 항목 수, 결과를 감사 기록 한 줄로 남긴다. 파일 본문은 읽지도 남기지도 않는다
 - 실행 공간 루트만 쓰기로 붙이고, 지우는 데 필요한 권한만 갖는다
+
+평가에서 가져온 파일을 정리할 때는 항목 상한 0을 보낸다. 확인 직후 파일이 폴더로 바뀌어도 안에 항목이 있으면 남긴다. 도우미가 `INVALID_REQUEST`로 거절하면 그 경로를 평가에 기록하고 같은 삭제 요청을 다시 보내지 않는다. 나머지 정리가 끝나면 파일이 남았다는 결과를 유지한 채 다음 평가가 시작할 수 있게 실행 슬롯을 놓는다.
 
 ### 관리자 용량
 

@@ -1,9 +1,10 @@
 package com.bifos.assistant.workspace.infra;
 
-import com.bifos.assistant.workspace.config.WorkspaceProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.workspace.config.WorkspaceProperties;
+import com.bifos.assistant.workspace.domain.WorkspaceDeleteRejected;
 import com.bifos.assistant.workspace.domain.WorkspaceDeleter;
 import com.bifos.assistant.workspace.domain.WorkspaceDeletion;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
@@ -176,6 +177,7 @@ public class UnixSocketWorkspaceDeleter implements WorkspaceDeleter {
             JsonNode code = root.get("code");
             String value = code != null && code.isString() ? code.asString() : "";
             throw switch (value) {
+                case "INVALID_REQUEST" -> new WorkspaceDeleteRejected();
                 case "NOT_FOUND", "LINK_IN_PATH" ->
                     new ApiException(ErrorCode.WORKSPACE_ENTRY_NOT_FOUND, "workspace entry not found");
                 case "TOO_MANY_ENTRIES" ->

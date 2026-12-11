@@ -77,14 +77,12 @@ class CheckAnswerRendererTest {
 
 
     @Test
-    @DisplayName("셸을 쓴 보고는 보고 칸 끝에 횟수와 실행 기록 링크를 붙이고, 쓰지 않은 보고에는 붙이지 않는다")
-    void reportShowsShellCountAndExecutionLink() {
-        CheckReport plain = new CheckReport(List.of("바뀜"), List.of(), List.of(), List.of(), List.of());
+    @DisplayName("옛 보고에 셸 사용 수가 적혀 있어도 보고 칸에 셸 줄과 실행 기록 링크를 그리지 않는다")
+    void reportHidesShellCount() {
+        CheckReport old = new CheckReport(List.of("바뀜"), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), 2, 31L);
         CheckResultBlock result = block(null, List.of(), List.of(), List.of(), List.of());
 
-        assertThat(renderer.render(result, List.of(), plain)).doesNotContain("셸 명령");
-        assertThat(renderer.render(result, List.of(), plain.withShell(2, 31L)))
-            .contains("셸 명령 2개를 실행했어요 ([실행 기록](/executions/31))");
+        assertThat(renderer.render(result, List.of(), old)).contains("바뀜").doesNotContain("셸 명령", "/executions/");
     }
 
 

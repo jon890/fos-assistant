@@ -16,6 +16,7 @@ import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.ScenarioResult;
 import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.application.dto.OpenedScenario;
+import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
@@ -173,6 +174,21 @@ public class EvalRuns {
     }
 
 
+    /** 거절된 파일의 기록은 실행 중 정리와 종료 뒤 정리가 모두 붙일 수 있다. */
+    void recordCleanupRejection(Long runId, String bundle, String question, MadeThing rejected) {
+        slot.underLock(() -> {
+            QualityRun run = runs.findById(runId).orElseThrow();
+            EvalResult result = run.evalResult();
+            if (result.needsCleanup()) {
+                run.replaceEval(result.withItems(item -> item.bundle().equals(bundle) && item.question().equals(question)
+                    ? item.withMade(rejected)
+                    : item));
+            }
+            return null;
+        });
+    }
+
+
     /**
      * 묶음 결과를 적고 줄을 끝낸다. 고른 묶음이 모두 통과해야 {@code PASSED} 다.
      *
@@ -182,17 +198,19 @@ public class EvalRuns {
      * @param cleaned 모든 문항이 만든 것을 지웠으면 참. 줄에 비우기 끝남을 함께 적고 실행 슬롯을 놓는다
      */
     public QualityRun finish(Long runId, List<BundleResult> bundles, boolean stopped, boolean cleaned) {
-        return slot.underLock(() -> finishLocked(runId, bundles, stopped, cleaned));
+        return finish(runId, bundles, stopped, EvalCleanupOutcome.of(cleaned));
     }
 
 
-    private QualityRun finishLocked(Long runId, List<BundleResult> bundles, boolean stopped, boolean cleaned) {
+    QualityRun finish(Long runId, List<BundleResult> bundles, boolean stopped, EvalCleanupOutcome cleanup) {
+        return slot.underLock(() -> finishLocked(runId, bundles, stopped, cleanup));
+    }
+
+
+    private QualityRun finishLocked(Long runId, List<BundleResult> bundles, boolean stopped, EvalCleanupOutcome cleanup) {
         QualityRun run = runs.findById(runId).orElseThrow();
         if (!run.running()) {
-            if (cleaned) {
-                run.replaceEval(run.evalResult().markCleaned());
-                run.releaseSlot();
-            }
+            settleCleanup(run, cleanup);
             return run;
         }
         // 마무리하지 못해 RUNNING 으로 남은 문항은 실패로 닫는다. 끝난 줄에 도는 문항이 남지 않게 한다.
@@ -203,34 +221,41 @@ public class EvalRuns {
         // 사람 비교만 남은 답변 품질 묶음은 옛 평가의 종료 코드처럼 통과로 센다.
         boolean passed = !stopped && !bundles.isEmpty() && bundles.stream().allMatch(bundle -> "PASSED".equals(bundle.status())
             || AnswerQualityJudge.PENDING_COMPARE.equals(bundle.status()));
-        if (cleaned) {
-            run.replaceEval(run.evalResult().markCleaned());
-            run.releaseSlot();
-        }
-        modelCalls.finish(run, !stopped && cleaned);
+        modelCalls.finish(run, !stopped && cleanup == EvalCleanupOutcome.CLEANED);
         run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
+        settleCleanup(run, cleanup);
         return run;
     }
 
 
-    /** 모든 문항이 만든 것을 지웠다고 적고 실행 슬롯을 같은 트랜잭션에서 놓는다. 끝난 줄에 적는다. */
-    public void markCleaned(Long runId) {
+    /** 끝난 줄의 정리 결과를 적는다. 다시 시도할 정리가 없으면 그 트랜잭션에서 실행 슬롯을 놓는다. */
+    void settleCleanup(Long runId, EvalCleanupOutcome cleanup) {
         slot.underLock(() -> {
-            runs.findById(runId).ifPresent(run -> {
-                run.replaceEval(run.evalResult().markCleaned());
-                if (!run.running()) {
-                    run.releaseSlot();
-                }
-            });
+            runs.findById(runId).ifPresent(run -> settleCleanup(run, cleanup));
             return null;
         });
     }
 
 
-    /** 보관 기간이 지나 지운 대화의 링크를 비운다. 지우지 못한 대화의 링크는 남긴다. */
-    @Transactional
+    private void settleCleanup(QualityRun run, EvalCleanupOutcome cleanup) {
+        if (cleanup == EvalCleanupOutcome.RETRY || run.running()) {
+            return;
+        }
+        EvalResult result = run.evalResult();
+        if (!result.needsCleanup()) {
+            return;
+        }
+        run.replaceEval(cleanup == EvalCleanupOutcome.CLEANED ? result.markCleaned() : result.abandonCleanup(clock.instant()));
+        run.releaseSlot();
+    }
+
+
+    /** 보관 기간이 지나 지운 대화의 링크를 비운다. 정리 결과와 같은 잠금으로 결과 JSON 을 함께 보호한다. */
     public void dropLinks(Long runId, Set<UUID> removed) {
-        runs.findById(runId).ifPresent(run -> run.replaceEval(run.evalResult().withItems(item -> item.conversationPublicId() != null && removed.contains(item.conversationPublicId()) ? item.withoutLinks() : item)));
+        slot.underLock(() -> {
+            runs.findById(runId).ifPresent(run -> run.replaceEval(run.evalResult().withItems(item -> item.conversationPublicId() != null && removed.contains(item.conversationPublicId()) ? item.withoutLinks() : item)));
+            return null;
+        });
     }
 
 
@@ -238,7 +263,7 @@ public class EvalRuns {
     @Transactional(readOnly = true)
     public List<Long> uncleaned() {
         return runs.findByKindAndStatusNot(QualityRunKind.EVAL, QualityRunStatus.RUNNING).stream()
-            .filter(run -> !run.evalResult().cleaned())
+            .filter(run -> run.evalResult().needsCleanup())
             .map(QualityRun::id)
             .toList();
     }

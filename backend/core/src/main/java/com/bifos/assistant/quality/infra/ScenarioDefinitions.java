@@ -4,8 +4,6 @@ import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.LocalTime;
-import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +31,6 @@ public class ScenarioDefinitions {
     static final String LOCATION = "classpath*:quality/scenarios/";
 
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
-    private static final Pattern TASK_AT = Pattern.compile("\\d{2}:\\d{2}");
-    private static final LocalTime QUIET_EVENING = LocalTime.of(22, 0);
     private static final JsonMapper JSON = JsonMapper.builder()
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
         .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
@@ -137,25 +133,10 @@ public class ScenarioDefinitions {
     }
 
 
-    /**
-     * 작업 단계는 빈 지시를 받지 않고 기대를 두지 않는다. 판정은 셸 사용 알림이 정한다. 넣을 시각은 22:00 부터 23:59 까지만 받는다. 판정이 "다음 날 07:00" 을
-     * 기대하므로 22시 전(미루지 않음)이나 07시 전(같은 날 07:00)은 정의 오류다.
-     */
+    /** 작업 단계는 빈 지시를 받지 않고 기대를 두지 않는다. 판정은 셸 알림이 없는지로 정한다. */
     private static void validateTask(String name, Step step) {
         if (step.task().prompt() == null || step.task().prompt().isBlank() || !step.expect().equals(ScenarioDefinition.Expect.NONE)) {
             throw invalid(name, "step " + step.id() + " must give a non-blank task prompt and no expectation");
-        }
-        if (step.task().at() == null) {
-            return;
-        }
-        LocalTime at;
-        try {
-            at = TASK_AT.matcher(step.task().at()).matches() ? LocalTime.parse(step.task().at()) : null;
-        } catch (DateTimeParseException ex) {
-            at = null;
-        }
-        if (at == null || at.isBefore(QUIET_EVENING)) {
-            throw invalid(name, "step " + step.id() + " must set task at as HH:mm between 22:00 and 23:59");
         }
     }
 

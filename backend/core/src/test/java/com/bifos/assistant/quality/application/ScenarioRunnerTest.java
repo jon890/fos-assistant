@@ -11,8 +11,6 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.application.dto.ExecutionNotice;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.TaskFire;
-import com.bifos.assistant.quality.infra.ScenarioNoticeClock;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.worklog.application.WorkLogReads;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
@@ -131,16 +129,13 @@ class ScenarioRunnerTest {
     private final List<ChatMessage> roomMessages = new ArrayList<>();
     private final AtomicInteger briefed = new AtomicInteger();
     private final AtomicReference<EvaluationBriefingRun> briefingRun = new AtomicReference<>();
-    private final ScenarioNoticeClock noticeClock = new ScenarioNoticeClock();
     private final ExecutionToolOutcomes toolOutcomes = mock(ExecutionToolOutcomes.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final ConnectorActionRoots actionRoots = mock(ConnectorActionRoots.class);
     private final WorkLogReads workLogs = mock(WorkLogReads.class);
     private final ConnectorBindingLookup bindingLookup = mock(ConnectorBindingLookup.class);
-    private final ServiceTimeProperties serviceTime = new ServiceTimeProperties("Asia/Seoul");
     /** 작업 단계의 발화가 끝났을 때 루트 실행 트리의 셸 사용 알림이다. */
     private final List<ExecutionNotice> shellNotices = new ArrayList<>();
-    private final AtomicReference<Instant> registeredAtFire = new AtomicReference<>();
     private ScenarioRunner runner;
 
 
@@ -148,8 +143,7 @@ class ScenarioRunnerTest {
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
             new ScenarioMeaningJudge(runs, executions, runtimes, modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
-            new ScenarioUnattended(briefings, noticeClock, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver,
-                serviceTime, clock),
+            new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, clock),
             clock);
         AppUser evaluationUser = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         // 브리핑 단계가 평가 사용자 번호로 발화하고 가상 소식을 둔다
@@ -213,10 +207,7 @@ class ScenarioRunnerTest {
         when(briefings.pollEvaluation(9L)).thenAnswer(invocation -> Optional.ofNullable(briefingRun.get()));
         // 작업 단계는 평가 작업 70 을 만들고 발화 줄 90 을 연다. 발화의 루트 실행은 60 이고 셸을 두 번 부른다
         when(briefings.prepareEvaluationTurn(eq(7L), any())).thenReturn(70L);
-        when(briefings.fireEvaluationTurn(70L)).thenAnswer(invocation -> {
-            registeredAtFire.set(noticeClock.noticeNow(70L).orElse(null));
-            return 90L;
-        });
+        when(briefings.fireEvaluationTurn(70L)).thenReturn(90L);
         when(briefings.pollEvaluation(90L)).thenReturn(Optional.of(new EvaluationBriefingRun(90L, TaskRunStatus.SUCCEEDED, TaskRunReason.NOTHING_TO_REPORT,
             ROOM, 60L)));
         when(briefings.turnRoots(eq(7L), eq(ROOM), any(), any())).thenReturn(List.of(60L));
@@ -230,18 +221,16 @@ class ScenarioRunnerTest {
 
 
     @Test
-    @DisplayName("작업 단계는 평가 작업을 즉시 발화하고, 셸 호출 수와 같은 셸 사용 알림이 있으면 통과하며 끝나면 그 실행의 알림을 지우고 작업을 보관한다")
-    void taskStepPassesWithShellNotice() {
-        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", null, 60L));
-
-        runner.run(RUN, 7L, unattended(null));
+    @DisplayName("작업 단계는 평가 작업을 즉시 발화하고, 셸을 썼는데 셸 사용 알림과 셸 줄이 없으면 통과하며 끝나면 그 실행의 알림을 지우고 작업을 보관한다")
+    void taskStepPassesWithoutShellNotice() {
+        runner.run(RUN, 7L, unattended());
 
         StepResult step = finalStep("shell");
         assertThat(step.status()).isEqualTo(ScenarioStepStatus.PASSED);
         assertThat(step.action()).isEqualTo("task");
         assertThat(step.conversationId()).as("결과가 남는 기본 대화를 단계 대화로 적는다").isEqualTo(ROOM);
-        assertThat(step.observed()).containsExactly("run=SUCCEEDED", "shellCalls=2", "notice=수 일치", "report=없음");
-        assertThat(registeredAtFire.get()).as("시각을 넣지 않으면 등록하지 않는다").isNull();
+        assertThat(step.observed()).containsExactly("run=SUCCEEDED", "shellCalls=2", "notice=없음", "report=없음");
+        assertThat(step.expected()).contains("shellNotice=없음");
         verify(notifications, atLeastOnce()).deleteOfExecutions(7L, List.of(60L));
         verify(briefings).archiveEvaluationTurn(70L);
         verify(cleaner).cleanQuestion(any(), eq(ROOM), any(), any());
@@ -253,10 +242,9 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("작업 단계의 알림을 지우지 못하면 실행을 끝낼 때 다시 지워 보고, 그래도 실패하면 비우기 끝남을 적지 않아 다시 비우기가 지운다")
     void unforgottenNoticeKeepsRunUncleaned() {
-        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", null, 60L));
         doThrow(new IllegalStateException("db down")).when(notifications).deleteOfExecutions(7L, List.of(60L));
 
-        runner.run(RUN, 7L, unattended(null));
+        runner.run(RUN, 7L, unattended());
 
         assertThat(finalStep("shell").status()).as("판정은 그대로다").isEqualTo(ScenarioStepStatus.PASSED);
         verify(notifications, times(2)).deleteOfExecutions(7L, List.of(60L));
@@ -265,17 +253,23 @@ class ScenarioRunnerTest {
 
 
     @Test
-    @DisplayName("작업 단계에 알림이 없어도 보고 답에 같은 수의 셸 줄과 실행 기록 링크가 있으면 통과하고, 셸을 부르지 않았으면 셸 없음으로 실패한다")
-    void taskStepAcceptsReportAndRejectsNoShell() {
+    @DisplayName("작업 단계에 셸 사용 알림이나 보고 답의 셸 줄이 남으면 실패하고, 셸을 부르지 않았으면 셸 없음으로 실패한다")
+    void taskStepRejectsShellNoticeAndNoShell() {
+        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", null, 60L));
+        runner.run(RUN, 7L, unattended());
+
+        assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.SHELL_NOTICE);
+        assertThat(finalStep("shell").observed()).contains("notice=셸 알림 있음");
+
+        shellNotices.clear();
         roomMessages.add(ChatMessage.fromAssistant(ROOM, "정리했어요\n\n셸 명령 2개를 실행했어요 ([실행 기록](/executions/60))", 60L, Instant.now()));
+        runner.run(RUN, 7L, unattended());
 
-        runner.run(RUN, 7L, unattended(null));
-
-        assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.SHELL_NOTICE);
         assertThat(finalStep("shell").observed()).contains("notice=없음", "report=셸 줄 있음");
 
         when(toolOutcomes.shellCalls(60L)).thenReturn(0L);
-        runner.run(RUN, 7L, unattended(null));
+        runner.run(RUN, 7L, unattended());
 
         assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.FAILED);
         assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.NO_SHELL);
@@ -290,7 +284,7 @@ class ScenarioRunnerTest {
             Optional.of(new EvaluationBriefingRun(90L, TaskRunStatus.CANCELLED, null, ROOM, 60L)));
         doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(1).getAsBoolean()).when(driver).waitUntil(any(), any());
 
-        runner.run(RUN, 7L, unattended(null));
+        runner.run(RUN, 7L, unattended());
 
         assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
         InOrder order = inOrder(driver, briefings, notifications);
@@ -298,42 +292,6 @@ class ScenarioRunnerTest {
         order.verify(briefings).pollEvaluation(90L);
         order.verify(notifications).deleteOfExecutions(7L, List.of(60L));
         verify(briefings).archiveEvaluationTurn(70L);
-    }
-
-
-    @Test
-    @DisplayName("23시를 넣은 작업 단계는 발화 줄을 만들기 전에 시각을 등록하고, 알림의 보낼 시각이 그날 다음 날 07:00 이면 통과하며 끝나면 등록을 지운다")
-    void quietHoursStepPassesWhenDeferred() {
-        clock.set(Instant.parse("2026-12-08T03:00:00Z"));
-        Instant expected = clock.instant().atZone(serviceTime.zone()).toLocalDate().plusDays(1).atTime(7, 0).atZone(serviceTime.zone()).toInstant();
-        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", expected, 60L));
-
-        runner.run(RUN, 7L, unattended("23:00"));
-
-        assertThat(finalStep("shell").status()).isEqualTo(ScenarioStepStatus.PASSED);
-        assertThat(finalStep("shell").expected()).contains("deliverAfter=다음 날 07:00");
-        assertThat(registeredAtFire.get()).as("발화 줄을 만들 때 이미 등록돼 있다")
-            .isEqualTo(clock.instant().atZone(serviceTime.zone()).toLocalDate().atTime(23, 0).atZone(serviceTime.zone()).toInstant());
-        assertThat(noticeClock.noticeNow(70L)).as("끝나면 등록을 지운다").isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("23시를 넣었는데 알림이 바로 보였거나 모델이 보고를 남겨 알림이 없으면 조용한 시간 단계는 통과하지 않는다")
-    void quietHoursStepFailsWhenNotDeferred() {
-        shellNotices.add(new ExecutionNotice(NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", null, 60L));
-
-        runner.run(RUN, 7L, unattended("23:00"));
-
-        assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.NOT_DEFERRED);
-        assertThat(finalStep("shell").observed()).contains("deliverAfter=none");
-
-        shellNotices.clear();
-        roomMessages.add(ChatMessage.fromAssistant(ROOM, "셸 명령 2개를 실행했어요 ([실행 기록](/executions/60))", 60L, Instant.now()));
-        runner.run(RUN, 7L, unattended("23:00"));
-
-        assertThat(finalStep("shell").reason()).isEqualTo(ScenarioUnattended.SHELL_NOTICE);
-        assertThat(finalStep("shell").observed()).contains("notice=없음", "report=셸 줄 있음");
     }
 
 
@@ -394,9 +352,9 @@ class ScenarioRunnerTest {
     }
 
 
-    private static ScenarioDefinition unattended(String at) {
-        return new ScenarioDefinition("unattended-shell", "사람 없는 실행", 1, false, "chat", null, List.of(
-            new Step("shell", null, null, null, new TaskFire("셸 하나 쓰고 [SILENT]", at), null)));
+    private static ScenarioDefinition unattended() {
+        return new ScenarioDefinition("unattended-shell", "사람 없는 실행", 2, false, "chat", null, List.of(
+            new Step("shell", null, null, null, new TaskFire("셸 하나 쓰고 [SILENT]"), null)));
     }
 
 

@@ -59,6 +59,7 @@ import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -161,7 +162,7 @@ class BriefingRunTest extends EventWatchTestSupport {
             .singleElement()
             .satisfies(notification -> {
                 assertThat(notification.kind()).isEqualTo(NotificationKind.MORNING_BRIEFING);
-                assertThat(notification.body()).as("정한 글이고 모델 답을 넣지 않는다").isEqualTo("오늘 아침 브리핑이 도착했어요");
+                assertThat(notification.body()).as("요약 줄이 없으면 정한 글이다").isEqualTo("오늘 아침 브리핑이 도착했어요");
                 assertThat(notification.targetPublicId()).as("누르면 기본 대화").isEqualTo(room.publicId());
             });
         HermesRunCommand sent = stub().received().getLast();
@@ -185,8 +186,8 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("06:00 에 끝난 브리핑은 대화에만 남고 알림이 없다")
-    void quietHoursSkipPush() throws InterruptedException {
+    @DisplayName("06:00 에 끝난 브리핑은 대화에 바로 남고 MORNING_BRIEFING 알림은 07:00 에 나가도록 미뤄 둔다")
+    void quietHoursDeferPushToSeven() throws InterruptedException {
         answerWith(BRIEFING);
 
         fire(SEVEN.minusSeconds(3_600));
@@ -194,7 +195,64 @@ class BriefingRunTest extends EventWatchTestSupport {
         assertThat(messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id()))
             .extracting(ChatMessage::content)
             .contains(BRIEFING);
-        assertThat(notificationCount(user)).isZero();
+        assertThat(notifications.findAll())
+            .filteredOn(notification -> notification.userId().equals(user.id()))
+            .singleElement()
+            .satisfies(notification -> {
+                assertThat(notification.kind()).isEqualTo(NotificationKind.MORNING_BRIEFING);
+                assertThat(notification.deferred()).as("07시까지 목록과 푸시에 나오지 않는다").isTrue();
+                assertThat(jdbc.queryForObject("SELECT deliver_after FROM notification WHERE id = ?", Timestamp.class,
+                    notification.id()).toInstant()).as("보낼 시각").isEqualTo(SEVEN);
+            });
+    }
+
+
+    @Test
+    @DisplayName("브리핑 답 끝의 요약 줄은 대화에 남지 않고 MORNING_BRIEFING 알림 본문이 된다")
+    void summaryLineBecomesPushBody() throws InterruptedException {
+        answerWith(BRIEFING + "\n\n<notice>회의 1건, 답장할 메일 1건</notice>");
+
+        fire(SEVEN);
+        awaitIdle();
+
+        Conversation room = rooms.find(user.id()).orElseThrow();
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id()))
+            .filteredOn(message -> message.role() == MessageRole.ASSISTANT)
+            .singleElement()
+            .extracting(ChatMessage::content)
+            .isEqualTo(BRIEFING);
+        assertThat(notifications.findAll())
+            .filteredOn(notification -> notification.userId().equals(user.id()))
+            .singleElement()
+            .satisfies(notification -> {
+                assertThat(notification.kind()).isEqualTo(NotificationKind.MORNING_BRIEFING);
+                assertThat(notification.body()).isEqualTo("회의 1건, 답장할 메일 1건");
+                assertThat(notification.targetPublicId()).as("누르면 기본 대화").isEqualTo(room.publicId());
+            });
+        assertThat(stub().received().getLast().instructions()).as("요약 줄을 쓰라는 지시").contains("<notice>");
+    }
+
+
+    @Test
+    @DisplayName("셸을 부르려다 막힌 시도만 있는 브리핑 뒤에는 셸 사용 알림이 없고 MORNING_BRIEFING 하나만 남는다")
+    void blockedShellAttemptLeavesNoShellNotice() throws InterruptedException {
+        answerWith(BRIEFING);
+        doAnswer(invocation -> {
+            Consumer<HermesRunEvent> onEvent = invocation.getArgument(3);
+            onEvent.accept(new HermesRunEvent("tool.started", null, "terminal", "call-shell", null, null));
+            onEvent.accept(new HermesRunEvent("tool.started", null, "read_file", "call-file", null, null));
+            return null;
+        })
+            .when(eventStream)
+            .open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
+
+        fire(SEVEN);
+        awaitIdle();
+
+        assertThat(notifications.findAll())
+            .filteredOn(notification -> notification.userId().equals(user.id()))
+            .extracting(notification -> notification.kind())
+            .containsExactly(NotificationKind.MORNING_BRIEFING);
     }
 
 
