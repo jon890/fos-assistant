@@ -22,14 +22,13 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +49,11 @@ class EvalBrowserTakeoverTest {
     private static final String TITLE = "평가 가져오기 대화";
     private static final String OTHER_TITLE = "평가 가져오기 다른 대화";
     private static final String EMAIL = "eval-takeover@quality.invalid";
+    /**
+     * 검사 DB 는 새 컨텍스트가 뜰 때마다 스키마를 다시 만들어 자동 번호가 처음부터 다시 붙는다. 그래서 앞 검사가 남긴 차례 줄과 같은 사용자 번호를 받을 수 있다. 자동 번호가 닿지 않는
+     * 큰 번호를 메서드마다 따로 쓴다.
+     */
+    private static final AtomicLong USER_IDS = new AtomicLong(930_710L);
 
     @Autowired
     EvalActions actions;
@@ -62,9 +66,6 @@ class EvalBrowserTakeoverTest {
 
     @Autowired
     BrowserHumanHold holds;
-
-    @Autowired
-    AppUserRepository users;
 
     @Autowired
     AgentRepository agents;
@@ -88,13 +89,15 @@ class EvalBrowserTakeoverTest {
     void setUp() {
         cleanup();
         Instant now = Instant.now();
-        AppUser saved = users.save(AppUser.of(EMAIL, "평가 사용자", 1L, UserRole.MEMBER));
-        user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
+        long userId = USER_IDS.getAndIncrement();
+        jdbc.update("INSERT INTO app_user (id, email, display_name, group_id, role, created_at) VALUES (?, ?, ?, ?, 'MEMBER', CURRENT_TIMESTAMP)",
+            userId, EMAIL, "평가 사용자", 1L);
+        user = new CurrentUser(userId, EMAIL, "평가 사용자", 1L, UserRole.MEMBER);
         Agent agent = McpCallSigner.agentFor(agents, PROFILE);
-        conversation = conversations.save(Conversation.startedForRoom(saved.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        conversation = conversations.save(Conversation.startedForRoom(userId, TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         Timestamp started = Timestamp.from(now.minus(Duration.ofMinutes(30)));
         jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
-            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", saved.id(), "e".repeat(64), started, started, started, started);
+            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", userId, "e".repeat(64), started, started, started, started);
         trail.recordsTo(made::add);
     }
 
@@ -106,7 +109,7 @@ class EvalBrowserTakeoverTest {
         BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail);
 
         assertThat(during.getAsBoolean()).as("비서가 차례를 쥐기 전에는 가져오지 않는다").isFalse();
-        assertThat(turnRequests.request(running).granted()).isTrue();
+        assertThat(turnRequests.request(running).reason()).isEqualTo(BrowserTurnReason.GRANTED);
         assertThat(during.getAsBoolean()).as("차례를 쥔 뒤에 가져온다").isTrue();
 
         assertThat(actions.duringFailure(0, List.of(takeover()), trail)).isNull();
@@ -126,14 +129,14 @@ class EvalBrowserTakeoverTest {
         AgentExecution running = McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail);
 
-        assertThat(turnRequests.request(otherRun).granted()).isTrue();
+        assertThat(turnRequests.request(otherRun).reason()).isEqualTo(BrowserTurnReason.GRANTED);
         assertThat(turnRequests.request(running).granted()).isFalse();
         assertThat(during.getAsBoolean()).as("다른 대화의 일이 쥔 동안에는 가져오지 않는다").isFalse();
         assertThat(turnRequests.request(otherRun).granted()).as("다른 대화의 일은 멈추지 않는다").isTrue();
 
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", otherRun.id());
         turns.refresh(user.id());
-        assertThat(turnRequests.request(running).granted()).isTrue();
+        assertThat(turnRequests.request(running).reason()).isEqualTo(BrowserTurnReason.GRANTED);
         assertThat(during.getAsBoolean()).as("문항 대화의 일이 쥔 뒤 가져온다").isTrue();
 
         assertThat(turnRequests.request(running).reason()).isEqualTo(BrowserTurnReason.TAKEN);
