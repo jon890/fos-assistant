@@ -210,6 +210,33 @@ test("단추 연결을 해제하고 허락 취소가 실패하면 직접 거두�
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
 });
 
+test("같은 앱을 쓰는 다른 연결이 있어 허락 취소를 건너뛴 해제는 허락을 남겼다고 알리고 직접 거두는 안내를 보이지 않는다", async ({
+  page,
+}) => {
+  await page.route("**/api/connectors", (route) => route.fulfill({ json: [connector(OAUTH)] }));
+  await page.route(`**/api/connections/${ID}`, (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({
+          json: {
+            ...disconnected,
+            oauthRevoke: { status: "failed", settingsUrl: SETTINGS, installSettingsUrl: INSTALL, sharedApp: true },
+          },
+        })
+      : route.fulfill({ json: connected }),
+  );
+  await page.goto(`/connections/${ID}`);
+  await clickAndWaitForResponse(
+    page,
+    page.getByRole("button", { name: "연결 해제" }),
+    "DELETE",
+    new RegExp(`^/api/connections/${ID}$`),
+  );
+  const notice = page.getByTestId("oauth-revoke");
+  await expect(notice).toHaveText("다른 연결이 같은 앱을 쓰고 있어 GitHub 의 앱 허락은 남겼어요.");
+  await expect(notice.getByRole("link")).toHaveCount(0);
+  await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
+});
+
 test("다시 연결은 저장된 저장소 칸을 다시 넣지 않아도 저장된 값으로 시작한다", async ({ page }) => {
   await serve(page, OAUTH, connected);
   let started: unknown;
