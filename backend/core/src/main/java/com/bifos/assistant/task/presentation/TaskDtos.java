@@ -39,6 +39,10 @@ public final class TaskDtos {
     public record BriefingConnectorRequest(@NotNull Boolean enabled) {
     }
 
+    /** 아침 브리핑의 전체 지침이나 서비스 지침을 바꾼다. 빈 글과 null 은 비우기다. 상한은 서비스가 앞뒤 빈칸을 뺀 글로 본다. */
+    public record BriefingInstructionRequest(String instruction) {
+    }
+
     /** 아침 브리핑 설정 바꾸기다. {@code time} 은 {@code HH:mm} 이다. */
     public record BriefingRequest(boolean enabled, @NotBlank String time) {
     }

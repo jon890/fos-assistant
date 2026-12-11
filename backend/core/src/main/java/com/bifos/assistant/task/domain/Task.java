@@ -96,6 +96,13 @@ public class Task extends AuditedEntity {
     @Column(name = "instruction_key_id")
     private Long instructionKeyId;
 
+    /** 아침 브리핑 줄의 서비스 지침 JSON 이다. key 칸이 있으면 암호문이다. 엔티티 저장이 덮지 않게 전용 UPDATE 로만 쓴다(BriefingItems). */
+    @Column(name = "briefing_items", columnDefinition = "MEDIUMTEXT", insertable = false, updatable = false)
+    private String briefingItems;
+
+    @Column(name = "briefing_items_key_id", insertable = false, updatable = false)
+    private Long briefingItemsKeyId;
+
     /** 푼 제목이다. 처음 꺼낼 때 채운다. 저장하지 않는다. */
     @Transient
     @Getter(AccessLevel.NONE)

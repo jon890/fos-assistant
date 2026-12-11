@@ -28,6 +28,7 @@ import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.task.infra.TaskContents;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.user.application.port.FirstSignInListener;
@@ -41,6 +42,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -91,6 +93,8 @@ public class BriefingSchedules implements FirstSignInListener {
     private final TransactionTemplate transactions;
     private final BackgroundTasks backgroundTasks;
     private final TaskProperties properties;
+    private final TaskContents contents;
+    private final BriefingItems items;
     private final Clock clock;
 
 
@@ -211,6 +215,44 @@ public class BriefingSchedules implements FirstSignInListener {
             task.changeCheckEnabled(enabled);
             return view(tasks.save(task));
         });
+    }
+
+
+    /**
+     * 브리핑 전체 지침을 바꾼다. 빈 글은 비우기다. 다른 작업의 지시문처럼 사용자 데이터 key 로 봉인한다. 작업 줄 잠금으로 일정 바꾸기와 발화와 순서를 정한다.
+     *
+     * @param requested null 이면 비우기다. 앞뒤 빈칸을 뺀 상한은 {@link Task#INSTRUCTION_MAX} 다
+     */
+    public BriefingSetting updateInstruction(CurrentUser user, String requested) {
+        String instruction = guideText(requested, Task.INSTRUCTION_MAX);
+        ensure(user.id()).orElseThrow(BriefingSchedules::unavailable);
+        return transactions.execute(status -> {
+            Task task = tasks.findByOwnerUserIdAndKindForUpdate(user.id(), TaskKind.BRIEFING)
+                .orElseThrow(BriefingSchedules::unavailable);
+            task.edit(task.agentId(), TITLE, instruction, task.conversationMode(), task.notifyPolicy());
+            // 고친 글이 평문으로 flush 되기 전에 바로 암호화한다. 같은 트랜잭션이다
+            contents.seal(task);
+            return view(tasks.save(task));
+        });
+    }
+
+
+    /** 요청자의 그 연결의 서비스 지침을 바꾼다. 요청자의 그 연결 행이 없으면 {@code CONNECTOR_NOT_FOUND} 다. 연결 상태는 보지 않는다. */
+    public void updateConnectorInstruction(CurrentUser user, String connectorId, String requested) {
+        String instruction = guideText(requested, BriefingItems.GUIDE_MAX);
+        ensure(user.id()).orElseThrow(BriefingSchedules::unavailable);
+        connections.requireOwned(user.id(), connectorId);
+        items.updateConnectorGuide(user.id(), connectorId, instruction);
+    }
+
+
+    /** 앞뒤 빈칸을 뺀 지침 글이다. null 은 빈 글이다. 상한을 넘으면 {@code VALIDATION_FAILED} 다. */
+    private static String guideText(String requested, int max) {
+        String text = requested == null ? "" : requested.strip();
+        if (text.length() > max) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "the briefing instruction is longer than " + max + " characters");
+        }
+        return text;
     }
 
 
@@ -378,7 +420,14 @@ public class BriefingSchedules implements FirstSignInListener {
 
     private BriefingSetting view(Task task) {
         boolean enabled = task.state() == TaskState.ACTIVE;
-        return new BriefingSetting(enabled, ProactiveScheduleService.timeOf(task), enabled ? task.nextFireAt() : null);
+        return new BriefingSetting(enabled, ProactiveScheduleService.timeOf(task), enabled ? task.nextFireAt() : null, userGuide(task));
+    }
+
+
+    /** 브리핑 줄의 전체 지침이다. 비었거나 풀지 못했으면 null 이다. */
+    static String userGuide(Task task) {
+        String instruction = task.instruction();
+        return instruction == null || instruction.isBlank() || Task.UNREADABLE_CONTENT.equals(instruction) ? null : instruction;
     }
 
 
@@ -398,20 +447,23 @@ public class BriefingSchedules implements FirstSignInListener {
 
 
     public BriefingSetting withConnectors(long userId, BriefingSetting schedule) {
+        Optional<Map<String, String>> guides = transactions.execute(status -> tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING))
+            .map(items::connectorGuides).orElseGet(() -> Optional.of(Map.of()));
         List<BriefingSetting.Connector> rows = connections.catalog().map(catalog -> connections.ready(userId).stream()
             .filter(connection -> catalog.containsKey(connection.connectorId()))
-            .map(connection -> row(connection, catalog.get(connection.connectorId())))
+            .map(connection -> row(connection, catalog.get(connection.connectorId()),
+                guides.map(found -> found.getOrDefault(connection.connectorId(), "")).orElse(null)))
             .sorted(Comparator.comparing(BriefingSetting.Connector::title).thenComparing(BriefingSetting.Connector::connectorId))
             .toList()).orElse(null);
-        return new BriefingSetting(schedule.enabled(), schedule.time(), schedule.nextFireAt(), rows);
+        return new BriefingSetting(schedule.enabled(), schedule.time(), schedule.nextFireAt(), schedule.instruction(), rows);
     }
 
 
-    private static BriefingSetting.Connector row(ConnectorConnection connection, ConnectorManifest manifest) {
+    private static BriefingSetting.Connector row(ConnectorConnection connection, ConnectorManifest manifest, String instruction) {
         String tool = manifest.briefing() == null ? null : manifest.briefing().tool();
         String summary = manifest.tools().stream()
             .filter(each -> each.name().equals(tool))
             .findFirst().map(ConnectorTool::summary).orElse(null);
-        return new BriefingSetting.Connector(manifest.id(), manifest.title(), summary, connection.briefingEnabled());
+        return new BriefingSetting.Connector(manifest.id(), manifest.title(), summary, connection.briefingEnabled(), instruction);
     }
 }
