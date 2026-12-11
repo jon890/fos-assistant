@@ -257,7 +257,8 @@ class ChatRunEvents {
             if (before == null) {
                 executions.fail(pending.execution(), ex.code().name());
             } else {
-                executions.fail(pending.execution(), pending.agent(), before, choice, ex.code().name());
+                // 첫 run 의 사용량은 남기되 실행 줄의 run 번호는 잃었을 수 있는 다시 묻는 run 으로 둔다
+                executions.fail(pending.execution(), pending.agent(), before.withRunId(runId), choice, ex.code().name());
             }
             append(pending, ExecutionEventType.RUN_FAILED, ex.code().name());
             throw ex;

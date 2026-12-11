@@ -160,6 +160,8 @@ class EmptyAnswerRetryTest {
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_TIMEOUT));
 
         assertFailedWithFirstUsage("HERMES_RUN_TIMEOUT");
+        // 실행 줄의 run 번호는 잃었을 수 있는 다시 묻는 run 이다
+        assertThat(executions.findAll().getFirst().hermesRunId()).isEqualTo("run-1");
     }
 
 
