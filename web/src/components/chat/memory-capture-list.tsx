@@ -158,7 +158,30 @@ function CaptureError({ actions }: { actions: Actions }) {
   ) : null;
 }
 
-/** 저장된 기록의 「기억했어요」 줄과 그 본문이다. 제안을 받아들인 줄은 되돌리기가 없다. */
+/**
+ * 줄에서 그 항목을 여는 링크다. 작업 요령은 작업 지식 목록에서, 개인 지식 문서의 저장과 고침은 기억 화면에서 연다. 짧은 기억과 보관 줄은
+ * 지금대로 본문을 그 자리에 보이므로 링크가 없다.
+ */
+function captureLink(
+  capture: MemoryCapture,
+): { href: string; label: string } | null {
+  if (capture.taskKnowledge)
+    return {
+      href: `/memory?knowledge=${capture.memoryId}`,
+      label: "작업 지식에서 보기",
+    };
+  if (documentCapture(capture) && capture.kind !== "ARCHIVED")
+    return {
+      href: `/memory?memory=${capture.memoryId}`,
+      label: "기억에서 보기",
+    };
+  return null;
+}
+
+/**
+ * 저장된 기록의 「기억했어요」 줄이다. 짧은 기억만 본문을 보이고, 작업 요령과 개인 지식 문서는 한 줄과 여는 링크만 둔다(사용자 결정
+ * 2026-12-11). 제안을 받아들인 줄은 되돌리기가 없다.
+ */
 function RememberedLine({
   capture,
   actions,
@@ -166,6 +189,7 @@ function RememberedLine({
   capture: MemoryCapture;
   actions: Actions;
 }) {
+  const link = captureLink(capture);
   return (
     <div
       data-testid="memory-capture"
@@ -180,13 +204,14 @@ function RememberedLine({
         </span>
         {actions.mode === null ? (
           <>
-            {capture.taskKnowledge ? (
+            {link ? (
               <Link
-                href={`/memory?knowledge=${capture.memoryId}`}
+                href={link.href}
                 prefetch={false}
+                data-testid="memory-capture-open"
                 className="text-xs text-primary underline"
               >
-                작업 지식에서 보기
+                {link.label}
               </Link>
             ) : null}
             {documentCapture(capture) || capture.taskKnowledge ? null : (
@@ -218,7 +243,7 @@ function RememberedLine({
           </>
         ) : null}
       </div>
-      {actions.mode !== null || capture.taskKnowledge ? null : (
+      {actions.mode !== null || link ? null : (
         <p
           data-testid="memory-capture-content"
           className="mt-1 whitespace-pre-wrap break-words text-foreground"
