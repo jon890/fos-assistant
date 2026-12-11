@@ -194,6 +194,7 @@ class EvalRunner {
         List<String> failures = List.of();
         AnswerScore answerScore = null;
         long answeredNanos = 0;
+        boolean duringRejected = false;
         try {
             Attempt attempt = converse(evaluation, opened, question, deadline, thing -> runs.recordMade(runId, bundleId, question.id(), thing));
             driver.settle(evaluation, opened.current(), question.turns().getLast().afterAnswer());
@@ -234,6 +235,7 @@ class EvalRunner {
                 }
             }
         } catch (EvalActionRejected ex) {
+            duringRejected = true;
             status = EvalItemStatus.FAILED;
             reason = ACTION_FAILED;
             failures = List.of(ex.getMessage());
@@ -244,7 +246,7 @@ class EvalRunner {
             reason = RUN_FAILED;
         }
         boolean environment = status != EvalItemStatus.PASSED && !(connectedAtStart && connection.atEnd(primary.hermesProfile()));
-        if (environment && !ACTION_FAILED.equals(reason)) {
+        if (environment && !duringRejected) {
             // 도구를 받지 못한 채 돈 실패는 에이전트의 회귀가 아니다. 규칙 미달 목록을 비워 판정까지 가지 못한 문항(묶음의 오류)으로 센다.
             status = EvalItemStatus.FAILED;
             reason = ENVIRONMENT;
@@ -262,7 +264,7 @@ class EvalRunner {
             executionIds = roots.stream().map(AgentExecution::id).toList();
             // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
             usage = usageReader.read(opened.setupIds(), conversationId);
-            String unjudged = EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
+            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
             if (unjudged != null) {
                 // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
                 status = EvalItemStatus.FAILED;
@@ -271,7 +273,7 @@ class EvalRunner {
                 answerScore = null;
             }
             boolean cleaned = true;
-            boolean stopWork = ACTION_FAILED.equals(reason)
+            boolean stopWork = duringRejected
                 || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
@@ -289,7 +291,7 @@ class EvalRunner {
             // 실패를 기록하고, 남은 것은 다음 시작과 하루 정리가 다시 비운다.
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
             status = EvalItemStatus.FAILED;
-            reason = ACTION_FAILED.equals(reason) ? reason : RUN_FAILED;
+            reason = duringRejected ? reason : RUN_FAILED;
             cleanup = EvalCleanupOutcome.RETRY;
         } finally {
             opened.release();

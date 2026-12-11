@@ -86,9 +86,6 @@ class EvalUsageReader {
      * @param roots 판정한 대화의 루트 실행. 오래된 것부터다
      */
     static String unjudgedReason(String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage) {
-        if (EvalRunner.ACTION_FAILED.equals(reason)) {
-            return null;
-        }
         if (mismatched(pinned, usage)) {
             return MODEL_MISMATCH;
         }

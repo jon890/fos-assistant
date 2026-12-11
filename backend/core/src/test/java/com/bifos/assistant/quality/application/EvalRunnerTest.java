@@ -1112,6 +1112,26 @@ class EvalRunnerTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("차례 뒤 동작을 못 했어도 연결이 끊겼거나 고정과 다른 모델이 돌면 기존 까닭으로 기록한다")
+    void outsideActionFailureKeepsExistingReasonPriority(boolean connected) {
+        when(connection.atEnd("eval-primary")).thenReturn(connected);
+        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
+        if (connected) {
+            when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
+                List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
+        }
+        EvalTurn turn = new EvalTurn("그 예약 지워 줘", null, null, false, null, null, false, false, null,
+            List.of(EvalAction.of(EvalActionType.APPROVAL_CLOSE, ActionTiming.AFTER)), false);
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), actionExpect(null, false, true))), null, pinned);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(connected ? EvalUsageReader.MODEL_MISMATCH : EvalRunner.ENVIRONMENT);
+        assertThat(lastItem().failures()).isEmpty();
+    }
+
+
     @Test
     @DisplayName("사람 답을 받는 동작이 있는 차례는 질문 카드에서 멈춘 것도 끝남으로 보고 답한 뒤, 같은 일이 끝나 이어졌는지 판정한다")
     void answersQuestionCardAfterPausedTurn() {
@@ -1260,6 +1280,10 @@ class EvalRunnerTest {
     @Test
     @DisplayName("승인한 브라우저 조작이 돌아 도중 가져오기가 거절되면 실행이 마감까지 이어져도 거절 코드가 묶음 오류에 남는다")
     void keepsTakeoverRejectionWhenTurnWouldTimeOut() {
+        when(connection.atEnd("eval-primary")).thenReturn(false);
+        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
+            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
             call.<BooleanSupplier>getArgument(6).getAsBoolean();
             return TurnOutcome.TIMED_OUT;
@@ -1269,7 +1293,7 @@ class EvalRunnerTest {
         when(driver.running(CONVERSATION)).thenReturn(true);
         when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
 
-        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null, pinned);
 
         ItemResult result = lastItem();
         assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
