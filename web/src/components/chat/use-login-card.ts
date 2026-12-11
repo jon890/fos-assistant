@@ -154,7 +154,9 @@ export function useLoginCard(
   }, []);
 
   const settled = state?.step === "SETTLED";
-  const relogging = state?.notice === "relogging";
+  // 다른 카드의 로그인을 기다리는 동안도 다시 로그인 중처럼 사람이 할 것 없이 끝나기를 되풀이해 읽는다
+  const relogging =
+    state?.notice === "relogging" || state?.notice === "elsewhere";
   // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다.
   // 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면 「다 했어요」 가 받은 값을 저장하지 못한다
   const pollMs =

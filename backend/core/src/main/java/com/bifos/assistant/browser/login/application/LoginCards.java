@@ -232,6 +232,24 @@ public class LoginCards {
 
 
     /**
+     * 로그인 탭 없이 비서가 보던 멈춘 탭을 보는 카드다. 그 탭에서 휴대폰 승인을 기다리는 화면을 보인 뒤 판단이 로그인 화면이 아니라고 하면 승인이 끝난
+     * 것이므로 끝으로 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않고, 그 사이트의
+     * 로그인을 기다리던 다른 탭만 새로 고친다. 그 밖에는 받은 카드 그대로다.
+     */
+    LoginCardState watched(LoginEntry entry, LoginCardState state) {
+        if (!entry.approvalSeen || state.step() != LoginStep.NOT_LOGIN) {
+            return state;
+        }
+        entry.site = entry.site.isEmpty() ? state.site() : entry.site;
+        entry.step = LoginStep.DONE;
+        entry.finished = true;
+        waits.reload(entry.userId, entry.site, state.tab());
+        log.info("card login finished on the stuck tab site={}", entry.site);
+        return state(entry, null);
+    }
+
+
+    /**
      * 로그인을 마친 카드의 멈춘 탭과 그 사이트의 로그인을 기다리던 탭({@link LoginWaits})을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로
      * 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로 본다. 저장한 로그인으로 다시 로그인한 뒤의 새로 고침과 같다. 멈춘 탭이 로그인 탭을
      * 열 때의 주소({@code startUrl})에 그대로 있을 때만 새로 고친다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 두고, 멈춘
