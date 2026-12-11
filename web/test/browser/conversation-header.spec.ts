@@ -62,6 +62,8 @@ test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답�
     await expect(
       answers.last().locator(":scope > .agent-avatar svg"),
     ).toHaveAttribute("data-motion", "still");
+    // 기본 대화 화면 어디에도 지금 대화하는 에이전트를 밝히는 "에이전트 비서" 표시가 없다(서비스 연결 스펙 REQ13).
+    await expect(page.getByText("에이전트 비서")).toHaveCount(0);
     if (testInfo.project.name !== "mobile") {
       await expect(page.getByTestId("header-presence")).toHaveCount(1);
       // 넓은 화면 머리 줄은 가운데에 지은 이름을 보이고, 에이전트 이름 줄은 없다(assistant-presence spec REQ3).
