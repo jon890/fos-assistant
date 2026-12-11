@@ -1,0 +1,1 @@
+{"id":"prepare-bad-section","title":"t","questions":[{"id":"a","tag":"x","turns":[{"text":"x"}],"expect":{"includes":["x"]},"setup":{"taskKnowledge":[{"site":"eval-x","section":"Bad Section","title":"t","content":"c"}]}}]}

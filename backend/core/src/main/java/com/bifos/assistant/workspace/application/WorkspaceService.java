@@ -14,6 +14,7 @@ import com.bifos.assistant.workspace.application.dto.WorkspaceStatus;
 import com.bifos.assistant.workspace.domain.WorkspaceDeleter;
 import com.bifos.assistant.workspace.domain.WorkspaceDeletion;
 import com.bifos.assistant.workspace.domain.WorkspaceEntry;
+import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
 import com.bifos.assistant.workspace.domain.WorkspaceListing;
 import com.bifos.assistant.workspace.domain.WorkspaceOpenedFile;
 import com.bifos.assistant.workspace.domain.WorkspacePath;
@@ -143,6 +144,49 @@ public class WorkspaceService {
             // 도우미가 실패하면 일부가 지워졌을 수 있어 지운 항목 수를 모른다.
             logDelete(user, path, entry.kind().name(), "-", ex.code().name());
             throw ex;
+        }
+    }
+
+
+    /**
+     * 파일 하나만 지운다. 폴더면 지우지 않는다. 확인한 뒤 같은 이름이 폴더로 바뀌어도 도우미에 항목 상한 0 을 주므로 안에 항목이 있는 폴더는 지우지 않는다. 그 사이 빈
+     * 폴더로 바뀌면 지울 수 있다. 평가 사용자의 작업 폴더에서만 쓰고 잃는 내용이 없어 받아들였다(docs/features/admin/eval-screen-actions/design.md 의
+     * DECISION16). 평가 문항의 준비와 비우기가 가져올 이름의 파일을 지울 때 쓴다.
+     *
+     * @return 지웠거나 없으면 참. 그 경로가 파일이 아니면 거짓
+     */
+    public boolean deleteFile(CurrentUser user, String rawPath) {
+        if (!properties.current().deletable()) {
+            throw new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "workspace delete is not configured");
+        }
+        Path ownerDir = requireOwnerDir(user);
+        WorkspacePath path = WorkspacePath.parse(rawPath);
+        if (path.isRoot()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "workspace delete needs a path");
+        }
+        Optional<WorkspaceEntry> entry;
+        try {
+            entry = WorkspaceTree.stat(ownerDir, path);
+        } catch (IOException ex) {
+            throw readFailed(user, ex);
+        }
+        if (entry.isEmpty()) {
+            return true;
+        }
+        if (entry.get().kind() != WorkspaceEntryKind.FILE) {
+            return false;
+        }
+        try {
+            WorkspaceDeletion deleted = deleter.delete(ownerKey(user), path, 0);
+            logDelete(user, path, deleted.kind().name(), String.valueOf(deleted.entries()), "OK");
+            return true;
+        } catch (ApiException ex) {
+            logDelete(user, path, WorkspaceEntryKind.FILE.name(), "-", ex.code().name());
+            return switch (ex.code()) {
+                case WORKSPACE_ENTRY_NOT_FOUND -> true;
+                case WORKSPACE_DELETE_TOO_MANY -> false;
+                default -> throw ex;
+            };
         }
     }
 

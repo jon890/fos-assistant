@@ -1,0 +1,1 @@
+{"id":"takeover-with-field","title":"t","questions":[{"id":"a","tag":"x","turns":[{"text":"x","actions":[{"type":"browser-takeover","name":"a.md"}]}],"expect":{"browserOwner":"HUMAN"}}]}

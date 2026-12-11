@@ -60,12 +60,13 @@ public class BrowserTurns {
      * @param parks 차례가 아니면 실행을 멈췄다가 차례가 오면 다시 실행하는 쪽(하위 작업)인가. 그렇다면 막혔다고 적는다
      */
     public BrowserTurnAnswer request(Long userId, String key, Long conversationId, boolean parks) {
-        Optional<HumanCharge> human = charge.known(userId);
+        Optional<HumanCharge> read = charge.known(userId);
         BrowserTurnLine line = line(userId);
         Optional<String> granted;
         BrowserTurnAnswer answer;
         BrowserTurnHolder received = null;
         synchronized (line) {
+            Optional<HumanCharge> human = BrowserTurnRefresh.latest(read, charge.lastKnown(userId));
             line.touch(key);
             line.remember(key, conversationId);
             if (parks) {
@@ -118,10 +119,7 @@ public class BrowserTurns {
     }
 
 
-    /**
-     * 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 맡아 둔 열쇠면 바로 그 까닭을 답한다.
-     * 기다린 시간은 벽시계가 아니라 흐른 시간으로 센다. 시계를 멈춘 테스트에서도 상한에 끝난다.
-     */
+    /** 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 맡아 둔 열쇠면 바로 그 까닭을 답한다. 기다린 시간은 벽시계가 아니라 흐른 시간으로 센다. 시계를 멈춘 테스트에서도 상한에 끝난다. */
     public BrowserTurnAnswer await(Long userId, String key, Long conversationId, Duration max) {
         long deadline = System.nanoTime() + max.toNanos();
         BrowserTurnLine line = line(userId);
@@ -210,13 +208,13 @@ public class BrowserTurns {
 
     /** 같은 패키지의 줄 도우미가 줄을 잠그고 손댄다. 그 뒤 사람 차지가 아니면 다음에 차례를 주고 사건을 낸다. */
     <T> T change(Long userId, Function<BrowserTurnLine, T> work) {
-        boolean human = humanNow(userId);
+        Optional<HumanCharge> read = charge.known(userId);
         BrowserTurnLine line = line(userId);
         T result;
         Optional<String> granted = Optional.empty();
         synchronized (line) {
             result = work.apply(line);
-            if (!human) {
+            if (!BrowserTurnRefresh.humanHolds(BrowserTurnRefresh.latest(read, charge.lastKnown(userId)))) {
                 granted = line.promote(clock.instant());
             }
             line.notifyAll();
@@ -281,10 +279,7 @@ public class BrowserTurns {
     }
 
 
-    /**
-     * 브라우저 대기 하위 작업을 줄에 남긴다. 줄에 없으면(서버가 다시 떴다) 다시 세우고, 브라우저 대기가 된 때부터 {@code give-up-after} 가 지났으면 포기한다
-     * (browser-lock 스펙 REQ10, 설계 DECISION14). 포기한 열쇠는 다시 세우지 않는다.
-     */
+    /** 브라우저 대기 하위 작업을 줄에 남긴다. 줄에 없으면(서버가 다시 떴다) 다시 세우고, 브라우저 대기가 된 때부터 {@code give-up-after} 가 지났으면 포기한다 (browser-lock 스펙 REQ10, 설계 DECISION14). 포기한 열쇠는 다시 세우지 않는다. */
     public void keepBlocked(Long userId, String key, Instant blockedAt) {
         if (blockedAt != null && !blockedAt.plus(properties.current().giveUpAfter()).isAfter(clock.instant())) {
             change(userId, line -> {
@@ -364,7 +359,8 @@ public class BrowserTurns {
         boolean cleanup;
         boolean enforceLimit;
         synchronized (line) {
-            var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), human, handoff, remoteOpen, keys);
+            var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), BrowserTurnRefresh.latest(human, charge.lastKnown(userId)),
+                handoff, remoteOpen, keys);
             granted = result.granted();
             cleanup = result.cleanup();
             expired = result.expired();
@@ -434,10 +430,11 @@ public class BrowserTurns {
 
     /** 기다리는 열쇠의 차례를 다시 확인한다. */
     private BrowserTurnAnswer peekWaiting(Long userId, BrowserTurnLine line, String key, Long conversationId) {
-        Optional<HumanCharge> human = charge.known(userId);
+        Optional<HumanCharge> read = charge.known(userId);
         Optional<String> granted = Optional.empty();
         BrowserTurnAnswer answer;
         synchronized (line) {
+            Optional<HumanCharge> human = BrowserTurnRefresh.latest(read, charge.lastKnown(userId));
             line.touch(key);
             line.remember(key, conversationId);
             if (BrowserTurnRefresh.humanHolds(human)) {
