@@ -467,3 +467,80 @@ test("스위치가 꺼진 사이트의 방식은 흐리게 쓰지 않는다고 �
     method.getByRole("button", { name: "올리브영 로그인 방식 지우기" }),
   ).toBeEnabled();
 });
+
+test("같은 사이트의 로그인 줄과 간편인증 줄을 따로 보이고, 간편인증 줄은 이름과 휴대폰 뒤 네 자리, 앱만 보이며 스위치와 끊기는 그 줄만 바꾼다", async ({
+  page,
+}) => {
+  /** 간편인증 줄이 로그인 줄과 섞이거나, 주민등록번호 뒷자리가 보이거나, 끊기와 스위치가 kind 질의 없이 로그인 줄을 바꾸면 깨진다(chat-service-connection 스펙 REQ17). */
+  const state: FakeSavedLogins = {
+    available: true,
+    items: [
+      item("gov.kr", "정부24", { kind: "LOGIN", identity: null, method: null }),
+      item("gov.kr", "정부24", {
+        kind: "SIMPLE_AUTH",
+        username: "",
+        method: null,
+        identity: { name: "김합성", phoneLast4: "5678", app: "네이버" },
+        lastUsedAt: "2026-12-02T01:00:00Z",
+      }),
+    ],
+    deleted: [],
+  };
+  const calls: string[] = [];
+  await page.route("**/api/connectors", (route) => json(route, []));
+  await page.route("**/api/browser/saved-logins", (route) =>
+    json(route, state),
+  );
+  await page.route("**/api/browser/saved-logins/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const kind = url.searchParams.get("kind") ?? "LOGIN";
+    calls.push(`${request.method()} ${url.pathname.split("/").pop()} ${kind}`);
+    const found = state.items.find((entry) => entry.kind === kind);
+    if (found && request.method() === "PATCH")
+      found.enabled = (request.postDataJSON() as { enabled: boolean }).enabled;
+    if (found && request.method() === "DELETE") {
+      state.items = state.items.filter((entry) => entry !== found);
+      state.deleted.push({
+        site: found.site,
+        siteName: found.siteName,
+        kind,
+        enabled: found.enabled,
+        history: [],
+      });
+    }
+    return json(route, state);
+  });
+  await page.goto("/connections");
+
+  const rows = page.getByRole("main").getByTestId("saved-login");
+  await expect(rows).toHaveCount(2);
+  const auth = rows.filter({ hasText: "정부24 간편인증" });
+  await expect(auth).toHaveCount(1);
+  await auth.locator("[aria-expanded=false]").click();
+  await expect(auth).toContainText("김합성");
+  await expect(auth).toContainText("뒤 네 자리 5678");
+  await expect(auth).toContainText("네이버");
+  await expect(auth).not.toContainText("아이디");
+  await expect(auth).not.toContainText("주민등록번호");
+
+  await auth
+    .getByRole("switch", { name: "정부24 간편인증 저장과 자동 요청" })
+    .click();
+  await expect.poll(() => calls).toEqual(["PATCH gov.kr SIMPLE_AUTH"]);
+
+  await auth.getByRole("button", { name: "정부24 간편인증 끊기" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("정부24 간편인증 연결을 끊을까요?");
+  await expect(dialog).toContainText("저장한 본인 정보를 지우고");
+  await dialog.getByRole("button", { name: "끊기" }).click();
+  await expect
+    .poll(() => calls)
+    .toEqual(["PATCH gov.kr SIMPLE_AUTH", "DELETE gov.kr SIMPLE_AUTH"]);
+  // 로그인 줄은 그대로이고 간편인증 줄은 지운 기록으로 간다
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).not.toContainText("간편인증");
+  await expect(page.getByTestId("deleted-saved-login")).toContainText(
+    "정부24 간편인증",
+  );
+});
