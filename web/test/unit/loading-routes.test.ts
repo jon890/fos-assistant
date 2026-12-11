@@ -61,12 +61,12 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
-test("callControlPlane 을 부르는 page.tsx 마다 같은 자리에 loading.tsx 가 있다", async () => {
+test("Control Plane 을 부르는(callContract) page.tsx 마다 같은 자리에 loading.tsx 가 있다", async () => {
   const pageFiles = await findFiles(APP_ROOT, "page.tsx");
   const missing: string[] = [];
   for (const pageFile of pageFiles) {
     const content = await readFile(pageFile, "utf-8");
-    if (!content.includes("callControlPlane")) continue;
+    if (!content.includes("callContract")) continue;
     const loadingFile = join(pageFile, "..", "loading.tsx");
     if (!(await fileExists(loadingFile))) missing.push(pageFile);
   }
