@@ -57,6 +57,15 @@ test("ArchUnit 동결은 stored.rules 의 escape 를 풀어 규칙 이름을 내
   }
 });
 
+test("stored.rules 가 가리키는 동결 파일이 없으면 0 건으로 세지 않고 규칙 이름과 파일 이름을 담은 오류로 멈춘다", () => {
+  const root = repo({ [`${STORE}/stored.rules`]: "sample=missing-list\n" });
+  try {
+    assert.throws(() => countDebt(root), /"sample" 의 동결 파일 missing-list 이 없다/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("파일 길이 기준은 files 항목만 세고 영구 예외(exclusions)는 세지 않는다", () => {
   const root = sample();
   try {

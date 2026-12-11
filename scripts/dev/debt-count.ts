@@ -8,7 +8,7 @@
 // - ArchUnit: backend/app/config/archunit/store/. stored.rules 가 규칙 설명과 기준 파일을 잇고, 기준 파일의 빈 줄이 아닌 줄 하나가 위반 하나다
 // - 파일 길이: scripts/checks/file-length-baseline.json 의 files 항목 수. exclusions 는 영구 예외라 세지 않는다
 // - Checkstyle: backend/config/checkstyle/baseline.xml 의 <suppress> 줄. checks 속성(규칙)마다 센다
-// 기준 파일이 없으면 그 종류는 0 으로 낸다. 형식이 깨졌으면 오류로 끝난다.
+// 기준 파일이 없으면 그 종류는 0 으로 낸다. 형식이 깨졌거나 stored.rules 가 가리키는 동결 파일이 없으면 오류로 끝난다.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,7 +56,8 @@ export function archUnitRows(root: string): DebtRow[] {
   const rules = readText(join(store, "stored.rules"));
   if (rules === null) return [];
   return parseStoredRules(rules).map(({ rule, file }) => {
-    const body = readText(join(store, file)) ?? "";
+    const body = readText(join(store, file));
+    if (body === null) throw new Error(`ArchUnit 규칙 "${rule}" 의 동결 파일 ${file} 이 없다. stored.rules 와 store 폴더를 맞춘다.`);
     return { kind: "ArchUnit", rule, count: body.split(/\r?\n/).filter((line) => line.trim()).length, files: null };
   });
 }
