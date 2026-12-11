@@ -22,13 +22,14 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,12 +50,6 @@ class EvalBrowserTakeoverTest {
     private static final String TITLE = "평가 가져오기 대화";
     private static final String OTHER_TITLE = "평가 가져오기 다른 대화";
     private static final String EMAIL = "eval-takeover@quality.invalid";
-    /**
-     * 검사 DB 는 새 컨텍스트가 뜰 때마다 스키마를 다시 만들어 자동 번호가 처음부터 다시 붙는다. 그래서 앞 검사가 남긴 차례 줄과 같은 사용자 번호를 받을 수 있다. 자동 번호가 닿지 않는
-     * 큰 번호를 메서드마다 따로 쓴다.
-     */
-    private static final AtomicLong USER_IDS = new AtomicLong(930_710L);
-
     @Autowired
     EvalActions actions;
 
@@ -66,6 +61,9 @@ class EvalBrowserTakeoverTest {
 
     @Autowired
     BrowserHumanHold holds;
+
+    @Autowired
+    AppUserRepository users;
 
     @Autowired
     AgentRepository agents;
@@ -89,15 +87,13 @@ class EvalBrowserTakeoverTest {
     void setUp() {
         cleanup();
         Instant now = Instant.now();
-        long userId = USER_IDS.getAndIncrement();
-        jdbc.update("INSERT INTO app_user (id, email, display_name, group_id, role, created_at) VALUES (?, ?, ?, ?, 'MEMBER', CURRENT_TIMESTAMP)",
-            userId, EMAIL, "평가 사용자", 1L);
-        user = new CurrentUser(userId, EMAIL, "평가 사용자", 1L, UserRole.MEMBER);
+        AppUser saved = users.save(AppUser.of(EMAIL, "평가 사용자", 1L, UserRole.MEMBER));
+        user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         Agent agent = McpCallSigner.agentFor(agents, PROFILE);
-        conversation = conversations.save(Conversation.startedForRoom(userId, TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        conversation = conversations.save(Conversation.startedForRoom(saved.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         Timestamp started = Timestamp.from(now.minus(Duration.ofMinutes(30)));
         jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
-            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", userId, "e".repeat(64), started, started, started, started);
+            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", saved.id(), "e".repeat(64), started, started, started, started);
         trail.recordsTo(made::add);
     }
 
