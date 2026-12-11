@@ -63,7 +63,8 @@ function decodeXml(text) {
     if (ref === "lt") return "<";
     if (ref === "gt") return ">";
     if (ref === "amp") return "&";
-    const code = ref[1] === "x" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+    const code =
+      ref[1] === "x" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
     return String.fromCodePoint(code);
   });
 }
@@ -80,7 +81,10 @@ function attributes(tag) {
 function checkstyleRule(source) {
   const id = source.split("#")[1];
   if (id) return id;
-  return source.split(".").pop().replace(/Check$/, "");
+  return source
+    .split(".")
+    .pop()
+    .replace(/Check$/, "");
 }
 
 /** Checkstyle XML 에서 severity 가 warning 인 항목을 읽는다. 없는 파일은 건너뛴다. */
@@ -144,7 +148,8 @@ function printByRule(tool, items) {
   }
   for (const [rule, list] of byRule) {
     console.log(`  [${tool} ${rule}] ${list.length}건`);
-    for (const item of list) console.log(`    ${item.location} ${item.message}`);
+    for (const item of list)
+      console.log(`    ${item.location} ${item.message}`);
   }
 }
 

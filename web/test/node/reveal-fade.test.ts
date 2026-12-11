@@ -33,7 +33,10 @@ function render(text: string, from: number, to: number, progress = 0.2) {
 test("새로 보인 낱말만 투명도를 준 span 으로 감싼다", () => {
   const text = "앞 문장은 그대로 이어서 새 낱말 ";
   const html = render(text, text.indexOf("새"), text.length);
-  assert.match(html, /^<p>앞 문장은 그대로 이어서 <span style="[^"]*opacity:0\.\d+[^"]*">새 낱말<\/span><\/p>$/);
+  assert.match(
+    html,
+    /^<p>앞 문장은 그대로 이어서 <span style="[^"]*opacity:0\.\d+[^"]*">새 낱말<\/span><\/p>$/,
+  );
 });
 
 test("이미 또렷해진 글에는 span 을 두지 않는다", () => {
@@ -50,7 +53,10 @@ test("이미 또렷해진 글에는 span 을 두지 않는다", () => {
 test("굵은 글씨와 목록 안의 새 낱말도 글 끝에서 센 위치로 찾는다", () => {
   const text = "- 첫째 항목\n- 둘째 **굵은 말** 끝 ";
   const html = render(text, text.indexOf("끝"), text.length);
-  assert.match(html, /<strong>굵은 말<\/strong> <span style="[^"]*">끝<\/span>/);
+  assert.match(
+    html,
+    /<strong>굵은 말<\/strong> <span style="[^"]*">끝<\/span>/,
+  );
   assert.ok(html.includes("첫째 항목"));
 });
 

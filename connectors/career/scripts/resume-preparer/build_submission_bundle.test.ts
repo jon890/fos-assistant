@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSubmissionBundle } from "./build_submission_bundle.ts";
@@ -8,7 +14,8 @@ import { SubmissionManifestSchema } from "./submission_manifest.ts";
 const directories: string[] = [];
 
 afterEach(() => {
-  for (const directory of directories.splice(0)) rmSync(directory, { force: true, recursive: true });
+  for (const directory of directories.splice(0))
+    rmSync(directory, { force: true, recursive: true });
 });
 
 describe("buildSubmissionBundle", () => {
@@ -16,11 +23,16 @@ describe("buildSubmissionBundle", () => {
     const directory = mkdtempSync(join(tmpdir(), "submission-manifest-"));
     directories.push(directory);
     mkdirSync(join(directory, "review"), { recursive: true });
-    writeFileSync(join(directory, "review", "resume.html"), "<main>이력서</main>");
+    writeFileSync(
+      join(directory, "review", "resume.html"),
+      "<main>이력서</main>",
+    );
     writeFileSync(join(directory, "resume.pdf"), "pdf");
 
     const output = buildSubmissionBundle(directory);
-    const manifest = SubmissionManifestSchema.parse(JSON.parse(readFileSync(output, "utf8")));
+    const manifest = SubmissionManifestSchema.parse(
+      JSON.parse(readFileSync(output, "utf8")),
+    );
     expect(manifest.artifacts).toHaveLength(1);
     expect(manifest.artifacts[0]).toMatchObject({
       kind: "resume",

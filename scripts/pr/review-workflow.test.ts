@@ -91,7 +91,10 @@ test("Claude 리뷰는 수동 실행과 권한 있는 PR 댓글만 받는다", (
     ".github/workflows/claude-code-review.yml",
     "utf8",
   );
-  assert.match(workflow, /^  workflow_dispatch:\n    inputs:\n      pr_number:/m);
+  assert.match(
+    workflow,
+    /^  workflow_dispatch:\n    inputs:\n      pr_number:/m,
+  );
   assert.doesNotMatch(workflow, /^  pull_request:/m);
   const condition = workflow.split("    if: |\n")[1].split("    runs-on:")[0];
   const evaluate = new Function(

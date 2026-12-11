@@ -9,10 +9,14 @@ import { fileSha256, type SubmissionManifest } from "./submission_manifest.ts";
 
 function requireCurrentPdf(htmlPath: string, pdfPath: string): void {
   if (!existsSync(htmlPath) || !existsSync(pdfPath)) {
-    throw new Error(`HTML·PDF 제출 문서가 모두 필요합니다: ${htmlPath}, ${pdfPath}`);
+    throw new Error(
+      `HTML·PDF 제출 문서가 모두 필요합니다: ${htmlPath}, ${pdfPath}`,
+    );
   }
   if (statSync(pdfPath).mtimeMs < statSync(htmlPath).mtimeMs) {
-    throw new Error(`PDF가 HTML보다 오래됐습니다. PDF를 다시 만드세요: ${pdfPath}`);
+    throw new Error(
+      `PDF가 HTML보다 오래됐습니다. PDF를 다시 만드세요: ${pdfPath}`,
+    );
   }
 }
 
@@ -25,21 +29,27 @@ export function buildSubmissionBundle(applicationDirectory: string): string {
   const careerHtml = join(directory, "review", "career-description.html");
   const careerPdf = join(directory, "career-description.pdf");
   const hasCareerDescription = existsSync(careerHtml) || existsSync(careerPdf);
-  const artifacts: SubmissionManifest["artifacts"] = [{
-    kind: "resume",
-    file: "resume.pdf",
-    sha256: fileSha256(resumePdf),
-    sourceHtml: "review/resume.html",
-    sourceTextSha256: artifactTextSha256(resumeHtml),
-  }];
+  const artifacts: SubmissionManifest["artifacts"] = [
+    {
+      kind: "resume",
+      file: "resume.pdf",
+      sha256: fileSha256(resumePdf),
+      sourceHtml: "review/resume.html",
+      sourceTextSha256: artifactTextSha256(resumeHtml),
+    },
+  ];
 
   if (hasCareerDescription) {
     requireCurrentPdf(careerHtml, careerPdf);
     const submissionPdf = join(directory, "submission.pdf");
     const pdfunite = process.env.PDFUNITE_BIN ?? "pdfunite";
-    const merged = spawnSync(pdfunite, [resumePdf, careerPdf, submissionPdf], { encoding: "utf8" });
+    const merged = spawnSync(pdfunite, [resumePdf, careerPdf, submissionPdf], {
+      encoding: "utf8",
+    });
     if (merged.status !== 0 || !existsSync(submissionPdf)) {
-      throw new Error(merged.stderr || merged.stdout || "통합 PDF를 만들지 못했습니다.");
+      throw new Error(
+        merged.stderr || merged.stdout || "통합 PDF를 만들지 못했습니다.",
+      );
     }
     artifacts.push(
       {
@@ -73,7 +83,9 @@ export async function main(): Promise<never> {
     {
       name: "build_submission_bundle.ts",
       summary: "제출할 PDF 와 manifest 를 지원 디렉터리에 만든다.",
-      positional: [{ name: "<application-directory>", description: "지원 디렉터리" }],
+      positional: [
+        { name: "<application-directory>", description: "지원 디렉터리" },
+      ],
     },
     ({ positional }) => {
       console.log(buildSubmissionBundle(positional[0]));

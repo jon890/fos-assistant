@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  collectReadingCandidatePool,
-} from "../study-topic-recommender/reading_candidate_pool.ts";
+import { collectReadingCandidatePool } from "../study-topic-recommender/reading_candidate_pool.ts";
 import { normalizeReadingSources } from "../study-topic-recommender/reading_sources.ts";
 import {
   interviewSourceCandidatePoolSchema,
@@ -15,7 +13,9 @@ function candidateId(sourceKey: string, url: string): string {
   return `${sourceKey}:${createHash("sha256").update(url).digest("hex").slice(0, 16)}`;
 }
 
-function staticCandidate(source: InterviewQuestionSource): InterviewSourceCandidate {
+function staticCandidate(
+  source: InterviewQuestionSource,
+): InterviewSourceCandidate {
   return {
     id: candidateId(source.key, source.url),
     sourceKey: source.key,
@@ -33,7 +33,9 @@ function staticCandidate(source: InterviewQuestionSource): InterviewSourceCandid
 export function buildStaticInterviewCandidates(
   sources: InterviewQuestionSource[],
 ): InterviewSourceCandidate[] {
-  return sources.filter((source) => source.adapter === "static").map(staticCandidate);
+  return sources
+    .filter((source) => source.adapter === "static")
+    .map(staticCandidate);
 }
 
 function toReadingCategory(source: InterviewQuestionSource) {
@@ -50,7 +52,9 @@ export async function collectInterviewSourceCandidatePool(input: {
   timeoutMs?: number;
 }): Promise<InterviewSourceCandidatePool> {
   const sources = activeInterviewQuestionSources(input.config);
-  const dynamicSources = sources.filter((source) => source.adapter !== "static");
+  const dynamicSources = sources.filter(
+    (source) => source.adapter !== "static",
+  );
   const sourceByKey = new Map(sources.map((source) => [source.key, source]));
   const maxCandidatesPerSource = input.maxCandidatesPerSource ?? 24;
 
@@ -63,7 +67,7 @@ export async function collectInterviewSourceCandidatePool(input: {
       feedUrl: source.feedUrl,
       adapter: source.adapter === "static" ? undefined : source.adapter,
       enabled: true,
-    }))
+    })),
   );
 
   const dynamicPool = await collectReadingCandidatePool({
@@ -74,23 +78,28 @@ export async function collectInterviewSourceCandidatePool(input: {
     timeoutMs: input.timeoutMs ?? 8_000,
   });
 
-  const dynamicCandidates = dynamicPool.candidates.map((candidate): InterviewSourceCandidate => {
-    const source = sourceByKey.get(candidate.sourceKey);
-    if (!source) throw new Error(`수집 결과의 출처를 찾을 수 없다: ${candidate.sourceKey}`);
-    return {
-      id: candidate.id,
-      sourceKey: source.key,
-      sourceTitle: source.title,
-      sourceClass: source.sourceClass,
-      usages: source.usages,
-      topics: source.topics,
-      title: candidate.title,
-      url: candidate.url,
-      published: candidate.published,
-      excerpt: candidate.excerpt,
-      kind: candidate.kind.includes("video") ? "video" : "article",
-    };
-  });
+  const dynamicCandidates = dynamicPool.candidates.map(
+    (candidate): InterviewSourceCandidate => {
+      const source = sourceByKey.get(candidate.sourceKey);
+      if (!source)
+        throw new Error(
+          `수집 결과의 출처를 찾을 수 없다: ${candidate.sourceKey}`,
+        );
+      return {
+        id: candidate.id,
+        sourceKey: source.key,
+        sourceTitle: source.title,
+        sourceClass: source.sourceClass,
+        usages: source.usages,
+        topics: source.topics,
+        title: candidate.title,
+        url: candidate.url,
+        published: candidate.published,
+        excerpt: candidate.excerpt,
+        kind: candidate.kind.includes("video") ? "video" : "article",
+      };
+    },
+  );
 
   const staticCandidates = buildStaticInterviewCandidates(sources);
   const pool: InterviewSourceCandidatePool = {
@@ -104,7 +113,10 @@ export async function collectInterviewSourceCandidatePool(input: {
     collectionLog: [
       ...dynamicPool.collectionLog.map((entry) => ({
         sourceKey: entry.sourceKey,
-        status: entry.candidateCount > 0 ? "collected" as const : "no-candidates" as const,
+        status:
+          entry.candidateCount > 0
+            ? ("collected" as const)
+            : ("no-candidates" as const),
         candidateCount: entry.candidateCount,
       })),
       ...staticCandidates.map((candidate) => ({

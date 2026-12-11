@@ -1,5 +1,11 @@
 import { join } from "node:path";
-import { mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  writeFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+} from "node:fs";
 
 /** Control Plane 이 스킬 커맨드를 바꿔 보낸 입력에 든 `skill_view` 호출이다. 이름 규칙은 올린 스킬과 같다. */
 export const SKILL_VIEW_CALL = /skill_view\(name="([a-z0-9][a-z0-9-]{0,63})"\)/;
@@ -148,8 +154,10 @@ export function judgeVerdictFor(input: string): string | undefined {
     JSON.stringify({ intent, ambiguous: false, stop, followUp });
   if (text.endsWith("[[judge:fail]]")) return undefined;
   if (text.endsWith("[[judge:steer]]")) return verdict("steer", null, false);
-  if (text.endsWith("[[judge:stop+]]")) return verdict("stop", { target: "answer" }, true);
-  if (text.endsWith("[[judge:stop]]")) return verdict("stop", { target: "answer" }, false);
+  if (text.endsWith("[[judge:stop+]]"))
+    return verdict("stop", { target: "answer" }, true);
+  if (text.endsWith("[[judge:stop]]"))
+    return verdict("stop", { target: "answer" }, false);
   return verdict("new", null, false);
 }
 
@@ -336,7 +344,12 @@ const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
 export const STARTER_MARK = "[추천 질문 만들기]";
 
 /** 추천 질문을 만드는 입력에 주는 답이다. 실제 모델처럼 JSON 문자열 배열 하나만 답한다. */
-export const FAKE_STARTER_PROMPTS = ["이번 주 일정 정리해 줘", "장보기 목록 만들어 줘", "오늘 날씨 알려 줘", "가계부 요약해 줘"];
+export const FAKE_STARTER_PROMPTS = [
+  "이번 주 일정 정리해 줘",
+  "장보기 목록 만들어 줘",
+  "오늘 날씨 알려 줘",
+  "가계부 요약해 줘",
+];
 
 export function specialOutputFor(input: string): string | null {
   if (input.startsWith(STARTER_MARK)) {
@@ -362,7 +375,10 @@ export function specialOutputFor(input: string): string | null {
       "</ask>",
     ].join("\n");
   }
-  if (lastParagraph(input) === ARTIFACT_PROBE || lastParagraph(input) === ARTIFACT_SAME_NAME_PROBE) {
+  if (
+    lastParagraph(input) === ARTIFACT_PROBE ||
+    lastParagraph(input) === ARTIFACT_SAME_NAME_PROBE
+  ) {
     return "초안을 만들었다.";
   }
   if (lastParagraph(input) === IMAGE_GENERATE_PROBE) {
@@ -424,7 +440,8 @@ export function specialOutputFor(input: string): string | null {
   }
   if (input === "긴 칸 표 검사") {
     // 2026-12-03 운영 답처럼 칸에 문장이 든 3열 표와, 짧은 값이 든 열 여덟 개의 표다.
-    const sentence = "외국인 순매수가 사흘째 이어지며 반도체 대형주가 지수를 끌어올렸고, 금리 인하 기대가 커지면서 성장주 전반으로 매수세가 번졌다는 해석이 많습니다.";
+    const sentence =
+      "외국인 순매수가 사흘째 이어지며 반도체 대형주가 지수를 끌어올렸고, 금리 인하 기대가 커지면서 성장주 전반으로 매수세가 번졌다는 해석이 많습니다.";
     return [
       "| 뉴스 | 해석 | 볼 것 |",
       "| --- | --- | --- |",
@@ -438,7 +455,10 @@ export function specialOutputFor(input: string): string | null {
     ].join("\n");
   }
   if (input === "긴 답 스트림 검사") {
-    return Array.from({ length: 80 }, (_, index) => `${index + 1}번째 긴 답 줄`).join("\n\n");
+    return Array.from(
+      { length: 80 },
+      (_, index) => `${index + 1}번째 긴 답 줄`,
+    ).join("\n\n");
   }
   if (input === "코드 블록 검사") {
     return [
@@ -447,7 +467,7 @@ export function specialOutputFor(input: string): string | null {
       "  // 인사 횟수",
       "  private static final int COUNT = 3;",
       "  void greet() {",
-      "    System.out.println(\"안녕하세요\");",
+      '    System.out.println("안녕하세요");',
       "  }",
       "}",
       "```",
@@ -462,11 +482,15 @@ export function withoutAskGuide(instructions: string): string {
   const last = instructions.indexOf(ASK_GUIDE_LAST_LINE, start);
   if (last < 0) {
     // 안내의 마지막 줄이 바뀐 것이다. 끝을 짐작해 뒤에 붙은 다시 생성 지시까지 지우지 말고 곧바로 드러낸다.
-    throw new Error(`묻는 형식 안내의 끝 줄 "${ASK_GUIDE_LAST_LINE}" 을 찾지 못했다. AskFormat.GUIDE 와 맞춘다`);
+    throw new Error(
+      `묻는 형식 안내의 끝 줄 "${ASK_GUIDE_LAST_LINE}" 을 찾지 못했다. AskFormat.GUIDE 와 맞춘다`,
+    );
   }
   const lineEnd = instructions.indexOf("\n", last);
   const end = lineEnd < 0 ? instructions.length : lineEnd;
-  return (instructions.slice(0, start).replace(/\n+$/, "") + instructions.slice(end)).replace(/^\n+/, "");
+  return (
+    instructions.slice(0, start).replace(/\n+$/, "") + instructions.slice(end)
+  ).replace(/^\n+/, "");
 }
 
 /** 단계가 붙은 부탁의 안내를 뺀다. 끝 줄이 바뀌었으면 짐작하지 않고 곧바로 드러낸다. */
@@ -475,11 +499,15 @@ export function withoutTaskStepsGuide(instructions: string): string {
   if (start < 0) return instructions;
   const last = instructions.indexOf(TASK_STEPS_GUIDE_LAST_LINE, start);
   if (last < 0) {
-    throw new Error(`단계 안내의 끝 줄 "${TASK_STEPS_GUIDE_LAST_LINE}" 을 찾지 못했다. TaskStepsGuide.GUIDE 와 맞춘다`);
+    throw new Error(
+      `단계 안내의 끝 줄 "${TASK_STEPS_GUIDE_LAST_LINE}" 을 찾지 못했다. TaskStepsGuide.GUIDE 와 맞춘다`,
+    );
   }
   const lineEnd = instructions.indexOf("\n", last);
   const end = lineEnd < 0 ? instructions.length : lineEnd;
-  return (instructions.slice(0, start).replace(/\n+$/, "") + instructions.slice(end)).replace(/^\n+/, "");
+  return (
+    instructions.slice(0, start).replace(/\n+$/, "") + instructions.slice(end)
+  ).replace(/^\n+/, "");
 }
 
 /**
@@ -489,13 +517,37 @@ export function withoutTaskStepsGuide(instructions: string): string {
  * 「# 정리된 결과」, 「# 도구가 실패했을 때」 는 `ResultBlockInstructions`, `ToolFailureInstructions` 의 상수이고, 「# 승인 카드」, 「# 다시 로그인」, 「# 연결 카드」 는 `ApprovalCardInstructions` 의 세 상수다. 「# 작업 지식」 은 `TaskKnowledgeInstructions` 의 상수이고 모든 실행에 붙으며, Control Plane 이 저장소 playbook 사이트 줄을 같은 단락 끝에 붙인다. 작업 지식 절은 승인 카드 뒤, 서비스 개념 목록 앞에 온다. 순서는 `SharedInstructions` 의 절 목록과 같아야 한다. 그룹이 고친 절은 대역이 쓰는 기본값과 다를 수 있다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
  * 비교하는 검사가 한꺼번에 깨진다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 둘을 맞춰 본다.
  */
-export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 정리된 결과", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 다시 로그인", "# 연결 카드", "# 작업 지식", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 문제를 말하면 고치기", "# 기억", "# 개인 지식", "# 작업 마무리"] as const;
+export const MODEL_GUIDE_HEADERS = [
+  "# 답변 형식",
+  "# 정리된 결과",
+  "# 도구 호출",
+  "# 도구가 실패했을 때",
+  "# 승인 카드",
+  "# 다시 로그인",
+  "# 연결 카드",
+  "# 작업 지식",
+  "# 이 서비스의 기능",
+  "# 최신 정보와 출처",
+  "# 확인을 마치고 답하기",
+  "# 문제를 말하면 고치기",
+  "# 기억",
+  "# 개인 지식",
+  "# 작업 마무리",
+] as const;
 
 /**
  * 공통 지침 뒤에 이어질 수 있는 구역의 제목 앞부분이다. 여기서 지침을 멈춘다.
  * 기억 요약, 그룹이 함께 아는 것, 질문과 관련된 기억, 색인, 맡길 수 있는 에이전트, 비서 이름, 물을 때 안내가 해당한다.
  */
-const GUIDE_TAIL_PREFIXES = ["# 지금 묻는 사람", "# 우리 그룹이 함께 아는 것", "# 질문과 관련된 기억", "# 더 물어볼 수 있는 것", "# 맡길 수 있는 에이전트", "# 너의 이름", "# 사용자에게 물을 때"];
+const GUIDE_TAIL_PREFIXES = [
+  "# 지금 묻는 사람",
+  "# 우리 그룹이 함께 아는 것",
+  "# 질문과 관련된 기억",
+  "# 더 물어볼 수 있는 것",
+  "# 맡길 수 있는 에이전트",
+  "# 너의 이름",
+  "# 사용자에게 물을 때",
+];
 
 /**
  * 모델 지침은 답에 복사하지 않고, 그 뒤의 Memory 본문과 제목 없는 지시는 남긴다.
@@ -505,15 +557,21 @@ const GUIDE_TAIL_PREFIXES = ["# 지금 묻는 사람", "# 우리 그룹이 함�
 export function withoutResponseGuide(instructions: string): string {
   let rest = instructions;
   while (guideHeaderAt(rest, 0)) {
-    const header = MODEL_GUIDE_HEADERS.find((item) => rest.startsWith(`${item}\n\n`));
+    const header = MODEL_GUIDE_HEADERS.find((item) =>
+      rest.startsWith(`${item}\n\n`),
+    );
     if (!header) break;
-    rest = rest.slice(endOfGuideSection(rest, header.length + 2)).replace(/^\n+/, "");
+    rest = rest
+      .slice(endOfGuideSection(rest, header.length + 2))
+      .replace(/^\n+/, "");
   }
   return rest;
 }
 
 function guideHeaderAt(text: string, at: number): boolean {
-  return MODEL_GUIDE_HEADERS.some((header) => text.startsWith(`${header}\n\n`, at));
+  return MODEL_GUIDE_HEADERS.some((header) =>
+    text.startsWith(`${header}\n\n`, at),
+  );
 }
 
 function endOfGuideSection(text: string, from: number): number {
@@ -570,12 +628,18 @@ function isTailHeading(text: string, at: number): boolean {
 function endBeforeUntitledTail(text: string, from: number): number {
   let scan = from;
   while (scan < text.length) {
-    if (startsWithSubheading(text, scan) || startsWithInnerHeading(text, scan)) {
+    if (
+      startsWithSubheading(text, scan) ||
+      startsWithInnerHeading(text, scan)
+    ) {
       const paragraphEnd = endOfOwnedParagraph(text, scan);
       if (paragraphEnd < 0) return text.length;
       const next = paragraphEnd + 2;
       if (next >= text.length) return text.length;
-      if (startsWithSubheading(text, next) || startsWithInnerHeading(text, next)) {
+      if (
+        startsWithSubheading(text, next) ||
+        startsWithInnerHeading(text, next)
+      ) {
         scan = next;
         continue;
       }
@@ -584,7 +648,10 @@ function endBeforeUntitledTail(text: string, from: number): number {
     const nextBreak = text.indexOf("\n\n", scan);
     if (nextBreak < 0) return text.length;
     const next = nextBreak + 2;
-    if (startsWithSubheading(text, next) || startsWithInnerHeading(text, next)) {
+    if (
+      startsWithSubheading(text, next) ||
+      startsWithInnerHeading(text, next)
+    ) {
       scan = next;
       continue;
     }
@@ -596,7 +663,9 @@ function endBeforeUntitledTail(text: string, from: number): number {
 function endOfOwnedParagraph(text: string, headingAt: number): number {
   const lineEnd = text.indexOf("\n", headingAt);
   if (lineEnd < 0) return -1;
-  const paragraphStart = text.startsWith("\n", lineEnd + 1) ? lineEnd + 2 : lineEnd + 1;
+  const paragraphStart = text.startsWith("\n", lineEnd + 1)
+    ? lineEnd + 2
+    : lineEnd + 1;
   return text.indexOf("\n\n", paragraphStart);
 }
 
@@ -608,7 +677,8 @@ function startsWithInnerHeading(text: string, at: number): boolean {
   if (!text.startsWith("# ", at) || text.startsWith("## ", at)) return false;
   const lineEnd = text.indexOf("\n", at);
   const line = text.slice(at, lineEnd < 0 ? text.length : lineEnd);
-  if (GUIDE_TAIL_PREFIXES.some((prefix) => line.startsWith(prefix))) return false;
+  if (GUIDE_TAIL_PREFIXES.some((prefix) => line.startsWith(prefix)))
+    return false;
   return !MODEL_GUIDE_HEADERS.some((header) => line === header);
 }
 
@@ -626,7 +696,8 @@ export function withoutOpenWork(instructions: string): string {
 }
 
 /** 대화 실행의 turn 전용 지시 끝에 붙는 오늘 날짜 줄이다. `TurnDate.line` 의 모양과 같아야 한다. */
-const TURN_DATE_LINE = /(?:^|\n+)오늘은 \d{4}년 \d{1,2}월 \d{1,2}일 \S요일이다\(한국 시간\)\.$/;
+const TURN_DATE_LINE =
+  /(?:^|\n+)오늘은 \d{4}년 \d{1,2}월 \d{1,2}일 \S요일이다\(한국 시간\)\.$/;
 
 /** 오늘 날짜 줄을 뺀다. 날마다 바뀌는 글이 되돌린 답에 섞여 저장된 답을 비교하는 검사가 깨지지 않게 한다. */
 export function withoutTurnDate(instructions: string): string {
@@ -640,7 +711,8 @@ export function withoutTurnDate(instructions: string): string {
 export const DELEGATION_TARGETS_HEADER = "# 맡길 수 있는 에이전트";
 
 /** 잘렸을 때 구역 끝에 붙는 안내 줄이다. `DelegationTargetsInstructions.TRUNCATED` 와 같아야 한다. */
-export const DELEGATION_TARGETS_TRUNCATED = "목록에 없는 에이전트는 agent_list 로 본다.";
+export const DELEGATION_TARGETS_TRUNCATED =
+  "목록에 없는 에이전트는 agent_list 로 본다.";
 
 /**
  * 맡길 수 있는 에이전트 구역을 뺀다. 요청자에게 다른 에이전트가 있는 시나리오에서 그 목록이 되돌린 답에 섞이지 않게 한다.
@@ -655,7 +727,10 @@ export function withoutDelegationTargets(instructions: string): string {
   let end = listStart + 2;
   while (end < instructions.length) {
     const lineEnd = instructions.indexOf("\n", end);
-    const line = instructions.slice(end, lineEnd < 0 ? instructions.length : lineEnd);
+    const line = instructions.slice(
+      end,
+      lineEnd < 0 ? instructions.length : lineEnd,
+    );
     if (!line.startsWith("- [") && line !== DELEGATION_TARGETS_TRUNCATED) break;
     end = lineEnd < 0 ? instructions.length : lineEnd + 1;
   }
@@ -703,9 +778,16 @@ export const SKILL_NOTICE_HEADER = "[스킬 관리]";
  * 받아 맨 앞이 아니므로 그대로 둔다. 떼지 않으면 입력을 글자 그대로 견주는 분기와 입력을 되돌려 주는 답이 모두
  * 어긋난다.
  */
-export function splitArtifactPreamble(input: string): { folder?: string; conversationId?: string; rest: string } {
+export function splitArtifactPreamble(input: string): {
+  folder?: string;
+  conversationId?: string;
+  rest: string;
+} {
   // 위임 실행은 결과물 폴더 단락 없이 질문과 관련된 기억 글로 시작할 수 있다. 그 글은 [맡은 작업] 표지 앞까지 뗀다
-  if (!input.startsWith(`${ARTIFACT_HEADER}\n`)) return { rest: input.startsWith(TURN_MEMORY_HEADER) ? userText(input) : input };
+  if (!input.startsWith(`${ARTIFACT_HEADER}\n`))
+    return {
+      rest: input.startsWith(TURN_MEMORY_HEADER) ? userText(input) : input,
+    };
   const end = input.indexOf("\n\n");
   if (end < 0) return { rest: input };
   const lines = input.slice(0, end).split("\n");
@@ -720,7 +802,11 @@ export function splitArtifactPreamble(input: string): { folder?: string; convers
     const folderEnd = rest.indexOf("\n\n");
     if (folderEnd >= 0) rest = rest.slice(folderEnd + 2);
   }
-  return { folder: lines[1], conversationId: identifier?.slice("대화 식별자: ".length), rest: userText(rest) };
+  return {
+    folder: lines[1],
+    conversationId: identifier?.slice("대화 식별자: ".length),
+    rest: userText(rest),
+  };
 }
 
 /** 혼자 쓰는 에이전트의 실행 입력에 붙는 작업 폴더 단락의 머리 줄이다. `WorkFolderNotice` 의 글과 같다. */
@@ -756,9 +842,12 @@ const PHOTO_REFERENCE_HEADER = "[이 대화의 사진 참조]\n";
 function userText(rest: string): string {
   const userAt = rest.lastIndexOf(USER_MESSAGE_LABEL);
   const taskAt = rest.lastIndexOf(TASK_LABEL);
-  const [at, label] = userAt >= taskAt ? [userAt, USER_MESSAGE_LABEL] : [taskAt, TASK_LABEL];
+  const [at, label] =
+    userAt >= taskAt ? [userAt, USER_MESSAGE_LABEL] : [taskAt, TASK_LABEL];
   const text = at < 0 ? rest : rest.slice(at + label.length);
-  return text.startsWith(PHOTO_REFERENCE_HEADER) ? text.slice(text.lastIndexOf("\n\n") + 2) : text;
+  return text.startsWith(PHOTO_REFERENCE_HEADER)
+    ? text.slice(text.lastIndexOf("\n\n") + 2)
+    : text;
 }
 
 /** HTML 이 부르는 사진이다. 1픽셀짜리 PNG 다. */
@@ -779,9 +868,9 @@ export function writeArtifactDraft(folder: string): void {
     join(draft, "index.html"),
     [
       "<!doctype html>",
-      "<html><head><meta charset=\"utf-8\"><title>초안</title></head>",
-      "<body><h1>초안</h1><img src=\"photo.png\" alt=\"사진\">",
-      "<script>document.title=\"스크립트가 돌았다\"</script>",
+      '<html><head><meta charset="utf-8"><title>초안</title></head>',
+      '<body><h1>초안</h1><img src="photo.png" alt="사진">',
+      '<script>document.title="스크립트가 돌았다"</script>',
       "</body></html>",
     ].join("\n"),
   );
@@ -793,8 +882,10 @@ export function writeSameNameArtifacts(folder: string): void {
   for (const parent of ["가", "나"]) {
     const draft = join(folder, parent, "초안");
     mkdirSync(draft, { recursive: true });
-    writeFileSync(join(draft, "index.html"),
-      `<!doctype html><html><head><meta charset="utf-8"><title>초안</title></head><body><h1>${parent}</h1></body></html>`);
+    writeFileSync(
+      join(draft, "index.html"),
+      `<!doctype html><html><head><meta charset="utf-8"><title>초안</title></head><body><h1>${parent}</h1></body></html>`,
+    );
   }
 }
 
@@ -804,7 +895,9 @@ export function writeSameNameArtifacts(folder: string): void {
  * <p>실제 Hermes 처럼 `SKILL.md` 앞머리의 `name` 과 `description` 을 쓴다. 없는 디렉터리는 오류 없이
  * 건너뛴다. 게시 전에 디렉터리가 있는지 보는 것은 설정 쓰기 쪽이다.
  */
-export function readPublishedSkills(dirs: readonly string[]): { name: string; description: string }[] {
+export function readPublishedSkills(
+  dirs: readonly string[],
+): { name: string; description: string }[] {
   const found: { name: string; description: string }[] = [];
   for (const dir of dirs) {
     if (!existsSync(dir)) continue;
@@ -812,10 +905,14 @@ export function readPublishedSkills(dirs: readonly string[]): { name: string; de
       if (!entry.isDirectory()) continue;
       const skillMd = join(dir, entry.name, "SKILL.md");
       if (!existsSync(skillMd)) continue;
-      const frontmatter = readFileSync(skillMd, "utf-8").match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
+      const frontmatter =
+        readFileSync(skillMd, "utf-8").match(
+          /^---\r?\n([\s\S]*?)\r?\n---/,
+        )?.[1] ?? "";
       found.push({
         name: frontmatter.match(/^name:\s*(.+)$/m)?.[1]?.trim() ?? entry.name,
-        description: frontmatter.match(/^description:\s*(.+)$/m)?.[1]?.trim() ?? "",
+        description:
+          frontmatter.match(/^description:\s*(.+)$/m)?.[1]?.trim() ?? "",
       });
     }
   }

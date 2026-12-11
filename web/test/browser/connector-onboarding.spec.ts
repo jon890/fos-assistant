@@ -88,9 +88,13 @@ test("연결을 마치면 고르는 화면 없이 「검사용 메모 담당」 
   await expect(page.getByTestId("connector-agent-chooser")).toHaveCount(0);
   await expect(offer(page)).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: /에이전트 고르기|다른 에이전트에도 붙이기/ }),
+    page.getByRole("button", {
+      name: /에이전트 고르기|다른 에이전트에도 붙이기/,
+    }),
   ).toHaveCount(0);
-  await expect(page.getByTestId("connection-binding")).toContainText(SPECIALIST);
+  await expect(page.getByTestId("connection-binding")).toContainText(
+    SPECIALIST,
+  );
   const agents = (await (await page.request.get("/api/agents")).json()) as {
     name: string;
     description: string | null;
@@ -130,7 +134,9 @@ test("저절로 만들지 못했으면 「다시 만들기」 를 보이고, 누
   await connect(page);
 
   await expect(
-    notice(page).getByRole("heading", { name: "전문 에이전트를 만들지 못했어요" }),
+    notice(page).getByRole("heading", {
+      name: "전문 에이전트를 만들지 못했어요",
+    }),
   ).toBeVisible();
   await clickAndWaitForResponse(
     page,
@@ -150,7 +156,9 @@ test("저절로 만들지 못했으면 「다시 만들기」 를 보이고, 누
   );
   await connect(page);
   await expect(
-    notice(page).getByRole("heading", { name: "전문 에이전트를 만들지 못했어요" }),
+    notice(page).getByRole("heading", {
+      name: "전문 에이전트를 만들지 못했어요",
+    }),
   ).toBeVisible();
   await expect(notice(page)).not.toContainText("붙였어요");
 });
@@ -169,12 +177,19 @@ test("붙은 곳이 없는 준비된 연결을 열면 막 연결하지 않아도
   ).toBeVisible();
   await offer(page).getByRole("button", { name: "만들기" }).click();
   const form = page.getByTestId("specialist-agent-form");
-  await expect(form.getByRole("textbox", { name: "이름" })).toHaveValue(SPECIALIST);
+  await expect(form.getByRole("textbox", { name: "이름" })).toHaveValue(
+    SPECIALIST,
+  );
   // 만들기 화면의 미리보기와 "이모지 없음" 칸은 글자 없는 색 젤리다(assistant-presence spec REQ6, REQ7).
-  const noEmoji = form.getByRole("group", { name: "아이콘" }).getByRole("button", { name: "이모지 없음" });
+  const noEmoji = form
+    .getByRole("group", { name: "아이콘" })
+    .getByRole("button", { name: "이모지 없음" });
   await expect(noEmoji).toHaveText("");
   await expect(noEmoji.locator(".agent-avatar")).toHaveCount(1);
-  await expect(form.locator(".agent-avatar").first()).not.toHaveAttribute("data-primary", /.*/);
+  await expect(form.locator(".agent-avatar").first()).not.toHaveAttribute(
+    "data-primary",
+    /.*/,
+  );
   await expect(form.getByText("이름 첫 글자")).toHaveCount(0);
   await form.getByRole("button", { name: "나중에" }).click();
   await expect(offer(page)).toHaveCount(0);
@@ -189,12 +204,16 @@ test("붙은 곳이 없는 준비된 연결에서 제안으로 만들면 바인�
   await offer(page).getByRole("button", { name: "만들기" }).click();
   await clickAndWaitForResponse(
     page,
-    page.getByTestId("specialist-agent-form").getByRole("button", { name: "만들기" }),
+    page
+      .getByTestId("specialist-agent-form")
+      .getByRole("button", { name: "만들기" }),
     "POST",
     new RegExp(`^${CONNECTOR_PATH}/specialist$`),
   );
 
-  await expect(page.getByTestId("connection-binding")).toContainText(SPECIALIST);
+  await expect(page.getByTestId("connection-binding")).toContainText(
+    SPECIALIST,
+  );
   await expect(
     offer(page).getByRole("heading", { name: "전문 에이전트를 만들었어요" }),
   ).toBeVisible();
@@ -214,7 +233,10 @@ test("기본 비서에만 붙은 배포 전 연결을 열면 전문 에이전트
     const agents = (await response.json()) as { code: string }[];
     return route.fulfill({
       response,
-      json: agents.map((agent) => ({ ...agent, primary: agent.code === chief })),
+      json: agents.map((agent) => ({
+        ...agent,
+        primary: agent.code === chief,
+      })),
     });
   });
   await page.route(`**${CONNECTOR_PATH}`, async (route) => {
@@ -281,7 +303,9 @@ test("전문 에이전트 만들기를 작성하다 「연결 다시 확인」 �
 test("단추 연결로 돌아왔듯 막 연결한 화면에서 쓰는 전문 에이전트가 있으면 그 에이전트에서 쓴다고 알린다", async ({
   page,
 }, testInfo) => {
-  await connectDemoConnector(ownerOf(testInfo).email, { keepAutoSpecialist: true });
+  await connectDemoConnector(ownerOf(testInfo).email, {
+    keepAutoSpecialist: true,
+  });
 
   await page.goto("/connections/demo-notes?oauth=CONNECTED");
 
@@ -337,15 +361,18 @@ test("에이전트 목록의 만들기 창은 생성 요청이 끝나기 전에�
     release = resolve;
   });
   let requests = 0;
-  await page.route("**/api/connections/demo-notes/specialist", async (route) => {
-    requests += 1;
-    await held;
-    await route.fulfill({
-      status: 409,
-      contentType: "application/json",
-      body: JSON.stringify({ code: "AGENT_LIMIT_REACHED" }),
-    });
-  });
+  await page.route(
+    "**/api/connections/demo-notes/specialist",
+    async (route) => {
+      requests += 1;
+      await held;
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({ code: "AGENT_LIMIT_REACHED" }),
+      });
+    },
+  );
 
   await page.goto("/agents");
   await page.getByRole("button", { name: "전문 에이전트 만들기" }).click();
@@ -409,8 +436,13 @@ test("붙인 뒤 서버가 반영을 마치면 새로 고치지 않아도 사용
   expect(reads).toBe(settled);
 });
 
-const START = { id: "memo-start", title: "메모 시작하기", prompt: "메모 정리를 시작하고 싶어요" };
-const SHELL_WARNING = "이 에이전트에 명령 실행, 파일, 코드 실행 도구가 켜져 있어요.";
+const START = {
+  id: "memo-start",
+  title: "메모 시작하기",
+  prompt: "메모 정리를 시작하고 싶어요",
+};
+const SHELL_WARNING =
+  "이 에이전트에 명령 실행, 파일, 코드 실행 도구가 켜져 있어요.";
 
 /**
  * 검사용 플러그인을 셸이 필요하고 시작 사례가 있는 플러그인처럼 보이게 한다(career-evidence 설계 「시작 단추」, 「전문 에이전트의 셸」).
@@ -468,7 +500,9 @@ async function shapeShellPlugin(
       json: {
         ...view,
         toolsets: view.toolsets.map((tool) =>
-          tool.name === "terminal" ? { ...tool, enabled: state.terminalOn } : tool,
+          tool.name === "terminal"
+            ? { ...tool, enabled: state.terminalOn }
+            : tool,
         ),
         shellOrFileEnabled: state.terminalOn,
       },
@@ -479,7 +513,12 @@ async function shapeShellPlugin(
 test("셸이 필요한 플러그인의 시작 단추는 준비 전에 누를 수 없고, 준비되면 눌러 기본 대화에 글을 보내며 셸 경고를 보인다", async ({
   page,
 }) => {
-  const state = { startUseCase: START, status: "PENDING", terminalOn: true, skipped: [] };
+  const state = {
+    startUseCase: START,
+    status: "PENDING",
+    terminalOn: true,
+    skipped: [],
+  };
   await shapeShellPlugin(page, state);
   await page.goto("/connections/demo-notes");
   await connect(page);
@@ -509,8 +548,8 @@ test("셸이 필요한 플러그인의 시작 단추는 준비 전에 누를 수
     .poll(
       async () =>
         sent ||
-        (await page.evaluate(
-          () => sessionStorage.getItem("use-case-prompt"),
+        (await page.evaluate(() =>
+          sessionStorage.getItem("use-case-prompt"),
         )) === START.prompt,
     )
     .toBe(true);
@@ -529,20 +568,33 @@ test("셸이 꺼진 채 스킬이 빠졌으면 셸 없음 안내를, 켜졌는�
   await page.goto("/connections/demo-notes");
   await connect(page);
 
-  await expect(notice(page)).toContainText("이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요.");
+  await expect(notice(page)).toContainText(
+    "이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요.",
+  );
   await expect(notice(page)).not.toContainText(SHELL_WARNING);
-  await expect(notice(page).getByRole("button", { name: START.title })).toBeDisabled();
+  await expect(
+    notice(page).getByRole("button", { name: START.title }),
+  ).toBeDisabled();
 
   state.terminalOn = true;
   await page.goto("/connections/demo-notes?oauth=CONNECTED");
   await expect(notice(page)).toContainText(SHELL_WARNING);
   await expect(notice(page)).toContainText("이 스킬을 돌릴 실행 환경이 없어요");
   await expect(notice(page)).not.toContainText("셸이 없어 일부 기능");
-  await expect(notice(page).getByRole("button", { name: START.title })).toBeDisabled();
+  await expect(
+    notice(page).getByRole("button", { name: START.title }),
+  ).toBeDisabled();
 });
 
-test("시작 사례를 고르지 않은 플러그인의 안내에는 시작 단추가 없다", async ({ page }) => {
-  await shapeShellPlugin(page, { startUseCase: null, status: "READY", terminalOn: false, skipped: [] });
+test("시작 사례를 고르지 않은 플러그인의 안내에는 시작 단추가 없다", async ({
+  page,
+}) => {
+  await shapeShellPlugin(page, {
+    startUseCase: null,
+    status: "READY",
+    terminalOn: false,
+    skipped: [],
+  });
   await page.goto("/connections/demo-notes");
   await connect(page);
 

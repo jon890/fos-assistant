@@ -1,20 +1,43 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { HANDLING, LABEL, UNKNOWN_SCENARIO, publishFailure, scenarioFrom } from "./e2e-ci.mjs";
+import {
+  HANDLING,
+  LABEL,
+  UNKNOWN_SCENARIO,
+  publishFailure,
+  scenarioFrom,
+} from "./e2e-ci.mjs";
 
 test("run.ts 가 남긴 실패 줄에서 시나리오 이름만 읽고 읽지 못하면 기록 없음으로 둔다", () => {
-  const line = '실패: {"status":"FAILED","scenario":"채팅 시나리오","elapsedMs":1200}';
-  assert.equal(scenarioFrom(`== 채팅 시나리오\n\n${line}\n--- Control Plane 로그 ---`), "채팅 시나리오");
-  for (const text of ["", undefined, "모두 통과했다", "실패: 깨진 JSON", '실패: {"status":"FAILED"}', '실패: {"scenario":3}']) {
+  const line =
+    '실패: {"status":"FAILED","scenario":"채팅 시나리오","elapsedMs":1200}';
+  assert.equal(
+    scenarioFrom(`== 채팅 시나리오\n\n${line}\n--- Control Plane 로그 ---`),
+    "채팅 시나리오",
+  );
+  for (const text of [
+    "",
+    undefined,
+    "모두 통과했다",
+    "실패: 깨진 JSON",
+    '실패: {"status":"FAILED"}',
+    '실패: {"scenario":3}',
+  ]) {
     assert.equal(scenarioFrom(text), UNKNOWN_SCENARIO, String(text));
   }
 });
 
 test("공개 이슈에 주소, 경로, 인증값, 인용값이 새지 않게 시나리오 이름을 거른다", () => {
-  const name = scenarioFrom('실패: {"scenario":"https://example.invalid/x /private/data token=hidden \'quoted\'"}');
-  for (const value of ["example.invalid", "/private/data", "hidden", "quoted"]) assert.equal(name.includes(value), false, value);
-  assert.ok(scenarioFrom(`실패: ${JSON.stringify({ scenario: "가".repeat(500) })}`).length <= 120);
+  const name = scenarioFrom(
+    '실패: {"scenario":"https://example.invalid/x /private/data token=hidden \'quoted\'"}',
+  );
+  for (const value of ["example.invalid", "/private/data", "hidden", "quoted"])
+    assert.equal(name.includes(value), false, value);
+  assert.ok(
+    scenarioFrom(`실패: ${JSON.stringify({ scenario: "가".repeat(500) })}`)
+      .length <= 120,
+  );
 });
 
 function fakeApi() {
@@ -39,7 +62,12 @@ function fakeApi() {
   return { api, issues, comments, labels: () => labels };
 }
 
-const context = { repository: "example/repo", serverUrl: "https://github.com", runId: "1", attempt: "1" };
+const context = {
+  repository: "example/repo",
+  serverUrl: "https://github.com",
+  runId: "1",
+  attempt: "1",
+};
 
 test("같은 시나리오 실패는 열린 이슈에 재발로 남기고 같은 실행의 재시도는 겹쳐 달지 않는다", async () => {
   const { api, issues, comments, labels } = fakeApi();

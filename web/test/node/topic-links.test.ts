@@ -5,7 +5,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { remarkTopicLinks, type TopicTarget } from "../../src/lib/topic-links.ts";
+import {
+  remarkTopicLinks,
+  type TopicTarget,
+} from "../../src/lib/topic-links.ts";
 
 const topics = new Map<string, TopicTarget>([
   ["budget", { id: 12, title: "이사 예산" }],
@@ -39,7 +42,9 @@ test("제목의 대괄호는 링크 주소를 바꾸지 않는다", () => {
 });
 
 test("코드 울타리와 인라인 코드 안의 key 는 그대로 둔다", () => {
-  const markup = html("앞 [[budget]]\n\n```\n[[budget]]\n```\n\n뒤 `[[budget]]` 끝");
+  const markup = html(
+    "앞 [[budget]]\n\n```\n[[budget]]\n```\n\n뒤 `[[budget]]` 끝",
+  );
   assert.deepEqual(hrefs(markup), ["/memory?memory=12"]);
   assert.match(markup, /<code>\[\[budget\]\]\n<\/code>/);
   assert.match(markup, /<code>\[\[budget\]\]<\/code>/);
@@ -57,7 +62,10 @@ test("인용문과 목록의 코드 울타리, 들여쓴 코드 블록은 원문
 
 test("굵은 글 안의 key 도 링크로 바꾼다", () => {
   const markup = html("**[[budget]]**");
-  assert.match(markup, /<strong><a href="\/memory\?memory=12">이사 예산<\/a><\/strong>/);
+  assert.match(
+    markup,
+    /<strong><a href="\/memory\?memory=12">이사 예산<\/a><\/strong>/,
+  );
 });
 
 test("대문자가 섞인 괄호는 key 로 보지 않는다", () => {

@@ -33,8 +33,9 @@ describe("페이지 읽을거리 어댑터", () => {
         <p>긴 연구 설명</p>
       </a>
     `;
-    expect(extractPageLinks(html, "https://example.com/research", 8)[0]?.title)
-      .toBe("Patterns and problems in emerging multiagent systems");
+    expect(
+      extractPageLinks(html, "https://example.com/research", 8)[0]?.title,
+    ).toBe("Patterns and problems in emerging multiagent systems");
   });
 
   test("제목 클래스가 있는 목록에서는 날짜와 분류를 제외한다", () => {
@@ -45,7 +46,8 @@ describe("페이지 읽을거리 어댑터", () => {
         <span class="publication-title">Patterns and problems in emerging multiagent systems</span>
       </a>
     `;
-    expect(extractPageLinks(html, "https://example.com/research", 8)[0]?.title)
-      .toBe("Patterns and problems in emerging multiagent systems");
+    expect(
+      extractPageLinks(html, "https://example.com/research", 8)[0]?.title,
+    ).toBe("Patterns and problems in emerging multiagent systems");
   });
 });

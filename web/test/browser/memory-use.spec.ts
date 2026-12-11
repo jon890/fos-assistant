@@ -1,8 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
 
 type Use = {
@@ -26,7 +23,9 @@ async function createConversation(page: Page, label: string) {
   const conversationId = ((await created.json()) as { conversationId: string })
     .conversationId;
   const { messages } = (await (
-    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+    await page.request.get(
+      `/api/chat/conversations/${conversationId}/messages/page`,
+    )
   ).json()) as { messages: { role: string; executionId: number | null }[] };
   const executionId = messages.find(
     (message) => message.role === "ASSISTANT",
@@ -43,7 +42,10 @@ async function withActivity(page: Page, conversationId: string) {
     `**/api/chat/conversations/${conversationId}/messages/page*`,
     async (route: Route) => {
       const response = await route.fetch();
-      const turns = (await response.json()).messages as Record<string, unknown>[];
+      const turns = (await response.json()).messages as Record<
+        string,
+        unknown
+      >[];
       for (const turn of turns) {
         if (turn.role === "ASSISTANT") {
           turn.activity = { toolCount: 1, subagentCount: 0, durationMs: null };

@@ -154,10 +154,14 @@ const SHOPPING_STEPS = [
 
 /** 목록이 화면보다 길어 스크롤해야 아래 카드가 보이게 채우는 카드다 */
 const FILLERS = Array.from({ length: 24 }, (_, index) =>
-  card(`filler-${index}`, `채움 카드 ${index + 1}`, "daily", "cloud-sun", null, [
-    "첫 단계",
-    "둘째 단계",
-  ]),
+  card(
+    `filler-${index}`,
+    `채움 카드 ${index + 1}`,
+    "daily",
+    "cloud-sun",
+    null,
+    ["첫 단계", "둘째 단계"],
+  ),
 );
 
 const DETAIL_BOARD = {
@@ -299,11 +303,16 @@ test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 
     .filter({ hasText: "상품 비교해서 고르기" })
     .getByRole("button")
     .click();
-  await page.getByRole("dialog").getByRole("button", { name: "시작하기" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "시작하기" })
+    .click();
 
   const bubble = page.getByTestId("user-message");
   await expect(bubble).toHaveCount(1);
-  await expect(bubble).toContainText("네이버 쇼핑에서 살 물건을 찾아 비교해 줘");
+  await expect(bubble).toContainText(
+    "네이버 쇼핑에서 살 물건을 찾아 비교해 줘",
+  );
   await expect(bubble).toContainText("이렇게 해 줘");
   await expect(bubble).toContainText("1) 물건과 예산 정하기");
   await expect(bubble).toContainText("3) 고를 만한 세 개 알려 드리기");
@@ -342,7 +351,9 @@ test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대
 
   const queued = page.getByTestId("queued-bubble");
   await expect(queued).toHaveCount(1);
-  await expect(queued).toContainText("네이버 쇼핑에서 살 물건을 찾아 비교해 줘");
+  await expect(queued).toContainText(
+    "네이버 쇼핑에서 살 물건을 찾아 비교해 줘",
+  );
   await expect(queued).toContainText("1) 물건과 예산 정하기");
 
   await hermes.releaseHeldRun();

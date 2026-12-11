@@ -1,7 +1,12 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import {
-  bindDemoConnector, connectDemoConnector, disconnectDemoConnector,
-  expect, PERSONA_AGENT_CODE, setSession, test,
+  bindDemoConnector,
+  connectDemoConnector,
+  disconnectDemoConnector,
+  expect,
+  PERSONA_AGENT_CODE,
+  setSession,
+  test,
 } from "./fixtures.ts";
 import { openConversationWith, restorePrimaries } from "./helpers.ts";
 
@@ -78,7 +83,9 @@ async function routeSkills(
 }
 
 test("붙인 플러그인의 스킬이 슬래시 목록과 읽기 전용 설정에 보인다", async ({
-  context, page, isolatedMember,
+  context,
+  page,
+  isolatedMember,
 }) => {
   const name = "메모 검토 비서";
   await setSession(context, isolatedMember);
@@ -91,15 +98,21 @@ test("붙인 플러그인의 스킬이 슬래시 목록과 읽기 전용 설정�
     code = ((await created.json()) as { code: string }).code;
     // 스킬 도구를 켠 뒤 업로드를 지워 플러그인 스킬만 남긴다.
     await putSkill(page, code, NAME);
-    expect((await page.request.delete(`/api/agents/${code}/skills/${NAME}`)).ok()).toBeTruthy();
+    expect(
+      (await page.request.delete(`/api/agents/${code}/skills/${NAME}`)).ok(),
+    ).toBeTruthy();
     await bindDemoConnector(isolatedMember.email, code);
 
     await startWith(page, code, isolatedMember.email);
     await composer(page).fill("/");
-    await expect(skillList(page).getByTestId("skill-option-name")).toHaveText(["/demo-note-review"]);
+    await expect(skillList(page).getByTestId("skill-option-name")).toHaveText([
+      "/demo-note-review",
+    ]);
 
     await page.goto(`/agents/${code}`);
-    const item = page.getByRole("region", { name: "스킬" }).getByRole("listitem")
+    const item = page
+      .getByRole("region", { name: "스킬" })
+      .getByRole("listitem")
       .filter({ hasText: "demo-note-review" });
     await expect(item).toContainText("검사용 메모");
     await expect(item).toContainText("켜짐");
@@ -110,7 +123,10 @@ test("붙인 플러그인의 스킬이 슬래시 목록과 읽기 전용 설정�
     try {
       // test-support 대화 만들기가 잠시 둔 기본 비서는 지울 수 없다(409). 지우기 전에 되돌린다.
       await restorePrimaries();
-      if (code) expect((await page.request.delete(`/api/agents/${code}`)).ok()).toBeTruthy();
+      if (code)
+        expect(
+          (await page.request.delete(`/api/agents/${code}`)).ok(),
+        ).toBeTruthy();
     } finally {
       await disconnectDemoConnector(isolatedMember.email);
     }
@@ -163,11 +179,15 @@ test.describe("스킬을 올린 에이전트", () => {
       0,
     );
     await expect(
-      list.getByTestId("skill-option-name").filter({ hasText: new RegExp(`^/${DISABLED_NAME}$`) }),
+      list
+        .getByTestId("skill-option-name")
+        .filter({ hasText: new RegExp(`^/${DISABLED_NAME}$`) }),
     ).toHaveCount(0);
 
     await input.fill("/week");
-    await expect(list.getByTestId("skill-option-name")).toHaveText([`/${NAME}`]);
+    await expect(list.getByTestId("skill-option-name")).toHaveText([
+      `/${NAME}`,
+    ]);
 
     await input.press("Escape");
     await expect(list).toHaveCount(0);
@@ -200,7 +220,10 @@ test.describe("스킬을 올린 에이전트", () => {
     await expect(userMessage.getByTestId("skill-chip")).toHaveText(`/${NAME}`);
     await expect(userMessage.locator("p")).toContainText("이번 주 계획");
     await expect(
-      page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사" }),
+      page
+        .getByTestId("assistant-message")
+        .last()
+        .getByRole("button", { name: "답 복사" }),
     ).toBeVisible();
     await expect(input).toHaveValue("");
     await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
@@ -234,7 +257,10 @@ test.describe("스킬을 올린 에이전트", () => {
       page.getByTestId("user-message").last().getByTestId("skill-chip"),
     ).toHaveText(`/${NAME}`);
     await expect(
-      page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사" }),
+      page
+        .getByTestId("assistant-message")
+        .last()
+        .getByRole("button", { name: "답 복사" }),
     ).toBeVisible();
   });
 
@@ -252,7 +278,10 @@ test.describe("스킬을 올린 에이전트", () => {
     );
     await expect(userMessage.locator("p")).toContainText("사용법");
     await expect(
-      page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사" }),
+      page
+        .getByTestId("assistant-message")
+        .last()
+        .getByRole("button", { name: "답 복사" }),
     ).toBeVisible();
     await expect(input).toHaveValue("");
     await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
@@ -288,7 +317,10 @@ test.describe("스킬을 올린 에이전트", () => {
     await expect(userMessage.locator("p")).toHaveText("/usr/bin 은 뭐야");
     await expect(userMessage.getByTestId("skill-chip")).toHaveCount(0);
     await expect(
-      page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사" }),
+      page
+        .getByTestId("assistant-message")
+        .last()
+        .getByRole("button", { name: "답 복사" }),
     ).toBeVisible();
   });
 });
@@ -368,7 +400,9 @@ test("/ 목록 줄마다 이름 아래 스킬 설명이 한 줄로 보이고, �
   const list = skillList(page);
   const described = list.getByRole("option", { name: /^\/weekly-plan/ });
   const line = described.getByTestId("skill-option-description");
-  await expect(line).toContainText("이번 주 일정과 할 일을 모아 계획을 세워요.");
+  await expect(line).toContainText(
+    "이번 주 일정과 할 일을 모아 계획을 세워요.",
+  );
   // 한 줄로 두고 넘치는 글은 말줄임으로 자른다.
   expect(
     await line.evaluate((element) => ({
@@ -377,7 +411,9 @@ test("/ 목록 줄마다 이름 아래 스킬 설명이 한 줄로 보이고, �
     })),
   ).toEqual({ overflow: true, oneLine: true });
   await expect(
-    list.getByRole("option", { name: "/bare-skill" }).getByTestId("skill-option-description"),
+    list
+      .getByRole("option", { name: "/bare-skill" })
+      .getByTestId("skill-option-description"),
   ).toHaveCount(0);
 
   // 키보드로 줄을 옮겨 고르는 동작은 그대로다.

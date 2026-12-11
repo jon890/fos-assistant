@@ -16,7 +16,16 @@
 // 배치와 키는 운영 저장소가 상수로 읽는 계약이다. 근거는 docs/adr/ADR-20261201-publish-images.md 가 갖는다.
 // 운영 값(주소, 경로, 계정)은 받지 않는다. 공개 CI 에서 돈다.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -49,7 +58,11 @@ export type Release = {
 };
 
 function git(root: string, args: string[]) {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
 }
 
 /**
@@ -58,16 +71,23 @@ function git(root: string, args: string[]) {
  * 홈서버는 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다.
  */
 export function gatewayInputs(root: string, commit: string): string {
-  if (!COMMIT.test(commit)) throw new Error(`commit 이 40자리 SHA 가 아니다: ${commit}`);
+  if (!COMMIT.test(commit))
+    throw new Error(`commit 이 40자리 SHA 가 아니다: ${commit}`);
   const parts: string[] = [];
   for (const entry of GATEWAY_INPUT_PATHS) {
     let tree: string;
     try {
-      tree = git(root, ["rev-parse", "--verify", "--quiet", `${commit}:${entry}`]);
+      tree = git(root, [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `${commit}:${entry}`,
+      ]);
     } catch {
       continue;
     }
-    if (git(root, ["cat-file", "-t", tree]) !== "tree") throw new Error(`gateway 입력이 디렉터리가 아니다: ${entry}`);
+    if (git(root, ["cat-file", "-t", tree]) !== "tree")
+      throw new Error(`gateway 입력이 디렉터리가 아니다: ${entry}`);
     parts.push(`${entry}=${tree}`);
   }
   if (parts.length === 0) throw new Error("gateway 입력 경로가 하나도 없다");
@@ -75,9 +95,11 @@ export function gatewayInputs(root: string, commit: string): string {
 }
 
 export function releaseJson(release: Release): string {
-  if (!COMMIT.test(release.commit)) throw new Error(`commit 이 40자리 SHA 가 아니다: ${release.commit}`);
+  if (!COMMIT.test(release.commit))
+    throw new Error(`commit 이 40자리 SHA 가 아니다: ${release.commit}`);
   for (const key of ["backend_digest", "web_digest"] as const) {
-    if (!DIGEST.test(release[key])) throw new Error(`${key} 가 sha256:<64자리> 가 아니다: ${release[key]}`);
+    if (!DIGEST.test(release[key]))
+      throw new Error(`${key} 가 sha256:<64자리> 가 아니다: ${release[key]}`);
   }
   if (!release.gateway_inputs) throw new Error("gateway_inputs 가 비었다");
   const { commit, backend_digest, web_digest, gateway_inputs } = release;
@@ -93,7 +115,8 @@ export function copyMigrations(root: string, out: string) {
     const names = readdirSync(from).sort();
     if (names.length === 0) throw new Error(`${source} 가 비었다`);
     for (const name of names) {
-      if (!statSync(join(from, name)).isFile()) throw new Error(`${source}/${name} 이 파일이 아니다`);
+      if (!statSync(join(from, name)).isFile())
+        throw new Error(`${source}/${name} 이 파일이 아니다`);
       cpSync(join(from, name), join(to, name));
     }
   }
@@ -102,22 +125,40 @@ export function copyMigrations(root: string, out: string) {
 /** 커넥터 묶음이 이 commit 으로 만들어졌는지 본다. 다른 commit 의 묶음이 섞이면 배포 기록과 내용이 어긋난다. */
 export function checkConnectorBundle(out: string, commit: string) {
   const manifest = join(out, "bundle", "manifest.json");
-  if (!existsSync(manifest)) throw new Error(`${manifest} 가 없다. 커넥터 묶음을 먼저 꺼낸다`);
+  if (!existsSync(manifest))
+    throw new Error(`${manifest} 가 없다. 커넥터 묶음을 먼저 꺼낸다`);
   const sourceCommit = JSON.parse(readFileSync(manifest, "utf8")).source_commit;
-  if (sourceCommit !== commit) throw new Error(`커넥터 묶음의 commit(${sourceCommit})이 ${commit} 와 다르다`);
+  if (sourceCommit !== commit)
+    throw new Error(
+      `커넥터 묶음의 commit(${sourceCommit})이 ${commit} 와 다르다`,
+    );
 }
 
-function stage(options: { out: string; commit: string; backendDigest: string; webDigest: string }) {
+function stage(options: {
+  out: string;
+  commit: string;
+  backendDigest: string;
+  webDigest: string;
+}) {
   const { out, commit } = options;
   const head = git(ROOT, ["rev-parse", "HEAD"]);
   // migration 과 묶음은 작업 트리에서 읽으므로 checkout 이 release.json 의 commit 과 같아야 한다.
-  if (head !== commit) throw new Error(`checkout(${head})이 --commit(${commit})과 다르다`);
-  if (git(ROOT, ["status", "--porcelain", "--untracked-files=no"]) !== "") throw new Error("추적 파일에 커밋하지 않은 변경이 있다");
+  if (head !== commit)
+    throw new Error(`checkout(${head})이 --commit(${commit})과 다르다`);
+  if (git(ROOT, ["status", "--porcelain", "--untracked-files=no"]) !== "")
+    throw new Error("추적 파일에 커밋하지 않은 변경이 있다");
   const extra = readdirSync(out).filter((name) => name !== "bundle");
-  if (extra.length > 0) throw new Error(`${out} 에 커넥터 묶음 밖의 것이 이미 있다: ${extra.join(", ")}`);
+  if (extra.length > 0)
+    throw new Error(
+      `${out} 에 커넥터 묶음 밖의 것이 이미 있다: ${extra.join(", ")}`,
+    );
   checkConnectorBundle(out, commit);
 
-  execFileSync(join(ROOT, "hermes/bundle.sh"), ["--out", join(out, "hermes-bundle"), "--keep-placeholder"], { stdio: "inherit" });
+  execFileSync(
+    join(ROOT, "hermes/bundle.sh"),
+    ["--out", join(out, "hermes-bundle"), "--keep-placeholder"],
+    { stdio: "inherit" },
+  );
   copyMigrations(ROOT, out);
   mkdirSync(join(out, "schema"));
   cpSync(join(ROOT, SCHEMA_DOC), join(out, "schema", "data-schema.md"));
@@ -137,17 +178,28 @@ function main() {
     const index = args.indexOf(name);
     const found = index >= 0 ? args[index + 1] : undefined;
     if (!found) {
-      console.error("사용법: node scripts/ci/release-bundle.ts --out <디렉터리> --commit <SHA> --backend-digest <digest> --web-digest <digest>");
+      console.error(
+        "사용법: node scripts/ci/release-bundle.ts --out <디렉터리> --commit <SHA> --backend-digest <digest> --web-digest <digest>",
+      );
       process.exit(2);
     }
     return found;
   };
   try {
-    stage({ out: value("--out"), commit: value("--commit"), backendDigest: value("--backend-digest"), webDigest: value("--web-digest") });
+    stage({
+      out: value("--out"),
+      commit: value("--commit"),
+      backendDigest: value("--backend-digest"),
+      webDigest: value("--web-digest"),
+    });
   } catch (error) {
     console.error(`release-bundle: ${(error as Error).message}`);
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+)
+  main();

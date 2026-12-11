@@ -15,9 +15,15 @@ const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 function toolVersions(): Map<string, string> {
   const tools = new Map<string, string>();
   for (const line of read(".tool-versions").split("\n")) {
-    const [name, version, ...rest] = line.replace(/#.*/, "").trim().split(/\s+/);
+    const [name, version, ...rest] = line
+      .replace(/#.*/, "")
+      .trim()
+      .split(/\s+/);
     if (!name) continue;
-    assert.ok(version && rest.length === 0, `.tool-versions 의 ${name} 는 정확한 버전 하나만 둔다: ${line}`);
+    assert.ok(
+      version && rest.length === 0,
+      `.tool-versions 의 ${name} 는 정확한 버전 하나만 둔다: ${line}`,
+    );
     tools.set(name, version);
   }
   return tools;
@@ -38,8 +44,15 @@ const matches = (file: string, pattern: RegExp) => {
 };
 
 test(".tool-versions 는 정해진 도구를 정확한 버전으로 둔다", () => {
-  assert.deepEqual([...tools.keys()].sort(), ["bun", "java", "nodejs", "pnpm", "python"]);
-  for (const name of ["nodejs", "pnpm", "bun"]) assert.match(tool(name), /^\d+\.\d+\.\d+$/, name);
+  assert.deepEqual([...tools.keys()].sort(), [
+    "bun",
+    "java",
+    "nodejs",
+    "pnpm",
+    "python",
+  ]);
+  for (const name of ["nodejs", "pnpm", "bun"])
+    assert.match(tool(name), /^\d+\.\d+\.\d+$/, name);
   // Python 은 Hermes 이미지가 정하는 메이저.마이너만 둔다. 패치까지 고정하면 로컬의 mise 가 패키지 없는 새 인터프리터로 바꿔
   // Hermes 테스트가 의존성을 찾지 못한다. setup-python 은 이 값의 최신 패치를 쓴다.
   assert.match(tool("python"), /^\d+\.\d+$/, "python");
@@ -55,8 +68,14 @@ test("web/package.json 의 pnpm 과 Node 범위가 .tool-versions 와 맞는다"
   assert.ok(range, `engines.node 형식이 바뀌었다: ${pkg.engines.node}`);
   const [major, minor] = numbers(tool("nodejs"));
   const [low, lowMinor, high] = range.slice(1).map(Number);
-  assert.ok(major > low || (major === low && minor >= lowMinor), `nodejs ${tool("nodejs")} 가 ${pkg.engines.node} 보다 낮다`);
-  assert.ok(major < high, `nodejs ${tool("nodejs")} 가 ${pkg.engines.node} 를 넘는다`);
+  assert.ok(
+    major > low || (major === low && minor >= lowMinor),
+    `nodejs ${tool("nodejs")} 가 ${pkg.engines.node} 보다 낮다`,
+  );
+  assert.ok(
+    major < high,
+    `nodejs ${tool("nodejs")} 가 ${pkg.engines.node} 를 넘는다`,
+  );
 });
 
 test("backend 의 Java 버전이 .tool-versions 의 java 메이저와 같다", () => {
@@ -64,41 +83,76 @@ test("backend 의 Java 버전이 .tool-versions 의 java 메이저와 같다", (
     "backend/build.gradle.kts",
     /JavaVersion\.VERSION_(\d+)|JavaLanguageVersion\.of\((\d+)\)|options\.release\s*=\s*(\d+)/g,
   );
-  for (const match of declared) assert.equal(match[1] ?? match[2] ?? match[3], javaMajor(), match[0]);
+  for (const match of declared)
+    assert.equal(match[1] ?? match[2] ?? match[3], javaMajor(), match[0]);
 });
 
 test("backend 이미지의 JDK 메이저와 Gradle 이 .tool-versions 와 wrapper 에 맞는다", () => {
-  const wrapper = /gradle-(\d+\.\d+)(?:\.\d+)?-bin\.zip/.exec(read("backend/gradle/wrapper/gradle-wrapper.properties"))?.[1];
-  assert.ok(wrapper, "gradle-wrapper.properties 에서 Gradle 버전을 찾지 못했다");
-  for (const [line, gradle, jdk] of matches("backend/Dockerfile", /^FROM gradle:(\d+\.\d+)-jdk(\d+)\S*/gm)) {
+  const wrapper = /gradle-(\d+\.\d+)(?:\.\d+)?-bin\.zip/.exec(
+    read("backend/gradle/wrapper/gradle-wrapper.properties"),
+  )?.[1];
+  assert.ok(
+    wrapper,
+    "gradle-wrapper.properties 에서 Gradle 버전을 찾지 못했다",
+  );
+  for (const [line, gradle, jdk] of matches(
+    "backend/Dockerfile",
+    /^FROM gradle:(\d+\.\d+)-jdk(\d+)\S*/gm,
+  )) {
     assert.equal(gradle, wrapper, line);
     assert.equal(jdk, javaMajor(), line);
   }
-  for (const [line, jre] of matches("backend/Dockerfile", /^FROM eclipse-temurin:(\d+)\S*/gm)) assert.equal(jre, javaMajor(), line);
+  for (const [line, jre] of matches(
+    "backend/Dockerfile",
+    /^FROM eclipse-temurin:(\d+)\S*/gm,
+  ))
+    assert.equal(jre, javaMajor(), line);
 });
 
 test("web 이미지의 Node 와 pnpm 이 .tool-versions 와 같다", () => {
-  for (const [line, node] of matches("web/Dockerfile", /^FROM node:([^-\s]+)\S*/gm)) assert.equal(node, tool("nodejs"), line);
-  for (const [line, pnpm] of matches("web/Dockerfile", /pnpm@(\S+)/g)) assert.equal(pnpm, tool("pnpm"), line);
+  for (const [line, node] of matches(
+    "web/Dockerfile",
+    /^FROM node:([^-\s]+)\S*/gm,
+  ))
+    assert.equal(node, tool("nodejs"), line);
+  for (const [line, pnpm] of matches("web/Dockerfile", /pnpm@(\S+)/g))
+    assert.equal(pnpm, tool("pnpm"), line);
 });
 
 test("플러그인 묶음 빌드와 검사 이미지의 Bun 이 .tool-versions 와 같다", () => {
-  const [[line, constant]] = matches("connectors/package.ts", /^export const BUN_VERSION = "([^"]+)";$/gm);
+  const [[line, constant]] = matches(
+    "connectors/package.ts",
+    /^export const BUN_VERSION = "([^"]+)";$/gm,
+  );
   assert.equal(constant, tool("bun"), line);
-  for (const file of ["connectors/Dockerfile", "connectors/naver-blog/scripts/test.Dockerfile"]) {
-    for (const [from, bun] of matches(file, /^FROM oven\/bun:([^-@\s]+)\S*/gm)) assert.equal(bun, tool("bun"), `${file}: ${from}`);
+  for (const file of [
+    "connectors/Dockerfile",
+    "connectors/naver-blog/scripts/test.Dockerfile",
+  ]) {
+    for (const [from, bun] of matches(file, /^FROM oven\/bun:([^-@\s]+)\S*/gm))
+      assert.equal(bun, tool("bun"), `${file}: ${from}`);
   }
 });
 
 // 플러그인의 실행 하한은 운영 Hermes 이미지의 Bun 에 맞추는 값이라 빌드 버전과 따로 둔다. 빌드 버전보다 높을 수만 없다.
 test("플러그인의 실행 하한 Bun 은 .tool-versions 의 bun 이하다", () => {
   const pinned = numbers(tool("bun"));
-  const files = ["connectors/gmail/src/constants.ts", "connectors/tossinvest/src/constants.ts", "connectors/naver-blog/src/server.ts"];
+  const files = [
+    "connectors/gmail/src/constants.ts",
+    "connectors/tossinvest/src/constants.ts",
+    "connectors/naver-blog/src/server.ts",
+  ];
   for (const file of files) {
-    for (const [line, ...parts] of matches(file, /MINIMUM_BUN_VERSION = \[(\d+), (\d+), (\d+)\]/g)) {
+    for (const [line, ...parts] of matches(
+      file,
+      /MINIMUM_BUN_VERSION = \[(\d+), (\d+), (\d+)\]/g,
+    )) {
       const minimum = parts.slice(0, 3).map(Number);
       const index = minimum.findIndex((part, at) => part !== pinned[at]);
-      assert.ok(index === -1 || minimum[index]! < pinned[index]!, `${file}: ${line} 가 bun ${tool("bun")} 보다 높다`);
+      assert.ok(
+        index === -1 || minimum[index]! < pinned[index]!,
+        `${file}: ${line} 가 bun ${tool("bun")} 보다 높다`,
+      );
     }
   }
 });
@@ -111,7 +165,12 @@ test("워크플로의 setup action 은 버전 숫자를 직접 적지 않고 .to
       .split("\n")
       .forEach((line, index) => {
         // pnpm/action-setup 의 version 은 packageManager 를 읽으므로 두지 않는다.
-        if (/^\s*(java-version|node-version|bun-version|python-version|version):/.test(line)) pinned.push(`${file}:${index + 1}: ${line.trim()}`);
+        if (
+          /^\s*(java-version|node-version|bun-version|python-version|version):/.test(
+            line,
+          )
+        )
+          pinned.push(`${file}:${index + 1}: ${line.trim()}`);
       });
   }
   assert.deepEqual(pinned, []);

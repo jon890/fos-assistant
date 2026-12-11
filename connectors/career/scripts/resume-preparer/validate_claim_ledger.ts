@@ -10,7 +10,11 @@ import {
   requiresEvidenceLocator,
   type ClaimLedger,
 } from "./claim_ledger_schema.ts";
-import { parseEvidenceLocator, resolveEvidenceLocator, EVIDENCE_LOCATOR_FORMAT_HINT } from "./evidence_locator.ts";
+import {
+  parseEvidenceLocator,
+  resolveEvidenceLocator,
+  EVIDENCE_LOCATOR_FORMAT_HINT,
+} from "./evidence_locator.ts";
 
 export type ClaimLedgerValidation = {
   passed: boolean;
@@ -31,7 +35,9 @@ export type ClaimLedgerValidation = {
 };
 
 function resolveLedgerArtifact(ledgerPath: string, artifact: string): string {
-  return isAbsolute(artifact) ? artifact : resolve(dirname(resolve(ledgerPath)), artifact);
+  return isAbsolute(artifact)
+    ? artifact
+    : resolve(dirname(resolve(ledgerPath)), artifact);
 }
 
 function resolveEvidenceFile(path: string): string | undefined {
@@ -47,7 +53,12 @@ function evidencePathExists(path: string, kind: string): boolean {
   if (/^https?:\/\//i.test(path)) {
     try {
       const url = new URL(path);
-      return kind === "runtime" && url.protocol === "https:" && !url.username && !url.password;
+      return (
+        kind === "runtime" &&
+        url.protocol === "https:" &&
+        !url.username &&
+        !url.password
+      );
     } catch {
       return false;
     }
@@ -82,13 +93,19 @@ function locatorFinding(
     return `${claimId}: 근거 파일을 읽을 수 없습니다: ${evidence.path}`;
   }
   const resolution = resolveEvidenceLocator(source, locator);
-  return resolution.resolved ? undefined : `${claimId}: ${evidence.path} 의 ${resolution.reason}`;
+  return resolution.resolved
+    ? undefined
+    : `${claimId}: ${evidence.path} 의 ${resolution.reason}`;
 }
 
-function contextualFindings(ledger: ClaimLedger): { errors: string[]; warnings: string[] } {
+function contextualFindings(ledger: ClaimLedger): {
+  errors: string[];
+  warnings: string[];
+} {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const enforcesLocator = ledger.schemaVersion >= CURRENT_CLAIM_LEDGER_SCHEMA_VERSION;
+  const enforcesLocator =
+    ledger.schemaVersion >= CURRENT_CLAIM_LEDGER_SCHEMA_VERSION;
   const ids = new Set<string>();
 
   for (const claim of ledger.claims) {
@@ -101,11 +118,15 @@ function contextualFindings(ledger: ClaimLedger): { errors: string[]; warnings: 
       (status) => status === "unsupported" || status === "contradicted",
     );
     if (claim.verdict === "safe" && hasBlockingStatus) {
-      errors.push(`${claim.id}: unsupported 또는 contradicted 상태는 safe일 수 없습니다.`);
+      errors.push(
+        `${claim.id}: unsupported 또는 contradicted 상태는 safe일 수 없습니다.`,
+      );
     }
 
     if (claim.verdict !== "safe") {
-      errors.push(`${claim.id}: ${claim.verdict} 판정이 남아 있어 제출 준비가 끝나지 않았습니다.`);
+      errors.push(
+        `${claim.id}: ${claim.verdict} 판정이 남아 있어 제출 준비가 끝나지 않았습니다.`,
+      );
     }
 
     const experience = claim.experienceDepth;
@@ -114,39 +135,53 @@ function contextualFindings(ledger: ClaimLedger): { errors: string[]; warnings: 
       experience &&
       ["unsupported", "contradicted"].includes(experience.status)
     ) {
-      errors.push(`${claim.id}: 경험 깊이가 ${experience.status}이면 safe일 수 없습니다.`);
+      errors.push(
+        `${claim.id}: 경험 깊이가 ${experience.status}이면 safe일 수 없습니다.`,
+      );
     }
 
     const claimsOperationalDepth =
-      /주력|숙련|전문|노하우|트러블슈팅|운영(?=\s*(?:·|$)|했|하|해|경험|문제|역량)/.test(claim.text);
+      /주력|숙련|전문|노하우|트러블슈팅|운영(?=\s*(?:·|$)|했|하|해|경험|문제|역량)/.test(
+        claim.text,
+      );
     if (
       claim.verdict === "safe" &&
       claimsOperationalDepth &&
       experience &&
       !["operations_verified", "user_attested"].includes(experience.status)
     ) {
-      errors.push(`${claim.id}: 숙련도·운영 깊이 표현에는 운영 근거 또는 사용자 확인이 필요합니다.`);
+      errors.push(
+        `${claim.id}: 숙련도·운영 깊이 표현에는 운영 근거 또는 사용자 확인이 필요합니다.`,
+      );
     }
 
     const combinesTechnologyDuration =
       /\d+\s*년/.test(claim.text) &&
       /[A-Za-z0-9.+#-]+(?:와|과|·|,)\s*[A-Za-z0-9.+#-]+/.test(claim.text);
     if (claim.verdict === "safe" && combinesTechnologyDuration) {
-      errors.push(`${claim.id}: 하나의 기간을 여러 기술에 함께 적용하지 말고 기술별로 분리해야 합니다.`);
+      errors.push(
+        `${claim.id}: 하나의 기간을 여러 기술에 함께 적용하지 말고 기술별로 분리해야 합니다.`,
+      );
     }
 
-    const allEvidence = [...axes, ...(experience ? [experience] : [])].flatMap((axis) => axis.evidence);
+    const allEvidence = [...axes, ...(experience ? [experience] : [])].flatMap(
+      (axis) => axis.evidence,
+    );
     if (/\d/.test(claim.text) && allEvidence.length === 0) {
       errors.push(`${claim.id}: 수치가 있는 주장에는 근거가 필요합니다.`);
     }
 
-    const strongOwnership = /단독|처음부터 설계|직접 설계|직접 구현|주도/.test(claim.text);
+    const strongOwnership = /단독|처음부터 설계|직접 설계|직접 구현|주도/.test(
+      claim.text,
+    );
     if (
       strongOwnership &&
       claim.verdict === "safe" &&
       !["git_verified", "user_attested"].includes(claim.ownership.status)
     ) {
-      errors.push(`${claim.id}: 강한 소유권 표현은 git_verified 또는 user_attested가 필요합니다.`);
+      errors.push(
+        `${claim.id}: 강한 소유권 표현은 git_verified 또는 user_attested가 필요합니다.`,
+      );
     }
 
     const claimsOutcome = claim.type === "outcome" || claim.type === "causal";
@@ -154,14 +189,20 @@ function contextualFindings(ledger: ClaimLedger): { errors: string[]; warnings: 
     if (
       (claimsOutcome || strongOutcome) &&
       claim.verdict === "safe" &&
-      ["not_claimed", "unsupported", "contradicted"].includes(claim.outcome.status)
+      ["not_claimed", "unsupported", "contradicted"].includes(
+        claim.outcome.status,
+      )
     ) {
-      errors.push(`${claim.id}: 결과 표현에는 측정·테스트·문서 또는 사용자 확인 근거가 필요합니다.`);
+      errors.push(
+        `${claim.id}: 결과 표현에는 측정·테스트·문서 또는 사용자 확인 근거가 필요합니다.`,
+      );
     }
 
     for (const evidence of allEvidence) {
       if (!evidencePathExists(evidence.path, evidence.kind)) {
-        errors.push(`${claim.id}: 근거 경로가 존재하지 않습니다: ${evidence.path}`);
+        errors.push(
+          `${claim.id}: 근거 경로가 존재하지 않습니다: ${evidence.path}`,
+        );
         continue;
       }
       const finding = locatorFinding(claim.id, evidence);
@@ -180,9 +221,15 @@ export function validateClaimLedger(
   let ledger: ClaimLedger | undefined;
 
   try {
-    const parsed = ClaimLedgerSchema.safeParse(JSON.parse(readFileSync(ledgerPath, "utf8")));
+    const parsed = ClaimLedgerSchema.safeParse(
+      JSON.parse(readFileSync(ledgerPath, "utf8")),
+    );
     if (!parsed.success) {
-      errors.push(...parsed.error.issues.map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`));
+      errors.push(
+        ...parsed.error.issues.map(
+          (issue) => `${issue.path.join(".") || "root"}: ${issue.message}`,
+        ),
+      );
     } else {
       ledger = parsed.data;
     }
@@ -191,18 +238,31 @@ export function validateClaimLedger(
   }
 
   if (ledger) {
-    const ledgerArtifactPath = resolveLedgerArtifact(ledgerPath, ledger.artifact);
+    const ledgerArtifactPath = resolveLedgerArtifact(
+      ledgerPath,
+      ledger.artifact,
+    );
     if (!existsSync(ledgerArtifactPath)) {
-      errors.push(`ledger의 감사 대상 파일이 존재하지 않습니다: ${ledger.artifact}`);
+      errors.push(
+        `ledger의 감사 대상 파일이 존재하지 않습니다: ${ledger.artifact}`,
+      );
     } else if (!existsSync(expectedArtifactPath)) {
-      errors.push(`요청한 감사 대상 파일이 존재하지 않습니다: ${expectedArtifactPath}`);
+      errors.push(
+        `요청한 감사 대상 파일이 존재하지 않습니다: ${expectedArtifactPath}`,
+      );
     } else {
-      if (realpathSync(ledgerArtifactPath) !== realpathSync(expectedArtifactPath)) {
-        errors.push(`ledger 감사 대상과 요청한 파일이 다릅니다: ${ledger.artifact}`);
+      if (
+        realpathSync(ledgerArtifactPath) !== realpathSync(expectedArtifactPath)
+      ) {
+        errors.push(
+          `ledger 감사 대상과 요청한 파일이 다릅니다: ${ledger.artifact}`,
+        );
       }
       const currentDigest = artifactTextSha256(expectedArtifactPath);
       if (ledger.artifactTextSha256 !== currentDigest) {
-        errors.push("감사 이후 제출 문구가 변경되었습니다. 현재 파일을 다시 감사해야 합니다.");
+        errors.push(
+          "감사 이후 제출 문구가 변경되었습니다. 현재 파일을 다시 감사해야 합니다.",
+        );
       }
     }
     const findings = contextualFindings(ledger);
@@ -235,7 +295,9 @@ export async function main(): Promise<never> {
     {
       name: "validate_claim_ledger.ts",
       summary: "제출 HTML 의 각 주장이 근거와 맞는지 원장으로 검사한다.",
-      positional: [{ name: "<claim-ledger.json>", description: "검사할 주장 원장" }],
+      positional: [
+        { name: "<claim-ledger.json>", description: "검사할 주장 원장" },
+      ],
       options: {
         "--artifact": { value: true, description: "원장이 가리키는 제출 HTML" },
       },
@@ -244,7 +306,8 @@ export async function main(): Promise<never> {
       const ledgerPath = positional[0];
       const artifactPath = options["--artifact"] as string | undefined;
       if (!artifactPath) throw new UsageError("--artifact 가 필요합니다.");
-      if (!existsSync(ledgerPath)) throw new UsageError(`원장을 찾을 수 없습니다: ${ledgerPath}`);
+      if (!existsSync(ledgerPath))
+        throw new UsageError(`원장을 찾을 수 없습니다: ${ledgerPath}`);
       return validateClaimLedger(ledgerPath, artifactPath);
     },
   );

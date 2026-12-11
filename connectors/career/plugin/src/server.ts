@@ -14,8 +14,12 @@ export function createServer(
   // GitHub 연결은 선택이다. 두 값이 모두 없으면 GitHub 도구가 CAREER_GITHUB_NOT_CONFIGURED 로 답한다.
   // 단추(OAuth) 연결은 토큰 통로 주소를 넘기고, 그 주소가 붙여 넣은 토큰보다 앞선다.
   const githubTokenUrl = configuredValue(env.CAREER_GITHUB_TOKEN_URL);
-  const githubToken = githubTokenUrl ? channelToken(githubTokenUrl, fetchImpl) : configuredValue(env.CAREER_GITHUB_TOKEN);
-  const github = githubToken ? new GithubProfileRepo({ token: githubToken }, fetchImpl) : undefined;
+  const githubToken = githubTokenUrl
+    ? channelToken(githubTokenUrl, fetchImpl)
+    : configuredValue(env.CAREER_GITHUB_TOKEN);
+  const github = githubToken
+    ? new GithubProfileRepo({ token: githubToken }, fetchImpl)
+    : undefined;
   // 「내 브라우저」 중계 주소가 없으면 원티드 도구는 닿지 않음으로 답한다.
   const endpoint = browserEndpoint(env);
   const wanted = new WantedTools(endpoint ? relayBrowser(endpoint) : undefined);

@@ -1,4 +1,9 @@
-import type { AdapterCollectionResult, DiscoveryMode, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  DiscoveryMode,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -47,19 +52,27 @@ export function postingFromWantedDetail(
   if (!isWantedActive(detail)) return null;
 
   const d = (
-    typeof detail.detail === "object" && detail.detail !== null ? detail.detail : {}
+    typeof detail.detail === "object" && detail.detail !== null
+      ? detail.detail
+      : {}
   ) as Record<string, unknown>;
   const companyDetail = (
-    typeof detail.company === "object" && detail.company !== null ? detail.company : {}
+    typeof detail.company === "object" && detail.company !== null
+      ? detail.company
+      : {}
   ) as Record<string, unknown>;
   const company = norm(companyDetail.name ?? fallback?.company);
   const title = norm(detail.position ?? fallback?.title);
-  const detailText = (["intro", "main_tasks", "requirements", "preferred_points"] as const)
+  const detailText = (
+    ["intro", "main_tasks", "requirements", "preferred_points"] as const
+  )
     .map((k) => norm(d[k]))
     .join(" ");
   const employeeTypeTags = (detail.employee_type_tags as unknown[]) ?? [];
   const employeeType = employeeTypeTags
-    .filter((t): t is Record<string, unknown> => typeof t === "object" && t !== null)
+    .filter(
+      (t): t is Record<string, unknown> => typeof t === "object" && t !== null,
+    )
     .map((t) => norm(t.title ?? t.name ?? t.commonName))
     .join(" ");
   const fullText = `${company} ${title} ${fallback?.category ?? ""} ${employeeType} ${detailText}`;
@@ -84,7 +97,10 @@ export function postingFromWantedDetail(
   const categoryTags = (detail.category_tags as unknown[]) ?? [];
   const category =
     categoryTags
-      .filter((t): t is Record<string, unknown> => typeof t === "object" && t !== null)
+      .filter(
+        (t): t is Record<string, unknown> =>
+          typeof t === "object" && t !== null,
+      )
       .map((t) => norm(t.title))
       .filter(Boolean)
       .join(", ") ||
@@ -138,10 +154,13 @@ async function fetchWanted(
     locations: "all",
     limit: String(limit),
   });
-  const r = await fetch(`https://www.wanted.co.kr/api/chaos/navigation/v1/results?${params}`, {
-    headers: { "User-Agent": UA },
-    signal: AbortSignal.timeout(20_000),
-  });
+  const r = await fetch(
+    `https://www.wanted.co.kr/api/chaos/navigation/v1/results?${params}`,
+    {
+      headers: { "User-Agent": UA },
+      signal: AbortSignal.timeout(20_000),
+    },
+  );
   if (!r.ok) throw new Error(`wanted navigation: HTTP ${r.status}`);
   const data = (await r.json()) as { data?: unknown[] };
 
@@ -156,7 +175,8 @@ async function fetchWanted(
     const title = norm(item.position);
     const categoryText = norm(catTagObj.text);
     const text = `${company} ${title} ${categoryText}`;
-    if (targetRoleOnly && isNonTargetTitle(`${title} ${categoryText}`)) continue;
+    if (targetRoleOnly && isNonTargetTitle(`${title} ${categoryText}`))
+      continue;
     if (targetRoleOnly && !isTargetRole(text)) continue;
     const pid = item.id as number;
     let detail: Record<string, unknown> = {};
@@ -171,15 +191,25 @@ async function fetchWanted(
         continue;
       }
     }
-    if (includeDetail && (Object.keys(detail).length === 0 || !isWantedActive(detail))) continue;
+    if (
+      includeDetail &&
+      (Object.keys(detail).length === 0 || !isWantedActive(detail))
+    )
+      continue;
 
     const addressObj = (item.address ?? {}) as Record<string, unknown>;
-    const posting = postingFromWantedDetail(pid, detail, "broad", targetRoleOnly, {
-      company,
-      title,
-      category: categoryText,
-      summary: norm(addressObj.location),
-    });
+    const posting = postingFromWantedDetail(
+      pid,
+      detail,
+      "broad",
+      targetRoleOnly,
+      {
+        company,
+        title,
+        category: categoryText,
+        summary: norm(addressObj.location),
+      },
+    );
     if (posting) out.push(posting);
   }
   return { postings: out, failedCount, errors };
@@ -188,7 +218,10 @@ async function fetchWanted(
 export const wantedAdapter: SourceAdapter = {
   id: "wanted",
   name: "wanted",
-  async collect({ targetRoleOnly, wantedLimit }): Promise<AdapterCollectionResult> {
+  async collect({
+    targetRoleOnly,
+    wantedLimit,
+  }): Promise<AdapterCollectionResult> {
     const { postings, failedCount, errors } = await fetchWanted(
       WANTED_DEVELOPMENT_JOB_GROUP_ID,
       wantedLimit,

@@ -1,5 +1,9 @@
 import { cleanMarkupText } from "../../../lib/text.ts";
-import { NON_TARGET_TITLE_KEYWORDS, ROLE_QUALIFICATION_HEADING, TECH_ROLE_PATTERNS } from "./keywords.ts";
+import {
+  NON_TARGET_TITLE_KEYWORDS,
+  ROLE_QUALIFICATION_HEADING,
+  TECH_ROLE_PATTERNS,
+} from "./keywords.ts";
 
 // 수집 필터는 넓게 둔다. 기술 직무면 통과시키고, 알려진 비기술 직무와 계약직·인턴만 뺀다.
 // 그 사용자에게 맞는 공고인지는 position-recommender 스킬이 「커리어: 역할 선호」 로 고른다.
@@ -11,7 +15,9 @@ export function isNonTargetTitle(text: string): boolean {
 }
 
 const NON_TARGET_TITLE_PATTERNS = NON_TARGET_TITLE_KEYWORDS.map((keyword) => {
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll(" ", "[ -]+");
+  const escaped = keyword
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replaceAll(" ", "[ -]+");
   const start = /^\w/.test(keyword) ? "\\b" : "";
   const end = /\w$/.test(keyword) ? "\\b" : "";
   return new RegExp(`${start}${escaped}${end}`, "i");
@@ -39,7 +45,10 @@ export function isContractRole(text: string): boolean {
 }
 
 /** 구조화 고용형태와 제목 중 하나라도 비정규 표기가 있으면 제외한다. */
-export function isIneligibleEmployment(title: string, employmentType?: string): boolean {
+export function isIneligibleEmployment(
+  title: string,
+  employmentType?: string,
+): boolean {
   return isContractRole(employmentType ?? "") || isContractRole(title);
 }
 
@@ -49,7 +58,10 @@ function postingRoleDuties(text: string): string {
 }
 
 /** 업무 제목이 있는 원문에서 소개와 업무를 각각 보존한다. */
-export function extractPostingRoleDuties(text: string, dutiesHeading: RegExp): string {
+export function extractPostingRoleDuties(
+  text: string,
+  dutiesHeading: RegExp,
+): string {
   const duties = postingRoleDuties(text);
   const headingIndex = duties.search(dutiesHeading);
   if (headingIndex < 0) return cleanMarkupText(duties, 650);

@@ -39,17 +39,27 @@ if (!port) throw new Error("포트를 첫째 인자로 주어야 한다.");
 // 「개발 문서」 화면이 읽을 가짜 문서 트리와 커밋이다. 두 모드 모두 같은 값을 받는다.
 const DEV_DOCS_ROOT = await writeDevDocsFixture();
 // 서버가 끝나면 임시 문서 트리를 지운다.
-process.on("exit", () => rmSync(DEV_DOCS_ROOT, { recursive: true, force: true }));
+process.on("exit", () =>
+  rmSync(DEV_DOCS_ROOT, { recursive: true, force: true }),
+);
 const DEV_DOCS_ENV = { DEV_DOCS_ROOT, SOURCE_COMMIT: DEV_DOCS_COMMIT };
 
-console.error(`브라우저 검사의 웹 서버: ${mode === "dev" ? "개발 서버" : "빌드한 서버"}`);
+console.error(
+  `브라우저 검사의 웹 서버: ${mode === "dev" ? "개발 서버" : "빌드한 서버"}`,
+);
 if (mode === "dev") {
   run("pnpm", ["dev", "--hostname", "127.0.0.1", "--port", port], DEV_DOCS_ENV);
 } else if (mode === "build") {
   build();
   // standalone 결과는 정적 파일을 담지 않는다. `Dockerfile` 이 옮기는 것과 같은 두 디렉터리를 옮긴다.
-  await cp(join(WEB_DIR, ".next/static"), join(STANDALONE_DIR, ".next/static"), { recursive: true });
-  await cp(join(WEB_DIR, "public"), join(STANDALONE_DIR, "public"), { recursive: true });
+  await cp(
+    join(WEB_DIR, ".next/static"),
+    join(STANDALONE_DIR, ".next/static"),
+    { recursive: true },
+  );
+  await cp(join(WEB_DIR, "public"), join(STANDALONE_DIR, "public"), {
+    recursive: true,
+  });
   run("node", [join(STANDALONE_DIR, "server.js")], {
     NODE_ENV: "production",
     NEXT_TELEMETRY_DISABLED: "1",
@@ -70,12 +80,18 @@ function build(): void {
     stdio: ["ignore", 2, 2],
   });
   if (result.status !== 0) {
-    throw new Error(`브라우저 검사 전에 웹을 빌드하지 못했다: 종료 코드 ${result.status}`);
+    throw new Error(
+      `브라우저 검사 전에 웹을 빌드하지 못했다: 종료 코드 ${result.status}`,
+    );
   }
 }
 
 /** 서버를 띄우고 그 서버가 끝나면 같은 코드로 끝난다. Playwright 가 보내는 종료 신호를 서버에 넘긴다. */
-function run(command: string, args: string[], env: Record<string, string>): void {
+function run(
+  command: string,
+  args: string[],
+  env: Record<string, string>,
+): void {
   const server = spawn(command, args, {
     cwd: WEB_DIR,
     env: { ...process.env, ...env },

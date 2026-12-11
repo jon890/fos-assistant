@@ -25,7 +25,11 @@ export function closeWindow(
 
   const dueDate = parseDueDate(dueTime);
   if (!dueDate) {
-    return { closesAt: dueTime, daysUntilClose: "unknown", closeUrgency: "unknown" };
+    return {
+      closesAt: dueTime,
+      daysUntilClose: "unknown",
+      closeUrgency: "unknown",
+    };
   }
 
   const days = daysUntil(dueDate, evaluatedAt);

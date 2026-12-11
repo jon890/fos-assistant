@@ -5,8 +5,10 @@ import type { Turn } from "../../src/components/chat/message-types.ts";
 
 // 브라우저 밖에서는 화면 새로 고침 호출이 없으므로 타이머로 대신한다.
 const globals = globalThis as unknown as Record<string, unknown>;
-globals.requestAnimationFrame = (callback: () => void) => setTimeout(callback, 16);
-globals.cancelAnimationFrame = (id: ReturnType<typeof setTimeout>) => clearTimeout(id);
+globals.requestAnimationFrame = (callback: () => void) =>
+  setTimeout(callback, 16);
+globals.cancelAnimationFrame = (id: ReturnType<typeof setTimeout>) =>
+  clearTimeout(id);
 
 /** React 의 상태 갱신 함수처럼 값이나 갱신 함수를 받는 저장소다. */
 function store(initial: Turn[]) {
@@ -20,7 +22,9 @@ function store(initial: Turn[]) {
 }
 
 test("조각이 오면 임시 답 turn 에 받은 글을 쌓고 보이는 글은 reveal 이 맡는다", () => {
-  const turns = store([{ id: 1, role: "USER", content: "질문", senderName: null }]);
+  const turns = store([
+    { id: 1, role: "USER", content: "질문", senderName: null },
+  ]);
   const answer = createPendingAnswer(turns.set, "assistant-1");
   answer.onDelta?.("안녕하세요 ");
   answer.onDelta?.("반갑습니다 ");

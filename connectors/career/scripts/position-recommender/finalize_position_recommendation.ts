@@ -1,10 +1,19 @@
 #!/usr/bin/env bun
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, resolve } from "node:path";
 import { runCli, type CliSpec } from "../lib/cli.ts";
 import type { RecommendationResponse } from "../lib/career-store/positions/schema.ts";
 import { collectionWarningLines } from "./recommendation/final-answer.ts";
-import { RecommendationRun, type RecommendationRunType } from "./recommendation/schema.ts";
+import {
+  RecommendationRun,
+  type RecommendationRunType,
+} from "./recommendation/schema.ts";
 import { createPositionStore, type PositionStore } from "./position-store.ts";
 import { loadRenderAssets } from "./render/assets.ts";
 import { renderRecommendationHtml } from "./render/recommendation-html.ts";
@@ -56,14 +65,17 @@ function replaceOutputPair(
   removeIfPresent(backupHtml);
 }
 
-function countUnknownCompanies(companies: RecommendationResponse["companyAssessments"]) {
+function countUnknownCompanies(
+  companies: RecommendationResponse["companyAssessments"],
+) {
   return Object.fromEntries(
     ["growth-scope", "team-growth", "compensation-upside"].map((axis) => [
       axis,
       companies.filter(
         (company) =>
           company.disposition === "analyze" &&
-          company.signals.find((signal) => signal.axis === axis)?.level === "unknown",
+          company.signals.find((signal) => signal.axis === axis)?.level ===
+            "unknown",
       ).length,
     ]),
   ) as Record<"growth-scope" | "team-growth" | "compensation-upside", number>;
@@ -72,7 +84,9 @@ function countUnknownCompanies(companies: RecommendationResponse["companyAssessm
 export function recommendationRunFromBackend(
   response: RecommendationResponse,
 ): RecommendationRunType {
-  const unknownCompanyCounts = countUnknownCompanies(response.companyAssessments);
+  const unknownCompanyCounts = countUnknownCompanies(
+    response.companyAssessments,
+  );
   return RecommendationRun.parse({
     schemaVersion: 11,
     reportDate: response.reportDate,
@@ -93,7 +107,9 @@ export function recommendationRunFromBackend(
     analysisSummary: response.analysisSummary,
     companyTierSummary: response.companyTierSummary,
     collectionHealth: response.collectionHealth,
-    nextActions: unique(response.recommendations.flatMap((item) => item.nextActions)),
+    nextActions: unique(
+      response.recommendations.flatMap((item) => item.nextActions),
+    ),
     sourceSnapshot: response.sourceSnapshot,
   });
 }
@@ -109,15 +125,25 @@ export async function finalizeRecommendation(
     `recommendation:${analysisRunId}`,
   );
   const run = recommendationRunFromBackend(response);
-  const html = renderRecommendationHtml(run, loadRenderAssets(), run.generatedAt);
+  const html = renderRecommendationHtml(
+    run,
+    loadRenderAssets(),
+    run.generatedAt,
+  );
   const errors = validateReportHtml(html, run);
-  if (errors.length > 0) throw new Error(`추천 HTML 검증 실패: ${errors.join("; ")}`);
+  if (errors.length > 0)
+    throw new Error(`추천 HTML 검증 실패: ${errors.join("; ")}`);
 
   const jsonPath = resolve(outputJson);
   const htmlPath = resolve(outputHtml);
   mkdirSync(dirname(jsonPath), { recursive: true });
   mkdirSync(dirname(htmlPath), { recursive: true });
-  replaceOutputPair(jsonPath, `${JSON.stringify(run, null, 2)}\n`, htmlPath, html);
+  replaceOutputPair(
+    jsonPath,
+    `${JSON.stringify(run, null, 2)}\n`,
+    htmlPath,
+    html,
+  );
   return {
     recommendationRunId: response.recommendationRunId,
     rankingCount: run.ranking.length,
@@ -150,7 +176,9 @@ if (import.meta.main) {
       typeof outputJson !== "string" ||
       typeof outputHtml !== "string"
     ) {
-      throw new Error("--analysis-run-id, --output-json과 --output-html이 필요합니다.");
+      throw new Error(
+        "--analysis-run-id, --output-json과 --output-html이 필요합니다.",
+      );
     }
     const result = await finalizeRecommendation(
       createPositionStore(),

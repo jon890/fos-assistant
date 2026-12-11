@@ -14,7 +14,9 @@ interface AreaData {
   features: Record<string, string>;
 }
 
-export const AREA_DATA: AreaData = JSON.parse(readFileSync(join(import.meta.dirname, "feature-areas.json"), "utf8"));
+export const AREA_DATA: AreaData = JSON.parse(
+  readFileSync(join(import.meta.dirname, "feature-areas.json"), "utf8"),
+);
 
 /** 기능 폴더 README 맨 위에 두는 진행 상태 값이다. 순서는 목록 파일의 설명 순서다. */
 export const STATUSES = ["구현됨", "일부 구현", "설계까지", "스펙만"] as const;
@@ -49,7 +51,8 @@ export function newPathOf(repoPath: string): string {
   const first = rest.slice(0, slash);
   const after = rest.slice(slash + 1);
   const child = after.split("/")[0];
-  if (first in areas && !(first in features && OLD_FOLDER_CHILDREN.has(child))) return repoPath;
+  if (first in areas && !(first in features && OLD_FOLDER_CHILDREN.has(child)))
+    return repoPath;
   const area = features[first];
   return area ? `${prefix}${area}/${first}/${after}` : repoPath;
 }
@@ -106,14 +109,17 @@ export function readFeatures(root = REPO_ROOT): FeatureEntry[] {
   return entries;
 }
 
-const GENERATED = "<!-- scripts/docs/move-features.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->";
+const GENERATED =
+  "<!-- scripts/docs/move-features.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->";
 
 /**
  * `docs/features/README.md` 의 내용이다.
  * 영역마다 기능 수를 적지 않는다. 기능 폴더를 더하는 PR 끼리 같은 줄을 고쳐 머지 충돌이 나고, 개수는 영역 목록에서 바로 보인다.
  */
 export function renderRootIndex(): string {
-  const rows = Object.entries(AREA_DATA.areas).map(([area, title]) => `- [${title}](${area}/README.md)`);
+  const rows = Object.entries(AREA_DATA.areas).map(
+    ([area, title]) => `- [${title}](${area}/README.md)`,
+  );
   return [
     "# 기능 문서",
     "",
@@ -134,7 +140,12 @@ export function renderAreaIndex(area: string, entries: FeatureEntry[]): string {
   const rows = entries
     .filter((entry) => entry.area === area)
     .map((entry) => {
-      const docs = [entry.hasSpec ? `[스펙](${entry.id}/spec.md)` : "", entry.hasDesign ? `[설계](${entry.id}/design.md)` : ""].filter(Boolean).join(", ");
+      const docs = [
+        entry.hasSpec ? `[스펙](${entry.id}/spec.md)` : "",
+        entry.hasDesign ? `[설계](${entry.id}/design.md)` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
       return `| [${entry.title}](${entry.id}/README.md) | ${entry.status ?? "상태 줄 없음"} | ${docs || "없음"} |`;
     });
   return [

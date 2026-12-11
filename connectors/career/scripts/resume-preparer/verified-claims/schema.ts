@@ -7,7 +7,9 @@ export const EvidenceSnapshotSchema = z
   .object({
     path: z.string().min(1),
     kind: z.string().min(1),
-    axis: z.enum(["implementation", "ownership", "outcome", "experienceDepth"]).optional(),
+    axis: z
+      .enum(["implementation", "ownership", "outcome", "experienceDepth"])
+      .optional(),
     locator: z.string().optional(),
     sha256: z
       .string()

@@ -3,7 +3,12 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import test from "node:test";
-import { headingTexts, normalizeHeading, QUOTED_SECTION_TARGET, sectionNames } from "./markdown.ts";
+import {
+  headingTexts,
+  normalizeHeading,
+  QUOTED_SECTION_TARGET,
+  sectionNames,
+} from "./markdown.ts";
 import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
@@ -73,7 +78,10 @@ export interface DocReference {
  * 텍스트에서 문서 경로와 그 바로 뒤의 절 이름을 찾는다. 줄을 넘어 떨어진 「」 는 잡지 않는다.
  * Markdown 링크 대상은 `file` 의 자리 기준으로, 그 밖의 경로는 저장소 root 기준으로 읽는다.
  */
-export function findDocReferences(text: string, file = "README.md"): DocReference[] {
+export function findDocReferences(
+  text: string,
+  file = "README.md",
+): DocReference[] {
   const found: DocReference[] = [];
   text.split("\n").forEach((lineText, index) => {
     for (const match of lineText.matchAll(REFERENCE)) {
@@ -81,14 +89,19 @@ export function findDocReferences(text: string, file = "README.md"): DocReferenc
       const path = link
         ? posix.normalize(posix.join(posix.dirname(file), link[1] + match[1]))
         : match[1];
-      if (path.includes("NNN") || path.includes("%") || path.includes("*")) continue;
+      if (path.includes("NNN") || path.includes("%") || path.includes("*"))
+        continue;
       const quotedOk = file.endsWith(".md") && QUOTED_SECTION_TARGET.test(path);
       const section = match[2] ?? (quotedOk ? match[3] : undefined);
       found.push({ path, section, line: index + 1 });
       if (section === undefined) continue;
       // 「A」, 「B」 와 「C」 처럼 이어 적은 절도 같은 문서의 절로 읽는다
       let rest = lineText.slice((match.index ?? 0) + match[0].length);
-      for (let more = MORE_SECTION.exec(rest); more; more = MORE_SECTION.exec(rest)) {
+      for (
+        let more = MORE_SECTION.exec(rest);
+        more;
+        more = MORE_SECTION.exec(rest)
+      ) {
         if (more[1] === undefined && !quotedOk) break;
         found.push({ path, section: more[1] ?? more[2], line: index + 1 });
         rest = rest.slice(more[0].length);
@@ -105,8 +118,14 @@ function targetFiles(): string[] {
     if (PATH_FIXTURE_FILES.has(file)) continue;
     if (/(^|\/)docs\//.test(file) || file.startsWith("tasks/")) continue;
     // 적용된 마이그레이션은 문서가 옮겨 가도 고치지 않는다. Java 마이그레이션도 같다.
-    if (file.startsWith("backend/core/src/main/resources/db/migration/") || file.startsWith("backend/core/src/main/java/db/migration/")) continue;
-    const isCode = CODE_EXTENSIONS.some((extension) => file.endsWith(extension));
+    if (
+      file.startsWith("backend/core/src/main/resources/db/migration/") ||
+      file.startsWith("backend/core/src/main/java/db/migration/")
+    )
+      continue;
+    const isCode = CODE_EXTENSIONS.some((extension) =>
+      file.endsWith(extension),
+    );
     const isOutsideDocsMarkdown = file.endsWith(".md");
     if (isCode || isOutsideDocsMarkdown) files.push(file);
   }
@@ -138,11 +157,14 @@ export function duplicateHeadings(markdown: string): string[] {
   for (const heading of headingTexts(markdown)) {
     counts.set(heading, (counts.get(heading) ?? 0) + 1);
   }
-  return [...counts].filter(([, count]) => count > 1).map(([heading]) => heading);
+  return [...counts]
+    .filter(([, count]) => count > 1)
+    .map(([heading]) => heading);
 }
 
 /** 기능 폴더의 지금 동작 문서와 흐름 문서, `docs/flows/` 의 여정 문서다. 같은 헤딩이 되풀이되면 안 된다. */
-const FEATURE_README = /^docs\/(?:features\/[^/]+\/[^/]+\/(?:README|flow)|flows\/[^/]+)\.md$/;
+const FEATURE_README =
+  /^docs\/(?:features\/[^/]+\/[^/]+\/(?:README|flow)|flows\/[^/]+)\.md$/;
 
 /** 같은 헤딩이 되풀이되면 안 되는 문서 디렉터리다. 하위 디렉터리는 따로 적는다. */
 const UNIQUE_HEADING_DIRECTORIES = [
@@ -184,7 +206,9 @@ test("코드와 프롬프트가 「」 로 가리키는 절이 그 문서에 있
 });
 
 test("{@code} 로 감싼 경로에서 경로와 절 이름을 얻는다", () => {
-  const [reference] = findDocReferences("{@code docs/connectors.md} 의 「승인」");
+  const [reference] = findDocReferences(
+    "{@code docs/connectors.md} 의 「승인」",
+  );
   assert.equal(reference.path, "docs/connectors.md");
   assert.equal(reference.section, "승인");
 });
@@ -221,32 +245,41 @@ test("hermes/README.md 도 절 이름까지 읽는다", () => {
 });
 
 test("AGENTS.md 는 하위 경로와 절 이름까지 읽는다", () => {
-  const [reference] = findDocReferences("{@code backend/AGENTS.md} 「패키지 배치」");
+  const [reference] = findDocReferences(
+    "{@code backend/AGENTS.md} 「패키지 배치」",
+  );
   assert.equal(reference.path, "backend/AGENTS.md");
   assert.equal(reference.section, "패키지 배치");
 });
 
 test("Markdown 에서 기능 README 와 flow.md 뒤의 큰따옴표는 절로 읽고 코드의 큰따옴표는 읽지 않는다", () => {
-  const text = '{@code docs/features/chat/chat/flow.md} 의 "대기열과 중지" 와 "중지"';
+  const text =
+    '{@code docs/features/chat/chat/flow.md} 의 "대기열과 중지" 와 "중지"';
   assert.deepEqual(
-    findDocReferences(text, "hermes/docs/x.md").map((reference) => reference.section),
+    findDocReferences(text, "hermes/docs/x.md").map(
+      (reference) => reference.section,
+    ),
     ["대기열과 중지", "중지"],
   );
   assert.deepEqual(
-    findDocReferences(text, "backend/X.java").map((reference) => reference.section),
+    findDocReferences(text, "backend/X.java").map(
+      (reference) => reference.section,
+    ),
     [undefined],
   );
 });
 
 test("쉼표와 「와」 로 이어 적은 절도 같은 문서의 절로 읽는다", () => {
-  const sections = findDocReferences("{@code docs/flow.md} 의 「작업」, 「시각」, 「API」 와 「알림」 이 갖는다").map(
-    (reference) => reference.section,
-  );
+  const sections = findDocReferences(
+    "{@code docs/flow.md} 의 「작업」, 「시각」, 「API」 와 「알림」 이 갖는다",
+  ).map((reference) => reference.section);
   assert.deepEqual(sections, ["작업", "시각", "API", "알림"]);
 });
 
 test("모듈의 docs 경로를 루트 docs 로 읽지 않는다", () => {
-  const [reference] = findDocReferences("{@code backend/docs/flow.md} 「예약 작업」");
+  const [reference] = findDocReferences(
+    "{@code backend/docs/flow.md} 「예약 작업」",
+  );
   assert.equal(reference.path, "backend/docs/flow.md");
   assert.equal(reference.section, "예약 작업");
 });
@@ -256,22 +289,34 @@ test("Markdown 링크는 그 파일 자리 기준으로 풀고 한글 파일 이
     "[ADR-011](docs/adr/ADR-011-실행은-시작할-때-기록한다.md)",
     "backend/AGENTS.md",
   );
-  assert.equal(reference.path, "backend/docs/adr/ADR-011-실행은-시작할-때-기록한다.md");
+  assert.equal(
+    reference.path,
+    "backend/docs/adr/ADR-011-실행은-시작할-때-기록한다.md",
+  );
 });
 
 test("hermes 와 connectors 아래 디렉터리의 README.md 도 읽는다", () => {
-  const [reference] = findDocReferences("`connectors/gmail/README.md` 의 「설정 안내」");
+  const [reference] = findDocReferences(
+    "`connectors/gmail/README.md` 의 「설정 안내」",
+  );
   assert.equal(reference.path, "connectors/gmail/README.md");
   assert.equal(reference.section, "설정 안내");
 });
 
 test("한 문서 안에 같은 헤딩이 두 번 나오지 않는다", async () => {
   const problems: string[] = [];
-  const featureReadmes = trackedWorktreeFiles(REPO_ROOT, ["docs/features/*/*/README.md", "docs/features/*/*/flow.md", "docs/flows/*.md"]).filter((file) => FEATURE_README.test(file));
+  const featureReadmes = trackedWorktreeFiles(REPO_ROOT, [
+    "docs/features/*/*/README.md",
+    "docs/features/*/*/flow.md",
+    "docs/flows/*.md",
+  ]).filter((file) => FEATURE_README.test(file));
   for (const directory of UNIQUE_HEADING_DIRECTORIES) {
-    const files = trackedWorktreeFiles(REPO_ROOT, [`${directory}/*.md`])
-      .filter((file) => file.split("/").length === directory.split("/").length + 1);
-    for (const file of directory === "docs" ? [...files, ...featureReadmes] : files) {
+    const files = trackedWorktreeFiles(REPO_ROOT, [`${directory}/*.md`]).filter(
+      (file) => file.split("/").length === directory.split("/").length + 1,
+    );
+    for (const file of directory === "docs"
+      ? [...files, ...featureReadmes]
+      : files) {
       const text = await readFile(join(REPO_ROOT, file), "utf8");
       for (const heading of duplicateHeadings(text)) {
         problems.push(`${file}  「${heading}」`);
@@ -282,7 +327,10 @@ test("한 문서 안에 같은 헤딩이 두 번 나오지 않는다", async () 
 });
 
 test("헤딩이 모두 다르면 되풀이된 헤딩이 없다", () => {
-  assert.deepEqual(duplicateHeadings("# 스킬\n\n## 저장\n\n### 갈리는 지점\n"), []);
+  assert.deepEqual(
+    duplicateHeadings("# 스킬\n\n## 저장\n\n### 갈리는 지점\n"),
+    [],
+  );
 });
 
 test("같은 헤딩이 둘이면 그 글을 한 번 낸다", () => {

@@ -39,19 +39,31 @@ test("답을 만드는 동안 한 줄이 검색과 검색어에서 페이지 읽
   await script(input, [
     { event: "tool.started", tool: "web_search", preview: "서울 날씨" },
     { event: SCRIPT_PAUSE_EVENT },
-    { event: "tool.completed", tool: "web_search", duration: 0.3, error: false },
+    {
+      event: "tool.completed",
+      tool: "web_search",
+      duration: 0.3,
+      error: false,
+    },
     {
       event: "tool.started",
       tool: "web_extract",
       preview: "https://example.com/weather",
     },
     { event: SCRIPT_PAUSE_EVENT },
-    { event: "tool.completed", tool: "web_extract", duration: 0.4, error: false },
+    {
+      event: "tool.completed",
+      tool: "web_extract",
+      duration: 0.4,
+      error: false,
+    },
   ]);
   let paused = 2;
   try {
     await send(page, input);
-    const live = page.locator('[data-testid="activity-block"][data-mode="live"]');
+    const live = page.locator(
+      '[data-testid="activity-block"][data-mode="live"]',
+    );
     const toggle = live.getByTestId("activity-toggle");
     await expect(live.getByTestId("activity-current")).toContainText(
       "검색하고 있어요",
@@ -213,17 +225,26 @@ test("끝까지 하지 못한 답은 다시 열어도 접힌 줄이 「끝까지
   ).toBeVisible({ timeout: 30_000 });
 
   // 실패한 turn 을 저장된 이력으로 다시 연 경우를 만든다.
-  await page.route("**/api/chat/conversations/*/messages/page*", async (route) => {
-    const response = await route.fetch();
-    const turns = (await response.json()).messages as { role: string; status?: string }[];
-    for (const turn of turns) if (turn.role === "ASSISTANT") turn.status = "FAILED";
-    await route.fulfill({ response, json: asPage(turns) });
-  });
+  await page.route(
+    "**/api/chat/conversations/*/messages/page*",
+    async (route) => {
+      const response = await route.fetch();
+      const turns = (await response.json()).messages as {
+        role: string;
+        status?: string;
+      }[];
+      for (const turn of turns)
+        if (turn.role === "ASSISTANT") turn.status = "FAILED";
+      await route.fulfill({ response, json: asPage(turns) });
+    },
+  );
   await page.reload();
   await expect(
     page
       .locator('[data-testid="activity-block"][data-mode="saved"]')
       .last()
       .getByTestId("activity-toggle"),
-  ).toHaveText(/작업 과정: (?:\d+초 동안 |\d+분 \d+초 동안 )?끝까지 하지 못했어요 · 웹 검색/);
+  ).toHaveText(
+    /작업 과정: (?:\d+초 동안 |\d+분 \d+초 동안 )?끝까지 하지 못했어요 · 웹 검색/,
+  );
 });

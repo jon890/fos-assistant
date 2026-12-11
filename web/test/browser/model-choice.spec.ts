@@ -250,7 +250,9 @@ test("목록에는 채운 칸만 모델, effort 와 함께 보이고 고급 직�
   );
   await expect(list(page)).not.toContainText("openai-codex");
   // 고른 줄에만 체크 표시가 보인다.
-  await expect(row(page, "MEDIUM").getByTestId("model-tier-check")).toBeVisible();
+  await expect(
+    row(page, "MEDIUM").getByTestId("model-tier-check"),
+  ).toBeVisible();
   await expect(row(page, "HIGH").getByTestId("model-tier-check")).toBeHidden();
   // 닫힌 단추는 칸 이름만 보인다.
   await expect(trigger(page)).not.toContainText("example-");
@@ -281,11 +283,19 @@ test("두 밝기에서 고른 줄은 accent 바탕이고 그 안 모델 글자�
       // 글자와 바탕의 색 바뀜 transition 을 꺼 밝기를 바꾼 바로 뒤의 최종 색을 읽는다.
       for (const node of [label, ...label.querySelectorAll("*")])
         (node as HTMLElement).style.transition = "none";
-      return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+      return getComputedStyle(document.documentElement)
+        .getPropertyValue("--accent")
+        .trim();
     }, theme === "dark");
     const { color, background } = await readDrawnPair(line);
-    expect(parseRgb(background), `${theme} 고른 줄 바탕이 --accent(${accent}) 이어야 한다`).toEqual(parseRgb(accent));
-    expect(contrast(color, background), `${theme}: 모델 글자 ${color} / 바탕 ${background}`).toBeGreaterThanOrEqual(4.5);
+    expect(
+      parseRgb(background),
+      `${theme} 고른 줄 바탕이 --accent(${accent}) 이어야 한다`,
+    ).toEqual(parseRgb(accent));
+    expect(
+      contrast(color, background),
+      `${theme}: 모델 글자 ${color} / 바탕 ${background}`,
+    ).toBeGreaterThanOrEqual(4.5);
   }
 });
 
@@ -661,9 +671,7 @@ test("좁은 폭에서도 목록이 화면 안에 열리고 입력칸 폭이 남
   });
 });
 
-test("대화 한 줄이 오기 전에는 입력창을 열지 않는다", async ({
-  page,
-}) => {
+test("대화 한 줄이 오기 전에는 입력창을 열지 않는다", async ({ page }) => {
   await serveTiers(page, FILLED_TIERS);
   const conversationId = await createConversation(page);
   let release!: () => void;

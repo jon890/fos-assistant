@@ -41,20 +41,26 @@ async function routeEvents(
   beforeFirst?: () => Promise<void>,
 ) {
   const requestedAt: number[] = [];
-  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
-    requestedAt.push(Date.now());
-    if (requestedAt.length === 1) {
-      await beforeFirst?.();
-      await route.fulfill({
-        status: 200,
-        headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
-        body: eventStream(first),
-      });
-      return;
-    }
-    // 연결을 붙잡아 둔다. 시험이 끝나며 경로를 풀 때 함께 버려진다.
-    await new Promise(() => {});
-  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route: Route) => {
+      requestedAt.push(Date.now());
+      if (requestedAt.length === 1) {
+        await beforeFirst?.();
+        await route.fulfill({
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache",
+          },
+          body: eventStream(first),
+        });
+        return;
+      }
+      // 연결을 붙잡아 둔다. 시험이 끝나며 경로를 풀 때 함께 버려진다.
+      await new Promise(() => {});
+    },
+  );
   return requestedAt;
 }
 
@@ -66,47 +72,103 @@ async function routeMessagesWithWake(
   ready: () => boolean,
   onServed?: () => void,
 ) {
-  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route: Route) => {
-    const response = await route.fetch();
-    const turns = (await response.json()).messages as Record<string, unknown>[];
-    if (ready()) {
-      const createdAt = new Date().toISOString();
-      turns.push(
-        { id: SYSTEM_MESSAGE_ID, role: "SYSTEM", content: notice, senderName: null, executionId: null,
-          hasChildren: false, switchedTo: null, replacesMessageId: null, createdAt, attachments: [], artifacts: [],
-          activity: null, status: null },
-        { id: AUTO_ANSWER_ID, role: "ASSISTANT", content: AUTO_ANSWER, senderName: null,
-          executionId: AUTO_EXECUTION_ID, hasChildren: false, switchedTo: null, replacesMessageId: null, createdAt,
-          attachments: [], artifacts: [], activity: null, status: "SUCCEEDED" },
-      );
-    }
-    await route.fulfill({ response, json: asPage(turns) });
-    onServed?.();
-  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route: Route) => {
+      const response = await route.fetch();
+      const turns = (await response.json()).messages as Record<
+        string,
+        unknown
+      >[];
+      if (ready()) {
+        const createdAt = new Date().toISOString();
+        turns.push(
+          {
+            id: SYSTEM_MESSAGE_ID,
+            role: "SYSTEM",
+            content: notice,
+            senderName: null,
+            executionId: null,
+            hasChildren: false,
+            switchedTo: null,
+            replacesMessageId: null,
+            createdAt,
+            attachments: [],
+            artifacts: [],
+            activity: null,
+            status: null,
+          },
+          {
+            id: AUTO_ANSWER_ID,
+            role: "ASSISTANT",
+            content: AUTO_ANSWER,
+            senderName: null,
+            executionId: AUTO_EXECUTION_ID,
+            hasChildren: false,
+            switchedTo: null,
+            replacesMessageId: null,
+            createdAt,
+            attachments: [],
+            artifacts: [],
+            activity: null,
+            status: "SUCCEEDED",
+          },
+        );
+      }
+      await route.fulfill({ response, json: asPage(turns) });
+      onServed?.();
+    },
+  );
 }
 
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("대화를 연 채로 자동 turn 이 오면 알림 줄과 답이 보인다", async ({ page }) => {
-  const conversationId = await createConversation(page, "위임 깨우기 실시간 검사");
+test("대화를 연 채로 자동 turn 이 오면 알림 줄과 답이 보인다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(
+    page,
+    "위임 깨우기 실시간 검사",
+  );
   // 처음 읽는 이력에는 알림 줄과 답이 없다. 그 이력을 준 뒤에 사건을 보내야 화면이 사건으로 그린 것을 본다.
   let delivered = false;
   let firstMessagesServed!: () => void;
   const messagesServed = new Promise<void>((resolve) => {
     firstMessagesServed = resolve;
   });
-  await routeMessagesWithWake(page, conversationId, NOTICE, () => delivered, () => firstMessagesServed());
-  await routeEvents(page, conversationId, [
-    { type: "system", conversationId, messageId: SYSTEM_MESSAGE_ID, text: NOTICE },
-    { type: "started", conversationId, executionId: AUTO_EXECUTION_ID },
-    { type: "delta", text: AUTO_ANSWER },
-    { type: "done", conversationId, messageId: AUTO_ANSWER_ID, executionId: AUTO_EXECUTION_ID },
-  ], async () => {
-    await messagesServed;
-    delivered = true;
-  });
+  await routeMessagesWithWake(
+    page,
+    conversationId,
+    NOTICE,
+    () => delivered,
+    () => firstMessagesServed(),
+  );
+  await routeEvents(
+    page,
+    conversationId,
+    [
+      {
+        type: "system",
+        conversationId,
+        messageId: SYSTEM_MESSAGE_ID,
+        text: NOTICE,
+      },
+      { type: "started", conversationId, executionId: AUTO_EXECUTION_ID },
+      { type: "delta", text: AUTO_ANSWER },
+      {
+        type: "done",
+        conversationId,
+        messageId: AUTO_ANSWER_ID,
+        executionId: AUTO_EXECUTION_ID,
+      },
+    ],
+    async () => {
+      await messagesServed;
+      delivered = true;
+    },
+  );
 
   await page.goto(`/chat/${conversationId}`);
 
@@ -117,10 +179,14 @@ test("대화를 연 채로 자동 turn 이 오면 알림 줄과 답이 보인다
   await expect(answer.locator("time")).toHaveCount(1);
   await expect(page.getByTestId("system-message")).toHaveCount(1);
   await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-  await expect(page.getByTestId("composer-shell").getByRole("button", { name: "중지" })).toHaveCount(0);
+  await expect(
+    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+  ).toHaveCount(0);
 });
 
-test("저장된 알림 줄은 버튼 없는 한 줄로 보이고 그 뒤 답은 다시 만들 수 없으며 가로로 넘치지 않는다", async ({ page }) => {
+test("저장된 알림 줄은 버튼 없는 한 줄로 보이고 그 뒤 답은 다시 만들 수 없으며 가로로 넘치지 않는다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page, "알림 줄 표시 검사");
   // 띄어 쓸 자리가 없는 긴 글도 줄바꿈해야 한다.
   const longNotice = `${NOTICE} ${"결과".repeat(20)}${"a".repeat(240)}`;
@@ -138,36 +204,68 @@ test("저장된 알림 줄은 버튼 없는 한 줄로 보이고 그 뒤 답은 
   // 저장된 이력을 그린 뒤라 시각이 붙는다. 그때까지 기다려야 단추가 그려진 뒤를 본다.
   await expect(answers.last().locator("time")).toHaveCount(1);
   // 동작 줄이 그려졌는지 복사 단추로 본다.
-  await expect(answers.last().getByRole("button", { name: /복사/ })).toHaveCount(1);
+  await expect(
+    answers.last().getByRole("button", { name: /복사/ }),
+  ).toHaveCount(1);
 
   const width = page.viewportSize()!.width;
   const box = await notice.boundingBox();
   expect(box, "알림 줄이 그려지지 않았다").not.toBeNull();
   expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width, `알림 줄이 화면 폭 ${width} 을 넘었다`).toBeLessThanOrEqual(width);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
-    .toBeLessThanOrEqual(0);
-  expect(await page.getByTestId("message-scroll").evaluate((element) => element.scrollWidth - element.clientWidth))
-    .toBeLessThanOrEqual(0);
+  expect(
+    box!.x + box!.width,
+    `알림 줄이 화면 폭 ${width} 을 넘었다`,
+  ).toBeLessThanOrEqual(width);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  expect(
+    await page
+      .getByTestId("message-scroll")
+      .evaluate((element) => element.scrollWidth - element.clientWidth),
+  ).toBeLessThanOrEqual(0);
 });
 
-test("대화 단위 SSE 가 닫히면 5초 뒤 다시 연결하고 같은 사건을 두 번 그리지 않는다", async ({ page }) => {
-  const conversationId = await createConversation(page, "대화 SSE 다시 연결 검사");
+test("대화 단위 SSE 가 닫히면 5초 뒤 다시 연결하고 같은 사건을 두 번 그리지 않는다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(
+    page,
+    "대화 SSE 다시 연결 검사",
+  );
   const requestedAt = await routeEvents(page, conversationId, [
-    { type: "system", conversationId, messageId: SYSTEM_MESSAGE_ID, text: NOTICE },
+    {
+      type: "system",
+      conversationId,
+      messageId: SYSTEM_MESSAGE_ID,
+      text: NOTICE,
+    },
   ]);
 
   await page.goto(`/chat/${conversationId}`);
 
   await expect(page.getByTestId("system-message")).toHaveText(NOTICE);
-  await expect.poll(() => requestedAt.length, { timeout: EVENTS_RECONNECT_MS + 10_000 }).toBeGreaterThanOrEqual(2);
+  await expect
+    .poll(() => requestedAt.length, { timeout: EVENTS_RECONNECT_MS + 10_000 })
+    .toBeGreaterThanOrEqual(2);
   const waited = requestedAt[1] - requestedAt[0];
-  expect(waited, `다시 연결하기까지 ${waited}ms 걸렸다`).toBeGreaterThanOrEqual(EVENTS_RECONNECT_MS - 500);
+  expect(waited, `다시 연결하기까지 ${waited}ms 걸렸다`).toBeGreaterThanOrEqual(
+    EVENTS_RECONNECT_MS - 500,
+  );
   await expect(page.getByTestId("system-message")).toHaveCount(1);
 });
 
-test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 알림 줄과 자동 답이 모두 남고 자동 turn 이 끝날 때까지 중지를 보인다", async ({ page }) => {
-  const conversationId = await createConversation(page, "보낸 turn 과 자동 turn 겹침 검사");
+test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 알림 줄과 자동 답이 모두 남고 자동 turn 이 끝날 때까지 중지를 보인다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(
+    page,
+    "보낸 turn 과 자동 turn 겹침 검사",
+  );
   const question = `겹침 검사 질문 ${Date.now()}`;
   let wakeSaved = false;
   await routeMessagesWithWake(page, conversationId, NOTICE, () => wakeSaved);
@@ -185,31 +283,55 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
     releaseAutoDone = resolve;
   });
   let eventRequests = 0;
-  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
-    eventRequests += 1;
-    const headers = { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" };
-    if (eventRequests === 1) {
-      // 보낸 turn 의 스트림이 끝나기 전에 자동 turn 의 앞부분을 보낸다. 응답이 닫혀 화면이 다시 연결한다.
-      await userSent;
-      await route.fulfill({ status: 200, headers, body: eventStream([
-        { type: "system", conversationId, messageId: SYSTEM_MESSAGE_ID, text: NOTICE },
-        { type: "started", conversationId, executionId: AUTO_EXECUTION_ID },
-        { type: "delta", text: AUTO_ANSWER },
-      ]) });
-      markEventsDelivered();
-      return;
-    }
-    if (eventRequests === 2) {
-      // 다시 연결한 뒤 시험이 막힌 입력창을 본 다음에 자동 turn 을 끝낸다.
-      await autoDoneReleased;
-      wakeSaved = true;
-      await route.fulfill({ status: 200, headers, body: eventStream([
-        { type: "done", conversationId, messageId: AUTO_ANSWER_ID, executionId: AUTO_EXECUTION_ID },
-      ]) });
-      return;
-    }
-    await new Promise(() => {});
-  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route: Route) => {
+      eventRequests += 1;
+      const headers = {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+      };
+      if (eventRequests === 1) {
+        // 보낸 turn 의 스트림이 끝나기 전에 자동 turn 의 앞부분을 보낸다. 응답이 닫혀 화면이 다시 연결한다.
+        await userSent;
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: eventStream([
+            {
+              type: "system",
+              conversationId,
+              messageId: SYSTEM_MESSAGE_ID,
+              text: NOTICE,
+            },
+            { type: "started", conversationId, executionId: AUTO_EXECUTION_ID },
+            { type: "delta", text: AUTO_ANSWER },
+          ]),
+        });
+        markEventsDelivered();
+        return;
+      }
+      if (eventRequests === 2) {
+        // 다시 연결한 뒤 시험이 막힌 입력창을 본 다음에 자동 turn 을 끝낸다.
+        await autoDoneReleased;
+        wakeSaved = true;
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: eventStream([
+            {
+              type: "done",
+              conversationId,
+              messageId: AUTO_ANSWER_ID,
+              executionId: AUTO_EXECUTION_ID,
+            },
+          ]),
+        });
+        return;
+      }
+      await new Promise(() => {});
+    },
+  );
   await page.route("**/api/chat/stream", async (route: Route) => {
     markUserSent();
     await eventsDelivered;
@@ -223,7 +345,10 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
   const answers = page.getByTestId("assistant-message");
   await expect(answers).toHaveCount(1);
   await page.getByRole("textbox", { name: "메시지" }).fill(question);
-  await page.getByTestId("composer-shell").getByRole("button", { name: "보내기" }).click();
+  await page
+    .getByTestId("composer-shell")
+    .getByRole("button", { name: "보내기" })
+    .click();
 
   // 보낸 turn 의 답이 저장된 이력으로 바뀐 뒤에도 알림 줄과 흘러온 자동 답이 남아 있다.
   await expect(page.getByTestId("user-message").last()).toContainText(question);
@@ -235,7 +360,9 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
   await expect(composer.getByRole("button", { name: "중지" })).toBeVisible();
 
   // 다시 연결해 자동 turn 의 끝을 받을 때까지 기다린다.
-  await expect.poll(() => eventRequests, { timeout: EVENTS_RECONNECT_MS + 10_000 }).toBeGreaterThanOrEqual(2);
+  await expect
+    .poll(() => eventRequests, { timeout: EVENTS_RECONNECT_MS + 10_000 })
+    .toBeGreaterThanOrEqual(2);
   await expect(composer.getByRole("button", { name: "중지" })).toBeVisible();
   releaseAutoDone();
 
@@ -246,7 +373,9 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
   await expect(page.getByTestId("system-message")).toHaveCount(1);
 });
 
-test("대화 단위 SSE 가 다시 연결되면 끊긴 사이 끝난 자동 turn 을 이력에서 읽어 보인다", async ({ page }) => {
+test("대화 단위 SSE 가 다시 연결되면 끊긴 사이 끝난 자동 turn 을 이력에서 읽어 보인다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page, "다시 연결 이력 검사");
   // 처음 이력을 준 뒤 연결이 끊긴 사이에 자동 turn 이 열리고 끝난 것으로 둔다.
   let wakeSaved = false;
@@ -254,39 +383,61 @@ test("대화 단위 SSE 가 다시 연결되면 끊긴 사이 끝난 자동 turn
   const messagesServed = new Promise<void>((resolve) => {
     firstMessagesServed = resolve;
   });
-  await routeMessagesWithWake(page, conversationId, NOTICE, () => wakeSaved, () => firstMessagesServed());
+  await routeMessagesWithWake(
+    page,
+    conversationId,
+    NOTICE,
+    () => wakeSaved,
+    () => firstMessagesServed(),
+  );
   // 화면은 다시 연 연결의 응답을 받은 뒤 이력을 읽는다. 그래서 두 번째 요청까지는 사건 없이 응답하고 그 뒤로는 붙잡아 둔다.
   let eventRequests = 0;
-  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
-    eventRequests += 1;
-    if (eventRequests > 2) {
-      await new Promise(() => {});
-      return;
-    }
-    if (eventRequests === 1) {
-      await messagesServed;
-      wakeSaved = true;
-    }
-    await route.fulfill({
-      status: 200,
-      headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
-      body: "",
-    });
-  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route: Route) => {
+      eventRequests += 1;
+      if (eventRequests > 2) {
+        await new Promise(() => {});
+        return;
+      }
+      if (eventRequests === 1) {
+        await messagesServed;
+        wakeSaved = true;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+        },
+        body: "",
+      });
+    },
+  );
 
   await page.goto(`/chat/${conversationId}`);
 
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   await expect(page.getByTestId("system-message")).toHaveCount(0);
-  await expect(page.getByTestId("system-message")).toHaveText(NOTICE, { timeout: EVENTS_RECONNECT_MS + 10_000 });
-  expect(eventRequests, "다시 연결하기 전에 이력을 다시 읽었다").toBeGreaterThanOrEqual(2);
+  await expect(page.getByTestId("system-message")).toHaveText(NOTICE, {
+    timeout: EVENTS_RECONNECT_MS + 10_000,
+  });
+  expect(
+    eventRequests,
+    "다시 연결하기 전에 이력을 다시 읽었다",
+  ).toBeGreaterThanOrEqual(2);
   const answers = page.getByTestId("assistant-message");
   await expect(answers).toHaveCount(2);
   await expect(answers.last()).toContainText(AUTO_ANSWER);
 });
 
-test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓쳐도 그 turn 이 돌지 않으면 저장된 답을 보이고 입력창을 푼다", async ({ page }) => {
-  const conversationId = await createConversation(page, "자동 turn 끝 놓침 검사");
+test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓쳐도 그 turn 이 돌지 않으면 저장된 답을 보이고 입력창을 푼다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(
+    page,
+    "자동 turn 끝 놓침 검사",
+  );
   let wakeSaved = false;
   await routeMessagesWithWake(page, conversationId, NOTICE, () => wakeSaved);
   // 처음 읽은 이력이 그려진 뒤에 사건을 보낸다. 이력을 합칠 때 번호 없는 임시 답 줄은 버려지기 때문이다.
@@ -295,34 +446,54 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
     releaseEvents = resolve;
   });
   // 끊긴 사이 자동 turn 이 끝났다. 다시 연결해도 끝 사건은 오지 않고, 도는 turn 도 없다.
-  await page.route(`**/api/chat/conversations/${conversationId}/running`, (route: Route) =>
-    route.fulfill({ json: { running: false, executionId: null, startedAt: null } }));
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/running`,
+    (route: Route) =>
+      route.fulfill({
+        json: { running: false, executionId: null, startedAt: null },
+      }),
+  );
   let releaseReconnect!: () => void;
   const reconnectReleased = new Promise<void>((resolve) => {
     releaseReconnect = resolve;
   });
   let eventRequests = 0;
-  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
-    eventRequests += 1;
-    const headers = { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" };
-    if (eventRequests === 1) {
-      await eventsReleased;
-      await route.fulfill({ status: 200, headers, body: eventStream([
-        { type: "system", conversationId, messageId: SYSTEM_MESSAGE_ID, text: NOTICE },
-        { type: "started", conversationId, executionId: AUTO_EXECUTION_ID },
-        { type: "delta", text: AUTO_ANSWER },
-      ]) });
-      return;
-    }
-    if (eventRequests === 2) {
-      // 시험이 막힌 입력창을 본 다음에 다시 연결을 받는다.
-      await reconnectReleased;
-      wakeSaved = true;
-      await route.fulfill({ status: 200, headers, body: "" });
-      return;
-    }
-    await new Promise(() => {});
-  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route: Route) => {
+      eventRequests += 1;
+      const headers = {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+      };
+      if (eventRequests === 1) {
+        await eventsReleased;
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: eventStream([
+            {
+              type: "system",
+              conversationId,
+              messageId: SYSTEM_MESSAGE_ID,
+              text: NOTICE,
+            },
+            { type: "started", conversationId, executionId: AUTO_EXECUTION_ID },
+            { type: "delta", text: AUTO_ANSWER },
+          ]),
+        });
+        return;
+      }
+      if (eventRequests === 2) {
+        // 시험이 막힌 입력창을 본 다음에 다시 연결을 받는다.
+        await reconnectReleased;
+        wakeSaved = true;
+        await route.fulfill({ status: 200, headers, body: "" });
+        return;
+      }
+      await new Promise(() => {});
+    },
+  );
 
   await page.goto(`/chat/${conversationId}`);
 
@@ -335,8 +506,13 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
   await expect(composer.getByRole("button", { name: "중지" })).toBeVisible();
   releaseReconnect();
 
-  await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0, { timeout: EVENTS_RECONNECT_MS + 10_000 });
-  expect(eventRequests, "다시 연결하기 전에 입력창이 풀렸다").toBeGreaterThanOrEqual(2);
+  await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0, {
+    timeout: EVENTS_RECONNECT_MS + 10_000,
+  });
+  expect(
+    eventRequests,
+    "다시 연결하기 전에 입력창이 풀렸다",
+  ).toBeGreaterThanOrEqual(2);
   await expect(answers).toHaveCount(2);
   await expect(answers.last().locator("time")).toHaveCount(1);
   await expect(answers.last()).toContainText(AUTO_ANSWER);
@@ -344,23 +520,60 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
 });
 
 /** 저장된 메시지 끝에 Hermes 내장 위임 결과 알림 줄 하나와 보통 알림 줄 하나를 덧붙인다. */
-async function routeMessagesWithNativeResult(page: Page, conversationId: string, notice: string) {
-  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route: Route) => {
-    const response = await route.fetch();
-    const turns = (await response.json()).messages as Record<string, unknown>[];
-    const createdAt = new Date().toISOString();
-    const base = { senderName: null, executionId: null, hasChildren: false, switchedTo: null, replacesMessageId: null,
-      createdAt, attachments: [], artifacts: [], activity: null, status: null };
-    turns.push(
-      { ...base, id: SYSTEM_MESSAGE_ID, role: "SYSTEM", content: notice, nativeResult: { status: "SUCCEEDED" } },
-      { ...base, id: AUTO_ANSWER_ID, role: "SYSTEM", content: NOTICE, nativeResult: null },
-    );
-    await route.fulfill({ response, json: asPage(turns) });
-  });
+async function routeMessagesWithNativeResult(
+  page: Page,
+  conversationId: string,
+  notice: string,
+) {
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route: Route) => {
+      const response = await route.fetch();
+      const turns = (await response.json()).messages as Record<
+        string,
+        unknown
+      >[];
+      const createdAt = new Date().toISOString();
+      const base = {
+        senderName: null,
+        executionId: null,
+        hasChildren: false,
+        switchedTo: null,
+        replacesMessageId: null,
+        createdAt,
+        attachments: [],
+        artifacts: [],
+        activity: null,
+        status: null,
+      };
+      turns.push(
+        {
+          ...base,
+          id: SYSTEM_MESSAGE_ID,
+          role: "SYSTEM",
+          content: notice,
+          nativeResult: { status: "SUCCEEDED" },
+        },
+        {
+          ...base,
+          id: AUTO_ANSWER_ID,
+          role: "SYSTEM",
+          content: NOTICE,
+          nativeResult: null,
+        },
+      );
+      await route.fulfill({ response, json: asPage(turns) });
+    },
+  );
 }
 
-test("내장 위임 결과 알림 줄은 대화 에이전트의 이름표와 저장된 글로 보이고 보통 알림 줄은 글만 보인다", async ({ page }) => {
-  const conversationId = await createConversation(page, "내장 위임 결과 줄 검사");
+test("내장 위임 결과 알림 줄은 대화 에이전트의 이름표와 저장된 글로 보이고 보통 알림 줄은 글만 보인다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(
+    page,
+    "내장 위임 결과 줄 검사",
+  );
   const notice = "하위 작업이 끝났어요 · 장보기 목록 정리";
   await routeMessagesWithNativeResult(page, conversationId, notice);
   await routeEvents(page, conversationId, []);
@@ -377,22 +590,41 @@ test("내장 위임 결과 알림 줄은 대화 에이전트의 이름표와 저
   await expect(plain.getByTestId("result-avatar")).toHaveCount(0);
 });
 
-test("대화 단위 SSE 의 내장 위임 결과 알림 줄은 이력을 다시 읽기 전에도 상태와 이름표로 보인다", async ({ page }) => {
-  const conversationId = await createConversation(page, "내장 위임 결과 사건 검사");
+test("대화 단위 SSE 의 내장 위임 결과 알림 줄은 이력을 다시 읽기 전에도 상태와 이름표로 보인다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(
+    page,
+    "내장 위임 결과 사건 검사",
+  );
   const notice = "하위 작업을 하지 못했어요 · 메일 정리";
   let firstMessagesServed!: () => void;
   const messagesServed = new Promise<void>((resolve) => {
     firstMessagesServed = resolve;
   });
-  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route: Route) => {
-    await route.continue();
-    firstMessagesServed();
-  });
-  await routeEvents(page, conversationId, [
-    { type: "system", conversationId, messageId: SYSTEM_MESSAGE_ID, text: notice, nativeResult: { status: "FAILED" } },
-  ], async () => {
-    await messagesServed;
-  });
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route: Route) => {
+      await route.continue();
+      firstMessagesServed();
+    },
+  );
+  await routeEvents(
+    page,
+    conversationId,
+    [
+      {
+        type: "system",
+        conversationId,
+        messageId: SYSTEM_MESSAGE_ID,
+        text: notice,
+        nativeResult: { status: "FAILED" },
+      },
+    ],
+    async () => {
+      await messagesServed;
+    },
+  );
 
   await page.goto(`/chat/${conversationId}`);
 
@@ -400,6 +632,12 @@ test("대화 단위 SSE 의 내장 위임 결과 알림 줄은 이력을 다시 
   await expect(line).toHaveAttribute("data-status", "FAILED");
   await expect(line).toContainText(notice);
   // 열어 둔 대화에서 받은 실패 줄이라 대화 에이전트 캐릭터가 실패 동작을 한 번 한다(agent-avatar spec REQ10).
-  await expect(line.getByTestId("result-avatar")).toHaveAttribute("data-mood", "failed");
-  await expect(line.getByTestId("result-avatar")).toHaveAttribute("data-motion", "once");
+  await expect(line.getByTestId("result-avatar")).toHaveAttribute(
+    "data-mood",
+    "failed",
+  );
+  await expect(line.getByTestId("result-avatar")).toHaveAttribute(
+    "data-motion",
+    "once",
+  );
 });

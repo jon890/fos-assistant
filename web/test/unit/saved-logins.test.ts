@@ -72,19 +72,39 @@ test("예전에 사이트 차단으로 막은 로그인은 당시 사유와 횟�
 test("로그인 방식의 기록은 방식 문구로, 단추를 못 찾은 다시 로그인은 그 까닭으로 보인다", () => {
   const base = { day: "2026-12-03", lastAt: "2026-12-03T00:00:00Z" };
   assert.equal(
-    savedLoginHistoryText({ ...base, kind: "SAVED", result: "method", count: 1 }),
+    savedLoginHistoryText({
+      ...base,
+      kind: "SAVED",
+      result: "method",
+      count: 1,
+    }),
     "로그인 방식을 기억했어요",
   );
   assert.equal(
-    savedLoginHistoryText({ ...base, kind: "DELETED", result: "method", count: 2 }),
+    savedLoginHistoryText({
+      ...base,
+      kind: "DELETED",
+      result: "method",
+      count: 2,
+    }),
     "로그인 방식을 지웠어요 2번",
   );
   assert.equal(
-    savedLoginHistoryText({ ...base, kind: "FAILED", result: "method_missing", count: 1 }),
+    savedLoginHistoryText({
+      ...base,
+      kind: "FAILED",
+      result: "method_missing",
+      count: 1,
+    }),
     "다시 로그인하지 못했어요(같은 로그인 단추를 찾지 못함)",
   );
   assert.equal(
-    savedLoginHistoryText({ ...base, kind: "FAILED", result: "judged_not_login", count: 1 }),
+    savedLoginHistoryText({
+      ...base,
+      kind: "FAILED",
+      result: "judged_not_login",
+      count: 1,
+    }),
     "다시 로그인하지 못했어요(로그인 화면이 아니라고 판단함)",
   );
 });
@@ -98,7 +118,9 @@ test("간편 로그인 방식만 화면의 방식 줄로 보이고 사이트 아
   };
   assert.deepEqual(providerMethod(item({ method: kakao })), kakao);
   assert.equal(
-    providerMethod(item({ method: { kind: "SITE", label: null, name: null, options: [] } })),
+    providerMethod(
+      item({ method: { kind: "SITE", label: null, name: null, options: [] } }),
+    ),
     null,
   );
   assert.equal(providerMethod(item({})), null);

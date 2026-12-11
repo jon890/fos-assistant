@@ -14,15 +14,18 @@ const HTML_ENTITIES: Readonly<Record<string, string>> = {
 };
 
 function decodeHtmlEntities(value: string): string {
-  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity: string) => {
-    if (entity.startsWith("#x")) {
-      return String.fromCodePoint(Number.parseInt(entity.slice(2), 16));
-    }
-    if (entity.startsWith("#")) {
-      return String.fromCodePoint(Number.parseInt(entity.slice(1), 10));
-    }
-    return HTML_ENTITIES[entity.toLowerCase()] ?? match;
-  });
+  return value.replace(
+    /&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,
+    (match, entity: string) => {
+      if (entity.startsWith("#x")) {
+        return String.fromCodePoint(Number.parseInt(entity.slice(2), 16));
+      }
+      if (entity.startsWith("#")) {
+        return String.fromCodePoint(Number.parseInt(entity.slice(1), 10));
+      }
+      return HTML_ENTITIES[entity.toLowerCase()] ?? match;
+    },
+  );
 }
 
 export function normalizeArtifactText(path: string): string {
@@ -48,12 +51,24 @@ export function artifactTextSha256(path: string): string {
 if (import.meta.main) {
   const artifactPath = process.argv[2];
   if (!artifactPath || !existsSync(artifactPath)) {
-    console.error(JSON.stringify({ passed: false, error: "감사 대상 파일을 찾을 수 없습니다." }, null, 2));
+    console.error(
+      JSON.stringify(
+        { passed: false, error: "감사 대상 파일을 찾을 수 없습니다." },
+        null,
+        2,
+      ),
+    );
     process.exit(2);
   }
 
-  console.log(JSON.stringify({
-    artifact: resolve(artifactPath),
-    artifactTextSha256: artifactTextSha256(artifactPath),
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        artifact: resolve(artifactPath),
+        artifactTextSha256: artifactTextSha256(artifactPath),
+      },
+      null,
+      2,
+    ),
+  );
 }

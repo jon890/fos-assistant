@@ -1,12 +1,23 @@
 // 코드 규칙: rule-50. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const DB_DIR = join(import.meta.dirname, "../../backend/core/src/main/resources/db");
+const DB_DIR = join(
+  import.meta.dirname,
+  "../../backend/core/src/main/resources/db",
+);
 
 /**
  * 이미 운영에 적용된 SQL 마이그레이션과 COMMENT 리소스의 SHA-256 이다.
@@ -22,15 +33,26 @@ const LOCKED: Record<string, string> = JSON.parse(
   readFileSync(join(import.meta.dirname, "migration-checksums.json"), "utf8"),
 );
 
-function assertLockedFiles(locked: Record<string, string>, directory = DB_DIR): void {
+function assertLockedFiles(
+  locked: Record<string, string>,
+  directory = DB_DIR,
+): void {
   const changed: string[] = [];
   for (const [file, expected] of Object.entries(locked)) {
-    const path = file.startsWith("comments/") ? join(directory, file) : join(directory, "migration", file);
+    const path = file.startsWith("comments/")
+      ? join(directory, file)
+      : join(directory, "migration", file);
     assert.ok(existsSync(path), `적용된 마이그레이션이 사라졌다: ${file}`);
-    const actual = createHash("sha256").update(readFileSync(path)).digest("hex");
+    const actual = createHash("sha256")
+      .update(readFileSync(path))
+      .digest("hex");
     if (actual !== expected) changed.push(file);
   }
-  assert.deepEqual(changed, [], `적용된 마이그레이션이 바뀌었다. 되돌린다: ${changed.join(", ")}`);
+  assert.deepEqual(
+    changed,
+    [],
+    `적용된 마이그레이션이 바뀌었다. 되돌린다: ${changed.join(", ")}`,
+  );
 }
 
 test("적용된 마이그레이션 파일은 내용이 바뀌지 않는다", () => {
@@ -53,9 +75,15 @@ test("잠근 COMMENT 리소스의 수정과 삭제도 기존 SQL 파일과 함�
     };
     assertLockedFiles(locked, directory);
     writeFileSync(join(directory, resource), tsv.replace("검사", "바꾼"));
-    assert.throws(() => assertLockedFiles(locked, directory), /마이그레이션이 바뀌었다.*comments\/V20261016075220.tsv/);
+    assert.throws(
+      () => assertLockedFiles(locked, directory),
+      /마이그레이션이 바뀌었다.*comments\/V20261016075220.tsv/,
+    );
     unlinkSync(join(directory, resource));
-    assert.throws(() => assertLockedFiles(locked, directory), /마이그레이션이 사라졌다.*comments\/V20261016075220.tsv/);
+    assert.throws(
+      () => assertLockedFiles(locked, directory),
+      /마이그레이션이 사라졌다.*comments\/V20261016075220.tsv/,
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

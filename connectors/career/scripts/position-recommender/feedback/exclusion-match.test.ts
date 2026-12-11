@@ -7,18 +7,29 @@ import {
   type PostingFacts,
 } from "./exclusion-match.ts";
 import { filterExcludedPostings } from "./exclusions.ts";
-import { backendPostingRule, config, posting, variantPostings } from "./exclusions.fixture.ts";
+import {
+  backendPostingRule,
+  config,
+  posting,
+  variantPostings,
+} from "./exclusions.fixture.ts";
 
 // 합성 데이터만 쓴다. 규칙과 공고는 exclusions.fixture.ts 를 수집기 시험과 같이 쓴다.
 const now = new Date("2026-10-07T00:00:00Z");
-const hashOnly: PositionExclusion = (({ url: _url, ...rule }) => rule)(backendPostingRule);
+const hashOnly: PositionExclusion = (({ url: _url, ...rule }) => rule)(
+  backendPostingRule,
+);
 
 function verdictOf(
   rules: PositionExclusion[],
   facts: PostingFacts,
   excludedCompanies: string[] = [],
 ) {
-  return judgePosting(indexExclusions(rules, now), facts, new Set(excludedCompanies));
+  return judgePosting(
+    indexExclusions(rules, now),
+    facts,
+    new Set(excludedCompanies),
+  );
 }
 
 const identified: PostingFacts = {
@@ -45,14 +56,22 @@ describe("공고 제외 판정", () => {
   });
 
   test("식별자만 가진 활성 제외는 URL 이 달라도 같은 source 와 식별자를 막는다", () => {
-    expect(verdictOf([hashOnly], identified)).toEqual({ verdict: "excluded", basis: "identity" });
+    expect(verdictOf([hashOnly], identified)).toEqual({
+      verdict: "excluded",
+      basis: "identity",
+    });
     expect(
-      verdictOf([hashOnly], { ...identified, url: "https://toss.im/career/renamed?job_id=other" }),
+      verdictOf([hashOnly], {
+        ...identified,
+        url: "https://toss.im/career/renamed?job_id=other",
+      }),
     ).toEqual({ verdict: "excluded", basis: "identity" });
   });
 
   test("source 와 식별자가 같으면 규칙의 URL 과 공고의 URL 이 달라도 제외한다", () => {
-    expect(verdictOf(config, { ...identified, url: "https://example.com/moved" })).toEqual({
+    expect(
+      verdictOf(config, { ...identified, url: "https://example.com/moved" }),
+    ).toEqual({
       verdict: "excluded",
       basis: "identity",
     });
@@ -91,7 +110,12 @@ describe("공고 제외 판정", () => {
   });
 
   test("source 를 모르는 공고는 어느 source 의 규칙이든 정규화 URL 이 같으면 제외한다", () => {
-    expect(verdictOf(config, { ...unidentified, url: `${posting.url}&utm_source=x#top` })).toEqual({
+    expect(
+      verdictOf(config, {
+        ...unidentified,
+        url: `${posting.url}&utm_source=x#top`,
+      }),
+    ).toEqual({
       verdict: "excluded",
       basis: "url",
     });
@@ -114,13 +138,21 @@ describe("공고 제외 판정", () => {
   });
 
   test("만료된 규칙은 보지 않고 만료일 당일까지는 본다", () => {
-    const expiring: PositionExclusion = { ...backendPostingRule, expiresAt: "2026-10-06" };
+    const expiring: PositionExclusion = {
+      ...backendPostingRule,
+      expiresAt: "2026-10-06",
+    };
     expect(verdictOf([expiring], identified)).toEqual({ verdict: "clear" });
     expect(
-      judgePosting(indexExclusions([{ ...expiring, expiresAt: "2026-10-07" }], now), identified),
+      judgePosting(
+        indexExclusions([{ ...expiring, expiresAt: "2026-10-07" }], now),
+        identified,
+      ),
     ).toEqual({ verdict: "excluded", basis: "identity" });
     // 만료된 식별자 전용 규칙은 비교할 규칙에도 들지 않는다.
-    expect(verdictOf([{ ...hashOnly, expiresAt: "2026-10-06" }], unidentified)).toEqual({
+    expect(
+      verdictOf([{ ...hashOnly, expiresAt: "2026-10-06" }], unidentified),
+    ).toEqual({
       verdict: "clear",
     });
   });
@@ -147,8 +179,13 @@ describe("공고 제외 판정", () => {
       titleKeywords: ["ai platform"],
       ...evidence,
     };
-    expect(verdictOf([role], unidentified)).toEqual({ verdict: "excluded", basis: "company-role" });
-    expect(verdictOf([role], { ...unidentified, title: "Payments Developer" })).toEqual({
+    expect(verdictOf([role], unidentified)).toEqual({
+      verdict: "excluded",
+      basis: "company-role",
+    });
+    expect(
+      verdictOf([role], { ...unidentified, title: "Payments Developer" }),
+    ).toEqual({
       verdict: "clear",
     });
     // 대소문자와 연속 공백만 다른 회사 이름도 같은 회사다. 수집기도 같은 비교를 쓴다.
@@ -162,7 +199,10 @@ describe("공고 제외 판정", () => {
       basis: "company",
     });
     expect(
-      verdictOf([{ ...role, company: "TEST  Corp" }], { ...unidentified, company: "Test Corp" }),
+      verdictOf([{ ...role, company: "TEST  Corp" }], {
+        ...unidentified,
+        company: "Test Corp",
+      }),
     ).toEqual({
       verdict: "excluded",
       basis: "company-role",
@@ -172,7 +212,9 @@ describe("공고 제외 판정", () => {
       basis: "company-preference",
     });
     expect(
-      verdictOf([], { ...unidentified, company: "  테스트   회사 " }, ["테스트 회사"]),
+      verdictOf([], { ...unidentified, company: "  테스트   회사 " }, [
+        "테스트 회사",
+      ]),
     ).toEqual({
       verdict: "excluded",
       basis: "company-preference",
@@ -186,32 +228,46 @@ describe("식별 불가 판정", () => {
       verdict: "undeterminable",
       basis: "identity-missing",
     });
-    expect(verdictOf([hashOnly], { ...unidentified, source: posting.source })).toEqual({
+    expect(
+      verdictOf([hashOnly], { ...unidentified, source: posting.source }),
+    ).toEqual({
       verdict: "undeterminable",
       basis: "identity-missing",
     });
   });
 
   test("공고의 source 를 알면 다른 source 의 식별자 전용 규칙은 해당하지 않는다", () => {
-    expect(verdictOf([hashOnly], { ...unidentified, source: "wanted" })).toEqual({
+    expect(
+      verdictOf([hashOnly], { ...unidentified, source: "wanted" }),
+    ).toEqual({
       verdict: "clear",
     });
   });
 
   test("식별자와 URL 을 함께 가진 규칙은 source 를 아는 공고가 식별자를 모를 때만 판정하지 않는다", () => {
-    const elsewhere = { ...unidentified, url: "https://toss.im/career/moved?job_id=1" };
-    expect(verdictOf(config, { ...elsewhere, source: posting.source })).toEqual({
-      verdict: "undeterminable",
-      basis: "identity-missing",
-    });
+    const elsewhere = {
+      ...unidentified,
+      url: "https://toss.im/career/moved?job_id=1",
+    };
+    expect(verdictOf(config, { ...elsewhere, source: posting.source })).toEqual(
+      {
+        verdict: "undeterminable",
+        basis: "identity-missing",
+      },
+    );
     // source 를 모르면 URL 이 비교할 수 있는 유일한 근거다.
     expect(verdictOf(config, elsewhere)).toEqual({ verdict: "clear" });
-    expect(verdictOf(config, { ...elsewhere, source: "wanted" })).toEqual({ verdict: "clear" });
+    expect(verdictOf(config, { ...elsewhere, source: "wanted" })).toEqual({
+      verdict: "clear",
+    });
   });
 
   test("식별자로 이미 걸리면 식별 불가보다 제외가 먼저다", () => {
     expect(
-      verdictOf([hashOnly, { ...hashOnly, identityHash: "toss-careers:x" }], identified),
+      verdictOf(
+        [hashOnly, { ...hashOnly, identityHash: "toss-careers:x" }],
+        identified,
+      ),
     ).toEqual({
       verdict: "excluded",
       basis: "identity",
@@ -219,7 +275,12 @@ describe("식별 불가 판정", () => {
   });
 
   test("식별자를 아는 공고는 식별자 전용 규칙과 견줘 걸리지 않으면 clear 다", () => {
-    expect(verdictOf([hashOnly], { ...identified, identityHash: "toss-careers:other" })).toEqual({
+    expect(
+      verdictOf([hashOnly], {
+        ...identified,
+        identityHash: "toss-careers:other",
+      }),
+    ).toEqual({
       verdict: "clear",
     });
   });

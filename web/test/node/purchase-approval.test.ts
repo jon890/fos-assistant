@@ -14,7 +14,12 @@ const OFFER = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const CARD_A = "1f0e0d0c-0b0a-4908-8706-050403020100";
 const CARD_B = "2f0e0d0c-0b0a-4908-8706-050403020100";
 
-type Points = { mode: "ALL" | "NONE"; pointsKrw: number; chargeKrw: number; enabled: boolean };
+type Points = {
+  mode: "ALL" | "NONE";
+  pointsKrw: number;
+  chargeKrw: number;
+  enabled: boolean;
+};
 
 /** 서버가 주는 모양이다. 옛 칸(`pointChoices`, `cards`)도 함께 오지만 화면은 `facts` 와 `choices` 만 읽는다 */
 function raw({
@@ -46,7 +51,11 @@ function raw({
     },
   ];
   if (cards.length > 0)
-    groups.push({ kind: "payment_method", selected: defaultCardId, options: cards });
+    groups.push({
+      kind: "payment_method",
+      selected: defaultCardId,
+      options: cards,
+    });
   return {
     offerId: OFFER,
     revision: 2,
@@ -154,8 +163,20 @@ test("승인 카드 응답은 facts 와 choices 만 옮기고 옛 칸은 읽지 
         kind: "points",
         selected: "ALL",
         options: [
-          { id: "ALL", label: "모두 쓰기", pointsKrw: 1000, chargeKrw: 17900, enabled: true },
-          { id: "NONE", label: "쓰지 않기", pointsKrw: 0, chargeKrw: 18900, enabled: true },
+          {
+            id: "ALL",
+            label: "모두 쓰기",
+            pointsKrw: 1000,
+            chargeKrw: 17900,
+            enabled: true,
+          },
+          {
+            id: "NONE",
+            label: "쓰지 않기",
+            pointsKrw: 0,
+            chargeKrw: 18900,
+            enabled: true,
+          },
         ],
       },
       {
@@ -168,19 +189,39 @@ test("승인 카드 응답은 facts 와 choices 만 옮기고 옛 칸은 읽지 
       },
     ],
   });
-  const { pointChoices: _p, cards: _c, defaultCardId: _d, defaultPointsMode: _m, ...withoutOld } = raw();
-  assert.deepEqual(safePurchaseApproval(withoutOld), read, "옛 칸 없이도 같은 카드");
+  const {
+    pointChoices: _p,
+    cards: _c,
+    defaultCardId: _d,
+    defaultPointsMode: _m,
+    ...withoutOld
+  } = raw();
+  assert.deepEqual(
+    safePurchaseApproval(withoutOld),
+    read,
+    "옛 칸 없이도 같은 카드",
+  );
   assert.equal(
     safePurchaseApproval({ ...raw(), choices: undefined }),
     null,
     "고를 묶음 없음",
   );
   assert.equal(
-    safePurchaseApproval(raw({ points: [{ mode: "ALL", pointsKrw: 1000, chargeKrw: 18900, enabled: true }] })),
+    safePurchaseApproval(
+      raw({
+        points: [
+          { mode: "ALL", pointsKrw: 1000, chargeKrw: 18900, enabled: true },
+        ],
+      }),
+    ),
     null,
     "사용액과 청구액 합이 주문 금액과 다름",
   );
-  assert.equal(safePurchaseApproval(raw({ status: "PAID" })), null, "모르는 상태");
+  assert.equal(
+    safePurchaseApproval(raw({ status: "PAID" })),
+    null,
+    "모르는 상태",
+  );
   assert.equal(
     safePurchaseApproval(
       raw({
@@ -195,7 +236,10 @@ test("승인 카드 응답은 facts 와 choices 만 옮기고 옛 칸은 읽지 
   );
   const twice = raw();
   assert.equal(
-    safePurchaseApproval({ ...twice, choices: [...twice.choices, twice.choices[0]] }),
+    safePurchaseApproval({
+      ...twice,
+      choices: [...twice.choices, twice.choices[0]],
+    }),
     null,
     "같은 종류 묶음이 둘",
   );
@@ -208,7 +252,10 @@ test("승인 카드 응답은 facts 와 choices 만 옮기고 옛 칸은 읽지 
   assert.deepEqual(
     safePurchaseApproval({
       ...unknown,
-      choices: [...unknown.choices, { kind: "gift_card", options: [{ id: "x", label: "상품권" }] }],
+      choices: [
+        ...unknown.choices,
+        { kind: "gift_card", options: [{ id: "x", label: "상품권" }] },
+      ],
     })?.choices.map((group) => group.kind),
     ["points", "payment_method"],
     "모르는 묶음은 빼고 그린다",
@@ -231,7 +278,11 @@ test("확인 줄은 글이 있는 줄만 옮기고 틀린 줄은 카드를 버�
       { kind: "delivery", text: "내일 도착" },
     ],
   );
-  assert.deepEqual(safePurchaseApproval({ ...raw(), facts: undefined })?.facts, [], "칸이 없으면 빈 목록");
+  assert.deepEqual(
+    safePurchaseApproval({ ...raw(), facts: undefined })?.facts,
+    [],
+    "칸이 없으면 빈 목록",
+  );
 });
 
 test("상품 카드는 승인 칸이 없으면 null 로, 틀린 승인 칸이면 승인 칸만 빼고 옮긴다", () => {

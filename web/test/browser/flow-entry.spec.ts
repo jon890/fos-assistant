@@ -1,10 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import { progressLine } from "./helpers.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 const HANDOFF = {
   handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
@@ -190,7 +187,9 @@ test("결제 뒤 인증 카드는 인증을 사람에게 맡기고, 「인증을
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
   await expect(card).toContainText("비밀번호나 휴대폰 인증 화면이 떴어요");
-  await expect(card.getByRole("button", { name: "인증하지 않을래요" })).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "인증하지 않을래요" }),
+  ).toBeVisible();
   await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
   const sent = await page.getByTestId("user-message").count();
   state.handoffs = [];

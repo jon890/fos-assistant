@@ -9,7 +9,9 @@ test("일이 끝나면 결과를 돌려주고 타이머를 남기지 않는다",
     return 0;
   }) as typeof Bun.gc;
   try {
-    expect(await withPeriodicGc(() => Bun.sleep(30).then(() => "끝"), 5)).toBe("끝");
+    expect(await withPeriodicGc(() => Bun.sleep(30).then(() => "끝"), 5)).toBe(
+      "끝",
+    );
     const during = calls;
     expect(during).toBeGreaterThan(0);
     await Bun.sleep(30);

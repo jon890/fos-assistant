@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { formatBillions, readTokensBadge, renderUsageChart, selectUsageBars, toTenths, type UsageBar } from "./chart.ts";
+import {
+  formatBillions,
+  readTokensBadge,
+  renderUsageChart,
+  selectUsageBars,
+  toTenths,
+  type UsageBar,
+} from "./chart.ts";
 
 const fixtures = join(import.meta.dir, "fixtures");
 
@@ -15,7 +22,13 @@ function bars(rows: Array<[string, number, number]>): UsageBar[] {
 }
 
 const fixtureCases: Array<[string, UsageBar[]]> = [
-  ["chart-two-months.svg", bars([["2031-01", 1.3, 11.6], ["2031-02", 18.9, 5.7]])],
+  [
+    "chart-two-months.svg",
+    bars([
+      ["2031-01", 1.3, 11.6],
+      ["2031-02", 18.9, 5.7],
+    ]),
+  ],
   [
     "chart-six-months.svg",
     bars([
@@ -27,14 +40,22 @@ const fixtureCases: Array<[string, UsageBar[]]> = [
       ["2031-06", 9.9, 30.2],
     ]),
   ],
-  ["chart-codex-zero.svg", bars([["2031-01", 4.2, 0.0], ["2031-02", 6.0, 1.5]])],
+  [
+    "chart-codex-zero.svg",
+    bars([
+      ["2031-01", 4.2, 0.0],
+      ["2031-02", 6.0, 1.5],
+    ]),
+  ],
   ["chart-claude-zero.svg", bars([["2031-01", 0.0, 3.3]])],
   ["chart-half-even.svg", bars([["2031-01", 0.3, 0.2]])],
 ];
 
 describe("renderUsageChart", () => {
   test.each(fixtureCases)("%s 와 글자까지 같다", (file, input) => {
-    expect(renderUsageChart(input)).toBe(readFileSync(join(fixtures, file), "utf8"));
+    expect(renderUsageChart(input)).toBe(
+      readFileSync(join(fixtures, file), "utf8"),
+    );
   });
 
   test("막대가 없으면 던진다", () => {
@@ -42,7 +63,9 @@ describe("renderUsageChart", () => {
   });
 
   test("모든 막대가 0.0B 로 반올림돼도 0 기준선과 글자만으로 그린다", () => {
-    const svg = renderUsageChart([{ month: "2031-01", claudeTenths: 0, codexTenths: 0, agentHours: 3 }]);
+    const svg = renderUsageChart([
+      { month: "2031-01", claudeTenths: 0, codexTenths: 0, agentHours: 3 },
+    ]);
     expect(svg).toContain(">0.0B</text>");
     expect(svg).toContain(">3h</text>");
     expect(svg).not.toMatch(/width="94.6"/);
@@ -57,19 +80,34 @@ describe("renderUsageChart", () => {
     expect(svg).toContain(">기록 없음</text>");
     expect(svg).toContain(">2031.02</text>");
     expect(svg).toContain(">120h</text>");
-    expect([...svg.matchAll(/<rect x="[^"]+" y="[^"]+" width="94.6"/g)]).toHaveLength(2);
-    expect(() => renderUsageChart([{ month: "2031-01", missing: true }])).toThrow(RangeError);
+    expect([
+      ...svg.matchAll(/<rect x="[^"]+" y="[^"]+" width="94.6"/g),
+    ]).toHaveLength(2);
+    expect(() =>
+      renderUsageChart([{ month: "2031-01", missing: true }]),
+    ).toThrow(RangeError);
   });
 
   test("에이전트 시간이 없으면 시간 글자를 넣지 않는다", () => {
-    expect(renderUsageChart(bars([["2031-01", 1.0, 0.5]]))).not.toMatch(/>\d+h</);
+    expect(renderUsageChart(bars([["2031-01", 1.0, 0.5]]))).not.toMatch(
+      />\d+h</,
+    );
   });
 
   test("달별 합계 글자의 합이 전체 합계 표기와 같다", () => {
-    const input = bars([["2031-01", 0.4, 2.0], ["2031-02", 3.1, 0.9], ["2031-03", 7.7, 7.7]]);
+    const input = bars([
+      ["2031-01", 0.4, 2.0],
+      ["2031-02", 3.1, 0.9],
+      ["2031-03", 7.7, 7.7],
+    ]);
     const svg = renderUsageChart(input);
-    const labelled = [...svg.matchAll(/font-size="15"[^>]*>(\d+\.\d)B</g)].map((match) => Math.round(Number(match[1]) * 10));
-    const total = input.reduce((sum, bar) => sum + bar.claudeTenths + bar.codexTenths, 0);
+    const labelled = [...svg.matchAll(/font-size="15"[^>]*>(\d+\.\d)B</g)].map(
+      (match) => Math.round(Number(match[1]) * 10),
+    );
+    const total = input.reduce(
+      (sum, bar) => sum + bar.claudeTenths + bar.codexTenths,
+      0,
+    );
     expect(labelled.reduce((sum, tenths) => sum + tenths, 0)).toBe(total);
     expect(formatBillions(total)).toBe("21.8B");
   });
@@ -92,8 +130,16 @@ describe("formatBillions", () => {
 
 describe("selectUsageBars", () => {
   const records = [
-    { month: "2031-01", claudeTokens: 1_300_000_000, codexTokens: 11_600_000_000 },
-    { month: "2031-02", claudeTokens: 18_900_000_000, codexTokens: 5_700_000_000 },
+    {
+      month: "2031-01",
+      claudeTokens: 1_300_000_000,
+      codexTokens: 11_600_000_000,
+    },
+    {
+      month: "2031-02",
+      claudeTokens: 18_900_000_000,
+      codexTokens: 5_700_000_000,
+    },
   ];
 
   test("달을 정렬하고 겹친 달을 한 번만 쓴다", () => {
@@ -113,7 +159,9 @@ describe("selectUsageBars", () => {
 
 describe("readTokensBadge", () => {
   test("배지 하나에서 값을 읽는다", () => {
-    expect(readTokensBadge("![t](https://img.shields.io/badge/Tokens-97.9B-26d0ce)")).toBe("97.9B");
+    expect(
+      readTokensBadge("![t](https://img.shields.io/badge/Tokens-97.9B-26d0ce)"),
+    ).toBe("97.9B");
   });
 
   test("배지가 없으면 null 이다", () => {
@@ -126,17 +174,24 @@ describe("readTokensBadge", () => {
   });
 
   test("소수 자리가 없으면 null 이다", () => {
-    expect(readTokensBadge("https://img.shields.io/badge/Tokens-98B-26d0ce")).toBeNull();
+    expect(
+      readTokensBadge("https://img.shields.io/badge/Tokens-98B-26d0ce"),
+    ).toBeNull();
   });
 });
 
 test("chart.ts 는 아무것도 import 하지 않는다", () => {
-  expect(readFileSync(join(import.meta.dir, "chart.ts"), "utf8")).not.toMatch(/^import /m);
+  expect(readFileSync(join(import.meta.dir, "chart.ts"), "utf8")).not.toMatch(
+    /^import /m,
+  );
 });
 
 test("추정 막대에만 흐린 색을 쓰고 범례와 달 이름에 추정을 표시한다", () => {
   const first = { month: "2026-09", claudeTenths: 100, codexTenths: 200 };
-  const svg = renderUsageChart([first, { ...first, month: "2026-10", estimated: true }]);
+  const svg = renderUsageChart([
+    first,
+    { ...first, month: "2026-10", estimated: true },
+  ]);
   expect(svg).toContain(">추정</text>");
   expect(svg).toContain(">2026.10 추정</text>");
   expect(svg.match(/rx="4" opacity="0.55"/g)).toHaveLength(2);

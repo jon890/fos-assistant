@@ -8,8 +8,10 @@
     "web/build",
     "web/next-env.d.ts",
     "web/src/lib/contracts/generated/",
-    "web/test",
     "web/pnpm-lock.yaml",
+    "connectors/tossinvest/src/api-contract-generated.ts",
+    ".claude/skills/research-pickle/scripts/",
+    "backend/core/src/main/resources/browser/*.js",
     "oxlint-suppressions.json"
   ]
 }

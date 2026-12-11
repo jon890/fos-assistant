@@ -23,9 +23,15 @@ function block(open: string, items: string[]): ResultBlock {
 }
 
 const valued = (count: number) =>
-  Array.from({ length: count }, (_, index) => `<item value="${index + 1}원">항목 ${index + 1}</item>`);
+  Array.from(
+    { length: count },
+    (_, index) => `<item value="${index + 1}원">항목 ${index + 1}</item>`,
+  );
 const plain = (count: number) =>
-  Array.from({ length: count }, (_, index) => `<item note="설명">빈 항목 ${index + 1}</item>`);
+  Array.from(
+    { length: count },
+    (_, index) => `<item note="설명">빈 항목 ${index + 1}</item>`,
+  );
 
 test("설계 예시 블록을 읽는다", () => {
   assert.deepEqual(parseResult(RECEIPT), {
@@ -34,18 +40,48 @@ test("설계 예시 블록을 읽는다", () => {
     delta: "+12,300원",
     since: "지난달",
     items: [
-      { label: "올리브영 강남점", note: "11월 3일", value: "23,400원", emoji: "🧴", href: null, resume: null },
-      { label: "올리브영 온라인몰", note: "11월 12일", value: "15,200원", emoji: null, href: null, resume: null },
-      { label: "올리브영 역삼점", note: "11월 25일", value: "9,200원", emoji: null, href: null, resume: null },
+      {
+        label: "올리브영 강남점",
+        note: "11월 3일",
+        value: "23,400원",
+        emoji: "🧴",
+        href: null,
+        resume: null,
+      },
+      {
+        label: "올리브영 온라인몰",
+        note: "11월 12일",
+        value: "15,200원",
+        emoji: null,
+        href: null,
+        resume: null,
+      },
+      {
+        label: "올리브영 역삼점",
+        note: "11월 25일",
+        value: "9,200원",
+        emoji: null,
+        href: null,
+        resume: null,
+      },
     ],
   });
 });
 
 test("값이 있는 항목 수로 영수증, 접힌 내역, 줄 목록을 고른다", () => {
   assert.equal(resultLayout(parseResult(RECEIPT)!), "receipt");
-  assert.equal(resultLayout(block('<result title="다섯">', valued(5))), "receipt");
-  assert.equal(resultLayout(block('<result title="여섯">', valued(6))), "folded");
-  assert.equal(resultLayout(block('<result title="브리핑">', plain(3))), "lines");
+  assert.equal(
+    resultLayout(block('<result title="다섯">', valued(5))),
+    "receipt",
+  );
+  assert.equal(
+    resultLayout(block('<result title="여섯">', valued(6))),
+    "folded",
+  );
+  assert.equal(
+    resultLayout(block('<result title="브리핑">', plain(3))),
+    "lines",
+  );
   // 값이 섞이면 값이 있는 항목 수로 고르고, 값이 없는 항목은 값 칸이 빈 줄로 남는다.
   const mixed = block('<result title="섞임">', [...valued(2), ...plain(5)]);
   assert.equal(resultLayout(mixed), "receipt");
@@ -53,21 +89,58 @@ test("값이 있는 항목 수로 영수증, 접힌 내역, 줄 목록을 고른
 });
 
 test("구조가 어긋나거나 숫자 칸이 상한을 넘으면 읽지 않는다", () => {
-  assert.equal(parseResult(RECEIPT.replace(' title="11월 올리브영 결제"', "")), null);
-  assert.equal(parseResult(RECEIPT.replace("<item note=\"11월 12일\"", "<p>낯선 줄</p>\n<item note=\"11월 12일\"")), null);
-  assert.equal(parseResult('<result title="빈 이름">\n<item value="1원"> </item>\n</result>'), null);
+  assert.equal(
+    parseResult(RECEIPT.replace(' title="11월 올리브영 결제"', "")),
+    null,
+  );
+  assert.equal(
+    parseResult(
+      RECEIPT.replace(
+        '<item note="11월 12일"',
+        '<p>낯선 줄</p>\n<item note="11월 12일"',
+      ),
+    ),
+    null,
+  );
+  assert.equal(
+    parseResult(
+      '<result title="빈 이름">\n<item value="1원"> </item>\n</result>',
+    ),
+    null,
+  );
   assert.equal(parseResult('<result title="항목 없음">\n</result>'), null);
-  assert.equal(parseResult(['<result title="많음">', ...valued(51), "</result>"].join("\n")), null);
-  assert.equal(parseResult(RECEIPT.replace('value="9,200원"', `value="${"9".repeat(41)}"`)), null);
-  assert.equal(parseResult(RECEIPT.replace('total="47,800원"', `total="${"4".repeat(41)}"`)), null);
-  assert.equal(parseResult(RECEIPT.replace('delta="+12,300원"', `delta="+${"1".repeat(40)}"`)), null);
+  assert.equal(
+    parseResult(
+      ['<result title="많음">', ...valued(51), "</result>"].join("\n"),
+    ),
+    null,
+  );
+  assert.equal(
+    parseResult(
+      RECEIPT.replace('value="9,200원"', `value="${"9".repeat(41)}"`),
+    ),
+    null,
+  );
+  assert.equal(
+    parseResult(
+      RECEIPT.replace('total="47,800원"', `total="${"4".repeat(41)}"`),
+    ),
+    null,
+  );
+  assert.equal(
+    parseResult(
+      RECEIPT.replace('delta="+12,300원"', `delta="+${"1".repeat(40)}"`),
+    ),
+    null,
+  );
   assert.equal(parseResult(RECEIPT.replace("</result>", "")), null);
 });
 
 test("글 칸이 상한을 넘으면 자르고 말줄임표를 붙인다", () => {
-  const long = block(`<result title="${"제".repeat(61)}" delta="+1" since="${"달".repeat(21)}">`, [
-    `<item note="${"설".repeat(161)}">${"이".repeat(121)}</item>`,
-  ]);
+  const long = block(
+    `<result title="${"제".repeat(61)}" delta="+1" since="${"달".repeat(21)}">`,
+    [`<item note="${"설".repeat(161)}">${"이".repeat(121)}</item>`],
+  );
   assert.equal(long.title, `${"제".repeat(60)}…`);
   assert.equal(long.since, `${"달".repeat(20)}…`);
   assert.equal(long.items[0].label, `${"이".repeat(120)}…`);
@@ -75,7 +148,9 @@ test("글 칸이 상한을 넘으면 자르고 말줄임표를 붙인다", () =>
 });
 
 test("글 칸은 코드 포인트로 세어 이모지를 반으로 자르지 않는다", () => {
-  const parsed = block(`<result title="${"가".repeat(59)}🧴🧴">`, ["<item>항목</item>"]);
+  const parsed = block(`<result title="${"가".repeat(59)}🧴🧴">`, [
+    "<item>항목</item>",
+  ]);
   assert.equal(parsed.title, `${"가".repeat(59)}🧴…`);
 });
 
@@ -85,11 +160,17 @@ test("어긋난 이모지는 그 이모지만 버리고 블록은 읽는다", ()
     '<item emoji="🧴🧴">둘</item>',
     '<item emoji="☀️">하나</item>',
   ]);
-  assert.deepEqual(parsed.items.map((item) => item.emoji), [null, null, "☀️"]);
+  assert.deepEqual(
+    parsed.items.map((item) => item.emoji),
+    [null, null, "☀️"],
+  );
 });
 
 test("차이가 없으면 비교 대상도 버리고, 이스케이프를 푼다", () => {
-  const parsed = block('<result title="A &amp; B &quot;결제&quot;" since="지난달">', ["<item>&lt;매장&gt;</item>"]);
+  const parsed = block(
+    '<result title="A &amp; B &quot;결제&quot;" since="지난달">',
+    ["<item>&lt;매장&gt;</item>"],
+  );
   assert.equal(parsed.title, 'A & B "결제"');
   assert.equal(parsed.since, null);
   assert.equal(parsed.items[0].label, "<매장>");
