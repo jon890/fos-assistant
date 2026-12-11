@@ -6,7 +6,6 @@ import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -37,8 +36,6 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.io.IOException;
-import java.io.InputStream;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,8 +48,6 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
@@ -93,7 +88,6 @@ class EvalRunner {
     private final EvaluationUserService evaluationUsers;
     private final AppUserRepository users;
     private final ChatService chat;
-    private final AttachmentService attachments;
     private final ConnectorActionRepository connectorActions;
     private final EvalCards cards;
     private final EvalObservations observations;
@@ -381,7 +375,7 @@ class EvalRunner {
                 return attempt;
             }
             attempt.lastTurnFrom = observer.roots(conversationId).size();
-            List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
+            List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(driver.upload(evaluation, conversationId, turn.attachment()));
             Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
             if (turn.replyTo() != null && replyTo == null) {
                 attempt.outcome = TurnOutcome.REJECTED;
@@ -467,19 +461,6 @@ class EvalRunner {
             driver.stopConversation(evaluation, conversationId);
         }
         return settled;
-    }
-
-
-    private Long upload(CurrentUser evaluation, Long conversationId, String name) {
-        byte[] bytes;
-        try (InputStream in = new ClassPathResource("quality/" + name).getInputStream()) {
-            bytes = in.readAllBytes();
-        } catch (IOException ex) {
-            throw new IllegalStateException("cannot read the eval attachment " + name, ex);
-        }
-        // 문서(xlsx, pptx, csv 등)는 서버가 올린 이름의 확장자로 형식을 정하므로 이 형식은 사진에만 쓰인다
-        String type = name.endsWith(".png") ? "image/png" : "image/jpeg";
-        return attachments.upload(evaluation, conversationId, name, type, bytes.length, new ByteArrayResource(bytes)).id();
     }
 
 

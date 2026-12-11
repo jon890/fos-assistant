@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -15,6 +16,8 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Clock;
 import java.util.function.Consumer;
 import java.util.Collections;
@@ -28,6 +31,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,6 +54,7 @@ class TurnDriver {
     private static final Set<ErrorCode> BUSY = Set.of(ErrorCode.USER_BUSY, ErrorCode.CONVERSATION_BUSY);
 
     private final ChatService chat;
+    private final AttachmentService attachments;
     private final TurnCancellation turns;
     private final AgentDelegationService delegations;
     private final DeployCheckObserver observer;
@@ -77,6 +83,20 @@ class TurnDriver {
         ReplyPick reply = replyTo == null ? null : new ReplyPick(replyTo, null, null);
         return drive(evaluation, conversationId, deadline,
             () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)));
+    }
+
+
+    /** 차례와 함께 보낼 {@code quality/} 아래 리소스 파일을 사람이 올리는 것과 같은 첨부 서비스로 그 대화에 올리고 첨부 번호를 돌려준다. */
+    Long upload(CurrentUser evaluation, Long conversationId, String name) {
+        byte[] bytes;
+        try (InputStream in = new ClassPathResource("quality/" + name).getInputStream()) {
+            bytes = in.readAllBytes();
+        } catch (IOException ex) {
+            throw new IllegalStateException("cannot read the eval attachment " + name, ex);
+        }
+        // 문서(xlsx, pptx, csv 등)는 서버가 올린 이름의 확장자로 형식을 정하므로 이 형식은 사진에만 쓰인다
+        String type = name.endsWith(".png") ? "image/png" : "image/jpeg";
+        return attachments.upload(evaluation, conversationId, name, type, bytes.length, new ByteArrayResource(bytes)).id();
     }
 
 
