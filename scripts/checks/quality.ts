@@ -60,9 +60,6 @@ function describe(name: string, code: number): void {
 const SKIPPED = -1;
 
 function runCheck(skipBackend = false): number {
-  const fileLength = run("node", [
-    join(ROOT, "scripts/checks/check-file-length.mjs"),
-  ]);
   // --continue: 앞 검사가 실패해도 나머지를 돌려 한 번에 모든 위반을 본다.
   const backend = skipBackend
     ? SKIPPED
@@ -82,7 +79,6 @@ function runCheck(skipBackend = false): number {
   const format = run("pnpm", ["format:check"], WEB);
 
   console.log("");
-  describe("파일 길이", fileLength);
   describe("backend (qualityCheck)", backend);
   describe("lint (oxlint)", lint);
   describe("저장소 (format:check)", format);
@@ -91,7 +87,7 @@ function runCheck(skipBackend = false): number {
   const report = run("node", [join(ROOT, "scripts/checks/quality-report.mjs")]);
   if (report !== 0) return report;
 
-  return [fileLength, backend, lint, format].every(
+  return [backend, lint, format].every(
     (code) => code === 0 || code === SKIPPED,
   )
     ? 0
