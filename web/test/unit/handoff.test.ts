@@ -99,8 +99,8 @@ test("결제 넘기기는 두 금액을 읽고, 탭 번호가 비어 온 줄도 
 
 test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화면의 글은 이어 가 달라는 말로 끝난다", () => {
   for (const need of HANDOFF_NEEDS) {
-    // 연결 카드는 「내 브라우저」 를 쓰지 않는다
-    if (need !== "CONNECTION")
+    // 연결 카드와 간편인증 카드는 「내 브라우저」 를 쓰지 않는다
+    if (need !== "CONNECTION" && need !== "SIMPLE_AUTH")
       assert.ok(HANDOFF_TEXT[need].title.startsWith("「내 브라우저」"));
     if (
       need === "PAYMENT" ||
@@ -255,6 +255,7 @@ test("연결 넘기기는 탭 없이 받고 로그인과 함께 답 아래 카�
   assert.equal(safeHandoff({ ...row, tab: "../x" }), null);
   assert.equal(inChatHandoff("CONNECTION"), true);
   assert.equal(inChatHandoff("LOGIN"), true);
+  assert.equal(inChatHandoff("SIMPLE_AUTH"), true);
   assert.equal(inChatHandoff("CAPTCHA"), false);
   assert.equal(
     HANDOFF_TEXT.CONNECTION.done,

@@ -1,0 +1,243 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
+import { HANDOFF_TAB_PATTERN } from "./handoff.ts";
+
+/**
+ * 간편인증 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/simple-auth`)가 돌려주는 상태다. 값은 없다. 앱 이름과 칸 이름표,
+ * 선택지는 Control Plane 이 화면에서 읽은 글이다. 계약은 `docs/features/connectors/chat-service-connection/design.md` 의 「PR8 간편인증 카드」 가 갖는다.
+ */
+export const SIMPLE_AUTH_STEPS = [
+  "FORM",
+  "APPROVAL",
+  "DONE",
+  "EXPIRED",
+  "SCREEN",
+] as const;
+export type SimpleAuthStep = (typeof SIMPLE_AUTH_STEPS)[number];
+
+/** 요청 본문의 칸 이름이다. `rrn_back` 은 주민등록번호 뒷자리라 비밀번호 칸처럼 가린다. */
+export const SIMPLE_AUTH_FIELD_KINDS = [
+  "name",
+  "birth",
+  "gender_digit",
+  "rrn_back",
+  "phone",
+  "carrier",
+] as const;
+export type SimpleAuthFieldKind = (typeof SIMPLE_AUTH_FIELD_KINDS)[number];
+
+export const SIMPLE_AUTH_NOTICES = [
+  "saved",
+  "save_unavailable",
+  "expired",
+] as const;
+export type SimpleAuthNotice = (typeof SIMPLE_AUTH_NOTICES)[number];
+
+export type SimpleAuthApp = { id: string; name: string };
+
+export type SimpleAuthField = {
+  kind: SimpleAuthFieldKind;
+  label: string;
+  secret: boolean;
+  options: string[];
+};
+
+export type SimpleAuthCardState = {
+  site: string;
+  siteName: string;
+  step: SimpleAuthStep;
+  apps: SimpleAuthApp[];
+  fields: SimpleAuthField[];
+  app: string | null;
+  saved: boolean;
+  notice: SimpleAuthNotice | null;
+  tab: string | null;
+};
+
+/** 카드가 보내는 값이다. 카드가 물은 칸과 고른 앱만 담는다. 빈 객체면 저장한 본인 정보로만 요청한다. */
+export type SimpleAuthValues = Partial<
+  Record<SimpleAuthFieldKind | "app", string>
+>;
+
+/** 서버가 받는 본문의 상한(바이트)이다. 칸마다 120 바이트까지라 일곱 칸과 이름을 넉넉히 덮는다. */
+export const SIMPLE_AUTH_BODY_LIMIT = 4096;
+
+/** 화면 글 하나의 상한이다. 넘는 응답은 모양이 틀린 것으로 본다. */
+const TEXT_LIMIT = 200;
+
+function text(value: unknown): value is string {
+  return typeof value === "string" && value.length <= TEXT_LIMIT;
+}
+
+function safeApp(value: unknown): SimpleAuthApp | null {
+  if (typeof value !== "object" || value === null) return null;
+  const row = value as Record<string, unknown>;
+  return text(row.id) && row.id !== "" && text(row.name)
+    ? { id: row.id, name: row.name }
+    : null;
+}
+
+function safeField(value: unknown): SimpleAuthField | null {
+  if (typeof value !== "object" || value === null) return null;
+  const row = value as Record<string, unknown>;
+  const options = row.options;
+  if (
+    !SIMPLE_AUTH_FIELD_KINDS.includes(row.kind as SimpleAuthFieldKind) ||
+    !text(row.label) ||
+    typeof row.secret !== "boolean" ||
+    !Array.isArray(options) ||
+    !options.every(text)
+  )
+    return null;
+  // 주민등록번호 뒷자리는 서버가 무엇을 보내든 가린다(스펙 REQ16)
+  const kind = row.kind as SimpleAuthFieldKind;
+  return {
+    kind,
+    label: row.label,
+    secret: row.secret || kind === "rrn_back",
+    options: [...(options as string[])],
+  };
+}
+
+/** 응답을 계약대로 읽는다. 모양이 틀리면 null 이다. */
+export function safeSimpleAuthCardState(
+  value: unknown,
+): SimpleAuthCardState | null {
+  if (typeof value !== "object" || value === null) return null;
+  const row = value as Record<string, unknown>;
+  const notice = row.notice ?? null;
+  const app = row.app ?? null;
+  const tab = row.tab ?? null;
+  if (
+    !text(row.site) ||
+    !text(row.siteName) ||
+    !SIMPLE_AUTH_STEPS.includes(row.step as SimpleAuthStep) ||
+    !Array.isArray(row.apps) ||
+    !Array.isArray(row.fields) ||
+    typeof row.saved !== "boolean" ||
+    (app !== null && !text(app)) ||
+    (notice !== null &&
+      !SIMPLE_AUTH_NOTICES.includes(notice as SimpleAuthNotice)) ||
+    (tab !== null &&
+      (typeof tab !== "string" || !HANDOFF_TAB_PATTERN.test(tab)))
+  )
+    return null;
+  const apps = row.apps.map(safeApp);
+  const fields = row.fields.map(safeField);
+  if (apps.includes(null) || fields.includes(null)) return null;
+  return {
+    site: row.site,
+    siteName: row.siteName,
+    step: row.step as SimpleAuthStep,
+    apps: apps as SimpleAuthApp[],
+    fields: fields as SimpleAuthField[],
+    app: app as string | null,
+    saved: row.saved,
+    notice: notice as SimpleAuthNotice | null,
+    tab: tab as string | null,
+  };
+}
+
+/** 칸 이름표가 비었을 때 쓸 이름이다. */
+const FIELD_NAMES: Record<SimpleAuthFieldKind, string> = {
+  name: "이름",
+  birth: "생년월일",
+  gender_digit: "주민등록번호 뒷자리 첫 숫자",
+  rrn_back: "주민등록번호 뒷자리",
+  phone: "휴대폰 번호",
+  carrier: "통신사",
+};
+
+/** 칸 이름이다. 화면의 이름표가 있으면 그것을 쓴다. */
+export function simpleAuthFieldName(field: SimpleAuthField): string {
+  return field.label.trim() || FIELD_NAMES[field.kind];
+}
+
+/** 「○○ 앱」 이다. 화면 글이 이미 「앱」 으로 끝나면 붙이지 않는다. */
+export function simpleAuthAppName(app: string | null): string {
+  const name = app?.trim() ?? "";
+  if (!name) return "인증";
+  return /앱$/.test(name) ? name.replace(/\s*앱$/, "") : name;
+}
+
+/** 승인 기다림의 안내다. 예: 「휴대폰의 네이버 앱에서 승인해 주세요」. */
+export function simpleAuthApprovalText(app: string | null): string {
+  return `휴대폰의 ${simpleAuthAppName(app)} 앱에서 승인해 주세요`;
+}
+
+/** 끝난 카드의 안내다. */
+export function simpleAuthDoneText(state: SimpleAuthCardState): string {
+  if (state.notice === "saved")
+    return "본인 정보를 저장했어요. 이 사이트의 다음 간편인증에 다시 써요.";
+  if (state.notice === "save_unavailable")
+    return "간편인증을 마쳤어요. 지금은 본인 정보를 저장할 수 없어요.";
+  return "간편인증을 마쳤어요.";
+}
+
+/** 브라우저에 그대로 넘기는 오류 코드와 그 문구다. 그 밖의 코드는 `INTERNAL_ERROR` 다. */
+const SIMPLE_AUTH_ERROR_MESSAGES: Record<string, string> = {
+  BROWSER_LOGIN_BUSY: "인증 화면을 준비하는 중이에요. 잠시 뒤 다시 해 주세요.",
+  BROWSER_HUMAN_HELD:
+    "「직접 할게요」로 브라우저를 쓰는 중이에요. 돌려준 뒤 다시 해 주세요.",
+  CONVERSATION_NOT_FOUND: "이 간편인증 카드는 이미 닫혔어요.",
+  VALIDATION_FAILED: "넣은 값을 다시 확인해 주세요.",
+  INTERNAL_ERROR: "간편인증을 요청하지 못했어요. 잠시 뒤 다시 해 주세요.",
+};
+
+export function simpleAuthErrorMessage(code: string): string {
+  return (
+    SIMPLE_AUTH_ERROR_MESSAGES[code] ??
+    SIMPLE_AUTH_ERROR_MESSAGES.INTERNAL_ERROR
+  );
+}
+
+export type SimpleAuthCallResult =
+  | { ok: true; state: SimpleAuthCardState }
+  | { ok: false; code: string; message: string };
+
+/** 간편인증 카드의 상태를 읽거나(`values` 없음) 값을 보내 인증을 요청한다. */
+export async function callSimpleAuthCard(
+  conversationId: string,
+  handoffId: string,
+  values?: SimpleAuthValues,
+): Promise<SimpleAuthCallResult> {
+  const url = `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/simple-auth`;
+  const init: RequestInit =
+    values === undefined
+      ? { cache: "no-store" }
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(values),
+          cache: "no-store",
+        };
+  try {
+    const response = await fetch(url, init);
+    const body: unknown = await response.json().catch(() => null);
+    const state = response.ok ? safeSimpleAuthCardState(body) : null;
+    if (state) return { ok: true, state };
+    const code =
+      typeof body === "object" && body !== null && "code" in body
+        ? String((body as { code: unknown }).code)
+        : "INTERNAL_ERROR";
+    return { ok: false, code, message: simpleAuthErrorMessage(code) };
+  } catch {
+    return {
+      ok: false,
+      code: "INTERNAL_ERROR",
+      message: simpleAuthErrorMessage("INTERNAL_ERROR"),
+    };
+  }
+}
+
+type S = components["schemas"];
+
+/** 화면 타입이 계약의 간편인증 카드 칸을 모두 받는지, 좁혀 읽는 단계와 칸 종류가 계약 값과 같은지 타입 검사가 본다 */
+export const SIMPLE_AUTH_CARD_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["SimpleAuthCardState"], SimpleAuthCardState>,
+  ContractFieldsCovered<S["SimpleAuthField"], SimpleAuthField>,
+  ContractFieldsCovered<S["SimpleAuthApp"], SimpleAuthApp>,
+  ContractFieldsCovered<S["SimpleAuthSubmitRequest"], SimpleAuthValues>,
+  SameValues<S["SimpleAuthStep"], SimpleAuthStep>,
+  SameValues<S["SimpleAuthFieldKind"], SimpleAuthFieldKind>,
+] = [{}, {}, {}, {}, true, true];

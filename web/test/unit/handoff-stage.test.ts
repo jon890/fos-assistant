@@ -69,6 +69,7 @@ test("넘기기 종류의 짧은 이름은 설계 표의 이름이다", () => {
   /** 비서 글 아래 작은 글의 넘기기 종류가 설계 「웹의 비서 글(4번)」 표와 다르면 깨진다. */
   const table: [HandoffNeed, string][] = [
     ["LOGIN", "로그인"],
+    ["SIMPLE_AUTH", "간편인증"],
     ["CAPTCHA", "보안 확인"],
     ["DEVICE_CHECK", "기기 인증"],
     ["BOT_CHECK", "자동 접속 확인"],

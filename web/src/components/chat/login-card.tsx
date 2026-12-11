@@ -256,7 +256,7 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
  * 제목이고, 「다 했어요」 는 사람이 로그인을 마쳤다는 카드의 완료다. 「그만할래요」 는 서버를 부르지 않고 화면만 접어 카드의 칸과 단계로
  * 돌아간다. 로그인 포기는 카드에 남은 단추가 맡는다(handoff-screen 스펙 REQ4, DECISION35, 설계 「진입점마다 단추」).
  */
-function LoginScreen({
+export function LoginScreen({
   screenKey,
   conversationId,
   line,
