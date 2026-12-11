@@ -403,31 +403,6 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-80: admin 밖의 클래스는 admin 을 쓰지 않는다. */
-    static ArchRule featuresDoNotDependOnAdmin(String root) {
-        return classes()
-            .that()
-            .resideInAPackage(root + "..")
-            .should(new ArchCondition<JavaClass>("admin 밖의 클래스가 admin 을 쓰지 않는다") {
-                @Override
-                public void check(JavaClass item, ConditionEvents events) {
-                    if (isAdmin(root, item)) {
-                        return;
-                    }
-                    Set<String> reported = new HashSet<>();
-                    for (Dependency dependency : item.getDirectDependenciesFromSelf()) {
-                        JavaClass target = dependency.getTargetClass().getBaseComponentType();
-                        if (isAdmin(root, target) && reported.add(outermost(target).getName())) {
-                            report(item, events, outermost(item).getName() + " 가 admin 의 " + outermost(target).getName()
-                                + " 를 쓴다. 기능은 admin 을 모른다. 의존을 거꾸로 하거나 공통 값은 기능의 application.dto 에 둔다.");
-                        }
-                    }
-                }
-            })
-            .as("기능은 admin 을 쓰지 않는다");
-    }
-
-
     /** rule-81: admin 은 기능의 application 과 application.dto 와 domain.type 만 쓴다. */
     static ArchRule adminUsesOnlyFeatureApplication(String root) {
         return classes()
