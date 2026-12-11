@@ -19,7 +19,7 @@ final class BriefingInput {
     private static final DateTimeFormatter STOPPED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
 
-    /** 지금 시각 줄의 값이다. 사용자 지침이 요일을 적을 수 있어 서비스 시간대의 요일을 늘 붙인다(예: {@code 2026-12-11T07:00 (Asia/Seoul, 목요일)}). */
+    /** 지금 시각 줄의 값이다. 사용자 지침이 요일을 적을 수 있어 서비스 시간대의 요일을 늘 붙인다(예: {@code 2026-12-11T07:00 (<시간대>, 금요일)}). */
     static String now(ZonedDateTime localTime, String zoneName) {
         return localTime.toLocalDateTime().withNano(0) + " (" + zoneName + ", "
             + localTime.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN) + ")";
