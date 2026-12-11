@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.SteerService;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -60,6 +61,7 @@ class TurnDriver {
     private final AttachmentService attachments;
     private final PendingMessageService pending;
     private final SteerService steer;
+    private final MidTurnJudgeService judge;
     private final TurnCancellation turns;
     private final AgentDelegationService delegations;
     private final DeployCheckObserver observer;
@@ -107,9 +109,12 @@ class TurnDriver {
     }
 
 
-    /** 대화의 대기 줄이 비었다. 답 중에 보낸 글이 판단과 반영을 마치고 다음 turn 으로 빠졌거나 도는 답에 들어갔다. */
-    boolean pendingEmpty(CurrentUser evaluation, Long conversationId) {
-        return pending.queue(evaluation, conversationId).items().isEmpty();
+    /**
+     * 답 중에 보낸 글의 판단이 끝났다. 대기 줄이 비었고 판단 스레드도 끝났다. 판단은 대기 글을 반영해 줄에서 뺀 뒤 판단 기록({@code INTENT_JUDGED})을 따로 저장하므로
+     * 줄만 보면 기록 전에 판정할 수 있다.
+     */
+    boolean midTurnSettled(CurrentUser evaluation, Long conversationId) {
+        return pending.queue(evaluation, conversationId).items().isEmpty() && !judge.judging(conversationId);
     }
 
 

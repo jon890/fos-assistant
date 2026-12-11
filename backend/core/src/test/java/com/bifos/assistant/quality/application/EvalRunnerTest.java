@@ -264,7 +264,7 @@ class EvalRunnerTest {
             }
             return TurnOutcome.DONE;
         });
-        when(driver.pendingEmpty(any(), eq(CONVERSATION))).thenReturn(true);
+        when(driver.midTurnSettled(any(), eq(CONVERSATION))).thenReturn(true);
     }
 
 

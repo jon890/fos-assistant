@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.SteerService;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
@@ -60,6 +61,7 @@ class TurnDriverTest {
     private final TurnCancellation turns = mock(TurnCancellation.class);
     private final PendingMessageService pending = mock(PendingMessageService.class);
     private final SteerService steer = mock(SteerService.class);
+    private final MidTurnJudgeService judge = mock(MidTurnJudgeService.class);
     private final AgentDelegationService delegations = mock(AgentDelegationService.class);
     private final DeployCheckObserver observer = mock(DeployCheckObserver.class);
     private final Clock clock = Clock.systemUTC();
@@ -82,7 +84,7 @@ class TurnDriverTest {
         };
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null, Duration.ofMinutes(30));
-        driver = new TurnDriver(chat, mock(AttachmentService.class), pending, steer, turns, delegations, observer, background, LiveProperties.fixed(QualityProperties.class, properties), clock);
+        driver = new TurnDriver(chat, mock(AttachmentService.class), pending, steer, judge, turns, delegations, observer, background, LiveProperties.fixed(QualityProperties.class, properties), clock);
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
         when(turns.markOf(CONVERSATION)).thenReturn(TurnMark.NONE);
     }
@@ -137,6 +139,22 @@ class TurnDriverTest {
         verify(pending).enqueue(EVALUATION, CONVERSATION, "그만해", true);
         assertThat(midTurn.sent()).isTrue();
         assertThat(midTurn.judged()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("답 중 글이 대기 줄에서 빠졌어도 판단 스레드가 기록을 저장하는 중이면 끝나지 않음이고, 줄이 비고 스레드도 끝나야 끝남이다")
+    void midTurnSettlesOnlyAfterJudgeRecords() {
+        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), List.of());
+        when(pending.queue(EVALUATION, CONVERSATION))
+            .thenReturn(new PendingQueue(false, List.of(waiting), null))
+            .thenReturn(new PendingQueue(false, List.of(), null));
+        // 판단이 대기 글을 반영해 줄에서 뺀 뒤 INTENT_JUDGED 를 따로 저장하는 동안이다
+        when(judge.judging(CONVERSATION)).thenReturn(true, false);
+
+        assertThat(driver.midTurnSettled(EVALUATION, CONVERSATION)).as("줄에 판단 중인 글").isFalse();
+        assertThat(driver.midTurnSettled(EVALUATION, CONVERSATION)).as("줄은 비었지만 기록 저장 중").isFalse();
+        assertThat(driver.midTurnSettled(EVALUATION, CONVERSATION)).as("기록까지 끝남").isTrue();
     }
 
 

@@ -377,9 +377,9 @@ class EvalRunner {
                 return attempt;
             }
             if (turn.whileRunning()) {
-                // 앞 차례를 보내며 이미 넣었다. 판단을 타지 않았으면 문항의 뜻이 사라져 건너뛴다. 판단과 반영이 끝나 대기 줄이 비기를 기다린다
+                // 앞 차례를 보내며 이미 넣었다. 판단을 타지 않았으면 문항의 뜻이 사라져 건너뛴다. 판단과 반영, 기록이 끝나기를 기다린다
                 attempt.skipped = attempt.midTurn == null || !attempt.midTurn.judged();
-                if (attempt.skipped || !settle(evaluation, conversationId, deadline, attempt, () -> driver.pendingEmpty(evaluation, conversationId))) {
+                if (attempt.skipped || !settle(evaluation, conversationId, deadline, attempt, () -> driver.midTurnSettled(evaluation, conversationId))) {
                     return attempt;
                 }
             } else {
