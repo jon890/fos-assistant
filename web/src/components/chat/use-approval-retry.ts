@@ -2,37 +2,22 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  approvalArgs,
-  readConnectorActions,
-  type ConnectorAction,
-} from "@/lib/connector-action";
-import { acknowledgeConnectorAction } from "@/lib/connector-action-acknowledge";
-import { actionDisplayTitle } from "@/lib/connector-action-title";
+import type { ConnectorAction } from "@/lib/connector-action";
+import { retryConnectorAction } from "@/lib/connector-action-retry";
 import { isPublicId } from "@/lib/conversation-id";
 import { ATTENTION_CHANGED_EVENT } from "@/lib/follow-up-api";
 import { memoryRequest } from "@/lib/memory-api";
 import { RETRY_ENTRY_PARAM } from "@/lib/notification";
-import {
-  findRetryTarget,
-  retryText,
-  type RetryTarget,
-  type WorkTreeView,
-} from "@/lib/work-tree";
-import { answerOf } from "./task-card-navigation";
-import type { MessagePaging } from "./use-message-pages";
+import { retryable, type WorkTreeView } from "@/lib/work-tree";
 
 /** 다시 시도의 결과다. 실패면 카드가 보일 글이다 */
 export type RetryResult =
-  | { ok: true; action: ConnectorAction | null }
+  | { ok: true; action: ConnectorAction }
   | { ok: false; message: string };
 
 export type ApprovalRetry = {
-  /** 실행하지 못한 승인 한 줄을 다시 시도한다. 승인 줄을 알면 그 제목과 대상을 글에 쓴다 */
-  run: (
-    actionId: string,
-    action: ConnectorAction | null,
-  ) => Promise<RetryResult>;
+  /** 실행하지 못한 승인 한 줄을 다시 시도한다 */
+  run: (actionId: string) => Promise<RetryResult>;
   /** 그 줄을 지금 다시 시도할 수 있는가. 서버의 `retry` 이고, 작업 트리를 아직 읽지 못했으면 거짓이다 */
   can: (actionId: string) => boolean;
   /** 실행하지 못한 카드가 그려지면 부른다. 그때부터 작업 트리를 읽어 `can` 을 정한다 */
@@ -41,8 +26,6 @@ export type ApprovalRetry = {
   version: number;
 };
 
-const CANNOT_RETRY =
-  "이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요.";
 const SEND_FAILED =
   "다시 해 달라는 글을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요.";
 
@@ -53,44 +36,38 @@ function readWorkTree() {
   );
 }
 
-/** 다시 시도 글에 쓸 승인 대상이다. 승인 카드 위쪽에 보이는 첫 인자의 값이고, 없으면 null 이다 */
-function targetOf(action: ConnectorAction | null): string | null {
-  if (!action) return null;
-  return (
-    approvalArgs(action.argsJson)?.rows.find((row) => row.core)?.value ?? null
-  );
-}
-
 /**
- * 실행하지 못한 승인의 「다시 시도」 다(work-tree 설계 「실행하지 못한 승인」 의 「다시 시도」, DECISION16, DECISION18). 대화의 승인 카드와
+ * 실행하지 못한 승인의 「다시 시도」 다(work-tree 설계 「실행하지 못한 승인」, eval-screen-actions 설계 「다시 시도」). 대화의 승인 카드와
  * 보드 카드(`?retry=<공개 번호>` 로 기본 대화에 들어온다)가 이 동작 하나를 쓴다.
  *
  * <ol>
- *   <li>작업 트리 응답에서 그 줄이 든 작업과 다시 시도할 수 있는지(`retry`)를 읽는다. 웹에서 규칙을 다시 만들지 않는다
- *   <li>기본 대화에 「다시 해 줘」 사람 글을 보낸다. 그 작업의 대화 자리가 이 대화의 답이면 그 답에 대한 답장이다. 비서가 답을 쓰는 중이면
- *       선택 카드의 답처럼 대기 말풍선이 된다(`answerCard`)
- *   <li>글이 저장되면 그 줄을 확인 API 로 닫는다. 저장이 실패하면 닫지 않아 카드가 남는다
+ *   <li>서버의 다시 시도 API 를 이 대화로 부른다. 다시 시도 글과 답장 대상은 서버가 만들어 이 대화의 대기 줄에 넣고 그 줄을 닫는다.
+ *       화면은 글을 만들지 않는다
+ *   <li>성공하면 대기 줄과 대화를 다시 읽는다. 서버가 그 글로 연 turn 은 대화 단위 SSE 의 지금 길로 그린다
+ *   <li>다시 시도할 수 없는 줄이면 서버가 거절한 문구를, 그 밖의 실패면 보내지 못했다는 글을 보인다. 실패하면 줄이 닫히지 않아 카드가 남는다
  * </ol>
  *
- * 보드에서 들어온 주소의 `retry` 는 `useRetryEntry` 가 처리한다.
+ * 「다시 시도」 단추를 보일지(`can`)는 작업 트리 응답의 `retry` 로 정한다. 보드에서 들어온 주소의 `retry` 는 `useRetryEntry` 가 처리한다.
  */
 export function useApprovalRetry({
   conversationId,
   refreshKey,
-  paging,
-  answerCard,
+  reloadPending,
+  followServerTurn,
 }: {
   conversationId: string | null;
   /** 승인 목록을 다시 읽는 값이다. 바뀌면 다시 시도할 수 있는지도 다시 읽는다 */
   refreshKey: number;
-  paging: MessagePaging;
-  answerCard: (text: string, replyTo: number | null) => Promise<boolean>;
+  /** 이 대화의 대기 줄을 다시 읽는다 */
+  reloadPending: () => Promise<void>;
+  /** 서버가 대기 줄의 글로 연 turn 을 이 대화가 받게 한다 */
+  followServerTurn: (conversationId: string) => Promise<void>;
 }): ApprovalRetry {
-  const pagingRef = useRef(paging);
-  const answerRef = useRef(answerCard);
+  const reloadRef = useRef(reloadPending);
+  const followRef = useRef(followServerTurn);
   useEffect(() => {
-    pagingRef.current = paging;
-    answerRef.current = answerCard;
+    reloadRef.current = reloadPending;
+    followRef.current = followServerTurn;
   });
   const busy = useRef(false);
   const [wanted, setWanted] = useState(false);
@@ -109,56 +86,35 @@ export function useApprovalRetry({
   }, [wanted, refreshKey, treeReads]);
   const want = useCallback(() => setWanted(true), []);
   const can = useCallback(
-    (actionId: string) =>
-      tree !== null && (findRetryTarget(tree, actionId)?.retry ?? false),
+    (actionId: string) => tree !== null && retryable(tree, actionId),
     [tree],
   );
 
-  /** 그 작업의 대화 자리가 이 대화의 답이면 그 답 메시지 번호다. 받지 않은 답이면 주변을 받아 찾는다 */
-  const replyOf = useCallback(
-    async (target: RetryTarget): Promise<number | null> => {
-      const place = target.item.chat;
-      if (!place || place.conversationId !== conversationId) return null;
-      if (place.executionId === null) return null;
-      const loaded = await pagingRef.current.openMessage({
-        executionId: place.executionId,
-      });
-      return (loaded && answerOf(loaded, place.executionId)?.id) ?? null;
-    },
-    [conversationId],
-  );
-
   const run = useCallback(
-    async (
-      actionId: string,
-      action: ConnectorAction | null,
-    ): Promise<RetryResult> => {
-      if (busy.current) return { ok: false, message: SEND_FAILED };
+    async (actionId: string): Promise<RetryResult> => {
+      if (busy.current || conversationId === null)
+        return { ok: false, message: SEND_FAILED };
       busy.current = true;
       try {
-        const tree = await readWorkTree();
-        if (!tree.ok) return { ok: false, message: tree.message };
-        const target = tree.data ? findRetryTarget(tree.data, actionId) : null;
-        if (!target || !target.retry)
-          return { ok: false, message: CANNOT_RETRY };
-        const text = retryText(target, {
-          title: action
-            ? actionDisplayTitle(action.title, action.toolName)
-            : null,
-          target: targetOf(action),
-        });
-        const sent = await answerRef.current(text, await replyOf(target));
-        if (!sent) return { ok: false, message: SEND_FAILED };
-        const closed = await acknowledgeConnectorAction(actionId);
+        const result = await retryConnectorAction(actionId, conversationId);
+        if (!result.ok)
+          return {
+            ok: false,
+            message:
+              result.code === "CONNECTOR_ACTION_NOT_RETRYABLE"
+                ? result.message
+                : SEND_FAILED,
+          };
         window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
         setTreeReads((count) => count + 1);
-        // 글은 이미 보냈다. 닫기가 실패해도 카드는 다음 읽기에서 남고 사람이 「닫기」 로 닫는다.
-        return { ok: true, action: closed.ok ? closed.data : null };
+        await reloadRef.current();
+        await followRef.current(conversationId);
+        return { ok: true, action: result.data.action };
       } finally {
         busy.current = false;
       }
     },
-    [replyOf],
+    [conversationId],
   );
 
   return useMemo(
@@ -169,7 +125,7 @@ export function useApprovalRetry({
 
 /**
  * 보드 카드의 「다시 시도」 진입이다(work-tree 설계 「실행하지 못한 승인」). 주소의 `retry` 를 메시지와 카드를 처음 읽은 뒤 한 번 읽고 지운 뒤
- * `useApprovalRetry` 의 같은 동작으로 보낸다. 기본 대화가 아니거나 읽기 전용 대화면 보내지 않는다. 다시 시도할 수 없으면 그 글을 돌려준다.
+ * `useApprovalRetry` 의 같은 동작으로 서버 API 를 부른다. 기본 대화가 아니거나 읽기 전용 대화면 보내지 않는다. 다시 시도할 수 없으면 그 글을 돌려준다.
  */
 export function useRetryEntry({
   conversationId,
@@ -202,12 +158,7 @@ export function useRetryEntry({
     router.replace(query ? `${pathname}?${query}` : pathname);
     if (entry === null || !room || !writable || conversationId === null) return;
     void (async () => {
-      // 승인 줄을 이 대화에서 찾으면 그 제목과 대상을 글에 쓴다. 다른 대화의 승인이면 작업 트리의 이름만 쓴다.
-      const actions = await readConnectorActions(conversationId);
-      const action = actions.ok
-        ? (actions.data.find((row) => row.actionId === entry) ?? null)
-        : null;
-      const result = await run(entry, action);
+      const result = await run(entry);
       if (!result.ok) setError(result.message);
     })();
   }, [

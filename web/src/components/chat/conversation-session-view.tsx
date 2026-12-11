@@ -69,6 +69,7 @@ export function ConversationSessionView({
   ensureConversation,
   submit,
   answerCard,
+  followServerTurn,
   cancelPendingMessage,
   releasePendingMessages,
   steerPendingNow,
@@ -109,8 +110,8 @@ export function ConversationSessionView({
   const approvalRetry = useApprovalRetry({
     conversationId,
     refreshKey: approvalRefresh,
-    paging,
-    answerCard,
+    reloadPending: pending.reload,
+    followServerTurn,
   });
   const todo = useConversationTodo({
     conversationId,

@@ -1,6 +1,7 @@
 ## ADR-20261130 / morning-briefing: 아침 브리핑은 기본으로 켜고 기본 대화에서 도는 살펴보기 계기 하나로 둔다
 
 - **status**: `accepted`
+- **알림 개정(2026-12-11, 사용자 결정)**: 아래 "22시~07시에 끝난 브리핑은 푸시를 보내지 않는다" 를 바꾼다. 그 시간에 끝난 브리핑의 알림은 07시에 낸다. 알림 본문은 정한 글 대신 모델이 답 끝에 쓴 브리핑의 핵심 한 줄이고, 없으면 정한 글이다. 결정은 [알림 스펙](../features/proactive/attention/spec.md) DECISION25 가 갖는다
 - **멈춘 일 예외(2026-12-05, 사용자 결정)**: 아래 "고를 것이 없거나 연결이 없으면 대화와 푸시를 남기지 않는다" 와 "무엇을 넣을지 모델이 고른다" 에 예외를 둔다. 사람을 기다리다 멈춘 지 7일이 안 된, 아직 짚지 않은 일이 있으면 연결이 없어도 브리핑이 돌고, 그 일의 줄은 답의 결과 블록 맨 앞에 Control Plane 이 두며 모델이 빠뜨리거나 답이 비면 정해 둔 줄로 채운다. 결정은 [어제 멈춘 일 짚기 스펙](../features/proactive/resume-yesterday/spec.md) DECISION5, DECISION8, DECISION11 과 [설계](../features/proactive/resume-yesterday/design.md) 가 갖는다. 구현했다([어제 멈춘 일 짚기](../features/proactive/resume-yesterday/README.md))
 - **개정(2026-12-03, 사용자 결정)**: 브리핑 입력에 그 사용자의 지식 문서 목록, 최근 30일 제안 반응, 직전 조용한 시간에 미뤄 둔 무인 살펴보기 결과를 더한다. 브리핑 자신의 "조용한 시간에 미뤘다 보내지 않는다" 는 그대로다. 결정은 [ADR-20261203 / unattended-check-pacing](../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) 와 [사용자 개인 지식 그래프 설계](../features/proactive/personal-knowledge/design.md) 가 갖는다(아직 구현하지 않았다)
 - **개정(2026-12-03)**: 아침 브리핑은 쓰기를 승인 카드로 받지 않고 결과에 제안만 남긴다([ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md)).

@@ -11,6 +11,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,8 +203,14 @@ class ContentDraftJobLoopbackTest extends ContentDraftJobFixture {
     }
 
 
-    /** 매번 새 운영 빈·HTTP server·DB 연결을 만들고, 기존 합성 H2 데이터만 유지한다. */
+    /**
+     * 매번 새 운영 빈·HTTP server·DB 연결을 만들고, 기존 합성 H2 데이터만 유지한다.
+     *
+     * <p>검사 설정은 컨텍스트마다 DB 이름을 새로 뽑는다. 다시 띄운 CP 가 이 검사 컨텍스트가 만든 줄을 그대로 읽어야 하므로, 이 컨텍스트가 연 DB 주소를 넘겨 같은 DB 를 함께
+     * 쓴다.
+     */
     private final class RestartCp implements AutoCloseable {
+        private final String sharedDatabaseUrl = workLogJdbc.execute((ConnectionCallback<String>)connection -> connection.getMetaData().getURL());
         private ConfigurableApplicationContext context;
         private int httpPort;
 
@@ -232,7 +239,7 @@ class ContentDraftJobLoopbackTest extends ContentDraftJobFixture {
                         () -> Clock.fixed(loopbackInstant(), ZoneOffset.UTC), definition -> definition.setPrimary(true));
                     registry.registerBean("loopbackCatalog", HermesConnectorClient.class,
                         () -> catalog, definition -> definition.setPrimary(true));
-                }).run("--server.port=" + httpPort, "--spring.jpa.hibernate.ddl-auto=validate");
+                }).run("--server.port=" + httpPort, "--spring.datasource.url=" + sharedDatabaseUrl, "--spring.jpa.hibernate.ddl-auto=validate");
             httpPort = ((WebServerApplicationContext)context).getWebServer().getPort();
         }
 

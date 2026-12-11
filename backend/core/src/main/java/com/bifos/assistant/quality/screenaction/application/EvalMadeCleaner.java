@@ -5,15 +5,18 @@ import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.domain.WorkspaceDeleteRejected;
 import com.bifos.assistant.workspace.domain.WorkspaceEntry;
 import com.bifos.assistant.workspace.domain.WorkspaceListing;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -34,6 +37,8 @@ public class EvalMadeCleaner {
     public static final String VAULT_ITEM = "vault-item";
     /** 문항이 가져올 작업 폴더 맨 위의 파일 이름. 문항 앞뒤에 지운다. */
     public static final String WORKSPACE_PATH = "workspace-path";
+    /** 권한 도우미가 거절한 작업 폴더 파일. 원래 기록과 함께 두어 같은 요청을 다시 보내지 않는다. */
+    public static final String REJECTED_WORKSPACE_PATH = "rejected-workspace-path";
     /** 문항 준비가 만든 개인 요령. 값은 요령 번호다. 만든 직후 적는다. 같은 열쇠가 이미 있어 만들지 않았으면 적지 않아, 원래 있던 요령을 지우지 않는다. */
     public static final String TASK_KNOWLEDGE = "task-knowledge";
     /** 문항이 「직접 할게요」 로 쥔 브라우저. 값은 가져온 대화의 공개 번호다. */
@@ -52,12 +57,23 @@ public class EvalMadeCleaner {
      * @return 모두 되돌렸으면 참. 모르는 종류가 있으면 거짓이라, 그 줄은 비우기 끝남을 적지 않고 그 종류를 아는 버전이 다시 비운다
      */
     public boolean clean(CurrentUser user, List<MadeThing> made, boolean conversationsCleaned) {
-        boolean all = true;
+        return clean(user, made, conversationsCleaned, rejected -> {
+        }) == EvalCleanupOutcome.CLEANED;
+    }
+
+
+    /** 삭제 요청이 거절된 파일을 기록하고, 다른 정리에서 일시 실패가 있었는지도 함께 판정한다. */
+    public EvalCleanupOutcome clean(CurrentUser user, List<MadeThing> made, boolean conversationsCleaned, Consumer<MadeThing> recordRejection) {
+        EvalCleanupOutcome outcome = EvalCleanupOutcome.CLEANED;
         for (MadeThing thing : made) {
+            if (REJECTED_WORKSPACE_PATH.equals(thing.kind())) {
+                outcome = outcome.and(EvalCleanupOutcome.REJECTED);
+                continue;
+            }
             try {
-                all &= switch (thing.kind()) {
+                boolean cleaned = switch (thing.kind()) {
                     case VAULT_ITEM -> gone(() -> vault.delete(user.id(), Long.valueOf(thing.id())), ErrorCode.ARTIFACT_NOT_FOUND);
-                    case WORKSPACE_PATH -> cleanWorkspacePath(user, thing.id());
+                    case WORKSPACE_PATH -> made.contains(rejectedPath(thing)) || cleanWorkspacePath(user, thing.id());
                     case TASK_KNOWLEDGE -> gone(() -> knowledge.delete(user, Long.valueOf(thing.id())), ErrorCode.MEMORY_NOT_FOUND);
                     case BROWSER_HOLD -> conversationsCleaned && giveBack(user, thing.id());
                     default -> {
@@ -65,12 +81,22 @@ public class EvalMadeCleaner {
                         yield false;
                     }
                 };
+                outcome = outcome.and(EvalCleanupOutcome.of(cleaned));
+            } catch (WorkspaceDeleteRejected ex) {
+                recordRejection.accept(rejectedPath(thing));
+                outcome = outcome.and(EvalCleanupOutcome.REJECTED);
+                log.warn("권한 도우미가 평가 파일의 삭제 요청을 거절해 다시 보내지 않는다 userId={}", user.id());
             } catch (RuntimeException ex) {
-                all = false;
+                outcome = EvalCleanupOutcome.RETRY;
                 log.warn("평가 문항이 만든 것을 되돌리지 못했다 userId={} kind={}", user.id(), thing.kind(), ex);
             }
         }
-        return all;
+        return outcome;
+    }
+
+
+    private static MadeThing rejectedPath(MadeThing thing) {
+        return new MadeThing(REJECTED_WORKSPACE_PATH, thing.id());
     }
 
 
