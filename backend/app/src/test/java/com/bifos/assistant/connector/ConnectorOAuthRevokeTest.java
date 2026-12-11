@@ -65,6 +65,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @OverrideProperties("assistant.browser.gateway-base-url=http://cp.example.test/internal/browser-gateway")
 class ConnectorOAuthRevokeTest {
     private static final String PLUGIN = "demo-notes";
+    private static final String OTHER_PLUGIN = "demo-issues";
     private static final String SHARED = "demo-mail";
     private static final String OTHER_SHARED = "demo-calendar";
     private static final String SETTINGS = "https://accounts.example.test/settings";
@@ -115,6 +116,7 @@ class ConnectorOAuthRevokeTest {
     void setUp() {
         when(hermes.readCatalog()).thenReturn(List.of(
             manifest(PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), SETTINGS, INSTALL)),
+            manifest(OTHER_PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), SETTINGS, INSTALL)),
             manifest(SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null)),
             manifest(OTHER_SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null))));
         long group = 900_000L + Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 90_000L);
@@ -231,13 +233,89 @@ class ConnectorOAuthRevokeTest {
         ConnectionSnapshot first = service.disconnect(principal(), SHARED);
 
         assertThat(first.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
-        assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null));
+        assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
         verify(oauth, never()).revoke(any(), any(), any(), any(), any());
 
         ConnectionSnapshot last = service.disconnect(principal(), OTHER_SHARED);
 
         assertThat(last.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
         verify(oauth).revoke(eq(calendar.vault()), eq(OTHER_SHARED), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
+    @Test
+    @DisplayName("플러그인마다 두는 앱도 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 client ID 를 쓰면 취소하지 않고 건너뛴 까닭을 답한다")
+    void pluginAppWithTheSameClientIdIsNotRevoked() {
+        apps.save(OTHER_PLUGIN, "example-client", "client-secret-for-test-123", "demo-app", owner.id());
+        sealed(PLUGIN, "github");
+        ConnectorConnection issues = sealed(OTHER_PLUGIN, "github");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot first = service.disconnect(principal(), PLUGIN);
+
+        assertThat(first.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, INSTALL, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+
+        // 남은 연결은 같은 앱을 쓰는 다른 연결이 없으므로 취소한다.
+        ConnectionSnapshot last = service.disconnect(principal(), OTHER_PLUGIN);
+
+        assertThat(last.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, INSTALL));
+        verify(oauth).revoke(eq(issues.vault()), eq(OTHER_PLUGIN), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
+    @Test
+    @DisplayName("다른 단추 연결의 앱 줄이 다른 client ID 이면 지금처럼 취소한다")
+    void pluginAppWithAnotherClientIdIsRevoked() {
+        apps.save(OTHER_PLUGIN, "another-client", "client-secret-for-test-123", "other-app", owner.id());
+        sealed(OTHER_PLUGIN, "github");
+
+        assertRevoked();
+    }
+
+
+    @Test
+    @DisplayName("다른 단추 연결의 앱 줄이 비어 읽지 못하면 같은 앱이 아닌 것으로 보고 취소한다")
+    void pluginAppWithoutAnAppRowIsRevoked() {
+        sealed(OTHER_PLUGIN, "github");
+
+        assertRevoked();
+    }
+
+
+    @Test
+    @DisplayName("같은 client ID 를 쓰는 다른 연결이 쓸 수 없는 상태이면 지금처럼 취소한다")
+    void unusableConnectionDoesNotShareTheApp() {
+        apps.save(OTHER_PLUGIN, "example-client", "client-secret-for-test-123", "demo-app", owner.id());
+        ConnectorConnection other = sealed(OTHER_PLUGIN, "github");
+        ConnectorConnection pending = connections.findById(other.id()).orElseThrow();
+        pending.pending(clock.instant());
+        connections.save(pending);
+
+        assertRevoked();
+    }
+
+
+    @Test
+    @DisplayName("같은 client ID 의 앱 줄이 있어도 다른 연결이 붙여 넣은 연결이면 지금처럼 취소한다")
+    void manualConnectionDoesNotShareTheApp() {
+        apps.save(OTHER_PLUGIN, "example-client", "client-secret-for-test-123", "demo-app", owner.id());
+        connection(OTHER_PLUGIN, ConnectionAuth.MANUAL);
+
+        assertRevoked();
+    }
+
+
+    /** 첫 플러그인의 단추 연결을 해제하면 대시보드 취소를 부르고 건너뛴 까닭 없이 답한다. */
+    private void assertRevoked() {
+        ConnectorConnection connection = sealed(PLUGIN, "github");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, INSTALL));
+        verify(oauth).revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull(), eq(REFRESH_TOKEN));
     }
 
 

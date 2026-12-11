@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
+import com.bifos.assistant.memory.domain.EmbeddingText;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingVector;
 import com.bifos.assistant.memory.infra.MemoryEmbeddingRepository;
 import java.util.ArrayList;
