@@ -1,7 +1,7 @@
 "use client";
 
 import { fetchRunningTurn } from "@/lib/chat-api";
-import type { RunningTurn } from "./conversation-session-types";
+import type { ErrorPayload, RunningTurn } from "./conversation-session-types";
 import { readPayload } from "./conversation-session-helpers";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationHistory } from "./use-conversation-history";
@@ -13,6 +13,7 @@ type Context = Pick<
   | "autoTurn"
   | "currentExecutionId"
   | "selectionVersion"
+  | "setNotFound"
 > &
   Pick<ConversationHistory, "refreshMessages" | "beginObserving">;
 
@@ -27,6 +28,7 @@ export function followServerTurnOf({
   autoTurn,
   currentExecutionId,
   selectionVersion,
+  setNotFound,
   refreshMessages,
   beginObserving,
 }: Context) {
@@ -42,6 +44,16 @@ export function followServerTurnOf({
     try {
       const response = await fetchRunningTurn(id);
       if (response.ok) running = await readPayload<RunningTurn>(response);
+      else if (response.status === 404) {
+        const payload = await readPayload<ErrorPayload>(response).catch(
+          () => null,
+        );
+        // 그사이 대화가 지워졌다. 첫 조회와 같은 「찾지 못함」 화면으로 간다.
+        if (payload?.code === "CONVERSATION_NOT_FOUND") {
+          if (selectionVersion.current === version) setNotFound(true);
+          return;
+        }
+      }
     } catch {
       // 묻지 못하면 돌지 않는 것으로 보고 이력만 읽는다.
     }

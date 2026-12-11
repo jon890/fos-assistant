@@ -156,6 +156,13 @@ test("대화 카드의 다시 시도는 서버의 다시 시도 API 를 그 대�
   // 글은 서버가 넣고 줄도 서버가 닫는다. 화면은 글을 보내지 않고 확인 API 도 부르지 않는다.
   expect(state.sent).toEqual([]);
   expect(state.acknowledged).toBe(0);
+  // 다시 시도 글은 그 승인을 낸 답에 대한 답장이라 저장된 이력에서 그 답을 가리키는 인용 상자가 붙는다.
+  await page.reload();
+  // 인용 상자는 말풍선 위 형제라 그 메시지 줄에서 찾는다.
+  const retried = page.locator("li[data-message-id]").filter({ has: page.getByTestId("user-message").filter({ hasText: text }) });
+  await expect(retried.getByTestId("reply-box")).toHaveCount(1);
+  await retried.getByTestId("reply-box").click();
+  await expect(page.locator(`[data-message-id="${room.messageId}"]`)).toHaveAttribute("data-highlight", "true");
 });
 
 test("정책이 막은 승인 카드는 다시 시도 없이 닫기만 있고 닫으면 흐름에서 빠진다", async ({ page }) => {
