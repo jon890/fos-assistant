@@ -3,6 +3,7 @@
 import { fetchRunningTurn } from "@/lib/chat-api";
 import type { ErrorPayload, RunningTurn } from "./conversation-session-types";
 import { readPayload } from "./conversation-session-helpers";
+import { applyMessagePage, readMessagePage } from "./use-message-pages";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationHistory } from "./use-conversation-history";
 
@@ -14,8 +15,13 @@ type Context = Pick<
   | "currentExecutionId"
   | "selectionVersion"
   | "setNotFound"
+  | "setTurns"
+  | "turnsRef"
+  | "setPages"
+  | "tailLow"
+  | "setTailStart"
 > &
-  Pick<ConversationHistory, "refreshMessages" | "beginObserving">;
+  Pick<ConversationHistory, "beginObserving">;
 
 /**
  * 서버가 대기 줄에 넣은 글로 연 turn 을 받는 함수를 만든다(eval-screen-actions 설계 「다시 시도」). 그 turn 은 대화 단위 SSE 가 그리는 지금
@@ -29,7 +35,11 @@ export function followServerTurnOf({
   currentExecutionId,
   selectionVersion,
   setNotFound,
-  refreshMessages,
+  setTurns,
+  turnsRef,
+  setPages,
+  tailLow,
+  setTailStart,
   beginObserving,
 }: Context) {
   return async function followServerTurn(id: string) {
@@ -59,8 +69,15 @@ export function followServerTurnOf({
     }
     if (selectionVersion.current !== version || drawing()) return;
     // 이력을 먼저 읽어 다시 시도 글을 그린 뒤 도는 답을 본다. 보는 동안 온 그 turn 의 SSE 사건은 보는 중 걸러 낸다.
-    await refreshMessages(id, version).catch(() => {});
-    if (running?.running && selectionVersion.current === version && !drawing())
-      beginObserving(id, version, running);
+    // 읽는 사이에 SSE 로 답이 시작됐거나 사람이 새 글을 보냈으면 이력을 덮지 않는다. 덮으면 그 임시 답과 임시 질문이 지워진다.
+    const page = await readMessagePage(id, null).catch(() => null);
+    if (page === null || selectionVersion.current !== version || drawing())
+      return;
+    applyMessagePage(
+      { setTurns, turnsRef, setPages, tailLow, setTailStart },
+      page,
+      null,
+    );
+    if (running?.running) beginObserving(id, version, running);
   };
 }
