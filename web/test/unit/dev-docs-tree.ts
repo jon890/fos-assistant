@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 /** 단위 테스트가 쓰는 가짜 문서 트리다. 실제 저장소 문서는 자주 바뀌어 쓰지 않는다. */
-export const KOREAN_ADR = "backend/docs/adr/ADR-003-기억은-주입으로-강제한다.md";
+export const KOREAN_ADR =
+  "backend/docs/adr/ADR-003-기억은-주입으로-강제한다.md";
 
 const FILES: Record<string, string> = {
   "docs/prd.md": [
@@ -44,7 +45,8 @@ const FILES: Record<string, string> = {
   "docs/features/chat/sample/spec.md": "# 견본 스펙 제목\n",
   "docs/features/chat/sample/design.md": "# 견본 설계\n",
   "docs/features/chat/sample/tasks/plan-a/phase-01.md": "# 지울 계획\n",
-  "docs/features/chat/other/README.md": "```md\n# 펜스 안\n```\n\n# 다른 기능\n",
+  "docs/features/chat/other/README.md":
+    "```md\n# 펜스 안\n```\n\n# 다른 기능\n",
   "docs/adr/INDEX.md": [
     "# ADR 목록",
     "",

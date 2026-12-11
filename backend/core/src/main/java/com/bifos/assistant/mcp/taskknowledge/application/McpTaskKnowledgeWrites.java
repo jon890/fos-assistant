@@ -33,10 +33,14 @@ import tools.jackson.databind.JsonNode;
 public class McpTaskKnowledgeWrites {
     public static final String WRITE = "task_knowledge_write";
     public static final String RESULT = "task_knowledge_result";
-    private static final int SELECTOR_MAX = 512;
+    /** 사이트 이름과 주제 칸의 길이 상한이다. 평가 묶음의 준비 검사도 이 값을 쓴다. */
+    public static final int SELECTOR_MAX = 512;
+    /** 구역 이름 칸의 길이 상한이다. */
+    public static final int SECTION_MAX = 32;
     private static final int MAX_REFS = 50;
     private static final int REF_MAX = 80;
-    private static final Pattern SECTION = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+    /** 구역 이름의 모양이다. 평가 묶음의 준비 검사도 이 값을 쓴다. */
+    public static final Pattern SECTION = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
     private static final Set<String> WRITE_FIELDS = Set.of("site", "topic", "section", "title", "content", "proposal", "item_id", "expected_revision");
 
     private final ServicePlaybooks playbooks;
@@ -60,7 +64,7 @@ public class McpTaskKnowledgeWrites {
                 + "예:\n휴가 신청\n\n## 신청\n- 사내 포털에서 신청한다. "
                 + "이 실행에서 사이트 일을 끝내며 새 길을 확인했다면 proposal 에 화면 위치와 절차만 쓴다. "
                 + "이름, 주소, 계정, 결제 수단, 주문번호, 상품명, 금액, 대화 글은 빼고 쓴다.",
-                Map.of("site", text(SELECTOR_MAX), "topic", text(SELECTOR_MAX), "section", text(32),
+                Map.of("site", text(SELECTOR_MAX), "topic", text(SELECTOR_MAX), "section", text(SECTION_MAX),
                     "title", text(TaskKnowledge.TITLE_MAX), "content", text(TaskKnowledge.CONTENT_MAX),
                     "proposal", text(TaskKnowledge.CONTENT_MAX), "item_id", positiveInteger(), "expected_revision", positiveInteger()),
                 List.of("content"),
@@ -92,7 +96,7 @@ public class McpTaskKnowledgeWrites {
             && args.has("site") != args.has("topic")
             && args.has("site") == args.has("section")
             && (!args.has("proposal") || args.has("site"))
-            && (!args.has("site") || validText(args.path("site"), SELECTOR_MAX) && validText(args.path("section"), 32)
+            && (!args.has("site") || validText(args.path("site"), SELECTOR_MAX) && validText(args.path("section"), SECTION_MAX)
                 && SECTION.matcher(args.path("section").asString()).matches())
             && (!args.has("topic") || validText(args.path("topic"), SELECTOR_MAX));
     }

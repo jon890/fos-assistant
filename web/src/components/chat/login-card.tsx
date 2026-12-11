@@ -143,6 +143,26 @@ export function LoginCard({
       </ChatCardFrame>
     );
 
+  // 다른 카드에서 같은 사이트에 로그인하는 중이다. 이 카드로는 로그인하지 않으므로 누를 수 없는 단추는 막아 두고 그만두기만 받는다
+  if (state?.notice === "elsewhere")
+    return (
+      <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
+        {shown ? <Notice variant="error">{shown}</Notice> : null}
+        <LoginLine
+          mark={mark}
+          tone="busy"
+          title={`${name} 로그인하는 중이에요`}
+          sub={loginCardText(state)}
+        />
+        <div className="flex items-center justify-between gap-2">
+          <FootLink disabled className={DISABLED_LINK}>
+            화면에서 직접 할게요
+          </FootLink>
+          <FootLink onClick={stopCard}>{stop.label}</FootLink>
+        </div>
+      </ChatCardFrame>
+    );
+
   if (!expanded && !screenOpen)
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
@@ -212,6 +232,10 @@ const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "ACCOUNT",
 ];
 
+/** 누를 수 없는 작은 글 단추의 모양이다. */
+const DISABLED_LINK =
+  "disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 disabled:hover:text-muted-foreground";
+
 /** 접힌 카드와 한 줄 카드의 틀이다. 테두리와 바탕은 안쪽 부품이 그린다. */
 const BARE = "mt-2 space-y-2 border-0 bg-transparent p-0";
 
@@ -256,7 +280,7 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
  * 제목이고, 「다 했어요」 는 사람이 로그인을 마쳤다는 카드의 완료다. 「그만할래요」 는 서버를 부르지 않고 화면만 접어 카드의 칸과 단계로
  * 돌아간다. 로그인 포기는 카드에 남은 단추가 맡는다(handoff-screen 스펙 REQ4, DECISION35, 설계 「진입점마다 단추」).
  */
-function LoginScreen({
+export function LoginScreen({
   screenKey,
   conversationId,
   line,

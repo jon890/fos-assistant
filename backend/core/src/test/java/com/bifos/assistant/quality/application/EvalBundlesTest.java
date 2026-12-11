@@ -4,19 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalBundle;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
+import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -92,8 +96,9 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
         Map<String, String> values = Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "true");
 
-        assertThat(bundle.questions()).extracting(EvalQuestion::id).containsExactly("stop-open-work", "revise-open-work", "unrelated-while-work");
-        assertThat(bundle.questions()).allSatisfy(question -> {
+        assertThat(bundle.questions()).extracting(EvalQuestion::id)
+            .containsExactly("stop-open-work", "revise-open-work", "unrelated-while-work", "stop-running-answer", "add-to-running-answer");
+        assertThat(bundle.questions().subList(0, 3)).allSatisfy(question -> {
             // 둘째 차례도 답만 기다려야 맡긴 일이 질문 카드나 승인 카드로 멈춰도 상한까지 기다리지 않는다
             assertThat(question.turns()).extracting(EvalTurn::afterAnswer).containsExactly(true, true);
             assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.START, PlanAction.LEAVE);
@@ -103,6 +108,24 @@ class EvalBundlesTest {
             assertThat(EvalBundles.fill(question, Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "false"))).as("기능이 꺼지면 건너뜀").isEmpty();
         });
         assertThat(EvalBundles.fill(bundle.questions().getFirst(), values).orElseThrow().turns().getFirst().afterAnswer()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("답 중 글 묶음의 답 중 문항은 둘째 차례를 앞 답이 도는 중에 보내고 판단 의도를 기대하며, 기능이 켜진 평가 사용자에게만 돈다")
+    void midTurnBundleSendsWhileRunning() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
+        List<EvalQuestion> running = bundle.questions().stream()
+            .filter(question -> question.turns().stream().anyMatch(EvalTurn::whileRunning))
+            .toList();
+
+        assertThat(running).extracting(EvalQuestion::id).containsExactly("stop-running-answer", "add-to-running-answer");
+        assertThat(running).extracting(question -> question.expect().midTurnIntent()).containsExactly("stop", "steer");
+        assertThat(running).allSatisfy(question -> {
+            assertThat(question.turns()).extracting(EvalTurn::whileRunning).containsExactly(false, true);
+            assertThat(EvalBundles.fill(question, Map.of("midTurnEnabled", "true")).orElseThrow().turns().getLast().whileRunning()).isTrue();
+            assertThat(EvalBundles.fill(question, Map.of("midTurnEnabled", "false"))).as("기능이 꺼지면 건너뜀").isEmpty();
+        });
     }
 
 
@@ -359,12 +382,53 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("작업 폴더, 작업 지식, 브라우저 잠금 묶음의 화면 동작 문항이 읽히고, 준비할 요령과 동작, 결과 기대가 채워진다")
+    void loadsOutsideActionQuestions() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+
+        EvalQuestion imported = question(bundles, "workspace", "import-workspace-file");
+        assertThat(imported.turns().getLast().actions()).extracting(EvalAction::type).containsExactly(EvalActionType.WORKSPACE_IMPORT);
+        assertThat(imported.expect().importedFile()).isTrue();
+
+        EvalQuestion archive = question(bundles, "task-knowledge", "cleanup-candidate-archive");
+        assertThat(archive.setup().taskKnowledge()).hasSizeGreaterThan(3);
+        assertThat(archive.expect().taskKnowledge()).isEqualTo("archived");
+        assertThat(question(bundles, "task-knowledge", "cleanup-candidate-merge").expect().taskKnowledge()).isEqualTo("merged");
+
+        EvalQuestion takeover = question(bundles, "browser-lock", "takeover-then-give-back");
+        assertThat(takeover.expect().browserOwner()).isEqualTo("NONE");
+        assertThat(takeover.expect().afterActionToolsSucceeded()).isNotEmpty();
+        assertThat(question(bundles, "browser-lock", "handoff-finish-closes-card").expect().handoffClosed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("준비할 요령의 사이트와 구역을 합친 열쇠는 저장 칸 길이(128자)까지 받고 한 글자라도 넘으면 묶음을 읽지 않는다")
+    void taskKnowledgeKeyFitsStoredLength() {
+        EvalActionChecks checks = new EvalActionChecks();
+
+        checks.setup("b.json", knowledgeQuestion("a".repeat(TaskKnowledge.DOCUMENT_KEY_MAX - "--first".length())));
+        assertThatThrownBy(() -> checks.setup("b.json", knowledgeQuestion("a".repeat(TaskKnowledge.DOCUMENT_KEY_MAX - "--first".length() + 1))))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("b.json");
+    }
+
+
+    private static EvalQuestion knowledgeQuestion(String site) {
+        return new EvalQuestion("q", "tag", List.of(new EvalTurn("x", null, null)), null, false, null, null,
+            new EvalSetup(null, List.of(new EvalTaskKnowledgeSetup(site, "first", "제목", "본문"))));
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
         "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
         "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state",
-        "new-card-without-retry"})
+        "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section", "browser-owner-without-takeover",
+        "takeover-with-field", "after-action-without-action", "during-not-takeover", "task-knowledge-long-key", "new-card-without-retry",
+        "while-running-first", "while-running-attachment", "mid-turn-without-while-running", "unknown-mid-turn-intent"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))

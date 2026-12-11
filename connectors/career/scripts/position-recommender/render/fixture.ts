@@ -36,7 +36,10 @@ const diagnostics: CollectionDiagnostics = {
 const postings = Array.from({ length: 11 }, (_, index): Posting => ({
   ...posting,
   company: `예시 회사 ${index + 1}`,
-  title: index < 4 ? `백엔드 개발자 ${index + 1}` : `AI 플랫폼 백엔드 개발자 ${index + 1}`,
+  title:
+    index < 4
+      ? `백엔드 개발자 ${index + 1}`
+      : `AI 플랫폼 백엔드 개발자 ${index + 1}`,
   url: `https://example.com/jobs/${index + 1}`,
   skills: index < 4 ? ["Java", "Spring"] : ["Java", "RAG"],
 }));
@@ -47,7 +50,10 @@ const tierSources = ["model", "manual", "default"] as const;
 function companyTierProvenance(index: number) {
   const source = tierSources[index % tierSources.length];
   if (source !== "model") {
-    return { companyTierSource: source, companyTierEvidenceUrls: [] as string[] };
+    return {
+      companyTierSource: source,
+      companyTierEvidenceUrls: [] as string[],
+    };
   }
   return {
     companyTierSource: "model" as const,
@@ -71,7 +77,10 @@ function positionItem(candidate: PostingCandidate, index: number) {
     decision: index < 7 ? ("recommend" as const) : ("hold" as const),
     fitScore: 90 - index,
     label: index < 4 ? "우선 검토" : "경험 확장 후보",
-    reason: index < 4 ? "백엔드 운영 경험과 맞는다." : "AI 서비스 운영 경험을 확장할 수 있다.",
+    reason:
+      index < 4
+        ? "백엔드 운영 경험과 맞는다."
+        : "AI 서비스 운영 경험을 확장할 수 있다.",
     details: [
       {
         title: "회사와 역할",
@@ -103,11 +112,13 @@ export const run = RecommendationRun.parse({
       companyName: "현재 직장",
       disposition: "benchmark",
       reason: "공개된 회사 자료로 비교한다.",
-      signals: ["growth-scope", "team-growth", "compensation-upside"].map((axis) => ({
-        axis,
-        level: "unknown",
-        evidenceIds: [],
-      })),
+      signals: ["growth-scope", "team-growth", "compensation-upside"].map(
+        (axis) => ({
+          axis,
+          level: "unknown",
+          evidenceIds: [],
+        }),
+      ),
       evidence: [],
     },
     ...pool.candidates.map((candidate, index) => ({

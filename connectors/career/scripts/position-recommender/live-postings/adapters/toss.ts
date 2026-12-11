@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -15,8 +19,12 @@ const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const TOSS_HOST = "https://toss.im";
 const TOSS_POSTS_API =
   "https://api-public.toss.im/api-public/v3/ipd-thor/api/v1/workspaces/13/posts";
-const TOSS_JOB_GROUPS_API = "https://api-public.toss.im/api/v3/ipd-eggnog/career/job-groups";
-const TOSS_FEED_URLS = ["https://toss.im/career/jobs", "https://toss.im/career"];
+const TOSS_JOB_GROUPS_API =
+  "https://api-public.toss.im/api/v3/ipd-eggnog/career/job-groups";
+const TOSS_FEED_URLS = [
+  "https://toss.im/career/jobs",
+  "https://toss.im/career",
+];
 const TOSS_MAX_POST_PAGES = 5;
 const TOSS_MAX_ARTICLES = 25;
 const TOSS_MAX_JOB_DETAILS = 80;
@@ -36,7 +44,14 @@ const TOSS_APPLY_EVIDENCE_KEYS = [
   "ashbyId",
   "applyButton",
 ];
-const TOSS_TITLE_KEYS = ["title", "jobTitle", "positionName", "position", "name", "subject"];
+const TOSS_TITLE_KEYS = [
+  "title",
+  "jobTitle",
+  "positionName",
+  "position",
+  "name",
+  "subject",
+];
 const TOSS_CONTENT_KEYS = [
   "description",
   "jobDescription",
@@ -79,7 +94,13 @@ const TOSS_DEADLINE_KEYS = [
   "dueTime",
   "due_time",
 ];
-const TOSS_DEPARTMENT_KEYS = ["department", "team", "organization", "group", "jobCategory"];
+const TOSS_DEPARTMENT_KEYS = [
+  "department",
+  "team",
+  "organization",
+  "group",
+  "jobCategory",
+];
 
 type TossMetadata = {
   id?: number;
@@ -112,7 +133,9 @@ interface TossFetchResult {
   text: string;
 }
 
-export function tossDetailRejectReason(status: number): "closed_or_removed" | "http" {
+export function tossDetailRejectReason(
+  status: number,
+): "closed_or_removed" | "http" {
   return status === 404 || status === 410 ? "closed_or_removed" : "http";
 }
 
@@ -155,7 +178,9 @@ function extractJobDetailIds(text: string): string[] {
   return [...ids];
 }
 
-async function collectTossPostApiJobIds(maxPages = TOSS_MAX_POST_PAGES): Promise<{
+async function collectTossPostApiJobIds(
+  maxPages = TOSS_MAX_POST_PAGES,
+): Promise<{
   articleCount: number;
   ids: string[];
 }> {
@@ -199,7 +224,10 @@ function deepFindString(node: unknown, keys: string[]): string {
       for (const v of cur) stack.push(v);
     } else if (cur && typeof cur === "object") {
       for (const [k, v] of Object.entries(cur as Record<string, unknown>)) {
-        if (wanted.has(k.toLowerCase()) && (typeof v === "string" || typeof v === "number")) {
+        if (
+          wanted.has(k.toLowerCase()) &&
+          (typeof v === "string" || typeof v === "number")
+        ) {
           const s = cleanDetail(v, 2000);
           if (s) return s;
         }
@@ -211,7 +239,11 @@ function deepFindString(node: unknown, keys: string[]): string {
 }
 
 /** Collect up to `limit` string/number values under any of `keys` (for JD assembly). */
-function deepCollectStrings(node: unknown, keys: string[], limit = 6): string[] {
+function deepCollectStrings(
+  node: unknown,
+  keys: string[],
+  limit = 6,
+): string[] {
   const wanted = new Set(keys.map((k) => k.toLowerCase()));
   const out: string[] = [];
   const stack: unknown[] = [node];
@@ -221,7 +253,10 @@ function deepCollectStrings(node: unknown, keys: string[], limit = 6): string[] 
       for (const v of cur) stack.push(v);
     } else if (cur && typeof cur === "object") {
       for (const [k, v] of Object.entries(cur as Record<string, unknown>)) {
-        if (wanted.has(k.toLowerCase()) && (typeof v === "string" || typeof v === "number")) {
+        if (
+          wanted.has(k.toLowerCase()) &&
+          (typeof v === "string" || typeof v === "number")
+        ) {
           const s = cleanDetail(v, 600);
           if (s) out.push(s);
         }
@@ -243,7 +278,12 @@ function deepHasKey(node: unknown, keys: string[]): boolean {
     } else if (cur && typeof cur === "object") {
       for (const [k, v] of Object.entries(cur as Record<string, unknown>)) {
         if (wanted.has(k.toLowerCase())) {
-          if (v !== null && v !== "" && v !== false && !(Array.isArray(v) && v.length === 0))
+          if (
+            v !== null &&
+            v !== "" &&
+            v !== false &&
+            !(Array.isArray(v) && v.length === 0)
+          )
             return true;
         }
         stack.push(v);
@@ -275,7 +315,8 @@ function parseNestedJsonStrings(node: unknown, limit = 30): unknown[] {
     } else if (Array.isArray(cur)) {
       for (const v of cur) stack.push(v);
     } else if (cur && typeof cur === "object") {
-      for (const v of Object.values(cur as Record<string, unknown>)) stack.push(v);
+      for (const v of Object.values(cur as Record<string, unknown>))
+        stack.push(v);
     }
   }
   return out;
@@ -293,7 +334,11 @@ function deepFindStringAny(roots: unknown[], keys: string[]): string {
   return "";
 }
 
-function deepCollectStringsAny(roots: unknown[], keys: string[], limit = 6): string[] {
+function deepCollectStringsAny(
+  roots: unknown[],
+  keys: string[],
+  limit = 6,
+): string[] {
   const out: string[] = [];
   for (const root of roots) {
     out.push(...deepCollectStrings(root, keys, limit - out.length));
@@ -339,7 +384,9 @@ function tossMetadata(job: TossJob, needles: string[]): string {
 }
 
 function tossJobDescription(job: TossJob): string {
-  return tossMetadata(job, ["Job Description"]) || cleanDetail(job.content, 4000);
+  return (
+    tossMetadata(job, ["Job Description"]) || cleanDetail(job.content, 4000)
+  );
 }
 
 function tossCategory(job: TossJob): string {
@@ -372,14 +419,19 @@ function tossHiddenForList(job: TossJob): boolean {
   return /true|yes/i.test(tossMetadata(job, ["미노출", "ShouldHiddenForList"]));
 }
 
-function tossRoleSpecificityReject(company: string, title: string): string | null {
+function tossRoleSpecificityReject(
+  company: string,
+  title: string,
+): string | null {
   const normalizedCompany = norm(company).toLowerCase();
   const normalizedTitle = norm(title);
 
-  const isTossRootCompany = normalizedCompany === "토스" || normalizedCompany === "toss";
-  const isGenericServerDeveloper = /^server developer(?:\s*\([^)]+\)|\s*\[[^\]]+\].*)?$/i.test(
-    normalizedTitle,
-  );
+  const isTossRootCompany =
+    normalizedCompany === "토스" || normalizedCompany === "toss";
+  const isGenericServerDeveloper =
+    /^server developer(?:\s*\([^)]+\)|\s*\[[^\]]+\].*)?$/i.test(
+      normalizedTitle,
+    );
   if (isTossRootCompany && isGenericServerDeveloper) {
     return "generic_toss_server_chapter";
   }
@@ -419,8 +471,11 @@ function parseTossJDSections(content: string): {
   return {
     mainTasks: slice(0, Math.min(reqHeadStart, prefHeadStart), 900),
     requirements:
-      reqContentStart >= 0 ? slice(reqContentStart, prefHeadStart, 900) : cleanDetail(content, 900),
-    preferred: prefContentStart >= 0 ? slice(prefContentStart, content.length, 500) : "",
+      reqContentStart >= 0
+        ? slice(reqContentStart, prefHeadStart, 900)
+        : cleanDetail(content, 900),
+    preferred:
+      prefContentStart >= 0 ? slice(prefContentStart, content.length, 500) : "",
   };
 }
 
@@ -441,7 +496,8 @@ export function postingFromTossApiJob(
   const keywords = tossSearchText(job);
   const fullText = `${company} ${title} ${category} ${keywords} ${employment} ${content}`;
 
-  if (isIneligibleEmployment(title, employment)) return { reject: "contract_intern_freelance" };
+  if (isIneligibleEmployment(title, employment))
+    return { reject: "contract_intern_freelance" };
   const specificityReject = tossRoleSpecificityReject(company, title);
   if (specificityReject) return { reject: specificityReject };
   const sections = parseTossJDSections(content);
@@ -452,9 +508,12 @@ export function postingFromTossApiJob(
   ) {
     return { reject: "not_target_title" };
   }
-  if (targetRoleOnly && !isTargetRole(fullText)) return { reject: "not_target_role" };
+  if (targetRoleOnly && !isTargetRole(fullText))
+    return { reject: "not_target_role" };
 
-  const due = job.application_deadline || tossMetadata(job, ["클로징 일자", "ExpiryDate"]);
+  const due =
+    job.application_deadline ||
+    tossMetadata(job, ["클로징 일자", "ExpiryDate"]);
   return {
     posting: {
       source: "toss-careers",
@@ -466,7 +525,8 @@ export function postingFromTossApiJob(
       identityHash: `toss-careers:${id}`,
       linkType: "direct_posting",
       postingStatus: "open",
-      activeEvidence: "개별 공고 open 확인 (Toss official job-groups API + individual job id)",
+      activeEvidence:
+        "개별 공고 open 확인 (Toss official job-groups API + individual job id)",
       openedAt: norm(job.first_published ?? job.updated_at),
       ...closeWindow(due),
       category,
@@ -488,7 +548,9 @@ async function collectTossJobGroups(targetRoleOnly: boolean): Promise<{
   const reject = (reason: string) => {
     rejected[reason] = (rejected[reason] ?? 0) + 1;
   };
-  const data = (await tossJson(TOSS_JOB_GROUPS_API)) as { success?: TossJobGroup[] };
+  const data = (await tossJson(TOSS_JOB_GROUPS_API)) as {
+    success?: TossJobGroup[];
+  };
   const groups = data.success ?? [];
   const postings: Posting[] = [];
   let totalJobs = 0;
@@ -516,7 +578,11 @@ interface TossParse {
   reject?: string;
 }
 
-function parseTossJobDetail(url: string, res: TossFetchResult, targetRoleOnly: boolean): TossParse {
+function parseTossJobDetail(
+  url: string,
+  res: TossFetchResult,
+  targetRoleOnly: boolean,
+): TossParse {
   if (!res.ok) return { reject: tossDetailRejectReason(res.status) };
   const html = res.text;
   const data = extractNextData(html);
@@ -529,7 +595,9 @@ function parseTossJobDetail(url: string, res: TossFetchResult, targetRoleOnly: b
   if (!content) {
     // HTML fallback: strip scripts/styles/tags and keep the visible body text.
     content = cleanDetail(
-      html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " "),
+      html
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " "),
       4000,
     );
   }
@@ -538,13 +606,17 @@ function parseTossJobDetail(url: string, res: TossFetchResult, targetRoleOnly: b
 
   const applyEvidence =
     deepHasKeyAny(roots, TOSS_APPLY_EVIDENCE_KEYS) ||
-    /지원\s*하기|apply\s*now|"applyType"|requisition|application-form|apply-button/i.test(html);
+    /지원\s*하기|apply\s*now|"applyType"|requisition|application-form|apply-button/i.test(
+      html,
+    );
   if (!applyEvidence) return { reject: "no_apply_evidence" };
 
   const employment = deepFindStringAny(roots, TOSS_EMPLOYMENT_KEYS);
-  const company = deepFindStringAny(roots, ["companyName", "company"]) || "Toss";
+  const company =
+    deepFindStringAny(roots, ["companyName", "company"]) || "Toss";
   const fullText = `${title} ${content} ${employment}`;
-  if (isIneligibleEmployment(title, employment)) return { reject: "contract_intern_freelance" };
+  if (isIneligibleEmployment(title, employment))
+    return { reject: "contract_intern_freelance" };
   const specificityReject = tossRoleSpecificityReject(company, title);
   if (specificityReject) return { reject: specificityReject };
 
@@ -555,11 +627,18 @@ function parseTossJobDetail(url: string, res: TossFetchResult, targetRoleOnly: b
     "main_tasks",
     "role",
   ]);
-  const mainTasks = [...new Set([sections.mainTasks, structuredTasks].filter(Boolean))].join(" ");
-  if (targetRoleOnly && !isTargetRoleTitle(title) && !isTargetPostingRole(title, mainTasks)) {
+  const mainTasks = [
+    ...new Set([sections.mainTasks, structuredTasks].filter(Boolean)),
+  ].join(" ");
+  if (
+    targetRoleOnly &&
+    !isTargetRoleTitle(title) &&
+    !isTargetPostingRole(title, mainTasks)
+  ) {
     return { reject: "not_target_title" };
   }
-  if (targetRoleOnly && !isTargetRole(fullText)) return { reject: "not_target_role" };
+  if (targetRoleOnly && !isTargetRole(fullText))
+    return { reject: "not_target_role" };
 
   const department = deepFindStringAny(roots, TOSS_DEPARTMENT_KEYS);
   const dueRaw = deepFindStringAny(roots, TOSS_DEADLINE_KEYS);
@@ -587,10 +666,14 @@ function parseTossJobDetail(url: string, res: TossFetchResult, targetRoleOnly: b
       dueTime: due,
       mainTasks,
       requirements:
-        deepFindStringAny(roots, ["requirements", "qualifications"]) || sections.requirements,
+        deepFindStringAny(roots, ["requirements", "qualifications"]) ||
+        sections.requirements,
       preferred:
-        deepFindStringAny(roots, ["preferred", "preferredPoints", "preferred_points"]) ||
-        sections.preferred,
+        deepFindStringAny(roots, [
+          "preferred",
+          "preferredPoints",
+          "preferred_points",
+        ]) || sections.preferred,
     },
   };
 }
@@ -628,7 +711,8 @@ export const tossAdapter: SourceAdapter = {
     try {
       const api = await collectTossPostApiJobIds();
       for (const id of api.ids) jobIds.add(id);
-      for (let i = 0; i < api.articleCount; i++) articleUrls.add(`api-public-post:${i + 1}`);
+      for (let i = 0; i < api.articleCount; i++)
+        articleUrls.add(`api-public-post:${i + 1}`);
     } catch {
       reject("post_api_http");
     }
@@ -649,7 +733,9 @@ export const tossAdapter: SourceAdapter = {
     }
 
     // 3. Follow a bounded set of career article pages to find more job-detail CTAs.
-    const htmlArticleUrls = [...articleUrls].filter((a) => a.startsWith("http"));
+    const htmlArticleUrls = [...articleUrls].filter((a) =>
+      a.startsWith("http"),
+    );
     for (const a of htmlArticleUrls.slice(0, TOSS_MAX_ARTICLES)) {
       try {
         const res = await tossFetch(a);
@@ -679,7 +765,10 @@ export const tossAdapter: SourceAdapter = {
       Object.entries(rejected)
         .map(([k, v]) => `${k}=${v}`)
         .join(", ") || "-";
-    const skippedCount = Object.values(rejected).reduce((sum, count) => sum + count, 0);
+    const skippedCount = Object.values(rejected).reduce(
+      (sum, count) => sum + count,
+      0,
+    );
     const message =
       `toss-careers diagnostics: job_groups_total=${apiTotalJobs}, job_groups_accepted=${apiAccepted}, ` +
       `article_candidates=${articleUrls.size}, ` +

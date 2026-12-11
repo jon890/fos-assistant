@@ -21,4 +21,6 @@ export const companyTierUpdatesInputSchema = z
   })
   .strict();
 
-export type CompanyTierUpdatesInput = z.infer<typeof companyTierUpdatesInputSchema>;
+export type CompanyTierUpdatesInput = z.infer<
+  typeof companyTierUpdatesInputSchema
+>;

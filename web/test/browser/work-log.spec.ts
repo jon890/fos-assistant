@@ -47,7 +47,9 @@ const agents = [
   { id: 4, name: "메일 비서" },
 ];
 
-test("설정의 작업 기록에서 내역을 이어 보고 에이전트와 종류를 함께 고른다", async ({ page }) => {
+test("설정의 작업 기록에서 내역을 이어 보고 에이전트와 종류를 함께 고른다", async ({
+  page,
+}) => {
   let rawRequests = 0;
   await page.route(/\/api\/work-log(?:\?.*)?$/, async (route) => {
     const query = new URL(route.request().url()).searchParams;
@@ -56,10 +58,17 @@ test("설정의 작업 기록에서 내역을 이어 보고 에이전트와 종�
     const kind = query.get("kind");
 
     if (cursor === deletedId) {
-      await route.fulfill({ json: { items: [background], nextCursor: null, agents: [] } });
+      await route.fulfill({
+        json: { items: [background], nextCursor: null, agents: [] },
+      });
       return;
     }
-    const items = kind === "SEND" ? (agentId === "3" ? [] : [deleted]) : [recorded, deleted];
+    const items =
+      kind === "SEND"
+        ? agentId === "3"
+          ? []
+          : [deleted]
+        : [recorded, deleted];
     await route.fulfill({
       json: { items, agents, nextCursor: kind ? null : deletedId },
     });
@@ -72,31 +81,54 @@ test("설정의 작업 기록에서 내역을 이어 보고 에이전트와 종�
   });
 
   await page.goto("/settings");
-  await page.getByRole("navigation", { name: "설정 메뉴" }).getByRole("link", { name: "작업 기록" }).click();
+  await page
+    .getByRole("navigation", { name: "설정 메뉴" })
+    .getByRole("link", { name: "작업 기록" })
+    .click();
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "작업 기록" })).toBeVisible();
   const rows = main.getByRole("article");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).getByRole("link", { name: "대화 보기" })).toHaveAttribute("href", `/chat/${conversation}`);
-  await expect(rows.nth(0).getByRole("link", { name: "실행 기록 보기" })).toHaveAttribute("href", "/executions/12");
+  await expect(
+    rows.nth(0).getByRole("link", { name: "대화 보기" }),
+  ).toHaveAttribute("href", `/chat/${conversation}`);
+  await expect(
+    rows.nth(0).getByRole("link", { name: "실행 기록 보기" }),
+  ).toHaveAttribute("href", "/executions/12");
   await expect(rows.nth(1).getByText("지운 대화")).toBeVisible();
   await expect(rows.nth(1).getByText("원문 삭제됨")).toBeVisible();
   await expect(rows.nth(1).getByRole("link")).toHaveCount(0);
   expect(rawRequests).toBe(0);
   await rows.nth(0).getByRole("button", { name: "원문 보기" }).click();
-  await expect(rows.nth(0).getByText("<b>원문 예시</b>", { exact: true })).toBeVisible();
+  await expect(
+    rows.nth(0).getByText("<b>원문 예시</b>", { exact: true }),
+  ).toBeVisible();
   await expect(rows.nth(0).getByText("70,000바이트")).toBeVisible();
   await expect(rows.nth(0).getByText("a".repeat(64))).toBeVisible();
   expect(rawRequests).toBe(1);
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
   await rows.nth(0).getByRole("button", { name: "원문 접기" }).click();
-  await expect(rows.nth(0).getByText("<b>원문 예시</b>", { exact: true })).toHaveCount(0);
+  await expect(
+    rows.nth(0).getByText("<b>원문 예시</b>", { exact: true }),
+  ).toHaveCount(0);
 
   await main.getByRole("button", { name: "더 보기" }).click();
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(2).getByRole("link", { name: "실행 기록 보기" })).toHaveAttribute("href", "/executions/15");
-  await expect(rows.nth(2).getByRole("link", { name: "대화 보기" })).toHaveCount(0);
-  await expect(rows.nth(2).getByRole("button", { name: "원문 보기" })).toHaveCount(0);
+  await expect(
+    rows.nth(2).getByRole("link", { name: "실행 기록 보기" }),
+  ).toHaveAttribute("href", "/executions/15");
+  await expect(
+    rows.nth(2).getByRole("link", { name: "대화 보기" }),
+  ).toHaveCount(0);
+  await expect(
+    rows.nth(2).getByRole("button", { name: "원문 보기" }),
+  ).toHaveCount(0);
   await expect(main.getByRole("button", { name: "더 보기" })).toHaveCount(0);
 
   await main.getByLabel("종류").selectOption("SEND");

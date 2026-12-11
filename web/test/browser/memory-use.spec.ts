@@ -1,8 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
 
 type Use = {
@@ -26,7 +23,9 @@ async function createConversation(page: Page, label: string) {
   const conversationId = ((await created.json()) as { conversationId: string })
     .conversationId;
   const { messages } = (await (
-    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+    await page.request.get(
+      `/api/chat/conversations/${conversationId}/messages/page`,
+    )
   ).json()) as { messages: { role: string; executionId: number | null }[] };
   const executionId = messages.find(
     (message) => message.role === "ASSISTANT",
@@ -43,7 +42,10 @@ async function withActivity(page: Page, conversationId: string) {
     `**/api/chat/conversations/${conversationId}/messages/page*`,
     async (route: Route) => {
       const response = await route.fetch();
-      const turns = (await response.json()).messages as Record<string, unknown>[];
+      const turns = (await response.json()).messages as Record<
+        string,
+        unknown
+      >[];
       for (const turn of turns) {
         if (turn.role === "ASSISTANT") {
           turn.activity = { toolCount: 1, subagentCount: 0, durationMs: null };
@@ -214,6 +216,14 @@ test("읽은 기억은 답 아래에 따로 나열하지 않고 작업 과정의
   );
 
   await block.getByTestId("activity-toggle").click();
+  const group = block.getByTestId("activity-group-toggle");
+  await expect(group).toContainText("기억 2개를 떠올렸어요");
+  const collapsedUses = block.getByTestId("activity-memory-use");
+  await expect(collapsedUses).toHaveCount(3);
+  await expect(collapsedUses.nth(0)).toContainText("딸 이름");
+  await expect(collapsedUses.nth(1)).toContainText("우리 집 규칙");
+  await expect(collapsedUses.nth(2)).toContainText("경력 요약");
+  await group.click();
 
   const first = memoryLine(page, 0).getByTestId("activity-memory-use");
   await expect(first).toHaveCount(1);
@@ -259,6 +269,7 @@ test("다른 실행의 줄만 있으면 기억 줄에 제목이 붙지 않는다
   await waitForConversation(page, "참고 기억 검사 다른 실행");
   await expect.poll(() => served).toBeGreaterThan(0);
   await page.getByTestId("activity-toggle").click();
+  await page.getByTestId("activity-group-toggle").click();
   await expect(memoryLine(page, 1)).toBeVisible();
   await expect(page.getByTestId("activity-memory-uses")).toHaveCount(0);
 });
@@ -290,6 +301,7 @@ test("읽은 기억 목록을 읽지 못해도 대화가 보이고 기억 줄에
   await waitForConversation(page, "참고 기억 검사 실패");
   await expect.poll(() => served).toBeGreaterThan(0);
   await page.getByTestId("activity-toggle").click();
+  await page.getByTestId("activity-group-toggle").click();
   await expect(memoryLine(page, 1)).toBeVisible();
   await expect(page.getByTestId("activity-memory-uses")).toHaveCount(0);
 });

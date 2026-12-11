@@ -39,7 +39,7 @@
    웹 목록을 backend 의 Java 파일과 대조하는 `agent-badge.test.ts` 도 같다. 웹 함수를 부르지만 backend 파일을 읽으므로 `web/test/unit` 이 아니라 `test/repo` 에 둔다.
 4. **웹 모듈은 그 안의 `test/` 를 운영 코드처럼 다루지 않는다.**
    `web/tsconfig.json` 은 `test` 를 제외해 Next 빌드와 `pnpm typecheck` 에 들어가지 않고,
-   lint 설정(`oxlint.config.ts`)은 `web/test` 에 화면 전용 규칙을 걸지 않고 저장소 공통 규칙만 걸며, 포맷 설정(`.oxfmtrc.json`)은 `web/test` 를 뺀다.
+   lint 설정(`oxlint.config.ts`)은 `web/test` 에 화면 전용 규칙을 걸지 않고 저장소 공통 규칙만 걸며, 포맷은 `web/test` 도 검사한다(2026-12-11 개정).
    `scripts/pr/pr-size.mjs` 는 경로의 `test/` 와 `.test.` 이름을 테스트로 세므로 운영 크기에 들어가지 않는다.
    이 도구들이 옛 `test/` 를 보지 않던 것과 같은 상태를 지킨다.
 5. **CI 와 로컬 검사는 새 자리를 그대로 부른다.**

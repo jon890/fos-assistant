@@ -96,7 +96,7 @@ public class BrowserQueuedApprovals {
             origin.ifPresent(owner -> line.approvalOrigins.put(key, owner));
             line.touch(key);
             line.gaveUp.remove(key);
-            BrowserTurnAnswer peeked = line.peekApproval(key, human, turns.now());
+            BrowserTurnAnswer peeked = line.peekApproval(key, human || turns.humanNow(userId), turns.now());
             if (peeked.granted()) {
                 line.holder.used = true;
             }

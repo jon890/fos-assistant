@@ -22,14 +22,27 @@ export function createFakeHermesState(
   const resolvedRuns: string[] = [];
   const sessions = new Map<string, Session>();
   /** 자식 session 의 모델과 provider 다. provider 는 session 응답이 아니라 대시보드의 provider 경로가 준다. 비우면 provider 없이 `example-fast` 를 준다. */
-  const childUsages = new Map<string, { profile: string; parent: string; reads: number; delayed: boolean;
-    model?: string; provider?: string; observation?: ChildUsageObservation }>();
+  const childUsages = new Map<
+    string,
+    {
+      profile: string;
+      parent: string;
+      reads: number;
+      delayed: boolean;
+      model?: string;
+      provider?: string;
+      observation?: ChildUsageObservation;
+    }
+  >();
   /** 대시보드로 만든 profile 과 그 profile 의 `.env` 다. */
   const profiles = new Map<string, Record<string, string>>();
   /** 판정 틀(`kind: judge`)로 만든 profile 이다. 준비 확인이 참으로 답한다. */
   const judgeProfiles = new Set<string>();
   const apiServerToolsets = new Map(
-    Object.entries(initialApiServerToolsets).map(([profile, toolsets]) => [profile, [...toolsets]]),
+    Object.entries(initialApiServerToolsets).map(([profile, toolsets]) => [
+      profile,
+      [...toolsets],
+    ]),
   );
   /**
    * profile 이름과 그 profile 의 `SOUL.md` 본문이다.
@@ -45,7 +58,11 @@ export function createFakeHermesState(
   const policyHookInstalled = new Set<string>();
   /** 설치해도 정책 hook 이 고쳐지지 않게 둔 profile 이다. */
   const policyHookOff = new Set<string>();
-  const connectorEnvNames = new Set(FAKE_CONNECTORS.flatMap((connector) => connector.fields.map((field) => field.env)));
+  const connectorEnvNames = new Set(
+    FAKE_CONNECTORS.flatMap((connector) =>
+      connector.fields.map((field) => field.env),
+    ),
+  );
   /** profile 이름과 그 profile 에 바인딩 설치한 플러그인 id 와 그 설치가 받은 값의 자리다. */
   const boundConnectors = new Map<string, Map<string, FakeBinding>>();
   /** 대시보드로 만들지 않은 profile 의 `.env` 다. 바인딩 설치가 칸 값을 여기 쓴다. */
@@ -59,7 +76,11 @@ export function createFakeHermesState(
   let readinessOutage: "busy" | "unavailable" | "timeout" | undefined;
   const submitCount = 0;
   const modelOptionsCalls = 0;
-  const lastSubmittedRuntime: { provider?: string; model?: string; reasoningEffort?: string } = {};
+  const lastSubmittedRuntime: {
+    provider?: string;
+    model?: string;
+    reasoningEffort?: string;
+  } = {};
   const holdNextRun = false;
   /** 이 글로 시작하는 실행은 시나리오가 풀 때까지 도는 상태로 둔다. */
   let batchRunPrefix: string | undefined;
@@ -99,7 +120,11 @@ export function createFakeHermesState(
   let memoryReadMcp: { endpoint: string; token: string } | undefined;
   const memoryRememberCalls = new Map<string, Record<string, unknown>>();
   const outsideToolInputs = new Set<string>();
-  const subagentRegistrations: { childSessionId: string; rootSessionId: string; status: number }[] = [];
+  const subagentRegistrations: {
+    childSessionId: string;
+    rootSessionId: string;
+    status: number;
+  }[] = [];
   let connectorPolicyEndpoint: string | undefined;
   const connectorToolCalls: ConnectorToolCall[] = [];
   /** `callConnectorTools` 를 부른 횟수다. 도구 호출 id 를 부를 때마다 다르게 만든다. */
@@ -131,10 +156,18 @@ export function createFakeHermesState(
     blockedProviders,
     scripts,
     busy,
-    readinessOutage: readinessOutage as "busy" | "unavailable" | "timeout" | undefined,
+    readinessOutage: readinessOutage as
+      | "busy"
+      | "unavailable"
+      | "timeout"
+      | undefined,
     submitCount,
     modelOptionsCalls,
-    lastSubmittedRuntime: lastSubmittedRuntime as { provider?: string; model?: string; reasoningEffort?: string },
+    lastSubmittedRuntime: lastSubmittedRuntime as {
+      provider?: string;
+      model?: string;
+      reasoningEffort?: string;
+    },
     holdNextRun,
     batchRunPrefix: batchRunPrefix as string | undefined,
     batchRuns,
@@ -151,7 +184,9 @@ export function createFakeHermesState(
     judgeProfiles,
     longActivityGate: longActivityGate as (() => void) | undefined,
     holdNextSoul,
-    heldSoul: heldSoul as { response: ServerResponse; payload: unknown } | undefined,
+    heldSoul: heldSoul as
+      | { response: ServerResponse; payload: unknown }
+      | undefined,
     stoppedRuns: stoppedRuns as string[],
     emptyUntilStopped,
     lastSubmittedInstructions: lastSubmittedInstructions as string | undefined,
@@ -165,11 +200,19 @@ export function createFakeHermesState(
     heldConfigReady: heldConfigReady as Promise<void> | undefined,
     releaseConfig: releaseConfig as (() => void) | undefined,
     droppedToolset: droppedToolset as string | undefined,
-    artifactWriteMcp: artifactWriteMcp as { endpoint: string; token: string } | undefined,
-    memoryReadMcp: memoryReadMcp as { endpoint: string; token: string } | undefined,
+    artifactWriteMcp: artifactWriteMcp as
+      | { endpoint: string; token: string }
+      | undefined,
+    memoryReadMcp: memoryReadMcp as
+      | { endpoint: string; token: string }
+      | undefined,
     memoryRememberCalls,
     outsideToolInputs,
-    subagentRegistrations: subagentRegistrations as { childSessionId: string; rootSessionId: string; status: number }[],
+    subagentRegistrations: subagentRegistrations as {
+      childSessionId: string;
+      rootSessionId: string;
+      status: number;
+    }[],
     connectorPolicyEndpoint: connectorPolicyEndpoint as string | undefined,
     connectorToolCalls: connectorToolCalls as ConnectorToolCall[],
     directConnectorCalls,
@@ -182,7 +225,12 @@ export function createFakeHermesState(
 }
 
 /** 시작 결과로 돌려줄 worker 상태다. `not_found` 는 상태 대신 고정 오류를 준다. */
-export type SnapshotJobOutcome = "running" | "succeeded" | "failed" | "unknown" | "not_found";
+export type SnapshotJobOutcome =
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "unknown"
+  | "not_found";
 
 /** private snapshot 경로가 받은 요청 한 줄이다. 원고 본문과 ticket 은 적지 않는다. */
 export type SnapshotRequest = {
@@ -208,7 +256,14 @@ function createContentSnapshotState() {
     on: false,
     requests: [] as SnapshotRequest[],
     starts: new Map<string, number>(),
-    jobs: new Map<string, { stamp: Record<string, unknown>; status: "running" | "failed"; errorCode: string | null }>(),
+    jobs: new Map<
+      string,
+      {
+        stamp: Record<string, unknown>;
+        status: "running" | "failed";
+        errorCode: string | null;
+      }
+    >(),
     /** jobId 마다 status 조회가 돌려줄 결과다. 없으면 `running` 이다. */
     outcomes: new Map<string, SnapshotJobOutcome>(),
     /** 다음 start 하나를 접수한 뒤 응답을 잃게 한다. `disconnect` 는 연결을 끊고 `error` 는 500 으로 답한다. */
@@ -316,7 +371,12 @@ export type DemoScript = {
 /** 대본 가운데서 멈추는 사건 이름이다. Hermes 에 없는 이름이라 화면으로 흐르지 않는다. */
 export const SCRIPT_PAUSE_EVENT = "__test.pause";
 
-export type ConnectorToolCall = { profile: string; hermesTool: string; argsJson: string; via: "hook" | "execute" };
+export type ConnectorToolCall = {
+  profile: string;
+  hermesTool: string;
+  argsJson: string;
+  via: "hook" | "execute";
+};
 
 /**
  * 다음 살펴보기 실행 하나에 줄 각본이다. `setProactiveScript` 로 넣고, 살펴보기 실행 하나가 받으면 지운다.
@@ -353,14 +413,20 @@ export type FakeHermes = {
   /** 모델 목록 조회를 받은 횟수다. 들고 있는 동안 다시 묻지 않는 것을 이 수로 본다. */
   modelOptionsCalls(): number;
   /** 마지막 실행 요청이 실어 온 provider, 모델, reasoning effort */
-  lastSubmittedRuntime(): { provider?: string; model?: string; reasoningEffort?: string };
+  lastSubmittedRuntime(): {
+    provider?: string;
+    model?: string;
+    reasoningEffort?: string;
+  };
   blockProvider(provider: string): void;
   clearBlockedProviders(): void;
   /** 실행 제출을 429 로 거절하게 한다. 공유 gateway 가 한도에 닿은 상태를 흉내 낸다. */
   busy(): void;
   clearBusy(): void;
   /** 준비 상태의 API 실행 toolset 조회를 429, 503, 또는 읽기 timeout 으로 실패시킨다. */
-  setReadinessOutage(outage: "busy" | "unavailable" | "timeout" | undefined): void;
+  setReadinessOutage(
+    outage: "busy" | "unavailable" | "timeout" | undefined,
+  ): void;
   /** 실행 제출을 받은 횟수다. 429 뒤에 다시 보내지 않는 것을 이 수로 본다. */
   submitCount(): number;
   /** 대시보드로 만들어져 아직 남아 있는 profile 이름들 */
@@ -397,7 +463,12 @@ export type FakeHermes = {
    * `CONNECTOR_TOOL_PROBE` 와 같다. 살펴보기처럼 입력을 정할 수 없는 실행을 붙잡아 둔 동안 시나리오가 그 실행의 모델 역할을
    * 할 때 쓴다. 사람이 만든 profile 의 `.env` 에는 대역이 아는 MCP 토큰이 없으므로 운영자가 넣었을 토큰을 받는다.
    */
-  callConnectorTools(profile: string, sessionId: string, lines: readonly string[], token: string): Promise<string>;
+  callConnectorTools(
+    profile: string,
+    sessionId: string,
+    lines: readonly string[],
+    token: string,
+  ): Promise<string>;
   /** 그 profile 에 바인딩 설치로 붙은 플러그인 id 들이다. 옛 설치는 담지 않는다. */
   boundConnectorsOf(profile: string): string[];
   /** 그 profile 의 그 플러그인을 값 받기 주소로 붙였으면 그 주소다. 원격으로 붙였거나 붙지 않았으면 undefined 다. */
@@ -410,7 +481,11 @@ export type FakeHermes = {
   /** 이 글로 시작하는 실행을 보류한다. 반환한 함수를 부르면 새 보류를 끄고 붙잡은 실행을 끝낸다. */
   holdRuns(inputPrefix: string): () => void;
   /** 보류 중인 실행 수와, 보류한 실행이 나란히 돈 최댓값이다. */
-  runConcurrency(): { held: number; maxTotal: number; maxByProfile: Record<string, number> };
+  runConcurrency(): {
+    held: number;
+    maxTotal: number;
+    maxByProfile: Record<string, number>;
+  };
   waitForHeldRun(): Promise<void>;
   /** steer 로 받은 글이다. 받은 순서대로다 */
   steerInputs(): readonly { runId: string; input: string }[];
@@ -450,11 +525,21 @@ export type FakeHermes = {
   /** 이 입력을 받은 run 의 사건 스트림이 `web_search` 도구 사건을 흘린 뒤 끝나게 한다. 바깥 글을 읽은 대화를 만든다. */
   setOutsideToolRun(input: string): void;
   /** 하위 에이전트 검사 입력으로 등록한 자식 session 과 그 응답 상태다. 등록이 거절돼도 run 은 실패하지 않고 여기에만 남는다. */
-  subagentRegistrations(): readonly { childSessionId: string; rootSessionId: string; status: number }[];
+  subagentRegistrations(): readonly {
+    childSessionId: string;
+    rootSessionId: string;
+    status: number;
+  }[];
   /** 등록한 자식 session 이 부모의 루트로 서명해 `memory_read` 를 부르고 도구 결과의 text 를 돌려준다. */
-  readMemoryAsSubagent(childSessionId: string, memoryId: number): Promise<string>;
+  readMemoryAsSubagent(
+    childSessionId: string,
+    memoryId: number,
+  ): Promise<string>;
   /** 등록하지 않은 자식 session 으로 그 루트에 서명해 `memory_read` 를 부른다. */
-  readMemoryAsUnregisteredSubagent(rootSessionId: string, memoryId: number): Promise<string>;
+  readMemoryAsUnregisteredSubagent(
+    rootSessionId: string,
+    memoryId: number,
+  ): Promise<string>;
   /** 다음 살펴보기 실행 하나의 각본을 넣는다. 앞에 넣고 아직 쓰지 않은 각본은 바뀐다. */
   setProactiveScript(script: ProactiveScript): void;
   /** `waitBeforeEvents` 각본의 사건 스트림이 도구 사건을 보내게 한다. 스트림이 열리기 전에 불러도 풀린다. */

@@ -8,6 +8,21 @@ import test from "node:test";
 
 test("Python 파일은 Hermes runtime·plugin과 그 테스트, 스킬 묶음의 scripts/ 에만 둔다", () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
-  const files = execFileSync("git", ["ls-files", "-z", "--cached", "--", "*.py"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
-  assert.deepEqual(files.filter(file => existsSync(new URL(`../../${file}`, import.meta.url)) && !/^hermes\/(plugins|runtime|tests)\//.test(file) && !/^hermes\/skill-packages\/[a-z0-9-]+\/scripts\//.test(file) && file !== "connectors/career/scripts/agent-usage/agent_usage.py"), []);
+  const files = execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--", "*.py"],
+    { cwd: root, encoding: "utf8" },
+  )
+    .split("\0")
+    .filter(Boolean);
+  assert.deepEqual(
+    files.filter(
+      (file) =>
+        existsSync(new URL(`../../${file}`, import.meta.url)) &&
+        !/^hermes\/(plugins|runtime|tests)\//.test(file) &&
+        !/^hermes\/skill-packages\/[a-z0-9-]+\/scripts\//.test(file) &&
+        file !== "connectors/career/scripts/agent-usage/agent_usage.py",
+    ),
+    [],
+  );
 });

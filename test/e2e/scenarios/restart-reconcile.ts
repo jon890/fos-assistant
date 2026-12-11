@@ -2,9 +2,23 @@
  * Control Plane 만 다시 떴을 때 Hermes 에서 계속 돈 실행의 답과 사용량이 남는지, Hermes 가 그 run 을
  * 잊었으면 실패로 정리되는지를 전체 흐름으로 본다.
  */
-import { call, expect, expectStatus, fail, step, type Context, type Scenario } from "../harness.ts";
+import {
+  call,
+  expect,
+  expectStatus,
+  fail,
+  step,
+  type Context,
+  type Scenario,
+} from "../harness.ts";
 import { FAKE_USAGE } from "../fake-hermes.ts";
-import { awaitMessages, enqueue, holdTurn, messagesOf, pendingOf } from "./chat-queue.ts";
+import {
+  awaitMessages,
+  enqueue,
+  holdTurn,
+  messagesOf,
+  pendingOf,
+} from "./chat-queue.ts";
 
 const TURN_TIMEOUT_MS = 15_000;
 
@@ -19,9 +33,14 @@ type Execution = {
 };
 type RunningTurn = { running: boolean; executionId: number | null };
 
-async function executionOf(context: Context, executionId: number): Promise<Execution | undefined> {
+async function executionOf(
+  context: Context,
+  executionId: number,
+): Promise<Execution | undefined> {
   const executions = expectStatus(
-    await call(context, "/usage/executions?limit=50", { token: context.tokens.dad }),
+    await call(context, "/usage/executions?limit=50", {
+      token: context.tokens.dad,
+    }),
     200,
     "사용량 조회",
   ).json<Execution[]>();
@@ -42,12 +61,19 @@ async function awaitExecution(
     if (last !== undefined && predicate(last)) return last;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  return fail(`${what}: ${TURN_TIMEOUT_MS / 1000}초 안에 기대한 상태가 되지 않았다. 마지막 실행 줄: ${JSON.stringify(last)}`);
+  return fail(
+    `${what}: ${TURN_TIMEOUT_MS / 1000}초 안에 기대한 상태가 되지 않았다. 마지막 실행 줄: ${JSON.stringify(last)}`,
+  );
 }
 
-async function runningOf(context: Context, conversationId: string): Promise<RunningTurn> {
+async function runningOf(
+  context: Context,
+  conversationId: string,
+): Promise<RunningTurn> {
   return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/running`, { token: context.tokens.dad }),
+    await call(context, `/chat/conversations/${conversationId}/running`, {
+      token: context.tokens.dad,
+    }),
     200,
     "도는 turn 조회",
   ).json<RunningTurn>();
@@ -96,9 +122,15 @@ async function hermesKeepsRunning(context: Context): Promise<void> {
     409,
     "도는 turn 이 있는 대화에 보통 보내기",
   ).json<{ code: string }>();
-  expect(busy.code === "CONVERSATION_BUSY", `보통 보내기의 오류가 다르다: ${busy.code}`);
+  expect(
+    busy.code === "CONVERSATION_BUSY",
+    `보통 보내기의 오류가 다르다: ${busy.code}`,
+  );
   const queued = await enqueue(context, conversationId, "재시작 대조 대기 글");
-  expect(queued.items.length === 1, `대기 메시지가 쌓이지 않았다: ${JSON.stringify(queued)}`);
+  expect(
+    queued.items.length === 1,
+    `대기 메시지가 쌓이지 않았다: ${JSON.stringify(queued)}`,
+  );
 
   step("붙잡은 run 을 놓으면 답이 하나 남고 사용량이 기록된다");
   context.hermes.releaseHeldRun();
@@ -109,9 +141,15 @@ async function hermesKeepsRunning(context: Context): Promise<void> {
     TURN_TIMEOUT_MS,
     "다시 붙은 turn 의 답",
   );
-  const finished = await awaitExecution(context, executionId, (each) => each.status === "SUCCEEDED", "다시 붙은 실행");
+  const finished = await awaitExecution(
+    context,
+    executionId,
+    (each) => each.status === "SUCCEEDED",
+    "다시 붙은 실행",
+  );
   expect(
-    finished.inputTokens === FAKE_USAGE.input_tokens && finished.outputTokens === FAKE_USAGE.output_tokens,
+    finished.inputTokens === FAKE_USAGE.input_tokens &&
+      finished.outputTokens === FAKE_USAGE.output_tokens,
     `토큰이 Hermes 가 돌려준 값과 다르다: ${finished.inputTokens} / ${finished.outputTokens}`,
   );
   expect(finished.estimatedCostMicros !== null, "환산 금액이 비어 있다");
@@ -121,8 +159,14 @@ async function hermesKeepsRunning(context: Context): Promise<void> {
     context,
     conversationId,
     (list) => {
-      const index = list.findIndex((message) => message.role === "USER" && message.content === "재시작 대조 대기 글");
-      return index >= 0 && list.slice(index + 1).some((message) => message.role === "ASSISTANT");
+      const index = list.findIndex(
+        (message) =>
+          message.role === "USER" && message.content === "재시작 대조 대기 글",
+      );
+      return (
+        index >= 0 &&
+        list.slice(index + 1).some((message) => message.role === "ASSISTANT")
+      );
     },
     TURN_TIMEOUT_MS,
     "쌓아 둔 글의 turn",
@@ -131,7 +175,10 @@ async function hermesKeepsRunning(context: Context): Promise<void> {
     assistantCount(messages) === 2,
     `답이 둘이어야 하는데 ${assistantCount(messages)} 개다: ${JSON.stringify(messages.map((m) => [m.role, m.content]))}`,
   );
-  expect((await pendingOf(context, conversationId)).items.length === 0, "보낸 뒤에도 대기 줄이 남았다");
+  expect(
+    (await pendingOf(context, conversationId)).items.length === 0,
+    "보낸 뒤에도 대기 줄이 남았다",
+  );
 
   step("한 번 더 다시 띄워도 답과 사용량이 그대로다");
   await context.restartControlPlane();
@@ -169,7 +216,10 @@ async function hermesForgotRun(context: Context): Promise<void> {
     "잊힌 실행",
   );
   const running = await runningOf(context, conversationId);
-  expect(!running.running, `실패한 실행의 대화에 도는 turn 이 남았다: ${JSON.stringify(running)}`);
+  expect(
+    !running.running,
+    `실패한 실행의 대화에 도는 turn 이 남았다: ${JSON.stringify(running)}`,
+  );
   const before = assistantCount(await messagesOf(context, conversationId));
   expectStatus(
     await call(context, "/chat/messages", {
@@ -181,5 +231,8 @@ async function hermesForgotRun(context: Context): Promise<void> {
     "풀린 대화에 다시 보내기",
   );
   const messages = await messagesOf(context, conversationId);
-  expect(assistantCount(messages) === before + 1, `다시 보낸 글의 답이 오지 않았다: ${JSON.stringify(messages.map((m) => [m.role, m.content]))}`);
+  expect(
+    assistantCount(messages) === before + 1,
+    `다시 보낸 글의 답이 오지 않았다: ${JSON.stringify(messages.map((m) => [m.role, m.content]))}`,
+  );
 }

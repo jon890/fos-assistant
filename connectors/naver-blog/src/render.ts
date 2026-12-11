@@ -24,7 +24,9 @@ export const renderShape = {
   photo_notes: z
     .record(z.string(), z.string())
     .optional()
-    .describe("사진 번호를 키로 한 사진 설명. 미리보기에만 보인다. 값은 300자까지"),
+    .describe(
+      "사진 번호를 키로 한 사진 설명. 미리보기에만 보인다. 값은 300자까지",
+    ),
   artifact_path: z
     .string()
     .describe(
@@ -81,7 +83,9 @@ export function escapeHtml(value: string) {
 function validateRenderOptions(input: RenderInput): string[] {
   const problems: string[] = [];
   if (!ARTIFACT_PATH.test(input.artifact_path))
-    problems.push("artifact_path 는 index.html 이나 <폴더>/index.html 이고 폴더는 세 단계까지 받습니다.");
+    problems.push(
+      "artifact_path 는 index.html 이나 <폴더>/index.html 이고 폴더는 세 단계까지 받습니다.",
+    );
   for (const [key, note] of Object.entries(input.photo_notes ?? {})) {
     if (!NOTE_KEY.test(key))
       problems.push(`photo_notes 의 키 ${key} 는 사진 번호(1~999)여야 합니다.`);
@@ -102,13 +106,18 @@ export async function renderDraft(
   if (input.base) return renderOverwrite(input, input.base);
   const problems = [...validateRenderOptions(input), ...validateDraft(input)];
   // 파일 이름이나 디렉터리 모양이 틀렸으면 그 경로의 파일을 열지 않는다.
-  if (problems.length === 0) problems.push(...(await checkPhotoFiles(input, attachmentDir)));
+  if (problems.length === 0)
+    problems.push(...(await checkPhotoFiles(input, attachmentDir)));
   if (problems.length > 0) return { problems, html: null, assets: [] };
 
   const blocks = parseBody(input.body);
   const attachments = attachmentBase(input.artifact_path);
   if (input.kind === "package")
-    return { problems: [], html: packageHtml(input, blocks, attachments), assets: [] };
+    return {
+      problems: [],
+      html: packageHtml(input, blocks, attachments),
+      assets: [],
+    };
   const folder = input.artifact_path.slice(0, -"index.html".length);
   return { problems: [], ...previewHtml(input, blocks, folder, attachments) };
 }
@@ -117,24 +126,36 @@ export async function renderDraft(
  * 덮어쓸 글의 미리보기. 새 글 검사와 사진 파일 확인 대신 덮어쓰기 규칙으로 검사하고,
  * 승인 카드에 올릴 바뀌는 내용과 원래 글의 지문을 함께 돌려준다.
  */
-function renderOverwrite(input: RenderInput, base: OverwriteContent): RenderResult {
+function renderOverwrite(
+  input: RenderInput,
+  base: OverwriteContent,
+): RenderResult {
   let changes: string;
   try {
     changes = draftChanges(base, input);
   } catch (error) {
-    if (error instanceof LineComparisonError) return { problems: [error.message], html: null, assets: [] };
+    if (error instanceof LineComparisonError)
+      return { problems: [error.message], html: null, assets: [] };
     throw error;
   }
-  const problems = [...validateRenderOptions(input), ...validateOverwrite(input, base, changes)];
-  if (input.kind === "package") problems.push("덮어쓰기 미리보기는 kind preview 만 받습니다.");
-  if (input.photo_dir !== undefined) problems.push("덮어쓰기에는 photo_dir 을 주지 않습니다.");
+  const problems = [
+    ...validateRenderOptions(input),
+    ...validateOverwrite(input, base, changes),
+  ];
+  if (input.kind === "package")
+    problems.push("덮어쓰기 미리보기는 kind preview 만 받습니다.");
+  if (input.photo_dir !== undefined)
+    problems.push("덮어쓰기에는 photo_dir 을 주지 않습니다.");
   // 덮어쓰기 도구의 인자 검사와 같은 셈(UTF-16 길이)이다.
-  if (changes.length > CHANGES_MAX) problems.push("바뀌는 내용이 너무 깁니다. 나눠 고쳐 주세요.");
+  if (changes.length > CHANGES_MAX)
+    problems.push("바뀌는 내용이 너무 깁니다. 나눠 고쳐 주세요.");
   // 바뀌는 내용에는 원래 글의 줄도 실린다. 그 줄이 가려져도 승인할 수 없다.
   // 고친 글의 칸에서 이미 알렸으면 같은 까닭을 두 번 적지 않는다.
   else if (
     cardWouldMask(changes) &&
-    ![input.title, input.category, input.body, ...input.tags].some(cardWouldMask)
+    ![input.title, input.category, input.body, ...input.tags].some(
+      cardWouldMask,
+    )
   )
     problems.push(maskedProblem("바뀌는 내용"));
   if (problems.length > 0) return { problems, html: null, assets: [] };
@@ -147,7 +168,12 @@ function renderOverwrite(input: RenderInput, base: OverwriteContent): RenderResu
     attachmentBase(input.artifact_path),
     changes,
   );
-  return { problems: [], ...preview, changes, base_revision: draftRevision(base) };
+  return {
+    problems: [],
+    ...preview,
+    changes,
+    base_revision: draftRevision(base),
+  };
 }
 
 /**
@@ -220,7 +246,11 @@ function previewHtml(
             return `<p class="placeholder">${escapeHtml(block.line.slice(1, -1))}</p>`;
           return `<p>${escapeHtml(block.line)}</p>`;
         case "image":
-          return photoHtml(block, attachments, input.photo_notes?.[String(block.number)]);
+          return photoHtml(
+            block,
+            attachments,
+            input.photo_notes?.[String(block.number)],
+          );
         case "sticker": {
           const ogq = OGQ_STICKER.exec(block.code);
           if (!ogq)
@@ -303,7 +333,13 @@ function packageHtml(input: RenderInput, blocks: Block[], attachments: string) {
   const photos = blocks
     .flatMap((block) =>
       block.type === "image"
-        ? [photoHtml(block, attachments, input.photo_notes?.[String(block.number)])]
+        ? [
+            photoHtml(
+              block,
+              attachments,
+              input.photo_notes?.[String(block.number)],
+            ),
+          ]
         : [],
     )
     .join("\n");

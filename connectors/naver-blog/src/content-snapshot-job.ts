@@ -84,7 +84,10 @@ export const DEFAULT_SNAPSHOT_JOB_DEPS: SnapshotJobDeps = {
 export class SnapshotJobError extends Error {
   constructor(
     readonly code:
-      "invalid_input" | "not_found" | "start_unknown" | "unavailable",
+      | "invalid_input"
+      | "not_found"
+      | "start_unknown"
+      | "unavailable",
   ) {
     super(code);
   }

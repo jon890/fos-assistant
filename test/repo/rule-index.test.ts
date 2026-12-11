@@ -5,7 +5,8 @@ import test from "node:test";
 
 const ROOT = join(import.meta.dirname, "../..");
 const DIRECTORY = "docs/code-rules";
-const ARCHITECTURE = "backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java";
+const ARCHITECTURE =
+  "backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java";
 
 interface RuleRow {
   number: number;
@@ -13,50 +14,142 @@ interface RuleRow {
   checks: string;
 }
 
-function rowsOf(markdown: string): RuleRow[] {
-  return [...markdown.matchAll(/^\| \[rule-([1-9]\d*)\]\(rule-\1\.md\) \| ([^|\n]+) \| ([^|\n]+) \|$/gm)]
-    .map((row) => ({ number: Number(row[1]), sentence: row[2], checks: row[3] }));
+const RULE_HEADER = "| 번호 | 규칙 한 문장 | 검사 |";
+const MOVED_HEADER = "| 번호 | 넘긴 곳 |";
+
+/** 머리 줄로 시작하는 표의 본문 행을 돌려준다. 표가 없으면 undefined 다. */
+function tableOf(markdown: string, header: string): string[] | undefined {
+  const lines = markdown.split("\n");
+  const start = lines.indexOf(header);
+  if (start < 0) return undefined;
+  const end = lines.findIndex((line, i) => i > start && !line.startsWith("|"));
+  return lines.slice(start + 2, end < 0 ? lines.length : end);
+}
+
+function rowsOf(lines: string[]): RuleRow[] {
+  return lines.flatMap((line) => {
+    const row =
+      /^\| \[rule-([1-9]\d*)\]\(rule-\1\.md\) \| ([^|\n]+) \| ([^|\n]+) \|$/.exec(
+        line,
+      );
+    return row
+      ? [{ number: Number(row[1]), sentence: row[2], checks: row[3] }]
+      : [];
+  });
+}
+
+interface MovedRow {
+  number: number;
+  note: string;
+}
+
+function movedRowsOf(lines: string[]): MovedRow[] {
+  return lines.flatMap((line) => {
+    const row = /^\| \[rule-([1-9]\d*)\]\(rule-\1\.md\) \| ([^|\n]+) \|$/.exec(
+      line,
+    );
+    return row ? [{ number: Number(row[1]), note: row[2] }] : [];
+  });
+}
+
+/**
+ * 합치거나 폐지한 번호를 확인한다.
+ * 파일은 제목과 넘긴 곳 한 문장만 갖고, 합친 번호는 지금 쓰는 규칙을 가리켜야 옛 `[rule-N]` 참조가 한 번에 새 번호를 찾는다.
+ */
+function movedProblemsOf(
+  lines: string[],
+  files: Map<string, string>,
+  active: Set<number>,
+): { problems: string[]; numbers: Set<number> } {
+  const problems: string[] = [];
+  const numbers = new Set<number>();
+  const rows = movedRowsOf(lines);
+  if (lines.length !== rows.length)
+    problems.push("넘긴 번호 행 형식이 잘못됐다");
+  for (const row of rows) {
+    const id = `rule-${row.number}`;
+    if (numbers.has(row.number) || active.has(row.number))
+      problems.push(`${id}: 번호 중복`);
+    numbers.add(row.number);
+    const merged = /^\[rule-([1-9]\d*)\]\(rule-\1\.md\)로 합쳤다\.$/.exec(
+      row.note,
+    );
+    if (merged && !active.has(Number(merged[1])))
+      problems.push(`${id}: 합친 곳이 지금 쓰는 규칙이 아니다`);
+    if (!merged && !/^폐지했다\. \S.*\.$/.test(row.note))
+      problems.push(`${id}: 합친 곳이나 폐지 까닭이 필요하다`);
+    const body = files.get(`${id}.md`);
+    if (body === undefined) problems.push(`${id}: 파일이 없다`);
+    else if (body !== `# ${id}\n\n${row.note}\n`)
+      problems.push(`${id}: 넘긴 곳이 목록과 다르다`);
+  }
+  return { problems, numbers };
 }
 
 /** 목록과 파일을 함께 받아 누락과 중복, 본문·검사 연결의 차이를 보고한다. */
-function problemsOf(index: string, files: Map<string, string>, readSource: (file: string) => string | undefined): string[] {
+function problemsOf(
+  index: string,
+  files: Map<string, string>,
+  readSource: (file: string) => string | undefined,
+): string[] {
   const problems: string[] = [];
-  const rows = rowsOf(index);
+  const ruleLines = tableOf(index, RULE_HEADER) ?? [];
+  const rows = rowsOf(ruleLines);
   const numbers = new Set<number>();
   if (rows.length === 0) problems.push("규칙 목록이 비어 있다");
-  const tableRows = index.split("\n").filter((line) => /^\|/.test(line));
   // 표 머리 두 줄 이외에는 모두 규칙 행이어야 잘못 쓴 행이 조용히 빠지지 않는다.
-  if (tableRows.length !== rows.length + 2) problems.push("목록 행 형식이 잘못됐다");
+  if (ruleLines.length !== rows.length)
+    problems.push("목록 행 형식이 잘못됐다");
   for (const row of rows) {
     const id = `rule-${row.number}`;
     if (numbers.has(row.number)) problems.push(`${id}: 번호 중복`);
     numbers.add(row.number);
-    if (!row.sentence.endsWith(".")) problems.push(`${id}: 규칙 한 문장이 필요하다`);
+    if (!row.sentence.endsWith("."))
+      problems.push(`${id}: 규칙 한 문장이 필요하다`);
     const body = files.get(`${id}.md`);
     if (body === undefined) {
       problems.push(`${id}: 파일이 없다`);
       continue;
     }
-    if (!body.startsWith(`# ${id}\n\n${row.sentence}\n`)) problems.push(`${id}: 제목이나 규칙 문장이 다르다`);
-    if (/^검사: (.+)$/m.exec(body)?.[1] !== row.checks) problems.push(`${id}: 검사 연결이 다르다`);
+    if (!body.startsWith(`# ${id}\n\n${row.sentence}\n`))
+      problems.push(`${id}: 제목이나 규칙 문장이 다르다`);
+    if (/^검사: (.+)$/m.exec(body)?.[1] !== row.checks)
+      problems.push(`${id}: 검사 연결이 다르다`);
     for (const section of ["까닭", "예외와 검토 범위", "이 저장소의 사례"]) {
-      if (!new RegExp(`^## ${section}\\n\\n\\S`, "m").test(body)) problems.push(`${id}: ${section}이 비어 있다`);
+      if (!new RegExp(`^## ${section}\\n\\n\\S`, "m").test(body))
+        problems.push(`${id}: ${section}이 비어 있다`);
     }
     for (const [, target] of body.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
       if (/^https?:/.test(target)) continue;
       const source = normalize(join(DIRECTORY, target.split("#")[0]));
-      if (source.startsWith("..") || readSource(source) === undefined) problems.push(`${id}: 본문 링크가 없다: ${target}`);
+      if (source.startsWith("..") || readSource(source) === undefined)
+        problems.push(`${id}: 본문 링크가 없다: ${target}`);
     }
-    const links = [...row.checks.matchAll(/\[([^\]]+)\]\(\.\.\/\.\.\/([^)]+)\)/g)];
-    if (links.length === 0 || row.checks.replace(/\[[^\]]+\]\(\.\.\/\.\.\/[^)]+\)/g, "").replace(/[,\s]/g, "") !== "") {
+    const links = [
+      ...row.checks.matchAll(/\[([^\]]+)\]\(\.\.\/\.\.\/([^)]+)\)/g),
+    ];
+    if (
+      links.length === 0 ||
+      row.checks
+        .replace(/\[[^\]]+\]\(\.\.\/\.\.\/[^)]+\)/g, "")
+        .replace(/[,\s]/g, "") !== ""
+    ) {
       problems.push(`${id}: 검사 이름과 소스 링크가 필요하다`);
     }
     // 도구와 리뷰가 함께 검사하는 규칙은 도구가 보지 못하는 부분을 따로 적는다.
-    if (links.length > 1 && links.some(([, name]) => name === "리뷰") && !/^## 리뷰가 보는 것\n\n\S/m.test(body)) {
+    if (
+      links.length > 1 &&
+      links.some(([, name]) => name === "리뷰") &&
+      !/^## 리뷰가 보는 것\n\n\S/m.test(body)
+    ) {
       problems.push(`${id}: 리뷰가 보는 것이 비어 있다`);
     }
     for (const [, name, source] of links) {
-      if (normalize(source) !== source || source.startsWith("..") || source.startsWith("/")) {
+      if (
+        normalize(source) !== source ||
+        source.startsWith("..") ||
+        source.startsWith("/")
+      ) {
         problems.push(`${id}: 검사 경로가 저장소 밖이다`);
         continue;
       }
@@ -67,21 +160,35 @@ function problemsOf(index: string, files: Map<string, string>, readSource: (file
       }
       // JSON은 주석을 지원하지 않는다. npm script 이름 자체를 연결한다.
       if (source.endsWith(".json")) {
-        if (!code.includes(`"${name}"`)) problems.push(`${id}: script 이름이 없다`);
+        if (!code.includes(`"${name}"`))
+          problems.push(`${id}: script 이름이 없다`);
       } else if (!new RegExp(`\\brule-${row.number}\\b`).test(code)) {
         problems.push(`${id}: 검사 코드가 번호를 참조하지 않는다: ${source}`);
       }
       if (source === ARCHITECTURE) {
-        const declaration = new RegExp(`/\\*\\* rule-${row.number}: [^*]*\\*/\\s+public static final ArchRule ${name}\\b`);
-        if (!declaration.test(code)) problems.push(`${id}: ArchRule 선언과 번호가 다르다`);
+        const declaration = new RegExp(
+          `/\\*\\* rule-${row.number}: [^*]*\\*/\\s+public static final ArchRule ${name}\\b`,
+        );
+        if (!declaration.test(code))
+          problems.push(`${id}: ArchRule 선언과 번호가 다르다`);
       }
-      if (source.endsWith("checkstyle.xml") && !code.includes(`"${name}"`)) problems.push(`${id}: Checkstyle 이름이 없다`);
-      if (source.endsWith("oxlint.config.ts") && !code.includes(`"${name}"`)) problems.push(`${id}: oxlint 규칙 이름이 없다`);
+      if (source.endsWith("checkstyle.xml") && !code.includes(`"${name}"`))
+        problems.push(`${id}: Checkstyle 이름이 없다`);
+      if (source.endsWith("oxlint.config.ts") && !code.includes(`"${name}"`))
+        problems.push(`${id}: oxlint 규칙 이름이 없다`);
     }
   }
+  const moved = movedProblemsOf(
+    tableOf(index, MOVED_HEADER) ?? [],
+    files,
+    numbers,
+  );
+  problems.push(...moved.problems);
   for (const file of files.keys()) {
     const match = /^rule-([1-9]\d*)\.md$/.exec(file);
-    if (!match || !numbers.has(Number(match[1]))) problems.push(`${file}: 목록에 없는 파일`);
+    const number = Number(match?.[1]);
+    if (!match || (!numbers.has(number) && !moved.numbers.has(number)))
+      problems.push(`${file}: 목록에 없는 파일`);
   }
   return problems;
 }
@@ -96,41 +203,68 @@ function readSource(file: string): string | undefined {
 }
 
 test("규칙 목록과 파일의 번호·문장·검사 및 코드 역참조가 같다", () => {
-  const files = new Map(readdirSync(join(ROOT, DIRECTORY))
-    .filter((file) => file !== "INDEX.md")
-    .map((file) => [file, readFileSync(join(ROOT, DIRECTORY, file), "utf8")]));
+  const files = new Map(
+    readdirSync(join(ROOT, DIRECTORY))
+      .filter((file) => file !== "INDEX.md")
+      .map((file) => [file, readFileSync(join(ROOT, DIRECTORY, file), "utf8")]),
+  );
   const index = readSource(`${DIRECTORY}/INDEX.md`)!;
   assert.deepEqual(problemsOf(index, files, readSource), []);
 });
 
 test("모든 ArchRule은 목록에 한 번씩 연결된다", () => {
   const code = readSource(ARCHITECTURE)!;
-  const declarations = [...code.matchAll(/public static final ArchRule (\w+)/g)].map((match) => match[1]).sort();
-  const links = [...readSource(`${DIRECTORY}/INDEX.md`)!.matchAll(/\[([A-Z][A-Z_0-9]+)\]\(([^)]+)\)/g)]
-    .filter((match) => match[2] === `../../${ARCHITECTURE}`).map((match) => match[1]).sort();
+  const declarations = [...code.matchAll(/public static final ArchRule (\w+)/g)]
+    .map((match) => match[1])
+    .sort();
+  const links = [
+    ...readSource(`${DIRECTORY}/INDEX.md`)!.matchAll(
+      /\[([A-Z][A-Z_0-9]+)\]\(([^)]+)\)/g,
+    ),
+  ]
+    .filter((match) => match[2] === `../../${ARCHITECTURE}`)
+    .map((match) => match[1])
+    .sort();
   assert.ok(declarations.length > 0);
   assert.deepEqual(links, declarations);
 });
 
 const HEADER = "| 번호 | 규칙 한 문장 | 검사 |\n| --- | --- | --- |\n";
-const ROW = "| [rule-1](rule-1.md) | 기존 동작을 지킨다. | [리뷰](../../review.txt) |\n";
-const BODY = "# rule-1\n\n기존 동작을 지킨다.\n\n검사: [리뷰](../../review.txt)\n\n## 까닭\n\n회귀를 막는다.\n\n## 예외와 검토 범위\n\n리뷰로 판단한다.\n\n## 이 저장소의 사례\n\n기존 구현을 확인한다.\n";
+const ROW =
+  "| [rule-1](rule-1.md) | 기존 동작을 지킨다. | [리뷰](../../review.txt) |\n";
+const BODY =
+  "# rule-1\n\n기존 동작을 지킨다.\n\n검사: [리뷰](../../review.txt)\n\n## 까닭\n\n회귀를 막는다.\n\n## 예외와 검토 범위\n\n리뷰로 판단한다.\n\n## 이 저장소의 사례\n\n기존 구현을 확인한다.\n";
 const SOURCE = () => "rule-1";
 
 test("규칙 목록 검사는 정상 연결을 허용한다", () => {
-  assert.deepEqual(problemsOf(HEADER + ROW, new Map([["rule-1.md", BODY]]), SOURCE), []);
+  assert.deepEqual(
+    problemsOf(HEADER + ROW, new Map([["rule-1.md", BODY]]), SOURCE),
+    [],
+  );
 });
 
 test("중복·누락·잘못된 번호·빈 목록을 거절한다", () => {
   const files = new Map([["rule-1.md", BODY]]);
-  assert.match(problemsOf(HEADER + ROW + ROW, files, SOURCE).join("\n"), /번호 중복/);
-  assert.match(problemsOf(HEADER + ROW, new Map(), SOURCE).join("\n"), /파일이 없다/);
+  assert.match(
+    problemsOf(HEADER + ROW + ROW, files, SOURCE).join("\n"),
+    /번호 중복/,
+  );
+  assert.match(
+    problemsOf(HEADER + ROW, new Map(), SOURCE).join("\n"),
+    /파일이 없다/,
+  );
   assert.match(problemsOf(HEADER, files, SOURCE).join("\n"), /비어 있다/);
-  for (const row of [ROW.replaceAll("rule-1", "rule-0"), ROW.replace("(rule-1.md)", "(rule-2.md)")]) {
+  for (const row of [
+    ROW.replaceAll("rule-1", "rule-0"),
+    ROW.replace("(rule-1.md)", "(rule-2.md)"),
+  ]) {
     assert.match(problemsOf(HEADER + row, files, SOURCE).join("\n"), /행 형식/);
   }
   files.set("rule-2.md", BODY);
-  assert.match(problemsOf(HEADER + ROW, files, SOURCE).join("\n"), /목록에 없는 파일/);
+  assert.match(
+    problemsOf(HEADER + ROW, files, SOURCE).join("\n"),
+    /목록에 없는 파일/,
+  );
 });
 
 test("문장·검사·까닭이 어긋나거나 검사 역참조가 없으면 거절한다", () => {
@@ -139,21 +273,44 @@ test("문장·검사·까닭이 어긋나거나 검사 역참조가 없으면 �
     [BODY.replace("검사: [리뷰]", "검사: [다른 검사]"), /검사 연결/],
     [BODY.replace("회귀를 막는다.", ""), /까닭이 비어/],
   ] as const) {
-    assert.match(problemsOf(HEADER + ROW, new Map([["rule-1.md", body]]), SOURCE).join("\n"), message);
+    assert.match(
+      problemsOf(HEADER + ROW, new Map([["rule-1.md", body]]), SOURCE).join(
+        "\n",
+      ),
+      message,
+    );
   }
   const files = new Map([["rule-1.md", BODY]]);
-  assert.match(problemsOf(HEADER + ROW, files, () => undefined).join("\n"), /검사 소스가 없다/);
-  assert.match(problemsOf(HEADER + ROW, files, () => "rule-10").join("\n"), /번호를 참조하지 않는다/);
+  assert.match(
+    problemsOf(HEADER + ROW, files, () => undefined).join("\n"),
+    /검사 소스가 없다/,
+  );
+  assert.match(
+    problemsOf(HEADER + ROW, files, () => "rule-10").join("\n"),
+    /번호를 참조하지 않는다/,
+  );
 });
 
 test("검사 링크의 이름·경로와 본문의 끊어진 사례 링크를 거절한다", () => {
-  for (const checks of ["리뷰", "[리뷰](../../missing.txt)", "[리뷰](../../../outside.txt)"]) {
+  for (const checks of [
+    "리뷰",
+    "[리뷰](../../missing.txt)",
+    "[리뷰](../../../outside.txt)",
+  ]) {
     const row = ROW.replace("[리뷰](../../review.txt)", checks);
     const body = BODY.replace("[리뷰](../../review.txt)", checks);
-    assert.notDeepEqual(problemsOf(HEADER + row, new Map([["rule-1.md", body]]), () => undefined), []);
+    assert.notDeepEqual(
+      problemsOf(HEADER + row, new Map([["rule-1.md", body]]), () => undefined),
+      [],
+    );
   }
   const body = BODY + "\n[사례](../../missing.java)\n";
-  assert.match(problemsOf(HEADER + ROW, new Map([["rule-1.md", body]]), (file) => file === "review.txt" ? "rule-1" : undefined).join("\n"), /본문 링크가 없다/);
+  assert.match(
+    problemsOf(HEADER + ROW, new Map([["rule-1.md", body]]), (file) =>
+      file === "review.txt" ? "rule-1" : undefined,
+    ).join("\n"),
+    /본문 링크가 없다/,
+  );
 });
 
 test("도구와 리뷰를 함께 연결한 규칙은 리뷰가 보는 것 절이 있어야 한다", () => {
@@ -161,7 +318,100 @@ test("도구와 리뷰를 함께 연결한 규칙은 리뷰가 보는 것 절이
   const row = ROW.replace("[리뷰](../../review.txt)", checks);
   const body = BODY.replace("[리뷰](../../review.txt)", checks);
   const read = () => "rule-1";
-  assert.match(problemsOf(HEADER + row, new Map([["rule-1.md", body]]), read).join("\n"), /리뷰가 보는 것/);
-  const withSection = body + "\n## 리뷰가 보는 것\n\n도구가 보지 못하는 부분이다.\n";
-  assert.deepEqual(problemsOf(HEADER + row, new Map([["rule-1.md", withSection]]), read), []);
+  assert.match(
+    problemsOf(HEADER + row, new Map([["rule-1.md", body]]), read).join("\n"),
+    /리뷰가 보는 것/,
+  );
+  const withSection =
+    body + "\n## 리뷰가 보는 것\n\n도구가 보지 못하는 부분이다.\n";
+  assert.deepEqual(
+    problemsOf(HEADER + row, new Map([["rule-1.md", withSection]]), read),
+    [],
+  );
+});
+
+const MOVED = "\n## 넘긴 번호\n\n| 번호 | 넘긴 곳 |\n| --- | --- |\n";
+
+test("합친 번호는 지금 쓰는 규칙을 가리키는 한 문장 파일로 남긴다", () => {
+  const note = "[rule-1](rule-1.md)로 합쳤다.";
+  const moved = `| [rule-2](rule-2.md) | ${note} |\n`;
+  const files = new Map([
+    ["rule-1.md", BODY],
+    ["rule-2.md", `# rule-2\n\n${note}\n`],
+  ]);
+  assert.deepEqual(problemsOf(HEADER + ROW + MOVED + moved, files, SOURCE), []);
+  // 파일이 옛 본문을 그대로 갖거나 목록과 다른 곳을 가리키면 거절한다.
+  files.set("rule-2.md", BODY.replaceAll("rule-1", "rule-2"));
+  assert.match(
+    problemsOf(HEADER + ROW + MOVED + moved, files, SOURCE).join("\n"),
+    /넘긴 곳이 목록과 다르다/,
+  );
+  // 합친 곳이 넘긴 번호이거나 없는 번호면 옛 참조가 한 번에 새 번호를 찾지 못한다.
+  const chained =
+    moved + "| [rule-3](rule-3.md) | [rule-2](rule-2.md)로 합쳤다. |\n";
+  files.set("rule-2.md", `# rule-2\n\n${note}\n`);
+  files.set("rule-3.md", "# rule-3\n\n[rule-2](rule-2.md)로 합쳤다.\n");
+  assert.match(
+    problemsOf(HEADER + ROW + MOVED + chained, files, SOURCE).join("\n"),
+    /rule-3: 합친 곳이 지금 쓰는 규칙이 아니다/,
+  );
+});
+
+test("폐지한 번호는 까닭을 적고 지금 쓰는 번호와 겹치지 않는다", () => {
+  const note = "폐지했다. rule-1 이 같은 의존을 막는다.";
+  const files = new Map([
+    ["rule-1.md", BODY],
+    ["rule-2.md", `# rule-2\n\n${note}\n`],
+  ]);
+  assert.deepEqual(
+    problemsOf(
+      HEADER + ROW + MOVED + `| [rule-2](rule-2.md) | ${note} |\n`,
+      files,
+      SOURCE,
+    ),
+    [],
+  );
+  files.set("rule-2.md", "# rule-2\n\n폐지했다.\n");
+  assert.match(
+    problemsOf(
+      HEADER + ROW + MOVED + "| [rule-2](rule-2.md) | 폐지했다. |\n",
+      files,
+      SOURCE,
+    ).join("\n"),
+    /폐지 까닭이 필요하다/,
+  );
+  files.set("rule-1.md", BODY);
+  assert.match(
+    problemsOf(
+      HEADER + ROW + MOVED + "| [rule-1](rule-1.md) | 폐지했다. 겹친다. |\n",
+      files,
+      SOURCE,
+    ).join("\n"),
+    /rule-1: 번호 중복/,
+  );
+  assert.match(
+    problemsOf(
+      HEADER + ROW + MOVED + "| rule-2 | 형식이 틀렸다. |\n",
+      files,
+      SOURCE,
+    ).join("\n"),
+    /넘긴 번호 행 형식/,
+  );
+});
+
+test("루트 지침의 리뷰 규칙 표는 넘긴 번호를 가리키지 않는다", () => {
+  const index = readSource(`${DIRECTORY}/INDEX.md`)!;
+  const active = new Set(
+    rowsOf(tableOf(index, RULE_HEADER) ?? []).map((row) => row.number),
+  );
+  const cited = [
+    ...readSource("AGENTS.md")!.matchAll(/\brule-([1-9]\d*)\b/g),
+  ].map((match) => Number(match[1]));
+  assert.ok(cited.length > 0);
+  assert.deepEqual(
+    cited
+      .filter((number) => !active.has(number))
+      .map((number) => `rule-${number}`),
+    [],
+  );
 });

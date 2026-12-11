@@ -4,36 +4,85 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { type ActDriver, type ActRequest, parseAct, runAct, untilExpired } from "../service/acts.ts";
+import {
+  type ActDriver,
+  type ActRequest,
+  parseAct,
+  runAct,
+  untilExpired,
+} from "../service/acts.ts";
 import { elementSelector, selectorEngine } from "../service/page-read.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
 import { allowSite } from "../service/sites.ts";
-import { locate, parseTarget, screenRows, targetRow, unchanged } from "../service/targets.ts";
+import {
+  locate,
+  parseTarget,
+  screenRows,
+  targetRow,
+  unchanged,
+} from "../service/targets.ts";
 import type { BrowserWindows } from "../service/windows.ts";
 
-const fixture = JSON.parse(readFileSync(new URL("./fixtures/service/targets.json", import.meta.url), "utf8"));
+const fixture = JSON.parse(
+  readFileSync(
+    new URL("./fixtures/service/targets.json", import.meta.url),
+    "utf8",
+  ),
+);
 const publicUrl = (url: string) => {
-  try { allowSite(url, { ownedSites: [] }); return true; } catch { return false; }
+  try {
+    allowSite(url, { ownedSites: [] });
+    return true;
+  } catch {
+    return false;
+  }
 };
 const URL_NOW = "https://shop.example.org/form";
 const DOCUMENT = "1765238400000.5";
 
 type Element = Record<string, unknown>;
-const target = (ref: string, kind: string, label: string, extra: object = {}) => ({ ref, kind, label, human: false, state: "", ...extra });
+const target = (
+  ref: string,
+  kind: string,
+  label: string,
+  extra: object = {},
+) => ({ ref, kind, label, human: false, state: "", ...extra });
 
 /** 대역 화면이다. 한 일을 차례로 적고, 단계가 끝날 때마다 after 로 화면을 바꾼다. */
-function fakeScreen(elements: Element[], options: { after?: (calls: string[], page: { elements: Element[]; url: string; document: string }) => void } = {}) {
+function fakeScreen(
+  elements: Element[],
+  options: {
+    after?: (
+      calls: string[],
+      page: { elements: Element[]; url: string; document: string },
+    ) => void;
+  } = {},
+) {
   const page = { elements, url: URL_NOW, document: DOCUMENT };
   const calls: string[] = [];
-  const did = (call: string) => { calls.push(call); options.after?.(calls, page); };
+  const did = (call: string) => {
+    calls.push(call);
+    options.after?.(calls, page);
+  };
   const driver: ActDriver = {
     read: async () => structuredClone(page),
-    click: async command => { did(`click ${command.ref}${command.free ? " free" : ""}${command.allow_human ? " human" : ""}`); return "ok"; },
-    focus: async command => { did(`focus ${command.ref}`); return "ok"; },
-    insert: async text => did(`insert ${text}`),
-    command: async command => { did(`${command.op} ${command.ref} ${command.option ?? command.after}`); return { ok: true }; },
-    goto: async url => did(`goto ${url}`),
+    click: async (command) => {
+      did(
+        `click ${command.ref}${command.free ? " free" : ""}${command.allow_human ? " human" : ""}`,
+      );
+      return "ok";
+    },
+    focus: async (command) => {
+      did(`focus ${command.ref}`);
+      return "ok";
+    },
+    insert: async (text) => did(`insert ${text}`),
+    command: async (command) => {
+      did(`${command.op} ${command.ref} ${command.option ?? command.after}`);
+      return { ok: true };
+    },
+    goto: async (url) => did(`goto ${url}`),
   };
   return { page, calls, driver };
 }
@@ -44,289 +93,792 @@ function request(steps: object[]): ActRequest {
   return parsed;
 }
 
-const run = (driver: ActDriver, act: ActRequest, taken = () => false, remaining = () => 60_000) => runAct(driver, act, { ownedSites: [] }, taken, remaining);
+const run = (
+  driver: ActDriver,
+  act: ActRequest,
+  taken = () => false,
+  remaining = () => 60_000,
+) => runAct(driver, act, { ownedSites: [] }, taken, remaining);
 
 test("Control Plane 과 공유하는 견본에서 읽기 식의 원값이 같은 대상 줄이 된다", () => {
   for (const each of fixture.cases) {
-    assert.deepEqual(screenRows(each.page, publicUrl).map(targetRow), each.rows, each.name);
+    assert.deepEqual(
+      screenRows(each.page, publicUrl).map(targetRow),
+      each.rows,
+      each.name,
+    );
   }
 });
 
 test("누르기, 글자 넣기, 고르기, 링크 목적지로 가기를 차례로 하고 단계마다 직전에 본 주소와 문서, 대상 줄을 돌려준다", async () => {
   const screen = fakeScreen([
-    { ref: "e1", kind: "input", label: "이름" }, { ref: "e2", kind: "select", label: "지역" },
-    { ref: "e3", kind: "button", label: "저장" }, { ref: "e4", kind: "link", label: "주문서", href: "https://shop.example.org/checkout", free_click: true },
+    { ref: "e1", kind: "input", label: "이름" },
+    { ref: "e2", kind: "select", label: "지역" },
+    { ref: "e3", kind: "button", label: "저장" },
+    {
+      ref: "e4",
+      kind: "link",
+      label: "주문서",
+      href: "https://shop.example.org/checkout",
+      free_click: true,
+    },
   ]);
-  const result = await run(screen.driver, request([
-    { action: "type", target: target("e1", "input", "이름"), text: "probe-private-text" },
-    { action: "select", target: target("e2", "select", "지역"), option: "서울" },
-    { action: "click", target: target("e3", "button", "저장") },
-    { action: "goto", target: target("e4", "link", "주문서"), href: "https://shop.example.org/checkout", free: true },
-  ]));
-  assert.deepEqual(screen.calls, ["focus e1", "insert probe-private-text", "select e2 서울", "click e3", "goto https://shop.example.org/checkout"]);
+  const result = await run(
+    screen.driver,
+    request([
+      {
+        action: "type",
+        target: target("e1", "input", "이름"),
+        text: "probe-private-text",
+      },
+      {
+        action: "select",
+        target: target("e2", "select", "지역"),
+        option: "서울",
+      },
+      { action: "click", target: target("e3", "button", "저장") },
+      {
+        action: "goto",
+        target: target("e4", "link", "주문서"),
+        href: "https://shop.example.org/checkout",
+        free: true,
+      },
+    ]),
+  );
+  assert.deepEqual(screen.calls, [
+    "focus e1",
+    "insert probe-private-text",
+    "select e2 서울",
+    "click e3",
+    "goto https://shop.example.org/checkout",
+  ]);
   assert.equal(result.done, 4);
   assert.equal(result.stopped, undefined);
-  assert.deepEqual(result.steps[2], { beforeUrl: URL_NOW, document: DOCUMENT, target: target("e3", "button", "저장") });
-  assert.ok(!JSON.stringify(result).includes("probe-private-text"), "넣은 글이 응답에 들어갔다");
+  assert.deepEqual(result.steps[2], {
+    beforeUrl: URL_NOW,
+    document: DOCUMENT,
+    target: target("e3", "button", "저장"),
+  });
+  assert.ok(
+    !JSON.stringify(result).includes("probe-private-text"),
+    "넣은 글이 응답에 들어갔다",
+  );
 });
 
 test("편집기의 줄바꿈은 조각 사이에 문단 나눔으로 넣고, 그 사이 글이 비면 cleared 로 멈춘다", async () => {
   const editor = [{ ref: "e1", kind: "editor", label: "본문" }];
-  const step = [{ action: "type", target: target("e1", "editor", "본문"), text: "첫 줄\n\n셋째 줄" }];
+  const step = [
+    {
+      action: "type",
+      target: target("e1", "editor", "본문"),
+      text: "첫 줄\n\n셋째 줄",
+    },
+  ];
   const screen = fakeScreen(editor);
   assert.equal((await run(screen.driver, request(step))).done, 1);
-  assert.deepEqual(screen.calls, ["focus e1", "insert 첫 줄", "paragraph e1 첫 줄", "paragraph e1 첫 줄", "insert 셋째 줄"]);
+  assert.deepEqual(screen.calls, [
+    "focus e1",
+    "insert 첫 줄",
+    "paragraph e1 첫 줄",
+    "paragraph e1 첫 줄",
+    "insert 셋째 줄",
+  ]);
 
   const cleared = fakeScreen(editor);
   cleared.driver.command = async () => ({ ok: false, cleared: true });
   const result = await run(cleared.driver, request(step));
-  assert.deepEqual([result.done, result.stopped, result.steps.length], [0, "cleared", 1]);
+  assert.deepEqual(
+    [result.done, result.stopped, result.steps.length],
+    [0, "cleared", 1],
+  );
   assert.deepEqual(cleared.calls, ["focus e1", "insert 첫 줄"]);
 });
 
 test("승인 뒤 대상이 바뀐 화면은 첫 단계 전이면 아무것도 하지 않고 page_changed 로 끝난다", async () => {
-  const steps = [{ action: "click", target: target("e1", "button", "다음") }, { action: "click", target: target("e2", "button", "저장") }];
+  const steps = [
+    { action: "click", target: target("e1", "button", "다음") },
+    { action: "click", target: target("e2", "button", "저장") },
+  ];
   const changed: Element[][] = [
-    [{ ref: "e1", kind: "button", label: "다음" }, { ref: "e2", kind: "button", label: "삭제" }],
+    [
+      { ref: "e1", kind: "button", label: "다음" },
+      { ref: "e2", kind: "button", label: "삭제" },
+    ],
     [{ ref: "e1", kind: "button", label: "다음" }],
-    [{ ref: "e1", kind: "button", label: "광고" }, { ref: "e2", kind: "button", label: "다음" }, { ref: "e3", kind: "button", label: "저장" }],
-    [{ ref: "e1", kind: "button", label: "다음" }, { ref: "e2", kind: "button", label: "저장", human_only: true, reason: "payment" }],
-    [{ ref: "e1", kind: "button", label: "다음" }, { ref: "e2", kind: "button", label: "저장" }, { ref: "e3", kind: "button", label: "저장" }],
+    [
+      { ref: "e1", kind: "button", label: "광고" },
+      { ref: "e2", kind: "button", label: "다음" },
+      { ref: "e3", kind: "button", label: "저장" },
+    ],
+    [
+      { ref: "e1", kind: "button", label: "다음" },
+      {
+        ref: "e2",
+        kind: "button",
+        label: "저장",
+        human_only: true,
+        reason: "payment",
+      },
+    ],
+    [
+      { ref: "e1", kind: "button", label: "다음" },
+      { ref: "e2", kind: "button", label: "저장" },
+      { ref: "e3", kind: "button", label: "저장" },
+    ],
   ];
   for (const elements of changed) {
     const screen = fakeScreen(elements);
-    await assert.rejects(run(screen.driver, request(steps)), { code: "page_changed" });
+    await assert.rejects(run(screen.driver, request(steps)), {
+      code: "page_changed",
+    });
     assert.deepEqual(screen.calls, []);
   }
-  const moved = fakeScreen([{ ref: "e1", kind: "button", label: "다음" }, { ref: "e2", kind: "button", label: "저장" }]);
+  const moved = fakeScreen([
+    { ref: "e1", kind: "button", label: "다음" },
+    { ref: "e2", kind: "button", label: "저장" },
+  ]);
   moved.page.document = "다른 문서";
-  await assert.rejects(run(moved.driver, request(steps)), { code: "page_changed" });
+  await assert.rejects(run(moved.driver, request(steps)), {
+    code: "page_changed",
+  });
   const failed = fakeScreen([]);
   failed.page.url = "chrome-error://chromewebdata/";
-  await assert.rejects(run(failed.driver, request(steps)), { code: "page_unreachable" });
+  await assert.rejects(run(failed.driver, request(steps)), {
+    code: "page_unreachable",
+  });
 });
 
 test("켜짐 상태가 승인 때와 다르거나 이름이 같은 요소의 줄이 달라졌으면 하지 않는다", async () => {
-  const toggle = [{ ref: "e1", kind: "input", label: "동의", toggle: true, checked: true }];
-  await assert.rejects(run(fakeScreen(toggle).driver, request([{ action: "click", target: target("e1", "input", "동의", { state: false }) }])), { code: "page_changed" });
-  assert.equal((await run(fakeScreen(toggle).driver, request([{ action: "click", target: target("e1", "input", "동의", { state: true }) }]))).done, 1);
+  const toggle = [
+    { ref: "e1", kind: "input", label: "동의", toggle: true, checked: true },
+  ];
+  await assert.rejects(
+    run(
+      fakeScreen(toggle).driver,
+      request([
+        {
+          action: "click",
+          target: target("e1", "input", "동의", { state: false }),
+        },
+      ]),
+    ),
+    { code: "page_changed" },
+  );
+  assert.equal(
+    (
+      await run(
+        fakeScreen(toggle).driver,
+        request([
+          {
+            action: "click",
+            target: target("e1", "input", "동의", { state: true }),
+          },
+        ]),
+      )
+    ).done,
+    1,
+  );
 
-  const twins = [{ ref: "e1", kind: "button", label: "담기" }, { ref: "e2", kind: "button", label: "담기" }];
-  const rows = [["e1", "button", "담기", false], ["e2", "button", "담기", false]];
-  assert.equal((await run(fakeScreen(twins).driver, request([{ action: "click", target: target("e2", "button", "담기", { rows }) }]))).done, 1);
-  const shifted = [{ ref: "e1", kind: "button", label: "광고" }, ...twins.map((row, index) => ({ ...row, ref: "e" + (index + 2) }))];
-  await assert.rejects(run(fakeScreen(shifted).driver, request([{ action: "click", target: target("e2", "button", "담기", { rows }) }])), { code: "page_changed" });
-  await assert.rejects(run(fakeScreen(twins).driver, request([{ action: "click", target: target("e2", "button", "담기") }])), { code: "page_changed" });
+  const twins = [
+    { ref: "e1", kind: "button", label: "담기" },
+    { ref: "e2", kind: "button", label: "담기" },
+  ];
+  const rows = [
+    ["e1", "button", "담기", false],
+    ["e2", "button", "담기", false],
+  ];
+  assert.equal(
+    (
+      await run(
+        fakeScreen(twins).driver,
+        request([
+          { action: "click", target: target("e2", "button", "담기", { rows }) },
+        ]),
+      )
+    ).done,
+    1,
+  );
+  const shifted = [
+    { ref: "e1", kind: "button", label: "광고" },
+    ...twins.map((row, index) => ({ ...row, ref: "e" + (index + 2) })),
+  ];
+  await assert.rejects(
+    run(
+      fakeScreen(shifted).driver,
+      request([
+        { action: "click", target: target("e2", "button", "담기", { rows }) },
+      ]),
+    ),
+    { code: "page_changed" },
+  );
+  await assert.rejects(
+    run(
+      fakeScreen(twins).driver,
+      request([{ action: "click", target: target("e2", "button", "담기") }]),
+    ),
+    { code: "page_changed" },
+  );
 });
 
 test("중간에 화면이 바뀌면 남은 단계를 하지 않고, 번호만 밀린 대상은 이름으로 다시 찾는다", async () => {
-  const elements = [{ ref: "e1", kind: "button", label: "펼치기" }, { ref: "e2", kind: "button", label: "저장" }];
-  const steps = [{ action: "click", target: target("e1", "button", "펼치기") }, { action: "click", target: target("e2", "button", "저장") }];
+  const elements = [
+    { ref: "e1", kind: "button", label: "펼치기" },
+    { ref: "e2", kind: "button", label: "저장" },
+  ];
+  const steps = [
+    { action: "click", target: target("e1", "button", "펼치기") },
+    { action: "click", target: target("e2", "button", "저장") },
+  ];
 
-  const shifted = fakeScreen(elements, { after: (calls, page) => {
-    if (calls.length === 1) page.elements = [elements[0], { ref: "e2", kind: "input", label: "새 칸" }, { ...elements[1], ref: "e3" }];
-  } });
+  const shifted = fakeScreen(elements, {
+    after: (calls, page) => {
+      if (calls.length === 1)
+        page.elements = [
+          elements[0],
+          { ref: "e2", kind: "input", label: "새 칸" },
+          { ...elements[1], ref: "e3" },
+        ];
+    },
+  });
   const found = await run(shifted.driver, request(steps));
   assert.deepEqual(shifted.calls, ["click e1", "click e3"]);
   assert.deepEqual([found.done, found.steps[1].target.ref], [2, "e3"]);
 
-  const gone = fakeScreen(elements, { after: (_calls, page) => { page.elements = [elements[0]]; } });
+  const gone = fakeScreen(elements, {
+    after: (_calls, page) => {
+      page.elements = [elements[0]];
+    },
+  });
   const stopped = await run(gone.driver, request(steps));
   assert.deepEqual(gone.calls, ["click e1"]);
-  assert.deepEqual([stopped.done, stopped.stopped, stopped.steps.length], [1, "changed", 1]);
+  assert.deepEqual(
+    [stopped.done, stopped.stopped, stopped.steps.length],
+    [1, "changed", 1],
+  );
 
-  const navigated = fakeScreen(elements, { after: (_calls, page) => { page.document = "다음 문서"; } });
-  assert.deepEqual((await run(navigated.driver, request(steps))).stopped, "changed");
+  const navigated = fakeScreen(elements, {
+    after: (_calls, page) => {
+      page.document = "다음 문서";
+    },
+  });
+  assert.deepEqual(
+    (await run(navigated.driver, request(steps))).stopped,
+    "changed",
+  );
   assert.deepEqual(navigated.calls, ["click e1"]);
 });
 
 test("앞 단계가 문서는 두고 주소만 바꿨으면 남은 단계를 이어서 하고, 바뀐 주소가 맡는 사이트면 멈춘다", async () => {
-  const elements = [{ ref: "e1", kind: "button", label: "글쓰기" }, { ref: "e2", kind: "input", label: "제목" }];
-  const steps = [{ action: "click", target: target("e1", "button", "글쓰기") }, { action: "type", target: target("e2", "input", "제목"), text: "제목 글" }];
+  const elements = [
+    { ref: "e1", kind: "button", label: "글쓰기" },
+    { ref: "e2", kind: "input", label: "제목" },
+  ];
+  const steps = [
+    { action: "click", target: target("e1", "button", "글쓰기") },
+    { action: "type", target: target("e2", "input", "제목"), text: "제목 글" },
+  ];
   // 누르면 pushState 로 주소만 /form 에서 /form/write 로 바뀌는 사이트다
-  const moved = fakeScreen(structuredClone(elements), { after: (calls, page) => { if (calls.length === 1) page.url = URL_NOW + "/write"; } });
+  const moved = fakeScreen(structuredClone(elements), {
+    after: (calls, page) => {
+      if (calls.length === 1) page.url = URL_NOW + "/write";
+    },
+  });
   const result = await run(moved.driver, request(steps));
   assert.equal(result.done, 2);
   assert.equal(result.stopped, undefined);
-  assert.deepEqual(result.steps.map(step => step.beforeUrl), [URL_NOW, URL_NOW + "/write"]);
+  assert.deepEqual(
+    result.steps.map((step) => step.beforeUrl),
+    [URL_NOW, URL_NOW + "/write"],
+  );
 
   // 바뀐 주소가 플러그인이 맡는 사이트면 남은 단계를 하지 않는다
-  const owned = fakeScreen(structuredClone(elements), { after: (calls, page) => { if (calls.length === 1) page.url = "https://owned.example.net/write"; } });
-  const stopped = await runAct(owned.driver, request(steps), { ownedSites: [{ host: "owned.example.net", connectorId: "probe" }] }, () => false, () => 60_000);
-  assert.deepEqual([stopped.done, stopped.stopped, owned.calls], [1, "changed", ["click e1"]]);
+  const owned = fakeScreen(structuredClone(elements), {
+    after: (calls, page) => {
+      if (calls.length === 1) page.url = "https://owned.example.net/write";
+    },
+  });
+  const stopped = await runAct(
+    owned.driver,
+    request(steps),
+    { ownedSites: [{ host: "owned.example.net", connectorId: "probe" }] },
+    () => false,
+    () => 60_000,
+  );
+  assert.deepEqual(
+    [stopped.done, stopped.stopped, owned.calls],
+    [1, "changed", ["click e1"]],
+  );
 });
 
 test("사람 몫 단추와 비밀 칸은 allowHuman 없이 누르지도 채우지도 않고, allowHuman 은 결제 단추의 누르기에만 통한다", async () => {
   const elements = [
-    { ref: "e1", kind: "button", label: "결제하기", human_only: true, reason: "payment" },
-    { ref: "e2", kind: "input", label: "비밀번호", human_only: true, reason: "secret" },
-    { ref: "e3", kind: "button", label: "글 삭제", human_only: true, reason: "delete" },
+    {
+      ref: "e1",
+      kind: "button",
+      label: "결제하기",
+      human_only: true,
+      reason: "payment",
+    },
+    {
+      ref: "e2",
+      kind: "input",
+      label: "비밀번호",
+      human_only: true,
+      reason: "secret",
+    },
+    {
+      ref: "e3",
+      kind: "button",
+      label: "글 삭제",
+      human_only: true,
+      reason: "delete",
+    },
   ];
   const human = { human: true };
   const attempts = [
     { action: "click", target: target("e1", "button", "결제하기", human) },
-    { action: "type", target: target("e2", "input", "비밀번호", human), text: "probe-secret" },
-    { action: "type", target: target("e2", "input", "비밀번호", human), text: "probe-secret", allowHuman: true },
-    { action: "click", target: target("e3", "button", "글 삭제", human), allowHuman: true },
+    {
+      action: "type",
+      target: target("e2", "input", "비밀번호", human),
+      text: "probe-secret",
+    },
+    {
+      action: "type",
+      target: target("e2", "input", "비밀번호", human),
+      text: "probe-secret",
+      allowHuman: true,
+    },
+    {
+      action: "click",
+      target: target("e3", "button", "글 삭제", human),
+      allowHuman: true,
+    },
   ];
   for (const step of attempts) {
     const screen = fakeScreen(elements);
     const result = await run(screen.driver, request([step]));
-    assert.deepEqual([result.done, result.stopped, screen.calls], [0, "changed", []]);
+    assert.deepEqual(
+      [result.done, result.stopped, screen.calls],
+      [0, "changed", []],
+    );
   }
   const allowed = fakeScreen(elements);
-  assert.equal((await run(allowed.driver, request([{ action: "click", target: target("e1", "button", "결제하기", human), allowHuman: true }]))).done, 1);
+  assert.equal(
+    (
+      await run(
+        allowed.driver,
+        request([
+          {
+            action: "click",
+            target: target("e1", "button", "결제하기", human),
+            allowHuman: true,
+          },
+        ]),
+      )
+    ).done,
+    1,
+  );
   assert.deepEqual(allowed.calls, ["click e1 human"]);
 });
 
 test("승인 없는 누르기는 free_click 이 그대로일 때만 하고, 링크는 지금 목적지가 받은 주소와 같을 때만 간다", async () => {
   const elements = [
-    { ref: "e1", kind: "button", label: "더 보기", free_click: true }, { ref: "e2", kind: "button", label: "보내기" },
-    { ref: "e3", kind: "link", label: "소식", href: "https://shop.example.org/news", free_click: true },
+    { ref: "e1", kind: "button", label: "더 보기", free_click: true },
+    { ref: "e2", kind: "button", label: "보내기" },
+    {
+      ref: "e3",
+      kind: "link",
+      label: "소식",
+      href: "https://shop.example.org/news",
+      free_click: true,
+    },
   ];
   const free = fakeScreen(elements);
-  assert.equal((await run(free.driver, request([{ action: "click", target: target("e1", "button", "더 보기"), free: true }]))).done, 1);
+  assert.equal(
+    (
+      await run(
+        free.driver,
+        request([
+          {
+            action: "click",
+            target: target("e1", "button", "더 보기"),
+            free: true,
+          },
+        ]),
+      )
+    ).done,
+    1,
+  );
   assert.deepEqual(free.calls, ["click e1 free"]);
   const write = fakeScreen(elements);
-  assert.equal((await run(write.driver, request([{ action: "click", target: target("e2", "button", "보내기"), free: true }]))).stopped, "changed");
+  assert.equal(
+    (
+      await run(
+        write.driver,
+        request([
+          {
+            action: "click",
+            target: target("e2", "button", "보내기"),
+            free: true,
+          },
+        ]),
+      )
+    ).stopped,
+    "changed",
+  );
   const swapped = fakeScreen(elements);
-  const result = await run(swapped.driver, request([{ action: "goto", target: target("e3", "link", "소식"), href: "https://shop.example.org/other", free: true }]));
-  assert.deepEqual([result.stopped, write.calls, swapped.calls], ["changed", [], []]);
+  const result = await run(
+    swapped.driver,
+    request([
+      {
+        action: "goto",
+        target: target("e3", "link", "소식"),
+        href: "https://shop.example.org/other",
+        free: true,
+      },
+    ]),
+  );
+  assert.deepEqual(
+    [result.stopped, write.calls, swapped.calls],
+    ["changed", [], []],
+  );
   const owned = fakeScreen(elements);
-  const step = request([{ action: "goto", target: target("e3", "link", "소식"), href: "https://shop.example.org/news", free: true }]);
-  assert.equal((await runAct(owned.driver, step, { ownedSites: [{ host: "example.org", connectorId: "probe" }] }, () => false, () => 60_000)
-    .catch(error => error.code)), "owned_site");
+  const step = request([
+    {
+      action: "goto",
+      target: target("e3", "link", "소식"),
+      href: "https://shop.example.org/news",
+      free: true,
+    },
+  ]);
+  assert.equal(
+    await runAct(
+      owned.driver,
+      step,
+      { ownedSites: [{ host: "example.org", connectorId: "probe" }] },
+      () => false,
+      () => 60_000,
+    ).catch((error) => error.code),
+    "owned_site",
+  );
   assert.deepEqual(owned.calls, []);
 });
 
 test("멈춤을 받으면 남은 단계를 하지 않고, 동작이 실패하거나 마감이 모자라면 failed 로 멈춘다", async () => {
-  const elements = [{ ref: "e1", kind: "button", label: "하나" }, { ref: "e2", kind: "button", label: "둘" }];
-  const steps = [{ action: "click", target: target("e1", "button", "하나") }, { action: "click", target: target("e2", "button", "둘") }];
+  const elements = [
+    { ref: "e1", kind: "button", label: "하나" },
+    { ref: "e2", kind: "button", label: "둘" },
+  ];
+  const steps = [
+    { action: "click", target: target("e1", "button", "하나") },
+    { action: "click", target: target("e2", "button", "둘") },
+  ];
   const taken = fakeScreen(elements);
-  const stopped = await run(taken.driver, request(steps), () => taken.calls.length > 0);
-  assert.deepEqual([stopped.done, stopped.stopped, taken.calls], [1, "taken", ["click e1"]]);
+  const stopped = await run(
+    taken.driver,
+    request(steps),
+    () => taken.calls.length > 0,
+  );
+  assert.deepEqual(
+    [stopped.done, stopped.stopped, taken.calls],
+    [1, "taken", ["click e1"]],
+  );
 
   const covered = fakeScreen(elements);
   covered.driver.click = async () => "failed";
   const failed = await run(covered.driver, request(steps));
-  assert.deepEqual([failed.done, failed.stopped, failed.steps.length], [0, "failed", 1]);
+  assert.deepEqual(
+    [failed.done, failed.stopped, failed.steps.length],
+    [0, "failed", 1],
+  );
 
   const thrown = fakeScreen(elements);
-  thrown.driver.click = async () => { throw new Error("probe-private-screen"); };
-  assert.deepEqual((await run(thrown.driver, request(steps))).stopped, "failed");
+  thrown.driver.click = async () => {
+    throw new Error("probe-private-screen");
+  };
+  assert.deepEqual(
+    (await run(thrown.driver, request(steps))).stopped,
+    "failed",
+  );
 
   const late = fakeScreen(elements);
-  const short = await run(late.driver, request(steps), () => false, () => 100);
-  assert.deepEqual([short.done, short.stopped, short.steps.length, late.calls], [0, "failed", 0, []]);
+  const short = await run(
+    late.driver,
+    request(steps),
+    () => false,
+    () => 100,
+  );
+  assert.deepEqual(
+    [short.done, short.stopped, short.steps.length, late.calls],
+    [0, "failed", 0, []],
+  );
 });
 
 test("초점 옮기기가 마감 뒤에 끝나면 글자를 넣지 않고 남은 단계도 하지 않는다", async () => {
-  const screen = fakeScreen([{ ref: "e1", kind: "input", label: "이름" }, { ref: "e2", kind: "button", label: "저장" }]);
+  const screen = fakeScreen([
+    { ref: "e1", kind: "input", label: "이름" },
+    { ref: "e2", kind: "button", label: "저장" },
+  ]);
   let expired = false;
   const late = Promise.withResolvers<void>();
   // 초점 옮기기가 늦게 끝나는 화면이다. 그 사이 마감이 지난다
-  const slow: ActDriver = { ...screen.driver, focus: async command => { await late.promise; return screen.driver.focus(command, 0); } };
-  const running = run(untilExpired(slow, () => expired), request([
-    { action: "type", target: target("e1", "input", "이름"), text: "probe-private-text" }, { action: "click", target: target("e2", "button", "저장") }]));
-  await new Promise(resolve => setImmediate(resolve));
+  const slow: ActDriver = {
+    ...screen.driver,
+    focus: async (command) => {
+      await late.promise;
+      return screen.driver.focus(command, 0);
+    },
+  };
+  const running = run(
+    untilExpired(slow, () => expired),
+    request([
+      {
+        action: "type",
+        target: target("e1", "input", "이름"),
+        text: "probe-private-text",
+      },
+      { action: "click", target: target("e2", "button", "저장") },
+    ]),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
   expired = true;
   late.resolve();
   const result = await running;
-  assert.deepEqual([result.done, result.stopped, screen.calls], [0, "failed", ["focus e1"]]);
+  assert.deepEqual(
+    [result.done, result.stopped, screen.calls],
+    [0, "failed", ["focus e1"]],
+  );
 });
 
 test("조작 요청은 정한 모양만 받는다", () => {
   const good = { action: "click", target: target("e1", "button", "저장") };
-  const body = (steps: unknown) => ({ documentUrl: URL_NOW, document: DOCUMENT, steps });
+  const body = (steps: unknown) => ({
+    documentUrl: URL_NOW,
+    document: DOCUMENT,
+    steps,
+  });
   assert.ok(parseAct(body([good])));
-  for (const steps of [[], "e1", [{ ...good, action: "press" }], [{ ...good, target: { ...good.target, ref: "1" } }], [{ ...good, target: { ...good.target, state: "on" } }],
-    [{ ...good, action: "type" }], [{ ...good, action: "select" }], [{ ...good, action: "goto" }], [{ ...good, free: "yes" }],
-    [{ ...good, target: { ...good.target, rows: [["e1", "button", "저장"]] } }]]) {
+  for (const steps of [
+    [],
+    "e1",
+    [{ ...good, action: "press" }],
+    [{ ...good, target: { ...good.target, ref: "1" } }],
+    [{ ...good, target: { ...good.target, state: "on" } }],
+    [{ ...good, action: "type" }],
+    [{ ...good, action: "select" }],
+    [{ ...good, action: "goto" }],
+    [{ ...good, free: "yes" }],
+    [{ ...good, target: { ...good.target, rows: [["e1", "button", "저장"]] } }],
+  ]) {
     assert.equal(parseAct(body(steps)), null, JSON.stringify(steps));
   }
   assert.equal(parseAct({ document: DOCUMENT, steps: [good] }), null);
   assert.equal(parseTarget({ ...good.target, human: "false" }), null);
-  const rows = screenRows({ elements: [{ ref: "e1", kind: "button", label: "저장" }] }, publicUrl);
+  const rows = screenRows(
+    { elements: [{ ref: "e1", kind: "button", label: "저장" }] },
+    publicUrl,
+  );
   assert.equal(unchanged(rows, good.target)?.ref, "e1");
   assert.equal(locate(rows, { ...good.target, ref: "e9" })?.ref, "e1");
 });
 
 test("선택자는 요소 명령을 선택자 문법의 글자 없이 담고, 엔진 소스는 읽기 식과 같은 함수로 요소를 센다", () => {
-  const selector = elementSelector("fos1", { ref: "e1", kind: "button", label: "a >> b \"c\" 'd' 가", intent: "click" });
+  const selector = elementSelector("fos1", {
+    ref: "e1",
+    kind: "button",
+    label: "a >> b \"c\" 'd' 가",
+    intent: "click",
+  });
   assert.match(selector, /^fos1=[A-Za-z0-9_-]+$/);
-  assert.equal(JSON.parse(Buffer.from(selector.slice(5), "base64url").toString()).label, "a >> b \"c\" 'd' 가");
+  assert.equal(
+    JSON.parse(Buffer.from(selector.slice(5), "base64url").toString()).label,
+    "a >> b \"c\" 'd' 가",
+  );
   const source = selectorEngine();
-  assert.ok(source.includes("document.querySelectorAll(selector)") && source.includes("op: \"locate\""));
+  assert.ok(
+    source.includes("document.querySelectorAll(selector)") &&
+      source.includes('op: "locate"'),
+  );
 });
 
 /** 화면 서비스의 창 대역이다. 지금 화면 하나와 그 화면의 대역 손을 준다. */
-function fakeWindows(elements: Element[], calls: string[], hooks: { onClick?: () => void; hang?: () => boolean } = {}) {
+function fakeWindows(
+  elements: Element[],
+  calls: string[],
+  hooks: { onClick?: () => void; hang?: () => boolean } = {},
+) {
   // hang 이 참이면 답하지 않는 렌더러처럼 읽기가 끝나지 않는다
-  const read = async () => hooks.hang?.() ? new Promise<never>(() => {}) : ({ result: { value: { elements, url: URL_NOW, document: DOCUMENT } } });
+  const read = async () =>
+    hooks.hang?.()
+      ? new Promise<never>(() => {})
+      : { result: { value: { elements, url: URL_NOW, document: DOCUMENT } } };
   const session = {
-    send: async (method: string) => method === "Page.getFrameTree" ? { frameTree: { frame: { id: "frame" } } }
-      : method === "Page.createIsolatedWorld" ? { executionContextId: 1 } : read(),
+    send: async (method: string) =>
+      method === "Page.getFrameTree"
+        ? { frameTree: { frame: { id: "frame" } } }
+        : method === "Page.createIsolatedWorld"
+          ? { executionContextId: 1 }
+          : read(),
     detach: async () => {},
   };
-  const page = { locator: () => ({ click: async () => { calls.push("click"); hooks.onClick?.(); }, count: async () => 1 }) };
+  const page = {
+    locator: () => ({
+      click: async () => {
+        calls.push("click");
+        hooks.onClick?.();
+      },
+      count: async () => 1,
+    }),
+  };
   return {
-    order: { order: ["A"], ancestors: () => [] }, crashed: new Set<string>(), connection: { isCrashed: async () => false, known: () => true },
+    order: { order: ["A"], ancestors: () => [] },
+    crashed: new Set<string>(),
+    connection: { isCrashed: async () => false, known: () => true },
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
-    snapshot: async () => ({ currentTabId: "A", tabs: [{ id: "A", url: URL_NOW }] }),
-    session: async () => ({ page, session, engine: "fos1", drop: async () => { calls.push("drop"); } }),
+    snapshot: async () => ({
+      currentTabId: "A",
+      tabs: [{ id: "A", url: URL_NOW }],
+    }),
+    session: async () => ({
+      page,
+      session,
+      engine: "fos1",
+      drop: async () => {
+        calls.push("drop");
+      },
+    }),
   } as unknown as BrowserWindows;
 }
 
 const actBody = (extra: object = {}) => ({
-  actId: "act-1", tabId: "A", documentUrl: URL_NOW, document: DOCUMENT, ownedSites: [], pluginTabs: [], excludedTabIds: [], busyRootTabIds: { relay: [], login: [] },
-  steps: [{ action: "click", target: target("e1", "button", "하나") }, { action: "click", target: target("e2", "button", "둘") }], ...extra,
+  actId: "act-1",
+  tabId: "A",
+  documentUrl: URL_NOW,
+  document: DOCUMENT,
+  ownedSites: [],
+  pluginTabs: [],
+  excludedTabIds: [],
+  busyRootTabIds: { relay: [], login: [] },
+  steps: [
+    { action: "click", target: target("e1", "button", "하나") },
+    { action: "click", target: target("e2", "button", "둘") },
+  ],
+  ...extra,
 });
-const two = [{ ref: "e1", kind: "button", label: "하나" }, { ref: "e2", kind: "button", label: "둘" }];
+const two = [
+  { ref: "e1", kind: "button", label: "하나" },
+  { ref: "e2", kind: "button", label: "둘" },
+];
 const signal = () => new AbortController().signal;
 
 test("멈춤이 먼저 닿은 번호의 조작은 시작하지 않고, 마감 상한이 지나면 그 번호를 잊는다", async () => {
   const calls: string[] = [];
   let now = 0;
   const service = new ScreenService(fakeWindows(two, calls), () => now);
-  assert.deepEqual(await service.run("screen.stop", { actId: "act-1" }, "tool", signal()), {});
-  assert.deepEqual(await service.run("screen.act", actBody(), "tool", signal()), { tabId: "A", done: 0, stopped: "taken", steps: [] });
+  assert.deepEqual(
+    await service.run("screen.stop", { actId: "act-1" }, "tool", signal()),
+    {},
+  );
+  assert.deepEqual(
+    await service.run("screen.act", actBody(), "tool", signal()),
+    { tabId: "A", done: 0, stopped: "taken", steps: [] },
+  );
   assert.deepEqual(calls, []);
-  const other = await service.run("screen.act", actBody({ actId: "act-2" }), "tool", signal());
-  assert.deepEqual([other.done, other.stopped, calls], [2, undefined, ["click", "click"]]);
+  const other = await service.run(
+    "screen.act",
+    actBody({ actId: "act-2" }),
+    "tool",
+    signal(),
+  );
+  assert.deepEqual(
+    [other.done, other.stopped, calls],
+    [2, undefined, ["click", "click"]],
+  );
   now += 120_001;
-  assert.equal((await service.run("screen.act", actBody(), "tool", signal())).done, 2);
-  await assert.rejects(service.run("screen.stop", { actId: "틀린 번호" }, "tool", signal()), { code: "internal" });
+  assert.equal(
+    (await service.run("screen.act", actBody(), "tool", signal())).done,
+    2,
+  );
+  await assert.rejects(
+    service.run("screen.stop", { actId: "틀린 번호" }, "tool", signal()),
+    { code: "internal" },
+  );
 });
 
 test("도는 조작에 멈춤이 닿으면 하던 단계까지만 하고 taken 으로 답한다. 멈춤은 조작의 줄을 서지 않는다", async () => {
   const calls: string[] = [];
   const made: { service?: ScreenService } = {};
-  const windows = fakeWindows(two, calls, { onClick: () => void made.service!.run("screen.stop", { actId: "act-1" }, "tool", signal()) });
-  const service = made.service = new ScreenService(windows);
+  const windows = fakeWindows(two, calls, {
+    onClick: () =>
+      void made.service!.run(
+        "screen.stop",
+        { actId: "act-1" },
+        "tool",
+        signal(),
+      ),
+  });
+  const service = (made.service = new ScreenService(windows));
   const result = await service.run("screen.act", actBody(), "tool", signal());
-  assert.deepEqual([result.done, result.stopped, calls], [1, "taken", ["click"]]);
+  assert.deepEqual(
+    [result.done, result.stopped, calls],
+    [1, "taken", ["click"]],
+  );
 });
 
 test("렌더러가 답하지 않아 조작이 끝나지 않으면 마감에 세션을 떼고 끝내서 다음 요청이 돈다", async () => {
   const calls: string[] = [];
   let hang = true;
-  const service = new ScreenService(fakeWindows(two, calls, { hang: () => hang }));
+  const service = new ScreenService(
+    fakeWindows(two, calls, { hang: () => hang }),
+  );
   const deadline = new AbortController();
   const stuck = service.run("screen.act", actBody(), "tool", deadline.signal);
-  await new Promise(resolve => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
   deadline.abort();
   await assert.rejects(stuck, DeadlineExceeded);
   assert.deepEqual(calls, ["drop"]);
   hang = false;
-  assert.equal((await service.run("screen.act", actBody({ actId: "act-2" }), "tool", signal())).done, 2);
+  assert.equal(
+    (
+      await service.run(
+        "screen.act",
+        actBody({ actId: "act-2" }),
+        "tool",
+        signal(),
+      )
+    ).done,
+    2,
+  );
 });
 
 test("조작은 Control Plane 이 읽은 창과 지금 화면이 다르거나 쓰는 중인 창이면 아무것도 하지 않는다", async () => {
   const calls: string[] = [];
   const service = new ScreenService(fakeWindows(two, calls));
-  await assert.rejects(service.run("screen.act", actBody({ tabId: "B" }), "tool", signal()), { code: "page_changed" });
-  await assert.rejects(service.run("screen.act", actBody({ excludedTabIds: ["A"] }), "tool", signal()), { code: "tab_in_use" });
-  await assert.rejects(service.run("screen.act", actBody({ ownedSites: [{ host: "example.org", connectorId: "probe" }] }), "tool", signal()), { code: "owned_site" });
-  await assert.rejects(service.run("screen.act", actBody({ steps: [] }), "tool", signal()), { code: "internal" });
+  await assert.rejects(
+    service.run("screen.act", actBody({ tabId: "B" }), "tool", signal()),
+    { code: "page_changed" },
+  );
+  await assert.rejects(
+    service.run(
+      "screen.act",
+      actBody({ excludedTabIds: ["A"] }),
+      "tool",
+      signal(),
+    ),
+    { code: "tab_in_use" },
+  );
+  await assert.rejects(
+    service.run(
+      "screen.act",
+      actBody({ ownedSites: [{ host: "example.org", connectorId: "probe" }] }),
+      "tool",
+      signal(),
+    ),
+    { code: "owned_site" },
+  );
+  await assert.rejects(
+    service.run("screen.act", actBody({ steps: [] }), "tool", signal()),
+    { code: "internal" },
+  );
   assert.deepEqual(calls, []);
 });

@@ -90,8 +90,8 @@ export function parseFeed(xmlText: string): FeedEntry[] {
     const items = Array.isArray(channel.item)
       ? channel.item
       : channel.item != null
-      ? [channel.item]
-      : [];
+        ? [channel.item]
+        : [];
     for (const item of items as Record<string, unknown>[]) {
       entries.push({
         title: String(item.title ?? "").trim(),
@@ -109,25 +109,26 @@ export function parseFeed(xmlText: string): FeedEntry[] {
     const items = Array.isArray(feed.entry)
       ? feed.entry
       : feed.entry != null
-      ? [feed.entry]
-      : [];
+        ? [feed.entry]
+        : [];
     for (const item of items as Record<string, unknown>[]) {
       const links = Array.isArray(item.link)
         ? item.link
         : item.link != null
-        ? [item.link]
-        : [];
+          ? [item.link]
+          : [];
       const link = resolveAtomLink(links as unknown[]);
 
-      const group = typeof item.group === "object" && item.group !== null
-        ? item.group as Record<string, unknown>
-        : undefined;
+      const group =
+        typeof item.group === "object" && item.group !== null
+          ? (item.group as Record<string, unknown>)
+          : undefined;
       entries.push({
         title: textValue(item.title),
         link,
         published: textValue(item.published ?? item.updated),
         description: normalizeDescription(
-          item.summary ?? item.content ?? group?.description
+          item.summary ?? item.content ?? group?.description,
         ),
       });
     }
@@ -140,7 +141,10 @@ export function parseFeed(xmlText: string): FeedEntry[] {
 // ── cache helpers ─────────────────────────────────────────────────────────────
 
 function cachePathFor(cacheDir: string, feedUrl: string): string {
-  const digest = createHash("sha1").update(feedUrl, "utf-8").digest("hex").slice(0, 16);
+  const digest = createHash("sha1")
+    .update(feedUrl, "utf-8")
+    .digest("hex")
+    .slice(0, 16);
   return join(cacheDir, `${digest}.json`);
 }
 
@@ -181,7 +185,7 @@ export async function fetchFeedCached(
   cacheDir: string,
   ttlHours: number = DEFAULT_CACHE_TTL_HOURS,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-  onFailure?: (failure: string) => void
+  onFailure?: (failure: string) => void,
 ): Promise<FeedEntry[]> {
   mkdirSync(cacheDir, { recursive: true });
   const cachePath = cachePathFor(cacheDir, feedUrl);
@@ -192,7 +196,9 @@ export async function fetchFeedCached(
   if (cached) {
     try {
       // Normalize: Python writes UTC timestamps without 'Z'; treat as UTC.
-      const ts = cached.fetchedAt.match(/[Z+]/) ? cached.fetchedAt : cached.fetchedAt + "Z";
+      const ts = cached.fetchedAt.match(/[Z+]/)
+        ? cached.fetchedAt
+        : cached.fetchedAt + "Z";
       const fetchedAt = new Date(ts);
       const ageHours = (now.getTime() - fetchedAt.getTime()) / 3_600_000;
       if (ageHours < ttlHours) return cached.entries;

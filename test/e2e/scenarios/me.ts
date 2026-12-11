@@ -29,7 +29,10 @@ export const meScenario: Scenario = {
       "member 현재 사용자",
     ).json<MeView>();
     expect(member.email === "kid@example.com", "member 메일 주소가 다르다");
-    expect(member.displayName === "kid@example.com", "member 표시 이름이 다르다");
+    expect(
+      member.displayName === "kid@example.com",
+      "member 표시 이름이 다르다",
+    );
     expect(member.role === "MEMBER", "다음 사용자의 역할이 MEMBER 가 아니다");
 
     step("토큰이 없으면 현재 사용자를 읽지 못한다");

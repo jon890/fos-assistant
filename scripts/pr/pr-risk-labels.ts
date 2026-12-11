@@ -93,17 +93,23 @@ export const RULES: Rule[] = [
 ];
 
 function matches(pattern: string, path: string): boolean {
-  const source = pattern.split("*").map(part => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\S]*");
+  const source = pattern
+    .split("*")
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[\\s\\S]*");
   return new RegExp(`^${source}$`).test(path);
 }
 
 /** 바뀐 경로 목록에 붙을 라벨을 RULES 순서로 낸다. 빈 줄은 건너뛴다. */
 export function riskLabels(paths: string[]): string[] {
-  const changed = paths.filter(path => path !== "");
-  return RULES.filter(rule => changed.some(path =>
-    !(rule.skip ?? []).some(pattern => matches(pattern, path)) &&
-    rule.paths.some(pattern => matches(pattern, path)),
-  )).map(rule => rule.label);
+  const changed = paths.filter((path) => path !== "");
+  return RULES.filter((rule) =>
+    changed.some(
+      (path) =>
+        !(rule.skip ?? []).some((pattern) => matches(pattern, path)) &&
+        rule.paths.some((pattern) => matches(pattern, path)),
+    ),
+  ).map((rule) => rule.label);
 }
 
 const USAGE = [
@@ -116,7 +122,11 @@ const USAGE = [
  * 판정할 경로를 고른다. 인자가 있으면 인자를, 없으면 표준 입력을 쓴다.
  * 인자가 없고 표준 입력이 터미널이면 null 을 내 호출자가 사용법을 알리고 끝내게 한다.
  */
-export async function inputPaths(args: string[], stdinIsTTY: boolean, readStdin: () => Promise<string>): Promise<string[] | null> {
+export async function inputPaths(
+  args: string[],
+  stdinIsTTY: boolean,
+  readStdin: () => Promise<string>,
+): Promise<string[] | null> {
   if (args.length > 0) return args;
   if (stdinIsTTY) return null;
   return (await readStdin()).split("\n");
@@ -126,14 +136,21 @@ export async function inputPaths(args: string[], stdinIsTTY: boolean, readStdin:
  * 표준 입력을 끝까지 비동기로 읽는다.
  * readFileSync(0) 는 앞 명령이 아직 쓰지 않은 non-blocking 파이프에서 EAGAIN 으로 죽으므로 쓰지 않는다.
  */
-export async function readAll(stream: AsyncIterable<string | Buffer>): Promise<string> {
+export async function readAll(
+  stream: AsyncIterable<string | Buffer>,
+): Promise<string> {
   const chunks: Buffer[] = [];
-  for await (const chunk of stream) chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  for await (const chunk of stream)
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
   return Buffer.concat(chunks).toString("utf8");
 }
 
 if (import.meta.main) {
-  const paths = await inputPaths(process.argv.slice(2), process.stdin.isTTY === true, () => readAll(process.stdin));
+  const paths = await inputPaths(
+    process.argv.slice(2),
+    process.stdin.isTTY === true,
+    () => readAll(process.stdin),
+  );
   if (paths === null) {
     console.error(USAGE);
     process.exit(2);

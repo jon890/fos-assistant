@@ -33,7 +33,11 @@ export type FitScores = {
 type Table = { headers: string[]; rows: string[][] };
 
 function cells(line: string): string[] {
-  return line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+  return line
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((cell) => cell.trim());
 }
 
 function isDivider(line: string): boolean {
@@ -45,24 +49,31 @@ function tablesWith(markdown: string, required: string[]): Table[] {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
   const found: Table[] = [];
   for (let index = 0; index < lines.length; index++) {
-    if (!lines[index].includes("|") || !isDivider(lines[index + 1] ?? "")) continue;
+    if (!lines[index].includes("|") || !isDivider(lines[index + 1] ?? ""))
+      continue;
     const headers = cells(lines[index]);
     let cursor = index + 2;
     const rows: string[][] = [];
-    while (cursor < lines.length && lines[cursor].includes("|") && lines[cursor].trim()) {
+    while (
+      cursor < lines.length &&
+      lines[cursor].includes("|") &&
+      lines[cursor].trim()
+    ) {
       rows.push(cells(lines[cursor]));
       cursor += 1;
     }
     index = cursor - 1;
-    if (required.every((name) => headers.includes(name))) found.push({ headers, rows });
+    if (required.every((name) => headers.includes(name)))
+      found.push({ headers, rows });
   }
   return found;
 }
 
 /** 구분별 가중치. 표가 없으면 모든 구분을 1로 본다. */
 function weights(markdown: string): Map<string, number> {
-  const table = tablesWith(markdown, [CATEGORY_COLUMN, WEIGHT_COLUMN])
-    .find((candidate) => !candidate.headers.includes(FIT_SCORE_COLUMN));
+  const table = tablesWith(markdown, [CATEGORY_COLUMN, WEIGHT_COLUMN]).find(
+    (candidate) => !candidate.headers.includes(FIT_SCORE_COLUMN),
+  );
   const map = new Map<string, number>();
   if (!table) return map;
   const categoryAt = table.headers.indexOf(CATEGORY_COLUMN);
@@ -76,7 +87,12 @@ function weights(markdown: string): Map<string, number> {
 
 export function computeFitScores(markdown: string): FitScores {
   const table = tablesWith(markdown, [CATEGORY_COLUMN, FIT_SCORE_COLUMN])[0];
-  const empty: FitScores = { categories: [], total: null, numerator: 0, denominator: 0 };
+  const empty: FitScores = {
+    categories: [],
+    total: null,
+    numerator: 0,
+    denominator: 0,
+  };
   if (!table) return empty;
 
   const categoryAt = table.headers.indexOf(CATEGORY_COLUMN);
@@ -117,7 +133,8 @@ export function computeFitScores(markdown: string): FitScores {
 
   return {
     categories,
-    total: denominator === 0 ? null : round((numerator / denominator) * FULL_SCORE),
+    total:
+      denominator === 0 ? null : round((numerator / denominator) * FULL_SCORE),
     numerator,
     denominator,
   };

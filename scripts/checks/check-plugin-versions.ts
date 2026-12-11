@@ -32,23 +32,36 @@ export type Sources = {
 };
 
 function shown(paths: readonly string[]): string {
-  return paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` 외 ${paths.length - 5}개` : "");
+  return (
+    paths.slice(0, 5).join(", ") +
+    (paths.length > 5 ? ` 외 ${paths.length - 5}개` : "")
+  );
 }
 
-function checkFragmentFiles(plugins: readonly Plugin[], changed: readonly string[], sources: Sources): string[] {
+function checkFragmentFiles(
+  plugins: readonly Plugin[],
+  changed: readonly string[],
+  sources: Sources,
+): string[] {
   const errors: string[] = [];
   for (const path of changed.filter((item) => item.startsWith(CHANGES_DIR))) {
     if (sources.readBase(path) !== null) {
-      errors.push(`이미 main 에 있는 조각은 고치거나 지우지 않는다. 버전 PR 이 반영한다: ${path}`);
+      errors.push(
+        `이미 main 에 있는 조각은 고치거나 지우지 않는다. 버전 PR 이 반영한다: ${path}`,
+      );
       continue;
     }
     const fragment = parseFragmentPath(path);
     if (!fragment) {
-      errors.push(`조각 이름은 ${CHANGES_DIR}<폴더>/<이름>.<major|minor|patch>.md 여야 한다: ${path}`);
+      errors.push(
+        `조각 이름은 ${CHANGES_DIR}<폴더>/<이름>.<major|minor|patch>.md 여야 한다: ${path}`,
+      );
       continue;
     }
     if (!plugins.some((plugin) => plugin.key === fragment.key)) {
-      errors.push(`조각 폴더 ${fragment.key} 에 맞는 플러그인이 없다. connectors/ 아래 플러그인 폴더 이름을 쓴다: ${path}`);
+      errors.push(
+        `조각 폴더 ${fragment.key} 에 맞는 플러그인이 없다. connectors/ 아래 플러그인 폴더 이름을 쓴다: ${path}`,
+      );
       continue;
     }
     const body = sources.readCurrent(path);
@@ -56,14 +69,20 @@ function checkFragmentFiles(plugins: readonly Plugin[], changed: readonly string
     try {
       fragmentLines(body);
     } catch (error) {
-      errors.push(`${error instanceof Error ? error.message : String(error)}: ${path}`);
+      errors.push(
+        `${error instanceof Error ? error.message : String(error)}: ${path}`,
+      );
     }
   }
   return errors;
 }
 
 /** 일반 PR 의 실패 문구 목록이다. 비면 통과다. */
-export function checkPluginVersions(plugins: Plugin[], changed: string[], sources: Sources): string[] {
+export function checkPluginVersions(
+  plugins: Plugin[],
+  changed: string[],
+  sources: Sources,
+): string[] {
   const errors = checkFragmentFiles(plugins, changed, sources);
   for (const plugin of plugins) {
     const manifest = `${plugin.root}/${MANIFEST}`;
@@ -81,9 +100,15 @@ export function checkPluginVersions(plugins: Plugin[], changed: string[], source
       );
     }
     if (sources.readCurrent(changelog) !== sources.readBase(changelog)) {
-      errors.push(`${plugin.name} 의 CHANGELOG.md 를 고쳤다. 바뀐 점은 ${CHANGES_DIR}${plugin.key}/ 의 조각으로 쓰고 버전 PR 이 옮긴다`);
+      errors.push(
+        `${plugin.name} 의 CHANGELOG.md 를 고쳤다. 바뀐 점은 ${CHANGES_DIR}${plugin.key}/ 의 조각으로 쓰고 버전 PR 이 옮긴다`,
+      );
     }
-    const added = changed.filter((path) => parseFragmentPath(path)?.key === plugin.key && sources.readBase(path) === null);
+    const added = changed.filter(
+      (path) =>
+        parseFragmentPath(path)?.key === plugin.key &&
+        sources.readBase(path) === null,
+    );
     const installed = changed.filter((path) => isInstalled(plugin, path));
     if (installed.length > 0 && added.length === 0) {
       errors.push(
@@ -92,7 +117,9 @@ export function checkPluginVersions(plugins: Plugin[], changed: string[], source
       );
     }
     if (added.length > 0 && installed.length === 0) {
-      errors.push(`${plugin.name} 의 설치되는 파일을 바꾸지 않았는데 조각만 더했다: ${shown(added)}`);
+      errors.push(
+        `${plugin.name} 의 설치되는 파일을 바꾸지 않았는데 조각만 더했다: ${shown(added)}`,
+      );
     }
   }
   return errors;
@@ -114,48 +141,91 @@ export function checkVersionPr(
   }
   const errors: string[] = [];
   for (const [path, text] of expected) {
-    if (sources.readCurrent(path) !== text) errors.push(`버전 PR 의 변경이 같은 base 의 apply 결과와 다르다: ${path}`);
+    if (sources.readCurrent(path) !== text)
+      errors.push(
+        `버전 PR 의 변경이 같은 base 의 apply 결과와 다르다: ${path}`,
+      );
   }
   const unexpected = changed.filter((path) => !expected.has(path));
-  if (unexpected.length > 0) errors.push(`버전 PR 은 apply 결과만 담아야 한다: ${shown(unexpected)}`);
+  if (unexpected.length > 0)
+    errors.push(`버전 PR 은 apply 결과만 담아야 한다: ${shown(unexpected)}`);
   return errors;
 }
 
 /** 버전 PR 이 쓴 날짜. 바뀐 CHANGELOG.md 의 첫 항목 제목에서 읽는다. */
 function entryDate(plugins: readonly Plugin[], read: Read): string {
   for (const plugin of plugins) {
-    const match = /^## \S+ - (\d{4}-\d{2}-\d{2})$/m.exec(read(`${plugin.root}/CHANGELOG.md`) ?? "");
+    const match = /^## \S+ - (\d{4}-\d{2}-\d{2})$/m.exec(
+      read(`${plugin.root}/CHANGELOG.md`) ?? "",
+    );
     if (match) return match[1];
   }
   return new Date().toISOString().slice(0, 10);
 }
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
 }
 
 export type PullRequest = { headRef?: string; author?: string; bot?: string };
 
-export function run(cwd: string, base: string, pull: PullRequest = {}): string[] {
+export function run(
+  cwd: string,
+  base: string,
+  pull: PullRequest = {},
+): string[] {
   const point = git(cwd, ["merge-base", base, "HEAD"]).trim();
   const changed = [
-    ...git(cwd, ["diff", "--name-only", "--no-renames", "-z", point]).split("\0"),
-    ...git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0"),
+    ...git(cwd, ["diff", "--name-only", "--no-renames", "-z", point]).split(
+      "\0",
+    ),
+    ...git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]).split(
+      "\0",
+    ),
   ].filter(Boolean);
   const readBase: Read = (path) => {
     try {
-      return execFileSync("git", ["show", `${point}:${path}`], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      return execFileSync("git", ["show", `${point}:${path}`], {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
     } catch {
       return null;
     }
   };
-  const readCurrent: Read = (path) => (existsSync(join(cwd, path)) ? readFileSync(join(cwd, path), "utf8") : null);
+  const readCurrent: Read = (path) =>
+    existsSync(join(cwd, path)) ? readFileSync(join(cwd, path), "utf8") : null;
   const plugins = repositoryPlugins(cwd);
-  if (pull.headRef !== PLUGIN_VERSION_BRANCH) return checkPluginVersions(plugins, changed, { readBase, readCurrent });
-  if (!pull.bot || pull.author !== pull.bot) return [`${PLUGIN_VERSION_BRANCH} 브랜치는 버전 봇만 쓴다`];
-  const fragments = git(cwd, ["ls-tree", "-r", "--name-only", "-z", point, "--", CHANGES_DIR]).split("\0").filter(Boolean);
-  const changedPlugins = plugins.filter((plugin) => changed.includes(`${plugin.root}/CHANGELOG.md`));
-  return checkVersionPr(plugins, changed, { readBase, readCurrent }, fragmentOrder(point, fragments, cwd), entryDate(changedPlugins, readCurrent));
+  if (pull.headRef !== PLUGIN_VERSION_BRANCH)
+    return checkPluginVersions(plugins, changed, { readBase, readCurrent });
+  if (!pull.bot || pull.author !== pull.bot)
+    return [`${PLUGIN_VERSION_BRANCH} 브랜치는 버전 봇만 쓴다`];
+  const fragments = git(cwd, [
+    "ls-tree",
+    "-r",
+    "--name-only",
+    "-z",
+    point,
+    "--",
+    CHANGES_DIR,
+  ])
+    .split("\0")
+    .filter(Boolean);
+  const changedPlugins = plugins.filter((plugin) =>
+    changed.includes(`${plugin.root}/CHANGELOG.md`),
+  );
+  return checkVersionPr(
+    plugins,
+    changed,
+    { readBase, readCurrent },
+    fragmentOrder(point, fragments, cwd),
+    entryDate(changedPlugins, readCurrent),
+  );
 }
 
 function option(args: string[], name: string): string | undefined {
@@ -168,7 +238,11 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const base = args[0] && !args[0].startsWith("--") ? args[0] : "origin/main";
   try {
-    const errors = run(process.cwd(), base, { headRef: option(args, "--head-ref"), author: option(args, "--author"), bot: option(args, "--bot") });
+    const errors = run(process.cwd(), base, {
+      headRef: option(args, "--head-ref"),
+      author: option(args, "--author"),
+      bot: option(args, "--bot"),
+    });
     if (errors.length > 0) {
       console.error(errors.join("\n"));
       process.exit(1);

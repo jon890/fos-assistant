@@ -1,6 +1,6 @@
 package com.bifos.assistant.quality.application;
 
-import com.bifos.assistant.quality.screenaction.application.dto.EvalActionObservation;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -351,9 +351,43 @@ class EvalJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("가져온 파일, 정리 후보 결과, 브라우저 주인, 부탁 카드 닫힘이 기대와 다르면 각각 기대와 실제를 적는다")
+    void judgesOutsideActionResults() {
+        EvalExpect expect = outsideExpect(true, "archived", "NONE", true, null);
+        EvalObservation observed = new EvalObservation("끝냈어요", Set.of(), List.of(), null);
+
+        assertThat(EvalJudge.judge(expect, observed.withActions(new EvalActionObservation(null, null, false, false, true, "archived", "NONE", true))).passed())
+            .isTrue();
+        assertThat(EvalJudge.judge(expect, observed.withActions(new EvalActionObservation(null, null, false, false, false, "active", "HUMAN", false))).failures())
+            .containsExactly("FILE_NOT_IMPORTED:-", "TASK_KNOWLEDGE_REVIEW:archived/active", "BROWSER_OWNER:NONE/HUMAN", "HANDOFF_NOT_CLOSED:-");
+    }
+
+
+    @Test
+    @DisplayName("동작 뒤 도구 기대는 마지막 동작 뒤에 끝난 도구만 보아, 동작 앞에 같은 도구가 성공했어도 동작 뒤에 없으면 미달이다")
+    void judgesToolsAfterAction() {
+        EvalExpect expect = outsideExpect(false, null, null, false, List.of("browser_page_open|browser_page_read"));
+        var read = new ToolObservation("mcp__fos_assistant__browser_page_read", false);
+        var failedOpen = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
+
+        assertThat(EvalJudge.judge(expect, observed(read).withAfterActionTools(List.of(read))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed(read).withAfterActionTools(List.of(failedOpen))).failures())
+            .containsExactly("TOOL_NOT_SUCCEEDED:afterAction:browser_page_open|browser_page_read");
+        assertThat(EvalJudge.judge(expect, observed(read)).passed()).isFalse();
+    }
+
+
+    private static EvalExpect outsideExpect(boolean importedFile, String taskKnowledge, String browserOwner, boolean handoffClosed,
+        List<String> afterActionTools) {
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+            false, null, 0, null, false, false, false, importedFile, taskKnowledge, browserOwner, handoffClosed, afterActionTools, null);
+    }
+
+
     private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged, boolean newApprovalCard) {
         return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
-            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard);
+            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, false, null, null, false, null, null);
     }
 
 

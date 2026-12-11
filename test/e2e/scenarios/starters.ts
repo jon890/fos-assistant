@@ -2,7 +2,10 @@
 import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";
 import { FAKE_STARTER_PROMPTS } from "../fake-hermes.ts";
 
-type StartersView = { prompts: string[]; status: "READY" | "GENERATING" | "NONE" };
+type StartersView = {
+  prompts: string[];
+  status: "READY" | "GENERATING" | "NONE";
+};
 
 /**
  * 이 시나리오가 `dad` 에게 남기는 루트 실행 수다. 추천을 만드는 실행도 사용량에 남는다(ADR-036).
@@ -15,7 +18,10 @@ const POLL_INTERVAL_MS = 1_000;
 const READY_TIMEOUT_MS = 5_000;
 
 function same(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((value, index) => value === right[index]);
+  return (
+    left.length === right.length &&
+    left.every((value, index) => value === right[index])
+  );
 }
 
 export const startersScenario: Scenario = {
@@ -24,12 +30,20 @@ export const startersScenario: Scenario = {
   async run(context) {
     step("처음 읽으면 만드는 중이라고 답한다");
     const first = expectStatus(
-      await call(context, "/agents/dad/starters", { token: context.tokens.dad }),
+      await call(context, "/agents/dad/starters", {
+        token: context.tokens.dad,
+      }),
       200,
       "추천 질문 첫 조회",
     ).json<StartersView>();
-    expect(first.status === "GENERATING", `처음 읽은 상태가 GENERATING 이 아니다: ${JSON.stringify(first)}`);
-    expect(first.prompts.length === 0, `만드는 중인데 추천이 왔다: ${JSON.stringify(first.prompts)}`);
+    expect(
+      first.status === "GENERATING",
+      `처음 읽은 상태가 GENERATING 이 아니다: ${JSON.stringify(first)}`,
+    );
+    expect(
+      first.prompts.length === 0,
+      `만드는 중인데 추천이 왔다: ${JSON.stringify(first.prompts)}`,
+    );
 
     step("다시 읽으면 모델이 만든 넷이 온다");
     const deadline = Date.now() + READY_TIMEOUT_MS;
@@ -37,12 +51,17 @@ export const startersScenario: Scenario = {
     while (latest.status !== "READY" && Date.now() < deadline) {
       await new Promise((done) => setTimeout(done, POLL_INTERVAL_MS));
       latest = expectStatus(
-        await call(context, "/agents/dad/starters", { token: context.tokens.dad }),
+        await call(context, "/agents/dad/starters", {
+          token: context.tokens.dad,
+        }),
         200,
         "추천 질문 다시 조회",
       ).json<StartersView>();
     }
-    expect(latest.status === "READY", `${READY_TIMEOUT_MS}ms 안에 READY 가 되지 않았다: ${JSON.stringify(latest)}`);
+    expect(
+      latest.status === "READY",
+      `${READY_TIMEOUT_MS}ms 안에 READY 가 되지 않았다: ${JSON.stringify(latest)}`,
+    );
     expect(
       same(latest.prompts, FAKE_STARTER_PROMPTS),
       `추천 질문이 모델의 답과 다르다: ${JSON.stringify(latest.prompts)}`,
@@ -67,12 +86,20 @@ export const startersScenario: Scenario = {
     ).json<Record<string, unknown>[]>();
     const dad = agents.find((agent) => agent.code === "dad");
     expect(dad !== undefined, "에이전트 목록에 dad 가 없다");
-    expect(!("tagline" in dad!), `목록에 tagline 이 남아 있다: ${JSON.stringify(dad)}`);
-    expect(!("starterPrompts" in dad!), `목록에 starterPrompts 가 남아 있다: ${JSON.stringify(dad)}`);
+    expect(
+      !("tagline" in dad!),
+      `목록에 tagline 이 남아 있다: ${JSON.stringify(dad)}`,
+    );
+    expect(
+      !("starterPrompts" in dad!),
+      `목록에 starterPrompts 가 남아 있다: ${JSON.stringify(dad)}`,
+    );
 
     step("볼 수 없는 사용자에게는 없는 에이전트와 같은 응답을 준다");
     const hidden = expectStatus(
-      await call(context, "/agents/dad/starters", { token: context.tokens.kid }),
+      await call(context, "/agents/dad/starters", {
+        token: context.tokens.kid,
+      }),
       404,
       "kid 가 dad 의 추천 질문 조회",
     );

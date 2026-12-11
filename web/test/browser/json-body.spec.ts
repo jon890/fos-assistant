@@ -8,7 +8,10 @@ const CONVERSATION = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
  * <p>경로 칸은 형식 검사를 지나도록 채운다. 본문을 읽지 못하면 Control Plane 을 부르기 전에 끝나므로
  * 없는 대화나 기억을 가리켜도 된다.
  */
-const ROUTES: ReadonlyArray<{ method: "POST" | "PUT" | "PATCH"; path: string }> = [
+const ROUTES: ReadonlyArray<{
+  method: "POST" | "PUT" | "PATCH";
+  path: string;
+}> = [
   { method: "POST", path: "/api/chat" },
   { method: "POST", path: "/api/chat/stream" },
   { method: "POST", path: "/api/chat/conversations" },
@@ -28,9 +31,14 @@ const ROUTES: ReadonlyArray<{ method: "POST" | "PUT" | "PATCH"; path: string }> 
   { method: "PATCH", path: "/api/memories/1" },
 ];
 
-const INVALID = { code: "VALIDATION_FAILED", message: "요청 내용이 올바르지 않아요." };
+const INVALID = {
+  code: "VALIDATION_FAILED",
+  message: "요청 내용이 올바르지 않아요.",
+};
 
-test("본문을 읽는 라우트는 JSON 이 아닌 본문에 400 JSON 으로 답한다", async ({ page }) => {
+test("본문을 읽는 라우트는 JSON 이 아닌 본문에 400 JSON 으로 답한다", async ({
+  page,
+}) => {
   for (const { method, path } of ROUTES) {
     const response = await page.request.fetch(path, {
       method,
@@ -38,13 +46,17 @@ test("본문을 읽는 라우트는 JSON 이 아닌 본문에 400 JSON 으로 �
       data: "{not json",
     });
     expect(response.status(), `${method} ${path}`).toBe(400);
-    expect(response.headers()["content-type"], `${method} ${path}`).toContain("application/json");
+    expect(response.headers()["content-type"], `${method} ${path}`).toContain(
+      "application/json",
+    );
     expect(await response.json(), `${method} ${path}`).toEqual(INVALID);
   }
 });
 
-test("본문이 JSON 객체가 아니면 칸을 읽기 전에 400 으로 답한다", async ({ page }) => {
-  for (const data of ["null", "[]", "\"text\""]) {
+test("본문이 JSON 객체가 아니면 칸을 읽기 전에 400 으로 답한다", async ({
+  page,
+}) => {
+  for (const data of ["null", "[]", '"text"']) {
     const response = await page.request.post("/api/chat", {
       headers: { "Content-Type": "application/json" },
       data,

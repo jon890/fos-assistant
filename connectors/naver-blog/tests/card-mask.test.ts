@@ -3,7 +3,9 @@ import { cardWouldMask } from "../src/card-mask.ts";
 import { validateOverwrite } from "../src/overwrite-draft.ts";
 
 const LONG_HEX = "a".repeat(16) + "0123456789abcdef";
-const JWT_HEADER = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+const JWT_HEADER = Buffer.from(
+  JSON.stringify({ alg: "HS256", typ: "JWT" }),
+).toString("base64url");
 
 test.each([
   ["32자 16진수", `코드 ${LONG_HEX} 끝`],
@@ -36,5 +38,7 @@ test("덮어쓸 글의 본문에 가려질 줄이 있으면 그 줄 번호로 �
     body: `첫 줄\n링크 ${LONG_HEX}`,
   });
 
-  expect(problems).toEqual([expect.stringContaining("본문 2번째 줄에 승인 카드가 가리는")]);
+  expect(problems).toEqual([
+    expect.stringContaining("본문 2번째 줄에 승인 카드가 가리는"),
+  ]);
 });

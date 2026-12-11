@@ -19,6 +19,12 @@ test("결과물 파일 라우트와 첨부 라우트가 같은 대화 주소 아
   const files = join(CONVERSATION, "files/[...path]/route.ts");
   const attachments = join(CONVERSATION, "attachments/[attachmentId]/route.ts");
 
-  assert.ok(existsSync(files), "결과물 파일 라우트가 없다: files/[...path]/route.ts");
-  assert.ok(existsSync(attachments), "첨부 라우트가 없다: attachments/[attachmentId]/route.ts");
+  assert.ok(
+    existsSync(files),
+    "결과물 파일 라우트가 없다: files/[...path]/route.ts",
+  );
+  assert.ok(
+    existsSync(attachments),
+    "첨부 라우트가 없다: attachments/[attachmentId]/route.ts",
+  );
 });

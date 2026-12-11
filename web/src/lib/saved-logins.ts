@@ -20,11 +20,35 @@ export function fetchSavedLogins(): Promise<Response> {
   return fetch("/api/browser/saved-logins", { cache: "no-store" });
 }
 
+export type SavedLoginKind = SavedLoginItem["kind"];
+
+/** 줄 하나의 주소다. 같은 사이트에 로그인 줄과 간편인증 줄이 함께 있을 수 있어 간편인증 줄은 `kind` 질의를 붙인다. 없으면 서버가 로그인 줄로 읽는다. */
+function savedLoginUrl(site: string, kind: SavedLoginKind = "LOGIN"): string {
+  const base = `/api/browser/saved-logins/${encodeURIComponent(site)}`;
+  return kind === "LOGIN" ? base : `${base}?kind=${kind}`;
+}
+
+/** 줄을 가리키는 열쇠다. 같은 사이트의 로그인 줄과 간편인증 줄을 나눈다. */
+export function savedLoginKey(item: { site: string; kind: SavedLoginKind }) {
+  return `${item.kind}:${item.site}`;
+}
+
+/** 줄의 이름이다. 간편인증 줄은 「○○ 간편인증」 이다. */
+export function savedLoginTitle(item: {
+  siteName: string;
+  kind: SavedLoginKind;
+}): string {
+  return item.kind === "SIMPLE_AUTH"
+    ? `${item.siteName} 간편인증`
+    : item.siteName;
+}
+
 export function setSavedLoginEnabled(
   site: string,
   enabled: boolean,
+  kind: SavedLoginKind = "LOGIN",
 ): Promise<Response> {
-  return fetch(`/api/browser/saved-logins/${encodeURIComponent(site)}`, {
+  return fetch(savedLoginUrl(site, kind), {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ enabled }),
@@ -53,8 +77,11 @@ export function providerMethod(
   return { ...method, name: method.name, label: method.label };
 }
 
-export function deleteSavedLogin(site: string): Promise<Response> {
-  return fetch(`/api/browser/saved-logins/${encodeURIComponent(site)}`, {
+export function deleteSavedLogin(
+  site: string,
+  kind: SavedLoginKind = "LOGIN",
+): Promise<Response> {
+  return fetch(savedLoginUrl(site, kind), {
     method: "DELETE",
   });
 }
@@ -99,13 +126,25 @@ const METHOD_TEXT: Record<string, string> = {
   DELETED: "로그인 방식을 지웠어요",
 };
 
+/** 간편인증 줄에서 로그인 줄과 다르게 쓰는 문구다. */
+const SIMPLE_AUTH_KIND_TEXT: Record<string, string> = {
+  USED: "간편인증 요청에 썼어요",
+  FAILED: "간편인증을 요청하지 못했어요",
+};
+
 /** 기록 한 줄의 문구다. 여러 번이면 횟수를 붙인다. 모르는 종류는 그대로 보이지 않고 「기록」 으로 둔다. */
-export function savedLoginHistoryText(entry: SavedLoginHistory): string {
+export function savedLoginHistoryText(
+  entry: SavedLoginHistory,
+  rowKind: SavedLoginKind = "LOGIN",
+): string {
   const count = entry.count > 1 ? ` ${entry.count}번` : "";
   const method =
     entry.result === "method" ? METHOD_TEXT[entry.kind] : undefined;
   if (method) return `${method}${count}`;
-  const kind = KIND_TEXT[entry.kind] ?? "기록";
+  const kind =
+    (rowKind === "SIMPLE_AUTH" ? SIMPLE_AUTH_KIND_TEXT[entry.kind] : null) ??
+    KIND_TEXT[entry.kind] ??
+    "기록";
   const result = entry.result ? RESULT_TEXT[entry.result] : undefined;
   return result ? `${kind}(${result})${count}` : `${kind}${count}`;
 }

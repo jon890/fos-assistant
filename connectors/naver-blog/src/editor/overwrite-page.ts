@@ -17,7 +17,8 @@ export async function setDocument(page: EditorPage, doc: EditorDocument) {
       " if (!editor || typeof editor.setDocumentData !== 'function') return false;" +
       " editor.setDocumentData(JSON.parse(doc)); return true; })()",
   );
-  if (set !== true) throw page.fail("editor_failed", "편집기에 문서를 넣지 못했다");
+  if (set !== true)
+    throw page.fail("editor_failed", "편집기에 문서를 넣지 못했다");
 }
 
 /** 저장 단추를 사람이 누른 것처럼 누른다. 단추를 찾지 못하면 `false` 다. */
@@ -36,14 +37,20 @@ const tagRemoveFinder = (tag: string) =>
  */
 export async function removeTags(page: EditorPage, tags: string[]) {
   if (!tags.length) return;
-  if (!(await openSettings(page))) throw page.fail("editor_failed", "발행 설정을 열지 못했다");
+  if (!(await openSettings(page)))
+    throw page.fail("editor_failed", "발행 설정을 열지 못했다");
   for (const tag of tags) {
     if (!(await page.mouseClick(tagRemoveFinder(tag))))
       throw page.fail("editor_failed", "지울 태그 칩을 찾지 못했다");
-    if (!(await page.waitUntil(async () => !(await settingsState(page)).tags.includes(tag))))
+    if (
+      !(await page.waitUntil(
+        async () => !(await settingsState(page)).tags.includes(tag),
+      ))
+    )
       throw page.fail("editor_failed", "태그 칩이 지워지지 않았다");
   }
-  if (!(await closeSettings(page))) throw page.fail("editor_failed", "발행 설정을 닫지 못했다");
+  if (!(await closeSettings(page)))
+    throw page.fail("editor_failed", "발행 설정을 닫지 못했다");
 }
 
 /** 편집기 문서에서 실측한 id 모양. */

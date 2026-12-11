@@ -63,7 +63,11 @@ async function answerOnce(page: Page, roomId: string): Promise<number> {
 }
 
 /** 카드 목록을 대역한다. `cards` 를 고치면 다음 읽기부터 그 값을 준다. */
-async function routeCards(page: Page, roomId: string, holder: { cards: Card[] }) {
+async function routeCards(
+  page: Page,
+  roomId: string,
+  holder: { cards: Card[] },
+) {
   await page.route(
     `**/api/chat/conversations/${roomId}/follow-up-confirms`,
     (route: Route) => route.fulfill({ json: holder.cards }),
@@ -82,7 +86,9 @@ test("답 아래 확인 카드는 다섯 상태를 그리고, 물음(ASK) 카드
   const answer = await answerOnce(page, roomId);
   // 빈 목록이면 아무것도 그리지 않는다(설계 「배포 순서」). 읽기 응답을 받은 뒤에 센다.
   const emptyRead = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/chat/conversations/${roomId}/follow-up-confirms`),
+    response
+      .url()
+      .endsWith(`/api/chat/conversations/${roomId}/follow-up-confirms`),
   );
   await page.reload();
   await emptyRead;
@@ -106,7 +112,9 @@ test("답 아래 확인 카드는 다섯 상태를 그리고, 물음(ASK) 카드
   // 제목과 기한은 목록 응답의 할 일 값이다(REQ4).
   await expect(ask).toContainText("할 일 ASK");
   await expect(ask).toContainText("기한");
-  await expect(ask.getByRole("button", { name: "끝냄", exact: true })).toBeVisible();
+  await expect(
+    ask.getByRole("button", { name: "끝냄", exact: true }),
+  ).toBeVisible();
   await expect(ask.getByRole("button", { name: "끝내지 않기" })).toBeVisible();
 
   const settled: [State, string][] = [
@@ -133,8 +141,20 @@ test("끝냄은 할 일 끝냄 API 를 부르고 다시 읽어 「끝남」 을,
   await routeCards(page, roomId, holder);
   const answer = await answerOnce(page, roomId);
   holder.cards = [
-    { followUpId: followUpId(1), answerExecutionId: answer, state: "ASK", title: "우산 챙기기", dueAt: null },
-    { followUpId: followUpId(2), answerExecutionId: answer, state: "ASK", title: "병원 예약", dueAt: null },
+    {
+      followUpId: followUpId(1),
+      answerExecutionId: answer,
+      state: "ASK",
+      title: "우산 챙기기",
+      dueAt: null,
+    },
+    {
+      followUpId: followUpId(2),
+      answerExecutionId: answer,
+      state: "ASK",
+      title: "병원 예약",
+      dueAt: null,
+    },
   ];
   const done: string[] = [];
   await page.route("**/api/follow-ups/*/done", async (route: Route) => {
@@ -146,25 +166,34 @@ test("끝냄은 할 일 끝냄 API 를 부르고 다시 읽어 「끝남」 을,
     await route.fulfill({ json: { id, title: "우산 챙기기", status: "DONE" } });
   });
   const kept: string[] = [];
-  await page.route("**/api/follow-ups/*/confirms/*/keep", async (route: Route) => {
-    const parts = new URL(route.request().url()).pathname.split("/");
-    kept.push(`${parts.at(-4)}:${parts.at(-2)}`);
-    holder.cards = holder.cards.map((card) =>
-      card.followUpId === parts.at(-4) ? { ...card, state: "KEPT" } : card,
-    );
-    await route.fulfill({ json: holder.cards.find((card) => card.followUpId === parts.at(-4)) });
-  });
+  await page.route(
+    "**/api/follow-ups/*/confirms/*/keep",
+    async (route: Route) => {
+      const parts = new URL(route.request().url()).pathname.split("/");
+      kept.push(`${parts.at(-4)}:${parts.at(-2)}`);
+      holder.cards = holder.cards.map((card) =>
+        card.followUpId === parts.at(-4) ? { ...card, state: "KEPT" } : card,
+      );
+      await route.fulfill({
+        json: holder.cards.find((card) => card.followUpId === parts.at(-4)),
+      });
+    },
+  );
   await page.reload();
 
   const umbrella = flowCards(page).filter({ hasText: "우산 챙기기" });
   await umbrella.getByRole("button", { name: "끝냄", exact: true }).click();
-  await expect(umbrella.getByTestId("follow-up-confirm-result")).toHaveText("끝남");
+  await expect(umbrella.getByTestId("follow-up-confirm-result")).toHaveText(
+    "끝남",
+  );
   await expect(umbrella.getByRole("button")).toHaveCount(0);
   expect(done).toEqual([followUpId(1)]);
 
   const clinic = flowCards(page).filter({ hasText: "병원 예약" });
   await clinic.getByRole("button", { name: "끝내지 않기" }).click();
-  await expect(clinic.getByTestId("follow-up-confirm-result")).toHaveText("그대로 둠");
+  await expect(clinic.getByTestId("follow-up-confirm-result")).toHaveText(
+    "그대로 둠",
+  );
   await expect(clinic.getByRole("button")).toHaveCount(0);
   expect(kept).toEqual([`${followUpId(2)}:${answer}`]);
   expect(done).toEqual([followUpId(1)]);
@@ -184,7 +213,11 @@ test("다른 곳에서 먼저 바뀌어 끝냄이나 끝내지 않기가 409 이
     title,
     dueAt: null,
   });
-  holder.cards = [ask(1, "우산 챙기기"), ask(2, "병원 예약"), ask(3, "세금 내기")];
+  holder.cards = [
+    ask(1, "우산 챙기기"),
+    ask(2, "병원 예약"),
+    ask(3, "세금 내기"),
+  ];
   await page.reload();
   await expect(flowCards(page)).toHaveCount(3);
   // 카드를 그린 뒤 「할 일」 화면에서 바꾼 것처럼, 누르기 직전에 그 카드의 목록 값만 바꾼다.
@@ -199,7 +232,10 @@ test("다른 곳에서 먼저 바뀌어 끝냄이나 끝내지 않기가 409 이
   };
   await page.route("**/api/follow-ups/*/done", (route: Route) =>
     new URL(route.request().url()).pathname.includes(followUpId(3))
-      ? route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR", message: "" } })
+      ? route.fulfill({
+          status: 500,
+          json: { code: "INTERNAL_ERROR", message: "" },
+        })
       : route.fulfill(conflict),
   );
   await page.route("**/api/follow-ups/*/confirms/*/keep", (route: Route) =>
@@ -209,11 +245,15 @@ test("다른 곳에서 먼저 바뀌어 끝냄이나 끝내지 않기가 409 이
   const umbrella = flowCards(page).filter({ hasText: "우산 챙기기" });
   settle(1, "DONE");
   await umbrella.getByRole("button", { name: "끝냄", exact: true }).click();
-  await expect(umbrella.getByTestId("follow-up-confirm-result")).toHaveText("끝남");
+  await expect(umbrella.getByTestId("follow-up-confirm-result")).toHaveText(
+    "끝남",
+  );
   const clinic = flowCards(page).filter({ hasText: "병원 예약" });
   settle(2, "DROPPED");
   await clinic.getByRole("button", { name: "끝내지 않기" }).click();
-  await expect(clinic.getByTestId("follow-up-confirm-result")).toHaveText("그만둠");
+  await expect(clinic.getByTestId("follow-up-confirm-result")).toHaveText(
+    "그만둠",
+  );
   await expect(umbrella).not.toContainText("못했어요");
   await expect(clinic).not.toContainText("못했어요");
 
@@ -221,7 +261,9 @@ test("다른 곳에서 먼저 바뀌어 끝냄이나 끝내지 않기가 409 이
   const tax = flowCards(page).filter({ hasText: "세금 내기" });
   await tax.getByRole("button", { name: "끝냄", exact: true }).click();
   await expect(tax).toContainText("할 일을 바꾸지 못했어요. 다시 눌러 주세요.");
-  await expect(tax.getByRole("button", { name: "끝냄", exact: true })).toBeEnabled();
+  await expect(
+    tax.getByRole("button", { name: "끝냄", exact: true }),
+  ).toBeEnabled();
 });
 
 test("숨은 답의 물음 카드는 보이는 답 뒤 대화 맨 아래에 그리고, 숨은 답의 끝난 카드는 그리지 않는다", async ({
@@ -232,19 +274,36 @@ test("숨은 답의 물음 카드는 보이는 답 뒤 대화 맨 아래에 그�
   await routeCards(page, roomId, holder);
   await answerOnce(page, roomId);
   holder.cards = [
-    { followUpId: followUpId(1), answerExecutionId: HIDDEN_ANSWER, state: "ASK", title: "택배 찾기", dueAt: null },
-    { followUpId: followUpId(2), answerExecutionId: HIDDEN_ANSWER, state: "DONE", title: "세금 내기", dueAt: null },
+    {
+      followUpId: followUpId(1),
+      answerExecutionId: HIDDEN_ANSWER,
+      state: "ASK",
+      title: "택배 찾기",
+      dueAt: null,
+    },
+    {
+      followUpId: followUpId(2),
+      answerExecutionId: HIDDEN_ANSWER,
+      state: "DONE",
+      title: "세금 내기",
+      dueAt: null,
+    },
   ];
   await page.reload();
 
   const cards = flowCards(page);
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("택배 찾기");
-  await expect(cards.getByRole("button", { name: "끝냄", exact: true })).toBeVisible();
+  await expect(
+    cards.getByRole("button", { name: "끝냄", exact: true }),
+  ).toBeVisible();
   // 맨 아래 목록은 마지막 답보다 뒤에 있다.
   const answer = page.getByTestId("assistant-message").last();
   const after = await answer.evaluate(
-    (node, card) => Boolean(node.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    (node, card) =>
+      Boolean(
+        node.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
     await cards.elementHandle(),
   );
   expect(after, "숨은 답의 물음 카드가 마지막 답보다 앞에 있다").toBe(true);

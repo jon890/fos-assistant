@@ -15,6 +15,7 @@ import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.ChildObservation;
+import com.bifos.assistant.quality.application.dto.MidTurnJudgment;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -40,6 +41,9 @@ import java.util.Set;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 기능 하나가 돈 평가 대화에서 판정에 쓸 값을 모은다. 실행 줄과 사건, 답 메시지, 결과물, 보관 줄을 읽기만 한다.
@@ -49,6 +53,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class DeployCheckObserver {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final AgentExecutionRepository executions;
     private final ConversationRootExecutions rootExecutions;
@@ -77,10 +83,66 @@ class DeployCheckObserver {
     }
 
 
+    /** 그 대화의 실행 트리에 지금까지 적힌 마지막 사건 번호다. 사건이 없으면 0 이다. 차례 동작 뒤 도구를 고르는 경계다. */
+    long lastEventId(Long conversationId) {
+        return treeEvents(conversationId).stream().mapToLong(ExecutionEvent::id).max().orElse(0);
+    }
+
+
+    /** 그 대화의 실행 트리에서 {@code afterEventId} 뒤에 적힌 끝난 도구 사건이다. 동작 뒤 새 루트와, 기존 트리에서 이어 간 하위 작업의 호출을 함께 본다. */
+    List<ToolObservation> toolsAfter(Long conversationId, long afterEventId) {
+        return treeEvents(conversationId).stream()
+            .filter(event -> event.id() > afterEventId && event.eventType() == ExecutionEventType.TOOL_COMPLETED)
+            .map(event -> new ToolObservation(event.toolName(), Boolean.TRUE.equals(event.failed())))
+            .toList();
+    }
+
+
+    private List<ExecutionEvent> treeEvents(Long conversationId) {
+        List<Long> rootIds = roots(conversationId).stream().map(AgentExecution::id).toList();
+        List<Long> allIds = Stream.concat(rootIds.stream(), descendants(rootIds).stream().map(AgentExecution::id)).toList();
+        return allIds.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(allIds);
+    }
+
+
     /** 모델 호출 수다. 그 대화의 실행 줄 수(루트와 자손)로 센다. */
     int modelCalls(Long conversationId) {
         List<Long> rootIds = roots(conversationId).stream().map(AgentExecution::id).toList();
         return rootIds.size() + descendants(rootIds).size();
+    }
+
+
+    /**
+     * 그 대화에서 답 중에 보낸 글의 판단 기록이다. 판단 줄은 그 글을 보낼 때 돌던 turn 루트 아래의 에이전트 없는 실행이고 결과는 {@code INTENT_JUDGED} 사건의
+     * {@code detail} 에 있다(docs/features/chat/mid-turn-message/design.md 의 「판단 기록」). 읽지 못한 사건은 판단 실패로 센다.
+     */
+    List<MidTurnJudgment> midTurnJudgments(Long conversationId) {
+        List<Long> judgeIds = descendants(roots(conversationId).stream().map(AgentExecution::id).toList()).stream()
+            .filter(execution -> execution.agentId() == null)
+            .map(AgentExecution::id)
+            .toList();
+        if (judgeIds.isEmpty()) {
+            return List.of();
+        }
+        return events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(judgeIds).stream()
+            .filter(event -> event.eventType() == ExecutionEventType.INTENT_JUDGED)
+            .map(event -> judgment(event.detail()))
+            .toList();
+    }
+
+
+    private static MidTurnJudgment judgment(String detail) {
+        try {
+            JsonNode node = JSON.readTree(detail == null ? "{}" : detail);
+            return new MidTurnJudgment(textOrNull(node.get("intent")), textOrNull(node.get("failure")));
+        } catch (JacksonException ex) {
+            return new MidTurnJudgment(null, "UNREADABLE");
+        }
+    }
+
+
+    private static String textOrNull(JsonNode node) {
+        return node == null || node.isNull() ? null : node.asString();
     }
 
 

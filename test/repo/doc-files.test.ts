@@ -4,7 +4,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { AREA_DATA, FEATURES_DIR, STATUSES, readFeatures, renderAreaIndex, renderRootIndex } from "../../scripts/docs/feature-docs.ts";
+import {
+  AREA_DATA,
+  FEATURES_DIR,
+  STATUSES,
+  readFeatures,
+  renderAreaIndex,
+  renderRootIndex,
+} from "../../scripts/docs/feature-docs.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
@@ -23,7 +30,9 @@ const FEATURE_ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
  * 규칙은 ADR-20261201 / feature-areas 와 ADR-20261206 / flow-docs 가 정한다.
  */
 // 기능 id `tasks` 는 막는다. 이동 스크립트가 영역 이름과 같은 기능의 옛 계획 폴더(`docs/features/chat/tasks/`)로 읽는다.
-const FEATURE_FOLDER_FILE = new RegExp(`^([a-z0-9]+)/(?!tasks/)(${FEATURE_ID})/(?:README\\.md|flow\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`);
+const FEATURE_FOLDER_FILE = new RegExp(
+  `^([a-z0-9]+)/(?!tasks/)(${FEATURE_ID})/(?:README\\.md|flow\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`,
+);
 
 /** 플러그인 하나의 개발 내용을 갖는 기능 폴더다. ADR-20261009 / feature-docs 의 예외이고 같은 이름의 플러그인 디렉터리가 있어야 한다. */
 const CONNECTOR_ID = /^([a-z0-9]+(?:-[a-z0-9]+)*)-connector$/;
@@ -32,13 +41,17 @@ const CONNECTOR_ID = /^([a-z0-9]+(?:-[a-z0-9]+)*)-connector$/;
 function featureProblemOf(name: string): string | undefined {
   if (name === "README.md") return undefined;
   if (!name.includes("/")) {
-    return /\.md$/.test(name) ? "옛 꼴의 기능 파일이다. docs/features/<영역>/<id>/README.md 로 옮긴다(node scripts/docs/move-features.ts)" : "docs/features/ 바로 아래에는 README.md 와 영역 폴더만 둔다";
+    return /\.md$/.test(name)
+      ? "옛 꼴의 기능 파일이다. docs/features/<영역>/<id>/README.md 로 옮긴다(node scripts/docs/move-features.ts)"
+      : "docs/features/ 바로 아래에는 README.md 와 영역 폴더만 둔다";
   }
   const area = name.split("/")[0];
-  if (!(area in AREA_DATA.areas)) return "docs/features/ 아래 폴더는 scripts/docs/feature-areas.json 의 영역만 둔다. 옛 기능 폴더면 node scripts/docs/move-features.ts 로 옮긴다";
+  if (!(area in AREA_DATA.areas))
+    return "docs/features/ 아래 폴더는 scripts/docs/feature-areas.json 의 영역만 둔다. 옛 기능 폴더면 node scripts/docs/move-features.ts 로 옮긴다";
   if (name === `${area}/README.md`) return undefined;
   const match = FEATURE_FOLDER_FILE.exec(name);
-  if (!match) return "기능 폴더 <영역>/<id>/ 에는 README.md, flow.md, spec.md, design.md, tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
+  if (!match)
+    return "기능 폴더 <영역>/<id>/ 에는 README.md, flow.md, spec.md, design.md, tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
   const connector = CONNECTOR_ID.exec(match[2])?.[1];
   if (connector && !existsSync(join(REPO_ROOT, "connectors", connector))) {
     return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 가 있어야 한다";
@@ -48,10 +61,13 @@ function featureProblemOf(name: string): string | undefined {
 
 /** 정해진 이름 밖에 두는 문서와 그 까닭이다. 까닭이 없으면 더하지 않는다. */
 export const EXCEPTIONS: Record<string, string> = {
-  "docs/privacy.md": "바깥 주소가 고정이다. Google OAuth 동의 화면이 이 경로를 가리킨다",
+  "docs/privacy.md":
+    "바깥 주소가 고정이다. Google OAuth 동의 화면이 이 경로를 가리킨다",
   "hermes/docs/contract/INDEX.md": "upstream Hermes 의 동작 계약 목록이다",
-  "docs/self-hosting.md": "구현 전인 계획서가 이 파일의 환경 변수 표를 고친다. 그 계획이 끝나면 README 와 설정 파일 주석으로 옮긴다",
-  "docs/glossary.md": "에이전트가 매번 읽는 AGENTS.md 를 짧게 두려고 용어 표만 분리했다",
+  "docs/self-hosting.md":
+    "구현 전인 계획서가 이 파일의 환경 변수 표를 고친다. 그 계획이 끝나면 README 와 설정 파일 주석으로 옮긴다",
+  "docs/glossary.md":
+    "에이전트가 매번 읽는 AGENTS.md 를 짧게 두려고 용어 표만 분리했다",
 };
 
 /** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. 스킬 묶음 사본은 참고 파일까지 스킬이 읽는다. */
@@ -92,31 +108,50 @@ export function problemOf(file: string): string | undefined {
     const rest = inDocs[2];
     if (rest.startsWith("images/")) return undefined;
     // rule-53: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
-    if (!inDocs[1] && /^code-rules\/(?:INDEX|rule-[1-9]\d*)\.md$/.test(rest)) return undefined;
-    if (!inDocs[1] && rest.startsWith("features/")) return featureProblemOf(rest.slice("features/".length));
+    if (!inDocs[1] && /^code-rules\/(?:INDEX|rule-[1-9]\d*)\.md$/.test(rest))
+      return undefined;
+    if (!inDocs[1] && rest.startsWith("features/"))
+      return featureProblemOf(rest.slice("features/".length));
     // 여러 기능을 거치는 여정은 목록 INDEX.md 와 흐름 하나에 파일 하나로 둔다(ADR-20261206 / flow-docs).
     if (!inDocs[1] && rest.startsWith("flows/")) {
-      return /^flows\/(?:INDEX|(?!index\.md$)[a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.test(rest) ? undefined : "docs/flows/ 에는 INDEX.md 와 소문자 영문, 숫자, 하이픈 이름의 흐름 파일만 둔다";
+      return /^flows\/(?:INDEX|(?!index\.md$)[a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.test(
+        rest,
+      )
+        ? undefined
+        : "docs/flows/ 에는 INDEX.md 와 소문자 영문, 숫자, 하이픈 이름의 흐름 파일만 둔다";
     }
     // upstream Hermes 동작 계약은 이 폴더 바로 아래의 목록과 주제 파일에 둔다.
-    if (/^hermes\/docs\/contract\/(?:INDEX|[a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.test(file)) return undefined;
+    if (
+      /^hermes\/docs\/contract\/(?:INDEX|[a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.test(
+        file,
+      )
+    )
+      return undefined;
     if (rest.includes("/")) return "docs 아래에 하위 디렉터리를 두지 않는다";
-    if ((inDocs[1] ? MODULE_NAMES : ROOT_NAMES).has(rest) || file in EXCEPTIONS) return undefined;
+    if ((inDocs[1] ? MODULE_NAMES : ROOT_NAMES).has(rest) || file in EXCEPTIONS)
+      return undefined;
     return "정해진 이름이 아니다. 기능은 docs/features/ 의 기능 파일이나 그 절로 더한다";
   }
   if (file.startsWith("backend/core/src/main/resources/playbooks/")) {
-    return /^backend\/core\/src\/main\/resources\/playbooks\/[a-z0-9]+(?:-[a-z0-9]+)*\/(?:PLAYBOOK\.md|references\/(?:access|flow|blocks|handoff)\.md)$/.test(file)
-      ? undefined : "playbook 은 사이트별 PLAYBOOK.md 와 정해진 참고 파일 이름을 쓴다";
+    return /^backend\/core\/src\/main\/resources\/playbooks\/[a-z0-9]+(?:-[a-z0-9]+)*\/(?:PLAYBOOK\.md|references\/(?:access|flow|blocks|handoff)\.md)$/.test(
+      file,
+    )
+      ? undefined
+      : "playbook 은 사이트별 PLAYBOOK.md 와 정해진 참고 파일 이름을 쓴다";
   }
   if (OUTSIDE_DOCS.some((pattern) => pattern.test(file))) return undefined;
   return "docs 밖에는 README, AGENTS, 스킬 파일만 둔다";
 }
 
 function markdownFiles(): string[] {
-  return execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "*.md"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  })
+  return execFileSync(
+    "git",
+    ["ls-files", "-z", "-co", "--exclude-standard", "*.md"],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    },
+  )
     .split("\0")
     .filter((file) => file !== "" && existsSync(join(REPO_ROOT, file)));
 }
@@ -131,9 +166,18 @@ test("Markdown 파일은 정해진 이름과 예외 자리에만 있다", () => 
 
 test("docs/features 아래 추적 파일은 확장자와 상관없이 정해진 자리에 있다", () => {
   // markdownFiles() 는 .md 만 보므로 tasks/<계획>/index.json 같은 다른 확장자는 여기서 확인한다.
-  const files = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "docs/features"], { cwd: REPO_ROOT, encoding: "utf8" })
+  const files = execFileSync(
+    "git",
+    ["ls-files", "-z", "-co", "--exclude-standard", "docs/features"],
+    { cwd: REPO_ROOT, encoding: "utf8" },
+  )
     .split("\0")
-    .filter((file) => file !== "" && !file.endsWith(".md") && existsSync(join(REPO_ROOT, file)));
+    .filter(
+      (file) =>
+        file !== "" &&
+        !file.endsWith(".md") &&
+        existsSync(join(REPO_ROOT, file)),
+    );
   const problems = files.flatMap((file) => {
     const problem = problemOf(file);
     return problem ? [`${file}: ${problem}`] : [];
@@ -142,34 +186,77 @@ test("docs/features 아래 추적 파일은 확장자와 상관없이 정해진 
 });
 
 test("예외 목록의 파일이 있다", () => {
-  const missing = Object.keys(EXCEPTIONS).filter((file) => !existsSync(join(REPO_ROOT, file)));
+  const missing = Object.keys(EXCEPTIONS).filter(
+    (file) => !existsSync(join(REPO_ROOT, file)),
+  );
   assert.deepEqual(missing, []);
 });
 
 test("Hermes 계약 목록은 같은 폴더의 모든 주제 문서를 한 번씩 가리킨다", () => {
   const dir = "hermes/docs/contract/";
   const index = `${dir}INDEX.md`;
-  const files = markdownFiles().filter((file) => file.startsWith(dir) && file !== index);
-  const listed = [...readFileSync(join(REPO_ROOT, index), "utf8").matchAll(/^\| \[[^\]]+\]\(([a-z0-9-]+\.md)\) \|/gm)]
-    .map((match) => dir + match[1]);
+  const files = markdownFiles().filter(
+    (file) => file.startsWith(dir) && file !== index,
+  );
+  const listed = [
+    ...readFileSync(join(REPO_ROOT, index), "utf8").matchAll(
+      /^\| \[[^\]]+\]\(([a-z0-9-]+\.md)\) \|/gm,
+    ),
+  ].map((match) => dir + match[1]);
   assert.ok(files.length > 0);
   assert.deepEqual(listed.sort(), files.sort());
 });
 
 test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파일은 실패한다", () => {
-  for (const file of ["docs/prd.md", "docs/code-architecture.md", "docs/glossary.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md", "hermes/docs/contract/INDEX.md", "hermes/docs/contract/runs-api.md"]) {
+  for (const file of [
+    "docs/prd.md",
+    "docs/code-architecture.md",
+    "docs/glossary.md",
+    "backend/docs/data-schema.md",
+    "web/docs/code-architecture.md",
+    "docs/privacy.md",
+    "docs/adr/INDEX.md",
+    "backend/docs/adr/archive/ADR-006-x.md",
+    "hermes/docs/contract/INDEX.md",
+    "hermes/docs/contract/runs-api.md",
+  ]) {
     assert.equal(problemOf(file), undefined, file);
   }
-  for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "backend/docs/features/x.md", "notes.md", ".claude/notes.md", ".claude/skills/x/notes.md", ".claude/skills/x/references/sub/y.md", "hermes/plugins/x/NOTES.md", "hermes/docs/contract/sub/runs-api.md", "web/docs/contract/runs-api.md"]) {
+  for (const file of [
+    "backend/docs/flow.md",
+    "web/docs/flow.md",
+    "web/docs/prd.md",
+    "docs/flow.md",
+    "docs/data-schema.md",
+    "docs/connectors.md",
+    "backend/docs/memory.md",
+    "web/docs/frontend/chat.md",
+    "backend/docs/features/x.md",
+    "notes.md",
+    ".claude/notes.md",
+    ".claude/skills/x/notes.md",
+    ".claude/skills/x/references/sub/y.md",
+    "hermes/plugins/x/NOTES.md",
+    "hermes/docs/contract/sub/runs-api.md",
+    "web/docs/contract/runs-api.md",
+  ]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });
 
 test("플러그인 바뀐 점 조각은 등급이 붙은 이름만 plugin-changes/<폴더> 에 둘 수 있다", () => {
-  for (const file of ["plugin-changes/gmail/search.minor.md", "plugin-changes/career/fix-1.patch.md"]) {
+  for (const file of [
+    "plugin-changes/gmail/search.minor.md",
+    "plugin-changes/career/fix-1.patch.md",
+  ]) {
     assert.equal(problemOf(file), undefined, file);
   }
-  for (const file of ["plugin-changes/gmail/search.md", "plugin-changes/search.minor.md", "plugin-changes/notes.md", "connectors/changes/gmail/search.minor.md"]) {
+  for (const file of [
+    "plugin-changes/gmail/search.md",
+    "plugin-changes/search.minor.md",
+    "plugin-changes/notes.md",
+    "connectors/changes/gmail/search.minor.md",
+  ]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });
@@ -228,8 +315,13 @@ test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 흐름, 스
 test("기능 폴더마다 README 가 있고 맨 위에 진행 상태 줄이 있다", () => {
   const problems = readFeatures().flatMap((entry) => {
     const where = `${FEATURES_DIR}/${entry.area}/${entry.id}/README.md`;
-    if (!existsSync(join(REPO_ROOT, where))) return [`${where}: 기능 폴더에 README.md 가 없다`];
-    return entry.status ? [] : [`${where}: 제목 다음 첫 줄이 「상태: ${STATUSES.join(" | ")}」 가 아니다`];
+    if (!existsSync(join(REPO_ROOT, where)))
+      return [`${where}: 기능 폴더에 README.md 가 없다`];
+    return entry.status
+      ? []
+      : [
+          `${where}: 제목 다음 첫 줄이 「상태: ${STATUSES.join(" | ")}」 가 아니다`,
+        ];
   });
   assert.deepEqual(problems, []);
 });
@@ -237,10 +329,17 @@ test("기능 폴더마다 README 가 있고 맨 위에 진행 상태 줄이 있�
 test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내용과 같다", () => {
   // 상태의 원본은 기능 README 다. 목록이 어긋나면 node scripts/docs/move-features.ts 로 다시 만든다.
   const entries = readFeatures();
-  const read = (file: string) => (existsSync(join(REPO_ROOT, file)) ? readFileSync(join(REPO_ROOT, file), "utf8") : "");
+  const read = (file: string) =>
+    existsSync(join(REPO_ROOT, file))
+      ? readFileSync(join(REPO_ROOT, file), "utf8")
+      : "";
   assert.equal(read(`${FEATURES_DIR}/README.md`), renderRootIndex());
   for (const area of Object.keys(AREA_DATA.areas)) {
-    assert.equal(read(`${FEATURES_DIR}/${area}/README.md`), renderAreaIndex(area, entries), area);
+    assert.equal(
+      read(`${FEATURES_DIR}/${area}/README.md`),
+      renderAreaIndex(area, entries),
+      area,
+    );
   }
 });
 
@@ -252,34 +351,84 @@ test("기능 목록은 영역마다 기능 수를 적지 않아 기능 폴더를
 });
 
 test("코드 옆 README 와 스킬, 계획서는 docs 밖에 둘 수 있다", () => {
-  for (const file of [".claude/spec-overlay.md", ".claude/plan-overlay.md", ".claude/verify-overlay.md", ".claude/docs-audit-overlay.md", "README.md", "README.ko.md", "hermes/plugins/fos-ctx/README.md", "hermes/AGENTS.md", "connectors/gmail/skills/mail/SKILL.md", "hermes/skill-packages/x/SKILL.md", "hermes/skill-packages/x/references/y.md", ".claude/skills/x/SKILL.md", ".claude/skills/x/references/y.md", "tasks/plan1-x/phase-01.md"]) {
+  for (const file of [
+    ".claude/spec-overlay.md",
+    ".claude/plan-overlay.md",
+    ".claude/verify-overlay.md",
+    ".claude/docs-audit-overlay.md",
+    "README.md",
+    "README.ko.md",
+    "hermes/plugins/fos-ctx/README.md",
+    "hermes/AGENTS.md",
+    "connectors/gmail/skills/mail/SKILL.md",
+    "hermes/skill-packages/x/SKILL.md",
+    "hermes/skill-packages/x/references/y.md",
+    ".claude/skills/x/SKILL.md",
+    ".claude/skills/x/references/y.md",
+    "tasks/plan1-x/phase-01.md",
+  ]) {
     assert.equal(problemOf(file), undefined, file);
   }
 });
 
 test("여러 기능을 거치는 흐름 문서는 docs/flows 바로 아래의 INDEX 와 흐름 파일만 허용한다", () => {
-  for (const file of ["docs/flows/INDEX.md", "docs/flows/delegated-work.md", "docs/flows/login-2.md"]) {
+  for (const file of [
+    "docs/flows/INDEX.md",
+    "docs/flows/delegated-work.md",
+    "docs/flows/login-2.md",
+  ]) {
     assert.equal(problemOf(file), undefined, file);
   }
-  for (const file of ["docs/flows/index.md", "docs/flows/Delegated.md", "docs/flows/a_b.md", "docs/flows/agent/delegated-work.md", "docs/flows/notes.txt", "backend/docs/flows/x.md", "web/docs/flows/INDEX.md"]) {
+  for (const file of [
+    "docs/flows/index.md",
+    "docs/flows/Delegated.md",
+    "docs/flows/a_b.md",
+    "docs/flows/agent/delegated-work.md",
+    "docs/flows/notes.txt",
+    "backend/docs/flows/x.md",
+    "web/docs/flows/INDEX.md",
+  ]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });
 
 test("규칙 문서는 루트의 INDEX와 양의 정수 번호 파일만 허용한다", () => {
-  for (const file of ["docs/code-rules/INDEX.md", "docs/code-rules/rule-1.md", "docs/code-rules/rule-120.md"]) {
+  for (const file of [
+    "docs/code-rules/INDEX.md",
+    "docs/code-rules/rule-1.md",
+    "docs/code-rules/rule-120.md",
+  ]) {
     assert.equal(problemOf(file), undefined, file);
   }
-  for (const file of ["docs/code-rules/index.md", "docs/code-rules/rule-0.md", "docs/code-rules/rule-01.md", "docs/code-rules/rule-x.md", "docs/code-rules/notes.md", "docs/code-rules/sub/rule-1.md", "backend/docs/code-rules/rule-1.md", "web/docs/code-rules/INDEX.md", "hermes/docs/code-rules/rule-1.md"]) {
+  for (const file of [
+    "docs/code-rules/index.md",
+    "docs/code-rules/rule-0.md",
+    "docs/code-rules/rule-01.md",
+    "docs/code-rules/rule-x.md",
+    "docs/code-rules/notes.md",
+    "docs/code-rules/sub/rule-1.md",
+    "backend/docs/code-rules/rule-1.md",
+    "web/docs/code-rules/INDEX.md",
+    "hermes/docs/code-rules/rule-1.md",
+  ]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });
 
 test("계약 변경 조각은 등급이 붙은 이름만 contracts/changes 에 둘 수 있다", () => {
-  for (const file of ["contracts/changes/add-field.minor.md", "contracts/changes/fix-1.patch.md", "contracts/changes/drop.major.md"]) {
+  for (const file of [
+    "contracts/changes/add-field.minor.md",
+    "contracts/changes/fix-1.patch.md",
+    "contracts/changes/drop.major.md",
+  ]) {
     assert.equal(problemOf(file), undefined, file);
   }
-  for (const file of ["contracts/changes/add-field.md", "contracts/changes/add.huge.md", "contracts/changes/sub/add.minor.md", "contracts/notes.md"]) {
+  for (const file of [
+    "contracts/changes/add-field.md",
+    "contracts/changes/add.huge.md",
+    "contracts/changes/sub/add.minor.md",
+    "contracts/notes.md",
+  ]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });

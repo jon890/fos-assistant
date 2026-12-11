@@ -9,6 +9,7 @@ import {
   retryDelivery as requestDeliveryRetry,
 } from "@/lib/chat-api";
 import {
+  newTurnStreamState,
   ErrorPayload,
   ConversationSessionProps,
 } from "./conversation-session-types";
@@ -80,7 +81,7 @@ export function useConversationRetry({
     const version = selectionVersion.current;
     const pendingId = `assistant-retry-question-${Date.now()}`;
     const answer = createPendingAnswer(setTurns, pendingId);
-    const stream = { started: false, done: false, reportedError: false };
+    const stream = newTurnStreamState();
     const savedBefore = savedIdsOf(turns);
     /** 스트림이 끊겨 보는 창으로 넘어갔다. 보기가 입력창을 풀므로 끝낼 때 풀지 않는다. */
     let handedOff = false;
@@ -189,7 +190,7 @@ export function useConversationRetry({
     const version = selectionVersion.current;
     const pendingId = `assistant-retry-${Date.now()}`;
     const answer = createPendingAnswer(setTurns, pendingId);
-    const stream = { started: false, done: false, reportedError: false };
+    const stream = newTurnStreamState();
     const savedBefore = savedIdsOf(turns);
     const deliveryLine = turns.find(
       (turn) => turn.delivery?.id === deliveryId,
