@@ -184,16 +184,6 @@ jobs:
       - name: 실제 MySQL 검사
         if: matrix.suite == 'mysql'
         run: bun scripts/checks/check-mysql-migration.ts
-      # 테스트 시간 기록이다. JUnit XML 만 올려 orch 가 테스트 클래스별 시간을 모은다(이름은 test-times-* 로 맞춘다).
-      # 실패한 실행도 올린다. orch 가 실패한 묶음을 시간 기록에서 뺀다.
-      - name: 테스트 시간 기록
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: test-times-backend-${{ matrix.module }}-attempt-${{ github.run_attempt }}
-          path: backend/*/build/test-results/**/TEST-*.xml
-          if-no-files-found: ignore
-          retention-days: 7
       # 버전 날짜로 14일이 지난 마이그레이션 데이터 테스트가 남아 있으면 경고만 낸다. 지우는 절차는 backend/docs/data-schema.md 가 갖는다.
       - name: 지울 마이그레이션 데이터 테스트 후보 (경고)
         if: matrix.suite == 'mysql'
@@ -209,18 +199,18 @@ jobs:
             backend/app/build/test-results
           if-no-files-found: ignore
           retention-days: 7
-      # JVM 을 나눈 효과를 클래스별 시간으로 재려고 성공한 실행의 보고서도 짧게 둔다.
-      - name: 성공한 백엔드 검사 보고서
-        if: success()
+      # 테스트 시간 기록이다. JUnit XML 만 올려 orch 가 테스트 클래스별 시간을 모은다(이름은 test-times-* 로 맞춘다).
+      # 성공한 실행의 보고서(backend-report-ok-*)를 대신한다. 실패한 실행도 올리고, orch 가 실패한 묶음을 시간 기록에서 뺀다.
+      # 업로드가 실패해도 검사 결과는 바꾸지 않는다.
+      - name: 테스트 시간 기록
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: backend-report-ok-${{ matrix.module }}-attempt-${{ github.run_attempt }}
-          path: |
-            backend/core/build/test-results
-            backend/admin/build/test-results
-            backend/app/build/test-results
+          name: test-times-backend-${{ matrix.module }}-attempt-${{ github.run_attempt }}
+          path: backend/*/build/test-results/**/TEST-*.xml
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 7
 
   # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
   browser-backend:
@@ -340,6 +330,7 @@ jobs:
           retention-days: 7
       - name: 테스트 시간 기록
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-times-browser-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
@@ -549,6 +540,7 @@ jobs:
           'test/**/*.test.ts' 'scripts/**/*.test.ts'
       - name: 테스트 시간 기록
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-times-unit-attempt-${{ github.run_attempt }}
@@ -809,6 +801,7 @@ jobs:
           pnpm build
       - name: 테스트 시간 기록
         if: ${{ !cancelled() && steps.web-tests.outcome != 'skipped' }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-times-web-attempt-${{ github.run_attempt }}
