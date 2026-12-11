@@ -284,8 +284,8 @@ public class McpBrowserLoginNeededTool {
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
-                + "간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 "
-                + "browser_simple_auth_request 를 쓴다. "
+                + "도구 목록에 browser_simple_auth_request 가 있으면, 간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 "
+                + "간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 browser_simple_auth_request 를 쓴다. "
                 + "url 로 부를 때도, url 없이 지금 화면에서 부를 때도 message 에 사람이 로그인 화면에서 할 일을 한 문장으로 쓴다. 넘겨받은 화면의 한 줄로 보인다. "
                 + "isError 면 message 의 까닭을 알린다.",
             "inputSchema", schema);

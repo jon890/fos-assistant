@@ -141,7 +141,7 @@ class SharedInstructionsComposeTest {
         String text = shared.compose(null, InstructionScope.CONVERSATION).split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
 
         assertThat(text).contains("간편인증으로 로그인해 달라고 했고", "browser_login_needed 를 부르지 않는다", "browser_page_open", "browser_simple_auth_request",
-            "본인 정보는 대화로 받지 않는다").doesNotContain("정부24", "gov.kr");
+            "작업 지식의 접근 절이 그 사이트에 간편인증으로 로그인한다고 적었을 때", "본인 정보는 대화로 받지 않는다").doesNotContain("정부24", "gov.kr");
         assertThat(InstructionSections.of(InstructionSectionKey.RELOGIN).qualityBundles()).contains("chat-service-connection");
     }
 
