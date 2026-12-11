@@ -176,6 +176,35 @@ class EmptyAnswerRetryTest {
 
 
     @Test
+    @DisplayName("다시 묻는 중에 사용자가 멈춰도 첫 run 에 끼워 전달된 글은 전달됨으로 남고 확인 못 함으로 바뀌지 않는다")
+    void stopDuringRetryKeepsFirstSteerDelivered() {
+        AtomicInteger next = new AtomicInteger();
+        stub().willAnswer(command -> next.getAndIncrement() == 0
+            ? HermesRunResult.of("run-0", command.sessionId(), "completed", "", "model", "provider", new TokenUsage(10L, null, 5L, 15L))
+            : HermesRunResult.of("run-1", command.sessionId(), "cancelled", "", "model", "provider", TokenUsage.empty()));
+        AtomicReference<Long> steered = new AtomicReference<>();
+        stub().beforeAwait(() -> {
+            AgentExecution running = executions.findAll().getFirst();
+            if (steered.get() == null) {
+                steered.set(messages.save(ChatMessage.fromSteer(running.conversationId(), user.id(), "이것도 봐 줘", running.id(),
+                    SteerState.DELIVERED, null, Instant.now())).id());
+            } else {
+                chat.stop(user, running.id());
+            }
+        });
+
+        try {
+            chat.send(user, null, "다시 묻는 중에 멈추기", "empty-answer");
+        } catch (ApiException ignored) {
+            // 중지로 끝나는 방식은 이 테스트가 보지 않는다
+        }
+
+        assertThat(stub().received()).hasSize(2);
+        assertThat(messages.findById(steered.get()).orElseThrow().steerState()).isEqualTo(SteerState.DELIVERED);
+    }
+
+
+    @Test
     @DisplayName("다시 묻는 run 이 도는 동안에는 글을 끼우지 않는다. 그 사이 온 글은 다음 차례로 간다")
     void retryRunTakesNoSteer() {
         answerInOrder("", "다시 물은 답");
