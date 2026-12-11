@@ -27,7 +27,7 @@ import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
-import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
+import com.bifos.assistant.quality.application.dto.EvalModelPick;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
@@ -56,7 +56,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 평가 사용자의 새 대화에서 문항을 차례로 보내고 판정한 뒤 문항이 만든 것을 비운다(docs/features/admin/agent-quality/design.md 의 「평가 한 번의 흐름」).
+ * 평가 한 번을 끝까지 돌린다(docs/features/admin/agent-quality/design.md 의 「평가 한 번의 흐름」).
+ *
+ * <p>고른 묶음의 문항을 파일 순서대로 하나씩 평가 전용 사용자의 새 대화로 보낸다. 사람이 보낸 질문과 같은 {@link ChatService#send} 길이고, 승인 카드는
+ * 화면 단추와 같은 승인 서비스로 누른다. 문항이 끝나면 판정하고 그 대화가 만든 것을 바로 비운다. 배포 뒤 확인과는 겹쳐도 된다(스펙 DECISION23).
  */
 @Slf4j
 @Component
@@ -131,7 +134,7 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout), new QuestionEnd(EvalCleanupOutcome.CLEANED, false));
+                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, new EvalModelPick(tier, model), slots, timeout), new QuestionEnd(EvalCleanupOutcome.CLEANED, false));
                     cleanup = cleanup.and(end.cleanup());
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId, primary.hermesProfile());
@@ -168,13 +171,14 @@ class EvalRunner {
                 .toList();
             runs.finish(runId, results, stopped, cleanup);
         } catch (RuntimeException ex) {
+            // 줄이 RUNNING 으로 남으면 재기동이 끝내고 EvalCleaner 가 다시 비운 뒤 비우기 끝남을 적는다
             log.error("평가 줄을 끝내지 못했다 runId={}", runId, ex);
         }
     }
 
 
     /** 문항 하나를 돌리고 판정하고 비운다. 통과하지 못했는데 평가 비서의 Control Plane MCP 연결이 끊겨 있으면 까닭을 환경 오류로 바꾼다. 만든 것을 모두 지웠는지와 환경 오류였는지 돌려준다. */
-    private QuestionEnd runQuestion(Long runId, EvalBundle bundle, EvalQuestion original, CurrentUser evaluation, Agent primary, ModelPick pick, Map<String, String> slots, Duration timeout) {
+    private QuestionEnd runQuestion(Long runId, EvalBundle bundle, EvalQuestion original, CurrentUser evaluation, Agent primary, EvalModelPick pick, Map<String, String> slots, Duration timeout) {
         String bundleId = bundle.id();
         Optional<EvalQuestion> filled = EvalBundles.fill(original, slots);
         if (filled.isEmpty()) {
@@ -288,10 +292,11 @@ class EvalRunner {
             }
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
-            // 실패를 기록하고, 남은 것은 다음 시작과 하루 정리가 다시 비운다.
+            // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
             status = EvalItemStatus.FAILED;
             reason = duringRejected ? reason : RUN_FAILED;
+            // 비우다 멈췄으므로 남은 것이 있다. CLEANED 로 두면 다시 비우기가 이 줄을 고르지 않는다
             cleanup = EvalCleanupOutcome.RETRY;
         } finally {
             opened.release();
@@ -302,13 +307,6 @@ class EvalRunner {
         return new QuestionEnd(cleanup, environment);
     }
 
-
-    private record ModelPick(ModelTier tier, ModelChoice model) {
-
-        PinnedModel pinned() {
-            return model == null ? null : new PinnedModel(model.provider(), model.model(), model.reasoningEffort());
-        }
-    }
 
     private record QuestionEnd(EvalCleanupOutcome cleanup, boolean environment) {
     }
@@ -489,6 +487,7 @@ class EvalRunner {
         private boolean approvalFailed;
         private boolean skipped;
         private String questionFailure;
+        /** 하지 못한 차례 동작과 그 까닭이다. */
         private String actionFailure;
         private final EvalActionTrail trail = new EvalActionTrail();
         private UUID lastCard;
