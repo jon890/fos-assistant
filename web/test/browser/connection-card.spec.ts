@@ -110,6 +110,8 @@ test("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로�
       .getByTestId("connection-card");
     await expect(card).toContainText("커리어 연결이 필요해요");
     await expect(card).toHaveAttribute("data-expanded", "true");
+    // 연결 칸 카드도 로그인 카드, 요청 카드와 같은 카드 틀을 쓴다(서비스 연결 스펙 REQ11).
+    await expect(card).toHaveAttribute("data-card-frame", "");
     await expect(card.getByLabel("GitHub token")).toHaveAttribute(
       "type",
       "password",
