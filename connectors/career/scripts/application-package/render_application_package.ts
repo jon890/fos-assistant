@@ -5,7 +5,10 @@ import { runCli } from "../lib/cli.ts";
 import { dirname, join, resolve } from "node:path";
 import { validateApplicationPackage } from "./validate_application_package.ts";
 import { validateSubmissionBundle } from "../resume-preparer/validate_submission_bundle.ts";
-import { loadApplicationForm, type ApplicationForm } from "./application_form_schema.ts";
+import {
+  loadApplicationForm,
+  type ApplicationForm,
+} from "./application_form_schema.ts";
 import { actionPanel } from "./render/actions.ts";
 import {
   EVIDENCE_LABELS,
@@ -14,10 +17,19 @@ import {
   TAB_KEYS,
   TOP_SECTION_TITLES,
 } from "./render/constants.ts";
-import { applicationFormPanel, primaryFiles, renderInterviewQuestions } from "./render/files.ts";
+import {
+  applicationFormPanel,
+  primaryFiles,
+  renderInterviewQuestions,
+} from "./render/files.ts";
 import { renderFitScore } from "./render/fit.ts";
 import { buildTabs, fillTemplate, readTemplate } from "./render/layout.ts";
-import { escapeHtml, renderMarkdown, splitSections, supportingSection } from "./render/markdown.ts";
+import {
+  escapeHtml,
+  renderMarkdown,
+  splitSections,
+  supportingSection,
+} from "./render/markdown.ts";
 import { documentTitle, statusFrom } from "./render/status.ts";
 import type { RenderAssets } from "./render/types.ts";
 
@@ -46,11 +58,21 @@ export function renderApplicationPackageHtml(
   const status = statusFrom(packageMarkdown);
   const sections = splitSections(packageMarkdown);
   const conclusion = sections.find((section) => section.title === "결론");
-  const fitScore = sections.some((section) => section.title === "공고 항목별 적합도")
+  const fitScore = sections.some(
+    (section) => section.title === "공고 항목별 적합도",
+  )
     ? renderFitScore(packageMarkdown)
     : "";
-  const tabs = buildTabs(sections, interviewMarkdown, assets, questionsMarkdown, postingMarkdown);
-  const submissionLabel = assets.submissionReady ? "제출 검증 완료" : "제출 준비 중";
+  const tabs = buildTabs(
+    sections,
+    interviewMarkdown,
+    assets,
+    questionsMarkdown,
+    postingMarkdown,
+  );
+  const submissionLabel = assets.submissionReady
+    ? "제출 검증 완료"
+    : "제출 준비 중";
   const statusBadges = [
     status.readiness &&
       `<span class="status readiness-${status.readiness}">${READINESS_LABELS[status.readiness]}</span>`,
@@ -59,9 +81,14 @@ export function renderApplicationPackageHtml(
     status.humanConfirmation &&
       `<span class="status human-${status.humanConfirmation}">${HUMAN_CONFIRMATION_LABELS[status.humanConfirmation]}</span>`,
     `<span class="status ${assets.submissionReady ? "evidence-safe" : "evidence-revise"}">${submissionLabel}</span>`,
-  ].filter(Boolean).join("\n        ");
+  ]
+    .filter(Boolean)
+    .join("\n        ");
   const heroNotes = sections
-    .filter((section) => section.title !== "결론" && TOP_SECTION_TITLES.has(section.title))
+    .filter(
+      (section) =>
+        section.title !== "결론" && TOP_SECTION_TITLES.has(section.title),
+    )
     .map((section) => supportingSection(section.title, section.body))
     .join("\n");
 
@@ -71,21 +98,30 @@ export function renderApplicationPackageHtml(
     STATUS_BADGES: statusBadges,
     FIT_SCORE: fitScore,
     CONCLUSION: [
-      conclusion ? `<div class="hero-copy">${renderMarkdown(conclusion.body)}</div>` : "",
+      conclusion
+        ? `<div class="hero-copy">${renderMarkdown(conclusion.body)}</div>`
+        : "",
       heroNotes ? `<div class="hero-notes">${heroNotes}</div>` : "",
-    ].filter(Boolean).join("\n      "),
+    ]
+      .filter(Boolean)
+      .join("\n      "),
     PRIMARY_FILES: [
       actionPanel(sections, assets),
       primaryFiles(applicationForm, assets),
       applicationFormPanel(applicationForm),
-    ].filter(Boolean).join("\n    "),
+    ]
+      .filter(Boolean)
+      .join("\n    "),
     TAB_BUTTONS: tabs.buttons,
     TAB_PANELS: tabs.panels,
     GENERATED_AT: escapeHtml(generatedAt ?? new Date().toISOString()),
   });
 }
 
-export function renderApplicationPackage(applicationDirectory: string, outputPath?: string): string {
+export function renderApplicationPackage(
+  applicationDirectory: string,
+  outputPath?: string,
+): string {
   const directory = resolve(applicationDirectory);
   const validation = validateApplicationPackage(directory);
   if (!validation.passed) throw new Error(validation.errors.join("\n"));
@@ -95,17 +131,27 @@ export function renderApplicationPackage(applicationDirectory: string, outputPat
   const packageMarkdown = ["status.md", "fit.md", "strategy.md"]
     .map((file) => readIfPresent(join(directory, "evidence", file)))
     .join("\n\n");
-  const interviewMarkdown = readIfPresent(join(directory, "evidence", "candidate-interview.md"));
-  const applicationFormPath = join(directory, "evidence", "application-form.json");
+  const interviewMarkdown = readIfPresent(
+    join(directory, "evidence", "candidate-interview.md"),
+  );
+  const applicationFormPath = join(
+    directory,
+    "evidence",
+    "application-form.json",
+  );
   const postingPath = join(directory, "evidence", "posting.md");
   const submission = validateSubmissionBundle(directory);
   const html = renderApplicationPackageHtml(
     packageMarkdown,
     interviewMarkdown,
-    existsSync(applicationFormPath) ? loadApplicationForm(applicationFormPath) : undefined,
+    existsSync(applicationFormPath)
+      ? loadApplicationForm(applicationFormPath)
+      : undefined,
     {
       resumePdf: existsSync(join(directory, "resume.pdf")),
-      careerDescriptionPdf: existsSync(join(directory, "career-description.pdf")),
+      careerDescriptionPdf: existsSync(
+        join(directory, "career-description.pdf"),
+      ),
       submissionPdf: existsSync(join(directory, "submission.pdf")),
       submissionReady: submission.passed,
       submissionBlockers: submission.errors,
@@ -113,7 +159,9 @@ export function renderApplicationPackage(applicationDirectory: string, outputPat
     renderInterviewQuestions(directory),
     existsSync(postingPath) ? read(postingPath) : undefined,
   );
-  const destination = resolve(outputPath ?? join(directory, "application-package.html"));
+  const destination = resolve(
+    outputPath ?? join(directory, "application-package.html"),
+  );
   mkdirSync(dirname(destination), { recursive: true });
   writeFileSync(destination, html, "utf8");
   return destination;
@@ -126,7 +174,11 @@ if (import.meta.main) {
       summary: "지원 판단과 근거를 검토 화면 HTML 로 만든다.",
       positional: [
         { name: "<application-directory>", description: "지원 디렉터리" },
-        { name: "[output-path]", description: "출력 경로. 생략하면 기본 위치에 만든다", required: false },
+        {
+          name: "[output-path]",
+          description: "출력 경로. 생략하면 기본 위치에 만든다",
+          required: false,
+        },
       ],
     },
     ({ positional }) => {

@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -109,7 +113,10 @@ async function fetchDetailText(jobId: string): Promise<string> {
 }
 
 function normalizeTitle(job: CjJob): string {
-  return cleanDetail(job.many_lng_zz_title || job.zz_title || "", 180).replace(/<BR>/gi, " ");
+  return cleanDetail(job.many_lng_zz_title || job.zz_title || "", 180).replace(
+    /<BR>/gi,
+    " ",
+  );
 }
 
 function skillsFromText(text: string): string[] {
@@ -128,7 +135,9 @@ function skillsFromText(text: string): string[] {
     "MySQL",
   ];
   const low = text.toLowerCase();
-  return skills.filter((skill) => low.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => low.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 async function postingFromJob(job: CjJob): Promise<Posting | null> {
@@ -145,7 +154,10 @@ async function postingFromJob(job: CjJob): Promise<Posting | null> {
   const roleText = `${company} ${title} ${job.job_cd_nm ?? ""} ${job.location_cd_nm ?? ""}`;
   if (isContractRole(title)) return null;
   if (isNonTargetTitle(title)) return null;
-  if (!isTargetRole(roleText) && !hasKeyword(roleText, ["백엔드개발", "backend engineer"]))
+  if (
+    !isTargetRole(roleText) &&
+    !hasKeyword(roleText, ["백엔드개발", "backend engineer"])
+  )
     return null;
 
   const due = job.zz_till_hire === "Y" ? "" : norm(job.zz_end_dt_str);
@@ -166,10 +178,14 @@ async function postingFromJob(job: CjJob): Promise<Posting | null> {
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: due,
-    mainTasks: cleanDetail(`${title} / ${job.job_cd_nm ?? ""} / ${job.location_cd_nm ?? ""}`, 650),
+    mainTasks: cleanDetail(
+      `${title} / ${job.job_cd_nm ?? ""} / ${job.location_cd_nm ?? ""}`,
+      650,
+    ),
     requirements:
       "CJ Recruit 공식 목록 API에서 백엔드개발 직무로 확인했다. 세부 자격요건은 개별 공고 상세에서 재확인한다.",
-    preferred: "CJ ONE/회원/커머스 서비스 경험과 Java/Spring 백엔드 운영 경험의 전이성을 확인한다.",
+    preferred:
+      "CJ ONE/회원/커머스 서비스 경험과 Java/Spring 백엔드 운영 경험의 전이성을 확인한다.",
   };
 }
 
@@ -196,7 +212,9 @@ export const cjCareersAdapter: SourceAdapter = {
           else skippedCount++;
         } catch (error) {
           failedCount++;
-          errors.push(`cj-careers detail failed ${job.zz_jo_num ?? ""}: ${error}`);
+          errors.push(
+            `cj-careers detail failed ${job.zz_jo_num ?? ""}: ${error}`,
+          );
         }
       }
     } catch (error) {

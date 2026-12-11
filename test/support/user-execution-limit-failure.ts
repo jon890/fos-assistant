@@ -55,7 +55,12 @@ try {
 } catch (error) {
   // 실패를 성공으로 바꾸지 않는다. 바깥 검사는 실패한 러너의 정리 결과를 확인한다.
   console.log(
-    JSON.stringify({ status: "FAILED", caught: error === failure, requests, otherRequestsPendingAtFailure }),
+    JSON.stringify({
+      status: "FAILED",
+      caught: error === failure,
+      requests,
+      otherRequestsPendingAtFailure,
+    }),
   );
   process.exitCode = 1;
 } finally {

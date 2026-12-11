@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -21,12 +28,15 @@ function workspace(): string {
 
 afterEach(() => {
   closeCareerStores();
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  for (const root of roots.splice(0))
+    rmSync(root, { recursive: true, force: true });
 });
 
 describe("커리어 데이터 파일", () => {
   test("작업 폴더 루트는 환경값이 있으면 그 경로, 없으면 /workspace/career 다", () => {
-    expect(resolveCareerStoreRoot({ CAREER_WORKSPACE_ROOT: " /tmp/career " })).toBe("/tmp/career");
+    expect(
+      resolveCareerStoreRoot({ CAREER_WORKSPACE_ROOT: " /tmp/career " }),
+    ).toBe("/tmp/career");
     expect(resolveCareerStoreRoot({})).toBe("/workspace/career");
   });
 
@@ -35,16 +45,23 @@ describe("커리어 데이터 파일", () => {
     const first = openCareerStore({ CAREER_WORKSPACE_ROOT: root });
     expect(existsSync(careerStorePath(root))).toBe(true);
     expect(
-      first.get("SELECT history_version FROM study_recommendation_control WHERE singleton_id = 1"),
+      first.get(
+        "SELECT history_version FROM study_recommendation_control WHERE singleton_id = 1",
+      ),
     ).toEqual({ history_version: 0 });
-    first.run("INSERT INTO position_sources (source_key, enabled) VALUES (?, ?)", ["wanted", true]);
+    first.run(
+      "INSERT INTO position_sources (source_key, enabled) VALUES (?, ?)",
+      ["wanted", true],
+    );
     closeCareerStores();
 
     const second = openCareerStore({ CAREER_WORKSPACE_ROOT: root });
-    expect(second.all("SELECT source_key, enabled FROM position_sources")).toEqual([
-      { source_key: "wanted", enabled: 1 },
-    ]);
-    expect(second.get("PRAGMA user_version")).toEqual({ user_version: SCHEMA_STEPS.length });
+    expect(
+      second.all("SELECT source_key, enabled FROM position_sources"),
+    ).toEqual([{ source_key: "wanted", enabled: 1 }]);
+    expect(second.get("PRAGMA user_version")).toEqual({
+      user_version: SCHEMA_STEPS.length,
+    });
   });
 
   test("1단계 실행기가 만든 파일을 열면 면접 테이블만 더하고 있던 데이터는 그대로 둔다", () => {
@@ -53,12 +70,18 @@ describe("커리어 데이터 파일", () => {
     const old = new Database(careerStorePath(root), { create: true });
     old.exec(SCHEMA_STEPS[0]!);
     old.exec("PRAGMA user_version = 1");
-    old.exec("INSERT INTO position_sources (source_key, enabled) VALUES ('wanted', 1)");
+    old.exec(
+      "INSERT INTO position_sources (source_key, enabled) VALUES ('wanted', 1)",
+    );
     old.close();
 
     const store = openCareerStore({ CAREER_WORKSPACE_ROOT: root });
-    expect(store.get("PRAGMA user_version")).toEqual({ user_version: SCHEMA_STEPS.length });
-    expect(store.all("SELECT source_key FROM position_sources")).toEqual([{ source_key: "wanted" }]);
+    expect(store.get("PRAGMA user_version")).toEqual({
+      user_version: SCHEMA_STEPS.length,
+    });
+    expect(store.all("SELECT source_key FROM position_sources")).toEqual([
+      { source_key: "wanted" },
+    ]);
     expect(store.all("SELECT topic FROM interview_topic_progress")).toEqual([]);
   });
 
@@ -81,7 +104,9 @@ describe("커리어 데이터 파일", () => {
 
   test("더 새 실행기가 만든 파일은 깨졌다고 하지 않고 SCHEMA_NEWER 로 끝낸다", () => {
     const root = workspace();
-    openCareerStore({ CAREER_WORKSPACE_ROOT: root }).raw.exec("PRAGMA user_version = 99");
+    openCareerStore({ CAREER_WORKSPACE_ROOT: root }).raw.exec(
+      "PRAGMA user_version = 99",
+    );
     closeCareerStores();
     expect(() => openCareerStore({ CAREER_WORKSPACE_ROOT: root })).toThrow(
       expect.objectContaining({ code: "CAREER_STORE_SCHEMA_NEWER" }),
@@ -90,12 +115,17 @@ describe("커리어 데이터 파일", () => {
 
   test("다른 연결이 쓰는 동안에는 기다리다 CAREER_STORE_BUSY 로 끝낸다", async () => {
     const root = workspace();
-    const store = openCareerStore({ CAREER_WORKSPACE_ROOT: root }, { busyTimeoutMs: 50 });
+    const store = openCareerStore(
+      { CAREER_WORKSPACE_ROOT: root },
+      { busyTimeoutMs: 50 },
+    );
     const other = new Database(careerStorePath(root));
     other.exec("BEGIN IMMEDIATE");
     try {
       const attempt = store.transaction(async () => "쓰기");
-      await expect(attempt).rejects.toMatchObject({ code: "CAREER_STORE_BUSY" });
+      await expect(attempt).rejects.toMatchObject({
+        code: "CAREER_STORE_BUSY",
+      });
     } finally {
       other.exec("ROLLBACK");
       other.close();
@@ -107,7 +137,9 @@ describe("커리어 데이터 파일", () => {
     const store = openCareerStore({ CAREER_WORKSPACE_ROOT: workspace() });
     await expect(
       store.transaction(async () => {
-        store.run("INSERT INTO position_sources (source_key, enabled) VALUES ('a', 1)");
+        store.run(
+          "INSERT INTO position_sources (source_key, enabled) VALUES ('a', 1)",
+        );
         throw new Error("실패");
       }),
     ).rejects.toThrow("실패");

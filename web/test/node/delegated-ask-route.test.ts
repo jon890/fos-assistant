@@ -13,12 +13,19 @@ import { contractCalls } from "./contract-call.ts";
 const CONVERSATION = "0190f5b4-0000-7000-8000-000000000001";
 
 type Params = { conversationId: string; workId: string; askId: string };
-type Handler = (request: Request, context: { params: Promise<Params> }) => Promise<Response>;
-type Answer = { ok: true; status: number; data: unknown } | { ok: false; status: number; code: string; message: string };
+type Handler = (
+  request: Request,
+  context: { params: Promise<Params> },
+) => Promise<Response>;
+type Answer =
+  | { ok: true; status: number; data: unknown }
+  | { ok: false; status: number; code: string; message: string };
 
 /** 실제 라우트를 실행한다. Control Plane 호출과 오류 응답 도우미만 바꾼다. 받은 경로와 본문을 `calls` 에 남긴다. */
 async function load(answer: Answer, calls: unknown[]): Promise<Handler> {
-  const webRequire = createRequire(new URL("../../package.json", import.meta.url));
+  const webRequire = createRequire(
+    new URL("../../package.json", import.meta.url),
+  );
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
       ...contractCalls(async (path: string, init: unknown) => {
@@ -27,8 +34,11 @@ async function load(answer: Answer, calls: unknown[]): Promise<Handler> {
       }),
     },
     "@/lib/connector-action-route": {
-      connectorActionResponse: (result: { ok: false; status: number; code: string }) =>
-        Response.json({ code: result.code }, { status: result.status }),
+      connectorActionResponse: (result: {
+        ok: false;
+        status: number;
+        code: string;
+      }) => Response.json({ code: result.code }, { status: result.status }),
       invalidConnectorActionRequest: () => new Response(null, { status: 400 }),
     },
     "@/lib/conversation-id": conversationId,
@@ -47,7 +57,9 @@ async function load(answer: Answer, calls: unknown[]): Promise<Handler> {
     },
     "@/lib/same-origin": {
       rejectCrossOrigin: (request: Request) =>
-        request.headers.get("origin") === "https://evil.example.test" ? new Response(null, { status: 403 }) : null,
+        request.headers.get("origin") === "https://evil.example.test"
+          ? new Response(null, { status: 403 })
+          : null,
     },
   };
   const source = await readFile(
@@ -58,7 +70,10 @@ async function load(answer: Answer, calls: unknown[]): Promise<Handler> {
     "utf8",
   );
   const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
   }).outputText;
   const module = { exports: {} as Record<string, Handler> };
   vm.runInNewContext(compiled, {
@@ -77,20 +92,39 @@ async function answer(
   origin?: string,
 ) {
   const route = await load(reply, calls);
-  const headers: Record<string, string> = { "content-type": "application/json", ...(origin ? { origin } : {}) };
-  return route(new Request("http://localhost/", { method: "POST", headers, body }), {
-    params: Promise.resolve({ conversationId: CONVERSATION, ...ids }),
-  });
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    ...(origin ? { origin } : {}),
+  };
+  return route(
+    new Request("http://localhost/", { method: "POST", headers, body }),
+    {
+      params: Promise.resolve({ conversationId: CONVERSATION, ...ids }),
+    },
+  );
 }
 
-const OK: Answer = { ok: true, status: 200, data: { askId: 41, state: "ANSWERED", answers: [["신한카드"]] } };
+const OK: Answer = {
+  ok: true,
+  status: 200,
+  data: { askId: 41, state: "ANSWERED", answers: [["신한카드"]] },
+};
 
 test("답 라우트는 고른 값을 서버의 답 경로로 넘기고 그 질문의 상태를 돌려준다", async () => {
   const calls: unknown[] = [];
-  const response = await answer({ workId: "7", askId: "41" }, JSON.stringify({ answers: [["신한카드"]] }), OK, calls);
+  const response = await answer(
+    { workId: "7", askId: "41" },
+    JSON.stringify({ answers: [["신한카드"]] }),
+    OK,
+    calls,
+  );
 
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { askId: 41, state: "ANSWERED", answers: [["신한카드"]] });
+  assert.deepEqual(await response.json(), {
+    askId: 41,
+    state: "ANSWERED",
+    answers: [["신한카드"]],
+  });
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     {
       path: `/api/v1/chat/conversations/${CONVERSATION}/works/7/asks/41/answer`,
@@ -117,17 +151,37 @@ test("답 라우트는 틀린 번호와 본문을 서버에 넘기지 않고 400
     assert.deepEqual(calls, []);
   }
   const calls: unknown[] = [];
-  assert.equal((await answer({ workId: "7", askId: "41" }, good, OK, calls, "https://evil.example.test")).status, 403);
+  assert.equal(
+    (
+      await answer(
+        { workId: "7", askId: "41" },
+        good,
+        OK,
+        calls,
+        "https://evil.example.test",
+      )
+    ).status,
+    403,
+  );
   assert.deepEqual(calls, []);
 });
 
 test("이미 답했거나 끝난 일이면 서버의 409 코드를 넘기고, 모양이 틀린 답은 502 다", async () => {
   const body = JSON.stringify({ answers: [["신한카드"]] });
   for (const code of ["ASK_ALREADY_ANSWERED", "ASK_CLOSED"]) {
-    const response = await answer({ workId: "7", askId: "41" }, body, { ok: false, status: 409, code, message: "" });
+    const response = await answer({ workId: "7", askId: "41" }, body, {
+      ok: false,
+      status: 409,
+      code,
+      message: "",
+    });
     assert.equal(response.status, 409);
     assert.deepEqual(await response.json(), { code });
   }
-  const wrong = await answer({ workId: "7", askId: "41" }, body, { ok: true, status: 200, data: { askId: 41 } });
+  const wrong = await answer({ workId: "7", askId: "41" }, body, {
+    ok: true,
+    status: 200,
+    data: { askId: 41 },
+  });
   assert.equal(wrong.status, 502);
 });

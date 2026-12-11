@@ -83,7 +83,13 @@ function operationsWith(postings: Posting[]): PositionRunOperations {
     async collect(paths) {
       return collectLivePostings(
         parseArgs(["--source", "toss", "--output", paths.postingCandidates]),
-        [{ id: "toss-careers", name: "fixture", collect: async () => postings }],
+        [
+          {
+            id: "toss-careers",
+            name: "fixture",
+            collect: async () => postings,
+          },
+        ],
       );
     },
   };
@@ -109,17 +115,23 @@ async function runOnce(root: string, name: string, postings: Posting[]) {
     writeLine: (line: string) => lines.push(line),
   };
   const run = async (command: string) => {
-    const code = await runPositionCommand([command, "--run", directory], options);
+    const code = await runPositionCommand(
+      [command, "--run", directory],
+      options,
+    );
     expect(`${command}:${code}`, lines.join("\n")).toBe(`${command}:0`);
   };
 
   await run("collect");
   const companyCount = existsSync(paths.companyTierQueue)
-    ? readJson<{ companies: Array<{ companyKey: string }> }>(paths.companyTierQueue).companies
-        .length
+    ? readJson<{ companies: Array<{ companyKey: string }> }>(
+        paths.companyTierQueue,
+      ).companies.length
     : 0;
   if (companyCount > 0) {
-    const queue = readJson<{ companies: Array<{ companyKey: string }> }>(paths.companyTierQueue);
+    const queue = readJson<{ companies: Array<{ companyKey: string }> }>(
+      paths.companyTierQueue,
+    );
     const updates = readJson<Record<string, unknown>>(paths.companyTierUpdates);
     writeJson(paths.companyTierUpdates, {
       ...updates,
@@ -131,12 +143,17 @@ async function runOnce(root: string, name: string, postings: Posting[]) {
     await run("commit-company-tiers");
   }
   const queue = readJson<Queue>(paths.analysisQueue);
-  const open = queue.candidates.filter((candidate) => candidate.resultStatus === "pending");
+  const open = queue.candidates.filter(
+    (candidate) => candidate.resultStatus === "pending",
+  );
   if (open.length > 0) {
     const updates = readJson<Record<string, unknown>>(paths.analysisUpdates);
     writeJson(paths.analysisUpdates, {
       ...updates,
-      results: open.map((candidate) => ({ ...analysisTemplate, positionId: candidate.positionId })),
+      results: open.map((candidate) => ({
+        ...analysisTemplate,
+        positionId: candidate.positionId,
+      })),
     });
     await run("commit-analyses");
   }
@@ -180,16 +197,24 @@ test("두 번째 실행은 바뀌지 않은 공고를 다시 분석하지 않고
   const output: string[] = [];
   const write = (line: string) => output.push(line);
   expect(
-    await runPositionCommand(["configure-policy", "--input", join(settings, "policy.json")], {
-      writeLine: write,
-    }),
+    await runPositionCommand(
+      ["configure-policy", "--input", join(settings, "policy.json")],
+      {
+        writeLine: write,
+      },
+    ),
   ).toBe(0);
   expect(
-    await runPositionCommand(["exclusions", "put", "--input", join(settings, "exclusions.json")], {
-      writeLine: write,
-    }),
+    await runPositionCommand(
+      ["exclusions", "put", "--input", join(settings, "exclusions.json")],
+      {
+        writeLine: write,
+      },
+    ),
   ).toBe(0);
-  expect(await runPositionCommand(["exclusions", "get"], { writeLine: write })).toBe(0);
+  expect(
+    await runPositionCommand(["exclusions", "get"], { writeLine: write }),
+  ).toBe(0);
   expect(JSON.parse(output.at(-1)!).exclusions).toHaveLength(1);
 
   const first = await runOnce(root, "first", [
@@ -198,23 +223,25 @@ test("두 번째 실행은 바뀌지 않은 공고를 다시 분석하지 않고
     excluded,
   ]);
   expect(first.companyCount).toBe(2);
-  expect(first.queue.candidates.map((candidate) => candidate.analysisStatus)).toEqual([
-    "new",
-    "new",
-  ]);
-  expect(first.recommendation.ranking.map((entry) => entry.company).sort()).toEqual([
-    "회사 A",
-    "회사 B",
-  ]);
+  expect(
+    first.queue.candidates.map((candidate) => candidate.analysisStatus),
+  ).toEqual(["new", "new"]);
+  expect(
+    first.recommendation.ranking.map((entry) => entry.company).sort(),
+  ).toEqual(["회사 A", "회사 B"]);
   expect(first.recommendation.analysisSummary).toMatchObject({
     analyzedNowCount: 2,
     reusedCount: 0,
     personalExcludedCount: 1,
   });
-  const reportLine = first.lines.find((line) => line.startsWith("리포트 사본: "))!;
+  const reportLine = first.lines.find((line) =>
+    line.startsWith("리포트 사본: "),
+  )!;
   const reportCopy = reportLine.slice("리포트 사본: ".length);
   expect(reportCopy).toMatch(/\/reports\/\d{4}-\d{2}-\d{2}-position\.html$/);
-  expect(readFileSync(reportCopy, "utf8")).toBe(readFileSync(first.paths.report, "utf8"));
+  expect(readFileSync(reportCopy, "utf8")).toBe(
+    readFileSync(first.paths.report, "utf8"),
+  );
 
   // 두 번째 실행: A 는 그대로, B 는 주요 업무가 바뀌었다. 제외한 공고도 다시 수집된다.
   const second = await runOnce(root, "second", [
@@ -224,12 +251,14 @@ test("두 번째 실행은 바뀌지 않은 공고를 다시 분석하지 않고
   ]);
   expect(second.companyCount).toBe(0);
   expect(
-    second.queue.candidates.map((candidate) => [candidate.posting.title, candidate.analysisStatus]),
+    second.queue.candidates.map((candidate) => [
+      candidate.posting.title,
+      candidate.analysisStatus,
+    ]),
   ).toEqual([["Server Developer (AI Platform) b", "changed"]]);
-  expect(second.recommendation.ranking.map((entry) => entry.company).sort()).toEqual([
-    "회사 A",
-    "회사 B",
-  ]);
+  expect(
+    second.recommendation.ranking.map((entry) => entry.company).sort(),
+  ).toEqual(["회사 A", "회사 B"]);
   expect(second.recommendation.analysisSummary).toMatchObject({
     analyzedNowCount: 1,
     reusedCount: 1,
@@ -238,10 +267,20 @@ test("두 번째 실행은 바뀌지 않은 공고를 다시 분석하지 않고
   });
 
   const db = openCareerStore();
-  expect(db.get("SELECT COUNT(*) AS n FROM position_analyses")).toEqual({ n: 3 });
-  expect(db.get("SELECT COUNT(*) AS n FROM position_recommendation_runs")).toEqual({ n: 2 });
-  expect(db.get("SELECT COUNT(*) AS n FROM positions WHERE company_name = '제외 회사'")).toEqual({
+  expect(db.get("SELECT COUNT(*) AS n FROM position_analyses")).toEqual({
+    n: 3,
+  });
+  expect(
+    db.get("SELECT COUNT(*) AS n FROM position_recommendation_runs"),
+  ).toEqual({ n: 2 });
+  expect(
+    db.get(
+      "SELECT COUNT(*) AS n FROM positions WHERE company_name = '제외 회사'",
+    ),
+  ).toEqual({
     n: 0,
   });
-  expect(db.get("SELECT COUNT(*) AS n FROM company_tier_assessments")).toEqual({ n: 2 });
+  expect(db.get("SELECT COUNT(*) AS n FROM company_tier_assessments")).toEqual({
+    n: 2,
+  });
 });

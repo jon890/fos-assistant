@@ -1,9 +1,6 @@
 // 코드 규칙: rule-69. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import { expect, test } from "./fixtures.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

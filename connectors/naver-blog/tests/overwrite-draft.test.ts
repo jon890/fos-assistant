@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { validateDraft } from "../src/draft.ts";
-import { validateOverwrite, type OverwriteContent } from "../src/overwrite-draft.ts";
+import {
+  validateOverwrite,
+  type OverwriteContent,
+} from "../src/overwrite-draft.ts";
 
 const base: OverwriteContent = {
   title: "동네 국숫집",
@@ -70,13 +73,17 @@ test("뒤에 공백이 있는 카테고리도 공백 문장을 낸다", () => {
 test("같은 기존 구성요소 줄을 두 번 쓰면 한 번만 둔다는 문장을 낸다", () => {
   const body = `${edited().body}\n[기존 사진 1]`;
 
-  expect(validateOverwrite(edited({ body }), base)).toEqual(["[기존 사진 1] 은 한 번만 둡니다."]);
+  expect(validateOverwrite(edited({ body }), base)).toEqual([
+    "[기존 사진 1] 은 한 번만 둡니다.",
+  ]);
 });
 
 test("원래 글에 없는 기존 구성요소 줄은 없다는 문장을 낸다", () => {
   const body = `${edited().body}\n[기존 지도 2]`;
 
-  expect(validateOverwrite(edited({ body }), base)).toEqual(["[기존 지도 2] 은 원래 글에 없습니다."]);
+  expect(validateOverwrite(edited({ body }), base)).toEqual([
+    "[기존 지도 2] 은 원래 글에 없습니다.",
+  ]);
 });
 
 test("base 가 없으면 원래 글에 있는지 보지 않는다", () => {
@@ -86,7 +93,9 @@ test("base 가 없으면 원래 글에 있는지 보지 않는다", () => {
 });
 
 test("원래 글과 같은 글은 바뀐 것이 없다는 문장을 낸다", () => {
-  expect(validateOverwrite({ ...base, tags: [...base.tags] }, base)).toEqual(["바뀐 것이 없습니다."]);
+  expect(validateOverwrite({ ...base, tags: [...base.tags] }, base)).toEqual([
+    "바뀐 것이 없습니다.",
+  ]);
 });
 
 test("101자 제목은 새 글 검사와 같은 제목 문장 하나를 낸다", () => {

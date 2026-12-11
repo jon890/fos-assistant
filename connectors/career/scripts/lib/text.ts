@@ -6,7 +6,10 @@ export function normalizeText(value: unknown): string {
 }
 
 /** 대소문자를 구분하지 않고 부분 문자열 키워드가 하나라도 있는지 확인한다. */
-export function containsKeyword(text: string, keywords: readonly string[]): boolean {
+export function containsKeyword(
+  text: string,
+  keywords: readonly string[],
+): boolean {
   const normalized = text.toLowerCase();
   return keywords.some((keyword) => normalized.includes(keyword.toLowerCase()));
 }

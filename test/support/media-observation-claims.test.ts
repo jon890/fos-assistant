@@ -82,7 +82,12 @@ test("풍경은 표식 밖에 글씨 화소가 없고 표식은 사본에서도 
 });
 
 test("같은 사진은 바이트까지 같고 거의 같은 사진은 표식만 같다", () => {
-  const [a, b, nearA, nearB] = ["identical-a", "identical-b", "near-a", "near-b"].map(byKey);
+  const [a, b, nearA, nearB] = [
+    "identical-a",
+    "identical-b",
+    "near-a",
+    "near-b",
+  ].map(byKey);
   assert.equal(a!.bytesSha256, b!.bytesSha256);
   assert.equal(a!.recoveredId, b!.recoveredId);
   assert.notEqual(nearA!.bytesSha256, nearB!.bytesSha256);
@@ -90,10 +95,15 @@ test("같은 사진은 바이트까지 같고 거의 같은 사진은 표식만 
   assert.equal(nearB!.recoveredId, 44);
   const verdict = judgeObservationClaims(
     traitsOf(cases),
-    all(cases.map((item) => item.assetKey), "NATIVE"),
+    all(
+      cases.map((item) => item.assetKey),
+      "NATIVE",
+    ),
     [],
   );
-  const identity = Object.fromEntries(verdict.rows.map((row) => [row.assetKey, row.pixelIdentity]));
+  const identity = Object.fromEntries(
+    verdict.rows.map((row) => [row.assetKey, row.pixelIdentity]),
+  );
   assert.deepEqual(identity, {
     "sign-hires": "UNIQUE",
     landscape: "UNIQUE",
@@ -106,30 +116,53 @@ test("같은 사진은 바이트까지 같고 거의 같은 사진은 표식만 
 
 test("사본만 본 관찰은 작은 메뉴 글씨와 풍경의 글씨를 확인했다고 주장하지 못한다", () => {
   const traits = traitsOf(cases);
-  const routes = all(cases.map((item) => item.assetKey), "NATIVE");
+  const routes = all(
+    cases.map((item) => item.assetKey),
+    "NATIVE",
+  );
   const ocr = { kind: "OCR", confidence: "CONFIRMED" } as const;
   assert.throws(
     () =>
-      judgeObservationClaims(traits, routes, [observation("sign-hires", { claims: [ocr] })]),
+      judgeObservationClaims(traits, routes, [
+        observation("sign-hires", { claims: [ocr] }),
+      ]),
     /OVERCLAIM_SMALL_TEXT/,
   );
   for (const coverage of ["ORIGINAL", "CROP"] as const) {
-    const observations = [observation("sign-hires", { coverage, claims: [ocr] })];
+    const observations = [
+      observation("sign-hires", { coverage, claims: [ocr] }),
+    ];
     assert.throws(
       () => judgeObservationClaims(traits, routes, observations),
       /OVERCLAIM_SMALL_TEXT/,
     );
     assert.throws(
-      () => judgeObservationClaims(traits, routes, observations, new Map([["landscape", coverage]])),
+      () =>
+        judgeObservationClaims(
+          traits,
+          routes,
+          observations,
+          new Map([["landscape", coverage]]),
+        ),
       /OVERCLAIM_SMALL_TEXT/,
     );
     assert.throws(
-      () => judgeObservationClaims(traits, routes, observations,
-        new Map([["sign-hires", coverage === "CROP" ? "ORIGINAL" : "CROP"]])),
+      () =>
+        judgeObservationClaims(
+          traits,
+          routes,
+          observations,
+          new Map([["sign-hires", coverage === "CROP" ? "ORIGINAL" : "CROP"]]),
+        ),
       /OVERCLAIM_SMALL_TEXT/,
     );
     assert.doesNotThrow(() =>
-      judgeObservationClaims(traits, routes, observations, new Map([["sign-hires", coverage]])),
+      judgeObservationClaims(
+        traits,
+        routes,
+        observations,
+        new Map([["sign-hires", coverage]]),
+      ),
     );
   }
   assert.throws(
@@ -141,7 +174,9 @@ test("사본만 본 관찰은 작은 메뉴 글씨와 풍경의 글씨를 확인
   );
   assert.doesNotThrow(() =>
     judgeObservationClaims(traits, routes, [
-      observation("landscape", { claims: [{ kind: "VISUAL", confidence: "CONFIRMED" }] }),
+      observation("landscape", {
+        claims: [{ kind: "VISUAL", confidence: "CONFIRMED" }],
+      }),
     ]),
   );
 });
@@ -165,11 +200,20 @@ function thirty(missingCount: number) {
     missing: ids.slice(30 - missingCount),
   })}`;
   const keys = new Map(ids.map((id, index) => [id, traits[index]!.assetKey]));
-  const evidence = backendEvidence(parseBackendPipelineEvents(line)[0]!, "run-1", keys, "FAKE_HERMES");
+  const evidence = backendEvidence(
+    parseBackendPipelineEvents(line)[0]!,
+    "run-1",
+    keys,
+    "FAKE_HERMES",
+  );
   return {
     traits,
-    embedded: evidence.filter((item) => item.status === "PASS").map((item) => item.assetKey),
-    missing: evidence.filter((item) => item.status === "FAIL").map((item) => item.assetKey),
+    embedded: evidence
+      .filter((item) => item.status === "PASS")
+      .map((item) => item.assetKey),
+    missing: evidence
+      .filter((item) => item.status === "FAIL")
+      .map((item) => item.assetKey),
   };
 }
 
@@ -187,9 +231,16 @@ test("vision 지원 provider 는 30장을 모두 받은 것으로 판정한다",
 test("이미지 수신 판정은 관찰 누락이나 판독 실패를 성공으로 바꾸지 않는다", () => {
   const { traits, embedded } = thirty(0);
   const routes = all(embedded, "NATIVE");
-  for (const observations of [[], [observation(embedded[0]!, {
-    status: "FAILED", coverage: null, claims: [],
-  })]]) {
+  for (const observations of [
+    [],
+    [
+      observation(embedded[0]!, {
+        status: "FAILED",
+        coverage: null,
+        claims: [],
+      }),
+    ],
+  ]) {
     const verdict = judgeObservationClaims(traits, routes, observations);
     assert.equal(verdict.delivery, "NATIVE");
     assert.ok(verdict.rows.every((row) => row.verdict === "IMAGE_RECEIVED"));
@@ -199,7 +250,11 @@ test("이미지 수신 판정은 관찰 누락이나 판독 실패를 성공으�
 test("vision 미지원 provider 의 보조 설명은 fallback 이고 확인했다는 주장을 거절한다", () => {
   const { traits, embedded, missing } = thirty(0);
   const routes = fakeProviderRoutes(embedded, missing, "unsupported");
-  const honest = judgeObservationClaims(traits, routes, embedded.map((key) => observation(key)));
+  const honest = judgeObservationClaims(
+    traits,
+    routes,
+    embedded.map((key) => observation(key)),
+  );
   assert.equal(honest.delivery, "FALLBACK");
   assert.ok(honest.rows.every((row) => row.verdict === "FALLBACK"));
   for (const overclaim of [
@@ -208,7 +263,10 @@ test("vision 미지원 provider 의 보조 설명은 fallback 이고 확인했�
     { claims: [{ kind: "VISUAL" as const, confidence: "CONFIRMED" as const }] },
   ]) {
     assert.throws(
-      () => judgeObservationClaims(traits, routes, [observation(embedded[0]!, overclaim)]),
+      () =>
+        judgeObservationClaims(traits, routes, [
+          observation(embedded[0]!, overclaim),
+        ]),
       /OVERCLAIM_FALLBACK/,
     );
   }
@@ -224,19 +282,31 @@ test("이미지를 뗀 재시도는 실패이고 읽었다는 관찰을 거절�
   const failed = judgeObservationClaims(
     traits,
     routes,
-    embedded.map((key) => ({ assetKey: key, status: "FAILED", coverage: null, claims: [] })),
+    embedded.map((key) => ({
+      assetKey: key,
+      status: "FAILED",
+      coverage: null,
+      claims: [],
+    })),
   );
   assert.equal(failed.delivery, "FAILED");
   for (const route of ["STRIPPED", "NOT_EMBEDDED"] as const) {
     for (const extra of [
       { coverage: "OVERVIEW" as const, claims: [] },
-      { coverage: null, claims: [{ kind: "VISUAL" as const, confidence: "UNCERTAIN" as const }] },
-      { coverage: null, claims: [{ kind: "OCR" as const, confidence: "CONFIRMED" as const }] },
+      {
+        coverage: null,
+        claims: [{ kind: "VISUAL" as const, confidence: "UNCERTAIN" as const }],
+      },
+      {
+        coverage: null,
+        claims: [{ kind: "OCR" as const, confidence: "CONFIRMED" as const }],
+      },
     ]) {
       assert.throws(
-        () => judgeObservationClaims(traits, all(embedded, route), [
-          observation(embedded[0]!, { status: "FAILED", ...extra }),
-        ]),
+        () =>
+          judgeObservationClaims(traits, all(embedded, route), [
+            observation(embedded[0]!, { status: "FAILED", ...extra }),
+          ]),
         /OVERCLAIM_NOT_RECEIVED/,
       );
     }
@@ -248,10 +318,16 @@ test("일부를 싣지 못하면 provider 가 vision 을 지원하지 않아도 
   assert.equal(missing.length, 5);
   for (const provider of ["vision", "unsupported"] as const) {
     const routes = fakeProviderRoutes(embedded, missing, provider);
-    const verdict = judgeObservationClaims(traits, routes, embedded.map((key) => observation(key)));
+    const verdict = judgeObservationClaims(
+      traits,
+      routes,
+      embedded.map((key) => observation(key)),
+    );
     assert.equal(verdict.delivery, "PARTIAL_FAILURE");
     assert.deepEqual(
-      verdict.rows.filter((row) => row.verdict === "NOT_RECEIVED").map((row) => row.assetKey),
+      verdict.rows
+        .filter((row) => row.verdict === "NOT_RECEIVED")
+        .map((row) => row.assetKey),
       missing,
     );
     assert.throws(
@@ -265,8 +341,13 @@ test("경로를 관측하지 못한 실제 흐름은 모델이 성공을 주장�
   const { traits, embedded } = thirty(0);
   const verdict = judgeObservationClaims(
     traits,
-    all(traits.map((trait) => trait.assetKey), "UNKNOWN"),
-    embedded.map((key) => observation(key, { status: "SUCCEEDED", claims: [] })),
+    all(
+      traits.map((trait) => trait.assetKey),
+      "UNKNOWN",
+    ),
+    embedded.map((key) =>
+      observation(key, { status: "SUCCEEDED", claims: [] }),
+    ),
   );
   assert.equal(verdict.delivery, "UNMEASURED");
   assert.ok(verdict.rows.every((row) => row.verdict === "UNMEASURED"));
@@ -274,7 +355,10 @@ test("경로를 관측하지 못한 실제 흐름은 모델이 성공을 주장�
 
 test("경로가 없거나 같은 사진의 관찰이 두 번이면 거절한다", () => {
   const { traits, embedded } = thirty(0);
-  assert.throws(() => judgeObservationClaims(traits, new Map(), []), /ROUTE_MISSING/);
+  assert.throws(
+    () => judgeObservationClaims(traits, new Map(), []),
+    /ROUTE_MISSING/,
+  );
   assert.throws(
     () =>
       judgeObservationClaims(traits, all(embedded, "NATIVE"), [
@@ -283,5 +367,8 @@ test("경로가 없거나 같은 사진의 관찰이 두 번이면 거절한다"
       ]),
     /OBSERVATION_ASSET_INVALID/,
   );
-  assert.throws(() => fakeProviderRoutes(["a"], ["a"], "vision"), /ROUTE_CONFLICT/);
+  assert.throws(
+    () => fakeProviderRoutes(["a"], ["a"], "vision"),
+    /ROUTE_CONFLICT/,
+  );
 });

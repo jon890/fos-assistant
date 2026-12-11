@@ -39,15 +39,16 @@ export function validatePositionCleanupDirectory(
     const path = resolve(directory);
     const stat = lstatSync(path);
     const realPath = realpathSync(path);
-    const parents = [tmpdir(), ...(workspaceRoot ? [resolve(workspaceRoot, "runs")] : [])].flatMap(
-      (parent) => {
-        try {
-          return [realpathSync(parent)];
-        } catch {
-          return [];
-        }
-      },
-    );
+    const parents = [
+      tmpdir(),
+      ...(workspaceRoot ? [resolve(workspaceRoot, "runs")] : []),
+    ].flatMap((parent) => {
+      try {
+        return [realpathSync(parent)];
+      } catch {
+        return [];
+      }
+    });
     if (
       stat.isSymbolicLink() ||
       !stat.isDirectory() ||
@@ -70,7 +71,10 @@ export function runDirectoryPaths(runDirectory: string) {
     companyTierQueue: resolve(directory, RUN_DIR_FILE_NAMES.companyTierQueue),
     companyEvidence: resolve(directory, RUN_DIR_FILE_NAMES.companyEvidence),
     analysisQueue: resolve(directory, RUN_DIR_FILE_NAMES.analysisQueue),
-    companyTierUpdates: resolve(directory, RUN_DIR_FILE_NAMES.companyTierUpdates),
+    companyTierUpdates: resolve(
+      directory,
+      RUN_DIR_FILE_NAMES.companyTierUpdates,
+    ),
     analysisUpdates: resolve(directory, RUN_DIR_FILE_NAMES.analysisUpdates),
     recommendation: resolve(directory, RUN_DIR_FILE_NAMES.recommendation),
     report: resolve(directory, RUN_DIR_FILE_NAMES.report),
@@ -89,8 +93,12 @@ function writeJson(path: string, value: unknown): void {
 }
 
 /** 회사 판정 큐의 실행 ID를 보존한 빈 결과 틀을 만들고 대상 회사 수를 돌려준다. */
-export function writeCompanyTierUpdatesTemplate(paths: RunDirectoryPaths): number {
-  const queue = companyTierQueueFileSchema.parse(readJson(paths.companyTierQueue));
+export function writeCompanyTierUpdatesTemplate(
+  paths: RunDirectoryPaths,
+): number {
+  const queue = companyTierQueueFileSchema.parse(
+    readJson(paths.companyTierQueue),
+  );
   const template = companyTierUpdatesInputSchema.parse({
     schemaVersion: 1,
     collectionRunId: queue.collectionRunId,
@@ -104,7 +112,9 @@ export function writeCompanyTierUpdatesTemplate(paths: RunDirectoryPaths): numbe
 
 /** 공고 분석 큐의 실행 ID를 보존한 빈 결과 틀을 만들고 처리할 공고 수를 돌려준다. */
 export function writeAnalysisUpdatesTemplate(paths: RunDirectoryPaths): number {
-  const queue = analysisQueueResponseSchema.parse(readJson(paths.analysisQueue));
+  const queue = analysisQueueResponseSchema.parse(
+    readJson(paths.analysisQueue),
+  );
   const template = analysisUpdatesInputSchema.parse({
     schemaVersion: 2,
     collectionRunId: queue.collectionRunId,
@@ -114,6 +124,8 @@ export function writeAnalysisUpdatesTemplate(paths: RunDirectoryPaths): number {
   });
   writeJson(paths.analysisUpdates, template);
   return queue.candidates.filter(
-    (candidate) => candidate.resultStatus === "pending" || candidate.resultStatus === "failed",
+    (candidate) =>
+      candidate.resultStatus === "pending" ||
+      candidate.resultStatus === "failed",
   ).length;
 }

@@ -1,5 +1,9 @@
 import { cardWouldMask } from "./card-mask.ts";
-import { draftChanges, type DraftContent, LineComparisonError } from "./changes.ts";
+import {
+  draftChanges,
+  type DraftContent,
+  LineComparisonError,
+} from "./changes.ts";
 import { EXISTING_LINE } from "./document.ts";
 import { draftShape, parseBody, validateDraft } from "./draft.ts";
 
@@ -16,7 +20,8 @@ export type OverwriteContent = DraftContent;
 /** 바뀌는 내용 글의 최대 글자 수. 넘으면 승인 카드에 다 보이지 않으므로 나눠 고치게 한다. */
 export const CHANGES_MAX = 100_000;
 
-const trimLineEnd = (raw: string) => (raw.endsWith("\r") ? raw.slice(0, -1) : raw);
+const trimLineEnd = (raw: string) =>
+  raw.endsWith("\r") ? raw.slice(0, -1) : raw;
 
 /** 승인 카드가 가리는 자리가 있을 때의 문장. 덮어쓰기는 매번 승인받아 가려진 카드는 승인할 수 없다. */
 export const maskedProblem = (where: string) =>
@@ -59,7 +64,8 @@ export function validateOverwrite(
   if (cardWouldMask(input.category)) problems.push(maskedProblem("카테고리"));
   if (input.tags.some(cardWouldMask)) problems.push(maskedProblem("태그"));
   const maskedLine = lines.findIndex(cardWouldMask);
-  if (maskedLine >= 0) problems.push(maskedProblem(`본문 ${maskedLine + 1}번째 줄`));
+  if (maskedLine >= 0)
+    problems.push(maskedProblem(`본문 ${maskedLine + 1}번째 줄`));
   // 카드는 본문 전체에 규칙을 건다. 줄을 넘는 모양(`password` 와 값이 다른 줄)도 본다.
   else if (cardWouldMask(input.body)) problems.push(maskedProblem("본문"));
 

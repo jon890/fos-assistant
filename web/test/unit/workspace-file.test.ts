@@ -83,15 +83,14 @@ test("경로를 잇고 화면 주소를 만든다", () => {
   assert.equal(joinPath("a", "b.txt"), "a/b.txt");
   assert.equal(explorerHref(""), "/files/workspace");
   assert.equal(explorerHref("a b"), "/files/workspace?path=a+b");
-  assert.equal(explorerHref("a", "a/c.txt"), "/files/workspace?path=a&file=a%2Fc.txt");
+  assert.equal(
+    explorerHref("a", "a/c.txt"),
+    "/files/workspace?path=a&file=a%2Fc.txt",
+  );
 });
 
 test("따옴표 안의 쉼표와 줄바꿈을 지킨다", () => {
-  const { rows, truncated } = parseDelimited(
-    'a,"b,c"\n1,"x\ny"\n',
-    ",",
-    1000,
-  );
+  const { rows, truncated } = parseDelimited('a,"b,c"\n1,"x\ny"\n', ",", 1000);
   assert.deepEqual(rows, [
     ["a", "b,c"],
     ["1", "x\ny"],

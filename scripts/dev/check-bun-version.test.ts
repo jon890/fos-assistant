@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -8,7 +15,9 @@ import test from "node:test";
 const script = new URL("./check-bun-version.ts", import.meta.url).pathname;
 
 function run(versions: string, localBun: string | null) {
-  const directory = realpathSync(mkdtempSync(join(tmpdir(), "check-bun-version-")));
+  const directory = realpathSync(
+    mkdtempSync(join(tmpdir(), "check-bun-version-")),
+  );
   const bin = join(directory, "bin");
   mkdirSync(bin);
   if (localBun !== null) {
@@ -43,5 +52,8 @@ test("버전이 다르면 두 값을 알리고 멈추지 않는다", () => {
 
 test("bun 이 없거나 값을 못 찾으면 건너뛴다", () => {
   assert.match(run(pinned, null).stdout, /^알림: 로컬 bun 버전을 구하지 못해/);
-  assert.match(run("nodejs 24.22.1\n", "1.3.14").stdout, /^알림: .*bun 버전을 찾지 못해/);
+  assert.match(
+    run("nodejs 24.22.1\n", "1.3.14").stdout,
+    /^알림: .*bun 버전을 찾지 못해/,
+  );
 });

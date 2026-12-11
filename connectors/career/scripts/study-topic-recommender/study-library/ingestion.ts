@@ -4,7 +4,10 @@ import type { ReadingSource } from "../reading_contracts.js";
 import { parseFeed } from "../source/feed.js";
 import { extractPageLinks } from "../source/adapters/page.js";
 import type { CollectedReading } from "../source/adapters/types.js";
-import { collectArchiveSource, type ArchiveCursor } from "../source/archive/index.js";
+import {
+  collectArchiveSource,
+  type ArchiveCursor,
+} from "../source/archive/index.js";
 import { canonicalizeReadingUrl, readingContentKey } from "../url_identity.js";
 import { CareerStoreError } from "../../lib/career-store/errors.ts";
 import type { StudyLibraryClient } from "./client.js";
@@ -13,7 +16,10 @@ export const INGESTION_BATCH_LIMIT = 100;
 export const CURSOR_MAX_BYTES = 64 * 1024;
 
 export type LibraryCollectMode = "recent" | "archive";
-export type LibraryFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+export type LibraryFetch = (
+  input: string | URL | Request,
+  init?: RequestInit,
+) => Promise<Response>;
 
 export interface StudyLibraryIngestionItem {
   contentKey: string;
@@ -76,9 +82,12 @@ function stableJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   const record = value as Record<string, unknown>;
-  return `{${Object.keys(record).sort().map((key) => {
-    return `${JSON.stringify(key)}:${stableJson(record[key])}`;
-  }).join(",")}}`;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => {
+      return `${JSON.stringify(key)}:${stableJson(record[key])}`;
+    })
+    .join(",")}}`;
 }
 
 function hash(value: unknown): string {
@@ -86,7 +95,10 @@ function hash(value: unknown): string {
 }
 
 function assertCursorSize(cursor: Record<string, unknown> | null): void {
-  if (cursor && Buffer.byteLength(JSON.stringify(cursor), "utf8") > CURSOR_MAX_BYTES) {
+  if (
+    cursor &&
+    Buffer.byteLength(JSON.stringify(cursor), "utf8") > CURSOR_MAX_BYTES
+  ) {
     throw new Error("cursor JSON이 64KiB를 초과한다.");
   }
 }
@@ -94,7 +106,10 @@ function assertCursorSize(cursor: Record<string, unknown> | null): void {
 function trimLastSeen(cursor: RecentCursor): RecentCursor {
   let lastSeen = cursor.lastSeen ?? [];
   let next: RecentCursor = { ...cursor, lastSeen };
-  while (Buffer.byteLength(JSON.stringify(next), "utf8") > CURSOR_MAX_BYTES && lastSeen.length > 0) {
+  while (
+    Buffer.byteLength(JSON.stringify(next), "utf8") > CURSOR_MAX_BYTES &&
+    lastSeen.length > 0
+  ) {
     lastSeen = lastSeen.slice(1);
     next = { ...next, lastSeen };
   }
@@ -108,7 +123,10 @@ function parsePublishedAt(published: string): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export function toIngestionItem(item: CollectedReading, collectedAt: string): StudyLibraryIngestionItem {
+export function toIngestionItem(
+  item: CollectedReading,
+  collectedAt: string,
+): StudyLibraryIngestionItem {
   const canonicalUrl = canonicalizeReadingUrl(item.url);
   return {
     contentKey: readingContentKey(canonicalUrl),
@@ -124,11 +142,15 @@ export function toIngestionItem(item: CollectedReading, collectedAt: string): St
   };
 }
 
-function assertNoDuplicateContentKeys(items: StudyLibraryIngestionItem[]): void {
+function assertNoDuplicateContentKeys(
+  items: StudyLibraryIngestionItem[],
+): void {
   const seen = new Set<string>();
   for (const item of items) {
     if (seen.has(item.contentKey)) {
-      throw new Error(`같은 ingestion 배치에 중복 contentKey가 있다: ${item.contentKey}`);
+      throw new Error(
+        `같은 ingestion 배치에 중복 contentKey가 있다: ${item.contentKey}`,
+      );
     }
     seen.add(item.contentKey);
   }
@@ -160,7 +182,11 @@ export function buildIngestionPayload(input: {
   };
 }
 
-async function fetchSourceResponse(url: string, timeoutMs: number, fetchImpl?: LibraryFetch): Promise<Response> {
+async function fetchSourceResponse(
+  url: string,
+  timeoutMs: number,
+  fetchImpl?: LibraryFetch,
+): Promise<Response> {
   const response = await (fetchImpl ?? fetch)(url, {
     headers: { "User-Agent": "career-os-morning/1.0" },
     signal: AbortSignal.timeout(timeoutMs),
@@ -174,8 +200,15 @@ function validXml(xml: string): boolean {
 }
 
 function hasFeedRoot(xml: string): boolean {
-  const parsed = new XMLParser({ removeNSPrefix: true }).parse(xml) as Record<string, unknown>;
-  return typeof parsed === "object" && parsed !== null && (parsed.rss !== undefined || parsed.feed !== undefined);
+  const parsed = new XMLParser({ removeNSPrefix: true }).parse(xml) as Record<
+    string,
+    unknown
+  >;
+  return (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    (parsed.rss !== undefined || parsed.feed !== undefined)
+  );
 }
 
 function looksLikeHtmlDocument(html: string): boolean {
@@ -189,25 +222,48 @@ async function collectRecentSource(input: {
   timeoutMs: number;
   fetchImpl?: LibraryFetch;
   collectedAt: string;
-}): Promise<{ status: "collected" | "failed"; reason?: string; items: StudyLibraryIngestionItem[]; cursor: RecentCursor }> {
+}): Promise<{
+  status: "collected" | "failed";
+  reason?: string;
+  items: StudyLibraryIngestionItem[];
+  cursor: RecentCursor;
+}> {
   try {
     const collected: CollectedReading[] = [];
     if (input.source.adapter === "page") {
       if (!input.source.url) throw new Error("page source URL 없음");
-      const response = await fetchSourceResponse(input.source.url, input.timeoutMs, input.fetchImpl);
+      const response = await fetchSourceResponse(
+        input.source.url,
+        input.timeoutMs,
+        input.fetchImpl,
+      );
       const html = await response.text();
-      if (!looksLikeHtmlDocument(html)) throw new Error("page HTML 구조가 아니다.");
-      collected.push(...extractPageLinks(html, input.source.url, Number.MAX_SAFE_INTEGER));
+      if (!looksLikeHtmlDocument(html))
+        throw new Error("page HTML 구조가 아니다.");
+      collected.push(
+        ...extractPageLinks(html, input.source.url, Number.MAX_SAFE_INTEGER),
+      );
     } else {
       if (!input.source.feedUrl) throw new Error("feed URL 없음");
-      const response = await fetchSourceResponse(input.source.feedUrl, input.timeoutMs, input.fetchImpl);
-      const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+      const response = await fetchSourceResponse(
+        input.source.feedUrl,
+        input.timeoutMs,
+        input.fetchImpl,
+      );
+      const mediaType = response.headers
+        .get("content-type")
+        ?.split(";", 1)[0]
+        .trim()
+        .toLowerCase();
       if (mediaType === "text/html" || mediaType === "application/xhtml+xml") {
-        throw new Error(`feed 콘텐츠 유형 오류 (HTTP ${response.status}, ${response.url || input.source.feedUrl}, ${mediaType})`);
+        throw new Error(
+          `feed 콘텐츠 유형 오류 (HTTP ${response.status}, ${response.url || input.source.feedUrl}, ${mediaType})`,
+        );
       }
       const xml = await response.text();
       if (!validXml(xml)) throw new Error("feed XML 파싱 실패");
-      if (!hasFeedRoot(xml)) throw new Error("feed root가 rss 또는 feed가 아니다.");
+      if (!hasFeedRoot(xml))
+        throw new Error("feed root가 rss 또는 feed가 아니다.");
       const entries = parseFeed(xml);
       for (const entry of entries) {
         try {
@@ -217,9 +273,11 @@ async function collectRecentSource(input: {
             url: canonicalUrl,
             published: entry.published || "",
             excerpt: entry.description,
-            kind: input.source.adapter === "youtube" || input.source.category === "video"
-              ? "feed-video"
-              : "feed-article",
+            kind:
+              input.source.adapter === "youtube" ||
+              input.source.category === "video"
+                ? "feed-video"
+                : "feed-article",
           });
         } catch {
           // 잘못된 항목 하나는 정상 feed 전체 실패로 보지 않는다.
@@ -227,24 +285,36 @@ async function collectRecentSource(input: {
       }
     }
     const previousSeen = new Set(input.cursor.lastSeen ?? []);
-    const responseKeys = collected.map((item) => readingContentKey(canonicalizeReadingUrl(item.url)));
+    const responseKeys = collected.map((item) =>
+      readingContentKey(canonicalizeReadingUrl(item.url)),
+    );
     const newItems: StudyLibraryIngestionItem[] = [];
     const savedKeys = new Set<string>();
-    for (let index = 0; index < collected.length && newItems.length < input.maxItems; index += 1) {
+    for (
+      let index = 0;
+      index < collected.length && newItems.length < input.maxItems;
+      index += 1
+    ) {
       const key = responseKeys[index];
       if (previousSeen.has(key) || savedKeys.has(key)) continue;
       const apiItem = toIngestionItem(collected[index], input.collectedAt);
       newItems.push(apiItem);
       savedKeys.add(apiItem.contentKey);
     }
-    const seenInCurrentResponse = (input.cursor.lastSeen ?? []).filter((key) => responseKeys.includes(key));
-    const nextSeen = [...seenInCurrentResponse, ...responseKeys.filter((key) => savedKeys.has(key))];
+    const seenInCurrentResponse = (input.cursor.lastSeen ?? []).filter((key) =>
+      responseKeys.includes(key),
+    );
+    const nextSeen = [
+      ...seenInCurrentResponse,
+      ...responseKeys.filter((key) => savedKeys.has(key)),
+    ];
     return {
       status: "collected",
       items: newItems,
       cursor: trimLastSeen({
         lastSeen: [...new Set(nextSeen)],
-        fetchedAt: input.source.adapter === "youtube" ? undefined : input.collectedAt,
+        fetchedAt:
+          input.source.adapter === "youtube" ? undefined : input.collectedAt,
         rssOnly: input.source.adapter === "youtube" ? true : undefined,
       }),
     };
@@ -258,7 +328,10 @@ async function collectRecentSource(input: {
   }
 }
 
-async function ingestPayload(client: StudyLibraryClient, payload: StudyLibraryIngestionPayload): Promise<number> {
+async function ingestPayload(
+  client: StudyLibraryClient,
+  payload: StudyLibraryIngestionPayload,
+): Promise<number> {
   const result = await client.createIngestion(payload);
   return result.acceptedCount;
 }
@@ -270,7 +343,12 @@ async function collectOneBatch(input: {
   cursorVersion: number;
   batchLimit: number;
   collectedAt: string;
-}): Promise<LibraryCollectStatus & { nextCursor: Record<string, unknown> | null; accepted: number }> {
+}): Promise<
+  LibraryCollectStatus & {
+    nextCursor: Record<string, unknown> | null;
+    accepted: number;
+  }
+> {
   if (input.options.mode === "archive") {
     const result = await collectArchiveSource({
       source: input.source,
@@ -357,7 +435,10 @@ async function collectOneBatch(input: {
   };
 }
 
-function selectedSources(sources: ReadingSource[], sourceKey?: string): ReadingSource[] {
+function selectedSources(
+  sources: ReadingSource[],
+  sourceKey?: string,
+): ReadingSource[] {
   if (!sourceKey) return sources;
   const selected = sources.filter((source) => source.key === sourceKey);
   if (selected.length === 0) {
@@ -371,7 +452,9 @@ function failureReason(error: unknown): string {
   return message.split(/\r?\n/, 1)[0].slice(0, 200);
 }
 
-export async function collectAndIngestStudyLibrary(input: CollectAndIngestOptions): Promise<CollectAndIngestResult> {
+export async function collectAndIngestStudyLibrary(
+  input: CollectAndIngestOptions,
+): Promise<CollectAndIngestResult> {
   if (!Number.isInteger(input.maxItems) || input.maxItems <= 0) {
     throw new Error("maxItems는 양의 정수여야 한다.");
   }
@@ -389,14 +472,23 @@ export async function collectAndIngestStudyLibrary(input: CollectAndIngestOption
     let sourceAccepted = 0;
     let sourceUpdates = 0;
     try {
-      const cursorResult = await input.client.getSourceCursor(source.key, input.mode);
-      let cursor = input.resetCursor && input.mode === "archive" ? null : cursorResult.cursor;
+      const cursorResult = await input.client.getSourceCursor(
+        source.key,
+        input.mode,
+      );
+      let cursor =
+        input.resetCursor && input.mode === "archive"
+          ? null
+          : cursorResult.cursor;
       let cursorVersion = cursorResult.version;
       let remaining = maxItems;
       let terminalStatus: LibraryCollectStatus | null = null;
 
       do {
-        const batchLimit = Math.min(INGESTION_BATCH_LIMIT, remaining || INGESTION_BATCH_LIMIT);
+        const batchLimit = Math.min(
+          INGESTION_BATCH_LIMIT,
+          remaining || INGESTION_BATCH_LIMIT,
+        );
         const batch = await collectOneBatch({
           options: input,
           source,
@@ -416,18 +508,21 @@ export async function collectAndIngestStudyLibrary(input: CollectAndIngestOption
         cursor = batch.nextCursor;
         cursorVersion += 1;
         remaining -= batch.accepted;
-        const done = cursor?.done === true
-          || (input.mode === "recent" && batch.accepted < batchLimit)
-          || remaining <= 0;
+        const done =
+          cursor?.done === true ||
+          (input.mode === "recent" && batch.accepted < batchLimit) ||
+          remaining <= 0;
         if (done) break;
       } while (remaining > 0);
 
-      statuses.push(terminalStatus ?? {
-        sourceKey: source.key,
-        status: "ingested",
-        acceptedCount: sourceAccepted,
-        cursorUpdated: sourceUpdates > 0,
-      });
+      statuses.push(
+        terminalStatus ?? {
+          sourceKey: source.key,
+          status: "ingested",
+          acceptedCount: sourceAccepted,
+          cursorUpdated: sourceUpdates > 0,
+        },
+      );
     } catch (error) {
       if (error instanceof CareerStoreError) throw error;
       statuses.push({

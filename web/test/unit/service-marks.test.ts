@@ -49,9 +49,18 @@ test("사이트가 있는데 표에 없으면 이름이 같아도 정해 둔 서
 });
 
 test("밝은 서비스 색은 흰 칸에서 보이는 초점 색을 따로 쓴다", () => {
-  assert.equal(serviceMarkVars(serviceMark("kakao.com", ""))["--mark-ring"], "#C9B400");
-  assert.equal(serviceMarkVars(serviceMark("naver.com", ""))["--mark-ring"], "#03A94D");
-  assert.equal(serviceMarkVars(serviceMark("linkedin.com", ""))["--mark-ring"], "#0A66C2");
+  assert.equal(
+    serviceMarkVars(serviceMark("kakao.com", ""))["--mark-ring"],
+    "#C9B400",
+  );
+  assert.equal(
+    serviceMarkVars(serviceMark("naver.com", ""))["--mark-ring"],
+    "#03A94D",
+  );
+  assert.equal(
+    serviceMarkVars(serviceMark("linkedin.com", ""))["--mark-ring"],
+    "#0A66C2",
+  );
 });
 
 test("읽기 전 표시는 글자 없는 중립 색이다", () => {

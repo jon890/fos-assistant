@@ -55,7 +55,10 @@ test("loadExecutionTree 는 첫 읽기가 502 로 실패하면 한 번 다시 �
     () => json(200, TREE),
   );
 
-  const tree = await loadExecutionTree(7, { fetchTree: server.fetchTree, wait: noWait });
+  const tree = await loadExecutionTree(7, {
+    fetchTree: server.fetchTree,
+    wait: noWait,
+  });
 
   assert.equal(tree.root.executionId, 7);
   assert.equal(server.calls, 2);
@@ -83,7 +86,8 @@ test("loadExecutionTree 는 두 번 모두 실패하면 HTTP 상태와 code 를 
   await assert.rejects(
     loadExecutionTree(7, { fetchTree: server.fetchTree, wait: noWait }),
     (error: unknown) =>
-      error instanceof ExecutionTreeLoadError && error.reason === "http 504 INTERNAL_ERROR",
+      error instanceof ExecutionTreeLoadError &&
+      error.reason === "http 504 INTERNAL_ERROR",
   );
   assert.equal(server.calls, 2);
   assert.equal(warn.mock.callCount(), 2);
@@ -95,25 +99,36 @@ test("loadExecutionTree 는 두 번 모두 실패하면 HTTP 상태와 code 를 
 
 test("loadExecutionTree 는 JSON 이 아닌 본문과 트리 모양이 아닌 본문을 파싱 실패로 구분한다", async (t) => {
   t.mock.method(console, "warn", () => {});
-  const html = sequence(() => new Response("<html>gateway</html>", { status: 200 }));
+  const html = sequence(
+    () => new Response("<html>gateway</html>", { status: 200 }),
+  );
   await assert.rejects(
     loadExecutionTree(7, { fetchTree: html.fetchTree, wait: noWait }),
-    (error: unknown) => error instanceof ExecutionTreeLoadError && error.reason === "parse body",
+    (error: unknown) =>
+      error instanceof ExecutionTreeLoadError && error.reason === "parse body",
   );
 
   const empty = sequence(() => json(200, {}));
   await assert.rejects(
     loadExecutionTree(7, { fetchTree: empty.fetchTree, wait: noWait }),
-    (error: unknown) => error instanceof ExecutionTreeLoadError && error.reason === "parse shape",
+    (error: unknown) =>
+      error instanceof ExecutionTreeLoadError && error.reason === "parse shape",
   );
 });
 
 test("loadExecutionTree 는 기다리는 사이 화면이 사라졌으면 다시 읽지 않는다", async (t) => {
   t.mock.method(console, "warn", () => {});
-  const server = sequence(() => json(502, {}), () => json(200, TREE));
+  const server = sequence(
+    () => json(502, {}),
+    () => json(200, TREE),
+  );
 
   await assert.rejects(
-    loadExecutionTree(7, { fetchTree: server.fetchTree, wait: noWait, stopped: () => true }),
+    loadExecutionTree(7, {
+      fetchTree: server.fetchTree,
+      wait: noWait,
+      stopped: () => true,
+    }),
     ExecutionTreeLoadError,
   );
   assert.equal(server.calls, 1);
@@ -122,7 +137,10 @@ test("loadExecutionTree 는 기다리는 사이 화면이 사라졌으면 다시
 for (const status of [401, 404]) {
   test(`loadExecutionTree 는 ${status} 이면 기다리지 않고 한 번만 읽고 던진다`, async (t) => {
     t.mock.method(console, "warn", () => {});
-    const server = sequence(() => json(status, { code: "X" }), () => json(200, TREE));
+    const server = sequence(
+      () => json(status, { code: "X" }),
+      () => json(200, TREE),
+    );
     let waited = false;
 
     await assert.rejects(
@@ -133,7 +151,8 @@ for (const status of [401, 404]) {
         },
       }),
       (error: unknown) =>
-        error instanceof ExecutionTreeLoadError && error.reason === `http ${status} X`,
+        error instanceof ExecutionTreeLoadError &&
+        error.reason === `http ${status} X`,
     );
     assert.equal(server.calls, 1);
     assert.equal(waited, false);

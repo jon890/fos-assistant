@@ -3,7 +3,12 @@ import test from "node:test";
 import { visibleTurns } from "../../src/components/chat/visible-turns.ts";
 import type { Turn } from "../../src/components/chat/message-types.ts";
 
-function turn(id: number, role: Turn["role"], content: string, extra: Partial<Turn> = {}): Turn {
+function turn(
+  id: number,
+  role: Turn["role"],
+  content: string,
+  extra: Partial<Turn> = {},
+): Turn {
   return { id, role, content, senderName: null, ...extra };
 }
 
@@ -32,9 +37,19 @@ test("답 뒤에 끼어든 옮긴 줄과 알림 줄은 묶음을 나누지 않�
   const { visible } = visibleTurns(
     [
       turn(10, "USER", "날씨 어때?"),
-      turn(11, "SYSTEM", "[옮긴 결과] 「메일 담당」 이 새 메일을 살펴봤어요\n\n새 메일"),
+      turn(
+        11,
+        "SYSTEM",
+        "[옮긴 결과] 「메일 담당」 이 새 메일을 살펴봤어요\n\n새 메일",
+      ),
       turn(12, "ASSISTANT", "맑아요"),
-      turn(13, "SYSTEM", "다시 연결이 필요해요", { notice: { kind: "CONNECTOR_RECONNECT_REQUIRED", targetType: "CONNECTIONS", targetId: null } }),
+      turn(13, "SYSTEM", "다시 연결이 필요해요", {
+        notice: {
+          kind: "CONNECTOR_RECONNECT_REQUIRED",
+          targetType: "CONNECTIONS",
+          targetId: null,
+        },
+      }),
     ],
     {},
   );

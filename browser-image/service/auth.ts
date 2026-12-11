@@ -5,7 +5,15 @@
 // 한 번만 쓰는 값은 그 요청의 시각에 60초를 더한 때까지 기억한다. 받아들일 수 있는 시각의 요청은 늘 기억 안에 있다.
 
 import {
-  CALLER, CLOCK_SKEW_MS, type ErrorCode, HEADERS, MAX_DEADLINE_MS, NONCE, authKey, sameSignature, signRequest,
+  CALLER,
+  CLOCK_SKEW_MS,
+  type ErrorCode,
+  HEADERS,
+  MAX_DEADLINE_MS,
+  NONCE,
+  authKey,
+  sameSignature,
+  signRequest,
 } from "./protocol.ts";
 
 export interface IncomingParts {
@@ -19,7 +27,10 @@ export type Verdict =
   | { ok: true; caller: string; nonce: string; deadlineMs: number }
   | { ok: false; code: ErrorCode; nonce?: string };
 
-function header(headers: IncomingParts["headers"], name: string): string | undefined {
+function header(
+  headers: IncomingParts["headers"],
+  name: string,
+): string | undefined {
   const value = headers[name];
   return typeof value === "string" ? value : undefined;
 }
@@ -49,19 +60,43 @@ export class RequestVerifier {
     const caller = header(request.headers, HEADERS.caller);
     const deadline = header(request.headers, HEADERS.deadline);
     const signature = header(request.headers, HEADERS.signature);
-    if (time === undefined || nonce === undefined || caller === undefined || deadline === undefined || signature === undefined) {
+    if (
+      time === undefined ||
+      nonce === undefined ||
+      caller === undefined ||
+      deadline === undefined ||
+      signature === undefined
+    ) {
       return { ok: false, code: "bad_auth" };
     }
-    if (!/^\d{1,15}$/.test(time) || !NONCE.test(nonce) || !CALLER.test(caller) || !/^\d{1,9}$/.test(deadline)) {
+    if (
+      !/^\d{1,15}$/.test(time) ||
+      !NONCE.test(nonce) ||
+      !CALLER.test(caller) ||
+      !/^\d{1,9}$/.test(deadline)
+    ) {
       return { ok: false, code: "bad_auth" };
     }
-    const expected = signRequest(this.key, { method: request.method, path: request.path, caller, time, deadline, nonce, body: request.body });
-    if (!sameSignature(expected, signature)) return { ok: false, code: "bad_auth" };
+    const expected = signRequest(this.key, {
+      method: request.method,
+      path: request.path,
+      caller,
+      time,
+      deadline,
+      nonce,
+      body: request.body,
+    });
+    if (!sameSignature(expected, signature))
+      return { ok: false, code: "bad_auth" };
     // 여기부터는 맞는 열쇠로 서명한 요청이다. 응답에 서명을 붙일 수 있게 nonce 를 함께 돌려준다
     const now = this.clock();
     const sent = Number(time);
     this.forget(now);
-    if (Math.abs(now - sent) > CLOCK_SKEW_MS || sent < this.startedAt || this.seen.has(nonce)) {
+    if (
+      Math.abs(now - sent) > CLOCK_SKEW_MS ||
+      sent < this.startedAt ||
+      this.seen.has(nonce)
+    ) {
       return { ok: false, code: "stale_request", nonce };
     }
     this.seen.set(nonce, sent + CLOCK_SKEW_MS);

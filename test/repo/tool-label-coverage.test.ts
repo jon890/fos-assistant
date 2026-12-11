@@ -13,11 +13,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { toolKind } from "../../web/packages/shared/src/lib/tool-kind.ts";
-import { LABELED_TOOLS, toolLabel } from "../../web/packages/shared/src/lib/tool-label.ts";
+import {
+  LABELED_TOOLS,
+  toolLabel,
+} from "../../web/packages/shared/src/lib/tool-label.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");
-const quoted = (text: string) => [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
+const quoted = (text: string) =>
+  [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
 
 const JAVA_SOURCE = "backend/core/src/main/java";
 const MCP_DIR = join(JAVA_SOURCE, "com/bifos/assistant/mcp/application");
@@ -33,8 +37,14 @@ function hermesToolsets(): Record<string, string[]> {
   assert.notEqual(start, -1, "HERMES_TOOLSETS 를 찾지 못했다");
   const body = source.slice(start, source.indexOf("\n}\n", start));
   const entries = [...body.matchAll(/^ {4}"([^"]+)": \(([^)]*)\),$/gm)];
-  assert.equal(entries.length, (body.match(/^ {4}"/gm) ?? []).length, "HERMES_TOOLSETS 의 줄을 모두 읽지 못했다");
-  return Object.fromEntries(entries.map(([, name, tools]) => [name!, quoted(tools!)]));
+  assert.equal(
+    entries.length,
+    (body.match(/^ {4}"/gm) ?? []).length,
+    "HERMES_TOOLSETS 의 줄을 모두 읽지 못했다",
+  );
+  return Object.fromEntries(
+    entries.map(([, name, tools]) => [name!, quoted(tools!)]),
+  );
 }
 
 /**
@@ -43,8 +53,13 @@ function hermesToolsets(): Record<string, string[]> {
  * - `fos-attachments`, `fos-product-page`: fos-ctx 가 등록하는 도구. `register_tool` 에서 읽는다
  * - `homeassistant`, `spotify`: 고정 버전 Hermes 의 `toolsets.py` 에 없고 따로 설치하는 plugin 이 도구를 가져온다
  */
-const NON_BUILTIN_TOOLSETS = new Set(["fos-assistant", "fos-attachments", "fos-product-page", "homeassistant", "spotify"]);
-
+const NON_BUILTIN_TOOLSETS = new Set([
+  "fos-assistant",
+  "fos-attachments",
+  "fos-product-page",
+  "homeassistant",
+  "spotify",
+]);
 
 /** Python 의 `NAME = frozenset({...})` 안의 글자들이다. */
 function pythonSet(source: string, name: string): string[] {
@@ -58,13 +73,20 @@ function pythonSet(source: string, name: string): string[] {
 function javaSet(source: string, name: string): string[] {
   const start = source.indexOf(`${name} = Set.of(`);
   assert.notEqual(start, -1, `${name} 를 찾지 못했다`);
-  const args = source.slice(start + `${name} = Set.of(`.length, source.indexOf(");", start));
-  return [...args.matchAll(/"([^"]+)"|\b([A-Z][A-Z0-9_]*)\b/g)].map(([, literal, constant]) => {
-    if (literal) return literal;
-    const value = new RegExp(`static final String ${constant} = "([^"]+)"`).exec(source);
-    assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
-    return value[1]!;
-  });
+  const args = source.slice(
+    start + `${name} = Set.of(`.length,
+    source.indexOf(");", start),
+  );
+  return [...args.matchAll(/"([^"]+)"|\b([A-Z][A-Z0-9_]*)\b/g)].map(
+    ([, literal, constant]) => {
+      if (literal) return literal;
+      const value = new RegExp(
+        `static final String ${constant} = "([^"]+)"`,
+      ).exec(source);
+      assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
+      return value[1]!;
+    },
+  );
 }
 
 /** `open` 위치의 `{` 와 짝인 `}` 까지의 본문이다. 글자 상수 안의 괄호는 세지 않는다. */
@@ -88,14 +110,18 @@ function methodBody(source: string, method: string, params = ""): string {
 
 /** 정의 메서드 본문의 도구 이름이다. `Map.of("name", 이름` 과 `definition(이름` 꼴을 읽고 상수는 같은 파일에서 푼다. */
 function definedNames(body: string, source: string): string[] {
-  return [...body.matchAll(/(?:Map\.of\(\s*"name",\s*|\bdefinition\(\s*)(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g)].map(
-    ([, literal, constant]) => {
-      if (literal) return literal;
-      const value = new RegExp(`static final String ${constant} = "([^"]+)"`).exec(source);
-      assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
-      return value[1]!;
-    },
-  );
+  return [
+    ...body.matchAll(
+      /(?:Map\.of\(\s*"name",\s*|\bdefinition\(\s*)(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
+    ),
+  ].map(([, literal, constant]) => {
+    if (literal) return literal;
+    const value = new RegExp(
+      `static final String ${constant} = "([^"]+)"`,
+    ).exec(source);
+    assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
+    return value[1]!;
+  });
 }
 
 /** `McpToolCatalog` 필드 가운데 도구 정의를 내지 않는 것이다. 이 밖의 필드 호출은 정의를 읽지 못하면 실패한다. */
@@ -105,31 +131,45 @@ function controlPlaneTools(): string[] {
   const catalog = read(join(MCP_DIR, "McpToolCatalog.java"));
   const body = methodBody(catalog, "tools");
   const fields = new Map(
-    [...catalog.matchAll(/private final (\w+) (\w+);/g)].map(([, type, field]) => [field!, type!]),
+    [...catalog.matchAll(/private final (\w+) (\w+);/g)].map(
+      ([, type, field]) => [field!, type!],
+    ),
   );
   const imports = new Map(
-    [...catalog.matchAll(/^import ([\w.]+)\.(\w+);$/gm)].map(([, packageName, type]) =>
-      [type!, join(JAVA_SOURCE, packageName!.replaceAll(".", "/"), `${type}.java`)]),
+    [...catalog.matchAll(/^import ([\w.]+)\.(\w+);$/gm)].map(
+      ([, packageName, type]) => [
+        type!,
+        join(JAVA_SOURCE, packageName!.replaceAll(".", "/"), `${type}.java`),
+      ],
+    ),
   );
-  const definitionFile = (type: string) => imports.get(type) ?? join(MCP_DIR, `${type}.java`);
+  const definitionFile = (type: string) =>
+    imports.get(type) ?? join(MCP_DIR, `${type}.java`);
   const names = definedNames(body, catalog);
   assert.equal(
     names.length,
     (body.match(/Map\.of\(\s*"name"/g) ?? []).length,
     "McpToolCatalog 안에 직접 쓴 정의의 이름을 모두 읽지 못했다",
   );
-  for (const [call, field, method, args] of body.matchAll(/\b([a-z]\w*)\.(\w+)\(([^)]*)\)/g)) {
+  for (const [call, field, method, args] of body.matchAll(
+    /\b([a-z]\w*)\.(\w+)\(([^)]*)\)/g,
+  )) {
     if (CATALOG_NON_TOOL_FIELDS.has(field!) || !fields.has(field!)) continue;
     assert.equal(args!.trim(), "", `${call} 는 인자를 받아 정의를 읽지 못한다`);
     const file = definitionFile(fields.get(field!)!);
-    assert.ok(existsSync(join(ROOT, file)), `${call} 의 정의 파일 ${file} 이 없다`);
+    assert.ok(
+      existsSync(join(ROOT, file)),
+      `${call} 의 정의 파일 ${file} 이 없다`,
+    );
     const source = read(file);
     const defined = definedNames(methodBody(source, method!), source);
     assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
     names.push(...defined);
   }
   // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpWorkTools.definitions(delegation)`). 인자는 설정 값이다
-  for (const [call, type, method] of body.matchAll(/\b(Mcp\w+)\.(\w+)\([^)]*\)/g)) {
+  for (const [call, type, method] of body.matchAll(
+    /\b(Mcp\w+)\.(\w+)\([^)]*\)/g,
+  )) {
     const file = definitionFile(type!);
     if (!existsSync(join(ROOT, file))) continue;
     const source = read(file);
@@ -147,7 +187,9 @@ function fosCtxTools(): string[] {
   const found = [...init.matchAll(/register_tool\(name=(\w+)/g)];
   assert.equal(found.length, calls, "register_tool 호출을 모두 읽지 못했다");
   return found.map(([, ident]) => {
-    const imported = new RegExp(`from \\.(\\w+) import [^\\n]*\\b(\\w+) as ${ident}\\b`).exec(init);
+    const imported = new RegExp(
+      `from \\.(\\w+) import [^\\n]*\\b(\\w+) as ${ident}\\b`,
+    ).exec(init);
     const source = imported ? read(join(dir, `${imported[1]}.py`)) : init;
     const constant = imported ? imported[2] : ident;
     const value = new RegExp(`^${constant} = "([^"]+)"`, "m").exec(source);
@@ -158,11 +200,15 @@ function fosCtxTools(): string[] {
 
 /** 비서 에이전트에 켤 수 있는 toolset 이다. 에이전트 화면에서 켜는 것과 profile 틀이 늘 여는 것을 합친다. */
 function reachableToolsets(): string[] {
-  const policy = read("backend/core/src/main/java/com/bifos/assistant/agent/domain/AgentToolPolicy.java");
+  const policy = read(
+    "backend/core/src/main/java/com/bifos/assistant/agent/domain/AgentToolPolicy.java",
+  );
   const template = read("hermes/profile-template/config.yaml.template");
   const lines = template.split("\n");
   const head = lines.findIndex(
-    (line, i) => line.trim() === "api_server:" && lines[i - 1]?.trim() === "platform_toolsets:",
+    (line, i) =>
+      line.trim() === "api_server:" &&
+      lines[i - 1]?.trim() === "platform_toolsets:",
   );
   assert.notEqual(head, -1, "platform_toolsets.api_server 를 찾지 못했다");
   const platform: string[] = [];
@@ -173,7 +219,13 @@ function reachableToolsets(): string[] {
     platform.push(item[1]!);
   }
   assert.ok(platform.length > 0, "platform_toolsets.api_server 를 읽지 못했다");
-  return [...new Set([...javaSet(policy, "OWNER_TOOLSETS"), ...javaSet(policy, "ADMIN_TOOLSETS"), ...platform])];
+  return [
+    ...new Set([
+      ...javaSet(policy, "OWNER_TOOLSETS"),
+      ...javaSet(policy, "ADMIN_TOOLSETS"),
+      ...platform,
+    ]),
+  ];
 }
 
 function reachableBuiltinTools(): string[] {
@@ -182,22 +234,41 @@ function reachableBuiltinTools(): string[] {
 }
 
 function assertNamed(name: string) {
-  assert.notEqual(toolLabel(name, true), toolLabel("unknown-tool", true), `${name} 의 도는 문장이 없다`);
-  assert.notEqual(toolLabel(name, false), toolLabel("unknown-tool", false), `${name} 의 끝난 문장이 없다`);
+  assert.notEqual(
+    toolLabel(name, true),
+    toolLabel("unknown-tool", true),
+    `${name} 의 도는 문장이 없다`,
+  );
+  assert.notEqual(
+    toolLabel(name, false),
+    toolLabel("unknown-tool", false),
+    `${name} 의 끝난 문장이 없다`,
+  );
   assert.notEqual(toolKind(name).id, "other", `${name} 의 종류가 없다`);
 }
 
 test("에이전트에 켤 수 있는 toolset 은 모두 도구 목록을 안다", () => {
   const unknown = reachableToolsets().filter(
-    (toolset) => !Object.hasOwn(hermesToolsets(), toolset) && !NON_BUILTIN_TOOLSETS.has(toolset),
+    (toolset) =>
+      !Object.hasOwn(hermesToolsets(), toolset) &&
+      !NON_BUILTIN_TOOLSETS.has(toolset),
   );
   assert.deepEqual(unknown, []);
 });
 
 test("도구를 등록하는 곳을 읽어 낸 목록이 비지 않는다", () => {
   const mcp = controlPlaneTools();
-  for (const name of ["memory_read", "content_draft_write", "connector_list", "memory_remember", "memory_search"]) {
-    assert.ok(mcp.includes(name), `Control Plane MCP 도구 ${name} 를 읽지 못했다`);
+  for (const name of [
+    "memory_read",
+    "content_draft_write",
+    "connector_list",
+    "memory_remember",
+    "memory_search",
+  ]) {
+    assert.ok(
+      mcp.includes(name),
+      `Control Plane MCP 도구 ${name} 를 읽지 못했다`,
+    );
   }
   assert.ok(reachableBuiltinTools().includes("image_generate"));
   assert.ok(reachableBuiltinTools().includes("delegate_task"));
@@ -209,7 +280,11 @@ test("Control Plane MCP 도구는 모두 한국어 이름과 종류가 있다", 
   for (const name of controlPlaneTools()) {
     assertNamed(name);
     assertNamed(`${MCP_PREFIX}${name}`);
-    assert.notEqual(toolKind(`${MCP_PREFIX}${name}`).id, "connector", `${name} 가 연결된 서비스로 보인다`);
+    assert.notEqual(
+      toolKind(`${MCP_PREFIX}${name}`).id,
+      "connector",
+      `${name} 가 연결된 서비스로 보인다`,
+    );
   }
 });
 
@@ -219,7 +294,11 @@ test("에이전트에 켤 수 있는 Hermes 내장 도구는 모두 한국어 �
 
 test("fos-ctx 가 등록하는 도구와 MCP 도구 찾기 중계는 한국어 이름과 종류가 있다", () => {
   for (const name of fosCtxTools()) assertNamed(name);
-  for (const name of pythonSet(read("hermes/tests/hermes_contract.py"), "TOOL_GUARD_BRIDGE")) assertNamed(name);
+  for (const name of pythonSet(
+    read("hermes/tests/hermes_contract.py"),
+    "TOOL_GUARD_BRIDGE",
+  ))
+    assertNamed(name);
 });
 
 /**
@@ -247,7 +326,9 @@ test("문장 표의 도구는 모두 등록하는 곳이 있다", () => {
     ...fosCtxTools(),
     ...pythonSet(read("hermes/tests/hermes_contract.py"), "TOOL_GUARD_BRIDGE"),
   ]);
-  const stale = LABELED_TOOLS.filter((name) => !registered.has(name) && !UNREGISTERED_LABELS.has(name));
+  const stale = LABELED_TOOLS.filter(
+    (name) => !registered.has(name) && !UNREGISTERED_LABELS.has(name),
+  );
   assert.deepEqual(stale, []);
   for (const name of LABELED_TOOLS) assertNamed(name);
 });

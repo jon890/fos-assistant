@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { COLLECTION_WARNING_NOTE, collectionWarningLines } from "./final-answer.ts";
+import {
+  COLLECTION_WARNING_NOTE,
+  collectionWarningLines,
+} from "./final-answer.ts";
 import { RecommendationRun, type RecommendationRunType } from "./schema.ts";
 
 type WarningInput = RecommendationRunType["collectionHealth"]["warningSources"];
@@ -78,7 +81,10 @@ test("Backend가 채운 reason의 원본 오류와 URL은 최종 답변 줄에 �
     ]),
   );
   const joined = lines.join("\n");
-  expect(lines).toEqual(["coupang-careers · partial · 실패 14건", COLLECTION_WARNING_NOTE]);
+  expect(lines).toEqual([
+    "coupang-careers · partial · 실패 14건",
+    COLLECTION_WARNING_NOTE,
+  ]);
   expect(joined).not.toContain("HTTP 503");
   expect(joined).not.toContain("https://");
   expect(joined).not.toContain("token");

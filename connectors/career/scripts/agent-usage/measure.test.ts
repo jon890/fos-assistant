@@ -6,9 +6,26 @@ import { measureUsage, parseMeasurement } from "./measure.ts";
 
 const valid = {
   months: [
-    { month: "2026.03", claude_tokens: 1200, codex_tokens: 500, claude_cost: 0.01, codex_cost: 0.0, sessions: 2, unpriced_tokens: 7, agent_hours: 12.5, wall_hours: 4 },
+    {
+      month: "2026.03",
+      claude_tokens: 1200,
+      codex_tokens: 500,
+      claude_cost: 0.01,
+      codex_cost: 0.0,
+      sessions: 2,
+      unpriced_tokens: 7,
+      agent_hours: 12.5,
+      wall_hours: 4,
+    },
   ],
-  total: { tokens: 1700, claude_cost: 0.01, codex_cost: 0.0, total_cost: 0.01, sessions: 2, unpriced_tokens: 7 },
+  total: {
+    tokens: 1700,
+    claude_cost: 0.01,
+    codex_cost: 0.0,
+    total_cost: 0.01,
+    sessions: 2,
+    unpriced_tokens: 7,
+  },
 };
 
 function messageOf(action: () => unknown): string {
@@ -23,23 +40,41 @@ function messageOf(action: () => unknown): string {
 describe("parseMeasurement", () => {
   test("month 를 YYYY-MM 으로 바꾸고 나머지 값을 그대로 돌려준다", () => {
     expect(parseMeasurement(JSON.stringify(valid))).toEqual([
-      { month: "2026-03", claudeTokens: 1200, codexTokens: 500, claudeCostUsd: 0.01, codexCostUsd: 0, sessions: 2, unpricedTokens: 7, agentHours: 12.5, wallHours: 4 },
+      {
+        month: "2026-03",
+        claudeTokens: 1200,
+        codexTokens: 500,
+        claudeCostUsd: 0.01,
+        codexCostUsd: 0,
+        sessions: 2,
+        unpricedTokens: 7,
+        agentHours: 12.5,
+        wallHours: 4,
+      },
     ]);
   });
 
   test("달이 없으면 빈 배열을 돌려준다", () => {
-    expect(parseMeasurement(JSON.stringify({ months: [], total: {} }))).toEqual([]);
+    expect(parseMeasurement(JSON.stringify({ months: [], total: {} }))).toEqual(
+      [],
+    );
   });
 
   test("unpriced_tokens 가 없는 줄은 던진다", () => {
     const { unpriced_tokens: _omitted, ...row } = valid.months[0]!;
     const input = JSON.stringify({ months: [row] });
-    expect(messageOf(() => parseMeasurement(input))).toBe("측정 출력이 계약과 다르다.");
+    expect(messageOf(() => parseMeasurement(input))).toBe(
+      "측정 출력이 계약과 다르다.",
+    );
   });
 
   test("음수 토큰은 던진다", () => {
-    const input = JSON.stringify({ months: [{ ...valid.months[0], claude_tokens: -1 }] });
-    expect(messageOf(() => parseMeasurement(input))).toBe("측정 출력이 계약과 다르다.");
+    const input = JSON.stringify({
+      months: [{ ...valid.months[0], claude_tokens: -1 }],
+    });
+    expect(messageOf(() => parseMeasurement(input))).toBe(
+      "측정 출력이 계약과 다르다.",
+    );
   });
 
   test("JSON 이 아니면 던지고 오류 문구에 입력이 들어 있지 않다", () => {
@@ -64,8 +99,12 @@ describe("measureUsage", () => {
  * 실행 파일 디렉터리를 PATH 앞에 두어 shim 을 거치지 않게 한다.
  */
 function pythonDirectory(): string {
-  const result = Bun.spawnSync(["python3", "-c", "import sys; print(sys.executable)"], { stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`python3 를 찾지 못했다: ${result.stderr.toString()}`);
+  const result = Bun.spawnSync(
+    ["python3", "-c", "import sys; print(sys.executable)"],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  if (result.exitCode !== 0)
+    throw new Error(`python3 를 찾지 못했다: ${result.stderr.toString()}`);
   return dirname(result.stdout.toString().trim());
 }
 
@@ -89,7 +128,10 @@ process.stdout.write(await runAgentUsageScript());`,
         ],
         {
           cwd: home,
-          env: { PATH: `${pythonDirectory()}:${process.env.PATH ?? ""}`, HOME: home },
+          env: {
+            PATH: `${pythonDirectory()}:${process.env.PATH ?? ""}`,
+            HOME: home,
+          },
           stdout: "pipe",
           stderr: "pipe",
         },

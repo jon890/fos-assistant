@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -13,7 +17,9 @@ const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kakaomobility.career.greetinghr.com";
 const LISTING_URL = `${HOST}/ko/guide`;
 
-async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; text: string }> {
+async function fetchHtml(
+  url: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
   const r = await fetch(url, {
     headers: { "User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9" },
     signal: AbortSignal.timeout(20_000),
@@ -27,17 +33,23 @@ function absoluteUrl(pathOrUrl: string): string {
 
 function extractDetailUrls(html: string): string[] {
   const urls = new Set<string>();
-  const re = /(?:https:\/\/kakaomobility\.career\.greetinghr\.com)?\/ko\/o\/[0-9]+/g;
+  const re =
+    /(?:https:\/\/kakaomobility\.career\.greetinghr\.com)?\/ko\/o\/[0-9]+/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(html)) !== null) urls.add(absoluteUrl(match[0]));
   return [...urls];
 }
 
 function htmlTitle(html: string): string {
-  const og = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1];
-  if (og) return cleanDetail(og, 160).replace(/\s*[-|]\s*카카오모빌리티.*$/, "");
+  const og = html.match(
+    /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i,
+  )?.[1];
+  if (og)
+    return cleanDetail(og, 160).replace(/\s*[-|]\s*카카오모빌리티.*$/, "");
   const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-  return title ? cleanDetail(title, 160).replace(/\s*[-|]\s*카카오모빌리티.*$/, "") : "";
+  return title
+    ? cleanDetail(title, 160).replace(/\s*[-|]\s*카카오모빌리티.*$/, "")
+    : "";
 }
 
 function htmlText(html: string): string {
@@ -68,12 +80,17 @@ function skillsFromText(text: string): string[] {
     "MLOps",
   ];
   const low = text.toLowerCase();
-  return skills.filter((skill) => low.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => low.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 function postingFromDetail(url: string, html: string): Posting | null {
   const text = htmlText(html);
-  if (/페이지를 찾을 수 없습니다|접근 권한이 없거나|페이지가 존재하지/i.test(text)) return null;
+  if (
+    /페이지를 찾을 수 없습니다|접근 권한이 없거나|페이지가 존재하지/i.test(text)
+  )
+    return null;
   if (!/지원하기|지원서 작성|지원 안내/.test(text)) return null;
 
   const title = htmlTitle(html);
@@ -84,7 +101,8 @@ function postingFromDetail(url: string, html: string): Posting | null {
   if (!isTargetRole(fullText)) return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;
-  const isAlwaysOpen = /수시채용|상시채용|채용 완료 시 조기 마감|상시 영입/.test(text);
+  const isAlwaysOpen =
+    /수시채용|상시채용|채용 완료 시 조기 마감|상시 영입/.test(text);
   return {
     source: "kakaomobility",
     discoveryMode: "official-detail",
@@ -94,7 +112,8 @@ function postingFromDetail(url: string, html: string): Posting | null {
     identityHash: `kakaomobility:${id}`,
     linkType: "direct_posting",
     postingStatus: "open",
-    activeEvidence: "GreetingHR detail page is public and shows apply guidance/open hiring copy",
+    activeEvidence:
+      "GreetingHR detail page is public and shows apply guidance/open hiring copy",
     openedAt: "",
     ...closeWindow(isAlwaysOpen ? "" : ""),
     category: "기술",
@@ -130,7 +149,8 @@ export const kakaomobilityAdapter: SourceAdapter = {
     const errors: string[] = [];
     const listing = await fetchHtml(LISTING_URL);
     const urls = listing.ok ? extractDetailUrls(listing.text) : [];
-    if (!listing.ok) errors.push(`kakaomobility listing: HTTP ${listing.status}`);
+    if (!listing.ok)
+      errors.push(`kakaomobility listing: HTTP ${listing.status}`);
 
     const postings: Posting[] = [];
     let skippedCount = 0;

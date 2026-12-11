@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PositionExclusion as BackendPositionExclusion } from "../../lib/career-store/positions/schema.ts";
@@ -13,7 +20,12 @@ import {
   type PositionExclusionsSource,
 } from "./exclusions.ts";
 import type { Posting } from "../live-postings/types.ts";
-import { backendPostingRule, config, posting, variantPostings } from "./exclusions.fixture.ts";
+import {
+  backendPostingRule,
+  config,
+  posting,
+  variantPostings,
+} from "./exclusions.fixture.ts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "../../lib/test-timeouts.ts";
 
 /** 규칙은 Backend 가 소유한다. 테스트는 그 응답만 대역으로 세운다. */
@@ -128,7 +140,10 @@ describe("개인 공고 제외", () => {
         {
           stdout: "pipe",
           stderr: "pipe",
-          env: { ...process.env, CAREER_WORKSPACE_ROOT: join(dir, "workspace") },
+          env: {
+            ...process.env,
+            CAREER_WORKSPACE_ROOT: join(dir, "workspace"),
+          },
         },
       );
       const [stderr, exitCode] = await Promise.all([
@@ -152,7 +167,10 @@ describe("개인 공고 제외", () => {
         company: "테스트 회사",
         decisionKind: "career-downside",
         reason: "회사의 모든 백엔드 역할에 적용되는 제외 근거를 확인했다.",
-        evidenceUrls: ["https://example.com/company", "https://example.com/engineering"],
+        evidenceUrls: [
+          "https://example.com/company",
+          "https://example.com/engineering",
+        ],
         decidedAt: "2026-09-10",
       };
       const result = filterExcludedPostings(
@@ -167,7 +185,9 @@ describe("개인 공고 제외", () => {
         ],
         [companyRule],
       );
-      expect(result.eligible.map((item) => item.company)).toEqual(["다른 회사"]);
+      expect(result.eligible.map((item) => item.company)).toEqual([
+        "다른 회사",
+      ]);
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
@@ -198,23 +218,35 @@ describe("개인 공고 제외", () => {
     const config = [rule];
 
     expect(
-      filterExcludedPostings([posting, frontend, otherCompany], config, new Date("2027-03-31"))
-        .eligible,
+      filterExcludedPostings(
+        [posting, frontend, otherCompany],
+        config,
+        new Date("2027-03-31"),
+      ).eligible,
     ).toEqual([frontend, otherCompany]);
     expect(
-      filterExcludedPostings([posting, frontend, otherCompany], config, new Date("2027-04-01"))
-        .eligible,
+      filterExcludedPostings(
+        [posting, frontend, otherCompany],
+        config,
+        new Date("2027-04-01"),
+      ).eligible,
     ).toEqual([posting, frontend, otherCompany]);
   });
 
   test("저장소가 잠겼거나 깨진 오류는 감싸지 않고 그대로 올린다", async () => {
     for (const code of ["CAREER_STORE_BUSY", "CAREER_STORE_CORRUPT"] as const) {
       const error = new CareerStoreError(503, code, "저장소 오류");
-      await expect(loadPositionExclusions(failingExclusionsSource(error))).rejects.toBe(error);
+      await expect(
+        loadPositionExclusions(failingExclusionsSource(error)),
+      ).rejects.toBe(error);
     }
     await expect(
-      loadPositionExclusions(failingExclusionsSource(new Error("알 수 없는 실패"))),
-    ).rejects.toThrow("FAIL position exclusions: 저장된 제외 규칙이 계약을 만족하지 않습니다.");
+      loadPositionExclusions(
+        failingExclusionsSource(new Error("알 수 없는 실패")),
+      ),
+    ).rejects.toThrow(
+      "FAIL position exclusions: 저장된 제외 규칙이 계약을 만족하지 않습니다.",
+    );
   });
 
   test("계약을 어긴 규칙의 본문은 오류 문구에 담기지 않는다", async () => {

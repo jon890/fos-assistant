@@ -8,7 +8,10 @@ import type {
   CompanyEvidence,
   StoredCompanyEvidence,
 } from "../lib/career-store/positions/schema.ts";
-import { collectEvidenceForRun, type EvidenceClient } from "./collect_company_evidence.ts";
+import {
+  collectEvidenceForRun,
+  type EvidenceClient,
+} from "./collect_company_evidence.ts";
 import { runDirectoryPaths } from "./run-dir.ts";
 
 const dirs: string[] = [];
@@ -70,7 +73,9 @@ test("수집한 공고 근거를 저장하고 모델 파일에 저장 ID를 남�
         body as { companies: Array<{ evidence: CompanyEvidence[] }> }
       ).companies[0]!.evidence.map((entry) => ({
         ...entry,
-        id: stableUuid(`company-evidence:example:${entry.sourceType}:${entry.url}`),
+        id: stableUuid(
+          `company-evidence:example:${entry.sourceType}:${entry.url}`,
+        ),
       }));
       return {
         companyTierRunId: "tier-run-1",
@@ -100,7 +105,9 @@ test("수집한 공고 근거를 저장하고 모델 파일에 저장 ID를 남�
     companies: Array<{ evidence: Array<{ id: string; sourceType: string }> }>;
   };
   expect(file.companies[0]!.evidence[0]).toMatchObject({
-    id: stableUuid("company-evidence:example:job-posting:https://example.com/job"),
+    id: stableUuid(
+      "company-evidence:example:job-posting:https://example.com/job",
+    ),
     sourceType: "job-posting",
   });
 });

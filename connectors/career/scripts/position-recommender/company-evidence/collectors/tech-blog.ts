@@ -11,7 +11,8 @@ type FeedEntry = {
 };
 
 function text(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number") return String(value).trim();
+  if (typeof value === "string" || typeof value === "number")
+    return String(value).trim();
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
     return text(record["#text"] ?? record.__cdata ?? "");
@@ -34,7 +35,10 @@ function categories(value: unknown): string[] {
 }
 
 export function parseFeed(xml: string): FeedEntry[] {
-  const parsed = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "" }).parse(xml);
+  const parsed = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: "",
+  }).parse(xml);
   const feed = parsed?.rss?.channel?.item ?? parsed?.feed?.entry;
   return items(feed)
     .slice(0, 20)
@@ -43,7 +47,8 @@ export function parseFeed(xml: string): FeedEntry[] {
       return {
         title: text(entry.title),
         category: categories(entry.category),
-        pubDate: text(entry.pubDate ?? entry.published ?? entry.updated) || null,
+        pubDate:
+          text(entry.pubDate ?? entry.published ?? entry.updated) || null,
         creator:
           text(
             entry["dc:creator"] ??
@@ -62,15 +67,23 @@ export const techBlogCollector: CompanyEvidenceCollector = {
   async collect(input) {
     const url = input.preference!.techBlogFeedUrl!;
     const response = await input.fetcher(url);
-    if (!response.ok) return { evidence: [], diagnostics: [`tech-blog: HTTP ${response.status}`] };
+    if (!response.ok)
+      return {
+        evidence: [],
+        diagnostics: [`tech-blog: HTTP ${response.status}`],
+      };
     const posts = parseFeed(await response.text());
-    if (posts.length === 0) return { evidence: [], diagnostics: ["tech-blog: 글이 없다"] };
+    if (posts.length === 0)
+      return { evidence: [], diagnostics: ["tech-blog: 글이 없다"] };
     const recent = posts.filter(
-      (post) => post.pubDate && Date.parse(post.pubDate) >= input.now.getTime() - 90 * 86_400_000,
+      (post) =>
+        post.pubDate &&
+        Date.parse(post.pubDate) >= input.now.getTime() - 90 * 86_400_000,
     );
     const counts = new Map<string, number>();
     for (const post of posts)
-      for (const category of post.category) counts.set(category, (counts.get(category) ?? 0) + 1);
+      for (const category of post.category)
+        counts.set(category, (counts.get(category) ?? 0) + 1);
     const top = [...counts]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)

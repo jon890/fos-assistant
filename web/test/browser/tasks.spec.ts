@@ -21,7 +21,10 @@ test.afterEach(async ({ page }) => {
 
 /** 설정 묶음 목록이다. 휴대폰은 `/settings` 에서만 보인다. */
 async function openSettingsMenu(page: Page) {
-  await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "설정" }).click();
+  await page
+    .getByRole("navigation", { name: "주요 화면" })
+    .getByRole("link", { name: "설정" })
+    .click();
   await expect(page).toHaveURL(/\/settings$/);
   return page.getByRole("navigation", { name: "설정 메뉴" });
 }
@@ -40,12 +43,18 @@ async function createTaskByApi(page: Page, title: string): Promise<string> {
 
 test("설정의 예약 작업으로 가면 빈 목록 문구가 보인다", async ({ page }) => {
   await page.goto("/");
-  await (await openSettingsMenu(page)).getByRole("link", { name: "예약 작업" }).click();
+  await (
+    await openSettingsMenu(page)
+  )
+    .getByRole("link", { name: "예약 작업" })
+    .click();
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByText("아직 예약 작업이 없어요.")).toBeVisible();
 });
 
-test("작업 만들기에 에이전트 칸이 없고 저장한 작업은 기본 비서로 돈다", async ({ page }) => {
+test("작업 만들기에 에이전트 칸이 없고 저장한 작업은 기본 비서로 돈다", async ({
+  page,
+}) => {
   await page.goto("/tasks/new");
   await expect(page.getByLabel("이름", { exact: true })).toBeVisible();
   await expect(page.getByLabel("에이전트", { exact: true })).toHaveCount(0);
@@ -61,14 +70,22 @@ test("작업 만들기에 에이전트 칸이 없고 저장한 작업은 기본 
   const fetched = await page.request.get(`/api/tasks/${id}`);
   expect(fetched.ok()).toBeTruthy();
   // 검사 사용자의 기본 비서는 공통 fixture 가 둔 「browser」 다.
-  expect(((await fetched.json()) as { agentCode: string }).agentCode).toBe("browser");
+  expect(((await fetched.json()) as { agentCode: string }).agentCode).toBe(
+    "browser",
+  );
 });
 
-test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말로 보인다", async ({ page }) => {
+test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말로 보인다", async ({
+  page,
+}) => {
   await page.goto("/tasks/new");
   await page.getByLabel("이름", { exact: true }).fill("월간 정리");
-  await page.getByLabel("지시", { exact: true }).fill("이번 달 할 일을 정리해 줘");
-  await page.getByLabel("시각", { exact: true }).selectOption({ label: "매달" });
+  await page
+    .getByLabel("지시", { exact: true })
+    .fill("이번 달 할 일을 정리해 줘");
+  await page
+    .getByLabel("시각", { exact: true })
+    .selectOption({ label: "매달" });
   await page.getByLabel("날짜(일)").selectOption("1");
   await page.getByLabel("시각(시:분)").fill("09:00");
   await page.getByRole("button", { name: "저장" }).click();
@@ -80,10 +97,14 @@ test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말
   await expect(page.getByTestId("task-item")).toContainText("매달 1일 09:00");
 });
 
-test("모델 단계를 골라 저장하면 상세와 API 에 그 단계가 남는다", async ({ page }) => {
+test("모델 단계를 골라 저장하면 상세와 API 에 그 단계가 남는다", async ({
+  page,
+}) => {
   await page.goto("/tasks/new");
   await page.getByLabel("이름", { exact: true }).fill("깊은 정리");
-  await page.getByLabel("지시", { exact: true }).fill("이번 주 할 일을 정리해 줘");
+  await page
+    .getByLabel("지시", { exact: true })
+    .fill("이번 주 할 일을 정리해 줘");
   await page.getByLabel("시각(시:분)").fill("09:00");
   const tier = page.getByLabel("모델 단계", { exact: true });
   // 관리자가 채운 단계는 모델과 강도를 함께 보이고, 비운 단계와 「기본값」 은 이름만 보인다.
@@ -99,30 +120,33 @@ test("모델 단계를 골라 저장하면 상세와 API 에 그 단계가 남�
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
 
-  await expect(page.getByLabel("모델 단계", { exact: true })).toHaveValue("MEDIUM");
+  await expect(page.getByLabel("모델 단계", { exact: true })).toHaveValue(
+    "MEDIUM",
+  );
   const id = page.url().split("/").pop();
   const fetched = await page.request.get(`/api/tasks/${id}`);
   expect(fetched.ok()).toBeTruthy();
-  expect(((await fetched.json()) as { modelTier: string | null }).modelTier).toBe("MEDIUM");
+  expect(
+    ((await fetched.json()) as { modelTier: string | null }).modelTier,
+  ).toBe("MEDIUM");
 });
 
-test("단계 목록을 읽지 못하면 모델 단계 선택지가 단계 이름만 보인다", async ({ page }) => {
+test("단계 목록을 읽지 못하면 모델 단계 선택지가 단계 이름만 보인다", async ({
+  page,
+}) => {
   await page.route(
     (url) => url.pathname === "/api/chat/model-tiers",
     (route) => route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR" } }),
   );
-  const tiersRead = page.waitForResponse((response) => response.url().includes("/api/chat/model-tiers"));
+  const tiersRead = page.waitForResponse((response) =>
+    response.url().includes("/api/chat/model-tiers"),
+  );
   await page.goto("/tasks/new");
   await tiersRead;
 
-  await expect(page.getByLabel("모델 단계", { exact: true }).locator("option")).toHaveText([
-    "기본값",
-    "Instant",
-    "Medium",
-    "High",
-    "Extra High",
-    "Pro",
-  ]);
+  await expect(
+    page.getByLabel("모델 단계", { exact: true }).locator("option"),
+  ).toHaveText(["기본값", "Instant", "Medium", "High", "Extra High", "Pro"]);
 });
 
 test("멈추기와 다시 켜기가 배지를 바꾼다", async ({ page }) => {
@@ -140,13 +164,18 @@ test("지우기를 확인하면 목록에서 사라진다", async ({ page }) => 
   await page.goto(`/tasks/${id}`);
   await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "지우기", exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "지우기", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByText("아직 예약 작업이 없어요.")).toBeVisible();
   await expect(page.getByTestId("task-item")).toHaveCount(0);
 });
 
-test("에이전트 행이 사라진 예약 작업은 목록에 지운 에이전트로 보인다", async ({ page }) => {
+test("에이전트 행이 사라진 예약 작업은 목록에 지운 에이전트로 보인다", async ({
+  page,
+}) => {
   await page.route("**/api/tasks", (route: Route) => {
     if (route.request().method() !== "GET") return route.fallback();
     return route.fulfill({

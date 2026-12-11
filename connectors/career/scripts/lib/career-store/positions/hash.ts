@@ -25,7 +25,11 @@ export function positionContentHash(posting: PostingCandidate): string {
 }
 
 export function stableUuid(value: string): string {
-  const hex = createHash("sha256").update(value).digest("hex").slice(0, 32).split("");
+  const hex = createHash("sha256")
+    .update(value)
+    .digest("hex")
+    .slice(0, 32)
+    .split("");
   hex[12] = "5";
   hex[16] = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
   const compact = hex.join("");

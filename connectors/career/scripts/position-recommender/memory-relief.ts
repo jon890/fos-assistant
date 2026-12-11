@@ -7,7 +7,10 @@
  * 요청마다 20ms 를 두고 재생하면(DART 키 없음) 최대 RSS 가 186~196MB 에서 156~164MB 로 준다.
  * Bun 이 아니면 그냥 일을 한다.
  */
-export async function withPeriodicGc<T>(work: () => Promise<T>, intervalMs = 250): Promise<T> {
+export async function withPeriodicGc<T>(
+  work: () => Promise<T>,
+  intervalMs = 250,
+): Promise<T> {
   const bun = (globalThis as { Bun?: { gc(force: boolean): void } }).Bun;
   if (!bun) return work();
   const timer = setInterval(() => bun.gc(true), intervalMs);

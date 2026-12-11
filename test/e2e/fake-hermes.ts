@@ -5,13 +5,20 @@
  * 토큰 수를 돌려준다. profile 마다 bearer key 도 검사한다. 라우팅을 잘못하면 조용히 성공하는 대신
  * 여기서 401 이 나게 하기 위해서다.
  */
-import { type FakeHermes, createFakeHermesState, type ProactiveScript } from "./fake-hermes/state.ts";
+import {
+  type FakeHermes,
+  createFakeHermesState,
+  type ProactiveScript,
+} from "./fake-hermes/state.ts";
 import { createBindings } from "./fake-hermes/connectors.ts";
 import { createMcp } from "./fake-hermes/mcp.ts";
 import { createLifecycle } from "./fake-hermes/lifecycle.ts";
 import { createDashboard } from "./fake-hermes/dashboard.ts";
 import { createControlRoutes } from "./fake-hermes/control-routes.ts";
-import { createRuntimeRoutes, createRunRoutes } from "./fake-hermes/run-routes.ts";
+import {
+  createRuntimeRoutes,
+  createRunRoutes,
+} from "./fake-hermes/run-routes.ts";
 import { createEventRoutes } from "./fake-hermes/event-routes.ts";
 import { type Server, createServer } from "node:http";
 import { RUN_EVENTS_PATH } from "./fake-hermes/runtime-fixtures.ts";
@@ -32,26 +39,49 @@ export function startFakeHermes(
   initialApiServerToolsets: Record<string, string[]> = {},
   skillRoot?: string,
 ): Promise<FakeHermes> {
-  const state = createFakeHermesState(profileKeys, label, initialApiServerToolsets);
+  const state = createFakeHermesState(
+    profileKeys,
+    label,
+    initialApiServerToolsets,
+  );
   const bindings = createBindings(state);
   const mcp = createMcp(state);
   const lifecycle = createLifecycle(state);
   const { judgeConnectorCalls, readMemoryViaMcp } = mcp;
-  const { releaseHeldRun, releaseHeldSoul, releaseLongActivity, completeRun, finishBatchRun, restartHermes } = lifecycle;
-  const handleDashboard = createDashboard(state, bindings, lifecycle, skillRoot);
+  const {
+    releaseHeldRun,
+    releaseHeldSoul,
+    releaseLongActivity,
+    completeRun,
+    finishBatchRun,
+    restartHermes,
+  } = lifecycle;
+  const handleDashboard = createDashboard(
+    state,
+    bindings,
+    lifecycle,
+    skillRoot,
+  );
   const handleControls = createControlRoutes(state, lifecycle);
   const handleRuntime = createRuntimeRoutes(state, lifecycle);
   const handleEvents = createEventRoutes(state, lifecycle);
   const handleRuns = createRunRoutes(state, lifecycle, mcp);
   const server: Server = createServer((request, response) => {
     void (async () => {
-
       const requestUrl = new URL(request.url ?? "/", "http://fake-hermes.test");
       const path = requestUrl.pathname;
 
       await handleControls(request, response, path);
       if (response.writableEnded) return;
-      if (await handleDashboard(request, response, path, requestUrl.searchParams.get("profile"))) return;
+      if (
+        await handleDashboard(
+          request,
+          response,
+          path,
+          requestUrl.searchParams.get("profile"),
+        )
+      )
+        return;
 
       if (request.method === "GET") {
         await handleRuntime(request, response, path);
@@ -76,12 +106,28 @@ export function startFakeHermes(
       }
       resolve({
         baseUrl: `http://127.0.0.1:${address.port}`,
-        childUsageObservations: () => [...state.childUsages.values()].flatMap((child) =>
-          child.observation === undefined ? [] : [{ ...child.observation, reads: child.reads,
-            requests: child.observation.requests.map((request) => ({ ...request })) }]),
+        childUsageObservations: () =>
+          [...state.childUsages.values()].flatMap((child) =>
+            child.observation === undefined
+              ? []
+              : [
+                  {
+                    ...child.observation,
+                    reads: child.reads,
+                    requests: child.observation.requests.map((request) => ({
+                      ...request,
+                    })),
+                  },
+                ],
+          ),
         releaseChildUsage: (childSessionId) => {
-          const observation = state.childUsages.get(childSessionId)?.observation;
-          if (observation === undefined || !observation.requests.some((request) => request.status === 200)) return false;
+          const observation =
+            state.childUsages.get(childSessionId)?.observation;
+          if (
+            observation === undefined ||
+            !observation.requests.some((request) => request.status === 200)
+          )
+            return false;
           observation.releasedAt ??= new Date().toISOString();
           return true;
         },
@@ -91,7 +137,8 @@ export function startFakeHermes(
         lastSubmittedImages: () => state.lastSubmittedImages,
         modelOptionsCalls: () => state.modelOptionsCalls,
         lastSubmittedRuntime: () => state.lastSubmittedRuntime,
-        blockProvider: (provider: string) => state.blockedProviders.add(provider),
+        blockProvider: (provider: string) =>
+          state.blockedProviders.add(provider),
         clearBlockedProviders: () => state.blockedProviders.clear(),
         busy: () => {
           state.busy = true;
@@ -104,9 +151,13 @@ export function startFakeHermes(
         },
         submitCount: () => state.submitCount,
         profiles: () => [...state.profiles.keys()],
-        profileEnv: (name: string) => ({ ...(state.profiles.get(name) ?? state.hostEnv.get(name) ?? {}) }),
+        profileEnv: (name: string) => ({
+          ...(state.profiles.get(name) ?? state.hostEnv.get(name) ?? {}),
+        }),
         soulOf: (name: string) => state.souls.get(name),
-        skillDirsOf: (name: string) => [...(state.externalDirs.get(name) ?? [])],
+        skillDirsOf: (name: string) => [
+          ...(state.externalDirs.get(name) ?? []),
+        ],
         apiServerToolsetsOf: (name: string) => {
           const toolsets = state.apiServerToolsets.get(name);
           return toolsets === undefined ? undefined : [...toolsets];
@@ -119,13 +170,28 @@ export function startFakeHermes(
         setConnectorPolicy: (endpoint: string) => {
           state.connectorPolicyEndpoint = endpoint;
         },
-        connectorToolCalls: () => state.connectorToolCalls.map((entry) => ({ ...entry })),
-        callConnectorTools: (profile: string, sessionId: string, lines: readonly string[], token: string) => {
+        connectorToolCalls: () =>
+          state.connectorToolCalls.map((entry) => ({ ...entry })),
+        callConnectorTools: (
+          profile: string,
+          sessionId: string,
+          lines: readonly string[],
+          token: string,
+        ) => {
           state.directConnectorCalls += 1;
-          return judgeConnectorCalls(profile, token, sessionId, lines, `connector-direct-${state.directConnectorCalls}`);
+          return judgeConnectorCalls(
+            profile,
+            token,
+            sessionId,
+            lines,
+            `connector-direct-${state.directConnectorCalls}`,
+          );
         },
-        boundConnectorsOf: (profile: string) => [...(state.boundConnectors.get(profile)?.keys() ?? [])],
-        bindValuesUrlOf: (profile: string, plugin: string) => state.boundConnectors.get(profile)?.get(plugin)?.valuesUrl,
+        boundConnectorsOf: (profile: string) => [
+          ...(state.boundConnectors.get(profile)?.keys() ?? []),
+        ],
+        bindValuesUrlOf: (profile: string, plugin: string) =>
+          state.boundConnectors.get(profile)?.get(plugin)?.valuesUrl,
         restartHermes: () => restartHermes(),
         resolvedRuns: () => [...state.resolvedRuns],
         holdNextRun: () => {
@@ -148,7 +214,9 @@ export function startFakeHermes(
           maxTotal: state.maxTotalConcurrency,
           maxByProfile: Object.fromEntries(state.maxProfileConcurrency),
         }),
-        waitForHeldRun: () => state.heldRunReady ?? Promise.reject(new Error("유지할 실행을 먼저 지정해야 한다")),
+        waitForHeldRun: () =>
+          state.heldRunReady ??
+          Promise.reject(new Error("유지할 실행을 먼저 지정해야 한다")),
         releaseHeldRun: () => {
           state.holdNextRun = false;
           completeRun(releaseHeldRun());
@@ -161,11 +229,19 @@ export function startFakeHermes(
           state.eventsOpened.has(runId)
             ? Promise.resolve()
             : new Promise<void>((done) => {
-                state.eventsWaiters.set(runId, [...(state.eventsWaiters.get(runId) ?? []), done]);
+                state.eventsWaiters.set(runId, [
+                  ...(state.eventsWaiters.get(runId) ?? []),
+                  done,
+                ]);
               }),
         heldRun: () => {
-          const run = state.heldRunId === undefined ? undefined : state.runs.get(state.heldRunId);
-          return run === undefined ? undefined : { runId: run.run_id, sessionId: run.session_id };
+          const run =
+            state.heldRunId === undefined
+              ? undefined
+              : state.runs.get(state.heldRunId);
+          return run === undefined
+            ? undefined
+            : { runId: run.run_id, sessionId: run.session_id };
         },
         releaseLongActivity,
         holdNextSoul: () => {
@@ -175,11 +251,17 @@ export function startFakeHermes(
         stoppedRuns: () => [...state.stoppedRuns],
         holdNextConfig: () => {
           state.holdNextConfig = true;
-          state.heldConfigReady = new Promise<void>((done) => { state.heldConfigWaiter = done; });
+          state.heldConfigReady = new Promise<void>((done) => {
+            state.heldConfigWaiter = done;
+          });
         },
-        waitForHeldConfig: () => state.heldConfigReady ?? Promise.reject(new Error("유지할 설정을 먼저 지정해야 한다")),
+        waitForHeldConfig: () =>
+          state.heldConfigReady ??
+          Promise.reject(new Error("유지할 설정을 먼저 지정해야 한다")),
         releaseHeldConfig: () => state.releaseConfig?.(),
-        dropNextAppliedToolset: (name) => { state.droppedToolset = name; },
+        dropNextAppliedToolset: (name) => {
+          state.droppedToolset = name;
+        },
         setArtifactWriteMcp: (endpoint: string, token: string) => {
           state.artifactWriteMcp = { endpoint, token };
         },
@@ -194,19 +276,32 @@ export function startFakeHermes(
         },
         subagentRegistrations: () => [...state.subagentRegistrations],
         readMemoryAsSubagent: (childSessionId, memoryId) => {
-          const registered = state.subagentRegistrations.find((entry) => entry.childSessionId === childSessionId);
-          if (registered === undefined) return Promise.reject(new Error(`등록한 적 없는 자식 session 이다: ${childSessionId}`));
-          return readMemoryViaMcp(memoryId, childSessionId, registered.rootSessionId);
+          const registered = state.subagentRegistrations.find(
+            (entry) => entry.childSessionId === childSessionId,
+          );
+          if (registered === undefined)
+            return Promise.reject(
+              new Error(`등록한 적 없는 자식 session 이다: ${childSessionId}`),
+            );
+          return readMemoryViaMcp(
+            memoryId,
+            childSessionId,
+            registered.rootSessionId,
+          );
         },
         readMemoryAsUnregisteredSubagent: (rootSessionId, memoryId) =>
           readMemoryViaMcp(memoryId, `native-${randomUUID()}`, rootSessionId),
         setProactiveScript: (script: ProactiveScript) => {
-          state.proactiveScript = { ...script, tools: [...(script.tools ?? [])] };
-          state.proactiveGate = script.waitBeforeEvents === true
-            ? new Promise<void>((done) => {
-                state.openProactiveGate = done;
-              })
-            : undefined;
+          state.proactiveScript = {
+            ...script,
+            tools: [...(script.tools ?? [])],
+          };
+          state.proactiveGate =
+            script.waitBeforeEvents === true
+              ? new Promise<void>((done) => {
+                  state.openProactiveGate = done;
+                })
+              : undefined;
           if (script.hold === true) {
             state.heldRunReady = new Promise<void>((done) => {
               state.heldRunWaiter = done;
@@ -214,11 +309,13 @@ export function startFakeHermes(
           }
         },
         releaseProactiveEvents: () => state.openProactiveGate?.(),
-        proactiveInputs: () => state.proactiveInputs.map((entry) => ({ ...entry })),
+        proactiveInputs: () =>
+          state.proactiveInputs.map((entry) => ({ ...entry })),
         setSnapshotConnector: (on: boolean) => {
           state.contentSnapshot.on = on;
         },
-        snapshotRequests: () => state.contentSnapshot.requests.map((entry) => ({ ...entry })),
+        snapshotRequests: () =>
+          state.contentSnapshot.requests.map((entry) => ({ ...entry })),
         snapshotStarts: () => Object.fromEntries(state.contentSnapshot.starts),
         loseNextSnapshotStart: (mode) => {
           state.contentSnapshot.loseNextStart = mode;
@@ -246,7 +343,63 @@ export function startFakeHermes(
   });
 }
 
-export { TOOL_DETAIL_SECRETS, TOOL_DETAIL_SAMPLE, ASK_GUIDE_HEADER, ARTIFACT_PROBE, ARTIFACT_SAME_NAME_PROBE, ARTIFACT_WRITE_PROBE, IMAGE_GENERATE_PROBE, IMAGE_GENERATE_TITLE, IMAGE_GENERATE_PROMPT, MEMORY_READ_PROBE, FOLLOW_UP_PROPOSE_PROBE, FILE_SPACE_PUT_PROBE, FILE_SPACE_READ_PROBE, FILE_SPACE_TITLE, FILE_SPACE_FACT, SUBAGENT_MEMORY_PROBE, SUBAGENT_PROVIDER_PROBE, CONNECTOR_TOOL_PROBE, NO_TOOL_CALL_PROBE, STEER_PROBE, STEER_UNREAD_PROBE, CONNECTOR_RESULT_SAMPLE, CONNECTOR_ARGUMENT_SAMPLE, LONG_ACTIVITY_PROBE, PROACTIVE_DEFAULT_FINDING, proactiveOutput, ASK_CARD_PROBE, ASK_QUICK_PROBE, ASK_CHIPS_PROBE, ASK_ROWS_PROBE, ASK_ROWS_MULTI_PROBE, RESULT_RECEIPT_PROBE, RESULT_FOLDED_PROBE, RESULT_LINES_PROBE, RESULT_LINK_PROBE, RESULT_LINK_URL, RESULT_LINK_NAME, RESULT_LINK_ATTR, FAKE_STARTER_PROMPTS } from "./fake-hermes/scenario-fixtures.ts";
-export { DEMO_CONNECTOR, DEMO_TOKEN_OK, DEMO_TOKEN_BAD, AGENDA_CONNECTOR, SNAPSHOT_CONNECTOR } from "./fake-hermes/connectors.ts";
-export { FAKE_DASHBOARD_TOKEN, FAKE_USAGE } from "./fake-hermes/runtime-fixtures.ts";
-export { type DemoScript, type ConnectorToolCall, type ProactiveScript, type FakeHermes, type SnapshotJobOutcome, SCRIPT_PAUSE_EVENT } from "./fake-hermes/state.ts";
+export {
+  TOOL_DETAIL_SECRETS,
+  TOOL_DETAIL_SAMPLE,
+  ASK_GUIDE_HEADER,
+  ARTIFACT_PROBE,
+  ARTIFACT_SAME_NAME_PROBE,
+  ARTIFACT_WRITE_PROBE,
+  IMAGE_GENERATE_PROBE,
+  IMAGE_GENERATE_TITLE,
+  IMAGE_GENERATE_PROMPT,
+  MEMORY_READ_PROBE,
+  FOLLOW_UP_PROPOSE_PROBE,
+  FILE_SPACE_PUT_PROBE,
+  FILE_SPACE_READ_PROBE,
+  FILE_SPACE_TITLE,
+  FILE_SPACE_FACT,
+  SUBAGENT_MEMORY_PROBE,
+  SUBAGENT_PROVIDER_PROBE,
+  CONNECTOR_TOOL_PROBE,
+  NO_TOOL_CALL_PROBE,
+  STEER_PROBE,
+  STEER_UNREAD_PROBE,
+  CONNECTOR_RESULT_SAMPLE,
+  CONNECTOR_ARGUMENT_SAMPLE,
+  LONG_ACTIVITY_PROBE,
+  PROACTIVE_DEFAULT_FINDING,
+  proactiveOutput,
+  ASK_CARD_PROBE,
+  ASK_QUICK_PROBE,
+  ASK_CHIPS_PROBE,
+  ASK_ROWS_PROBE,
+  ASK_ROWS_MULTI_PROBE,
+  RESULT_RECEIPT_PROBE,
+  RESULT_FOLDED_PROBE,
+  RESULT_LINES_PROBE,
+  RESULT_LINK_PROBE,
+  RESULT_LINK_URL,
+  RESULT_LINK_NAME,
+  RESULT_LINK_ATTR,
+  FAKE_STARTER_PROMPTS,
+} from "./fake-hermes/scenario-fixtures.ts";
+export {
+  DEMO_CONNECTOR,
+  DEMO_TOKEN_OK,
+  DEMO_TOKEN_BAD,
+  AGENDA_CONNECTOR,
+  SNAPSHOT_CONNECTOR,
+} from "./fake-hermes/connectors.ts";
+export {
+  FAKE_DASHBOARD_TOKEN,
+  FAKE_USAGE,
+} from "./fake-hermes/runtime-fixtures.ts";
+export {
+  type DemoScript,
+  type ConnectorToolCall,
+  type ProactiveScript,
+  type FakeHermes,
+  type SnapshotJobOutcome,
+  SCRIPT_PAUSE_EVENT,
+} from "./fake-hermes/state.ts";

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isMalformedServerAction, proxy, REJECTED_HEADER } from "../../src/proxy.ts";
+import {
+  isMalformedServerAction,
+  proxy,
+  REJECTED_HEADER,
+} from "../../src/proxy.ts";
 
 const VALID_ID = "40" + "0123456789abcdef0123456789abcdef01234567";
 

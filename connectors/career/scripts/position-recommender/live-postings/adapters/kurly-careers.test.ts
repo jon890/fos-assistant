@@ -25,7 +25,10 @@ test("컬리 공식 목록에서 개별 공고 URL만 찾는다", () => {
 });
 
 test("공식 개별 공고의 적용 가능 상태와 JD를 Posting으로 정규화한다", () => {
-  const posting = parseKurlyPosting("https://kurly.career.greetinghr.com/ko/o/198009", detailHtml);
+  const posting = parseKurlyPosting(
+    "https://kurly.career.greetinghr.com/ko/o/198009",
+    detailHtml,
+  );
   expect(posting).toMatchObject({
     source: "kurly-careers",
     company: "컬리",
@@ -47,5 +50,10 @@ test("본문의 우연한 키워드만으로 비개발 직무를 수집하지 �
       "Payment 및 Billing 시스템을 Java와 Kotlin, Spring으로 설계하고 운영합니다.",
       "캠페인과 상품 운영을 담당합니다.",
     );
-  expect(parseKurlyPosting("https://kurly.career.greetinghr.com/ko/o/225792", mdHtml)).toBeNull();
+  expect(
+    parseKurlyPosting(
+      "https://kurly.career.greetinghr.com/ko/o/225792",
+      mdHtml,
+    ),
+  ).toBeNull();
 });

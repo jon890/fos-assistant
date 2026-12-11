@@ -11,7 +11,11 @@ import {
   type TopicProgress,
 } from "./schema.ts";
 
-export type AttemptResult = { attemptId: string; evaluatedOn: string; progress: TopicProgress };
+export type AttemptResult = {
+  attemptId: string;
+  evaluatedOn: string;
+  progress: TopicProgress;
+};
 export type PersonalQuestionUpsertResult = {
   questionId: string;
   drillType: TopicProgress["drillType"];
@@ -84,13 +88,30 @@ export class InterviewStore {
         `SELECT ${PROGRESS_COLUMNS} FROM interview_topic_progress WHERE drill_type = ? AND topic = ?`,
         [input.drillType, input.topic],
       );
-      if (!current) throw new CareerStoreError(500, "INTERNAL_ERROR", "복습 상태를 저장하지 못했습니다.");
-      const next = nextTopicProgress(progress(current), input.score, evaluatedOn);
+      if (!current)
+        throw new CareerStoreError(
+          500,
+          "INTERNAL_ERROR",
+          "복습 상태를 저장하지 못했습니다.",
+        );
+      const next = nextTopicProgress(
+        progress(current),
+        input.score,
+        evaluatedOn,
+      );
       this.db.run(
         `UPDATE interview_topic_progress
          SET pass_count = ?, fail_count = ?, next_review_date = ?, last_passed_date = ?, updated_at = ?
          WHERE drill_type = ? AND topic = ?`,
-        [next.passCount, next.failCount, next.nextReviewDate, next.lastPassedDate, nowIso, input.drillType, input.topic],
+        [
+          next.passCount,
+          next.failCount,
+          next.nextReviewDate,
+          next.lastPassedDate,
+          nowIso,
+          input.drillType,
+          input.topic,
+        ],
       );
       this.db.run(
         `INSERT INTO interview_attempts
@@ -127,14 +148,18 @@ export class InterviewStore {
   }
 
   /** `GET /personal-questions?drillType=`. 켜진 질문만 준다. */
-  async listEnabledPersonalQuestions(drillType: unknown): Promise<{ items: InterviewQuestion[] }> {
+  async listEnabledPersonalQuestions(
+    drillType: unknown,
+  ): Promise<{ items: InterviewQuestion[] }> {
     const type = parseRequest(interviewDrillTypeSchema, drillType);
     const rows = this.db.all<{ payload: string }>(
       `SELECT payload FROM interview_personal_questions
        WHERE drill_type = ? AND enabled = 1 ORDER BY question_id`,
       [type],
     );
-    return { items: rows.map((row) => JSON.parse(row.payload) as InterviewQuestion) };
+    return {
+      items: rows.map((row) => JSON.parse(row.payload) as InterviewQuestion),
+    };
   }
 
   /**
@@ -147,7 +172,11 @@ export class InterviewStore {
   ): Promise<PersonalQuestionUpsertResult> {
     const input = parseRequest(personalQuestionBodySchema, body);
     if (questionId !== input.question.id) {
-      throw new CareerStoreError(400, "BAD_REQUEST", "questionId와 question.id가 같아야 합니다.");
+      throw new CareerStoreError(
+        400,
+        "BAD_REQUEST",
+        "questionId와 question.id가 같아야 합니다.",
+      );
     }
     return this.db.transaction(() => {
       const nowIso = this.now().toISOString();
@@ -158,7 +187,15 @@ export class InterviewStore {
          ON CONFLICT (question_id) DO UPDATE SET
            drill_type = excluded.drill_type, topic = excluded.topic, enabled = excluded.enabled,
            payload = excluded.payload, updated_at = excluded.updated_at`,
-        [questionId, input.drillType, input.question.topic, input.enabled, JSON.stringify(input.question), nowIso, nowIso],
+        [
+          questionId,
+          input.drillType,
+          input.question.topic,
+          input.enabled,
+          JSON.stringify(input.question),
+          nowIso,
+          nowIso,
+        ],
       );
       return {
         questionId,

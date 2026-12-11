@@ -1,6 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { XMLParser } from "fast-xml-parser";
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -30,9 +34,14 @@ interface SitemapDocument {
   };
 }
 
-async function fetchText(url: string): Promise<{ ok: boolean; status: number; text: string }> {
+async function fetchText(
+  url: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
   const r = await fetch(url, {
-    headers: { "User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7" },
+    headers: {
+      "User-Agent": UA,
+      "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+    },
     signal: AbortSignal.timeout(20_000),
   });
   const text = await r.text();
@@ -45,7 +54,11 @@ async function fetchText(url: string): Promise<{ ok: boolean; status: number; te
   return fetchTextWithCurl(url);
 }
 
-function fetchTextWithCurl(url: string): { ok: boolean; status: number; text: string } {
+function fetchTextWithCurl(url: string): {
+  ok: boolean;
+  status: number;
+  text: string;
+} {
   try {
     const raw = execFileSync(
       "curl",
@@ -74,7 +87,11 @@ function fetchTextWithCurl(url: string): { ok: boolean; status: number; text: st
     const status = Number(raw.slice(index + marker.length).trim()) || 0;
     return { ok: status >= 200 && status < 300, status, text };
   } catch (error) {
-    return { ok: false, status: 0, text: error instanceof Error ? error.message : String(error) };
+    return {
+      ok: false,
+      status: 0,
+      text: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -103,7 +120,8 @@ function titleFromSlug(slug: string): string {
     .filter(Boolean)
     .map((part) => {
       if (/^[A-Z0-9]+$/.test(part)) return part;
-      if (/^[a-z]+$/i.test(part)) return part.charAt(0).toUpperCase() + part.slice(1);
+      if (/^[a-z]+$/i.test(part))
+        return part.charAt(0).toUpperCase() + part.slice(1);
       return part;
     })
     .join(" ")
@@ -153,7 +171,10 @@ function section(text: string, start: string, endMarkers: string[]): string {
   const endIndexes = endMarkers
     .map((marker) => rest.toLowerCase().indexOf(marker.toLowerCase()))
     .filter((index) => index >= 0);
-  const endIndex = endIndexes.length > 0 ? Math.min(...endIndexes) : Math.min(rest.length, 1600);
+  const endIndex =
+    endIndexes.length > 0
+      ? Math.min(...endIndexes)
+      : Math.min(rest.length, 1600);
   return cleanDetail(rest.slice(0, endIndex), 900);
 }
 
@@ -176,12 +197,15 @@ function skillsFromTitle(title: string): string[] {
     "Database",
   ];
   const low = title.toLowerCase();
-  return known.filter((skill) => low.includes(skill.toLowerCase())).slice(0, 12);
+  return known
+    .filter((skill) => low.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 function postingFromSitemapUrl(item: SitemapUrl): Posting | null {
   const url = norm(item.loc);
-  if (!/^https:\/\/www\.coupang\.jobs\/en\/jobs\/[0-9]+\//.test(url)) return null;
+  if (!/^https:\/\/www\.coupang\.jobs\/en\/jobs\/[0-9]+\//.test(url))
+    return null;
   const id = jobIdFromUrl(url);
   const slug = slugFromUrl(url);
   const title = titleFromSlug(slug);
@@ -286,22 +310,40 @@ function enrichWithDetail(posting: Posting, html: string): Posting {
     ]);
 
   const preferred =
-    section(text, "Preferred Qualifications", ["Recruitment Process", "Why Coupang", "Location"]) ||
-    section(text, "Preferred Experiences", ["Recruitment Process", "Why Coupang", "Location"]) ||
-    section(text, "우대 사항", ["전형 절차", "Recruitment Process", "Location"]) ||
+    section(text, "Preferred Qualifications", [
+      "Recruitment Process",
+      "Why Coupang",
+      "Location",
+    ]) ||
+    section(text, "Preferred Experiences", [
+      "Recruitment Process",
+      "Why Coupang",
+      "Location",
+    ]) ||
+    section(text, "우대 사항", [
+      "전형 절차",
+      "Recruitment Process",
+      "Location",
+    ]) ||
     section(text, "우대사항", ["전형 절차", "Recruitment Process", "Location"]);
 
-  const skills = [...new Set([...posting.skills, ...skillsFromTitle(fullText)])].slice(0, 12);
+  const skills = [
+    ...new Set([...posting.skills, ...skillsFromTitle(fullText)]),
+  ].slice(0, 12);
 
   // enrichWithDetail is only called on HTTP 200 detail fetches.
   // When detail is available, clear the sitemap-only placeholder from postingFromSitemapUrl.
   const SITEMAP_PLACEHOLDER = /상세 페이지 확인 필요|sitemap title 기반/;
   const finalRequirements =
     requirements ||
-    (SITEMAP_PLACEHOLDER.test(posting.requirements ?? "") ? "" : (posting.requirements ?? ""));
+    (SITEMAP_PLACEHOLDER.test(posting.requirements ?? "")
+      ? ""
+      : (posting.requirements ?? ""));
   const finalPreferred =
     preferred ||
-    (SITEMAP_PLACEHOLDER.test(posting.preferred ?? "") ? "" : (posting.preferred ?? ""));
+    (SITEMAP_PLACEHOLDER.test(posting.preferred ?? "")
+      ? ""
+      : (posting.preferred ?? ""));
 
   return {
     ...posting,
@@ -314,7 +356,9 @@ function enrichWithDetail(posting: Posting, html: string): Posting {
     tags: classify(fullText),
     skills,
     dueTime: updated || posting.dueTime,
-    mainTasks: [description, responsibilities].filter(Boolean).join(" ") || posting.mainTasks,
+    mainTasks:
+      [description, responsibilities].filter(Boolean).join(" ") ||
+      posting.mainTasks,
     requirements: finalRequirements,
     preferred: finalPreferred,
   };
@@ -330,7 +374,9 @@ async function enrichPostings(
     const detail = await fetchText(posting.url);
     if (!detail.ok) {
       failedCount++;
-      errors.push(`coupang-careers detail blocked ${posting.url}: HTTP ${detail.status}`);
+      errors.push(
+        `coupang-careers detail blocked ${posting.url}: HTTP ${detail.status}`,
+      );
       enriched.push(posting);
       continue;
     }

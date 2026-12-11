@@ -15,7 +15,8 @@ import { blankFences } from "./markdown.ts";
 const ROOT = join(import.meta.dirname, "../..");
 
 /** 이름 뒤에 버전 숫자가 오면 버전 표기로 본다. 소문자 `node`, `python` 은 명령에 자주 나와 넣지 않는다. */
-export const VERSIONED = /\b(Spring Boot|Java|JDK|Gradle|MySQL|Next\.js|React|Tailwind|Node(?:\.js)?|Python|Bun|TypeScript|pnpm|Flyway|NextAuth)[ -]?v?\d+(?:\.\d+)*\b/;
+export const VERSIONED =
+  /\b(Spring Boot|Java|JDK|Gradle|MySQL|Next\.js|React|Tailwind|Node(?:\.js)?|Python|Bun|TypeScript|pnpm|Flyway|NextAuth)[ -]?v?\d+(?:\.\d+)*\b/;
 
 /** 줄 끝의 예외 표기다. 실측 기록처럼 버전이 근거인 줄에 까닭을 적어 둔다. */
 const VERSION_OK = /<!--\s*version-ok:(.*?)-->\s*$/;
@@ -38,7 +39,10 @@ export function isTarget(file: string): boolean {
 }
 
 /** 버전 표기가 있는 줄 번호(1부터)와 이유가 빈 예외 표기의 줄 번호를 낸다. */
-export function findVersions(text: string): { versions: number[]; emptyReasons: number[] } {
+export function findVersions(text: string): {
+  versions: number[];
+  emptyReasons: number[];
+} {
   const versions: number[] = [];
   const emptyReasons: number[] = [];
   blankFences(text).forEach((line, index) => {
@@ -53,22 +57,48 @@ export function findVersions(text: string): { versions: number[]; emptyReasons: 
 }
 
 test("버전 표기를 잡고 예외 표기와 코드 펜스는 건너뛴다", () => {
-  assert.deepEqual(findVersions("Spring Boot 4 와 MySQL 을 쓴다.").versions, [1]);
-  assert.deepEqual(findVersions("Next.js 16, React 19, Tailwind v4").versions, [1]);
+  assert.deepEqual(
+    findVersions("Spring Boot 4 와 MySQL 을 쓴다.").versions,
+    [1],
+  );
+  assert.deepEqual(
+    findVersions("Next.js 16, React 19, Tailwind v4").versions,
+    [1],
+  );
   assert.deepEqual(findVersions("Java 21 소스").versions, [1]);
-  assert.deepEqual(findVersions("Spring Boot 와 MySQL 을 쓴다. 버전은 `.tool-versions` 가 갖는다.").versions, []);
-  assert.deepEqual(findVersions("Python 3.13 에서 본다 <!-- version-ok: 소스 확인 기록 -->").versions, []);
-  assert.deepEqual(findVersions("Python 3.13 <!-- version-ok: -->").emptyReasons, [1]);
+  assert.deepEqual(
+    findVersions(
+      "Spring Boot 와 MySQL 을 쓴다. 버전은 `.tool-versions` 가 갖는다.",
+    ).versions,
+    [],
+  );
+  assert.deepEqual(
+    findVersions("Python 3.13 에서 본다 <!-- version-ok: 소스 확인 기록 -->")
+      .versions,
+    [],
+  );
+  assert.deepEqual(
+    findVersions("Python 3.13 <!-- version-ok: -->").emptyReasons,
+    [1],
+  );
   assert.deepEqual(findVersions("```\nMySQL 8.4\n```").versions, []);
   assert.equal(isTarget(["docs", "adr", "ADR-1.md"].join("/")), false);
-  assert.equal(isTarget(["backend", "docs", "adr", "ADR-1.md"].join("/")), false);
+  assert.equal(
+    isTarget(["backend", "docs", "adr", "ADR-1.md"].join("/")),
+    false,
+  );
   assert.equal(isTarget("docs/features/chat/chat/design.md"), false);
   assert.equal(isTarget("docs/features/chat/chat/README.md"), true);
   assert.equal(isTarget(".github/workflows/code-review-prompt.txt"), true);
 });
 
 test("지금 동작 문서와 에이전트 지침은 프레임워크와 런타임 버전을 적지 않는다", () => {
-  const files = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(isTarget);
+  const files = execFileSync("git", ["ls-files"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter(isTarget);
   const problems: string[] = [];
   for (const file of files) {
     let text: string;
@@ -78,8 +108,10 @@ test("지금 동작 문서와 에이전트 지침은 프레임워크와 런타�
       continue; // 지운 뒤 아직 커밋하지 않은 파일과 깨진 링크는 다른 검사가 본다.
     }
     const { versions, emptyReasons } = findVersions(text);
-    for (const line of versions) problems.push(`${file}:${line}: 버전 대신 빌드 파일을 가리킨다`);
-    for (const line of emptyReasons) problems.push(`${file}:${line}: version-ok 표기에 까닭이 없다`);
+    for (const line of versions)
+      problems.push(`${file}:${line}: 버전 대신 빌드 파일을 가리킨다`);
+    for (const line of emptyReasons)
+      problems.push(`${file}:${line}: version-ok 표기에 까닭이 없다`);
   }
   assert.deepEqual(problems, []);
 });

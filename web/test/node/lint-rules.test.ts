@@ -170,29 +170,104 @@ export { old };
 
 // [파일, 줄, 규칙, 등급] 으로 적는다. 위 표본에서 나와야 하는 진단 전부다.
 const EXPECTED = [
-  ["web/src/app/api/sample/route.ts", 2, "eslint(no-restricted-imports)", "error"],
+  [
+    "web/src/app/api/sample/route.ts",
+    2,
+    "eslint(no-restricted-imports)",
+    "error",
+  ],
   ["web/src/app/api/sample/route.ts", 3, "fos(workspace-imports)", "error"],
   ["web/src/app/api/sample/route.ts", 6, "fos(no-restricted-syntax)", "error"],
   ["web/src/app/api/sample/route.ts", 9, "fos(no-restricted-syntax)", "error"],
   ["web/src/app/api/sample/route.ts", 12, "fos(no-restricted-syntax)", "error"],
   ["web/src/app/api/sample/route.ts", 13, "fos(no-restricted-syntax)", "error"],
-  ["web/src/components/sample/sample.tsx", 1, "fos(workspace-imports)", "error"],
-  ["web/src/components/sample/sample.tsx", 2, "fos(workspace-imports)", "error"],
-  ["web/src/components/sample/sample.tsx", 3, "fos(workspace-imports)", "error"],
-  ["web/src/components/sample/sample.tsx", 6, "eslint(no-restricted-globals)", "error"],
-  ["web/src/components/sample/sample.tsx", 7, "fos(no-location-assign-relative-destination)", "warning"],
+  [
+    "web/src/components/sample/sample.tsx",
+    1,
+    "fos(workspace-imports)",
+    "error",
+  ],
+  [
+    "web/src/components/sample/sample.tsx",
+    2,
+    "fos(workspace-imports)",
+    "error",
+  ],
+  [
+    "web/src/components/sample/sample.tsx",
+    3,
+    "fos(workspace-imports)",
+    "error",
+  ],
+  [
+    "web/src/components/sample/sample.tsx",
+    6,
+    "eslint(no-restricted-globals)",
+    "error",
+  ],
+  [
+    "web/src/components/sample/sample.tsx",
+    7,
+    "fos(no-location-assign-relative-destination)",
+    "warning",
+  ],
   ["web/packages/shared/src/sample.ts", 1, "fos(workspace-imports)", "error"],
   ["web/packages/shared/src/sample.ts", 2, "fos(workspace-imports)", "error"],
-  ["web/src/components/sample/long.ts", 1, "eslint(max-lines-per-function)", "warning"],
-  ["web/src/components/sample/legacy.tsx", 2, "fos(no-deprecated-react)", "error"],
-  ["web/src/components/sample/legacy.tsx", 5, "fos(no-deprecated-react)", "error"],
-  ["web/src/components/sample/legacy.tsx", 6, "react(require-render-return)", "error"],
+  [
+    "web/src/components/sample/long.ts",
+    1,
+    "eslint(max-lines-per-function)",
+    "warning",
+  ],
+  [
+    "web/src/components/sample/legacy.tsx",
+    2,
+    "fos(no-deprecated-react)",
+    "error",
+  ],
+  [
+    "web/src/components/sample/legacy.tsx",
+    5,
+    "fos(no-deprecated-react)",
+    "error",
+  ],
+  [
+    "web/src/components/sample/legacy.tsx",
+    6,
+    "react(require-render-return)",
+    "error",
+  ],
   ["web/src/components/sample/legacy.tsx", 12, "eslint(prefer-const)", "error"],
-  ["web/src/components/sample/legacy.tsx", 13, "fos(no-location-assign-relative-destination)", "warning"],
-  ["web/src/components/sample/legacy.tsx", 14, "eslint(no-unused-vars)", "warning"],
-  ["web/src/components/sample/legacy-forms.tsx", 8, "fos(no-deprecated-react)", "error"],
-  ["web/src/components/sample/legacy-forms.tsx", 14, "fos(no-deprecated-react)", "error"],
-  ["web/src/components/sample/legacy-forms.tsx", 20, "fos(no-deprecated-react)", "error"],
+  [
+    "web/src/components/sample/legacy.tsx",
+    13,
+    "fos(no-location-assign-relative-destination)",
+    "warning",
+  ],
+  [
+    "web/src/components/sample/legacy.tsx",
+    14,
+    "eslint(no-unused-vars)",
+    "warning",
+  ],
+  [
+    "web/src/components/sample/legacy-forms.tsx",
+    8,
+    "fos(no-deprecated-react)",
+    "error",
+  ],
+  [
+    "web/src/components/sample/legacy-forms.tsx",
+    14,
+    "fos(no-deprecated-react)",
+    "error",
+  ],
+  [
+    "web/src/components/sample/legacy-forms.tsx",
+    20,
+    "fos(no-deprecated-react)",
+    "error",
+  ],
   ["web/src/components/sample/picture.tsx", 4, "jsx-a11y(alt-text)", "warning"],
   ["web/probe.jsx", 1, "jsx-a11y(alt-text)", "warning"],
   ["web/probe.jsx", 1, "next(no-img-element)", "warning"],
@@ -208,7 +283,8 @@ let workspace: LintWorkspace;
 
 before(() => {
   workspace = createLintWorkspace();
-  for (const [file, source] of Object.entries(SAMPLES)) workspace.write(file, source);
+  for (const [file, source] of Object.entries(SAMPLES))
+    workspace.write(file, source);
 });
 
 after(() => workspace.remove());

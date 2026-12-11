@@ -3,7 +3,9 @@ export type SubmittedInput =
   | string
   | {
       role?: string;
-      content?: string | { type?: string; text?: string; image_url?: { url?: string } }[];
+      content?:
+        | string
+        | { type?: string; text?: string; image_url?: { url?: string } }[];
     }[];
 
 export type SubmittedImage = { label: string; url: string };
@@ -22,7 +24,9 @@ export function submittedText(input: SubmittedInput | undefined): string {
 }
 
 /** 마지막 항목의 이미지 파트마다 이름표와 주소를 꺼낸다. 이름표는 바로 앞 파트가 글일 때만 있다. */
-export function submittedImages(input: SubmittedInput | undefined): SubmittedImage[] {
+export function submittedImages(
+  input: SubmittedInput | undefined,
+): SubmittedImage[] {
   if (input === undefined || typeof input === "string") return [];
   const content = input.at(-1)?.content;
   if (!Array.isArray(content)) return [];
