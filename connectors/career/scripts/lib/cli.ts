@@ -50,24 +50,27 @@ export type ParsedArgs = {
 export class UsageError extends Error {}
 
 /** 기존 CLI의 첫 옵션값 조회. 중복, 모르는 옵션과 옵션 모양의 값도 기존대로 둔다. */
-export function firstOptionValue(argv: readonly string[], name: string): string | undefined {
+export function firstOptionValue(
+  argv: readonly string[],
+  name: string,
+): string | undefined {
   const index = argv.indexOf(name);
   return index >= 0 ? argv[index + 1] : undefined;
 }
 
 export function formatHelp(spec: CliSpec): string {
-  const lines = [spec.name, '', spec.summary, '', 'Usage:'];
+  const lines = [spec.name, "", spec.summary, "", "Usage:"];
   // 이름에 이미 꺾쇠가 있으면 그대로 쓴다. 겹쳐 감싸면 <<이름>> 이 된다.
   const slots = (spec.positional ?? [])
     .map((p) => {
       const slot = /^[<[].*[>\]]$/.test(p.name) ? p.name : `<${p.name}>`;
       return p.required === false ? `[${slot}]` : slot;
     })
-    .join(' ');
+    .join(" ");
   lines.push(`  ${spec.name} ${slots}`.trimEnd());
 
   if (spec.positional?.length) {
-    lines.push('', 'Arguments:');
+    lines.push("", "Arguments:");
     const width = Math.max(...spec.positional.map((p) => p.name.length));
     for (const p of spec.positional) {
       lines.push(`  ${p.name.padEnd(width)}  ${p.description}`);
@@ -76,16 +79,16 @@ export function formatHelp(spec: CliSpec): string {
 
   const names = Object.keys(spec.options ?? {});
   if (names.length) {
-    lines.push('', 'Options:');
-    const width = Math.max(...names.map((n) => n.length), '--help'.length);
+    lines.push("", "Options:");
+    const width = Math.max(...names.map((n) => n.length), "--help".length);
     for (const name of names) {
       const option = spec.options![name];
-      const fallback = option.fallback ? ` 기본값: ${option.fallback}` : '';
+      const fallback = option.fallback ? ` 기본값: ${option.fallback}` : "";
       lines.push(`  ${name.padEnd(width)}  ${option.description}${fallback}`);
     }
-    lines.push(`  ${'--help'.padEnd(width)}  이 도움말을 보여준다`);
+    lines.push(`  ${"--help".padEnd(width)}  이 도움말을 보여준다`);
   }
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 /**
@@ -98,12 +101,12 @@ export function parseArgs(argv: string[], spec: CliSpec): ParsedArgs {
 
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
-    if (!token.startsWith('--')) {
+    if (!token.startsWith("--")) {
       positional.push(token);
       continue;
     }
-    if (token === '--help') {
-      options['--help'] = true;
+    if (token === "--help") {
+      options["--help"] = true;
       continue;
     }
 
@@ -116,7 +119,7 @@ export function parseArgs(argv: string[], spec: CliSpec): ParsedArgs {
     }
 
     const next = argv[i + 1];
-    if (next === undefined || next.startsWith('--')) {
+    if (next === undefined || next.startsWith("--")) {
       throw new UsageError(`${token} 에 값이 필요합니다.`);
     }
     if (option.pattern && !option.pattern.test(next)) {
@@ -133,7 +136,7 @@ export function parseArgs(argv: string[], spec: CliSpec): ParsedArgs {
   }
 
   // 도움말은 인자를 갖추지 않아도 볼 수 있어야 한다.
-  if (options['--help']) return { positional, options };
+  if (options["--help"]) return { positional, options };
 
   const required = (spec.positional ?? []).filter((p) => p.required !== false);
   if (positional.length < required.length) {
@@ -160,7 +163,9 @@ export type RunOptions = {
  */
 export async function runCli(
   spec: CliSpec,
-  handler: (args: ParsedArgs) => Promise<CheckResult | void> | CheckResult | void,
+  handler: (
+    args: ParsedArgs,
+  ) => Promise<CheckResult | void> | CheckResult | void,
   runOptions: RunOptions = {},
 ): Promise<never> {
   const json = runOptions.json ?? true;
@@ -181,7 +186,7 @@ export async function runCli(
     return fail(error instanceof Error ? error.message : String(error), 2);
   }
 
-  if (args.options['--help']) {
+  if (args.options["--help"]) {
     console.log(formatHelp(spec));
     process.exit(0);
   }

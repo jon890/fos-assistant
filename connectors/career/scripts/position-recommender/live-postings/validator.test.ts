@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import type { Posting } from "./types.ts";
-import { createPostingEligibilityPolicy, dedupe, filterEligiblePostings } from "./validator.ts";
+import {
+  createPostingEligibilityPolicy,
+  dedupe,
+  filterEligiblePostings,
+} from "./validator.ts";
 
 function posting(overrides: Partial<Posting>): Posting {
   return {
@@ -64,23 +68,34 @@ test("마감일이 오늘이면 당일까지 지원 가능한 후보로 유지�
 test("상태 미확인과 비개별 링크를 결정적으로 제외한다", () => {
   const result = filterEligiblePostings([
     posting({ postingStatus: "unknown" }),
-    posting({ linkType: "career_article", url: "https://example.com/careers/article" }),
+    posting({
+      linkType: "career_article",
+      url: "https://example.com/careers/article",
+    }),
   ]);
 
   expect(result.eligible).toHaveLength(0);
-  expect(result.rejectedCounts).toEqual({ unverified_status: 1, not_direct_posting: 1 });
+  expect(result.rejectedCounts).toEqual({
+    unverified_status: 1,
+    not_direct_posting: 1,
+  });
 });
 
 test("비대상 직무와 비정규 고용은 모든 소스의 공통 경계에서 제외한다", () => {
   const result = filterEligiblePostings([
-    posting({ title: "Business Partnership Manager", mainTasks: "서버 조직과 협업" }),
+    posting({
+      title: "Business Partnership Manager",
+      mainTasks: "서버 조직과 협업",
+    }),
     posting({ title: "백엔드 개발자 인턴" }),
     posting({ title: "Sales Manager", mainTasks: "결제 플랫폼을 판매한다" }),
     // 연구직은 기술 직무라 후보로 남는다.
     posting({ title: "AI Research Engineer", mainTasks: "모델 연구" }),
   ]);
 
-  expect(result.eligible.map((item) => item.title)).toEqual(["AI Research Engineer"]);
+  expect(result.eligible.map((item) => item.title)).toEqual([
+    "AI Research Engineer",
+  ]);
   expect(result.rejectedCounts).toEqual({
     not_target_role: 2,
     ineligible_employment: 1,
@@ -89,8 +104,14 @@ test("비대상 직무와 비정규 고용은 모든 소스의 공통 경계에�
 
 test("직무 설명에 플랫폼이 있어도 제목이 비개발 직무면 제외한다", () => {
   const result = filterEligiblePostings([
-    posting({ title: "상담팀 리드 (토스플랫폼 전담팀)", mainTasks: "플랫폼 운영 조직을 이끈다" }),
-    posting({ title: "Category MD (생활)", mainTasks: "커머스 플랫폼의 상품을 기획한다" }),
+    posting({
+      title: "상담팀 리드 (토스플랫폼 전담팀)",
+      mainTasks: "플랫폼 운영 조직을 이끈다",
+    }),
+    posting({
+      title: "Category MD (생활)",
+      mainTasks: "커머스 플랫폼의 상품을 기획한다",
+    }),
   ]);
 
   expect(result.eligible).toHaveLength(0);

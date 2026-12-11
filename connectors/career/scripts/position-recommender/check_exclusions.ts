@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { CareerStoreError } from "../lib/career-store/errors.ts";
-import { indexExclusions, judgePosting, type PostingVerdict } from "./feedback/exclusion-match.ts";
+import {
+  indexExclusions,
+  judgePosting,
+  type PostingVerdict,
+} from "./feedback/exclusion-match.ts";
 import { sourceIdSchema } from "./live-postings/contracts.ts";
 import type { PositionStore } from "./position-store.ts";
 
@@ -15,7 +19,9 @@ const postingToCheck = z.strictObject({
 export const checkExclusionsInputSchema = z
   .strictObject({ postings: z.array(postingToCheck).min(1).max(10) })
   // 식별값은 그 출처 안에서만 뜻이 있다.
-  .refine((input) => input.postings.every((posting) => !posting.identityHash || posting.source));
+  .refine((input) =>
+    input.postings.every((posting) => !posting.identityHash || posting.source),
+  );
 
 export type CheckExclusionsResult = {
   results: Array<{ position: number; url: string } & PostingVerdict>;

@@ -99,7 +99,12 @@ function analysisResult(positionId: string) {
     positionId,
     decision: "recommend" as const,
     fitScore: 80,
-    scoreBreakdown: { roleFit: 35, scopeUpside: 20, companyOpportunity: 15, constraints: 10 },
+    scoreBreakdown: {
+      roleFit: 35,
+      scopeUpside: 20,
+      companyOpportunity: 15,
+      constraints: 10,
+    },
     reason: "현재 경험을 확장할 수 있다.",
     details: [],
     nextActions: [],
@@ -136,9 +141,9 @@ test("큐에 남은 공고를 빠뜨리면 Backend를 부르기 전에 끝낸다
     results: [analysisResult(current.candidates[0].positionId)],
     failures: [],
   });
-  await expect(commitPositionAnalysis(queuePath, inputPath, createClient)).rejects.toThrow(
-    current.candidates[1].positionId,
-  );
+  await expect(
+    commitPositionAnalysis(queuePath, inputPath, createClient),
+  ).rejects.toThrow(current.candidates[1].positionId);
   expect(calls, "Backend 호출 기록").toHaveLength(0);
 });
 
@@ -151,11 +156,18 @@ test("같은 공고를 결과와 실패에 함께 담으면 제출하지 않는�
     schemaVersion: 2,
     collectionRunId: current.collectionRunId,
     analysisRunId: current.analysisRunId,
-    results: current.candidates.map((candidate) => analysisResult(candidate.positionId)),
-    failures: [{ positionId: current.candidates[0].positionId, failureCode: "internal_error" }],
+    results: current.candidates.map((candidate) =>
+      analysisResult(candidate.positionId),
+    ),
+    failures: [
+      {
+        positionId: current.candidates[0].positionId,
+        failureCode: "internal_error",
+      },
+    ],
   });
-  await expect(commitPositionAnalysis(queuePath, inputPath, createClient)).rejects.toThrow(
-    "분석 결과와 실패 보고에 같은 공고가 함께 있습니다",
-  );
+  await expect(
+    commitPositionAnalysis(queuePath, inputPath, createClient),
+  ).rejects.toThrow("분석 결과와 실패 보고에 같은 공고가 함께 있습니다");
   expect(calls, "Backend 호출 기록").toHaveLength(0);
 });

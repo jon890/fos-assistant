@@ -15,15 +15,22 @@ export function validateInterviewQuestionSources(raw: unknown): string[] {
   return result.success ? [] : result.error.issues.map(issueMessage);
 }
 
-export function parseInterviewQuestionSources(raw: unknown): InterviewQuestionSourcesConfig {
+export function parseInterviewQuestionSources(
+  raw: unknown,
+): InterviewQuestionSourcesConfig {
   const result = interviewQuestionSourcesConfigSchema.safeParse(raw);
   if (!result.success) {
-    throw new Error(`면접 질문 출처 설정 오류:\n- ${result.error.issues.map(issueMessage).join("\n- ")}`);
+    throw new Error(
+      `면접 질문 출처 설정 오류:\n- ${result.error.issues.map(issueMessage).join("\n- ")}`,
+    );
   }
   return result.data;
 }
 
-export function activeInterviewQuestionSources(raw: unknown): InterviewQuestionSource[] {
-  return parseInterviewQuestionSources(raw).sources.filter((source) => source.enabled !== false);
+export function activeInterviewQuestionSources(
+  raw: unknown,
+): InterviewQuestionSource[] {
+  return parseInterviewQuestionSources(raw).sources.filter(
+    (source) => source.enabled !== false,
+  );
 }
-

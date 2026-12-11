@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AutoSpecialist, BoundAgent } from "../../packages/shared/src/lib/connection.ts";
+import type {
+  AutoSpecialist,
+  BoundAgent,
+} from "../../packages/shared/src/lib/connection.ts";
 import {
   NO_SHELL_MESSAGE,
   boundReadiness,
@@ -9,7 +12,10 @@ import {
   startReady,
 } from "../../packages/shared/src/lib/connector-onboarding.ts";
 
-function bound(agentCode: string, overrides: Partial<BoundAgent> = {}): BoundAgent {
+function bound(
+  agentCode: string,
+  overrides: Partial<BoundAgent> = {},
+): BoundAgent {
   return {
     agentCode,
     agentName: `${agentCode} 이름`,
@@ -20,15 +26,33 @@ function bound(agentCode: string, overrides: Partial<BoundAgent> = {}): BoundAge
   };
 }
 
-function auto(status: AutoSpecialist["status"], agentCode: string | null = null): AutoSpecialist {
-  return { status, agentCode, agentName: agentCode, reason: status === "FAILED" ? "AGENT_LIMIT_REACHED" : null };
+function auto(
+  status: AutoSpecialist["status"],
+  agentCode: string | null = null,
+): AutoSpecialist {
+  return {
+    status,
+    agentCode,
+    agentName: agentCode,
+    reason: status === "FAILED" ? "AGENT_LIMIT_REACHED" : null,
+  };
 }
 
-const READY = { status: "READY" as const, available: true, primaryCode: "chief", justConnected: false };
+const READY = {
+  status: "READY" as const,
+  available: true,
+  primaryCode: "chief",
+  justConnected: false,
+};
 
 test("저절로 만들기가 실패했으면 다시 만들기를 보인다", () => {
   assert.deepEqual(
-    connectedNotice({ ...READY, autoSpecialist: auto("FAILED"), bindings: [], justConnected: true }),
+    connectedNotice({
+      ...READY,
+      autoSpecialist: auto("FAILED"),
+      bindings: [],
+      justConnected: true,
+    }),
     { kind: "failed" },
   );
 });
@@ -51,9 +75,16 @@ test("새로 붙였으면 그 에이전트를 붙였다고 알리고 사용 시�
 });
 
 test("전문 에이전트가 없으면 막 연결하지 않았어도 만들기를 권한다(기본 비서에만 붙은 연결 포함)", () => {
-  assert.deepEqual(connectedNotice({ ...READY, autoSpecialist: null, bindings: [] }), { kind: "offer" });
   assert.deepEqual(
-    connectedNotice({ ...READY, autoSpecialist: auto("SKIPPED"), bindings: [bound("chief")] }),
+    connectedNotice({ ...READY, autoSpecialist: null, bindings: [] }),
+    { kind: "offer" },
+  );
+  assert.deepEqual(
+    connectedNotice({
+      ...READY,
+      autoSpecialist: auto("SKIPPED"),
+      bindings: [bound("chief")],
+    }),
     { kind: "offer" },
   );
 });
@@ -61,20 +92,54 @@ test("전문 에이전트가 없으면 막 연결하지 않았어도 만들기�
 test("막 연결했고 쓰는 전문 에이전트가 있으면 그 에이전트에서 쓴다고 알리고, 아니면 안내가 없다", () => {
   const bindings = [bound("chief"), bound("shop")];
   assert.deepEqual(
-    connectedNotice({ ...READY, autoSpecialist: null, bindings, justConnected: true }),
-    { kind: "using", agentName: "shop 이름", readiness: "바로 쓸 수 있어요.", binding: bound("shop") },
+    connectedNotice({
+      ...READY,
+      autoSpecialist: null,
+      bindings,
+      justConnected: true,
+    }),
+    {
+      kind: "using",
+      agentName: "shop 이름",
+      readiness: "바로 쓸 수 있어요.",
+      binding: bound("shop"),
+    },
   );
-  assert.equal(connectedNotice({ ...READY, autoSpecialist: null, bindings }), null);
+  assert.equal(
+    connectedNotice({ ...READY, autoSpecialist: null, bindings }),
+    null,
+  );
 });
 
 test("준비되지 않았거나 목록에서 빠진 연결에는 안내가 없다", () => {
-  assert.equal(connectedNotice({ ...READY, status: "PENDING", autoSpecialist: null, bindings: [] }), null);
-  assert.equal(connectedNotice({ ...READY, available: false, autoSpecialist: null, bindings: [] }), null);
+  assert.equal(
+    connectedNotice({
+      ...READY,
+      status: "PENDING",
+      autoSpecialist: null,
+      bindings: [],
+    }),
+    null,
+  );
+  assert.equal(
+    connectedNotice({
+      ...READY,
+      available: false,
+      autoSpecialist: null,
+      bindings: [],
+    }),
+    null,
+  );
 });
 
 test("기본 비서를 읽지 못했으면 모든 바인딩을 전문 에이전트로 본다", () => {
   assert.equal(
-    connectedNotice({ ...READY, primaryCode: null, autoSpecialist: null, bindings: [bound("chief")] }),
+    connectedNotice({
+      ...READY,
+      primaryCode: null,
+      autoSpecialist: null,
+      bindings: [bound("chief")],
+    }),
     null,
   );
 });
@@ -103,16 +168,37 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
 });
 
 test("시작 단추는 바로 쓸 수 있고 실행 공간 까닭으로 빠진 스킬이 없을 때만 누를 수 있다", () => {
-  const ready = { status: "READY" as const, restartRequired: false, applyFailed: false };
+  const ready = {
+    status: "READY" as const,
+    restartRequired: false,
+    applyFailed: false,
+  };
   assert.equal(startReady(ready), true);
   assert.equal(startReady({ ...ready, status: "PENDING" }), false);
   assert.equal(startReady({ ...ready, status: null }), false);
   assert.equal(startReady({ ...ready, restartRequired: true }), false);
   assert.equal(startReady({ ...ready, applyFailed: true }), false);
-  for (const reason of ["terminal_off", "sandbox_unregistered", "sandbox_env_missing"])
-    assert.equal(startReady({ ...ready, skippedSkills: [{ name: "a", reasons: [reason] }] }), false, reason);
+  for (const reason of [
+    "terminal_off",
+    "sandbox_unregistered",
+    "sandbox_env_missing",
+  ])
+    assert.equal(
+      startReady({
+        ...ready,
+        skippedSkills: [{ name: "a", reasons: [reason] }],
+      }),
+      false,
+      reason,
+    );
   // 이름 겹침만으로 빠진 스킬은 실행 공간 까닭이 아니다.
-  assert.equal(startReady({ ...ready, skippedSkills: [{ name: "a", reasons: ["name_taken"] }] }), true);
+  assert.equal(
+    startReady({
+      ...ready,
+      skippedSkills: [{ name: "a", reasons: ["name_taken"] }],
+    }),
+    true,
+  );
 });
 
 test("셸이 켜졌으면 경고를, 꺼졌는데 스킬이 빠졌으면 셸 없음 안내를, 켜졌는데 빠졌으면 빠진 스킬 문구를 보인다", () => {
@@ -120,8 +206,14 @@ test("셸이 켜졌으면 경고를, 꺼졌는데 스킬이 빠졌으면 셸 없
     { name: "a", reasons: ["sandbox_env_missing"] },
     { name: "b", reasons: ["sandbox_env_missing"] },
   ];
-  assert.deepEqual(specialistLimits({ skipped: [], terminalOn: true }), { shellWarning: true, messages: [] });
-  assert.deepEqual(specialistLimits({ skipped: [], terminalOn: false }), { shellWarning: false, messages: [] });
+  assert.deepEqual(specialistLimits({ skipped: [], terminalOn: true }), {
+    shellWarning: true,
+    messages: [],
+  });
+  assert.deepEqual(specialistLimits({ skipped: [], terminalOn: false }), {
+    shellWarning: false,
+    messages: [],
+  });
   assert.deepEqual(specialistLimits({ skipped: missing, terminalOn: false }), {
     shellWarning: false,
     messages: [NO_SHELL_MESSAGE],

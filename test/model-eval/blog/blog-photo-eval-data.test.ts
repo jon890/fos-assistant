@@ -4,12 +4,22 @@ import test from "node:test";
 
 const DIR = new URL("./", import.meta.url);
 
-type Photo = { id: string; file: string; scene: string; answer: string; accept: string[] };
+type Photo = {
+  id: string;
+  file: string;
+  scene: string;
+  answer: string;
+  accept: string[];
+};
 type Message = { text: string; photos: string[] };
 type Scenario = { id: string; messages: Message[] };
 
-const photos: Photo[] = JSON.parse(readFileSync(new URL("photos/photos.json", DIR), "utf8")).photos;
-const scenarios: Scenario[] = JSON.parse(readFileSync(new URL("scenarios.json", DIR), "utf8")).scenarios;
+const photos: Photo[] = JSON.parse(
+  readFileSync(new URL("photos/photos.json", DIR), "utf8"),
+).photos;
+const scenarios: Scenario[] = JSON.parse(
+  readFileSync(new URL("scenarios.json", DIR), "utf8"),
+).scenarios;
 
 const squash = (text: string) => text.replace(/\s+/g, "");
 
@@ -37,7 +47,9 @@ function findLeaks(list: Scenario[], data: Photo[]): string[] {
       for (const photo of data) {
         for (const form of photo.accept) {
           if (text.includes(squash(form))) {
-            leaks.push(`${scenario.id} 메시지 ${index + 1} 에 ${photo.id} 의 표기 「${form}」 이 있다`);
+            leaks.push(
+              `${scenario.id} 메시지 ${index + 1} 에 ${photo.id} 의 표기 「${form}」 이 있다`,
+            );
           }
         }
       }
@@ -54,13 +66,21 @@ test("사진은 12장이고 id 와 file 이 겹치지 않으며 파일이 JPEG �
     const url = new URL(`photos/${photo.file}`, DIR);
     assert.ok(existsSync(url), `${photo.file} 이 없다`);
     const head = readFileSync(url).subarray(0, 2);
-    assert.deepEqual([...head], [0xff, 0xd8], `${photo.file} 이 JPEG 가 아니다`);
+    assert.deepEqual(
+      [...head],
+      [0xff, 0xd8],
+      `${photo.file} 이 JPEG 가 아니다`,
+    );
   }
 });
 
 test("accept 의 첫 값은 answer 다", () => {
   for (const photo of photos) {
-    assert.equal(photo.accept[0], photo.answer, `${photo.id} 의 accept 첫 값이 answer 와 다르다`);
+    assert.equal(
+      photo.accept[0],
+      photo.answer,
+      `${photo.id} 의 accept 첫 값이 answer 와 다르다`,
+    );
   }
 });
 
@@ -82,15 +102,22 @@ test("다른 사진의 표기와 같거나 부분 문자열인 표기가 없다"
 });
 
 test("시나리오 id 가 넷이고 사진 id 가 모두 있으며 한 시나리오에서 사진이 겹치지 않는다", () => {
-  assert.deepEqual(
-    scenarios.map((s) => s.id).sort(),
-    ["many-past", "mixed", "past-only", "same-message"],
-  );
+  assert.deepEqual(scenarios.map((s) => s.id).sort(), [
+    "many-past",
+    "mixed",
+    "past-only",
+    "same-message",
+  ]);
   const ids = new Set(photos.map((p) => p.id));
   for (const scenario of scenarios) {
     const used = scenario.messages.flatMap((m) => m.photos);
-    for (const id of used) assert.ok(ids.has(id), `${scenario.id} 가 없는 사진 ${id} 를 쓴다`);
-    assert.equal(new Set(used).size, used.length, `${scenario.id} 가 같은 사진을 두 번 쓴다`);
+    for (const id of used)
+      assert.ok(ids.has(id), `${scenario.id} 가 없는 사진 ${id} 를 쓴다`);
+    assert.equal(
+      new Set(used).size,
+      used.length,
+      `${scenario.id} 가 같은 사진을 두 번 쓴다`,
+    );
   }
 });
 
@@ -99,10 +126,18 @@ test("마지막 메시지에만 {category} 가 한 번 있고 지난 사진 시�
     const last = scenario.messages.length - 1;
     for (const [index, message] of scenario.messages.entries()) {
       const count = message.text.split("{category}").length - 1;
-      assert.equal(count, index === last ? 1 : 0, `${scenario.id} 메시지 ${index + 1} 의 {category} 개수`);
+      assert.equal(
+        count,
+        index === last ? 1 : 0,
+        `${scenario.id} 메시지 ${index + 1} 의 {category} 개수`,
+      );
     }
     if (scenario.id === "past-only" || scenario.id === "many-past") {
-      assert.deepEqual(scenario.messages[last].photos, [], `${scenario.id} 의 마지막 메시지에 사진이 있다`);
+      assert.deepEqual(
+        scenario.messages[last].photos,
+        [],
+        `${scenario.id} 의 마지막 메시지에 사진이 있다`,
+      );
     }
   }
 });
@@ -117,8 +152,14 @@ test("지시문의 {category} 는 문장 부호와 구별되도록 「」 로 �
 
 test("{category} 를 감싸지 않은 사본은 거절한다", () => {
   const unquoted = structuredClone(scenarios);
-  unquoted[0].messages[1].text = unquoted[0].messages[1].text.replace("「{category}」", "{category}");
-  assert.throws(() => assertQuotedCategories(unquoted), /past-only 메시지 2.*「」 안에 없다/);
+  unquoted[0].messages[1].text = unquoted[0].messages[1].text.replace(
+    "「{category}」",
+    "{category}",
+  );
+  assert.throws(
+    () => assertQuotedCategories(unquoted),
+    /past-only 메시지 2.*「」 안에 없다/,
+  );
 });
 
 test("지시문에 정답을 넣은 사본은 새는 것으로 거절한다", () => {

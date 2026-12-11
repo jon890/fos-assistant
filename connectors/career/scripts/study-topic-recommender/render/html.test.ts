@@ -6,7 +6,9 @@ describe("아침 읽을거리 HTML", () => {
   test("공부 주제와 커리어 질문을 이스케이프해 렌더링한다", () => {
     const html = buildMorningHtml(morningReadingReportFixture);
     expect(html).toContain("운영 가능한 AI 제품");
-    expect(html.indexOf("운영 가능한 AI 제품")).toBeLessThan(html.indexOf("관찰성"));
+    expect(html.indexOf("운영 가능한 AI 제품")).toBeLessThan(
+      html.indexOf("관찰성"),
+    );
     expect(html).toContain("관찰성 &lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("현재 업무 적용");
@@ -20,8 +22,9 @@ describe("아침 읽을거리 HTML", () => {
   });
 
   test("KST 날짜로 게시 파일명을 만든다", () => {
-    expect(morningHtmlFilename("2026-08-11T15:30:00.000Z"))
-      .toBe("morning-reading-2026-08-12.html");
+    expect(morningHtmlFilename("2026-08-11T15:30:00.000Z")).toBe(
+      "morning-reading-2026-08-12.html",
+    );
   });
 
   test("선택된 추천을 개수 제한 없이 모두 카드로 렌더링한다", () => {

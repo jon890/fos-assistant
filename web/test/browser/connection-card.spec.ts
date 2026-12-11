@@ -16,13 +16,15 @@ const HANDOFF = {
 const FIELD = {
   key: "github_token",
   label: "GitHub token",
-  description: "프로필 저장소 하나의 내용 읽기와 쓰기 권한만 가진 token 입니다.",
+  description:
+    "프로필 저장소 하나의 내용 읽기와 쓰기 권한만 가진 token 입니다.",
   secret: true,
   required: false,
   pattern: null,
   options: false,
   guideUrl: "https://example.com/settings/tokens/new",
-  guideText: "계정 이름과 같은 저장소 하나만 고르고 Contents 를 Read and write 로 둡니다.",
+  guideText:
+    "계정 이름과 같은 저장소 하나만 고르고 Contents 를 Read and write 로 둡니다.",
 };
 const CARD = {
   connectorId: "career",
@@ -35,7 +37,10 @@ const CARD = {
 };
 
 /** 스크린샷을 남길 폴더다. 주지 않으면 테스트 출력 폴더에 남긴다. */
-function shot(testInfo: { outputPath: (name: string) => string }, name: string) {
+function shot(
+  testInfo: { outputPath: (name: string) => string },
+  name: string,
+) {
   const dir = process.env.CONNECTION_CARD_SHOTS;
   if (!dir) return testInfo.outputPath(name);
   mkdirSync(dir, { recursive: true });
@@ -49,13 +54,26 @@ async function openConversation(page: Page, card: Record<string, unknown>) {
   });
   expect(created.ok()).toBeTruthy();
   const { conversationId, executionId } = await created.json();
-  const state = { open: true, saved: false, closes: [] as unknown[], sent: [] as string[] };
-  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
-    route.fulfill({ json: state.open ? [{ ...HANDOFF, originExecutionId: executionId }] : [] }),
+  const state = {
+    open: true,
+    saved: false,
+    closes: [] as unknown[],
+    sent: [] as string[],
+  };
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: state.open
+          ? [{ ...HANDOFF, originExecutionId: executionId }]
+          : [],
+      }),
   );
-  await page.context().route(`**/handoffs/${ID}/connection`, (route) =>
-    route.fulfill({ json: { ...card, saved: state.saved } }),
-  );
+  await page
+    .context()
+    .route(`**/handoffs/${ID}/connection`, (route) =>
+      route.fulfill({ json: { ...card, saved: state.saved } }),
+    );
   await page.route(`**/handoffs/${ID}/close`, (route) => {
     state.closes.push(route.request().postDataJSON());
     state.open = false;
@@ -86,32 +104,47 @@ test("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로�
   ] as const) {
     await page.setViewportSize(viewport);
     await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
-    const card = page.getByTestId("assistant-message").last().getByTestId("connection-card");
+    const card = page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("connection-card");
     await expect(card).toContainText("커리어 연결이 필요해요");
     await expect(card).toHaveAttribute("data-expanded", "true");
-    await expect(card.getByLabel("GitHub token")).toHaveAttribute("type", "password");
+    await expect(card.getByLabel("GitHub token")).toHaveAttribute(
+      "type",
+      "password",
+    );
     const guide = card.getByRole("link", { name: "만드는 방법" });
     await expect(guide).toHaveAttribute("href", FIELD.guideUrl);
     await expect(guide).toHaveAttribute("rel", "noopener noreferrer");
     await card.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: shot(testInfo, `connection-card-${name}.png`) });
+    await page.screenshot({
+      path: shot(testInfo, `connection-card-${name}.png`),
+    });
   }
 
   const card = page.getByTestId("connection-card");
   await card.getByLabel("GitHub token").fill(TOKEN);
   await card.getByRole("button", { name: "저장" }).click();
 
-  await expect(page.getByTestId("user-message").last()).toContainText("연결을 마쳤어요");
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    "연결을 마쳤어요",
+  );
   await expect(page.getByTestId("connection-card")).toHaveCount(0);
   expect(registered).toEqual([{ values: { github_token: TOKEN } }]);
   expect(state.closes).toEqual([{ outcome: "DONE" }]);
   expect(state.sent.filter((body) => body.includes(TOKEN))).toEqual([]);
 });
 
-test("등록 확인이 실패하면 연결 화면과 같은 문구를 보이고 카드를 닫지 않는다", async ({ page }) => {
+test("등록 확인이 실패하면 연결 화면과 같은 문구를 보이고 카드를 닫지 않는다", async ({
+  page,
+}) => {
   const { conversationId, state } = await openConversation(page, CARD);
   await page.route("**/api/connections/career", (route) =>
-    route.fulfill({ status: 400, json: { code: "CONNECTOR_CREDENTIAL_REJECTED" } }),
+    route.fulfill({
+      status: 400,
+      json: { code: "CONNECTOR_CREDENTIAL_REJECTED" },
+    }),
   );
 
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
@@ -134,19 +167,29 @@ test("단추 연결이 준비되면 칸 없이 단추만 보이고, 새 창의 �
   const starts: unknown[] = [];
   await page.route("**/api/connections/career/oauth/start", (route) => {
     starts.push(route.request().postDataJSON());
-    const callback = new URL("/connections/oauth/callback?state=s1&code=c1", page.url());
+    const callback = new URL(
+      "/connections/oauth/callback?state=s1&code=c1",
+      page.url(),
+    );
     return route.fulfill({ json: { authorizeUrl: callback.toString() } });
   });
   await page.context().route("**/api/connections/oauth/complete", (route) => {
     state.saved = true;
     return route.fulfill({
-      json: { outcome: "CONNECTED", connectorId: "career", authorizeUrl: null, reason: null },
+      json: {
+        outcome: "CONNECTED",
+        connectorId: "career",
+        authorizeUrl: null,
+        reason: null,
+      },
     });
   });
 
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const card = page.getByTestId("connection-card");
-  await expect(card.getByRole("button", { name: "GitHub 으로 연결" })).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "GitHub 으로 연결" }),
+  ).toBeVisible();
   await expect(card.getByLabel("GitHub token")).toHaveCount(0);
 
   const popup = page.waitForEvent("popup");
@@ -155,12 +198,16 @@ test("단추 연결이 준비되면 칸 없이 단추만 보이고, 새 창의 �
   // 돌아오는 화면은 연결 화면으로 가지 않고 카드에 알린 뒤 창을 닫는다
   await opened.waitForEvent("close");
 
-  await expect(page.getByTestId("user-message").last()).toContainText("연결을 마쳤어요");
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    "연결을 마쳤어요",
+  );
   expect(starts).toEqual([{ values: {} }]);
   expect(state.closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("단추 연결이 실패하면 그 까닭을 보이고 카드를 남긴다", async ({ page }) => {
+test("단추 연결이 실패하면 그 까닭을 보이고 카드를 남긴다", async ({
+  page,
+}) => {
   const { conversationId, state } = await openConversation(page, {
     ...CARD,
     oauth: { ...CARD.oauth, ready: true },
@@ -168,13 +215,21 @@ test("단추 연결이 실패하면 그 까닭을 보이고 카드를 남긴다"
   await page.route("**/api/connections/career/oauth/start", (route) =>
     route.fulfill({
       json: {
-        authorizeUrl: new URL("/connections/oauth/callback?error=access_denied&state=s2", page.url()).toString(),
+        authorizeUrl: new URL(
+          "/connections/oauth/callback?error=access_denied&state=s2",
+          page.url(),
+        ).toString(),
       },
     }),
   );
   await page.context().route("**/api/connections/oauth/complete", (route) =>
     route.fulfill({
-      json: { outcome: "DENIED", connectorId: "career", authorizeUrl: null, reason: null },
+      json: {
+        outcome: "DENIED",
+        connectorId: "career",
+        authorizeUrl: null,
+        reason: null,
+      },
     }),
   );
 
@@ -188,7 +243,9 @@ test("단추 연결이 실패하면 그 까닭을 보이고 카드를 남긴다"
   expect(state.closes).toEqual([]);
 });
 
-test("저장 뒤 카드 닫기가 실패하면 되풀이하지 않고 오류와 다시 닫을 단추를 보인다", async ({ page }) => {
+test("저장 뒤 카드 닫기가 실패하면 되풀이하지 않고 오류와 다시 닫을 단추를 보인다", async ({
+  page,
+}) => {
   const { conversationId, state } = await openConversation(page, CARD);
   await page.route("**/api/connections/career", (route) => {
     state.saved = true;
@@ -198,7 +255,11 @@ test("저장 뒤 카드 닫기가 실패하면 되풀이하지 않고 오류와 
   await page.unroute(`**/handoffs/${ID}/close`);
   await page.route(`**/handoffs/${ID}/close`, (route) => {
     state.closes.push(route.request().postDataJSON());
-    if (fail) return route.fulfill({ status: 409, json: { code: "CONVERSATION_BUSY" } });
+    if (fail)
+      return route.fulfill({
+        status: 409,
+        json: { code: "CONVERSATION_BUSY" },
+      });
     state.open = false;
     return route.fulfill({ json: { result: "CONTINUE" } });
   });
@@ -220,19 +281,25 @@ test("저장 뒤 카드 닫기가 실패하면 되풀이하지 않고 오류와 
 
   fail = false;
   await again.click();
-  await expect(page.getByTestId("user-message").last()).toContainText("연결을 마쳤어요");
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    "연결을 마쳤어요",
+  );
   expect(state.closes).toHaveLength(2);
 });
 
-test("카드를 처음 읽지 못하면 다시 읽기와 그만할래요가 보이고, 다시 읽으면 칸이 보인다", async ({ page }) => {
+test("카드를 처음 읽지 못하면 다시 읽기와 그만할래요가 보이고, 다시 읽으면 칸이 보인다", async ({
+  page,
+}) => {
   const { conversationId } = await openConversation(page, CARD);
   let broken = true;
   await page.context().unroute(`**/handoffs/${ID}/connection`);
-  await page.context().route(`**/handoffs/${ID}/connection`, (route) =>
-    broken
-      ? route.fulfill({ status: 502, json: { code: "INTERNAL_ERROR" } })
-      : route.fulfill({ json: CARD }),
-  );
+  await page
+    .context()
+    .route(`**/handoffs/${ID}/connection`, (route) =>
+      broken
+        ? route.fulfill({ status: 502, json: { code: "INTERNAL_ERROR" } })
+        : route.fulfill({ json: CARD }),
+    );
 
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const card = page.getByTestId("connection-card");
@@ -248,7 +315,9 @@ test("카드를 처음 읽지 못하면 다시 읽기와 그만할래요가 보�
 
 const FIELDLESS = { ...CARD, oauth: null, fields: [] };
 
-test("칸이 없는 플러그인 카드는 연결하기 하나만 보이고, 확인이 통과하면 저장을 알아채 카드를 닫는다", async ({ page }) => {
+test("칸이 없는 플러그인 카드는 연결하기 하나만 보이고, 확인이 통과하면 저장을 알아채 카드를 닫는다", async ({
+  page,
+}) => {
   const { conversationId, state } = await openConversation(page, FIELDLESS);
   const started: string[] = [];
   await page.route(`**/handoffs/${ID}/connection/start`, (route) => {
@@ -259,15 +328,21 @@ test("칸이 없는 플러그인 카드는 연결하기 하나만 보이고, 확
 
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const card = page.getByTestId("connection-card");
-  await expect(card.getByRole("link", { name: /외부 서비스 연결/ })).toHaveCount(0);
+  await expect(
+    card.getByRole("link", { name: /외부 서비스 연결/ }),
+  ).toHaveCount(0);
   await card.getByRole("button", { name: "연결하기" }).click();
 
-  await expect(page.getByTestId("user-message").last()).toContainText("연결을 마쳤어요");
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    "연결을 마쳤어요",
+  );
   expect(started).toEqual(["POST"]);
   expect(state.closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("칸이 없는 플러그인의 확인이 로그인에서 멈추면 카드를 닫지 않고 오류도 보이지 않는다", async ({ page }) => {
+test("칸이 없는 플러그인의 확인이 로그인에서 멈추면 카드를 닫지 않고 오류도 보이지 않는다", async ({
+  page,
+}) => {
   const { conversationId, state } = await openConversation(page, FIELDLESS);
   let started = 0;
   await page.route(`**/handoffs/${ID}/connection/start`, (route) => {

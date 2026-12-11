@@ -16,7 +16,10 @@ import { collectLivePostings } from "./collect_live_postings.ts";
 import { preparePositionAnalysis } from "./prepare_position_analysis.ts";
 import { completeCompanyTierAssessment } from "./complete_company_tier_assessment.ts";
 import { collectEvidenceForRun } from "./collect_company_evidence.ts";
-import { analysisUpdatesInputSchema, commitPositionAnalysis } from "./commit_position_analysis.ts";
+import {
+  analysisUpdatesInputSchema,
+  commitPositionAnalysis,
+} from "./commit_position_analysis.ts";
 import { companyTierUpdatesInputSchema } from "./company-tier-analysis/schema.ts";
 import { finalizeRecommendation } from "./finalize_position_recommendation.ts";
 import { checkExclusions } from "./check_exclusions.ts";
@@ -73,7 +76,9 @@ export type EvidenceCollectionSummary = {
 };
 
 type PreparationResult = Awaited<ReturnType<typeof preparePositionAnalysis>>;
-type CompanyTierResult = Awaited<ReturnType<typeof completeCompanyTierAssessment>>;
+type CompanyTierResult = Awaited<
+  ReturnType<typeof completeCompanyTierAssessment>
+>;
 type AnalysisResult = Awaited<ReturnType<typeof commitPositionAnalysis>>;
 type FinalizationResult = Awaited<ReturnType<typeof finalizeRecommendation>>;
 type AnalysisCommitClient = Pick<
@@ -83,13 +88,20 @@ type AnalysisCommitClient = Pick<
 
 export type PositionRunOperations = {
   /** 후보자 맥락 문서를 읽어 실행 디렉터리에 둔다. 문서가 없으면 던진다. */
-  prepareCandidateContext(paths: RunDirectoryPaths): Promise<{ candidateContextVersion: string }>;
+  prepareCandidateContext(
+    paths: RunDirectoryPaths,
+  ): Promise<{ candidateContextVersion: string }>;
   collect(paths: RunDirectoryPaths): Promise<number>;
   prepare(paths: RunDirectoryPaths): Promise<PreparationResult>;
-  collectEvidence?(paths: RunDirectoryPaths): Promise<EvidenceCollectionSummary>;
+  collectEvidence?(
+    paths: RunDirectoryPaths,
+  ): Promise<EvidenceCollectionSummary>;
   commitCompanyTiers(paths: RunDirectoryPaths): Promise<CompanyTierResult>;
   commitAnalyses(paths: RunDirectoryPaths): Promise<AnalysisResult>;
-  finalize(paths: RunDirectoryPaths, analysisRunId: string): Promise<FinalizationResult>;
+  finalize(
+    paths: RunDirectoryPaths,
+    analysisRunId: string,
+  ): Promise<FinalizationResult>;
   /** 완성한 리포트를 작업 폴더 `reports/` 에 날짜가 든 이름으로 남기고 그 경로를 돌려준다. */
   saveReport?(paths: RunDirectoryPaths): string;
 };
@@ -145,7 +157,8 @@ function parsePositionRunArgs(argv: string[]): {
   runDirectory?: string;
   schemaName?: ResultSchemaName;
 } {
-  if (argv.length === 0) throw new PositionRunUsageError("하위 명령이 필요합니다.");
+  if (argv.length === 0)
+    throw new PositionRunUsageError("하위 명령이 필요합니다.");
   if (argv.includes("--help")) return { command: "help" };
 
   const command = argv[0];
@@ -179,7 +192,9 @@ function parsePositionRunArgs(argv: string[]): {
   }
 
   if (command !== "collect" && runDirectory === undefined) {
-    throw new PositionRunUsageError(`${command}에는 --run <RUN_DIR>이 필요합니다.`);
+    throw new PositionRunUsageError(
+      `${command}에는 --run <RUN_DIR>이 필요합니다.`,
+    );
   }
   return { command: command as PositionRunCommand, runDirectory };
 }
@@ -245,21 +260,30 @@ export function saveReportCopy(
 ): string {
   const reports = join(workspaceRoot, "reports");
   mkdirSync(reports, { recursive: true });
-  const target = join(reports, `${formatSeoulIsoDate(now.toISOString())}-position.html`);
+  const target = join(
+    reports,
+    `${formatSeoulIsoDate(now.toISOString())}-position.html`,
+  );
   copyFileSync(reportPath, target);
   return target;
 }
 
 function requireInput(path: string, description: string): void {
   if (existsSync(path)) return;
-  throw new Error(`${path} 파일이 없습니다. ${description}을 이 경로에 작성한 뒤 다시 실행하세요.`);
+  throw new Error(
+    `${path} 파일이 없습니다. ${description}을 이 경로에 작성한 뒤 다시 실행하세요.`,
+  );
 }
 
 /**
  * 앞 단계 명령이 만드는 큐가 없으면 그 명령이 끝나지 않은 것이다.
  * 모델이 큐를 직접 써서 이어 가지 않게, 만들라고 하지 않고 다시 실행할 명령을 알린다.
  */
-function requireQueue(path: string, description: string, resumeCommand = "collect 부터"): void {
+function requireQueue(
+  path: string,
+  description: string,
+  resumeCommand = "collect 부터",
+): void {
   if (existsSync(path)) return;
   throw new Error(
     `${path} 파일이 없습니다. ${description}를 만드는 앞 단계 명령이 끝나지 않았습니다. 이 파일을 직접 만들지 말고 ${resumeCommand} 다시 실행하세요.`,
@@ -274,7 +298,9 @@ function requireAnalysisQueue(paths: RunDirectoryPaths): void {
   requireQueue(
     paths.analysisQueue,
     "공고 분석 큐",
-    existsSync(paths.companyTierQueue) ? "commit-company-tiers 를" : "collect 부터",
+    existsSync(paths.companyTierQueue)
+      ? "commit-company-tiers 를"
+      : "collect 부터",
   );
 }
 
@@ -296,8 +322,14 @@ export async function commitAnalysesForRun(
   );
   if (result.status !== "partial") return result;
 
-  const latestQueue = analysisQueueResponseSchema.parse(await client.getRun(result.analysisRunId));
-  writeFileSync(paths.analysisQueue, `${JSON.stringify(latestQueue, null, 2)}\n`, "utf8");
+  const latestQueue = analysisQueueResponseSchema.parse(
+    await client.getRun(result.analysisRunId),
+  );
+  writeFileSync(
+    paths.analysisQueue,
+    `${JSON.stringify(latestQueue, null, 2)}\n`,
+    "utf8",
+  );
   return result;
 }
 
@@ -317,7 +349,9 @@ export async function runPositionCommand(
   }
   if (argv[0] === "check-exclusions" && !argv.includes("--help")) {
     if (argv.length !== 3 || argv[1] !== "--input" || !argv[2]?.trim())
-      throw new PositionRunUsageError("check-exclusions에는 --input <JSON 파일>이 필요합니다.");
+      throw new PositionRunUsageError(
+        "check-exclusions에는 --input <JSON 파일>이 필요합니다.",
+      );
     let input: unknown;
     try {
       input = JSON.parse(readFileSync(resolve(argv[2]), "utf8")) as unknown;
@@ -327,7 +361,11 @@ export async function runPositionCommand(
       );
     }
     writeLine(
-      JSON.stringify(await checkExclusions(createPositionStore(), input, new Date()), null, 2),
+      JSON.stringify(
+        await checkExclusions(createPositionStore(), input, new Date()),
+        null,
+        2,
+      ),
     );
     return 0;
   }
@@ -337,16 +375,22 @@ export async function runPositionCommand(
     return 0;
   }
   if (parsed.command === "schema") {
-    writeLine(JSON.stringify(resultFileJsonSchema(parsed.schemaName!), null, 2));
+    writeLine(
+      JSON.stringify(resultFileJsonSchema(parsed.schemaName!), null, 2),
+    );
     return 0;
   }
 
   const operations = options.operations ?? defaultOperations;
-  const directory = parsed.runDirectory ?? (options.createRunDirectory ?? createRunDirectory)();
+  const directory =
+    parsed.runDirectory ?? (options.createRunDirectory ?? createRunDirectory)();
   if (parsed.command === "cleanup") {
     let cleanupDirectory: string;
     try {
-      cleanupDirectory = validatePositionCleanupDirectory(directory, resolveCareerStoreRoot());
+      cleanupDirectory = validatePositionCleanupDirectory(
+        directory,
+        resolveCareerStoreRoot(),
+      );
     } catch (error) {
       throw new PositionRunUsageError((error as Error).message);
     }
@@ -384,7 +428,9 @@ export async function runPositionCommand(
           `회사 근거 수집: 회사 ${evidence.companyCount}곳, 근거 ${evidence.evidenceCount}건, 실패 수집기 ${evidence.failedCollectorCount}건`,
         );
         for (const failed of evidence.failedCollectors ?? [])
-          writeLine(`실패한 수집기: ${failed.diagnostic} (회사 ${failed.companyCount}곳)`);
+          writeLine(
+            `실패한 수집기: ${failed.diagnostic} (회사 ${failed.companyCount}곳)`,
+          );
         if (evidence.failedCollectorCount > 0)
           writeLine(
             "수집기 실패는 그 출처의 근거만 빠진 것이다. 멈추지 않고 저장된 근거로 회사 판정을 이어 간다.",
@@ -395,7 +441,9 @@ export async function runPositionCommand(
       );
       const companyCount = writeCompanyTierUpdatesTemplate(paths);
       writeLine(`회사 판정 결과 작성: ${paths.companyTierUpdates}`);
-      writeLine(`채울 항목: 회사 ${companyCount}곳. results 나 failures에 한 번씩 넣는다.`);
+      writeLine(
+        `채울 항목: 회사 ${companyCount}곳. results 나 failures에 한 번씩 넣는다.`,
+      );
       writeLine("다음 명령: commit-company-tiers");
     } else {
       writeLine(
@@ -403,7 +451,9 @@ export async function runPositionCommand(
       );
       const postingCount = writeAnalysisUpdatesTemplate(paths);
       writeLine(`공고 분석 결과 작성: ${paths.analysisUpdates}`);
-      writeLine(`채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`);
+      writeLine(
+        `채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`,
+      );
       writeLine("다음 명령: commit-analyses");
     }
     return 0;
@@ -419,7 +469,9 @@ export async function runPositionCommand(
     if (result.analysisQueueOutput) {
       const postingCount = writeAnalysisUpdatesTemplate(paths);
       writeLine(`공고 분석 결과 작성: ${paths.analysisUpdates}`);
-      writeLine(`채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`);
+      writeLine(
+        `채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`,
+      );
       writeLine("다음 명령: commit-analyses");
     } else {
       writeLine("다음 명령: commit-company-tiers");
@@ -437,7 +489,9 @@ export async function runPositionCommand(
     if (result.status === "partial") {
       const postingCount = writeAnalysisUpdatesTemplate(paths);
       writeLine(`공고 분석 결과 작성: ${paths.analysisUpdates}`);
-      writeLine(`채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`);
+      writeLine(
+        `채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`,
+      );
       writeLine(
         `남은 ${result.remainingCount}건의 분석 결과를 ${paths.analysisUpdates}에 작성하고 같은 명령을 다시 실행하세요.`,
       );
@@ -448,12 +502,17 @@ export async function runPositionCommand(
   }
 
   requireAnalysisQueue(paths);
-  const result = await operations.finalize(paths, queueAnalysisRunId(paths.analysisQueue));
+  const result = await operations.finalize(
+    paths,
+    queueAnalysisRunId(paths.analysisQueue),
+  );
   writeLine(
     `최종화 완료: 순위 ${result.rankingCount}건, 이번 실행 분석 ${result.analyzedNowCount}건, 재사용 ${result.reusedCount}건, 대기 ${result.pendingCount}건`,
   );
   for (const warning of result.collectionWarnings) writeLine(warning);
-  writeLine(`산출물: ${basename(paths.recommendation)}, ${basename(paths.report)}`);
+  writeLine(
+    `산출물: ${basename(paths.recommendation)}, ${basename(paths.report)}`,
+  );
   if (operations.saveReport) {
     const reportCopy = operations.saveReport(paths);
     writeLine(`리포트 사본: ${reportCopy}`);
@@ -474,7 +533,8 @@ if (import.meta.main) {
         process.exit(2);
       }
       console.error(
-        careerStoreFailureLine(error) ?? (error instanceof Error ? error.message : String(error)),
+        careerStoreFailureLine(error) ??
+          (error instanceof Error ? error.message : String(error)),
       );
       process.exit(1);
     });

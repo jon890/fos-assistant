@@ -8,7 +8,9 @@ test("마감 상태는 주입한 기준 시각으로 결정한다", () => {
     daysUntilClose: "3",
     closeUrgency: "urgent",
   });
-  expect(closeWindow("2026-09-17T00:00:01Z", evaluatedAt).closeUrgency).toBe("normal");
+  expect(closeWindow("2026-09-17T00:00:01Z", evaluatedAt).closeUrgency).toBe(
+    "normal",
+  );
   expect(closeWindow("", evaluatedAt).closeUrgency).toBe("no_deadline");
   expect(closeWindow("확인 중", evaluatedAt).closeUrgency).toBe("unknown");
 });

@@ -11,24 +11,36 @@ export function normalizeToolDescription(value: unknown): string | null {
   )
     return null;
   const text = value.trim();
-  if (!text || Array.from(text).length > 2000 || new TextEncoder().encode(text).length > 8192)
+  if (
+    !text ||
+    Array.from(text).length > 2000 ||
+    new TextEncoder().encode(text).length > 8192
+  )
     return null;
   return text;
 }
 
-export function withToolDescriptions<T extends Record<string, { schema: unknown }>>(
+export function withToolDescriptions<
+  T extends Record<string, { schema: unknown }>,
+>(
   definitions: T,
-  declared: { schema: number; tools: Record<string, { description?: unknown }> } = manifest,
+  declared: {
+    schema: number;
+    tools: Record<string, { description?: unknown }>;
+  } = manifest,
 ): { [K in keyof T]: T[K] & { description: string } } {
   const names = Object.keys(definitions);
   if (
     declared.schema !== 2 ||
-    JSON.stringify([...names].sort()) !== JSON.stringify(Object.keys(declared.tools).sort())
+    JSON.stringify([...names].sort()) !==
+      JSON.stringify(Object.keys(declared.tools).sort())
   )
     throw new Error("CAREER_TOOL_METADATA_MISMATCH");
   return Object.fromEntries(
     names.map((name) => {
-      const description = normalizeToolDescription(declared.tools[name]?.description);
+      const description = normalizeToolDescription(
+        declared.tools[name]?.description,
+      );
       if (description === null) throw new Error("CAREER_TOOL_METADATA_INVALID");
       return [name, { ...definitions[name], description }];
     }),

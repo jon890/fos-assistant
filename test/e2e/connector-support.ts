@@ -5,10 +5,27 @@
  * Control Plane 이 반영 지연 뒤 스스로 확인해 `READY` 로 만든다(ADR-20261204 / connector-apply). 값 교체처럼 재시작 대기가 된
  * 바인딩만 관리자인 dad 가 반영 완료를 눌러야 한다. 만든 것은 {@link ConnectorSetup} 이 적어 두고 시나리오 끝에서 되돌린다.
  */
-import { call, expect, expectStatus, fail, restorePrimaries, seedConversation, type Context } from "./harness.ts";
-import { CONNECTOR_TOOL_PROBE, DEMO_CONNECTOR, DEMO_TOKEN_OK } from "./fake-hermes.ts";
+import {
+  call,
+  expect,
+  expectStatus,
+  fail,
+  restorePrimaries,
+  seedConversation,
+  type Context,
+} from "./harness.ts";
+import {
+  CONNECTOR_TOOL_PROBE,
+  DEMO_CONNECTOR,
+  DEMO_TOKEN_OK,
+} from "./fake-hermes.ts";
 
-export type BoundAgentView = { agentCode: string; agentName: string; status: string; restartRequired: boolean };
+export type BoundAgentView = {
+  agentCode: string;
+  agentName: string;
+  status: string;
+  restartRequired: boolean;
+};
 export type ConnectionView = {
   connectorId: string;
   status: string;
@@ -18,7 +35,12 @@ export type ConnectionView = {
   bindings: BoundAgentView[];
   undeclaredTools: number;
   /** 등록과 확인 응답에만 있다. 연결을 마친 뒤 전문 에이전트를 저절로 붙인 결과다. */
-  autoSpecialist?: { status: string; agentCode: string | null; agentName: string | null; reason: string | null } | null;
+  autoSpecialist?: {
+    status: string;
+    agentCode: string | null;
+    agentName: string | null;
+    reason: string | null;
+  } | null;
 };
 export type AgentConnectionView = {
   connectorId: string;
@@ -30,7 +52,10 @@ export type AgentConnectionView = {
   toolCount: number;
   skills: string[];
 };
-export type AgentConnectionsView = { connections: AgentConnectionView[]; blockedReason: string | null };
+export type AgentConnectionsView = {
+  connections: AgentConnectionView[];
+  blockedReason: string | null;
+};
 export type AgentRef = { code: string; profile: string };
 export type ToolProbe = { answer: string; conversationId: string };
 
@@ -43,7 +68,9 @@ export function connectionPath(connectorId: string): string {
 
 /** 대역의 hook 이 판정을 물을 Control Plane 주소를 준다. */
 export function useConnectorPolicy(context: Context): void {
-  context.hermes.setConnectorPolicy(`${context.api.replace(/\/api\/v1$/, "")}/internal/hermes/connector-policy`);
+  context.hermes.setConnectorPolicy(
+    `${context.api.replace(/\/api\/v1$/, "")}/internal/hermes/connector-policy`,
+  );
 }
 
 /**
@@ -56,14 +83,23 @@ export async function connect(
   context: Context,
   token: string,
   connectorId: string = DEMO_CONNECTOR.id,
-  values: Record<string, string> = connectorId === DEMO_CONNECTOR.id ? DEMO_VALUES : {},
+  values: Record<string, string> = connectorId === DEMO_CONNECTOR.id
+    ? DEMO_VALUES
+    : {},
 ): Promise<ConnectionView> {
   const connected = expectStatus(
-    await call(context, connectionPath(connectorId), { method: "POST", token, body: { values } }),
+    await call(context, connectionPath(connectorId), {
+      method: "POST",
+      token,
+      body: { values },
+    }),
     200,
     `${connectorId} 연결 등록`,
   ).json<ConnectionView>();
-  expect(connected.status === "READY", `${connectorId} 연결이 READY 가 아니다: ${JSON.stringify(connected)}`);
+  expect(
+    connected.status === "READY",
+    `${connectorId} 연결이 READY 가 아니다: ${JSON.stringify(connected)}`,
+  );
   const made = connected.autoSpecialist;
   if (made?.status !== "ATTACHED" || !made.agentCode) return connected;
   await dropAutoSpecialist(context, token, made.agentCode);
@@ -74,9 +110,12 @@ export async function connect(
   ).json<ConnectionView>();
 }
 
-
 /** 연결을 마칠 때 저절로 만든 전문 에이전트를 지운다. 그 바인딩과 profile 이 함께 거둬진다. */
-export async function dropAutoSpecialist(context: Context, token: string, agentCode: string): Promise<void> {
+export async function dropAutoSpecialist(
+  context: Context,
+  token: string,
+  agentCode: string,
+): Promise<void> {
   expectStatus(
     await call(context, `/agents/${agentCode}`, { method: "DELETE", token }),
     204,
@@ -85,19 +124,29 @@ export async function dropAutoSpecialist(context: Context, token: string, agentC
 }
 
 /** 비공개 에이전트를 만들고 그 profile 이름을 관리 목록에서 읽는다. */
-export async function createPrivateAgent(context: Context, token: string, name: string): Promise<AgentRef> {
+export async function createPrivateAgent(
+  context: Context,
+  token: string,
+  name: string,
+): Promise<AgentRef> {
   const created = expectStatus(
     await call(context, "/agents", { method: "POST", token, body: { name } }),
     201,
     `에이전트 ${name} 만들기`,
   ).json<{ code: string; visibility: string }>();
-  expect(created.visibility === "PRIVATE", `만든 에이전트가 비공개가 아니다: ${JSON.stringify(created)}`);
+  expect(
+    created.visibility === "PRIVATE",
+    `만든 에이전트가 비공개가 아니다: ${JSON.stringify(created)}`,
+  );
   const profile = expectStatus(
     await call(context, "/admin/agents", { token: context.tokens.dad }),
     200,
     "관리 목록",
-  ).json<{ code: string; hermesProfile: string }[]>().find((agent) => agent.code === created.code)?.hermesProfile;
-  if (profile === undefined) fail(`관리 목록에 만든 에이전트 ${created.code} 가 없다`);
+  )
+    .json<{ code: string; hermesProfile: string }[]>()
+    .find((agent) => agent.code === created.code)?.hermesProfile;
+  if (profile === undefined)
+    fail(`관리 목록에 만든 에이전트 ${created.code} 가 없다`);
   return { code: created.code, profile };
 }
 
@@ -107,17 +156,30 @@ export async function createPrivateAgent(context: Context, token: string, name: 
  * <p>기본 비서에는 붙이지 않는다(스펙 assistant-hub REQ9). 앞서 test-support 대화가 이 에이전트를 잠시 기본 비서로 두었을 수 있어 먼저
  * 되돌린다. 그 대화에 다시 보낼 때는 test-support 가 다시 둔다.
  */
-export async function bind(context: Context, token: string, agentCode: string, connectorId: string): Promise<AgentConnectionView> {
+export async function bind(
+  context: Context,
+  token: string,
+  agentCode: string,
+  connectorId: string,
+): Promise<AgentConnectionView> {
   await restorePrimaries(context);
   return expectStatus(
-    await call(context, `/agents/${agentCode}/connections/${connectorId}`, { method: "PUT", token }),
+    await call(context, `/agents/${agentCode}/connections/${connectorId}`, {
+      method: "PUT",
+      token,
+    }),
     200,
     `${agentCode} 에 ${connectorId} 붙이기`,
   ).json<AgentConnectionView>();
 }
 
 /** 붙이고 Control Plane 이 스스로 확인해 `READY` 가 될 때까지 기다린다. 관리자 반영 완료는 누르지 않는다. */
-export async function attach(context: Context, token: string, agentCode: string, connectorId: string): Promise<void> {
+export async function attach(
+  context: Context,
+  token: string,
+  agentCode: string,
+  connectorId: string,
+): Promise<void> {
   const bound = await bind(context, token, agentCode, connectorId);
   expect(
     bound.bound && bound.status === "PENDING" && !bound.restartRequired,
@@ -130,9 +192,18 @@ export async function attach(context: Context, token: string, agentCode: string,
  * 기본 비서에 연결을 붙이고 `READY` 를 기다린다. 화면의 붙이기는 기본 비서를 거절하므로(스펙 assistant-hub REQ9) 배포 전부터 비서에 붙은
  * 연결을 흉내 내려고 test-support 경로로 붙인다.
  */
-export async function attachToPrimary(context: Context, token: string, agentCode: string, connectorId: string): Promise<void> {
+export async function attachToPrimary(
+  context: Context,
+  token: string,
+  agentCode: string,
+  connectorId: string,
+): Promise<void> {
   expectStatus(
-    await call(context, `/test-support/primary-agent/legacy-connections/${agentCode}/${connectorId}`, { method: "PUT", token }),
+    await call(
+      context,
+      `/test-support/primary-agent/legacy-connections/${agentCode}/${connectorId}`,
+      { method: "PUT", token },
+    ),
     200,
     `기본 비서 ${agentCode} 에 ${connectorId} 붙이기`,
   );
@@ -140,7 +211,12 @@ export async function attachToPrimary(context: Context, token: string, agentCode
 }
 
 /** 그 바인딩이 관리자 반영 완료 없이 `READY` 가 될 때까지 40초 안에서 기다린다. */
-export async function awaitReady(context: Context, token: string, agentCode: string, connectorId: string): Promise<AgentConnectionView> {
+export async function awaitReady(
+  context: Context,
+  token: string,
+  agentCode: string,
+  connectorId: string,
+): Promise<AgentConnectionView> {
   const deadline = Date.now() + 40_000;
   let last: AgentConnectionView | undefined;
   while (Date.now() < deadline) {
@@ -149,11 +225,20 @@ export async function awaitReady(context: Context, token: string, agentCode: str
       200,
       "에이전트의 연결 목록",
     ).json<AgentConnectionsView>();
-    last = listed.connections.find((connection) => connection.connectorId === connectorId);
-    if (last?.bound === true && last.status === "READY" && !last.restartRequired) return last;
+    last = listed.connections.find(
+      (connection) => connection.connectorId === connectorId,
+    );
+    if (
+      last?.bound === true &&
+      last.status === "READY" &&
+      !last.restartRequired
+    )
+      return last;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  return fail(`${agentCode} 의 ${connectorId} 가 40초 안에 READY 가 되지 않았다: ${JSON.stringify(last)}`);
+  return fail(
+    `${agentCode} 의 ${connectorId} 가 40초 안에 READY 가 되지 않았다: ${JSON.stringify(last)}`,
+  );
 }
 
 /**
@@ -181,14 +266,22 @@ export async function probeTool(
     200,
     `${hermesTool} 호출 대화`,
   ).json<{ conversationId: string; assistantText: string }>();
-  const line = turn.assistantText.split("\n").find((candidate) => candidate.startsWith(`${hermesTool}: `));
-  if (line === undefined) fail(`답에 ${hermesTool} 의 판정 줄이 없다: ${turn.assistantText}`);
-  return { answer: line.slice(`${hermesTool}: `.length), conversationId: turn.conversationId };
+  const line = turn.assistantText
+    .split("\n")
+    .find((candidate) => candidate.startsWith(`${hermesTool}: `));
+  if (line === undefined)
+    fail(`답에 ${hermesTool} 의 판정 줄이 없다: ${turn.assistantText}`);
+  return {
+    answer: line.slice(`${hermesTool}: `.length),
+    conversationId: turn.conversationId,
+  };
 }
 
 /** 판정 글에서 승인 요청 번호를 꺼낸다. */
 export function requestNumber(answer: string): string | undefined {
-  return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/.exec(answer)?.[0];
+  return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/.exec(
+    answer,
+  )?.[0];
 }
 
 /**
@@ -207,7 +300,9 @@ export class ConnectorSetup {
     this.#token = token;
   }
 
-  async connect(connectorId: string = DEMO_CONNECTOR.id): Promise<ConnectionView> {
+  async connect(
+    connectorId: string = DEMO_CONNECTOR.id,
+  ): Promise<ConnectionView> {
     const connected = await connect(this.#context, this.#token, connectorId);
     if (!this.connected.includes(connectorId)) this.connected.push(connectorId);
     return connected;
@@ -220,10 +315,14 @@ export class ConnectorSetup {
   }
 
   /** 연결을 등록하고 비공개 에이전트를 만들어 그 연결들을 붙이고 반영 완료까지 한다. */
-  async attachedAgent(name: string, connectorIds: readonly string[] = [DEMO_CONNECTOR.id]): Promise<AgentRef> {
+  async attachedAgent(
+    name: string,
+    connectorIds: readonly string[] = [DEMO_CONNECTOR.id],
+  ): Promise<AgentRef> {
     for (const connectorId of connectorIds) await this.connect(connectorId);
     const agent = await this.createAgent(name);
-    for (const connectorId of connectorIds) await attach(this.#context, this.#token, agent.code, connectorId);
+    for (const connectorId of connectorIds)
+      await attach(this.#context, this.#token, agent.code, connectorId);
     return agent;
   }
 
@@ -238,18 +337,32 @@ export class ConnectorSetup {
     const errors: string[] = [];
     // test-support 대화 만들기가 잠시 둔 기본 비서는 지울 수 없다(PRIMARY_AGENT_PROTECTED). 지우기 전에 되돌린다.
     if (this.agents.length > 0) {
-      await restorePrimaries(this.#context).catch((error: unknown) => errors.push(`기본 비서 되돌리기: ${String(error)}`));
+      await restorePrimaries(this.#context).catch((error: unknown) =>
+        errors.push(`기본 비서 되돌리기: ${String(error)}`),
+      );
     }
     for (const agent of this.agents) {
-      const deleted = await call(this.#context, `/agents/${agent.code}`, { method: "DELETE", token: this.#token })
-        .catch((error: unknown) => ({ status: 0, body: String(error) }));
-      if (deleted.status !== 204) errors.push(`에이전트 ${agent.code} 지우기: ${deleted.status} ${deleted.body}`);
+      const deleted = await call(this.#context, `/agents/${agent.code}`, {
+        method: "DELETE",
+        token: this.#token,
+      }).catch((error: unknown) => ({ status: 0, body: String(error) }));
+      if (deleted.status !== 204)
+        errors.push(
+          `에이전트 ${agent.code} 지우기: ${deleted.status} ${deleted.body}`,
+        );
     }
     for (const connectorId of this.connected) {
-      const disconnected = await call(this.#context, connectionPath(connectorId), { method: "DELETE", token: this.#token })
-        .catch((error: unknown) => ({ status: 0, body: String(error) }));
-      if (disconnected.status !== 200) errors.push(`${connectorId} 해제: ${disconnected.status} ${disconnected.body}`);
+      const disconnected = await call(
+        this.#context,
+        connectionPath(connectorId),
+        { method: "DELETE", token: this.#token },
+      ).catch((error: unknown) => ({ status: 0, body: String(error) }));
+      if (disconnected.status !== 200)
+        errors.push(
+          `${connectorId} 해제: ${disconnected.status} ${disconnected.body}`,
+        );
     }
-    if (!failed && errors.length > 0) fail(`정리하지 못했다: ${errors.join("; ")}`);
+    if (!failed && errors.length > 0)
+      fail(`정리하지 못했다: ${errors.join("; ")}`);
   }
 }

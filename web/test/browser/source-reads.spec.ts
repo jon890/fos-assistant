@@ -40,7 +40,9 @@ async function openWithSourceReads(
     `**/api/chat/conversations/${conversationId}/messages/page*`,
     async (route) => {
       const response = await route.fetch();
-      const turns = (await response.json()).messages as Array<Record<string, unknown>>;
+      const turns = (await response.json()).messages as Array<
+        Record<string, unknown>
+      >;
       turns.push({
         id: 999_999,
         role: "SYSTEM",
@@ -83,7 +85,9 @@ test("원문 주소는 답 아래에 보이지 않고 작업 과정을 펼치면
   const reads = page.getByTestId("activity-source-reads");
   await expect(reads).not.toBeVisible();
   await expect(page.getByTestId("source-reads")).toHaveCount(0);
-  await expect(block.getByTestId("activity-toggle")).not.toContainText("연 원문");
+  await expect(block.getByTestId("activity-toggle")).not.toContainText(
+    "연 원문",
+  );
 
   await block.getByTestId("activity-toggle").click();
 

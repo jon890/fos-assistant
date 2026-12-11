@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PushSubscribeTimeoutError, withTimeout } from "../../src/lib/with-timeout.ts";
+import {
+  PushSubscribeTimeoutError,
+  withTimeout,
+} from "../../src/lib/with-timeout.ts";
 
 test("끝나지 않는 구독은 제한 시간 뒤 시간 초과로 거절된다", async () => {
   await assert.rejects(

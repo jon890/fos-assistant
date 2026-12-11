@@ -1,8 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { fakeScreen, FRAME as SCREEN_FRAME } from "./fake-screen.ts";
 import { asPage } from "./message-pages.ts";
 
@@ -52,37 +49,39 @@ async function routeBrowsingAnswers(
       const turns = (await response.json()).messages as Turn[];
       await route.fulfill({
         response,
-        json: asPage(turns.map((turn) =>
-          turn.role === "ASSISTANT" &&
-          (browsing === "all" ||
-            browsing.includes(turn.executionId as number))
-            ? {
-                ...turn,
-                activity: {
-                  toolCount: 3,
-                  subagentCount: 0,
-                  durationMs: 1000,
-                  uses: [
-                    {
-                      kind: "TOOL",
-                      toolName: "mcp__fos__browser_page_act",
-                      site: "saved.example.com",
-                    },
-                    {
-                      kind: "TOOL",
-                      toolName: "mcp__fos__browser_page_act",
-                      site: "saved.example.com",
-                    },
-                    {
-                      kind: "TOOL",
-                      toolName: "mcp__fos__browser_page_read",
-                      site: "saved.example.com",
-                    },
-                  ],
-                },
-              }
-            : turn,
-        )),
+        json: asPage(
+          turns.map((turn) =>
+            turn.role === "ASSISTANT" &&
+            (browsing === "all" ||
+              browsing.includes(turn.executionId as number))
+              ? {
+                  ...turn,
+                  activity: {
+                    toolCount: 3,
+                    subagentCount: 0,
+                    durationMs: 1000,
+                    uses: [
+                      {
+                        kind: "TOOL",
+                        toolName: "mcp__fos__browser_page_act",
+                        site: "saved.example.com",
+                      },
+                      {
+                        kind: "TOOL",
+                        toolName: "mcp__fos__browser_page_act",
+                        site: "saved.example.com",
+                      },
+                      {
+                        kind: "TOOL",
+                        toolName: "mcp__fos__browser_page_read",
+                        site: "saved.example.com",
+                      },
+                    ],
+                  },
+                }
+              : turn,
+          ),
+        ),
       });
     },
   );
@@ -130,17 +129,19 @@ async function routeHandoff(
     `**/api/chat/conversations/${conversationId}/handoffs`,
     (route) =>
       route.fulfill({
-        json: !open() ? [] : [
-          {
-            handoffId: "0190f5b4-0000-7000-8000-0000000000ac",
-            connectorId: "naver-shopping",
-            connectorTitle: "네이버 쇼핑",
-            need: "UNEXPECTED_PAGE",
-            tab: TAB,
-            createdAt: "2026-11-10T00:00:00Z",
-            originExecutionId: executionId,
-          },
-        ],
+        json: !open()
+          ? []
+          : [
+              {
+                handoffId: "0190f5b4-0000-7000-8000-0000000000ac",
+                connectorId: "naver-shopping",
+                connectorTitle: "네이버 쇼핑",
+                need: "UNEXPECTED_PAGE",
+                tab: TAB,
+                createdAt: "2026-11-10T00:00:00Z",
+                originExecutionId: executionId,
+              },
+            ],
       }),
   );
 }
@@ -213,9 +214,13 @@ test("마지막 답의 로그인 카드가 열려 있으면 요청 카드 자리
   // 검사 사용자의 기본 비서는 「브라우저 비서」 로 지은 이름이다.
   if (testInfo.project.name === "mobile") {
     await expect(page.getByTestId("top-bar-title")).toHaveText("브라우저 비서");
-    await expect(page.getByRole("banner").getByTestId("assistant-face")).toBeVisible();
+    await expect(
+      page.getByRole("banner").getByTestId("assistant-face"),
+    ).toBeVisible();
   } else {
-    await expect(page.getByTestId("header-assistant-name")).toHaveText("브라우저 비서");
+    await expect(page.getByTestId("header-assistant-name")).toHaveText(
+      "브라우저 비서",
+    );
     await expect(page.getByTestId("header-assistant-face")).toBeVisible();
   }
   await status.click();
@@ -340,27 +345,34 @@ test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 �
         ],
       }),
   );
-  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route) =>
-    route.fulfill({
-      json: {
-        cards: [
-          {
-            taskId: executionId + 1000,
-            answerExecutionId: executionId,
-            state: "NEEDS_ACTION",
-            agent: { code: "shopping", name: "쇼핑 담당", icon: null, color: null },
-            startedAt: "2026-11-29T00:00:00Z",
-            handoffIds: [handoffId],
-            approvalIds: [],
-            subtasks: [],
-            workTitle: null,
-            resultMessageId: null,
-            resultExecutionId: null,
-          },
-        ],
-        recheckAt: null,
-      },
-    }),
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/tasks`,
+    (route) =>
+      route.fulfill({
+        json: {
+          cards: [
+            {
+              taskId: executionId + 1000,
+              answerExecutionId: executionId,
+              state: "NEEDS_ACTION",
+              agent: {
+                code: "shopping",
+                name: "쇼핑 담당",
+                icon: null,
+                color: null,
+              },
+              startedAt: "2026-11-29T00:00:00Z",
+              handoffIds: [handoffId],
+              approvalIds: [],
+              subtasks: [],
+              workTitle: null,
+              resultMessageId: null,
+              resultExecutionId: null,
+            },
+          ],
+          recheckAt: null,
+        },
+      }),
   );
 
   await page.goto(`/chat/${conversationId}`);
@@ -534,10 +546,15 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
   // 일 이름이 가리키는 다른 대화다. 테스트 사용자는 기본 대화 하나뿐이라 번호만 두고, 그 대화 읽기는 잠깐 실패로 답해
   // 없는 대화를 기본 대화로 돌려보내는 길을 타지 않게 한다.
   const other = { conversationId: "0190f5b4-0000-7000-8000-0000000000fe" };
-  await page.route(`**/api/chat/conversations/${other.conversationId}`, (route) =>
-    route.fulfill({ status: 503, json: { code: "UNAVAILABLE" } }),
+  await page.route(
+    `**/api/chat/conversations/${other.conversationId}`,
+    (route) => route.fulfill({ status: 503, json: { code: "UNAVAILABLE" } }),
   );
-  const work = { label: "쿠폰 찾기", conversationId: other.conversationId, handoffId: null };
+  const work = {
+    label: "쿠폰 찾기",
+    conversationId: other.conversationId,
+    handoffId: null,
+  };
 
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("browser-card");
@@ -554,8 +571,12 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
   // 도구 줄 없이 한 줄과 두 단추만 둔다(handoff-screen 스펙 REQ8)
   await expect(line).toHaveText("비서가 쓰는 중이에요: 쿠폰 찾기");
   await expect(screen.getByLabel("주소")).toHaveCount(0);
-  await expect(actions.getByRole("button", { name: "닫기", exact: true })).toBeVisible();
-  await expect(actions.getByRole("button", { name: "직접 할게요", exact: true })).toBeVisible();
+  await expect(
+    actions.getByRole("button", { name: "닫기", exact: true }),
+  ).toBeVisible();
+  await expect(
+    actions.getByRole("button", { name: "직접 할게요", exact: true }),
+  ).toBeVisible();
   await expect(screen.getByRole("button", { name: "키보드" })).toHaveCount(0);
 
   // 보기 전용 화면을 누르면 묻고, Esc 는 묻지 않고 화면을 닫는다
@@ -572,13 +593,23 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
     ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
     ["owner", { owner: "AGENT", human: null, work, more: 0 }],
   ]);
-  await actions.getByRole("button", { name: "직접 할게요", exact: true }).click();
+  await actions
+    .getByRole("button", { name: "직접 할게요", exact: true })
+    .click();
   await expect.poll(() => calls.map((call) => call.path)).toEqual(["takeover"]);
-  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await fake.push([
+    ["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }],
+  ]);
   await expect(line).toHaveText("직접 하는 중이에요");
-  await expect(actions.getByRole("button", { name: "돌려주기", exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", { name: "키보드" })).toHaveCount(mobile ? 1 : 0);
-  await expect(screen.getByRole("button", { name: "휴대폰에서 붙여넣기" })).toHaveCount(mobile ? 1 : 0);
+  await expect(
+    actions.getByRole("button", { name: "돌려주기", exact: true }),
+  ).toBeVisible();
+  await expect(screen.getByRole("button", { name: "키보드" })).toHaveCount(
+    mobile ? 1 : 0,
+  );
+  await expect(
+    screen.getByRole("button", { name: "휴대폰에서 붙여넣기" }),
+  ).toHaveCount(mobile ? 1 : 0);
   // 닫아도 돌려주지 않는다. 사람이 쥔 채로 남는다
   await page.keyboard.press("Escape");
   await expect(screen).toHaveCount(0);
@@ -645,11 +676,17 @@ test("답 안 브라우저 카드의 보기 화면도 한 줄 아래에 지금 �
     ["owner", { owner: "AGENT", human: null, work, more: 0 }],
   ]);
   const bar = screen.getByTestId("screen-bar");
-  await expect(bar.getByTestId("screen-bar-line")).toHaveText("비서가 쓰는 중이에요: 쿠폰 찾기");
+  await expect(bar.getByTestId("screen-bar-line")).toHaveText(
+    "비서가 쓰는 중이에요: 쿠폰 찾기",
+  );
   // 첫 화면 사건 전에는 비워 둔다. 열 때마다 「주소를 확인할 수 없어요」 가 깜박이지 않게 한다(handoff-screen 설계 「웹의 비서 글(4번)」)
   await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
 
-  const page1 = { title: "쿠폰", url: "https://shop.example.com/coupons", attached: false };
+  const page1 = {
+    title: "쿠폰",
+    url: "https://shop.example.com/coupons",
+    attached: false,
+  };
   await fake.push([["screen", { ...page1, site: "example.com" }]]);
   await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
   // 비서 글이 없는 화면이라 넘기기 종류와 「비서의 안내」 는 붙지 않는다
@@ -657,12 +694,29 @@ test("답 안 브라우저 카드의 보기 화면도 한 줄 아래에 지금 �
   await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
 
   // 비서가 다른 사이트로 옮겨 가면 주소도 따라 바뀐다(스펙 DECISION30)
-  await fake.push([["screen", { title: "결제", url: "https://pay.example.org/", attached: false, site: "example.org" }]]);
+  await fake.push([
+    [
+      "screen",
+      {
+        title: "결제",
+        url: "https://pay.example.org/",
+        attached: false,
+        site: "example.org",
+      },
+    ],
+  ]);
   await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.org");
 
   // 서버가 등록 도메인을 정하지 못하면 같은 자리에 대신하는 글을 보인다(설계 DECISION10)
-  await fake.push([["screen", { title: "내부", url: "http://intranet/", attached: false, site: null }]]);
-  await expect(bar.getByTestId("screen-bar-site")).toHaveText("주소를 확인할 수 없어요");
+  await fake.push([
+    [
+      "screen",
+      { title: "내부", url: "http://intranet/", attached: false, site: null },
+    ],
+  ]);
+  await expect(bar.getByTestId("screen-bar-site")).toHaveText(
+    "주소를 확인할 수 없어요",
+  );
 });
 
 test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, 사람이 쥐지 않은 동안 누름은 원격에 가지 않으며, 부탁받은 일의 「다 했어요」 와 늦게 온 돌려주기 응답을 다룬다", async ({
@@ -670,7 +724,10 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
 }) => {
   // 없앤 「내 브라우저」 화면의 위 띠 테스트를 보기 화면의 얇은 줄로 옮겼다(handoff-screen 설계 2번, browser-lock 스펙 REQ1)
   const fake = await fakeScreen(page);
-  const { conversationId, executionId } = await createAnswer(page, "사이트에서 읽어 줘");
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 읽어 줘",
+  );
   await routeBrowsingAnswers(page, conversationId, "all");
   await routeCard(page, conversationId);
   const finished: string[] = [];
@@ -678,7 +735,10 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
     finished.push(new URL(route.request().url()).pathname);
     // 두 번째는 다른 곳에서 먼저 마쳐 없는 카드다
     return finished.length > 1
-      ? route.fulfill({ status: 404, json: { code: "CONVERSATION_NOT_FOUND", message: "" } })
+      ? route.fulfill({
+          status: 404,
+          json: { code: "CONVERSATION_NOT_FOUND", message: "" },
+        })
       : route.fulfill({ json: { result: "CONTINUE", siteName: null } });
   });
   let releaseGiveBack: () => void = () => {};
@@ -727,17 +787,32 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
   // 승인한 작업 중이면 「닫기」 만 있고 눌러도 묻지 않는다
   await fake.push([
     ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
-    ["owner", { owner: "APPROVED", human: null, work: { label: "결제", conversationId: null, handoffId: null }, more: 0 }],
+    [
+      "owner",
+      {
+        owner: "APPROVED",
+        human: null,
+        work: { label: "결제", conversationId: null, handoffId: null },
+        more: 0,
+      },
+    ],
   ]);
-  await expect(line).toHaveText("승인한 작업을 마무리하는 중이에요: 결제", quick);
+  await expect(line).toHaveText(
+    "승인한 작업을 마무리하는 중이에요: 결제",
+    quick,
+  );
   await expect(actions.getByRole("button")).toHaveText(["닫기"]);
   await image.click();
   await expect(screen.getByTestId("takeover-confirm")).toHaveCount(0);
 
   // 아무도 쓰지 않으면 보기 전용이고, 누르면 묻기만 하고 원격에 보내지 않는다
-  await fake.push([["owner", { owner: "NONE", human: null, work: null, more: 0 }]]);
+  await fake.push([
+    ["owner", { owner: "NONE", human: null, work: null, more: 0 }],
+  ]);
   await expect(line).toHaveText("보기 전용이에요", quick);
-  await expect(actions.getByRole("button", { name: "직접 할게요", exact: true })).toBeVisible();
+  await expect(
+    actions.getByRole("button", { name: "직접 할게요", exact: true }),
+  ).toBeVisible();
   await image.click();
   const confirm = screen.getByTestId("takeover-confirm");
   await expect(confirm).toContainText("직접 하는 동안 에이전트는 기다려요.");
@@ -747,9 +822,20 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
 
   // 부탁받은 일이면 「다 했어요」 가 그 카드를 마치고, 이미 마친 일이면 문장으로 알린다
   await fake.push([
-    ["owner", { owner: "HUMAN", human: "HANDED", work: { label: "쿠팡 로그인", conversationId: null, handoffId: card }, more: 1 }],
+    [
+      "owner",
+      {
+        owner: "HUMAN",
+        human: "HANDED",
+        work: { label: "쿠팡 로그인", conversationId: null, handoffId: card },
+        more: 1,
+      },
+    ],
   ]);
-  await expect(line).toHaveText("비서가 부탁한 일을 하는 중이에요: 쿠팡 로그인 외 1건", quick);
+  await expect(line).toHaveText(
+    "비서가 부탁한 일을 하는 중이에요: 쿠팡 로그인 외 1건",
+    quick,
+  );
   const done = actions.getByRole("button", { name: "다 했어요", exact: true });
   await done.click();
   await expect.poll(() => finished).toEqual([`/api/handoffs/${card}/finish`]);
@@ -757,7 +843,9 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
   await expect(screen.getByRole("alert")).toContainText("이미 마친 일이에요.");
 
   // 가져온 차례면 누름이 원격으로 간다
-  await fake.push([["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }]]);
+  await fake.push([
+    ["owner", { owner: "HUMAN", human: "TAKEN", work: null, more: 0 }],
+  ]);
   await expect(line).toHaveText("직접 하는 중이에요", quick);
   await image.click();
   await expect.poll(() => mice().length).toBeGreaterThan(0);
@@ -765,10 +853,27 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
   // 돌려주기 응답보다 이어 간 일의 owner 사건이 먼저 오면 그 사건의 줄을 덮지 않는다
   await actions.getByRole("button", { name: "돌려주기", exact: true }).click();
   await fake.push([
-    ["owner", { owner: "AGENT", human: null, work: { label: "깃허브 이슈 등록", conversationId: null, handoffId: null }, more: 0 }],
+    [
+      "owner",
+      {
+        owner: "AGENT",
+        human: null,
+        work: {
+          label: "깃허브 이슈 등록",
+          conversationId: null,
+          handoffId: null,
+        },
+        more: 0,
+      },
+    ],
   ]);
-  await expect(line).toHaveText("비서가 쓰는 중이에요: 깃허브 이슈 등록", quick);
+  await expect(line).toHaveText(
+    "비서가 쓰는 중이에요: 깃허브 이슈 등록",
+    quick,
+  );
   releaseGiveBack();
-  await expect(actions.getByRole("button", { name: "직접 할게요", exact: true })).toBeEnabled();
+  await expect(
+    actions.getByRole("button", { name: "직접 할게요", exact: true }),
+  ).toBeEnabled();
   await expect(line).toHaveText("비서가 쓰는 중이에요: 깃허브 이슈 등록");
 });

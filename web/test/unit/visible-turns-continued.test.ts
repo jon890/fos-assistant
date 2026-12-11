@@ -5,7 +5,12 @@ import type { Turn } from "../../src/components/chat/message-types.ts";
 import { waitingContinues } from "../../src/components/chat/pending-answer.ts";
 import { emptyActivity } from "../../src/components/chat/activity/activity-state.ts";
 
-function turn(id: number, role: Turn["role"], content: string, extra: Partial<Turn> = {}): Turn {
+function turn(
+  id: number,
+  role: Turn["role"],
+  content: string,
+  extra: Partial<Turn> = {},
+): Turn {
   return { id, role, content, senderName: null, ...extra };
 }
 
@@ -35,7 +40,11 @@ test("로그인을 마친 뒤 이어 간 답은 앞 답 바로 아래에 이어�
 });
 
 test("두 답 사이에 알림 줄이 끼어도 이어짐으로 놓인다", () => {
-  const notice = { kind: "HANDOFF", targetType: "CONVERSATION", targetId: null } as unknown as Turn["notice"];
+  const notice = {
+    kind: "HANDOFF",
+    targetType: "CONVERSATION",
+    targetId: null,
+  } as unknown as Turn["notice"];
   assert.deepEqual(
     continuedIds([
       turn(1, "USER", "쿠팡 주문 목록 정리해 줘"),
@@ -74,7 +83,9 @@ test("이어 간 답을 다시 이어 가면 사슬마다 이어짐으로 놓인
     continuedIds([
       turn(1, "USER", "쿠팡과 네이버 주문 모아 줘"),
       turn(2, "ASSISTANT", "쿠팡 로그인이 필요해요"),
-      turn(3, "ASSISTANT", "네이버 로그인도 필요해요", { continuesMessageId: 2 }),
+      turn(3, "ASSISTANT", "네이버 로그인도 필요해요", {
+        continuesMessageId: 2,
+      }),
       turn(4, "ASSISTANT", "두 곳 주문을 모았어요", { continuesMessageId: 3 }),
     ]),
     [3, 4],
@@ -86,7 +97,11 @@ test("흐르는 답도 이어 간 답 번호가 있으면 처음부터 앞 답�
     continuedIds([
       turn(1, "USER", "쿠팡 주문 목록 정리해 줘"),
       turn(2, "ASSISTANT", "쿠팡 로그인이 필요해요"),
-      { ...turn(3, "ASSISTANT", "최근 주문"), id: "assistant-auto-1", continuesMessageId: 2 },
+      {
+        ...turn(3, "ASSISTANT", "최근 주문"),
+        id: "assistant-auto-1",
+        continuesMessageId: 2,
+      },
     ]),
     ["assistant-auto-1"],
   );
@@ -101,7 +116,10 @@ test("답이 오기 전의 기다림 줄은 마지막 줄이 이어 간 앞 답�
     ],
     {},
   );
-  const activity = (continuesMessageId: number | null) => ({ ...emptyActivity(0), continuesMessageId });
+  const activity = (continuesMessageId: number | null) => ({
+    ...emptyActivity(0),
+    continuesMessageId,
+  });
   assert.equal(waitingContinues(visible, activity(2)), true);
   assert.equal(waitingContinues(visible, activity(1)), false);
   assert.equal(waitingContinues(visible, activity(null)), false);

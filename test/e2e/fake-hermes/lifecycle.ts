@@ -6,7 +6,11 @@ import { randomUUID } from "node:crypto";
 export function createLifecycle(state: FakeHermesState) {
   /** 실제 Hermes 가 모르는 run 에 주는 404 본문이다. 지운 run 과 한 번도 없던 run 이 같다. */
   const runNotFound = (runId: string) => ({
-    error: { message: `Run not found: ${runId}`, type: "invalid_request_error", code: "run_not_found" },
+    error: {
+      message: `Run not found: ${runId}`,
+      type: "invalid_request_error",
+      code: "run_not_found",
+    },
   });
   /** 보류 중인 묶음의 실행 하나를 끝낸다. 이미 중지된 실행의 상태는 덮어쓰지 않는다. */
   const finishBatchRun = (runId: string) => {
@@ -20,13 +24,17 @@ export function createLifecycle(state: FakeHermesState) {
     const run = runId === undefined ? undefined : state.runs.get(runId);
     if (run === undefined) return;
     run.status = "completed";
-    if (run.steerSlot !== undefined && run.steerSlot.length > 0) run.pending_steer = run.steerSlot.join("\n");
+    if (run.steerSlot !== undefined && run.steerSlot.length > 0)
+      run.pending_steer = run.steerSlot.join("\n");
     run.steerSlot = [];
   };
 
   const authorized = (request: IncomingMessage, profile: string): boolean => {
     const expected = state.keys[profile];
-    return expected !== undefined && request.headers.authorization === `Bearer ${expected}`;
+    return (
+      expected !== undefined &&
+      request.headers.authorization === `Bearer ${expected}`
+    );
   };
 
   /** 대시보드 경로는 profile 별 key 가 아니라 기계용 토큰 하나로 열린다. */
@@ -68,7 +76,17 @@ export function createLifecycle(state: FakeHermesState) {
     releaseHeldRun();
     state.batchRuns.clear();
   };
-  return { runNotFound, finishBatchRun, completeRun, authorized, dashboardAuthorized, releaseHeldSoul, releaseHeldRun, releaseLongActivity, restartHermes };
+  return {
+    runNotFound,
+    finishBatchRun,
+    completeRun,
+    authorized,
+    dashboardAuthorized,
+    releaseHeldSoul,
+    releaseHeldRun,
+    releaseLongActivity,
+    restartHermes,
+  };
 }
 
 export function wait(milliseconds: number): Promise<void> {
@@ -91,7 +109,11 @@ export async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString("utf-8");
 }
 
-export function send(response: ServerResponse, status: number, payload: unknown): void {
+export function send(
+  response: ServerResponse,
+  status: number,
+  payload: unknown,
+): void {
   const body = JSON.stringify(payload);
   response.writeHead(status, {
     "Content-Type": "application/json",
@@ -106,6 +128,15 @@ export function send(response: ServerResponse, status: number, payload: unknown)
  */
 export function toolStartedPreview(argsJson: string): string | null {
   const args = JSON.parse(argsJson) as Record<string, unknown>;
-  const key = ["query", "text", "command", "path", "name", "prompt", "code", "goal"].find((candidate) => candidate in args);
+  const key = [
+    "query",
+    "text",
+    "command",
+    "path",
+    "name",
+    "prompt",
+    "code",
+    "goal",
+  ].find((candidate) => candidate in args);
   return key === undefined ? null : String(args[key]);
 }

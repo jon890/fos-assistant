@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pendingAnswerLabel, type MentionDelegation } from "../../src/lib/mention.ts";
+import {
+  pendingAnswerLabel,
+  type MentionDelegation,
+} from "../../src/lib/mention.ts";
 
 /** 지난 `@` 맡김 질문이다. `@` 로 새로 맡기는 길은 없앴지만 그 전에 남은 줄은 그린다(스펙 assistant-hub REQ6) */
 const mention: MentionDelegation = {

@@ -37,19 +37,25 @@ const RankedCandidateShape = CandidateIdentity.extend({
   note: nonEmpty.optional(),
 }).strict();
 
-export const RankedCandidate = RankedCandidateShape.superRefine(refineCompanyTierProvenance);
+export const RankedCandidate = RankedCandidateShape.superRefine(
+  refineCompanyTierProvenance,
+);
 
 const RecommendationItemShape = RankedCandidateShape.extend({
   label: nonEmpty.optional(),
 }).strict();
 
-export const RecommendationItem = RecommendationItemShape.superRefine(refineCompanyTierProvenance);
+export const RecommendationItem = RecommendationItemShape.superRefine(
+  refineCompanyTierProvenance,
+);
 
 const PendingCandidateShape = CandidateIdentity.extend({
   analysisStatus: z.enum(["new", "changed", "stale"]),
 }).strict();
 
-export const PendingCandidate = PendingCandidateShape.superRefine(refineCompanyTierProvenance);
+export const PendingCandidate = PendingCandidateShape.superRefine(
+  refineCompanyTierProvenance,
+);
 
 export const WarningSource = z
   .object({
@@ -135,7 +141,9 @@ export const RecommendationRun = z
         message: "분석 집계가 순위 공고 수와 다릅니다.",
       });
     }
-    const recommendationIds = run.recommendations.map((item) => item.candidateId);
+    const recommendationIds = run.recommendations.map(
+      (item) => item.candidateId,
+    );
     if (new Set(recommendationIds).size !== recommendationIds.length) {
       context.addIssue({
         code: "custom",

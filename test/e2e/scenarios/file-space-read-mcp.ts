@@ -5,8 +5,22 @@
  * `file_space_read` 를 부른다. 읽기와 찾기는 요청자 혼자 쓰는 에이전트에서만 되므로 아빠가 주인인 비공개 에이전트로 등록한다. 모델이 실제로 이 차례를
  * 고르는지는 품질 묶음 `file-space-read` 가 본다.
  */
-import { call, expect, expectStatus, fail, seedConversation, step, type Context, type Scenario } from "../harness.ts";
-import { FILE_SPACE_FACT, FILE_SPACE_PUT_PROBE, FILE_SPACE_READ_PROBE, FILE_SPACE_TITLE } from "../fake-hermes.ts";
+import {
+  call,
+  expect,
+  expectStatus,
+  fail,
+  seedConversation,
+  step,
+  type Context,
+  type Scenario,
+} from "../harness.ts";
+import {
+  FILE_SPACE_FACT,
+  FILE_SPACE_PUT_PROBE,
+  FILE_SPACE_READ_PROBE,
+  FILE_SPACE_TITLE,
+} from "../fake-hermes.ts";
 
 export const FILE_SPACE_READ_PROFILE = "file-space-read-mcp";
 
@@ -14,13 +28,22 @@ const AGENT_CODE = "file-space-read-mcp";
 
 type Turn = { conversationId: string; assistantText: string };
 
-async function send(context: Context, text: string, conversationId?: string): Promise<Turn> {
+async function send(
+  context: Context,
+  text: string,
+  conversationId?: string,
+): Promise<Turn> {
   return expectStatus(
     await call(context, "/chat/messages", {
       method: "POST",
       token: context.tokens.dad,
       // 새 대화는 기본 비서로만 열리므로 이 에이전트와의 지난 대화를 만들어 보낸다(스펙 assistant-hub REQ4).
-      body: { conversationId: conversationId ?? (await seedConversation(context, context.tokens.dad, AGENT_CODE)), text },
+      body: {
+        conversationId:
+          conversationId ??
+          (await seedConversation(context, context.tokens.dad, AGENT_CODE)),
+        text,
+      },
     }),
     200,
     "내 파일 검사 대화",
@@ -60,24 +83,53 @@ export const fileSpaceReadMcpScenario: Scenario = {
         await call(context, "/admin/agent-tokens", {
           method: "POST",
           token: context.tokens.dad,
-          body: { profileName: FILE_SPACE_READ_PROFILE, label: "file-space-read-mcp-e2e" },
+          body: {
+            profileName: FILE_SPACE_READ_PROFILE,
+            label: "file-space-read-mcp-e2e",
+          },
         }),
         200,
         "내 파일 읽기 MCP 토큰 발급",
       ).json<{ id: number; token: string }>();
-      context.hermes.setMemoryReadMcp(context.api.replace(/\/api\/v1$/, "") + "/mcp", issued.token);
+      context.hermes.setMemoryReadMcp(
+        context.api.replace(/\/api\/v1$/, "") + "/mcp",
+        issued.token,
+      );
 
       step("첫 대화에서 가계부 HTML 을 만들어 내 파일에 넣는다");
       const put = await send(context, FILE_SPACE_PUT_PROBE);
-      expect(put.assistantText.includes("\"saved\":true"), `내 파일에 넣지 못했다: ${put.assistantText}`);
+      expect(
+        put.assistantText.includes('"saved":true'),
+        `내 파일에 넣지 못했다: ${put.assistantText}`,
+      );
 
-      step("새 대화에서 찾기로 받은 링크로 읽으면 답에 가계부의 보이는 글이 바깥 글로 감싸여 온다");
-      const read = await send(context, `${FILE_SPACE_READ_PROBE} ${FILE_SPACE_TITLE}`);
-      expect(read.conversationId !== put.conversationId, "읽기 검사가 넣은 대화와 같은 대화에서 돌았다");
-      expect(read.assistantText.includes(FILE_SPACE_FACT), `읽은 답에 가계부의 글이 없다: ${read.assistantText}`);
-      expect(read.assistantText.includes("<external-data>"), `읽은 글이 바깥 글로 감싸이지 않았다: ${read.assistantText}`);
-      expect(!read.assistantText.includes("<h1>"), `HTML 태그가 그대로 왔다: ${read.assistantText}`);
-      expect(read.assistantText.includes("\"format\":\"html\""), `읽은 결과의 형식이 html 이 아니다: ${read.assistantText}`);
+      step(
+        "새 대화에서 찾기로 받은 링크로 읽으면 답에 가계부의 보이는 글이 바깥 글로 감싸여 온다",
+      );
+      const read = await send(
+        context,
+        `${FILE_SPACE_READ_PROBE} ${FILE_SPACE_TITLE}`,
+      );
+      expect(
+        read.conversationId !== put.conversationId,
+        "읽기 검사가 넣은 대화와 같은 대화에서 돌았다",
+      );
+      expect(
+        read.assistantText.includes(FILE_SPACE_FACT),
+        `읽은 답에 가계부의 글이 없다: ${read.assistantText}`,
+      );
+      expect(
+        read.assistantText.includes("<external-data>"),
+        `읽은 글이 바깥 글로 감싸이지 않았다: ${read.assistantText}`,
+      );
+      expect(
+        !read.assistantText.includes("<h1>"),
+        `HTML 태그가 그대로 왔다: ${read.assistantText}`,
+      );
+      expect(
+        read.assistantText.includes('"format":"html"'),
+        `읽은 결과의 형식이 html 이 아니다: ${read.assistantText}`,
+      );
     } catch (error) {
       failed = true;
       throw error;
@@ -92,24 +144,37 @@ export const fileSpaceReadMcpScenario: Scenario = {
       };
       const tokenId = issued?.id;
       if (tokenId !== undefined) {
-        await cleanup(async () => expectStatus(
-          await call(context, `/admin/agent-tokens/${tokenId}`, { method: "DELETE", token: context.tokens.dad }),
-          200,
-          "내 파일 읽기 MCP 토큰 폐기",
-        ));
+        await cleanup(async () =>
+          expectStatus(
+            await call(context, `/admin/agent-tokens/${tokenId}`, {
+              method: "DELETE",
+              token: context.tokens.dad,
+            }),
+            200,
+            "내 파일 읽기 MCP 토큰 폐기",
+          ),
+        );
       }
-      await cleanup(async () => expectStatus(
-        await call(context, `/admin/agents/${AGENT_CODE}`, {
-          method: "PATCH",
-          token: context.tokens.dad,
-          body: { enabled: false, visibility: "GROUP", ownerEmail: null },
-        }),
-        200,
-        "내 파일 읽기 에이전트 끄기",
-      ));
+      await cleanup(async () =>
+        expectStatus(
+          await call(context, `/admin/agents/${AGENT_CODE}`, {
+            method: "PATCH",
+            token: context.tokens.dad,
+            body: { enabled: false, visibility: "GROUP", ownerEmail: null },
+          }),
+          200,
+          "내 파일 읽기 에이전트 끄기",
+        ),
+      );
       // finally 에서 던지면 원래 실패가 사라지므로, 원래 실패가 없을 때만 정리 실패를 알린다.
       if (!failed && cleanupErrors.length > 0) {
-        fail(cleanupErrors.map((error) => (error instanceof Error ? error.message : String(error))).join("; "));
+        fail(
+          cleanupErrors
+            .map((error) =>
+              error instanceof Error ? error.message : String(error),
+            )
+            .join("; "),
+        );
       }
     }
   },

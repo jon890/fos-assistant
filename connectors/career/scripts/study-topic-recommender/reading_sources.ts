@@ -14,18 +14,23 @@ export {
 } from "./reading_contracts.js";
 
 export function normalizeReadingSources(
-  sources: readonly ReadingSource[]
+  sources: readonly ReadingSource[],
 ): NormalizedReadingSources {
-  const active = sources.filter((source) => source.enabled !== false).map((source) => {
-    if (source.adapter !== "feed") return source;
-    const move = feedUrlMoves.find(({ sourceKey, oldUrl }) => sourceKey === source.key && oldUrl === source.feedUrl);
-    return move ? { ...source, feedUrl: move.newUrl } : source;
-  });
+  const active = sources
+    .filter((source) => source.enabled !== false)
+    .map((source) => {
+      if (source.adapter !== "feed") return source;
+      const move = feedUrlMoves.find(
+        ({ sourceKey, oldUrl }) =>
+          sourceKey === source.key && oldUrl === source.feedUrl,
+      );
+      return move ? { ...source, feedUrl: move.newUrl } : source;
+    });
   const itemsByCategory = Object.fromEntries(
     READING_CATEGORIES.map((category) => [
       category,
       active.filter((source) => source.category === category),
-    ])
+    ]),
   ) as Record<ReadingCategory, ReadingSource[]>;
 
   return {

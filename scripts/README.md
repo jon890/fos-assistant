@@ -13,5 +13,5 @@
 
 `checks/check-hermes-contract.ts` 는 CI 와 사람이 직접 부르며 로컬 검사에는 들어 있지 않다.
 `checks/migration-test-prune.ts` 도 CI 와 사람이 직접 부르며, 후보를 경고로만 알린다.
-`checks/format-connectors.mjs` 와 `checks/quality-report.mjs` 는 `checks/quality.ts` 가 부른다.
+`checks/quality.ts` 는 저장소 전체 포맷 검사와 `checks/quality-report.mjs` 를 부른다.
 `ci/check-connector-package.ts` 는 패키지 검사 중 `checks/check-connectors.ts` 를 부른다.

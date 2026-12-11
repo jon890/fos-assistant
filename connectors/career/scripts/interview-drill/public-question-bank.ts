@@ -18,4 +18,5 @@ export const publicTechQuestions = [
   ...systemDesign,
   ...aiPlatform,
 ] as unknown as SelectableQuestion[];
-export const publicBehavioralQuestions = behavioral as unknown as SelectableQuestion[];
+export const publicBehavioralQuestions =
+  behavioral as unknown as SelectableQuestion[];
