@@ -179,7 +179,7 @@ public class ProactiveCheckGuard {
             return task;
         }
         try {
-            return task + BriefingUserGuides.delegated(delegateGuides.getObject().of(check.get().userId(), target.id()));
+            return task + ProactiveCheckInstructions.delegatedGuides(delegateGuides.getObject().of(check.get().userId(), target.id()));
         } catch (RuntimeException ex) {
             log.warn("아침 브리핑의 서비스 지침을 맡기는 글에 붙이지 못했다 userId={} agentId={}", check.get().userId(), target.id(), ex);
             return task;

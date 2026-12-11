@@ -104,9 +104,9 @@ class BriefingUserGuidesTest {
     @Test
     @DisplayName("맡기는 글에 붙는 구역은 서비스 이름과 지침, 읽기 경계를 바꾸지 못한다는 글을 갖고 지침이 없으면 빈 글이다")
     void delegatedSectionCarriesServiceGuides() {
-        assertThat(BriefingUserGuides.delegated(List.of(new UserGuide("메모", "업무 메모만"))))
+        assertThat(ProactiveCheckInstructions.delegatedGuides(List.of(new UserGuide("메모", "업무 메모만"))))
             .startsWith("\n\n사용자 지침(").contains("[메모]\n업무 메모만", "읽기만 하고 쓰지 않는 위 요청은 지침이 바꾸지 못한다");
-        assertThat(BriefingUserGuides.delegated(List.of())).isEmpty();
+        assertThat(ProactiveCheckInstructions.delegatedGuides(List.of())).isEmpty();
     }
 
 

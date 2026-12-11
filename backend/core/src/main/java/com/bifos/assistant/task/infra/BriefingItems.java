@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.application;
+package com.bifos.assistant.task.infra;
 
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
@@ -6,7 +6,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
-import com.bifos.assistant.task.infra.TaskRepository;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
