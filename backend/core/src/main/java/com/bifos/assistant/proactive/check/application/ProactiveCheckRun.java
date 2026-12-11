@@ -2,7 +2,6 @@ package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
-import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
@@ -107,8 +106,6 @@ public class ProactiveCheckRun implements CheckTurn {
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
     private volatile boolean stopped;
-    /** 아침 브리핑의 답 끝에서 뗀 알림용 요약 한 줄이다. 다른 계기이거나 모델이 쓰지 않았으면 null 이다. */
-    private volatile String noticeSummary;
 
 
     /**
@@ -348,10 +345,7 @@ public class ProactiveCheckRun implements CheckTurn {
     public CheckAnswer answer(Long executionId, String output) {
         // 브리핑은 기본 대화에서 돌아 옮긴 줄을 남기지 않는다
         if (briefing()) {
-            // 답 끝의 알림용 요약 줄은 대화에 남기지 않고 브리핑 푸시 본문으로만 쓴다(알림 스펙 DECISION25)
-            NoticeSummary notice = NoticeSummary.split(output);
-            noticeSummary = notice.summary();
-            return results.briefingAnswer(notice.text(), briefingContext);
+            return results.briefingAnswer(output, briefingContext);
         }
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
             // 비서 제안은 답 대신 그 살펴보기 줄의 봉인 칸에 카드를 남긴다(task-catalog 설계 「제안 결과 받기(PR3)」)
@@ -436,7 +430,7 @@ public class ProactiveCheckRun implements CheckTurn {
 
     /** 아침 브리핑의 답 끝에서 뗀 알림용 요약 한 줄이다. 없으면 null 이다. */
     String noticeSummary() {
-        return noticeSummary;
+        return results.noticeSummary();
     }
 
 

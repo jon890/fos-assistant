@@ -1,7 +1,6 @@
 package com.bifos.assistant.proactive;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.proactive.check.application.port.CheckReportApprovalSource;
 import com.bifos.assistant.proactive.check.application.CheckReportFactory;

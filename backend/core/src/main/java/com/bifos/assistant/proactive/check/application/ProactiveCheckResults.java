@@ -4,6 +4,7 @@ import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.
 import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.INVALID_RESULT_NOTICE;
 import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.NOTHING_NEW_NOTICE;
 
+import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.proactive.check.application.dto.AnnouncedKey;
@@ -58,6 +59,8 @@ class ProactiveCheckResults {
     private volatile int notifyCount;
     /** 결과 메시지의 재료다. 블록을 읽었으면 무소식이어도 든다. 블록을 읽지 못했거나 처음 채우기, 브리핑이면 null 이다. */
     private volatile CheckResultMaterial material;
+    /** 아침 브리핑의 답 끝에서 뗀 알림용 요약 한 줄이다. 다른 계기이거나 모델이 쓰지 않았으면 null 이다. */
+    private volatile String noticeSummary;
 
 
     /** @param event 사건 실행이 살펴본 새 항목. 다른 계기는 null */
@@ -179,7 +182,11 @@ class ProactiveCheckResults {
      * 대화와 알림을 남기지 않는다(spec DECISION42). 멈춘 일이 있으면 그 줄을 첫 줄 목록 결과 블록 맨 앞에 두고 늘 남긴다. 모델이 모든 멈춘
      * 일을 끝났다고 표시했으면 멈춘 일이 없는 브리핑과 같게 정한다.
      */
-    CheckAnswer briefingAnswer(String output, BriefingContext context) {
+    CheckAnswer briefingAnswer(String modelAnswer, BriefingContext context) {
+        // 답 끝의 알림용 요약 줄은 대화에 남기지 않고 브리핑 푸시 본문으로만 쓴다(알림 스펙 DECISION25)
+        NoticeSummary notice = NoticeSummary.split(modelAnswer);
+        noticeSummary = notice.summary();
+        String output = notice.text();
         String fallback = context.lines().stream()
             .flatMap(plugin -> plugin.lines().stream().filter(line -> !line.reference())
                 .map(line -> plugin.title() + ": " + line.text()))
@@ -280,6 +287,11 @@ class ProactiveCheckResults {
 
     CheckInvalidReason invalidReason() {
         return invalidReason;
+    }
+
+
+    String noticeSummary() {
+        return noticeSummary;
     }
 
 

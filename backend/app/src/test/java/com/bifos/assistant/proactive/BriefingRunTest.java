@@ -59,6 +59,7 @@ import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -200,7 +201,7 @@ class BriefingRunTest extends EventWatchTestSupport {
             .satisfies(notification -> {
                 assertThat(notification.kind()).isEqualTo(NotificationKind.MORNING_BRIEFING);
                 assertThat(notification.deferred()).as("07시까지 목록과 푸시에 나오지 않는다").isTrue();
-                assertThat(jdbc.queryForObject("SELECT deliver_after FROM notification WHERE id = ?", java.sql.Timestamp.class,
+                assertThat(jdbc.queryForObject("SELECT deliver_after FROM notification WHERE id = ?", Timestamp.class,
                     notification.id()).toInstant()).as("보낼 시각").isEqualTo(SEVEN);
             });
     }
