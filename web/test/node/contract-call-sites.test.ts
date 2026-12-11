@@ -9,7 +9,9 @@ const ALLOWED = join("src", "lib", "control-plane.ts");
 
 /** 주석 속 이름은 호출이 아니다. */
 function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
 /** 생성물과 의존성 폴더는 계약 호출이 아니다. */
@@ -24,7 +26,8 @@ async function typescriptFiles(dir: string): Promise<string[]> {
     if (skipDirectory(entry.name)) continue;
     const entryPath = join(dir, entry.name);
     if (entry.isDirectory()) found.push(...(await typescriptFiles(entryPath)));
-    else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) found.push(entryPath);
+    else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx"))
+      found.push(entryPath);
   }
   return found;
 }
@@ -37,7 +40,8 @@ test("웹의 Control Plane JSON 호출은 callContract 만 쓰고 callControlPla
       if (relative === ALLOWED) continue;
       const source = await readFile(file, "utf8");
       // 직접 호출뿐 아니라 import 해 별칭으로 부르거나 함수 값으로 넘기는 것도 막는다.
-      if (/\bcallControlPlane\b/.test(stripComments(source))) hits.push(relative);
+      if (/\bcallControlPlane\b/.test(stripComments(source)))
+        hits.push(relative);
     }
   }
   assert.deepEqual(hits, []);
