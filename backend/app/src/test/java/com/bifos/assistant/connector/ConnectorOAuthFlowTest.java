@@ -410,6 +410,27 @@ class ConnectorOAuthFlowTest {
 
 
     @Test
+    @DisplayName("설치 화면과 허락 화면을 오가며 상태 값을 새로 받아도 시작에서 10분이 지나면 만료로 끝난다")
+    void reauthorizeDoesNotExtendTheFlowExpiry() throws Exception {
+        String state = started("{\"repo\":\"me/notes\"}");
+        when(oauth.exchangeStateless(any())).thenReturn(granted(false));
+        mvc.perform(complete(state, CODE, null, null)).andExpect(jsonPath("$.outcome").value("REAUTHORIZE"));
+
+        clock.set(clock.instant().plus(ConnectorOAuthSigner.STATE_TTL.dividedBy(2)));
+        mvc.perform(complete(authorization().state(), null, null, "update")).andExpect(jsonPath("$.outcome").value("REAUTHORIZE"));
+        String renewed = authorization().state();
+        clock.set(clock.instant().plus(ConnectorOAuthSigner.STATE_TTL.dividedBy(2)).plusSeconds(1));
+
+        mvc.perform(complete(renewed, CODE, null, null))
+            .andExpect(jsonPath("$.outcome").value("INVALID_STATE"))
+            .andExpect(jsonPath("$.connectorId").isEmpty());
+        verify(oauth, times(1)).exchangeStateless(any());
+        assertThat(connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow().status())
+            .isEqualTo(ConnectionStatus.DISCONNECTED);
+    }
+
+
+    @Test
     @DisplayName("설치 여부를 주지 않는 옛 Hermes 의 교환 답은 설치된 것으로 보고 지금처럼 연결한다")
     void unknownInstallationConnectsAsBefore() throws Exception {
         when(oauth.exchangeStateless(any())).thenReturn(new Grant(

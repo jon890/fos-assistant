@@ -159,6 +159,11 @@ public class ConnectorOAuthFlows {
             || !flows.remove(claim.random(), flow)) {
             return ConnectorOAuthCompletion.of(Outcome.INVALID_STATE, null);
         }
+        // 다시 보낼 때마다 상태 값은 새로 만들지만 흐름의 만료는 시작 때 정한 값을 이어 쓴다. 설치 화면과 허락 화면을 오가도 시작에서 10분이 넘으면 끝낸다.
+        if (!flow.expiresAt().isAfter(clock.instant())) {
+            latest.remove(flow.connectionId(), flow.nonce());
+            return ConnectorOAuthCompletion.of(Outcome.INVALID_STATE, null);
+        }
         String connectorId = claim.connectorId();
         final ConnectorManifest manifest;
         final ConnectorOAuthApp app;
