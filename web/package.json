@@ -18,7 +18,7 @@
     "test:browser": "playwright test --config test/browser/playwright.config.ts",
     "test:browser:pure": "playwright test --config test/browser/playwright.pure.config.ts",
     "pretest:node": "pnpm contracts",
-    "test:node": "node --test 'test/node/**/*.test.ts' 'test/unit/**/*.test.ts'",
+    "test:node": "node --test ${NODE_TEST_REPORTER_ARGS:-} 'test/node/**/*.test.ts' 'test/unit/**/*.test.ts'",
     "screenshots": "playwright test --config test/screenshots/playwright.config.ts",
     "pretypecheck": "pnpm contracts",
     "typecheck": "tsc --noEmit",
