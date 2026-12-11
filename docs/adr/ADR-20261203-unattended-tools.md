@@ -5,6 +5,7 @@
 - **decision-type**: `domain-policy`
 - **areas**: `security`
 - **현재 규칙의 원본**: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md) 의 REQ6, REQ7, REQ11 과 DECISION9, DECISION16, DECISION20, DECISION23, DECISION24, [설계](../features/agent/open-agent-tools/design.md) 의 "PR3 사람이 없는 실행". 현재 동작은 [먼저 살펴보기](../features/proactive/proactive/README.md) 에 있다.
+- **아침 브리핑의 웹 서비스 개정(2026-12-11, 사용자 결정)**: 아래 "아침 브리핑은 제안만 하므로 셸과 화면 조작을 받지 않는다" 에 예외를 둔다. 사용자가 아침 브리핑에 등록한 웹 서비스가 있으면 기본 비서가 그 사이트와 그 로그인 화면에 한해 내 브라우저를 열어 읽는다. 읽으려고 단추와 탭은 누르되 글을 넣거나 제출하지 않고, 맡긴 에이전트의 브라우저 도구는 막는다. 꺼진 브라우저를 켜고, 브리핑 트리에 작업 지식 쓰기 하나를 연다. 플러그인 쓰기를 제안만 하는 것은 그대로다. 결정은 [아침 브리핑 맞춤 지침 스펙](../features/proactive/briefing-personalization/spec.md) DECISION4, DECISION28, DECISION31 부터 DECISION35 가, 경계를 Control Plane MCP 의 브라우저 도구 입구에서 지키는 구조는 [설계](../features/proactive/briefing-personalization/design.md) 의 "브리핑 트리의 브라우저 경계" 가 갖는다(아직 구현하지 않았다)
 - **셸 사용 알림 개정**: 조용한 시간의 발송과 실행 기록 링크는 [ADR-20261206 / proactive-shell-notice](../../backend/docs/adr/ADR-20261206-proactive-shell-notice.md)가 정한다.
 - [ADR-080](ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 맡기기 거절과 시작 막기 목록, [ADR-082](ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 관리자 설정, [ADR-085](ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 와 [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 의 셸 계열 차단, [ADR-20261130 / morning-briefing](ADR-20261130-morning-briefing.md) 의 플러그인 쓰기 승인 카드를 대체했다.
 
