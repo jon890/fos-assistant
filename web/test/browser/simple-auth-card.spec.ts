@@ -123,6 +123,25 @@ test("저장한 본인 정보가 있으면 빠진 칸만 묻고 그 칸만 보�
   expect(posts).toEqual([{ phone: "01012345678" }]);
 });
 
+test("보낸 뒤 화면이 다시 칸과 앱을 물으면 까닭을 알리고 가린 칸만 비운 채 다시 묻는다", async ({ page }) => {
+  /** 다시 묻는 카드에 주민등록번호 뒷자리가 남아 있거나, 까닭 없이 같은 칸이 다시 보이면 깨진다(설계 「PR8 간편인증 카드」). */
+  const { card, posts } = await cardWith(page, FORM, FORM);
+  await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
+  await card.locator("label").filter({ hasText: "네이버" }).click();
+  await card.getByLabel("이름").fill("김합성");
+  await card.getByLabel("생년월일").fill("900101");
+  await card.getByLabel("주민등록번호 뒷자리").fill("1234567");
+  await card.getByLabel("통신사").selectOption("KT");
+  await card.getByRole("button", { name: "인증 요청" }).click();
+
+  await expect(card.getByTestId("simple-auth-again")).toContainText("화면이 정보를 다시 물어요");
+  expect(posts).toHaveLength(1);
+  await expect(card.getByLabel("주민등록번호 뒷자리")).toHaveValue("");
+  await expect(card.getByLabel("이름")).toHaveValue("김합성");
+  await expect(card.getByRole("radio")).toHaveCount(2);
+  await expect(card.getByRole("button", { name: "인증 요청" })).toBeDisabled();
+});
+
 test("저장한 본인 정보로 이미 요청했으면 접지 않고 승인 기다림을 보이며 「그만할래요」 로 그만둔다", async ({ page }) => {
   /** 저장값으로 요청한 카드가 접힌 채 있거나 칸을 다시 묻거나 그만두기가 닫기를 보내지 않으면 깨진다(스펙 DECISION89). */
   const { card, closes } = await cardWith(page, { ...APPROVAL, saved: true });

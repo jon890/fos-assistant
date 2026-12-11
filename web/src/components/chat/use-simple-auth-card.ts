@@ -76,6 +76,8 @@ export function useSimpleAuthCard(
   const { state, sending } = useEntry(handoffId);
   const [values, setValues] = useState<SimpleAuthValues>({});
   const [failure, setFailure] = useState<string | null>(null);
+  // 보낸 뒤 서버가 다시 칸을 물었다. 일부 칸만 보냈거나 저장한 정보로 채우지 못한 경우다
+  const [asked, setAsked] = useState(false);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
   const finished = useRef(false);
@@ -168,17 +170,22 @@ export function useSimpleAuthCard(
     bump();
     const result = await callSimpleAuthCard(conversationId, handoffId, body);
     bump();
-    // 가린 칸은 응답을 받으면 비운다. 나머지는 다시 물을 때 고쳐 쓰도록 남긴다(설계 「PR8 간편인증 카드」)
-    const secrets = new Set(
+    // 가린 칸은 응답을 받으면 비운다. 다시 묻는 단계(FORM)면 나머지는 고쳐 쓰도록 남기고, 다른 단계로 넘어가면 모두 비운다
+    // (설계 「PR8 간편인증 카드」)
+    const secrets = new Set<string>(
       fields.filter((field) => field.secret).map((field) => field.kind),
     );
+    const again = result.ok && result.state.step === "FORM";
     setValues((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(
-          ([key]) => !secrets.has(key as never) && key !== "rrn_back",
-        ),
-      ),
+      again
+        ? Object.fromEntries(
+            Object.entries(current).filter(
+              ([key]) => !secrets.has(key) && key !== "rrn_back",
+            ),
+          )
+        : {},
     );
+    setAsked(again);
     patchEntry(handoffId, { sending: false });
     if (result.ok) accept(result.state);
     else setFailure(result.message);
@@ -190,6 +197,7 @@ export function useSimpleAuthCard(
     setValues,
     sending,
     failure,
+    asked,
     loadFailure: state === null ? loadFailure : null,
     reload: () => {
       setLoadFailure(null);

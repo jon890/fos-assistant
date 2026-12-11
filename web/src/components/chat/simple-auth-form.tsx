@@ -31,6 +31,14 @@ export function SimpleAuthForm({
         void auth.submit();
       }}
     >
+      {auth.asked ? (
+        <p
+          data-testid="simple-auth-again"
+          className="rounded-xl bg-muted px-3 py-2.5 text-sm text-foreground-soft"
+        >
+          화면이 정보를 다시 물어요. 칸을 확인하고 다시 요청해 주세요.
+        </p>
+      ) : null}
       {state.saved ? (
         <p
           data-testid="simple-auth-saved"
@@ -124,7 +132,8 @@ const FIELD_INPUT: Record<
   name: { autoComplete: "name" },
   birth: { autoComplete: "bday", inputMode: "numeric" },
   gender_digit: { autoComplete: "off", inputMode: "numeric" },
-  rrn_back: { autoComplete: "off", inputMode: "numeric" },
+  // 브라우저가 비밀번호로 저장하자고 제안하지 않게 한다
+  rrn_back: { autoComplete: "new-password", inputMode: "numeric" },
   phone: { autoComplete: "tel", inputMode: "tel" },
   carrier: { autoComplete: "off" },
 };
@@ -167,7 +176,7 @@ function FieldInput({
       type={field.secret ? "password" : "text"}
       value={value}
       disabled={disabled}
-      autoComplete={field.secret ? "off" : input.autoComplete}
+      autoComplete={field.secret ? "new-password" : input.autoComplete}
       inputMode={input.inputMode}
       spellCheck={false}
       onChange={(event) => onChange(event.target.value)}

@@ -160,7 +160,7 @@ export function simpleAuthAppName(app: string | null): string {
   return /앱$/.test(name) ? name.replace(/\s*앱$/, "") : name;
 }
 
-/** 승인 기다림의 안내다. 예: 「휴대폰의 네이버 앱에서 승인해 주세요」. */
+/** 승인 기다림의 안내다. 예: 「휴대폰의 ○○ 앱에서 승인해 주세요」. */
 export function simpleAuthApprovalText(app: string | null): string {
   return `휴대폰의 ${simpleAuthAppName(app)} 앱에서 승인해 주세요`;
 }
