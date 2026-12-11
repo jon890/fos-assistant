@@ -58,6 +58,25 @@ export async function fixBrowserTime(page: Page, at = FIXED_BROWSER_NOW) {
   await page.clock.setFixedTime(at);
 }
 
+/** 실제 응답과 화면 반영을 확인하면서 브라우저 타이머만 한 주기씩 진행한다. */
+export async function advanceClockUntil(
+  page: Page,
+  intervalMs: number,
+  ready: () => boolean | Promise<boolean>,
+  message: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        if (await ready()) return true;
+        await page.clock.fastForward(intervalMs);
+        return ready();
+      },
+      { message, timeout: 10_000 },
+    )
+    .toBe(true);
+}
+
 /** 주소 변경과 조작할 단추의 준비를 확인한 뒤, 진행 중인 화면 전환의 스냅샷이 사라질 때까지 기다린다. */
 export async function waitForViewTransition(page: Page) {
   await page.waitForFunction(() =>
