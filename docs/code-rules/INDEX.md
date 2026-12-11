@@ -113,12 +113,12 @@
 | [rule-10](rule-10.md) | 폐지했다. rule-3 의 순서표에서 mcp 가 orchestration 위에 있다. |
 | [rule-13](rule-13.md) | 폐지했다. rule-3 의 순서표에서 people 이 hermes 위에 있다. |
 | [rule-27](rule-27.md) | 폐지했다. rule-5 의 층 방향이 domain 에서 위 층으로 가는 의존을 막는다. |
-| [rule-44](rule-44.md) | 폐지했다. 상한 바로 아래로 맞추려고 파일을 떼면 같은 가변 상태를 나눠 쓰는 얕은 모듈이 생겨, 파일 크기는 모듈 구조로 다루고 함수 길이만 rule-42 가 본다. |
 | [rule-37](rule-37.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-38](rule-38.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-39](rule-39.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-40](rule-40.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-41](rule-41.md) | [rule-35](rule-35.md)로 합쳤다. |
+| [rule-44](rule-44.md) | 폐지했다. 상한 바로 아래로 맞추려고 파일을 떼면 같은 가변 상태를 나눠 쓰는 얕은 모듈이 생겨, 파일 크기는 모듈 구조로 다루고 함수 길이만 rule-42 가 본다. |
 | [rule-80](rule-80.md) | 폐지했다. rule-3 의 순서표에서 admin 이 맨 위다. |
 | [rule-88](rule-88.md) | 폐지했다. rule-3 의 순서표에서 runtime 이 hermes 아래에 있다. |
 
