@@ -6,7 +6,18 @@
 // 폴더가 링크이면 쓰지 않는다. 쓰기에 실패해도 동작은 그대로 답하고 실패의 종류만 오류 출력에 남긴다.
 // 결정과 근거는 docs/features/browser/browser-service/design.md 의 "동작 기록" 이 갖는다.
 
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, statSync, unlinkSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  statSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 
 export const LOG_DIR = [".fos-service", "log"];
@@ -29,7 +40,17 @@ export interface ActionEntry {
 }
 
 /** 칸의 순서다. 없는 칸은 뺀다. */
-export const FIELDS = ["at", "op", "caller", "site", "ms", "result", "code", "steps", "kind"] as const;
+export const FIELDS = [
+  "at",
+  "op",
+  "caller",
+  "site",
+  "ms",
+  "result",
+  "code",
+  "steps",
+  "kind",
+] as const;
 
 export interface ActionLogOptions {
   clock?: () => number;
@@ -45,24 +66,40 @@ export function utcDate(ms: number): string {
 
 /** 이름이 기록 파일인 것만 날짜, 순번 순서로 돌려준다. */
 export function logFiles(names: string[]): string[] {
-  return names.filter(name => FILE_NAME.test(name)).sort((a, b) => {
-    const [, dateA, seqA] = FILE_NAME.exec(a)!;
-    const [, dateB, seqB] = FILE_NAME.exec(b)!;
-    return dateA === dateB ? Number(seqA) - Number(seqB) : dateA < dateB ? -1 : 1;
-  });
+  return names
+    .filter((name) => FILE_NAME.test(name))
+    .sort((a, b) => {
+      const [, dateA, seqA] = FILE_NAME.exec(a)!;
+      const [, dateB, seqB] = FILE_NAME.exec(b)!;
+      return dateA === dateB
+        ? Number(seqA) - Number(seqB)
+        : dateA < dateB
+          ? -1
+          : 1;
+    });
 }
 
 /** 지금 시각에서 보아 이름의 날짜가 보관 기간을 지난 파일이다. */
-export function expired(name: string, now: number, keepDays = KEEP_DAYS): boolean {
+export function expired(
+  name: string,
+  now: number,
+  keepDays = KEEP_DAYS,
+): boolean {
   const match = FILE_NAME.exec(name);
   if (!match) return false;
   const day = Date.parse(`${match[1]}T00:00:00Z`);
-  return Number.isFinite(day) && day < Date.parse(`${utcDate(now)}T00:00:00Z`) - keepDays * DAY_MS;
+  return (
+    Number.isFinite(day) &&
+    day < Date.parse(`${utcDate(now)}T00:00:00Z`) - keepDays * DAY_MS
+  );
 }
 
 /** 정한 칸만 골라 한 줄로 만든다. */
 export function formatEntry(at: number, entry: ActionEntry): string {
-  const source: Record<string, unknown> = { ...entry, at: new Date(at).toISOString() };
+  const source: Record<string, unknown> = {
+    ...entry,
+    at: new Date(at).toISOString(),
+  };
   const line: Record<string, unknown> = {};
   for (const field of FIELDS) {
     if (source[field] !== undefined) line[field] = source[field];
@@ -94,7 +131,7 @@ export class ActionLog {
     this.parent = join(profile, LOG_DIR[0]);
     this.directory = join(this.parent, LOG_DIR[1]);
     this.clock = options.clock ?? Date.now;
-    this.out = options.out ?? (line => console.error(line));
+    this.out = options.out ?? ((line) => console.error(line));
     this.fileLimit = options.fileLimit ?? FILE_LIMIT;
     this.totalLimit = options.totalLimit ?? TOTAL_LIMIT;
   }
@@ -111,11 +148,22 @@ export class ActionLog {
         this.prune();
       }
       const line = Buffer.from(formatEntry(now, entry));
-      if (this.current === null || this.currentSize + line.length > this.fileLimit) this.current = this.nextFile(today, line.length);
-      const fd = openSync(join(this.directory, this.current),
-        constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+      if (
+        this.current === null ||
+        this.currentSize + line.length > this.fileLimit
+      )
+        this.current = this.nextFile(today, line.length);
+      const fd = openSync(
+        join(this.directory, this.current),
+        constants.O_WRONLY |
+          constants.O_APPEND |
+          constants.O_CREAT |
+          constants.O_NOFOLLOW,
+        0o600,
+      );
       try {
-        if (!fstatSync(fd).isFile()) throw Object.assign(new Error("not a file"), { code: "ENOTFILE" });
+        if (!fstatSync(fd).isFile())
+          throw Object.assign(new Error("not a file"), { code: "ENOTFILE" });
         writeSync(fd, line);
       } finally {
         closeSync(fd);
@@ -124,7 +172,9 @@ export class ActionLog {
       this.total += line.length;
       if (this.total > this.totalLimit) this.prune();
     } catch (error) {
-      this.out(`browser service action log failed kind=${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+      this.out(
+        `browser service action log failed kind=${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`,
+      );
     }
   }
 
@@ -134,9 +184,10 @@ export class ActionLog {
       if (!this.ready()) return;
       const now = this.clock();
       let names = logFiles(readdirSync(this.directory));
-      for (const name of names.filter(item => expired(item, now))) this.remove(name);
-      names = names.filter(item => !expired(item, now));
-      const sizes = new Map(names.map(name => [name, this.size(name)]));
+      for (const name of names.filter((item) => expired(item, now)))
+        this.remove(name);
+      names = names.filter((item) => !expired(item, now));
+      const sizes = new Map(names.map((name) => [name, this.size(name)]));
       let total = [...sizes.values()].reduce((sum, value) => sum + value, 0);
       for (const name of names) {
         if (total <= this.totalLimit || name === this.current) break;
@@ -145,7 +196,9 @@ export class ActionLog {
       }
       this.total = total;
     } catch (error) {
-      this.out(`browser service action log prune failed kind=${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+      this.out(
+        `browser service action log prune failed kind=${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`,
+      );
     }
   }
 
@@ -168,11 +221,17 @@ export class ActionLog {
 
   /** 오늘의 마지막 순번 파일에 이 줄이 상한 안으로 들어가면 그 파일을, 아니면 다음 순번을 고른다. */
   private nextFile(today: string, lineLength: number): string {
-    const todays = logFiles(readdirSync(this.directory)).filter(name => name.startsWith(`actions-${today}-`));
+    const todays = logFiles(readdirSync(this.directory)).filter((name) =>
+      name.startsWith(`actions-${today}-`),
+    );
     const last = todays.at(-1);
     let sequence = last === undefined ? 1 : Number(FILE_NAME.exec(last)![2]);
     if (this.current === last && last !== undefined) sequence += 1;
-    else if (last !== undefined && this.size(last) + lineLength > this.fileLimit) sequence += 1;
+    else if (
+      last !== undefined &&
+      this.size(last) + lineLength > this.fileLimit
+    )
+      sequence += 1;
     const name = `actions-${today}-${String(sequence).padStart(3, "0")}.jsonl`;
     this.currentSize = this.size(name);
     return name;

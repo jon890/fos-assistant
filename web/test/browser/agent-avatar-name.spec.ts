@@ -1,6 +1,11 @@
 import { CONVERSATION_URL, expect, hermesBaseUrl, test } from "./fixtures.ts";
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
-import { exchange, nameField, saveName, signInAsNewPerson } from "./new-person.ts";
+import {
+  exchange,
+  nameField,
+  saveName,
+  signInAsNewPerson,
+} from "./new-person.ts";
 
 /**
  * 사용자가 기본 비서에게 이름을 짓는 것을 본다(docs/features/chat/agent-avatar/spec.md 의 REQ1, REQ2).
@@ -8,7 +13,9 @@ import { exchange, nameField, saveName, signInAsNewPerson } from "./new-person.t
  * <p>새 사용자로 들어온다(`new-person.ts`). 다른 검사가 쓰는 검사 사용자의 기본 비서 이름은 건드리지 않는다.
  */
 
-test("설정의 비서 이름 칸에 지은 이름은 다시 열어도 남고, 비워 저장하면 「비서」 로 돌아간다", async ({ page }, testInfo) => {
+test("설정의 비서 이름 칸에 지은 이름은 다시 열어도 남고, 비워 저장하면 「비서」 로 돌아간다", async ({
+  page,
+}, testInfo) => {
   const code = await signInAsNewPerson(page, testInfo);
   await page.goto(`/agents/${code}`);
 
@@ -16,7 +23,9 @@ test("설정의 비서 이름 칸에 지은 이름은 다시 열어도 남고, �
   await page.reload();
   await expect(nameField(page)).toHaveValue("토리");
   await page.goto("/agents");
-  await expect(page.getByRole("link").filter({ hasText: "토리" })).toBeVisible();
+  await expect(
+    page.getByRole("link").filter({ hasText: "토리" }),
+  ).toBeVisible();
 
   await page.goto(`/agents/${code}`);
   await saveName(page, "");
@@ -29,7 +38,9 @@ test("설정의 비서 이름 칸에 지은 이름은 다시 열어도 남고, �
   await expect(nameField(page)).toHaveValue("가".repeat(100));
 });
 
-test("저장 응답이 늦게 와도 그 사이 칸에 새로 친 이름을 지우지 않는다", async ({ page }, testInfo) => {
+test("저장 응답이 늦게 와도 그 사이 칸에 새로 친 이름을 지우지 않는다", async ({
+  page,
+}, testInfo) => {
   const code = await signInAsNewPerson(page, testInfo);
   await page.goto(`/agents/${code}`);
   let release: () => void = () => {};
@@ -50,24 +61,38 @@ test("저장 응답이 늦게 와도 그 사이 칸에 새로 친 이름을 지�
   await expect(nameField(page)).toHaveValue("모모");
 });
 
-test("전문 에이전트의 이름 칸은 지금처럼 비워 저장할 수 없다", async ({ page }, testInfo) => {
+test("전문 에이전트의 이름 칸은 지금처럼 비워 저장할 수 없다", async ({
+  page,
+}, testInfo) => {
   await signInAsNewPerson(page, testInfo);
-  const created = await page.request.post("/api/agents", { data: { name: "쇼핑 담당" } });
+  const created = await page.request.post("/api/agents", {
+    data: { name: "쇼핑 담당" },
+  });
   expect(created.status()).toBe(201);
   const { code } = (await created.json()) as { code: string };
   await page.goto(`/agents/${code}`);
 
   await nameField(page).fill("");
-  await expect(page.getByRole("region", { name: "소개" }).getByRole("button", { name: "소개 저장" })).toBeDisabled();
+  await expect(
+    page
+      .getByRole("region", { name: "소개" })
+      .getByRole("button", { name: "소개 저장" }),
+  ).toBeDisabled();
 });
 
-test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토리가 답을 준비하고 있어요」 를 읽는다", async ({ page, hermes }, testInfo) => {
+test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토리가 답을 준비하고 있어요」 를 읽는다", async ({
+  page,
+  hermes,
+}, testInfo) => {
   const code = await signInAsNewPerson(page, testInfo);
   await page.goto(`/agents/${code}`);
   await saveName(page, "토리");
 
   // 설정에서 이름을 바꾼 뒤 대화 곳으로 돌아오면 새 이름을 쓴다.
-  await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "대화" }).click();
+  await page
+    .getByRole("navigation", { name: "주요 화면" })
+    .getByRole("link", { name: "대화" })
+    .click();
   await expect(page).toHaveURL(CONVERSATION_URL);
   await page.emulateMedia({ reducedMotion: "reduce" });
   // 대본의 첫 줄에서 멈춰, 풀기 전에는 사건이 하나도 오지 않는다. 기본 각본은 붙잡기 전에 도구와 하위 에이전트 사건을 보내
@@ -75,7 +100,11 @@ test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토�
   const input = `너 이름이 뭐야? ${testInfo.project.name}`;
   const scripted = await fetch((await hermesBaseUrl()) + "/__test/script", {
     method: "POST",
-    body: JSON.stringify({ input, output: "토리예요.", events: [{ event: SCRIPT_PAUSE_EVENT }] }),
+    body: JSON.stringify({
+      input,
+      output: "토리예요.",
+      events: [{ event: SCRIPT_PAUSE_EVENT }],
+    }),
   });
   expect(scripted.ok).toBeTruthy();
   try {
@@ -85,7 +114,9 @@ test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토�
     // 읽기 이름과, 움직임 줄이기에서 점 대신 보이는 글을 한 번에 본다.
     const waiting = page
       .getByRole("status", { name: "토리가 답을 준비하고 있어요." })
-      .filter({ has: page.getByText("토리가 답을 준비하고 있어요.", { exact: true }) });
+      .filter({
+        has: page.getByText("토리가 답을 준비하고 있어요.", { exact: true }),
+      });
     await expect(waiting).toBeVisible();
   } finally {
     // 실행이 대본의 멈춤에 닿기 전에 풀면 아무 일도 없으므로, 답이 들어올 때까지 풀기를 되풀이한다.
@@ -98,8 +129,13 @@ test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토�
   }
 });
 
-test("넓은 화면 기본 대화 머리 줄 가운데에 지은 이름이 보이고, 짓기 전에는 이름이 없으며, 긴 이름은 한 줄에서 말줄임이 된다", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name === "mobile", "휴대폰은 머리 줄 대신 위 막대가 이름을 보인다");
+test("넓은 화면 기본 대화 머리 줄 가운데에 지은 이름이 보이고, 짓기 전에는 이름이 없으며, 긴 이름은 한 줄에서 말줄임이 된다", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "mobile",
+    "휴대폰은 머리 줄 대신 위 막대가 이름을 보인다",
+  );
   const code = await signInAsNewPerson(page, testInfo);
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
@@ -112,7 +148,9 @@ test("넓은 화면 기본 대화 머리 줄 가운데에 지은 이름이 보�
   await page.goto(`/agents/${code}`);
   await saveName(page, "토리");
   await page.goto("/");
-  await expect(page.getByTestId("header-presence").getByTestId("header-assistant-name")).toHaveText("토리");
+  await expect(
+    page.getByTestId("header-presence").getByTestId("header-assistant-name"),
+  ).toHaveText("토리");
 
   const longName = "아주 긴 이름을 가진 우리 집 비서".repeat(5);
   await page.goto(`/agents/${code}`);
@@ -123,7 +161,10 @@ test("넓은 화면 기본 대화 머리 줄 가운데에 지은 이름이 보�
   const name = page.getByTestId("header-assistant-name");
   await expect(name).toHaveText(longName);
   const box = await name.evaluate((element) => ({
-    lines: Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)),
+    lines: Math.round(
+      element.getBoundingClientRect().height /
+        parseFloat(getComputedStyle(element).lineHeight),
+    ),
     clipped: element.scrollWidth > element.clientWidth,
     ellipsis: getComputedStyle(element).textOverflow,
   }));

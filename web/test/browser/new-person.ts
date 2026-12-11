@@ -1,6 +1,9 @@
 import { expect, hermesBaseUrl, setSession } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
-import type { Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Page,
+  TestInfo,
+} from "../../node_modules/@playwright/test/index.js";
 
 /**
  * 기본 비서를 처음 갖는 새 사용자로 들어오는 도우미다. 기본 비서는 허용 목록의 사람이 처음 들어올 때 생기므로 관리자가 사람을
@@ -10,25 +13,42 @@ import type { Page, TestInfo } from "../../node_modules/@playwright/test/index.j
 const ADMIN = { email: TEST_EMAIL, name: "브라우저 테스트" };
 
 /** 새 사용자로 들어와 그 사람의 기본 비서 code 를 돌려준다. `prefix` 는 profile 이름 앞에 붙여 검사마다 겹치지 않게 한다 */
-export async function signInAsNewPerson(page: Page, testInfo: TestInfo, prefix = "avatar", name = "이름 짓는 사람"): Promise<string> {
+export async function signInAsNewPerson(
+  page: Page,
+  testInfo: TestInfo,
+  prefix = "avatar",
+  name = "이름 짓는 사람",
+): Promise<string> {
   const profile = `${prefix}${Date.now().toString(36)}${testInfo.project.name.replace(/[^a-z0-9]/g, "")}`;
   const person = { email: `${profile}@example.com`, name };
   await setSession(page.context(), ADMIN);
   const added = await page.request.post("/api/admin/people", {
-    data: { email: person.email, displayName: person.name, hermesProfile: profile },
+    data: {
+      email: person.email,
+      displayName: person.name,
+      hermesProfile: profile,
+    },
   });
-  expect(added.ok(), `사람을 더하지 못했다: ${added.status()} ${await added.text()}`).toBeTruthy();
+  expect(
+    added.ok(),
+    `사람을 더하지 못했다: ${added.status()} ${await added.text()}`,
+  ).toBeTruthy();
   await setSession(page.context(), person);
   // 실제 로그인은 로그인 완료 요청이 사용자와 첫 에이전트를 만든다. 검사는 세션만 심으므로 내 정보 읽기로 사용자를 만든다.
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  const agents = (await (await page.request.get("/api/agents")).json()) as { code: string; primary?: boolean }[];
+  const agents = (await (await page.request.get("/api/agents")).json()) as {
+    code: string;
+    primary?: boolean;
+  }[];
   const primary = agents.find((agent) => agent.primary === true);
   expect(primary, "첫 로그인이 기본 비서를 만들지 않았다").toBeDefined();
   return primary!.code;
 }
 
 export function nameField(page: Page) {
-  return page.getByRole("region", { name: "소개" }).getByLabel("이름", { exact: true });
+  return page
+    .getByRole("region", { name: "소개" })
+    .getByLabel("이름", { exact: true });
 }
 
 /** 설정 화면의 소개 절에서 기본 비서 이름을 저장한다. 그 에이전트의 설정 화면이 열려 있어야 한다 */
@@ -40,7 +60,11 @@ export async function saveName(page: Page, name: string) {
 }
 
 /** 가짜 Hermes 가 이 입력에 돌려줄 답과 사건을 정한다 */
-export async function script(input: string, output: string, events: Record<string, unknown>[] = []) {
+export async function script(
+  input: string,
+  output: string,
+  events: Record<string, unknown>[] = [],
+) {
   const response = await fetch((await hermesBaseUrl()) + "/__test/script", {
     method: "POST",
     body: JSON.stringify({ input, output, events }),
@@ -59,6 +83,13 @@ export async function send(page: Page, text: string) {
 export async function exchange(page: Page, input: string, answers = 1) {
   await script(input, "네, 알겠어요.");
   await send(page, input);
-  await expect(page.getByTestId("assistant-message")).toHaveCount(answers, { timeout: 30_000 });
-  await expect(page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("assistant-message")).toHaveCount(answers, {
+    timeout: 30_000,
+  });
+  await expect(
+    page
+      .getByTestId("assistant-message")
+      .last()
+      .getByRole("button", { name: "답 복사", exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
 }

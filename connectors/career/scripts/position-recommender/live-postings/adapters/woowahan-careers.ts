@@ -1,6 +1,10 @@
 // 우아한형제들 채용 수집기.
 // 채용 사이트는 SPA라 HTML에 공고가 없지만, 화면이 쓰는 /w1/recruits API가 공개돼 있어 이걸 단일 출처로 쓴다.
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -15,7 +19,8 @@ const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://career.woowahan.com";
 const LIST_URL = `${HOST}/w1/recruits?page=0&size=200`;
 // 사람이 여는 화면 경로. API의 recruitNumber를 그대로 쓴다.
-const PUBLIC_URL = (recruitNumber: string) => `${HOST}/recruitment/${recruitNumber}/detail`;
+const PUBLIC_URL = (recruitNumber: string) =>
+  `${HOST}/recruitment/${recruitNumber}/detail`;
 
 interface WoowaRecruit {
   recruitSeq: number;
@@ -26,14 +31,20 @@ interface WoowaRecruit {
   recruitContents?: string | null;
 }
 
-async function fetchJson<T>(url: string): Promise<{ ok: boolean; status: number; data: T | null }> {
+async function fetchJson<T>(
+  url: string,
+): Promise<{ ok: boolean; status: number; data: T | null }> {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": UA, Accept: "application/json" },
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) return { ok: false, status: response.status, data: null };
-    return { ok: true, status: response.status, data: (await response.json()) as T };
+    return {
+      ok: true,
+      status: response.status,
+      data: (await response.json()) as T,
+    };
   } catch {
     return { ok: false, status: 0, data: null };
   }
@@ -67,7 +78,10 @@ function section(text: string, start: RegExp, stop: RegExp, max = 650): string {
   if (!startMatch || startMatch.index === undefined) return "";
   const rest = text.slice(startMatch.index + startMatch[0].length);
   const stopMatch = rest.match(stop);
-  return cleanDetail(rest.slice(0, stopMatch?.index ?? Math.min(rest.length, 1800)), max);
+  return cleanDetail(
+    rest.slice(0, stopMatch?.index ?? Math.min(rest.length, 1800)),
+    max,
+  );
 }
 
 function skillsFromText(text: string): string[] {
@@ -90,10 +104,15 @@ function skillsFromText(text: string): string[] {
     "Gradle",
   ];
   const lower = text.toLowerCase();
-  return known.filter((skill) => lower.includes(skill.toLowerCase())).slice(0, 12);
+  return known
+    .filter((skill) => lower.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
-export function parseWoowahanRecruit(recruit: WoowaRecruit, contents: string): Posting | null {
+export function parseWoowahanRecruit(
+  recruit: WoowaRecruit,
+  contents: string,
+): Posting | null {
   const title = cleanDetail(recruit.recruitName ?? "", 160);
   const recruitNumber = recruit.recruitNumber ?? "";
   if (!title || !recruitNumber) return null;
@@ -123,7 +142,10 @@ export function parseWoowahanRecruit(recruit: WoowaRecruit, contents: string): P
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: closesAt,
-    mainTasks: extractPostingRoleDuties(body, /\[업무내용\]|업무\s*내용|주요\s*업무|담당\s*업무/i),
+    mainTasks: extractPostingRoleDuties(
+      body,
+      /\[업무내용\]|업무\s*내용|주요\s*업무|담당\s*업무/i,
+    ),
     requirements: section(
       body,
       /\[지원자격\]|지원\s*자격|자격\s*요건/i,
@@ -142,7 +164,9 @@ export function parseWoowahanRecruit(recruit: WoowaRecruit, contents: string): P
  * 목록 응답에는 recruitContents가 비어 있어 직무를 본문으로 판정하지 못한다.
  * 알려진 비기술 제목만 빼고 상세를 받는다. 제목만으로 직무를 모르는 공고도 상세에서 판정한다.
  */
-export function woowahanListCandidates<T extends { recruitName?: string }>(list: T[]): T[] {
+export function woowahanListCandidates<T extends { recruitName?: string }>(
+  list: T[],
+): T[] {
   return list.filter((recruit) => {
     const name = recruit.recruitName ?? "";
     return Boolean(name) && !isNonTargetTitle(name);
@@ -154,7 +178,9 @@ export const woowahanCareersAdapter: SourceAdapter = {
   name: "woowahan-careers",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    const listing = await fetchJson<{ data?: { list?: WoowaRecruit[] } }>(LIST_URL);
+    const listing = await fetchJson<{ data?: { list?: WoowaRecruit[] } }>(
+      LIST_URL,
+    );
     if (!listing.ok || !listing.data) {
       const message = `woowahan-careers listing: HTTP ${listing.status}`;
       return {
@@ -184,7 +210,9 @@ export const woowahanCareersAdapter: SourceAdapter = {
       );
       if (!detail.ok || !detail.data?.data) {
         failedCount++;
-        errors.push(`woowahan-careers detail ${recruit.recruitNumber}: HTTP ${detail.status}`);
+        errors.push(
+          `woowahan-careers detail ${recruit.recruitNumber}: HTTP ${detail.status}`,
+        );
         continue;
       }
       const posting = parseWoowahanRecruit(

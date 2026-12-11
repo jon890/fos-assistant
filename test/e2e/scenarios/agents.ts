@@ -13,7 +13,10 @@ export const agentsScenario: Scenario = {
       200,
       "member 에이전트 목록",
     ).json<AgentView[]>();
-    expect(privateList.every((agent) => agent.code !== "dad"), "남의 개인 에이전트가 목록에 보인다");
+    expect(
+      privateList.every((agent) => agent.code !== "dad"),
+      "남의 개인 에이전트가 목록에 보인다",
+    );
 
     step("관리자가 그룹 공개로 바꾸면 다른 사용자도 에이전트를 볼 수 있다");
     expectStatus(
@@ -30,7 +33,10 @@ export const agentsScenario: Scenario = {
       200,
       "그룹 공개 에이전트 목록",
     ).json<AgentView[]>();
-    expect(groupList.some((agent) => agent.code === "dad"), "그룹 공개 에이전트가 목록에 없다");
+    expect(
+      groupList.some((agent) => agent.code === "dad"),
+      "그룹 공개 에이전트가 목록에 없다",
+    );
 
     step("member는 에이전트 공개 범위를 바꾸지 못한다");
     expectStatus(
@@ -48,7 +54,11 @@ export const agentsScenario: Scenario = {
       await call(context, "/admin/agents/dad", {
         method: "PATCH",
         token: context.tokens.dad,
-        body: { enabled: true, visibility: "PRIVATE", ownerEmail: "dad@example.com" },
+        body: {
+          enabled: true,
+          visibility: "PRIVATE",
+          ownerEmail: "dad@example.com",
+        },
       }),
       200,
       "개인 범위 복원",
@@ -59,7 +69,11 @@ export const agentsScenario: Scenario = {
       await call(context, "/admin/agents/dad", {
         method: "PATCH",
         token: context.tokens.dad,
-        body: { enabled: false, visibility: "PRIVATE", ownerEmail: "dad@example.com" },
+        body: {
+          enabled: false,
+          visibility: "PRIVATE",
+          ownerEmail: "dad@example.com",
+        },
       }),
       200,
       "에이전트 사용 중지",
@@ -73,12 +87,19 @@ export const agentsScenario: Scenario = {
       409,
       "사용 중지 에이전트 실행",
     );
-    expect(disabled.json<{ code: string }>().code === "AGENT_DISABLED", "사용 중지 오류 코드가 다르다");
+    expect(
+      disabled.json<{ code: string }>().code === "AGENT_DISABLED",
+      "사용 중지 오류 코드가 다르다",
+    );
     expectStatus(
       await call(context, "/admin/agents/dad", {
         method: "PATCH",
         token: context.tokens.dad,
-        body: { enabled: true, visibility: "PRIVATE", ownerEmail: "dad@example.com" },
+        body: {
+          enabled: true,
+          visibility: "PRIVATE",
+          ownerEmail: "dad@example.com",
+        },
       }),
       200,
       "에이전트 사용 복원",

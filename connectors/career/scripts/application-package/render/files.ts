@@ -4,7 +4,10 @@ import { QUESTION_ORIGIN_LABELS } from "./constants.ts";
 import { escapeHtml } from "./markdown.ts";
 import type { RenderAssets } from "./types.ts";
 
-export function primaryFiles(applicationForm: ApplicationForm | undefined, assets: RenderAssets): string {
+export function primaryFiles(
+  applicationForm: ApplicationForm | undefined,
+  assets: RenderAssets,
+): string {
   const submissionCard = assets.submissionPdf
     ? `<a class="file-card" href="submission.pdf">
         <span>제출 후보</span>
@@ -42,21 +45,30 @@ export function primaryFiles(applicationForm: ApplicationForm | undefined, asset
   </section>`;
 }
 
-export function applicationFormPanel(form: ApplicationForm | undefined): string {
+export function applicationFormPanel(
+  form: ApplicationForm | undefined,
+): string {
   if (!form) return "";
-  const sections = form.sections.map((section) => `<section class="form-section">
+  const sections = form.sections
+    .map(
+      (section) => `<section class="form-section">
     <h3>${escapeHtml(section.title)}</h3>
     <dl>${section.fields.map((field) => `<div><dt>${escapeHtml(field.label)}</dt><dd>${escapeHtml(field.value)}</dd></div>`).join("")}</dl>
-  </section>`).join("");
-  const attachments = form.attachments.length > 0
-    ? `<section class="form-section"><h3>첨부 파일</h3><ul>${form.attachments.map((attachment) => `<li><code>${escapeHtml(attachment.file)}</code> · ${escapeHtml(attachment.label)}</li>`).join("")}</ul></section>`
-    : "";
-  const questions = form.questions.length > 0
-    ? `<section class="form-section"><h3>서술형 문항</h3>${form.questions.map((question) => `<article class="question-answer"><h4>${escapeHtml(question.prompt)}</h4><p>${escapeHtml(question.answer)}</p>${question.limit ? `<small>${question.limit}자 제한</small>` : ""}</article>`).join("")}</section>`
-    : "";
-  const notes = form.notes.length > 0
-    ? `<section class="form-section"><h3>입력할 때 확인할 내용</h3><ul>${form.notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section>`
-    : "";
+  </section>`,
+    )
+    .join("");
+  const attachments =
+    form.attachments.length > 0
+      ? `<section class="form-section"><h3>첨부 파일</h3><ul>${form.attachments.map((attachment) => `<li><code>${escapeHtml(attachment.file)}</code> · ${escapeHtml(attachment.label)}</li>`).join("")}</ul></section>`
+      : "";
+  const questions =
+    form.questions.length > 0
+      ? `<section class="form-section"><h3>서술형 문항</h3>${form.questions.map((question) => `<article class="question-answer"><h4>${escapeHtml(question.prompt)}</h4><p>${escapeHtml(question.answer)}</p>${question.limit ? `<small>${question.limit}자 제한</small>` : ""}</article>`).join("")}</section>`
+      : "";
+  const notes =
+    form.notes.length > 0
+      ? `<section class="form-section"><h3>입력할 때 확인할 내용</h3><ul>${form.notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section>`
+      : "";
 
   return `<details class="form-drawer" id="application-form">
     <summary>지원서 입력값<span>${form.status === "fields_verified" ? "필드 확인 완료" : "추가 확인 필요"}</span></summary>
@@ -71,8 +83,12 @@ export function renderInterviewQuestions(applicationDirectory: string): string {
   const file = loadApplicationInterviewQuestions(applicationDirectory);
   return file.questions
     .map((question, index) => {
-      const signals = question.answerSignals.map((signal) => `- ${signal}`).join("\n");
-      const followUps = question.followUps?.map((followUp) => `- ${followUp}`).join("\n");
+      const signals = question.answerSignals
+        .map((signal) => `- ${signal}`)
+        .join("\n");
+      const followUps = question.followUps
+        ?.map((followUp) => `- ${followUp}`)
+        .join("\n");
       return [
         `### ${index + 1}. ${question.question}`,
         `출처: ${QUESTION_ORIGIN_LABELS[question.origin]}`,

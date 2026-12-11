@@ -18,13 +18,20 @@ const OLD_DIR = "hermes/connectors/";
 export function misplacedConnectorFiles(files: readonly string[]): string[] {
   return files
     .filter((file) => file.startsWith(OLD_DIR))
-    .map((file) => `${file}: 플러그인은 connectors/<id>/ 에 둔다. connectors/${file.slice(OLD_DIR.length)} 로 옮긴다`);
+    .map(
+      (file) =>
+        `${file}: 플러그인은 connectors/<id>/ 에 둔다. connectors/${file.slice(OLD_DIR.length)} 로 옮긴다`,
+    );
 }
 
 test("옛 플러그인 자리 hermes/connectors/ 에 추적 파일이 없다", () => {
   const files = trackedWorktreeFiles(ROOT, [OLD_DIR]);
   const problems = misplacedConnectorFiles(files);
-  assert.deepEqual(problems, [], `옛 자리에 파일이 있다(ADR-20261201 / connectors-root):\n${problems.join("\n")}`);
+  assert.deepEqual(
+    problems,
+    [],
+    `옛 자리에 파일이 있다(ADR-20261201 / connectors-root):\n${problems.join("\n")}`,
+  );
 });
 
 test("옛 자리의 파일은 옮길 자리를 알려 주고, 다른 자리는 통과시킨다", () => {
@@ -35,6 +42,8 @@ test("옛 자리의 파일은 옮길 자리를 알려 주고, 다른 자리는 �
       "hermes/plugins/fos-ctx/__init__.py",
       "test/e2e/fake-hermes/connectors.ts",
     ]),
-    ["hermes/connectors/gmail/assistant.json: 플러그인은 connectors/<id>/ 에 둔다. connectors/gmail/assistant.json 로 옮긴다"],
+    [
+      "hermes/connectors/gmail/assistant.json: 플러그인은 connectors/<id>/ 에 둔다. connectors/gmail/assistant.json 로 옮긴다",
+    ],
   );
 });

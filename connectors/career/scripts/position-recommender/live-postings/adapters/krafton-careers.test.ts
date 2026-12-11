@@ -24,9 +24,13 @@ test("크래프톤 AI/AX 공고를 direct posting으로 정규화한다", () => 
     postingStatus: "open",
     linkType: "direct_posting",
   });
-  expect(posting?.url).toBe("https://job-boards.greenhouse.io/krafton/jobs/8581491002");
+  expect(posting?.url).toBe(
+    "https://job-boards.greenhouse.io/krafton/jobs/8581491002",
+  );
   expect(posting?.closesAt).toBe("no_deadline");
-  expect(posting?.skills).toEqual(expect.arrayContaining(["Kubernetes", "Terraform", "LLM"]));
+  expect(posting?.skills).toEqual(
+    expect.arrayContaining(["Kubernetes", "Terraform", "LLM"]),
+  );
 });
 
 test("전문계약직(Professional Contractor)은 수집한다", () => {
@@ -35,19 +39,28 @@ test("전문계약직(Professional Contractor)은 수집한다", () => {
 
 test("AI/AX 부서가 아닌 기술 공고도 수집한다", () => {
   expect(
-    parseKraftonJob({ ...baseJob, title: "[Infra Div.] Database Engineer (8년 이상)" }),
+    parseKraftonJob({
+      ...baseJob,
+      title: "[Infra Div.] Database Engineer (8년 이상)",
+    }),
   ).not.toBeNull();
 });
 
 test("title에 (계약직)/(인턴)이 명시된 단기 공고는 제외한다", () => {
   expect(
-    parseKraftonJob({ ...baseJob, title: "[AI Research Div.] Research Engineer (계약직)" }),
+    parseKraftonJob({
+      ...baseJob,
+      title: "[AI Research Div.] Research Engineer (계약직)",
+    }),
   ).toBeNull();
 });
 
 test("Internship/Contractor 고용형태는 제외한다", () => {
   expect(
-    parseKraftonJob({ ...baseJob, metadata: [{ name: "Employment Type", value: "Internship" }] }),
+    parseKraftonJob({
+      ...baseJob,
+      metadata: [{ name: "Employment Type", value: "Internship" }],
+    }),
   ).toBeNull();
 });
 
@@ -58,12 +71,22 @@ test("PO, 연구직, QA, 모바일 공고도 기술 직무로 수집한다", () 
     "QA Engineer",
     "iOS Developer",
   ]) {
-    expect({ title, kept: parseKraftonJob({ ...baseJob, title }) !== null }).toEqual({ title, kept: true });
+    expect({
+      title,
+      kept: parseKraftonJob({ ...baseJob, title }) !== null,
+    }).toEqual({ title, kept: true });
   }
 });
 
 test("알려진 비기술 직무 title은 제외한다", () => {
-  for (const title of ["Game Marketing Manager", "Product Designer", "Recruiter"]) {
-    expect({ title, kept: parseKraftonJob({ ...baseJob, title }) !== null }).toEqual({ title, kept: false });
+  for (const title of [
+    "Game Marketing Manager",
+    "Product Designer",
+    "Recruiter",
+  ]) {
+    expect({
+      title,
+      kept: parseKraftonJob({ ...baseJob, title }) !== null,
+    }).toEqual({ title, kept: false });
   }
 });

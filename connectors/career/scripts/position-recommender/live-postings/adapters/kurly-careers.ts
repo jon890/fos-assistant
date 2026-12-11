@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -12,12 +16,18 @@ const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kurly.career.greetinghr.com";
 const LISTING_URL = `${HOST}/ko/recruiting`;
 
-async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; text: string }> {
+async function fetchHtml(
+  url: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
   const response = await fetch(url, {
     headers: { "User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9" },
     signal: AbortSignal.timeout(20_000),
   });
-  return { ok: response.ok, status: response.status, text: await response.text() };
+  return {
+    ok: response.ok,
+    status: response.status,
+    text: await response.text(),
+  };
 }
 
 function absoluteUrl(pathOrUrl: string): string {
@@ -26,7 +36,8 @@ function absoluteUrl(pathOrUrl: string): string {
 
 export function extractKurlyDetailUrls(html: string): string[] {
   const urls = new Set<string>();
-  const matcher = /(?:https:\/\/kurly\.career\.greetinghr\.com)?\/ko\/o\/[0-9]+/g;
+  const matcher =
+    /(?:https:\/\/kurly\.career\.greetinghr\.com)?\/ko\/o\/[0-9]+/g;
   let match: RegExpExecArray | null;
   while ((match = matcher.exec(html)) !== null) urls.add(absoluteUrl(match[0]));
   return [...urls];
@@ -36,7 +47,8 @@ function htmlTitle(html: string): string {
   const ogTitle = html.match(
     /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i,
   )?.[1];
-  if (ogTitle) return cleanDetail(ogTitle, 160).replace(/\s*[-|]\s*컬리.*$/, "");
+  if (ogTitle)
+    return cleanDetail(ogTitle, 160).replace(/\s*[-|]\s*컬리.*$/, "");
   const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
   return title ? cleanDetail(title, 160).replace(/\s*[-|]\s*컬리.*$/, "") : "";
 }
@@ -71,19 +83,23 @@ function skillsFromText(text: string): string[] {
     "ERP",
   ];
   const lower = text.toLowerCase();
-  return skills.filter((skill) => lower.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => lower.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 export function parseKurlyPosting(url: string, html: string): Posting | null {
   const text = htmlText(html);
-  if (/페이지를 찾을 수 없습니다|접근 권한이 없거나|페이지가 존재하지/i.test(text)) return null;
+  if (
+    /페이지를 찾을 수 없습니다|접근 권한이 없거나|페이지가 존재하지/i.test(text)
+  )
+    return null;
   if (!/지원하기|지원서 작성|지원 안내/.test(text)) return null;
 
   const title = htmlTitle(html);
   const fullText = `${title} ${text}`;
   if (!title || isContractRole(title)) return null;
-  if (isNonTargetTitle(title) || !isTargetRole(fullText))
-    return null;
+  if (isNonTargetTitle(title) || !isTargetRole(fullText)) return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;
   return {
@@ -95,7 +111,8 @@ export function parseKurlyPosting(url: string, html: string): Posting | null {
     identityHash: `kurly-careers:${id}`,
     linkType: "direct_posting",
     postingStatus: "open",
-    activeEvidence: "Kurly official GreetingHR detail page is public and shows apply guidance",
+    activeEvidence:
+      "Kurly official GreetingHR detail page is public and shows apply guidance",
     openedAt: "",
     ...closeWindow(""),
     category: "기술",
@@ -131,7 +148,8 @@ export const kurlyCareersAdapter: SourceAdapter = {
     const errors: string[] = [];
     const listing = await fetchHtml(LISTING_URL);
     const urls = listing.ok ? extractKurlyDetailUrls(listing.text) : [];
-    if (!listing.ok) errors.push(`kurly-careers listing: HTTP ${listing.status}`);
+    if (!listing.ok)
+      errors.push(`kurly-careers listing: HTTP ${listing.status}`);
 
     const postings: Posting[] = [];
     let skippedCount = 0;

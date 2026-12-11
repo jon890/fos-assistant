@@ -16,7 +16,10 @@ test("새로 만든 배열과 객체라도 한 단계 안의 값이 같으면 �
 });
 
 test("배열 안의 값이나 객체의 칸이 바뀌면 다시 그린다", () => {
-  assert.equal(sameRowProps({ uses: [{ id: 1 }] }, { uses: [{ id: 1 }] }), false);
+  assert.equal(
+    sameRowProps({ uses: [{ id: 1 }] }, { uses: [{ id: 1 }] }),
+    false,
+  );
   assert.equal(
     sameRowProps({ slot: { index: 0 } }, { slot: { index: 1 } }),
     false,

@@ -21,11 +21,15 @@ function requireFile(path: string): void {
   }
 }
 
-export function validateMorningReadingOutputs(root: string): { status: "ok"; report: string; html: string } {
+export function validateMorningReadingOutputs(root: string): {
+  status: "ok";
+  report: string;
+  html: string;
+} {
   const reportPath = join(root, "state", "morning-reading.json");
   requireFile(reportPath);
   const report = morningReadingReportSchema.parse(
-    JSON.parse(readFileSync(reportPath, "utf8")) as unknown
+    JSON.parse(readFileSync(reportPath, "utf8")) as unknown,
   );
 
   const htmlPath = join(root, morningHtmlFilename(report.generatedAt));
@@ -46,7 +50,9 @@ export function validateMorningReadingOutputs(root: string): { status: "ok"; rep
 }
 
 export function runValidateOutputs(argv: string[], environment = process.env) {
-  return validateMorningReadingOutputs(resolveStudyRunRoot(environment, firstOptionValue(argv, "--run-dir")));
+  return validateMorningReadingOutputs(
+    resolveStudyRunRoot(environment, firstOptionValue(argv, "--run-dir")),
+  );
 }
 
 if (import.meta.main) {

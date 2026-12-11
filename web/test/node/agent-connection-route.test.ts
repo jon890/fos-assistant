@@ -33,14 +33,19 @@ function view(change: Record<string, unknown> = {}) {
 async function loadRoute(
   routeFile: string,
   callContract: (method: string, template: string, params: unknown) => unknown,
-): Promise<Record<string, (request: Request, context: unknown) => Promise<Response>>> {
+): Promise<
+  Record<string, (request: Request, context: unknown) => Promise<Response>>
+> {
   const webRequire = createRequire(
     new URL("../../package.json", import.meta.url),
   );
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
-      callContract: async (method: string, template: string, { params }: { params: unknown }) =>
-        callContract(method, template, JSON.parse(JSON.stringify(params))),
+      callContract: async (
+        method: string,
+        template: string,
+        { params }: { params: unknown },
+      ) => callContract(method, template, JSON.parse(JSON.stringify(params))),
     },
     "@/lib/agent-connections-block": connectionBlock,
     "@/lib/connection": connection,
@@ -75,7 +80,8 @@ async function loadRoute(
 }
 
 const listRoute = "../../src/app/api/agents/[code]/connections/route.ts";
-const itemRoute = "../../src/app/api/agents/[code]/connections/[connectorId]/route.ts";
+const itemRoute =
+  "../../src/app/api/agents/[code]/connections/[connectorId]/route.ts";
 const listPath = "/api/v1/agents/{code}/connections";
 const itemPath = listPath + "/{connectorId}";
 const connectorId = "demo-notes";

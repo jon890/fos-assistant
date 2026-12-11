@@ -10,11 +10,22 @@
 import { existsSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
-export type FileTimes = { name: string; tests: number; failures: number; seconds: number; cases: { name: string; seconds: number; failed: boolean }[] };
+export type FileTimes = {
+  name: string;
+  tests: number;
+  failures: number;
+  seconds: number;
+  cases: { name: string; seconds: number; failed: boolean }[];
+};
 
 type TestEvent = {
   type: string;
-  data?: { name?: string; nesting?: number; file?: string; details?: { duration_ms?: number; passed?: boolean; error?: unknown } };
+  data?: {
+    name?: string;
+    nesting?: number;
+    file?: string;
+    details?: { duration_ms?: number; passed?: boolean; error?: unknown };
+  };
 };
 
 /** cwd 에서 위로 올라가며 .git 이 있는 폴더를 찾는다. 워크트리는 .git 이 파일이다. 없으면 cwd 를 쓴다. */
@@ -28,15 +39,32 @@ export function repoRoot(cwd: string): string {
 /** 실행기가 파일마다 내는 이벤트는 이름이 그 파일 경로(실행할 때 준 꼴)다. 테스트 이벤트는 이름이 테스트 제목이다. */
 function isFileEvent(data: NonNullable<TestEvent["data"]>): boolean {
   const { name, file } = data;
-  return Boolean(name && file && (file === name || file.endsWith(`/${name.replace(/^\.\//, "")}`)));
+  return Boolean(
+    name &&
+    file &&
+    (file === name || file.endsWith(`/${name.replace(/^\.\//, "")}`)),
+  );
 }
 
 /** top-level 테스트를 파일별로 모으고, 파일 단위 이벤트가 있으면 그 시간을 파일 시간으로 쓴다. 파일 순서는 처음 본 순서다. */
 export function collect(events: TestEvent[], root: string): FileTimes[] {
-  const files = new Map<string, FileTimes & { boundary: number | null; loadFailed: boolean }>();
+  const files = new Map<
+    string,
+    FileTimes & { boundary: number | null; loadFailed: boolean }
+  >();
   const entry = (file: string | undefined) => {
-    const name = file ? relative(root, file).split("\\").join("/") : "(파일 모름)";
-    const found = files.get(name) ?? { name, tests: 0, failures: 0, seconds: 0, cases: [], boundary: null, loadFailed: false };
+    const name = file
+      ? relative(root, file).split("\\").join("/")
+      : "(파일 모름)";
+    const found = files.get(name) ?? {
+      name,
+      tests: 0,
+      failures: 0,
+      seconds: 0,
+      cases: [],
+      boundary: null,
+      loadFailed: false,
+    };
     files.set(name, found);
     return found;
   };
@@ -63,13 +91,32 @@ export function collect(events: TestEvent[], root: string): FileTimes[] {
   return [...files.values()].map(({ boundary, loadFailed, ...f }) => {
     // 테스트 밖(import, 최상위 코드)에서 실패한 파일은 테스트 실패가 없어도 실패로 둔다.
     const failures = loadFailed && f.failures === 0 ? 1 : f.failures;
-    const cases = failures > f.failures ? [...f.cases, { name: "(파일 실행 실패)", seconds: 0, failed: true }] : f.cases;
-    return { ...f, failures, cases, tests: Math.max(f.tests, cases.length), seconds: boundary ?? f.seconds };
+    const cases =
+      failures > f.failures
+        ? [...f.cases, { name: "(파일 실행 실패)", seconds: 0, failed: true }]
+        : f.cases;
+    return {
+      ...f,
+      failures,
+      cases,
+      tests: Math.max(f.tests, cases.length),
+      seconds: boundary ?? f.seconds,
+    };
   });
 }
 
 function escapeXml(text: string): string {
-  return text.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c] as string);
+  return text.replace(
+    /[<>&"']/g,
+    (c) =>
+      ({
+        "<": "&lt;",
+        ">": "&gt;",
+        "&": "&amp;",
+        '"': "&quot;",
+        "'": "&apos;",
+      })[c] as string,
+  );
 }
 
 const sec = (n: number) => n.toFixed(3);
@@ -78,7 +125,9 @@ export function toJunit(files: FileTimes[]): string {
   const lines = ['<?xml version="1.0" encoding="utf-8"?>', "<testsuites>"];
   for (const f of files) {
     const name = escapeXml(f.name);
-    lines.push(`  <testsuite name="${name}" file="${name}" tests="${f.tests}" failures="${f.failures}" errors="0" time="${sec(f.seconds)}">`);
+    lines.push(
+      `  <testsuite name="${name}" file="${name}" tests="${f.tests}" failures="${f.failures}" errors="0" time="${sec(f.seconds)}">`,
+    );
     for (const c of f.cases) {
       const open = `    <testcase name="${escapeXml(c.name)}" classname="${name}" time="${sec(c.seconds)}"`;
       lines.push(c.failed ? `${open}><failure/></testcase>` : `${open}/>`);
@@ -89,7 +138,9 @@ export function toJunit(files: FileTimes[]): string {
   return lines.join("\n");
 }
 
-export default async function* reporter(source: AsyncIterable<TestEvent>): AsyncGenerator<string> {
+export default async function* reporter(
+  source: AsyncIterable<TestEvent>,
+): AsyncGenerator<string> {
   const events: TestEvent[] = [];
   for await (const event of source) events.push(event);
   yield toJunit(collect(events, repoRoot(process.cwd())));

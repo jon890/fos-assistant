@@ -49,7 +49,9 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   await expect(page.getByTestId("user-message")).toHaveCount(0);
   // 빈 방은 새 대화 화면이라 위 막대와 머리 줄 가운데가 비고, 인사 위에 비서 캐릭터만 있다. 새 사람의 기본 비서는 이름을 짓기 전이라
   // 캐릭터 아래 이름이 없다(assistant-presence spec REQ5, DECISION13, DECISION21). 대화방은 기본 비서의 이름표를 두지 않는다(chat-service-connection spec REQ13).
-  await expect(page.getByTestId("start-assistant").locator("svg")).toBeVisible();
+  await expect(
+    page.getByTestId("start-assistant").locator("svg"),
+  ).toBeVisible();
   await expect(page.getByTestId("start-assistant-name")).toHaveCount(0);
   await expect(page.getByTestId("assistant-face")).toHaveCount(0);
   await expect(page.getByTestId("header-assistant-face")).toHaveCount(0);
@@ -62,10 +64,16 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   await expect(page).toHaveURL(roomUrl);
 
   const places = page.getByRole("navigation", { name: "주요 화면" });
-  await expect(places.getByRole("link", { name: "대화" })).toHaveAttribute("aria-current", "page");
+  await expect(places.getByRole("link", { name: "대화" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   // 기본 대화는 보관함 목록에 들지 않는다.
 
-  await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "대화" }).click();
+  await page
+    .getByRole("navigation", { name: "주요 화면" })
+    .getByRole("link", { name: "대화" })
+    .click();
   await expect(page).toHaveURL(roomUrl);
   await expect(page.getByTestId("user-message")).toContainText(
     "대화방에 처음 보내는 글",
@@ -89,7 +97,10 @@ test("대화방의 요약 알림 줄은 첫 줄과 「요약 보기」 로 보�
     `**/api/chat/conversations/${roomId}/messages/page*`,
     async (route: Route) => {
       const response = await route.fetch();
-      const turns = (await response.json()).messages as Record<string, unknown>[];
+      const turns = (await response.json()).messages as Record<
+        string,
+        unknown
+      >[];
       await route.fulfill({
         response,
         json: asPage([
@@ -98,7 +109,8 @@ test("대화방의 요약 알림 줄은 첫 줄과 「요약 보기」 로 보�
             ...turns[0],
             id: 9_000_000_726,
             role: "SYSTEM",
-            content: "어제까지 이야기를 요약해 이어요\n\n등산 준비를 이야기했다",
+            content:
+              "어제까지 이야기를 요약해 이어요\n\n등산 준비를 이야기했다",
             senderName: null,
             executionId: null,
             status: null,
@@ -112,7 +124,9 @@ test("대화방의 요약 알림 줄은 첫 줄과 「요약 보기」 로 보�
   await page.reload();
 
   const summary = page.getByTestId("room-summary");
-  await expect(summary).toContainText("어제까지 이야기를 요약해 이어요 · 요약 보기");
+  await expect(summary).toContainText(
+    "어제까지 이야기를 요약해 이어요 · 요약 보기",
+  );
   await expect(summary.getByText("등산 준비를 이야기했다")).toBeHidden();
   await summary.getByText("요약 보기").click();
   await expect(summary.getByText("등산 준비를 이야기했다")).toBeVisible();
@@ -124,16 +138,18 @@ test("기본 비서의 상세에는 지우기 단추가 없고 지울 수 없다
   await signInAsNewPerson(page, testInfo);
   const listed = await page.request.get("/api/agents");
   expect(listed.ok()).toBeTruthy();
-  const primary = ((await listed.json()) as { code: string; primary?: boolean }[]).filter(
-    (agent) => agent.primary === true,
-  );
+  const primary = (
+    (await listed.json()) as { code: string; primary?: boolean }[]
+  ).filter((agent) => agent.primary === true);
   expect(primary, "기본 비서는 하나다").toHaveLength(1);
 
   await page.goto(`/agents/${primary[0]!.code}`);
 
   const section = page.getByRole("region", { name: "공개와 삭제" });
   await expect(section.getByText("기본 비서는 지울 수 없어요.")).toBeVisible();
-  await expect(section.getByRole("button", { name: "에이전트 지우기" })).toHaveCount(0);
+  await expect(
+    section.getByRole("button", { name: "에이전트 지우기" }),
+  ).toHaveCount(0);
   // 공개 범위 변경은 그대로 쓸 수 있다.
   await expect(section.getByRole("button", { name: /변경$/ })).toBeVisible();
 });

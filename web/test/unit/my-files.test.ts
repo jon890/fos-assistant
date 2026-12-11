@@ -49,7 +49,10 @@ test("줄을 날짜 구분으로 묶어도 최신순 차례를 지킨다", () =>
   ];
   const groups = groupByDate(items, now);
   assert.deepEqual(
-    groups.map((group) => [group.group.label, group.items.map((item) => item.id)]),
+    groups.map((group) => [
+      group.group.label,
+      group.items.map((item) => item.id),
+    ]),
     [
       ["오늘", [3]],
       ["이번 주", [2]],
@@ -80,7 +83,10 @@ test("보이는 이름은 제목, 그림 이름, 폴더 이름, 파일 이름 �
 test("전체 용량은 소수점을 떼고 글은 UTF-8 이 아니면 EUC-KR 로 읽는다", () => {
   assert.equal(roundSize("5.0 GB"), "5 GB");
   assert.equal(roundSize("1.2 GB"), "1.2 GB");
-  assert.equal(decodeText(new TextEncoder().encode("이름,값").buffer), "이름,값");
+  assert.equal(
+    decodeText(new TextEncoder().encode("이름,값").buffer),
+    "이름,값",
+  );
   // 「한」 의 EUC-KR 바이트다.
   assert.equal(decodeText(new Uint8Array([0xc7, 0xd1]).buffer), "한");
 });

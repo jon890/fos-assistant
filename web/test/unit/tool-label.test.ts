@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { connectorLabel, isReadableDetail, toolLabel } from "../../packages/shared/src/lib/tool-label.ts";
+import {
+  connectorLabel,
+  isReadableDetail,
+  toolLabel,
+} from "../../packages/shared/src/lib/tool-label.ts";
 
 test("terminal 은 도는 중에 「작업하고 있어요」, 끝나면 「작업을 했어요」 다", () => {
   assert.equal(toolLabel("terminal", true), "작업하고 있어요");
@@ -175,13 +179,22 @@ test("원고 저장 요청 도구는 저장했다고 말하지 않고 승인을 
 
 test("플러그인 도구는 도는 중이든 끝났든 「서비스 이름 · 도구 제목」 이다", () => {
   const gmail = { service: "Gmail", title: "메일 읽기" };
-  assert.equal(toolLabel("mcp__gmail__get_message", true, gmail), "Gmail · 메일 읽기");
-  assert.equal(toolLabel("mcp__gmail__get_message", false, gmail), "Gmail · 메일 읽기");
+  assert.equal(
+    toolLabel("mcp__gmail__get_message", true, gmail),
+    "Gmail · 메일 읽기",
+  );
+  assert.equal(
+    toolLabel("mcp__gmail__get_message", false, gmail),
+    "Gmail · 메일 읽기",
+  );
 });
 
 test("제목을 선언하지 않은 플러그인 도구는 서비스 이름만 보인다", () => {
   assert.equal(connectorLabel({ service: "Gmail", title: null }), "Gmail");
-  assert.equal(toolLabel("mcp__gmail__x", false, { service: "Gmail", title: null }), "Gmail");
+  assert.equal(
+    toolLabel("mcp__gmail__x", false, { service: "Gmail", title: null }),
+    "Gmail",
+  );
 });
 
 test("그림 만들기 도구는 도는 중과 끝난 뒤 그림을 만드는 말로 보인다", () => {
@@ -194,16 +207,34 @@ test("예약 작업 지우기는 지웠다고 말하지 않고 승인을 요청�
     toolLabel("mcp__fos_assistant__task_delete", false),
     "예약 작업 삭제 승인을 요청했어요",
   );
-  assert.doesNotMatch(toolLabel("mcp__fos_assistant__task_delete", false), /지웠어요/);
+  assert.doesNotMatch(
+    toolLabel("mcp__fos_assistant__task_delete", false),
+    /지웠어요/,
+  );
 });
 
 test("agent_delegate 는 맡은 에이전트 이름을 알면 그 이름에게 맡기는 말이고, 모르면 「다른 에이전트」 다", () => {
-  assert.equal(toolLabel("mcp__fos__agent_delegate", true, null, "커리어"), "커리어에게 맡기고 있어요");
-  assert.equal(toolLabel("agent_delegate", false, null, "커리어"), "커리어에게 맡겼어요");
-  assert.equal(toolLabel("agent_delegate", true, null, null), "다른 에이전트에게 맡기고 있어요");
-  assert.equal(toolLabel("agent_delegate", false, null, "  "), "다른 에이전트에게 맡겼어요");
+  assert.equal(
+    toolLabel("mcp__fos__agent_delegate", true, null, "커리어"),
+    "커리어에게 맡기고 있어요",
+  );
+  assert.equal(
+    toolLabel("agent_delegate", false, null, "커리어"),
+    "커리어에게 맡겼어요",
+  );
+  assert.equal(
+    toolLabel("agent_delegate", true, null, null),
+    "다른 에이전트에게 맡기고 있어요",
+  );
+  assert.equal(
+    toolLabel("agent_delegate", false, null, "  "),
+    "다른 에이전트에게 맡겼어요",
+  );
   // 다른 도구에는 이름을 쓰지 않는다.
-  assert.equal(toolLabel("web_search", true, null, "커리어"), "검색하고 있어요");
+  assert.equal(
+    toolLabel("web_search", true, null, "커리어"),
+    "검색하고 있어요",
+  );
 });
 
 test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 둔 사이트 이름을 줄에 보인다", () => {
@@ -212,8 +243,14 @@ test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 
     "내 브라우저의 화면을 사진으로 봤어요",
   );
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_page_read"), true);
-  assert.equal(toolLabel("browser_page_open", false), "내 브라우저에서 주소로 이동했어요");
-  assert.equal(toolLabel("browser_tab_open", false), "내 브라우저에 탭을 열었어요");
+  assert.equal(
+    toolLabel("browser_page_open", false),
+    "내 브라우저에서 주소로 이동했어요",
+  );
+  assert.equal(
+    toolLabel("browser_tab_open", false),
+    "내 브라우저에 탭을 열었어요",
+  );
   assert.equal(isReadableDetail("browser_page_open"), true);
   assert.equal(isReadableDetail("browser_tab_open"), true);
   assert.equal(isReadableDetail("browser_page_click"), true);
@@ -225,18 +262,39 @@ test("브라우저 차례 기다리기는 사람 말로 보이고 앞에 선 건
     toolLabel("mcp__fos_assistant__browser_turn_wait", true),
     "브라우저 차례를 기다리고 있어요",
   );
-  assert.equal(toolLabel("browser_turn_wait", false), "브라우저 차례를 기다렸어요");
+  assert.equal(
+    toolLabel("browser_turn_wait", false),
+    "브라우저 차례를 기다렸어요",
+  );
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_turn_wait"), true);
 });
 
 test("로그인 알림 도구는 사람 말로 보이고 줄에 사이트 이름을 보인다", () => {
-  assert.equal(toolLabel("mcp__fos_assistant__browser_login_needed", true), "로그인이 필요한지 확인하고 있어요");
-  assert.equal(toolLabel("mcp__fos_assistant__browser_login_needed", false), "로그인이 필요하다고 알렸어요");
-  assert.equal(isReadableDetail("mcp__fos_assistant__browser_login_needed"), true);
+  assert.equal(
+    toolLabel("mcp__fos_assistant__browser_login_needed", true),
+    "로그인이 필요한지 확인하고 있어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__browser_login_needed", false),
+    "로그인이 필요하다고 알렸어요",
+  );
+  assert.equal(
+    isReadableDetail("mcp__fos_assistant__browser_login_needed"),
+    true,
+  );
 });
 
 test("지식 문서 도구는 바로 남긴 것과 제안 모두에 맞는 말로 보인다", () => {
-  assert.equal(toolLabel("mcp__fos_assistant__knowledge_write", true), "지식을 정리하고 있어요");
-  assert.equal(toolLabel("mcp__fos_assistant__knowledge_write", false), "지식을 정리했어요");
-  assert.equal(toolLabel("mcp__fos_assistant__knowledge_archive", false), "끝난 지식을 정리했어요");
+  assert.equal(
+    toolLabel("mcp__fos_assistant__knowledge_write", true),
+    "지식을 정리하고 있어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__knowledge_write", false),
+    "지식을 정리했어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__knowledge_archive", false),
+    "끝난 지식을 정리했어요",
+  );
 });

@@ -15,16 +15,22 @@ export async function pickAppPort(defaultPort: number): Promise<number> {
 
   // pickPort의 바인딩 검사도 Java의 IPv6 수신 소켓을 놓칠 수 있으므로 바로 빈 포트를 받는다.
   const fallback = pickPort(APP_PORT_ENV, 0);
-  console.warn(`경고: ${conflict.replace(/[\r\n]+/g, " ")} 빈 포트 ${fallback}에서 계속합니다.`);
+  console.warn(
+    `경고: ${conflict.replace(/[\r\n]+/g, " ")} 빈 포트 ${fallback}에서 계속합니다.`,
+  );
   return fallback;
 }
 
 async function portConflict(port: number): Promise<string | undefined> {
   // macOS에서는 Java의 IPv6 소켓이 IPv4 요청도 받는 상태에서 IPv4 바인딩이 성공할 수 있다.
-  const owners = spawnSync("lsof", ["-nP", "-t", `-iTCP:${port}`, "-sTCP:LISTEN"], {
-    encoding: "utf8",
-    timeout: 5_000,
-  });
+  const owners = spawnSync(
+    "lsof",
+    ["-nP", "-t", `-iTCP:${port}`, "-sTCP:LISTEN"],
+    {
+      encoding: "utf8",
+      timeout: 5_000,
+    },
+  );
   const pids = new Set(owners.stdout?.match(/^\d+$/gm));
   if (pids.size === 0) {
     try {
@@ -32,7 +38,7 @@ async function portConflict(port: number): Promise<string | undefined> {
         const probe = createServer();
         probe.once("error", reject);
         probe.listen(port, "127.0.0.1", () => {
-          probe.close((error) => error ? reject(error) : resolve());
+          probe.close((error) => (error ? reject(error) : resolve()));
         });
       });
       return undefined;

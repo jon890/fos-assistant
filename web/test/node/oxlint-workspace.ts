@@ -43,7 +43,10 @@ export function createLintWorkspace(): LintWorkspace {
         cwd: root,
         encoding: "utf8",
       });
-      assert.ok(result.stdout, `oxlint 가 결과를 내지 않았다: ${result.stderr}`);
+      assert.ok(
+        result.stdout,
+        `oxlint 가 결과를 내지 않았다: ${result.stderr}`,
+      );
       return JSON.parse(result.stdout).diagnostics;
     },
     remove() {

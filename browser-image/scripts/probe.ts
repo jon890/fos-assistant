@@ -154,21 +154,36 @@ console.log("peer_service: rejected");
 `;
 
 // 이미지 안의 node 로 받는 쪽이 준비됐는지 본다.
-const READY = "const r = await fetch('http://' + process.env.PROBE_ADDRESS + ':' + process.env.PROBE_PORT + '/json/version', { signal: AbortSignal.timeout(2000) }); if (r.status !== 200) process.exit(1);";
+const READY =
+  "const r = await fetch('http://' + process.env.PROBE_ADDRESS + ':' + process.env.PROBE_PORT + '/json/version', { signal: AbortSignal.timeout(2000) }); if (r.status !== 200) process.exit(1);";
 
 // 컨테이너 cgroup 의 메모리, 프로세스 수, CPU 누적 사용 시간을 읽는다.
-const CGROUP = "const fs = require('fs'); const r = k => fs.readFileSync('/sys/fs/cgroup/' + k, 'utf8').trim();"
-  + "const cpu = Object.fromEntries(r('cpu.stat').split('\\n').map(line => line.split(' ')));"
-  + "console.log(JSON.stringify({ memory_current: Number(r('memory.current')), memory_peak: Number(r('memory.peak')),"
-  + "pids_current: Number(r('pids.current')), cpu_usec: Number(cpu.usage_usec) }));";
+const CGROUP =
+  "const fs = require('fs'); const r = k => fs.readFileSync('/sys/fs/cgroup/' + k, 'utf8').trim();" +
+  "const cpu = Object.fromEntries(r('cpu.stat').split('\\n').map(line => line.split(' ')));" +
+  "console.log(JSON.stringify({ memory_current: Number(r('memory.current')), memory_peak: Number(r('memory.peak'))," +
+  "pids_current: Number(r('pids.current')), cpu_usec: Number(cpu.usage_usec) }));";
 
 // 측정 컨테이너의 로그는 남기지 않는다.
 const QUIET = ["--log-driver", "none"];
 
-function docker(args: string[], options: { input?: string; quiet?: boolean } = {}): string {
-  const run = spawnSync("docker", args, { encoding: "utf8", input: options.input,
-    stdio: ["pipe", "pipe", options.quiet ? "ignore" : "inherit"], maxBuffer: 8 * 1024 * 1024 });
-  if (run.status !== 0) throw new Error("docker " + args[0] + " 실패: " + (run.status ?? run.error?.name ?? "signal"));
+function docker(
+  args: string[],
+  options: { input?: string; quiet?: boolean } = {},
+): string {
+  const run = spawnSync("docker", args, {
+    encoding: "utf8",
+    input: options.input,
+    stdio: ["pipe", "pipe", options.quiet ? "ignore" : "inherit"],
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (run.status !== 0)
+    throw new Error(
+      "docker " +
+        args[0] +
+        " 실패: " +
+        (run.status ?? run.error?.name ?? "signal"),
+    );
   return run.stdout.trim();
 }
 
@@ -179,22 +194,30 @@ function emit(value: unknown): void {
 /** IPv4 주소를 32비트 정수로 바꾼다. */
 export function ipv4ToNumber(text: string): number {
   const parts = text.split(".");
-  if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part) || Number(part) > 255)) throw new Error(`IPv4 주소가 아니다: ${text}`);
+  if (
+    parts.length !== 4 ||
+    parts.some((part) => !/^\d{1,3}$/.test(part) || Number(part) > 255)
+  )
+    throw new Error(`IPv4 주소가 아니다: ${text}`);
   return parts.reduce((value, part) => value * 256 + Number(part), 0);
 }
 
 export function numberToIpv4(value: number): string {
-  return [24, 16, 8, 0].map(shift => Math.floor(value / 2 ** shift) % 256).join(".");
+  return [24, 16, 8, 0]
+    .map((shift) => Math.floor(value / 2 ** shift) % 256)
+    .join(".");
 }
 
 /** `a.b.c.d/n` 망 안에 주소가 있는지 본다. */
 export function inSubnet(address: string, subnet: string): boolean {
   const [network, bits] = subnet.split("/");
   const prefix = Number(bits);
-  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) throw new Error(`망 표기가 아니다: ${subnet}`);
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32)
+    throw new Error(`망 표기가 아니다: ${subnet}`);
   const size = 2 ** (32 - prefix);
   const start = ipv4ToNumber(network);
-  if (start % size !== 0) throw new Error(`망 주소에 호스트 비트가 있다: ${subnet}`);
+  if (start % size !== 0)
+    throw new Error(`망 주소에 호스트 비트가 있다: ${subnet}`);
   const value = ipv4ToNumber(address);
   return value >= start && value < start + size;
 }
@@ -337,7 +360,11 @@ const WEB_PORT = 8080;
 
 /** 서로 다른 사이트의 주소를 만든다. .test 는 공개 접미사 목록에 없어 호스트 이름마다 다른 사이트다. 첫 주소가 합성 쿠키를 남긴다. */
 export function siteUrls(count: number): string[] {
-  return Array.from({ length: count }, (_, index) => `http://site${index + 1}.test:${WEB_PORT}/${index === 0 ? "set-cookie" : ""}`);
+  return Array.from(
+    { length: count },
+    (_, index) =>
+      `http://site${index + 1}.test:${WEB_PORT}/${index === 0 ? "set-cookie" : ""}`,
+  );
 }
 
 export function siteHosts(count: number): string[] {
@@ -345,7 +372,10 @@ export function siteHosts(count: number): string[] {
 }
 
 /** 기록 줄마다 정한 칸 밖의 칸이 있거나 JSON 이 아닌 줄을 찾는다. */
-export function logLineProblems(lines: string[], fields: readonly string[]): string[] {
+export function logLineProblems(
+  lines: string[],
+  fields: readonly string[],
+): string[] {
   const problems: string[] = [];
   for (const [index, line] of lines.entries()) {
     let parsed: unknown;
@@ -355,20 +385,30 @@ export function logLineProblems(lines: string[], fields: readonly string[]): str
       problems.push(`log line ${index} is not json`);
       continue;
     }
-    const extra = Object.keys(parsed as object).filter(name => !fields.includes(name));
-    if (extra.length) problems.push(`log line ${index} has fields ${extra.join(",")}`);
+    const extra = Object.keys(parsed as object).filter(
+      (name) => !fields.includes(name),
+    );
+    if (extra.length)
+      problems.push(`log line ${index} has fields ${extra.join(",")}`);
   }
   return problems;
 }
 
 /** 열쇠 글이 출력에 있는지 본다. base64 와 hex 둘 다 찾는다. */
 export function leaksKey(text: string, key: Buffer): boolean {
-  return text.includes(key.toString("base64")) || text.includes(key.toString("hex"));
+  return (
+    text.includes(key.toString("base64")) || text.includes(key.toString("hex"))
+  );
 }
 
 /** 앞 목록의 탭이 모두 같은 번호와 주소로 뒤 목록에 남아 있는지 본다. */
-export function tabsKept(before: { id: string; url: string }[], after: { id: string; url: string }[]): boolean {
-  return before.every(tab => after.some(item => item.id === tab.id && item.url === tab.url));
+export function tabsKept(
+  before: { id: string; url: string }[],
+  after: { id: string; url: string }[],
+): boolean {
+  return before.every((tab) =>
+    after.some((item) => item.id === tab.id && item.url === tab.url),
+  );
 }
 
 function sleepMs(ms: number): void {
@@ -378,13 +418,18 @@ function sleepMs(ms: number): void {
 function main(): number {
   const { values } = parseArgs({
     options: {
-      image: { type: "string" }, subnet: { type: "string" }, "backend-address": { type: "string" },
-      "cdp-port": { type: "string" }, "profile-dir": { type: "string" }, url: { type: "string", multiple: true, default: [] },
+      image: { type: "string" },
+      subnet: { type: "string" },
+      "backend-address": { type: "string" },
+      "cdp-port": { type: "string" },
+      "profile-dir": { type: "string" },
+      url: { type: "string", multiple: true, default: [] },
       // 주소마다 열고 기다리는 초
       settle: { type: "string", default: "8" },
       // 다 연 뒤 CPU 사용률을 재는 초
       idle: { type: "string", default: "10" },
-      "shm-mb": { type: "string" }, "memory-mb": { type: "string" },
+      "shm-mb": { type: "string" },
+      "memory-mb": { type: "string" },
       // 컨테이너의 프로세스(스레드 포함) 수 한도다. 주면 컨테이너에 걸고, 렌더러 상한만큼 탭을 연 뒤 그보다 작은지 본다
       "pids-limit": { type: "string" },
       // 이미지가 Chromium 에 주어야 하는 렌더러 상한이다. 주면 실제 인자와 같은지 보고 그만큼 다른 사이트의 탭을 연다
@@ -395,14 +440,24 @@ function main(): number {
   const backendAddress = values["backend-address"];
   const profileDir = values["profile-dir"];
   const cdpPort = Number(values["cdp-port"]);
-  if (!image || !subnet || !backendAddress || !profileDir || !Number.isInteger(cdpPort)) {
-    console.error("--image, --subnet, --backend-address, --cdp-port, --profile-dir 이 필요하다");
+  if (
+    !image ||
+    !subnet ||
+    !backendAddress ||
+    !profileDir ||
+    !Number.isInteger(cdpPort)
+  ) {
+    console.error(
+      "--image, --subnet, --backend-address, --cdp-port, --profile-dir 이 필요하다",
+    );
     return 2;
   }
   const settle = Number(values.settle);
   const idle = Number(values.idle);
   const pidsLimit = values["pids-limit"] ? Number(values["pids-limit"]) : null;
-  const rendererLimit = values["renderer-limit"] ? Number(values["renderer-limit"]) : null;
+  const rendererLimit = values["renderer-limit"]
+    ? Number(values["renderer-limit"])
+    : null;
   const browserAddress = numberToIpv4(ipv4ToNumber(backendAddress) + 1);
   const peerAddress = numberToIpv4(ipv4ToNumber(backendAddress) + 2);
   const webAddress = numberToIpv4(ipv4ToNumber(backendAddress) + 3);
@@ -415,21 +470,66 @@ function main(): number {
   const problems: string[] = [];
   const directory = mkdtempSync(join(tmpdir(), "browser-probe-"));
   const mount = `${directory}:${profileDir}`;
-  const clientEnv = ["-e", `PROBE_ADDRESS=${browserAddress}`, "-e", `PROBE_PORT=${cdpPort}`];
-  const asBackend = ["run", "--rm", "-i", ...QUIET, "--network", network, "--ip", backendAddress, "--entrypoint", "node", ...clientEnv];
+  const clientEnv = [
+    "-e",
+    `PROBE_ADDRESS=${browserAddress}`,
+    "-e",
+    `PROBE_PORT=${cdpPort}`,
+  ];
+  const asBackend = [
+    "run",
+    "--rm",
+    "-i",
+    ...QUIET,
+    "--network",
+    network,
+    "--ip",
+    backendAddress,
+    "--entrypoint",
+    "node",
+    ...clientEnv,
+  ];
   const limits: string[] = [];
   if (values["shm-mb"]) limits.push("--shm-size", `${values["shm-mb"]}m`);
-  if (values["memory-mb"]) limits.push("--memory", `${values["memory-mb"]}m`, "--memory-swap", `${values["memory-mb"]}m`);
+  if (values["memory-mb"])
+    limits.push(
+      "--memory",
+      `${values["memory-mb"]}m`,
+      "--memory-swap",
+      `${values["memory-mb"]}m`,
+    );
   if (pidsLimit !== null) limits.push("--pids-limit", String(pidsLimit));
 
   // proxy 가 강제하는 격리(init, capability 없음, no-new-privileges, 재시작 없음)와 같게 띄운다.
   const tls = probeTls();
   const startBrowser = (): string => {
-    const identifier = docker(["create", ...QUIET, "--init", "--network", network, "--ip", browserAddress,
-      "-e", `NODE_OPTIONS=--require=${profileDir}/probe-heap.cjs`,
-      "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--restart", "no", ...limits, "-v", `${mount}:rw`, image]);
+    const identifier = docker([
+      "create",
+      ...QUIET,
+      "--init",
+      "--network",
+      network,
+      "--ip",
+      browserAddress,
+      "-e",
+      `NODE_OPTIONS=--require=${profileDir}/probe-heap.cjs`,
+      "--cap-drop",
+      "ALL",
+      "--security-opt",
+      "no-new-privileges",
+      "--restart",
+      "no",
+      ...limits,
+      "-v",
+      `${mount}:rw`,
+      image,
+    ]);
     containers.push(identifier);
-    docker(["cp", tls.policy, identifier + ":/etc/chromium/policies/managed/probe-ca.json"]);
+    docker([
+      "cp",
+      tls.policy,
+      identifier + ":/etc/chromium/policies/managed/probe-ca.json",
+    ]);
     docker(["start", identifier]);
     return identifier;
   };
@@ -439,18 +539,78 @@ function main(): number {
   };
   const waitCdp = (started: number): boolean => {
     while (performance.now() - started < 30_000) {
-      if (spawnSync("docker", [...asBackend, image, "--input-type=module", "-e", READY], { stdio: "ignore" }).status === 0) return true;
+      if (
+        spawnSync(
+          "docker",
+          [...asBackend, image, "--input-type=module", "-e", READY],
+          { stdio: "ignore" },
+        ).status === 0
+      )
+        return true;
       sleepMs(500);
     }
     return false;
   };
-  const inside = (identifier: string, action: string, extra: string[] = []): any =>
-    JSON.parse(docker(["exec", "-e", `PROBE_ACTION=${action}`, ...extra, identifier, "node", "-e", INSIDE]));
+  const inside = (
+    identifier: string,
+    action: string,
+    extra: string[] = [],
+  ): any =>
+    JSON.parse(
+      docker([
+        "exec",
+        "-e",
+        `PROBE_ACTION=${action}`,
+        ...extra,
+        identifier,
+        "node",
+        "-e",
+        INSIDE,
+      ]),
+    );
   const tabs = (action: string, extra: string[] = []): any =>
-    JSON.parse(docker([...asBackend, "-e", `PROBE_ACTION=${action}`, ...extra, image, "--input-type=module", "-"], { input: TABS }));
-  const callService = (op: string, method: string, mode: string, key: string, body = {}): any =>
-    JSON.parse(docker([...asBackend, "-e", `PROBE_OP=${op}`, "-e", `PROBE_METHOD=${method}`, "-e", `PROBE_MODE=${mode}`,
-      "-e", `PROBE_KEY=${key}`, "-e", `PROBE_BODY=${JSON.stringify(body)}`, image, "--input-type=module", "-"], { input: SERVICE_CALL }));
+    JSON.parse(
+      docker(
+        [
+          ...asBackend,
+          "-e",
+          `PROBE_ACTION=${action}`,
+          ...extra,
+          image,
+          "--input-type=module",
+          "-",
+        ],
+        { input: TABS },
+      ),
+    );
+  const callService = (
+    op: string,
+    method: string,
+    mode: string,
+    key: string,
+    body = {},
+  ): any =>
+    JSON.parse(
+      docker(
+        [
+          ...asBackend,
+          "-e",
+          `PROBE_OP=${op}`,
+          "-e",
+          `PROBE_METHOD=${method}`,
+          "-e",
+          `PROBE_MODE=${mode}`,
+          "-e",
+          `PROBE_KEY=${key}`,
+          "-e",
+          `PROBE_BODY=${JSON.stringify(body)}`,
+          image,
+          "--input-type=module",
+          "-",
+        ],
+        { input: SERVICE_CALL },
+      ),
+    );
   const waitService = (key: string, ms: number): any => {
     const started = performance.now();
     let answer: any = null;
@@ -463,16 +623,48 @@ function main(): number {
   };
   // 열쇠 파일은 Control Plane 처럼 켜기 전에 프로필 폴더에 쓴다. 주인은 프로필 폴더의 주인(이미지 사용자)이다.
   const writeKey = (key: string): void => {
-    const script = "const fs=require('fs'),p=require('path');const d=p.join(process.argv[1],'.fos-service');"
-      + "fs.mkdirSync(d,{recursive:true,mode:0o700});const f=p.join(d,'key');fs.writeFileSync(f,fs.readFileSync(0),{mode:0o600});"
-      + "const s=fs.statSync(process.argv[1]);fs.chownSync(d,s.uid,s.gid);fs.chownSync(f,s.uid,s.gid);";
-    docker(["run", "--rm", "-i", ...QUIET, "--user", "0", "--entrypoint", "node", "-v", mount, image, "-e", script, profileDir], { input: key });
+    const script =
+      "const fs=require('fs'),p=require('path');const d=p.join(process.argv[1],'.fos-service');" +
+      "fs.mkdirSync(d,{recursive:true,mode:0o700});const f=p.join(d,'key');fs.writeFileSync(f,fs.readFileSync(0),{mode:0o600});" +
+      "const s=fs.statSync(process.argv[1]);fs.chownSync(d,s.uid,s.gid);fs.chownSync(f,s.uid,s.gid);";
+    docker(
+      [
+        "run",
+        "--rm",
+        "-i",
+        ...QUIET,
+        "--user",
+        "0",
+        "--entrypoint",
+        "node",
+        "-v",
+        mount,
+        image,
+        "-e",
+        script,
+        profileDir,
+      ],
+      { input: key },
+    );
   };
 
   docker(["network", "create", "--subnet", subnet, network]);
   try {
     // 프로필 디렉터리를 이미지의 browser 사용자에게 준다. UID 는 이미지에 들어 있어 여기서 알 필요가 없다.
-    docker(["run", "--rm", ...QUIET, "--user", "0", "--entrypoint", "chown", "-v", mount, image, "browser:browser", profileDir]);
+    docker([
+      "run",
+      "--rm",
+      ...QUIET,
+      "--user",
+      "0",
+      "--entrypoint",
+      "chown",
+      "-v",
+      mount,
+      image,
+      "browser:browser",
+      profileDir,
+    ]);
 
     // 이미지 검사의 서비스만 힙을 표본으로 읽는다. 운영 이미지에는 측정 경로나 포트를 더하지 않는다.
     const sampler = `if (process.argv[1]?.endsWith("/browser-service/server.ts")) {
@@ -487,166 +679,530 @@ function main(): number {
         fs.renameSync(file + ".new", file);
       }, 50).unref();
     }`;
-    docker(["run", "--rm", "-i", ...QUIET, "--entrypoint", "node", "-v", mount, image, "-e",
-      "require('fs').writeFileSync(process.argv[1],require('fs').readFileSync(0))", profileDir + "/probe-heap.cjs"], { input: sampler });
+    docker(
+      [
+        "run",
+        "--rm",
+        "-i",
+        ...QUIET,
+        "--entrypoint",
+        "node",
+        "-v",
+        mount,
+        image,
+        "-e",
+        "require('fs').writeFileSync(process.argv[1],require('fs').readFileSync(0))",
+        profileDir + "/probe-heap.cjs",
+      ],
+      { input: sampler },
+    );
 
     // 1. 열쇠 파일 없이 띄운다. 앞 Control Plane 이 새 이미지를 지금처럼 쓰는 경우다(REQ13).
     let started = performance.now();
     let identifier = startBrowser();
-    if (!waitCdp(started)) throw new Error("CDP did not answer within 30 seconds");
-    emit({ ready_seconds: Math.round((performance.now() - started) / 10) / 100 });
+    if (!waitCdp(started))
+      throw new Error("CDP did not answer within 30 seconds");
+    emit({
+      ready_seconds: Math.round((performance.now() - started) / 10) / 100,
+    });
     emit({ after_start: cgroup(identifier) });
-    const result = JSON.parse(docker([...asBackend, "-e", `PROBE_URLS=${JSON.stringify(values.url)}`, "-e", `PROBE_SETTLE=${settle}`,
-      image, "--input-type=module", "-"], { input: CLIENT }));
+    const result = JSON.parse(
+      docker(
+        [
+          ...asBackend,
+          "-e",
+          `PROBE_URLS=${JSON.stringify(values.url)}`,
+          "-e",
+          `PROBE_SETTLE=${settle}`,
+          image,
+          "--input-type=module",
+          "-",
+        ],
+        { input: CLIENT },
+      ),
+    );
     emit(result);
     const before = cgroup(identifier);
     sleepMs(idle * 1000);
     const after = cgroup(identifier);
-    emit({ after_pages: after, idle_cpu_percent: Math.round((after.cpu_usec - before.cpu_usec) / (idle * 10 ** 4) * 10) / 10 });
-    emit({ rejections: docker(["run", "--rm", "-i", ...QUIET, "--network", network, "--ip", peerAddress, "--cap-drop", "ALL",
-      "--security-opt", "no-new-privileges", "--entrypoint", "node", ...clientEnv, image, "--input-type=module", "-"], { input: DENIED }).split("\n") });
+    emit({
+      after_pages: after,
+      idle_cpu_percent:
+        Math.round(
+          ((after.cpu_usec - before.cpu_usec) / (idle * 10 ** 4)) * 10,
+        ) / 10,
+    });
+    emit({
+      rejections: docker(
+        [
+          "run",
+          "--rm",
+          "-i",
+          ...QUIET,
+          "--network",
+          network,
+          "--ip",
+          peerAddress,
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges",
+          "--entrypoint",
+          "node",
+          ...clientEnv,
+          image,
+          "--input-type=module",
+          "-",
+        ],
+        { input: DENIED },
+      ).split("\n"),
+    });
     const identity = result.identity;
-    const brands: string[] = [...identity.brands, ...result.pages.flatMap((item: { brands: string[] | null }) => item.brands ?? [])];
-    if (identity.userAgent.includes("Headless") || brands.some(brand => brand.includes("Headless"))) problems.push("headless marker in user agent");
-    if (identity.webdriver !== false) problems.push("navigator.webdriver is not false");
+    const brands: string[] = [
+      ...identity.brands,
+      ...result.pages.flatMap(
+        (item: { brands: string[] | null }) => item.brands ?? [],
+      ),
+    ];
+    if (
+      identity.userAgent.includes("Headless") ||
+      brands.some((brand) => brand.includes("Headless"))
+    )
+      problems.push("headless marker in user agent");
+    if (identity.webdriver !== false)
+      problems.push("navigator.webdriver is not false");
     if (!result.screenshot_bytes) problems.push("empty screenshot");
     if (!result.screencast) problems.push("no screencast frame");
-    if (!result.dialog_seen) problems.push("dialog was not seen through the relay");
-    const keyless = callService("ready", "GET", "signed", randomBytes(32).toString("base64"));
+    if (!result.dialog_seen)
+      problems.push("dialog was not seen through the relay");
+    const keyless = callService(
+      "ready",
+      "GET",
+      "signed",
+      randomBytes(32).toString("base64"),
+    );
     emit({ keyless_service: keyless });
-    if (keyless.status !== 503 || keyless.body?.code !== "no_key" || keyless.signed) problems.push("service without key did not answer no_key");
+    if (
+      keyless.status !== 503 ||
+      keyless.body?.code !== "no_key" ||
+      keyless.signed
+    )
+      problems.push("service without key did not answer no_key");
     if (rendererLimit !== null) {
       const actual = inside(identifier, "renderer_limit");
       emit({ renderer_process_limit: actual });
-      if (Number(actual) !== rendererLimit) problems.push(`renderer process limit is ${actual}, expected ${rendererLimit}`);
+      if (Number(actual) !== rendererLimit)
+        problems.push(
+          `renderer process limit is ${actual}, expected ${rendererLimit}`,
+        );
     }
     stopBrowser(identifier);
 
     // 2. 열쇠 파일을 두고 띄운다(REQ9, REQ10, REQ11, REQ15).
     const cookie = randomBytes(8).toString("hex");
     const tabCount = rendererLimit ?? 8;
-    const web = docker(["run", "-d", ...QUIET, "--network", network, "--ip", webAddress,
-      ...siteHosts(tabCount).flatMap(host => ["--network-alias", host]), "-e", `PROBE_COOKIE=${cookie}`,
-      "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--entrypoint", "node", image, "-e", WEB]);
+    const web = docker([
+      "run",
+      "-d",
+      ...QUIET,
+      "--network",
+      network,
+      "--ip",
+      webAddress,
+      ...siteHosts(tabCount).flatMap((host) => ["--network-alias", host]),
+      "-e",
+      `PROBE_COOKIE=${cookie}`,
+      "--cap-drop",
+      "ALL",
+      "--security-opt",
+      "no-new-privileges",
+      "--entrypoint",
+      "node",
+      image,
+      "-e",
+      WEB,
+    ]);
     containers.push(web);
-    docker(["exec", "-i", web, "node", "-e",
-      "require('fs').writeFileSync('/tmp/probe-server.json',require('fs').readFileSync(0),{mode:0o600})"], { input: tls.credentials });
+    docker(
+      [
+        "exec",
+        "-i",
+        web,
+        "node",
+        "-e",
+        "require('fs').writeFileSync('/tmp/probe-server.json',require('fs').readFileSync(0),{mode:0o600})",
+      ],
+      { input: tls.credentials },
+    );
     docker(["exec", "-d", web, "node", "-e", SECURE_WEB]);
     const key = randomBytes(32).toString("base64");
     writeKey(key);
     started = performance.now();
     identifier = startBrowser();
-    if (!waitCdp(started)) throw new Error("CDP did not answer within 30 seconds with key");
+    if (!waitCdp(started))
+      throw new Error("CDP did not answer within 30 seconds with key");
     const readyAnswer = waitService(key, 15_000);
     emit({ service_ready: readyAnswer });
-    if (readyAnswer?.status !== 200 || !readyAnswer.verified || readyAnswer.body?.result?.chromium !== true) problems.push("signed ready did not succeed");
-    else if (JSON.stringify(readyAnswer.body.result.operations) !== JSON.stringify(Object.keys(OPERATIONS))) problems.push("ready operations differ from the source");
+    if (
+      readyAnswer?.status !== 200 ||
+      !readyAnswer.verified ||
+      readyAnswer.body?.result?.chromium !== true
+    )
+      problems.push("signed ready did not succeed");
+    else if (
+      JSON.stringify(readyAnswer.body.result.operations) !==
+      JSON.stringify(Object.keys(OPERATIONS))
+    )
+      problems.push("ready operations differ from the source");
     const keyPresent = inside(identifier, "key_present");
     emit({ key_file_after_start: keyPresent });
     if (keyPresent !== false) problems.push("key file remains in the profile");
     const config = [
-      docker(["inspect", identifier], { quiet: true }), docker(["image", "inspect", image], { quiet: true }),
+      docker(["inspect", identifier], { quiet: true }),
+      docker(["image", "inspect", image], { quiet: true }),
       docker(["history", "--no-trunc", image], { quiet: true }),
     ].join("\n");
-    if (leaksKey(config, Buffer.from(key, "base64"))) problems.push("key appears in container or image metadata");
+    if (leaksKey(config, Buffer.from(key, "base64")))
+      problems.push("key appears in container or image metadata");
     const unsigned = callService("ready", "GET", "unsigned", key);
     const wrong = callService("startup.trim", "POST", "wrong_key", key);
     emit({ unsigned, wrong_key: wrong });
-    if (unsigned.status !== 401 || unsigned.body?.code !== "bad_auth" || unsigned.signed) problems.push("unsigned request was not rejected");
-    if (wrong.status !== 401 || wrong.body?.code !== "bad_auth" || wrong.signed) problems.push("wrong key request was not rejected");
+    if (
+      unsigned.status !== 401 ||
+      unsigned.body?.code !== "bad_auth" ||
+      unsigned.signed
+    )
+      problems.push("unsigned request was not rejected");
+    if (wrong.status !== 401 || wrong.body?.code !== "bad_auth" || wrong.signed)
+      problems.push("wrong key request was not rejected");
     const trim = callService("startup.trim", "POST", "signed", key);
     emit({ startup_trim: trim });
-    if (trim.status !== 200 || !trim.verified || typeof trim.body?.result?.closed !== "number") problems.push("signed startup.trim did not succeed");
+    if (
+      trim.status !== 200 ||
+      !trim.verified ||
+      typeof trim.body?.result?.closed !== "number"
+    )
+      problems.push("signed startup.trim did not succeed");
     const serviceAtStart = inside(identifier, "service");
-    emit({ service_after_start: serviceAtStart, processes_after_start: inside(identifier, "processes"), after_start_with_service: cgroup(identifier) });
-    if (serviceAtStart === null) problems.push("service process was not found after start");
+    emit({
+      service_after_start: serviceAtStart,
+      processes_after_start: inside(identifier, "processes"),
+      after_start_with_service: cgroup(identifier),
+    });
+    if (serviceAtStart === null)
+      problems.push("service process was not found after start");
 
-    const loginProbe = readFileSync(new URL("../tests/login-screen.mjs", import.meta.url), "utf8");
-    emit(JSON.parse(docker([...asBackend, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-      image, "--input-type=module", "-"], { input: loginProbe })));
+    const loginProbe = readFileSync(
+      new URL("../tests/login-screen.mjs", import.meta.url),
+      "utf8",
+    );
+    emit(
+      JSON.parse(
+        docker(
+          [
+            ...asBackend,
+            "-e",
+            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+            image,
+            "--input-type=module",
+            "-",
+          ],
+          { input: loginProbe },
+        ),
+      ),
+    );
 
     // 서로 다른 사이트의 탭을 렌더러 상한만큼 열고 프로세스 수와 서비스 메모리를 잰다(REQ15).
     tabs("open", ["-e", `PROBE_URLS=${JSON.stringify(siteUrls(tabCount))}`]);
     sleepMs(settle * 1000);
     const loaded = cgroup(identifier);
     const serviceLoaded = inside(identifier, "service");
-    emit({ after_site_tabs: loaded, processes: inside(identifier, "processes"), service_after_tabs: serviceLoaded });
-    if (serviceLoaded === null) problems.push("service process was not found after opening tabs");
-    if (pidsLimit !== null && loaded.pids_current >= pidsLimit) problems.push(`pids ${loaded.pids_current} reached limit ${pidsLimit}`);
+    emit({
+      after_site_tabs: loaded,
+      processes: inside(identifier, "processes"),
+      service_after_tabs: serviceLoaded,
+    });
+    if (serviceLoaded === null)
+      problems.push("service process was not found after opening tabs");
+    if (pidsLimit !== null && loaded.pids_current >= pidsLimit)
+      problems.push(`pids ${loaded.pids_current} reached limit ${pidsLimit}`);
 
-    const selectedProbe = readFileSync(new URL("../tests/selected-page.mjs", import.meta.url), "utf8");
-    emit(JSON.parse(docker(["exec", "-i", "-e", `PROBE_PORT=${cdpPort + 1}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-      identifier, "node", "--input-type=module", "-"], { input: selectedProbe })));
+    const selectedProbe = readFileSync(
+      new URL("../tests/selected-page.mjs", import.meta.url),
+      "utf8",
+    );
+    emit(
+      JSON.parse(
+        docker(
+          [
+            "exec",
+            "-i",
+            "-e",
+            `PROBE_PORT=${cdpPort + 1}`,
+            "-e",
+            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+            identifier,
+            "node",
+            "--input-type=module",
+            "-",
+          ],
+          { input: selectedProbe },
+        ),
+      ),
+    );
     // 격리된 선택자 엔진이 기존 CDP 연결에서 도는지 본다(설계 "Playwright 로 요소를 다루는 방법" 의 "이미지 PR 이 먼저 확인할 것").
-    const engineProbe = readFileSync(new URL("../tests/engine-image.mjs", import.meta.url), "utf8");
-    emit(JSON.parse(docker(["exec", "-i", "-e", `PROBE_PORT=${cdpPort + 1}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-      identifier, "node", "--input-type=module", "-"], { input: engineProbe })));
+    const engineProbe = readFileSync(
+      new URL("../tests/engine-image.mjs", import.meta.url),
+      "utf8",
+    );
+    emit(
+      JSON.parse(
+        docker(
+          [
+            "exec",
+            "-i",
+            "-e",
+            `PROBE_PORT=${cdpPort + 1}`,
+            "-e",
+            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+            identifier,
+            "node",
+            "--input-type=module",
+            "-",
+          ],
+          { input: engineProbe },
+        ),
+      ),
+    );
     const listening = inside(identifier, "listeners");
-    const client = readFileSync(new URL("../tests/image-client.mjs", import.meta.url), "utf8");
-    const readingProbe = client + readFileSync(new URL("../tests/reading-image.mjs", import.meta.url), "utf8");
-    const legacy = readFileSync(new URL("../../backend/core/src/main/resources/browser/page-read.js", import.meta.url), "utf8");
-    const reading = JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${key}`, "-e", `PROBE_LEGACY=${legacy}`,
-      "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`, image, "--input-type=module", "-"], { input: readingProbe }));
-    emit({ large_photo_bytes: reading.large_photo_bytes, read_bytes: reading.read_bytes, password_masked: reading.password_masked, dialogs: reading.dialogs });
-    if (JSON.stringify(inside(identifier, "listeners")) !== JSON.stringify(listening)) problems.push("연결 뒤 대기 포트가 달라졌다");
-    if (!inside(identifier, "downloads")) problems.push("연결 전후 내려받은 파일의 위치나 내용이 달라졌다");
-    const attached = callService("screen.tabs", "POST", "signed", key, { pluginTabs: [] });
-    if (!attached.verified || !attached.body?.result?.currentTabId) throw new Error("창 목록 연결 실패: " + attached.body?.code);
+    const client = readFileSync(
+      new URL("../tests/image-client.mjs", import.meta.url),
+      "utf8",
+    );
+    const readingProbe =
+      client +
+      readFileSync(
+        new URL("../tests/reading-image.mjs", import.meta.url),
+        "utf8",
+      );
+    const legacy = readFileSync(
+      new URL(
+        "../../backend/core/src/main/resources/browser/page-read.js",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const reading = JSON.parse(
+      docker(
+        [
+          ...asBackend,
+          "-e",
+          `PROBE_KEY=${key}`,
+          "-e",
+          `PROBE_LEGACY=${legacy}`,
+          "-e",
+          `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+          image,
+          "--input-type=module",
+          "-",
+        ],
+        { input: readingProbe },
+      ),
+    );
+    emit({
+      large_photo_bytes: reading.large_photo_bytes,
+      read_bytes: reading.read_bytes,
+      password_masked: reading.password_masked,
+      dialogs: reading.dialogs,
+    });
+    if (
+      JSON.stringify(inside(identifier, "listeners")) !==
+      JSON.stringify(listening)
+    )
+      problems.push("연결 뒤 대기 포트가 달라졌다");
+    if (!inside(identifier, "downloads"))
+      problems.push("연결 전후 내려받은 파일의 위치나 내용이 달라졌다");
+    const attached = callService("screen.tabs", "POST", "signed", key, {
+      pluginTabs: [],
+    });
+    if (!attached.verified || !attached.body?.result?.currentTabId)
+      throw new Error("창 목록 연결 실패: " + attached.body?.code);
     const afterAttach = inside(identifier, "service");
-    emit({ service_after_attach: afterAttach, processes_after_attach: inside(identifier, "processes"), attached: cgroup(identifier) });
-    const rules = { pluginTabs: [], ownedSites: [], excludedTabIds: [], busyRootTabIds: { relay: [], login: [] } };
+    emit({
+      service_after_attach: afterAttach,
+      processes_after_attach: inside(identifier, "processes"),
+      attached: cgroup(identifier),
+    });
+    const rules = {
+      pluginTabs: [],
+      ownedSites: [],
+      excludedTabIds: [],
+      busyRootTabIds: { relay: [], login: [] },
+    };
     const current = callService("screen.read", "POST", "signed", key, rules);
-    if (!current.verified || !current.body?.result?.page?.url) throw new Error("화면 읽기 실패: " + current.body?.code);
+    if (!current.verified || !current.body?.result?.page?.url)
+      throw new Error("화면 읽기 실패: " + current.body?.code);
     const shot = callService("screen.screenshot", "POST", "signed", key, rules);
-    if (!shot.verified || !shot.body?.result?.imageBase64) throw new Error("화면 사진 실패: " + shot.body?.code);
-    emit({ read_site: new URL(current.body.result.documentUrl).hostname, screenshot_bytes: Buffer.from(shot.body.result.imageBase64, "base64").length });
+    if (!shot.verified || !shot.body?.result?.imageBase64)
+      throw new Error("화면 사진 실패: " + shot.body?.code);
+    emit({
+      read_site: new URL(current.body.result.documentUrl).hostname,
+      screenshot_bytes: Buffer.from(shot.body.result.imageBase64, "base64")
+        .length,
+    });
 
     // 주소로 가기, 누르기, 묶음 조작, 멈춤을 합성 페이지에서 본다(스펙 REQ3). 동작마다 10번 잰 중앙값도 낸다.
-    const actingProbe = client + readFileSync(new URL("../tests/acting-image.mjs", import.meta.url), "utf8");
-    emit(JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${key}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-      image, "--input-type=module", "-"], { input: actingProbe })));
-    emit({ service_after_acts: inside(identifier, "service"), processes_after_acts: inside(identifier, "processes"), after_acts: cgroup(identifier) });
+    const actingProbe =
+      client +
+      readFileSync(
+        new URL("../tests/acting-image.mjs", import.meta.url),
+        "utf8",
+      );
+    emit(
+      JSON.parse(
+        docker(
+          [
+            ...asBackend,
+            "-e",
+            `PROBE_KEY=${key}`,
+            "-e",
+            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+            image,
+            "--input-type=module",
+            "-",
+          ],
+          { input: actingProbe },
+        ),
+      ),
+    );
+    emit({
+      service_after_acts: inside(identifier, "service"),
+      processes_after_acts: inside(identifier, "processes"),
+      after_acts: cgroup(identifier),
+    });
 
     const tabsBefore = tabs("list");
     const cookiesBefore = tabs("cookies");
     const killed = inside(identifier, "service").pid;
-    const reconnect = client + readFileSync(new URL("../tests/reconnect-image.mjs", import.meta.url), "utf8");
+    const reconnect =
+      client +
+      readFileSync(
+        new URL("../tests/reconnect-image.mjs", import.meta.url),
+        "utf8",
+      );
     // 이 검사에서 만든 서비스에만 신호를 보낸다. 중계 손님은 계속 합성 backend 주소를 사용한다.
-    emit(JSON.parse(docker([...asBackend, "--pid", "container:" + identifier, "-e", `PROBE_SERVICE_PID=${killed}`,
-      "-e", `PROBE_KEY=${key}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-      image, "--input-type=module", "-"], { input: reconnect })));
-    const peak = inside(identifier, "heap_peak", ["-e", `PROBE_SERVICE_PID=${killed}`]);
+    emit(
+      JSON.parse(
+        docker(
+          [
+            ...asBackend,
+            "--pid",
+            "container:" + identifier,
+            "-e",
+            `PROBE_SERVICE_PID=${killed}`,
+            "-e",
+            `PROBE_KEY=${key}`,
+            "-e",
+            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+            image,
+            "--input-type=module",
+            "-",
+          ],
+          { input: reconnect },
+        ),
+      ),
+    );
+    const peak = inside(identifier, "heap_peak", [
+      "-e",
+      `PROBE_SERVICE_PID=${killed}`,
+    ]);
     emit({ heap_peak_bytes: peak, heap_limit_mib: SERVICE_HEAP_MB });
-    if (!(peak > 0 && peak * 2 <= SERVICE_HEAP_MB * 1024 ** 2)) problems.push("서비스 힙 상한이 측정한 최대 힙의 두 배보다 작다");
+    if (!(peak > 0 && peak * 2 <= SERVICE_HEAP_MB * 1024 ** 2))
+      problems.push("서비스 힙 상한이 측정한 최대 힙의 두 배보다 작다");
     const restarted = waitService(key, 15_000);
     const serviceAfter = inside(identifier, "service");
     const tabsAfter = tabs("list");
     const cookiesAfter = tabs("cookies");
-    emit({ service_restart: { killed: killed !== null, answered: restarted?.status === 200, new_pid: serviceAfter?.pid !== killed },
-      tabs_before: tabsBefore.length, tabs_after: tabsAfter.length, cookies: cookiesBefore.length });
+    emit({
+      service_restart: {
+        killed: killed !== null,
+        answered: restarted?.status === 200,
+        new_pid: serviceAfter?.pid !== killed,
+      },
+      tabs_before: tabsBefore.length,
+      tabs_after: tabsAfter.length,
+      cookies: cookiesBefore.length,
+    });
     if (killed === null) problems.push("service process was not found to kill");
-    if (serviceAfter === null || serviceAfter.pid === killed) problems.push("service did not restart as a new process");
-    if (restarted?.status !== 200 || !restarted.verified) problems.push("service did not come back after it was killed");
-    if (!tabsKept(tabsBefore, tabsAfter)) problems.push("tabs changed after the service restarted");
-    if (cookiesBefore.length === 0 || JSON.stringify(cookiesBefore) !== JSON.stringify(cookiesAfter)) problems.push("synthetic cookie changed after the service restarted");
-    if (containerExited(identifier)) problems.push("browser container exited while the service restarted");
+    if (serviceAfter === null || serviceAfter.pid === killed)
+      problems.push("service did not restart as a new process");
+    if (restarted?.status !== 200 || !restarted.verified)
+      problems.push("service did not come back after it was killed");
+    if (!tabsKept(tabsBefore, tabsAfter))
+      problems.push("tabs changed after the service restarted");
+    if (
+      cookiesBefore.length === 0 ||
+      JSON.stringify(cookiesBefore) !== JSON.stringify(cookiesAfter)
+    )
+      problems.push("synthetic cookie changed after the service restarted");
+    if (containerExited(identifier))
+      problems.push("browser container exited while the service restarted");
 
     // 기록에는 정한 칸만 있다(REQ11).
     const linesBefore: string[] = inside(identifier, "log");
     emit({ log_lines: linesBefore.length });
-    for (const marker of ["probe-private-screen", "probe-private-query", "probe-private-html", "probe-private-text", "probe-private-secret", reading.image_prefix]) {
-      if (linesBefore.some(line => line.includes(marker))) problems.push("동작 기록에 문서 내용이 남았다");
+    for (const marker of [
+      "probe-private-screen",
+      "probe-private-query",
+      "probe-private-html",
+      "probe-private-text",
+      "probe-private-secret",
+      reading.image_prefix,
+    ]) {
+      if (linesBefore.some((line) => line.includes(marker)))
+        problems.push("동작 기록에 문서 내용이 남았다");
     }
-    const records = linesBefore.map(line => JSON.parse(line));
-    if (!records.some(row => row.op === "screen.read" && row.site === new URL(siteUrls(1)[0]).hostname)) problems.push("화면 읽기 기록에 사이트가 없다");
+    const records = linesBefore.map((line) => JSON.parse(line));
+    if (
+      !records.some(
+        (row) =>
+          row.op === "screen.read" &&
+          row.site === new URL(siteUrls(1)[0]).hostname,
+      )
+    )
+      problems.push("화면 읽기 기록에 사이트가 없다");
     for (const code of ["secret_visible", "too_large"]) {
-      if (!records.some(row => row.code === code && row.site === new URL(siteUrls(1)[0]).hostname)) problems.push("실패 기록에 사이트가 없다: " + code);
+      if (
+        !records.some(
+          (row) =>
+            row.code === code && row.site === new URL(siteUrls(1)[0]).hostname,
+        )
+      )
+        problems.push("실패 기록에 사이트가 없다: " + code);
     }
-    if (records.some(row => row.op === "screen.tabs" && row.caller === "screen")) problems.push("원격 화면 목록이 기록에 남았다");
-    if (!records.some(row => row.op === "screen.act" && row.steps === 5 && row.site === new URL(siteUrls(1)[0]).hostname)) problems.push("조작 기록에 단계 수와 사이트가 없다");
-    if (!records.some(row => row.op === "screen.navigate" && row.code === "page_unreachable")) problems.push("닿지 못한 주소로 가기의 기록이 없다");
+    if (
+      records.some((row) => row.op === "screen.tabs" && row.caller === "screen")
+    )
+      problems.push("원격 화면 목록이 기록에 남았다");
+    if (
+      !records.some(
+        (row) =>
+          row.op === "screen.act" &&
+          row.steps === 5 &&
+          row.site === new URL(siteUrls(1)[0]).hostname,
+      )
+    )
+      problems.push("조작 기록에 단계 수와 사이트가 없다");
+    if (
+      !records.some(
+        (row) =>
+          row.op === "screen.navigate" && row.code === "page_unreachable",
+      )
+    )
+      problems.push("닿지 못한 주소로 가기의 기록이 없다");
     problems.push(...logLineProblems(linesBefore, FIELDS));
-    if (!linesBefore.some(line => line.includes('"op":"startup.trim"'))) problems.push("startup.trim was not logged");
+    if (!linesBefore.some((line) => line.includes('"op":"startup.trim"')))
+      problems.push("startup.trim was not logged");
     stopBrowser(identifier);
 
     // 3. 같은 프로필로 다시 띄워도 앞 기록이 남는다(REQ11).
@@ -654,18 +1210,64 @@ function main(): number {
     writeKey(nextKey);
     started = performance.now();
     identifier = startBrowser();
-    if (!waitCdp(started)) throw new Error("CDP did not answer within 30 seconds after restart");
-    if (waitService(nextKey, 15_000)?.status !== 200) problems.push("signed ready did not succeed after container restart");
+    if (!waitCdp(started))
+      throw new Error("CDP did not answer within 30 seconds after restart");
+    if (waitService(nextKey, 15_000)?.status !== 200)
+      problems.push("signed ready did not succeed after container restart");
     // 켠 직후의 첫 주소로 가기와 읽기가 성공하는지 본다. 이 서비스는 아직 화면 동작을 받은 적이 없다(설계 DECISION23).
-    const startupProbe = client + readFileSync(new URL("../tests/startup-image.mjs", import.meta.url), "utf8");
-    emit(JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${nextKey}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-      image, "--input-type=module", "-"], { input: startupProbe })));
-    const crashProbe = client + readFileSync(new URL("../tests/crash-image.mjs", import.meta.url), "utf8");
-    emit(JSON.parse(docker([...asBackend, "-e", `PROBE_KEY=${nextKey}`, "-e", `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-      image, "--input-type=module", "-"], { input: crashProbe })));
+    const startupProbe =
+      client +
+      readFileSync(
+        new URL("../tests/startup-image.mjs", import.meta.url),
+        "utf8",
+      );
+    emit(
+      JSON.parse(
+        docker(
+          [
+            ...asBackend,
+            "-e",
+            `PROBE_KEY=${nextKey}`,
+            "-e",
+            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+            image,
+            "--input-type=module",
+            "-",
+          ],
+          { input: startupProbe },
+        ),
+      ),
+    );
+    const crashProbe =
+      client +
+      readFileSync(
+        new URL("../tests/crash-image.mjs", import.meta.url),
+        "utf8",
+      );
+    emit(
+      JSON.parse(
+        docker(
+          [
+            ...asBackend,
+            "-e",
+            `PROBE_KEY=${nextKey}`,
+            "-e",
+            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+            image,
+            "--input-type=module",
+            "-",
+          ],
+          { input: crashProbe },
+        ),
+      ),
+    );
     const linesAfter: string[] = inside(identifier, "log");
     emit({ log_lines_after_restart: linesAfter.length });
-    if (!linesBefore.every(line => linesAfter.includes(line)) || linesAfter.length <= linesBefore.length) problems.push("log lines were lost across container restart");
+    if (
+      !linesBefore.every((line) => linesAfter.includes(line)) ||
+      linesAfter.length <= linesBefore.length
+    )
+      problems.push("log lines were lost across container restart");
 
     if (problems.length) {
       emit({ problems });
@@ -674,12 +1276,45 @@ function main(): number {
     return 0;
   } finally {
     tls.cleanup();
-    for (const identifier of [...containers]) docker(["rm", "-f", identifier], { quiet: true });
+    for (const identifier of [...containers])
+      docker(["rm", "-f", identifier], { quiet: true });
     // 이미지 사용자 소유로 남은 프로필 파일은 호스트 사용자가 지우지 못할 수 있어 컨테이너 안에서 지운다.
     // 폴더 자체도 호스트 사용자에게 돌려준다. Linux 의 /tmp 는 sticky 라 주인만 폴더를 지울 수 있다.
-    const mountBack = ["run", "--rm", ...QUIET, "--user", "0", "-v", `${directory}:${profileDir}`];
-    spawnSync("docker", [...mountBack, "--entrypoint", "find", image, profileDir, "-mindepth", "1", "-delete"], { stdio: "inherit" });
-    spawnSync("docker", [...mountBack, "--entrypoint", "chown", image, `${process.getuid!()}:${process.getgid!()}`, profileDir], { stdio: "inherit" });
+    const mountBack = [
+      "run",
+      "--rm",
+      ...QUIET,
+      "--user",
+      "0",
+      "-v",
+      `${directory}:${profileDir}`,
+    ];
+    spawnSync(
+      "docker",
+      [
+        ...mountBack,
+        "--entrypoint",
+        "find",
+        image,
+        profileDir,
+        "-mindepth",
+        "1",
+        "-delete",
+      ],
+      { stdio: "inherit" },
+    );
+    spawnSync(
+      "docker",
+      [
+        ...mountBack,
+        "--entrypoint",
+        "chown",
+        image,
+        `${process.getuid!()}:${process.getgid!()}`,
+        profileDir,
+      ],
+      { stdio: "inherit" },
+    );
     try {
       rmdirSync(directory);
     } finally {
@@ -690,7 +1325,11 @@ function main(): number {
 
 /** 컨테이너가 끝났는지 본다. */
 function containerExited(identifier: string): boolean {
-  return docker(["inspect", "-f", "{{.State.Running}}", identifier], { quiet: true }) !== "true";
+  return (
+    docker(["inspect", "-f", "{{.State.Running}}", identifier], {
+      quiet: true,
+    }) !== "true"
+  );
 }
 
 if (import.meta.main) process.exitCode = main();

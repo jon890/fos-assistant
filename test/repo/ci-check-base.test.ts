@@ -5,16 +5,24 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-const CI = readFileSync(join(import.meta.dirname, "../../.github/workflows/ci.yml"), "utf8");
+const CI = readFileSync(
+  join(import.meta.dirname, "../../.github/workflows/ci.yml"),
+  "utf8",
+);
 
 /** 그 이름의 env 줄이 하나뿐인지 보고 돌려준다. 같은 이름이 둘이면 한쪽만 고쳐질 수 있다. */
 function envLine(name: string): string {
-  const lines = CI.split("\n").filter((item) => item.trim().startsWith(`${name}:`));
+  const lines = CI.split("\n").filter((item) =>
+    item.trim().startsWith(`${name}:`),
+  );
   assert.equal(lines.length, 1, `ci.yml 에 ${name} 줄이 하나여야 한다`);
   return lines[0].trim();
 }
 
-const UNIT = CI.slice(CI.indexOf("\n  unit:\n"), CI.indexOf("\n  bun-audit:\n"));
+const UNIT = CI.slice(
+  CI.indexOf("\n  unit:\n"),
+  CI.indexOf("\n  bun-audit:\n"),
+);
 
 test("플러그인 버전 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
   assert.equal(envLine("PLUGIN_BASE"), "PLUGIN_BASE: HEAD^1");

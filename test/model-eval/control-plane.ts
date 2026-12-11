@@ -16,7 +16,11 @@ export type ExecutionNode = {
   executionId: number;
   status: string;
   latencyMs: number | null;
-  events: { eventType: string; toolName: string | null; failed: boolean | null }[];
+  events: {
+    eventType: string;
+    toolName: string | null;
+    failed: boolean | null;
+  }[];
   children: ExecutionNode[];
 };
 export type ExecutionTree = { root: ExecutionNode; truncated: boolean };
@@ -36,8 +40,14 @@ export class ControlPlane {
     this.timeoutMs = timeoutMs;
   }
 
-  private async request(method: string, path: string, body?: unknown): Promise<Response> {
-    const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` };
+  private async request(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<Response> {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${this.token}`,
+    };
     let payload: FormData | string | undefined;
     if (body instanceof FormData) payload = body;
     else if (body !== undefined) {
@@ -54,7 +64,11 @@ export class ControlPlane {
       let code = "";
       try {
         const parsed: unknown = await response.json();
-        if (parsed && typeof parsed === "object" && typeof (parsed as { code?: unknown }).code === "string")
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          typeof (parsed as { code?: unknown }).code === "string"
+        )
           code = ` ${(parsed as { code: string }).code}`;
       } catch {
         // 본문이 JSON 이 아니면 상태 코드만 알린다
@@ -64,23 +78,43 @@ export class ControlPlane {
     return response;
   }
 
-  private async json<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async json<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     return (await (await this.request(method, path, body)).json()) as T;
   }
 
   async startConversation(agentCode: string): Promise<string> {
-    const body = await this.json<{ conversationId: string }>("POST", "/api/v1/chat/conversations", { agentCode });
+    const body = await this.json<{ conversationId: string }>(
+      "POST",
+      "/api/v1/chat/conversations",
+      { agentCode },
+    );
     return body.conversationId;
   }
 
   async chooseTier(conversationId: string, tier: string): Promise<void> {
-    await this.request("PUT", `/api/v1/chat/conversations/${conversationId}/model-tier`, { mode: "TIER", tier });
+    await this.request(
+      "PUT",
+      `/api/v1/chat/conversations/${conversationId}/model-tier`,
+      { mode: "TIER", tier },
+    );
   }
 
-  async upload(conversationId: string, name: string, bytes: Uint8Array): Promise<number> {
+  async upload(
+    conversationId: string,
+    name: string,
+    bytes: Uint8Array,
+  ): Promise<number> {
     const form = new FormData();
     form.append("file", new Blob([bytes], { type: "image/jpeg" }), name);
-    const body = await this.json<{ id: number }>("POST", `/api/v1/chat/conversations/${conversationId}/attachments`, form);
+    const body = await this.json<{ id: number }>(
+      "POST",
+      `/api/v1/chat/conversations/${conversationId}/attachments`,
+      form,
+    );
     return body.id;
   }
 
@@ -90,7 +124,12 @@ export class ControlPlane {
     agentCode: string,
     attachmentIds: number[],
   ): Promise<{ executionId: number | null; assistantText: string | null }> {
-    return this.json("POST", "/api/v1/chat/messages", { conversationId, text, agentCode, attachmentIds });
+    return this.json("POST", "/api/v1/chat/messages", {
+      conversationId,
+      text,
+      agentCode,
+      attachmentIds,
+    });
   }
 
   /**
@@ -101,13 +140,20 @@ export class ControlPlane {
     const byId = new Map<number, MessageView>();
     let query = "";
     for (;;) {
-      const page = await this.json<{ messages: MessageView[]; hasOlder: boolean }>(
+      const page = await this.json<{
+        messages: MessageView[];
+        hasOlder: boolean;
+      }>(
         "GET",
         `/api/v1/chat/conversations/${conversationId}/messages/page${query}`,
       );
       for (const message of page.messages) byId.set(message.id, message);
-      const replaced = new Set(page.messages.map((message) => message.replacesMessageId));
-      const units = page.messages.map((message) => message.id).filter((id) => !replaced.has(id));
+      const replaced = new Set(
+        page.messages.map((message) => message.replacesMessageId),
+      );
+      const units = page.messages
+        .map((message) => message.id)
+        .filter((id) => !replaced.has(id));
       if (!page.hasOlder || units.length === 0) break;
       query = `?before=${Math.min(...units)}`;
     }
@@ -116,7 +162,12 @@ export class ControlPlane {
 
   async file(conversationId: string, path: string): Promise<string> {
     const encoded = path.split("/").map(encodeURIComponent).join("/");
-    return (await this.request("GET", `/api/v1/chat/conversations/${conversationId}/files/${encoded}`)).text();
+    return (
+      await this.request(
+        "GET",
+        `/api/v1/chat/conversations/${conversationId}/files/${encoded}`,
+      )
+    ).text();
   }
 
   async tree(executionId: number): Promise<ExecutionTree> {
@@ -124,6 +175,9 @@ export class ControlPlane {
   }
 
   async deleteConversation(conversationId: string): Promise<void> {
-    await this.request("DELETE", `/api/v1/chat/conversations/${conversationId}`);
+    await this.request(
+      "DELETE",
+      `/api/v1/chat/conversations/${conversationId}`,
+    );
   }
 }

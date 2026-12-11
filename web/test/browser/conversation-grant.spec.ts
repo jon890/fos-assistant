@@ -1,8 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 const ACTION_ID = "1f0e0d0c-0b0a-4908-8706-050403020100";
 
@@ -86,13 +83,22 @@ test("밖으로 나가는 동작과 가려진 내용이 있는 줄에는 이 대
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
-test("서버에 옛 대화 허락이 남아 있어도 답에 허락 목록을 보이지 않는다", async ({ page }) => {
-  await openWith(page, "옛 대화 허락", [action()], [{
-    grantId: 7,
-    title: "이전에 허용한 메모 쓰기",
-    expiresAt: "2099-10-13T00:00:00Z",
-    agentName: null,
-  }]);
+test("서버에 옛 대화 허락이 남아 있어도 답에 허락 목록을 보이지 않는다", async ({
+  page,
+}) => {
+  await openWith(
+    page,
+    "옛 대화 허락",
+    [action()],
+    [
+      {
+        grantId: 7,
+        title: "이전에 허용한 메모 쓰기",
+        expiresAt: "2099-10-13T00:00:00Z",
+        agentName: null,
+      },
+    ],
+  );
   await expect(page.getByTestId("approval-approve")).toBeVisible();
   await expect(page.getByText("이전에 허용한 메모 쓰기")).toHaveCount(0);
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);

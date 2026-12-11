@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -16,7 +20,9 @@ const LIST_API = `${HOST}/rcrt/loadJobList.do`;
 const LISTING_PAGE = `${HOST}/rcrt/list.do`;
 const MAX_DETAIL_FETCH = 40;
 
-async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; text: string }> {
+async function fetchHtml(
+  url: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
   const r = await fetch(url, {
     headers: { "User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9" },
     signal: AbortSignal.timeout(20_000),
@@ -24,7 +30,9 @@ async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; te
   return { ok: r.ok, status: r.status, text: await r.text() };
 }
 
-async function fetchJobListJson(): Promise<Array<{ id: string; title: string; empType: string }>> {
+async function fetchJobListJson(): Promise<
+  Array<{ id: string; title: string; empType: string }>
+> {
   // NAVER Careers listing page renders cards via JavaScript AJAX (/rcrt/loadJobList.do JSON API).
   // HTML regex over the listing page only finds JS template placeholders, not real card data.
   const r = await fetch(`${LIST_API}?firstIndex=0`, {
@@ -42,7 +50,9 @@ async function fetchJobListJson(): Promise<Array<{ id: string; title: string; em
     list: Array<{ annoId: number; annoSubject: string; empTypeCdNm: string }>;
   };
   if (data.result !== "Y" || !Array.isArray(data.list))
-    throw new Error(`loadJobList.do unexpected response: result=${data.result}`);
+    throw new Error(
+      `loadJobList.do unexpected response: result=${data.result}`,
+    );
   return data.list.map((item) => ({
     id: String(item.annoId),
     title: decodeHtml(item.annoSubject ?? ""),
@@ -58,7 +68,11 @@ function htmlText(html: string): string {
   const siteWrapIdx = html.indexOf('class="site_wrap"');
   const bodyEndIdx = html.indexOf("</body>");
   const contentEnd =
-    siteWrapIdx !== -1 ? siteWrapIdx : bodyEndIdx !== -1 ? bodyEndIdx : html.length;
+    siteWrapIdx !== -1
+      ? siteWrapIdx
+      : bodyEndIdx !== -1
+        ? bodyEndIdx
+        : html.length;
   const content =
     detailWrapIdx !== -1 && contentEnd > detailWrapIdx
       ? html.slice(detailWrapIdx, contentEnd)
@@ -99,10 +113,15 @@ function skillsFromText(text: string): string[] {
     "Platform",
   ];
   const low = text.toLowerCase();
-  return skills.filter((skill) => low.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => low.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
-function postingFromDetail(item: { id: string; title: string }, html: string): Posting | null {
+function postingFromDetail(
+  item: { id: string; title: string },
+  html: string,
+): Posting | null {
   const text = htmlText(html);
   const title = item.title;
   const fullText = `${title} ${text}`;
@@ -125,7 +144,8 @@ function postingFromDetail(item: { id: string; title: string }, html: string): P
     identityHash: `naver-careers:${item.id}`,
     linkType: "direct_posting",
     postingStatus: "open",
-    activeEvidence: "NAVER Careers list page renders this announcement and detail page is public",
+    activeEvidence:
+      "NAVER Careers list page renders this announcement and detail page is public",
     openedAt: "",
     ...closeWindow(""),
     category: "Tech",
@@ -146,7 +166,9 @@ function postingFromDetail(item: { id: string; title: string }, html: string): P
       650,
     ),
     preferred: cleanDetail(
-      text.match(/(Preferred|우대사항)([\s\S]*?)(전형절차|Application|기타)/i)?.[2] ?? "",
+      text.match(
+        /(Preferred|우대사항)([\s\S]*?)(전형절차|Application|기타)/i,
+      )?.[2] ?? "",
       500,
     ),
   };

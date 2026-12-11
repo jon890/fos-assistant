@@ -3,8 +3,14 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { readContextDocument } from "../lib/career-store/context.ts";
-import { openCareerStore, resolveCareerStoreRoot } from "../lib/career-store/database.ts";
-import { CareerStoreError, careerStoreFailureLine } from "../lib/career-store/errors.ts";
+import {
+  openCareerStore,
+  resolveCareerStoreRoot,
+} from "../lib/career-store/database.ts";
+import {
+  CareerStoreError,
+  careerStoreFailureLine,
+} from "../lib/career-store/errors.ts";
 import { seoulDate } from "../lib/career-store/interview/review-schedule.ts";
 import {
   attemptBodySchema,
@@ -18,14 +24,21 @@ import {
   loadApplicationInterviewQuestions,
   type ApplicationInterviewQuestion,
 } from "./application_question_schema.ts";
-import { INTERVIEW_BARS, type FollowUpAxis, type InterviewBar } from "./follow-up-policy.ts";
+import {
+  INTERVIEW_BARS,
+  type FollowUpAxis,
+  type InterviewBar,
+} from "./follow-up-policy.ts";
 import {
   dueForReview,
   selectFromBank,
   toDrillProgress,
   type DrillProgress,
 } from "./question-selection.ts";
-import { publicBehavioralQuestions, publicTechQuestions } from "./public-question-bank.ts";
+import {
+  publicBehavioralQuestions,
+  publicTechQuestions,
+} from "./public-question-bank.ts";
 import {
   loadCandidateMemory,
   type CandidateMemoryDocument,
@@ -35,7 +48,10 @@ import {
 export type DrillType = "tech" | "behavioral";
 export type ScoreResult = "pass" | "shallow" | "fail" | "unknown";
 export { toDrillProgress };
-export type { DrillProgress, DrillProgressEntry } from "./question-selection.ts";
+export type {
+  DrillProgress,
+  DrillProgressEntry,
+} from "./question-selection.ts";
 export type DrillQuestion = InterviewQuestion & {
   origin?: ApplicationInterviewQuestion["origin"];
   evidenceBoundary?: string;
@@ -45,7 +61,9 @@ export type DrillQuestion = InterviewQuestion & {
 type Environment = Record<string, string | undefined>;
 
 /** 작업 폴더의 SQLite 를 여는 면접 저장소다. 저장 자리는 이것 하나다(ADR-146). */
-export function createInterviewStore(environment: Environment = process.env): InterviewStore {
+export function createInterviewStore(
+  environment: Environment = process.env,
+): InterviewStore {
   return new InterviewStore(openCareerStore(environment));
 }
 function loadApplicationQuestions(
@@ -64,8 +82,13 @@ export function loadQuestionBank(
   personal: DrillQuestion[] = [],
 ): DrillQuestion[] {
   return [
-    ...((drillType === "tech" ? publicTechQuestions : publicBehavioralQuestions) as unknown as DrillQuestion[]),
-    ...personal.map((question) => ({ ...question, sourceScope: "personal" as const })),
+    ...((drillType === "tech"
+      ? publicTechQuestions
+      : publicBehavioralQuestions) as unknown as DrillQuestion[]),
+    ...personal.map((question) => ({
+      ...question,
+      sourceScope: "personal" as const,
+    })),
     ...loadApplicationQuestions(directory, drillType),
   ];
 }
@@ -81,50 +104,81 @@ export function selectQuestions(
   personal: DrillQuestion[] = [],
   currentDay: string = today(),
 ): DrillQuestion[] {
-  return selectFromBank(loadQuestionBank(drillType, directory, personal), progress, {
-    today: currentDay,
-    maxCount,
-    target,
-    mixApplication: Boolean(directory),
-  });
+  return selectFromBank(
+    loadQuestionBank(drillType, directory, personal),
+    progress,
+    {
+      today: currentDay,
+      maxCount,
+      target,
+      mixApplication: Boolean(directory),
+    },
+  );
 }
-export function scoreAnswer(answer: string, question: DrillQuestion): ScoreResult {
+export function scoreAnswer(
+  answer: string,
+  question: DrillQuestion,
+): ScoreResult {
   if (!answer.trim()) return "unknown";
   const ratio =
-    question.answerSignals.filter((signal) => answer.toLowerCase().includes(signal.toLowerCase()))
-      .length / question.answerSignals.length;
+    question.answerSignals.filter((signal) =>
+      answer.toLowerCase().includes(signal.toLowerCase()),
+    ).length / question.answerSignals.length;
   return ratio >= 0.7 ? "pass" : ratio >= 0.3 ? "shallow" : "fail";
 }
 /** 작업 폴더 `context/` 에 에이전트가 옮겨 쓴 맥락 문서를 읽는다. 없는 문서는 `undefined` 다. */
-function contextDocumentReader(environment: Environment): ReadCandidateMemoryDocuments {
+function contextDocumentReader(
+  environment: Environment,
+): ReadCandidateMemoryDocuments {
   return async (keys) => {
     const root = resolveCareerStoreRoot(environment);
     const found: Awaited<ReturnType<ReadCandidateMemoryDocuments>> = {};
     for (const key of keys) {
       try {
         const { version, body } = readContextDocument(root, key);
-        const document: CandidateMemoryDocument = { documentKey: key, version, body };
+        const document: CandidateMemoryDocument = {
+          documentKey: key,
+          version,
+          body,
+        };
         found[key] = document;
       } catch (error) {
-        if (!(error instanceof CareerStoreError && error.code === "CANDIDATE_CONTEXT_MISSING")) throw error;
+        if (!(
+          error instanceof CareerStoreError &&
+          error.code === "CANDIDATE_CONTEXT_MISSING"
+        ))
+          throw error;
       }
     }
     return found;
   };
 }
 
-function option(argv: string[], name: string, required = false): string | undefined {
+function option(
+  argv: string[],
+  name: string,
+  required = false,
+): string | undefined {
   const index = argv.indexOf(name);
   const value = index < 0 ? undefined : argv[index + 1];
-  if ((index >= 0 && (!value || value.startsWith("--"))) || (required && !value))
+  if (
+    (index >= 0 && (!value || value.startsWith("--"))) ||
+    (required && !value)
+  )
     throw new UsageError(`${name} 에 값이 필요합니다.`);
   return value;
 }
-function checkOptions(argv: string[], start: number, allowed: readonly string[]): void {
+function checkOptions(
+  argv: string[],
+  start: number,
+  allowed: readonly string[],
+): void {
   for (let index = start; index < argv.length; index += 1) {
     const token = argv[index];
-    if (!token.startsWith("--")) throw new UsageError(`예상하지 않은 인자입니다: ${token}`);
-    if (!allowed.includes(token)) throw new UsageError(`모르는 옵션입니다: ${token}`);
+    if (!token.startsWith("--"))
+      throw new UsageError(`예상하지 않은 인자입니다: ${token}`);
+    if (!allowed.includes(token))
+      throw new UsageError(`모르는 옵션입니다: ${token}`);
     index += 1;
   }
 }
@@ -171,7 +225,8 @@ export async function runDrillCli(
   },
 ): Promise<unknown> {
   const environment = deps.environment ?? process.env;
-  const readDocuments = deps.readContextDocuments ?? contextDocumentReader(environment);
+  const readDocuments =
+    deps.readContextDocuments ?? contextDocumentReader(environment);
   const currentDate = () => today(deps.now?.());
   if (argv[0] === "memory") {
     checkOptions(argv, 1, []);
@@ -182,7 +237,11 @@ export async function runDrillCli(
     const checks: Array<{ name: string; ok: boolean; message: string }> = [];
     try {
       await deps.createStore().listProgress("tech");
-      checks.push({ name: "CAREER_WORKSPACE", ok: true, message: "작업 폴더의 커리어 데이터 파일을 사용할 수 있습니다." });
+      checks.push({
+        name: "CAREER_WORKSPACE",
+        ok: true,
+        message: "작업 폴더의 커리어 데이터 파일을 사용할 수 있습니다.",
+      });
     } catch (error) {
       checks.push({
         name: "CAREER_WORKSPACE",
@@ -192,7 +251,11 @@ export async function runDrillCli(
     }
     try {
       await loadCandidateMemory(environment, deps.readFile, readDocuments);
-      checks.push({ name: "CAREER_MEMORY", ok: true, message: "후보자 맥락을 사용할 수 있습니다." });
+      checks.push({
+        name: "CAREER_MEMORY",
+        ok: true,
+        message: "후보자 맥락을 사용할 수 있습니다.",
+      });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       const provider = environment.CAREER_MEMORY?.trim();
@@ -227,18 +290,27 @@ export async function runDrillCli(
     if (!Number.isInteger(count) || count < 1 || count > 10)
       throw new UsageError("--count 는 1 이상 10 이하여야 합니다.");
     const store = deps.createStore();
-    const progress = toDrillProgress((await store.listProgress(drillType)).items);
-    const personal = (await store.listEnabledPersonalQuestions(drillType)).items;
+    const progress = toDrillProgress(
+      (await store.listProgress(drillType)).items,
+    );
+    const personal = (await store.listEnabledPersonalQuestions(drillType))
+      .items;
     const currentDay = currentDate();
     return {
       drillType,
       today: currentDay,
-      questions: selectQuestions(drillType, progress, count, directory, target, personal, currentDay).map(
-        (question) => ({
-          ...question,
-          dueForReview: dueForReview(progress, question.topic, currentDay),
-        }),
-      ),
+      questions: selectQuestions(
+        drillType,
+        progress,
+        count,
+        directory,
+        target,
+        personal,
+        currentDay,
+      ).map((question) => ({
+        ...question,
+        dueForReview: dueForReview(progress, question.topic, currentDay),
+      })),
     };
   }
   if (argv[0] === "progress") {
@@ -251,7 +323,8 @@ export async function runDrillCli(
       today: currentDay,
       items: items.map((item) => ({
         ...item,
-        dueForReview: item.nextReviewDate !== null && item.nextReviewDate <= currentDay,
+        dueForReview:
+          item.nextReviewDate !== null && item.nextReviewDate <= currentDay,
       })),
     };
   }
@@ -263,15 +336,26 @@ export async function runDrillCli(
     try {
       input = JSON.parse(deps.readFile(inputPath));
     } catch (error) {
-      throw new UsageError(`--input 파일을 JSON 으로 읽지 못했습니다: ${error instanceof Error ? error.message : String(error)}`);
+      throw new UsageError(
+        `--input 파일을 JSON 으로 읽지 못했습니다: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
-    const record = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
-    const body = attemptBodySchema.safeParse({ ...record, attemptId: record.attemptId ?? randomUUID() });
+    const record =
+      typeof input === "object" && input !== null
+        ? (input as Record<string, unknown>)
+        : {};
+    const body = attemptBodySchema.safeParse({
+      ...record,
+      attemptId: record.attemptId ?? randomUUID(),
+    });
     if (!body.success) throw new UsageError(body.error.message);
     // 만든 attemptId 를 저장 전에 입력 파일에 되쓴다. 저장은 됐는데 출력을 받기 전에 셸이 끊겨
     // 같은 파일로 다시 실행해도 같은 attemptId 라 처음 응답을 돌려주고 한 번 더 쌓지 않는다.
     if (record.attemptId === undefined)
-      deps.writeFile?.(inputPath, `${JSON.stringify({ ...record, attemptId: body.data.attemptId }, null, 2)}\n`);
+      deps.writeFile?.(
+        inputPath,
+        `${JSON.stringify({ ...record, attemptId: body.data.attemptId }, null, 2)}\n`,
+      );
     return deps.createStore().createAttempt(body.data);
   }
   if (argv[0] === "record") {
@@ -310,7 +394,9 @@ export async function runDrillCli(
         option(argv, "--follow-up-depth") === undefined
           ? undefined
           : Number(option(argv, "--follow-up-depth")),
-      followUpAxis: option(argv, "--follow-up-axis") as FollowUpAxis | undefined,
+      followUpAxis: option(argv, "--follow-up-axis") as
+        | FollowUpAxis
+        | undefined,
       stopReason: option(argv, "--stop-reason") as AttemptBody["stopReason"],
     });
     if (!body.success) throw new UsageError(body.error.message);
@@ -319,7 +405,10 @@ export async function runDrillCli(
   if (argv[0] === "personal" && argv[1] === "list") {
     checkOptions(argv, 3, []);
     const drillType = type(argv[2]);
-    return { drillType, ...(await deps.createStore().listEnabledPersonalQuestions(drillType)) };
+    return {
+      drillType,
+      ...(await deps.createStore().listEnabledPersonalQuestions(drillType)),
+    };
   }
   if (argv[0] === "personal" && argv[1] === "add") {
     checkOptions(argv, 2, ["--file"]);
@@ -332,23 +421,34 @@ export async function runDrillCli(
     } catch (error) {
       throw error instanceof UsageError
         ? error
-        : new UsageError(error instanceof Error ? error.message : String(error));
+        : new UsageError(
+            error instanceof Error ? error.message : String(error),
+          );
     }
     const store = deps.createStore();
     // 한 연결의 쓰기는 차례로 부른다(`CareerDatabase.transaction`).
     const saved = [];
     for (const { drillType, question } of entries)
-      saved.push(await store.upsertPersonalQuestion(question.id, { enabled: true, drillType, question }));
-    return { saved: saved.length, questionIds: saved.map((item) => item.questionId) };
+      saved.push(
+        await store.upsertPersonalQuestion(question.id, {
+          enabled: true,
+          drillType,
+          question,
+        }),
+      );
+    return {
+      saved: saved.length,
+      questionIds: saved.map((item) => item.questionId),
+    };
   }
   if (argv[0] === "personal" && argv[1] === "disable") {
     checkOptions(argv, 2, ["--question-id"]);
     const questionId = option(argv, "--question-id", true)!;
     const store = deps.createStore();
     for (const drillType of ["tech", "behavioral"] as const) {
-      const found = (await store.listEnabledPersonalQuestions(drillType)).items.find(
-        (item) => item.id === questionId,
-      );
+      const found = (
+        await store.listEnabledPersonalQuestions(drillType)
+      ).items.find((item) => item.id === questionId);
       if (found) {
         await store.upsertPersonalQuestion(questionId, {
           enabled: false,
@@ -385,7 +485,10 @@ if (import.meta.main) {
       console.error(error.message);
       process.exitCode = 2;
     } else {
-      console.error(careerStoreFailureLine(error) ?? (error instanceof Error ? error.message : String(error)));
+      console.error(
+        careerStoreFailureLine(error) ??
+          (error instanceof Error ? error.message : String(error)),
+      );
       process.exitCode = 1;
     }
   }

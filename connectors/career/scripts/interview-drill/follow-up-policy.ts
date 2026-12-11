@@ -1,6 +1,10 @@
 import type { ScoreResult } from "./drill-engine.ts";
 
-export const INTERVIEW_BARS = ["production", "large-scale", "global-scale"] as const;
+export const INTERVIEW_BARS = [
+  "production",
+  "large-scale",
+  "global-scale",
+] as const;
 export const FOLLOW_UP_AXES = [
   "clarification",
   "decision",
@@ -9,8 +13,8 @@ export const FOLLOW_UP_AXES = [
   "evidence-boundary",
 ] as const;
 
-export type InterviewBar = typeof INTERVIEW_BARS[number];
-export type FollowUpAxis = typeof FOLLOW_UP_AXES[number];
+export type InterviewBar = (typeof INTERVIEW_BARS)[number];
+export type FollowUpAxis = (typeof FOLLOW_UP_AXES)[number];
 
 export const MAX_FOLLOW_UP_DEPTH = 4;
 
@@ -35,6 +39,7 @@ export function nextFollowUpAxis(
     if (completedDepth === 1) return "decision";
     return null;
   }
-  return ["decision", "counterexample", "operations", "evidence-boundary"][completedDepth] as FollowUpAxis;
+  return ["decision", "counterexample", "operations", "evidence-boundary"][
+    completedDepth
+  ] as FollowUpAxis;
 }
-

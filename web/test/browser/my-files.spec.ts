@@ -42,7 +42,12 @@ function item(id: number, extra: Partial<Item>): Item {
 
 /** 사진 한 장이다. 경로가 그림이고 종류가 `IMAGE` 다. */
 function photo(id: number, extra: Partial<Item> = {}): Item {
-  return item(id, { path: `generated/사진${id}.png`, kind: "IMAGE", title: `사진 ${id}`, ...extra });
+  return item(id, {
+    path: `generated/사진${id}.png`,
+    kind: "IMAGE",
+    title: `사진 ${id}`,
+    ...extra,
+  });
 }
 
 /** 1x1 PNG 다. 사진 칸과 큰 보기가 실제로 그림을 받는다. */
@@ -52,14 +57,39 @@ const PNG = Buffer.from(
 );
 
 const ITEMS: Item[] = [
-  item(6, { path: "out/가계부.xlsx", kind: "TABLE", title: "11월 가계부", description: "11월 지출을 모은 표" }),
-  item(5, { path: "data.csv", kind: "TABLE", title: "숙소 목록", vaultedAt: "2026-11-17T03:00:00Z" }),
-  item(4, { path: "notes.md", title: "회의록", vaultedAt: "2026-11-03T03:00:00Z", conversationId: null, conversationTitle: null }),
-  item(3, { path: "old.txt", title: "지난 메모", vaultedAt: "2026-10-10T03:00:00Z" }),
+  item(6, {
+    path: "out/가계부.xlsx",
+    kind: "TABLE",
+    title: "11월 가계부",
+    description: "11월 지출을 모은 표",
+  }),
+  item(5, {
+    path: "data.csv",
+    kind: "TABLE",
+    title: "숙소 목록",
+    vaultedAt: "2026-11-17T03:00:00Z",
+  }),
+  item(4, {
+    path: "notes.md",
+    title: "회의록",
+    vaultedAt: "2026-11-03T03:00:00Z",
+    conversationId: null,
+    conversationTitle: null,
+  }),
+  item(3, {
+    path: "old.txt",
+    title: "지난 메모",
+    vaultedAt: "2026-10-10T03:00:00Z",
+  }),
 ];
 
 /** 종류가 없는 옛 보관본이다. 파일 탭의 「전체」 에만 든다. */
-const LEGACY = item(2, { path: "옛날/archive.bin", kind: null, title: "옛 보관본", vaultedAt: "2026-10-09T03:00:00Z" });
+const LEGACY = item(2, {
+  path: "옛날/archive.bin",
+  kind: null,
+  title: "옛 보관본",
+  vaultedAt: "2026-10-09T03:00:00Z",
+});
 
 /** 서버의 `kind` 조건이다. `FILE` 은 그림이 아닌 모든 보관본이다. */
 function kindMatches(kind: string | null, candidate: Item): boolean {
@@ -84,70 +114,113 @@ async function fakeList(
   const limit = options.limit ?? 30;
   const requests: URLSearchParams[] = [];
   const deleted: number[] = [];
-  await page.route((url) => url.pathname === "/api/artifact-vault", async (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    requests.push(params);
-    if (options.fail?.()) return route.fulfill({ status: 503, json: { code: "ARTIFACT_VAULT_UNAVAILABLE", message: "x" } });
-    const q = (params.get("q") ?? "").toLowerCase();
-    const before = Number(params.get("before") ?? Infinity);
-    const matched = items.filter(
-      (candidate) =>
-        candidate.id < before &&
-        kindMatches(params.get("kind"), candidate) &&
-        (!params.get("conversation") || candidate.conversationId === params.get("conversation")) &&
-        (q === "" || [candidate.title, candidate.description, candidate.path, candidate.conversationTitle]
-          .some((value) => value?.toLowerCase().includes(q))),
-    );
-    const page_ = matched.slice(0, limit);
-    await route.fulfill({
-      status: 200,
-      json: {
-        items: page_,
-        nextCursor: matched.length > page_.length ? page_.at(-1)!.id : null,
-        usedBytes: items.reduce((sum, candidate) => sum + candidate.byteSize, 0),
-        quotaBytes: 5 * GIB,
-        full: options.full ?? false,
-      },
-    });
-  });
+  await page.route(
+    (url) => url.pathname === "/api/artifact-vault",
+    async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      requests.push(params);
+      if (options.fail?.())
+        return route.fulfill({
+          status: 503,
+          json: { code: "ARTIFACT_VAULT_UNAVAILABLE", message: "x" },
+        });
+      const q = (params.get("q") ?? "").toLowerCase();
+      const before = Number(params.get("before") ?? Infinity);
+      const matched = items.filter(
+        (candidate) =>
+          candidate.id < before &&
+          kindMatches(params.get("kind"), candidate) &&
+          (!params.get("conversation") ||
+            candidate.conversationId === params.get("conversation")) &&
+          (q === "" ||
+            [
+              candidate.title,
+              candidate.description,
+              candidate.path,
+              candidate.conversationTitle,
+            ].some((value) => value?.toLowerCase().includes(q))),
+      );
+      const page_ = matched.slice(0, limit);
+      await route.fulfill({
+        status: 200,
+        json: {
+          items: page_,
+          nextCursor: matched.length > page_.length ? page_.at(-1)!.id : null,
+          usedBytes: items.reduce(
+            (sum, candidate) => sum + candidate.byteSize,
+            0,
+          ),
+          quotaBytes: 5 * GIB,
+          full: options.full ?? false,
+        },
+      });
+    },
+  );
   await page.route(/\/api\/artifact-vault\/\d+$/, async (route) => {
-    const id = Number(new URL(route.request().url()).pathname.split("/").at(-1));
+    const id = Number(
+      new URL(route.request().url()).pathname.split("/").at(-1),
+    );
     if (route.request().method() === "DELETE") {
       deleted.push(id);
-      items.splice(items.findIndex((candidate) => candidate.id === id), 1);
+      items.splice(
+        items.findIndex((candidate) => candidate.id === id),
+        1,
+      );
       return route.fulfill({ status: 204 });
     }
     const found = items.find((candidate) => candidate.id === id);
-    return found ? route.fulfill({ status: 200, json: found }) : route.fulfill({ status: 404, json: { code: "ARTIFACT_NOT_FOUND", message: "x" } });
+    return found
+      ? route.fulfill({ status: 200, json: found })
+      : route.fulfill({
+          status: 404,
+          json: { code: "ARTIFACT_NOT_FOUND", message: "x" },
+        });
   });
   const bulk: number[][] = [];
-  await page.route((url) => url.pathname === "/api/artifact-vault/bulk-delete", async (route) => {
-    const ids = (route.request().postDataJSON() as { ids: number[] }).ids;
-    bulk.push(ids);
-    if (options.bulkFail === "abort") return route.abort("internetdisconnected");
-    const failed = ids.filter((id) => (options.bulkFail ?? []).includes(id));
-    const removed = ids.filter((id) => !failed.includes(id));
-    for (const id of removed) {
-      const at = items.findIndex((candidate) => candidate.id === id);
-      if (at >= 0) items.splice(at, 1);
-    }
+  await page.route(
+    (url) => url.pathname === "/api/artifact-vault/bulk-delete",
+    async (route) => {
+      const ids = (route.request().postDataJSON() as { ids: number[] }).ids;
+      bulk.push(ids);
+      if (options.bulkFail === "abort")
+        return route.abort("internetdisconnected");
+      const failed = ids.filter((id) => (options.bulkFail ?? []).includes(id));
+      const removed = ids.filter((id) => !failed.includes(id));
+      for (const id of removed) {
+        const at = items.findIndex((candidate) => candidate.id === id);
+        if (at >= 0) items.splice(at, 1);
+      }
+      return route.fulfill({
+        status: 200,
+        json: {
+          deleted: removed,
+          failed,
+          usedBytes: items.reduce(
+            (sum, candidate) => sum + candidate.byteSize,
+            0,
+          ),
+          quotaBytes: 5 * GIB,
+          full: false,
+        },
+      });
+    },
+  );
+  await page.route(/\/api\/artifact-vault\/\d+\/content/, (route) => {
+    const id = Number(
+      new URL(route.request().url()).pathname.split("/").at(-2),
+    );
+    if (items.find((candidate) => candidate.id === id)?.kind === "IMAGE")
+      return route.fulfill({
+        status: 200,
+        contentType: "image/png",
+        body: PNG,
+      });
+    const body = id === 5 ? "이름,값\n쌀,1\n" : "# 회의록\n- 안건";
     return route.fulfill({
       status: 200,
-      json: {
-        deleted: removed,
-        failed,
-        usedBytes: items.reduce((sum, candidate) => sum + candidate.byteSize, 0),
-        quotaBytes: 5 * GIB,
-        full: false,
-      },
+      contentType: "text/plain; charset=UTF-8",
+      body,
     });
-  });
-  await page.route(/\/api\/artifact-vault\/\d+\/content/, (route) => {
-    const id = Number(new URL(route.request().url()).pathname.split("/").at(-2));
-    if (items.find((candidate) => candidate.id === id)?.kind === "IMAGE")
-      return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
-    const body = id === 5 ? "이름,값\n쌀,1\n" : "# 회의록\n- 안건";
-    return route.fulfill({ status: 200, contentType: "text/plain; charset=UTF-8", body });
   });
   return { requests, deleted, bulk };
 }
@@ -156,29 +229,46 @@ function rows(page: Page) {
   return page.getByTestId("my-file");
 }
 
-test("파일 탭은 그림이 아닌 내 파일을 날짜 구분 아래 최신순으로 보이고 작업 폴더 링크가 있다", async ({ page }) => {
+test("파일 탭은 그림이 아닌 내 파일을 날짜 구분 아래 최신순으로 보이고 작업 폴더 링크가 있다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   await fakeList(page);
   await page.goto("/files?view=files");
 
-  await expect(page.getByRole("heading", { name: "파일 공간", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "에이전트 작업 폴더" })).toHaveAttribute("href", "/files/workspace");
-  await expect(page.getByTestId("my-files-group").getByRole("heading")).toHaveText(["오늘", "이번 주", "이번 달", "2026년 10월"]);
+  await expect(
+    page.getByRole("heading", { name: "파일 공간", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "에이전트 작업 폴더" }),
+  ).toHaveAttribute("href", "/files/workspace");
+  await expect(
+    page.getByTestId("my-files-group").getByRole("heading"),
+  ).toHaveText(["오늘", "이번 주", "이번 달", "2026년 10월"]);
   await expect(rows(page)).toHaveCount(4);
   await expect(rows(page).first()).toContainText("11월 가계부");
   await expect(rows(page).first()).toContainText("11월 지출을 모은 표");
   await expect(rows(page).first()).toContainText("제주 여행 계획");
-  await expect(rows(page).first().getByRole("img", { name: "표" })).toBeVisible();
-  await expect(page.getByTestId("my-files-usage")).toHaveText("4.0 KB / 5 GB 사용");
+  await expect(
+    rows(page).first().getByRole("img", { name: "표" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("my-files-usage")).toHaveText(
+    "4.0 KB / 5 GB 사용",
+  );
 });
 
-test("파일 탭의 종류와 검색을 함께 고르면 그 조건으로 다시 읽고 전체로 돌아가면 FILE 로 모두 보인다", async ({ page }) => {
+test("파일 탭의 종류와 검색을 함께 고르면 그 조건으로 다시 읽고 전체로 돌아가면 FILE 로 모두 보인다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   const { requests } = await fakeList(page);
   await page.goto("/files?view=files");
   await expect(rows(page)).toHaveCount(4);
 
-  await page.getByRole("group", { name: "종류" }).getByRole("button", { name: "표" }).click();
+  await page
+    .getByRole("group", { name: "종류" })
+    .getByRole("button", { name: "표" })
+    .click();
   await expect(rows(page)).toHaveCount(2);
   await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("숙소");
   await expect(rows(page)).toHaveCount(1);
@@ -189,26 +279,43 @@ test("파일 탭의 종류와 검색을 함께 고르면 그 조건으로 다시
   await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("없는 낱말");
   await expect(page.getByText("찾은 파일이 없어요")).toBeVisible();
   await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("");
-  await page.getByRole("group", { name: "종류" }).getByRole("button", { name: "전체" }).click();
+  await page
+    .getByRole("group", { name: "종류" })
+    .getByRole("button", { name: "전체" })
+    .click();
   await expect(rows(page)).toHaveCount(4);
   expect(requests.at(-1)?.get("kind")).toBe("FILE");
   // 「그림」 은 사진 탭이 대신하므로 종류 고르기에 없다.
-  await expect(page.getByRole("group", { name: "종류" }).getByRole("button")).toHaveText(["전체", "문서", "표"]);
+  await expect(
+    page.getByRole("group", { name: "종류" }).getByRole("button"),
+  ).toHaveText(["전체", "문서", "표"]);
 });
 
-test("대화 이름을 누르면 그 대화의 파일만 남고 대화 열기가 그 대화를 가리키며 지운 대화는 누를 수 없다", async ({ page }) => {
+test("대화 이름을 누르면 그 대화의 파일만 남고 대화 열기가 그 대화를 가리키며 지운 대화는 누를 수 없다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   const { requests } = await fakeList(page);
   await page.goto("/files?view=files");
 
   const deletedRow = rows(page).filter({ hasText: "회의록" });
-  await expect(deletedRow.getByTestId("my-file-conversation")).toHaveText("지운 대화");
-  await expect(deletedRow.getByRole("button", { name: "지운 대화" })).toHaveCount(0);
+  await expect(deletedRow.getByTestId("my-file-conversation")).toHaveText(
+    "지운 대화",
+  );
+  await expect(
+    deletedRow.getByRole("button", { name: "지운 대화" }),
+  ).toHaveCount(0);
 
-  await rows(page).first().getByRole("button", { name: "제주 여행 계획" }).click();
+  await rows(page)
+    .first()
+    .getByRole("button", { name: "제주 여행 계획" })
+    .click();
   const filter = page.getByTestId("my-files-conversation-filter");
   await expect(filter).toContainText("「제주 여행 계획」 에서 나온 파일");
-  await expect(filter.getByRole("link", { name: "대화 열기" })).toHaveAttribute("href", `/chat/${TRIP}`);
+  await expect(filter.getByRole("link", { name: "대화 열기" })).toHaveAttribute(
+    "href",
+    `/chat/${TRIP}`,
+  );
   await expect(rows(page)).toHaveCount(3);
   expect(requests.at(-1)?.get("conversation")).toBe(TRIP);
 
@@ -216,29 +323,60 @@ test("대화 이름을 누르면 그 대화의 파일만 남고 대화 열기가
   await expect(rows(page)).toHaveCount(4);
 });
 
-test("작업 폴더에서 가져온 파일은 줄과 큰 사진 보기의 대화 자리에 누를 수 없는 「작업 폴더에서 가져옴」 이 보인다", async ({ page }) => {
+test("작업 폴더에서 가져온 파일은 줄과 큰 사진 보기의 대화 자리에 누를 수 없는 「작업 폴더에서 가져옴」 이 보인다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
-  const imported = { conversationId: null, conversationTitle: null, fromWorkspace: true };
+  const imported = {
+    conversationId: null,
+    conversationTitle: null,
+    fromWorkspace: true,
+  };
   await fakeList(page, {
-    items: [item(9, { path: "out/성적.csv", kind: "TABLE", title: "성적.csv", ...imported }), photo(8, imported), ...ITEMS],
+    items: [
+      item(9, {
+        path: "out/성적.csv",
+        kind: "TABLE",
+        title: "성적.csv",
+        ...imported,
+      }),
+      photo(8, imported),
+      ...ITEMS,
+    ],
   });
   await page.goto("/files?view=files");
 
   const importedRow = rows(page).filter({ hasText: "성적.csv" });
-  await expect(importedRow.getByTestId("my-file-conversation")).toHaveText("작업 폴더에서 가져옴");
-  await expect(importedRow.getByRole("button", { name: "작업 폴더에서 가져옴" })).toHaveCount(0);
+  await expect(importedRow.getByTestId("my-file-conversation")).toHaveText(
+    "작업 폴더에서 가져옴",
+  );
+  await expect(
+    importedRow.getByRole("button", { name: "작업 폴더에서 가져옴" }),
+  ).toHaveCount(0);
   // 대화를 지운 파일은 그대로 「지운 대화」 다.
-  await expect(rows(page).filter({ hasText: "회의록" }).getByTestId("my-file-conversation")).toHaveText("지운 대화");
+  await expect(
+    rows(page)
+      .filter({ hasText: "회의록" })
+      .getByTestId("my-file-conversation"),
+  ).toHaveText("지운 대화");
 
   await page.goto("/files?item=8");
   const big = viewer(page);
-  await expect(big.getByTestId("photo-viewer-conversation")).toHaveText("작업 폴더에서 가져옴");
-  await expect(big.getByRole("button", { name: "작업 폴더에서 가져옴" })).toHaveCount(0);
+  await expect(big.getByTestId("photo-viewer-conversation")).toHaveText(
+    "작업 폴더에서 가져옴",
+  );
+  await expect(
+    big.getByRole("button", { name: "작업 폴더에서 가져옴" }),
+  ).toHaveCount(0);
 });
 
-test("파일이 많으면 아래로 내려가며 빠지거나 겹치는 줄 없이 이어서 읽는다", async ({ page }) => {
+test("파일이 많으면 아래로 내려가며 빠지거나 겹치는 줄 없이 이어서 읽는다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
-  const many = Array.from({ length: 7 }, (_, index) => item(100 - index, { title: `파일 ${100 - index}` }));
+  const many = Array.from({ length: 7 }, (_, index) =>
+    item(100 - index, { title: `파일 ${100 - index}` }),
+  );
   const { requests } = await fakeList(page, { items: many, limit: 3 });
   await page.goto("/files?view=files");
 
@@ -247,65 +385,107 @@ test("파일이 많으면 아래로 내려가며 빠지거나 겹치는 줄 없�
   await expect(page.getByRole("button", { name: "더 보기" })).toHaveCount(0);
   const titles = await rows(page).locator("span.font-medium").allTextContents();
   expect(titles).toEqual(many.map((candidate) => candidate.title));
-  expect(requests.map((params) => params.get("before"))).toEqual([null, "98", "95"]);
+  expect(requests.map((params) => params.get("before"))).toEqual([
+    null,
+    "98",
+    "95",
+  ]);
 });
 
-test("줄을 누르면 형식마다 미리보기가 열리고 엑셀은 미리보기 없이 내려받기만 된다", async ({ page }) => {
+test("줄을 누르면 형식마다 미리보기가 열리고 엑셀은 미리보기 없이 내려받기만 된다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   await fakeList(page);
   await page.goto("/files?view=files");
 
-  await rows(page).filter({ hasText: "숙소 목록" }).getByRole("button", { name: "숙소 목록 미리보기" }).click();
+  await rows(page)
+    .filter({ hasText: "숙소 목록" })
+    .getByRole("button", { name: "숙소 목록 미리보기" })
+    .click();
   const preview = page.getByTestId("my-file-preview");
   await expect(preview.getByRole("table")).toContainText("쌀");
 
   await preview.getByRole("button", { name: "닫기" }).click();
-  await rows(page).filter({ hasText: "회의록" }).getByRole("button", { name: "회의록 미리보기" }).click();
-  await expect(preview.getByTestId("my-file-text")).toHaveText("# 회의록\n- 안건");
+  await rows(page)
+    .filter({ hasText: "회의록" })
+    .getByRole("button", { name: "회의록 미리보기" })
+    .click();
+  await expect(preview.getByTestId("my-file-text")).toHaveText(
+    "# 회의록\n- 안건",
+  );
 
   await preview.getByRole("button", { name: "닫기" }).click();
-  await rows(page).first().getByRole("button", { name: "11월 가계부 미리보기" }).click();
+  await rows(page)
+    .first()
+    .getByRole("button", { name: "11월 가계부 미리보기" })
+    .click();
   await expect(preview).toContainText("미리보기가 없어요");
-  await expect(preview.getByRole("link", { name: "내려받기" })).toHaveAttribute("href", "/api/artifact-vault/6/content?download=1");
+  await expect(preview.getByRole("link", { name: "내려받기" })).toHaveAttribute(
+    "href",
+    "/api/artifact-vault/6/content?download=1",
+  );
 });
 
-test("지우기는 확인을 한 번 거치고 지우면 줄이 사라지고 용량이 바뀐다", async ({ page }) => {
+test("지우기는 확인을 한 번 거치고 지우면 줄이 사라지고 용량이 바뀐다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   const { deleted } = await fakeList(page);
   await page.goto("/files?view=files");
 
-  await rows(page).first().getByRole("button", { name: "11월 가계부 지우기" }).click();
+  await rows(page)
+    .first()
+    .getByRole("button", { name: "11월 가계부 지우기" })
+    .click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("11월 가계부를 지울까요?");
   await dialog.getByRole("button", { name: "취소" }).click();
   await expect(rows(page)).toHaveCount(4);
   expect(deleted).toEqual([]);
 
-  await rows(page).first().getByRole("button", { name: "11월 가계부 지우기" }).click();
+  await rows(page)
+    .first()
+    .getByRole("button", { name: "11월 가계부 지우기" })
+    .click();
   await dialog.getByRole("button", { name: "지우기" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(rows(page)).toHaveCount(3);
   expect(deleted).toEqual([6]);
-  await expect(page.getByTestId("my-files-usage")).toHaveText("3.0 KB / 5 GB 사용");
+  await expect(page.getByTestId("my-files-usage")).toHaveText(
+    "3.0 KB / 5 GB 사용",
+  );
 });
 
-test("빈 목록, 가득 찬 용량, 불러오기 실패가 각각 다른 안내를 보이고 다시 읽기로 읽는다", async ({ page }) => {
+test("빈 목록, 가득 찬 용량, 불러오기 실패가 각각 다른 안내를 보이고 다시 읽기로 읽는다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   let failing = true;
   await fakeList(page, { items: [], full: true, fail: () => failing });
   await page.goto("/files?view=files");
 
-  await expect(page.getByTestId("my-files-failure")).toContainText("지금은 보관하거나 열 수 없어요");
+  await expect(page.getByTestId("my-files-failure")).toContainText(
+    "지금은 보관하거나 열 수 없어요",
+  );
   failing = false;
   await page.getByRole("button", { name: "다시 읽기" }).click();
   await expect(page.getByText("아직 내 파일이 없어요")).toBeVisible();
-  await expect(page.getByText("대화에서 에이전트가 만든 파일이 여기 모여요.", { exact: false })).toBeVisible();
-  await expect(page.getByTestId("my-files-full")).toContainText("새 파일이 들어오지 않으니");
+  await expect(
+    page.getByText("대화에서 에이전트가 만든 파일이 여기 모여요.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(page.getByTestId("my-files-full")).toContainText(
+    "새 파일이 들어오지 않으니",
+  );
   await page.getByRole("tab", { name: "사진" }).click();
   await expect(page.getByText("아직 사진이 없어요")).toBeVisible();
 });
 
-test("휴대폰 폭에서도 검색, 종류 고르기, 미리보기 시트, 내려받기, 지우기가 화면 안에 있다", async ({ page }) => {
+test("휴대폰 폭에서도 검색, 종류 고르기, 미리보기 시트, 내려받기, 지우기가 화면 안에 있다", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await fixBrowserTime(page, NOW);
   await fakeList(page);
@@ -319,34 +499,52 @@ test("휴대폰 폭에서도 검색, 종류 고르기, 미리보기 시트, 내�
   expect((await search.boundingBox())!.y).toBeLessThan(listTop);
   expect((await kinds.boundingBox())!.y).toBeLessThan(listTop);
   for (const name of ["11월 가계부 내려받기", "11월 가계부 지우기"]) {
-    const box = (await rows(page).first().getByRole(name.endsWith("내려받기") ? "link" : "button", { name }).boundingBox())!;
+    const box = (await rows(page)
+      .first()
+      .getByRole(name.endsWith("내려받기") ? "link" : "button", { name })
+      .boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(360);
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
 
-  await rows(page).filter({ hasText: "회의록" }).getByRole("button", { name: "회의록 미리보기" }).click();
-  const sheet = page.getByRole("dialog").filter({ has: page.getByTestId("my-file-text") });
+  await rows(page)
+    .filter({ hasText: "회의록" })
+    .getByRole("button", { name: "회의록 미리보기" })
+    .click();
+  const sheet = page
+    .getByRole("dialog")
+    .filter({ has: page.getByTestId("my-file-text") });
   await expect(sheet.getByTestId("my-file-text")).toBeVisible();
   const sheetBox = (await page.getByTestId("my-file-preview").boundingBox())!;
   expect(sheetBox.width).toBeGreaterThanOrEqual(359);
 });
 
-test("넓은 화면에서도 미리보기는 목록을 덮는 창이고 Esc 와 바깥 누르기로 닫힌다", async ({ page }) => {
+test("넓은 화면에서도 미리보기는 목록을 덮는 창이고 Esc 와 바깥 누르기로 닫힌다", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await fixBrowserTime(page, NOW);
   await fakeList(page);
   await page.goto("/files?view=files");
 
-  const open = rows(page).filter({ hasText: "회의록" }).getByRole("button", { name: "회의록 미리보기" });
+  const open = rows(page)
+    .filter({ hasText: "회의록" })
+    .getByRole("button", { name: "회의록 미리보기" });
   await open.click();
-  const sheet = page.getByRole("dialog").filter({ has: page.getByTestId("my-file-text") });
+  const sheet = page
+    .getByRole("dialog")
+    .filter({ has: page.getByTestId("my-file-text") });
   await expect(sheet.getByTestId("my-file-text")).toBeVisible();
   const box = (await page.getByTestId("my-file-preview").boundingBox())!;
   // 목록 칸이 좁아지지 않고, 창은 본문 폭보다 넓게 화면을 덮는다.
   expect(box.width).toBeGreaterThan(1000);
   expect(box.x + box.width).toBeLessThanOrEqual(1440);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(1440);
 
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
@@ -384,13 +582,18 @@ function viewer(page: Page) {
   return page.getByTestId("photo-viewer");
 }
 
-test("처음 열면 사진 탭이고 파일 탭은 옛 보관본까지 보이며 다시 열면 마지막 탭과 검색어 공유가 지켜진다", async ({ page }) => {
+test("처음 열면 사진 탭이고 파일 탭은 옛 보관본까지 보이며 다시 열면 마지막 탭과 검색어 공유가 지켜진다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   const { requests } = await fakeList(page, { items: MIXED });
   await page.goto("/files");
 
   await expect(page).toHaveURL(/\/files\?view=photos$/);
-  await expect(page.getByRole("tab", { name: "사진" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "사진" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(photos(page)).toHaveCount(3);
   // 탭을 정하기 전에 다른 조건의 목록 요청이 나가지 않는다.
   expect(requests.map((params) => params.get("kind"))).toEqual(["IMAGE"]);
@@ -399,7 +602,9 @@ test("처음 열면 사진 탭이고 파일 탭은 옛 보관본까지 보이며
   await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("보고서");
   await page.getByRole("tab", { name: "파일" }).click();
   await expect(page).toHaveURL(/view=files/);
-  await expect(page.getByRole("searchbox", { name: "내 파일 찾기" })).toHaveValue("보고서");
+  await expect(
+    page.getByRole("searchbox", { name: "내 파일 찾기" }),
+  ).toHaveValue("보고서");
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText("여행 보고서");
   await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("");
@@ -412,7 +617,9 @@ test("처음 열면 사진 탭이고 파일 탭은 옛 보관본까지 보이며
   await expect(rows(page)).toHaveCount(2);
 });
 
-test("휴대폰 폭의 사진 탭은 날짜 구분 아래 한 줄에 세 장인 정사각 격자이고 제목과 크기 글자가 없다", async ({ page }) => {
+test("휴대폰 폭의 사진 탭은 날짜 구분 아래 한 줄에 세 장인 정사각 격자이고 제목과 크기 글자가 없다", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await fixBrowserTime(page, NOW);
   const many = Array.from({ length: 7 }, (_, index) => photo(100 - index));
@@ -420,19 +627,31 @@ test("휴대폰 폭의 사진 탭은 날짜 구분 아래 한 줄에 세 장인 
   await page.goto("/files?view=photos");
 
   await expect(photos(page)).toHaveCount(7);
-  const boxes = await Promise.all((await photos(page).all()).slice(0, 4).map((cell) => cell.boundingBox()));
+  const boxes = await Promise.all(
+    (await photos(page).all()).slice(0, 4).map((cell) => cell.boundingBox()),
+  );
   expect(boxes[0]!.y).toBe(boxes[2]!.y);
   expect(boxes[3]!.y).toBeGreaterThan(boxes[0]!.y);
   expect(Math.abs(boxes[0]!.width - boxes[0]!.height)).toBeLessThanOrEqual(1);
-  await expect(page.getByTestId("my-files-photo-grid").first()).not.toContainText("사진 100");
-  await expect(page.getByTestId("my-files-photo-grid").first()).not.toContainText("KB");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect(
+    page.getByTestId("my-files-photo-grid").first(),
+  ).not.toContainText("사진 100");
+  await expect(
+    page.getByTestId("my-files-photo-grid").first(),
+  ).not.toContainText("KB");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
 });
 
-test("넓은 화면의 사진 격자는 한 줄에 세 장보다 많이 놓는다", async ({ page }) => {
+test("넓은 화면의 사진 격자는 한 줄에 세 장보다 많이 놓는다", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await fixBrowserTime(page, NOW);
-  await fakeList(page, { items: Array.from({ length: 8 }, (_, index) => photo(100 - index)) });
+  await fakeList(page, {
+    items: Array.from({ length: 8 }, (_, index) => photo(100 - index)),
+  });
   await page.goto("/files?view=photos");
 
   await expect(photos(page)).toHaveCount(8);
@@ -441,56 +660,91 @@ test("넓은 화면의 사진 격자는 한 줄에 세 장보다 많이 놓는�
   expect(fourth.y).toBe(first.y);
 });
 
-test("사진을 누르면 화면을 채운 큰 보기가 열리고 화살표, 앞뒤 단추, 밀기로 넘기며 끝에서 다음 쪽을 읽는다", async ({ page }) => {
+test("사진을 누르면 화면을 채운 큰 보기가 열리고 화살표, 앞뒤 단추, 밀기로 넘기며 끝에서 다음 쪽을 읽는다", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await fixBrowserTime(page, NOW);
-  const many = [photo(40, { title: "첫째" }), photo(39, { title: "둘째" }), photo(38, { title: "셋째" })];
+  const many = [
+    photo(40, { title: "첫째" }),
+    photo(39, { title: "둘째" }),
+    photo(38, { title: "셋째" }),
+  ];
   const { requests } = await fakeList(page, { items: many, limit: 2 });
   await page.goto("/files?view=photos");
   // 끝 감지가 다음 쪽을 읽기 전에 사진을 연다. 이어 읽기가 끝나도 같은 차례다.
   await photos(page).first().getByRole("button").click();
 
   await expect(viewer(page)).toBeVisible();
-  await expect(viewer(page).getByRole("heading", { name: "첫째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "첫째" }),
+  ).toBeVisible();
   await expect(viewer(page)).toContainText("제주 여행 계획");
-  const image = (await viewer(page).getByTestId("photo-viewer-image").boundingBox())!;
+  const image = (await viewer(page)
+    .getByTestId("photo-viewer-image")
+    .boundingBox())!;
   expect(image.width).toBeGreaterThanOrEqual(359);
-  await expect(viewer(page).getByRole("button", { name: "앞 사진" })).toHaveCount(0);
+  await expect(
+    viewer(page).getByRole("button", { name: "앞 사진" }),
+  ).toHaveCount(0);
 
   await page.keyboard.press("ArrowRight");
-  await expect(viewer(page).getByRole("heading", { name: "둘째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "둘째" }),
+  ).toBeVisible();
   await viewer(page).getByRole("button", { name: "앞 사진" }).click();
-  await expect(viewer(page).getByRole("heading", { name: "첫째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "첫째" }),
+  ).toBeVisible();
 
   // 왼쪽으로 밀면 다음 사진이다.
-  const stage = (await viewer(page).getByTestId("photo-viewer-stage").boundingBox())!;
+  const stage = (await viewer(page)
+    .getByTestId("photo-viewer-stage")
+    .boundingBox())!;
   const y = stage.y + stage.height / 2;
   await page.mouse.move(stage.x + 300, y);
   await page.mouse.down();
   await page.mouse.move(stage.x + 120, y, { steps: 4 });
   await page.mouse.up();
-  await expect(viewer(page).getByRole("heading", { name: "둘째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "둘째" }),
+  ).toBeVisible();
 
   await page.keyboard.press("ArrowRight");
-  await expect(viewer(page).getByRole("heading", { name: "셋째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "셋째" }),
+  ).toBeVisible();
   expect(requests.some((params) => params.get("before") === "39")).toBe(true);
-  await expect(viewer(page).getByRole("button", { name: "다음 사진" })).toHaveCount(0);
+  await expect(
+    viewer(page).getByRole("button", { name: "다음 사진" }),
+  ).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
-  await expect(viewer(page).getByRole("heading", { name: "셋째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "셋째" }),
+  ).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/files\?view=photos$/);
 });
 
-test("큰 보기는 닫기 단추와 뒤로 가기로 닫히고 목록에 남으며 대화를 열 수 없는 사진은 글자만 보인다", async ({ page }) => {
+test("큰 보기는 닫기 단추와 뒤로 가기로 닫히고 목록에 남으며 대화를 열 수 없는 사진은 글자만 보인다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   await fakeList(page, { items: MIXED });
   await page.goto("/files?view=photos");
 
-  await photos(page).filter({ has: page.getByRole("img", { name: "숲" }) }).getByRole("button").click();
-  await expect(viewer(page).getByTestId("photo-viewer-conversation")).toHaveText("지운 대화");
-  await expect(viewer(page).getByRole("button", { name: "지운 대화" })).toHaveCount(0);
+  await photos(page)
+    .filter({ has: page.getByRole("img", { name: "숲" }) })
+    .getByRole("button")
+    .click();
+  await expect(
+    viewer(page).getByTestId("photo-viewer-conversation"),
+  ).toHaveText("지운 대화");
+  await expect(
+    viewer(page).getByRole("button", { name: "지운 대화" }),
+  ).toHaveCount(0);
   await viewer(page).getByRole("button", { name: "닫기" }).click();
   await expect(viewer(page)).toHaveCount(0);
 
@@ -502,7 +756,9 @@ test("큰 보기는 닫기 단추와 뒤로 가기로 닫히고 목록에 남으
   await expect(photos(page)).toHaveCount(3);
 });
 
-test("큰 보기에서 나온 대화를 연 뒤 뒤로 가기 한 번이면 사진 탭으로 돌아온다", async ({ page }) => {
+test("큰 보기에서 나온 대화를 연 뒤 뒤로 가기 한 번이면 사진 탭으로 돌아온다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   await fakeList(page, { items: MIXED });
   await page.goto("/files?view=photos");
@@ -515,32 +771,51 @@ test("큰 보기에서 나온 대화를 연 뒤 뒤로 가기 한 번이면 사�
   await expect(viewer(page)).toHaveCount(0);
 });
 
-test("큰 보기에서 지우면 목록에서 빠지고 다음 사진, 마지막이면 앞 사진, 남은 사진이 없으면 닫힌다", async ({ page }) => {
+test("큰 보기에서 지우면 목록에서 빠지고 다음 사진, 마지막이면 앞 사진, 남은 사진이 없으면 닫힌다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
-  const { deleted } = await fakeList(page, { items: [photo(40, { title: "첫째" }), photo(39, { title: "둘째" }), photo(38, { title: "셋째" })] });
+  const { deleted } = await fakeList(page, {
+    items: [
+      photo(40, { title: "첫째" }),
+      photo(39, { title: "둘째" }),
+      photo(38, { title: "셋째" }),
+    ],
+  });
   await page.goto("/files?view=photos");
 
   async function remove() {
     await viewer(page).getByRole("button", { name: "지우기" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "지우기" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "지우기" })
+      .click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
   }
 
   await photos(page).first().getByRole("button").click();
   await remove();
-  await expect(viewer(page).getByRole("heading", { name: "둘째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "둘째" }),
+  ).toBeVisible();
   await expect(photos(page)).toHaveCount(2);
   await page.keyboard.press("ArrowRight");
-  await expect(viewer(page).getByRole("heading", { name: "셋째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "셋째" }),
+  ).toBeVisible();
   await remove();
-  await expect(viewer(page).getByRole("heading", { name: "둘째" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "둘째" }),
+  ).toBeVisible();
   await remove();
   await expect(viewer(page)).toHaveCount(0);
   expect(deleted).toEqual([40, 38, 39]);
   await expect(page.getByText("아직 사진이 없어요")).toBeVisible();
 });
 
-test("링크로 들어오면 그림은 사진 탭의 큰 보기, PDF 는 파일 탭의 미리보기로 열리고 그 탭을 기억하지 않는다", async ({ page }) => {
+test("링크로 들어오면 그림은 사진 탭의 큰 보기, PDF 는 파일 탭의 미리보기로 열리고 그 탭을 기억하지 않는다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   await fakeList(page, { items: MIXED });
   await page.goto("/files?view=photos");
@@ -549,14 +824,24 @@ test("링크로 들어오면 그림은 사진 탭의 큰 보기, PDF 는 파일 
   await page.goto("/files?item=29");
   await expect(page.getByTestId("my-file-preview")).toBeVisible();
   await expect(page).toHaveURL(/\/files\?view=files$/);
-  await page.getByTestId("my-file-preview").getByRole("button", { name: "닫기" }).click();
-  await expect(page.getByRole("tab", { name: "파일" })).toHaveAttribute("aria-selected", "true");
+  await page
+    .getByTestId("my-file-preview")
+    .getByRole("button", { name: "닫기" })
+    .click();
+  await expect(page.getByRole("tab", { name: "파일" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 
   await page.goto("/files?item=28");
-  await expect(viewer(page).getByRole("heading", { name: "노을" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "노을" }),
+  ).toBeVisible();
   await expect(page).toHaveURL(/\/files\?view=photos$/);
   // 읽은 목록에 있는 사진이라 그 자리에서 앞뒤로 넘긴다.
-  await expect(viewer(page).getByRole("button", { name: "앞 사진" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("button", { name: "앞 사진" }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/files\?view=photos$/);
@@ -566,30 +851,48 @@ test("링크로 들어오면 그림은 사진 탭의 큰 보기, PDF 는 파일 
   await expect(page).toHaveURL(/\/files\?view=photos$/);
 });
 
-test("첫 쪽 밖 사진의 링크는 그 한 장만 앞뒤 없이 보이고 닫으면 최신 사진부터 보인다", async ({ page }) => {
+test("첫 쪽 밖 사진의 링크는 그 한 장만 앞뒤 없이 보이고 닫으면 최신 사진부터 보인다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   const many = Array.from({ length: 6 }, (_, index) => photo(100 - index));
   await fakeList(page, { items: many, limit: 2 });
   await page.setViewportSize({ width: 360, height: 300 });
   await page.goto("/files?item=95");
 
-  await expect(viewer(page).getByRole("heading", { name: "사진 95" })).toBeVisible();
-  await expect(viewer(page).getByRole("button", { name: "앞 사진" })).toHaveCount(0);
-  await expect(viewer(page).getByRole("button", { name: "다음 사진" })).toHaveCount(0);
+  await expect(
+    viewer(page).getByRole("heading", { name: "사진 95" }),
+  ).toBeVisible();
+  await expect(
+    viewer(page).getByRole("button", { name: "앞 사진" }),
+  ).toHaveCount(0);
+  await expect(
+    viewer(page).getByRole("button", { name: "다음 사진" }),
+  ).toHaveCount(0);
   await page.keyboard.press("ArrowLeft");
-  await expect(viewer(page).getByRole("heading", { name: "사진 95" })).toBeVisible();
+  await expect(
+    viewer(page).getByRole("heading", { name: "사진 95" }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
-  await expect(photos(page).first().getByRole("img")).toHaveAttribute("alt", "사진 100");
+  await expect(photos(page).first().getByRole("img")).toHaveAttribute(
+    "alt",
+    "사진 100",
+  );
 });
 
-test("선택으로 사진을 고르면 열지 않고 체크되며 N개 지우기로 한꺼번에 지우고 모두 지우면 고르기가 끝난다", async ({ page }) => {
+test("선택으로 사진을 고르면 열지 않고 체크되며 N개 지우기로 한꺼번에 지우고 모두 지우면 고르기가 끝난다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
-  const { bulk } = await fakeList(page, { items: [photo(40), photo(39), photo(38), photo(37)] });
+  const { bulk } = await fakeList(page, {
+    items: [photo(40), photo(39), photo(38), photo(37)],
+  });
   await page.goto("/files?view=photos");
 
   await page.getByRole("button", { name: "선택" }).click();
-  for (const id of [40, 39, 38]) await page.getByRole("button", { name: `사진 ${id} 고르기` }).click();
+  for (const id of [40, 39, 38])
+    await page.getByRole("button", { name: `사진 ${id} 고르기` }).click();
   await expect(viewer(page)).toHaveCount(0);
   await expect(page.getByTestId("my-files-check")).toHaveCount(4);
   const bar = page.getByTestId("my-files-selection-bar");
@@ -600,27 +903,43 @@ test("선택으로 사진을 고르면 열지 않고 체크되며 N개 지우기
 
   await expect(photos(page)).toHaveCount(1);
   expect(bulk).toEqual([[40, 39, 38]]);
-  await expect(page.getByTestId("my-files-usage")).toHaveText("1.0 KB / 5 GB 사용");
+  await expect(page.getByTestId("my-files-usage")).toHaveText(
+    "1.0 KB / 5 GB 사용",
+  );
   await expect(bar).toHaveCount(0);
   await expect(page.getByTestId("my-files-check")).toHaveCount(0);
 });
 
-test("일부만 지워지면 못 지운 것이 체크된 채 남고 연결이 끊기면 모두 체크된 채 안내가 보인다", async ({ page }) => {
+test("일부만 지워지면 못 지운 것이 체크된 채 남고 연결이 끊기면 모두 체크된 채 안내가 보인다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
-  await fakeList(page, { items: [photo(40), photo(39), photo(38), photo(37), photo(36)], bulkFail: [38, 36] });
+  await fakeList(page, {
+    items: [photo(40), photo(39), photo(38), photo(37), photo(36)],
+    bulkFail: [38, 36],
+  });
   await page.goto("/files?view=photos");
 
   await page.getByRole("button", { name: "선택" }).click();
   await page.getByRole("button", { name: "모두 고르기" }).click();
   await page.getByRole("button", { name: "5개 지우기" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "지우기" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
   await expect(photos(page)).toHaveCount(2);
-  await expect(page.getByTestId("my-files-selection-notice")).toHaveText("2개는 지우지 못했어요. 다시 지워 주세요");
-  await expect(page.getByRole("button", { name: "사진 38 고르기" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("my-files-selection-notice")).toHaveText(
+    "2개는 지우지 못했어요. 다시 지워 주세요",
+  );
+  await expect(
+    page.getByRole("button", { name: "사진 38 고르기" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "2개 지우기" })).toBeVisible();
 });
 
-test("연결이 끊겨 결과를 받지 못하면 고른 것이 모두 남고 다시 지우라는 안내가 보인다", async ({ page }) => {
+test("연결이 끊겨 결과를 받지 못하면 고른 것이 모두 남고 다시 지우라는 안내가 보인다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   await fakeList(page, { items: [photo(40), photo(39)], bulkFail: "abort" });
   await page.goto("/files?view=photos");
@@ -628,16 +947,26 @@ test("연결이 끊겨 결과를 받지 못하면 고른 것이 모두 남고 �
   await page.getByRole("button", { name: "선택" }).click();
   await page.getByRole("button", { name: "모두 고르기" }).click();
   await page.getByRole("button", { name: "2개 지우기" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "지우기" }).click();
-  await expect(page.getByTestId("my-files-selection-notice")).toHaveText("지우지 못했어요. 다시 지워 주세요");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(page.getByTestId("my-files-selection-notice")).toHaveText(
+    "지우지 못했어요. 다시 지워 주세요",
+  );
   await expect(photos(page)).toHaveCount(2);
   await expect(page.getByRole("button", { name: "2개 지우기" })).toBeVisible();
 });
 
-test("120장이 든 날짜 구분의 모두 고르기는 100장만 고르고 상한 안내를 보이며 다 고른 구분은 모두 풀기가 된다", async ({ page }) => {
+test("120장이 든 날짜 구분의 모두 고르기는 100장만 고르고 상한 안내를 보이며 다 고른 구분은 모두 풀기가 된다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   const many = Array.from({ length: 120 }, (_, index) => photo(1000 - index));
-  const few = [photo(10, { vaultedAt: "2026-10-01T03:00:00Z" }), photo(9, { vaultedAt: "2026-10-01T03:00:00Z" })];
+  const few = [
+    photo(10, { vaultedAt: "2026-10-01T03:00:00Z" }),
+    photo(9, { vaultedAt: "2026-10-01T03:00:00Z" }),
+  ];
   await fakeList(page, { items: [...many, ...few], limit: 200 });
   await page.goto("/files?view=photos");
   await expect(photos(page)).toHaveCount(122);
@@ -645,49 +974,88 @@ test("120장이 든 날짜 구분의 모두 고르기는 100장만 고르고 상
   await page.getByRole("button", { name: "선택" }).click();
   const today = page.getByRole("region", { name: "오늘" });
   await today.getByRole("button", { name: "모두 고르기" }).click();
-  await expect(page.getByRole("button", { name: "100개 지우기" })).toBeVisible();
-  await expect(page.getByTestId("my-files-selection-notice")).toHaveText("한 번에 100개까지 지울 수 있어요");
+  await expect(
+    page.getByRole("button", { name: "100개 지우기" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("my-files-selection-notice")).toHaveText(
+    "한 번에 100개까지 지울 수 있어요",
+  );
   await page.getByRole("button", { name: "사진 10 고르기" }).click();
-  await expect(page.getByRole("button", { name: "사진 10 고르기" })).toHaveAttribute("aria-pressed", "false");
-  await expect(today.getByRole("button", { name: "모두 고르기" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "사진 10 고르기" }),
+  ).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    today.getByRole("button", { name: "모두 고르기" }),
+  ).toBeVisible();
 
   // 자리를 비운 뒤 다른 구분을 모두 고르면 그 구분은 모두 풀기가 된다.
-  for (const id of [1000, 999, 998]) await page.getByRole("button", { name: `사진 ${id} 고르기` }).click();
+  for (const id of [1000, 999, 998])
+    await page.getByRole("button", { name: `사진 ${id} 고르기` }).click();
   const october = page.getByRole("region", { name: "2026년 10월" });
   await october.getByRole("button", { name: "모두 고르기" }).click();
-  await expect(october.getByRole("button", { name: "모두 풀기" })).toBeVisible();
+  await expect(
+    october.getByRole("button", { name: "모두 풀기" }),
+  ).toBeVisible();
   await october.getByRole("button", { name: "모두 풀기" }).click();
   await expect(page.getByRole("button", { name: "97개 지우기" })).toBeVisible();
 });
 
-test("고르는 중에 탭, 검색, 대화 필터, 종류를 바꾸면 고른 것이 비고 줄의 단추는 숨으며 뒤로 가기는 고르기만 끝낸다", async ({ page }) => {
+test("고르는 중에 탭, 검색, 대화 필터, 종류를 바꾸면 고른 것이 비고 줄의 단추는 숨으며 뒤로 가기는 고르기만 끝낸다", async ({
+  page,
+}) => {
   await fixBrowserTime(page, NOW);
   await fakeList(page, { items: [...MIXED, ...ITEMS] });
   await page.goto("/files?view=files");
 
   await page.getByRole("button", { name: "선택" }).click();
-  await expect(rows(page).first().getByRole("button", { name: /지우기$/ })).toHaveCount(0);
-  await expect(rows(page).first().getByRole("link", { name: /내려받기$/ })).toHaveCount(0);
+  await expect(
+    rows(page)
+      .first()
+      .getByRole("button", { name: /지우기$/ }),
+  ).toHaveCount(0);
+  await expect(
+    rows(page)
+      .first()
+      .getByRole("link", { name: /내려받기$/ }),
+  ).toHaveCount(0);
   const bar = page.getByTestId("my-files-selection-bar");
 
-  await rows(page).first().getByRole("button", { name: /고르기$/ }).click();
+  await rows(page)
+    .first()
+    .getByRole("button", { name: /고르기$/ })
+    .click();
   await expect(bar).toContainText("1개 골랐어요");
-  await page.getByRole("group", { name: "종류" }).getByRole("button", { name: "표" }).click();
+  await page
+    .getByRole("group", { name: "종류" })
+    .getByRole("button", { name: "표" })
+    .click();
   await expect(bar).toContainText("0개 골랐어요");
 
-  await rows(page).first().getByRole("button", { name: /고르기$/ }).click();
+  await rows(page)
+    .first()
+    .getByRole("button", { name: /고르기$/ })
+    .click();
   await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("숙소");
   await expect(bar).toContainText("0개 골랐어요");
   await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("");
-  await page.getByRole("group", { name: "종류" }).getByRole("button", { name: "전체" }).click();
+  await page
+    .getByRole("group", { name: "종류" })
+    .getByRole("button", { name: "전체" })
+    .click();
 
-  await rows(page).first().getByRole("button", { name: /고르기$/ }).click();
+  await rows(page)
+    .first()
+    .getByRole("button", { name: /고르기$/ })
+    .click();
   await rows(page).first().getByTestId("my-file-conversation").click();
   await expect(page.getByTestId("my-files-conversation-filter")).toBeVisible();
   await expect(bar).toContainText("0개 골랐어요");
   await page.getByRole("button", { name: "모든 대화의 파일 보기" }).click();
 
-  await rows(page).first().getByRole("button", { name: /고르기$/ }).click();
+  await rows(page)
+    .first()
+    .getByRole("button", { name: /고르기$/ })
+    .click();
   await page.getByRole("tab", { name: "사진" }).click();
   await expect(bar).toContainText("0개 골랐어요");
   await page.getByRole("button", { name: "바다 고르기" }).click();

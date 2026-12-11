@@ -26,11 +26,16 @@ const FORBIDDEN: readonly { name: string; pattern: RegExp }[] = [
 ];
 
 /** 금지 식이 든 파일과 그 식의 이름을 돌려준다. 읽는 방법을 받아 파일 없이도 시험한다. */
-export function findLetterBadges(files: readonly string[], read: (file: string) => string): string[] {
+export function findLetterBadges(
+  files: readonly string[],
+  read: (file: string) => string,
+): string[] {
   return files.flatMap((file) => {
     if (EXCLUDED.has(file) || !/\.(ts|tsx)$/.test(file)) return [];
     const text = read(file);
-    return FORBIDDEN.filter(({ pattern }) => pattern.test(text)).map(({ name }) => `${file}: ${name}`);
+    return FORBIDDEN.filter(({ pattern }) => pattern.test(text)).map(
+      ({ name }) => `${file}: ${name}`,
+    );
   });
 }
 
@@ -38,9 +43,15 @@ test("화면 코드에 원 배지 부품과 이름 첫 글자를 꺼내는 식�
   const files = trackedWorktreeFiles(ROOT, ["web/src", "web/packages"]);
   assert.ok(files.length > 0, "검사할 파일 목록이 비었다");
 
-  const offenders = findLetterBadges(files, (file) => readFileSync(join(ROOT, file), "utf8"));
+  const offenders = findLetterBadges(files, (file) =>
+    readFileSync(join(ROOT, file), "utf8"),
+  );
 
-  assert.deepEqual(offenders, [], `원 배지나 이름 첫 글자를 그리는 코드가 있다: ${offenders.join(", ")}`);
+  assert.deepEqual(
+    offenders,
+    [],
+    `원 배지나 이름 첫 글자를 그리는 코드가 있다: ${offenders.join(", ")}`,
+  );
 });
 
 test("금지 식이 든 파일은 그 식의 이름과 함께 돌려준다", () => {
@@ -50,10 +61,14 @@ test("금지 식이 든 파일은 그 식의 이름과 함께 돌려준다", () 
     "web/src/c.tsx": "{Array.from(name)[0]?.toUpperCase()}",
     "web/src/d.tsx": "{[...agent.name][0]}",
     "web/src/e.tsx": "{agent.name.charAt(0)}",
-    "web/src/ok.tsx": "<AgentAvatar agent={agent} mood=\"idle\" motion=\"still\" />",
+    "web/src/ok.tsx":
+      '<AgentAvatar agent={agent} mood="idle" motion="still" />',
   };
 
-  const offenders = findLetterBadges(Object.keys(contents), (file) => contents[file]!);
+  const offenders = findLetterBadges(
+    Object.keys(contents),
+    (file) => contents[file]!,
+  );
 
   assert.deepEqual(offenders, [
     "web/src/a.tsx: 원 배지 부품 AgentBadge",
@@ -65,7 +80,10 @@ test("금지 식이 든 파일은 그 식의 이름과 함께 돌려준다", () 
 });
 
 test("앱 아이콘 그림은 앱 이름 첫 글자를 꺼내도 걸리지 않는다", () => {
-  const offenders = findLetterBadges(["web/src/lib/app-icon.tsx"], () => "return Array.from(name)[0];");
+  const offenders = findLetterBadges(
+    ["web/src/lib/app-icon.tsx"],
+    () => "return Array.from(name)[0];",
+  );
 
   assert.deepEqual(offenders, []);
 });

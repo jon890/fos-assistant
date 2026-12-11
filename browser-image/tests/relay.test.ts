@@ -2,7 +2,13 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { connect, createServer, type AddressInfo, type Server, type Socket } from "node:net";
+import {
+  connect,
+  createServer,
+  type AddressInfo,
+  type Server,
+  type Socket,
+} from "node:net";
 import test from "node:test";
 import { CHROME_CONNECT_FAILED, CloseLog, relay } from "../cdp-relay.ts";
 
@@ -12,7 +18,11 @@ async function clientPair(): Promise<{ client: Socket; accepted: Socket }> {
   listener.listen(0, "127.0.0.1");
   await once(listener, "listening");
   const acceptedPromise = once(listener, "connection") as Promise<[Socket]>;
-  const client = connect({ host: "127.0.0.1", port: (listener.address() as AddressInfo).port, allowHalfOpen: true });
+  const client = connect({
+    host: "127.0.0.1",
+    port: (listener.address() as AddressInfo).port,
+    allowHalfOpen: true,
+  });
   const [accepted] = await acceptedPromise;
   listener.close();
   return { client, accepted };
@@ -28,7 +38,7 @@ async function fakeChrome(): Promise<{ server: Server; port: number }> {
 
 /** 소켓에서 한 번 읽는다. 상대가 끝을 알리면 빈 문자열이다. */
 function readOnce(socket: Socket): Promise<string> {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     const onData = (chunk: Buffer) => {
       socket.off("end", onEnd);
       socket.pause();
@@ -47,14 +57,14 @@ function readOnce(socket: Socket): Promise<string> {
 /** 상대가 보내기를 마칠 때까지 받은 것을 모은다. */
 async function readToEnd(socket: Socket): Promise<string> {
   let data = "";
-  socket.on("data", chunk => (data += chunk.toString("latin1")));
+  socket.on("data", (chunk) => (data += chunk.toString("latin1")));
   socket.on("error", () => {});
   await once(socket, "end");
   return data;
 }
 
 function quietLog(lines: string[] = []): CloseLog {
-  return new CloseLog(undefined, undefined, line => lines.push(line));
+  return new CloseLog(undefined, undefined, (line) => lines.push(line));
 }
 
 test("허용 IP의 HTTP Upgrade와 뒤따르는 양방향 데이터를 내용을 바꾸지 않고 연결한다", async () => {
@@ -64,10 +74,12 @@ test("허용 IP의 HTTP Upgrade와 뒤따르는 양방향 데이터를 내용을
   const done = relay(accepted, "127.0.0.1", port, quietLog());
   const [chrome] = await chromePromise;
   try {
-    const request = "GET /devtools/page/fixture HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n\r\n";
+    const request =
+      "GET /devtools/page/fixture HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n\r\n";
     client.write(request);
     assert.equal(await readOnce(chrome), request);
-    const response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\nfixture-frame";
+    const response =
+      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\nfixture-frame";
     chrome.write(response);
     assert.equal(await readOnce(client), response);
     client.write("fixture-input");
@@ -87,7 +99,7 @@ test("허용 IP의 HTTP Upgrade와 뒤따르는 양방향 데이터를 내용을
 test("backend IP와 다른 출발 주소는 중계를 닫고 Chrome으로 연결하지 않는다", async () => {
   const { server, port } = await fakeChrome();
   let contacted = false;
-  server.on("connection", socket => {
+  server.on("connection", (socket) => {
     contacted = true;
     socket.destroy();
   });
@@ -96,7 +108,7 @@ test("backend IP와 다른 출발 주소는 중계를 닫고 Chrome으로 연결
     const received = readToEnd(client);
     await relay(accepted, "127.0.0.2", port, quietLog());
     assert.equal(await received, "");
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 200));
     assert.equal(contacted, false);
   } finally {
     client.destroy();
@@ -127,7 +139,11 @@ test("Chrome 에 붙지 못하면 연결을 닫고 그 까닭의 종류만 남�
 test("같은 까닭이 간격 안에 되풀이되면 한 줄로 묶고, 간격이 지나면 그 사이 수와 함께 한 줄을 남긴다", () => {
   let now = 0;
   const lines: string[] = [];
-  const closes = new CloseLog(10, () => now, line => lines.push(line));
+  const closes = new CloseLog(
+    10,
+    () => now,
+    (line) => lines.push(line),
+  );
   const refused = Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
 
   closes.closed(CHROME_CONNECT_FAILED, refused);

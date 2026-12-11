@@ -34,7 +34,10 @@ const dailyRecordSchema = z.object({
   measuredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
-const dailyFileSchema = z.object({ schemaVersion: z.literal(1), days: z.array(dailyRecordSchema) });
+const dailyFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  days: z.array(dailyRecordSchema),
+});
 
 export type DailyRecord = z.infer<typeof dailyRecordSchema>;
 /** 측정 스크립트가 낸 날짜 하나. 쌓을 때 `measuredOn` 을 붙인다. */
@@ -42,7 +45,12 @@ export type DailyMeasurement = Omit<DailyRecord, "measuredOn">;
 
 /** 날짜별 파일은 월별 기록 파일과 같은 디렉터리에 둔다. */
 export function dailyFilePathFor(usageFilePath: string): string {
-  return join(dirname(usageFilePath), basename(usageFilePath) === "snapshots.json" ? "daily.json" : `${basename(usageFilePath)}.daily.json`);
+  return join(
+    dirname(usageFilePath),
+    basename(usageFilePath) === "snapshots.json"
+      ? "daily.json"
+      : `${basename(usageFilePath)}.daily.json`,
+  );
 }
 
 /** 파일이 없으면 빈 목록이다. 꼴이 다르거나 같은 날짜가 두 번 있으면 던지고 파일을 건드리지 않는다. */
@@ -50,8 +58,12 @@ export function readDailyFile(filePath: string): DailyRecord[] {
   const json = readJsonFile(filePath);
   if (json === undefined) return [];
   const parsed = dailyFileSchema.safeParse(json);
-  if (!parsed.success) throw new Error(`날짜별 사용량 파일이 계약과 다르다: ${filePath}`);
-  if (new Set(parsed.data.days.map((day) => day.date)).size !== parsed.data.days.length) {
+  if (!parsed.success)
+    throw new Error(`날짜별 사용량 파일이 계약과 다르다: ${filePath}`);
+  if (
+    new Set(parsed.data.days.map((day) => day.date)).size !==
+    parsed.data.days.length
+  ) {
     throw new Error(`날짜별 사용량 파일에 같은 날짜가 두 번 있다: ${filePath}`);
   }
   return parsed.data.days;
@@ -68,14 +80,20 @@ export type DailyMergeResult = {
 };
 
 function sameValues(left: DailyMeasurement, right: DailyMeasurement): boolean {
-  return (Object.keys(dayValuesShape) as Array<keyof typeof dayValuesShape>).every((key) => left[key] === right[key]);
+  return (
+    Object.keys(dayValuesShape) as Array<keyof typeof dayValuesShape>
+  ).every((key) => left[key] === right[key]);
 }
 
 /**
  * 다시 잰 날짜별 값을 쌓은 기록에 합친다. 날짜 단위로 보며 측정에 없는 날짜는 그대로 둔다.
  * 다시 잰 Claude 나 Codex 토큰 중 하나라도 기록보다 작으면 그 날짜는 바꾸지 않는다. 세션 기록이 지워진 뒤에 다시 재면 이렇게 된다.
  */
-export function mergeDailyRecords(stored: readonly DailyRecord[], measured: readonly DailyMeasurement[], measuredOn: string): DailyMergeResult {
+export function mergeDailyRecords(
+  stored: readonly DailyRecord[],
+  measured: readonly DailyMeasurement[],
+  measuredOn: string,
+): DailyMergeResult {
   const byDate = new Map(stored.map((record) => [record.date, record]));
   let added = 0;
   let updated = 0;
@@ -83,26 +101,40 @@ export function mergeDailyRecords(stored: readonly DailyRecord[], measured: read
   for (const measurement of measured) {
     const before = byDate.get(measurement.date);
     if (!before) {
-      byDate.set(measurement.date, dailyRecordSchema.parse({ ...measurement, measuredOn }));
+      byDate.set(
+        measurement.date,
+        dailyRecordSchema.parse({ ...measurement, measuredOn }),
+      );
       added += 1;
       continue;
     }
-    if (measurement.claudeTokens < before.claudeTokens || measurement.codexTokens < before.codexTokens) {
+    if (
+      measurement.claudeTokens < before.claudeTokens ||
+      measurement.codexTokens < before.codexTokens
+    ) {
       kept += 1;
       continue;
     }
     if (sameValues(before, measurement)) continue;
-    byDate.set(measurement.date, dailyRecordSchema.parse({ ...measurement, measuredOn }));
+    byDate.set(
+      measurement.date,
+      dailyRecordSchema.parse({ ...measurement, measuredOn }),
+    );
     updated += 1;
   }
-  const days = [...byDate.values()].sort((left, right) => left.date.localeCompare(right.date));
+  const days = [...byDate.values()].sort((left, right) =>
+    left.date.localeCompare(right.date),
+  );
   return { days, added, updated, kept };
 }
 
 /** 수집기가 쓰는 만큼의 날짜별 저장소. 테스트는 대역을 넣는다. */
 export type DailyUsageStore = {
   list(): Promise<DailyRecord[]>;
-  merge(measured: readonly DailyMeasurement[], measuredOn: string): Promise<Omit<DailyMergeResult, "days">>;
+  merge(
+    measured: readonly DailyMeasurement[],
+    measuredOn: string,
+  ): Promise<Omit<DailyMergeResult, "days">>;
 };
 
 export function createDailyFileStore(filePath: string): DailyUsageStore {
@@ -111,8 +143,13 @@ export function createDailyFileStore(filePath: string): DailyUsageStore {
       return readDailyFile(filePath);
     },
     async merge(measured, measuredOn) {
-      const { days, ...counts } = mergeDailyRecords(readDailyFile(filePath), measured, measuredOn);
-      if (counts.added + counts.updated > 0) writeJsonFileAtomically(filePath, { schemaVersion: 1, days }, ".daily");
+      const { days, ...counts } = mergeDailyRecords(
+        readDailyFile(filePath),
+        measured,
+        measuredOn,
+      );
+      if (counts.added + counts.updated > 0)
+        writeJsonFileAtomically(filePath, { schemaVersion: 1, days }, ".daily");
       return counts;
     },
   };
@@ -131,11 +168,17 @@ export function parseDailyMeasurement(stdout: string): DailyMeasurement[] {
     agent_seconds: "agentSeconds",
     wall_seconds: "wallSeconds",
   } as const;
-  const { days } = z.object({ days: z.array(z.record(z.string(), z.unknown())) }).parse(JSON.parse(stdout));
+  const { days } = z
+    .object({ days: z.array(z.record(z.string(), z.unknown())) })
+    .parse(JSON.parse(stdout));
   return days.map((day) =>
-    dailyRecordSchema.omit({ measuredOn: true }).parse(
-      Object.fromEntries(Object.entries(keys).map(([input, output]) => [output, day[input]])),
-    ),
+    dailyRecordSchema
+      .omit({ measuredOn: true })
+      .parse(
+        Object.fromEntries(
+          Object.entries(keys).map(([input, output]) => [output, day[input]]),
+        ),
+      ),
   );
 }
 
@@ -144,7 +187,10 @@ export function localDate(date: Date): string {
 }
 
 /** 끝난 달만 계산한다. 기록이 하나도 없는 달은 기존처럼 기록 없음으로 둔다. */
-export function totalFromDays(days: readonly DailyMeasurement[], today: string): DailyMonthTotal[] {
+export function totalFromDays(
+  days: readonly DailyMeasurement[],
+  today: string,
+): DailyMonthTotal[] {
   const byMonth = new Map<string, DailyMeasurement[]>();
   for (const day of days) {
     const month = day.date.slice(0, 7);
@@ -154,13 +200,17 @@ export function totalFromDays(days: readonly DailyMeasurement[], today: string):
     byMonth.set(month, monthDays);
   }
   const observedMonths = [...byMonth.entries()].filter(([, monthDays]) =>
-    monthDays.some(({ sessions, claudeTokens, codexTokens, agentSeconds }) => sessions + claudeTokens + codexTokens + agentSeconds > 0),
+    monthDays.some(
+      ({ sessions, claudeTokens, codexTokens, agentSeconds }) =>
+        sessions + claudeTokens + codexTokens + agentSeconds > 0,
+    ),
   );
   return observedMonths.map(([month, monthDays]) => {
     const [year, number] = month.split("-").map(Number);
     const calendarDays = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
     const factor = calendarDays / monthDays.length;
-    const total = (key: keyof typeof dayValuesShape) => monthDays.reduce((sum, day) => sum + day[key], 0) * factor;
+    const total = (key: keyof typeof dayValuesShape) =>
+      monthDays.reduce((sum, day) => sum + day[key], 0) * factor;
     return {
       month,
       estimated: monthDays.length < calendarDays,
@@ -185,7 +235,10 @@ export function withInactiveDays(
 ): DailyMeasurement[] {
   if (measured.length === 0 && stored.length === 0) return [];
   const known = new Set([...measured, ...stored].map((day) => day.date));
-  const lastCollection = stored.reduce((latest, day) => day.measuredOn > latest ? day.measuredOn : latest, "");
+  const lastCollection = stored.reduce(
+    (latest, day) => (day.measuredOn > latest ? day.measuredOn : latest),
+    "",
+  );
   const days = [...measured];
   // Claude Code 기본 보존 기간인 30일의 경계 당일은 일부 기록부터 지워질 수 있다.
   const cursor = new Date(now);
@@ -197,8 +250,14 @@ export function withInactiveDays(
     if (known.has(date)) continue;
     days.push({
       date,
-      claudeTokens: 0, codexTokens: 0, claudeCostUsd: 0, codexCostUsd: 0,
-      sessions: 0, unpricedTokens: 0, agentSeconds: 0, wallSeconds: 0,
+      claudeTokens: 0,
+      codexTokens: 0,
+      claudeCostUsd: 0,
+      codexCostUsd: 0,
+      sessions: 0,
+      unpricedTokens: 0,
+      agentSeconds: 0,
+      wallSeconds: 0,
     });
   }
   return days;

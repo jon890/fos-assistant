@@ -68,7 +68,10 @@ async function disableShellTools(page: Page, code: string) {
         .map((tool) => tool.name),
     },
   });
-  expect(response.ok(), `셸 계열을 끄지 못했다: ${response.status()}`).toBeTruthy();
+  expect(
+    response.ok(),
+    `셸 계열을 끄지 못했다: ${response.status()}`,
+  ).toBeTruthy();
   const after = (await (
     await page.request.get(`/api/agents/${code}/tools`)
   ).json()) as AgentToolsView;
@@ -114,10 +117,14 @@ test("비공개 에이전트에 연결을 붙이면 위험을 알리고 붙이�
   await expect(row.getByText("도구 4개")).toBeHidden();
   await row.getByTestId("connector-details").locator("summary").click();
   await expect(row.getByText("도구 4개")).toBeVisible();
-  const order = await page.getByRole("region").evaluateAll((regions) =>
-    regions.map((region) => region.getAttribute("aria-label")),
+  const order = await page
+    .getByRole("region")
+    .evaluateAll((regions) =>
+      regions.map((region) => region.getAttribute("aria-label")),
+    );
+  expect(order.indexOf("이 에이전트가 쓰는 연결")).toBeLessThan(
+    order.indexOf("도구"),
   );
-  expect(order.indexOf("이 에이전트가 쓰는 연결")).toBeLessThan(order.indexOf("도구"));
   await expect(row.getByTestId("agent-connection-state")).toHaveText(
     "붙지 않음",
   );
@@ -140,9 +147,9 @@ test("비공개 에이전트에 연결을 붙이면 위험을 알리고 붙이�
 
   // 새로 읽어도 붙은 채이고, 외부 서비스 연결 화면의 붙인 에이전트 목록에도 이 에이전트가 보인다.
   await page.reload();
-  await expect(
-    section(page).getByTestId("agent-connection-state"),
-  ).toHaveText("붙이는 중");
+  await expect(section(page).getByTestId("agent-connection-state")).toHaveText(
+    "붙이는 중",
+  );
   await page.goto("/connections/demo-notes");
   const bound = page.getByTestId("connection-binding");
   await expect(bound).toHaveCount(1);
@@ -151,12 +158,16 @@ test("비공개 에이전트에 연결을 붙이면 위험을 알리고 붙이�
 
   await page.goto(`/agents/${code}`);
   await section(page).getByRole("button", { name: "떼기" }).click();
-  await expect(
-    section(page).getByTestId("agent-connection-state"),
-  ).toHaveText("붙지 않음");
-  await expect(section(page)).not.toContainText("몇 분 안에 자동으로 반영돼요.");
+  await expect(section(page).getByTestId("agent-connection-state")).toHaveText(
+    "붙지 않음",
+  );
+  await expect(section(page)).not.toContainText(
+    "몇 분 안에 자동으로 반영돼요.",
+  );
   await expect(section(page)).not.toContainText("바로 쓸 수 있어요.");
-  await expect(section(page)).not.toContainText("관리자가 반영을 확인하면 쓸 수 있어요.");
+  await expect(section(page)).not.toContainText(
+    "관리자가 반영을 확인하면 쓸 수 있어요.",
+  );
   await expect(
     section(page).getByRole("button", { name: "붙이기" }),
   ).toBeVisible();
@@ -224,51 +235,86 @@ test("붙이기가 실패해도 서버에 남은 바인딩을 다시 읽어 보�
 });
 
 for (const restartRequired of [false, true]) {
-  test(`READY 바인딩의 사용 안내는 재시작 대기 ${restartRequired}를 먼저 따른다`, async ({ page }) => {
+  test(`READY 바인딩의 사용 안내는 재시작 대기 ${restartRequired}를 먼저 따른다`, async ({
+    page,
+  }) => {
     const code = await createAgent(page);
-    await page.route(`**/api/agents/${code}/connections/demo-notes`, async (route) => {
+    await page.route(
+      `**/api/agents/${code}/connections/demo-notes`,
+      async (route) => {
+        if (route.request().method() !== "PUT") {
+          await route.fallback();
+          return;
+        }
+        const response = await route.fetch();
+        const view = await response.json();
+        await route.fulfill({
+          response,
+          json: { ...view, status: "READY", restartRequired },
+        });
+      },
+    );
+    await page.goto(`/agents/${code}`);
+    const row = section(page).getByTestId("agent-connection");
+    await row.getByRole("button", { name: "붙이기" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "붙이기" })
+      .click();
+    await expect(row).toContainText(
+      restartRequired
+        ? "자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요."
+        : "바로 쓸 수 있어요.",
+    );
+    await expect(row).not.toContainText("관리자가 반영을 확인하면");
+    await expect(row.getByTestId("agent-connection-state")).toHaveText(
+      restartRequired ? "붙이는 중" : "붙음",
+    );
+    await row.getByRole("button", { name: "떼기" }).focus();
+    await row.getByRole("button", { name: "떼기" }).press("Enter");
+    await expect(row.getByTestId("agent-connection-state")).toHaveText(
+      "붙지 않음",
+    );
+    await expect(row).not.toContainText("쓸 수 있어요.");
+  });
+}
+
+test("자동 반영이 실패한 바인딩은 실패를 알리고 반영 실패로 보인다", async ({
+  page,
+}) => {
+  const code = await createAgent(page);
+  await page.route(
+    `**/api/agents/${code}/connections/demo-notes`,
+    async (route) => {
       if (route.request().method() !== "PUT") {
         await route.fallback();
         return;
       }
       const response = await route.fetch();
       const view = await response.json();
-      await route.fulfill({ response, json: { ...view, status: "READY", restartRequired } });
-    });
-    await page.goto(`/agents/${code}`);
-    const row = section(page).getByTestId("agent-connection");
-    await row.getByRole("button", { name: "붙이기" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "붙이기" }).click();
-    await expect(row).toContainText(
-      restartRequired ? "자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요." : "바로 쓸 수 있어요.",
-    );
-    await expect(row).not.toContainText("관리자가 반영을 확인하면");
-    await expect(row.getByTestId("agent-connection-state")).toHaveText(restartRequired ? "붙이는 중" : "붙음");
-    await row.getByRole("button", { name: "떼기" }).focus();
-    await row.getByRole("button", { name: "떼기" }).press("Enter");
-    await expect(row.getByTestId("agent-connection-state")).toHaveText("붙지 않음");
-    await expect(row).not.toContainText("쓸 수 있어요.");
-  });
-}
-
-test("자동 반영이 실패한 바인딩은 실패를 알리고 반영 실패로 보인다", async ({ page }) => {
-  const code = await createAgent(page);
-  await page.route(`**/api/agents/${code}/connections/demo-notes`, async (route) => {
-    if (route.request().method() !== "PUT") {
-      await route.fallback();
-      return;
-    }
-    const response = await route.fetch();
-    const view = await response.json();
-    await route.fulfill({ response, json: { ...view, status: "PENDING", restartRequired: false, applyFailed: true } });
-  });
+      await route.fulfill({
+        response,
+        json: {
+          ...view,
+          status: "PENDING",
+          restartRequired: false,
+          applyFailed: true,
+        },
+      });
+    },
+  );
   await page.goto(`/agents/${code}`);
   const row = section(page).getByTestId("agent-connection");
   await row.getByRole("button", { name: "붙이기" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "붙이기" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "붙이기" })
+    .click();
   await expect(row).toContainText("반영하지 못했어요. 관리자에게 알렸어요.");
   await expect(row).not.toContainText("몇 분 안에");
-  await expect(row.getByTestId("agent-connection-state")).toHaveText("반영 실패");
+  await expect(row.getByTestId("agent-connection-state")).toHaveText(
+    "반영 실패",
+  );
 });
 
 test("설치되지 않은 에이전트용 스킬은 연결 아래에 이름과 고치는 방법이 보이고 떼면 사라진다", async ({
@@ -292,12 +338,17 @@ test("설치되지 않은 에이전트용 스킬은 연결 아래에 이름과 �
         return;
       }
       const response = await route.fetch();
-      await route.fulfill({ response, json: withSkipped(await response.json()) });
+      await route.fulfill({
+        response,
+        json: withSkipped(await response.json()),
+      });
     },
   );
   await page.route(`**/api/agents/${code}/connections`, async (route) => {
     const response = await route.fetch();
-    const body = (await response.json()) as { connections: { bound: boolean }[] };
+    const body = (await response.json()) as {
+      connections: { bound: boolean }[];
+    };
     await route.fulfill({
       response,
       json: { ...body, connections: body.connections.map(withSkipped) },
@@ -306,7 +357,9 @@ test("설치되지 않은 에이전트용 스킬은 연결 아래에 이름과 �
   await page.goto(`/agents/${code}`);
 
   const row = section(page).getByTestId("agent-connection");
-  await expect(row.getByTestId("agent-connection-skipped-skill")).toHaveCount(0);
+  await expect(row.getByTestId("agent-connection-skipped-skill")).toHaveCount(
+    0,
+  );
   await row.getByRole("button", { name: "붙이기" }).click();
   await page
     .getByRole("alertdialog", { name: `${TITLE} 연결을 붙일까요?` })
@@ -315,8 +368,12 @@ test("설치되지 않은 에이전트용 스킬은 연결 아래에 이름과 �
 
   const skipped = row.getByTestId("agent-connection-skipped-skill");
   await expect(skipped).toHaveCount(3);
-  await expect(skipped.nth(0)).toContainText("demo-runner 스킬은 함께 설치되지 않았어요.");
-  await expect(skipped.nth(0)).toContainText("터미널을 켜면 잠시 뒤 함께 설치돼요.");
+  await expect(skipped.nth(0)).toContainText(
+    "demo-runner 스킬은 함께 설치되지 않았어요.",
+  );
+  await expect(skipped.nth(0)).toContainText(
+    "터미널을 켜면 잠시 뒤 함께 설치돼요.",
+  );
   await expect(skipped.nth(1)).toContainText(
     "같은 이름의 스킬이 이미 있어요. 그 스킬의 이름을 바꾸거나 지우면 함께 설치돼요.",
   );
@@ -331,8 +388,12 @@ test("설치되지 않은 에이전트용 스킬은 연결 아래에 이름과 �
   await expect(row).not.toContainText("지침을 쓰려면 스킬 도구를 켜세요.");
 
   await section(page).getByRole("button", { name: "떼기" }).click();
-  await expect(row.getByTestId("agent-connection-state")).toHaveText("붙지 않음");
-  await expect(row.getByTestId("agent-connection-skipped-skill")).toHaveCount(0);
+  await expect(row.getByTestId("agent-connection-state")).toHaveText(
+    "붙지 않음",
+  );
+  await expect(row.getByTestId("agent-connection-skipped-skill")).toHaveCount(
+    0,
+  );
 });
 
 test("도구 조회 실패에는 붙이기 위험을 알리고 다시 읽어 꺼짐을 확인하면 경고를 거둔다", async ({
@@ -344,16 +405,22 @@ test("도구 조회 실패에는 붙이기 위험을 알리고 다시 읽어 꺼
   await hermes.setReadinessOutage("unavailable");
   try {
     await page.goto(`/agents/${code}`);
-    await expect(page.getByRole("region", { name: "도구" }).getByRole("alert")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "도구" }).getByRole("alert"),
+    ).toBeVisible();
     const row = section(page).getByTestId("agent-connection");
-    const dialog = page.getByRole("alertdialog", { name: `${TITLE} 연결을 붙일까요?` });
+    const dialog = page.getByRole("alertdialog", {
+      name: `${TITLE} 연결을 붙일까요?`,
+    });
     await row.getByRole("button", { name: "붙이기" }).click();
     await expect(dialog.getByText(SHELL_RISK_MESSAGE)).toBeVisible();
     await dialog.getByRole("button", { name: "취소" }).click();
 
     await hermes.setReadinessOutage(undefined);
     await page.reload();
-    await expect(page.getByRole("region", { name: "도구" }).getByRole("alert")).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "도구" }).getByRole("alert"),
+    ).toHaveCount(0);
     await row.getByRole("button", { name: "붙이기" }).click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(SHELL_RISK_MESSAGE)).toHaveCount(0);
@@ -371,8 +438,10 @@ test("셸 도구와 연결을 함께 쓰면 붙일 때 그 위험을 알리고, 
   await loginAs(context, page, { email: TEST_EMAIL, name: "브라우저 테스트" });
   const catalogResponse = await page.request.get("/api/admin/toolsets");
   expect(catalogResponse.ok()).toBeTruthy();
-  const catalog = await catalogResponse.json() as CatalogToolset[];
-  const originalHidden = catalog.filter((tool) => tool.hidden).map((tool) => tool.name);
+  const catalog = (await catalogResponse.json()) as CatalogToolset[];
+  const originalHidden = catalog
+    .filter((tool) => tool.hidden)
+    .map((tool) => tool.name);
   await connectDemoConnector(TEST_EMAIL);
   const code = await createAgent(page);
   try {
@@ -403,17 +472,44 @@ test("셸 도구와 연결을 함께 쓰면 붙일 때 그 위험을 알리고, 
     );
 
     // 선택 목록에서 셸과 스킬을 숨겨도 실제 활성 상태와 연결의 위험 안내는 남는다.
-    const enabled = await (await page.request.get(`/api/admin/agents/${code}/tools`)).json() as AgentToolsView;
-    expect((await page.request.put(`/api/admin/agents/${code}/tools`, {
-      data: { enabled: [...new Set([...enabled.toolsets.filter((tool) => tool.enabled).map((tool) => tool.name), "skills"])] },
-    })).ok()).toBeTruthy();
-    expect((await page.request.put("/api/admin/toolsets", {
-      data: { hidden: [...new Set([...originalHidden, "terminal", "skills"])] },
-    })).ok()).toBeTruthy();
+    const enabled = (await (
+      await page.request.get(`/api/admin/agents/${code}/tools`)
+    ).json()) as AgentToolsView;
+    expect(
+      (
+        await page.request.put(`/api/admin/agents/${code}/tools`, {
+          data: {
+            enabled: [
+              ...new Set([
+                ...enabled.toolsets
+                  .filter((tool) => tool.enabled)
+                  .map((tool) => tool.name),
+                "skills",
+              ]),
+            ],
+          },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    expect(
+      (
+        await page.request.put("/api/admin/toolsets", {
+          data: {
+            hidden: [...new Set([...originalHidden, "terminal", "skills"])],
+          },
+        })
+      ).ok(),
+    ).toBeTruthy();
     await page.reload();
     await expect(terminal.getByRole("switch")).toHaveCount(0);
-    const hidden = await (await page.request.get(`/api/agents/${code}/tools`)).json() as AgentToolsView;
-    expect(hidden.toolsets.some((tool) => ["terminal", "skills"].includes(tool.name))).toBe(false);
+    const hidden = (await (
+      await page.request.get(`/api/agents/${code}/tools`)
+    ).json()) as AgentToolsView;
+    expect(
+      hidden.toolsets.some((tool) =>
+        ["terminal", "skills"].includes(tool.name),
+      ),
+    ).toBe(false);
     expect(hidden.shellOrFileEnabled).toBe(true);
     expect(hidden.skillsEnabled).toBe(true);
 
@@ -427,7 +523,13 @@ test("셸 도구와 연결을 함께 쓰면 붙일 때 그 위험을 알리고, 
     await bindDialog.getByRole("button", { name: "취소" }).click();
     await expect(bindDialog).toBeHidden();
   } finally {
-    expect((await page.request.put("/api/admin/toolsets", { data: { hidden: originalHidden } })).ok()).toBeTruthy();
+    expect(
+      (
+        await page.request.put("/api/admin/toolsets", {
+          data: { hidden: originalHidden },
+        })
+      ).ok(),
+    ).toBeTruthy();
     const deleted = await page.request.delete(`/api/agents/${code}`);
     expect(
       deleted.status(),

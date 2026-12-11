@@ -43,7 +43,10 @@ test("바로 이은 같은 페이지 읽기는 개수가 오른 한 줄이고 �
     tool("web_extract", { key: "c" }),
   ]);
   assert.equal(many.length, 1);
-  assert.equal(many[0]?.type === "group" && many[0].label, "웹 페이지 3곳을 읽었어요");
+  assert.equal(
+    many[0]?.type === "group" && many[0].label,
+    "웹 페이지 3곳을 읽었어요",
+  );
 
   const one = groupActivityItems([tool("web_extract", { key: "only" })]);
   assert.equal(one.length, 1);
@@ -174,7 +177,12 @@ test("끝난 머리줄은 많이 한 일부터 세고 한 번은 숫자를 빼�
     tool("web_search", { key: "search", state: "failed" }),
   ];
   assert.equal(
-    finishedActivityTitle({ items, uses: [], outcome: "done", duration: "38초" }),
+    finishedActivityTitle({
+      items,
+      uses: [],
+      outcome: "done",
+      duration: "38초",
+    }),
     "38초 동안 작업했어요 · 기억 7 · 페이지 5 · 검색 · 1곳 실패",
   );
   assert.equal(
@@ -188,7 +196,10 @@ test("끝난 머리줄은 많이 한 일부터 세고 한 번은 숫자를 빼�
   );
   assert.equal(
     finishedActivityTitle({
-      items: [tool("fake-tool", { key: "a" }), tool("fake-reader", { key: "b" })],
+      items: [
+        tool("fake-tool", { key: "a" }),
+        tool("fake-reader", { key: "b" }),
+      ],
       uses: [],
       outcome: "done",
       duration: "1분 12초",
@@ -206,7 +217,12 @@ test("실행 트리를 읽기 전에는 종류 이름만 나열하고 항목이 
     { kind: "SUBAGENT" },
   ];
   assert.equal(
-    finishedActivityTitle({ items: null, uses, outcome: "done", duration: null }),
+    finishedActivityTitle({
+      items: null,
+      uses,
+      outcome: "done",
+      duration: null,
+    }),
     "작업했어요 · 웹 검색 · 페이지 읽기 · 기억 외 2",
   );
   assert.equal(

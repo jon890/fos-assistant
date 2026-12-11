@@ -86,9 +86,14 @@ export type GroupModelTiers = {
 };
 
 /** 관리자 세션으로 그룹 칸 정의를 읽는다. 바꾸는 검사는 이 값을 들고 있다가 끝에 되돌린다. */
-export async function readGroupModelTiers(page: Page): Promise<GroupModelTiers> {
+export async function readGroupModelTiers(
+  page: Page,
+): Promise<GroupModelTiers> {
   const response = await page.request.get("/api/admin/model-tiers");
-  expect(response.ok(), `칸 정의를 읽지 못했다: ${response.status()}`).toBeTruthy();
+  expect(
+    response.ok(),
+    `칸 정의를 읽지 못했다: ${response.status()}`,
+  ).toBeTruthy();
   return (await response.json()) as GroupModelTiers;
 }
 
@@ -109,11 +114,17 @@ export async function saveGroupModelTiers(
       defaultTier,
     },
   });
-  expect(response.ok(), `칸 정의를 저장하지 못했다: ${response.status()} ${await response.text()}`).toBeTruthy();
+  expect(
+    response.ok(),
+    `칸 정의를 저장하지 못했다: ${response.status()} ${await response.text()}`,
+  ).toBeTruthy();
 }
 
 /** 관리자 세션으로 그룹 칸 정의를 읽어 그 칸이 가리키는 provider 를 돌려준다. 빈 칸이면 실패한다. */
-export async function filledTierProvider(page: Page, tier: string): Promise<string> {
+export async function filledTierProvider(
+  page: Page,
+  tier: string,
+): Promise<string> {
   const { tiers } = await readGroupModelTiers(page);
   const provider = tiers.find((it) => it.tier === tier)?.provider;
   expect(provider, `${tier} 칸이 비어 있다`).toBeTruthy();
@@ -129,7 +140,10 @@ export function progressLine(page: Page): Locator {
  * 설정의 「계정」 묶음을 연다. 화면 밝기, 관리자 화면, 로그아웃이 이 묶음에 있다(docs/features/chat/single-chat-ui/spec.md 의 REQ4).
  * 휴대폰은 묶음 목록이 `/settings` 에서만 보인다.
  */
-export async function openAccountMenu(page: Page, _testInfo?: TestInfo): Promise<Locator> {
+export async function openAccountMenu(
+  page: Page,
+  _testInfo?: TestInfo,
+): Promise<Locator> {
   await page.goto("/settings");
   const group = page.getByRole("group", { name: "계정" });
   await expect(group).toBeVisible();
@@ -172,20 +186,30 @@ export async function seedTaskKnowledge(
   content: string,
   target?: { site: string; section: string },
 ): Promise<number> {
-  const result = await testSupport(email, "POST", "task-knowledge", { conversationId, title, content, ...target });
+  const result = await testSupport(email, "POST", "task-knowledge", {
+    conversationId,
+    title,
+    content,
+    ...target,
+  });
   if (!result.ok) {
-    throw new Error(`개인 요령을 준비하지 못했다: ${result.status} ${await result.text()}`);
+    throw new Error(
+      `개인 요령을 준비하지 못했다: ${result.status} ${await result.text()}`,
+    );
   }
   return ((await result.json()) as { id: number }).id;
 }
-
 
 /**
  * 그 사용자의 기본 비서를 그 에이전트로 둔다. 검사 사용자는 허용 목록 없이 들어와 기본 비서가 없고, 새 대화는 기본 비서로만
  * 열린다(docs/features/chat/assistant-hub/spec.md 의 REQ4).
  */
 export async function usePrimary(email: string, agentCode: string) {
-  const response = await testSupport(email, "PUT", `primary-agent/${agentCode}`);
+  const response = await testSupport(
+    email,
+    "PUT",
+    `primary-agent/${agentCode}`,
+  );
   expect(response.status, `${agentCode} 를 기본 비서로 두지 못했다`).toBe(200);
 }
 
@@ -273,8 +297,16 @@ export async function seedNonRoomConversation(
   title: string,
   { agentCode = "browser", check = false, email = TEST_EMAIL } = {},
 ): Promise<string> {
-  const response = await testSupport(email, "POST", "chat/non-room-conversations", { agentCode, title, check });
-  expect(response.status, `검사 대화를 만들지 못했다: ${await response.clone().text()}`).toBe(200);
+  const response = await testSupport(
+    email,
+    "POST",
+    "chat/non-room-conversations",
+    { agentCode, title, check },
+  );
+  expect(
+    response.status,
+    `검사 대화를 만들지 못했다: ${await response.clone().text()}`,
+  ).toBe(200);
   return ((await response.json()) as { conversationId: string }).conversationId;
 }
 
@@ -283,7 +315,10 @@ export async function seedNonRoomConversation(
  *
  * <p>넓은 화면은 메뉴가 늘 보인다. 서랍이 닫힌 휴대폰에서는 접근성 트리에 메뉴가 없다.
  */
-export async function openAdminMenu(page: Page, testInfo: TestInfo): Promise<Locator> {
+export async function openAdminMenu(
+  page: Page,
+  testInfo: TestInfo,
+): Promise<Locator> {
   if (testInfo.project.name === "mobile") {
     await page.getByRole("button", { name: "관리자 메뉴 열기" }).click();
   }

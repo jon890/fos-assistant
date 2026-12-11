@@ -17,5 +17,7 @@ test("EditorError 는 코드와 단계와 메시지와 덧붙은 값을 그대�
 });
 
 test("덧붙은 값을 주지 않으면 extra 는 빈 객체다", () => {
-  expect(new FromEditorError("save_unconfirmed", "settings", "y").extra).toEqual({});
+  expect(
+    new FromEditorError("save_unconfirmed", "settings", "y").extra,
+  ).toEqual({});
 });
