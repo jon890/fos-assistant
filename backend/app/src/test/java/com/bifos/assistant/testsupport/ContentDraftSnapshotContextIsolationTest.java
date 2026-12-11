@@ -24,13 +24,15 @@ class ContentDraftSnapshotContextIsolationTest {
         var claim = new TestContextManager(ClaimContext.class).getTestContext().getApplicationContext();
         var sharedJdbc = shared.getBean(JdbcTemplate.class);
         var claimJdbc = claim.getBean(JdbcTemplate.class);
-        long before = claimJdbc.queryForObject("select count(*) from app_user", Long.class);
+        // 검사 설정이 컨텍스트마다 DB 를 따로 주므로 두 컨텍스트의 줄 수를 각자 센다
+        long claimBefore = claimJdbc.queryForObject("select count(*) from app_user", Long.class);
+        long sharedBefore = sharedJdbc.queryForObject("select count(*) from app_user", Long.class);
 
         var migration = new ContentDraftSnapshotJpaMigrationTest();
         new TestContextManager(ContentDraftSnapshotJpaMigrationTest.class).prepareTestInstance(migration);
         migration.validatesSnapshotAndJobAgainstMigratedSchema();
 
-        assertThat(claimJdbc.queryForObject("select count(*) from app_user", Long.class)).isEqualTo(before);
-        assertThat(sharedJdbc.queryForObject("select count(*) from app_user", Long.class)).isEqualTo(before);
+        assertThat(claimJdbc.queryForObject("select count(*) from app_user", Long.class)).isEqualTo(claimBefore);
+        assertThat(sharedJdbc.queryForObject("select count(*) from app_user", Long.class)).isEqualTo(sharedBefore);
     }
 }
