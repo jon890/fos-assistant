@@ -39,7 +39,7 @@
 
 새 서비스, 새 테이블, 새 의존성은 없다. 데이터의 원본은 사용자의 네이버 계정과 「내 브라우저」 프로필이고, PR1 이 저장하는 것은 실행 줄의 표식 하나뿐이다.
 
-connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 `connector` 를 import 해(사건 감지) 순환이 생기고, 얼려 둔 최상위 패키지 순환 검사(`TopLevelPackageCycles`)가 실패하기 때문이다.
+connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 `connector` 를 import 해(사건 감지) 순환이 생기고, 최상위 패키지 층 순서 검사(`TopLevelPackageOrder`)가 실패하기 때문이다.
 `connector` 는 이미 실행 줄(`usage`)을 읽으므로 표식을 실행 줄에 두면 새 의존이 없다.
 
 ### 저장소 등록(PR1)
