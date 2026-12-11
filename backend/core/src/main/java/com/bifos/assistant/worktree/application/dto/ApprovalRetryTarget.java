@@ -1,5 +1,7 @@
 package com.bifos.assistant.worktree.application.dto;
 
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
 import java.util.UUID;
 
 /**

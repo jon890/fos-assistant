@@ -2,12 +2,12 @@ package com.bifos.assistant.worktree.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
-import com.bifos.assistant.worktree.application.dto.WorkTreeNow;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
-import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
-import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
+import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -63,13 +63,13 @@ class WorkTreeSectionTest {
 
 
     private static WorkTreeItem followUp(String key, String title, Instant changedAt) {
-        return new WorkTreeItem(key, WorkTreeKind.FOLLOW_UP, WorkTreeColumn.WAITING, title, null, changedAt,
-            new WorkTreeNow(WorkTreeWait.FOLLOW_UP, null, null, null, null, null, null, null, false), List.of(), null, false, false, List.of());
+        return new WorkTreeItem(key, WorkTreeKindView.FOLLOW_UP, WorkTreeColumnView.WAITING, title, null, changedAt,
+            new WorkTreeNow(WorkTreeWaitView.FOLLOW_UP, null, null, null, null, null, null, null, false), List.of(), null, false, false, List.of());
     }
 
 
     private static WorkTreeItem running(String key, String title, Instant changedAt) {
-        return new WorkTreeItem(key, WorkTreeKind.TASK, WorkTreeColumn.RUNNING, title, null, changedAt,
+        return new WorkTreeItem(key, WorkTreeKindView.TASK, WorkTreeColumnView.RUNNING, title, null, changedAt,
             new WorkTreeNow(null, null, null, null, null, null, null, null, false), List.of(), null, false, false, List.of());
     }
 }

@@ -1,14 +1,14 @@
 package com.bifos.assistant.worktree.application;
 
-import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStepKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
+import com.bifos.assistant.shared.contract.common.AgentLabelView;
 import com.bifos.assistant.worktree.application.dto.ApprovalRetryTarget;
-import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
-import com.bifos.assistant.worktree.application.dto.WorkTreeStep;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
-import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeStepKind;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,12 +56,12 @@ final class ApprovalRetryText {
                 .filter(row -> actionId.equals(row.actionId()) && row.refusal() != null)
                 .findFirst();
             if (step.isPresent()) {
-                return Optional.of(new ApprovalRetryTarget(item, step.get(), actionId, step.get().refusal(), step.get().retry()));
+                return Optional.of(new ApprovalRetryTarget(item, step.get(), actionId, step.get().refusal(), Boolean.TRUE.equals(step.get().retry())));
             }
             Matcher key = APPROVAL_KEY.matcher(item.key());
-            if (item.kind() == WorkTreeKind.APPROVAL && key.matches() && key.group(1).equals(actionId.toString())
+            if (item.kind() == WorkTreeKindView.APPROVAL && key.matches() && key.group(1).equals(actionId.toString())
                 && item.now().refusal() != null) {
-                return Optional.of(new ApprovalRetryTarget(item, null, actionId, item.now().refusal(), item.now().retry()));
+                return Optional.of(new ApprovalRetryTarget(item, null, actionId, item.now().refusal(), Boolean.TRUE.equals(item.now().retry())));
             }
         }
         return Optional.empty();
@@ -79,13 +79,13 @@ final class ApprovalRetryText {
         WorkTreeItem item = target.item();
         WorkTreeStep step = target.step();
         String suffix = ConnectorAction.HIDDEN_ARGS.equals(target.refusal()) ? " 가려지는 내용 없이" : "";
-        if (item.kind() == WorkTreeKind.TASK) {
+        if (item.kind() == WorkTreeKindView.TASK) {
             // 맡긴 일 하나는 하위 작업이 하나라 그 일 이름이 하위 작업 이름이다. 승인 단계면 단계 이름이 승인 제목이다.
-            String subtask = step != null && step.kind() == WorkTreeStepKind.SUBTASK ? step.title() : itemTitle(item);
-            String approval = title != null ? title : step != null && step.kind() == WorkTreeStepKind.APPROVAL ? step.title() : null;
+            String subtask = step != null && step.kind() == WorkTreeStepKindView.SUBTASK ? step.title() : itemTitle(item);
+            String approval = title != null ? title : step != null && step.kind() == WorkTreeStepKindView.APPROVAL ? step.title() : null;
             String failed = quoted(approval, "승인") + " 을 실행하지 못했어";
-            if (item.ended()) {
-                AgentLabel agent = step != null && step.agent() != null ? step.agent() : item.agent();
+            if (Boolean.TRUE.equals(item.ended())) {
+                AgentLabelView agent = step != null && step.agent() != null ? step.agent() : item.agent();
                 return agentName(agent) + "에게 " + quoted(subtask, "그 일") + " 을 다시 맡겨 줘. " + failed + suffix;
             }
             return quoted(itemTitle(item), "그 일") + " 의 " + quoted(subtask, "그 일") + " 을 다시 해 줘. " + failed + suffix;
@@ -153,7 +153,7 @@ final class ApprovalRetryText {
     }
 
 
-    private static String agentName(AgentLabel label) {
+    private static String agentName(AgentLabelView label) {
         return label == null || label.name() == null ? DELETED_AGENT : label.name();
     }
 

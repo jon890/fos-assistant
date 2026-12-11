@@ -2,19 +2,19 @@ package com.bifos.assistant.worktree.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStepKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
+import com.bifos.assistant.shared.contract.common.AgentLabelView;
 import com.bifos.assistant.worktree.application.dto.ApprovalRetryTarget;
-import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
-import com.bifos.assistant.worktree.application.dto.WorkTreeNow;
-import com.bifos.assistant.worktree.application.dto.WorkTreeStep;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
-import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
-import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeStepKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +31,7 @@ class ApprovalRetryTextTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final UUID A1 = UUID.fromString("019a0000-0000-7000-8000-0000000000a1");
     private static final UUID C1 = UUID.fromString("019a0000-0000-7000-8000-0000000000c1");
-    private static final AgentLabel SHOPPING = new AgentLabel("shopping", "쇼핑 담당", null, null);
+    private static final AgentLabelView SHOPPING = new AgentLabelView("shopping", "쇼핑 담당", null, null);
 
 
     @Test
@@ -51,7 +51,7 @@ class ApprovalRetryTextTest {
     @Test
     @DisplayName("맡긴 일 안의 실패는 일이 열려 있으면 그 하위 작업을 다시 해 달라고, 끝났으면 같은 에이전트에게 다시 맡겨 달라고 보낸다")
     void taskText() {
-        WorkTreeStep subtask = new WorkTreeStep(WorkTreeStepKind.SUBTASK, "상품 담기", null, "SUCCEEDED", null, SHOPPING, C1, "not_executable", true, null,
+        WorkTreeStep subtask = new WorkTreeStep(WorkTreeStepKindView.SUBTASK, "상품 담기", null, "SUCCEEDED", null, SHOPPING, C1, "not_executable", true, null,
             false);
         WorkTreeItem open = task("이사 준비", subtask, false);
         ConnectorActionView cart = action("장바구니 담기", "add_cart", null);
@@ -61,7 +61,7 @@ class ApprovalRetryTextTest {
         assertThat(ApprovalRetryText.text(ApprovalRetryText.find(view(task("이사 준비", subtask, true)), C1).orElseThrow(), cart, JSON))
             .isEqualTo("쇼핑 담당에게 \"상품 담기\" 을 다시 맡겨 줘. \"장바구니 담기\" 을 실행하지 못했어");
         // 이름 없는 일은 맡긴 에이전트의 카드 머리 글을 쓰고, 지운 에이전트면 그 이름을 쓴다
-        WorkTreeStep approvalStep = new WorkTreeStep(WorkTreeStepKind.APPROVAL, "메일 보내기", null, "REJECTED", null, null, C1, "not_executable", true,
+        WorkTreeStep approvalStep = new WorkTreeStep(WorkTreeStepKindView.APPROVAL, "메일 보내기", null, "REJECTED", null, null, C1, "not_executable", true,
             null, false);
         assertThat(ApprovalRetryText.text(ApprovalRetryText.find(view(task(null, approvalStep, false)), C1).orElseThrow(), null, JSON))
             .isEqualTo("\"지운 에이전트에게 맡긴 일\" 의 \"지운 에이전트에게 맡긴 일\" 을 다시 해 줘. \"메일 보내기\" 을 실행하지 못했어");
@@ -71,7 +71,7 @@ class ApprovalRetryTextTest {
     @Test
     @DisplayName("하위 작업이 도는 실패는 서버의 retry 가 거짓 그대로 대상이 되고, 모르는 번호는 찾지 못한다")
     void findsTarget() {
-        WorkTreeStep running = new WorkTreeStep(WorkTreeStepKind.SUBTASK, "비교", null, "RUNNING", null, SHOPPING, C1, "not_executable", false, null,
+        WorkTreeStep running = new WorkTreeStep(WorkTreeStepKindView.SUBTASK, "비교", null, "RUNNING", null, SHOPPING, C1, "not_executable", false, null,
             false);
 
         assertThat(ApprovalRetryText.find(view(task("이사 준비", running, false)), C1).orElseThrow().retry()).isFalse();
@@ -114,14 +114,14 @@ class ApprovalRetryTextTest {
 
 
     private static WorkTreeItem approval(String label, String refusal) {
-        return new WorkTreeItem("approval:" + A1, WorkTreeKind.APPROVAL, WorkTreeColumn.WAITING, label, null, Instant.EPOCH,
-            new WorkTreeNow(WorkTreeWait.APPROVAL, null, label, null, null, null, null, refusal, true), List.of(), null, false, false, List.of());
+        return new WorkTreeItem("approval:" + A1, WorkTreeKindView.APPROVAL, WorkTreeColumnView.WAITING, label, null, Instant.EPOCH,
+            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, label, null, null, null, null, refusal, true), List.of(), null, false, false, List.of());
     }
 
 
     private static WorkTreeItem task(String title, WorkTreeStep step, boolean ended) {
-        return new WorkTreeItem("work:7", WorkTreeKind.TASK, WorkTreeColumn.WAITING, title, null, Instant.EPOCH,
-            new WorkTreeNow(WorkTreeWait.APPROVAL, null, null, null, null, null, null, step.refusal(), step.retry()), List.of(step), null, false, ended,
+        return new WorkTreeItem("work:7", WorkTreeKindView.TASK, WorkTreeColumnView.WAITING, title, null, Instant.EPOCH,
+            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, null, null, null, null, null, step.refusal(), step.retry()), List.of(step), null, false, ended,
             List.of());
     }
 

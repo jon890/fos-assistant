@@ -4,7 +4,7 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.feedback.application.dto.ReactionRecord;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
-import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedItem;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;

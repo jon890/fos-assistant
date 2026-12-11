@@ -3729,28 +3729,31 @@ components:
         connector:
           $ref: common.yaml#/components/schemas/ConnectorToolName
         browserWait:
-          type: object
-          nullable: true
           description: 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수다. HUMAN 이면 화면이 "돌려주기" 단추를 붙이고, HELD 면 단추 없이 안내 글과 붙잡은 대화의 링크를 보인다. 그 밖에는 null 이다
-          required:
-          - reason
-          - ahead
-          - conversationId
-          properties:
-            reason:
-              type: string
-              enum:
-              - HUMAN
-              - OTHER
-              - HELD
-            ahead:
-              type: integer
-              format: int32
-            conversationId:
-              type: string
-              format: uuid
-              nullable: true
-              description: HELD 일 때 확인을 기다리며 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이거나 다른 까닭이면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/BrowserWaitView'
+          - {type: string, nullable: true, enum: [null]}
+    BrowserWaitReasonView:
+      type: string
+      description: 브라우저 대기 까닭이다. TaskCardProgress.BrowserWait 의 문자열 상수와 값이 같다
+      enum:
+      - HUMAN
+      - OTHER
+      - HELD
+    BrowserWaitView:
+      type: object
+      required: [reason, ahead, conversationId]
+      properties:
+        reason:
+          $ref: '#/components/schemas/BrowserWaitReasonView'
+        ahead:
+          type: integer
+          format: int32
+        conversationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: HELD 일 때 확인을 기다리며 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이거나 다른 까닭이면 null 이다
     TaskCardView:
       type: object
       required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions]
@@ -4644,6 +4647,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FinishedMember'
+    FinishedKindView:
+      type: string
+      description: 완료한 일 줄의 종류다. 도메인 enum FinishedKind 와 값이 같고, 단순 이름이 겹치지 않게 View 를 붙인다
+      enum:
+      - TASK
+      - FOLLOW_UP
+      - APPROVAL
+      - AGENT
+    FinishedStateView:
+      type: string
+      description: 완료한 일 줄의 상태다. 도메인 enum FinishedState 와 값이 같고, 단순 이름이 겹치지 않게 View 를 붙인다
+      enum:
+      - DONE
+      - FAILED
+      - DROPPED
+      - UNKNOWN
     FinishedItem:
       type: object
       required: [key, kind, state, finishedAt, day, title, agent, detail, chat, files]
@@ -4651,19 +4670,9 @@ components:
         key:
           type: string
         kind:
-          type: string
-          enum:
-          - TASK
-          - FOLLOW_UP
-          - APPROVAL
-          - AGENT
+          $ref: '#/components/schemas/FinishedKindView'
         state:
-          type: string
-          enum:
-          - DONE
-          - FAILED
-          - DROPPED
-          - UNKNOWN
+          $ref: '#/components/schemas/FinishedStateView'
         finishedAt:
           type: string
           format: date-time
@@ -4692,23 +4701,13 @@ components:
       required: [kind, title, target, state, finishedAt]
       properties:
         kind:
-          type: string
-          enum:
-          - TASK
-          - FOLLOW_UP
-          - APPROVAL
-          - AGENT
+          $ref: '#/components/schemas/FinishedKindView'
         title:
           type: string
         target:
           type: string
         state:
-          type: string
-          enum:
-          - DONE
-          - FAILED
-          - DROPPED
-          - UNKNOWN
+          $ref: '#/components/schemas/FinishedStateView'
         finishedAt:
           type: string
           format: date-time
@@ -4720,12 +4719,7 @@ components:
           type: string
           format: uuid
         state:
-          type: string
-          enum:
-          - DONE
-          - FAILED
-          - DROPPED
-          - UNKNOWN
+          $ref: '#/components/schemas/FinishedStateView'
         label:
           type: string
           nullable: true
