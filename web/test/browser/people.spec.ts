@@ -1,5 +1,9 @@
 import { expect, setSession, test, HOME_URL } from "./fixtures.ts";
-import { clickAndWaitForResponse, isolatedUser, openAccountMenu } from "./helpers.ts";
+import {
+  clickAndWaitForResponse,
+  isolatedUser,
+  openAccountMenu,
+} from "./helpers.ts";
 import type {
   Page,
   TestInfo,

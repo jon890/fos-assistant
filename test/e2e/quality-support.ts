@@ -9,16 +9,28 @@ import { call, expect, expectStatus, type Context } from "./harness.ts";
 
 /** 평가 profile 의 Control Plane MCP 연결이 살아 있는 상태를 만든다. 평가 사용자를 준비한 뒤에 부른다. */
 export async function connectEvaluationMcp(context: Context): Promise<void> {
-  const status = expectStatus(await call(context, "/admin/quality/evaluation-user", { token: context.tokens.dad }), 200, "평가 사용자 상태")
-    .json<{ hermesProfile: string | null }>();
+  const status = expectStatus(
+    await call(context, "/admin/quality/evaluation-user", {
+      token: context.tokens.dad,
+    }),
+    200,
+    "평가 사용자 상태",
+  ).json<{ hermesProfile: string | null }>();
   const profile = status.hermesProfile;
   if (profile === null) throw new Error("평가 사용자의 profile 이 없다");
   const token = context.hermes.profileEnv(profile).MCP_FOS_ASSISTANT_API_KEY;
-  if (token === undefined || token === "") throw new Error(`평가 profile 에 MCP 토큰이 없다: ${profile}`);
+  if (token === undefined || token === "")
+    throw new Error(`평가 profile 에 MCP 토큰이 없다: ${profile}`);
   const response = await fetch(`${context.api.replace(/\/api\/v1$/, "")}/mcp`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   });
-  expect(response.ok, `평가 profile 로 MCP 도구 목록을 읽지 못했다: ${response.status}`);
+  expect(
+    response.ok,
+    `평가 profile 로 MCP 도구 목록을 읽지 못했다: ${response.status}`,
+  );
 }

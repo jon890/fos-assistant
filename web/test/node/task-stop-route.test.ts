@@ -79,17 +79,27 @@ async function stopTask(
     ) => Promise<Response>;
   };
   const headers: Record<string, string> = origin ? { origin } : {};
-  return route.POST(new Request("http://localhost/", { method: "POST", headers }), {
-    params: Promise.resolve({ conversationId: CONVERSATION, taskId }),
-  });
+  return route.POST(
+    new Request("http://localhost/", { method: "POST", headers }),
+    {
+      params: Promise.resolve({ conversationId: CONVERSATION, taskId }),
+    },
+  );
 }
 
 test("그만두기 라우트는 카드 번호를 그 경로로 넘기고 계약대로 읽은 답을 돌려준다", async () => {
   const calls: unknown[] = [];
-  const response = await stopTask("7", { result: "STOPPED", card: CARD }, calls);
+  const response = await stopTask(
+    "7",
+    { result: "STOPPED", card: CARD },
+    calls,
+  );
 
   assert.equal(response.status, 200);
-  const body = (await response.json()) as { result: string; card: { taskId: number } };
+  const body = (await response.json()) as {
+    result: string;
+    card: { taskId: number };
+  };
   assert.equal(body.result, "STOPPED");
   assert.equal(body.card.taskId, 7);
   // 라우트는 다른 실행 공간(vm)에서 돌아 객체의 원형이 달라 JSON 으로 맞춰 본다.
@@ -104,7 +114,11 @@ test("그만두기 라우트는 카드 번호를 그 경로로 넘기고 계약�
 test("그만두기 라우트는 정수가 아닌 카드 번호를 Control Plane 에 넘기지 않고 400 이다", async () => {
   for (const taskId of ["0", "-1", "7a", "../7"]) {
     const calls: unknown[] = [];
-    const response = await stopTask(taskId, { result: "STOPPED", card: CARD }, calls);
+    const response = await stopTask(
+      taskId,
+      { result: "STOPPED", card: CARD },
+      calls,
+    );
     assert.equal(response.status, 400, taskId);
     assert.deepEqual(calls, [], taskId);
   }
@@ -118,7 +132,12 @@ test("그만두기 라우트는 모양이 틀린 답을 502 로 바꾼다", asyn
 
 test("다른 출처의 그만두기 요청은 Control Plane 을 부르지 않고 403 이다", async () => {
   const calls: unknown[] = [];
-  const response = await stopTask("7", { result: "STOPPED", card: CARD }, calls, "https://evil.example.test");
+  const response = await stopTask(
+    "7",
+    { result: "STOPPED", card: CARD },
+    calls,
+    "https://evil.example.test",
+  );
 
   assert.equal(response.status, 403);
   assert.deepEqual(calls, []);

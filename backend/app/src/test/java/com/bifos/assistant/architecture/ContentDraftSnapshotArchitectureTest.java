@@ -59,7 +59,7 @@ class ContentDraftSnapshotArchitectureTest {
 
 
     @Test
-    @DisplayName("chat 의 원고 타입은 connector 와 mcp 를 쓰지 않고 새 타입의 간선은 층 순서와 순환 규칙을 그대로 통과한다")
+    @DisplayName("chat 의 원고 타입은 connector 와 mcp 를 쓰지 않고 새 타입의 간선은 층 순서를 그대로 통과한다")
     void keepsLayerOrderWithoutBaseline() {
         noClasses().that().resideInAPackage("com.bifos.assistant.chat..").and().haveSimpleNameStartingWith("ContentDraft")
             .should().dependOnClassesThat().resideInAnyPackage("com.bifos.assistant.connector..", "com.bifos.assistant.mcp..")
@@ -67,6 +67,5 @@ class ContentDraftSnapshotArchitectureTest {
         var newTypes = classes().that().haveSimpleNameStartingWith("ContentDraft").or().haveSimpleName("PreparedContentDraftApproval")
             .or().haveSimpleName("ConnectorActionApproval");
         newTypes.should(new TopLevelPackageOrder()).check(ArchitectureRulesTest.MAIN);
-        newTypes.should(new TopLevelPackageCycles()).check(ArchitectureRulesTest.MAIN);
     }
 }

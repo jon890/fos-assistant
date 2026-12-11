@@ -110,8 +110,15 @@ test("「다시 맡기기」 는 카드가 달린 답 바로 앞의 사람 메�
 test("카드의 한 줄은 중간 안내가 있으면 그 글, 없으면 마지막 도구의 도는 문구다", () => {
   const read = safeTaskCards({
     cards: [
-      { ...CARD, progress: { text: "3개 찾았어요", toolName: null, connector: null } },
-      { ...CARD, taskId: 8, progress: { text: null, toolName: "web_search", connector: null } },
+      {
+        ...CARD,
+        progress: { text: "3개 찾았어요", toolName: null, connector: null },
+      },
+      {
+        ...CARD,
+        taskId: 8,
+        progress: { text: null, toolName: "web_search", connector: null },
+      },
       {
         ...CARD,
         taskId: 9,
@@ -139,7 +146,10 @@ test("카드의 한 줄은 중간 안내가 있으면 그 글, 없으면 마지�
   assert.equal(safeTaskCards({ cards: [CARD] }).cards[0].progress, null);
   // 확인 필요처럼 멈춰 기다리는 카드는 끝난 꼴의 문구다.
   assert.deepEqual(
-    taskProgressLine({ text: null, toolName: "web_search", connector: null }, false),
+    taskProgressLine(
+      { text: null, toolName: "web_search", connector: null },
+      false,
+    ),
     { interim: false, text: "검색했어요" },
   );
 });
@@ -155,14 +165,20 @@ test("그만두기 답은 계약대로 읽고 틀린 답은 버리며, 틀린 �
   const read = safeTaskStop({ result: "ALREADY_ENDED", card: CARD });
   assert.equal(read?.result, "ALREADY_ENDED");
   assert.equal(read?.card?.taskId, 7);
-  assert.equal(safeTaskStop({ result: "STOPPED", card: { taskId: "x" } })?.card, null);
+  assert.equal(
+    safeTaskStop({ result: "STOPPED", card: { taskId: "x" } })?.card,
+    null,
+  );
   assert.equal(safeTaskStop({ result: "GONE", card: CARD }), null);
   assert.equal(safeTaskStop(["STOPPED"]), null);
 });
 
 test("그만두기 답의 한 줄은 이미 끝남과 마무리 중에만 있다", () => {
   assert.equal(taskStopNotice("ALREADY_ENDED"), "이미 끝났어요");
-  assert.equal(taskStopNotice("APPROVED_RUNNING"), "승인한 작업을 마무리하는 중이에요");
+  assert.equal(
+    taskStopNotice("APPROVED_RUNNING"),
+    "승인한 작업을 마무리하는 중이에요",
+  );
   assert.equal(taskStopNotice("STOPPED"), null);
 });
 
@@ -172,10 +188,17 @@ test("그만둔 번호의 카드는 진행 중이나 확인 필요로 읽혀도 
   assert.equal(stopped.state, "STOPPED");
   assert.deepEqual(stopped.handoffIds, []);
   assert.equal(stopped.progress, null);
-  const [succeeded] = withStopped([{ ...running, state: "SUCCEEDED" }], new Set(["task:7"]));
+  const [succeeded] = withStopped(
+    [{ ...running, state: "SUCCEEDED" }],
+    new Set(["task:7"]),
+  );
   assert.equal(succeeded.state, "SUCCEEDED");
   const [other] = withStopped([running], new Set(["work:7"]));
-  assert.equal(other.state, "RUNNING", "같은 번호라도 일 카드 열쇠는 맡긴 일 카드를 고르지 않는다");
+  assert.equal(
+    other.state,
+    "RUNNING",
+    "같은 번호라도 일 카드 열쇠는 맡긴 일 카드를 고르지 않는다",
+  );
 });
 
 const WORK_CARD = {
@@ -193,8 +216,20 @@ const WORK_CARD = {
   summarizing: true,
   resultDelivery: { deliveryId: 31, status: "FAILED" },
   subtasks: [
-    { subtaskId: 1, name: "운동화 찾기", state: "RUNNING", handoffIds: [], approvalIds: [] },
-    { subtaskId: 2, name: "가격 비교", state: "QUEUED", handoffIds: [], approvalIds: [] },
+    {
+      subtaskId: 1,
+      name: "운동화 찾기",
+      state: "RUNNING",
+      handoffIds: [],
+      approvalIds: [],
+    },
+    {
+      subtaskId: 2,
+      name: "가격 비교",
+      state: "QUEUED",
+      handoffIds: [],
+      approvalIds: [],
+    },
   ],
 };
 
@@ -210,7 +245,12 @@ test("일 카드는 붙을 메시지가 없어도 받고, 실행 카드는 붙�
     ],
   });
   assert.deepEqual(
-    read.cards.map((card) => [card.taskId, card.workId, card.answerExecutionId, card.anchorMessageId]),
+    read.cards.map((card) => [
+      card.taskId,
+      card.workId,
+      card.answerExecutionId,
+      card.anchorMessageId,
+    ]),
     [
       [null, 7, 3, null],
       [null, 8, null, null],
@@ -218,10 +258,16 @@ test("일 카드는 붙을 메시지가 없어도 받고, 실행 카드는 붙�
     ],
   );
   assert.equal(read.cards[0].summarizing, true);
-  assert.deepEqual(read.cards[0].resultDelivery, { deliveryId: 31, status: "FAILED" });
-  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), [
-    "[control-plane] stage=shape path=/api/v1/chat/conversations/:id/tasks dropped=2",
-  ]);
+  assert.deepEqual(read.cards[0].resultDelivery, {
+    deliveryId: 31,
+    status: "FAILED",
+  });
+  assert.deepEqual(
+    warn.mock.calls.map((call) => call.arguments[0]),
+    [
+      "[control-plane] stage=shape path=/api/v1/chat/conversations/:id/tasks dropped=2",
+    ],
+  );
 });
 
 test("카드 열쇠는 맡긴 일 카드와 일 카드를 다른 글로 가른다", () => {
@@ -233,15 +279,24 @@ test("대화 끝의 다시 전달 묶음은 번호와 상태가 있는 것만 �
   t.mock.method(console, "warn", () => {});
   const read = safeTaskCards({
     cards: [],
-    failedDeliveries: [{ deliveryId: 12, status: "FAILED" }, { deliveryId: "x", status: "FAILED" }, { status: "STOPPED" }],
+    failedDeliveries: [
+      { deliveryId: 12, status: "FAILED" },
+      { deliveryId: "x", status: "FAILED" },
+      { status: "STOPPED" },
+    ],
   });
-  assert.deepEqual(read.failedDeliveries, [{ deliveryId: 12, status: "FAILED" }]);
+  assert.deepEqual(read.failedDeliveries, [
+    { deliveryId: 12, status: "FAILED" },
+  ]);
 });
 
 test("일 카드의 메뉴에는 진행 내역이 없고, 결과를 정리하는 중이면 그 글이 한 줄이다", () => {
   assert.deepEqual(taskMenu("RUNNING", true), ["stop"]);
   assert.deepEqual(taskMenu("SUCCEEDED", true), []);
-  assert.deepEqual(taskProgressLine(null, true, true), { interim: false, text: "결과를 정리하고 있어요" });
+  assert.deepEqual(taskProgressLine(null, true, true), {
+    interim: false,
+    text: "결과를 정리하고 있어요",
+  });
 });
 
 test("카드가 보는 맡긴 실행 번호를 읽고, 옛 응답에 없으면 카드 번호 하나로 본다(agent-avatar 설계 DECISION11)", () => {
@@ -252,13 +307,17 @@ test("카드가 보는 맡긴 실행 번호를 읽고, 옛 응답에 없으면 �
     agent: null,
     startedAt: "2026-12-04T00:00:00Z",
   };
-  const read = safeTaskCards({ cards: [{ ...base, delegationIds: [11, 12, "x"] }, { ...base, taskId: 13 }] });
+  const read = safeTaskCards({
+    cards: [
+      { ...base, delegationIds: [11, 12, "x"] },
+      { ...base, taskId: 13 },
+    ],
+  });
   assert.deepEqual(
     read.cards.map((card) => card.delegationIds),
     [[11, 12], [13]],
   );
 });
-
 
 test("N분째는 시작 뒤 1분부터 분 단위로, 한 시간부터 시간 단위로 센다", () => {
   const started = "2026-12-04T00:00:00Z";
@@ -296,7 +355,13 @@ test("그만둔 큰 작업 카드는 끝나지 않은 줄만 그만둠으로 바
         ...WORK_CARD,
         state: "NEEDS_ACTION",
         subtasks: [
-          { subtaskId: 1, name: "올리브영 조회", state: "SUCCEEDED", handoffIds: [], approvalIds: [] },
+          {
+            subtaskId: 1,
+            name: "올리브영 조회",
+            state: "SUCCEEDED",
+            handoffIds: [],
+            approvalIds: [],
+          },
           {
             subtaskId: 2,
             name: "쿠팡 조회",
@@ -305,14 +370,25 @@ test("그만둔 큰 작업 카드는 끝나지 않은 줄만 그만둠으로 바
             handoffIds: ["h2"],
             approvalIds: ["a2"],
           },
-          { subtaskId: 3, name: "가계부에 넣기", state: "WAITING_PREVIOUS", handoffIds: [], approvalIds: [] },
+          {
+            subtaskId: 3,
+            name: "가계부에 넣기",
+            state: "WAITING_PREVIOUS",
+            handoffIds: [],
+            approvalIds: [],
+          },
         ],
       },
     ],
   }).cards[0];
   const [stopped] = withStopped([card], new Set(["work:7"]));
   assert.deepEqual(
-    stopped.subtasks.map((line) => [line.state, line.progress, line.handoffIds, line.approvalIds]),
+    stopped.subtasks.map((line) => [
+      line.state,
+      line.progress,
+      line.handoffIds,
+      line.approvalIds,
+    ]),
     [
       ["SUCCEEDED", null, [], []],
       ["STOPPED", null, [], ["a2"]],
@@ -325,7 +401,10 @@ test("줄 그만두기 답이 늦게 와도 화면에서 이미 끝난 줄은 �
   t.mock.method(console, "warn", () => {});
   const [shown] = safeTaskCards({ cards: [WORK_CARD] }).cards;
   const lines = (states: string[]) =>
-    shown.subtasks.map((line, index) => ({ ...line, state: states[index] })) as TaskCard["subtasks"];
+    shown.subtasks.map((line, index) => ({
+      ...line,
+      state: states[index],
+    })) as TaskCard["subtasks"];
   // 화면은 두 번째 줄을 그만둔 뒤이고, 첫 번째 줄을 그만둔 답이 늦게 와 두 번째 줄을 아직 진행 중으로 읽는다.
   const kept = keepEndedLines(
     { ...shown, subtasks: lines(["RUNNING", "STOPPED"]) },
@@ -341,7 +420,14 @@ test("줄 그만두기 답이 늦게 와도 화면에서 이미 끝난 줄은 �
 
 test("시간이 지난 카드는 「맡긴 일 N건」 에 세지 않지만 「⋯」 에서 그만둘 수 있고 머리 글은 「시간이 지났어요」 다", () => {
   const { cards } = safeTaskCards({
-    cards: [{ workId: 3, state: "TIMED_OUT", startedAt: "2026-12-08T00:00:00Z", subtasks: [] }],
+    cards: [
+      {
+        workId: 3,
+        state: "TIMED_OUT",
+        startedAt: "2026-12-08T00:00:00Z",
+        subtasks: [],
+      },
+    ],
   });
   assert.equal(cards.length, 1, "시간 지남 카드를 버리지 않는다");
   assert.equal(taskActive(cards[0]), false);

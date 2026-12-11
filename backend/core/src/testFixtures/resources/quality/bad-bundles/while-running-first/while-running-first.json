@@ -1,0 +1,9 @@
+{
+  "id": "while-running-first",
+  "title": "첫 차례를 답 중에 보낸다",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"q","tag":"답 중 글","turns":[{"text":"첫 글","whileRunning":true},{"text":"둘째 글"}],"expect":{"midTurnIntent":"judged"}}
+  ]
+}

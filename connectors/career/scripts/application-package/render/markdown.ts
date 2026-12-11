@@ -24,7 +24,9 @@ function restoreLineBreaks(escaped: string): string {
 function autoLink(html: string): string {
   return html
     .split(/(<a\s[^>]*>[\s\S]*?<\/a>|<code>[\s\S]*?<\/code>)/g)
-    .map((part, index) => (index % 2 === 1 ? part : part.replace(BARE_URL, '<a href="$&">$&</a>')))
+    .map((part, index) =>
+      index % 2 === 1 ? part : part.replace(BARE_URL, '<a href="$&">$&</a>'),
+    )
     .join("");
 }
 
@@ -57,13 +59,20 @@ export function splitSections(markdown: string): MarkdownSection[] {
     const start = (match.index ?? 0) + match[0].length;
     const end = boundaries[index + 1]?.index ?? markdown.length;
     if (match[1] !== "##") return [];
-    return [{ title: match[2].trim(), body: markdown.slice(start, end).trim() }];
+    return [
+      { title: match[2].trim(), body: markdown.slice(start, end).trim() },
+    ];
   });
 }
 
 function isTableDivider(line: string): boolean {
-  const cells = line.trim().replace(/^\||\|$/g, "").split("|");
-  return cells.length > 1 && cells.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell));
+  const cells = line
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|");
+  return (
+    cells.length > 1 && cells.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell))
+  );
 }
 
 function tableCells(line: string): string[] {
@@ -79,9 +88,15 @@ function tableCells(line: string): string[] {
  * 근거가 여럿인 칸이 한 문단으로 붙어 있으면 어디까지가 한 근거인지 읽히지 않는다.
  */
 function tableCell(cell: string): string {
-  const items = cell.split(/<br\s*\/?>/i).map((part) => part.trim()).filter(Boolean);
-  if (items.length < 2 || !items.every((item) => item.startsWith("- "))) return inlineMarkdown(cell);
-  const rendered = items.map((item) => `<li>${inlineMarkdown(item.slice(2))}</li>`).join("");
+  const items = cell
+    .split(/<br\s*\/?>/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (items.length < 2 || !items.every((item) => item.startsWith("- ")))
+    return inlineMarkdown(cell);
+  const rendered = items
+    .map((item) => `<li>${inlineMarkdown(item.slice(2))}</li>`)
+    .join("");
   return `<ul class="cell-list">${rendered}</ul>`;
 }
 
@@ -107,14 +122,19 @@ export function renderMarkdown(markdown: string): string {
       const headers = tableCells(line);
       index += 2;
       const rows: string[][] = [];
-      while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
+      while (
+        index < lines.length &&
+        lines[index].includes("|") &&
+        lines[index].trim()
+      ) {
         rows.push(tableCells(lines[index]));
         index += 1;
       }
       index -= 1;
 
-      output.push("<div class=\"table-scroll\"><table><thead><tr>");
-      for (const header of headers) output.push(`<th>${inlineMarkdown(header)}</th>`);
+      output.push('<div class="table-scroll"><table><thead><tr>');
+      for (const header of headers)
+        output.push(`<th>${inlineMarkdown(header)}</th>`);
       output.push("</tr></thead><tbody>");
       for (const cells of rows) {
         output.push("<tr>");
@@ -156,7 +176,8 @@ export function renderMarkdown(markdown: string): string {
     }
 
     closeList();
-    if (line.startsWith("> ")) output.push(`<blockquote>${inlineMarkdown(line.slice(2))}</blockquote>`);
+    if (line.startsWith("> "))
+      output.push(`<blockquote>${inlineMarkdown(line.slice(2))}</blockquote>`);
     else output.push(`<p>${inlineMarkdown(line.trim())}</p>`);
   }
 

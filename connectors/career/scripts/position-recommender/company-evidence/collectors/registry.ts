@@ -1,4 +1,8 @@
-import type { CollectorInput, CollectorResult, CompanyEvidenceCollector } from "./types.ts";
+import type {
+  CollectorInput,
+  CollectorResult,
+  CompanyEvidenceCollector,
+} from "./types.ts";
 
 export async function collectCompanyEvidence(
   input: CollectorInput,

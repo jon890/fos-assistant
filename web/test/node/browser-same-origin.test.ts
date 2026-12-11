@@ -91,9 +91,7 @@ async function loadRoutes() {
     input: await load(`${base}screen/input/route.ts`),
     giveBack: await load(`${base}give-back/route.ts`),
     savedLogin: await load(`${base}saved-logins/[site]/route.ts`),
-    adminDelete: await load(
-      "../../src/app/api/admin/browsers/[id]/route.ts",
-    ),
+    adminDelete: await load("../../src/app/api/admin/browsers/[id]/route.ts"),
     adminStop: await load(
       "../../src/app/api/admin/browsers/[id]/stop/route.ts",
     ),
@@ -220,12 +218,18 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
     ],
     [
       (request) =>
-        (routes.savedLogin.PATCH as unknown as SiteHandler)(request, siteParams),
+        (routes.savedLogin.PATCH as unknown as SiteHandler)(
+          request,
+          siteParams,
+        ),
       cross("PATCH", `https://${HOST}/api/browser/saved-logins/naver.com`),
     ],
     [
       (request) =>
-        (routes.savedLogin.DELETE as unknown as SiteHandler)(request, siteParams),
+        (routes.savedLogin.DELETE as unknown as SiteHandler)(
+          request,
+          siteParams,
+        ),
       cross("DELETE", `https://${HOST}/api/browser/saved-logins/naver.com`),
     ],
     [routes.browser.POST, cross("POST", `https://${HOST}/api/browser`)],
@@ -278,9 +282,16 @@ test("돌려주기는 배포 전에 열어 둔 옛 웹의 빈 본문과 카드 �
 
   assert.equal((await giveBack()).status, 204);
   assert.equal(
-    (await giveBack(JSON.stringify({ handoffId: "0190f5b4-0000-7000-8000-0000000000ab" }))).status,
+    (
+      await giveBack(
+        JSON.stringify({ handoffId: "0190f5b4-0000-7000-8000-0000000000ab" }),
+      )
+    ).status,
     204,
   );
   assert.equal((await giveBack("돌려줘")).status, 400);
-  assert.deepEqual(routes.calls, ["/api/v1/browser/give-back", "/api/v1/browser/give-back"]);
+  assert.deepEqual(routes.calls, [
+    "/api/v1/browser/give-back",
+    "/api/v1/browser/give-back",
+  ]);
 });

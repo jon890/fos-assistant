@@ -11,7 +11,11 @@ import {
 import { resolveReadingSourceAdapter } from "./source/adapters/index.js";
 import { canonicalizeReadingUrl, readingContentKey } from "./url_identity.js";
 
-export type { ReadingCandidate, ReadingCandidatePool, ReadingCollectionLog } from "./reading_contracts.js";
+export type {
+  ReadingCandidate,
+  ReadingCandidatePool,
+  ReadingCollectionLog,
+} from "./reading_contracts.js";
 
 function sourceName(source: ReadingSource): string {
   return source.title;
@@ -27,13 +31,17 @@ async function collectSource(
   previousContentKeys: Set<string>,
   maxCandidatesPerSource: number,
   cacheTtlHours: number,
-  timeoutMs: number
+  timeoutMs: number,
 ): Promise<{ candidates: ReadingCandidate[]; log: ReadingCollectionLog }> {
   const adapter = resolveReadingSourceAdapter(source);
   if (!adapter) {
     return {
       candidates: [],
-      log: { sourceKey: source.key, status: "no-public-url", candidateCount: 0 },
+      log: {
+        sourceKey: source.key,
+        status: "no-public-url",
+        candidateCount: 0,
+      },
     };
   }
   const failures: string[] = [];
@@ -69,11 +77,12 @@ async function collectSource(
     candidates,
     log: {
       sourceKey: source.key,
-      status: candidates.length === 0
-        ? "no-articles"
-        : adapter.id === "page"
-          ? "page-links"
-          : "collected",
+      status:
+        candidates.length === 0
+          ? "no-articles"
+          : adapter.id === "page"
+            ? "page-links"
+            : "collected",
       candidateCount: candidates.length,
       ...(failures.length === 0 ? {} : { failures }),
     },
@@ -90,14 +99,18 @@ export async function collectReadingCandidatePool(input: {
   timeoutMs: number;
 }): Promise<ReadingCandidatePool> {
   const maxCandidatesPerSource = input.maxCandidatesPerSource;
-  const results = await Promise.all(input.readingSources.sources.map((source) => collectSource(
-    source,
-    input.cacheDir,
-    input.previousContentKeys ?? new Set<string>(),
-    maxCandidatesPerSource,
-    input.cacheTtlHours,
-    input.timeoutMs
-  )));
+  const results = await Promise.all(
+    input.readingSources.sources.map((source) =>
+      collectSource(
+        source,
+        input.cacheDir,
+        input.previousContentKeys ?? new Set<string>(),
+        maxCandidatesPerSource,
+        input.cacheTtlHours,
+        input.timeoutMs,
+      ),
+    ),
+  );
   const candidatesByContentKey = new Map<string, ReadingCandidate>();
   for (const candidate of results.flatMap((result) => result.candidates)) {
     if (!candidatesByContentKey.has(candidate.contentKey)) {
@@ -106,7 +119,9 @@ export async function collectReadingCandidatePool(input: {
   }
   return {
     generatedAt: new Date().toISOString(),
-    recentStudyTopicKeys: [...(input.recentStudyTopicKeys ?? new Set<string>())].sort(),
+    recentStudyTopicKeys: [
+      ...(input.recentStudyTopicKeys ?? new Set<string>()),
+    ].sort(),
     policy: {
       selection: "llm",
       fixedKeywordsUsed: false,
@@ -122,12 +137,16 @@ export function loadReadingCandidatePool(path: string): ReadingCandidatePool {
   const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
   const result = readingCandidatePoolSchema.safeParse(raw);
   if (!result.success) {
-    throw new Error(`읽을거리 후보 풀 검증 실패:\n- ${formatIssues(result.error.issues).join("\n- ")}`);
+    throw new Error(
+      `읽을거리 후보 풀 검증 실패:\n- ${formatIssues(result.error.issues).join("\n- ")}`,
+    );
   }
   return result.data;
 }
 
-function formatIssues(issues: { path: PropertyKey[]; message: string }[]): string[] {
+function formatIssues(
+  issues: { path: PropertyKey[]; message: string }[],
+): string[] {
   return issues.map((issue) => {
     const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
     return `${path}${issue.message}`;

@@ -143,4 +143,11 @@ export const HARD_DOMAIN_KEYWORDS = [
   "서버",
 ] as const;
 
-export const AI_KEYWORDS = ["llm", "rag", "openai", "gemini", "머신러닝", "인공지능"] as const;
+export const AI_KEYWORDS = [
+  "llm",
+  "rag",
+  "openai",
+  "gemini",
+  "머신러닝",
+  "인공지능",
+] as const;

@@ -12,7 +12,10 @@ const ACTION_ID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const TOOL_NAME = "write_note";
 const PRODUCED_CATALOG = JSON.parse(
   readFileSync(
-    new URL("../../../test/resources/connector-argument-catalog.json", import.meta.url),
+    new URL(
+      "../../../test/resources/connector-argument-catalog.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 );
@@ -414,7 +417,9 @@ test("승인을 누르면 허락 없이 승인하고 실행이 끝난 카드는 
   expect(body).toEqual({});
 });
 
-test("승인했지만 실행하지 않고 끝난 줄은 승인 카드 대신 실행하지 못했어요 카드로 남고 까닭 코드를 그대로 보이지 않는다", async ({ page }) => {
+test("승인했지만 실행하지 않고 끝난 줄은 승인 카드 대신 실행하지 못했어요 카드로 남고 까닭 코드를 그대로 보이지 않는다", async ({
+  page,
+}) => {
   const { state } = await openWith(page, "승인 미실행 검사", action());
   await page.route(
     `**/api/connector-actions/${ACTION_ID}/approve`,
@@ -430,12 +435,20 @@ test("승인했지만 실행하지 않고 끝난 줄은 승인 카드 대신 실
 
   // 확인할 때까지 흐름에 남는다(work-tree 스펙 DECISION17). 다시 시도와 닫기는 approval-retry.spec.ts 가 본다.
   await expect(page.getByTestId("approval-approve")).toHaveCount(0);
-  await expect(page.getByTestId("unexecuted-approval").getByTestId("unexecuted-reason")).toHaveText("실행하지 못했어요");
+  await expect(
+    page.getByTestId("unexecuted-approval").getByTestId("unexecuted-reason"),
+  ).toHaveText("실행하지 못했어요");
   await expect(page.getByText("not_executable")).toHaveCount(0);
 });
 
-test("옛 승인 줄에서 허락을 줄 수 있다고 해도 승인과 거절만 보인다", async ({ page }) => {
-  await openWith(page, "옛 승인 카드", action({ grantAllowed: true, conversationGrantAllowed: true }));
+test("옛 승인 줄에서 허락을 줄 수 있다고 해도 승인과 거절만 보인다", async ({
+  page,
+}) => {
+  await openWith(
+    page,
+    "옛 승인 카드",
+    action({ grantAllowed: true, conversationGrantAllowed: true }),
+  );
 
   await expect(page.getByTestId("approval-approve")).toBeVisible();
   await expect(page.getByTestId("approval-reject")).toBeVisible();
@@ -846,7 +859,9 @@ for (const [project, size] of [
       .last();
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport();
-    await expect(page.getByRole("textbox", { name: "메시지" })).toBeInViewport();
+    await expect(
+      page.getByRole("textbox", { name: "메시지" }),
+    ).toBeInViewport();
 
     // 입력창 위에는 한 줄만 남아 메시지 목록이 자리를 갖는다.
     const summary = progressLine(page);
@@ -1330,17 +1345,29 @@ test("금융 줄은 계좌 순번과 종목, 방향, 금액과 통화를 보이�
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
-test("금융 표시 블록을 연 줄만 승인할 수 있고 상한 칸이나 모두 승인에 들어가지 않는다", async ({ page }) => {
+test("금융 표시 블록을 연 줄만 승인할 수 있고 상한 칸이나 모두 승인에 들어가지 않는다", async ({
+  page,
+}) => {
   const display = {
     available: true,
     title: "조건주문 취소",
     scope: [{ label: "계좌", value: "7" }],
     rows: [{ label: "목표 수익률 (%)", value: "3.5" }],
-    notices: [{ tone: "warning", text: "취소하면 토스가 이 조건을 더 감시하지 않아요" }],
+    notices: [
+      { tone: "warning", text: "취소하면 토스가 이 조건을 더 감시하지 않아요" },
+    ],
   };
   await openWithMany(page, "금융 표시 블록 검사", [
-    financialAction(0, { toolName: "cancel_conditional_order", financial: null, display }),
-    financialAction(1, { toolName: "cancel_conditional_order", financial: null, display: { available: false } }),
+    financialAction(0, {
+      toolName: "cancel_conditional_order",
+      financial: null,
+      display,
+    }),
+    financialAction(1, {
+      toolName: "cancel_conditional_order",
+      financial: null,
+      display: { available: false },
+    }),
   ]);
   const card = page.getByTestId("approval-prepared-display");
   await expect(card).toContainText("조건주문 취소");
@@ -1348,7 +1375,9 @@ test("금융 표시 블록을 연 줄만 승인할 수 있고 상한 칸이나 �
   await expect(card).toContainText("7");
   await expect(card).toContainText("3.5");
   await expect(card).toContainText("더 감시하지 않아요");
-  await expect(page.getByTestId("approval-financial-unavailable")).toHaveCount(1);
+  await expect(page.getByTestId("approval-financial-unavailable")).toHaveCount(
+    1,
+  );
   await expect(page.getByTestId("approval-financial-limits")).toHaveCount(0);
   await expect(page.getByTestId("approval-approve")).toHaveCount(1);
   await expect(page.getByTestId("approval-reject")).toHaveCount(2);
@@ -1586,9 +1615,16 @@ test.describe("360px 의 승인 단추 묶음", () => {
   }, testInfo) => {
     await openWith(page, "주문서 단추 검사", checkoutAction());
     const card = page.getByTestId("approval-card");
-    await expect(card.getByTestId("approval-checkout-title")).toHaveText("합성 상품");
-    await expect(card.getByTestId("approval-checkout-title")).toHaveCSS("font-weight", "600");
-    await expect(card.getByTestId("approval-checkout-total")).toHaveText("25,000원");
+    await expect(card.getByTestId("approval-checkout-title")).toHaveText(
+      "합성 상품",
+    );
+    await expect(card.getByTestId("approval-checkout-title")).toHaveCSS(
+      "font-weight",
+      "600",
+    );
+    await expect(card.getByTestId("approval-checkout-total")).toHaveText(
+      "25,000원",
+    );
     const totalSize = await card
       .getByTestId("approval-checkout-total")
       .evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
@@ -1602,7 +1638,9 @@ test.describe("360px 의 승인 단추 묶음", () => {
     await expect(approve).toHaveText("주문서까지 채우기");
     await expectTwinButtons(reject, approve);
     // 띠는 단추 위에 있다.
-    const band = (await card.getByTestId("approval-checkout-band").boundingBox())!;
+    const band = (await card
+      .getByTestId("approval-checkout-band")
+      .boundingBox())!;
     expect(band.y).toBeLessThan((await approve.boundingBox())!.y);
     await shoot(page, testInfo, "approval-checkout", card);
   });
@@ -1610,31 +1648,47 @@ test.describe("360px 의 승인 단추 묶음", () => {
   test("금융 매수 카드는 띠 없이 매수 주문 넣기를 보인다", async ({ page }) => {
     await openWith(page, "매수 단추 검사", financialAction(0));
     const card = page.getByTestId("approval-card");
-    await expect(card.getByTestId("approval-approve")).toHaveText("매수 주문 넣기");
+    await expect(card.getByTestId("approval-approve")).toHaveText(
+      "매수 주문 넣기",
+    );
     await expect(card.getByTestId("approval-checkout-band")).toHaveCount(0);
     await expect(card).not.toContainText("결제는 직접");
-    await expectTwinButtons(card.getByTestId("approval-reject"), card.getByTestId("approval-approve"));
+    await expectTwinButtons(
+      card.getByTestId("approval-reject"),
+      card.getByTestId("approval-approve"),
+    );
   });
 
   test("일반 승인 카드에는 그만두기와 승인만 같은 크기로 보인다", async ({
     page,
   }) => {
-    await openWith(page, "일반 단추 검사", action({ conversationGrantAllowed: true }));
+    await openWith(
+      page,
+      "일반 단추 검사",
+      action({ conversationGrantAllowed: true }),
+    );
     const card = page.getByTestId("approval-card");
     const reject = card.getByTestId("approval-reject");
     const approve = card.getByTestId("approval-approve");
     await expect(reject).toHaveText("그만두기");
     await expect(approve).toHaveText("승인");
     await expectTwinButtons(reject, approve);
-    await expect(card.getByTestId("approval-conversation-grant")).toHaveCount(0);
+    await expect(card.getByTestId("approval-conversation-grant")).toHaveCount(
+      0,
+    );
     await expect(card.getByTestId("approval-grant")).toHaveCount(0);
   });
 
-  test("승인할 수 없는 줄은 그만두기 하나가 단추 줄의 폭을 채운다", async ({ page }) => {
+  test("승인할 수 없는 줄은 그만두기 하나가 단추 줄의 폭을 채운다", async ({
+    page,
+  }) => {
     await openWith(
       page,
       "막힌 단추 검사",
-      action({ argsJson: JSON.stringify({ token: "[가림]" }), hiddenArgs: true }),
+      action({
+        argsJson: JSON.stringify({ token: "[가림]" }),
+        hiddenArgs: true,
+      }),
     );
     const card = page.getByTestId("approval-card");
     await expect(card.getByTestId("approval-approve")).toHaveCount(0);
@@ -1664,5 +1718,7 @@ test("브라우저 차례를 기다리는 승인 줄은 단추 없이 「끝나�
   await expect(card.getByTestId("approval-browser-queue")).toHaveText(
     "브라우저를 쓸 수 없어 실행하지 못했어요. 다시 승인해 주세요",
   );
-  await expect(card.getByRole("button", { name: /승인/ }).first()).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: /승인/ }).first(),
+  ).toBeVisible();
 });

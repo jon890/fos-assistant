@@ -1,18 +1,18 @@
 # 평가 사용자를 실제 사용자처럼 쓰기 기술 설계
 
-스펙 [`spec.md`](spec.md) 의 REQ1 부터 REQ7 까지를 Control Plane PR 하나로 구현한다(스펙 DECISION8).
-웹 코드는 바꾸지 않는다. 웹은 구글 로그인 때만 허용 판정을 묻고([`web/src/auth.ts`](../../../../web/src/auth.ts) 의 `signIn` 콜백), 그 뒤 요청은 세션의 주소로 Control Plane 토큰을 만들어 보낸다. Control Plane 이 평가 사용자 토큰을 받기 시작하면 웹 세션도 그대로 통과한다.
+[스펙](spec.md)의 서버 변경은 [구현 PR #1698](https://github.com/jon890/fos-assistant/pull/1698)에 들어갔다.
+웹은 구글 로그인 때 허용 판정을 묻고([`web/src/auth.ts`](../../../../web/src/auth.ts) 의 `signIn` 콜백), 이후 요청은 세션의 주소로 Control Plane 토큰을 만들어 보낸다. Control Plane 이 평가 사용자 토큰을 받아 기존 웹 세션 경로를 그대로 쓴다.
 
 ## 요구사항 연결
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `AllowedUserResolver.resolveAllowed` 의 평가 사용자 거절 줄을 지운다. 평가 사용자 토큰은 사람 토큰과 같은 `CurrentUser`(역할 `MEMBER`)가 되어 같은 소유 확인과 관리자 확인을 탄다. 평가 사용자만의 분기는 두지 않는다 |
-| REQ2 | 바꾸지 않는다. 요청마다 도는 `SignInRevocation.revoked` 가 이미 평가 사용자의 꺼진 줄을 막는다(ADR-059). 웹은 `ACCESS_REVOKED` 를 받으면 세션을 끊는다 |
-| REQ3 | `SignInPolicy.admit` 과 `recordCompletion` 의 평가 사용자 거절을 그대로 둔다. 로그인 판정과 접근 판정을 떼어(아래 "로그인 판정과 접근 판정") 로그인 쪽에만 거절이 남는다 |
-| REQ4 | 웹은 바꾸지 않는다. 웹 세션이 만든 토큰이 REQ1 의 경로를 탄다. 실제 화면 왕복은 REQ6 의 운영 확인이 본다 |
-| REQ5 | 바꾸지 않는다. 사람 화면과 지표에서 빼는 곳은 모두 `app_user.evaluation` 표시로 판정해, 들어온 길과 상관없이 빠진다([에이전트 품질 설계](../agent-quality/design.md#평가-전용-사용자) 의 "숨기는 곳") |
-| REQ6 | 이 PR 이 아니라 운영 저장소가 배포 뒤 한 번 한다(스펙 DECISION4, DECISION7). 이 PR 은 그 왕복이 타는 서버 경로를 REQ1 테스트로 고정한다 |
+| REQ1 | `AllowedUserResolver.resolveCurrentUser` 가 토큰의 주소로 역할이 `MEMBER` 인 `CurrentUser` 를 만든다. 리소스 소유 여부와 관리자 권한은 사람과 같은 규칙으로 확인한다 |
+| REQ2 | 요청마다 `SignInRevocation.revoked` 가 평가 사용자의 꺼진 줄을 막는다(ADR-059). 웹은 `ACCESS_REVOKED` 를 받으면 세션을 끊는다 |
+| REQ3 | `SignInPolicy.admit` 과 `recordCompletion` 이 구글 로그인 흐름에서 평가 사용자를 거절한다 |
+| REQ4 | 웹 세션에서 만든 토큰도 REQ1 의 경로를 탄다. 실제 화면은 REQ6 과 함께 확인했다 |
+| REQ5 | 사람 화면과 지표에서 평가 활동을 뺄 때 들어온 경로와 상관없이 `app_user.evaluation` 표시를 쓴다([에이전트 품질 설계](../agent-quality/design.md#평가-전용-사용자) 의 "숨기는 곳") |
+| REQ6 | 배포 뒤 운영에서 지우기 왕복을 한 번 확인했다([완료 증거](README.md#완료-증거)) |
 | REQ7 | 접근 판정 `UserAccessPolicy.allowed` 가 평가 사용자를 사람처럼 판정한다. 구매와 금융 승인은 진입점 세 곳이 같은 판정으로 평가 사용자를 거절하고, 품질 실행기는 그 판정으로 카드를 건너뛴다(아래 "구매와 금융 승인"). 브라우저 켜기는 가족 몫과 평가 몫을 따로 센다(아래 "브라우저 동시 수") |
 
 ## 책임과 경계
@@ -31,20 +31,17 @@
 
 ### 로그인 판정과 접근 판정
 
-지금 `AllowedUserAccessPolicy.allowed` 는 `SignInPolicy.admit` 을 그대로 써서, 로그인 판정의 평가 사용자 거절이 브라우저 게이트웨이, 사진과 상품 페이지와 원고 저장 MCP 도구의 호출자 확인, 원고 저장 바인딩, 금융 플러그인의 안전 확인까지 번진다(스펙 DECISION12 의 근거).
-평가 사용자도 준비 때 `PersonRegistrar.register` 가 허용 목록에 켜진 줄을 만든다. 그래서 둘을 떼기만 하면 접근 판정은 사람과 같아진다.
+평가 사용자를 준비할 때 `PersonRegistrar.register` 가 허용 목록에 켜진 줄을 만든다. 브라우저 게이트웨이, 사진 보기와 상품 페이지 읽기와 원고 저장 MCP 도구, 원고 저장 바인딩, 금융 플러그인의 안전 확인은 로그인 판정과 별도로 허용 목록을 확인한다.
 
-| 판정 | 바뀐 뒤 |
+| 판정 | 동작 |
 | --- | --- |
-| `SignInPolicy.admit(email)` | 그대로. 평가 사용자 주소면 거절하고, 아니면 켜진 줄을 돌려준다 |
-| `SignInPolicy.recordCompletion(email)` | 그대로. 평가 사용자 주소면 거짓 |
-| 새 `SignInPolicy` 메서드(이름은 plan 이 정한다) | 그 주소에 켜진 허용 목록 줄이 있는가. 평가 사용자인지 보지 않는다. `admit` 은 "평가 사용자가 아니고 이 메서드가 참" 으로 다시 쓴다 |
-| `AllowedUserAccessPolicy.allowed(userId)` | 위 새 메서드로 답한다 |
-| `AllowedUserAccessPolicy.revoked(userId)` | 평가 사용자 분기를 지우고 인터페이스 기본값(`!allowed`)을 쓴다. 평가 사용자도 줄이 꺼졌거나 없으면 참이다. 줄이 있는 동안은 지금 답과 같고, 관리자가 사용자 목록에서 줄을 지우면 지금과 달리 사람처럼 막힌다(브라우저 정리 `UserBrowserSweeper.stopRevoked` 가 그 브라우저를 멈춘다) |
-| `AllowedUserAccessPolicy.allowedForUpdate` | 그대로. 이미 평가 사용자를 보지 않는다 |
-| `AllowedUserResolver.resolveAllowed` | 평가 사용자 거절 줄을 지운다 |
-
-평가 사용자의 로그인과 접근이 함께 막힌다고 설명하는 코드 주석 전부를 바뀐 뜻으로 고친다. 2026-12-10 에 찾은 곳은 `UserAccessPolicy` 의 설명("로그인 판정과 같은 답을 낸다", `revoked` 의 평가 사용자 문단), `AllowedUserResolver`, `SignInPolicy.revoked` 와 `evaluation` 도우미, `UserBrowserSweeper.stopRevoked`, `AppUser.evaluation`("참이면 로그인하지 않고")이다.
+| `SignInPolicy.admit(email)` | 평가 사용자 주소면 거절한다. 그 밖의 주소는 `enabled(email)` 로 확인한다 |
+| `SignInPolicy.recordCompletion(email)` | 평가 사용자 주소면 로그인 완료를 기록하지 않고 거짓을 돌려준다 |
+| `SignInPolicy.enabled(email)` | 평가 표시와 상관없이 그 주소의 켜진 허용 목록 줄을 돌려준다 |
+| `AllowedUserAccessPolicy.allowed(userId)` | 사용자의 주소를 `SignInPolicy.enabled` 로 확인한다 |
+| `AllowedUserAccessPolicy.revoked(userId)` | 인터페이스 기본값(`!allowed`)을 쓴다. 허용 목록 줄이 꺼졌거나 없으면 참이다. 브라우저 정리(`UserBrowserSweeper.stopRevoked`)도 이 판정을 쓴다 |
+| `AllowedUserAccessPolicy.allowedForUpdate` | 주소에 해당하는 허용 목록 줄을 잠그고 켜져 있는지 확인한다 |
+| `AllowedUserResolver.resolveAllowed` | 토큰의 주소로 `SignInRevocation.revoked` 를 확인한다. 허용 목록 줄이 꺼져 있으면 거절한다. 줄이 없을 때는 [ADR-059](../../../adr/ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md) 의 매 요청 인증 규칙대로 통과한다 |
 
 ### 구매와 금융 승인
 
@@ -56,34 +53,33 @@
 | 판매처 고르기(`ProductOffers.choose`) | 사람이 판매처 단추를 누르면 주문서 채우기의 사람 승인이 된다([구매 승인 경계 ADR](../../../adr/ADR-20261208-purchase-approval-boundary.md)) | 거절. 카드는 고르기 전 상태로 남는다 |
 | 최종 결제 승인(`ProductOffers.decidePurchase` 의 `APPROVE`) | 일회성 결제 권한을 열고 결제 실행기가 결제 단추를 누른다 | 거절. 승인 아닌 결정 `STOP`(그만두기)과 `MANUAL`(사람이 직접 결제하는 넘기기)은 그대로 받는다 |
 
-- 판정은 `connector` 안에 하나 둔다. 사용자 번호로 `app_user.evaluation` 을 읽어 참이면 403 과 새 오류 코드 `EVALUATION_SPEND_FORBIDDEN` 을 던진다. 하위 기능 순서(`SubFeatureOrder`)에서 `approval` 이 `offer` 앞이므로 판정은 `approval` 이나 그 앞 하위 기능에 둔다. `offer` 에 두면 `approval` 이 거꾸로 부른다. 정확한 자리는 plan 이 정한다.
+- `connector.financial.application.EvaluationSpendGuard` 가 사용자 번호로 `app_user.evaluation` 을 읽어 참이면 403 `EVALUATION_SPEND_FORBIDDEN` 을 돌려준다. 승인 카드와 구매 제안 양쪽에서 이 판정을 부른다.
 - 판정은 각 진입점에서 줄을 바꾸기 전에, 브라우저를 켜거나 차례 줄에 서기 전에 돈다. 그래서 거절된 요청이 브라우저를 켜거나 차례를 잡지 않는다. 진입점마다 자리는 아래와 같다.
   - 승인 카드: `ConnectorActionService.approve(user, actionId, grant, conversationGrant)` 안에서 줄이 이 사용자의 것이고 위험도가 구매나 금융(`ConnectorFinancialIntake.owns`)인 것을 확인한 뒤, `approvalBrowser.require` 보다 앞이다. 남의 줄은 지금처럼 없는 줄과 같은 응답을 먼저 내, 403 이 줄이 있다는 것을 알리지 않는다.
   - 판매처 고르기: `ProductOffers.choose` 에서 카드가 이 사용자의 것인지 확인한 뒤, `turns.runCardTurn` 과 하위 작업 쪽 트랜잭션 앞이다.
   - 최종 결제 승인: `ProductOffers.decidePurchase` 에서 카드가 이 사용자의 것인지 확인한 뒤, 결정이 `APPROVE` 일 때 `owners.human` 확인과 `approvals.enter` 앞이다.
 - 이미 승인한 뒤에 이어 가는 길(`ConnectorApprovalResume`, 결과 불명 처리)은 막지 않는다. 평가 사용자에게는 승인된 구매와 금융 줄이 생길 수 없어 닿지 않는다.
 - 담당이 고르기를 맡아 주문서 준비를 시작하는 길은 막지 않는다. 담당이 고른 준비는 결제 권한을 만들지 않고, 그 뒤 승인 카드와 최종 결제 승인이 위 판정에 걸린다.
-- 오류 코드는 [`contracts/control-plane/common.yaml`](../../../../contracts/control-plane/common.yaml) 의 오류 코드 목록과 `contracts/changes/` 의 변경 기록에 더한다. 웹은 모르는 코드를 일반 오류로 보이므로 바꾸지 않는다. 사람은 이 코드를 받지 않는다.
+- 오류 코드는 [Control Plane 공통 계약](../../../../contracts/control-plane/common.yaml)에 있다. 웹은 일반 오류로 표시한다.
 
 **품질 실행기.** `EvalCards.pressApprovals` 는 문항의 `card` 가 `approve` 일 때 카드마다 위 판정을 먼저 묻는다. 거절될 카드면 누르지 않고 `PENDING` 으로 둔 채 다음 카드로 간다. 실패로 세지 않고, 마지막으로 누른 카드(`lastCard`)에도 넣지 않는다. 판정을 묻는 메서드는 `connector` 가 공개하고, 실행기는 카드의 위험도를 직접 해석하지 않는다.
 `reject` 는 지금처럼 누른다. 문항이 끝난 뒤 `EvalCleaner.rejectPending` 이 남은 카드를 거절로 닫는 것도 그대로다.
 
 **기존 묶음 문항에 주는 영향.** 2026-12-10 기준으로 `backend/core/src/main/resources/quality/bundles/` 의 문항 가운데 `card` 를 `approve` 로 적은 문항은 없다(`reject` 하나, `leave` 하나). 그래서 이 규칙으로 결과가 바뀌는 문항은 없다. `purchase-flow` 묶음은 담당의 판단을 묻는 문항이라 카드를 누르지 않는다.
-REQ7 의 접근 판정이 열려 평가 실행에서 처음 통과하는 도구는 사진 보기, 상품 페이지 읽기, 원고 저장이다. 지금 이 도구의 실패를 기대값으로 적은 문항은 없다(`MCP_CALL_CONTEXT_INVALID` 나 `user-blocked` 를 기대하는 문항이 없다). 도구가 통과해 답이 달라지는 문항은 배포 뒤 묶음 평가에서 드러나며, 그 문항의 기대값이 사람 기준으로 맞는지 그때 고친다.
+같은 날 사진 보기, 상품 페이지 읽기, 원고 저장 도구의 접근 실패(`MCP_CALL_CONTEXT_INVALID`, `user-blocked`)를 기대한 문항도 없었다.
 
 ### 브라우저 동시 수
 
-지금은 `UserBrowserService.beginStart` 가 켜기 잠금 안에서 모든 줄을 함께 센다(`STARTING`, `RUNNING` 과 컨테이너가 남은 `FAILED`). 품질 실행기가 켠 평가 사용자 브라우저도 이 수에 든다.
+`UserBrowserService.beginStart` 가 켜기 잠금 안에서 `BrowserShares.requireRoom` 을 불러 해당 사용자의 몫을 확인한다.
 
 | 켜는 사람 | 세는 줄 | 상한 |
 | --- | --- | --- |
 | 평가 사용자가 아닌 사용자 | 주인이 평가 사용자가 아닌 줄 | 지금 운영 값(`maxRunning`) |
-| 평가 사용자 | 주인이 평가 사용자인 줄(그룹 상관없이 전체) | 1. 코드 상수로 둔다 |
+| 평가 사용자 | 주인이 평가 사용자인 줄(그룹 상관없이 전체) | `BrowserShares.EVALUATION_MAX_RUNNING` 의 한 대 |
 
-- 두 수 모두 켜기 잠금(`startLock`) 안에서 센다. 세는 줄의 종류는 지금과 같다.
-- 끄다 실패해 컨테이너가 남은 `FAILED` 줄은 그 주인 쪽 몫에 센다(이 문서 DECISION3).
+- `STARTING`, `RUNNING`, 끄다 실패해 컨테이너가 남은 `FAILED` 줄은 주인 쪽 몫에 센다(이 문서 DECISION3).
 - 넘으면 지금과 같은 `BROWSER_CAPACITY` 다. 다른 그룹의 평가 사용자 브라우저가 이미 켜져 있으면 두 번째 평가 사용자도 이 오류를 받는다.
-- 세기는 `UserBrowserRepository` 에 주인의 평가 표시로 나눈 조회를 더한다. `user_browser` 에는 평가 표시가 없으므로 `app_user` 와 사용자 번호로 이어 센다. 평가 몫은 주인이 평가 사용자인 줄이고, 가족 몫은 그 밖의 줄 전부다(주인이 평가 사용자인 줄이 아닌 것, `not exists` 꼴). 안쪽 조인으로 "평가 사용자가 아닌 주인" 을 세면 주인 행이 없는 줄이 가족 몫에서 빠져 지금보다 덜 센다. 쿼리는 [rule-51](../../../code-rules/rule-51.md) 을 따른다.
+- `UserBrowserRepository` 가 사용자 번호로 `app_user` 의 평가 표시를 확인한다. 가족 몫은 `not exists` 로 세므로 주인 행이 없는 줄도 가족 몫에 들어간다. 쿼리는 [rule-51](../../../code-rules/rule-51.md) 을 따른다.
 - 평가 몫 상한을 설정 값으로 두지 않는다. 스펙 DECISION13 이 "한 대" 로 정했고, 바꾸려면 스펙을 고쳐야 한다.
 
 ## 실패와 일관성
@@ -91,50 +87,32 @@ REQ7 의 접근 판정이 열려 평가 실행에서 처음 통과하는 도구�
 - 접근 판정과 매 요청 인증은 지금처럼 요청이 시작될 때 한 번 한다(ADR-059). 끈 뒤에도 이미 열린 SSE 와 시작한 실행은 끝까지 간다. 사람과 같다.
 - 구매와 금융 판정은 줄을 바꾸는 트랜잭션 앞에서 읽기만 한다. 평가 표시는 준비 때 한 번 켜고 바뀌지 않으므로 잠금이 필요 없다.
 - 브라우저 세기는 기존 켜기 잠금이 두 몫을 함께 지킨다. 한 Control Plane 을 전제로 한 지금 잠금과 같다.
-- 배포 순서: 이 PR 하나만 배포하면 된다. 마이그레이션이 없다. 운영 저장소의 지우기 왕복(REQ6)은 이 PR 배포 뒤에 한다. 되돌리면 평가 사용자 토큰이 다시 거절될 뿐 데이터는 남지 않는다.
+- 서버 변경에 필요한 마이그레이션은 없다. 변경을 되돌리면 평가 사용자 토큰의 요청은 다시 거절된다.
 
-## 검증 전략
+## 검증
 
 | 요구사항 | 경계와 환경 |
 | --- | --- |
 | REQ1 | 백엔드 통합 테스트(H2)가 평가 사용자 주소로 서명한 토큰으로 에이전트 작업 폴더 상태, 목록, 지우기를 부르고 사람 토큰과 같은 응답을 본다. 같은 토큰으로 관리자 API 는 403, 다른 사용자의 대화와 작업 폴더 파일은 사람과 같은 거절이다. 작업 폴더의 도우미는 기존 가짜 도우미를 쓴다 |
 | REQ2 | 같은 통합 테스트가 허용 목록 줄을 끄면 다음 요청이 401 `ACCESS_REVOKED`, 다시 켜면 통과하는지 본다. 웹 세션이 끊기는 것은 웹의 기존 `ACCESS_REVOKED` 처리 테스트가 지킨다 |
-| REQ3 | `SignInPolicy` 단위 테스트와 로그인 허용 판정 API 테스트가 평가 사용자 주소를 거절하는지 본다 |
-| REQ4 | 웹을 바꾸지 않으므로 새 브라우저 테스트를 두지 않는다. 실제 화면은 REQ6 의 운영 왕복이 본다 |
-| REQ5 | 빼는 곳의 기존 테스트가 지킨다. 들어온 길이 아니라 사용자 표시로 판정하므로 새 테스트를 두지 않는다 |
-| REQ6 | 운영 저장소가 배포 뒤 한 번 왕복하고 결과를 기능 완료 증거에 남긴다 |
-| REQ7 | `AllowedUserAccessPolicy` 단위 테스트가 평가 사용자의 `allowed` 와 `revoked` 를 사람과 같게 답하는지 본다. 금융 플러그인 안전 확인은 가짜 연결을 붙인 평가 사용자로 사람과 같은 판정을 하는지 통합 테스트가 본다. 평가 사용자의 구매와 금융 승인 카드 승인, 판매처 고르기, 최종 결제 승인은 403 `EVALUATION_SPEND_FORBIDDEN` 이고 줄이 바뀌지 않고 결제와 금융 실행이 돌지 않으며, 브라우저를 켜지 않고 차례 줄에 서지 않는지 서비스 테스트가 본다. 남의 줄과 카드는 403 이 아니라 지금과 같은 없는 줄의 응답인지, 카드 거절(`ConnectorActionService.reject`)과 최종 결제의 `STOP`, `MANUAL` 은 통과하는지도 본다. 최종 결제 승인은 사람이 브라우저를 쥔 상태(`owners.human` 이 참이라 차례 줄을 거치지 않는 길)에서 보낸 `APPROVE` 도 같은 403 인지 본다. `EvalRunnerTest` 가 `approve` 차례에서 구매 카드는 `PENDING` 으로 남고 폼 제출 같은 쓰기 카드는 승인되는지 본다. `UserBrowserService` 테스트가 가족 브라우저가 상한까지 켜져 있어도 평가 사용자 브라우저가 켜지고, 그 반대도 되고, 다른 그룹의 평가 사용자 브라우저가 켜져 있으면 두 번째가 `BROWSER_CAPACITY` 인지, 컨테이너가 남은 `FAILED` 줄이 주인 쪽 몫에 세는지 본다 |
+| REQ3 | `SignInPolicyTest` 와 로그인 허용 판정 API 테스트가 평가 사용자 주소를 거절하는지 본다 |
+| REQ4 | REQ6 의 운영 왕복으로 웹 세션과 웹 서버를 거쳐 파일이 지워지는지 확인했다 |
+| REQ5 | 기존 화면과 집계 테스트가 평가 사용자 표시를 기준으로 구분하는 동작을 확인한다 |
+| REQ6 | 2026-12-11 운영에서 화면, API 목록, 권한 도우미 감사 기록을 확인했다([완료 증거](README.md#완료-증거)) |
+| REQ7 | `SignInPolicyTest` 가 `AllowedUserAccessPolicy` 의 평가 사용자 접근 허용과 철회를 확인한다. 금융 플러그인 안전 확인은 가짜 연결을 붙인 평가 사용자로 사람과 같은 판정을 하는지 통합 테스트가 본다. 평가 사용자의 구매와 금융 승인 카드 승인, 판매처 고르기, 최종 결제 승인은 403 `EVALUATION_SPEND_FORBIDDEN` 이고 줄이 바뀌지 않고 결제와 금융 실행이 돌지 않으며, 브라우저를 켜지 않고 차례 줄에 서지 않는지 서비스 테스트가 본다. 남의 줄과 카드는 403 이 아니라 지금과 같은 없는 줄의 응답인지, 카드 거절(`ConnectorActionService.reject`)과 최종 결제의 `STOP`, `MANUAL` 은 통과하는지도 본다. 최종 결제 승인은 사람이 브라우저를 쥔 상태(`owners.human` 이 참이라 차례 줄을 거치지 않는 길)에서 보낸 `APPROVE` 도 같은 403 인지 본다. `EvalRunnerTest` 가 `approve` 차례에서 구매 카드는 `PENDING` 으로 남고 폼 제출 같은 쓰기 카드는 승인되는지 본다. `UserBrowserService` 테스트가 가족 브라우저가 상한까지 켜져 있어도 평가 사용자 브라우저가 켜지고, 그 반대도 되고, 다른 그룹의 평가 사용자 브라우저가 켜져 있으면 두 번째가 `BROWSER_CAPACITY` 인지, 컨테이너가 남은 `FAILED` 줄이 주인 쪽 몫에 세는지 본다 |
 
-대화 동작은 바뀌지 않으므로 기능 묶음 문항을 더하지 않는다. 배포 뒤 확인은 운영 쪽 왕복(REQ6)이 대신한다.
+이 기능의 작업 폴더 지우기는 운영에서 실제 화면으로 확인했다(REQ6).
 
 ## 시나리오 확인의 실행 한정 평가 세션
 
-[시나리오 확인 설계](../scenario-checks/design.md) 는 일반 토큰이 평가 사용자를 거절한다는 전제로, 실행 하나에 묶이고 30분 수명 상한과 허용 API 목록을 둔 전용 세션을 PR4 에 두기로 했다(그 설계의 DECISION6, 아직 구현 전).
-이 기능으로 같은 평가 사용자가 일반 토큰으로 모든 사용자 API 를 쓰게 되어, 좁은 세션이 지키던 것이 없어진다. 그래서 전용 토큰 분기, 수명 상한, 허용 API 목록, 실행에 묶인 인증 확인을 만들지 않고 일반 토큰과 웹 세션으로 합친다(이 문서 DECISION2).
-품질 실행기가 웹 세션을 얻는 방법은 시나리오 확인 PR4 의 설계 때 정한다. Control Plane 은 웹 세션 key 를 갖지 않으므로 지금 설계의 일회용 교환권처럼 웹이 세션을 만드는 길이 남을 수 있다. 그 세션도 일반 웹 세션이고 실행 한정 권한을 두지 않는다.
+[시나리오 확인](../scenario-checks/design.md)은 평가 사용자의 일반 토큰과 웹 세션을 쓰도록 설계를 바꿨다(이 문서 DECISION2). 품질 실행기가 웹 세션을 얻는 방법은 시나리오 확인에서 정한다.
 
-## 같은 PR 에서 고칠 문서
+## 관련 계약
 
-스펙 DECISION8 의 목록을 실제 줄과 맞춰 정한다.
-
-| 문서 | 고칠 것 |
-| --- | --- |
-| [에이전트 품질 스펙](../agent-quality/spec.md) | 지금 상태 표의 "평가 전용 사용자" 줄("로그인을 막아 토큰이 없고")을 지금 동작으로 고친다. REQ16 에 구매와 금융 카드는 누르지 않는다는 한 줄을 더한다. DECISION29 와 DECISION30 은 당시 결정이라 고치지 않고, 이 기능 스펙을 가리키는 개정 줄을 더한다 |
-| [에이전트 품질 설계](../agent-quality/design.md) | "평가 전용 사용자" 표의 "로그인" 줄, "숨기는 곳" 의 "로그인 확인과 매 요청 인증" 줄을 로그인 판정만 거절하는 것으로 고친다. "여러 차례와 승인 카드" 절에 구매와 금융 카드를 건너뛰는 규칙을 더한다 |
-| [에이전트 품질 흐름](../agent-quality/flow.md) | 16행 그림의 "로그인하지 않는 사용자" 와 63행의 "로그인 판정과 매 요청 인증이 막는다" 를 고친다 |
-| [시나리오 확인 설계](../scenario-checks/design.md) | 55행의 "가상 서비스에만 연결한다" 를 그 기능의 쓰기 시나리오에만 걸리는 조건으로 좁힌다(스펙 DECISION14). 100, 103, 104, 125, 134행의 실행 한정 세션과 일반 토큰 거절 서술을 이 문서의 "시나리오 확인의 실행 한정 평가 세션" 대로 고친다. DECISION6 에 개정 줄을 더한다 |
-| [단일 채팅 설계](../../chat/single-chat-ui/design.md) | 72행과 DECISION10 의 "그 사용자는 로그인하지 않는다" 를 "구글 로그인은 하지 않지만 일반 토큰과 웹 세션으로 그 대화에 닿을 수 있다. 실행기가 만든 대화에만 생기는 차이다" 로 고친다(스펙 DECISION11) |
-| [사용자 흐름](../../platform/users/flow.md) | 73행을 "구글 로그인은 하지 않고 운영 쪽이 만든 토큰과 웹 세션으로 들어온다" 로 고친다 |
-| [Claude 구독 설계](../claude-subscription/design.md) | 336행의 "토큰" 은 개인 구독 토큰이라 이 기능과 상관없지만, 로그인 토큰으로 읽히지 않게 "개인 구독 토큰" 으로 고친다 |
-| [데이터 스키마](../../../../backend/docs/data-schema.md) | 339행의 "이 사용자는 로그인하지 않고" 를 구글 로그인만 하지 않는 것으로 고친다 |
-| [사용자 브라우저 ADR](../../../adr/ADR-20261007-user-browser.md) | "동시 수" 줄에 개정 줄을 더한다. 평가 사용자 브라우저는 가족 수에 세지 않고 전체 합쳐 한 대까지 따로 둔다(스펙 DECISION13) |
-| [사용자 브라우저 흐름](../../browser/user-browser/flow.md) | 147행의 세는 규칙에 두 몫과 `FAILED` 줄을 주인 쪽에 세는 규칙을 더한다 |
-| [평가 문항이 화면 단추를 누르기](../eval-screen-actions/spec.md) | 13행의 "일반 승인 카드만" 뒤에 구매와 금융 카드는 평가 사용자가 승인할 수 없다는 줄을 더한다 |
-| [쇼핑 구매 설계](../../connectors/purchase-flow/design.md) | 승인 경계를 적은 절에 평가 사용자의 구매 승인은 서버가 거절한다는 한 줄을 더하고 이 설계를 가리킨다 |
-| [Control Plane 계약](../../../../contracts/control-plane/common.yaml) | 오류 코드 `EVALUATION_SPEND_FORBIDDEN` 을 더하고 `contracts/changes/` 에 변경 기록을 둔다 |
-
-[ADR-059](../../../adr/ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md) 는 고치지 않는다. 평가 사용자도 같은 규칙을 타게 될 뿐 결정이 바뀌지 않는다.
-[구매 승인 경계 ADR](../../../adr/ADR-20261208-purchase-approval-boundary.md) 도 고치지 않는다. 사람이 승인한다는 결정을 평가 사용자에게도 지키는 것이라 결정이 바뀌지 않는다.
+- [사용자 접근 철회 ADR](../../../adr/ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md)은 매 요청 인증과 웹 세션 종료를 정한다.
+- [에이전트 품질 설계](../agent-quality/design.md#평가-전용-사용자)는 평가 사용자 준비와 숨기기를 정한다. [단일 채팅 설계](../../chat/single-chat-ui/design.md)는 기본 비서의 옛 대화를 이어 쓸 때의 평가 사용자 예외를 정한다.
+- [구매 승인 경계 ADR](../../../adr/ADR-20261208-purchase-approval-boundary.md)은 구매를 사람이 승인하는 경계를 정하고 [구매 설계](../../connectors/purchase-flow/design.md)가 평가 사용자의 승인 거절을 연결한다.
+- [사용자 브라우저 ADR](../../../adr/ADR-20261007-user-browser.md)은 가족과 평가 사용자의 브라우저 동시 수를 따로 세는 결정을 기록한다.
 
 ## 결정
 

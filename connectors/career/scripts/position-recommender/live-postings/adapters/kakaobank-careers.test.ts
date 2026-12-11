@@ -19,11 +19,16 @@ test("카카오뱅크 공식 공고를 서버 역할 Posting으로 정규화한�
     postingStatus: "open",
   });
   expect(posting?.url).toBe("https://recruit.kakaobank.com/jobs/257562");
-  expect(posting?.skills).toEqual(expect.arrayContaining(["Java", "Spring", "Spring Boot"]));
+  expect(posting?.skills).toEqual(
+    expect.arrayContaining(["Java", "Spring", "Spring Boot"]),
+  );
 });
 
 test("계약직 공고는 수집하지 않는다", () => {
   expect(
-    parseKakaoBankPosting({ ...notice, recruitNoticeName: "시스템 개발자 (계약직)" }, detailHtml),
+    parseKakaoBankPosting(
+      { ...notice, recruitNoticeName: "시스템 개발자 (계약직)" },
+      detailHtml,
+    ),
   ).toBeNull();
 });

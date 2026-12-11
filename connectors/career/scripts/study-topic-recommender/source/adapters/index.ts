@@ -10,9 +10,13 @@ const ADAPTERS: Record<ReadingSourceAdapterId, ReadingSourceAdapter> = {
   youtube: youtubeSourceAdapter,
 };
 
-export function resolveReadingSourceAdapter(source: ReadingSource): ReadingSourceAdapter | null {
+export function resolveReadingSourceAdapter(
+  source: ReadingSource,
+): ReadingSourceAdapter | null {
   if (source.adapter) return ADAPTERS[source.adapter] ?? null;
-  return Object.values(ADAPTERS).find((adapter) => adapter.supports(source)) ?? null;
+  return (
+    Object.values(ADAPTERS).find((adapter) => adapter.supports(source)) ?? null
+  );
 }
 
 export type {

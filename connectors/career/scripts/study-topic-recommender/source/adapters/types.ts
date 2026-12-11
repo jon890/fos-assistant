@@ -1,4 +1,7 @@
-import type { ReadingSource, ReadingSourceAdapterId } from "../../reading_contracts.js";
+import type {
+  ReadingSource,
+  ReadingSourceAdapterId,
+} from "../../reading_contracts.js";
 import type { ReadingCandidateKind } from "../../reading_contracts.js";
 
 export type { ReadingSourceAdapterId } from "../../reading_contracts.js";
@@ -28,7 +31,8 @@ export function failureWord(stage: string, cause: unknown): string {
   if (typeof cause === "number") return `${stage}_http_${cause}`;
   if (cause instanceof HttpStatusError) return `${stage}_http_${cause.status}`;
   if (!(cause instanceof Error)) return `${stage}_failed`;
-  const name = cause.name && cause.name !== "Error" ? cause.name : cause.constructor.name;
+  const name =
+    cause.name && cause.name !== "Error" ? cause.name : cause.constructor.name;
   return `${stage}_${name.toLowerCase()}`;
 }
 
@@ -44,6 +48,6 @@ export interface ReadingSourceAdapter {
   supports(source: ReadingSource): boolean;
   collect(
     source: ReadingSource,
-    context: ReadingSourceAdapterContext
+    context: ReadingSourceAdapterContext,
   ): Promise<CollectedReading[]>;
 }

@@ -20,11 +20,15 @@ const expressions = () => [
   fieldValueScript({ kind: "about" }),
   fieldValueScript({ kind: "description", projectTitle: tricky }),
   setTextScript({ kind: "title", projectTitle: tricky }, tricky),
-  ...setPeriodSteps(tricky, "end", 2026, 11).flatMap((step) => [step.run, step.waitFor ?? "true"]),
+  ...setPeriodSteps(tricky, "end", 2026, 11).flatMap((step) => [
+    step.run,
+    step.waitFor ?? "true",
+  ]),
 ];
 
 test("모든 탭 안 식이 JavaScript 로 컴파일된다", () => {
-  for (const expression of expressions()) expect(() => new Function(`return ${expression};`)).not.toThrow();
+  for (const expression of expressions())
+    expect(() => new Function(`return ${expression};`)).not.toThrow();
 });
 
 test("끼워 넣은 값이 식 안에서 그대로 보존된다", () => {
@@ -60,14 +64,22 @@ test("끼워 넣은 값이 식 안에서 그대로 보존된다", () => {
     parentElement: null,
   };
   (element as unknown as { parentElement: unknown }).parentElement = box;
-  const run = new Function("document", `return ${setTextScript({ kind: "title", projectTitle: tricky }, tricky)};`);
+  const run = new Function(
+    "document",
+    `return ${setTextScript({ kind: "title", projectTitle: tricky }, tricky)};`,
+  );
   expect(run(document)).toBe("OK");
   expect(inserted).toBe(tricky);
 });
 
 test("기간 단계는 넷이고 정한 표지를 기대한다", () => {
   const steps = setPeriodSteps("주문 API", "start", 2025, 1);
-  expect(steps.map((step) => step.expect)).toEqual(["opened", "year", "month", "confirmed"]);
+  expect(steps.map((step) => step.expect)).toEqual([
+    "opened",
+    "year",
+    "month",
+    "confirmed",
+  ]);
   expect(steps[2]!.run).toContain('"1월"');
   expect(steps[1]!.run).toContain('"2025"');
 });

@@ -24,7 +24,10 @@ function number(value: unknown): number {
 
 function json(value: unknown): Record<string, unknown> | null {
   if (value === null || value === undefined) return null;
-  return (typeof value === "string" ? JSON.parse(value) : value) as Record<string, unknown>;
+  return (typeof value === "string" ? JSON.parse(value) : value) as Record<
+    string,
+    unknown
+  >;
 }
 
 function date(value: unknown): Date | null {
@@ -82,7 +85,10 @@ export class StudyRepository {
     return rows.map(source);
   }
 
-  async lockSource(sourceKey: string, tx: DbClient): Promise<StudySource | undefined> {
+  async lockSource(
+    sourceKey: string,
+    tx: DbClient,
+  ): Promise<StudySource | undefined> {
     const rows = await tx.queryRaw<RawRow[]>`
       SELECT source_key, title, category, url, feed_url, adapter, enabled, note, version
       FROM study_sources WHERE source_key = ${sourceKey}
@@ -90,7 +96,11 @@ export class StudyRepository {
     return rows[0] ? source(rows[0]) : undefined;
   }
 
-  async insertSource(sourceKey: string, value: StudySourcePut, tx: DbClient): Promise<void> {
+  async insertSource(
+    sourceKey: string,
+    value: StudySourcePut,
+    tx: DbClient,
+  ): Promise<void> {
     await tx.executeRaw`
       INSERT INTO study_sources
         (source_key, title, category, adapter, url, feed_url, enabled, note, version, created_at, updated_at)
@@ -99,7 +109,11 @@ export class StudyRepository {
     `;
   }
 
-  async updateSource(sourceKey: string, value: StudySourcePut, tx: DbClient): Promise<void> {
+  async updateSource(
+    sourceKey: string,
+    value: StudySourcePut,
+    tx: DbClient,
+  ): Promise<void> {
     await tx.executeRaw`
       UPDATE study_sources
       SET title = ${value.title}, category = ${value.category}, adapter = ${value.adapter},
@@ -109,7 +123,10 @@ export class StudyRepository {
     `;
   }
 
-  async getSource(sourceKey: string, client: DbClient): Promise<StudySource | undefined> {
+  async getSource(
+    sourceKey: string,
+    client: DbClient,
+  ): Promise<StudySource | undefined> {
     const rows = await client.queryRaw<RawRow[]>`
       SELECT source_key, title, category, url, feed_url, adapter, enabled, note, version
       FROM study_sources WHERE source_key = ${sourceKey}
@@ -123,7 +140,9 @@ export class StudyRepository {
       WHERE source_key = ${sourceKey} AND mode = ${mode}
     `;
     const row = rows[0];
-    return row ? { cursor: json(row.cursor_json), version: number(row.version) } : undefined;
+    return row
+      ? { cursor: json(row.cursor_json), version: number(row.version) }
+      : undefined;
   }
 
   async lockCursor(sourceKey: string, mode: string, tx: DbClient) {
@@ -132,11 +151,19 @@ export class StudyRepository {
       WHERE source_key = ${sourceKey} AND mode = ${mode}
     `;
     const row = rows[0];
-    return row ? { cursor: json(row.cursor_json), version: number(row.version) } : undefined;
+    return row
+      ? { cursor: json(row.cursor_json), version: number(row.version) }
+      : undefined;
   }
 
-  async upsertMaterial(item: StudyIngestion["items"][number], sourceKey: string, tx: DbClient): Promise<void> {
-    const publishedAt = item.publishedAt ? new Date(item.publishedAt).toISOString() : null;
+  async upsertMaterial(
+    item: StudyIngestion["items"][number],
+    sourceKey: string,
+    tx: DbClient,
+  ): Promise<void> {
+    const publishedAt = item.publishedAt
+      ? new Date(item.publishedAt).toISOString()
+      : null;
     const collectedAt = new Date(item.collectedAt).toISOString();
     await tx.executeRaw`
       INSERT INTO study_materials
@@ -169,7 +196,9 @@ export class StudyRepository {
     return saved.version;
   }
 
-  async getRecommendationControl(client: DbClient): Promise<{ historyVersion: number } | undefined> {
+  async getRecommendationControl(
+    client: DbClient,
+  ): Promise<{ historyVersion: number } | undefined> {
     const rows = await client.queryRaw<RawRow[]>`
       SELECT history_version
       FROM study_recommendation_control WHERE singleton_id = 1
@@ -178,7 +207,9 @@ export class StudyRepository {
     return row ? { historyVersion: number(row.history_version) } : undefined;
   }
 
-  async lockRecommendationControl(tx: DbClient): Promise<{ historyVersion: number } | undefined> {
+  async lockRecommendationControl(
+    tx: DbClient,
+  ): Promise<{ historyVersion: number } | undefined> {
     const rows = await tx.queryRaw<RawRow[]>`
       SELECT history_version
       FROM study_recommendation_control WHERE singleton_id = 1
@@ -187,7 +218,10 @@ export class StudyRepository {
     return row ? { historyVersion: number(row.history_version) } : undefined;
   }
 
-  async recommendationRunExists(reportId: string, client: DbClient): Promise<boolean> {
+  async recommendationRunExists(
+    reportId: string,
+    client: DbClient,
+  ): Promise<boolean> {
     const rows = await client.queryRaw<RawRow[]>`
       SELECT report_id FROM study_recommendation_runs WHERE report_id = ${reportId}
     `;
@@ -198,7 +232,10 @@ export class StudyRepository {
     return this.recentStudyTopicKeys(client);
   }
 
-  async existingMaterialKeys(contentKeys: string[], client: DbClient): Promise<Set<string>> {
+  async existingMaterialKeys(
+    contentKeys: string[],
+    client: DbClient,
+  ): Promise<Set<string>> {
     if (contentKeys.length === 0) return new Set();
     const rows = await client.queryRaw<RawRow[]>`
       SELECT content_key FROM study_materials WHERE content_key IN (${Sql.join(contentKeys)})
@@ -206,7 +243,10 @@ export class StudyRepository {
     return new Set(rows.map((row) => String(row.content_key)));
   }
 
-  async hasRecommendedMaterial(contentKeys: string[], client: DbClient): Promise<boolean> {
+  async hasRecommendedMaterial(
+    contentKeys: string[],
+    client: DbClient,
+  ): Promise<boolean> {
     if (contentKeys.length === 0) return false;
     const rows = await client.queryRaw<RawRow[]>`
       SELECT content_key FROM study_recommended_materials WHERE content_key IN (${Sql.join(contentKeys)}) LIMIT 1
@@ -214,14 +254,20 @@ export class StudyRepository {
     return rows.length > 0;
   }
 
-  async insertRecommendationRun(value: StudyRecommendationRun, tx: DbClient): Promise<void> {
+  async insertRecommendationRun(
+    value: StudyRecommendationRun,
+    tx: DbClient,
+  ): Promise<void> {
     await tx.executeRaw`
       INSERT INTO study_recommendation_runs (report_id, generated_at, candidate_context_version, created_at)
       VALUES (${value.reportId}, ${new Date(value.generatedAt).toISOString()}, ${value.candidateContextVersion}, ${nowIso()})
     `;
   }
 
-  async insertRecommendationTopics(value: StudyRecommendationRun, tx: DbClient): Promise<void> {
+  async insertRecommendationTopics(
+    value: StudyRecommendationRun,
+    tx: DbClient,
+  ): Promise<void> {
     for (const [index, topic] of value.topics.entries()) {
       await tx.executeRaw`
         INSERT INTO study_recommendation_topics (report_id, topic_key, title, career_question, position)
@@ -230,7 +276,10 @@ export class StudyRepository {
     }
   }
 
-  async insertRecommendedMaterials(value: StudyRecommendationRun, tx: DbClient): Promise<void> {
+  async insertRecommendedMaterials(
+    value: StudyRecommendationRun,
+    tx: DbClient,
+  ): Promise<void> {
     for (const topic of value.topics) {
       for (const [index, item] of topic.items.entries()) {
         await tx.executeRaw`
@@ -243,7 +292,11 @@ export class StudyRepository {
     }
   }
 
-  async upsertRejections(value: StudyRecommendationRun, today: string, tx: DbClient): Promise<void> {
+  async upsertRejections(
+    value: StudyRecommendationRun,
+    today: string,
+    tx: DbClient,
+  ): Promise<void> {
     for (const rejection of value.rejections) {
       await tx.executeRaw`
         INSERT INTO study_material_verdicts
@@ -267,7 +320,10 @@ export class StudyRepository {
     return control.historyVersion;
   }
 
-  async insertPublication(value: StudyPublication, tx: DbClient): Promise<string> {
+  async insertPublication(
+    value: StudyPublication,
+    tx: DbClient,
+  ): Promise<string> {
     const publicationId = crypto.randomUUID();
     await tx.executeRaw`
       INSERT INTO study_publications (publication_id, report_id, channel, url, external_id, published_at)
@@ -277,7 +333,10 @@ export class StudyRepository {
   }
 
   /** 최신 `limit` 건의 추천 실행을 주제와 자료 제목까지 읽는다. 쿼리는 세 번이고 `limit` 이 100 이하라 크기가 작다. */
-  async listRecommendationRuns(limit: number, client: DbClient): Promise<StudyRecommendationRunView[]> {
+  async listRecommendationRuns(
+    limit: number,
+    client: DbClient,
+  ): Promise<StudyRecommendationRunView[]> {
     const runRows = await client.queryRaw<RawRow[]>`
       SELECT report_id, generated_at
       FROM study_recommendation_runs
@@ -314,7 +373,10 @@ export class StudyRepository {
           .map((publication) => ({
             channel: String(publication.channel),
             url: publication.url === null ? null : String(publication.url),
-            externalId: publication.external_id === null ? null : String(publication.external_id),
+            externalId:
+              publication.external_id === null
+                ? null
+                : String(publication.external_id),
             publishedAt: (date(publication.published_at) as Date).toISOString(),
           })),
         generatedAt: (date(run.generated_at) as Date).toISOString(),
@@ -323,10 +385,21 @@ export class StudyRepository {
           .map((topic) => ({
             topicKey: String(topic.topic_key),
             title: String(topic.title),
-            careerQuestion: topic.career_question === null ? null : String(topic.career_question),
+            careerQuestion:
+              topic.career_question === null
+                ? null
+                : String(topic.career_question),
             items: itemRows
-              .filter((item) => String(item.report_id) === reportId && String(item.topic_key) === String(topic.topic_key))
-              .map((item) => ({ contentKey: String(item.content_key), title: String(item.title), url: String(item.url) })),
+              .filter(
+                (item) =>
+                  String(item.report_id) === reportId &&
+                  String(item.topic_key) === String(topic.topic_key),
+              )
+              .map((item) => ({
+                contentKey: String(item.content_key),
+                title: String(item.title),
+                url: String(item.url),
+              })),
           })),
       };
     });
@@ -348,23 +421,50 @@ export class StudyRepository {
   decodePageCursor(value: string | undefined): PageCursor | undefined {
     if (!value) return undefined;
     try {
-      const parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Partial<PageCursor>;
-      if ((typeof parsed.publishedAt !== "string" && parsed.publishedAt !== null) || typeof parsed.contentKey !== "string" || !parsed.contentKey) {
+      const parsed = JSON.parse(
+        Buffer.from(value, "base64url").toString("utf8"),
+      ) as Partial<PageCursor>;
+      if (
+        (typeof parsed.publishedAt !== "string" &&
+          parsed.publishedAt !== null) ||
+        typeof parsed.contentKey !== "string" ||
+        !parsed.contentKey
+      ) {
         throw new Error("invalid");
       }
-      if (parsed.publishedAt !== null && Number.isNaN(new Date(parsed.publishedAt).getTime())) throw new Error("invalid");
-      return { publishedAt: parsed.publishedAt ?? null, contentKey: parsed.contentKey };
+      if (
+        parsed.publishedAt !== null &&
+        Number.isNaN(new Date(parsed.publishedAt).getTime())
+      )
+        throw new Error("invalid");
+      return {
+        publishedAt: parsed.publishedAt ?? null,
+        contentKey: parsed.contentKey,
+      };
     } catch {
-      throw new ApiError(400, "BAD_REQUEST", "후보 cursor가 올바르지 않습니다.");
+      throw new ApiError(
+        400,
+        "BAD_REQUEST",
+        "후보 cursor가 올바르지 않습니다.",
+      );
     }
   }
 
   encodePageCursor(row: CandidateRow): string {
-    return Buffer.from(JSON.stringify({ publishedAt: row.publishedAt?.toISOString() ?? null, contentKey: row.contentKey }), "utf8").toString("base64url");
+    return Buffer.from(
+      JSON.stringify({
+        publishedAt: row.publishedAt?.toISOString() ?? null,
+        contentKey: row.contentKey,
+      }),
+      "utf8",
+    ).toString("base64url");
   }
 
   async listCandidates(
-    query: StudyCandidatesQuery & { candidateContextVersion: string; today: string },
+    query: StudyCandidatesQuery & {
+      candidateContextVersion: string;
+      today: string;
+    },
     client: DbClient,
   ): Promise<CandidateRow[]> {
     const cursor = this.decodePageCursor(query.cursor);
@@ -395,13 +495,16 @@ export class StudyRepository {
         conditions.push("m.published_at IS NULL AND m.content_key > ?");
         params.push(cursor.contentKey);
       } else {
-        conditions.push("(m.published_at IS NULL OR m.published_at < ? OR (m.published_at = ? AND m.content_key > ?))");
+        conditions.push(
+          "(m.published_at IS NULL OR m.published_at < ? OR (m.published_at = ? AND m.content_key > ?))",
+        );
         const cursorDate = new Date(cursor.publishedAt).toISOString();
         params.push(cursorDate, cursorDate, cursor.contentKey);
       }
     }
     params.push(query.limit + 1);
-    const rows = await client.queryRawUnsafe<RawRow[]>(`
+    const rows = await client.queryRawUnsafe<RawRow[]>(
+      `
       SELECT m.content_key, m.canonical_url, m.url, m.title, m.published, m.published_at, m.excerpt, m.kind,
              ss.source_key, ss.title AS source_name, ss.category
       FROM study_materials m
@@ -416,7 +519,9 @@ export class StudyRepository {
       AND ${conditions.join("\n      AND ")}
       ORDER BY m.published_at IS NULL ASC, m.published_at DESC, m.content_key ASC
       LIMIT ?
-    `, ...params);
+    `,
+      ...params,
+    );
     return rows.map((row) => ({
       contentKey: String(row.content_key),
       canonicalUrl: String(row.canonical_url),

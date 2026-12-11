@@ -1,5 +1,9 @@
 import { expect, test } from "./fixtures.ts";
-import type { Locator, Page, Route } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Locator,
+  Page,
+  Route,
+} from "../../node_modules/@playwright/test/index.js";
 import { messagePages, sliceMessages } from "./message-pages.ts";
 
 /**
@@ -8,7 +12,10 @@ import { messagePages, sliceMessages } from "./message-pages.ts";
  */
 
 const SIZE = 80;
-type Row = Record<string, unknown> & { id: number; replacesMessageId: number | null };
+type Row = Record<string, unknown> & {
+  id: number;
+  replacesMessageId: number | null;
+};
 
 async function createConversation(page: Page): Promise<string> {
   const created = await page.request.post("/api/chat", {
@@ -20,7 +27,9 @@ async function createConversation(page: Page): Promise<string> {
 
 /** 실제 질문과 답 줄을 본떠 `SIZE` 줄의 기록을 만든다. 79번 질문은 2번 답을 집은 답장이다. */
 async function longHistory(page: Page, conversationId: string): Promise<Row[]> {
-  const response = await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`);
+  const response = await page.request.get(
+    `/api/chat/conversations/${conversationId}/messages/page`,
+  );
   expect(response.ok()).toBeTruthy();
   const { messages } = (await response.json()) as { messages: Row[] };
   const user = messages.find((message) => message.role === "USER")!;
@@ -37,19 +46,34 @@ async function longHistory(page: Page, conversationId: string): Promise<Row[]> {
       content: `${id}번째 메시지\n\n긴 대화의 한 줄이에요. 화면을 채우려고 문단을 둘 둬요.`,
       reply:
         id === 79
-          ? { messageId: 2, role: "ASSISTANT", excerpt: "2번째 메시지", available: true, images: [] }
+          ? {
+              messageId: 2,
+              role: "ASSISTANT",
+              excerpt: "2번째 메시지",
+              available: true,
+              images: [],
+            }
           : null,
     };
   });
 }
 
 /** 페이지 조회를 기록에서 잘라 준다. `fail` 이 참을 주면 그 요청을 실패시킨다. 받은 주소를 차례로 남긴다. */
-async function servePages(page: Page, conversationId: string, rows: Row[], fail: (url: URL) => boolean = () => false) {
+async function servePages(
+  page: Page,
+  conversationId: string,
+  rows: Row[],
+  fail: (url: URL) => boolean = () => false,
+) {
   const requests: string[] = [];
   await page.route(messagePages(conversationId), async (route: Route) => {
     const url = new URL(route.request().url());
     requests.push(url.search);
-    if (fail(url)) return route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR", message: "실패" } });
+    if (fail(url))
+      return route.fulfill({
+        status: 500,
+        json: { code: "INTERNAL_ERROR", message: "실패" },
+      });
     return route.fulfill({ json: sliceMessages(rows, url.toString()) });
   });
   return requests;
@@ -62,7 +86,9 @@ function line(page: Page, id: number): Locator {
 async function offsetOf(page: Page, id: number): Promise<number> {
   return line(page, id).evaluate((element) => {
     const scroll = document.querySelector('[data-testid="message-scroll"]')!;
-    return element.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+    return (
+      element.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+    );
   });
 }
 
@@ -73,7 +99,9 @@ async function scrollToTop(page: Page) {
   });
 }
 
-test("긴 대화는 최근 30개로 열고 위로 올리면 앞선 기록이 읽던 자리를 지키며 붙고 처음까지 받으면 멈춘다", async ({ page }) => {
+test("긴 대화는 최근 30개로 열고 위로 올리면 앞선 기록이 읽던 자리를 지키며 붙고 처음까지 받으면 멈춘다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page);
   const rows = await longHistory(page, conversationId);
   const requests = await servePages(page, conversationId, rows);
@@ -98,7 +126,9 @@ test("긴 대화는 최근 30개로 열고 위로 올리면 앞선 기록이 읽
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 });
 
-test("앞선 기록을 붙이면 화면에 보던 메시지가 같은 자리에 남는다", async ({ page }) => {
+test("앞선 기록을 붙이면 화면에 보던 메시지가 같은 자리에 남는다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page);
   const rows = await longHistory(page, conversationId);
   let release: () => void = () => {};
@@ -112,18 +142,27 @@ test("앞선 기록을 붙이면 화면에 보던 메시지가 같은 자리에 
   await expect(line(page, 80)).toBeVisible();
 
   await scrollToTop(page);
-  await expect(page.locator('[data-page-edge="before:51"]')).toContainText("불러오는 중");
+  await expect(page.locator('[data-page-edge="before:51"]')).toContainText(
+    "불러오는 중",
+  );
   const before = await offsetOf(page, 51);
   release();
   await expect(line(page, 50)).toHaveCount(1);
   await expect.poll(() => offsetOf(page, 51)).toBeCloseTo(before, -1);
 });
 
-test("앞선 기록을 받지 못하면 읽던 화면을 두고 다시 시도로 한 번만 붙인다", async ({ page }) => {
+test("앞선 기록을 받지 못하면 읽던 화면을 두고 다시 시도로 한 번만 붙인다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page);
   const rows = await longHistory(page, conversationId);
   let failures = 0;
-  await servePages(page, conversationId, rows, (url) => url.searchParams.has("before") && failures++ === 0);
+  await servePages(
+    page,
+    conversationId,
+    rows,
+    (url) => url.searchParams.has("before") && failures++ === 0,
+  );
   await page.goto(`/chat/${conversationId}`);
   await expect(line(page, 80)).toBeVisible();
 
@@ -138,7 +177,9 @@ test("앞선 기록을 받지 못하면 읽던 화면을 두고 다시 시도로
   await expect(page.getByTestId("page-retry")).toHaveCount(0);
 });
 
-test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 열고 사이 구간을 양쪽에서 채우면 구간이 사라진다", async ({ page }) => {
+test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 열고 사이 구간을 양쪽에서 채우면 구간이 사라진다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page);
   const rows = await longHistory(page, conversationId);
   const requests = await servePages(page, conversationId, rows);
@@ -153,13 +194,18 @@ test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 
 
   await page.getByTestId("page-gap").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("page-gap")).toHaveCount(0);
-  for (let id = 1; id <= SIZE; id += 1) await expect(line(page, id)).toHaveCount(1);
+  for (let id = 1; id <= SIZE; id += 1)
+    await expect(line(page, id)).toHaveCount(1);
 });
 
-test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 읽던 알림 줄이 제자리에 있고 새 메시지 단추가 켜지지 않는다", async ({ page }) => {
+test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 읽던 알림 줄이 제자리에 있고 새 메시지 단추가 켜지지 않는다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page);
   const rows = (await longHistory(page, conversationId)).map((row) =>
-    row.id > 40 ? { ...row, role: "SYSTEM", content: `${row.id}번째 알림`, reply: null } : row,
+    row.id > 40
+      ? { ...row, role: "SYSTEM", content: `${row.id}번째 알림`, reply: null }
+      : row,
   );
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -174,7 +220,9 @@ test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여
   await expect(line(page, 80)).toContainText("80번째 알림");
 
   await scrollToTop(page);
-  await expect(page.locator('[data-page-edge="before:51"]')).toContainText("불러오는 중");
+  await expect(page.locator('[data-page-edge="before:51"]')).toContainText(
+    "불러오는 중",
+  );
   const before = await offsetOf(page, 51);
   release();
   await expect(line(page, 50)).toContainText("50번째 알림");
@@ -184,12 +232,18 @@ test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 });
 
-test("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 읽어 둔 기록이 남고 겹치지 않는다", async ({ page }) => {
+test("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 읽어 둔 기록이 남고 겹치지 않는다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page);
   const rows = await longHistory(page, conversationId);
   let sent = false;
   page.on("request", (request) => {
-    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/chat/stream") sent = true;
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/chat/stream"
+    )
+      sent = true;
   });
   const question = { ...rows[78], id: 81, reply: null, content: "새 질문" };
   const answer = { ...rows[79], id: 82, content: "끝부분을 다시 읽은 답" };
@@ -208,20 +262,32 @@ test("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 �
   await expect(line(page, 82)).toContainText("끝부분을 다시 읽은 답");
   await expect(line(page, 50)).toHaveCount(1);
   await expect(line(page, 81)).toHaveCount(1);
-  const ids = await page.locator("[data-message-id]").evaluateAll((elements) =>
-    elements.map((element) => element.getAttribute("data-message-id")),
-  );
+  const ids = await page
+    .locator("[data-message-id]")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-message-id")),
+    );
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test("위로 한 화면 넘게 올려 읽으면 새 메시지가 없어도 최근 대화로 단추가 보이고 누르면 맨 아래로 간다", async ({ page }) => {
+test("위로 한 화면 넘게 올려 읽으면 새 메시지가 없어도 최근 대화로 단추가 보이고 누르면 맨 아래로 간다", async ({
+  page,
+}) => {
   const conversationId = await createConversation(page);
-  await servePages(page, conversationId, await longHistory(page, conversationId));
+  await servePages(
+    page,
+    conversationId,
+    await longHistory(page, conversationId),
+  );
   await page.goto(`/chat/${conversationId}`);
   await expect(line(page, 80)).toBeVisible();
   const scroll = page.getByTestId("message-scroll");
   const latest = page.getByRole("button", { name: "최근 대화로" });
-  const gap = () => scroll.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
+  const gap = () =>
+    scroll.evaluate(
+      (element) =>
+        element.scrollHeight - element.scrollTop - element.clientHeight,
+    );
   const scrollBy = (delta: number) =>
     scroll.evaluate((element, by) => {
       element.scrollTop += by;

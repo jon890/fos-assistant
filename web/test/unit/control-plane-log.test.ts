@@ -12,10 +12,9 @@ import {
 
 /** undici 의 fetch 가 연결을 거절당했을 때 던지는 모양이다. 메시지에 주소가 들어간다. */
 function refused(): TypeError {
-  const cause = Object.assign(
-    new Error("connect ECONNREFUSED 10.0.0.1:1234"),
-    { code: "ECONNREFUSED" },
-  );
+  const cause = Object.assign(new Error("connect ECONNREFUSED 10.0.0.1:1234"), {
+    code: "ECONNREFUSED",
+  });
   return new TypeError("fetch failed", { cause });
 }
 
@@ -210,7 +209,11 @@ test("응답이 오지 않으면 시간 한도가 끊고 TimeoutError 로 남긴
       fetchControlPlane(
         "http://control-plane/api/v1/memories",
         {},
-        { path: "/api/v1/memories", timeout: { mode, ms: 20 }, fetchImpl: hanging },
+        {
+          path: "/api/v1/memories",
+          timeout: { mode, ms: 20 },
+          fetchImpl: hanging,
+        },
       ),
       { name: "TimeoutError" },
     );
@@ -264,9 +267,10 @@ test("응답 머리만 재는 한도는 응답이 온 뒤 본문을 끊지 않�
 test("계약에 맞지 않는 줄을 버리면 버린 수를 남기고, 모두 맞으면 남기지 않는다", (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const read = (row: unknown) => (typeof row === "number" ? row : null);
-  assert.deepEqual(keepValidRows([1, "x", 2, null], read, "/api/v1/things/9"), [
-    1, 2,
-  ]);
+  assert.deepEqual(
+    keepValidRows([1, "x", 2, null], read, "/api/v1/things/9"),
+    [1, 2],
+  );
   assert.deepEqual(keepValidRows([1], read, "/api/v1/things"), [1]);
   assert.deepEqual(
     warn.mock.calls.map((call) => call.arguments[0]),

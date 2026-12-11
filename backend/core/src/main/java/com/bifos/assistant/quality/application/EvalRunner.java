@@ -2,11 +2,11 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
+import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -37,8 +37,6 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.io.IOException;
-import java.io.InputStream;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -53,8 +51,6 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
@@ -92,7 +88,6 @@ class EvalRunner {
     private final EvaluationUserService evaluationUsers;
     private final AppUserRepository users;
     private final ChatService chat;
-    private final AttachmentService attachments;
     private final ConnectorActionRepository connectorActions;
     private final EvalCards cards;
     private final EvalObservations observations;
@@ -274,7 +269,7 @@ class EvalRunner {
                 answerScore = null;
             }
             cleaned = true;
-            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.answersPerson());
+            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
                 boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, stopWork);
@@ -365,18 +360,32 @@ class EvalRunner {
             if (!act(evaluation, opened, turn, ActionTiming.BEFORE, index, deadline, attempt, allowQuestion, allowApproval)) {
                 return attempt;
             }
-            attempt.lastTurnFrom = observer.roots(conversationId).size();
-            List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
-            Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
-            if (turn.replyTo() != null && replyTo == null) {
-                attempt.outcome = TurnOutcome.REJECTED;
-                return attempt;
-            }
             List<EvalAction> during = turn.actions(ActionTiming.DURING);
-            attempt.during = during.isEmpty() ? null : actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail);
-            attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
-                : attempt.during == null ? driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline)
-                    : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, attempt.during);
+            if (turn.whileRunning()) {
+                // 앞 차례를 보내며 이미 넣었다. 판단을 타지 않았으면 문항의 뜻이 사라져 건너뛴다. 판단과 반영, 기록이 끝나기를 기다린다
+                attempt.skipped = attempt.midTurn == null || !attempt.midTurn.judged();
+                attempt.during = null;
+                if (attempt.skipped || !driver.waitUntil(deadline, () -> driver.midTurnSettled(evaluation, conversationId))) {
+                    attempt.outcome = attempt.skipped ? attempt.outcome : TurnOutcome.TIMED_OUT;
+                    return attempt;
+                }
+            } else {
+                attempt.lastTurnFrom = observer.roots(conversationId).size();
+                List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(driver.upload(evaluation, conversationId, turn.attachment()));
+                Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
+                if (turn.replyTo() != null && replyTo == null) {
+                    attempt.outcome = TurnOutcome.REJECTED;
+                    return attempt;
+                }
+                // 다음 차례를 이 답이 도는 중에 보내면 도중 동작 자리에서 그 글을 넣는다. 묶음 검사가 도중 동작과 함께 쓰지 못하게 막는다
+                boolean nextWhileRunning = index + 1 < question.turns().size() && question.turns().get(index + 1).whileRunning();
+                attempt.midTurn = nextWhileRunning ? new MidTurnSend(question.turns().get(index + 1).text()) : null;
+                attempt.during = attempt.midTurn != null ? driver.whileRunning(evaluation, conversationId, attempt.midTurn)
+                    : during.isEmpty() ? null : actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail);
+                attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
+                    : attempt.during == null ? driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline)
+                        : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, attempt.during);
+            }
             EvalAsk questionAction = turn.delegatedAsk();
             if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), allowApproval)) {
                 return attempt;
@@ -469,19 +478,6 @@ class EvalRunner {
     }
 
 
-    private Long upload(CurrentUser evaluation, Long conversationId, String name) {
-        byte[] bytes;
-        try (InputStream in = new ClassPathResource("quality/" + name).getInputStream()) {
-            bytes = in.readAllBytes();
-        } catch (IOException ex) {
-            throw new IllegalStateException("cannot read the eval attachment " + name, ex);
-        }
-        // 문서(xlsx, pptx, csv 등)는 서버가 올린 이름의 확장자로 형식을 정하므로 이 형식은 사진에만 쓰인다
-        String type = name.endsWith(".png") ? "image/png" : "image/jpeg";
-        return attachments.upload(evaluation, conversationId, name, type, bytes.length, new ByteArrayResource(bytes)).id();
-    }
-
-
     /** 문항 하나가 도는 동안 모으는 값이다. */
     private static final class Attempt {
         private TurnOutcome outcome = TurnOutcome.DONE;
@@ -496,5 +492,7 @@ class EvalRunner {
         private int lastTurnFrom;
         /** 이 차례의 도중 동작이다. 브라우저 일을 하위 작업에 맡기거나 계획 카드로 시작하면 루트 답이 먼저 끝나므로, 맡긴 일과 계획을 기다리는 동안에도 되풀이해 부른다. 끝난 뒤 부르면 아무것도 하지 않는다. */
         private BooleanSupplier during;
+        /** 다음 차례를 앞 답이 도는 중에 보낼 때 그 글과 결과다. */
+        private MidTurnSend midTurn;
     }
 }

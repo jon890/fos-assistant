@@ -6,7 +6,9 @@ import type { Page } from "../../node_modules/@playwright/test/index.js";
 // 설정 「계정」 묶음의 로그아웃을 본다(docs/features/chat/app-shell/spec.md 의 REQ6, docs/features/chat/single-chat-ui/spec.md 의 REQ4). 세션은 테스트마다 자기 context 에만 있다.
 
 async function createConversation(page: Page, title: string): Promise<string> {
-  const response = await page.request.post("/api/chat", { data: { text: title, agentCode: "browser" } });
+  const response = await page.request.post("/api/chat", {
+    data: { text: title, agentCode: "browser" },
+  });
   expect(response.ok()).toBeTruthy();
   return ((await response.json()) as { conversationId: string }).conversationId;
 }
@@ -14,7 +16,10 @@ async function createConversation(page: Page, title: string): Promise<string> {
 /** 기본 검사 사용자로 이 context 에 세션을 다시 넣는다. 세션 쿠키는 테스트마다 자기 context 에만 있다. */
 const TEST_USER = { email: TEST_EMAIL, name: "브라우저 테스트" };
 
-test("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장한 주소로는 화면이 열리지 않는다", async ({ context, page }, testInfo) => {
+test("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장한 주소로는 화면이 열리지 않는다", async ({
+  context,
+  page,
+}, testInfo) => {
   const title = `로그아웃 전 대화 ${Date.now()}`;
   const id = await createConversation(page, title);
   await page.goto("/new");
@@ -36,7 +41,10 @@ test("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장�
   await expect(page.getByTestId("user-message").first()).toContainText(title);
 });
 
-test("로그아웃은 다른 브라우저의 로그인을 풀지 않는다", async ({ browser, page }, testInfo) => {
+test("로그아웃은 다른 브라우저의 로그인을 풀지 않는다", async ({
+  browser,
+  page,
+}, testInfo) => {
   const other = await browser.newContext();
   try {
     await setSession(other, TEST_USER);
@@ -54,27 +62,43 @@ test("로그아웃은 다른 브라우저의 로그인을 풀지 않는다", asy
 });
 
 for (const failure of ["500", "끊김"] as const) {
-  test(`로그아웃 요청이 ${failure} 이면 안내가 보이고 화면은 그대로다`, async ({ page }, testInfo) => {
+  test(`로그아웃 요청이 ${failure} 이면 안내가 보이고 화면은 그대로다`, async ({
+    page,
+  }, testInfo) => {
     await page.route("**/signout", (route) =>
-      failure === "500" ? route.fulfill({ status: 500 }) : route.abort("internetdisconnected"),
+      failure === "500"
+        ? route.fulfill({ status: 500 })
+        : route.abort("internetdisconnected"),
     );
     await page.goto("/new");
     await openAccountMenu(page, testInfo);
     await page.getByRole("button", { name: "로그아웃" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "로그아웃하지 못했어요" })).toBeVisible();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "로그아웃하지 못했어요" }),
+    ).toBeVisible();
     await expect(page).toHaveURL(/\/settings$/);
   });
 }
 
-test("bfcache 에서 돌아온 문서는 세션이 있으면 그대로 두고 없으면 다시 읽는다", async ({ context, page }) => {
+test("bfcache 에서 돌아온 문서는 세션이 있으면 그대로 두고 없으면 다시 읽는다", async ({
+  context,
+  page,
+}) => {
   type Marked = Window & { beforeReload?: boolean };
-  const restore = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  const restore = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      ),
+    );
   await page.goto("/new");
   await page.evaluate(() => {
     (window as Marked).beforeReload = true;
   });
   // 세션이 있으면 다시 읽지 않아 쓰던 글과 스크롤이 남는다.
-  const sessionRead = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/session");
+  const sessionRead = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/auth/session",
+  );
   await restore();
   await sessionRead;
   expect(await page.evaluate(() => (window as Marked).beforeReload)).toBe(true);
@@ -87,10 +111,14 @@ test("bfcache 에서 돌아온 문서는 세션이 있으면 그대로 두고 �
   await expect(page).toHaveURL(/\/signin$/);
 });
 
-test("다른 출처에서 보낸 로그아웃 요청은 거절하고 로그인은 그대로다", async ({ page }) => {
+test("다른 출처에서 보낸 로그아웃 요청은 거절하고 로그인은 그대로다", async ({
+  page,
+}) => {
   await page.goto("/new");
   for (const origin of ["https://other.example", "null"]) {
-    const response = await page.request.post("/signout", { headers: { origin } });
+    const response = await page.request.post("/signout", {
+      headers: { origin },
+    });
     expect(response.status(), origin).toBe(403);
   }
   await page.goto("/");

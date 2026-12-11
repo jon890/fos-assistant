@@ -1,8 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
 
 /**
@@ -156,7 +153,10 @@ test("답 아래 맡긴 줄이 진행 중으로 보이고 자식이 끝나면 �
   await expect(line).toHaveText(/^🛍️쇼핑 담당에게 맡김/);
   await expect(line.getByTestId("delegation-status")).toHaveText("진행 중");
   // 이름표는 원 배지가 아니라 움직이지 않는 젤리이고 고른 이모지 배지를 단다(assistant-presence spec REQ6).
-  await expect(line.locator(".agent-avatar svg")).toHaveAttribute("data-motion", "still");
+  await expect(line.locator(".agent-avatar svg")).toHaveAttribute(
+    "data-motion",
+    "still",
+  );
   await expect(line.getByTestId("agent-avatar-badge")).toHaveText("🛍️");
 
   release();

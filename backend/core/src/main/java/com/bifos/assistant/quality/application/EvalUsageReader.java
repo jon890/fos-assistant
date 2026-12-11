@@ -64,7 +64,8 @@ class EvalUsageReader {
                 cost = (cost == null ? 0 : cost) + micros;
                 currency = currency == null ? execution.costCurrency() : currency;
             }
-            if (execution.provider() != null || execution.model() != null) {
+            // 에이전트 없는 실행(답 중 글 판단처럼 대화 없이 정한 단계로 도는 판정)은 고정 모델과 상관없이 돌아 실제로 돈 모델에 넣지 않는다
+            if (execution.agentId() != null && (execution.provider() != null || execution.model() != null)) {
                 served.add(new ServedModel(execution.provider(), execution.model(), execution.reasoningEffort()));
             }
             if (execution.status() == ExecutionStatus.FAILED && execution.errorCode() != null) {

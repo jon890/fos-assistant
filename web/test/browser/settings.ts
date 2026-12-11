@@ -1,7 +1,10 @@
 import { pickPort } from "../../../test/support/pick-port.ts";
 
 export const WEB_PORT = pickPort("BROWSER_WEB_PORT", 13_000);
-export const CONTROL_PLANE_PORT = pickPort("BROWSER_CONTROL_PLANE_PORT", 18_081);
+export const CONTROL_PLANE_PORT = pickPort(
+  "BROWSER_CONTROL_PLANE_PORT",
+  18_081,
+);
 
 /**
  * 이 실행을 가리키는 번호다. 실행마다 나뉘어야 하는 임시 파일 이름에 쓴다.

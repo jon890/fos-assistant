@@ -6,13 +6,7 @@
  * Control Plane 의 `WorkspaceController` 와 `SandboxedContentPolicy` 가 갖는다.
  */
 import { request as httpRequest } from "node:http";
-import {
-  link,
-  mkdir,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { link, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { BrowserContext } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
@@ -44,7 +38,10 @@ async function prepareReport(ownerDir: string) {
   const directory = join(ownerDir, "report");
   await mkdir(directory);
   await writeFile(join(directory, "page.html"), REPORT_HTML);
-  await writeFile(join(directory, "style.css"), "#marker { color: rgb(1, 2, 3); }");
+  await writeFile(
+    join(directory, "style.css"),
+    "#marker { color: rgb(1, 2, 3); }",
+  );
   await writeFile(join(directory, "pixel.png"), PIXEL_PNG);
   await writeFile(join(ownerDir, "note.txt"), "합성 메모 글");
 }
@@ -238,7 +235,9 @@ test("로그인하지 않은 요청과 경로 우회 요청은 작업 폴더 밖
           String(answer.headers.location ?? ""),
           WEB_BASE_URL,
         );
-        expect.soft(location.origin, attempt).toBe(new URL(WEB_BASE_URL).origin);
+        expect
+          .soft(location.origin, attempt)
+          .toBe(new URL(WEB_BASE_URL).origin);
         expect
           .soft(location.pathname, attempt)
           .toMatch(/^\/api\/workspace\/files(\/|$)/);
@@ -276,11 +275,13 @@ test("작업 폴더 밖을 가리키는 파일 링크, 디렉터리 링크, 하�
         const response = await page.request.get(
           `/api/workspace/files/${path}${query}`,
         );
-        expect.soft(response.status(), path + query).toBeGreaterThanOrEqual(400);
+        expect
+          .soft(response.status(), path + query)
+          .toBeGreaterThanOrEqual(400);
         expect.soft(response.status(), path + query).toBeLessThan(500);
-        expect.soft(await response.text(), path + query).not.toContain(
-          OUTSIDE_SECRET,
-        );
+        expect
+          .soft(await response.text(), path + query)
+          .not.toContain(OUTSIDE_SECRET);
       }
     }
   } finally {

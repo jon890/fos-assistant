@@ -54,13 +54,19 @@ export interface PrepareStudyLibraryCandidatesResult {
 
 function normalizedLimit(limit?: number): number {
   if (limit === undefined) return STUDY_LIBRARY_CANDIDATE_LIMIT;
-  if (!Number.isInteger(limit) || limit < 1 || limit > STUDY_LIBRARY_CANDIDATE_LIMIT) {
+  if (
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > STUDY_LIBRARY_CANDIDATE_LIMIT
+  ) {
     throw new Error("--limit은 1 이상 100 이하의 정수여야 한다.");
   }
   return limit;
 }
 
-function searchParams(filters: StudyLibraryCandidateFilters): Record<string, string | number | undefined> {
+function searchParams(
+  filters: StudyLibraryCandidateFilters,
+): Record<string, string | number | undefined> {
   return {
     sourceKey: filters.sourceKey,
     category: filters.category,
@@ -71,7 +77,9 @@ function searchParams(filters: StudyLibraryCandidateFilters): Record<string, str
   };
 }
 
-function enabledSourceSummary(sources: StudyLibrarySource[]): StudyLibraryCandidateMeta["enabledSources"] {
+function enabledSourceSummary(
+  sources: StudyLibrarySource[],
+): StudyLibraryCandidateMeta["enabledSources"] {
   return sources
     .filter((source) => source.enabled)
     .map((source) => ({
@@ -120,7 +128,9 @@ export function buildReportCountsFromLibrary(input: {
   }
   return {
     activeSources: input.meta.enabledSources.length,
-    sourcesWithCandidates: new Set(input.candidatePool.candidates.map((candidate) => candidate.sourceKey)).size,
+    sourcesWithCandidates: new Set(
+      input.candidatePool.candidates.map((candidate) => candidate.sourceKey),
+    ).size,
     collectedArticles: input.candidatePool.candidates.length,
     techBlogSources: categoryCounts.techBlog,
     geekSources: categoryCounts.geek,
@@ -142,19 +152,31 @@ export async function fetchStudyLibraryCandidatePool(input: {
   let cursor = filters.cursor;
   let historyVersion: number | undefined;
   let candidateContextVersion: string | undefined;
-  let learningInterests: StudyLibraryCandidateMeta["learningInterests"] | undefined;
+  let learningInterests:
+    | StudyLibraryCandidateMeta["learningInterests"]
+    | undefined;
   let recentStudyTopicKeys: string[] = [];
   let nextCursor: string | null = null;
 
   while (true) {
-    const page = await input.client.getCandidates(searchParams({ ...filters, limit, cursor }));
+    const page = await input.client.getCandidates(
+      searchParams({ ...filters, limit, cursor }),
+    );
     if (historyVersion === undefined) {
       historyVersion = page.historyVersion;
       candidateContextVersion = page.candidateContextVersion;
       learningInterests = page.learningInterests;
       recentStudyTopicKeys = page.recentStudyTopicKeys;
-    } else if (page.historyVersion !== historyVersion || page.candidateContextVersion !== candidateContextVersion || page.learningInterests.version !== learningInterests?.version) {
-      throw new CareerStoreError(409, "VERSION_CONFLICT", "후보를 읽는 사이에 추천 이력이나 기준이 바뀌었습니다.");
+    } else if (
+      page.historyVersion !== historyVersion ||
+      page.candidateContextVersion !== candidateContextVersion ||
+      page.learningInterests.version !== learningInterests?.version
+    ) {
+      throw new CareerStoreError(
+        409,
+        "VERSION_CONFLICT",
+        "후보를 읽는 사이에 추천 이력이나 기준이 바뀌었습니다.",
+      );
     }
     candidates.push(...page.candidates.map(toReadingCandidate));
     nextCursor = page.nextCursor;
@@ -166,7 +188,11 @@ export async function fetchStudyLibraryCandidatePool(input: {
     cursor = nextCursor;
   }
 
-  if (historyVersion === undefined || candidateContextVersion === undefined || learningInterests === undefined) {
+  if (
+    historyVersion === undefined ||
+    candidateContextVersion === undefined ||
+    learningInterests === undefined
+  ) {
     throw new Error("후보 조회 결과에 기준 버전이 없다.");
   }
 

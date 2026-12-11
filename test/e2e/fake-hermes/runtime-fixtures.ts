@@ -1,10 +1,11 @@
-
-
 /**
  * profile 의 기본 provider 와 모델이다. 모델 선택지 응답과, provider 와 모델을 빼고 온 실행의 세션 조회가
  * 함께 쓴다.
  */
-export const DEFAULT_RUNTIME = { provider: "openai-codex", model: "example-model" };
+export const DEFAULT_RUNTIME = {
+  provider: "openai-codex",
+  model: "example-model",
+};
 
 /**
  * 대시보드가 기계에게 여는 토큰이다.
@@ -27,23 +28,59 @@ export const TOOLSET_CATALOG = [
   { name: "vision", label: "Vision", description: "이미지를 읽는다" },
   { name: "todo", label: "Todo", description: "할 일을 관리한다" },
   { name: "clarify", label: "Clarify", description: "질문을 명확하게 한다" },
-  { name: "session_search", label: "Session search", description: "대화를 검색한다" },
+  {
+    name: "session_search",
+    label: "Session search",
+    description: "대화를 검색한다",
+  },
   { name: "skills", label: "Skills", description: "스킬을 쓴다" },
   { name: "tts", label: "Text to speech", description: "글을 읽는다" },
-  { name: "delegation", label: "Delegation", description: "하위 작업을 맡긴다" },
+  {
+    name: "delegation",
+    label: "Delegation",
+    description: "하위 작업을 맡긴다",
+  },
   { name: "terminal", label: "Terminal", description: "명령을 실행한다" },
   { name: "file", label: "File", description: "파일을 읽고 쓴다" },
-  { name: "code_execution", label: "Code execution", description: "코드를 실행한다" },
+  {
+    name: "code_execution",
+    label: "Code execution",
+    description: "코드를 실행한다",
+  },
   { name: "browser", label: "Browser", description: "브라우저를 조작한다" },
-  { name: "computer_use", label: "Computer use", description: "컴퓨터를 조작한다" },
+  {
+    name: "computer_use",
+    label: "Computer use",
+    description: "컴퓨터를 조작한다",
+  },
   { name: "cronjob", label: "Cronjob", description: "일정을 실행한다" },
-  { name: "image_gen", label: "Image generation", description: "이미지를 만든다" },
-  { name: "video_gen", label: "Video generation", description: "동영상을 만든다" },
-  { name: "homeassistant", label: "Home Assistant", description: "집 기기를 제어한다" },
+  {
+    name: "image_gen",
+    label: "Image generation",
+    description: "이미지를 만든다",
+  },
+  {
+    name: "video_gen",
+    label: "Video generation",
+    description: "동영상을 만든다",
+  },
+  {
+    name: "homeassistant",
+    label: "Home Assistant",
+    description: "집 기기를 제어한다",
+  },
   { name: "spotify", label: "Spotify", description: "음악을 제어한다" },
   { name: "discord", label: "Discord", description: "Discord를 제어한다" },
-  { name: "fos-attachments", label: "Attachment inspection", description: "원본 사진을 다시 읽는다" },
-  { name: "fos-product-page", label: "Product page", description: "상품 페이지를 읽는다" },
+  {
+    name: "fos-attachments",
+    label: "Attachment inspection",
+    description: "원본 사진을 다시 읽는다",
+  },
+  {
+    name: "fos-product-page",
+    label: "Product page",
+    description: "상품 페이지를 읽는다",
+  },
 ] as const;
 
 export const CONTROL_PLANE_MCP = "fos-assistant";
@@ -57,8 +94,20 @@ export const PRODUCT_PAGE_TOOLSET = "fos-product-page";
 
 /** 허용 목록이 없는 API server의 v0.21.3 기본 toolset이다. */
 export const DEFAULT_API_SERVER_TOOLSETS = [
-  "browser", "code_execution", "cronjob", "delegation", "file", "image_gen", "memory",
-  "session_search", "skills", "terminal", "todo", "vision", "web", CONTROL_PLANE_MCP,
+  "browser",
+  "code_execution",
+  "cronjob",
+  "delegation",
+  "file",
+  "image_gen",
+  "memory",
+  "session_search",
+  "skills",
+  "terminal",
+  "todo",
+  "vision",
+  "web",
+  CONTROL_PLANE_MCP,
 ];
 
 /**
@@ -66,7 +115,13 @@ export const DEFAULT_API_SERVER_TOOLSETS = [
  *
  * <p>셸과 파일 등급이 없다. 미리 심어 둔 profile 은 이 경로를 거치지 않으므로 그대로 기본 목록으로 답한다.
  */
-export const PLUGIN_TEMPLATE_TOOLSETS = ["web", "skills", "todo", CONTROL_PLANE_MCP, "fos-attachments"];
+export const PLUGIN_TEMPLATE_TOOLSETS = [
+  "web",
+  "skills",
+  "todo",
+  CONTROL_PLANE_MCP,
+  "fos-attachments",
+];
 
 /**
  * 동시 실행 한도를 넘겼을 때 실제 Hermes 가 내는 본문이다.
@@ -101,21 +156,27 @@ export const PROVIDER_AUTH_FAILED =
 
 export const RUN_PATH = /^\/p\/([a-z0-9-]+)\/v1\/runs$/;
 
-export const RUN_STATUS_PATH = /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)$/;
+export const RUN_STATUS_PATH =
+  /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)$/;
 
-export const RUN_EVENTS_PATH = /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)\/events$/;
+export const RUN_EVENTS_PATH =
+  /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)\/events$/;
 
-export const RUN_STOP_PATH = /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)\/stop$/;
+export const RUN_STOP_PATH =
+  /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)\/stop$/;
 
 /** 도는 실행에 지시를 더하는 경로다. v2026.9.24 `gateway/platforms/api_server_runs.py` 의 `_handle_steer_run` 이다. */
-export const RUN_STEER_PATH = /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)\/steer$/;
+export const RUN_STEER_PATH =
+  /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)\/steer$/;
 
 /** Hermes v0.22 부터 재기동으로 잃은 실행을 해제하는 경로다. v0.23.2 `gateway/platforms/api_server_runs.py` 의 `_handle_resolve_unknown_run` 이다. */
-export const RUN_RESOLVE_UNKNOWN_PATH = /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)\/resolve-unknown$/;
+export const RUN_RESOLVE_UNKNOWN_PATH =
+  /^\/p\/([a-z0-9-]+)\/v1\/runs\/([A-Za-z0-9_-]+)\/resolve-unknown$/;
 
 export const MODEL_OPTIONS_PATH = /^\/p\/([a-z0-9-]+)\/api\/model\/options$/;
 
-export const SESSION_PATH = /^\/p\/([a-z0-9-]+)\/api\/sessions\/([A-Za-z0-9_-]+)$/;
+export const SESSION_PATH =
+  /^\/p\/([a-z0-9-]+)\/api\/sessions\/([A-Za-z0-9_-]+)$/;
 
 /** Control Plane 이 주소를 저장하기 전에 닿는지 확인할 때 부른다. */
 export const CAPABILITIES_PATH = /^\/p\/([a-z0-9-]+)\/v1\/capabilities$/;
@@ -123,7 +184,8 @@ export const CAPABILITIES_PATH = /^\/p\/([a-z0-9-]+)\/v1\/capabilities$/;
 /** 대시보드의 profile 관리 경로다. 실행 경로와 달리 profile 접두가 붙지 않는다. */
 export const PROFILES_PATH = "/api/profiles";
 /** 대시보드 plugin 의 판정 profile 준비 확인이다(답 중 글 판단 설계 「판정 profile」). */
-export const JUDGE_READINESS_PATH = /^\/api\/profiles\/([a-z0-9-]+)\/judge-readiness$/;
+export const JUDGE_READINESS_PATH =
+  /^\/api\/profiles\/([a-z0-9-]+)\/judge-readiness$/;
 
 export const PROFILE_PATH = /^\/api\/profiles\/(.+)$/;
 
@@ -135,7 +197,8 @@ export const SOUL_PATH = /^\/api\/profiles\/([^/]+)\/soul$/;
 
 export const MODEL_DEFAULTS_PATH = /^\/api\/profiles\/([^/]+)\/model-defaults$/;
 
-export const SESSION_PROVIDER_PATH = /^\/api\/profiles\/([^/]+)\/sessions\/([^/]+)\/provider$/;
+export const SESSION_PROVIDER_PATH =
+  /^\/api\/profiles\/([^/]+)\/sessions\/([^/]+)\/provider$/;
 
 export const ENV_PATH = "/api/env";
 
@@ -148,7 +211,8 @@ export const CONNECTOR_CATALOG_PATH = "/api/connectors/catalog";
 
 export const CONNECTOR_CALL_PATH = /^\/api\/connectors\/([a-z0-9-]+)\/call$/;
 
-export const CONNECTOR_EXECUTE_PATH = /^\/api\/connectors\/([a-z0-9-]+)\/execute$/;
+export const CONNECTOR_EXECUTE_PATH =
+  /^\/api\/connectors\/([a-z0-9-]+)\/execute$/;
 
 export const CONNECTORS_PATH = "/api/connectors";
 
@@ -163,11 +227,13 @@ export const SKILL_TOGGLE_PATH = "/api/skills/toggle";
  * `skills.external_dirs` 에 올 수 있는 경로의 꼬리다. `<스킬 루트>/<profile>/<버전>` 이고 버전은 plugin 이
  * 받는 형식이다. 둘째 묶음의 profile 이 본문의 profile 과 같아야 한다.
  */
-export const SKILL_VERSION_DIR = /\/([a-z0-9][a-z0-9-]{0,63})\/(v[0-9]{13}-[a-z0-9]{4})$/;
+export const SKILL_VERSION_DIR =
+  /\/([a-z0-9][a-z0-9-]{0,63})\/(v[0-9]{13}-[a-z0-9]{4})$/;
 
 export const ENABLED_TOOLSETS_PATH = /^\/p\/([a-z0-9-]+)\/v1\/toolsets$/;
 
-export const TEST_BLOCK_PROVIDER_PATH = /^\/__test\/block-provider\/([a-z0-9-]+)$/;
+export const TEST_BLOCK_PROVIDER_PATH =
+  /^\/__test\/block-provider\/([a-z0-9-]+)$/;
 
 export const TEST_CLEAR_BLOCKED_PATH = "/__test/clear-blocked-providers";
 
@@ -216,4 +282,5 @@ export const TEST_SCRIPT_PATH = "/__test/script";
 /** 다음 살펴보기 실행의 마지막 답 글을 정한다. 본문은 `{ output }` 이다. 다른 프로세스에서 도는 브라우저 검사가 쓴다. */
 export const TEST_PROACTIVE_OUTPUT_PATH = "/__test/proactive-output";
 
-export const TEST_LAST_SUBMITTED_RUNTIME_PATH = "/__test/last-submitted-runtime";
+export const TEST_LAST_SUBMITTED_RUNTIME_PATH =
+  "/__test/last-submitted-runtime";

@@ -26,8 +26,16 @@ test("필터 주소는 전체면 검색어가 없고 나머지는 filter 값을 
 });
 
 test("연결함은 확인 대기와 다시 연결 필요까지 연결이 있는 플러그인을 모두 보인다", () => {
-  for (const myStatus of ["READY", "PENDING_VERIFICATION", "NEEDS_RECONNECT"] as const)
-    assert.equal(pluginShown("connected", { myStatus, available: true }), true, myStatus);
+  for (const myStatus of [
+    "READY",
+    "PENDING_VERIFICATION",
+    "NEEDS_RECONNECT",
+  ] as const)
+    assert.equal(
+      pluginShown("connected", { myStatus, available: true }),
+      true,
+      myStatus,
+    );
   assert.equal(
     pluginShown("connected", { myStatus: "DISCONNECTED", available: true }),
     false,
@@ -40,7 +48,10 @@ test("연결 안 함은 연결할 수 있는데 아직 연결하지 않은 플�
     true,
   );
   assert.equal(
-    pluginShown("not_connected", { myStatus: "DISCONNECTED", available: false }),
+    pluginShown("not_connected", {
+      myStatus: "DISCONNECTED",
+      available: false,
+    }),
     false,
   );
   assert.equal(

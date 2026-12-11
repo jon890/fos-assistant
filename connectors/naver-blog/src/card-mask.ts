@@ -5,7 +5,8 @@
  */
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-const PREFIXED_SECRET = "(?:sk-|gh[pousr]_|github_pat_|xox[a-z]*-|AIza)[A-Za-z0-9_-]+";
+const PREFIXED_SECRET =
+  "(?:sk-|gh[pousr]_|github_pat_|xox[a-z]*-|AIza)[A-Za-z0-9_-]+";
 const TOKEN = new RegExp(
   "Bearer\\s+[^\\s\"'`,;<>}\\]]+" +
     `|${PREFIXED_SECRET}` +
@@ -14,7 +15,8 @@ const TOKEN = new RegExp(
     "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_-]{32,}={0,2}(?![A-Za-z0-9_+/=-])",
   "i",
 );
-const JWT = /(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])/g;
+const JWT =
+  /(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])/g;
 const AUTH_HEADER = /\b(?:authorization|cookie)\s*[:=]\s*[^\r\n]+/im;
 const ASSIGNMENT =
   /["']?([A-Za-z][A-Za-z0-9_-]*)["']?\s*[:=]\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}&]+)/gi;
@@ -37,7 +39,9 @@ function secretKey(key: string) {
   const normalized = key.replace(/[_-]/g, "").toLowerCase();
   return (
     SECRET_KEYS.has(normalized) ||
-    ["token", "secret", "password", "privatekey"].some((end) => normalized.endsWith(end))
+    ["token", "secret", "password", "privatekey"].some((end) =>
+      normalized.endsWith(end),
+    )
   );
 }
 
@@ -45,7 +49,12 @@ function secretKey(key: string) {
 function jwtHeader(part: string) {
   try {
     const header = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
-    return header !== null && typeof header === "object" && !Array.isArray(header) && "alg" in header;
+    return (
+      header !== null &&
+      typeof header === "object" &&
+      !Array.isArray(header) &&
+      "alg" in header
+    );
   } catch {
     return false;
   }
@@ -55,7 +64,9 @@ function jwtHeader(part: string) {
 export function cardWouldMask(text: string) {
   const withoutUuids = text.replace(UUID, " ");
   if (TOKEN.test(withoutUuids) || AUTH_HEADER.test(withoutUuids)) return true;
-  for (const match of withoutUuids.matchAll(JWT)) if (jwtHeader(match[1]!)) return true;
-  for (const match of withoutUuids.matchAll(ASSIGNMENT)) if (secretKey(match[1]!)) return true;
+  for (const match of withoutUuids.matchAll(JWT))
+    if (jwtHeader(match[1]!)) return true;
+  for (const match of withoutUuids.matchAll(ASSIGNMENT))
+    if (secretKey(match[1]!)) return true;
   return false;
 }

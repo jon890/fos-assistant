@@ -104,8 +104,8 @@ class LoginScreenScriptTest {
     void refCountingMatchesPageRead() throws Exception {
         String pageRead = resource("/browser/page-read.js");
         String loginScreen = resource("/browser/login-screen.js");
-        Matcher read = Pattern.compile("const selector = (\"[^\"]+\");").matcher(pageRead);
-        Matcher login = Pattern.compile("const REF_SELECTOR = (\"[^\"]+\");").matcher(loginScreen);
+        Matcher read = Pattern.compile("const\\s+selector\\s*=\\s*(\"[^\"]+\")\\s*;").matcher(pageRead);
+        Matcher login = Pattern.compile("const\\s+REF_SELECTOR\\s*=\\s*(\"[^\"]+\")\\s*;").matcher(loginScreen);
 
         assertThat(read.find()).isTrue();
         assertThat(login.find()).isTrue();
@@ -118,8 +118,10 @@ class LoginScreenScriptTest {
             """.lines().map(String::strip).reduce("", String::concat);
         assertThat(squeeze(pageRead)).contains(visible);
         assertThat(squeeze(loginScreen)).contains(visible);
-        assertThat(pageRead).contains("if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;");
-        assertThat(loginScreen).contains("if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;");
+        Pattern nestedEditor = Pattern.compile(
+            "if\\s*\\(\\s*el\\.isContentEditable\\s*&&\\s*el\\.parentElement\\s*&&\\s*el\\.parentElement\\.isContentEditable\\s*\\)\\s*continue;");
+        assertThat(nestedEditor.matcher(pageRead).find()).as("읽기 식은 안쪽 편집기 조각을 건너뛴다").isTrue();
+        assertThat(nestedEditor.matcher(loginScreen).find()).as("요약 식은 안쪽 편집기 조각을 건너뛴다").isTrue();
     }
 
 
