@@ -1,16 +1,19 @@
 ## ADR-20261206 / proactive-shell-notice: 야간 셸 사용 알림은 아침에 보내고 실행 기록을 연결한다
 
-- **status**: `accepted`
+- **status**: `retired`
 - Date: 2026-12-06
 - **decision-type**: `domain-policy`
 - **areas**: `proactive`, `notification`
-- **현재 규칙의 원본**: [먼저 살펴보기의 셸 사용 알림](../../../docs/features/proactive/proactive/flow.md#셸-사용-알림)
+
+### 퇴역
+
+사용자가 사람 없는 실행의 셸 사용을 알리지 않기로 했다(2026-12-11). 셸 사용 알림과 알림 본문의 셸 횟수, 결과 글의 셸 줄을 모두 없애고 셸 사용은 실행 기록에만 남긴다. 결정은 [알림 스펙](../../../../docs/features/proactive/attention/spec.md) DECISION25 가 갖는다.
 
 ### 결정
 
 사람이 없는 살펴보기에서 셸을 쓰면 호출 횟수와 실행 기록 링크를 결과에 붙인다. 결과 메시지가 없을 때도 셸을 썼으면 별도 알림을 남긴다. 조용한 시간에 만든 별도 셸 사용 알림은 서비스 시간대의 다음 07시에 발송한다. 그때까지 목록, 읽지 않은 수, 웹 푸시와 기본 대화의 알림 줄에서도 숨긴다. 사건 감지의 일반 알림에 포함한 셸 내역은 사건 알림의 묶음과 함께 간다.
 
-[ADR-20261203 / unattended-tools](../../../docs/adr/ADR-20261203-unattended-tools.md) 에서 정한 셸 사용 안내를 구체화하고, [ADR-085](../../../docs/adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 의 야간 알림 억제에 셸 사용을 알려 주는 예외를 둔다. [ADR-20261203 / unattended-check-pacing](ADR-20261203-unattended-check-pacing.md) 은 일반 결과를 브리핑 입력으로 넘기는 결정을 갖는다.
+[ADR-20261203 / unattended-tools](../../../../docs/adr/ADR-20261203-unattended-tools.md) 에서 정한 셸 사용 안내를 구체화하고, [ADR-085](../../../../docs/adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 의 야간 알림 억제에 셸 사용을 알려 주는 예외를 둔다. [ADR-20261203 / unattended-check-pacing](../ADR-20261203-unattended-check-pacing.md) 은 일반 결과를 브리핑 입력으로 넘기는 결정을 갖는다.
 
 ### 맥락과 대안
 

@@ -409,13 +409,14 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 | 관리자가 웹 푸시 VAPID 키를 새로 만들어 이 사용자의 등록 기기가 모두 해제됐다. 기기가 있던 사용자마다 한 건이고 푸시로는 보내지 않는다(`PUSH_DEVICES_RESET`) | 기기가 해제된 사용자 | 설정의 「알림」(`/settings/notifications`). 목록이라 공개 식별자가 없다. 서버 비밀값 스펙 REQ6 |
 | Control Plane 이 기본 비서에 스스로 켜려던 기본 도구("그림 만들기")를 켜지 못했다. 에이전트와 까닭마다 한 건이고 켜지면 읽음이 된다 | 비서 주인 그룹의 차단되지 않은 관리자들 | 갈 곳이 없다. 본문에 사용자와 까닭이 있다([비서가 만든 이미지](../../chat/generated-image/flow.md) 의 "기본 비서에 켜기") |
 | 배포 뒤 확인(품질 묶음 평가)에서 통과하지 못한 기능이 있다(`QUALITY_CHECK_FAILED`). 본문은 실패한 기능 이름만 담는다 | 그 그룹의 차단되지 않은 관리자들 | 관리자 「품질」. 목록이라 공개 식별자가 없다 |
-| 아침 브리핑이 기본 대화에 답을 남겼고 Asia/Seoul 22시~07시 밖에 끝났다(`MORNING_BRIEFING`). 제목과 본문은 정한 글이고 모델 답을 넣지 않는다 | 브리핑 주인 | 기본 대화. 언제 만드는지는 [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑" 이 갖는다 |
+| 아침 브리핑이 기본 대화에 답을 남겼다(`MORNING_BRIEFING`). 본문은 모델이 답 끝에 쓴 요약 한 줄이고 없으면 정한 글이다. Asia/Seoul 22시~07시 전에 끝났으면 다음 07시에 낸다 | 브리핑 주인 | 기본 대화. 언제 만드는지는 [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑" 이 갖는다 |
 | 플러그인이나 화면 조작이 사람이 해야 하는 화면에서 멈춰 넘기기를 열었다(`HANDOFF_REQUESTED`). 대화 밖에서 돈 실행이면 알리지 않는다. 저장한 로그인으로 다시 로그인하는 로그인 넘기기는 다시 로그인이 끝나지 않았을 때만 낸다 | 그 실행의 주인 | 그 대화 |
 | 맡은 에이전트가 일 카드에 질문을 올렸다(`DELEGATED_QUESTION`). 제목은 그 에이전트 이름, 본문은 첫 질문의 `header` 다. 답하거나 그 줄이 끝나면 읽음이 되고, 대화에 알림 줄로는 남기지 않는다 | 그 실행의 주인 | 그 대화. [맡은 에이전트의 질문 카드 설계](../../agent/delegated-ask/design.md) 의 "알림" |
 | 저장한 로그인을 꺼내려는 것을 막았다(`SAVED_LOGIN_BLOCKED`). 사용자와 사이트마다 읽지 않은 알림이 있으면 더 만들지 않는다 | 저장한 로그인의 주인 | "외부 서비스 연결"(`/connections`). 목록이라 공개 식별자가 없다. [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR3 꺼내기 전 확인" |
 | 배포가 끊길 일이 없다는 답을 받은 뒤 15분 안에 받지 않기를 풀지 않아 서버가 풀었다(`DEPLOY_NOT_RELEASED`) | 모든 그룹의 차단되지 않은 관리자들 | 없음. 볼 화면이 없다. [무중단 배포 설계](../../platform/zero-downtime-deploy/design.md) |
 | 개인 구독 토큰이 인증 실패로 거절돼 "다시 넣어 주세요" 가 됐다(`SUBSCRIPTION_TOKEN_REJECTED`). 다시 넣기 전까지 하나다 | 토큰 주인 | 설정 "AI 구독"(`/settings/ai-subscription`). 목록이라 공개 식별자가 없다. [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "실패 분류" |
 | 개인 구독 토큰이 곧 끝난다(`SUBSCRIPTION_TOKEN_EXPIRING`). 넣은 날마다 하나다 | 토큰 주인 | 설정 "AI 구독". [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "토큰 보관" |
+| 사람이 없는 실행이 셸 계열을 썼다(`SHELL_USED`). 2026-12-11 부터 만들지 않는다. 셸 사용은 실행 기록에만 남는다([스펙](spec.md) DECISION25). 그 전에 만든 줄은 그대로 보인다 | 그 실행의 주인 | 그 실행 기록 |
 | 개인 구독 provider 를 부르지 못했고 다시 쓰기로 고쳐지지 않았다(`SUBSCRIPTION_UNAVAILABLE`). 읽지 않은 것이 있으면 더하지 않는다 | 토큰 주인 그룹의 관리자들 | 관리자 "모델"(`/admin/models`). [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "실패 분류" |
 
 승인 알림의 본문은 승인 카드와 대화의 알림 줄이 쓰는 도구 제목과 같다. 도구의 원래 이름은 내부 값이라 쓰지 않는다.
