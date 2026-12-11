@@ -51,6 +51,7 @@ export const EXCEPTIONS: Record<string, string> = {
   "docs/privacy.md": "바깥 주소가 고정이다. Google OAuth 동의 화면이 이 경로를 가리킨다",
   "hermes/docs/contract/INDEX.md": "upstream Hermes 의 동작 계약 목록이다",
   "docs/self-hosting.md": "구현 전인 계획서가 이 파일의 환경 변수 표를 고친다. 그 계획이 끝나면 README 와 설정 파일 주석으로 옮긴다",
+  "docs/glossary.md": "에이전트가 매번 읽는 AGENTS.md 를 짧게 두려고 용어 표만 분리했다",
 };
 
 /** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. 스킬 묶음 사본은 참고 파일까지 스킬이 읽는다. */
@@ -156,7 +157,7 @@ test("Hermes 계약 목록은 같은 폴더의 모든 주제 문서를 한 번�
 });
 
 test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파일은 실패한다", () => {
-  for (const file of ["docs/prd.md", "docs/code-architecture.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md", "hermes/docs/contract/INDEX.md", "hermes/docs/contract/runs-api.md"]) {
+  for (const file of ["docs/prd.md", "docs/code-architecture.md", "docs/glossary.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md", "hermes/docs/contract/INDEX.md", "hermes/docs/contract/runs-api.md"]) {
     assert.equal(problemOf(file), undefined, file);
   }
   for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "backend/docs/features/x.md", "notes.md", ".claude/notes.md", ".claude/skills/x/notes.md", ".claude/skills/x/references/sub/y.md", "hermes/plugins/x/NOTES.md", "hermes/docs/contract/sub/runs-api.md", "web/docs/contract/runs-api.md"]) {
