@@ -199,7 +199,7 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | `list_github_pull_requests` | `READ` | `repo`, `state`(기본 `open`), `max_results`(기본 10, 30까지), `page` | PR 마다 번호, 제목, 상태, 초안 여부, 작성자, 기준 브랜치와 작업 브랜치, 고친 때, 링크 | `GET /repos/{repo}/pulls` |
 | `get_github_pull_request` | `READ` | `repo`, `number` | 제목, 본문(20,000자까지), 상태, 초안과 머지 여부, 브랜치, 마지막 커밋 SHA(`head_sha`), 바뀐 파일 수와 더하고 뺀 줄 수, 링크 | `GET /repos/{repo}/pulls/{number}` |
-| `list_github_pull_request_files` | `READ` | `repo`, `number`, `page` | 한 쪽에 파일 30개. 파일마다 경로, 상태, 더하고 뺀 줄 수, `patch`. `patch` 는 파일 하나에 8,000자, 한 결과에 40,000자에서 자르고 `patch_truncated` 로 알린다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다. 다음 쪽 여부와 이 쪽을 읽은 때의 `head_sha` 를 준다 | `GET /repos/{repo}/pulls/{number}` 를 먼저, 그 뒤 `GET /repos/{repo}/pulls/{number}/files` |
+| `list_github_pull_request_files` | `READ` | `repo`, `number`, `page` | 한 쪽에 파일 30개. 파일마다 경로, 상태, 더하고 뺀 줄 수, `patch`. `patch` 는 파일 하나에 8,000자, 결과 하나가 40,000(아래 재는 방법)에 닿는 곳에서 자르고 `patch_truncated` 로 알린다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다. 다음 쪽 여부와 이 쪽을 읽은 때의 `head_sha` 를 준다 | `GET /repos/{repo}/pulls/{number}` 를 먼저, 그 뒤 `GET /repos/{repo}/pulls/{number}/files` |
 | `create_github_pull_request_review` | `WRITE` | `repo`, `number`, `commit_id`(읽은 `head_sha`, 40자 SHA), `body`(총평), `comments`(선택. 항목은 `path`, `line`, `side`(기본 `RIGHT`), `body`. 50개까지) | 리뷰 링크 `url`, 다시 읽은 줄 댓글 수 `comments_posted`(읽지 못하면 null), `verified`(리뷰를 다시 읽었고 줄 댓글 수가 보낸 수와 같다) | 올리기 전에 PR 의 `head_sha` 를 읽어 `commit_id` 와 대조한 뒤, `POST /repos/{repo}/pulls/{number}/reviews` 에 `event: COMMENT` 와 그 `commit_id` 를 보내고 `GET .../reviews/{id}` 와 `GET .../reviews/{id}/comments` 로 다시 읽는다 |
 
 - 리뷰 종류는 서버가 `COMMENT` 로 고정하고 인자로 받지 않는다(spec DECISION10). 테스트가 대역이 받은 요청의 `event` 를 본다
@@ -207,7 +207,7 @@ flowchart TD
 - `body` 와 `comments` 가 모두 비면 `GITHUB_INVALID_INPUT` 이다. `body` 가 비면 요청에 `body` 칸을 넣지 않는다. GitHub 문서가 댓글 종류의 리뷰에 총평을 요구한다고 적고 있어, 스킬은 총평을 늘 쓰게 한다. 총평 없는 리뷰가 실제로 받아들여지는지는 실제 계정 확인 8번에서 본다
 - 파일 쪽은 PR 을 먼저 읽고 파일을 읽는다. 사이에 새 커밋이 올라오면 옛 `head_sha` 가 나가 리뷰가 대조에서 멈춘다. 순서를 바꾸면 옛 파일에 새 `head_sha` 가 붙어 대조를 지나친다
 - 줄 댓글의 줄이 diff 밖이면 GitHub 이 422 로 리뷰 전체를 거절한다. `GITHUB_INVALID_INPUT` 으로 끝내고 일부만 올리지 않는다. 스킬이 `list_github_pull_request_files` 의 `patch` 에 있는 줄만 가리키게 한다
-- 결과 하나가 MCP 결과 상한([Hermes 계약](../../../../hermes/docs/contract/sandbox.md)의 큰 도구 결과 저장)을 넘지 않게 한 결과의 `patch` 합을 40,000으로 둔다. 이 합은 글자 수가 아니라 Hermes 가 재는 길이(결과 JSON 을 한 번 더 JSON 으로 감싼 길이)로 센다. 따옴표, 역슬래시, 줄바꿈이 많은 diff 는 글자 수보다 길게 재여 글자 수로 세면 50,000 을 넘을 수 있다. 파일 하나의 8,000은 글자 수다
+- 결과 하나가 MCP 결과 상한([Hermes 계약](../../../../hermes/docs/contract/sandbox.md)의 큰 도구 결과 저장)을 넘지 않게 결과 하나를 40,000 안에 둔다. 이 길이는 글자 수가 아니라 경로와 나머지 칸까지 넣은 결과 전체를 Hermes 가 재는 길이(결과 JSON 을 한 번 더 JSON 으로 감싼 길이)다. 경로와 나머지 칸의 길이를 먼저 빼고 남은 예산을 앞 파일부터 `patch` 에 나눈다. 따옴표, 역슬래시, 줄바꿈이 많은 diff 와 긴 경로도 50,000 을 넘지 않는다. 파일 하나의 8,000은 글자 수다
 - 리뷰 쓰기가 답을 받지 못하면 그 PR 의 리뷰(100개씩 5쪽까지)에서 이 사용자가 같은 `commit_id` 에 방금 올린 같은 총평을 찾고, 없으면 `GITHUB_WRITE_UNKNOWN` 이다. 이번 요청보다 `CLOCK_SKEW_MS`(2분) 넘게 앞서 올린 리뷰는 뺀다. 찾은 리뷰는 줄 댓글 수를 읽지 않아 `comments_posted` 가 null 이다
 - 스킬에 리뷰 순서(PR 정보, 파일 쪽마다 읽기와 `head_sha` 확인, 읽은 `head_sha` 로 한 리뷰 올리기), `GITHUB_PULL_REQUEST_CHANGED` 면 바뀐 내용을 다시 읽고 올린다는 것과 "잘린 파일은 읽지 못했다고 밝힌다" 를 더한다
 - 오류 표에 `GITHUB_PULL_REQUEST_CHANGED`(`invalid_input`, `recheck`)를 더한다. 스킬은 바뀐 내용을 다시 읽고 새 `head_sha` 로 올리게 한다

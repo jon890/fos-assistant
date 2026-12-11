@@ -5,12 +5,12 @@
 import { z } from "zod";
 import {
   CLOCK_SKEW_MS,
+  FILES_RESULT_MAX_LENGTH,
   COMMIT_SHA,
   EXTERNAL_NOTICE,
   ISSUE_BODY_MAX_CHARS,
   PAGE_SIZE,
   PATCH_FILE_MAX_CHARS,
-  PATCH_RESULT_MAX_CHARS,
   PULL_FILES_PAGE_SIZE,
   REVIEW_CHECK_PAGES,
   REVIEW_COMMENTS_MAX,
@@ -96,32 +96,47 @@ function fitMeasured(points: string[], limit: number) {
 }
 
 /**
- * 파일 한 쪽의 `patch` 를 자른다. 파일 하나는 8,000자까지 담고, 한 결과는 Hermes 가 재는 길이로 40,000까지 담는다.
- * 경로와 나머지 칸이 쓸 자리를 남겨 결과 하나가 Hermes 의 MCP 결과 상한(50,000)을 넘어 파일로 빠지지 않게 한다.
- * 결과 상한에 닿은 뒤의 파일은 `patch` 를 비우고 잘림 표시만 남긴다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다.
+ * 파일 한 쪽의 결과다. `patch` 는 파일 하나에 8,000자까지 담고, 결과 전체(경로와 나머지 칸, JSON 꼴 포함)는 Hermes 가 재는 길이로
+ * `FILES_RESULT_MAX_LENGTH` 안에 들게 한다. 경로와 나머지 칸의 길이를 먼저 빼고 남은 예산을 앞 파일부터 `patch` 에 나눈다.
+ * 그래야 결과 하나가 Hermes 의 MCP 결과 상한(50,000)을 넘어 파일로 빠지지 않는다.
+ * 예산에 닿은 뒤의 파일은 `patch` 를 비우고 잘림 표시만 남긴다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다.
  */
-export function fileViews(files: GithubData[]) {
-  let budget = PATCH_RESULT_MAX_CHARS;
-  return files.map((file) => {
-    const raw = typeof file?.patch === "string" ? file.patch : null;
-    let patch: string | null = null;
-    let truncated = false;
-    if (raw !== null) {
-      const points = Array.from(raw);
-      const head = points.slice(0, PATCH_FILE_MAX_CHARS);
-      patch = fitMeasured(head, budget);
-      truncated = Array.from(patch).length < points.length;
-      budget -= measuredLength(patch);
-    }
-    return {
-      path: short(file?.filename, REVIEW_PATH_MAX_CHARS),
-      status: short(file?.status, 20),
-      additions: wholeNumber(file?.additions, 0),
-      deletions: wholeNumber(file?.deletions, 0),
-      patch,
-      patch_truncated: truncated,
-    };
+export function filesResult(
+  headSha: string,
+  files: GithubData[],
+  hasMore: boolean,
+) {
+  const views = files.map((file) => ({
+    path: short(file?.filename, REVIEW_PATH_MAX_CHARS),
+    status: short(file?.status, 20),
+    additions: wholeNumber(file?.additions, 0),
+    deletions: wholeNumber(file?.deletions, 0),
+    patch: null as string | null,
+    patch_truncated: false,
+  }));
+  const result = {
+    head_sha: headSha,
+    files: views,
+    has_more: hasMore,
+    notice: EXTERNAL_NOTICE,
+  };
+  // patch 를 null 로 둔 결과 전체를 Hermes 처럼 한 번 더 JSON 으로 감싸 잰 길이다(앞뒤 따옴표는 뺀다).
+  // null 네 글자는 빈 patch 의 따옴표 두 개를 잰 길이와 같다.
+  let budget =
+    FILES_RESULT_MAX_LENGTH -
+    (JSON.stringify(JSON.stringify(result)).length - 2);
+  files.forEach((file, index) => {
+    if (typeof file?.patch !== "string") return;
+    const points = Array.from(file.patch);
+    const patch = fitMeasured(
+      points.slice(0, PATCH_FILE_MAX_CHARS),
+      Math.max(0, budget),
+    );
+    budget -= measuredLength(patch);
+    views[index]!.patch = patch;
+    views[index]!.patch_truncated = Array.from(patch).length < points.length;
   });
+  return result;
 }
 
 /** 리뷰의 줄 댓글 인자다. 경로와 줄, 쪽, 본문을 검사하고 GitHub 이 받는 모양으로 바꾼다. */
@@ -135,8 +150,10 @@ const commentShape = z.object({
 function reviewCommentsArg(value: Array<z.output<typeof commentShape>>) {
   if (value.length > REVIEW_COMMENTS_MAX) throw invalid();
   return value.map((item) => {
-    const path = item.path.trim();
-    if (!path || codePoints(path) > REVIEW_PATH_MAX_CHARS) throw invalid();
+    // 경로는 Git 의 파일 식별자라 앞뒤 공백도 이름의 일부다. 다듬지 않고 받은 그대로 보낸다.
+    const path = item.path;
+    if (!path.trim() || codePoints(path) > REVIEW_PATH_MAX_CHARS)
+      throw invalid();
     const side = item.side.trim().toUpperCase();
     if (!SIDES.has(side)) throw invalid();
     return {
@@ -259,12 +276,11 @@ export function registerPullTools(register: RegisterTool) {
           query: { per_page: PULL_FILES_PAGE_SIZE, page: wanted },
         },
       );
-      return {
-        head_sha: headSha(pull),
-        files: fileViews(Array.isArray(response.data) ? response.data : []),
-        has_more: response.hasNext,
-        notice: EXTERNAL_NOTICE,
-      };
+      return filesResult(
+        headSha(pull),
+        Array.isArray(response.data) ? response.data : [],
+        response.hasNext,
+      );
     },
   );
 

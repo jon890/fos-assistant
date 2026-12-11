@@ -179,7 +179,7 @@ describe("PR 의 바뀐 파일", () => {
     );
   });
 
-  test("한 결과의 patch 합이 40,000자에 닿으면 남은 파일의 patch 를 줄이거나 비우고 잘림 표시를 준다", async () => {
+  test("결과 전체를 Hermes 가 재는 길이가 40,000에 닿으면 남은 파일의 patch 를 줄이거나 비우고 잘림 표시를 준다", async () => {
     await run(
       tokenServer,
       (fake) => {
@@ -193,26 +193,64 @@ describe("PR 의 바뀐 파일", () => {
         );
       },
       async (client) => {
-        const { body } = await tool(client, "list_github_pull_request_files", {
-          repo: REPO,
-          number: 7,
+        const result = await client.callTool({
+          name: "list_github_pull_request_files",
+          arguments: { repo: REPO, number: 7 },
         });
+        const text = (result.content as Array<{ text: string }>)[0]!.text;
+        // 결과 전체를 Hermes 처럼 한 번 더 JSON 으로 감싸 잰 길이가 예산 안에서 거의 꽉 찬다.
+        // 잘림 표시가 false 에서 true 로 바뀐 파일마다 한 글자씩 짧아진다.
+        const measured = JSON.stringify(text).length - 2;
+        expect(measured).toBeLessThanOrEqual(40_000);
+        expect(measured).toBeGreaterThanOrEqual(39_990);
         const files = rows<{ patch: string; patch_truncated: boolean }>(
-          body.files,
-        );
-        const total = files.reduce((sum, item) => sum + item.patch.length, 0);
-        expect(total).toBe(40_000);
-        expect(files[5]).toMatchObject({ patch_truncated: true });
-        expect(files[5]!.patch.length).toBe(5_000);
-        expect(files[6]).toEqual(
-          expect.objectContaining({ patch: "", patch_truncated: true }),
+          JSON.parse(text).files,
         );
         expect(files.slice(0, 5).every((item) => !item.patch_truncated)).toBe(
           true,
         );
+        expect(files[5]).toMatchObject({ patch_truncated: true });
+        expect(files[5]!.patch.length).toBeGreaterThan(0);
+        expect(files[5]!.patch.length).toBeLessThan(7_000);
+        expect(files[6]).toEqual(
+          expect.objectContaining({ patch: "", patch_truncated: true }),
+        );
       },
     );
   });
+
+  test("경로가 긴 파일 30개와 8,000자 patch 라도 경로와 나머지 칸을 먼저 빼고 patch 를 나눠 결과가 MCP 상한 50,000을 넘지 않는다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("GET", PULL, pull());
+        fake.on(
+          "GET",
+          `${PULL}/files`,
+          Array.from({ length: 30 }, (_, index) =>
+            file(`${"d/".repeat(279)}f${index}.ts`, "z".repeat(8_000)),
+          ),
+        );
+      },
+      async (client) => {
+        const result = await client.callTool({
+          name: "list_github_pull_request_files",
+          arguments: { repo: REPO, number: 7 },
+        });
+        const text = (result.content as Array<{ text: string }>)[0]!.text;
+        expect(JSON.stringify({ result: text }).length + 1).toBeLessThanOrEqual(
+          50_000,
+        );
+        const files = rows<{ path: string; patch_truncated: boolean }>(
+          JSON.parse(text).files,
+        );
+        expect(files).toHaveLength(30);
+        expect(files[0]!.path.length).toBeGreaterThan(550);
+        expect(files[29]!.patch_truncated).toBe(true);
+      },
+    );
+  });
+
   test("따옴표와 줄바꿈이 많은 patch 30개라도 Hermes 가 재는 결과 길이가 MCP 상한 50,000을 넘지 않고 잘린 파일을 알린다", async () => {
     await run(
       tokenServer,
@@ -351,6 +389,24 @@ describe("리뷰 달기", () => {
             args,
           );
         expect(fake.requests).toHaveLength(0);
+      },
+    );
+  });
+
+  test("줄 댓글의 경로는 앞뒤 공백까지 받은 그대로 보낸다. 경로는 Git 의 파일 식별자다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("GET", PULL, pull());
+        fake.on("POST", REVIEWS, { id: 90, html_url: REVIEW_URL }, 200);
+      },
+      async (client, fake) => {
+        await tool(client, "create_github_pull_request_review", {
+          ...reviewArgs,
+          comments: [{ path: " leading.ts ", line: 3, body: "확인" }],
+        });
+        const sent = JSON.parse(fake.seen("POST", REVIEWS)[0]!.body);
+        expect(sent.comments[0].path).toBe(" leading.ts ");
       },
     );
   });

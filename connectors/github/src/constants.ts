@@ -41,12 +41,13 @@ export const URL_MAX_CHARS = 500;
 /** 같은 제목을 찾는 검색어에 넣는 제목의 길이다. GitHub 검색어는 256자까지라 앞부분으로 찾고 결과를 전체 제목과 비교한다. */
 export const TITLE_QUERY_MAX_CHARS = 120;
 /**
- * PR 파일 목록의 한 쪽 크기와 `patch` 를 자르는 한도다. 파일 하나의 한도는 글자 수이고,
- * 한 결과의 한도는 Hermes 가 재는 길이(JSON 으로 두 번 감싼 길이)라 MCP 결과 상한 50,000 아래에 경로와 나머지 칸의 자리를 남긴다.
+ * PR 파일 목록의 한 쪽 크기와 `patch` 를 자르는 한도다. 파일 하나의 한도는 글자 수다.
+ * 결과 하나의 한도는 경로와 나머지 칸까지 넣은 결과 전체를 Hermes 가 재는 길이(JSON 으로 두 번 감싼 길이)로 센 값이고,
+ * MCP 결과 상한 50,000 아래에 Hermes 가 감싸는 칸의 여유를 남긴다.
  */
 export const PULL_FILES_PAGE_SIZE = 30;
 export const PATCH_FILE_MAX_CHARS = 8_000;
-export const PATCH_RESULT_MAX_CHARS = 40_000;
+export const FILES_RESULT_MAX_LENGTH = 40_000;
 /** 리뷰 하나에 다는 줄 댓글의 상한과 경로 길이 상한이다. */
 export const REVIEW_COMMENTS_MAX = 50;
 export const REVIEW_PATH_MAX_CHARS = 1_000;
