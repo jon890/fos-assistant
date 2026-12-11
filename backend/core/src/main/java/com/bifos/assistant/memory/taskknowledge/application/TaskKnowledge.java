@@ -29,6 +29,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -50,6 +52,8 @@ public class TaskKnowledge {
     private static final Pattern PERSONAL_REF = Pattern.compile("memory:([1-9][0-9]{0,18})@r([1-9][0-9]{0,9})");
     public static final int TITLE_MAX = 200;
     public static final int CONTENT_MAX = 2000;
+    /** 개인 요령 문서 열쇠의 길이 상한이다. {@code memory.document_key} 칸의 길이와 같다. */
+    public static final int DOCUMENT_KEY_MAX = 128;
 
     private final TaskKnowledgeRepository entries;
     private final MemoryRepository memories;
@@ -61,6 +65,7 @@ public class TaskKnowledge {
     private final MemoryCaptureLimit limit;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
+    private final AppUserRepository users;
 
 
     @Transactional(readOnly = true)
@@ -129,6 +134,37 @@ public class TaskKnowledge {
         captures.save(MemoryCapture.of(saved.id(), user.id(), request.conversationId(), request.executionId(),
             MemoryCaptureKind.CREATED, saved.revision(), null, request.externalRead()));
         return new KnowledgeResult(Outcome.CREATED, saved.id());
+    }
+
+
+    /**
+     * 평가 문항의 준비({@code setup.taskKnowledge})로 요청자의 개인 요령 하나를 만든다. 평가 실행기만 부른다
+     * (docs/features/admin/eval-screen-actions/design.md 의 「문항 준비」, 설계 DECISION10).
+     *
+     * <p>쓰기 도구 길({@link #write})과 같이 비밀값을 막고 쓰기 잠금을 잡지만, 되돌리기 기록({@code memory_capture})은 남기지 않는다. 준비는 첫 차례 앞이라
+     * 그 기록에 적을 실행이 없다. 같은 열쇠의 줄이 어떤 상태(살아 있음, 보관, 지우기 대기)로든 있으면 만들지 않는다. 쓰기 도구 길처럼 보관 줄을 되살리면 문항이
+     * 앞 평가가 남긴 요령으로 돈다. 평가 사용자가 아니면 {@code FORBIDDEN} 으로 거절한다.
+     *
+     * @param documentKey {@code <사이트>--<절>} 모양의 문서 열쇠
+     * @return 만든 요령의 번호. 비밀값이 있으면 {@link Outcome#SECRET_REFUSED}, 같은 열쇠가 있으면 {@link Outcome#KEY_EXISTS} 이고 번호는 비거나 그 줄이다
+     */
+    @Transactional
+    public KnowledgeResult prepareForEvaluation(CurrentUser user, String documentKey, String title, String content) {
+        if (users.findById(user.id()).filter(AppUser::evaluation).isEmpty()) {
+            // 되돌리기 기록 없이 만드는 길이라 사람 계정의 요령을 남기지 않는다
+            throw new ApiException(ErrorCode.FORBIDDEN, "only evaluation users prepare task knowledge");
+        }
+        if (MemorySecrets.present(documentKey, title, content)) {
+            return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+        }
+        limit.lockWrites(user);
+        Optional<Long> same = memories.findUserDocumentId(user.id(), TASK_KNOWLEDGE, documentKey);
+        if (same.isPresent()) {
+            return new KnowledgeResult(Outcome.KEY_EXISTS, same.get());
+        }
+        Memory created = Memory.remembered(user.id(), title, content, new MemoryPlacement(TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), null, null,
+            clock.instant()).asDocument(documentKey);
+        return new KnowledgeResult(Outcome.CREATED, texts.insert(created).id());
     }
 
 

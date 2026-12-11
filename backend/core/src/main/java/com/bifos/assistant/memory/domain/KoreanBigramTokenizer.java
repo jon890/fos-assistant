@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.application;
+package com.bifos.assistant.memory.domain;
 
 import java.text.Normalizer;
 import java.util.LinkedHashMap;

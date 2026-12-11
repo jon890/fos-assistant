@@ -11,6 +11,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppS
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +85,26 @@ public class ConnectorOAuthApps {
         }
         return secrets.read(name).filter(secret -> !secret.isBlank())
             .map(secret -> new ConnectorOAuthApp(name, new Credentials(clientId, secret), slug));
+    }
+
+
+    /**
+     * 그 플러그인들의 앱 줄에 적힌 client ID 다. 해제할 때 다른 연결이 같은 앱을 쓰는지 비교하는 데 쓴다. 카탈로그에 없거나 선언이 없거나 앱 줄이
+     * 비었으면 그 플러그인은 답에 없다. client secret 은 읽지 않는다.
+     */
+    public Map<String, String> clientIds(Collection<String> connectorIds) {
+        Map<String, String> found = new LinkedHashMap<>();
+        for (ConnectorManifest manifest : ConnectorManifests.read(connectors)) {
+            if (manifest.oauth() == null || !connectorIds.contains(manifest.id())) {
+                continue;
+            }
+            String clientId = secrets.find(secretName(manifest)).filter(ServerSecretRecord::set)
+                .map(row -> text(row.meta(), CLIENT_ID)).orElse(null);
+            if (clientId != null) {
+                found.put(manifest.id(), clientId);
+            }
+        }
+        return found;
     }
 
 

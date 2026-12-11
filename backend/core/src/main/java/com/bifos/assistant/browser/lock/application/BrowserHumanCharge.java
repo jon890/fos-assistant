@@ -72,6 +72,12 @@ public class BrowserHumanCharge {
     }
 
 
+    /** 마지막 판정만 읽는다. DB 를 읽지 않으므로 차례 줄의 잠금 안에서 부른다. 판정이 없으면 비어 있다. */
+    Optional<HumanCharge> lastKnown(Long userId) {
+        return Optional.ofNullable(last.get(userId));
+    }
+
+
     /** 다시 읽어 마지막 판정을 바꾼다. 실패하면 앞 판정을 그대로 둔다. */
     public void refresh(Long userId) {
         try {
