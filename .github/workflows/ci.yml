@@ -48,7 +48,7 @@ jobs:
       hermes: ${{ steps.paths.outputs.hermes }}
       quality: ${{ steps.paths.outputs.quality }}
       browser-pure: ${{ steps.paths.outputs.browser-pure }}
-      lint: ${{ steps.paths.outputs.lint }}
+      js-quality: ${{ steps.paths.outputs.js-quality }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -711,7 +711,7 @@ jobs:
           test "$CHANGES_RESULT" = success
           test "$SHOULD_RUN" = true || test "$SHOULD_RUN" = false
           test "$WEB_RUN" = true || test "$WEB_RUN" = false
-      # 바뀐 파일만 검사하는 도구(Spotless, OpenRewrite, oxfmt)가 origin/main 이력을 쓴다. 깊이를 제한하지 않고 모두 받는다.
+      # 바뀐 파일만 검사하는 도구(Spotless, OpenRewrite)가 origin/main 이력을 쓴다. 깊이를 제한하지 않고 모두 받는다.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
@@ -728,11 +728,11 @@ jobs:
         env:
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
-        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.lint == 'true'
+        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.lint == 'true'
+        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
         with:
           node-version-file: .tool-versions
           cache: pnpm
@@ -741,12 +741,14 @@ jobs:
         if: needs.changes.outputs.quality == 'true'
       - run: cd web && pnpm install --frozen-lockfile
         id: install
-        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.lint == 'true'
-      # lint(oxlint)는 저장소 전체 JavaScript 와 TypeScript 를 1초 안에 본다. quality 판정이 false 여도 그 파일이 바뀌면 돈다.
-      # quality 판정이 true 면 아래 quality.ts check 가 같은 lint 를 돌린다.
-      - name: lint
-        if: needs.changes.outputs.quality != 'true' && needs.changes.outputs.lint == 'true'
-        run: pnpm --dir web lint
+        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
+      # 검사 대상이 바뀌면 Gradle 검사 없이도 저장소 전체 lint 와 포맷을 본다.
+      # quality 판정이 true 면 아래 quality.ts check 가 같은 검사를 돌린다.
+      - name: lint 와 포맷
+        if: needs.changes.outputs.quality != 'true' && needs.changes.outputs.js-quality == 'true'
+        run: |
+          pnpm --dir web lint
+          pnpm --dir web format:check
       # 경고도 실패로 본다. 예외는 contracts/.redocly.lint-ignore.yaml 에 까닭과 함께 있다.
       - name: 계약 lint
         if: needs.changes.outputs.quality == 'true'

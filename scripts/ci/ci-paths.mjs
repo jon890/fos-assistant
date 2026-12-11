@@ -20,8 +20,8 @@ export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
 // 서버 없는 브라우저 spec(web/test/browser/playwright.pure.config.ts)을 돌릴지 내는 출력 이름.
 export const PURE_OUTPUT = "browser-pure";
-// quality job 이 lint 만 따로 돌릴지 내는 출력 이름. quality 판정이 false 여도 JavaScript 와 TypeScript 가 바뀌면 돈다.
-export const LINT_OUTPUT = "lint";
+// quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
+export const JS_QUALITY_OUTPUT = "js-quality";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -137,7 +137,7 @@ export const RULES = [
   ],
   [/^scripts\/ci\/check-connector-(?:package|bundle-servers)\.ts$/, ["hermes"]],
   [
-    /^scripts\/checks\/(quality\.ts|quality-report\.mjs|format-connectors\.mjs|check-file-length\.mjs|file-length-baseline\.json)$/,
+    /^scripts\/checks\/(quality\.ts|quality-report\.mjs|check-file-length\.mjs|file-length-baseline\.json)$/,
     ["quality"],
   ],
   [/^scripts\/(?:ci\/)?browser-[^/]+\.mjs$/, ["browser"]],
@@ -162,13 +162,16 @@ export function jobsFor(file) {
 }
 
 /**
- * lint(oxlint)를 돌릴 파일인지. lint 는 저장소의 JavaScript 와 TypeScript 를 모두 보고 1초 안에 끝나,
+ * lint 와 포맷을 돌릴 파일인지. 두 검사는 저장소 전체를 보며,
  * job 규칙과 따로 quality job 의 한 단계로 돈다. 바뀐 파일 목록이 비면 판정이 잘못됐을 수 있어 돌린다.
  */
-export function needsLint(files) {
-  return files.length === 0 || files.some((file) => LINTED.test(file));
+export function needsJsQuality(files) {
+  return (
+    files.length === 0 || files.some((file) => JS_QUALITY_INPUT.test(file))
+  );
 }
-const LINTED = /(?:\.[cm]?[jt]sx?|^oxlint-suppressions\.json)$/;
+const JS_QUALITY_INPUT =
+  /(?:\.[cm]?[jt]sx?|^oxlint-suppressions\.json|^web\/.*\.(?:jsonc?|css|scss|less|html|ya?ml))$/;
 
 /**
  * 바뀐 파일 목록으로 job 마다 돌릴지와 처음 그렇게 정한 파일을 낸다.
@@ -270,11 +273,11 @@ function main() {
     const event = process.env.GITHUB_EVENT_NAME;
     let result;
     let pure;
-    let lint = true;
+    let jsQuality = true;
     if (event === "pull_request") {
       const files = changedFiles();
       const classified = classify(files);
-      lint = needsLint(files);
+      jsQuality = needsJsQuality(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
       result = withoutSlow(classified, process.env.FULL_LABEL === "true");
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
@@ -294,7 +297,7 @@ function main() {
     const lines = [
       ...JOBS.map((job) => `${job}=${result[job].run}`),
       `${PURE_OUTPUT}=${pure}`,
-      `${LINT_OUTPUT}=${lint}`,
+      `${JS_QUALITY_OUTPUT}=${jsQuality}`,
     ];
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);

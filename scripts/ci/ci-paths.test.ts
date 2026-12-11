@@ -15,13 +15,13 @@ import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
 import {
   FULL_LABEL,
   JOBS,
-  LINT_OUTPUT,
+  JS_QUALITY_OUTPUT,
   PURE_OUTPUT,
   SLOW_JOBS,
   classify,
   gate,
   jobsFor,
-  needsLint,
+  needsJsQuality,
   withoutSlow,
 } from "./ci-paths.mjs";
 import { LABEL as BROWSER_ISSUE_LABEL } from "./browser-ci.mjs";
@@ -346,7 +346,7 @@ test("필수 검사는 돌려야 했으면 성공만, 건너뛰기로 했으면 
   }
 });
 
-test("JavaScript 와 TypeScript 나 lint 기준 파일이 바뀌면 경로 규칙과 따로 lint 를 돌린다", () => {
+test("JavaScript, TypeScript 또는 웹 포맷 대상이 바뀌면 별도로 lint 와 포맷을 검사한다", () => {
   // web 밖의 스크립트와 테스트도 lint 대상이다. job 규칙이 아무 job 도 고르지 않아도 lint 는 돈다.
   for (const file of [
     "scripts/pr/pr-size.mjs",
@@ -355,18 +355,15 @@ test("JavaScript 와 TypeScript 나 lint 기준 파일이 바뀌면 경로 규�
     "web/src/a.tsx",
     "connectors/gmail/src/a.mts",
     "oxlint-suppressions.json",
-  ]) {
-    assert.equal(needsLint([file]), true, file);
-  }
-  for (const file of [
-    "docs/prd.md",
-    "backend/A.java",
-    "hermes/a.py",
+    "web/test/browser/fixture/fixture.yaml",
     "web/package.json",
-  ])
-    assert.equal(needsLint([file]), false, file);
+  ]) {
+    assert.equal(needsJsQuality([file]), true, file);
+  }
+  for (const file of ["docs/prd.md", "backend/A.java", "hermes/a.py"])
+    assert.equal(needsJsQuality([file]), false, file);
   // 바뀐 파일을 찾지 못하면 판정이 잘못됐을 수 있어 돌린다.
-  assert.equal(needsLint([]), true);
+  assert.equal(needsJsQuality([]), true);
 });
 
 test("저장소 lint 와 포맷 설정은 web 의 규칙 표본 테스트와 quality 를 돌린다", () => {
@@ -435,14 +432,14 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       hermes: "false",
       quality: "true",
       [PURE_OUTPUT]: "false",
-      [LINT_OUTPUT]: "true",
+      [JS_QUALITY_OUTPUT]: "true",
     });
     for (const event of ["schedule", "workflow_dispatch"]) {
       assert.equal(run(event).status, 0, event);
       assert.deepEqual(
         selected(),
         Object.fromEntries(
-          [...JOBS, PURE_OUTPUT, LINT_OUTPUT].map((job) => [job, "true"]),
+          [...JOBS, PURE_OUTPUT, JS_QUALITY_OUTPUT].map((job) => [job, "true"]),
         ),
       );
     }
@@ -486,7 +483,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       hermes: "false",
       quality: "true",
       [PURE_OUTPUT]: "true",
-      [LINT_OUTPUT]: "false",
+      [JS_QUALITY_OUTPUT]: "false",
     });
     assert.match(readFileSync(summary, "utf8"), /backend\/A.java/);
     // 전체 검사 라벨이 붙으면 경로 판정대로 브라우저와 E2E 도 돈다.
@@ -500,7 +497,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       hermes: "false",
       quality: "true",
       [PURE_OUTPUT]: "true",
-      [LINT_OUTPUT]: "false",
+      [JS_QUALITY_OUTPUT]: "false",
     });
     // 컨트롤러를 지우거나 이름을 바꿔도 라벨이 없으면 느린 검사를 돌리지 않는다. 6시간마다 도는 정기 실행이 잡는다.
     const dirName = "backend/src/main/java/a/presentation";

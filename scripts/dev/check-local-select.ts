@@ -1,5 +1,5 @@
 // check-local.ts --fast 가 바뀐 파일 목록으로 어느 단계를 돌릴지 고른다. 단계를 실제로 돌리는 일은 check-local.ts 가 한다.
-import { classify, needsLint } from "../ci/ci-paths.mjs";
+import { classify, needsJsQuality } from "../ci/ci-paths.mjs";
 
 /**
  * 특정 경로에 한정된 빠른 테스트와 그 입력이다. 문자열은 경로 접두, 정규식은 경로 전체에 맞춘다.
@@ -32,7 +32,7 @@ export type FastPlan = {
   web: boolean;
   gradle: boolean;
   quality: boolean;
-  lint: boolean;
+  jsQuality: boolean;
   tests: FastTest[];
   skipped: string[];
 };
@@ -48,7 +48,7 @@ export function fastPlan(files: string[] | null, all = false): FastPlan {
       web: true,
       gradle: true,
       quality: true,
-      lint: true,
+      jsQuality: true,
       tests: targeted,
       skipped: [],
     };
@@ -56,20 +56,18 @@ export function fastPlan(files: string[] | null, all = false): FastPlan {
   const web = result.web.run;
   const quality = result.quality.run;
   const gradle = quality && result.backend.run;
-  // 품질 단계가 lint 를 함께 돌린다. 품질을 건너뛰어도 JavaScript 와 TypeScript 가 바뀌면 lint 만 따로 돈다(CI 와 같다).
-  const lint = needsLint(files);
+  // 품질 단계와 별도로도 lint 와 포맷을 돌린다(CI 와 같다).
+  const jsQuality = needsJsQuality(files);
   const skipped: string[] = [];
   if (!web)
-    skipped.push(
-      "web-typecheck, web-test, 품질의 web 포맷 검사 (CI 의 web job 입력이 바뀌지 않음)",
-    );
+    skipped.push("web-typecheck, web-test (CI 의 web job 입력이 바뀌지 않음)");
   if (!gradle)
     skipped.push(
       "arch-test, 품질의 Gradle 검사 (CI 의 backend 와 quality job 입력이 함께 바뀌지 않음)",
     );
   if (!quality) skipped.push("quality (CI 의 quality job 입력이 바뀌지 않음)");
-  if (!quality && !lint)
-    skipped.push("lint (JavaScript 와 TypeScript 가 바뀌지 않음)");
+  if (!quality && !jsQuality)
+    skipped.push("lint, format (검사 대상이 바뀌지 않음)");
   const tests = targeted.filter((test) => {
     const changed = FAST_TEST_PATHS[test].some((input) =>
       files.some((file) => matches(input, file)),
@@ -77,5 +75,5 @@ export function fastPlan(files: string[] | null, all = false): FastPlan {
     if (!changed) skipped.push(`${test}: 변경이 없어 건너뛴다.`);
     return changed;
   });
-  return { web, gradle, quality, lint, tests, skipped };
+  return { web, gradle, quality, jsQuality, tests, skipped };
 }
