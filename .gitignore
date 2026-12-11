@@ -34,6 +34,7 @@ worktrees/
 .idea
 
 # 커넥터의 생성 entry만 제외한다. 다른 dist 파일은 추적할 수 있다.
+/connectors/github/dist/github-mcp.js
 /connectors/gmail/dist/gmail-mcp.js
 /connectors/naver-blog/dist/naver-blog-mcp.js
 /connectors/naver-shopping/dist/naver-shopping-mcp.js

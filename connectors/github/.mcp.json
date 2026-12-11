@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/github-mcp.js"],
+      "env": {
+        "GITHUB_CONNECTOR_TOKEN": "${GITHUB_CONNECTOR_TOKEN}",
+        "GITHUB_CONNECTOR_TOKEN_URL": "${GITHUB_CONNECTOR_TOKEN_URL}"
+      }
+    }
+  }
+}
