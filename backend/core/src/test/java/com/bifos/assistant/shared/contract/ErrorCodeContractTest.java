@@ -15,7 +15,7 @@ class ErrorCodeContractTest {
     @Test
     @DisplayName("계약의 ErrorCode 값이 Java ErrorCode 의 이름 목록과 같다")
     void contractMatchesJavaErrorCodes() {
-        Schema<?> schema = ContractFiles.load().getComponents().getSchemas().get("ErrorCode");
+        Schema<?> schema = ReadOnlyContract.schemas().get("ErrorCode");
         List<String> contract = schema.getEnum().stream().map(Object::toString).toList();
         List<String> java = Arrays.stream(ErrorCode.values()).map(Enum::name).toList();
 

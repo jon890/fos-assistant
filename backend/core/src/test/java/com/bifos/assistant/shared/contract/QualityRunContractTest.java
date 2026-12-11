@@ -22,7 +22,7 @@ class QualityRunContractTest {
             .map(Step::action)
             .distinct()
             .toList();
-        Schema<?> step = ContractFiles.load().getComponents().getSchemas().get("StepView");
+        Schema<?> step = ReadOnlyContract.schemas().get("StepView");
         Schema<?> action = step.getProperties().get("action");
 
         assertThat(action.getEnum().stream().map(Object::toString).toList())
@@ -33,7 +33,7 @@ class QualityRunContractTest {
     @Test
     @DisplayName("품질 실행을 시작한 계기의 계약 값과 Java enum 값이 같다")
     void matchesQualityRunTriggers() {
-        Schema<?> trigger = ContractFiles.load().getComponents().getSchemas().get("QualityRunTrigger");
+        Schema<?> trigger = ReadOnlyContract.schemas().get("QualityRunTrigger");
 
         assertThat(trigger.getEnum().stream().map(Object::toString).toList())
             .containsExactlyInAnyOrderElementsOf(Arrays.stream(QualityRunTrigger.values()).map(Enum::name).toList());

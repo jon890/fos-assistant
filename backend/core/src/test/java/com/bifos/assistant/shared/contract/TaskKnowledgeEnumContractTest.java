@@ -28,7 +28,7 @@ class TaskKnowledgeEnumContractTest {
     @DisplayName("작업 지식 정리 동작의 계약 값이 Java enum 이름과 같다")
     @MethodSource("enums")
     void schemaEnumMatchesJava(String schema, Class<? extends Enum<?>> type) {
-        Schema<?> found = ContractFiles.load().getComponents().getSchemas().get(schema);
+        Schema<?> found = ReadOnlyContract.schemas().get(schema);
         List<String> values = found.getEnum().stream().filter(Objects::nonNull).map(Object::toString).toList();
 
         assertThat(values).as(schema).containsExactlyInAnyOrderElementsOf(Arrays.stream(type.getEnumConstants()).map(Enum::name).toList());
