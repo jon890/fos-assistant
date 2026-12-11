@@ -64,7 +64,6 @@ export type OverwriteResult = {
   state: { revision: string } | null;
 };
 
-/** 원본 사본의 제목 머리. 사용자가 네이버 목록에서 사본을 찾는 표식이다. */
 const sameSet = (a: string[], b: string[]) => {
   const left = new Set(a);
   const right = new Set(b);

@@ -24,6 +24,7 @@ import {
 } from "./page.ts";
 import { settings } from "./settings.ts";
 
+/** 원본 사본의 제목 머리. 사용자가 네이버 목록에서 사본을 찾는 표식이다. */
 export const BACKUP_PREFIX = "[덮어쓰기 전 원본] ";
 const TITLE_MAX = 100;
 export const SAVE_TRIES = 25;
