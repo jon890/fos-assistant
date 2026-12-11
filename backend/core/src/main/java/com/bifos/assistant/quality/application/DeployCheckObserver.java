@@ -15,6 +15,7 @@ import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.ChildObservation;
+import com.bifos.assistant.quality.application.dto.MidTurnJudgment;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -40,6 +41,9 @@ import java.util.Set;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 기능 하나가 돈 평가 대화에서 판정에 쓸 값을 모은다. 실행 줄과 사건, 답 메시지, 결과물, 보관 줄을 읽기만 한다.
@@ -49,6 +53,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class DeployCheckObserver {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final AgentExecutionRepository executions;
     private final ConversationRootExecutions rootExecutions;
@@ -103,6 +109,40 @@ class DeployCheckObserver {
     int modelCalls(Long conversationId) {
         List<Long> rootIds = roots(conversationId).stream().map(AgentExecution::id).toList();
         return rootIds.size() + descendants(rootIds).size();
+    }
+
+
+    /**
+     * 그 대화에서 답 중에 보낸 글의 판단 기록이다. 판단 줄은 그 글을 보낼 때 돌던 turn 루트 아래의 에이전트 없는 실행이고 결과는 {@code INTENT_JUDGED} 사건의
+     * {@code detail} 에 있다(docs/features/chat/mid-turn-message/design.md 의 「판단 기록」). 읽지 못한 사건은 판단 실패로 센다.
+     */
+    List<MidTurnJudgment> midTurnJudgments(Long conversationId) {
+        List<Long> judgeIds = descendants(roots(conversationId).stream().map(AgentExecution::id).toList()).stream()
+            .filter(execution -> execution.agentId() == null)
+            .map(AgentExecution::id)
+            .toList();
+        if (judgeIds.isEmpty()) {
+            return List.of();
+        }
+        return events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(judgeIds).stream()
+            .filter(event -> event.eventType() == ExecutionEventType.INTENT_JUDGED)
+            .map(event -> judgment(event.detail()))
+            .toList();
+    }
+
+
+    private static MidTurnJudgment judgment(String detail) {
+        try {
+            JsonNode node = JSON.readTree(detail == null ? "{}" : detail);
+            return new MidTurnJudgment(textOrNull(node.get("intent")), textOrNull(node.get("failure")));
+        } catch (JacksonException ex) {
+            return new MidTurnJudgment(null, "UNREADABLE");
+        }
+    }
+
+
+    private static String textOrNull(JsonNode node) {
+        return node == null || node.isNull() ? null : node.asString();
     }
 
 
