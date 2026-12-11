@@ -67,8 +67,10 @@ export type Props = Pick<
     | "cancelPendingMessage"
     | "releasePendingMessages"
     | "steerPendingNow"
-  > &
-  ConversationSend &
+  > & {
+    /** 서버가 대기 줄의 글로 연 turn 을 이 대화가 받게 한다(`followServerTurnOf`) */
+    followServerTurn: (conversationId: string) => Promise<void>;
+  } & ConversationSend &
   ConversationRetry &
   ConversationControls & {
     agentLocked: boolean;
