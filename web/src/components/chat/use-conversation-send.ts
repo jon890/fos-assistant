@@ -8,7 +8,7 @@ import { createPendingAnswer } from "./pending-answer";
 import { queueSourceOf } from "@/lib/pending-messages";
 import { adoptQueued } from "./queued-bubbles";
 import {
-  TurnStreamState,
+  newTurnStreamState,
   ErrorPayload,
   type TurnStreamCallbacks,
 } from "./conversation-session-types";
@@ -138,11 +138,7 @@ export function useConversationSend({
         return false;
       }
     };
-    const stream: TurnStreamState = {
-      started: false,
-      done: false,
-      reportedError: false,
-    };
+    const stream = newTurnStreamState();
     const startedFailureMessage = (message: string, refreshed: boolean) =>
       refreshed
         ? message

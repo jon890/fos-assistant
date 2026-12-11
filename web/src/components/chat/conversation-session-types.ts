@@ -56,7 +56,19 @@ export type TurnStreamState = {
   started: boolean;
   done: boolean;
   reportedError: boolean;
+  /** 이 답 글의 첫 조각에서 작업 과정을 이미 접었는지. 본문이 다시 비어도 다시 접지 않는다. */
+  activityAutoCollapsed: boolean;
 };
+
+/** 아직 사건이 없는 답 글 상태다. 작업 과정을 접았는지는 거짓이다. */
+export function newTurnStreamState(): TurnStreamState {
+  return {
+    started: false,
+    done: false,
+    reportedError: false,
+    activityAutoCollapsed: false,
+  };
+}
 /**
  * 보는 중인 turn 의 사건을 대화 단위 SSE 에서 가려내는 상태다.
  *

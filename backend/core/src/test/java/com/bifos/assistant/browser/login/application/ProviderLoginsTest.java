@@ -672,21 +672,21 @@ class ProviderLoginsTest {
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
         assertThat(logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
-        CardLoginFinish finish = new CardLoginFinish(logins);
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
 
-        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(finish.loggedIn(OWNER, KEY)).isFalse();
         assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
         assertThat(savedSites).isEmpty();
 
         closePopup(POPUP);
-        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(loginHold.held(OWNER)).isTrue();
 
         loginTabReturns();
-        finish.confirmApproval(OWNER, KEY);
+        finish.confirmApproval(OWNER, KEY, null, null);
 
         assertThat(finish.loggedIn(OWNER, KEY)).isTrue();
         assertThat(loginHold.held(OWNER)).isFalse();

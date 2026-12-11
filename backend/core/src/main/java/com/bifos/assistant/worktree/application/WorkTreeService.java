@@ -16,7 +16,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
