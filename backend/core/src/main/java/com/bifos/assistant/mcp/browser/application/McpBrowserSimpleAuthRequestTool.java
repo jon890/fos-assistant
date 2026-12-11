@@ -55,7 +55,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SavedLoginProperties properties;
 
 
-    /** 도구를 내보이는가. 화면의 간편인증 카드가 나오기 전에는 꺼 둔다({@code assistant.browser.simple-auth-enabled}). */
+    /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
     public boolean enabled() {
         return properties.simpleAuthEnabled();
     }

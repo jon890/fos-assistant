@@ -15,6 +15,7 @@ import { useApprovalList } from "./approval-list";
 import { HandoffCard } from "./handoff-list";
 import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
+import { SimpleAuthCard } from "./simple-auth-card";
 
 /** 결과 메시지에서 기본 대화 안의 해당 점검 카드로 간다. */
 export function elsewhereHref(conversationId: string): string | null {
@@ -139,6 +140,18 @@ function ElsewhereConversation({
             handoff={handoff}
             conversationId={line.conversationId}
             error={error?.id === handoff.handoffId ? error.message : undefined}
+            onDone={(_, action) => void close(handoff, action.outcome)}
+          />
+        ) : handoff.need === "SIMPLE_AUTH" ? (
+          <SimpleAuthCard
+            key={handoff.handoffId}
+            handoff={handoff}
+            conversationId={line.conversationId}
+            screenOpen={loginScreen === handoff.handoffId}
+            error={error?.id === handoff.handoffId ? error.message : undefined}
+            onScreenChange={(open) =>
+              setLoginScreen(open ? handoff.handoffId : null)
+            }
             onDone={(_, action) => void close(handoff, action.outcome)}
           />
         ) : handoff.need === "LOGIN" ? (
