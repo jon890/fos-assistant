@@ -16,7 +16,6 @@ import {
   filterExcludedPostings,
   loadPositionExclusions,
   type EnrichedPositionExclusion,
-  type PositionExclusions,
   type PositionExclusionsSource,
 } from "./exclusions.ts";
 import type { Posting } from "../live-postings/types.ts";

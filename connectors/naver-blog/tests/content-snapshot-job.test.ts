@@ -25,7 +25,6 @@ import type {
 import {
   acquireLock,
   createState,
-  type JobState,
   lockFile,
   readState,
   stateFile,

@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectorActionCall,
   connectorActionResponse,
@@ -15,9 +16,13 @@ export async function DELETE(_: Request, { params }: Context) {
     return invalidConnectorActionRequest();
   return connectorActionResponse(
     await connectorActionCall<null>(
-      `/api/v1/chat/conversations/${conversationId}/connector-conversation-grants/${grantId}`,
+      () =>
+        callContract(
+          "delete",
+          "/api/v1/chat/conversations/{conversationId}/connector-conversation-grants/{grantId}",
+          { params: { conversationId, grantId } },
+        ),
       "none",
-      { method: "DELETE" },
     ),
   );
 }

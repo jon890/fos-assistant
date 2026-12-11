@@ -6,7 +6,6 @@ import {
   signedSubagentRegistration,
   signedGeneratedImage,
 } from "../mcp-context.ts";
-import { join } from "node:path";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 /** profile hook 처럼 Control Plane 정책과 MCP 도구를 부른다. */
 export function createMcp(state: FakeHermesState) {

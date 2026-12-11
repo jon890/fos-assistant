@@ -35,13 +35,6 @@ const originalFetch = globalThis.fetch;
 const originalLog = console.log;
 const temporaryDirectories: string[] = [];
 
-function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
-  return new Response(JSON.stringify(body), {
-    status: init.status ?? 200,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
 function runDir(): string {
   const directory = mkdtempSync(join(tmpdir(), "study-topic-recommender."));
   temporaryDirectories.push(directory);
