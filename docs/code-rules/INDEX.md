@@ -1,6 +1,6 @@
 # 코드 규칙 목록
 
-번호는 고정하며 폐지한 번호를 다시 쓰지 않는다.
+번호는 고정하며 합치거나 폐지한 번호를 다시 쓰지 않는다. 그 번호는 아래 "넘긴 번호" 표와 한 문장 파일로 남아 옛 `[rule-N]` 참조가 지금 번호를 찾는다.
 규칙의 까닭과 예외는 각 파일이, 정확한 실행 조건과 범위는 연결한 검사 코드가 갖는다.
 `리뷰`는 자동 검사로 확인하지 못하는 조건을 사람이 판단한다는 뜻이다.
 자동 검사가 연결돼 있어도 모든 예외와 권한을 증명하지는 않는다.
@@ -55,13 +55,8 @@
 | [rule-32](rule-32.md) | 빈 private utility 생성자는 Lombok으로 만든다. | [privateEmptyConstructor](../../backend/config/checkstyle/checkstyle.xml) |
 | [rule-33](rule-33.md) | 엔티티 접근자는 Getter와 fluent Accessors로 통일한다. | [entityHandwrittenAccessor](../../backend/config/checkstyle/checkstyle.xml) |
 | [rule-34](rule-34.md) | 단순한 생성자 주입은 RequiredArgsConstructor를 쓴다. | [requiredArgsConstructor](../../backend/config/checkstyle/checkstyle.xml), [리뷰](../../AGENTS.md) |
-| [rule-35](rule-35.md) | 의존은 명시 import로 보이고 wildcard·불필요 import를 두지 않는다. | [UnusedImports](../../backend/config/checkstyle/checkstyle.xml), [AvoidStarImport](../../backend/config/checkstyle/checkstyle.xml), [RedundantImport](../../backend/config/checkstyle/checkstyle.xml), [IllegalImport](../../backend/config/checkstyle/checkstyle.xml), [fullyQualifiedName](../../backend/config/checkstyle/checkstyle.xml) |
+| [rule-35](rule-35.md) | Java 코드는 Checkstyle 표준 검사가 정한 import, 예외 표시, 표현, 이름, 중괄호 모양을 따른다. | [UnusedImports](../../backend/config/checkstyle/checkstyle.xml), [AvoidStarImport](../../backend/config/checkstyle/checkstyle.xml), [RedundantImport](../../backend/config/checkstyle/checkstyle.xml), [IllegalImport](../../backend/config/checkstyle/checkstyle.xml), [fullyQualifiedName](../../backend/config/checkstyle/checkstyle.xml), [EmptyCatchBlock](../../backend/config/checkstyle/checkstyle.xml), [EmptyStatement](../../backend/config/checkstyle/checkstyle.xml), [EqualsHashCode](../../backend/config/checkstyle/checkstyle.xml), [StringLiteralEquality](../../backend/config/checkstyle/checkstyle.xml), [FallThrough](../../backend/config/checkstyle/checkstyle.xml), [MissingOverride](../../backend/config/checkstyle/checkstyle.xml), [SimplifyBooleanExpression](../../backend/config/checkstyle/checkstyle.xml), [SimplifyBooleanReturn](../../backend/config/checkstyle/checkstyle.xml), [ModifierOrder](../../backend/config/checkstyle/checkstyle.xml), [UpperEll](../../backend/config/checkstyle/checkstyle.xml), [ArrayTypeStyle](../../backend/config/checkstyle/checkstyle.xml), [PackageName](../../backend/config/checkstyle/checkstyle.xml), [TypeName](../../backend/config/checkstyle/checkstyle.xml), [MethodName](../../backend/config/checkstyle/checkstyle.xml), [MemberName](../../backend/config/checkstyle/checkstyle.xml), [ParameterName](../../backend/config/checkstyle/checkstyle.xml), [LocalVariableName](../../backend/config/checkstyle/checkstyle.xml), [LocalFinalVariableName](../../backend/config/checkstyle/checkstyle.xml), [StaticVariableName](../../backend/config/checkstyle/checkstyle.xml), [LambdaParameterName](../../backend/config/checkstyle/checkstyle.xml), [RecordComponentName](../../backend/config/checkstyle/checkstyle.xml), [ClassTypeParameterName](../../backend/config/checkstyle/checkstyle.xml), [MethodTypeParameterName](../../backend/config/checkstyle/checkstyle.xml), [ConstantName](../../backend/config/checkstyle/checkstyle.xml), [EmptyLineSeparator](../../backend/config/checkstyle/checkstyle.xml), [OneStatementPerLine](../../backend/config/checkstyle/checkstyle.xml), [LeftCurly](../../backend/config/checkstyle/checkstyle.xml), [RightCurly](../../backend/config/checkstyle/checkstyle.xml), [NeedBraces](../../backend/config/checkstyle/checkstyle.xml) |
 | [rule-36](rule-36.md) | 로거는 Slf4j로 선언한다. | [lombokLogger](../../backend/config/checkstyle/checkstyle.xml) |
-| [rule-37](rule-37.md) | 의도적으로 삼키는 예외는 ignored 또는 expected로 표시한다. | [EmptyCatchBlock](../../backend/config/checkstyle/checkstyle.xml) |
-| [rule-38](rule-38.md) | 빈 문장·불완전한 equals/hashCode·문자열 ==·누락된 override·실수한 fallthrough를 막는다. | [EmptyStatement](../../backend/config/checkstyle/checkstyle.xml), [EqualsHashCode](../../backend/config/checkstyle/checkstyle.xml), [StringLiteralEquality](../../backend/config/checkstyle/checkstyle.xml), [FallThrough](../../backend/config/checkstyle/checkstyle.xml), [MissingOverride](../../backend/config/checkstyle/checkstyle.xml) |
-| [rule-39](rule-39.md) | 같은 표현은 단순한 boolean·표준 modifier·배열·long 표기를 쓴다. | [SimplifyBooleanExpression](../../backend/config/checkstyle/checkstyle.xml), [SimplifyBooleanReturn](../../backend/config/checkstyle/checkstyle.xml), [ModifierOrder](../../backend/config/checkstyle/checkstyle.xml), [UpperEll](../../backend/config/checkstyle/checkstyle.xml), [ArrayTypeStyle](../../backend/config/checkstyle/checkstyle.xml) |
-| [rule-40](rule-40.md) | Java 식별자는 타입·메서드·값 종류별 표준 이름 모양을 따른다. | [PackageName](../../backend/config/checkstyle/checkstyle.xml), [TypeName](../../backend/config/checkstyle/checkstyle.xml), [MethodName](../../backend/config/checkstyle/checkstyle.xml), [MemberName](../../backend/config/checkstyle/checkstyle.xml), [ParameterName](../../backend/config/checkstyle/checkstyle.xml), [LocalVariableName](../../backend/config/checkstyle/checkstyle.xml), [LocalFinalVariableName](../../backend/config/checkstyle/checkstyle.xml), [StaticVariableName](../../backend/config/checkstyle/checkstyle.xml), [LambdaParameterName](../../backend/config/checkstyle/checkstyle.xml), [RecordComponentName](../../backend/config/checkstyle/checkstyle.xml), [ClassTypeParameterName](../../backend/config/checkstyle/checkstyle.xml), [MethodTypeParameterName](../../backend/config/checkstyle/checkstyle.xml), [ConstantName](../../backend/config/checkstyle/checkstyle.xml) |
-| [rule-41](rule-41.md) | 문장·중괄호·메서드 구분은 정해진 형식을 따른다. | [EmptyLineSeparator](../../backend/config/checkstyle/checkstyle.xml), [OneStatementPerLine](../../backend/config/checkstyle/checkstyle.xml), [LeftCurly](../../backend/config/checkstyle/checkstyle.xml), [RightCurly](../../backend/config/checkstyle/checkstyle.xml), [NeedBraces](../../backend/config/checkstyle/checkstyle.xml) |
 | [rule-42](rule-42.md) | 긴 함수는 분리 후보로 표시한다. | [MethodLength](../../backend/config/checkstyle/checkstyle.xml), [max-lines-per-function](../../oxlint.config.ts) |
 | [rule-43](rule-43.md) | 포맷은 고정된 formatter와 바뀐 파일 범위로 적용한다. | [spotlessCheck](../../backend/build.gradle.kts), [format:check](../../web/package.json), [포맷 회귀](../../test/spotless-jdt.test.ts) |
 | [rule-44](rule-44.md) | 파일 길이 상한과 기존 위반 기준을 지킨다. | [파일 길이](../../scripts/checks/check-file-length.mjs) |
@@ -112,3 +107,104 @@
 | [rule-89](rule-89.md) | hermes 밖은 Hermes의 실행 port와 실행 타입에 의존하지 않는다. | [ONLY_HERMES_USES_HERMES_RUN_TYPES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-90](rule-90.md) | acp 밖은 ACP 구현에 의존하지 않는다. | [ONLY_ACP_USES_ACP](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-91](rule-91.md) | 지금 동작 문서와 에이전트 지침은 프레임워크와 런타임 버전을 적지 않고 빌드 파일을 가리킨다. | [문서 버전 표기](../../test/repo/doc-versions.test.ts), [리뷰](../../AGENTS.md) |
+
+## 넘긴 번호
+
+합친 번호의 파일은 제목과 `[rule-N](rule-N.md)로 합쳤다.` 한 문장만, 폐지한 번호의 파일은 `폐지했다. <까닭>.` 한 문장만 갖는다.
+합친 곳은 위 목록에 있는 번호여야 한다. 넘긴 번호를 다시 넘기지 않는다.
+코드 주석과 리뷰의 옛 번호는 이 파일을 거쳐 찾으므로 한꺼번에 고치지 않고, 그 파일을 고칠 때 바꾼다. 루트 `AGENTS.md` 의 리뷰 규칙 표만 지금 번호를 써야 한다.
+
+| 번호 | 넘긴 곳 |
+| --- | --- |
+| [rule-37](rule-37.md) | [rule-35](rule-35.md)로 합쳤다. |
+| [rule-38](rule-38.md) | [rule-35](rule-35.md)로 합쳤다. |
+| [rule-39](rule-39.md) | [rule-35](rule-35.md)로 합쳤다. |
+| [rule-40](rule-40.md) | [rule-35](rule-35.md)로 합쳤다. |
+| [rule-41](rule-41.md) | [rule-35](rule-35.md)로 합쳤다. |
+
+## 정리 계획
+
+사용자 결정(2026-12-10, 2026-12-11)에 따라 91개 규칙을 관심사로 묶고 겹치는 규칙을 폐지해 30개로 줄인다.
+묶음은 가장 낮은 번호를 남긴다. 단계가 끝날 때마다 해당 줄을 지우고, 모두 끝나면 이 절을 지운다.
+2026-12-11 에 전체 규칙을 다시 읽어 확인했다. 도구로만 지키는 규칙 64개, 도구와 리뷰가 함께 보는 규칙 19개, 리뷰로만 보는 규칙 8개다.
+
+### 묶음
+
+| 남길 번호 | 합칠 번호 | 관심사 |
+| --- | --- | --- |
+| rule-1 | rule-19 | 시각은 주입한 Clock 에서 얻는다 |
+| rule-3 | rule-4 | 최상위 패키지 의존 방향 |
+| rule-5 | rule-6, rule-18 | 기능 안 층의 방향과 책임 |
+| rule-11 | rule-12, rule-89, rule-90 | 실행 호출은 runtime port 를 거친다 |
+| rule-14 | rule-20 | 쓰지 않거나 한곳에서만 쓰는 라이브러리 API |
+| rule-15 | rule-25 | 공개 타입은 파일로 나눈다 |
+| rule-16 | rule-17 | 테스트 이름과 공유 테스트 기반 |
+| rule-21 | rule-22 | 요청 밖 가상 스레드 |
+| rule-24 | rule-28, rule-29, rule-74 | 설정 record 의 위치, 검증, 읽는 경로 |
+| rule-26 | rule-30, rule-31 | 엔티티와 저장 타입은 `domain.entity`, `domain.type` 에 둔다 |
+| rule-32 | rule-33, rule-34, rule-36, rule-86, rule-87 | Lombok 선언과 생성자 주입 |
+| rule-35 | (완료) | Checkstyle 표준 검사 |
+| rule-42 | rule-44 | 함수와 파일 길이 |
+| rule-45 | rule-78 | 기준 파일 |
+| rule-46 | rule-67 | 공개 저장소의 운영값 |
+| rule-47 | rule-48, rule-49, rule-62 | 권한 경계 |
+| rule-50 | rule-51, rule-85 | 스키마와 MySQL |
+| rule-52 | rule-53, rule-91 | 문서 언어, 자리, 버전 표기 |
+| rule-55 | rule-57 | 브라우저 보안 경계 |
+| rule-59 | rule-60 | web 테스트 실행 환경 |
+| rule-61 | rule-69 | 화면 갱신이 불필요한 요청과 재생성을 만들지 않는다 |
+| rule-63 | rule-64, rule-66 | Hermes 확장 경계와 호환성 |
+| rule-70 | rule-71, rule-72, rule-73, rule-75 | application 패키지 모양 |
+| rule-76 | rule-77 | 하위 기능 |
+| rule-79 | rule-81, rule-82, rule-83, rule-84 | admin 경계 |
+
+묶지 않고 그대로 두는 번호는 rule-43, rule-54, rule-56, rule-65, rule-68 이다.
+
+요약과 다르게 정한 곳은 아래와 같다.
+
+- 감사 요약은 68개를 22개 묶음으로 잡았다. 다시 읽어 50개를 25개 묶음에 합치고 11개를 폐지한다. 남는 번호는 30개다.
+- rule-30, rule-31 은 사용자 결정대로 폐지하지 않는다. 엔티티 묶음(rule-26)에 넣고, 엔티티를 `domain.entity` 로 옮기는 작업이 끝나면 검사 범위를 모든 기능으로 넓힌다.
+- rule-4 는 rule-3 이 막지 않는다. `shared` 가 층 순서표에 없어 따로 검사하므로 폐지하지 않고 rule-3 에 합친다.
+- rule-87 은 엔티티 묶음이 아니라 Lombok 묶음에 둔다. 검사가 Lombok annotation 을 소스에서 읽는 같은 도구이기 때문이다.
+
+### 폐지
+
+| 번호 | 까닭 | 코드 참조 수 |
+| --- | --- | --- |
+| rule-2 | rule-3 의 순서표가 한 방향이라 순환이 생길 수 없다 | 8 |
+| rule-10 | 순서표에서 mcp 가 orchestration 위에 있다 | 6 |
+| rule-13 | 순서표에서 people 이 hermes 위에 있다 | 2 |
+| rule-80 | 순서표에서 admin 이 맨 위다 | 3 |
+| rule-88 | 순서표에서 runtime 이 hermes 아래에 있다 | 4 |
+| rule-27 | rule-5 의 층 방향이 domain 에서 위 층으로 가는 의존을 막는다 | 2 |
+| rule-7, rule-8, rule-9, rule-23 | 클래스 이름을 고정해 한 번의 패키지 이동만 지켰다. 위치는 rule-70, rule-72, rule-74, rule-79 가, 관리자 확인은 rule-82 가 모든 기능에 같은 규칙으로 지킨다 | 각 2 |
+| rule-58 | 패키지 구조와 상관없는 화면 문구 지침이다. web 문서로 옮긴다 | 3 |
+
+코드 참조 수는 `docs/code-rules/` 밖에서 번호를 쓴 줄 수다.
+rule-2, 10, 13, 80, 88 을 폐지하는 PR 은 rule-3 의 기준 파일에 얼린 줄이 없는지 먼저 확인한다. 얼린 줄이 있으면 그 간선이 순환을 만들 수 있다.
+
+### 자동화
+
+| 번호 | 지금 | 옮길 도구 |
+| --- | --- | --- |
+| rule-54 | 리뷰 | 저장소 테스트로 테스트 자원의 `application.yml` 을 막고, ArchUnit 으로 `RestClient.Builder` 를 만드는 곳에 timeout 설정을 요구한다 |
+| rule-56 | 토큰 검사와 리뷰 | oxlint 로 화면 코드의 `#` 색과 `bg-white`, `bg-black` 을 막는다 |
+| rule-57 | 리뷰 | 저장소 테스트로 Markdown 렌더러의 HTML 허용 설정을 막는다 |
+| rule-60 | 리뷰 | oxlint 로 브라우저 테스트의 고정 대기(`waitForTimeout`)를 막는다. 지금 8곳이 있다 |
+| rule-62 | 리뷰 | 저장소 테스트로 운영 코드의 테스트 환경 인증 분기를 막는다 |
+
+rule-61 과 rule-63 은 자동화 방법을 찾지 못해 리뷰로 둔다.
+
+### PR 단계
+
+1. 번호 넘김 장치와 이 계획, Checkstyle 묶음(rule-35). 이 PR 이다.
+2. rule-3 이 막는 폐지(rule-2, 10, 13, 80, 88)와 rule-27. ArchRule 과 그 테스트를 지운다. rule-27 은 rule-5 의 기준 파일에 domain 줄이 없는지 먼저 확인한다.
+3. 클래스 이름을 고정한 폐지(rule-7, 8, 9, 23). 관련 테스트 코드 약 1,600줄을 지운다.
+4. rule-58 을 web 문서로 옮기고 폐지한다.
+5. backend 구조 묶음(rule-3, 5, 11, 26, 70, 76, 79). ArchRule 의 `/** rule-N: */` 주석을 남길 번호로 바꾼다.
+6. backend 코드 모양 묶음(rule-1, 14, 15, 16, 21, 24, 32, 42, 45, 50).
+7. 리뷰가 함께 보는 묶음(rule-46, 47, 52, 55, 59, 61, 63). 루트 `AGENTS.md` 의 리뷰 규칙 표를 남길 번호로 바꾼다.
+8. 자동화(rule-54, 56, 57, 60, 62). 도구를 더하면 검사 칸에서 `리뷰` 를 줄인다.
+9. 엔티티 이동이 끝난 뒤 rule-26 묶음의 검사 범위를 모든 기능으로 넓힌다.
+
+합치는 PR 은 묶음의 검사 링크를 남길 번호의 행으로 모으고, 그 검사 소스가 남길 번호를 참조하게 고친다. 모듈 `AGENTS.md` 의 규칙 표는 넘긴 파일로 이어지므로 그 묶음 PR 에서 함께 맞춘다.

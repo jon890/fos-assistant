@@ -78,6 +78,7 @@ To get there, the goal is to let you connect general-purpose plugins into an age
 General-purpose plugins live in this repository under `connectors/` and are maintained here ([ADR-20261203 / general-purpose-plugins](hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)).
 They are:
 
+- **GitHub**: it searches and reads the issues of your repositories, and creates issues, comments and changes labels through the GitHub API instead of driving a browser. It does not create a second open issue with the same title, never closes or deletes issues, and never changes code.
 - **Gmail**: it searches and reads your mail and filters without asking, and creates drafts, sends, replies, manages labels and changes filters only after you approve. It never moves mail to the trash or deletes it.
 - **Naver Blog**: it uses the Naver account you signed in to in your browser and, after you approve, saves a post with your chat photos as a Naver Blog draft. It never publishes.
 - **Naver Shopping**: it uses the Naver account you signed in to in your browser to search products, read product details and find your past purchases, and fills the Naver order sheet for one product you approve. It never presses the payment button; you pay yourself, and it then checks that the order went through.

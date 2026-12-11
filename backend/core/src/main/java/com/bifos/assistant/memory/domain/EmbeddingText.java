@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.application;
+package com.bifos.assistant.memory.domain;
 
 import com.bifos.assistant.shared.util.Sha256;
 import java.nio.charset.StandardCharsets;
@@ -17,8 +17,7 @@ public final class EmbeddingText {
 
 
     /**
-     * 모델 이름과 글의 SHA-256 이다. KEK 가 없는 설치의 지문이고, 이관이 옛 지문을 알아보는 데도 쓴다. 지문은 {@link MemoryTexts#embeddingFingerprint}
-     * 가 낸다.
+     * 모델 이름과 글의 SHA-256 이다. KEK 가 없는 설치에서 쓰고, 이관 때 기존 지문을 알아보는 데도 쓴다.
      */
     public static byte[] plainFingerprint(String model, String text) {
         return Sha256.newDigest().digest((model + "\n" + text).getBytes(StandardCharsets.UTF_8));

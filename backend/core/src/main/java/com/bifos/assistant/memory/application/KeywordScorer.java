@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.KeywordScore;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
+import com.bifos.assistant.memory.domain.KoreanBigramTokenizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
