@@ -53,14 +53,14 @@
 | 만들기 | 관리자가 품질 화면에서 "평가 사용자 준비" 를 한 번 누른다(`POST /api/v1/admin/quality/evaluation-user`). 예약 주소(`evaluation@quality.invalid` 꼴, `.invalid` 는 메일이 가지 않는 예약 도메인)로 차례대로 만든다. (1) `PersonRegistrar.register` 가 허용 목록 행과 Hermes profile, key, MCP 토큰을 만든다. (2) `UserProvisioningService.resolve` 가 `app_user`(역할 `MEMBER`)를 만들고 첫 로그인 리스너(`FirstAgentCreator`)가 첫 에이전트를 만든다. (3) 같은 트랜잭션에서 전용 `UPDATE` 로 `evaluation` 을 켠다(data-schema "테이블을 추가하는 기준" 의 전용 `UPDATE` 규칙). (4) `AgentLifecycleService.create` 로 위임 대상 에이전트를 만든다. (5) 같은 트랜잭션에서 기본 비서의 기본 도구 대기 목록(`agent.pending_default_toolsets`)에 첫 로그인 기본 도구와 `image_gen`, `vision` 을 더한다. 첫 로그인의 백그라운드 작업이 커밋 뒤 기본 도구를 쓰고, 이어서 `AgentPendingToolsets.attempt` 가 행 잠금 안에서 그 목록을 실행 공간 안으로 켠다. 준비가 Hermes 도구 목록을 따로 읽고 통째로 쓰면 백그라운드 쓰기와 겹쳐 나중에 쓴 쪽이 다른 쪽 이름을 지우므로 직접 쓰지 않는다. (6) 기본 비서에 계정 없이 연결하는 쓰기 도구 플러그인(커리어, `fos-career`)을 사용자가 화면에서 하는 것과 같은 서비스 경로(`ConnectorConnectionService.register`, `ConnectorBindingService.bind`)로 칸을 비워 연결하고 붙인다(`EvaluationUserService.ensureWriteTool`). 아침 브리핑의 쓰기 0건 시나리오가 준비 조건으로 본다([시나리오 확인 설계](../scenario-checks/design.md) 의 "아침 브리핑의 쓰기 0건 (PR6)"). 칸이 비어 있어 쓰기 도구를 불러도 실제 계정에 닿지 않고, 도구 상시 허락은 주지 않는다. 카탈로그에 없거나 붙이지 못하면 로그만 남기고 준비는 끝낸다. 바인딩은 실제 사용자와 같은 반영 주기가 `READY` 로 바꾼다. 상태는 카탈로그에 그 플러그인이 있을 때 바인딩이 `READY` 인지 보고, 아니면 빠진 것에 까닭을 남긴다. 바인딩이 없거나 연결을 쓸 수 없으면 `WRITE_TOOL_UNBOUND`, `reload_pending` 반영을 기다리면 `WRITE_TOOL_APPLYING`, `restart_required` 로 재시작을 기다리면 `WRITE_TOOL_RESTART_REQUIRED`, 자동 반영이 실패해 예정이 비었으면 `WRITE_TOOL_APPLY_FAILED`(관리자 다시 확인), 카탈로그를 읽지 못하면 `WRITE_TOOL_UNREADABLE` 이다. 카탈로그에 없는 환경은 시나리오가 `NO_WRITE_TOOL` 로 알리므로 상태에서 보지 않는다. 이미 있으면 빠진 것만 채우고, 도구는 같은 목록에 더한 뒤 `attempt` 를 바로 부른다. 실행 공간과 첨부 정책에 평가 profile 을 등록하는 일은 운영 저장소가 먼저 한다(아래 "운영 저장소에 넘길 요청"). 등록 전에 준비하면 그 도구가 켜지지 않으므로, 상태는 셸, 파일 도구까지 모두 켜졌는지 보고 빠졌으면 "정책 등록 필요"(`POLICY_REGISTRATION_REQUIRED`), Hermes 가 목록을 돌려주지 않으면 `TOOLS_UNREADABLE` 로 돌려준다. 처음 준비한 직후에는 백그라운드 작업이 도는 중이라 잠시 "정책 등록 필요" 가 남을 수 있다 |
 | 에이전트 | 기본 에이전트 하나와 위임 대상 에이전트 하나. 기본 에이전트의 기본 도구는 첫 에이전트를 만들 때처럼 실행 공간 여부를 보고 켜지고, `image_gen` 과 `vision` 은 기본 도구 대기 목록을 거쳐 `AgentDefaultToolsets.enablePending` 으로 실행 공간 안에서만 켠다. 셸·파일 도구를 실행 공간 밖으로 켜는 쓰기(`AgentToolService.writeAsAdmin`)는 쓰지 않는다. Hermes 내장 위임(`delegation`, `delegate_task`)은 켜지 않는다. 켜면 모델이 자식 실행 줄이 남지 않는 내부 하위 작업을 써 위임 확인이 흔들린다. 위임 확인은 늘 켜진 Control Plane MCP 의 `agent_delegate` 로 위임 대상 에이전트의 code 를 지정해 맡긴다. 그 code 를 문항에 넣어 다른 사용자의 공개 에이전트로 가지 않게 한다. 평가 사용자의 에이전트는 기본 도구 대기 알림(`DEFAULT_TOOLS_PENDING`)에서 뺀다 |
 | 미리 넣는 기억 | 기억 읽기 확인용 개인 기억 한 줄. 그날 바뀌지 않는 지어낸 사실(예: 「평가 사용자가 좋아하는 색은 청록이다」)을 준비할 때 한 번 넣는다. 요약 구역에 들 가상 사실(사는 곳, 가족, 맞벌이, 소득, 차. 원본은 `EvaluationFacts`)은 꺼내는 방식 「검색」 으로 넣어 본문이 요약이 된다. 준비와 평가 시작이 제목으로 빠진 것만 채운다(스펙 DECISION45). 상태의 빠진 것에는 넣지 않는다 |
-| 로그인 | 구글 로그인은 하지 않는다. Google 동의 화면에 주소를 더하지 않는다. 실행기가 `app_user` 행으로 `CurrentUser` 를 만든다. 운영 쪽은 같은 서명 key 로 만든 일반 토큰과 웹 세션으로 사람처럼 들어온다([평가 사용자를 실제 사용자처럼 쓰기](../evaluation-user-access/design.md)) |
+| 로그인 | 구글 로그인은 하지 않는다. Google 동의 화면에 주소를 더하지 않는다. 실행기가 `app_user` 행으로 `CurrentUser` 를 만든다. 운영 쪽은 같은 서명 key 로 만든 일반 토큰과 웹 세션으로 사람처럼 들어온다([평가 사용자 접근 설계](../evaluation-user-access/design.md#로그인-판정과-접근-판정)) |
 | 숨기기 | 아래 「숨기는 곳」 표 |
 
 **숨기는 곳.** 모두 `user` 보다 위 패키지라 `app_user.evaluation` 을 읽을 수 있다.
 
 | 화면이나 경로 | 바꿀 패키지 | 바꾸는 것 |
 | --- | --- | --- |
-| 구글 로그인 확인 | `people`(`SignInPolicy.admit`, `recordCompletion`) | `evaluation` 행을 거절한다. 매 요청 인증(`AllowedUserResolver.resolveAllowed`)과 접근 판정(`AllowedUserAccessPolicy`)은 평가 사용자를 사람처럼 판정해, 허용 목록 줄이 꺼졌거나 없을 때만 막는다([평가 사용자를 실제 사용자처럼 쓰기](../evaluation-user-access/design.md) 의 "로그인 판정과 접근 판정") |
+| 구글 로그인 확인 | `people`(`SignInPolicy.admit`, `recordCompletion`) | `evaluation` 행의 구글 로그인을 거절한다. 일반 토큰의 매 요청 인증과 도구의 접근 판정은 [평가 사용자 접근 설계](../evaluation-user-access/design.md#로그인-판정과-접근-판정)가 정한다 |
 | 관리자 사용자 목록 | `people`(`PersonAccessService.list`) | 남기고 「평가용」 표시를 붙인다. 끄기와 지우기는 막지 않는다 |
 | 에이전트 고르기, 공개 목록, 멘션 후보 | 없음 | 두 에이전트가 `PRIVATE` 이라 주인 말고는 읽지 못한다(`AgentService.readableBy`). 별도 필터를 두지 않는다. 관리자 에이전트 목록에는 남는다 |
 | 사용량 집계 | `usage` | 사용자별 행에서 빼고 「평가」 한 줄로 합친다 |
@@ -227,7 +227,7 @@ Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못
 | --- | --- |
 | 평가 비서의 Control Plane MCP 연결이 끊김 | 위 「평가 환경 오류」 |
 | 확인을 두 번 시작 | 도는 `DEPLOY_CHECK` 를 그대로 돌려준다. 시작은 평가 사용자 행 잠금(`AppUserRepository.findByIdForUpdate`) 안에서 `RUNNING` 인 `DEPLOY_CHECK` 를 찾아 하나만 만든다(「실행기 구현 메모」) |
-| `USER_BUSY`, `CONVERSATION_BUSY` | 평가 전용 사용자는 실행기만 쓰므로 정상이면 일어나지 않는다. 일어나면 그 기능을 `FAILED`, 까닭 `BUSY` 로 적는다 |
+| `USER_BUSY`, `CONVERSATION_BUSY` | 평가 사용자의 일반 API 나 웹 화면에서 시작한 실행과도 겹칠 수 있다. 실행 시작이 거절되면 그 기능을 `FAILED`, 까닭 `BUSY` 로 적는다 |
 | Hermes 연결 실패, 시간 초과, 실행 실패 | 그 기능 `FAILED`, 까닭은 실행 줄의 오류 종류를 고정 코드로 옮긴다 |
 | 정리 실패 | 결과는 바꾸지 않고 경고 로그를 남긴다. 실패한 기능의 대화는 하루 정리 작업이 30일 뒤 다시 지운다. 통과한 기능의 대화와 확인 중 생긴 기억은 결과에 번호가 없어 다시 지우지 않는다. 평가 전용 사용자에게만 남는다 |
 | 재기동으로 끊긴 기능 | 대화 번호 없이 `INTERRUPTED` 로 적어 그 대화는 정리되지 않는다. 예약 작업 발화 도중이면 보관 처리하지 못한 작업이 재기동 뒤 한 번 발화한다. 둘 다 평가 전용 사용자에게만 남는다 |
