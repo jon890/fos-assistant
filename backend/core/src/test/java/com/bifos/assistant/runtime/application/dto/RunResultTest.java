@@ -21,19 +21,10 @@ class RunResultTest {
 
 
     @Test
-    @DisplayName("두 run 이 모두 넣지 못한 글을 돌려주면 받은 순서대로 줄바꿈으로 이어 둘 다 남긴다")
-    void followedByKeepsBothPendingSteers() {
-        RunResult merged = result("run-1", "", "A", null).followedBy(result("run-2", "답", "B", null));
-
-        assertThat(merged.pendingSteer()).isEqualTo("A\nB");
-    }
-
-
-    @Test
-    @DisplayName("한 run 만 넣지 못한 글을 돌려주면 그 글만 남긴다")
-    void followedByKeepsSinglePendingSteer() {
-        assertThat(result("run-1", "", "A", null).followedBy(result("run-2", "답", null, null)).pendingSteer()).isEqualTo("A");
+    @DisplayName("넣지 못한 글은 이어 보낸 run 의 것만 남는다")
+    void followedByKeepsLaterPendingSteer() {
         assertThat(result("run-1", "", null, null).followedBy(result("run-2", "답", "B", null)).pendingSteer()).isEqualTo("B");
+        assertThat(result("run-1", "", null, null).followedBy(result("run-2", "답", null, null)).pendingSteer()).isNull();
     }
 
 

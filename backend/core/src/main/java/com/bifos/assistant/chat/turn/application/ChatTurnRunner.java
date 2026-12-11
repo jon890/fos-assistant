@@ -306,6 +306,7 @@ public class ChatTurnRunner {
                 result = chatRunEvents.askAgainIfEmpty(
                     handle, pending, choice, chatRunEvents.awaitCompletion(pending, runId), streaming ? onEvent : null);
                 steerEnd.result = result;
+                chatRunEvents.failIfStillEmpty(handle, pending, choice, result);
             } catch (RuntimeException ex) {
                 chatTurnStopper.cancelAndHoldIfStopConfirmed(handle, pending, choice);
                 throw ex;

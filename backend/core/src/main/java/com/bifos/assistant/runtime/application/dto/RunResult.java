@@ -60,8 +60,8 @@ public record RunResult(
 
 
     /**
-     * 같은 세션에 이어 보낸 run 의 결과와 합친다. 답과 상태는 {@code next} 의 것이고 사용량은 두 run 을 더한다. 끼워 넣지 못한 글은 두 run 의 것을 받은
-     * 순서대로 줄바꿈으로 잇는다. Hermes 가 한 run 에서 돌려주는 모양과 같아 steer 정리가 두 말풍선을 함께 다음 차례로 넘긴다.
+     * 같은 세션에 이어 보낸 run 의 결과와 합친다. 답과 상태, 끼워 넣지 못한 글은 {@code next} 의 것이고 사용량은 두 run 을 더한다. 끼워 넣지 못한 글이
+     * 돌아온 run 뒤에는 이어 보내지 않으므로 이 run 의 글은 없다.
      */
     public RunResult followedBy(RunResult next) {
         TokenUsage summed = usage == null ? next.usage : usage.plus(next.usage);
@@ -76,7 +76,7 @@ public record RunResult(
             next.error,
             summed,
             next.runtime != null ? next.runtime : runtime,
-            joinSteer(pendingSteer, next.pendingSteer),
+            next.pendingSteer,
             pendingSteerKnown && next.pendingSteerKnown,
             next.providerBlocked,
             sessionLost || next.sessionLost);
@@ -87,13 +87,5 @@ public record RunResult(
     public RunResult withRunId(String otherRunId) {
         return new RunResult(otherRunId, sessionId, outcome, statusLabel, output, model, provider, error, usage, runtime, pendingSteer,
             pendingSteerKnown, providerBlocked, sessionLost);
-    }
-
-
-    private static String joinSteer(String earlier, String later) {
-        if (earlier == null || earlier.isBlank()) {
-            return later;
-        }
-        return later == null || later.isBlank() ? earlier : earlier + "\n" + later;
     }
 }

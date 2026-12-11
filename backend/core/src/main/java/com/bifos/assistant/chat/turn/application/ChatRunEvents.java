@@ -28,6 +28,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
@@ -107,7 +108,8 @@ class ChatRunEvents {
      * @throws ApiException 다시 물어도 답이 비었다. 실행은 {@link ErrorCode#EMPTY_ANSWER} 실패로 남는다
      */
     RunResult askAgainIfEmpty(TurnHandle handle, PendingTurn pending, ModelChoice choice, RunResult first, Consumer<ChatEvent> onEvent) {
-        if (!first.succeededWithoutAnswer() || TurnIntent.unattended(pending.intent()) || turns.isStopConfirmed(handle)) {
+        if (!asksAgain(handle, pending, first) || first.pendingSteer() != null && !first.pendingSteer().isBlank()) {
+            // 끼워 넣지 못하고 돌아온 글은 다음 차례를 열어 답을 받는다. 다시 물으면 두 run 의 돌아온 글이 섞여 이미 넣은 글이 다시 갈 수 있다
             return first;
         }
         log.info("empty answer, asking once more executionId={}", pending.execution().id());
@@ -126,7 +128,10 @@ class ChatRunEvents {
             // 제출 시각과 응답 시간의 제출 시각은 첫 run 의 것을 둔다. 재기동 뒤 대조가 도는 run 을 보도록 run 번호는 새 run 으로 바꾼다
             try {
                 intake.checkSubmit("chat-turn");
-                executions.beginEventObservation(again.execution());
+                // 첫 run 의 사건을 다 보지 못했으면 그 표시를 남긴다. 다시 묻는 run 만 끝까지 봐도 실행 전체를 다 본 것으로 두지 않는다
+                if (again.execution().eventObservation() != EventObservation.INCOMPLETE) {
+                    executions.beginEventObservation(again.execution());
+                }
                 lostRunRelease.beforeSubmit(again.command());
                 runId = runtimes.of(command.target()).submit(again.command());
             } catch (ApiException ex) {
@@ -143,12 +148,29 @@ class ChatRunEvents {
         } finally {
             turns.untrackRun(pending.execution().id(), runId);
         }
-        if (!merged.succeededWithoutAnswer() || turns.isStopConfirmed(handle)) {
-            return merged;
+        return merged;
+    }
+
+
+    /**
+     * {@link #askAgainIfEmpty} 뒤에도 답이 비었으면 실행을 {@link ErrorCode#EMPTY_ANSWER} 실패로 남기고 예외를 던진다. 부르는 쪽이 steer 정리에 쓸
+     * 결과를 먼저 적은 뒤에 부른다. 끼워 넣은 글이 돌아와 다시 묻지 않은 turn 은 지금 경로로 둔다.
+     *
+     * @throws ApiException 다시 물어도 답이 비었다
+     */
+    void failIfStillEmpty(TurnHandle handle, PendingTurn pending, ModelChoice choice, RunResult result) {
+        if (!asksAgain(handle, pending, result) || result.pendingSteer() != null && !result.pendingSteer().isBlank()) {
+            return;
         }
-        executions.fail(pending.execution(), pending.agent(), merged, choice, ErrorCode.EMPTY_ANSWER.name());
+        executions.fail(pending.execution(), pending.agent(), result, choice, ErrorCode.EMPTY_ANSWER.name());
         append(pending, ExecutionEventType.RUN_FAILED, ErrorCode.EMPTY_ANSWER.name());
         throw new ApiException(ErrorCode.EMPTY_ANSWER, "the agent finished twice without an answer");
+    }
+
+
+    /** 사람이 연 turn 이 중지 없이 성공했는데 답 글이 비었는가. */
+    private boolean asksAgain(TurnHandle handle, PendingTurn pending, RunResult result) {
+        return result.succeededWithoutAnswer() && !TurnIntent.unattended(pending.intent()) && !turns.isStopConfirmed(handle);
     }
 
 

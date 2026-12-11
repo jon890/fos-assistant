@@ -192,6 +192,19 @@ class EmptyAnswerRetryTest {
 
 
     @Test
+    @DisplayName("끼워 넣지 못한 글이 돌아온 turn 은 답이 비어도 다시 묻지 않고 실패로 남기지 않는다. 돌아온 글이 다음 차례를 열어 답을 받는다")
+    void returnedSteerSkipsAskingAgain() {
+        stub().willAnswer(command -> new HermesRunResult("run-0", command.sessionId(), "completed", "", "model", "provider", null,
+            new TokenUsage(10L, null, 5L, 15L), null, "이것도 같이 봐 줘"));
+
+        ChatTurn turn = chat.send(user, null, "끼운 글이 돌아오는 빈 답", "empty-answer");
+
+        assertThat(stub().received()).extracting(HermesRunCommand::input).noneMatch(input -> input.startsWith(ASK_AGAIN));
+        assertThat(executions.findById(turn.executionId()).orElseThrow().status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+    }
+
+
+    @Test
     @DisplayName("다시 묻기는 한 번만 한다. 세 번째 run 을 보내지 않는다")
     void asksAgainOnlyOnce() {
         answerInOrder("", "", "세 번째 답");
