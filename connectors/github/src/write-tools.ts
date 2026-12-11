@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  CLOCK_SKEW_MS,
   PAGE_SIZE,
   TITLE_MAX_CHARS,
   TITLE_QUERY_MAX_CHARS,
@@ -212,6 +213,7 @@ export function registerWriteTools(register: RegisterTool) {
       const issueNumber = numberArg(number);
       const content = textArg(body, WRITE_BODY_MAX_CHARS);
       let posted: GithubData | undefined;
+      const startedAt = Date.now();
       try {
         posted = (
           await call.api(
@@ -224,6 +226,7 @@ export function registerWriteTools(register: RegisterTool) {
         if (!(error instanceof GithubError) || !error.outcomeUnknown)
           throw error;
         // 답을 받지 못했다. 그 이슈의 최근 댓글에서 이 사용자가 방금 쓴 같은 본문을 찾는다.
+        // 이번 요청보다 앞서 쓰인 같은 본문의 댓글은 이번에 쓴 것이 아니므로 만든 시각으로 뺀다.
         const made = await (async () => {
           const author = await login(call);
           const issue = await readIssue(call, target, issueNumber);
@@ -237,7 +240,10 @@ export function registerWriteTools(register: RegisterTool) {
             .reverse()
             .find(
               (comment) =>
-                comment?.user?.login === author && comment?.body === content,
+                comment?.user?.login === author &&
+                comment?.body === content &&
+                Date.parse(comment?.created_at ?? "") >=
+                  startedAt - CLOCK_SKEW_MS,
             );
         })().catch(() => undefined);
         if (!made)

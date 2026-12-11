@@ -70,12 +70,19 @@ describe("댓글 달기", () => {
       (fake) => {
         fake.on("GET", "/user", { login: "me" });
         fake.on("POST", `${ISSUE}/comments`, {}, 502);
-        fake.on("GET", ISSUE, issue(5, "이슈", { comments: 2 }));
+        fake.on("GET", ISSUE, issue(5, "이슈", { comments: 3 }));
         fake.on("GET", `${ISSUE}/comments`, [
           { user: { login: "other" }, body: "확인했습니다" },
           {
             user: { login: "me" },
             body: "확인했습니다",
+            created_at: "2020-01-01T00:00:00Z",
+            html_url: "https://github.com/acme/app/issues/5#issuecomment-1",
+          },
+          {
+            user: { login: "me" },
+            body: "확인했습니다",
+            created_at: new Date().toISOString(),
             html_url: COMMENT_URL,
           },
         ]);
@@ -87,6 +94,39 @@ describe("댓글 달기", () => {
           body: "확인했습니다",
         });
         expect(body).toEqual({ url: COMMENT_URL, verified: true });
+        expect(fake.seen("POST", `${ISSUE}/comments`)).toHaveLength(1);
+      },
+    );
+  });
+
+  test("댓글 응답을 받지 못했고 같은 본문의 내 댓글이 예전 것뿐이면 성공으로 보지 않고 GITHUB_WRITE_UNKNOWN 이다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("GET", "/user", { login: "me" });
+        fake.on("POST", `${ISSUE}/comments`, {}, 502);
+        fake.on("GET", ISSUE, issue(5, "이슈", { comments: 2 }));
+        fake.on("GET", `${ISSUE}/comments`, [
+          {
+            user: { login: "me" },
+            body: "확인했습니다",
+            created_at: "2020-01-01T00:00:00Z",
+            html_url: COMMENT_URL,
+          },
+          {
+            user: { login: "me" },
+            body: "확인했습니다",
+            html_url: COMMENT_URL,
+          },
+        ]);
+      },
+      async (client, fake) => {
+        await expectFailure(
+          client,
+          "GITHUB_WRITE_UNKNOWN",
+          "add_github_issue_comment",
+          { repo: REPO, number: 5, body: "확인했습니다" },
+        );
         expect(fake.seen("POST", `${ISSUE}/comments`)).toHaveLength(1);
       },
     );

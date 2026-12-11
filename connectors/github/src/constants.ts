@@ -12,6 +12,11 @@ export const RESPONSE_MAX_BYTES = 5 * 1024 * 1024;
 /** 외부 호출 하나의 제한 시간과 도구 하나가 쓰는 전체 시간의 상한이다. */
 export const REQUEST_TIMEOUT_MS = 8_000;
 export const TOOL_DEADLINE_MS = 25_000;
+/**
+ * 답을 받지 못한 댓글을 찾을 때 이 머신과 GitHub 의 시계 차이로 봐주는 폭이다.
+ * 이번 요청보다 이만큼 넘게 앞서 쓰인 댓글은 이번에 쓴 것으로 보지 않는다.
+ */
+export const CLOCK_SKEW_MS = 120_000;
 export const TOKEN_PATTERN = /^[\x21-\x7e]{1,4096}$/;
 /** 저장소 인자는 `소유자/이름` 꼴이다. 경로 조각으로 쓰므로 다른 글자를 받지 않는다. */
 export const REPO =
