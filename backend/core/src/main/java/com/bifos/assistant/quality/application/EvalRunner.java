@@ -31,6 +31,7 @@ import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
+import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -113,7 +114,7 @@ class EvalRunner {
 
     /** 묶음을 차례로 돌리고 줄을 끝낸다. 도중의 예외는 남은 문항을 돌리지 않고 줄을 끝낸다. 한 문항이 환경 오류로 끝나면 남은 문항도 보내지 않고 환경 오류로 적는다. 연결이 끊긴 채 보내면 모델 호출만 쓰고 같은 실패가 되풀이된다. {@code model} 이 있으면 문항 대화의 모든 실행이 {@code tier} 대신 그 값으로 돈다. */
     void run(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier, ModelChoice model) {
-        boolean cleanedAll = true;
+        EvalCleanupOutcome cleanup = EvalCleanupOutcome.CLEANED;
         boolean stopped = false;
         String unrunReason = NOT_RUN;
         try {
@@ -130,8 +131,8 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout), new QuestionEnd(true, false));
-                    cleanedAll &= end.cleaned();
+                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout), new QuestionEnd(EvalCleanupOutcome.CLEANED, false));
+                    cleanup = cleanup.and(end.cleanup());
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId, primary.hermesProfile());
                         unrunReason = ENVIRONMENT;
@@ -139,17 +140,17 @@ class EvalRunner {
                 }
             }
         } catch (RuntimeException ex) {
-            cleanedAll = false;
+            cleanup = EvalCleanupOutcome.RETRY;
             stopped = true;
             log.error("평가가 도중에 멈췄다 runId={}", runId, ex);
         } finally {
-            finish(runId, bundles, cleanedAll, stopped, unrunReason);
+            finish(runId, bundles, cleanup, stopped, unrunReason);
         }
     }
 
 
     /** 묶음 결과로 줄을 끝낸다. 돌지 못한 문항은 실패(까닭 {@code unrunReason}. 보통 {@code NOT_RUN}, 환경 오류로 멈췄으면 {@code ENVIRONMENT})로 적어 묶음 결과의 분모와 오류에 넣는다. 적지 않으면 멈춘 평가가 앞 문항만으로 통과로 끝난다. 도중에 멈췄으면 묶음 결과와 상관없이 줄을 실패로 끝낸다. */
-    private void finish(Long runId, List<EvalBundle> bundles, boolean cleanedAll, boolean stopped, String unrunReason) {
+    private void finish(Long runId, List<EvalBundle> bundles, EvalCleanupOutcome cleanup, boolean stopped, String unrunReason) {
         try {
             QualityRun run = rows.findById(runId).orElseThrow();
             for (EvalBundle bundle : bundles) {
@@ -165,9 +166,8 @@ class EvalRunner {
             List<ItemResult> items = rows.findById(runId).orElseThrow().evalResult().items();
             List<BundleResult> results = bundles.stream().map(bundle -> EvalJudge.bundleResult(bundle, items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
                 .toList();
-            runs.finish(runId, results, stopped, cleanedAll);
+            runs.finish(runId, results, stopped, cleanup);
         } catch (RuntimeException ex) {
-            // 줄이 RUNNING 으로 남으면 재기동이 끝내고 EvalCleaner 가 다시 비운 뒤 비우기 끝남을 적는다
             log.error("평가 줄을 끝내지 못했다 runId={}", runId, ex);
         }
     }
@@ -180,7 +180,7 @@ class EvalRunner {
         if (filled.isEmpty()) {
             runs.record(runId, new ItemResult(bundleId, original.id(), EvalItemStatus.SKIPPED, null, List.of(), 0, null, null, null, List.of(),
                 original.keepConversation(), List.of(), null, original.tag(), null));
-            return new QuestionEnd(true, false);
+            return new QuestionEnd(EvalCleanupOutcome.CLEANED, false);
         }
         EvalQuestion question = filled.get();
         Instant startedAt = clock.instant();
@@ -252,7 +252,7 @@ class EvalRunner {
             answerScore = null;
         }
         long elapsedMs = Duration.ofNanos((answeredNanos == 0 ? System.nanoTime() : answeredNanos) - startedNanos).toMillis();
-        boolean cleaned = false;
+        EvalCleanupOutcome cleanup = EvalCleanupOutcome.RETRY;
         boolean dropped = false;
         List<Long> executionIds = List.of();
         Long conversationId = opened.current();
@@ -270,7 +270,7 @@ class EvalRunner {
                 failures = List.of();
                 answerScore = null;
             }
-            cleaned = true;
+            boolean cleaned = true;
             boolean stopWork = ACTION_FAILED.equals(reason)
                 || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
@@ -279,25 +279,25 @@ class EvalRunner {
                 cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
             }
             cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
+            cleanup = EvalCleanupOutcome.of(cleaned);
             List<MadeThing> made = runs.madeOf(runId, bundleId, question.id());
             if (!made.isEmpty()) {
-                cleaned &= cleaner.cleanMade(evaluation, made, cleaned);
+                cleanup = cleanup.and(cleaner.cleanMade(runId, bundleId, question.id(), evaluation, made, cleaned));
             }
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
-            // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
+            // 실패를 기록하고, 남은 것은 다음 시작과 하루 정리가 다시 비운다.
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
             status = EvalItemStatus.FAILED;
             reason = ACTION_FAILED.equals(reason) ? reason : RUN_FAILED;
-            // 비우다 멈췄으므로 남은 것이 있다. 참으로 두면 줄에 「비우기 끝남」 이 적혀 다시 비우기가 이 줄을 고르지 않는다
-            cleaned = false;
+            cleanup = EvalCleanupOutcome.RETRY;
         } finally {
             opened.release();
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
             answerScore, question.tag(), usage));
-        return new QuestionEnd(cleaned, environment);
+        return new QuestionEnd(cleanup, environment);
     }
 
 
@@ -308,7 +308,7 @@ class EvalRunner {
         }
     }
 
-    private record QuestionEnd(boolean cleaned, boolean environment) {
+    private record QuestionEnd(EvalCleanupOutcome cleanup, boolean environment) {
     }
 
 
