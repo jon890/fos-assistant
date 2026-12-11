@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.BrowserWaitDetail;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
+import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
@@ -188,6 +189,20 @@ class ChatRunEvents {
     }
 
 
+    /**
+     * 화면으로 보낼 답 조각이다. 예약 작업의 답은 끝의 알림용 요약 줄을 저장할 때 떼므로 흘릴 때도 보내지 않는다(알림 스펙 DECISION25). 그 밖의 turn 은 받은
+     * 조각 그대로다.
+     */
+    private static String visibleDelta(PendingTurn pending, String before, String text) {
+        if (!(pending.intent() instanceof TurnIntent.Scheduled)) {
+            return text;
+        }
+        String sent = NoticeSummary.visibleWhileStreaming(before);
+        String visible = NoticeSummary.visibleWhileStreaming(pending.streamed().toString());
+        return visible.startsWith(sent) ? visible.substring(sent.length()) : "";
+    }
+
+
     /** 스트림으로 온 사건을 화면으로 중계하면서 우리 이름으로도 옮겨 적는다. */
     void forward(PendingTurn pending, RunEvent event, Consumer<ChatEvent> onEvent) {
         append(pending, event);
@@ -196,11 +211,13 @@ class ChatRunEvents {
         if (kind == RunEventKind.MESSAGE_DELTA && event.text() != null) {
             executions.markFirstDelta(pending.execution());
             synchronized (pending) {
+                String before = pending.streamed().toString();
                 pending.streamed().append(event.text());
                 // 살펴보기의 답은 결과 블록의 JSON 이 섞인 글이라 흘리지 않는다. 검사해 그린 글만 남긴다.
-                if (check == null) {
-                    onEvent.accept(ChatEvent.delta(event.text()));
-                    if (!event.text().isBlank()) {
+                String delta = check == null ? visibleDelta(pending, before, event.text()) : "";
+                if (!delta.isEmpty()) {
+                    onEvent.accept(ChatEvent.delta(delta));
+                    if (!delta.isBlank()) {
                         responseTimes.streamed(pending);
                     }
                 }

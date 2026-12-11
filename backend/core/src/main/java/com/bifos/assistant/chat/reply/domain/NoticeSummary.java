@@ -22,6 +22,7 @@ public record NoticeSummary(String text, String summary) {
     /** 요약 한 줄의 글자 수 상한이다. 잠금 화면 알림에서 두 줄 안쪽이다. */
     public static final int MAX_LENGTH = 80;
 
+    private static final String OPEN = "<notice>";
     private static final Pattern NOTICE = Pattern.compile("^<notice>(.*)</notice>$");
     private static final Pattern FENCE = Pattern.compile("^(`{3,}|~{3,})");
     private static final Pattern BLANKS = Pattern.compile(AnswerBlocks.SPACE + "+");
@@ -57,6 +58,27 @@ public record NoticeSummary(String text, String summary) {
             lines.remove(found);
         }
         return new NoticeSummary(String.join("\n", lines).stripTrailing(), shorten(matcher.group(1)));
+    }
+
+
+    /**
+     * 흘러나오는 답 가운데 화면에 보낼 글이다. 다 온 표지 줄은 빼고, 아직 다 오지 않은 끝 줄이 표지로 시작할 수 있으면 다음 조각까지 보류한다.
+     * 다 온 표지 줄은 보류된 동안 보낸 적이 없으므로, 앞서 보낸 글은 늘 이 값의 앞부분이다. 저장할 때 떼는 {@link #split} 과 같은 표지만 본다.
+     *
+     * @param streamed 지금까지 받은 답 조각을 이은 글
+     */
+    public static String visibleWhileStreaming(String streamed) {
+        String[] lines = streamed.split("\n", -1);
+        StringBuilder visible = new StringBuilder();
+        for (int i = 0; i < lines.length - 1; i++) {
+            if (!NOTICE.matcher(lines[i].strip()).matches()) {
+                visible.append(lines[i]).append('\n');
+            }
+        }
+        String tail = lines[lines.length - 1];
+        String head = tail.stripLeading();
+        boolean maybeNotice = !head.isEmpty() && (OPEN.startsWith(head) || head.startsWith(OPEN));
+        return maybeNotice ? visible.toString() : visible.append(tail).toString();
     }
 
 
