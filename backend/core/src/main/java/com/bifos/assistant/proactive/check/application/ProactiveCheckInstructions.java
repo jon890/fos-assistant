@@ -220,7 +220,9 @@ class ProactiveCheckInstructions {
         StringBuilder rules = new StringBuilder(BRIEFING_RULES);
         if (!context.lines().isEmpty()) {
             rules.append("\n「플러그인 브리핑 줄」은 플러그인이 사용자의 데이터로 만든 소식이다. "
-                + "[참고] 표시가 없는 줄의 내용은 빠뜨리지 말고 답에 넣되 말은 다듬어도 된다. "
+                + "[참고] 표시가 없는 줄의 내용은 빠뜨리지 말고 답에 넣되"
+                + (guidedLines(context) ? ", 그 서비스의 사용자 지침이 빼라고 한 것은 뺀다. " : " ")
+                + "말은 다듬어도 된다. "
                 + "그런 줄이 있으면 [SILENT]로 답하지 않는다. "
                 + "[참고] 줄에 적힌 기준 날짜가 모두 어제보다 앞이면 직전 브리핑 뒤 바뀐 것이 없다고 보고 뺀다.");
         }
@@ -242,6 +244,17 @@ class ProactiveCheckInstructions {
             rules.append("\n「브리핑에서 보지 않는 서비스」는 사용자가 뺀 서비스다. "
                 + "읽거나 맡기지 말고, 다른 일을 맡길 때도 그 서비스는 읽지 말라고 적는다.");
         }
+        String guides = BriefingUserGuides.section(context.userGuide(), context.userGuides());
+        if (!guides.isEmpty()) {
+            rules.append("\n\n").append(guides);
+        }
         return rules.toString();
+    }
+
+
+    /** 줄 구역에 사용자 지침이 있는 서비스의 줄이 있는가. 있으면 그 지침이 뺀 줄은 빠뜨려도 된다(스펙 DECISION27). */
+    private static boolean guidedLines(BriefingContext context) {
+        return context.lines().stream()
+            .anyMatch(plugin -> context.userGuides().stream().anyMatch(guide -> guide.title().equals(plugin.title())));
     }
 }

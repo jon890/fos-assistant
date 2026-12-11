@@ -7,8 +7,11 @@ import java.util.List;
  * 브리핑 한 번이 입력과 답을 만들 때 쓰는 줄, 안내, 제외 서비스, 멈춘 일이다.
  *
  * @param stops 사람을 기다리다 멈춘 일이다. 멈춘 때 순서이고 비면 멈춘 일 구역과 답 고치기가 없다(resume-yesterday 설계)
+ * @param userGuide 사용자가 쓴 브리핑 전체 지침이다. 없으면 null(briefing-personalization 설계 「브리핑 입력과 지시」)
+ * @param userGuides 켜진 대상 서비스마다 사용자가 쓴 지침이다. 끈 서비스의 지침은 들지 않는다
  */
-public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops) {
+public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops,
+    String userGuide, List<UserGuide> userGuides) {
 
 
     public static final BriefingContext EMPTY = new BriefingContext(List.of(), List.of(), List.of(), List.of());
@@ -18,6 +21,7 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
         guides = List.copyOf(guides);
         excluded = List.copyOf(excluded);
         stops = List.copyOf(stops);
+        userGuides = List.copyOf(userGuides);
     }
 
 
@@ -26,8 +30,18 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
     }
 
 
+    public BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops) {
+        this(lines, guides, excluded, stops, null, List.of());
+    }
+
+
     public BriefingContext withStops(List<Stop> stops) {
-        return new BriefingContext(lines, guides, excluded, stops);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides);
+    }
+
+
+    public BriefingContext withUserGuides(String userGuide, List<UserGuide> userGuides) {
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides);
     }
 
 
@@ -41,6 +55,10 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
     }
 
     public record Delegate(Long id, String code) {
+    }
+
+    /** 서비스 하나에 사용자가 쓴 지침이다. {@code title} 은 그 플러그인의 제목이다. */
+    public record UserGuide(String title, String instruction) {
     }
 
     /**

@@ -17,6 +17,10 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Deleg
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.UserGuide;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -73,6 +77,8 @@ class BriefingTargets {
     private final HermesConnectorClient installs;
     private final ProactiveCheckService proactiveChecks;
     private final BriefingStops briefingStops;
+    private final TaskRepository tasks;
+    private final BriefingItems items;
     private final EvaluationBriefingNews evaluationNews;
     private final LiveProperties<BriefingResumeProperties> resume;
     private final Clock clock;
@@ -112,8 +118,12 @@ class BriefingTargets {
             if (!proactiveChecks.briefingRoomAvailable(owner)) {
                 return false;
             }
+            // 사용자 지침은 발화 때 한 번 읽는다. 지침 칸을 풀지 못하면 지침 없이 지금처럼 돈다
+            Optional<Task> briefing = tasks.findFirstByOwnerUserIdAndKind(owner.id(), TaskKind.BRIEFING);
+            Map<String, String> userGuides = briefing.flatMap(items::connectorGuides).orElseGet(Map::of);
             // 켜진 연결이 없어도 끈 서비스 목록은 남겨, 멈춘 일만 짚는 날에도 모델이 그 서비스를 읽지 않게 한다.
-            BriefingContext context = context(bindings, primary.get().id(), delegates, news);
+            BriefingContext gathered = context(bindings, primary.get().id(), delegates, news, userGuides);
+            BriefingContext context = gathered.withUserGuides(briefing.map(BriefingSchedules::userGuide).orElse(null), gathered.userGuides());
             List<Stop> stops = settings.enabled() && news.isEmpty() ? stops(owner, settings) : List.of();
             if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
@@ -169,13 +179,15 @@ class BriefingTargets {
     }
 
 
-    private BriefingContext context(List<BoundConnection> bindings, Long primaryId, List<Delegate> delegates, List<Line> news) {
+    private BriefingContext context(List<BoundConnection> bindings, Long primaryId, List<Delegate> delegates, List<Line> news,
+        Map<String, String> userGuides) {
         Map<String, ConnectorManifest> catalog = connections.catalog().orElseGet(Map::of);
         List<PluginLines> lines = new ArrayList<>();
         if (!news.isEmpty()) {
             lines.add(new PluginLines(EVALUATION_NEWS, List.of(), news));
         }
         List<Guide> guides = new ArrayList<>();
+        List<UserGuide> written = new ArrayList<>();
         List<String> excluded = new ArrayList<>();
         for (BoundConnection binding : bindings) {
             ConnectorConnection connection = binding.connection();
@@ -195,6 +207,10 @@ class BriefingTargets {
             if (manifest.briefing().instruction() != null) {
                 guides.add(new Guide(manifest.title(), codes, manifest.briefing().instruction()));
             }
+            // 끈 서비스의 지침은 위에서 빠진다. 지침 글은 남아 다시 켜면 들어간다(스펙 DECISION11)
+            if (userGuides.containsKey(connection.connectorId())) {
+                written.add(new UserGuide(manifest.title(), userGuides.get(connection.connectorId())));
+            }
             if (manifest.briefing().tool() != null) {
                 List<Line> result = lines(connection, manifest);
                 if (!result.isEmpty()) {
@@ -202,7 +218,7 @@ class BriefingTargets {
                 }
             }
         }
-        return new BriefingContext(lines, guides, excluded);
+        return new BriefingContext(lines, guides, excluded, List.of(), null, written);
     }
 
 

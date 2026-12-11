@@ -226,7 +226,7 @@ public class ProactiveCheckRun implements CheckTurn {
     /** 아침 브리핑의 입력이다. 시각과 맡길 수 있는 에이전트 code 만 넣는다. 기억 문맥은 지시문의 Memory 구역이 준다. */
     private String briefingInput(Instant now) {
         var localTime = now.atZone(deps.serviceTime().zone());
-        return BRIEFING_OPENING + "\n\n지금 시각: " + localTime.toLocalDateTime().withNano(0) + " (" + deps.serviceTime().name() + ")"
+        return BRIEFING_OPENING + "\n\n지금 시각: " + BriefingInput.now(localTime, deps.serviceTime().name())
             + "\n\n이번에 맡길 수 있는 에이전트 code: " + (delegates.isEmpty() ? "없음" : String.join(", ", delegates))
             + BriefingInput.sections(
                 briefingContext, localTime.toLocalDate().minusDays(1), deps.serviceTime().zone(), deps.serviceTime().name());
