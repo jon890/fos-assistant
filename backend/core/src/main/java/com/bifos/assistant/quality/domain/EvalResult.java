@@ -17,11 +17,13 @@ import tools.jackson.databind.json.JsonMapper;
  * @param tier 실제로 쓴 모델 단계. 고르지 않았으면 평가 사용자에게 걸리는 기본 단계를 풀어 적는다
  * @param bundles 고른 묶음과, 끝난 뒤의 묶음 결과
  * @param items 문항 결과. 문항을 시작할 때 대화 번호와 함께 먼저 더한다
- * @param cleaned 모든 문항이 만든 것을 지웠으면 참. 거짓인 끝난 줄은 다음 시작과 하루 정리가 다시 비운다
- * @param isolatedAt 정리 기한이 지나 실행 슬롯을 놓은 시각. 남은 것은 문항 대화로 묶여 다시 비우기가 계속 찾는다. 관리자 응답에는 넣지 않는다
+ * @param cleaned 모든 문항이 만든 것을 지웠으면 참
+ * @param isolatedAt 정리가 끝나기 전에 실행 슬롯을 놓은 시각. 관리자 응답에는 넣지 않는다
  * @param model 평가가 고정한 모델. 단계로 돈 평가면 null 이다. 이 칸이 생기기 전의 기록도 null 이다
+ * @param cleanupAbandoned 다시 시도할 수 없는 삭제만 남아 정리를 중단했으면 참. 이 칸이 생기기 전의 기록은 거짓이다
  */
-public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned, Instant isolatedAt, PinnedModel model) {
+public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned, Instant isolatedAt, PinnedModel model,
+    Boolean cleanupAbandoned) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -29,11 +31,17 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     public EvalResult {
         bundles = bundles == null ? List.of() : List.copyOf(bundles);
         items = items == null ? List.of() : List.copyOf(items);
+        cleanupAbandoned = Boolean.TRUE.equals(cleanupAbandoned);
     }
 
 
     public EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned, Instant isolatedAt) {
         this(tier, bundles, items, cleaned, isolatedAt, null);
+    }
+
+
+    public EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned, Instant isolatedAt, PinnedModel model) {
+        this(tier, bundles, items, cleaned, isolatedAt, model, false);
     }
 
 
@@ -45,7 +53,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
 
     /** 모델을 고정한 평가가 시작할 때의 빈 결과다. 고정하지 않았으면 {@code model} 이 null 이다. */
     public static EvalResult started(String tier, PinnedModel model, List<String> bundleIds) {
-        return new EvalResult(tier, bundleIds.stream().map(BundleResult::pending).toList(), List.of(), false, null, model);
+        return new EvalResult(tier, bundleIds.stream().map(BundleResult::pending).toList(), List.of(), false, null, model, false);
     }
 
 
@@ -59,28 +67,39 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         List<ItemResult> next = new ArrayList<>(items);
         next.removeIf(existing -> existing.sameQuestion(item));
         next.add(item.afterMade(earlier));
-        return new EvalResult(tier, bundles, next, cleaned, isolatedAt, model);
+        return new EvalResult(tier, bundles, next, cleaned, isolatedAt, model, cleanupAbandoned);
     }
 
 
     public EvalResult withItems(UnaryOperator<ItemResult> change) {
-        return new EvalResult(tier, bundles, items.stream().map(change).toList(), cleaned, isolatedAt, model);
+        return new EvalResult(tier, bundles, items.stream().map(change).toList(), cleaned, isolatedAt, model, cleanupAbandoned);
     }
 
 
     public EvalResult withBundles(List<BundleResult> results) {
-        return new EvalResult(tier, results, items, cleaned, isolatedAt, model);
+        return new EvalResult(tier, results, items, cleaned, isolatedAt, model, cleanupAbandoned);
     }
 
 
     public EvalResult markCleaned() {
-        return new EvalResult(tier, bundles, items, true, isolatedAt, model);
+        return new EvalResult(tier, bundles, items, true, isolatedAt, model, false);
     }
 
 
     /** 정리 기한이 지나 슬롯을 놓았다고 적는다. 처음 적은 시각을 남긴다. */
     public EvalResult markIsolated(Instant at) {
-        return new EvalResult(tier, bundles, items, cleaned, isolatedAt != null ? isolatedAt : Objects.requireNonNull(at, "at"), model);
+        return new EvalResult(tier, bundles, items, cleaned, isolatedAt != null ? isolatedAt : Objects.requireNonNull(at, "at"), model,
+            cleanupAbandoned);
+    }
+
+
+    public EvalResult abandonCleanup(Instant at) {
+        return new EvalResult(tier, bundles, items, false, isolatedAt != null ? isolatedAt : Objects.requireNonNull(at, "at"), model, true);
+    }
+
+
+    public boolean needsCleanup() {
+        return !cleaned && !cleanupAbandoned;
     }
 
 

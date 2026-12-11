@@ -15,11 +15,14 @@ import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.domain.WorkspaceDeleteRejected;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -102,6 +105,26 @@ class EvalMadeCleanerTest {
 
         assertThat(all).isFalse();
         verify(knowledge).delete(USER, 11L);
+    }
+
+
+    @Test
+    @DisplayName("형식 오류로 거절된 파일은 기록해 다시 보내지 않고 다른 항목의 일시 실패는 다시 정리한다")
+    void neverRetriesRejectedWorkspacePath() {
+        when(workspace.deleteFile(USER, "eval.md")).thenThrow(new WorkspaceDeleteRejected());
+        doThrow(new IllegalStateException("temporary")).doNothing().when(knowledge).delete(USER, 11L);
+        List<MadeThing> made = new ArrayList<>(List.of(
+            new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)));
+        List<MadeThing> rejected = new ArrayList<>();
+
+        assertThat(cleaner.clean(USER, made, true, rejected::add)).isEqualTo(EvalCleanupOutcome.RETRY);
+        assertThat(rejected).containsExactly(new MadeThing(EvalMadeCleaner.REJECTED_WORKSPACE_PATH, "eval.md"));
+        made.addAll(rejected);
+        assertThat(cleaner.clean(USER, made, true, rejected::add)).isEqualTo(EvalCleanupOutcome.REJECTED);
+
+        verify(workspace, times(1)).deleteFile(USER, "eval.md");
+        verify(knowledge, times(2)).delete(USER, 11L);
     }
 
 

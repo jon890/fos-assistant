@@ -101,6 +101,8 @@ test("앱을 고르고 화면이 묻는 칸을 채워 인증을 요청하면 승
   await expect(card).toHaveAttribute("data-expanded", "false");
   await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
   await expect(card).toHaveAttribute("data-expanded", "true");
+  // 간편인증 카드도 로그인 카드, 요청 카드와 같은 카드 틀을 쓴다(서비스 연결 스펙 REQ11).
+  await expect(card).toHaveAttribute("data-card-frame", "");
 
   const request = card.getByRole("button", { name: "인증 요청" });
   await expect(request).toBeDisabled();
