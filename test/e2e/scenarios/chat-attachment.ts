@@ -7,7 +7,6 @@ import {
   history,
   step,
   upload,
-  type Context,
   type Scenario,
 } from "../harness.ts";
 

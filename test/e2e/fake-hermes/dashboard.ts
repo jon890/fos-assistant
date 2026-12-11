@@ -57,9 +57,6 @@ export function createDashboard(
     path: string,
     queryProfile: string | null,
   ): Promise<boolean> => {
-    const soulMatch = SOUL_PATH.exec(path);
-    const modelDefaultsMatch = MODEL_DEFAULTS_PATH.exec(path);
-    const sessionProviderMatch = SESSION_PROVIDER_PATH.exec(path);
     const profileMatch = PROFILE_PATH.exec(path);
     const isDashboardPath =
       path === PROFILES_PATH ||
@@ -87,7 +84,7 @@ export function createDashboard(
     if (await connectorRoutes(request, response, path, queryProfile))
       return true;
     if (await configRoutes(request, response, path, queryProfile)) return true;
-    if (await profileRoutes(request, response, path, queryProfile)) return true;
+    if (await profileRoutes(request, response, path)) return true;
     send(response, 404, { error: "not found" });
     return true;
   };
@@ -98,7 +95,6 @@ export function createProfileRoutes(state: FakeHermesState) {
     request: IncomingMessage,
     response: ServerResponse,
     path: string,
-    queryProfile: string | null,
   ): Promise<boolean> => {
     const soulMatch = SOUL_PATH.exec(path);
     const modelDefaultsMatch = MODEL_DEFAULTS_PATH.exec(path);

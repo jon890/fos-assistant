@@ -12,7 +12,6 @@ import {
   seedConversation,
   step,
   upload,
-  type Context,
   type Response,
   type Scenario,
 } from "../harness.ts";

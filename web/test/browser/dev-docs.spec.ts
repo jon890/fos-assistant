@@ -1,7 +1,4 @@
-import type {
-  Page,
-  TestInfo,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page } from "../../node_modules/@playwright/test/index.js";
 import {
   DEV_DOCS_COMMIT,
   FLOW_FILL,

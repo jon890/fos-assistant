@@ -461,14 +461,14 @@ function payment(page: Page, approved: PaymentEvidence) {
 async function approvedFor(page: Page): Promise<PaymentEvidence> {
   const read = await layout.readSheet(page, expect1);
   const {
-    title,
-    usablePointsKrw,
-    allAvailable,
-    noneAvailable,
-    requiresConsent,
+    title: _title,
+    usablePointsKrw: _usablePointsKrw,
+    allAvailable: _allAvailable,
+    noneAvailable: _noneAvailable,
+    requiresConsent: _requiresConsent,
     cards,
-    lastCardRef,
-    shipping,
+    lastCardRef: _lastCardRef,
+    shipping: _shipping,
     ...rest
   } = read!;
   return {

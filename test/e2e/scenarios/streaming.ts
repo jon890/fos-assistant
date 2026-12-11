@@ -9,7 +9,6 @@ import {
   type Scenario,
 } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
-import { DAD_BINDING } from "./binding.ts";
 import {
   SUBAGENT_PROVIDER_PROBE,
   TOOL_DETAIL_SECRETS,

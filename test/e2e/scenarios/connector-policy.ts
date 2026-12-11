@@ -7,7 +7,6 @@
 import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";
 import {
   AGENDA_CONNECTOR,
-  CONNECTOR_TOOL_PROBE,
   DEMO_CONNECTOR,
   type ConnectorToolCall,
 } from "../fake-hermes.ts";
