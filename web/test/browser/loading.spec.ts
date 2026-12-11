@@ -1,4 +1,4 @@
-import { expect, PERSONA_AGENT_CODE, setSession, test } from "./fixtures.ts";
+import { expect, PERSONA_AGENT_CODE, test } from "./fixtures.ts";
 import type {
   Page,
   Request,

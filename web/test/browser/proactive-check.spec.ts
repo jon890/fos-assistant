@@ -4,7 +4,6 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 import { proactiveOutput } from "../../../test/e2e/fake-hermes.ts";
 import { expect, test, type FakeHermesControl } from "./fixtures.ts";
-import { clickAndWaitForResponse } from "./helpers.ts";
 
 const AGENT_CODE = "browser";
 const STARTED_NOTICE = "살펴보는 중이에요. 끝나면 기본 대화에 남겨요";

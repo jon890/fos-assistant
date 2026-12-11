@@ -25,15 +25,6 @@ function animationOf(element: Locator) {
   });
 }
 
-/** tw-animate-css 가 들어오는 움직임에 쓰는 변수의 계산값을 읽는다. */
-function enterVariable(element: Locator, name: string) {
-  return element.evaluate(
-    (node, variable) =>
-      getComputedStyle(node).getPropertyValue(variable).trim(),
-    name,
-  );
-}
-
 async function send(page: Page, text: string) {
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);

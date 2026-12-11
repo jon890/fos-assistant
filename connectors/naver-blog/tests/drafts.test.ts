@@ -505,7 +505,7 @@ test("쿠키 실패 진단을 시작하기 전에 읽기 탭을 닫는다", asyn
 });
 
 test("불러오는 동안 탭이 로그인 화면으로 넘어가면 그 탭을 남긴 채 로그인 넘기기로 끝난다", async () => {
-  const { cdp, editor, env, otherTab } = await setup();
+  const { cdp, editor, env } = await setup();
   editor.loginOnLoad = true;
 
   const error = await readDraft(env, "224000000001", TIMES).catch(

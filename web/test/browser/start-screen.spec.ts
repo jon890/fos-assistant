@@ -5,7 +5,7 @@ import {
   PERSONA_AGENT_CODE,
   test,
 } from "./fixtures.ts";
-import { seedConversation, waitForStartComposer } from "./helpers.ts";
+import { waitForStartComposer } from "./helpers.ts";
 import type {
   Locator,
   Page,
@@ -19,18 +19,6 @@ const PNG_1X1 = Buffer.from(
 
 /** 가짜 Hermes 는 모든 profile 에 같은 네 추천을 답한다. 그 가운데 첫 번째다. */
 const PROMPT = FAKE_STARTER_PROMPTS[0];
-const STARTERS_PATTERN = "**/api/agents/*/starters";
-
-/** `/api/agents` 한 줄의 모양이다. 화면이 읽는 칸을 모두 갖춘다. 새 대화는 `primary` 인 줄의 에이전트로 연다. */
-function agentRow(code: string, name: string, primary = true) {
-  return {
-    code,
-    name,
-    visibility: "PRIVATE",
-    acceptsAttachments: true,
-    primary,
-  };
-}
 
 function composer(page: Page): Locator {
   return page.getByRole("textbox", { name: "메시지" });
@@ -156,7 +144,7 @@ test("새 대화 화면에서 @ 를 쳐도 에이전트를 고르는 목록이 �
 
 test("unmount 뒤 도착한 목록 응답은 새 화면의 선택을 덮어쓰지 않는다", async ({
   page,
-}, testInfo) => {
+}) => {
   // 이전 ChatPanel의 unmount 격리를 본다. 요청 번호 가드는 아래 Strict Mode 검사로 검증한다.
   // 요청을 제거하면 Playwright가 이미 처리된 route를 해제하므로 fetch의 응답만 보류한다.
   await page.addInitScript(() => {

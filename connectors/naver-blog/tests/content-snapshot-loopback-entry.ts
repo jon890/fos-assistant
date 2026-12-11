@@ -18,7 +18,7 @@ import {
   snapshotJobStatus,
   type SnapshotStamp,
 } from "../src/content-snapshot-job.ts";
-import { readState, stateFile } from "../src/jobs.ts";
+import { readState } from "../src/jobs.ts";
 import { EDITOR_METHODS, FakeCdp, FakeEditor } from "./fake-cdp.ts";
 
 const workerIndex = process.argv.indexOf("--worker");
