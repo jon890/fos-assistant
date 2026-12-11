@@ -80,7 +80,7 @@ class EvalTaskKnowledgeActionsTest {
         assertThat(made).hasSize(SECTIONS.size());
 
         EvalAction archive = new EvalAction(EvalActionType.TASK_KNOWLEDGE_REVIEW, null, null, null, null, null, EvalAction.ARCHIVE, 1, null, null);
-        assertThat(actions.run(user, 1L, UUID.randomUUID(), archive, trail)).isNull();
+        assertThat(actions.run(user, 1L, archive, trail)).isNull();
         assertThat(actions.taskKnowledge(user, trail)).isEqualTo(EvalActionChecks.ARCHIVED);
 
         assertThat(cleaner.clean(user, made, true)).isTrue();
@@ -102,7 +102,7 @@ class EvalTaskKnowledgeActionsTest {
 
         EvalAction merge = new EvalAction(EvalActionType.TASK_KNOWLEDGE_REVIEW, null, null, null, null, null, EvalAction.MERGE, 1, 2,
             "검색창에 이름을 넣고 첫 결과를 연다.");
-        assertThat(actions.run(user, 1L, UUID.randomUUID(), merge, trail)).isNull();
+        assertThat(actions.run(user, 1L, merge, trail)).isNull();
 
         assertThat(actions.taskKnowledge(user, trail)).isEqualTo(EvalActionChecks.MERGED);
     }
