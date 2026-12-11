@@ -13,7 +13,6 @@ import { dirname, join, resolve } from "node:path";
 
 const connector = resolve(import.meta.dir, "..");
 const repo = resolve(connector, "../..");
-const entry = "tests/content-snapshot-loopback-entry.ts";
 
 /** stdout은 JVM과의 JSON protocol만 쓴다. 빌드와 설치 출력은 stderr다. */
 async function run(command: string[], input = false) {
