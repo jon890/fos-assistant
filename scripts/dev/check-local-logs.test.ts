@@ -25,14 +25,14 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   const logs = join(directory, "temporary logs");
   for (const folder of [checks, dev, bin, logs])
     mkdirSync(folder, { recursive: true });
-  copyFileSync(
-    new URL("./check-local.ts", import.meta.url),
-    join(dev, "check-local.ts"),
-  );
-  copyFileSync(
-    new URL("./check-local-select.ts", import.meta.url),
-    join(dev, "check-local-select.ts"),
-  );
+  for (const file of [
+    "check-local.ts",
+    "check-local-actions.ts",
+    "check-local-run.ts",
+    "check-local-select.ts",
+  ]) {
+    copyFileSync(new URL(`./${file}`, import.meta.url), join(dev, file));
+  }
   mkdirSync(join(directory, "scripts/ci"), { recursive: true });
   copyFileSync(
     new URL("../ci/ci-paths.mjs", import.meta.url),
