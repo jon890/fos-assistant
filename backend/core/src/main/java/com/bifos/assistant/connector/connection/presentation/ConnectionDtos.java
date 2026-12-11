@@ -188,7 +188,7 @@ public final class ConnectionDtos {
             : new OAuthRevokeView(switch (value.status()) {
                 case REVOKED -> OAuthRevokeStatus.REVOKED;
                 case FAILED -> OAuthRevokeStatus.FAILED;
-            }, value.settingsUrl(), value.installSettingsUrl());
+            }, value.settingsUrl(), value.installSettingsUrl(), value.sharedApp());
     }
 
 
