@@ -1147,6 +1147,30 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("루트 답이 먼저 끝나고 맡긴 하위 작업이 나중에 브라우저를 쥐어도, 맡긴 일을 기다리는 동안 가져오기를 다시 봐서 가져오고 돌려주기까지 해 통과한다")
+    void takesOverWhenDelegatedWorkHoldsBrowserAfterRootEnds() {
+        boolean[] held = {false};
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            assertThat(call.<BooleanSupplier>getArgument(6).getAsBoolean()).as("루트 답이 도는 동안에는 아직 쥐지 않았다").isFalse();
+            return TurnOutcome.DONE;
+        });
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any())).thenReturn(false).thenAnswer(call -> {
+            held[0] = true;
+            return true;
+        });
+        when(outside.handedOff(any(), eq(CONVERSATION))).thenAnswer(call -> held[0]);
+        when(outside.browserOwner(any(), any())).thenReturn("NONE");
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
+
+        verify(outside, times(2)).takeOverDuring(any(), eq(CONVERSATION), any(), any());
+        verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
     @DisplayName("비서가 브라우저를 쥐지 못한 채 차례가 끝나면 가져오지 않고 ACTION_FAILED 로 차례 도중 실패를 적는다")
     void duringActionFailsWhenAgentNeverHeldBrowser() {
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
@@ -1244,10 +1268,10 @@ class EvalRunnerTest {
         CurrentUser evaluation = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
 
         answer("[작업](/tasks/" + missing + ")", "mcp__fos_assistant__task_get");
-        assertThat(observations.observe(evaluation, CONVERSATION, null, 0, 0, -1).instructions()).isEmpty();
+        assertThat(observations.observe(evaluation, CONVERSATION, null, 0, 0, null).instructions()).isEmpty();
 
         answer("[작업](/tasks/" + broken + ")", "mcp__fos_assistant__task_get");
-        assertThatThrownBy(() -> observations.observe(evaluation, CONVERSATION, null, 0, 0, -1)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> observations.observe(evaluation, CONVERSATION, null, 0, 0, null)).isInstanceOf(IllegalStateException.class);
     }
 
 

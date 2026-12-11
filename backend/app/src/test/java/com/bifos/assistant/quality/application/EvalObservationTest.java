@@ -47,6 +47,9 @@ class EvalObservationTest {
     EvalObservations observations;
 
     @Autowired
+    DeployCheckObserver observer;
+
+    @Autowired
     AppUserRepository users;
 
     @Autowired
@@ -135,7 +138,7 @@ class EvalObservationTest {
         messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "연결된 플러그인 알려 줘", NOW));
         messages.save(ChatMessage.fromAssistant(conversation.id(), "연결된 플러그인은 없어요", root.id(), NOW.plusSeconds(11)));
 
-        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, -1);
+        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, null);
 
         assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list", "web_search");
         assertThat(observation.tools()).containsExactlyInAnyOrder(new ToolObservation("mcp__fos_assistant__connector_list", false),
@@ -161,7 +164,7 @@ class EvalObservationTest {
             event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_delegate_steps", false);
             event(second, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_status", false);
 
-            EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 1, -1);
+            EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 1, null);
 
             assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false),
                 new ToolObservation("mcp__fos_assistant__agent_status", false));
@@ -170,6 +173,32 @@ class EvalObservationTest {
             jdbc.update("DELETE FROM execution_event WHERE execution_id = ?", second.id());
             jdbc.update("DELETE FROM agent_execution WHERE id = ?", second.id());
         }
+    }
+
+
+    @Test
+    @DisplayName("동작 뒤 도구는 동작 직전 마지막 사건 번호 뒤에 적힌 것만 모으고, 새 루트 없이 기존 트리의 하위 작업이 이어 간 호출도 든다")
+    void collectsToolsAfterActionInExistingTree() {
+        AgentExecution child = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(assistant.id())
+            .parentExecutionId(root.id())
+            .rootExecutionId(root.id())
+            .delegationKey("eval-observe-" + UUID.randomUUID())
+            .profileName("eval-observe-child")
+            .costMode(CostMode.API)
+            .status(ExecutionStatus.RUNNING)
+            .startedAt(NOW.plusSeconds(2))
+            .build());
+        event(child, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_read", false);
+        long beforeGiveBack = observer.lastEventId(conversation.id());
+        event(child, 2, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_open", false);
+
+        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, beforeGiveBack);
+
+        assertThat(observation.afterActionTools()).containsExactly(new ToolObservation("mcp__fos_assistant__browser_page_open", false));
+        assertThat(observations.observe(owner, conversation.id(), null, 0, 0, null).afterActionTools()).isEmpty();
     }
 
 

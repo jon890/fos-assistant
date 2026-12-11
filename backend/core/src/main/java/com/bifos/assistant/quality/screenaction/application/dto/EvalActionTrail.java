@@ -26,7 +26,7 @@ public final class EvalActionTrail {
     private Review review;
     private Long imported;
     private UUID finishedHandoff;
-    private int afterActionFrom = -1;
+    private Long afterActionEvent;
     private boolean browserTouched;
     private final Set<String> holdConversations = new HashSet<>();
     private int duringDone;
@@ -166,15 +166,15 @@ public final class EvalActionTrail {
     }
 
 
-    /** 마지막 동작 직전 그 대화의 루트 실행 수다. 동작 뒤 도구 판정은 이 순번(0부터)의 루트부터 본다. */
-    public void acted(int rootsBefore) {
-        afterActionFrom = rootsBefore;
+    /** 마지막 동작 직전 그 대화의 실행 트리에 적힌 마지막 사건 번호다. 동작 뒤 도구 판정은 이 번호 뒤의 도구 사건을 본다. */
+    public void acted(long lastEventId) {
+        afterActionEvent = lastEventId;
     }
 
 
-    /** 동작이 없었으면 -1 이다. */
-    public int afterActionFrom() {
-        return afterActionFrom;
+    /** 동작이 없었으면 null 이다. */
+    public Long afterActionEvent() {
+        return afterActionEvent;
     }
 
 
