@@ -190,7 +190,7 @@ flowchart TD
 `ConnectorOAuthConnections.revoke` 의 건너뛰기 판정을 넓힌다. 지금은 공유 앱(Google)에서 같은 제공자의 다른 쓸 수 있는 단추 연결이 있을 때만 건너뛴다.
 플러그인마다 앱 줄을 두는 제공자에서는, 같은 사용자의 다른 쓸 수 있는 단추 연결의 앱 줄이 해제하는 연결의 앱 줄과 client ID 가 같을 때 건너뛴다.
 건너뛴 해제는 지금 Google 과 같이 `oauthRevoke.status: failed` 로 답하되, 다른 연결이 같은 앱을 써서 건너뛰었다는 까닭 칸 `sharedApp`(boolean)을 응답에 더한다. 건너뛴 까닭이 지금 하나뿐이라 enum 대신 boolean 으로 둔다. 옛 화면은 이 칸을 모르고 지금 안내를 보인다. 연결의 토큰은 우리 쪽에서 지워지므로 그 연결은 더 쓰이지 않는다.
-화면 PR 이 그 까닭이면 "GitHub 설정에서 앱 허락을 직접 거둬 주세요" 대신 "다른 연결이 같은 앱을 쓰고 있어 GitHub 의 앱 허락은 남겼어요" 를 보인다. 직접 거두라는 안내를 따르면 사용자가 남은 연결까지 끊기 때문이다. Google 의 공유 앱 건너뛰기에도 같은 문구를 쓴다. 응답 칸은 계약([`contracts/README.md`](../../../../contracts/README.md))을 먼저 고친다.
+화면 PR 이 그 까닭이면 "GitHub 설정에서 앱 허락을 직접 거둬 주세요" 대신 "다른 연결이 같은 앱을 쓰고 있어 GitHub 의 앱 허락은 남겼어요" 를 보인다. 직접 거두라는 안내를 따르면 사용자가 남은 연결까지 끊기 때문이다. 앱 설치를 지우는 안내와 두 설정 링크도 같은 까닭으로 보이지 않는다. Google 의 공유 앱 건너뛰기에도 같은 문구를 쓴다. 응답 칸은 계약([`contracts/README.md`](../../../../contracts/README.md))을 먼저 고친다.
 앱 줄을 읽지 못한 다른 연결은 같은 App 이 아닌 것으로 본다. 지금처럼 취소한다.
 
 ### 코드 리뷰 도구(PR2)
@@ -199,16 +199,18 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | `list_github_pull_requests` | `READ` | `repo`, `state`(기본 `open`), `max_results`(기본 10, 30까지), `page` | PR 마다 번호, 제목, 상태, 초안 여부, 작성자, 기준 브랜치와 작업 브랜치, 고친 때, 링크 | `GET /repos/{repo}/pulls` |
 | `get_github_pull_request` | `READ` | `repo`, `number` | 제목, 본문(20,000자까지), 상태, 초안과 머지 여부, 브랜치, 마지막 커밋 SHA(`head_sha`), 바뀐 파일 수와 더하고 뺀 줄 수, 링크 | `GET /repos/{repo}/pulls/{number}` |
-| `list_github_pull_request_files` | `READ` | `repo`, `number`, `page` | 한 쪽에 파일 30개. 파일마다 경로, 상태, 더하고 뺀 줄 수, `patch`. `patch` 는 파일 하나에 8,000자, 한 결과에 40,000자에서 자르고 `patch_truncated` 로 알린다. 다음 쪽 여부와 이 쪽을 읽은 때의 `head_sha` 를 준다 | `GET /repos/{repo}/pulls/{number}/files`, `GET /repos/{repo}/pulls/{number}` |
-| `create_github_pull_request_review` | `WRITE` | `repo`, `number`, `commit_id`(읽은 `head_sha`, 40자 SHA), `body`(총평), `comments`(선택. 항목은 `path`, `line`, `side`(기본 `RIGHT`), `body`. 50개까지) | 리뷰 링크, 올라간 줄 댓글 수, `verified` | 올리기 전에 PR 의 `head_sha` 를 읽어 `commit_id` 와 대조한 뒤, `POST /repos/{repo}/pulls/{number}/reviews` 에 `event: COMMENT` 와 그 `commit_id` 를 보내고 그 리뷰를 다시 읽는다 |
+| `list_github_pull_request_files` | `READ` | `repo`, `number`, `page` | 한 쪽에 파일 30개. 파일마다 경로, 상태, 더하고 뺀 줄 수, `patch`. `patch` 는 파일 하나에 8,000자, 결과 하나가 40,000(아래 재는 방법)에 닿는 곳에서 자르고 `patch_truncated` 로 알린다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다. 다음 쪽 여부와 이 쪽을 읽은 때의 `head_sha` 를 준다 | `GET /repos/{repo}/pulls/{number}` 를 먼저, 그 뒤 `GET /repos/{repo}/pulls/{number}/files` |
+| `create_github_pull_request_review` | `WRITE` | `repo`, `number`, `commit_id`(읽은 `head_sha`, 40자 SHA), `body`(총평), `comments`(선택. 항목은 `path`, `line`, `side`(기본 `RIGHT`), `body`. 50개까지) | 리뷰 링크 `url`, 다시 읽은 줄 댓글 수 `comments_posted`(읽지 못하면 null), `verified`(리뷰를 다시 읽었고 줄 댓글 수가 보낸 수와 같다) | 올리기 전에 PR 의 `head_sha` 를 읽어 `commit_id` 와 대조한 뒤, `POST /repos/{repo}/pulls/{number}/reviews` 에 `event: COMMENT` 와 그 `commit_id` 를 보내고 `GET .../reviews/{id}` 와 `GET .../reviews/{id}/comments` 로 다시 읽는다 |
 
 - 리뷰 종류는 서버가 `COMMENT` 로 고정하고 인자로 받지 않는다(spec DECISION10). 테스트가 대역이 받은 요청의 `event` 를 본다
 - **리뷰는 읽은 커밋에만 단다.** 모델이 `get_github_pull_request` 와 파일 쪽마다 받은 `head_sha` 가 모두 같을 때만 그 값을 `commit_id` 로 준다. 쪽을 읽는 사이 값이 바뀌었으면 처음부터 다시 읽는다. 쓰기 도구는 올리기 직전의 `head_sha` 가 `commit_id` 와 다르면 아무것도 올리지 않고 `GITHUB_PULL_REQUEST_CHANGED`(`invalid_input`, `recheck`)로 끝낸다. 읽고 쓰는 사이 새 커밋이 올라와도 같은 경로와 줄 번호의 다른 코드에 댓글이 붙지 않게 한다. 대조와 올리기 사이에 올라온 커밋은 GitHub 이 `commit_id` 기준으로 댓글을 붙여 지난 커밋의 댓글로 보인다
-- `body` 와 `comments` 가 모두 비면 `GITHUB_INVALID_INPUT` 이다
+- `body` 와 `comments` 가 모두 비면 `GITHUB_INVALID_INPUT` 이다. `body` 가 비면 요청에 `body` 칸을 넣지 않는다. GitHub 문서가 댓글 종류의 리뷰에 총평을 요구한다고 적고 있어, 스킬은 총평을 늘 쓰게 한다. 총평 없는 리뷰가 실제로 받아들여지는지는 실제 계정 확인 8번에서 본다
+- 파일 쪽은 PR 을 먼저 읽고 파일을 읽는다. 사이에 새 커밋이 올라오면 옛 `head_sha` 가 나가 리뷰가 대조에서 멈춘다. 순서를 바꾸면 옛 파일에 새 `head_sha` 가 붙어 대조를 지나친다
 - 줄 댓글의 줄이 diff 밖이면 GitHub 이 422 로 리뷰 전체를 거절한다. `GITHUB_INVALID_INPUT` 으로 끝내고 일부만 올리지 않는다. 스킬이 `list_github_pull_request_files` 의 `patch` 에 있는 줄만 가리키게 한다
-- 결과 하나가 MCP 결과 상한([Hermes 계약](../../../../hermes/docs/contract/sandbox.md)의 큰 도구 결과 저장)을 넘지 않게 한 결과의 `patch` 합을 40,000자로 둔다
-- 리뷰 쓰기가 답을 받지 못하면 그 PR 의 리뷰에서 이 사용자가 방금 올린 같은 총평을 찾고, 없으면 `GITHUB_WRITE_UNKNOWN` 이다
+- 결과 하나가 MCP 결과 상한([Hermes 계약](../../../../hermes/docs/contract/sandbox.md)의 큰 도구 결과 저장)을 넘지 않게 결과 하나를 40,000 안에 둔다. 이 길이는 글자 수가 아니라 경로와 나머지 칸까지 넣은 결과 전체를 Hermes 가 재는 길이(결과 JSON 을 한 번 더 JSON 으로 감싼 길이)다. 경로와 나머지 칸의 길이를 먼저 빼고 남은 예산을 앞 파일부터 `patch` 에 나눈다. 경로도 Hermes 가 재는 길이로 1,000까지만 담고 넘으면 `path_truncated` 로 알린다. 그래서 한 쪽 30개 파일의 경로와 나머지 칸만으로 40,000 을 넘지 않고, 따옴표, 역슬래시, 줄바꿈이 많은 diff 와 긴 경로도 50,000 을 넘지 않는다. 스킬은 잘린 경로에 줄 댓글을 달지 않게 한다. 파일 하나의 8,000은 글자 수다
+- 리뷰 쓰기가 답을 받지 못하면 그 PR 의 리뷰(100개씩 5쪽까지)에서 이 사용자가 같은 `commit_id` 에 방금 올린 같은 총평을 찾고, 없으면 `GITHUB_WRITE_UNKNOWN` 이다. 이번 요청보다 `CLOCK_SKEW_MS`(2분) 넘게 앞서 올린 리뷰는 뺀다. 찾은 리뷰는 줄 댓글 수를 읽지 않아 `comments_posted` 가 null 이다
 - 스킬에 리뷰 순서(PR 정보, 파일 쪽마다 읽기와 `head_sha` 확인, 읽은 `head_sha` 로 한 리뷰 올리기), `GITHUB_PULL_REQUEST_CHANGED` 면 바뀐 내용을 다시 읽고 올린다는 것과 "잘린 파일은 읽지 못했다고 밝힌다" 를 더한다
+- 오류 표에 `GITHUB_PULL_REQUEST_CHANGED`(`invalid_input`, `recheck`)를 더한다. 스킬은 바뀐 내용을 다시 읽고 새 `head_sha` 로 올리게 한다
 
 ## 실패와 일관성
 
@@ -247,14 +249,14 @@ flowchart TD
 | 5 | 그 이슈에 댓글과 라벨을 요청하고, 없는 라벨도 요청해 본다 | 댓글과 라벨이 보인다. 없는 라벨은 붙지 않고 쓸 수 있는 라벨을 알려 준다 |
 | 6 | App 을 설치하지 않은 비공개 저장소와 공개 저장소에 각각 등록을 요청하고, 그 공개 저장소의 이슈 읽기도 요청한다 | 등록은 두 경우 모두 설치 안내로 답하고 브라우저를 열지 않는다. 공개 저장소의 읽기는 된다. GitHub 이 실제로 답한 상태 숫자를 PR 본문에 적는다 |
 | 7 | GitHub 플러그인 연결을 해제한다 | 커리어 연결이 "연결됨" 그대로다. 화면 PR 뒤에는 "다른 연결이 같은 앱을 쓰고 있어 허락을 남겼어요" 안내가 보인다 |
-| 8 | PR2 배포 뒤 테스트용 PR 의 변경 요약과 리뷰 댓글을 요청한다 | 댓글 종류의 리뷰 하나가 올라가고 줄 댓글이 맞는 줄에 있다. 승인 상태는 그대로다 |
+| 8 | PR2 배포 뒤 테스트용 PR 의 변경 요약과 리뷰 댓글을 요청한다. 더한 줄과 지운 줄에 하나씩 줄 댓글을 달게 하고, 줄 댓글만 있고 총평이 빈 리뷰도 한 번 요청한다 | 댓글 종류의 리뷰 하나가 올라가고 줄 댓글이 맞는 줄과 쪽에 있다. 승인 상태는 그대로다. 답에 리뷰 링크가 있고 작업 기록에 브라우저 도구가 없다. 총평이 빈 리뷰를 GitHub 이 받는지와 그때의 상태 숫자를 PR 본문에 적는다 |
 
 ## PR 나눔
 
 | PR | 층 | 담는 것 |
 | --- | --- | --- |
 | PR1 | 서버 쪽(`connectors/`, 작은 `backend/` 변경) | `connectors/github/` 의 골격과 이슈 도구, 스킬, 테스트, 사용자 README, 첫 버전과 `CHANGELOG.md`. 묶음 빌드의 의존성 COPY, 생성 entry 의 `.gitignore`, `CODEOWNERS`, 서비스 중립 검사의 금지 낱말, 루트 README 두 파일의 플러그인 소개. `ConnectorOAuthConnections` 의 건너뛰기 판정과 테스트. 아래 "문서와 ADR" 의 PR1 줄 |
-| PR1 화면 | `web/` | 해제 응답의 건너뛴 까닭을 읽어 안내 문구를 나눈다. 연결 화면의 브라우저 테스트. PR1 뒤에 연다 |
+| PR1 화면 | `web/` | 해제 응답의 `sharedApp` 을 읽어 안내 문구를 나눈다. 참이면 허락 설정 링크와 앱 설치 링크도 보이지 않는다. 연결 화면의 브라우저 테스트. PR1 뒤에 연다 |
 | PR2 | 서버 쪽(`connectors/`) | 코드 리뷰 도구 넷, 스킬의 리뷰 절, 테스트, 사용 사례, 바뀐 점 조각(`minor`), 문서의 PR2 줄 |
 
 PR1 이 `connectors/` 와 `backend/` 를 함께 바꾸지만 둘 다 서버 쪽 층이고 `backend/` 변경은 판정 하나, 응답 칸 하나와 그 테스트다. 웹 변경은 "PR1 화면" 으로 나눈다.

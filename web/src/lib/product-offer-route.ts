@@ -1,7 +1,6 @@
 import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { ProductOffer } from "@/lib/product-offer";
-import { callControlPlane } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import {
   connectorActionResponse,
@@ -17,19 +16,11 @@ export { invalidConnectorActionRequest as invalidProductOfferRequest };
  * 오류 문구는 승인 줄과 같은 표(`connector-action-error.ts`)에서 코드로 다시 정한다.
  */
 export async function productOfferCall<T>(
-  target: string | (() => Promise<ControlPlaneResult<unknown>>),
+  target: () => Promise<ControlPlaneResult<unknown>>,
   kind: "list" | "one",
-  init: {
-    method?: string;
-    body?: unknown;
-    headers?: Record<string, string>;
-  } = {},
 ): Promise<ControlPlaneResult<T>> {
   try {
-    const result =
-      typeof target === "string"
-        ? await callControlPlane<unknown>(target, init)
-        : await target();
+    const result = await target();
     if (!result.ok) return result;
     const data =
       kind === "list"
