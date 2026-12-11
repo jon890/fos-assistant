@@ -1,40 +1,86 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
  * 카드 로그인이 끝난 것을 서버가 확인했는지 본다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」 의 3). 진행 기록이 끝(저장
  * 포함)을 보았거나 판정이 끝 단계였을 때만 참이다. 원격 화면에서 값 없이 마쳤거나 승인을 기다리면 거짓이라, 로그인 상태를 확인하지 못하면 연결됐다고 말하지 않는다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class CardLoginFinish {
 
     private final BrowserLogins logins;
+    private final LoginJudging judging;
+    private final LoginWaits follows;
 
 
-    /** 사람이 휴대폰에서 승인했다고 누르면 남긴 작업 탭부터 확인한다. 아직이면 카드와 로그인 탭을 그대로 둔다. */
-    public void confirmApproval(Long userId, UUID key) {
+    /**
+     * 사람이 「로그인을 마쳤어요」 를 눌렀다. 카드가 보던 화면을 다시 판정해 정말 로그인됐을 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채
+     * {@code BROWSER_LOGIN_NOT_DONE} 이다(설계 「마침 단추의 화면 확인」).
+     *
+     * <p>카드가 보던 화면은 로그인 탭이 있으면 그 탭이고, 없으면 비서가 보던 멈춘 탭이다. 그 화면의 판단이 아직 휴대폰 승인을 기다리는 화면이면 닫지 않는다.
+     * 그대로 닫으면 로그인 탭이 승인 결과를 받기 전에 닫혀 다음 단계가 다시 로그인을 요구한다. 휴대폰 승인을 본 적이 없고 이미 판단한 카드는 판단을
+     * 다시 부르지 않는다. 그 뒤에는 지금처럼 작업 탭에 로그인 화면이 남았는지 본다. Control Plane 이 다시 떠 진행 기록이 없으면 카드를 읽을 때처럼 새로 만든다.
+     *
+     * @param stuckTab 넘기기가 남긴 탭. 없으면 null
+     * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
+     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나 요청이 겹치면 {@code BROWSER_LOGIN_BUSY}
+     */
+    public void confirmApproval(Long userId, UUID key, String stuckTab, Long origin) {
+        if (follows.following(key).isPresent()) {
+            throw BrowserLogins.busy();
+        }
+        if (stuckTab != null && origin != null) {
+            try {
+                // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
+                logins.view(userId, key, stuckTab, origin);
+            } catch (ApiException ex) {
+                log.debug("card login view before finish skipped code={}", ex.code());
+            }
+        }
         LoginEntry entry = logins.entry(userId, key).orElse(null);
-        if (entry == null || entry.step != LoginStep.SETTLED) {
+        if (entry == null || entry.finished) {
             return;
         }
         if (!entry.lock.tryLock()) {
             throw BrowserLogins.busy();
         }
         try {
-            if (entry.ended || !entry.pendingApproval()) {
+            if (entry.ended || entry.finished || entry.reenter || entry.unsaved) {
                 return;
             }
-            if (!logins.confirmApproval(entry)) {
-                throw BrowserLogins.busy();
+            String watched = entry.tab == null ? stuckTab : entry.working().tab();
+            if (watched != null && (entry.approvalSeen || entry.shown == null) && waitsForApproval(entry, watched)) {
+                throw notDone();
+            }
+            if (entry.pendingApproval() && !logins.confirmApproval(entry)) {
+                throw notDone();
             }
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /** 그 탭의 지금 화면을 판단이 휴대폰 승인을 기다리는 화면으로 보는가. 판단하지 못하면 거짓이고 부르는 쪽이 다음 확인으로 넘어간다. */
+    private boolean waitsForApproval(LoginEntry entry, String tab) {
+        return judging.nowOn(entry, tab).map(JudgeSlot.Result::judgment)
+            .filter(judgment -> judgment != null && judgment.login() && judgment.stage() == JudgeStage.APPROVAL).isPresent();
+    }
+
+
+    private static ApiException notDone() {
+        return new ApiException(ErrorCode.BROWSER_LOGIN_NOT_DONE, "the login is not finished yet");
     }
 
 
