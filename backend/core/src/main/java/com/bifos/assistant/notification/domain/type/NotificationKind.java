@@ -34,7 +34,7 @@ public enum NotificationKind {
     PUSH_DEVICES_RESET,
     /** 배포 뒤 확인에서 기능이 하나라도 실패했다. 다음 확인이 통과해도 읽음으로 바꾸지 않는다(docs/features/admin/agent-quality/design.md). */
     QUALITY_CHECK_FAILED,
-    /** 아침 브리핑이 기본 대화에 답을 남겼다. 글은 정한 글이고 22시부터 07시 전에 끝난 브리핑은 만들지 않는다(ADR-20261130 / morning-briefing). */
+    /** 아침 브리핑이 기본 대화에 답을 남겼다. 본문은 모델이 쓴 핵심 한 줄이고 22시부터 07시 전에 끝난 브리핑은 07시에 낸다(알림 스펙 DECISION25). */
     MORNING_BRIEFING,
     /** 저장한 로그인을 꺼내려는 것을 막았다. 같은 사이트의 읽지 않은 알림이 있으면 더하지 않는다(in-chat-login 설계 DECISION13). */
     SAVED_LOGIN_BLOCKED,
@@ -48,6 +48,6 @@ public enum NotificationKind {
     SUBSCRIPTION_UNAVAILABLE,
     /** 맡은 실행이 질문 카드를 올렸다. 답하거나 그 일이 끝나 질문이 닫히면 읽음이 된다(docs/features/agent/delegated-ask/design.md 의 「알림」). */
     DELEGATED_QUESTION,
-    /** 사람이 없는 실행이 셸 계열을 썼는데 결과 메시지가 남지 않았다. 쓴 수만 알린다(스펙 open-agent-tools REQ7). */
+    /** 사람이 없는 실행이 셸 계열을 썼다는 옛 알림이다. 2026-12-11 부터 만들지 않는다(알림 스펙 DECISION25). 저장된 옛 줄을 읽으려고 값을 남긴다. */
     SHELL_USED
 }

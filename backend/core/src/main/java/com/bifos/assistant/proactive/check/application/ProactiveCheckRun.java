@@ -2,6 +2,7 @@ package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
+import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
@@ -19,7 +20,6 @@ import com.bifos.assistant.memory.application.dto.OrganizeProposal;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
-import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -107,6 +107,8 @@ public class ProactiveCheckRun implements CheckTurn {
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
     private volatile boolean stopped;
+    /** 아침 브리핑의 답 끝에서 뗀 알림용 요약 한 줄이다. 다른 계기이거나 모델이 쓰지 않았으면 null 이다. */
+    private volatile String noticeSummary;
 
 
     /**
@@ -346,7 +348,10 @@ public class ProactiveCheckRun implements CheckTurn {
     public CheckAnswer answer(Long executionId, String output) {
         // 브리핑은 기본 대화에서 돌아 옮긴 줄을 남기지 않는다
         if (briefing()) {
-            return results.briefingAnswer(output, briefingContext);
+            // 답 끝의 알림용 요약 줄은 대화에 남기지 않고 브리핑 푸시 본문으로만 쓴다(알림 스펙 DECISION25)
+            NoticeSummary notice = NoticeSummary.split(output);
+            noticeSummary = notice.summary();
+            return results.briefingAnswer(notice.text(), briefingContext);
         }
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
             // 비서 제안은 답 대신 그 살펴보기 줄의 봉인 칸에 카드를 남긴다(task-catalog 설계 「제안 결과 받기(PR3)」)
@@ -429,14 +434,13 @@ public class ProactiveCheckRun implements CheckTurn {
     }
 
 
-    /** 사건 실행이 알릴 항목 수다. 답을 남기지 않았거나 다른 계기면 0 이다. */
-    /** 이 실행이 낸 보고의 셸 사용 수다. 사람이 없는 실행이 셸 계열을 쓰고 보고가 남았을 때만 0보다 크다. */
-    long shellCalls() {
-        CheckReport report = results.pendingReport();
-        return report == null ? 0 : report.shellCalls();
+    /** 아침 브리핑의 답 끝에서 뗀 알림용 요약 한 줄이다. 없으면 null 이다. */
+    String noticeSummary() {
+        return noticeSummary;
     }
 
 
+    /** 사건 실행이 알릴 항목 수다. 답을 남기지 않았거나 다른 계기면 0 이다. */
     int notifyCount() {
         return results.notifyCount();
     }

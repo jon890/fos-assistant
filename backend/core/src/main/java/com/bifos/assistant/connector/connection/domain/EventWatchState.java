@@ -70,17 +70,8 @@ public record EventWatchState(
      * @param conversationId 마지막으로 미룬 실행의 점검 대화 번호. 아침 알림이 이 대화로 간다
      * @param sourceTitle 원천 이름. 아침 알림의 본문이다. 아침에 카탈로그를 읽지 못해도 알림을 낼 수 있게 둔다
      * @param noun 항목 이름. 예: 「메일」
-     * @param shellCalls 그 실행들이 쓴 셸 계열 호출 수의 합(스펙 open-agent-tools REQ7). 옛 상태는 0이다
-     * @param executionId 셸을 쓴 마지막 실행의 루트 실행 번호. 아침 알림이 이 실행 기록으로 간다. 셸을 쓴 실행이 없으면 null 이다
      */
-    public record Deferred(
-        int runs, int newCount, int notifyCount, Long conversationId, String sourceTitle, String noun, long shellCalls,
-        Long executionId) {
-
-        /** 셸 사용 없이 미룬 알림이다. */
-        public Deferred(int runs, int newCount, int notifyCount, Long conversationId, String sourceTitle, String noun) {
-            this(runs, newCount, notifyCount, conversationId, sourceTitle, noun, 0, null);
-        }
+    public record Deferred(int runs, int newCount, int notifyCount, Long conversationId, String sourceTitle, String noun) {
     }
 
 
@@ -133,26 +124,10 @@ public record EventWatchState(
 
     /** 조용한 시간에 끝난 사건 실행 하나의 알림을 미뤄 둔다. 앞서 미룬 것에 더하고 대화와 이름은 마지막 실행의 것으로 둔다. */
     public EventWatchState defer(int newCount, int notifyCount, Long conversationId, String sourceTitle, String noun) {
-        return defer(newCount, notifyCount, conversationId, sourceTitle, noun, 0, null);
-    }
-
-
-    /**
-     * 셸 사용을 함께 미뤄 둔다. 횟수는 더하고, 실행 기록은 셸을 쓴 마지막 실행의 것으로 둔다.
-     *
-     * @param shellCalls 이 실행이 쓴 셸 계열 호출 수
-     * @param executionId 이 실행의 루트 실행 번호
-     */
-    public EventWatchState defer(
-        int newCount, int notifyCount, Long conversationId, String sourceTitle, String noun, long shellCalls,
-        Long executionId) {
-        boolean shell = shellCalls > 0 && executionId != null;
         Deferred next = deferred == null
-            ? new Deferred(1, newCount, notifyCount, conversationId, sourceTitle, noun, shell ? shellCalls : 0,
-                shell ? executionId : null)
+            ? new Deferred(1, newCount, notifyCount, conversationId, sourceTitle, noun)
             : new Deferred(deferred.runs() + 1, deferred.newCount() + newCount, deferred.notifyCount() + notifyCount,
-                conversationId, sourceTitle, noun, deferred.shellCalls() + (shell ? shellCalls : 0),
-                shell ? executionId : deferred.executionId());
+                conversationId, sourceTitle, noun);
         return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
             enabledAt, failureNotified, next);
     }

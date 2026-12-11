@@ -454,8 +454,7 @@ class ScenarioRunner {
         ScenarioDefinition.Expect expect = step.expect();
         return Stream.of(step.press() == null ? null : "press=" + step.press().card() + ":" + step.press().value(),
             step.brief() == null ? null : "userMessages=0",
-            step.task() == null ? null : "shellNotice=셸 명령 수와 실행 기록 링크",
-            step.task() == null || step.task().at() == null ? null : "deliverAfter=다음 날 07:00",
+            step.task() == null ? null : "shellNotice=없음",
             expect.writes() == null ? null : "writes=" + expect.writes(),
             expect.card() == null ? null : "card=" + expect.card(),
             expect.cardStatus() == null ? null : "status=" + expect.cardStatus(),
