@@ -14,20 +14,17 @@ import org.junit.jupiter.api.Test;
 /** 실제 서버 응답에서 확인한 모양이 계약에 적혀 있는지 본다. 서버 동작은 각 컨트롤러 테스트가 확인한다. */
 class ContractShapeTest {
 
-    private static final Map<String, Operation> OPERATIONS = ContractFiles.operations(ContractFiles.load());
-
-
     private static Schema<?> resolve(Schema<?> schema) {
         if (schema.get$ref() == null) {
             return schema;
         }
         String name = schema.get$ref().substring(schema.get$ref().lastIndexOf('/') + 1);
-        return ContractFiles.load().getComponents().getSchemas().get(name);
+        return ReadOnlyContract.schemas().get(name);
     }
 
 
     private static Operation operation(String key) {
-        Operation operation = OPERATIONS.get(key);
+        Operation operation = ReadOnlyContract.operation(key);
         assertThat(operation).as(key).isNotNull();
         return operation;
     }
@@ -54,7 +51,7 @@ class ContractShapeTest {
     @Test
     @DisplayName("원고 블록은 종류별 필수 칸을 따로 적는다")
     void contentDraftBlocksRequirePerKindFields() {
-        var schemas = ContractFiles.load().getComponents().getSchemas();
+        var schemas = ReadOnlyContract.schemas();
         assertThat(schemas.get("ContentDraftBlock").getOneOf()).hasSize(4);
         assertThat(schemas.get("ContentDraftParagraphBlock").getRequired()).containsExactlyInAnyOrder("type", "text");
         assertThat(schemas.get("ContentDraftImageBlock").getRequired()).containsExactlyInAnyOrder("type", "assetId");
@@ -67,7 +64,7 @@ class ContractShapeTest {
     @Test
     @DisplayName("이벤트 스키마는 진입 파일 components 에도 있어 묶음에서 참조가 풀린다")
     void eventSchemasReachableFromEntry() {
-        var schemas = ContractFiles.load().getComponents().getSchemas();
+        var schemas = ReadOnlyContract.schemas();
         String schemaPrefix = "#/components/schemas/";
         for (String key : List.of("GET /api/v1/chat/conversations/{conversationId}/events",
             "GET /api/v1/notifications/events", "GET /api/v1/browser/screen")) {
@@ -204,7 +201,7 @@ class ContractShapeTest {
         var ok = operation("POST /internal/hermes/attachment-inspect").getResponses().get("200").getContent();
         assertThat(ok.keySet()).containsExactlyInAnyOrder("image/jpeg", "image/png", "image/gif", "image/webp");
         assertThat(ok.get("image/png").getSchema().getFormat()).isEqualTo("binary");
-        var schemas = ContractFiles.load().getComponents().getSchemas();
+        var schemas = ReadOnlyContract.schemas();
         Schema<?> json = schemas.get("JsonNode");
         assertThat(json.getType()).isNull();
         assertThat(json.getProperties()).isNull();
@@ -265,7 +262,7 @@ class ContractShapeTest {
             .isEqualTo("ConnectionValuesRequest");
         assertThat(refName(operation("POST /api/v1/admin/shared-instructions/{key}/restore").getRequestBody().getContent()
             .get("application/json").getSchema())).isEqualTo("SharedInstructionRestoreRequest");
-        var schemas = ContractFiles.load().getComponents().getSchemas();
+        var schemas = ReadOnlyContract.schemas();
         assertThat(schemas.get("WorkspaceAgentView").getProperties()).containsOnlyKeys("code", "name", "shared");
         assertThat(schemas.get("AttentionItemView").getProperties()).containsKeys("itemKey", "stateKey", "why", "followUp", "report");
         assertThat(schemas.get("PurgePreviewItem").getProperties()).containsOnlyKeys("table", "action", "rows");
@@ -276,7 +273,7 @@ class ContractShapeTest {
     @Test
     @DisplayName("로컬 시각, 읽지 않은 알림의 null, 작업 기록 원문은 서버가 주고받는 모양으로 적는다")
     void localTimeNullableAndWorkLogRaw() {
-        var schemas = ContractFiles.load().getComponents().getSchemas();
+        var schemas = ReadOnlyContract.schemas();
         for (String name : List.of("ScheduleRequest", "ScheduleView")) {
             Schema<?> fireAt = (Schema<?>)schemas.get(name).getProperties().get("fireAt");
             assertThat(fireAt.getFormat()).as(name).isNull();
