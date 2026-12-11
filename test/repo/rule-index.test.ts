@@ -14,16 +14,76 @@ interface RuleRow {
   checks: string;
 }
 
-function rowsOf(markdown: string): RuleRow[] {
-  return [
-    ...markdown.matchAll(
-      /^\| \[rule-([1-9]\d*)\]\(rule-\1\.md\) \| ([^|\n]+) \| ([^|\n]+) \|$/gm,
-    ),
-  ].map((row) => ({
-    number: Number(row[1]),
-    sentence: row[2],
-    checks: row[3],
-  }));
+const RULE_HEADER = "| 번호 | 규칙 한 문장 | 검사 |";
+const MOVED_HEADER = "| 번호 | 넘긴 곳 |";
+
+/** 머리 줄로 시작하는 표의 본문 행을 돌려준다. 표가 없으면 undefined 다. */
+function tableOf(markdown: string, header: string): string[] | undefined {
+  const lines = markdown.split("\n");
+  const start = lines.indexOf(header);
+  if (start < 0) return undefined;
+  const end = lines.findIndex((line, i) => i > start && !line.startsWith("|"));
+  return lines.slice(start + 2, end < 0 ? lines.length : end);
+}
+
+function rowsOf(lines: string[]): RuleRow[] {
+  return lines.flatMap((line) => {
+    const row =
+      /^\| \[rule-([1-9]\d*)\]\(rule-\1\.md\) \| ([^|\n]+) \| ([^|\n]+) \|$/.exec(
+        line,
+      );
+    return row
+      ? [{ number: Number(row[1]), sentence: row[2], checks: row[3] }]
+      : [];
+  });
+}
+
+interface MovedRow {
+  number: number;
+  note: string;
+}
+
+function movedRowsOf(lines: string[]): MovedRow[] {
+  return lines.flatMap((line) => {
+    const row = /^\| \[rule-([1-9]\d*)\]\(rule-\1\.md\) \| ([^|\n]+) \|$/.exec(
+      line,
+    );
+    return row ? [{ number: Number(row[1]), note: row[2] }] : [];
+  });
+}
+
+/**
+ * 합치거나 폐지한 번호를 확인한다.
+ * 파일은 제목과 넘긴 곳 한 문장만 갖고, 합친 번호는 지금 쓰는 규칙을 가리켜야 옛 `[rule-N]` 참조가 한 번에 새 번호를 찾는다.
+ */
+function movedProblemsOf(
+  lines: string[],
+  files: Map<string, string>,
+  active: Set<number>,
+): { problems: string[]; numbers: Set<number> } {
+  const problems: string[] = [];
+  const numbers = new Set<number>();
+  const rows = movedRowsOf(lines);
+  if (lines.length !== rows.length)
+    problems.push("넘긴 번호 행 형식이 잘못됐다");
+  for (const row of rows) {
+    const id = `rule-${row.number}`;
+    if (numbers.has(row.number) || active.has(row.number))
+      problems.push(`${id}: 번호 중복`);
+    numbers.add(row.number);
+    const merged = /^\[rule-([1-9]\d*)\]\(rule-\1\.md\)로 합쳤다\.$/.exec(
+      row.note,
+    );
+    if (merged && !active.has(Number(merged[1])))
+      problems.push(`${id}: 합친 곳이 지금 쓰는 규칙이 아니다`);
+    if (!merged && !/^폐지했다\. \S.*\.$/.test(row.note))
+      problems.push(`${id}: 합친 곳이나 폐지 까닭이 필요하다`);
+    const body = files.get(`${id}.md`);
+    if (body === undefined) problems.push(`${id}: 파일이 없다`);
+    else if (body !== `# ${id}\n\n${row.note}\n`)
+      problems.push(`${id}: 넘긴 곳이 목록과 다르다`);
+  }
+  return { problems, numbers };
 }
 
 /** 목록과 파일을 함께 받아 누락과 중복, 본문·검사 연결의 차이를 보고한다. */
@@ -33,12 +93,12 @@ function problemsOf(
   readSource: (file: string) => string | undefined,
 ): string[] {
   const problems: string[] = [];
-  const rows = rowsOf(index);
+  const ruleLines = tableOf(index, RULE_HEADER) ?? [];
+  const rows = rowsOf(ruleLines);
   const numbers = new Set<number>();
   if (rows.length === 0) problems.push("규칙 목록이 비어 있다");
-  const tableRows = index.split("\n").filter((line) => /^\|/.test(line));
   // 표 머리 두 줄 이외에는 모두 규칙 행이어야 잘못 쓴 행이 조용히 빠지지 않는다.
-  if (tableRows.length !== rows.length + 2)
+  if (ruleLines.length !== rows.length)
     problems.push("목록 행 형식이 잘못됐다");
   for (const row of rows) {
     const id = `rule-${row.number}`;
@@ -118,9 +178,16 @@ function problemsOf(
         problems.push(`${id}: oxlint 규칙 이름이 없다`);
     }
   }
+  const moved = movedProblemsOf(
+    tableOf(index, MOVED_HEADER) ?? [],
+    files,
+    numbers,
+  );
+  problems.push(...moved.problems);
   for (const file of files.keys()) {
     const match = /^rule-([1-9]\d*)\.md$/.exec(file);
-    if (!match || !numbers.has(Number(match[1])))
+    const number = Number(match?.[1]);
+    if (!match || (!numbers.has(number) && !moved.numbers.has(number)))
       problems.push(`${file}: 목록에 없는 파일`);
   }
   return problems;
@@ -259,6 +326,92 @@ test("도구와 리뷰를 함께 연결한 규칙은 리뷰가 보는 것 절이
     body + "\n## 리뷰가 보는 것\n\n도구가 보지 못하는 부분이다.\n";
   assert.deepEqual(
     problemsOf(HEADER + row, new Map([["rule-1.md", withSection]]), read),
+    [],
+  );
+});
+
+const MOVED = "\n## 넘긴 번호\n\n| 번호 | 넘긴 곳 |\n| --- | --- |\n";
+
+test("합친 번호는 지금 쓰는 규칙을 가리키는 한 문장 파일로 남긴다", () => {
+  const note = "[rule-1](rule-1.md)로 합쳤다.";
+  const moved = `| [rule-2](rule-2.md) | ${note} |\n`;
+  const files = new Map([
+    ["rule-1.md", BODY],
+    ["rule-2.md", `# rule-2\n\n${note}\n`],
+  ]);
+  assert.deepEqual(problemsOf(HEADER + ROW + MOVED + moved, files, SOURCE), []);
+  // 파일이 옛 본문을 그대로 갖거나 목록과 다른 곳을 가리키면 거절한다.
+  files.set("rule-2.md", BODY.replaceAll("rule-1", "rule-2"));
+  assert.match(
+    problemsOf(HEADER + ROW + MOVED + moved, files, SOURCE).join("\n"),
+    /넘긴 곳이 목록과 다르다/,
+  );
+  // 합친 곳이 넘긴 번호이거나 없는 번호면 옛 참조가 한 번에 새 번호를 찾지 못한다.
+  const chained =
+    moved + "| [rule-3](rule-3.md) | [rule-2](rule-2.md)로 합쳤다. |\n";
+  files.set("rule-2.md", `# rule-2\n\n${note}\n`);
+  files.set("rule-3.md", "# rule-3\n\n[rule-2](rule-2.md)로 합쳤다.\n");
+  assert.match(
+    problemsOf(HEADER + ROW + MOVED + chained, files, SOURCE).join("\n"),
+    /rule-3: 합친 곳이 지금 쓰는 규칙이 아니다/,
+  );
+});
+
+test("폐지한 번호는 까닭을 적고 지금 쓰는 번호와 겹치지 않는다", () => {
+  const note = "폐지했다. rule-1 이 같은 의존을 막는다.";
+  const files = new Map([
+    ["rule-1.md", BODY],
+    ["rule-2.md", `# rule-2\n\n${note}\n`],
+  ]);
+  assert.deepEqual(
+    problemsOf(
+      HEADER + ROW + MOVED + `| [rule-2](rule-2.md) | ${note} |\n`,
+      files,
+      SOURCE,
+    ),
+    [],
+  );
+  files.set("rule-2.md", "# rule-2\n\n폐지했다.\n");
+  assert.match(
+    problemsOf(
+      HEADER + ROW + MOVED + "| [rule-2](rule-2.md) | 폐지했다. |\n",
+      files,
+      SOURCE,
+    ).join("\n"),
+    /폐지 까닭이 필요하다/,
+  );
+  files.set("rule-1.md", BODY);
+  assert.match(
+    problemsOf(
+      HEADER + ROW + MOVED + "| [rule-1](rule-1.md) | 폐지했다. 겹친다. |\n",
+      files,
+      SOURCE,
+    ).join("\n"),
+    /rule-1: 번호 중복/,
+  );
+  assert.match(
+    problemsOf(
+      HEADER + ROW + MOVED + "| rule-2 | 형식이 틀렸다. |\n",
+      files,
+      SOURCE,
+    ).join("\n"),
+    /넘긴 번호 행 형식/,
+  );
+});
+
+test("루트 지침의 리뷰 규칙 표는 넘긴 번호를 가리키지 않는다", () => {
+  const index = readSource(`${DIRECTORY}/INDEX.md`)!;
+  const active = new Set(
+    rowsOf(tableOf(index, RULE_HEADER) ?? []).map((row) => row.number),
+  );
+  const cited = [
+    ...readSource("AGENTS.md")!.matchAll(/\brule-([1-9]\d*)\b/g),
+  ].map((match) => Number(match[1]));
+  assert.ok(cited.length > 0);
+  assert.deepEqual(
+    cited
+      .filter((number) => !active.has(number))
+      .map((number) => `rule-${number}`),
     [],
   );
 });

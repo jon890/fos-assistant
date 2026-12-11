@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.application.dto.KeywordScore;
 import com.bifos.assistant.memory.application.KeywordScorer;
-import com.bifos.assistant.memory.application.KoreanBigramTokenizer;
+import com.bifos.assistant.memory.domain.KoreanBigramTokenizer;
 import com.bifos.assistant.memory.config.MemoryRelevanceProperties;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import java.util.List;
