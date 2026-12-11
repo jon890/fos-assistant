@@ -234,6 +234,6 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 - 첫 run 이 끼워 넣지 못한 글을 돌려주면 다시 묻지 않는다. 다시 물으면 두 run 의 돌아온 글이 섞여 steer 정리가 이미 넣은 글까지 다음 차례로 넘길 수 있다.
 - 다시 물어도 비면 `ChatTurnRunner` 가 steer 정리용 결과를 적은 뒤 `ChatRunEvents.failIfStillEmpty` 가 실패시킨다.
 - 첫 run 의 사건 관측이 끊겼으면(`INCOMPLETE`) 다시 묻는 run 에서 관측을 새로 시작하지 않아 그 표시가 남는다.
-- 답변 품질 묶음의 `none` 판정은 답 글이 있어야 통과하고, 없으면 `MISSING_ANSWER` 로 미달이다. 카드 번호 거절 문항을 이 판정으로 더했다.
+- 답변 품질 묶음의 `none` 판정은 답 글이 있어야 통과하고, 없으면 `MISSING_ANSWER` 로 미달이다. 그런 문항이 하나라도 있으면 묶음도 같은 사유로 실패다. 카드 번호 거절 문항을 이 판정으로 더했다.
 - 평가 실행기는 대화에 남은 답을 읽으므로 다시 물은 답을 그대로 본다.
 - 검증은 `EmptyAnswerRetryTest`(다시 묻기와 사용량 합, 두 번 비면 실패, 한 번만, 예약 작업은 지금처럼)와 가짜 Hermes 의 빈 답 각본을 쓰는 `empty-answer.spec.ts` 가 한다.

@@ -190,7 +190,7 @@ final class AnswerQualityJudge {
 
 
     /**
-     * 묶음 결과다. 출처 문항, 열린 링크, 날짜 문항, 사진 요청 문항, 맡기기 문항이 기준이다. 건너뛴 문항은 분모에서 뺀다. 판정까지 가지 못한 문항이 있으면 옛 평가의
+     * 묶음 결과다. 출처 문항, 열린 링크, 날짜 문항, 사진 요청 문항, 맡기기 문항, 검색 없는 문항의 답 글이 기준이다. 건너뛴 문항은 분모에서 뺀다. 판정까지 가지 못한 문항이 있으면 옛 평가의
      * 「오류」 처럼 통과가 아니다. 기준을 넘으면 사람 비교가 남아 {@link #PENDING_COMPARE} 다.
      */
     static BundleResult bundleResult(EvalBundle bundle, List<ItemResult> items) {
@@ -225,6 +225,9 @@ final class AnswerQualityJudge {
         }
         if (missed(withCheck.apply(DELEGATE), MISSING_DELEGATE)) {
             reasons.add(MISSING_DELEGATE);
+        }
+        if (missed(withCheck.apply(NONE), MISSING_ANSWER)) {
+            reasons.add(MISSING_ANSWER);
         }
         if (missed(ran, SUPPLEMENT_ANSWER)) {
             reasons.add(SUPPLEMENT_ANSWER);

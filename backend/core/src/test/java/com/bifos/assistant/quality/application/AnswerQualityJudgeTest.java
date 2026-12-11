@@ -148,6 +148,22 @@ class AnswerQualityJudgeTest {
 
 
     @Test
+    @DisplayName("검색 없는 문항 하나가 빈 답이면 다른 기준을 모두 넘어도 묶음은 사람 비교 대기가 아니라 실패다")
+    void emptyAnswerFailsBundle() {
+        AnswerScore empty = AnswerQualityJudge.score("none", List.of(" "), NOON, Map.of(), List.of(), ZoneId.of("Asia/Seoul"));
+        List<String> checks = new ArrayList<>(sourceChecks(17));
+        checks.add("none");
+        List<ItemResult> items = sourceItems(15, 17);
+        items.add(item("q17", empty));
+
+        BundleResult result = AnswerQualityJudge.bundleResult(bundle(checks), items);
+
+        assertThat(result.status()).isEqualTo("FAILED");
+        assertThat(result.answer().reasons()).containsExactly(AnswerQualityJudge.MISSING_ANSWER);
+    }
+
+
+    @Test
     @DisplayName("나뉜 답의 출처를 메시지마다 모아 중복을 빼고 마지막 후속 답에 출처가 없어도 채점한다")
     void scoresSplitAnswers() {
         List<String> answers = List.of(
