@@ -14,11 +14,11 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
-import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
-import com.bifos.assistant.finishedwork.application.dto.FinishedLine;
-import com.bifos.assistant.finishedwork.application.dto.FinishedWorkView;
-import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
-import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedKindView;
+import com.bifos.assistant.shared.contract.chat.FinishedLine;
+import com.bifos.assistant.shared.contract.chat.FinishedStateView;
+import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -147,7 +147,7 @@ class FinishedWorkServiceTest {
             "log:" + wroteUnknown, "log:" + wroteFailed, "log:" + wrote, "approval:" + unknownAction, "approval:" + failedAction,
             "approval:" + sent, "follow-up:" + dropped, "follow-up:" + kept, "task:" + stopped.id(), "task:" + failed.id(),
             "task:" + done.id());
-        assertState(items.get("task:" + done.id()), FinishedKind.TASK, FinishedState.DONE);
+        assertState(items.get("task:" + done.id()), FinishedKindView.TASK, FinishedStateView.DONE);
         assertThat(items.get("task:" + done.id()).detail().result()).isEqualTo("운동화 세 켤레를 찾았어요.");
         assertThat(items.get("task:" + done.id()).agent().name()).isEqualTo("쇼핑 도우미");
         assertThat(items.get("task:" + done.id()).title()).isNull();
@@ -156,24 +156,24 @@ class FinishedWorkServiceTest {
             assertThat(chat.executionId()).isEqualTo(answer.id());
             assertThat(chat.card()).isEqualTo("task:" + done.id());
         });
-        assertState(items.get("task:" + failed.id()), FinishedKind.TASK, FinishedState.FAILED);
+        assertState(items.get("task:" + failed.id()), FinishedKindView.TASK, FinishedStateView.FAILED);
         assertThat(items.get("task:" + failed.id()).detail().errorCode()).isEqualTo("HERMES_TIMEOUT");
-        assertState(items.get("task:" + stopped.id()), FinishedKind.TASK, FinishedState.DROPPED);
-        assertState(items.get("follow-up:" + kept), FinishedKind.FOLLOW_UP, FinishedState.DONE);
+        assertState(items.get("task:" + stopped.id()), FinishedKindView.TASK, FinishedStateView.DROPPED);
+        assertState(items.get("follow-up:" + kept), FinishedKindView.FOLLOW_UP, FinishedStateView.DONE);
         assertThat(items.get("follow-up:" + kept).chat().executionId()).isEqualTo(answer.id());
-        assertState(items.get("follow-up:" + dropped), FinishedKind.FOLLOW_UP, FinishedState.DROPPED);
+        assertState(items.get("follow-up:" + dropped), FinishedKindView.FOLLOW_UP, FinishedStateView.DROPPED);
         assertThat(items.get("follow-up:" + dropped).chat()).isNull();
-        assertState(items.get("approval:" + sent), FinishedKind.APPROVAL, FinishedState.DONE);
-        assertState(items.get("approval:" + failedAction), FinishedKind.APPROVAL, FinishedState.FAILED);
-        assertState(items.get("approval:" + unknownAction), FinishedKind.APPROVAL, FinishedState.UNKNOWN);
+        assertState(items.get("approval:" + sent), FinishedKindView.APPROVAL, FinishedStateView.DONE);
+        assertState(items.get("approval:" + failedAction), FinishedKindView.APPROVAL, FinishedStateView.FAILED);
+        assertState(items.get("approval:" + unknownAction), FinishedKindView.APPROVAL, FinishedStateView.UNKNOWN);
         assertThat(items.get("approval:" + unknownAction).detail().acknowledgeNotice()).isEqualTo("ACTION");
         assertThat(items.get("approval:" + sent).detail().acknowledgeNotice()).isNull();
         assertThat(items.get("approval:" + sent).chat().executionId()).isEqualTo(answer.id());
-        assertState(items.get("log:" + wrote), FinishedKind.AGENT, FinishedState.DONE);
+        assertState(items.get("log:" + wrote), FinishedKindView.AGENT, FinishedStateView.DONE);
         assertThat(items.get("log:" + wrote).title()).isEqualTo("Gmail 에서 메일 보내기를 했다");
         assertThat(items.get("log:" + wrote).detail().target()).isEqualTo("Gmail");
-        assertState(items.get("log:" + wroteFailed), FinishedKind.AGENT, FinishedState.FAILED);
-        assertState(items.get("log:" + wroteUnknown), FinishedKind.AGENT, FinishedState.UNKNOWN);
+        assertState(items.get("log:" + wroteFailed), FinishedKindView.AGENT, FinishedStateView.FAILED);
+        assertState(items.get("log:" + wroteUnknown), FinishedKindView.AGENT, FinishedStateView.UNKNOWN);
     }
 
 
@@ -218,7 +218,7 @@ class FinishedWorkServiceTest {
 
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("approval:" + other, "approvals:" + first);
         FinishedItem group = byKey(view).get("approvals:" + first);
-        assertThat(group.state()).isEqualTo(FinishedState.FAILED);
+        assertThat(group.state()).isEqualTo(FinishedStateView.FAILED);
         assertThat(group.finishedAt()).isEqualTo(t.plusSeconds(30));
         assertThat(group.detail().members()).extracting(member -> member.actionId()).containsExactly(first, second);
         // 대상 이름은 대화의 묶음 카드가 보이는 첫 인자 값이다(todo-screen 설계 「펼친 내용(PR1)」).
@@ -243,8 +243,8 @@ class FinishedWorkServiceTest {
         assertThat(view.items().getFirst().detail().lines())
             .extracting(FinishedLine::kind, FinishedLine::state)
             .containsExactly(
-                tuple(FinishedKind.AGENT, FinishedState.DONE),
-                tuple(FinishedKind.APPROVAL, FinishedState.DONE));
+                tuple(FinishedKindView.AGENT, FinishedStateView.DONE),
+                tuple(FinishedKindView.APPROVAL, FinishedStateView.DONE));
     }
 
 
@@ -263,7 +263,7 @@ class FinishedWorkServiceTest {
 
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("task:" + delegated.id());
         assertThat(view.items().getFirst().detail().lines()).extracting(FinishedLine::kind)
-            .containsExactly(FinishedKind.AGENT, FinishedKind.APPROVAL);
+            .containsExactly(FinishedKindView.AGENT, FinishedKindView.APPROVAL);
     }
 
 
@@ -327,10 +327,10 @@ class FinishedWorkServiceTest {
         Map<String, FinishedItem> items = byKey(service.list(owner, null));
 
         assertThat(items.keySet()).containsExactlyInAnyOrder("approval:" + declined, "approval:" + expired, "approval:" + policy);
-        assertState(items.get("approval:" + declined), FinishedKind.APPROVAL, FinishedState.DROPPED);
+        assertState(items.get("approval:" + declined), FinishedKindView.APPROVAL, FinishedStateView.DROPPED);
         assertThat(items.get("approval:" + declined).finishedAt()).isEqualTo(t.plusSeconds(10));
-        assertState(items.get("approval:" + expired), FinishedKind.APPROVAL, FinishedState.DROPPED);
-        assertState(items.get("approval:" + policy), FinishedKind.APPROVAL, FinishedState.FAILED);
+        assertState(items.get("approval:" + expired), FinishedKindView.APPROVAL, FinishedStateView.DROPPED);
+        assertState(items.get("approval:" + policy), FinishedKindView.APPROVAL, FinishedStateView.FAILED);
         assertThat(items.get("approval:" + policy).detail().errorCode()).isEqualTo("policy_denied");
         assertThat(items.get("approval:" + policy).finishedAt()).isEqualTo(t.plusSeconds(40));
         assertThat(items.get("approval:" + declined).detail().errorCode()).isNull();
@@ -361,9 +361,9 @@ class FinishedWorkServiceTest {
         assertThat(items.get("approval:" + policy).detail().errorCode()).isEqualTo("policy_denied");
         assertThat(items.get("approvals:" + firstMade).detail().members()).extracting(member -> member.actionId())
             .containsExactly(secondMade, firstMade);
-        assertThat(items.get("approvals:" + firstMade).state()).isEqualTo(FinishedState.DONE);
-        assertThat(items.get("approvals:" + declinedA).state()).isEqualTo(FinishedState.DROPPED);
-        assertThat(items.get("approvals:" + refused).state()).isEqualTo(FinishedState.FAILED);
+        assertThat(items.get("approvals:" + firstMade).state()).isEqualTo(FinishedStateView.DONE);
+        assertThat(items.get("approvals:" + declinedA).state()).isEqualTo(FinishedStateView.DROPPED);
+        assertThat(items.get("approvals:" + refused).state()).isEqualTo(FinishedStateView.FAILED);
     }
 
 
@@ -432,7 +432,7 @@ class FinishedWorkServiceTest {
         fixture.refuse(refused, "not_executable", null);
 
         assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::state)
-            .containsExactly(tuple("task:" + stopped.id(), FinishedState.DROPPED));
+            .containsExactly(tuple("task:" + stopped.id(), FinishedStateView.DROPPED));
     }
 
 
@@ -474,7 +474,7 @@ class FinishedWorkServiceTest {
         assertThat(acknowledgedAt(oldRefusal)).isEqualTo(t.plusSeconds(30));
         assertThat(acknowledgedAt(newUnknown)).isNull();
         assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::state)
-            .containsExactly(tuple("approval:" + oldUnknown, FinishedState.UNKNOWN));
+            .containsExactly(tuple("approval:" + oldUnknown, FinishedStateView.UNKNOWN));
     }
 
 
@@ -497,7 +497,7 @@ class FinishedWorkServiceTest {
         assertThat(task.files()).extracting(MessageFile::id, MessageFile::title, MessageFile::type, MessageFile::deleted)
             .containsExactly(tuple(html, "summary.html", MessageFileType.HTML, false), tuple(gone, "old.html", MessageFileType.HTML, true),
                 tuple(put, "가계부.xlsx", MessageFileType.FILE, false));
-        assertThat(byKey(service.list(owner, null)).values()).filteredOn(item -> item.kind() != FinishedKind.TASK)
+        assertThat(byKey(service.list(owner, null)).values()).filteredOn(item -> item.kind() != FinishedKindView.TASK)
             .allSatisfy(item -> assertThat(item.files()).isEmpty());
     }
 
@@ -529,7 +529,7 @@ class FinishedWorkServiceTest {
     }
 
 
-    private static void assertState(FinishedItem item, FinishedKind kind, FinishedState state) {
+    private static void assertState(FinishedItem item, FinishedKindView kind, FinishedStateView state) {
         assertThat(item.kind()).isEqualTo(kind);
         assertThat(item.state()).isEqualTo(state);
     }

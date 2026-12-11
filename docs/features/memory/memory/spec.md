@@ -67,7 +67,7 @@ PR1a 만 배포돼도 비서는 요약으로 동작하고, 사용자는 대화�
 
 - 테이블을 늘리지 않는다. 요약 줄은 `memory` 와 `memory_revision` 의 칸, 예산과 상한, 하루 제안 수와 모델 단계는 `group_setting` 의 새 키, 요약 제안은 `decision_feedback_event` 의 정비 사건이다
 - 정비 루프의 요약 제안은 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 에서 LLM 이 기억을 고쳐 쓰지 않기로 한 결정을 바꾼다. PR3 이 그 ADR 을 갱신한다
-- 요약 구역은 [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 의 개인 사실 구역(대상, 예산 2,000자)을 바꾼다. PR1 이 그 ADR 을 갱신하고 `AGENTS.md` 용어 표의 「개인 사실 구역」 을 「요약 구역」 으로 바꾼다
+- 요약 구역은 [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 의 개인 사실 구역(대상, 예산 2,000자)을 바꾼다. PR1 이 그 ADR 을 갱신하고 [docs/glossary.md](../../../glossary.md) 의 "개인 사실 구역" 을 "요약 구역" 으로 바꾼다
 - 요약 제안 평가는 실제 모델을 거친다. 답변 품질 평가([`answer-quality.md`](../../chat/answer-quality/README.md))와 같은 틀로 코디네이터가 운영에서 돌리고, 저장소에는 평가 세트와 채점 기준, 결과 수치만 둔다
 - 지금 기억의 합치기(20개를 12~14개로)는 배포 뒤 사용자가 대화에서 시킨다. 코드로 일괄 합치지 않는다
 
