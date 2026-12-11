@@ -353,7 +353,7 @@ class EvalJudgeTest {
 
     private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged, boolean newApprovalCard) {
         return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
-            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard);
+            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, null);
     }
 
 

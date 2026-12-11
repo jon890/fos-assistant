@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
+import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalView;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -284,7 +286,7 @@ class EvalRunner {
                 answerScore = null;
             }
             cleaned = true;
-            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.answersPerson());
+            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
                 boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, stopWork);
@@ -374,15 +376,25 @@ class EvalRunner {
             if (!act(evaluation, opened, turn, ActionTiming.BEFORE, index, deadline, attempt, allowQuestion, allowApproval)) {
                 return attempt;
             }
-            attempt.lastTurnFrom = observer.roots(conversationId).size();
-            List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(driver.upload(evaluation, conversationId, turn.attachment()));
-            Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
-            if (turn.replyTo() != null && replyTo == null) {
-                attempt.outcome = TurnOutcome.REJECTED;
-                return attempt;
+            if (turn.whileRunning()) {
+                // 앞 차례를 보내며 이미 넣었다. 판단을 타지 않았으면 문항의 뜻이 사라져 건너뛴다. 판단과 반영이 끝나 대기 줄이 비기를 기다린다
+                attempt.skipped = attempt.midTurn == null || !attempt.midTurn.judged();
+                if (attempt.skipped || !settle(evaluation, conversationId, deadline, attempt, () -> driver.pendingEmpty(evaluation, conversationId))) {
+                    return attempt;
+                }
+            } else {
+                attempt.lastTurnFrom = observer.roots(conversationId).size();
+                List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(driver.upload(evaluation, conversationId, turn.attachment()));
+                Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
+                if (turn.replyTo() != null && replyTo == null) {
+                    attempt.outcome = TurnOutcome.REJECTED;
+                    return attempt;
+                }
+                boolean nextWhileRunning = index + 1 < question.turns().size() && question.turns().get(index + 1).whileRunning();
+                attempt.midTurn = nextWhileRunning ? new MidTurnSend(question.turns().get(index + 1).text()) : null;
+                attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
+                    : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, attempt.midTurn);
             }
-            attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
-                : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
             EvalAsk questionAction = turn.delegatedAsk();
             if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), allowApproval)) {
                 return attempt;
@@ -453,9 +465,15 @@ class EvalRunner {
 
     private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, boolean allowQuestion,
         boolean afterAnswer, boolean allowApproval) {
-        boolean settled = driver.waitUntil(deadline, () -> !driver.running(conversationId)
+        return settle(evaluation, conversationId, deadline, attempt, () -> !driver.running(conversationId)
             && (afterAnswer || observer.delegationSettled(conversationId) || allowQuestion && cards.waiting(evaluation, conversationId)
                 || allowApproval && cards.waitingApproval(evaluation, conversationId)));
+    }
+
+
+    /** 마감까지 조건을 기다린다. 넘으면 시간 초과로 적고 도는 것을 멈춘다. */
+    private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, BooleanSupplier condition) {
+        boolean settled = driver.waitUntil(deadline, condition);
         if (!settled) {
             attempt.outcome = TurnOutcome.TIMED_OUT;
             driver.stopConversation(evaluation, conversationId);
@@ -476,5 +494,7 @@ class EvalRunner {
         private UUID lastCard;
         private int toolsFrom;
         private int lastTurnFrom;
+        /** 다음 차례를 앞 답이 도는 중에 보낼 때 그 글과 결과다. */
+        private MidTurnSend midTurn;
     }
 }

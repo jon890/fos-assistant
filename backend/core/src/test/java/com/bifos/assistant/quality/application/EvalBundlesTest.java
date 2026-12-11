@@ -92,8 +92,9 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
         Map<String, String> values = Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "true");
 
-        assertThat(bundle.questions()).extracting(EvalQuestion::id).containsExactly("stop-open-work", "revise-open-work", "unrelated-while-work");
-        assertThat(bundle.questions()).allSatisfy(question -> {
+        assertThat(bundle.questions()).extracting(EvalQuestion::id)
+            .containsExactly("stop-open-work", "revise-open-work", "unrelated-while-work", "stop-running-answer", "add-to-running-answer");
+        assertThat(bundle.questions().subList(0, 3)).allSatisfy(question -> {
             // 둘째 차례도 답만 기다려야 맡긴 일이 질문 카드나 승인 카드로 멈춰도 상한까지 기다리지 않는다
             assertThat(question.turns()).extracting(EvalTurn::afterAnswer).containsExactly(true, true);
             assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.START, PlanAction.LEAVE);
@@ -103,6 +104,24 @@ class EvalBundlesTest {
             assertThat(EvalBundles.fill(question, Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "false"))).as("기능이 꺼지면 건너뜀").isEmpty();
         });
         assertThat(EvalBundles.fill(bundle.questions().getFirst(), values).orElseThrow().turns().getFirst().afterAnswer()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("답 중 글 묶음의 답 중 문항은 둘째 차례를 앞 답이 도는 중에 보내고 판단 의도를 기대하며, 기능이 켜진 평가 사용자에게만 돈다")
+    void midTurnBundleSendsWhileRunning() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
+        List<EvalQuestion> running = bundle.questions().stream()
+            .filter(question -> question.turns().stream().anyMatch(EvalTurn::whileRunning))
+            .toList();
+
+        assertThat(running).extracting(EvalQuestion::id).containsExactly("stop-running-answer", "add-to-running-answer");
+        assertThat(running).extracting(question -> question.expect().midTurnIntent()).containsExactly("stop", "steer");
+        assertThat(running).allSatisfy(question -> {
+            assertThat(question.turns()).extracting(EvalTurn::whileRunning).containsExactly(false, true);
+            assertThat(EvalBundles.fill(question, Map.of("midTurnEnabled", "true")).orElseThrow().turns().getLast().whileRunning()).isTrue();
+            assertThat(EvalBundles.fill(question, Map.of("midTurnEnabled", "false"))).as("기능이 꺼지면 건너뜀").isEmpty();
+        });
     }
 
 
@@ -364,7 +383,7 @@ class EvalBundlesTest {
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
         "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
         "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state",
-        "new-card-without-retry"})
+        "new-card-without-retry", "while-running-first", "while-running-attachment", "mid-turn-without-while-running", "unknown-mid-turn-intent"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))

@@ -1,7 +1,10 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.nextturn.application.SteerService;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -55,6 +58,8 @@ class TurnDriver {
 
     private final ChatService chat;
     private final AttachmentService attachments;
+    private final PendingMessageService pending;
+    private final SteerService steer;
     private final TurnCancellation turns;
     private final AgentDelegationService delegations;
     private final DeployCheckObserver observer;
@@ -79,10 +84,32 @@ class TurnDriver {
     /** {@link #send(CurrentUser, Long, String, List, Instant)} 와 같고, {@code replyTo} 가 있으면 그 메시지를 가리키는 답장으로 보낸다. */
     TurnOutcome send(
         CurrentUser evaluation, Long conversationId, String text, List<Long> attachmentIds, Long replyTo, Instant deadline) {
+        return send(evaluation, conversationId, text, attachmentIds, replyTo, deadline, null);
+    }
+
+
+    /**
+     * {@link #send(CurrentUser, Long, String, List, Long, Instant)} 와 같고, {@code midTurn} 이 있으면 이 답이 판단 대상 turn 으로 도는 동안 그 글을 한 번
+     * 보낸다. 사람이 답 중에 입력창에 쓴 글과 같이 대기 줄 서비스에 입력창 글로 넣는다. 답이 판단 대상이 되기 전에 끝나면 보내지 않는다.
+     */
+    TurnOutcome send(
+        CurrentUser evaluation, Long conversationId, String text, List<Long> attachmentIds, Long replyTo, Instant deadline, MidTurnSend midTurn) {
         // 실제 사용과 같은 흐르는 경로로 보내야 답 글이 흐른 시각이 남는다(응답 시간 추이 스펙 DECISION30)
         ReplyPick reply = replyTo == null ? null : new ReplyPick(replyTo, null, null);
         return drive(evaluation, conversationId, deadline,
-            () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)));
+            () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)),
+            midTurn == null ? null : sent -> {
+                // Hermes run 이 붙은 turn 이어야 판단 대상이다. 그 전에 넣으면 보통 대기 글이 된다
+                if (waitUntil(deadline, () -> sent.isDone() || steer.runningRoot(conversationId).isPresent()) && !sent.isDone()) {
+                    midTurn.markSent(pending.enqueue(evaluation, conversationId, midTurn.text(), true).added().judgment() != null);
+                }
+            });
+    }
+
+
+    /** 대화의 대기 줄이 비었다. 답 중에 보낸 글이 판단과 반영을 마치고 다음 turn 으로 빠졌거나 도는 답에 들어갔다. */
+    boolean pendingEmpty(CurrentUser evaluation, Long conversationId) {
+        return pending.queue(evaluation, conversationId).items().isEmpty();
     }
 
 
@@ -109,11 +136,12 @@ class TurnDriver {
             } finally {
                 turns.close(handle);
             }
-        });
+        }, null);
     }
 
 
-    private TurnOutcome drive(CurrentUser evaluation, Long conversationId, Instant deadline, Runnable action) {
+    /** {@code whileRunning} 이 있으면 보낸 뒤 끝나기를 기다리기 전에 부른다. 보내기가 끝났는지 보며 도는 중에 할 일을 한다. */
+    private TurnOutcome drive(CurrentUser evaluation, Long conversationId, Instant deadline, Runnable action, Consumer<CompletableFuture<Void>> whileRunning) {
         int rootsBefore = observer.roots(conversationId).size();
         CompletableFuture<Void> sent = new CompletableFuture<>();
         background.start("quality-send-" + conversationId, () -> {
@@ -124,6 +152,9 @@ class TurnDriver {
                 sent.completeExceptionally(ex);
             }
         });
+        if (whileRunning != null) {
+            whileRunning.accept(sent);
+        }
         if (!waitUntil(deadline, sent::isDone)) {
             // 마감 때 아직 turn 을 열지 않았거나 실행 번호가 붙기 전일 수 있다. 끝날 때까지 되풀이해 멈춰, 늦게 열린 turn 도 제출 즉시 멈춘다.
             waitUntil(clock.instant().plus(STOP_GRACE), () -> {

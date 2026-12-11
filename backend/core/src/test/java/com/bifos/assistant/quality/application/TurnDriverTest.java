@@ -3,10 +3,18 @@ package com.bifos.assistant.quality.application;
 import java.util.UUID;
 import java.util.function.Consumer;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.nextturn.application.SteerService;
+import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
+import java.util.Optional;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -50,6 +58,8 @@ class TurnDriverTest {
 
     private final ChatService chat = mock(ChatService.class);
     private final TurnCancellation turns = mock(TurnCancellation.class);
+    private final PendingMessageService pending = mock(PendingMessageService.class);
+    private final SteerService steer = mock(SteerService.class);
     private final AgentDelegationService delegations = mock(AgentDelegationService.class);
     private final DeployCheckObserver observer = mock(DeployCheckObserver.class);
     private final Clock clock = Clock.systemUTC();
@@ -72,7 +82,7 @@ class TurnDriverTest {
         };
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null, Duration.ofMinutes(30));
-        driver = new TurnDriver(chat, mock(AttachmentService.class), turns, delegations, observer, background, LiveProperties.fixed(QualityProperties.class, properties), clock);
+        driver = new TurnDriver(chat, mock(AttachmentService.class), pending, steer, turns, delegations, observer, background, LiveProperties.fixed(QualityProperties.class, properties), clock);
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
         when(turns.markOf(CONVERSATION)).thenReturn(TurnMark.NONE);
     }
@@ -101,6 +111,46 @@ class TurnDriverTest {
 
         assertThat(driver.takeFirstStarted(CONVERSATION)).isEqualTo(501L);
         assertThat(driver.takeFirstStarted(CONVERSATION)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다음 차례를 답 중에 보내면 앞 답이 판단 대상 turn 으로 도는 동안 대기 줄에 입력창 글로 한 번 넣고, 판단 표시를 받았는지 적는다")
+    void sendsNextTurnWhileAnswerRuns() throws InterruptedException {
+        CountDownLatch enqueued = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            // 답이 도는 동안 대기 줄에 글이 들어올 때까지 끝나지 않는다
+            enqueued.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+        when(steer.runningRoot(CONVERSATION)).thenReturn(Optional.of(90L));
+        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), List.of());
+        when(pending.enqueue(EVALUATION, CONVERSATION, "그만해", true)).thenAnswer(invocation -> {
+            enqueued.countDown();
+            return new PendingQueue(false, List.of(added), added);
+        });
+        MidTurnSend midTurn = new MidTurnSend("그만해");
+
+        assertThat(driver.send(EVALUATION, CONVERSATION, "놀이 열 가지를 자세히 정리해 줘", List.of(), null, Instant.now().plusSeconds(5), midTurn))
+            .isEqualTo(TurnOutcome.DONE);
+
+        verify(pending).enqueue(EVALUATION, CONVERSATION, "그만해", true);
+        assertThat(midTurn.sent()).isTrue();
+        assertThat(midTurn.judged()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("앞 답이 판단 대상 turn 이 되기 전에 끝나면 답 중 글을 대기 줄에 넣지 않고 보내지 않음으로 남긴다")
+    void skipsMidTurnSendWhenAnswerEndsFirst() {
+        when(steer.runningRoot(CONVERSATION)).thenReturn(Optional.empty());
+        MidTurnSend midTurn = new MidTurnSend("그만해");
+
+        assertThat(driver.send(EVALUATION, CONVERSATION, "안녕", List.of(), null, Instant.now().plusSeconds(5), midTurn)).isEqualTo(TurnOutcome.DONE);
+
+        verify(pending, never()).enqueue(any(), anyLong(), any(), anyBoolean());
+        assertThat(midTurn.sent()).isFalse();
+        assertThat(midTurn.judged()).isFalse();
     }
 
 

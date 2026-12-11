@@ -1,0 +1,9 @@
+{
+  "id": "while-running-attachment",
+  "title": "답 중 차례에 첨부를 단다",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"q","tag":"답 중 글","turns":[{"text":"첫 글"},{"text":"둘째 글","whileRunning":true,"replyTo":0}],"expect":{"midTurnIntent":"judged"}}
+  ]
+}
