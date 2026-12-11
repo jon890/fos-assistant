@@ -158,6 +158,7 @@ describe("PR 의 바뀐 파일", () => {
         const files = rows<Record<string, unknown>>(body.files);
         expect(files[0]).toEqual({
           path: "a.ts",
+          path_truncated: false,
           status: "modified",
           additions: 1,
           deletions: 1,
@@ -283,6 +284,36 @@ describe("PR 의 바뀐 파일", () => {
         expect(files.every((item) => item.patch_truncated)).toBe(true);
         expect(files[0]!.patch.length).toBeGreaterThan(0);
         expect(files[29]!.patch).toBe("");
+      },
+    );
+  });
+  test("따옴표로 가득한 긴 경로의 파일 30개라도 경로를 잘라 path_truncated 로 알리고 결과가 MCP 상한 50,000을 넘지 않는다", async () => {
+    const longName = ('"'.repeat(139) + "/").repeat(4) + "file.ts";
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("GET", PULL, pull());
+        fake.on(
+          "GET",
+          `${PULL}/files`,
+          Array.from({ length: 30 }, (_, index) =>
+            file(`${longName}${index}`, "+줄"),
+          ),
+        );
+      },
+      async (client) => {
+        const result = await client.callTool({
+          name: "list_github_pull_request_files",
+          arguments: { repo: REPO, number: 7 },
+        });
+        const text = (result.content as Array<{ text: string }>)[0]!.text;
+        expect(JSON.stringify(text).length - 2).toBeLessThanOrEqual(40_000);
+        const files = rows<{ path: string; path_truncated: boolean }>(
+          JSON.parse(text).files,
+        );
+        expect(files).toHaveLength(30);
+        expect(files.every((item) => item.path_truncated)).toBe(true);
+        expect(longName.startsWith(files[0]!.path)).toBe(true);
       },
     );
   });

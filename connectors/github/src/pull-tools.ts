@@ -101,19 +101,32 @@ function fitMeasured(points: string[], limit: number) {
  * 그래야 결과 하나가 Hermes 의 MCP 결과 상한(50,000)을 넘어 파일로 빠지지 않는다.
  * 예산에 닿은 뒤의 파일은 `patch` 를 비우고 잘림 표시만 남긴다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다.
  */
+/**
+ * 파일 하나의 경로에 쓰는 길이 상한이다(Hermes 가 재는 길이). 한 쪽 30개 파일의 경로와 나머지 칸을 모두 넣어도
+ * `FILES_RESULT_MAX_LENGTH` 를 넘지 않게 정한 값이다.
+ */
+const PATH_MEASURED_MAX = 1_000;
+
 export function filesResult(
   headSha: string,
   files: GithubData[],
   hasMore: boolean,
 ) {
-  const views = files.map((file) => ({
-    path: short(file?.filename, REVIEW_PATH_MAX_CHARS),
-    status: short(file?.status, 20),
-    additions: wholeNumber(file?.additions, 0),
-    deletions: wholeNumber(file?.deletions, 0),
-    patch: null as string | null,
-    patch_truncated: false,
-  }));
+  const views = files.map((file) => {
+    // 경로도 Hermes 가 재는 길이로 상한을 둔다. 그래야 경로가 아무리 길어도 patch 를 뺀 결과가 예산 안에 든다.
+    // 잘린 경로는 실제 파일 이름이 아니므로 줄 댓글에 쓰지 않게 path_truncated 로 알린다.
+    const name = typeof file?.filename === "string" ? file.filename : "";
+    const path = fitMeasured(Array.from(name), PATH_MEASURED_MAX);
+    return {
+      path,
+      path_truncated: path.length < name.length,
+      status: short(file?.status, 20),
+      additions: wholeNumber(file?.additions, 0),
+      deletions: wholeNumber(file?.deletions, 0),
+      patch: null as string | null,
+      patch_truncated: false,
+    };
+  });
   const result = {
     head_sha: headSha,
     files: views,

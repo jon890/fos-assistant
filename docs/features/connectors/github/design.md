@@ -207,7 +207,7 @@ flowchart TD
 - `body` 와 `comments` 가 모두 비면 `GITHUB_INVALID_INPUT` 이다. `body` 가 비면 요청에 `body` 칸을 넣지 않는다. GitHub 문서가 댓글 종류의 리뷰에 총평을 요구한다고 적고 있어, 스킬은 총평을 늘 쓰게 한다. 총평 없는 리뷰가 실제로 받아들여지는지는 실제 계정 확인 8번에서 본다
 - 파일 쪽은 PR 을 먼저 읽고 파일을 읽는다. 사이에 새 커밋이 올라오면 옛 `head_sha` 가 나가 리뷰가 대조에서 멈춘다. 순서를 바꾸면 옛 파일에 새 `head_sha` 가 붙어 대조를 지나친다
 - 줄 댓글의 줄이 diff 밖이면 GitHub 이 422 로 리뷰 전체를 거절한다. `GITHUB_INVALID_INPUT` 으로 끝내고 일부만 올리지 않는다. 스킬이 `list_github_pull_request_files` 의 `patch` 에 있는 줄만 가리키게 한다
-- 결과 하나가 MCP 결과 상한([Hermes 계약](../../../../hermes/docs/contract/sandbox.md)의 큰 도구 결과 저장)을 넘지 않게 결과 하나를 40,000 안에 둔다. 이 길이는 글자 수가 아니라 경로와 나머지 칸까지 넣은 결과 전체를 Hermes 가 재는 길이(결과 JSON 을 한 번 더 JSON 으로 감싼 길이)다. 경로와 나머지 칸의 길이를 먼저 빼고 남은 예산을 앞 파일부터 `patch` 에 나눈다. 따옴표, 역슬래시, 줄바꿈이 많은 diff 와 긴 경로도 50,000 을 넘지 않는다. 파일 하나의 8,000은 글자 수다
+- 결과 하나가 MCP 결과 상한([Hermes 계약](../../../../hermes/docs/contract/sandbox.md)의 큰 도구 결과 저장)을 넘지 않게 결과 하나를 40,000 안에 둔다. 이 길이는 글자 수가 아니라 경로와 나머지 칸까지 넣은 결과 전체를 Hermes 가 재는 길이(결과 JSON 을 한 번 더 JSON 으로 감싼 길이)다. 경로와 나머지 칸의 길이를 먼저 빼고 남은 예산을 앞 파일부터 `patch` 에 나눈다. 경로도 Hermes 가 재는 길이로 1,000까지만 담고 넘으면 `path_truncated` 로 알린다. 그래서 한 쪽 30개 파일의 경로와 나머지 칸만으로 40,000 을 넘지 않고, 따옴표, 역슬래시, 줄바꿈이 많은 diff 와 긴 경로도 50,000 을 넘지 않는다. 스킬은 잘린 경로에 줄 댓글을 달지 않게 한다. 파일 하나의 8,000은 글자 수다
 - 리뷰 쓰기가 답을 받지 못하면 그 PR 의 리뷰(100개씩 5쪽까지)에서 이 사용자가 같은 `commit_id` 에 방금 올린 같은 총평을 찾고, 없으면 `GITHUB_WRITE_UNKNOWN` 이다. 이번 요청보다 `CLOCK_SKEW_MS`(2분) 넘게 앞서 올린 리뷰는 뺀다. 찾은 리뷰는 줄 댓글 수를 읽지 않아 `comments_posted` 가 null 이다
 - 스킬에 리뷰 순서(PR 정보, 파일 쪽마다 읽기와 `head_sha` 확인, 읽은 `head_sha` 로 한 리뷰 올리기), `GITHUB_PULL_REQUEST_CHANGED` 면 바뀐 내용을 다시 읽고 올린다는 것과 "잘린 파일은 읽지 못했다고 밝힌다" 를 더한다
 - 오류 표에 `GITHUB_PULL_REQUEST_CHANGED`(`invalid_input`, `recheck`)를 더한다. 스킬은 바뀐 내용을 다시 읽고 새 `head_sha` 로 올리게 한다
