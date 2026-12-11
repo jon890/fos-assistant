@@ -1,7 +1,7 @@
 package com.bifos.assistant.finishedwork.presentation;
 
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
-import com.bifos.assistant.finishedwork.application.dto.FinishedWorkView;
+import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;

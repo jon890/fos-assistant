@@ -162,6 +162,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection~1start'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login'
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1simple-auth'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1action'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done:
@@ -284,6 +286,8 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1work-log~1{publicId}~1raw'
   /api/v1/work-tree:
     $ref: './agent.yaml#/paths/~1api~1v1~1work-tree'
+  /api/v1/work-tree/approvals/{actionId}/retry:
+    $ref: './agent.yaml#/paths/~1api~1v1~1work-tree~1approvals~1{actionId}~1retry'
   /api/v1/workspace:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace'
   /api/v1/workspace/entries:

@@ -36,7 +36,8 @@ export function queueSourceOf(
 }
 
 export type PendingResult<T> =
-  { ok: true; data: T } | { ok: false; code: string; message: string };
+  | { ok: true; data: T }
+  | { ok: false; code: string; message: string };
 
 const FALLBACK_CODE = "INTERNAL_ERROR";
 const FALLBACK_MESSAGE = "요청을 처리하지 못했어요.";

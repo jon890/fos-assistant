@@ -225,5 +225,5 @@ test("끝까지 하지 못한 답은 다시 열어도 접힌 줄이 「끝까지
       .locator('[data-testid="activity-block"][data-mode="saved"]')
       .last()
       .getByTestId("activity-toggle"),
-  ).toHaveText("작업 과정: 끝까지 하지 못했어요 · 웹 검색");
+  ).toHaveText(/작업 과정: (?:\d+초 동안 |\d+분 \d+초 동안 )?끝까지 하지 못했어요 · 웹 검색/);
 });

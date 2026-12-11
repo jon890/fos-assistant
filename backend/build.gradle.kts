@@ -260,7 +260,10 @@ subprojects {
             excludeTags("mysql", "model-eval", "embedding-eval", "link-race")
         }
         // 전체 검사가 함께 보존하는 Spring 문맥은 기본 512MB 힙에 들어가지 않는다.
-        maxHeapSize = "1g"
+        // 2026-12-10 측정: 1g 에서 두 JVM 모두 Full GC 뒤 970~1013MB 가 살아 있었고 CI 가 OutOfMemoryError 로 떨어졌다. 가장 큰 덩어리는 구조 규칙
+        // 검사가 static 으로 쥔 ArchUnit 클래스 그래프다. 그것을 고칠 때까지 임시로 올려 두고, 고친 뒤 다시 측정해 1g 로 되돌린다.
+        // https://github.com/jon890/fos-assistant/issues/1700
+        maxHeapSize = "1536m"
         // Spring 이 띄운 검사 컨텍스트를 몇 개까지 메모리에 남겨 둘지다. 넘으면 가장 오래 쓰지 않은 것을 닫는다.
         // 2026-10-07 측정: 전체 검사가 띄우는 컨텍스트는 1개이고(HikariPool-N 의 최댓값이 1, Full GC 0번) 3번 연속 같았다.
         // 측정한 수보다 큰 가장 작은 값인 2 로 두어, 컨텍스트가 하나 늘어도 닫혀 다시 뜨지 않게 한다.
@@ -448,6 +451,10 @@ fun Project.contractModels(
     selectedModels: Set<String>? = null,
     commonModels: Set<String> = emptySet(),
     requestOnly: Set<String> = emptySet(),
+    externalModels: Map<String, String> = emptyMap(),
+    propertyNames: Map<String, String> = emptyMap(),
+    modelNames: Map<String, String> = emptyMap(),
+    schemaNames: Map<String, String> = emptyMap(),
 ) {
     val contracts = rootProject.layout.projectDirectory.dir("../contracts")
     val specs = contracts.dir("control-plane")
@@ -496,9 +503,14 @@ fun Project.contractModels(
         )
         // 직접 쓴 응답 record 가 시각을 Instant 로 낸다. 생성 record 도 같은 타입이어야 JSON 표기가 그대로다.
         typeMappings.set(mapOf("DateTime" to "Instant", "OffsetDateTime" to "Instant"))
-        schemaMappings.set(mapOf("JsonNode" to "tools.jackson.databind.JsonNode"))
+        schemaMappings.set(mapOf("JsonNode" to "tools.jackson.databind.JsonNode") + schemaNames)
         importMappings.set(mapOf("Instant" to "java.time.Instant", "OffsetDateTime" to "java.time.Instant") +
-            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" })
+            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" } +
+            externalModels)
+        // 응답 칸 이름이 자바 메서드와 겹치면 JSON 이름은 두고 레코드 칸 이름만 바꾼다. 실행 트리의 wait 가 Object.wait 와 겹친다.
+        nameMappings.set(propertyNames)
+        // 스키마 이름은 응답 JSON 과 웹 타입이 그대로 쓰고, 자바 클래스 이름만 바꾼다. 손글씨 클래스와 단순 이름이 겹치지 않게 하려는 것이다.
+        modelNameMappings.set(modelNames)
         // 영역 파일이 다른 파일의 스키마를 가리킬 수 있어 복사한 계약 폴더 전체를 입력으로 둔다.
         inputs.dir(staged).withPropertyName("contracts").withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir(templates).withPropertyName("templates").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -562,11 +574,51 @@ project(":core") {
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",
         "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState",
+        "ToolsetView", "ToolsetsView", "ToolsetTier",
     )
-    contractModels("common", selectedModels = commonModels)
+    contractModels(
+        "common",
+        selectedModels = commonModels + setOf("ConnectorToolName"),
+        modelNames = mapOf("ConnectorToolName" to "ConnectorToolNameView"),
+    )
     val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")
     contractModels("connectors", commonModels = commonModels, requestOnly = requestOnly)
-    contractModels("chat", selectedModels = setOf("RoomFollowUpView"), commonModels = commonModels)
+    val chatModels = setOf(
+        "RoomFollowUpView",
+        "ChatPlace",
+        "FinishedKindView", "FinishedStateView",
+        "FinishedLine", "FinishedMember", "FinishedDetail", "FinishedItem", "FinishedWorkView",
+        "BrowserWaitReasonView", "BrowserWaitView", "TaskCardProgress",
+    )
+    contractModels(
+        "chat",
+        selectedModels = chatModels,
+        commonModels = commonModels,
+        modelNames = mapOf("TaskCardProgress" to "TaskCardProgressView"),
+        schemaNames = mapOf(
+            "ConnectorToolName" to "com.bifos.assistant.shared.contract.common.ConnectorToolNameView",
+        ),
+    )
+    contractModels(
+        "agent",
+        selectedModels = setOf(
+            "WorkTreeKindView", "WorkTreeColumnView", "WorkTreeWaitView", "WorkTreeStepKindView",
+            "WorkTreeNow", "WorkTreeStep", "WorkTreeItem", "WorkTreeView",
+            "ApprovalRetryView",
+        ),
+        commonModels = commonModels,
+        externalModels = mapOf(
+            "ChatPlace" to "com.bifos.assistant.shared.contract.chat.ChatPlace",
+        ),
+        schemaNames = mapOf(
+            "TaskCardProgress" to "com.bifos.assistant.shared.contract.chat.TaskCardProgressView",
+        ),
+        propertyNames = mapOf("wait" to "waitFor"),
+    )
+    contractModels(
+        "admin",
+        selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView"),
+    )
     contractModels("memory")
     exportTestClasses()
 }

@@ -28,6 +28,11 @@ public enum HandoffNeed {
      * (docs/features/browser/in-chat-login/design.md 의 「PR5 연결 칸을 대화에서 받기」).
      */
     CONNECTION("connection", "서비스 연결이 필요해요", true),
+    /**
+     * 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면에서 멈췄다. 비서의 카드 요청을 Control Plane 이 판정해 직접 적는다. 대화의 간편인증 카드가 값을 받아
+     * 새로 연 인증 탭에 넣는다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」).
+     */
+    SIMPLE_AUTH("simple_auth", "간편인증이 필요해요", false),
     /** 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). */
     PAYMENT("payment", "「내 브라우저」에서 결제해 주세요", false),
     /** 결제를 제출한 뒤 인증만 사람이 한다. */
@@ -55,6 +60,12 @@ public enum HandoffNeed {
 
     public String wire() {
         return wire;
+    }
+
+
+    /** 카드가 값을 받아 Control Plane 이 새로 연 탭에 넣는 단계인가. 로그인과 간편인증이다. */
+    public boolean signIn() {
+        return this == LOGIN || this == SIMPLE_AUTH;
     }
 
 

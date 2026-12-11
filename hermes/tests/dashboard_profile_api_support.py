@@ -186,15 +186,20 @@ class ProfileApiRouteTest(unittest.TestCase):
             shutil.rmtree(cls.root / name)
 
         # 대시보드의 profile scope 를 흉내 낸다. 계산 함수가 그 안에서 불렸는지 본다.
+        # Hermes 처럼 빈 이름과 `current` 는 지금 잡힌 홈의 profile 로 풀고, 홈이 없으면 scope 가 없다. 나갈 때 앞 scope 를 되돌린다.
         cls.scope = {"profile": None}
 
         @contextlib.contextmanager
         def config_profile_scope(profile):
+            previous = cls.scope["profile"]
+            if not (profile or "").strip() or profile.strip().lower() == "current":
+                home = cls.home["dir"]
+                profile = pathlib.Path(home).name if home else None
             cls.scope["profile"] = profile
             try:
                 yield
             finally:
-                cls.scope["profile"] = None
+                cls.scope["profile"] = previous
 
         cls.web_profiles._config_profile_scope = config_profile_scope
         cls.config.save_config = save_config

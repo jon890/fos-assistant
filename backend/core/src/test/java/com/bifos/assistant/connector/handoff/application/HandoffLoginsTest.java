@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -32,6 +33,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,8 +55,9 @@ class HandoffLoginsTest {
     private final ReloginGate gate = mock(ReloginGate.class);
     private final HandoffRelogins relogins = mock(HandoffRelogins.class);
     private final LoginApprovals approvals = mock(LoginApprovals.class);
+    private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
-        mock(HandoffLoginTurns.class));
+        mock(HandoffLoginTurns.class), simpleAuths);
 
 
     @BeforeEach
@@ -167,5 +172,54 @@ class HandoffLoginsTest {
         verify(logins, never()).submit(anyLong(), any(), anyString(), any());
         verify(logins, never()).screen(anyLong(), any(), anyString());
         verify(logins, never()).done(anyLong(), any());
+    }
+
+
+    private static final SimpleAuthPlan PLAN = new SimpleAuthPlan("auth.example.com", List.of(new SimpleAuthPlan.Target("button|앱", "앱")),
+        List.of(new SimpleAuthPlan.Field("name", new SimpleAuthPlan.Target("input|이름", "이름"), List.of())),
+        new SimpleAuthPlan.Target("button|인증 요청", "인증 요청"), null);
+
+
+    private ConnectorAction simpleAuthAction(Long userId, HandoffNeed need) {
+        ConnectorAction action = action(userId, CONVERSATION, ActionHandoff.open(need, "TAB1", Instant.now()));
+        when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
+        when(action.toolName()).thenReturn(ControlPlaneActions.BROWSER_SIMPLE_AUTH);
+        when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_SIMPLE_AUTH));
+        when(action.executableArgs()).thenReturn(Optional.of(PLAN.json()));
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        return action;
+    }
+
+
+    @Test
+    @DisplayName("주인의 열린 간편인증 넘기기면 줄의 인자에서 읽은 화면 요소와 넘기기의 탭으로 요청하고, 사람이 한 요청이라 실행 번호는 없다")
+    void reachesOwnOpenSimpleAuth() {
+        simpleAuthAction(OWNER.id(), HandoffNeed.SIMPLE_AUTH);
+        SimpleAuthValues values = new SimpleAuthValues(Map.of("name", "홍길동".getBytes(StandardCharsets.UTF_8)));
+
+        api.simpleAuthSubmit(OWNER, CONVERSATION, HANDOFF, values);
+
+        verify(simpleAuths).submit(OWNER.id(), HANDOFF, "example.com", PLAN, "TAB1", values, null);
+        verify(gate).leaveCard(OWNER.id());
+    }
+
+
+    @Test
+    @DisplayName("남의 넘기기, 로그인 넘기기, 인자가 풀리지 않거나 해시가 다른 줄이면 간편인증 카드는 없는 대화와 같은 응답이고 받은 값을 지운다")
+    void simpleAuthRefusesOthers() {
+        simpleAuthAction(ADMIN.id(), HandoffNeed.SIMPLE_AUTH);
+        assertThatThrownBy(() -> api.simpleAuthView(OWNER, CONVERSATION, HANDOFF)).isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND);
+
+        simpleAuthAction(OWNER.id(), HandoffNeed.LOGIN);
+        assertThatThrownBy(() -> api.simpleAuthView(OWNER, CONVERSATION, HANDOFF)).isInstanceOf(ApiException.class);
+
+        ConnectorAction unreadable = simpleAuthAction(OWNER.id(), HandoffNeed.SIMPLE_AUTH);
+        when(unreadable.executableArgs()).thenReturn(Optional.empty());
+        byte[] name = "홍길동".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> api.simpleAuthSubmit(OWNER, CONVERSATION, HANDOFF, new SimpleAuthValues(Map.of("name", name))))
+            .isInstanceOf(ApiException.class);
+        assertThat(name).containsOnly((byte)0);
+        verify(simpleAuths, never()).submit(anyLong(), any(), anyString(), any(), anyString(), any(), any());
     }
 }

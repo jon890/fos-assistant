@@ -52,8 +52,10 @@ export async function readScreen(page: Page, session: CDPSession, beforeUrl: str
     if (!actualFramesReadable() || !safePhoto(afterCapture, readable) || !framesReadable(current.frameTree, readable)) throw new ScreenFailure("secret_visible");
     imageBase64 = data;
   }
-  const afterUrl = await evaluate("location.href");
-  const after = await session.send("Page.getFrameTree");
-  if (afterUrl !== documentUrl || after.frameTree.frame.loaderId !== frameTree.frame.loaderId) throw new ScreenFailure("page_changed");
+  // 읽은 뒤의 주소와 문서는 프레임 트리 한 번으로 본다. 프레임의 주소는 조각(#)을 따로 준다
+  signal.throwIfAborted();
+  const after = (await session.send("Page.getFrameTree")).frameTree.frame;
+  const afterUrl = after.url + (after.urlFragment ?? "");
+  if (afterUrl !== documentUrl || after.loaderId !== frameTree.frame.loaderId) throw new ScreenFailure("page_changed");
   return { beforeUrl, documentUrl, afterUrl, ...(photo ? { mimeType: "image/jpeg", imageBase64 } : { page: value }) };
 }

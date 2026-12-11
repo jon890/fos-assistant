@@ -25,7 +25,7 @@ class LoginJudgeNoSiteRulesTest {
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java",
         "core/src/main/java/com/bifos/assistant/browser/login/domain/JudgeSlot.java",
         "core/src/main/java/com/bifos/assistant/browser/login/domain/AccountItems.java",
-        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudgmentReader.java",
+        "core/src/main/java/com/bifos/assistant/browser/login/domain/LoginJudgmentReader.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginScreenScript.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginElements.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudging.java",

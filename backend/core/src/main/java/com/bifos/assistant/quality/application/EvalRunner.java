@@ -375,8 +375,8 @@ class EvalRunner {
             }
             Long conversationId = opened.current();
             boolean allowQuestion = turn.delegatedAsk() != null || turn.answersPerson();
-            // 실행하지 못한 승인을 준비하는 차례는 승인 카드가 열린 채 끝난다
-            boolean allowApproval = turn.has(EvalActionType.APPROVAL_UNEXECUTED);
+            // 실행하지 못한 승인을 준비하는 차례와 다시 시도한 차례는 승인 카드가 열린 채 끝난다
+            boolean allowApproval = turn.has(EvalActionType.APPROVAL_UNEXECUTED) || turn.has(EvalActionType.APPROVAL_RETRY);
             if (!act(evaluation, opened, turn, ActionTiming.BEFORE, index, deadline, attempt, allowQuestion, allowApproval)) {
                 return attempt;
             }

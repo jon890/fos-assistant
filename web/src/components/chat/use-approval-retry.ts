@@ -24,7 +24,8 @@ import type { MessagePaging } from "./use-message-pages";
 
 /** 다시 시도의 결과다. 실패면 카드가 보일 글이다 */
 export type RetryResult =
-  { ok: true; action: ConnectorAction | null } | { ok: false; message: string };
+  | { ok: true; action: ConnectorAction | null }
+  | { ok: false; message: string };
 
 export type ApprovalRetry = {
   /** 실행하지 못한 승인 한 줄을 다시 시도한다. 승인 줄을 알면 그 제목과 대상을 글에 쓴다 */

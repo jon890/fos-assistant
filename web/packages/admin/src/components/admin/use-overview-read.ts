@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 
 /** 카드 하나의 읽기 상태다. 읽는 중은 `loading`, 실패는 `failed`, 읽었으면 값을 갖는다. */
 export type OverviewRead<T> =
-  { state: "loading" } | { state: "failed" } | { state: "ready"; value: T };
+  | { state: "loading" }
+  | { state: "failed" }
+  | { state: "ready"; value: T };
 
 /**
  * 요약 카드 하나가 자기 값을 읽고 다시 읽는다.

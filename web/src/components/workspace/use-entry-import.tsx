@@ -23,7 +23,8 @@ const IMPORT_ERRORS: Record<string, string> = {
 
 /** 화면에 남기는 결과 한 건이다. `dir` 은 누른 목록의 디렉터리라 다른 디렉터리로 가면 보이지 않는다. */
 type Outcome = { dir: string; name: string } & (
-  { ok: true; data: WorkspaceImport } | { ok: false; text: string }
+  | { ok: true; data: WorkspaceImport }
+  | { ok: false; text: string }
 );
 
 /**
