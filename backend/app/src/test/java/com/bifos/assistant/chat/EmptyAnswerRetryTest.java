@@ -27,6 +27,8 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -119,6 +121,55 @@ class EmptyAnswerRetryTest {
         // 두 run 의 사용량을 더해 남긴다
         assertThat(execution.inputTokens()).isEqualTo(20L);
         assertThat(execution.outputTokens()).isEqualTo(10L);
+        // 다시 물은 turn 은 같은 실행 줄의 두 번째 시작 사건으로 센다
+        assertThat(executionEvents.findAll()).filteredOn(event -> event.executionId().equals(turn.executionId()))
+            .filteredOn(event -> event.eventType() == ExecutionEventType.RUN_STARTED)
+            .extracting(ExecutionEvent::detail).containsExactly(null, "EMPTY_ANSWER_RETRY");
+    }
+
+
+    @Test
+    @DisplayName("다시 묻는 run 을 제출하지 못하면 실행을 그 오류 코드의 실패로 닫고 첫 run 의 사용량과 실패 사건을 남긴다")
+    void failedResubmitClosesExecution() {
+        AtomicInteger next = new AtomicInteger();
+        stub().willAnswer(command -> {
+            if (next.getAndIncrement() > 0) {
+                throw new ApiException(ErrorCode.HERMES_BUSY, "busy");
+            }
+            return HermesRunResult.of("run-0", command.sessionId(), "completed", "", "model", "provider", new TokenUsage(10L, null, 5L, 15L));
+        });
+
+        assertThatThrownBy(() -> chat.send(user, null, "다시 묻기 제출 실패", "empty-answer"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_BUSY));
+
+        assertFailedWithFirstUsage("HERMES_BUSY");
+    }
+
+
+    @Test
+    @DisplayName("다시 묻는 run 이 시간 초과로 끝나도 실행 줄에 첫 run 의 사용량을 남긴다")
+    void timedOutRetryKeepsFirstUsage() {
+        answerInOrder("", "늦은 답");
+        stub().beforeAwait(() -> {
+            if (stub().received().size() == 2) {
+                throw new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "timeout");
+            }
+        });
+
+        assertThatThrownBy(() -> chat.send(user, null, "다시 묻기 시간 초과", "empty-answer"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_TIMEOUT));
+
+        assertFailedWithFirstUsage("HERMES_RUN_TIMEOUT");
+    }
+
+
+    private void assertFailedWithFirstUsage(String code) {
+        AgentExecution execution = executions.findAll().getFirst();
+        assertThat(execution.status()).isEqualTo(ExecutionStatus.FAILED);
+        assertThat(execution.errorCode()).isEqualTo(code);
+        assertThat(execution.inputTokens()).isEqualTo(10L);
+        assertThat(executionEvents.findAll()).extracting(ExecutionEvent::eventType).contains(ExecutionEventType.RUN_FAILED);
+        assertThat(messages.findAll()).extracting(ChatMessage::role).containsExactly(MessageRole.USER);
     }
 
 

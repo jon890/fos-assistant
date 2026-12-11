@@ -118,19 +118,28 @@ class ChatRunEvents {
             new RunCommand(command.target(), ASK_AGAIN_INPUT, command.instructions(), session, command.provider(), command.model(),
                 command.reasoningEffort()),
             pending.execution(), pending.counter(), pending.streamed(), pending.intent(), pending.onEvent());
+        // 끝난 첫 run 에는 중지를 보내지 않는다
+        turns.untrackRun(pending.execution().id(), first.runId());
         String runId = null;
         RunResult merged;
         try {
             // 제출 시각과 응답 시간의 제출 시각은 첫 run 의 것을 둔다. 재기동 뒤 대조가 도는 run 을 보도록 run 번호는 새 run 으로 바꾼다
-            intake.checkSubmit("chat-turn");
-            executions.beginEventObservation(again.execution());
-            lostRunRelease.beforeSubmit(again.command());
-            runId = runtimes.of(command.target()).submit(again.command());
+            try {
+                intake.checkSubmit("chat-turn");
+                executions.beginEventObservation(again.execution());
+                lostRunRelease.beforeSubmit(again.command());
+                runId = runtimes.of(command.target()).submit(again.command());
+            } catch (ApiException ex) {
+                // 제출하지 못해도 실행 줄을 실패로 닫고 첫 run 의 사용량을 남긴다
+                executions.fail(pending.execution(), pending.agent(), first, choice, ex.code().name());
+                append(pending, ExecutionEventType.RUN_FAILED, ex.code().name());
+                throw ex;
+            }
             executions.attachRunId(again.execution(), runId);
             append(again, ExecutionEventType.RUN_STARTED, ASK_AGAIN_EVENT);
             turns.trackRootRun(again.execution().id(), command.target(), runId);
             relay(again, runId, handle, onEvent);
-            merged = first.followedBy(awaitCompletion(again, runId));
+            merged = first.followedBy(awaitCompletion(again, runId, first, choice));
         } finally {
             turns.untrackRun(pending.execution().id(), runId);
         }
@@ -225,6 +234,15 @@ class ChatRunEvents {
 
 
     RunResult awaitCompletion(PendingTurn pending, String runId) {
+        return awaitCompletion(pending, runId, null, null);
+    }
+
+
+    /**
+     * {@link #awaitCompletion(PendingTurn, String)} 와 같고, 실패하면 {@code before} 가 있을 때 그 결과의 사용량과 모델을 실행 줄에 남긴다. 다시 묻는
+     * run 이 실패해도 첫 run 의 사용량이 빠지지 않게 한다.
+     */
+    private RunResult awaitCompletion(PendingTurn pending, String runId, RunResult before, ModelChoice choice) {
         try {
             return runtimes.of(pending.command().target())
                 .awaitCompletion(pending.command(), runId, TurnIntent.runWait(pending.intent()));
@@ -236,7 +254,11 @@ class ChatRunEvents {
                 pending.command().target(),
                 runId,
                 false);
-            executions.fail(pending.execution(), ex.code().name());
+            if (before == null) {
+                executions.fail(pending.execution(), ex.code().name());
+            } else {
+                executions.fail(pending.execution(), pending.agent(), before, choice, ex.code().name());
+            }
             append(pending, ExecutionEventType.RUN_FAILED, ex.code().name());
             throw ex;
         }
