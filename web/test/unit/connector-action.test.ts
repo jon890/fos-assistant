@@ -329,7 +329,13 @@ test("승인 단추 글은 화면이 받는 요약 칸으로 고르고 정하지
   const order = (operation: "CREATE" | "CANCEL", side: "BUY" | "SELL" | null) =>
     ({ operation, side }) as ConnectorAction["financial"];
   const cases: [Pick<ConnectorAction, "checkout" | "financial">, string][] = [
-    [{ checkout: { available: true } as ConnectorAction["checkout"], financial: null }, "주문서까지 채우기"],
+    [
+      {
+        checkout: { available: true } as ConnectorAction["checkout"],
+        financial: null,
+      },
+      "주문서까지 채우기",
+    ],
     [{ financial: order("CREATE", "BUY") }, "매수 주문 넣기"],
     [{ financial: order("CREATE", "SELL") }, "매도 주문 넣기"],
     [{ financial: order("CANCEL", null) }, "주문 취소하기"],

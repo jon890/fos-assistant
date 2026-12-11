@@ -1,4 +1,7 @@
-import type { Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Page,
+  TestInfo,
+} from "../../node_modules/@playwright/test/index.js";
 import { proactiveOutput } from "../../../test/e2e/fake-hermes.ts";
 import { expect, test, type FakeHermesControl } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
@@ -43,13 +46,18 @@ async function startAndAwaitEnd(page: Page) {
   await reloaded;
   // 가짜 Hermes 가 빨리 끝내면 처음 다시 읽을 때 이미 끝나 있으므로 두 안내 가운데 하나가 보인다
   await expect(
-    check.getByRole("status").filter({ hasText: /살펴보는 중이에요|살펴봤어요/ }),
+    check
+      .getByRole("status")
+      .filter({ hasText: /살펴보는 중이에요|살펴봤어요/ }),
   ).toBeVisible();
   await expect(check.getByText(/^마지막 살펴보기/)).not.toContainText(
     "지금 살펴보는 중이에요",
     { timeout: CHECK_DONE_TIMEOUT },
   );
-  await expect(check.getByText(DONE_NOTICE), "끝나면 끝났다는 안내로 바뀐다").toBeVisible();
+  await expect(
+    check.getByText(DONE_NOTICE),
+    "끝나면 끝났다는 안내로 바뀐다",
+  ).toBeVisible();
   await expect(
     check.getByText(STARTED_NOTICE),
     "끝난 뒤에는 도는 중 안내가 남지 않는다",
@@ -62,7 +70,10 @@ async function startAndAwaitEnd(page: Page) {
  * <p>결과 메시지는 새로 알릴 것이 없으면 남지 않는다. 두 폭의 검사가 같은 사용자로 돌아 가짜 Hermes 의 기본 발견은 앞 검사가 이미 알렸을
  * 수 있으므로, 검사마다 주제 키와 제목을 새로 만든다.
  */
-async function nextFinding(hermes: FakeHermesControl, testInfo: TestInfo): Promise<string> {
+async function nextFinding(
+  hermes: FakeHermesControl,
+  testInfo: TestInfo,
+): Promise<string> {
   const id = `${testInfo.project.name}-${Date.now().toString(36)}`;
   const title = `살펴보기 결과 검사 자료 ${id}`;
   await hermes.setProactiveOutput(
@@ -89,9 +100,9 @@ async function nextFinding(hermes: FakeHermesControl, testInfo: TestInfo): Promi
 
 /** 기본 대화에 남은 살펴보기 결과 메시지 가운데 발견 줄의 글이 `title` 인 것들이다. */
 function resultMessages(page: Page, title: string) {
-  return page
-    .getByTestId("result-message")
-    .filter({ has: page.getByTestId("result-line").filter({ hasText: title }) });
+  return page.getByTestId("result-message").filter({
+    has: page.getByTestId("result-line").filter({ hasText: title }),
+  });
 }
 
 /** 검사가 바꾼 도구를 되돌린다. */
@@ -114,7 +125,9 @@ test("허용되지 않은 도구가 켜져 있으면 까닭을 알리고 단추�
       check.getByRole("button", { name: "지금 살펴보기" }),
     ).toBeDisabled();
     await expect(
-      check.getByText("도구가 켜져 있어서 살펴볼 수 없어요.", { exact: false }).first(),
+      check
+        .getByText("도구가 켜져 있어서 살펴볼 수 없어요.", { exact: false })
+        .first(),
     ).toBeVisible();
     await expect(
       check.getByText("위 도구 절에서 꺼 주세요.", { exact: false }).first(),
@@ -151,7 +164,10 @@ test("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각�
     );
     await check.getByRole("button", { name: "저장" }).click();
     const savedResponse = await saved;
-    expect(savedResponse.request().postDataJSON()).toEqual({ enabled: true, time: "08:30" });
+    expect(savedResponse.request().postDataJSON()).toEqual({
+      enabled: true,
+      time: "08:30",
+    });
     expect(
       savedResponse.ok(),
       "매일 깨우기 설정을 저장하지 못했다",

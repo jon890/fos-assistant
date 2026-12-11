@@ -14,7 +14,8 @@ export function normalizePostingUrl(value: string): string {
     throw new Error("invalid posting URL");
   url.hash = "";
   for (const key of [...url.searchParams.keys()]) {
-    if (/^utm_/i.test(key) || ["fbclid", "gclid"].includes(key)) url.searchParams.delete(key);
+    if (/^utm_/i.test(key) || ["fbclid", "gclid"].includes(key))
+      url.searchParams.delete(key);
   }
   url.searchParams.sort();
   url.pathname = url.pathname.replace(/\/+$/, "") || "/";
@@ -56,7 +57,10 @@ export type ExclusionIndex = {
   unreadableRules: number;
 };
 
-export function indexExclusions(rules: PositionExclusion[], now: Date): ExclusionIndex {
+export function indexExclusions(
+  rules: PositionExclusion[],
+  now: Date,
+): ExclusionIndex {
   const index: ExclusionIndex = {
     identities: new Set(),
     urlsBySource: new Set(),
@@ -74,13 +78,18 @@ export function indexExclusions(rules: PositionExclusion[], now: Date): Exclusio
     if (rule.scope === "company-role") {
       index.companyRoles.push({
         company: companyKeyOf(rule.company),
-        titleKeywords: rule.titleKeywords.map((keyword) => keyword.toLowerCase()),
+        titleKeywords: rule.titleKeywords.map((keyword) =>
+          keyword.toLowerCase(),
+        ),
       });
       continue;
     }
     if (rule.identityHash) {
       index.identities.add(`${rule.source}|${rule.identityHash}`);
-      index.identityRules.push({ source: rule.source, hasUrl: Boolean(rule.url) });
+      index.identityRules.push({
+        source: rule.source,
+        hasUrl: Boolean(rule.url),
+      });
     }
     if (rule.url) {
       try {
@@ -104,7 +113,10 @@ function tryNormalize(url: string): string | null {
 }
 
 /** 수집기와 같은 순서로 비교한다. 식별자, URL, 회사, 회사와 역할이다. */
-export function matchExclusion(index: ExclusionIndex, post: PostingFacts): ExclusionBasis | null {
+export function matchExclusion(
+  index: ExclusionIndex,
+  post: PostingFacts,
+): ExclusionBasis | null {
   if (
     post.source &&
     post.identityHash &&
@@ -112,7 +124,12 @@ export function matchExclusion(index: ExclusionIndex, post: PostingFacts): Exclu
   )
     return "identity";
   const url = tryNormalize(post.url);
-  if (url && (post.source ? index.urlsBySource.has(`${post.source}|${url}`) : index.urls.has(url)))
+  if (
+    url &&
+    (post.source
+      ? index.urlsBySource.has(`${post.source}|${url}`)
+      : index.urls.has(url))
+  )
     return "url";
   const company = companyKeyOf(post.company);
   if (index.companies.has(company)) return "company";
@@ -120,7 +137,8 @@ export function matchExclusion(index: ExclusionIndex, post: PostingFacts): Exclu
   if (
     index.companyRoles.some(
       (rule) =>
-        rule.company === company && rule.titleKeywords.some((keyword) => title.includes(keyword)),
+        rule.company === company &&
+        rule.titleKeywords.some((keyword) => title.includes(keyword)),
     )
   )
     return "company-role";
@@ -130,7 +148,10 @@ export function matchExclusion(index: ExclusionIndex, post: PostingFacts): Exclu
 export type PostingVerdict =
   | { verdict: "excluded"; basis: ExclusionBasis | "company-preference" }
   | { verdict: "clear" }
-  | { verdict: "undeterminable"; basis: "invalid-url" | "identity-missing" | "rule-unreadable" };
+  | {
+      verdict: "undeterminable";
+      basis: "invalid-url" | "identity-missing" | "rule-unreadable";
+    };
 
 /**
  * 공고 하나가 제외인지 `excluded`, `clear`, `undeterminable` 로 판정한다.
@@ -157,15 +178,18 @@ export function judgePosting(
   if (basis) return { verdict: "excluded", basis };
   if (excludedCompanyKeys.has(companyKeyOf(post.company)))
     return { verdict: "excluded", basis: "company-preference" };
-  if (tryNormalize(post.url) === null) return { verdict: "undeterminable", basis: "invalid-url" };
-  if (index.unreadableRules > 0) return { verdict: "undeterminable", basis: "rule-unreadable" };
+  if (tryNormalize(post.url) === null)
+    return { verdict: "undeterminable", basis: "invalid-url" };
+  if (index.unreadableRules > 0)
+    return { verdict: "undeterminable", basis: "rule-unreadable" };
   if (!post.identityHash) {
     const pending = index.identityRules.some((rule) =>
       rule.hasUrl
         ? post.source === rule.source
         : post.source === undefined || post.source === rule.source,
     );
-    if (pending) return { verdict: "undeterminable", basis: "identity-missing" };
+    if (pending)
+      return { verdict: "undeterminable", basis: "identity-missing" };
   }
   return { verdict: "clear" };
 }

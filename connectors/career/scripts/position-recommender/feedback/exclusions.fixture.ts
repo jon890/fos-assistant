@@ -44,7 +44,11 @@ export const config: PositionExclusions = [backendPostingRule];
 export const variantPostings = [
   posting,
   { ...posting, url: "https://example.com/changed" },
-  { ...posting, identityHash: undefined, url: `${posting.url}&utm_source=mail#apply` },
+  {
+    ...posting,
+    identityHash: undefined,
+    url: `${posting.url}&utm_source=mail#apply`,
+  },
   {
     ...posting,
     identityHash: undefined,

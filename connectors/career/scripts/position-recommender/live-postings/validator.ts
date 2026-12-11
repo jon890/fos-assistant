@@ -9,13 +9,18 @@ import type {
 } from "./types.ts";
 import { isIneligibleEmployment, isTargetPostingRole } from "./policy.ts";
 
-const ACTIVE_POSTING_STATUSES: ReadonlySet<Posting["postingStatus"]> = new Set(["active", "open"]);
+const ACTIVE_POSTING_STATUSES: ReadonlySet<Posting["postingStatus"]> = new Set([
+  "active",
+  "open",
+]);
 
 export function dedupe(posts: Posting[]): Posting[] {
   const seen = new Set<string>();
   const officialRoleKeys = new Set(
     posts
-      .filter((p) => p.source !== "wanted" && p.discoveryMode === "official-detail")
+      .filter(
+        (p) => p.source !== "wanted" && p.discoveryMode === "official-detail",
+      )
       .map(roleKey),
   );
 
@@ -66,7 +71,10 @@ export function createPostingEligibilityPolicy(
       if (isIneligibleEmployment(posting.title, posting.employmentType)) {
         return { eligible: false, rejectionCode: "ineligible_employment" };
       }
-      if (targetRoleOnly && !isTargetPostingRole(posting.title, posting.mainTasks)) {
+      if (
+        targetRoleOnly &&
+        !isTargetPostingRole(posting.title, posting.mainTasks)
+      ) {
         return { eligible: false, rejectionCode: "not_target_role" };
       }
       return { eligible: true };
@@ -97,15 +105,20 @@ export function filterEligiblePostings(
       continue;
     }
     if (decision.rejectionCode) {
-      rejectedCounts[decision.rejectionCode] = (rejectedCounts[decision.rejectionCode] ?? 0) + 1;
+      rejectedCounts[decision.rejectionCode] =
+        (rejectedCounts[decision.rejectionCode] ?? 0) + 1;
     }
-    rejectedBySource.set(posting.source, (rejectedBySource.get(posting.source) ?? 0) + 1);
+    rejectedBySource.set(
+      posting.source,
+      (rejectedBySource.get(posting.source) ?? 0) + 1,
+    );
   }
   return { eligible, rejectedCounts, rejectedBySource };
 }
 
 function roleKey(posting: Posting): string {
-  const normalize = (value: string) => value.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const normalize = (value: string) =>
+    value.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
   return `${normalize(posting.company)}|${normalize(posting.title)}`;
 }
 

@@ -15,7 +15,12 @@
  * 제목과 문구는 공백을 하나로 줄여 비교하고 `*`, `` ` ``, `_` 는 지운 뒤 비교한다.
  */
 
-export const EVIDENCE_LOCATOR_FORMS = ["heading", "line", "lines", "quote"] as const;
+export const EVIDENCE_LOCATOR_FORMS = [
+  "heading",
+  "line",
+  "lines",
+  "quote",
+] as const;
 
 export const EVIDENCE_LOCATOR_FORMAT_HINT =
   "locator 는 `heading:<제목>`, `line:<번호>`, `lines:<시작>-<끝>`, `quote:<문구>` 중 하나여야 합니다.";
@@ -34,7 +39,9 @@ function normalizeText(value: string): string {
   return value.replace(/[*`_]/g, "").replace(/\s+/g, " ").trim();
 }
 
-export function parseEvidenceLocator(locator: string): EvidenceLocator | undefined {
+export function parseEvidenceLocator(
+  locator: string,
+): EvidenceLocator | undefined {
   const separator = locator.indexOf(":");
   if (separator < 0) return undefined;
   const form = locator.slice(0, separator).trim();
@@ -59,7 +66,10 @@ export function parseEvidenceLocator(locator: string): EvidenceLocator | undefin
   return undefined;
 }
 
-export function resolveEvidenceLocator(source: string, locator: EvidenceLocator): EvidenceLocatorResolution {
+export function resolveEvidenceLocator(
+  source: string,
+  locator: EvidenceLocator,
+): EvidenceLocatorResolution {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
 
   if (locator.form === "heading") {
@@ -68,19 +78,37 @@ export function resolveEvidenceLocator(source: string, locator: EvidenceLocator)
       const heading = line.match(/^\s{0,3}#{1,6}\s+(.+)$/);
       return heading ? normalizeText(heading[1]).includes(wanted) : false;
     });
-    return found ? { resolved: true } : { resolved: false, reason: `근거 파일에 그 제목이 없습니다: ${locator.heading}` };
+    return found
+      ? { resolved: true }
+      : {
+          resolved: false,
+          reason: `근거 파일에 그 제목이 없습니다: ${locator.heading}`,
+        };
   }
 
   if (locator.form === "quote") {
     const found = normalizeText(source).includes(normalizeText(locator.quote));
-    return found ? { resolved: true } : { resolved: false, reason: `근거 파일에 그 문구가 없습니다: ${locator.quote}` };
+    return found
+      ? { resolved: true }
+      : {
+          resolved: false,
+          reason: `근거 파일에 그 문구가 없습니다: ${locator.quote}`,
+        };
   }
 
   if (locator.end > lines.length) {
-    return { resolved: false, reason: `근거 파일은 ${lines.length}줄인데 ${locator.end}줄을 가리킵니다.` };
+    return {
+      resolved: false,
+      reason: `근거 파일은 ${lines.length}줄인데 ${locator.end}줄을 가리킵니다.`,
+    };
   }
-  const hasContent = lines.slice(locator.start - 1, locator.end).some((line) => line.trim());
+  const hasContent = lines
+    .slice(locator.start - 1, locator.end)
+    .some((line) => line.trim());
   return hasContent
     ? { resolved: true }
-    : { resolved: false, reason: `근거 파일의 ${locator.start}-${locator.end}줄이 비어 있습니다.` };
+    : {
+        resolved: false,
+        reason: `근거 파일의 ${locator.start}-${locator.end}줄이 비어 있습니다.`,
+      };
 }

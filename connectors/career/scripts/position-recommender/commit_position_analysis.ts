@@ -48,16 +48,24 @@ export async function commitPositionAnalysis(
   }
   const open = queue.candidates
     .filter(
-      (candidate) => candidate.resultStatus === "pending" || candidate.resultStatus === "failed",
+      (candidate) =>
+        candidate.resultStatus === "pending" ||
+        candidate.resultStatus === "failed",
     )
     .map((candidate) => candidate.positionId);
   const submitted = [
     ...updates.results.map((result) => result.positionId),
     ...updates.failures.map((failure) => failure.positionId),
   ];
-  const duplicated = [...new Set(submitted.filter((id, index) => submitted.indexOf(id) !== index))];
+  const duplicated = [
+    ...new Set(
+      submitted.filter((id, index) => submitted.indexOf(id) !== index),
+    ),
+  ];
   if (duplicated.length > 0) {
-    throw new Error(`분석 결과와 실패 보고에 같은 공고가 함께 있습니다: ${joinIds(duplicated)}`);
+    throw new Error(
+      `분석 결과와 실패 보고에 같은 공고가 함께 있습니다: ${joinIds(duplicated)}`,
+    );
   }
   const missing = open.filter((id) => !submitted.includes(id));
   const unexpected = submitted.filter((id) => !open.includes(id));
@@ -74,13 +82,18 @@ export async function commitPositionAnalysis(
   };
   const idempotencyKey = `analysis-results:${queue.analysisRunId}:${canonicalRequestHash(body).slice(7, 23)}`;
   const client = createClient();
-  const result = await client.saveAnalysisResults(queue.analysisRunId, body, idempotencyKey);
+  const result = await client.saveAnalysisResults(
+    queue.analysisRunId,
+    body,
+    idempotencyKey,
+  );
   return { passed: true, idempotencyKey, ...result };
 }
 
 const spec: CliSpec = {
   name: "commit_position_analysis.ts",
-  summary: "모델 분석 갱신과 분석하지 못한 공고를 Backend에 원자적으로 반영한다.",
+  summary:
+    "모델 분석 갱신과 분석하지 못한 공고를 Backend에 원자적으로 반영한다.",
   options: {
     "--queue": { value: true, description: "준비 단계 분석 큐 JSON" },
     "--input": { value: true, description: "모델 분석 갱신 JSON" },

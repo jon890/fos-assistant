@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { SourceDiagnostic } from "./contracts.ts";
-import { DEFAULT_MAX_FAILED_SOURCES, judgeCollectionHealth } from "./collection_health.ts";
+import {
+  DEFAULT_MAX_FAILED_SOURCES,
+  judgeCollectionHealth,
+} from "./collection_health.ts";
 
-function diagnostic(source: string, status: SourceDiagnostic["status"]): SourceDiagnostic {
+function diagnostic(
+  source: string,
+  status: SourceDiagnostic["status"],
+): SourceDiagnostic {
   return {
     source: source as SourceDiagnostic["source"],
     status,
@@ -21,7 +27,11 @@ const SOME_CANDIDATES = 195;
 describe("judgeCollectionHealth 실패 소스 판정", () => {
   test("모든 소스가 성공하면 통과한다", () => {
     const health = judgeCollectionHealth(
-      [diagnostic("wanted", "ok"), diagnostic("toss-careers", "ok"), diagnostic("kakaopay", "ok")],
+      [
+        diagnostic("wanted", "ok"),
+        diagnostic("toss-careers", "ok"),
+        diagnostic("kakaopay", "ok"),
+      ],
       DEFAULT_MAX_FAILED_SOURCES,
       SOME_CANDIDATES,
     );
@@ -54,7 +64,11 @@ describe("judgeCollectionHealth 실패 소스 판정", () => {
       importedCount: 0,
       failedCount: 0,
     };
-    const health = judgeCollectionHealth([diagnostic("wanted", "ok"), empty], 0, SOME_CANDIDATES);
+    const health = judgeCollectionHealth(
+      [diagnostic("wanted", "ok"), empty],
+      0,
+      SOME_CANDIDATES,
+    );
 
     expect(health.ok).toBe(true);
     expect(health.failedSources).toEqual([]);
@@ -108,14 +122,22 @@ describe("judgeCollectionHealth 실패 소스 판정", () => {
 
     expect(health.ok).toBe(false);
     expect(health.configuredCount).toBe(4);
-    expect(health.failedSources).toEqual(["coupang-careers", "woowahan-careers", "kakaopay"]);
+    expect(health.failedSources).toEqual([
+      "coupang-careers",
+      "woowahan-careers",
+      "kakaopay",
+    ]);
     expect(health.reasons.join(" ")).toContain("소스 4개 중 3개가 실패했다");
     expect(health.reasons.join(" ")).toContain("coupang-careers");
     expect(health.reasons.join(" ")).toContain("kakaopay");
   });
 
   test("단일 소스 수집에서 그 소스가 실패하면 중단한다", () => {
-    const health = judgeCollectionHealth([diagnostic("coupang-careers", "failed")], 0, 0);
+    const health = judgeCollectionHealth(
+      [diagnostic("coupang-careers", "failed")],
+      0,
+      0,
+    );
 
     expect(health.ok).toBe(false);
     expect(health.reasons.join(" ")).toContain("coupang-careers");
@@ -159,7 +181,11 @@ describe("judgeCollectionHealth 경고", () => {
 
   test("소스 수보다 작은 허용 개수에는 그 경고를 내지 않는다", () => {
     const health = judgeCollectionHealth(
-      [diagnostic("wanted", "ok"), diagnostic("toss-careers", "ok"), diagnostic("kakaopay", "ok")],
+      [
+        diagnostic("wanted", "ok"),
+        diagnostic("toss-careers", "ok"),
+        diagnostic("kakaopay", "ok"),
+      ],
       2,
       SOME_CANDIDATES,
     );

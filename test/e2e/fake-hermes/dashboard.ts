@@ -41,22 +41,41 @@ export function withProductPage(toolsets: readonly string[]): string[] {
 }
 
 /** 대시보드 인증을 확인한 뒤 원래 순서대로 경로를 처리한다. */
-export function createDashboard(state: FakeHermesState, bindings: ReturnType<typeof createBindings>, lifecycle: ReturnType<typeof createLifecycle>, skillRoot?: string) {
+export function createDashboard(
+  state: FakeHermesState,
+  bindings: ReturnType<typeof createBindings>,
+  lifecycle: ReturnType<typeof createLifecycle>,
+  skillRoot?: string,
+) {
   const connectorRoutes = createConnectorRoutes(state, bindings);
   const configRoutes = createConfigRoutes(state, bindings, skillRoot);
   const profileRoutes = createProfileRoutes(state);
   const { dashboardAuthorized } = lifecycle;
-  return async (request: IncomingMessage, response: ServerResponse, path: string, queryProfile: string | null): Promise<boolean> => {
-
+  return async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    path: string,
+    queryProfile: string | null,
+  ): Promise<boolean> => {
     const soulMatch = SOUL_PATH.exec(path);
     const modelDefaultsMatch = MODEL_DEFAULTS_PATH.exec(path);
     const sessionProviderMatch = SESSION_PROVIDER_PATH.exec(path);
     const profileMatch = PROFILE_PATH.exec(path);
-    const isDashboardPath = path === PROFILES_PATH || path === ENV_PATH || path === TOOLSET_CATALOG_PATH
-      || path === CONFIG_PATH || path === SKILLS_PATH || path === SKILL_TOGGLE_PATH || profileMatch !== null
-      || path === CONNECTORS_PATH || path === CONNECTOR_CATALOG_PATH
-      || CONNECTOR_CALL_PATH.test(path) || CONNECTOR_EXECUTE_PATH.test(path) || MCP_SERVER_TEST_PATH.test(path)
-      || CONNECTOR_SNAPSHOT_PATH.test(path) || JUDGE_READINESS_PATH.test(path);
+    const isDashboardPath =
+      path === PROFILES_PATH ||
+      path === ENV_PATH ||
+      path === TOOLSET_CATALOG_PATH ||
+      path === CONFIG_PATH ||
+      path === SKILLS_PATH ||
+      path === SKILL_TOGGLE_PATH ||
+      profileMatch !== null ||
+      path === CONNECTORS_PATH ||
+      path === CONNECTOR_CATALOG_PATH ||
+      CONNECTOR_CALL_PATH.test(path) ||
+      CONNECTOR_EXECUTE_PATH.test(path) ||
+      MCP_SERVER_TEST_PATH.test(path) ||
+      CONNECTOR_SNAPSHOT_PATH.test(path) ||
+      JUDGE_READINESS_PATH.test(path);
     if (!isDashboardPath) return false;
 
     // snapshot 경로는 쿠키와 Bearer 를 직접 가려 기록한다.
@@ -65,17 +84,22 @@ export function createDashboard(state: FakeHermesState, bindings: ReturnType<typ
       return true;
     }
 
-    if (await connectorRoutes(request, response, path, queryProfile)) return true;
+    if (await connectorRoutes(request, response, path, queryProfile))
+      return true;
     if (await configRoutes(request, response, path, queryProfile)) return true;
     if (await profileRoutes(request, response, path, queryProfile)) return true;
     send(response, 404, { error: "not found" });
     return true;
-
   };
 }
 /** profile, 성격과 환경 변수 경로를 처리한다. */
 export function createProfileRoutes(state: FakeHermesState) {
-  return async (request: IncomingMessage, response: ServerResponse, path: string, queryProfile: string | null): Promise<boolean> => {
+  return async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    path: string,
+    queryProfile: string | null,
+  ): Promise<boolean> => {
     const soulMatch = SOUL_PATH.exec(path);
     const modelDefaultsMatch = MODEL_DEFAULTS_PATH.exec(path);
     const sessionProviderMatch = SESSION_PROVIDER_PATH.exec(path);
@@ -91,12 +115,20 @@ export function createProfileRoutes(state: FakeHermesState) {
 
     // `PROFILE_PATH` 의 `.+` 가 이 경로도 함께 먹으므로 그 분기보다 앞에서 처리한다.
     if (request.method === "GET" && sessionProviderMatch !== null) {
-      const child = state.childUsages.get(decodeURIComponent(sessionProviderMatch[2]!));
-      if (child === undefined || child.profile !== decodeURIComponent(sessionProviderMatch[1]!)) {
+      const child = state.childUsages.get(
+        decodeURIComponent(sessionProviderMatch[2]!),
+      );
+      if (
+        child === undefined ||
+        child.profile !== decodeURIComponent(sessionProviderMatch[1]!)
+      ) {
         send(response, 404, { detail: "없는 session 이다" });
         return true;
       }
-      send(response, 200, { provider: child.provider ?? null, model: child.model ?? "example-fast" });
+      send(response, 200, {
+        provider: child.provider ?? null,
+        model: child.model ?? "example-fast",
+      });
       return true;
     }
 
@@ -104,7 +136,10 @@ export function createProfileRoutes(state: FakeHermesState) {
       const name = decodeURIComponent(soulMatch[1]!);
       if (request.method === "GET") {
         const content = state.souls.get(name);
-        const payload = { content: content ?? "", exists: content !== undefined };
+        const payload = {
+          content: content ?? "",
+          exists: content !== undefined,
+        };
         if (state.holdNextSoul) {
           state.holdNextSoul = false;
           state.heldSoul = { response, payload };
@@ -114,7 +149,9 @@ export function createProfileRoutes(state: FakeHermesState) {
         return true;
       }
       if (request.method === "PUT") {
-        const body = JSON.parse((await readBody(request)) || "{}") as { content?: string };
+        const body = JSON.parse((await readBody(request)) || "{}") as {
+          content?: string;
+        };
         state.souls.set(name, body.content ?? "");
         // 실제 대시보드는 쓴 본문을 되돌려주지 않고 `{"ok": true}` 만 준다.
         send(response, 200, { ok: true });
@@ -135,7 +172,10 @@ export function createProfileRoutes(state: FakeHermesState) {
     }
 
     if (request.method === "POST" && path === PROFILES_PATH) {
-      const body = JSON.parse((await readBody(request)) || "{}") as { name?: string; kind?: string };
+      const body = JSON.parse((await readBody(request)) || "{}") as {
+        name?: string;
+        kind?: string;
+      };
       const name = body.name ?? "";
       if (name.length === 0) {
         send(response, 400, { error: "name is required" });
@@ -163,8 +203,15 @@ export function createProfileRoutes(state: FakeHermesState) {
         key?: string;
         value?: string;
       };
-      const env = body.profile === undefined ? undefined : state.profiles.get(body.profile);
-      if (env === undefined || body.key === undefined || body.value === undefined) {
+      const env =
+        body.profile === undefined
+          ? undefined
+          : state.profiles.get(body.profile);
+      if (
+        env === undefined ||
+        body.key === undefined ||
+        body.value === undefined
+      ) {
         send(response, 404, { error: "no such profile" });
         return true;
       }
@@ -172,7 +219,11 @@ export function createProfileRoutes(state: FakeHermesState) {
       if (state.connectorEnvNames.has(body.key)) {
         // 플러그인 칸은 응답이 재시작 필요 여부도 담는다. 값은 적지 않는다.
         state.connectorRequests.push(`env put ${body.profile} ${body.key}`);
-        send(response, 200, { profile: body.profile, key: body.key, restart_required: false });
+        send(response, 200, {
+          profile: body.profile,
+          key: body.key,
+          restart_required: false,
+        });
         return true;
       }
       // 이 칸으로 들어온 값이 그 profile 의 key 가 된다. 대역이 스스로 만들면 Control Plane 이 key
@@ -183,15 +234,29 @@ export function createProfileRoutes(state: FakeHermesState) {
     }
 
     if (request.method === "DELETE" && path === ENV_PATH) {
-      const body = JSON.parse((await readBody(request)) || "{}") as { profile?: string; key?: string };
-      const env = body.profile === undefined ? undefined : state.profiles.get(body.profile);
-      if (env === undefined || body.key === undefined || !state.connectorEnvNames.has(body.key)) {
+      const body = JSON.parse((await readBody(request)) || "{}") as {
+        profile?: string;
+        key?: string;
+      };
+      const env =
+        body.profile === undefined
+          ? undefined
+          : state.profiles.get(body.profile);
+      if (
+        env === undefined ||
+        body.key === undefined ||
+        !state.connectorEnvNames.has(body.key)
+      ) {
         send(response, 404, { error: "no such profile" });
         return true;
       }
       state.connectorRequests.push(`env delete ${body.profile} ${body.key}`);
       delete env[body.key];
-      send(response, 200, { profile: body.profile, key: body.key, restart_required: false });
+      send(response, 200, {
+        profile: body.profile,
+        key: body.key,
+        restart_required: false,
+      });
       return true;
     }
 
@@ -214,10 +279,23 @@ export function createProfileRoutes(state: FakeHermesState) {
 }
 
 /** 도구 목록과 스킬 게시 설정 경로를 처리한다. */
-export function createConfigRoutes(state: FakeHermesState, { boundServers }: ReturnType<typeof createBindings>, skillRoot?: string) {
-  return async (request: IncomingMessage, response: ServerResponse, path: string, queryProfile: string | null): Promise<boolean> => {
+export function createConfigRoutes(
+  state: FakeHermesState,
+  { boundServers }: ReturnType<typeof createBindings>,
+  skillRoot?: string,
+) {
+  return async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    path: string,
+    queryProfile: string | null,
+  ): Promise<boolean> => {
     if (request.method === "GET" && path === TOOLSET_CATALOG_PATH) {
-      send(response, 200, TOOLSET_CATALOG.map((toolset) => ({ ...toolset, enabled: false })));
+      send(
+        response,
+        200,
+        TOOLSET_CATALOG.map((toolset) => ({ ...toolset, enabled: false })),
+      );
       return true;
     }
 
@@ -230,21 +308,44 @@ export function createConfigRoutes(state: FakeHermesState, { boundServers }: Ret
         send(response, 404, { error: "no such profile" });
         return true;
       }
-      const disabled = state.disabledSkills.get(queryProfile) ?? new Set<string>();
+      const disabled =
+        state.disabledSkills.get(queryProfile) ?? new Set<string>();
       // 실제 응답의 모양이다. `enabled` 는 전역 `skills.disabled` 만 반영한다.
-      const connectorSkills = state.boundConnectors.get(queryProfile)?.has(DEMO_CONNECTOR.id)
+      const connectorSkills = state.boundConnectors
+        .get(queryProfile)
+        ?.has(DEMO_CONNECTOR.id)
         ? DEMO_CONNECTOR.skills.map((name) => ({
-            name, description: "메모를 검토해요.", category: "agent", provenance: "agent",
-            connector_id: DEMO_CONNECTOR.id, connector_title: DEMO_CONNECTOR.title,
+            name,
+            description: "메모를 검토해요.",
+            category: "agent",
+            provenance: "agent",
+            connector_id: DEMO_CONNECTOR.id,
+            connector_title: DEMO_CONNECTOR.title,
           }))
         : [];
-      send(response, 200, [
-        ...connectorSkills,
-        ...BUILTIN_SKILLS.map((skill) => ({ ...skill, category: "builtin", provenance: "bundled" })),
-        ...readPublishedSkills(state.externalDirs.get(queryProfile) ?? []).map((skill) => ({
-          ...skill, category: "agent", provenance: "agent",
+      send(
+        response,
+        200,
+        [
+          ...connectorSkills,
+          ...BUILTIN_SKILLS.map((skill) => ({
+            ...skill,
+            category: "builtin",
+            provenance: "bundled",
+          })),
+          ...readPublishedSkills(
+            state.externalDirs.get(queryProfile) ?? [],
+          ).map((skill) => ({
+            ...skill,
+            category: "agent",
+            provenance: "agent",
+          })),
+        ].map((skill) => ({
+          ...skill,
+          enabled: !disabled.has(skill.name),
+          usage: 0,
         })),
-      ].map((skill) => ({ ...skill, enabled: !disabled.has(skill.name), usage: 0 })));
+      );
       return true;
     }
 
@@ -254,15 +355,22 @@ export function createConfigRoutes(state: FakeHermesState, { boundServers }: Ret
         name?: string;
         enabled?: unknown;
       };
-      if (body.profile === undefined || body.name === undefined || typeof body.enabled !== "boolean") {
-        send(response, 400, { error: "profile, name and enabled are required" });
+      if (
+        body.profile === undefined ||
+        body.name === undefined ||
+        typeof body.enabled !== "boolean"
+      ) {
+        send(response, 400, {
+          error: "profile, name and enabled are required",
+        });
         return true;
       }
       if (!state.keys[body.profile]) {
         send(response, 404, { error: "no such profile" });
         return true;
       }
-      const disabled = state.disabledSkills.get(body.profile) ?? new Set<string>();
+      const disabled =
+        state.disabledSkills.get(body.profile) ?? new Set<string>();
       if (body.enabled) disabled.delete(body.name);
       else disabled.add(body.name);
       state.disabledSkills.set(body.profile, disabled);
@@ -285,31 +393,58 @@ export function createConfigRoutes(state: FakeHermesState, { boundServers }: Ret
       // 도구와 스킬 게시만 받는다. 둘을 한 본문에 함께 둘 수 있고, 그 밖의 키는 거절한다.
       // 최상위에는 profile 과 config 가 있어야 하고 sandbox_owner, require_sandbox, ensure_image_service 만 더 둘 수 있다.
       const bodyKeys = Object.keys(body);
-      const exactKeys = bodyKeys.includes("profile") && bodyKeys.includes("config")
-        && bodyKeys.every((key) => key === "profile" || key === "config" || key === "sandbox_owner"
-          || key === "require_sandbox" || key === "ensure_image_service")
-        && configKeys.length >= 1
-        && configKeys.every((key) => key === "platform_toolsets" || key === "skills");
-      if (body.profile === undefined || queryProfile !== null && queryProfile !== body.profile
-          || !state.keys[body.profile] || !exactKeys) {
+      const exactKeys =
+        bodyKeys.includes("profile") &&
+        bodyKeys.includes("config") &&
+        bodyKeys.every(
+          (key) =>
+            key === "profile" ||
+            key === "config" ||
+            key === "sandbox_owner" ||
+            key === "require_sandbox" ||
+            key === "ensure_image_service",
+        ) &&
+        configKeys.length >= 1 &&
+        configKeys.every(
+          (key) => key === "platform_toolsets" || key === "skills",
+        );
+      if (
+        body.profile === undefined ||
+        (queryProfile !== null && queryProfile !== body.profile) ||
+        !state.keys[body.profile] ||
+        !exactKeys
+      ) {
         send(response, 400, { error: "invalid configuration" });
         return true;
       }
       // plugin 처럼 참 거짓 값만 받는다. 대역에는 미등록 profile 의 local 실행이 없어 값은 거절 여부를 바꾸지 않는다.
-      if (body.require_sandbox !== undefined && typeof body.require_sandbox !== "boolean") {
+      if (
+        body.require_sandbox !== undefined &&
+        typeof body.require_sandbox !== "boolean"
+      ) {
         send(response, 400, { error: "require_sandbox must be a boolean" });
         return true;
       }
       // plugin 처럼 참 거짓 값만 받고, image_gen 을 켜는 도구 저장에만 받는다. 대역은 profile 설정을 갖지 않아 서비스를 쓰지 않는다.
       const apiServer = body.config?.platform_toolsets?.api_server;
-      if (body.ensure_image_service !== undefined && (typeof body.ensure_image_service !== "boolean"
-          || body.ensure_image_service && !(Array.isArray(apiServer) && apiServer.includes("image_gen")))) {
-        send(response, 400, { error: "ensure_image_service needs a boolean and the image_gen toolset" });
+      if (
+        body.ensure_image_service !== undefined &&
+        (typeof body.ensure_image_service !== "boolean" ||
+          (body.ensure_image_service &&
+            !(Array.isArray(apiServer) && apiServer.includes("image_gen"))))
+      ) {
+        send(response, 400, {
+          error:
+            "ensure_image_service needs a boolean and the image_gen toolset",
+        });
         return true;
       }
       // plugin 처럼 칸이 있으면 셸 도구가 없어도 모양을 본다.
-      if (body.sandbox_owner !== undefined
-          && (typeof body.sandbox_owner !== "string" || !SANDBOX_OWNER_PATTERN.test(body.sandbox_owner))) {
+      if (
+        body.sandbox_owner !== undefined &&
+        (typeof body.sandbox_owner !== "string" ||
+          !SANDBOX_OWNER_PATTERN.test(body.sandbox_owner))
+      ) {
         send(response, 400, { error: "sandbox_owner has an invalid shape" });
         return true;
       }
@@ -318,10 +453,20 @@ export function createConfigRoutes(state: FakeHermesState, { boundServers }: Ret
       if (configKeys.includes("platform_toolsets")) {
         const toolsets = body.config?.platform_toolsets?.api_server;
         const bound = boundServers(profile);
-        const validNames = new Set([...TOOLSET_CATALOG.map((entry) => entry.name), CONTROL_PLANE_MCP, PRODUCT_PAGE_TOOLSET, ...bound]);
-        if (Object.keys(body.config?.platform_toolsets ?? {}).length !== 1 || !Array.isArray(toolsets)
-            || !toolsets.includes(CONTROL_PLANE_MCP)
-            || !toolsets.every((name) => typeof name === "string" && validNames.has(name))) {
+        const validNames = new Set([
+          ...TOOLSET_CATALOG.map((entry) => entry.name),
+          CONTROL_PLANE_MCP,
+          PRODUCT_PAGE_TOOLSET,
+          ...bound,
+        ]);
+        if (
+          Object.keys(body.config?.platform_toolsets ?? {}).length !== 1 ||
+          !Array.isArray(toolsets) ||
+          !toolsets.includes(CONTROL_PLANE_MCP) ||
+          !toolsets.every(
+            (name) => typeof name === "string" && validNames.has(name),
+          )
+        ) {
           send(response, 400, { error: "invalid toolset configuration" });
           return true;
         }
@@ -329,19 +474,29 @@ export function createConfigRoutes(state: FakeHermesState, { boundServers }: Ret
         nextToolsets = withProductPage(toolsets as string[]);
         // plugin 처럼 셸 도구가 있을 때만 주인을 읽는다. 없거나 모양이 틀리면 설정을 바꾸지 않고 거절한다.
         if (nextToolsets.some((name) => SANDBOX_TOOLSETS.includes(name))) {
-          if (typeof body.sandbox_owner !== "string" || !SANDBOX_OWNER_PATTERN.test(body.sandbox_owner)) {
-            send(response, 400, { error: "sandbox_owner is required for shell toolsets" });
+          if (
+            typeof body.sandbox_owner !== "string" ||
+            !SANDBOX_OWNER_PATTERN.test(body.sandbox_owner)
+          ) {
+            send(response, 400, {
+              error: "sandbox_owner is required for shell toolsets",
+            });
             return true;
           }
           if (state.sandboxUnavailable) {
-            send(response, 409, { detail: "the isolated shell workspace is not configured", code: "sandbox_unavailable" });
+            send(response, 409, {
+              detail: "the isolated shell workspace is not configured",
+              code: "sandbox_unavailable",
+            });
             return true;
           }
         }
         // 처리기가 목록을 통째로 바꾸므로 붙은 플러그인의 서버 이름이 빠진 목록은 조용히 지우지 않고 거절한다.
         // plugin 처럼 실행 공간 검사 뒤에 본다. 둘 다 409 라 순서가 다르면 Control Plane 이 다른 오류로 읽는다.
         if (!bound.every((name) => toolsets.includes(name))) {
-          send(response, 409, { error: "연결된 플러그인의 도구 이름이 빠졌다" });
+          send(response, 409, {
+            error: "연결된 플러그인의 도구 이름이 빠졌다",
+          });
           return true;
         }
       }
@@ -350,15 +505,25 @@ export function createConfigRoutes(state: FakeHermesState, { boundServers }: Ret
         const dirs = body.config?.skills?.external_dirs;
         // 게시 거절 규칙은 hermes/plugins/dashboard-profile-api/README.md 의 경로 표를 따른다. 경로 형식, 다른 profile 의 prefix, 둘 이상,
         // 심볼릭 링크, 없는 디렉터리, skills 도구가 꺼진 채 게시가 모두 400 이다.
-        if (Object.keys(body.config?.skills ?? {}).length !== 1 || !Array.isArray(dirs) || dirs.length > 1
-            || !dirs.every((dir) => typeof dir === "string")) {
+        if (
+          Object.keys(body.config?.skills ?? {}).length !== 1 ||
+          !Array.isArray(dirs) ||
+          dirs.length > 1 ||
+          !dirs.every((dir) => typeof dir === "string")
+        ) {
           send(response, 400, { error: "invalid skills configuration" });
           return true;
         }
         for (const dir of dirs as string[]) {
           const match = SKILL_VERSION_DIR.exec(dir);
-          if (match === null || match[1] !== profile || (skillRoot !== undefined && !dir.startsWith(`${skillRoot}/`))) {
-            send(response, 400, { error: "external_dirs path is not this profile's skill directory" });
+          if (
+            match === null ||
+            match[1] !== profile ||
+            (skillRoot !== undefined && !dir.startsWith(`${skillRoot}/`))
+          ) {
+            send(response, 400, {
+              error: "external_dirs path is not this profile's skill directory",
+            });
             return true;
           }
           let stat;
@@ -369,13 +534,20 @@ export function createConfigRoutes(state: FakeHermesState, { boundServers }: Ret
             return true;
           }
           if (stat.isSymbolicLink() || !stat.isDirectory()) {
-            send(response, 400, { error: "external_dirs path is not a plain directory" });
+            send(response, 400, {
+              error: "external_dirs path is not a plain directory",
+            });
             return true;
           }
         }
-        const effectiveToolsets = nextToolsets ?? state.apiServerToolsets.get(profile) ?? DEFAULT_API_SERVER_TOOLSETS;
+        const effectiveToolsets =
+          nextToolsets ??
+          state.apiServerToolsets.get(profile) ??
+          DEFAULT_API_SERVER_TOOLSETS;
         if (dirs.length > 0 && !effectiveToolsets.includes("skills")) {
-          send(response, 400, { error: "the skills toolset is off for this profile" });
+          send(response, 400, {
+            error: "the skills toolset is off for this profile",
+          });
           return true;
         }
         nextDirs = dirs as string[];
@@ -383,13 +555,19 @@ export function createConfigRoutes(state: FakeHermesState, { boundServers }: Ret
       if (state.holdNextConfig) {
         state.holdNextConfig = false;
         state.heldConfigWaiter?.();
-        await new Promise<void>((done) => { state.releaseConfig = done; });
+        await new Promise<void>((done) => {
+          state.releaseConfig = done;
+        });
         state.releaseConfig = undefined;
       }
-      state.lastSandboxOwner = typeof body.sandbox_owner === "string" ? body.sandbox_owner : null;
+      state.lastSandboxOwner =
+        typeof body.sandbox_owner === "string" ? body.sandbox_owner : null;
       if (nextToolsets !== undefined) {
         state.connectorRequests.push(`toolsets ${profile}`);
-        state.apiServerToolsets.set(profile, nextToolsets.filter((name) => name !== state.droppedToolset));
+        state.apiServerToolsets.set(
+          profile,
+          nextToolsets.filter((name) => name !== state.droppedToolset),
+        );
         state.droppedToolset = undefined;
       }
       if (nextDirs !== undefined) state.externalDirs.set(profile, nextDirs);

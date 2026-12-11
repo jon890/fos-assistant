@@ -17,9 +17,12 @@ try {
   await page.setContent('<a href="/?child" target="_blank">열기</a>');
   const created = Promise.withResolvers();
   events.on("Target.targetCreated", ({ targetInfo }) => {
-    if (targetInfo.type === "page" && targetInfo.openerId === parent.id) created.resolve(targetInfo.targetId);
+    if (targetInfo.type === "page" && targetInfo.openerId === parent.id)
+      created.resolve(targetInfo.targetId);
   });
-  signal.addEventListener("abort", () => created.reject(signal.reason), { once: true });
+  signal.addEventListener("abort", () => created.reject(signal.reason), {
+    once: true,
+  });
   await page.getByText("열기").click({ timeout: 3000 });
   childId = await created.promise;
   const child = (await connection.session(childId, signal)).page;

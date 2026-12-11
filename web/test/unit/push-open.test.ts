@@ -50,17 +50,51 @@ test("공개 식별자 모양이 아니면 읽음을 부르지 않고 기본 대
 
 test("갈 곳이 없거나 읽음이 실패하면 기본 대화로 가고 예약 작업은 그 작업으로 간다", () => {
   const cases: [MarkReadResult, string][] = [
-    [{ ok: true, data: view({ kind: "DEFAULT_TOOLS_PENDING", targetType: null, targetId: null }) }, "/"],
+    [
+      {
+        ok: true,
+        data: view({
+          kind: "DEFAULT_TOOLS_PENDING",
+          targetType: null,
+          targetId: null,
+        }),
+      },
+      "/",
+    ],
     [{ ok: false, status: 404 }, "/"],
     [{ ok: false, status: 502 }, "/"],
-    [{ ok: true, data: view({ kind: "TASK_SUCCEEDED", targetType: "TASK", targetId: "t1" }) }, "/tasks/t1"],
-    [{ ok: true, data: view({ kind: "EVENT_WATCH_FAILED", targetType: "CONNECTIONS", targetId: null }) }, "/connections"],
+    [
+      {
+        ok: true,
+        data: view({
+          kind: "TASK_SUCCEEDED",
+          targetType: "TASK",
+          targetId: "t1",
+        }),
+      },
+      "/tasks/t1",
+    ],
+    [
+      {
+        ok: true,
+        data: view({
+          kind: "EVENT_WATCH_FAILED",
+          targetType: "CONNECTIONS",
+          targetId: null,
+        }),
+      },
+      "/connections",
+    ],
   ];
-  for (const [result, expected] of cases) assert.equal(openTarget(result), expected, JSON.stringify(result));
+  for (const [result, expected] of cases)
+    assert.equal(openTarget(result), expected, JSON.stringify(result));
 });
 
 test("로그인 주소는 열기 주소를 next 로 인코딩해 붙인다", () => {
-  assert.equal(signinPathFor(NOTIFICATION_ID), `/signin?next=%2Fn%2F${NOTIFICATION_ID}`);
+  assert.equal(
+    signinPathFor(NOTIFICATION_ID),
+    `/signin?next=%2Fn%2F${NOTIFICATION_ID}`,
+  );
 });
 
 test("로그인 뒤 돌아갈 주소는 같은 사이트 경로만 받는다", () => {
@@ -81,5 +115,9 @@ test("로그인 뒤 돌아갈 주소는 같은 사이트 경로만 받는다", (
     "/\n/evil.example",
     "/\u007f",
   ])
-    assert.equal(safeNextPath(value as string | string[] | undefined), "/", JSON.stringify(value));
+    assert.equal(
+      safeNextPath(value as string | string[] | undefined),
+      "/",
+      JSON.stringify(value),
+    );
 });

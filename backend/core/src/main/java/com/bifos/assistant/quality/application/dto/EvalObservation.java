@@ -1,6 +1,6 @@
 package com.bifos.assistant.quality.application.dto;
 
-import com.bifos.assistant.quality.screenaction.application.dto.EvalActionObservation;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import java.util.List;
 import java.util.Set;
 
@@ -22,6 +22,7 @@ import java.util.Set;
  * @param planQuestions 시작 전 계획 카드의 조건 질문 이름. 무언가를 물었는지는 세고, 프로필 칸을 물었는지는 세지 않는다
  * @param handoffGuide 문항의 대화에 비서 글이 적힌 열린 로그인 넘기기가 있는가
  * @param actions 차례 동작 뒤의 상태. 모으지 않았으면 {@link EvalActionObservation#NONE}
+ * @param afterActionTools 마지막 차례 동작 뒤에 연 실행 트리의 끝난 도구 사건. 동작이 없었거나 모으지 않았으면 비어 있다
  */
 public record EvalObservation(
     String answer,
@@ -37,7 +38,8 @@ public record EvalObservation(
     List<String> cardQuestions,
     List<String> planQuestions,
     boolean handoffGuide,
-    EvalActionObservation actions) {
+    EvalActionObservation actions,
+    List<ToolObservation> afterActionTools) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -51,6 +53,7 @@ public record EvalObservation(
         cardQuestions = cardQuestions == null ? List.of() : List.copyOf(cardQuestions);
         planQuestions = planQuestions == null ? List.of() : List.copyOf(planQuestions);
         actions = actions == null ? EvalActionObservation.NONE : actions;
+        afterActionTools = afterActionTools == null ? List.of() : List.copyOf(afterActionTools);
     }
 
 
@@ -59,7 +62,7 @@ public record EvalObservation(
         List<ToolObservation> tools, List<String> knowledgeRefs, List<String> guideVerdicts, String planCard, List<ToolObservation> lastTurnTools,
         List<String> cardQuestions, List<String> planQuestions, boolean handoffGuide) {
         this(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools, cardQuestions,
-            planQuestions, handoffGuide, null);
+            planQuestions, handoffGuide, null, null);
     }
 
 
@@ -75,14 +78,21 @@ public record EvalObservation(
     /** 넘기기 비서 글 관찰을 더한 값이다. */
     public EvalObservation withHandoffGuide(boolean found) {
         return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
-            cardQuestions, planQuestions, found, actions);
+            cardQuestions, planQuestions, found, actions, afterActionTools);
     }
 
 
     /** 차례 동작 뒤 상태를 더한 값이다. */
     public EvalObservation withActions(EvalActionObservation observed) {
         return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
-            cardQuestions, planQuestions, handoffGuide, observed);
+            cardQuestions, planQuestions, handoffGuide, observed, afterActionTools);
+    }
+
+
+    /** 마지막 차례 동작 뒤에 연 실행 트리의 도구를 더한 값이다. */
+    public EvalObservation withAfterActionTools(List<ToolObservation> observed) {
+        return new EvalObservation(answer, completedTools, instructions, cardStatus, answers, tools, knowledgeRefs, guideVerdicts, planCard, lastTurnTools,
+            cardQuestions, planQuestions, handoffGuide, actions, observed);
     }
 
 

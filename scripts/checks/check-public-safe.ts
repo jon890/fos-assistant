@@ -40,7 +40,10 @@ const EXCLUDES = [
 const SHAPES: Array<[string, string]> = [
   ["API_SERVER_KEY[[:space:]]*=", "key 를 꺼내는 명령"],
   ["docker[[:space:]]+exec", "컨테이너 안에서 명령을 돌리는 방법"],
-  ["ssh[[:space:]]+homeserver.*(curl|grep|cat|docker|sed|awk)", "홈서버에서 명령을 돌리는 방법"],
+  [
+    "ssh[[:space:]]+homeserver.*(curl|grep|cat|docker|sed|awk)",
+    "홈서버에서 명령을 돌리는 방법",
+  ],
   ["127\\.0\\.0\\.1:[0-9]{4}", "내부 주소와 포트"],
 ];
 
@@ -52,17 +55,27 @@ const GUIDE = `위 줄을 고친다. 판정 기준은 AGENTS.md 의 「공개 �
 
 // git 이 추적하는 파일만 본다. .gitignore 아래는 공개되지 않는다. 찾지 못했거나 git grep 이 실패하면 null 이다.
 function grep(pattern: string): string | null {
-  const result = spawnSync("git", ["grep", "-nE", pattern, "--", ".", ...EXCLUDES],
-    { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const result = spawnSync(
+    "git",
+    ["grep", "-nE", pattern, "--", ".", ...EXCLUDES],
+    { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+  );
   return result.status === 0 ? result.stdout.replace(/\n+$/, "") : null;
 }
 
 function main(): number {
-  const denylist = process.env.PUBLIC_REPO_DENYLIST || `${homedir()}/personal/fos-home-infra/config/public-repo-denylist.txt`;
+  const denylist =
+    process.env.PUBLIC_REPO_DENYLIST ||
+    `${homedir()}/personal/fos-home-infra/config/public-repo-denylist.txt`;
   let found = false;
   const report = (hits: string, reason: string) => {
     console.log(`[${reason}]`);
-    console.log(hits.split("\n").map(line => `  ${line}`).join("\n"));
+    console.log(
+      hits
+        .split("\n")
+        .map((line) => `  ${line}`)
+        .join("\n"),
+    );
     console.log();
     found = true;
   };

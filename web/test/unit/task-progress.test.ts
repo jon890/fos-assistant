@@ -9,18 +9,33 @@ const text = "다른 작업이 확인을 기다리며 브라우저를 붙잡고 
 
 test("붙잡힌 브라우저를 기다리는 줄은 까닭 HELD 와 그 대화를 읽고, 대화 번호 모양이 아니면 대화를 비운다", () => {
   assert.deepEqual(
-    safeProgress({ text, toolName: null, connector: null, browserWait: { reason: "HELD", ahead: 0, conversationId: chat } })?.browserWait,
+    safeProgress({
+      text,
+      toolName: null,
+      connector: null,
+      browserWait: { reason: "HELD", ahead: 0, conversationId: chat },
+    })?.browserWait,
     { reason: "HELD", ahead: 0, conversationId: chat },
   );
   assert.equal(
-    safeProgress({ text, browserWait: { reason: "HELD", ahead: 0, conversationId: "../admin" } })?.browserWait?.conversationId,
+    safeProgress({
+      text,
+      browserWait: { reason: "HELD", ahead: 0, conversationId: "../admin" },
+    })?.browserWait?.conversationId,
     null,
   );
-  assert.equal(safeProgress({ text, browserWait: { reason: "HELD", ahead: 0 } })?.browserWait?.conversationId, null);
+  assert.equal(
+    safeProgress({ text, browserWait: { reason: "HELD", ahead: 0 } })
+      ?.browserWait?.conversationId,
+    null,
+  );
 });
 
 test("모르는 까닭의 대기 칸은 버리고 줄의 글만 남긴다", () => {
-  const progress = safeProgress({ text, browserWait: { reason: "LATER", ahead: 0, conversationId: chat } });
+  const progress = safeProgress({
+    text,
+    browserWait: { reason: "LATER", ahead: 0, conversationId: chat },
+  });
   assert.equal(progress?.text, text);
   assert.equal(progress?.browserWait, undefined);
 });

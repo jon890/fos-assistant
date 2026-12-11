@@ -34,7 +34,9 @@ export type Edit = { kind: "same" | "remove" | "add"; line: string };
 /** 비교 상한 때문에 원래 문단과 안전하게 짝지을 수 없다. */
 export class LineComparisonError extends Error {
   constructor() {
-    super("본문의 변경 구간이 너무 커 문단의 꾸밈을 안전하게 보존할 수 없습니다. 나눠 고쳐 주세요.");
+    super(
+      "본문의 변경 구간이 너무 커 문단의 꾸밈을 안전하게 보존할 수 없습니다. 나눠 고쳐 주세요.",
+    );
     this.name = "LineComparisonError";
   }
 }
@@ -42,14 +44,26 @@ export class LineComparisonError extends Error {
 /** 같은 앞뒤 줄을 먼저 보존하고 나머지 구간의 최장 공통 부분열로 편집 목록을 만든다. */
 export function lineEdits(before: string[], after: string[]): Edit[] {
   let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  while (
+    start < before.length &&
+    start < after.length &&
+    before[start] === after[start]
+  )
+    start++;
   let end = 0;
-  while (end < before.length - start && end < after.length - start &&
-    before[before.length - end - 1] === after[after.length - end - 1]) end++;
+  while (
+    end < before.length - start &&
+    end < after.length - start &&
+    before[before.length - end - 1] === after[after.length - end - 1]
+  )
+    end++;
   const same = (line: string): Edit => ({ kind: "same", line });
   return [
     ...before.slice(0, start).map(same),
-    ...middleEdits(before.slice(start, before.length - end), after.slice(start, after.length - end)),
+    ...middleEdits(
+      before.slice(start, before.length - end),
+      after.slice(start, after.length - end),
+    ),
     ...before.slice(before.length - end).map(same),
   ];
 }
@@ -119,7 +133,8 @@ function bodyChanges(before: string, after: string) {
  */
 export function draftChanges(before: DraftContent, after: DraftContent) {
   const out: string[] = [];
-  if (before.title !== after.title) out.push(`제목: ${before.title} → ${after.title}`);
+  if (before.title !== after.title)
+    out.push(`제목: ${before.title} → ${after.title}`);
   if (before.category !== after.category)
     out.push(`카테고리: ${before.category} → ${after.category}`);
   const removedTags = before.tags.filter((tag) => !after.tags.includes(tag));

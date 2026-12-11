@@ -64,7 +64,10 @@ export class StudyStore {
   }
 
   /** `POST /ingestions` */
-  createIngestion(body: unknown, idempotencyKey: string): Promise<StudyIngestionResult> {
+  createIngestion(
+    body: unknown,
+    idempotencyKey: string,
+  ): Promise<StudyIngestionResult> {
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
       this.service.createIngestion(parseRequest(studyIngestionSchema, body)),
     );
@@ -72,7 +75,9 @@ export class StudyStore {
 
   /** `GET /candidates` */
   async getCandidates(query: unknown): Promise<StudyCandidatePage> {
-    return this.service.getCandidates(parseRequest(studyCandidatesQuerySchema, query ?? {}));
+    return this.service.getCandidates(
+      parseRequest(studyCandidatesQuerySchema, query ?? {}),
+    );
   }
 
   /** `POST /recommendation-runs` */
@@ -81,28 +86,39 @@ export class StudyStore {
     idempotencyKey: string,
   ): Promise<StudyRecommendationRunResult> {
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
-      this.service.createRecommendationRun(parseRequest(studyRecommendationRunSchema, body)),
+      this.service.createRecommendationRun(
+        parseRequest(studyRecommendationRunSchema, body),
+      ),
     );
   }
 
   /** `GET /recommendation-runs`. 실행마다 사용자가 올린 게시 기록도 함께 준다. */
-  async listRecommendationRuns(query: unknown = {}): Promise<StudyRecommendationRunPage> {
+  async listRecommendationRuns(
+    query: unknown = {},
+  ): Promise<StudyRecommendationRunPage> {
     return this.service.listRecommendationRuns(
       parseRequest(studyRecommendationRunsQuerySchema, query ?? {}),
     );
   }
 
   /** `GET /recommendation-runs/{reportId}/status` */
-  async getRecommendationRunStatus(reportId: string): Promise<{ reportId: string; exists: boolean }> {
+  async getRecommendationRunStatus(
+    reportId: string,
+  ): Promise<{ reportId: string; exists: boolean }> {
     return this.service.getRecommendationRunStatus(
       parseRequest(sourceKeySchema.max(40), reportId),
     );
   }
 
   /** `POST /publications` */
-  createPublication(body: unknown, idempotencyKey: string): Promise<StudyPublicationResult> {
+  createPublication(
+    body: unknown,
+    idempotencyKey: string,
+  ): Promise<StudyPublicationResult> {
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
-      this.service.createPublication(parseRequest(studyPublicationSchema, body)),
+      this.service.createPublication(
+        parseRequest(studyPublicationSchema, body),
+      ),
     );
   }
 }

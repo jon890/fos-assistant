@@ -47,7 +47,10 @@ export const peopleScenario: Scenario = {
       200,
       "사람 더하기",
     ).json<PersonView>();
-    expect(added.email === NEW_PERSON.email, `더한 사람의 주소가 다르다: ${added.email}`);
+    expect(
+      added.email === NEW_PERSON.email,
+      `더한 사람의 주소가 다르다: ${added.email}`,
+    );
     expect(added.enabled, "더한 사람이 꺼진 상태로 들어갔다");
     expect(!added.joined, "아직 들어온 적 없는 사람이 들어온 것으로 들어갔다");
 
@@ -124,7 +127,10 @@ export const peopleScenario: Scenario = {
       200,
       "두 번째 요청의 에이전트 목록",
     ).json<AgentView[]>();
-    expect(again.length === 1, `두 번째 요청에 에이전트가 늘었다: ${again.length}`);
+    expect(
+      again.length === 1,
+      `두 번째 요청에 에이전트가 늘었다: ${again.length}`,
+    );
 
     step("관리 목록에서 그 사람이 들어온 적 있는 것으로 보인다");
     const list = expectStatus(
@@ -136,7 +142,9 @@ export const peopleScenario: Scenario = {
     expect(joined !== undefined, "더한 사람이 목록에 없다");
     expect(joined!.joined, "들어온 적 있는 사람이 아직 없는 것으로 보인다");
 
-    step("사용 중지하면 로그인 판정이 거짓이 되고 이미 들어온 사람의 요청도 막힌다");
+    step(
+      "사용 중지하면 로그인 판정이 거짓이 되고 이미 들어온 사람의 요청도 막힌다",
+    );
     expectStatus(
       await call(context, `/admin/people/${joined!.id}`, {
         method: "PATCH",
@@ -195,7 +203,10 @@ export const peopleScenario: Scenario = {
       200,
       "다시 허용한 주소의 로그인 판정",
     ).json<{ allowed: boolean }>();
-    expect(restored.allowed, "다시 허용한 주소가 로그인 판정을 통과하지 못했다");
+    expect(
+      restored.allowed,
+      "다시 허용한 주소가 로그인 판정을 통과하지 못했다",
+    );
     expectStatus(
       await call(context, "/agents", { token: context.tokens.aunt }),
       200,

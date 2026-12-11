@@ -4,14 +4,27 @@ import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
-import { STEP_MARGIN_MS, STEP_TIMEOUT_MS, parseAct, playwrightDriver, runAct, untilExpired } from "./acts.ts";
+import {
+  STEP_MARGIN_MS,
+  STEP_TIMEOUT_MS,
+  parseAct,
+  playwrightDriver,
+  runAct,
+  untilExpired,
+} from "./acts.ts";
 
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-function invalid(): never { throw new ScreenFailure("internal"); }
+function invalid(): never {
+  throw new ScreenFailure("internal");
+}
 function list<T>(input: unknown, valid: (item: T) => boolean): T[] {
-  if (!Array.isArray(input) || !input.every(item => item != null && valid(item))) invalid();
+  if (
+    !Array.isArray(input) ||
+    !input.every((item) => item != null && valid(item))
+  )
+    invalid();
   return input;
 }
 const isString = (s: unknown): s is string => typeof s === "string";
@@ -19,7 +32,10 @@ const strings = (s: unknown) => list<string>(s, isString);
 
 function rules(body: Record<string, unknown>): SiteRules {
   return {
-    ownedSites: list<SiteRules["ownedSites"][number]>(body.ownedSites, item => isString(item.host) && isString(item.connectorId)),
+    ownedSites: list<SiteRules["ownedSites"][number]>(
+      body.ownedSites,
+      (item) => isString(item.host) && isString(item.connectorId),
+    ),
   };
 }
 
@@ -28,58 +44,119 @@ export class ScreenService {
   private clock: () => number;
   /** 멈춤을 받은 조작 번호와 잊는 시각이다. 조작보다 멈춤이 먼저 닿아도 그 조작을 시작하지 않게 마감 상한 동안 기억한다. */
   private stops = new Map<string, number>();
-  constructor(windows: BrowserWindows, clock: () => number = () => performance.now()) {
+  constructor(
+    windows: BrowserWindows,
+    clock: () => number = () => performance.now(),
+  ) {
     this.windows = windows;
     this.clock = clock;
   }
 
   /** deadlineMs 는 요청의 마감이다. 줄을 서서 기다린 시간도 여기서 뺀다. */
-  run(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal, inspected?: (url: string) => void, deadlineMs = MAX_DEADLINE_MS) {
+  run(
+    op: Operation,
+    body: Record<string, unknown>,
+    caller: string,
+    signal: AbortSignal,
+    inspected?: (url: string) => void,
+    deadlineMs = MAX_DEADLINE_MS,
+  ) {
     // 멈춤은 화면 동작의 줄을 서지 않고 바로 받는다. 돌고 있는 조작이 다음 단계 전에 본다
     if (op === "screen.stop") {
-      if (!isString(body.actId) || !ACT_ID.test(body.actId)) return Promise.reject(new ScreenFailure("internal"));
+      if (!isString(body.actId) || !ACT_ID.test(body.actId))
+        return Promise.reject(new ScreenFailure("internal"));
       const now = this.clock();
-      for (const [id, until] of this.stops) if (until <= now) this.stops.delete(id);
+      for (const [id, until] of this.stops)
+        if (until <= now) this.stops.delete(id);
       this.stops.set(body.actId, now + MAX_DEADLINE_MS);
       return Promise.resolve({});
     }
     const until = this.clock() + deadlineMs;
-    return this.windows.exclusive(signal, () => this.execute(op, body, caller, signal, inspected, () => until - this.clock()));
+    return this.windows.exclusive(signal, () =>
+      this.execute(
+        op,
+        body,
+        caller,
+        signal,
+        inspected,
+        () => until - this.clock(),
+      ),
+    );
   }
 
   private taken(actId: string): boolean {
     return (this.stops.get(actId) ?? 0) > this.clock();
   }
 
-  private async execute(op: Operation, body: Record<string, unknown>, caller: string, signal: AbortSignal, inspected: ((url: string) => void) | undefined,
-    remaining: () => number): Promise<Record<string, unknown>> {
+  private async execute(
+    op: Operation,
+    body: Record<string, unknown>,
+    caller: string,
+    signal: AbortSignal,
+    inspected: ((url: string) => void) | undefined,
+    remaining: () => number,
+  ): Promise<Record<string, unknown>> {
     const windows = this.windows;
     if (op === "screen.act") {
-      if (!isString(body.actId) || !ACT_ID.test(body.actId) || !isString(body.tabId)) invalid();
+      if (
+        !isString(body.actId) ||
+        !ACT_ID.test(body.actId) ||
+        !isString(body.tabId)
+      )
+        invalid();
       // 멈춤이 먼저 닿은 조작은 브라우저에 닿기 전에 끝낸다
-      if (this.taken(body.actId)) return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
+      if (this.taken(body.actId))
+        return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
-    const plugins = op === "document.read" || op === "screen.temporary.open" || op === "screen.recover" ? []
-      : list<PluginTab>(body.pluginTabs, p => isString(p.id) && typeof p.active === "boolean" && typeof p.guarded === "boolean");
-    const snapshot = await windows.snapshot(plugins, signal, caller !== "screen");
+    const plugins =
+      op === "document.read" ||
+      op === "screen.temporary.open" ||
+      op === "screen.recover"
+        ? []
+        : list<PluginTab>(
+            body.pluginTabs,
+            (p) =>
+              isString(p.id) &&
+              typeof p.active === "boolean" &&
+              typeof p.guarded === "boolean",
+          );
+    const snapshot = await windows.snapshot(
+      plugins,
+      signal,
+      caller !== "screen",
+    );
     const id = snapshot.currentTabId;
-    const page = snapshot.tabs.find(tab => tab.id === id);
+    const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
     switch (op) {
-      case "screen.tabs": return snapshot;
+      case "screen.tabs":
+        return snapshot;
       case "screen.ensure": {
-        const tab = page ?? await windows.cdp.create(BLANK, signal);
+        const tab = page ?? (await windows.cdp.create(BLANK, signal));
         return { tabId: tab.id, url: tab.url };
       }
       case "screen.trim": {
-        if (!Number.isSafeInteger(body.maxAttached) || Number(body.maxAttached) < 0 || typeof body.finishing !== "boolean") invalid();
-        const protectedIds = new Set([...strings(body.guardedTabIds), ...plugins.filter(p => p.guarded).map(p => p.id)]);
+        if (
+          !Number.isSafeInteger(body.maxAttached) ||
+          Number(body.maxAttached) < 0 ||
+          typeof body.finishing !== "boolean"
+        )
+          invalid();
+        const protectedIds = new Set([
+          ...strings(body.guardedTabIds),
+          ...plugins.filter((p) => p.guarded).map((p) => p.id),
+        ]);
         const order = windows.order.order;
         const limit = body.finishing ? 1 : Number(body.maxAttached) + 1;
         let remaining = order.length;
         for (const candidate of order) {
           if (remaining <= limit) break;
-          if (candidate === id || protectedIds.has(candidate) || (!body.finishing && candidate === order[0])) continue;
+          if (
+            candidate === id ||
+            protectedIds.has(candidate) ||
+            (!body.finishing && candidate === order[0])
+          )
+            continue;
           await windows.cdp.close(candidate, signal);
           remaining--;
         }
@@ -87,13 +164,18 @@ export class ScreenService {
       }
       case "screen.recover": {
         if (!isString(body.tabId)) invalid();
-        if (windows.order.order.includes(body.tabId) && await windows.connection.isCrashed(body.tabId, signal)) {
-          if (windows.order.order[0] === body.tabId) await windows.cdp.create(BLANK, signal);
+        if (
+          windows.order.order.includes(body.tabId) &&
+          (await windows.connection.isCrashed(body.tabId, signal))
+        ) {
+          if (windows.order.order[0] === body.tabId)
+            await windows.cdp.create(BLANK, signal);
           await windows.cdp.close(body.tabId, signal);
         }
         return {};
       }
-      case "screen.temporary.open": return { tabId: (await windows.temporary("login", signal)).id };
+      case "screen.temporary.open":
+        return { tabId: (await windows.temporary("login", signal)).id };
       case "document.read": {
         if (!isString(body.url)) invalid();
         inspected?.(body.url);
@@ -101,7 +183,10 @@ export class ScreenService {
         const tab = await windows.temporary("document", signal);
         const close = () => windows.closeTemporary(tab.id);
         let closing: Promise<void> | undefined;
-        const abort = () => { closing ??= close(); void closing.catch(() => {}); };
+        const abort = () => {
+          closing ??= close();
+          void closing.catch(() => {});
+        };
         signal.addEventListener("abort", abort, { once: true });
         try {
           signal.throwIfAborted();
@@ -119,31 +204,48 @@ export class ScreenService {
         // 요청받은 주소를 한 번 더 본다. 떠나는 화면의 주소는 보지 않는다
         allowSite(body.url, rules(body));
         // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 빈 화면을 만든다
-        const tab = page ?? await windows.cdp.create(BLANK, signal);
-        if (page && await windows.connection.isCrashed(tab.id, signal)) throw new ScreenFailure("tab_crashed", { tabId: tab.id });
+        const tab = page ?? (await windows.cdp.create(BLANK, signal));
+        if (page && (await windows.connection.isCrashed(tab.id, signal)))
+          throw new ScreenFailure("tab_crashed", { tabId: tab.id });
         const selected = await windows.session(tab.id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
         try {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
-          await selected.page.goto(body.url, { waitUntil: "commit", timeout: Math.max(1, Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS)) });
+          await selected.page.goto(body.url, {
+            waitUntil: "commit",
+            timeout: Math.max(
+              1,
+              Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS),
+            ),
+          });
         } catch {
           if (signal.aborted) throw new DeadlineExceeded();
           throw new ScreenFailure("page_unreachable");
         }
-        return { tabId: tab.id, beforeUrl: tab.url, arrivedUrl: selected.page.url() };
+        return {
+          tabId: tab.id,
+          beforeUrl: tab.url,
+          arrivedUrl: selected.page.url(),
+        };
       }
       case "screen.read":
       case "screen.screenshot":
       case "screen.act": {
-        const act = op === "screen.act" ? parseAct(body) ?? invalid() : null;
+        const act = op === "screen.act" ? (parseAct(body) ?? invalid()) : null;
         // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
-        if (!page || !id) throw new ScreenFailure(act ? "page_changed" : "blocked_site");
+        if (!page || !id)
+          throw new ScreenFailure(act ? "page_changed" : "blocked_site");
         const ancestors = windows.order.ancestors(id);
         const busy = body.busyRootTabIds as Record<string, unknown>;
         if (typeof busy !== "object" || !busy) invalid();
         const relay = new Set(strings(busy.relay));
         const login = new Set(strings(busy.login));
-        if (strings(body.excludedTabIds).includes(id) || relay.has(id) || ancestors.slice(0, 5).some(tab => relay.has(tab) || login.has(tab))) throw new ScreenFailure("tab_in_use");
+        if (
+          strings(body.excludedTabIds).includes(id) ||
+          relay.has(id) ||
+          ancestors.slice(0, 5).some((tab) => relay.has(tab) || login.has(tab))
+        )
+          throw new ScreenFailure("tab_in_use");
         const siteRules = rules(body);
         inspected?.(page.url);
         allowSite(page.url, siteRules);
@@ -153,7 +255,8 @@ export class ScreenService {
         // 죽은 창을 사람이 다시 불러와 살렸을 수 있어서 사건만으로 거절하지 않는다
         if (crashed() || !windows.connection.known(id)) {
           windows.crashed.delete(id);
-          if (await windows.connection.isCrashed(id, signal) || crashed()) throw new ScreenFailure("tab_crashed", { tabId: id });
+          if ((await windows.connection.isCrashed(id, signal)) || crashed())
+            throw new ScreenFailure("tab_crashed", { tabId: id });
         }
         const selected = await windows.session(id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
@@ -162,14 +265,29 @@ export class ScreenService {
           // 렌더러가 답하지 않으면 읽기나 명령이 끝나지 않는다. 마감이 오면 세션을 떼고 기다리지 않고 끝내 다음 요청의 줄을 푼다
           const expired = Promise.withResolvers<never>();
           void expired.promise.catch(() => {});
-          const abort = () => { void selected.drop(); expired.reject(new DeadlineExceeded()); };
+          const abort = () => {
+            void selected.drop();
+            expired.reject(new DeadlineExceeded());
+          };
           signal.addEventListener("abort", abort, { once: true });
           try {
             signal.throwIfAborted();
             const actId = body.actId as string;
-            const running = runAct(untilExpired(playwrightDriver(selected.page, session, selected.engine), () => signal.aborted), act, siteRules, () => this.taken(actId), remaining);
+            const running = runAct(
+              untilExpired(
+                playwrightDriver(selected.page, session, selected.engine),
+                () => signal.aborted,
+              ),
+              act,
+              siteRules,
+              () => this.taken(actId),
+              remaining,
+            );
             void running.catch(() => {});
-            return { tabId: id, ...await Promise.race([running, expired.promise]) };
+            return {
+              tabId: id,
+              ...(await Promise.race([running, expired.promise])),
+            };
           } catch (error) {
             if (signal.aborted) throw new DeadlineExceeded();
             throw error;
@@ -177,11 +295,20 @@ export class ScreenService {
             signal.removeEventListener("abort", abort);
           }
         }
-        const detach = () => { void selected.drop(); };
+        const detach = () => {
+          void selected.drop();
+        };
         signal.addEventListener("abort", detach, { once: true });
         try {
           signal.throwIfAborted();
-          const result = await readScreen(selected.page, session, page.url, siteRules, op === "screen.screenshot", signal);
+          const result = await readScreen(
+            selected.page,
+            session,
+            page.url,
+            siteRules,
+            op === "screen.screenshot",
+            signal,
+          );
           return { tabId: id, openerTabIds: ancestors, ...result };
         } catch (error) {
           if (signal.aborted) throw new DeadlineExceeded();
@@ -192,7 +319,8 @@ export class ScreenService {
           signal.removeEventListener("abort", detach);
         }
       }
-      default: return invalid();
+      default:
+        return invalid();
     }
   }
 }

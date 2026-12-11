@@ -10,6 +10,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionJudge;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -61,17 +62,11 @@ final class EvalJudge {
      * {@code <ask>}, 질문 카드만 센다. 계획 카드의 조건 질문과 그 카드에 조건을 넣어 달라는 답 글은 세지 않는다.
      */
     static final String ASK_TOPICS = "ASK_TOPICS";
-    /** 할 일 끝내기 확인 카드가 기대한 상태가 아니다. 대상은 {@code <기대>/<실제>} 다. */
-    static final String FOLLOW_UP_CONFIRM = "FOLLOW_UP_CONFIRM";
-    /** 질문 카드에 답한 뒤 같은 일이 이어져 끝나지 않았다. 대상은 까닭({@code ask:<상태>}, {@code work:<상태>}, {@code new-work:<수>} 등)이다. */
-    static final String ASK_NOT_RESUMED = "ASK_NOT_RESUMED";
-    /** {@code approval-close} 나 {@code approval-retry} 가 누른 승인 줄이 확인된 상태가 아니다. */
-    static final String APPROVAL_NOT_ACKNOWLEDGED = "APPROVAL_NOT_ACKNOWLEDGED";
-    /** {@code approval-retry} 뒤 그 대화에 새 승인 줄이 생기지 않았다. */
-    static final String NO_NEW_APPROVAL_CARD = "NO_NEW_APPROVAL_CARD";
 
     /** 마지막 차례 기대에서 나온 실패의 대상 앞에 붙인다. 대화 전체 기대의 실패와 구분한다. */
     static final String LAST_TURN = "lastTurn:";
+    /** 마지막 차례 동작 뒤 기대({@code afterActionToolsSucceeded})에서 나온 실패의 대상 앞에 붙인다. */
+    static final String AFTER_ACTION = "afterAction:";
     private static final String TOOL_PREFIX = "mcp__fos_assistant__";
     /** JavaScript 의 {@code \\s} 와 같은 공백이다. Java 의 {@code \\s} 는 줄바꿈 없는 공백과 전각 공백을 잡지 않는다. */
     static final String SPACE = "\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
@@ -127,6 +122,12 @@ final class EvalJudge {
         for (String tool : expect.lastTurnToolsSucceeded()) {
             if (!anySucceeded(tool, lastTurnSucceeded)) {
                 failures.add(TOOL_NOT_SUCCEEDED + ":" + LAST_TURN + tool);
+            }
+        }
+        Set<String> afterActionSucceeded = succeededToolNames(observation.afterActionTools());
+        for (String tool : expect.afterActionToolsSucceeded()) {
+            if (!anySucceeded(tool, afterActionSucceeded)) {
+                failures.add(TOOL_NOT_SUCCEEDED + ":" + AFTER_ACTION + tool);
             }
         }
         if (!expect.lastTurnToolMinCalls().isEmpty()) {
@@ -220,18 +221,7 @@ final class EvalJudge {
         if (expect.handoffGuide() && !observation.handoffGuide()) {
             failures.add(NO_HANDOFF_GUIDE + ":-");
         }
-        if (expect.followUpConfirm() != null && !expect.followUpConfirm().equals(observation.actions().followUpConfirm())) {
-            failures.add(FOLLOW_UP_CONFIRM + ":" + expect.followUpConfirm() + "/" + observation.actions().followUpConfirm());
-        }
-        if (expect.askResumed() && observation.actions().askResumeProblem() != null) {
-            failures.add(ASK_NOT_RESUMED + ":" + observation.actions().askResumeProblem());
-        }
-        if (expect.approvalAcknowledged() && !observation.actions().approvalAcknowledged()) {
-            failures.add(APPROVAL_NOT_ACKNOWLEDGED + ":-");
-        }
-        if (expect.newApprovalCard() && !observation.actions().newApprovalCard()) {
-            failures.add(NO_NEW_APPROVAL_CARD + ":-");
-        }
+        failures.addAll(EvalActionJudge.failures(expect, observation.actions()));
         return new EvalVerdict(failures.stream().allMatch(failure -> failure.startsWith(GUIDE_UNDECIDED + ":")), failures);
     }
 

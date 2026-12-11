@@ -40,7 +40,10 @@ export async function collectEvidenceForRun(
     JSON.parse(readFileSync(paths.companyTierQueue, "utf8")),
   );
   const preferences = new Map(
-    (await client.listCompanyPreferences()).map((item) => [item.companyKey, item]),
+    (await client.listCompanyPreferences()).map((item) => [
+      item.companyKey,
+      item,
+    ]),
   );
   let dartApiKey: string | undefined;
   try {
@@ -49,13 +52,20 @@ export async function collectEvidenceForRun(
     /* 키 파일 오류는 DART 진단으로 남긴다. */
   }
 
-  const newEvidence: Array<{ companyKey: string; evidence: CompanyEvidence[] }> = [];
+  const newEvidence: Array<{
+    companyKey: string;
+    evidence: CompanyEvidence[];
+  }> = [];
   let failedCollectorCount = 0;
   const failedCompanies = new Map<string, number>();
   const runCache = new Map<string, unknown>();
   for (const company of queue.companies) {
-    const existingEvidence = await client.getCompanyEvidence(company.companyKey);
-    const activePostings = await client.getActiveCompanyPostings(company.companyKey);
+    const existingEvidence = await client.getCompanyEvidence(
+      company.companyKey,
+    );
+    const activePostings = await client.getActiveCompanyPostings(
+      company.companyKey,
+    );
     const collected = await collectCompanyEvidence(
       {
         companyKey: company.companyKey,
@@ -75,7 +85,10 @@ export async function collectEvidenceForRun(
             disposition: company.disposition ?? "analyze",
             updatedAt: now.toISOString(),
           };
-          const { updatedAt: _updatedAt, ...body } = { ...current, dartCorpCode: corpCode };
+          const { updatedAt: _updatedAt, ...body } = {
+            ...current,
+            dartCorpCode: corpCode,
+          };
           const saved = await client.updateCompanyPreference(
             companyKey,
             body,
@@ -87,10 +100,16 @@ export async function collectEvidenceForRun(
       companyEvidenceCollectors,
     );
     if (collected.evidence.length > 0)
-      newEvidence.push({ companyKey: company.companyKey, evidence: collected.evidence });
+      newEvidence.push({
+        companyKey: company.companyKey,
+        evidence: collected.evidence,
+      });
     failedCollectorCount += collected.diagnostics.length;
     for (const diagnostic of new Set(collected.diagnostics))
-      failedCompanies.set(diagnostic, (failedCompanies.get(diagnostic) ?? 0) + 1);
+      failedCompanies.set(
+        diagnostic,
+        (failedCompanies.get(diagnostic) ?? 0) + 1,
+      );
   }
 
   if (newEvidence.length > 0) {
@@ -124,11 +143,16 @@ export async function collectEvidenceForRun(
   );
   return {
     companyCount: companies.length,
-    evidenceCount: companies.reduce((sum, company) => sum + company.evidence.length, 0),
+    evidenceCount: companies.reduce(
+      (sum, company) => sum + company.evidence.length,
+      0,
+    ),
     failedCollectorCount,
-    failedCollectors: [...failedCompanies].map(([diagnostic, companyCount]) => ({
-      diagnostic,
-      companyCount,
-    })),
+    failedCollectors: [...failedCompanies].map(
+      ([diagnostic, companyCount]) => ({
+        diagnostic,
+        companyCount,
+      }),
+    ),
   };
 }

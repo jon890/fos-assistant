@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { main, reportMorningReadingError } from "./morning_reading_cli.ts";
 
-async function withArgs(args: string[], run: () => Promise<void>): Promise<void> {
+async function withArgs(
+  args: string[],
+  run: () => Promise<void>,
+): Promise<void> {
   const originalArgv = process.argv;
   process.argv = ["bun", "morning_reading_cli.ts", ...args];
   try {
@@ -13,7 +16,9 @@ async function withArgs(args: string[], run: () => Promise<void>): Promise<void>
 
 describe("morning_reading_cli", () => {
   test("--library는 기본 실행이라는 사용법 오류를 낸다", async () => {
-    await expect(withArgs(["--library", "--collect-only"], main)).rejects.toMatchObject({
+    await expect(
+      withArgs(["--library", "--collect-only"], main),
+    ).rejects.toMatchObject({
       exitCode: 2,
       message: expect.stringContaining("--library는 이제 기본이다"),
     });
@@ -27,14 +32,18 @@ describe("morning_reading_cli", () => {
   });
 
   test("render-only 분기 전에 동작 플래그 수를 검증한다", async () => {
-    await expect(withArgs(["--render-only", "--collect-only"], main)).rejects.toMatchObject({
+    await expect(
+      withArgs(["--render-only", "--collect-only"], main),
+    ).rejects.toMatchObject({
       exitCode: 2,
       message: expect.stringContaining("하위 동작 플래그 하나가 필요하다"),
     });
   });
 
   test("render-only 분기 전에 지원하지 않는 옵션을 검증한다", async () => {
-    await expect(withArgs(["--render-only", "--commit-history"], main)).rejects.toMatchObject({
+    await expect(
+      withArgs(["--render-only", "--commit-history"], main),
+    ).rejects.toMatchObject({
       exitCode: 2,
       message: expect.stringContaining("지원하지 않는 옵션"),
     });
@@ -61,6 +70,8 @@ describe("morning_reading_cli", () => {
       process.exit = originalExit;
     }
 
-    expect(printed).toEqual([["study-topic-recommender error:", "요청이 실패했다"]]);
+    expect(printed).toEqual([
+      ["study-topic-recommender error:", "요청이 실패했다"],
+    ]);
   });
 });

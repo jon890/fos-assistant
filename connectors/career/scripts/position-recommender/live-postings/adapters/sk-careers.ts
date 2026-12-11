@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -23,7 +27,14 @@ const TARGET_COMPANIES = [
   "SK planet",
   "SK플래닛",
 ];
-const EXCLUDED_WORKING_TYPES = ["Contract", "Intern", "Temporary", "계약", "촉탁", "인턴"];
+const EXCLUDED_WORKING_TYPES = [
+  "Contract",
+  "Intern",
+  "Temporary",
+  "계약",
+  "촉탁",
+  "인턴",
+];
 const PHYSICAL_INFRA_TITLE_KEYWORDS = [
   "기계/공조",
   "공조설비",
@@ -102,7 +113,9 @@ function stripHtml(html: string): string {
 }
 
 async function fetchDetailText(noticeId: string): Promise<string> {
-  const res = await fetchText(`${HOST}/Recruit/Detail/${encodeURIComponent(noticeId)}`);
+  const res = await fetchText(
+    `${HOST}/Recruit/Detail/${encodeURIComponent(noticeId)}`,
+  );
   return res.ok ? stripHtml(res.text) : "";
 }
 
@@ -130,7 +143,8 @@ function normalizeSkDate(raw: string | undefined): string {
 function normalizeDate(raw: string | undefined): string {
   const value = norm(raw);
   const korean = value.match(/([0-9]{4})년\s*([0-9]{1,2})월\s*([0-9]{1,2})일/);
-  if (korean) return `${korean[1]}-${korean[2].padStart(2, "0")}-${korean[3].padStart(2, "0")}`;
+  if (korean)
+    return `${korean[1]}-${korean[2].padStart(2, "0")}-${korean[3].padStart(2, "0")}`;
   return normalizeSkDate(value);
 }
 
@@ -151,7 +165,9 @@ function skillsFromText(text: string): string[] {
     "LLM",
   ];
   const low = text.toLowerCase();
-  return skills.filter((skill) => low.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => low.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 async function postingFromJob(job: SkJob): Promise<Posting | null> {
@@ -159,7 +175,11 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
   const title = cleanDetail(job.title, 180);
   const company = cleanDetail(job.corpName, 120);
   if (!id || !title || !company) return null;
-  if (!TARGET_COMPANIES.some((target) => company.toLowerCase().includes(target.toLowerCase())))
+  if (
+    !TARGET_COMPANIES.some((target) =>
+      company.toLowerCase().includes(target.toLowerCase()),
+    )
+  )
     return null;
   if (
     EXCLUDED_WORKING_TYPES.some((type) =>
@@ -168,7 +188,8 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
   )
     return null;
   if (Number(job.remainDay ?? 0) < 0) return null;
-  if (PHYSICAL_INFRA_TITLE_KEYWORDS.some((keyword) => title.includes(keyword))) return null;
+  if (PHYSICAL_INFRA_TITLE_KEYWORDS.some((keyword) => title.includes(keyword)))
+    return null;
 
   const detailText = await fetchDetailText(id);
   const fullText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""} ${detailText}`;
@@ -177,7 +198,12 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
   if (isNonTargetTitle(title)) return null;
   if (
     !isTargetRole(roleText) &&
-    !hasKeyword(roleText, ["software engineering", "sre", "cloud-native", "platform"])
+    !hasKeyword(roleText, [
+      "software engineering",
+      "sre",
+      "cloud-native",
+      "platform",
+    ])
   )
     return null;
 
@@ -200,7 +226,10 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: due,
-    mainTasks: cleanDetail(detailText || `${title} / ${job.jobRole ?? ""}`, 650),
+    mainTasks: cleanDetail(
+      detailText || `${title} / ${job.jobRole ?? ""}`,
+      650,
+    ),
     requirements: cleanDetail(detailText, 650),
     preferred: "",
   };
@@ -218,7 +247,8 @@ export const skCareersAdapter: SourceAdapter = {
 
     try {
       const data = await fetchList();
-      if (!data.success) throw new Error("SK Careers list returned success=false");
+      if (!data.success)
+        throw new Error("SK Careers list returned success=false");
       const jobs = data.list ?? [];
       rawCount = jobs.length;
       for (const job of jobs) {
@@ -228,7 +258,9 @@ export const skCareersAdapter: SourceAdapter = {
           else skippedCount++;
         } catch (error) {
           failedCount++;
-          errors.push(`sk-careers detail failed ${job.noticeID ?? ""}: ${error}`);
+          errors.push(
+            `sk-careers detail failed ${job.noticeID ?? ""}: ${error}`,
+          );
         }
       }
     } catch (error) {

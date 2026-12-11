@@ -9,14 +9,21 @@ test("classpath.txt 의 순서대로 묶음 폴더 아래 경로를 이어 java 
   const bundle = await mkdtemp(join(tmpdir(), "smoke-bundle-test-"));
   t.after(() => rm(bundle, { recursive: true, force: true }));
   // 테스트 자원 폴더가 main 자원보다 앞서야 같은 이름의 자원에서 테스트 쪽이 이긴다.
-  await writeFile(join(bundle, "classpath.txt"), "000-test\n001-main\n002-lib.jar\n");
+  await writeFile(
+    join(bundle, "classpath.txt"),
+    "000-test\n001-main\n002-lib.jar\n",
+  );
 
   const [command, args] = smokeBundleCommand(bundle);
 
   assert.equal(command, "java");
   assert.deepEqual(args, [
     "-cp",
-    [join(bundle, "000-test"), join(bundle, "001-main"), join(bundle, "002-lib.jar")].join(delimiter),
+    [
+      join(bundle, "000-test"),
+      join(bundle, "001-main"),
+      join(bundle, "002-lib.jar"),
+    ].join(delimiter),
     MAIN_CLASS,
   ]);
 });

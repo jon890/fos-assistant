@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -13,7 +17,9 @@ const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://career.kakaopaysec.com";
 const LISTING_URLS = [`${HOST}/`, `${HOST}/job_posting`];
 
-async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; text: string }> {
+async function fetchHtml(
+  url: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
   const r = await fetch(url, {
     headers: { "User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9" },
     signal: AbortSignal.timeout(20_000),
@@ -27,7 +33,8 @@ function absoluteUrl(pathOrUrl: string): string {
 
 function extractDetailUrls(html: string): string[] {
   const urls = new Set<string>();
-  const re = /(?:https:\/\/career\.kakaopaysec\.com)?\/job_posting\/[A-Za-z0-9]+/g;
+  const re =
+    /(?:https:\/\/career\.kakaopaysec\.com)?\/job_posting\/[A-Za-z0-9]+/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(html)) !== null) urls.add(absoluteUrl(match[0]));
   return [...urls];
@@ -91,20 +98,29 @@ function skillsFromText(text: string): string[] {
     "LLM",
   ];
   const low = text.toLowerCase();
-  return skills.filter((skill) => low.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => low.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 function postingFromDetail(url: string, html: string): Posting | null {
   const props = pageProps(html);
-  const recruitment = (props.recruitment as Record<string, unknown> | undefined) ?? {};
+  const recruitment =
+    (props.recruitment as Record<string, unknown> | undefined) ?? {};
   const title = norm(recruitment.title ?? recruitment.externalTitle);
   const status = norm(recruitment.status);
   const deadlineType = norm(recruitment.deadlineType);
-  const employment = asTextList((recruitment.employmentType as unknown[]) ?? []);
-  const jobGroup = (recruitment.jobGroup as Record<string, unknown> | undefined) ?? {};
+  const employment = asTextList(
+    (recruitment.employmentType as unknown[]) ?? [],
+  );
+  const jobGroup =
+    (recruitment.jobGroup as Record<string, unknown> | undefined) ?? {};
   const locations = (recruitment.jobLocations as unknown[]) ?? [];
   const location = locations
-    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === "object" && item !== null,
+    )
     .map((item) => norm(item.placeName ?? item.addressName))
     .filter(Boolean)
     .join(", ");
@@ -132,22 +148,29 @@ function postingFromDetail(url: string, html: string): Posting | null {
     postingStatus: "open",
     activeEvidence: `Ninehire detail status=${status}, deadlineType=${deadlineType || "unknown"}, apply button visible`,
     openedAt: norm(recruitment.createdAt),
-    ...closeWindow(deadlineType === "until_filled" ? "" : recruitment.deadlineValue),
+    ...closeWindow(
+      deadlineType === "until_filled" ? "" : recruitment.deadlineValue,
+    ),
     category: norm(jobGroup.title),
     summary: location,
     tags: classify(fullText),
     skills: skillsFromText(fullText),
-    dueTime: deadlineType === "until_filled" ? "" : norm(recruitment.deadlineValue),
+    dueTime:
+      deadlineType === "until_filled" ? "" : norm(recruitment.deadlineValue),
     mainTasks: cleanDetail(
       text.match(/업무내용([\s\S]*?)(자격요건|지원자격|우대사항)/)?.[1] ?? text,
       650,
     ),
     requirements: cleanDetail(
-      text.match(/(자격요건|지원자격)([\s\S]*?)(우대사항|채용 프로세스)/)?.[2] ?? "",
+      text.match(
+        /(자격요건|지원자격)([\s\S]*?)(우대사항|채용 프로세스)/,
+      )?.[2] ?? "",
       650,
     ),
     preferred: cleanDetail(
-      text.match(/우대사항([\s\S]*?)(채용 프로세스|입사 지원자 유의사항)/)?.[1] ?? "",
+      text.match(
+        /우대사항([\s\S]*?)(채용 프로세스|입사 지원자 유의사항)/,
+      )?.[1] ?? "",
       500,
     ),
   };
@@ -184,7 +207,9 @@ export const kakaopaySecuritiesAdapter: SourceAdapter = {
         const detail = await fetchHtml(url);
         if (!detail.ok) {
           failedCount++;
-          errors.push(`kakaopay-securities detail ${url.replace(HOST, "")}: HTTP ${detail.status}`);
+          errors.push(
+            `kakaopay-securities detail ${url.replace(HOST, "")}: HTTP ${detail.status}`,
+          );
           continue;
         }
         const posting = postingFromDetail(url, detail.text);

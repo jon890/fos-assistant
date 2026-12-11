@@ -12,7 +12,8 @@ export function formatSeoulDateTime(value: Date): string {
 
 export function formatSeoulIsoDate(generatedAt: string): string {
   const date = new Date(generatedAt);
-  if (Number.isNaN(date.getTime())) throw new Error(`유효하지 않은 generatedAt: ${generatedAt}`);
+  if (Number.isNaN(date.getTime()))
+    throw new Error(`유효하지 않은 generatedAt: ${generatedAt}`);
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Seoul",
     year: "numeric",
@@ -21,9 +22,13 @@ export function formatSeoulIsoDate(generatedAt: string): string {
   }).format(date);
 }
 
-export function formatSeoulDisplayTime(value: string): { short: string; full: string } {
+export function formatSeoulDisplayTime(value: string): {
+  short: string;
+  full: string;
+} {
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return { short: "확인 필요", full: "확인 필요" };
+  if (Number.isNaN(parsed.getTime()))
+    return { short: "확인 필요", full: "확인 필요" };
   const parts = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul",
     year: "numeric",
@@ -51,5 +56,7 @@ export function parseDateOrNull(value: unknown): Date | null {
 
 /** 두 시각의 차이를 24시간 단위로 올림한다. 기준 시각을 주입해 테스트할 수 있다. */
 export function ceilDaysUntil(date: Date, evaluatedAt = new Date()): number {
-  return Math.ceil((date.getTime() - evaluatedAt.getTime()) / (24 * 60 * 60 * 1000));
+  return Math.ceil(
+    (date.getTime() - evaluatedAt.getTime()) / (24 * 60 * 60 * 1000),
+  );
 }

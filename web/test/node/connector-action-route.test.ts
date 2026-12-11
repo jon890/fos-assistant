@@ -13,7 +13,10 @@ import { contractCalls } from "./contract-call.ts";
 const ID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const catalogs = JSON.parse(
   await readFile(
-    new URL("../../../test/resources/connector-argument-catalog.json", import.meta.url),
+    new URL(
+      "../../../test/resources/connector-argument-catalog.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 );
@@ -58,9 +61,9 @@ async function callRoute(
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": {
       ...contractCalls(async (path: string, init: unknown) => {
-          calls.push({ path, init });
-          return { ok: true, status: 200, data: value };
-        }),
+        calls.push({ path, init });
+        return { ok: true, status: 200, data: value };
+      }),
     },
     "@/lib/connector-action": action,
     "@/lib/connection": connection,
@@ -99,7 +102,9 @@ async function callRoute(
     });
     return module.exports;
   }
-  dependencies["@/lib/same-origin"] = await load("../../src/lib/same-origin.ts");
+  dependencies["@/lib/same-origin"] = await load(
+    "../../src/lib/same-origin.ts",
+  );
   dependencies["@/lib/content-draft-snapshot"] = await load(
     "../../src/lib/content-draft-snapshot.ts",
   );
@@ -390,7 +395,6 @@ const FINANCIAL = {
   timeInForce: "DAY",
   orderId: null,
   normalization: [{ field: "orderType", before: null, after: "MARKET" }],
-
 };
 
 test("금융 요약은 계약의 칸만 옮기고 금융 줄이 아니면 null 이다", async () => {
@@ -464,7 +468,6 @@ test("모양이 틀린 금융 요약은 그 줄만 열지 못한 것으로 낮�
         timeInForce: null,
         orderId: null,
         normalization: [],
-
       },
       label,
     );
@@ -521,7 +524,6 @@ test("대화 허락 목록은 번호와 이름과 끝나는 시각, 에이전트
   assert.equal(JSON.stringify(revoked.calls[0].init), '{"method":"DELETE"}');
 });
 
-
 test("표시 블록과 실행 범위를 승인 목록으로 옮기고 잘못된 블록은 닫는다", async () => {
   const display = {
     available: true,
@@ -531,7 +533,11 @@ test("표시 블록과 실행 범위를 승인 목록으로 옮기고 잘못된 
     notices: [{ tone: "warning", text: "조건에 닿으면 주문해요" }],
   };
   const { response } = await callRoute("list", [
-    { ...item({}), risk: "FINANCIAL", display: { ...display, secret: "버릴 칸" } },
+    {
+      ...item({}),
+      risk: "FINANCIAL",
+      display: { ...display, secret: "버릴 칸" },
+    },
     { ...item({}), risk: "FINANCIAL", display: { ...display, scope: [] } },
     { ...item({}), risk: "FINANCIAL" },
   ]);

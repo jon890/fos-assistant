@@ -8,9 +8,15 @@ import {
 } from "../../packages/admin/src/lib/shared-instructions-api.ts";
 
 test("넣는 실행은 스펙 REQ8 의 세 문구로 보인다", () => {
-  assert.equal(scopeLabel(["CONVERSATION", "SCHEDULED", "PROACTIVE"]), "모든 실행");
+  assert.equal(
+    scopeLabel(["CONVERSATION", "SCHEDULED", "PROACTIVE"]),
+    "모든 실행",
+  );
   assert.equal(scopeLabel(["CONVERSATION"]), "대화 실행");
-  assert.equal(scopeLabel(["CONVERSATION", "SCHEDULED"]), "대화와 예약 작업 실행");
+  assert.equal(
+    scopeLabel(["CONVERSATION", "SCHEDULED"]),
+    "대화와 예약 작업 실행",
+  );
 });
 
 test("상태는 기본값, 고침, 기본값이 바뀜으로 보인다", () => {
@@ -23,7 +29,10 @@ test("마지막으로 고친 사람은 배포, 지운 사용자, 고친 적 없�
   const at = "2026-12-04T01:00:00Z";
   assert.equal(savedByLabel("관리자", at, null), "관리자");
   assert.equal(savedByLabel(null, at, null), "지운 사용자");
-  assert.equal(savedByLabel(null, at, "DEFAULT_CAUGHT_UP"), "배포로 기본값과 같아짐");
+  assert.equal(
+    savedByLabel(null, at, "DEFAULT_CAUGHT_UP"),
+    "배포로 기본값과 같아짐",
+  );
   assert.equal(savedByLabel(null, null, null), "-");
 });
 

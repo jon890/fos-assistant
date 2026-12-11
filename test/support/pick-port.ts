@@ -116,8 +116,12 @@ function probe(preferred: number): number {
     });
     first.listen(preferred, "127.0.0.1", () => report(first));
   `;
-  const out = execFileSync(process.execPath, ["-e", script, String(preferred)], {
-    encoding: "utf8",
-  });
+  const out = execFileSync(
+    process.execPath,
+    ["-e", script, String(preferred)],
+    {
+      encoding: "utf8",
+    },
+  );
   return Number(out.trim());
 }

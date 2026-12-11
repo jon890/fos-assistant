@@ -11,7 +11,10 @@ export type ContextDocumentKey =
   | "career-status";
 
 /** 에이전트가 실행 직전에 맥락 문서를 옮겨 쓰는 자리다. 실행기의 입력일 뿐 원본이 아니다. */
-export function contextDocumentPath(root: string, key: ContextDocumentKey): string {
+export function contextDocumentPath(
+  root: string,
+  key: ContextDocumentKey,
+): string {
   return join(root, "context", `${key}.md`);
 }
 
@@ -30,16 +33,27 @@ export function normalizeContextBody(body: string): string {
  * ADR-146 을 따른다.
  */
 export function contextVersion(key: ContextDocumentKey, body: string): string {
-  const digest = createHash("sha256").update(normalizeContextBody(body), "utf8").digest("hex");
+  const digest = createHash("sha256")
+    .update(normalizeContextBody(body), "utf8")
+    .digest("hex");
   return `${key}:sha256:${digest}`;
 }
 
-export type ContextDocument = { key: ContextDocumentKey; body: string; version: string };
+export type ContextDocument = {
+  key: ContextDocumentKey;
+  body: string;
+  version: string;
+};
 
 /** 문서가 없거나 비었으면 `409 CANDIDATE_CONTEXT_MISSING` 이다. 빈 기준으로 이어 가지 않는다. */
-export function readContextDocument(root: string, key: ContextDocumentKey): ContextDocument {
+export function readContextDocument(
+  root: string,
+  key: ContextDocumentKey,
+): ContextDocument {
   const file = contextDocumentPath(root, key);
-  const body = existsSync(file) ? normalizeContextBody(readFileSync(file, "utf8")) : "";
+  const body = existsSync(file)
+    ? normalizeContextBody(readFileSync(file, "utf8"))
+    : "";
   if (!body) {
     throw new CareerStoreError(
       409,

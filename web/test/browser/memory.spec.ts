@@ -63,18 +63,16 @@ async function showStubMemories(page: Page, list: () => unknown[]) {
   }
 }
 
-test("새 기억 양식과 문서 읽기 토큰 절은 없다", async ({
-  page,
-}) => {
+test("새 기억 양식과 문서 읽기 토큰 절은 없다", async ({ page }) => {
   await page.goto("/memory");
   await expect(
     page.getByRole("heading", { name: "기억", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "새 기억" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "새 문서" })).toHaveCount(0);
-  await expect(
-    page.getByText("문서 읽기 토큰", { exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByText("문서 읽기 토큰", { exact: true })).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("heading", { name: "기존 기록 가져오기" }),
   ).toHaveCount(0);
@@ -393,7 +391,9 @@ test("이력 보기는 고치기 전 값을 보이고 접으면 숨긴다", asyn
     await row.getByRole("button", { name: "저장" }).click();
     await expect(row.getByText("저녁에 달린다", { exact: true })).toBeVisible();
     // 처음 저장한 때와 마지막으로 고친 때를 함께 보인다(스펙 REQ9).
-    await expect(row.getByTestId("memory-created-at")).toContainText("에 처음 저장");
+    await expect(row.getByTestId("memory-created-at")).toContainText(
+      "에 처음 저장",
+    );
     await expect(row.getByTestId("memory-updated-at")).toContainText("에 바뀜");
 
     await row.getByRole("button", { name: "이력 보기" }).click();
@@ -459,9 +459,7 @@ test("합친 문서는 n개를 합쳤어요 줄에서 합치기를 되돌리고 
   const row = memoryRow(page, "합친 기억");
   await expect(row.getByText("합친 문서", { exact: true })).toBeVisible();
   await openRow(page, "합친 기억");
-  await expect(row.getByTestId("memory-merge")).toContainText(
-    "2개를 합쳤어요",
-  );
+  await expect(row.getByTestId("memory-merge")).toContainText("2개를 합쳤어요");
   await row.getByRole("button", { name: "합치기 되돌리기" }).click();
   await expect(row.getByTestId("memory-merge")).toHaveCount(0);
   expect(undone).toBe(1);
@@ -499,7 +497,12 @@ test("출처별 지우기는 그 표시가 있을 때만 단추를 보이고, �
     await page.setViewportSize({ width: 360, height: 800 });
   }
   const mark = (kind: string) => [
-    { kind, at: "2026-10-01T00:00:00Z", conversationId: null, executionId: null },
+    {
+      kind,
+      at: "2026-10-01T00:00:00Z",
+      conversationId: null,
+      executionId: null,
+    },
   ];
   const forgotten = new Set<number>();
   await showStubMemories(page, () =>
@@ -715,7 +718,9 @@ test("프로필로 옮기는 중인 기억은 표시를 달고 누르면 내 프
   // 나누지 못한 기억은 고칠 칸을 몰라 링크 없이 알리기만 한다.
   const unsplit = memoryRow(page, "나누지 못한 기억");
   await expect(
-    unsplit.getByText("프로필로 옮기지 못해 비서에게 넣지 않음, 고치면 다시 나눔"),
+    unsplit.getByText(
+      "프로필로 옮기지 못해 비서에게 넣지 않음, 고치면 다시 나눔",
+    ),
   ).toBeVisible();
   await expect(unsplit.getByRole("link")).toHaveCount(0);
   await expect(

@@ -36,7 +36,10 @@ import {
   dedupe,
   filterEligiblePostings,
 } from "./live-postings/validator.ts";
-import { configuredSourceIds, selectAdapters } from "./live-postings/adapters/index.ts";
+import {
+  configuredSourceIds,
+  selectAdapters,
+} from "./live-postings/adapters/index.ts";
 import { SOURCE_ALIASES, SOURCE_IDS } from "./live-postings/contracts.ts";
 import { buildPostingCandidatePool } from "./live-postings/candidate_pool.ts";
 import {
@@ -58,7 +61,11 @@ export class CliUsageError extends Error {
   }
 }
 
-const KNOWN_SOURCES = new Set<string>([...SOURCE_IDS, ...SOURCE_ALIASES, "all"]);
+const KNOWN_SOURCES = new Set<string>([
+  ...SOURCE_IDS,
+  ...SOURCE_ALIASES,
+  "all",
+]);
 
 function requireValue(option: string, raw: string | undefined): string {
   if (raw === undefined || raw === "") {
@@ -72,9 +79,14 @@ function requireValue(option: string, raw: string | undefined): string {
  * `parseInt` 는 `many` 를 NaN 으로 받고 그대로 흘린다.
  * 형식을 먼저 확인한 뒤 변환한다.
  */
-function requireNonNegativeInteger(option: string, raw: string | undefined): number {
+function requireNonNegativeInteger(
+  option: string,
+  raw: string | undefined,
+): number {
   if (raw === undefined || !/^\d+$/.test(raw)) {
-    throw new CliUsageError(`${option} ${raw ?? "(없음)"} must be a non-negative integer`);
+    throw new CliUsageError(
+      `${option} ${raw ?? "(없음)"} must be a non-negative integer`,
+    );
   }
   return Number(raw);
 }
@@ -102,7 +114,10 @@ export function parseArgs(argv: string[]): CliArgs {
       source = s as SourceSelection;
     } else if (arg === "--max-wanted") {
       wantedLimit = requireNonNegativeInteger(arg, argv[++i]);
-    } else if (arg === "--all-development-roles" || arg === "--no-server-only") {
+    } else if (
+      arg === "--all-development-roles" ||
+      arg === "--no-server-only"
+    ) {
       targetRoleOnly = false;
     } else if (arg === "--include-toss-articles") {
       includeTossArticles = true;
@@ -136,7 +151,8 @@ function isAdapterCollectionResult(
 
 function importedCountsBySource(posts: Posting[]): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const post of posts) counts.set(post.source, (counts.get(post.source) ?? 0) + 1);
+  for (const post of posts)
+    counts.set(post.source, (counts.get(post.source) ?? 0) + 1);
   return counts;
 }
 
@@ -145,8 +161,14 @@ export async function collectLivePostings(
   adapters = selectAdapters(args.source, args.includeTossArticles),
   exclusionsSource?: PositionExclusionsSource,
 ): Promise<number> {
-  const { jsonOut, source, targetRoleOnly, wantedLimit, includeTossArticles, maxFailedSources } =
-    args;
+  const {
+    jsonOut,
+    source,
+    targetRoleOnly,
+    wantedLimit,
+    includeTossArticles,
+    maxFailedSources,
+  } = args;
   // 외부 소스를 부르기 전에 읽는다. 저장소를 읽지 못하면 수집을 시작하지 않는다.
   const exclusions = await loadPositionExclusions(exclusionsSource);
   const collected: Posting[] = [];
@@ -170,7 +192,8 @@ export async function collectLivePostings(
           skippedCount: 0,
           failedCount: 0,
           discoveryModes: [],
-          message: adapter.note ?? `${adapter.name}: collected=${result.length}`,
+          message:
+            adapter.note ?? `${adapter.name}: collected=${result.length}`,
         });
         if (adapter.note) errors.push(adapter.note);
       }
@@ -195,11 +218,13 @@ export async function collectLivePostings(
     new Date(),
     createPostingEligibilityPolicy({ targetRoleOnly }),
   );
-  const personalFilter = filterExcludedPostings(eligibility.eligible, exclusions);
-  const personalExcludedCount = [...personalFilter.rejectedBySource.values()].reduce(
-    (total, count) => total + count,
-    0,
+  const personalFilter = filterExcludedPostings(
+    eligibility.eligible,
+    exclusions,
   );
+  const personalExcludedCount = [
+    ...personalFilter.rejectedBySource.values(),
+  ].reduce((total, count) => total + count, 0);
   const activePosts = personalFilter.eligible;
   const importedCounts = importedCountsBySource(activePosts);
   const normalizedDiagnostics = sourceDiagnostics.map((diagnostic) => ({
@@ -233,7 +258,9 @@ export async function collectLivePostings(
   );
   mkdirSync(dirname(resolve(jsonOut)), { recursive: true });
   writeFileSync(resolve(jsonOut), `${JSON.stringify(pool, null, 2)}\n`, "utf8");
-  console.log(`posting candidate pool: ${resolve(jsonOut)} (${pool.candidates.length}건)`);
+  console.log(
+    `posting candidate pool: ${resolve(jsonOut)} (${pool.candidates.length}건)`,
+  );
   if (validationErrors.length > 0) {
     console.error(`WARN posting schema errors: ${validationErrors.join("; ")}`);
   }
@@ -262,7 +289,10 @@ if (import.meta.main) {
     .then(() => collectLivePostings(parseArgs(process.argv.slice(2))))
     .then(process.exit)
     .catch((e) => {
-      console.error(careerStoreFailureLine(e) ?? (e instanceof Error ? e.message : String(e)));
+      console.error(
+        careerStoreFailureLine(e) ??
+          (e instanceof Error ? e.message : String(e)),
+      );
       process.exit(e instanceof CliUsageError ? 2 : 1);
     });
 }

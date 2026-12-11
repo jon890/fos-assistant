@@ -1,11 +1,19 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
 export const LAUNCHD_LABEL = "com.fos-assistant.career.agent-usage";
 
 /** 저장소를 옮기기 전에 쓰던 label. install 과 uninstall 이 같은 작업이 두 번 돌지 않게 내리고 plist 를 지운다. */
-export const LEGACY_LAUNCHD_LABELS = ["com.fos-agents.career-os.agent-usage"] as const;
+export const LEGACY_LAUNCHD_LABELS = [
+  "com.fos-agents.career-os.agent-usage",
+] as const;
 
 export type LaunchdDeps = {
   home: string;
@@ -28,7 +36,11 @@ export function claudeCleanupPeriodDays(home: string): number | null {
   const settingsPath = join(home, ".claude", "settings.json");
   if (!existsSync(settingsPath)) return DEFAULT_CLEANUP_PERIOD_DAYS;
   try {
-    const value = (JSON.parse(readFileSync(settingsPath, "utf8")) as { cleanupPeriodDays?: unknown }).cleanupPeriodDays;
+    const value = (
+      JSON.parse(readFileSync(settingsPath, "utf8")) as {
+        cleanupPeriodDays?: unknown;
+      }
+    ).cleanupPeriodDays;
     if (value === undefined) return DEFAULT_CLEANUP_PERIOD_DAYS;
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   } catch {
@@ -51,18 +63,26 @@ status 는 Claude Code 의 세션 기록 보관 기간을 보여 준다.
 `;
 
 function escapeXml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
-export function renderPlist(template: string, values: { bunPath: string; repoRoot: string; logDir: string }): string {
+export function renderPlist(
+  template: string,
+  values: { bunPath: string; repoRoot: string; logDir: string },
+): string {
   for (const [name, value] of Object.entries(values)) {
-    if (!isAbsolute(value)) throw new Error(`${name} 는 절대 경로여야 한다: ${value}`);
+    if (!isAbsolute(value))
+      throw new Error(`${name} 는 절대 경로여야 한다: ${value}`);
   }
   const rendered = template
     .replaceAll("{{BUN_PATH}}", () => escapeXml(values.bunPath))
     .replaceAll("{{REPO_ROOT}}", () => escapeXml(values.repoRoot))
     .replaceAll("{{LOG_DIR}}", () => escapeXml(values.logDir));
-  if (rendered.includes("{{")) throw new Error("채우지 못한 자리표시자가 남았다");
+  if (rendered.includes("{{"))
+    throw new Error("채우지 못한 자리표시자가 남았다");
   return rendered;
 }
 
@@ -70,7 +90,12 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
   const [command, ...rest] = args;
   const dryRun = rest.includes("--dry-run");
   const { home, uid, repoRoot, run, write } = deps;
-  const plistPath = join(home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
+  const plistPath = join(
+    home,
+    "Library",
+    "LaunchAgents",
+    `${LAUNCHD_LABEL}.plist`,
+  );
   const logDir = join(home, "Library", "Logs", "fos-career-os");
   const logPath = join(logDir, "agent-usage.log");
   const domain = `gui/${uid}`;
@@ -99,8 +124,15 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
       write(usage);
       return 0;
     case "install": {
-      const template = readFileSync(join(import.meta.dir, "launchd", "agent-usage.plist.template"), "utf8");
-      const plist = renderPlist(template, { bunPath: deps.bunPath, repoRoot, logDir });
+      const template = readFileSync(
+        join(import.meta.dir, "launchd", "agent-usage.plist.template"),
+        "utf8",
+      );
+      const plist = renderPlist(template, {
+        bunPath: deps.bunPath,
+        repoRoot,
+        logDir,
+      });
       if (dryRun) {
         write(`쓸 파일: ${plistPath}`);
         write(`실행할 명령: launchctl bootout ${target}`);
@@ -135,7 +167,11 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
       write(`내렸다: ${plistPath}`);
       return 0;
     case "status": {
-      write(run("launchctl", ["print", target]).status === 0 ? "LOADED" : "NOT_LOADED");
+      write(
+        run("launchctl", ["print", target]).status === 0
+          ? "LOADED"
+          : "NOT_LOADED",
+      );
       write(existsSync(plistPath) ? "PLIST_PRESENT" : "PLIST_MISSING");
       const cleanupDays = claudeCleanupPeriodDays(home);
       if (cleanupDays === null) {
@@ -144,7 +180,9 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
         write(`CLEANUP_PERIOD ${cleanupDays}일`);
       }
       if (existsSync(logPath)) {
-        const lines = readFileSync(logPath, "utf8").split("\n").filter((line) => line !== "");
+        const lines = readFileSync(logPath, "utf8")
+          .split("\n")
+          .filter((line) => line !== "");
         for (const line of lines.slice(-5)) write(line);
       }
       return 0;

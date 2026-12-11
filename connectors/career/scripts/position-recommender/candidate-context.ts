@@ -21,22 +21,33 @@ export function prepareCandidateContext(
   paths: { candidateContext: string },
   workspaceRoot: string,
 ): { candidateContextVersion: string } {
-  const output = assertOutsideRepository(paths.candidateContext, "candidate-context.json");
+  const output = assertOutsideRepository(
+    paths.candidateContext,
+    "candidate-context.json",
+  );
 
-  const documents = new Map<(typeof REQUIRED_DOCUMENTS)[number], ContextDocument>();
+  const documents = new Map<
+    (typeof REQUIRED_DOCUMENTS)[number],
+    ContextDocument
+  >();
   const missing: string[] = [];
   for (const key of REQUIRED_DOCUMENTS) {
     try {
       documents.set(key, readContextDocument(workspaceRoot, key));
     } catch (error) {
-      if (error instanceof CareerStoreError && error.code === "CANDIDATE_CONTEXT_MISSING") {
+      if (
+        error instanceof CareerStoreError &&
+        error.code === "CANDIDATE_CONTEXT_MISSING"
+      ) {
         missing.push(key);
       } else throw error;
     }
   }
   if (missing.length > 0) {
     const targets = missing
-      .map((key) => contextDocumentPath(workspaceRoot, key as ContextDocument["key"]))
+      .map((key) =>
+        contextDocumentPath(workspaceRoot, key as ContextDocument["key"]),
+      )
       .join(", ");
     throw new Error(
       `후보자 맥락 문서가 없다: ${missing.join(", ")}. 문서 본문을 ${targets} 에 쓴 뒤 다시 실행한다. 문서 자체가 아직 없으면 먼저 사용자와 문서를 쓴다.`,
@@ -48,18 +59,30 @@ export function prepareCandidateContext(
     candidateContextVersion: preferences.version,
     documents: {
       "position-preferences": { body: preferences.body },
-      "application-state": { body: readOptionalDocument(workspaceRoot, "application-state") },
+      "application-state": {
+        body: readOptionalDocument(workspaceRoot, "application-state"),
+      },
     },
   };
-  writeFileSync(output, `${JSON.stringify(content, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  writeFileSync(output, `${JSON.stringify(content, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
   return { candidateContextVersion: preferences.version };
 }
 
-function readOptionalDocument(workspaceRoot: string, key: ContextDocument["key"]): string {
+function readOptionalDocument(
+  workspaceRoot: string,
+  key: ContextDocument["key"],
+): string {
   try {
     return readContextDocument(workspaceRoot, key).body;
   } catch (error) {
-    if (error instanceof CareerStoreError && error.code === "CANDIDATE_CONTEXT_MISSING") return "";
+    if (
+      error instanceof CareerStoreError &&
+      error.code === "CANDIDATE_CONTEXT_MISSING"
+    )
+      return "";
     throw error;
   }
 }

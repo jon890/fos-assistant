@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -32,7 +36,9 @@ interface KakaoCareersJob {
   endDate?: string | null;
 }
 
-async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; text: string }> {
+async function fetchHtml(
+  url: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
   const r = await fetch(url, {
     headers: { "User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9" },
     signal: AbortSignal.timeout(20_000),
@@ -42,7 +48,11 @@ async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; te
 
 async function fetchJson<T>(url: string): Promise<T> {
   const r = await fetch(url, {
-    headers: { "User-Agent": UA, Accept: "application/json", "Accept-Language": "ko-KR,ko;q=0.9" },
+    headers: {
+      "User-Agent": UA,
+      Accept: "application/json",
+      "Accept-Language": "ko-KR,ko;q=0.9",
+    },
     signal: AbortSignal.timeout(20_000),
   });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -62,10 +72,14 @@ function extractDetailUrls(html: string): string[] {
 }
 
 function htmlTitle(html: string): string {
-  const og = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1];
+  const og = html.match(
+    /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i,
+  )?.[1];
   if (og) return cleanDetail(og, 160);
   const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-  return title ? cleanDetail(title, 160).replace(/\s*[-|]\s*카카오페이.*$/, "") : "";
+  return title
+    ? cleanDetail(title, 160).replace(/\s*[-|]\s*카카오페이.*$/, "")
+    : "";
 }
 
 function htmlText(html: string): string {
@@ -96,7 +110,9 @@ function skillsFromText(text: string): string[] {
     "MLOps",
   ];
   const low = text.toLowerCase();
-  return skills.filter((skill) => low.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => low.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 function externalApplyUrl(text: string): string {
@@ -104,7 +120,11 @@ function externalApplyUrl(text: string): string {
     /href=["'](https:\/\/kakaopay\.career\.greetinghr\.com\/ko\/o\/[0-9]+)["']/i,
   )?.[1];
   if (href) return href;
-  return text.match(/https:\/\/kakaopay\.career\.greetinghr\.com\/ko\/o\/[0-9]+/i)?.[0] ?? "";
+  return (
+    text.match(
+      /https:\/\/kakaopay\.career\.greetinghr\.com\/ko\/o\/[0-9]+/i,
+    )?.[0] ?? ""
+  );
 }
 
 function isActiveKakaoCareersJob(job: KakaoCareersJob): boolean {
@@ -163,12 +183,15 @@ function postingFromKakaoCareersDetail(job: KakaoCareersJob): Posting | null {
     skills: skillsFromText(fullText),
     dueTime: job.endDate ?? "",
     mainTasks: cleanDetail(
-      text.match(/업무내용([\s\S]*?)(지원자격|자격요건|필요 역량|우대사항)/)?.[1] ?? text,
+      text.match(
+        /업무내용([\s\S]*?)(지원자격|자격요건|필요 역량|우대사항)/,
+      )?.[1] ?? text,
       650,
     ),
     requirements: cleanDetail(
-      text.match(/(지원자격|자격요건|필요 역량)([\s\S]*?)(우대사항|접수 방법|전형 절차)/)?.[2] ??
-        "",
+      text.match(
+        /(지원자격|자격요건|필요 역량)([\s\S]*?)(우대사항|접수 방법|전형 절차)/,
+      )?.[2] ?? "",
       650,
     ),
     preferred: cleanDetail(
@@ -180,7 +203,10 @@ function postingFromKakaoCareersDetail(job: KakaoCareersJob): Posting | null {
 
 function postingFromDetail(url: string, html: string): Posting | null {
   const text = htmlText(html);
-  if (/페이지를 찾을 수 없습니다|접근 권한이 없거나|페이지가 존재하지/i.test(text)) return null;
+  if (
+    /페이지를 찾을 수 없습니다|접근 권한이 없거나|페이지가 존재하지/i.test(text)
+  )
+    return null;
   if (!/지원하기|지원서 작성|지원 안내/.test(text)) return null;
 
   const title = htmlTitle(html);
@@ -191,7 +217,8 @@ function postingFromDetail(url: string, html: string): Posting | null {
   if (!isTargetRole(fullText)) return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;
-  const isAlwaysOpen = /상시 영입|상시채용|채용 완료 시 조기 마감|수시 채용/.test(text);
+  const isAlwaysOpen =
+    /상시 영입|상시채용|채용 완료 시 조기 마감|수시 채용/.test(text);
   return {
     source: "kakaopay",
     discoveryMode: "official-detail",
@@ -201,7 +228,8 @@ function postingFromDetail(url: string, html: string): Posting | null {
     identityHash: `kakaopay:${id}`,
     linkType: "direct_posting",
     postingStatus: "open",
-    activeEvidence: "GreetingHR detail page is public and shows apply guidance/open hiring copy",
+    activeEvidence:
+      "GreetingHR detail page is public and shows apply guidance/open hiring copy",
     openedAt: "",
     ...closeWindow(isAlwaysOpen ? "" : ""),
     category: "기술",
@@ -210,7 +238,9 @@ function postingFromDetail(url: string, html: string): Posting | null {
     skills: skillsFromText(fullText),
     dueTime: isAlwaysOpen ? "" : "",
     mainTasks: cleanDetail(
-      text.match(/업무내용([\s\S]*?)(필요 역량|지원자격|자격요건|선호 역량|우대사항)/)?.[1] ?? text,
+      text.match(
+        /업무내용([\s\S]*?)(필요 역량|지원자격|자격요건|선호 역량|우대사항)/,
+      )?.[1] ?? text,
       650,
     ),
     requirements: cleanDetail(
@@ -220,7 +250,9 @@ function postingFromDetail(url: string, html: string): Posting | null {
       650,
     ),
     preferred: cleanDetail(
-      text.match(/(선호 역량\/경험|우대사항)([\s\S]*?)(지원 안내|전형 절차|유의사항)/)?.[2] ?? "",
+      text.match(
+        /(선호 역량\/경험|우대사항)([\s\S]*?)(지원 안내|전형 절차|유의사항)/,
+      )?.[2] ?? "",
       500,
     ),
   };
@@ -257,7 +289,9 @@ export const kakaopayAdapter: SourceAdapter = {
         else skippedCount++;
       } catch (error) {
         failedCount++;
-        errors.push(`kakao-careers detail ${listedJob.realId} failed: ${error}`);
+        errors.push(
+          `kakao-careers detail ${listedJob.realId} failed: ${error}`,
+        );
       }
     }
 

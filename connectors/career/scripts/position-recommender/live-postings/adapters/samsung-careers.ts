@@ -1,4 +1,8 @@
-import type { AdapterCollectionResult, Posting, SourceAdapter } from "../types.ts";
+import type {
+  AdapterCollectionResult,
+  Posting,
+  SourceAdapter,
+} from "../types.ts";
 import {
   cleanDetail,
   classify,
@@ -93,17 +97,28 @@ function parseListItems(html: string): SamsungListItem[] {
   let match: RegExpExecArray | null;
   while ((match = re.exec(html)) !== null) {
     const block = match[1];
-    const dataValue = block.match(/data-value="([0-9,]+)"/)?.[1]?.replace(",", "");
-    const company = cleanDetail(block.match(/<p class="company">([\s\S]*?)<\/p>/)?.[1] ?? "", 120);
-    const title = cleanDetail(block.match(/<h3 class="title">([\s\S]*?)<\/h3>/)?.[1] ?? "", 180);
+    const dataValue = block
+      .match(/data-value="([0-9,]+)"/)?.[1]
+      ?.replace(",", "");
+    const company = cleanDetail(
+      block.match(/<p class="company">([\s\S]*?)<\/p>/)?.[1] ?? "",
+      120,
+    );
+    const title = cleanDetail(
+      block.match(/<h3 class="title">([\s\S]*?)<\/h3>/)?.[1] ?? "",
+      180,
+    );
     const period = cleanDetail(
       block.match(/<span class="period">([\s\S]*?)<\/span>/)?.[1] ?? "",
       120,
     );
-    const tags = [...block.matchAll(/<span class="flag grey">([\s\S]*?)<\/span>/g)]
+    const tags = [
+      ...block.matchAll(/<span class="flag grey">([\s\S]*?)<\/span>/g),
+    ]
       .map((m) => cleanDetail(m[1], 80))
       .filter(Boolean);
-    if (dataValue && title) items.push({ seq: dataValue, company, title, period, tags });
+    if (dataValue && title)
+      items.push({ seq: dataValue, company, title, period, tags });
   }
   return items;
 }
@@ -124,10 +139,16 @@ async function fetchList(
   });
   const res = await fetchText(LIST_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
+    },
     body,
   });
-  return { ok: res.ok, status: res.status, items: res.ok ? parseListItems(res.text) : [] };
+  return {
+    ok: res.ok,
+    status: res.status,
+    items: res.ok ? parseListItems(res.text) : [],
+  };
 }
 
 async function fetchDetail(seq: string): Promise<SamsungDetailResponse | null> {
@@ -163,7 +184,9 @@ function skillsFromText(text: string): string[] {
     "Infra",
   ];
   const low = text.toLowerCase();
-  return skills.filter((skill) => low.includes(skill.toLowerCase())).slice(0, 12);
+  return skills
+    .filter((skill) => low.includes(skill.toLowerCase()))
+    .slice(0, 12);
 }
 
 function postingFromDetail(
@@ -197,7 +220,9 @@ function postingFromDetail(
   if (!isTargetRole(fullText)) return null;
 
   const mainItem =
-    items.find((item) => isTargetRole(`${item.titleKr ?? ""} ${item.taskKr ?? ""}`)) ?? items[0];
+    items.find((item) =>
+      isTargetRole(`${item.titleKr ?? ""} ${item.taskKr ?? ""}`),
+    ) ?? items[0];
   const due =
     normalizeDate(result?.enddate) ||
     listItem.period.match(/~\s*([0-9.]+)/)?.[1]?.replace(/\./g, "-") ||
@@ -212,7 +237,10 @@ function postingFromDetail(
     linkType: "direct_posting",
     postingStatus: "open",
     activeEvidence: `Samsung Careers official list.data/detail.data returned seq=${listItem.seq}`,
-    openedAt: normalizeDate(result?.startdate) || listItem.period.split("~")[0]?.trim() || "",
+    openedAt:
+      normalizeDate(result?.startdate) ||
+      listItem.period.split("~")[0]?.trim() ||
+      "",
     ...closeWindow(due),
     category: "Engineering",
     summary: stripHtml(result?.introKr ?? `${company} 공식 채용공고`),
@@ -220,7 +248,10 @@ function postingFromDetail(
     skills: skillsFromText(fullText),
     dueTime: due,
     mainTasks: cleanDetail(mainItem?.taskKr ?? detailText, 650),
-    requirements: cleanDetail([result?.qlfctKr, mainItem?.qlfctKr].filter(Boolean).join(" "), 650),
+    requirements: cleanDetail(
+      [result?.qlfctKr, mainItem?.qlfctKr].filter(Boolean).join(" "),
+      650,
+    ),
     preferred: cleanDetail(mainItem?.favorKr ?? "", 500),
   };
 }
@@ -240,7 +271,9 @@ export const samsungCareersAdapter: SourceAdapter = {
         const list = await fetchList(companyCode);
         if (!list.ok) {
           failedCount++;
-          errors.push(`samsung-careers list ${companyCode}: HTTP ${list.status}`);
+          errors.push(
+            `samsung-careers list ${companyCode}: HTTP ${list.status}`,
+          );
           continue;
         }
         collectedRaw += list.items.length;
@@ -250,7 +283,9 @@ export const samsungCareersAdapter: SourceAdapter = {
           const detail = await fetchDetail(item.seq);
           if (!detail) {
             failedCount++;
-            errors.push(`samsung-careers detail ${item.seq}: 응답을 읽지 못했다`);
+            errors.push(
+              `samsung-careers detail ${item.seq}: 응답을 읽지 못했다`,
+            );
           }
           const posting = postingFromDetail(item, detail);
           if (posting) postings.push(posting);

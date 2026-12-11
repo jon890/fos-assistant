@@ -40,7 +40,9 @@ test("에이전트 행이 없는 기본 대화에는 다른 에이전트의 모�
 
   await page.goto(`/chat/${MISSING_ID}`);
 
-  await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible({
+    timeout: 15_000,
+  });
 
   const agentsLoaded = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/agents",

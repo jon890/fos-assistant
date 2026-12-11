@@ -13,8 +13,12 @@ import { trackedWorktreeFiles } from "./worktree-files.ts";
 const ROOT = join(import.meta.dirname, "../..");
 
 test("플러그인 스킬은 없어진 기억 도구 인자 propose_only 를 쓰지 않는다", () => {
-  const skills = trackedWorktreeFiles(ROOT, ["connectors"]).filter((file) => /^connectors\/[^/]+\/skills\/.+\.md$/.test(file));
+  const skills = trackedWorktreeFiles(ROOT, ["connectors"]).filter((file) =>
+    /^connectors\/[^/]+\/skills\/.+\.md$/.test(file),
+  );
   assert.ok(skills.length > 0, "플러그인 스킬 문서를 찾지 못했다");
-  const offending = skills.filter((file) => readFileSync(join(ROOT, file), "utf8").includes("propose_only"));
+  const offending = skills.filter((file) =>
+    readFileSync(join(ROOT, file), "utf8").includes("propose_only"),
+  );
   assert.deepEqual(offending, []);
 });

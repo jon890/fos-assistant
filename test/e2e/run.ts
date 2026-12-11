@@ -27,7 +27,12 @@ import {
   type Context,
   type Scenario,
 } from "./harness.ts";
-import { FAKE_DASHBOARD_TOKEN, TOOL_DETAIL_SECRETS, startFakeHermes, type FakeHermes } from "./fake-hermes.ts";
+import {
+  FAKE_DASHBOARD_TOKEN,
+  TOOL_DETAIL_SECRETS,
+  startFakeHermes,
+  type FakeHermes,
+} from "./fake-hermes.ts";
 import { maskBackendLog, backendFailureExcerpt } from "./backend-log.ts";
 import { authScenario } from "./scenarios/auth.ts";
 import { signInScenario } from "./scenarios/signin.ts";
@@ -49,23 +54,53 @@ import { usageCostScenario } from "./scenarios/usage-cost.ts";
 import { streamingScenario } from "./scenarios/streaming.ts";
 import { interimScenario } from "./scenarios/interim.ts";
 import { stopScenario } from "./scenarios/stop.ts";
-import { E2E_STREAM_HEARTBEAT, streamHeartbeatScenario } from "./scenarios/stream-heartbeat.ts";
+import {
+  E2E_STREAM_HEARTBEAT,
+  streamHeartbeatScenario,
+} from "./scenarios/stream-heartbeat.ts";
 import { regenerateScenario } from "./scenarios/regenerate.ts";
 import { modelSelectionScenario } from "./scenarios/model-selection.ts";
 import { busyScenario } from "./scenarios/busy.ts";
 import { attentionScenario } from "./scenarios/attention.ts";
 import { chatAttachmentScenario } from "./scenarios/chat-attachment.ts";
 import { artifactScenario } from "./scenarios/artifact.ts";
-import { AGENT_TOOLS_PROFILE, agentToolsScenario } from "./scenarios/agent-tools.ts";
-import { MCP_PRINCIPAL_PROFILE, mcpPrincipalScenario } from "./scenarios/mcp-principal.ts";
-import { FOLLOW_UP_MCP_PROFILE, followUpMcpScenario } from "./scenarios/follow-up-mcp.ts";
-import { FILE_SPACE_READ_PROFILE, fileSpaceReadMcpScenario } from "./scenarios/file-space-read-mcp.ts";
-import { MEMORY_REMEMBER_MCP_PROFILE, memoryRememberMcpScenario } from "./scenarios/memory-remember-mcp.ts";
+import {
+  AGENT_TOOLS_PROFILE,
+  agentToolsScenario,
+} from "./scenarios/agent-tools.ts";
+import {
+  MCP_PRINCIPAL_PROFILE,
+  mcpPrincipalScenario,
+} from "./scenarios/mcp-principal.ts";
+import {
+  FOLLOW_UP_MCP_PROFILE,
+  followUpMcpScenario,
+} from "./scenarios/follow-up-mcp.ts";
+import {
+  FILE_SPACE_READ_PROFILE,
+  fileSpaceReadMcpScenario,
+} from "./scenarios/file-space-read-mcp.ts";
+import {
+  MEMORY_REMEMBER_MCP_PROFILE,
+  memoryRememberMcpScenario,
+} from "./scenarios/memory-remember-mcp.ts";
 import { agentLifecycleScenario } from "./scenarios/agent-lifecycle.ts";
-import { NATIVE_DELEGATION_PROFILE, nativeDelegationScenario } from "./scenarios/native-delegation-mcp.ts";
-import { CONTENT_DRAFT_PROFILE, contentDraftMcpScenario } from "./scenarios/content-draft-mcp.ts";
-import { MEDIA_OBSERVATION_PROFILE, mediaObservationMcpScenario } from "./scenarios/media-observation-mcp.ts";
-import { DELEGATION_PROFILE, delegationScenario } from "./scenarios/delegation.ts";
+import {
+  NATIVE_DELEGATION_PROFILE,
+  nativeDelegationScenario,
+} from "./scenarios/native-delegation-mcp.ts";
+import {
+  CONTENT_DRAFT_PROFILE,
+  contentDraftMcpScenario,
+} from "./scenarios/content-draft-mcp.ts";
+import {
+  MEDIA_OBSERVATION_PROFILE,
+  mediaObservationMcpScenario,
+} from "./scenarios/media-observation-mcp.ts";
+import {
+  DELEGATION_PROFILE,
+  delegationScenario,
+} from "./scenarios/delegation.ts";
 import { connectorScenario } from "./scenarios/connector.ts";
 import { connectorBindingScenario } from "./scenarios/connector-binding.ts";
 import { connectorPolicyScenario } from "./scenarios/connector-policy.ts";
@@ -74,12 +109,22 @@ import { notificationsScenario } from "./scenarios/notifications.ts";
 import { deliveryRetryScenario } from "./scenarios/delivery-retry.ts";
 import { scheduledTaskScenario } from "./scenarios/scheduled-task.ts";
 import { proactiveCheckScenario } from "./scenarios/proactive-check.ts";
-import { CHAT_QUEUE_PROFILE, chatQueueRestartScenario, chatQueueScenario } from "./scenarios/chat-queue.ts";
+import {
+  CHAT_QUEUE_PROFILE,
+  chatQueueRestartScenario,
+  chatQueueScenario,
+} from "./scenarios/chat-queue.ts";
 import { hermesV023RestartScenario } from "./scenarios/hermes-v023-restart.ts";
 import { restartReconcileScenario } from "./scenarios/restart-reconcile.ts";
 import { userExecutionLimitScenario } from "./scenarios/user-execution-limit.ts";
-import { deployCheckScenario, E2E_QUALITY_FEATURE_TIMEOUT } from "./scenarios/deploy-check.ts";
-import { E2E_QUALITY_EVAL_TIMEOUT, evalRunScenario } from "./scenarios/eval-run.ts";
+import {
+  deployCheckScenario,
+  E2E_QUALITY_FEATURE_TIMEOUT,
+} from "./scenarios/deploy-check.ts";
+import {
+  E2E_QUALITY_EVAL_TIMEOUT,
+  evalRunScenario,
+} from "./scenarios/eval-run.ts";
 import { pickAppPort } from "./port-guard.ts";
 import { smokeBundleCommand } from "./smoke-bundle.ts";
 
@@ -200,7 +245,9 @@ async function buildSmokeBundle(logPath: string): Promise<void> {
   });
   if (code !== 0) {
     const text = await readFile(logPath, "utf-8").catch(() => "");
-    throw new Error(`Control Plane 묶음을 만들지 못했다 (exit ${code})\n${text.split("\n").slice(-40).join("\n")}`);
+    throw new Error(
+      `Control Plane 묶음을 만들지 못했다 (exit ${code})\n${text.split("\n").slice(-40).join("\n")}`,
+    );
   }
 }
 
@@ -216,7 +263,9 @@ async function waitForHealth(url: string, logPath: string): Promise<void> {
     await new Promise((done) => setTimeout(done, 1_000));
   }
   const log = await readFile(logPath, "utf-8").catch(() => "");
-  throw new Error(`Control Plane 이 뜨지 않았다\n${log.split("\n").slice(-40).join("\n")}`);
+  throw new Error(
+    `Control Plane 이 뜨지 않았다\n${log.split("\n").slice(-40).join("\n")}`,
+  );
 }
 
 /**
@@ -257,7 +306,19 @@ async function makeSkillRoot(work: string): Promise<string> {
 async function writeProfileKeys(work: string): Promise<string> {
   const keyDir = join(work, "keys");
   await mkdir(keyDir, { recursive: true });
-  for (const profileName of [DAD_BINDING.profileName, AGENT_TOOLS_PROFILE, MCP_PRINCIPAL_PROFILE, FOLLOW_UP_MCP_PROFILE, FILE_SPACE_READ_PROFILE, MEMORY_REMEMBER_MCP_PROFILE, NATIVE_DELEGATION_PROFILE, MEDIA_OBSERVATION_PROFILE, CONTENT_DRAFT_PROFILE, DELEGATION_PROFILE, CHAT_QUEUE_PROFILE]) {
+  for (const profileName of [
+    DAD_BINDING.profileName,
+    AGENT_TOOLS_PROFILE,
+    MCP_PRINCIPAL_PROFILE,
+    FOLLOW_UP_MCP_PROFILE,
+    FILE_SPACE_READ_PROFILE,
+    MEMORY_REMEMBER_MCP_PROFILE,
+    NATIVE_DELEGATION_PROFILE,
+    MEDIA_OBSERVATION_PROFILE,
+    CONTENT_DRAFT_PROFILE,
+    DELEGATION_PROFILE,
+    CHAT_QUEUE_PROFILE,
+  ]) {
     const keyFile = join(keyDir, profileName);
     await writeFile(keyFile, PROFILE_KEY);
     await chmod(keyFile, 0o600);
@@ -291,7 +352,10 @@ function startControlPlane(
       SERVER_PORT: String(appPort),
       ASSISTANT_JWT_SECRET: JWT_SECRET,
       // 관찰 본문 저장은 공개 검사 전용 KEK만 쓴다.
-      ASSISTANT_DATA_ENCRYPTION_KEK_FILE: join(ROOT, "backend/core/src/testFixtures/resources/data-encryption/test-kek.keys"),
+      ASSISTANT_DATA_ENCRYPTION_KEK_FILE: join(
+        ROOT,
+        "backend/core/src/testFixtures/resources/data-encryption/test-kek.keys",
+      ),
       ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID: "test-kek-1",
       // 검사는 같은 사용자로 짧은 시간에 플러그인을 여러 번 부른다. 기본값 10회에 걸리지 않게 올린다.
       ASSISTANT_CONNECTOR_CALLS_PER_MINUTE: "1000",
@@ -358,11 +422,19 @@ const STOP_TIMEOUT_MS = 30_000;
 
 /** `root` 와 그 자손의 pid 를 모은다. 자손이 별도 프로세스 그룹으로 떨어질 수 있어 그룹만으로는 다 못 잡는다. */
 function processTree(root: number): number[] {
-  const table = execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf-8" });
+  const table = execFileSync("ps", ["-axo", "pid=,ppid="], {
+    encoding: "utf-8",
+  });
   const children = new Map<number, number[]>();
   for (const line of table.split("\n")) {
     const [pid, ppid] = line.trim().split(/\s+/).map(Number);
-    if (pid === undefined || ppid === undefined || Number.isNaN(pid) || Number.isNaN(ppid)) continue;
+    if (
+      pid === undefined ||
+      ppid === undefined ||
+      Number.isNaN(pid) ||
+      Number.isNaN(ppid)
+    )
+      continue;
     children.set(ppid, [...(children.get(ppid) ?? []), pid]);
   }
   const found: number[] = [];
@@ -402,7 +474,8 @@ async function killControlPlane(app: ChildProcess): Promise<void> {
   }
   const deadline = Date.now() + STOP_TIMEOUT_MS;
   while (victims.some(alive)) {
-    if (Date.now() > deadline) throw new ScenarioFailure("Control Plane 이 30초 안에 내려가지 않았다");
+    if (Date.now() > deadline)
+      throw new ScenarioFailure("Control Plane 이 30초 안에 내려가지 않았다");
     await new Promise((done) => setTimeout(done, 100));
   }
 }
@@ -411,18 +484,29 @@ async function killControlPlane(app: ChildProcess): Promise<void> {
 function failureReason(error: unknown, secrets: readonly string[]): string {
   if (!(error instanceof Error)) return maskBackendLog(String(error), secrets);
   // 메시지는 한 줄로 가린다. 여러 줄이면 줄마다 따로 가려져 JSON 본문이 가림 규칙을 비켜 간다.
-  const message = maskBackendLog(`${error.name}: ${error.message}`.replaceAll("\n", " "), secrets);
+  const message = maskBackendLog(
+    `${error.name}: ${error.message}`.replaceAll("\n", " "),
+    secrets,
+  );
   const frames = (error.stack ?? "")
     .split("\n")
-    .filter((line) => line.trimStart().startsWith("at ") && line.includes("/test/"))
+    .filter(
+      (line) => line.trimStart().startsWith("at ") && line.includes("/test/"),
+    )
     .slice(0, 8)
     .map((line) => `    ${line.trim().replace(ROOT, "")}`);
   return [message, ...frames].join("\n");
 }
 
 /** 실패한 자리에서 Control Plane 로그를 보여준다. */
-async function printAppLog(logPath: string, secrets: readonly string[]): Promise<void> {
-  const log = maskBackendLog(await readFile(logPath, "utf-8").catch(() => ""), secrets);
+async function printAppLog(
+  logPath: string,
+  secrets: readonly string[],
+): Promise<void> {
+  const log = maskBackendLog(
+    await readFile(logPath, "utf-8").catch(() => ""),
+    secrets,
+  );
   if (log.length === 0) return;
   // Playwright 실패 산출물처럼 실행별 임시 폴더에 두며, 원문 로그와 DB는 기존 finally에서 지운다.
   const results = await mkdtemp(join(tmpdir(), "fos-assistant-e2e-results-"));
@@ -449,32 +533,37 @@ async function main(): Promise<void> {
     const appPort = await pickAppPort(DEFAULT_APP_PORT);
     const skillRoot = await makeSkillRoot(work);
     console.log("== fake Hermes 기동");
-    hermes = await startFakeHermes({
-      [DAD_BINDING.profileName]: PROFILE_KEY,
-      [AGENT_TOOLS_PROFILE]: PROFILE_KEY,
-      [MCP_PRINCIPAL_PROFILE]: PROFILE_KEY,
-      [FOLLOW_UP_MCP_PROFILE]: PROFILE_KEY,
-      [FILE_SPACE_READ_PROFILE]: PROFILE_KEY,
-      [MEMORY_REMEMBER_MCP_PROFILE]: PROFILE_KEY,
-      [NATIVE_DELEGATION_PROFILE]: PROFILE_KEY,
-      [MEDIA_OBSERVATION_PROFILE]: PROFILE_KEY,
-      [CONTENT_DRAFT_PROFILE]: PROFILE_KEY,
-      [DELEGATION_PROFILE]: PROFILE_KEY,
-      [CHAT_QUEUE_PROFILE]: PROFILE_KEY,
-    }, undefined, {
-      [DAD_BINDING.profileName]: ["fos-assistant"],
-      [AGENT_TOOLS_PROFILE]: ["fos-assistant"],
-      // 기본 toolset 에는 shell 과 file 이 있어 GROUP 에이전트로 등록되지 않는다. MCP 서버만 켠 profile 로 둔다.
-      [MCP_PRINCIPAL_PROFILE]: ["fos-assistant"],
-      [FOLLOW_UP_MCP_PROFILE]: ["fos-assistant"],
-      [FILE_SPACE_READ_PROFILE]: ["fos-assistant"],
-      [MEMORY_REMEMBER_MCP_PROFILE]: ["fos-assistant"],
-      [NATIVE_DELEGATION_PROFILE]: ["fos-assistant"],
-      [MEDIA_OBSERVATION_PROFILE]: ["fos-assistant"],
-      [CONTENT_DRAFT_PROFILE]: ["fos-assistant"],
-      [DELEGATION_PROFILE]: ["fos-assistant"],
-      [CHAT_QUEUE_PROFILE]: ["fos-assistant"],
-    }, skillRoot);
+    hermes = await startFakeHermes(
+      {
+        [DAD_BINDING.profileName]: PROFILE_KEY,
+        [AGENT_TOOLS_PROFILE]: PROFILE_KEY,
+        [MCP_PRINCIPAL_PROFILE]: PROFILE_KEY,
+        [FOLLOW_UP_MCP_PROFILE]: PROFILE_KEY,
+        [FILE_SPACE_READ_PROFILE]: PROFILE_KEY,
+        [MEMORY_REMEMBER_MCP_PROFILE]: PROFILE_KEY,
+        [NATIVE_DELEGATION_PROFILE]: PROFILE_KEY,
+        [MEDIA_OBSERVATION_PROFILE]: PROFILE_KEY,
+        [CONTENT_DRAFT_PROFILE]: PROFILE_KEY,
+        [DELEGATION_PROFILE]: PROFILE_KEY,
+        [CHAT_QUEUE_PROFILE]: PROFILE_KEY,
+      },
+      undefined,
+      {
+        [DAD_BINDING.profileName]: ["fos-assistant"],
+        [AGENT_TOOLS_PROFILE]: ["fos-assistant"],
+        // 기본 toolset 에는 shell 과 file 이 있어 GROUP 에이전트로 등록되지 않는다. MCP 서버만 켠 profile 로 둔다.
+        [MCP_PRINCIPAL_PROFILE]: ["fos-assistant"],
+        [FOLLOW_UP_MCP_PROFILE]: ["fos-assistant"],
+        [FILE_SPACE_READ_PROFILE]: ["fos-assistant"],
+        [MEMORY_REMEMBER_MCP_PROFILE]: ["fos-assistant"],
+        [NATIVE_DELEGATION_PROFILE]: ["fos-assistant"],
+        [MEDIA_OBSERVATION_PROFILE]: ["fos-assistant"],
+        [CONTENT_DRAFT_PROFILE]: ["fos-assistant"],
+        [DELEGATION_PROFILE]: ["fos-assistant"],
+        [CHAT_QUEUE_PROFILE]: ["fos-assistant"],
+      },
+      skillRoot,
+    );
     console.log(`   ${hermes.baseUrl}`);
     // Control Plane 은 카탈로그를 잠시 메모리에 둔다. 도중에 켜면 그 시간만큼 못 볼 수 있어 기동 전에 켠다.
     hermes.setSnapshotConnector(true);
@@ -499,7 +588,9 @@ async function main(): Promise<void> {
     await buildSmokeBundle(logPath);
     app = launch();
     await waitForHealth(healthUrl, logPath);
-    console.log(`   http://127.0.0.1:${appPort} (${elapsedSeconds(scenarioStartedAt)}초)`);
+    console.log(
+      `   http://127.0.0.1:${appPort} (${elapsedSeconds(scenarioStartedAt)}초)`,
+    );
 
     // 에이전트 등록 시나리오부터 참이다. 그 뒤로는 시나리오가 test-support 로 기본 비서를 잠시 바꿀 수 있다.
     let primariesInUse = false;
@@ -517,11 +608,14 @@ async function main(): Promise<void> {
       readBackendLog: () => readFile(logPath, "utf-8").catch(() => ""),
       restartControlPlane: async () => {
         // 잠시 바꾼 기본 비서의 처음 값은 test-support 가 메모리에만 들고 있어 재기동하면 잃는다. 읽어 두었다가 다시 넣는다.
-        const originals = primariesInUse ? await readPrimaryOriginals(context) : undefined;
+        const originals = primariesInUse
+          ? await readPrimaryOriginals(context)
+          : undefined;
         if (app !== undefined) await killControlPlane(app);
         app = launch();
         await waitForHealth(healthUrl, logPath);
-        if (originals !== undefined) await rememberPrimaryOriginals(context, originals);
+        if (originals !== undefined)
+          await rememberPrimaryOriginals(context, originals);
       },
     };
 
@@ -543,14 +637,24 @@ async function main(): Promise<void> {
     console.log("\n모두 통과했다");
   } catch (error) {
     // `실패:` 줄은 CI 가 정기 실행 실패 이슈로 옮기므로 고정 필드만 남긴다.
-    console.error("\n실패:", JSON.stringify({
-      status: "FAILED",
-      scenario: scenarioName,
-      elapsedMs: Math.round(performance.now() - scenarioStartedAt),
-    }));
+    console.error(
+      "\n실패:",
+      JSON.stringify({
+        status: "FAILED",
+        scenario: scenarioName,
+        elapsedMs: Math.round(performance.now() - scenarioStartedAt),
+      }),
+    );
     // 원인은 job 로그에만 남긴다. 예외에는 요청과 응답 본문이 섞일 수 있어 Control Plane 로그와 같은 규칙으로 가린다.
-    console.error(`원인: ${failureReason(error, [JWT_SECRET, PROFILE_KEY, FAKE_DASHBOARD_TOKEN, ...TOOL_DETAIL_SECRETS])}`);
-    await printAppLog(logPath, [JWT_SECRET, PROFILE_KEY, FAKE_DASHBOARD_TOKEN, ...TOOL_DETAIL_SECRETS]);
+    console.error(
+      `원인: ${failureReason(error, [JWT_SECRET, PROFILE_KEY, FAKE_DASHBOARD_TOKEN, ...TOOL_DETAIL_SECRETS])}`,
+    );
+    await printAppLog(logPath, [
+      JWT_SECRET,
+      PROFILE_KEY,
+      FAKE_DASHBOARD_TOKEN,
+      ...TOOL_DETAIL_SECRETS,
+    ]);
     process.exitCode = 1;
   } finally {
     try {

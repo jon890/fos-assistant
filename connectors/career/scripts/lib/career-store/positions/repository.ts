@@ -1,6 +1,14 @@
-import type { PostingCandidate, SourceDiagnostic } from "./posting-candidate.ts";
+import type {
+  PostingCandidate,
+  SourceDiagnostic,
+} from "./posting-candidate.ts";
 import { Sql, type CareerDatabase, type SqlFragment } from "../database.ts";
-import { companyKey, positionContentHash, positionIdentity, stableUuid } from "./hash.ts";
+import {
+  companyKey,
+  positionContentHash,
+  positionIdentity,
+  stableUuid,
+} from "./hash.ts";
 import type {
   AnalysisFailureCode,
   AnalysisPolicy,
@@ -306,7 +314,11 @@ function toExclusion(row: RawRow): PositionExclusion {
     decisionKind: row.decision_kind as "career-downside" | "manual",
     reason: String(row.reason),
     evidenceUrls: jsonValue<string[]>(row.evidence_urls_json),
-    confidence: optionalText(row.confidence) as "low" | "medium" | "high" | undefined,
+    confidence: optionalText(row.confidence) as
+      | "low"
+      | "medium"
+      | "high"
+      | undefined,
     decidedAt: dateOnly(row.decided_at),
     expiresAt: row.expires_at === null ? undefined : dateOnly(row.expires_at),
   };
@@ -449,7 +461,9 @@ export class PositionsRepository {
         ? {}
         : { techBlogFeedUrl: String(row.tech_blog_feed_url) }),
       ...(row.github_org === null ? {} : { githubOrg: String(row.github_org) }),
-      ...(row.dart_corp_code === null ? {} : { dartCorpCode: String(row.dart_corp_code) }),
+      ...(row.dart_corp_code === null
+        ? {}
+        : { dartCorpCode: String(row.dart_corp_code) }),
       ...(row.blind_company_slug === null
         ? {}
         : { blindCompanySlug: String(row.blind_company_slug) }),
@@ -501,8 +515,12 @@ export class PositionsRepository {
           ...(row.tech_blog_feed_url === null
             ? {}
             : { techBlogFeedUrl: String(row.tech_blog_feed_url) }),
-          ...(row.github_org === null ? {} : { githubOrg: String(row.github_org) }),
-          ...(row.dart_corp_code === null ? {} : { dartCorpCode: String(row.dart_corp_code) }),
+          ...(row.github_org === null
+            ? {}
+            : { githubOrg: String(row.github_org) }),
+          ...(row.dart_corp_code === null
+            ? {}
+            : { dartCorpCode: String(row.dart_corp_code) }),
           ...(row.blind_company_slug === null
             ? {}
             : { blindCompanySlug: String(row.blind_company_slug) }),
@@ -528,7 +546,10 @@ export class PositionsRepository {
   }
 
   /** `today` 기준으로 아직 유효한 규칙만 준다. `expires_at` 당일까지는 적용한다. */
-  async listExclusions(today: string, client: DbClient): Promise<PositionExclusion[]> {
+  async listExclusions(
+    today: string,
+    client: DbClient,
+  ): Promise<PositionExclusion[]> {
     const rows = await client.queryRaw<RawRow[]>`
       SELECT position_exclusion_id, scope, company_key, source_key, identity_hash,
              normalized_url, title_keywords_json, decision_kind, reason, evidence_urls_json,
@@ -555,13 +576,18 @@ export class PositionsRepository {
   ): Promise<void> {
     await tx.executeRaw`DELETE FROM position_exclusions`;
     for (const [index, rule] of exclusions.entries()) {
-      const id = stableUuid(`position-exclusion:${index}:${JSON.stringify(rule)}`);
+      const id = stableUuid(
+        `position-exclusion:${index}:${JSON.stringify(rule)}`,
+      );
       const company = rule.scope === "posting" ? null : rule.company;
       const source = rule.scope === "posting" ? rule.source : null;
-      const identityHash = rule.scope === "posting" ? (rule.identityHash ?? null) : null;
+      const identityHash =
+        rule.scope === "posting" ? (rule.identityHash ?? null) : null;
       const url = rule.scope === "posting" ? (rule.url ?? null) : null;
       const titleKeywords =
-        rule.scope === "company-role" ? JSON.stringify(rule.titleKeywords) : null;
+        rule.scope === "company-role"
+          ? JSON.stringify(rule.titleKeywords)
+          : null;
       await tx.executeRaw`
         INSERT INTO position_exclusions
           (position_exclusion_id, scope, company_key, source_key, identity_hash, normalized_url,
@@ -601,11 +627,14 @@ export class PositionsRepository {
     for (const row of rows) {
       const key = [row.companyKey, row.sourceType, row.url].join("\u0000");
       const kept = byKey.get(key);
-      if (!kept || Date.parse(row.observedAt) >= Date.parse(kept.observedAt)) byKey.set(key, row);
+      if (!kept || Date.parse(row.observedAt) >= Date.parse(kept.observedAt))
+        byKey.set(key, row);
     }
     const saved = [...byKey.values()];
     for (const row of saved) {
-      const id = stableUuid(`company-evidence:${row.companyKey}:${row.sourceType}:${row.url}`);
+      const id = stableUuid(
+        `company-evidence:${row.companyKey}:${row.sourceType}:${row.url}`,
+      );
       await tx.executeRaw`
         INSERT INTO company_evidence
           (company_evidence_id, company_key, source_type, url, title, summary,
@@ -742,7 +771,9 @@ export class PositionsRepository {
   ): Promise<UpsertedPosition[]> {
     const upserted: UpsertedPosition[] = [];
     for (const posting of candidates) {
-      const identityHash = positionIdentity(posting).slice(posting.source.length + 1);
+      const identityHash = positionIdentity(posting).slice(
+        posting.source.length + 1,
+      );
       const contentHash = positionContentHash(posting);
       await tx.executeRaw`
         INSERT INTO positions
@@ -947,7 +978,8 @@ export class PositionsRepository {
       analysisRunId,
       contractVersion: number(row.contract_version),
       resultStatuses: items.map(
-        (item) => item.result_status as "pending" | "created" | "reused" | "failed",
+        (item) =>
+          item.result_status as "pending" | "created" | "reused" | "failed",
       ),
     };
   }
@@ -1015,9 +1047,15 @@ export class PositionsRepository {
       selectionReason: row.selection_reason as "discovery" | "refresh",
       priorTier: row.prior_tier === null ? null : number(row.prior_tier),
       activePositionCount: number(row.active_position_count),
-      resultStatus: row.result_status as "pending" | "created" | "reused" | "failed",
+      resultStatus: row.result_status as
+        | "pending"
+        | "created"
+        | "reused"
+        | "failed",
       companyTierAssessmentId:
-        row.company_tier_assessment_id === null ? null : String(row.company_tier_assessment_id),
+        row.company_tier_assessment_id === null
+          ? null
+          : String(row.company_tier_assessment_id),
       failureCode: (row.failure_code ?? null) as CompanyTierFailureCode | null,
       attemptCount: number(row.attempt_count),
     }));
@@ -1136,7 +1174,8 @@ export class PositionsRepository {
       assessmentStatus: row.prior_assessment_id === null ? "new" : "stale",
       priorTier: row.prior_tier === null ? null : number(row.prior_tier),
       priorReason: row.prior_reason === null ? null : String(row.prior_reason),
-      priorValidUntil: row.prior_valid_until === null ? null : dateOnly(row.prior_valid_until),
+      priorValidUntil:
+        row.prior_valid_until === null ? null : dateOnly(row.prior_valid_until),
     }));
   }
 
@@ -1192,7 +1231,8 @@ export class PositionsRepository {
       ORDER BY assessed_at ASC, company_tier_assessment_id ASC
     `;
     const latest = new Map<string, StoredCompanyTierAssessment>();
-    for (const row of rows) latest.set(String(row.company_key), this.toAssessment(row));
+    for (const row of rows)
+      latest.set(String(row.company_key), this.toAssessment(row));
     return latest;
   }
 
@@ -1215,7 +1255,8 @@ export class PositionsRepository {
       ORDER BY assessed_at ASC, company_tier_assessment_id ASC
     `;
     const latest = new Map<string, StoredCompanyTierAssessment>();
-    for (const row of rows) latest.set(String(row.company_key), this.toAssessment(row));
+    for (const row of rows)
+      latest.set(String(row.company_key), this.toAssessment(row));
     return latest;
   }
 
@@ -1230,7 +1271,8 @@ export class PositionsRepository {
         row.created_by_company_tier_run_id === null
           ? null
           : String(row.created_by_company_tier_run_id),
-      recommendedTier: row.recommended_tier === null ? null : number(row.recommended_tier),
+      recommendedTier:
+        row.recommended_tier === null ? null : number(row.recommended_tier),
       confidence: row.confidence as "low" | "medium" | "high" | null,
       reason: String(row.reason),
       assessment: row.assessment === null ? null : String(row.assessment),
@@ -1360,12 +1402,21 @@ export class PositionsRepository {
           contentHash: String(row.content_hash),
           selectionOrder: number(row.selection_order),
           analysisStatus: row.analysis_status as "new" | "changed" | "stale",
-          selectionReason: row.selection_reason as "priority" | "aging" | "overflow",
+          selectionReason: row.selection_reason as
+            | "priority"
+            | "aging"
+            | "overflow",
           companyTier: number(row.company_tier),
           companyTierSource: row.company_tier_source as CompanyTierSource,
           companyTierAssessmentId:
-            row.company_tier_assessment_id === null ? null : String(row.company_tier_assessment_id),
-          resultStatus: row.result_status as "pending" | "created" | "reused" | "failed",
+            row.company_tier_assessment_id === null
+              ? null
+              : String(row.company_tier_assessment_id),
+          resultStatus: row.result_status as
+            | "pending"
+            | "created"
+            | "reused"
+            | "failed",
           analysisId: row.analysis_id === null ? null : String(row.analysis_id),
           failureCode: (row.failure_code ?? null) as AnalysisFailureCode | null,
           attemptCount: number(row.attempt_count),
@@ -1492,7 +1543,9 @@ export class PositionsRepository {
       companyTier: number(row.company_tier),
       companyTierSource: row.company_tier_source as CompanyTierSource,
       companyTierAssessmentId:
-        row.company_tier_assessment_id === null ? null : String(row.company_tier_assessment_id),
+        row.company_tier_assessment_id === null
+          ? null
+          : String(row.company_tier_assessment_id),
       posting,
     };
   }
@@ -1516,7 +1569,12 @@ export class PositionsRepository {
         AND candidate_context_version = ${candidateContextVersion}
         AND contract_version = ${contractVersion}
     `;
-    return new Map(rows.map((row) => [String(row.position_version_id), String(row.analysis_id)]));
+    return new Map(
+      rows.map((row) => [
+        String(row.position_version_id),
+        String(row.analysis_id),
+      ]),
+    );
   }
 
   async insertAnalysisRun(
@@ -1677,7 +1735,9 @@ export class PositionsRepository {
         details: jsonValue<unknown[]>(row.details_json),
         nextActions: jsonValue<string[]>(row.next_actions_json),
         createdByAnalysisRunId:
-          row.created_by_analysis_run_id === null ? null : String(row.created_by_analysis_run_id),
+          row.created_by_analysis_run_id === null
+            ? null
+            : String(row.created_by_analysis_run_id),
       });
     }
     return latest;
@@ -1702,10 +1762,21 @@ export class PositionsRepository {
     `;
     if (!runRows[0]) return undefined;
     const run = this.toAnalysisRun(runRows[0]);
-    const tierRun = await this.findCompanyTierRunByCollectionRun(run.collectionRunId, client);
-    const positions = await this.listRecommendationPositions(run.collectionRunId, client);
-    const companyKeys = [...new Set(positions.map((position) => position.companyKey))];
-    const collection = await this.findCollectionRun(run.collectionRunId, client);
+    const tierRun = await this.findCompanyTierRunByCollectionRun(
+      run.collectionRunId,
+      client,
+    );
+    const positions = await this.listRecommendationPositions(
+      run.collectionRunId,
+      client,
+    );
+    const companyKeys = [
+      ...new Set(positions.map((position) => position.companyKey)),
+    ];
+    const collection = await this.findCollectionRun(
+      run.collectionRunId,
+      client,
+    );
     return {
       run,
       positions,
@@ -1716,7 +1787,10 @@ export class PositionsRepository {
         today,
         client,
       ),
-      analyses: await this.listAnalysesForCollection(run.collectionRunId, client),
+      analyses: await this.listAnalysesForCollection(
+        run.collectionRunId,
+        client,
+      ),
       preferences: await this.findPreferencesFor(companyKeys, client),
       validAssessments: await this.findValidAssessments(
         companyKeys,
@@ -1725,15 +1799,24 @@ export class PositionsRepository {
         today,
         client,
       ),
-      diagnostics: await this.listCollectionDiagnostics(run.collectionRunId, client),
+      diagnostics: await this.listCollectionDiagnostics(
+        run.collectionRunId,
+        client,
+      ),
       personalExcludedCount: collection?.personalExcludedCount ?? 0,
       assessmentFailedCount: tierRun
-        ? await this.countFailedCompanyTierItems(tierRun.companyTierRunId, client)
+        ? await this.countFailedCompanyTierItems(
+            tierRun.companyTierRunId,
+            client,
+          )
         : 0,
     };
   }
 
-  async countFailedCompanyTierItems(companyTierRunId: string, client: DbClient): Promise<number> {
+  async countFailedCompanyTierItems(
+    companyTierRunId: string,
+    client: DbClient,
+  ): Promise<number> {
     const rows = await client.queryRaw<RawRow[]>`
       SELECT COUNT(*) AS failed_count FROM company_tier_assessment_run_items
       WHERE company_tier_run_id = ${companyTierRunId} AND result_status = 'failed'
@@ -1755,7 +1838,10 @@ export class PositionsRepository {
       WHERE company_tier_assessment_id IN (${Sql.join(ids)})
     `;
     return new Map(
-      rows.map((row) => [String(row.company_tier_assessment_id), this.toAssessment(row)]),
+      rows.map((row) => [
+        String(row.company_tier_assessment_id),
+        this.toAssessment(row),
+      ]),
     );
   }
 
@@ -1861,7 +1947,10 @@ export class PositionsRepository {
    * 셋 다 아니면 아직 만들어지지 않은 추천 실행 ID 일 수 있으므로,
    * 추천이 없는 분석 실행의 추천 ID 를 만들어 대조한다.
    */
-  async findRunById(id: string, client: DbClient): Promise<RunLookup | undefined> {
+  async findRunById(
+    id: string,
+    client: DbClient,
+  ): Promise<RunLookup | undefined> {
     const analysisRows = await client.queryRaw<RawRow[]>`
       SELECT analysis_run_id FROM position_analysis_runs
       WHERE analysis_run_id = ${id} OR collection_run_id = ${id}
@@ -1869,7 +1958,10 @@ export class PositionsRepository {
       LIMIT 1
     `;
     if (analysisRows[0]) {
-      return { kind: "analysis", analysisRunId: String(analysisRows[0].analysis_run_id) };
+      return {
+        kind: "analysis",
+        analysisRunId: String(analysisRows[0].analysis_run_id),
+      };
     }
     const storedRows = await client.queryRaw<RawRow[]>`
       SELECT recommendation_run_id FROM position_recommendation_runs

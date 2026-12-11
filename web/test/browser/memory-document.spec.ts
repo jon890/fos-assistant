@@ -10,11 +10,18 @@ import {
   openRow,
 } from "./memory-page.ts";
 
-test("한 목록에서 문서를 눌러 열고 고치고 지운다", async ({ page }, testInfo) => {
+test("한 목록에서 문서를 눌러 열고 고치고 지운다", async ({
+  page,
+}, testInfo) => {
   const key = `profile-${testInfo.project.name}`;
   const title = `지원서 공통 프로필 ${testInfo.project.name}`;
   try {
-    await createDocument(page, { collection: "identity", documentKey: key, title, content: "평문-표식-7391" });
+    await createDocument(page, {
+      collection: "identity",
+      documentKey: key,
+      title,
+      content: "평문-표식-7391",
+    });
     await page.goto("/memory");
     await expect(page.getByRole("tab")).toHaveCount(0);
 
@@ -39,9 +46,14 @@ test("한 목록에서 문서를 눌러 열고 고치고 지운다", async ({ pa
 
     await page.reload();
     await openRow(page, title);
-    await memoryRow(page, title).getByRole("button", { name: "지우기" }).click();
+    await memoryRow(page, title)
+      .getByRole("button", { name: "지우기" })
+      .click();
     await expect(page.getByText("이 문서를 지울까요?")).toBeVisible();
-    await page.getByRole("alertdialog").getByRole("button", { name: "취소" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "취소" })
+      .click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await confirmDelete(page, title);
     await expect(memoryRow(page, title)).toHaveCount(0);
@@ -50,11 +62,17 @@ test("한 목록에서 문서를 눌러 열고 고치고 지운다", async ({ pa
   }
 });
 
-test("그사이 바뀐 문서는 다시 열게 하고 쓰던 글을 남긴다", async ({ page }, testInfo) => {
+test("그사이 바뀐 문서는 다시 열게 하고 쓰던 글을 남긴다", async ({
+  page,
+}, testInfo) => {
   const key = `race-${testInfo.project.name}`;
   const title = `경합 검사 ${testInfo.project.name}`;
   try {
-    const { id } = await createDocument(page, { documentKey: key, title, content: "평문-표식-2200" });
+    const { id } = await createDocument(page, {
+      documentKey: key,
+      title,
+      content: "평문-표식-2200",
+    });
     await page.goto("/memory");
     const row = memoryRow(page, title);
     await openRow(page, title);
@@ -70,8 +88,14 @@ test("그사이 바뀐 문서는 다시 열게 하고 쓰던 글을 남긴다", 
 
     await row.getByRole("textbox").fill("평문-표식-2202");
     await row.getByRole("button", { name: "저장" }).click();
-    await expect(row.getByText("그사이 문서가 바뀌었어요. 문서를 다시 열어 주세요.")).toBeVisible();
-    await expect(row.getByText("쓰던 글은 아래 입력 칸에 그대로 있어요.", { exact: false })).toBeVisible();
+    await expect(
+      row.getByText("그사이 문서가 바뀌었어요. 문서를 다시 열어 주세요."),
+    ).toBeVisible();
+    await expect(
+      row.getByText("쓰던 글은 아래 입력 칸에 그대로 있어요.", {
+        exact: false,
+      }),
+    ).toBeVisible();
     await expect(row.getByRole("textbox")).toHaveValue("평문-표식-2202");
 
     // 안내대로 취소하고 다시 고치면 문서를 새로 열어 바뀐 본문에서 이어서 고칠 수 있다.
@@ -86,27 +110,43 @@ test("그사이 바뀐 문서는 다시 열게 하고 쓰던 글을 남긴다", 
   }
 });
 
-test("긴 문서를 펼쳐도 좁은 화면에서 넘치지 않는다", async ({ page }, testInfo) => {
+test("긴 문서를 펼쳐도 좁은 화면에서 넘치지 않는다", async ({
+  page,
+}, testInfo) => {
   const key = `wide-${testInfo.project.name}`;
-  const title = `넘침 검사 ${testInfo.project.name} ${"아주 긴 제목 ".repeat(6)}`.trim();
+  const title =
+    `넘침 검사 ${testInfo.project.name} ${"아주 긴 제목 ".repeat(6)}`.trim();
   try {
-    await createDocument(page, { documentKey: key, title, content: "평문-표식-3300 ".repeat(40) });
+    await createDocument(page, {
+      documentKey: key,
+      title,
+      content: "평문-표식-3300 ".repeat(40),
+    });
     await page.goto("/memory");
     await openRow(page, title);
-    await expect(memoryRow(page, title).getByText("평문-표식-3300", { exact: false })).toBeVisible();
+    await expect(
+      memoryRow(page, title).getByText("평문-표식-3300", { exact: false }),
+    ).toBeVisible();
     await expectNoHorizontalOverflow(page);
   } finally {
     await cleanupMemories(page, [title]);
   }
 });
 
-test("문서 줄에 출처 표시를 보이고 펼치면 열 수 있는 대화에만 링크를 단다", async ({ page }, testInfo) => {
+test("문서 줄에 출처 표시를 보이고 펼치면 열 수 있는 대화에만 링크를 단다", async ({
+  page,
+}, testInfo) => {
   // 가장 좁은 폰 폭에서도 출처 문구가 줄을 넘지 않는지 본다. mobile 프로젝트 폭은 390 이다
-  if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 360, height: 800 });
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 800 });
   const key = `provenance-${testInfo.project.name}`;
   const title = `출처 문서 ${testInfo.project.name}`;
   try {
-    const { id } = await createDocument(page, { documentKey: key, title, content: "평문-표식-4400" });
+    const { id } = await createDocument(page, {
+      documentKey: key,
+      title,
+      content: "평문-표식-4400",
+    });
     // 서버가 그린 첫 목록은 바꿀 수 없어, 저장 뒤 다시 읽는 목록에 출처 표시를 넣는다.
     await page.route("**/api/memories", async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
@@ -119,8 +159,18 @@ test("문서 줄에 출처 표시를 보이고 펼치면 열 수 있는 대화�
             ? {
                 ...row,
                 provenance: [
-                  { kind: "EXTERNAL", at: "2026-10-01T00:00:00Z", conversationId: null, executionId: 88 },
-                  { kind: "UNATTENDED", at: "2026-10-01T00:01:00Z", conversationId: null, executionId: null },
+                  {
+                    kind: "EXTERNAL",
+                    at: "2026-10-01T00:00:00Z",
+                    conversationId: null,
+                    executionId: 88,
+                  },
+                  {
+                    kind: "UNATTENDED",
+                    at: "2026-10-01T00:01:00Z",
+                    conversationId: null,
+                    executionId: null,
+                  },
                 ],
               }
             : row,
@@ -140,7 +190,9 @@ test("문서 줄에 출처 표시를 보이고 펼치면 열 수 있는 대화�
     ]);
     const marks = row.getByTestId("memory-provenance");
     await expect(marks).toHaveCount(2);
-    await expect(marks.nth(0).getByRole("link", { name: "실행 기록 보기" })).toHaveAttribute("href", "/executions/88");
+    await expect(
+      marks.nth(0).getByRole("link", { name: "실행 기록 보기" }),
+    ).toHaveAttribute("href", "/executions/88");
     await expect(marks.nth(1).getByRole("link")).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
   } finally {
@@ -153,8 +205,14 @@ test("문서 목록 응답은 본문을 싣지 않는다", async ({ page }, test
   const key = `list-${testInfo.project.name}`;
   const title = `목록 검사 ${testInfo.project.name}`;
   try {
-    await createDocument(page, { documentKey: key, title, content: "평문-표식-4400" });
-    const listed = await (await page.request.get("/api/memory-documents")).text();
+    await createDocument(page, {
+      documentKey: key,
+      title,
+      content: "평문-표식-4400",
+    });
+    const listed = await (
+      await page.request.get("/api/memory-documents")
+    ).text();
     expect(listed).toContain(key);
     expect(listed).not.toContain("평문-표식-4400");
     expect(listed).not.toContain('"content"');
@@ -163,7 +221,9 @@ test("문서 목록 응답은 본문을 싣지 않는다", async ({ page }, test
   }
 });
 
-test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린다", async ({ page }, testInfo) => {
+test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린다", async ({
+  page,
+}, testInfo) => {
   const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
   const targetKey = `budget-${suffix}`;
   const title = `이사 준비 ${suffix}`;
@@ -171,47 +231,77 @@ test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린�
   const sameKeyTitle = `같은 key 문서 ${suffix}`;
   try {
     const target = await createDocument(page, {
-      collection: "knowledge", documentKey: targetKey, title: targetTitle, content: "예산 본문",
+      collection: "knowledge",
+      documentKey: targetKey,
+      title: targetTitle,
+      content: "예산 본문",
     });
     // 다른 영역의 사람 문서가 같은 key 를 써도 링크는 주제 문서로 간다.
-    await createDocument(page, { collection: "identity", documentKey: targetKey, title: sameKeyTitle, content: "다른 영역" });
+    await createDocument(page, {
+      collection: "identity",
+      documentKey: targetKey,
+      title: sameKeyTitle,
+      content: "다른 영역",
+    });
     const source = await createDocument(page, {
-      collection: "knowledge", documentKey: `move-${suffix}`, title,
+      collection: "knowledge",
+      documentKey: `move-${suffix}`,
+      title,
       content: `[[${targetKey}]] [[unknown]] <script>외부 글</script>`,
     });
     await page.goto(`/memory?memory=${source.id}`);
     const sourceRow = memoryRow(page, title);
-    await expect(sourceRow.getByTestId("knowledge-body")).toContainText("unknown (없는 문서)");
+    await expect(sourceRow.getByTestId("knowledge-body")).toContainText(
+      "unknown (없는 문서)",
+    );
     await expect(sourceRow.getByRole("link")).toHaveCount(1);
     // 원문 HTML 은 대화 답과 같이 태그로 실행하지 않고 글자로 남긴다.
     await expect(sourceRow.locator("script")).toHaveCount(0);
-    await expect(sourceRow.getByText("<script>외부 글</script>", { exact: false })).toBeVisible();
+    await expect(
+      sourceRow.getByText("<script>외부 글</script>", { exact: false }),
+    ).toBeVisible();
     await sourceRow.getByRole("link", { name: targetTitle }).click();
 
     const targetRow = memoryRow(page, targetTitle);
     await expect(page).toHaveURL(new RegExp(`memory=${target.id}$`));
     await expect(targetRow.getByText("예산 본문")).toBeVisible();
-    await clickAndWaitForResponse(page, targetRow.getByRole("button", { name: "보관", exact: true }), "POST",
-      new RegExp(`^/api/memories/${target.id}/archive$`));
-    await expect(page.getByRole("list", { name: "보관한 목록" })).toContainText(targetTitle);
+    await clickAndWaitForResponse(
+      page,
+      targetRow.getByRole("button", { name: "보관", exact: true }),
+      "POST",
+      new RegExp(`^/api/memories/${target.id}/archive$`),
+    );
+    await expect(page.getByRole("list", { name: "보관한 목록" })).toContainText(
+      targetTitle,
+    );
 
     await page.reload();
     await expect(targetRow.getByText("보관해서 답에 넣지 않음")).toBeVisible();
     await expect(targetRow.getByText("예산 본문")).toBeVisible();
-    await clickAndWaitForResponse(page, targetRow.getByRole("button", { name: "되살리기", exact: true }), "POST",
-      new RegExp(`^/api/memories/${target.id}/restore$`));
-    await expect(page.getByRole("list", { name: "기억 목록", exact: true })).toContainText(targetTitle);
+    await clickAndWaitForResponse(
+      page,
+      targetRow.getByRole("button", { name: "되살리기", exact: true }),
+      "POST",
+      new RegExp(`^/api/memories/${target.id}/restore$`),
+    );
+    await expect(
+      page.getByRole("list", { name: "기억 목록", exact: true }),
+    ).toContainText(targetTitle);
     await expectNoHorizontalOverflow(page);
 
     await page.request.delete(`/api/memories/${target.id}`);
     await page.reload();
-    await expect(page.getByText("찾을 수 없는 문서", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("찾을 수 없는 문서", { exact: true }),
+    ).toBeVisible();
   } finally {
     await cleanupMemories(page, [title, targetTitle, sameKeyTitle]);
   }
 });
 
-test("지식 문서 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({ page }, testInfo) => {
+test("지식 문서 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({
+  page,
+}, testInfo) => {
   const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
   const title = `문서 모양 ${suffix}`;
   const plainTitle = `옛 기억 ${suffix}`;
@@ -239,10 +329,16 @@ test("지식 문서 본문은 제목과 목록과 굵은 글씨로 보이고 옛
     await openRow(page, title);
     const row = memoryRow(page, title);
     const body = row.getByTestId("knowledge-body");
-    await expect(body.getByRole("heading", { name: "준비", exact: true })).toBeVisible();
+    await expect(
+      body.getByRole("heading", { name: "준비", exact: true }),
+    ).toBeVisible();
     await expect(body.getByText("## 준비")).toHaveCount(0);
-    await expect(body.getByRole("listitem").filter({ hasText: "상자" })).toBeVisible();
-    await expect(body.getByRole("listitem").filter({ hasText: "테이프" })).toBeVisible();
+    await expect(
+      body.getByRole("listitem").filter({ hasText: "상자" }),
+    ).toBeVisible();
+    await expect(
+      body.getByRole("listitem").filter({ hasText: "테이프" }),
+    ).toBeVisible();
     await expect(body.locator("strong", { hasText: "주의" })).toBeVisible();
     await expect(body.getByText("**주의**")).toHaveCount(0);
     expect(await body.innerText()).toMatch(/첫째 줄\n둘째 줄/);

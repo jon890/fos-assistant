@@ -184,7 +184,10 @@ test("전체에서는 이어서 하기와 비서의 제안 절이 템플릿 위�
       "#task-catalog-suggestions",
       '[aria-label="범주"]',
       "#use-cases-available",
-    ].map((selector) => document.querySelector(selector)!.getBoundingClientRect().top),
+    ].map(
+      (selector) =>
+        document.querySelector(selector)!.getBoundingClientRect().top,
+    ),
   );
   expect([...order].sort((a, b) => a - b)).toEqual(order);
   // 제안 카드는 템플릿 목록에 다시 나오지 않는다.
@@ -200,9 +203,13 @@ test("전체에서는 이어서 하기와 비서의 제안 절이 템플릿 위�
     .getByRole("button", { name: "더 보기 1" })
     .click();
   await expect(resume).toHaveCount(4);
-  await expect(resume.nth(3)).toContainText("출발지를 기다리다 그저께 멈췄어요");
+  await expect(resume.nth(3)).toContainText(
+    "출발지를 기다리다 그저께 멈췄어요",
+  );
   await expect(
-    page.getByTestId("task-catalog-resume").getByRole("button", { name: /더 보기/ }),
+    page
+      .getByTestId("task-catalog-resume")
+      .getByRole("button", { name: /더 보기/ }),
   ).toHaveCount(0);
 });
 
@@ -210,8 +217,12 @@ test("하다 만 일과 제안이 없으면 두 절의 머리도 없다", async 
   await stub(page, { resume: [], prepare: { state: "NONE", cards: [] } });
   await page.goto("/use-cases");
   await expect(page.getByTestId("use-case-available")).toHaveCount(2);
-  await expect(page.getByRole("heading", { name: "이어서 하기" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "비서의 제안" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "이어서 하기" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("heading", { name: "비서의 제안" })).toHaveCount(
+    0,
+  );
   await expect(page.getByTestId("task-suggestions-preparing")).toHaveCount(0);
 });
 
@@ -227,8 +238,12 @@ test("범주 칩을 고르면 두 절이 사라지고 그 범주의 제안 카�
   await expect(chips).toHaveText(["전체", "일상", "쇼핑", "생활과 서류"]);
 
   await chips.filter({ hasText: "쇼핑" }).click();
-  await expect(page.getByRole("heading", { name: "이어서 하기" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "비서의 제안" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "이어서 하기" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("heading", { name: "비서의 제안" })).toHaveCount(
+    0,
+  );
   await expect(page.getByTestId("task-resume")).toHaveCount(0);
   await expect(page.getByTestId("task-suggestion")).toHaveText([
     /프린터 잉크 다시 찾아 드릴게요/,
@@ -245,8 +260,12 @@ test("범주 칩을 고르면 두 절이 사라지고 그 범주의 제안 카�
   ]);
 
   await chips.filter({ hasText: "전체" }).click();
-  await expect(page.getByRole("heading", { name: "이어서 하기" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "비서의 제안" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "이어서 하기" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "비서의 제안" }),
+  ).toBeVisible();
 });
 
 test("제안을 고르는 중이면 그 자리에 한 줄을 보이고, 다시 읽어 다 만들면 다시 열지 않아도 제안이 나타난다", async ({
@@ -294,7 +313,10 @@ test("제안을 숨기면 카드가 사라지고, 화면 아래 되돌리기를 
   const notice = page.getByTestId("task-catalog-hidden");
   await expect(notice).toContainText("숨겼어요");
   await expect.poll(() => calls.hide.length).toBe(1);
-  const [hidden] = calls.hide as { url: string; body: { requestKey: string } }[];
+  const [hidden] = calls.hide as {
+    url: string;
+    body: { requestKey: string };
+  }[];
   expect(hidden.url).toBe(
     `/api/task-catalog/suggestions/${SUGGESTIONS[0].id}/hide`,
   );
@@ -335,7 +357,10 @@ test("제안의 시작하기는 시작을 적고 기본 대화에서 목표 글�
   const calls = await stub(page);
   await page.goto("/use-cases");
   await page.getByTestId("task-suggestion").first().getByRole("button").click();
-  await page.getByRole("dialog").getByRole("button", { name: "시작하기" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "시작하기" })
+    .click();
 
   const bubble = page.getByTestId("user-message");
   await expect(bubble).toHaveCount(1);
@@ -358,7 +383,9 @@ test("이미 이어 가고 있는 일의 이어 하기는 창에 그 문구를 �
   await expect(detail.getByTestId("task-catalog-notice")).toHaveText(
     "이미 이어 가고 있어요",
   );
-  await expect(detail.getByRole("button", { name: "이어 하기" })).toBeDisabled();
+  await expect(
+    detail.getByRole("button", { name: "이어 하기" }),
+  ).toBeDisabled();
   await expect(page).toHaveURL(/\/use-cases$/);
 });
 
@@ -375,7 +402,10 @@ test("다시 시킨 이어 하기는 기본 대화로 옮기고, 살아 있는 �
   });
   await page.goto("/use-cases");
   await page.getByTestId("task-resume").first().getByRole("button").click();
-  await page.getByRole("dialog").getByRole("button", { name: "이어 하기" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "이어 하기" })
+    .click();
   await expect(page.getByTestId("composer-shell")).toBeVisible();
   await expect
     .poll(() =>
@@ -395,7 +425,10 @@ test("숨기기 응답이 늦을 때 바로 되돌리기를 눌러도 되돌리�
   });
   await page.goto("/use-cases");
   await page.getByTestId("task-resume").first().getByRole("button").click();
-  await page.getByRole("dialog").getByRole("button", { name: "숨기기" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "숨기기" })
+    .click();
   await expect.poll(() => calls.hide.length).toBe(1);
   await page
     .getByTestId("task-catalog-hidden")
@@ -427,9 +460,7 @@ test("그날 카드에 없는 제안을 시작하면 메시지를 보내지 않�
   await expect(page).toHaveURL(/\/use-cases$/);
   expect(calls.start).toHaveLength(1);
   await detail.getByRole("button", { name: "상세 창 닫기" }).click();
-  await expect(page.getByTestId("task-suggestion")).toHaveText([
-    /프린터 잉크/,
-  ]);
+  await expect(page.getByTestId("task-suggestion")).toHaveText([/프린터 잉크/]);
 });
 
 test("이어서 하기 응답이 1.5초보다 늦으면 템플릿부터 그리고, 늦게 온 절은 그 뒤에 나타난다", async ({
@@ -471,7 +502,10 @@ test("되돌리기 요청이 실패하면 카드를 다시 숨긴 상태로 맞�
   await page.goto("/use-cases");
   const cards = page.getByTestId("task-suggestion");
   await cards.first().getByRole("button").click();
-  await page.getByRole("dialog").getByRole("button", { name: "숨기기" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "숨기기" })
+    .click();
   await expect(cards).toHaveText([/프린터 잉크/]);
   await page
     .getByTestId("task-catalog-hidden")
@@ -481,6 +515,8 @@ test("되돌리기 요청이 실패하면 카드를 다시 숨긴 상태로 맞�
   // 서버에 숨김이 남았으므로 화면도 숨긴 상태로 돌아가고 다시 누를 수 있다.
   await expect(cards).toHaveText([/프린터 잉크/]);
   await expect(
-    page.getByTestId("task-catalog-hidden").getByRole("button", { name: "되돌리기" }),
+    page
+      .getByTestId("task-catalog-hidden")
+      .getByRole("button", { name: "되돌리기" }),
   ).toBeVisible();
 });

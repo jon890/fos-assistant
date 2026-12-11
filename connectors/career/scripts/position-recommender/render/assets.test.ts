@@ -1,5 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fillTemplate, fragment } from "./template.ts";
@@ -10,36 +16,54 @@ import { run } from "./fixture.ts";
 
 test("텍스트와 신뢰된 조각을 구분하고 데이터 속 슬롯은 한 번만 치환한다", () => {
   expect(
-    fillTemplate("{{value}}|{{html}}", { value: '<b> & " {{html}}' }, { html: "<p>조립</p>" }),
+    fillTemplate(
+      "{{value}}|{{html}}",
+      { value: '<b> & " {{html}}' },
+      { html: "<p>조립</p>" },
+    ),
   ).toBe("&lt;b&gt; &amp; &quot; {{html}}|<p>조립</p>");
   for (const key of ["unknown", "constructor", "toString", "__proto__"]) {
-    expect(() => fillTemplate(`{{${key}}}`)).toThrow("Unknown template placeholder");
+    expect(() => fillTemplate(`{{${key}}}`)).toThrow(
+      "Unknown template placeholder",
+    );
   }
-  expect(() => fillTemplate("{{missing}}", { missing: undefined } as never)).toThrow(
-    "missing value",
-  );
-  expect(() => fillTemplate("{{value}}", { value: "a" }, { value: "b" })).toThrow("Duplicate");
-  expect(() => fragment({ templates: {}, css: "", script: "" }, "constructor")).toThrow(
-    "Missing template",
-  );
+  expect(() =>
+    fillTemplate("{{missing}}", { missing: undefined } as never),
+  ).toThrow("missing value");
+  expect(() =>
+    fillTemplate("{{value}}", { value: "a" }, { value: "b" }),
+  ).toThrow("Duplicate");
+  expect(() =>
+    fragment({ templates: {}, css: "", script: "" }, "constructor"),
+  ).toThrow("Missing template");
 });
 
 test("표준 template 요소의 줄바꿈을 허용하고 잘못된 조각과 중복 이름을 거부한다", () => {
   expect(
-    readTemplateParts('<!-- 카드 설명 --><template id="card"><!-- 내부 설명 -->카드</template>'),
+    readTemplateParts(
+      '<!-- 카드 설명 --><template id="card"><!-- 내부 설명 -->카드</template>',
+    ),
   ).toEqual({ card: "<!-- 내부 설명 -->카드" });
-  expect(readTemplateParts('<template\n id="a"\n>내용</template\n>')).toEqual({ a: "내용" });
+  expect(readTemplateParts('<template\n id="a"\n>내용</template\n>')).toEqual({
+    a: "내용",
+  });
   expect(() =>
-    readTemplateParts('<template id="a">1</template><template id="a">2</template>'),
+    readTemplateParts(
+      '<template id="a">1</template><template id="a">2</template>',
+    ),
   ).toThrow("Duplicate template");
-  expect(() => readTemplateParts('<template id="a">닫히지 않음')).toThrow("Invalid template parts");
+  expect(() => readTemplateParts('<template id="a">닫히지 않음')).toThrow(
+    "Invalid template parts",
+  );
 });
 
 test("상세 렌더는 주입한 시간과 카드·화면 자산으로 결정적으로 조립한다", () => {
   const assets = loadRenderAssets();
   const original = structuredClone(assets);
   const first = renderRecommendationHtml(run, assets, "고정 시각 <09:00>");
-  expect(first).toBe(renderRecommendationHtml(run, assets, "고정 시각 <09:00>"));
+  expect(first).toBe(
+    renderRecommendationHtml(run, assets, "고정 시각 <09:00>"),
+  );
   expect(first).toContain("고정 시각 &lt;09:00&gt;");
   expect(assets).toEqual(original);
   assets.templates["report-card"] =
@@ -73,7 +97,10 @@ test("날짜 경계는 KST 표시와 잘못된 입력의 확인 필요 표시를
     short: "08.13 09:00",
     full: "2026.08.13 09:00 KST",
   });
-  expect(formatSeoulDisplayTime("invalid")).toEqual({ short: "확인 필요", full: "확인 필요" });
+  expect(formatSeoulDisplayTime("invalid")).toEqual({
+    short: "확인 필요",
+    full: "확인 필요",
+  });
 });
 
 const temporaryDirectories: string[] = [];
@@ -112,8 +139,12 @@ test("자산 모듈은 파일 위치에 기대어 템플릿을 읽지 않는다"
 
 test("번들한 뒤 다른 위치에서 실행해도 같은 템플릿과 CSS 를 쓴다", async () => {
   const expected = {
-    report: readFileSync(join(import.meta.dir, "templates", "report.html"), "utf8").length,
-    css: readFileSync(join(import.meta.dir, "templates", "report.css"), "utf8").length,
+    report: readFileSync(
+      join(import.meta.dir, "templates", "report.html"),
+      "utf8",
+    ).length,
+    css: readFileSync(join(import.meta.dir, "templates", "report.css"), "utf8")
+      .length,
   };
   const buildDirectory = temporaryDirectory();
   const entry = join(buildDirectory, "entry.ts");
@@ -131,12 +162,17 @@ test("번들한 뒤 다른 위치에서 실행해도 같은 템플릿과 CSS 를
     [process.execPath, "build", entry, "--target", "bun", "--outfile", bundle],
     buildDirectory,
   );
-  expect({ exitCode: built.exitCode, stderr: built.stderr }).toMatchObject({ exitCode: 0 });
+  expect({ exitCode: built.exitCode, stderr: built.stderr }).toMatchObject({
+    exitCode: 0,
+  });
 
   const result = await runProcess(
     [process.execPath, "--no-env-file", bundle],
     temporaryDirectory(),
   );
-  expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
+  expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({
+    exitCode: 0,
+    stderr: "",
+  });
   expect(JSON.parse(result.stdout)).toEqual(expected);
 });

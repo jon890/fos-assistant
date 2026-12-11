@@ -29,6 +29,26 @@ public class BrowserTurnSeats {
 
 
     /**
+     * 그 대화의 일이 차례를 쥐었을 때만 사람 차지를 적고({@code humanHold}) 그 일을 까닭 {@code TAKEN} 으로 맡아 둔 자리에 둔다. 확인, 사람 차지, 옮기기를 줄의 잠금
+     * 하나 안에서 해, 그사이 그 일이 끝나 다른 대화의 일이 차례를 받지 못한다. 사람 차지가 거절되면 줄을 바꾸지 않고 거절을 그대로 올린다. 받을 열쇠를 기다리는 맡아 둔
+     * 자리는 쥔 일로 보지 않는다. {@link BrowserHandovers#takeOverWork} 가 사용자 잠금 안에서 부른다.
+     *
+     * @return 가져왔으면 참. 그 대화의 일이 쥐지 않았으면 사람 차지를 적지 않고 거짓
+     */
+    public boolean takenOverIn(Long userId, Long conversationId, Runnable humanHold) {
+        // 줄의 잠금 안에서 하고 차례를 새로 주지 않는다. 사람 차지를 적는 일이 같은 스레드에서 줄의 잠금을 다시 잡아도 된다
+        return turns.read(userId, false, line -> {
+            if (line.holder == null || line.holder.seat || !conversationId.equals(line.conversations.get(line.holder.key))) {
+                return false;
+            }
+            humanHold.run();
+            line.reserveHolder(BrowserSeatCause.TAKEN);
+            return true;
+        });
+    }
+
+
+    /**
      * 돌려주기가 시작됐다. 맡아 둔 자리를 모두 "돌려주는 중" 으로 표시한다. 사용자 잠금 안에서 사람 차지를 비우기 전에 부른다.
      *
      * @return 표시한 열쇠. 이어 가지 않은 열쇠는 돌려주기 처리가 끝난 뒤 {@link BrowserTurns#holdForHandOver} 로 표시를 푼다

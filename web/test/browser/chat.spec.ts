@@ -3,13 +3,17 @@ import { CONVERSATION_URL, expect, test, setSession } from "./fixtures.ts";
 import { clearPrimary, filledTierProvider, usePrimary } from "./helpers.ts";
 
 test("mobile에서 메시지가 많아도 입력창이 아래 탭 바 바로 위에 남는다", async ({
-  page, context, isolatedMember,
+  page,
+  context,
+  isolatedMember,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile");
   await setSession(context, isolatedMember);
-  const created = await page.request.post("/api/agents", { data: { name: "대화 검사 비서" } });
+  const created = await page.request.post("/api/agents", {
+    data: { name: "대화 검사 비서" },
+  });
   expect(created.status()).toBe(201);
-  const agent = await created.json() as { code: string };
+  const agent = (await created.json()) as { code: string };
   // 기본 대화는 기본 비서로 열린다. 이 사용자는 허용 목록 없이 들어와 만든 에이전트를 기본 비서로 둔다.
   await usePrimary(isolatedMember.email, agent.code);
   try {
@@ -47,12 +51,24 @@ test("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을
   await composer.fill("말풍선 배치 검사");
   await expect(send).toBeEnabled();
   await page.mouse.move(0, 0);
-  const primary = await page.locator("html").evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim());
+  const primary = await page
+    .locator("html")
+    .evaluate((html) =>
+      getComputedStyle(html).getPropertyValue("--primary").trim(),
+    );
   // 잠김이 풀리면 바탕이 muted 에서 primary 로 전환 효과를 거쳐 바뀐다. 전환이 끝날 때까지 기다린다.
   await expect
-    .poll(async () => parseRgb(await send.evaluate((button) => getComputedStyle(button).backgroundColor)), {
-      message: `보내기 단추 바탕이 --primary(${primary}) 이어야 한다`,
-    })
+    .poll(
+      async () =>
+        parseRgb(
+          await send.evaluate(
+            (button) => getComputedStyle(button).backgroundColor,
+          ),
+        ),
+      {
+        message: `보내기 단추 바탕이 --primary(${primary}) 이어야 한다`,
+      },
+    )
     .toEqual(parseRgb(primary));
   await send.click();
   await expect(composer).toBeEnabled();
@@ -135,7 +151,9 @@ test("에이전트 답의 표를 그리고 HTML은 실행하지 않는다", asyn
   ).toBeUndefined();
 });
 
-test("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽기 쉽게 그린다", async ({ page }) => {
+test("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽기 쉽게 그린다", async ({
+  page,
+}) => {
   await page.goto("/new");
   await page.getByRole("textbox", { name: "메시지" }).fill("답 모양 검사");
   await page.getByRole("button", { name: "보내기" }).click();
@@ -150,7 +168,9 @@ test("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽
   await expect(lines.locator("br")).toHaveCount(1);
   const sources = answer.locator("section.answer-sources");
   await expect(sources).toHaveCSS("font-size", "14px");
-  await expect(sources.getByRole("link", { name: "NHS · 소아 발열 안내" })).toBeVisible();
+  await expect(
+    sources.getByRole("link", { name: "NHS · 소아 발열 안내" }),
+  ).toBeVisible();
 
   const diagram = answer.getByTestId("mermaid-diagram");
   await expect(diagram).toHaveCount(1);
@@ -159,14 +179,21 @@ test("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽
   // 그림과 표는 화면보다 넓어도 본문 폭 안에서 가로로 민다.
   const viewport = page.viewportSize();
   const box = await diagram.boundingBox();
-  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport?.width ?? Number.POSITIVE_INFINITY);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+    viewport?.width ?? Number.POSITIVE_INFINITY,
+  );
 });
 
-test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 보안 설정 변경을 실행하지 않는다", async ({ page }) => {
+test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 보안 설정 변경을 실행하지 않는다", async ({
+  page,
+}) => {
   await page.addInitScript(() => {
-    (window as typeof window & { __mermaidClick?: () => void }).__mermaidClick = () => {
-      (window as typeof window & { __mermaidClicked?: boolean }).__mermaidClicked = true;
-    };
+    (window as typeof window & { __mermaidClick?: () => void }).__mermaidClick =
+      () => {
+        (
+          window as typeof window & { __mermaidClicked?: boolean }
+        ).__mermaidClicked = true;
+      };
   });
   await page.goto("/new");
   await page.getByRole("textbox", { name: "메시지" }).fill("그림 보안 검사");
@@ -174,7 +201,11 @@ test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 �
 
   const answer = page.getByTestId("assistant-body").last();
   // strict 설정이면 그림을 그리거나 원문으로 보인다. 어느 쪽이든 아래 표식이 생기지 않아야 한다.
-  await expect(answer.getByTestId("mermaid-diagram").or(answer.getByText("그림을 그리지 못했어요"))).toBeVisible();
+  await expect(
+    answer
+      .getByTestId("mermaid-diagram")
+      .or(answer.getByText("그림을 그리지 못했어요")),
+  ).toBeVisible();
   const diagram = answer.getByTestId("mermaid-diagram");
   if ((await diagram.count()) > 0) {
     // 노드와 링크를 모두 눌러 본다. click 지시가 살아 있으면 표식이 생긴다.
@@ -186,7 +217,11 @@ test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 �
     await expect(diagram.locator("img[onerror], [onclick]")).toHaveCount(0);
   }
   const flags = await page.evaluate(() => {
-    const target = window as typeof window & { __mermaidXss?: unknown; __mermaidClicked?: unknown; __mermaidHref?: unknown };
+    const target = window as typeof window & {
+      __mermaidXss?: unknown;
+      __mermaidClicked?: unknown;
+      __mermaidHref?: unknown;
+    };
     return [target.__mermaidXss, target.__mermaidClicked, target.__mermaidHref];
   });
   expect(flags).toEqual([undefined, undefined, undefined]);
@@ -225,13 +260,20 @@ test("구분 줄 없는 에이전트 답을 표로 그린다", async ({ page }) 
   ).toBe(true);
 });
 
-test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고 열이 많을 때만 가로로 민다", async ({ page }, testInfo) => {
+test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고 열이 많을 때만 가로로 민다", async ({
+  page,
+}, testInfo) => {
   await page.goto("/new");
   await page.getByRole("textbox", { name: "메시지" }).fill("긴 칸 표 검사");
   await page.getByRole("button", { name: "보내기" }).click();
 
   // 흐르는 동안에는 표가 다시 그려진다. 답이 끝나 복사 단추가 보인 뒤에 잰다.
-  await expect(page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사", exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByTestId("assistant-message")
+      .last()
+      .getByRole("button", { name: "답 복사", exact: true }),
+  ).toBeVisible();
   const answer = page.getByTestId("assistant-body").last();
   const tables = answer.getByRole("table");
   await expect(tables).toHaveCount(2);
@@ -244,28 +286,47 @@ test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고
         line: table.querySelector("th")!.getBoundingClientRect().height,
         cells: Array.from(table.querySelectorAll("td")).map((cell) => {
           const box = cell.getBoundingClientRect();
-          return { text: cell.textContent ?? "", width: box.width, height: box.height };
+          return {
+            text: cell.textContent ?? "",
+            width: box.width,
+            height: box.height,
+          };
         }),
       };
     });
 
   // 문장이 든 표는 감싸개 폭을 넘지 않고, 긴 칸이 여러 줄로 꺾인다.
   const sentences = await measure(0);
-  expect(sentences.overflow, "문장 표가 감싸개보다 넓다").toBeLessThanOrEqual(0);
-  const long = sentences.cells.find((cell) => cell.text.startsWith("외국인 순매수"))!;
+  expect(sentences.overflow, "문장 표가 감싸개보다 넓다").toBeLessThanOrEqual(
+    0,
+  );
+  const long = sentences.cells.find((cell) =>
+    cell.text.startsWith("외국인 순매수"),
+  )!;
   // 칸 위아래 여백이 있어 두 줄이면 머리 줄 높이의 1.5배를 넘는다.
-  expect(long.height, "긴 칸이 줄바꿈되지 않았다").toBeGreaterThan(sentences.line * 1.5);
+  expect(long.height, "긴 칸이 줄바꿈되지 않았다").toBeGreaterThan(
+    sentences.line * 1.5,
+  );
 
   // 짧은 값이 든 표는 칸마다 최소 폭이 있어 값이 한 줄에 남는다. 열 여덟 개의 최소 폭 합은 휴대폰 본문 폭보다 넓어 가로로 민다.
   const values = await measure(1);
   for (const cell of values.cells) {
     expect(cell.width, `「${cell.text}」 칸 폭`).toBeGreaterThanOrEqual(64);
-    expect(cell.height, `「${cell.text}」 칸이 꺾였다`).toBeLessThan(values.line * 1.5);
+    expect(cell.height, `「${cell.text}」 칸이 꺾였다`).toBeLessThan(
+      values.line * 1.5,
+    );
   }
   if (testInfo.project.name === "mobile") {
-    expect(values.overflow, "열이 많은 표는 휴대폰에서 가로로 민다").toBeGreaterThan(0);
+    expect(
+      values.overflow,
+      "열이 많은 표는 휴대폰에서 가로로 민다",
+    ).toBeGreaterThan(0);
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 
   // 감싸개는 카드 면 바탕과 카드의 둥근 모서리다(warm-companion 스펙 "정리된 결과의 고르는 기준"). 값을 박지 않고 토큰과 비교한다.
   const look = await tables.first().evaluate((table) => {
@@ -288,7 +349,10 @@ test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고
   expect(look.radius).toBe(look.expectedRadius);
 
   // 모양 증거다. CI 가 warm- 으로 시작하는 사진을 통과해도 올린다.
-  await answer.screenshot({ path: testInfo.outputPath(`warm-table-wrap-${testInfo.project.name}.png`), animations: "disabled" });
+  await answer.screenshot({
+    path: testInfo.outputPath(`warm-table-wrap-${testInfo.project.name}.png`),
+    animations: "disabled",
+  });
 });
 
 test("코드 블록의 역할별 색을 밝음과 어두움에서 구분한다", async ({ page }) => {
@@ -310,21 +374,36 @@ test("코드 블록의 역할별 색을 밝음과 어두움에서 구분한다",
   }
 
   async function colors(dark: boolean) {
-    const tokens = await page.locator("html").evaluate((html, { enabled, names }) => {
-      html.classList.toggle("dark", enabled);
-      const styles = getComputedStyle(html);
-      return Object.fromEntries(names.map((name) => [name, styles.getPropertyValue(`--code-${name}`).trim()]));
-    }, { enabled: dark, names: classes });
+    const tokens = await page.locator("html").evaluate(
+      (html, { enabled, names }) => {
+        html.classList.toggle("dark", enabled);
+        const styles = getComputedStyle(html);
+        return Object.fromEntries(
+          names.map((name) => [
+            name,
+            styles.getPropertyValue(`--code-${name}`).trim(),
+          ]),
+        );
+      },
+      { enabled: dark, names: classes },
+    );
     // 줄인 움직임에도 색 전환은 남는다. 시작 색을 읽지 않고 해당 모드의 토큰까지 기다린다.
     for (const name of classes) {
       await expect(page.locator(`.text-code-${name}`).first()).toHaveCSS(
-        "color", `rgb(${parseRgb(tokens[name]).join(", ")})`,
+        "color",
+        `rgb(${parseRgb(tokens[name]).join(", ")})`,
       );
     }
-    return page.evaluate((names) => Object.fromEntries(names.map((name) => {
-      const element = document.querySelector(`.text-code-${name}`);
-      return [name, element ? getComputedStyle(element).color : null];
-    })), classes);
+    return page.evaluate(
+      (names) =>
+        Object.fromEntries(
+          names.map((name) => {
+            const element = document.querySelector(`.text-code-${name}`);
+            return [name, element ? getComputedStyle(element).color : null];
+          }),
+        ),
+      classes,
+    );
   }
   const light = await colors(false);
   const dark = await colors(true);
@@ -349,7 +428,9 @@ test("위로 올려 읽는 동안 다음 답이 와도 읽던 자리를 지킨�
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   await composer.fill("읽는 중 다음 답 검사");
   // 앞 답이 끝난 뒤에 보낸다. 답이 오는 동안 보내면 대기 메시지로 쌓인다.
-  await expect(page.getByTestId("composer-shell").getByRole("button", { name: "중지" })).toHaveCount(0);
+  await expect(
+    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+  ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
   await expect
     .poll(async () =>

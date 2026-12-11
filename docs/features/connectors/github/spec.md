@@ -87,7 +87,7 @@
 
 | 계약 | 바꿀 내용 | 결정 상태 | 제안자 | 확정 근거 |
 | --- | --- | --- | --- | --- |
-| [연결 단추 설계](../connector-oauth/design.md)의 "취소 범위" | GitHub 처럼 플러그인마다 앱 줄을 두는 제공자도, 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 client ID 의 앱을 쓰면 해제 때 취소하지 않고 직접 거두는 안내를 보인다 (PR1) | 확정 | 작성자 | DECISION6, REQ7 |
+| [연결 단추 설계](../connector-oauth/design.md)의 "취소 범위" | GitHub 처럼 플러그인마다 앱 줄을 두는 제공자도, 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 client ID 의 앱을 쓰면 해제 때 취소하지 않고, 직접 거두는 안내 대신 앱 허락을 남겼다는 안내를 보인다 (PR1) | 확정 | 작성자 | DECISION6, REQ7 |
 | [연결 단추 스펙](../connector-oauth/spec.md)의 "운영 요청" | 커리어용 GitHub App 을 GitHub 플러그인도 쓰고, 그때 Issues 와 Pull requests 권한이 더 필요하다는 줄을 더한다 (이 스펙 PR) | 확정 | 사용자 | DECISION3 |
 
 ## 결정 기록 연결
