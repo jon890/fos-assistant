@@ -18,7 +18,7 @@ import {
   runPositionCommand,
   type PositionRunOperations,
 } from "./position_run.ts";
-import { runDirectoryPaths, type RunDirectoryPaths } from "./run-dir.ts";
+import { runDirectoryPaths } from "./run-dir.ts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "../lib/test-timeouts.ts";
 
 const directories: string[] = [];

@@ -76,7 +76,7 @@ export function UnexecutedApprovalCard({
     if (busy || !retry) return;
     setBusy("retry");
     setError(null);
-    const result = await retry.run(action.actionId, action);
+    const result = await retry.run(action.actionId);
     setBusy(null);
     if (!result.ok) {
       setError(result.message);

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { parseBody } from "../src/draft.ts";
 import { open } from "../src/editor/open.ts";
 import { filterOpenDiagnostics } from "../src/editor/open-diagnostics.ts";
-import { closeTab, type EditorPage } from "../src/editor/page.ts";
+import { closeTab } from "../src/editor/page.ts";
 import { runDraft } from "../src/editor/run.ts";
 import { fill } from "../src/editor/text.ts";
 import { LOCAL_CHROME_HOOK_MS, localChrome } from "./local-chrome.ts";

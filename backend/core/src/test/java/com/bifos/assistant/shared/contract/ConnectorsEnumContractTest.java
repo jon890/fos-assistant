@@ -47,7 +47,7 @@ class ConnectorsEnumContractTest {
     @Test
     @DisplayName("연결 상태 공용 스키마의 값이 Java 연결 상태 enum 과 같다")
     void connectionStatusMatchesJava() {
-        Schema<?> found = ContractFiles.load().getComponents().getSchemas().get("ConnectionStatusView");
+        Schema<?> found = ReadOnlyContract.schemas().get("ConnectionStatusView");
 
         assertThat(values(found)).containsExactlyInAnyOrderElementsOf(names(ConnectionStatus.class));
     }
@@ -73,11 +73,11 @@ class ConnectorsEnumContractTest {
 
 
     private static Schema<?> property(String schema, String property) {
-        Schema<?> owner = ContractFiles.load().getComponents().getSchemas().get(schema);
+        Schema<?> owner = ReadOnlyContract.schemas().get(schema);
         Schema<?> field = owner.getProperties().get(property);
         String ref = field.get$ref();
         assertThat(ref).as(schema + "." + property).startsWith("#/components/schemas/");
-        return ContractFiles.load().getComponents().getSchemas().get(ref.substring(ref.lastIndexOf('/') + 1));
+        return ReadOnlyContract.schemas().get(ref.substring(ref.lastIndexOf('/') + 1));
     }
 
 

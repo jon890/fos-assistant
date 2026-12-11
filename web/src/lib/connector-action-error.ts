@@ -8,6 +8,9 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
   PLAN_CLOSED: "시작할 수 없는 계획이에요.",
   CONNECTOR_ACTION_NOT_PENDING: "이미 처리된 요청이에요.",
   CONNECTOR_ACTION_NOT_FOUND: "요청을 찾지 못했어요.",
+  // 실행하지 못한 승인의 「다시 시도」 를 서버가 받지 않았다(정책이 막음, 이미 닫음, 그 일이 아직 돎). 카드에는 「닫기」 가 남는다.
+  CONNECTOR_ACTION_NOT_RETRYABLE:
+    "이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요.",
   CONNECTOR_BROWSER_UNAVAILABLE:
     "브라우저를 켤 수 없어요. 잠시 뒤 다시 승인해 주세요.",
   CONNECTOR_BROWSER_HELD: "직접 쓰고 계신 브라우저를 돌려준 뒤 승인해 주세요.",

@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 const bundle = join(import.meta.dir, "../dist/career-local.js");
 const temporaryDirectories: string[] = [];

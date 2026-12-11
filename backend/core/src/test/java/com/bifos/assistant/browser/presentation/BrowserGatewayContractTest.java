@@ -2,7 +2,7 @@ package com.bifos.assistant.browser.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.shared.contract.ContractFiles;
+import com.bifos.assistant.shared.contract.ReadOnlyContract;
 import com.bifos.assistant.shared.error.ErrorCode;
 import io.swagger.v3.oas.models.Operation;
 import java.util.Arrays;
@@ -21,7 +21,7 @@ class BrowserGatewayContractTest {
 
 
     private static Operation operation() {
-        Operation operation = ContractFiles.operations(ContractFiles.load()).get("GET " + WS_PATH);
+        Operation operation = ReadOnlyContract.operation("GET " + WS_PATH);
         assertThat(operation).as("계약의 WebSocket 연산").isNotNull();
         return operation;
     }

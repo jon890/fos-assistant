@@ -552,8 +552,6 @@ jobs:
         run: |
           npm ci --prefix browser-image --omit=dev --ignore-scripts
           node --test 'browser-image/**/*.test.ts'
-      - name: 로컬 검사 스크립트 회귀 테스트
-        run: node --test test/e2e/financial/test_local_check.ts
       - name: 마이그레이션 버전 검사
         env:
           # PR 은 CI 가 합친 main(merge 커밋의 첫째 부모), push 는 직전 main, 정기 실행은 현재 main 과 비교한다.

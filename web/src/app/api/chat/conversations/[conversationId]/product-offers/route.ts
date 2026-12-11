@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 import type { ProductOffer } from "@/lib/product-offer";
 import {
@@ -14,7 +15,12 @@ export async function GET(_: Request, { params }: Context) {
   if (!isConversationId(conversationId)) return invalidProductOfferRequest();
   return productOfferResponse(
     await productOfferCall<ProductOffer[]>(
-      `/api/v1/chat/conversations/${conversationId}/product-offers`,
+      () =>
+        callContract(
+          "get",
+          "/api/v1/chat/conversations/{conversationId}/product-offers",
+          { params: { conversationId } },
+        ),
       "list",
     ),
   );

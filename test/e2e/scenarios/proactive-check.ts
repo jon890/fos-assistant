@@ -86,8 +86,6 @@ type ResultKind = "CHECK" | "CHECK_ANSWER";
 const SUMMARY_HEAD = "[옮긴 결과] ";
 /** 실행 입력의 결과물 단락이 점검 자리 식별자를 적는 줄의 머리다. `ArtifactService.agentPreamble` 과 같아야 한다. */
 const SPOT_ID_LINE = "대화 식별자: ";
-const READ_ONLY_RUN =
-  "먼저 살펴보기에서는 읽기 도구만 쓸 수 있습니다.\n사용자에게 바로 알린다.";
 /** 승인 줄을 만든 플러그인 호출에 Control Plane 이 답하는 글의 앞부분이다. 뒤에 승인 요청 번호가 온다. */
 /** 그 실행의 에이전트에 그 서버를 붙인 연결이 없어 줄을 남기지 않고 막은 호출의 글이다. */
 const NO_CONTEXT =
@@ -529,28 +527,6 @@ async function onlyResult(
 ): Promise<ResultMessage> {
   await awaitSpotClosed(context, spot, what);
   return oneResult(context, room, afterId, what);
-}
-
-/**
- * 자리가 안 지워지는 살펴보기의 결과 메시지를 기다린다. 상태 조회는 결과 메시지를 적기 전에 끝날 수 있어 기본 대화를 다시 읽는다.
- */
-async function awaitResult(
-  context: Context,
-  room: string,
-  afterId: number,
-  what: string,
-  kind: ResultKind = "CHECK",
-): Promise<ResultMessage> {
-  const deadline = Date.now() + 10_000;
-  let added: string[] = [];
-  while (Date.now() < deadline) {
-    added = await contentsAfter(context, room, afterId, RESULT_HEAD);
-    if (added.length > 0) return oneResult(context, room, afterId, what, kind);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  fail(
-    `${what}: 10초 안에 기본 대화에 결과 메시지가 남지 않았다: ${JSON.stringify(added)}`,
-  );
 }
 
 /** 점검 자리가 지워진 뒤 `afterId` 뒤로 결과 메시지와 옮긴 줄이 남지 않았는지 본다. */

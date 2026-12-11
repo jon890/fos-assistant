@@ -1,6 +1,5 @@
 import { toolText } from "@/lib/connector-tool-text";
 import { NextResponse } from "next/server";
-import { callControlPlane } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import { isAgentConnectionBlock } from "@/lib/agent-connections-block";
 import type * as Agent from "@/lib/agent-connection";
@@ -77,17 +76,13 @@ type Kind =
   | "specialist"
   | "none";
 
-/** 비정상 응답 본문 때문에 Control Plane 호출 자체가 던져도 고정 오류로 돌린다. */
+/** 비정상 응답 본문 때문에 Control Plane 호출 자체가 던져도 고정 오류로 돌린다. 호출은 계약 경로의 `callContract` 다. */
 export async function connectorCall<T>(
-  target: string | (() => Promise<ControlPlaneResult<unknown>>),
+  target: () => Promise<ControlPlaneResult<unknown>>,
   kind: Kind,
-  init: { method?: string; body?: unknown } = {},
 ) {
   try {
-    const result =
-      typeof target === "string"
-        ? await callControlPlane(target, init)
-        : await target();
+    const result = await target();
     if (!result.ok) return result;
     return { ...result, data: safeData(kind, result.data) as T };
   } catch {

@@ -29,11 +29,6 @@
       "count": 1
     }
   },
-  "connectors/career/plugin/scripts/local-bundle.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "connectors/career/plugin/src/browser/cdp.ts": {
     "typescript/no-explicit-any": {
       "count": 2
@@ -41,11 +36,6 @@
   },
   "connectors/career/plugin/src/github.test.ts": {
     "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/career/plugin/src/tool-metadata.test.ts": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -63,11 +53,6 @@
     }
   },
   "connectors/career/scripts/position-recommender/company-evidence/collectors/dart.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "connectors/career/scripts/position-recommender/feedback/exclusions.test.ts": {
     "no-unused-vars": {
       "count": 1
     }
@@ -97,16 +82,6 @@
       "count": 1
     }
   },
-  "connectors/career/scripts/position-recommender/live-postings/validator.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "connectors/career/scripts/position-recommender/position_run.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "connectors/career/scripts/resume-preparer/verified-claims/store.ts": {
     "no-unused-expressions": {
       "count": 1
@@ -118,11 +93,6 @@
     }
   },
   "connectors/career/scripts/study-topic-recommender/study-library/contracts.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "connectors/career/scripts/study-topic-recommender/study-library/recommendations.test.ts": {
     "no-unused-vars": {
       "count": 1
     }
@@ -192,31 +162,8 @@
       "count": 1
     }
   },
-  "connectors/naver-blog/tests/content-snapshot-job.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "connectors/naver-blog/tests/content-snapshot-loopback-entry.ts": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/naver-blog/tests/content-snapshot-loopback-runner.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "connectors/naver-blog/tests/drafts.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "connectors/naver-blog/tests/editor-open.chrome.test.ts": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -276,9 +223,6 @@
     }
   },
   "connectors/naver-shopping/tests/payment-layout.test.ts": {
-    "no-unused-vars": {
-      "count": 7
-    },
     "typescript/no-explicit-any": {
       "count": 2
     }
@@ -522,9 +466,6 @@
     }
   },
   "connectors/tossinvest/tests/trading.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "typescript/no-explicit-any": {
       "count": 11
     }
@@ -550,90 +491,12 @@
     }
   },
   "scripts/pr/pr-size.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "typescript/no-explicit-any": {
       "count": 7
     }
   },
-  "test/e2e/fake-hermes/dashboard.ts": {
-    "no-unused-vars": {
-      "count": 4
-    }
-  },
-  "test/e2e/fake-hermes/mcp.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/e2e/scenarios/chat-attachment.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/e2e/scenarios/connector-binding.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/e2e/scenarios/connector-policy.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/e2e/scenarios/content-snapshot-save.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/e2e/scenarios/proactive-check.ts": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
-  "test/e2e/scenarios/streaming.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "web/src/components/chat/use-conversation-history.ts": {
     "react/immutability": {
-      "count": 4
-    }
-  },
-  "web/test/browser/admin.spec.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "web/test/browser/chat-attachment.spec.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "web/test/browser/dev-docs.spec.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "web/test/browser/loading.spec.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "web/test/browser/motion.spec.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "web/test/browser/proactive-check.spec.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "web/test/browser/start-screen.spec.ts": {
-    "no-unused-vars": {
       "count": 4
     }
   }
