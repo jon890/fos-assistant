@@ -22,11 +22,16 @@ import com.bifos.assistant.workspace.application.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceDeleter;
 import com.bifos.assistant.workspace.domain.WorkspaceDeletion;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
+import com.bifos.assistant.workspace.domain.WorkspacePath;
 import com.bifos.assistant.workspace.config.WorkspaceProperties;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +69,9 @@ class WorkspaceControllerDeleteTest {
 
     private final List<String> calls = new ArrayList<>();
     private RuntimeException helperFailure;
+    private boolean contractHelper;
+    private PathChange beforeHelper = target -> {
+    };
 
 
     @BeforeEach
@@ -164,11 +172,94 @@ class WorkspaceControllerDeleteTest {
     }
 
 
+    @Test
+    @DisplayName("파일만 지우기는 파일이면 도우미에 항목 상한 0 으로 지우고, 없으면 도우미를 부르지 않고 끝난 것으로 답한다")
+    void deleteFileUsesZeroEntryLimit() throws Exception {
+        Files.writeString(root.resolve("u301/a.txt"), "mine");
+        WorkspaceService service = service(SOCKET);
+
+        assertThat(service.deleteFile(MEMBER, "a.txt")).isTrue();
+        assertThat(service.deleteFile(MEMBER, "missing.txt")).isTrue();
+
+        assertThat(calls).containsExactly("u301 a.txt 0");
+    }
+
+
+    @Test
+    @DisplayName("파일만 지우기는 처음부터 폴더면 도우미를 부르지 않고 거짓이다. 확인 뒤 내용 있는 폴더로 바뀌면 도우미가 항목 상한 0 으로 지우지 않아 폴더와 안의 파일이 남고, 빈 폴더로 바뀌면 지워질 수 있다(받아들인 범위)")
+    void deleteFileKeepsDirectoriesWithContent() throws Exception {
+        Files.createDirectory(root.resolve("u301/dir"));
+        Files.writeString(root.resolve("u301/full.txt"), "file at check time");
+        Files.writeString(root.resolve("u301/empty.txt"), "file at check time");
+        WorkspaceService service = service(SOCKET);
+
+        assertThat(service.deleteFile(MEMBER, "dir")).isFalse();
+        assertThat(calls).isEmpty();
+
+        contractHelper = true;
+        beforeHelper = target -> {
+            Files.delete(target);
+            Files.createDirectory(target);
+            if (target.getFileName().toString().equals("full.txt")) {
+                Files.writeString(target.resolve("inner.txt"), "keep");
+            }
+        };
+        assertThat(service.deleteFile(MEMBER, "full.txt")).isFalse();
+        assertThat(root.resolve("u301/full.txt/inner.txt")).hasContent("keep");
+
+        assertThat(service.deleteFile(MEMBER, "empty.txt")).isTrue();
+        assertThat(root.resolve("u301/empty.txt")).doesNotExist();
+        assertThat(calls).containsExactly("u301 full.txt 0", "u301 empty.txt 0");
+    }
+
+
+    /** 도우미가 지우기 직전에 경로를 바꾼다. 확인과 지우기 사이의 경합을 만든다. */
+    private interface PathChange {
+
+        void change(Path target) throws IOException;
+    }
+
+
+    /** 계약(docs/features/agent/workspace/flow.md 의 「지우기」)대로 지우는 대역이다. 폴더는 안의 항목을 세어 상한을 넘으면 지우지 않는다. */
+    private WorkspaceDeletion contractDelete(String owner, WorkspacePath path, int maxEntries) throws IOException {
+        Path target = root.resolve(owner).resolve(path.value());
+        beforeHelper.change(target);
+        if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+            long entries;
+            try (Stream<Path> inside = Files.list(target)) {
+                entries = inside.count();
+            }
+            if (entries > maxEntries) {
+                throw new ApiException(ErrorCode.WORKSPACE_DELETE_TOO_MANY, "too many");
+            }
+            Files.delete(target);
+            return new WorkspaceDeletion(WorkspaceEntryKind.DIRECTORY, 1, 0);
+        }
+        Files.delete(target);
+        return new WorkspaceDeletion(WorkspaceEntryKind.FILE, 1, 0);
+    }
+
+
     private MockMvc mvc(String socket) {
+        return MockMvcBuilders.standaloneSetup(new WorkspaceController(service(socket), importer, new CurrentUserProvider()))
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .alwaysExpect(matchesContract("agent"))
+            .build();
+    }
+
+
+    private WorkspaceService service(String socket) {
         WorkspaceDeleter deleter = (owner, path, maxEntries) -> {
             calls.add(owner + " " + path.value() + " " + maxEntries);
             if (helperFailure != null) {
                 throw helperFailure;
+            }
+            if (contractHelper) {
+                try {
+                    return contractDelete(owner, path, maxEntries);
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
             }
             return new WorkspaceDeletion(WorkspaceEntryKind.FILE, 1, 4);
         };
@@ -177,9 +268,6 @@ class WorkspaceControllerDeleteTest {
             agentService,
             limiter,
             deleter);
-        return MockMvcBuilders.standaloneSetup(new WorkspaceController(service, importer, new CurrentUserProvider()))
-            .setControllerAdvice(new GlobalExceptionHandler())
-            .alwaysExpect(matchesContract("agent"))
-            .build();
+        return service;
     }
 }

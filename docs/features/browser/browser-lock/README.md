@@ -13,8 +13,10 @@ covers: `docs/features/browser/browser-lock/spec.md`
 
 ## 남은 운영 확인
 
-- 사람 계정으로 실제 브라우저를 한 번 왕복시켜 본다. "직접 할게요" 로 가져오기, "돌려주기" 로 돌려준 뒤 멈춘 단계부터 이어 가기, 띠의 "다 했어요" 로 카드를 마치기를 본다. 자동 테스트는 모두 통과했지만 원격 화면과 실제 Hermes 를 거치는 길은 운영에서만 확인할 수 있다.
-- 품질 묶음 `browser-lock` 은 여러 사이트를 차례로 보는 문항 하나뿐이라 잠금 동작(가져오기, 돌려주기, 기다림과 포기)을 넓게 다루지 않는다. 위 왕복의 결과를 기능 완료 증거로 남긴다.
+- 품질 묶음 `browser-lock` 이 잠금 동작을 본다. 평가 실행기가 화면과 같은 서비스로 단추를 누른다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)).
+  - `takeover-then-give-back`: 여러 페이지를 차례로 여는 일을 부탁하고, 비서가 브라우저를 쥔 도중에 "직접 할게요" 로 가져와 멈추는지, "돌려주기" 뒤 이어 가는지 본다.
+  - `handoff-finish-closes-card`: 부탁 카드를 띠의 "다 했어요" 로 마치면 카드가 닫히는지 본다.
+- 뒤에 선 일의 차례 기다림과 포기는 자동 테스트(`BrowserTurnsTest`, `BrowserTurnRequestsTest`)로 확인한다. 묶음 문항으로 두지 않는 까닭은 [평가 문항이 화면 단추를 누르기 설계](../../admin/eval-screen-actions/design.md) 의 "기능 묶음과 README" 가 갖는다.
 
 ## 남은 일
 

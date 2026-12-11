@@ -1,0 +1,1 @@
+{"id":"during-not-takeover","title":"t","questions":[{"id":"a","tag":"x","turns":[{"text":"x","actions":[{"type":"browser-give-back","when":"during"}]}],"expect":{"includes":["x"]}}]}
