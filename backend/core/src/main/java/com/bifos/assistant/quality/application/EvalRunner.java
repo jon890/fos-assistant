@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
@@ -54,10 +55,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 평가 한 번을 끝까지 돌린다(docs/features/admin/agent-quality/design.md 의 「평가 한 번의 흐름」).
- *
- * <p>고른 묶음의 문항을 파일 순서대로 하나씩 평가 전용 사용자의 새 대화로 보낸다. 사람이 보낸 질문과 같은 {@link ChatService#send} 길이고, 승인 카드는
- * 화면 단추와 같은 승인 서비스로 누른다. 문항이 끝나면 판정하고 그 대화가 만든 것을 바로 비운다. 배포 뒤 확인과는 겹쳐도 된다(스펙 DECISION23).
+ * 평가 사용자의 새 대화에서 문항을 차례로 보내고 판정한 뒤 문항이 만든 것을 비운다(docs/features/admin/agent-quality/design.md 의 「평가 한 번의 흐름」).
  */
 @Slf4j
 @Component
@@ -235,6 +233,10 @@ class EvalRunner {
                     failures = verdict.failures();
                 }
             }
+        } catch (EvalActionRejected ex) {
+            status = EvalItemStatus.FAILED;
+            reason = ACTION_FAILED;
+            failures = List.of(ex.getMessage());
         } catch (RuntimeException ex) {
             log.warn("평가 문항이 예외로 끝났다 bundle={} question={}", bundleId, question.id(), ex);
             driver.stopConversation(evaluation, opened.current());
@@ -242,7 +244,7 @@ class EvalRunner {
             reason = RUN_FAILED;
         }
         boolean environment = status != EvalItemStatus.PASSED && !(connectedAtStart && connection.atEnd(primary.hermesProfile()));
-        if (environment) {
+        if (environment && !ACTION_FAILED.equals(reason)) {
             // 도구를 받지 못한 채 돈 실패는 에이전트의 회귀가 아니다. 규칙 미달 목록을 비워 판정까지 가지 못한 문항(묶음의 오류)으로 센다.
             status = EvalItemStatus.FAILED;
             reason = ENVIRONMENT;
@@ -269,7 +271,8 @@ class EvalRunner {
                 answerScore = null;
             }
             cleaned = true;
-            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
+            boolean stopWork = ACTION_FAILED.equals(reason)
+                || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
                 boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, stopWork);
@@ -285,7 +288,7 @@ class EvalRunner {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
             status = EvalItemStatus.FAILED;
-            reason = RUN_FAILED;
+            reason = ACTION_FAILED.equals(reason) ? reason : RUN_FAILED;
             // 비우다 멈췄으므로 남은 것이 있다. 참으로 두면 줄에 「비우기 끝남」 이 적혀 다시 비우기가 이 줄을 고르지 않는다
             cleaned = false;
         } finally {
@@ -298,7 +301,6 @@ class EvalRunner {
     }
 
 
-    /** 문항 대화가 돌 모델이다. 고정한 모델이 있으면 단계보다 앞선다. */
     private record ModelPick(ModelTier tier, ModelChoice model) {
 
         PinnedModel pinned() {
@@ -381,7 +383,8 @@ class EvalRunner {
                 boolean nextWhileRunning = index + 1 < question.turns().size() && question.turns().get(index + 1).whileRunning();
                 attempt.midTurn = nextWhileRunning ? new MidTurnSend(question.turns().get(index + 1).text()) : null;
                 attempt.during = attempt.midTurn != null ? driver.whileRunning(evaluation, conversationId, attempt.midTurn)
-                    : during.isEmpty() ? null : actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail);
+                    : during.isEmpty() ? null : actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail, index,
+                        () -> observer.lastEventId(conversationId));
                 attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
                     : attempt.during == null ? driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline)
                         : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, attempt.during);
@@ -484,7 +487,6 @@ class EvalRunner {
         private boolean approvalFailed;
         private boolean skipped;
         private String questionFailure;
-        /** 하지 못한 차례 동작과 그 까닭이다. */
         private String actionFailure;
         private final EvalActionTrail trail = new EvalActionTrail();
         private UUID lastCard;

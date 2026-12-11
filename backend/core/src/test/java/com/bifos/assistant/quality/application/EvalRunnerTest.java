@@ -1257,6 +1257,65 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("승인한 브라우저 조작이 돌아 도중 가져오기가 거절되면 실행이 마감까지 이어져도 거절 코드가 묶음 오류에 남는다")
+    void keepsTakeoverRejectionWhenTurnWouldTimeOut() {
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            call.<BooleanSupplier>getArgument(6).getAsBoolean();
+            return TurnOutcome.TIMED_OUT;
+        });
+        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any()))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_APPROVAL_RUNNING, "approval is running"));
+        when(driver.running(CONVERSATION)).thenReturn(true);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
+
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
+        assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 서버가 거절했어요 BROWSER_APPROVAL_RUNNING");
+        assertThat(EvalJudge.isError(result)).isTrue();
+        verify(driver, never()).settle(any(), eq(CONVERSATION), anyBoolean());
+        InOrder cleanup = inOrder(cleaner, driver);
+        cleanup.verify(cleaner).rejectPending(any(), eq(CONVERSATION));
+        cleanup.verify(driver).stopConversation(any(), eq(CONVERSATION));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("마지막 동작이 도중 가져오기면 앞 차례와 가져오기 전 성공은 빼고 가져오기 뒤의 도구 성공으로만 판정한다")
+    void judgesOnlyToolsAfterLastTakeover(boolean succeededAfterTakeover) {
+        EvalTurn first = new EvalTurn("브라우저 준비해 줘", null, null, false, null, null, false, false, null,
+            List.of(EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)), false);
+        EvalTurn last = new EvalTurn("브라우저에서 이어서 읽어 줘", null, null, false, null, null, false, false, null,
+            List.of(EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.DURING)), false);
+        when(driver.send(any(), eq(CONVERSATION), eq(last.text()), anyList(), any(), any(), any())).thenAnswer(call -> {
+            assertThat(call.<BooleanSupplier>getArgument(6).getAsBoolean()).isTrue();
+            return TurnOutcome.DONE;
+        });
+        String tool = "mcp__fos_assistant__browser_page_read";
+        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
+        when(observer.lastEventId(CONVERSATION)).thenReturn(12L, 24L);
+        when(observer.toolsAfter(CONVERSATION, 12L)).thenReturn(List.of(new ToolObservation(tool, false)));
+        when(observer.toolsAfter(CONVERSATION, 24L)).thenReturn(List.of(new ToolObservation(tool, !succeededAfterTakeover)));
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null,
+            false, null, false, null, 0, null, false, false, false, false, null, null, false, List.of("browser_page_read"), null);
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(first, last), expect)), null);
+
+        verify(observer).toolsAfter(CONVERSATION, 24L);
+        verify(observer, never()).toolsAfter(CONVERSATION, 12L);
+        if (succeededAfterTakeover) {
+            assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+        } else {
+            assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+            assertThat(lastItem().failures()).containsExactly("TOOL_NOT_SUCCEEDED:afterAction:browser_page_read");
+        }
+    }
+
+
+    @Test
     @DisplayName("승인 카드를 누른 뒤 승인한 조작이 부탁 카드로 멈춰도 끝남으로 보고 「다 했어요」 를 눌러, 시간을 넘기지 않고 카드 닫힘을 판정한다")
     void finishesHandoffAfterApprovedCard() {
         boolean[] finished = {false};

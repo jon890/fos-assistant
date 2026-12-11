@@ -21,6 +21,7 @@ import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
@@ -34,6 +35,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -109,27 +111,21 @@ public class EvalActions {
      * 차례가 도는 동안 부를 확인이다(설계 「동작하는 때와 기다림」 의 {@code during}). 부를 때마다 다음 동작을 할 때가 됐는지 보고, 됐으면 한다. 가져오기는 비서 일이
      * 브라우저 차례를 쥔 때다. 그래야 그 일이 「사람이 가져감」 으로 멈추고 이어 갈 카드를 남긴다.
      *
-     * @return 동작을 모두 했거나 하나가 실패하면 참이 되는 확인
+     * @return 동작을 모두 했으면 참이 되는 확인. 서버가 거절하면 예외로 기다리기를 끝낸다
      */
-    public BooleanSupplier during(CurrentUser user, Long conversationId, UUID conversationPublicId, List<EvalAction> actions, EvalActionTrail trail) {
+    public BooleanSupplier during(CurrentUser user, Long conversationId, UUID conversationPublicId, List<EvalAction> actions,
+        EvalActionTrail trail, int index, LongSupplier lastEvent) {
         trail.startDuring();
         return () -> {
-            while (trail.duringFailure() == null && trail.duringCount() < actions.size()) {
+            while (trail.duringCount() < actions.size()) {
                 EvalAction action = actions.get(trail.duringCount());
-                if (action.type() == EvalActionType.BROWSER_TAKEOVER) {
-                    // 확인과 가져오기를 한 잠금 안에서 한다. 이 문항 대화의 일이 쥐기 전이면 다음 부름에 다시 본다
-                    if (!tookOver(user, conversationId, conversationPublicId, trail)) {
-                        return trail.duringFailure() != null;
-                    }
-                    trail.duringDone();
-                    continue;
+                long eventsBefore = lastEvent.getAsLong();
+                // 확인과 가져오기를 한 잠금 안에서 한다. 이 문항 대화의 일이 쥐기 전이면 다음 부름에 다시 본다
+                if (!tookOver(user, conversationId, conversationPublicId, trail, index, action.type())) {
+                    return false;
                 }
-                String failure = run(user, conversationId, conversationPublicId, action, trail);
-                if (failure != null) {
-                    trail.duringFailed("동작 " + action.type().key() + ": " + failure);
-                } else {
-                    trail.duringDone();
-                }
+                trail.acted(eventsBefore);
+                trail.duringDone();
             }
             return true;
         };
@@ -137,17 +133,19 @@ public class EvalActions {
 
 
     /**
-     * 이 문항 대화의 일이 쥐었을 때만 가져온다. 서버가 거절하면 까닭을 차례 도중 실패로 적는다.
+     * 이 문항 대화의 일이 쥐었을 때만 가져온다. 서버가 거절하면 원래 오류 코드로 차례 도중 실패를 알린다.
      *
-     * @return 가져왔으면 참. 아직 때가 아니거나 거절됐으면 거짓
+     * @return 가져왔으면 참. 아직 때가 아니면 거짓
      */
-    private boolean tookOver(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail) {
+    private boolean tookOver(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail, int index, EvalActionType type) {
+        if (type != EvalActionType.BROWSER_TAKEOVER) {
+            throw new IllegalArgumentException("unsupported during action: " + type.key());
+        }
         try {
             return outside.takeOverDuring(user, conversationId, conversationPublicId, trail);
         } catch (ApiException ex) {
             log.warn("평가 문항의 차례 도중 가져오기를 서버가 거절했다 code={}", ex.code());
-            trail.duringFailed("동작 " + EvalActionType.BROWSER_TAKEOVER.key() + ": 서버가 거절했어요 " + ex.code().name());
-            return false;
+            throw new EvalActionRejected(duringPrefix(index, type) + "서버가 거절했어요 " + ex.code().name());
         }
     }
 
@@ -162,14 +160,15 @@ public class EvalActions {
         if (actions.isEmpty()) {
             return null;
         }
-        String prefix = (index + 1) + "번째 차례 도중 ";
-        if (trail.duringFailure() != null) {
-            return prefix + trail.duringFailure();
-        }
         if (trail.duringCount() < actions.size()) {
-            return prefix + "동작 " + actions.get(trail.duringCount()).type().key() + ": 차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요";
+            return duringPrefix(index, actions.get(trail.duringCount()).type()) + "차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요";
         }
         return null;
+    }
+
+
+    private static String duringPrefix(int index, EvalActionType type) {
+        return (index + 1) + "번째 차례 도중 동작 " + type.key() + ": ";
     }
 
 
