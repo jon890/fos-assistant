@@ -22,7 +22,6 @@
 | 번호 | 규칙 한 문장 | 검사 |
 | --- | --- | --- |
 | [rule-1](rule-1.md) | auditing은 허용된 필드와 기존 Clock provider만 쓴다. | [AUDITING_LISTENERS_AND_CLOCK](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-2](rule-2.md) | 최상위 기능 사이에 순환을 만들지 않는다. | [TOP_LEVEL_PACKAGES_FREE_OF_CYCLES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-3](rule-3.md) | 최상위 패키지는 정해진 층 순서의 아래쪽만 쓴다. | [TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-4](rule-4.md) | shared는 다른 기능에 의존하지 않는다. | [SHARED_DOES_NOT_DEPEND_ON_DOMAINS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-5](rule-5.md) | 기능 안의 층은 허용된 방향으로만 의존한다. | [LAYER_DIRECTION](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
@@ -30,10 +29,8 @@
 | [rule-7](rule-7.md) | 관리자 서비스와 명령은 지정된 소유 경계에 둔다. | [AGENT_ADMIN_APPLICATION_PLACEMENT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-8](rule-8.md) | 관리자 HTTP 타입의 위치와 mapped 메서드 구성을 지킨다. | [AGENT_ADMIN_HTTP_CONTRACT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-9](rule-9.md) | 에이전트 정리 실행과 port와 결과는 소유 경계를 지킨다. | [AGENT_PURGE_CONTRACT_PLACEMENT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-10](rule-10.md) | orchestration은 mcp에 의존하지 않는다. | [ORCHESTRATION_DOES_NOT_DEPEND_ON_MCP](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-11](rule-11.md) | mcp는 Hermes 호출 타입과 런타임 실행 port를 직접 쓰지 않는다. | [MCP_DOES_NOT_CALL_HERMES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-12](rule-12.md) | orchestration은 ChatService에 의존하지 않는다. | [ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-13](rule-13.md) | hermes는 people에 의존하지 않는다. | [HERMES_DOES_NOT_DEPEND_ON_PEOPLE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-14](rule-14.md) | Jackson 2 core와 databind를 쓰지 않는다. | [NO_JACKSON_2_DATABIND](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-15](rule-15.md) | 컨트롤러 안에 record를 두지 않는다. | [CONTROLLERS_HAVE_NO_NESTED_RECORDS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-16](rule-16.md) | 테스트 문장은 메서드의 DisplayName으로 쓴다. | [TEST_METHODS_HAVE_DISPLAY_NAME](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
@@ -47,7 +44,6 @@
 | [rule-24](rule-24.md) | ConfigurationProperties에는 Validated를 단다. | [CONFIGURATION_PROPERTIES_ARE_VALIDATED](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-25](rule-25.md) | 서비스와 infra의 중첩 구현 타입은 private으로 둔다. | [SERVICES_DO_NOT_EXPOSE_NESTED_TYPES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-26](rule-26.md) | 저장 enum은 domain.type에 둔다. | [ENUMERATED_FIELDS_USE_DOMAIN_TYPE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-27](rule-27.md) | domain.type은 위 역할에 의존하지 않는다. | [DOMAIN_TYPE_DEPENDS_ON_NOTHING_ABOVE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-28](rule-28.md) | 실행 중 설정 record는 LiveProperties로 읽는다. | [LIVE_SETTINGS_ONLY_THROUGH_LIVE_PROPERTIES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-29](rule-29.md) | Hermes timeout 설정은 허용된 경로로만 읽는다. | [HERMES_TIMEOUTS_ONLY_THROUGH_LIVE_PROPERTIES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-30](rule-30.md) | 엔티티는 소유 domain.entity에 하나씩 둔다. | [ENTITIES_IN_OWNED_ENTITY_PACKAGE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
@@ -95,7 +91,6 @@
 | [rule-77](rule-77.md) | 하위 기능으로 나눈 기능은 루트에 역할 패키지를 두지 않는다. | [SPLIT_FEATURES_HAVE_NO_ROOT_ROLES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-78](rule-78.md) | 운영 클래스의 단순 이름은 겹치지 않는다. | [SIMPLE_CLASS_NAMES_ARE_UNIQUE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-79](rule-79.md) | admin은 하위 기능 아래에 application, application.dto, presentation만 둔다. | [ADMIN_PACKAGE_SHAPE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-80](rule-80.md) | 기능은 admin을 쓰지 않는다. | [FEATURES_DO_NOT_DEPEND_ON_ADMIN](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-81](rule-81.md) | admin은 기능의 application과 application.dto만 쓴다. | [ADMIN_USES_ONLY_FEATURE_APPLICATION](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-82](rule-82.md) | admin의 엔드포인트는 requireAdmin을 부른다. | [ADMIN_ENDPOINTS_REQUIRE_ADMIN](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-83](rule-83.md) | requireAdmin은 admin 안에서만 부른다. | [REQUIRE_ADMIN_ONLY_IN_ADMIN](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
@@ -103,7 +98,6 @@
 | [rule-85](rule-85.md) | DB 테이블과 컬럼 이름은 lower_snake_case로 쓴다. | [스키마 이름 검사](../../backend/core/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java) |
 | [rule-86](rule-86.md) | 운영 코드에 필드 주입을 두지 않는다. | [소스 선언 검사](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java) |
 | [rule-87](rule-87.md) | 엔티티에 Lombok @Data, @Setter, @EqualsAndHashCode, @ToString을 붙이지 않는다. | [소스 선언 검사](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java) |
-| [rule-88](rule-88.md) | runtime은 hermes에 의존하지 않는다. | [RUNTIME_DOES_NOT_KNOW_HERMES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-89](rule-89.md) | hermes 밖은 Hermes의 실행 port와 실행 타입에 의존하지 않는다. | [ONLY_HERMES_USES_HERMES_RUN_TYPES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-90](rule-90.md) | acp 밖은 ACP 구현에 의존하지 않는다. | [ONLY_ACP_USES_ACP](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-91](rule-91.md) | 지금 동작 문서와 에이전트 지침은 프레임워크와 런타임 버전을 적지 않고 빌드 파일을 가리킨다. | [문서 버전 표기](../../test/repo/doc-versions.test.ts), [리뷰](../../AGENTS.md) |
@@ -116,11 +110,17 @@
 
 | 번호 | 넘긴 곳 |
 | --- | --- |
+| [rule-2](rule-2.md) | 폐지했다. rule-3 의 순서표가 한 방향이라 순환이 생길 수 없다. |
+| [rule-10](rule-10.md) | 폐지했다. rule-3 의 순서표에서 mcp 가 orchestration 위에 있다. |
+| [rule-13](rule-13.md) | 폐지했다. rule-3 의 순서표에서 people 이 hermes 위에 있다. |
+| [rule-27](rule-27.md) | 폐지했다. rule-5 의 층 방향이 domain 에서 위 층으로 가는 의존을 막는다. |
 | [rule-37](rule-37.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-38](rule-38.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-39](rule-39.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-40](rule-40.md) | [rule-35](rule-35.md)로 합쳤다. |
 | [rule-41](rule-41.md) | [rule-35](rule-35.md)로 합쳤다. |
+| [rule-80](rule-80.md) | 폐지했다. rule-3 의 순서표에서 admin 이 맨 위다. |
+| [rule-88](rule-88.md) | 폐지했다. rule-3 의 순서표에서 runtime 이 hermes 아래에 있다. |
 
 ## 정리 계획
 
@@ -171,17 +171,10 @@
 
 | 번호 | 까닭 | 코드 참조 수 |
 | --- | --- | --- |
-| rule-2 | rule-3 의 순서표가 한 방향이라 순환이 생길 수 없다 | 8 |
-| rule-10 | 순서표에서 mcp 가 orchestration 위에 있다 | 6 |
-| rule-13 | 순서표에서 people 이 hermes 위에 있다 | 2 |
-| rule-80 | 순서표에서 admin 이 맨 위다 | 3 |
-| rule-88 | 순서표에서 runtime 이 hermes 아래에 있다 | 4 |
-| rule-27 | rule-5 의 층 방향이 domain 에서 위 층으로 가는 의존을 막는다 | 2 |
 | rule-7, rule-8, rule-9, rule-23 | 클래스 이름을 고정해 한 번의 패키지 이동만 지켰다. 위치는 rule-70, rule-72, rule-74, rule-79 가, 관리자 확인은 rule-82 가 모든 기능에 같은 규칙으로 지킨다 | 각 2 |
 | rule-58 | 패키지 구조와 상관없는 화면 문구 지침이다. web 문서로 옮긴다 | 3 |
 
 코드 참조 수는 `docs/code-rules/` 밖에서 번호를 쓴 줄 수다.
-rule-2, 10, 13, 80, 88 을 폐지하는 PR 은 rule-3 의 기준 파일에 얼린 줄이 없는지 먼저 확인한다. 얼린 줄이 있으면 그 간선이 순환을 만들 수 있다.
 
 ### 자동화
 
@@ -198,7 +191,6 @@ rule-61 과 rule-63 은 자동화 방법을 찾지 못해 리뷰로 둔다.
 ### PR 단계
 
 1. 번호 넘김 장치와 이 계획, Checkstyle 묶음(rule-35). 이 PR 이다.
-2. rule-3 이 막는 폐지(rule-2, 10, 13, 80, 88)와 rule-27. ArchRule 과 그 테스트를 지운다. rule-27 은 rule-5 의 기준 파일에 domain 줄이 없는지 먼저 확인한다.
 3. 클래스 이름을 고정한 폐지(rule-7, 8, 9, 23). 관련 테스트 코드 약 1,600줄을 지운다.
 4. rule-58 을 web 문서로 옮기고 폐지한다.
 5. backend 구조 묶음(rule-3, 5, 11, 26, 70, 76, 79). ArchRule 의 `/** rule-N: */` 주석을 남길 번호로 바꾼다.
