@@ -2,7 +2,7 @@
 
 API 를 바꾸는 사람이 `contracts/` 의 OpenAPI 스펙과 변경 조각을 고친 때부터, 백엔드 테스트가 코드와 응답을 대조하고 웹이 생성 타입을 쓰며, main 에서 계약 버전이 올라갈 때까지의 흐름이다.
 
-대조: 2026-12-08 (main d4d538a55)
+대조: 2026-12-11 (main 4954ee7ee)
 
 기능의 핵심과 처음 볼 곳은 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
 
@@ -20,7 +20,6 @@ flowchart TD
   use[웹 라우트와 JSON, SSE 를 읽는 코드가 생성 타입을 쓴다]:::web
   main[PR 이 main 에 머지된다]:::cp
   version[contract-version workflow 가 버전 PR 을 열거나 고친다]:::cp
-  rest[나머지 영역의 응답 검사와 웹 타입, Java record 생성]:::future
 
   edit --> lint
   edit --> paths
@@ -30,16 +29,12 @@ flowchart TD
   paths --> main
   mock --> main
   main --> version
-  mock -.-> rest
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
-  classDef hermes fill:#fef3c7,stroke:#b45309
-  classDef plugin fill:#fce7f3,stroke:#be185d
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
 ```
 
-색은 층이다. 파랑은 웹, 초록은 Control Plane 과 그 계약을 지키는 CI 검사, 회색 점선은 아직 하지 않은 자리다.
+색은 층이다. 파랑은 웹, 초록은 Control Plane 과 그 계약을 지키는 CI 검사다.
 
 | 단계 | 맡는 층 | 자세한 절 |
 | --- | --- | --- |
@@ -55,7 +50,7 @@ flowchart TD
 
 ## 지금 동작
 
-- 계약 1.0.0 이 `contracts/control-plane/` 에 있고, 경로와 메서드, 오류 code 목록을 백엔드 테스트(`ContractPathsTest`, `ErrorCodeContractTest`)가 코드와 대조한다.
+- 계약이 `contracts/control-plane/` 에 있고, 경로와 메서드, 오류 code 목록을 백엔드 테스트(`ContractPathsTest`, `ErrorCodeContractTest`)가 코드와 대조한다.
 - CI 의 `quality` 잡이 Redocly lint 를 경고까지 실패로 돌리고, `unit` 잡이 변경 조각을 검사한다(`scripts/contracts/changes.ts check`).
 - main 에 `contracts/changes/` 조각이 들어오면 `contract-version` workflow 가 버전 PR 을 열거나 고친다. App 토큰이 없으면 workflow 가 실패하고 조각은 main 에 남는다.
 - 서버는 API 문서와 Swagger UI 를 내지 않는다.
@@ -68,4 +63,4 @@ flowchart TD
 - 플러그인 연결 영역(연결, 단추 연결, 전문 에이전트, 승인 요청, 상시 허락, 플러그인 목록, 상품 카드)도 MockMvc 와 HTTP 통합 테스트에서 응답을 대조하고, 상태 값 칸의 enum 은 Java enum 과 값 집합을 대조한다. 웹 라우트는 계약 경로로 부르고 화면 타입은 계약의 칸이 모두 있는지 타입 검사가 본다.
 - 개인 작업 지식(목록, 이력, 수정, 삭제, 정리, 공용 제안)도 HTTP 통합 테스트에서 응답을 대조하고, 정리 까닭과 정리 동작의 enum 은 Java enum 과 값 집합을 대조한다. 웹 라우트와 작업 지식 화면은 계약 경로와 생성 타입을 쓴다.
 - Control Plane 밖(Hermes 플러그인, 커넥터 실행기, 운영 배포)이 부르는 `/internal` 경로 가운데 정형 응답을 내는 경로도 HTTP 통합 테스트와 MockMvc 에서 응답을 대조한다. 인증 필터가 본문 없이 낸 401 도 계약에 적혀 있다. 본문을 그대로 넘기는 브라우저 중계와 플러그인 중계는 본문을 `{}` 로 두고 대조하지 않는다. 배포 받지 않기 상태와 값 받기 거절 까닭의 enum 은 Java 값과 값 집합을 대조한다.
-- 모든 영역의 응답 검사가 붙었다. Java record 생성은 이후 PR 에서 진행한다.
+- 모든 영역의 응답 검사가 붙었고, 2단계로 옮긴 응답은 계약에서 만든 Java record 를 쓴다. 3단계(컨트롤러 인터페이스)는 선택이고 아직 정하지 않았다.
