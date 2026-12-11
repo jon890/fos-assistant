@@ -71,9 +71,7 @@ public class AgentDelegationService {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final UserExecutionLimiter limiter;
 
-    /**
-     * 같은 호출 확인과 자리 판정부터 실행 줄 저장까지 한 프로세스에서 루트별로 잠근다.
-     */
+    /** 같은 호출 확인과 자리 판정부터 실행 줄 저장까지 한 프로세스에서 루트별로 잠근다. */
     private final ReentrantLock[] rootLocks = new ReentrantLock[ROOT_LOCK_STRIPES];
 
     private final DelegationRuns runs;
@@ -316,7 +314,8 @@ public class AgentDelegationService {
         if (checkTree && !checkGuard.delegateAllowed(origin, agent)) {
             return rejected(Failure.CHECK_TARGET, origin, "살펴보기 트리에서 다른 에이전트에 맡기려 했다");
         }
-
+        // 브리핑이 맡기면 그 에이전트에 붙은 서비스의 사용자 지침을 맡기는 글 뒤에 붙인다(briefing-personalization 스펙 DECISION21)
+        String sent = checkTree ? checkGuard.withBriefingGuides(origin, agent, task) : task;
         Long rootId = origin.treeRootId();
         long deadline = System.nanoTime() + settings.submitTimeout().toNanos();
         Handoff handoff;
@@ -357,7 +356,7 @@ public class AgentDelegationService {
             try {
                 backgroundTasks.start(
                     "agent-delegate-" + rootId,
-                    () -> runs.run(user, conversation.get(), origin, agent, task, delegationKey, checkTree, started));
+                    () -> runs.run(user, conversation.get(), origin, agent, sent, delegationKey, checkTree, started));
             } catch (RuntimeException | Error ex) {
                 runs.release();
                 log.warn("위임 실행 스레드를 띄우지 못했다 originExecutionId={}", origin.id(), ex);
