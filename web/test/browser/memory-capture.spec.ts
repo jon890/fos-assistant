@@ -123,6 +123,29 @@ test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진�
   expect(undone[0]).toMatch(/\/api\/memory-captures\/1\/undo$/);
 });
 
+test("지식 문서를 고친 줄은 본문 없이 한 줄과 기억에서 보기 링크, 되돌리기만 보인다", async ({
+  page,
+}) => {
+  await open(page, "기억 기록 검사 지식 고침", [
+    capture(0, {
+      kind: "UPDATED",
+      document: true,
+      title: "아침 브리핑 편성표",
+      content: "## 평일\n- 일정을 먼저 알린다",
+    }),
+  ]);
+
+  const row = page.getByTestId("memory-capture");
+  await expect(row).toContainText("지식을 고쳤어요: 아침 브리핑 편성표");
+  await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
+  await expect(row).not.toContainText("일정을 먼저 알린다");
+  await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
+  await expect(page.getByTestId("memory-capture-undo")).toBeVisible();
+  const link = page.getByTestId("memory-capture-open");
+  await expect(link).toHaveText("기억에서 보기");
+  await expect(link).toHaveAttribute("href", "/memory?memory=101");
+});
+
 test("남은 제안의 기록은 그리지 않고 받아들이기와 거절 단추도 없다", async ({
   page,
 }) => {

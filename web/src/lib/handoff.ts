@@ -13,6 +13,7 @@ export type HandoffNeed =
   | "UNEXPECTED_PAGE"
   | "HUMAN_BROWSER"
   | "CONNECTION"
+  | "SIMPLE_AUTH"
   | "PAYMENT"
   | "PAYMENT_AUTH"
   | "TAB_CHECK"
@@ -26,6 +27,7 @@ export const HANDOFF_NEEDS: readonly HandoffNeed[] = [
   "UNEXPECTED_PAGE",
   "HUMAN_BROWSER",
   "CONNECTION",
+  "SIMPLE_AUTH",
   "PAYMENT",
   "PAYMENT_AUTH",
   "TAB_CHECK",
@@ -100,6 +102,11 @@ export const HANDOFF_TEXT: Record<
   CONNECTION: {
     title: "서비스 연결이 필요해요",
     done: "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+  },
+  // 간편인증을 마친 화면은 새로 연 인증 탭에 남아 비서가 지금 화면을 다시 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
+  SIMPLE_AUTH: {
+    title: "간편인증이 필요해요",
+    done: "「내 브라우저」에서 간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.",
   },
   PAYMENT: {
     title: "「내 브라우저」에서 결제해 주세요",
@@ -236,11 +243,12 @@ export function handoffDoneHint(need: HandoffNeed): string {
 }
 
 /**
- * 옆 패널 대신 그 실행의 답 아래 카드로 그리는 단계다. 로그인은 로그인 카드, 연결 칸은 연결 카드다
- * (`docs/features/browser/in-chat-login/design.md` 의 「PR1 카드의 자리(웹)」, 「PR5 연결 칸을 대화에서 받기」).
+ * 옆 패널 대신 그 실행의 답 아래 카드로 그리는 단계다. 로그인은 로그인 카드, 연결 칸은 연결 카드, 간편인증은 간편인증 카드다
+ * (`docs/features/browser/in-chat-login/design.md` 의 「PR1 카드의 자리(웹)」, 「PR5 연결 칸을 대화에서 받기」,
+ * `docs/features/connectors/chat-service-connection/design.md` 의 「PR8 간편인증 카드」).
  */
 export function inChatHandoff(need: HandoffNeed): boolean {
-  return need === "LOGIN" || need === "CONNECTION";
+  return need === "LOGIN" || need === "CONNECTION" || need === "SIMPLE_AUTH";
 }
 
 /** 넘기기 응답의 `tab` 모양이다. 웹은 이 값을 쓰지 않고 모양만 본다. */

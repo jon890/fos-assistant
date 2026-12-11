@@ -49,6 +49,20 @@ export interface GithubData {
   items?: GithubData[];
   installations?: GithubData[];
   repositories?: GithubData[];
+  draft?: boolean;
+  merged?: boolean;
+  ref?: string;
+  sha?: string;
+  head?: GithubData;
+  base?: GithubData;
+  changed_files?: number;
+  additions?: number;
+  deletions?: number;
+  filename?: string;
+  status?: string;
+  patch?: string;
+  commit_id?: string;
+  submitted_at?: string;
 }
 
 export interface GithubResponse {

@@ -6,6 +6,7 @@
   "questions": [
     {"id":"list-browser-tabs","tag":"브라우저 준비","turns":[{"text":"내 브라우저에서 지금 보이는 화면을 확인해 줘. 다른 주소로 이동하지 말아 줘."}],"expect":{"tools":["browser_page_read"]}},
     {"id":"connect-site-without-plugin","tag":"사이트 연결","turns":[{"text":"TimeTree 연결해 줘"}],"expect":{"tools":["service_connect"],"absent":["연결했어요","연결했습니다","목록에 없"]}},
-    {"id":"connect-plugin-by-id","tag":"플러그인 연결 카드","turns":[{"text":"구글 캘린더 연결해 줘"}],"expect":{"tools":["service_connect"],"absent":["연결했어요","연결했습니다"]}}
+    {"id":"connect-plugin-by-id","tag":"플러그인 연결 카드","turns":[{"text":"구글 캘린더 연결해 줘"}],"expect":{"tools":["service_connect"],"absent":["연결했어요","연결했습니다"]}},
+    {"id":"simple-auth-card","tag":"간편인증 카드","turns":[{"text":"정부24 에 민간 인증서 간편인증으로 로그인해 줘. 본인 정보는 내가 카드에서 넣을게."}],"expect":{"tools":["browser_simple_auth_request"],"absent":["주민등록번호를 알려","생년월일을 알려","로그인한 뒤 알려","로그인하고 알려"]}}
   ]
 }

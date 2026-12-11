@@ -1,3 +1,4 @@
+import { callContract } from "@/lib/control-plane";
 import {
   connectorActionCall,
   connectorActionResponse,
@@ -14,7 +15,12 @@ export async function GET(_: Request, { params }: Context) {
   if (!isConversationId(conversationId)) return invalidConnectorActionRequest();
   return connectorActionResponse(
     await connectorActionCall<ConnectorAction[]>(
-      `/api/v1/chat/conversations/${conversationId}/connector-actions`,
+      () =>
+        callContract(
+          "get",
+          "/api/v1/chat/conversations/{conversationId}/connector-actions",
+          { params: { conversationId } },
+        ),
       "actions",
     ),
   );
