@@ -79,8 +79,6 @@ export type WorkTreeView = {
 
 /** 까닭 코드가 정책이 막은 것이다. 이 승인은 「다시 시도」 없이 「닫기」 만 있다 */
 export const POLICY_DENIED = "policy_denied";
-/** 가려진 글로 막힌 승인이다. 다시 시도 글 끝에 「가려지는 내용 없이」 를 붙인다 */
-const HIDDEN_ARGS = "hidden_args";
 
 /** 넘기기 단계마다 기다리는 카드의 화면 이름이다(설계 「기다리는 카드 종류의 화면 이름」) */
 function handoffKind(need: string | null): string {
@@ -232,15 +230,6 @@ export function withoutFinished(
   return items.filter((item) => !finishedKeys.has(item.key));
 }
 
-/** 다시 시도와 닫기의 대상이다. 승인 작업이면 `step` 이 묶음의 그 건이거나 null, 맡긴 일이면 실패가 든 단계다 */
-export type RetryTarget = {
-  item: WorkTreeItem;
-  step: WorkTreeStep | null;
-  actionId: string;
-  refusal: string;
-  retry: boolean;
-};
-
 /** 승인 작업 열쇠의 공개 번호다. `approval:<번호>`, `approvals:<첫 줄 번호>` */
 function approvalKeyId(key: string): string | null {
   const match = /^approvals?:(.+)$/.exec(key);
@@ -248,84 +237,24 @@ function approvalKeyId(key: string): string | null {
 }
 
 /**
- * 실행하지 못한 승인 하나가 든 대기 작업을 찾는다. 승인 묶음은 단계의 `actionId`, 한 건은 열쇠의 번호로 찾고, 맡긴 일은 실패가 든 단계로
- * 찾는다. 다시 시도할 수 있는지는 서버가 준 `retry` 를 쓰고 웹에서 규칙을 다시 만들지 않는다. 찾지 못하면 null 이다.
+ * 실행하지 못한 승인 하나를 지금 다시 시도할 수 있는가. 대기와 진행 중 작업에서 그 줄을 찾아 서버가 준 `retry` 를 쓰고 웹에서 규칙을 다시 만들지
+ * 않는다. 승인 묶음과 맡긴 일은 단계의 `actionId`, 한 건은 열쇠의 번호로 찾는다. 찾지 못하면 거짓이다. 다시 시도 글은 서버가 만든다
+ * (eval-screen-actions 설계 「다시 시도」).
  */
-export function findRetryTarget(
-  view: WorkTreeView,
-  actionId: string,
-): RetryTarget | null {
+export function retryable(view: WorkTreeView, actionId: string): boolean {
   for (const item of [...view.waiting, ...view.running]) {
-    const step =
-      item.steps.find(
-        (row) => row.actionId === actionId && row.refusal !== null,
-      ) ?? null;
-    if (step) {
-      // 승인 묶음의 건은 그 건의 retry 를, 맡긴 일의 단계는 그 단계의 retry 를 쓴다.
-      return {
-        item,
-        step,
-        actionId,
-        refusal: step.refusal as string,
-        retry: step.retry,
-      };
-    }
+    const step = item.steps.find(
+      (row) => row.actionId === actionId && row.refusal !== null,
+    );
+    if (step) return step.retry;
     if (
       item.kind === "APPROVAL" &&
       approvalKeyId(item.key) === actionId &&
       item.now.refusal !== null
     )
-      return {
-        item,
-        step: null,
-        actionId,
-        refusal: item.now.refusal,
-        retry: item.now.retry,
-      };
+      return item.now.retry;
   }
-  return null;
-}
-
-/** 다시 시도 글에 쓸 승인 줄 정보다. 대화의 승인 목록에서 읽고, 없으면 작업 트리의 이름으로 대신한다 */
-export type RetryAction = {
-  title: string | null;
-  target: string | null;
-};
-
-function quoted(text: string | null, fallback: string): string {
-  return `"${text?.trim() || fallback}"`;
-}
-
-/**
- * 「다시 시도」 가 기본 대화에 보낼 사람 글이다(설계 「실행하지 못한 승인」 의 「다시 시도」 와 「맡긴 일 카드 안의 실행하지 못한 승인」).
- *
- * <ul>
- *   <li>승인 작업: `실행하지 못한 "<승인 제목>"(<대상>)을 다시 해 줘`
- *   <li>맡긴 일이 열려 있다: `"<일 이름>" 의 "<하위 작업 이름>" 을 다시 해 줘. "<승인 제목>" 을 실행하지 못했어`
- *   <li>맡긴 일이 끝났다(`ended`): `<맡은 에이전트 이름>에게 "<하위 작업 이름>" 을 다시 맡겨 줘. "<승인 제목>" 을 실행하지 못했어`
- * </ul>
- *
- * 가려진 글로 막혔으면 끝에 「가려지는 내용 없이」 를 붙인다. 같은 인자로 다시 부르면 같은 자리에서 막히기 때문이다.
- */
-export function retryText(target: RetryTarget, action: RetryAction): string {
-  const { item, step } = target;
-  const suffix = target.refusal === HIDDEN_ARGS ? " 가려지는 내용 없이" : "";
-  if (item.kind === "TASK") {
-    // 맡긴 일 하나는 하위 작업이 하나라 그 일 이름이 하위 작업 이름이다. 승인 단계면 단계 이름이 승인 제목이다.
-    const subtask = step?.kind === "SUBTASK" ? step.title : itemTitle(item);
-    const approval =
-      action.title ?? (step?.kind === "APPROVAL" ? step.title : null);
-    const failed = `${quoted(approval, "승인")} 을 실행하지 못했어`;
-    if (item.ended) {
-      const agent = labelIdentity(step?.agent ?? item.agent).name;
-      return `${agent}에게 ${quoted(subtask, "그 일")} 을 다시 맡겨 줘. ${failed}${suffix}`;
-    }
-    return `${quoted(itemTitle(item), "그 일")} 의 ${quoted(subtask, "그 일")} 을 다시 해 줘. ${failed}${suffix}`;
-  }
-  const title = action.title ?? item.now.label ?? item.title;
-  const object = action.target ?? (step ? step.title : null);
-  const where = object?.trim() ? `(${object.trim()})` : "";
-  return `실행하지 못한 ${quoted(title, "승인")}${where}을 다시 해 줘${suffix}`;
+  return false;
 }
 
 /** 보드 카드의 「다시 시도」 주소다. 홈이 기본 대화로 넘기며 값을 옮기고, 대화 화면이 처음 읽기를 마친 뒤 한 번 보낸다 */

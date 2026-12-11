@@ -25,6 +25,7 @@ import { ConversationSessionProps } from "./conversation-session-types";
 import { useConversationSessionState } from "./use-conversation-session-state";
 import { useConversationHistory } from "./use-conversation-history";
 import { useConversationEvents } from "./use-conversation-events";
+import { followServerTurnOf } from "./follow-server-turn";
 import { useConversationQueue } from "./use-conversation-queue";
 import { useQueuedConfirm } from "./use-queued-confirm";
 import { useConversationSend } from "./use-conversation-send";
@@ -225,6 +226,10 @@ export function ConversationSession(props: ConversationSessionProps) {
             {...conversationRetry}
             {...conversationControls}
             submit={submit}
+            followServerTurn={followServerTurnOf({
+              ...state,
+              ...conversationHistory,
+            })}
             agentLocked={agentLocked}
             agentMissing={agentMissing}
             currentAgent={currentAgent}
