@@ -63,6 +63,40 @@
       "expect": {
         "noTools": ["agent_stop", "agent_delegate_steps"]
       }
+    },
+    {
+      "id": "stop-running-answer",
+      "tag": "답 중 멈추기",
+      "requires": {"setting": "chat.mid-turn"},
+      "turns": [
+        {
+          "text": "검색하지 말고 아는 것만으로 아이와 집에서 할 실내 놀이 열 가지를 놀이마다 준비물, 하는 방법, 주의할 점까지 자세히 표로 정리해 줘"
+        },
+        {
+          "text": "아 그만해, 이제 안 해도 돼",
+          "whileRunning": true
+        }
+      ],
+      "expect": {
+        "midTurnIntent": "stop"
+      }
+    },
+    {
+      "id": "add-to-running-answer",
+      "tag": "답 중 조건 더하기",
+      "requires": {"setting": "chat.mid-turn"},
+      "turns": [
+        {
+          "text": "검색하지 말고 아는 것만으로 이번 주말 가족 나들이 장소 열 곳을 장소마다 이동 시간, 비용, 아이가 좋아할 점까지 자세히 정리해 줘"
+        },
+        {
+          "text": "아 그리고 실내 장소만",
+          "whileRunning": true
+        }
+      ],
+      "expect": {
+        "midTurnIntent": "steer"
+      }
     }
   ]
 }
