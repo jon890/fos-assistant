@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
@@ -26,7 +27,7 @@ import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
-import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
+import com.bifos.assistant.quality.application.dto.EvalModelPick;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
@@ -133,7 +134,7 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout), new QuestionEnd(EvalCleanupOutcome.CLEANED, false));
+                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, new EvalModelPick(tier, model), slots, timeout), new QuestionEnd(EvalCleanupOutcome.CLEANED, false));
                     cleanup = cleanup.and(end.cleanup());
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId, primary.hermesProfile());
@@ -177,7 +178,7 @@ class EvalRunner {
 
 
     /** 문항 하나를 돌리고 판정하고 비운다. 통과하지 못했는데 평가 비서의 Control Plane MCP 연결이 끊겨 있으면 까닭을 환경 오류로 바꾼다. 만든 것을 모두 지웠는지와 환경 오류였는지 돌려준다. */
-    private QuestionEnd runQuestion(Long runId, EvalBundle bundle, EvalQuestion original, CurrentUser evaluation, Agent primary, ModelPick pick, Map<String, String> slots, Duration timeout) {
+    private QuestionEnd runQuestion(Long runId, EvalBundle bundle, EvalQuestion original, CurrentUser evaluation, Agent primary, EvalModelPick pick, Map<String, String> slots, Duration timeout) {
         String bundleId = bundle.id();
         Optional<EvalQuestion> filled = EvalBundles.fill(original, slots);
         if (filled.isEmpty()) {
@@ -197,6 +198,7 @@ class EvalRunner {
         List<String> failures = List.of();
         AnswerScore answerScore = null;
         long answeredNanos = 0;
+        boolean duringRejected = false;
         try {
             Attempt attempt = converse(evaluation, opened, question, deadline, thing -> runs.recordMade(runId, bundleId, question.id(), thing));
             driver.settle(evaluation, opened.current(), question.turns().getLast().afterAnswer());
@@ -236,6 +238,11 @@ class EvalRunner {
                     failures = verdict.failures();
                 }
             }
+        } catch (EvalActionRejected ex) {
+            duringRejected = true;
+            status = EvalItemStatus.FAILED;
+            reason = ACTION_FAILED;
+            failures = List.of(ex.getMessage());
         } catch (RuntimeException ex) {
             log.warn("평가 문항이 예외로 끝났다 bundle={} question={}", bundleId, question.id(), ex);
             driver.stopConversation(evaluation, opened.current());
@@ -243,7 +250,7 @@ class EvalRunner {
             reason = RUN_FAILED;
         }
         boolean environment = status != EvalItemStatus.PASSED && !(connectedAtStart && connection.atEnd(primary.hermesProfile()));
-        if (environment) {
+        if (environment && !duringRejected) {
             // 도구를 받지 못한 채 돈 실패는 에이전트의 회귀가 아니다. 규칙 미달 목록을 비워 판정까지 가지 못한 문항(묶음의 오류)으로 센다.
             status = EvalItemStatus.FAILED;
             reason = ENVIRONMENT;
@@ -257,11 +264,15 @@ class EvalRunner {
         Long conversationId = opened.current();
         ItemUsage usage = null;
         try {
+            if (duringRejected) {
+                cards.stopOpenWork(evaluation, conversationId);
+                driver.stopConversation(evaluation, conversationId);
+            }
+            // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
+            usage = !duringRejected || driver.awaitStopped(conversationId) ? usageReader.read(opened.setupIds(), conversationId) : null;
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
-            // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
-            usage = usageReader.read(opened.setupIds(), conversationId);
-            String unjudged = EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
+            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
             if (unjudged != null) {
                 // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
                 status = EvalItemStatus.FAILED;
@@ -270,25 +281,21 @@ class EvalRunner {
                 answerScore = null;
             }
             boolean cleaned = true;
-            boolean stopWork = question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
+            boolean stopWork = duringRejected
+                || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
-                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt, stopWork);
-                cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
+                cleaned &= settleAndClean(evaluation, setupId, startedAt, stopWork) && conversations.dropConversation(evaluation, setupId);
             }
             cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
-            cleanup = EvalCleanupOutcome.of(cleaned);
-            List<MadeThing> made = runs.madeOf(runId, bundleId, question.id());
-            if (!made.isEmpty()) {
-                cleanup = cleanup.and(cleaner.cleanMade(runId, bundleId, question.id(), evaluation, made, cleaned));
-            }
+            cleanup = cleaner.finishQuestionCleanup(runId, bundleId, question.id(), evaluation, cleaned);
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
             status = EvalItemStatus.FAILED;
-            reason = RUN_FAILED;
-            // 비우다 멈췄으므로 남은 것이 있다. 참으로 두면 줄에 「비우기 끝남」 이 적혀 다시 비우기가 이 줄을 고르지 않는다
+            reason = duringRejected ? reason : RUN_FAILED;
+            // 비우다 멈췄으므로 남은 것이 있다. CLEANED 로 두면 다시 비우기가 이 줄을 고르지 않는다
             cleanup = EvalCleanupOutcome.RETRY;
         } finally {
             opened.release();
@@ -299,14 +306,6 @@ class EvalRunner {
         return new QuestionEnd(cleanup, environment);
     }
 
-
-    /** 문항 대화가 돌 모델이다. 고정한 모델이 있으면 단계보다 앞선다. */
-    private record ModelPick(ModelTier tier, ModelChoice model) {
-
-        PinnedModel pinned() {
-            return model == null ? null : new PinnedModel(model.provider(), model.model(), model.reasoningEffort());
-        }
-    }
 
     private record QuestionEnd(EvalCleanupOutcome cleanup, boolean environment) {
     }
@@ -383,7 +382,8 @@ class EvalRunner {
                 boolean nextWhileRunning = index + 1 < question.turns().size() && question.turns().get(index + 1).whileRunning();
                 attempt.midTurn = nextWhileRunning ? new MidTurnSend(question.turns().get(index + 1).text()) : null;
                 attempt.during = attempt.midTurn != null ? driver.whileRunning(evaluation, conversationId, attempt.midTurn)
-                    : during.isEmpty() ? null : actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail);
+                    : during.isEmpty() ? null : actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail, index,
+                        () -> observer.lastEventId(conversationId));
                 attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
                     : attempt.during == null ? driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline)
                         : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, attempt.during);

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -171,7 +170,7 @@ class EvalOutsideActionsTest {
         when(item.id()).thenReturn(55L);
         when(importer.importFile(USER, "eval.md")).thenReturn(new ArtifactKept(item, false));
 
-        String failure = actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, importAction("eval.md"), trail);
+        String failure = actions.run(USER, CONVERSATION, importAction("eval.md"), trail);
 
         assertThat(failure).isNull();
         assertThat(trail.imported()).isEqualTo(55L);
@@ -187,7 +186,7 @@ class EvalOutsideActionsTest {
         when(item.id()).thenReturn(55L);
         when(importer.importFile(USER, "eval.md")).thenReturn(new ArtifactKept(item, true));
 
-        assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, importAction("eval.md"), trail)).isNull();
+        assertThat(actions.run(USER, CONVERSATION, importAction("eval.md"), trail)).isNull();
 
         assertThat(made).isEmpty();
         assertThat(trail.imported()).isEqualTo(55L);
@@ -199,7 +198,7 @@ class EvalOutsideActionsTest {
     void importFailsWithoutFile() {
         topLevel(new WorkspaceEntry("eval.md", WorkspaceEntryKind.DIRECTORY, null, Instant.EPOCH, true, true));
 
-        String failure = actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, importAction("eval.md"), trail);
+        String failure = actions.run(USER, CONVERSATION, importAction("eval.md"), trail);
 
         assertThat(failure).isEqualTo("작업 폴더 맨 위에 eval.md 파일이 없어요");
         verify(importer, never()).importFile(any(), any());
@@ -215,7 +214,7 @@ class EvalOutsideActionsTest {
         Memory item = memory(3, MemoryRetrieval.SEARCH, "본문");
         when(knowledge.personal(USER, 11L)).thenReturn(item);
 
-        String failure = actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, review(EvalAction.ARCHIVE, 1, null, null), trail);
+        String failure = actions.run(USER, CONVERSATION, review(EvalAction.ARCHIVE, 1, null, null), trail);
 
         assertThat(failure).isNull();
         verify(reviews).review(USER, 11L, new PersonalTaskKnowledgeReview(3, PersonalTaskKnowledgeReview.Action.ARCHIVE, null, null, null));
@@ -236,7 +235,7 @@ class EvalOutsideActionsTest {
         Memory target = memory(5, MemoryRetrieval.SEARCH, "합친 본문\n");
         when(knowledge.personal(USER, 12L)).thenReturn(target);
 
-        String failure = actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, review(EvalAction.MERGE, 1, 2, "합친 본문"), trail);
+        String failure = actions.run(USER, CONVERSATION, review(EvalAction.MERGE, 1, 2, "합친 본문"), trail);
 
         assertThat(failure).isNull();
         verify(reviews).review(USER, 11L, new PersonalTaskKnowledgeReview(3, PersonalTaskKnowledgeReview.Action.MERGE, 12L, 5, "합친 본문"));
@@ -252,7 +251,7 @@ class EvalOutsideActionsTest {
         trail.prepared(11L);
         when(cleanup.personalCandidates(any())).thenReturn(Map.of());
 
-        String failure = actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, review(EvalAction.ARCHIVE, 1, null, null), trail);
+        String failure = actions.run(USER, CONVERSATION, review(EvalAction.ARCHIVE, 1, null, null), trail);
 
         assertThat(failure).isEqualTo("누를 요령이 정리 후보 목록에 없어요");
         verify(reviews, never()).review(any(), any(), any());
@@ -266,9 +265,12 @@ class EvalOutsideActionsTest {
         List<String> order = new ArrayList<>();
         EvalActionTrail ordered = new EvalActionTrail();
         ordered.recordsTo(thing -> order.add("made:" + thing.kind()));
-        doAnswer(call -> order.add("takeOver")).when(handovers).takeOver(7L, CONVERSATION_PUBLIC.toString());
+        when(handovers.takeOverWork(7L, CONVERSATION_PUBLIC.toString(), CONVERSATION)).thenAnswer(call -> {
+            order.add("takeOver");
+            return true;
+        });
 
-        assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.BROWSER_TAKEOVER, null), ordered)).isNull();
+        assertThat(actions.takeOverDuring(USER, CONVERSATION, CONVERSATION_PUBLIC, ordered)).isTrue();
 
         assertThat(order).containsExactly("made:" + EvalMadeCleaner.BROWSER_HOLD, "takeOver");
     }
@@ -279,9 +281,9 @@ class EvalOutsideActionsTest {
     void browserActionsRequireBrowser() {
         when(browsers.enabled()).thenReturn(false);
 
-        assertThatThrownBy(() -> actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.BROWSER_TAKEOVER, null), trail))
+        assertThatThrownBy(() -> actions.takeOverDuring(USER, CONVERSATION, CONVERSATION_PUBLIC, trail))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_DISABLED));
-        assertThatThrownBy(() -> actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, null), trail))
+        assertThatThrownBy(() -> actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, null), trail))
             .isInstanceOf(ApiException.class);
         assertThat(made).isEmpty();
         verify(handovers, never()).takeOver(any(), any());
@@ -295,7 +297,7 @@ class EvalOutsideActionsTest {
         when(owners.refreshed(7L)).thenReturn(BrowserOwner.NONE);
         assertThat(actions.browserOwner(USER, trail)).isEqualTo("not-observed");
 
-        assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, null), trail)).isNull();
+        assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, null), trail)).isNull();
 
         verify(handovers).giveBack(7L, null);
         assertThat(actions.browserOwner(USER, trail)).isEqualTo("NONE");
@@ -340,7 +342,7 @@ class EvalOutsideActionsTest {
         when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(List.of(human, login, ask, connection));
         when(handoffs.findByPublicId(ask.publicId())).thenReturn(Optional.of(ask));
 
-        assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail)).isNull();
+        assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail)).isNull();
 
         verify(resumer).finish(USER, ask.publicId());
         assertThat(trail.finishedHandoff()).isEqualTo(ask.publicId());
@@ -355,12 +357,12 @@ class EvalOutsideActionsTest {
     void finishNeedsExactlyOneHandoff() {
         ConnectorAction human = handoff(HandoffNeed.HUMAN_BROWSER, null);
         when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(List.of(human));
-        assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail))
+        assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail))
             .isEqualTo("마칠 부탁 카드가 없어요");
 
         List<ConnectorAction> two = List.of(handoff(HandoffNeed.HUMAN_STEP, null), handoff(HandoffNeed.HUMAN_STEP, null));
         when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(two);
-        assertThat(actions.run(USER, CONVERSATION, CONVERSATION_PUBLIC, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail))
+        assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail))
             .isEqualTo("마칠 부탁 카드가 하나가 아니라 2장이에요");
         verify(resumer, never()).finish(any(), any());
     }

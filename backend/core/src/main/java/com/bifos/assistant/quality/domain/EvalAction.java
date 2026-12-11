@@ -43,4 +43,10 @@ public record EvalAction(
     public static EvalAction of(EvalActionType type, ActionTiming when) {
         return new EvalAction(type, when, null, null, null);
     }
+
+
+    /** 문항을 실행할 때 가져오기 이름을 실제 작업 폴더 파일 이름으로 채운다. */
+    public EvalAction withName(String fileName) {
+        return new EvalAction(type, when, press, pick, text, fileName, action, item, target, content);
+    }
 }

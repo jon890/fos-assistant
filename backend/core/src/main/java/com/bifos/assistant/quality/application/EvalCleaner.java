@@ -112,6 +112,14 @@ class EvalCleaner {
     }
 
 
+    /** 판정 직후 그 문항이 적은 목록을 읽어 대화 비우기와 합친 결과를 돌려준다. */
+    EvalCleanupOutcome finishQuestionCleanup(Long runId, String bundle, String question, CurrentUser evaluation, boolean conversationsCleaned) {
+        EvalCleanupOutcome cleanup = EvalCleanupOutcome.of(conversationsCleaned);
+        List<MadeThing> made = evalRuns.madeOf(runId, bundle, question);
+        return made.isEmpty() ? cleanup : cleanup.and(cleanMade(runId, bundle, question, evaluation, made, conversationsCleaned));
+    }
+
+
     /** 그 대화의 기다리는 승인 줄을 거절로 닫는다. 판정 직후 대화를 지우기 전에도 부른다. 줄은 기록으로 남는다. */
     boolean rejectPending(CurrentUser evaluation, Long conversationId) {
         boolean all = true;
