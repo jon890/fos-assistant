@@ -303,8 +303,10 @@ public class ChatTurnRunner {
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
                 // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
-                result = chatRunEvents.askAgainIfEmpty(
-                    handle, pending, choice, chatRunEvents.awaitCompletion(pending, runId), streaming ? onEvent : null);
+                RunResult first = chatRunEvents.awaitCompletion(pending, runId);
+                // 다시 묻기의 제출이나 대기가 실패해도 첫 run 이 알려 준 끼운 글의 전달 상태로 정리한다
+                steerEnd.result = first;
+                result = chatRunEvents.askAgainIfEmpty(handle, pending, choice, first, streaming ? onEvent : null);
                 steerEnd.result = result;
                 chatRunEvents.failIfStillEmpty(handle, pending, choice, result);
             } catch (RuntimeException ex) {

@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -34,8 +35,10 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -143,6 +146,50 @@ class EmptyAnswerRetryTest {
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_BUSY));
 
         assertFailedWithFirstUsage("HERMES_BUSY");
+    }
+
+
+    @Test
+    @DisplayName("첫 run 에 끼운 글이 전달된 뒤 다시 묻기 제출이 실패해도 그 글은 전달됨으로 남고 확인 못 함으로 바뀌지 않는다")
+    void failedResubmitKeepsFirstSteerDelivered() {
+        AtomicInteger next = new AtomicInteger();
+        stub().willAnswer(command -> {
+            if (next.getAndIncrement() > 0) {
+                throw new ApiException(ErrorCode.HERMES_BUSY, "busy");
+            }
+            return HermesRunResult.of("run-0", command.sessionId(), "completed", "", "model", "provider", new TokenUsage(10L, null, 5L, 15L));
+        });
+        AtomicReference<Long> steered = new AtomicReference<>();
+        stub().beforeAwait(() -> {
+            if (steered.get() == null) {
+                AgentExecution running = executions.findAll().getFirst();
+                steered.set(messages.save(ChatMessage.fromSteer(running.conversationId(), user.id(), "이것도 봐 줘", running.id(),
+                    SteerState.DELIVERED, null, Instant.now())).id());
+            }
+        });
+
+        assertThatThrownBy(() -> chat.send(user, null, "끼운 글 뒤 다시 묻기 제출 실패", "empty-answer"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_BUSY));
+
+        assertThat(messages.findById(steered.get()).orElseThrow().steerState()).isEqualTo(SteerState.DELIVERED);
+    }
+
+
+    @Test
+    @DisplayName("다시 묻는 run 이 도는 동안에는 글을 끼우지 않는다. 그 사이 온 글은 다음 차례로 간다")
+    void retryRunTakesNoSteer() {
+        answerInOrder("", "다시 물은 답");
+        AtomicReference<Boolean> settledDuringRetry = new AtomicReference<>();
+        stub().beforeAwait(() -> {
+            if (stub().received().size() == 2) {
+                AgentExecution running = executions.findAll().getFirst();
+                settledDuringRetry.set(turns.find(running.id()).map(TurnHandle::steerSettled).orElse(null));
+            }
+        });
+
+        chat.send(user, null, "다시 묻는 동안 끼우기", "empty-answer");
+
+        assertThat(settledDuringRetry.get()).isTrue();
     }
 
 

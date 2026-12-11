@@ -113,6 +113,11 @@ class ChatRunEvents {
             return first;
         }
         log.info("empty answer, asking once more executionId={}", pending.execution().id());
+        // 다시 묻는 run 에는 글을 끼우지 않는다. 그 사이 온 글은 거절과 같이 대기열로 가 다음 차례가 된다. steer 말풍선은 실행 번호로만 묶여
+        // 두 run 의 글을 나눠 정리하지 못하므로, turn 끝의 정리는 첫 run 의 결과만 본다
+        synchronized (handle.steerLock()) {
+            handle.markSteerSettled();
+        }
         RunCommand command = pending.command();
         String session = first.sessionId() == null || first.sessionId().isBlank() ? command.sessionId() : first.sessionId();
         PendingTurn again = new PendingTurn(
