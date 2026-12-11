@@ -30,7 +30,7 @@ class InternalEnumContractTest {
 
 
     private static List<String> values(String schema) {
-        return ContractFiles.load().getComponents().getSchemas().get(schema).getEnum().stream()
+        return ReadOnlyContract.schemas().get(schema).getEnum().stream()
             .filter(Objects::nonNull).map(Object::toString).toList();
     }
 }

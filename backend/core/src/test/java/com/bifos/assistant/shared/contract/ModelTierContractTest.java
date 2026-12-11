@@ -13,7 +13,7 @@ class ModelTierContractTest {
     @Test
     @DisplayName("공용 모델 단계 스키마는 Java 모델 단계와 화면에 그릴 순서까지 일치한다")
     void matchesJavaModelTiersInOrder() {
-        Schema<?> schema = ContractFiles.load().getComponents().getSchemas().get("ModelTier");
+        Schema<?> schema = ReadOnlyContract.schemas().get("ModelTier");
 
         assertThat(schema.getEnum().stream().map(Object::toString).toList())
             .containsExactlyElementsOf(Arrays.stream(ModelTier.values()).map(Enum::name).toList());

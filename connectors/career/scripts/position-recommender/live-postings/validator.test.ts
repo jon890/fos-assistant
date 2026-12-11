@@ -1,10 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Posting } from "./types.ts";
-import {
-  createPostingEligibilityPolicy,
-  dedupe,
-  filterEligiblePostings,
-} from "./validator.ts";
+import { dedupe, filterEligiblePostings } from "./validator.ts";
 
 function posting(overrides: Partial<Posting>): Posting {
   return {

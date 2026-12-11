@@ -262,12 +262,7 @@ export const connectorBindingScenario: Scenario = {
       step(
         "관리자 반영 완료 없이 Control Plane 이 스스로 확인해 READY 가 된다",
       );
-      const readyRow = await awaitReady(
-        context,
-        owner,
-        agent.code,
-        DEMO_CONNECTOR.id,
-      );
+      await awaitReady(context, owner, agent.code, DEMO_CONNECTOR.id);
       const connection = expectStatus(
         await call(context, CONNECTION, { token: owner }),
         200,

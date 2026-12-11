@@ -15,7 +15,7 @@ import {
   UNKNOWN,
   type TradeTool,
 } from "../src/trading-body.ts";
-import { CURRENT_OPERATIONS, OPERATIONS } from "../src/api-contract.ts";
+import { OPERATIONS } from "../src/api-contract.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import {
   ClaimFixture,

@@ -2,7 +2,6 @@ import { CONVERSATION_ID, expect, test } from "./fixtures.ts";
 import type {
   Locator,
   Page,
-  TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
 
 /** 실제로 디코딩되는 1x1 PNG 다. 저장소에 이미지를 넣지 않으려고 바이트로 만들어 쓴다. */
@@ -16,10 +15,7 @@ function pngFile(name: string) {
 }
 
 /** 새 대화를 열고 입력창을 쓸 수 있는 상태로 만든다. */
-async function openNewConversation(
-  page: Page,
-  testInfo: TestInfo,
-): Promise<void> {
+async function openNewConversation(page: Page): Promise<void> {
   await page.goto("/new");
 }
 
@@ -35,8 +31,8 @@ async function expectImageLoaded(locator: Locator): Promise<void> {
 
 test("사진을 고르면 미리보기가 붙고 올리는 동안에도 보내기를 누를 수 있다", async ({
   page,
-}, testInfo) => {
-  await openNewConversation(page, testInfo);
+}) => {
+  await openNewConversation(page);
 
   let releaseUpload: (() => void) | null = null;
   await page.route("**/api/chat/conversations/*/attachments", async (route) => {
@@ -74,10 +70,8 @@ test("사진을 고르면 미리보기가 붙고 올리는 동안에도 보내�
   }
 });
 
-test("미리보기의 지우는 단추를 누르면 그 사진만 빠진다", async ({
-  page,
-}, testInfo) => {
-  await openNewConversation(page, testInfo);
+test("미리보기의 지우는 단추를 누르면 그 사진만 빠진다", async ({ page }) => {
+  await openNewConversation(page);
 
   await page
     .getByTestId("attachment-input")
@@ -93,7 +87,7 @@ test("미리보기의 지우는 단추를 누르면 그 사진만 빠진다", as
 
 test("썸네일과 upload 응답이 거꾸로 끝나도 고른 순서로 미리보기와 전송 목록을 유지한다", async ({
   page,
-}, testInfo) => {
+}) => {
   await page.addInitScript(() => {
     const original = window.createImageBitmap.bind(window);
     const delayByName: Record<string, number> = {
@@ -109,7 +103,7 @@ test("썸네일과 upload 응답이 거꾸로 끝나도 고른 순서로 미리�
       return original(image, options);
     };
   });
-  await openNewConversation(page, testInfo);
+  await openNewConversation(page);
 
   const releaseUploads = new Map<string, () => void>();
   const attachmentIds = new Map<string, number>();
@@ -185,8 +179,8 @@ test("썸네일과 upload 응답이 거꾸로 끝나도 고른 순서로 미리�
 
 test("지운 첨부는 서버 상한을 계속 차지하지 않아 지운 뒤 다시 30장을 올릴 수 있다", async ({
   page,
-}, testInfo) => {
-  await openNewConversation(page, testInfo);
+}) => {
+  await openNewConversation(page);
 
   // 서른 장을 채운 뒤 하나를 지운다. 지우는 단추가 서버 DELETE 를 부르지 않으면 「묶이지 않은 첨부」
   // 상한을 계속 차지해, 그 뒤로 한 장도 더 올릴 수 없다.
@@ -224,7 +218,7 @@ test("지운 첨부는 서버 상한을 계속 차지하지 않아 지운 뒤 �
 test("새 대화에서 사진을 고르고 글과 함께 보내면 사진이 보이고 대화 제목이 그 글이다", async ({
   page,
 }, testInfo) => {
-  await openNewConversation(page, testInfo);
+  await openNewConversation(page);
 
   await page
     .getByTestId("attachment-input")
@@ -245,7 +239,7 @@ test("새 대화에서 사진을 고르고 글과 함께 보내면 사진이 보
 test("보낸 사진을 누르면 새 탭 없이 화면을 채운 큰 보기가 열리고 원래 파일 이름과 내려받기만 있으며 같은 메시지 사진끼리 넘긴다", async ({
   page,
 }, testInfo) => {
-  await openNewConversation(page, testInfo);
+  await openNewConversation(page);
   await page
     .getByTestId("attachment-input")
     .setInputFiles([pngFile("첫사진.png"), pngFile("둘째사진.png")]);
@@ -295,7 +289,7 @@ test("답이 도는 중에 연 사진 큰 보기는 답이 끝나도 열린 채 
   page,
   hermes,
 }, testInfo) => {
-  await openNewConversation(page, testInfo);
+  await openNewConversation(page);
   await hermes.holdNextRun();
   let released = false;
   try {
@@ -337,10 +331,8 @@ test("답이 도는 중에 연 사진 큰 보기는 답이 끝나도 열린 채 
   }
 });
 
-test("31장을 고르면 30장만 올라가고 넘은 것을 알린다", async ({
-  page,
-}, testInfo) => {
-  await openNewConversation(page, testInfo);
+test("31장을 고르면 30장만 올라가고 넘은 것을 알린다", async ({ page }) => {
+  await openNewConversation(page);
 
   const files = Array.from({ length: 31 }, (_, index) =>
     pngFile(`over-${index}.png`),
@@ -361,8 +353,8 @@ test("31장을 고르면 30장만 올라가고 넘은 것을 알린다", async (
 
 test("이미 열여섯 장을 붙인 뒤 열여섯 장을 더 고르면 열네 장만 올라가고 알린다", async ({
   page,
-}, testInfo) => {
-  await openNewConversation(page, testInfo);
+}) => {
+  await openNewConversation(page);
 
   await page
     .getByTestId("attachment-input")
@@ -388,8 +380,8 @@ test("이미 열여섯 장을 붙인 뒤 열여섯 장을 더 고르면 열네 �
   await expect(page.getByTestId("attachment-notice")).toContainText("30장까지");
 });
 
-test("20MB 사진도 화면에서 서버까지 올라간다", async ({ page }, testInfo) => {
-  await openNewConversation(page, testInfo);
+test("20MB 사진도 화면에서 서버까지 올라간다", async ({ page }) => {
+  await openNewConversation(page);
 
   // PNG 뒤의 여분 바이트로 파일 크기 경계를 검사하며 디코딩 메모리는 작게 유지한다.
   const buffer = Buffer.alloc(20 * 1024 * 1024);
@@ -415,8 +407,8 @@ test("20MB 사진도 화면에서 서버까지 올라간다", async ({ page }, t
   );
 });
 
-test("20MB 를 넘는 파일은 올라가지 않고 알린다", async ({ page }, testInfo) => {
-  await openNewConversation(page, testInfo);
+test("20MB 를 넘는 파일은 올라가지 않고 알린다", async ({ page }) => {
+  await openNewConversation(page);
 
   const big = {
     name: "big.png",
@@ -431,8 +423,8 @@ test("20MB 를 넘는 파일은 올라가지 않고 알린다", async ({ page },
 
 test("사진과 받는 파일 형식이 아닌 파일은 고르기에서 걸린다", async ({
   page,
-}, testInfo) => {
-  await openNewConversation(page, testInfo);
+}) => {
+  await openNewConversation(page);
 
   await page.getByTestId("attachment-input").setInputFiles([
     {
@@ -451,7 +443,7 @@ test("사진과 받는 파일 형식이 아닌 파일은 고르기에서 걸린�
 test("보관 기간이 지난 첨부는 자리를 남기고 알린다", async ({
   page,
 }, testInfo) => {
-  await openNewConversation(page, testInfo);
+  await openNewConversation(page);
 
   const uploadResponse = page.waitForResponse(
     (response) =>
