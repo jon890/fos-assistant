@@ -12,7 +12,7 @@ import com.bifos.assistant.connector.action.application.ApprovalAcknowledgeSteps
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
+import com.bifos.assistant.shared.contract.chat.ChatPlace;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

@@ -1,0 +1,124 @@
+// 조작 대상이 지금 화면에 그대로인지 보는 규칙이다. 읽기 식의 원값에서 대상 줄을 만들고, Control Plane 이 보낸 대상과 대조한다.
+//
+// 대상 줄을 만드는 규칙은 Control Plane 의 PageReadScript.parse, 찾는 규칙은 PageRead.identity 와 PageRead.locate 와 같다.
+// 두 구현은 tests/fixtures/service/targets.json 으로 대조한다(설계 "3단계 바꾸는 동작" 의 "대상 줄의 견본").
+
+import { limits } from "./read-values.ts";
+
+const KINDS = ["link", "button", "input", "select", "textarea", "editor"];
+const REF = /^e[1-9][0-9]{0,3}$/;
+const MAX_LABEL = 80;
+
+/** 켜고 끄는 요소의 켜짐 상태다. 모르면 unknown, 켜고 끄는 요소가 아니면 빈 글이다. */
+export type TargetState = boolean | "unknown" | "";
+
+/** 응답과 대조에 쓰는 대상 줄이다. */
+export interface TargetRow { ref: string; kind: string; label: string; human: boolean; state: TargetState }
+
+/** 화면 전체의 요소 줄 하나다. 차례는 번호, 종류, 이름, 사람 몫 여부다. */
+export type NameRow = [string, string, string, boolean];
+
+/** Control Plane 이 단계에 적어 보낸 대상이다. rows 는 종류와 이름이 같은 요소가 여럿일 때만 온다. */
+export interface Target extends TargetRow { rows?: NameRow[] }
+
+/** 지금 화면의 요소 하나다. 대상 줄에 서비스가 단계를 해도 되는지 볼 칸을 더했다. */
+export interface ScreenRow extends TargetRow {
+  /** 사람 몫의 까닭이다. 읽기 식이 준 값 그대로다. */
+  reason: string;
+  /** 승인 없이 눌러도 되는가. */
+  free: boolean;
+  /** 링크의 지금 목적지다. 링크가 아니면 빈 글이다. */
+  href: string;
+}
+
+/** Control Plane 의 PageReadScript.clip 과 같다. 서로게이트 쌍을 자르지 않고 짝 없는 서로게이트는 U+FFFD 로 바꾼다. */
+export function clip(value: string, max: number): string {
+  let out = "";
+  for (let i = 0; i < value.length && out.length < max; i++) {
+    const code = value.charCodeAt(i);
+    const next = value.charCodeAt(i + 1);
+    if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      if (out.length + 2 > max) break;
+      out += value[i] + value[++i];
+    } else out += code >= 0xd800 && code <= 0xdfff ? "\uFFFD" : value[i];
+  }
+  return out;
+}
+
+/**
+ * 읽기 식의 원값에서 지금 화면의 요소 줄을 만든다. 요소 수 상한과 그 뒤의 사람 몫 요소 몫, 목적지가 공개 웹 주소가 아닌 링크를
+ * 사람 몫으로 보는 것이 Control Plane 과 같다.
+ */
+export function screenRows(value: unknown, publicUrl: (url: string) => boolean): ScreenRow[] {
+  const elements = (value as { elements?: unknown })?.elements;
+  const out: ScreenRow[] = [];
+  let payments = 0;
+  let others = 0;
+  for (const raw of Array.isArray(elements) ? elements : []) {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const kind = typeof row.kind === "string" ? row.kind : "";
+    const ref = typeof row.ref === "string" ? row.ref : "";
+    if (!KINDS.includes(kind) || !REF.test(ref)) continue;
+    const reason = typeof row.reason === "string" ? row.reason : "";
+    if (out.length >= limits.MAX_ELEMENTS) {
+      if (row.human_only !== true) continue;
+      if (reason === "payment" && payments < limits.MAX_PAYMENT_EXTRA) payments++;
+      else if (others < limits.MAX_HUMAN_EXTRA - limits.MAX_PAYMENT_EXTRA) others++;
+      else continue;
+    }
+    const href = kind === "link" && typeof row.href === "string" ? row.href : "";
+    const human = (href !== "" && !publicUrl(href)) || row.human_only === true;
+    const toggle = row.toggle === true && kind !== "select";
+    out.push({
+      ref, kind, label: clip(typeof row.label === "string" ? row.label : "", MAX_LABEL), human,
+      state: toggle ? (typeof row.checked === "boolean" ? row.checked : "unknown") : "",
+      reason, href,
+      free: !human && row.free_click === true && row.toggle !== true && row.disabled !== true && (kind === "link" ? href !== "" : kind === "button"),
+    });
+  }
+  return out;
+}
+
+export function targetRow(row: TargetRow): TargetRow {
+  return { ref: row.ref, kind: row.kind, label: row.label, human: row.human, state: row.state };
+}
+
+const sameName = (one: TargetRow, other: TargetRow) => one.kind === other.kind && one.label === other.label;
+const sameRows = (now: ScreenRow[], rows: NameRow[]) => rows.length === now.length
+  && now.every((row, index) => { const [ref, kind, label, human] = rows[index]; return row.ref === ref && row.kind === kind && row.label === label && row.human === human; });
+
+/**
+ * 같은 번호의 요소가 승인 때와 같은가. 종류, 이름, 사람 몫 여부, 켜짐 상태가 같아야 하고, 이름이 같은 요소가 여럿이면 화면 전체의
+ * 요소 줄도 같아야 한다. 번호가 밀린 것은 받지 않는다. 승인 지문과 같은 엄격한 비교다.
+ */
+export function unchanged(now: ScreenRow[], target: Target): ScreenRow | null {
+  const row = now.find(each => each.ref === target.ref);
+  if (!row || !sameName(row, target) || row.human !== target.human || row.state !== target.state) return null;
+  const several = now.filter(each => sameName(each, target)).length > 1;
+  if (several !== (target.rows !== undefined)) return null;
+  return !several || sameRows(now, target.rows!) ? row : null;
+}
+
+/**
+ * 앞 단계가 화면을 바꾼 뒤 대상을 다시 찾는다. 이름이 하나뿐이던 대상은 종류와 이름이 같은 요소가 정확히 하나이고 사람 몫 여부와
+ * 켜짐 상태가 같을 때 그 요소다. 번호가 밀려도 찾는다. 이름이 여럿이던 대상은 엄격한 비교가 통할 때만 그 번호다.
+ */
+export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
+  if (target.rows !== undefined) return unchanged(now, target);
+  const found = now.filter(each => sameName(each, target));
+  return found.length === 1 && found[0].human === target.human && found[0].state === target.state ? found[0] : null;
+}
+
+/** 요청의 대상 모양을 확인한다. 맞지 않으면 null 이다. */
+export function parseTarget(input: unknown): Target | null {
+  const target = (input ?? {}) as Record<string, unknown>;
+  const state = target.state;
+  if (typeof target.ref !== "string" || !REF.test(target.ref) || typeof target.kind !== "string" || !KINDS.includes(target.kind)
+    || typeof target.label !== "string" || typeof target.human !== "boolean"
+    || !(typeof state === "boolean" || state === "unknown" || state === "")) return null;
+  const parsed: Target = { ref: target.ref, kind: target.kind, label: target.label, human: target.human, state };
+  if (target.rows === undefined) return parsed;
+  if (!Array.isArray(target.rows) || !target.rows.every(row => Array.isArray(row) && row.length === 4
+    && typeof row[0] === "string" && typeof row[1] === "string" && typeof row[2] === "string" && typeof row[3] === "boolean")) return null;
+  return { ...parsed, rows: target.rows as NameRow[] };
+}

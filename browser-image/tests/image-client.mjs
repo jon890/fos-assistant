@@ -11,18 +11,34 @@ const addr = process.env.PROBE_ADDRESS;
 const key = authKey(Buffer.from(process.env.PROBE_KEY, "base64"));
 const relay = "http://" + addr + ":" + port;
 const service = "http://" + addr + ":" + (port + 2);
+// blockedSites 는 앞 단계의 Control Plane 이 아직 보내는 칸이다. 서비스가 읽지 않고 받는지 함께 본다(REQ13).
 const rules = { blockedSites: [], ownedSites: [], pluginTabs: [], excludedTabIds: [], busyRootTabIds: { relay: [], login: [] } };
 const site = process.env.PROBE_SITE;
 async function call(op, data, caller = "tool", deadline = 5000) {
-  const body = JSON.stringify(data);
-  const parts = { method: "POST", path: "/v1/" + op, caller, time: String(Date.now()), deadline: String(deadline),
+  const method = data === undefined ? "GET" : "POST";
+  const body = data === undefined ? "" : JSON.stringify(data);
+  const parts = { method, path: "/v1/" + op, caller, time: String(Date.now()), deadline: String(deadline),
     nonce: randomBytes(12).toString("base64url"), body };
   const headers = Object.fromEntries(["time", "deadline", "nonce", "caller"].map(name => [HEADERS[name], parts[name]]));
   headers[HEADERS.signature] = signRequest(key, parts);
-  const response = await fetch(service + parts.path, { method: "POST", body, headers, signal: AbortSignal.timeout(deadline + 2000) });
+  const response = await fetch(service + parts.path, { method, body: data === undefined ? undefined : body, headers, signal: AbortSignal.timeout(deadline + 2000) });
   const text = await response.text();
   assert.equal(response.headers.get(HEADERS.signature), signResponse(key, parts.nonce, response.status, text));
   return JSON.parse(text);
+}
+
+/** 같은 동작을 times 번 부른 시간의 중앙값(ms)이다. */
+// 이 파일 뒤에 검사 파일을 붙여 한 모듈로 돌린다. 쓰는 곳은 붙인 파일(acting-image.mjs)에 있다
+// oxlint-disable-next-line no-unused-vars
+async function median(work, times = 10) {
+  const taken = [];
+  for (let i = 0; i < times; i++) {
+    const start = performance.now();
+    await work();
+    taken.push(performance.now() - start);
+  }
+  taken.sort((a, b) => a - b);
+  return Math.round((taken[Math.floor((times - 1) / 2)] + taken[Math.ceil((times - 1) / 2)]) / 2 * 10) / 10;
 }
 
 async function cdp(path) {

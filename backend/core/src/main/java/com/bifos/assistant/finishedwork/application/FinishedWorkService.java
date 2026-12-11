@@ -10,7 +10,7 @@ import com.bifos.assistant.connector.handoff.application.FinishedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
-import com.bifos.assistant.finishedwork.application.dto.FinishedWorkView;
+import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
 import com.bifos.assistant.finishedwork.application.dto.ResultAnswer;
 import com.bifos.assistant.followup.application.ClosedFollowUps;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;

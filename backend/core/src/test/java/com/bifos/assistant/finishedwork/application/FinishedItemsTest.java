@@ -7,8 +7,8 @@ import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
-import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedStateView;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -37,7 +37,7 @@ class FinishedItemsTest {
 
         assertThat(found).extracting(FinishedItem::key)
             .containsExactly("approval:" + unknown.publicId(), "approval:" + saved.publicId());
-        assertThat(found.getFirst().state()).isEqualTo(FinishedState.UNKNOWN);
+        assertThat(found.getFirst().state()).isEqualTo(FinishedStateView.UNKNOWN);
         assertThat(found.getFirst().detail().acknowledgeNotice()).isEqualTo("CONTENT_DRAFT");
         assertThat(found.getLast().detail().acknowledgeNotice()).isNull();
     }
