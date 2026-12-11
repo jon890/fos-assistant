@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.application;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
+import com.bifos.assistant.memory.domain.EmbeddingText;
 import com.bifos.assistant.memory.domain.MemoryText;
 import com.bifos.assistant.memory.domain.MemoryTextOpener;
 import com.bifos.assistant.memory.domain.SealedMemoryText;

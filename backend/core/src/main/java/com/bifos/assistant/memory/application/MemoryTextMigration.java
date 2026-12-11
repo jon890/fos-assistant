@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
+import com.bifos.assistant.memory.domain.EmbeddingText;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingStamp;
 import com.bifos.assistant.memory.domain.MemoryText;
 import com.bifos.assistant.memory.domain.SealedMemoryText;

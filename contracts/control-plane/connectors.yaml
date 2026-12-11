@@ -818,6 +818,10 @@ components:
           type: string
           nullable: true
           description: 앱 설치를 지울 수 있는 화면이다. 설치가 따로 남는 서비스만 있다
+        sharedApp:
+          type: boolean
+          description: 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 앱을 써서 취소를 건너뛰었으면 참이다. 이때 status 는 failed 이고, 사용자가
+            허락을 직접 거두면 그 연결까지 끊긴다
     ScheduledTaskStateView:
       type: object
       required: [key, title, state]

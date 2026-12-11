@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.domain.EmbeddingText;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.memory.domain.entity.Memory;
