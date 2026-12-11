@@ -3,7 +3,6 @@ import type { ContractFieldsCovered } from "@/lib/contract-fields";
 import type { AgentLabel } from "@/lib/delegation";
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
 import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import { CONNECTOR_ID_PATTERN, type ToolRisk } from "@/lib/connection";
 import {
@@ -78,17 +77,13 @@ export function connectorActionResponse<T>(result: ControlPlaneResult<T>) {
 
 type Kind = "actions" | "action" | "grants" | "conversationGrants" | "none";
 
-/** 응답 모양이 계약과 달라 읽다가 던져도 고정 오류로 돌린다. */
+/** 응답 모양이 계약과 달라 읽다가 던져도 고정 오류로 돌린다. 호출은 계약 경로의 `callContract` 다. */
 export async function connectorActionCall<T>(
-  target: string | (() => Promise<ControlPlaneResult<unknown>>),
+  target: () => Promise<ControlPlaneResult<unknown>>,
   kind: Kind,
-  init: { method?: string; body?: unknown } = {},
 ): Promise<ControlPlaneResult<T>> {
   try {
-    const result =
-      typeof target === "string"
-        ? await callControlPlane<unknown>(target, init)
-        : await target();
+    const result = await target();
     if (!result.ok) return result;
     return { ...result, data: safeData(kind, result.data) as T };
   } catch {

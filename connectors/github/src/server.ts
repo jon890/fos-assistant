@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { MINIMUM_BUN_VERSION } from "./constants.ts";
 import { logStartFailure } from "./errors.ts";
 import { Github, type GithubOptions } from "./github-client.ts";
+import { registerPullTools } from "./pull-tools.ts";
 import { registerReadTools } from "./read-tools.ts";
 import {
   hasProxyEnvironment,
@@ -21,6 +22,7 @@ export function createGithubServer(options: GithubOptions = {}) {
   const register = createToolRegistration(server, new Github(options));
   registerReadTools(register);
   registerWriteTools(register);
+  registerPullTools(register);
   return server;
 }
 

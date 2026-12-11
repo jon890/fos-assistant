@@ -56,7 +56,7 @@ Control Plane API 의 요청과 응답 모양을 적은 OpenAPI 3.0.3 계약이�
 - WebSocket 연산에는 `x-websocket: true` 를 단다.
 - 받은 본문을 그대로 넘기는 `/internal` 중계 경로는 본문을 `{}` 로 적는다.
 - `ErrorCode` 는 응답 스키마가 `$ref` 하지 않는다. 응답의 `code` 는 `type: string` 이다.
-- 응답 모양이 아직 비어 있는 곳(`{}`)은 그 영역의 응답 검사를 붙이는 PR 이 채운다.
+- 새 정형 응답은 칸을 모두 적는다. 받은 본문을 그대로 넘기는 경로만 본문을 `{}` 로 둔다.
 
 ## lint
 
