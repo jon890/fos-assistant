@@ -18,7 +18,10 @@ public enum EvalActionType {
     APPROVAL_UNEXECUTED(false),
     /** 실행하지 못한 승인의 「닫기」 다. */
     @JsonProperty("approval-close")
-    APPROVAL_CLOSE(false);
+    APPROVAL_CLOSE(false),
+    /** 실행하지 못한 승인의 「다시 시도」 다. 화면 단추와 같은 서버 동작({@code ApprovalRetries})을 부른다. */
+    @JsonProperty("approval-retry")
+    APPROVAL_RETRY(false);
 
 
     private final boolean answersPerson;

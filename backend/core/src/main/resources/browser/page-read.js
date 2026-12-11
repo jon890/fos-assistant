@@ -183,13 +183,22 @@
     const el = nodes[index];
     // 사람 몫 요소는 서버가 허락한 마지막 누르기(allow_human)일 때만 누른다. 비밀 칸은 표시가 있어도 다루지 않는다
     // (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」)
-    const allowedHuman = command.allow_human === true && command.op === "click" && row?.reason === "payment";
-    if (!row || row.kind !== command.kind || row.label !== command.label || (row.human_only && !allowedHuman) || row.disabled
+    // locate 는 요소를 다루지 않고 돌려주기만 한다. 선택자 엔진이 쓴다. 무엇을 하려는지(intent)로 같은 조건을 본다
+    const intent = command.op === "locate" ? command.intent : command.op;
+    const allowedHuman = command.allow_human === true && intent === "click" && row?.reason === "payment";
+    // 서비스의 조작은 방금 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수(seen)를 함께 보낸다. 기다리는 사이 문서가
+    // 바뀌어 번호와 이름이 같은 다른 요소가 생겨도 그 요소를 다루지 않는다
+    const seen = command.seen;
+    const stateOf = (each) => (each.toggle === true && each.kind !== "select" ? (typeof each.checked === "boolean" ? each.checked : "unknown") : "");
+    const moved = !!seen && !!row && (String(performance.timeOrigin) !== seen.document || stateOf(row) !== seen.state
+      || elements.filter((each) => each.kind === row.kind && each.label === row.label).length !== seen.same);
+    if (!row || moved || row.kind !== command.kind || row.label !== command.label || (row.human_only && !allowedHuman) || row.disabled
       || (command.free && !row.free_click)
-      || (command.op === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))
-      || (command.op === "paragraph" && row.kind !== "editor")) {
+      || (intent === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))
+      || (intent === "paragraph" && row.kind !== "editor")) {
       return { ok: false, url: location.href };
     }
+    if (command.op === "locate") return { ok: true, el, url: location.href };
     if (command.op === "paragraph") {
       // 편집기에 문단 나눔 하나를 넣는다. 키 사건 없이 문단 나눔 입력 사건(insertParagraph)만 가므로 Enter 로 보내는 편집기도 보내지 않는다.
       // 앞 조각이 편집기에 남아 있지 않으면(보내기로 다룬 편집기가 글을 비웠다) 나누지 않는다

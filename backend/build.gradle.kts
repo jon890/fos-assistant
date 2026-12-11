@@ -451,6 +451,10 @@ fun Project.contractModels(
     selectedModels: Set<String>? = null,
     commonModels: Set<String> = emptySet(),
     requestOnly: Set<String> = emptySet(),
+    externalModels: Map<String, String> = emptyMap(),
+    propertyNames: Map<String, String> = emptyMap(),
+    modelNames: Map<String, String> = emptyMap(),
+    schemaNames: Map<String, String> = emptyMap(),
 ) {
     val contracts = rootProject.layout.projectDirectory.dir("../contracts")
     val specs = contracts.dir("control-plane")
@@ -499,9 +503,14 @@ fun Project.contractModels(
         )
         // 직접 쓴 응답 record 가 시각을 Instant 로 낸다. 생성 record 도 같은 타입이어야 JSON 표기가 그대로다.
         typeMappings.set(mapOf("DateTime" to "Instant", "OffsetDateTime" to "Instant"))
-        schemaMappings.set(mapOf("JsonNode" to "tools.jackson.databind.JsonNode"))
+        schemaMappings.set(mapOf("JsonNode" to "tools.jackson.databind.JsonNode") + schemaNames)
         importMappings.set(mapOf("Instant" to "java.time.Instant", "OffsetDateTime" to "java.time.Instant") +
-            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" })
+            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" } +
+            externalModels)
+        // 응답 칸 이름이 자바 메서드와 겹치면 JSON 이름은 두고 레코드 칸 이름만 바꾼다. 실행 트리의 wait 가 Object.wait 와 겹친다.
+        nameMappings.set(propertyNames)
+        // 스키마 이름은 응답 JSON 과 웹 타입이 그대로 쓰고, 자바 클래스 이름만 바꾼다. 손글씨 클래스와 단순 이름이 겹치지 않게 하려는 것이다.
+        modelNameMappings.set(modelNames)
         // 영역 파일이 다른 파일의 스키마를 가리킬 수 있어 복사한 계약 폴더 전체를 입력으로 둔다.
         inputs.dir(staged).withPropertyName("contracts").withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir(templates).withPropertyName("templates").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -565,11 +574,51 @@ project(":core") {
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",
         "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState",
+        "ToolsetView", "ToolsetsView", "ToolsetTier",
     )
-    contractModels("common", selectedModels = commonModels)
+    contractModels(
+        "common",
+        selectedModels = commonModels + setOf("ConnectorToolName"),
+        modelNames = mapOf("ConnectorToolName" to "ConnectorToolNameView"),
+    )
     val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")
     contractModels("connectors", commonModels = commonModels, requestOnly = requestOnly)
-    contractModels("chat", selectedModels = setOf("RoomFollowUpView"), commonModels = commonModels)
+    val chatModels = setOf(
+        "RoomFollowUpView",
+        "ChatPlace",
+        "FinishedKindView", "FinishedStateView",
+        "FinishedLine", "FinishedMember", "FinishedDetail", "FinishedItem", "FinishedWorkView",
+        "BrowserWaitReasonView", "BrowserWaitView", "TaskCardProgress",
+    )
+    contractModels(
+        "chat",
+        selectedModels = chatModels,
+        commonModels = commonModels,
+        modelNames = mapOf("TaskCardProgress" to "TaskCardProgressView"),
+        schemaNames = mapOf(
+            "ConnectorToolName" to "com.bifos.assistant.shared.contract.common.ConnectorToolNameView",
+        ),
+    )
+    contractModels(
+        "agent",
+        selectedModels = setOf(
+            "WorkTreeKindView", "WorkTreeColumnView", "WorkTreeWaitView", "WorkTreeStepKindView",
+            "WorkTreeNow", "WorkTreeStep", "WorkTreeItem", "WorkTreeView",
+            "ApprovalRetryView",
+        ),
+        commonModels = commonModels,
+        externalModels = mapOf(
+            "ChatPlace" to "com.bifos.assistant.shared.contract.chat.ChatPlace",
+        ),
+        schemaNames = mapOf(
+            "TaskCardProgress" to "com.bifos.assistant.shared.contract.chat.TaskCardProgressView",
+        ),
+        propertyNames = mapOf("wait" to "waitFor"),
+    )
+    contractModels(
+        "admin",
+        selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView"),
+    )
     contractModels("memory")
     exportTestClasses()
 }

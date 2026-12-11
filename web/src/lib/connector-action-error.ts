@@ -14,6 +14,9 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
   CONVERSATION_BUSY: "답변이 끝나면 다시 눌러 주세요.",
   BROWSER_LOGIN_BUSY:
     "로그인 완료를 기다리고 있어요. 잠시 뒤 다시 눌러 주세요.",
+  // 「로그인을 마쳤어요」 를 눌렀지만 카드가 보던 화면이 아직 로그인 전이다. 카드는 그대로 남는다(in-chat-login design 「마침 단추의 화면 확인」).
+  BROWSER_LOGIN_NOT_DONE:
+    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
   PRODUCT_OFFER_NOT_FOUND: "카드를 찾지 못했어요.",
   PRODUCT_OFFER_NOT_OPEN: "이미 고르거나 끝난 카드예요.",
   PRODUCT_OFFER_INVALID_CHOICE:

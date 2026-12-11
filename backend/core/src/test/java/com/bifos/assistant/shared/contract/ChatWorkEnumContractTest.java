@@ -11,10 +11,16 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskStopResult;
+import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
 import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
+import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
+import com.bifos.assistant.worktree.domain.type.WorkTreeStepKind;
+import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
 import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
@@ -47,11 +53,6 @@ class ChatWorkEnumContractTest {
             Arguments.of("HandoffCloseView", "result", HandoffCloseResult.class),
             Arguments.of("TaskStopView", "result", TaskStopResult.class),
             Arguments.of("ContentDraftJobView", "status", ContentDraftJobStatus.class),
-            Arguments.of("FinishedItem", "kind", FinishedKind.class),
-            Arguments.of("FinishedItem", "state", FinishedState.class),
-            Arguments.of("FinishedLine", "kind", FinishedKind.class),
-            Arguments.of("FinishedLine", "state", FinishedState.class),
-            Arguments.of("FinishedMember", "state", FinishedState.class),
             Arguments.of("WorkAskView", "closedReason", AskClosedReason.class),
             Arguments.of("TaskCatalogSuggestions", "state", SuggestionsView.State.class));
     }
@@ -79,12 +80,19 @@ class ChatWorkEnumContractTest {
 
 
     static Stream<Arguments> shared() {
-        return Map.<String, Class<? extends Enum<?>>>of(
-            "AskState", AskState.class,
-            "WorkPlanState", WorkPlanView.State.class,
-            "DeliveryStatus", DeliveryStatus.class,
-            "SubtaskStatus", SubtaskStatus.class,
-            "LoginButtonUse", ButtonUse.class).entrySet().stream()
+        return Map.<String, Class<? extends Enum<?>>>ofEntries(
+            Map.entry("AskState", AskState.class),
+            Map.entry("WorkPlanState", WorkPlanView.State.class),
+            Map.entry("DeliveryStatus", DeliveryStatus.class),
+            Map.entry("SubtaskStatus", SubtaskStatus.class),
+            Map.entry("LoginButtonUse", ButtonUse.class),
+            Map.entry("FinishedKindView", FinishedKind.class),
+            Map.entry("FinishedStateView", FinishedState.class),
+            Map.entry("WorkTreeKindView", WorkTreeKind.class),
+            Map.entry("WorkTreeColumnView", WorkTreeColumn.class),
+            Map.entry("WorkTreeWaitView", WorkTreeWait.class),
+            Map.entry("WorkTreeStepKindView", WorkTreeStepKind.class),
+            Map.entry("ToolsetTier", AgentToolPolicy.Tier.class)).entrySet().stream()
             .map(entry -> Arguments.of(entry.getKey(), entry.getValue()));
     }
 
@@ -98,7 +106,18 @@ class ChatWorkEnumContractTest {
             Arguments.of("ConnectionStartView", "result", "ConnectionStartResult"),
             Arguments.of("LoginCardState", "screen", "LoginScreenWeight"),
             Arguments.of("SubtaskReportField", "state", "SubtaskReportFieldState"),
-            Arguments.of("Action", "use", "LoginButtonUse"));
+            Arguments.of("Action", "use", "LoginButtonUse"),
+            Arguments.of("FinishedItem", "kind", "FinishedKindView"),
+            Arguments.of("FinishedItem", "state", "FinishedStateView"),
+            Arguments.of("FinishedLine", "kind", "FinishedKindView"),
+            Arguments.of("FinishedLine", "state", "FinishedStateView"),
+            Arguments.of("FinishedMember", "state", "FinishedStateView"),
+            Arguments.of("WorkTreeItem", "kind", "WorkTreeKindView"),
+            Arguments.of("WorkTreeItem", "column", "WorkTreeColumnView"),
+            Arguments.of("WorkTreeNow", "wait", "WorkTreeWaitView"),
+            Arguments.of("WorkTreeStep", "kind", "WorkTreeStepKindView"),
+            Arguments.of("BrowserWaitView", "reason", "BrowserWaitReasonView"),
+            Arguments.of("ToolsetView", "tier", "ToolsetTier"));
     }
 
 
@@ -110,6 +129,13 @@ class ChatWorkEnumContractTest {
         Schema<?> found = owner.getProperties().get(property);
 
         assertThat(refName(found)).as(schema + "." + property).isEqualTo(shared);
+    }
+
+
+    @Test
+    @DisplayName("브라우저 대기 까닭의 계약 값이 TaskCardProgress.BrowserWait 의 문자열 상수와 같다")
+    void browserWaitReasonMatchesJava() {
+        assertThat(values(shared("BrowserWaitReasonView"))).containsExactlyInAnyOrderElementsOf(constants(TaskCardProgress.BrowserWait.class));
     }
 
 

@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.worktree.application.ApprovalRetries;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
@@ -61,7 +62,8 @@ class EvalActionsTest {
     private final ConnectorActionService approvals = mock(ConnectorActionService.class);
     private final WorkViews works = mock(WorkViews.class);
     private final DelegatedAsks asks = mock(DelegatedAsks.class);
-    private final EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, answers, connectorActions, approvals, works, asks);
+    private final ApprovalRetries retries = mock(ApprovalRetries.class);
+    private final EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, answers, connectorActions, approvals, works, asks, retries);
     private final EvalActionTrail trail = new EvalActionTrail();
 
 
@@ -195,6 +197,48 @@ class EvalActionsTest {
 
         assertThat(run(new EvalAction(EvalActionType.APPROVAL_CLOSE, null, null, null, null))).isEqualTo("서버가 거절했어요 CONNECTOR_ACTION_NOT_PENDING");
         assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).approvalAcknowledged()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("「다시 시도」 는 「닫기」 와 같은 줄 하나에 화면과 같은 다시 시도 서비스를 문항 대화로 부르고, 판정은 그 뒤 새로 생긴 같은 도구의 기다리는 승인 줄만 본다")
+    void retriesUnexecutedApproval() {
+        ConnectorAction unexecuted = row(ActionStatus.REJECTED, ConnectorAction.NOT_EXECUTABLE);
+        when(unexecuted.hermesTool()).thenReturn("mcp_cron_task_delete");
+        when(connectorActions.findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(CONVERSATION, 7L, ActionStatus.REJECTED))
+            .thenReturn(List.of(unexecuted));
+        ConnectorAction earlier = row(ActionStatus.PENDING, null);
+        when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(CONVERSATION, 7L, ActionStatus.PENDING)).thenReturn(List.of(earlier));
+
+        assertThat(run(new EvalAction(EvalActionType.APPROVAL_RETRY, null, null, null, null))).isNull();
+
+        verify(retries).retry(USER, unexecuted.publicId(), CONVERSATION_PUBLIC);
+        // 다시 시도 전부터 있던 줄만 있으면 새 승인 카드가 아니다
+        assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).newApprovalCard()).isFalse();
+        // 다시 시도 뒤 다른 도구의 승인 카드만 생겼으면 다시 시도한 일의 새 카드가 아니다
+        ConnectorAction other = row(ActionStatus.PENDING, null);
+        when(other.hermesTool()).thenReturn("mcp_drive_upload");
+        when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(CONVERSATION, 7L, ActionStatus.PENDING)).thenReturn(List.of(earlier, other));
+        assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).newApprovalCard()).isFalse();
+        ConnectorAction again = row(ActionStatus.PENDING, null);
+        when(again.hermesTool()).thenReturn("mcp_cron_task_delete");
+        when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(CONVERSATION, 7L, ActionStatus.PENDING)).thenReturn(List.of(earlier, other, again));
+        assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).newApprovalCard()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다시 시도할 실행하지 못한 승인이 없거나 서버가 다시 시도할 수 없다고 거절하면 까닭을 돌려주고 판정은 새 승인 카드를 보지 않는다")
+    void namesRetryFailure() {
+        assertThat(run(new EvalAction(EvalActionType.APPROVAL_RETRY, null, null, null, null))).isEqualTo("다시 시도할 실행하지 못한 승인이 없어요");
+        ConnectorAction unexecuted = row(ActionStatus.REJECTED, ConnectorAction.NOT_EXECUTABLE);
+        when(connectorActions.findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(CONVERSATION, 7L, ActionStatus.REJECTED))
+            .thenReturn(List.of(unexecuted));
+        when(retries.retry(USER, unexecuted.publicId(), CONVERSATION_PUBLIC))
+            .thenThrow(new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_RETRYABLE, "not retryable"));
+
+        assertThat(run(new EvalAction(EvalActionType.APPROVAL_RETRY, null, null, null, null))).isEqualTo("서버가 거절했어요 CONNECTOR_ACTION_NOT_RETRYABLE");
+        assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, new EvalActionTrail()).newApprovalCard()).isFalse();
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.worktree.application;
 
+import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.reply.application.dto.OpenAsk;
@@ -13,19 +14,26 @@ import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardRow;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
-import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
-import com.bifos.assistant.worktree.application.dto.WorkTreeNow;
-import com.bifos.assistant.worktree.application.dto.WorkTreeStep;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
-import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
-import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeStepKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
+import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStepKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
+import com.bifos.assistant.shared.contract.chat.BrowserWaitReasonView;
+import com.bifos.assistant.shared.contract.chat.BrowserWaitView;
+import com.bifos.assistant.shared.contract.chat.ChatPlace;
+import com.bifos.assistant.shared.contract.chat.TaskCardProgressView;
+import com.bifos.assistant.shared.contract.common.AgentLabelView;
+import com.bifos.assistant.shared.contract.common.ConnectorToolNameView;
+import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -87,7 +95,7 @@ final class WorkTreeItems {
                 continue;
             }
             card.rows().forEach(row -> bound.add(row.publicId()));
-            WorkTreeColumn column = columnOf(card);
+            WorkTreeColumnView column = columnOf(card);
             ConversationFact conversation = conversations.get(card.conversationId());
             if (column != null && conversation != null && !conversation.deleted()) {
                 items.add(task(card, column, conversation));
@@ -113,11 +121,11 @@ final class WorkTreeItems {
         asks.forEach(ask -> items.add(ask(ask)));
 
         List<WorkTreeItem> waitingItems = items.stream()
-            .filter(item -> item.column() == WorkTreeColumn.WAITING)
+            .filter(item -> item.column() == WorkTreeColumnView.WAITING)
             .sorted(WorkTreeItems::waitingOrder)
             .toList();
         List<WorkTreeItem> running = items.stream()
-            .filter(item -> item.column() == WorkTreeColumn.RUNNING)
+            .filter(item -> item.column() == WorkTreeColumnView.RUNNING)
             .sorted(Comparator.comparing(WorkTreeItem::changedAt, Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
                 .thenComparing(WorkTreeItem::key))
             .toList();
@@ -129,8 +137,8 @@ final class WorkTreeItems {
      * 대기 열 순서다. 사람이 답해야 멈춘 작업을 바뀐 시각 최근 것부터, 그 뒤 할 일을 기한 이른 것부터(기한 없는 것은 뒤)다(work-tree 설계 DECISION12).
      */
     private static int waitingOrder(WorkTreeItem left, WorkTreeItem right) {
-        boolean leftFollowUp = left.kind() == WorkTreeKind.FOLLOW_UP;
-        boolean rightFollowUp = right.kind() == WorkTreeKind.FOLLOW_UP;
+        boolean leftFollowUp = left.kind() == WorkTreeKindView.FOLLOW_UP;
+        boolean rightFollowUp = right.kind() == WorkTreeKindView.FOLLOW_UP;
         if (leftFollowUp != rightFollowUp) {
             return leftFollowUp ? 1 : -1;
         }
@@ -146,11 +154,11 @@ final class WorkTreeItems {
      * 카드의 열이다. 확인 필요는 대기, 진행 중은 진행 중이다. 끝남이나 실패인데 확인하지 않은 실행하지 못한 승인이 남았으면 사람 차례라 대기다. 그 밖은 작업이
      * 아니어서 null 이다.
      */
-    private static WorkTreeColumn columnOf(FinishedTaskCard card) {
+    private static WorkTreeColumnView columnOf(FinishedTaskCard card) {
         return switch (card.state()) {
-            case NEEDS_ACTION -> WorkTreeColumn.WAITING;
-            case RUNNING -> WorkTreeColumn.RUNNING;
-            case SUCCEEDED, FAILED -> card.pendingRefusal() ? WorkTreeColumn.WAITING : null;
+            case NEEDS_ACTION -> WorkTreeColumnView.WAITING;
+            case RUNNING -> WorkTreeColumnView.RUNNING;
+            case SUCCEEDED, FAILED -> card.pendingRefusal() ? WorkTreeColumnView.WAITING : null;
             default -> null;
         };
     }
@@ -164,7 +172,7 @@ final class WorkTreeItems {
     }
 
 
-    private WorkTreeItem task(FinishedTaskCard card, WorkTreeColumn column, ConversationFact conversation) {
+    private WorkTreeItem task(FinishedTaskCard card, WorkTreeColumnView column, ConversationFact conversation) {
         TaskCardView view = card.view();
         boolean ended = card.state() == TaskCardState.SUCCEEDED || card.state() == TaskCardState.FAILED;
         boolean work = view.workId() != null;
@@ -176,13 +184,14 @@ final class WorkTreeItems {
                 view.answerExecutionId() == null ? view.anchorMessageId() : null, card.key());
         }
         Instant changedAt = card.changedAt() != null ? card.changedAt() : view.startedAt();
-        return new WorkTreeItem(card.key(), WorkTreeKind.TASK, column, title, view.agent(), changedAt, taskNow(card, column, ended), steps,
+        return new WorkTreeItem(card.key(), WorkTreeKindView.TASK, column, title, label(view.agent()), changedAt,
+            taskNow(card, column, ended), steps,
             chat, elsewhere(conversation), ended, List.of());
     }
 
 
     /** 맡긴 일 카드의 지금 단계다. 대기면 무엇을 기다리는지, 진행 중이면 진행 한 줄이다. */
-    private WorkTreeNow taskNow(FinishedTaskCard card, WorkTreeColumn column, boolean ended) {
+    private WorkTreeNow taskNow(FinishedTaskCard card, WorkTreeColumnView column, boolean ended) {
         TaskCardView view = card.view();
         Integer done = null;
         Integer total = null;
@@ -190,12 +199,12 @@ final class WorkTreeItems {
             total = view.subtasks().size();
             done = (int)view.subtasks().stream().filter(line -> !line.state().open()).count();
         }
-        if (column == WorkTreeColumn.RUNNING) {
-            return new WorkTreeNow(null, null, null, view.progress(), done, total, null, null, false);
+        if (column == WorkTreeColumnView.RUNNING) {
+            return new WorkTreeNow(null, null, null, progress(view.progress()), done, total, null, null, false);
         }
         if (ended) {
             TaskCardRow refused = card.rows().stream().filter(TaskCardRow::pendingRefusal).findFirst().orElseThrow();
-            return new WorkTreeNow(WorkTreeWait.APPROVAL, null, rowTitle(refused.publicId()), null, done, total, null, refused.errorCode(),
+            return new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, rowTitle(refused.publicId()), null, done, total, null, refused.errorCode(),
                 retryable(refused));
         }
         String waitingLine = view.subtasks().stream()
@@ -206,7 +215,7 @@ final class WorkTreeItems {
         TaskCardRow handoff = card.rows().stream().filter(row -> row.need() != null && row.handoffClosedAt() == null).findFirst().orElse(null);
         if (handoff != null) {
             WaitingApproval info = cardRows.get(handoff.publicId());
-            return new WorkTreeNow(WorkTreeWait.HANDOFF, handoff.need().wire(),
+            return new WorkTreeNow(WorkTreeWaitView.HANDOFF, handoff.need().wire(),
                 waitingLine != null ? waitingLine : info == null ? null : info.pluginName(), null, done, total, null, null, false);
         }
         TaskCardRow approval = card.rows().stream()
@@ -214,11 +223,11 @@ final class WorkTreeItems {
             .findFirst()
             .orElse(null);
         if (approval != null) {
-            return new WorkTreeNow(WorkTreeWait.APPROVAL, null, waitingLine != null ? waitingLine : rowTitle(approval.publicId()), null, done,
+            return new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, waitingLine != null ? waitingLine : rowTitle(approval.publicId()), null, done,
                 total, null, null, false);
         }
         String question = openAsks(view).stream().findFirst().map(ask -> ask.questions().getFirst().text()).orElse(null);
-        return new WorkTreeNow(WorkTreeWait.ASK, null, waitingLine != null ? waitingLine : question, null, done, total, null, null, false);
+        return new WorkTreeNow(WorkTreeWaitView.ASK, null, waitingLine != null ? waitingLine : question, null, done, total, null, null, false);
     }
 
 
@@ -240,13 +249,13 @@ final class WorkTreeItems {
             .map(row -> {
                 if (row.status() == null) {
                     WaitingApproval info = cardRows.get(row.publicId());
-                    return new WorkTreeStep(WorkTreeStepKind.HANDOFF, info == null ? null : info.pluginName(), null,
+                    return new WorkTreeStep(WorkTreeStepKindView.HANDOFF, info == null ? null : info.pluginName(), null,
                         row.handoffClosedAt() == null ? "OPEN" : "CLOSED", row.need() == null ? null : row.need().wire(), null,
                         row.publicId(), null, false, null, false);
                 }
                 // 확인한 줄은 실패로 두지 않는다. 큰 작업의 하위 작업 줄과 같은 규칙이다.
                 String refusal = row.pendingRefusal() ? row.errorCode() : null;
-                return new WorkTreeStep(WorkTreeStepKind.APPROVAL, rowTitle(row.publicId()), null, row.status().name(), null, null,
+                return new WorkTreeStep(WorkTreeStepKindView.APPROVAL, rowTitle(row.publicId()), null, row.status().name(), null, null,
                     row.publicId(), refusal, retryable(row) && !running, null, false);
             })
             .toList();
@@ -265,8 +274,8 @@ final class WorkTreeItems {
                 .findFirst()
                 .orElse(null);
             WorkAskView ask = line.asks().stream().filter(it -> !it.questions().isEmpty()).findFirst().orElse(null);
-            steps.add(new WorkTreeStep(WorkTreeStepKind.SUBTASK, line.name(), line.report() == null ? null : line.report().summary(),
-                line.state() == null ? null : line.state().name(), null, line.agent(), refused == null ? null : refused.publicId(),
+            steps.add(new WorkTreeStep(WorkTreeStepKindView.SUBTASK, line.name(), line.report() == null ? null : line.report().summary(),
+                line.state() == null ? null : line.state().name(), null, label(line.agent()), refused == null ? null : refused.publicId(),
                 refused == null ? null : refused.errorCode(), refused != null && retryable(refused) && !line.state().open(),
                 ask == null ? null : ask.questions().getFirst().text(), ask != null && ask.state() == AskState.ANSWERED));
         }
@@ -303,8 +312,8 @@ final class WorkTreeItems {
             WaitingApproval handoff = group.stream().filter(WaitingApproval::openHandoff).findFirst().orElse(null);
             String refusal = group.stream().allMatch(row -> ConnectorAction.unexecuted(row.status(), row.errorCode())) ? first.errorCode() : null;
             now = handoff != null
-                ? new WorkTreeNow(WorkTreeWait.HANDOFF, handoff.need().wire(), handoff.pluginName(), null, null, null, null, null, false)
-                : new WorkTreeNow(WorkTreeWait.APPROVAL, null, first.title(), null, null, null, null, refusal,
+                ? new WorkTreeNow(WorkTreeWaitView.HANDOFF, handoff.need().wire(), handoff.pluginName(), null, null, null, null, null, false)
+                : new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, first.title(), null, null, null, null, refusal,
                     refusal != null && !ConnectorAction.POLICY_DENIED.equals(refusal));
         } else {
             now = new WorkTreeNow(null, null, first.title(), null, null, null, null, null, false);
@@ -313,28 +322,28 @@ final class WorkTreeItems {
             .sorted(Comparator.comparing(WaitingApproval::rowId))
             .map(row -> {
                 String refusal = ConnectorAction.unexecuted(row.status(), row.errorCode()) ? row.errorCode() : null;
-                return new WorkTreeStep(WorkTreeStepKind.APPROVAL, row.label(), null, row.status().name(), null, null, row.publicId(), refusal,
+                return new WorkTreeStep(WorkTreeStepKindView.APPROVAL, row.label(), null, row.status().name(), null, null, row.publicId(), refusal,
                     refusal != null && !ConnectorAction.POLICY_DENIED.equals(refusal), null, false);
             })
             .toList();
         String key = group.size() == 1 ? "approval:" + first.publicId() : "approvals:" + first.publicId();
         ConversationFact conversation = conversations.get(first.conversationId());
-        return new WorkTreeItem(key, WorkTreeKind.APPROVAL, waiting ? WorkTreeColumn.WAITING : WorkTreeColumn.RUNNING, first.title(), null,
+        return new WorkTreeItem(key, WorkTreeKindView.APPROVAL, waiting ? WorkTreeColumnView.WAITING : WorkTreeColumnView.RUNNING, first.title(), null,
             changedAt, now, steps, place(conversation, first.originExecutionId()), elsewhere(conversation), false, List.of());
     }
 
 
     /** 승인 상태가 없는 넘기기 줄이다. 로그인 카드도 이 줄이다. 제목은 플러그인 이름이고 단계는 {@code now.need} 가 갖는다. */
     private WorkTreeItem handoff(WaitingApproval row, ConversationFact conversation) {
-        return new WorkTreeItem("handoff:" + row.publicId(), WorkTreeKind.HANDOFF, WorkTreeColumn.WAITING, row.pluginName(), null,
-            row.handoffAt(), new WorkTreeNow(WorkTreeWait.HANDOFF, row.need().wire(), row.pluginName(), null, null, null, null, null, false),
+        return new WorkTreeItem("handoff:" + row.publicId(), WorkTreeKindView.HANDOFF, WorkTreeColumnView.WAITING, row.pluginName(), null,
+            row.handoffAt(), new WorkTreeNow(WorkTreeWaitView.HANDOFF, row.need().wire(), row.pluginName(), null, null, null, null, null, false),
             List.of(), place(conversation, row.originExecutionId()), elsewhere(conversation), false, List.of());
     }
 
 
     private WorkTreeItem followUp(FollowUpSnapshot followUp) {
-        return new WorkTreeItem("follow-up:" + followUp.publicId(), WorkTreeKind.FOLLOW_UP, WorkTreeColumn.WAITING, followUp.title(), null,
-            followUp.updatedAt(), new WorkTreeNow(WorkTreeWait.FOLLOW_UP, null, null, null, null, null, followUp.dueAt(), null, false), List.of(),
+        return new WorkTreeItem("follow-up:" + followUp.publicId(), WorkTreeKindView.FOLLOW_UP, WorkTreeColumnView.WAITING, followUp.title(), null,
+            followUp.updatedAt(), new WorkTreeNow(WorkTreeWaitView.FOLLOW_UP, null, null, null, null, null, followUp.dueAt(), null, false), List.of(),
             place(conversations.get(followUp.conversationId()), followUp.proposedByExecutionId()), false, false, List.of());
     }
 
@@ -343,11 +352,11 @@ final class WorkTreeItems {
     private WorkTreeItem ask(OpenAsk ask) {
         String title = ask.questions().isEmpty() ? ask.place() : ask.questions().getFirst().text();
         List<WorkTreeStep> steps = ask.questions().stream()
-            .map((Question question) -> new WorkTreeStep(WorkTreeStepKind.QUESTION, question.header(), question.text(), null, null, null, null,
+            .map((Question question) -> new WorkTreeStep(WorkTreeStepKindView.QUESTION, question.header(), question.text(), null, null, null, null,
                 null, false, null, false))
             .toList();
-        return new WorkTreeItem("ask:" + ask.messageId(), WorkTreeKind.ASK, WorkTreeColumn.WAITING, title, null, ask.createdAt(),
-            new WorkTreeNow(WorkTreeWait.ASK, null, title, null, null, null, null, null, false), steps, place(room, ask.executionId()), false, false,
+        return new WorkTreeItem("ask:" + ask.messageId(), WorkTreeKindView.ASK, WorkTreeColumnView.WAITING, title, null, ask.createdAt(),
+            new WorkTreeNow(WorkTreeWaitView.ASK, null, title, null, null, null, null, null, false), steps, place(room, ask.executionId()), false, false,
             List.of());
     }
 
@@ -365,5 +374,30 @@ final class WorkTreeItems {
     /** 기본 대화가 아닌 살아 있는 대화인가. */
     private static boolean elsewhere(ConversationFact conversation) {
         return conversation != null && !conversation.deleted() && conversation.purpose() != ConversationPurpose.ROOM;
+    }
+
+
+    /** 화면 이름표다. 지운 에이전트는 칸이 비어 있는 객체로 남고, 맡은 에이전트가 없으면 null 이다. */
+    private static AgentLabelView label(AgentLabel agent) {
+        return agent == null ? null : new AgentLabelView(agent.code(), agent.name(), agent.icon(), agent.color());
+    }
+
+
+    /** 진행 글이다. 손글씨 카드의 진행을 계약 record 로 옮긴다. 없으면 null 이다. */
+    private static TaskCardProgressView progress(TaskCardProgress source) {
+        if (source == null) {
+            return null;
+        }
+        return new TaskCardProgressView(source.text(), source.toolName(), connector(source.connector()), wait(source.browserWait()));
+    }
+
+
+    private static ConnectorToolNameView connector(ConnectorToolName source) {
+        return source == null ? null : new ConnectorToolNameView(source.service(), source.title(), source.connectorId());
+    }
+
+
+    private static BrowserWaitView wait(TaskCardProgress.BrowserWait source) {
+        return source == null ? null : new BrowserWaitView(BrowserWaitReasonView.valueOf(source.reason()), source.ahead(), source.conversationId());
     }
 }

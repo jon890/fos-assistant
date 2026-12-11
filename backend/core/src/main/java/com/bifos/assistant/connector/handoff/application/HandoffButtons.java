@@ -154,7 +154,7 @@ public class HandoffButtons {
                 ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN) {
-            logins.confirmApproval(user.id(), handoffId);
+            logins.confirmApproval(user.id(), handoffId, action.handoff().tab(), action.originExecutionId());
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
             && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {

@@ -314,6 +314,8 @@ public enum ErrorCode {
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
     CONNECTOR_ACTION_NOT_PENDING(HttpStatus.CONFLICT),
+    /** 그 승인 줄은 지금 다시 시도할 수 없다. 정책이 막았거나, 이미 확인했거나, 그 하위 작업이나 카드가 아직 돈다(작업 트리의 {@code retry} 가 거짓). */
+    CONNECTOR_ACTION_NOT_RETRYABLE(HttpStatus.CONFLICT),
     /** 없는 상품 고르기 카드와 남의 카드를 같은 응답으로 숨긴다. */
     PRODUCT_OFFER_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 상품 고르기 카드는 이미 골랐거나 취소했거나 수명이 지났다. 같은 카드로 주문서를 두 번 채우지 않는다. */
@@ -402,6 +404,11 @@ public enum ErrorCode {
      * 「PR1 카드 API」).
      */
     BROWSER_LOGIN_BUSY(HttpStatus.CONFLICT),
+    /**
+     * 사람이 로그인 카드에서 「로그인을 마쳤어요」 를 눌렀지만 카드가 보던 화면이 아직 로그인 전이다(휴대폰 승인을 기다리는 화면 그대로이거나 작업 탭에
+     * 로그인 화면이 남았다). 카드와 로그인 탭을 그대로 두고 다시 누르게 한다(docs/features/browser/in-chat-login/design.md 의 「마침 단추의 화면 확인」).
+     */
+    BROWSER_LOGIN_NOT_DONE(HttpStatus.CONFLICT),
     /** 브라우저를 쓰는 승인한 실행이 도는 중이라 사람이 넘겨받지 못한다. 실행이 끝나면 다시 할 수 있다. */
     BROWSER_APPROVAL_RUNNING(HttpStatus.CONFLICT),
     /** 관리자가 그룹 전체의 에이전트 브라우저 조작을 꺼 두어 사용자가 켜지 못한다(docs/features/browser/agent-browser/design.md). */

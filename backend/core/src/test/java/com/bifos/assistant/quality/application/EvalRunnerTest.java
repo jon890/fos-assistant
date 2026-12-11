@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.worktree.application.ApprovalRetries;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.WorkViews;
@@ -174,7 +175,8 @@ class EvalRunnerTest {
         observations = new EvalObservations(observer, tasks, connectorActions, cards, linkOpener, new ServiceTimeProperties("Asia/Seoul"));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             connectorActions, cards, observations,
-            new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks),
+            new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,
+                mock(ApprovalRetries.class)),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs));
@@ -1078,7 +1080,7 @@ class EvalRunnerTest {
 
     private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged) {
         return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
-            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged);
+            false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, false);
     }
 
 

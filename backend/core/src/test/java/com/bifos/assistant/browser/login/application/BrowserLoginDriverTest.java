@@ -204,16 +204,16 @@ class BrowserLoginDriverTest {
         logins.expire();
 
         assertThat(turns.known(OWNER, "turn:1")).isFalse();
-        CardLoginFinish finish = new CardLoginFinish(logins);
-        assertThatThrownBy(() -> finish.confirmApproval(OWNER, key))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, key, "STUCK", null))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(logins.entry(OWNER, key).orElseThrow().tab).isSameAs(loginTab);
         assertThat(cdp.closed).isEmpty();
         assertThat(loginHold.guarded(OWNER)).containsExactly(loginTab.tab());
 
         approved.set(true);
         pages.put(loginTab.tab(), page(workUrl));
-        finish.confirmApproval(OWNER, key);
+        finish.confirmApproval(OWNER, key, "STUCK", null);
         logins.end(key, true);
         turns.handOver(OWNER, "turn:1", "turn:2");
 

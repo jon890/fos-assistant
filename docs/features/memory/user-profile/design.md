@@ -37,7 +37,7 @@ PR 마다 그 PR 의 절만 구현 근거로 삼는다. 뒤 PR 의 절은 그 PR
 | career 플러그인 | 스킬이 지금 직업과 회사를 읽는 자리와 시작 단계의 쓰기 |
 
 - **프로필 코드는 `memory` 아래 하위 패키지에 둔다.** 확인할 때 기억을 고쳐야 하므로 `memory` 보다 아래인 `user` 에는 둘 수 없다. 기능 문서도 기억 영역(`docs/features/memory/`)에 있다. 새 최상위 패키지를 만들지 않는다. `context` 와 `mcp` 는 `memory` 보다 위라 그대로 부른다.
-- **코드 이름은 `user_profile`, `UserProfile` 이다.** 저장소에서 영문 profile 은 Hermes 격리 단위다(루트 `AGENTS.md` 의 용어 절). 코드에서는 늘 `user_` 를 붙이고, 사람이 읽는 글은 "사용자 프로필" 또는 화면 이름 "내 프로필" 로 쓴다. 지금 `people.infra.UserProfileRow` 는 Hermes profile 의 projection 이라 PR1 이 `UserHermesProfileRow` 로 이름을 바꾸고, 루트 `AGENTS.md` 용어 표에 한 줄을 더한다.
+- **코드 이름은 `user_profile`, `UserProfile` 이다.** 저장소에서 영문 profile 은 Hermes 격리 단위다([docs/glossary.md](../../../glossary.md)). 코드에서는 늘 `user_` 를 붙이고, 사람이 읽는 글은 "사용자 프로필" 또는 화면 이름 "내 프로필" 로 쓴다. 지금 `people.infra.UserProfileRow` 는 Hermes profile 의 projection 이라 PR1 이 `UserHermesProfileRow` 로 이름을 바꾸고, [docs/glossary.md](../../../glossary.md) 에 한 줄을 더한다.
 - `app_user` 의 칸은 `push_devices` 와 같은 방식으로 `memory.userprofile.infra` 의 전용 저장소가 네이티브 쿼리로만 읽고 쓴다. `AppUser` 엔티티는 넣기와 고치기에서 빼는 매핑만 둔다.
 
 ## 인터페이스와 데이터
@@ -372,7 +372,7 @@ PR 은 층으로 나눈다(서버 PR 다음 웹 PR). 운영 코드 줄이 경고
 
 | PR | 책임 | 인수 조건 | 앞선 것 |
 | --- | --- | --- | --- |
-| PR1 서버: 프로필 저장과 구역, 도구 | 마이그레이션(`app_user` 세 칸), `memory.userprofile` 의 칸 검사와 저장, 화면 API 와 계약, 온보딩 진행 API, 프로필 구역, 알림 본문 두 벌과 `NoticeVoices`, 두 도구와 사람 turn 경계, 저장 지시와 비슷한 주제 검사, `UserProfileRow` 이름 바꾸기, `AGENTS.md` 용어 줄, `data-schema.md` | REQ1, REQ2, REQ3, REQ4, REQ5, REQ6, REQ8, REQ9, REQ10, REQ11 의 서버 쪽 테스트가 통과한다. 처음 나누기가 없어 운영에서 켜지는 사용자가 없음을 테스트가 본다 | 없음 |
+| PR1 서버: 프로필 저장과 구역, 도구 | 마이그레이션(`app_user` 세 칸), `memory.userprofile` 의 칸 검사와 저장, 화면 API 와 계약, 온보딩 진행 API, 프로필 구역, 알림 본문 두 벌과 `NoticeVoices`, 두 도구와 사람 turn 경계, 저장 지시와 비슷한 주제 검사, `UserProfileRow` 이름 바꾸기, `docs/glossary.md`, `data-schema.md` | REQ1, REQ2, REQ3, REQ4, REQ5, REQ6, REQ8, REQ9, REQ10, REQ11 의 서버 쪽 테스트가 통과한다. 처음 나누기가 없어 운영에서 켜지는 사용자가 없음을 테스트가 본다 | 없음 |
 | PR2 서버: 기억에서 옮기기 | 마이그레이션(`memory.profile_hold`), 처음 나누기와 다시 나누기 실행, 하루 정리 지시, 가린 글 읽기, 확인 흐름, 기억 목록 `profileMoving`, 하루 정리 제외, 커리어 스킬, 품질 묶음 `user-profile` 과 준비 칸 | REQ7, REQ12, REQ13 테스트와 PR1 테스트가 켜진 사용자로 통과한다. 배포 뒤 묶음 `user-profile` 결과와 실제 사용자 하나의 미리 채운 값을 완료 증거에 남긴다 | PR1, 기억 저장 기준 PR2(#1444) |
 | PR3 웹 | "내 프로필", 온보딩, 이어 하기 띠, 기억 화면 표시 | REQ1, REQ2, REQ7 의 화면 쪽. `profile.spec.ts`, `onboarding.spec.ts`, `memory.spec.ts` 를 데스크톱과 모바일로 돌려 PR 본문에 적는다 | PR2 배포 |
 

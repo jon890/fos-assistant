@@ -702,6 +702,39 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/work-tree
+  /api/v1/work-tree/approvals/{actionId}/retry:
+    post:
+      tags:
+      - agent
+      operationId: retryApproval
+      description: 실행하지 못한 승인 한 줄의 다시 시도다. 서버가 작업 트리에서 그 줄을 찾아 지금 화면과 같은 다시 시도 글과 답장 대상을 만들고, 그 글을 요청 대화의 대기 줄에 더한 뒤 그 승인 줄을 확인한다. 둘은 함께 되돌려진다. 도는 turn 이 없으면 대기 줄의 글이 곧 간다. 다시 시도할 수 없는 줄(정책이 막음, 확인함, 하위 작업이 도는 중)은 CONNECTOR_ACTION_NOT_RETRYABLE, 없는 줄과 남의 줄은 CONNECTOR_ACTION_NOT_FOUND 다
+      parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRetryRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRetryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/work-tree/approvals/{actionId}/retry
   /api/v1/workspace:
     get:
       tags:
@@ -1338,6 +1371,24 @@ components:
       - NAME_TAKEN
       - LIMIT_REACHED
       - SCRIPTS_NEED_SANDBOX
+    ApprovalRetryRequest:
+      type: object
+      required: [conversationId]
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+          description: 다시 시도 글을 보낼 대화의 공개 번호. 대화 카드면 그 대화, 보드 카드면 기본 대화다. 요청자가 쓸 수 있는 대화여야 한다
+    ApprovalRetryView:
+      type: object
+      required: [pendingId, action]
+      properties:
+        pendingId:
+          type: integer
+          format: int64
+          description: 대기 줄에 더한 다시 시도 글의 번호
+        action:
+          $ref: common.yaml#/components/schemas/ActionView
     WorkTreeView:
       type: object
       required: [waiting, running]
@@ -1352,18 +1403,18 @@ components:
           description: changedAt 최근 것부터
           items:
             $ref: '#/components/schemas/WorkTreeItem'
-    WorkTreeKind:
+    WorkTreeKindView:
       type: string
       enum: [TASK, FOLLOW_UP, APPROVAL, HANDOFF, ASK]
-    WorkTreeColumn:
+    WorkTreeColumnView:
       type: string
       enum: [WAITING, RUNNING]
-    WorkTreeWait:
+    WorkTreeWaitView:
       type: string
       nullable: true
       description: 사람이 할 일의 종류다. 진행 중이면 null 이다. 실행하지 못한 승인을 확인할 일은 APPROVAL 이고 refusal 이 찬다
       enum: [APPROVAL, ASK, HANDOFF, FOLLOW_UP, null]
-    WorkTreeStepKind:
+    WorkTreeStepKindView:
       type: string
       enum: [APPROVAL, HANDOFF, SUBTASK, QUESTION]
     WorkTreeItem:
@@ -1374,30 +1425,18 @@ components:
           type: string
           description: task:<번호>, work:<번호>, follow-up:<공개 번호>, approval:<공개 번호>, approvals:<첫 줄 공개 번호>, handoff:<공개 번호>, ask:<메시지 번호>. 완료한 일 줄과 같은 규칙이다
         kind:
-          $ref: '#/components/schemas/WorkTreeKind'
+          $ref: '#/components/schemas/WorkTreeKindView'
         column:
-          $ref: '#/components/schemas/WorkTreeColumn'
+          $ref: '#/components/schemas/WorkTreeColumnView'
         title:
           type: string
           nullable: true
           description: 맡긴 일 카드는 작업 이름이나 큰 작업의 일 이름이고 없으면 null 이라 화면이 카드 머리 함수로 만든다
         agent:
-          type: object
-          nullable: true
-          description: TASK 만 찬다. 모양은 AgentLabel 과 같다
-          properties:
-            code:
-              type: string
-              nullable: true
-            name:
-              type: string
-              nullable: true
-            icon:
-              type: string
-              nullable: true
-            color:
-              type: string
-              nullable: true
+          description: TASK 만 찬다. 모양은 AgentLabel 과 같고, 아니면 null 이다
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AgentLabelView
+          - {type: string, nullable: true, enum: [null]}
         changedAt:
           type: string
           nullable: true
@@ -1426,7 +1465,7 @@ components:
       required: [retry]
       properties:
         wait:
-          $ref: '#/components/schemas/WorkTreeWait'
+          $ref: '#/components/schemas/WorkTreeWaitView'
         need:
           type: string
           nullable: true
@@ -1462,7 +1501,7 @@ components:
       required: [kind, retry, answered]
       properties:
         kind:
-          $ref: '#/components/schemas/WorkTreeStepKind'
+          $ref: '#/components/schemas/WorkTreeStepKindView'
         title:
           type: string
           nullable: true
@@ -1479,22 +1518,10 @@ components:
           type: string
           nullable: true
         agent:
-          type: object
-          nullable: true
-          description: 하위 작업을 맡은 에이전트. 모양은 AgentLabel 과 같다
-          properties:
-            code:
-              type: string
-              nullable: true
-            name:
-              type: string
-              nullable: true
-            icon:
-              type: string
-              nullable: true
-            color:
-              type: string
-              nullable: true
+          description: 하위 작업을 맡은 에이전트. 모양은 AgentLabel 과 같고, 하위 작업이 아니면 null 이다
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AgentLabelView
+          - {type: string, nullable: true, enum: [null]}
         actionId:
           type: string
           nullable: true

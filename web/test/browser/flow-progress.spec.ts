@@ -120,9 +120,9 @@ test("사건 없는 자식은 저장된 줄에서 빼고 머리는 수 없이 �
   });
   await block.getByTestId("activity-toggle").click();
   await expect(block.locator('[data-kind="subagent"]')).toHaveCount(1);
-  // 머리의 한 줄은 수를 그리지 않고, 도구와 도우미를 모두 썼다는 문장만 보인다.
-  await expect(block.getByTestId("activity-toggle")).toContainText("그 밖의 도구 · 도우미");
-  await expect(block.getByTestId("activity-toggle")).not.toContainText(/[0-9]/);
+  // 펼치면 같은 종류를 센다. 도우미는 하나라 숫자를 붙이지 않는다.
+  await expect(block.getByTestId("activity-toggle")).toContainText("다른 작업 2");
+  await expect(block.getByTestId("activity-toggle")).not.toContainText("도우미 2");
 });
 
 test("병렬 도우미가 거꾸로 끝나도 저장된 줄의 시간이 맞고 모델과 토큰은 보이지 않는다", async ({ page }) => {
@@ -138,6 +138,7 @@ test("병렬 도우미가 거꾸로 끝나도 저장된 줄의 시간이 맞고 
   await expect(block).toBeVisible({ timeout: 30_000 });
   await expect(block.getByTestId("activity-toggle")).toContainText("그 밖의 도구 · 도우미");
   await block.getByTestId("activity-toggle").click();
+  await block.getByTestId("activity-group-toggle").click();
   const agents = block.locator('[data-kind="subagent"]');
   await expect(agents).toHaveCount(2);
   await expect(agents.nth(0)).toContainText("첫째 조사");
@@ -244,7 +245,11 @@ for (const { durationMs, duration } of [
   await expect(block).toBeVisible({ timeout: 30_000 });
   const toggle = block.getByTestId("activity-toggle");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(toggle).toHaveText("작업 과정: 그 밖의 도구 · 도우미");
+  await expect(toggle).toHaveText(
+    durationMs === 72_000
+      ? "작업 과정: 1분 12초 동안 작업했어요 · 그 밖의 도구 · 도우미"
+      : "작업 과정: 작업했어요 · 그 밖의 도구 · 도우미",
+  );
   // 접힌 내용은 높이가 움직이도록 그려 두고 숨긴다. 걸린 시간이 없는 경우에는 그 줄이 아예 없다.
   await expect(block.getByTestId("activity-duration")).toBeHidden();
   await expectNoInternalValues(block);

@@ -19,7 +19,8 @@ test("답을 기다릴 때 작업 과정 아래에 빈 스크롤 영역이 생�
     const block = page.locator('[data-testid="activity-block"][data-mode="live"]');
     const toggle = block.getByTestId("activity-toggle");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(block.getByTestId("activity-item")).toHaveCount(31);
+    await expect(block.getByTestId("activity-item")).toHaveCount(0);
+    await expect(block.getByTestId("activity-group-toggle")).toContainText("31번 작업하고 있어요");
 
     const measureExtraHeight = () => page.getByTestId("message-scroll").evaluate((element) => {
       const { paddingTop, paddingBottom } = getComputedStyle(element);
@@ -31,8 +32,10 @@ test("답을 기다릴 때 작업 과정 아래에 빈 스크롤 영역이 생�
     await expect.poll(measureExtraHeight, { message: "접힌 작업 과정의 바깥 스크롤 높이" }).toBeLessThanOrEqual(1);
 
     await toggle.click();
+    await block.getByTestId("activity-group-toggle").click();
     const scroll = block.getByTestId("activity-scroll");
     await expect(scroll).toBeVisible();
+    await expect(block.getByTestId("activity-item")).toHaveCount(31);
     await expect.poll(() => scroll.evaluate((element) => element.scrollHeight)).toBeGreaterThan(256);
     await expect.poll(measureExtraHeight, { message: "펼친 작업 과정의 바깥 스크롤 높이" }).toBeLessThanOrEqual(1);
   } finally {
@@ -52,6 +55,7 @@ test("펼친 작업 과정 목록은 높이 안에서 스크롤하고 맨 아래
     const block = page.locator('[data-testid="activity-block"][data-mode="live"]');
     await expect(block).toBeVisible();
     await block.getByTestId("activity-toggle").click();
+    await block.getByTestId("activity-group-toggle").click();
     const items = block.getByTestId("activity-item");
     await expect(items).toHaveCount(31);
 
@@ -103,6 +107,7 @@ test("펼친 작업 과정 목록은 높이 안에서 스크롤하고 맨 아래
     const reloaded = page.locator('[data-testid="activity-block"][data-mode="saved"]').last();
     await expect(reloaded).toBeVisible();
     await reloaded.getByTestId("activity-toggle").click();
+    await reloaded.getByTestId("activity-group-toggle").click();
     await expect(reloaded.getByTestId("activity-item")).toHaveCount(52);
     const savedScroll = reloaded.getByTestId("activity-scroll");
     expect(await savedScroll.evaluate((element) => element.scrollTop)).toBe(0);

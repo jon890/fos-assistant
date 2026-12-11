@@ -17,8 +17,8 @@ import type { SourceReadSummary } from "@/components/chat/message-types";
 import { ActivityReferences } from "./activity-references";
 import { MemoryUseFeedback } from "@/components/chat/memory-use-feedback";
 import { ActivityTimeline } from "./activity-timeline";
-import { activitySummaryLabel } from "@/lib/tool-kind";
 import { OutcomeIcon, RunningLine } from "./activity-line";
+import { finishedActivityTitle, runningProgress } from "./activity-group";
 import {
   fromTree,
   type ActivityItem,
@@ -112,7 +112,7 @@ export function ActivityBlock(props: Props) {
   const live = props.mode === "live";
   const running = props.mode === "live" && props.state.endedAt === null;
   const latest = running ? latestRunning(props.state) : null;
-  // 끝난 블록의 한 줄은 쓴 것의 종류를 잇는다. 수와 모델과 토큰은 대화에 그리지 않는다.
+  // 끝난 블록의 한 줄은 걸린 시간과 많이 한 일을 센다. 모델과 토큰은 그리지 않는다.
   const outcome: ActivityOutcome =
     props.mode === "live"
       ? activityOutcome(props.state.items)
@@ -121,15 +121,6 @@ export function ActivityBlock(props: Props) {
         : props.failed
           ? "failed"
           : "done";
-  const summaryLabel = activitySummaryLabel(
-    props.mode === "live"
-      ? activityUses(props.state.items)
-      : (props.summary.uses ?? []),
-    outcome,
-  );
-  const { label: latestLabel, target: latestTarget } = running
-    ? runningLine(props.state)
-    : { label: "", target: null };
   const durationMs =
     props.mode === "saved"
       ? props.summary.durationMs
@@ -139,6 +130,21 @@ export function ActivityBlock(props: Props) {
   // 1초가 안 되는 걸린 시간은 그리지 않는다.
   const duration = durationMs === null ? null : formatSeconds(durationMs);
   const items = live ? props.state.items : savedItems;
+  // 저장된 답은 펼칠 때 실행 트리를 읽는다. 그 전에는 요약의 종류 이름만 나열한다.
+  const summaryLabel = finishedActivityTitle({
+    items,
+    uses:
+      props.mode === "live"
+        ? activityUses(props.state.items)
+        : (props.summary.uses ?? []),
+    outcome,
+    duration,
+  });
+  const { label: latestLabel, target: latestTarget } = running
+    ? runningLine(props.state)
+    : { label: "", target: null };
+  const progress = running ? runningProgress(props.state.items, latest) : null;
+  const shownLabel = progress ? `${latestLabel} ${progress}` : latestLabel;
   const following = running;
 
   // 도는 중이고 사용자가 맨 아래를 보고 있을 때만 새 줄을 따라간다. 끝난 답은 맨 위부터 보인다.
@@ -153,6 +159,19 @@ export function ActivityBlock(props: Props) {
     if (!following || !box || !atBottomRef.current) return;
     box.scrollTop = box.scrollHeight;
   }, [following, expanded, items?.length]);
+  // 묶인 줄을 펼치면 항목 수는 그대로인데 목록 높이가 늘어난다. 맨 아래를 보고 있으면 그 높이도 따라간다.
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    const content = box?.firstElementChild;
+    if (!expanded || !following || !box || !(content instanceof HTMLElement))
+      return;
+    const observer = new ResizeObserver(() => {
+      if (!atBottomRef.current) return;
+      box.scrollTop = box.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [expanded, following, items != null]);
 
   return (
     <div
@@ -187,7 +206,7 @@ export function ActivityBlock(props: Props) {
             <>
               <RunningLine
                 latest={latest ?? null}
-                label={latestLabel}
+                label={shownLabel}
                 target={latestTarget}
                 elapsed={formatElapsed(now - props.state.startedAt)}
               />
@@ -211,7 +230,7 @@ export function ActivityBlock(props: Props) {
       {/* 하는 일이 바뀔 때 낭독기가 읽는다. 단추 안에 두면 걸린 시간이 바뀔 때마다 읽는다. */}
       <p className="sr-only" aria-live="polite" data-testid="activity-announce">
         {running
-          ? `${latestLabel}${latestTarget ? ` ${latestTarget}` : ""}`
+          ? `${shownLabel}${latestTarget ? ` ${latestTarget}` : ""}`
           : ""}
       </p>
       {/* 높이가 움직이도록 접힌 동안에도 그려 둔다. 접힌 내용에는 초점과 화면 읽기가 닿지 않게 한다. */}
