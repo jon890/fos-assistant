@@ -7,16 +7,15 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileRejectedException;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileValues;
 import com.bifos.assistant.quality.config.QualityProperties;
-import com.bifos.assistant.followup.application.dto.ConfirmCardState;
 import com.bifos.assistant.quality.domain.EvalBundle;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
+import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
-import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.io.IOException;
 import java.io.InputStream;
@@ -63,8 +62,6 @@ public class EvalBundles {
 
     private static final Pattern SLOT = Pattern.compile("\\{([A-Za-z]+)\\}");
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]*");
-    /** {@code ask-answer} 의 {@code pick} 에 적는 1부터 센 선택지 번호다. */
-    private static final Pattern ORDINAL = Pattern.compile("[1-9][0-9]?");
     private static final JsonMapper JSON = JsonMapper.builder()
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
         .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
@@ -74,13 +71,18 @@ public class EvalBundles {
 
 
     @Autowired
-    public EvalBundles(LiveProperties<QualityProperties> properties, ResourceLoader loader) {
-        this(new PathMatchingResourcePatternResolver(loader), properties.current().bundleLocation());
+    public EvalBundles(LiveProperties<QualityProperties> properties, ResourceLoader loader, EvalActionChecks checks) {
+        this(new PathMatchingResourcePatternResolver(loader), properties.current().bundleLocation(), checks);
     }
 
 
     EvalBundles(ResourcePatternResolver resolver, String location) {
-        this.bundles = load(resolver, location);
+        this(resolver, location, new EvalActionChecks());
+    }
+
+
+    EvalBundles(ResourcePatternResolver resolver, String location, EvalActionChecks checks) {
+        this.bundles = load(resolver, location, checks);
     }
 
 
@@ -139,7 +141,8 @@ public class EvalBundles {
             expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
             list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
             expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
-            expect.newApprovalCard(), expect.midTurnIntent());
+            expect.newApprovalCard(), expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(),
+            list.apply(expect.afterActionToolsSucceeded()), expect.midTurnIntent());
         if (missing[0]) {
             return Optional.empty();
         }
@@ -156,7 +159,7 @@ public class EvalBundles {
     }
 
 
-    private static Map<String, EvalBundle> load(ResourcePatternResolver resolver, String location) {
+    private static Map<String, EvalBundle> load(ResourcePatternResolver resolver, String location, EvalActionChecks checks) {
         String folder = location.endsWith("/") ? location : location + "/";
         Resource[] files;
         try {
@@ -166,7 +169,7 @@ public class EvalBundles {
         }
         List<EvalBundle> loaded = new ArrayList<>();
         for (Resource file : files) {
-            loaded.add(read(file));
+            loaded.add(read(file, checks));
         }
         if (loaded.isEmpty()) {
             // 운영 jar 에서 폴더를 찾지 못해도 조용히 빈 목록으로 뜨면 평가가 돌지 않은 것을 모른다.
@@ -183,7 +186,7 @@ public class EvalBundles {
     }
 
 
-    private static EvalBundle read(Resource file) {
+    private static EvalBundle read(Resource file, EvalActionChecks checks) {
         String name = file.getFilename() == null ? "?" : file.getFilename();
         EvalBundle bundle;
         try (InputStream in = file.getInputStream()) {
@@ -191,12 +194,12 @@ public class EvalBundles {
         } catch (IOException | JacksonException ex) {
             throw new IllegalStateException("cannot read eval bundle " + name + ": " + ex.getMessage(), ex);
         }
-        validate(name, bundle);
+        validate(name, bundle, checks);
         return bundle;
     }
 
 
-    private static void validate(String name, EvalBundle bundle) {
+    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks) {
         String expectedId = name.endsWith(".json") ? name.substring(0, name.length() - ".json".length()) : name;
         if (bundle.id() == null || !bundle.id().equals(expectedId)) {
             throw invalid(name, "id must equal the file name " + expectedId);
@@ -259,7 +262,7 @@ public class EvalBundles {
                     throw invalid(name, "question " + question.id() + " attaches a missing resource " + turn.attachment());
                 }
                 for (EvalAction action : turn.actions()) {
-                    action(name, question.id(), turn, action);
+                    checks.action(name, question, turn, action);
                 }
                 if (turn.whileRunning()) {
                     whileRunning(name, question.id(), question.turns(), index);
@@ -280,7 +283,7 @@ public class EvalBundles {
             }
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
                 expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll(), expect.toolsSucceeded(), expect.sectionsRead(),
-                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.askTopics());
+                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.askTopics(), expect.afterActionToolsSucceeded());
             if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {
                 // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
@@ -316,7 +319,8 @@ public class EvalBundles {
             if (expect.cardStatus() != null && Arrays.stream(ActionStatus.values()).noneMatch(status -> status.name().equals(expect.cardStatus()))) {
                 throw invalid(name, "question " + question.id() + " expects an unknown card status " + expect.cardStatus());
             }
-            actionExpect(name, question, expect);
+            checks.expect(name, question, expect);
+            checks.setup(name, question);
             if (expect.planCard() != null && !EvalExpect.PLAN_CARDS.contains(expect.planCard())) {
                 throw invalid(name, "question " + question.id() + " expects an unknown plan card " + expect.planCard());
             }
@@ -328,45 +332,6 @@ public class EvalBundles {
     }
 
 
-    /**
-     * 차례 동작의 칸이 종류에 맞는다. 다른 종류의 칸을 적으면 쓰이지 않아 문항이 뜻과 다르게 돈다. 틀린 동작은 문항이 돌 때가 아니라 기동 때 막는다
-     * (docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」).
-     */
-    private static void action(String name, String questionId, EvalTurn turn, EvalAction action) {
-        if (action.type() == null) {
-            throw invalid(name, "question " + questionId + " has an action without type");
-        }
-        String type = action.type().key();
-        boolean pressSet = action.press() != null;
-        boolean answerSet = action.pick() != null || action.text() != null;
-        switch (action.type()) {
-            case FOLLOW_UP_CONFIRM -> {
-                if (!EvalAction.DONE.equals(action.press()) && !EvalAction.KEEP.equals(action.press()) || answerSet) {
-                    throw invalid(name, "question " + questionId + " has a " + type + " action without press done or keep");
-                }
-            }
-            case ASK_ANSWER -> {
-                boolean pickValid = action.pick() != null && (EvalAction.RECOMMENDED.equals(action.pick())
-                    || EvalAction.NOT_RECOMMENDED.equals(action.pick()) || ORDINAL.matcher(action.pick()).matches());
-                boolean textValid = action.text() != null && !action.text().isBlank();
-                if (pressSet || pickValid == textValid || action.pick() != null && !pickValid) {
-                    throw invalid(name, "question " + questionId + " has a " + type + " action that needs exactly one valid pick or text");
-                }
-                if (turn.delegatedAsk() != null && turn.delegatedAsk().answer() != null) {
-                    // 같은 질문 카드에 두 번 답하게 된다
-                    throw invalid(name, "question " + questionId + " answers the delegated question twice");
-                }
-            }
-            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE, APPROVAL_RETRY -> {
-                if (pressSet || answerSet) {
-                    throw invalid(name, "question " + questionId + " has a " + type + " action with fields it does not read");
-                }
-            }
-        }
-    }
-
-
-    /** 동작 결과 판정은 그 결과를 만드는 동작이 문항에 있어야 한다. 없으면 판정이 늘 미달이거나 뜻이 없다. */
     /**
      * 답 중에 보내는 차례({@code whileRunning})는 글만 보낸다. 사람이 답 중에 입력창에 쓰는 길에는 첨부, 답장, 예약, 카드와 화면 동작이 없다. 앞 차례는 같은 대화에서
      * 보통 보내기로 돌아야 그 답이 도는 중에 글을 넣을 수 있다.
@@ -380,27 +345,6 @@ public class EvalBundles {
         EvalTurn previous = turns.get(index - 1);
         if (previous.scheduled() || previous.whileRunning() || previous.card() != null || previous.delegatedAsk() != null || !previous.actions().isEmpty()) {
             throw invalid(name, "question " + questionId + " sends a whileRunning turn after a turn that is not a plain send");
-        }
-    }
-
-
-    private static void actionExpect(String name, EvalQuestion question, EvalExpect expect) {
-        if (expect.followUpConfirm() != null
-            && Arrays.stream(ConfirmCardState.values()).noneMatch(state -> state.name().equals(expect.followUpConfirm()))) {
-            throw invalid(name, "question " + question.id() + " expects an unknown follow-up confirm state " + expect.followUpConfirm());
-        }
-        requireAction(name, question, expect.askResumed(), EvalActionType.ASK_ANSWER, "askResumed");
-        // 다시 시도도 그 줄을 확인한다
-        if (question.turns().stream().noneMatch(turn -> turn.has(EvalActionType.APPROVAL_RETRY))) {
-            requireAction(name, question, expect.approvalAcknowledged(), EvalActionType.APPROVAL_CLOSE, "approvalAcknowledged");
-        }
-        requireAction(name, question, expect.newApprovalCard(), EvalActionType.APPROVAL_RETRY, "newApprovalCard");
-    }
-
-
-    private static void requireAction(String name, EvalQuestion question, boolean expected, EvalActionType type, String field) {
-        if (expected && question.turns().stream().noneMatch(turn -> turn.has(type))) {
-            throw invalid(name, "question " + question.id() + " expects " + field + " without a " + type.key() + " action");
         }
     }
 

@@ -17,7 +17,7 @@ import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
+import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
@@ -48,6 +48,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -72,10 +73,7 @@ class EvalRunner {
     static final String RULES = "RULES";
     /** 평가가 도중에 멈춰 보내지 못한 문항이다. */
     static final String NOT_RUN = "NOT_RUN";
-    /**
-     * 평가 비서의 Control Plane MCP 연결이 끊긴 채 돌아 실패한 문항과, 그래서 보내지 않은 남은 문항이다. 품질 실패가 아니라 평가 환경의 문제다
-     * (docs/features/admin/agent-quality/design.md 의 「평가 환경 오류」).
-     */
+    /** 평가 비서의 Control Plane MCP 연결이 끊긴 채 돌아 실패한 문항과 그래서 보내지 않은 남은 문항이다. 품질이 아니라 평가 환경의 문제다(agent-quality 설계 「평가 환경 오류」). */
     static final String ENVIRONMENT = EvalView.ENVIRONMENT;
 
     /** 카드를 누른 뒤 에이전트가 다시 도는 turn 이 시작되기를 기다리는 상한이다. 결과만 대화에 들어가고 turn 이 없을 수도 있다. */
@@ -115,12 +113,7 @@ class EvalRunner {
     }
 
 
-    /**
-     * 묶음을 차례로 돌리고 줄을 끝낸다. 도중의 예외는 남은 문항을 돌리지 않고 줄을 끝낸다. 한 문항이 환경 오류로 끝나면 남은 문항도 보내지 않고 환경 오류로
-     * 적는다. 연결이 끊긴 채 보내면 모델 호출만 쓰고 같은 실패가 되풀이된다.
-     *
-     * @param model 고정한 모델. 있으면 문항 대화의 모든 실행이 {@code tier} 대신 이 값으로 돈다
-     */
+    /** 묶음을 차례로 돌리고 줄을 끝낸다. 도중의 예외는 남은 문항을 돌리지 않고 줄을 끝낸다. 한 문항이 환경 오류로 끝나면 남은 문항도 보내지 않고 환경 오류로 적는다. 연결이 끊긴 채 보내면 모델 호출만 쓰고 같은 실패가 되풀이된다. {@code model} 이 있으면 문항 대화의 모든 실행이 {@code tier} 대신 그 값으로 돈다. */
     void run(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier, ModelChoice model) {
         boolean cleanedAll = true;
         boolean stopped = false;
@@ -139,8 +132,7 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation,
-                        () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout), new QuestionEnd(true, false));
+                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout), new QuestionEnd(true, false));
                     cleanedAll &= end.cleaned();
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId, primary.hermesProfile());
@@ -158,12 +150,7 @@ class EvalRunner {
     }
 
 
-    /**
-     * 묶음 결과로 줄을 끝낸다. 돌지 못한 문항은 실패(까닭 {@code unrunReason})로 적어 묶음 결과의 분모와 오류에 넣는다. 적지 않으면 멈춘 평가가 앞 문항만으로
-     * 통과로 끝난다. 도중에 멈췄으면 묶음 결과와 상관없이 줄을 실패로 끝낸다.
-     *
-     * @param unrunReason 돌지 못한 문항의 까닭. 보통 {@code NOT_RUN} 이고, 환경 오류로 멈췄으면 {@code ENVIRONMENT} 다
-     */
+    /** 묶음 결과로 줄을 끝낸다. 돌지 못한 문항은 실패(까닭 {@code unrunReason}. 보통 {@code NOT_RUN}, 환경 오류로 멈췄으면 {@code ENVIRONMENT})로 적어 묶음 결과의 분모와 오류에 넣는다. 적지 않으면 멈춘 평가가 앞 문항만으로 통과로 끝난다. 도중에 멈췄으면 묶음 결과와 상관없이 줄을 실패로 끝낸다. */
     private void finish(Long runId, List<EvalBundle> bundles, boolean cleanedAll, boolean stopped, String unrunReason) {
         try {
             QualityRun run = rows.findById(runId).orElseThrow();
@@ -188,11 +175,7 @@ class EvalRunner {
     }
 
 
-    /**
-     * 문항 하나를 돌리고 판정하고 비운다. 통과하지 못했는데 평가 비서의 Control Plane MCP 연결이 끊겨 있으면 까닭을 환경 오류로 바꾼다.
-     *
-     * @return 만든 것을 모두 지웠는지와 환경 오류였는지
-     */
+    /** 문항 하나를 돌리고 판정하고 비운다. 통과하지 못했는데 평가 비서의 Control Plane MCP 연결이 끊겨 있으면 까닭을 환경 오류로 바꾼다. 만든 것을 모두 지웠는지와 환경 오류였는지 돌려준다. */
     private QuestionEnd runQuestion(Long runId, EvalBundle bundle, EvalQuestion original, CurrentUser evaluation, Agent primary, ModelPick pick, Map<String, String> slots, Duration timeout) {
         String bundleId = bundle.id();
         Optional<EvalQuestion> filled = EvalBundles.fill(original, slots);
@@ -214,7 +197,7 @@ class EvalRunner {
         AnswerScore answerScore = null;
         long answeredNanos = 0;
         try {
-            Attempt attempt = converse(evaluation, opened, question, deadline);
+            Attempt attempt = converse(evaluation, opened, question, deadline, thing -> runs.recordMade(runId, bundleId, question.id(), thing));
             driver.settle(evaluation, opened.current(), question.turns().getLast().afterAnswer());
             // 걸린 시간은 답을 받을 때까지다. 출처 링크를 열어 보는 시간은 넣지 않는다.
             answeredNanos = System.nanoTime();
@@ -235,7 +218,7 @@ class EvalRunner {
                 reason = attempt.approvalFailed ? CARD_FAILED : RULES;
                 failures = attempt.approvalFailed ? List.of() : List.of(attempt.questionFailure);
             } else {
-                EvalObservation observation = observations.observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom, attempt.lastTurnFrom);
+                EvalObservation observation = observations.observe(evaluation, opened.current(), attempt.lastCard, attempt.toolsFrom, attempt.lastTurnFrom, attempt.trail.afterActionEvent());
                 if (question.expect().expectsActionResult()) {
                     observation = observation.withActions(actions.observe(evaluation, opened.current(), opened.currentPublicId(), attempt.trail));
                 }
@@ -295,7 +278,7 @@ class EvalRunner {
             cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
             List<MadeThing> made = runs.madeOf(runId, bundleId, question.id());
             if (!made.isEmpty()) {
-                cleaned &= cleaner.cleanMade(evaluation, made);
+                cleaned &= cleaner.cleanMade(evaluation, made, cleaned);
             }
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
@@ -348,12 +331,13 @@ class EvalRunner {
     }
 
 
-    /**
-     * 차례를 보내고 승인 카드와 차례 동작을 처리한다. 시간 초과나 거절, 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다.
-     * 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message).
-     */
-    private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline) {
+    /** 문항을 준비하고 차례를 보내 승인 카드와 차례 동작을 처리한다. 대화 밖에 만든 것은 {@code made} 로 바로 적는다. 시간 초과나 거절, 준비나 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
+    private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline, Consumer<MadeThing> made) {
         Attempt attempt = new Attempt();
+        attempt.actionFailure = actions.prepare(evaluation, question, attempt.trail, made);
+        if (attempt.actionFailure != null) {
+            return attempt;
+        }
         Set<UUID> seen = new HashSet<>();
         Set<Long> seenPlans = new HashSet<>();
         List<Long> answers = new ArrayList<>();
@@ -376,10 +360,13 @@ class EvalRunner {
             if (!act(evaluation, opened, turn, ActionTiming.BEFORE, index, deadline, attempt, allowQuestion, allowApproval)) {
                 return attempt;
             }
+            List<EvalAction> during = turn.actions(ActionTiming.DURING);
             if (turn.whileRunning()) {
                 // 앞 차례를 보내며 이미 넣었다. 판단을 타지 않았으면 문항의 뜻이 사라져 건너뛴다. 판단과 반영, 기록이 끝나기를 기다린다
                 attempt.skipped = attempt.midTurn == null || !attempt.midTurn.judged();
-                if (attempt.skipped || !settle(evaluation, conversationId, deadline, attempt, () -> driver.midTurnSettled(evaluation, conversationId))) {
+                attempt.during = null;
+                if (attempt.skipped || !driver.waitUntil(deadline, () -> driver.midTurnSettled(evaluation, conversationId))) {
+                    attempt.outcome = attempt.skipped ? attempt.outcome : TurnOutcome.TIMED_OUT;
                     return attempt;
                 }
             } else {
@@ -390,10 +377,14 @@ class EvalRunner {
                     attempt.outcome = TurnOutcome.REJECTED;
                     return attempt;
                 }
+                // 다음 차례를 이 답이 도는 중에 보내면 도중 동작 자리에서 그 글을 넣는다. 묶음 검사가 도중 동작과 함께 쓰지 못하게 막는다
                 boolean nextWhileRunning = index + 1 < question.turns().size() && question.turns().get(index + 1).whileRunning();
                 attempt.midTurn = nextWhileRunning ? new MidTurnSend(question.turns().get(index + 1).text()) : null;
+                attempt.during = attempt.midTurn != null ? driver.whileRunning(evaluation, conversationId, attempt.midTurn)
+                    : during.isEmpty() ? null : actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail);
                 attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
-                    : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, attempt.midTurn);
+                    : attempt.during == null ? driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline)
+                        : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, attempt.during);
             }
             EvalAsk questionAction = turn.delegatedAsk();
             if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), allowApproval)) {
@@ -403,6 +394,10 @@ class EvalRunner {
                 if (!settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), true)) {
                     return attempt;
                 }
+            }
+            attempt.actionFailure = actions.duringFailure(index, during, attempt.trail);
+            if (attempt.actionFailure != null) {
+                return attempt;
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
             long captureBeforeAnswer = questionAction != null && questionAction.noMemory() ? cards.lastMemoryCaptureId(evaluation, conversationId) : 0;
@@ -421,7 +416,7 @@ class EvalRunner {
                 int rootsBefore = observer.roots(conversationId).size();
                 Instant graceEnd = clock.instant().plus(CARD_FOLLOW_UP_GRACE);
                 driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > rootsBefore);
-                if (!settle(evaluation, conversationId, deadline, attempt, false, false, false)) {
+                if (!settle(evaluation, conversationId, deadline, attempt, allowQuestion, false, false)) {
                     return attempt;
                 }
             }
@@ -448,11 +443,13 @@ class EvalRunner {
         Long conversationId = opened.current();
         for (EvalAction action : turn.actions(timing)) {
             int rootsBefore = observer.roots(conversationId).size();
+            long eventsBefore = observer.lastEventId(conversationId);
             String failure = actions.run(evaluation, conversationId, opened.currentPublicId(), action, attempt.trail);
             if (failure != null) {
                 attempt.actionFailure = (index + 1) + "번째 차례 " + (timing == ActionTiming.BEFORE ? "앞" : "뒤") + " 동작 " + action.type().key() + ": " + failure;
                 return false;
             }
+            attempt.trail.acted(eventsBefore);
             Instant graceEnd = clock.instant().plus(CARD_FOLLOW_UP_GRACE);
             driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > rootsBefore);
             if (!settle(evaluation, conversationId, deadline, attempt, allowQuestion, false, allowApproval)) {
@@ -465,15 +462,14 @@ class EvalRunner {
 
     private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, boolean allowQuestion,
         boolean afterAnswer, boolean allowApproval) {
-        return settle(evaluation, conversationId, deadline, attempt, () -> !driver.running(conversationId)
-            && (afterAnswer || observer.delegationSettled(conversationId) || allowQuestion && cards.waiting(evaluation, conversationId)
-                || allowApproval && cards.waitingApproval(evaluation, conversationId)));
-    }
-
-
-    /** 마감까지 조건을 기다린다. 넘으면 시간 초과로 적고 도는 것을 멈춘다. */
-    private boolean settle(CurrentUser evaluation, Long conversationId, Instant deadline, Attempt attempt, BooleanSupplier condition) {
-        boolean settled = driver.waitUntil(deadline, condition);
+        boolean settled = driver.waitUntil(deadline, () -> {
+            if (attempt.during != null) {
+                attempt.during.getAsBoolean();
+            }
+            return !driver.running(conversationId) && (afterAnswer || observer.delegationSettled(conversationId)
+                || allowQuestion && (cards.waiting(evaluation, conversationId) || actions.handedOff(evaluation, conversationId))
+                || allowApproval && cards.waitingApproval(evaluation, conversationId));
+        });
         if (!settled) {
             attempt.outcome = TurnOutcome.TIMED_OUT;
             driver.stopConversation(evaluation, conversationId);
@@ -494,6 +490,8 @@ class EvalRunner {
         private UUID lastCard;
         private int toolsFrom;
         private int lastTurnFrom;
+        /** 이 차례의 도중 동작이다. 브라우저 일을 하위 작업에 맡기거나 계획 카드로 시작하면 루트 답이 먼저 끝나므로, 맡긴 일과 계획을 기다리는 동안에도 되풀이해 부른다. 끝난 뒤 부르면 아무것도 하지 않는다. */
+        private BooleanSupplier during;
         /** 다음 차례를 앞 답이 도는 중에 보낼 때 그 글과 결과다. */
         private MidTurnSend midTurn;
     }

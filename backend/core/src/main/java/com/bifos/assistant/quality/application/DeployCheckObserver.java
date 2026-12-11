@@ -83,6 +83,28 @@ class DeployCheckObserver {
     }
 
 
+    /** 그 대화의 실행 트리에 지금까지 적힌 마지막 사건 번호다. 사건이 없으면 0 이다. 차례 동작 뒤 도구를 고르는 경계다. */
+    long lastEventId(Long conversationId) {
+        return treeEvents(conversationId).stream().mapToLong(ExecutionEvent::id).max().orElse(0);
+    }
+
+
+    /** 그 대화의 실행 트리에서 {@code afterEventId} 뒤에 적힌 끝난 도구 사건이다. 동작 뒤 새 루트와, 기존 트리에서 이어 간 하위 작업의 호출을 함께 본다. */
+    List<ToolObservation> toolsAfter(Long conversationId, long afterEventId) {
+        return treeEvents(conversationId).stream()
+            .filter(event -> event.id() > afterEventId && event.eventType() == ExecutionEventType.TOOL_COMPLETED)
+            .map(event -> new ToolObservation(event.toolName(), Boolean.TRUE.equals(event.failed())))
+            .toList();
+    }
+
+
+    private List<ExecutionEvent> treeEvents(Long conversationId) {
+        List<Long> rootIds = roots(conversationId).stream().map(AgentExecution::id).toList();
+        List<Long> allIds = Stream.concat(rootIds.stream(), descendants(rootIds).stream().map(AgentExecution::id)).toList();
+        return allIds.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(allIds);
+    }
+
+
     /** 모델 호출 수다. 그 대화의 실행 줄 수(루트와 자손)로 센다. */
     int modelCalls(Long conversationId) {
         List<Long> rootIds = roots(conversationId).stream().map(AgentExecution::id).toList();

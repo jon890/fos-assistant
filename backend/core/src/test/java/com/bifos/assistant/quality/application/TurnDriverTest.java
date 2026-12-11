@@ -133,8 +133,9 @@ class TurnDriverTest {
         });
         MidTurnSend midTurn = new MidTurnSend("그만해");
 
-        assertThat(driver.send(EVALUATION, CONVERSATION, "놀이 열 가지를 자세히 정리해 줘", List.of(), null, Instant.now().plusSeconds(5), midTurn))
-            .isEqualTo(TurnOutcome.DONE);
+        assertThat(driver.send(EVALUATION, CONVERSATION, "놀이 열 가지를 자세히 정리해 줘", List.of(), null, Instant.now().plusSeconds(5),
+            driver.whileRunning(EVALUATION, CONVERSATION, midTurn)))
+                .isEqualTo(TurnOutcome.DONE);
 
         verify(pending).enqueue(EVALUATION, CONVERSATION, "그만해", true);
         assertThat(midTurn.sent()).isTrue();
@@ -164,7 +165,8 @@ class TurnDriverTest {
         when(steer.runningRoot(CONVERSATION)).thenReturn(Optional.empty());
         MidTurnSend midTurn = new MidTurnSend("그만해");
 
-        assertThat(driver.send(EVALUATION, CONVERSATION, "안녕", List.of(), null, Instant.now().plusSeconds(5), midTurn)).isEqualTo(TurnOutcome.DONE);
+        assertThat(driver.send(EVALUATION, CONVERSATION, "안녕", List.of(), null, Instant.now().plusSeconds(5),
+            driver.whileRunning(EVALUATION, CONVERSATION, midTurn))).isEqualTo(TurnOutcome.DONE);
 
         verify(pending, never()).enqueue(any(), anyLong(), any(), anyBoolean());
         assertThat(midTurn.sent()).isFalse();
