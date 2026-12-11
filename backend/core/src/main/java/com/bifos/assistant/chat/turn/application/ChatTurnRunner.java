@@ -304,9 +304,7 @@ public class ChatTurnRunner {
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
                 // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
                 RunResult first = chatRunEvents.awaitCompletion(pending, runId);
-                // 다시 묻기의 제출이나 대기가 실패해도 첫 run 이 알려 준 끼운 글의 전달 상태로 정리한다
-                steerEnd.result = first;
-                steerEnd.first = first;
+                steerEnd.result = steerEnd.first = first; // 다시 묻기가 실패해도 첫 run 의 끼운 글 전달 상태로 정리한다
                 result = chatRunEvents.askAgainIfEmpty(handle, pending, choice, first, streaming ? onEvent : null);
                 steerEnd.result = result;
                 chatRunEvents.failIfStillEmpty(handle, pending, choice, result);
@@ -360,8 +358,7 @@ public class ChatTurnRunner {
         RunResult result = end.result;
         SteerSettlement settlement;
         if (handle.steerSettled() && end.first != null) {
-            // 빈 답을 다시 물은 turn 이다. 다시 묻는 run 에는 글을 끼우지 않았으므로 끝난 방식과 상관없이 첫 run 이 알려 준 전달 상태로 정리한다.
-            // 중지로 끝나도 대기열은 중지가 따로 멈춘다(answer-quality 스펙 DECISION47)
+            // 빈 답을 다시 물은 turn 은 끝난 방식과 상관없이 첫 run 으로 정리한다. 다시 묻는 run 에는 끼우지 않았다(answer-quality DECISION47)
             settlement = end.first.pendingSteerKnown() ? SteerSettlement.completed(end.first.pendingSteer()) : SteerSettlement.unknown();
         } else if (result != null && !result.pendingSteerKnown()) {
             // 넘어간 글이 있었는지 모르면 중지 여부와 관계없이 「전달됐는지 확인 못 함」 이다(docs/features/platform/hermes-upgrade/spec.md DECISION16).
