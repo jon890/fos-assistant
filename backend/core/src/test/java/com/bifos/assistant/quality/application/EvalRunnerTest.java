@@ -96,6 +96,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.CardAction;
+import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -301,7 +302,7 @@ class EvalRunnerTest {
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
         assertThat(result.conversationPublicId()).isNull();
         verify(conversations).dropConversation(any(CurrentUser.class), eq(CONVERSATION));
-        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(true));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.CLEANED));
     }
 
 
@@ -561,7 +562,7 @@ class EvalRunnerTest {
         ItemResult result = lastItem();
         assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(result.reasonCode()).isEqualTo("NOT_RUN");
-        verify(runs).finish(eq(RUN), any(), eq(true), eq(false));
+        verify(runs).finish(eq(RUN), any(), eq(true), eq(EvalCleanupOutcome.RETRY));
     }
 
 
@@ -583,7 +584,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(bundle(null, null)), null);
 
         verify(cleaner).cleanQuestion(any(), eq(CONVERSATION), any(), any());
-        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(false));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.RETRY));
     }
 
 
@@ -773,7 +774,7 @@ class EvalRunnerTest {
         assertThat(unrun.reasonCode()).isEqualTo("ENVIRONMENT");
         assertThat(unrun.conversationId()).isNull();
         verify(chat, times(1)).startEmpty(any(), eq("eval-primary"));
-        verify(runs).finish(eq(RUN), any(), eq(false), anyBoolean());
+        verify(runs).finish(eq(RUN), any(), eq(false), any(EvalCleanupOutcome.class));
     }
 
 
@@ -854,7 +855,7 @@ class EvalRunnerTest {
         assertThat(result.answer()).isEqualTo(new AnswerScore("sources", true, 1, 1, 0, 0, new FormatCheck(true, 0, 0, 0), false));
         assertThat(result.conversationPublicId()).isNotNull();
         ArgumentCaptor<List<BundleResult>> bundles = ArgumentCaptor.captor();
-        verify(runs).finish(eq(RUN), bundles.capture(), eq(false), anyBoolean());
+        verify(runs).finish(eq(RUN), bundles.capture(), eq(false), any(EvalCleanupOutcome.class));
         assertThat(bundles.getValue().getFirst().status()).isEqualTo(AnswerQualityJudge.PENDING_COMPARE);
     }
 
@@ -891,7 +892,7 @@ class EvalRunnerTest {
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
         assertThat(result.conversationId()).isEqualTo(CONVERSATION);
         assertThat(result.setupConversationIds()).containsExactly(setupId);
-        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(true));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.CLEANED));
     }
 
 
@@ -919,7 +920,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
 
         assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
-        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(false));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.RETRY));
     }
 
 
@@ -953,7 +954,7 @@ class EvalRunnerTest {
         assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
         verify(driver, never()).send(any(), any(), any(), anyList(), any(), any());
         // 멈추지 않고 끝나며, 문항은 대화를 만들지 않아 비울 것이 없다
-        verify(runs).finish(eq(RUN), any(), eq(false), eq(true));
+        verify(runs).finish(eq(RUN), any(), eq(false), eq(EvalCleanupOutcome.CLEANED));
     }
 
 
