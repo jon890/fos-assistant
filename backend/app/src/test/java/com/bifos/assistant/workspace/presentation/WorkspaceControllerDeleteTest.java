@@ -220,7 +220,7 @@ class WorkspaceControllerDeleteTest {
     }
 
 
-    /** 계약(backend/docs/code-architecture.md 의 「권한 도우미와의 계약」)대로 지우는 대역이다. 폴더는 안의 항목을 세어 상한을 넘으면 지우지 않는다. */
+    /** 계약(docs/features/agent/workspace/flow.md 의 「지우기」)대로 지우는 대역이다. 폴더는 안의 항목을 세어 상한을 넘으면 지우지 않는다. */
     private WorkspaceDeletion contractDelete(String owner, WorkspacePath path, int maxEntries) throws IOException {
         Path target = root.resolve(owner).resolve(path.value());
         beforeHelper.change(target);
