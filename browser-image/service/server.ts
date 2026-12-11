@@ -61,6 +61,8 @@ export interface ServiceOptions {
   allowed: string;
   cdp: CdpHttp;
   screen?: Pick<ScreenService, "run">;
+  /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
+  attached?: () => boolean;
   log: Pick<ActionLog, "write">;
   rejects?: Pick<RejectLog, "rejected">;
   clock?: () => number;
@@ -100,9 +102,9 @@ async function run(operation: Operation, options: ServiceOptions, deadlineMs: nu
   try {
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work = screen
-      ? options.screen!.run(operation, JSON.parse(body.toString("utf8")), caller, controller.signal, inspected)
+      ? options.screen!.run(operation, JSON.parse(body.toString("utf8")), caller, controller.signal, inspected, deadlineMs)
       : operation === "ready"
-      ? ready(options.cdp, controller.signal)
+      ? ready(options.cdp, controller.signal, options.attached)
       : trimStartup(options.cdp, controller.signal, options.trimGapMs);
     const result = await Promise.race([work, deadline]);
     return { status: 200, body: { ok: true, result } };
@@ -190,6 +192,8 @@ export function createService(options: ServiceOptions): Server {
       result: outcome.status === 200 ? "ok" : "failed",
       code: outcome.code,
       kind: outcome.kind,
+      // 조작은 실제로 한 단계 수만 남긴다. 대상과 넣은 글은 남기지 않는다
+      ...(operation === "screen.act" && outcome.status === 200 ? { steps: Number((outcome.body.result as { done?: unknown }).done) || 0 } : {}),
     });
     send(response, outcome, verdict.nonce);
   }
@@ -250,8 +254,11 @@ async function main(): Promise<void> {
   const log = new ActionLog(values.profile);
   log.prune();
   const cdp = cdpHttp(cdpPort);
-  const screen = new ScreenService(new BrowserWindows(cdp, new BrowserConnection(cdpPort)));
-  const server = createService({ key, allowed: values.allow, cdp, screen, log });
+  const connection = new BrowserConnection(cdpPort);
+  // 열쇠를 받은 서비스만 요청을 기다리지 않고 붙는다. 열쇠 없이 뜬 서비스는 아무 요청도 받지 않으므로 Chromium 에 붙지 않는다
+  if (key !== null) connection.keep();
+  const screen = new ScreenService(new BrowserWindows(cdp, connection));
+  const server = createService({ key, allowed: values.allow, cdp, screen, log, attached: () => connection.attached() });
   server.on("error", error => {
     console.error(`browser service stopped kind=${(error as NodeJS.ErrnoException).code ?? error.name}`);
     process.exit(1);
