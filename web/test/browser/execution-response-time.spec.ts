@@ -107,9 +107,8 @@ test("관리자 실행 상세에 준비 칸과 왕복 네 줄이 보이고 불�
   await page.route("**/api/usage/executions/990/tree", (route) =>
     route.fulfill({ json: tree(990) }),
   );
-  await page.route(
-    "**/api/admin/usage/executions/990/response-time",
-    (route) => route.fulfill({ json: FULL }),
+  await page.route("**/api/admin/usage/executions/990/response-time", (route) =>
+    route.fulfill({ json: FULL }),
   );
   await page.goto("/admin/executions/990");
 
@@ -142,17 +141,15 @@ test("기록이 생기기 전 실행은 기록 없음으로 보인다", async ({
   await page.route("**/api/usage/executions/991/tree", (route) =>
     route.fulfill({ json: tree(991) }),
   );
-  await page.route(
-    "**/api/admin/usage/executions/991/response-time",
-    (route) =>
-      route.fulfill({
-        json: {
-          executionId: 991,
-          measured: false,
-          preparation: null,
-          sessions: [],
-        },
-      }),
+  await page.route("**/api/admin/usage/executions/991/response-time", (route) =>
+    route.fulfill({
+      json: {
+        executionId: 991,
+        measured: false,
+        preparation: null,
+        sessions: [],
+      },
+    }),
   );
   await page.goto("/admin/executions/991");
 
@@ -168,25 +165,23 @@ test("왕복이 모자란 session 은 받은 수와 예상 수를 보이고, 응
   await page.route("**/api/usage/executions/992/tree", (route) =>
     route.fulfill({ json: tree(992) }),
   );
-  await page.route(
-    "**/api/admin/usage/executions/992/response-time",
-    (route) =>
-      route.fulfill({
-        json: {
-          executionId: 992,
-          measured: true,
-          preparation: null,
-          sessions: [
-            {
-              sessionId: "fos-root",
-              child: false,
-              complete: false,
-              expectedCalls: 3,
-              calls: [call(1, 0), call(3, 0)],
-            },
-          ],
-        },
-      }),
+  await page.route("**/api/admin/usage/executions/992/response-time", (route) =>
+    route.fulfill({
+      json: {
+        executionId: 992,
+        measured: true,
+        preparation: null,
+        sessions: [
+          {
+            sessionId: "fos-root",
+            child: false,
+            complete: false,
+            expectedCalls: 3,
+            calls: [call(1, 0), call(3, 0)],
+          },
+        ],
+      },
+    }),
   );
   await page.goto("/admin/executions/992");
 
@@ -200,13 +195,11 @@ test("왕복이 모자란 session 은 받은 수와 예상 수를 보이고, 응
   await page.route("**/api/usage/executions/993/tree", (route) =>
     route.fulfill({ json: tree(993) }),
   );
-  await page.route(
-    "**/api/admin/usage/executions/993/response-time",
-    (route) =>
-      route.fulfill({
-        status: 500,
-        json: { code: "INTERNAL_ERROR", message: "x" },
-      }),
+  await page.route("**/api/admin/usage/executions/993/response-time", (route) =>
+    route.fulfill({
+      status: 500,
+      json: { code: "INTERNAL_ERROR", message: "x" },
+    }),
   );
   await page.goto("/admin/executions/993");
   await expect(
@@ -267,13 +260,10 @@ test("관리자 실행 상세의 트리에서 맡긴 실행을 누르면 그 실
   await page.route("**/api/usage/executions/*/tree", (route) =>
     route.fulfill({ json: treeWithChild(996, 997) }),
   );
-  await page.route(
-    "**/api/admin/usage/executions/*/response-time",
-    (route) => {
-      const id = Number(new URL(route.request().url()).pathname.split("/")[5]);
-      return route.fulfill({ json: { ...FULL, executionId: id } });
-    },
-  );
+  await page.route("**/api/admin/usage/executions/*/response-time", (route) => {
+    const id = Number(new URL(route.request().url()).pathname.split("/")[5]);
+    return route.fulfill({ json: { ...FULL, executionId: id } });
+  });
   await page.goto("/admin/executions/996");
 
   const links = page.getByTestId("execution-node-link");

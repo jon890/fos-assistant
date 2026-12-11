@@ -1,9 +1,19 @@
 import { writeFile } from "node:fs/promises";
 import os from "node:os";
 import { firstOptionValue, UsageError } from "../lib/cli.ts";
-import { formatBillions, renderUsageChart, toTenths, type MissingMonth, type UsageBar } from "./chart.ts";
+import {
+  formatBillions,
+  renderUsageChart,
+  toTenths,
+  type MissingMonth,
+  type UsageBar,
+} from "./chart.ts";
 import { localDate } from "./daily_file.ts";
-import { readUsageFile, resolveUsageFilePath, type UsageSnapshot } from "./usage_file.ts";
+import {
+  readUsageFile,
+  resolveUsageFilePath,
+  type UsageSnapshot,
+} from "./usage_file.ts";
 
 /**
  * 노트북의 사용량 파일로 GitHub 프로필의 Tokens 배지, Agent hours 배지, 배지 아래 설명, 월별 차트(SVG)를 한 묶음으로 만든다.
@@ -55,12 +65,23 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Date, count = 6): ProfileBundle {
-  if (!Number.isInteger(count) || count < 1 || count > 6) throw new UsageError("--months 는 1 에서 6 사이 정수여야 한다.");
-  const latest = localDate(new Date(now.getFullYear(), now.getMonth(), 0)).slice(0, 7);
-  const byMonth = new Map(snapshots.map((snapshot) => [snapshot.month, snapshot]));
+export function buildProfileBundle(
+  snapshots: readonly UsageSnapshot[],
+  now: Date,
+  count = 6,
+): ProfileBundle {
+  if (!Number.isInteger(count) || count < 1 || count > 6)
+    throw new UsageError("--months 는 1 에서 6 사이 정수여야 한다.");
+  const latest = localDate(
+    new Date(now.getFullYear(), now.getMonth(), 0),
+  ).slice(0, 7);
+  const byMonth = new Map(
+    snapshots.map((snapshot) => [snapshot.month, snapshot]),
+  );
   if (!byMonth.has(latest)) {
-    throw new Error(`${latest} 이 아직 기록되지 않았다. collect_usage.ts 를 먼저 돌린다. 그 달의 세션 기록이 지워졌으면 묶음을 만들지 않는다.`);
+    throw new Error(
+      `${latest} 이 아직 기록되지 않았다. collect_usage.ts 를 먼저 돌린다. 그 달의 세션 기록이 지워졌으면 묶음을 만들지 않는다.`,
+    );
   }
   // 가장 오래된 기록보다 앞의 달은 수집기가 돌기 전이라 넣지 않는다. 그 뒤에 빠진 달만 「기록 없음」 이다.
   const earliest = [...byMonth.keys()].sort()[0]!;
@@ -88,7 +109,8 @@ export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Dat
     const claudeTenths = toTenths(snapshot.claudeTokens);
     const codexTenths = toTenths(snapshot.codexTokens);
     totalTenths += claudeTenths + codexTenths;
-    const hasHours = snapshot.agentHours !== undefined && snapshot.wallHours !== undefined;
+    const hasHours =
+      snapshot.agentHours !== undefined && snapshot.wallHours !== undefined;
     if (hasHours) {
       agentHours += snapshot.agentHours!;
       wallHours += snapshot.wallHours!;
@@ -99,16 +121,27 @@ export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Dat
     months.push({
       month,
       recorded: true,
-      ...(snapshot.estimated ? { estimated: true, coveredDays: snapshot.coveredDays } : {}),
+      ...(snapshot.estimated
+        ? { estimated: true, coveredDays: snapshot.coveredDays }
+        : {}),
       tokens: formatBillions(claudeTenths + codexTenths),
-      ...(hasHours ? { agentHours: snapshot.agentHours, wallHours: snapshot.wallHours } : {}),
+      ...(hasHours
+        ? { agentHours: snapshot.agentHours, wallHours: snapshot.wallHours }
+        : {}),
     });
-    slots.push({ month, claudeTenths, codexTenths, estimated: snapshot.estimated, ...(hasHours ? { agentHours: snapshot.agentHours } : {}) });
+    slots.push({
+      month,
+      claudeTenths,
+      codexTenths,
+      estimated: snapshot.estimated,
+      ...(hasHours ? { agentHours: snapshot.agentHours } : {}),
+    });
   }
 
   const totalTokens = formatBillions(totalTenths);
   const hours = hoursMonths > 0 ? Math.round(agentHours) : null;
-  const ratio = hoursMonths > 0 && wallHours > 0 ? round1(agentHours / wallHours) : null;
+  const ratio =
+    hoursMonths > 0 && wallHours > 0 ? round1(agentHours / wallHours) : null;
   const range = `${dotted(first[0]!)}~${dotted(first.at(-1)!)}`;
   let caption = `최근 ${first.length}개월(${range}) Claude Code 와 Codex 가 처리한 토큰 ${totalTokens}(캐시 읽기 포함)`;
   if (hours !== null) {
@@ -117,8 +150,10 @@ export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Dat
   }
   caption += ".";
   const estimatedMonths = months.filter((month) => month.estimated);
-  if (estimatedMonths.length > 0) caption += ` 추정: ${estimatedMonths.map(({ month }) => dotted(month)).join(", ")}.`;
-  if (missingMonths.length > 0) caption += ` 기록 없음: ${missingMonths.map(dotted).join(", ")}.`;
+  if (estimatedMonths.length > 0)
+    caption += ` 추정: ${estimatedMonths.map(({ month }) => dotted(month)).join(", ")}.`;
+  if (missingMonths.length > 0)
+    caption += ` 기록 없음: ${missingMonths.map(dotted).join(", ")}.`;
   if (hours !== null && hoursMissingMonths.length > 0) {
     caption += ` 에이전트 시간 기록 없음: ${hoursMissingMonths.map(dotted).join(", ")}.`;
   }
@@ -134,7 +169,10 @@ export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Dat
     agentHoursPerHumanHour: ratio,
     badges: {
       tokens: `![Tokens](https://img.shields.io/badge/Tokens-${totalTokens}-26d0ce)`,
-      agentHours: hours === null ? null : `![Agent hours](https://img.shields.io/badge/Agent%20hours-${hours}h-7b61ff)`,
+      agentHours:
+        hours === null
+          ? null
+          : `![Agent hours](https://img.shields.io/badge/Agent%20hours-${hours}h-7b61ff)`,
     },
     caption,
     chart: renderUsageChart(slots),
@@ -143,14 +181,24 @@ export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Dat
 
 export async function profileBundleCommand(
   args: string[],
-  dependencies: { snapshots?: () => UsageSnapshot[]; now?: Date; write?: (target: string, text: string) => Promise<void> } = {},
+  dependencies: {
+    snapshots?: () => UsageSnapshot[];
+    now?: Date;
+    write?: (target: string, text: string) => Promise<void>;
+  } = {},
 ): Promise<string> {
   const monthsArg = firstOptionValue(args, "--months");
   const out = firstOptionValue(args, "--out");
   const count = monthsArg === undefined ? 6 : Number(monthsArg);
-  const snapshots = (dependencies.snapshots ?? (() => readUsageFile(resolveUsageFilePath(process.env, os.homedir()))))();
+  const snapshots = (
+    dependencies.snapshots ??
+    (() => readUsageFile(resolveUsageFilePath(process.env, os.homedir())))
+  )();
   const text = `${JSON.stringify(buildProfileBundle(snapshots, dependencies.now ?? new Date(), count), null, 1)}\n`;
-  if (out) await (dependencies.write ?? ((target, body) => writeFile(target, body, "utf8")))(out, text);
+  if (out)
+    await (
+      dependencies.write ?? ((target, body) => writeFile(target, body, "utf8"))
+    )(out, text);
   return text;
 }
 
@@ -165,7 +213,9 @@ if (import.meta.main) {
       if (!firstOptionValue(args, "--out")) process.stdout.write(text);
     })
     .catch((error) => {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.stderr.write(
+        `${error instanceof Error ? error.message : String(error)}\n`,
+      );
       if (error instanceof UsageError) process.stderr.write(`\n${usage}`);
       process.exit(error instanceof UsageError ? 2 : 1);
     });

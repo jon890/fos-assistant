@@ -96,7 +96,8 @@ public class BrowserLogins {
             }
             entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
             if (entry.finished || entry.tab == null) {
-                return entry.finished ? LoginCards.state(entry, null) : judging.card(entry, stuckTab, cards.fresh(userId, stuckTab), false);
+                return entry.finished ? LoginCards.state(entry, null)
+                    : cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(userId, stuckTab), false));
             }
             if (entry.reenter) {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다

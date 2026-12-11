@@ -5,14 +5,23 @@
 
 export const WANTED_ORIGIN = "https://www.wanted.co.kr";
 export const listUrl = () => `${WANTED_ORIGIN}/cv/list`;
-export const editUrl = (resumeKey: string) => `${WANTED_ORIGIN}/cv/${encodeURIComponent(resumeKey)}`;
+export const editUrl = (resumeKey: string) =>
+  `${WANTED_ORIGIN}/cv/${encodeURIComponent(resumeKey)}`;
 
 export type PageTarget =
   | { kind: "about" }
   | { kind: "title" | "description" | "start" | "end"; projectTitle: string };
 
 /** 화면 표현식이 값 대신 돌려줄 수 있는 표지 문자열이다. */
-export const pageMarkers = ["OK", "NO_ELEMENT", "AMBIGUOUS", "BOUNDARY", "TOO_LONG", "INSERT_FAIL", "NO_PROPS"] as const;
+export const pageMarkers = [
+  "OK",
+  "NO_ELEMENT",
+  "AMBIGUOUS",
+  "BOUNDARY",
+  "TOO_LONG",
+  "INSERT_FAIL",
+  "NO_PROPS",
+] as const;
 
 /**
  * 표현식이 함께 쓰는 도우미다. 프로젝트 칸 묶음은 값이 지금 프로젝트 제목과 같은 제목 칸 하나에서 시작해,
@@ -176,7 +185,12 @@ export function setTextScript(target: PageTarget, value: string): string {
 export type PeriodStep = { run: string; expect: string; waitFor?: string };
 
 /** 옛 wanted_set_period.sh 의 네 단계다. 선택 창을 열고, 연도와 월을 고르고, 확인한다. */
-export function setPeriodSteps(projectTitle: string, which: "start" | "end", year: number, month: number): PeriodStep[] {
+export function setPeriodSteps(
+  projectTitle: string,
+  which: "start" | "end",
+  year: number,
+  month: number,
+): PeriodStep[] {
   const grid = `document.querySelectorAll("div.wds-z4o2j")`;
   return [
     {

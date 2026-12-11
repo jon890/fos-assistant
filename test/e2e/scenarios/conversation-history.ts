@@ -1,8 +1,19 @@
 /** 대화 한 줄과 메시지 이력을 사용자의 소유권과 함께 검사한다. */
-import { call, expect, expectStatus, history, step, type Scenario } from "../harness.ts";
+import {
+  call,
+  expect,
+  expectStatus,
+  history,
+  step,
+  type Scenario,
+} from "../harness.ts";
 
 type Turn = { conversationId: string };
-type Message = { role: "USER" | "ASSISTANT"; content: string; senderName: string | null };
+type Message = {
+  role: "USER" | "ASSISTANT";
+  content: string;
+  senderName: string | null;
+};
 
 export const conversationHistoryScenario: Scenario = {
   name: "대화 이력",
@@ -25,11 +36,18 @@ export const conversationHistoryScenario: Scenario = {
       200,
       "기본 대화에 보내기",
     ).json<Turn>();
-    const messages = await history<Message>(context, room.conversationId, context.tokens.dad, "메시지 이력 조회");
+    const messages = await history<Message>(
+      context,
+      room.conversationId,
+      context.tokens.dad,
+      "메시지 이력 조회",
+    );
     // 기본 대화에는 앞 시나리오의 글이 남아 있을 수 있어 끝의 두 줄을 본다.
     const [asked, answered] = messages.slice(-2);
     expect(
-      asked?.role === "USER" && asked.content === "기본 대화에 보낸 글" && asked.senderName === "dad@example.com",
+      asked?.role === "USER" &&
+        asked.content === "기본 대화에 보낸 글" &&
+        asked.senderName === "dad@example.com",
       `사용자 메시지의 순서나 이름이 다르다: ${JSON.stringify(asked)}`,
     );
     expect(
@@ -39,9 +57,13 @@ export const conversationHistoryScenario: Scenario = {
 
     step("다른 사용자는 메시지 이력을 읽지 못한다");
     const refused = expectStatus(
-      await call(context, `/chat/conversations/${room.conversationId}/messages/page`, {
-        token: context.tokens.kid,
-      }),
+      await call(
+        context,
+        `/chat/conversations/${room.conversationId}/messages/page`,
+        {
+          token: context.tokens.kid,
+        },
+      ),
       404,
       "남의 메시지 이력 조회",
     );

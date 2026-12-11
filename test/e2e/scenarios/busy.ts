@@ -43,7 +43,9 @@ export const busyScenario: Scenario = {
 
       step("붐벼서 실패한 것이 실행 기록에 그 코드로 남는다");
       const executions = expectStatus(
-        await call(context, "/usage/executions?limit=10", { token: context.tokens.dad }),
+        await call(context, "/usage/executions?limit=10", {
+          token: context.tokens.dad,
+        }),
         200,
         "실행 기록",
       ).json<Execution[]>();

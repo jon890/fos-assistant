@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { claimKey, normalizeClaimText } from "./verified-claims/identity.ts";
 import { claimFreshness } from "./verified-claims/evidence.ts";
-import { groupForPath, readStateFiles, writeGroup } from "./verified-claims/store.ts";
+import {
+  groupForPath,
+  readStateFiles,
+  writeGroup,
+} from "./verified-claims/store.ts";
 import type { VerifiedClaim } from "./verified-claims/schema.ts";
 import { isSameRegisteredClaim, search } from "./verified-claims/service.ts";
 
@@ -43,7 +47,9 @@ function claim(): VerifiedClaim {
 
 describe("verified claims", () => {
   test("정규화한 문장은 같은 안정 키를 쓴다", () =>
-    expect(claimKey(" 검증\n문장 ")).toBe(claimKey(normalizeClaimText("검증 문장"))));
+    expect(claimKey(" 검증\n문장 ")).toBe(
+      claimKey(normalizeClaimText("검증 문장")),
+    ));
   test("같은 반영은 상태 파일을 다시 쓰지 않는다", () => {
     const state = mkdtempSync(join(tmpdir(), "verified-claims-"));
     directories.push(state);
@@ -66,7 +72,9 @@ describe("verified claims", () => {
     };
     expect(claimFreshness(runtimeOnly)).toEqual({
       fresh: false,
-      reasons: ["https://example.com/runtime: implementation 축 HTTPS runtime 근거 재확인 필요"],
+      reasons: [
+        "https://example.com/runtime: implementation 축 HTTPS runtime 근거 재확인 필요",
+      ],
     });
   });
   test("claimKey가 같아도 판정 근거가 다르면 재사용하지 않는다", () => {
@@ -75,7 +83,13 @@ describe("verified claims", () => {
       ...registered.claim,
       implementation: {
         status: "document_only" as const,
-        evidence: [{ kind: "document" as const, path: "changed.md", supports: "다른 근거" }],
+        evidence: [
+          {
+            kind: "document" as const,
+            path: "changed.md",
+            supports: "다른 근거",
+          },
+        ],
       },
     };
     expect(isSameRegisteredClaim(current, registered)).toBe(false);
@@ -96,11 +110,18 @@ describe("verified claims", () => {
         ...first.claim,
         outcome: {
           status: "documented",
-          evidence: [{ kind: "document", path: "outcome.md", supports: "결과 검색어" }],
+          evidence: [
+            { kind: "document", path: "outcome.md", supports: "결과 검색어" },
+          ],
         },
       },
       evidenceSnapshots: [
-        { path: "outcome.md", kind: "document", axis: "outcome", freshness: "missing" },
+        {
+          path: "outcome.md",
+          kind: "document",
+          axis: "outcome",
+          freshness: "missing",
+        },
       ],
       origins: [{ ...first.origins[0], ledger: "other-ledger.json" }],
     };

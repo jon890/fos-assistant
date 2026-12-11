@@ -44,16 +44,28 @@ test("모양이 틀린 간편인증 카드 응답은 버린다", () => {
   );
   assert.equal(safeSimpleAuthCardState({ ...FORM, notice: "wrong" }), null);
   assert.equal(safeSimpleAuthCardState({ ...FORM, tab: "../x" }), null);
-  assert.equal(safeSimpleAuthCardState({ ...FORM, apps: [{ id: "", name: "x" }] }), null);
+  assert.equal(
+    safeSimpleAuthCardState({ ...FORM, apps: [{ id: "", name: "x" }] }),
+    null,
+  );
   assert.equal(safeSimpleAuthCardState({ ...FORM, saved: "yes" }), null);
   assert.equal(safeSimpleAuthCardState(null), null);
 });
 
 test("승인 기다림 문구는 화면의 앱 이름에 「앱」 을 한 번만 붙인다", () => {
   /** 「네이버 앱 앱」 처럼 두 번 붙거나 앱을 모를 때 빈 이름이 보이면 깨진다. */
-  assert.equal(simpleAuthApprovalText("네이버"), "휴대폰의 네이버 앱에서 승인해 주세요");
-  assert.equal(simpleAuthApprovalText("카카오톡 앱"), "휴대폰의 카카오톡 앱에서 승인해 주세요");
-  assert.equal(simpleAuthApprovalText(null), "휴대폰의 인증 앱에서 승인해 주세요");
+  assert.equal(
+    simpleAuthApprovalText("네이버"),
+    "휴대폰의 네이버 앱에서 승인해 주세요",
+  );
+  assert.equal(
+    simpleAuthApprovalText("카카오톡 앱"),
+    "휴대폰의 카카오톡 앱에서 승인해 주세요",
+  );
+  assert.equal(
+    simpleAuthApprovalText(null),
+    "휴대폰의 인증 앱에서 승인해 주세요",
+  );
 });
 
 test("칸 이름표가 비면 칸 종류의 이름을 쓰고, 끝난 안내와 오류 문구는 코드로 정한다", () => {
@@ -62,10 +74,16 @@ test("칸 이름표가 비면 칸 종류의 이름을 쓰고, 끝난 안내와 �
   assert.ok(state);
   assert.equal(simpleAuthFieldName(state.fields[1]), "주민등록번호 뒷자리");
   assert.equal(simpleAuthFieldName(state.fields[0]), "이름");
-  assert.match(simpleAuthDoneText({ ...state, step: "DONE", notice: "saved" }), /저장했어요/);
+  assert.match(
+    simpleAuthDoneText({ ...state, step: "DONE", notice: "saved" }),
+    /저장했어요/,
+  );
   assert.match(
     simpleAuthDoneText({ ...state, step: "DONE", notice: "save_unavailable" }),
     /저장할 수 없어요/,
   );
-  assert.equal(simpleAuthErrorMessage("SOMETHING"), simpleAuthErrorMessage("INTERNAL_ERROR"));
+  assert.equal(
+    simpleAuthErrorMessage("SOMETHING"),
+    simpleAuthErrorMessage("INTERNAL_ERROR"),
+  );
 });

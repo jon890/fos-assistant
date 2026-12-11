@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.MessageFile;
@@ -24,14 +23,15 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.worktree.application.ApprovalRetries;
 import com.bifos.assistant.worktree.application.dto.ApprovalRetryResult;
 import com.bifos.assistant.worktree.application.WorkTreeService;
-import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
-import com.bifos.assistant.worktree.application.dto.WorkTreeNow;
-import com.bifos.assistant.worktree.application.dto.WorkTreeStep;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
-import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
-import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeStepKind;
-import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
+import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
+import com.bifos.assistant.shared.contract.agent.WorkTreeStepKindView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
+import com.bifos.assistant.shared.contract.chat.ChatPlace;
 import com.bifos.assistant.worktree.presentation.WorkTreeController;
 import java.time.Instant;
 import java.util.List;
@@ -61,13 +61,13 @@ class WorkTreeControllerTest {
     @DisplayName("웹 토큰의 사용자로 읽고 대기와 진행 중 작업을 계약의 칸 이름(now.wait 포함)과 모양으로 낸다")
     void returnsContractFields() throws Exception {
         when(currentUser.require()).thenReturn(MEMBER);
-        WorkTreeItem approval = new WorkTreeItem("approval:" + ACTION, WorkTreeKind.APPROVAL, WorkTreeColumn.WAITING, "메일 보내기", null,
+        WorkTreeItem approval = new WorkTreeItem("approval:" + ACTION, WorkTreeKindView.APPROVAL, WorkTreeColumnView.WAITING, "메일 보내기", null,
             Instant.parse("2026-12-04T01:00:00Z"),
-            new WorkTreeNow(WorkTreeWait.APPROVAL, null, "메일 보내기", null, null, null, null, "not_executable", true),
-            List.of(new WorkTreeStep(WorkTreeStepKind.APPROVAL, "a@example.com", null, "REJECTED", null, null, ACTION, "not_executable", true,
+            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, "메일 보내기", null, null, null, null, "not_executable", true),
+            List.of(new WorkTreeStep(WorkTreeStepKindView.APPROVAL, "a@example.com", null, "REJECTED", null, null, ACTION, "not_executable", true,
                 null, false)),
             new ChatPlace(ROOM, 41L, null, null), false, false, List.of());
-        WorkTreeItem running = new WorkTreeItem("task:42", WorkTreeKind.TASK, WorkTreeColumn.RUNNING, null, null,
+        WorkTreeItem running = new WorkTreeItem("task:42", WorkTreeKindView.TASK, WorkTreeColumnView.RUNNING, null, null,
             Instant.parse("2026-12-04T02:00:00Z"), new WorkTreeNow(null, null, null, null, 2, 5, null, null, false), List.of(), null, true, false,
             List.of(new MessageFile(11L, "그림", "figure.png", MessageFileType.IMAGE, false)));
         when(service.of(MEMBER)).thenReturn(new WorkTreeView(List.of(approval), List.of(running)));

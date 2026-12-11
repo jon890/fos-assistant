@@ -15,7 +15,10 @@ export async function buildBundle(outdir: string) {
   if (!result.success) throw new Error("CAREER_BUILD_FAILED");
   // Zod 가 만든 함수 소스에 공백만 있는 줄이 남는다. 빌드 결과를 비교하기 쉽게 그 줄을 비운다.
   for (const output of result.outputs) {
-    await Bun.write(output.path, (await output.text()).replace(/^[\t ]+$/gm, ""));
+    await Bun.write(
+      output.path,
+      (await output.text()).replace(/^[\t ]+$/gm, ""),
+    );
   }
 }
 
@@ -48,7 +51,10 @@ export async function buildLocalBundle(outdir: string) {
   });
   if (!result.success) throw new Error("CAREER_LOCAL_BUILD_FAILED");
   for (const output of result.outputs) {
-    await Bun.write(output.path, (await output.text()).replace(/^[\t ]+$/gm, ""));
+    await Bun.write(
+      output.path,
+      (await output.text()).replace(/^[\t ]+$/gm, ""),
+    );
   }
 }
 
@@ -63,7 +69,9 @@ export const distBuilds = {
 
 if (import.meta.main) {
   // 출력 위치를 인자로 받는다. 테스트는 임시 디렉터리를 넘겨 별도 프로세스에서 빌드한다.
-  const outdir = resolve(process.argv[2] ?? resolve(import.meta.dir, "../dist"));
+  const outdir = resolve(
+    process.argv[2] ?? resolve(import.meta.dir, "../dist"),
+  );
   await buildBundle(outdir);
   await buildLocalBundle(outdir);
 }

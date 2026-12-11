@@ -18,10 +18,7 @@ import {
   JWT_SECRET,
   TEST_EMAIL,
 } from "../browser/settings.ts";
-import {
-  saveGroupModelTiers,
-  usePrimary,
-} from "../browser/helpers.ts";
+import { saveGroupModelTiers, usePrimary } from "../browser/helpers.ts";
 
 /**
  * README 의 「한눈에 보기」 에 넣는 화면을 찍는다.
@@ -266,7 +263,9 @@ test("기본 비서와의 대화", async ({ page }) => {
   await expect(picker).toBeEnabled();
   await picker.click();
   const list = page.getByTestId("model-tier-list");
-  await expect(list.getByRole("radio", { name: "Pro", exact: true })).toBeVisible();
+  await expect(
+    list.getByRole("radio", { name: "Pro", exact: true }),
+  ).toBeVisible();
   await page.mouse.move(0, 0);
   await shot(page, "tour-01-conversation");
   await page.keyboard.press("Escape");
@@ -560,9 +559,7 @@ test("외부 서비스 연결", async ({ page }) => {
   await expect(page.getByText("불러오는 중")).toHaveCount(0);
   await page.mouse.move(0, 0);
   // 접힌 「자세히」 안의 글은 사진에 나오지 않는다. 보이는 글만 본다.
-  await expect(page.getByText("검사").filter({ visible: true })).toHaveCount(
-    0,
-  );
+  await expect(page.getByText("검사").filter({ visible: true })).toHaveCount(0);
   await shot(page, "tour-10-connections");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });

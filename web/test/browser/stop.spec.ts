@@ -201,7 +201,9 @@ test("작업 과정 패널을 닫는 Esc 가 중지보다 먼저다", async ({
     page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
   ).toBeEnabled();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("stopped-mark")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("stopped-mark")).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(
     page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
   ).toHaveCount(0);

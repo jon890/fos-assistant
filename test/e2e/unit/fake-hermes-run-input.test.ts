@@ -14,24 +14,44 @@ test("목록 입력은 첫 글 파트를 글로, 이미지 파트를 이름표�
       content: [
         { type: "text", text: "본문" },
         { type: "text", text: "1번째 사진" },
-        { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAAA" } },
+        {
+          type: "image_url",
+          image_url: { url: "data:image/jpeg;base64,AAAA" },
+        },
       ],
     },
   ];
 
   assert.equal(submittedText(input), "본문");
-  assert.deepEqual(submittedImages(input), [{ label: "1번째 사진", url: "data:image/jpeg;base64,AAAA" }]);
+  assert.deepEqual(submittedImages(input), [
+    { label: "1번째 사진", url: "data:image/jpeg;base64,AAAA" },
+  ]);
 });
 
 test("바로 앞 파트가 글이 아닌 이미지는 이름표가 빈 글이다", () => {
-  const input = [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,BBBB" } }] }];
+  const input = [
+    {
+      role: "user",
+      content: [
+        { type: "image_url", image_url: { url: "data:image/png;base64,BBBB" } },
+      ],
+    },
+  ];
 
-  assert.deepEqual(submittedImages(input), [{ label: "", url: "data:image/png;base64,BBBB" }]);
+  assert.deepEqual(submittedImages(input), [
+    { label: "", url: "data:image/png;base64,BBBB" },
+  ]);
 });
 
 test("목록 입력은 마지막 항목만 읽는다", () => {
   const input = [
-    { role: "user", content: [{ type: "text", text: "앞 글" }, { type: "image_url", image_url: { url: "data:앞" } }] },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "앞 글" },
+        { type: "image_url", image_url: { url: "data:앞" } },
+      ],
+    },
     { role: "user", content: "뒤 글" },
   ];
 

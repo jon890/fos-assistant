@@ -26,16 +26,36 @@ const FORM = {
   fields: [
     { kind: "name", label: "이름", secret: false, options: [] },
     { kind: "birth", label: "생년월일", secret: false, options: [] },
-    { kind: "rrn_back", label: "주민등록번호 뒷자리", secret: true, options: [] },
-    { kind: "carrier", label: "통신사", secret: false, options: ["SKT", "KT", "LG U+"] },
+    {
+      kind: "rrn_back",
+      label: "주민등록번호 뒷자리",
+      secret: true,
+      options: [],
+    },
+    {
+      kind: "carrier",
+      label: "통신사",
+      secret: false,
+      options: ["SKT", "KT", "LG U+"],
+    },
   ],
   saved: false,
 };
-const APPROVAL = { ...FORM, step: "APPROVAL", apps: [], fields: [], app: "네이버" };
+const APPROVAL = {
+  ...FORM,
+  step: "APPROVAL",
+  apps: [],
+  fields: [],
+  app: "네이버",
+};
 const DONE = { ...APPROVAL, step: "DONE", notice: "saved" };
 
 /** 대화를 만들고 간편인증 넘기기 하나를 그 답에 단다. GET 은 `state()` 를, POST 는 받은 본문을 남기고 `afterPost` 로 바꾼 상태를 돌려준다. */
-async function cardWith(page: Page, first: object, afterPost: object = APPROVAL) {
+async function cardWith(
+  page: Page,
+  first: object,
+  afterPost: object = APPROVAL,
+) {
   const created = await page.request.post("/api/chat", {
     data: { text: "정부24 에서 확인해 줘", agentCode: "browser" },
   });
@@ -45,8 +65,12 @@ async function cardWith(page: Page, first: object, afterPost: object = APPROVAL)
   let current: object = first;
   const posts: unknown[] = [];
   const closes: unknown[] = [];
-  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
-    route.fulfill({ json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [] }),
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
+      }),
   );
   await page.route(`**/handoffs/${ID}/simple-auth`, (route) => {
     if (route.request().method() === "POST") {
@@ -61,11 +85,16 @@ async function cardWith(page: Page, first: object, afterPost: object = APPROVAL)
     return route.fulfill({ json: { result: "CONTINUE", siteName: "정부24" } });
   });
   await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("assistant-message").last().getByTestId("simple-auth-card");
+  const card = page
+    .getByTestId("assistant-message")
+    .last()
+    .getByTestId("simple-auth-card");
   return { card, posts, closes, set: (next: object) => (current = next) };
 }
 
-test("앱을 고르고 화면이 묻는 칸을 채워 인증을 요청하면 승인 기다림을 보이고, 승인되면 카드를 닫아 맡긴 일을 이어 간다", async ({ page }) => {
+test("앱을 고르고 화면이 묻는 칸을 채워 인증을 요청하면 승인 기다림을 보이고, 승인되면 카드를 닫아 맡긴 일을 이어 간다", async ({
+  page,
+}) => {
   /** 칸과 앱 없이 요청하거나, 주민등록번호 뒷자리가 보이는 칸이거나, 승인 뒤 카드가 닫히지 않으면 깨진다(스펙 REQ16). */
   const { card, posts, closes, set } = await cardWith(page, FORM);
   // 대화를 열 때 이미 있던 카드는 접혀 있다
@@ -89,32 +118,50 @@ test("앱을 고르고 화면이 묻는 칸을 채워 인증을 요청하면 승
   await card.getByLabel("통신사").selectOption("KT");
   await request.click();
 
-  await expect(card.getByRole("status")).toContainText("휴대폰의 네이버 앱에서 승인해 주세요");
+  await expect(card.getByRole("status")).toContainText(
+    "휴대폰의 네이버 앱에서 승인해 주세요",
+  );
   expect(posts).toEqual([
-    { app: "app-naver", name: "김합성", birth: "900101", rrn_back: "1234567", carrier: "KT" },
+    {
+      app: "app-naver",
+      name: "김합성",
+      birth: "900101",
+      rrn_back: "1234567",
+      carrier: "KT",
+    },
   ]);
-  await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "로그인을 마쳤어요" }),
+  ).toBeVisible();
 
   // 승인을 기다리는 동안 다시 읽어 끝을 알아챈다
   set(DONE);
   await expect(card).toContainText("본인 정보를 저장했어요");
   await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "DONE" }]);
-  await expect(page.getByTestId("user-message").last()).toContainText("간편인증을 마쳤어요");
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    "간편인증을 마쳤어요",
+  );
 });
 
-test("저장한 본인 정보가 있으면 빠진 칸만 묻고 그 칸만 보낸다", async ({ page }) => {
+test("저장한 본인 정보가 있으면 빠진 칸만 묻고 그 칸만 보낸다", async ({
+  page,
+}) => {
   /** 저장한 칸까지 다시 묻거나 보내면 깨진다(스펙 REQ17). */
   const missing = {
     ...FORM,
     apps: [],
-    fields: [{ kind: "phone", label: "휴대폰 번호", secret: false, options: [] }],
+    fields: [
+      { kind: "phone", label: "휴대폰 번호", secret: false, options: [] },
+    ],
     saved: true,
     app: "네이버",
   };
   const { card, posts } = await cardWith(page, missing);
   await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
-  await expect(card.getByTestId("simple-auth-saved")).toContainText("빠진 것만 넣어 주세요");
+  await expect(card.getByTestId("simple-auth-saved")).toContainText(
+    "빠진 것만 넣어 주세요",
+  );
   await expect(card.getByRole("radio")).toHaveCount(0);
   await expect(card.getByRole("textbox")).toHaveCount(1);
   await card.getByLabel("휴대폰 번호").fill("01012345678");
@@ -123,7 +170,9 @@ test("저장한 본인 정보가 있으면 빠진 칸만 묻고 그 칸만 보�
   expect(posts).toEqual([{ phone: "01012345678" }]);
 });
 
-test("보낸 뒤 화면이 다시 칸과 앱을 물으면 까닭을 알리고 가린 칸만 비운 채 다시 묻는다", async ({ page }) => {
+test("보낸 뒤 화면이 다시 칸과 앱을 물으면 까닭을 알리고 가린 칸만 비운 채 다시 묻는다", async ({
+  page,
+}) => {
   /** 다시 묻는 카드에 주민등록번호 뒷자리가 남아 있거나, 까닭 없이 같은 칸이 다시 보이면 깨진다(설계 「PR8 간편인증 카드」). */
   const { card, posts } = await cardWith(page, FORM, FORM);
   await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
@@ -134,7 +183,9 @@ test("보낸 뒤 화면이 다시 칸과 앱을 물으면 까닭을 알리고 �
   await card.getByLabel("통신사").selectOption("KT");
   await card.getByRole("button", { name: "인증 요청" }).click();
 
-  await expect(card.getByTestId("simple-auth-again")).toContainText("화면이 정보를 다시 물어요");
+  await expect(card.getByTestId("simple-auth-again")).toContainText(
+    "화면이 정보를 다시 물어요",
+  );
   expect(posts).toHaveLength(1);
   await expect(card.getByLabel("주민등록번호 뒷자리")).toHaveValue("");
   await expect(card.getByLabel("이름")).toHaveValue("김합성");
@@ -142,21 +193,33 @@ test("보낸 뒤 화면이 다시 칸과 앱을 물으면 까닭을 알리고 �
   await expect(card.getByRole("button", { name: "인증 요청" })).toBeDisabled();
 });
 
-test("저장한 본인 정보로 이미 요청했으면 접지 않고 승인 기다림을 보이며 「그만할래요」 로 그만둔다", async ({ page }) => {
+test("저장한 본인 정보로 이미 요청했으면 접지 않고 승인 기다림을 보이며 「그만할래요」 로 그만둔다", async ({
+  page,
+}) => {
   /** 저장값으로 요청한 카드가 접힌 채 있거나 칸을 다시 묻거나 그만두기가 닫기를 보내지 않으면 깨진다(스펙 DECISION89). */
   const { card, closes } = await cardWith(page, { ...APPROVAL, saved: true });
   await expect(card).toHaveAttribute("data-expanded", "true");
-  await expect(card.getByRole("status")).toContainText("휴대폰의 네이버 앱에서 승인해 주세요");
+  await expect(card.getByRole("status")).toContainText(
+    "휴대폰의 네이버 앱에서 승인해 주세요",
+  );
   await expect(card.getByRole("textbox")).toHaveCount(0);
   await card.getByRole("button", { name: "그만할래요" }).click();
   await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "STOP" }]);
 });
 
-test("카드로 넣지 못하는 화면이면 「화면에서 직접 할게요」 로 원격 화면을 열고 「다 했어요」 로 마친다", async ({ page }) => {
+test("카드로 넣지 못하는 화면이면 「화면에서 직접 할게요」 로 원격 화면을 열고 「다 했어요」 로 마친다", async ({
+  page,
+}) => {
   /** 원격 화면이 저절로 열리거나 열 단추가 없거나 마침이 닫기를 보내지 않으면 깨진다. */
   const fake = await fakeScreen(page);
-  const { card, closes } = await cardWith(page, { ...FORM, step: "SCREEN", apps: [], fields: [], tab: "ABC123" });
+  const { card, closes } = await cardWith(page, {
+    ...FORM,
+    step: "SCREEN",
+    apps: [],
+    fields: [],
+    tab: "ABC123",
+  });
   await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
   await expect(card).toContainText("카드로 넣을 수 없어요");
   expect(await fake.opens()).toHaveLength(0);
@@ -169,23 +232,36 @@ test("카드로 넣지 못하는 화면이면 「화면에서 직접 할게요�
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("승인을 받지 못했으면 다시 부탁하라고 알리고 칸 없이 「그만할래요」 만 둔다", async ({ page }) => {
+test("승인을 받지 못했으면 다시 부탁하라고 알리고 칸 없이 「그만할래요」 만 둔다", async ({
+  page,
+}) => {
   /** 승인 시간이 지난 카드에 칸이나 「인증 요청」 이 남으면 깨진다(설계 「PR8 간편인증 카드」 의 끝 표). */
-  const { card } = await cardWith(page, { ...FORM, step: "EXPIRED", apps: [], fields: [], notice: "expired" });
+  const { card } = await cardWith(page, {
+    ...FORM,
+    step: "EXPIRED",
+    apps: [],
+    fields: [],
+    notice: "expired",
+  });
   await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
   await expect(card).toContainText("승인을 받지 못했어요. 다시 부탁해 주세요.");
   await expect(card.getByRole("button", { name: "인증 요청" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeEnabled();
 });
 
-test("끝난 카드의 저절로 닫기가 실패하면 오류와 함께 다시 닫을 단추를 두고, 누르면 닫혀 이어 간다", async ({ page }) => {
+test("끝난 카드의 저절로 닫기가 실패하면 오류와 함께 다시 닫을 단추를 두고, 누르면 닫혀 이어 간다", async ({
+  page,
+}) => {
   /** 닫기 요청이 한 번 실패한 뒤 끝난 카드에 누를 단추가 없어 맡긴 일을 이어 가지 못하면 깨진다. */
   const { card, closes } = await cardWith(page, DONE);
   let fail = true;
   await page.route(`**/handoffs/${ID}/close`, (route) => {
     if (!fail) return route.fallback();
     fail = false;
-    return route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR", message: "" } });
+    return route.fulfill({
+      status: 500,
+      json: { code: "INTERNAL_ERROR", message: "" },
+    });
   });
   const again = card.getByRole("button", { name: "다 했어요" });
   await expect(again).toBeVisible();

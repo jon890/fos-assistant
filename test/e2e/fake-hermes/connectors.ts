@@ -1,7 +1,15 @@
-import { type FakeBinding, type FakeConnectorField, type FakeConnector, type FakeHermesState } from "./state.ts";
+import {
+  type FakeBinding,
+  type FakeConnectorField,
+  type FakeConnector,
+  type FakeHermesState,
+} from "./state.ts";
 import { type ServerResponse } from "node:http";
 import { send } from "./lifecycle.ts";
-import { SANDBOX_OWNER_PATTERN, CONTROL_PLANE_MCP } from "./runtime-fixtures.ts";
+import {
+  SANDBOX_OWNER_PATTERN,
+  CONTROL_PLANE_MCP,
+} from "./runtime-fixtures.ts";
 
 /**
  * 대역이 카탈로그로 내는 시험 플러그인다. 선언 모양은 plugin 이 읽는 `assistant.json` 과 같고, 카탈로그 응답에는
@@ -14,12 +22,26 @@ export const DEMO_CONNECTOR = {
   description: "검사에서만 쓰는 플러그인입니다.",
   fields: [
     {
-      key: "token", env: "DEMO_TOKEN", label: "토큰", description: "검사용 토큰입니다.",
-      secret: true, required: true, pattern: "^demo_[a-z]+_[0-9]{10}$",
+      key: "token",
+      env: "DEMO_TOKEN",
+      label: "토큰",
+      description: "검사용 토큰입니다.",
+      secret: true,
+      required: true,
+      pattern: "^demo_[a-z]+_[0-9]{10}$",
     },
     {
-      key: "scope", env: "DEMO_SCOPE", label: "범위", required: false,
-      options: { tool: "list_scopes", items: "scopes", value: "id", label: "name", auto_select_single: true },
+      key: "scope",
+      env: "DEMO_SCOPE",
+      label: "범위",
+      required: false,
+      options: {
+        tool: "list_scopes",
+        items: "scopes",
+        value: "id",
+        label: "name",
+        auto_select_single: true,
+      },
     },
   ],
   verify: { tool: "list_scopes" },
@@ -34,17 +56,37 @@ export const DEMO_CONNECTOR = {
   // `description` 은 모델이 읽는 설명이라 화면에 닿지 않아야 한다.
   tools: {
     list_scopes: {
-      risk: "READ", approval: "none", grant: false, outbound: false, title: "범위 목록 보기",
-      summary: "메모를 둘 범위를 읽어요.", description: "scopes 배열로 범위 id 와 name 을 돌려줍니다.",
+      risk: "READ",
+      approval: "none",
+      grant: false,
+      outbound: false,
+      title: "범위 목록 보기",
+      summary: "메모를 둘 범위를 읽어요.",
+      description: "scopes 배열로 범위 id 와 name 을 돌려줍니다.",
     },
     write_note: {
-      risk: "WRITE", approval: "required", title: "메모 쓰기", grant: true, outbound: false,
-      summary: "메모를 한 건 남겨요.", description: "note 인자로 메모 한 건을 저장합니다.",
+      risk: "WRITE",
+      approval: "required",
+      title: "메모 쓰기",
+      grant: true,
+      outbound: false,
+      summary: "메모를 한 건 남겨요.",
+      description: "note 인자로 메모 한 건을 저장합니다.",
     },
-    purge_notes: { risk: "DESTRUCTIVE", approval: "always", grant: false, outbound: false },
+    purge_notes: {
+      risk: "DESTRUCTIVE",
+      approval: "always",
+      grant: false,
+      outbound: false,
+    },
     // 상시 허락을 닫고 `note_id` 를 식별자로 선언한 도구다(ADR-089). Gmail 의 필터 지우기와 같은 모양이다.
     delete_note: {
-      risk: "WRITE", approval: "required", title: "메모 지우기", grant: false, outbound: false, identifiers: ["note_id"],
+      risk: "WRITE",
+      approval: "required",
+      title: "메모 지우기",
+      grant: false,
+      outbound: false,
+      identifiers: ["note_id"],
     },
   },
 };
@@ -68,8 +110,19 @@ export const AGENDA_CONNECTOR = {
   mcp_server: "agenda",
   transport: "stdio" as const,
   tools: {
-    list_events: { risk: "READ", approval: "none", grant: false, outbound: false },
-    add_event: { risk: "WRITE", approval: "required", title: "일정 쓰기", grant: true, outbound: false },
+    list_events: {
+      risk: "READ",
+      approval: "none",
+      grant: false,
+      outbound: false,
+    },
+    add_event: {
+      risk: "WRITE",
+      approval: "required",
+      title: "일정 쓰기",
+      grant: true,
+      outbound: false,
+    },
   },
 };
 
@@ -89,8 +142,19 @@ export const SNAPSHOT_CONNECTOR = {
   mcp_server: "snapshot",
   transport: "stdio" as const,
   tools: {
-    list_drafts: { risk: "READ", approval: "none", grant: false, outbound: false },
-    save_draft: { risk: "WRITE", approval: "required", title: "검사용 임시저장", grant: false, outbound: false },
+    list_drafts: {
+      risk: "READ",
+      approval: "none",
+      grant: false,
+      outbound: false,
+    },
+    save_draft: {
+      risk: "WRITE",
+      approval: "required",
+      title: "검사용 임시저장",
+      grant: false,
+      outbound: false,
+    },
   },
   snapshot: {
     protocol: "content-snapshot-v1",
@@ -102,29 +166,48 @@ export const SNAPSHOT_CONNECTOR = {
 };
 
 /** 카탈로그에 내는 플러그인들이다. */
-export const FAKE_CONNECTORS: readonly FakeConnector[] = [DEMO_CONNECTOR, AGENDA_CONNECTOR];
+export const FAKE_CONNECTORS: readonly FakeConnector[] = [
+  DEMO_CONNECTOR,
+  AGENDA_CONNECTOR,
+];
 
 /** 지금 카탈로그에 보이는 플러그인들이다. snapshot 플러그인은 켠 동안만 더한다. */
 export function catalogOf(state: FakeHermesState): readonly FakeConnector[] {
-  return state.contentSnapshot.on ? [...FAKE_CONNECTORS, SNAPSHOT_CONNECTOR] : FAKE_CONNECTORS;
+  return state.contentSnapshot.on
+    ? [...FAKE_CONNECTORS, SNAPSHOT_CONNECTOR]
+    : FAKE_CONNECTORS;
 }
 
 /** MCP 서버가 실제로 내는 도구다. `hidden_tool` 은 manifest 가 선언하지 않은 도구다. */
 export const SERVER_TOOLS: Record<string, string[]> = {
-  [DEMO_CONNECTOR.mcp_server]: ["list_scopes", "write_note", "purge_notes", "hidden_tool"],
+  [DEMO_CONNECTOR.mcp_server]: [
+    "list_scopes",
+    "write_note",
+    "purge_notes",
+    "hidden_tool",
+  ],
   [AGENDA_CONNECTOR.mcp_server]: ["list_events", "add_event"],
   [SNAPSHOT_CONNECTOR.mcp_server]: ["list_drafts", "save_draft"],
 };
 
 /** 꺼진 snapshot 플러그인도 찾는다. 카탈로그에 없을 때는 그 id 로 들어오는 요청이 없다. */
-export function fakeConnector(id: string | undefined): FakeConnector | undefined {
-  return [...FAKE_CONNECTORS, SNAPSHOT_CONNECTOR].find((connector) => connector.id === id);
+export function fakeConnector(
+  id: string | undefined,
+): FakeConnector | undefined {
+  return [...FAKE_CONNECTORS, SNAPSHOT_CONNECTOR].find(
+    (connector) => connector.id === id,
+  );
 }
 
 /** 확인 도구의 답이다. 첫째 플러그인은 토큰을 보고, 칸이 없는 나머지 플러그인은 늘 통과한다. */
-export function verifyAnswer(connector: FakeConnector, values: Record<string, string> | undefined): unknown {
-  if (connector.id === AGENDA_CONNECTOR.id) return { ok: true, result: { events: [] } };
-  if (connector.id === SNAPSHOT_CONNECTOR.id) return { ok: true, result: { drafts: [] } };
+export function verifyAnswer(
+  connector: FakeConnector,
+  values: Record<string, string> | undefined,
+): unknown {
+  if (connector.id === AGENDA_CONNECTOR.id)
+    return { ok: true, result: { events: [] } };
+  if (connector.id === SNAPSHOT_CONNECTOR.id)
+    return { ok: true, result: { drafts: [] } };
   return values?.token === DEMO_TOKEN_OK
     ? { ok: true, result: { scopes: [{ id: "a", name: "A" }] } }
     : { ok: false, error: "credential_rejected" };
@@ -142,11 +225,17 @@ export function createBindings(state: FakeHermesState) {
   };
   /** 그 profile 에 바인딩 설치한 플러그인의 MCP 서버 이름이다. 도구 목록을 쓰는 요청이 이 이름을 모두 실어야 한다. */
   const boundServers = (profile: string): string[] =>
-    [...(state.boundConnectors.get(profile)?.keys() ?? [])].flatMap((id) => fakeConnector(id)?.mcp_server ?? []);
+    [...(state.boundConnectors.get(profile)?.keys() ?? [])].flatMap(
+      (id) => fakeConnector(id)?.mcp_server ?? [],
+    );
   /** 값 받기 주소의 모양이다. 실제 plugin 의 `_values_url_ok` 처럼 http(s) 이고 공백과 제어 글자가 없다. */
   const valuesUrlValid = (value: unknown): value is string =>
-    typeof value === "string" && /^https?:\/\//.test(value) && value.length <= 2048
-      && ![...value].some((ch) => ch.charCodeAt(0) < 0x21 || ch.charCodeAt(0) === 0x7f);
+    typeof value === "string" &&
+    /^https?:\/\//.test(value) &&
+    value.length <= 2048 &&
+    ![...value].some(
+      (ch) => ch.charCodeAt(0) < 0x21 || ch.charCodeAt(0) === 0x7f,
+    );
 
   /**
    * `PUT /api/connectors` 의 바인딩 설치와 그 떼기다. 받는 조건과 바꾸는 것은 `docs/features/connectors/connector/flow.md` 의
@@ -166,18 +255,36 @@ export function createBindings(state: FakeHermesState) {
     profile: string,
     plugin: string,
     enabled: boolean,
-    bind: { vault?: unknown; values_url?: unknown; values?: unknown; relay_url?: unknown } | undefined,
+    bind:
+      | {
+          vault?: unknown;
+          values_url?: unknown;
+          values?: unknown;
+          relay_url?: unknown;
+        }
+      | undefined,
     sandboxOwner: unknown,
   ) => {
     if (!state.profiles.has(profile) && state.keys[profile] === undefined) {
       send(response, 401, { reason: "not_marked" });
       return;
     }
-    const answer = (changed: boolean, restartRequired: boolean, reloadPending: boolean) => send(response, 200, {
-      profile, plugin, enabled, changed, restart_required: restartRequired, reload_pending: reloadPending,
-      plugin_updated: false,
-    });
-    const bound = state.boundConnectors.get(profile) ?? new Map<string, FakeBinding>();
+    const answer = (
+      changed: boolean,
+      restartRequired: boolean,
+      reloadPending: boolean,
+    ) =>
+      send(response, 200, {
+        profile,
+        plugin,
+        enabled,
+        changed,
+        restart_required: restartRequired,
+        reload_pending: reloadPending,
+        plugin_updated: false,
+      });
+    const bound =
+      state.boundConnectors.get(profile) ?? new Map<string, FakeBinding>();
     const toolsets = state.apiServerToolsets.get(profile);
     const connector = fakeConnector(plugin);
     if (!enabled) {
@@ -200,25 +307,42 @@ export function createBindings(state: FakeHermesState) {
       const env = envOf(profile);
       for (const field of connector.fields) delete env[field.env];
       if (toolsets !== undefined) {
-        state.apiServerToolsets.set(profile, toolsets.filter((name) => name !== connector.mcp_server));
+        state.apiServerToolsets.set(
+          profile,
+          toolsets.filter((name) => name !== connector.mcp_server),
+        );
       }
       answer(true, false, true);
       return;
     }
     if (bind === undefined) {
-      send(response, 400, { error: "bind is required for an enabled connector" });
+      send(response, 400, {
+        error: "bind is required for an enabled connector",
+      });
       return;
     }
     // Control Plane 은 바인딩 설치에 그 에이전트의 `sandbox_owner` 를 늘 싣는다(ADR-20261007 connector-owner-attachments). 빠지거나 모양이 틀리면 거절한다.
-    if (typeof sandboxOwner !== "string" || !SANDBOX_OWNER_PATTERN.test(sandboxOwner)) {
-      send(response, 400, { error: "sandbox_owner is required for a binding install" });
+    if (
+      typeof sandboxOwner !== "string" ||
+      !SANDBOX_OWNER_PATTERN.test(sandboxOwner)
+    ) {
+      send(response, 400, {
+        error: "sandbox_owner is required for a binding install",
+      });
       return;
     }
-    const extra = Object.keys(bind).filter((key) => !["vault", "guard", "cycle"].includes(key));
+    const extra = Object.keys(bind).filter(
+      (key) => !["vault", "guard", "cycle"].includes(key),
+    );
     // 실제 plugin 처럼 `cycle` 은 "off" 만 받는다.
     const cycle = (bind as { cycle?: unknown }).cycle;
-    if (typeof bind.vault !== "string" || extra.length > 1 || (cycle !== undefined && cycle !== "off")
-        || (extra.length === 1 && !["values_url", "values", "relay_url"].includes(extra[0]!))) {
+    if (
+      typeof bind.vault !== "string" ||
+      extra.length > 1 ||
+      (cycle !== undefined && cycle !== "off") ||
+      (extra.length === 1 &&
+        !["values_url", "values", "relay_url"].includes(extra[0]!))
+    ) {
       send(response, 400, { error: "invalid connector request" });
       return;
     }
@@ -229,18 +353,29 @@ export function createBindings(state: FakeHermesState) {
       return;
     }
     // 시험 플러그인은 모두 로컬이다. 실제 plugin 처럼 원격용 본문(`values`, `relay_url`)은 받지 않는다.
-    if (connector !== undefined && connector.transport === "stdio" && (bind.values !== undefined || bind.relay_url !== undefined)) {
-      send(response, 400, { error: "a local connector is not installed with values or relay_url" });
+    if (
+      connector !== undefined &&
+      connector.transport === "stdio" &&
+      (bind.values !== undefined || bind.relay_url !== undefined)
+    ) {
+      send(response, 400, {
+        error: "a local connector is not installed with values or relay_url",
+      });
       return;
     }
     // 보관 파일로 설치하던 `bind.vault` 만의 요청은 실제 plugin 처럼 받지 않는다(사용자 비밀값 보관 PR3c).
-    if (connector === undefined || (connector.transport === "stdio" && valuesUrl === undefined)) {
+    if (
+      connector === undefined ||
+      (connector.transport === "stdio" && valuesUrl === undefined)
+    ) {
       send(response, 400, { error: "a local install requires values_url" });
       return;
     }
     // 도구 목록이 없거나 Control Plane MCP 가 없는 profile 은 파일을 하나도 바꾸지 않고 거절한다.
     if (toolsets === undefined || !toolsets.includes(CONTROL_PLANE_MCP)) {
-      send(response, 409, { error: "the profile conflicts with this connector" });
+      send(response, 409, {
+        error: "the profile conflicts with this connector",
+      });
       return;
     }
     // 정책 hook 이 꺼진 profile 에는 새로 붙이지 않는다. 이미 붙은 플러그인을 다시 설치하는 것은 받고 hook 상태로 PENDING 에 남는다.
@@ -251,7 +386,8 @@ export function createBindings(state: FakeHermesState) {
     const wasBound = bound.has(plugin);
     const env = envOf(profile);
     const previous = bound.get(plugin);
-    let changed = previous?.vault !== vault || previous?.valuesUrl !== valuesUrl;
+    let changed =
+      previous?.vault !== vault || previous?.valuesUrl !== valuesUrl;
     // 실제 plugin 처럼 이미 붙은 서버의 `.env` 값이 바뀐 것만 재시작 대기로 본다.
     let envChanged = false;
     for (const field of connector.fields) {
@@ -266,7 +402,10 @@ export function createBindings(state: FakeHermesState) {
     if (!next.includes(connector.mcp_server)) next.push(connector.mcp_server);
     if (next.join() !== toolsets.join()) changed = true;
     state.apiServerToolsets.set(profile, next);
-    bound.set(plugin, valuesUrl === undefined ? { vault } : { vault, valuesUrl });
+    bound.set(
+      plugin,
+      valuesUrl === undefined ? { vault } : { vault, valuesUrl },
+    );
     state.boundConnectors.set(profile, bound);
     state.policyHookInstalled.add(profile);
     state.connectorRequests.push(`bind ${profile}`);

@@ -73,10 +73,14 @@ function baseName(path: string): string {
 
 /** 추적하는 파일과 아직 추적하지 않은 새 파일 가운데 ADR 파일을 모두 얻는다. `-z` 라 한글 이름이 따옴표로 감싸이지 않는다. */
 function adrFiles(): string[] {
-  return execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "*ADR-*.md"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  })
+  return execFileSync(
+    "git",
+    ["ls-files", "-z", "-co", "--exclude-standard", "*ADR-*.md"],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    },
+  )
     .split("\0")
     .filter((file) => file !== "" && existsSync(join(REPO_ROOT, file)));
 }
@@ -90,7 +94,9 @@ function statusOf(markdown: string): string | undefined {
 }
 
 test("ADR 파일은 정해진 디렉터리와 그 archive 에만 있다", () => {
-  const allowed = new Set(ADR_DIRECTORIES.flatMap((dir) => [dir, `${dir}/archive`]));
+  const allowed = new Set(
+    ADR_DIRECTORIES.flatMap((dir) => [dir, `${dir}/archive`]),
+  );
   const problems = adrFiles().filter(
     (file) => !allowed.has(file.slice(0, file.lastIndexOf("/"))),
   );
@@ -105,7 +111,13 @@ for (const directory of ADR_DIRECTORIES) {
     const listed = rows.map((row) => `${directory}/${row.target}`).sort();
     const files = adrFiles()
       .filter((file) => file.startsWith(`${directory}/`))
-      .filter((file) => !file.slice(directory.length + 1).replace(/^archive\//, "").includes("/"))
+      .filter(
+        (file) =>
+          !file
+            .slice(directory.length + 1)
+            .replace(/^archive\//, "")
+            .includes("/"),
+      )
       .sort();
     assert.deepEqual(
       {
@@ -123,14 +135,21 @@ for (const directory of ADR_DIRECTORIES) {
       const archived = row.target.startsWith("archive/");
       const retired = status === "superseded" || status === "retired";
       const listedStatus = /^[A-Za-z]+/.exec(row.status)?.[0].toLowerCase();
-      if (status !== listedStatus) problems.push(`${row.label}: status ${status}, 목록 ${listedStatus}`);
-      if (archived !== retired) problems.push(`${row.label}: status ${status} 인데 archive ${archived}`);
-      if (archived !== (row.table === "보관")) problems.push(`${row.label}: ${row.table} 표에 있다`);
+      if (status !== listedStatus)
+        problems.push(`${row.label}: status ${status}, 목록 ${listedStatus}`);
+      if (archived !== retired)
+        problems.push(
+          `${row.label}: status ${status} 인데 archive ${archived}`,
+        );
+      if (archived !== (row.table === "보관"))
+        problems.push(`${row.label}: ${row.table} 표에 있다`);
       if (row.label !== identifierOf(baseName(row.target))) {
         problems.push(`${row.label}: 링크 글이 파일 이름과 다르다`);
       }
       if (isRoot && !(row.layer === "공통" || row.layer?.includes(","))) {
-        problems.push(`${row.label}: 층 ${row.layer} 하나면 그 모듈의 docs/adr/ 에 둔다`);
+        problems.push(
+          `${row.label}: 층 ${row.layer} 하나면 그 모듈의 docs/adr/ 에 둔다`,
+        );
       }
     }
     assert.deepEqual(problems, []);
@@ -139,7 +158,9 @@ for (const directory of ADR_DIRECTORIES) {
   test(`${directory}: 표마다 정렬 규칙을 따른다`, () => {
     const rows = parseIndex(read(`${directory}/INDEX.md`), isRoot);
     for (const table of new Set(rows.map((row) => row.table))) {
-      const keys = rows.filter((row) => row.table === table).map((row) => sortKey(baseName(row.target)));
+      const keys = rows
+        .filter((row) => row.table === table)
+        .map((row) => sortKey(baseName(row.target)));
       assert.deepEqual(keys, [...keys].sort(), `${directory} 「${table}」`);
     }
   });
@@ -148,9 +169,14 @@ for (const directory of ADR_DIRECTORIES) {
 test("ADR 의 제목 머리 식별자가 파일 이름과 같다", () => {
   const problems: string[] = [];
   for (const file of adrFiles()) {
-    const first = read(file).split("\n").find((line) => line.startsWith("#"));
+    const first = read(file)
+      .split("\n")
+      .find((line) => line.startsWith("#"));
     const expected = identifierOf(baseName(file));
-    if (!first?.match(/^#{1,2} /) || !first.replace(/^#{1,2} /, "").startsWith(`${expected}: `)) {
+    if (
+      !first?.match(/^#{1,2} /) ||
+      !first.replace(/^#{1,2} /, "").startsWith(`${expected}: `)
+    ) {
       problems.push(`${file}: ${first}`);
     }
   }
@@ -172,14 +198,27 @@ test("목록 행에서 링크와 층과 상태를 읽는다", () => {
 });
 
 test("숫자 ADR 이 날짜 ADR 보다 앞이고 같은 날은 슬러그 순서다", () => {
-  const files = ["ADR-20261008-b.md", "ADR-20261008-a.md", "ADR-093-z.md", "ADR-20261007-z.md"];
+  const files = [
+    "ADR-20261008-b.md",
+    "ADR-20261008-a.md",
+    "ADR-093-z.md",
+    "ADR-20261007-z.md",
+  ];
   assert.deepEqual(
     files.sort((left, right) => sortKey(left).localeCompare(sortKey(right))),
-    ["ADR-093-z.md", "ADR-20261007-z.md", "ADR-20261008-a.md", "ADR-20261008-b.md"],
+    [
+      "ADR-093-z.md",
+      "ADR-20261007-z.md",
+      "ADR-20261008-a.md",
+      "ADR-20261008-b.md",
+    ],
   );
 });
 
 test("날짜 ADR 의 식별자는 날짜와 슬러그다", () => {
-  assert.equal(identifierOf("ADR-20261009-adr-per-module.md"), "ADR-20261009 / adr-per-module");
+  assert.equal(
+    identifierOf("ADR-20261009-adr-per-module.md"),
+    "ADR-20261009 / adr-per-module",
+  );
   assert.equal(identifierOf("ADR-006-작업-영역.md"), "ADR-006");
 });

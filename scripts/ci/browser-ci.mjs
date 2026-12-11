@@ -155,7 +155,8 @@ export async function publishFailures(failures, api, context) {
     await api("POST", `${prefix}/labels`, {
       name: LABEL,
       color: "D73A4A",
-      description: "main 의 정기 실행과 수동 실행에서 발견한 브라우저 검사 실패",
+      description:
+        "main 의 정기 실행과 수동 실행에서 발견한 브라우저 검사 실패",
     });
   }
   const open = await api(

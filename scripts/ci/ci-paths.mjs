@@ -20,8 +20,8 @@ export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
 // 서버 없는 브라우저 spec(web/test/browser/playwright.pure.config.ts)을 돌릴지 내는 출력 이름.
 export const PURE_OUTPUT = "browser-pure";
-// quality job 이 lint 만 따로 돌릴지 내는 출력 이름. quality 판정이 false 여도 JavaScript 와 TypeScript 가 바뀌면 돈다.
-export const LINT_OUTPUT = "lint";
+// quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
+export const JS_QUALITY_OUTPUT = "js-quality";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -31,10 +31,16 @@ export const RULES = [
   [/^scripts\/ci\/ci-paths\.mjs$/, ALL],
   [/^scripts\/ci\/ci-required\.ts$/, ALL],
   // 저장소 전체 lint 와 포맷 설정이다. quality job 이 lint 를, web 의 node 테스트가 규칙 표본을 돌린다.
-  [/^(?:oxlint\.config\.ts|oxlint-suppressions\.json|\.oxfmtrc\.json)$/, ["web", "quality"]],
+  [
+    /^(?:oxlint\.config\.ts|oxlint-suppressions\.json|\.oxfmtrc\.json)$/,
+    ["web", "quality"],
+  ],
   // 스킬 본문은 실행에 주입하므로 설명 문서와 달리 Hermes 관련 검사를 돌린다.
   [/^hermes\/.*\/skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
-  [/^connectors\/(?!career\/)[^/]+\/(?:.*\/)?skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
+  [
+    /^connectors\/(?!career\/)[^/]+\/(?:.*\/)?skills\/.*\.md$/,
+    ["backend", "e2e", "hermes", "quality"],
+  ],
   // Hermes 계약 문서와 커넥터 README 존재 여부는 hermes 테스트의 입력이다.
   [/^hermes\/docs\/contract\/[^/]+\.md$/, ["hermes"]],
   [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
@@ -48,7 +54,10 @@ export const RULES = [
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
-  [/^\.github\/workflows\/(claude-code-review|claude-architecture-audit|pr-size)\.yml$/, NONE],
+  [
+    /^\.github\/workflows\/(claude-code-review|claude-architecture-audit|pr-size)\.yml$/,
+    NONE,
+  ],
   [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
@@ -68,13 +77,28 @@ export const RULES = [
   [/^scripts\/contracts\//, NONE],
 
   // 브라우저가 쓰는 테스트 지원 API 와 리소스는 smokeRun 의 입력이다.
-  [/^backend\/src\/test\/(java\/com\/bifos\/assistant\/testsupport\/|resources\/)/, ["backend", "browser", "e2e", "hermes", "quality"]],
-  [/^backend\/core\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//, ["backend", "browser", "e2e", "hermes", "quality"]],
-  [/^backend\/core\/src\/testFixtures\/resources\//, ["backend", "browser", "e2e", "hermes", "quality"]],
+  [
+    /^backend\/src\/test\/(java\/com\/bifos\/assistant\/testsupport\/|resources\/)/,
+    ["backend", "browser", "e2e", "hermes", "quality"],
+  ],
+  [
+    /^backend\/core\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//,
+    ["backend", "browser", "e2e", "hermes", "quality"],
+  ],
+  [
+    /^backend\/core\/src\/testFixtures\/resources\//,
+    ["backend", "browser", "e2e", "hermes", "quality"],
+  ],
   // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
   [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
-  [/^backend\/(?:core|admin|app)\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
-  [/^backend\/core\/src\/testFixtures\//, ["backend", "e2e", "hermes", "quality"]],
+  [
+    /^backend\/(?:core|admin|app)\/src\/test\//,
+    ["backend", "e2e", "hermes", "quality"],
+  ],
+  [
+    /^backend\/core\/src\/testFixtures\//,
+    ["backend", "e2e", "hermes", "quality"],
+  ],
   // 웹 테스트는 주인 모듈 안에 있다. 단위 테스트는 web 검사만, 화면 테스트는 브라우저 검사만 입력으로 본다.
   [/^web\/test\/(?:node|unit)\//, ["web"]],
   [/^web\/test\/(?:browser|screenshots)\//, ["browser"]],
@@ -84,7 +108,10 @@ export const RULES = [
   // 커리어 모듈의 설치 단위(plugin/)와 로컬 실행기 소스(scripts/, config/, public/)는 hermes-connectors 가 검사한다.
   [/^connectors\/career\//, ["hermes"]],
   // 플러그인 카드 검사가 실제 manifest 와 아이콘을 읽는다.
-  [/^connectors\/[^/]+\/(assistant\.json|[^/]+\.svg)$/, ["backend", "browser", "e2e", "hermes", "quality"]],
+  [
+    /^connectors\/[^/]+\/(assistant\.json|[^/]+\.svg)$/,
+    ["backend", "browser", "e2e", "hermes", "quality"],
+  ],
   // backend 테스트가 플러그인과 plugin 원본을 읽는다. 플러그인이나 Hermes 만 바꾸면 브라우저 shard 는 건너뛴다.
   [/^connectors\//, ["hermes", "backend", "e2e", "quality"]],
   [/^hermes\//, ["hermes", "backend", "e2e", "quality"]],
@@ -98,17 +125,29 @@ export const RULES = [
   [/^test\/e2e\//, ["e2e", "browser", "backend", "hermes"]],
   [/^test\/spotless-jdt\.test\.ts$/, ["quality"]],
   // 합성 커넥터 catalog 는 backend 와 hermes 계약 검사가 읽고 브라우저 대역은 읽지 않는다.
-  [/^test\/resources\/connector-argument-(?:masked-)?catalog\.json$/, ["backend", "hermes"]],
+  [
+    /^test\/resources\/connector-argument-(?:masked-)?catalog\.json$/,
+    ["backend", "hermes"],
+  ],
 
   [/^scripts\/checks\/check-mysql-migration\.ts$/, ["backend"]],
-  [/^scripts\/checks\/(check-connectors\.ts|check-hermes-contract\.ts|run-hermes-python-tests\.ts)$/, ["hermes"]],
+  [
+    /^scripts\/checks\/(check-connectors\.ts|check-hermes-contract\.ts|run-hermes-python-tests\.ts)$/,
+    ["hermes"],
+  ],
   [/^scripts\/ci\/check-connector-(?:package|bundle-servers)\.ts$/, ["hermes"]],
-  [/^scripts\/checks\/(quality\.ts|quality-report\.mjs|format-connectors\.mjs|check-file-length\.mjs|file-length-baseline\.json)$/, ["quality"]],
+  [
+    /^scripts\/checks\/(quality\.ts|quality-report\.mjs|check-file-length\.mjs|file-length-baseline\.json)$/,
+    ["quality"],
+  ],
   [/^scripts\/(?:ci\/)?browser-[^/]+\.mjs$/, ["browser"]],
   // 정기 E2E 실패 이슈 스크립트는 e2e-failures job 이 부른다. 그 job 은 정기·수동 실행에서만 돈다.
   [/^scripts\/ci\/e2e-ci\.mjs$/, ["e2e"]],
   // unit 과 public-safe 가 언제나 부르는 검사와, CI job 이 부르지 않는 로컬 입구와 PR 스크립트다.
-  [/^scripts\/checks\/(check-public-safe\.ts|check-migration-versions\.mjs)$/, NONE],
+  [
+    /^scripts\/checks\/(check-public-safe\.ts|check-migration-versions\.mjs)$/,
+    NONE,
+  ],
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
   [/^scripts\/(dev|pr)\//, NONE],
   // 알 수 없는 스크립트도 기본값 ALL 을 쓴다. 다른 스크립트에서 간접 호출해도 검사를 놓치지 않는다.
@@ -123,22 +162,28 @@ export function jobsFor(file) {
 }
 
 /**
- * lint(oxlint)를 돌릴 파일인지. lint 는 저장소의 JavaScript 와 TypeScript 를 모두 보고 1초 안에 끝나,
+ * lint 와 포맷을 돌릴 파일인지. 두 검사는 저장소 전체를 보며,
  * job 규칙과 따로 quality job 의 한 단계로 돈다. 바뀐 파일 목록이 비면 판정이 잘못됐을 수 있어 돌린다.
  */
-export function needsLint(files) {
-  return files.length === 0 || files.some((file) => LINTED.test(file));
+export function needsJsQuality(files) {
+  return (
+    files.length === 0 || files.some((file) => JS_QUALITY_INPUT.test(file))
+  );
 }
-const LINTED = /(?:\.[cm]?[jt]sx?|^oxlint-suppressions\.json)$/;
+const JS_QUALITY_INPUT =
+  /(?:\.[cm]?[jt]sx?|^oxlint-suppressions\.json|^web\/.*\.(?:jsonc?|css|scss|less|html|ya?ml))$/;
 
 /**
  * 바뀐 파일 목록으로 job 마다 돌릴지와 처음 그렇게 정한 파일을 낸다.
  * 목록이 비면 판정이 잘못됐을 수 있어 모두 돌린다.
  */
 export function classify(files) {
-  const result = Object.fromEntries(JOBS.map((job) => [job, { run: false, because: null }]));
+  const result = Object.fromEntries(
+    JOBS.map((job) => [job, { run: false, because: null }]),
+  );
   if (files.length === 0) {
-    for (const job of JOBS) result[job] = { run: true, because: "(바뀐 파일을 찾지 못함)" };
+    for (const job of JOBS)
+      result[job] = { run: true, because: "(바뀐 파일을 찾지 못함)" };
     return result;
   }
   for (const file of files) {
@@ -154,18 +199,31 @@ export function classify(files) {
  * 판정 job 이 실패하거나 취소되면 그 뒤 job 도 생략되므로 판정 job 의 성공을 먼저 본다.
  */
 export function gate({ changes, run, result }) {
-  if (changes !== "success") return { pass: false, reason: `변경 판정 job 결과가 ${changes || "없음"}` };
+  if (changes !== "success")
+    return { pass: false, reason: `변경 판정 job 결과가 ${changes || "없음"}` };
   if (run === "true") {
     return result === "success"
       ? { pass: true, reason: "돌려야 하는 검사가 통과했다" }
-      : { pass: false, reason: `돌려야 하는 검사의 결과가 ${result || "없음"}` };
+      : {
+          pass: false,
+          reason: `돌려야 하는 검사의 결과가 ${result || "없음"}`,
+        };
   }
   if (run === "false") {
     return result === "skipped"
-      ? { pass: true, reason: "바뀐 파일이 이 검사의 입력이 아니어서 건너뛰었다" }
-      : { pass: false, reason: `건너뛰기로 한 검사의 결과가 ${result || "없음"}` };
+      ? {
+          pass: true,
+          reason: "바뀐 파일이 이 검사의 입력이 아니어서 건너뛰었다",
+        }
+      : {
+          pass: false,
+          reason: `건너뛰기로 한 검사의 결과가 ${result || "없음"}`,
+        };
   }
-  return { pass: false, reason: `돌릴지 여부가 올바르지 않다: ${run || "없음"}` };
+  return {
+    pass: false,
+    reason: `돌릴지 여부가 올바르지 않다: ${run || "없음"}`,
+  };
 }
 
 /**
@@ -176,16 +234,35 @@ export function withoutSlow(result, full) {
   if (full) return result;
   const next = { ...result };
   for (const job of SLOW_JOBS) {
-    if (next[job].run) next[job] = { run: false, because: `(PR 에서는 정기 실행으로 미룸. 「${FULL_LABEL}」 라벨로 돌린다)` };
+    if (next[job].run)
+      next[job] = {
+        run: false,
+        because: `(PR 에서는 정기 실행으로 미룸. 「${FULL_LABEL}」 라벨로 돌린다)`,
+      };
   }
   return next;
 }
 
 /** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일. 이름 변경은 옛 경로와 새 경로를 모두 낸다. */
 function changedFiles() {
-  const parents = execFileSync("git", ["rev-list", "--parents", "-n", "1", "HEAD"], { encoding: "utf8" }).trim().split(" ");
-  if (parents.length !== 3) throw new Error(`PR merge 커밋이 아니다(부모 ${parents.length - 1}개). checkout 의 ref 와 fetch-depth 를 확인한다`);
-  return execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8" }).split("\0").filter(Boolean);
+  const parents = execFileSync(
+    "git",
+    ["rev-list", "--parents", "-n", "1", "HEAD"],
+    { encoding: "utf8" },
+  )
+    .trim()
+    .split(" ");
+  if (parents.length !== 3)
+    throw new Error(
+      `PR merge 커밋이 아니다(부모 ${parents.length - 1}개). checkout 의 ref 와 fetch-depth 를 확인한다`,
+    );
+  return execFileSync(
+    "git",
+    ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"],
+    { encoding: "utf8" },
+  )
+    .split("\0")
+    .filter(Boolean);
 }
 
 function main() {
@@ -196,27 +273,44 @@ function main() {
     const event = process.env.GITHUB_EVENT_NAME;
     let result;
     let pure;
-    let lint = true;
+    let jsQuality = true;
     if (event === "pull_request") {
       const files = changedFiles();
       const classified = classify(files);
-      lint = needsLint(files);
+      jsQuality = needsJsQuality(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
       result = withoutSlow(classified, process.env.FULL_LABEL === "true");
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
       pure = classified.browser.run;
     } else {
-      result = Object.fromEntries(JOBS.map((job) => [job, event === "push"
-        ? { run: PUSH_JOBS.includes(job), because: "(main push 빠른 검사)" }
-        : { run: true, because: `(${event || "PR 밖"} 실행)` }]));
+      result = Object.fromEntries(
+        JOBS.map((job) => [
+          job,
+          event === "push"
+            ? { run: PUSH_JOBS.includes(job), because: "(main push 빠른 검사)" }
+            : { run: true, because: `(${event || "PR 밖"} 실행)` },
+        ]),
+      );
       pure = result.browser.run;
     }
     // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 merge-ready.mjs 가 머지를 막는다.
-    const lines = [...JOBS.map((job) => `${job}=${result[job].run}`), `${PURE_OUTPUT}=${pure}`, `${LINT_OUTPUT}=${lint}`];
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
-    const table = ["| job | 실행 | 처음 맞은 파일 |", "| --- | --- | --- |",
-      ...JOBS.map((job) => `| ${job} | ${result[job].run ? "돌림" : "건너뜀"} | ${result[job].because ?? ""} |`)];
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table.join("\n")}\n`);
+    const lines = [
+      ...JOBS.map((job) => `${job}=${result[job].run}`),
+      `${PURE_OUTPUT}=${pure}`,
+      `${JS_QUALITY_OUTPUT}=${jsQuality}`,
+    ];
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+    const table = [
+      "| job | 실행 | 처음 맞은 파일 |",
+      "| --- | --- | --- |",
+      ...JOBS.map(
+        (job) =>
+          `| ${job} | ${result[job].run ? "돌림" : "건너뜀"} | ${result[job].because ?? ""} |`,
+      ),
+    ];
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table.join("\n")}\n`);
     console.log(lines.join("\n"));
     return;
   }
@@ -224,4 +318,8 @@ function main() {
   process.exit(2);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+)
+  main();

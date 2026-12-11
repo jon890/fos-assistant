@@ -124,6 +124,8 @@ key 값 자체를 적지 않는 것은 당연하고, **그것이 어디 있고 �
 
 ### 로컬 검사와 PR
 
+JavaScript 와 TypeScript 의 포맷은 저장소 전체를 검사한다. 수정은 저장소 root 에서 `pnpm --dir web format:write` 로 한다.
+
 push 전에 `node scripts/dev/check-local.ts --fast` 로 빠른 검사만 돌리고 PR 을 연다.
 그 밖의 무거운 검사는 CI 가 돌리므로 로컬에서 기다리지 않는다. 화면 PR 의 브라우저 테스트는 아래 규칙대로 로컬에서 돌린다.
 공개 정보 검사는 추적 파일의 지금 내용만 보므로, 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.

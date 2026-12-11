@@ -37,7 +37,9 @@ async function closeDialog(page: Page) {
   const read = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/me/onboarding",
   );
-  await dialog(page).getByRole("button", { name: "프로필 채우기 닫기" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "프로필 채우기 닫기" })
+    .click();
   await expect(dialog(page)).toHaveCount(0);
   await read;
 }
@@ -132,12 +134,11 @@ test("대화나 설정으로 이미 정한 호칭은 호칭 단계에 채워져 
 }) => {
   await setSession(context, isolatedMember);
   // 서버 API 로 프로필을 켜고 호칭을 정한다. 대화의 user_profile_update 와 같은 저장이다.
-  expect((await page.request.post("/api/me/onboarding/visit")).ok()).toBe(
-    true,
-  );
+  expect((await page.request.post("/api/me/onboarding/visit")).ok()).toBe(true);
   expect(
-    (await page.request.patch("/api/me/profile", { data: { name: "지수" } }))
-      .ok(),
+    (
+      await page.request.patch("/api/me/profile", { data: { name: "지수" } })
+    ).ok(),
   ).toBe(true);
 
   const tab = await visitInNewTab(context);
@@ -160,17 +161,27 @@ test("처음 나누기가 끝나지 않은 사용자에게는 창도 띠도 보�
   await setSession(context, isolatedMember);
   // 첫 접속 전에 기억이 있으면 처음 나누기를 기다려 프로필이 꺼진 채다. 테스트 서버는 하루 정리 실행기가 꺼져 있다.
   const memory = await page.request.post("/api/memories", {
-    data: { scope: "USER", title: "매운 음식", content: "나는 매운 음식을 못 먹어", alwaysInject: false },
+    data: {
+      scope: "USER",
+      title: "매운 음식",
+      content: "나는 매운 음식을 못 먹어",
+      alwaysInject: false,
+    },
   });
   expect(memory.ok()).toBe(true);
 
   const tab = await context.newPage();
   waitForStreamedContentAfterLoad(tab);
   const visited = tab.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/me/onboarding/visit",
+    (response) =>
+      new URL(response.url()).pathname === "/api/me/onboarding/visit",
   );
   await tab.goto("/");
-  expect(await (await visited).json()).toMatchObject({ active: false, autoOpen: false, banner: false });
+  expect(await (await visited).json()).toMatchObject({
+    active: false,
+    autoOpen: false,
+    banner: false,
+  });
   await expect(dialog(tab)).toHaveCount(0);
   await expect(banner(tab)).toHaveCount(0);
   await tab.close();

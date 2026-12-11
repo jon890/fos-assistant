@@ -15,7 +15,10 @@ function overlayRows(): Map<string, string[]> {
   for (const line of read(".claude/plan-overlay.md").split("\n")) {
     const cells = /^\|\s*([^|]+?)\s*\|\s*(.+?)\s*\|$/.exec(line);
     if (!cells) continue;
-    rows.set(cells[1], [...cells[2].matchAll(/`([^`]+)`/g)].map((match) => match[1]));
+    rows.set(
+      cells[1],
+      [...cells[2].matchAll(/`([^`]+)`/g)].map((match) => match[1]),
+    );
   }
   return rows;
 }
@@ -23,22 +26,35 @@ function overlayRows(): Map<string, string[]> {
 const rows = overlayRows();
 const row = (name: string) => {
   const values = rows.get(name);
-  assert.ok(values && values.length > 0, `plan 오버레이에 「${name}」 행이 없거나 인라인 코드 값이 없다`);
+  assert.ok(
+    values && values.length > 0,
+    `plan 오버레이에 「${name}」 행이 없거나 인라인 코드 값이 없다`,
+  );
   return values;
 };
 
 test("패키지 클래스 상한은 구조 테스트의 application 직하 클래스 상한과 같다", () => {
   const limit = /static final int APPLICATION_SIZE_LIMIT = (\d+);/.exec(
-    read("backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRules.java"))?.[1];
+    read(
+      "backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRules.java",
+    ),
+  )?.[1];
   assert.ok(limit, "PackageLayoutRules.APPLICATION_SIZE_LIMIT 를 찾지 못했다");
   assert.deepEqual(row("패키지 클래스 상한"), [limit]);
-  assert.deepEqual(row("패키지 클래스 대상"),
-    ["core", "admin", "app"].map((module) => `backend/${module}/src/main/java/**/application/*.java`));
+  assert.deepEqual(
+    row("패키지 클래스 대상"),
+    ["core", "admin", "app"].map(
+      (module) => `backend/${module}/src/main/java/**/application/*.java`,
+    ),
+  );
 });
 
 test("느린 e2e 는 브라우저 테스트가 실제로 있는 폴더를 가리킨다", () => {
   for (const glob of row("느린 e2e")) {
     const fixed = glob.slice(0, glob.indexOf("*"));
-    assert.ok(fixed.includes("/") && existsSync(join(ROOT, fixed)), `느린 e2e 의 ${glob} 이 가리키는 ${fixed} 가 없다`);
+    assert.ok(
+      fixed.includes("/") && existsSync(join(ROOT, fixed)),
+      `느린 e2e 의 ${glob} 이 가리키는 ${fixed} 가 없다`,
+    );
   }
 });

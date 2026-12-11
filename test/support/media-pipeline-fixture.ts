@@ -253,9 +253,7 @@ export function createSpecialMediaCases(tempDir: string): SpecialMediaCase[] {
   for (const item of cases) {
     const bytes = readFileSync(join(tempDir, item.fileName));
     requireSourceByteLength(bytes, item.byteLength);
-    if (
-      createHash("sha256").update(bytes).digest("hex") !== item.bytesSha256
-    )
+    if (createHash("sha256").update(bytes).digest("hex") !== item.bytesSha256)
       throw new Error("합성 바이트 검증 실패");
   }
   return cases;

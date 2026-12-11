@@ -24,7 +24,11 @@ export class CloseLog {
   private readonly clock: () => number;
   private readonly out: (line: string) => void;
 
-  constructor(interval = CLOSE_LOG_MS, clock: () => number = () => performance.now(), out: (line: string) => void = line => console.error(line)) {
+  constructor(
+    interval = CLOSE_LOG_MS,
+    clock: () => number = () => performance.now(),
+    out: (line: string) => void = (line) => console.error(line),
+  ) {
     this.interval = interval;
     this.clock = clock;
     this.out = out;
@@ -32,7 +36,10 @@ export class CloseLog {
 
   closed(reason: string, error?: Error): void {
     // 오류의 종류만 적는다. 메시지에는 주소가 들어 있다
-    const kind = error === undefined ? "none" : ((error as NodeJS.ErrnoException).code ?? error.name);
+    const kind =
+      error === undefined
+        ? "none"
+        : ((error as NodeJS.ErrnoException).code ?? error.name);
     const count = (this.pending.get(reason) ?? 0) + 1;
     const now = this.clock();
     const last = this.last.get(reason);
@@ -42,15 +49,22 @@ export class CloseLog {
     }
     this.last.set(reason, now);
     this.pending.set(reason, 0);
-    this.out(`cdp relay closed connection reason=${reason} kind=${kind} count=${count}`);
+    this.out(
+      `cdp relay closed connection reason=${reason} kind=${kind} count=${count}`,
+    );
   }
 }
 
 export const CLOSES = new CloseLog();
 
 /** 받은 연결 하나를 Chrome 의 loopback CDP 로 연결한다. 두 연결이 모두 닫히면 끝난다. */
-export function relay(client: Socket, allowed: string, port: number, closes: CloseLog = CLOSES): Promise<void> {
-  return new Promise(resolve => {
+export function relay(
+  client: Socket,
+  allowed: string,
+  port: number,
+  closes: CloseLog = CLOSES,
+): Promise<void> {
+  return new Promise((resolve) => {
     if (client.remoteAddress !== allowed) {
       client.destroy();
       client.once("close", () => resolve());
@@ -74,10 +88,12 @@ export function relay(client: Socket, allowed: string, port: number, closes: Clo
     client.once("close", onClose);
     upstream.once("close", onClose);
     upstream.setTimeout(CONNECT_TIMEOUT_MS, () => {
-      const error = Object.assign(new Error("connect timeout"), { code: "ETIMEDOUT" });
+      const error = Object.assign(new Error("connect timeout"), {
+        code: "ETIMEDOUT",
+      });
       upstream.destroy(error);
     });
-    upstream.once("error", error => {
+    upstream.once("error", (error) => {
       if (!connected) closes.closed(CHROME_CONNECT_FAILED, error);
       closeBoth();
     });
@@ -99,7 +115,7 @@ export function relay(client: Socket, allowed: string, port: number, closes: Clo
 /** 중계 서버를 띄운다. 허락한 주소가 아닌 연결은 Chrome 에 닿기 전에 닫는다. */
 export function serve(allowed: string, port: number): void {
   // 받은 연결은 pipe 를 걸 때까지 읽은 것을 쌓아 두므로 Chrome 에 붙기 전에 온 데이터도 잃지 않는다
-  const server = createServer({ allowHalfOpen: true }, client => {
+  const server = createServer({ allowHalfOpen: true }, (client) => {
     if (client.remoteAddress !== allowed) {
       client.destroy();
       return;
@@ -107,8 +123,10 @@ export function serve(allowed: string, port: number): void {
     void relay(client, allowed, port + 1);
   });
   // 받는 소켓을 열지 못하거나 받기가 실패하면 끝난다. 시작 스크립트가 다른 자식도 멈춘다
-  server.on("error", error => {
-    console.error(`cdp relay stopped kind=${(error as NodeJS.ErrnoException).code ?? error.name}`);
+  server.on("error", (error) => {
+    console.error(
+      `cdp relay stopped kind=${(error as NodeJS.ErrnoException).code ?? error.name}`,
+    );
     process.exit(1);
   });
   server.listen({ host: "0.0.0.0", port, backlog: 32 });
@@ -117,9 +135,13 @@ export function serve(allowed: string, port: number): void {
 if (import.meta.main) {
   let values: { allow?: string; port?: string };
   try {
-    ({ values } = parseArgs({ options: { allow: { type: "string" }, port: { type: "string" } } }));
+    ({ values } = parseArgs({
+      options: { allow: { type: "string" }, port: { type: "string" } },
+    }));
   } catch (error) {
-    console.error(`usage: cdp-relay.ts --allow <주소> --port <포트> (${(error as Error).message})`);
+    console.error(
+      `usage: cdp-relay.ts --allow <주소> --port <포트> (${(error as Error).message})`,
+    );
     process.exit(2);
   }
   const port = Number(values.port);

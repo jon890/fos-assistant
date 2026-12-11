@@ -100,7 +100,9 @@ for (const cancelled of [false, true]) {
     await expect(item).not.toContainText("출력 ");
     await block.getByTestId("activity-open-panel").click();
     const panel = page.getByTestId("activity-panel");
-    await expect(panel.getByText(`도우미: ${goal}`, { exact: true })).toBeVisible();
+    await expect(
+      panel.getByText(`도우미: ${goal}`, { exact: true }),
+    ).toBeVisible();
     await expect(panel).not.toContainText("이름 없음");
     await page.reload();
     const reloaded = page
@@ -122,7 +124,10 @@ test("끝난 답의 패널에서 실행 트리를 보고 단추와 Esc 로 닫�
   const panel = await openSavedPanel(page);
   await expect(panel.getByTestId("execution-tree")).toBeVisible();
   await expect(
-    page.getByTestId("assistant-message").last().getByTestId("execution-tree-link"),
+    page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("execution-tree-link"),
   ).toHaveCount(0);
   expect(
     await page.evaluate(
@@ -141,7 +146,10 @@ test("끝난 답의 패널에서 실행 트리를 보고 단추와 Esc 로 닫�
     const closeBox = (await close.boundingBox())!;
     const hitsClose = await close.evaluate(
       (node, [x, y]) => node.contains(document.elementFromPoint(x, y)),
-      [closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2] as const,
+      [
+        closeBox.x + closeBox.width / 2,
+        closeBox.y + closeBox.height / 2,
+      ] as const,
     );
     expect(hitsClose).toBe(true);
   } else {
@@ -402,40 +410,84 @@ test("넓은 폭에서 패널을 Esc 로 닫고 한 번 더 누르면 답이 멈
     page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
   ).toBeEnabled();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("stopped-mark")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("stopped-mark")).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(
     page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
   ).toHaveCount(0);
   expect(stopRequests, "두 번째 Esc 가 실행 중지 요청을 한 횟수").toBe(1);
 });
 
-test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보기가 없다", async ({ page }) => {
+test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보기가 없다", async ({
+  page,
+}) => {
   const raw = '{"output":"terminal-raw-result"}';
   const query = "제주 3월 날씨";
-  const event = (sequence: number, eventType: string, toolName: string, detail: string | null) => ({
-    sequence, eventType, toolName, subagentName: null, hermesSessionId: null, detail, model: null,
-    inputTokens: null, outputTokens: null, durationMs: eventType === "TOOL_COMPLETED" ? 2_100 : null,
-    failed: eventType === "TOOL_COMPLETED" ? false : null, occurredAt: "2026-09-28T00:00:01Z",
+  const event = (
+    sequence: number,
+    eventType: string,
+    toolName: string,
+    detail: string | null,
+  ) => ({
+    sequence,
+    eventType,
+    toolName,
+    subagentName: null,
+    hermesSessionId: null,
+    detail,
+    model: null,
+    inputTokens: null,
+    outputTokens: null,
+    durationMs: eventType === "TOOL_COMPLETED" ? 2_100 : null,
+    failed: eventType === "TOOL_COMPLETED" ? false : null,
+    occurredAt: "2026-09-28T00:00:01Z",
   });
-  await page.route("**/api/usage/executions/*/tree", (route) => route.fulfill({ json: {
-    truncated: false,
-    root: { truncated: false, executionId: 960, agentCode: "browser", agentName: "비서",
-      status: "SUCCEEDED", model: "example-model", inputTokens: 10, outputTokens: 20,
-      estimatedCostMicros: null, latencyMs: 500, startedAt: "2026-09-28T00:00:00Z", children: [],
-      events: [
-        event(1, "TOOL_STARTED", "terminal", "ls"),
-        event(2, "TOOL_COMPLETED", "terminal", raw),
-        event(3, "TOOL_STARTED", "web_search", query),
-        event(4, "TOOL_COMPLETED", "web_search", query),
-        event(5, "TOOL_STARTED", "mcp__ledger__query", "select"),
-        event(6, "TOOL_COMPLETED", "mcp__ledger__query", raw),
-        event(7, "TOOL_STARTED", "mcp__fos_assistant__task_knowledge_read", '{"site":"naver-shopping"}'),
-        event(8, "TOOL_COMPLETED", "mcp__fos_assistant__task_knowledge_read", "네이버 쇼핑 · 막히는 곳과 우회"),
-      ],
-    },
-  } }));
+  await page.route("**/api/usage/executions/*/tree", (route) =>
+    route.fulfill({
+      json: {
+        truncated: false,
+        root: {
+          truncated: false,
+          executionId: 960,
+          agentCode: "browser",
+          agentName: "비서",
+          status: "SUCCEEDED",
+          model: "example-model",
+          inputTokens: 10,
+          outputTokens: 20,
+          estimatedCostMicros: null,
+          latencyMs: 500,
+          startedAt: "2026-09-28T00:00:00Z",
+          children: [],
+          events: [
+            event(1, "TOOL_STARTED", "terminal", "ls"),
+            event(2, "TOOL_COMPLETED", "terminal", raw),
+            event(3, "TOOL_STARTED", "web_search", query),
+            event(4, "TOOL_COMPLETED", "web_search", query),
+            event(5, "TOOL_STARTED", "mcp__ledger__query", "select"),
+            event(6, "TOOL_COMPLETED", "mcp__ledger__query", raw),
+            event(
+              7,
+              "TOOL_STARTED",
+              "mcp__fos_assistant__task_knowledge_read",
+              '{"site":"naver-shopping"}',
+            ),
+            event(
+              8,
+              "TOOL_COMPLETED",
+              "mcp__fos_assistant__task_knowledge_read",
+              "네이버 쇼핑 · 막히는 곳과 우회",
+            ),
+          ],
+        },
+      },
+    }),
+  );
   await send(page, "원본 보기 검사");
-  const block = page.locator('[data-testid="activity-block"][data-mode="saved"]').last();
+  const block = page
+    .locator('[data-testid="activity-block"][data-mode="saved"]')
+    .last();
   await expect(block).toBeVisible({ timeout: 30_000 });
   await block.getByTestId("activity-toggle").click();
 
@@ -443,8 +495,12 @@ test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보�
   await expect(terminal).toContainText("작업을 했어요");
   await expect(terminal).toContainText("2초");
   // 검색어는 사람 말이라 줄에 바로 보인다.
-  await expect(block.locator('[data-tool="web_search"]').getByText(query)).toBeVisible();
-  await expect(block.locator('[data-tool="web_search"]').getByTestId("activity-raw")).toHaveCount(0);
+  await expect(
+    block.locator('[data-tool="web_search"]').getByText(query),
+  ).toBeVisible();
+  await expect(
+    block.locator('[data-tool="web_search"]').getByTestId("activity-raw"),
+  ).toHaveCount(0);
   // 표에 없는 MCP 도구는 이름 원문을 줄에 그리지 않는다.
   const connected = block.locator('[data-tool="mcp__ledger__query"]');
   await expect(connected).toContainText("연결된 서비스를 썼어요");
@@ -453,34 +509,69 @@ test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보�
   // 원본은 응답에 와도 대화 화면에는 그리지 않는다. 관리자 영역의 실행 상세에서만 펼친다.
   await expect(page.getByTestId("activity-raw")).toHaveCount(0);
   await expect(page.getByText(raw)).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
-    .toBeLessThanOrEqual(0);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
 });
 
 test("지난 답의 맡기기 도구 줄은 Control Plane 이 정한 맡은 에이전트 이름으로 보이고, 이름을 모르면 「다른 에이전트」 다", async ({
   page,
 }) => {
   const delegate = "mcp__fos__agent_delegate";
-  const event = (sequence: number, eventType: string, delegatedAgentName: string | null) => ({
-    sequence, eventType, toolName: delegate, subagentName: null, hermesSessionId: null, detail: null, model: null,
-    inputTokens: null, outputTokens: null, durationMs: eventType === "TOOL_COMPLETED" ? 1_000 : null,
-    failed: eventType === "TOOL_COMPLETED" ? false : null, occurredAt: "2026-11-23T00:00:01Z", delegatedAgentName,
+  const event = (
+    sequence: number,
+    eventType: string,
+    delegatedAgentName: string | null,
+  ) => ({
+    sequence,
+    eventType,
+    toolName: delegate,
+    subagentName: null,
+    hermesSessionId: null,
+    detail: null,
+    model: null,
+    inputTokens: null,
+    outputTokens: null,
+    durationMs: eventType === "TOOL_COMPLETED" ? 1_000 : null,
+    failed: eventType === "TOOL_COMPLETED" ? false : null,
+    occurredAt: "2026-11-23T00:00:01Z",
+    delegatedAgentName,
   });
-  await page.route("**/api/usage/executions/*/tree", (route) => route.fulfill({ json: {
-    truncated: false,
-    root: { truncated: false, executionId: 970, agentCode: "browser", agentName: "비서",
-      status: "SUCCEEDED", model: "example-model", inputTokens: 10, outputTokens: 20,
-      estimatedCostMicros: null, latencyMs: 500, startedAt: "2026-11-23T00:00:00Z", children: [],
-      events: [
-        event(1, "TOOL_STARTED", "커리어"),
-        event(2, "TOOL_COMPLETED", "커리어"),
-        event(3, "TOOL_STARTED", null),
-        event(4, "TOOL_COMPLETED", null),
-      ],
-    },
-  } }));
+  await page.route("**/api/usage/executions/*/tree", (route) =>
+    route.fulfill({
+      json: {
+        truncated: false,
+        root: {
+          truncated: false,
+          executionId: 970,
+          agentCode: "browser",
+          agentName: "비서",
+          status: "SUCCEEDED",
+          model: "example-model",
+          inputTokens: 10,
+          outputTokens: 20,
+          estimatedCostMicros: null,
+          latencyMs: 500,
+          startedAt: "2026-11-23T00:00:00Z",
+          children: [],
+          events: [
+            event(1, "TOOL_STARTED", "커리어"),
+            event(2, "TOOL_COMPLETED", "커리어"),
+            event(3, "TOOL_STARTED", null),
+            event(4, "TOOL_COMPLETED", null),
+          ],
+        },
+      },
+    }),
+  );
   await send(page, "맡긴 에이전트 이름 검사");
-  const block = page.locator('[data-testid="activity-block"][data-mode="saved"]').last();
+  const block = page
+    .locator('[data-testid="activity-block"][data-mode="saved"]')
+    .last();
   await expect(block).toBeVisible({ timeout: 30_000 });
   await block.getByTestId("activity-toggle").click();
 

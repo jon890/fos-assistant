@@ -45,7 +45,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.worktree.application.ApprovalRetries;
 import com.bifos.assistant.worktree.application.WorkTreeService;
 import com.bifos.assistant.worktree.application.dto.ApprovalRetryResult;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

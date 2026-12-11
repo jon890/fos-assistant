@@ -1,11 +1,27 @@
 import { expect, test } from "bun:test";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { AGENT_SKILLS, AGENT_SKILLS_DIRECTORY, agentSkillProblems, hostOnlyFindings, userSpecificFindings } from "./agent-skills.ts";
+import {
+  AGENT_SKILLS,
+  AGENT_SKILLS_DIRECTORY,
+  agentSkillProblems,
+  hostOnlyFindings,
+  userSpecificFindings,
+} from "./agent-skills.ts";
 
 const pluginRoot = join(import.meta.dir, "..");
-const connector = JSON.parse(readFileSync(join(pluginRoot, "assistant.json"), "utf8"));
-const plugin = JSON.parse(readFileSync(join(pluginRoot, ".claude-plugin", "plugin.json"), "utf8"));
+const connector = JSON.parse(
+  readFileSync(join(pluginRoot, "assistant.json"), "utf8"),
+);
+const plugin = JSON.parse(
+  readFileSync(join(pluginRoot, ".claude-plugin", "plugin.json"), "utf8"),
+);
 
 // 대시보드 plugin 이 manifest 를 읽을 때 거는 규칙을 옮겨 둔다. 어기면 이 플러그인이 카탈로그에서 통째로 빠진다.
 // 원본: hermes/plugins/dashboard-profile-api 의 connector_agent_skills.py(`_plugin_and_agent_skills`),
@@ -24,21 +40,30 @@ const SKILL_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const SKILL_PARTS = ["references", "templates"];
 const MAX_FILES = 20;
 const MAX_CHARS = 100_000;
-const SECRET_FRONT_MATTER = /^(required_environment_variables|required_credential_files|setup|prerequisites):/m;
+const SECRET_FRONT_MATTER =
+  /^(required_environment_variables|required_credential_files|setup|prerequisites):/m;
 
 function frontMatter(text: string): string {
   const end = text.indexOf("\n---\n", 4);
-  if (!text.startsWith("---\n") || end < 0) throw new Error("앞머리가 없거나 닫히지 않는다");
+  if (!text.startsWith("---\n") || end < 0)
+    throw new Error("앞머리가 없거나 닫히지 않는다");
   return text.slice(4, end);
 }
 
 function skillNameOf(directory: string): string {
-  return frontMatter(readFileSync(join(directory, "SKILL.md"), "utf8")).match(/^name: (.+)$/m)?.[1] ?? directory.split("/").pop()!;
+  return (
+    frontMatter(readFileSync(join(directory, "SKILL.md"), "utf8")).match(
+      /^name: (.+)$/m,
+    )?.[1] ?? directory.split("/").pop()!
+  );
 }
 
 function skillDirectories(root: string): string[] {
   return readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, "SKILL.md")))
+    .filter(
+      (entry) =>
+        entry.isDirectory() && existsSync(join(root, entry.name, "SKILL.md")),
+    )
     .map((entry) => join(root, entry.name));
 }
 
@@ -49,27 +74,50 @@ function walk(directory: string): string[] {
   });
 }
 
-const agentSkills = connector.agent_skills as { path: string; sandbox_env?: Record<string, string[]> };
+const agentSkills = connector.agent_skills as {
+  path: string;
+  sandbox_env?: Record<string, string[]>;
+};
 const agentRoot = resolve(pluginRoot, agentSkills.path);
 const agentSkillDirs = skillDirectories(agentRoot);
 const agentSkillNames = agentSkillDirs.map(skillNameOf);
 
 test("agent_skills 는 path 와 sandbox_env 만 받고 path 는 plugin 안의 링크 없는 디렉터리다", () => {
-  expect(Object.keys(agentSkills).filter((key) => key !== "path" && key !== "sandbox_env")).toEqual([]);
+  expect(
+    Object.keys(agentSkills).filter(
+      (key) => key !== "path" && key !== "sandbox_env",
+    ),
+  ).toEqual([]);
   expect(typeof agentSkills.path).toBe("string");
   expect(agentRoot).toBe(AGENT_SKILLS_DIRECTORY);
   expect(relative(pluginRoot, agentRoot).startsWith("..")).toBe(false);
   expect(lstatSync(agentRoot).isDirectory()).toBe(true);
-  expect(realpathSync(agentRoot)).toBe(realpathSync(pluginRoot) + "/" + relative(pluginRoot, agentRoot));
+  expect(realpathSync(agentRoot)).toBe(
+    realpathSync(pluginRoot) + "/" + relative(pluginRoot, agentRoot),
+  );
 });
 
 test("에이전트용 스킬 파일은 링크가 없고, 복사되는 파일이 상한 안이며, 앞머리가 비밀값을 요청하지 않는다", () => {
   for (const directory of agentSkillDirs) {
-    for (const file of walk(directory)) expect(lstatSync(file).isSymbolicLink(), file).toBe(false);
-    const copied = [join(directory, "SKILL.md"), ...SKILL_PARTS.flatMap((part) => (existsSync(join(directory, part)) ? walk(join(directory, part)) : []))];
+    for (const file of walk(directory))
+      expect(lstatSync(file).isSymbolicLink(), file).toBe(false);
+    const copied = [
+      join(directory, "SKILL.md"),
+      ...SKILL_PARTS.flatMap((part) =>
+        existsSync(join(directory, part)) ? walk(join(directory, part)) : [],
+      ),
+    ];
     expect(copied.length, directory).toBeLessThanOrEqual(MAX_FILES);
-    for (const file of copied) expect(readFileSync(file, "utf8").length, file).toBeLessThanOrEqual(MAX_CHARS);
-    expect(SECRET_FRONT_MATTER.test(frontMatter(readFileSync(join(directory, "SKILL.md"), "utf8"))), directory).toBe(false);
+    for (const file of copied)
+      expect(readFileSync(file, "utf8").length, file).toBeLessThanOrEqual(
+        MAX_CHARS,
+      );
+    expect(
+      SECRET_FRONT_MATTER.test(
+        frontMatter(readFileSync(join(directory, "SKILL.md"), "utf8")),
+      ),
+      directory,
+    ).toBe(false);
   }
 });
 
@@ -77,9 +125,12 @@ test("에이전트용 스킬 이름은 경로로 쓸 수 있고 서로, 그리�
   const pluginSkillNames = (plugin.skills as string[]).flatMap((path) =>
     skillDirectories(resolve(pluginRoot, path)).map(skillNameOf),
   );
-  for (const name of agentSkillNames) expect(SKILL_NAME_RE.test(name) && !name.includes(".."), name).toBe(true);
+  for (const name of agentSkillNames)
+    expect(SKILL_NAME_RE.test(name) && !name.includes(".."), name).toBe(true);
   expect(new Set(agentSkillNames).size).toBe(agentSkillNames.length);
-  expect(agentSkillNames.filter((name) => pluginSkillNames.includes(name))).toEqual([]);
+  expect(
+    agentSkillNames.filter((name) => pluginSkillNames.includes(name)),
+  ).toEqual([]);
 });
 
 test("sandbox_env 는 있는 에이전트용 스킬만 가리키고, 값은 실행 공간 정책이 받는 env 이름의 중복 없는 목록이다", () => {
@@ -87,7 +138,8 @@ test("sandbox_env 는 있는 에이전트용 스킬만 가리키고, 값은 실�
     expect(agentSkillNames, name).toContain(name);
     expect(Array.isArray(names) && names.length > 0, name).toBe(true);
     expect(new Set(names).size, name).toBe(names.length);
-    for (const env of names) expect(SANDBOX_ALLOWED_ENV.has(env), `${name}: ${env}`).toBe(true);
+    for (const env of names)
+      expect(SANDBOX_ALLOWED_ENV.has(env), `${name}: ${env}`).toBe(true);
   }
 });
 
@@ -95,30 +147,52 @@ test("실행기를 부르는 스킬은 sandbox_env 로 CLAUDE_PLUGIN_ROOT 하나
   // 요구하지 않으면 셸 조건을 보지 않고 늘 설치돼, 셸이 없는 에이전트에서도 돌 수 없는 스킬이 보인다.
   // 작업 폴더는 기본 자리(`/workspace/career`)를 쓰므로 더 요구하지 않는다(커리어 근거 설계 REQ9).
   for (const directory of agentSkillDirs) {
-    if (!readFileSync(join(directory, "SKILL.md"), "utf8").includes("${CLAUDE_PLUGIN_ROOT}")) continue;
+    if (
+      !readFileSync(join(directory, "SKILL.md"), "utf8").includes(
+        "${CLAUDE_PLUGIN_ROOT}",
+      )
+    )
+      continue;
     const name = skillNameOf(directory);
-    expect(agentSkills.sandbox_env?.[name], name).toEqual(["CLAUDE_PLUGIN_ROOT"]);
+    expect(agentSkills.sandbox_env?.[name], name).toEqual([
+      "CLAUDE_PLUGIN_ROOT",
+    ]);
   }
-  for (const [name, names] of Object.entries(agentSkills.sandbox_env ?? {})) expect(names, name).toEqual(["CLAUDE_PLUGIN_ROOT"]);
+  for (const [name, names] of Object.entries(agentSkills.sandbox_env ?? {}))
+    expect(names, name).toEqual(["CLAUDE_PLUGIN_ROOT"]);
 });
 
 test("특정 사용자 전제 검사는 옛 근거 저장소와 지운 근거 설정을 잡는다", () => {
-  for (const text of ["근거는 fos-study 저장소에 있다.", "`CAREER_EVIDENCE_DIR` 를 본다.", "<CAREER_LOCAL> package check-sources"])
+  for (const text of [
+    "근거는 fos-study 저장소에 있다.",
+    "`CAREER_EVIDENCE_DIR` 를 본다.",
+    "<CAREER_LOCAL> package check-sources",
+  ])
     expect(userSpecificFindings("sample.md", text), text).not.toEqual([]);
-  expect(userSpecificFindings("sample.md", "근거는 `<evidenceDir>/index.md` 에 있다.")).toEqual([]);
+  expect(
+    userSpecificFindings(
+      "sample.md",
+      "근거는 `<evidenceDir>/index.md` 에 있다.",
+    ),
+  ).toEqual([]);
 });
 
 test("비서용 스킬과 그 sandbox_env 는 커리어 Backend 의 주소와 token 을 요구하지 않는다", () => {
   // 공고·공부 추천과 면접 연습은 작업 폴더의 SQLite 를 쓴다. Backend 값을 요구하면 그 값을 내린 뒤 스킬이 빠진다.
   for (const names of Object.values(agentSkills.sandbox_env ?? {})) {
-    expect(names.filter((name) => name.startsWith("CAREER_BACKEND"))).toEqual([]);
+    expect(names.filter((name) => name.startsWith("CAREER_BACKEND"))).toEqual(
+      [],
+    );
   }
   for (const directory of agentSkillDirs) {
     const files = (readdirSync(directory, { recursive: true }) as string[])
       .map((name) => join(directory, name))
       .filter((file) => file.endsWith(".md"));
     for (const file of files) {
-      expect({ file, hit: /CAREER_BACKEND_/.test(readFileSync(file, "utf8")) }).toEqual({ file, hit: false });
+      expect({
+        file,
+        hit: /CAREER_BACKEND_/.test(readFileSync(file, "utf8")),
+      }).toEqual({ file, hit: false });
     }
   }
 });
@@ -158,10 +232,19 @@ test("비서용 스킬은 지운 MCP 도구와 지운 대화용 스킬을 가리
   for (const directory of agentSkillDirs) {
     for (const file of walk(directory)) {
       const text = readFileSync(file, "utf8");
-      for (const tool of REMOVED_TOOLS) expect({ file, tool, hit: text.includes(tool) }).toEqual({ file, tool, hit: false });
-      expect({ file, hit: /대화용|`study-topic-recommender`/.test(text) }).toEqual({ file, hit: false });
+      for (const tool of REMOVED_TOOLS)
+        expect({ file, tool, hit: text.includes(tool) }).toEqual({
+          file,
+          tool,
+          hit: false,
+        });
+      expect({
+        file,
+        hit: /대화용|`study-topic-recommender`/.test(text),
+      }).toEqual({ file, hit: false });
       const mentioned = text.match(/`((?:check|get|update)_[a-z_]+)`/g) ?? [];
-      for (const name of mentioned) expect(Object.keys(connector.tools), file).toContain(name.slice(1, -1));
+      for (const name of mentioned)
+        expect(Object.keys(connector.tools), file).toContain(name.slice(1, -1));
     }
   }
 });
@@ -171,19 +254,33 @@ test("맥락 문서를 쓰는 비서용 스킬은 기억에서 읽고, 같은 �
     "position-recommender": ["커리어: 역할 선호", "커리어: 지원 상태"],
     "study-collection": ["커리어: 학습 관심사"],
     "interview-practice": ["커리어: 현재 경력", "커리어: 지원 상태"],
-    "career-connector": ["커리어: 현재 경력", "커리어: 역할 선호", "커리어: 지원 상태", "커리어: 학습 관심사"],
-    "application-package-writer": ["커리어: 현재 경력", "커리어: 역할 선호", "커리어: 지원 상태"],
+    "career-connector": [
+      "커리어: 현재 경력",
+      "커리어: 역할 선호",
+      "커리어: 지원 상태",
+      "커리어: 학습 관심사",
+    ],
+    "application-package-writer": [
+      "커리어: 현재 경력",
+      "커리어: 역할 선호",
+      "커리어: 지원 상태",
+    ],
     "resume-preparer": ["커리어: 현재 경력", "커리어: 역할 선호"],
     "interview-question-prep": ["커리어: 현재 경력", "커리어: 지원 상태"],
     // 맥락 문서를 직접 읽지 않는다. 원고와 근거, 다른 스킬의 기준 문서만 읽는다.
     "resume-review": [],
-    "career-evidence": ["커리어: 현재 경력", "커리어: 역할 선호", "커리어: 지원 상태"],
+    "career-evidence": [
+      "커리어: 현재 경력",
+      "커리어: 역할 선호",
+      "커리어: 지원 상태",
+    ],
   };
   expect(Object.keys(titles).sort()).toEqual([...agentSkillNames].sort());
   for (const [name, expected] of Object.entries(titles)) {
     if (expected.length === 0) continue;
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
-    for (const title of expected) expect(skill, `${name}: ${title}`).toContain(`「${title}」`);
+    for (const title of expected)
+      expect(skill, `${name}: ${title}`).toContain(`「${title}」`);
     expect(skill, name).toContain("memory_search");
     expect(skill, name).toContain("memory_read");
     expect(skill, name).toContain("같은 제목의 기억이 둘 이상이면");
@@ -194,17 +291,32 @@ test("맥락 문서를 쓰는 비서용 스킬은 기억에서 읽고, 같은 �
 
 test("지금의 직업과 회사를 다루는 스킬은 프로필 구역을 따르고, 시작 단계는 직업과 회사를 프로필에 쓴다", () => {
   // 사용자 프로필 스펙 REQ12: 지금의 직업과 회사는 프로필이 원본이다
-  for (const name of ["career-evidence", "career-connector", "application-package-writer", "resume-preparer", "interview-practice", "interview-question-prep"]) {
+  for (const name of [
+    "career-evidence",
+    "career-connector",
+    "application-package-writer",
+    "resume-preparer",
+    "interview-practice",
+    "interview-question-prep",
+  ]) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
     expect(skill, name).toContain("`# 이 사람의 프로필` 구역");
   }
-  const evidence = readFileSync(join(agentRoot, "career-evidence", "SKILL.md"), "utf8");
+  const evidence = readFileSync(
+    join(agentRoot, "career-evidence", "SKILL.md"),
+    "utf8",
+  );
   expect(evidence).toContain("`user_profile_update` 의 `work` 로 바로 쓰고");
-  expect(evidence).toContain("옛 회사는 「커리어: 현재 경력」 에 경력 이력으로 남긴다");
+  expect(evidence).toContain(
+    "옛 회사는 「커리어: 현재 경력」 에 경력 이력으로 남긴다",
+  );
 });
 
 test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만드는 스킬을 안내한다", () => {
-  const connector = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
+  const connector = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
   expect(connector).toContain("## 맥락 문서 읽고 고치기");
   const guides: Record<string, string> = {
     "position-recommender": "`career-evidence` 스킬의 「시작 단계」",
@@ -212,11 +324,14 @@ test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만
     "application-package-writer": "`career-evidence` 스킬의 「시작 단계」",
     "resume-preparer": "`career-evidence` 스킬의 「시작 단계」",
     "study-collection": "`career-connector` 스킬의 「맥락 문서 읽고 고치기」",
-    "interview-question-prep": "`career-connector` 스킬의 「맥락 문서 읽고 고치기」",
+    "interview-question-prep":
+      "`career-connector` 스킬의 「맥락 문서 읽고 고치기」",
   };
   for (const [name, guide] of Object.entries(guides)) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
-    const line = skill.split("\n").find((text) => text.includes("없으면 실행기를 부르지 않"));
+    const line = skill
+      .split("\n")
+      .find((text) => text.includes("없으면 실행기를 부르지 않"));
     expect(line, name).toContain(guide);
     expect(line, name).toContain("끝낸다");
   }
@@ -224,9 +339,21 @@ test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만
 
 test("근거 스킬은 근거 폴더, 받기, 새 버전, 링크 다시 받기, 필요한 정보 표, 시작 단계를 갖고 네 스킬이 그 표를 읽는다", () => {
   // 커리어 근거 스펙 REQ1, REQ4, REQ5, DECISION28, DECISION33
-  const skill = readFileSync(join(agentRoot, "career-evidence", "SKILL.md"), "utf8");
+  const skill = readFileSync(
+    join(agentRoot, "career-evidence", "SKILL.md"),
+    "utf8",
+  );
   const sections = [...skill.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
-  for (const section of ["근거 폴더", "근거 받기", "근거 목록 보이기", "새 버전", "근거 지우기", "링크 근거 다시 받기", "청한 일에 필요한 정보", "시작 단계"])
+  for (const section of [
+    "근거 폴더",
+    "근거 받기",
+    "근거 목록 보이기",
+    "새 버전",
+    "근거 지우기",
+    "링크 근거 다시 받기",
+    "청한 일에 필요한 정보",
+    "시작 단계",
+  ])
     expect(sections, section).toContain(section);
   expect(skill).toContain("<CAREER_LOCAL> evidence extract --input");
   expect(skill).toContain("<CAREER_LOCAL> workspace paths --json");
@@ -237,26 +364,52 @@ test("근거 스킬은 근거 폴더, 받기, 새 버전, 링크 다시 받기, 
   expect(skill).toContain("memory_remember");
   expect(skill).toContain("position configure-companies");
   // 면접 연습은 지원 상태가 없으면 시작 단계로 안내한다. 시작 단계가 그 문서를 만들지 못하면 안내를 따라도 다시 멈춘다.
-  const start = skill.slice(skill.indexOf("## 시작 단계"), skill.indexOf("\n## ", skill.indexOf("## 시작 단계") + 1));
-  const needs = skill.slice(skill.indexOf("## 청한 일에 필요한 정보"), skill.indexOf("## 시작 단계"));
-  for (const title of [...needs.matchAll(/「(커리어: [^」]+)」/g)].map((match) => match[1]!))
-    expect(start, `시작 단계가 「${title}」 초안을 만든다`).toMatch(new RegExp(`초안\\([^)]*「${title}」`));
+  const start = skill.slice(
+    skill.indexOf("## 시작 단계"),
+    skill.indexOf("\n## ", skill.indexOf("## 시작 단계") + 1),
+  );
+  const needs = skill.slice(
+    skill.indexOf("## 청한 일에 필요한 정보"),
+    skill.indexOf("## 시작 단계"),
+  );
+  for (const title of [...needs.matchAll(/「(커리어: [^」]+)」/g)].map(
+    (match) => match[1]!,
+  ))
+    expect(start, `시작 단계가 「${title}」 초안을 만든다`).toMatch(
+      new RegExp(`초안\\([^)]*「${title}」`),
+    );
   const evidenceHelp = runLocal(["evidence"]);
   expect(evidenceHelp).toContain("evidence extract --input");
-  for (const name of ["application-package-writer", "resume-preparer", "position-recommender", "interview-practice"]) {
+  for (const name of [
+    "application-package-writer",
+    "resume-preparer",
+    "position-recommender",
+    "interview-practice",
+  ]) {
     const text = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
-    expect(text, name).toContain("`skill_view` 로 `career-evidence` 스킬을 읽고, 그 「청한 일에 필요한 정보」 표에서");
+    expect(text, name).toContain(
+      "`skill_view` 로 `career-evidence` 스킬을 읽고, 그 「청한 일에 필요한 정보」 표에서",
+    );
   }
   for (const name of ["application-package-writer", "resume-preparer"])
-    expect(readFileSync(join(agentRoot, name, "SKILL.md"), "utf8"), name).toContain("「링크 근거 다시 받기」");
+    expect(
+      readFileSync(join(agentRoot, name, "SKILL.md"), "utf8"),
+      name,
+    ).toContain("「링크 근거 다시 받기」");
 });
 
 test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연결이 없으면 읽기 도구로 대화의 연결 카드를 띄운다", () => {
   // 실측(2026-11-30): GitHub token 이 들어가지 않은 연결에서 비서가 career 도구를 하나도 부르지 않고 「GitHub 연결을 사용할 수 없다」 고만 답했다.
-  const connector = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
-  const section = connector.split("## GitHub 연결 확인")[1]?.split("\n## ")[0] ?? "";
+  const connector = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
+  const section =
+    connector.split("## GitHub 연결 확인")[1]?.split("\n## ")[0] ?? "";
   expect(section).toContain("먼저 `check_connection` 을 부른다.");
-  expect(section).toContain("도구를 부르지 않고 GitHub 연결을 쓸 수 없다고 답하지 않는다.");
+  expect(section).toContain(
+    "도구를 부르지 않고 GitHub 연결을 쓸 수 없다고 답하지 않는다.",
+  );
   expect(section).toContain("`github: not_configured`");
   expect(section).toContain("「GitHub 으로 연결」 단추");
   expect(section).toContain("GitHub token 칸");
@@ -264,19 +417,33 @@ test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연�
   expect(section).toContain("`get_github_profile` 을 한 번 부른다.");
   expect(section).toContain("token 을 대화에 써 달라고 하지 않는다.");
   // 실측(2026-12-01): `CAREER_GITHUB_NOT_CONFIGURED` 뒤 비서가 「프로필을 특정하지 못했다」 며 프로필 링크를 되물었다.
-  expect(section).toContain("사용자에게 프로필 주소나 저장소 링크를 묻지 않는다.");
+  expect(section).toContain(
+    "사용자에게 프로필 주소나 저장소 링크를 묻지 않는다.",
+  );
 });
 
 test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 카드로 묻고, 맡겨져 돌면 ask_user 질문 카드로 묻는다", () => {
   // 실측(2026-12-05): 맡긴 지시의 「승인 카드로 요청」 을 따라 커리어 담당이 헤드라인 「저장」 을 handoff_required 로 넘겼다.
-  const connector = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
-  const section = connector.split("## LinkedIn 프로필 반영")[1]?.split("\n## ")[0] ?? "";
+  const connector = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
+  const section =
+    connector.split("## LinkedIn 프로필 반영")[1]?.split("\n## ")[0] ?? "";
   expect(section).toContain("「저장」 에 `handoff_required` 를 쓰지 않는다.");
-  expect(section).toContain("넘기기 카드는 사용자가 「내 브라우저」 에서 단추를 직접 누르게 하는 것이고 승인 카드가 아니다.");
-  expect(section).toContain("맡긴 지시에 「승인 카드로 요청」 처럼 다른 확인 방법이 적혀 있어도 이 순서를 따른다.");
-  expect(section).toContain("`handoff_required` 없이 부른 「저장」 이 사이트가 사람 몫으로 표시한 단추라");
+  expect(section).toContain(
+    "넘기기 카드는 사용자가 「내 브라우저」 에서 단추를 직접 누르게 하는 것이고 승인 카드가 아니다.",
+  );
+  expect(section).toContain(
+    "맡긴 지시에 「승인 카드로 요청」 처럼 다른 확인 방법이 적혀 있어도 이 순서를 따른다.",
+  );
+  expect(section).toContain(
+    "`handoff_required` 없이 부른 「저장」 이 사이트가 사람 몫으로 표시한 단추라",
+  );
   // 맡은 실행은 결과 글에 묻지 않고 ask_user 로 묻는다(docs/features/agent/delegated-ask). 결과 끝에 남기면 맡긴 에이전트가 다시 묻느라 두 번 기다린다.
-  expect(section).toContain("7번의 질문을 답 끝의 선택 카드 대신 `ask_user` 로 묻는다.");
+  expect(section).toContain(
+    "7번의 질문을 답 끝의 선택 카드 대신 `ask_user` 로 묻는다.",
+  );
   expect(section).toContain("답을 받기 전에는 「저장」 을 누르지 않는다.");
   expect(section).toContain("그 답으로 「절마다 넣기」 8번부터 이어 간다.");
   expect(section).not.toContain("7번의 질문을 결과 끝에 남기고 실행을 끝낸다.");
@@ -287,74 +454,157 @@ test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신�
   // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 부르고, 그것도 실패하자 웹 검색으로 공고를 찾았다.
   for (const name of agentSkillNames) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
-    const line = skill.split("\n").find((text) => text.includes("실행기") && text.includes("실패하면") && text.includes("대신하지 않"));
+    const line = skill
+      .split("\n")
+      .find(
+        (text) =>
+          text.includes("실행기") &&
+          text.includes("실패하면") &&
+          text.includes("대신하지 않"),
+      );
     expect(line, name).toBeDefined();
   }
-  const position = readFileSync(join(agentRoot, "position-recommender", "SKILL.md"), "utf8");
-  const rule = position.split("\n").find((text) => text.includes("대신하지 않") && text.includes("실행기 명령"))!;
-  for (const command of ["collect", "commit-company-tiers", "commit-analyses", "finalize"]) expect(rule).toContain(`\`${command}\``);
-  const failures = readFileSync(join(agentRoot, "position-recommender", "references", "failures.md"), "utf8");
+  const position = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
+  );
+  const rule = position
+    .split("\n")
+    .find(
+      (text) => text.includes("대신하지 않") && text.includes("실행기 명령"),
+    )!;
+  for (const command of [
+    "collect",
+    "commit-company-tiers",
+    "commit-analyses",
+    "finalize",
+  ])
+    expect(rule).toContain(`\`${command}\``);
+  const failures = readFileSync(
+    join(agentRoot, "position-recommender", "references", "failures.md"),
+    "utf8",
+  );
   expect(failures).toContain("## 실행기 실패");
-  expect(failures).toContain("`collect` 가 실패했는데 `finalize` 를 부르지 않는다.");
-  const interview = readFileSync(join(agentRoot, "interview-practice", "SKILL.md"), "utf8");
+  expect(failures).toContain(
+    "`collect` 가 실패했는데 `finalize` 를 부르지 않는다.",
+  );
+  const interview = readFileSync(
+    join(agentRoot, "interview-practice", "SKILL.md"),
+    "utf8",
+  );
   expect(interview).toContain("실행기 없이 질문을 지어내거나");
 });
 
 test("비서용 스킬은 스킬 파일을 고치지 않는다고 적는다", () => {
   // 실측(2026-11-23): 비서가 절차가 막히자 스킬 편집 도구로 스킬을 고치려 했다.
   for (const directory of agentSkillDirs)
-    expect(readFileSync(join(directory, "SKILL.md"), "utf8"), directory).toContain("스킬 파일은 고치지 않는다.");
+    expect(
+      readFileSync(join(directory, "SKILL.md"), "utf8"),
+      directory,
+    ).toContain("스킬 파일은 고치지 않는다.");
 });
 
 test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 웹 검색 금지 줄을 갖는다", () => {
   // 실측(2026-11-23): 비서가 스킬을 다 읽고도 `collect` 를 건너뛰고 웹 검색으로 공고를 찾았다.
   // 비서의 스킬 목록은 description 을 약 50자에서 자른다.
-  const skill = readFileSync(join(agentRoot, "position-recommender", "SKILL.md"), "utf8");
-  const description = frontMatter(skill).match(/^description: (.+)$/m)?.[1] ?? "";
+  const skill = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
+  );
+  const description =
+    frontMatter(skill).match(/^description: (.+)$/m)?.[1] ?? "";
   expect(description.slice(0, 50)).toMatch(/공고 추천|포지션 추천|채용공고/);
   const sections = [...skill.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
   expect(sections.slice(0, 2)).toEqual(["실행 환경", "순서"]);
-  const order = skill.slice(skill.indexOf("## 순서"), skill.indexOf("\n## ", skill.indexOf("## 순서") + 1));
-  const steps = ["collect", "finalize", "file_space_put"].map((word) => order.indexOf(word));
+  const order = skill.slice(
+    skill.indexOf("## 순서"),
+    skill.indexOf("\n## ", skill.indexOf("## 순서") + 1),
+  );
+  const steps = ["collect", "finalize", "file_space_put"].map((word) =>
+    order.indexOf(word),
+  );
   expect(steps.every((index) => index >= 0)).toBe(true);
   expect([...steps].sort((left, right) => left - right)).toEqual(steps);
-  expect(order.split("\n").some((line) => line.includes("web_search") && line.includes("않"))).toBe(true);
+  expect(
+    order
+      .split("\n")
+      .some((line) => line.includes("web_search") && line.includes("않")),
+  ).toBe(true);
 });
 
 // 번들한 실행기에 직접 묻는다. `scripts/` 를 import 하면 plugin 의 타입 검사가 실행기 전체를 읽는다.
 function runLocal(args: string[]): string {
-  const result = Bun.spawnSync(["bun", "--no-env-file", join(pluginRoot, "dist", "career-local.js"), ...args], {
-    env: { PATH: process.env.PATH ?? "" },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
+  const result = Bun.spawnSync(
+    [
+      "bun",
+      "--no-env-file",
+      join(pluginRoot, "dist", "career-local.js"),
+      ...args,
+    ],
+    {
+      env: { PATH: process.env.PATH ?? "" },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  return (
+    new TextDecoder().decode(result.stdout) +
+    new TextDecoder().decode(result.stderr)
+  );
 }
 
 test("면접 연습과 문서 관리 스킬이 적은 실행기 명령은 실제 명령이다", () => {
-  const interview = readFileSync(join(agentRoot, "interview-practice", "SKILL.md"), "utf8");
-  const commands = [...interview.matchAll(/<CAREER_LOCAL> interview ((?:personal )?[a-z]+)/g)].map((match) => match[1]!);
-  expect([...new Set(commands)].sort()).toEqual(["personal add", "personal disable", "personal list", "progress", "record", "select"]);
+  const interview = readFileSync(
+    join(agentRoot, "interview-practice", "SKILL.md"),
+    "utf8",
+  );
+  const commands = [
+    ...interview.matchAll(/<CAREER_LOCAL> interview ((?:personal )?[a-z]+)/g),
+  ].map((match) => match[1]!);
+  expect([...new Set(commands)].sort()).toEqual([
+    "personal add",
+    "personal disable",
+    "personal list",
+    "progress",
+    "record",
+    "select",
+  ]);
   const usage = runLocal(["interview"]);
-  for (const command of commands) expect(usage, command).toContain(`interview ${command}`);
+  for (const command of commands)
+    expect(usage, command).toContain(`interview ${command}`);
   const positionHelp = runLocal(["position", "--help"]);
-  const connectorSkill = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
-  for (const match of connectorSkill.matchAll(/<CAREER_LOCAL> position ([a-z-]+)/g))
+  const connectorSkill = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
+  for (const match of connectorSkill.matchAll(
+    /<CAREER_LOCAL> position ([a-z-]+)/g,
+  ))
     expect(positionHelp, match[1]).toContain(match[1]!);
   expect(connectorSkill).toContain("library/profiles/");
   expect(connectorSkill).toContain("memory_remember");
   // 사용량 배지와 차트는 노트북 묶음의 값으로만 바꾸고, 묶음 스크립트가 실제로 있다.
   expect(connectorSkill).toContain("fos-career-agent-usage");
   expect(connectorSkill).toContain("캐시 읽기 포함");
-  expect(existsSync(join(import.meta.dir, "../../scripts/agent-usage/profile_bundle.ts"))).toBe(true);
+  expect(
+    existsSync(
+      join(import.meta.dir, "../../scripts/agent-usage/profile_bundle.ts"),
+    ),
+  ).toBe(true);
 });
 
 test("비서용 스킬에는 Claude Code 전용 안내와 복사되지 않는 파일이 없다", () => {
   for (const directory of agentSkillDirs) {
     for (const file of walk(directory)) {
       const path = relative(directory, file);
-      expect(path === "SKILL.md" || SKILL_PARTS.some((part) => path.startsWith(`${part}/`)), file).toBe(true);
-      expect(hostOnlyFindings(file, readFileSync(file, "utf8")), file).toEqual([]);
+      expect(
+        path === "SKILL.md" ||
+          SKILL_PARTS.some((part) => path.startsWith(`${part}/`)),
+        file,
+      ).toBe(true);
+      expect(hostOnlyFindings(file, readFileSync(file, "utf8")), file).toEqual(
+        [],
+      );
     }
   }
 });
@@ -375,7 +625,12 @@ test("다른 실행 환경 전용 표현 검사는 실행 환경 문장, 하위 
     "${CLAUDE_PROJECT_DIR} 에서 연다.",
   ])
     expect(hostOnlyFindings("sample.md", text), text).not.toEqual([]);
-  expect(hostOnlyFindings("sample.md", "`write_file` 로 결과 파일을 쓴다. `${CLAUDE_PLUGIN_ROOT}` 는 셸이 푼다.")).toEqual([]);
+  expect(
+    hostOnlyFindings(
+      "sample.md",
+      "`write_file` 로 결과 파일을 쓴다. `${CLAUDE_PLUGIN_ROOT}` 는 셸이 푼다.",
+    ),
+  ).toEqual([]);
 });
 
 test("실행기를 부르는 스킬은 플러그인 폴더의 원본을 읽지 않고 이 스킬의 절차만 따르라고 적는다", () => {
@@ -383,7 +638,9 @@ test("실행기를 부르는 스킬은 플러그인 폴더의 원본을 읽지 �
   for (const directory of agentSkillDirs) {
     const skill = readFileSync(join(directory, "SKILL.md"), "utf8");
     if (!skill.includes("${CLAUDE_PLUGIN_ROOT}")) continue;
-    expect(skill, directory).toContain("플러그인 폴더의 다른 파일에서 절차를 찾지 않는다.");
+    expect(skill, directory).toContain(
+      "플러그인 폴더의 다른 파일에서 절차를 찾지 않는다.",
+    );
   }
 });
 
@@ -392,7 +649,12 @@ test("plugin.json 의 skills 가 agent-skills 를 가리키지 않는다", () =>
   expect(plugin.skills).toEqual([]);
 });
 
-const applicationSkills = ["application-package-writer", "resume-preparer", "resume-review", "interview-question-prep"];
+const applicationSkills = [
+  "application-package-writer",
+  "resume-preparer",
+  "resume-review",
+  "interview-question-prep",
+];
 
 function markdownOf(name: string): Array<{ file: string; text: string }> {
   return walk(join(agentRoot, name))
@@ -403,31 +665,63 @@ function markdownOf(name: string): Array<{ file: string; text: string }> {
 test("비서용 스킬은 지운 작업본 동기화와 공통 프로필 명령, 스킬 밖을 가리키는 링크를 담지 않는다", () => {
   for (const name of agentSkillNames)
     for (const { file, text } of markdownOf(name))
-      for (const banned of ["workspace begin", "workspace finish", "<CAREER_LOCAL> application-profile", "](../", "--env-file=", "sources/fos-study"])
-        expect({ file, banned, hit: text.includes(banned) }).toEqual({ file, banned, hit: false });
+      for (const banned of [
+        "workspace begin",
+        "workspace finish",
+        "<CAREER_LOCAL> application-profile",
+        "](../",
+        "--env-file=",
+        "sources/fos-study",
+      ])
+        expect({ file, banned, hit: text.includes(banned) }).toEqual({
+          file,
+          banned,
+          hit: false,
+        });
 });
 
 test("문서에 적은 실행기 이름이 모두 번들의 실제 실행기다", () => {
   const help = runLocal(["help"]);
-  const known = [...help.matchAll(/^ {2}([a-z][a-z-]*) +/gm)].map((match) => match[1]!);
+  const known = [...help.matchAll(/^ {2}([a-z][a-z-]*) +/gm)].map(
+    (match) => match[1]!,
+  );
   expect(known).toContain("package");
   for (const name of agentSkillNames)
     for (const { file, text } of markdownOf(name))
-      for (const match of text.matchAll(/<CAREER_LOCAL> ([a-z][a-z-]*)/g)) expect(known, `${file} 의 ${match[1]}`).toContain(match[1]!);
+      for (const match of text.matchAll(/<CAREER_LOCAL> ([a-z][a-z-]*)/g))
+        expect(known, `${file} 의 ${match[1]}`).toContain(match[1]!);
 });
 
 test("지원 준비 스킬이 적은 package, resume, workspace 하위 명령은 번들 사용법에 있다", () => {
-  const usage = { package: runLocal(["package"]), resume: runLocal(["resume"]) };
+  const usage = {
+    package: runLocal(["package"]),
+    resume: runLocal(["resume"]),
+  };
   const seen = new Set<string>();
   for (const name of applicationSkills)
     for (const { file, text } of markdownOf(name)) {
-      for (const match of text.matchAll(/<CAREER_LOCAL> (package|resume) ([a-z][a-z-]*)/g)) {
+      for (const match of text.matchAll(
+        /<CAREER_LOCAL> (package|resume) ([a-z][a-z-]*)/g,
+      )) {
         seen.add(`${match[1]} ${match[2]}`);
-        expect(usage[match[1] as "package" | "resume"], `${file} 의 ${match[0]}`).toContain(match[2]!);
+        expect(
+          usage[match[1] as "package" | "resume"],
+          `${file} 의 ${match[0]}`,
+        ).toContain(match[2]!);
       }
-      for (const match of text.matchAll(/<CAREER_LOCAL> workspace ([a-z]+)/g)) expect({ file, command: match[1] }).toEqual({ file, command: "paths" });
+      for (const match of text.matchAll(/<CAREER_LOCAL> workspace ([a-z]+)/g))
+        expect({ file, command: match[1] }).toEqual({ file, command: "paths" });
     }
-  for (const command of ["package validate", "package render", "package report", "package question-schema", "resume export", "resume check-html", "resume validate-ledger", "resume build-bundle"])
+  for (const command of [
+    "package validate",
+    "package render",
+    "package report",
+    "package question-schema",
+    "resume export",
+    "resume check-html",
+    "resume validate-ledger",
+    "resume build-bundle",
+  ])
     expect([...seen], command).toContain(command);
 });
 
@@ -435,14 +729,26 @@ test("본문이 가리키는 references 파일이 모두 있고, 다른 스킬�
   for (const name of agentSkillNames) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
     // 「`resume-preparer` 스킬의 `references/x.md`」 처럼 다른 스킬 이름 뒤에 온 경로는 그 스킬에서 찾는다.
-    for (const match of skill.matchAll(/(?:`([a-z-]+)` 스킬의 )?(?:\]\(|`)references\/([A-Za-z0-9._-]+\.md)/g)) {
+    for (const match of skill.matchAll(
+      /(?:`([a-z-]+)` 스킬의 )?(?:\]\(|`)references\/([A-Za-z0-9._-]+\.md)/g,
+    )) {
       const owner = match[1] ?? name;
-      expect(existsSync(join(agentRoot, owner, "references", match[2]!)), `${name}: ${owner}/references/${match[2]}`).toBe(true);
+      expect(
+        existsSync(join(agentRoot, owner, "references", match[2]!)),
+        `${name}: ${owner}/references/${match[2]}`,
+      ).toBe(true);
       if (owner !== name) expect(skill, name).toContain("`skill_view`");
     }
   }
-  for (const name of ["application-package-writer", "resume-review", "interview-question-prep"])
-    expect(readFileSync(join(agentRoot, name, "SKILL.md"), "utf8"), name).toContain("`skill_view`");
+  for (const name of [
+    "application-package-writer",
+    "resume-review",
+    "interview-question-prep",
+  ])
+    expect(
+      readFileSync(join(agentRoot, name, "SKILL.md"), "utf8"),
+      name,
+    ).toContain("`skill_view`");
 });
 
 test("지원 준비 스킬은 description 앞에 요청 문구를 두고, HTML 결과를 사본으로 만들어 「내 파일」 에 넣는다", () => {
@@ -455,23 +761,44 @@ test("지원 준비 스킬은 description 앞에 요청 문구를 두고, HTML �
   };
   for (const [name, pattern] of Object.entries(requests)) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
-    expect((frontMatter(skill).match(/^description: (.+)$/m)?.[1] ?? "").slice(0, 50), name).toMatch(pattern);
+    expect(
+      (frontMatter(skill).match(/^description: (.+)$/m)?.[1] ?? "").slice(
+        0,
+        50,
+      ),
+      name,
+    ).toMatch(pattern);
   }
   // 공고별 면접 질문 연습은 HTML 결과가 없다. 연습 기록이 작업 폴더의 SQLite 에 남는다.
-  for (const name of ["application-package-writer", "resume-preparer", "resume-review"]) {
+  for (const name of [
+    "application-package-writer",
+    "resume-preparer",
+    "resume-review",
+  ]) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
     expect(skill, name).toContain("<CAREER_LOCAL> package report");
-    const line = skill.split("\n").find((text) => text.includes("file_space_put") && text.includes("건너뛰지 않는다"));
+    const line = skill
+      .split("\n")
+      .find(
+        (text) =>
+          text.includes("file_space_put") && text.includes("건너뛰지 않는다"),
+      );
     expect(line, name).toContain("`리포트 사본:` 줄의 경로");
     expect(skill, name).toContain("「내 파일」 줄");
   }
 });
 
 test("이력서 준비 스킬은 PDF 도구가 없으면 HTML 만 전달하고, 지원 패키지 스킬은 공통 프로필을 기억에서 읽고 사본을 지운다", () => {
-  const resume = readFileSync(join(agentRoot, "resume-preparer", "SKILL.md"), "utf8");
+  const resume = readFileSync(
+    join(agentRoot, "resume-preparer", "SKILL.md"),
+    "utf8",
+  );
   expect(resume).toContain("`PDF 도구 없음`");
   expect(resume).toContain("7단계의 제출 묶음은 만들지 않는다");
-  const application = readFileSync(join(agentRoot, "application-package-writer", "SKILL.md"), "utf8");
+  const application = readFileSync(
+    join(agentRoot, "application-package-writer", "SKILL.md"),
+    "utf8",
+  );
   expect(application).toContain("「커리어: 지원서 공통 프로필」");
   expect(application).toContain("context/application-profile.md");
   expect(application).toContain("지원서 입력을 만든 뒤 그 파일을 지운다.");

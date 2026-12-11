@@ -1,9 +1,6 @@
 // 하루 정리로 지운 첨부를 보내면 그 파일만 빼고 안내한 뒤 글과 나머지 첨부를 보낸다(attachment 스펙 REQ7).
 import { expect, test } from "./fixtures.ts";
-import type {
-  Page,
-  Route,
-} from "../../node_modules/@playwright/test/index.js";
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -42,8 +39,7 @@ function rejectGoneByEvent(route: Route, goneAttachmentIds: number[]) {
 }
 
 const sentIds = (route: Route) =>
-  (route.request().postDataJSON() as { attachmentIds: number[] })
-    .attachmentIds;
+  (route.request().postDataJSON() as { attachmentIds: number[] }).attachmentIds;
 
 test("하루 지나 지운 사진은 빼고 안내한 뒤 글과 남은 사진을 한 번 다시 보낸다", async ({
   page,

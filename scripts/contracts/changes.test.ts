@@ -1,10 +1,26 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { applyTree, check, ENTRY_FILE, fragmentOrder, fragmentSentence, readRecordLines, readVersion, VERSION_BRANCH, type Tree } from "./changes.ts";
+import {
+  applyTree,
+  check,
+  ENTRY_FILE,
+  fragmentOrder,
+  fragmentSentence,
+  readRecordLines,
+  readVersion,
+  VERSION_BRANCH,
+  type Tree,
+} from "./changes.ts";
 
 const ENTRY = `openapi: 3.0.3
 info:
@@ -19,29 +35,44 @@ const CHAT = "paths: {}\n";
 function tree(files: Record<string, string>): Tree {
   return new Map(Object.entries(files));
 }
-const BASE = tree({ [ENTRY_FILE]: ENTRY, "contracts/control-plane/chat.yaml": CHAT });
+const BASE = tree({
+  [ENTRY_FILE]: ENTRY,
+  "contracts/control-plane/chat.yaml": CHAT,
+});
 
 test("첫 계약은 조각 없이 1.0.0 으로 들어올 수 있다", () => {
   assert.deepEqual(check({ base: tree({}), head: BASE }), []);
 });
 
 test("첫 계약의 버전이 1.0.0 이 아니면 실패한다", () => {
-  const head = tree({ [ENTRY_FILE]: ENTRY.replace("version: 1.0.0", "version: 0.1.0") });
+  const head = tree({
+    [ENTRY_FILE]: ENTRY.replace("version: 1.0.0", "version: 0.1.0"),
+  });
   assert.equal(check({ base: tree({}), head }).length, 1);
 });
 
 test("계약을 바꾸고 조각을 더하면 통과한다", () => {
-  const head = tree({ ...Object.fromEntries(BASE), "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n", "contracts/changes/add-x.minor.md": "경로를 더했다.\n" });
+  const head = tree({
+    ...Object.fromEntries(BASE),
+    "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+    "contracts/changes/add-x.minor.md": "경로를 더했다.\n",
+  });
   assert.deepEqual(check({ base: BASE, head }), []);
 });
 
 test("조각 없이 계약을 바꾸면 실패한다", () => {
-  const head = tree({ ...Object.fromEntries(BASE), "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n" });
+  const head = tree({
+    ...Object.fromEntries(BASE),
+    "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+  });
   assert.match(check({ base: BASE, head })[0], /조각을 더해야/);
 });
 
 test("계약을 바꾸지 않고 조각만 더하면 실패한다", () => {
-  const head = tree({ ...Object.fromEntries(BASE), "contracts/changes/add-x.minor.md": "설명\n" });
+  const head = tree({
+    ...Object.fromEntries(BASE),
+    "contracts/changes/add-x.minor.md": "설명\n",
+  });
   assert.match(check({ base: BASE, head })[0], /조각만 더했다/);
 });
 
@@ -51,24 +82,41 @@ test("버전을 직접 올리면 실패한다", () => {
     [ENTRY_FILE]: ENTRY.replace("version: 1.0.0", "version: 1.1.0"),
     "contracts/changes/bump.minor.md": "설명\n",
   });
-  assert.ok(check({ base: BASE, head }).some((error) => /info\.version/.test(error)));
+  assert.ok(
+    check({ base: BASE, head }).some((error) => /info\.version/.test(error)),
+  );
 });
 
 test("기록 줄을 직접 더하면 실패한다", () => {
   const head = tree({
     ...Object.fromEntries(BASE),
-    [ENTRY_FILE]: ENTRY.replace("    1.0.0 은", "    1.1.0 은 x 를 더했다.\n    1.0.0 은"),
+    [ENTRY_FILE]: ENTRY.replace(
+      "    1.0.0 은",
+      "    1.1.0 은 x 를 더했다.\n    1.0.0 은",
+    ),
     "contracts/changes/bump.minor.md": "설명\n",
   });
   assert.ok(check({ base: BASE, head }).some((error) => /기록 줄/.test(error)));
 });
 
 test("base 에 있던 조각을 지우거나 고치면 실패한다", () => {
-  const base = tree({ ...Object.fromEntries(BASE), "contracts/changes/old.patch.md": "옛 조각\n" });
+  const base = tree({
+    ...Object.fromEntries(BASE),
+    "contracts/changes/old.patch.md": "옛 조각\n",
+  });
   const removed = tree(Object.fromEntries(BASE));
-  assert.ok(check({ base, head: removed }).some((error) => /기존 변경 조각/.test(error)));
-  const edited = tree({ ...Object.fromEntries(BASE), "contracts/changes/old.patch.md": "바뀐 조각\n" });
-  assert.ok(check({ base, head: edited }).some((error) => /기존 변경 조각/.test(error)));
+  assert.ok(
+    check({ base, head: removed }).some((error) =>
+      /기존 변경 조각/.test(error),
+    ),
+  );
+  const edited = tree({
+    ...Object.fromEntries(BASE),
+    "contracts/changes/old.patch.md": "바뀐 조각\n",
+  });
+  assert.ok(
+    check({ base, head: edited }).some((error) => /기존 변경 조각/.test(error)),
+  );
 });
 
 test("여러 줄 조각은 검사와 적용이 같이 거절한다", () => {
@@ -79,7 +127,10 @@ test("여러 줄 조각은 검사와 적용이 같이 거절한다", () => {
     [file]: "첫째 문장이다.\n둘째 문장이다.\n",
   });
   assert.ok(check({ base: BASE, head }).some((error) => /한 줄/.test(error)));
-  const applicable = tree({ ...Object.fromEntries(BASE), [file]: "첫째 문장이다.\n둘째 문장이다.\n" });
+  const applicable = tree({
+    ...Object.fromEntries(BASE),
+    [file]: "첫째 문장이다.\n둘째 문장이다.\n",
+  });
   assert.throws(() => applyTree(applicable, [file]), /한 줄/);
   assert.equal(fragmentSentence("  한 줄이다. \n"), "한 줄이다.");
 });
@@ -93,47 +144,108 @@ test("description 자리가 바뀌면 검사와 적용이 같이 거절한다", 
     "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
     [file]: "경로를 더했다.\n",
   });
-  assert.ok(check({ base: BASE, head }).some((error) => /description/.test(error)));
+  assert.ok(
+    check({ base: BASE, head }).some((error) => /description/.test(error)),
+  );
   const applicable = tree({ [ENTRY_FILE]: moved, [file]: "경로를 더했다.\n" });
   assert.throws(() => applyTree(applicable, [file]), /기록 자리/);
 });
 
 test("조각 이름 형식이 틀리면 실패한다", () => {
-  for (const name of ["contracts/changes/x.md", "contracts/changes/x.huge.md", "contracts/changes/sub/x.minor.md", "contracts/changes/X.minor.md"]) {
-    const head = tree({ ...Object.fromEntries(BASE), "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n", [name]: "설명\n" });
-    assert.ok(check({ base: BASE, head }).some((error) => /조각 이름/.test(error)), name);
+  for (const name of [
+    "contracts/changes/x.md",
+    "contracts/changes/x.huge.md",
+    "contracts/changes/sub/x.minor.md",
+    "contracts/changes/X.minor.md",
+  ]) {
+    const head = tree({
+      ...Object.fromEntries(BASE),
+      "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+      [name]: "설명\n",
+    });
+    assert.ok(
+      check({ base: BASE, head }).some((error) => /조각 이름/.test(error)),
+      name,
+    );
   }
 });
 
 const BOT = "contract-bot[bot]";
 
-function versionInput(base: Tree, head: Tree, order: string[], diffPaths?: string[]) {
-  return { base, head, headRef: VERSION_BRANCH, author: BOT, bot: BOT, fragmentOrder: order, diffPaths };
+function versionInput(
+  base: Tree,
+  head: Tree,
+  order: string[],
+  diffPaths?: string[],
+) {
+  return {
+    base,
+    head,
+    headRef: VERSION_BRANCH,
+    author: BOT,
+    bot: BOT,
+    fragmentOrder: order,
+    diffPaths,
+  };
 }
 
 test("봇이 아닌 계정의 contract-version 브랜치는 실패한다", () => {
-  const errors = check({ base: BASE, head: BASE, headRef: VERSION_BRANCH, author: "person", bot: BOT });
+  const errors = check({
+    base: BASE,
+    head: BASE,
+    headRef: VERSION_BRANCH,
+    author: "person",
+    bot: BOT,
+  });
   assert.equal(errors.length, 1);
   assert.match(errors[0], /버전 봇만 쓴다/);
 });
 
 test("버전 봇이 다른 브랜치로 PR 을 열면 실패한다", () => {
-  const errors = check({ base: BASE, head: BASE, headRef: "jon890/add-field", author: BOT, bot: BOT });
+  const errors = check({
+    base: BASE,
+    head: BASE,
+    headRef: "jon890/add-field",
+    author: BOT,
+    bot: BOT,
+  });
   assert.match(errors[0], /브랜치로만/);
 });
 
 test("버전 봇의 plugin-version 브랜치 PR 은 계약을 바꾸지 않으면 통과하고, 바꾸면 일반 PR 처럼 막힌다", () => {
-  assert.deepEqual(check({ base: BASE, head: BASE, headRef: "plugin-version", author: BOT, bot: BOT }), []);
+  assert.deepEqual(
+    check({
+      base: BASE,
+      head: BASE,
+      headRef: "plugin-version",
+      author: BOT,
+      bot: BOT,
+    }),
+    [],
+  );
   const changed = new Map(BASE);
-  changed.set(ENTRY_FILE, (BASE.get(ENTRY_FILE) ?? "").replace("version: 1.0.0", "version: 1.1.0"));
-  const errors = check({ base: BASE, head: changed, headRef: "plugin-version", author: BOT, bot: BOT });
+  changed.set(
+    ENTRY_FILE,
+    (BASE.get(ENTRY_FILE) ?? "").replace("version: 1.0.0", "version: 1.1.0"),
+  );
+  const errors = check({
+    base: BASE,
+    head: changed,
+    headRef: "plugin-version",
+    author: BOT,
+    bot: BOT,
+  });
   assert.ok(errors.length > 0);
 });
 
 test("apply 는 먼저 들어온 조각부터 버전을 올리고 기록 줄을 위에 쌓은 뒤 조각을 지운다", () => {
   const older = "contracts/changes/older.minor.md";
   const newer = "contracts/changes/newer.patch.md";
-  const base = tree({ ...Object.fromEntries(BASE), [older]: "경로를 더했다.\n", [newer]: "설명을 고쳤다.\n" });
+  const base = tree({
+    ...Object.fromEntries(BASE),
+    [older]: "경로를 더했다.\n",
+    [newer]: "설명을 고쳤다.\n",
+  });
   const applied = applyTree(base, [older, newer]);
   assert.equal(readVersion(applied.get(ENTRY_FILE) ?? ""), "1.1.1");
   assert.deepEqual(readRecordLines(applied.get(ENTRY_FILE) ?? ""), [
@@ -147,54 +259,92 @@ test("apply 는 먼저 들어온 조각부터 버전을 올리고 기록 줄을 
 
 test("major 조각은 주 버전만 올리고 나머지는 0 으로 둔다", () => {
   const file = "contracts/changes/break.major.md";
-  const base = tree({ ...Object.fromEntries(BASE), [file]: "필수 칸을 뺐다.\n" });
+  const base = tree({
+    ...Object.fromEntries(BASE),
+    [file]: "필수 칸을 뺐다.\n",
+  });
   const applied = applyTree(base, [file]);
   assert.equal(readVersion(applied.get(ENTRY_FILE) ?? ""), "2.0.0");
 });
 
 test("버전 PR 이 apply 결과와 같으면 통과한다", () => {
   const file = "contracts/changes/add-x.minor.md";
-  const base = tree({ ...Object.fromEntries(BASE), [file]: "경로를 더했다.\n" });
+  const base = tree({
+    ...Object.fromEntries(BASE),
+    [file]: "경로를 더했다.\n",
+  });
   const head = applyTree(base, [file]);
-  assert.deepEqual(check(versionInput(base, head, [file], [ENTRY_FILE, file])), []);
+  assert.deepEqual(
+    check(versionInput(base, head, [file], [ENTRY_FILE, file])),
+    [],
+  );
 });
 
 test("버전 PR 이 계약 본문을 함께 바꾸면 실패한다", () => {
   const file = "contracts/changes/add-x.minor.md";
-  const base = tree({ ...Object.fromEntries(BASE), [file]: "경로를 더했다.\n" });
+  const base = tree({
+    ...Object.fromEntries(BASE),
+    [file]: "경로를 더했다.\n",
+  });
   const head = new Map(applyTree(base, [file]));
   head.set("contracts/control-plane/chat.yaml", "paths:\n  /x: {}\n");
-  const errors = check(versionInput(base, head, [file], [ENTRY_FILE, file, "contracts/control-plane/chat.yaml"]));
+  const errors = check(
+    versionInput(
+      base,
+      head,
+      [file],
+      [ENTRY_FILE, file, "contracts/control-plane/chat.yaml"],
+    ),
+  );
   assert.ok(errors.some((error) => /chat\.yaml/.test(error)));
 });
 
 test("버전 PR 이 계약 밖 파일을 바꾸면 실패한다", () => {
   const file = "contracts/changes/add-x.minor.md";
-  const base = tree({ ...Object.fromEntries(BASE), [file]: "경로를 더했다.\n" });
+  const base = tree({
+    ...Object.fromEntries(BASE),
+    [file]: "경로를 더했다.\n",
+  });
   const head = applyTree(base, [file]);
-  const errors = check(versionInput(base, head, [file], [ENTRY_FILE, file, "README.md"]));
+  const errors = check(
+    versionInput(base, head, [file], [ENTRY_FILE, file, "README.md"]),
+  );
   assert.ok(errors.some((error) => /README\.md/.test(error)));
 });
 
 test("base 에 새 조각이 들어온 버전 PR 은 apply 결과와 달라 실패한다", () => {
   const older = "contracts/changes/older.minor.md";
   const newer = "contracts/changes/newer.patch.md";
-  const base = tree({ ...Object.fromEntries(BASE), [older]: "경로를 더했다.\n", [newer]: "설명을 고쳤다.\n" });
-  const stale = applyTree(tree({ ...Object.fromEntries(BASE), [older]: "경로를 더했다.\n" }), [older]);
+  const base = tree({
+    ...Object.fromEntries(BASE),
+    [older]: "경로를 더했다.\n",
+    [newer]: "설명을 고쳤다.\n",
+  });
+  const stale = applyTree(
+    tree({ ...Object.fromEntries(BASE), [older]: "경로를 더했다.\n" }),
+    [older],
+  );
   const head = new Map(stale);
   head.set(newer, "설명을 고쳤다.\n");
-  const errors = check(versionInput(base, head, [older, newer], [ENTRY_FILE, older]));
+  const errors = check(
+    versionInput(base, head, [older, newer], [ENTRY_FILE, older]),
+  );
   assert.ok(errors.some((error) => /apply 결과와 다르다/.test(error)));
 });
 
 test("조각과 계약 밖 파일만 바꾸면 통과한다", () => {
-  const head = tree({ ...Object.fromEntries(BASE), "contracts/README.md": "설명\n" });
+  const head = tree({
+    ...Object.fromEntries(BASE),
+    "contracts/README.md": "설명\n",
+  });
   assert.deepEqual(check({ base: BASE, head }), []);
 });
 
 test("버전과 기록 줄을 줄 단위로 읽는다", () => {
   assert.equal(readVersion(ENTRY), "1.0.0");
-  assert.deepEqual(readRecordLines(ENTRY), ["    1.0.0 은 지금 코드에서 처음 뽑은 계약이다."]);
+  assert.deepEqual(readRecordLines(ENTRY), [
+    "    1.0.0 은 지금 코드에서 처음 뽑은 계약이다.",
+  ]);
 });
 
 function gitIn(cwd: string, args: string[]): string {
@@ -221,7 +371,10 @@ function repoWithMergedFragments(): { root: string; files: string[] } {
   writeFileSync(join(root, ENTRY_FILE), ENTRY);
   gitIn(root, ["add", "."]);
   gitIn(root, ["commit", "-q", "-m", "첫 계약"]);
-  const files = ["contracts/changes/older.minor.md", "contracts/changes/newer.patch.md"];
+  const files = [
+    "contracts/changes/older.minor.md",
+    "contracts/changes/newer.patch.md",
+  ];
   const sentences = ["경로를 더했다.\n", "설명을 고쳤다.\n"];
   for (const [index, file] of files.entries()) {
     gitIn(root, ["checkout", "-q", "-b", `add-${index}`]);
@@ -229,7 +382,14 @@ function repoWithMergedFragments(): { root: string; files: string[] } {
     gitIn(root, ["add", file]);
     gitIn(root, ["commit", "-q", "-m", `조각 ${index}`]);
     gitIn(root, ["checkout", "-q", "main"]);
-    gitIn(root, ["merge", "-q", "--no-ff", `add-${index}`, "-m", `머지 ${index}`]);
+    gitIn(root, [
+      "merge",
+      "-q",
+      "--no-ff",
+      `add-${index}`,
+      "-m",
+      `머지 ${index}`,
+    ]);
   }
   return { root, files };
 }
@@ -272,11 +432,21 @@ test("지워진 조각 이름을 다시 쓰면 가장 최근 추가 순서로 �
     gitIn(root, ["commit", "-q", "-m", "조각 삭제"]);
     add("fresh", fresh, "설명을 고쳤다.\n");
     add("reuse", reused, "다시 넣은 기능이다.\n");
-    assert.deepEqual(fragmentOrder("HEAD", [reused, fresh], root), [fresh, reused]);
-    execFileSync(process.execPath, [join(import.meta.dirname, "changes.ts"), "apply"], { cwd: root, encoding: "utf8" });
+    assert.deepEqual(fragmentOrder("HEAD", [reused, fresh], root), [
+      fresh,
+      reused,
+    ]);
+    execFileSync(
+      process.execPath,
+      [join(import.meta.dirname, "changes.ts"), "apply"],
+      { cwd: root, encoding: "utf8" },
+    );
     const applied = readFileSync(join(root, ENTRY_FILE), "utf8");
     assert.equal(readVersion(applied), "2.1.0");
-    assert.equal(readRecordLines(applied)[0], "    2.1.0 은 다시 넣은 기능이다.");
+    assert.equal(
+      readRecordLines(applied)[0],
+      "    2.1.0 은 다시 넣은 기능이다.",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -285,7 +455,11 @@ test("지워진 조각 이름을 다시 쓰면 가장 최근 추가 순서로 �
 test("apply 명령이 작업 트리의 조각을 버전으로 바꾸고 지운다", () => {
   const { root, files } = repoWithMergedFragments();
   try {
-    execFileSync(process.execPath, [join(import.meta.dirname, "changes.ts"), "apply"], { cwd: root, encoding: "utf8" });
+    execFileSync(
+      process.execPath,
+      [join(import.meta.dirname, "changes.ts"), "apply"],
+      { cwd: root, encoding: "utf8" },
+    );
     const entry = readFileSync(join(root, ENTRY_FILE), "utf8");
     assert.equal(readVersion(entry), "1.1.1");
     assert.equal(readRecordLines(entry)[0], "    1.1.1 은 설명을 고쳤다.");
@@ -316,20 +490,37 @@ function repoWithStaleBaseMerge(): string {
   gitIn(root, ["checkout", "-q", "main"]);
   writeFileSync(
     join(root, ENTRY_FILE),
-    ENTRY.replace("version: 1.0.0", "version: 1.1.0").replace("  description: |\n", "  description: |\n    1.1.0 은 경로를 더했다.\n"),
+    ENTRY.replace("version: 1.0.0", "version: 1.1.0").replace(
+      "  description: |\n",
+      "  description: |\n    1.1.0 은 경로를 더했다.\n",
+    ),
   );
   gitIn(root, ["commit", "-q", "-am", "계약 버전 PR"]);
   gitIn(root, ["merge", "-q", "--no-ff", "feature", "-m", "merge"]);
   return root;
 }
 
-function runCheckCli(root: string, base: string): { code: number; output: string } {
+function runCheckCli(
+  root: string,
+  base: string,
+): { code: number; output: string } {
   try {
-    const output = execFileSync(process.execPath, [join(import.meta.dirname, "changes.ts"), "check", "--base", base, "--head", "HEAD"], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const output = execFileSync(
+      process.execPath,
+      [
+        join(import.meta.dirname, "changes.ts"),
+        "check",
+        "--base",
+        base,
+        "--head",
+        "HEAD",
+      ],
+      {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
     return { code: 0, output };
   } catch (error) {
     const failed = error as { status: number; stdout: string; stderr: string };

@@ -5,7 +5,18 @@
  * 플러그인 서버에 닿는 호출 없이 그 에이전트의 답이 이어진다. 앞의 시나리오처럼 연결을 등록해 비공개 에이전트에 붙이고,
  * 끝에서 그 에이전트를 지우고 연결을 해제한다.
  */
-import { call, expect, expectStatus, fail, history, seedConversation, step, type Context, type Response, type Scenario } from "../harness.ts";
+import {
+  call,
+  expect,
+  expectStatus,
+  fail,
+  history,
+  seedConversation,
+  step,
+  type Context,
+  type Response,
+  type Scenario,
+} from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 import { DEMO_CONNECTOR, type ConnectorToolCall } from "../fake-hermes.ts";
 import { ConnectorSetup, useConnectorPolicy } from "../connector-support.ts";
@@ -18,7 +29,10 @@ type Message = {
   delivery: { id: number; status: string } | null;
 };
 type ChatEvent = { type: string; code?: string };
-type AttentionItem = { conversationId: string | null; why: { trigger: string; signals: string[] } };
+type AttentionItem = {
+  conversationId: string | null;
+  why: { trigger: string; signals: string[] };
+};
 type AttentionView = { cards: { key: string; items: AttentionItem[] }[] };
 
 const PREFIX = `mcp__${DEMO_CONNECTOR.mcp_server}__`;
@@ -28,14 +42,24 @@ const NOTE_TEXT = "다시 전달 시험 메모";
 async function events(response: Response): Promise<ChatEvent[]> {
   const received: ChatEvent[] = [];
   await readEventStream<ChatEvent>(
-    new globalThis.Response(response.body, { headers: { "Content-Type": "text/event-stream" } }),
+    new globalThis.Response(response.body, {
+      headers: { "Content-Type": "text/event-stream" },
+    }),
     (event) => received.push(event),
   );
   return received;
 }
 
-async function messagesOf(context: Context, conversationId: string): Promise<Message[]> {
-  return await history<Message>(context, conversationId, context.tokens.dad, "대화 이력 조회");
+async function messagesOf(
+  context: Context,
+  conversationId: string,
+): Promise<Message[]> {
+  return await history<Message>(
+    context,
+    conversationId,
+    context.tokens.dad,
+    "대화 이력 조회",
+  );
 }
 
 /** 대화의 메시지 목록을 조건이 참이 될 때까지 다시 읽는다. 고정 시간 sleep 으로 기다리지 않는다. */
@@ -53,14 +77,24 @@ async function awaitMessages(
     if (predicate(last)) return last;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  fail(`${what}: ${timeoutMs / 1000}초 안에 기대한 이력이 되지 않았다. 마지막 목록: ${JSON.stringify(last.map((m) => [m.role, m.content, m.delivery]))}`);
+  fail(
+    `${what}: ${timeoutMs / 1000}초 안에 기대한 이력이 되지 않았다. 마지막 목록: ${JSON.stringify(last.map((m) => [m.role, m.content, m.delivery]))}`,
+  );
 }
 
 /** 지금 화면의 실패 카드에서 그 대화의 항목을 찾는다. */
-async function failureOf(context: Context, conversationId: string): Promise<AttentionItem | undefined> {
-  const view = expectStatus(await call(context, "/attention", { token: context.tokens.dad }), 200, "지금 화면")
-    .json<AttentionView>();
-  return view.cards.find((card) => card.key === "failures")?.items.find((item) => item.conversationId === conversationId);
+async function failureOf(
+  context: Context,
+  conversationId: string,
+): Promise<AttentionItem | undefined> {
+  const view = expectStatus(
+    await call(context, "/attention", { token: context.tokens.dad }),
+    200,
+    "지금 화면",
+  ).json<AttentionView>();
+  return view.cards
+    .find((card) => card.key === "failures")
+    ?.items.find((item) => item.conversationId === conversationId);
 }
 
 function endsWithFailedDelivery(messages: Message[]): boolean {
@@ -80,89 +114,167 @@ export const deliveryRetryScenario: Scenario = {
       const agent = await setup.attachedAgent("다시 전달 시험 비서");
       const profile = agent.profile;
       const mine = (): ConnectorToolCall[] =>
-        context.hermes.connectorToolCalls().filter((entry) => entry.profile === profile);
+        context.hermes
+          .connectorToolCalls()
+          .filter((entry) => entry.profile === profile);
 
       // 살펴보기 대화는 읽기 전용이다. 다시 전달이 가능한 기본 대화에서 기존 승인 카드를 처리하는 흐름을 본다.
-      const conversationId = await seedConversation(context, context.tokens.dad, agent.code);
-      const turn = expectStatus(await call(context, "/chat/messages", {
-        method: "POST", token: context.tokens.dad, body: { conversationId, text: "메모 쓰기 요청" },
-      }), 200, "승인 요청의 원본 실행").json<{ executionId: number }>();
-      const { actionId } = expectStatus(await call(context, "/test-support/chat/legacy-connector-approval", {
-        method: "POST", token: context.tokens.dad,
-        body: {
-          executionId: turn.executionId, connectorId: DEMO_CONNECTOR.id, hermesTool: `${PREFIX}write_note`,
-          toolName: "write_note", argsJson: JSON.stringify({ text: NOTE_TEXT }),
-        },
-      }), 200, "기존 메모 쓰기 승인 카드 준비").json<{ actionId: string }>();
+      const conversationId = await seedConversation(
+        context,
+        context.tokens.dad,
+        agent.code,
+      );
+      const turn = expectStatus(
+        await call(context, "/chat/messages", {
+          method: "POST",
+          token: context.tokens.dad,
+          body: { conversationId, text: "메모 쓰기 요청" },
+        }),
+        200,
+        "승인 요청의 원본 실행",
+      ).json<{ executionId: number }>();
+      const { actionId } = expectStatus(
+        await call(context, "/test-support/chat/legacy-connector-approval", {
+          method: "POST",
+          token: context.tokens.dad,
+          body: {
+            executionId: turn.executionId,
+            connectorId: DEMO_CONNECTOR.id,
+            hermesTool: `${PREFIX}write_note`,
+            toolName: "write_note",
+            argsJson: JSON.stringify({ text: NOTE_TEXT }),
+          },
+        }),
+        200,
+        "기존 메모 쓰기 승인 카드 준비",
+      ).json<{ actionId: string }>();
 
-      step("Hermes 가 거절하는 동안 승인하면 결과 전달 묶음이 FAILED 로 남는다");
+      step(
+        "Hermes 가 거절하는 동안 승인하면 결과 전달 묶음이 FAILED 로 남는다",
+      );
       context.hermes.busy();
       const approved = expectStatus(
         await call(context, `/connector-actions/${actionId}/approve`, {
-          method: "POST", token: context.tokens.dad, body: { grant: null },
+          method: "POST",
+          token: context.tokens.dad,
+          body: { grant: null },
         }),
         200,
         "승인",
       ).json<ActionView>();
-      expect(approved.status === "SUCCEEDED", `승인한 줄이 SUCCEEDED 가 아니다: ${JSON.stringify(approved)}`);
-      const failedHistory = await awaitMessages(context, conversationId, endsWithFailedDelivery, "전달 실패의 알림 줄");
+      expect(
+        approved.status === "SUCCEEDED",
+        `승인한 줄이 SUCCEEDED 가 아니다: ${JSON.stringify(approved)}`,
+      );
+      const failedHistory = await awaitMessages(
+        context,
+        conversationId,
+        endsWithFailedDelivery,
+        "전달 실패의 알림 줄",
+      );
       const deliveryId = failedHistory.at(-1)!.delivery!.id;
       const failure = await failureOf(context, conversationId);
       expect(
-        failure !== undefined && failure.why.trigger === "DELIVERY_FAILED" && failure.why.signals.includes("DELIVERY_NOT_DONE"),
+        failure !== undefined &&
+          failure.why.trigger === "DELIVERY_FAILED" &&
+          failure.why.signals.includes("DELIVERY_NOT_DONE"),
         `결과 전달 실패가 실패 카드에 DELIVERY_FAILED 로 보이지 않는다: ${JSON.stringify(failure)}`,
       );
       const noticeId = failedHistory.at(-1)!.id;
       const callsAfterApproval = mine().length;
       expect(
-        mine().filter((entry) =>
-          entry.via === "execute" && entry.hermesTool === `${PREFIX}write_note` && entry.argsJson.includes(NOTE_TEXT)).length === 1,
+        mine().filter(
+          (entry) =>
+            entry.via === "execute" &&
+            entry.hermesTool === `${PREFIX}write_note` &&
+            entry.argsJson.includes(NOTE_TEXT),
+        ).length === 1,
         `승인이 write_note 를 한 번 실행하지 않았다: ${JSON.stringify(mine())}`,
       );
 
-      step("거절이 이어지는 동안 다시 전달하면 HERMES_BUSY 로 끝나고 묶음은 FAILED 다");
+      step(
+        "거절이 이어지는 동안 다시 전달하면 HERMES_BUSY 로 끝나고 묶음은 FAILED 다",
+      );
       const retryPath = `/chat/conversations/${conversationId}/deliveries/${deliveryId}/retry/stream`;
-      const busyEvents = await events(expectStatus(
-        await call(context, retryPath, { method: "POST", token: context.tokens.dad }), 200, "거절 중 다시 전달",
-      ));
+      const busyEvents = await events(
+        expectStatus(
+          await call(context, retryPath, {
+            method: "POST",
+            token: context.tokens.dad,
+          }),
+          200,
+          "거절 중 다시 전달",
+        ),
+      );
       const busyEnd = busyEvents.at(-1);
       expect(
         busyEnd?.type === "error" && busyEnd.code === "HERMES_BUSY",
         `마지막 사건이 HERMES_BUSY 의 error 가 아니다: ${JSON.stringify(busyEvents)}`,
       );
-      await awaitMessages(context, conversationId, endsWithFailedDelivery, "다시 실패한 알림 줄");
+      await awaitMessages(
+        context,
+        conversationId,
+        endsWithFailedDelivery,
+        "다시 실패한 알림 줄",
+      );
 
-      step("거절을 풀고 다시 전달하면 알림 줄과 답이 이어지고 묶음이 DELIVERED 가 된다");
+      step(
+        "거절을 풀고 다시 전달하면 알림 줄과 답이 이어지고 묶음이 DELIVERED 가 된다",
+      );
       context.hermes.clearBusy();
-      const retryEvents = await events(expectStatus(
-        await call(context, retryPath, { method: "POST", token: context.tokens.dad }), 200, "다시 전달",
-      ));
+      const retryEvents = await events(
+        expectStatus(
+          await call(context, retryPath, {
+            method: "POST",
+            token: context.tokens.dad,
+          }),
+          200,
+          "다시 전달",
+        ),
+      );
       const types = retryEvents.map((event) => event.type);
       expect(
-        types[0] === "system" && types.includes("started") && types.indexOf("started") > 0 && types.at(-1) === "done",
+        types[0] === "system" &&
+          types.includes("started") &&
+          types.indexOf("started") > 0 &&
+          types.at(-1) === "done",
         `사건이 system, started 를 거쳐 done 으로 끝나지 않았다: ${JSON.stringify(types)}`,
       );
       const delivered = await awaitMessages(
         context,
         conversationId,
-        (messages) => messages.length >= 2
-          && messages.at(-2)!.role === "SYSTEM" && messages.at(-2)!.delivery?.status === "DELIVERED"
-          && messages.at(-1)!.role === "ASSISTANT",
+        (messages) =>
+          messages.length >= 2 &&
+          messages.at(-2)!.role === "SYSTEM" &&
+          messages.at(-2)!.delivery?.status === "DELIVERED" &&
+          messages.at(-1)!.role === "ASSISTANT",
         "다시 전달의 알림 줄과 답",
       );
       const retryNotice = delivered.at(-2)!;
-      expect(retryNotice.content === RETRY_NOTICE, `다시 전달의 알림 줄 글이 다르다: ${retryNotice.content}`);
-      expect(retryNotice.delivery!.id === deliveryId, `같은 묶음이 아니다: ${JSON.stringify(retryNotice.delivery)}`);
+      expect(
+        retryNotice.content === RETRY_NOTICE,
+        `다시 전달의 알림 줄 글이 다르다: ${retryNotice.content}`,
+      );
+      expect(
+        retryNotice.delivery!.id === deliveryId,
+        `같은 묶음이 아니다: ${JSON.stringify(retryNotice.delivery)}`,
+      );
       const firstNotice = delivered.find((message) => message.id === noticeId);
-      expect(firstNotice?.role === "SYSTEM" && firstNotice.delivery === null,
-        `첫 알림 줄에 delivery 가 남았다: ${JSON.stringify(firstNotice)}`);
+      expect(
+        firstNotice?.role === "SYSTEM" && firstNotice.delivery === null,
+        `첫 알림 줄에 delivery 가 남았다: ${JSON.stringify(firstNotice)}`,
+      );
       const resolved = await failureOf(context, conversationId);
-      expect(resolved === undefined, `다시 전달이 끝났는데 실패 카드에 남았다: ${JSON.stringify(resolved)}`);
+      expect(
+        resolved === undefined,
+        `다시 전달이 끝났는데 실패 카드에 남았다: ${JSON.stringify(resolved)}`,
+      );
 
       step("마지막 입력에 저장된 결과가 실리고 플러그인 호출은 늘지 않는다");
       const input = context.hermes.lastSubmittedInput() ?? "";
       expect(
-        input.includes("승인한 동작의 결과가 도착했다.") && input.includes("<external-data>"),
+        input.includes("승인한 동작의 결과가 도착했다.") &&
+          input.includes("<external-data>"),
         `다시 전달의 입력에 승인 결과가 실리지 않았다: ${input}`,
       );
       expect(
@@ -170,17 +282,32 @@ export const deliveryRetryScenario: Scenario = {
         `다시 전달이 플러그인 호출을 늘렸다: ${JSON.stringify(mine())}`,
       );
 
-      step("전달이 끝난 묶음은 다시 전달할 수 없고 다른 사용자는 부르지 못한다");
-      const again = await events(expectStatus(
-        await call(context, retryPath, { method: "POST", token: context.tokens.dad }), 200, "끝난 묶음의 다시 전달",
-      ));
+      step(
+        "전달이 끝난 묶음은 다시 전달할 수 없고 다른 사용자는 부르지 못한다",
+      );
+      const again = await events(
+        expectStatus(
+          await call(context, retryPath, {
+            method: "POST",
+            token: context.tokens.dad,
+          }),
+          200,
+          "끝난 묶음의 다시 전달",
+        ),
+      );
       const againEnd = again.at(-1);
       expect(
-        againEnd?.type === "error" && againEnd.code === "DELIVERY_NOT_RETRYABLE",
+        againEnd?.type === "error" &&
+          againEnd.code === "DELIVERY_NOT_RETRYABLE",
         `끝난 묶음의 마지막 사건이 DELIVERY_NOT_RETRYABLE 이 아니다: ${JSON.stringify(again)}`,
       );
       expectStatus(
-        await call(context, retryPath, { method: "POST", token: context.tokens.kid }), 404, "다른 사용자의 다시 전달",
+        await call(context, retryPath, {
+          method: "POST",
+          token: context.tokens.kid,
+        }),
+        404,
+        "다른 사용자의 다시 전달",
       );
     } catch (error) {
       failed = true;

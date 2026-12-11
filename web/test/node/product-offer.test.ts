@@ -87,10 +87,17 @@ test("카드 응답은 계약 칸만 옮기고 모양이 틀린 카드는 목록
   assert.equal("internal" in offer, false);
   assert.equal("extra" in offer.snapshot, false);
   assert.equal(offer.snapshot.sellers.length, payload.sellers.length);
-  assert.equal(safeProductOffers([{ ...good, status: "FOLDED" }])[0].status, "FOLDED");
+  assert.equal(
+    safeProductOffers([{ ...good, status: "FOLDED" }])[0].status,
+    "FOLDED",
+  );
   // 고르기 전에 시간이 지난 카드의 다시 찾기는 choice 에 누른 시각만 남긴다. 목록에서 빠지지 않고 고르지 않은 카드로 읽힌다.
   const [retried] = safeProductOffers([
-    { ...good, status: "RETRIED", choice: { retried_at: "2026-12-08T10:31:00Z" } },
+    {
+      ...good,
+      status: "RETRIED",
+      choice: { retried_at: "2026-12-08T10:31:00Z" },
+    },
   ]);
   assert.equal(retried?.status, "RETRIED");
   assert.equal(retried?.choice, null);
@@ -118,7 +125,12 @@ test("미리 고른 값이 그 묶음에 있으면 고르고 없으면 첫 값�
 
 test("판매처 단추 본문은 판매처 번호, 옵션 글, 1에서 99의 수량만 받는다", () => {
   assert.deepEqual(
-    safeOfferChoice({ seller: 0, options: { 맛: "담백" }, quantity: 2, total_krw: 1 }),
+    safeOfferChoice({
+      seller: 0,
+      options: { 맛: "담백" },
+      quantity: 2,
+      total_krw: 1,
+    }),
     { seller: 0, options: { 맛: "담백" }, quantity: 2 },
   );
   for (const bad of [
@@ -181,7 +193,11 @@ test("열린 카드와 수명이 지난 카드, 승인을 기다리거나 수명
   assert.equal(offerLive(offer("EXPIRED")), true);
   assert.equal(offerLive(offer("CHOSEN", "READY")), true);
   assert.equal(offerLive(offer("CHOSEN", "EXPIRED")), true);
-  assert.equal(offerLive(offer("CHOSEN")), false, "고른 뒤 주문서 준비 중인 카드는 끝난 고르기다");
+  assert.equal(
+    offerLive(offer("CHOSEN")),
+    false,
+    "고른 뒤 주문서 준비 중인 카드는 끝난 고르기다",
+  );
   assert.equal(offerLive(offer("CHOSEN", "FINISHED")), false);
   assert.equal(offerLive(offer("CANCELLED")), false);
 });

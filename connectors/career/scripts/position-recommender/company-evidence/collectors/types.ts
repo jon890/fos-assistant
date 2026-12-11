@@ -29,7 +29,10 @@ export type CollectorInput = {
   runCache?: Map<string, unknown>;
 };
 
-export type CollectorResult = { evidence: CompanyEvidence[]; diagnostics: string[] };
+export type CollectorResult = {
+  evidence: CompanyEvidence[];
+  diagnostics: string[];
+};
 
 export type CompanyEvidenceCollector = {
   name: string;

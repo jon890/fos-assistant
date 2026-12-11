@@ -2,7 +2,9 @@ package com.bifos.assistant.shared.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.agent.presentation.AgentToolController;
 import com.bifos.assistant.chat.turn.presentation.MemoryUseController;
+import com.bifos.assistant.finishedwork.presentation.FinishedWorkController;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionController;
 import com.bifos.assistant.connector.connection.presentation.ConnectorConnectionController;
 import com.bifos.assistant.connector.connection.presentation.SpecialistAgentController;
@@ -13,6 +15,7 @@ import com.bifos.assistant.followup.presentation.FollowUpController;
 import com.bifos.assistant.memory.presentation.MemoryController;
 import com.bifos.assistant.memory.presentation.MemoryDocumentController;
 import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeController;
+import com.bifos.assistant.worktree.presentation.WorkTreeController;
 import com.bifos.assistant.shared.contract.chat.RoomFollowUpView;
 import com.bifos.assistant.shared.contract.common.ActionView;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
@@ -50,7 +53,10 @@ class GeneratedResponseTypesTest {
             Arguments.of(MemoryController.class, "memory"),
             Arguments.of(MemoryDocumentController.class, "memory"),
             Arguments.of(TaskKnowledgeController.class, "memory"),
-            Arguments.of(MemoryUseController.class, "memory"));
+            Arguments.of(MemoryUseController.class, "memory"),
+            Arguments.of(FinishedWorkController.class, "chat"),
+            Arguments.of(WorkTreeController.class, "agent"),
+            Arguments.of(AgentToolController.class, "common"));
     }
 
 

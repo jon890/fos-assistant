@@ -30,7 +30,9 @@ test("로그인 없이 앱 이름과 다섯 안내 절을 읽고 가로로 넘�
     "외부 서비스 연결 해제",
   ]);
   await expect(
-    page.getByText(/암호화를 켜기 전에 저장한 메시지와 알림은 서버가 조금씩 암호화/),
+    page.getByText(
+      /암호화를 켜기 전에 저장한 메시지와 알림은 서버가 조금씩 암호화/,
+    ),
   ).toBeVisible();
   await expect(
     page.getByText(/서버 관리자가 암호화 키를 설정한 설치/),
@@ -46,7 +48,9 @@ test("로그인 없이 앱 이름과 다섯 안내 절을 읽고 가로로 넘�
     page.getByText(/결과를 모르는 것은 결과가 확인된 뒤에 지워요/),
   ).toBeVisible();
   await expect(
-    page.getByText(/당일 성공한 금융 승인은 하루 한도 계산에 쓰여 다음 날 지워요/),
+    page.getByText(
+      /당일 성공한 금융 승인은 하루 한도 계산에 쓰여 다음 날 지워요/,
+    ),
   ).toBeVisible();
   const overflow = await page.locator("article").evaluate((article) => {
     const viewport = document.documentElement.clientWidth;

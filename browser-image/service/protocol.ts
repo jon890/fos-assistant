@@ -80,7 +80,8 @@ export const HEADERS = {
 } as const;
 
 /** 부른 쪽이다. Control Plane 이 정하고 서명에 들어간다. */
-export const CALLER = /^(?:tool|screen|login|system|plugin:[a-z0-9][a-z0-9._-]{0,63})$/;
+export const CALLER =
+  /^(?:tool|screen|login|system|plugin:[a-z0-9][a-z0-9._-]{0,63})$/;
 
 /** 한 번만 쓰는 값의 모양이다. 길이를 묶어 기억이 커지지 않게 한다. */
 export const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
@@ -133,7 +134,16 @@ export interface RequestParts {
 
 /** 요청 서명에 넣는 글이다. */
 export function requestString(parts: RequestParts): string {
-  return ["v1", parts.method, parts.path, parts.caller, parts.time, parts.deadline, parts.nonce, sha256Hex(parts.body)].join("\n");
+  return [
+    "v1",
+    parts.method,
+    parts.path,
+    parts.caller,
+    parts.time,
+    parts.deadline,
+    parts.nonce,
+    sha256Hex(parts.body),
+  ].join("\n");
 }
 
 export function signRequest(key: Buffer, parts: RequestParts): string {
@@ -141,16 +151,30 @@ export function signRequest(key: Buffer, parts: RequestParts): string {
 }
 
 /** 응답 서명에 넣는 글이다. */
-export function responseString(nonce: string, status: number, body: Buffer | string): string {
+export function responseString(
+  nonce: string,
+  status: number,
+  body: Buffer | string,
+): string {
   return ["v1", nonce, String(status), sha256Hex(body)].join("\n");
 }
 
-export function signResponse(key: Buffer, nonce: string, status: number, body: Buffer | string): string {
-  return createHmac("sha256", key).update(responseString(nonce, status, body)).digest("hex");
+export function signResponse(
+  key: Buffer,
+  nonce: string,
+  status: number,
+  body: Buffer | string,
+): string {
+  return createHmac("sha256", key)
+    .update(responseString(nonce, status, body))
+    .digest("hex");
 }
 
 /** 두 hex 서명이 같은지 시간을 고르게 들여 본다. */
 export function sameSignature(expected: string, actual: string): boolean {
   if (!/^[0-9a-f]{64}$/.test(actual)) return false;
-  return timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(actual, "hex"));
+  return timingSafeEqual(
+    Buffer.from(expected, "hex"),
+    Buffer.from(actual, "hex"),
+  );
 }

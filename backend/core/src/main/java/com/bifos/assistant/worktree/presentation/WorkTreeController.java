@@ -2,13 +2,13 @@ package com.bifos.assistant.worktree.presentation;
 
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.contract.agent.ApprovalRetryView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.worktree.application.ApprovalRetries;
 import com.bifos.assistant.worktree.application.WorkTreeService;
 import com.bifos.assistant.worktree.application.dto.ApprovalRetryResult;
-import com.bifos.assistant.worktree.application.dto.WorkTreeView;
 import com.bifos.assistant.worktree.presentation.WorkTreeDtos.ApprovalRetryRequest;
-import com.bifos.assistant.worktree.presentation.WorkTreeDtos.ApprovalRetryView;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

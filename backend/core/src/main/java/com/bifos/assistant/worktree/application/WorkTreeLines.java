@@ -1,9 +1,12 @@
 package com.bifos.assistant.worktree.application;
 
-import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
-import com.bifos.assistant.worktree.application.dto.WorkTreeItem;
-import com.bifos.assistant.worktree.application.dto.WorkTreeNow;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.shared.contract.chat.TaskCardProgressView;
+import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
 import com.bifos.assistant.worktree.domain.WorkTreeLine;
+import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
+import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
+import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import lombok.AccessLevel;
@@ -18,15 +21,31 @@ final class WorkTreeLines {
     static String text(WorkTreeItem item, ZoneId zone) {
         WorkTreeNow now = item.now();
         LocalDateTime due = now == null || now.dueAt() == null ? null : LocalDateTime.ofInstant(now.dueAt(), zone);
-        return new WorkTreeLine(item.column(), item.kind(), item.key().startsWith(WORK_KEY), item.title(), now == null ? null : now.waitFor(),
-            now == null ? null : now.need(), now == null ? null : now.label(), now == null ? null : now.refusal(), now != null && now.retry(),
+        return new WorkTreeLine(column(item), kind(item), item.key().startsWith(WORK_KEY), item.title(), wait(now),
+            now == null ? null : now.need(), now == null ? null : now.label(), now == null ? null : now.refusal(),
+            now != null && Boolean.TRUE.equals(now.retry()),
             now == null ? null : now.done(), now == null ? null : now.total(), due, progress(now), item.key()).text();
+    }
+
+
+    private static WorkTreeColumn column(WorkTreeItem item) {
+        return WorkTreeColumn.valueOf(item.column().name());
+    }
+
+
+    private static WorkTreeKind kind(WorkTreeItem item) {
+        return WorkTreeKind.valueOf(item.kind().name());
+    }
+
+
+    private static WorkTreeWait wait(WorkTreeNow now) {
+        return now == null || now.waitFor() == null ? null : WorkTreeWait.valueOf(now.waitFor().name());
     }
 
 
     /** 진행 한 줄이다. 플러그인 도구의 서비스 이름과 도구 제목만 쓴다. 맡은 에이전트의 중간 안내 글은 쓰지 않는다. */
     private static String progress(WorkTreeNow now) {
-        TaskCardProgress progress = now == null ? null : now.progress();
+        TaskCardProgressView progress = now == null ? null : now.progress();
         if (progress == null || progress.connector() == null || progress.connector().service() == null) {
             return null;
         }

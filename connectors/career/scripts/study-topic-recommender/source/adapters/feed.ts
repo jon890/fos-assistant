@@ -21,7 +21,7 @@ export const feedSourceAdapter: ReadingSourceAdapter = {
       context.cacheDir,
       context.cacheTtlHours,
       context.timeoutMs,
-      context.onFailure
+      context.onFailure,
     );
     return entries
       .map((entry) => {
@@ -32,7 +32,10 @@ export const feedSourceAdapter: ReadingSourceAdapter = {
           url,
           published: entry.published || "",
           excerpt: entry.description,
-          kind: source.category === "video" ? "feed-video" as const : "feed-article" as const,
+          kind:
+            source.category === "video"
+              ? ("feed-video" as const)
+              : ("feed-article" as const),
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)

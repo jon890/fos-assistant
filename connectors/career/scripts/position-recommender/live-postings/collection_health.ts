@@ -43,7 +43,9 @@ export function judgeCollectionHealth(
   maxFailedSources: number,
   candidateCount: number,
 ): CollectionHealth {
-  const failedSources = diagnostics.filter(isFailedSource).map((diagnostic) => diagnostic.source);
+  const failedSources = diagnostics
+    .filter(isFailedSource)
+    .map((diagnostic) => diagnostic.source);
   const configuredCount = diagnostics.length;
   const reasons: string[] = [];
   const warnings: string[] = [];

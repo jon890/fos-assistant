@@ -4,7 +4,12 @@ import { closeTab, type EditorPage, openWriteTab } from "../src/editor/page.ts";
 import { fill } from "../src/editor/text.ts";
 import { EDITOR_METHODS, FakeCdp, FakeEditor } from "./fake-cdp.ts";
 
-const TIMES = { stepSeconds: 0.1, photoSeconds: 0.3, saveSeconds: 0.3, openSeconds: 0.2 };
+const TIMES = {
+  stepSeconds: 0.1,
+  photoSeconds: 0.3,
+  saveSeconds: 0.3,
+  openSeconds: 0.2,
+};
 const cleanups: Array<() => Promise<void> | void> = [];
 
 afterEach(async () => {
@@ -41,9 +46,20 @@ function typing(cdp: FakeCdp) {
 test("이모지가 든 줄은 글자와 이모지로 나눠 넣고 줄 사이에 Enter 를 누른다", async () => {
   const { cdp, editor, page } = await editorTab();
 
-  await fill(page, "가상 제목", parseBody("맛있어요😋\n두 번째 줄"), "draft-hash");
+  await fill(
+    page,
+    "가상 제목",
+    parseBody("맛있어요😋\n두 번째 줄"),
+    "draft-hash",
+  );
 
-  expect(typing(cdp)).toEqual(["가상 제목", "맛있어요", "😋", "Enter", "두 번째 줄"]);
+  expect(typing(cdp)).toEqual([
+    "가상 제목",
+    "맛있어요",
+    "😋",
+    "Enter",
+    "두 번째 줄",
+  ]);
   expect(editor.title).toBe("가상 제목");
   expect(editor.body).toEqual(["맛있어요😋", "두 번째 줄"]);
   expect(cdp.violations).toEqual([]);
@@ -51,7 +67,8 @@ test("이모지가 든 줄은 글자와 이모지로 나눠 넣고 줄 사이에
 
 test("구성요소 줄은 자리표시 글로, 빈 줄은 빈 문단으로 넣는다", async () => {
   const { editor, page } = await editorTab();
-  const body = "[스티커: ogq_abc123-4]\n첫 줄\n\n[사진 1: 101.jpg]\n[지도: 가상국수 | 서울특별시 가상구 예시로 1]";
+  const body =
+    "[스티커: ogq_abc123-4]\n첫 줄\n\n[사진 1: 101.jpg]\n[지도: 가상국수 | 서울특별시 가상구 예시로 1]";
 
   await fill(page, "가상 제목", parseBody(body), "draft-hash");
 
@@ -69,9 +86,12 @@ test("화면에 들어가지 않은 줄이 있으면 editor_failed 로 멈춘다
   editor.dropText = "두 번째 줄";
   page.stage = "fill";
 
-  const failure = await fill(page, "가상 제목", parseBody("첫 줄\n두 번째 줄"), "draft-hash").catch(
-    (error) => error,
-  );
+  const failure = await fill(
+    page,
+    "가상 제목",
+    parseBody("첫 줄\n두 번째 줄"),
+    "draft-hash",
+  ).catch((error) => error);
 
   expect(failure.code).toBe("editor_failed");
   expect(failure.stage).toBe("fill");

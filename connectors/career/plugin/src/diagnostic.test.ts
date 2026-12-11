@@ -43,7 +43,8 @@ function diagnostics() {
   return lines.map((line) => JSON.parse(line).career_diagnostic);
 }
 
-const parse = (result: { content: [{ text: string }] }) => JSON.parse(result.content[0].text);
+const parse = (result: { content: [{ text: string }] }) =>
+  JSON.parse(result.content[0].text);
 
 function github(fetchImpl: FetchLike) {
   return new GithubProfileRepo({ token: githubToken }, fetchImpl);
@@ -63,15 +64,24 @@ test("모르는 예외는 CAREER_INTERNAL 로 접고 도구 이름과 예외 종
   const result = await new CareerTools(broken).call("get_github_profile", {});
   expect(result.isError).toBe(true);
   expect(parse(result).error.code).toBe("CAREER_INTERNAL");
-  expect(diagnostics()).toEqual([{ tool: "get_github_profile", stage: "unknown", error_class: "typeerror" }]);
+  expect(diagnostics()).toEqual([
+    { tool: "get_github_profile", stage: "unknown", error_class: "typeerror" },
+  ]);
 });
 
 test("GitHub 의 5xx 는 github 단계와 상태를 남긴다", async () => {
-  const tools = new CareerTools(github(async () => new Response(SECRET, { status: 502 })));
+  const tools = new CareerTools(
+    github(async () => new Response(SECRET, { status: 502 })),
+  );
   const result = await tools.call("get_github_profile", {});
   expect(parse(result).error.code).toBe("CAREER_GITHUB_UNAVAILABLE");
   expect(diagnostics()).toEqual([
-    { tool: "get_github_profile", code: "career_github_unavailable", stage: "github", status: "502" },
+    {
+      tool: "get_github_profile",
+      code: "career_github_unavailable",
+      stage: "github",
+      status: "502",
+    },
   ]);
 });
 
@@ -95,7 +105,12 @@ test("GitHub 에 닿지 못하면 transport 까닭과 예외 종류를 남긴다
 
 test("토큰 통로의 503 은 token_channel 단계와 상태를 남긴다", async () => {
   const repo = new GithubProfileRepo(
-    { token: channelToken("https://example.test/token", async () => new Response(SECRET, { status: 503 })) },
+    {
+      token: channelToken(
+        "https://example.test/token",
+        async () => new Response(SECRET, { status: 503 }),
+      ),
+    },
     async () => {
       throw new Error("GitHub 까지 가면 안 된다");
     },
@@ -103,22 +118,36 @@ test("토큰 통로의 503 은 token_channel 단계와 상태를 남긴다", asy
   const result = await new CareerTools(repo).call("get_github_profile", {});
   expect(parse(result).error.code).toBe("CAREER_GITHUB_UNAVAILABLE");
   expect(diagnostics()).toEqual([
-    { tool: "get_github_profile", code: "career_github_unavailable", stage: "token_channel", status: "503" },
+    {
+      tool: "get_github_profile",
+      code: "career_github_unavailable",
+      stage: "token_channel",
+      status: "503",
+    },
   ]);
 });
 
 test("모르는 서버 시작 실패는 고정 코드 줄 뒤에 start 단계와 예외 종류를 남긴다", () => {
   logStartFailure(new TypeError(SECRET));
   expect(written[0]).toBe("CAREER_MCP_START_FAILED\n");
-  expect(diagnostics()).toEqual([{ tool: "server", stage: "start", error_class: "typeerror" }]);
+  expect(diagnostics()).toEqual([
+    { tool: "server", stage: "start", error_class: "typeerror" },
+  ]);
 });
 
 test("GitHub 응답 모양이 다르면 CAREER_INVALID_RESPONSE 와 schema 까닭을 남긴다", async () => {
-  const tools = new CareerTools(github(async () => Response.json({ unexpected: SECRET })));
+  const tools = new CareerTools(
+    github(async () => Response.json({ unexpected: SECRET })),
+  );
   const result = await tools.call("get_github_profile", {});
   expect(parse(result).error.code).toBe("CAREER_INVALID_RESPONSE");
   expect(diagnostics()).toEqual([
-    { tool: "get_github_profile", code: "career_invalid_response", stage: "github", reason: "schema" },
+    {
+      tool: "get_github_profile",
+      code: "career_invalid_response",
+      stage: "github",
+      reason: "schema",
+    },
   ]);
 });
 
@@ -128,15 +157,22 @@ test("branch 를 옮긴 응답을 잃고 다시 읽지도 못하면 github_reche
   let moved = false;
   const tools = new CareerTools(
     github(async (input, init) => {
-      if (String(input) === "https://api.github.com/user") return Response.json({ login: "octo-example" });
+      if (String(input) === "https://api.github.com/user")
+        return Response.json({ login: "octo-example" });
       const key = `${init?.method ?? "GET"} ${String(input).slice(gh.length)}`;
       if (key === "GET ") return Response.json({ default_branch: "main" });
       if (key === "GET /git/ref/heads/main")
-        return moved ? new Response(SECRET, { status: 503 }) : Response.json({ object: { sha: head } });
-      if (key === `GET /git/commits/${head}`) return Response.json({ tree: { sha: "base-tree-sha" } });
-      if (key === "POST /git/blobs") return Response.json({ sha: "blob-sha" }, { status: 201 });
-      if (key === "POST /git/trees") return Response.json({ sha: "new-tree-sha" }, { status: 201 });
-      if (key === "POST /git/commits") return Response.json({ sha: "new-commit-sha" }, { status: 201 });
+        return moved
+          ? new Response(SECRET, { status: 503 })
+          : Response.json({ object: { sha: head } });
+      if (key === `GET /git/commits/${head}`)
+        return Response.json({ tree: { sha: "base-tree-sha" } });
+      if (key === "POST /git/blobs")
+        return Response.json({ sha: "blob-sha" }, { status: 201 });
+      if (key === "POST /git/trees")
+        return Response.json({ sha: "new-tree-sha" }, { status: 201 });
+      if (key === "POST /git/commits")
+        return Response.json({ sha: "new-commit-sha" }, { status: 201 });
       if (key === "PATCH /git/refs/heads/main") {
         moved = true;
         throw new Error(SECRET);

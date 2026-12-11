@@ -11,6 +11,8 @@ describe("textAsset", () => {
   });
 
   test("문자열이 아닌 값은 이름을 담은 오류를 던진다", () => {
-    expect(() => textAsset({}, "report.html")).toThrow("텍스트 자산이 문자열이 아니다: report.html");
+    expect(() => textAsset({}, "report.html")).toThrow(
+      "텍스트 자산이 문자열이 아니다: report.html",
+    );
   });
 });

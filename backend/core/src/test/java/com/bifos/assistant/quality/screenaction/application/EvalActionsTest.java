@@ -30,7 +30,7 @@ import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalAction;
+import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -62,8 +62,10 @@ class EvalActionsTest {
     private final ConnectorActionService approvals = mock(ConnectorActionService.class);
     private final WorkViews works = mock(WorkViews.class);
     private final DelegatedAsks asks = mock(DelegatedAsks.class);
+    private final EvalOutsideActions outside = mock(EvalOutsideActions.class);
     private final ApprovalRetries retries = mock(ApprovalRetries.class);
-    private final EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, answers, connectorActions, approvals, works, asks, retries);
+    private final EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, answers, connectorActions, approvals, works, asks, outside,
+        retries);
     private final EvalActionTrail trail = new EvalActionTrail();
 
 

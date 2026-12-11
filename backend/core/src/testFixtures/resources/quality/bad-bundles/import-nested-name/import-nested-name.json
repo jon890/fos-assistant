@@ -1,0 +1,1 @@
+{"id":"import-nested-name","title":"t","questions":[{"id":"a","tag":"x","turns":[{"text":"x","actions":[{"type":"workspace-import","name":"dir/a.md"}]}],"expect":{"importedFile":true}}]}

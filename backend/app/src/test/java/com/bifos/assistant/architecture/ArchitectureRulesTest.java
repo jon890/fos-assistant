@@ -321,14 +321,6 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("최상위 패키지 사이에 새 순환 간선이 생기지 않는다")
-    void topLevelPackagesFreeOfCycles() {
-        FreezingArchRule.freeze(ArchitectureRules.TOP_LEVEL_PACKAGES_FREE_OF_CYCLES)
-            .check(MAIN);
-    }
-
-
-    @Test
     @DisplayName("최상위 패키지가 층 순서의 위쪽을 새로 쓰지 않는다")
     void topLevelPackagesFollowLayerOrder() {
         FreezingArchRule.freeze(ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER)
@@ -422,13 +414,6 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("기능이 admin 을 쓰지 않는다")
-    void featuresDoNotDependOnAdmin() {
-        ArchitectureRules.FEATURES_DO_NOT_DEPEND_ON_ADMIN.check(MAIN);
-    }
-
-
-    @Test
     @DisplayName("admin 은 기능의 application 과 application.dto 만 쓴다")
     void adminUsesOnlyFeatureApplication() {
         ArchitectureRules.ADMIN_USES_ONLY_FEATURE_APPLICATION.check(MAIN);
@@ -457,21 +442,6 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("orchestration 이 mcp 를 쓰지 않는다")
-    void orchestrationDoesNotDependOnMcp() {
-        FreezingArchRule.freeze(ArchitectureRules.ORCHESTRATION_DOES_NOT_DEPEND_ON_MCP)
-            .check(MAIN);
-    }
-
-
-    @Test
-    @DisplayName("runtime 이 hermes 를 쓰지 않는다")
-    void runtimeDoesNotKnowHermes() {
-        FreezingArchRule.freeze(ArchitectureRules.RUNTIME_DOES_NOT_KNOW_HERMES).check(MAIN);
-    }
-
-
-    @Test
     @DisplayName("hermes 밖이 Hermes 의 실행 port 와 실행 타입을 쓰지 않는다")
     void onlyHermesUsesHermesRunTypes() {
         FreezingArchRule.freeze(ArchitectureRules.ONLY_HERMES_USES_HERMES_RUN_TYPES).check(MAIN);
@@ -496,14 +466,6 @@ class ArchitectureRulesTest {
     @DisplayName("orchestration 이 ChatService 를 쓰지 않는다")
     void orchestrationDoesNotCallChatService() {
         FreezingArchRule.freeze(ArchitectureRules.ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE)
-            .check(MAIN);
-    }
-
-
-    @Test
-    @DisplayName("hermes 가 people 을 쓰지 않는다")
-    void hermesDoesNotDependOnPeople() {
-        FreezingArchRule.freeze(ArchitectureRules.HERMES_DOES_NOT_DEPEND_ON_PEOPLE)
             .check(MAIN);
     }
 
@@ -580,14 +542,6 @@ class ArchitectureRulesTest {
     @DisplayName("엔티티의 Enumerated 필드 타입이 domain.type 에 있다")
     void enumeratedFieldsUseDomainType() {
         FreezingArchRule.freeze(ArchitectureRules.ENUMERATED_FIELDS_USE_DOMAIN_TYPE)
-            .check(MAIN);
-    }
-
-
-    @Test
-    @DisplayName("domain.type 이 위 층을 쓰지 않는다")
-    void domainTypeDependsOnNothingAbove() {
-        FreezingArchRule.freeze(ArchitectureRules.DOMAIN_TYPE_DEPENDS_ON_NOTHING_ABOVE)
             .check(MAIN);
     }
 

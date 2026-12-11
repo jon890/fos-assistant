@@ -1,10 +1,13 @@
 package com.bifos.assistant.agent.presentation;
 
 import com.bifos.assistant.agent.application.AgentService;
-import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
 import com.bifos.assistant.agent.application.AgentToolService;
-import com.bifos.assistant.agent.presentation.AgentDtos.ToolsetView;
+import com.bifos.assistant.agent.application.dto.AgentToolView;
+import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
 import com.bifos.assistant.agent.presentation.AgentDtos.UpdateToolsetsRequest;
+import com.bifos.assistant.shared.contract.common.ToolsetTier;
+import com.bifos.assistant.shared.contract.common.ToolsetView;
+import com.bifos.assistant.shared.contract.common.ToolsetsView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
@@ -28,22 +31,27 @@ public class AgentToolController {
 
 
     @GetMapping("/agents/{code}/tools")
-    public AgentDtos.ToolsetsView read(@PathVariable String code) {
+    public ToolsetsView read(@PathVariable String code) {
         CurrentUser user = currentUser.require();
         return view(tools.read(user, agents.requireReadable(user, code)));
     }
 
 
     @PutMapping("/agents/{code}/tools")
-    public AgentDtos.ToolsetsView write(@PathVariable String code, @Valid @RequestBody UpdateToolsetsRequest request) {
+    public ToolsetsView write(@PathVariable String code, @Valid @RequestBody UpdateToolsetsRequest request) {
         CurrentUser user = currentUser.require();
         return view(tools.writeReadable(user, code, request.enabled()));
     }
 
 
-    private static AgentDtos.ToolsetsView view(AgentToolsetsView source) {
-        return new AgentDtos.ToolsetsView(
-            source.toolsets().stream().map(ToolsetView::from).toList(), source.unclassifiedEnabled(),
+    private static ToolsetsView view(AgentToolsetsView source) {
+        return new ToolsetsView(source.toolsets().stream().map(AgentToolController::toolset).toList(), source.unclassifiedEnabled(),
             source.shellOrFileEnabled(), source.skillsEnabled());
+    }
+
+
+    private static ToolsetView toolset(AgentToolView source) {
+        return new ToolsetView(source.name(), source.label(), source.description(), ToolsetTier.valueOf(source.tier()), source.enabled(),
+            source.editable(), source.requiresPrivate(), source.hidden());
     }
 }
