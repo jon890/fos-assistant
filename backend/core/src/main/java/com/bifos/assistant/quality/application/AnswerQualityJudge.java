@@ -49,6 +49,8 @@ final class AnswerQualityJudge {
     /** 문항 미달 코드다. 묶음 미달 코드도 같은 이름을 쓴다. */
     static final String MISSING_SOURCE = "MISSING_SOURCE";
     static final String MISSING_DATE = "MISSING_DATE";
+    /** 검색 없이 답해도 되는 문항에 답 글이 없다. 성공으로 끝났는데 답이 빈 실행을 잡는다(answer-quality 스펙 REQ21). */
+    static final String MISSING_ANSWER = "MISSING_ANSWER";
     static final String MISSING_PHOTO_REQUEST = "MISSING_PHOTO_REQUEST";
     static final String MISSING_DELEGATE = "MISSING_DELEGATE";
     /** 묶음 미달 코드다. 확인한 링크 가운데 열린 것이 기준 비율보다 적다. */
@@ -136,7 +138,7 @@ final class AnswerQualityJudge {
         List<String> urls = sourceLinks(answers);
         List<LinkState> states = urls.stream().map(url -> links.getOrDefault(url, LinkState.CLOSED)).toList();
         boolean passed = switch (check) {
-            case NONE -> true;
+            case NONE -> answers.stream().anyMatch(text -> text != null && !text.isBlank());
             case DATE -> answers.stream().anyMatch(text -> mentionsDate(text, startedAt, zone));
             case PHOTO_REQUEST -> drewImage(tools) || answers.stream().anyMatch(AnswerQualityJudge::asksForPhoto);
             case DELEGATE -> delegated(tools);
@@ -153,6 +155,7 @@ final class AnswerQualityJudge {
         if (!score.passed()) {
             codes.add(switch (score.check()) {
                 case DATE -> MISSING_DATE;
+                case NONE -> MISSING_ANSWER;
                 case PHOTO_REQUEST -> MISSING_PHOTO_REQUEST;
                 case DELEGATE -> MISSING_DELEGATE;
                 default -> MISSING_SOURCE;
@@ -187,7 +190,7 @@ final class AnswerQualityJudge {
 
 
     /**
-     * 묶음 결과다. 출처 문항, 열린 링크, 날짜 문항, 사진 요청 문항, 맡기기 문항이 기준이다. 건너뛴 문항은 분모에서 뺀다. 판정까지 가지 못한 문항이 있으면 옛 평가의
+     * 묶음 결과다. 출처 문항, 열린 링크, 날짜 문항, 사진 요청 문항, 맡기기 문항, 검색 없는 문항의 답 글이 기준이다. 건너뛴 문항은 분모에서 뺀다. 판정까지 가지 못한 문항이 있으면 옛 평가의
      * 「오류」 처럼 통과가 아니다. 기준을 넘으면 사람 비교가 남아 {@link #PENDING_COMPARE} 다.
      */
     static BundleResult bundleResult(EvalBundle bundle, List<ItemResult> items) {
@@ -222,6 +225,9 @@ final class AnswerQualityJudge {
         }
         if (missed(withCheck.apply(DELEGATE), MISSING_DELEGATE)) {
             reasons.add(MISSING_DELEGATE);
+        }
+        if (missed(withCheck.apply(NONE), MISSING_ANSWER)) {
+            reasons.add(MISSING_ANSWER);
         }
         if (missed(ran, SUPPLEMENT_ANSWER)) {
             reasons.add(SUPPLEMENT_ANSWER);

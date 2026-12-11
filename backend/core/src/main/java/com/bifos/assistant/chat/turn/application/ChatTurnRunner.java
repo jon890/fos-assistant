@@ -242,18 +242,8 @@ public class ChatTurnRunner {
                         resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
             } catch (ModelResolutionFailure failure) {
                 RuntimeException ex = failure.failure();
-                PendingTurn failed = chatTurnLifecycle.begin(
-                    user,
-                    routed,
-                    input,
-                    agentInput.images(),
-                    context,
-                    snapshot,
-                    ModelChoice.defaults(),
-                    null,
-                    intent,
-                    requestReceivedAt,
-                    onEvent);
+                PendingTurn failed = chatTurnLifecycle.begin(user, routed, input, agentInput.images(), context, snapshot,
+                    ModelChoice.defaults(), null, intent, requestReceivedAt, onEvent);
                 String code = ex instanceof ApiException api ? api.code().name() : "MODEL_TIER_RESOLVE_FAILED";
                 // 실패한 실행에도 질문을 잇는다. 맡김이면 이 연결로 맡김 질문을 가리고 다음 turn 에 실패로 싣는다.
                 chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId);
@@ -312,8 +302,12 @@ public class ChatTurnRunner {
                 deliveryInput.markCarried(conversation.id(), carried);
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
-                result = chatRunEvents.awaitCompletion(pending, runId);
+                // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
+                RunResult first = chatRunEvents.awaitCompletion(pending, runId);
+                steerEnd.result = steerEnd.first = first; // 다시 묻기가 실패해도 첫 run 의 끼운 글 전달 상태로 정리한다
+                result = chatRunEvents.askAgainIfEmpty(handle, pending, choice, first, streaming ? onEvent : null);
                 steerEnd.result = result;
+                chatRunEvents.failIfStillEmpty(handle, pending, choice, result);
             } catch (RuntimeException ex) {
                 chatTurnStopper.cancelAndHoldIfStopConfirmed(handle, pending, choice);
                 throw ex;
@@ -363,7 +357,10 @@ public class ChatTurnRunner {
         }
         RunResult result = end.result;
         SteerSettlement settlement;
-        if (result != null && !result.pendingSteerKnown()) {
+        if (handle.steerSettled() && end.first != null) {
+            // 빈 답을 다시 물은 turn 은 끝난 방식과 상관없이 첫 run 으로 정리한다. 다시 묻는 run 에는 끼우지 않았다(answer-quality DECISION47)
+            settlement = end.first.pendingSteerKnown() ? SteerSettlement.completed(end.first.pendingSteer()) : SteerSettlement.unknown();
+        } else if (result != null && !result.pendingSteerKnown()) {
             // 넘어간 글이 있었는지 모르면 중지 여부와 관계없이 「전달됐는지 확인 못 함」 이다(docs/features/platform/hermes-upgrade/spec.md DECISION16).
             settlement = SteerSettlement.unknown();
         } else if (turns.isStopConfirmed(handle) || result != null && result.outcome() == RunOutcome.CANCELLED) {
@@ -385,6 +382,8 @@ public class ChatTurnRunner {
     private static final class SteerEnd {
         Long executionId;
         RunResult result;
+        /** 빈 답을 다시 묻기 전의 첫 run 결과다. 다시 물었으면 steer 는 이것으로만 정리한다. */
+        RunResult first;
     }
 
 
