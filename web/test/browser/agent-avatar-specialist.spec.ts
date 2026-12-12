@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
+import type { TaskCard } from "../../src/lib/task-card.ts";
 import { asPage } from "./message-pages.ts";
 import type {
   Locator,
@@ -63,23 +65,17 @@ async function createConversation(page: Page, text: string) {
 
 function card(
   answerExecutionId: number,
-  state: string,
-  extra: Record<string, unknown> = {},
+  state: TaskCard["state"],
+  extra: Partial<TaskCard> = {},
 ) {
-  return {
+  return taskCardFixture({
     taskId: answerExecutionId + 1000,
     answerExecutionId,
     state,
     agent: SHOPPING,
     startedAt: "2026-12-04T00:00:00Z",
-    handoffIds: [],
-    approvalIds: [],
-    subtasks: [],
-    workTitle: null,
-    resultMessageId: null,
-    resultExecutionId: null,
     ...extra,
-  };
+  });
 }
 
 async function routeTasks(

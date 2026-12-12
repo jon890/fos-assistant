@@ -1,5 +1,7 @@
 # 지난 선택 카드 열어 두기 기술 설계
 
+개정 예정: 답한 카드의 문구와 서버에서 접수하는 사이트 변경 선택의 경계는 [비서의 작업 상태 관리 설계](../../agent/agent-work-loop/design.md)를 따른다.
+
 covers: `docs/features/chat/open-ask-cards/spec.md`
 
 스펙의 요구와 결정은 [스펙](spec.md) 이 갖는다. 이 문서는 그것을 어느 코드가 어떻게 맡는지를 정한다.
