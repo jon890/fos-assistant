@@ -419,3 +419,58 @@ test("웹 서비스 목록을 읽지 못했으면 안내만 보이고 더하기�
   ).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "메일" })).toBeVisible();
 });
+
+test("스위치 저장이 끝나기 전에 더하기 응답이 와도 바꾼 스위치 값이 그대로다", async ({
+  page,
+}) => {
+  await fakeBriefing(page, { web: [CALENDAR], logins: [] });
+  const toggleCanRespond = Promise.withResolvers<void>();
+  await page.route("**/api/briefing/web-services/*", async (route) => {
+    await toggleCanRespond.promise;
+    await route.fallback();
+  });
+
+  await page.goto("/settings/briefing");
+  const toggle = page.getByRole("switch", {
+    name: "가족 캘린더",
+    exact: true,
+  });
+  await toggle.click();
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).not.toBeChecked();
+
+  await page.getByRole("button", { name: "웹 서비스 더하기" }).click();
+  await page.getByLabel("주소").fill("https://board.example.net/");
+  await page.getByLabel("브리핑에서 읽을 것").fill("새 글");
+  await page.getByRole("button", { name: "더하기", exact: true }).click();
+  await expect(webRow(page, "board.example.net")).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+
+  toggleCanRespond.resolve();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
+});
+
+test("이미 지운 웹 서비스를 지우면 안내 없이 그 줄만 목록에서 빠진다", async ({
+  page,
+}) => {
+  await fakeBriefing(page, { web: [CALENDAR], logins: [] });
+  await page.route("**/api/briefing/web-services/*", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { code: "BRIEFING_WEB_SERVICE_NOT_FOUND", message: "gone" },
+    }),
+  );
+
+  await page.goto("/settings/briefing");
+  await page.getByRole("button", { name: "가족 캘린더 지우기" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(page.getByLabel("가족 캘린더 읽을 것")).toHaveCount(0);
+  await expect(
+    page.getByText("이미 지운 웹 서비스예요", { exact: false }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "메일" })).toBeVisible();
+});

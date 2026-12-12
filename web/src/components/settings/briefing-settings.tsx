@@ -285,7 +285,7 @@ function BriefingConnectorSettings({
           웹 서비스 목록을 읽지 못했어요
         </p>
       ) : (
-        <AddBriefingWebService onAdded={web.replaceAll} />
+        <AddBriefingWebService begin={web.begin} onAdded={web.replaceAll} />
       )}
     </section>
   );

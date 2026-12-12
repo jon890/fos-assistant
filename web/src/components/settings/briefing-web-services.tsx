@@ -78,6 +78,9 @@ export function useBriefingWebServices(
   const [toggling, setToggling] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(new Map<string, boolean>());
+  // 목록 전체를 바꾸는 요청(더하기, 지우기)의 순번이다. 먼저 시작한 요청의 응답이 늦게 와도 뒤 요청의 목록을 덮지 않는다.
+  const issued = useRef(0);
+  const applied = useRef(0);
 
   function patchRow(id: string, change: Partial<BriefingWebService>) {
     setServices(
@@ -87,7 +90,15 @@ export function useBriefingWebServices(
     );
   }
 
-  function replaceAll(next: BriefingSetting) {
+  /** 목록 전체를 바꾸는 요청을 시작할 때 순번을 받는다. 응답은 그 순번과 함께 `replaceAll` 에 넘긴다. */
+  function begin(): number {
+    issued.current += 1;
+    return issued.current;
+  }
+
+  function replaceAll(next: BriefingSetting, seq: number) {
+    if (seq < applied.current) return;
+    applied.current = seq;
     setServices(
       next.webServices?.map((row) => {
         const enabled = pending.current.get(row.id);
@@ -122,13 +133,21 @@ export function useBriefingWebServices(
 
   async function remove(id: string): Promise<boolean> {
     setError(null);
+    const seq = begin();
     try {
       const response = await deleteBriefingWebService(id);
       if (!response.ok) {
+        if ((await codeOf(response)) === "BRIEFING_WEB_SERVICE_NOT_FOUND") {
+          // 다른 화면에서 이미 지웠다. 지우려던 결과와 같으니 그 줄만 뺀다.
+          setServices(
+            (current) => current?.filter((row) => row.id !== id) ?? null,
+          );
+          return true;
+        }
         setError(await describeFailure(response, WEB_SERVICE_FAILURES));
         return false;
       }
-      replaceAll((await response.json()) as BriefingSetting);
+      replaceAll((await response.json()) as BriefingSetting, seq);
       return true;
     } catch {
       setError(SAVE_FAILED);
@@ -142,9 +161,20 @@ export function useBriefingWebServices(
     error,
     toggle,
     remove,
+    begin,
     replaceAll,
     patchRow,
   };
+}
+
+/** 실패 응답의 까닭 코드다. 본문은 뒤에서 문구로 다시 읽으므로 복사본을 읽는다. */
+async function codeOf(response: Response): Promise<string | null> {
+  try {
+    const payload = (await response.clone().json()) as { code?: unknown };
+    return typeof payload.code === "string" ? payload.code : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -294,9 +324,11 @@ const BY_ADDRESS = "";
  * 「웹 서비스 더하기」 다(스펙 REQ5). 저장한 로그인을 고르거나 주소를 적고, 무엇을 읽을지를 쓴다. 읽을 것이 비면 더하지 않는다.
  */
 export function AddBriefingWebService({
+  begin,
   onAdded,
 }: {
-  onAdded: (next: BriefingSetting) => void;
+  begin: () => number;
+  onAdded: (next: BriefingSetting, seq: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   if (!open) {
@@ -313,8 +345,9 @@ export function AddBriefingWebService({
   }
   return (
     <AddWebServiceForm
-      onAdded={(next) => {
-        onAdded(next);
+      begin={begin}
+      onAdded={(next, seq) => {
+        onAdded(next, seq);
         setOpen(false);
       }}
       onCancel={() => setOpen(false)}
@@ -323,10 +356,12 @@ export function AddBriefingWebService({
 }
 
 function AddWebServiceForm({
+  begin,
   onAdded,
   onCancel,
 }: {
-  onAdded: (next: BriefingSetting) => void;
+  begin: () => number;
+  onAdded: (next: BriefingSetting, seq: number) => void;
   onCancel: () => void;
 }) {
   const id = useId();
@@ -354,13 +389,14 @@ function AddWebServiceForm({
       : { site: chosen, url: url.trim() || null, read };
     setAdding(true);
     setError(null);
+    const seq = begin();
     try {
       const response = await addBriefingWebService(body);
       if (!response.ok) {
         setError(await describeFailure(response, WEB_SERVICE_FAILURES));
         return;
       }
-      onAdded((await response.json()) as BriefingSetting);
+      onAdded((await response.json()) as BriefingSetting, seq);
     } catch {
       setError(SAVE_FAILED);
     } finally {
@@ -401,6 +437,8 @@ function AddWebServiceForm({
           inputMode="url"
           autoComplete="off"
           placeholder="https://"
+          // 저장한 로그인 목록이 오기 전에 적은 주소는 목록이 온 뒤 "바로 열 주소" 로 뜻이 바뀐다. 오기 전에는 막는다.
+          disabled={logins === null}
           value={url}
           onChange={(event) => setUrl(event.target.value)}
         />
