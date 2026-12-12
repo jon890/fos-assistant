@@ -27,6 +27,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -66,6 +67,8 @@ class BrowserLoginsUnjudgedTest {
     private final LoginFill fill = mock(LoginFill.class);
     private final JudgeDoubles judge = new JudgeDoubles();
     private final List<String> savedValues = new ArrayList<>();
+    /** 저장 대역이 받은 저장 상태다. {@link #savedValues} 와 같은 차례다. */
+    private final List<SavedLoginStatus> savedStatuses = new ArrayList<>();
     /** 값 넣기 대역이 받은 칸과 값이다. 받은 뒤 지워지므로 받을 때 글로 옮겨 둔다. */
     private final List<Map<String, String>> filled = new ArrayList<>();
     private Instant now = Instant.parse("2026-12-10T00:00:00Z");
@@ -90,9 +93,10 @@ class BrowserLoginsUnjudgedTest {
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
         when(driver.resumeWork(anyLong(), any())).thenReturn(true);
         when(saved.available()).thenReturn(true);
-        when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             LoginCredentials credentials = call.getArgument(3);
             savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8));
+            savedStatuses.add(call.getArgument(4));
             credentials.wipe();
             return SaveOutcome.SAVED;
         });
@@ -193,7 +197,7 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
-    @DisplayName("첫 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면(login: false)이면 값을 넣지 않고 카드를 끝으로 접으며 받은 값을 저장한다")
+    @DisplayName("첫 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면(login: false)이면 값을 넣지 않고 카드를 끝으로 접으며, 그 값으로 로그인한 적이 없어 받은 값을 확인 안 됨으로 저장한다")
     void notLoginAfterFirstSubmitSaves() {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");
@@ -206,6 +210,7 @@ class BrowserLoginsUnjudgedTest {
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(state.notice()).isEqualTo("saved");
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(savedStatuses).as("DECISION112: 로그인한 적이 없는 값은 확인 안 됨").containsExactly(SavedLoginStatus.UNVERIFIED);
         assertThat(filled).as("사이트 칸에 넣지 않는다").isEmpty();
         assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
         assertThat(judge.runs).hasSize(1);
@@ -214,7 +219,7 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
-    @DisplayName("첫 제출 뒤 접근 제한이나 봇 확인 화면(human)이면 큰 화면 단추의 UNKNOWN 이고, 원격 화면으로 마치면 받은 값을 저장한다")
+    @DisplayName("첫 제출 뒤 접근 제한이나 봇 확인 화면(human)이면 큰 화면 단추의 UNKNOWN 이고 그때 받은 값을 확인 안 됨으로 저장하며, 원격 화면으로 칸 값을 읽지 못하고 마쳐도 확인 안 됨 그대로다")
     void humanAfterFirstSubmitAsksForScreenAndSavesOnDone() {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");
@@ -227,7 +232,8 @@ class BrowserLoginsUnjudgedTest {
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(state.tab()).isEqualTo("LOGIN1");
         assertThat(filled).isEmpty();
-        assertThat(savedValues).isEmpty();
+        assertThat(savedValues).as("DECISION121: UNKNOWN 으로 넘어갈 때 저장한다").containsExactly(USER + "/" + SECRET);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
 
         when(watcher.watch(eq(OWNER), any(), any())).thenReturn(() -> {
         });
@@ -236,7 +242,9 @@ class BrowserLoginsUnjudgedTest {
         LoginCardState done = logins.done(OWNER, key);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
-        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET, USER + "/" + SECRET);
+        assertThat(savedStatuses).as("원격 화면에서 칸 값을 읽지 못해 쥔 값으로 저장하므로 확인 안 됨이다")
+            .containsExactly(SavedLoginStatus.UNVERIFIED, SavedLoginStatus.UNVERIFIED);
     }
 
 
@@ -268,6 +276,7 @@ class BrowserLoginsUnjudgedTest {
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedValues).containsExactly(USER + "/fixed-pw");
+        assertThat(savedStatuses).as("사이트에 넣고 제출한 비밀번호라 쓸 수 있음").containsExactly(SavedLoginStatus.READY);
     }
 
 
@@ -290,6 +299,7 @@ class BrowserLoginsUnjudgedTest {
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedValues).containsExactly(USER + "/typed-pw");
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.READY);
     }
 
 
@@ -327,6 +337,7 @@ class BrowserLoginsUnjudgedTest {
         assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(filled).isEmpty();
+        assertThat(savedValues).as("판단 실패는 접근 제한 화면과 달리 저장하지 않는다").isEmpty();
     }
 
 
@@ -343,6 +354,7 @@ class BrowserLoginsUnjudgedTest {
         assertThat(filled).containsExactly(Map.of("username", USER, "password", SECRET));
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(savedStatuses).as("받은 값으로 로그인이 끝나 쓸 수 있음").containsExactly(SavedLoginStatus.READY);
         assertThat(judge.runs).as("첫 제출에서 화면 판단은 한 번이다").hasSize(1);
     }
 
@@ -465,7 +477,8 @@ class BrowserLoginsUnjudgedTest {
 
         assertThat(held).containsOnly((byte)0);
         assertThat(entry.heldPassword).isNull();
-        assertThat(savedValues).isEmpty();
+        assertThat(savedValues).as("DECISION121 의 확인 안 됨 저장 한 번뿐이고 카드를 닫을 때 다시 저장하지 않는다").hasSize(1);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
     }
 
 

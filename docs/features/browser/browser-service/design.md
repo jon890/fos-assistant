@@ -332,6 +332,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | `screen.navigate` | `{ url, ownedSites, pluginTabs }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
 | `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
+| `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
 - **누르기는 단계 하나짜리 `screen.act` 다**(DECISION18). 승인 없는 누르기(`browser_page_click`)와 승인한 묶음 조작, 구매를 이어 가는 조작(`BrowserPurchaseGrant`), 승인한 실행(`BrowserPageActRunner`)이 같은 동작을 쓴다. 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다.
 - **단계 하나의 칸**: `{ action, target, text?, option?, href?, free?, allowHuman? }` 다.

@@ -983,8 +983,10 @@ components:
           description: 저장한 인증 앱의 화면 이름이다
     SavedLoginStatus:
       type: string
+      description: READY 는 쓸 수 있음, UNVERIFIED 는 그 값으로 로그인한 적이 없어 확인 안 됨(자동 로그인에는 쓴다), RECHECK 는 다시 확인 필요다
       enum:
       - READY
+      - UNVERIFIED
       - RECHECK
     LoginMethod:
       type: object

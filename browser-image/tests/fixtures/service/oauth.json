@@ -1,0 +1,85 @@
+{
+  "description": "OAuth 승인 요청 주소 판정의 견본이다. 브라우저 서비스의 oauthAuthorize 와 Control Plane 의 OAuthRequests.authorize 가 같은 답을 내야 한다.",
+  "cases": [
+    {
+      "url": "https://accounts.example.com/o/oauth2/auth?client_id=abc&response_type=code&scope=email",
+      "authorize": true
+    },
+    {
+      "url": "https://id.example.net/authorize?response%5Ftype=code&client%5Fid=abc",
+      "authorize": true
+    },
+    {
+      "url": "https://id.example.net/authorize?response_type&client_id",
+      "authorize": true
+    },
+    {
+      "url": "https://accounts.example.com/o/oauth2/auth?client_id=abc&response_type=code&scope=email|",
+      "authorize": true
+    },
+    {
+      "url": "https://accounts.example.com/o/oauth2/auth?client_id=abc&response_type=code&scope=email&x={x}",
+      "authorize": true
+    },
+    {
+      "url": "https://accounts.example.com/o/oauth2/auth?client_id=abc&response_type=code&scope=email^",
+      "authorize": true
+    },
+    {
+      "url": "https://accounts.example.com/o/oauth2/auth?client_id=abc&response_type=code&scope=email&state=%zz",
+      "authorize": true
+    },
+    {
+      "url": "https://shop.example.com/a b?response_type=code&client_id=x",
+      "authorize": true
+    },
+    {
+      "url": "https://id.example.net/authorize?client_id=abc&request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3Ax",
+      "authorize": true
+    },
+    {
+      "url": "https://shop.example.com/login?continue=https%3A%2F%2Faccounts.example.com%2Fo%2Foauth2%2Fauth%3Fclient_id%3Dabc%26response_type%3Dcode%26scope%3Demail",
+      "authorize": true
+    },
+    {
+      "url": "https://id.example.net/authorize?client_id=abc;response_type=code",
+      "authorize": true
+    },
+    {
+      "url": "https://id.example.net/authorize?+client_id+=abc&response_type=code",
+      "authorize": true
+    },
+    {
+      "url": "https://shop.example.com/search?client_id=abc",
+      "authorize": false
+    },
+    {
+      "url": "https://shop.example.com/cart?response_type=json",
+      "authorize": false
+    },
+    {
+      "url": "https://shop.example.com/",
+      "authorize": false
+    },
+    {
+      "url": "https://shop.example.com/page#?client_id=a&response_type=code",
+      "authorize": false
+    },
+    {
+      "url": "https://shop.example.com/login?next=/cart",
+      "authorize": false
+    },
+    {
+      "url": " ",
+      "authorize": false
+    },
+    {
+      "url": "",
+      "authorize": false
+    },
+    {
+      "url": "https://shop.example.com/a?x=https%3A%2F%2Fshop.example.com%2Fb%3Fy%3Dhttps%253A%252F%252Faccounts.example.com%252Fo%252Foauth2%252Fauth%253Fclient_id%253Dabc%2526response_type%253Dcode%2526scope%253Demail",
+      "authorize": false
+    }
+  ]
+}

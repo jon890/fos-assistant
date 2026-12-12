@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
@@ -129,6 +130,11 @@ public class LoginCards {
         Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
         if (judgment == null || judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
+            if (judgment != null) {
+                // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 그 값으로 로그인한 적이 없어 확인 안 됨으로 저장한다(스펙 DECISION121).
+                // 쥔 값은 원격 화면으로 마칠 때 쓰려고 그대로 둔다
+                saveHeldUnverified(entry);
+            }
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, tab);
         }
@@ -193,7 +199,26 @@ public class LoginCards {
     }
 
 
-    /** 끝난 로그인을 저장한다. 간편 로그인으로 끝났으면 방식을 기록한다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. */
+    /** 판단 전 카드로 받아 쥔 아이디와 비밀번호를 확인 안 됨으로 저장한다. 쥔 값은 지우지 않는다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. */
+    private void saveHeldUnverified(LoginEntry entry) {
+        if (entry.heldUsername == null || entry.heldUsername.length == 0 || entry.heldPassword == null) {
+            return;
+        }
+        try {
+            SaveOutcome outcome = savedLogins.save(entry.userId, entry.site, entry.tab.loginHost(),
+                new LoginCredentials(entry.heldUsername.clone(), entry.heldPassword.clone()), SavedLoginStatus.UNVERIFIED);
+            log.info("card login held values saved unverified site={} outcome={}", entry.site, outcome);
+        } catch (RuntimeException ex) {
+            log.warn("card login unverified save failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /**
+     * 끝난 로그인을 저장한다. 간편 로그인으로 끝났으면 방식을 기록한다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. 비밀번호를 사이트에 넣고
+     * 제출하지 않고 판단 전 카드로 받아 쥔 값으로 저장하면(쿠키로 이미 로그인된 화면, 원격 화면으로 마친 로그인) 그 값으로 로그인한 적이 없어 확인 안
+     * 됨이다(스펙 DECISION112).
+     */
     SaveOutcome save(LoginEntry entry) {
         try {
             if (entry.provider != null && entry.provider.viaAccount()) {
@@ -208,7 +233,8 @@ public class LoginCards {
             if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
                 return SaveOutcome.SKIPPED;
             }
-            return savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(), new LoginCredentials(entry.username, entry.password));
+            return savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(), new LoginCredentials(entry.username, entry.password),
+                entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
         } catch (RuntimeException ex) {
             // 저장이 실패해도 로그인 탭과 잠금은 놓는다
             log.warn("card login save failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
@@ -398,7 +424,7 @@ public class LoginCards {
             if (got.username().length > 0) {
                 entry.username = LoginEntry.replace(entry.username, got.username());
             }
-            entry.password = LoginEntry.replace(entry.password, got.password());
+            entry.usePassword(got.password());
             got.wipe();
             finish.accept(entry);
             return state(entry, null);

@@ -24,6 +24,7 @@ export const OPERATIONS = {
   "screen.navigate": "POST",
   "screen.act": "POST",
   "screen.stop": "POST",
+  "screen.entry": "POST",
 } as const;
 
 export type Operation = keyof typeof OPERATIONS;
@@ -44,6 +45,8 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "screen.navigate": false,
   "screen.act": false,
   "screen.stop": true,
+  // 여는 항목 누르기도 한 번 눌린 뒤 다시 보내면 바뀐 화면의 다른 것을 누를 수 있다
+  "screen.entry": false,
 };
 
 /** 실패 응답의 원인 code 와 HTTP 상태 코드다. */

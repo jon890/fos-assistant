@@ -299,10 +299,18 @@ export function createService(options: ServiceOptions): Server {
         code: outcome.code,
         kind: outcome.kind,
         // 조작은 실제로 한 단계 수만 남긴다. 대상과 넣은 글은 남기지 않는다
-        ...(operation === "screen.act" && outcome.status === 200
+        // 여는 항목 누르기는 눌렀으면 한 단계다
+        ...((operation === "screen.act" || operation === "screen.entry") &&
+        outcome.status === 200
           ? {
               steps:
-                Number((outcome.body.result as { done?: unknown }).done) || 0,
+                operation === "screen.entry"
+                  ? Number(
+                      (outcome.body.result as { clicked?: unknown }).clicked ===
+                        true,
+                    )
+                  : Number((outcome.body.result as { done?: unknown }).done) ||
+                    0,
             }
           : {}),
       });

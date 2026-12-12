@@ -138,13 +138,17 @@ public class BrowserSavedLogin {
     }
 
 
-    /** 암호문을 쓰고 쓸 수 있는 상태로 둔다. 로그인 호스트도 이번 로그인의 것으로 바꾼다. */
-    public void storeValues(String loginHost, String usernameSealed, String passwordSealed, Long keyId, Instant now) {
+    /**
+     * 암호문을 쓰고 받은 상태로 둔다. 로그인 호스트도 이번 로그인의 것으로 바꾼다.
+     *
+     * @param status 그 값으로 로그인이 끝났으면 {@code READY}, 로그인한 적이 없으면 {@code UNVERIFIED}
+     */
+    public void storeValues(String loginHost, String usernameSealed, String passwordSealed, Long keyId, SavedLoginStatus status, Instant now) {
         this.loginHost = loginHost;
         this.usernameSealed = usernameSealed;
         this.passwordSealed = passwordSealed;
         this.contentKeyId = keyId;
-        this.status = SavedLoginStatus.READY;
+        this.status = status;
         this.savedAt = now;
     }
 
@@ -199,9 +203,17 @@ public class BrowserSavedLogin {
     }
 
 
-    /** 저장한 값으로 다시 로그인했다. */
+    /** 저장한 줄로 다시 로그인했다. 간편 로그인 방식으로 쓴 때도 여기 오므로 값의 상태는 바꾸지 않는다. */
     public void markUsed(Instant now) {
         this.lastUsedAt = now;
+    }
+
+
+    /** 저장한 아이디와 비밀번호를 넣고 제출해 로그인이 끝났다. 확인 안 됨인 값이면 쓸 수 있음으로 바꾼다(in-chat-login 스펙 REQ39). */
+    public void confirmValues() {
+        if (status == SavedLoginStatus.UNVERIFIED) {
+            this.status = SavedLoginStatus.READY;
+        }
     }
 
 

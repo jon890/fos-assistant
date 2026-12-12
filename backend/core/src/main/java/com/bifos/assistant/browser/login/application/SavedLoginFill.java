@@ -337,7 +337,12 @@ public class SavedLoginFill {
     /** 넣은 결과를 기록하고 까닭을 돌려준다. 끝났으면 {@code USED} 이고 까닭은 null 이다. 제출한 뒤 판단이 틀렸다고 보면 {@code wrong_password} 다. */
     SavedLoginReason result(Long userId, String site, Judged last) {
         if (last.step() == LoginStep.DONE) {
-            record(userId, site, SavedLoginEvent.USED, null);
+            try {
+                // 저장값을 넣고 제출해 끝났으니 그 값의 로그인이 확인됐다
+                savedLogins.recordValuesUsed(userId, site);
+            } catch (RuntimeException ex) {
+                log.warn("saved login record failed site={} kind={}", site, ex.getClass().getSimpleName());
+            }
             return null;
         }
         // 저장값을 제출한 뒤 판단이 틀렸다는 글을 찾은 것이라 확실한 틀림이다(설계 「PR8 단계와 카드」). 모델이 잘못 보면 사람이 한 번 다시 넣는 손해다.

@@ -144,7 +144,7 @@ class LoginApprovalsTest {
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
         when(driver.resumeWork(anyLong(), any())).thenReturn(true);
-        when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenReturn(SaveOutcome.SAVED);
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenReturn(SaveOutcome.SAVED);
     }
 
 
@@ -454,7 +454,7 @@ class LoginApprovalsTest {
         assertThat(entry.username).as("저장값으로 넣었으니 카드에 앞서 넣은 값은 저장 후보가 아니다").isNull();
         assertThat(entry.password).isNull();
         logins.end(key, true);
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
 
         UUID wrong = UUID.randomUUID();
         settled(wrong, approvalDigest(5, OTHER), approvalAnswer(OTHER));
