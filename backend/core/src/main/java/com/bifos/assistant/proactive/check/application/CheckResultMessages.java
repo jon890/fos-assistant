@@ -7,21 +7,15 @@ import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
-import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts.Plugin;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
-import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.port.CheckReportApprovalSource;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.dto.ToolOutcome;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
-import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +26,6 @@ import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 끝난 살펴보기의 결과 메시지를 만들어 기본 대화에 적는다(check-result-message 설계 「결과 메시지를 남기는 때(PR1)」).
@@ -48,9 +41,6 @@ public class CheckResultMessages {
     /** Hermes {@code web} 도구 묶음의 읽기 도구다. 하나라도 성공했으면 웹을 한 곳으로 센다. */
     static final Set<String> WEB_READ_TOOLS = Set.of("web_search", "web_extract");
 
-    static final String SHELL_NOTICE_BODY = "사람이 없는 실행이 실행 공간에서 명령을 실행했어요. 눌러서 실행 기록을 볼 수 있어요";
-    static final String SHELL_NOTICE_BODY_CASUAL = "사람이 없는 실행이 실행 공간에서 명령을 실행했어. 눌러서 실행 기록을 볼 수 있어";
-
     private final ExecutionToolOutcomes toolOutcomes;
     private final ConnectorToolNames toolNames;
     private final SourceReadSummaries sourceReads;
@@ -59,59 +49,18 @@ public class CheckResultMessages {
     private final ConversationNotices notices;
     private final AgentService agents;
     private final RoomNotices roomNotices;
-    private final NotificationService notifications;
-    private final CheckNotificationPolicy policy;
-    private final TransactionTemplate transactions;
-    private final Clock clock;
 
 
     /** 재료가 있으면 결과 메시지를 만들어 적는다. 재료가 없거나 다섯 칸이 모두 비면 적지 않는다. */
     void write(ProactiveCheckRun run, Long conversationId) {
         Optional<CheckResultMaterial> material = run.material();
         if (material.isEmpty()) {
-            notifyShellUseOnly(run);
             return;
         }
         Long rootId = run.rootExecutionId();
-        // 사람이 단추를 눌러 연 살펴보기는 지켜보고 있으므로 셸 사용을 세지 않는다
-        CheckResultFacts facts = facts(run.event(), conversationId, rootId, material.get(), run.check().trigger().unattended());
-        result(run.check().agentId(), rootId, material.get(), facts).ifPresentOrElse(
-            result -> roomNotices.result(run.check().userId(), result),
-            () -> notifyShellUse(run, facts.shellCalls()));
-    }
-
-
-    /**
-     * 결과 재료가 없는 실행(결과 형식 오류, 시간이나 도구 한도로 중단)도 셸 계열을 썼으면 알린다. 예외로 끝난 실행도 이 길로 부른다.
-     */
-    void notifyShellUseOnly(ProactiveCheckRun run) {
-        Long rootId = run.rootExecutionId();
-        if (rootId == null || !run.check().trigger().unattended()) {
-            return;
-        }
-        notifyShellUse(run, quietly("셸 호출 수", rootId, () -> toolOutcomes.shellCalls(rootId), 0L));
-    }
-
-
-    /**
-     * 결과 메시지가 남지 않은 실행이 셸 계열을 썼으면 쓴 수와 실행 기록 링크가 있는 알림 하나로 알린다. 조용한 시간이면 알림 줄만 만들어 두고
-     * 조용한 시간이 끝나는 시각에 낸다(스펙 REQ7). 알림의 갈 곳은 그 루트 실행의 실행 기록이다.
-     */
-    private void notifyShellUse(ProactiveCheckRun run, long shellCalls) {
-        if (shellCalls <= 0) {
-            return;
-        }
-        Long rootId = run.rootExecutionId();
-        quietly("셸 사용 알림", rootId, () -> {
-            transactions.executeWithoutResult(status -> notifications.notifyAt(
-                run.check().userId(),
-                NotificationKind.SHELL_USED,
-                "셸 명령 " + shellCalls + "개를 실행했어요",
-                NoticeBody.sentence(SHELL_NOTICE_BODY, SHELL_NOTICE_BODY_CASUAL),
-                rootId == null ? null : NotificationTarget.execution(rootId),
-                policy.unattendedNoticeAt(clock.instant())));
-            return null;
-        }, null);
+        CheckResultFacts facts = facts(run.event(), conversationId, rootId, material.get());
+        result(run.check().agentId(), rootId, material.get(), facts)
+            .ifPresent(result -> roomNotices.result(run.check().userId(), result));
     }
 
 
@@ -124,7 +73,7 @@ public class CheckResultMessages {
      * @param event 사건 실행이 살펴본 새 항목. 다른 계기와 이어진 답은 null
      */
     Optional<RoomResult> message(Long agentId, Long conversationId, Long rootId, EventBatch event, CheckResultMaterial material) {
-        return result(agentId, rootId, material, facts(event, conversationId, rootId, material, false));
+        return result(agentId, rootId, material, facts(event, conversationId, rootId, material));
     }
 
 
@@ -135,8 +84,7 @@ public class CheckResultMessages {
     }
 
 
-    private CheckResultFacts facts(
-        EventBatch event, Long conversationId, Long rootId, CheckResultMaterial material, boolean countShell) {
+    private CheckResultFacts facts(EventBatch event, Long conversationId, Long rootId, CheckResultMaterial material) {
         Map<String, ToolOutcome> outcomes = rootId == null ? Map.of() : quietly("도구 사건", rootId, () -> toolOutcomes.ofTree(rootId), Map.of());
         boolean webRead = WEB_READ_TOOLS.stream().map(outcomes::get).anyMatch(each -> each != null && each.anySucceeded());
         boolean needsUrls = material.newFindings().stream().anyMatch(each -> each.sourceUrl() != null);
@@ -148,9 +96,7 @@ public class CheckResultMessages {
         long waiting = rootId == null ? 0 : quietly("승인 수", rootId, () -> approvals.waitingCount(rootId), 0L);
         String spot = waiting == 0 ? null
             : quietly("점검 자리", rootId, () -> notices.publicIdOf(conversationId).map(UUID::toString).orElse(null), null);
-        long shell = rootId == null || !countShell ? 0
-            : quietly("셸 호출 수", rootId, () -> toolOutcomes.shellCalls(rootId), 0L);
-        return new CheckResultFacts(plugins(outcomes, rootId), webRead, Set.copyOf(urls), event, proposed, waiting, spot, shell);
+        return new CheckResultFacts(plugins(outcomes, rootId), webRead, Set.copyOf(urls), event, proposed, waiting, spot);
     }
 
 

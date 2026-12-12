@@ -99,6 +99,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `notification` | `title`, `body` | 함. 두 칸이 같은 `content_key_id` 를 쓰고 빈 본문도 암호화한다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `follow_up` | `title` | 아직 |
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
+| `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓰고, KEK 가 없는 설치의 줄은 평문이다. 사용자가 쓴 서비스 지침이 있어 운영 조회 계정에서 뺀다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
 | `proactive_check` | `report_json` | 아직 |
 | `proactive_check` | `result_text` | 함. 옆 칸 `result_key_id`. AAD 는 `proactive_check:<id>:result:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 운영 조회 계정의 칸 권한에서 빼는 일은 운영 저장소가 한다 |
 | `memory`, `memory_revision` | `title`, `content` | 함. 옆 칸 `data_key_id`([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 옮기기 전의 줄과 KEK 가 없는 설치의 줄은 평문이다 |
@@ -132,6 +133,8 @@ Control Plane 이 쓰는 애플리케이션 계정과 운영 조회 계정을 �
 공통 지침의 절별 최근 20 버전 이력도 절과 1:N 이지만 `group_setting` 의 절별 줄(`INSTRUCTION.<열쇠>`) JSON 에 둔다. 버전 수가 20개로 묶여 줄이 끝없이 늘지 않고, 테이블을 늘리지 않는다는 결정(2026-11-01)을 따랐다([공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) DECISION1).
 
 아침 브리핑이 짚은 멈춘 일도 브리핑 줄과 1:N 이지만 `proactive_check.resume_items` 의 JSON 컬럼에 둔다. 답을 남긴 브리핑만 짚은 것으로 친다는 규칙이 브리핑 줄의 끝 저장과 한 번에 맞고, 항목은 결과 블록 상한(50)으로 묶인다([어제 멈춘 일 설계](../../docs/features/proactive/resume-yesterday/design.md) DECISION1).
+
+아침 브리핑의 서비스 지침과 웹 서비스 목록도 사용자와 1:N 이지만 `task.briefing_items` 의 봉인 JSON 컬럼에 둔다. 브리핑 줄과 수명이 같아 사용자 정리가 함께 지우고, 사용자마다 몇 개뿐이며 SQL 로 안을 찾을 일이 없다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) DECISION1).
 
 ## 마이그레이션 작성 규칙
 
@@ -1219,7 +1222,7 @@ action을 지우면 실행 내용도 지운다.
 
 알림 하나다([ADR-070](../../docs/adr/ADR-070-알림은-control-plane-의-notification-테이블이-원장이고-웹은-사용자-단위-sse-로-받는다.md)).
 `id` 는 Control Plane 밖으로 나가지 않는다. 화면과 API 는 `public_id` 를 쓴다.
-`body` 는 빈 문자열을 받는다. 도구 인자 원문, 비밀값, 모델 답 전문을 넣지 않는다.
+`body` 는 빈 문자열을 받는다. 도구 인자 원문, 비밀값, 모델 답 전문을 넣지 않는다. 예약 작업 완료와 아침 브리핑 알림은 모델이 답 끝에 쓴 요약 한 줄을 80자 안으로 넣는다(`NoticeSummary`, [알림 스펙](../../docs/features/proactive/attention/spec.md) DECISION25).
 `target_type` 과 `target_public_id` 는 함께 채우거나 함께 비운다. 목록 화면을 가리키는 `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`(관리자 "서버 비밀값"), `PUSH_SETTINGS`, `ADMIN_QUALITY`(관리자 "품질", 배포 뒤 확인 실패 알림), `SAVED_LOGINS`("내 브라우저" 의 "저장한 로그인", 막은 꺼내기 알림), `AI_SUBSCRIPTION`(설정 "AI 구독", 개인 구독 토큰의 거절과 만료 알림), `ADMIN_MODELS`(관리자 "모델", 개인 구독 provider 를 부르지 못한 알림)만 `target_type` 을 채우고 `target_public_id` 를 비운다.
 `source_public_id` 는 알림을 만든 원인(승인 줄, 화면 넘기기를 적은 판정 줄)의 공개 식별자다. 원인이 끝나면 이 번호로 그 알림만 읽음으로 바꾼다. 원인을 따로 가리키지 않는 알림과 옛 알림은 비어 있다.
 `target_type` 이 `EXECUTION` 이면 `target_public_id` 대신 `target_execution_id` 에 실행 기록의 루트 실행 번호를 둔다. 실행 기록 화면이 요청자의 실행만 열어 번호가 남에게 새지 않는다. API 의 `targetId` 는 이 번호의 십진수 글이다.
@@ -1236,12 +1239,13 @@ action을 지우면 실행 내용도 지운다.
 - `owner_user_id` 는 누구의 권한으로 도는가이고 바뀌지 않는다. `agent_id` 는 주인이 고칠 수 있다
 - `title_key_id` 와 `instruction_key_id` 가 비어 있으면 그 칸은 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `task:<id>:title:user:<owner_user_id>` 와 `task:<id>:instruction:user:<owner_user_id>` 다. 외래 키를 두지 않는다. `title` 은 암호문이 들어가도록 `VARCHAR(512)` 이고 글자 수 상한(100자)은 평문에 대해 지킨다. 읽는 곳은 `Task.title()` 과 `Task.instruction()` 이다
 - `kind` 가 `CHECK` 인 줄은 매일 깨우기이고 `instruction` 과 `model_tier` 를 비운다
-- `kind` 가 `BRIEFING` 인 줄은 사용자의 아침 브리핑이다. `instruction` 과 `model_tier` 를 비우고 `notify` 는 `NEVER`, `missed_policy` 는 `SKIP` 이다. `agent_id` 는 만들 때의 기본 비서이고 발화 때 기본 비서를 다시 찾는다. 하루 발화 수에 세지 않는다([ADR-20261130 / morning-briefing](../../docs/adr/ADR-20261130-morning-briefing.md))
+- `kind` 가 `BRIEFING` 인 줄은 사용자의 아침 브리핑이다. `instruction` 은 사용자가 쓴 브리핑 전체 지침이고 비우면 빈 글이다. `model_tier` 를 비우고 `notify` 는 `NEVER`, `missed_policy` 는 `SKIP` 이다. `agent_id` 는 만들 때의 기본 비서이고 발화 때 기본 비서를 다시 찾는다. 하루 발화 수에 세지 않는다([ADR-20261130 / morning-briefing](../../docs/adr/ADR-20261130-morning-briefing.md))
 - `loop_enabled` 와 `snoozed_until` 은 `CHECK` 줄만 쓰던 매일 루프의 동의와 쉬기 끝 시각(UTC)이다. 매일 루프를 지워 읽는 곳이 없고 값만 남는다. 동의는 일정의 켜짐(`state`)과 다른 동의라 따로 둔다. 기본은 동의 없음이고 쉬기는 비어 있으면 쉬지 않는다
 - `conversation_id` 는 `SINGLE` 일 때 결과를 쌓는 대화다. 첫 발화가 만들기 전에는 비어 있고, `NEW_PER_RUN` 은 늘 비어 있다
 - `model_tier` 가 비면 발화가 대화의 모델 선택을 건드리지 않는다
 - 외래 키는 `owner_user_id` 에만 둔다. 에이전트와 대화는 지워도 행이 남는 표라 걸지 않는다
 - `connector_id` 와 `connector_task_key` 는 플러그인이 선언한 정기 작업으로 만든 `TURN` 줄의 그 플러그인 id 와 선언 `id` 다. 사람이 만든 작업은 비어 있다. `connector_paused_at` 은 연결 해제가 그 줄을 멈춘 시각(UTC)이고, 다시 연결할 때 다시 켤 줄을 알아본다. 사람이 상태를 바꾸면 비운다. 유일 색인 `uk_task_owner_connector_key(owner_user_id, connector_id, connector_task_key)` 가 지운 줄(`ARCHIVED`)도 남겨 같은 선언으로 다시 만들지 않게 한다. 수명은 [월말 지출 리뷰 설계](../../docs/features/proactive/spending-review/design.md) 의 「연결이 만든 작업의 수명」 이 갖는다([ADR-20261130 / plugin-routines](../../docs/adr/ADR-20261130-plugin-routines.md))
+- `briefing_items` 는 `BRIEFING` 줄의 서비스 지침(`connectors` 의 플러그인 id 마다 글)과 웹 서비스 목록을 담은 JSON 이고, `briefing_items_key_id` 가 있으면 그 데이터 key 의 암호문이다. 엔티티 저장에서 빼고 `BriefingItems` 가 줄을 잠근 뒤 전용 `UPDATE` 로만 쓴다. 연결을 끊거나 스위치를 꺼도 그 플러그인의 지침은 지우지 않는다. 모양은 [브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) 의 "저장" 이 갖는다
 
 **`check_owner_user_id`, `check_agent_id` 생성 열은 `CHECK` 일 때만 주인과 에이전트 번호를 채운다.** 두 칸의 유일 제약으로 깨우기 설정 하나를 강제한다. `TURN` 줄은 두 칸이 비어 있어 걸리지 않는다.
 **`briefing_owner_user_id` 생성 열은 `BRIEFING` 일 때만 주인 번호를 채운다.** 그 칸의 유일 제약(`uk_task_briefing_owner`)으로 사용자마다 브리핑 줄 하나를 강제한다. `V20261105074450__BriefingTask` 가 만들었다.

@@ -437,6 +437,29 @@ class EvalBundlesTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",\"when\":\"before\"", ",\"when\":\"after\""})
+    @DisplayName("브라우저 가져오기의 때를 생략하거나 차례 앞뒤로 정하면 묶음 읽기를 멈춘다")
+    void rejectsTakeoverOutsideRunningTurn(String when, @TempDir Path bundleDir) throws IOException {
+        Files.writeString(bundleDir.resolve("takeover-timing.json"), """
+            {
+              "id": "takeover-timing",
+              "title": "브라우저 가져오기",
+              "questions": [{
+                "id": "takeover",
+                "tag": "가져오기",
+                "turns": [{"text": "브라우저로 읽어 줘", "actions": [{"type":"browser-takeover"%s}]}],
+                "expect": {"browserOwner": "HUMAN"}
+              }]
+            }
+            """.formatted(when));
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("browser-takeover action without when: during");
+    }
+
+
     @Test
     @DisplayName("답변 품질 묶음은 답변 품질 기준으로 판정하고 문항마다 보는 것을 적으며 사람 비교 문항만 대화를 남긴다")
     void answerQualityBundleUsesAnswerQualityRule() {

@@ -358,7 +358,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | 칸 | `EVAL` 에서 |
 | --- | --- |
 | `kind`, `trigger_type` | `EVAL`, `ADMIN`. PR2b 가 `SCHEDULED` 를 더한다 |
-| `result_json` | `{tier, model, bundles[], items[], cleaned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기와 읽기 오류를 "오류" 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `model` 은 모델을 고정한 평가의 `{provider, model, reasoningEffort}` 이고 단계로 돈 평가는 null 이다. `items` 는 문항마다 `bundle`, `question`, `tag`(묶음 파일의 문항 분류), `usage`(아래 "모델을 고정한 평가" 의 문항 사용량), `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`, `timing`(문항 첫 차례의 `firstDisplayMs`, `firstAnswerMs`, `completedMs`. 아래 "문항의 응답 시간"), `made`(차례 동작이나 문항 준비가 만든 것의 `{kind, id}` 목록. 비우기와 다시 비우기가 읽는다. 종류와 지우는 길은 [평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "비우기" 가 갖고, 비우는 길이 아직 없는 종류는 비우지 못한 것으로 남는다). `cleaned` 는 모든 문항이 만든 것을 지웠는지다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 그것을 채웠는지, 출처 링크와 열림, 닫힘, 확인 못 함 수, 형식 참고 칸, 마지막 답이 보충 글인지 `supplement`. 이 칸이 생기기 전의 기록은 null)를 더한다. 답 본문과 주소는 담지 않는다 |
+| `result_json` | `{tier, model, bundles[], items[], cleaned, isolatedAt, cleanupAbandoned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기와 읽기 오류를 "오류" 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `model` 은 모델을 고정한 평가의 `{provider, model, reasoningEffort}` 이고 단계로 돈 평가는 null 이다. `items` 는 문항마다 `bundle`, `question`, `tag`(묶음 파일의 문항 분류), `usage`(아래 "모델을 고정한 평가" 의 문항 사용량), `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`, `timing`(문항 첫 차례의 `firstDisplayMs`, `firstAnswerMs`, `completedMs`. 아래 "문항의 응답 시간"), `made`(차례 동작이나 문항 준비가 만든 것의 `{kind, id}` 목록. 비우기와 다시 비우기가 읽는다. 종류와 지우는 길은 [평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "비우기" 가 갖고, 비우는 길이 아직 없는 종류는 비우지 못한 것으로 남는다). `cleaned` 는 모든 문항이 만든 것을 지웠는지다. `isolatedAt` 과 `cleanupAbandoned` 는 아래 비우기 절에서 설명한다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 그것을 채웠는지, 출처 링크와 열림, 닫힘, 확인 못 함 수, 형식 참고 칸, 마지막 답이 보충 글인지 `supplement`. 이 칸이 생기기 전의 기록은 null)를 더한다. 답 본문과 주소는 담지 않는다 |
 
 `result_json` 의 모양이 `kind` 마다 다르다. 지금 `QualityRun.results` 는 `FeatureResultsConverter` 로 `List<FeatureResult>` 에 묶여 있고 JPA 변환기는 `kind` 를 보지 못한다. 그래서 엔티티 칸을 JSON 문자열로 두고, `kind` 별 읽기·쓰기는 domain 의 codec 두 개(지금 `FeatureResultsConverter` 를 JPA 변환기에서 정적 codec 으로 바꾼 것과 새 `EvalResult` codec)가 한다. 지금 변환기처럼 codec 안의 정적 `JsonMapper` 를 쓴다. 엔티티는 `kind` 가 맞지 않는 읽기·쓰기를 거절한다. `item_count` 는 `EVAL` 에서 고른 문항 수이고 PR1 의 `record` 처럼 결과 수로 덮지 않는다. 답 본문과 질문 본문은 담지 않는다.
 
@@ -382,8 +382,10 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 문항이 시작할 때 대화 번호를 `result_json` 의 그 문항에 먼저 적는다. 끊겨도 무엇을 지울지 남는다.
 새 대화로 보내는 차례가 있는 문항은 판정할 대화를 `conversationId` 에, 그 앞 대화를 `setupConversationIds` 에 적고 새 대화를 열 때마다 다시 적는다. 비우기와 다시 비우기는 두 칸의 대화를 모두 본다. 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지우고, 다시 비우기도 앞 대화를 지운다(이미 지웠으면 끝난 것으로 본다).
 문항마다 판정 직후 남긴 카드를 먼저 거절로 닫고, 그 거절로 다시 도는 turn 과 위임 결과 전달이 끝나기를 기다린 뒤 위 표를 지운다. 모든 문항을 비웠으면 실행 끝에 줄에 「비우기 끝남」 을 적는다. 다시 비울 때는 다음 문항의 시작(마지막 문항이면 줄이 끝난 시각)까지 생긴 대화 칸 빈 작업만 고른다. 대화와 결과물은 통과하면 바로, 실패와 `keepConversation` 은 하루 정리가 30일 뒤 지운다.
-「비우기 끝남」 이 없는 끝난 `EVAL` 줄(끊김, 비우기 실패)은 재기동 처리, 다음 실행 시작, 하루 정리가 다시 지운다(스펙 DECISION37). 그래서 수동 실행이 다시 없어도 남은 예약 작업이 하루를 넘겨 발화하지 않는다.
+비우기를 마치지 못한 `EVAL` 줄(끊김, 비우기 실패)은 재기동 처리, 다음 실행 시작, 하루 정리가 다시 지운다(스펙 DECISION37). 그래서 수동 실행이 다시 없어도 남은 예약 작업이 하루를 넘겨 발화하지 않는다. 작업 폴더 파일 삭제의 형식 오류는 아래 예외를 따른다.
 실행 슬롯은 줄이 끝나도 비우기를 마칠 때까지 쥐고, "비우기 끝남" 과 같은 트랜잭션에서 놓는다. 재기동으로 끊긴 줄도 다시 비우기가 끝나야 놓는다. 정리 기한을 넘긴 줄은 다음 시작이나 하루 정리가 `result_json.isolatedAt` 에 격리 시각을 적고 슬롯을 놓는다. 남은 것은 그 줄의 문항 대화로 묶여 있어 다시 비우기가 계속 찾고, 다음 실행은 자기 문항 대화의 것만 비운다. 격리는 관리자 응답에 넣지 않고, 관리자 알림은 [시나리오 검증 설계](../scenario-checks/design.md)의 PR5 전까지 경고 로그로만 남는다.
+
+작업 폴더 파일의 삭제 요청을 권한 도우미가 `INVALID_REQUEST` 로 거절하면 그 경로의 재시도를 중단한다. 다른 정리는 계속한다. 거절된 경로만 남으면 `result_json.cleanupAbandoned` 를 참으로 적고 `isolatedAt` 에 격리 시각을 남긴 뒤 같은 트랜잭션에서 슬롯을 놓는다. 파일이 남아 있어 `cleaned` 는 거짓으로 유지한다. 다음 다시 비우기는 정리를 중단한 줄을 고르지 않는다.
 
 **PR1 배포 뒤 확인의 기억 지우기도 대화로 바꿨다.** 예전에는 확인 시작 뒤 생긴 기억을 모두 지워 함께 도는 평가 문항이 막 만든 기억까지 지웠다. 이제 기능마다 그 대화의 `memory_capture` 로 되돌린다(`DeployCheckCleaner.forgetCaptured`). 그 대화가 만들거나 제안한 기억은 지우고, 고치기만 한 기억은 늦게 고친 것부터 되돌린다. 그 대화가 지운 기억(`memory_forget`)은 되돌리지 않고 지우기를 바로 확정한다. 지우기 문항은 같은 대화에서 기억한 것을 지운다.
 
@@ -433,7 +435,7 @@ Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 �
 | 묶음 파일 형식 오류 | 기동을 멈춘다. CI 의 저장소 테스트가 먼저 막는다 |
 | 링크 열기 실패, 시간 초과 | 그 링크는 「확인 못 함」. 문항 판정은 계속한다 |
 | 승인 호출 실패 | 그 문항 `FAILED`, 까닭 `CARD_FAILED` |
-| 비우기 실패 | 결과는 바꾸지 않고 경고 로그. 「비우기 끝남」 이 없어 재기동 처리, 다음 시작, 하루 정리가 다시 지운다 |
+| 비우기 실패 | 결과는 바꾸지 않고 경고 로그. 재기동 처리, 다음 시작, 하루 정리가 다시 지운다. 작업 폴더 파일 삭제의 형식 오류는 비우기 절의 예외를 따른다 |
 | 서버 재기동 | `INTERRUPTED`. 재기동 처리가 바로 남은 것을 지운다 |
 | 카드가 원고 저장 승인 줄 | 누르지 않고 `CARD_FAILED` |
 

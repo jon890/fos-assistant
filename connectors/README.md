@@ -376,6 +376,7 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 
 **버전 PR**: main 에 조각이 들어오면 `.github/workflows/plugin-version.yml` 이 계약 버전 봇과 같은 App 으로 `plugin-version` 브랜치의 PR 하나를 연다. 계약 버전 PR 처럼 코디네이터가 머지한다.
 그 PR 은 `node scripts/checks/plugin-changes.ts apply` 의 결과만 담는다. 조각이 main 에 들어온 순서대로 조각마다 등급만큼 버전을 한 칸 올리고, 그날 날짜로 `CHANGELOG.md` 맨 위에 그 조각의 줄을 항목으로 쓴 뒤 조각을 지운다. 커리어의 `package.json` 과 서버 버전처럼 정의 파일과 같은 값인 자리도 함께 올린다.
+버전과 바뀐 점을 담는 연결 카탈로그 계약 자료 `test/resources/connector-argument-catalog.json` 도 `scripts/checks/plugin-version-apply.ts` 가 함께 다시 만든다. 버전 검사는 이 파일을 apply 결과 밖이어도 받고, 내용은 hermes-python 의 producer 대조 테스트가 본다.
 버전 PR 이 머지되기 전에 배포하면 화면에는 그동안 옛 버전과 옛 바뀐 점이 보인다. 배포와 다시 설치는 버전을 비교하지 않으므로 동작은 같다.
 조각이 main 에 들어왔는데 버전 PR 이 열리지 않으면 Actions 의 "플러그인 버전" 실행 기록을 본다. 정의 파일의 버전이 깨졌거나 조각 꼴이 틀리면 apply 가 실패한다.
 

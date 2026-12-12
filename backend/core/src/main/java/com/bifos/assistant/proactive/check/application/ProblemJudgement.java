@@ -30,7 +30,7 @@ import lombok.NoArgsConstructor;
  * 정한 결정은 ADR-093 의 까닭 표가 갖는다. 우선순위와 권한은 정하지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class ProblemJudgement {
+final class ProblemJudgement {
 
     private static final Set<String> ACTION_TYPES = Set.of("ACTION", "QUESTION");
     private static final Set<String> CONFIDENCES = Set.of("LOW", "MEDIUM", "HIGH");

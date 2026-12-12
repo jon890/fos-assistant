@@ -30,7 +30,6 @@ public final class EvalActionTrail {
     private boolean browserTouched;
     private final Set<String> holdConversations = new HashSet<>();
     private int duringDone;
-    private String duringFailure;
     private Set<UUID> approvalsBeforeRetry;
     private String retriedTool;
 
@@ -200,7 +199,6 @@ public final class EvalActionTrail {
     /** 차례 도중 동작을 새 차례에서 처음부터 센다. */
     public void startDuring() {
         duringDone = 0;
-        duringFailure = null;
     }
 
 
@@ -213,17 +211,6 @@ public final class EvalActionTrail {
     /** 이번 차례에서 마친 차례 도중 동작 수다. */
     public int duringCount() {
         return duringDone;
-    }
-
-
-    /** 차례 도중 동작이 실패했다. 부르는 쪽이 차례를 마친 뒤 이 까닭으로 문항을 멈춘다. */
-    public void duringFailed(String failure) {
-        duringFailure = failure;
-    }
-
-
-    public String duringFailure() {
-        return duringFailure;
     }
 
 

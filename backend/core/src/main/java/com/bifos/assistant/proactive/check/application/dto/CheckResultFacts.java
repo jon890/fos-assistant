@@ -13,7 +13,6 @@ import java.util.Set;
  * @param suggestions 그 트리가 낸 {@code PROPOSED} 할 일 수
  * @param approvals 그 트리에서 사람의 답을 기다리는 승인 수
  * @param spotPublicId 점검 자리의 공개 번호. 승인 줄의 링크가 쓴다. 모르면 null
- * @param shellCalls 사람이 없는 실행의 트리가 부른 셸 계열 도구 호출 수. 사람이 연 살펴보기와 쓰지 않은 실행은 0 이다(스펙 open-agent-tools REQ7)
  */
 public record CheckResultFacts(
     List<Plugin> plugins,
@@ -22,8 +21,7 @@ public record CheckResultFacts(
     EventBatch event,
     long suggestions,
     long approvals,
-    String spotPublicId,
-    long shellCalls) {
+    String spotPublicId) {
 
     public CheckResultFacts {
         plugins = List.copyOf(plugins);

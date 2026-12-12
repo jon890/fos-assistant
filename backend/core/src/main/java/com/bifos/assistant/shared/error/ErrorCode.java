@@ -130,6 +130,12 @@ public enum ErrorCode {
      * <p>실행 줄에 남는 이름이기도 하다.
      */
     PROVIDER_BLOCKED(HttpStatus.BAD_GATEWAY),
+    /**
+     * 실행이 성공으로 끝났는데 답 글이 비었고, 한 번 다시 물어도 비었다(answer-quality 스펙 REQ21). 화면은 질문 아래 「다시 시도」 를 보인다.
+     *
+     * <p>실행 줄에 남는 이름이기도 하다.
+     */
+    EMPTY_ANSWER(HttpStatus.BAD_GATEWAY),
     /** 하위 에이전트 실행이 실패했다. 실행 줄의 {@code error_code}에도 적는다. */
     ORCHESTRATION_STEP_FAILED(HttpStatus.BAD_GATEWAY),
     /**
@@ -371,6 +377,8 @@ public enum ErrorCode {
     TASK_LIMIT_REACHED(HttpStatus.CONFLICT),
     /** 예약 작업의 시각을 읽지 못했거나, 다음 시각이 없거나, 최소 간격보다 짧거나, 이미 지났다(ADR-079). */
     TASK_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST),
+    /** 아침 브리핑 줄의 서비스 지침 칸을 풀지 못해 고칠 수 없다(briefing-personalization 설계 「저장」). */
+    BRIEFING_ITEMS_UNREADABLE(HttpStatus.CONFLICT),
     /** 그 경로가 받지 않는 메서드로 왔다. 받는 메서드는 {@code Allow} 헤더가 적는다. */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
     /** 없는 경로다. 지운 경로를 옛 화면이 부를 때도 여기 온다. */

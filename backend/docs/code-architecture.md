@@ -277,6 +277,12 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 
 `connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
 
+승인 줄에 넘기기(사람에게 화면을 넘기는 카드)를 열고 `HANDOFF_REQUESTED` 알림을 내는 일은 `connector.action.application.HandoffOpenings` 로 한다.
+줄 저장, 알림을 낼지와 그 본문, 알림이 데려갈 대화, 카드를 다시 읽게 하는 변경 사건(`ConnectorActionChanged`)을 이 클래스가 맡는다.
+"보고 있는 대화면 알리지 않는다" 와 "미룬 알림은 같은 넘기기에 다시 내지 않는다" 도 이 클래스에서만 판단한다.
+부르는 쪽은 넘기기 종류와 탭, 알림 본문(`HandoffNotice`)만 정한다. 넘기기를 여는 하위 기능(`action`, `approval`, `handoff`, `browserlock`) 가운데 `action` 이 가장 아래라 여기에 둔다.
+알림 없이 넘기기만 적는 곳은 지금처럼 승인 줄에 직접 적는다. 준비 중 예상 밖 화면의 멈춤 카드, 직접 결제와 결제 뒤 탭 확인, 연결 카드를 로그인 카드로 바꾸기가 그렇다.
+
 **`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 설치와 확인 호출에 중계 주소를 넣으려고 `browser` 의 `BrowserGatewayTokens` 도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `attention` 은 `connector` 보다 위라 승인 대기를 읽으려고 `connector.action.application` 의 읽기 메서드를 부른다. `quality.taskoutcome` 도 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. `task` 는 예약 작업 지우기 승인 카드를 띄우려고 `connector.action.application.ControlPlaneApprovals` 를 부르고, 승인한 뒤의 지우기는 `connector.action.application.port.ControlPlaneActionRunner` 를 `task` 가 구현한다. `mcp` 의 예약 작업 도구는 `mcp.application.port.TaskRequests` 를 `task` 가 구현한다. 기억 지우기 승인 카드는 `mcp.application.port.MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인한 뒤의 지우기도 `connector.action` 의 `MemoryForgetRunner` 가 `memory.application.MemoryForgetting` 을 불러 한다. `memory` 와 `mcp` 는 `connector` 보다 아래 층이라 승인 줄을 직접 만들지 못한다. 연결 붙이기 승인 카드는 `mcp.application.port.ConnectorAttachRequests` 를 `connector.action` 이 구현하고, 승인한 뒤에는 `connector.action` 의 `ConnectorAttachRunner` 가 `connector.connection.application.ConnectorBindingService` 의 붙이기를 승인 트랜잭션 밖에서 부른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
@@ -425,7 +431,7 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 `spotlessCheck`는 원본을 바꾸지 않고 위반이 있으면 실패한다. 설정 파일과 고정 엔진은 Spotless의 태스크 입력에 포함된다.
 실제 Gradle 회귀 `test/spotless-jdt.test.ts`가 들여쓰기·빈 줄·주석·Java 컴파일·check 원본 불변·설정 변경 감지·2회 멱등성·위반 실패를 검사한다. Linux CI도 이 회귀를 실행한다.
 기본 범위는 `origin/main`과의 공통 조상 뒤 바뀐 파일이다. `-PformatAll=true`로 main/test Java 전체를 확인하거나 적용한다.
-전체 통일 전에 파일 길이와 품질 기준도 충족해야 한다. 포맷만으로 기준을 넘으면 파일 분리는 별도 관심사로 진행한다.
+전체 통일 전에 품질 기준도 충족해야 한다.
 실행 명령과 커밋 분리는 `backend/AGENTS.md`의 「포맷」 절이 갖는다.
 
 ### 구조 규칙의 기준 파일
@@ -492,28 +498,10 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 그 대신 기준에 든 파일에 같은 규칙의 위반이 새로 생겨도 잡지 못한다.
 그 파일을 고칠 때는 그 규칙의 위반을 모두 고치고 기준 줄을 지우는 것을 원칙으로 한다.
 
-### 파일 길이 기준 목록
+### 파일 길이
 
-`scripts/checks/check-file-length.mjs`가 언어 공통 파일 길이 규칙을 소유한다.
-빈 줄과 주석을 포함한 전체 줄 수를 세며 마지막 개행은 빈 줄로 더하지 않는다.
-`node scripts/checks/quality.ts check`, `scripts/dev/check-local.ts`, CI의 `quality` 단계에서 검사한다.
-
-상한과 검사 범위, 제외하는 시험 경로와 생성물은 `scripts/checks/check-file-length.mjs` 가 갖는다.
-데이터 표는 `scripts/checks/file-length-baseline.json`의 `exclusions`에 경로와 까닭을 명시한다.
-
-기존 긴 파일은 같은 파일의 `files`에 현재 줄 수를 기준값으로 둔다.
-기준 목록에 없는 파일이 상한을 넘거나, 목록에 든 파일이 기준값보다 커지면 실패한다.
-줄어들거나 삭제된 파일은 통과시키고 기준값을 낮추라는 안내만 낸다.
-병렬로 파일을 나누는 PR들이 기준 파일을 동시에 고쳐 충돌하지 않도록 갱신은 강제하지 않는다.
-
-```bash
-# cwd: 저장소 root
-node scripts/checks/check-file-length.mjs
-node scripts/checks/check-file-length.mjs --update
-```
-
-`--update`는 기준값을 실제 줄 수로 낮춘다. 상한 이하가 됐거나 삭제된 파일은 목록에서 뺀다.
-새 항목을 추가하거나 기준값을 올리지 않으며, 위반이 있으면 기준 파일을 바꾸지 않는다.
-갱신한 기준 파일은 같은 커밋에 넣는다. 새 코드는 기준 목록에 추가하지 않고 나눈다.
-Checkstyle의 `FileLength`와 lint의 `max-lines`는 이 검사로 대체한다.
-메서드와 함수 길이 경고는 그대로 유지한다.
+파일 줄 수 상한은 두지 않는다([rule-44](../../docs/code-rules/rule-44.md)).
+상한에 맞추려고 파일을 떼면 같은 상태를 여러 파일이 나눠 쓰는 얕은 모듈이 생긴다.
+파일은 줄 수가 아니라 책임과 모듈 경계로 나눈다.
+Checkstyle 의 `FileLength` 와 lint 의 `max-lines` 도 쓰지 않는다.
+메서드와 함수 길이 경고는 [rule-42](../../docs/code-rules/rule-42.md)가 그대로 유지한다.

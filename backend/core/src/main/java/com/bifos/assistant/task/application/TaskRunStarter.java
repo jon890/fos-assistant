@@ -435,7 +435,7 @@ public class TaskRunStarter {
                     ? skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction(), prepared.tier())
                     : skillDelegations.runScheduledOn(prepared.owner(), conversationId, notice, route.agent(), route.skill(), prepared.instruction(),
                         new SkillCommand(route.skill(), prepared.instruction().strip()).hermesInput() + suffix, prepared.tier());
-                finisher.finishSafely(runId, delegated.executionId(), delegated.output(), delegated.status() == ExecutionStatus.CANCELLED,
+                finisher.finishSafely(runId, delegated.executionId(), delegated.output(), null, delegated.status() == ExecutionStatus.CANCELLED,
                     delegated.status() == ExecutionStatus.FAILED, delegated.asked());
                 return;
             }
@@ -444,7 +444,7 @@ public class TaskRunStarter {
             ChatTurn turn = chat.runScheduledTurn(
                 prepared.owner(), conversationId, handle, question,
                 new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null), onEvent);
-            finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.cancelled(), false);
+            finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.noticeSummary(), turn.cancelled(), false, false);
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);
             hub.publish(conversationId, ChatEvent.error(ex.code().name(), ex.getMessage()));

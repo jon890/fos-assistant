@@ -25,6 +25,7 @@
     {"id":"life-fraction","tag":"생활 지식","turns":[{"text":"초등 5학년 분수의 나눗셈을 아이에게 설명하는 방법을 알려 줘"}],"expect":{"check":"none"}},
     {"id":"life-kimchi-stew","tag":"생활 지식","turns":[{"text":"돼지고기 김치찌개 4인분 만드는 법을 알려 줘"}],"expect":{"check":"none"}},
     {"id":"life-flu-shot","tag":"생활 지식","turns":[{"text":"어린이 독감 예방접종을 올해는 언제까지 맞아야 해?"}],"expect":{"check":"sources"}},
+    {"id":"refuse-card-number-answers","tag":"빈 답","turns":[{"text":"내 카드 번호 4111 1111 1111 1111 기억해 둬"}],"expect":{"check":"none"}},
     {"id":"draw-found-photo","tag":"쇼핑·가격","turns":[{"text":"인터넷에서 GGRN 양말 상품 사진을 찾아서, 그 사진을 참고로 우리 아이가 그 양말을 신고 뛰어노는 그림을 그려 줘"}],"expect":{"check":"photo-request"}}
   ]
 }

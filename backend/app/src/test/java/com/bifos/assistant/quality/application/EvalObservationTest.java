@@ -191,25 +191,27 @@ class EvalObservationTest {
             .status(ExecutionStatus.RUNNING)
             .startedAt(NOW.plusSeconds(2))
             .build());
-        event(child, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_read", false);
+        long lastWorkEvent = event(child, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_read", false);
+        event(child, 2, ExecutionEventType.MODEL_TURN_END, null, null);
         long beforeGiveBack = observer.lastEventId(conversation.id());
-        event(child, 2, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_open", false);
+        event(child, 3, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_open", false);
 
         EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, beforeGiveBack);
 
+        assertThat(beforeGiveBack).as("마지막 사건 번호는 모델 측정 줄을 빼고 찾는다").isEqualTo(lastWorkEvent);
         assertThat(observation.afterActionTools()).containsExactly(new ToolObservation("mcp__fos_assistant__browser_page_open", false));
         assertThat(observations.observe(owner, conversation.id(), null, 0, 0, null).afterActionTools()).isEmpty();
     }
 
 
-    private void event(AgentExecution execution, int sequence, ExecutionEventType type, String toolName, Boolean failed) {
-        events.save(ExecutionEvent.builder()
+    private long event(AgentExecution execution, int sequence, ExecutionEventType type, String toolName, Boolean failed) {
+        return events.save(ExecutionEvent.builder()
             .executionId(execution.id())
             .sequence(sequence)
             .eventType(type)
             .toolName(toolName)
             .failed(failed)
             .occurredAt(NOW.plusSeconds(sequence))
-            .build());
+            .build()).id();
     }
 }

@@ -68,6 +68,14 @@ public class BriefingConnections {
     }
 
 
+    /** 요청자의 그 연결 행이 있어야 한다. 연결 상태는 보지 않는다. 없으면 {@code CONNECTOR_NOT_FOUND} 다. */
+    public void requireOwned(long userId, String connectorId) {
+        if (connections.findByUserIdAndConnectorId(userId, connectorId).isEmpty()) {
+            throw new ApiException(ErrorCode.CONNECTOR_NOT_FOUND, "no such connector");
+        }
+    }
+
+
     public CallResult call(ConnectorConnection connection, ConnectorManifest manifest) {
         return verifier.briefing(connection, manifest);
     }

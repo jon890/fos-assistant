@@ -196,6 +196,7 @@ flowchart TD
 - 여는 주소로 게시·결제 같은 동작을 알아보는 판정은 두지 않는다(DECISION10).
 - 배포 때 이미 떠 있던 탭 열기·닫기 카드는 실행기가 없어 승인하면 실패로 끝난다(DECISION11).
 - 사람이 없는 실행 가운데 사건 살펴보기(`EVENT`)와 아침 브리핑(`BRIEFING`)은 지금처럼 fos-ctx 의 안전 목록(`hermes/plugins/fos-ctx/tool_guard.py`)이 브라우저 도구를 막는다. 이 PR 은 그 목록을 바꾸지 않는다. 카드 없는 동작이 도는 사람 없는 실행은 단추 살펴보기, 매일 깨우기, 예약 작업이다.
+- 개정(2026-12-11): 위 줄의 fos-ctx 안전 목록은 Hermes 내장 도구만 다룬다. fos-ctx 는 Control Plane MCP 도구를 묻지 않으므로, 브리핑 트리의 Control Plane 브라우저 도구는 지시 글로만 막혀 왔다. [아침 브리핑 맞춤 지침 설계](../../proactive/briefing-personalization/design.md) 의 "브리핑 트리의 브라우저 경계" 가 그 경계를 Control Plane 에 둔다. 그 범위(사용자가 브리핑에 등록한 웹 서비스의 사이트) 안에서는 이 절의 쓰기 판정을 넓혀 `role` 이 `tab`, `option` 인 요소, `aria-expanded` 가 붙은 링크, 정할 수 없는 누르기도 카드 없이 누른다. 켜고 끄는 요소, `aria-pressed` 단추, 사람만 할 요소, 꺼진 요소, 양식 제출 단추와 글 넣기는 그대로 막는다(스펙 DECISION31, 아직 구현하지 않았다)
 
 ### 두 번째 PR 체크 칸, 스위치, 고르기 칸 읽기
 

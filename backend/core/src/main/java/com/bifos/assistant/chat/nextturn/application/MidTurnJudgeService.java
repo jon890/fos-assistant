@@ -13,8 +13,7 @@ import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict.Action;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
-import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.turn.application.TurnSteers;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.chat.turn.application.port.OpenWorksSource;
@@ -68,7 +67,7 @@ public class MidTurnJudgeService {
     private final PendingMessageStore pendingMessages;
     private final ConversationRepository conversations;
     private final AppUserRepository users;
-    private final TurnCancellation turns;
+    private final TurnSteers steers;
     private final MidTurnJudgeRuns judgeRuns;
     private final MidTurnJudgeInput inputs;
     private final MidTurnJudgeExecutions judgeRecords;
@@ -188,35 +187,13 @@ public class MidTurnJudgeService {
         if (action == Action.STOP_WORK) {
             return applyWorkStop(conversation, owner, item, verdict);
         }
-        Optional<TurnHandle> live = liveTurn(conversation.id(), item.judgedExecutionId());
-        if (live.isEmpty()) {
-            return applyEnded(conversation, owner, item, action == Action.STOP_ANSWER ? verdict : null);
-        }
-        synchronized (live.get().steerLock()) {
-            if (live.get().steerSettled()) {
-                return applyEnded(conversation, owner, item, action == Action.STOP_ANSWER ? verdict : null);
-            }
-            switch (action) {
-                case LATER -> {
-                    if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
-                        return null;
-                    }
-                    // 대기 글 보기가 판단 중에서 나중에로 바뀐 것을 구독 중인 창이 다시 읽게 알린다
-                    hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
-                    return "LATER";
-                }
-                case STOP_ANSWER -> {
-                    PendingJudgment stopping = verdict.followUp() ? PendingJudgment.STOPPING_THEN_SEND : PendingJudgment.STOPPING;
-                    if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), stopping, item.judgedExecutionId(), clock.instant()))) {
-                        return null;
-                    }
-                }
-                default -> {
-                    if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), null, null, null).withSteering(item.id(), true))) {
-                        return null;
-                    }
-                }
-            }
+        MidTurnVerdict stop = action == Action.STOP_ANSWER ? verdict : null;
+        // 표시는 turn 끝의 정리와 겹치지 않게 적는다. 끝났거나 정리한 turn 이면 끝난 turn 의 길로 간다
+        Marked marked = steers.whileOpen(conversation.id(), item.judgedExecutionId(),
+            () -> markOpen(conversation, item, verdict),
+            () -> new Marked(applyEnded(conversation, owner, item, stop), true));
+        if (marked.done()) {
+            return marked.applied();
         }
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
         if (action == Action.STOP_ANSWER) {
@@ -224,6 +201,38 @@ public class MidTurnJudgeService {
         }
         steer.steer(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId());
         return "STEER";
+    }
+
+
+    /** 표시를 적은 결과다. {@code done} 이면 {@code applied} 가 판단을 반영한 결과이고, 아니면 표시만 적었고 보내기가 남았다. */
+    private record Marked(String applied, boolean done) {
+    }
+
+
+    /** 도는 turn 의 대기 글에 판단 결과의 표시를 적는다. {@code TurnSteers#whileOpen} 안에서 부른다. */
+    private Marked markOpen(Conversation conversation, PendingMessage item, MidTurnVerdict verdict) {
+        switch (verdict.action()) {
+            case LATER -> {
+                if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
+                    return new Marked(null, true);
+                }
+                // 대기 글 보기가 판단 중에서 나중에로 바뀐 것을 구독 중인 창이 다시 읽게 알린다
+                hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+                return new Marked("LATER", true);
+            }
+            case STOP_ANSWER -> {
+                PendingJudgment stopping = verdict.followUp() ? PendingJudgment.STOPPING_THEN_SEND : PendingJudgment.STOPPING;
+                if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), stopping, item.judgedExecutionId(), clock.instant()))) {
+                    return new Marked(null, true);
+                }
+            }
+            default -> {
+                if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), null, null, null).withSteering(item.id(), true))) {
+                    return new Marked(null, true);
+                }
+            }
+        }
+        return new Marked(null, false);
     }
 
 
@@ -258,7 +267,7 @@ public class MidTurnJudgeService {
      * 넣는다(스펙 DECISION24, DECISION27). 답이 끝났으면 넘기고 새 차례의 비서가 맡긴 일 구역을 보고 정한다.
      */
     private String applyWorkStop(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
-        if (liveTurn(conversation.id(), item.judgedExecutionId()).filter(handle -> !handle.steerSettled()).isEmpty()) {
+        if (!steers.isOpen(conversation.id(), item.judgedExecutionId())) {
             return applyEnded(conversation, owner, item, null);
         }
         boolean stopped;
@@ -428,12 +437,6 @@ public class MidTurnJudgeService {
         return queue.find(item.id())
             .filter(found -> found.judgment() == PendingJudgment.JUDGING && Objects.equals(found.judgedSince(), item.judgedSince()))
             .isPresent();
-    }
-
-
-    /** 그 루트 실행이 지금 그 대화에서 도는 turn 이다. */
-    private Optional<TurnHandle> liveTurn(Long conversationId, Long rootExecutionId) {
-        return turns.findByConversation(conversationId).filter(handle -> Objects.equals(handle.getExecutionId(), rootExecutionId));
     }
 
 

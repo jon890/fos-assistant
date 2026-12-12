@@ -18,6 +18,8 @@ PROVIDERS: dict[str, dict] = {
         "app_scope": "plugin",
         "accepts_scopes": False,
         "install_url": "https://github.com/apps/{slug}/installations/new",
+        # 교환한 사용자 토큰으로 이 App 의 설치가 있는지 본다. 사용자 토큰은 자기 App 의 설치만 본다.
+        "installations_url": "https://api.github.com/user/installations",
         "authorize_url": "https://github.com/login/oauth/authorize",
         # 오류도 HTTP 200 본문의 `error` 로 오고, `Accept: application/json` 이 없으면 폼 글로 답한다.
         "token_url": "https://github.com/login/oauth/access_token",
@@ -34,6 +36,7 @@ PROVIDERS: dict[str, dict] = {
         "app_scope": "shared",
         "accepts_scopes": True,
         "install_url": None,
+        "installations_url": None,
         "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
         "token_url": "https://oauth2.googleapis.com/token",
         "revoke_url": "https://oauth2.googleapis.com/revoke",

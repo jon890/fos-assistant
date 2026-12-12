@@ -241,6 +241,8 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 
 [알림](../attention/README.md) 의 종류에 `TASK_SUCCEEDED`, `TASK_FAILED`, `TASK_SKIPPED` 셋을 더한다. 받는 사람은 작업 주인이다.
 제목과 까닭 한 줄, 누르면 가는 곳은 `TaskNotices` 가 갖는다.
+`TASK_SUCCEEDED` 의 본문은 모델이 답 맨 끝 줄에 쓴 `<notice>…</notice>` 요약 한 줄이다(예: "새 채용 공고 3건, 마감 임박 1건"). 예약 turn 의 지시(`TurnIntent.NOTICE_LINE_RULE`)가 이 줄을 쓰라고 하고, Control Plane 이 답을 대화에 남기기 전에 떼어 80자에서 자른다(`NoticeSummary`). 요약 줄이 없으면(스킬 맡기기 작업 포함) 본문이 빈다. 누르면 그 답이 있는 기본 대화로 가고, 대화가 없으면 그 작업으로 간다.
+셸 사용은 알리지 않는다. 완료와 실패 알림의 본문과 결과 답에 셸 횟수를 붙이지 않고, 보고할 것 없이 끝났거나 사용자가 중지한 발화에도 셸 사용 알림을 내지 않는다. 셸 사용은 실행 기록에만 남는다([알림 스펙](../attention/spec.md) DECISION25).
 `TASK_FAILED` 는 발화가 기본 대화에 시작 알림 줄을 남겼으면 그 대화로, 남기기 전에 실패했으면(지시의 스킬을 모름) 그 작업으로 간다. 남기기 전에 실패한 발화는 대화 칸을 비운다([기본 대화 하나 설계](../../chat/single-chat-ui/design.md) DECISION28). `TASK_SKIPPED` 는 그 작업으로 간다.
 
 알림 설정이 `ON_FAILURE` 면 `TASK_FAILED` 와 `TASK_SKIPPED` 만, `NEVER` 면 아무것도 만들지 않는다. 알림은 `task_run` 의 상태를 바꾸는 트랜잭션 안에서 만든다.

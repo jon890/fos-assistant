@@ -59,7 +59,7 @@ class FakeProvider:
                 self.end_headers()
                 self.wfile.write(data)
 
-            do_POST = do_DELETE = handle_one
+            do_GET = do_POST = do_DELETE = handle_one
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.base = "http://127.0.0.1:%d" % self.server.server_address[1]
@@ -83,6 +83,7 @@ class ConnectorOAuthRoutesTest(ProfileApiRouteTest):
         providers = self.plugin.connector_oauth_providers.PROVIDERS
         for name, changes in {
             "github": {"token_url": self.fake.base + "/github/token",
+                       "installations_url": self.fake.base + "/github/user/installations",
                        "revoke_token_url": self.fake.base + "/github/applications/{client_id}/token",
                        "revoke_grant_url": self.fake.base + "/github/applications/{client_id}/grant"},
             "google": {"token_url": self.fake.base + "/google/token",
@@ -164,6 +165,32 @@ class ConnectorOAuthRoutesTest(ProfileApiRouteTest):
         """refresh token 없는 응답은 `app_rejected` 다."""
         self.fake.responses[("POST", "/github/token")] = (200, {"access_token": ACCESS, "token_type": "bearer"})
         self.assertEqual(self.exchange()[1], {"outcome": "app_rejected"})
+
+    def test_github_exchange_tells_whether_the_app_is_installed(self):
+        """GitHub 교환은 받은 사용자 토큰으로 설치 목록을 읽어 `installed` 를 답한다. 읽지 못하면 null 이고 Google 은 칸이 없다."""
+        self.fake.responses[("POST", "/github/token")] = (200, {
+            "access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 28800})
+        for listed, expected in (((200, {"total_count": 1, "installations": [{"id": 11}]}), True),
+                                 ((200, {"total_count": 0, "installations": []}), False),
+                                 ((200, {"installations": []}), False),
+                                 ((401, {"message": "Bad credentials"}), None),
+                                 ((500, {}), None)):
+            with self.subTest(listed=listed):
+                self.fake.responses[("GET", "/github/user/installations")] = listed
+                status, body = self.exchange()
+                self.assertEqual((status, body["outcome"], body["installed"]), (200, "ok", expected))
+                seen = self.fake.requests[-1]
+                self.assertEqual((seen["method"], seen["path"]), ("GET", "/github/user/installations"))
+                self.assertEqual(seen["headers"].get("Authorization"), "Bearer " + ACCESS)
+        # 설치를 읽는 일은 교환이 성공했을 때만 한다.
+        self.fake.requests.clear()
+        self.fake.responses[("POST", "/github/token")] = (200, {"error": "bad_verification_code"})
+        self.assertEqual(self.exchange()[1], {"outcome": "grant_revoked"})
+        self.assertEqual([request["method"] for request in self.fake.requests], ["POST"])
+        self.use_google()
+        self.fake.responses[("POST", "/google/token")] = (200, {
+            "access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 3599, "scope": " ".join(GOOGLE_SCOPES)})
+        self.assertNotIn("installed", self.exchange()[1])
 
     def test_file_branches_are_gone(self):
         """OAuth 파일을 쓰던 begin, commit, token-url 과 `stateless` 없는 교환, 본문에 refresh token 이 없는 갱신과 취소는 받지 않는다."""

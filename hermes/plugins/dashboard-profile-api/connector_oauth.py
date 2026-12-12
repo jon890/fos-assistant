@@ -77,7 +77,7 @@ def _body_problem(action: str, body) -> str | None:
 
 
 def _http(method: str, url: str, form: dict | None = None, json_body: dict | None = None,
-          basic: tuple[str, str] | None = None) -> tuple[int | None, dict | None]:
+          basic: tuple[str, str] | None = None, bearer: str | None = None) -> tuple[int | None, dict | None]:
     """서비스에 요청 하나를 보낸다. `(상태 코드, JSON 본문)` 이고, 연결 실패나 시간 초과면 `(None, None)` 이다."""
     headers = {"Accept": "application/json"}
     data = None
@@ -89,6 +89,8 @@ def _http(method: str, url: str, form: dict | None = None, json_body: dict | Non
         headers["Content-Type"] = "application/json"
     if basic is not None:
         headers["Authorization"] = "Basic " + base64.b64encode(("%s:%s" % basic).encode("utf-8")).decode("ascii")
+    elif bearer is not None:
+        headers["Authorization"] = "Bearer " + bearer
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
@@ -161,6 +163,21 @@ def _authorize_url(manifest: dict, body: dict) -> str | None:
         query.update(scope=" ".join(oauth["scopes"]), access_type="offline", prompt="consent",
                      include_granted_scopes="false", response_type="code")
     return provider["authorize_url"] + "?" + urllib.parse.urlencode(query)
+
+
+def _installed(provider: dict, access_token: str) -> bool | None:
+    """교환한 사용자 토큰으로 이 App 의 설치가 하나라도 있는지 본다. 읽지 못했으면 None 이다.
+
+    Control Plane 은 None 을 설치된 것으로 보고 연결을 이어 간다(설계 「GitHub App 설치」).
+    """
+    status, body = _http("GET", provider["installations_url"] + "?per_page=1", bearer=access_token)
+    if status != 200 or body is None:
+        return None
+    count = body.get("total_count")
+    if type(count) is int and count >= 0:
+        return count > 0
+    items = body.get("installations")
+    return len(items) > 0 if isinstance(items, list) else None
 
 
 def _token_request(provider: dict, form: dict) -> tuple[str, dict]:
@@ -246,9 +263,12 @@ def _exchange(manifest: dict, body: dict) -> dict:
     if provider["accepts_scopes"] and set(oauth["scopes"]) - set(granted):
         _log("exchange", connector, "scope_denied")
         return {"outcome": "scope_denied"}
+    result = {"outcome": "ok", "access_token": access, "expires_at": _expires_at(response),
+              "refresh_token": refresh, "granted_scopes": granted}
+    if provider.get("installations_url"):
+        result["installed"] = _installed(provider, access)
     _log("exchange", connector, "ok")
-    return {"outcome": "ok", "access_token": access, "expires_at": _expires_at(response),
-            "refresh_token": refresh, "granted_scopes": granted}
+    return result
 
 
 def _discard(manifest: dict, body: dict) -> None:

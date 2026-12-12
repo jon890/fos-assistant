@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.screenaction.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -102,7 +103,7 @@ class EvalBrowserTakeoverTest {
     @DisplayName("비서 일이 브라우저 차례를 쥔 뒤에 차례 도중 가져오기를 하면, 그 일의 다음 청하기가 TAKEN 으로 멈추고 이어 갈 카드를 남겨 사람 답 멈춤으로 보인다")
     void takeoverDuringTurnLeavesResumableCard() {
         AgentExecution running = McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
-        BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail);
+        BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail, 0, () -> 0L);
 
         assertThat(during.getAsBoolean()).as("비서가 차례를 쥐기 전에는 가져오지 않는다").isFalse();
         assertThat(turnRequests.request(running).reason()).isEqualTo(BrowserTurnReason.GRANTED);
@@ -123,7 +124,7 @@ class EvalBrowserTakeoverTest {
             Instant.now().minus(Duration.ofHours(1))));
         AgentExecution otherRun = McpCallSigner.running(executions, agents, user.id(), other.id(), PROFILE, "fos-" + UUID.randomUUID());
         AgentExecution running = McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
-        BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail);
+        BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail, 0, () -> 0L);
 
         assertThat(turnRequests.request(otherRun).reason()).isEqualTo(BrowserTurnReason.GRANTED);
         assertThat(turnRequests.request(running).granted()).isFalse();
@@ -142,14 +143,15 @@ class EvalBrowserTakeoverTest {
 
 
     @Test
-    @DisplayName("비서 일이 브라우저를 쥐기 전에 가져오면 새 일은 사람 차지(HUMAN)만 받고 카드를 남기지 않는다. 그래서 차례 앞 가져오기로는 멈춤과 이어 가기를 볼 수 없다")
-    void takeoverBeforeTurnLeavesNoCard() {
+    @DisplayName("차례 앞 가져오기를 실행기에 직접 넘겨도 거절하고 뒤이어 시작한 비서 일이 브라우저 차례를 받는다")
+    void rejectsTakeoverBeforeTurnWithoutHoldingBrowser() {
         EvalAction before = EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.BEFORE);
-        assertThat(actions.run(user, conversation.id(), conversation.publicId(), before, trail)).isNull();
+        assertThatThrownBy(() -> actions.run(user, conversation.id(), conversation.publicId(), before, trail))
+            .isInstanceOf(IllegalArgumentException.class);
 
         AgentExecution fresh = McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
 
-        assertThat(turnRequests.request(fresh).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        assertThat(turnRequests.request(fresh).reason()).isEqualTo(BrowserTurnReason.GRANTED);
         assertThat(openHumanBrowserCards()).isZero();
     }
 
@@ -157,7 +159,7 @@ class EvalBrowserTakeoverTest {
     @Test
     @DisplayName("차례가 끝날 때까지 비서가 브라우저를 쥐지 않으면 가져오지 않고(사람 차지 없음), 차례 도중 동작 실패로 까닭을 남긴다. 먼저 적은 사람 차지 기록은 비우기가 쥐지 않은 브라우저를 보고 그대로 둔다")
     void reportsWhenAgentNeverHeldBrowser() {
-        BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail);
+        BooleanSupplier during = actions.during(user, conversation.id(), conversation.publicId(), List.of(takeover()), trail, 0, () -> 0L);
 
         assertThat(during.getAsBoolean()).isFalse();
 

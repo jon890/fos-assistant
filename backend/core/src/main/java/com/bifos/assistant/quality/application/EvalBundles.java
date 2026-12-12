@@ -15,6 +15,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.io.IOException;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -112,6 +114,9 @@ public class EvalBundles {
             }
         }
         boolean[] missing = {false};
+        Map<String, String> workspaceNames = workspaceNames(question);
+        Pattern workspaceFiles = workspaceNames.isEmpty() ? null : Pattern.compile(String.join("|", workspaceNames.keySet().stream()
+            .sorted(Comparator.comparingInt(String::length).reversed()).map(Pattern::quote).toList()));
         UnaryOperator<String> text = value -> {
             if (value == null) {
                 return null;
@@ -127,12 +132,16 @@ public class EvalBundles {
                 matcher.appendReplacement(out, Matcher.quoteReplacement(filled));
             }
             matcher.appendTail(out);
-            return out.toString();
+            return workspaceFiles == null ? out.toString() : workspaceFiles.matcher(out)
+                .replaceAll(match -> Matcher.quoteReplacement(workspaceNames.get(match.group())));
         };
         UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
             .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo(),
-                turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer(), turn.plan(), turn.actions(), turn.whileRunning()))
+                turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer(), turn.plan(),
+                turn.actions().stream().map(action -> action.type() == EvalActionType.WORKSPACE_IMPORT
+                    ? action.withName(workspaceNames.get(action.name())) : action).toList(),
+                turn.whileRunning()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
@@ -148,6 +157,21 @@ public class EvalBundles {
         }
         return Optional.of(new EvalQuestion(
             question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires(), question.primaryName(), question.setup()));
+    }
+
+
+    /** 문항을 같은 평가 사용자가 다시 돌려도 작업 폴더 파일 이름이 겹치지 않게 한다. 가져오기가 읽는 확장자는 유지한다. */
+    private static Map<String, String> workspaceNames(EvalQuestion question) {
+        List<String> names = question.turns().stream().flatMap(turn -> turn.actions().stream())
+            .filter(action -> action.type() == EvalActionType.WORKSPACE_IMPORT).map(EvalAction::name).distinct().toList();
+        Map<String, String> scoped = new LinkedHashMap<>();
+        if (!names.isEmpty()) {
+            UUID execution = UUID.randomUUID();
+            for (String name : names) {
+                scoped.put(name, "eval-" + execution + "-" + (scoped.size() + 1) + name.substring(name.lastIndexOf('.')));
+            }
+        }
+        return scoped;
     }
 
 

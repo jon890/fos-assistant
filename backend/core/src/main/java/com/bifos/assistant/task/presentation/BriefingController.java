@@ -6,6 +6,7 @@ import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.dto.BriefingSetting;
 import com.bifos.assistant.task.presentation.TaskDtos.BriefingRequest;
 import com.bifos.assistant.task.presentation.TaskDtos.BriefingConnectorRequest;
+import com.bifos.assistant.task.presentation.TaskDtos.BriefingInstructionRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,6 +44,21 @@ public class BriefingController {
     public BriefingSetting updateConnector(@PathVariable String connectorId, @Valid @RequestBody BriefingConnectorRequest request) {
         CurrentUser user = currentUser.require();
         briefings.updateConnector(user.id(), connectorId, request.enabled());
+        return briefings.withConnectors(user.id(), briefings.get(user));
+    }
+
+
+    @PutMapping("/instruction")
+    public BriefingSetting updateInstruction(@RequestBody BriefingInstructionRequest request) {
+        CurrentUser user = currentUser.require();
+        return briefings.withConnectors(user.id(), briefings.updateInstruction(user, request.instruction()));
+    }
+
+
+    @PutMapping("/connectors/{connectorId}/instruction")
+    public BriefingSetting updateConnectorInstruction(@PathVariable String connectorId, @RequestBody BriefingInstructionRequest request) {
+        CurrentUser user = currentUser.require();
+        briefings.updateConnectorInstruction(user, connectorId, request.instruction());
         return briefings.withConnectors(user.id(), briefings.get(user));
     }
 }

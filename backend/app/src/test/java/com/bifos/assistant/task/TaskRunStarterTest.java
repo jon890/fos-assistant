@@ -1012,27 +1012,35 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("셸과 파일을 쓴 예약 작업은 완료 알림에 횟수와 실행 기록 링크를 붙인다")
-    void addsShellUseToCompletionNotice() {
+    @DisplayName("셸을 쓴 예약 작업의 완료 알림 본문은 모델이 답 끝에 쓴 요약 한 줄이고, 누르면 결과 대화로 가며 그 줄은 대화에 남지 않는다")
+    void completionNoticeCarriesSummaryLine() {
         Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ALWAYS);
         streamsToolCalls("terminal", "read_file", "web_search");
+        answerWith("정리한 답\n\n<notice>새 채용 공고 3건, 마감 임박 1건</notice>\n");
         TaskRun run = queued(fixture, SCHEDULED, NOW);
 
         starter.startQueued(NOW);
 
         TaskRun finished = awaitFinished(run);
+        Conversation conversation = conversations.findById(finished.conversationId()).orElseThrow();
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .last()
+            .extracting(ChatMessage::content)
+            .as("요약 줄과 셸 줄 없이 답만 남는다")
+            .isEqualTo("정리한 답");
         assertThat(notificationsOf(fixture.owner().id())).singleElement().satisfies(notification -> {
             assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SUCCEEDED);
-            assertThat(notification.body()).isEqualTo("셸 명령 2개를 실행했어요");
-            assertThat(notification.targetType()).isEqualTo(NotificationTargetType.EXECUTION);
-            assertThat(notification.targetExecutionId()).isEqualTo(finished.executionId());
+            assertThat(notification.body()).isEqualTo("새 채용 공고 3건, 마감 임박 1건");
+            assertThat(notification.targetType()).isEqualTo(NotificationTargetType.CONVERSATION);
+            assertThat(notification.targetPublicId()).isEqualTo(conversation.publicId());
         });
+        assertThat(stub().received().getLast().instructions()).as("요약 줄을 쓰라는 지시").contains("<notice>");
     }
 
 
     @Test
-    @DisplayName("완료 알림을 꺼도 코드 실행 횟수와 실행 기록 링크가 보고에 붙는다")
-    void addsShellUseToReportWithoutCompletionNotice() {
+    @DisplayName("완료 알림을 꺼도 셸을 쓴 예약 작업의 답에 셸 줄을 붙이지 않고 알림도 없다")
+    void noShellLineWithoutCompletionNotice() {
         Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ON_FAILURE);
         streamsToolCalls("execute_code");
         TaskRun run = queued(fixture, SCHEDULED, NOW);
@@ -1043,14 +1051,14 @@ class TaskRunStarterTest {
         assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId()))
             .last()
             .extracting(ChatMessage::content)
-            .isEqualTo("정리한 답\n\n셸 명령 1개를 실행했어요 ([실행 기록](/executions/" + finished.executionId() + "))");
+            .isEqualTo("정리한 답");
         assertThat(notificationsOf(fixture.owner().id())).isEmpty();
     }
 
 
     @Test
-    @DisplayName("밤에 셸을 쓰고 보고할 것이 없으면 아침에 실행 기록으로 가는 알림 한 건만 낸다")
-    void releasesOneShellNoticeAfterQuietHours() {
+    @DisplayName("밤에 셸을 쓰고 보고할 것이 없으면 아침이 되어도 셸 사용 알림을 내지 않는다")
+    void noShellNoticeForSilentRun() {
         Instant night = Instant.parse("2026-11-01T13:00:00Z");
         Instant morning = Instant.parse("2026-11-01T22:00:00Z");
         clock.set(night);
@@ -1064,22 +1072,10 @@ class TaskRunStarterTest {
         TaskRun finished = awaitFinished(run);
         assertThat(finished.reason()).isEqualTo(TaskRunReason.NOTHING_TO_REPORT);
         Long userId = fixture.owner().id();
-        assertThat(notifications.countByUserIdAndReadAtIsNull(userId)).isEqualTo(1L);
-        assertThat(notificationsOf(userId)).isEmpty();
-        clock.set(morning.minusSeconds(1));
-        notificationReleaser.runScheduled();
-        assertThat(notificationsOf(userId)).isEmpty();
-
         clock.set(morning);
         notificationReleaser.runScheduled();
-        notificationReleaser.runScheduled();
-        assertThat(notificationsOf(userId)).singleElement().satisfies(notification -> {
-            assertThat(notification.kind()).isEqualTo(NotificationKind.SHELL_USED);
-            assertThat(notification.title()).isEqualTo("셸 명령 1개를 실행했어요");
-            assertThat(notification.targetType()).isEqualTo(NotificationTargetType.EXECUTION);
-            assertThat(notification.targetExecutionId()).isEqualTo(finished.executionId());
-            assertThat(notification.deferred()).isFalse();
-        });
+        assertThat(notifications.countByUserIdAndReadAtIsNull(userId)).as("미뤄 둔 알림도 없다").isZero();
+        assertThat(notificationsOf(userId)).isEmpty();
     }
 
 

@@ -25,19 +25,20 @@
 
 | 자리 | 맡는 것 |
 | --- | --- |
-| `chat/nextturn/application/SteerService`(새) | 끼울지 판정과 Hermes `steer` 호출 |
-| `chat/nextturn/application/SteerLedger`(새) | 말풍선 상태와 대기 줄의 모든 steer 변경(받음, 거절, 모름, `settle`, 다음 turn 에서 `CARRIED_OVER`, 남은 「끼우는 중」 기동 정리, 정리 못 한 실행 다시 정리). steer 상태 규칙의 주인은 여기 하나다. `NextTurnDispatcher` 를 주입하지 않아 `ChatTurnRunner` 가 포트로 주입해도 빈 순환이 없다. 다음 turn 을 여는 것은 여전히 `NextTurnDispatcher.tryNext` 하나다 |
+| `chat/turn/application/TurnSteers`(2026-12-12) | turn 하나에서 끼운 글의 수명. 끼울 수 있는 turn 인지, Hermes `steer` 호출과 결과 저장의 차례, 끼우기와 turn 끝 정리를 차례로 돌리는 잠금, run 마다의 결과와 끝난 방식의 판단, 실패한 정리의 재시도. 부르는 쪽은 사건(turn 시작, run 끝, 다음 run 시작, turn 끝, 끼우기)만 알린다. 아래 절의 "handle 의 steer 잠금" 과 "정리됨" 표시는 이 안에 있고 밖으로 나오지 않는다 |
+| `chat/nextturn/application/SteerService`(새) | 그 글이 판단 대상인지 보고 `TurnSteers` 에 끼우기를 넘긴다 |
+| `chat/nextturn/application/SteerLedger`(새) | 말풍선 상태와 대기 줄의 모든 steer 변경(받음, 거절, 모름, `settle`, 다음 turn 에서 `CARRIED_OVER`, 남은 "끼우는 중" 기동 정리)의 저장. 끝난 방식마다 말풍선이 어떤 상태가 되는지는 여기서 정하고, 언제 어떤 방식으로 정리할지와 정리 못 한 실행을 다시 정리하는 것은 `TurnSteers` 가 한다. `NextTurnDispatcher` 를 주입하지 않아 `ChatTurnRunner` 가 포트로 주입해도 빈 순환이 없다. 다음 turn 을 여는 것은 여전히 `NextTurnDispatcher.tryNext` 하나다 |
 | `PendingMessageService.enqueue` | 지금처럼 저장한 뒤, `tryNext` 전에 `SteerService.trySteer` 를 부른다 |
 | `PendingMessageStore`·`PendingMessages` | 대기 글에 두 칸을 더한다. 「끼우는 중」 표시와 이미 보인 말풍선 번호. 바꾸기는 지금처럼 대화 줄을 잠근 `change` 하나로 한다 |
-| `TurnCancellation`·`TurnHandle` | 루트 run(`apiBaseUrl`, profile, run 번호), turn 종류, 도는 하위 에이전트 수, 「정리됨」 표시를 더한다. steer 호출과 turn 의 `settle` 이 같은 handle 의 잠금을 잡아 차례로 돈다. `rekey` 가 비우는 `runs` 와 따로 둔다 |
-| `ChatTurnRunner` | `runTurn` 의 바깥 `finally` 에서 잠금을 풀기 전에 포트의 `settle` 을 부르고 끝난 방식과 결과를 넘긴다. `ChatTurnStopper` 는 바꾸지 않는다 |
-| `RecoveredRunRecorder` | 재시작 정리(`RestartReconciler`)가 끝낸 루트 실행의 결과를 같은 `settle` 에 넘긴다. 남은 「끼우는 중」 은 `SteerLedger` 의 기동 리스너가 그보다 먼저 정리한다 |
+| `TurnCancellation`, `TurnHandle` | 루트 run(`apiBaseUrl`, profile, run 번호), turn 종류, 도는 하위 에이전트 수를 더한다. 끼운 글의 상태(잠금, "정리됨" 표시, run 결과)는 handle 이 들고 `TurnSteers` 만 고친다. `rekey` 가 비우는 `runs` 와 따로 둔다 |
+| `ChatTurnRunner` | 실행 줄을 만들면 turn 시작을, run 이 결과를 내면 run 끝을, `runTurn` 의 바깥 `finally` 에서 잠금을 풀기 전에 turn 끝을 `TurnSteers` 에 알린다. 끝난 방식은 `TurnSteers` 가 정한다. `ChatTurnStopper` 는 바꾸지 않는다 |
+| `RecoveredRunRecorder` | 재시작 정리(`RestartReconciler`)가 끝낸 루트 실행의 결과를 `TurnSteers.settleRecovered` 에 넘긴다. 남은 "끼우는 중" 은 `SteerLedger` 의 기동 리스너가 그보다 먼저 정리한다 |
 | `ChatTurnRouting.saveQuestion` | 대기 글로 여는 turn 에서 말풍선 번호가 붙은 글은 새 행을 만들지 않고 같은 트랜잭션에서 포트로 그 행을 `CARRIED_OVER` 로 바꾼다 |
 | `HermesRunsClient`·`HttpHermesRunsClient` | `steer(apiBaseUrl, profile, runId, text)` 와 결과의 `pendingSteer`. steer 는 읽기 제한 시간이 짧은 요청 factory 를 따로 둔 `RestClient` 로 보낸다(지금 클라이언트는 `readTimeout` 하나를 쓴다) |
 | 화면 `use-conversation-queue.ts`·`use-conversation-events.ts`·`message-bubble.tsx` | `steer: true` 싣기, `steer` 사건으로 말풍선 넣기와 상태 바꾸기, 답 위 자리, 안내 줄, 다시 생성 단추 숨기기 |
 
 의존 방향은 `SubFeatureOrder`(`turn` < `nextturn` < `recovery`)를 따른다. `nextturn` 과 `recovery` 는 `turn` 을 부를 수 있고 `turn` 은 그 둘을 부르지 못한다.
-`turn` 쪽 `ChatTurnRunner` 와 `ChatTurnRouting` 이 steer 상태를 바꿔야 하므로 `turn/application/port` 에 `TurnSteerLedger` 포트를 두고 `nextturn` 의 `SteerLedger` 가 구현한다. `recovery` 의 `RecoveredRunRecorder` 는 `nextturn` 을 직접 부른다. steer 의 기동 정리는 재시작 정리 설정에 묶지 않고 `SteerLedger` 의 기동 리스너가 돈다.
+`turn` 쪽 `TurnSteers` 와 `ChatTurnRouting` 이 steer 상태를 저장해야 하므로 `turn/application/port` 에 `TurnSteerLedger` 포트를 두고 `nextturn` 의 `SteerLedger` 가 구현한다. `recovery` 의 `RecoveredRunRecorder` 는 `turn` 의 `TurnSteers` 를 부른다. steer 의 기동 정리는 재시작 정리 설정에 묶지 않고 `SteerLedger` 의 기동 리스너가 돈다.
 
 ## 인터페이스와 데이터
 
@@ -119,7 +120,7 @@ enqueue(steer=true)
 
 ### turn 이 끝날 때(`settle`)
 
-`ChatTurnRunner.runTurn` 의 바깥 `finally` 가, 잠금을 풀기 전에 `settle(handle, outcome, pendingSteer)` 를 부른다. 결과를 판정한 경로, 중지, 예외 경로가 모두 지난다. handle 의 steer 잠금을 잡으므로 도는 steer 요청이 먼저 끝나고, 같은 잠금 안에서 「정리됨」 을 세운다.
+`ChatTurnRunner.runTurn` 의 바깥 `finally` 가, 잠금을 풀기 전에 `TurnSteers.turnEnded` 를 부른다. 결과를 판정한 경로, 중지, 예외 경로가 모두 지난다. `TurnSteers` 가 그때까지 받은 run 결과와 중지 여부로 끝난 방식을 정하고, handle 의 steer 잠금을 잡아 도는 steer 요청이 끝난 뒤 같은 잠금 안에서 "정리됨" 을 세우고 `SteerLedger.settle` 로 저장한다. run 이 둘인 turn 의 규칙은 [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md) 의 2026-12-12 개정이 갖는다.
 
 | 끝난 방식 | 그 실행의 `DELIVERED` 말풍선 |
 | --- | --- |
@@ -128,7 +129,7 @@ enqueue(steer=true)
 | 중지, `pendingSteer` 있음 | 완료와 같은 방법으로 맞춘 뒤쪽 묶음만 `NOT_DELIVERED`, 나머지는 `UNCONFIRMED`. 맞는 묶음이 없으면 모두 `UNCONFIRMED`. 모두 대기 줄 앞에 넣고 멈춘다 |
 | 중지(`pendingSteer` 없음), 결과 조회 실패(Hermes 404, 시간 초과, 연결 실패), 그 밖의 예외 | 모두 `UNCONFIRMED`. 대기 줄 앞에 넣고 멈춘다 |
 
-`settle` 의 말풍선 상태 변경, 대기 줄 앞에 넣기, 멈춤은 `SteerLedger` 의 한 트랜잭션이다. 말풍선이 없는 turn 은 아무것도 하지 않는다. 실패하면 삼키지 않고 경고를 남긴 뒤 그 실행 번호와 끝난 방식을 메모리에 적어 둔다. 그 대화의 다음 `tryNext` 가 그 실행만 같은 방식으로 다시 정리한다. 「전달됨」 말풍선만 보고 다시 정리하지 않는다. 완료로 정리해 「전달됨」 으로 남긴 말풍선과 구분할 수 없어, 되돌리면 이미 따른 지시가 다시 실행될 수 있다. 서버가 다시 뜨면 이 기억은 사라지고 그 말풍선은 「전달됨」 으로 남는다.
+`settle` 의 말풍선 상태 변경, 대기 줄 앞에 넣기, 멈춤은 `SteerLedger` 의 한 트랜잭션이다. 말풍선이 없는 turn 은 아무것도 하지 않는다. 실패하면 `TurnSteers` 가 경고를 남긴 뒤 그 실행 번호와 끝난 방식을 메모리에 적어 둔다. 그 대화의 다음 `tryNext` 가 그 실행만 같은 방식으로 다시 정리한다. "전달됨" 말풍선만 보고 다시 정리하지 않는다. 완료로 정리해 "전달됨" 으로 남긴 말풍선과 구분할 수 없어, 되돌리면 이미 따른 지시가 다시 실행될 수 있다. 서버가 다시 뜨면 이 기억은 사라지고 그 말풍선은 "전달됨" 으로 남는다.
 재시작 정리가 끝난 run 을 물어 얻은 결과를 적는 `RecoveredRunRecorder.settle`·`failWithout` 이 그 결과를 그대로 넘긴다. 그 호출이 줄을 적었을 때만 넘긴다. 다른 쪽이 이미 적은 줄은 그쪽이 정리했다. 기동 리스너는 남은 「끼우는 중」 만 정리하고 「전달됨」 말풍선은 훑지 않는다. `pending_steer` 가 있으면 REQ3 대로, 결과가 없거나 run 이 없으면 「결과 모름」 이다.
 
 ### 대기 글로 여는 turn

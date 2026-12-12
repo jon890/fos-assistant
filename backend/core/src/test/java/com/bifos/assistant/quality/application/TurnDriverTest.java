@@ -14,6 +14,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -34,8 +36,10 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -207,6 +211,43 @@ class TurnDriverTest {
 
         driver.settle(EVALUATION, CONVERSATION, true);
         verify(delegations).stopRunningChildrenOf(5L);
+    }
+
+
+    @Test
+    @DisplayName("실행이 도는 중 차례 동작이 거절되면 보내기 대기를 끝내고, 실행 중지는 부르는 쪽에 맡긴다")
+    void propagatesDuringActionRejectionWhileTurnRuns() {
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
+        when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
+        EvalActionRejected rejected = new EvalActionRejected("서버가 거절했어요 BROWSER_APPROVAL_RUNNING");
+
+        try {
+            assertThatThrownBy(() -> driver.send(EVALUATION, CONVERSATION, "질문", List.of(), null, Instant.now().plusSeconds(1), () -> {
+                throw rejected;
+            })).isSameAs(rejected);
+            verify(chat, never()).stop(any(), anyLong());
+        } finally {
+            release.countDown();
+        }
+    }
+
+
+    @Test
+    @DisplayName("차례가 닫혔어도 루트 종료 기록과 맡긴 일 정리가 끝나기까지 사용량 수집을 기다린다")
+    void waitsForRootAndDelegationAfterTurnCloses() {
+        AgentExecution root = mock(AgentExecution.class);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+        when(root.status()).thenReturn(ExecutionStatus.RUNNING, ExecutionStatus.CANCELLED, ExecutionStatus.CANCELLED);
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false, true);
+
+        assertThat(driver.awaitStopped(CONVERSATION)).isTrue();
+
+        verify(root, atLeastOnce()).status();
+        verify(observer, times(2)).delegationSettled(CONVERSATION);
     }
 
 

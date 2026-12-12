@@ -386,9 +386,6 @@ public class ProactiveCheckService {
                 if (returned) {
                     // 잠금을 푼 뒤, 자리 정리 전에 적는다. 정리 뒤면 실행 사건의 detail 이 비워진다(check-result-message 설계 DECISION13)
                     recordQuietly(() -> resultMessages.write(run, conversationId), conversationId);
-                } else {
-                    // 예외나 중단으로 끝나도 셸을 썼으면 알린다(REQ7)
-                    recordQuietly(() -> resultMessages.notifyShellUseOnly(run), conversationId);
                 }
                 if (run.check().trigger() != CheckTrigger.BRIEFING) {
                     // 잠금을 푼 뒤에 본다. 승인을 기다리거나 결과를 전하는 turn 이 열렸으면 정리기가 나중에 지운다
@@ -422,12 +419,11 @@ public class ProactiveCheckService {
             recordQuietly(run::saveSuggestions, conversationId);
             recordQuietly(() -> run.record(delegations), conversationId);
             if (run.check().trigger() == CheckTrigger.BRIEFING) {
-                recordQuietly(() -> briefingFinish.answered(run.check()), conversationId);
+                recordQuietly(() -> briefingFinish.answered(run.check(), run.noticeSummary()), conversationId);
             }
             if (run.event() != null) {
                 recordQuietly(() -> events.publishEvent(new EventCheckEnded(
-                    run.check().userId(), conversationId, run.event(), run.notifyCount(), clock.instant(),
-                    run.shellCalls(), rootId)), conversationId);
+                    run.check().userId(), conversationId, run.event(), run.notifyCount(), clock.instant())), conversationId);
             }
         } else if (run.limitStopped() || turns.isStopConfirmed(handle)) {
             log.info("멈춘 살펴보기가 예외로 끝났다 conversationId={}", conversationId, failure);

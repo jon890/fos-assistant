@@ -1,6 +1,7 @@
 package com.bifos.assistant.skill.upload.application.dto;
 
 import com.bifos.assistant.skill.library.application.dto.SkillPackageProblem;
+import com.bifos.assistant.skill.library.application.dto.SkillPackageReason;
 import java.util.List;
 
 /**

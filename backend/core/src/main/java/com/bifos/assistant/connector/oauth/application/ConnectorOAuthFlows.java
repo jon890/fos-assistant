@@ -84,7 +84,7 @@ public class ConnectorOAuthFlows {
      * 시작한 흐름 하나다.
      *
      * @param fields 연결이 만들어지면 저장할 단추 밖 칸 값과 연결 방식
-     * @param pkce 로그인 주소에 challenge 를 넣었는가. 넣었으면 교환에 verifier 를 보낸다
+     * @param pkce 로그인 주소에 challenge 를 넣었는가. 넣었으면 교환에 verifier 를 보낸다. GitHub App 설치 화면으로 보낸 흐름만 false 다
      * @param values 단추 밖 칸 값. 연결 커밋 때 refresh token 과 함께 암호문 칸에 쓴다
      */
     private record Flow(
@@ -128,10 +128,11 @@ public class ConnectorOAuthFlows {
             });
             try {
                 String nonce = signer.newRandom();
-                // 플러그인마다 두는 앱(GitHub App)은 설치 화면으로 보낸다. 그 화면은 challenge 를 받을 자리가 없다.
+                // GitHub App 도 허락 화면으로 먼저 보낸다. 이미 설치된 계정은 설치 화면을 거치지 않는다. 설치가 없으면 돌아온 뒤 설치 화면으로
+                // 보낸다(docs/features/connectors/connector-oauth/design.md 의 「GitHub App 설치」).
                 Flow flow = new Flow(
                     connection.id(), nonce, verifier.oauthFields(manifest, accepted, auth), redirectUri,
-                    app.appSlug() == null, clock.instant().plus(ConnectorOAuthSigner.STATE_TTL), Map.copyOf(accepted));
+                    true, clock.instant().plus(ConnectorOAuthSigner.STATE_TTL), Map.copyOf(accepted));
                 String url = authorizeUrl(user.id(), connectorId, app, flow);
                 latest.put(connection.id(), nonce);
                 return url;
@@ -148,7 +149,7 @@ public class ConnectorOAuthFlows {
      *
      * @param code 서비스가 준 코드. 거절했거나 이미 설치된 앱이면 없다
      * @param error 서비스가 준 오류 낱말. 있으면 거절로 본다
-     * @param setupAction GitHub App 설치 화면이 준 값. 코드 없이 이 값만 오면 허락 화면으로 한 번 더 보낸다
+     * @param setupAction GitHub App 설치 화면이 준 값. 코드 없이 이 값만 오면 허락 화면으로 한 번 더 보낸다(설치 화면이 코드를 주지 않은 경우)
      */
     public ConnectorOAuthCompletion complete(CurrentUser user, String state, String code, String error, String setupAction) {
         ConnectorOAuthState claim = signer.parseState(state).orElse(null);
@@ -156,6 +157,11 @@ public class ConnectorOAuthFlows {
         // 서명이 맞은 뒤에만 흐름을 지운다. 남의 상태 값을 보낸 요청이 주인의 흐름을 없애지 못한다.
         if (flow == null || claim.userId() != user.id() || !signer.stateMatches(claim, flow.redirectUri(), flow.nonce())
             || !flows.remove(claim.random(), flow)) {
+            return ConnectorOAuthCompletion.of(Outcome.INVALID_STATE, null);
+        }
+        // 다시 보낼 때마다 상태 값은 새로 만들지만 흐름의 만료는 시작 때 정한 값을 이어 쓴다. 설치 화면과 허락 화면을 오가도 시작에서 10분이 넘으면 끝낸다.
+        if (!flow.expiresAt().isAfter(clock.instant())) {
+            latest.remove(flow.connectionId(), flow.nonce());
             return ConnectorOAuthCompletion.of(Outcome.INVALID_STATE, null);
         }
         String connectorId = claim.connectorId();
@@ -205,6 +211,12 @@ public class ConnectorOAuthFlows {
             return discarded(Outcome.UNAVAILABLE, flow, connectorId, app, null);
         }
         Token token = grant.token();
+        // 허락 화면에서 돌아왔는데 이 App 의 설치가 없으면 설치 화면으로 보낸다. 설치 화면에서 돌아온 흐름(pkce=false)은 다시 보내지 않아
+        // 고르기를 끝내지 않은 사용자가 같은 화면을 돌지 않는다.
+        if (token.outcome() == ConnectorOAuth.Outcome.OK && app.appSlug() != null && flow.pkce()
+            && Boolean.FALSE.equals(grant.installed())) {
+            return install(user.id(), connectorId, app, flow, token.accessToken());
+        }
         if (token.outcome() != ConnectorOAuth.Outcome.OK) {
             if (token.outcome() == ConnectorOAuth.Outcome.APP_REJECTED) {
                 alerts.appRejected(user.id(), app.secretName(), manifest.title());
@@ -254,6 +266,27 @@ public class ConnectorOAuthFlows {
             latest.remove(flow.connectionId(), flow.nonce());
         }
         return ConnectorOAuthCompletion.of(Outcome.CONNECTED, connectorId);
+    }
+
+
+    /**
+     * 같은 대기 상태({@code nonce})로 GitHub App 설치 화면 주소를 답한다. 받은 access token 하나만 취소한다. 같은 App 의 허락(grant)을 취소하면
+     * 같은 App 을 쓰는 다른 플러그인 연결의 토큰까지 끊기므로 부르지 않는다. 설치 뒤 GitHub 이 「설치 때 사용자 인증 요청」 으로 코드를 주며 다시 돌아온다.
+     */
+    private ConnectorOAuthCompletion install(long userId, String connectorId, ConnectorOAuthApp app, Flow flow, String accessToken) {
+        try {
+            oauth.discard(ConnectorConnection.vaultOf(flow.connectionId()), connectorId, flow.nonce(), app.credentials(), accessToken);
+        } catch (RuntimeException ex) {
+            warn("discard", connectorId, ex);
+        }
+        try {
+            Flow again = new Flow(
+                flow.connectionId(), flow.nonce(), flow.fields(), flow.redirectUri(), false, flow.expiresAt(), flow.values());
+            return new ConnectorOAuthCompletion(Outcome.REAUTHORIZE, connectorId, authorizeUrl(userId, connectorId, app, again), null);
+        } catch (RuntimeException ex) {
+            warn("install", connectorId, ex);
+            return discarded(Outcome.UNAVAILABLE, flow, connectorId, app, null);
+        }
     }
 
 

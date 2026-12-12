@@ -18,12 +18,4 @@ public interface ScheduledTurnExecutions {
      */
     Set<Long> scheduledAmong(Collection<Long> executionIds);
 
-
-    /**
-     * 사용자가 만든 예약 작업의 보고에 셸 사용 횟수와 실행 기록 링크를 붙인다.
-     *
-     * @param scheduledId 직접 실행한 예약 작업의 루트 실행 번호. 결과 전달 turn 이면 null
-     * @param delivered 결과 전달 turn 이 전한 위임 실행의 번호
-     */
-    String reportShellUse(String answer, Long scheduledId, Collection<Long> delivered);
 }
