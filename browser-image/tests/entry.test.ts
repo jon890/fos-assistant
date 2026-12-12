@@ -337,12 +337,24 @@ test("멈춤을 받았거나 마감이 모자라면 누르지 않고, 누르다 
     [result.clicked, result.stopped, failed.calls.at(-1), failed.waits],
     [false, "failed", "guard off", [1000]],
   );
-  // 요소가 사라져 누르지 못했으면 기다리지 않고 끈다
+  // 요소가 사라져 누르지 못했다고 답해도 같은 시간을 지킨 뒤 끈다
   const gone = fake([entryLink], { click: async () => "changed" });
   const missed = await gone.run(entryLink);
   assert.deepEqual(
     [missed.clicked, missed.stopped, gone.calls.at(-1), gone.waits],
-    [false, "changed", "guard off", []],
+    [false, "changed", "guard off", [1000]],
+  );
+  // 장치를 켜는 데 시간을 다 썼으면 누르지 않고 장치를 끈다
+  let left = 60_000;
+  const slow = fake([entryLink], {
+    guard: async () => {
+      left = 200;
+    },
+  });
+  const tardy = await slow.run(entryLink, { remaining: () => left });
+  assert.deepEqual(
+    [tardy.clicked, tardy.stopped, slow.calls],
+    [false, "failed", ["guard on", "guard off"]],
   );
   const thrown = fake([entryLink], {
     click: async () => {
@@ -396,6 +408,15 @@ test("누른 뒤의 최상위 이동은 같은 사이트의 공개 웹 주소만
   // 끼워진 화면은 승인 주소만 끊는다. 다른 사이트의 광고나 인증 모듈은 지금처럼 뜬다
   assert.equal(allowed("https://cdn.other.example.com/frame", false), true);
   assert.equal(allowed(AUTHORIZE, false), false, "끼워진 화면의 승인 주소");
+  // 승인 인자를 양식 본문에 넣은 같은 사이트 제출도 끊는다. 다른 양식 제출은 보낸다
+  const post = (body: string) =>
+    screen.judged.allowed!({
+      url: "https://www.gov.example.org/oauth/authorize",
+      top: true,
+      body,
+    });
+  assert.equal(post("client_id=probe&response_type=code"), false);
+  assert.equal(post("method=simple&step=1"), true);
   assert.equal(
     entryNavigation({ url: "not a url", top: true }, SITE, rules),
     false,
@@ -451,17 +472,26 @@ test("문서 요청을 멈춰 세워 승인 주소와 다른 사이트로 가는
     request: { url: "https://cdn.other.example.com/frame" },
   });
   paused({ requestId: "5", frameId: "CHILD", request: { url: AUTHORIZE } });
+  // 승인 인자를 본문에 넣은 양식 제출이다
+  paused({
+    requestId: "6",
+    request: {
+      url: "https://www.gov.example.org/oauth/authorize",
+      postData: "client_id=probe&response_type=code",
+    },
+  });
   assert.deepEqual(sent.slice(1), [
     "Fetch.failRequest 1",
     "Fetch.failRequest 2",
     "Fetch.continueRequest 3",
     "Fetch.continueRequest 4",
     "Fetch.failRequest 5",
+    "Fetch.failRequest 6",
   ]);
-  assert.deepEqual(await guard.stop(), { cut: 3, closed: 0 });
+  assert.deepEqual(await guard.stop(), { cut: 4, closed: 0 });
   assert.equal(sent.at(-1), "Fetch.disable");
   // 끈 뒤에 온 사건에는 답하지 않는다
-  paused({ requestId: "6", request: { url: AUTHORIZE } });
+  paused({ requestId: "7", request: { url: AUTHORIZE } });
   assert.equal(sent.at(-1), "Fetch.disable");
 });
 

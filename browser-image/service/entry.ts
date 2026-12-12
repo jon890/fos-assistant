@@ -62,10 +62,11 @@ export interface EntryResult {
   target: TargetRow;
 }
 
-/** 장치가 판정을 청하는 문서 요청이다. top 은 최상위 문서의 이동인가다. */
+/** 장치가 판정을 청하는 문서 요청이다. top 은 최상위 문서의 이동인가다. body 는 양식 제출의 본문이다. */
 export interface DocumentRequest {
   url: string;
   top: boolean;
+  body?: string;
 }
 
 /** 켜 둔 장치다. */
@@ -160,12 +161,17 @@ export function entryDestination(
   return (host === site || host.endsWith("." + site)) && !oauthAuthorize(url);
 }
 
-/** 누른 뒤의 문서 요청을 보낼지 정한다. 끼워진 화면은 승인 주소만 끊는다. */
+/**
+ * 누른 뒤의 문서 요청을 보낼지 정한다. 끼워진 화면은 승인 주소만 끊는다.
+ * 승인 인자를 주소가 아니라 양식 본문에 넣은 제출(POST)도 승인 요청으로 본다.
+ */
 export function entryNavigation(
   request: DocumentRequest,
   site: string,
   rules: SiteRules,
 ): boolean {
+  if (request.body !== undefined && oauthAuthorize("?" + request.body))
+    return false;
   return request.top
     ? entryDestination(request.url, site, rules)
     : !oauthAuthorize(request.url);
@@ -248,8 +254,7 @@ export async function runEntry(
   const stop = (stopped: EntryStopped): EntryResult => ({ ...result, stopped });
   if (!acceptable(row, url, request, rules, publicUrl)) return stop("refused");
   if (taken()) return stop("taken");
-  const timeout = Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS);
-  if (timeout <= 0) return stop("failed");
+  if (remaining() - STEP_MARGIN_MS <= 0) return stop("failed");
   let on: EntryGuard;
   try {
     on = await guard((each) => entryNavigation(each, request.site, rules));
@@ -278,20 +283,21 @@ export async function runEntry(
         ).length,
       },
     };
+    // 누르기의 기다림 상한은 장치를 켠 뒤 남은 시간으로 정한다. 켜는 데 오래 걸려 시간이 모자라면 누르지 않는다
+    const timeout = Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS);
+    if (timeout <= 0) return stop("failed");
     try {
       outcome = await driver.click(command, timeout);
     } catch {
       outcome = "failed";
     }
-    // 요소가 사라져 누르지 못했으면 지킬 이동이 없다. 누르다 실패한 경우는 눌렸을 수 있어 같은 시간을 지킨다
-    if (outcome !== "changed") {
-      await wait(
-        Math.max(0, Math.min(ENTRY_SETTLE_MS, remaining() - STEP_MARGIN_MS)),
-      );
-      const until = Math.min(ENTRY_CHAIN_MS, remaining() - STEP_MARGIN_MS);
-      for (let spent = 0; !on.idle() && spent < until; spent += 50)
-        await wait(50);
-    }
+    // 누르지 못했다고 답한 경우에도 눌렸을 수 있어 결과와 상관없이 같은 시간을 지킨다
+    await wait(
+      Math.max(0, Math.min(ENTRY_SETTLE_MS, remaining() - STEP_MARGIN_MS)),
+    );
+    const until = Math.min(ENTRY_CHAIN_MS, remaining() - STEP_MARGIN_MS);
+    for (let spent = 0; !on.idle() && spent < until; spent += 50)
+      await wait(50);
   } finally {
     Object.assign(result, await on.stop().catch(() => ({})));
   }
@@ -330,7 +336,7 @@ export async function fetchGuard(
   const paused = (event: {
     requestId: string;
     frameId: string;
-    request: { url: string };
+    request: { url: string; postData?: string };
     responseStatusCode?: number;
     responseErrorReason?: string;
     redirectedRequestId?: string;
@@ -349,7 +355,13 @@ export async function fetchGuard(
       if (event.redirectedRequestId) flying.delete(event.redirectedRequestId);
       flying.delete(id);
       const isTop = event.frameId === top;
-      if (!allowed({ url: event.request.url, top: isTop })) {
+      if (
+        !allowed({
+          url: event.request.url,
+          top: isTop,
+          body: event.request.postData,
+        })
+      ) {
         cut++;
         return answer("failRequest", id);
       }
@@ -372,8 +384,8 @@ export async function fetchGuard(
     });
     unwatch = await watch();
   } catch (error) {
-    session.off("Fetch.requestPaused", paused);
     await session.send("Fetch.disable").catch(() => {});
+    session.off("Fetch.requestPaused", paused);
     throw error;
   }
   let stopped: Promise<{ cut: number; closed: number }> | undefined;
@@ -382,8 +394,9 @@ export async function fetchGuard(
     stop: () =>
       (stopped ??= (async () => {
         const closed = await unwatch().catch(() => 0);
-        session.off("Fetch.requestPaused", paused);
+        // 멈춰 세우기를 먼저 끈다. 처리기를 먼저 떼면 그 사이 멈춘 요청이 판정 없이 나간다
         await session.send("Fetch.disable").catch(() => {});
+        session.off("Fetch.requestPaused", paused);
         return { cut, closed };
       })()),
   };
