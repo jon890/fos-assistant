@@ -31,6 +31,10 @@ public interface BrowserScreenLink {
     String TAKEN = "taken";
     String FAILED = "failed";
 
+    /** 여는 항목 누르기만 내는 까닭이다. 다시 읽은 요소나 목적지가 여는 항목의 경계 밖이다, 이동을 끊는 장치나 새 창 감시를 켜지 못했다. */
+    String REFUSED = "refused";
+    String UNGUARDED = "unguarded";
+
 
     /** 부를 컨테이너다. 열쇠는 컨테이너 번호로, 주소는 CDP 주소로 만든다. */
     record Target(String containerId, URI cdp) {
@@ -139,6 +143,36 @@ public interface BrowserScreenLink {
     record Acted(String tabId, int done, String stopped, List<ActedStep> steps) {
     }
 
+    /**
+     * 간편인증 화면을 여는 항목 하나를 누르라는 요청이다(docs/features/connectors/chat-service-connection/design.md 의 「PR8c 여는 항목 대신 누르기」).
+     *
+     * @param actId 이 누르기의 번호. 멈춤({@link #stop})이 이 번호로 간다
+     * @param tabId Control Plane 이 여는 항목을 확인할 때 읽은 창
+     * @param documentUrl 읽은 문서의 주소
+     * @param document 읽은 문서가 열린 시각. 읽기 식이 준 글 그대로다
+     * @param target 확인한 요소의 대상 줄
+     * @param site 지금 화면의 사이트(등록 도메인). 서비스는 이 이름과 그 아래 호스트를 같은 사이트로 본다
+     */
+    record Entry(String actId, String tabId, String documentUrl, String document, ActTarget target, String site) {
+    }
+
+    /**
+     * 여는 항목 누르기의 결과다. 화면 글과 링크의 목적지는 없다.
+     *
+     * @param clicked 눌렀는가
+     * @param stopped 누르지 않았거나 누르다 실패한 까닭. {@link #CHANGED}, {@link #REFUSED}, {@link #UNGUARDED}, {@link #TAKEN}, {@link #FAILED} 가운데
+     * 하나이고 눌렀으면 null 이다. {@link #FAILED} 는 눌렸을 수 있다
+     * @param cut 누른 뒤 끊은 이동의 수
+     * @param closed 누른 뒤 닫은 새 창의 수
+     * @param beforeUrl 누르기 직전에 본 주소
+     * @param document 누르기 직전에 본 문서가 열린 시각
+     * @param target 누르기 직전에 본 대상 줄
+     * @param afterUrl 장치를 끈 뒤 그 창의 최상위 문서 주소
+     */
+    record Entered(String tabId, boolean clicked, String stopped, int cut, int closed, String beforeUrl, String document, ActTarget target,
+        String afterUrl) {
+    }
+
     /** 문서 한 건의 첫 응답이다. {@code html} 은 200 HTML 일 때만 있다. */
     record Document(String afterUrl, int status, String location, byte[] html, String contentType) {
     }
@@ -210,7 +244,14 @@ public interface BrowserScreenLink {
     int fitting(Act act, Rules rules);
 
 
-    /** 그 번호의 조작이 남은 단계를 하지 않게 한다. 아직 오지 않은 조작이면 와도 시작하지 않는다. */
+    /**
+     * 지금 화면에서 간편인증 화면을 여는 항목 하나를 한 번 누른다. 서비스는 지금 화면이 그 창이고 그 문서이며 대상이 그대로이고 여는 항목의 경계 안일 때만 누르고,
+     * 누르는 동안 승인 주소와 다른 사이트로 가는 이동을 끊고 새 창을 닫는다. 닿지 못해도 다시 보내지 않는다. 눌렸을 수 있다.
+     */
+    Reply<Entered> entry(Target target, Entry entry, Rules rules);
+
+
+    /** 그 번호의 조작이나 여는 항목 누르기가 남은 일을 하지 않게 한다. 아직 오지 않은 요청이면 와도 시작하지 않는다. */
     Reply<Void> stop(Target target, String actId);
 
 

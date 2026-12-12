@@ -44,6 +44,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public final List<Act> acts = new CopyOnWriteArrayList<>();
     /** 조작이 받은 판정 목록이다. */
     public final List<Rules> actRules = new CopyOnWriteArrayList<>();
+    /** 받은 여는 항목 누르기 요청이다. 받은 차례대로 담는다. */
+    public final List<Entry> entries = new CopyOnWriteArrayList<>();
+    /** 여는 항목 누르기의 답을 정한다. 기본은 눌렀고 끊은 이동과 닫은 창이 없으며 주소가 그대로라는 답이다. 누르는 동안 일어나는 일을 여기서 흉내 낸다. */
+    public volatile Function<Entry, Reply<Entered>> entering = entry -> new Done<>(entered(entry, true, null, 0, 0, entry.documentUrl()));
     /** 멈춤을 받은 조작 번호다. */
     public final List<String> stops = new CopyOnWriteArrayList<>();
     /** 주소로 가기가 이 답으로 끝난다. 판정을 하지 않는다. */
@@ -127,6 +131,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         acts.clear();
         actRules.clear();
         stops.clear();
+        entries.clear();
+        entering = entry -> new Done<>(entered(entry, true, null, 0, 0, entry.documentUrl()));
         navigateAnswer = null;
         actAnswer = null;
         acting = FakeBrowserScreens::allDone;
@@ -330,6 +336,34 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
             steps.add(new ActedStep(act.documentUrl(), act.document(), new ActTarget(sent.ref(), sent.kind(), sent.label(), sent.human(), sent.state(), null)));
         }
         return new Acted(act.tabId(), done, stopped, steps);
+    }
+
+
+    /**
+     * 여는 항목 누르기를 받는다. 닿지 못하게 해 두었으면 닿지 못하고, 멈춤을 먼저 받은 번호면 누르지 않는다. 그 밖에는 {@link #entering} 이 답을 정한다.
+     */
+    @Override
+    public Reply<Entered> entry(Target target, Entry entry, Rules sent) {
+        synchronized (this) {
+            calls.add("screen.entry");
+            entries.add(entry);
+            if (unreachable) {
+                return new Unreachable<>();
+            }
+            if (stops.contains(entry.actId())) {
+                return new Done<>(entered(entry, false, TAKEN, 0, 0, entry.documentUrl()));
+            }
+        }
+        // 누르는 동안 멈춤이 들어올 수 있게 잠금 밖에서 답을 만든다
+        return entering.apply(entry);
+    }
+
+
+    /** 요청 그대로의 창과 문서, 대상 줄로 만든 여는 항목 누르기의 답이다. */
+    public static Entered entered(Entry entry, boolean clicked, String stopped, int cut, int closed, String afterUrl) {
+        ActTarget sent = entry.target();
+        return new Entered(entry.tabId(), clicked, stopped, cut, closed, entry.documentUrl(), entry.document(),
+            new ActTarget(sent.ref(), sent.kind(), sent.label(), sent.human(), sent.state(), null), afterUrl);
     }
 
 

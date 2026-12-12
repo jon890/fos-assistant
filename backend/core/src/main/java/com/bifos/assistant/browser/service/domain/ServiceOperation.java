@@ -33,6 +33,8 @@ public enum ServiceOperation {
     SCREEN_NAVIGATE("screen.navigate", "POST", false),
     /** 지금 화면에서 단계를 차례로 한다. 누르기는 단계 하나짜리 조작이다. 다시 보내지 않는다. */
     SCREEN_ACT("screen.act", "POST", false),
+    /** 간편인증 화면을 여는 항목 하나를 이동과 새 창을 지키며 한 번 누른다. 다시 보내지 않는다. */
+    SCREEN_ENTRY("screen.entry", "POST", false),
     /** 그 번호의 조작이 남은 단계를 하지 않게 한다. 여러 번 받아도 같다. */
     SCREEN_STOP("screen.stop", "POST", true),
     /** 렌더러가 죽은 탭을 정리한다. */

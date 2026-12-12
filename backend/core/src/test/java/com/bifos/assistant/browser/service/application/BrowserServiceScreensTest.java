@@ -13,6 +13,8 @@ import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Document;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Done;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Entered;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Entry;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PluginTab;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Refused;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Rules;
@@ -308,6 +310,75 @@ class BrowserServiceScreensTest {
             "{\"tabId\":\"A\",\"done\":\"2\",\"steps\":[]}")) {
             service.answerResult("screen.act", JSON.readTree(broken));
             assertThat(screens.act(TARGET, two, RULES)).as(broken).isInstanceOf(Unreachable.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("여는 항목 누르기는 번호, 읽은 창과 문서, 대상 줄, 사이트, 판정 목록을 요청 한 번에 담고, 눌렀다는 답의 끊은 이동과 닫은 창, 앞뒤 주소를 그대로 돌려준다")
+    void entrySendsTargetAndSiteOnce() {
+        ActTarget target = new ActTarget("e2", "link", "간편인증", true, "",
+            List.of(List.of("e1", "link", "간편인증", false), List.of("e2", "link", "간편인증", true)));
+        Entry entry = new Entry("act-9", "A", "https://screen.example/", "1", target, "screen.example");
+
+        BrowserScreenLink.Reply<Entered> reply = screens.entry(TARGET, entry, RULES);
+
+        assertThat(reply).isEqualTo(new Done<>(new Entered("A", true, null, 0, 0, "https://screen.example/", "1",
+            new ActTarget("e2", "link", "간편인증", true, "", null), "https://screen.example/simple")));
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.entry");
+        assertThat(sent.getFirst().headers().get(ServiceSignature.DEADLINE)).as("누르기 10초, 지키는 6초, 여유 5초").isEqualTo("21000");
+        JsonNode body = service.bodies().getFirst();
+        assertThat(body.path("actId").asString()).isEqualTo("act-9");
+        assertThat(body.path("tabId").asString()).isEqualTo("A");
+        assertThat(body.path("documentUrl").asString()).isEqualTo("https://screen.example/");
+        assertThat(body.path("document").asString()).isEqualTo("1");
+        assertThat(body.path("site").asString()).isEqualTo("screen.example");
+        assertThat(body.path("target").path("human").asBoolean()).isTrue();
+        assertThat(body.path("target").path("rows").get(1).toString()).isEqualTo("[\"e2\",\"link\",\"간편인증\",true]");
+        assertThat(body.has("steps")).isFalse();
+        assertThat(body.path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
+        assertThat(body.path("busyRootTabIds").path("login").toString()).isEqualTo("[\"L1\"]");
+    }
+
+
+    @Test
+    @DisplayName("여는 항목 누르기는 닿지 못해도 다시 보내지 않고, 이 동작이 없는 옛 이미지의 답은 서명된 실패 code 로 돌려준다")
+    void entryIsNotResentAndOldImageIsRefused() {
+        Entry entry = new Entry("act-9", "A", "https://screen.example/", "1", new ActTarget("e2", "link", "간편인증", true, "", null), "screen.example");
+        unreachable = Integer.MAX_VALUE;
+        assertThat(screens.entry(TARGET, entry, RULES)).isInstanceOf(Unreachable.class);
+        assertThat(sent).hasSize(1);
+
+        unreachable = 0;
+        service.answerWith("screen.entry", "unknown_operation");
+        assertThat(screens.entry(TARGET, entry, RULES)).isInstanceOfSatisfying(Refused.class,
+            refused -> assertThat(refused.code()).isEqualTo("unknown_operation"));
+    }
+
+
+    @Test
+    @DisplayName("누르지 않은 여는 항목의 답은 그 까닭을 돌려주고, 눌렀는데 까닭이 있거나 까닭을 모르거나 칸이 빠진 답은 닿지 못한 것으로 본다")
+    void entryReadsStoppedRepliesAndRejectsBadShapes() {
+        Entry entry = new Entry("act-9", "A", "https://screen.example/", "1", new ActTarget("e2", "link", "간편인증", true, "", null), "screen.example");
+
+        service.answerWith("screen.entry", "screen.entry_refused");
+        assertThat(screens.entry(TARGET, entry, RULES)).isInstanceOfSatisfying(Done.class, done -> {
+            Entered entered = (Entered)done.value();
+            assertThat(entered.clicked()).isFalse();
+            assertThat(entered.stopped()).isEqualTo(BrowserScreenLink.REFUSED);
+        });
+
+        String row = "\"tabId\":\"A\",\"beforeUrl\":\"https://screen.example/\",\"document\":\"1\",\"afterUrl\":\"https://screen.example/\","
+            + "\"target\":{\"ref\":\"e2\",\"kind\":\"link\",\"label\":\"간편인증\",\"human\":true,\"state\":\"\"}";
+        for (String broken : List.of(
+            "{" + row + ",\"clicked\":true,\"stopped\":\"failed\",\"cut\":0,\"closed\":0}",
+            "{" + row + ",\"clicked\":false,\"cut\":0,\"closed\":0}",
+            "{" + row + ",\"clicked\":false,\"stopped\":\"cleared\",\"cut\":0,\"closed\":0}",
+            "{" + row + ",\"clicked\":true,\"cut\":-1,\"closed\":0}",
+            "{" + row + ",\"clicked\":true,\"cut\":0}",
+            "{\"tabId\":\"A\",\"clicked\":true,\"cut\":0,\"closed\":0}")) {
+            service.answerResult("screen.entry", JSON.readTree(broken));
+            assertThat(screens.entry(TARGET, entry, RULES)).as(broken).isInstanceOf(Unreachable.class);
         }
     }
 
