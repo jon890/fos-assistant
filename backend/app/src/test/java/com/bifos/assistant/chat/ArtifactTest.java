@@ -35,7 +35,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.skill.upload.application.SkillAgentNotice;
+import com.bifos.assistant.skill.upload.application.dto.SkillAgentNotice;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;

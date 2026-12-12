@@ -19,7 +19,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
-import com.bifos.assistant.chat.turn.application.AskFormat;
+import com.bifos.assistant.chat.turn.application.dto.AskFormat;
 import com.bifos.assistant.chat.turn.application.dto.TaskStepsGuide;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;

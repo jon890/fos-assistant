@@ -1,4 +1,4 @@
-package com.bifos.assistant.followup.application;
+package com.bifos.assistant.followup.domain;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

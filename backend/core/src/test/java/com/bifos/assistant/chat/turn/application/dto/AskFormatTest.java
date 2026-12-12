@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.turn.application;
+package com.bifos.assistant.chat.turn.application.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

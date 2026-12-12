@@ -1,7 +1,7 @@
 package com.bifos.assistant.followup.presentation;
 
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
-import com.bifos.assistant.followup.application.FollowUpDueAt;
+import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;

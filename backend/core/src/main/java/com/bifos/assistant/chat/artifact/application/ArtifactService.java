@@ -9,7 +9,7 @@ import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.skill.upload.application.SkillAgentNotice;
+import com.bifos.assistant.skill.upload.application.dto.SkillAgentNotice;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;

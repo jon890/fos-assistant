@@ -13,7 +13,7 @@ import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
 import com.bifos.assistant.chat.artifact.domain.ArtifactSourceRejectedException;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
-import com.bifos.assistant.followup.application.FollowUpDueAt;
+import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
