@@ -341,3 +341,43 @@ test("지침 저장이 실패하면 안내가 보이고 쓰던 글이 남는다"
     "미국 주식만",
   );
 });
+
+test("서비스 지침을 읽지 못했으면 그 줄에 안내만 보이고 쓰는 칸을 열지 않는다", async ({
+  page,
+}) => {
+  await fakeBriefing(page, {
+    ...DEFAULT,
+    connectors: [{ ...SERVICES[0], instruction: null }],
+  });
+
+  await page.goto("/settings/briefing");
+  await expect(page.getByText("지침을 읽지 못했어요")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^증권 지침/ })).toHaveCount(0);
+  await expect(page.getByLabel("증권 지침", { exact: true })).toHaveCount(0);
+});
+
+test("저장하는 사이 더 쓴 글은 저장 응답이 와도 지워지지 않는다", async ({
+  page,
+}) => {
+  await fakeBriefing(page, { ...DEFAULT, connectors: SERVICES });
+  const canRespond = Promise.withResolvers<void>();
+  await page.route("**/api/briefing/instruction", async (route) => {
+    await canRespond.promise;
+    await route.fallback();
+  });
+
+  await page.goto("/settings/briefing");
+  const field = page.getByLabel("브리핑 전체 지침");
+  await field.fill("짧게");
+  const save = page.getByRole("button", { name: "지침 저장" }).first();
+  await save.click();
+  await expect(
+    page.getByRole("button", { name: "저장하는 중" }),
+  ).toBeDisabled();
+  await field.fill("짧게, 반말로");
+  canRespond.resolve();
+
+  await expect(save).toBeEnabled();
+  await expect(field).toHaveValue("짧게, 반말로");
+  await expect(page.getByRole("main").getByRole("status")).toHaveCount(0);
+});

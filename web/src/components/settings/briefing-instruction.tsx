@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { describeFailure } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -70,6 +70,8 @@ function useInstructionDraft(
   savedOf: (setting: BriefingSetting) => string | null | undefined,
 ) {
   const [draft, setDraft] = useState(initial);
+  // 저장 응답이 오는 사이 더 쓴 글을 덮지 않으려고 지금 칸의 글을 따로 쥔다(rule-69).
+  const latest = useRef(initial);
   const [saved, setSaved] = useState(initial);
   const [state, setState] = useState<SaveState>({
     saving: false,
@@ -79,9 +81,10 @@ function useInstructionDraft(
 
   async function save() {
     if (state.saving || lengthOf(draft) > max) return;
+    const sent = draft;
     setState({ saving: true, saved: false, error: null });
     try {
-      const response = await send(draft);
+      const response = await send(sent);
       if (!response.ok) {
         const error = await describeFailure(response, INSTRUCTION_FAILURES);
         setState({ saving: false, saved: false, error });
@@ -90,8 +93,12 @@ function useInstructionDraft(
       const next = (await response.json()) as BriefingSetting;
       const stored = savedOf(next) ?? "";
       setSaved(stored);
-      setDraft(stored);
-      setState({ saving: false, saved: true, error: null });
+      const unchanged = latest.current === sent;
+      if (unchanged) {
+        latest.current = stored;
+        setDraft(stored);
+      }
+      setState({ saving: false, saved: unchanged, error: null });
     } catch {
       setState({
         saving: false,
@@ -102,6 +109,7 @@ function useInstructionDraft(
   }
 
   function edit(text: string) {
+    latest.current = text;
     setDraft(text);
     if (state.saved) setState((current) => ({ ...current, saved: false }));
   }
