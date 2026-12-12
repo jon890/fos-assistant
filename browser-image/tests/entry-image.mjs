@@ -176,6 +176,10 @@ try {
   const aside = {
     pluginTabs: [{ id: old.id, active: false, guarded: false }],
   };
+  // 앞 검사가 열어 둔 창도 있어서 누르기 전의 창 목록과 비교한다
+  const ids = async () => (await pages()).map((each) => each.id).toSorted();
+  const kept = await ids();
+  assert.ok(kept.includes(old.id) && kept.includes(tabId));
   for (const label of ["새 창", "새 탭"]) {
     const popup = await press(label, { extra: aside });
     assert.deepEqual(
@@ -184,8 +188,8 @@ try {
       JSON.stringify(popup),
     );
     assert.deepEqual(
-      (await pages()).map((each) => each.id).toSorted(),
-      [old.id, tabId].toSorted(),
+      await ids(),
+      kept,
       label + ": 새 창이 남았거나 먼저 있던 창이 닫혔다",
     );
   }
