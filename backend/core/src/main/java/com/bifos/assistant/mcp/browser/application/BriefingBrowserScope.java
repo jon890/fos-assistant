@@ -14,7 +14,6 @@ import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.orchestration.application.EventToolGuard;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Web;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
@@ -93,16 +92,16 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         if (check.isPresent()) {
             CheckTrigger trigger = check.get().trigger();
             if (trigger == CheckTrigger.EVENT) {
-                return BrowserScopeAccess.refused(McpToolService.failure(EventToolGuard.EVENT_MESSAGE));
+                return BrowserScopeAccess.refused(McpToolService.failure(resources.eventRefusal()));
             }
             if (trigger != CheckTrigger.BRIEFING) {
                 return BrowserScopeAccess.NONE;
             }
             if (!isRoot) {
-                return BrowserScopeAccess.refused(McpToolService.failure(EventToolGuard.BRIEFING_MESSAGE));
+                return BrowserScopeAccess.refused(McpToolService.failure(resources.briefingRefusal()));
             }
             BrowserScopeRoot root = rootOf(rootId, () -> newRoot(origin, true, true, services.enabled(caller.user().id())));
-            return root.services().isEmpty() ? BrowserScopeAccess.refused(McpToolService.failure(EventToolGuard.BRIEFING_MESSAGE)) : BrowserScopeAccess.scoped(root);
+            return root.services().isEmpty() ? BrowserScopeAccess.refused(McpToolService.failure(resources.briefingRefusal())) : BrowserScopeAccess.scoped(root);
         }
         BrowserScopeRoot root = rootOf(rootId, () -> {
             Optional<ResumeScope> resumed = services.resumed(caller.user().id(), rootId);

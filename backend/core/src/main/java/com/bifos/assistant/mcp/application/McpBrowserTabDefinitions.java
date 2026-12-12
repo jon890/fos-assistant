@@ -3,6 +3,8 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools.Rule;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.orchestration.application.port.ProactiveToolRefusals;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -24,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 이미지 원본에서 생성한 도구 정의와 결과 글을 기동할 때 읽고, 안전 표를 통과한 정의를 공개한다. */
 @Slf4j
 @Component
-public class McpBrowserTabDefinitions {
+public class McpBrowserTabDefinitions implements ProactiveToolRefusals {
     private static final String RESOURCE = "mcp/browser-tools.json";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern SLOT = Pattern.compile("\\{([^{}]+)\\}");
@@ -115,6 +117,18 @@ public class McpBrowserTabDefinitions {
 
     public Map<String, String> leads() {
         return leads;
+    }
+
+
+    @Override
+    public ToolFailureText eventRefusal() {
+        return ToolFailureText.alternative(text(BrowserToolText.EVENT_BLOCKED_MESSAGE), text(BrowserToolText.PROACTIVE_BLOCKED_NEXT));
+    }
+
+
+    @Override
+    public ToolFailureText briefingRefusal() {
+        return ToolFailureText.alternative(text(BrowserToolText.BRIEFING_BLOCKED_MESSAGE), text(BrowserToolText.PROACTIVE_BLOCKED_NEXT));
     }
 
 
