@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.domain;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.shared.util.Sha256;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -300,7 +301,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         if (message == null || message.isBlank()) {
             return this;
         }
-        List<Text> all = new java.util.ArrayList<>();
+        List<Text> all = new ArrayList<>();
         all.add(new Text(0, message, -1, 0, true));
         texts.forEach(text -> all.add(new Text(text.n() + 1, text.text(), text.within(), text.frame(), text.dialog())));
         return new LoginScreenDigest(url, title, timeOrigin, all, elements, frames, inner);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -147,6 +148,22 @@ final class LoginEntry {
     volatile double dialogOrigin = Double.NaN;
     /** 닫지 않은 확인 창(confirm, prompt, beforeunload)이 떠 있다. 요약을 읽지 않고 사람이 할 화면으로 본다. */
     volatile boolean dialogOpen;
+    /**
+     * 카드에서 누른 종류다(설계 「PR11 접힌 줄과 서버 단계」). 있는 동안 카드는 {@code WORKING} 으로 접히고, 카드 읽기는 잠금 없이 접힌 상태를 돌려주며, 다른 누르기
+     * 입구는 바쁨으로 거절한다. 뒤 따라가기({@link LoginCardFollow})가 끝이나 사람이 할 단계를 보면 지운다. 없으면 null 이다.
+     */
+    volatile String pressedKind;
+    /**
+     * 접은 요청이 넣고 누른 뒤 만든 카드다. 지금 누르기 차례의 판단으로 만든 것이라, 판단 중이 아니면 뒤 따라가기가 다시 읽지 않고 이 카드로 펼친다. 첫 차례에
+     * 비운다.
+     */
+    LoginCardState folded;
+    /** 접은 누르기를 받은 때다. 뒤 따라가기의 120초 상한을 센다. */
+    volatile Instant pressedAt;
+    /** 누른 뒤 120초 안에 정해지지 않아 승인 패널 없는 {@code SETTLED} 로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
+    volatile boolean stalled;
+    /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
+    Runnable dialogWatch;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
@@ -162,6 +179,48 @@ final class LoginEntry {
         byte[] bytes = new byte[16];
         RANDOM.nextBytes(bytes);
         return bytes;
+    }
+
+
+    /**
+     * 넣거나 누르기 직전에 부른다. 누르기 차례를 올리고 앞서 보인 판단과 창 글을 잊는다. 그 뒤의 판단은 새 차례의 키로만 찾으므로 누르기 앞의 판단을 다시 쓰지
+     * 않는다(설계 「PR11 접힌 줄과 서버 단계」 의 누르기를 받을 때).
+     */
+    void pressed() {
+        filling();
+        shown = null;
+    }
+
+
+    /**
+     * 값을 넣기 직전에 부른다. {@link #pressed} 와 같지만 앞서 보인 판단은 넣을 칸을 찾는 데 쓰므로 남긴다. 부르는 쪽이 넣은 뒤 {@link #shown} 을 비운다.
+     */
+    void filling() {
+        presses++;
+        folded = null;
+        dialogText = null;
+        dialogOrigin = Double.NaN;
+        dialogOpen = false;
+        stalled = false;
+    }
+
+
+    /** 접은 누르기를 마쳤다. 누른 종류를 지우고 확인 창 받기를 멈춘다. */
+    void unfold() {
+        pressedKind = null;
+        pressedAt = null;
+        folded = null;
+        stopDialogs();
+    }
+
+
+    /** 브라우저 확인 창 받기를 멈춘다. */
+    void stopDialogs() {
+        Runnable stop = dialogWatch;
+        dialogWatch = null;
+        if (stop != null) {
+            stop.run();
+        }
     }
 
 

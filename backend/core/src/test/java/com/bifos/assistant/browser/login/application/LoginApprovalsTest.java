@@ -152,8 +152,8 @@ class LoginApprovalsTest {
     private LoginCardState settled(UUID key, LoginScreenDigest digest, String answer) {
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted(), true));
-        logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8), "password",
-            "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8))));
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8), "password",
+            "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8)))));
         when(driver.judge(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
         screenShows(digest, answer);
@@ -206,10 +206,10 @@ class LoginApprovalsTest {
 
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 7), ALLOW)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/consent", 7), submitted()));
-        approvals.action(OWNER, key, STUCK, "0123456789abcdef");
+        CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef"));
         verify(elements, never()).press(anyLong(), any(), any(), any());
 
-        approvals.action(OWNER, key, STUCK, card.consent().allow());
+        CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.consent().allow()));
 
         verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 7), ALLOW);
     }
@@ -233,7 +233,7 @@ class LoginApprovalsTest {
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/choose", 8), submitted()));
 
-        approvals.action(OWNER, key, STUCK, card.accounts().get(1).id());
+        CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.accounts().get(1).id()));
 
         verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT);
         assertThat(entry.provider.chosenAccount).hasSize(2).isEqualTo(JudgeDoubles.accountPicks().macs(OWNER, List.of("홍길동", "b@example.com")).orElseThrow())
@@ -257,7 +257,7 @@ class LoginApprovalsTest {
 
         LoginCardState state;
         try (LogCapture logs = LogCapture.of(LoginApprovals.class, Level.DEBUG)) {
-            state = approvals.action(OWNER, key, STUCK, id);
+            state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
             assertThat(String.join("\n", logs.messages(Level.DEBUG))).as("안내 글은 로그에 남지 않는다").doesNotContain("카카오톡");
         }
 
@@ -278,7 +278,7 @@ class LoginApprovalsTest {
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 6, "username", "password"), submitted()));
         screenShows(loginDigest(6), CREDENTIALS);
 
-        LoginCardState state = approvals.action(OWNER, key, STUCK, id);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(state.fields()).containsExactly("username", "password");
@@ -307,7 +307,7 @@ class LoginApprovalsTest {
         LoginCardState state = settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER));
 
         assertThat(state.approval().actions()).extracting(LoginApproval.Action::label).containsExactly(OTHER.label());
-        assertThat(approvals.action(OWNER, key, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.SETTLED);
         verify(elements, never()).press(anyLong(), any(), any(), eq(RESEND));
     }
 
@@ -318,15 +318,15 @@ class LoginApprovalsTest {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
 
-        assertThat(approvals.action(OWNER, key, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.SETTLED);
         assertThat(approvals.action(OWNER, UUID.randomUUID(), STUCK, "0123456789abcdef").tab()).as("기록이 없으면 멈춘 탭을 판정한다").isEqualTo(STUCK);
         assertThat(approvals.action(8L, key, STUCK, "0123456789abcdef").tab()).as("남의 기록은 보지 않는다").isEqualTo(STUCK);
 
         UUID code = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 6, "code"), submitted(), true));
-        logins.submit(OWNER, code, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2})));
-        assertThat(approvals.action(OWNER, code, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.CODE);
+        CardFollows.unfold(logins, OWNER, code, logins.submit(OWNER, code, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2}))));
+        assertThat(CardFollows.unfold(logins, OWNER, code, approvals.action(OWNER, code, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.CODE);
 
         verify(elements, never()).press(anyLong(), any(), any(), any());
     }
@@ -340,7 +340,7 @@ class LoginApprovalsTest {
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER)).thenReturn(false);
         screenShows(approvalDigest(9, RESEND), approvalAnswer(RESEND));
 
-        LoginCardState state = approvals.action(OWNER, key, STUCK, id);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
 
         assertThat(state.step()).isEqualTo(LoginStep.SETTLED);
         assertThat(state.approval().actions()).extracting(LoginApproval.Action::label).containsExactly("다시 보내기");
@@ -358,11 +358,11 @@ class LoginApprovalsTest {
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER)).thenReturn(false);
         screenShows(approvalDigest(5, shifted), approvalAnswer(shifted));
 
-        LoginCardState state = approvals.action(OWNER, key, STUCK, id);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), shifted)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
-        approvals.action(OWNER, key, STUCK, state.approval().actions().getFirst().id());
+        CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, state.approval().actions().getFirst().id()));
 
         // 처음 화면, 누르지 못한 뒤, 누른 뒤의 화면을 한 번씩 판단한다
         assertThat(judge.runs).hasSize(3);
@@ -505,7 +505,7 @@ class LoginApprovalsTest {
             });
             assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
             long started = System.nanoTime();
-            assertThatThrownBy(() -> approvals.action(OWNER, key, STUCK, id))
+            assertThatThrownBy(() -> CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id)))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
             assertThat(System.nanoTime() - started).isGreaterThanOrEqualTo(TimeUnit.SECONDS.toNanos(3) - TimeUnit.MILLISECONDS.toNanos(50));
         } finally {
@@ -515,7 +515,7 @@ class LoginApprovalsTest {
         assertThat(pool.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
 
         logins.end(key, false);
-        assertThat(approvals.action(OWNER, key, STUCK, id).tab()).as("닫힌 카드의 기록은 없어 멈춘 탭을 판정한다").isEqualTo(STUCK);
+        assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id)).tab()).as("닫힌 카드의 기록은 없어 멈춘 탭을 판정한다").isEqualTo(STUCK);
     }
 
 
@@ -562,7 +562,7 @@ class LoginApprovalsTest {
     private LoginCardState submittedTo(UUID key, LoginStep step, String url, LoginScreenDigest digest, String answer) {
         when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted(), true));
         screenShows(digest, answer);
-        logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2})));
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2}))));
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted()));
         logins.view(OWNER, key, STUCK, ORIGIN);
         now = now.plusSeconds(1);
@@ -582,7 +582,7 @@ class LoginApprovalsTest {
         when(elements.press(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 6.0)), any())).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 6, "code"), submitted()));
 
-        LoginCardState state = approvals.action(OWNER, key, STUCK, mail);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, mail));
 
         assertThat(state.step()).isEqualTo(LoginStep.CODE);
         verify(elements).press(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 6.0)), argThat(element -> element.label().equals("메일로 받기")));
@@ -608,7 +608,7 @@ class LoginApprovalsTest {
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 8, "code"), submitted()));
         screenShows(resendDigest(8), "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}");
 
-        approvals.action(OWNER, key, STUCK, card.codeRequests().getFirst().id());
+        CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.codeRequests().getFirst().id()));
         now = now.plusSeconds(1);
         LoginCardState after = logins.view(OWNER, key, STUCK, ORIGIN);
 
@@ -632,7 +632,7 @@ class LoginApprovalsTest {
         when(elements.press(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 7.0)), any())).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form("https://nid.naver.com/captcha", 7, "code"), submitted()));
 
-        LoginCardState state = approvals.action(OWNER, key, STUCK, card.captcha().refresh());
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.captcha().refresh()));
 
         assertThat(state.step()).isEqualTo(LoginStep.CAPTCHA);
         assertThat(state.captcha().image()).isEqualTo("data:image/png;base64,BBBB");
@@ -647,7 +647,7 @@ class LoginApprovalsTest {
         submittedTo(key, LoginStep.CODE, "https://nid.naver.com/2fa", codeDigest(6),
             "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
 
-        assertThat(approvals.action(OWNER, key, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.CODE);
+        assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.CODE);
         verify(elements, never()).press(anyLong(), any(), any(), any());
     }
 }

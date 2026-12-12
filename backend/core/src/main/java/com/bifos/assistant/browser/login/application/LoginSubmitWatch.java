@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,8 @@ public class LoginSubmitWatch {
 
     /** 제출 감지를 거는 격리 공간의 이름이다. 바인딩은 이 이름의 공간에만 열린다. */
     private static final String WATCH_WORLD = "fos-login-watch";
+    /** 받은 확인 창 글의 상한이다. 원격 화면의 창 글({@code BrowserScreenDialog})과 같다. */
+    static final int MAX_DIALOG = 500;
 
     private final BrowserTabControl tabs;
     private final CdpConnector connector;
@@ -70,6 +73,71 @@ public class LoginSubmitWatch {
             return () -> {
             };
         }
+    }
+
+
+    /**
+     * 누르기 동안 로그인 탭의 브라우저 확인 창을 받는다(설계 「오류 창의 글을 모은다」 2, DECISION86). {@code alert} 은 그 글(500자)을 진행 기록에 두고
+     * 확인으로 닫는다. 답이 하나뿐이라 사람의 선택을 대신하지 않는다. {@code confirm}, {@code prompt}, {@code beforeunload} 는 닫지 않고 떠 있다고만
+     * 적는다. {@code onOpen} 은 닫지 않은 창이 뜨거나 닫힐 때 그 여부를 받는다. 돌려준 것을 부르면 받기를 멈춘다. 걸지 못하면 아무것도 하지 않는 것을
+     * 돌려준다. 던지지 않는다. 창 글은 로그에 남기지 않는다.
+     */
+    Runnable dialogs(Long userId, LoginTab tab, LoginEntry entry, Consumer<Boolean> onOpen) {
+        Optional<RunningBrowser> running = tabs.running(userId);
+        if (running.isEmpty()) {
+            return () -> {
+            };
+        }
+        AtomicReference<CdpConnection> held = new AtomicReference<>();
+        CdpConnection connection = null;
+        try {
+            connection = connector.connect(running.get().cdp(), tab.tab(), event -> dialog(event, entry, held.get(), onOpen), () -> {
+            });
+            held.set(connection);
+            connection.send("Page.enable", Map.of()).join();
+            CdpConnection opened = connection;
+            return () -> {
+                onOpen.accept(false);
+                opened.close();
+            };
+        } catch (RuntimeException ex) {
+            log.warn("login dialog watch failed kind={}", ex.getClass().getSimpleName());
+            if (connection != null) {
+                connection.close();
+            }
+            return () -> {
+            };
+        }
+    }
+
+
+    /** 확인 창 사건 하나를 진행 기록에 적는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. */
+    static void dialog(CdpEvent event, LoginEntry entry, CdpConnection connection, Consumer<Boolean> onOpen) {
+        if ("Page.javascriptDialogClosed".equals(event.method())) {
+            entry.dialogOpen = false;
+            onOpen.accept(false);
+            return;
+        }
+        if (!"Page.javascriptDialogOpening".equals(event.method())) {
+            return;
+        }
+        String type = event.params().path("type").asString("");
+        if (!"alert".equals(type)) {
+            entry.dialogOpen = true;
+            onOpen.accept(true);
+            log.info("login tab dialog left open kind={}", type);
+            return;
+        }
+        String message = event.params().path("message").asString("").strip();
+        if (!message.isEmpty()) {
+            entry.dialogPresses = entry.presses;
+            entry.dialogOrigin = Double.NaN;
+            entry.dialogText = message.length() > MAX_DIALOG ? message.substring(0, MAX_DIALOG) : message;
+        }
+        if (connection != null) {
+            connection.send("Page.handleJavaScriptDialog", Map.of("accept", true));
+        }
+        log.info("login tab alert accepted");
     }
 
 

@@ -327,7 +327,7 @@ class ProviderLoginsTest {
 
     /** 카드를 읽어 판단 결과를 보인 뒤 그 글의 간편 로그인 단추를 고른다. */
     private LoginCardState choose(String label) {
-        return providers.method(OWNER, KEY, "STUCK", idOf(card(), label));
+        return CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", idOf(card(), label)));
     }
 
 
@@ -437,7 +437,7 @@ class ProviderLoginsTest {
             closePopup(POPUP);
             loginTabReturns();
         };
-        LoginCardState done = logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET));
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
@@ -581,9 +581,9 @@ class ProviderLoginsTest {
         assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
 
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL));
+        CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL)));
         long pressed = providerPresses();
-        LoginCardState again = providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL));
+        LoginCardState again = CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL)));
 
         assertThat(providerPresses()).isEqualTo(pressed);
         assertThat(again.provider()).isNotNull();
@@ -631,7 +631,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        LoginCardState waiting = logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET));
+        LoginCardState waiting = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
         assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
         assertThat(logins.view(OWNER, KEY, "STUCK").approval()).isNotNull();
 
@@ -671,7 +671,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        assertThat(logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.SETTLED);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
 
         assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
@@ -809,8 +809,10 @@ class ProviderLoginsTest {
             replaceTarget(POPUP, "about:blank");
         };
 
-        LoginCardState submitted = logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET));
-        assertThat(submitted.step()).isEqualTo(LoginStep.UNKNOWN);
+        LoginCardState submitted = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        // 넣은 뒤 빈 화면의 판단은 실패라 끝을 확인하지 못한 승인 패널 없는 SETTLED 로 펼친다(설계 「PR11 접힌 줄과 서버 단계」)
+        assertThat(submitted.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(submitted.approval()).isNull();
         assertThat(cdp.closed).doesNotContain(POPUP);
 
         pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
@@ -874,7 +876,7 @@ class ProviderLoginsTest {
         };
         LoginCardState remembered = card();
 
-        LoginCardState pressed = providers.method(OWNER, KEY, "STUCK", remembered.method().id());
+        LoginCardState pressed = CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", remembered.method().id()));
 
         assertThat(pressed.step()).isEqualTo(LoginStep.DONE);
         assertThat(cdp.sent("Input.dispatchMouseEvent")).isNotEmpty();
@@ -908,7 +910,7 @@ class ProviderLoginsTest {
         LoginCardState remembered = card();
         assertThat(remembered.method()).isNotNull();
 
-        LoginCardState missing = providers.method(OWNER, KEY, "STUCK", remembered.method().id());
+        LoginCardState missing = CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", remembered.method().id()));
 
         assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
         assertThat(missing.method()).isNull();
@@ -1053,7 +1055,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        assertThat(logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.SETTLED);
         assertThat(logins.view(OWNER, KEY, "STUCK").approval()).isNotNull();
         // 다시 연 로그인 화면에는 그 단추가 사라지고 다른 단추만 남는다
         pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of("Continue with Zeta")));

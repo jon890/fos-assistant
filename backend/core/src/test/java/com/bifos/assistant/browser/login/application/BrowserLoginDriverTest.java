@@ -396,6 +396,21 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("로그인 탭에 닫지 않은 확인 창(confirm)이 떠 있으면 화면 안정 기다림이 상한까지 기다리지 않고 바로 끝나며, 창이 닫히면 다시 화면을 읽는다")
+    void openDialogEndsAwaitEarly() {
+        driver.dialog("STUCK", true);
+        long started = System.nanoTime();
+
+        Optional<LoginForm> blocked = driver.settle(OWNER, "STUCK");
+
+        assertThat(blocked).as("창이 떠 있으면 읽은 화면이 없다").isEmpty();
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(1));
+        driver.dialog("STUCK", false);
+        assertThat(driver.settle(OWNER, "STUCK")).isPresent();
+    }
+
+
+    @Test
     @DisplayName("다시 뜬 뒤 점검은 우리가 칸에 넣은 표시가 남은 로그인 탭만 닫고, 잠금이 지키는 탭과 멈춘 탭은 두며 꺼진 브라우저는 건너뛴다")
     void sweepClosesOnlyMarkedTabs() {
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));

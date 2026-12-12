@@ -72,7 +72,8 @@ public class LoginApprovals {
             if (entry.finished || entry.tab == null || !PRESSABLE_STEPS.contains(entry.step) || pick == null) {
                 return LoginCards.state(entry, null);
             }
-            return pressAndSettle(entry, pick);
+            int before = entry.presses;
+            return logins.collapse(entry, before, pressedKind(entry.step), pressAndSettle(entry, pick));
         } finally {
             entry.lock.unlock();
         }
@@ -100,10 +101,12 @@ public class LoginApprovals {
             }
             entry.retriedAt = now;
             Optional<LoginEntry.Pick> resend = entry.expiredBack ? Optional.empty() : entry.resend();
+            // 승인 기다림의 다시 요청은 사람이 다시 승인을 기다리는 단계로 돌아가므로 접지 않는다
+            int before = entry.presses;
             if (resend.isPresent()) {
-                return pressAndSettle(entry, resend.get());
+                return logins.collapse(entry, before, null, pressAndSettle(entry, resend.get()));
             }
-            return restart(entry);
+            return logins.collapse(entry, before, null, restart(entry));
         } finally {
             entry.lock.unlock();
         }
@@ -166,6 +169,7 @@ public class LoginApprovals {
     /** 사람이 고른 단추를 누르고 단계가 바뀔 때까지 기다린다. 누르기 직전 확인이 어긋나면 누르지 않고 다시 읽은 상태를 돌려준다. */
     private LoginCardState pressAndSettle(LoginEntry entry, LoginEntry.Pick pick) {
         LoginTab tab = entry.working();
+        logins.pressing(entry);
         if (!elements.press(entry.userId, tab, pick.doc(), pick.element())) {
             log.info("card approval press skipped site={}", entry.site);
             // 화면이 바뀌어 누르지 않았다. 숨은 요소가 끼어 번호만 밀리면 지문이 같아 옛 번호의 판단이 다시 나오므로, 그 판단을 지우고 1초를 기다리지 않고 지금 화면을 바로 판단한다
@@ -187,6 +191,20 @@ public class LoginApprovals {
         // 사람이 고른 단추로 바뀐 화면이다. 로그인 칸이 보여도 시간 지남이 아니라 그 화면의 단계다. 다시 승인 화면이면 다시 본 것으로 둔다
         entry.approvalSeen = false;
         return apply(entry, steps.afterFill(entry, driver.settle(entry.userId, tab, entry.progress)));
+    }
+
+
+    /**
+     * 카드 단추의 누른 종류다. 동의 화면은 {@code consent}, 계정 고르기는 {@code account}, 승인 화면과 인증번호 요청 단추는 {@code request} 다. 그림 글자의
+     * "다른 그림" 은 같은 칸을 다시 보이므로 접지 않는다(null).
+     */
+    private static String pressedKind(LoginStep step) {
+        return switch (step) {
+            case CONSENT -> LoginCardState.CONSENT;
+            case ACCOUNT -> LoginCardState.ACCOUNT;
+            case CAPTCHA -> null;
+            default -> LoginCardState.REQUEST;
+        };
     }
 
 
@@ -223,6 +241,11 @@ public class LoginApprovals {
         if (entry.ended) {
             entry.lock.unlock();
             throw new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this login card is closed");
+        }
+        if (entry.pressedKind != null) {
+            // 접힌 동안은 다른 누르기를 받지 않는다(설계 「PR11 접힌 줄과 서버 단계」)
+            entry.lock.unlock();
+            throw BrowserLogins.busy();
         }
         entry.touchedAt = clock.instant();
         return entry;

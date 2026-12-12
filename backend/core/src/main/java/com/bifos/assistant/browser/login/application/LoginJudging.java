@@ -63,6 +63,10 @@ public class LoginJudging {
         if (!judgeable(entry) || entry.finished || entry.expiredBack || formState.step() == LoginStep.DONE) {
             return formState;
         }
+        if (entry.dialogOpen) {
+            // 닫지 않은 확인 창이 떠 있다. 사람이 고를 답이 있어 요약을 읽지 않고 원격 화면으로 보인다
+            return unknown(entry, formState);
+        }
         Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
         if (read.isEmpty()) {
             return formState;
@@ -76,7 +80,7 @@ public class LoginJudging {
                 startJudging(entry, digest, print);
                 found = entry.judges.result(print);
             } else if (start == JudgeSlot.Start.LIMIT) {
-                return unknown(entry, formState);
+                return failed(entry, formState);
             }
         }
         if (found.isEmpty()) {
@@ -227,7 +231,7 @@ public class LoginJudging {
     private LoginCardState state(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
         if (judgment == null) {
-            return unknown(entry, formState);
+            return failed(entry, formState);
         }
         if (!judgment.login() && !endCheckable(entry, tab)) {
             return step(entry, formState, LoginStep.NOT_LOGIN, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
@@ -345,6 +349,7 @@ public class LoginJudging {
         // 비서의 다시 로그인이면 인증 요청 단추를 누르기 전에 사람이 가져갔는지 다시 본다
         if (requests.size() == 1 && judgment.codeRequests().size() == 1 && !entry.taken.getAsBoolean() && requestAllowed(entry, tab, digest, requests.getFirst())) {
             LoginScreenDigest.Element only = requests.getFirst();
+            entry.pressed();
             if (digest.docOf(only).map(doc -> elements.press(entry.userId, entry.working(), doc, only)).orElse(false)) {
                 entry.requestedAt = entry.submits;
                 entry.requestedLabel = only.label();
@@ -454,9 +459,7 @@ public class LoginJudging {
         LoginJudgment judgment = result.judgment();
         LoginScreenDigest digest = result.digest();
         if (picks.press(entry, tab, result)) {
-            // 로그인한 적 있는 조합에서 서버가 저장 아이디나 기억한 계정의 항목을 골랐다. 바뀐 화면을 다시 판단하도록 이 판단을 지운다
-            entry.judges.forget(JudgeKeys.of(digest, entry.presses));
-            entry.shown = null;
+            // 로그인한 적 있는 조합에서 서버가 저장 아이디나 기억한 계정의 항목을 골랐다. 누르기 차례가 올라 바뀐 화면을 새로 판단한다
             // 앞서 사람에게 보인 계정 목록의 번호가 남지 않게 한다
             entry.actions.clear();
             return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
@@ -485,6 +488,18 @@ public class LoginJudging {
     private static List<String> consentItems(LoginScreenDigest digest, LoginJudgment.Consent consent) {
         return consent.items().stream().flatMap(n -> digest.texts().stream().filter(text -> text.n() == n).findFirst().stream())
             .map(LoginScreenDigest.Text::text).limit(MAX_CONSENT_ITEMS).toList();
+    }
+
+
+    /**
+     * 판단이 실패했거나 호출 상한인 화면의 카드다. 누른 뒤의 화면이면 끝을 확인하지 못한 화면과 같게 승인 패널 없는 {@code SETTLED} 로 "로그인을 마쳤어요" 와
+     * 큰 화면 단추를 보이고, 처음 화면이면 {@code UNKNOWN} 이다(설계 「PR11 접힌 줄과 서버 단계」, 스펙 DECISION115).
+     */
+    private static LoginCardState failed(LoginEntry entry, LoginCardState formState) {
+        if (entry.presses == 0) {
+            return unknown(entry, formState);
+        }
+        return step(entry, formState, LoginStep.SETTLED, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
     }
 
 

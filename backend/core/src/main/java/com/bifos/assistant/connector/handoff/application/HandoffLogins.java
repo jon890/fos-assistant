@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
@@ -8,36 +9,52 @@ import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginFollowing;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.port.LoginCardSignals;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 로그인 카드의 칸 API 다(docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」, 설계 DECISION6). 주인의 대화에 있는 열린
  * {@code LOGIN} 넘기기이고 남긴 탭이 있을 때만 진행 기록({@link BrowserLogins})을 부른다. 아니면 남의 대화와 같은 응답이다. CDP 를 부르므로
  * 트랜잭션 밖에서 돈다. 간편인증 카드의 API(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」)도 여기서 받는다.
+ *
+ * <p>누르기가 카드를 접으면({@code WORKING}) 뒤 따라가기({@link LoginCardFollow})를 시작하고, 그 알림을 {@link LoginCardSignals} 로 받아 다시 펼친 카드를
+ * 알리고 끝난 넘기기를 닫는다(in-chat-login 설계 「PR11 접힌 줄과 서버 단계」).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
-public class HandoffLogins {
+public class HandoffLogins implements LoginCardSignals {
+
+    /** 끝난 접힌 카드를 서버가 닫기 전에 기다리는 시간이다. 웹이 보고 있으면 1.5초 뒤 웹이 먼저 닫는다(설계 DECISION73). */
+    static final Duration CLOSE_DELAY = Duration.ofSeconds(5);
 
     private final ConnectorHandoffRepository actions;
     private final BrowserLogins logins;
@@ -51,6 +68,13 @@ public class HandoffLogins {
 
     private final SimpleAuths simpleAuths;
     private final LoginWaits waits;
+    private final LoginCardFollow follow;
+    private final HandoffButtons buttons;
+    private final HandoffOpenings openings;
+    private final ConversationNotices notices;
+    private final AppUserRepository users;
+    private final TransactionTemplate transactions;
+    private final BackgroundTasks tasks;
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -122,7 +146,7 @@ public class HandoffLogins {
         }
         turns.touched(action);
         try {
-            return logins.submit(user.id(), handoffId, action.handoff().tab(), values, action.originExecutionId());
+            return followed(user, handoffId, logins.submit(user.id(), handoffId, action.handoff().tab(), values, action.originExecutionId()));
         } finally {
             gate.leaveCard(user.id());
         }
@@ -153,7 +177,7 @@ public class HandoffLogins {
     public LoginCardState action(CurrentUser user, Long conversationId, UUID handoffId, String actionId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
         turns.touched(opened);
-        return card(user, handoffId, () -> approvals.action(user.id(), handoffId, opened.handoff().tab(), actionId));
+        return followed(user, handoffId, card(user, handoffId, () -> approvals.action(user.id(), handoffId, opened.handoff().tab(), actionId)));
     }
 
 
@@ -161,7 +185,7 @@ public class HandoffLogins {
     public LoginCardState retry(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
         turns.touched(opened);
-        return card(user, handoffId, () -> approvals.retry(user.id(), handoffId, opened.handoff().tab()));
+        return followed(user, handoffId, card(user, handoffId, () -> approvals.retry(user.id(), handoffId, opened.handoff().tab())));
     }
 
 
@@ -169,7 +193,7 @@ public class HandoffLogins {
     public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
         turns.touched(opened);
-        return card(user, handoffId, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), choiceId));
+        return followed(user, handoffId, card(user, handoffId, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), choiceId)));
     }
 
 
@@ -186,6 +210,77 @@ public class HandoffLogins {
         } finally {
             gate.leaveCard(user.id());
         }
+    }
+
+
+    /** 누르기가 카드를 접었으면 뒤 따라가기를 시작한다. 받은 상태는 그대로 돌려준다. */
+    private LoginCardState followed(CurrentUser user, UUID handoffId, LoginCardState state) {
+        if (state.step() == LoginStep.WORKING) {
+            follow.start(user.id(), handoffId, this);
+        }
+        return state;
+    }
+
+
+    /**
+     * 접혔던 카드가 사람이 할 단계로 다시 펼쳐졌다. 그 넘기기의 알림을 한 건 더 내고, 사이트 거부나 글 없이 돌아온 카드면 그 대화에 정해 둔 문장의 알림 줄을 남긴다
+     * (설계 「PR11 접힌 줄과 서버 단계」 의 포트와 알림 줄). 알림은 트랜잭션 안에서만 낼 수 있어 새 트랜잭션을 연다.
+     */
+    @Override
+    public void reopened(UUID handoffId, Long userId, LoginStep step, String siteMessage, String siteName) {
+        transactions.executeWithoutResult(status -> actions.findByPublicId(handoffId)
+            .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null)
+            .ifPresent(found -> {
+                openings.renotify(found, HandoffNotice.of(ControlPlaneActions.TITLE));
+                noticeLine(step, siteName, siteMessage).ifPresent(text -> notices.post(found.conversationId(), text));
+            }));
+    }
+
+
+    /**
+     * 접혔던 카드의 로그인이 끝났다. {@link #CLOSE_DELAY} 뒤 그 넘기기가 아직 열려 있으면 웹의 마침과 같은 닫기로 닫아 맡긴 일을 이어 간다. 웹이 보고 있으면
+     * 웹이 먼저 닫아 할 일이 없다. 끝날 때는 알리지 않는다(스펙 DECISION106).
+     */
+    @Override
+    public void finished(UUID handoffId, Long userId) {
+        tasks.start("login-card-close", () -> {
+            try {
+                Thread.sleep(CLOSE_DELAY.toMillis());
+                closeFinished(handoffId, userId);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } catch (RuntimeException ex) {
+                log.warn("finished login card close failed kind={}", ex.getClass().getSimpleName());
+            }
+        });
+    }
+
+
+    /** 끝난 넘기기가 아직 열려 있으면 그 주인으로 닫는다. 서버가 대신 닫는 돌려주기와 같은 입구라 처음 닫을 때만 이어 간다. */
+    void closeFinished(UUID handoffId, Long userId) {
+        Optional<ConnectorAction> open = actions.findByPublicId(handoffId)
+            .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null);
+        if (open.isEmpty()) {
+            return;
+        }
+        users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
+            .ifPresent(owner -> buttons.closeForGiveBack(owner, open.get()));
+    }
+
+
+    /**
+     * 다시 펼친 카드의 알림 줄이다. 사이트 거부({@code REJECTED})와 글 없이 돌아옴({@code RETURNED})만 남긴다. 글은 Control Plane 이 정해 둔 문장이고 사이트
+     * 문구는 넣은 값으로 가린 글이다(설계 「PR11 접힌 줄과 서버 단계」 의 알림 줄 표).
+     */
+    static Optional<String> noticeLine(LoginStep step, String siteName, String siteMessage) {
+        if (step == LoginStep.REJECTED) {
+            String reason = siteMessage == null || siteMessage.isBlank() ? "" : "(" + siteMessage + ")";
+            return Optional.of(siteName + " 사이트가 로그인을 받지 않았어요" + reason + ". 화면에서 직접 로그인해 주세요");
+        }
+        if (step == LoginStep.RETURNED) {
+            return Optional.of(siteName + " 로그인이 되지 않았어요(사이트가 까닭을 보이지 않았어요). 카드에서 다시 해 보거나 화면에서 직접 로그인해 주세요");
+        }
+        return Optional.empty();
     }
 
 

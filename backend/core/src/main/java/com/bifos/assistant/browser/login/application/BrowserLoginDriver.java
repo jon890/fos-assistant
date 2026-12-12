@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -53,6 +54,10 @@ public class BrowserLoginDriver {
     private final BrowserLoginHold loginHold;
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
+    /** 닫지 않은 브라우저 확인 창이 떠 있는 로그인 탭이다. 화면 안정 기다림이 그 탭을 더 읽지 않는다. 로그인 탭의 확인 창 받기가 적는다. */
+    private final Set<String> dialogTabs = ConcurrentHashMap.newKeySet();
+    /** {@link #onTab} 이 연 연결의 탭이다. 기다림이 그 탭에 확인 창이 떠 있는지 본다. */
+    private final Map<CdpConnection, String> connectionTabs = new ConcurrentHashMap<>();
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
@@ -197,6 +202,22 @@ public class BrowserLoginDriver {
     }
 
 
+    /** 그 탭에 닫지 않은 브라우저 확인 창이 떠 있는지 적는다. */
+    void dialog(String tab, boolean open) {
+        if (open) {
+            dialogTabs.add(tab);
+        } else {
+            dialogTabs.remove(tab);
+        }
+    }
+
+
+    private boolean dialogOpen(CdpConnection connection) {
+        String tab = connectionTabs.get(connection);
+        return tab != null && dialogTabs.contains(tab);
+    }
+
+
     /** 그 탭을 새로 고치고 문서를 다 읽을 때까지 기다린다. 읽지 못하면 거짓이다. */
     public boolean reload(Long userId, String tab) {
         return onTab(userId, tab, connection -> reloadDocument(connection, timing.poll(), timing.limit())).orElse(false);
@@ -328,6 +349,10 @@ public class BrowserLoginDriver {
         long since = 0;
         while (System.nanoTime() < deadline) {
             sleep(time.poll());
+            if (dialogOpen(connection)) {
+                // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 기다리지 않고 사람이 할 화면으로 돌려준다
+                return new Judged(LoginStep.UNKNOWN, null, progress);
+            }
             LoginForm form;
             try {
                 form = read(connection);
@@ -408,7 +433,12 @@ public class BrowserLoginDriver {
             try (CdpConnection connection = connector.connect(running.get().cdp(), tab, event -> {
             }, () -> {
             })) {
-                return Optional.ofNullable(work.apply(connection));
+                connectionTabs.put(connection, tab);
+                try {
+                    return Optional.ofNullable(work.apply(connection));
+                } finally {
+                    connectionTabs.remove(connection);
+                }
             } catch (CompletionException | IllegalStateException ex) {
                 log.warn("login tab work failed kind={}", ex.getClass().getSimpleName());
                 return Optional.empty();

@@ -526,7 +526,7 @@ class LoginJudgingTest {
         assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
         verify(elements).press(eq(7L), eq(stage.account), any(), eq(new LoginScreenDigest.Element(2, "div", "", "link", "김철수")));
         assertThat(entry.shown).isNull();
-        assertThat(entry.judges.result(digest.fingerprint())).isEmpty();
+        assertThat(entry.presses).as("서버가 누른 뒤의 화면은 오른 누르기 차례의 키로 새로 판단한다").isEqualTo(1);
         assertThat(stage.chosenAccount).isEqualTo(remembered);
         assertThat(entry.actions).isEmpty();
     }

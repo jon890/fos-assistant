@@ -205,7 +205,7 @@ class BrowserLoginsUnjudgedTest {
         judge.answer.set("{\"login\": false}");
         LoginValues sent = values();
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, sent, ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, sent, ORIGIN));
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(state.notice()).isEqualTo("saved");
@@ -226,7 +226,7 @@ class BrowserLoginsUnjudgedTest {
         loginTabShows("Access Denied");
         judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
         assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
@@ -263,10 +263,10 @@ class BrowserLoginsUnjudgedTest {
             return Optional.of(filled.size() == 1 ? new Judged(LoginStep.WRONG, form(LOGIN, "username", "password"), submitted, true)
                 : new Judged(LoginStep.CODE, form(LOGIN, "code"), submitted, true));
         }).when(fill).fill(any(), any());
-        logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
         Map<String, byte[]> fixed = new HashMap<>();
         fixed.put("password", "fixed-pw".getBytes(StandardCharsets.UTF_8));
-        logins.submit(OWNER, key, STUCK, new LoginValues(fixed), ORIGIN);
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(fixed), ORIGIN));
 
         when(watcher.watch(eq(OWNER), any(), any())).thenReturn(() -> {
         });
@@ -289,13 +289,13 @@ class BrowserLoginsUnjudgedTest {
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"submit\": 3}");
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "password"), LoginForm.Progress.FRESH));
 
-        LoginCardState first = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState first = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
         assertThat(filled).isEmpty();
         assertThat(first.fields()).containsExactly("password");
         Map<String, byte[]> typed = new HashMap<>();
         typed.put("password", "typed-pw".getBytes(StandardCharsets.UTF_8));
-        LoginCardState done = logins.submit(OWNER, key, STUCK, new LoginValues(typed), ORIGIN);
+        LoginCardState done = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(typed), ORIGIN));
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedValues).containsExactly(USER + "/typed-pw");
@@ -313,7 +313,7 @@ class BrowserLoginsUnjudgedTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"),
             LoginForm.Progress.FRESH));
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
         assertThat(filled).isEmpty();
         assertThat(savedValues).isEmpty();
@@ -332,7 +332,7 @@ class BrowserLoginsUnjudgedTest {
         loginTabShows("로그인");
         judge.answer.set(null);
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
         assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
@@ -349,7 +349,7 @@ class BrowserLoginsUnjudgedTest {
         loginTabShows("로그인");
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}");
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
         assertThat(filled).containsExactly(Map.of("username", USER, "password", SECRET));
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
@@ -403,7 +403,7 @@ class BrowserLoginsUnjudgedTest {
             return Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "password"), afterUsername, true));
         }).when(fill).fill(any(), any());
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
         assertThat(filled).containsExactly(Map.of("fields", "username"), Map.of("fields", "password"));
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
@@ -430,7 +430,7 @@ class BrowserLoginsUnjudgedTest {
                 : new Judged(LoginStep.DONE, form("https://www.coupang.com/"), afterUsername, true));
         }).when(fill).fill(any(), any());
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
         assertThat(filled).containsExactly(Map.of("fields", "username"), Map.of("fields", "password"));
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
@@ -449,7 +449,7 @@ class BrowserLoginsUnjudgedTest {
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}]}");
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN), LoginForm.Progress.FRESH));
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
         assertThat(filled).isEmpty();
         assertThat(state.providers()).extracting(LoginCardState.Choice::name).containsExactly("카카오");
@@ -465,7 +465,7 @@ class BrowserLoginsUnjudgedTest {
         loginTabShows("Access Denied");
         judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         byte[] held = entry.heldPassword;
 

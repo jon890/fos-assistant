@@ -211,7 +211,9 @@ public class SavedLoginFill {
                     // 다음 화면이 넣은 아이디를 그려도 판단에 가지 않게 흐름이 끝날 때까지 가리기용으로 쥔다(스펙 REQ7)
                     entry.savedUsername = LoginEntry.replace(entry.savedUsername, credentials.get().username());
                 }
+                entry.filling();
                 judged = loginFill.fill(entry, filling).orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, entry.progress));
+                entry.shown = null;
             } finally {
                 filling.wipe();
                 credentials.get().wipe();
