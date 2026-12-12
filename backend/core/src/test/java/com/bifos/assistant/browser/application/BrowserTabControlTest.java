@@ -528,6 +528,41 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("빈 화면 보내기는 지금 화면 하나에만 빈 주소를 보내고 서비스의 주소로 가기를 부르지 않는다. 사람이 쥐고 있으면 보내지 않는다")
+    void blankScreenGoesOnlyToCurrentScreen() {
+        screens.current = "A2";
+
+        control.blankScreen(OWNER);
+
+        assertThat(ownerCdp.sent("Page.navigate")).singleElement().satisfies(sent -> {
+            assertThat(sent.targetId()).isEqualTo("A2");
+            assertThat(String.valueOf(sent.params())).contains("about:blank");
+        });
+        assertThat(screens.navigated).isEmpty();
+        assertThat(otherCdp.sent("Page.navigate")).isEmpty();
+
+        when(holds.human(OWNER)).thenReturn(true);
+        assertThatThrownBy(() -> control.blankScreen(OWNER))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
+        assertThat(ownerCdp.sent("Page.navigate")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("살아 있는 창이 없거나 브라우저가 꺼져 있으면 빈 화면 보내기는 아무것도 보내지 않고 브라우저를 켜지 않는다")
+    void blankScreenDoesNothingWithoutScreen() {
+        ownerCdp.pages.clear();
+        screens.current = null;
+
+        control.blankScreen(OWNER);
+
+        assertThat(ownerCdp.sent("Page.navigate")).isEmpty();
+        assertThat(screens.navigated).isEmpty();
+        verify(revival, never()).ensureUsable(any(), any());
+    }
+
+
+    @Test
     @DisplayName("누르기가 쓸 지금 화면은 서비스의 목록 동작으로 얻고, 주소로 가기는 살아 있는 창이 없으면 서비스가 만든 빈 화면에 연다")
     void currentScreenComesFromService() {
         screens.current = "A2";

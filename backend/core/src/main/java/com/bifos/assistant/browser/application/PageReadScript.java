@@ -149,8 +149,9 @@ final class PageReadScript {
                 }
             } else if (WIDE_KINDS.contains(row.path("click_kind").asString("")) && !row.path("toggle").asBoolean(false)
                 && !row.path("disabled").asBoolean(false) && ("link".equals(kind) || "button".equals(kind))
-                // 이름이 상한에 닿아 잘렸을 수 있으면 붙이지 않는다. 잘린 뒤쪽에 쓰기 낱말이 있어도 알 수 없다. 두 칸을 쓰는 글자가 있어도 놓치지 않게 UTF-16 길이로 본다
-                && row.path("label").asString("").length() < MAX_LABEL) {
+                // 이름이 상한에 닿아 잘렸을 수 있으면 붙이지 않는다. 잘린 뒤쪽에 쓰기 낱말이 있어도 알 수 없다. 읽기 식은 두 칸을 쓰는 글자가 상한에 걸리면 한 칸 앞에서
+                // 자르므로, UTF-16 길이가 상한보다 한 칸 짧은 이름도 잘린 것으로 본다
+                && row.path("label").asString("").length() < MAX_LABEL - 1) {
                 // 읽기만 하는 범위가 넓힌 누르기로 받을 수 있는 요소다. 모델에는 주지 않고 그 범위의 판정만 본다
                 element.put(PageRead.CLICK_KIND, row.path("click_kind").asString(""));
                 if (!href.isEmpty() && !sameDocument(href, value.path("url").asString(""))) {

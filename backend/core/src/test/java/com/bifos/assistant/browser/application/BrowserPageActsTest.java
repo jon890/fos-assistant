@@ -668,13 +668,16 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("이름이 상한에 닿아 잘렸을 수 있는 단추는 두 칸 글자가 섞여 있어도 넓힌 누르기로 받지 않는다")
+    @DisplayName("이름이 상한에 닿았거나 두 칸 글자 때문에 한 칸 앞에서 잘렸을 수 있는 단추는 넓힌 누르기로 받지 않는다")
     void wideClickRefusesClippedNames() {
         show("[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"" + "다".repeat(78) + "😀" + "\",\"click_kind\":\"undecided\"},"
-            + "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"" + "다".repeat(79) + "\",\"click_kind\":\"undecided\"}]");
+            + "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"" + "다".repeat(79) + "\",\"click_kind\":\"undecided\"},"
+            + "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"" + "다".repeat(78) + "\",\"click_kind\":\"undecided\"}]");
 
         assertThat(acts.click(OWNER, unread(), "e1", url -> false, true).status()).as("UTF-16 길이 80").isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(OWNER, unread(), "e2", url -> false, true).status()).as("길이 79").isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(OWNER, unread(), "e2", url -> false, true).status()).as("79자 뒤의 두 칸 글자에서 잘린 이름일 수 있다")
+            .isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(OWNER, unread(), "e3", url -> false, true).status()).as("길이 78").isEqualTo(PageClick.Status.CLICKED);
     }
 
 
