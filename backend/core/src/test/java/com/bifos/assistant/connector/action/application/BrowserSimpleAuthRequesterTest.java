@@ -11,8 +11,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuthEntryPress;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntryOutcome;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthEntryOutcome;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
@@ -58,13 +59,14 @@ class BrowserSimpleAuthRequesterTest {
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
+    private final SimpleAuthEntryPress entryPress = mock(SimpleAuthEntryPress.class);
     private final SimpleAuths auths = mock(SimpleAuths.class);
     private final BrowserLoginRequests logins = mock(BrowserLoginRequests.class);
     private final AgentExecution origin = mock(AgentExecution.class);
     private final SessionOwnerResolver owners = mock(SessionOwnerResolver.class);
     private final UUID handoff = UUID.randomUUID();
     private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, mock(NotificationService.class), conversations,
-        mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners);
+        mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, entryPress, auths, logins, owners);
 
 
     @BeforeEach
@@ -111,13 +113,15 @@ class BrowserSimpleAuthRequesterTest {
     }
 
 
-    @Test
-    @DisplayName("로그인 방식 고르기 화면처럼 칸이 아직 없어 여는 항목만 적었으면 그 항목을 누르게 하고, 새 칸이 나오면 카드 없이 다시 읽으라고 답한다")
-    void opensEntryWhenOnlyEntryIsGiven() {
-        SimpleAuthRequest entryOnly = new SimpleAuthRequest(List.of(), List.of(), null, "e9");
-        when(screens.openEntry(7L, TAB, "e9")).thenReturn(SimpleAuthEntryOutcome.OPENED);
+    private static final List<Object> IDENTITY = List.of("doc", List.of("e9", "link", "간편인증", true));
 
-        assertThat(requester.request(USER, 99L, TAB, entryOnly, null)).isEqualTo(SimpleAuthRequests.ENTRY_OPENED);
+
+    @Test
+    @DisplayName("로그인 방식 고르기 화면처럼 칸이 아직 없어 여는 항목만 적었으면 확인한 신원으로 그 항목을 누르게 하고, 새 칸이 나오면 카드 없이 다시 읽으라고 답한다")
+    void opensEntryWhenOnlyEntryIsGiven() {
+        when(entryPress.open(7L, TAB, "e9", IDENTITY)).thenReturn(SimpleAuthEntryOutcome.OPENED);
+
+        assertThat(requester.openEntry(USER, 99L, TAB, "e9", IDENTITY, null)).isEqualTo(SimpleAuthRequests.ENTRY_OPENED);
 
         verify(screens, never()).judge(any(), any(), any());
         verify(transactions, never()).execute(any());
@@ -126,19 +130,32 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
-    @DisplayName("여는 항목을 눌러도 새 칸이 나오지 않았거나 그 탭에서 이미 눌렀으면 다시 누르지 않고 원격 화면의 로그인 카드로 넘긴다")
+    @DisplayName("새 칸이 나오지 않았거나, 승인 주소나 새 창을 막았거나, 끊는 장치를 켜지 못했거나, 이미 누른 탭이면 다시 누르지 않고 원격 화면의 로그인 카드로 넘긴다")
     void handsOverToRemoteScreenWhenEntryDidNotOpenFields() {
-        SimpleAuthRequest entryOnly = new SimpleAuthRequest(List.of(), List.of(), null, "e9");
         when(logins.requestLogin(USER, 99L, TAB, null)).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        when(screens.openEntry(7L, TAB, "e9")).thenReturn(SimpleAuthEntryOutcome.NO_FIELDS);
-        assertThat(requester.request(USER, 99L, TAB, entryOnly, null)).isEqualTo(SimpleAuthRequests.REMOTE);
-        when(screens.openEntry(7L, TAB, "e9")).thenReturn(SimpleAuthEntryOutcome.ALREADY);
-        assertThat(requester.request(USER, 99L, TAB, entryOnly, null)).isEqualTo(SimpleAuthRequests.REMOTE);
-        when(screens.openEntry(7L, TAB, "e9")).thenReturn(SimpleAuthEntryOutcome.INVALID);
-        assertThat(requester.request(USER, 99L, TAB, entryOnly, null)).isEqualTo(SimpleAuthRequests.INVALID);
+        for (SimpleAuthEntryOutcome outcome : List.of(SimpleAuthEntryOutcome.NO_FIELDS, SimpleAuthEntryOutcome.LEFT, SimpleAuthEntryOutcome.UNGUARDED,
+            SimpleAuthEntryOutcome.ALREADY)) {
+            when(entryPress.open(7L, TAB, "e9", IDENTITY)).thenReturn(outcome);
+            assertThat(requester.openEntry(USER, 99L, TAB, "e9", IDENTITY, null)).isEqualTo(SimpleAuthRequests.REMOTE);
+        }
+        when(entryPress.open(7L, TAB, "e9", IDENTITY)).thenReturn(SimpleAuthEntryOutcome.INVALID);
+        assertThat(requester.openEntry(USER, 99L, TAB, "e9", IDENTITY, null)).isEqualTo(SimpleAuthRequests.INVALID);
 
         verify(transactions, never()).execute(any());
+    }
+
+
+    @Test
+    @DisplayName("같은 실행과 탭의 간편인증 카드가 이미 열려 있으면 여는 항목을 누르지 않고 그 카드를 가리킨다")
+    void doesNotPressEntryWhenCardIsOpen() {
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.handoff()).thenReturn(mock(ActionHandoff.class));
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(action));
+
+        assertThat(requester.openEntry(USER, 99L, TAB, "e9", IDENTITY, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
+
+        verify(entryPress, never()).open(any(), any(), any(), any());
     }
 
 
@@ -147,7 +164,7 @@ class BrowserSimpleAuthRequesterTest {
     void usesPressedEntryForAuthTab() {
         SimpleAuthPlan.Target pressed = new SimpleAuthPlan.Target("sig-entry", "간편인증");
         SimpleAuthPlan withEntry = new SimpleAuthPlan(PLAN.host(), PLAN.apps(), PLAN.fields(), PLAN.submit(), pressed);
-        when(screens.pressedEntry(7L, TAB, "auth.example.com")).thenReturn(Optional.of(pressed));
+        when(entryPress.pressedEntry(7L, TAB, "auth.example.com")).thenReturn(Optional.of(pressed));
         when(auths.auto(7L, handoff, "example.com", withEntry, TAB, 99L)).thenReturn(true);
 
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null)).isEqualTo(SimpleAuthRequests.APPROVAL);

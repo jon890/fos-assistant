@@ -354,6 +354,19 @@ public class BrowserTabControl {
     }
 
 
+    /** 그 연결의 지금 문서를 새 격리 공간에서 읽는다. 연결과 잠금은 부르는 쪽이 갖는다(간편인증의 여는 항목 누르기). */
+    public static PageRead readNow(CdpConnection connection, String url, Predicate<String> readable) {
+        return readOn(connection, isolatedContext(connection), url, readable);
+    }
+
+
+    /** 읽기 결과의 그 요소를 화면 식으로 한 번 누른다. 종류와 이름이 그대로일 때만 누르고, 눌렀으면 참이다. 연결과 잠금은 부르는 쪽이 갖는다. */
+    public static boolean clickNow(CdpConnection connection, String ref, String kind, String label) {
+        JsonNode answer = evaluate(connection, isolatedContext(connection), PageReadScript.command(ref, "click", kind, label));
+        return answer.path("result").path("value").path("ok").asBoolean(false);
+    }
+
+
     /** 그 공간에서 식 하나를 돌리고 CDP 의 답을 그대로 돌려준다. */
     static JsonNode evaluate(CdpConnection connection, long context, String expression) {
         return connection.send("Runtime.evaluate", Map.of("expression", expression, "returnByValue", true, "contextId", context)).join();

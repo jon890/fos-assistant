@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuthEntryPress;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -57,6 +58,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     private final TransactionTemplate transactions;
     private final ConnectorActionBodies bodies;
     private final SimpleAuthScreens screens;
+    private final SimpleAuthEntryPress entryPress;
     private final SimpleAuths auths;
     private final BrowserLoginRequests logins;
     private final SessionOwnerResolver owners;
@@ -68,14 +70,10 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
         }
-        String dedupeKey = Sha256.hex("fos-control-plane:" + ControlPlaneActions.BROWSER_SIMPLE_AUTH + ":" + user.id() + ":" + originExecutionId + ":" + tabId);
-        Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
+        String dedupeKey = dedupeKey(user, originExecutionId, tabId);
+        Optional<String> existing = existing(dedupeKey);
         if (existing.isPresent()) {
-            ActionHandoff handoff = existing.get().handoff();
-            return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
-        }
-        if (entryOnly(request)) {
-            return open(user, originExecutionId, tabId, request.entry(), guide);
+            return existing.get();
         }
         SimpleAuthVerdict verdict = screens.judge(user.id(), tabId, request);
         switch (verdict.kind()) {
@@ -110,21 +108,38 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
-    /** 앱과 칸, 요청 단추 없이 여는 항목만 적은 요청인가. 간편인증 칸 앞의 화면에서 비서가 칸을 아직 볼 수 없을 때다. */
-    private static boolean entryOnly(SimpleAuthRequest request) {
-        return request.entry() != null && request.apps().isEmpty() && request.fields().isEmpty() && request.submit() == null;
-    }
-
-
-    /** 여는 항목을 누른다(설계 DECISION14). 새 칸이 나오지 않았거나 이미 누른 탭이면 다시 누르지 않고 원격 화면으로 넘긴다. */
-    private String open(CurrentUser user, Long originExecutionId, String tabId, String entry, String guide) {
-        return switch (screens.openEntry(user.id(), tabId, entry)) {
+    /**
+     * 여는 항목을 누른다(설계 DECISION14). 같은 실행과 탭의 카드가 이미 있으면 누르지 않고 그 카드를 가리킨다. 새 칸이 나오지 않았거나, 이동이나 새 창을 막았거나,
+     * 끊는 장치를 켜지 못했거나, 이미 누른 탭이면 다시 누르지 않고 원격 화면으로 넘긴다.
+     */
+    @Override
+    public String openEntry(CurrentUser user, Long originExecutionId, String tabId, String entry, List<Object> identity, String guide) {
+        AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null) {
+            return NO_CONVERSATION;
+        }
+        Optional<String> existing = existing(dedupeKey(user, originExecutionId, tabId));
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        return switch (entryPress.open(user.id(), tabId, entry, identity)) {
             case OPENED -> ENTRY_OPENED;
-            case NO_FIELDS, ALREADY -> remote(user, originExecutionId, tabId, guide);
+            case NO_FIELDS, LEFT, UNGUARDED, ALREADY -> remote(user, originExecutionId, tabId, guide);
             case INVALID -> INVALID;
             case BLOCKED -> BLOCKED;
             case UNREADABLE -> UNREADABLE;
         };
+    }
+
+
+    private static String dedupeKey(CurrentUser user, Long originExecutionId, String tabId) {
+        return Sha256.hex("fos-control-plane:" + ControlPlaneActions.BROWSER_SIMPLE_AUTH + ":" + user.id() + ":" + originExecutionId + ":" + tabId);
+    }
+
+
+    /** 같은 실행과 탭으로 적은 줄이 있으면 그 카드의 상태다. */
+    private Optional<String> existing(String dedupeKey) {
+        return actions.findByDedupeKey(dedupeKey).map(action -> action.handoff() != null && action.handoff().closedAt() == null ? REQUESTED : CLOSED);
     }
 
 
@@ -140,7 +155,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (plan.entry() != null) {
             return plan;
         }
-        return screens.pressedEntry(userId, tabId, plan.host())
+        return entryPress.pressedEntry(userId, tabId, plan.host())
             .map(entry -> new SimpleAuthPlan(plan.host(), plan.apps(), plan.fields(), plan.submit(), entry)).orElse(plan);
     }
 

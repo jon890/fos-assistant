@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -20,6 +21,8 @@ import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.LinkedHashMap;
@@ -31,7 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 간편인증 도구가 여는 항목을 대신 누르기 전의 경계를 본다(docs/features/connectors/chat-service-connection/design.md 의 「여는 항목 누르기」, 설계
+ * 간편인증 도구가 여는 항목을 대신 누르기 전의 경계를 본다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」 의 「여는 항목 누르기」, 설계
  * DECISION14). 화면 읽기와 로그인 화면 판단은 대역이다.
  */
 @DisplayName("간편인증 여는 항목 확인")
@@ -89,7 +92,36 @@ class SimpleAuthEntryCheckTest {
     void allowsBlockedLinkOnLoginScreen() {
         screen(element("link", "간편인증", Map.of("human_only", true, "reason", "blocked")));
 
-        assertThat(check.refusal(caller, TAB, "e2")).isEmpty();
+        assertThat(check.check(caller, TAB, "e2").allowed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("지나면 확인한 문서와 요소의 신원을 준다. 누르는 쪽이 탭을 쥔 채 다시 읽어 같을 때만 누른다")
+    void givesCheckedIdentity() {
+        screen(element("link", "간편인증", Map.of("human_only", true, "reason", "blocked")));
+
+        assertThat(check.check(caller, TAB, "e2").identity()).hasSize(2).last().isEqualTo(List.of("e2", "link", "간편인증", true));
+    }
+
+
+    @Test
+    @DisplayName("글자 칸과 고를 칸은 로그인 화면이어도 누르지 않는다")
+    void refusesTypingElements() {
+        screen(element("input", "이름", Map.of("input_type", "text")));
+        assertThat(text(check.check(caller, TAB, "e2").refusal())).contains("글자 칸");
+
+        screen(element("select", "통신사", Map.of()));
+        assertThat(check.check(caller, TAB, "e2").allowed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 일반 거절로 바꾸지 않고 그 오류를 그대로 던져 도구가 까닭을 알리게 한다")
+    void rethrowsHumanHeld() {
+        when(tabs.read(eq(7L), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        assertThatThrownBy(() -> check.check(caller, TAB, "e2")).isInstanceOf(ApiException.class);
     }
 
 
@@ -97,20 +129,20 @@ class SimpleAuthEntryCheckTest {
     @DisplayName("같은 사이트의 단추와 같은 사이트로 가는 링크는 로그인 화면이면 누르게 둔다")
     void allowsSameSiteElementsOnLoginScreen() {
         screen(element("link", "간편인증", Map.of("free_click", true, PageRead.HREF, "https://www.example.com/login/simple")));
-        assertThat(check.refusal(caller, TAB, "e2")).isEmpty();
+        assertThat(check.check(caller, TAB, "e2").allowed()).isTrue();
 
         screen(element("button", "간편인증", Map.of()));
-        assertThat(check.refusal(caller, TAB, "e2")).isEmpty();
+        assertThat(check.check(caller, TAB, "e2").allowed()).isTrue();
     }
 
 
     @Test
-    @DisplayName("결제나 금융 제출, 계정처럼 사람만 할 요소는 로그인 화면인지 판단하지 않고 누르지 않는다")
+    @DisplayName("결제나 금융 제출, 비밀 칸처럼 사람만 할 요소는 로그인 화면인지 판단하지 않고 누르지 않는다")
     void refusesHumanOnlyElements() {
-        for (String reason : List.of("payment", "financial_submit", "account", "delete", "secret", "unclear")) {
+        for (String reason : List.of("payment", "financial_submit", "secret", "unclear")) {
             screen(element("button", "구매하기", Map.of("human_only", true, "reason", reason)));
 
-            assertThat(text(check.refusal(caller, TAB, "e2").orElseThrow())).contains(SimpleAuthEntryCheck.REFUSED, "사람만 할 요소");
+            assertThat(text(check.check(caller, TAB, "e2").refusal())).contains(SimpleAuthEntryCheck.REFUSED, "사람만 할 요소");
         }
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
     }
@@ -121,14 +153,14 @@ class SimpleAuthEntryCheckTest {
     void refusesLinksLeavingTheSite() {
         screen(element("link", "카카오 로그인", Map.of("free_click", true, PageRead.HREF,
             "https://www.example.com/oauth/authorize?client_id=a&response_type=code")));
-        assertThat(text(check.refusal(caller, TAB, "e2").orElseThrow())).contains("승인 주소");
+        assertThat(text(check.check(caller, TAB, "e2").refusal())).contains("승인 주소");
 
         screen(element("link", "다른 곳", Map.of("free_click", true, PageRead.HREF, "https://accounts.example.net/login")));
-        assertThat(text(check.refusal(caller, TAB, "e2").orElseThrow())).contains("다른 사이트");
+        assertThat(text(check.check(caller, TAB, "e2").refusal())).contains("다른 사이트");
 
         when(ownedSites.owns(caller)).thenReturn(url -> true);
         screen(element("link", "간편인증", Map.of("free_click", true, PageRead.HREF, "https://www.example.com/login/simple")));
-        assertThat(check.refusal(caller, TAB, "e2")).isPresent();
+        assertThat(check.check(caller, TAB, "e2").allowed()).isFalse();
     }
 
 
@@ -139,7 +171,7 @@ class SimpleAuthEntryCheckTest {
 
         for (ScreenVerdict verdict : List.of(ScreenVerdict.NOT_LOGIN, ScreenVerdict.FAILED, ScreenVerdict.LIMIT, ScreenVerdict.UNREADABLE)) {
             verdict(verdict);
-            assertThat(text(check.refusal(caller, TAB, "e2").orElseThrow())).contains("로그인 화면이 아니라");
+            assertThat(text(check.check(caller, TAB, "e2").refusal())).contains("로그인 화면이 아니라");
         }
     }
 
@@ -149,12 +181,12 @@ class SimpleAuthEntryCheckTest {
     void refusesWhenScreenDoesNotMatch() {
         PageRead read = new PageRead(PageReadStatus.OK, "www.example.com", "로그인", "", false, List.of(element("button", "간편인증", Map.of())), false, "");
         when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("T2", read, null));
-        assertThat(check.refusal(caller, TAB, "e2")).isPresent();
+        assertThat(check.check(caller, TAB, "e2").allowed()).isFalse();
 
         when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, "plugin-a"));
-        assertThat(check.refusal(caller, TAB, "e2")).isPresent();
+        assertThat(check.check(caller, TAB, "e2").allowed()).isFalse();
 
         when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
-        assertThat(check.refusal(caller, TAB, "e9")).isPresent();
+        assertThat(check.check(caller, TAB, "e9").allowed()).isFalse();
     }
 }

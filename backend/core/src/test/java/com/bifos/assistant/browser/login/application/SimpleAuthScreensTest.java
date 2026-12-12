@@ -16,7 +16,6 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntryOutcome;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -64,10 +63,9 @@ class SimpleAuthScreensTest {
     /** 누를 때마다 차례로 바뀔 화면이다. */
     private final List<List<LoginScreenDigest.Element>> afterClicks = new ArrayList<>();
     private String url = PAGE;
-    /** 다음 누르기 뒤 옮겨 갈 주소다. 없으면 그대로다. */
-    private String urlAfterClick;
     private double origin = 1001;
     private SimpleAuthScreens screens;
+    private BrowserLoginDriver driver;
 
 
     private static LoginScreenDigest.Element input(int n, String type, String label, int form) {
@@ -114,7 +112,7 @@ class SimpleAuthScreensTest {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
+        driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         screens = new SimpleAuthScreens(driver);
         screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
@@ -134,10 +132,7 @@ class SimpleAuthScreensTest {
         if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && !afterClicks.isEmpty()) {
             elements = afterClicks.removeFirst();
         }
-        if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && urlAfterClick != null) {
-            url = urlAfterClick;
-            urlAfterClick = null;
-        }
+
         if (!last.method().equals("Runtime.evaluate")) {
             return;
         }
@@ -202,69 +197,21 @@ class SimpleAuthScreensTest {
     }
 
 
-    private long clicks() {
-        return cdp.sent.stream().filter(sent -> sent.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(sent.params().get("type"))).count();
+    private Optional<SimpleAuthPlan.Target> entryTarget(String ref) {
+        return driver.onTab(OWNER, TAB, connection -> screens.entryTarget(connection, ref).orElse(null));
     }
 
 
     @Test
-    @DisplayName("로그인 방식 고르기 화면에서 간편인증 항목 하나를 누르고 새 본인 정보 칸이 나오면 열렸다고 하며, 누른 항목을 같은 호스트의 인증 탭 재현에 쓰게 기억한다")
-    void opensEntryAndRemembersIt() {
-        elements = methodPage();
-        afterClicks.add(simpleAuthPage());
-
-        assertThat(screens.openEntry(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntryOutcome.OPENED);
-
-        assertThat(clicks()).isEqualTo(1);
-        assertThat(screens.pressedEntry(OWNER, TAB, "auth.example.com")).hasValueSatisfying(entry -> assertThat(entry.label()).isEqualTo("간편인증"));
-        assertThat(screens.pressedEntry(OWNER, TAB, "other.example.com")).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("같은 탭에서는 여는 항목을 두 번 누르지 않는다. 눌러도 새 칸이 나오지 않으면 칸이 없다고 해서 원격 화면으로 넘기게 한다")
-    void pressesEntryOncePerTab() {
+    @DisplayName("여는 항목의 서명과 이름은 누를 수 있는 요소일 때만 준다. 글자 칸, 화면에 없는 요소, https 가 아닌 화면은 빈 값이다")
+    void entryTargetOnlyForPressableElements() {
         elements = methodPage();
 
-        assertThat(screens.openEntry(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntryOutcome.NO_FIELDS);
-        assertThat(screens.openEntry(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntryOutcome.ALREADY);
-
-        assertThat(clicks()).isEqualTo(1);
-    }
-
-
-    @Test
-    @DisplayName("글자 칸과 화면에 없는 요소는 여는 항목으로 누르지 않는다")
-    void refusesEntriesThatAreNotSafeToPress() {
-        elements = methodPage();
-
-        assertThat(screens.openEntry(OWNER, TAB, "e4")).isEqualTo(SimpleAuthEntryOutcome.INVALID);
-        assertThat(screens.openEntry(OWNER, TAB, "e9")).isEqualTo(SimpleAuthEntryOutcome.INVALID);
-
-        assertThat(clicks()).isZero();
-    }
-
-
-    @Test
-    @DisplayName("여는 항목을 누른 뒤 OAuth 승인 주소로 옮겨 가면 새 칸이 나와도 열렸다고 하지 않는다. 요약의 링크는 호스트뿐이라 누르기 전에는 승인 주소를 알 수 없다")
-    void doesNotTreatOAuthNavigationAsOpened() {
-        elements = methodPage();
-        afterClicks.add(simpleAuthPage());
-        urlAfterClick = "https://accounts.example.net/authorize?client_id=a&response_type=code";
-
-        assertThat(screens.openEntry(OWNER, TAB, "e5")).isEqualTo(SimpleAuthEntryOutcome.NO_FIELDS);
-    }
-
-
-    @Test
-    @DisplayName("https 가 아닌 화면에서는 여는 항목을 누르지 않는다")
-    void refusesEntryOnPlainHttp() {
-        elements = methodPage();
+        assertThat(entryTarget("e2")).hasValueSatisfying(target -> assertThat(target.label()).isEqualTo("간편인증"));
+        assertThat(entryTarget("e4")).isEmpty();
+        assertThat(entryTarget("e9")).isEmpty();
         url = "http://auth.example.com/login";
-
-        assertThat(screens.openEntry(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntryOutcome.BLOCKED);
-
-        assertThat(clicks()).isZero();
+        assertThat(entryTarget("e2")).isEmpty();
     }
 
 

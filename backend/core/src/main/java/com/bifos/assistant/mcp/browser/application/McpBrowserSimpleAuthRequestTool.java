@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
+import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryVerdict;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -128,8 +129,8 @@ public class McpBrowserSimpleAuthRequestTool {
         }
         try {
             return tabs.current(caller.user().id())
-                .map(page -> entryRefusal(caller, page.id(), call)
-                    .orElseGet(() -> answer(requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message()))))
+                .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
+                    : answer(requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -145,11 +146,19 @@ public class McpBrowserSimpleAuthRequestTool {
     }
 
 
-    /** 여는 항목만 적은 요청이면 서버가 누르기 전에 그 요소와 화면을 다시 본다(설계 DECISION14). 그 밖의 요청은 빈 값이다. */
-    private Optional<Map<String, Object>> entryRefusal(McpCaller caller, String tabId, SimpleAuthCall call) {
-        SimpleAuthRequest request = call.request();
-        boolean entryOnly = request.entry() != null && request.apps().isEmpty() && request.fields().isEmpty() && request.submit() == null;
-        return entryOnly ? entryCheck.refusal(caller, tabId, request.entry()) : Optional.empty();
+    /** 앱과 칸, 요청 단추 없이 여는 항목만 적은 요청인가. 간편인증 칸 앞의 화면에서 칸을 아직 볼 수 없을 때다(설계 DECISION14). */
+    private static boolean entryOnly(SimpleAuthRequest request) {
+        return request.entry() != null && request.apps().isEmpty() && request.fields().isEmpty() && request.submit() == null;
+    }
+
+
+    /** 서버가 누르기 전에 그 요소와 화면을 다시 보고, 지나면 확인한 요소의 신원으로 누르게 한다. 거절이면 그 거절이 도구 결과다. */
+    private Map<String, Object> openEntry(McpCaller caller, String tabId, SimpleAuthCall call) {
+        SimpleAuthEntryVerdict verdict = entryCheck.check(caller, tabId, call.request().entry());
+        if (!verdict.allowed()) {
+            return verdict.refusal();
+        }
+        return answer(requests.openEntry(caller.user(), caller.originExecution().id(), tabId, call.request().entry(), verdict.identity(), call.message()));
     }
 
 

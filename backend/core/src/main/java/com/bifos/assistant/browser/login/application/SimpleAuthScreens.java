@@ -7,13 +7,11 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntryOutcome;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -25,8 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,11 +34,6 @@ import tools.jackson.databind.JsonNode;
  * <p>비서가 적은 요소를 멈춘 탭에서 읽어 카드로 받을 수 있는지 판정하고, 로그인 잠금 아래 새로 연 인증 탭에서 같은 서명의 요소를 다시 찾아 앱을 누르고 칸에
  * 넣은 뒤 요청 단추를 누른다. 값은 {@code https} 최상위 문서이고 공개 웹 주소이며 판정 때와 같은 호스트인 화면에만 넣는다. 값, 주소, 화면 글을 로그와 예외에
  * 넣지 않는다. CDP 를 부르므로 트랜잭션 밖에서 부른다.
- *
- * <p>간편인증 칸 앞의 화면(로그인 방식 고르기, 간편인증 탭)에서는 비서가 짚은 여는 항목 하나를 멈춘 탭에서 대신 누른다(「여는 항목 누르기」, 설계
- * DECISION14). 로그인 화면에서는 비서의 화면 조작이 거절되므로 이 길이 아니면 칸까지 가지 못한다. 누르는 것은 탭마다 한 번, 누를 수 있는 요소 하나뿐이다.
- * 글자 칸과 고를 칸, OAuth 승인 주소의 링크, {@code https} 공개 웹이 아닌 화면은 누르지 않는다. 누른 항목은 기억해 두고, 카드 요청이 여는 항목을 적지
- * 않으면 새로 연 인증 탭에서 그 화면을 다시 만들 때 쓴다.
  */
 @Slf4j
 @Service
@@ -54,12 +45,7 @@ public class SimpleAuthScreens {
     /** 카드가 받지 못하는 보이는 글자 칸의 {@code type} 이다. 이런 칸이 같은 양식에 남으면 원격 화면으로 간다. */
     private static final Set<String> OTHER_TEXT_TYPES = Set.of("", "text", "tel", "number", "email", "password", "search", "url");
 
-    /** 누른 여는 항목을 기억하는 시간이다. 간편인증 카드가 열려 있을 수 있는 시간과 맞춘다. */
-    private static final Duration REMEMBER_ENTRY = Duration.ofMinutes(10);
-
     private final BrowserLoginDriver driver;
-    /** 사용자와 탭마다 누른 여는 항목이다. 다시 뜨면 잊고, 그때는 한 번 더 누를 수 있다. */
-    private final Map<String, Pressed> pressed = new ConcurrentHashMap<>();
     /** 누른 뒤 화면이 바뀌기를 기다리는 간격과 상한이다. 테스트가 줄인다. */
     private volatile Duration poll = Duration.ofMillis(300);
     private volatile Duration limit = Duration.ofSeconds(5);
@@ -361,100 +347,17 @@ public class SimpleAuthScreens {
     }
 
 
-    /** 그 탭에서 비서가 적은 여는 항목({@code ref}, 읽기 도구의 요소 번호)을 누르고 간편인증 칸이 나오는지 본다. 탭마다 한 번만 누른다. */
-    public SimpleAuthEntryOutcome openEntry(Long userId, String tab, String ref) {
-        String key = entryKey(userId, tab);
-        if (remembered(key).isPresent()) {
-            return SimpleAuthEntryOutcome.ALREADY;
-        }
-        // 누르는 동안 탭을 에이전트 쪽으로 쥔다. 카드의 인증 탭과 같다
-        try (BrowserUsageHandle ignored = driver.agentHold(userId, tab)) {
-            return driver.onTab(userId, tab, connection -> openEntry(connection, key, ref)).orElse(SimpleAuthEntryOutcome.UNREADABLE);
-        }
-    }
-
-
-    /** 그 탭에서 이 도구가 누른 여는 항목이다. 판정한 화면과 호스트가 같을 때만 준다. */
-    public Optional<SimpleAuthPlan.Target> pressedEntry(Long userId, String tab, String host) {
-        return remembered(entryKey(userId, tab)).filter(each -> each.host().equals(host)).map(Pressed::entry);
-    }
-
-
-    private SimpleAuthEntryOutcome openEntry(CdpConnection connection, String key, String ref) {
-        long context = BrowserLoginDriver.isolatedContext(connection);
-        JsonNode raw = BrowserLoginDriver.evaluate(connection, context, LoginScreenScript.digest(List.of(ref)));
+    /**
+     * 여는 항목의 서명과 이름이다(chat-service-connection 설계 「PR8 간편인증 카드」 의 「여는 항목 누르기」). 누르는 쪽이 탭을 쥔 채 같은 연결에서 부른다. 새로
+     * 연 인증 탭에서 같은 화면을 다시 만들 때 이 서명으로 찾는다. {@code https} 공개 웹 화면의 최상위 문서에서 누를 수 있는 요소가 아니면 빈 값이다.
+     */
+    public Optional<SimpleAuthPlan.Target> entryTarget(CdpConnection connection, String ref) {
+        JsonNode raw = BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.digest(List.of(ref)));
         LoginScreenDigest digest = LoginScreenScript.digest(raw);
         if (!digest.https() || LoginSites.site(digest.host()).isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
-            return SimpleAuthEntryOutcome.BLOCKED;
+            return Optional.empty();
         }
-        Optional<LoginScreenDigest.Element> element = digest.element(LoginScreenScript.refs(raw).get(ref))
-            .filter(each -> each.frame() == 0 && !each.disabled() && pressable(each));
-        if (element.isEmpty()) {
-            return SimpleAuthEntryOutcome.INVALID;
-        }
-        SimpleAuthPlan.Target target = new SimpleAuthPlan.Target(digest.signatures().get(element.get().n()), element.get().label());
-        Set<String> before = fieldSignatures(digest);
-        // 누르기 전에 적는다. 누르다 실패해도 같은 탭에서 다시 누르지 않는다
-        pressed.put(key, new Pressed(digest.host(), target, System.nanoTime()));
-        if (!press(connection, digest, target)) {
-            return SimpleAuthEntryOutcome.INVALID;
-        }
-        log.info("simple auth entry pressed");
-        String site = LoginSites.site(digest.host()).orElseThrow();
-        return awaitFields(connection, digest.timeOrigin(), site, before) ? SimpleAuthEntryOutcome.OPENED : SimpleAuthEntryOutcome.NO_FIELDS;
-    }
-
-
-    /**
-     * 새 글자 칸(이름, 생년월일, 휴대폰 같은 본인 정보 칸이 될 수 있는 것)이 나올 때까지 다시 읽는다. 문서가 바뀌었으면 보이는 글자 칸이 모두 새 칸이다. 누른 뒤
-     * 다른 사이트나 OAuth 승인 주소, {@code https} 공개 웹이 아닌 주소로 옮겨 갔으면 칸이 나오지 않은 것으로 끝낸다. 요약의 링크 목적지는 호스트뿐이라 누르기 전에는
-     * 승인 주소를 알 수 없다. 누르기 전 경계는 {@code mcp} 의 여는 항목 확인이 갖는다.
-     */
-    private boolean awaitFields(CdpConnection connection, double origin, String site, Set<String> before) {
-        long deadline = System.nanoTime() + limit.toNanos();
-        do {
-            BrowserLoginDriver.sleep(poll);
-            LoginScreenDigest digest;
-            try {
-                digest = read(connection);
-            } catch (IllegalStateException | CompletionException ex) {
-                // 문서가 바뀌는 중이다. 다음 차례에 다시 읽는다
-                continue;
-            }
-            if (!digest.https() || BrowserTabControl.nonPublicAddress(digest.url()) || OAuthRequests.authorize(digest.url())
-                || LoginSites.site(digest.host()).filter(site::equals).isEmpty()) {
-                log.info("simple auth entry left the site");
-                return false;
-            }
-            Set<String> now = fieldSignatures(digest);
-            if (digest.timeOrigin() != origin ? !now.isEmpty() : !before.containsAll(now)) {
-                return true;
-            }
-        } while (System.nanoTime() < deadline);
-        return false;
-    }
-
-
-    private static Set<String> fieldSignatures(LoginScreenDigest digest) {
-        Map<Integer, String> signatures = digest.signatures();
-        return digest.elements().stream().filter(each -> each.frame() == 0 && !each.disabled())
-            .filter(each -> each.password() || (each.tag().equals("input") && TEXT_TYPES.contains(each.type())))
-            .map(each -> signatures.get(each.n())).collect(Collectors.toSet());
-    }
-
-
-    private Optional<Pressed> remembered(String key) {
-        long now = System.nanoTime();
-        pressed.values().removeIf(each -> now - each.at() > REMEMBER_ENTRY.toNanos());
-        return Optional.ofNullable(pressed.get(key));
-    }
-
-
-    private static String entryKey(Long userId, String tab) {
-        return userId + "\n" + tab;
-    }
-
-
-    private record Pressed(String host, SimpleAuthPlan.Target entry, long at) {
+        return digest.element(LoginScreenScript.refs(raw).get(ref)).filter(each -> each.frame() == 0 && !each.disabled() && pressable(each))
+            .map(each -> new SimpleAuthPlan.Target(digest.signatures().get(each.n()), each.label()));
     }
 }

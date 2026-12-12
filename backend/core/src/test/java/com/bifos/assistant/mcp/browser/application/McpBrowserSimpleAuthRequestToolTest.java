@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
+import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryVerdict;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -72,7 +73,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
-    @DisplayName("여는 항목을 눌러 칸이 나왔으면 카드를 띄웠다고 하지 않고 화면을 다시 읽어 이 도구를 다시 부르라고 답한다")
+    @DisplayName("여는 항목 확인이 지나면 확인한 신원으로 누르게 하고, 칸이 나왔으면 카드를 띄웠다고 하지 않고 화면을 다시 읽어 이 도구를 다시 부르라고 답한다")
     void answersEntryOpened() {
         SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
         BrowserAgentControl control = mock(BrowserAgentControl.class);
@@ -89,9 +90,10 @@ class McpBrowserSimpleAuthRequestToolTest {
         when(access.turn(caller)).thenReturn(Optional.empty());
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
         SimpleAuthRequest entryOnly = new SimpleAuthRequest(List.of(), List.of(), null, "e5");
-        when(requests.request(user, 99L, "T1", entryOnly, null)).thenReturn(SimpleAuthRequests.ENTRY_OPENED);
+        List<Object> identity = List.of("doc", List.of("e5", "link", "간편인증", true));
+        when(requests.openEntry(user, 99L, "T1", "e5", identity, null)).thenReturn(SimpleAuthRequests.ENTRY_OPENED);
         SimpleAuthEntryCheck entryCheck = mock(SimpleAuthEntryCheck.class);
-        when(entryCheck.refusal(caller, "T1", "e5")).thenReturn(Optional.empty());
+        when(entryCheck.check(caller, "T1", "e5")).thenReturn(new SimpleAuthEntryVerdict(null, identity));
         McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true),
             entryCheck);
 
@@ -121,7 +123,7 @@ class McpBrowserSimpleAuthRequestToolTest {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
         SimpleAuthEntryCheck entryCheck = mock(SimpleAuthEntryCheck.class);
         Map<String, Object> refused = Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", SimpleAuthEntryCheck.REFUSED)));
-        when(entryCheck.refusal(caller, "T1", "e5")).thenReturn(Optional.of(refused));
+        when(entryCheck.check(caller, "T1", "e5")).thenReturn(SimpleAuthEntryVerdict.refused(refused));
         McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true),
             entryCheck);
 
