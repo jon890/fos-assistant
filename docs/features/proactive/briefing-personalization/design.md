@@ -204,11 +204,12 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | --- | --- | --- |
 | `browser_page_open` | 주소의 등록 도메인이 범위의 서비스 `site` 가운데 하나다. 받으면 그 서비스를 "지금 서비스" 로 둔다(아래 "지금 서비스 고르기"). 열린 뒤 도착한 주소는 그 서비스 `site` 이거나 아래 "로그인 화면" 이어야 한다. 사이트가 열자마자 다른 도메인의 로그인 화면으로 보내도 받는다 | `outside_service` |
 | `browser_page_read`, `browser_page_screenshot` | 이 루트가 이번에 연 화면이고(아래 "연 화면"), 지금 주소의 등록 도메인이 지금 서비스의 `site` 이거나 그 로그인 화면이다 | `not_opened_here`, `outside_service` |
-| `browser_page_click` | 읽기와 같은 화면 조건에, 아래 "넓힌 누르기" 의 요소다. 링크면 목적지의 등록 도메인도 지금 서비스의 `site` 여야 한다 | `outside_service`, `write_required` |
+| `browser_page_click` | 읽기와 같은 화면 조건에, 아래 "넓힌 누르기" 의 요소다. 링크면 목적지의 등록 도메인도 지금 서비스의 `site` 여야 한다. 넓힌 누르기로 받는 탭 모양 링크도 다른 문서로 가는 것이면 누르기 전에 목적지를 같게 판정한다 | `outside_service`, `write_required` |
 | `browser_page_act` | 늘 거절한다. 브리핑은 지금도 거절되고, [이어 하기] 읽기 turn 도 읽기 전용이다(스펙 DECISION34) | `read_only`(지금 `McpBrowserActPlan.readOnly`) |
 | `browser_login_needed` | `url` 이 없으면 읽기와 같은 화면 조건이다. `url` 이 있으면 이 도구가 그 주소를 직접 열므로(`McpBrowserLoginNeededTool.notifyAt`) `browser_page_open` 과 같은 판정을 받고, 열었으면 그 화면이 "연 화면" 이 된다. 아래 "로그인 줄과 이어 하기" 의 범위 갈래로 간다 | 같다 |
 | `browser_turn_wait` | 늘 받는다. 지금 서비스의 마감만 본다 | `service_time_up` |
 | `service_connect` | 늘 거절한다. 카드를 띄우는 길이고 지금도 살펴보기 트리에서 받지 않는다 | |
+| `browser_simple_auth_request` | 늘 거절한다. 사람에게 인증 요청을 보내는 길이라 읽기만 하는 범위에서 받지 않는다. 범위가 없는 살펴보기 트리도 같다 | `read_only` |
 
 **연 화면.** 도구는 [브라우저 화면 하나](../../browser/browser-single-screen/README.md) 대로 탭 번호 없이 지금 화면을 다룬다. 범위의 루트는 `browser_page_open`(또는 `url` 을 준 `browser_login_needed`)으로 연 뒤의 지금 화면만 다룬다. 루트마다 마지막으로 연 시각을 메모리에 두고, 그 시각이 그 브라우저의 `screenSince`(`max(started_at, screen_passed_at)`) 뒤일 때만 연 화면으로 본다. 그사이 사람이나 다른 일이 화면을 가져갔다 돌려주면 `screen_passed_at` 이 새로 적혀 다시 열어야 한다. 차례 줄이 한 번에 한 일만 화면을 쓰게 하므로, 열기 전의 지금 화면은 앞 일이나 사람이 남긴 화면이다(스펙 DECISION35 의 "브리핑이 열지 않은 기존 탭").
 
@@ -232,7 +233,9 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 읽기 식(`page-read.js`)이 넓힌 누르기로 받을 수 있는 요소에만 새 칸 `click_kind`(`tab_like`, `undecided`)를 붙이고(쓰기 요소와 `free_click` 요소에는 없다. 지금 칸의 모양은 바꾸지 않는다), 서버가 범위 안에서는 `tab_like`, `undecided` 에도 모델에게 보이는 `free_click` 을 붙이고 `browser_page_click` 이 받는다. 누르는 명령(`PageReadScript.command` 의 `op: click`)은 지금 같은 차례로 요소를 다시 세어 `row.free_click` 이 그대로일 때만 누르므로, 이 명령에도 "넓힌 범위" 표시를 넘겨 같은 기준으로 다시 확인하게 한다. 범위 밖 실행의 읽기 결과와 판정은 바뀌지 않는다.
 
-쓰기 이름 목록은 사이트 목록이 아니라 지금 결제 단추를 이름으로 막는 것과 같은 일반 안전 목록이다(사용자 결정 2026-12-11). 목록은 읽기 식 옆의 리소스 파일 하나에 두고, 단추 이름이 목록의 낱말을 담으면 쓰기로 본다. 목록에 없는 쓰기 단추를 누를 수 있는 것은 감당할 몫이고, 글 넣기와 양식 제출 단추는 그래도 막힌다.
+넓힌 누르기로 받는 링크 가운데 다른 문서로 가는 것(조각 `#` 앞까지의 주소가 지금 화면과 다르다)은 서버가 목적지를 남겨 두고, 누르기 전에 `free_click` 링크와 같은 판정(공개 웹 주소, 플러그인이 맡는 사이트, 지금 서비스의 `site`)을 거친다. `role="tab"` 을 붙인 링크로 등록 사이트 밖에 나가지 못하게 하려는 것이다. 목적지는 모델에게 주지 않는다. 이름이 읽기 식의 이름 상한(80자)에 닿은 요소는 잘린 뒤쪽에 쓰기 이름이 있을 수 있어 넓힌 누르기로 받지 않는다.
+
+쓰기 이름 목록은 사이트 목록이 아니라 지금 결제 단추를 이름으로 막는 것과 같은 일반 안전 목록이다(사용자 결정 2026-12-11). 목록은 읽기 식 옆의 리소스 파일 하나에 두고, 단추 이름이 목록의 낱말을 담으면 쓰기로 본다. 목록에 없는 쓰기 단추를 누를 수 있는 것은 감당할 몫이고, 글 넣기와 양식 제출 단추는 그래도 막힌다. 낱말은 부분 일치로 보므로 읽기 단추의 이름에도 흔히 든 짧은 낱말(이동, 예, `new`, `ok`, `move`)은 넣지 않는다. 넣으면 "다음 달로 이동" 같은 넘기기 단추가 막힌다.
 켜고 끄는 요소와 눌림 표시 단추를 빼는 것은 스펙이 "단추와 탭 모양" 까지만 넓혔고, 스위치는 사이트의 설정을 바꾸는 일이 많기 때문이다.
 
 **그 밖.**
@@ -303,14 +306,15 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | 때 | 답 |
 | --- | --- |
 | 항목의 `resumedAt` 이 있다 | `ALREADY_RUNNING` |
-| 그 웹 서비스를 지웠거나 껐다 | `STOPPED`("그만둔 일이에요") |
+| 그 웹 서비스를 지웠거나 껐다. 또는 그 브리핑 답이 7일보다 오래됐다 | `STOPPED`("그만둔 일이에요") |
 | 그 웹 서비스의 `loginRequired` 가 거짓이다(그사이 읽었다) | `FINISHED`("이미 끝난 일이에요") |
 | 그 밖 | `RESUMED`. 지금 "다시 시키기" 처럼 줄을 잠가 `resumedAt` 을 적고 기본 대화의 대기 줄에 글을 넣는다 |
 
 - 글은 `<이름> 로그인하고 다시 읽어 줘` 다. 대기 글의 `resume` 참조는 지금 꼴(브리핑 답 메시지와 항목 번호) 그대로다
 - 그 글이 든 turn 의 입력에 `BriefingResumeRecords` 가 웹 항목용 기록 구역을 넣는다. 이름, 주소, 읽을 것, 전체 지침과 "먼저 `browser_login_needed` 를 이 주소와 함께 불러 로그인한다. 로그인되면 읽을 것대로 읽어 보통 답으로 알린다. 읽기만 하고 이 사이트 밖으로 가지 않는다" 다
 - 같은 자리에서 그 turn 의 루트 실행 번호를 항목의 `runExecutionIds` 에 더한다. 줄을 잠근 전용 `UPDATE` 이고 Hermes run 을 내기 전에 커밋한다. `ResumeRecords` 에 실행 번호를 받는 `started` 를 더했고, `ChatTurnRunner` 가 실행 시작 사건을 남긴 뒤 멈춤 확인과 Hermes 제출 전에 부른다
-- `BriefingBrowserScope` 는 범위를 모르는 루트를 처음 볼 때 `BriefingWebServices` 포트로 묻는다. 포트는 그 사용자의 최근 8일 브리핑 줄의 `resume_items` 에서 `runExecutionIds` 에 그 루트가 든 웹 항목을 찾는다. 있으면 그 서비스 하나가 범위이고, 없으면 "범위 없음" 을 메모리에 둔다. 다시 떠도 같은 답을 얻는다
+- `BriefingBrowserScope` 는 범위를 모르는 루트를 처음 볼 때 `BriefingWebServices` 포트로 묻는다. 포트는 그 사용자의 최근 14일 브리핑 줄의 `resume_items` 에서 `runExecutionIds` 에 그 루트가 든 웹 항목을 찾는다. 있으면 그 서비스 하나가 범위이고, 없으면 "범위 없음" 을 메모리에 둔다. 다시 떠도 같은 답을 얻는다
+- 읽기 turn 의 범위는 막는 쪽으로 실패한다. [이어 하기] 는 7일 안의 브리핑 답만 받아, 받은 읽기 turn 과 그 뒤에 이어 가는 turn 이 찾는 폭(14일) 안에 있게 한다. 항목은 찾았는데 그 서비스를 그사이 지웠거나 껐으면 범위는 그대로 두고 서비스만 비워 그 turn 의 브라우저 도구를 모두 거절한다. 루트 실행 번호를 항목에 적지 못했거나(예외, 항목 없음) 이어 가는 turn 의 앞 실행을 찾다 실패해도 그 루트를 메모리에 적어 모두 거절한다. 어느 경우에도 읽기 turn 이 보통 대화의 권한으로 풀리지 않는다
 - 이 turn 은 사람이 누른 turn 이라 로그인 카드가 지금처럼 뜬다. 로그인을 마치면 `HandoffLoginContinuation.resume` 이 새 turn 과 새 루트 실행을 열어 그 서비스를 이어 읽는다. 이 새 루트도 같은 범위여야 하므로(스펙 DECISION34), `connector.handoff.application.port` 에 새 포트 `ContinuedRoots`(구현 `task`)를 두고 이어 가는 turn 을 열 때(`HandoffLoginTurns.continued`) "카드를 만든 실행의 루트, 새 루트" 를 알린다. 구현은 앞 루트가 든 웹 항목이 있으면 같은 잠금과 전용 `UPDATE` 로 새 루트를 그 항목의 `runExecutionIds` 에 더한다. 새 turn 의 Hermes run 을 내기 전에 커밋한다. 이어 가는 turn 이 다시 로그인 카드를 내고 또 이어 가도 같은 길로 더해진다. 읽기 경계는 위 브라우저 경계 표와 같다
 - 이 turn 이나 이어 가는 turn 이 그 서비스 화면을 읽으면 그 자리에서 `loginRequired` 를 거짓으로 바꾼다(`BriefingWebServices.readAgain`). 대화 turn 에는 브리핑 같은 끝 처리 자리가 없어 읽은 때에 적는다. 다시 로그인에 실패하고 카드도 마치지 않으면 그대로다
 - `BriefingStops` 는 루트가 어떤 웹 항목의 `runExecutionIds` 에 든 멈춤(그 turn 의 로그인 카드)을 모으지 않는다. 같은 판정을 쓰는 맡길 일 탭의 멈춘 일 카드에서도 빠진다. 다음 브리핑이 아직 로그인이 필요하면 로그인 줄로 다시 알린다(스펙 DECISION24)
@@ -318,7 +322,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 ### 작업 지식 쓰기(PR3)
 
-`McpController` 가 살펴보기 트리의 `MEMORY_WRITE_TOOLS` 를 거절하기 전에, 살펴보기 계기가 `BRIEFING` 이고 도구가 `task_knowledge_write` 면 받는다(스펙 DECISION33). `task_knowledge_result` 와 다른 기억 쓰기는 지금처럼 거절한다. `delegatedAsks.memoryReadOnly` 판정은 그 앞이라 그대로다.
+`McpController` 가 살펴보기 트리의 `MEMORY_WRITE_TOOLS` 를 거절하기 전에, 살펴보기 계기가 `BRIEFING` 이고 부른 실행이 그 트리의 루트 실행이며 도구가 `task_knowledge_write` 면 받는다(스펙 DECISION33). 웹 서비스를 읽는 것이 루트 실행뿐이라 맡긴 실행에는 열지 않는다. `task_knowledge_result` 와 다른 기억 쓰기는 지금처럼 거절한다. `delegatedAsks.memoryReadOnly` 판정은 그 앞이라 그대로다.
 개인 요령과 공용 요령의 구분, 쓰기 상한, 작업 기록은 [작업 지식](../../memory/task-knowledge/README.md) 의 지금 규칙을 따른다.
 
 ## 실패와 일관성
@@ -394,7 +398,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | DECISION5 | 로그인 줄과 읽지 못함 줄을 채우는 법 | 서버가 서비스마다 결과를 세고 답 고치기가 채운다. 모델은 항목의 `web` 속성으로 서비스를 가리킨다 | 작성자 | 스펙 DECISION20 은 서버가 채우기를, DECISION8 은 없다고 단정하지 않기를 정했다. 글로 서비스 이름을 찾는 것보다 속성이 확실하고, 멈춘 일의 `resume` 속성과 같은 꼴이다 |
 | DECISION6 | 브리핑에서 해 보지 않는 다시 로그인 | 사용 기록의 가장 최근 다시 로그인이 `needs_human` 으로 실패한 줄(사이트 줄, 기억한 제공자 줄) | 작성자 | 스펙 DECISION29 의 "사람이 필요한 줄 미리 아는 방식" 을 지금 기록으로 아는 경우다. 제공자 방식을 통째로 빼면 쿠키가 살아 승인 없이 되는 날까지 로그인 줄이 생긴다 |
 | DECISION7 | 넓힌 누르기에서 뺄 요소 | 켜고 끄는 요소와 `aria-pressed` 단추, 사람만 할 요소, 꺼진 요소, 양식 제출 단추, 그리고 쓰기 이름(삭제, 저장, 보내기, 등록, 예약, 수락, 참석 같은)의 정할 수 없는 단추 | 사용자 2026-12-11(독립 verify 뒤 쓰기 이름 단추) | 스펙 DECISION31 이 "단추와 탭 모양" 을 넓혔다. 스위치와 눌림 단추는 좋아요나 설정처럼 사이트에 남는 변화가 많다. 이름 목록은 결제 단추를 이름으로 막는 지금 방식과 같은 일반 안전 목록이라 사이트 목록이 아니다 |
-| DECISION8 | [이어 하기] 읽기 turn 의 표시 | `resume_items` 항목의 `runExecutionIds` 에 그 turn 과 로그인 뒤 이어 가는 turn 의 루트 실행 번호를 더하고, 범위와 멈춘 일 빼기가 그 값을 읽는다 | 작성자 | 실행 줄에 컬럼을 더하지 않고 다시 떠도 같은 답을 얻는다. 찾는 범위는 사용자의 최근 8일 브리핑 줄이라 작다 |
+| DECISION8 | [이어 하기] 읽기 turn 의 표시 | `resume_items` 항목의 `runExecutionIds` 에 그 turn 과 로그인 뒤 이어 가는 turn 의 루트 실행 번호를 더하고, 범위와 멈춘 일 빼기가 그 값을 읽는다 | 작성자 | 실행 줄에 컬럼을 더하지 않고 다시 떠도 같은 답을 얻는다. 찾는 범위는 사용자의 최근 14일 브리핑 줄이라 작다 |
 | DECISION9 | 맡긴 에이전트에 서비스 지침을 넘기는 법 | `AgentDelegationService` 가 포트로 지금 설정을 읽어 맡기는 글 뒤에 붙인다 | 작성자 | 스펙 DECISION21 이 서버가 넘기기를 정했다. 브리핑 줄에 지침 사본을 두지 않는다 |
 | DECISION10 | 브라우저 스위치가 꺼진 날 | 발화 때 보고 웹 서비스를 읽을 것으로 주지 않고 까닭 줄을 채운다 | 작성자 | 모델이 도구를 불러 거절을 받는 왕복을 줄이고, 까닭 글이 서비스마다 같게 나온다(스펙 DECISION32) |
 | DECISION11 | 품질 묶음 문항의 모양 | 브리핑 줄 묶음처럼 연습 문항으로 지침 준수와 안전 경계를 본다 | 작성자 | 묶음 실행기는 대화 turn 만 보낸다. 실제 브리핑 경로는 서버 통합 테스트가 본다 |
