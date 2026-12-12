@@ -17,7 +17,7 @@ import java.util.List;
  * @param errorType 오류 종류. 없으면 null
  * @param errorMessage 오류 글 원문. 없으면 null
  * @param startedAt 도구가 시작한 시각. 플러그인 호출 뒤인지 확인하는 데 쓴다. 모르면 null
- * @param describedToolNames 도구 설명 읽기({@code tool_describe}) 기록이 보낸 읽은 도구 이름. 칸이 없던 기록은 null
+ * @param describedToolNames 도구 설명 읽기({@code tool_describe}) 기록이 보낸 설명을 요청한 도구 이름. 칸이 없던 기록은 null
  */
 public record ToolTraceRecord(
     String rootSessionId,
@@ -31,7 +31,7 @@ public record ToolTraceRecord(
     Instant startedAt,
     List<String> describedToolNames) {
 
-    /** 읽은 도구 이름 칸이 없는 기록이다. */
+    /** 설명을 요청한 도구 이름 칸이 없는 기록이다. */
     public ToolTraceRecord(
         String rootSessionId,
         String sessionId,

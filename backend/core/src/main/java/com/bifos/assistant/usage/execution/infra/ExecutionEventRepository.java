@@ -188,7 +188,7 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
      * <p>엔티티를 읽어 통째로 저장하면 그 사이 대화 삭제가 비운 {@code detail} 을 다시 쓴다. 걸린 시간은 비었을 때만 채우고, 오류 두 칸은
      * 실패 표시가 참인 줄에만 쓰고, Control Plane 이 막은 줄({@code policy_blocked})은 그 두 칸을 덮지 않는다. 도구 이름이 다르면 바꾸지 않는다. Tool Search 의 {@code tool_call} 은 사건이 다리 이름을 보내므로
      * 이름을 보지 않고, 실제로 부른 도구 이름을 {@code calledToolName} 에 적는다(docs/features/agent/run-trace/design.md 「짝짓기 장부」).
-     * {@code tool_describe} 줄에는 읽은 도구 이름의 JSON 배열 글을 {@code describedToolNames} 에 적는다.
+     * {@code tool_describe} 줄에는 설명을 요청한 도구 이름의 JSON 배열 글을 {@code describedToolNames} 에 적는다.
      *
      * <p>트랜잭션은 {@code ToolTraceRows} 가 연다.
      *
@@ -221,14 +221,14 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
 
 
     /**
-     * 그 대화 실행의 사건에서 {@code detail} 과 오류 요약을 비운다. 사건 줄, 토큰, 오류 종류는 남긴다.
+     * 그 대화 실행의 사건에서 {@code detail} 과 오류 요약, 설명을 요청한 도구 이름을 비운다. 사건 줄, 토큰, 오류 종류는 남긴다.
      *
      * <p>트랜잭션은 {@code ConversationExecutionPurge} 가 연다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update ExecutionEvent ev set ev.detail = null, ev.errorSummary = null
-             where (ev.detail is not null or ev.errorSummary is not null)
+            update ExecutionEvent ev set ev.detail = null, ev.errorSummary = null, ev.describedToolNames = null
+             where (ev.detail is not null or ev.errorSummary is not null or ev.describedToolNames is not null)
                and ev.executionId in (select e.id from AgentExecution e where e.conversationId = :conversationId)
             """)
     int clearDetailsOf(@Param("conversationId") Long conversationId);

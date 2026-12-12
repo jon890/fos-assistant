@@ -253,7 +253,7 @@ class RunTraceEndpointTest {
 
 
     @Test
-    @DisplayName("도구 설명 읽기 기록의 읽은 도구 이름이 저장된 tool_describe 완료 줄에 JSON 배열로 남고, 이름 모양이 아닌 글과 겹친 이름은 빠진다")
+    @DisplayName("도구 설명 읽기 기록의 설명을 요청한 도구 이름이 저장된 tool_describe 완료 줄에 JSON 배열로 남고, 이름 모양이 아닌 글과 겹친 이름은 빠진다")
     void recordsDescribedToolNamesOnSavedDescribeRow() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         AgentExecution run = running(root, now.minusSeconds(30));
@@ -275,7 +275,7 @@ class RunTraceEndpointTest {
 
 
     @Test
-    @DisplayName("도구 설명 읽기 기록이 완료 줄보다 먼저 와도 완료 줄을 저장할 때 읽은 도구 이름이 남는다")
+    @DisplayName("도구 설명 읽기 기록이 완료 줄보다 먼저 와도 완료 줄을 저장할 때 설명을 요청한 도구 이름이 남는다")
     void describedToolNamesArrivingFirstAreKeptWhenDescribeRowIsBuilt() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         AgentExecution run = running(root, now.minusSeconds(30));
@@ -292,7 +292,7 @@ class RunTraceEndpointTest {
 
 
     @Test
-    @DisplayName("읽은 도구 이름 칸이 없는 옛 plugin 기록은 tool_describe 줄의 칸을 비워 두고, 빈 목록은 빈 배열로 남긴다")
+    @DisplayName("설명을 요청한 도구 이름 칸이 없는 옛 plugin 기록은 tool_describe 줄의 칸을 비워 두고, 빈 목록은 빈 배열로 남긴다")
     void describeRecordWithoutNamesLeavesColumnEmpty() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         AgentExecution run = running(root, now.minusSeconds(30));
