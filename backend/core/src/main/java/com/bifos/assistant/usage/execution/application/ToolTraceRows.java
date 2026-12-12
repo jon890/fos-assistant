@@ -26,6 +26,7 @@ public class ToolTraceRows {
             eventId,
             trace.toolName(),
             ExecutionEvent.calledToolNameOf(trace.toolName()),
+            ExecutionEvent.describedToolNamesOf(trace.describedToolNames()),
             trace.durationMs(),
             trace.errorType(),
             trace.errorSummary());

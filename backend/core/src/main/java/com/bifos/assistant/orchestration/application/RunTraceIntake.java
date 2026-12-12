@@ -181,12 +181,13 @@ public class RunTraceIntake {
 
     private ToolTrace trace(AgentExecution execution, ToolTraceRecord record) {
         if (!record.failed()) {
-            return new ToolTrace(record.toolName(), record.durationMs(), null, null);
+            return new ToolTrace(record.toolName(), record.durationMs(), null, null, record.describedToolNames());
         }
         ToolDetailScope scope = ToolDetailScope.prefixes(prefixes(execution));
         String summary = ToolDetailRedactor.redactError(
             record.errorMessage(), record.toolName(), scope, afterConnector(execution, scope, record));
-        return new ToolTrace(record.toolName(), record.durationMs(), errorType(record.errorType()), summary);
+        return new ToolTrace(
+            record.toolName(), record.durationMs(), errorType(record.errorType()), summary, record.describedToolNames());
     }
 
 

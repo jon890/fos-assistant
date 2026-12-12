@@ -874,6 +874,13 @@ class HermesSourceTest(unittest.TestCase):
         self.assertIn(generic, {node.value for node in ast.walk(observer[0])
                                 if isinstance(node, ast.Constant) and isinstance(node.value, str)},
                       "결과에서 판정한 실패의 오류 종류가 바뀌었다. fos-ctx 의 GENERIC_ERROR_TYPE 을 다시 본다")
+        relative, function, argument = contract.TOOL_DESCRIBE_NAMES_ARG
+        describe = [node for node in ast.walk(self.tree(self.root / relative))
+                    if isinstance(node, ast.FunctionDef) and node.name == function]
+        self.assertTrue(describe, "%s 에 %s 가 없다" % (relative, function))
+        self.assertIn(argument, {node.value for node in ast.walk(describe[0])
+                                 if isinstance(node, ast.Constant) and isinstance(node.value, str)},
+                      "tool_describe 의 인자 이름이 바뀌었다. fos-ctx 의 DESCRIBE_NAMES_ARG 를 다시 본다")
         relative, name, expected = contract.CALLER_THREAD_HOOKS
         self.assertTrue(expected <= self._string_set(relative, name),
                         "subagent_stop 이 부르는 스레드에서 돌지 않는다. 설계의 「깨우는 때」 를 다시 본다")
