@@ -136,6 +136,7 @@ class SimpleAuthEntryOpenerTest {
             assertThat(opener.open(OWNER, checked)).isEqualTo(result);
 
             assertThat(opener.open(OWNER, checked)).as(result.name()).isEqualTo(EntryPress.NOT_PRESSED);
+            assertThat(entries.opener(OWNER, TAB, URL)).as("경계를 벗어났거나 결과를 모르는 항목은 인증 탭에서 다시 누르지 않는다: " + result.name()).isEmpty();
         }
     }
 

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
  * 누르기」).
  *
  * <p>탭마다 한 번만 누른다. 누르기 전에 그 탭에서 누르기를 잡아 동시에 온 요청 가운데 하나만 누르고, 누르지 못한 길에서는 잡은 것을 놓아 기억을 남기지 않는다.
- * 눌렸을 수 있으면 기억을 두어 다시 누르지 않는다. 누른 항목의 서명은 인증 탭에서 같은 화면을 다시 만들 때 쓴다. CDP 와 브라우저 서비스를 부르므로 트랜잭션 밖에서
+ * 눌렸을 수 있으면 기억을 두어 다시 누르지 않는다. 눌러서 열렸다고 판정한 항목의 서명만 인증 탭에서 같은 화면을 다시 만들 때 쓴다. CDP 와 브라우저 서비스를 부르므로 트랜잭션 밖에서
  * 부른다.
  */
 @Service
@@ -39,6 +39,10 @@ public class SimpleAuthEntryOpener {
         EntryPress result = EntryPress.UNSURE;
         try {
             result = press.press(userId, checked.seen(), checked.target(), checked.site(), checked.ownedSites(), checked.inside());
+            if (result == EntryPress.OPENED) {
+                // 열렸다고 판정한 항목만 인증 탭에서 다시 누를 수 있다. 경계를 벗어났거나 결과를 모르면 다시 누르지 않는 기억만 남는다
+                entries.confirm(userId, tab);
+            }
             return result;
         } finally {
             if (!result.mayHavePressed()) {

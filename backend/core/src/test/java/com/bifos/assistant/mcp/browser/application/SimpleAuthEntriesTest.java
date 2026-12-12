@@ -52,9 +52,23 @@ class SimpleAuthEntriesTest {
 
 
     @Test
+    @DisplayName("잡아 두기만 한 항목은 인증 탭에서 다시 누를 항목으로 돌려주지 않고, 눌러서 열렸다고 확정한 뒤에만 돌려준다")
+    void openerOnlyAfterConfirm() {
+        entries.reserve(7L, "T1", URL, ENTRY);
+        assertThat(entries.opener(7L, "T1", URL)).isEmpty();
+
+        entries.confirm(7L, "T1");
+
+        assertThat(entries.opener(7L, "T1", URL)).contains(ENTRY);
+        assertThat(entries.reserve(7L, "T1", URL, ENTRY)).as("확정해도 그 탭에서 다시 잡히지 않는다").isFalse();
+    }
+
+
+    @Test
     @DisplayName("누른 항목은 그 탭의 문서 주소가 누를 때와 같을 때만 돌려주고, 조각만 다른 주소는 같은 주소로 본다")
     void openerOnlyOnSamePage() {
         entries.reserve(7L, "T1", URL, ENTRY);
+        entries.confirm(7L, "T1");
 
         assertThat(entries.opener(7L, "T1", URL + "#simple")).contains(ENTRY);
         assertThat(entries.opener(7L, "T1", "https://www.example.com/login/simple")).isEmpty();

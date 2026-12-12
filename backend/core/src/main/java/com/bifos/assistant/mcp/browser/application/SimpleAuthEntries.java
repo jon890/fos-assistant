@@ -14,7 +14,9 @@ import org.springframework.stereotype.Component;
 /**
  * 서버가 대신 누른 간편인증 여는 항목의 기억이다(docs/features/connectors/chat-service-connection/design.md 의 「PR8c 여는 항목 대신 누르기」).
  *
- * <p>탭마다 한 번만 누르게 하고, 누른 항목을 인증 탭에서 같은 화면을 다시 만들 때 쓴다. 메모리에 두므로 Control Plane 이 다시 뜨면 사라진다. 누르지 못한 길에서는
+ * <p>기억은 두 가지다. 하나는 그 탭에서 다시 누르지 않게 하는 기억이고 눌렸을 수 있으면 남는다. 다른 하나는 인증 탭에서 같은 화면을 다시 만들 때 누를 항목이고,
+ * 눌러서 같은 사이트의 화면이 열렸다고 확정({@link #confirm})한 것만 돌려준다. 인증 탭의 누르기에는 이동을 끊는 장치가 없어, 경계를 벗어났거나 결과를 모르는
+ * 누르기의 항목을 다시 누르지 않는다. 메모리에 두므로 Control Plane 이 다시 뜨면 사라진다. 누르지 못한 길에서는
  * 부르는 쪽이 {@link #release} 로 지운다. 화면 글(이름표)이 들어 있어 로그에 남기지 않는다.
  */
 @Component
@@ -37,7 +39,13 @@ public class SimpleAuthEntries implements SimpleAuthOpeners {
     public boolean reserve(Long userId, String tab, String url, SimpleAuthPlan.Target target) {
         Instant now = clock.instant();
         pressed.values().removeIf(each -> !each.at().plus(KEPT).isAfter(now));
-        return pressed.putIfAbsent(new Key(userId, tab), new Pressed(now, page(url), target)) == null;
+        return pressed.putIfAbsent(new Key(userId, tab), new Pressed(now, page(url), target, false)) == null;
+    }
+
+
+    /** 눌러서 같은 사이트의 화면이 열렸다. 이 항목을 인증 탭에서 다시 눌러도 되는 것으로 확정한다. 잡아 둔 것이 없으면 아무것도 하지 않는다. */
+    public void confirm(Long userId, String tab) {
+        pressed.computeIfPresent(new Key(userId, tab), (key, found) -> new Pressed(found.at(), found.url(), found.target(), true));
     }
 
 
@@ -50,7 +58,8 @@ public class SimpleAuthEntries implements SimpleAuthOpeners {
     @Override
     public Optional<SimpleAuthPlan.Target> opener(Long userId, String tab, String url) {
         Pressed found = pressed.get(new Key(userId, tab));
-        return found != null && found.at().plus(KEPT).isAfter(clock.instant()) && found.url().equals(page(url)) ? Optional.of(found.target())
+        return found != null && found.opened() && found.at().plus(KEPT).isAfter(clock.instant()) && found.url().equals(page(url))
+            ? Optional.of(found.target())
             : Optional.empty();
     }
 
@@ -65,6 +74,7 @@ public class SimpleAuthEntries implements SimpleAuthOpeners {
     private record Key(Long userId, String tab) {
     }
 
-    private record Pressed(Instant at, String url, SimpleAuthPlan.Target target) {
+    /** {@code opened} 는 눌러서 같은 사이트의 화면이 열렸다고 확정했는가다. */
+    private record Pressed(Instant at, String url, SimpleAuthPlan.Target target, boolean opened) {
     }
 }
