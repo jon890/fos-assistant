@@ -635,10 +635,87 @@ test("스트림이 답 전에 끊기고 상태 조회도 한동안 닿지 않아
       await expect(page.getByTestId("turn-error")).toHaveCount(0);
     }
     await hermes.releaseHeldRun();
-    await advanceUntilObserved(page, page.getByTestId("assistant-message"));
-    await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
-      timeout: 30_000,
-    });
+    // 받던 답 조각도 답 줄로 보이므로, 보내기가 끝나 중지 단추가 사라질 때까지 기다린다.
+    const stop = composer(page).getByRole("button", { name: "중지" });
+    await advanceUntilObserved(
+      page,
+      page
+        .getByTestId("composer-shell")
+        .getByRole("button", { name: "보내기" }),
+    );
+    await expect(stop).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("user-message")).toHaveCount(1);
+    await expect(page.getByText(INTERRUPTED_MESSAGE)).toHaveCount(0);
+    await expect(page.getByTestId("turn-error")).toHaveCount(0);
+  } finally {
+    await releaseAndSettle(page, hermes);
+  }
+});
+
+test("스트림이 끊긴 뒤 이력 읽기가 재기동 중 오류로 한동안 실패해도 저장된 답을 보인다", async ({
+  page,
+  hermes,
+}) => {
+  await page.clock.install();
+  await makeChatStreamCuttable(page);
+  const conversationId = await startHeldTurn(
+    page,
+    hermes,
+    "스트림 끊김 뒤 이력 재기동 오류 검사",
+  );
+  try {
+    // 끊긴 창이 묻는 순간에는 turn 이 끝나 답이 저장돼 있게 한다.
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/running`,
+      async (route) => {
+        await hermes.releaseHeldRun();
+        const deadline = Date.now() + FINISH_TIMEOUT_MS;
+        while (Date.now() < deadline) {
+          const response = await route.fetch();
+          if (!((await response.json()) as { running: boolean }).running) {
+            await route.fulfill({ response });
+            return;
+          }
+          // route handler 안이라 expect.poll 로 기다릴 수 없다. 되묻는 사이만 짧게 쉰다.
+          await new Promise((done) =>
+            setTimeout(done, FINISH_CHECK_INTERVAL_MS),
+          );
+        }
+        await route.abort();
+      },
+    );
+    let pageReads = 0;
+    await page.route(
+      (url) =>
+        url.pathname ===
+        `/api/chat/conversations/${conversationId}/messages/page`,
+      async (route) => {
+        pageReads += 1;
+        if (pageReads <= 2)
+          await route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({
+              code: "SERVICE_UPDATING",
+              message: "업데이트 중",
+            }),
+          });
+        else await route.continue();
+      },
+    );
+    await cutChatStream(page);
+    // 끊긴 뒤 받던 답 조각도 답 줄로 보이므로, 이력을 다시 읽어 보내기가 끝날 때까지 기다린다.
+    await advanceClockUntil(
+      page,
+      OBSERVE_INTERVAL_MS,
+      () => pageReads >= 3,
+      "재기동 중 오류 뒤에 이력을 다시 읽지 않았다",
+    );
+    await expect(
+      composer(page).getByRole("button", { name: "중지" }),
+    ).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
     await expect(page.getByTestId("user-message")).toHaveCount(1);
     await expect(page.getByText(INTERRUPTED_MESSAGE)).toHaveCount(0);
     await expect(page.getByTestId("turn-error")).toHaveCount(0);

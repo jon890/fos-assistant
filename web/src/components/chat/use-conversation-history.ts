@@ -173,7 +173,7 @@ export function useConversationHistory({
 
   /**
    * 끊긴 스트림의 실행 상태를 한 번 묻는다. 서버에 닿지 못해 판단할 수 없으면 `null` 을 돌려준다.
-   * 서버가 답한 4xx 는 다시 물어도 같으므로 예전처럼 돌지 않는 것으로 본다.
+   * 서버가 답한 4xx 는 다시 물어도 같으므로 예전처럼 돌지 않는 것으로 본다. 5xx 는 오류 코드가 있어도 다시 묻는다.
    */
   async function checkInterruptedStream(
     id: string,
@@ -219,8 +219,13 @@ export function useConversationHistory({
     try {
       loaded = await refreshMessages(id, version);
     } catch (reason) {
-      // 서버가 오류 코드로 답했으면 다시 읽어도 같다. 닿지 못한 것만 다시 묻는다.
-      if (reason instanceof PageError && reason.code !== undefined)
+      // 서버가 4xx 로 답했으면 다시 읽어도 같다. 닿지 못했거나 5xx 면 다시 묻는다.
+      // 재기동 중의 5xx 는 `SERVICE_UPDATING` 처럼 오류 코드를 갖고 오므로 코드가 아니라 상태로 나눈다.
+      if (
+        reason instanceof PageError &&
+        reason.status !== undefined &&
+        reason.status < 500
+      )
         return { kind: "missing", history: null };
       return null;
     }
