@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
+import type { TaskCard } from "../../src/lib/task-card.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 /**
@@ -34,9 +36,12 @@ async function createConversation(page: Page, text: string) {
   return { conversationId, executionId: executionId as number };
 }
 
+type Line = TaskCard["subtasks"][number];
+
 /** 스펙 REQ11 의 LinkedIn 예시 보고다. 연락처 이메일 칸은 가린 칸이다. */
 const LINKEDIN = {
   kind: "profile",
+  steps: false,
   basis: "기준 원고",
   summary:
     "헤드라인을 원고대로 바꿨어요. 소개는 저장 직전에서 멈췄고, NHN 경력은 아직이에요",
@@ -48,6 +53,7 @@ const LINKEDIN = {
       state: "applied",
       waitLabel: null,
       sensitive: false,
+      stage: null,
     },
     {
       name: "소개",
@@ -56,6 +62,7 @@ const LINKEDIN = {
       state: "waiting",
       waitLabel: "저장 기다림",
       sensitive: false,
+      stage: null,
     },
     {
       name: "NHN 경력",
@@ -64,6 +71,7 @@ const LINKEDIN = {
       state: "not_yet",
       waitLabel: null,
       sensitive: false,
+      stage: null,
     },
   ],
   nextAction: {
@@ -71,33 +79,24 @@ const LINKEDIN = {
     url: "https://www.linkedin.example/in/me/edit/about",
   },
   view: { site: "LinkedIn", url: "https://www.linkedin.example/in/me" },
-};
+} satisfies NonNullable<Line["report"]>;
 
 /** 하위 작업이 하나인 일 카드다. 그 줄의 상태와 보고, 승인을 준다. */
 function singleWork(
   answerExecutionId: number,
-  state: string,
-  lineState: string,
-  report: unknown,
-  extra: Record<string, unknown> = {},
+  state: TaskCard["state"],
+  lineState: Line["state"],
+  report: Line["report"],
+  extra: Partial<TaskCard> = {},
 ) {
-  const approvalIds = (extra.approvalIds as string[] | undefined) ?? [];
-  return {
-    taskId: null,
+  const approvalIds = extra.approvalIds ?? [];
+  return taskCardFixture({
     workId: 77,
     answerExecutionId,
-    anchorMessageId: null,
     state,
     agent: CAREER,
     startedAt: "2026-12-06T00:00:00Z",
-    handoffIds: [],
     approvalIds,
-    resultMessageId: null,
-    resultExecutionId: null,
-    summarizing: false,
-    resultDelivery: null,
-    workTitle: null,
-    partial: false,
     subtasks: [
       {
         subtaskId: 501,
@@ -112,7 +111,7 @@ function singleWork(
       },
     ],
     ...extra,
-  };
+  });
 }
 
 async function routeTasks(
@@ -135,7 +134,7 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
     page,
     `LinkedIn 갱신 ${Date.now()}`,
   );
-  const report = {
+  const report: NonNullable<Line["report"]> = {
     ...LINKEDIN,
     fields: [
       ...LINKEDIN.fields,
@@ -146,6 +145,7 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
         state: "applied",
         waitLabel: null,
         sensitive: true,
+        stage: null,
       },
     ],
   };
@@ -410,8 +410,9 @@ test("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 �
     page,
     `찾아보기 일 ${Date.now()}`,
   );
-  const research = {
+  const research: NonNullable<Line["report"]> = {
     kind: "research",
+    steps: false,
     basis: null,
     summary: "봄 제철 과일 세 가지를 찾았어요",
     fields: [],

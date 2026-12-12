@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
+import type { TaskCard } from "../../src/lib/task-card.ts";
 import { progressLine } from "./helpers.ts";
 import type {
   Locator,
@@ -27,6 +29,8 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+type Line = TaskCard["subtasks"][number];
+
 type StepState = "applied" | "not_yet" | "waiting";
 
 /** 네이버 쇼핑 playbook 의 단계 여섯이다. 앞 단계부터 차례로 상태를 준다 */
@@ -51,7 +55,10 @@ function sixSteps(states: StepState[], after: Record<number, string> = {}) {
   }));
 }
 
-function report(states: StepState[], after: Record<number, string> = {}) {
+function report(
+  states: StepState[],
+  after: Record<number, string> = {},
+): NonNullable<Line["report"]> {
   return {
     kind: "shopping",
     basis: null,
@@ -66,31 +73,22 @@ function report(states: StepState[], after: Record<number, string> = {}) {
 /** 하위 작업이 하나인 일 카드다. 그 줄의 상태와 보고, 고르기 카드 번호를 준다 */
 function work(
   answerExecutionId: number,
-  state: string,
-  lineState: string,
-  lineReport: unknown,
+  state: TaskCard["state"],
+  lineState: Line["state"],
+  lineReport: Line["report"],
   offerIds: string[],
-  progress: unknown = null,
+  progress: Line["progress"] = null,
   handoffIds: string[] = [],
 ) {
-  return {
-    taskId: null,
+  return taskCardFixture({
     workId: 91,
     answerExecutionId,
-    anchorMessageId: null,
     state,
     agent: SHOPPING,
     startedAt: "2026-12-08T00:00:00Z",
     // 서버는 줄의 넘기기 번호를 카드에도 모아 준다. 카드에 묶인 넘기기는 답 아래에 따로 그리지 않는다.
     handoffIds,
-    approvalIds: [],
-    resultMessageId: null,
-    resultExecutionId: null,
-    summarizing: false,
-    resultDelivery: null,
-    workTitle: null,
     title: "두유 주문",
-    partial: false,
     subtasks: [
       {
         subtaskId: 601,
@@ -105,7 +103,7 @@ function work(
         stepCount: 9,
       },
     ],
-  };
+  });
 }
 
 function offer(
@@ -295,7 +293,7 @@ test("고른 뒤 줄이 다시 돌면 고르기 단계에 누가 골랐는지 �
           { 1: "가게A 1개" },
         ),
         [OLD_OFFER_ID, OFFER_ID],
-        { text: "팝업 닫는 중", interim: true, toolName: null },
+        { text: "팝업 닫는 중", toolName: null, connector: null },
       ),
     ],
     offers: [

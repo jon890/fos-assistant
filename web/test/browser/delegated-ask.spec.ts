@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
+import type { TaskCard } from "../../src/lib/task-card.ts";
 import type {
   Locator,
   Page,
@@ -80,7 +82,7 @@ const CATEGORY_QUESTION = {
   reason: "가계부에는 늘 두 분류만 넣었어요",
 };
 
-function ask(askId: number, extra: Record<string, unknown> = {}) {
+function ask(askId: number, extra: Partial<Ask> = {}): Ask {
   return {
     askId,
     agent: LEDGER,
@@ -93,14 +95,14 @@ function ask(askId: number, extra: Record<string, unknown> = {}) {
   };
 }
 
-type Ask = ReturnType<typeof ask>;
+type Ask = NonNullable<TaskCard["asks"]>[number];
 
 function line(
   subtaskId: number,
   name: string,
-  state: string,
-  extra: Record<string, unknown> = {},
-) {
+  state: Line["state"],
+  extra: Partial<Line> = {},
+): Line {
   return {
     subtaskId,
     name,
@@ -109,36 +111,30 @@ function line(
     progress: null,
     handoffIds: [],
     approvalIds: [],
-    asks: [] as Ask[],
+    asks: [],
+    report: null,
+    stepCount: 0,
     ...extra,
   };
 }
 
-type Line = ReturnType<typeof line>;
+type Line = TaskCard["subtasks"][number];
 
 function workCard(
   answerExecutionId: number | null,
-  state: string,
+  state: TaskCard["state"],
   subtasks: Line[],
 ) {
-  return {
-    taskId: null,
+  return taskCardFixture({
     workId: 88,
     answerExecutionId,
-    anchorMessageId: null,
     state,
     agent: subtasks.length === 1 ? subtasks[0].agent : SHOPPING,
     startedAt: "2026-12-06T00:00:00Z",
-    handoffIds: [],
-    approvalIds: [],
-    resultMessageId: null,
-    resultExecutionId: null,
-    summarizing: false,
-    resultDelivery: null,
     workTitle: "이번 달 가계부 정리",
     subtasks,
-    asks: subtasks.flatMap((row) => row.asks),
-  };
+    asks: subtasks.flatMap((row) => row.asks ?? []),
+  });
 }
 
 /** 카드 목록을 대역하고 읽은 수를 센다. `recheck` 면 답마다 곧 다시 읽게 한다. */
@@ -194,7 +190,8 @@ function row(card: Locator, name: string) {
 }
 
 /** 맡은 에이전트의 보고다. 질문 카드는 그때까지의 보고 아래에 온다(multi-task-card spec DECISION42) */
-const LEDGER_REPORT = {
+const LEDGER_REPORT: NonNullable<Line["report"]> = {
+  steps: false,
   kind: "ledger",
   basis: "이번 달 가계부",
   summary: "카드 내역 12건을 찾았어요",

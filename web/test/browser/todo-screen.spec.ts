@@ -1,3 +1,4 @@
+import { taskCardFixture } from "./task-card-fixture.ts";
 import { expect, setSession, test } from "./fixtures.ts";
 import { clickAndWaitForResponse, isolatedUser } from "./helpers.ts";
 import { messagePages, sliceMessages } from "./message-pages.ts";
@@ -435,19 +436,13 @@ test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 �
       route.fulfill({
         json: {
           cards: [
-            {
+            taskCardFixture({
               taskId: 10004,
               answerExecutionId: 9004,
               state: "SUCCEEDED",
               agent: SHOPPING,
               startedAt: "2026-12-04T00:00:00Z",
-              handoffIds: [],
-              approvalIds: [],
-              subtasks: [],
-              workTitle: null,
-              resultMessageId: null,
-              resultExecutionId: null,
-            },
+            }),
           ],
           recheckAt: null,
         },

@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
+import type { TaskCard } from "../../src/lib/task-card.ts";
 import { progressLine } from "./helpers.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import type {
@@ -56,30 +58,12 @@ async function createConversation(page: Page, text: string) {
   return { conversationId, executionId: executionId as number };
 }
 
-type Line = {
-  subtaskId: number;
-  name: string;
-  agent: typeof SHOPPING;
-  state: string;
-  progress: {
-    text: string | null;
-    toolName: string | null;
-    browserWait?: {
-      reason: string;
-      ahead: number;
-      conversationId?: string | null;
-    };
-  } | null;
-  handoffIds: string[];
-  approvalIds: string[];
-  report?: unknown;
-  stepCount?: number;
-};
+type Line = TaskCard["subtasks"][number];
 
 function line(
   subtaskId: number,
   name: string,
-  state: string,
+  state: Line["state"],
   extra: Partial<Line> = {},
 ): Line {
   return {
@@ -90,6 +74,8 @@ function line(
     progress: null,
     handoffIds: [],
     approvalIds: [],
+    report: null,
+    stepCount: 0,
     ...extra,
   };
 }
@@ -97,34 +83,32 @@ function line(
 /** REQ1 의 가계부 일이다. 줄의 넘기기와 승인은 카드에도 모아 둔다(설계 「카드 응답」). */
 function workCard(
   answerExecutionId: number,
-  state: string,
+  state: TaskCard["state"],
   subtasks: Line[],
-  extra = {},
+  extra: Partial<TaskCard> = {},
 ) {
-  return {
-    taskId: null,
+  return taskCardFixture({
     workId: 88,
     answerExecutionId,
-    anchorMessageId: null,
     state,
     agent: SHOPPING,
     startedAt: "2026-12-06T00:00:00Z",
     handoffIds: subtasks.flatMap((row) => row.handoffIds),
     approvalIds: subtasks.flatMap((row) => row.approvalIds),
-    resultMessageId: null,
-    resultExecutionId: null,
-    summarizing: false,
-    resultDelivery: null,
     workTitle: "이번 달 가계부 정리",
     subtasks,
     ...extra,
-  };
+  });
 }
 
 const running = () => [
   line(1, "올리브영 조회", "SUCCEEDED"),
   line(2, "쿠팡 조회", "RUNNING", {
-    progress: { text: "주문 내역을 읽고 있어요", toolName: null },
+    progress: {
+      text: "주문 내역을 읽고 있어요",
+      toolName: null,
+      connector: null,
+    },
   }),
   line(3, "가계부에 넣기", "WAITING_PREVIOUS", { agent: LEDGER }),
 ];
@@ -405,7 +389,7 @@ test("대화로 고쳐 다시 돈 줄은 다시 끝났을 때 펼치면 새 결�
     page,
     `다시 한 줄 ${Date.now()}`,
   );
-  let oliveState = "SUCCEEDED";
+  let oliveState: Line["state"] = "SUCCEEDED";
   const cards = () => [
     workCard(executionId, "RUNNING", [
       line(1, "올리브영 조회", oliveState),
@@ -709,7 +693,8 @@ test("결과를 정리하는 동안 머리 아래 한 줄이 보이고, 끝난 �
 });
 
 /** REQ13 의 가계부 일 보고들이다. 쿠팡 조회는 칸 없이 결과 한 줄만, 가계부에 넣기는 저장을 기다리는 칸이 남았다. */
-const OLIVE_REPORT = {
+const OLIVE_REPORT: NonNullable<Line["report"]> = {
+  steps: false,
   kind: "ledger",
   basis: "12월 결제",
   summary: "올리브영 결제 3건을 찾았어요",
@@ -721,7 +706,8 @@ const COUPANG_REPORT = {
   ...OLIVE_REPORT,
   summary: "쿠팡 결제 12건을 찾았어요",
 };
-const LEDGER_REPORT = {
+const LEDGER_REPORT: NonNullable<Line["report"]> = {
+  steps: false,
   kind: "ledger",
   basis: "이번 달 가계부",
   summary: "15건 가운데 14건을 넣었어요. 1건은 저장을 기다려요",
@@ -733,6 +719,7 @@ const LEDGER_REPORT = {
       state: "applied",
       waitLabel: null,
       sensitive: false,
+      stage: null,
     },
     {
       name: "생활용품",
@@ -741,6 +728,7 @@ const LEDGER_REPORT = {
       state: "waiting",
       waitLabel: "저장 기다림",
       sensitive: false,
+      stage: null,
     },
   ],
   nextAction: {
@@ -946,14 +934,16 @@ test("사람이 브라우저를 쥐어 기다리는 줄은 「브라우저를 �
         progress: {
           text: "브라우저를 돌려주시면 이어 할게요",
           toolName: null,
-          browserWait: { reason: "HUMAN", ahead: 0 },
+          connector: null,
+          browserWait: { reason: "HUMAN", ahead: 0, conversationId: null },
         },
       }),
       line(2, "올리브영 조회", "BROWSER_WAIT", {
         progress: {
           text: "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건",
           toolName: null,
-          browserWait: { reason: "OTHER", ahead: 1 },
+          connector: null,
+          browserWait: { reason: "OTHER", ahead: 1, conversationId: null },
         },
       }),
     ]),
@@ -994,6 +984,7 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다�
         progress: {
           text,
           toolName: null,
+          connector: null,
           browserWait: { reason: "HELD", ahead: 0, conversationId: holder },
         },
       }),
@@ -1001,6 +992,7 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다�
         progress: {
           text,
           toolName: null,
+          connector: null,
           browserWait: { reason: "HELD", ahead: 0, conversationId: null },
         },
       }),
@@ -1022,7 +1014,7 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다�
   await expect(hidden.getByRole("button", { name: "돌려주기" })).toHaveCount(0);
 });
 
-const reported = (state: string) => [
+const reported = (state: Line["state"]) => [
   line(1, "올리브영 조회", "SUCCEEDED", { report: OLIVE_REPORT }),
   line(
     2,
@@ -1030,7 +1022,13 @@ const reported = (state: string) => [
     state,
     state === "SUCCEEDED"
       ? { report: COUPANG_REPORT }
-      : { progress: { text: "주문 내역을 읽고 있어요", toolName: null } },
+      : {
+          progress: {
+            text: "주문 내역을 읽고 있어요",
+            toolName: null,
+            connector: null,
+          },
+        },
   ),
 ];
 
