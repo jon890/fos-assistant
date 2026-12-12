@@ -221,6 +221,29 @@ class ConversationPurgerTest {
 
 
     @Test
+    @DisplayName("지운 대화의 도구 설명 읽기 줄에 남은 설명을 요청한 도구 이름을 정리가 비우고 사건 줄은 남긴다")
+    void purgeClearsDescribedToolNames() throws Exception {
+        Filled filled = filledConversation(ExecutionStatus.SUCCEEDED);
+        Long describe = events.save(ExecutionEvent.builder()
+            .executionId(filled.executionId())
+            .sequence(2)
+            .eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName("tool_describe")
+            .toolCallId("call-describe")
+            .occurredAt(NOW)
+            .build()).id();
+        jdbc.update("UPDATE execution_event SET described_tool_names = ? WHERE id = ?", "[\"web_search\"]", describe);
+        conversationWriter.deleteIfActive(filled.conversationId(), owner.id(), NOW.minusSeconds(60));
+
+        purger.purgeDue(NOW);
+
+        ExecutionEvent purged = events.findById(describe).orElseThrow();
+        assertThat(purged.describedToolNames()).isNull();
+        assertThat(purged.toolName()).isEqualTo("tool_describe");
+    }
+
+
+    @Test
     @DisplayName("실행 기록의 profile 에서 상관 세션과 압축 뒤 세션을 함께 지운다")
     void deletesSessionOnStoredProfileWhenAgentProfileDiffers() throws Exception {
         Filled filled = filledConversation(ExecutionStatus.SUCCEEDED);
