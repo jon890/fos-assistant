@@ -9,7 +9,7 @@ import java.util.UUID;
  *
  * @param handoffId 그 호출의 판정 줄의 공개 번호
  * @param connectorTitle 카탈로그의 플러그인 이름. 읽지 못하면 플러그인 번호
- * @param tab 플러그인이 남긴 「내 브라우저」 탭의 CDP target id. 응답을 잃은 탭 확인이면 null
+ * @param tab 플러그인이 남긴 「내 브라우저」 탭의 CDP target id. 응답을 잃은 탭 확인이거나 Control Plane 이 낸 넘기기면 응답에서 null
  * @param finalAmountKrw 결제 넘기기({@code PAYMENT})에서 확인한 최종 결제 금액. 다른 단계면 null
  * @param originExecutionId 그 넘기기를 띄운 실행 트리의 루트 번호. 카드가 달릴 답의 실행 번호다. 실행을 찾지 못하면 그 넘기기를 띄운 실행 번호다
  * @param expectedTotalKrw 결제 넘기기에서 승인한 예상 합계. 다른 단계면 null
@@ -31,6 +31,13 @@ public record HandoffView(
         if (siteName != null && siteName.codePointCount(0, siteName.length()) > SITE_NAME_MAX) {
             siteName = siteName.substring(0, siteName.offsetByCodePoints(0, SITE_NAME_MAX));
         }
+    }
+
+
+    /** 탭 번호를 비운 값이다. 웹은 탭 번호 없이 지금 화면을 연다. */
+    public HandoffView withoutTab() {
+        return new HandoffView(handoffId, connectorId, connectorTitle, need, null, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
+            siteName);
     }
 
 

@@ -20,7 +20,6 @@ public record BrowserScreenInput(
     String key,
     String text,
     String url,
-    String targetId,
     int width,
     int height) {
 
@@ -55,7 +54,6 @@ public record BrowserScreenInput(
         NAVIGATE,
         BACK,
         RELOAD,
-        TAB,
         RESIZE,
         DIALOG
     }
