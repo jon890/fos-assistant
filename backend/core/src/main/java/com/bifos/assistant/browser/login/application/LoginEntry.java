@@ -49,6 +49,11 @@ final class LoginEntry {
     byte[] heldUsername;
     byte[] heldPassword;
     /**
+     * 저장 후보 비밀번호({@link #password})를 사이트에 넣지 않고 쥔 값({@link #heldPassword})에서 채웠다. 그 값으로 로그인한 적이 없어 저장 상태가 확인 안
+     * 됨이다(in-chat-login 스펙 DECISION112). 사이트에 넣고 제출하거나 원격 화면에서 감지한 비밀번호로 바꾸면 거짓이 된다.
+     */
+    boolean passwordFromHeld;
+    /**
      * 이 흐름의 탭에 넣은 저장 아이디다(다시 로그인, 다시 요청, 간편 로그인 계정 탭). 저장 후보가 아니라 판단 요약에서 가리는 데만 쓰고, 로그인 탭을 닫을
      * 때 지운다. 저장 비밀번호는 넣은 뒤 바로 지워 여기 두지 않는다(설계 「PR8 화면 요약」, 스펙 REQ7).
      */
@@ -291,7 +296,15 @@ final class LoginEntry {
         }
         if (heldPassword != null && password == null) {
             password = heldPassword.clone();
+            passwordFromHeld = true;
         }
+    }
+
+
+    /** 사이트에 넣고 제출했거나 원격 화면에서 감지한 비밀번호로 저장 후보를 바꾼다. 앞선 값은 지운다. */
+    void usePassword(byte[] value) {
+        password = replace(password, value);
+        passwordFromHeld = false;
     }
 
 
@@ -329,6 +342,7 @@ final class LoginEntry {
         }
         username = null;
         password = null;
+        passwordFromHeld = false;
         heldUsername = null;
         heldPassword = null;
     }

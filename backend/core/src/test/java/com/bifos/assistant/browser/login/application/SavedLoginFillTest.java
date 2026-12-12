@@ -345,7 +345,7 @@ class SavedLoginFillTest {
 
         assertThat(result).map(Judged::step).contains(LoginStep.DONE);
         verify(saved, never()).markAttempt(anyLong(), anyString());
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.USED, null);
+        verify(saved).recordValuesUsed(OWNER, "naver.com");
     }
 
 

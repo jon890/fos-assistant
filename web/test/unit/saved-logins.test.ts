@@ -32,6 +32,12 @@ test("저장한 값이 유효한지에 따라 상태를 표시한다", () => {
   );
 });
 
+test("그 값으로 로그인한 적이 없는 줄은 확인 안 됨으로 경고 색을 보인다", () => {
+  const view = savedLoginStatusView(item({ status: "UNVERIFIED" }));
+  assert.equal(view.label, "확인 안 됨");
+  assert.equal(view.variant, "warning");
+});
+
 test("기록 문구는 종류와 까닭, 횟수를 보이고 모르는 코드는 그대로 내지 않는다", () => {
   const base = { day: "2026-12-01", lastAt: "2026-12-01T00:00:00Z" };
   assert.equal(
