@@ -130,11 +130,44 @@ class LoginJudgeTest {
     }
 
 
+    /** 로그인 칸 둘과 링크 400개의 큰 화면이다. 글을 다 덜어도 16KB 를 넘는다. */
+    private static LoginScreenDigest bigScreen() {
+        List<LoginScreenDigest.Element> elements = new ArrayList<>(SCREEN.elements());
+        elements.add(new LoginScreenDigest.Element(3, "input", "text", "", "아이디"));
+        IntStream.range(10, 410).forEach(n -> elements.add(new LoginScreenDigest.Element(n, "a", "", "", "링크".repeat(20) + n)));
+        return new LoginScreenDigest("https://login.example.com/", "", 1, SCREEN.texts(), elements, List.of());
+    }
+
+
     @Test
-    @DisplayName("글을 다 덜어도 16KB 를 넘는 요소 많은 요약은 부르지 않고 판단 실패다")
-    void tooManyElementsFails() {
+    @DisplayName("글을 다 덜어도 16KB 를 넘는 큰 화면은 로그인 칸을 남기고 요소를 덜어 판단하고, 로그인 화면이 아니라는 답이나 끝 답은 쓴다")
+    void bigScreenTrimsElementsForEndAnswers() {
+        Optional<LoginJudgment> judged = judge("{\"login\": false}").judge(ask(11L, List.of()), bigScreen());
+
+        assertThat(judged).map(LoginJudgment::login).contains(false);
+        String input = runs.getFirst().input();
+        assertThat(input.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
+        assertThat(input).as("로그인 칸은 덜지 않는다").contains("비밀번호").contains("아이디").doesNotContain("링크".repeat(20) + "409");
+        assertThat(judge("{\"login\": true, \"stage\": \"done\"}").judge(ask(11L, List.of()), bigScreen())).map(LoginJudgment::stage)
+            .contains(JudgeStage.DONE);
+    }
+
+
+    @Test
+    @DisplayName("요소를 덜어 판단한 답이 값을 넣거나 누르는 단계면 덜어 낸 칸이 있을 수 있어 쓰지 않고 판단 실패다")
+    void trimmedFillingAnswerIsDropped() {
+        assertThat(judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2}").judge(ask(11L, List.of()), bigScreen()))
+            .isEmpty();
+        assertThat(judge("{\"login\": true, \"stage\": \"approval\", \"guide\": [0]}").judge(ask(11L, List.of()), bigScreen())).isEmpty();
+        assertThat(runs).as("판단은 불렀다").hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("로그인 칸만 남겨도 16KB 를 넘는 요약은 부르지 않고 판단 실패다")
+    void tooManyInputsFails() {
         List<LoginScreenDigest.Element> elements = IntStream.range(1, 400)
-            .mapToObj(n -> new LoginScreenDigest.Element(n, "button", "", "", "단추".repeat(20) + n)).toList();
+            .mapToObj(n -> new LoginScreenDigest.Element(n, "input", "text", "", "칸".repeat(20) + n)).toList();
         LoginScreenDigest big = new LoginScreenDigest("https://login.example.com/", "", 1, SCREEN.texts(), elements, List.of());
 
         assertThat(judge("{\"login\": false}").judge(ask(11L, List.of()), big)).isEmpty();
