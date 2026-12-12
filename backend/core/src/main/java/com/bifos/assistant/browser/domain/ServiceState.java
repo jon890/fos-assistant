@@ -9,6 +9,11 @@ public enum ServiceState {
     CHROMIUM_DOWN,
     /** 쓰려는 동작이 모자란다. 옛 이미지로 뜬 브라우저다. */
     MISMATCH,
+    /**
+     * 동작과 Chromium 은 맞지만 이미지가 알린 commit 이 기대 commit 과 다르거나 없다. 기대 commit 이 설정됐을 때만 나온다
+     * (docs/features/browser/browser-service/design.md 의 「버전 맞추기」).
+     */
+    STALE,
     /** 닿지 못했거나 응답의 서명을 확인하지 못했다. 맞지 않는 것으로 보지 않는다. */
     UNREACHABLE
 }

@@ -16,9 +16,14 @@ import { fileURLToPath } from "node:url";
 import {
   GATEWAY_INPUT_PATHS,
   MIGRATION_SOURCES,
+  browserImageInputs,
+  TOOLSET_GROUPS,
   checkConnectorBundle,
+  connectorRuntime,
   copyMigrations,
   gatewayInputs,
+  hermesContract,
+  hermesToolsets,
   releaseJson,
 } from "./release-bundle.ts";
 
@@ -100,21 +105,49 @@ test("지금 저장소에는 gateway 입력 경로가 모두 있다", () => {
   }
 });
 
-test("release.json 은 정한 네 키만 내고 commit 과 digest 모양을 확인한다", () => {
+test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 이미지 입력, 버전의 모양을 확인한다", () => {
   const release = {
     commit: "b".repeat(40),
     backend_digest: DIGEST,
     web_digest: DIGEST,
     gateway_inputs: "hermes/plugins=c",
+    browser_image_inputs: `browser-image=${"d".repeat(40)}`,
+    connector_runtime: {
+      gmail: { command: "bun", operator_env: [] },
+      career: { command: "bun", operator_env: ["B_URL", "A_URL"] },
+    },
+    hermes_version: "v0.23.5",
+    provider_plugin_commit: "e".repeat(40),
+    hermes_toolsets: {
+      sandboxed: ["terminal", "file"],
+      unattended_blocked: ["cronjob"],
+    },
   };
   const text = releaseJson({ ...release, extra: "x" } as typeof release);
-  assert.deepEqual(Object.keys(JSON.parse(text)), [
+  const parsed = JSON.parse(text);
+  assert.deepEqual(Object.keys(parsed), [
     "commit",
     "backend_digest",
     "web_digest",
     "gateway_inputs",
+    "browser_image_inputs",
+    "connector_runtime",
+    "hermes_version",
+    "provider_plugin_commit",
+    "hermes_toolsets",
   ]);
-  assert.deepEqual(JSON.parse(text), release);
+  // 운영 저장소가 비교하는 목록과 커넥터 id 는 이름순으로 낸다.
+  assert.deepEqual(parsed.connector_runtime, {
+    career: { command: "bun", operator_env: ["A_URL", "B_URL"] },
+    gmail: { command: "bun", operator_env: [] },
+  });
+  assert.deepEqual(Object.keys(parsed.connector_runtime), ["career", "gmail"]);
+  assert.deepEqual(parsed.hermes_toolsets, {
+    sandboxed: ["file", "terminal"],
+    unattended_blocked: ["cronjob"],
+  });
+  assert.equal(parsed.hermes_version, "v0.23.5");
+  assert.equal(parsed.provider_plugin_commit, "e".repeat(40));
   assert.ok(text.endsWith("}\n"));
   assert.throws(
     () => releaseJson({ ...release, commit: "b".repeat(7) }),
@@ -128,6 +161,125 @@ test("release.json 은 정한 네 키만 내고 commit 과 digest 모양을 확�
     () => releaseJson({ ...release, gateway_inputs: "" }),
     /gateway_inputs/,
   );
+  for (const value of [
+    "",
+    "browser-image=abc",
+    `connectors=${"d".repeat(40)}`,
+  ]) {
+    assert.throws(
+      () => releaseJson({ ...release, browser_image_inputs: value }),
+      /browser_image_inputs/,
+      value,
+    );
+  }
+  for (const value of ["", "0.23.5", "v0.23", "main"])
+    assert.throws(
+      () => releaseJson({ ...release, hermes_version: value }),
+      /hermes_version/,
+      value,
+    );
+  assert.throws(
+    () => releaseJson({ ...release, provider_plugin_commit: "E".repeat(40) }),
+    /provider_plugin_commit/,
+  );
+  assert.throws(
+    () => releaseJson({ ...release, connector_runtime: {} }),
+    /connector_runtime/,
+  );
+  assert.throws(
+    () =>
+      releaseJson({
+        ...release,
+        connector_runtime: { gmail: { command: "bun" } },
+      } as unknown as typeof release),
+    /connector_runtime\.gmail/,
+  );
+  assert.throws(
+    () =>
+      releaseJson({
+        ...release,
+        hermes_toolsets: {
+          sandboxed: ["file", "file"],
+          unattended_blocked: ["cronjob"],
+        },
+      }),
+    /두 번/,
+  );
+  assert.throws(
+    () =>
+      releaseJson({
+        ...release,
+        hermes_toolsets: { sandboxed: ["file"] },
+      } as unknown as typeof release),
+    /hermes_toolsets/,
+  );
+});
+
+test("커넥터 실행 정보는 묶음의 manifest 와 커넥터마다 선언, MCP 설정에서 읽고 operator_env 가 없으면 빈 배열이다", (t) => {
+  const bundle = temp(t);
+  writeFileSync(
+    join(bundle, "manifest.json"),
+    JSON.stringify({ connectors: { gmail: {}, career: {} } }),
+  );
+  const connector = (id: string, declaration: object, command: string) => {
+    const dir = join(bundle, "hermes", "connectors", id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "assistant.json"), JSON.stringify(declaration));
+    writeFileSync(
+      join(dir, ".mcp.json"),
+      JSON.stringify({ mcpServers: { [id]: { command, args: [] } } }),
+    );
+  };
+  connector("gmail", { id: "gmail" }, "bun");
+  connector(
+    "career",
+    { id: "career", operator_env: ["Z_URL", "A_URL"] },
+    "bun",
+  );
+  assert.deepEqual(connectorRuntime(bundle), {
+    career: { command: "bun", operator_env: ["A_URL", "Z_URL"] },
+    gmail: { command: "bun", operator_env: [] },
+  });
+  assert.deepEqual(Object.keys(connectorRuntime(bundle)), ["career", "gmail"]);
+
+  writeFileSync(
+    join(bundle, "hermes", "connectors", "gmail", ".mcp.json"),
+    JSON.stringify({
+      mcpServers: { a: { command: "bun" }, b: { command: "bun" } },
+    }),
+  );
+  assert.throws(() => connectorRuntime(bundle), /하나가 아니다/);
+});
+
+test("toolset 묶음과 Hermes 버전, provider 커밋은 저장소의 원본 하나에서 읽는다", () => {
+  const toolsets = hermesToolsets(ROOT);
+  const source = JSON.parse(readFileSync(join(ROOT, TOOLSET_GROUPS), "utf8"));
+  assert.deepEqual(toolsets.sandboxed, [...source.sandboxed].sort());
+  assert.deepEqual(
+    toolsets.unattended_blocked,
+    [...source.unattended_blocked].sort(),
+  );
+  assert.match(hermesContract(ROOT, "HERMES_VERSION"), /^v\d+\.\d+\.\d+$/);
+  assert.match(
+    hermesContract(ROOT, "PROVIDER_PLUGIN_COMMIT"),
+    /^[0-9a-f]{40}$/,
+  );
+});
+
+test("브라우저 이미지 입력은 browser-image 아래가 바뀔 때만 달라지고, 경로가 없으면 실패한다", (t) => {
+  const { dir, commit } = gitRepo(t);
+  const missing = commit("notes/a.txt", "a\n");
+  assert.throws(() => browserImageInputs(dir, missing), /browser-image/);
+
+  const first = commit("browser-image/Dockerfile", "a\n");
+  const value = browserImageInputs(dir, first);
+  assert.match(value, /^browser-image=[0-9a-f]{40}$/);
+
+  const other = commit("backend/a.txt", "b\n");
+  assert.equal(browserImageInputs(dir, other), value);
+
+  const changed = commit("browser-image/service/a.ts", "c\n");
+  assert.notEqual(browserImageInputs(dir, changed), value);
 });
 
 test("migration 은 sql/ 와 java/ 에 원본 파일 이름과 내용 그대로 들어간다", (t) => {

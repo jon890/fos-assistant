@@ -32,6 +32,7 @@ import {
   ChromiumUnreachable,
   type CdpPage,
   cdpHttp,
+  sourceCommit,
   trimStartup,
 } from "../service/operations.ts";
 import {
@@ -307,6 +308,7 @@ async function startService(
     allowed = "127.0.0.1",
     cdp = new FakeCdp(),
     screen = undefined as ServiceOptions["screen"],
+    commit = responses.ready.body.result.commit as string | null,
   } = {},
 ) {
   const entries: ActionEntry[] = [];
@@ -320,6 +322,7 @@ async function startService(
     trimGapMs: 1,
     screen,
     attached: () => !cdp.down,
+    commit,
   });
   const port = await listen(t, server);
   async function call(
@@ -362,7 +365,7 @@ async function startService(
   return { port, call, entries, rejected, cdp };
 }
 
-test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응답 여부, Playwright 연결이 붙었는지를 답하고 기록 한 줄을 남긴다", async (t) => {
+test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응답 여부, Playwright 연결이 붙었는지, 이미지 commit 을 답하고 기록 한 줄을 남긴다", async (t) => {
   const service = await startService(t);
   const answer = await service.call("ready");
   assert.equal(answer.status, responses.ready.status);
@@ -386,6 +389,23 @@ test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응�
     (await service.call("ready")).body,
     responses.ready_chromium_down.body,
   );
+});
+
+test("이미지의 commit 을 모르면 ready 의 commit 칸은 null 이다", async (t) => {
+  const service = await startService(t, { commit: null });
+  const answer = await service.call("ready");
+  assert.equal(answer.verified, true);
+  assert.equal(answer.body.result.commit, null);
+});
+
+test("SOURCE_COMMIT 은 40자리 소문자 16진수일 때만 ready 가 알릴 값이 된다", () => {
+  const commit = "a".repeat(40);
+  assert.equal(sourceCommit(commit), commit);
+  assert.equal(sourceCommit(undefined), null);
+  assert.equal(sourceCommit(""), null);
+  assert.equal(sourceCommit("A".repeat(40)), null);
+  assert.equal(sourceCommit("a".repeat(39)), null);
+  assert.equal(sourceCommit(`${commit}\n`), null);
 });
 
 test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주소로 가기는 서명한 견본 모양으로 답한다", async (t) => {

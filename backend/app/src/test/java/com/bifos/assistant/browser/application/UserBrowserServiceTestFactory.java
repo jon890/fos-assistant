@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import static org.mockito.Mockito.mock;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
+import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
@@ -11,6 +12,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
@@ -94,8 +96,36 @@ public final class UserBrowserServiceTestFactory {
         BrowserHumanHold holds,
         BrowserLoginHold loginHold,
         BrowserStartupCookies startupCookies) {
+        return create(browsers, runtime, profiles, service, properties, clock, screens, holds, loginHold, startupCookies,
+            new BrowserImageVersions(properties, runtime, service));
+    }
+
+
+    /** 버전 확인을 되살리기와 함께 쓸 때 그 인스턴스를 넘긴다. */
+    public static UserBrowserService create(
+        UserBrowserRepository browsers,
+        BrowserRuntime runtime,
+        BrowserProfileStore profiles,
+        BrowserServiceLink service,
+        LiveProperties<BrowserProperties> properties,
+        Clock clock,
+        BrowserScreens screens,
+        BrowserHumanHold holds,
+        BrowserLoginHold loginHold,
+        BrowserStartupCookies startupCookies,
+        BrowserImageVersions images) {
         return new UserBrowserService(
-            browsers, runtime, profiles, service, properties, clock, screens, new BrowserActivityTracker(browsers, clock), holds, loginHold, startupCookies);
+            browsers, runtime, profiles, service, properties, clock, screens, new BrowserActivityTracker(browsers, clock), holds, loginHold, startupCookies,
+            images);
+    }
+
+
+    /** 기대 commit 이 없어 태그와 commit 을 비교하지 않는 버전 확인이다. */
+    public static BrowserImageVersions noVersionCheck(BrowserRuntime runtime, BrowserServiceLink service) {
+        return new BrowserImageVersions(LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
+            false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
+            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30),
+            null, null, null)), runtime, service);
     }
 
 
@@ -103,6 +133,7 @@ public final class UserBrowserServiceTestFactory {
     public static UserBrowserRevival revival(
         UserBrowserService service, UserBrowserRepository browsers, BrowserRuntime runtime, BrowserHumanHold holds) {
         return new UserBrowserRevival(
-            service, browsers, runtime, FakeBrowserService.ready(), new BrowserLoginHold(), TestBrowserOwners.noCharge(), Clock.systemUTC(), holds, (userId, since) -> false);
+            service, browsers, runtime, FakeBrowserService.ready(), new BrowserLoginHold(), TestBrowserOwners.noCharge(), Clock.systemUTC(), holds, (userId, since) -> false,
+            noVersionCheck(runtime, FakeBrowserService.ready()));
     }
 }

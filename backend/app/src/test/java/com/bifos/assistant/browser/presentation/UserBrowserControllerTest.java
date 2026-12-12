@@ -388,6 +388,12 @@ class UserBrowserControllerTest {
 
 
             @Override
+            public Optional<String> image(String containerId) {
+                return Optional.empty();
+            }
+
+
+            @Override
             public OptionalInt exitCode(String containerId) {
                 return OptionalInt.empty();
             }

@@ -100,6 +100,7 @@ proxy 의 정책과 이미지 태그, 망, 프로필 디렉터리의 위치는 �
 | --- | --- |
 | Dockerfile, 시작 스크립트, CDP 중계, 브라우저 서비스, 비밀번호 관리자를 끄는 정책, 실행 인자, 글꼴 | `browser-image/` |
 | UID/GID, 컨테이너 안의 프로필 경로, CDP 포트, backend 의 고정 IP | 운영 저장소. 빌드 인자로 넘기고 기본값이 없어 빠지면 빌드가 멈춘다 |
+| 빌드한 commit(`SOURCE_COMMIT`) | 운영 저장소가 배포 commit 을 빌드 인자로 넘긴다. 40자리 소문자 16진수가 아니면 빌드가 멈춘다. 이미지는 라벨 `org.opencontainers.image.revision` 과 서비스의 `ready` 응답으로 알린다 |
 | 이미지 태그, 망, 프로필 루트, 자원 값, 동시 수 | 운영 저장소. proxy 정책과 Control Plane 설정 |
 
 ```mermaid

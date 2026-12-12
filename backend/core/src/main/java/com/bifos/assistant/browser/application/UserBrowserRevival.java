@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
+import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
@@ -46,7 +47,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>켜진 브라우저를 쓰려는 자리는 모두 {@link #ensureUsable} 이나 {@link #ensureReachable} 을 지난다. 여기서 브라우저가 Control Plane 이
  * 쓰려는 서비스 동작을 갖는지 보고, 열쇠를 받지 못했거나 동작이 모자란 브라우저를 껐다 켠다
- * (docs/features/browser/browser-service/design.md 의 「버전 맞추기」). 이 껐다 켜기는 되살리기 상한에 세지 않는다.
+ * (docs/features/browser/browser-service/design.md 의 「버전 맞추기」). 기대 commit 이 설정됐으면 컨테이너의 이미지 태그가 설정과 다르거나 서비스가
+ * 알린 commit 이 기대와 다른 브라우저도 같은 길로 껐다 켠다({@link BrowserImageVersions}). 이 껐다 켜기는 되살리기 상한에 세지 않는다.
  *
  * <p>짧은 시간에 되살리기나 탭 종료가 쌓이면 되살리지 않고 {@link BrowserStrainedException} 을 던진다({@link BrowserStrain}). 되살린 브라우저가 곧
  * 다시 자원 한도에 닿아 끄고 켜기를 되풀이하지 않게 한다.
@@ -74,6 +76,7 @@ public class UserBrowserRevival {
     private final Clock clock;
     private final BrowserHumanHold holds;
     private final BrowserWaitDemand waits;
+    private final BrowserImageVersions images;
     /** 사용자마다 자원 부족 신호다. 이 빈 하나가 갖는다. */
     private final BrowserStrain strain = new BrowserStrain();
     /** 다시 확인하기 전에 쉬는 함수다. 테스트가 바꿔 끼운다. */
@@ -239,14 +242,28 @@ public class UserBrowserRevival {
             return new Matched(asIs, null);
         }
         UserBrowser browser = row.get();
-        ServiceState state = browser.keyHanded()
-            ? service.state(browser.containerId(), started.cdp(), use, true)
-            : ServiceState.MISMATCH;
-        if (state != ServiceState.MISMATCH) {
+        String mismatch;
+        ServiceState state = null;
+        if (!browser.keyHanded()) {
+            mismatch = "operations";
+        } else if (images.tagDiffers(browser.containerId())) {
+            mismatch = "image_tag";
+        } else {
+            state = service.state(browser.containerId(), started.cdp(), use, true);
+            mismatch = switch (state) {
+                case MISMATCH -> "operations";
+                // 켤 때부터 다른 commit 이면 지금 태그의 이미지가 그렇다. 껐다 켜도 같아 그대로 쓴다
+                case STALE -> images.wasStaleAtStart(browser.containerId()) ? null : "commit";
+                default -> null;
+            };
+        }
+        if (mismatch == null) {
             return new Matched(asIs, state);
         }
-        if (deferred(browser, use)) {
-            log.info("user browser version restart deferred id={}", browser.id());
+        log.info("user browser version mismatch id={} kind={}", browser.id(), mismatch);
+        String deferral = deferReason(browser, use);
+        if (deferral != null) {
+            log.info("user browser version restart deferred id={} reason={}", browser.id(), deferral);
             return new Matched(asIs, null);
         }
         return new Matched(restartForVersion(browser, use, started), null);
@@ -254,19 +271,22 @@ public class UserBrowserRevival {
 
 
     /**
-     * 버전이 맞지 않는 브라우저를 지금 끄면 안 되는가. 자동은 사람이 쥐었거나 로그인 칸을 채우는 중이거나 넘기기 카드가 열려 있으면 미룬다.
-     * 사람의 화면 열기는 로그인 칸을 채우는 중일 때만 미룬다.
+     * 버전이 맞지 않는 브라우저를 지금 끄면 안 되는 까닭의 종류다. 미룰 까닭이 없으면 null 이다. 자동은 사람이 쥐었거나 로그인 칸을 채우는 중이거나 넘기기
+     * 카드가 열려 있으면 미룬다. 사람의 화면 열기는 로그인 칸을 채우는 중일 때만 미룬다.
      */
-    private boolean deferred(UserBrowser browser, BrowserUse use) {
+    private String deferReason(UserBrowser browser, BrowserUse use) {
         if (loginHold.held(browser.userId())) {
-            return true;
+            return "login_filling";
         }
         if (use == BrowserUse.HUMAN_SCREEN) {
-            return false;
+            return null;
         }
         Instant since = browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH;
         // 사람 차지는 사람 잠금 말고 넘기기 카드로도 생긴다. 되살리기가 보는 것과 같은 판정을 쓴다
-        return browser.heldByHuman() || charge.cached(browser.userId()).human() || waits.handoffOpen(browser.userId(), since);
+        if (browser.heldByHuman() || charge.cached(browser.userId()).human()) {
+            return "human_held";
+        }
+        return waits.handoffOpen(browser.userId(), since) ? "handoff_open" : null;
     }
 
 
@@ -288,7 +308,9 @@ public class UserBrowserRevival {
                         // 다른 호출이 먼저 끄기 시작했다. 그 호출이 켠 브라우저를 기다려 쓴다
                         return false;
                     }
-                    if (deferred(current.get(), use)) {
+                    String deferral = deferReason(current.get(), use);
+                    if (deferral != null) {
+                        log.info("user browser version restart deferred id={} reason={}", stale.id(), deferral);
                         return true;
                     }
                     boolean human = use == BrowserUse.HUMAN_SCREEN && current.get().heldByHuman();
@@ -299,7 +321,6 @@ public class UserBrowserRevival {
                     return false;
                 });
                 if (kept) {
-                    log.info("user browser version restart deferred id={}", stale.id());
                     return new ReachableBrowser(started, false);
                 }
                 break;

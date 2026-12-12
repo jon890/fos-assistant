@@ -37,6 +37,8 @@ import org.springframework.validation.annotation.Validated;
  * 쓴다(ADR-20261120 / server-secret). 중계의 켜짐은 저장소의 값이 정한다
  * @param attachedWindowMax 현재 화면과 함께 남겨 둘 딸린 창의 상한
  * @param serviceRestartWait 브라우저 서비스에 닿지 못했을 때 서비스가 다시 뜨기를 기다리는 시간. 비어 있으면 10초다
+ * @param imageCommit {@code image} 를 빌드한 commit(40자리 소문자 16진수). 운영 배포가 이미지 태그와 함께 넣는다. 비어 있으면 켜진 브라우저의 태그와
+ * commit 을 비교하지 않는다(docs/features/browser/browser-service/design.md 의 「버전 맞추기」)
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.browser")
@@ -61,13 +63,15 @@ public record BrowserProperties(
     String gatewayBaseUrl,
     String gatewaySecret,
     Duration serviceRestartWait,
-    @DefaultValue("4") int attachedWindowMax) {
+    @DefaultValue("4") int attachedWindowMax,
+    String imageCommit) {
 
 
     private static final String PREFIX = "assistant.browser.";
     private static final String GATEWAY_PATH = "/internal/browser-gateway";
     private static final int MIN_GATEWAY_SECRET_LENGTH = 32;
     private static final Duration DEFAULT_SERVICE_RESTART_WAIT = Duration.ofSeconds(10);
+    private static final Pattern COMMIT = Pattern.compile("^[0-9a-f]{40}$");
 
     /**
      * 대시보드가 커넥터 env 에 넣기 전에 중계 주소를 검사하는 식이다. 대시보드 plugin 의 {@code connector_schema.py} 에 있는
@@ -117,6 +121,12 @@ public record BrowserProperties(
             throw new IllegalStateException(
                 PREFIX + "gateway-secret must be at least " + MIN_GATEWAY_SECRET_LENGTH + " characters");
         }
+        if (hasText(imageCommit) && !COMMIT.matcher(imageCommit).matches()) {
+            throw new IllegalStateException(PREFIX + "image-commit must be a 40-character lowercase hex commit");
+        }
+        if (!hasText(imageCommit)) {
+            imageCommit = null;
+        }
         if (enabled) {
             requireText("proxy-url", proxyUrl);
             requireText("image", image);
@@ -140,7 +150,24 @@ public record BrowserProperties(
         Duration idleTimeout, Duration startTimeout, Duration screenTimeout, Duration waitHoldTimeout, String gatewayBaseUrl, String gatewaySecret,
         Duration serviceRestartWait) {
         this(enabled, proxyUrl, image, network, cdpPort, profileRoot, profileHostRoot, profileMount, memoryMb, cpu, pidsLimit, shmMb, maxRunning,
-            idleTimeout, startTimeout, screenTimeout, waitHoldTimeout, gatewayBaseUrl, gatewaySecret, serviceRestartWait, 4);
+            idleTimeout, startTimeout, screenTimeout, waitHoldTimeout, gatewayBaseUrl, gatewaySecret, serviceRestartWait, 4, null);
+    }
+
+
+    public BrowserProperties(boolean enabled, String proxyUrl, String image, String network, Integer cdpPort, String profileRoot,
+        String profileHostRoot, String profileMount, int memoryMb, Double cpu, Integer pidsLimit, Integer shmMb, int maxRunning,
+        Duration idleTimeout, Duration startTimeout, Duration screenTimeout, Duration waitHoldTimeout, String gatewayBaseUrl, String gatewaySecret,
+        Duration serviceRestartWait, int attachedWindowMax) {
+        this(enabled, proxyUrl, image, network, cdpPort, profileRoot, profileHostRoot, profileMount, memoryMb, cpu, pidsLimit, shmMb, maxRunning,
+            idleTimeout, startTimeout, screenTimeout, waitHoldTimeout, gatewayBaseUrl, gatewaySecret, serviceRestartWait, attachedWindowMax, null);
+    }
+
+
+    /** 이 설정의 기대 commit 만 바꾼 사본이다. */
+    public BrowserProperties withImageCommit(String commit) {
+        return new BrowserProperties(enabled, proxyUrl, image, network, cdpPort, profileRoot, profileHostRoot, profileMount, memoryMb, cpu, pidsLimit,
+            shmMb, maxRunning, idleTimeout, startTimeout, screenTimeout, waitHoldTimeout, gatewayBaseUrl, gatewaySecret, serviceRestartWait,
+            attachedWindowMax, commit);
     }
 
 
