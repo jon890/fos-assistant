@@ -12,6 +12,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -55,6 +58,15 @@ public class ExecutionEvent {
 
     /** Tool Search 가 실제 도구를 대신 부르는 다리 도구다. 사건에는 이 이름이, plugin 기록에는 실제 이름이 온다. */
     public static final String BRIDGE_TOOL = "tool_call";
+
+    /** Tool Search 가 도구 정의를 읽는 다리 도구다. 사건에는 이 이름만 오고, 읽은 도구 이름은 plugin 기록에만 온다. */
+    public static final String DESCRIBE_TOOL = "tool_describe";
+
+    /** 읽은 도구 이름으로 적는 수다. Hermes 가 {@code tool_describe} 한 번에 받는 수와 같다. */
+    public static final int DESCRIBED_TOOL_NAMES_LIMIT = 10;
+
+    /** 읽은 도구 이름으로 받는 모양이다. 모델이 넣은 인자라 등록 이름에 쓰이는 글자만 받는다. 길이는 도구 이름 칸과 같다. */
+    private static final Pattern DESCRIBED_TOOL_NAME = Pattern.compile("[A-Za-z0-9_.:-]{1," + TOOL_NAME_LIMIT + "}");
 
     /** 오류 요약 칸의 길이다. 가린 요약은 {@link ToolDetailRedactor#ERROR_LIMIT} 를 넘지 않는다. */
     public static final int ERROR_SUMMARY_LIMIT = 255;
@@ -150,6 +162,14 @@ public class ExecutionEvent {
     @Column(name = "called_tool_name", length = TOOL_NAME_LIMIT)
     @Getter
     private String calledToolName;
+
+    /**
+     * 도구 설명 읽기 {@code tool_describe} 가 설명을 읽은 도구 이름의 JSON 배열 글이다. 사건은 다리 이름만 보내므로 plugin 의 도구 기록이
+     * 채운다. 설명을 읽고도 그 도구를 부르지 않은 횟수를 세는 데 쓴다. 실제로 부른 도구가 아니라서 {@link #calledToolName} 에 적지 않는다.
+     */
+    @Column(name = "described_tool_names", columnDefinition = "TEXT")
+    @Getter
+    private String describedToolNames;
 
     /** 실패한 도구의 오류 종류다. plugin 의 {@code post_tool_call} 이 준 값이다. */
     @Column(name = "error_type", length = ERROR_TYPE_LIMIT)
@@ -301,6 +321,34 @@ public class ExecutionEvent {
             || traceToolName.length() > TOOL_NAME_LIMIT
                 ? null
                 : traceToolName;
+    }
+
+
+    /** 도구 설명 읽기 줄이면 plugin 기록이 본 읽은 도구 이름을 적는다. 다른 줄과 이름 목록이 오지 않은 기록에는 적지 않는다. */
+    public void recordDescribedTools(List<String> traceNames) {
+        String described = describedToolNamesOf(traceNames);
+        if (DESCRIBE_TOOL.equals(toolName) && described != null) {
+            describedToolNames = described;
+        }
+    }
+
+
+    /**
+     * plugin 기록의 읽은 도구 이름 가운데 칸에 적을 JSON 배열 글이다. 목록이 없으면 null 이다.
+     *
+     * <p>도구 이름 모양이 아닌 글은 버리고 겹친 이름은 한 번만 두며 앞에서부터 {@link #DESCRIBED_TOOL_NAMES_LIMIT} 개까지 둔다. 남은 이름은 따옴표와
+     * 역슬래시가 없는 글자뿐이라 그대로 따옴표로 감싼다.
+     */
+    public static String describedToolNamesOf(List<String> traceNames) {
+        if (traceNames == null) {
+            return null;
+        }
+        return traceNames.stream()
+            .filter(name -> name != null && DESCRIBED_TOOL_NAME.matcher(name).matches())
+            .distinct()
+            .limit(DESCRIBED_TOOL_NAMES_LIMIT)
+            .map(name -> "\"" + name + "\"")
+            .collect(Collectors.joining(",", "[", "]"));
     }
 
 

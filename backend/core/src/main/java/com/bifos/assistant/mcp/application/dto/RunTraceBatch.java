@@ -34,6 +34,8 @@ public final class RunTraceBatch {
     private static final String VERSION_LINE = "v1-run-trace";
     private static final String TOOL_KIND = "tool";
     private static final int MAX_NAME = 256;
+    /** 한 기록에서 읽는 읽은 도구 이름의 수다. plugin 과 Hermes 가 한 번에 보내는 수와 같다. */
+    private static final int MAX_DESCRIBED_NAMES = 10;
 
 
     /**
@@ -103,7 +105,28 @@ public final class RunTraceBatch {
             status != null && !"ok".equals(status),
             text(item, "error_type"),
             errorMessage,
-            startedAt(item));
+            startedAt(item),
+            describedToolNames(item));
+    }
+
+
+    /**
+     * 도구 설명 읽기 기록의 읽은 도구 이름이다. 칸이 없거나 배열이 아니면 null 이다. 글인 항목만 앞에서부터 정한 수까지 읽고, 이름 모양은
+     * 저장하는 쪽({@code ExecutionEvent.describedToolNamesOf})이 다시 본다.
+     */
+    private static List<String> describedToolNames(JsonNode item) {
+        JsonNode value = item.get("described_tool_names");
+        if (value == null || !value.isArray()) {
+            return null;
+        }
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < value.size() && names.size() < MAX_DESCRIBED_NAMES; i++) {
+            JsonNode name = value.get(i);
+            if (name.isString() && name.asString().length() <= MAX_NAME) {
+                names.add(name.asString());
+            }
+        }
+        return names;
     }
 
 

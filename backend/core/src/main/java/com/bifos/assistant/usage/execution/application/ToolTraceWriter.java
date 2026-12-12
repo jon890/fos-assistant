@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
  * <p>오류 종류와 요약은 사건의 실패 표시가 참인 줄에만 옮긴다. hook 과 사건은 실패를 다르게 판정할 수 있어, 실패 표시가 없는 줄에
  * 오류가 붙어 보이지 않게 한다. 걸린 시간은 줄에 값이 없을 때만 채운다. 사건 줄과 도구 이름이 다르면 옮기지 않는다. 다만 Tool
  * Search 의 {@code tool_call} 은 사건이 다리 이름을, hook 이 실제 도구 이름을 보내므로 이름을 보지 않고, hook 이 본 실제 이름을 그 줄에
- * 적는다.
+ * 적는다. 도구 설명 읽기 {@code tool_describe} 줄에는 plugin 기록이 보낸 읽은 도구 이름을 적는다.
  */
 @Service
 @Slf4j
@@ -85,6 +85,7 @@ public class ToolTraceWriter {
         event.recordToolTrace(
             trace.durationMs(), failed ? trace.errorType() : null, failed ? trace.errorSummary() : null);
         event.recordCalledTool(trace.toolName());
+        event.recordDescribedTools(trace.describedToolNames());
         return true;
     }
 
