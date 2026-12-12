@@ -21,6 +21,7 @@
 | [결제 넘기기: 사람이 결제 확인을 마칠 때까지 놓치지 않고, 만료되면 다시 띄운다](payment-handoff/README.md) | 스펙만 | [스펙](payment-handoff/spec.md) |
 | [플러그인 버전과 바뀐 점](plugin-version/README.md) | 구현됨 | [스펙](plugin-version/spec.md), [설계](plugin-version/design.md) |
 | [대화로 하는 쇼핑 구매 흐름](purchase-flow/README.md) | 일부 구현 | [스펙](purchase-flow/spec.md), [설계](purchase-flow/design.md) |
+| [기본 비서가 맡는 쇼핑 주문](shopping-order-by-model/README.md) | 스펙만 | [스펙](shopping-order-by-model/spec.md) |
 | [토스증권 조건주문](tossinvest-conditional-order/README.md) | 구현됨 | [스펙](tossinvest-conditional-order/spec.md), [설계](tossinvest-conditional-order/design.md) |
 | [토스증권 플러그인](tossinvest-connector/README.md) | 구현됨 | 없음 |
 | [토스증권 거래내역과 배당금 조회](tossinvest-transactions/README.md) | 구현됨 | [스펙](tossinvest-transactions/spec.md), [설계](tossinvest-transactions/design.md) |
