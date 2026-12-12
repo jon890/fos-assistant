@@ -1,0 +1,36 @@
+package com.bifos.assistant.mcp.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 질문 카드 도구 설명이 권장을 결정이 아니라 제안으로 알리고, 모양 거절 뒤 다시 부르게 하는지 본다(docs/features/agent/delegated-ask/design.md 의 「질문 올리기」).
+ *
+ * <p>맡은 에이전트가 실제로 권장을 두고 카드를 올리는지는 품질 묶음 {@code delegated-ask} 의 {@code card-answer-becomes-recommendation} 이 본다.
+ */
+class McpAskToolDescriptionTest {
+
+    @Test
+    @DisplayName("맡긴 지시가 답 전에 정하지 말라고 해도 권장을 꼭 두고, 근거가 없으면 한쪽을 권장하며 그렇다고 이유에 쓰라고 안내한다")
+    void recommendedIsSuggestionNotDecision() {
+        String description = String.valueOf(McpAskTool.definition().get("description"));
+
+        assertThat(description).contains(
+            "선택지가 있으면 권장을 꼭 둔다",
+            "맡긴 지시가 답을 받기 전에 정하지 말라고 해도 권장을 둔다",
+            "고를 근거가 없으면 한쪽을 권장하고 reason 에 근거가 없어 먼저 골라 두었다고 쓴다");
+    }
+
+
+    @Test
+    @DisplayName("한 번만 부르라는 말은 질문이 올라가는 호출에만 걸고, 모양 때문에 거절되면 고쳐 다시 부르라고 안내한다")
+    void retriesAfterShapeRefusal() {
+        String description = String.valueOf(McpAskTool.definition().get("description"));
+
+        assertThat(description)
+            .contains("질문이 올라가는 호출은 한 실행에 한 번이다", "모양 때문에 거절되면 적힌 칸을 고쳐 다시 부른다")
+            .doesNotContain("한 실행에서 한 번만 부른다");
+    }
+}
