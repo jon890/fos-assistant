@@ -64,6 +64,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -158,6 +159,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     FakeBrowserScreens service;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
 
     @Autowired
     FakeBrowserRuntime runtime;
@@ -608,6 +612,8 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", steps))).contains("taken_over");
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(BrowserScreenLink.ActStep::text)
             .containsExactly("첫 입력", "다음 입력"));
+        // 멈춤은 따로 띄운 작업이 보낸다. 그 작업이 끝난 뒤에 본다
+        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
         assertThat(service.stops).containsExactly(service.acts.getFirst().actId());
     }
 
