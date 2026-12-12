@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -27,7 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 로그인 화면 요약을 모델에게 물어 확인한 판단을 받는다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」).
  *
- * <p>요약은 진행 기록이 쥔 값을 가린 뒤 {@code <external-data>} 로 감싸 보낸다. 16KB 를 넘으면 글 덩어리를 뒤에서부터 덜어 내고, 글을 다 덜어도 넘으면(요소가 아주 많은 화면) 부르지 않고 판단 실패로 둔다. 답은
+ * <p>요약은 진행 기록이 쥔 값을 가린 뒤 {@code <external-data>} 로 감싸 보낸다. 16KB 를 넘으면 글 덩어리를 뒤에서부터 덜어 내고, 글을 다 덜어도 넘으면(요소가 아주 많은 화면) 요소를 덜어 맞춘다.
+ * 실패 로그의 {@code kind} 가 어느 판단인지 알린다. 답은
  * {@link LoginJudgmentReader} 가 보낸 요약과 맞춰 확인한다. 요약, 지시문, 답은 로그와 예외에 넣지 않고 사이트, 단계, 걸린 시간, 실패 종류만 남긴다.
  * 판단 실행이 Hermes 를 기다리므로 트랜잭션과 로그인 잠금 밖에서 부른다.
  */
@@ -47,7 +49,9 @@ public class LoginJudge {
 
 
     /**
-     * 화면 요약을 판단한다.
+     * 화면 요약을 판단한다. 글 덩어리를 다 덜어도 입력이 상한을 넘으면(휴대폰 승인 뒤 넘어간 쇼핑 화면처럼 요소가 아주 많은 화면) 로그인 칸은 모두 남기고 나머지
+     * 요소를 {@link #judgeScreen} 과 같은 차례로 덜어 판단한다. 그 판단은 로그인 화면이 아니라는 답이나 끝 답만 쓴다. 값을 넣거나 누르는 단계의 답은 덜어 낸
+     * 요소를 가리킬 수 있어 판단 실패로 둔다. 로그인 칸만 남겨도 넘으면 부르지 않는다.
      *
      * @return 확인을 지난 판단. origin 실행이 없거나, 실행이 실패했거나, 답이 확인을 지나지 못하면 빈 값이다
      */
@@ -55,19 +59,29 @@ public class LoginJudge {
         if (ask.originExecutionId() == null) {
             return Optional.empty();
         }
-        Optional<LoginScreenDigest> fitted = fit(ask, digest.masked(ask.held()));
-        if (fitted.isEmpty()) {
-            log.warn("로그인 판단 실패: site={}, ms=0, failure=too_large", ask.site());
+        LoginScreenDigest masked = digest.masked(ask.held());
+        Optional<LoginScreenDigest> fitted = fit(ask, masked);
+        if (fitted.isPresent()) {
+            return call(ask, input(ask, fitted.get()), fitted.get());
+        }
+        Optional<LoginScreenDigest> fewer = fitElements(ask, masked).filter(kept -> keepsInputs(masked, kept));
+        if (fewer.isEmpty()) {
+            log.warn("로그인 판단 실패: kind=card, site={}, question={}, ms=0, failure=too_large", ask.site(), ask.question());
             return Optional.empty();
         }
-        return call(ask, input(ask, fitted.get()), fitted.get());
+        Optional<LoginJudgment> judged = call(ask, input(ask, fewer.get()), fewer.get());
+        if (judged.isPresent() && !endAnswer(judged.get())) {
+            log.warn("로그인 판단 실패: kind=card_trimmed, site={}, question={}, failure=filling_stage", ask.site(), ask.question());
+            return Optional.empty();
+        }
+        return judged;
     }
 
 
     /**
      * 비서가 쓰는 탭이 로그인 화면인지 본다(설계 「PR9 비서의 로그인 알림」, 「PR9 비서 도구 거절」). {@link #judge} 와 같되, 글 덩어리를 다 덜어도 입력이 상한을
      * 넘으면 요소도 덜어 맞춘다. 쇼핑몰처럼 요소가 많은 보통 화면에서 판단이 늘 실패해 비서의 조작이 모두 거절되지 않게 하려는 것이다. 글자 칸, 단추, 링크,
-     * 그 밖, 그림 차례로 남겨 로그인 칸과 간편 로그인 단추가 먼저 남는다. 값을 넣는 카드 판단은 덜지 않는다.
+     * 그 밖, 그림 차례로 남겨 로그인 칸과 간편 로그인 단추가 먼저 남는다. 판단은 막는 쪽이라 모든 단계의 답을 쓴다.
      */
     public Optional<LoginJudgment> judgeScreen(LoginJudgeAsk ask, LoginScreenDigest digest) {
         if (ask.originExecutionId() == null) {
@@ -76,7 +90,7 @@ public class LoginJudge {
         LoginScreenDigest masked = digest.masked(ask.held());
         Optional<LoginScreenDigest> fitted = fit(ask, masked).or(() -> fitElements(ask, masked));
         if (fitted.isEmpty()) {
-            log.warn("로그인 판단 실패: site={}, ms=0, failure=too_large", ask.site());
+            log.warn("로그인 판단 실패: kind=screen, site={}, ms=0, failure=too_large", ask.site());
             return Optional.empty();
         }
         return call(ask, input(ask, fitted.get()), fitted.get());
@@ -103,7 +117,7 @@ public class LoginJudge {
         LoginScreenDigest fittedStart = maskedStart.firstTexts(count);
         String input = endInput(ask, fittedLogin, fittedStart);
         if (size(input) > MAX_INPUT) {
-            log.warn("로그인 끝 확인 실패: site={}, ms=0, failure=too_large", ask.site());
+            log.warn("로그인 판단 실패: kind=end, site={}, ms=0, failure=too_large", ask.site());
             return Optional.empty();
         }
         return call(ask, input, fittedStart);
@@ -221,6 +235,19 @@ public class LoginJudge {
             }
         }
         return Optional.empty();
+    }
+
+
+    /** 덜어 낸 요약이 원래 요약의 글자 칸과 비밀번호 칸을 모두 남겼는가. 로그인 칸까지 덜면 로그인 화면을 아니라고 볼 수 있다. */
+    private static boolean keepsInputs(LoginScreenDigest digest, LoginScreenDigest kept) {
+        Set<Integer> left = kept.elements().stream().map(LoginScreenDigest.Element::n).collect(Collectors.toSet());
+        return digest.elements().stream().filter(element -> element.textInput() || element.password()).allMatch(element -> left.contains(element.n()));
+    }
+
+
+    /** 값을 넣거나 누르지 않고 쓰는 답인가. 로그인 화면이 아니라는 답과 끝 답이다. */
+    private static boolean endAnswer(LoginJudgment judgment) {
+        return !judgment.login() || judgment.stage() == JudgeStage.DONE;
     }
 
 

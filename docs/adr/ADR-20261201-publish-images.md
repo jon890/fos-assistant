@@ -29,10 +29,11 @@
    | `/migrations/sql/` | `backend/core/src/main/resources/db/migration` 의 파일 그대로 |
    | `/migrations/java/` | `backend/core/src/main/java/db/migration` 의 파일 그대로 |
    | `/schema/data-schema.md` | `backend/docs/data-schema.md` |
-   | `/release.json` | `commit`(40자리), `backend_digest`, `web_digest`(`sha256:...`), `gateway_inputs`(문자열) |
+   | `/release.json` | `commit`(40자리), `backend_digest`, `web_digest`(`sha256:...`), `gateway_inputs`(문자열), `browser_image_inputs`(문자열) |
 
 6. **gateway 입력 해시.** `gateway_inputs` 는 `release-bundle.ts` 의 `GATEWAY_INPUT_PATHS` 마다 그 commit 의 git tree id 를 `경로=tree id` 로 적고 `;` 로 이어 붙인 문자열이다. 운영 쪽은 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다. 운영 서버가 소스 diff 로 하던 판정을 옮겨 온 것이고, 이 목록이 그 판정의 원본이다. 플러그인 자리는 루트 `connectors/` 다([ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md)). commit 에 없는 경로는 건너뛴다.
-7. **운영 값은 CI 에 넘기지 않는다.** 이 저장소는 공개 저장소다. MCP 주소는 묶음에 자리 표시로만 두고, 운영 쪽 설치 단계가 채운다. 그래서 `hermes/bundle.sh` 에 `--keep-placeholder` 를 두었다.
+7. **브라우저 이미지 입력.** `browser_image_inputs` 는 그 commit 의 `browser-image/` git tree id 를 `browser-image=<tree id>` 로 적은 문자열이다. 항목은 하나이고, 경로가 없으면 게시를 실패로 둔다. 사용자 브라우저 이미지는 우리 환경 값을 빌드 인자로 넣어야 해 이 workflow 가 빌드하지 않는다. 운영 쪽이 지난 배포의 값과 다를 때 그 commit 으로 빌드하고 빌드 인자 `SOURCE_COMMIT` 에 배포 commit 을 넘긴다. 이미지는 그 값을 라벨 `org.opencontainers.image.revision` 과 환경 값 `SOURCE_COMMIT` 에 두고, 브라우저 서비스가 서명된 `ready` 응답의 `commit` 칸으로 알린다. Control Plane 은 `assistant.browser.image-commit` 과 비교해 옛 이미지의 브라우저를 껐다 켜고(기능 문서 [브라우저 서비스 설계](../features/browser/browser-service/design.md) 의 "버전 맞추기"), 운영 배포 검사는 `GET /internal/ops/browser-images` 로 켜진 브라우저의 태그와 commit 을 읽는다. 그래서 `browser-image/` 만 바꾼 commit 도 게시한다. 게시하지 않으면 새 입력이 운영에 닿지 않는다. 계약의 운영 쪽 원본은 운영 저장소의 브라우저 이미지 배포 설계다.
+8. **운영 값은 CI 에 넘기지 않는다.** 이 저장소는 공개 저장소다. MCP 주소는 묶음에 자리 표시로만 두고, 운영 쪽 설치 단계가 채운다. 그래서 `hermes/bundle.sh` 에 `--keep-placeholder` 를 두었다.
 
 ### 계약을 바꾸는 순서
 

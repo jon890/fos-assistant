@@ -120,7 +120,7 @@
 
 | 동작 | 하는 일 | 다시 보내도 되는가 |
 | --- | --- | --- |
-| `ready` | 서비스의 이름표(`service`), 가진 동작의 목록(`operations`), Chromium 의 loopback CDP 가 답하는지(`chromium`)를 답한다 | 된다 |
+| `ready` | 서비스의 이름표(`service`), 가진 동작의 목록(`operations`), Chromium 의 loopback CDP 가 답하는지(`chromium`), 이미지를 빌드한 commit(`commit`, 모르면 null)을 답한다 | 된다 |
 | `startup.trim` | 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. 옮기기 전 Control Plane 이 하던 규칙(빈 화면이 없으면 하나 만들고, 0.5초 간격으로 세 번 본다) 그대로이고, CDP 의 HTTP 주소로 한다 | 된다 |
 
 1단계의 원인 code 는 `no_key`, `bad_auth`, `stale_request`, `unknown_operation`, `chromium_unreachable`, `timeout`, `internal` 이다.
@@ -139,10 +139,18 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
     서명이 확인된 응답의 operations 에 쓰려는 쪽의 동작이 모두 있으면 맞는다
     서명이 확인된 응답인데 동작이 모자라면 맞지 않는 것이다
     닿지 못했거나 서명을 확인하지 못했으면 맞지 않는 것으로 보지 않는다. 아래 "서비스가 죽었을 때의 Control Plane" 을 따른다
+  기대 commit(assistant.browser.image-commit)이 설정됐으면 아래도 맞지 않는 것이다
+    컨테이너의 이미지 태그가 assistant.browser.image 와 다르다. ready 를 부르기 전에 proxy 의 inspect 로 안다
+    ready 의 commit 이 기대 commit 과 다르거나 null 이다. 단 켤 때부터 그랬던 컨테이너는 제외한다
 맞지 않으면
   미룰 까닭이 있으면 끄지 않고 지금 브라우저를 그대로 돌려준다
   없으면 지금 되살리기의 길로 끄고 다시 켠 뒤 하던 일을 이어 간다. 되살리기 상한에 세지 않고 상한에 걸려 있어도 한다
+  어긋남의 종류(operations, image_tag, commit)와 미룬 까닭의 종류(login_filling, human_held, handoff_open)만 로그에 남긴다
 ```
+
+- **태그와 commit 을 함께 보는 까닭**: 서버와 브라우저 이미지를 같은 commit 으로 배포한다. 같은 commit 에서 CDP 포트나 backend 주소 같은 빌드 인자만 바뀌면 태그만 바뀌므로 태그도 본다. 기대 commit 이 비어 있으면 둘 다 보지 않는다. 운영 배포가 태그와 commit 을 함께 넣기 전의 설정이다.
+- **켤 때부터 다른 commit 이면**: 새로 켠 브라우저가 이미 다른 commit 을 알리면 지금 태그의 이미지 자체가 기대와 다르다. 껐다 켜도 같은 이미지로 떠서 쓸 때마다 껐다 켜게 되므로, 켜기는 성공으로 두고 그 컨테이너를 기억해 다시 껐다 켜지 않는다(`BrowserImageVersions`). 사용자 요청은 막지 않고, 운영 배포 검사가 `GET /internal/ops/browser-images` 로 어긋남을 알린다. 기억은 프로세스 안에만 있어, 다시 뜬 Control Plane 은 그런 컨테이너를 한 번 더 껐다 켠다.
+- **운영 배포 검사의 조회**: `GET /internal/ops/browser-images` 는 받지 않기와 같은 배포 토큰으로 받는다. 켜진 컨테이너마다 태그와 `ready` 한 번의 `commit`, 닿았는지를 돌려주고, 사용자 키와 이름, 프로필 경로, 주소는 담지 않는다. 모양은 [`contracts/control-plane/internal.yaml`](../../../../contracts/control-plane/internal.yaml) 이 갖는다.
 
 - **미룰 때 그대로 돌려주는 까닭**: 1단계에서는 도구와 원격 화면이 아직 CDP 중계로 돌아, 열쇠를 받지 못한 브라우저에서도 지금처럼 동작한다. 여기서 실패로 끝내면 사람이 쥔 동안 하던 일이 멈춘다. 서비스 동작으로 옮긴 단계부터는 그 동작의 호출이 닿지 못함으로 실패하므로 진입점이 따로 막지 않아도 된다.
 - **닿지 못함과 맞지 않음을 나누는 까닭**: 서비스가 없는 옛 이미지와 서비스가 잠깐 다시 뜨는 새 이미지는 둘 다 닿지 못한다. 닿지 못함을 맞지 않음으로 보면, Control Plane 을 배포한 직후 서비스가 다시 뜨던 브라우저가 꺼져 스펙 REQ9 와 REQ10 이 깨진다. 그래서 "열쇠를 넘긴 컨테이너인가" 를 줄의 컬럼으로 먼저 본다. 이 Control Plane 이 열쇠를 넘겨 켠 컨테이너는 켤 때 이미 동작 목록까지 확인했으므로(아래 "새로 켠 브라우저가 맞지 않으면"), 그 뒤에 닿지 못하는 것은 서비스가 죽은 것이다.
@@ -246,7 +254,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | `screen.screenshot` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ pluginTabs, maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
-| `screen.ensure` | `{ pluginTabs }` | `{ tabId, url }`. 현재 창이 없으면 빈 탭을 만든다 | 다시 보내지 않는다 |
+| `screen.ensure`(4단계 이미지 PR 에서 지웠다) | `{ pluginTabs }` | `{ tabId, url }`. 현재 창이 없으면 빈 탭을 만든다 | 다시 보내지 않는다 |
 | `screen.recover` | `{ tabId }`. 렌더러가 죽은 탭 | `{}`. 기존 렌더러 종료 처리를 실행 | 다시 보내지 않는다 |
 | `screen.temporary.open` | `{}`. 로그인 끝 확인이 부른다 | `{ tabId }` | 다시 보내지 않는다 |
 
@@ -445,6 +453,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
   - 같은 글을 다섯 도구 밖의 도구(로그인 알림, 서비스 연결)도 내면 글은 원본에 한 벌만 두고 그 도구도 같은 글 번호로 얻는다. 다섯 도구가 내지 않는 글은 옮기지 않는다.
   - 다른 부품이 실행 중에 만들어 넘기는 글(차례가 아닐 때 차례 줄이 주는 글)은 고정 글이 아니라 옮기지 않는다.
   - 어느 글이 다섯 도구의 결과로 나가는지는 계획 단계가 다섯 도구의 진입점에서 호출을 따라가 목록으로 만든다.
+  - 이미지 PR 이 따라가 보니 위 클래스에 더해 브리핑의 웹 서비스 범위 판정(`BriefingBrowserScope`)의 거절 글도 다섯 도구의 결과로 나갔다. 그 글도 원본에 넣었다. 차례 줄이 주는 글과 `ToolFailureText` 의 끝 줄 머리("다음 방법: ", "사용자에게 바로 알린다.")는 다섯 도구만의 글이 아니라 넣지 않았다.
 - **결과의 칸 이름과 상태 값**: `status` 의 값, `page_text` 나 `elements` 같은 칸 이름, 어느 상태에서 어느 글을 쓰는지는 Control Plane 의 판정 코드에 남는다. 원본은 글만 갖는다.
 
 #### 원본의 자리와 모양

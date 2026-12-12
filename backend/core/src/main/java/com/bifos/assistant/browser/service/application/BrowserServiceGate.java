@@ -1,18 +1,22 @@
 package com.bifos.assistant.browser.service.application;
 
+import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
+import com.bifos.assistant.browser.domain.ServiceVersion;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
+import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.LocalDate;
 import java.net.URI;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -24,6 +28,9 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>쓰려는 쪽마다 쓰는 동작의 목록을 여기 한 곳에 둔다. 단계마다 Control Plane PR 이 이 목록에 더한다. 서명이 확인된 준비 응답의 동작
  * 목록에 이 목록이 모두 있어야 맞는 브라우저다.
+ *
+ * <p>기대 commit({@code assistant.browser.image-commit})이 설정됐으면 응답의 {@code commit} 칸이 그 값과 같아야 같은 버전이다. 다르거나 없으면
+ * {@link ServiceState#STALE} 이다. 껐다 켤지는 부르는 쪽이 정한다.
  */
 @Slf4j
 @Component
@@ -41,10 +48,13 @@ public class BrowserServiceGate implements BrowserServiceLink {
     static final Set<String> CHROMIUM_SILENT = Set.of("timeout", "chromium_unreachable");
     /** 탭 정리는 0.5초 간격으로 세 번 본다. 그보다 넉넉하게 둔다. */
     static final Duration TRIM_DEADLINE = Duration.ofSeconds(10);
+    /** 준비 응답의 {@code commit} 칸이 받아 주는 모양이다. 이미지가 같은 모양만 알린다. */
+    static final Pattern COMMIT = Pattern.compile("^[0-9a-f]{40}$");
 
     private final BrowserServiceClient client;
     private final BrowserServiceSecret secret;
     private final BrowserProfileStore profiles;
+    private final LiveProperties<BrowserProperties> properties;
 
 
     @Override
@@ -94,7 +104,32 @@ public class BrowserServiceGate implements BrowserServiceLink {
         if (!complete) {
             return ServiceState.MISMATCH;
         }
-        return ok.result().path("chromium").asBoolean(false) ? ServiceState.READY : ServiceState.CHROMIUM_DOWN;
+        if (!ok.result().path("chromium").asBoolean(false)) {
+            return ServiceState.CHROMIUM_DOWN;
+        }
+        String expected = properties.current().imageCommit();
+        if (expected != null && !expected.equals(commit(ok.result()))) {
+            return ServiceState.STALE;
+        }
+        return ServiceState.READY;
+    }
+
+
+    @Override
+    public ServiceVersion version(String containerId, URI cdp) {
+        return switch (client.call(ServiceOperation.READY, containerId, cdp, BrowserServiceClient.READY_DEADLINE, false)) {
+            case ServiceReply.Ok ok -> new ServiceVersion(true, commit(ok.result()));
+            // 서명된 실패는 서비스가 답한 것이다. 준비 응답이 아니라 commit 은 모른다
+            case ServiceReply.Failed failed -> new ServiceVersion(true, null);
+            case ServiceReply.Unreachable unreachable -> ServiceVersion.UNREACHABLE;
+        };
+    }
+
+
+    /** 준비 응답의 {@code commit} 칸이다. 없거나 모양이 틀리면 null 이다. */
+    private static String commit(JsonNode result) {
+        String value = result.path("commit").asString("");
+        return COMMIT.matcher(value).matches() ? value : null;
     }
 
 

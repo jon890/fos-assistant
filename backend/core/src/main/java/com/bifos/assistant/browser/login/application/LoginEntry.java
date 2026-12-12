@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.concurrent.locks.ReentrantLock;
@@ -32,6 +33,11 @@ import java.util.concurrent.locks.ReentrantLock;
 /** {@link BrowserLogins} 의 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
 final class LoginEntry {
     private static final SecureRandom RANDOM = new SecureRandom();
+    /**
+     * 사람의 요청이 잠금을 기다리는 상한이다. 웹이 2초마다 카드를 읽고, 요소가 많은 큰 화면에서는 그 읽기가 잠금을 꽤 쥔다. 바로 거절하면 「로그인을 마쳤어요」 와
+     * 「화면에서 직접 할게요」 가 늘 카드 로그인 진행 중으로 거절될 수 있어 잠깐 기다린다.
+     */
+    static final Duration LOCK_WAIT = Duration.ofSeconds(3);
     final ReentrantLock lock = new ReentrantLock();
     final Long userId;
     final Instant createdAt;
@@ -279,6 +285,17 @@ final class LoginEntry {
     /** 받은 값을 저장할 사이트다. 간편 로그인이면 계정 사이트다. */
     String workingSite() {
         return provider != null && provider.account != null ? provider.accountSite : site;
+    }
+
+
+    /** 잠금을 {@link #LOCK_WAIT} 까지 기다려 잡는다. 잡았으면 참이고 부르는 쪽이 푼다. */
+    boolean lockSoon() {
+        try {
+            return lock.tryLock(LOCK_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
 

@@ -21,10 +21,16 @@ ARG BROWSER_PROFILE_DIR
 ARG BROWSER_CDP_PORT
 # CDP 중계와 브라우저 서비스가 받아 주는 유일한 출발 주소(backend 의 고정 IP).
 ARG BROWSER_BACKEND_ADDRESS
-RUN for name in BROWSER_UID BROWSER_GID BROWSER_PROFILE_DIR BROWSER_CDP_PORT BROWSER_BACKEND_ADDRESS; do \
+# 이미지를 빌드한 commit(40자리 소문자 16진수). web 이미지, 커넥터 묶음과 같은 이름과 모양이다. 기본값이 없고 모양이 틀리면 빌드가 멈춘다.
+# 운영 배포 검사는 라벨로, Control Plane 은 브라우저 서비스의 ready 응답으로 읽어 배포 commit 과 비교한다(docs/adr/ADR-20261201-publish-images.md).
+ARG SOURCE_COMMIT
+RUN for name in BROWSER_UID BROWSER_GID BROWSER_PROFILE_DIR BROWSER_CDP_PORT BROWSER_BACKEND_ADDRESS SOURCE_COMMIT; do \
       eval "value=\${$name}"; \
       [ -n "$value" ] || { echo "빌드 인자 $name 이 필요하다" >&2; exit 1; }; \
-    done
+    done \
+    && printf '%s' "$SOURCE_COMMIT" | grep -Eqx '[0-9a-f]{40}' \
+      || { echo "빌드 인자 SOURCE_COMMIT 이 40자리 소문자 16진수가 아니다" >&2; exit 1; }
+LABEL org.opencontainers.image.revision=${SOURCE_COMMIT}
 
 # xvfb 는 Chromium 을 headless 없이 띄울 가상 디스플레이다. /tmp/.X11-unix 는 root 소유의 sticky 디렉터리로 미리 만든다.
 # libc6 은 베이스 digest 에 든 판보다 새 보안 수정판을 빌드에서 받으려고 적는다. 새 digest 에 수정판이 들어오면 digest 를 올리는 다음 갱신 때 함께 정리한다.
@@ -39,6 +45,7 @@ RUN apt-get update \
 ENV BROWSER_PROFILE_DIR=${BROWSER_PROFILE_DIR}
 ENV BROWSER_CDP_PORT=${BROWSER_CDP_PORT}
 ENV BROWSER_BACKEND_ADDRESS=${BROWSER_BACKEND_ADDRESS}
+ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY entrypoint.ts /usr/local/bin/browser-entrypoint.ts
 COPY cdp-relay.ts /usr/local/bin/cdp-relay.ts
