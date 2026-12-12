@@ -27,6 +27,9 @@ const STATE: LoginCardState = {
   captcha: null,
   consent: null,
   accounts: [],
+  working: null,
+  siteMessage: null,
+  saved: null,
 };
 
 const ID = "0123456789abcdef";
@@ -221,6 +224,57 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
       approval: { ...APPROVAL, actions: [oldAction] },
     })?.approval?.actions[0].use,
     null,
+  );
+});
+
+test("접힌 줄(WORKING), 사이트 거부(REJECTED), 글 없이 돌아옴(RETURNED)과 새 칸을 받고, 옛 서버가 칸을 주지 않으면 null 이며 계약 밖 값이면 카드 상태를 버린다", () => {
+  const { working, siteMessage, saved, ...old } = STATE;
+  assert.deepEqual(
+    [working, siteMessage, saved],
+    [null, null, null],
+    "고정 상태는 새 칸이 비어 있다",
+  );
+  assert.deepEqual(safeLoginCardState(old), STATE, "옛 서버 응답");
+  const collapsed = { ...STATE, step: "WORKING", fields: [], working: "code" };
+  assert.deepEqual(safeLoginCardState(collapsed), collapsed);
+  const rejected = {
+    ...STATE,
+    step: "REJECTED",
+    fields: [],
+    screen: "primary",
+    siteMessage: "데이터 요청에 실패 하였습니다",
+    saved: "unverified",
+  };
+  assert.deepEqual(safeLoginCardState(rejected), rejected);
+  assert.equal(
+    safeLoginCardState({ ...rejected, step: "RETURNED", saved: null })?.step,
+    "RETURNED",
+  );
+  for (const broken of [
+    { ...collapsed, working: "password" },
+    { ...rejected, siteMessage: 3 },
+    { ...rejected, siteMessage: "가".repeat(101) },
+    { ...rejected, saved: "ready" },
+  ])
+    assert.equal(safeLoginCardState(broken), null, JSON.stringify(broken));
+});
+
+test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구를 붙인 정해 둔 문장을 보인다", () => {
+  assert.equal(
+    loginCardText({ ...STATE, step: "WORKING", working: "credentials" }),
+    "넣은 아이디와 비밀번호로 로그인하고 있어요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "REJECTED", siteMessage: "점검 중" }),
+    "네이버 사이트가 로그인을 받지 않았어요: 점검 중",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "REJECTED" }),
+    "네이버 사이트가 로그인을 받지 않았어요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "RETURNED" }),
+    "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).",
   );
 });
 

@@ -1,0 +1,62 @@
+{
+  "name": "login-submit-collapse-pr11a2",
+  "description": "로그인 카드 제출 뒤 접기와 사이트 거부 카드의 backend 나머지(PR11a2)",
+  "pr_scope": "카드 누르기를 WORKING 으로 접고 서버가 뒤에서 따라가며, 사이트 거부(REJECTED)와 글 없이 돌아옴(RETURNED)을 카드 단계로 보이고, 거부를 만난 카드 값을 확인 안 됨으로 저장한다. 웹은 새 단계를 지금 모양으로 그리는 작은 연결만 담는다.",
+  "deferred": [
+    {
+      "what": "PR11b web: 접힌 줄의 누른 종류 글, 끝남의 줄, 사이트 거부 카드와 글 없이 돌아온 카드, 다시 해 보기 단추, 휴대폰 전체 화면 입력창",
+      "why": "층 기준으로 backend 다음에 web PR 을 낸다(설계 DECISION85)",
+      "after": "이 PR 의 계약과 서버 단계가 머지된 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-12",
+  "spec": "docs/features/browser/in-chat-login/spec.md",
+  "design": "docs/features/browser/in-chat-login/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ37",
+    "REQ38",
+    "REQ39"
+  ],
+  "total_phases": 4,
+  "current_phase": 2,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ38"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ37",
+        "REQ38"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ38",
+        "REQ39"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ37",
+        "REQ38"
+      ]
+    }
+  ],
+  "size_exception": "설계의 PR11a2 범위(계약, 서버 단계, 따라가기, 판단, 저장, 자동 로그인)가 한 동작 단위라 웹 연결과 품질 묶음 말고는 나누지 않는다(넘겨받은 계획의 주의)"
+}

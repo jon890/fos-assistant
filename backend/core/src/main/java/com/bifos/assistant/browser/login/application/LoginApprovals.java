@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
@@ -192,7 +193,7 @@ public class LoginApprovals {
     /** 카드에 보인 판단을 지워 같은 지문의 화면도 다시 판단하게 한다. */
     private static void forgetShown(LoginEntry entry) {
         if (entry.shown != null) {
-            entry.judges.forget(entry.shown.digest().fingerprint());
+            entry.judges.forget(JudgeKeys.of(entry.shown.digest(), entry.presses));
             entry.shown = null;
         }
     }

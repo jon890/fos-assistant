@@ -126,6 +126,27 @@ final class LoginEntry {
     List<byte[]> oneTime = List.of();
     /** 이 로그인을 연 다시 로그인의 실행이다. 저장값을 꺼낸 작업 기록의 맥락이 된다. 사람이 카드에서 연 로그인은 null 이다 */
     Long originExecutionId;
+    /**
+     * 누르기 차례다. 사람이 누른 모든 누르기(아이디와 비밀번호, 인증번호, 답, 단추)와 서버가 스스로 넣거나 누른 때마다 오른다. 판단 자리의 키에 들어가 누르기
+     * 앞뒤의 판단을 섞지 않는다(설계 「PR11 접힌 줄과 서버 단계」 의 누르기를 받을 때, {@link com.bifos.assistant.browser.login.domain.JudgeKeys}).
+     */
+    volatile int presses;
+    /** {@link #message} 를 꺼낸 판단이다. 같은 판단이면 문구를 다시 만들지 않는다. */
+    JudgeSlot.Result messageFor;
+    /** 사이트 거부나 글 없이 돌아온 카드의 사이트 문구다. 넣은 값으로 가린 글이고 없으면 null 이다. */
+    String message;
+    /** 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다. 아니면 null 이다. */
+    String savedAs;
+    /**
+     * 로그인 탭에 뜬 브라우저 확인 창(alert)의 글이다. 받은 누르기 차례({@link #dialogPresses})가 지금과 같고 그 탭의 문서가 바뀌지 않은 동안 화면 요약마다
+     * 맨 앞에 창 글로 들어간다(설계 「오류 창의 글을 모은다」 2). CDP 사건 스레드가 쓴다.
+     */
+    volatile String dialogText;
+    volatile int dialogPresses;
+    /** 창 글을 붙인 문서의 {@code timeOrigin} 이다. 글을 받은 뒤 처음 읽은 요약의 값이고 그 전에는 {@code NaN} 이다. */
+    volatile double dialogOrigin = Double.NaN;
+    /** 닫지 않은 확인 창(confirm, prompt, beforeunload)이 떠 있다. 요약을 읽지 않고 사람이 할 화면으로 본다. */
+    volatile boolean dialogOpen;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
@@ -141,6 +162,22 @@ final class LoginEntry {
         byte[] bytes = new byte[16];
         RANDOM.nextBytes(bytes);
         return bytes;
+    }
+
+
+    /** 브라우저 확인 창의 글을 붙인 요약이다. 글이 없거나, 다른 누르기 차례에 받았거나, 그 탭의 문서가 바뀌었으면 받은 요약 그대로다. */
+    LoginScreenDigest withDialog(LoginScreenDigest digest) {
+        String text = dialogText;
+        if (text == null || dialogPresses != presses) {
+            return digest;
+        }
+        if (Double.isNaN(dialogOrigin)) {
+            dialogOrigin = digest.timeOrigin();
+        } else if (dialogOrigin != digest.timeOrigin()) {
+            dialogText = null;
+            return digest;
+        }
+        return digest.withDialog(text);
     }
 
 

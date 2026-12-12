@@ -32,6 +32,8 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
     /** 끼워진 화면 요소의 번호에 더하는 단위다. 판단 답은 번호만 고르므로 번호가 요약 전체에서 하나여야 한다. {@code n / FRAME_STEP} 이 화면 번호다. */
     public static final int FRAME_STEP = 1_000_000;
+    /** 카드와 알림 줄에 보일 사이트 문구의 상한이다. */
+    public static final int MAX_SITE_MESSAGE = 100;
 
     public LoginScreenDigest {
         texts = List.copyOf(texts);
@@ -57,7 +59,14 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
      * 글 덩어리 하나다. {@code within} 은 그 글을 품은 가장 가까운 요소 번호이고 없으면 -1 이다. {@code frame} 은 글이 든 같은 등록 도메인 끼워진 화면의
      * 번호이고 최상위면 0 이다. 모델 입력에는 0 이 아닐 때만 보인다.
      */
-    public record Text(int n, String text, int within, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame) {
+    public record Text(int n, String text, int within, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean dialog) {
+
+        /** 창 글이 아닌 글 덩어리다. */
+        public Text(int n, String text, int within, int frame) {
+            this(n, text, within, frame, false);
+        }
+
 
         public Text(int n, String text) {
             this(n, text, -1);
@@ -72,7 +81,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
         /** 끼워진 화면에서 읽은 글을 요약의 {@code order} 번째 글과 그 화면 번호로 옮긴 글이다. 품은 요소 번호도 그 화면의 번호로 옮긴다. */
         public Text in(int frameIndex, int order) {
-            return new Text(order, text, within < 0 ? -1 : frameIndex * FRAME_STEP + within, frameIndex);
+            return new Text(order, text, within < 0 ? -1 : frameIndex * FRAME_STEP + within, frameIndex, dialog);
         }
     }
 
@@ -274,12 +283,60 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         if (held.isEmpty()) {
             return this;
         }
-        List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within(), text.frame())).toList();
+        List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within(), text.frame(), text.dialog())).toList();
         List<Element> maskedElements = elements.stream()
             .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), mask(element.label(), held), element.autocomplete(),
                 element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame()))
             .toList();
         return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames, inner);
+    }
+
+
+    /**
+     * 브라우저 확인 창의 글을 {@code texts} 맨 앞에 {@code dialog} 글로 더한 요약이다(설계 「오류 창의 글을 모은다」 2). 나머지 글 덩어리의 번호는 그 뒤로 하나씩
+     * 민다. 판단 답의 번호가 이 요약을 가리키므로 지문과 판단이 모두 이 요약으로 한다. 글이 없으면 그대로다.
+     */
+    public LoginScreenDigest withDialog(String message) {
+        if (message == null || message.isBlank()) {
+            return this;
+        }
+        List<Text> all = new java.util.ArrayList<>();
+        all.add(new Text(0, message, -1, 0, true));
+        texts.forEach(text -> all.add(new Text(text.n() + 1, text.text(), text.within(), text.frame(), text.dialog())));
+        return new LoginScreenDigest(url, title, timeOrigin, all, elements, frames, inner);
+    }
+
+
+    /** 그 번호의 글 덩어리다. 없으면 빈 값이다. */
+    public Optional<Text> text(Integer n) {
+        return n == null ? Optional.empty() : texts.stream().filter(text -> text.n() == n).findFirst();
+    }
+
+
+    /** 첫 창 글이다. 없으면 빈 값이다. */
+    public Optional<Text> firstDialog() {
+        return texts.stream().filter(Text::dialog).findFirst();
+    }
+
+
+    /**
+     * 카드와 알림 줄에 보일 사이트 문구다(설계 「사이트 문구에서 넣은 값을 뺀다」). 줄바꿈을 지우고 100자에서 자른다. 쥔 값을 대소문자 구분 없이 찾아, 글에 들었으면
+     * 넣은 값이 드러나지 않게 빈 값이다. 일부만 되풀이한 값은 찾지 못한다.
+     *
+     * @param values 그 진행 기록이 쥔 값(아이디, 비밀번호, 넣은 저장 아이디)
+     */
+    public static Optional<String> siteMessage(String text, List<String> values) {
+        if (text == null) {
+            return Optional.empty();
+        }
+        String line = text.replaceAll("\\s+", " ").strip();
+        String lower = line.toLowerCase(Locale.ROOT);
+        boolean held = line.contains(MASK) || values.stream().filter(value -> value != null && !value.isEmpty())
+            .anyMatch(value -> lower.contains(value.toLowerCase(Locale.ROOT)));
+        if (held || line.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(line.length() <= MAX_SITE_MESSAGE ? line : line.substring(0, MAX_SITE_MESSAGE));
     }
 
 

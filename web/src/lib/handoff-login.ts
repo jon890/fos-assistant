@@ -97,7 +97,16 @@ export type LoginCardState = {
   /** 동의 안내와 계정 고르기 항목이다. 사람이 누르면 그 번호로 `action` 을 부른다. */
   consent: LoginConsent | null;
   accounts: LoginAccount[];
+  /** 서버가 사람이 누른 일을 하는 동안(`WORKING`)의 누른 종류다. 그 밖에는 `null` 이다. */
+  working: LoginWorking | null;
+  /** 사이트가 보인 거부 문구다(`REJECTED`, 창 글이 있던 `RETURNED`). 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
+  siteMessage: string | null;
+  /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
+  saved: "unverified" | null;
 };
+
+/** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
+export type LoginWorking = (typeof WORKING_KINDS)[number];
 
 /** 간편 로그인 단추 글과 이름의 글자 상한이다. Control Plane 의 상한과 같다. */
 export const LOGIN_OPTION_LENGTH = 40;
@@ -119,7 +128,31 @@ const STEPS = [
   "NOT_LOGIN",
   "CONSENT",
   "ACCOUNT",
+  "WORKING",
+  "REJECTED",
+  "RETURNED",
 ] as const;
+const WORKING_KINDS = [
+  "credentials",
+  "code",
+  "answer",
+  "provider",
+  "consent",
+  "account",
+  "request",
+] as const;
+/** 접힌 줄의 작은 글이다. 누른 종류마다 웹이 정한다. */
+const WORKING_TEXTS: Record<LoginWorking, string> = {
+  credentials: "넣은 아이디와 비밀번호로 로그인하고 있어요.",
+  code: "넣은 인증번호를 확인하고 있어요.",
+  answer: "넣은 답을 확인하고 있어요.",
+  provider: "고른 방법으로 로그인하고 있어요.",
+  consent: "동의를 전하고 있어요.",
+  account: "고른 계정으로 로그인하고 있어요.",
+  request: "요청을 보내고 있어요.",
+};
+/** 사이트 문구의 글자 상한이다. Control Plane 이 자르는 길이와 같다. */
+const SITE_MESSAGE_LENGTH = 100;
 const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
@@ -227,6 +260,10 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const approval = safeApproval(row.approval);
   const provider = safeProvider(row.provider);
   const parts = safeStepParts(row);
+  // 옛 서버는 새 칸이 없다. 없으면 null 로 본다
+  const working = row.working ?? null;
+  const siteMessage = row.siteMessage ?? null;
+  const saved = row.saved ?? null;
   // 옛 서버는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
@@ -244,6 +281,11 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     !Array.isArray(fields) ||
     !fields.every((field) => FIELDS.includes(field as LoginField)) ||
     (notice !== null && !NOTICES.includes(notice as LoginNotice)) ||
+    (working !== null && !WORKING_KINDS.includes(working as LoginWorking)) ||
+    (siteMessage !== null &&
+      (typeof siteMessage !== "string" ||
+        siteMessage.length > SITE_MESSAGE_LENGTH)) ||
+    (saved !== null && saved !== "unverified") ||
     (tab !== null &&
       (typeof tab !== "string" || !HANDOFF_TAB_PATTERN.test(tab)))
   )
@@ -259,6 +301,9 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     provider,
     screen: screen as LoginCardState["screen"],
     ...parts,
+    working: working as LoginWorking | null,
+    siteMessage: siteMessage as string | null,
+    saved: saved as "unverified" | null,
   };
 }
 
@@ -325,6 +370,18 @@ export function loginCardText(state: LoginCardState): string | null {
       : "화면에서 직접 계정을 골라 주세요.";
   if (state.step === "NOT_LOGIN")
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
+  if (state.step === "WORKING")
+    return state.working ? WORKING_TEXTS[state.working] : null;
+  if (state.step === "REJECTED") {
+    const refused = `${state.siteName} 사이트가 로그인을 받지 않았어요`;
+    return state.siteMessage
+      ? `${refused}: ${state.siteMessage}`
+      : `${refused}.`;
+  }
+  if (state.step === "RETURNED")
+    return state.siteMessage
+      ? `로그인되지 않았어요: ${state.siteMessage}`
+      : "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).";
   if (state.step === "SETTLED")
     return "휴대폰에서 승인해 주세요. 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.";
   return null;

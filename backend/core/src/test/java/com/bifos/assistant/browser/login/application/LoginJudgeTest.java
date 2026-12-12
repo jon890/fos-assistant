@@ -106,6 +106,17 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("제출 뒤 사이트 거부 답(rejected 와 오류 글 번호)은 실제 판단 실행의 답 모양 그대로 읽어 단계와 번호를 돌려준다")
+    void readsRejectedAnswer() {
+        Optional<LoginJudgment> judged = judge("{\"login\": true, \"stage\": \"rejected\", \"error\": 0}").judge(ask(11L, List.of()), SCREEN);
+
+        assertThat(judged).map(LoginJudgment::stage).contains(JudgeStage.REJECTED);
+        assertThat(judged).map(LoginJudgment::error).contains(0);
+        assertThat(runs.getFirst().instructions()).contains("rejected");
+    }
+
+
+    @Test
     @DisplayName("16KB 를 넘는 요약은 글 덩어리를 뒤에서부터 덜어 낸다")
     void trimsLongDigest() {
         List<LoginScreenDigest.Text> texts = IntStream.range(0, 150).mapToObj(n -> new LoginScreenDigest.Text(n, "글".repeat(190) + n)).toList();

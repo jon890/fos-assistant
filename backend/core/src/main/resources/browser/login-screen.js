@@ -204,13 +204,32 @@
       elements.push(entry(PICTURES + n, el));
     }
     // 직접 글 노드를 가진 보이는 요소가 글 덩어리다. 누를 수 있는 요소 안의 글은 그 요소 번호(within)를 함께 둔다
+    const textOf = (el) => {
+      if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "OPTION"].includes(el.tagName) || el.isContentEditable) return "";
+      if (!Array.from(el.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) return "";
+      if (!visible(el) || el.closest("[aria-hidden=true]")) return "";
+      return clean(Array.from(el.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(" ")).slice(0, 200).trim();
+    };
+    // 사이트가 띄운 창(대화 상자)의 글은 문서 전체에서 먼저 30개까지 모아 맨 앞에 dialog 로 둔다. 문서 끝에 붙는 오류 창이 150개 상한이나
+    // 크기 상한에 밀려 빠지지 않게 하려는 것이다(docs/features/browser/in-chat-login/design.md 의 「오류 창의 글을 모은다」)
+    const DIALOGS = "[role=dialog], [role=alertdialog], [role=alert], [aria-modal=true], dialog[open]";
     const texts = [];
+    const taken = new Set();
+    for (const box of document.body ? document.body.querySelectorAll(DIALOGS) : []) {
+      for (const el of [box, ...box.querySelectorAll("*")]) {
+        if (texts.length >= 30) break;
+        if (taken.has(el)) continue;
+        taken.add(el);
+        const text = textOf(el);
+        const holder = el.closest(ELEMENTS);
+        if (text) texts.push({ n: texts.length, text, within: holder ? all.indexOf(holder) : -1, dialog: true });
+      }
+    }
+    const limit = texts.length + 150;
     for (const el of document.body ? document.body.querySelectorAll("*") : []) {
-      if (texts.length >= 150) break;
-      if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "OPTION"].includes(el.tagName) || el.isContentEditable) continue;
-      if (!Array.from(el.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) continue;
-      if (!visible(el) || el.closest("[aria-hidden=true]")) continue;
-      const text = clean(Array.from(el.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(" ")).slice(0, 200).trim();
+      if (texts.length >= limit) break;
+      if (taken.has(el)) continue;
+      const text = textOf(el);
       const holder = el.closest(ELEMENTS);
       if (text) texts.push({ n: texts.length, text, within: holder ? all.indexOf(holder) : -1 });
     }

@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
+import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
@@ -66,8 +67,8 @@ public class LoginJudging {
         if (read.isEmpty()) {
             return formState;
         }
-        LoginScreenDigest digest = read.get();
-        String print = digest.fingerprint();
+        LoginScreenDigest digest = entry.withDialog(read.get());
+        String print = JudgeKeys.of(digest, entry.presses);
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
         if (found.isEmpty()) {
             JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), !after);
@@ -103,8 +104,9 @@ public class LoginJudging {
      *
      * @return 판단 결과. 판단을 부를 실행을 모르거나, 호출 상한이거나, 기다림이 끝나도 없으면 빈 값이다
      */
-    Optional<JudgeSlot.Result> now(LoginEntry entry, LoginScreenDigest digest) {
-        String print = digest.fingerprint();
+    Optional<JudgeSlot.Result> now(LoginEntry entry, LoginScreenDigest read) {
+        LoginScreenDigest digest = entry.withDialog(read);
+        String print = JudgeKeys.of(digest, entry.presses);
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
         if (found.isPresent() || !judgeable(entry)) {
             return found;
@@ -195,6 +197,16 @@ public class LoginJudging {
      * REQ34).
      */
     static LoginJudgeAsk ask(LoginEntry entry, JudgeQuestion question) {
+        List<String> held = held(entry);
+        boolean submitted = entry.progress.submitted().isPresent();
+        String provider = entry.provider == null ? null : entry.provider.accountSite;
+        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
+            held);
+    }
+
+
+    /** 진행 기록이 쥔 값이다. 판단 요약과 사이트 문구에서 가린다(스펙 REQ7). */
+    static List<String> held(LoginEntry entry) {
         List<String> held = new ArrayList<>();
         List<byte[]> values = new ArrayList<>(entry.oneTime);
         values.add(entry.username);
@@ -207,10 +219,7 @@ public class LoginJudging {
                 held.add(new String(value, StandardCharsets.UTF_8));
             }
         }
-        boolean submitted = entry.progress.submitted().isPresent();
-        String provider = entry.provider == null ? null : entry.provider.accountSite;
-        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
-            held);
+        return held;
     }
 
 
@@ -234,8 +243,36 @@ public class LoginJudging {
             case APPROVAL -> step(entry, formState, LoginStep.SETTLED, List.of(), null, entry.approval(tab, result, clock.instant()));
             case CONSENT -> consent(entry, tab, result, formState);
             case ACCOUNT -> account(entry, tab, result, formState);
+            case REJECTED -> rejected(entry, result, formState);
             default -> unknown(entry, formState);
         };
+    }
+
+
+    /**
+     * 사이트가 로그인을 받지 않은 화면의 카드다(설계 「PR11 사이트 거부의 판단」). 값을 넣고 제출한 뒤의 판단에서만 {@code REJECTED} 이고, 제출 전 물음의
+     * {@code rejected} 는 넣은 값이 없어 거절이라 할 수 없으므로 {@code UNKNOWN} 이다. 문구는 판단이 고른 오류 글 번호의 글이고, 번호가 없거나 맞지 않거나
+     * 넣은 값이 든 글이면 문구 없이 보인다.
+     */
+    private LoginCardState rejected(LoginEntry entry, JudgeSlot.Result result, LoginCardState formState) {
+        if (entry.progress.submitted().isEmpty()) {
+            return unknown(entry, formState);
+        }
+        String message = siteMessage(entry, result, result.digest().text(result.judgment().error()).map(LoginScreenDigest.Text::text).orElse(null));
+        return step(entry, formState, LoginStep.REJECTED, List.of(), null, null).withSite(message, entry.savedAs);
+    }
+
+
+    /**
+     * 그 판단의 사이트 문구다. 진행 기록이 쥔 값으로 가리고 넣은 값이 든 글이면 null 이다. 한 판단의 문구는 한 번 정해 기록에 둔다. 쥔 값이 뒤에 지워져도 같은 카드가
+     * 같은 문구를 보이고, 지운 뒤에 다시 만든 문구로 넣은 값이 새지 않게 하려는 것이다.
+     */
+    static String siteMessage(LoginEntry entry, JudgeSlot.Result result, String text) {
+        if (entry.messageFor != result) {
+            entry.messageFor = result;
+            entry.message = LoginScreenDigest.siteMessage(text, held(entry)).orElse(null);
+        }
+        return entry.message;
     }
 
 
@@ -418,7 +455,7 @@ public class LoginJudging {
         LoginScreenDigest digest = result.digest();
         if (picks.press(entry, tab, result)) {
             // 로그인한 적 있는 조합에서 서버가 저장 아이디나 기억한 계정의 항목을 골랐다. 바뀐 화면을 다시 판단하도록 이 판단을 지운다
-            entry.judges.forget(digest.fingerprint());
+            entry.judges.forget(JudgeKeys.of(digest, entry.presses));
             entry.shown = null;
             // 앞서 사람에게 보인 계정 목록의 번호가 남지 않게 한다
             entry.actions.clear();

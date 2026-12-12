@@ -19,7 +19,7 @@ type Digest = {
   top: boolean;
   url: string;
   timeOrigin: number;
-  texts: { n: number; text: string; within: number }[];
+  texts: { n: number; text: string; within: number; dialog?: boolean }[];
   elements: {
     n: number;
     tag: string;
@@ -357,5 +357,37 @@ test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 �
   const button = digest.elements.find((each) => each.label === "확인");
   expect((await box({ n: button?.n, tag: "button", label: "확인" })).ok).toBe(
     false,
+  );
+});
+
+test("문서 끝에 붙은 사이트 창의 글은 글 덩어리 150개 상한과 상관없이 맨 앞에 dialog 로 담는다", async ({
+  page,
+}) => {
+  const filler = Array.from({ length: 200 }, (_, i) => `<p>본문 ${i}</p>`).join(
+    "",
+  );
+  await page.route("https://login.example.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<form><input type="password" aria-label="비밀번호"><button>로그인</button></form>${filler}
+        <div role="dialog"><p>데이터 요청에 실패 하였습니다</p><button>확인</button></div>`,
+    }),
+  );
+  await page.goto("https://login.example.com/login");
+  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+
+  expect(digest.texts[0]).toMatchObject({
+    n: 0,
+    text: "데이터 요청에 실패 하였습니다",
+    dialog: true,
+  });
+  expect(
+    digest.texts.filter(
+      (text) => text.text === "데이터 요청에 실패 하였습니다",
+    ),
+  ).toHaveLength(1);
+  expect(digest.texts.filter((text) => !text.dialog)).toHaveLength(150);
+  expect(digest.texts.map((text) => text.n)).toEqual(
+    digest.texts.map((_, i) => i),
   );
 });

@@ -319,6 +319,8 @@ public class SavedLoginFill {
             case CAPTCHA -> LoginStep.CAPTCHA;
             case CONSENT -> LoginStep.CONSENT;
             case ACCOUNT -> LoginStep.ACCOUNT;
+            // 제출 전부터 보인 거부 화면은 이 값의 거부가 아니다(설계 「PR11 사이트 거부의 판단」)
+            case REJECTED -> submitted ? LoginStep.REJECTED : LoginStep.UNKNOWN;
             default -> LoginStep.UNKNOWN;
         };
     }
