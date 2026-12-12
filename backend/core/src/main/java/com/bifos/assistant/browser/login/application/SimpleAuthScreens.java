@@ -367,7 +367,10 @@ public class SimpleAuthScreens {
         if (remembered(key).isPresent()) {
             return SimpleAuthEntryOutcome.ALREADY;
         }
-        return driver.onTab(userId, tab, connection -> openEntry(connection, key, ref)).orElse(SimpleAuthEntryOutcome.UNREADABLE);
+        // 누르는 동안 탭을 에이전트 쪽으로 쥔다. 카드의 인증 탭과 같다
+        try (BrowserUsageHandle ignored = driver.agentHold(userId, tab)) {
+            return driver.onTab(userId, tab, connection -> openEntry(connection, key, ref)).orElse(SimpleAuthEntryOutcome.UNREADABLE);
+        }
     }
 
 
@@ -385,7 +388,7 @@ public class SimpleAuthScreens {
             return SimpleAuthEntryOutcome.BLOCKED;
         }
         Optional<LoginScreenDigest.Element> element = digest.element(LoginScreenScript.refs(raw).get(ref))
-            .filter(each -> each.frame() == 0 && !each.disabled() && pressable(each) && !OAuthRequests.authorize(each.href()));
+            .filter(each -> each.frame() == 0 && !each.disabled() && pressable(each));
         if (element.isEmpty()) {
             return SimpleAuthEntryOutcome.INVALID;
         }
@@ -397,12 +400,17 @@ public class SimpleAuthScreens {
             return SimpleAuthEntryOutcome.INVALID;
         }
         log.info("simple auth entry pressed");
-        return awaitFields(connection, digest.timeOrigin(), before) ? SimpleAuthEntryOutcome.OPENED : SimpleAuthEntryOutcome.NO_FIELDS;
+        String site = LoginSites.site(digest.host()).orElseThrow();
+        return awaitFields(connection, digest.timeOrigin(), site, before) ? SimpleAuthEntryOutcome.OPENED : SimpleAuthEntryOutcome.NO_FIELDS;
     }
 
 
-    /** 새 글자 칸(이름, 생년월일, 휴대폰 같은 본인 정보 칸이 될 수 있는 것)이 나올 때까지 다시 읽는다. 문서가 바뀌었으면 보이는 글자 칸이 모두 새 칸이다. */
-    private boolean awaitFields(CdpConnection connection, double origin, Set<String> before) {
+    /**
+     * 새 글자 칸(이름, 생년월일, 휴대폰 같은 본인 정보 칸이 될 수 있는 것)이 나올 때까지 다시 읽는다. 문서가 바뀌었으면 보이는 글자 칸이 모두 새 칸이다. 누른 뒤
+     * 다른 사이트나 OAuth 승인 주소, {@code https} 공개 웹이 아닌 주소로 옮겨 갔으면 칸이 나오지 않은 것으로 끝낸다. 요약의 링크 목적지는 호스트뿐이라 누르기 전에는
+     * 승인 주소를 알 수 없다. 누르기 전 경계는 {@code mcp} 의 여는 항목 확인이 갖는다.
+     */
+    private boolean awaitFields(CdpConnection connection, double origin, String site, Set<String> before) {
         long deadline = System.nanoTime() + limit.toNanos();
         do {
             BrowserLoginDriver.sleep(poll);
@@ -412,6 +420,11 @@ public class SimpleAuthScreens {
             } catch (IllegalStateException | CompletionException ex) {
                 // 문서가 바뀌는 중이다. 다음 차례에 다시 읽는다
                 continue;
+            }
+            if (!digest.https() || BrowserTabControl.nonPublicAddress(digest.url()) || OAuthRequests.authorize(digest.url())
+                || LoginSites.site(digest.host()).filter(site::equals).isEmpty()) {
+                log.info("simple auth entry left the site");
+                return false;
             }
             Set<String> now = fieldSignatures(digest);
             if (digest.timeOrigin() != origin ? !now.isEmpty() : !before.containsAll(now)) {

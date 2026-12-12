@@ -90,13 +90,44 @@ class McpBrowserSimpleAuthRequestToolTest {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
         SimpleAuthRequest entryOnly = new SimpleAuthRequest(List.of(), List.of(), null, "e5");
         when(requests.request(user, 99L, "T1", entryOnly, null)).thenReturn(SimpleAuthRequests.ENTRY_OPENED);
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true));
+        SimpleAuthEntryCheck entryCheck = mock(SimpleAuthEntryCheck.class);
+        when(entryCheck.refusal(caller, "T1", "e5")).thenReturn(Optional.empty());
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true),
+            entryCheck);
 
         Map<String, Object> result = tool.request(caller, new SimpleAuthCall(entryOnly, null));
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(String.valueOf(result.get("content"))).contains(SimpleAuthRequests.ENTRY_OPENED, "카드는 아직 띄우지 않았다", "browser_page_read",
             "다시 부른다");
+    }
+
+
+    @Test
+    @DisplayName("여는 항목 확인이 거절하면(결제 단추, 로그인 화면이 아님, 승인 주소 링크) 서버에 누르기를 청하지 않고 그 거절을 돌려준다")
+    void refusesEntryWhenCheckRefuses() {
+        SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
+        BrowserAgentControl control = mock(BrowserAgentControl.class);
+        BrowserToolAccess access = mock(BrowserToolAccess.class);
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        McpCaller caller = mock(McpCaller.class);
+        AgentExecution origin = mock(AgentExecution.class);
+        CurrentUser user = new CurrentUser(7L, "u@example.com", "u", 1L, UserRole.MEMBER);
+        when(caller.user()).thenReturn(user);
+        when(caller.originExecution()).thenReturn(origin);
+        when(origin.conversationId()).thenReturn(10L);
+        when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
+        when(access.turn(caller)).thenReturn(Optional.empty());
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
+        SimpleAuthEntryCheck entryCheck = mock(SimpleAuthEntryCheck.class);
+        Map<String, Object> refused = Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", SimpleAuthEntryCheck.REFUSED)));
+        when(entryCheck.refusal(caller, "T1", "e5")).thenReturn(Optional.of(refused));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true),
+            entryCheck);
+
+        assertThat(tool.request(caller, new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, "e5"), null))).isEqualTo(refused);
+
+        verifyNoInteractions(requests);
     }
 
 
@@ -116,7 +147,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @DisplayName("설정으로 꺼 둔 동안에는 도구를 내보이지 않고, 불러도 화면을 읽지 않고 거절한다")
     void refusesWhileSwitchedOff() {
         SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false), null);
 
         Map<String, Object> result = tool.request(mock(McpCaller.class),
             new SimpleAuthCall(new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null), null));
@@ -131,7 +162,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("도구 정의는 값 인자를 받지 않고 종류를 정해진 목록으로 묶는다")
     void definesNoValueArguments() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null);
 
         String definition = JSON.writeValueAsString(tool.definitions().get(0));
 
@@ -143,7 +174,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("간편인증으로 로그인해 달라는 일이면 로그인 알림 도구 대신 화면을 열어 읽고 이 도구를 부르라고 하고, 로그인 화면에서 막히는 탭과 앱 단추는 누르지 말고 여는 탭을 entry 에 적으라고 도구 설명이 알린다. 빠지면 비서가 아이디 로그인 카드 길로 가 간편인증 카드를 띄우지 않는다")
     void descriptionRoutesSimpleAuthLogin() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null);
 
         String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
 

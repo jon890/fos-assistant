@@ -64,6 +64,8 @@ class SimpleAuthScreensTest {
     /** 누를 때마다 차례로 바뀔 화면이다. */
     private final List<List<LoginScreenDigest.Element>> afterClicks = new ArrayList<>();
     private String url = PAGE;
+    /** 다음 누르기 뒤 옮겨 갈 주소다. 없으면 그대로다. */
+    private String urlAfterClick;
     private double origin = 1001;
     private SimpleAuthScreens screens;
 
@@ -132,6 +134,10 @@ class SimpleAuthScreensTest {
         if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && !afterClicks.isEmpty()) {
             elements = afterClicks.removeFirst();
         }
+        if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && urlAfterClick != null) {
+            url = urlAfterClick;
+            urlAfterClick = null;
+        }
         if (!last.method().equals("Runtime.evaluate")) {
             return;
         }
@@ -181,10 +187,13 @@ class SimpleAuthScreensTest {
     }
 
 
-    /** 로그인 방식 넷을 고르는 화면이다. 본인 정보 칸은 아직 없고 사이트 검색 칸 하나가 있다. 간편인증 항목은 e2 다. */
+    /**
+     * 로그인 방식 넷을 고르는 화면이다. 본인 정보 칸은 아직 없고 사이트 검색 칸 하나가 있다. 간편인증 항목은 e2 다. 실제 화면 요약처럼 링크 목적지는 호스트만
+     * 있다({@code login-screen.js}).
+     */
     private static List<LoginScreenDigest.Element> methodPage() {
         return List.of(link(0, "모바일 신분증", ""), link(1, "간편인증", ""), link(2, "공동인증서", ""), input(3, "search", "검색", 1),
-            link(4, "카카오 로그인", "https://accounts.example.net/authorize?client_id=a&response_type=code"));
+            link(4, "카카오 로그인", "accounts.example.net"));
     }
 
 
@@ -237,13 +246,13 @@ class SimpleAuthScreensTest {
 
 
     @Test
-    @DisplayName("OAuth 승인 주소의 링크는 여는 항목으로 누르지 않는다")
-    void refusesOAuthLinkAsEntry() {
+    @DisplayName("여는 항목을 누른 뒤 OAuth 승인 주소로 옮겨 가면 새 칸이 나와도 열렸다고 하지 않는다. 요약의 링크는 호스트뿐이라 누르기 전에는 승인 주소를 알 수 없다")
+    void doesNotTreatOAuthNavigationAsOpened() {
         elements = methodPage();
+        afterClicks.add(simpleAuthPage());
+        urlAfterClick = "https://accounts.example.net/authorize?client_id=a&response_type=code";
 
-        assertThat(screens.openEntry(OWNER, TAB, "e5")).isEqualTo(SimpleAuthEntryOutcome.INVALID);
-
-        assertThat(clicks()).isZero();
+        assertThat(screens.openEntry(OWNER, TAB, "e5")).isEqualTo(SimpleAuthEntryOutcome.NO_FIELDS);
     }
 
 

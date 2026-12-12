@@ -53,6 +53,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private final BrowserTabControl tabs;
     private final SimpleAuthRequests requests;
     private final SavedLoginProperties properties;
+    private final SimpleAuthEntryCheck entryCheck;
 
 
     /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
@@ -127,7 +128,8 @@ public class McpBrowserSimpleAuthRequestTool {
         }
         try {
             return tabs.current(caller.user().id())
-                .map(page -> answer(requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
+                .map(page -> entryRefusal(caller, page.id(), call)
+                    .orElseGet(() -> answer(requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message()))))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -140,6 +142,14 @@ public class McpBrowserSimpleAuthRequestTool {
             log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
         }
+    }
+
+
+    /** 여는 항목만 적은 요청이면 서버가 누르기 전에 그 요소와 화면을 다시 본다(설계 DECISION14). 그 밖의 요청은 빈 값이다. */
+    private Optional<Map<String, Object>> entryRefusal(McpCaller caller, String tabId, SimpleAuthCall call) {
+        SimpleAuthRequest request = call.request();
+        boolean entryOnly = request.entry() != null && request.apps().isEmpty() && request.fields().isEmpty() && request.submit() == null;
+        return entryOnly ? entryCheck.refusal(caller, tabId, request.entry()) : Optional.empty();
     }
 
 
