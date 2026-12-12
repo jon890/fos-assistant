@@ -34,10 +34,6 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     public final List<String> created = new CopyOnWriteArrayList<>();
     /** 탭 연결로 보낸 명령 이름이다. */
     public final List<String> sent = new CopyOnWriteArrayList<>();
-    /** 넣은 글이다. */
-    public final List<String> inserted = new CopyOnWriteArrayList<>();
-    /** 요소 하나를 다루는 식에 넣은 명령(JSON 글)이다. */
-    public final List<String> commands = new CopyOnWriteArrayList<>();
     /** 읽기 식의 {@code Runtime.evaluate} 답(JSON 글)이다. */
     public volatile String pageRead;
     /** 로그인 판정 식({@code browser/login-form.js})의 답이다. 없으면 읽기 식과 같은 {@link #pageRead} 다. */
@@ -46,8 +42,6 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     public volatile String loginScreen;
     /** 주소 이동 뒤 실제 도착한 곳이다. 비어 있으면 요청한 주소에 도착한다. */
     public volatile String navigationDestination;
-    /** 원격 입력과의 경합을 재현할 때 첫 입력을 보낸 직후 부른다. */
-    public volatile Runnable afterInsert;
 
 
     @Override
@@ -109,9 +103,6 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                 sent.add(method);
                 String expression = String.valueOf(params.get("expression"));
                 boolean digest = expression.contains("\"op\":\"digest\"");
-                if ("Runtime.evaluate".equals(method) && expression.contains("\"op\":") && !digest) {
-                    commands.add(expression.substring(expression.lastIndexOf("})(") + 3));
-                }
                 String answer = switch (method) {
                     case "Page.navigate" -> {
                         String url = navigationDestination == null ? String.valueOf(params.get("url")) : navigationDestination;
@@ -128,13 +119,6 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                             : expression.contains("\"op\":") ? "{\"result\":{\"value\":{\"ok\":true}}}"
                                 : loginForm != null && expression.contains("USERNAME_AUTOCOMPLETE") ? loginForm : pageRead == null ? "{}" : pageRead;
                     case "Page.captureScreenshot" -> "{\"data\":\"/9j/AAA=\"}";
-                    case "Input.insertText" -> {
-                        inserted.add(String.valueOf(params.get("text")));
-                        if (afterInsert != null) {
-                            afterInsert.run();
-                        }
-                        yield "{}";
-                    }
                     default -> "{}";
                 };
                 return CompletableFuture.completedFuture(JSON.readTree(answer));
@@ -163,13 +147,10 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
 
     public void reset() {
         navigationDestination = null;
-        afterInsert = null;
         pages.clear();
         closed.clear();
         created.clear();
         sent.clear();
-        inserted.clear();
-        commands.clear();
         pageRead = null;
         loginForm = null;
         loginScreen = null;

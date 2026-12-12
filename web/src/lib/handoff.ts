@@ -43,8 +43,8 @@ export type Handoff = {
   /** 그 넘기기를 띄운 실행 트리의 루트 번호다. 카드가 달릴 답의 실행 번호다 */
   originExecutionId?: number | null;
   /**
-   * 플러그인이 남긴 「내 브라우저」 탭의 id 다. 응답을 잃은 탭 확인(`TAB_CHECK`), 탭을 만들기 전에 멈춘 `HUMAN_BROWSER`, 탭을 쓰지 않는 연결 칸
-   * 넘기기(`CONNECTION`)에서만 null 이다.
+   * 플러그인이 남긴 「내 브라우저」 탭의 id 다. Control Plane 이 낸 넘기기와 응답을 잃은 탭 확인(`TAB_CHECK`), 탭을 만들기 전에 멈춘
+   * `HUMAN_BROWSER` 에서는 null 이다. 웹은 이 값을 쓰지 않고 모양만 본다.
    */
   tab: string | null;
   createdAt: string;
@@ -272,7 +272,7 @@ export function safeHandoff(value: unknown): Handoff | null {
     !connectorTitle ||
     !createdAt ||
     !HANDOFF_NEEDS.includes(need as HandoffNeed) ||
-    // 탭 번호는 비어 와도 받는다. 웹은 그 값으로 화면을 고르지 않는다. 서버는 다음 브라우저 PR 에서 Control Plane 이 만든 넘기기의 칸을 비운다
+    // 탭 번호는 비어 와도 받는다. 웹은 그 값으로 화면을 고르지 않는다. 서버는 Control Plane 넘기기의 칸을 비워 보낸다
     (tab === null ? row.tab !== null : !HANDOFF_TAB_PATTERN.test(tab))
   )
     return null;

@@ -230,8 +230,6 @@ paths:
                     $ref: '#/components/schemas/BrowserScreenFrame'
                   screen:
                     $ref: '#/components/schemas/BrowserScreenView'
-                  tabs:
-                    $ref: '#/components/schemas/BrowserScreenTabs'
                   dialog:
                     $ref: '#/components/schemas/BrowserScreenDialog'
                   hold:
@@ -552,34 +550,7 @@ components:
         site:
           type: string
           nullable: true
-          description: 지금 화면 주소의 등록 도메인(예 naver.com). tabs 사건의 같은 칸과 같은 값이다. 정하지 못하면 null
-    BrowserScreenTabs:
-      type: array
-      description: 옛 웹을 위한 탭 목록 사건이다. 새 웹은 screen 사건을 쓴다. 한 배포 동안 남기고 다음 브라우저 PR 이 지운다
-      items:
-        type: object
-        required:
-        - id
-        - title
-        - url
-        - active
-        - agent
-        - site
-        properties:
-          id:
-            type: string
-          title:
-            type: string
-          url:
-            type: string
-          active:
-            type: boolean
-          agent:
-            type: boolean
-          site:
-            type: string
-            nullable: true
-            description: 주소의 등록 도메인(예 naver.com). IP 주소, 공개 접미사 아래가 아닌 호스트, about:blank 처럼 정하지 못하면 null
+          description: 지금 화면 주소의 등록 도메인(예 naver.com). IP 주소, 공개 접미사 아래가 아닌 호스트, about:blank 처럼 정하지 못하면 null
     BrowserScreenDialog:
       type: object
       required:

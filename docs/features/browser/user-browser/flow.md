@@ -315,7 +315,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 ### 로그인 화면
 
 `GET /api/v1/browser/screen` 의 `url` 은 `http`, `https` 만 받는다. 켜기 실패, 기능 꺼짐, 틀린 주소는 SSE 를 열기 전에 JSON 오류다. 탭에 붙지 못하면 `BROWSER_START_FAILED` 다.
-사건(`frame`, `screen`, `tabs`, `hold`, `closed`)의 본문은 `BrowserScreenSession` 이, 입력의 칸과 범위, 크기 상한은 `UserBrowserDtos` 가, 입력마다 부르는 CDP 명령은 `BrowserScreenSession` 이 갖는다.
+사건(`frame`, `screen`, `hold`, `closed`)의 본문은 `BrowserScreenSession` 이, 입력의 칸과 범위, 크기 상한은 `UserBrowserDtos` 가, 입력마다 부르는 CDP 명령은 `BrowserScreenSession` 이 갖는다.
 그 밖의 CDP 명령은 어느 경로로도 보낼 수 없다. `scroll` 은 `Runtime.evaluate` 로 고정 식만 실행하고 요청자가 식을 정하지 못한다.
 입력 본문(글자, 좌표, 주소)과 시작 주소는 로그와 오류 응답에 싣지 않는다.
 화면에 친 글자는 웹의 `/api/browser/screen/input` 이 받은 바이트 그대로 Control Plane 에 넘기고, Control Plane 이 CDP 의 글자 넣기 명령(insertText)으로 브라우저에 보낸다. 이 길에서 글자를 읽는 곳은 입력 검사와 CDP 명령 인자뿐이다.
@@ -338,9 +338,9 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 | 프레임이 아직 없다 | 좌표 입력을 버린다. 좌표는 프레임 그림 안의 비율이고 서버가 마지막 프레임 크기로 CSS 픽셀로 바꾼다 |
 | Control Plane 이 다시 뜬다 | 화면 등록부는 JVM 메모리에 있어 SSE 도 끊긴다. 웹이 다시 연다 |
 
-`screen` 사건(`{title, url, attached, site}`)은 지금 화면이다. `site` 는 주소의 등록 도메인이고 `tabs` 의 같은 칸과 같은 값이다. 처음 붙을 때와, 탭 확인(2초)에서 지금 화면의 제목이나 주소, 딸린 창 여부가 바뀌었을 때 보낸다. 넘기기 카드 자리 화면은 이 사건의 주소로 넘긴 화면이 바뀌었는지 본다. `attached` 는 지금 화면이 사이트가 띄운 딸린 창인가다.
+`screen` 사건(`{title, url, attached, site}`)은 지금 화면이다. `site` 는 주소의 등록 도메인이고 정하지 못하면 null 이다. 처음 붙을 때와, 탭 확인(2초)에서 지금 화면의 제목이나 주소, 딸린 창 여부가 바뀌었을 때 보낸다. 넘기기 카드 자리 화면은 이 사건의 주소로 넘긴 화면이 바뀌었는지 본다. `attached` 는 지금 화면이 사이트가 띄운 딸린 창인가다.
 `owner` 사건(`{owner, human, work, more}`)은 처음 붙을 때와, 탭 확인(2초)에서 주인이나 얇은 줄에 보일 일이 바뀌었을 때 보낸다. `owner` 는 `AGENT`, `APPROVED`, `HUMAN`, `NONE` 이고, `human` 은 가져온 차례(`TAKEN`)와 부탁받은 차례(`HANDED`)를 나눈다. `work` 는 얇은 줄의 일 이름과 갈 대화, 부탁받은 차례면 보기 화면의 "다 했어요" 가 마칠 카드다. 이름을 고르는 규칙은 [브라우저 잠금 설계](../browser-lock/design.md) 의 "띠의 일 이름" 이 갖는다.
-옛 `hold` 사건(`{human, approved}`)과 `tabs` 사건, `tab` 입력은 한 배포 동안 오래 열린 옛 웹을 위해 남긴다. 웹은 `tabs` 를 읽지 않고 `tab` 입력을 보내지 않는다. 다음 브라우저 PR 이 지운다.
+옛 `hold` 사건(`{human, approved}`)은 한 배포 동안 오래 열린 옛 웹을 위해 남긴다. 다음 브라우저 PR 이 지운다. 옛 `tabs` 사건은 보내지 않고, `tab` 입력은 모르는 종류라 `VALIDATION_FAILED` 로 거절한다.
 
 #### 로그인 화면 입력
 

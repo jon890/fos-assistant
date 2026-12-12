@@ -4,10 +4,6 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.shared.util.Sha256;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 탭에서 돌릴 읽기 식({@code browser/page-read.js})과 그 답의 해석이다. 답은 페이지가 만든 값이라 정한 칸만, 정한 길이까지 옮긴다.
+ * 읽기 식의 답을 해석한다. 식은 컨테이너 안의 브라우저 서비스가 돌리고 원본은 이미지의 {@code browser-image/service/page-read.ts} 다. 답은 페이지가 만든
+ * 값이라 정한 칸만, 정한 길이까지 옮긴다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class PageReadScript {
@@ -53,49 +50,6 @@ final class PageReadScript {
     private static final List<String> REASONS = List.of("secret", "payment", "financial_submit", "publish", "delete", "account", "blocked");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final String TEMPLATE = load();
-    /** {@code Runtime.evaluate} 에 넘길 읽기 식이다. */
-    static final String EXPRESSION = TEMPLATE.replace("__COMMAND__", "null");
-
-
-    /**
-     * 리소스는 이미지의 원본에서 만든 것이라 상한이 이미 들어 있다({@code scripts/dev/generate-page-read.ts}). 사이트 이름인 금융 도메인만 여기서 넣는다.
-     */
-    private static String load() {
-        try (InputStream in = PageReadScript.class.getResourceAsStream("/browser/page-read.js");
-            InputStream financial = PageReadScript.class.getResourceAsStream("/browser/financial-domains.json")) {
-            if (in == null || financial == null) {
-                throw new IllegalStateException("page read script is missing");
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("__FINANCIAL_DOMAINS__", JSON.readTree(financial).toString());
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        }
-    }
-
-
-    /**
-     * 요소 하나를 누르거나(click) 글자를 넣도록 초점을 옮기는(focus) 식이다. 식은 요소를 같은 차례로 다시 세고, 종류와 이름이 다르거나 사람만 할
-     * 요소면 아무것도 하지 않고 {@code ok: false} 를 돌려준다.
-     */
-    static String command(String ref, String op, String kind, String label) {
-        return command(ref, op, kind, label, Map.of());
-    }
-
-
-    /**
-     * {@link #command(String, String, String, String)} 에 칸을 더한 식이다. {@code free: true} 면 식이 {@code free_click} 도 그대로일 때만
-     * 누른다(「두 번째 PR 쓰기 판정과 승인 없는 동작」).
-     */
-    static String command(String ref, String op, String kind, String label, Map<String, Object> extra) {
-        Map<String, Object> command = new LinkedHashMap<>();
-        command.put("ref", ref);
-        command.put("op", op);
-        command.put("kind", kind);
-        command.put("label", label);
-        command.putAll(extra);
-        return TEMPLATE.replace("__COMMAND__", JSON.writeValueAsString(command));
-    }
 
 
     /**
@@ -175,9 +129,11 @@ final class PageReadScript {
             String reason = row.path("reason").asString("");
             String href = "link".equals(kind) ? row.path("href").asString("") : "";
             if (!href.isEmpty() && !allowed.test(href)) {
-                // 목적지가 공개 웹 주소가 아닌 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다
+                // 목적지가 공개 웹 주소가 아닌 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다.
+                // 화면 쪽이 결제나 비밀 칸으로 분류했으면 그 분류를 남긴다. 「javascript:」 결제 링크가 blocked 로 바뀌면 그 분류를 보는 경계가 놓친다
+                boolean classified = row.path("human_only").asBoolean(false) && REASONS.contains(reason) && !"blocked".equals(reason);
                 element.put("human_only", true);
-                element.put("reason", "blocked");
+                element.put("reason", classified ? reason : "blocked");
             } else if (row.path("human_only").asBoolean(false)) {
                 element.put("human_only", true);
                 element.put("reason", REASONS.contains(reason) ? reason : "unclear");

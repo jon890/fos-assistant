@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application.dto;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -76,6 +77,19 @@ public record PageRead(
         }
         long same = elements.stream().filter(each -> sameName(each, target.get())).count();
         return same > 1 ? List.of(row, elements.stream().map(PageRead::row).toList()) : row;
+    }
+
+
+    /**
+     * 그 번호 요소를 브라우저 서비스에 보낼 조작 대상 줄로 만든다. 서비스가 같은 요소인지 대조할 값이고 {@link #identity(String)} 가 쓰는 값과 같다. 종류와 이름이
+     * 같은 요소가 화면에 여럿이면 화면 전체의 요소 줄을 함께 넣는다.
+     */
+    public Optional<BrowserScreenLink.ActTarget> target(String ref) {
+        return element(ref).map(target -> {
+            boolean several = elements.stream().filter(each -> sameName(each, target)).count() > 1;
+            return new BrowserScreenLink.ActTarget(ref, String.valueOf(target.get("kind")), String.valueOf(target.get("label")),
+                target.containsKey("human_only"), state(target), several ? elements.stream().map(PageRead::row).toList() : null);
+        });
     }
 
 
