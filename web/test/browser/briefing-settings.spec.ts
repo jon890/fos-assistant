@@ -18,12 +18,14 @@ type Setting = {
     enabled: boolean;
     instruction?: string | null;
   }>;
+  webServices?: unknown[] | null;
 };
 
 async function fakeBriefing(page: Page, initial: Setting) {
   const saved: Array<{ enabled: boolean; time: string }> = [];
   let current: Setting = {
     instruction: null,
+    webServices: [],
     ...initial,
     connectors: initial.connectors?.map((row) => ({
       instruction: "",
