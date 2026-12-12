@@ -18,7 +18,10 @@ export function hasProviderPick(state: LoginCardState | null): boolean {
   return false;
 }
 
-/** 동의 카드와 계정 고르기 카드의 본문이다. 다른 단계면 그리지 않는다. */
+/**
+ * 동의 카드와 계정 고르기 카드의 본문이다. 다른 단계면 그리지 않는다. 카드로 누를 것이 없어도 화면이 적은 알려 줄 정보가 있으면
+ * 원격 화면에서 동의하기 전에 무엇을 알리는지 보이도록 안내만 그린다.
+ */
 export function ProviderPick({
   state,
   busy,
@@ -28,8 +31,20 @@ export function ProviderPick({
   busy: boolean;
   onPress: (id: string) => void;
 }) {
-  if (!state || !hasProviderPick(state)) return null;
+  if (!state) return null;
   const { consent } = state;
+  if (!hasProviderPick(state)) {
+    const lead = SCREEN_LEAD[state.step];
+    if (!lead || !consent || consent.items.length === 0) return null;
+    return (
+      <div data-testid="login-card-consent-notice">
+        <ConsentItems
+          text={`${lead} ${shareSentence(state, "줘요")}`}
+          consent={consent}
+        />
+      </div>
+    );
+  }
   if (state.step === "CONSENT" && consent?.allow) {
     const allow = consent.allow;
     return (
@@ -73,6 +88,12 @@ export function ProviderPick({
     </div>
   );
 }
+
+/** 카드로 누를 것이 없는 단계에서 안내 문장 앞에 둘 말이다. 사람이 원격 화면에서 직접 한다. */
+const SCREEN_LEAD: Partial<Record<LoginCardState["step"], string>> = {
+  CONSENT: "화면에서 동의하면",
+  ACCOUNT: "화면에서 계정을 고르면",
+};
 
 /**
  * 「Google 계정의 아래 정보를 LinkedIn에 알려 줘도 될까요?」 처럼 누가 어디에 알리는지 쓴 문장이다. 끝(`ending`)은 묻는 꼴과 알리는 꼴로 받는다. 영어 이름에도
