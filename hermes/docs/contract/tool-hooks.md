@@ -55,7 +55,7 @@ Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록한다.
 | --- | --- | --- |
 | 모델이 MCP 도구를 직접 부른다 | 등록 이름과 그 도구의 인자 | 실행 |
 | 중계 도구 `tool_call` 로 MCP 도구 하나를 부른다 | 바깥 이름이 아니라 안쪽 등록 이름과 `arguments` | 실행 |
-| `tool_search`, `tool_describe` | 그 이름 그대로. MCP `tools/call` 은 일어나지 않는다 | 소스 |
+| `tool_search`, `tool_describe` | 그 이름 그대로. MCP `tools/call` 은 일어나지 않는다. `tool_describe` 의 인자는 읽을 도구 이름 목록 `names` 이고(글 하나도 받고 한 번에 10개까지), fos-ctx 가 그 이름을 도구 기록에 보낸다 | 소스 |
 | native `delegate_task` 의 자식 | 자식도 같은 executor 를 쓴다. `session_id` 는 자식의 것이다 | 소스 |
 | 공유 gateway 의 `/v1/runs` | 요청 profile 의 plugin manager 를 고른다 | 소스, profile 둘의 hook 문맥 실행 |
 | `execute_code` 안의 도구 호출 | hook 을 거친다. RPC 와 상주 kernel 모두 `session_id` 를 넘기고 `tool_call_id` 는 비운다. fos-ctx 는 `code-exec:` 번호를 만들어 묻는다. 안전 목록 밖 호출에 session 이 없으면 막는다. `test_tool_guard_contract.py` 가 두 자리의 식별 칸을 고정한다 | 소스 |

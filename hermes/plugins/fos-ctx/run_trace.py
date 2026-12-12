@@ -7,6 +7,8 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레�
 그래서 hook 안에서 토큰과 state.db 경로를 기록에 담고, 보내는 스레드는 토큰마다 묶어 보낸다.
 
 도구 인자, 결과, 미들웨어 이력은 보내지 않는다. 실패한 도구의 오류 글만 보내고 Control Plane 이 가린다(스펙 run-trace REQ6).
+예외는 `tool_describe` 의 `names` 인자 하나다. 설명을 읽은 도구 이름을 `described_tool_names` 로 보낸다. 도구 이름 모양인
+글만 보내므로 자유 글은 들어가지 않는다.
 결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
 등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code`(없으면 `status`)가 정해 둔 모양이면
 그 값을 오류 종류로 보낸다. 플러그인 도구는 이름 대응 파일의 그 서버가 선언한 오류 코드(`errors`)일 때만 읽는다.
@@ -55,6 +57,14 @@ _RESULT_ERROR_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]{0,63}")
 RESULT_SCAN_LIMIT = 65_536
 # 결과가 외부 서비스의 글인 도구 이름의 앞붙임이다. MCP 서버의 도구와 Hermes 연결 도구다. Control Plane MCP 만 예외다.
 EXTERNAL_TOOL_PREFIXES = (MCP_PREFIX, "connectors__")
+# 도구 설명을 읽는 Tool Search 다리 도구와 그 인자 이름이다(Hermes `tools/tool_search.py`).
+TOOL_DESCRIBE_NAME = "tool_describe"
+DESCRIBE_NAMES_ARG = "names"
+# 한 기록에 보내는 읽은 도구 이름의 수다. Hermes 가 한 번에 받는 수(`_MAX_DESCRIBE_NAMES_PER_CALL`)와 같다.
+DESCRIBED_NAMES_LIMIT = 10
+# 읽은 도구 이름으로 보내는 모양이다. 모델이 넣은 인자라 등록 이름에 쓰이는 글자만 받아 자유 글이 들어가지 않게 한다.
+# 길이는 Control Plane 의 도구 이름 칸(128자)과 같다.
+_DESCRIBED_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 # 같은 실패를 로그에 남기는 간격(초)이다. Control Plane 이 멈춰도 로그가 기록 수만큼 쌓이지 않게 한다.
 LOG_INTERVAL = 60.0
 
@@ -103,14 +113,17 @@ def sign_trace(key: str, kind: str, root_session_id: str, session_id: str, tool_
 
 
 def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, error_type, error_message,
-                      ended_at: float) -> dict:
-    """hook 인자에서 보낼 칸만 뽑는다. 루트 session 과 서명은 보내는 스레드가 채운다."""
+                      ended_at: float, args=None) -> dict:
+    """hook 인자에서 보낼 칸만 뽑는다. 루트 session 과 서명은 보내는 스레드가 채운다.
+
+    `tool_describe` 기록에만 `described_tool_names` 를 더한다. 다른 도구의 인자는 읽지 않는다.
+    """
     status = status if isinstance(status, str) and status else "ok"
     failed = status != "ok"
     duration = duration_ms if isinstance(duration_ms, (int, float)) and not isinstance(duration_ms, bool) else None
     message = error_message if failed and isinstance(error_message, str) and error_message.strip() else None
     kind = error_type if failed and isinstance(error_type, str) and error_type.strip() else None
-    return {
+    record = {
         "kind": TOOL_KIND,
         "session_id": session_id,
         "tool_call_id": tool_call_id if isinstance(tool_call_id, str) else "",
@@ -122,6 +135,29 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
         "error_message": message[:ERROR_MESSAGE_LIMIT] if message else None,
         "ended_at": ended_at,
     }
+    if tool_name == TOOL_DESCRIBE_NAME:
+        record["described_tool_names"] = described_tool_names(args)
+    return record
+
+
+def described_tool_names(args) -> list:
+    """`tool_describe` 의 `names` 인자에서 읽은 도구 이름 목록을 만든다.
+
+    Hermes 처럼 글 하나는 한 개짜리 목록으로 보고, 앞뒤 공백을 지우고 겹친 이름은 한 번만 둔다. 도구 이름 모양이 아닌 글은 버리고
+    앞에서부터 `DESCRIBED_NAMES_LIMIT` 개까지 둔다. 읽을 것이 없으면 빈 목록이다.
+    """
+    raw = args.get(DESCRIBE_NAMES_ARG) if isinstance(args, dict) else None
+    raw = [raw] if isinstance(raw, str) else raw
+    if not isinstance(raw, list):
+        return []
+    names = []
+    for item in raw:
+        name = item.strip() if isinstance(item, str) else ""
+        if _DESCRIBED_NAME.fullmatch(name) and name not in names:
+            names.append(name)
+            if len(names) == DESCRIBED_NAMES_LIMIT:
+                break
+    return names
 
 
 def result_error_type(tool_name, status, error_type, result):
@@ -218,8 +254,11 @@ def _json_object(text):
 
 
 def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0, status=None, error_type=None,
-                   error_message=None, result=None, **_):
-    """기록을 대기열에 넣고 바로 돌아간다. 무엇이 잘못돼도 로그만 남긴다. 인자는 읽지 않고, 결과는 오류 종류만 본다."""
+                   error_message=None, result=None, args=None, **_):
+    """기록을 대기열에 넣고 바로 돌아간다. 무엇이 잘못돼도 로그만 남긴다.
+
+    인자는 `tool_describe` 의 읽은 도구 이름만 보고, 결과는 오류 종류만 본다.
+    """
     try:
         if not isinstance(session_id, str) or not session_id:
             return
@@ -230,7 +269,8 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
         if not token:
             return
         record = build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status,
-                                   result_error_type(tool_name, status, error_type, result), error_message, time.time())
+                                   result_error_type(tool_name, status, error_type, result), error_message, time.time(),
+                                   args)
         _put(url, token, str(_state_db_path()), record)
     except Exception as exc:  # noqa: BLE001 - hook 은 도구 루프를 막지 않는다
         _log_once("hook:" + type(exc).__name__, "fos-ctx: 실행 기록을 만들지 못했다: %s" % type(exc).__name__)
