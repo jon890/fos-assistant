@@ -1,0 +1,1 @@
+로그인 카드 상태의 `step` 에 누른 뒤 접힌 `WORKING`, 사이트 거부 `REJECTED`, 글 없이 돌아옴 `RETURNED` 를 더하고, 칸 `working`(누른 종류), `siteMessage`(사이트 글), `saved`(확인 안 됨으로 저장한 표시)를 더했다. `POST .../login/retry` 가 `REJECTED` 와 `RETURNED` 의 다시 해 보기도 받는다.
