@@ -78,6 +78,7 @@ async function press(label, { before, change = {}, extra = {} } = {}) {
         ...change,
       },
     },
+    "tool",
     15000,
   );
   if (answer.ok === false) leaked.push(JSON.stringify(answer));
