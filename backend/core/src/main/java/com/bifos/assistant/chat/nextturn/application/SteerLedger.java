@@ -51,6 +51,7 @@ public class SteerLedger implements TurnSteerLedger {
     private final Clock clock;
     private final RunningDelegationQueries delegations;
 
+
     /**
      * 끝난 turn 의 「전달됨」 말풍선을 끝난 방식대로 정리한다(설계의 「turn 이 끝날 때」). 말풍선 상태 변경, 대기 줄 앞에 넣기, 멈춤은 한 트랜잭션이다.
      * 실패하면 예외를 올린다. 다시 정리하는 것은 부르는 쪽({@code TurnSteers})이 한다.
