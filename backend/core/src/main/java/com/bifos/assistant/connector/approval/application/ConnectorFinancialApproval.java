@@ -212,8 +212,8 @@ class ConnectorFinancialApproval {
                     }
                     events.publishEvent(new CheckoutLoginStopped(action.publicId(), action.userId(), redeliver));
                 } else if (handed.isPresent()) {
-                    // 결과 판정이 넘긴 화면이다. 플러그인 알림이 낸 넘기기와 같은 종류와 갈 곳으로 알리고 변경 사건을 낸다
-                    openings.announce(action, HandoffNotice.of(manifest.title()));
+                    // 결과 판정이 넘긴 화면이다. 플러그인 알림이 낸 넘기기와 같은 종류와 갈 곳으로 알리고 변경 사건을 낸다. 결제 경로라 보고 있는 대화여도 알린다
+                    openings.announce(action, HandoffNotice.of(manifest.title()).evenWhenWatching());
                 } else {
                     new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
                 }

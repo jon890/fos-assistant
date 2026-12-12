@@ -62,9 +62,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class PurchasePaymentExecutions {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String SUMMARY = "{\"kind\":\"PAYMENT\",\"operation\":\"CREATE\"}";
-    /** 결제 넘기기의 알림 본문이다. 플러그인 이름 대신 할 일을 말한다. */
+    /** 결제 넘기기의 알림 본문이다. 플러그인 이름 대신 할 일을 말한다. 결제 경로라 보고 있는 대화여도 알린다. */
     private static final HandoffNotice NOTICE = HandoffNotice.of(
-        NoticeBody.sentence("구매를 이어 가려면 열린 화면을 확인해 주세요.", "구매를 이어 가려면 열린 화면을 확인해 줘."));
+        NoticeBody.sentence("구매를 이어 가려면 열린 화면을 확인해 주세요.", "구매를 이어 가려면 열린 화면을 확인해 줘.")).evenWhenWatching();
     private final ConnectorActionRepository actions;
     private final LastPurchaseCard lastCards;
     private final ConnectorActionExecutionRepository contents;

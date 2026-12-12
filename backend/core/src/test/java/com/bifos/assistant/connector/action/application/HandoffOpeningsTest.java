@@ -97,15 +97,53 @@ class HandoffOpeningsTest {
 
 
     @Test
-    @DisplayName("이 넘기기를 연 뒤의 알림이 이미 있으면 같은 넘기기를 다시 알리지 않고 변경 사건만 낸다")
-    void skipsNoticeWhenAlreadyAnnounced() {
+    @DisplayName("미룬 넘기기의 알림이 이미 나갔으면 같은 넘기기를 다시 알리지 않고 변경 사건만 낸다")
+    void skipsDeferredNoticeWhenAlreadyAnnounced() {
         ConnectorAction action = action(HandoffNeed.LOGIN, CONVERSATION);
         when(notifications.notifiedSince(USER, NotificationKind.HANDOFF_REQUESTED, ACTION_PUBLIC, NOW)).thenReturn(true);
 
-        openings.announce(action, HandoffNotice.of("서비스"));
+        openings.announceDeferred(action, HandoffNotice.of("서비스"));
 
         verifyNoNotice();
         verify(events).publishEvent(new ConnectorActionChanged(CONVERSATION, ACTION_PUBLIC));
+    }
+
+
+    @Test
+    @DisplayName("미룬 넘기기의 알림이 아직 없으면 한 건을 낸다")
+    void announcesDeferredNoticeOnce() {
+        ConnectorAction action = action(HandoffNeed.LOGIN, CONVERSATION);
+
+        openings.announceDeferred(action, HandoffNotice.of("서비스"));
+
+        verify(notifications).notify(eq(USER), eq(NotificationKind.HANDOFF_REQUESTED), eq(HandoffNeed.LOGIN.title()), any(), any(),
+            eq(ACTION_PUBLIC));
+    }
+
+
+    @Test
+    @DisplayName("같은 승인 줄이 같은 시각에 넘기기를 바꿔 열어도 새 넘기기는 앞 넘기기의 알림과 상관없이 알린다")
+    void newHandoffOnSameRowIsAnnouncedDespiteEarlierNotice() {
+        // 로그인 넘기기를 알린 같은 줄이 같은 시각에 결제 넘기기를 연 경우다. 앞 알림이 넘기기 시각 이후로 세어져도 새 넘기기는 알린다
+        ConnectorAction action = action(HandoffNeed.PAYMENT, CONVERSATION);
+        when(notifications.notifiedSince(anyLong(), any(), any(), any())).thenReturn(true);
+
+        openings.announce(action, HandoffNotice.of("서비스"));
+
+        verify(notifications).notify(eq(USER), eq(NotificationKind.HANDOFF_REQUESTED), eq(HandoffNeed.PAYMENT.title()), any(), any(),
+            eq(ACTION_PUBLIC));
+    }
+
+
+    @Test
+    @DisplayName("결제 경로의 넘기기는 사람이 그 대화의 패널에서 브라우저를 쥐고 있어도 알린다")
+    void paymentPathNotifiesEvenWhenWatching() {
+        when(holds.heldFrom(USER)).thenReturn(Optional.of(CONVERSATION_PUBLIC.toString()));
+        ConnectorAction action = action(HandoffNeed.HUMAN_BROWSER, CONVERSATION);
+
+        openings.announce(action, HandoffNotice.of("서비스").evenWhenWatching());
+
+        verify(notifications).notify(eq(USER), eq(NotificationKind.HANDOFF_REQUESTED), any(), any(), any(), eq(ACTION_PUBLIC));
     }
 
 

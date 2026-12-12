@@ -130,15 +130,24 @@ public class ConnectorHandoffs {
         if (request.need() == HandoffNeed.LOGIN) {
             return Optional.of(written);
         }
-        announce(written);
+        openings.announce(written, notice(written));
         return Optional.empty();
     }
 
 
-    /** 적은 넘기기나 미뤘던 로그인 넘기기의 알림과 변경 사건을 낸다. 부르는 쪽의 트랜잭션이 있으면 그 안에서, 없으면 새로 돈다. */
+    /**
+     * 미뤘던 로그인 넘기기의 알림과 변경 사건을 낸다. 여러 길이 같은 넘기기를 내도 알림은 한 건이다. 부르는 쪽의 트랜잭션이 있으면 그 안에서, 없으면 새로
+     * 돈다.
+     */
     @Transactional
     public void announce(ConnectorAction action) {
-        openings.announce(action, HandoffNotice.of(titleOf(action.connectorId())));
+        openings.announceDeferred(action, notice(action));
+    }
+
+
+    /** 플러그인 이름을 본문으로 쓰는 넘기기 알림이다. */
+    private HandoffNotice notice(ConnectorAction action) {
+        return HandoffNotice.of(titleOf(action.connectorId()));
     }
 
 
