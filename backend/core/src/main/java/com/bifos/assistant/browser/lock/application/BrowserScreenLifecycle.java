@@ -68,20 +68,16 @@ public class BrowserScreenLifecycle {
     }
 
 
+    /** 딸린 창을 상한에 맞춘다. 일 끝이 아닌 맞추기는 서비스가 넘는 만큼만 닫는다. */
     void enforceLimit(Long userId) {
-        trim(userId, false, true);
+        trim(userId, false);
     }
 
 
     void trim(Long userId, boolean finishing) {
-        trim(userId, finishing, false);
-    }
-
-
-    private void trim(Long userId, boolean finishing, boolean onlyOverflow) {
         login.exclusive(userId, () -> {
             if (!login.held(userId) && !charge.human(userId)) {
-                running(userId).filter(browser -> !browser.heldByHuman()).ifPresent(browser -> runtime.cdpAddress(browser.containerId()).ifPresent(cdp -> screens.trim(browser, cdp, properties.current().attachedWindowMax(), login.guarded(userId), finishing, onlyOverflow)));
+                running(userId).filter(browser -> !browser.heldByHuman()).ifPresent(browser -> runtime.cdpAddress(browser.containerId()).ifPresent(cdp -> screens.trim(browser, cdp, properties.current().attachedWindowMax(), login.guarded(userId), finishing)));
             }
             return null;
         });

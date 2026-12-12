@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.mockito.Mockito;
@@ -37,6 +38,22 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public final List<Rules> rules = new CopyOnWriteArrayList<>();
     /** 문서 한 건이 받은 주소다. */
     public final List<String> documents = new CopyOnWriteArrayList<>();
+    /** 주소로 가기가 받은 주소다. */
+    public final List<String> navigated = new CopyOnWriteArrayList<>();
+    /** 받은 조작 요청이다. 받은 차례대로 담는다. */
+    public final List<Act> acts = new CopyOnWriteArrayList<>();
+    /** 조작이 받은 판정 목록이다. */
+    public final List<Rules> actRules = new CopyOnWriteArrayList<>();
+    /** 멈춤을 받은 조작 번호다. */
+    public final List<String> stops = new CopyOnWriteArrayList<>();
+    /** 주소로 가기가 이 답으로 끝난다. 판정을 하지 않는다. */
+    public volatile Reply<Navigated> navigateAnswer;
+    /** 조작이 이 답으로 끝난다. 판정을 하지 않는다. */
+    public volatile Reply<Acted> actAnswer;
+    /** 창과 판정을 지난 조작의 답을 정한다. 기본은 모든 단계를 했다는 답이다. 조작이 도는 동안 일어나는 일을 여기서 흉내 낸다. */
+    public volatile Function<Act, Reply<Acted>> acting = FakeBrowserScreens::allDone;
+    /** 창을 그 주소로 옮기고 도착한 주소를 돌려준다. 기본은 옮기지 않고 요청한 주소에 도착했다고 답한다. */
+    public volatile BinaryOperator<String> moved = (tabId, url) -> url;
     /** 지금 화면으로 고를 탭 번호다. 없으면 가장 나중에 뜬 살아 있는 창이다. */
     public volatile String current;
     /** 읽기와 사진, 문서 한 건이 이 답으로 끝난다. 판정과 읽기를 하지 않는다. */
@@ -81,10 +98,15 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     }
 
 
-    /** {@link FakeCdp} 의 탭과 읽기 식 답을 쓰는 서비스다. */
+    /** {@link FakeCdp} 의 탭과 읽기 식 답을 쓰는 서비스다. 주소로 가기와 목적지로 가는 단계는 그 탭의 주소를 옮긴다. */
     public static FakeBrowserScreens over(FakeCdp cdp) {
-        return new FakeBrowserScreens(() -> List.copyOf(cdp.pages), tab -> cdp.responses.get("Runtime.evaluate"), () -> Map.copyOf(cdp.openers),
-            url -> cdp.create(URI.create("http://fake"), url));
+        FakeBrowserScreens screens = new FakeBrowserScreens(() -> List.copyOf(cdp.pages), tab -> cdp.responses.get("Runtime.evaluate"),
+            () -> Map.copyOf(cdp.openers), url -> cdp.create(URI.create("http://fake"), url));
+        screens.moved = (tabId, url) -> {
+            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new CdpTarget(tabId, page.title(), url) : page);
+            return url;
+        };
+        return screens;
     }
 
 
@@ -101,6 +123,13 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     /** 검사 사이에 기억과 설정을 비운다. */
     public synchronized void reset() {
         calls.clear();
+        navigated.clear();
+        acts.clear();
+        actRules.clear();
+        stops.clear();
+        navigateAnswer = null;
+        actAnswer = null;
+        acting = FakeBrowserScreens::allDone;
         rules.clear();
         documents.clear();
         order.clear();
@@ -206,23 +235,104 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     @Override
-    public synchronized Reply<Tab> ensure(Target target, List<PluginTab> pluginTabs) {
-        calls.add("screen.ensure");
+    public synchronized Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, List<PluginTab> pluginTabs) {
+        calls.add("screen.navigate");
+        navigated.add(url);
+        if (navigateAnswer != null) {
+            return navigateAnswer;
+        }
         if (unreachable) {
             return new Unreachable<>();
         }
+        Reply<Navigated> site = site(url, ownedSites);
+        if (site != null) {
+            return site;
+        }
         Tabs tabs = snapshot(pluginTabs);
-        return new Done<>(tabs.tabs().stream().filter(tab -> tab.id().equals(tabs.currentTabId())).findFirst().orElseGet(() -> {
+        Tab page = tabs.tabs().stream().filter(tab -> tab.id().equals(tabs.currentTabId())).findFirst().orElseGet(() -> {
             CdpTarget blank = create.apply("about:blank");
             order.add(blank.id());
             return new Tab(blank.id(), blank.url());
-        }));
+        });
+        return new Done<>(new Navigated(page.id(), page.url(), moved.apply(page.id(), url)));
+    }
+
+
+    /**
+     * 조작을 받는다. 지금 화면이 그 창이 아니거나 쥔 창이면 실제 서비스처럼 거절한다. 그 밖에는 {@link #acting} 이 답을 정하고, 기본은 모든 단계를 했다고 답한다.
+     * 목적지로 가는 단계는 그 창의 주소를 옮긴다. 멈춤을 먼저 받은 번호의 조작은 시작하지 않는다.
+     */
+    @Override
+    public Reply<Acted> act(Target target, Act act, Rules sent) {
+        synchronized (this) {
+            calls.add("screen.act");
+            acts.add(act);
+            actRules.add(sent);
+            if (actAnswer != null) {
+                return actAnswer;
+            }
+            if (unreachable) {
+                return new Unreachable<>();
+            }
+            if (stops.contains(act.actId())) {
+                return new Done<>(new Acted(act.tabId(), 0, TAKEN, List.of()));
+            }
+            Tabs tabs = snapshot(sent.pluginTabs());
+            Tab page = tabs.tabs().stream().filter(tab -> tab.id().equals(tabs.currentTabId())).findFirst().orElse(null);
+            if (page == null || !page.id().equals(act.tabId())) {
+                return refused("page_changed", "");
+            }
+            if (sent.excludedTabIds().contains(page.id()) || sent.relayTabIds().contains(page.id()) || ancestors(page.id()).stream().limit(MAX_DEPTH)
+                .anyMatch(id -> sent.relayTabIds().contains(id) || sent.loginTabIds().contains(id))) {
+                return refused("tab_in_use", "");
+            }
+        }
+        // 조작이 도는 동안 멈춤이 들어올 수 있게 잠금 밖에서 답을 만든다
+        Reply<Acted> reply = acting.apply(act);
+        if (reply instanceof Done<Acted> done) {
+            for (int i = 0; i < done.value().done(); i++) {
+                ActStep step = act.steps().get(i);
+                if (GOTO.equals(step.action())) {
+                    moved.apply(act.tabId(), step.href());
+                }
+            }
+        }
+        return reply;
+    }
+
+
+    /** 모든 단계를 했다는 답이다. 단계마다 직전 주소와 문서, 대상 줄은 요청 그대로다. */
+    public static Reply<Acted> allDone(Act act) {
+        return new Done<>(stoppedAt(act, act.steps().size(), null));
+    }
+
+
+    /**
+     * {@code done} 개를 하고 멈췄다는 답이다. 멈춘 까닭이 대상이 달라진 것이면 그 단계는 시작하지 않아 줄이 없고, 그 밖에는 멈춘 단계의 줄이 하나 더 있다.
+     *
+     * @param stopped 멈춘 까닭. 다 했으면 null
+     */
+    public static Acted stoppedAt(Act act, int done, String stopped) {
+        int started = stopped == null || CHANGED.equals(stopped) || TAKEN.equals(stopped) ? done : Math.min(done + 1, act.steps().size());
+        List<ActedStep> steps = new ArrayList<>();
+        for (int i = 0; i < started; i++) {
+            ActTarget sent = act.steps().get(i).target();
+            steps.add(new ActedStep(act.documentUrl(), act.document(), new ActTarget(sent.ref(), sent.kind(), sent.label(), sent.human(), sent.state(), null)));
+        }
+        return new Acted(act.tabId(), done, stopped, steps);
     }
 
 
     @Override
-    public synchronized Reply<Void> trim(
-        Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing, boolean onlyOverflow) {
+    public Reply<Void> stop(Target target, String actId) {
+        calls.add("screen.stop");
+        stops.add(actId);
+        return unreachable ? new Unreachable<>() : new Done<>(null);
+    }
+
+
+    @Override
+    public synchronized Reply<Void> trim(Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing) {
         calls.add("screen.trim");
         return unreachable ? new Unreachable<>() : new Done<>(null);
     }
@@ -285,13 +395,13 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     }
 
 
-    private static Reply<Screen> site(String url, List<OwnedSite> ownedSites) {
+    private static <T> Reply<T> site(String url, List<OwnedSite> ownedSites) {
         if (BrowserTabControl.nonPublicAddress(url)) {
             return refused("blocked_site", "");
         }
         String host = WebHosts.host(url);
         return ownedSites.stream().filter(site -> host.equals(site.host()) || host.endsWith("." + site.host())).findFirst()
-            .map(site -> FakeBrowserScreens.<Screen>refused("owned_site", site.connectorId())).orElse(null);
+            .map(site -> FakeBrowserScreens.<T>refused("owned_site", site.connectorId())).orElse(null);
     }
 
 

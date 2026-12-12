@@ -1,5 +1,12 @@
 package com.bifos.assistant.browser.service.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActTarget;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActedStep;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Navigated;
+import java.util.Collections;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -36,11 +43,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** 지금 화면 동작의 요청 본문과 응답 검증이다. 서비스 대역은 이미지와 함께 쓰는 응답 견본으로 답한다. */
 class BrowserServiceScreensTest {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONTAINER = "container-a";
     private static final Target TARGET = new Target(CONTAINER, URI.create("http://browser-host:9000"));
     private static final List<OwnedSite> OWNED = List.of(new OwnedSite("mail.example", "probe"));
@@ -71,7 +80,7 @@ class BrowserServiceScreensTest {
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.read");
         assertThat(sent.getFirst().headers().get(ServiceSignature.CALLER)).isEqualTo("tool");
         JsonNode body = service.bodies().getFirst();
-        assertThat(body.path("blockedSites")).as("그룹 차단 목록은 없어져 빈 목록으로 보낸다").isEmpty();
+        assertThat(body.has("blockedSites")).as("그룹 차단 목록은 없어져 보내지 않는다").isFalse();
         assertThat(body.path("ownedSites").toString()).isEqualTo("[{\"host\":\"mail.example\",\"connectorId\":\"probe\"}]");
         assertThat(body.path("pluginTabs").get(0).path("id").asString()).isEqualTo("P1");
         assertThat(body.path("pluginTabs").get(0).path("active").asBoolean()).isTrue();
@@ -179,11 +188,119 @@ class BrowserServiceScreensTest {
     void windowChangesAreNotResent() {
         unreachable = Integer.MAX_VALUE;
 
-        assertThat(screens.ensure(TARGET, List.of())).isInstanceOf(Unreachable.class);
-        assertThat(screens.trim(TARGET, List.of(), 2, Set.of(), true, false)).isInstanceOf(Unreachable.class);
+        assertThat(screens.trim(TARGET, List.of(), 2, Set.of(), true)).isInstanceOf(Unreachable.class);
         assertThat(screens.recover(TARGET, "A")).isInstanceOf(Unreachable.class);
         assertThat(screens.openTemporary(TARGET)).isInstanceOf(Unreachable.class);
-        assertThat(sent).hasSize(4);
+        assertThat(sent).hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("주소로 가기는 주소와 맡는 사이트, 중계 탭을 보내 간 창과 도착 주소를 받고, 닿지 못해도 다시 보내지 않는다")
+    void navigateSendsOnceAndIsNotResent() {
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, List.of(new PluginTab("P1", true, false))))
+            .isEqualTo(new Done<>(new Navigated("A", "about:blank", "https://screen.example/")));
+        JsonNode body = service.bodies().getFirst();
+        assertThat(body.path("url").asString()).isEqualTo("https://screen.example/");
+        assertThat(body.path("ownedSites").toString()).isEqualTo("[{\"host\":\"mail.example\",\"connectorId\":\"probe\"}]");
+        assertThat(body.path("pluginTabs").get(0).path("id").asString()).isEqualTo("P1");
+        assertThat(body.has("blockedSites")).isFalse();
+
+        sent.clear();
+        unreachable = Integer.MAX_VALUE;
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, List.of())).isInstanceOf(Unreachable.class);
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.navigate");
+    }
+
+
+    @Test
+    @DisplayName("조작은 번호, 읽은 창과 문서, 단계의 칸, 판정 목록을 요청 한 번에 담고 없는 칸은 보내지 않는다. 답의 단계 줄을 그대로 돌려준다")
+    void actSendsStepsAndRulesOnce() {
+        ActTarget name = new ActTarget("e1", "input", "이름", false, "", null);
+        ActTarget save = new ActTarget("e2", "button", "저장", false, true,
+            List.of(List.of("e1", "input", "이름", false), List.of("e2", "button", "저장", false), List.of("e3", "button", "저장", true)));
+        Act act = new Act("act-1", "A", "https://screen.example/", "1", List.of(
+            new ActStep(BrowserScreenLink.TYPE, name, "홍길동", null, null, false, false),
+            new ActStep(BrowserScreenLink.CLICK, save, null, null, null, true, true)));
+
+        BrowserScreenLink.Reply<Acted> reply = screens.act(TARGET, act, RULES);
+
+        assertThat(reply).isEqualTo(new Done<>(new Acted("A", 2, null, List.of(
+            new ActedStep("https://screen.example/", "1", name), new ActedStep("https://screen.example/", "1", new ActTarget("e2", "button", "저장", false, "", null))))));
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.act");
+        assertThat(sent.getFirst().headers().get(ServiceSignature.DEADLINE)).as("단계마다 10초에 여유 5초").isEqualTo("25000");
+        JsonNode body = service.bodies().getFirst();
+        assertThat(body.path("actId").asString()).isEqualTo("act-1");
+        assertThat(body.path("tabId").asString()).isEqualTo("A");
+        assertThat(body.path("documentUrl").asString()).isEqualTo("https://screen.example/");
+        assertThat(body.path("document").asString()).isEqualTo("1");
+        assertThat(body.path("steps").get(0).toString()).isEqualTo(
+            "{\"action\":\"type\",\"target\":{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"이름\",\"human\":false,\"state\":\"\"},\"text\":\"홍길동\"}");
+        JsonNode second = body.path("steps").get(1);
+        assertThat(second.path("target").path("state").asBoolean()).isTrue();
+        assertThat(second.path("target").path("rows").get(2).toString()).isEqualTo("[\"e3\",\"button\",\"저장\",true]");
+        assertThat(second.path("free").asBoolean()).isTrue();
+        assertThat(second.path("allowHuman").asBoolean()).isTrue();
+        assertThat(body.path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
+        assertThat(body.path("busyRootTabIds").path("relay").toString()).isEqualTo("[\"R1\"]");
+        assertThat(body.has("blockedSites")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("조작의 마감은 서비스가 받는 상한을 넘지 않고, 닿지 못한 조작은 다시 보내지 않는다")
+    void actIsCappedAndNotResent() {
+        ActStep step = new ActStep(BrowserScreenLink.CLICK, new ActTarget("e1", "input", "이름", false, "", null), null, null, null, false, false);
+        unreachable = Integer.MAX_VALUE;
+
+        assertThat(screens.act(TARGET, new Act("act-2", "A", "https://screen.example/", "1", Collections.nCopies(20, step)), RULES))
+            .isInstanceOf(Unreachable.class);
+
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.act");
+        assertThat(sent.getFirst().headers().get(ServiceSignature.DEADLINE)).isEqualTo("120000");
+    }
+
+
+    @Test
+    @DisplayName("멈춘 조작의 답은 한 단계 수와 까닭을 돌려주고, 단계 수가 맞지 않거나 모르는 까닭이면 닿지 못한 것으로 본다")
+    void actReadsStoppedRepliesAndRejectsBadShapes() {
+        ActStep step = new ActStep(BrowserScreenLink.TYPE, new ActTarget("e1", "input", "이름", false, "", null), "가", null, null, false, false);
+        Act two = new Act("act-3", "A", "https://screen.example/", "1", List.of(step, step));
+
+        service.answerWith("screen.act", "screen.act_stopped");
+        assertThat(screens.act(TARGET, two, RULES)).isInstanceOfSatisfying(Done.class, done -> {
+            Acted acted = (Acted)done.value();
+            assertThat(acted.done()).isEqualTo(1);
+            assertThat(acted.stopped()).isEqualTo(BrowserScreenLink.CHANGED);
+            assertThat(acted.steps()).hasSize(1);
+        });
+        service.answerWith("screen.act", "screen.act_taken");
+        assertThat(screens.act(TARGET, two, RULES)).isEqualTo(new Done<>(new Acted("A", 0, BrowserScreenLink.TAKEN, List.of())));
+
+        // 다 했다는 답인데 한 단계 수가 보낸 것과 다르다
+        service.answerWith("screen.act", "screen.act");
+        assertThat(screens.act(TARGET, new Act("act-4", "A", "https://screen.example/", "1", List.of(step, step, step)), RULES)).isInstanceOf(Unreachable.class);
+        for (String broken : List.of(
+            "{\"tabId\":\"A\",\"done\":1,\"stopped\":\"paused\",\"steps\":[]}",
+            "{\"tabId\":\"A\",\"done\":3,\"stopped\":\"changed\",\"steps\":[]}",
+            "{\"tabId\":\"A\",\"done\":0,\"stopped\":\"changed\",\"steps\":[{\"beforeUrl\":\"https://screen.example/\",\"document\":\"1\",\"target\":{\"ref\":\"e1\"}}]}",
+            "{\"tabId\":\"A\",\"done\":\"2\",\"steps\":[]}")) {
+            service.answerResult("screen.act", JSON.readTree(broken));
+            assertThat(screens.act(TARGET, two, RULES)).as(broken).isInstanceOf(Unreachable.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("멈춤은 조작 번호만 보내고 결과 없이 성공이며, 닿지 못하면 준비 확인을 기다렸다가 한 번 다시 보낸다")
+    void stopIsResentOnce() {
+        assertThat(screens.stop(TARGET, "act-1")).isEqualTo(new Done<Void>(null));
+        assertThat(service.bodies().getFirst().toString()).isEqualTo("{\"actId\":\"act-1\"}");
+
+        sent.clear();
+        unreachable = 1;
+        assertThat(screens.stop(TARGET, "act-1")).isEqualTo(new Done<Void>(null));
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.stop", "/v1/ready", "/v1/screen.stop");
     }
 
 
@@ -205,20 +322,20 @@ class BrowserServiceScreensTest {
 
 
     @Test
-    @DisplayName("창 동작은 견본의 응답을 받아 빈 화면 번호와 임시 탭 번호를 돌려주고 맞추기와 복구는 결과 없이 성공이다")
+    @DisplayName("창 동작은 견본의 응답을 받아 임시 탭 번호를 돌려주고 맞추기와 복구는 결과 없이 성공이다")
     void windowOperationsUseSamples() {
-        assertThat(screens.ensure(TARGET, List.of())).isEqualTo(new Done<>(new BrowserScreenLink.Tab("A", "https://screen.example/")));
         assertThat(screens.openTemporary(TARGET)).isEqualTo(new Done<>("B"));
-        assertThat(screens.trim(TARGET, List.of(), 2, Set.of("G1"), true, false)).isEqualTo(new Done<Void>(null));
+        assertThat(screens.trim(TARGET, List.of(), 2, Set.of("G1"), true)).isEqualTo(new Done<Void>(null));
         assertThat(screens.recover(TARGET, "A")).isEqualTo(new Done<Void>(null));
 
-        JsonNode trim = service.bodies().get(2);
+        JsonNode trim = service.bodies().get(1);
         assertThat(trim.path("maxAttached").asInt()).isEqualTo(2);
         assertThat(trim.path("guardedTabIds").toString()).isEqualTo("[\"G1\"]");
         assertThat(trim.path("finishing").asBoolean()).isTrue();
-        assertThat(service.bodies().get(3).path("tabId").asString()).isEqualTo("A");
-        assertThat(sent.get(1).headers().get(ServiceSignature.CALLER)).isEqualTo("login");
-        assertThat(sent.get(2).headers().get(ServiceSignature.CALLER)).isEqualTo("system");
+        assertThat(trim.has("onlyOverflow")).as("넘는 만큼만 닫는 칸은 없어져 보내지 않는다").isFalse();
+        assertThat(service.bodies().get(2).path("tabId").asString()).isEqualTo("A");
+        assertThat(sent.get(0).headers().get(ServiceSignature.CALLER)).isEqualTo("login");
+        assertThat(sent.get(1).headers().get(ServiceSignature.CALLER)).isEqualTo("system");
     }
 
 

@@ -76,6 +76,19 @@ class BrowserServiceGateTest {
 
 
     @Test
+    @DisplayName("준비 응답의 attached 가 참일 때만 서비스가 Chromium 에 붙은 것이고, 닿지 못하면 붙지 않은 것이다")
+    void attachedComesFromReady() {
+        assertThat(gate().attached(CONTAINER, CDP)).isTrue();
+
+        service.chromium(false);
+        assertThat(gate().attached(CONTAINER, CDP)).isFalse();
+
+        transport = request -> Optional.empty();
+        assertThat(gate().attached(CONTAINER, CDP)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("서명이 확인된 준비 응답의 동작 목록이 모자라면 맞지 않는 브라우저다")
     void mismatchWhenOperationsAreMissing() {
         transport = request -> {

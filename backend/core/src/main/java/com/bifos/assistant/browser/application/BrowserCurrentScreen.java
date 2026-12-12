@@ -62,20 +62,6 @@ public class BrowserCurrentScreen {
     }
 
 
-    /**
-     * 주소로 갈 지금 화면이다. 살아 있는 창이 없으면 서비스가 빈 화면을 만든다.
-     *
-     * @throws IllegalStateException 서비스에 닿지 못했거나 서비스가 거절했다
-     */
-    CdpTarget ensure(RunningBrowser running) {
-        return switch (service.ensure(target(running), pluginTabs(running.browser().id()))) {
-            case BrowserScreenLink.Done<BrowserScreenLink.Tab> done -> new CdpTarget(done.value().id(), "", done.value().url());
-            case BrowserScreenLink.Refused<BrowserScreenLink.Tab> refused -> throw new IllegalStateException("browser service refused code=" + refused.code());
-            case BrowserScreenLink.Unreachable<BrowserScreenLink.Tab> unreachable -> throw new IllegalStateException("browser service unreachable");
-        };
-    }
-
-
     /** Control Plane 이 아는 중계 탭과 그 탭이 지금 살아 있는지다. 서비스가 플러그인 창을 지금 화면 후보에서 빼거나 넣는 데 쓴다. */
     List<PluginTab> pluginTabs(Long browserId) {
         Windows windows = browsers.get(browserId);
@@ -197,9 +183,9 @@ public class BrowserCurrentScreen {
 
 
     /** 인계 전에 지금 화면을 남기거나 오래된 딸린 창부터 설정 상한에 맞춘다. 서비스가 닫는다. 실패는 종류만 남기고 던지지 않는다. */
-    public void trim(UserBrowser browser, URI cdp, int maxAttached, Set<String> guarded, boolean finishing, boolean onlyOverflow) {
+    public void trim(UserBrowser browser, URI cdp, int maxAttached, Set<String> guarded, boolean finishing) {
         try {
-            var reply = service.trim(new Target(browser.containerId(), cdp), pluginTabs(browser.id()), maxAttached, guarded, finishing, onlyOverflow);
+            var reply = service.trim(new Target(browser.containerId(), cdp), pluginTabs(browser.id()), maxAttached, guarded, finishing);
             if (!(reply instanceof BrowserScreenLink.Done<Void>)) {
                 log.warn("browser window trim failed code={}", reply instanceof BrowserScreenLink.Refused<Void> refused ? refused.code() : "unreachable");
             }

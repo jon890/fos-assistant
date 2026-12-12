@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,14 +25,24 @@ import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActTarget;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActedStep;
+import com.bifos.assistant.browser.domain.CrashedTabException;
+import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -43,15 +54,21 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 승인한 화면 묶음 조작이 승인 때 화면에서만, 그 순서대로만 돌고 사람 몫 앞에서 멈추는지 본다(design 의 「PR3 화면 묶음 조작」). */
+/**
+ * 화면 묶음 조작과 승인 없는 누르기가 읽기 한 번으로 판정한 뒤 조작 요청 한 번을 보내고, 서비스의 답을 다시 판정하는지 본다
+ * (docs/features/browser/browser-service/design.md 의 「3단계 바꾸는 동작」). 화면을 실제로 다루는 일은 이미지의 서비스 테스트가 본다.
+ */
 class BrowserPageActsTest {
 
     private static final Instant NOW = Instant.parse("2026-11-29T00:00:00Z");
@@ -63,14 +80,26 @@ class BrowserPageActsTest {
         {"ref":"e2","kind":"button","label":"다음"},
         {"ref":"e3","kind":"button","label":"신청하기","human_only":true,"reason":"publish"}]""";
     private static final String DOCUMENT = "1764374400000.5";
-    /** 승인 뒤 일정 간격으로 글이 바뀌는 소식 링크가 붙은 화면이다. 대상 요소는 그대로다. */
-    private static final String MOVING = ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"link\",\"label\":\"%s\"}]");
-    private static final String OK = "{\"result\":{\"value\":{\"ok\":true,\"url\":\"" + URL + "\"}}}";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final PageActLog LOG = new PageActLog(new WorkLogContext(OWNER, null, null, null, null), "browser-card:test");
     private static final BrowserTabScope PURCHASE_SCOPE = new BrowserTabScope(30L, null);
+    /** 서비스의 요청을 다시 보내는 길은 이 테스트의 대역보다 아래에 있다. 여기서는 조작 요청이 한 번만 갔는지로 본다. */
+    private static final BackgroundTasks INLINE = new BackgroundTasks() {
+        @Override
+        public Thread start(String name, Runnable task) {
+            task.run();
+            return Thread.currentThread();
+        }
+
+
+        @Override
+        public Thread unstarted(String name, Runnable task) {
+            return new Thread(task, name);
+        }
+    };
 
     private final FakeCdp cdp = new FakeCdp();
+    private final FakeBrowserScreens service = FakeBrowserScreens.over(cdp);
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
@@ -79,11 +108,11 @@ class BrowserPageActsTest {
     private final WorkLogWriter workLogs = mock(WorkLogWriter.class);
     private final WorkLogResults workLogResults = mock(WorkLogResults.class);
     private final List<WorkLogEntry> logged = new ArrayList<>();
-    private final List<Integer> sentBeforeLog = new ArrayList<>();
+    private final List<Integer> actsBeforeLog = new ArrayList<>();
     private final AtomicReference<Runnable> kick = new AtomicReference<>();
     private final AtomicBoolean heldDuring = new AtomicBoolean();
-    private volatile String readValue;
     private BrowserAgentTabs agentTabs;
+    private BrowserTabControl tabs;
     private BrowserPageActs acts;
 
     private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
@@ -107,25 +136,20 @@ class BrowserPageActsTest {
             };
         });
         cdp.pages.add(new CdpTarget("T1", "신청서", URL));
-        cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
-        cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
-        readValue = read(ELEMENTS);
-        // 읽기 식이면 지금 화면을, 요소 하나를 다루는 식이면 했다는 답을 돌려준다
-        cdp.onSend = () -> {
-            FakeCdp.Sent last = cdp.sent.getLast();
-            heldDuring.set(heldDuring.get() || agentTabs.held(11L, "T1"));
-            if ("Runtime.evaluate".equals(last.method())) {
-                cdp.responses.put("Runtime.evaluate", String.valueOf(last.params().get("expression")).contains("\"op\":") ? OK : readValue);
-            }
-        };
+        show(ELEMENTS);
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
+        tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
-            mock(BrowserStartupCookies.class), FakeBrowserScreens.relayOnly(cdp, cdp), mock(UserBrowserRevival.class), FakeBrowserScreens.over(cdp));
-        acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs, workLogResults);
+            mock(BrowserStartupCookies.class), FakeBrowserScreens.relayOnly(cdp, cdp), mock(UserBrowserRevival.class), service);
+        acts = new BrowserPageActs(tabs, cdp, service, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
+            workLogResults, INLINE);
+        service.acting = act -> {
+            heldDuring.set(agentTabs.held(11L, "T1"));
+            return FakeBrowserScreens.allDone(act);
+        };
         when(workLogs.record(any())).thenAnswer(call -> {
             logged.add(call.getArgument(0));
-            sentBeforeLog.add(commands().size());
+            actsBeforeLog.add(service.acts.size());
             WorkLog row = mock(WorkLog.class);
             when(row.id()).thenReturn(100L + logged.size());
             return row;
@@ -134,12 +158,12 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("단계마다 그 단계의 명령을 보내기 전에 작업 기록을 남기고 끝나면 결과를 채운다. 요약에는 넣은 글이 없고 원문에만 있다")
-    void logsEachStepBeforeSending() {
+    @DisplayName("쓰기 단계의 작업 기록을 모두 조작 요청 전에 남기고 끝나면 결과를 채운다. 요약에는 넣은 글이 없고 원문에만 있다")
+    void logsEveryStepBeforeSending() {
         PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
 
-        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
-        assertThat(sentBeforeLog).as("기록할 때마다 앞 단계의 명령만 나가 있다").containsExactly(0, 1);
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2, "T1"));
+        assertThat(actsBeforeLog).as("줄을 남길 때는 조작 요청이 아직 가지 않았다").containsExactly(0, 0);
         assertThat(logged).extracting(WorkLogEntry::sourceKey).containsExactly("browser-card:test:0", "browser-card:test:1");
         assertThat(logged).extracting(WorkLogEntry::kind).containsOnly(WorkLogKind.BROWSER);
         assertThat(logged.getFirst().summary()).isEqualTo("booking.example.com 에서 글자를 넣었다").doesNotContain("홍길동");
@@ -151,81 +175,100 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("작업 기록을 남기지 못하면 그 단계부터 하지 않는다")
-    void stopsWhenLogFails() {
-        when(workLogs.record(any())).thenThrow(new IllegalStateException("work log"));
+    @DisplayName("작업 기록을 하나라도 남기지 못하면 조작 요청을 보내지 않고, 이미 남긴 앞 줄은 실패로 채운다")
+    void sendsNothingWhenAnyLogFails() {
+        WorkLog first = mock(WorkLog.class);
+        when(first.id()).thenReturn(101L);
+        when(workLogs.record(any())).thenReturn(first).thenThrow(new IllegalStateException("work log"));
 
         PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
 
-        assertThat(result).isEqualTo(new PageActResult(PageActStatus.NOT_LOGGED, 0));
-        assertThat(commands()).isEmpty();
-        assertThat(cdp.sent("Input.insertText")).isEmpty();
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.NOT_LOGGED, 0, "T1"));
+        assertThat(service.count("screen.act")).isZero();
+        verify(workLogResults).settle(101L, WorkLogResult.FAILED);
     }
 
 
     @Test
-    @DisplayName("승인 때 화면이면 그 순서대로 글자를 넣고 누르며, 하는 동안 탭을 쥐고 끝나면 놓는다")
-    void runsStepsInOrderWhileHolding() {
-        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
+    @DisplayName("묶음 조작은 단계 수와 무관하게 읽기 한 번과 조작 한 번이고, 단계를 그 순서대로 보내며 하는 동안 탭을 쥐고 끝나면 놓는다")
+    void readsOnceAndSendsOneActWhileHolding() {
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"), PageStep.type("e1", "김철수")), false);
 
-        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
-        assertThat(cdp.sent("Input.insertText")).singleElement().extracting(sent -> sent.params().get("text")).isEqualTo("홍길동");
-        List<String> commands = cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression")))
-            .filter(expression -> expression.contains("\"op\":")).toList();
-        assertThat(commands).hasSize(2);
-        assertThat(commands.get(0)).contains("\"ref\":\"e1\"", "\"op\":\"focus\"");
-        assertThat(commands.get(1)).contains("\"ref\":\"e2\"", "\"op\":\"click\"");
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 3, "T1"));
+        assertThat(service.calls).containsExactly("screen.read", "screen.act");
+        Act sent = service.acts.getFirst();
+        assertThat(sent.tabId()).isEqualTo("T1");
+        assertThat(sent.documentUrl()).isEqualTo(URL);
+        assertThat(sent.document()).isEqualTo(DOCUMENT);
+        assertThat(sent.steps()).extracting(ActStep::action).containsExactly("type", "click", "type");
+        assertThat(sent.steps().get(0)).isEqualTo(new ActStep("type", new ActTarget("e1", "input", "이름", false, "", null), "홍길동", null, null, false, false));
+        assertThat(sent.steps().get(1)).isEqualTo(new ActStep("click", new ActTarget("e2", "button", "다음", false, "", null), null, null, null, false, false));
         assertThat(heldDuring).isTrue();
         assertThat(agentTabs.held(11L, "T1")).isFalse();
-        assertThat(cdp.closedByUs("T1")).isTrue();
     }
 
 
     @Test
-    @DisplayName("단계 사이에 내부 주소로 이동하면 남은 단계를 멈춘다")
-    void stopsWhenPageMovesToInternalAddressBetweenSteps() {
+    @DisplayName("부르는 쪽이 방금 읽은 결과를 넘기면 다시 읽지 않고 조작 요청 한 번만 보낸다")
+    void doesNotReadAgainWhenCallerAlreadyRead() {
+        ScreenRead seen = tabs.read(OWNER, null, List.of());
+        service.calls.clear();
+        List<PageStep> steps = List.of(PageStep.click("e2"));
 
-        cdp.onSend = () -> {
-            FakeCdp.Sent last = cdp.sent.getLast();
-            if ("Runtime.evaluate".equals(last.method())) {
-                boolean command = String.valueOf(last.params().get("expression")).contains("\"op\":");
-                // 첫 단계가 끝난 뒤 내부 주소로 이동한다
-                cdp.responses.put("Runtime.evaluate", command ? OK
-                    : cdp.sent("Runtime.evaluate").size() > 1 ? read(ELEMENTS).replace(URL, "https://office.internal/") : readValue);
-            }
-        };
-        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
-        assertThat(result.status()).isEqualTo(PageActStatus.STOPPED);
-        assertThat(result.done()).isEqualTo(1);
+        PageActResult result = acts.act(OWNER, PageActScreen.seen(seen, List.of()), screen(ELEMENTS, steps), steps, false, LOG);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(service.calls).containsExactly("screen.act");
     }
 
 
     @Test
-    @DisplayName("실행 직전 대상 요소의 이름이 승인 때와 다르면 아무것도 하지 않는다")
+    @DisplayName("고르기는 선택지 이름을, 켜고 끄는 요소는 켜짐 상태를 대상 줄에 넣어 보낸다")
+    void sendsOptionAndToggleState() {
+        String form = """
+            [{"ref":"e1","kind":"input","label":"동의","toggle":true,"checked":false},
+            {"ref":"e2","kind":"select","label":"시작 연도","options":["2024","2025"]},
+            {"ref":"e3","kind":"button","label":"알림","toggle":true}]""";
+        show(form);
+
+        PageActResult result = act(form, List.of(PageStep.click("e1"), PageStep.select("e2", "2025"), PageStep.click("e3")), false);
+
+        assertThat(result.status()).isEqualTo(PageActStatus.DONE);
+        List<ActStep> steps = service.acts.getFirst().steps();
+        assertThat(steps.get(0).target().state()).isEqualTo(false);
+        assertThat(steps.get(1)).isEqualTo(new ActStep("select", new ActTarget("e2", "select", "시작 연도", false, "", null), null, "2025", null, false, false));
+        assertThat(steps.get(2).target().state()).isEqualTo("unknown");
+    }
+
+
+    @Test
+    @DisplayName("읽은 화면에서 대상 요소의 이름이 승인 때와 다르면 조작 요청을 보내지 않는다")
     void refusesChangedTarget() {
-        PageActResult result = act(ELEMENTS.replace("이름", "성명"), List.of(PageStep.type("e1", "홍길동")), false);
+        show(ELEMENTS.replace("이름", "성명"));
 
-        assertThat(result).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
-        assertThat(cdp.sent("Input.insertText")).isEmpty();
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
+        assertThat(service.count("screen.act")).isZero();
+        assertThat(logged).isEmpty();
     }
 
 
     @Test
-    @DisplayName("광고·소식처럼 대상이 아닌 영역의 글이 승인 뒤와 단계 사이에 바뀌어도 같은 문서면 글자를 넣고 누른다")
+    @DisplayName("광고·소식처럼 대상이 아닌 영역의 글이 승인 뒤에 바뀌어도 같은 문서면 조작을 보낸다")
     void ignoresMovingAreaOnSameDocument() {
-        readValue = read(MOVING.formatted("소식 2"));
-        changeAfterFirstCommand(read(MOVING.formatted("소식 3")));
+        String moving = ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"link\",\"label\":\"%s\"}]");
+        show(moving.formatted("소식 2"));
 
-        PageActResult result = act(MOVING.formatted("소식 1"), List.of(PageStep.type("e1", "가습기"), PageStep.click("e2")), false);
+        PageActResult result = act(moving.formatted("소식 1"), List.of(PageStep.type("e1", "가습기"), PageStep.click("e2")), false);
 
-        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
-        assertThat(cdp.sent("Input.insertText")).singleElement().extracting(sent -> sent.params().get("text")).isEqualTo("가습기");
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2, "T1"));
     }
 
 
     @Test
-    @DisplayName("이름이 같은 요소가 여럿인 대상은 앞에 요소가 끼어 이웃 요소가 그 번호로 밀려 오거나 다른 영역이 바뀌면 아무것도 하지 않는다")
-    void refusesShiftedTwinTarget() {
+    @DisplayName("이름이 같은 요소가 여럿인 대상은 화면 전체의 요소 줄을 함께 보내고, 이웃 요소가 그 번호로 밀려 오거나 다른 영역이 바뀌면 보내지 않는다")
+    void sendsRowsForTwinTargetAndRefusesShiftedOnes() {
         String twins = """
             [{"ref":"e1","kind":"link","label":"소식 1"},
             {"ref":"e2","kind":"button","label":"담기"},
@@ -234,135 +277,240 @@ class BrowserPageActsTest {
         String approved = screen(twins, steps);
 
         // 앞에 「담기」 가 하나 끼어 승인한 두 번째 「담기」 자리(e3)에 다른 「담기」 가 왔다
-        readValue = read("""
+        show("""
             [{"ref":"e1","kind":"link","label":"소식 1"},
             {"ref":"e2","kind":"button","label":"담기"},
             {"ref":"e3","kind":"button","label":"담기"},
             {"ref":"e4","kind":"button","label":"담기"}]""");
-        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         // 이름이 같은 요소가 여럿이면 다른 영역의 글이 바뀌어도 그 번호의 요소를 믿지 않는다
-        readValue = read(twins.replace("소식 1", "소식 2"));
-        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
-        readValue = read(twins);
-        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+        show(twins.replace("소식 1", "소식 2"));
+        assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(service.count("screen.act")).isZero();
+
+        show(twins);
+        assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(service.acts.getFirst().steps().getFirst().target().rows()).isEqualTo(List.of(
+            List.of("e1", "link", "소식 1", false), List.of("e2", "button", "담기", false), List.of("e3", "button", "담기", false)));
     }
 
 
     @Test
-    @DisplayName("승인 때 이름이 하나뿐이던 대상과 같은 이름의 요소가 실행 때 생기면 아무것도 하지 않는다")
+    @DisplayName("승인 때 이름이 하나뿐이던 대상과 같은 이름의 요소가 실행 때 생기면 조작 요청을 보내지 않는다")
     void refusesWhenTargetGetsTwin() {
         List<PageStep> steps = List.of(PageStep.click("e2"));
         String approved = screen(ELEMENTS, steps);
-        readValue = read(ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"다음\"}]"));
+        show(ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"다음\"}]"));
 
-        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(service.count("screen.act")).isZero();
     }
 
 
     @Test
-    @DisplayName("붙은 뒤 화면을 읽기 전에 사람이 넘겨받았으면 읽지도 다루지도 않고 넘겨받음으로 끝낸다")
-    void stopsBeforeReadWhenTakenOver() {
-        when(owners.human(OWNER)).thenReturn(false, true);
-
-        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false)).isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 0));
-        assertThat(cdp.sent("Runtime.evaluate")).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("요소가 같아도 다른 페이지로 갔거나 새로 고친 문서면 아무것도 하지 않는다")
+    @DisplayName("요소가 같아도 다른 페이지로 갔거나 새로 고친 문서면 조작 요청을 보내지 않는다")
     void refusesOtherDocument() {
         List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"));
         String approved = screen(ELEMENTS, steps);
 
-        readValue = read(ELEMENTS, URL + "?step=2", DOCUMENT);
-        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
-        readValue = read(ELEMENTS, URL, "1764374460000.25");
-        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
-        assertThat(cdp.sent("Input.insertText")).isEmpty();
+        cdp.pages.set(0, new CdpTarget("T1", "신청서", URL + "?step=2"));
+        cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL + "?step=2", DOCUMENT));
+        assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        cdp.pages.set(0, new CdpTarget("T1", "신청서", URL));
+        cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL, "1764374460000.25"));
+        assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(service.count("screen.act")).isZero();
     }
 
 
     @Test
-    @DisplayName("한 단계 뒤 남은 단계의 대상 요소가 바뀌거나 문서가 바뀌면 남은 단계를 멈추고, 이미 다룬 요소가 바뀐 것은 보지 않는다")
-    void stopsWhenTargetOrDocumentChangesMidway() {
-        List<PageStep> steps = List.of(PageStep.click("e2"), PageStep.type("e1", "홍길동"));
-        for (String after : List.of(read(ELEMENTS.replace("이름", "성명")), read(ELEMENTS, URL, "1764374460000.25"))) {
-            readValue = read(ELEMENTS);
-            changeAfterFirstCommand(after);
-            assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
+    @DisplayName("사람만 할 요소는 보내지 않고, 멈출 곳이 있으면 모든 단계 뒤에 넘긴다. 넘기기만 하는 카드는 읽기만 하고 화면이 다르면 넘기지 않는다")
+    void neverSendsHumanOnlyAndHandsOff() {
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e3")), false).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(service.count("screen.act")).isZero();
+
+        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), true)).isEqualTo(new PageActResult(PageActStatus.HANDED_OFF, 1, "T1"));
+        assertThat(service.acts.getFirst().steps()).extracting(step -> step.target().ref()).containsExactly("e1");
+
+        service.acts.clear();
+        assertThat(act(ELEMENTS, List.of(), true)).isEqualTo(new PageActResult(PageActStatus.HANDED_OFF, 0, "T1"));
+        cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL, "1764374460000.25"));
+        assertThat(act(ELEMENTS, List.of(), true).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람 몫 단계가 뒤에 섞인 계획은 그 앞까지만 보내고 한 것까지 알린 뒤 멈춘다")
+    void sendsOnlyStepsBeforeHumanOnly() {
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e3"), PageStep.click("e2")), false);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1, "T1"));
+        assertThat(service.acts.getFirst().steps()).extracting(step -> step.target().ref()).containsExactly("e1");
+        assertThat(logged).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 대상이 달라져 멈췄다고 답하면 한 단계가 없을 때 화면이 바뀐 것으로, 있으면 멈춤으로 끝내고 하지 않은 단계의 줄을 실패로 채운다")
+    void mapsChangedReply() {
+        List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"), PageStep.type("e1", "김철수"));
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.CHANGED));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
+        verify(workLogResults).settle(101L, WorkLogResult.FAILED);
+        verify(workLogResults).settle(102L, WorkLogResult.FAILED);
+        verify(workLogResults).settle(103L, WorkLogResult.FAILED);
+
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 1, BrowserScreenLink.CHANGED));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1, "T1"));
+        verify(workLogResults).settle(104L, WorkLogResult.DONE);
+        verify(workLogResults).settle(105L, WorkLogResult.FAILED);
+        verify(workLogResults).settle(106L, WorkLogResult.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 편집기 글이 비었거나 동작이 실패했다고 답하면 멈춘 단계의 줄은 결과를 모르는 것으로, 그 뒤는 실패로 채운다")
+    void mapsClearedAndFailedReply() {
+        List<PageStep> steps = List.of(PageStep.type("e1", "안녕\n다음 줄"), PageStep.click("e2"));
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.CLEARED));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.EDITOR_CLEARED, 0, "T1"));
+        verify(workLogResults).settle(101L, WorkLogResult.UNKNOWN);
+        verify(workLogResults).settle(102L, WorkLogResult.FAILED);
+
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
+        verify(workLogResults).settle(103L, WorkLogResult.UNKNOWN);
+
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 1, BrowserScreenLink.FAILED));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1, "T1"));
+        verify(workLogResults).settle(105L, WorkLogResult.DONE);
+        verify(workLogResults).settle(106L, WorkLogResult.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 아무것도 하지 않고 서명해 거절하면 모든 줄을 실패로 채워 확인 중으로 남는 줄이 없다")
+    void settlesEveryLineOnSignedRefusal() {
+        List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"));
+        service.actAnswer = new BrowserScreenLink.Refused<>("page_changed", "", "", "");
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
+        service.actAnswer = new BrowserScreenLink.Refused<>("tab_in_use", "", "", "");
+        assertThat(act(ELEMENTS, steps, false).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
+        service.actAnswer = new BrowserScreenLink.Refused<>("blocked_site", "", "", "");
+        assertThat(act(ELEMENTS, steps, false).status()).isEqualTo(PageActStatus.NON_PUBLIC_ADDRESS);
+        service.actAnswer = new BrowserScreenLink.Refused<>("owned_site", "", "mail", "");
+        assertThat(act(ELEMENTS, steps, false).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        service.actAnswer = new BrowserScreenLink.Refused<>("page_unreachable", "", "", "");
+        assertThat(act(ELEMENTS, steps, false).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        service.actAnswer = new BrowserScreenLink.Refused<>("tab_crashed", "", "", "T1");
+        assertThatThrownBy(() -> act(ELEMENTS, steps, false)).isInstanceOfSatisfying(CrashedTabException.class, ex -> assertThat(ex.tabId()).isEqualTo("T1"));
+
+        for (long id = 101; id <= 112; id++) {
+            verify(workLogResults).settle(id, WorkLogResult.FAILED);
         }
-        assertThat(cdp.sent("Input.insertText")).isEmpty();
-
-        // 누른 「다음」 이 「확인」 으로 바뀌어도 남은 칸이 그대로면 이어서 넣는다
-        readValue = read(ELEMENTS);
-        changeAfterFirstCommand(read(ELEMENTS.replace("다음", "확인")));
-        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        verify(workLogResults, never()).settle(anyLong(), ArgumentMatchers.eq(WorkLogResult.UNKNOWN));
     }
 
 
     @Test
-    @DisplayName("사람만 할 요소는 누르지도 채우지도 않고, 멈출 곳이 있으면 모든 단계 뒤에 넘긴다")
-    void neverTouchesHumanOnlyAndHandsOff() {
-        assertThat(act(ELEMENTS, List.of(PageStep.click("e3")), false).status())
-            .isEqualTo(PageActStatus.SCREEN_CHANGED);
-
-        PageActResult handed = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), true);
-
-        assertThat(handed).isEqualTo(new PageActResult(PageActStatus.HANDED_OFF, 1));
-        assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
-            .noneMatch(expression -> expression.contains("\"ref\":\"e3\""));
+    @DisplayName("서비스가 성공으로 답해도 단계 직전의 주소가 플러그인이 맡는 사이트이거나 공개 웹 주소가 아니면 그 단계부터 실패로 기록한다")
+    void recordsFailureWhenReplyUrlIsOwnedOrInternal() {
+        List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"));
+        for (String moved : List.of("https://mail.example.org/inbox", "https://office.internal/")) {
+            service.acting = act -> {
+                Acted all = FakeBrowserScreens.stoppedAt(act, 2, null);
+                ActedStep second = all.steps().get(1);
+                return new BrowserScreenLink.Done<>(new Acted(act.tabId(), 2, null,
+                    List.of(all.steps().getFirst(), new ActedStep(moved, second.document(), second.target()))));
+            };
+            PageActResult result = acts.act(OWNER, PageActScreen.unread("T1", List.of(new OwnedSite("mail.example.org", "mail"))), screen(ELEMENTS, steps),
+                steps, false, LOG);
+            assertThat(result).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1, "T1"));
+        }
+        verify(workLogResults).settle(101L, WorkLogResult.DONE);
+        verify(workLogResults).settle(102L, WorkLogResult.FAILED);
+        verify(workLogResults).settle(103L, WorkLogResult.DONE);
+        verify(workLogResults).settle(104L, WorkLogResult.FAILED);
     }
 
 
     @Test
-    @DisplayName("사람이 하는 도중 「직접 할게요」 로 넘겨받으면 연결을 닫고 남은 단계를 멈춘다")
-    void stopsWhenHumanTakesOver() {
-        cdp.onSend = () -> {
-            FakeCdp.Sent last = cdp.sent.getLast();
-            if ("Input.insertText".equals(last.method())) {
-                kick.get().run();
-            }
-            if ("Runtime.evaluate".equals(last.method())) {
-                cdp.responses.put("Runtime.evaluate", String.valueOf(last.params().get("expression")).contains("\"op\":") ? OK : readValue);
-            }
+    @DisplayName("서비스가 성공으로 답해도 대상 줄이나 문서가 보낸 것과 다르면 실패로 기록하고, 번호만 밀린 대상은 같은 것으로 본다")
+    void recordsFailureWhenReplyTargetDiffers() {
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        service.acting = act -> new BrowserScreenLink.Done<>(new Acted(act.tabId(), 1, null,
+            List.of(new ActedStep(URL, DOCUMENT, new ActTarget("e2", "button", "결제", false, "", null)))));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
+        verify(workLogResults).settle(101L, WorkLogResult.FAILED);
+
+        service.acting = act -> new BrowserScreenLink.Done<>(new Acted(act.tabId(), 1, null,
+            List.of(new ActedStep(URL, "1764374460000.25", new ActTarget("e2", "button", "다음", false, "", null)))));
+        assertThat(act(ELEMENTS, steps, false).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        verify(workLogResults).settle(102L, WorkLogResult.FAILED);
+
+        service.acting = act -> new BrowserScreenLink.Done<>(new Acted(act.tabId(), 1, null,
+            List.of(new ActedStep(URL, DOCUMENT, new ActTarget("e5", "button", "다음", false, "", null)))));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        verify(workLogResults).settle(103L, WorkLogResult.DONE);
+    }
+
+
+    @Test
+    @DisplayName("묶음 도중 사람이 「직접 할게요」 로 넘겨받으면 그 조작의 번호로 멈춤을 보내고 사람이 가져감으로 끝낸다. 하지 않은 단계의 줄은 실패다")
+    void sendsStopWhenHumanTakesOver() {
+        service.acting = act -> {
+            kick.get().run();
+            return new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 1, BrowserScreenLink.TAKEN));
         };
 
         PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
 
-        assertThat(result.status()).isEqualTo(PageActStatus.TAKEN_OVER);
-        assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
-            .noneMatch(expression -> expression.contains("\"op\":\"click\""));
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 1, "T1"));
+        assertThat(service.stops).containsExactly(service.acts.getFirst().actId());
+        assertThat(service.acts.getFirst().actId()).matches("^[A-Za-z0-9_-]{1,64}$");
+        verify(workLogResults).settle(101L, WorkLogResult.DONE);
+        verify(workLogResults).settle(102L, WorkLogResult.FAILED);
     }
 
 
     @Test
-    @DisplayName("앞 단계가 페이지를 옮겨 다음 화면을 읽지 못하면 한 것까지 알리고 멈춘다. 넘기기만 하는 카드도 화면이 다르면 넘기지 않는다")
-    void stopsAfterNavigationAndChecksStopOnlyCard() {
-        cdp.onSend = () -> {
-            FakeCdp.Sent last = cdp.sent.getLast();
-            if ("Runtime.evaluate".equals(last.method())) {
-                boolean command = String.valueOf(last.params().get("expression")).contains("\"op\":");
-                cdp.responses.put("Runtime.evaluate", command ? OK : readValue);
-                if (command) {
-                    cdp.failMethod = "Page.getFrameTree";
-                }
-            }
+    @DisplayName("탭을 쥔 직후 사람이 넘겨받았으면 조작 요청을 보내지 않고 사람이 가져감으로 끝내며 남긴 줄을 실패로 채운다")
+    void sendsNothingWhenTakenOverBeforeSending() {
+        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+            when(owners.human(OWNER)).thenReturn(true);
+            return (BrowserUsageHandle)() -> {
+            };
+        });
+
+        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false)).isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 0, "T1"));
+        assertThat(service.count("screen.act")).isZero();
+        verify(workLogResults).settle(101L, WorkLogResult.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 다 했다고 답한 뒤에도 사람이 쥐고 있으면 사람이 가져감으로 끝낸다")
+    void checksHumanHoldAfterReply() {
+        service.acting = act -> {
+            when(owners.human(OWNER)).thenReturn(true);
+            return FakeBrowserScreens.allDone(act);
         };
 
-        assertThat(act(ELEMENTS, List.of(PageStep.click("e2"), PageStep.type("e1", "홍길동")), false))
-            .isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e2")), false)).isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 1, "T1"));
+    }
 
-        cdp.failMethod = null;
-        cdp.onSend = () -> {
-        };
-        cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL, "1764374460000.25"));
-        assertThat(act(ELEMENTS, List.of(), true).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
-        // 멈출 단추는 누르지 않으므로 넘기기만 하는 카드는 같은 문서인지만 본다
-        cdp.responses.put("Runtime.evaluate", read(ELEMENTS.replace("신청하기", "확인")));
-        assertThat(act(ELEMENTS, List.of(), true).status()).isEqualTo(PageActStatus.HANDED_OFF);
-        cdp.responses.put("Runtime.evaluate", read(ELEMENTS));
-        assertThat(act(ELEMENTS, List.of(), true).status()).isEqualTo(PageActStatus.HANDED_OFF);
+
+    @Test
+    @DisplayName("조작 요청에 답이 없으면 다시 보내지 않고 닿지 못함으로 끝내며, 단계가 됐을 수 있어 모든 줄을 결과를 모르는 것으로 채운다")
+    void doesNotResendUnreachableAct() {
+        service.actAnswer = new BrowserScreenLink.Unreachable<>();
+
+        assertThatThrownBy(() -> act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false))
+            .isInstanceOf(IllegalStateException.class);
+        assertThat(service.count("screen.act")).isEqualTo(1);
+        verify(workLogResults).settle(101L, WorkLogResult.UNKNOWN);
+        verify(workLogResults).settle(102L, WorkLogResult.UNKNOWN);
     }
 
 
@@ -376,193 +524,164 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("사람이 쥐고 있으면 붙지 않고, 목록에 없는 탭과 내부 주소에는 붙지 않는다")
-    void refusesHeldUnknownAndInternal() {
+    @DisplayName("사람이 쥐고 있으면 서비스를 부르지 않고, 지금 화면이 승인한 탭이 아니거나 내부 주소면 조작 요청을 보내지 않는다")
+    void refusesHeldOtherTabAndInternal() {
         when(owners.human(OWNER)).thenReturn(true);
-        assertThatThrownBy(() -> acts.act(OWNER, "T1", "s", List.of(PageStep.click("e2")), false, LOG))
+        assertThatThrownBy(() -> acts.act(OWNER, unread(), "s", List.of(PageStep.click("e2")), false, LOG))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
+        assertThat(service.calls).isEmpty();
         when(owners.human(OWNER)).thenReturn(false);
 
-        assertThat(acts.act(OWNER, "NOPE", "s", List.of(PageStep.click("e2")), false, LOG).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
-        cdp.pages.add(new CdpTarget("INNER", "사내", "https://office.internal/"));
-        assertThat(acts.act(OWNER, "INNER", "s", List.of(PageStep.click("e2")), false, LOG).status()).isEqualTo(PageActStatus.NON_PUBLIC_ADDRESS);
-        assertThat(cdp.attached).isEmpty();
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        assertThat(acts.act(OWNER, PageActScreen.unread("NOPE", List.of()), screen(ELEMENTS, steps), steps, false, LOG))
+            .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
+        cdp.pages.set(0, new CdpTarget("T1", "사내", "https://office.internal/"));
+        assertThat(acts.act(OWNER, unread(), "s", steps, false, LOG).status()).isEqualTo(PageActStatus.NON_PUBLIC_ADDRESS);
+        assertThat(service.count("screen.act")).isZero();
     }
 
 
     @Test
-    @DisplayName("쓰기가 아닌 링크는 요소를 누르지 않고 그 주소로 탭만 옮기고, 펼치기 단추는 free_click 을 다시 보는 식으로 누른다")
-    void clicksFreeLinkByNavigating() {
-        readValue = read("""
+    @DisplayName("넘기기 카드가 지키는 탭에는 조작 요청을 보내지 않는다")
+    void refusesKeptTab() {
+        ScreenRead seen = tabs.read(OWNER, null, List.of());
+        when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of("T1"));
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+
+        assertThat(acts.act(OWNER, PageActScreen.seen(seen, List.of()), screen(ELEMENTS, steps), steps, false, LOG).status())
+            .isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("쓰기가 아닌 링크는 요소를 누르지 않고 그 목적지로 가는 단계를, 펼치기 단추는 승인 없는 누르기 표시를 단 누르기 단계를 보낸다")
+    void clicksFreeLinkByGoingToItsTarget() {
+        show("""
             [{"ref":"e1","kind":"link","label":"다음 쪽","href":"https://booking.example.com/apply?page=2","free_click":true},
             {"ref":"e2","kind":"button","label":"더 보기","free_click":true}]""");
 
-        assertThat(acts.click(OWNER, "T1", "e1")).isEqualTo(new PageClick(PageClick.Status.CLICKED, "booking.example.com"));
-        assertThat(cdp.sent("Page.navigate")).singleElement()
-            .satisfies(sent -> assertThat(sent.params()).containsEntry("url", "https://booking.example.com/apply?page=2"));
-        assertThat(commands()).isEmpty();
+        assertThat(click("e1")).isEqualTo(new PageClick(PageClick.Status.CLICKED, "booking.example.com"));
+        assertThat(service.calls).containsExactly("screen.read", "screen.act");
+        assertThat(service.acts.getFirst().steps()).containsExactly(new ActStep("goto", new ActTarget("e1", "link", "다음 쪽", false, "", null), null, null,
+            "https://booking.example.com/apply?page=2", true, false));
         assertThat(heldDuring).isTrue();
         assertThat(agentTabs.held(11L, "T1")).isFalse();
+        assertThat(logged).as("승인 없는 누르기는 쓰기가 아니라 줄을 남기지 않는다").isEmpty();
 
-        assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(commands()).singleElement().asString().contains("\"ref\":\"e2\"", "\"op\":\"click\"", "\"free\":true");
+        cdp.pages.set(0, new CdpTarget("T1", "신청서", URL));
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(service.acts.get(1).steps()).containsExactly(new ActStep("click", new ActTarget("e2", "button", "더 보기", false, "", null), null, null, null,
+            true, false));
     }
 
 
     @Test
-    @DisplayName("플러그인이 맡는 탭이나 링크 목적지는 누르지도 옮기지도 않고 맡는 쪽 호스트를 돌려준다")
+    @DisplayName("플러그인이 맡는 화면이나 링크 목적지는 조작 요청을 보내지 않고 맡는 쪽 호스트를 돌려준다")
     void refusesPluginOwnedSites() {
-        readValue = read("""
+        show("""
             [{"ref":"e1","kind":"link","label":"메일","href":"https://mail.example.org/inbox","free_click":true}]""");
 
-        assertThat(acts.click(OWNER, "T1", "e1", url -> url.contains("mail.example.org")))
+        assertThat(acts.click(OWNER, unread(), "e1", url -> url.contains("mail.example.org")))
             .isEqualTo(new PageClick(PageClick.Status.OWNED_SITE, "mail.example.org"));
-        assertThat(cdp.sent("Page.navigate")).isEmpty();
-
-        assertThat(acts.click(OWNER, "T1", "e1", url -> url.contains("booking.example.com")))
+        assertThat(acts.click(OWNER, unread(), "e1", url -> url.contains("booking.example.com")))
             .isEqualTo(new PageClick(PageClick.Status.OWNED_SITE, "booking.example.com"));
-        assertThat(cdp.sent("Page.navigate")).isEmpty();
+        assertThat(service.count("screen.act")).isZero();
     }
 
 
     @Test
-    @DisplayName("탭 목록을 본 뒤 읽기 전에 문서가 플러그인이 맡는 사이트로 옮겨 갔으면 요소를 누르지 않는다")
-    void refusesDocumentMovedToOwnedSite() {
-        readValue = read("""
-            [{"ref":"e2","kind":"button","label":"더 보기","free_click":true}]""").replace(URL, "https://mail.example.org/inbox");
-
-        assertThat(acts.click(OWNER, "T1", "e2", url -> url.contains("mail.example.org")))
-            .isEqualTo(new PageClick(PageClick.Status.OWNED_SITE, "mail.example.org"));
-        assertThat(commands()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("접속하지 못한 주소의 Chrome 오류 화면이 뜬 탭은 요소를 누르지 않고 접속하지 못했다(page_unreachable)로 알린다")
+    @DisplayName("접속하지 못한 주소의 Chrome 오류 화면이 뜬 탭은 조작 요청을 보내지 않고 접속하지 못했다(page_unreachable)로 알린다")
     void refusesClickOnChromeErrorPage() {
-        readValue = read("""
-            [{"ref":"e2","kind":"button","label":"다시 시도","free_click":true}]""").replace(URL, "chrome-error://chromewebdata/");
+        cdp.responses.put("Runtime.evaluate", read("""
+            [{"ref":"e2","kind":"button","label":"다시 시도","free_click":true}]""", "chrome-error://chromewebdata/", DOCUMENT));
 
-        assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClick.Status.PAGE_UNREACHABLE);
-        assertThat(commands()).isEmpty();
-        assertThat(heldDuring).isFalse();
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_UNREACHABLE);
+        assertThat(service.count("screen.act")).isZero();
     }
 
 
     @Test
-    @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 내부 주소로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
+    @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 내부 주소로 가는 링크는 조작 요청을 보내지 않고 탭도 쥐지 않는다")
     void refusesWriteClicks() {
-        readValue = read("""
+        show("""
             [{"ref":"e1","kind":"button","label":"다음"},
             {"ref":"e2","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true},
             {"ref":"e3","kind":"link","label":"사내","href":"https://office.internal/","free_click":true},
             {"ref":"e4","kind":"input","label":"동의","toggle":true,"checked":false,"free_click":true}]""");
 
-        assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
-        assertThat(acts.click(OWNER, "T1", "e3").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
-        assertThat(acts.click(OWNER, "T1", "e4").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(OWNER, "T1", "e9").status()).isEqualTo(PageClick.Status.UNKNOWN_ELEMENT);
-        assertThat(acts.click(OWNER, "NOPE", "e1").status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
-        assertThat(cdp.sent("Page.navigate")).isEmpty();
-        assertThat(commands()).isEmpty();
-        assertThat(heldDuring).isFalse();
+        assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
+        assertThat(click("e3").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
+        assertThat(click("e4").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(click("e9").status()).isEqualTo(PageClick.Status.UNKNOWN_ELEMENT);
+        assertThat(acts.click(OWNER, PageActScreen.unread("NOPE", List.of()), "e1", url -> false).status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
+        assertThat(service.count("screen.act")).isZero();
+        verify(holds, never()).watch(anyLong(), any());
 
         when(owners.human(OWNER)).thenReturn(true);
-        assertThatThrownBy(() -> acts.click(OWNER, "T1", "e1"))
+        assertThatThrownBy(() -> click("e1"))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
     }
 
 
     @Test
-    @DisplayName("승인한 뒤 사람이 스위치를 바꿨으면 그 누르기를 하지 않는다")
+    @DisplayName("누르기는 서비스의 답을 누르기 결과로 옮긴다. 대상이 달라졌거나 가려 누르지 못했으면 화면이 바뀐 것이고, 멈춤을 받았으면 사람이 가져감이다")
+    void mapsClickReplies() {
+        show("[{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"더 보기\",\"free_click\":true}]");
+
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.CHANGED));
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_CHANGED);
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED));
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_CHANGED);
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN));
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.TAKEN_OVER);
+        service.acting = act -> new BrowserScreenLink.Done<>(new Acted(act.tabId(), 1, null,
+            List.of(new ActedStep("https://mail.example.org/", DOCUMENT, act.steps().getFirst().target()))));
+        assertThat(acts.click(OWNER, PageActScreen.unread("T1", List.of(new OwnedSite("example.org", "mail"))), "e2", url -> false).status())
+            .as("서비스가 눌렀다고 답해도 직전 주소가 맡는 사이트면 눌렀다고 하지 않는다").isEqualTo(PageClick.Status.PAGE_CHANGED);
+
+        service.actAnswer = new BrowserScreenLink.Refused<>("page_changed", "", "", "");
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_CHANGED);
+        service.actAnswer = new BrowserScreenLink.Refused<>("tab_in_use", "", "", "");
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
+        service.actAnswer = new BrowserScreenLink.Refused<>("page_unreachable", "", "", "");
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_UNREACHABLE);
+        service.actAnswer = new BrowserScreenLink.Unreachable<>();
+        int before = service.acts.size();
+        assertThatThrownBy(() -> click("e2")).isInstanceOf(IllegalStateException.class);
+        assertThat(service.acts).as("닿지 못한 누르기는 다시 보내지 않는다").hasSize(before + 1);
+    }
+
+
+    @Test
+    @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 누르기 요청을 보내지 않는다")
+    void clickStopsWhenTakenOverAfterHolding() {
+        show("[{\"ref\":\"e1\",\"kind\":\"link\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
+        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+            when(owners.human(OWNER)).thenReturn(true);
+            return (BrowserUsageHandle)() -> {
+            };
+        });
+
+        assertThat(click("e1").status()).isEqualTo(PageClick.Status.TAKEN_OVER);
+        assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("승인한 뒤 사람이 스위치를 바꿨으면 그 누르기를 보내지 않는다")
     void refusesChangedToggle() {
         String on = "[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"인맥에게 알리기\",\"toggle\":true,\"checked\":true}]";
         List<PageStep> steps = List.of(PageStep.click("e1"));
         String approved = screen(on, steps);
 
-        readValue = read(on.replace("true}", "false}"));
-        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
-        assertThat(commands()).isEmpty();
-        readValue = read(on);
-        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
-    }
-
-
-    @Test
-    @DisplayName("체크 칸을 누르자 다른 칸이 사라져 번호가 밀려도 이름이 하나뿐인 뒤 단계는 하고, 이름이 같은 요소가 여럿인 뒤 단계는 멈춘다")
-    void relocatesUniqueTargetsAfterLayoutChange() {
-        String before = """
-            [{"ref":"e1","kind":"input","label":"진행 중","toggle":true,"checked":false},
-            {"ref":"e2","kind":"select","label":"종료 연도","options":["2025"]},
-            {"ref":"e3","kind":"button","label":"담기"},
-            {"ref":"e4","kind":"button","label":"담기"},
-            {"ref":"e5","kind":"button","label":"저장"}]""";
-        String after = """
-            [{"ref":"e1","kind":"input","label":"진행 중","toggle":true,"checked":true},
-            {"ref":"e2","kind":"button","label":"담기"},
-            {"ref":"e3","kind":"button","label":"담기"},
-            {"ref":"e4","kind":"button","label":"저장"}]""";
-        readValue = read(before);
-        changeAfterFirstCommand(read(after));
-
-        assertThat(act(before, List.of(PageStep.click("e1"), PageStep.click("e5")), false)).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
-        assertThat(commands().get(1)).contains("\"ref\":\"e4\"", "\"label\":\"저장\"");
-
-        readValue = read(before);
-        changeAfterFirstCommand(read(after));
-        assertThat(act(before, List.of(PageStep.click("e1"), PageStep.click("e4")), false)).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
-    }
-
-
-    @Test
-    @DisplayName("편집기의 줄바꿈은 조각 사이 문단 나눔으로 넣고 키 사건을 보내지 않으며, 고르기는 선택지 이름으로 고른다")
-    void insertsParagraphsAndSelects() {
-        String form = """
-            [{"ref":"e1","kind":"editor","label":"소개"},
-            {"ref":"e2","kind":"select","label":"시작 연도","options":["2024","2025"]}]""";
-        readValue = read(form);
-
-        PageActResult result = act(form, List.of(PageStep.type("e1", "첫 문단\n\n둘째 문단"), PageStep.select("e2", "2025")), false);
-
-        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
-        assertThat(cdp.sent("Input.insertText")).extracting(sent -> sent.params().get("text")).containsExactly("첫 문단", "둘째 문단");
-        assertThat(cdp.sent("Input.dispatchKeyEvent")).isEmpty();
-        assertThat(commands()).hasSize(4);
-        assertThat(commands().get(1)).contains("\"op\":\"paragraph\"", "\"after\":\"첫 문단\"");
-        assertThat(commands().get(2)).contains("\"op\":\"paragraph\"");
-        assertThat(commands().get(3)).contains("\"op\":\"select\"", "\"option\":\"2025\"");
-    }
-
-
-    @Test
-    @DisplayName("문단을 나누기 전에 편집기 글이 비었으면 남은 조각을 넣지 않고 멈춘다")
-    void stopsWhenEditorCleared() {
-        String form = "[{\"ref\":\"e1\",\"kind\":\"editor\",\"label\":\"메시지\"}]";
-        readValue = read(form);
-        cdp.onSend = () -> {
-            FakeCdp.Sent last = cdp.sent.getLast();
-            if ("Runtime.evaluate".equals(last.method())) {
-                String expression = String.valueOf(last.params().get("expression"));
-                cdp.responses.put("Runtime.evaluate", expression.contains("\"op\":\"paragraph\"")
-                    ? "{\"result\":{\"value\":{\"ok\":false,\"cleared\":true}}}" : expression.contains("\"op\":") ? OK : readValue);
-            }
-        };
-
-        assertThat(act(form, List.of(PageStep.type("e1", "안녕\n다음 줄")), false)).isEqualTo(new PageActResult(PageActStatus.EDITOR_CLEARED, 0));
-        assertThat(cdp.sent("Input.insertText")).extracting(sent -> sent.params().get("text")).containsExactly("안녕");
-    }
-
-
-    @Test
-    @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 옮기지도 누르지도 않는다")
-    void clickStopsWhenTakenOverAfterHolding() {
-        readValue = read("[{\"ref\":\"e1\",\"kind\":\"link\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
-        when(owners.human(OWNER)).thenReturn(false, true);
-
-        assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.TAKEN_OVER);
-        assertThat(cdp.sent("Page.navigate")).isEmpty();
-        assertThat(commands()).isEmpty();
+        show(on.replace("true}", "false}"));
+        assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(service.count("screen.act")).isZero();
+        show(on);
+        assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(service.acts.getFirst().steps().getFirst().target().state()).isEqualTo(true);
     }
 
 
@@ -575,115 +694,94 @@ class BrowserPageActsTest {
     }
 
 
-    private List<String> commands() {
-        return cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression")))
-            .filter(expression -> expression.contains("\"op\":")).toList();
-    }
-
-
-    /** 요소 하나를 다루는 첫 식 뒤부터 읽기 식이 {@code after} 를 돌려주게 한다. */
-    private void changeAfterFirstCommand(String after) {
-        cdp.onSend = () -> {
-            FakeCdp.Sent last = cdp.sent.getLast();
-            if ("Runtime.evaluate".equals(last.method())) {
-                boolean command = String.valueOf(last.params().get("expression")).contains("\"op\":");
-                cdp.responses.put("Runtime.evaluate", command ? OK : readValue);
-                if (command) {
-                    readValue = after;
-                }
-            }
-        };
-    }
-
-
-    /** 그 요소 목록의 화면에서 승인한 단계를 지금 화면에서 한다. */
     @Test
-    @DisplayName("허락한 마지막 사람 몫 단추만 allow_human 표시로 누르고, 마지막이 아니거나 허락이 없으면 누르지 않는다")
-    void allowHumanClicksOnlyLastGrantedButton() {
+    @DisplayName("허락한 마지막 사람 몫 단추만 사람 몫 허락 표시를 달아 보내고, 마지막이 아니면 아무것도 보내지 않는다")
+    void allowHumanOnlyOnLastGrantedButton() {
         allowPurchaseTab();
         List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
-        PageActResult done = acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE);
+        PageActResult done = acts.act(OWNER, unread(), screen(ELEMENTS, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE);
 
-        assertThat(done).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
-        assertThat(sentBeforeLog).containsExactly(0, 1);
+        assertThat(done).isEqualTo(new PageActResult(PageActStatus.DONE, 2, "T1"));
         assertThat(logged).extracting(WorkLogEntry::sourceKey).containsExactly("browser-card:test:0", "browser-card:test:1");
-        assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
-            .anyMatch(expression -> expression.contains("\"ref\":\"e3\"") && expression.contains("\"allow_human\":true"));
+        List<ActStep> sent = service.acts.getFirst().steps();
+        assertThat(sent.get(0).allowHuman()).isFalse();
+        assertThat(sent.get(1)).isEqualTo(new ActStep("click", new ActTarget("e3", "button", "신청하기", true, "", null), null, null, null, false, true));
 
-        cdp.sent.clear();
+        service.acts.clear();
         List<PageStep> early = List.of(PageStep.click("e3"), PageStep.click("e2"));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, early), early, false, true, URL, LOG, PURCHASE_SCOPE).status())
+        assertThat(acts.act(OWNER, unread(), screen(ELEMENTS, early), early, false, true, URL, LOG, PURCHASE_SCOPE).status())
             .isEqualTo(PageActStatus.SCREEN_CHANGED);
-        assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
-            .noneMatch(expression -> expression.contains("\"allow_human\":true"));
+        assertThat(service.acts).isEmpty();
     }
 
 
     @Test
-    @DisplayName("구매 허락이 있어도 작업 기록을 남기지 못한 결제 단추는 누르지 않는다")
-    void purchaseGrantStopsBeforeUnloggedStep() {
+    @DisplayName("구매 허락이 있어도 작업 기록을 남기지 못하면 결제 단추를 포함해 아무 단계도 보내지 않는다")
+    void purchaseGrantSendsNothingWhenLogFails() {
         allowPurchaseTab();
         List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
-        when(workLogs.record(any())).thenReturn(mock(WorkLog.class)).thenThrow(new IllegalStateException("work log"));
+        WorkLog first = mock(WorkLog.class);
+        when(first.id()).thenReturn(101L);
+        when(workLogs.record(any())).thenReturn(first).thenThrow(new IllegalStateException("work log"));
 
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE))
-            .isEqualTo(new PageActResult(PageActStatus.NOT_LOGGED, 1));
-        assertThat(commands()).hasSize(1);
-        assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
-            .noneMatch(expression -> expression.contains("\"allow_human\":true"));
+        assertThat(acts.act(OWNER, unread(), screen(ELEMENTS, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE))
+            .isEqualTo(new PageActResult(PageActStatus.NOT_LOGGED, 0, "T1"));
+        assertThat(service.count("screen.act")).isZero();
+        verify(workLogResults).settle(101L, WorkLogResult.FAILED);
     }
 
 
     @Test
-    @DisplayName("허락한 단계는 그 탭의 주소가 판정 때와 다르면 아무것도 하지 않는다")
+    @DisplayName("허락한 단계는 그 탭의 주소가 판정 때와 다르면 조작 요청을 보내지 않는다")
     void allowHumanRequiresSameUrl() {
         allowPurchaseTab();
         List<PageStep> steps = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1", LOG, PURCHASE_SCOPE))
-            .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
-        assertThat(cdp.sent("Runtime.evaluate")).isEmpty();
+        assertThat(acts.act(OWNER, unread(), screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1", LOG, PURCHASE_SCOPE))
+            .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
+        assertThat(service.count("screen.act")).isZero();
     }
 
 
     @Test
-    @DisplayName("실행 직전에 구매 탭 허락이 끝났거나 같은 주소의 다른 탭이면 누르지 않는다")
+    @DisplayName("보내기 직전에 구매 탭 허락이 끝났으면 조작 요청을 보내지 않는다")
     void purchaseGrantRequiresLiveHandoffForThatTab() {
-        cdp.pages.add(new CdpTarget("T2", "같은 주소", URL));
         allowPurchaseTab();
         List<PageStep> steps = List.of(PageStep.click("e2"));
         String screen = screen(ELEMENTS, steps);
-        assertThat(acts.act(OWNER, "T2", screen, steps, false, false, URL, LOG, PURCHASE_SCOPE).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
-
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
-        assertThat(acts.act(OWNER, "T1", screen, steps, false, false, URL, LOG, PURCHASE_SCOPE).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
-        assertThat(commands()).isEmpty();
+
+        assertThat(acts.act(OWNER, unread(), screen, steps, false, false, URL, LOG, PURCHASE_SCOPE).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(service.count("screen.act")).isZero();
         assertThat(logged).isEmpty();
     }
 
 
     @Test
-    @DisplayName("새 주문서 준비는 보호된 탭과 주소가 바뀐 탭을 건드리지 않고 주문서 링크로 직접 이동한다")
-    void preparationNavigatesOnlyFromTheExpectedFreeTab() {
+    @DisplayName("새 주문서 준비는 보호된 탭과 주소가 바뀐 탭을 건드리지 않고, 검증한 주문서 링크의 목적지로 가는 단계만 보낸다")
+    void preparationGoesOnlyFromTheExpectedFreeTab() {
         String checkout = "https://checkout.example.com/";
         String elements = """
-            [{"ref":"e1","kind":"link","label":"주문서 열기","href":"https://checkout.example.com/sheet","free_click":true}]""";
-        readValue = read(elements);
+            [{"ref":"e1","kind":"link","label":"주문서 열기","href":"https://checkout.example.com/sheet","free_click":true},
+            {"ref":"e2","kind":"link","label":"다른 곳","href":"https://elsewhere.example.com/","free_click":true}]""";
+        show(elements);
         List<PageStep> steps = List.of(PageStep.click("e1"));
         String screen = screen(elements, steps);
-        when(keptTabs.protection(OWNER, "T1", NOW, null)).thenReturn(BrowserTabProtection.KEPT);
-        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL, List.of(checkout), LOG).status())
+        when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of("T1"));
+        assertThat(acts.prepareCheckout(OWNER, unread(), screen, steps, false, URL, List.of(checkout), LOG).status())
             .isEqualTo(PageActStatus.UNKNOWN_TAB);
 
-        when(keptTabs.protection(OWNER, "T1", NOW, null)).thenReturn(BrowserTabProtection.FREE);
-        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL + "?moved=1", List.of(checkout), LOG).status())
+        when(keptTabs.keptTabs(OWNER, NOW, null)).thenReturn(Set.of());
+        assertThat(acts.prepareCheckout(OWNER, unread(), screen, steps, false, URL + "?moved=1", List.of(checkout), LOG).status())
             .isEqualTo(PageActStatus.SCREEN_CHANGED);
-        assertThat(cdp.sent("Page.navigate")).isEmpty();
+        List<PageStep> other = List.of(PageStep.click("e2"));
+        assertThat(acts.prepareCheckout(OWNER, unread(), screen(elements, other), other, false, URL, List.of(checkout), LOG).status())
+            .isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(service.count("screen.act")).isZero();
 
-        assertThat(acts.prepareCheckout(OWNER, "T1", screen, steps, false, URL, List.of(checkout), LOG))
-            .isEqualTo(new PageActResult(PageActStatus.DONE, 1));
-        assertThat(cdp.sent("Page.navigate")).singleElement()
-            .satisfies(sent -> assertThat(sent.params()).containsEntry("url", checkout + "sheet"));
-        assertThat(commands()).isEmpty();
+        assertThat(acts.prepareCheckout(OWNER, unread(), screen, steps, false, URL, List.of(checkout), LOG))
+            .isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(service.acts.getFirst().steps()).containsExactly(
+            new ActStep("goto", new ActTarget("e1", "link", "주문서 열기", false, "", null), null, null, checkout + "sheet", true, false));
     }
 
 
@@ -692,8 +790,25 @@ class BrowserPageActsTest {
     }
 
 
+    /** 그 요소 목록의 화면에서 승인한 단계를 지금 화면에서 한다. 읽은 것이 없는 길이라 조작이 한 번 읽는다. */
     private PageActResult act(String approvedElements, List<PageStep> steps, boolean stop) {
-        return acts.act(OWNER, "T1", screen(approvedElements, steps), steps, stop, LOG);
+        return acts.act(OWNER, unread(), screen(approvedElements, steps), steps, stop, LOG);
+    }
+
+
+    private PageClick click(String ref) {
+        return acts.click(OWNER, unread(), ref, url -> false);
+    }
+
+
+    private static PageActScreen unread() {
+        return PageActScreen.unread("T1", List.of());
+    }
+
+
+    /** 지금 화면이 그 요소 목록을 보이게 한다. */
+    private void show(String elements) {
+        cdp.responses.put("Runtime.evaluate", read(elements));
     }
 
 

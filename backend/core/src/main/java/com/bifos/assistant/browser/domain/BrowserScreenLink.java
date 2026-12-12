@@ -6,9 +6,9 @@ import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 컨테이너 안의 브라우저 서비스에 지금 화면을 다루는 동작을 시킨다(docs/features/browser/browser-service/design.md 의 「2단계 읽는 동작」).
+ * 컨테이너 안의 브라우저 서비스에 지금 화면을 다루는 동작을 시킨다(docs/features/browser/browser-service/design.md 의 「2단계 읽는 동작」 과 「3단계 바꾸는 동작」).
  *
- * <p>지금 화면은 서비스가 고른다. 동작에 탭 번호를 주지 않는다. 판정(스위치, 사람 차지, 로그인 잠금, 차례)은 부르는 쪽이 먼저 끝내고, 돌아온 주소와 탭 번호를
+ * <p>지금 화면은 서비스가 고른다. 조작만 읽은 창의 번호를 함께 보내고, 서비스는 지금 화면이 그 창일 때만 한다. 판정(스위치, 사람 차지, 로그인 잠금, 차례)은 부르는 쪽이 먼저 끝내고, 돌아온 주소와 탭 번호를
  * 다시 판정한다. 서명과 요청·응답의 모양 확인은 구현이 한다. 응답의 모양이 다르면 닿지 못한 것으로 답한다.
  */
 public interface BrowserScreenLink {
@@ -18,6 +18,18 @@ public interface BrowserScreenLink {
     String SCREEN = "screen";
     String LOGIN = "login";
     String SYSTEM = "system";
+
+    /** 조작 단계의 동작이다. {@code goto} 는 링크를 누르지 않고 그 목적지로 가는 것이다. */
+    String CLICK = "click";
+    String TYPE = "type";
+    String SELECT = "select";
+    String GOTO = "goto";
+
+    /** 조작이 끝까지 가지 못한 까닭이다. 대상이 없거나 달라졌다, 문단을 나누는 사이 편집기 글이 비었다, 멈춤을 받았다, 동작이 시간 안에 끝나지 않았거나 브라우저 오류가 났다. */
+    String CHANGED = "changed";
+    String CLEARED = "cleared";
+    String TAKEN = "taken";
+    String FAILED = "failed";
 
 
     /** 부를 컨테이너다. 열쇠는 컨테이너 번호로, 주소는 CDP 주소로 만든다. */
@@ -62,6 +74,63 @@ public interface BrowserScreenLink {
      */
     record Screen(String tabId, List<String> openerTabIds, String beforeUrl, String documentUrl, String afterUrl, JsonNode page,
         String image) {
+    }
+
+    /** 주소로 가기의 결과다. 주소 둘은 떠난 화면과 도착한 최상위 문서의 것이다. */
+    record Navigated(String tabId, String beforeUrl, String arrivedUrl) {
+    }
+
+    /**
+     * 조작 단계의 대상 줄이다. Control Plane 이 읽은 화면에서 만들고, 서비스는 지금 화면에 그대로일 때만 그 단계를 한다.
+     *
+     * @param human 사람만 할 요소인가
+     * @param state 켜고 끄는 요소의 켜짐 상태. {@code true}, {@code false}, 모르면 {@code "unknown"}, 켜고 끄는 요소가 아니면 빈 글이다
+     * @param rows 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄(번호, 종류, 이름, 사람 몫 여부). 아니면 null 이다
+     */
+    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows) {
+
+        /** 번호가 밀렸어도 같은 대상인가. 종류, 이름, 사람 몫 여부, 켜짐 상태로 본다. */
+        public boolean sameAs(ActTarget other) {
+            return kind.equals(other.kind) && label.equals(other.label) && human == other.human && state.equals(other.state);
+        }
+    }
+
+    /**
+     * 조작 단계 하나다. 무엇을 해도 되는지는 Control Plane 이 이 칸으로 정해 보낸다.
+     *
+     * @param action {@link #CLICK}, {@link #TYPE}, {@link #SELECT}, {@link #GOTO} 가운데 하나
+     * @param text 넣을 글. {@code type} 에만 있다
+     * @param option 고를 선택지 이름. {@code select} 에만 있다
+     * @param href 링크의 목적지. {@code goto} 에만 있다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다
+     * @param free 승인 없는 누르기인가. 서비스는 그 요소가 승인 없이 눌러도 되는 요소일 때만 한다
+     * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
+     */
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
+    }
+
+    /**
+     * 조작 요청이다.
+     *
+     * @param actId 이 조작의 번호. 멈춤({@link #stop})이 이 번호로 간다
+     * @param tabId Control Plane 이 읽은 창
+     * @param documentUrl 읽은 문서의 주소
+     * @param document 읽은 문서가 열린 시각. 읽기 식이 준 글 그대로다
+     */
+    record Act(String actId, String tabId, String documentUrl, String document, List<ActStep> steps) {
+    }
+
+    /** 서비스가 시작한 단계 하나의 직전 주소, 문서가 열린 시각, 그때 본 대상 줄이다. */
+    record ActedStep(String beforeUrl, String document, ActTarget target) {
+    }
+
+    /**
+     * 조작의 결과다. 넣은 글과 화면 글은 없다.
+     *
+     * @param done 실제로 한 단계 수
+     * @param stopped 끝까지 하지 못한 까닭. {@link #CHANGED}, {@link #CLEARED}, {@link #TAKEN}, {@link #FAILED} 가운데 하나이고 다 했으면 null 이다
+     * @param steps 시작한 단계마다 한 줄
+     */
+    record Acted(String tabId, int done, String stopped, List<ActedStep> steps) {
     }
 
     /** 문서 한 건의 첫 응답이다. {@code html} 은 200 HTML 일 때만 있다. */
@@ -114,13 +183,27 @@ public interface BrowserScreenLink {
     Reply<Document> document(Target target, String url, List<OwnedSite> ownedSites);
 
 
-    /** 지금 화면이다. 살아 있는 창이 없으면 빈 화면을 만든다. */
-    Reply<Tab> ensure(Target target, List<PluginTab> pluginTabs);
+    /**
+     * 지금 화면을 그 주소로 보낸다. 살아 있는 창이 없으면 서비스가 빈 화면을 만들어 간다. 닿지 못해도 다시 보내지 않는다.
+     *
+     * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다
+     */
+    Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, List<PluginTab> pluginTabs);
+
+
+    /**
+     * 지금 화면에서 단계를 차례로 한다. 서비스는 지금 화면이 그 창이고 그 문서이며 모든 단계의 대상이 그대로일 때만 첫 단계를 시작한다. 닿지 못해도 다시 보내지
+     * 않는다. 단계가 실제로 됐을 수 있다.
+     */
+    Reply<Acted> act(Target target, Act act, Rules rules);
+
+
+    /** 그 번호의 조작이 남은 단계를 하지 않게 한다. 아직 오지 않은 조작이면 와도 시작하지 않는다. */
+    Reply<Void> stop(Target target, String actId);
 
 
     /** 딸린 창을 상한에 맞추거나 일이 끝나 지금 화면만 남긴다. */
-    Reply<Void> trim(Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing,
-        boolean onlyOverflow);
+    Reply<Void> trim(Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing);
 
 
     /** 렌더러가 죽은 탭을 정리한다. 서비스는 그 탭이 여전히 죽어 있을 때만 닫는다. */
