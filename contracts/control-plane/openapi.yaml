@@ -1,8 +1,14 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 22.7.0
+  version: 25.1.0
   description: |
+    25.1.0 은 운영 배포 검사가 켜진 사용자 브라우저의 이미지 태그와 commit 을 읽는 `GET /internal/ops/browser-images` 를 더했다.
+    25.0.0 은 로그인 카드 상태의 `step` 에 누른 뒤 접힌 `WORKING`, 사이트 거부 `REJECTED`, 글 없이 돌아옴 `RETURNED` 를 더하고, 칸 `working`(누른 종류), `siteMessage`(사이트 글), `saved`(확인 안 됨으로 저장한 표시)를 더했다. `POST .../login/retry` 가 `REJECTED` 와 `RETURNED` 의 다시 해 보기도 받는다.
+    24.1.0 은 아침 브리핑에 웹 서비스를 더하고 바꾸고 지우는 `POST /api/v1/briefing/web-services`, `PATCH`, `DELETE /api/v1/briefing/web-services/{id}` 와 설정 응답의 `webServices` 칸, 오류 code `BRIEFING_WEB_READ_REQUIRED`, `BRIEFING_WEB_NOT_HTTPS`, `BRIEFING_WEB_NOT_PUBLIC`, `BRIEFING_WEB_OWNED_SITE`, `BRIEFING_WEB_SITE_MISMATCH`, `BRIEFING_WEB_SERVICE_NOT_FOUND` 를 더했다.
+    24.0.0 은 저장한 로그인의 상태 `SavedLoginStatus` 에 그 값으로 로그인한 적이 없는 `UNVERIFIED`("확인 안 됨")를 더했다. 저장한 로그인 목록 응답의 `status` 가 이 값을 낼 수 있다.
+    23.0.0 은 원격 화면 사건에서 옛 웹을 위한 tabs 사건과 BrowserScreenTabs 스키마를 지우고, 화면 입력의 tab 종류를 거절하며, Control Plane 이 낸 넘기기와 로그인 카드, 간편인증 카드의 tab 을 비운다.
+    22.8.0 은 아침 브리핑에 전체 지침과 서비스 지침을 바꾸는 `PUT /api/v1/briefing/instruction`, `PUT /api/v1/briefing/connectors/{connectorId}/instruction` 과 설정 응답의 `instruction` 칸, 오류 code `BRIEFING_ITEMS_UNREADABLE` 을 더했다.
     22.7.0 은 공통 오류 코드에 EMPTY_ANSWER 를 더한다. 대화 실행이 성공으로 끝났는데 한 번 다시 물어도 답이 비었을 때다.
     22.6.0 은 해제 응답의 oauthRevoke 에 다른 연결이 같은 앱을 써서 허락 취소를 건너뛰었는지 알리는 sharedApp 을 더한다.
     22.5.0 은 오류 코드 BROWSER_LOGIN_NOT_DONE(409)을 더하고, 로그인 카드 상태의 notice 에 다른 로그인 카드를 기다리는 값 elsewhere 를 더한다.
