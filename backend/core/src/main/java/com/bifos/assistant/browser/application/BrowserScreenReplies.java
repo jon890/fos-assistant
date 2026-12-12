@@ -7,6 +7,13 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.WebHosts;
+import com.bifos.assistant.browser.application.dto.PageClick;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActedStep;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import java.util.List;
+import lombok.extern.slf4j.Slf4j;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -16,6 +23,7 @@ import lombok.NoArgsConstructor;
  * 상태가 없고 {@link BrowserTabControl} 만 부른다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
+@Slf4j
 final class BrowserScreenReplies {
 
     /** 서비스의 원인 code 를 옮기기 전 읽기 결과로 옮긴다(설계의 「사이트 판정 순서와 응답」 표). */
@@ -72,5 +80,78 @@ final class BrowserScreenReplies {
         }
         return screen.openerTabIds().stream().limit(BrowserTabControl.MAX_LOGIN_OPENER_DEPTH)
             .anyMatch(opener -> rules.relayTabIds().contains(opener) || rules.loginTabIds().contains(opener));
+    }
+
+
+    /** 조작 요청의 답과 그 사이 사람이 가져갔는지다. */
+    record Sent(BrowserScreenLink.Reply<Acted> reply, boolean taken) {
+    }
+
+
+    /**
+     * 서명된 응답을 다시 판정해 믿을 수 있는 단계 수를 돌려준다. 단계마다 직전 주소가 공개 웹 주소이고 플러그인이 맡는 사이트가 아니며, 문서와 대상 줄이 보낸 것과
+     * 같아야 한다. 대상 줄은 번호가 밀렸을 수 있어 종류, 이름, 사람 몫 여부, 켜짐 상태로 비교한다. 걸린 단계의 번호(0부터)가 답이고, 모두 지나면 시작한 단계 수다.
+     */
+    static int verified(Acted acted, ScreenRead seen, List<ActStep> steps, List<OwnedSite> ownedSites, Predicate<String> owned) {
+        if (!acted.tabId().equals(seen.tabId())) {
+            return 0;
+        }
+        for (int i = 0; i < acted.steps().size(); i++) {
+            ActedStep step = acted.steps().get(i);
+            String host = WebHosts.host(step.beforeUrl());
+            boolean ownedSite = ownedSites.stream().anyMatch(site -> host.equals(site.host()) || host.endsWith("." + site.host()));
+            if (BrowserTabControl.nonPublicAddress(step.beforeUrl()) || ownedSite || owned.test(step.beforeUrl())
+                || !step.document().equals(seen.documentOpened()) || !step.target().sameAs(steps.get(i).target())) {
+                return i;
+            }
+        }
+        return acted.steps().size();
+    }
+
+
+    /** 단계 하나짜리 조작의 답을 누르기 결과로 옮긴다(설계의 「판정 순서와 응답」 표). */
+    static PageClick.Status clicked(Sent sent, ScreenRead seen, ActStep step, List<OwnedSite> ownedSites, Predicate<String> owned) {
+        if (sent.taken()) {
+            return PageClick.Status.TAKEN_OVER;
+        }
+        return switch (sent.reply()) {
+            case BrowserScreenLink.Unreachable<Acted> unreachable -> throw new IllegalStateException("page click failed");
+            case BrowserScreenLink.Refused<Acted> refused -> switch (refused.code()) {
+                case "page_changed" -> PageClick.Status.PAGE_CHANGED;
+                case "tab_in_use" -> PageClick.Status.UNKNOWN_TAB;
+                case "blocked_site" -> PageClick.Status.NON_PUBLIC_ADDRESS;
+                case "owned_site" -> PageClick.Status.OWNED_SITE;
+                case "page_unreachable" -> PageClick.Status.PAGE_UNREACHABLE;
+                default -> throw actFailure(refused);
+            };
+            case BrowserScreenLink.Done<Acted> done -> {
+                Acted acted = done.value();
+                if (verified(acted, seen, List.of(step), ownedSites, owned) < acted.steps().size()) {
+                    log.warn("browser page click reply did not match the request");
+                    yield PageClick.Status.PAGE_CHANGED;
+                }
+                yield acted.stopped() == null ? PageClick.Status.CLICKED
+                    : BrowserScreenLink.TAKEN.equals(acted.stopped()) ? PageClick.Status.TAKEN_OVER : PageClick.Status.PAGE_CHANGED;
+            }
+        };
+    }
+
+
+    /** 그 창이 지킬 창이거나 중계가 쥔 창인가. 그 창을 연 창까지 따라가는 판정은 서비스가 한다. */
+    static boolean inUse(BrowserScreenLink.Rules rules, String tabId) {
+        return rules.excludedTabIds().contains(tabId) || rules.relayTabIds().contains(tabId);
+    }
+
+
+    /** 표 밖의 서명된 실패다. 렌더러가 죽었으면 그 탭을 정리하게 알리고, Chromium 연결의 끊김이면 되살리기의 끊김 신호로 세도록 그 종류를 담는다. */
+    static IllegalStateException actFailure(BrowserScreenLink.Refused<Acted> refused) {
+        return switch (refused.code()) {
+            case "tab_crashed" -> new CrashedTabException(refused.tabId());
+            default -> switch (refused.kind()) {
+                case "closed" -> new CdpFailure(CdpFailure.Kind.CLOSED, "");
+                case "connect" -> new CdpFailure(CdpFailure.Kind.CONNECT, "");
+                default -> new IllegalStateException("browser service failed code=" + refused.code());
+            };
+        };
     }
 }

@@ -76,7 +76,7 @@ export type LoginCardState = {
   step: LoginStep;
   fields: LoginField[];
   notice: LoginNotice | null;
-  /** 원격 화면으로 열 탭이다. 로그인 탭이 있으면 그 탭, 없으면 멈춘 탭이다. */
+  /** 서버가 늘 비워 보낸다. 웹은 이 값을 쓰지 않고 모양만 본다. */
   tab: string | null;
   /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
   approval: LoginApproval | null;
@@ -354,7 +354,7 @@ export function callLoginCard(
 }
 
 /**
- * 칸 API 아래 동작을 부른다. 원격 화면을 열면 돌려준 상태의 `tab` 이 화면으로 열 탭이다. 카드 단추(`action`)는 그 단추 번호를,
+ * 칸 API 아래 동작을 부른다. 원격 화면은 탭 번호 없이 지금 화면을 연다. 카드 단추(`action`)는 그 단추 번호를,
  * 간편 로그인(`method`)은 고른 선택지의 번호를 본문으로 보낸다.
  */
 export function callLoginStep(

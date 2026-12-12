@@ -4275,7 +4275,7 @@ components:
         tab:
           type: string
           nullable: true
-          description: 로그인을 마친 카드는 null 이다
+          description: 늘 null 이다. 웹은 탭 번호 없이 지금 화면을 연다
         approval:
           $ref: '#/components/schemas/LoginApproval'
         providers:
@@ -5278,6 +5278,7 @@ components:
         tab:
           type: string
           nullable: true
+          description: 플러그인이 남긴 탭 번호다. Control Plane 이 낸 넘기기와 응답을 잃은 탭 확인은 null 이다. 웹은 이 값을 쓰지 않는다
         createdAt:
           type: string
           format: date-time
@@ -5635,7 +5636,7 @@ components:
           description: 카드가 준 선택지 글 가운데 하나다
     SimpleAuthStep:
       type: string
-      description: FORM 은 값을 받는다. APPROVAL 은 휴대폰 승인을 기다리며 웹이 2초마다 다시 읽는다. DONE 은 마쳤으니 카드를 done 으로 닫는다. EXPIRED 는 5분 안에 승인을 받지 못했다. SCREEN 은 카드로 넣지 못해 tab 의 원격 화면에서 사람이 한다
+      description: FORM 은 값을 받는다. APPROVAL 은 휴대폰 승인을 기다리며 웹이 2초마다 다시 읽는다. DONE 은 마쳤으니 카드를 done 으로 닫는다. EXPIRED 는 5분 안에 승인을 받지 못했다. SCREEN 은 카드로 넣지 못해 원격 화면에서 사람이 한다
       enum:
       - FORM
       - APPROVAL
@@ -5710,7 +5711,7 @@ components:
           description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함이다. 안내가 없으면 없다
         tab:
           type: string
-          description: SCREEN 에서 원격 화면으로 열 탭이다
+          description: 오지 않는다. 웹은 탭 번호 없이 지금 화면을 연다
     LoginSubmitRequest:
       type: object
       additionalProperties: false

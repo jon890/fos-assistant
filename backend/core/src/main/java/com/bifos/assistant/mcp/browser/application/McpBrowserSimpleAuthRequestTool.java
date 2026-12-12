@@ -53,6 +53,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private final BrowserTabControl tabs;
     private final SimpleAuthRequests requests;
     private final SavedLoginProperties properties;
+    private final SimpleAuthEntryCheck entryCheck;
 
 
     /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
@@ -61,7 +62,10 @@ public class McpBrowserSimpleAuthRequestTool {
     }
 
 
-    /** 도구 인자를 읽는다. 모르는 인자, 모양이 다른 요소 번호, 같은 종류 두 번이면 빈 값이다. */
+    /**
+     * 도구 인자를 읽는다. 모르는 인자, 모양이 다른 요소 번호, 같은 종류 두 번이면 빈 값이다. 앱과 칸, 요청 단추 없이 {@code entry} 만 적었으면 간편인증 칸 앞의
+     * 화면에서 여는 항목을 알리는 요청이다(설계 DECISION14).
+     */
     public static Optional<SimpleAuthCall> callOf(JsonNode arguments) {
         if (arguments == null || !arguments.isObject() || !arguments.propertyNames().stream().allMatch(ARGUMENTS::contains)) {
             return Optional.empty();
@@ -70,9 +74,16 @@ public class McpBrowserSimpleAuthRequestTool {
         JsonNode fields = arguments.path("fields");
         JsonNode entry = arguments.get("entry");
         JsonNode message = arguments.get("message");
+        if (message != null && !message.isNull() && !message.isString()) {
+            return Optional.empty();
+        }
+        String guide = message == null || message.isNull() ? null : message.asString();
+        if (!arguments.has("apps") && !arguments.has("fields") && !arguments.has("submit")) {
+            return entry != null && ref(entry) ? Optional.of(new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, entry.asString()), guide))
+                : Optional.empty();
+        }
         if (!apps.isArray() || apps.isEmpty() || apps.size() > MAX_APPS || !fields.isArray() || fields.size() > SimpleAuthValues.KINDS.size()
-            || !ref(arguments.path("submit")) || (entry != null && !entry.isNull() && !ref(entry))
-            || (message != null && !message.isNull() && !message.isString())) {
+            || !ref(arguments.path("submit")) || (entry != null && !entry.isNull() && !ref(entry))) {
             return Optional.empty();
         }
         List<String> appRefs = new ArrayList<>();
@@ -90,7 +101,7 @@ public class McpBrowserSimpleAuthRequestTool {
             fieldRefs.add(new SimpleAuthRequest.Field(field.path("ref").asString(), field.path("kind").asString()));
         }
         return Optional.of(new SimpleAuthCall(new SimpleAuthRequest(appRefs, fieldRefs, arguments.path("submit").asString(),
-            entry == null || entry.isNull() ? null : entry.asString()), message == null || message.isNull() ? null : message.asString()));
+            entry == null || entry.isNull() ? null : entry.asString()), guide));
     }
 
 
@@ -117,7 +128,8 @@ public class McpBrowserSimpleAuthRequestTool {
         }
         try {
             return tabs.current(caller.user().id())
-                .map(page -> answer(requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
+                .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
+                    : answer(requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -130,6 +142,19 @@ public class McpBrowserSimpleAuthRequestTool {
             log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
         }
+    }
+
+
+    /** 앱과 칸, 요청 단추 없이 여는 항목만 적은 요청인가. 간편인증 칸 앞의 화면에서 칸을 아직 볼 수 없을 때다(설계 DECISION14). */
+    private static boolean entryOnly(SimpleAuthRequest request) {
+        return request.entry() != null && request.apps().isEmpty() && request.fields().isEmpty() && request.submit() == null;
+    }
+
+
+    /** 그 요소와 화면을 다시 보고, 지나면 원격 화면으로 넘기게 한다. 거절이면 그 거절이 도구 결과다. */
+    private Map<String, Object> openEntry(McpCaller caller, String tabId, SimpleAuthCall call) {
+        return entryCheck.refusal(caller, tabId, call.request().entry())
+            .orElseGet(() -> answer(requests.openEntry(caller.user(), caller.originExecution().id(), tabId, call.message())));
     }
 
 
@@ -191,16 +216,19 @@ public class McpBrowserSimpleAuthRequestTool {
                 "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", SimpleAuthValues.KINDS)))));
         properties.put("submit", Map.of("type", "string", "pattern", REF.pattern(), "description", "인증 요청 단추의 요소 번호."));
         properties.put("entry", Map.of("type", "string", "pattern", REF.pattern(), "description",
-            "간편인증 화면이 탭이나 단추를 눌러야 나오는 화면이면 그 탭이나 단추의 요소 번호. 주소를 열면 바로 보이는 화면이면 넣지 않는다."));
+            "간편인증 화면이 탭이나 단추를 눌러야 나오는 화면이면 그 탭이나 단추(로그인 방식 고르기의 간편인증 항목 포함)의 요소 번호. 본인 정보 칸이 아직 화면에 없으면 "
+                + "apps, fields, submit 없이 entry 만 적어 부른다. 서버가 그 항목을 확인하고 화면에서 직접 하는 카드를 띄운다(remote_screen). "
+                + "주소를 열면 바로 보이는 화면이면 넣지 않는다."));
         properties.put("message", Map.of("type", "string", "description", "사람이 무엇을 하면 되는지 한 문장(40자 안). 값을 적지 않는다."));
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("additionalProperties", false);
-        schema.put("required", List.of("apps", "fields", "submit"));
+        // entry 만 적는 부름이 있어 필수 인자를 두지 않는다. 앱, 칸, 요청 단추를 적을 때는 셋을 모두 적어야 하고 callOf 가 본다
         schema.put("properties", properties);
         return Map.of("name", name, "description",
             "사용자가 간편인증(민간 인증서 포함)으로 로그인해 달라고 하면 browser_login_needed 를 부르지 않고 browser_page_open 으로 그 사이트의 로그인 화면을 열고 "
-                + "browser_page_read 로 간편인증 화면을 찾아 읽은 뒤 이 도구를 부른다. "
+                + "browser_page_read 로 읽은 뒤 이 도구를 부른다. 로그인 화면에서는 화면 조작 도구가 거절되므로 간편인증 탭이나 인증 앱 단추를 직접 누르지 않고, "
+                + "간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 entry 만 적어 부른다. "
                 + "「내 브라우저」 에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
                 + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
                 + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "

@@ -536,12 +536,33 @@ class BrowserTabControlTest {
 
         ownerCdp.pages.clear();
         screens.current = null;
-        ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\",\"url\":\"https://example.com/\"}}}");
         assertThat(control.navigate(OWNER, "https://example.com/", true)).map(CdpTarget::url).contains("https://example.com/");
-        assertThat(screens.calls).contains("screen.ensure");
+        assertThat(screens.calls).contains("screen.navigate").doesNotContain("screen.ensure");
+        assertThat(screens.navigated).containsExactly("https://example.com/");
 
         screens.unreachable = true;
         assertThatThrownBy(() -> control.current(OWNER)).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("주소로 가기는 서비스에 한 번만 보낸다. 닿지 못해도 다시 보내지 않고, 렌더러가 죽었다는 거절은 죽은 탭 오류이며, 내부 주소는 보내지 않는다")
+    void navigateIsSentOnce() {
+        screens.unreachable = true;
+        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true)).isInstanceOf(IllegalStateException.class);
+        assertThat(screens.count("screen.navigate")).isEqualTo(1);
+
+        screens.unreachable = false;
+        screens.navigateAnswer = new BrowserScreenLink.Refused<>("tab_crashed", "", "", "A1");
+        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true))
+            .isInstanceOfSatisfying(CrashedTabException.class, ex -> assertThat(ex.tabId()).isEqualTo("A1"));
+        screens.navigateAnswer = new BrowserScreenLink.Refused<>("owned_site", "", "", "");
+        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true)).isInstanceOf(IllegalStateException.class)
+            .isNotInstanceOf(CrashedTabException.class);
+        assertThat(screens.count("screen.navigate")).isEqualTo(3);
+
+        assertThatThrownBy(() -> control.navigate(OWNER, "http://192.168.0.1/admin", true)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(screens.count("screen.navigate")).isEqualTo(3);
     }
 
 

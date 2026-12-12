@@ -34,6 +34,16 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
     /** 읽기와 사진, 창 동작의 마감이다. 옮기기 전 CDP 명령 하나의 시간 초과와 같다. */
     static final Duration DEADLINE = Duration.ofSeconds(10);
+    /** 주소로 가기의 마감이다. 문서가 바뀔 때까지의 기다림 상한(10초)에 빈 화면을 만들고 창에 붙는 시간을 더했다. */
+    static final Duration NAVIGATE_DEADLINE = Duration.ofSeconds(12);
+    /** 조작의 단계 하나에 주는 시간이다. 서비스가 요소 하나를 다루는 기다림 상한과 같다. */
+    static final Duration STEP_DEADLINE = Duration.ofSeconds(10);
+    /** 조작의 마감에 더하는 여유다. 창을 고르고 응답을 서명해 돌려줄 시간이다. */
+    static final Duration ACT_MARGIN = Duration.ofSeconds(5);
+    /** 서비스가 받는 마감의 상한이다. 이미지의 {@code protocol.ts} 가 원본이다. */
+    static final Duration MAX_DEADLINE = Duration.ofSeconds(120);
+    /** 멈춤의 마감이다. 서비스는 화면 동작의 줄을 서지 않고 바로 답한다. */
+    static final Duration STOP_DEADLINE = Duration.ofSeconds(2);
     /** 문서 한 건의 마감이다. 옮기기 전 문서 읽기의 시간 초과와 같다. */
     static final Duration DOCUMENT_DEADLINE = Duration.ofSeconds(10);
     /** 원격 화면의 조회는 왕복 전체가 이 시간 안에 끝나야 한다. */
@@ -42,8 +52,11 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     static final int MAX_IMAGE_BASE64 = 2 * 1024 * 1024 * 4 / 3;
     /** 문서 한 건의 본문 바이트 상한이다. */
     static final int MAX_DOCUMENT_BYTES = 2_000_000;
+    /** 서비스가 받는 요청 본문의 바이트 상한이다. 이미지의 {@code server.ts} 가 원본이고, 넘으면 서비스가 읽지 않고 연결을 끊는다. */
+    static final int MAX_BODY_BYTES = 1024 * 1024;
 
     private static final Pattern TAB_ID = Pattern.compile("^[A-Za-z0-9]{1,128}$");
+    private static final Set<String> STOPPED = Set.of(CHANGED, CLEARED, TAKEN, FAILED);
     private static final String JPEG = "image/jpeg";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -80,12 +93,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
     private Reply<Screen> screen(ServiceOperation operation, Target target, Rules rules) {
         Map<String, Object> body = new LinkedHashMap<>();
-        // 그룹 차단 목록은 없어졌다. 이미지가 이 칸을 요구하는 동안 빈 목록으로 보낸다
-        body.put("blockedSites", List.of());
-        body.put("ownedSites", rules.ownedSites());
-        body.put("pluginTabs", plugins(rules.pluginTabs()));
-        body.put("excludedTabIds", List.copyOf(rules.excludedTabIds()));
-        body.put("busyRootTabIds", Map.of("relay", List.copyOf(rules.relayTabIds()), "login", List.copyOf(rules.loginTabIds())));
+        judged(body, rules);
         boolean photo = operation == ServiceOperation.SCREEN_SCREENSHOT;
         return reply(operation, client.call(operation, target.containerId(), target.cdp(), DEADLINE, true, TOOL, json(body)),
             rules.ownedSites(), result -> readScreen(result, photo));
@@ -94,7 +102,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
     @Override
     public Reply<Document> document(Target target, String url, List<OwnedSite> ownedSites) {
-        byte[] body = json(Map.of("url", url, "blockedSites", List.of(), "ownedSites", ownedSites));
+        byte[] body = json(Map.of("url", url, "ownedSites", ownedSites));
         return reply(ServiceOperation.DOCUMENT_READ, client.call(
             ServiceOperation.DOCUMENT_READ, target.containerId(), target.cdp(), DOCUMENT_DEADLINE, true, TOOL, body), ownedSites,
             BrowserServiceScreens::readDocument);
@@ -102,19 +110,53 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
-    public Reply<Tab> ensure(Target target, List<PluginTab> pluginTabs) {
-        byte[] body = json(Map.of("pluginTabs", plugins(pluginTabs)));
-        return reply(ServiceOperation.SCREEN_ENSURE, client.call(
-            ServiceOperation.SCREEN_ENSURE, target.containerId(), target.cdp(), DEADLINE, false, TOOL, body), List.of(),
-            result -> tabId(result.path("tabId")).map(id -> new Tab(id, result.path("url").asString(""))));
+    public Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, List<PluginTab> pluginTabs) {
+        byte[] body = json(Map.of("url", url, "ownedSites", ownedSites, "pluginTabs", plugins(pluginTabs)));
+        return reply(ServiceOperation.SCREEN_NAVIGATE, client.call(
+            ServiceOperation.SCREEN_NAVIGATE, target.containerId(), target.cdp(), NAVIGATE_DEADLINE, false, TOOL, body), ownedSites,
+            BrowserServiceScreens::readNavigated);
     }
 
 
     @Override
-    public Reply<Void> trim(
-        Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing, boolean onlyOverflow) {
+    public int fitting(Act act, Rules rules) {
+        // 이름이 겹치는 대상은 단계마다 화면 전체의 요소 줄을 넣어 본문이 단계 수만큼 커진다
+        int size = json(body(act, List.of(), rules)).length;
+        int count = 0;
+        for (ActStep each : act.steps()) {
+            size += JSON.writeValueAsString(step(each)).getBytes(StandardCharsets.UTF_8).length + (count == 0 ? 0 : 1);
+            if (size > MAX_BODY_BYTES) {
+                break;
+            }
+            count++;
+        }
+        return count;
+    }
+
+
+    @Override
+    public Reply<Acted> act(Target target, Act act, Rules rules) {
+        Map<String, Object> body = body(act, act.steps().stream().map(BrowserServiceScreens::step).toList(), rules);
+        // 단계마다 요소 하나를 다루는 기다림 상한이 있다. 서비스의 마감 상한을 넘기지 않는다
+        Duration deadline = STEP_DEADLINE.multipliedBy(act.steps().size()).plus(ACT_MARGIN);
+        return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.containerId(), target.cdp(),
+            deadline.compareTo(MAX_DEADLINE) > 0 ? MAX_DEADLINE : deadline, false, TOOL, json(body)), rules.ownedSites(),
+            result -> readActed(result, act.steps().size()));
+    }
+
+
+    @Override
+    public Reply<Void> stop(Target target, String actId) {
+        byte[] body = json(Map.of("actId", actId));
+        return reply(ServiceOperation.SCREEN_STOP, client.call(
+            ServiceOperation.SCREEN_STOP, target.containerId(), target.cdp(), STOP_DEADLINE, true, TOOL, body), List.of(), result -> Optional.empty());
+    }
+
+
+    @Override
+    public Reply<Void> trim(Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing) {
         byte[] body = json(Map.of("pluginTabs", plugins(pluginTabs), "maxAttached", maxAttached, "guardedTabIds", List.copyOf(guardedTabIds),
-            "finishing", finishing, "onlyOverflow", onlyOverflow));
+            "finishing", finishing));
         return reply(ServiceOperation.SCREEN_TRIM, client.call(
             ServiceOperation.SCREEN_TRIM, target.containerId(), target.cdp(), DEADLINE, false, SYSTEM, body), List.of(), result -> Optional.empty());
     }
@@ -151,7 +193,8 @@ public class BrowserServiceScreens implements BrowserScreenLink {
                     tabId(failed.body().path("tabId")).orElse(""));
             }
             case ServiceReply.Ok ok -> {
-                boolean empty = operation == ServiceOperation.SCREEN_TRIM || operation == ServiceOperation.SCREEN_RECOVER;
+                boolean empty = operation == ServiceOperation.SCREEN_TRIM || operation == ServiceOperation.SCREEN_RECOVER
+                    || operation == ServiceOperation.SCREEN_STOP;
                 Optional<T> value = empty ? Optional.empty() : read.apply(ok.result());
                 if (!empty && value.isEmpty()) {
                     log.warn("browser service reply has an unexpected shape op={}", operation.operationName());
@@ -207,6 +250,57 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     }
 
 
+    private static Optional<Navigated> readNavigated(JsonNode result) {
+        Optional<String> tab = tabId(result.path("tabId"));
+        if (tab.isEmpty() || !result.path("beforeUrl").isString() || !result.path("arrivedUrl").isString()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Navigated(tab.get(), result.path("beforeUrl").asString(), result.path("arrivedUrl").asString()));
+    }
+
+
+    /**
+     * 조작의 답을 읽는다. 한 단계 수가 보낸 단계 수 안에 있고, 시작한 단계의 줄 수가 한 단계 수와 맞아야 한다. 다 했으면 줄 수가 한 단계 수와 같고, 멈췄으면 멈춘
+     * 단계의 줄이 하나 더 있을 수 있다.
+     */
+    private static Optional<Acted> readActed(JsonNode result, int sent) {
+        Optional<String> tab = tabId(result.path("tabId"));
+        JsonNode done = result.path("done");
+        JsonNode rows = result.path("steps");
+        String stopped = result.has("stopped") ? result.path("stopped").asString("") : null;
+        if (tab.isEmpty() || !done.isIntegralNumber() || !rows.isArray() || stopped != null && !STOPPED.contains(stopped)) {
+            return Optional.empty();
+        }
+        int count = done.asInt();
+        boolean whole = stopped == null ? count == sent && rows.size() == count
+            : count >= 0 && count <= sent && (rows.size() == count || rows.size() == count + 1) && rows.size() <= sent;
+        if (!whole) {
+            return Optional.empty();
+        }
+        List<ActedStep> steps = new ArrayList<>();
+        for (JsonNode row : rows) {
+            Optional<ActTarget> target = readTarget(row.path("target"));
+            if (target.isEmpty() || !row.path("beforeUrl").isString() || !row.path("document").isString()) {
+                return Optional.empty();
+            }
+            steps.add(new ActedStep(row.path("beforeUrl").asString(), row.path("document").asString(), target.get()));
+        }
+        return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps)));
+    }
+
+
+    private static Optional<ActTarget> readTarget(JsonNode target) {
+        JsonNode state = target.path("state");
+        boolean known = state.isBoolean() || state.isString() && ("unknown".equals(state.asString()) || state.asString().isEmpty());
+        if (!target.path("ref").isString() || !target.path("kind").isString() || !target.path("label").isString()
+            || !target.path("human").isBoolean() || !known) {
+            return Optional.empty();
+        }
+        return Optional.of(new ActTarget(target.path("ref").asString(), target.path("kind").asString(), target.path("label").asString(),
+            target.path("human").asBoolean(), state.isBoolean() ? (Object)state.asBoolean() : state.asString(), null));
+    }
+
+
     private static Optional<Document> readDocument(JsonNode result) {
         int status = result.path("status").asInt(0);
         if (!result.path("afterUrl").isString() || status < 100 || status > 599) {
@@ -235,6 +329,60 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
     private static Optional<String> tabId(JsonNode node) {
         return node.isString() && TAB_ID.matcher(node.asString()).matches() ? Optional.of(node.asString()) : Optional.empty();
+    }
+
+
+    /** 읽기와 사진, 조작에 붙이는 판정 목록을 본문에 넣는다. */
+    private static void judged(Map<String, Object> body, Rules rules) {
+        body.put("ownedSites", rules.ownedSites());
+        body.put("pluginTabs", plugins(rules.pluginTabs()));
+        body.put("excludedTabIds", List.copyOf(rules.excludedTabIds()));
+        body.put("busyRootTabIds", Map.of("relay", List.copyOf(rules.relayTabIds()), "login", List.copyOf(rules.loginTabIds())));
+    }
+
+
+    private static Map<String, Object> body(Act act, List<Map<String, Object>> steps, Rules rules) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("actId", act.actId());
+        body.put("tabId", act.tabId());
+        body.put("documentUrl", act.documentUrl());
+        body.put("document", act.document());
+        body.put("steps", steps);
+        judged(body, rules);
+        return body;
+    }
+
+
+    /** 단계 하나의 칸이다. 없는 칸은 보내지 않는다. */
+    private static Map<String, Object> step(ActStep step) {
+        Map<String, Object> target = new LinkedHashMap<>();
+        target.put("ref", step.target().ref());
+        target.put("kind", step.target().kind());
+        target.put("label", step.target().label());
+        target.put("human", step.target().human());
+        target.put("state", step.target().state());
+        if (step.target().rows() != null) {
+            target.put("rows", step.target().rows());
+        }
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("action", step.action());
+        row.put("target", target);
+        if (step.text() != null) {
+            row.put("text", step.text());
+        }
+        if (step.option() != null) {
+            row.put("option", step.option());
+        }
+        if (step.href() != null) {
+            row.put("href", step.href());
+        }
+        if (step.free()) {
+            row.put("free", true);
+        }
+        if (step.allowHuman()) {
+            row.put("allowHuman", true);
+        }
+        return row;
     }
 
 

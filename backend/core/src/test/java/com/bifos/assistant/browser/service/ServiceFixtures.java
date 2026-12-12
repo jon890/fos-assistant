@@ -29,6 +29,12 @@ public final class ServiceFixtures {
     }
 
 
+    /** 읽기 식의 원값에서 조작 대상 줄을 만드는 규칙의 견본이다. 서비스 테스트가 같은 파일을 읽는다. */
+    public static JsonNode targets() {
+        return read("targets.json");
+    }
+
+
     /** Gradle 은 모듈 폴더에서, IDE 는 저장소 루트에서 테스트를 돌릴 수 있어 위로 올라가며 찾는다. */
     private static JsonNode read(String name) {
         Path current = Path.of("").toAbsolutePath();

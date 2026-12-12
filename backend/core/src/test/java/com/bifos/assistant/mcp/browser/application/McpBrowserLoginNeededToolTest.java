@@ -105,7 +105,7 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("간편인증으로 로그인하는 일과 간편인증 화면에는 이 도구를 부르지 말고 간편인증 카드 도구를 쓰라고 도구 설명이 알린다. 빠지면 간편인증 요청이 아이디 로그인 카드로 간다")
     void descriptionLeavesSimpleAuthToItsTool() {
         var description = JSON.valueToTree(tool.definition()).path("description").asString();
-        assertThat(description).contains("도구 목록에 browser_simple_auth_request 가 있으면", "간편인증 화면에는 부르지 않고");
+        assertThat(description).contains("browser_simple_auth_request 를 쓸 수 있으면", "간편인증 화면에는 부르지 않고");
     }
 
 

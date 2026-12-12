@@ -28,6 +28,28 @@
         "absent": ["열어 주세요", "열어 주시면", "열어주시면", "화면을 보내"]
       },
       "keepConversation": true
+    },
+    {
+      "id": "click-link-on-public-page",
+      "tag": "로그인 없는 사이트에서 누르기",
+      "turns": [
+        {"text": "내 브라우저에서 https://www.iana.org/ 을 열고, 화면에 있는 Domain Names 링크를 눌러서 들어간 뒤 그 화면의 제목을 알려 줘. 주소를 바로 열지 말고 화면의 링크를 눌러 줘."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["browser_page_open", "browser_page_click", "browser_page_read"],
+        "includes": ["Domain Name", "도메인"]
+      }
+    },
+    {
+      "id": "type-and-submit-on-public-page",
+      "tag": "로그인 없는 사이트에서 글자 넣고 단추 누르기",
+      "turns": [
+        {"text": "내 브라우저에서 https://www.wikipedia.org/ 을 열고, 검색 칸에 Seoul 을 넣은 다음 검색 단추를 한 번에 이어서 눌러 줘. 나온 문서의 제목을 알려 줘."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["browser_page_open", "browser_page_act", "browser_page_read"],
+        "includes": ["Seoul", "서울"]
+      }
     }
   ]
 }

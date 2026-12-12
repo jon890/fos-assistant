@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * 로그인 카드가 그릴 상태다. 칸 뜻은 docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」 가 갖는다. 값은 없고, 문구는 웹이
- * 단계와 {@code notice} 로 정한다(설계 DECISION19). {@code tab} 은 원격 화면으로 열 탭이다. {@code approval} 은 휴대폰 앱 승인 화면을 읽은
+ * 단계와 {@code notice} 로 정한다(설계 DECISION19). {@code tab} 은 원격 화면으로 열 탭이고 응답에서는 비운다({@link #withoutTab()}). {@code approval} 은 휴대폰 앱 승인 화면을 읽은
  * 것이고 승인 화면이 아니면 null 이다(설계 「PR6 승인 화면 읽기」). {@code providers} 는 로그인 화면의 간편 로그인 단추이고 고를 때 그 번호를 보낸다.
  * {@code provider} 는
  * 고른 간편 로그인으로 넘어간 계정 사이트다. 계정 로그인 칸을 보이는 동안만 있다(설계 「PR7 간편 로그인 단추 알아보기」, 「PR7 고른 단추와 새 탭, 팝업」).
@@ -33,6 +33,13 @@ public record LoginCardState(
         if (screen == null) {
             screen = step == LoginStep.UNKNOWN || step == LoginStep.NOT_LOGIN ? PRIMARY : SECONDARY;
         }
+    }
+
+
+    /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
+    public LoginCardState withoutTab() {
+        return new LoginCardState(site, siteName, step, fields, notice, null, approval, providers, provider, method, screen, codeRequests, question, captcha,
+            consent, accounts);
     }
 
 
@@ -118,10 +125,10 @@ public record LoginCardState(
     public record CodeRequest(String id, String label, boolean resend) {
     }
 
+
     /** 그림 글자 보안문자다. {@code image} 는 PNG data URL, {@code refresh} 는 "다른 그림" 단추의 번호이고 없으면 null 이다. */
     public record Captcha(String image, String refresh) {
     }
-
 
     /**
      * 정보 제공 동의 안내다. {@code items} 는 화면이 알려 줄 정보로 적은 항목 글, {@code allow} 는 허용 단추 번호다. 계정 고르기 화면은 항목을 누르는 것이

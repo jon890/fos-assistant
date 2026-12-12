@@ -197,7 +197,7 @@ public class ConnectorHandoffController {
     @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login")
     public LoginCardState login(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.view(user, conversations.requireOwnId(user, conversationId), handoffId);
+        return logins.view(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
     }
 
 
@@ -220,7 +220,7 @@ public class ConnectorHandoffController {
             values.wipe();
             throw ex;
         }
-        return logins.submit(user, conversation, handoffId, values);
+        return logins.submit(user, conversation, handoffId, values).withoutTab();
     }
 
 
@@ -228,7 +228,7 @@ public class ConnectorHandoffController {
     @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth")
     public SimpleAuthCardState simpleAuth(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.simpleAuthView(user, conversations.requireOwnId(user, conversationId), handoffId);
+        return logins.simpleAuthView(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
     }
 
 
@@ -252,15 +252,15 @@ public class ConnectorHandoffController {
             values.wipe();
             throw ex;
         }
-        return logins.simpleAuthSubmit(user, conversation, handoffId, values);
+        return logins.simpleAuthSubmit(user, conversation, handoffId, values).withoutTab();
     }
 
 
-    /** 로그인 카드 자리에 원격 화면을 연다. 돌려준 {@code tab} 을 화면으로 열고, 그 탭에서 사람이 제출한 아이디와 비밀번호를 저장 후보로 받는다. */
+    /** 로그인 카드 자리에 원격 화면을 연다. 로그인 탭에서 사람이 제출한 아이디와 비밀번호를 저장 후보로 받는다. 응답의 {@code tab} 은 비운다. */
     @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen")
     public LoginCardState loginScreen(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.screen(user, conversations.requireOwnId(user, conversationId), handoffId);
+        return logins.screen(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
     }
 
 
@@ -268,7 +268,7 @@ public class ConnectorHandoffController {
     @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done")
     public LoginCardState loginDone(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.done(user, conversations.requireOwnId(user, conversationId), handoffId);
+        return logins.done(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
     }
 
 
@@ -291,7 +291,7 @@ public class ConnectorHandoffController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login action is invalid");
         }
         CurrentUser user = currentUser.require();
-        return logins.action(user, conversations.requireOwnId(user, conversationId), handoffId, request.action());
+        return logins.action(user, conversations.requireOwnId(user, conversationId), handoffId, request.action()).withoutTab();
     }
 
 
@@ -314,7 +314,7 @@ public class ConnectorHandoffController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login method is invalid");
         }
         CurrentUser user = currentUser.require();
-        return logins.method(user, conversations.requireOwnId(user, conversationId), handoffId, request.id());
+        return logins.method(user, conversations.requireOwnId(user, conversationId), handoffId, request.id()).withoutTab();
     }
 
 
@@ -322,7 +322,7 @@ public class ConnectorHandoffController {
     @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry")
     public LoginCardState loginRetry(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.retry(user, conversations.requireOwnId(user, conversationId), handoffId);
+        return logins.retry(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
     }
 
 

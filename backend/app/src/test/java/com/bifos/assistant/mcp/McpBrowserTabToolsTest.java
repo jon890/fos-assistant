@@ -15,6 +15,8 @@ import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.FakeBrowserScreens;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -62,6 +64,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -153,6 +156,12 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     FakeCdpTargets cdp;
+
+    @Autowired
+    FakeBrowserScreens service;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
 
     @Autowired
     FakeBrowserRuntime runtime;
@@ -323,13 +332,13 @@ class McpBrowserTabToolsTest {
     void declinesScreenToolsDuringLogin() throws Exception {
         turnOn(dad);
         try (var ignored = loginHold.hold(dad.id(), tabControl.running(dad.id()).orElseThrow().browser().id())) {
-            cdp.sent.clear();
+            service.calls.clear();
             assertThat(text(call("browser_page_open", url("https://shop.example.com/")))).contains("login_in_progress");
             assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("login_in_progress");
             assertThat(text(call("browser_page_screenshot", json.createObjectNode()))).contains("login_in_progress");
             assertThat(text(call("browser_page_click", click("e1")))).contains("login_in_progress");
             assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("login_in_progress");
-            assertThat(cdp.sent).isEmpty();
+            assertThat(service.calls).isEmpty();
         }
     }
 
@@ -390,7 +399,9 @@ class McpBrowserTabToolsTest {
             assertThat(isError(typing)).as(text(typing)).isTrue();
             assertThat(text(typing)).contains("read_only_run");
             assertThat(actions.findAll()).isEmpty();
-            assertThat(cdp.inserted).isEmpty();
+            // 누르기만 갔고 글자 넣기는 가지 않았다
+            assertThat(service.acts).flatExtracting(BrowserScreenLink.Act::steps).extracting(BrowserScreenLink.ActStep::action)
+                .doesNotContain(BrowserScreenLink.TYPE);
         } finally {
             checks.delete(saved);
         }
@@ -407,13 +418,19 @@ class McpBrowserTabToolsTest {
 
         assertThat(isError(link)).as(text(link)).isFalse();
         assertThat(text(link)).contains("\"status\":\"ok\"", "mail.example.com").doesNotContain("다음 쪽", "/inbox?page=2");
-        assertThat(cdp.sent).contains("Page.navigate");
-        assertThat(cdp.commands).isEmpty();
+        // 링크는 누르지 않고 목적지로 가는 단계 하나로 보낸다
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement()
+            .satisfies(step -> assertThat(step.action()).isEqualTo(BrowserScreenLink.GOTO)));
+        service.acts.clear();
 
         JsonNode more = call("browser_page_click", click("e2"));
 
         assertThat(isError(more)).as(text(more)).isFalse();
-        assertThat(cdp.commands).singleElement().asString().contains("\"ref\":\"e2\"", "\"op\":\"click\"", "\"free\":true");
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo(BrowserScreenLink.CLICK);
+            assertThat(step.target().ref()).isEqualTo("e2");
+            assertThat(step.free()).isTrue();
+        }));
         assertThat(actions.findAll()).isEmpty();
         // 도구 줄은 원래 인자와 결과를 버리고 MCP 도구가 적은 사이트 이름만 남긴다(BrowserToolSites)
         assertThat(WithheldToolContent.browser(McpBrowserTabTools.CLICK)).isTrue();
@@ -433,9 +450,8 @@ class McpBrowserTabToolsTest {
         assertThat(isError(clicked)).isTrue();
         assertThat(text(clicked)).contains("login_screen", "browser_login_needed");
         assertThat(text(typed)).contains("login_screen", "browser_login_needed");
-        assertThat(cdp.commands).isEmpty();
-        assertThat(cdp.inserted).isEmpty();
-        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        assertThat(service.acts).isEmpty();
+        assertThat(service.navigated).isEmpty();
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -454,8 +470,8 @@ class McpBrowserTabToolsTest {
         assertThat(text(clicked)).contains("login_screen", "승인 주소");
         assertThat(text(acted)).contains("login_screen", "승인 주소");
         assertThat(text(opened)).contains("login_screen", "승인 주소");
-        assertThat(cdp.sent).doesNotContain("Page.navigate");
-        assertThat(cdp.commands).isEmpty();
+        assertThat(service.navigated).isEmpty();
+        assertThat(service.acts).isEmpty();
         assertThat(cdp.pages).hasSize(tabs);
     }
 
@@ -476,8 +492,8 @@ class McpBrowserTabToolsTest {
         control.setUser(current(dad), false);
         assertThat(text(call("browser_page_click", click("e1")))).contains("user_off");
 
-        assertThat(cdp.sent).doesNotContain("Page.navigate");
-        assertThat(cdp.commands).isEmpty();
+        assertThat(service.navigated).isEmpty();
+        assertThat(service.acts).isEmpty();
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -586,12 +602,19 @@ class McpBrowserTabToolsTest {
     void humanTakesOverBetweenInputs() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"제목\",\"input_type\":\"text\"}");
-        cdp.afterInsert = () -> CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null))
-            .orTimeout(5, TimeUnit.SECONDS).join();
+        // 첫 입력을 한 뒤 사람이 가져온다. 서비스는 멈춤을 받은 조작을 한 단계에서 끝낸다
+        service.acting = act -> {
+            CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(5, TimeUnit.SECONDS).join();
+            return new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 1, BrowserScreenLink.TAKEN));
+        };
         var steps = act("e1", "type", "첫 입력");
         ((ArrayNode)steps.get("steps")).addObject().put("ref", "e1").put("action", "type").put("text", "다음 입력");
         assertThat(text(call("browser_page_act", steps))).contains("taken_over");
-        assertThat(cdp.inserted).containsExactly("첫 입력");
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(BrowserScreenLink.ActStep::text)
+            .containsExactly("첫 입력", "다음 입력"));
+        // 멈춤은 따로 띄운 작업이 보낸다. 그 작업이 끝난 뒤에 본다
+        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
+        assertThat(service.stops).containsExactly(service.acts.getFirst().actId());
     }
 
 
@@ -612,7 +635,9 @@ class McpBrowserTabToolsTest {
         assertThat(text(requested)).contains("handed_off").doesNotContain("approval_requested");
         // 사람이 결제를 마치기 전에도 브라우저 정기 점검이 돌 수 있다.
         sweeper.sweep();
-        assertThat(cdp.inserted).containsExactly("안녕하세요");
+        // 사람 몫 단추 앞까지만 보낸다
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(BrowserScreenLink.ActStep::text)
+            .containsExactly("안녕하세요"));
         ConnectorAction card = actions.findAll().getFirst();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
@@ -710,7 +735,7 @@ class McpBrowserTabToolsTest {
 
         assertThat(isError(requested)).as(text(requested)).isFalse();
         assertThat(text(requested)).contains("handed_off", "넘기기 카드");
-        assertThat(cdp.commands).isEmpty();
+        assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
             assertThat(open.tab()).isEqualTo("TAB1");
@@ -729,7 +754,7 @@ class McpBrowserTabToolsTest {
         arguments.put("handoff_required", false);
 
         assertThat(text(call("browser_page_act", arguments))).contains("handed_off", "넘기기 카드");
-        assertThat(cdp.commands).isEmpty();
+        assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
             .satisfies(open -> assertThat(open.tab()).isEqualTo("TRADE"));
     }
@@ -746,7 +771,7 @@ class McpBrowserTabToolsTest {
         JsonNode result = call("browser_page_act", arguments);
 
         assertThat(text(result)).contains("handed_off");
-        assertThat(cdp.commands).isEmpty();
+        assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
             .satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP));
     }
@@ -762,7 +787,11 @@ class McpBrowserTabToolsTest {
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("done", "browser_page_read").doesNotContain("approval_requested");
-        assertThat(cdp.commands).singleElement().asString().contains("e2", "click", "장바구니");
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo(BrowserScreenLink.CLICK);
+            assertThat(step.target().ref()).isEqualTo("e2");
+            assertThat(step.target().label()).contains("장바구니");
+        }));
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
