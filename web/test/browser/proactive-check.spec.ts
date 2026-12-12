@@ -4,12 +4,13 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 import { proactiveOutput } from "../../../test/e2e/fake-hermes.ts";
 import { expect, test, type FakeHermesControl } from "./fixtures.ts";
+import { advanceClockUntil } from "./helpers.ts";
 
 const AGENT_CODE = "browser";
 const STARTED_NOTICE = "살펴보는 중이에요. 끝나면 기본 대화에 남겨요";
 const DONE_NOTICE = "살펴봤어요. 알릴 것이 있으면 기본 대화에 남겼어요";
-/** 살펴보기는 가짜 Hermes 로 돌아도 화면이 상태를 5초마다 다시 읽으므로 끝을 기다리는 단언에 여유를 준다. */
-const CHECK_DONE_TIMEOUT = 30_000;
+/** 살펴보는 동안 화면이 상태를 다시 읽는 주기다. */
+const CHECK_RELOAD_INTERVAL_MS = 5_000;
 
 function section(page: Page) {
   return page.getByRole("region", { name: "먼저 살펴보기", exact: true });
@@ -49,9 +50,14 @@ async function startAndAwaitEnd(page: Page) {
       .getByRole("status")
       .filter({ hasText: /살펴보는 중이에요|살펴봤어요/ }),
   ).toBeVisible();
+  await advanceClockUntil(
+    page,
+    CHECK_RELOAD_INTERVAL_MS,
+    () => check.getByText(DONE_NOTICE).isVisible(),
+    "상태를 다시 읽은 뒤에도 끝났다는 안내가 보이지 않는다",
+  );
   await expect(check.getByText(/^마지막 살펴보기/)).not.toContainText(
     "지금 살펴보는 중이에요",
-    { timeout: CHECK_DONE_TIMEOUT },
   );
   await expect(
     check.getByText(DONE_NOTICE),
@@ -306,6 +312,7 @@ test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머�
   try {
     await prepare(page);
     const title = await nextFinding(hermes, testInfo);
+    await page.clock.install();
     await page.goto(`/agents/${AGENT_CODE}`);
 
     const check = section(page);
@@ -335,6 +342,7 @@ test("기본 대화의 결과 메시지 아래에 발견 반응 단추가 없고
   try {
     await prepare(page);
     const title = await nextFinding(hermes, testInfo);
+    await page.clock.install();
     await page.goto(`/agents/${AGENT_CODE}`);
     await startAndAwaitEnd(page);
 
@@ -361,6 +369,7 @@ test("결과를 읽지 못한 살펴보기는 마지막 살펴보기 줄에 그 
 }) => {
   try {
     await prepare(page);
+    await page.clock.install();
     await page.goto(`/agents/${AGENT_CODE}`);
 
     // 답이 비었으면 형식 탓으로 말하지 않는다.

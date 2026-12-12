@@ -92,7 +92,7 @@ const OUTSIDE_DOCS = [
   // 저장소 로컬 스킬은 SKILL.md 가 단계마다 references 의 파일을 읽게 한다.
   /^\.claude\/skills\/[a-z0-9-]+\/references\/[^/]+\.md$/,
   /^\.claude\/spec-overlay\.md$/,
-  // plan 스킬은 저장소의 파일 길이 기준을 이 파일에서 읽는다.
+  // plan 스킬은 저장소의 계획 검사 값을 이 파일에서 읽는다.
   /^\.claude\/plan-overlay\.md$/,
   // verify 스킬은 저장소의 검증 환경과 실행 절차를 이 파일에서 읽는다.
   /^\.claude\/verify-overlay\.md$/,

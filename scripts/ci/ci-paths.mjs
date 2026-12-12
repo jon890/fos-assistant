@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// unit, public-safe 와 quality 의 파일 길이 검사는 언제나 돌아 여기에 두지 않는다.
+// unit, public-safe 와 quality 의 문서 길이 알림은 언제나 돌아 여기에 두지 않는다.
 export const JOBS = ["backend", "web", "browser", "e2e", "hermes", "quality"];
 const ALL = JOBS;
 // main push 에서 돌리는 가벼운 검사. quality job 이 웹 테스트, typecheck, 빌드를 함께 돈다.
@@ -137,7 +137,7 @@ export const RULES = [
   ],
   [/^scripts\/ci\/check-connector-(?:package|bundle-servers)\.ts$/, ["hermes"]],
   [
-    /^scripts\/checks\/(quality\.ts|quality-report\.mjs|check-file-length\.mjs|file-length-baseline\.json)$/,
+    /^scripts\/checks\/(quality\.ts|quality-report\.mjs|check-doc-length\.mjs)$/,
     ["quality"],
   ],
   [/^scripts\/(?:ci\/)?browser-[^/]+\.mjs$/, ["browser"]],
