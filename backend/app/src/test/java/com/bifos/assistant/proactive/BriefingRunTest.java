@@ -166,7 +166,7 @@ class BriefingRunTest extends EventWatchTestSupport {
                 assertThat(notification.targetPublicId()).as("누르면 기본 대화").isEqualTo(room.publicId());
             });
         HermesRunCommand sent = stub().received().getLast();
-        assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul)", agent.code())
+        assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul, 화요일)", agent.code())
             .doesNotContain(primary.code() + ",");
         assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트", "정리된 결과 블록(<result>) 하나에", "# 정리된 결과")
             .doesNotContain("<fos-check-result>");

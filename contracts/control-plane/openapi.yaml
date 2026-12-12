@@ -425,6 +425,10 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1resume'
   /api/v1/briefing/connectors/{connectorId}:
     $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1connectors~1{connectorId}'
+  /api/v1/briefing/instruction:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1instruction'
+  /api/v1/briefing/connectors/{connectorId}/instruction:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1connectors~1{connectorId}~1instruction'
   /api/v1/follow-ups:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups'
   /api/v1/follow-ups/{id}:
