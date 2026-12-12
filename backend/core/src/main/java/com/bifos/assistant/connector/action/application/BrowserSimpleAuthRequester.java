@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuthEntryPress;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
@@ -17,11 +18,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
-import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -35,7 +31,6 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -51,9 +46,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
-    private final NotificationService notifications;
     private final ConversationNotices conversations;
-    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final ConnectorActionBodies bodies;
@@ -62,6 +55,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     private final SimpleAuths auths;
     private final BrowserLoginRequests logins;
     private final SessionOwnerResolver owners;
+    private final HandoffOpenings openings;
 
 
     @Override
@@ -166,14 +160,9 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         String toolName = ControlPlaneActions.BROWSER_SIMPLE_AUTH;
         ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
             ControlPlaneActions.hermesTool(toolName), toolName, BrowserLoginRequester.DECISION, true, dedupeKey, Sha256.hex(argsJson), now);
-        action.handOff(ActionHandoff.open(HandoffNeed.SIMPLE_AUTH, tabId, now));
-        actions.saveAndFlush(action);
+        openings.open(action, ActionHandoff.open(HandoffNeed.SIMPLE_AUTH, tabId, now), HandoffNotice.of(ControlPlaneActions.TITLE));
         bodies.sealArgs(action, argsJson);
         bodies.guideHandoff(action, guide);
-        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
-            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.SIMPLE_AUTH.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
-            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
-        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
         return action;
     }
 }

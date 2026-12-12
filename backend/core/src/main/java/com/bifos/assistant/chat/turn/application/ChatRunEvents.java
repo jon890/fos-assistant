@@ -74,6 +74,7 @@ class ChatRunEvents {
     private final BackgroundTasks backgroundTasks;
     private final DeployIntake intake;
     private final TurnResponseTimes responseTimes;
+    private final TurnSteers steers;
 
 
     String submit(PendingTurn pending) {
@@ -114,11 +115,8 @@ class ChatRunEvents {
             return first;
         }
         log.info("empty answer, asking once more executionId={}", pending.execution().id());
-        // 다시 묻는 run 에는 글을 끼우지 않는다. 그 사이 온 글은 거절과 같이 대기열로 가 다음 차례가 된다. steer 말풍선은 실행 번호로만 묶여
-        // 두 run 의 글을 나눠 정리하지 못하므로, turn 끝의 정리는 첫 run 의 결과만 본다
-        synchronized (handle.steerLock()) {
-            handle.markSteerSettled();
-        }
+        // 다시 묻는 run 에는 글을 끼우지 않는다. 그 사이 온 글은 거절과 같이 대기열로 가 다음 차례가 된다
+        steers.nextRunStarting(handle);
         RunCommand command = pending.command();
         String session = first.sessionId() == null || first.sessionId().isBlank() ? command.sessionId() : first.sessionId();
         PendingTurn again = new PendingTurn(
@@ -150,7 +148,9 @@ class ChatRunEvents {
             append(again, ExecutionEventType.RUN_STARTED, ASK_AGAIN_EVENT);
             turns.trackRootRun(again.execution().id(), command.target(), runId);
             relay(again, runId, handle, onEvent);
-            merged = first.followedBy(awaitCompletion(again, runId, first, choice));
+            RunResult second = awaitCompletion(again, runId, first, choice);
+            steers.runEnded(handle, second);
+            merged = first.followedBy(second);
         } finally {
             turns.untrackRun(pending.execution().id(), runId);
         }
@@ -159,8 +159,8 @@ class ChatRunEvents {
 
 
     /**
-     * {@link #askAgainIfEmpty} 뒤에도 답이 비었으면 실행을 {@link ErrorCode#EMPTY_ANSWER} 실패로 남기고 예외를 던진다. 부르는 쪽이 steer 정리에 쓸
-     * 결과를 먼저 적은 뒤에 부른다. 끼워 넣은 글이 돌아와 다시 묻지 않은 turn 은 지금 경로로 둔다.
+     * {@link #askAgainIfEmpty} 뒤에도 답이 비었으면 실행을 {@link ErrorCode#EMPTY_ANSWER} 실패로 남기고 예외를 던진다. 두 run 의 결과를 {@link TurnSteers} 에
+     * 알린 뒤에 부른다. 끼워 넣은 글이 돌아와 다시 묻지 않은 turn 은 지금 경로로 둔다.
      *
      * @throws ApiException 다시 물어도 답이 비었다
      */

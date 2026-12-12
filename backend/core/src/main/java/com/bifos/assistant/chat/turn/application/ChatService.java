@@ -136,7 +136,7 @@ public class ChatService {
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
         try {
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, text, intent, onEvent, true, handle);
-            onEvent.accept(ChatTurnCompletion.eventOf(turn));
+            onEvent.accept(ChatEvent.ended(turn));
         } finally {
             turns.close(handle);
         }
@@ -200,7 +200,7 @@ public class ChatService {
         Routed routed = chatTurnRouting.route(owner, conversationId, instruction, null, List.of());
         ChatTurn turn = chatTurnRunner.runTurn(
             owner, routed, instruction, scheduled, onEvent, true, handle);
-        onEvent.accept(ChatTurnCompletion.eventOf(turn));
+        onEvent.accept(ChatEvent.ended(turn));
         return turn;
     }
 
@@ -227,7 +227,7 @@ public class ChatService {
         }
         ChatTurn turn = chatTurnRunner.runTurn(
             owner, routed, input, new TurnIntent.ProactiveCheck(check), onEvent, true, handle);
-        onEvent.accept(ChatTurnCompletion.eventOf(turn));
+        onEvent.accept(ChatEvent.ended(turn));
     }
 
 
@@ -238,7 +238,7 @@ public class ChatService {
     public void runContinuation(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Long originExecutionId, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
         ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.LoginContinuation(originExecutionId), onEvent, true, handle);
-        onEvent.accept(ChatTurnCompletion.eventOf(turn));
+        onEvent.accept(ChatEvent.ended(turn));
     }
 
 
@@ -258,7 +258,7 @@ public class ChatService {
         }
         Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
         ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(), onEvent, true, handle);
-        onEvent.accept(ChatTurnCompletion.eventOf(turn));
+        onEvent.accept(ChatEvent.ended(turn));
         return true;
     }
 
@@ -290,7 +290,7 @@ public class ChatService {
                 TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts(),
                     queue.firstSentAt()).withPlanChoices(queue.planChoicesSection());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle);
-                onEvent.accept(ChatTurnCompletion.eventOf(turn));
+                onEvent.accept(ChatEvent.ended(turn));
                 return;
             } catch (PendingQueueChangedException ex) {
                 if (attempt >= PENDING_READ_ATTEMPTS) {
@@ -335,7 +335,7 @@ public class ChatService {
             Routed routed = chatTurnRouting.routeExisting(user, conversation, attached, question.content(), question.reply(), requestReceivedAt);
             TurnIntent intent = new TurnIntent.Regenerate(previousAnswer, question);
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, question.content(), intent, onEvent, true, handle);
-            onEvent.accept(ChatTurnCompletion.eventOf(turn));
+            onEvent.accept(ChatEvent.ended(turn));
         } finally {
             turns.close(handle);
         }

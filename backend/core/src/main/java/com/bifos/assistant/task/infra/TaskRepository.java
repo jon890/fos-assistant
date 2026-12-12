@@ -82,6 +82,12 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     Optional<Task> findByOwnerUserIdAndKindForUpdate(@Param("ownerUserId") Long ownerUserId, @Param("kind") TaskKind kind);
 
 
+    /** 아침 브리핑 줄의 서비스 지침 칸만 적는다. 엔티티 저장이 이 칸을 덮지 않는다. 부르는 쪽이 그 줄을 잠갔다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Task t set t.briefingItems = :items, t.briefingItemsKeyId = :keyId where t.id = :id")
+    int writeBriefingItems(@Param("id") Long id, @Param("items") String items, @Param("keyId") Long keyId);
+
+
     /** 그 종류 작업을 가진 사용자 번호다. 기동 때 아침 브리핑이 없는 사용자를 찾는다. */
     @Query("select t.ownerUserId from Task t where t.kind = :kind")
     List<Long> findOwnerIdsByKind(@Param("kind") TaskKind kind);

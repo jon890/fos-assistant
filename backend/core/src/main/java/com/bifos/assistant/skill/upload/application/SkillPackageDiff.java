@@ -1,10 +1,10 @@
 package com.bifos.assistant.skill.upload.application;
 
-import com.bifos.assistant.skill.upload.application.dto.SkillPackageFile;
-import static com.bifos.assistant.skill.library.application.SkillInputRules.utf8Bytes;
+import com.bifos.assistant.skill.library.application.dto.SkillPackageFile;
+import static com.bifos.assistant.skill.library.domain.SkillFile.utf8Bytes;
 import static com.bifos.assistant.skill.library.infra.SkillFilePaths.SKILL_MD;
 
-import com.bifos.assistant.skill.upload.application.dto.SkillPackageChange;
+import com.bifos.assistant.skill.library.application.dto.SkillPackageChange;
 import com.bifos.assistant.skill.library.domain.SkillBundle;
 import com.bifos.assistant.skill.library.domain.SkillFile;
 import java.util.ArrayList;

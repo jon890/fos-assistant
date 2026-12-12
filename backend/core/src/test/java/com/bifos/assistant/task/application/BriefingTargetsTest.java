@@ -27,6 +27,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import com.bifos.assistant.task.infra.BriefingItems;
+import com.bifos.assistant.task.infra.TaskRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,8 +49,10 @@ class BriefingTargetsTest {
     private final LiveProperties<BriefingResumeProperties> resume = mock(LiveProperties.class);
     private final EvaluationBriefingNews evaluationNews = mock(EvaluationBriefingNews.class);
     private final CurrentUser owner = new CurrentUser(7L, "evaluation@quality.invalid", "평가", 1L, UserRole.MEMBER);
+    private final TaskRepository tasks = mock(TaskRepository.class);
+    private final BriefingItems items = mock(BriefingItems.class);
     private final BriefingTargets targets = new BriefingTargets(primaryAgents, agents, connections, installs, proactiveChecks, briefingStops,
-        evaluationNews, resume, Clock.fixed(NOW, ZoneOffset.UTC));
+        tasks, items, evaluationNews, resume, Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     @BeforeEach

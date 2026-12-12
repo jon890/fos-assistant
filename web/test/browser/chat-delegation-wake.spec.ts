@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
+import { advanceClockUntil } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
 /** 화면이 대화 단위 SSE 를 다시 열기까지 기다리는 시간이다. 화면의 값과 같아야 한다. */
@@ -32,7 +33,7 @@ function eventStream(events: ChatEventBody[]): string {
  * 대화 단위 SSE 의 첫 요청에 `first` 사건을 한 번에 채워 주고, 두 번째 요청부터는 사건 없이 붙잡아 둔다.
  *
  * <p>한 번에 채운 응답은 곧바로 닫히므로 화면이 다시 연결한다. 붙잡아 두어야 같은 사건을 두 번 받지 않는다.
- * 요청이 온 시각을 차례로 돌려준다.
+ * 받은 요청 수를 읽는 함수를 돌려준다.
  */
 async function routeEvents(
   page: Page,
@@ -40,12 +41,12 @@ async function routeEvents(
   first: ChatEventBody[],
   beforeFirst?: () => Promise<void>,
 ) {
-  const requestedAt: number[] = [];
+  let requests = 0;
   await page.route(
     `**/api/chat/conversations/${conversationId}/events`,
     async (route: Route) => {
-      requestedAt.push(Date.now());
-      if (requestedAt.length === 1) {
+      requests += 1;
+      if (requests === 1) {
         await beforeFirst?.();
         await route.fulfill({
           status: 200,
@@ -61,7 +62,17 @@ async function routeEvents(
       await new Promise(() => {});
     },
   );
-  return requestedAt;
+  return () => requests;
+}
+
+/** 닫힌 SSE 를 다시 여는 타이머를 진행하고 두 번째 요청을 확인한다. */
+async function advanceUntilReconnected(page: Page, requests: () => number) {
+  await advanceClockUntil(
+    page,
+    EVENTS_RECONNECT_MS,
+    () => requests() >= 2,
+    "대화 단위 SSE 를 다시 열지 않았다",
+  );
 }
 
 /** 저장된 메시지 끝에 알림 줄과 그 뒤의 답을 덧붙인다. `ready` 가 참일 때만 덧붙인다. */
@@ -237,25 +248,35 @@ test("대화 단위 SSE 가 닫히면 5초 뒤 다시 연결하고 같은 사건
     page,
     "대화 SSE 다시 연결 검사",
   );
-  const requestedAt = await routeEvents(page, conversationId, [
-    {
-      type: "system",
-      conversationId,
-      messageId: SYSTEM_MESSAGE_ID,
-      text: NOTICE,
-    },
-  ]);
+  const firstResponse = Promise.withResolvers<void>();
+  const requests = await routeEvents(
+    page,
+    conversationId,
+    [
+      {
+        type: "system",
+        conversationId,
+        messageId: SYSTEM_MESSAGE_ID,
+        text: NOTICE,
+      },
+    ],
+    () => firstResponse.promise,
+  );
 
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
+  // 첫 응답을 닫기 전에 시계를 멈춰 렌더링 속도가 재연결 시각에 섞이지 않게 한다.
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 1_000);
+  firstResponse.resolve();
 
   await expect(page.getByTestId("system-message")).toHaveText(NOTICE);
+  await page.clock.runFor(EVENTS_RECONNECT_MS - 500);
+  expect(requests(), "재연결 간격을 채우기 전에 연결을 열었다").toBe(1);
+  await page.clock.runFor(1_000);
   await expect
-    .poll(() => requestedAt.length, { timeout: EVENTS_RECONNECT_MS + 10_000 })
-    .toBeGreaterThanOrEqual(2);
-  const waited = requestedAt[1] - requestedAt[0];
-  expect(waited, `다시 연결하기까지 ${waited}ms 걸렸다`).toBeGreaterThanOrEqual(
-    EVENTS_RECONNECT_MS - 500,
-  );
+    .poll(requests, { message: "재연결 간격 뒤에도 연결을 열지 않았다" })
+    .toBe(2);
   await expect(page.getByTestId("system-message")).toHaveCount(1);
 });
 
@@ -274,10 +295,7 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
   const userSent = new Promise<void>((resolve) => {
     markUserSent = resolve;
   });
-  let markEventsDelivered!: () => void;
-  const eventsDelivered = new Promise<void>((resolve) => {
-    markEventsDelivered = resolve;
-  });
+  const reconnected = Promise.withResolvers<void>();
   let releaseAutoDone!: () => void;
   const autoDoneReleased = new Promise<void>((resolve) => {
     releaseAutoDone = resolve;
@@ -308,10 +326,10 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
             { type: "delta", text: AUTO_ANSWER },
           ]),
         });
-        markEventsDelivered();
         return;
       }
       if (eventRequests === 2) {
+        reconnected.resolve();
         // 다시 연결한 뒤 시험이 막힌 입력창을 본 다음에 자동 turn 을 끝낸다.
         await autoDoneReleased;
         wakeSaved = true;
@@ -334,13 +352,13 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
   );
   await page.route("**/api/chat/stream", async (route: Route) => {
     markUserSent();
-    await eventsDelivered;
-    // 화면이 앞의 사건을 읽을 틈을 둔 뒤에 보낸 turn 의 스트림을 돌려준다.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    // 화면이 앞의 사건을 읽고 다시 연결한 뒤에 보낸 turn 의 스트림을 돌려준다.
+    await reconnected.promise;
     const response = await route.fetch();
     await route.fulfill({ response });
   });
 
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
   const answers = page.getByTestId("assistant-message");
   await expect(answers).toHaveCount(1);
@@ -349,6 +367,7 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
     .getByTestId("composer-shell")
     .getByRole("button", { name: "보내기" })
     .click();
+  await advanceUntilReconnected(page, () => eventRequests);
 
   // 보낸 turn 의 답이 저장된 이력으로 바뀐 뒤에도 알림 줄과 흘러온 자동 답이 남아 있다.
   await expect(page.getByTestId("user-message").last()).toContainText(question);
@@ -359,11 +378,6 @@ test("보낸 turn 이 도는 중에 자동 turn 사건이 와도 보낸 답과 �
   const composer = page.getByTestId("composer-shell");
   await expect(composer.getByRole("button", { name: "중지" })).toBeVisible();
 
-  // 다시 연결해 자동 turn 의 끝을 받을 때까지 기다린다.
-  await expect
-    .poll(() => eventRequests, { timeout: EVENTS_RECONNECT_MS + 10_000 })
-    .toBeGreaterThanOrEqual(2);
-  await expect(composer.getByRole("button", { name: "중지" })).toBeVisible();
   releaseAutoDone();
 
   await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0);
@@ -415,13 +429,13 @@ test("대화 단위 SSE 가 다시 연결되면 끊긴 사이 끝난 자동 turn
     },
   );
 
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
 
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   await expect(page.getByTestId("system-message")).toHaveCount(0);
-  await expect(page.getByTestId("system-message")).toHaveText(NOTICE, {
-    timeout: EVENTS_RECONNECT_MS + 10_000,
-  });
+  await advanceUntilReconnected(page, () => eventRequests);
+  await expect(page.getByTestId("system-message")).toHaveText(NOTICE);
   expect(
     eventRequests,
     "다시 연결하기 전에 이력을 다시 읽었다",
@@ -495,6 +509,7 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
     },
   );
 
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
 
   const answers = page.getByTestId("assistant-message");
@@ -504,11 +519,10 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
   await expect(page.getByTestId("system-message")).toHaveText(NOTICE);
   await expect(answers.last()).toContainText(AUTO_ANSWER);
   await expect(composer.getByRole("button", { name: "중지" })).toBeVisible();
+  await advanceUntilReconnected(page, () => eventRequests);
   releaseReconnect();
 
-  await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0, {
-    timeout: EVENTS_RECONNECT_MS + 10_000,
-  });
+  await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0);
   expect(
     eventRequests,
     "다시 연결하기 전에 입력창이 풀렸다",

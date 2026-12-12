@@ -34,7 +34,9 @@ import com.bifos.assistant.chat.recovery.application.RecoveredRunRecorder;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
-import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
+import com.bifos.assistant.chat.turn.application.TurnSteers;
+import com.bifos.assistant.runtime.application.dto.RunOutcome;
+import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
@@ -103,6 +105,9 @@ class SteerSettleTest {
 
     @Autowired
     SteerLedger ledger;
+
+    @Autowired
+    TurnSteers steers;
 
     @Autowired
     RecoveredRunRecorder recorder;
@@ -525,7 +530,9 @@ class SteerSettleTest {
             conversation.id(), dad.id(), "앞서 완료로 정리한 글", executionId + 1000, SteerState.DELIVERED, null, Instant.now()));
         jdbc.update("UPDATE conversation SET pending_messages = ? WHERE id = ?", "{\"version\":9}", conversation.id());
 
-        ledger.settle(executionId, conversation.id(), SteerSettlement.stopped(null));
+        // 돌려준 글 없이 중지로 끝난 결과다
+        steers.settleRecovered(executionId, conversation.id(), new RunResult(
+            "run", "session", RunOutcome.CANCELLED, "cancelled", null, null, null, null, null, null, null, true, false));
         assertThat(messages.findById(left.id()).orElseThrow().steerState()).isEqualTo(SteerState.DELIVERED);
 
         jdbc.update("UPDATE conversation SET pending_messages = NULL WHERE id = ?", conversation.id());

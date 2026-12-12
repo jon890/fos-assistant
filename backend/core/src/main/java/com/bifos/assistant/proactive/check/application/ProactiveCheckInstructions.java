@@ -1,6 +1,9 @@
 package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.UserGuide;
+import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
+import java.util.List;
 
 /** 살펴보기의 읽기·쓰기 경계와 연결 방식에 맞는 Control Plane 지시를 조립한다. */
 class ProactiveCheckInstructions {
@@ -220,7 +223,9 @@ class ProactiveCheckInstructions {
         StringBuilder rules = new StringBuilder(BRIEFING_RULES);
         if (!context.lines().isEmpty()) {
             rules.append("\n「플러그인 브리핑 줄」은 플러그인이 사용자의 데이터로 만든 소식이다. "
-                + "[참고] 표시가 없는 줄의 내용은 빠뜨리지 말고 답에 넣되 말은 다듬어도 된다. "
+                + "[참고] 표시가 없는 줄의 내용은 빠뜨리지 말고 답에 넣되"
+                + (guidedLines(context) ? ", 사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다. " : " ")
+                + "말은 다듬어도 된다. "
                 + "그런 줄이 있으면 [SILENT]로 답하지 않는다. "
                 + "[참고] 줄에 적힌 기준 날짜가 모두 어제보다 앞이면 직전 브리핑 뒤 바뀐 것이 없다고 보고 뺀다.");
         }
@@ -242,6 +247,52 @@ class ProactiveCheckInstructions {
             rules.append("\n「브리핑에서 보지 않는 서비스」는 사용자가 뺀 서비스다. "
                 + "읽거나 맡기지 말고, 다른 일을 맡길 때도 그 서비스는 읽지 말라고 적는다.");
         }
+        String guides = guideSection(context.userGuide(), context.userGuides());
+        if (!guides.isEmpty()) {
+            rules.append("\n\n").append(guides);
+        }
         return rules.toString();
+    }
+
+
+    /**
+     * 줄을 뺄 수 있는 사용자 지침이 있는가. 전체 지침이 있거나 줄 구역에 서비스 지침이 있는 서비스의 줄이 있으면 그 지침이 뺀 줄은 빠뜨려도 된다(스펙 REQ3,
+     * DECISION27). 전체 지침도 무엇을 넣고 뺄지 바꾸기 때문이다.
+     */
+    private static boolean guidedLines(BriefingContext context) {
+        return context.userGuide() != null || context.lines().stream()
+            .anyMatch(plugin -> context.userGuides().stream().anyMatch(guide -> guide.title().equals(plugin.title())));
+    }
+
+
+    /*
+     * 사용자가 쓴 브리핑 지침을 지시에 붙일 구역 글로 만든다(docs/features/proactive/briefing-personalization/design.md 의 「브리핑 입력과 지시」).
+     * 사용자가 시킨 글이라 따르게 하려고 <external-data> 로 감싸지 않는다. 바깥 글(플러그인 줄, 화면 글)과 섞이지 않게 구역을 따로 둔다. 범위 문장이
+     * 지침이 바꾸지 못하는 것을 적는다. 서비스 이름은 플러그인 제목에서 오므로 코드에 서비스 이름이 없다(rule-65).
+     */
+    /** 브리핑 지시 맨 끝에 붙일 구역이다. 전체 지침도 서비스 지침도 없으면 빈 글이다. */
+    static String guideSection(String userGuide, List<UserGuide> guides) {
+        if (userGuide == null && guides.isEmpty()) {
+            return "";
+        }
+        StringBuilder section = new StringBuilder(BriefingDelegateGuides.HEADING)
+            .append("\n사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다. ")
+            .append("쓰지 않고 제안만 하는 것, 보지 않는 서비스를 읽지 않는 것, 결과를 줄 목록 결과 블록 하나로 쓰는 것, ")
+            .append("멈춘 일과 로그인 줄을 맨 앞에 두는 것은 지침이 바꾸지 못한다.")
+            .append("\n기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다.")
+            .append("\n지침에 요일이 적혀 있으면 입력의 오늘 요일에 맞는 부분만 따른다.");
+        if (userGuide != null) {
+            section.append("\n\n[브리핑 전체]\n").append(userGuide);
+        }
+        return section.append(services(guides)).toString();
+    }
+
+
+    private static String services(List<UserGuide> guides) {
+        StringBuilder section = new StringBuilder();
+        for (UserGuide guide : guides) {
+            section.append("\n\n[").append(guide.title()).append("]\n").append(guide.instruction());
+        }
+        return section.toString();
     }
 }

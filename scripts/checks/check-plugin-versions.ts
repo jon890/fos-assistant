@@ -6,12 +6,14 @@
 //
 // 일반 PR: 설치되는 파일을 바꾼 플러그인은 조각을 더하고, 버전과 CHANGELOG.md 는 고치지 않는다.
 // 버전 PR(plugin-version 브랜치, 버전 봇): 같은 base 에 plugin-changes.ts apply 를 돌린 결과만 담는다.
+// 다만 버전에서 나오는 연결 카탈로그 계약 자료(CATALOG_FIXTURE)도 함께 담을 수 있다. 그 내용은 hermes-python 이 본다.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fragmentOrder } from "../contracts/changes.ts";
 import {
   applyFragments,
+  CATALOG_FIXTURE,
   CHANGES_DIR,
   fragmentLines,
   isInstalled,
@@ -146,7 +148,10 @@ export function checkVersionPr(
         `버전 PR 의 변경이 같은 base 의 apply 결과와 다르다: ${path}`,
       );
   }
-  const unexpected = changed.filter((path) => !expected.has(path));
+  // 카탈로그 계약 자료는 버전에서 나오지만 Python producer 가 만들어 여기서 재현하지 않는다.
+  const unexpected = changed.filter(
+    (path) => !expected.has(path) && path !== CATALOG_FIXTURE,
+  );
   if (unexpected.length > 0)
     errors.push(`버전 PR 은 apply 결과만 담아야 한다: ${shown(unexpected)}`);
   return errors;

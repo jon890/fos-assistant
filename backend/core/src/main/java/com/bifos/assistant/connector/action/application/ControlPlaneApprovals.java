@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -19,10 +20,6 @@ import com.bifos.assistant.connector.action.application.dto.ControlPlaneApproval
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -79,6 +76,7 @@ public class ControlPlaneApprovals {
     private final ConversationWriter conversationWriter;
     private final StoppedSubtaskActions stoppedSubtasks;
     private final ConnectorApprovalBrowser approvalBrowser;
+    private final HandoffOpenings openings;
 
 
     /**
@@ -149,12 +147,7 @@ public class ControlPlaneApprovals {
             ToolApproval.NONE);
         var action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
             ControlPlaneActions.hermesTool(tool), tool, decision, true, dedupeKey, Sha256.hex(tabId), now);
-        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, tabId, now));
-        actions.saveAndFlush(action);
-        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
-            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
-            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
-        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+        openings.open(action, ActionHandoff.open(HandoffNeed.HUMAN_STEP, tabId, now), HandoffNotice.of(ControlPlaneActions.TITLE));
         return true;
     }
 
@@ -270,24 +263,20 @@ public class ControlPlaneApprovals {
         }
         if (outcome.handoffTab() != null) {
             handOff(action, outcome.handoffTab(), now);
+        } else {
+            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
         }
-        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
         return ConnectorActionDetails.view(action, Optional.empty());
     }
 
 
     /**
      * 화면 조작이 사람만 할 단추 앞에서 멈췄다. 그 승인 줄에 넘기기를 적고 대화의 넘기기 카드와 알림을 낸다(docs/features/browser/agent-browser/design.md
-     * 의 「PR3 사람 몫 자동 멈춤」). 카드는 그 카드의 단추가 닫는다.
+     * 의 「PR3 사람 몫 자동 멈춤」). 카드는 그 카드의 단추가 닫는다. 승인 결과를 적는 트랜잭션이 이미 잠근 줄이라 저장하지 않고, 변경 사건은 알림과 함께 낸다.
      */
     private void handOff(ConnectorAction action, String tab, Instant now) {
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, tab, now));
-        if (action.conversationId() == null) {
-            return;
-        }
-        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
-            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
-            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
+        openings.announce(action, HandoffNotice.of(ControlPlaneActions.TITLE));
     }
 
 

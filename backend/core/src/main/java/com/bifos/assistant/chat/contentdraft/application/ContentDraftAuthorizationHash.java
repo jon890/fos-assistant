@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.contentdraft.application;
 
+import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotInput;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.format.DateTimeFormatter;
@@ -11,7 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 서버의 캡처 값을 고정 순서 UTF-8 tuple로 구별한다. 서명이나 현재 권한 검사를 대신하지 않는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class ContentDraftAuthorizationHash {
+final class ContentDraftAuthorizationHash {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final DateTimeFormatter MICRO = new DateTimeFormatterBuilder().appendInstant(6).toFormatter();
 

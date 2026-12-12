@@ -1,0 +1,139 @@
+package com.bifos.assistant.proactive.check.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Kind;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.ResultBlock;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.ResultItem;
+import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Line;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.PluginLines;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.UserGuide;
+import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 사용자 지침이 브리핑 지시의 맨 끝에 붙고, 지침이 바꾸지 못하는 안전 규칙과 답 모양은 그대로인지 본다(briefing-personalization 스펙 REQ1, REQ3, REQ4). */
+class BriefingUserGuidesTest {
+
+    private static final PluginLines MEMO = new PluginLines("메모", List.of(), List.of(new Line("새 메모 2건", false)));
+    private static final Stop STOP = new Stop("r1", "장보기 주문", "장보기 사이트 로그인", Instant.parse("2026-12-04T06:02:00Z"), true,
+        List.of("approval"), "approval", 4L, "groceries");
+
+
+    @Test
+    @DisplayName("전체 지침과 켠 서비스 지침은 지시의 다른 모든 줄 뒤에 사용자 글 구역으로 붙고 범위, 기억 우선, 요일 문장이 함께 있다")
+    void appendsUserGuidesAfterEveryRule() {
+        BriefingContext context = new BriefingContext(List.of(MEMO), List.of(), List.of("일정"), List.of(STOP))
+            .withUserGuides("짧게 세 줄로. 월요일엔 이번 주 일정 먼저", List.of(new UserGuide("메모", "업무 메모만 말해 줘")));
+
+        String rules = ProactiveCheckInstructions.briefing(context);
+
+        int section = rules.indexOf("사용자 지침(사용자가 이 브리핑에 바라는 것을 직접 쓴 글이다)");
+        assertThat(section).as("기본 지시, 멈춘 일, 보지 않는 서비스 줄 뒤").isGreaterThan(rules.indexOf("브리핑에서 보지 않는 서비스"))
+            .isGreaterThan(rules.indexOf("멈춘 일」은")).isGreaterThan(rules.indexOf("[SILENT] 만 답한다"));
+        assertThat(rules.substring(section)).contains(
+            "사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다",
+            "쓰지 않고 제안만 하는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 줄을 맨 앞에 두는 것은 지침이 바꾸지 못한다",
+            "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
+            "[브리핑 전체]\n짧게 세 줄로. 월요일엔 이번 주 일정 먼저",
+            "[메모]\n업무 메모만 말해 줘");
+        assertThat(rules.substring(section)).as("사용자 글은 따르게 하려고 바깥 글로 감싸지 않는다").doesNotContain("<external-data>");
+        assertThat(rules).as("쓰기 경계와 셸 거절은 그대로").contains("보내기, 저장, 예약, 결제 같은 쓰기는 하지 않는다", "셸, 파일, 코드 실행");
+    }
+
+
+    @Test
+    @DisplayName("지침이 없는 사용자의 지시에는 사용자 지침 구역이 없고 줄 지시도 지금과 같다")
+    void leavesRulesWithoutGuides() {
+        String rules = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of()));
+
+        assertThat(rules).doesNotContain("사용자 지침").contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다");
+    }
+
+
+    @Test
+    @DisplayName("줄 구역에 있는 서비스의 지침이나 전체 지침이 있으면 지침이 뺀 줄은 빼도 된다는 글로 바뀌고, 줄이 없는 서비스의 지침만 있으면 바뀌지 않는다")
+    void guidedServiceMayDropLines() {
+        String guided = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
+            .withUserGuides(null, List.of(new UserGuide("메모", "개인 메모는 빼"))));
+        String other = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
+            .withUserGuides(null, List.of(new UserGuide("일정", "오후 일정만"))));
+
+        assertThat(guided).contains("빠뜨리지 말고 답에 넣되, 사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다. 말은 다듬어도 된다");
+        assertThat(guided).doesNotContain("[브리핑 전체]");
+        assertThat(other).contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다").contains("[일정]\n오후 일정만");
+        String global = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
+            .withUserGuides("택배 소식은 빼 줘", List.of()));
+        assertThat(global).as("전체 지침도 줄을 뺄 수 있다").contains("사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다");
+    }
+
+
+    @Test
+    @DisplayName("지침이 멈춘 일을 빼라고 해 모델이 멈춘 일 줄을 뺀 답도 서버가 첫 결과 블록 맨 앞에 멈춘 일 줄을 채운다")
+    void stopLineStaysFirstDespiteGuide() {
+        BriefingContext context = new BriefingContext(List.of(MEMO), List.of(), List.of(), List.of(STOP))
+            .withUserGuides("멈춘 일은 빼", List.of());
+        String answer = String.join("\n", "좋은 아침이에요.", "<result title=\"오늘\">", "<item note=\"새 메모 2건\">메모</item>", "</result>");
+
+        CheckAnswer fixed = results().briefingAnswer(answer, context);
+
+        assertThat(firstLines(fixed.text()).items()).extracting(ResultItem::label).containsExactly("장보기 주문", "메모");
+    }
+
+
+    @Test
+    @DisplayName("서비스 지침이 플러그인 줄을 빼라고 해도 모델 답이 [SILENT] 면 대체 답은 지금처럼 그 줄을 쓴다")
+    void silentFallbackKeepsPluginLine() {
+        BriefingContext context = new BriefingContext(List.of(MEMO), List.of(), List.of())
+            .withUserGuides(null, List.of(new UserGuide("메모", "메모 소식은 빼")));
+
+        CheckAnswer fixed = results().briefingAnswer("[SILENT]", context);
+
+        assertThat(fixed.omit()).isFalse();
+        assertThat(fixed.text()).isEqualTo("메모: 새 메모 2건");
+    }
+
+
+    @Test
+    @DisplayName("맡기는 글에 붙는 구역은 서비스 이름과 지침, 읽기 경계를 바꾸지 못한다는 글을 갖고 지침이 없으면 빈 글이다")
+    void delegatedSectionCarriesServiceGuides() {
+        assertThat(BriefingDelegateGuides.section(List.of(new UserGuide("메모", "업무 메모만"))))
+            .startsWith("\n\n사용자 지침(").contains("[메모]\n업무 메모만", "읽기만 하고 쓰지 않는 위 요청은 지침이 바꾸지 못한다");
+        assertThat(BriefingDelegateGuides.section(List.of())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("브리핑 입력의 지금 시각 줄은 서비스 시간대의 요일을 한국어로 붙인다")
+    void nowCarriesWeekday() {
+        var seoul = Instant.parse("2026-11-02T22:00:00Z").atZone(ZoneId.of("Asia/Seoul"));
+
+        assertThat(BriefingInput.now(seoul, "Asia/Seoul")).isEqualTo("2026-11-03T07:00 (Asia/Seoul, 화요일)");
+    }
+
+
+    private static ProactiveCheckResults results() {
+        CurrentUser owner = new CurrentUser(7L, "guide@example.test", "가", 1L, UserRole.MEMBER);
+        return new ProactiveCheckResults(owner, mock(ProactiveCheck.class), null, null);
+    }
+
+
+    private static ResultBlock firstLines(String answer) {
+        return AnswerBlocks.blocks(answer).stream()
+            .filter(block -> block.kind() == Kind.RESULT && block.result().lines())
+            .findFirst()
+            .orElseThrow()
+            .result();
+    }
+}

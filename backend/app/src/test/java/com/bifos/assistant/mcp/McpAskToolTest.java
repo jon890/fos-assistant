@@ -196,7 +196,7 @@ class McpAskToolTest {
 
 
     @Test
-    @DisplayName("왜 묻는지, 권장, 권장 이유가 빠지면 고칠 칸을 적어 거절하고 아무것도 저장하지 않으며 모르는 키는 인자 오류다")
+    @DisplayName("왜 묻는지, 권장, 권장 이유가 빠지면 고칠 칸과 권장은 결정이 아니라는 안내를 적어 거절하고 아무것도 저장하지 않으며 모르는 키는 인자 오류다")
     void invalidCardIsRefusedWithFields() throws Exception {
         Line line = runningLine();
         ObjectNode question = json.createObjectNode().put("header", "결제 카드").put("text", "어느 카드 결제만 넣을까요?");
@@ -212,6 +212,8 @@ class McpAskToolTest {
 
         assertThat(refused.path("code").asString()).isEqualTo("INVALID_ASK");
         assertThat(refused.path("message").asString()).contains("questions[0].why", "questions[0].options[].recommended", "questions[0].reason");
+        assertThat(refused.path("next").asString()).as("권장 칸을 비워 거절받은 에이전트가 권장을 결정으로 읽고 포기하지 않게 한다")
+            .contains("적힌 칸을 고쳐 ask_user 를 다시 부른다", "권장은 사람이 고르기 전에 미리 골라 보이는 제안일 뿐 결정이 아니므로");
         assertThat(json.readTree(unknownKey.body()).path("error").path("code").asInt()).isEqualTo(-32602);
         assertThat(askedAt(line.executionId())).isNull();
     }
