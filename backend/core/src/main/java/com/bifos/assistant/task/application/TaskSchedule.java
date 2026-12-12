@@ -19,7 +19,7 @@ import org.springframework.scheduling.support.CronExpression;
  * 건너뛰고 겹친 시각은 서로 다른 두 순간이 된다. 이 계산은 Spring 의 것을 그대로 따른다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class TaskSchedule {
+final class TaskSchedule {
 
     /** 시각을 펼칠 때 넘지 않는 횟수다. 최소 간격을 지킨 cron 은 1년에 이만큼 돌지 않는다. */
     static final int MAX_STEPS = 400_000;
