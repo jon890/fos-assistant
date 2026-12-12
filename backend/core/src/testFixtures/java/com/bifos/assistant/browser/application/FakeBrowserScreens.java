@@ -258,6 +258,16 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     }
 
 
+    /** 한 요청에 담는 단계 수의 상한이다. 본문이 서비스의 상한을 넘는 화면을 흉내 낼 때 줄인다. */
+    public volatile int fits = Integer.MAX_VALUE;
+
+
+    @Override
+    public int fitting(Act act, Rules sent) {
+        return Math.min(fits, act.steps().size());
+    }
+
+
     /**
      * 조작을 받는다. 지금 화면이 그 창이 아니거나 쥔 창이면 실제 서비스처럼 거절한다. 그 밖에는 {@link #acting} 이 답을 정하고, 기본은 모든 단계를 했다고 답한다.
      * 목적지로 가는 단계는 그 창의 주소를 옮긴다. 멈춤을 먼저 받은 번호의 조작은 시작하지 않는다.

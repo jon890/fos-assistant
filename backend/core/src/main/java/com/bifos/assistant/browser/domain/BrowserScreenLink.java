@@ -198,6 +198,12 @@ public interface BrowserScreenLink {
     Reply<Acted> act(Target target, Act act, Rules rules);
 
 
+    /**
+     * 조작 요청 하나에 담을 수 있는 앞 단계의 수다. 서비스는 본문이 상한을 넘는 요청을 읽지 않고 끊으므로, 부르는 쪽은 이 수만큼만 보내고 남은 단계를 멈춘다.
+     */
+    int fitting(Act act, Rules rules);
+
+
     /** 그 번호의 조작이 남은 단계를 하지 않게 한다. 아직 오지 않은 조작이면 와도 시작하지 않는다. */
     Reply<Void> stop(Target target, String actId);
 

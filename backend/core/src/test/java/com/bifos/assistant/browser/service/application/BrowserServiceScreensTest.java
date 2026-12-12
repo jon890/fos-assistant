@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -258,6 +259,26 @@ class BrowserServiceScreensTest {
 
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.act");
         assertThat(sent.getFirst().headers().get(ServiceSignature.DEADLINE)).isEqualTo("120000");
+    }
+
+
+    @Test
+    @DisplayName("이름이 겹치는 요소가 많은 화면의 긴 묶음은 본문이 서비스의 상한(1MiB) 안에 드는 앞 단계 수만 돌려주고, 작은 묶음은 모든 단계를 돌려준다")
+    void fittingKeepsBodyUnderServiceLimit() {
+        String label = "가".repeat(80);
+        List<List<Object>> rows = IntStream.range(0, 150).mapToObj(index -> List.<Object>of("e" + (index + 1), "input", label, false)).toList();
+        List<ActStep> steps = IntStream.range(0, 20).mapToObj(index -> new ActStep(BrowserScreenLink.TYPE,
+            new ActTarget("e" + (index + 1), "input", label, false, "", rows), "글".repeat(5000), null, null, false, false)).toList();
+        Act act = new Act("0a1b2c3d-0000-4000-8000-000000000000", "A", "https://screen.example/", "1", steps);
+
+        int count = screens.fitting(act, RULES);
+
+        assertThat(count).isBetween(1, 19);
+        screens.act(TARGET, new Act(act.actId(), "A", "https://screen.example/", "1", steps.subList(0, count)), RULES);
+        screens.act(TARGET, new Act(act.actId(), "A", "https://screen.example/", "1", steps.subList(0, count + 1)), RULES);
+        assertThat(service.bodies().get(0).toString().getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(BrowserServiceScreens.MAX_BODY_BYTES);
+        assertThat(service.bodies().get(1).toString().getBytes(StandardCharsets.UTF_8).length).isGreaterThan(BrowserServiceScreens.MAX_BODY_BYTES);
+        assertThat(screens.fitting(new Act(act.actId(), "A", "https://screen.example/", "1", steps.subList(0, 2)), RULES)).isEqualTo(2);
     }
 
 

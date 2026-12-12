@@ -352,6 +352,19 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("단계가 많아 요청 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보내고 한 것까지 알린 뒤 멈춘다. 보내지 않은 단계의 줄은 남기지 않는다")
+    void sendsOnlyStepsThatFitInOneRequest() {
+        service.fits = 1;
+
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e3")), false);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1, "T1"));
+        assertThat(service.acts.getFirst().steps()).extracting(step -> step.target().ref()).containsExactly("e1");
+        assertThat(logged).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("서비스가 대상이 달라져 멈췄다고 답하면 한 단계가 없을 때 화면이 바뀐 것으로, 있으면 멈춤으로 끝내고 하지 않은 단계의 줄을 실패로 채운다")
     void mapsChangedReply() {
         List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"), PageStep.type("e1", "김철수"));

@@ -336,7 +336,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 - **누르기는 단계 하나짜리 `screen.act` 다**(DECISION18). 승인 없는 누르기(`browser_page_click`)와 승인한 묶음 조작, 구매를 이어 가는 조작(`BrowserPurchaseGrant`), 승인한 실행(`BrowserPageActRunner`)이 같은 동작을 쓴다. 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다.
 - **단계 하나의 칸**: `{ action, target, text?, option?, href?, free?, allowHuman? }` 다.
   - `action` 은 `click`, `type`, `select`, `goto` 가운데 하나다. `goto` 는 링크를 누르지 않고 그 목적지로 가는 것이다. 승인 없는 누르기의 링크와 주문서 준비(`prepareCheckout`)의 링크가 지금 그렇게 한다.
-  - `target` 은 `{ ref, kind, label, human, state, rows? }` 다. `state` 는 켜고 끄는 요소의 켜짐 상태다. `rows` 는 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄이다. 지금 `PageRead.identity` 가 쓰는 값과 같다.
+  - `target` 은 `{ ref, kind, label, human, state, rows? }` 다. `state` 는 켜고 끄는 요소의 켜짐 상태다. `rows` 는 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄이다. 지금 `PageRead.identity` 가 쓰는 값과 같다. `rows` 는 대상마다 넣으므로 이름이 겹치는 요소가 많은 화면의 긴 묶음은 본문이 서비스의 요청 본문 상한(1MiB)을 넘을 수 있다. Control Plane 은 보내기 전에 본문 크기를 계산해 상한 안에 드는 앞 단계까지만 보내고, 남은 단계는 사람 몫 단계 앞에서 멈출 때와 같이 멈춘 것으로 알린다.
   - `href` 는 `goto` 의 목적지다. Control Plane 이 읽은 값이고 공개 웹 주소, 플러그인이 맡는 사이트, 주문서 주소 판정을 이미 지났다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다.
   - `free` 는 승인 없는 누르기다. 서비스는 그 요소가 읽기 식의 `free_click` 을 그대로 가질 때만 누른다.
   - `allowHuman` 은 구매 허락이 연 마지막 사람 몫 단추다. 지금처럼 까닭이 결제인 단추의 누르기에만 통하고 비밀 칸에는 통하지 않는다.

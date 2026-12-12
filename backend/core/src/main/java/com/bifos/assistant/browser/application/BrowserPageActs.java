@@ -168,7 +168,10 @@ public class BrowserPageActs {
         if (!read.screen(steps.stream().map(PageStep::ref).toList()).equals(approved.screen())) {
             return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
         }
-        List<ActStep> sending = sendable(read, approved);
+        List<ActStep> sendable = sendable(read, approved);
+        // 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보낸다. 남은 단계는 멈춘 것으로 알려 화면을 다시 읽고 하게 한다
+        List<ActStep> sending = sendable.subList(0,
+            service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
         if (sending.isEmpty() && !steps.isEmpty()) {
             return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
         }
@@ -181,7 +184,7 @@ public class BrowserPageActs {
             return new PageActResult(PageActStatus.TAKEN_OVER, result.done(), tabId);
         }
         if (sending.size() < steps.size()) {
-            // 사람만 할 요소나 허락 밖의 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
+            // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
             return new PageActResult(PageActStatus.STOPPED, result.done(), tabId);
         }
         return new PageActResult(approved.stop() ? PageActStatus.HANDED_OFF : PageActStatus.DONE, result.done(), tabId);

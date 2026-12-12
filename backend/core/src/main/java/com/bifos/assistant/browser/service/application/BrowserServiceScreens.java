@@ -52,6 +52,8 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     static final int MAX_IMAGE_BASE64 = 2 * 1024 * 1024 * 4 / 3;
     /** 문서 한 건의 본문 바이트 상한이다. */
     static final int MAX_DOCUMENT_BYTES = 2_000_000;
+    /** 서비스가 받는 요청 본문의 바이트 상한이다. 이미지의 {@code server.ts} 가 원본이고, 넘으면 서비스가 읽지 않고 연결을 끊는다. */
+    static final int MAX_BODY_BYTES = 1024 * 1024;
 
     private static final Pattern TAB_ID = Pattern.compile("^[A-Za-z0-9]{1,128}$");
     private static final Set<String> STOPPED = Set.of(CHANGED, CLEARED, TAKEN, FAILED);
@@ -117,14 +119,24 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
+    public int fitting(Act act, Rules rules) {
+        // 이름이 겹치는 대상은 단계마다 화면 전체의 요소 줄을 넣어 본문이 단계 수만큼 커진다
+        int size = json(body(act, List.of(), rules)).length;
+        int count = 0;
+        for (ActStep each : act.steps()) {
+            size += JSON.writeValueAsString(step(each)).getBytes(StandardCharsets.UTF_8).length + (count == 0 ? 0 : 1);
+            if (size > MAX_BODY_BYTES) {
+                break;
+            }
+            count++;
+        }
+        return count;
+    }
+
+
+    @Override
     public Reply<Acted> act(Target target, Act act, Rules rules) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("actId", act.actId());
-        body.put("tabId", act.tabId());
-        body.put("documentUrl", act.documentUrl());
-        body.put("document", act.document());
-        body.put("steps", act.steps().stream().map(BrowserServiceScreens::step).toList());
-        judged(body, rules);
+        Map<String, Object> body = body(act, act.steps().stream().map(BrowserServiceScreens::step).toList(), rules);
         // 단계마다 요소 하나를 다루는 기다림 상한이 있다. 서비스의 마감 상한을 넘기지 않는다
         Duration deadline = STEP_DEADLINE.multipliedBy(act.steps().size()).plus(ACT_MARGIN);
         return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.containerId(), target.cdp(),
@@ -326,6 +338,18 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         body.put("pluginTabs", plugins(rules.pluginTabs()));
         body.put("excludedTabIds", List.copyOf(rules.excludedTabIds()));
         body.put("busyRootTabIds", Map.of("relay", List.copyOf(rules.relayTabIds()), "login", List.copyOf(rules.loginTabIds())));
+    }
+
+
+    private static Map<String, Object> body(Act act, List<Map<String, Object>> steps, Rules rules) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("actId", act.actId());
+        body.put("tabId", act.tabId());
+        body.put("documentUrl", act.documentUrl());
+        body.put("document", act.document());
+        body.put("steps", steps);
+        judged(body, rules);
+        return body;
     }
 
 
