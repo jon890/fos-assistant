@@ -93,6 +93,9 @@ export function savedLoginStatusView(item: SavedLoginItem): {
 } {
   if (item.status === "RECHECK")
     return { label: "다시 확인 필요", variant: "warning" };
+  // 그 값으로 로그인한 적이 없다. 자동 로그인에는 쓰고 한 번 되면 "쓸 수 있음" 이 된다
+  if (item.status === "UNVERIFIED")
+    return { label: "확인 안 됨", variant: "warning" };
   return { label: "쓸 수 있음", variant: "success" };
 }
 
