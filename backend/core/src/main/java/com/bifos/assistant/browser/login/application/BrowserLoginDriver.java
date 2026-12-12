@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -198,7 +199,7 @@ public class BrowserLoginDriver {
 
     /** 그 탭을 새로 고치고 문서를 다 읽을 때까지 기다린다. 읽지 못하면 거짓이다. */
     public boolean reload(Long userId, String tab) {
-        return onTab(userId, tab, connection -> BrowserLoginWork.reload(connection, timing.poll(), timing.limit())).orElse(false);
+        return onTab(userId, tab, connection -> reloadDocument(connection, timing.poll(), timing.limit())).orElse(false);
     }
 
 
@@ -207,7 +208,7 @@ public class BrowserLoginDriver {
         if (tab.stuckTab() == null || tab.startUrl() == null) {
             return true;
         }
-        return onTab(userId, tab.stuckTab(), connection -> BrowserLoginWork.resume(this, connection, tab, BrowserTabControl::nonPublicAddress))
+        return onTab(userId, tab.stuckTab(), connection -> resumeOn(connection, tab, BrowserTabControl::nonPublicAddress))
             .orElse(false);
     }
 
@@ -475,5 +476,73 @@ public class BrowserLoginDriver {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("login wait interrupted", ex);
         }
+    }
+
+
+    /** 카드에서 로그인한 뒤 멈춘 작업 탭을 새로 고친다. 로그인 탭에는 손대지 않는다. */
+    private static boolean reloadDocument(CdpConnection connection, Duration poll, Duration limit) {
+        connection.send("Page.reload", Map.of()).join();
+        long deadline = System.nanoTime() + limit.toNanos();
+        while (System.nanoTime() < deadline) {
+            sleep(poll);
+            try {
+                JsonNode state = connection.send("Runtime.evaluate", Map.of("expression", "document.readyState", "returnByValue", true)).join();
+                if ("complete".equals(state.path("result").path("value").asString(""))) {
+                    return true;
+                }
+            } catch (CompletionException ex) {
+                // 새 문서로 바뀌는 중이다. 다음 차례에 다시 본다
+                log.debug("reload state read failed kind={}", ex.getClass().getSimpleName());
+            }
+        }
+        return false;
+    }
+
+
+    /** 카드에서 로그인한 뒤 멈춘 작업 탭을 다시 연다. 로그인 탭에는 손대지 않는다. */
+    private boolean resumeOn(CdpConnection connection, LoginTab tab, Predicate<String> blocked) {
+        LoginForm before = read(connection);
+        if (!tab.startUrl().equals(before.url())) {
+            // 사람이 다른 화면으로 옮겼으면 입력을 지우지 않는다.
+            return workPage(before) && !blocked.test(before.url());
+        }
+        String url = originalWorkUrl(connection, before).orElse(before.url());
+        if (!https(url) || blocked.test(url)) {
+            return false;
+        }
+        connection.send("Network.setCacheDisabled", Map.of("cacheDisabled", true)).join();
+        connection.send("Network.setBypassServiceWorker", Map.of("bypass", true)).join();
+        JsonNode navigation = connection.send("Page.navigate", Map.of("url", url)).join();
+        if (navigation.has("errorText")) {
+            return false;
+        }
+        LoginForm after = await(connection, LoginForm.Progress.FRESH, Double.NaN, before.timeOrigin()).form();
+        boolean restoring = !url.equals(before.url());
+        return after != null && workPage(after) && !blocked.test(after.url())
+            && (!restoring || (sameSite(before.host(), after.host()) && !after.url().equals(before.url())));
+    }
+
+
+    /** 로그인 리디렉션 전 주소는 같은 사이트의 현재 탐색 기록에서만 꺼낸다. 주소의 쿼리를 해석하지 않는다. */
+    private static Optional<String> originalWorkUrl(CdpConnection connection, LoginForm before) {
+        JsonNode history = connection.send("Page.getNavigationHistory", Map.of()).join();
+        int index = history.path("currentIndex").asInt(-1);
+        JsonNode entry = history.path("entries").path(index);
+        if (!before.url().equals(entry.path("url").asString(""))) {
+            return Optional.empty();
+        }
+        return Optional.of(entry.path("userTypedURL").asString(""))
+            .filter(BrowserLoginDriver::https).filter(url -> sameSite(before.host(), WebHosts.host(url)));
+    }
+
+
+    private static boolean sameSite(String firstHost, String nextHost) {
+        Optional<String> site = LoginSites.site(firstHost);
+        return site.isPresent() && site.equals(LoginSites.site(nextHost));
+    }
+
+
+    private static boolean workPage(LoginForm form) {
+        return https(form.url()) && !form.newPassword() && form.count("password") == 0 && form.count("code") == 0;
     }
 }
