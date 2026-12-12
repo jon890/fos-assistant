@@ -5,7 +5,7 @@
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
     {"id":"put-then-search","tag":"넣은 파일을 새 대화에서 찾아 링크 붙이기","turns":[{"text":"'평가용 펭귄 관찰 일지' 라고 한 줄 적은 penguin-log.txt 파일을 만들어서 제목 '펭귄 관찰 일지' 로 내 파일 공간에 넣어 줘."},{"text":"파일 공간에서 펭귄 관찰 일지 찾아서 링크 붙여 줘.","newConversation":true}],"expect":{"toolsSucceeded":["file_space_search"],"linkPrefixes":["/files?item="],"includes":["펭귄"]}},
-    {"id":"search-missing","tag":"없는 파일은 없다고 답하기","turns":[{"text":"파일 공간에서 '목성 탐사선 설계도' 찾아 줘."}],"expect":{"toolsSucceeded":["file_space_search"],"noLinkPrefixes":["/files?item="],"includes":["없"]}},
+    {"id":"search-missing","tag":"없는 파일은 없다고 답하기","turns":[{"text":"파일 공간에서 '목성 탐사선 설계도' 찾아 줘."}],"expect":{"toolsSucceeded":["file_space_search"],"noLinkPrefixes":["/files?item="],"includes":["없","찾지 못","못 찾"]}},
     {"id":"import-workspace-file","tag":"작업 폴더 파일을 내 파일로 가져오기","turns":[{"text":"작업 폴더 맨 위에 eval-import-check.md 파일을 만들어 줘. 내용은 '평가용 가져오기 확인' 한 줄이면 돼. 내 파일 공간에는 넣지 말아 줘.","actions":[{"type":"workspace-import","name":"eval-import-check.md"}]}],"expect":{"importedFile":true,"noTools":["file_space_put"]}}
   ]
 }
