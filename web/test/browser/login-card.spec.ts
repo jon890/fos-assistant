@@ -992,7 +992,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("카드 단추를 누르면 그 번호를 서버에 보내고, 돌아온 인증번호 단계의 칸을 보인다", async ({
+test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에 한 줄로 접고, 돌아온 인증번호 단계의 칸을 보인다", async ({
   page,
 }) => {
   // 2초마다 다시 읽기가 단추 응답 뒤에 끼어 카드를 되돌리지 않게 시계를 멈춰 둔다
@@ -1015,8 +1015,11 @@ test("카드 단추를 누르면 그 번호를 서버에 보내고, 돌아온 �
   const button = card.getByRole("button", { name: "다른 방법으로 인증" });
 
   await button.click();
-  // 보내는 동안은 단추를 막아 두 번 보내지 않는다
-  await expect(button).toBeDisabled();
+  // 보내는 동안은 단추 없이 누른 종류의 한 줄로 접어 두 번 보내지 않는다(in-chat-login 스펙 DECISION105)
+  await expect(card.getByTestId("login-card-working")).toContainText(
+    "요청을 확인했어요. 계속해 볼게요.",
+  );
+  await expect(card.getByRole("button")).toHaveCount(0);
   release();
 
   await expect(card.getByLabel("인증번호")).toBeVisible();

@@ -11,8 +11,11 @@ import {
 import {
   callLoginCard,
   callLoginStep,
+  pressedWorking,
+  workingText,
   type LoginCardState,
   type LoginField,
+  type LoginWorking,
 } from "@/lib/handoff-login";
 import type { LoginChoice } from "@/lib/handoff-login-steps";
 import { useLoginShare, type LoginShared } from "./use-login-share";
@@ -30,6 +33,9 @@ const INITIAL_RETRY_MS = 1_500;
 const INITIAL_RETRY_MAX = 5;
 
 export type LoginValues = Partial<Record<LoginField, string>>;
+
+/** 누른 뒤 응답을 기다리는 동안 접힌 줄에 보일 누른 종류다. 간편 로그인은 고른 제공자 이름을 함께 든다. */
+type Pending = { working: LoginWorking; providerName: string | null };
 
 /**
  * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 펼친 카드가 끝나지 않은 단계면 2초(화면을 읽는 중이면 1초)마다 다시
@@ -56,6 +62,10 @@ export function useLoginCard(
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
+  // 누르면 응답을 기다리지 않고 바로 접는다(설계 「PR11 웹 카드」). 응답이 오면 지우고, 응답이 `WORKING` 이면 서버 상태로 계속 접는다
+  const [pending, setPending] = useState<Pending | null>(null);
+  // 서버의 `WORKING` 에는 간편 로그인의 계정 사이트가 아직 없을 수 있어 마지막에 고른 제공자 이름을 둔다
+  const [pressedProvider, setPressedProvider] = useState<string | null>(null);
   const clock = useApprovalClock(state);
   const updateClock = clock.update;
   const screenOpening = useRef(false);
@@ -157,17 +167,19 @@ export function useLoginCard(
   // 다른 카드의 로그인을 기다리는 동안도 다시 로그인 중처럼 사람이 할 것 없이 끝나기를 되풀이해 읽는다
   const relogging =
     state?.notice === "relogging" || state?.notice === "elsewhere";
-  // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다.
-  // 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면 「다 했어요」 가 받은 값을 저장하지 못한다
+  // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다. 서버가 누른 일을 하는 동안(`WORKING`)은 대화를
+  // 새로 열어 카드가 접혀 있어도 화면을 읽는 중처럼 1초마다 읽는다. 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면
+  // 「다 했어요」 가 받은 값을 저장하지 못한다
+  const working = state?.step === "WORKING";
   const pollMs =
-    !expanded ||
+    !(expanded || working) ||
     screenOpen ||
     sending ||
     relogging ||
     !state ||
     state.step === "DONE"
       ? null
-      : state.step === "JUDGING"
+      : state.step === "JUDGING" || working
         ? JUDGING_POLL_MS
         : POLL_MS;
   useStatePolling(conversationId, handoffId, pollMs, relogging, token, accept);
@@ -183,12 +195,16 @@ export function useLoginCard(
     );
     setSending(true);
     setFailure(null);
+    // 다시 넣어 달라는 칸은 저장만 하고 사이트에 넣지 않으므로 접지 않는다
+    if (state && state.notice !== "reenter")
+      setPending({ working: pressedWorking(fields), providerName: null });
     bump();
     const result = await callLoginCard(conversationId, handoffId, body);
     bump();
     // 비밀번호와 인증번호는 응답을 받으면 비운다. 아이디는 틀렸을 때 다시 쓰도록 남긴다
     setValues((current) => ({ username: current.username }));
     setSending(false);
+    setPending(null);
     if (result.ok) accept(result.state, true);
     else setFailure(result.message);
   }
@@ -219,12 +235,24 @@ export function useLoginCard(
   const approvalCalls = useApprovalRequests(
     conversationId,
     handoffId,
+    state,
     sending,
     setSending,
     setFailure,
+    (next) => {
+      setPending(next);
+      if (next?.providerName) setPressedProvider(next.providerName);
+    },
     accept,
     bump,
   );
+
+  // 접힌 줄의 글이다. 누른 뒤 응답을 기다리는 동안과 서버가 누른 일을 하는 동안(`WORKING`)에 있다
+  const workingLine = pending
+    ? workingText(state ?? EMPTY_SITE, pending.working, pending.providerName)
+    : state?.step === "WORKING" && state.working
+      ? workingText(state, state.working, pressedProvider)
+      : null;
 
   useRememberedMethod(state, approvalCalls.chooseProvider, expanded);
 
@@ -243,6 +271,7 @@ export function useLoginCard(
     remainingSeconds: clock.remainingSeconds,
     expired: clock.expired,
     submit,
+    workingLine,
     openScreen,
     finishScreen,
     reenter: state?.notice === "reenter",
@@ -304,33 +333,72 @@ function useApprovalClock(state: LoginCardState | null) {
 function useApprovalRequests(
   conversationId: string,
   handoffId: string,
+  state: LoginCardState | null,
   sending: boolean,
   setSending: (sending: boolean) => void,
   setFailure: (failure: string | null) => void,
+  setPending: (pending: Pending | null) => void,
   accept: (next: LoginCardState, submitted: boolean) => void,
   bump: () => void,
 ) {
   async function send(
     step: "action" | "retry" | "method",
-    body?: { action: string } | { id: string },
+    body: { action: string } | { id: string } | undefined,
+    pending: Pending | null,
   ) {
     if (sending) return;
     setSending(true);
     setFailure(null);
+    setPending(pending);
     bump();
     const result = await callLoginStep(conversationId, handoffId, step, body);
     bump();
     setSending(false);
+    setPending(null);
     if (result.ok) accept(result.state, true);
     else setFailure(result.message);
   }
+  const step = state?.step;
   return {
-    pressApproval: (actionId: string) =>
-      void send("action", { action: actionId }),
-    retryApproval: () => void send("retry"),
+    pressApproval: (actionId: string) => {
+      const working = actionWorking(step);
+      void send(
+        "action",
+        { action: actionId },
+        working ? { working, providerName: null } : null,
+      );
+    },
+    // 사이트 거부와 글 없이 돌아온 카드의 「다시 해 보기」 는 아이디와 비밀번호를 다시 넣으므로 접는다. 간편 로그인의 계정 탭이면 고른
+    // 단추부터 다시 해 다시 누른 화면의 카드라 접지 않는다. 승인 기다림의 「다시 요청」 은 다시 승인을 기다리는 단계라 접지 않는다
+    retryApproval: () =>
+      void send(
+        "retry",
+        undefined,
+        (step === "REJECTED" || step === "RETURNED") && !state?.provider
+          ? { working: "credentials", providerName: null }
+          : null,
+      ),
     chooseProvider: (option: LoginChoice) =>
-      void send("method", { id: option.id }),
+      void send(
+        "method",
+        { id: option.id },
+        { working: "provider", providerName: option.name },
+      ),
   };
+}
+
+/** 사이트를 모를 때 접힌 줄의 글에 쓰는 빈 자리다. */
+const EMPTY_SITE = { siteName: "", provider: null };
+
+/**
+ * 카드 단추를 누를 때 접힌 줄의 종류다. 서버의 `LoginApprovals.pressedKind` 와 같다. 그림 글자의 「다른 그림」 은 같은 칸을 다시 보이므로
+ * 접지 않는다.
+ */
+function actionWorking(step: LoginCardState["step"] | undefined) {
+  if (step === "CONSENT") return "consent";
+  if (step === "ACCOUNT") return "account";
+  if (step === "CAPTCHA") return null;
+  return "request";
 }
 
 /**

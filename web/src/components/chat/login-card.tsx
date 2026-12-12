@@ -13,7 +13,11 @@ import {
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
-import { loginCardText, type LoginCardState } from "@/lib/handoff-login";
+import {
+  loginCardText,
+  rejectedText,
+  type LoginCardState,
+} from "@/lib/handoff-login";
 import { stageActions, stageGuide, stageKind } from "@/lib/handoff-stage";
 import {
   NEUTRAL_MARK,
@@ -29,6 +33,7 @@ import {
   LoginLine,
 } from "./login-card-parts";
 import { LoginForm, type FormText } from "./login-form";
+import { LoginRefused } from "./login-refused";
 import { useLoginCard } from "./use-login-card";
 import type { LoginShared } from "./use-login-share";
 
@@ -80,7 +85,10 @@ export function LoginCard({
   );
   const { state } = login;
   // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호, 보안 질문, 그림 글자, 정보 제공 동의, 계정 고르기)면 접힌 카드도 펼쳐 안내를 보인다
-  const waiting = WAITING_STEPS.includes(state?.step ?? "UNKNOWN");
+  // 서버가 누른 일을 하는 카드도 펼친 것으로 둔다. 접힌 줄 뒤 사람이 할 단계가 오면 펼친 채 보인다(설계 「PR11 웹 카드」)
+  const waiting =
+    WAITING_STEPS.includes(state?.step ?? "UNKNOWN") ||
+    state?.step === "WORKING";
   if (waiting && !expanded) setExpanded(true);
   const close = () => onScreenChange(false);
 
@@ -114,8 +122,8 @@ export function LoginCard({
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         <LoginDone
           mark={mark}
-          title={siteName ? `${siteName} 로그인됨` : "로그인했어요"}
-          sub={state ? loginCardText(state) : null}
+          title={siteName ? `${siteName}에 로그인했어요` : "로그인했어요"}
+          sub={state ? doneNotice(state) : null}
           error={shown}
           doneLabel={done.label}
           stopLabel={stop.label}
@@ -125,23 +133,28 @@ export function LoginCard({
       </ChatCardFrame>
     );
 
-  // 저장한 값으로 다시 로그인하는 동안과 카드에서 누른 일을 서버가 하는 동안(WORKING)은 사람이 할 것이 없어 서비스 색 한 줄만 보인다
-  if (
-    state &&
-    (state.notice === "relogging" || state.step === "WORKING") &&
-    !screenOpen
-  )
+  // 카드에서 누른 뒤와 서버가 누른 일을 하는 동안(WORKING)은 칸을 치우고 누른 종류의 글 한 줄만 보인다. 누를 단추가 없다(스펙 REQ37)
+  if (login.workingLine && !screenOpen)
+    return (
+      <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
+        <LoginLine
+          mark={mark}
+          tone="busy"
+          testId="login-card-working"
+          title={login.workingLine}
+        />
+      </ChatCardFrame>
+    );
+
+  // 저장한 값으로 다시 로그인하는 동안은 사람이 할 것이 없어 서비스 색 한 줄만 보인다
+  if (state?.notice === "relogging" && !screenOpen)
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         {shown ? <Notice variant="error">{shown}</Notice> : null}
         <LoginLine
           mark={mark}
           tone="busy"
-          title={
-            state.step === "WORKING"
-              ? `${name} 로그인하는 중이에요`
-              : "다시 로그인하는 중이에요"
-          }
+          title="다시 로그인하는 중이에요"
           sub={loginCardText(state)}
         />
         <div className="flex items-center justify-between gap-2">
@@ -214,6 +227,15 @@ export function LoginCard({
             onReopen={() => setScreenKey((value) => value + 1)}
             onDone={() => void login.finishScreen(close)}
           />
+        ) : state && (step === "REJECTED" || step === "RETURNED") ? (
+          <LoginRefused
+            state={state}
+            busy={login.sending}
+            stopLabel={stop.label}
+            onScreen={login.openScreen}
+            onRetry={login.retryApproval}
+            onStop={stopCard}
+          />
         ) : (
           <LoginForm
             handoffId={handoff.handoffId}
@@ -277,6 +299,12 @@ function bandText(
 /** 칸 위에 둘 안내다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
+  // 저장하지 않은 값의 「다시 해 보기」 는 칸을 다시 보이고 사이트 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
+  if (state.siteMessage && state.fields.length > 0)
+    return {
+      text: rejectedText(state.siteName, state.siteMessage),
+      tone: "error",
+    };
   const text = loginCardText(state);
   if (!text) return null;
   if (reenter || state.step === "NOT_LOGIN") return { text, tone: "info" };
@@ -385,6 +413,13 @@ function LoginDone({
       ) : null}
     </>
   );
+}
+
+/** 끝난 줄 아래 한 줄로 보일 저장 안내다. 저장 결과가 없으면 없다. */
+function doneNotice(state: LoginCardState): string | null {
+  if (state.notice !== "saved" && state.notice !== "save_unavailable")
+    return null;
+  return loginCardText(state);
 }
 
 /** 처음 상태 읽기가 계속 실패했을 때의 오류와 「다시 읽기」 다. 접힌 카드에서도 보인다. */
