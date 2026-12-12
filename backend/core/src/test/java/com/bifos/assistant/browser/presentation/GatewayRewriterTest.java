@@ -1,7 +1,8 @@
-package com.bifos.assistant.browser.application;
+package com.bifos.assistant.browser.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;

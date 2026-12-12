@@ -34,7 +34,7 @@ import tools.jackson.databind.JsonNode;
 @Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Accessors(fluent = true)
-public class BrowserScreenSession {
+class BrowserScreenSession {
 
     /** screencast 인자다. 프레임 하나가 수백 KB 다. */
     static final Map<String, Object> SCREENCAST = Map.of("format", "jpeg", "quality", 60, "maxWidth", 1600, "maxHeight", 2000);
