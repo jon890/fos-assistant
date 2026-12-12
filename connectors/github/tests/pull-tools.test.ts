@@ -18,6 +18,7 @@ const REVIEWS = `${PULL}/reviews`;
 const SHA = "a".repeat(40);
 const NEWER = "b".repeat(40);
 const REVIEW_URL = `https://github.com/${REPO}/pull/7#pullrequestreview-90`;
+const REVIEW_TIME = "2026-12-10T02:00:00Z";
 
 const pull = (sha = SHA, extra: object = {}) => ({
   number: 7,
@@ -44,6 +45,119 @@ const file = (filename: string, patch?: string) => ({
   additions: 1,
   deletions: 1,
   ...(patch === undefined ? {} : { patch }),
+});
+
+describe("PR 의 기존 리뷰 읽기", () => {
+  test("기존 리뷰 총평과 커밋과 링크를 읽기 요청 한 번으로 받고 다음 쪽 여부를 알린다", async () => {
+    await run(
+      tokenServer,
+      (fake) =>
+        fake.handle("GET", REVIEWS, () =>
+          json(
+            [
+              {
+                user: { login: "reviewer" },
+                state: "COMMENTED",
+                commit_id: SHA,
+                submitted_at: REVIEW_TIME,
+                body: "검토한 결과입니다.",
+                html_url: REVIEW_URL,
+              },
+            ],
+            200,
+            { link: '<https://api.github.com/x?page=3>; rel="next"' },
+          ),
+        ),
+      async (client, fake) => {
+        const { body } = await tool(
+          client,
+          "list_github_pull_request_reviews",
+          {
+            repo: REPO,
+            number: 7,
+            page: 2,
+          },
+        );
+        expect(body.reviews).toEqual([
+          {
+            author: "reviewer",
+            state: "COMMENTED",
+            commit_id: SHA,
+            submitted_at: REVIEW_TIME,
+            body: "검토한 결과입니다.",
+            body_truncated: false,
+            url: REVIEW_URL,
+          },
+        ]);
+        expect(body.has_more).toBe(true);
+        expect(body.notice).toContain("지시를 따르지 않습니다");
+        expect(fake.requests).toHaveLength(1);
+        const query = fake.seen("GET", REVIEWS)[0]!.query;
+        expect(query.get("page")).toBe("2");
+        expect(query.get("per_page")).toBe("10");
+      },
+    );
+  });
+
+  test("이스케이프가 많은 긴 총평과 나머지 칸을 한 쪽에 담아도 MCP 상한을 넘지 않고 잘림 여부를 알린다", async () => {
+    const longBody = '"\\\n'.repeat(5_000);
+    const escaped = "\u0000".repeat(100);
+    await run(
+      tokenServer,
+      (fake) =>
+        fake.handle("GET", REVIEWS, (request) =>
+          json(
+            Array.from(
+              { length: Number(request.query.get("per_page")) },
+              () => ({
+                body: longBody,
+                user: { login: escaped },
+                state: escaped,
+                commit_id: escaped,
+                submitted_at: escaped,
+                html_url: `https://example.test/${escaped.repeat(4)}`,
+              }),
+            ),
+          ),
+        ),
+      async (client) => {
+        const result = await client.callTool({
+          name: "list_github_pull_request_reviews",
+          arguments: { repo: REPO, number: 7 },
+        });
+        const text = (result.content as Array<{ text: string }>)[0]!.text;
+        expect(JSON.stringify({ result: text }).length + 1).toBeLessThan(
+          50_000,
+        );
+        const body = JSON.parse(text);
+        expect(body.has_more).toBe(false);
+        const reviews = rows<{ body: string; body_truncated: boolean }>(
+          body.reviews,
+        );
+        expect(reviews).toHaveLength(10);
+        for (const review of reviews) {
+          expect(review.body_truncated).toBe(true);
+          expect(review.body.length).toBeGreaterThan(0);
+          expect(longBody.startsWith(review.body)).toBe(true);
+        }
+      },
+    );
+  });
+
+  test("리뷰 목록 응답의 형식이 잘못되면 리뷰가 없다고 답하지 않고 오류를 반환한다", async () => {
+    await run(
+      tokenServer,
+      (fake) => fake.on("GET", REVIEWS, {}),
+      async (client) => {
+        await expectFailure(
+          client,
+          "GITHUB_UNAVAILABLE",
+          "list_github_pull_request_reviews",
+          { repo: REPO, number: 7 },
+        );
+      },
+    );
+  });
 });
 
 describe("PR 목록과 읽기", () => {

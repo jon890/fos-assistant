@@ -43,7 +43,7 @@ flowchart TD
 ```
 
 색은 층이다. 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 와 그 안의 모델, 분홍은 플러그인이다.
-같은 제목 찾기는 이슈 등록에만 있다. 댓글과 라벨은 판정 뒤 바로 쓴다. PR 리뷰는 읽은 커밋(`head_sha`)이 올리기 직전에도 같을 때만 올린다.
+같은 제목 찾기는 이슈 등록에만 있다. 이슈 하나를 등록할 때는 첨부와 라벨 등 필요한 자료를 먼저 읽고 계획 카드 없이 실행한다. 댓글과 라벨은 판정 뒤 바로 쓴다. PR 리뷰는 기존 총평을 확인하고 읽은 커밋(`head_sha`)이 올리기 직전에도 같을 때만 올린다.
 
 | 단계 | 맡는 층 | 자세한 절 |
 | --- | --- | --- |
@@ -82,13 +82,14 @@ MCP 서버 이름은 `github` 이다. 도구 이름은 다른 플러그인과 �
 | `list_github_repositories` | `READ` | | 이 연결이 닿는 저장소를 읽는다 |
 | `search_github_issues` | `READ` | | 저장소의 이슈를 찾는다 |
 | `get_github_issue` | `READ` | | 이슈 하나의 본문과 최근 댓글을 읽는다 |
-| `list_github_labels` | `READ` | | 저장소의 라벨을 읽는다 |
+| `list_github_labels` | `READ` | | 저장소의 라벨을 읽는다. 추천할 후보는 이 목록에서 고른다 |
 | `create_github_issue` | `WRITE` | 그렇다 | 이슈를 등록한다 |
 | `add_github_issue_comment` | `WRITE` | 그렇다 | 이슈나 PR 의 대화에 댓글을 단다 |
 | `update_github_issue_labels` | `WRITE` | 그렇다 | 이슈의 라벨을 붙이고 뗀다 |
 | `list_github_pull_requests` | `READ` | | 저장소의 PR 을 상태별로 찾는다 |
 | `get_github_pull_request` | `READ` | | PR 하나의 본문과 `head_sha`, 바뀐 파일 수를 읽는다 |
 | `list_github_pull_request_files` | `READ` | | PR 의 바뀐 파일과 diff 를 한 쪽에 30개씩 읽고 큰 diff 는 자른다 |
+| `list_github_pull_request_reviews` | `READ` | | PR 리뷰의 총평과 작성자, 상태, 커밋, 게시 시각, 링크를 읽는다 |
 | `create_github_pull_request_review` | `WRITE` | 그렇다 | 총평과 줄 댓글을 댓글 종류(`COMMENT`)의 리뷰 하나로 올린다 |
 
 분류의 까닭이다.
