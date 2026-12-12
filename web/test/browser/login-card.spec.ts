@@ -1412,7 +1412,7 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 간편 로�
   expect(methods).toEqual([{ id: MOMO }]);
 });
 
-test("기억한 간편 로그인이면 선택지 없이 「모모로 로그인할게요」 를 보이며 한 번만 고르고, 서버가 선택지를 돌려주면 선택지를 보인다", async ({
+test("기억한 간편 로그인이면 선택지 없이 한 번만 고르며 응답 전에 「모모 로그인을 확인했어요」 한 줄로 접고, 서버가 선택지를 돌려주면 선택지를 보인다", async ({
   page,
 }) => {
   const methods: unknown[] = [];
@@ -1440,8 +1440,9 @@ test("기억한 간편 로그인이면 선택지 없이 「모모로 로그인�
     [],
   );
 
-  await expect(card.getByTestId("login-card-method")).toHaveText(
-    "모모로 로그인할게요",
+  // 펼치자마자 기억한 방식을 고르고, 응답을 기다리는 동안 카드는 그 제공자의 한 줄로 접힌다(in-chat-login 설계 「PR11 접힌 줄과 서버 단계」)
+  await expect(card.getByTestId("login-card-working")).toContainText(
+    "모모 로그인을 확인했어요. 로그인해 볼게요.",
   );
   await expect(card.getByTestId("login-card-options")).toHaveCount(0);
   await expect(card.getByLabel("아이디")).toHaveCount(0);

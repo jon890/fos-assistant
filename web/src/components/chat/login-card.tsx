@@ -1,6 +1,12 @@
 "use client";
 
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { ScreenBar } from "@/components/browser/screen-bar";
@@ -104,6 +110,8 @@ export function LoginCard({
     if (jumpFromNotice) card.current?.scrollIntoView({ block: "nearest" });
   }, [jumpFromNotice]);
 
+  useUnfoldScroll(card, Boolean(login.workingLine), state?.step === "DONE");
+
   const siteName = state?.siteName ?? "";
   // 사이트를 아직 모르면(저장한 값으로 다시 로그인하는 중 등) 플러그인 이름으로 부르고 기본 색을 쓴다.
   // 상태를 읽기 전에는 중립 색으로 두어 테마 색에서 서비스 색으로 번쩍 바뀌지 않게 한다
@@ -139,6 +147,19 @@ export function LoginCard({
     );
 
   // 카드에서 누른 뒤와 서버가 누른 일을 하는 동안(WORKING)은 칸을 치우고 누른 종류의 글 한 줄만 보인다. 누를 단추가 없다(스펙 REQ37)
+  // 응답을 기다리는 동안 칸 단계가 그대로면 휴대폰 입력창을 숨긴 채 남겨 응답 뒤 칸으로 돌아와도 새로 만들지 않는다(rule-69)
+  const sheetView = sheet.typing ? (
+    <LoginSheet
+      open={sheet.open}
+      login={login}
+      handoffId={handoff.handoffId}
+      mark={mark}
+      style={markStyle}
+      title={bandText(state, name, siteName, handoff.connectorTitle).title}
+      notice={sheetNotice(state, login.reenter)}
+      onClose={sheet.close}
+    />
+  ) : null;
   if (login.workingLine && !screenOpen)
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
@@ -148,6 +169,7 @@ export function LoginCard({
           testId="login-card-working"
           title={login.workingLine}
         />
+        {sheetView}
       </ChatCardFrame>
     );
 
@@ -255,20 +277,25 @@ export function LoginCard({
           />
         )}
       </div>
-      {sheet.typing ? (
-        <LoginSheet
-          open={sheet.open}
-          login={login}
-          handoffId={handoff.handoffId}
-          mark={mark}
-          style={markStyle}
-          title={head.title}
-          notice={text?.tone === "error" ? text.text : null}
-          onClose={sheet.close}
-        />
-      ) : null}
+      {sheetView}
     </ChatCardFrame>
   );
+}
+
+/**
+ * 접힌 줄이 사람이 할 단계로 다시 펼쳐지면 늘어난 카드가 메시지 입력창 뒤에 가리지 않게 화면에 들인다. 끝나 닫히는 줄은 옮기지 않는다.
+ */
+function useUnfoldScroll(
+  card: RefObject<HTMLElement | null>,
+  folded: boolean,
+  finishing: boolean,
+) {
+  const wasFolded = useRef(false);
+  useEffect(() => {
+    if (wasFolded.current && !folded && !finishing)
+      card.current?.scrollIntoView({ block: "nearest" });
+    wasFolded.current = folded;
+  }, [card, folded, finishing]);
 }
 
 /**
@@ -465,6 +492,15 @@ function LoginDone({
       ) : null}
     </>
   );
+}
+
+/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. 틀린 값과 사이트 거부 문구만 둔다. */
+function sheetNotice(
+  state: LoginCardState | null,
+  reenter: boolean,
+): string | null {
+  const text = formText(state, reenter);
+  return text?.tone === "error" ? text.text : null;
 }
 
 /** 끝난 줄 아래 한 줄로 보일 저장 안내다. 저장 결과가 없으면 없다. */

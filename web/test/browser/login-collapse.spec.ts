@@ -220,6 +220,10 @@ test("대화를 새로 열 때 서버가 일하는 카드는 접힌 줄로 보�
   await page.clock.runFor(1_000);
   await expect(card.getByTestId("login-card-refused")).toBeVisible();
   await expect(card).toHaveAttribute("data-expanded", "true");
+  // 늘어난 카드를 화면에 들여 아래 단추까지 보인다
+  await expect(
+    card.getByRole("button", { name: "다시 해 보기" }),
+  ).toBeInViewport();
 });
 
 test("사이트 거부 카드는 사이트 문구와 확인 안 됨 저장 안내, 큰 「화면에서 직접 로그인할게요」, 「다시 해 보기」, 「그만할래요」 를 보이고, 첫 단추는 원격 화면을 연다", async ({
@@ -306,4 +310,42 @@ test("글 없이 돌아온 카드는 「로그인되지 않았어요(사이트�
   await expect.poll(() => calls.retries).toBe(1);
   await expect(card.getByTestId("login-card-working")).toHaveCount(0);
   release();
+});
+
+test("제출 요청이 겹침(409)으로 실패하면 접힌 줄을 칸으로 되돌리고 오류 안내를 보이며, 서버가 받지 못한 아이디와 비밀번호를 그대로 남긴다", async ({
+  page,
+}) => {
+  const { card, release } = await loginCard(page, [STATE]);
+  release();
+  let posts = 0;
+  await page.route(`**/handoffs/${ID}/login`, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    return route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_BUSY" },
+    });
+  });
+
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "coupang.com로 로그인",
+  );
+
+  await expect(card).toContainText(
+    "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.",
+  );
+  await expect(card.getByTestId("login-card-working")).toHaveCount(0);
+  await expect(card.getByLabel("아이디", { exact: true })).toHaveValue(
+    "fos-test-user",
+  );
+  await expect(card.getByLabel("비밀번호", { exact: true })).toHaveValue(
+    "fos-test-secret-Wb1",
+  );
+  expect(posts).toBe(1);
 });

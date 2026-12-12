@@ -201,8 +201,9 @@ export function useLoginCard(
     bump();
     const result = await callLoginCard(conversationId, handoffId, body);
     bump();
-    // 비밀번호와 인증번호는 응답을 받으면 비운다. 아이디는 틀렸을 때 다시 쓰도록 남긴다
-    setValues((current) => ({ username: current.username }));
+    // 서버가 받은 비밀번호와 인증번호는 응답을 받으면 비운다. 아이디는 틀렸을 때 다시 쓰도록 남긴다. 요청이 실패하면(겹침, 끊김)
+    // 서버가 값을 받지 못했으므로 다시 누를 수 있게 넣은 값을 모두 남긴다
+    if (result.ok) setValues((current) => ({ username: current.username }));
     setSending(false);
     setPending(null);
     if (result.ok) accept(result.state, true);
