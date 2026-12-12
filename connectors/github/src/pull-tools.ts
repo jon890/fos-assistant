@@ -36,6 +36,9 @@ import type { RegisterTool } from "./tool-registration.ts";
 
 const STATES = new Set(["open", "closed", "all"]);
 const SIDES = new Set(["LEFT", "RIGHT"]);
+const REVIEWS_PAGE_SIZE = 5;
+// 결과가 Hermes 의 MCP 상한을 넘지 않도록 총평마다 JSON 으로 감싼 길이를 제한한다.
+const REVIEW_BODY_MEASURED_MAX = 3_000;
 
 const invalid = () => new GithubError("GITHUB_INVALID_INPUT");
 
@@ -294,6 +297,51 @@ export function registerPullTools(register: RegisterTool) {
         Array.isArray(response.data) ? response.data : [],
         response.hasNext,
       );
+    },
+  );
+
+  register(
+    "list_github_pull_request_reviews",
+    {
+      repo: z.string().default(""),
+      number: z.number().int().default(0),
+      page: z.number().int().default(1),
+    },
+    async ({ repo, number, page }, call) => {
+      const target = repoArg(repo);
+      const pullNumber = numberArg(number);
+      const wanted = pageArg(page);
+      const response = await call.api(
+        "GET",
+        `/repos/${target}/pulls/${pullNumber}/reviews`,
+        { repo: target, query: { per_page: REVIEWS_PAGE_SIZE, page: wanted } },
+      );
+      if (!Array.isArray(response.data))
+        throw new GithubError("GITHUB_UNAVAILABLE", {
+          stage: "api",
+          reason: "not_array",
+        });
+      return {
+        reviews: response.data.slice(0, REVIEWS_PAGE_SIZE).map((item) => {
+          const review = asObject(item);
+          const body = typeof review.body === "string" ? review.body : "";
+          const preview = fitMeasured(
+            Array.from(body),
+            REVIEW_BODY_MEASURED_MAX,
+          );
+          return {
+            author: short(review.user?.login, 100),
+            state: short(review.state, 40),
+            commit_id: short(review.commit_id, 40),
+            submitted_at: short(review.submitted_at, 40),
+            body: preview,
+            body_truncated: preview.length < body.length,
+            url: link(review.html_url),
+          };
+        }),
+        has_more: response.hasNext,
+        notice: EXTERNAL_NOTICE,
+      };
     },
   );
 
