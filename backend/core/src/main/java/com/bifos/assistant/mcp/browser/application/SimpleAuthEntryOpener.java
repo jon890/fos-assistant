@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.BrowserEntryPress;
 import com.bifos.assistant.browser.application.dto.EntryPress;
-import com.bifos.assistant.browser.login.application.SimpleAuthEntries;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;

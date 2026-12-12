@@ -65,7 +65,8 @@ class SimpleAuthScreensTest {
     private final List<List<LoginScreenDigest.Element>> afterClicks = new ArrayList<>();
     private String url = PAGE;
     private double origin = 1001;
-    private final SimpleAuthEntries entries = new SimpleAuthEntries(Clock.systemUTC());
+    /** 서버가 대신 누른 여는 항목이다. 열쇠는 누를 때의 문서 주소다. */
+    private final Map<String, SimpleAuthPlan.Target> pressedEntries = new HashMap<>();
     private SimpleAuthScreens screens;
 
 
@@ -115,7 +116,7 @@ class SimpleAuthScreensTest {
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
-        screens = new SimpleAuthScreens(driver, entries);
+        screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)));
         screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -231,7 +232,7 @@ class SimpleAuthScreensTest {
     @DisplayName("서버가 이 탭의 이 주소에서 대신 누른 여는 항목이 있으면 비서가 여는 항목을 적지 않아도 그 항목을 카드의 여는 항목으로 쓰고, 다른 주소의 화면에서는 쓰지 않는다")
     void usesPressedEntryAsOpener() {
         SimpleAuthPlan.Target pressed = new SimpleAuthPlan.Target("button\nbutton\n\n\n\n간편인증\n1", "간편인증");
-        entries.reserve(OWNER, TAB, PAGE, pressed);
+        pressedEntries.put(PAGE, pressed);
         elements = simpleAuthPage();
 
         assertThat(screens.judge(OWNER, TAB, request()).plan().entry()).isEqualTo(pressed);

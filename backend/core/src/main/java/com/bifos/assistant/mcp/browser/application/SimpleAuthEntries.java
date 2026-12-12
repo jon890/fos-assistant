@@ -1,5 +1,6 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.login.application.port.SimpleAuthOpeners;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import java.time.Clock;
 import java.time.Duration;
@@ -18,7 +19,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class SimpleAuthEntries {
+public class SimpleAuthEntries implements SimpleAuthOpeners {
 
     /** 기억을 두는 시간이다. 간편인증 카드의 진행 기록(10분)보다 넉넉하게 두고, 지나면 그 탭에서 다시 누를 수 있다. */
     static final Duration KEPT = Duration.ofMinutes(30);
@@ -46,10 +47,7 @@ public class SimpleAuthEntries {
     }
 
 
-    /**
-     * 그 탭의 지금 문서가 누를 때와 같은 주소이면 누른 항목이다. 새로 연 인증 탭은 누르기 전의 화면으로 열리므로 이 항목을 먼저 눌러야 같은 화면이 된다. 누른 뒤
-     * 다른 주소로 간 화면이면 빈 값이다.
-     */
+    @Override
     public Optional<SimpleAuthPlan.Target> opener(Long userId, String tab, String url) {
         Pressed found = pressed.get(new Key(userId, tab));
         return found != null && found.at().plus(KEPT).isAfter(clock.instant()) && found.url().equals(page(url)) ? Optional.of(found.target())

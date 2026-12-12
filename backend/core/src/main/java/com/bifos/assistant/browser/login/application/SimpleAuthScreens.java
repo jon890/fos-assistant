@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
+import com.bifos.assistant.browser.login.application.port.SimpleAuthOpeners;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
@@ -48,7 +49,7 @@ public class SimpleAuthScreens {
     private static final Set<String> OTHER_TEXT_TYPES = Set.of("", "text", "tel", "number", "email", "password", "search", "url");
 
     private final BrowserLoginDriver driver;
-    private final SimpleAuthEntries entries;
+    private final SimpleAuthOpeners openers;
     /** 누른 뒤 화면이 바뀌기를 기다리는 간격과 상한이다. 테스트가 줄인다. */
     private volatile Duration poll = Duration.ofMillis(300);
     private volatile Duration limit = Duration.ofSeconds(5);
@@ -65,7 +66,7 @@ public class SimpleAuthScreens {
      * 받는다. 칸과 같은 양식(양식 밖 칸이면 문서 전체)에 목록에 없는 보이는 글자 칸이 있으면 원격 화면이다.
      */
     public SimpleAuthVerdict judge(Long userId, String tab, SimpleAuthRequest request) {
-        return driver.onTab(userId, tab, connection -> judge(connection, request, url -> entries.opener(userId, tab, url)))
+        return driver.onTab(userId, tab, connection -> judge(connection, request, url -> openers.opener(userId, tab, url)))
             .orElseGet(() -> SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.UNREADABLE, ""));
     }
 
