@@ -21,9 +21,13 @@ import type { ConversationSessionState } from "./use-conversation-session-state"
 
 /** 페이지 요청이 실패했다. `code` 로 「대화를 찾을 수 없어요」 화면을 가른다. */
 export class PageError extends Error {
+  /**
+   * @param status 응답의 HTTP 상태다. 5xx 는 재기동 중처럼 다시 읽으면 될 수 있는 실패다
+   */
   constructor(
     readonly code: string | undefined,
     message: string,
+    readonly status?: number,
   ) {
     super(message);
   }
@@ -42,6 +46,7 @@ export async function readMessagePage(
     throw new PageError(
       payload.code,
       describeError(payload.code, payload.message),
+      response.status,
     );
   }
   return readPayload<MessagePage<Turn>>(response);

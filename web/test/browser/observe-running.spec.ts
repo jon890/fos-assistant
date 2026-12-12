@@ -10,6 +10,7 @@ import type {
   BrowserContext,
   Locator,
   Page,
+  Route,
 } from "../../node_modules/@playwright/test/index.js";
 import { advanceClockUntil } from "./helpers.ts";
 
@@ -578,6 +579,234 @@ test("스트림이 끊기고 turn 이 돌지 않는데 답도 없으면 끊김 �
       composer(page).getByRole("button", { name: "중지" }),
     ).toHaveCount(0);
   } finally {
+    await releaseAndSettle(page, hermes);
+  }
+});
+
+/** 화면의 끊긴 스트림 상태 조회 상한이다. 화면의 값과 같아야 한다. */
+const INTERRUPTED_RECHECK_ATTEMPTS = 40;
+
+/**
+ * 그 대화의 도는 turn 조회를 처음 `failures` 번은 연결 실패로 끊는다. 배포로 웹 서버가 다시 뜨는 동안과 같다.
+ * 그 뒤의 조회는 `after` 가 맡고, 없으면 실제 Control Plane 으로 보낸다. 받은 조회 수를 돌려준다.
+ */
+async function failRunningAtFirst(
+  page: Page,
+  conversationId: string,
+  failures: number,
+  after?: (route: Route) => Promise<void>,
+): Promise<() => number> {
+  let requests = 0;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/running`,
+    async (route) => {
+      requests += 1;
+      if (requests <= failures) await route.abort("connectionfailed");
+      else if (after) await after(route);
+      else await route.continue();
+    },
+  );
+  return () => requests;
+}
+
+test("스트림이 답 전에 끊기고 상태 조회도 한동안 닿지 않아도 서버 turn 이 성공하면 답을 보인다", async ({
+  page,
+  hermes,
+}) => {
+  await page.clock.install();
+  await makeChatStreamCuttable(page);
+  const conversationId = await startHeldTurn(
+    page,
+    hermes,
+    "스트림 끊김 뒤 웹 서버 재시작 검사",
+  );
+  try {
+    const requests = await failRunningAtFirst(page, conversationId, 3);
+    await cutChatStream(page);
+    // 닿지 않는 동안에는 실패로 보이지 않고 기다린다.
+    for (const asked of [1, 2, 3]) {
+      await advanceClockUntil(
+        page,
+        OBSERVE_INTERVAL_MS,
+        () => requests() >= asked,
+        `끊긴 뒤 ${asked}번째 상태 조회를 보내지 않았다`,
+      );
+      await expect(page.getByText(INTERRUPTED_MESSAGE)).toHaveCount(0);
+      await expect(page.getByTestId("turn-error")).toHaveCount(0);
+    }
+    await hermes.releaseHeldRun();
+    // 받던 답 조각도 답 줄로 보이므로, 보내기가 끝나 중지 단추가 사라질 때까지 기다린다.
+    const stop = composer(page).getByRole("button", { name: "중지" });
+    await advanceUntilObserved(
+      page,
+      page
+        .getByTestId("composer-shell")
+        .getByRole("button", { name: "보내기" }),
+    );
+    await expect(stop).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("user-message")).toHaveCount(1);
+    await expect(page.getByText(INTERRUPTED_MESSAGE)).toHaveCount(0);
+    await expect(page.getByTestId("turn-error")).toHaveCount(0);
+  } finally {
+    await releaseAndSettle(page, hermes);
+  }
+});
+
+test("스트림이 끊긴 뒤 이력 읽기가 재기동 중 오류로 한동안 실패해도 저장된 답을 보인다", async ({
+  page,
+  hermes,
+}) => {
+  await page.clock.install();
+  await makeChatStreamCuttable(page);
+  const conversationId = await startHeldTurn(
+    page,
+    hermes,
+    "스트림 끊김 뒤 이력 재기동 오류 검사",
+  );
+  try {
+    // 끊긴 창이 묻는 순간에는 turn 이 끝나 답이 저장돼 있게 한다.
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/running`,
+      async (route) => {
+        await hermes.releaseHeldRun();
+        const deadline = Date.now() + FINISH_TIMEOUT_MS;
+        while (Date.now() < deadline) {
+          const response = await route.fetch();
+          if (!((await response.json()) as { running: boolean }).running) {
+            await route.fulfill({ response });
+            return;
+          }
+          // route handler 안이라 expect.poll 로 기다릴 수 없다. 되묻는 사이만 짧게 쉰다.
+          await new Promise((done) =>
+            setTimeout(done, FINISH_CHECK_INTERVAL_MS),
+          );
+        }
+        await route.abort();
+      },
+    );
+    let pageReads = 0;
+    await page.route(
+      (url) =>
+        url.pathname ===
+        `/api/chat/conversations/${conversationId}/messages/page`,
+      async (route) => {
+        pageReads += 1;
+        if (pageReads <= 2)
+          await route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({
+              code: "SERVICE_UPDATING",
+              message: "업데이트 중",
+            }),
+          });
+        else await route.continue();
+      },
+    );
+    await cutChatStream(page);
+    // 끊긴 뒤 받던 답 조각도 답 줄로 보이므로, 이력을 다시 읽어 보내기가 끝날 때까지 기다린다.
+    await advanceClockUntil(
+      page,
+      OBSERVE_INTERVAL_MS,
+      () => pageReads >= 3,
+      "재기동 중 오류 뒤에 이력을 다시 읽지 않았다",
+    );
+    await expect(
+      composer(page).getByRole("button", { name: "중지" }),
+    ).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("user-message")).toHaveCount(1);
+    await expect(page.getByText(INTERRUPTED_MESSAGE)).toHaveCount(0);
+    await expect(page.getByTestId("turn-error")).toHaveCount(0);
+  } finally {
+    await releaseAndSettle(page, hermes);
+  }
+});
+
+test("스트림이 끊기고 상태 조회가 닿은 뒤 서버 turn 도 답 없이 끝났을 때만 끊김 문구를 보인다", async ({
+  page,
+  hermes,
+}) => {
+  await page.clock.install();
+  await makeChatStreamCuttable(page);
+  const conversationId = await startHeldTurn(
+    page,
+    hermes,
+    "스트림 끊김 뒤 서버 실패 검사",
+  );
+  try {
+    const requests = await failRunningAtFirst(
+      page,
+      conversationId,
+      2,
+      (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(NOT_RUNNING),
+        }),
+    );
+    await cutChatStream(page);
+    await advanceClockUntil(
+      page,
+      OBSERVE_INTERVAL_MS,
+      () => requests() >= 2,
+      "끊긴 뒤 두 번째 상태 조회를 보내지 않았다",
+    );
+    await expect(page.getByTestId("turn-error")).toHaveCount(0);
+    await advanceClockUntil(
+      page,
+      OBSERVE_INTERVAL_MS,
+      () => page.getByTestId("turn-error").isVisible(),
+      "서버 turn 이 답 없이 끝났는데 끊김 문구가 나오지 않았다",
+    );
+    await expect(page.getByTestId("turn-error")).toContainText(
+      INTERRUPTED_MESSAGE,
+    );
+    expect(requests(), "돌지 않는다는 답을 받은 뒤에도 다시 물었다").toBe(3);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+  } finally {
+    await releaseAndSettle(page, hermes);
+  }
+});
+
+test("스트림이 끊긴 뒤 상태 조회가 끝내 닿지 않으면 상한까지만 묻고 끊김 문구를 보인다", async ({
+  page,
+  hermes,
+}) => {
+  await page.clock.install();
+  await makeChatStreamCuttable(page);
+  const conversationId = await startHeldTurn(
+    page,
+    hermes,
+    "스트림 끊김 다시 묻기 상한 검사",
+  );
+  const runningPath = `**/api/chat/conversations/${conversationId}/running`;
+  try {
+    const requests = await failRunningAtFirst(
+      page,
+      conversationId,
+      Number.POSITIVE_INFINITY,
+    );
+    await cutChatStream(page);
+    for (let asked = 1; asked <= INTERRUPTED_RECHECK_ATTEMPTS; asked += 1) {
+      await advanceClockUntil(
+        page,
+        OBSERVE_INTERVAL_MS,
+        () => requests() >= asked,
+        `끊긴 뒤 ${asked}번째 상태 조회를 보내지 않았다`,
+      );
+    }
+    await expect(page.getByTestId("turn-error")).toContainText(
+      INTERRUPTED_MESSAGE,
+    );
+    await page.clock.fastForward(OBSERVE_INTERVAL_MS * 3);
+    expect(requests(), "상한을 넘어 상태를 다시 물었다").toBe(
+      INTERRUPTED_RECHECK_ATTEMPTS,
+    );
+  } finally {
+    await page.unroute(runningPath);
     await releaseAndSettle(page, hermes);
   }
 });
