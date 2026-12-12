@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -30,6 +32,7 @@ public class BrowserOwnedSites {
     private static final String STATUS = ServiceConnectRequests.PLUGIN_SITE;
     private final ConnectorSiteOwners owners;
     private final ServiceConnectRequests requests;
+    private final McpBrowserTabDefinitions resources;
 
 
     /** 그 주소를 플러그인이 맡으면 도구 결과를, 맡지 않으면 빈 값을 준다. */
@@ -58,7 +61,7 @@ public class BrowserOwnedSites {
     }
 
 
-    public static Map<String, Object> listUnavailable() {
+    public Map<String, Object> listUnavailable() {
         return unavailable();
     }
 
@@ -75,7 +78,7 @@ public class BrowserOwnedSites {
             log.warn("browser owned site lookup failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
         }
-        return owner.map(found -> found.connected() ? connected(found) : needsConnection(caller, found)).orElseGet(BrowserOwnedSites::unavailable);
+        return owner.map(found -> found.connected() ? connected(found) : needsConnection(caller, found)).orElseGet(this::unavailable);
     }
 
 
@@ -95,9 +98,9 @@ public class BrowserOwnedSites {
     }
 
 
-    private static Map<String, Object> unavailable() {
-        return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", "맡는 사이트인지 확인하지 못해 열지 않았다."),
-            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다"));
+    private Map<String, Object> unavailable() {
+        return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", resources.text(BrowserToolText.PLUGIN_SITE_UNAVAILABLE_MESSAGE)),
+            ToolFailureText.alternative("unavailable", resources.text(BrowserToolText.UNAVAILABLE_NEXT)));
     }
 
 
@@ -113,10 +116,10 @@ public class BrowserOwnedSites {
     }
 
 
-    private static Map<String, Object> connected(SiteOwner owner) {
+    private Map<String, Object> connected(SiteOwner owner) {
         Map<String, Object> body = body(owner, true);
-        body.put("message", "이 사이트는 " + owner.title() + " 플러그인으로 한다. 이미 연결돼 있으니 그 플러그인 도구로 일을 한다. 브라우저로 열거나 읽지 않았다.");
-        return McpToolService.jsonFailure(body, ToolFailureText.alternative(STATUS, owner.title() + " 플러그인 도구로 일을 한다"));
+        body.put("message", resources.text(BrowserToolText.PLUGIN_SITE_CONNECTED_MESSAGE, owner.title()));
+        return McpToolService.jsonFailure(body, ToolFailureText.alternative(STATUS, resources.text(BrowserToolText.PLUGIN_SITE_CONNECTED_NEXT, owner.title())));
     }
 
 
@@ -130,9 +133,7 @@ public class BrowserOwnedSites {
             card = ServiceConnectRequests.UNAVAILABLE;
         }
         boolean shown = ServiceConnectRequests.CONNECTION_REQUESTED.equals(card);
-        body.put("message", "이 사이트는 " + owner.title() + " 플러그인으로 한다. 브라우저로 열거나 읽지 않았다. "
-            + (shown ? "대화에 연결 카드를 띄웠다. 사용자가 카드에서 연결하면 일을 이어 간다. 연결했다고 말하지 않는다."
-                : "연결 카드를 띄우지 못했다. link 를 그대로 마크다운 링크로 붙여 그 화면에서 연결하라고 안내한다."));
+        body.put("message", resources.text(shown ? BrowserToolText.PLUGIN_SITE_CARD_SHOWN_MESSAGE : BrowserToolText.PLUGIN_SITE_CARD_FAILED_MESSAGE, owner.title()));
         return McpToolService.jsonFailure(body, ToolFailureText.askUser(STATUS));
     }
 

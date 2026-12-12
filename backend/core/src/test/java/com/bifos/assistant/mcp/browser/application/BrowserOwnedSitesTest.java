@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,12 +33,13 @@ import org.junit.jupiter.api.Test;
 
 /** 브라우저 도구가 플러그인이 맡는 사이트를 거절하는 경계다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 맡는 사이트」). */
 class BrowserOwnedSitesTest {
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final String GMAIL = "https://mail.google.com/";
     private final ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
     private final ServiceConnectRequests requests = mock(ServiceConnectRequests.class);
-    private final BrowserOwnedSites sites = new BrowserOwnedSites(owners, requests);
+    private final BrowserOwnedSites sites = new BrowserOwnedSites(owners, requests, RESOURCES);
     private McpCaller caller;
 
 
@@ -123,7 +125,7 @@ class BrowserOwnedSitesTest {
 
         when(owners.sites()).thenThrow(new IllegalStateException("catalog"));
         assertThat(sites.sites(caller)).isEmpty();
-        assertThat(BrowserOwnedSites.listUnavailable().toString()).contains("unavailable");
+        assertThat(sites.listUnavailable().toString()).contains("unavailable");
     }
 
 

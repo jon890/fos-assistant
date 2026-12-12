@@ -29,6 +29,7 @@ import com.bifos.assistant.crypto.domain.KeyEncryptionKeys;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
+import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
 import com.bifos.assistant.people.domain.AllowedPerson;
@@ -63,6 +64,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -103,6 +105,9 @@ class McpMediaObservationToolTest {
 
     @Autowired
     McpController controller;
+
+    @Autowired
+    McpBrowserTabCalls browserTabs;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -228,9 +233,11 @@ class McpMediaObservationToolTest {
                 "content_draft_write", "content_draft_read", "content_draft_image", "content_draft_preview", "content_draft_save",
                 "memory_remember");
         var handlers = (Map<?, ?>)ReflectionTestUtils.getField(controller, "handlers");
+        var screenHandlers = (Map<?, ?>)ReflectionTestUtils.getField(browserTabs, "screenHandlers");
+        var registeredNames = Stream.concat(handlers.keySet().stream(), screenHandlers.keySet().stream()).map(Object::toString).toList();
         // 계획 보이기와 간편인증 카드가 기본으로 켜져 있어 계획 시작 도구와 간편인증 카드 도구까지 모든 도구가 목록에 있다.
         assertThat(list).extracting(item -> item.path("name").asString())
-            .containsExactlyInAnyOrderElementsOf(handlers.keySet().stream().map(Object::toString).toList());
+            .containsExactlyInAnyOrderElementsOf(registeredNames);
         for (JsonNode tool : list) {
             assertThat(tool.path("inputSchema").path("type").asString()).isEqualTo("object");
             assertThat(tool.path("inputSchema").path("properties").isObject()).isTrue();

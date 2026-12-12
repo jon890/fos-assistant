@@ -1,0 +1,54 @@
+package com.bifos.assistant.mcp.presentation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.domain.BrowserScreenTools;
+import java.util.Map;
+import java.util.HashSet;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class McpBrowserTabCallsTest {
+
+    @Test
+    @DisplayName("안전 표의 모든 화면 도구에 실제 호출 처리가 있다")
+    void registersAllScreenTools() {
+        var calls = calls(new McpBrowserTabDefinitions());
+
+        assertThat(BrowserScreenTools.RULES.keySet()).allSatisfy(name -> assertThat(calls.screenHandler(name)).as(name).isNotNull());
+    }
+
+
+    @Test
+    @DisplayName("공개할 정의에서 빠진 화면 도구는 호출 처리도 등록하지 않는다")
+    void registersOnlyPublishedScreenTools() {
+        var definitions = mock(McpBrowserTabDefinitions.class);
+        when(definitions.leads()).thenReturn(Map.of(BrowserScreenTools.OPEN, "Open the page."));
+        var calls = calls(definitions);
+
+        assertThat(calls.screenHandler(BrowserScreenTools.OPEN)).isNotNull();
+        assertThat(calls.screenHandler(BrowserScreenTools.READ)).isNull();
+        assertThat(calls.screenHandler("browser_page_unlisted")).isNull();
+    }
+
+
+    @Test
+    @DisplayName("먼저 살펴보기는 화면 도구 외에도 차례 기다리기와 로그인 알림을 받는다")
+    void checkTreeAllowsWaitAndLogin() {
+        var extra = new HashSet<>(McpBrowserTabCalls.NAMES);
+        assertThat(extra).containsAll(BrowserScreenTools.NAMES);
+        extra.removeAll(BrowserScreenTools.NAMES);
+
+        assertThat(extra).containsExactlyInAnyOrder("browser_turn_wait", "browser_login_needed");
+    }
+
+
+    private static McpBrowserTabCalls calls(McpBrowserTabDefinitions definitions) {
+        var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions);
+        calls.registerScreenHandlers();
+        return calls;
+    }
+}

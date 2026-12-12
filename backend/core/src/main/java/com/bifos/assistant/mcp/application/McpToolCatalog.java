@@ -28,7 +28,7 @@ public class McpToolCatalog {
     /**
      * 도구 설명 첫 문장에 붙이는 영어 요지다. Hermes 의 도구 검색은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서,
      * 무엇을 하는지와 언제 부르는지를 영어 한 문장으로 한국어 설명 앞에 둔다. 서비스 이름과 사이트 이름은 넣지 않는다.
-     * 새 도구를 더하면 여기에도 더한다. {@code McpToolCatalogTest} 가 모든 도구의 첫 문장을 검사한다.
+     * 화면 도구의 요지는 생성 리소스에서 읽는다. 다른 도구를 더하면 여기에 더한다. {@code McpToolCatalogTest} 가 모든 도구의 첫 문장을 검사한다.
      */
     static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
         Map.entry("memory_read", "Read the full body of a saved memory item by its id."),
@@ -74,11 +74,6 @@ public class McpToolCatalog {
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
         Map.entry("connector_attach", "Show an approval card to attach a connected service via a new specialist agent."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
-        Map.entry("browser_page_read", "Read the visible text and clickable elements of the current browser page."),
-        Map.entry("browser_page_screenshot", "Take a screenshot of the visible area of the current browser page."),
-        Map.entry("browser_page_open", "Navigate the current browser screen to a URL."),
-        Map.entry("browser_page_click", "Click one element marked free to click in a browser page read result."),
-        Map.entry("browser_page_act", "Act on a browser page with a batch of click, type, and select steps."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
@@ -105,6 +100,7 @@ public class McpToolCatalog {
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
     private final McpWorkTreeTools workTree;
+    private final McpBrowserTabDefinitions browserDefinitions;
 
 
     public List<Map<String, Object>> tools() {
@@ -231,7 +227,7 @@ public class McpToolCatalog {
                         "required",
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(), workTree.definitions(),
-            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), McpBrowserTabDefinitions.all(),
+            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
             browserSimpleAuth.definitions(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
@@ -245,9 +241,9 @@ public class McpToolCatalog {
      * {@code agent_delegate_steps} 의 요지는 계획 카드를 말하는 문장으로 바꾼다. 매 실행 목록에는 이 문장만 들어가서, 맡기는 말만 있으면 비서가
      * 스스로 할 사이트 일에서 이 도구를 읽지 않는다(docs/features/agent/plan-preview/design.md 의 「비서의 지시」).
      */
-    private static Map<String, Object> prependEnglishLead(Map<String, Object> tool, boolean planPreview) {
+    private Map<String, Object> prependEnglishLead(Map<String, Object> tool, boolean planPreview) {
         String name = String.valueOf(tool.get("name"));
-        String lead = planPreview && McpWorkTools.DELEGATE_STEPS.equals(name) ? McpPlanTools.STEPS_LEAD : ENGLISH_LEADS.get(name);
+        String lead = planPreview && McpWorkTools.DELEGATE_STEPS.equals(name) ? McpPlanTools.STEPS_LEAD : browserDefinitions.leads().getOrDefault(name, ENGLISH_LEADS.get(name));
         if (lead == null || !(tool.get("description") instanceof String description)) {
             return tool;
         }
