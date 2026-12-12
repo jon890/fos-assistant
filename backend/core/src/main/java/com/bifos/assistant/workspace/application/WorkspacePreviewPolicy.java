@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
  * <p>표와 확장자 규칙은 {@code docs/features/agent/workspace/flow.md} 의 「본문 머리글」 이 갖는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class WorkspacePreviewPolicy {
+final class WorkspacePreviewPolicy {
 
     private static final long MIB = 1024L * 1024L;
     private static final WorkspacePreview TEXT = new WorkspacePreview("text/plain; charset=utf-8", MIB, false);

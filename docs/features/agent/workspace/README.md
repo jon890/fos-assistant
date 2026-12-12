@@ -19,6 +19,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/co
 
 품질 묶음 `workspace` 는 찾기 도구(넣고 찾기, 없는 파일 찾기)와 "내 파일로 가져오기" 를 본다.
 가져오기는 문항 `import-workspace-file` 이 에이전트에게 작업 폴더 맨 위에 파일을 만들게 한 뒤, 평가 실행기가 화면과 같은 서비스로 가져오기를 누르고 "내 파일" 의 그 항목이 작업 폴더에서 왔는지 판정한다(스펙 REQ21, [평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)).
+배포 뒤 묶음 평가 결과는 `workspace` 3/3 이고 `import-workspace-file` 도 통과했다(2026-12-11, #1710 배포 뒤). 그 뒤 #1737 이 이 문항의 파일 이름을 실행마다 다르게 바꿨으므로, #1737 배포 뒤 묶음을 한 번 더 돌려 확인한다.
 아래는 묶음이 보지 못해 사람 계정으로 한 번씩 왕복해 확인한다.
 
 - 실제 브라우저와 기기에서 사진 탭의 날짜별 격자와 큰 사진 보기, 골라 지우기를 본다.

@@ -11,7 +11,7 @@ import com.bifos.assistant.attention.application.AttentionMetricsService;
 import com.bifos.assistant.attention.application.dto.AttentionMetric;
 import com.bifos.assistant.attention.domain.type.AttentionEventType;
 import com.bifos.assistant.attention.domain.type.AttentionTrigger;
-import com.bifos.assistant.feedback.application.FeedbackLabeler;
+import com.bifos.assistant.feedback.domain.FeedbackLabeler;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.feedback.application.dto.ControlEntry;
 import com.bifos.assistant.feedback.application.dto.FeedbackEntry;

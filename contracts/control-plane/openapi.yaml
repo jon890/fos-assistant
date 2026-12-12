@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 22.5.0
+  version: 22.7.0
   description: |
+    22.7.0 은 공통 오류 코드에 EMPTY_ANSWER 를 더한다. 대화 실행이 성공으로 끝났는데 한 번 다시 물어도 답이 비었을 때다.
+    22.6.0 은 해제 응답의 oauthRevoke 에 다른 연결이 같은 앱을 써서 허락 취소를 건너뛰었는지 알리는 sharedApp 을 더한다.
     22.5.0 은 오류 코드 BROWSER_LOGIN_NOT_DONE(409)을 더하고, 로그인 카드 상태의 notice 에 다른 로그인 카드를 기다리는 값 elsewhere 를 더한다.
     22.4.1 은 도구 묶음과 끝난 일, 실행 트리 항목의 칸 안 enum 을 독립 스키마로 빼고, 도메인 enum 과 이름이 겹치는 스키마에는 View 를 붙였다. 진행 글의 브라우저 대기 enum 도 같은 방식으로 뺐다. 응답 JSON 은 같다.
     22.4.0 은 실행하지 못한 승인의 다시 시도 경로(POST /api/v1/work-tree/approvals/{actionId}/retry)와 오류 코드 CONNECTOR_ACTION_NOT_RETRYABLE 을 더한다.

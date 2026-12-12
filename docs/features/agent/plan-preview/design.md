@@ -32,7 +32,7 @@ covers: `docs/features/agent/plan-preview/spec.md`
 
 | 모듈 | 이번에 갖는 것 |
 | --- | --- |
-| `orchestration` | 계획의 저장과 상태 전이. 새 클래스 둘(이름은 plan 이 정한다)을 둔다. 하나(예 `WorkPlanDrafts`)는 계획 만들기와 고치기, 다른 하나(예 `WorkPlans`)는 열린 계획 판정, 시작 요청과 시작, 되돌리기, 접기, 기한 정리다. `WorkDelegations`(499줄), `SubtaskScheduler`(496줄), `Subtasks`(490줄)는 파일 길이 상한(rule-44, 500줄)에 닿아 있어 새 클래스로 넘기는 한두 줄과 거절 검사만 더한다. 하위 작업 입력에 조건 구역을 붙이는 일은 `SubtaskRunner` 가 한다. turn 은 모른다 |
+| `orchestration` | 계획의 저장과 상태 전이. 새 클래스 둘(이름은 plan 이 정한다)을 둔다. 하나(예 `WorkPlanDrafts`)는 계획 만들기와 고치기, 다른 하나(예 `WorkPlans`)는 열린 계획 판정, 시작 요청과 시작, 되돌리기, 접기, 기한 정리다. `WorkDelegations`(499줄), `SubtaskScheduler`(496줄), `Subtasks`(490줄)는 그때의 파일 길이 상한(500줄, 지금은 폐지)에 닿아 있어 새 클래스로 넘기는 한두 줄과 거절 검사만 더한다. 하위 작업 입력에 조건 구역을 붙이는 일은 `SubtaskRunner` 가 한다. turn 은 모른다 |
 | `mcp` | `agent_delegate_steps` 의 새 인자 검사, 새 도구 `agent_plan_start`, `agent_stop` 의 `work_id`. `McpWorkTools` 가 496줄이라 계획 인자의 해석과 새 도구는 새 클래스로 나눈다 |
 | `connector` | 카드 응답의 `plan` 과 `conditions` 칸(계획 칸 조립은 새 클래스, `DelegatedTaskCards` 가 490줄이다), 계획 카드를 완료한 일 목록(`FinishedTaskCards`)과 그 밖의 카드 소비자에서 빼기, 시작 API(새 컨트롤러), 로그인을 먼저 볼 계획의 시작 turn 과 그 turn 이 닫힌 뒤 "시작 전" 으로 되돌릴지의 판정(새 클래스, 지금 `ChatService.runContinuation` 을 부른다) |
 | `quality` | 평가 실행기가 계획 카드를 누르거나 두기(`EvalCards`), 시작하지 않은 계획을 끝난 일로 보기(`DeployCheckObserver`) |
