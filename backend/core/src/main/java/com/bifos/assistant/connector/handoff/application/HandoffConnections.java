@@ -1,5 +1,11 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.BrowserRelogin;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.ReloginNotices;
+import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -27,6 +33,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
@@ -38,6 +45,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * <p>저장은 여기서 하지 않는다. 카드가 지금 연결 등록 API 와 단추 연결을 그대로 부르고, 저장이 끝나면 지금 닫기 API 로 카드를 닫는다. 주인의 대화에
  * 열린 {@code CONNECTION} 넘기기가 아니면 남의 대화와 같은 응답이다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class HandoffConnections {
@@ -49,6 +57,11 @@ public class HandoffConnections {
     private final ConnectorConnectionService connectionService;
     private final ConnectorHandoffs handoffs;
     private final ConnectionReadyFollowUps readyFollowUps;
+    private final BrowserRelogin relogin;
+    private final BrowserLogins logins;
+    private final SavedLoginAlerts alerts;
+    private final ReloginNotices reloginNotices;
+    private final ConversationNotices notices;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
     private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
@@ -75,24 +88,61 @@ public class HandoffConnections {
 
 
     /**
-     * 칸이 없는 플러그인의 "연결하기" 다. 빈 값으로 연결 등록의 확인 도구를 한 번 돌린다. 통과하면 연결을 저장하고, 확인 도구가 로그인 화면에서 멈추면 카드
-     * 줄을 그 탭의 로그인 카드로 바꾼다. 로그인을 마치면 닫기가 확인을 한 번 더 돈다(chat-service-connection 설계). 이 메서드는 트랜잭션 밖에서 돈다. 확인 호출이
-     * 트랜잭션 안으로 들어가면 안 된다. 연결되면 연결 화면의 등록과 같이 전문 에이전트를 붙이고 정기 작업을 켠다({@link ConnectionReadyFollowUps}).
+     * 칸이 없는 플러그인의 "연결하기" 다. 빈 값으로 연결 등록의 확인 도구를 한 번 돌린다. 통과하면 연결을 저장하고, 확인 도구가 로그인 화면에서 멈추면 먼저
+     * 저장한 로그인으로 그 탭의 로그인을 해 본다(in-chat-login 설계 「로그인이 필요할 때의 순서」). 마쳤으면 확인을 한 번 더 돌고, 마치지 못했으면 카드 줄을 그
+     * 탭의 로그인 카드로 바꾸고 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)을 그 카드가 이어받는다. 로그인을 마치면 닫기가 확인을 한 번 더 돈다
+     * (chat-service-connection 설계). 이 메서드는 트랜잭션 밖에서 돈다. 확인 호출과 다시 로그인이 트랜잭션 안으로 들어가면 안 된다. 연결되면 연결 화면의 등록과
+     * 같이 전문 에이전트를 붙이고 정기 작업을 켠다({@link ConnectionReadyFollowUps}).
      *
      * @throws ApiException 그 밖의 확인 실패는 연결 등록과 같은 오류다
      */
     public ConnectionStartView start(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
+        String connectorId = ServiceConnectArgs.connectorOf(action);
+        ConnectorLoginRequired login;
         try {
-            String connectorId = ServiceConnectArgs.connectorOf(action);
-            if (connectionService.register(user, connectorId, Map.of()).status() == ConnectionStatus.READY) {
-                readyFollowUps.afterReady(user, connectorId);
+            return register(user, connectorId);
+        } catch (ConnectorLoginRequired stopped) {
+            login = stopped;
+        }
+        // 사용자가 누른 단추라 실행 밖이다. 판단 실행은 그 카드를 낸 실행의 자식으로 세지 않는다
+        Relogin result = relogin.attempt(user.id(), login.tab(), action.originExecutionId(), false);
+        reloginNotices.lines(result).forEach(line -> post(action, line));
+        if (result.done()) {
+            try {
+                return register(user, connectorId);
+            } catch (ConnectorLoginRequired again) {
+                // 로그인했는데도 확인이 로그인 화면에서 멈췄다. 같은 탭으로 다시 해 보지 않고 사람에게 넘긴다
+                login = again;
             }
-            return new ConnectionStartView(ConnectionStartView.CONNECTED);
-        } catch (ConnectorLoginRequired login) {
-            // 그사이 닫혔으면 바꾸지 못한다. 카드가 다시 읽고 닫힌 것을 안다
-            handoffs.toLogin(action, login.tab());
+        }
+        // 막은 꺼내기는 카드와 상관없이 알린다
+        alerts.blocked(user.id(), result);
+        // 그사이 닫혔으면 바꾸지 못한다. 카드가 다시 읽고 닫힌 것을 안다
+        if (!handoffs.toLogin(action, login.tab())) {
+            relogin.discard(user.id(), result);
             return new ConnectionStartView(ConnectionStartView.LOGIN);
+        }
+        logins.adopt(action.publicId(), user.id(), result);
+        return new ConnectionStartView(ConnectionStartView.LOGIN);
+    }
+
+
+    /** 빈 값으로 연결을 등록한다. 쓸 수 있는 연결이 되면 전문 에이전트를 붙인다. */
+    private ConnectionStartView register(CurrentUser user, String connectorId) {
+        if (connectionService.register(user, connectorId, Map.of()).status() == ConnectionStatus.READY) {
+            readyFollowUps.afterReady(user, connectorId);
+        }
+        return new ConnectionStartView(ConnectionStartView.CONNECTED);
+    }
+
+
+    /** 다시 로그인의 알림 줄을 남긴다. 남기지 못해도 결과는 그대로다. */
+    private void post(ConnectorAction action, String line) {
+        try {
+            notices.post(action.conversationId(), line);
+        } catch (RuntimeException ex) {
+            log.warn("connection relogin notice failed kind={}", ex.getClass().getSimpleName());
         }
     }
 

@@ -1,10 +1,12 @@
 package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -74,6 +76,7 @@ class CheckoutDrafts {
     private final Clock clock;
     private final BrowserTurns turns;
     private final BrowserTurnSeats seats;
+    private final PrepareRelogins relogins;
 
 
     static boolean requested(ProductOffer offer) {
@@ -141,15 +144,38 @@ class CheckoutDrafts {
         if (!prep.started()) {
             args.put("productTab", prep.draft().productTab());
         }
-        var outcome = hermes.prepareOffer(prep.profile(), offer.connectorId(), HermesToolName.of(prep.server(), tool.prepare()), args.toString());
+        var hermesTool = HermesToolName.of(prep.server(), tool.prepare());
+        var first = hermes.prepareOffer(prep.profile(), offer.connectorId(), hermesTool, args.toString());
+        var outcome = first;
+        // 상품 탭이 로그인 화면에서 멈췄으면 사람에게 넘기기 전에 저장한 로그인으로 해 본다(in-chat-login 설계 「로그인이 필요할 때의 순서」)
+        Relogin relogged = relogins.attempt(user, caller, prep.started(), first.ok() ? first.result() : null);
+        if (relogged.done()) {
+            // 로그인을 마쳤다. 같은 단계를 한 번만 다시 부른다. 또 로그인 화면이면 지금처럼 사람에게 넘긴다
+            outcome = hermes.prepareOffer(prep.profile(), offer.connectorId(), hermesTool, args.toString());
+        }
         Preparation prepared = prep;
-        String reply = tx.execute(status -> saveRead(user, caller, offer.publicId(), prepared, outcome.ok() ? outcome.result() : null, tool.prepare()));
+        var read = outcome;
+        String reply;
+        try {
+            reply = tx.execute(status -> saveRead(user, caller, offer.publicId(), prepared, read.ok() ? read.result() : null, tool.prepare()));
+        } catch (RuntimeException ex) {
+            relogins.discard(user.id(), relogged);
+            throw ex;
+        }
+        relogins.handOver(user.id(), () -> loginCard(user, offer), relogged);
         if (offers.findByPublicIdAndUserId(offer.publicId(), user.id()).flatMap(this::read)
             .filter(draft -> draft.sheet() != null && !draft.ended()).isPresent()) {
             seats.release(user.id(), key);
         }
         return reply;
 
+    }
+
+
+    /** 방금 준비가 적은 열린 로그인 카드다. 없으면 빈 값이다. */
+    private Optional<ConnectorAction> loginCard(CurrentUser user, ProductOffer offer) {
+        return offers.findByPublicIdAndUserId(offer.publicId(), user.id()).flatMap(this::read).map(CheckoutDraft::handoffId).flatMap(actions::findById)
+            .filter(action -> action.handoff() != null && action.handoff().need() == HandoffNeed.LOGIN && action.handoff().closedAt() == null);
     }
 
 
