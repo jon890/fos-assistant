@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Test;
 class MemoryStyleFixedPhraseTest {
 
     @Test
-    @DisplayName("기억 절은 글 문체를 남길 때 자기소개 인사, 별명, 맺음말을 원문 그대로 적으라고 말한다")
+    @DisplayName("기억 절은 글 문체를 남길 때 자기소개 인사, 별명, 맺음말을 원문 그대로 적되 그 안의 비밀값은 빼라고 말한다")
     void memorySectionKeepsFixedPhrasesVerbatim() {
         assertThat(MemoryInstructions.SECTION)
-            .contains("매번 똑같이 쓰는 문구(자기소개 인사, 스스로 부르는 별명, 맺음말)를 원문 그대로 적는다");
+            .contains("매번 똑같이 쓰는 문구(자기소개 인사, 스스로 부르는 별명, 맺음말)를 원문 그대로 적되, 그 안의 비밀값(계좌번호, 카드 번호 등)은 빼고 적는다");
     }
 
 
