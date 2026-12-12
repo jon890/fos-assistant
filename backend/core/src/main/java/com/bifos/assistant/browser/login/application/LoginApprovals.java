@@ -13,7 +13,9 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -103,6 +105,10 @@ public class LoginApprovals {
                 && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 entry.retriedAt = now;
                 int before = entry.presses;
+                if (entry.provider != null) {
+                    // 간편 로그인의 계정 탭에서 만난 거부나 돌아옴이다. 원래 사이트 화면에 계정 사이트의 값을 넣지 않도록 고른 단추부터 다시 한다
+                    return logins.collapse(entry, before, null, restartProvider(entry));
+                }
                 return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, again(entry));
             }
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
@@ -152,16 +158,14 @@ public class LoginApprovals {
             fillable = false;
         }
         if (fillable && cardValues) {
-            LoginValues values = held(entry);
-            try {
-                return logins.fillAndApply(entry, userId, values);
-            } finally {
-                values.wipe();
-            }
+            return refill(entry, judged);
         }
         if (fillable && (rejected || entry.savedValuesSite != null)) {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step(), true);
             if (filled.isPresent()) {
+                // 저장값으로 새로 넣었다. 카드에 앞서 넣은 값은 이번 로그인에 쓰지 않아 저장 후보에서 지운다. 남기면 로그인이 끝날 때 방금 쓴 저장값을 덮는다
+                entry.wipe();
+                entry.valuesAt = null;
                 judged = filled.get();
             }
         }
@@ -170,14 +174,56 @@ public class LoginApprovals {
     }
 
 
-    /** 진행 기록이 든 카드 값을 다시 넣을 값으로 복사한다. 부르는 쪽이 넣은 뒤 지운다. */
-    private static LoginValues held(LoginEntry entry) {
-        Map<String, byte[]> values = new HashMap<>();
-        if (entry.username != null && entry.username.length > 0) {
-            values.put("username", entry.username.clone());
+    /**
+     * 진행 기록이 든 카드 값 가운데 다시 연 화면에 있는 칸만 넣고 제출한다. 아이디를 먼저 받는 사이트면 다음 화면의 비밀번호 칸에 비밀번호를 넣는다({@link LoginCards}
+     * 의 첫 제출과 같은 순서). 화면의 칸에 맞는 값이 없으면 넣지 않고 그 화면의 카드다.
+     */
+    private LoginCardState refill(LoginEntry entry, Judged judged) {
+        List<String> fields = judged.form().cardFields(judged.step());
+        Optional<LoginValues> values = held(entry, fields);
+        if (values.isEmpty()) {
+            return apply(entry, judged);
         }
-        values.put("password", entry.password.clone());
-        return new LoginValues(values);
+        LoginCardState state = fillHeld(entry, values.get());
+        if (!fields.equals(List.of("username")) || entry.finished || entry.progress.submitted().isEmpty()) {
+            return state;
+        }
+        if (state.step() == LoginStep.JUDGING) {
+            // 아이디 뒤 화면의 판단이 뒤에서 돈다. 새 판단을 부르지 않고 그 판단이 끝나기를 기다려 카드를 다시 만든다
+            judging.nowOn(entry, entry.working().tab());
+            state = logins.viewTab(entry, entry.userId);
+        }
+        Optional<LoginValues> password = held(entry, List.of("password"));
+        if (!entry.finished && password.isPresent() && state.fields().equals(List.of("password"))) {
+            return fillHeld(entry, password.get());
+        }
+        password.ifPresent(LoginValues::wipe);
+        return state;
+    }
+
+
+    /** 고른 값을 넣고 제출한다. 넘긴 복사본은 넣은 뒤 지운다. */
+    private LoginCardState fillHeld(LoginEntry entry, LoginValues values) {
+        try {
+            return logins.fillAndApply(entry, entry.userId, values);
+        } finally {
+            values.wipe();
+        }
+    }
+
+
+    /** 진행 기록이 든 카드 값 가운데 고른 칸의 복사본이다. 칸 하나라도 값이 없으면 비어 있다. 부르는 쪽이 넣은 뒤 지운다. */
+    private static Optional<LoginValues> held(LoginEntry entry, List<String> fields) {
+        Map<String, byte[]> values = new HashMap<>();
+        for (String kind : fields) {
+            byte[] value = "username".equals(kind) ? entry.username : "password".equals(kind) ? entry.password : null;
+            if (value == null || value.length == 0) {
+                values.values().forEach(copy -> Arrays.fill(copy, (byte)0));
+                return Optional.empty();
+            }
+            values.put(kind, value.clone());
+        }
+        return values.isEmpty() ? Optional.empty() : Optional.of(new LoginValues(values));
     }
 
 

@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,11 +65,14 @@ class BrowserLoginsRejectedTest {
     private final LoginElements elements = mock(LoginElements.class);
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
+    private final ProviderSteps steps = BrowserLoginsTest.passthroughSteps();
     private final JudgeDoubles judge = new JudgeDoubles();
     private final AtomicReference<SaveOutcome> saveOutcome = new AtomicReference<>(SaveOutcome.SAVED);
     private final List<SavedLoginStatus> savedStatuses = new ArrayList<>();
     /** 운전기가 칸에 넣은 값이다. 값마다 "칸=값" 으로 둔다. */
     private final List<String> filled = new ArrayList<>();
+    /** 판단이 고른 칸으로 넣은 값이다(판단을 보인 화면에 넣을 때). 부를 때마다 "칸=값" 묶음 하나다. */
+    private final List<Set<String>> judgedFills = new ArrayList<>();
     private final Instant now = Instant.parse("2026-12-12T00:00:00Z");
     private BrowserLogins logins;
     private LoginApprovals approvals;
@@ -89,6 +94,15 @@ class BrowserLoginsRejectedTest {
             map.put(pairs[i], pairs[i + 1].getBytes(StandardCharsets.UTF_8));
         }
         return new LoginValues(map);
+    }
+
+
+    private static Set<String> kinds(LoginValues values) {
+        Set<String> kinds = new TreeSet<>();
+        for (String kind : List.of("username", "password")) {
+            values.get(kind).ifPresent(value -> kinds.add(kind + "=" + new String(value, StandardCharsets.UTF_8)));
+        }
+        return kinds;
     }
 
 
@@ -114,9 +128,18 @@ class BrowserLoginsRejectedTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
-        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), cards, BrowserLoginsTest.passthroughSteps(),
-            clock);
-        approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(),
+        LoginFill loginFill = new LoginFill(driver, judging) {
+            @Override
+            Optional<Judged> fill(LoginEntry entry, LoginValues values) {
+                if (entry.shown == null) {
+                    return super.fill(entry, values);
+                }
+                judgedFills.add(kinds(values));
+                return Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 20 + judgedFills.size(), "password"), submitted(), true));
+            }
+        };
+        logins = new BrowserLogins(driver, judging, loginFill, mock(LoginSubmitWatch.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
+        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(),
             relogin, clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
         });
@@ -251,6 +274,51 @@ class BrowserLoginsRejectedTest {
         verify(driver).reopen(OWNER, tab);
         verify(fill).card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true));
         verify(relogin, never()).countRetry(anyLong(), anyString());
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        assertThat(entry.username).as("저장값으로 넣었으니 거부된 카드 값이 끝날 때 저장값을 덮지 않게 지운다").isNull();
+        assertThat(entry.password).isNull();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 계정 탭에서 만난 사이트 거부의 다시 해 보기는 원래 사이트 화면에 값을 넣지 않고 고른 간편 로그인 단추부터 다시 한다")
+    void providerRetryRestartsProvider() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.provider = new ProviderStage(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"), List.of(), 1);
+        filled.clear();
+        when(steps.again(entry)).thenReturn(Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 12, "username", "password"), LoginForm.Progress.FRESH)));
+
+        approvals.retry(OWNER, key, STUCK);
+
+        verify(steps).again(entry);
+        verify(driver, never()).reopen(OWNER, tab);
+        verify(fill, never()).card(any(), any(), any(), eq(true));
+        assertThat(filled).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("아이디를 먼저 받는 사이트에서 글 없이 돌아온 카드의 다시 해 보기는 아이디만 넣고, 다음 화면의 비밀번호 칸에 비밀번호를 따로 넣는다")
+    void returnedRetryFillsUsernameThenPassword() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, null, false), CREDENTIALS);
+        when(relogin.countRetry(OWNER, "naver.com")).thenReturn(true);
+        when(driver.judge(eq(OWNER), eq(tab), eq(LoginForm.Progress.FRESH)))
+            .thenReturn(new Judged(LoginStep.USERNAME, form(LOGIN, 9, "username"), LoginForm.Progress.FRESH));
+        List<Set<String>> calls = new ArrayList<>();
+        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(call -> {
+            calls.add(kinds(call.getArgument(3)));
+            return new Judged(LoginStep.CREDENTIALS, form(LOGIN, 13 + calls.size(), "password"), submitted(), true);
+        });
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(13, null, false)));
+        judge.answer.set(PASSWORD_ONLY);
+
+        approvals.retry(OWNER, key, STUCK);
+
+        assertThat(calls).as("다시 연 첫 화면에는 아이디 칸만 있어 아이디만 넣는다").containsExactly(Set.of("username=" + USER));
+        assertThat(judgedFills).as("다음 화면의 비밀번호 칸에는 판단이 고른 칸으로 비밀번호를 넣는다").containsExactly(Set.of("password=" + SECRET));
     }
 
 
