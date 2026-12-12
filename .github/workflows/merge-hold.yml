@@ -35,6 +35,7 @@ jobs:
 
   merge-hold:
     needs: read-hold
+    # 취소된 실행에서는 본문 확인 결과가 비어도 실패로 보고하지 않는다.
     if: ${{ !cancelled() }}
     name: ${{ needs.read-hold.outputs.check-name || 'merge-hold' }}
     runs-on: ubuntu-latest
