@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.turn.application.dto;
+package com.bifos.assistant.chat.turn.domain;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

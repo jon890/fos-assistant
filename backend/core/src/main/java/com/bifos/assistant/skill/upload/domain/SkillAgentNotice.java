@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.upload.application.dto;
+package com.bifos.assistant.skill.upload.domain;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
