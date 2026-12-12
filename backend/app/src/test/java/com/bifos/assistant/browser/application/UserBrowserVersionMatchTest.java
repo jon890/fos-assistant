@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
+import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
@@ -27,6 +28,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -49,6 +51,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 class UserBrowserVersionMatchTest {
 
     private static final long USER = 101L;
+    private static final String IMAGE = "example/browser:test";
+    private static final String COMMIT = "a".repeat(40);
     private static final Set<BrowserUse> BOTH = EnumSet.of(BrowserUse.AUTOMATION, BrowserUse.HUMAN_SCREEN);
 
     @Autowired
@@ -72,6 +76,11 @@ class UserBrowserVersionMatchTest {
     private final AtomicBoolean handoff = new AtomicBoolean();
     private UserBrowserService service;
     private UserBrowserRevival revival;
+    /** 설정의 기대 commit 이다. 비어 있으면 태그와 commit 을 비교하지 않는다. */
+    private String expectedCommit;
+    /** 컨테이너마다 서비스가 알리는 commit 이다. */
+    private final Map<String, String> commits = new ConcurrentHashMap<>();
+    private BrowserImageVersions images;
 
 
     @BeforeEach
@@ -81,12 +90,20 @@ class UserBrowserVersionMatchTest {
         lacking.clear();
         down.clear();
         handoff.set(false);
+        expectedCommit = null;
+        commits.clear();
+        runtime.nextImage(IMAGE);
         link = FakeBrowserService.states(address -> {
             Set<String> live = Set.copyOf(runtime.containers().keySet());
             if (live.stream().anyMatch(lacking::contains)) {
                 return ServiceState.MISMATCH;
             }
-            return live.stream().anyMatch(down::contains) ? ServiceState.CHROMIUM_DOWN : ServiceState.READY;
+            if (live.stream().anyMatch(down::contains)) {
+                return ServiceState.CHROMIUM_DOWN;
+            }
+            // 대역 proxy 는 모든 컨테이너에 같은 주소를 주므로, 기대 commit 과 다른 commit 을 알리는 컨테이너가 하나라도 있으면 옛 버전으로 답한다
+            boolean stale = expectedCommit != null && live.stream().anyMatch(id -> !expectedCommit.equals(commits.getOrDefault(id, expectedCommit)));
+            return stale ? ServiceState.STALE : ServiceState.READY;
         });
         loginHold = new BrowserLoginHold();
         holds = new BrowserHumanHold(
@@ -382,6 +399,93 @@ class UserBrowserVersionMatchTest {
     }
 
 
+    @Test
+    @DisplayName("기대 commit 이 설정됐고 켜진 브라우저의 이미지 태그가 설정과 다르면 서비스에 묻지 않고 껐다 켜며 되살리기 상한에 세지 않는다")
+    void restartsBrowserWithOldImageTag() {
+        expectedCommit = COMMIT;
+        rebuild();
+        start();
+        runtime.image("c1", "example/browser:old");
+        int asked = link.stateCalls();
+
+        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(link.stateCalls() - asked).as("새 컨테이너를 켤 때의 준비 확인만 부른다").isEqualTo(1);
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        assertThat(row().lastError()).as("되살리기로 적지 않는다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("기대 commit 이 비어 있으면 이미지 태그가 달라도 껐다 켜지 않는다")
+    void keepsOldTagWithoutExpectedCommit() {
+        start();
+        runtime.image("c1", "example/browser:old");
+
+        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+
+        assertThat(reached.restarted()).isFalse();
+        assertThat(runtime.containers()).containsOnlyKeys("c1");
+    }
+
+
+    @Test
+    @DisplayName("켜진 브라우저가 기대와 다른 commit 을 알리면 껐다 켜고, 새 브라우저는 그대로 쓴다")
+    void restartsBrowserWithOtherCommit() {
+        start();
+        expectedCommit = COMMIT;
+        rebuild();
+        commits.put("c1", "b".repeat(40));
+
+        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.containers()).containsOnlyKeys("c2");
+        assertThat(revival.ensureUsable(USER, BrowserUse.AUTOMATION).restarted()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("새로 켠 브라우저부터 기대와 다른 commit 을 알리면 켜기를 막지 않고, 그 브라우저를 다시 껐다 켜지 않는다")
+    void keepsBrowserThatStartedWithOtherCommit() {
+        expectedCommit = COMMIT;
+        rebuild();
+        commits.put("c1", "b".repeat(40));
+        start();
+
+        assertThat(row().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+
+        assertThat(reached.restarted()).isFalse();
+        assertThat(runtime.containers()).containsOnlyKeys("c1");
+    }
+
+
+    @Test
+    @DisplayName("다른 commit 을 알리는 브라우저라도 로그인 칸을 채우는 중이면 껐다 켜기를 미루고 요청은 그대로 받는다")
+    void defersCommitRestartWhileLoginFilling() {
+        Long browserId = start();
+        expectedCommit = COMMIT;
+        rebuild();
+        commits.put("c1", "b".repeat(40));
+
+        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+            ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+
+            assertThat(reached.restarted()).isFalse();
+            assertThat(runtime.containers()).containsOnlyKeys("c1");
+        }
+    }
+
+
+    /** 기대 commit 을 바꾼 뒤 서비스와 진입점을 다시 만든다. 켜진 줄과 컨테이너는 그대로다. */
+    private void rebuild() {
+        service = service(Duration.ofSeconds(5));
+        revival = revival(service);
+    }
+
+
     /** 브라우저를 만들어 켜고 그 번호를 준다. 컨테이너는 {@code c1} 이다. */
     private Long start() {
         Long id = service.create(USER).id();
@@ -409,7 +513,8 @@ class UserBrowserVersionMatchTest {
             }
         };
         UserBrowserRevival built = new UserBrowserRevival(
-            browsers, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), holds, waits);
+            browsers, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), holds, waits,
+            images);
         // 다시 확인하기 전에 쉬지 않는다
         built.pause = pause -> {
         };
@@ -421,7 +526,7 @@ class UserBrowserVersionMatchTest {
         BrowserProperties properties = new BrowserProperties(
             true,
             "https://browser-proxy.example.test",
-            "example/browser:test",
+            IMAGE,
             "example-browser",
             9999,
             "build/unused",
@@ -437,7 +542,8 @@ class UserBrowserVersionMatchTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null,
-            null, null);
+            null, null).withImageCommit(expectedCommit);
+        images = new BrowserImageVersions(LiveProperties.fixed(BrowserProperties.class, properties), runtime, link);
         BrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
@@ -461,7 +567,8 @@ class UserBrowserVersionMatchTest {
             holds,
             loginHold,
             (userId, endpoint) -> {
-            });
+            },
+            images);
         // 다른 호출의 켜기를 기다릴 때 짧게 쉰다
         built.sleeper = pause -> sleep(Duration.ofMillis(10));
         return built;

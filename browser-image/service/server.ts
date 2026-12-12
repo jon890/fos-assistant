@@ -26,6 +26,7 @@ import {
   DeadlineExceeded,
   cdpHttp,
   ready,
+  sourceCommit,
   trimStartup,
 } from "./operations.ts";
 import {
@@ -87,6 +88,8 @@ export interface ServiceOptions {
   screen?: Pick<ScreenService, "run">;
   /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
   attached?: () => boolean;
+  /** 이미지를 빌드한 commit 이다. ready 가 답한다. 모르면 null 이다. */
+  commit?: string | null;
   log: Pick<ActionLog, "write">;
   rejects?: Pick<RejectLog, "rejected">;
   clock?: () => number;
@@ -158,7 +161,12 @@ async function run(
           deadlineMs,
         )
       : operation === "ready"
-        ? ready(options.cdp, controller.signal, options.attached)
+        ? ready(
+            options.cdp,
+            controller.signal,
+            options.attached,
+            options.commit ?? null,
+          )
         : trimStartup(options.cdp, controller.signal, options.trimGapMs);
     const result = await Promise.race([work, deadline]);
     return { status: 200, body: { ok: true, result } };
@@ -407,6 +415,7 @@ async function main(): Promise<void> {
     screen,
     log,
     attached: () => connection.attached(),
+    commit: sourceCommit(process.env.SOURCE_COMMIT),
   });
   server.on("error", (error) => {
     console.error(

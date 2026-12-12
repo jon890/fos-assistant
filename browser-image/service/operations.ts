@@ -110,13 +110,26 @@ export interface ReadyResult {
   chromium: boolean;
   /** Playwright 연결이 Chromium 에 붙어 있는가. 켜기가 이것이 참이 될 때까지 기다린다. */
   attached: boolean;
+  /** 이미지를 빌드한 commit(40자리 소문자 16진수). 이미지의 SOURCE_COMMIT 이 없거나 모양이 틀리면 null 이다. */
+  commit: string | null;
 }
 
-/** 서비스의 이름표, 가진 동작의 목록, Chromium 의 loopback CDP 가 답하는지, Playwright 연결이 붙어 있는지를 돌려준다. */
+const COMMIT = /^[0-9a-f]{40}$/;
+
+/** 이미지의 SOURCE_COMMIT 환경 값을 ready 가 알릴 값으로 고른다. 없거나 모양이 틀리면 null 이다. */
+export function sourceCommit(value: string | undefined): string | null {
+  return value !== undefined && COMMIT.test(value) ? value : null;
+}
+
+/**
+ * 서비스의 이름표, 가진 동작의 목록, Chromium 의 loopback CDP 가 답하는지, Playwright 연결이 붙어 있는지, 이미지의 commit 을 돌려준다.
+ * Control Plane 이 commit 을 기대 commit 과 비교해 옛 이미지의 브라우저를 껐다 켠다.
+ */
 export async function ready(
   cdp: CdpHttp,
   signal: AbortSignal,
   attached: () => boolean = () => false,
+  commit: string | null = null,
 ): Promise<ReadyResult> {
   let chromium = true;
   try {
@@ -130,6 +143,7 @@ export async function ready(
     operations: Object.keys(OPERATIONS),
     chromium,
     attached: attached(),
+    commit,
   };
 }
 

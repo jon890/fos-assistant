@@ -33,6 +33,12 @@ public interface BrowserServiceLink {
 
 
     /**
+     * 준비 확인을 한 번 불러 이미지가 알린 commit 을 읽는다. 다시 뜨기를 기다리지 않는다. 운영 배포 검사의 조회가 쓴다.
+     */
+    ServiceVersion version(String containerId, URI cdp);
+
+
+    /**
      * 서비스가 Chromium 에 붙어 화면 동작을 바로 받을 수 있는가. 준비 확인을 한 번 불러 본다. 닿지 못했거나 붙지 않았으면 거짓이다.
      */
     boolean attached(String containerId, URI cdp);

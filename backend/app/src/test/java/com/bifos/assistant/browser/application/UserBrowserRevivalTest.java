@@ -119,7 +119,8 @@ class UserBrowserRevivalTest {
             return probe.test(address);
         });
         revival = new UserBrowserRevival(
-            service, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), clock, mock(BrowserHumanHold.class), (userId, since) -> false);
+            service, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), clock, mock(BrowserHumanHold.class), (userId, since) -> false,
+            UserBrowserServiceTestFactory.noVersionCheck(runtime, link));
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
         };

@@ -132,10 +132,6 @@ export class ScreenService {
     switch (op) {
       case "screen.tabs":
         return snapshot;
-      case "screen.ensure": {
-        const tab = page ?? (await windows.cdp.create(BLANK, signal));
-        return { tabId: tab.id, url: tab.url };
-      }
       case "screen.trim": {
         if (
           !Number.isSafeInteger(body.maxAttached) ||

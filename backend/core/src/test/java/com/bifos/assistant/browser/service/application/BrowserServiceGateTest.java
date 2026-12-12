@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
+import com.bifos.assistant.browser.domain.ServiceVersion;
 import com.bifos.assistant.browser.service.FakeServiceEndpoint;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
 import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
@@ -40,8 +41,14 @@ class BrowserServiceGateTest {
     private final List<String> written = new ArrayList<>();
     private final List<String> deleted = new ArrayList<>();
     private final List<String> pruned = new ArrayList<>();
+    private static final String COMMIT = "c".repeat(40);
+    private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.read\",\"screen.screenshot\","
+        + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.temporary.open\",\"screen.navigate\","
+        + "\"screen.act\",\"screen.stop\",\"screen.entry\"]";
     private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
     private boolean deleteFails;
+    /** 설정의 기대 commit 이다. 비어 있으면 비교하지 않는다. */
+    private String expectedCommit;
 
 
     @Test
@@ -99,6 +106,62 @@ class BrowserServiceGateTest {
         };
 
         assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.MISMATCH);
+    }
+
+
+    @Test
+    @DisplayName("기대 commit 이 설정됐고 준비 응답의 commit 이 같으면 준비됐다")
+    void readyWhenCommitMatches() {
+        expectedCommit = COMMIT;
+        transport = readyAnswering("\"" + COMMIT + "\"", true);
+
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+    }
+
+
+    @Test
+    @DisplayName("기대 commit 이 설정됐는데 준비 응답의 commit 이 다르거나 null 이거나 칸이 없으면 옛 버전으로 본다")
+    void staleWhenCommitDiffersOrMissing() {
+        expectedCommit = COMMIT;
+        for (String commit : List.of("\"" + "d".repeat(40) + "\"", "null", "\"" + "C".repeat(40) + "\"")) {
+            transport = readyAnswering(commit, true);
+            assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).as(commit).isEqualTo(ServiceState.STALE);
+        }
+        transport = request -> Optional.of(service.answer(request));
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).as("칸 없음").isEqualTo(ServiceState.STALE);
+    }
+
+
+    @Test
+    @DisplayName("기대 commit 이 비어 있으면 준비 응답의 commit 을 보지 않는다")
+    void commitIgnoredWithoutExpectation() {
+        transport = readyAnswering("\"" + "d".repeat(40) + "\"", true);
+
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+    }
+
+
+    @Test
+    @DisplayName("Chromium 이 답하지 않으면 commit 이 달라도 Chromium 이 죽은 것으로 먼저 본다")
+    void chromiumDownBeforeStale() {
+        expectedCommit = COMMIT;
+        transport = readyAnswering("null", false);
+
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.CHROMIUM_DOWN);
+    }
+
+
+    @Test
+    @DisplayName("버전 조회는 서명된 준비 응답의 commit 을 돌려주고, 모양이 틀리면 null, 닿지 못하면 닿지 못함이다")
+    void versionReadsCommit() {
+        transport = readyAnswering("\"" + COMMIT + "\"", true);
+        assertThat(gate().version(CONTAINER, CDP)).isEqualTo(new ServiceVersion(true, COMMIT));
+
+        transport = readyAnswering("\"abc\"", true);
+        assertThat(gate().version(CONTAINER, CDP)).isEqualTo(new ServiceVersion(true, null));
+
+        transport = request -> Optional.empty();
+        assertThat(gate().version(CONTAINER, CDP)).isEqualTo(ServiceVersion.UNREACHABLE);
     }
 
 
@@ -166,8 +229,8 @@ class BrowserServiceGateTest {
     @DisplayName("이번 기동에서 서버 비밀값을 새로 만들었으면 앞 열쇠를 다시 만들지 못한다고 답하고, 저장된 값을 읽은 기동은 만들 수 있다고 답한다")
     void keysPersistOnlyWhenSecretWasStoredBefore() {
         InMemoryServerSecrets stored = new InMemoryServerSecrets();
-        BrowserServiceGate firstBoot = new BrowserServiceGate(null, new BrowserServiceSecret(stored), new NoopBrowserProfileStore());
-        BrowserServiceGate nextBoot = new BrowserServiceGate(null, new BrowserServiceSecret(stored), new NoopBrowserProfileStore());
+        BrowserServiceGate firstBoot = new BrowserServiceGate(null, new BrowserServiceSecret(stored), new NoopBrowserProfileStore(), null);
+        BrowserServiceGate nextBoot = new BrowserServiceGate(null, new BrowserServiceSecret(stored), new NoopBrowserProfileStore(), null);
 
         assertThat(firstBoot.keysPersist()).isFalse();
         assertThat(nextBoot.keysPersist()).isTrue();
@@ -190,6 +253,10 @@ class BrowserServiceGateTest {
                 false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
                 Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null, null)),
             clock);
+        BrowserProperties settings = new BrowserProperties(
+            false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
+            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null, null)
+                .withImageCommit(expectedCommit);
         return new BrowserServiceGate(client, secret, new NoopBrowserProfileStore() {
             @Override
             public void writeServiceKey(String profileKey, String keyLine) {
@@ -211,6 +278,17 @@ class BrowserServiceGateTest {
                 }
                 deleted.add(profileKey);
             }
-        });
+        }, LiveProperties.fixed(BrowserProperties.class, settings));
+    }
+
+
+    /** 모든 동작을 갖고 commit 칸을 그 JSON 글로 답하는 서명된 준비 응답이다. */
+    private BrowserServiceTransport readyAnswering(String commitJson, boolean chromium) {
+        return request -> {
+            String nonce = request.headers().get(ServiceSignature.NONCE);
+            byte[] body = ("{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":" + OPERATIONS
+                + ",\"chromium\":" + chromium + ",\"attached\":true,\"commit\":" + commitJson + "}}").getBytes(StandardCharsets.UTF_8);
+            return Optional.of(new ServiceResponse(200, ServiceSignature.response(ServiceKeys.authKey(containerKey), nonce, 200, body), body));
+        };
     }
 }

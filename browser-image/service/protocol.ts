@@ -18,7 +18,6 @@ export const OPERATIONS = {
   "screen.screenshot": "POST",
   "document.read": "POST",
   "screen.trim": "POST",
-  "screen.ensure": "POST",
   "screen.recover": "POST",
   "screen.temporary.open": "POST",
   "screen.navigate": "POST",
@@ -38,7 +37,6 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "screen.screenshot": true,
   "document.read": true,
   "screen.trim": false,
-  "screen.ensure": false,
   "screen.recover": false,
   "screen.temporary.open": false,
   // 주소로 가기도 한 번만 통하는 링크를 두 번 열 수 있어 다시 보내지 않는다. 멈춤은 여러 번 받아도 같다

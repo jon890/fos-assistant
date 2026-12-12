@@ -89,7 +89,7 @@ test("맞추기는 보호 창과 현재 창을 두고 일 끝 정리는 첫 창�
   assert.deepEqual(closed, ["old"]);
 });
 
-test("창이 없으면 ensure만 빈 창을 만들고 recover는 죽은 창 번호만 정리한다", async () => {
+test("recover는 죽은 창 번호만 정리하고, 맨 앞 창을 닫을 때만 빈 창을 먼저 만든다", async () => {
   const calls: string[] = [];
   const state = {
     order: { order: ["first", "current"] },
@@ -111,12 +111,8 @@ test("창이 없으면 ensure만 빈 창을 만들고 recover는 죽은 창 번�
   await service.run("screen.tabs", { pluginTabs: [] }, "screen", signal);
   await service.run("screen.recover", { tabId: "current" }, "tool", signal);
   assert.deepEqual(calls, []);
-  assert.deepEqual(
-    await service.run("screen.ensure", { pluginTabs: [] }, "tool", signal),
-    { tabId: "blank", url: "about:blank" },
-  );
   await service.run("screen.recover", { tabId: "first" }, "tool", signal);
-  assert.deepEqual(calls, ["about:blank", "about:blank", "first"]);
+  assert.deepEqual(calls, ["about:blank", "first"]);
 });
 
 test("중계는 자기 창과 다섯 조상, 로그인은 다섯 조상까지 읽기와 사진을 막는다", async () => {
