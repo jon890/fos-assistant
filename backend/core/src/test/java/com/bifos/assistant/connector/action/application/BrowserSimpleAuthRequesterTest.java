@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.application.BrowserHumanHold;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -62,8 +63,9 @@ class BrowserSimpleAuthRequesterTest {
     private final AgentExecution origin = mock(AgentExecution.class);
     private final SessionOwnerResolver owners = mock(SessionOwnerResolver.class);
     private final UUID handoff = UUID.randomUUID();
-    private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, mock(NotificationService.class), conversations,
-        mock(ApplicationEventPublisher.class), Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners);
+    private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, conversations,
+        Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners,
+        new HandoffOpenings(actions, mock(NotificationService.class), conversations, mock(BrowserHumanHold.class), mock(ApplicationEventPublisher.class)));
 
 
     @BeforeEach
