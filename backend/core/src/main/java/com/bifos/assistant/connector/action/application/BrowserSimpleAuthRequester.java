@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
-import com.bifos.assistant.browser.simpleauth.application.SimpleAuthEntryPress;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -27,7 +26,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,7 +49,6 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     private final TransactionTemplate transactions;
     private final ConnectorActionBodies bodies;
     private final SimpleAuthScreens screens;
-    private final SimpleAuthEntryPress entryPress;
     private final SimpleAuths auths;
     private final BrowserLoginRequests logins;
     private final SessionOwnerResolver owners;
@@ -82,7 +79,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             default :
                 break;
         }
-        SimpleAuthPlan plan = withPressedEntry(user.id(), tabId, verdict.plan());
+        SimpleAuthPlan plan = verdict.plan();
         String cleaned = HandoffGuides.clean(guide).orElse(null);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, plan, cleaned));
         if (owners.unattendedTree(origin)) {
@@ -103,26 +100,16 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
 
     /**
-     * 여는 항목을 누른다(설계 DECISION14). 같은 실행과 탭의 카드가 이미 있으면 누르지 않고 그 카드를 가리킨다. 새 칸이 나오지 않았거나, 이동이나 새 창을 막았거나,
-     * 끊는 장치를 켜지 못했거나, 이미 누른 탭이면 다시 누르지 않고 원격 화면으로 넘긴다.
+     * 간편인증 칸 앞의 화면에서 확인을 지난 여는 항목 요청이다(설계 DECISION14). 같은 실행과 탭의 카드가 이미 있으면 그 카드를 가리키고, 아니면 서버가 누르지 않고
+     * 원격 화면으로 넘겨 사람이 간편인증을 고르게 한다. 서버가 대신 누르는 길은 브라우저 서비스의 다음 PR 이 맡는다.
      */
     @Override
-    public String openEntry(CurrentUser user, Long originExecutionId, String tabId, String entry, List<Object> identity, String guide) {
+    public String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide) {
         AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
         }
-        Optional<String> existing = existing(dedupeKey(user, originExecutionId, tabId));
-        if (existing.isPresent()) {
-            return existing.get();
-        }
-        return switch (entryPress.open(user.id(), tabId, entry, identity)) {
-            case OPENED -> ENTRY_OPENED;
-            case NO_FIELDS, LEFT, UNGUARDED, ALREADY -> remote(user, originExecutionId, tabId, guide);
-            case INVALID -> INVALID;
-            case BLOCKED -> BLOCKED;
-            case UNREADABLE -> UNREADABLE;
-        };
+        return existing(dedupeKey(user, originExecutionId, tabId)).orElseGet(() -> remote(user, originExecutionId, tabId, guide));
     }
 
 
@@ -141,16 +128,6 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     private String remote(CurrentUser user, Long originExecutionId, String tabId, String guide) {
         String status = logins.requestLogin(user, originExecutionId, tabId, guide);
         return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
-    }
-
-
-    /** 비서가 여는 항목을 적지 않았고 이 도구가 그 탭에서 여는 항목을 눌렀으면, 새로 연 인증 탭에서 같은 화면을 만들 때 그 항목을 누르게 한다. */
-    private SimpleAuthPlan withPressedEntry(Long userId, String tabId, SimpleAuthPlan plan) {
-        if (plan.entry() != null) {
-            return plan;
-        }
-        return entryPress.pressedEntry(userId, tabId, plan.host())
-            .map(entry -> new SimpleAuthPlan(plan.host(), plan.apps(), plan.fields(), plan.submit(), entry)).orElse(plan);
     }
 
 

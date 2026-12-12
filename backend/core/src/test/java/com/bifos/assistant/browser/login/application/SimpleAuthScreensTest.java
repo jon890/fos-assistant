@@ -65,7 +65,6 @@ class SimpleAuthScreensTest {
     private String url = PAGE;
     private double origin = 1001;
     private SimpleAuthScreens screens;
-    private BrowserLoginDriver driver;
 
 
     private static LoginScreenDigest.Element input(int n, String type, String label, int form) {
@@ -112,7 +111,7 @@ class SimpleAuthScreensTest {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
+        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         screens = new SimpleAuthScreens(driver);
         screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
@@ -132,7 +131,6 @@ class SimpleAuthScreensTest {
         if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && !afterClicks.isEmpty()) {
             elements = afterClicks.removeFirst();
         }
-
         if (!last.method().equals("Runtime.evaluate")) {
             return;
         }
@@ -150,8 +148,7 @@ class SimpleAuthScreensTest {
         state.put("texts", List.of());
         List<Map<String, Object>> rows = new ArrayList<>();
         for (LoginScreenDigest.Element element : elements) {
-            rows.add(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(), "label", element.label(), "form", element.form(), "href",
-                element.href()));
+            rows.add(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(), "label", element.label(), "form", element.form()));
         }
         state.put("elements", rows);
         List<Map<String, Object>> refs = new ArrayList<>();
@@ -179,39 +176,6 @@ class SimpleAuthScreensTest {
             cleared.add(String.valueOf(parsed.get("ns")));
         }
         cdp.responses.put("Runtime.evaluate", JSON.writeValueAsString(Map.of("result", Map.of("value", state))));
-    }
-
-
-    /**
-     * 로그인 방식 넷을 고르는 화면이다. 본인 정보 칸은 아직 없고 사이트 검색 칸 하나가 있다. 간편인증 항목은 e2 다. 실제 화면 요약처럼 링크 목적지는 호스트만
-     * 있다({@code login-screen.js}).
-     */
-    private static List<LoginScreenDigest.Element> methodPage() {
-        return List.of(link(0, "모바일 신분증", ""), link(1, "간편인증", ""), link(2, "공동인증서", ""), input(3, "search", "검색", 1),
-            link(4, "카카오 로그인", "accounts.example.net"));
-    }
-
-
-    private static LoginScreenDigest.Element link(int n, String label, String href) {
-        return new LoginScreenDigest.Element(n, "a", "", "", label, "", "", "", -1, href, false);
-    }
-
-
-    private Optional<SimpleAuthPlan.Target> entryTarget(String ref) {
-        return driver.onTab(OWNER, TAB, connection -> screens.entryTarget(connection, ref).orElse(null));
-    }
-
-
-    @Test
-    @DisplayName("여는 항목의 서명과 이름은 누를 수 있는 요소일 때만 준다. 글자 칸, 화면에 없는 요소, https 가 아닌 화면은 빈 값이다")
-    void entryTargetOnlyForPressableElements() {
-        elements = methodPage();
-
-        assertThat(entryTarget("e2")).hasValueSatisfying(target -> assertThat(target.label()).isEqualTo("간편인증"));
-        assertThat(entryTarget("e4")).isEmpty();
-        assertThat(entryTarget("e9")).isEmpty();
-        url = "http://auth.example.com/login";
-        assertThat(entryTarget("e2")).isEmpty();
     }
 
 

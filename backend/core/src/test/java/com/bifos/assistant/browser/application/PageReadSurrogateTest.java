@@ -19,6 +19,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -116,7 +117,7 @@ class PageReadSurrogateTest {
         BrowserOwnedSites owned = mock(BrowserOwnedSites.class);
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
+            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class), mock(McpBrowserClicks.class));
     }
 
 

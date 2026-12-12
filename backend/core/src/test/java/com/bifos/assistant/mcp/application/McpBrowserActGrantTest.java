@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import static org.mockito.ArgumentMatchers.argThat;
+import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
@@ -25,6 +27,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
@@ -80,17 +83,21 @@ class McpBrowserActGrantTest {
         var ownedSites = mock(BrowserOwnedSites.class);
         when(ownedSites.owns(caller)).thenReturn(url -> false);
         when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
-        tools = new McpBrowserTabTools(control, tabs, requests, new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
-            new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
-                mock(BrowserTurnRequests.class)),
-            purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
+        BrowserToolSites toolSites = new BrowserToolSites();
+        BrowserRunFrames frames = mock(BrowserRunFrames.class);
+        TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
+        LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
+        BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
+            mock(BrowserTurnRequests.class));
+        tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
+            mock(EarlierLoginCards.class), loginGuard, new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail));
     }
 
 
     @Test
     @DisplayName("허락이 있으면 승인 카드를 요청하지 않고 허락으로 한 결과를 돌려준다")
     void grantedActSkipsCard() {
-        when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log)))
+        when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log)))
             .thenReturn(Optional.of(new PurchaseActOutcome(false, Map.of("status", "done", "grant", "purchase"))));
 
         var result = tools.act(caller, "T1", steps);
@@ -103,7 +110,7 @@ class McpBrowserActGrantTest {
     @Test
     @DisplayName("허락 조건을 어기면 카드 없이 실패 결과로 까닭을 돌려준다")
     void refusedActIsError() {
-        when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log)))
+        when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log)))
             .thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_option", "message", "승인한 옵션이 아니다"))));
 
         var result = tools.act(caller, "T1", steps);
@@ -116,7 +123,7 @@ class McpBrowserActGrantTest {
     @Test
     @DisplayName("구매 탭에서 단추 하나를 넘기면 누를 단계 없이 카드만 띄운다")
     void singleButtonHandoffSkipsAllSteps() {
-        when(purchase.act(eq(caller), eq("T1"), any(), eq(List.of()), eq(true), eq(log)))
+        when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(List.of()), eq(true), eq(log)))
             .thenReturn(Optional.of(new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 0))));
         when(requests.handOff(user, 31L, "T1")).thenReturn(true);
 
@@ -128,13 +135,13 @@ class McpBrowserActGrantTest {
     @Test
     @DisplayName("구매 허락이 없으면 일반 화면 조작을 바로 실행하고, 사람이 브라우저를 쥐었으면 하지 않았다고 알린다")
     void noGrantActsDirectlyAndHeldIsReported() {
-        when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenReturn(Optional.empty());
+        when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log))).thenReturn(Optional.empty());
 
-        when(acts.act(eq(7L), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+        when(acts.act(eq(7L), argThat((PageActScreen view) -> "T1".equals(view.tabId())), any(), eq(steps), eq(false), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
         assertThat(tools.act(caller, "T1", steps).get("isError")).isEqualTo(false);
-        verify(acts).act(eq(7L), eq("T1"), any(), eq(steps), eq(false), eq(log));
+        verify(acts).act(eq(7L), argThat((PageActScreen view) -> "T1".equals(view.tabId())), any(), eq(steps), eq(false), eq(log));
 
-        when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log))).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
         assertThat(tools.act(caller, "T1", steps).toString()).contains("human_held");
     }
 
@@ -144,9 +151,9 @@ class McpBrowserActGrantTest {
     void crashedTabIsReportedForActAndClick() {
         RuntimeException crashed = new IllegalStateException("page act failed",
             new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Runtime.evaluate")));
-        when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenReturn(Optional.empty());
-        when(acts.act(eq(7L), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenThrow(crashed);
-        when(acts.click(eq(7L), eq("T1"), eq("e1"), any())).thenThrow(crashed);
+        when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log))).thenReturn(Optional.empty());
+        when(acts.act(eq(7L), argThat((PageActScreen view) -> "T1".equals(view.tabId())), any(), eq(steps), eq(false), eq(log))).thenThrow(crashed);
+        when(acts.click(eq(7L), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq("e1"), any())).thenThrow(crashed);
 
         String act = tools.act(caller, "T1", steps).toString();
         String click = tools.click(caller, "T1", "e1").toString();

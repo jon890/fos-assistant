@@ -35,6 +35,8 @@ public final class FakeBrowserService implements BrowserServiceLink {
     private final List<String> pruned = new CopyOnWriteArrayList<>();
     private volatile RuntimeException pruneFailure;
     private final AtomicInteger stateCalls = new AtomicInteger();
+    private final AtomicInteger attachedCalls = new AtomicInteger();
+    private volatile Predicate<URI> attached = address -> true;
 
 
     private FakeBrowserService(Function<URI, ServiceState> states) {
@@ -166,6 +168,26 @@ public final class FakeBrowserService implements BrowserServiceLink {
     public ServiceState state(String containerId, URI cdp, BrowserUse use, boolean awaitRestart) {
         stateCalls.incrementAndGet();
         return states.apply(cdp);
+    }
+
+
+    /** 서비스가 Chromium 에 붙었는지의 답을 정한다. 기본은 늘 붙어 있다. */
+    public FakeBrowserService attached(Predicate<URI> answer) {
+        this.attached = answer;
+        return this;
+    }
+
+
+    /** 붙었는지를 물은 횟수다. */
+    public int attachedCalls() {
+        return attachedCalls.get();
+    }
+
+
+    @Override
+    public boolean attached(String containerId, URI cdp) {
+        attachedCalls.incrementAndGet();
+        return attached.test(cdp);
     }
 
 

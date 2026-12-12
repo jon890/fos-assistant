@@ -9,6 +9,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
@@ -85,7 +86,7 @@ class McpBrowserPageReadTest {
         when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
+        tools = tools();
     }
 
 
@@ -149,10 +150,8 @@ class McpBrowserPageReadTest {
     void opensWithRestartNotice() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
-        when(tabs.navigate(7L, "https://shop.example.com/", true)).thenReturn(Optional.of(new CdpTarget("N1", "", "https://shop.example.com/")));
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null,
-            new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null,
-            mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
+        when(tabs.navigate(eq(7L), eq("https://shop.example.com/"), eq(true), any())).thenReturn(Optional.of(new CdpTarget("N1", "", "https://shop.example.com/")));
+        tools = tools();
 
         Map<String, Object> opened = tools.open(caller, "https://shop.example.com/");
 
@@ -440,5 +439,15 @@ class McpBrowserPageReadTest {
 
     private void shotOn(String tab, PageRead read) {
         when(tabs.screenshot(eq(7L), any(), any())).thenReturn(new ScreenRead(tab, read, null));
+    }
+
+
+    private McpBrowserTabTools tools() {
+        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class));
+        BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
+        TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
+        LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
+        return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
+            earlierLogins, loginGuard, new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail));
     }
 }

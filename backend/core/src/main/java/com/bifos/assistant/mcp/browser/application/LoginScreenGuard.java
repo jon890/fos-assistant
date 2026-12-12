@@ -45,7 +45,7 @@ public class LoginScreenGuard {
     private static final String SIMPLE_AUTH_MESSAGE = "간편인증(민간 인증서 포함)으로 로그인할 화면이면 browser_login_needed 대신 "
         + "browser_simple_auth_request 를 부른다. 탭이나 앱 단추를 더 누르지 말고 이미 읽은 화면의 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 "
         + "적는다. 간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 간편인증 항목을 entry 에만 적어 "
-        + "부른다. 서버가 그 항목을 대신 누른다.";
+        + "부른다. 서버가 화면에서 직접 하는 카드를 띄운다.";
     private static final String CHECK_MESSAGE = "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 browser_login_needed 로 "
         + "알린다.";
     private static final String LIMIT_MESSAGE = "이 실행에서 화면이 로그인 화면인지 확인할 수 있는 횟수를 다 써서 처음 보는 화면은 조작하지 않았다. 다시 해도 같다. "

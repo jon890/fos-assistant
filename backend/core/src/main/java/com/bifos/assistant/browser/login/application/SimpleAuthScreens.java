@@ -345,19 +345,4 @@ public class SimpleAuthScreens {
     private static LoginScreenDigest read(CdpConnection connection) {
         return LoginScreenScript.digest(BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
     }
-
-
-    /**
-     * 여는 항목의 서명과 이름이다(chat-service-connection 설계 「PR8 간편인증 카드」 의 「여는 항목 누르기」). 누르는 쪽이 탭을 쥔 채 같은 연결에서 부른다. 새로
-     * 연 인증 탭에서 같은 화면을 다시 만들 때 이 서명으로 찾는다. {@code https} 공개 웹 화면의 최상위 문서에서 누를 수 있는 요소가 아니면 빈 값이다.
-     */
-    public Optional<SimpleAuthPlan.Target> entryTarget(CdpConnection connection, String ref) {
-        JsonNode raw = BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.digest(List.of(ref)));
-        LoginScreenDigest digest = LoginScreenScript.digest(raw);
-        if (!digest.https() || LoginSites.site(digest.host()).isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
-            return Optional.empty();
-        }
-        return digest.element(LoginScreenScript.refs(raw).get(ref)).filter(each -> each.frame() == 0 && !each.disabled() && pressable(each))
-            .map(each -> new SimpleAuthPlan.Target(digest.signatures().get(each.n()), each.label()));
-    }
 }

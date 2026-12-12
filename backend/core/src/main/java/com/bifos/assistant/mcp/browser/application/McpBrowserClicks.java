@@ -1,0 +1,136 @@
+package com.bifos.assistant.mcp.browser.application;
+
+import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.PageActScreen;
+import com.bifos.assistant.browser.application.dto.PageClick;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.CrashedTabException;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserClickReplies;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 쓰기가 아닌 누르기({@code browser_page_click}) 하나를 하는 일이다. 권한과 차례는 부르는 {@link McpBrowserTabTools} 가 먼저 확인한다
+ * (docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class McpBrowserClicks {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final BrowserTabControl tabs;
+    private final BrowserPageActs acts;
+    private final BrowserOwnedSites ownedSites;
+    private final LoginScreenGuard loginGuard;
+    private final BrowserPurchaseGrant purchase;
+    private final BrowserToolSites toolSites;
+    private final BrowserRunFrames runFrames;
+    private final TaskKnowledgeTrail taskKnowledgeTrail;
+
+
+    /**
+     * 지금 화면을 한 번 읽어 판정한 뒤 단계 하나짜리 조작을 보낸다. 지금 화면은 브라우저 서비스가 읽으면서 고른다. 읽은 결과는 판정에만 쓰고 비서에게 주지 않는다.
+     *
+     * @param replies 다른 화면 도구와 같은 글의 결과를 만드는 쪽
+     * @param expectedTab 누르려던 탭 번호. 지금 화면이 그 탭이 아니면 누르지 않는다. 지금 화면에 그대로 누르면 null 이다
+     */
+    public Map<String, Object> click(McpCaller caller, String expectedTab, String ref, BrowserClickReplies replies) {
+        Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
+        if (sites.isEmpty()) {
+            return BrowserOwnedSites.listUnavailable();
+        }
+        PageClick click;
+        String tabId = expectedTab;
+        AtomicBoolean oauth = new AtomicBoolean();
+        try {
+            // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다
+            ScreenRead seen = tabs.read(caller.user().id(), null, sites.get());
+            if (seen.connectorId() != null) {
+                return ownedSites.refusalFor(caller, seen.connectorId());
+            }
+            if (seen.tabId() != null) {
+                tabId = seen.tabId();
+            }
+            String target = tabId;
+            if (seen.read().status() == PageReadStatus.NON_PUBLIC_ADDRESS && expectedTab == null) {
+                // 공개 웹 주소가 아니라서 읽지 못했을 때만 아직 아무 주소도 열지 않은 빈 화면인지 묻는다
+                Optional<Map<String, Object>> blank = tabs.current(caller.user().id()).flatMap(page -> replies.blankScreen(page.url()));
+                if (blank.isPresent()) {
+                    return blank.get();
+                }
+            }
+            if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
+                Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(ref));
+                if (login.isPresent()) {
+                    return login.get();
+                }
+            }
+            click = acts.click(caller.user().id(), new PageActScreen(expectedTab, seen, sites.get()), ref,
+                LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller)).or(url -> purchase.restrictFreeClick(caller, target, url)));
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
+                log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
+                return replies.unavailable();
+            }
+            return replies.humanHeld("누르지 않았다");
+        } catch (RuntimeException ex) {
+            log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
+            if (CdpFailure.crashed(ex)) {
+                String crashedTab = ex instanceof CrashedTabException crashed ? crashed.tabId() : tabId;
+                if (crashedTab != null) {
+                    tabs.crashed(caller.user().id(), crashedTab);
+                }
+            }
+            return replies.cdpFailure(caller, ex, "누르지 못했다");
+        }
+        if (oauth.get() && click.status() == PageClick.Status.OWNED_SITE) {
+            return LoginScreenGuard.oauthRefusal();
+        }
+        if (!click.site().isEmpty()) {
+            toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
+            if (click.status() == PageClick.Status.CLICKED) {
+                taskKnowledgeTrail.visitScreen(caller.executionId(), click.site());
+            }
+            if (tabId != null) {
+                runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, click.site());
+            }
+        }
+        String status = click.status().name().toLowerCase(Locale.ROOT);
+        return switch (click.status()) {
+            case CLICKED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "site", click.site(),
+                "message", "눌렀다.")));
+            case WRITE_REQUIRED -> McpToolService.jsonFailure(Map.of("status", status, "message",
+                "쓰기 단계다. 같은 ref 로 browser_page_act 를 부른다."),
+                ToolFailureText.alternative(status, "같은 ref 로 browser_page_act 를 불러 조작한 뒤 화면을 확인한다"));
+            case HUMAN_ONLY -> McpToolService.jsonFailure(Map.of("status", status, "message", "사람만 할 요소라 누르지 않았다."),
+                ToolFailureText.alternative(status, "그 ref 를 마지막 단계로 browser_page_act 를 불러 사람에게 넘긴다"));
+            case UNKNOWN_ELEMENT, PAGE_CHANGED -> McpToolService.jsonFailure(Map.of("status", status, "message",
+                "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다."),
+                ToolFailureText.alternative(status, "browser_page_read 로 다시 읽고 그 ref 로 다시 부른다"));
+            case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(replies::unavailable);
+            case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()));
+            case TAKEN_OVER -> replies.humanHeld("누르지 않았다");
+        };
+    }
+}

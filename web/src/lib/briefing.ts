@@ -27,3 +27,29 @@ export function saveBriefingConnector(
     body: JSON.stringify({ enabled }),
   });
 }
+
+/** 브리핑 전체 지침을 바꾼다. 빈 글은 비우기다. */
+export function saveBriefingInstruction(
+  instruction: string,
+): Promise<Response> {
+  return fetch("/api/briefing/instruction", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ instruction }),
+  });
+}
+
+/** 그 서비스의 브리핑 지침을 바꾼다. 빈 글은 비우기다. */
+export function saveBriefingConnectorInstruction(
+  connectorId: string,
+  instruction: string,
+): Promise<Response> {
+  return fetch(
+    `/api/briefing/connectors/${encodeURIComponent(connectorId)}/instruction`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ instruction }),
+    },
+  );
+}

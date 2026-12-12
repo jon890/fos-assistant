@@ -12,6 +12,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
@@ -176,9 +177,9 @@ final class McpBrowserActPlan {
 
     /** 화면을 조작하고, 실제로 사람 몫에서 멈춘 경우에만 넘기기 카드를 띄운다. */
     static Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
-        PageActLog actLog) {
+        PageActLog actLog, PageActScreen view) {
         boolean stop = request.stopLabel() != null;
-        PageActResult result = acts.act(caller.user().id(), request.tabId(), request.screen(),
+        PageActResult result = acts.act(caller.user().id(), view, request.screen(),
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {

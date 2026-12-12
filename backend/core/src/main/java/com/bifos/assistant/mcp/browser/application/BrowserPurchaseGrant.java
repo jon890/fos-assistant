@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -43,9 +44,14 @@ public class BrowserPurchaseGrant {
     private final BrowserPageActs acts;
 
 
-    /** 구매 탭 허락으로 조작하고, 허락 밖이면 부르는 쪽이 일반 조작을 맡는다. 넘길 마지막 단추는 받지 않는다. */
-    public Optional<PurchaseActOutcome> act(McpCaller caller, String tabId, PageRead read, List<PageStep> steps, boolean handoff,
-        PageActLog actLog) {
+    /**
+     * 구매 탭 허락으로 조작하고, 허락 밖이면 부르는 쪽이 일반 조작을 맡는다. 넘길 마지막 단추는 받지 않는다.
+     *
+     * @param view 부르는 쪽이 방금 읽은 화면. 조작이 다시 읽지 않는다
+     */
+    public Optional<PurchaseActOutcome> act(McpCaller caller, PageActScreen view, List<PageStep> steps, boolean handoff, PageActLog actLog) {
+        String tabId = view.seen().tabId();
+        PageRead read = view.seen().read();
         Long userId = caller.user().id();
         BrowserTabScope scope = caller.browserTabScope();
         Optional<Grant> grant = grants.find(userId, scope, tabId);
@@ -86,8 +92,8 @@ public class BrowserPurchaseGrant {
         }
         String screen = read.screen(steps.stream().map(PageStep::ref).toList());
         PageActResult result = grant.get().preparation()
-            ? acts.prepareCheckout(userId, tabId, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
-            : acts.act(userId, tabId, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
+            ? acts.prepareCheckout(userId, view, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
+            : acts.act(userId, view, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", result.status().name().toLowerCase(Locale.ROOT));
         body.put("done", result.done());

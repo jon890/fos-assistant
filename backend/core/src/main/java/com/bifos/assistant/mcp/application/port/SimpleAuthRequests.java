@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import java.util.List;
 
 /**
  * 비서가 읽은 간편인증 화면으로 대화에 간편인증 카드를 띄운다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 넘기기 줄은
@@ -13,8 +12,6 @@ public interface SimpleAuthRequests {
     String REQUESTED = "simple_auth_requested";
     /** 카드를 띄우고 저장한 본인 정보로 인증 요청까지 했다. 사람은 휴대폰에서 승인만 하면 된다. */
     String APPROVAL = "approval_requested";
-    /** 여는 항목만 적은 요청이라 그 항목을 눌렀고 새 칸이 나왔다. 비서가 화면을 다시 읽고 카드를 다시 청한다. */
-    String ENTRY_OPENED = "simple_auth_entry_opened";
     /** 화면에 카드가 받지 못하는 칸이 있어 원격 화면의 로그인 카드를 띄웠다. */
     String REMOTE = "remote_screen";
     /** 비서가 적은 요소가 그 화면에 없거나 종류가 맞지 않는다. */
@@ -40,11 +37,10 @@ public interface SimpleAuthRequests {
 
 
     /**
-     * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목 하나를 탭마다 한 번 누른다(chat-service-connection 설계 「PR8 간편인증 카드」 의 「여는 항목
-     * 누르기」, 설계 DECISION14). 같은 실행과 탭의 카드가 있으면 누르지 않는다. 새 칸이 나오면 {@link #ENTRY_OPENED} 이고, 나오지 않았거나 이동과 새 창을 막았거나
-     * 이미 누른 탭이면 원격 화면으로 넘긴다.
+     * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목 요청이다(chat-service-connection 설계 「PR8 간편인증 카드」 의 「여는 항목 요청」, 설계
+     * DECISION14). 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 아니면 서버가 누르지 않고 원격 화면으로 넘긴다.
      *
-     * @param identity 확인한 요소의 신원. 지금 화면의 같은 번호 요소가 이와 다르면 누르지 않는다({@link #INVALID})
+     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #REMOTE}, {@link #NO_CONVERSATION} 이나 원격 화면 카드가 줄 없이 끝난 {@link BrowserLoginRequests} 의 상태
      */
-    String openEntry(CurrentUser user, Long originExecutionId, String tabId, String entry, List<Object> identity, String guide);
+    String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide);
 }

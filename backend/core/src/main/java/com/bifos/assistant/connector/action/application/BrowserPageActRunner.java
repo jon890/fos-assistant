@@ -2,15 +2,16 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
-import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActScreen;
+import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -42,7 +43,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserPageActs acts;
-    private final BrowserTabControl tabs;
+    private final ConnectorSiteOwners owners;
     private final AgentExecutionRepository executions;
     private final RunWorkLogs contexts;
 
@@ -77,15 +78,23 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
         if (steps.isEmpty() || args.get("screen") == null) {
             return ControlPlaneActionOutcome.failed("할 조작을 읽지 못했어요. 다시 부탁해 주세요");
         }
-        String tab = tabs.current(user.id()).map(CdpTarget::id).orElse(null);
-        if (tab == null || args.containsKey("tab_id") && !tab.equals(args.get("tab_id"))) {
-            return ControlPlaneActionOutcome.failed("승인할 때의 화면이 사라져 조작을 멈췄어요. 지금 화면에서 다시 준비할게요", "screen_changed");
+        List<OwnedSite> sites;
+        try {
+            sites = owners.sites();
+        } catch (RuntimeException ex) {
+            return ControlPlaneActionOutcome.failed("플러그인이 맡는 사이트인지 확인하지 못해 하지 않았어요. 잠시 뒤 다시 부탁해 주세요", "unavailable");
         }
         PageActResult result;
         try {
-            result = acts.act(user.id(), tab, args.get("screen"), steps.get(), stop, log(user, action));
+            // 읽은 것이 없는 길이라 조작이 지금 화면을 한 번 읽는다. 지금 화면이 승인한 탭일 때만 한다
+            result = acts.act(user.id(), PageActScreen.unread(args.get("tab_id"), sites), args.get("screen"), steps.get(), stop, log(user, action));
         } catch (ApiException ex) {
             return BrowserTabRunners.held(ex);
+        }
+        String tab = result.tabId();
+        boolean gone = tab != null && args.containsKey("tab_id") && !tab.equals(args.get("tab_id"));
+        if (gone) {
+            return ControlPlaneActionOutcome.failed("승인할 때의 화면이 사라져 조작을 멈췄어요. 지금 화면에서 다시 준비할게요", "screen_changed");
         }
         int total = steps.get().size();
         return switch (result.status()) {
