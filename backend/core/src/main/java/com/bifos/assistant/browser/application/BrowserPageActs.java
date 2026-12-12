@@ -273,6 +273,15 @@ public class BrowserPageActs {
                 connection.send("Page.navigate", Map.of("url", target)).join();
                 return PageClick.Status.CLICKED;
             }
+            if (!free && href instanceof String target) {
+                // 넓힌 누르기의 링크가 다른 문서로 가면(읽기가 목적지를 남긴 링크) 목적지도 링크 옮기기와 같은 판정(공개 웹 주소, 맡는 사이트, 범위 밖)을 지난다
+                if (!guard.readable().test(target)) {
+                    return PageClick.Status.NON_PUBLIC_ADDRESS;
+                }
+                if (guard.owned().test(target)) {
+                    return PageClick.Status.OWNED_SITE;
+                }
+            }
             String expression = PageReadScript.command(ref, "click", String.valueOf(element.get().get("kind")),
                 String.valueOf(element.get().get("label")), free ? Map.of("free", true) : Map.of("free", true, "wide", true));
             boolean ok = BrowserTabControl.evaluate(connection, context, expression).path("result").path("value").path("ok").asBoolean(false);

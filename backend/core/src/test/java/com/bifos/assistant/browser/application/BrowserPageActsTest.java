@@ -37,6 +37,7 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.function.Predicate;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -468,6 +469,32 @@ class BrowserPageActsTest {
         assertThat(acts.click(OWNER, "T1", "e4", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(acts.click(OWNER, "T1", "e5", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(commands()).hasSize(2).allSatisfy(command -> assertThat(String.valueOf(command)).contains("\"op\":\"click\"", "\"wide\":true"));
+    }
+
+
+    @Test
+    @DisplayName("넓힌 누르기의 탭 모양 링크가 다른 문서로 가면 목적지가 맡는 사이트 판정을 지나야 누르고, 같은 문서 안의 자리 옮기기 링크는 그대로 누른다")
+    void wideClickJudgesLinkDestination() {
+        readValue = read("""
+            [{"ref":"e1","kind":"link","label":"링크 메뉴","href":"https://other.example.org/menu","click_kind":"tab_like"},
+            {"ref":"e2","kind":"link","label":"주간","href":"https://booking.example.com/week","click_kind":"tab_like"},
+            {"ref":"e3","kind":"link","label":"위로","href":"https://booking.example.com/apply#top","click_kind":"undecided"}]""");
+        List<String> judged = new ArrayList<>();
+        Predicate<String> outside = url -> {
+            judged.add(url);
+            return url.contains("other.example.org");
+        };
+
+        assertThat(acts.click(OWNER, "T1", "e1", outside, true).status()).as("밖으로 가는 탭 모양 링크").isEqualTo(PageClick.Status.OWNED_SITE);
+        assertThat(commands()).isEmpty();
+        assertThat(judged).contains("https://other.example.org/menu");
+
+        assertThat(acts.click(OWNER, "T1", "e2", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(judged).contains("https://booking.example.com/week");
+        assertThat(acts.click(OWNER, "T1", "e3", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(judged).as("같은 문서의 조각 링크는 목적지 판정을 거치지 않는다").noneMatch(url -> url.contains("#top"));
+        assertThat(commands()).hasSize(2);
+        assertThat(cdp.sent("Page.navigate")).as("넓힌 누르기는 링크도 옮기지 않고 요소를 누른다").isEmpty();
     }
 
 

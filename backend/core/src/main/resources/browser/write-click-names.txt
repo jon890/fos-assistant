@@ -61,3 +61,27 @@ sign out
 log out
 logout
 done
+만들기
+생성
+승인
+동의
+좋아요
+참여
+팔로우
+보관
+복원
+차단
+신고
+create
+approve
+agree
+like
+join
+follow
+archive
+restore
+block
+report
+yes
+rsvp
+attend

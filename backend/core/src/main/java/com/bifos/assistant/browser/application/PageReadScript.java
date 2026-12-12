@@ -194,9 +194,15 @@ final class PageReadScript {
                     element.put(PageRead.HREF, href);
                 }
             } else if (WIDE_KINDS.contains(row.path("click_kind").asString("")) && !row.path("toggle").asBoolean(false)
-                && !row.path("disabled").asBoolean(false) && ("link".equals(kind) || "button".equals(kind))) {
+                && !row.path("disabled").asBoolean(false) && ("link".equals(kind) || "button".equals(kind))
+                // 이름이 상한에 닿아 잘렸을 수 있으면 붙이지 않는다. 잘린 뒤쪽에 쓰기 낱말이 있어도 알 수 없다
+                && row.path("label").asString("").codePointCount(0, row.path("label").asString("").length()) < MAX_LABEL) {
                 // 읽기만 하는 범위가 넓힌 누르기로 받을 수 있는 요소다. 모델에는 주지 않고 그 범위의 판정만 본다
                 element.put(PageRead.CLICK_KIND, row.path("click_kind").asString(""));
+                if (!href.isEmpty() && !sameDocument(href, value.path("url").asString(""))) {
+                    // 다른 문서로 가는 링크는 넓힌 누르기도 목적지를 누르기 전에 판정한다. 같은 문서 안의 자리 옮기기에는 남기지 않는다. 모델에는 주지 않는다
+                    element.put(PageRead.HREF, href);
+                }
             }
             states(row, kind, element, options);
             elements.add(element);
@@ -286,5 +292,17 @@ final class PageReadScript {
             }
         }
         return out.toString();
+    }
+
+
+    /** 두 주소가 조각(#) 앞까지 같은가. 같은 문서 안의 자리 옮기기다. 읽은 주소를 모르면 다른 문서로 본다. */
+    private static boolean sameDocument(String target, String current) {
+        return !current.isBlank() && withoutFragment(target).equals(withoutFragment(current));
+    }
+
+
+    private static String withoutFragment(String address) {
+        int at = address.indexOf('#');
+        return at < 0 ? address : address.substring(0, at);
     }
 }
