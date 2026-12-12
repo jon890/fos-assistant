@@ -141,17 +141,24 @@ const WORKING_KINDS = [
   "account",
   "request",
 ] as const;
-/** 접힌 줄의 글이다. 누른 종류마다 설계의 「PR11 접힌 줄과 서버 단계」 표와 같다. */
-function workingText(state: LoginCardState, working: LoginWorking): string {
+/**
+ * 접힌 줄의 글이다. 누른 종류마다 설계의 「PR11 접힌 줄과 서버 단계」 표와 같다. 간편 로그인은 누르기 전에 계정 사이트를 모르므로 고른 제공자
+ * 이름(`providerName`)을 따로 받는다.
+ */
+export function workingText(
+  state: Pick<LoginCardState, "siteName" | "provider">,
+  working: LoginWorking,
+  providerName?: string | null,
+): string {
   switch (working) {
     case "credentials":
-      return `${state.siteName} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
+      return `${state.siteName || "사이트"} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
     case "code":
       return "인증번호를 확인했어요. 로그인해 볼게요.";
     case "answer":
       return "입력한 내용을 확인했어요. 로그인해 볼게요.";
     case "provider":
-      return `${state.provider?.siteName ?? "간편"} 로그인을 확인했어요. 로그인해 볼게요.`;
+      return `${state.provider?.siteName ?? providerName ?? "간편"} 로그인을 확인했어요. 로그인해 볼게요.`;
     case "consent":
       return "동의를 확인했어요. 계속해 볼게요.";
     case "account":
@@ -160,6 +167,23 @@ function workingText(state: LoginCardState, working: LoginWorking): string {
       return "요청을 확인했어요. 계속해 볼게요.";
   }
 }
+
+/** 카드 칸으로 누른 종류다. 서버의 `BrowserLogins.pressedKind` 와 같다. 아이디나 비밀번호, 인증번호, 그 밖(보안 질문의 답, 그림 글자) 순이다. */
+export function pressedWorking(fields: readonly LoginField[]): LoginWorking {
+  if (fields.includes("username") || fields.includes("password"))
+    return "credentials";
+  return fields.includes("code") ? "code" : "answer";
+}
+
+/** 사이트 거부 문장이다(스펙 DECISION120). 문구가 있으면 콜론 뒤에 그대로 붙인다. */
+export function rejectedText(
+  siteName: string,
+  siteMessage: string | null,
+): string {
+  const refused = `${siteName || "사이트"} 사이트가 로그인을 받지 않았어요`;
+  return siteMessage ? `${refused}: ${siteMessage}` : `${refused}.`;
+}
+
 /** 사이트 문구의 글자 상한이다. Control Plane 이 자르는 길이와 같다. */
 const SITE_MESSAGE_LENGTH = 100;
 const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
@@ -381,12 +405,8 @@ export function loginCardText(state: LoginCardState): string | null {
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "WORKING")
     return state.working ? workingText(state, state.working) : null;
-  if (state.step === "REJECTED") {
-    const refused = `${state.siteName} 사이트가 로그인을 받지 않았어요`;
-    return state.siteMessage
-      ? `${refused}: ${state.siteMessage}`
-      : `${refused}.`;
-  }
+  if (state.step === "REJECTED")
+    return rejectedText(state.siteName, state.siteMessage);
   if (state.step === "RETURNED")
     return state.siteMessage
       ? `로그인되지 않았어요: ${state.siteMessage}`

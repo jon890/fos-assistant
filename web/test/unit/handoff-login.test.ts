@@ -5,8 +5,11 @@ import {
   LOGIN_STEPS,
   loginCardText,
   loginErrorMessage,
+  pressedWorking,
+  rejectedText,
   safeLoginCardState,
   withRo,
+  workingText,
   type LoginCardState,
 } from "../../src/lib/handoff-login.ts";
 
@@ -279,6 +282,26 @@ test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구�
   assert.equal(
     loginCardText({ ...STATE, step: "RETURNED" }),
     "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).",
+  );
+});
+
+test("누르는 칸으로 접힌 줄의 종류를 정하고, 간편 로그인은 누르기 전 고른 제공자 이름으로, 칸 위 거부 문장은 사이트 문구를 그대로 붙인다", () => {
+  assert.equal(pressedWorking(["username", "password"]), "credentials");
+  assert.equal(pressedWorking(["password"]), "credentials");
+  assert.equal(pressedWorking(["code"]), "code");
+  assert.equal(pressedWorking(["answer"]), "answer");
+  assert.equal(pressedWorking(["captcha"]), "answer");
+  assert.equal(
+    workingText(STATE, "provider", "카카오"),
+    "카카오 로그인을 확인했어요. 로그인해 볼게요.",
+  );
+  assert.equal(
+    workingText({ ...STATE, siteName: "" }, "credentials"),
+    "사이트 로그인 정보를 확인했어요. 로그인해 볼게요.",
+  );
+  assert.equal(
+    rejectedText("coupang.com", "데이터 요청에 실패 하였습니다"),
+    "coupang.com 사이트가 로그인을 받지 않았어요: 데이터 요청에 실패 하였습니다",
   );
 });
 
