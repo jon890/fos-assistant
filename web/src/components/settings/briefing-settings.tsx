@@ -11,6 +11,12 @@ import {
   BriefingConnectorInstruction,
   BriefingInstructionSection,
 } from "@/components/settings/briefing-instruction";
+import {
+  AddBriefingWebService,
+  BriefingWebServiceRow,
+  DeleteWebServiceDialog,
+  useBriefingWebServices,
+} from "@/components/settings/briefing-web-services";
 import { Switch } from "@/components/ui/switch";
 import { formatWhen } from "@/lib/format";
 import {
@@ -19,6 +25,7 @@ import {
   saveBriefingConnector,
   type BriefingConnector,
   type BriefingSetting,
+  type BriefingWebService,
 } from "@/lib/briefing";
 
 type ErrorPayload = { code?: string; message?: string };
@@ -33,7 +40,7 @@ async function errorOf(response: Response, fallback: string): Promise<string> {
 
 /**
  * 설정의 「아침 브리핑」 이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). 켜짐과 시각을 읽고 저장한다. 서비스 시간대를 따른다.
- * 전체 지침과 서비스마다의 지침은 docs/features/proactive/briefing-personalization/spec.md 의 REQ1, REQ2 다.
+ * 전체 지침과 서비스마다의 지침은 docs/features/proactive/briefing-personalization/spec.md 의 REQ1, REQ2 이고, 웹 서비스 줄은 REQ5, REQ7 이다.
  */
 export function BriefingSettings() {
   const [setting, setSetting] = useState<BriefingSetting | null>(null);
@@ -173,6 +180,7 @@ export function BriefingSettings() {
       {setting !== null ? (
         <BriefingConnectorSettings
           initialConnectors={setting.connectors ?? null}
+          initialWebServices={setting.webServices ?? null}
         />
       ) : null}
     </div>
@@ -181,10 +189,13 @@ export function BriefingSettings() {
 
 function BriefingConnectorSettings({
   initialConnectors,
+  initialWebServices,
 }: {
   initialConnectors: BriefingSetting["connectors"];
+  initialWebServices: BriefingSetting["webServices"];
 }) {
   const [connectors, setConnectors] = useState(initialConnectors);
+  const web = useBriefingWebServices(initialWebServices);
   const [savingConnectors, setSavingConnectors] = useState<string[]>([]);
   const [connectorError, setConnectorError] = useState<string | null>(null);
 
@@ -231,6 +242,8 @@ function BriefingConnectorSettings({
     }
   }
 
+  const noConnectors = connectors !== null && connectors.length === 0;
+  const noWeb = web.services === null || web.services.length === 0;
   return (
     <section className="mt-6 space-y-3">
       <h2 className="font-semibold">브리핑에 넣을 서비스</h2>
@@ -239,51 +252,121 @@ function BriefingConnectorSettings({
           {connectorError}
         </Notice>
       ) : null}
+      {web.error ? (
+        <Notice variant="error" role="alert">
+          {web.error}
+        </Notice>
+      ) : null}
       {connectors === null ? (
         <p className="text-sm text-muted-foreground">
           서비스 목록을 읽지 못했어요
         </p>
-      ) : connectors.length === 0 ? (
+      ) : noConnectors && noWeb ? (
         <p className="text-sm text-muted-foreground">
           연결한 서비스가 없어요.{" "}
           <Link className="underline" href="/connections">
             외부 서비스 연결
           </Link>
         </p>
+      ) : null}
+      <ul className="space-y-3">
+        {connectors?.map((connector) => (
+          <BriefingConnectorRow
+            key={connector.connectorId}
+            connector={connector}
+            saving={savingConnectors.includes(connector.connectorId)}
+            onToggle={(checked) => void toggleConnector(connector, checked)}
+          />
+        ))}
+        <BriefingWebServiceRows web={web} />
+      </ul>
+      {web.services === null ? (
+        <p className="text-sm text-muted-foreground">
+          웹 서비스 목록을 읽지 못했어요
+        </p>
       ) : (
-        <ul className="space-y-3">
-          {connectors.map((connector) => {
-            const id = `briefing-connector-${connector.connectorId}`;
-            return (
-              <li key={connector.connectorId} className="space-y-1">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <Label htmlFor={id}>{connector.title}</Label>
-                    {connector.lineSummary ? (
-                      <p className="text-sm text-muted-foreground">
-                        {connector.lineSummary}
-                      </p>
-                    ) : null}
-                  </div>
-                  <Switch
-                    id={id}
-                    checked={connector.enabled}
-                    disabled={savingConnectors.includes(connector.connectorId)}
-                    onCheckedChange={(checked) =>
-                      void toggleConnector(connector, checked)
-                    }
-                  />
-                </div>
-                <BriefingConnectorInstruction
-                  connectorId={connector.connectorId}
-                  title={connector.title}
-                  instruction={connector.instruction}
-                />
-              </li>
-            );
-          })}
-        </ul>
+        <AddBriefingWebService onAdded={web.replaceAll} />
       )}
     </section>
+  );
+}
+
+function BriefingConnectorRow({
+  connector,
+  saving,
+  onToggle,
+}: {
+  connector: BriefingConnector;
+  saving: boolean;
+  onToggle: (checked: boolean) => void;
+}) {
+  const id = `briefing-connector-${connector.connectorId}`;
+  return (
+    <li className="space-y-1">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <Label htmlFor={id}>{connector.title}</Label>
+          {connector.lineSummary ? (
+            <p className="text-sm text-muted-foreground">
+              {connector.lineSummary}
+            </p>
+          ) : null}
+        </div>
+        <Switch
+          id={id}
+          checked={connector.enabled}
+          disabled={saving}
+          onCheckedChange={onToggle}
+        />
+      </div>
+      <BriefingConnectorInstruction
+        connectorId={connector.connectorId}
+        title={connector.title}
+        instruction={connector.instruction}
+      />
+    </li>
+  );
+}
+
+/** 플러그인 줄 뒤에 같은 목록으로 이어지는 웹 서비스 줄이다(스펙 DECISION2). */
+function BriefingWebServiceRows({
+  web,
+}: {
+  web: ReturnType<typeof useBriefingWebServices>;
+}) {
+  const [deleting, setDeleting] = useState<BriefingWebService | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      {web.services?.map((service) => (
+        <BriefingWebServiceRow
+          key={service.id}
+          service={service}
+          toggling={web.toggling.includes(service.id)}
+          onToggle={(checked) => void web.toggle(service, checked)}
+          onSaved={(saved) =>
+            web.patchRow(service.id, {
+              read: saved.read,
+              loginRequired: saved.loginRequired,
+            })
+          }
+          onDelete={() => setDeleting(service)}
+        />
+      ))}
+      {deleting ? (
+        <DeleteWebServiceDialog
+          service={deleting}
+          busy={busy}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            setBusy(true);
+            void web.remove(deleting.id).finally(() => {
+              setBusy(false);
+              setDeleting(null);
+            });
+          }}
+        />
+      ) : null}
+    </>
   );
 }
