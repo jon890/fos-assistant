@@ -21,4 +21,12 @@ public interface ResumeRecords {
      * @return 남길 것이 없으면 빈 글
      */
     String sectionOf(CurrentUser user, Long conversationId, List<ResumeRef> refs);
+
+
+    /**
+     * 그 글이 든 turn 의 루트 실행이 생겼다. Hermes 로 보내기 전에 부른다. 브리핑의 웹 서비스 로그인 줄에서 온 글이면 그 실행의 브라우저 범위를 그 서비스 하나로
+     * 두려고 실행 번호를 항목에 적는다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」). 던지지 않는다.
+     */
+    default void started(CurrentUser user, Long conversationId, List<ResumeRef> refs, Long rootExecutionId) {
+    }
 }

@@ -18,6 +18,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.task.application.dto.Revisit;
+import com.bifos.assistant.task.domain.BriefingWebService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.format.DateTimeFormatter;
@@ -48,6 +49,9 @@ public class BriefingResumeRecords implements ResumeRecords {
     static final String HEADER = "[멈춘 일 기록]";
     static final String INSTRUCTION = "이 일을 어디까지 했는지 위 기록으로 알고 그다음부터 한다. 이미 한 조회는 되풀이하지 않는다. "
         + "로그인이나 승인, 사용자가 고를 것이 다시 필요하면 지금처럼 카드를 띄운다.";
+    static final String WEB_HEADER = "[브리핑의 웹 서비스 다시 읽기]";
+    static final String WEB_INSTRUCTION = "먼저 browser_login_needed 를 위 주소와 함께 불러 로그인한다. 로그인되면 위 「읽을 것」 대로 읽어 보통 답으로 알린다. "
+        + "읽기만 하고 이 사이트 밖으로 가지 않는다. 브라우저는 기본 비서가 직접 쓰고 다른 에이전트에게 맡기지 않는다.";
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
     private static final String ASK = "ask:";
     private static final int NAME_LIMIT = 30;
@@ -61,23 +65,74 @@ public class BriefingResumeRecords implements ResumeRecords {
     private final StoppedWorkReads works;
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
+    private final BriefingWebReads webReads;
 
 
     @Override
     public String sectionOf(CurrentUser user, Long conversationId, List<ResumeRef> refs) {
         StringBuilder body = new StringBuilder();
+        StringBuilder web = new StringBuilder();
         for (ResumeRef ref : refs) {
             try {
+                Optional<ResumeItems.Item> webItem = ref.briefing() ? briefingItem(user, conversationId, ref).filter(item -> item.web() != null)
+                    : Optional.empty();
+                if (webItem.isPresent()) {
+                    webRecord(user, webItem.get()).ifPresent(web::append);
+                    continue;
+                }
                 record(user, conversationId, ref).ifPresent(text -> body.append(body.isEmpty() ? "" : "\n\n").append(text));
             } catch (RuntimeException ex) {
                 log.warn("멈춘 일 기록을 만들지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
             }
         }
         if (body.isEmpty()) {
-            return "";
+            return web.toString();
         }
         String text = body.length() > LIMIT ? body.substring(0, LIMIT) + "\n(뒤를 잘랐다)" : body.toString();
-        return HEADER + "\n" + ExternalData.wrap(text) + "\n" + INSTRUCTION + "\n\n";
+        return HEADER + "\n" + ExternalData.wrap(text) + "\n" + INSTRUCTION + "\n\n" + web;
+    }
+
+
+    @Override
+    public void started(CurrentUser user, Long conversationId, List<ResumeRef> refs, Long rootExecutionId) {
+        for (ResumeRef ref : refs) {
+            try {
+                if (ref.briefing() && briefingItem(user, conversationId, ref).filter(item -> item.web() != null).isPresent()) {
+                    judge.checkIdOf(user.id(), ref.messageId()).ifPresent(checkId -> webReads.started(checkId, ref.itemId(), rootExecutionId));
+                }
+            } catch (RuntimeException ex) {
+                log.warn("웹 서비스 읽기 turn 의 실행을 적지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
+            }
+        }
+    }
+
+
+    /**
+     * 브리핑의 로그인 줄에서 온 글의 구역이다(briefing-personalization 설계 「로그인 줄과 이어 하기」). 이름, 주소, 읽을 것, 전체 지침은 사용자가 쓴 값이라 바깥
+     * 자료로 감싸고 지시만 감싸지 않는다. 그사이 지웠거나 끈 서비스면 비어 있다.
+     */
+    private Optional<String> webRecord(CurrentUser user, ResumeItems.Item item) {
+        return webReads.service(user.id(), item.web()).filter(BriefingWebService::enabled).map(service -> {
+            StringBuilder text = new StringBuilder("이름: ").append(service.name()).append('\n')
+                .append("주소: ").append(service.url()).append('\n')
+                .append("읽을 것: ").append(service.read()).append('\n');
+            String guide = webReads.userGuide(user.id());
+            if (guide != null) {
+                text.append("사용자의 브리핑 지침:\n").append(guide).append('\n');
+            }
+            return WEB_HEADER + "\n" + ExternalData.wrap(text.toString().strip()) + "\n" + WEB_INSTRUCTION + "\n\n";
+        });
+    }
+
+
+    /** 그 대화에 있는 그 사용자의 브리핑 답 항목이다. 브리핑 답이 아니거나 항목이 없으면 비어 있다. */
+    private Optional<ResumeItems.Item> briefingItem(CurrentUser user, Long conversationId, ResumeRef ref) {
+        return messages.findById(ref.messageId())
+            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.ASSISTANT)
+            .flatMap(answer -> judge.checkIdOf(user.id(), answer.id()))
+            .flatMap(checks::findById)
+            .map(ProactiveCheck::resumeItems)
+            .flatMap(items -> items.item(ref.itemId()));
     }
 
 

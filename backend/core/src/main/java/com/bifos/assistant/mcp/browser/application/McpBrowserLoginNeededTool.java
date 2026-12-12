@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
@@ -60,6 +62,7 @@ public class McpBrowserLoginNeededTool {
     private final BrowserLoginRequests requests;
     private final BrowserToolSites toolSites;
     private final McpBrowserTabTools pageTools;
+    private final BriefingBrowserScope scope;
 
 
     /**
@@ -67,7 +70,15 @@ public class McpBrowserLoginNeededTool {
      * 전의 알림이다. 그 주소를 이 실행의 탭에 열고 저장한 로그인부터 확인한다({@link #notifyAt}). 없으면 null 이다.
      */
     public Map<String, Object> notify(McpCaller caller, String message, String url) {
-        if (caller.originExecution().conversationId() == null) {
+        // 범위가 없는 트리(맡긴 브리핑 실행, 사건 살펴보기)는 브라우저 도구를 모두 거절한다
+        BrowserScopeAccess judged = scope.access(caller);
+        if (judged.refusal() != null) {
+            return judged.refusal();
+        }
+        BrowserScopeRoot root = judged.root();
+        // 브리핑 루트는 카드를 띄우지 않으므로 카드를 보일 대화를 따지지 않는다
+        boolean briefing = root != null && root.briefing();
+        if (!briefing && caller.originExecution().conversationId() == null) {
             return failure("no_conversation", "카드를 보일 대화가 없는 실행이라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
         AgentControlStatus status = control.status(caller.user());
@@ -80,10 +91,24 @@ public class McpBrowserLoginNeededTool {
         }
         try {
             if (url != null) {
-                return notifyAt(caller, url, message);
+                return notifyAt(caller, url, message, briefing ? root : null);
             }
-            return tabs.current(caller.user().id()).map(page -> notifyListed(caller, page.id(), message))
-                .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
+            if (root != null) {
+                // 범위가 있는 루트는 이번에 연 화면에서만 알린다
+                Optional<Map<String, Object>> notOpened = scope.beforeScreen(root, caller.user().id());
+                if (notOpened.isPresent()) {
+                    return notOpened.get();
+                }
+            }
+            return tabs.current(caller.user().id()).map(page -> {
+                if (root != null) {
+                    Optional<Map<String, Object>> outside = scope.onPage(root, caller, page.id(), WebHosts.host(page.url()));
+                    if (outside.isPresent()) {
+                        return outside.get();
+                    }
+                }
+                return briefing ? unattended(caller, root, page.id()) : notifyListed(caller, page.id(), message);
+            }).orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
@@ -104,7 +129,7 @@ public class McpBrowserLoginNeededTool {
      * 카드를 가리킨다. 그 밖에는 화면 열기 도구와 같은 길로 이 실행의 탭에 열고, 저장한 로그인으로 로그인하거나 카드를 띄운다. 쿠키로 이미 로그인된 화면이면
      * {@code not_login} 이다. 사이트 이름과 로그인 주소 목록은 서버에 없다.
      */
-    private Map<String, Object> notifyAt(McpCaller caller, String url, String message) {
+    private Map<String, Object> notifyAt(McpCaller caller, String url, String message, BrowserScopeRoot briefingRoot) {
         try {
             BrowserTabControl.requireWebAddress(url);
         } catch (IllegalArgumentException ex) {
@@ -134,6 +159,9 @@ public class McpBrowserLoginNeededTool {
         // 막 연 화면이 자리를 잡은 뒤 판단하거나 멈춘 탭으로 적는다
         pages.settle(caller.user().id(), tab.get());
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
+        if (briefingRoot != null) {
+            return unattended(caller, briefingRoot, tab.get());
+        }
         String status = requestAt(caller, tab.get(), site, message);
         if (status.isEmpty()) {
             // 같은 실행과 사이트의 호출이 겹쳐 줄의 유일 제약에 걸렸을 수 있다. 다시 부르면 앞 호출이 적은 줄을 본다
@@ -144,6 +172,55 @@ public class McpBrowserLoginNeededTool {
                 "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
         }
         return answer(status, site, ONCE);
+    }
+
+
+    /**
+     * 브리핑 루트가 웹 서비스의 로그인 화면을 알렸다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」). 받을 사람이
+     * 없으므로 넘기기 줄과 카드를 만들지 않는다. 저장한 로그인으로만 다시 해 보고, 안 되면 그 서비스의 결과를 「로그인 필요」 로 둔다. 로그인 줄은 답 고치기가 넣는다.
+     */
+    private Map<String, Object> unattended(McpCaller caller, BrowserScopeRoot root, String tabId) {
+        LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
+        if (!screen.site().isEmpty()) {
+            toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
+        }
+        Optional<Map<String, Object>> notLogin = notLoginScreen(screen);
+        if (notLogin.isPresent()) {
+            return notLogin.get();
+        }
+        String status = requests.reloginOnly(caller.user(), caller.originExecution().id(), tabId);
+        if (BrowserLoginRequests.RELOGGED.equals(status) || BrowserLoginRequests.REFRESHED.equals(status)) {
+            return answer(status, screen.site());
+        }
+        scope.loginRequired(root);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", LOGIN_REQUIRED);
+        body.put("card", false);
+        body.put("message", "로그인이 필요해 이 웹 서비스는 더 읽지 않는다. 이 서비스의 화면을 다시 열거나 이 도구를 다시 부르지 않는다. "
+            + "이 서비스의 로그인 줄은 Control Plane 이 답에 넣으므로 답에 쓰지 않는다. 다음 웹 서비스로 가거나 답을 쓴다.");
+        if (!screen.site().isEmpty()) {
+            body.put("site", screen.site());
+        }
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /** 첫 판단이 로그인 화면으로 다루지 않는 화면이면 그 결과다. 로그인 화면이거나 판단이 실패했으면 빈 값이다. */
+    private static Optional<Map<String, Object>> notLoginScreen(LoginScreenCheck screen) {
+        if (screen.verdict() == ScreenVerdict.BLOCKED) {
+            return Optional.of(failure("non_public_address", "공개 웹이 아닌 주소라 열지 않았어요. " + ASK_USER));
+        }
+        if (screen.verdict() == ScreenVerdict.UNREADABLE) {
+            return Optional.of(unavailable());
+        }
+        if (screen.verdict() == ScreenVerdict.NOT_HTTPS) {
+            return Optional.of(failure("not_https", "https 가 아닌 화면이라 로그인 카드를 띄우지 않았다. " + ASK_USER));
+        }
+        if (screen.verdict() == ScreenVerdict.NOT_LOGIN) {
+            return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "message",
+                "로그인 화면이 아니라서 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 이어 간다."))));
+        }
+        return Optional.empty();
     }
 
 
@@ -181,18 +258,9 @@ public class McpBrowserLoginNeededTool {
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
-        if (screen.verdict() == ScreenVerdict.BLOCKED) {
-            return failure("non_public_address", "공개 웹이 아닌 주소라 열지 않았어요. " + ASK_USER);
-        }
-        if (screen.verdict() == ScreenVerdict.UNREADABLE) {
-            return unavailable();
-        }
-        if (screen.verdict() == ScreenVerdict.NOT_HTTPS) {
-            return failure("not_https", "https 가 아닌 화면이라 로그인 카드를 띄우지 않았다. " + ASK_USER);
-        }
-        if (screen.verdict() == ScreenVerdict.NOT_LOGIN) {
-            return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "message",
-                "로그인 화면이 아니라서 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 이어 간다.")));
+        Optional<Map<String, Object>> notLogin = notLoginScreen(screen);
+        if (notLogin.isPresent()) {
+            return notLogin.get();
         }
         String status = request(caller, tabId, message);
         if (status.isEmpty()) {

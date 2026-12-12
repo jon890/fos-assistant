@@ -26,6 +26,7 @@ import com.bifos.assistant.task.application.dto.ResumeVerdict;
 import com.bifos.assistant.task.application.dto.Revisit;
 import com.bifos.assistant.task.application.port.ResumeMarks;
 import com.bifos.assistant.task.application.port.TabResumes;
+import com.bifos.assistant.task.domain.BriefingWebService;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -75,6 +76,7 @@ public class BriefingResume {
     private final ChatMessageRepository messages;
     private final AppUserRepository users;
     private final TabResumes tabResumes;
+    private final BriefingWebReads webReads;
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
     private final PlatformTransactionManager transactionManager;
@@ -87,7 +89,66 @@ public class BriefingResume {
      * 전에 실패하면 {@code INTERNAL_ERROR}
      */
     public ResumeAnswer resume(CurrentUser user, Long messageId, String itemId) {
-        return resume(user, new BriefingMarks(user, judge.find(user, messageId, itemId)));
+        ResumeFound found = judge.find(user, messageId, itemId);
+        if (found.item().web() != null) {
+            return resumeWeb(user, found);
+        }
+        return resume(user, new BriefingMarks(user, found));
+    }
+
+
+    /**
+     * 로그인이 풀려 읽지 못한 웹 서비스의 줄을 이어 한다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」). 멈춘 일과 같은
+     * 잠금 순서로 표시를 적고, 기본 대화의 대기 줄에 그 서비스를 로그인하고 다시 읽으라는 글을 넣는다. 그 글의 turn 은 브라우저 범위가 그 서비스 하나다.
+     */
+    private ResumeAnswer resumeWeb(CurrentUser user, ResumeFound found) {
+        ResumeAnswer refused = webRefusal(user, found.item());
+        if (refused != null) {
+            return refused;
+        }
+        String name = webReads.service(user.id(), found.item().web()).map(BriefingWebService::name).orElseThrow(BriefingResume::notFound);
+        BriefingMarks marks = new BriefingMarks(user, found);
+        Instant now = clock.instant();
+        ResumeAnswer taken = transaction().execute(status -> {
+            users.findByIdForUpdate(user.id());
+            ResumeItems.Item item = marks.lockedItem().orElseThrow(BriefingResume::notFound);
+            ResumeAnswer again = webRefusal(user, item);
+            if (again == null) {
+                marks.mark(item, now);
+            }
+            return again;
+        });
+        if (taken != null) {
+            return taken;
+        }
+        try {
+            PendingQueue queue = pending.enqueueResume(user, marks.conversationId(), name + " 로그인하고 다시 읽어 줘", marks.ref());
+            return new ResumeAnswer(ResumeOutcome.RESUMED, null, queue);
+        } catch (ApiException ex) {
+            settle(user.id(), marks, List.of(), true);
+            if (ex.code() == ErrorCode.PENDING_QUEUE_FULL) {
+                throw ex;
+            }
+            throw failed(marks, ex);
+        } catch (RuntimeException ex) {
+            settle(user.id(), marks, List.of(), true);
+            throw failed(marks, ex);
+        }
+    }
+
+
+    /** 웹 항목을 다시 시키지 않는 답이다. 다시 시킬 수 있으면 null 이다. */
+    private ResumeAnswer webRefusal(CurrentUser user, ResumeItems.Item item) {
+        if (item.resumedAt() != null) {
+            return ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
+        }
+        Optional<BriefingWebService> service = webReads.service(user.id(), item.web()).filter(BriefingWebService::enabled);
+        if (service.isEmpty()) {
+            // 그사이 지웠거나 껐다
+            return ResumeAnswer.of(ResumeOutcome.STOPPED);
+        }
+        // 그사이 읽었으면 로그인 필요 표시가 꺼져 있다
+        return service.get().loginRequired() ? null : ResumeAnswer.of(ResumeOutcome.FINISHED);
     }
 
 

@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
@@ -62,6 +63,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final ConnectorBindingRepository bindings;
     private final WorkPlanStarts plans;
     private final ApplicationEventPublisher events;
+    private final ContinuedRoots continuedRoots;
 
 
     /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */
@@ -116,6 +118,8 @@ public class HandoffLoginTurns implements EarlierLoginCards {
             var origin = executions.findById(originExecutionId).filter(execution -> userId.equals(execution.userId()));
             var next = executions.findById(executionId).filter(execution -> userId.equals(execution.userId()));
             if (origin.isPresent() && next.isPresent()) {
+                // 브리핑 웹 서비스의 읽기 turn 이 띄운 카드면 이어 가는 turn 도 같은 브라우저 범위다
+                continuedRoots.continued(userId, origin.get().treeRootId(), next.get().treeRootId());
                 turns.handOver(userId, BrowserTurnKeys.of(origin.get()), BrowserTurnKeys.of(next.get()));
             }
         } catch (RuntimeException ex) {

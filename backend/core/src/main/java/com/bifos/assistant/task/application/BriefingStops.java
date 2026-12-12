@@ -74,6 +74,9 @@ public class BriefingStops {
     private static final Duration RECORDED_MARGIN = Duration.ofDays(1);
     private static final String ACTION = "action:";
 
+    /** 웹 항목의 읽기 turn 을 찾아볼 앞 폭이다. 로그인 줄을 누른 날이 멈춤을 모으는 폭보다 앞일 수 있다. */
+    private static final Duration WEB_READ_SCAN = Duration.ofDays(8);
+
     private final BriefingStopQueries queries;
     private final StoppedWorkReads works;
     private final OpenAsks openAsks;
@@ -248,6 +251,14 @@ public class BriefingStops {
         }
 
 
+        private Set<Long> webReads() {
+            Set<Long> roots = new HashSet<>();
+            checks.findResumeItemsSince(owner.id(), since.minus(WEB_READ_SCAN)).forEach(items -> items.items().stream()
+                .filter(item -> item.web() != null).forEach(item -> roots.addAll(item.runExecutionIds())));
+            return roots;
+        }
+
+
         private void scan() {
             rows = queries.findActionRows(owner.id(), since);
             List<Long> browserRuns = queries.findBrowserToolStarts(owner.id(), since).stream()
@@ -256,6 +267,11 @@ public class BriefingStops {
                 .toList();
             List<ToolSiteRow> siteRows = queries.findBrowserToolSites(owner.id(), since).stream().filter(row -> WithheldToolContent.browser(row.toolName())).toList();
             load(Stream.of(rows.stream().map(StopActionRow::originExecutionId), browserRuns.stream(), siteRows.stream().map(ToolSiteRow::executionId)).flatMap(ids -> ids).toList());
+            // 브리핑 웹 서비스의 [이어 하기] 읽기 turn 이 띄운 로그인 카드는 멈춘 일로 모으지 않는다. 다음 브리핑이 로그인 줄로 다시 알린다
+            Set<Long> webReads = webReads();
+            if (!webReads.isEmpty()) {
+                rows = rows.stream().filter(row -> !webReads.contains(root(row.originExecutionId()))).toList();
+            }
             for (StopActionRow row : rows) {
                 Long root = root(row.originExecutionId());
                 if (root != null) {

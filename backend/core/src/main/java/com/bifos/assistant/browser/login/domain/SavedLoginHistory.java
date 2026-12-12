@@ -155,6 +155,19 @@ public final class SavedLoginHistory {
     }
 
 
+    /**
+     * 가장 최근의 다시 로그인이 사람이 할 단계(인증번호, 앱 승인)에서 멈췄는가. 값을 새로 저장하거나 바꾼 뒤와 로그인에 성공한 뒤에는 거짓이다. 시도하지 않고
+     * 남긴 사건(상한, 로그인 화면 아님, 방식 없음, 막음)은 보지 않는다. 사람 없는 실행이 해 보지 않을 줄을 고른다.
+     */
+    public boolean lastNeededHuman() {
+        return days().stream()
+            .filter(item -> item.kind() == SavedLoginEvent.USED || item.kind() == SavedLoginEvent.SAVED || item.kind() == SavedLoginEvent.REPLACED
+                || (item.kind() == SavedLoginEvent.FAILED && (item.result() == SavedLoginReason.NEEDS_HUMAN
+                    || item.result() == SavedLoginReason.WRONG_PASSWORD || item.result() == SavedLoginReason.TIMEOUT)))
+            .findFirst().filter(item -> item.kind() == SavedLoginEvent.FAILED && item.result() == SavedLoginReason.NEEDS_HUMAN).isPresent();
+    }
+
+
     public String toJson() {
         List<StoredDay> storedDays = days.stream()
             .map(item -> new StoredDay(

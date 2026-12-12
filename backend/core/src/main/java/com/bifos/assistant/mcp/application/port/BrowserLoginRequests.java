@@ -48,6 +48,20 @@ public interface BrowserLoginRequests {
     String requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide);
 
 
+    /** {@link #reloginOnly} 가 저장한 로그인으로 끝내지 못했다. 줄과 카드는 없고 남은 로그인 탭은 닫았다. */
+    String UNATTENDED = "unattended";
+
+
+    /**
+     * 카드 없이 저장한 로그인으로만 다시 로그인해 본다. 아침 브리핑이 웹 서비스의 로그인 화면을 만났을 때 쓴다(briefing-personalization 설계 「로그인 줄과 이어
+     * 하기」). 넘기기 줄, 카드, 대화의 알림 줄을 남기지 않는다. 최근 다시 로그인이 사람 단계에서 멈춘 줄은 해 보지 않고, 사람 단계에서 멈추면 남은 로그인 탭을 닫고
+     * 잠금을 놓는다. CDP 를 부르므로 트랜잭션 밖에서 부른다. 던지지 않는다.
+     *
+     * @return {@link #RELOGGED}, {@link #REFRESHED}, {@link #UNATTENDED} 가운데 하나
+     */
+    String reloginOnly(CurrentUser user, Long originExecutionId, String tabId);
+
+
     /**
      * 같은 실행과 사이트로 {@link #requestLoginAt} 이 적은 줄이 있으면 그 상태다. 던지지 않는다.
      *
