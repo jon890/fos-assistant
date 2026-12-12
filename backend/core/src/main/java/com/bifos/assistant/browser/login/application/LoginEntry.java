@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -126,6 +128,50 @@ final class LoginEntry {
     List<byte[]> oneTime = List.of();
     /** 이 로그인을 연 다시 로그인의 실행이다. 저장값을 꺼낸 작업 기록의 맥락이 된다. 사람이 카드에서 연 로그인은 null 이다 */
     Long originExecutionId;
+    /**
+     * 누르기 차례다. 사람이 누른 모든 누르기(아이디와 비밀번호, 인증번호, 답, 단추)와 서버가 스스로 넣거나 누른 때마다 오른다. 판단 자리의 키에 들어가 누르기
+     * 앞뒤의 판단을 섞지 않는다(설계 「PR11 접힌 줄과 서버 단계」 의 누르기를 받을 때, {@link com.bifos.assistant.browser.login.domain.JudgeKeys}).
+     */
+    volatile int presses;
+    /** {@link #message} 를 꺼낸 판단이다. 같은 판단이면 문구를 다시 만들지 않는다. */
+    JudgeSlot.Result messageFor;
+    /** 사이트 거부나 글 없이 돌아온 카드의 사이트 문구다. 넣은 값으로 가린 글이고 없으면 null 이다. */
+    String message;
+    /** 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다. 아니면 null 이다. */
+    String savedAs;
+    /**
+     * 로그인 탭에 뜬 브라우저 확인 창(alert)의 글이다. 받은 누르기 차례({@link #dialogPresses})가 지금과 같고 그 탭의 문서가 바뀌지 않은 동안 화면 요약마다
+     * 맨 앞에 창 글로 들어간다(설계 「오류 창의 글을 모은다」 2). CDP 사건 스레드가 쓴다.
+     */
+    volatile String dialogText;
+    volatile int dialogPresses;
+    /** 창 글을 붙인 문서의 {@code timeOrigin} 이다. 글을 받은 뒤 처음 읽은 요약의 값이고 그 전에는 {@code NaN} 이다. */
+    volatile double dialogOrigin = Double.NaN;
+    /** 닫지 않은 확인 창(confirm, prompt, beforeunload)이 떠 있다. 요약을 읽지 않고 사람이 할 화면으로 본다. */
+    volatile boolean dialogOpen;
+    /**
+     * 카드에서 누른 종류다(설계 「PR11 접힌 줄과 서버 단계」). 있는 동안 카드는 {@code WORKING} 으로 접히고, 카드 읽기는 잠금 없이 접힌 상태를 돌려주며, 다른 누르기
+     * 입구는 바쁨으로 거절한다. 뒤 따라가기({@link LoginCardFollow})가 끝이나 사람이 할 단계를 보면 지운다. 없으면 null 이다.
+     */
+    volatile String pressedKind;
+    /**
+     * 접은 요청이 넣고 누른 뒤 만든 카드다. 지금 누르기 차례의 판단으로 만든 것이라, 판단 중이 아니면 뒤 따라가기가 다시 읽지 않고 이 카드로 펼친다. 첫 차례에
+     * 비운다.
+     */
+    LoginCardState folded;
+    /** 접은 누르기를 받은 때다. 뒤 따라가기의 120초 상한을 센다. */
+    volatile Instant pressedAt;
+    /** 누른 뒤 120초 안에 정해지지 않아 승인 패널 없는 {@code SETTLED} 로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
+    volatile boolean stalled;
+    /**
+     * 마지막 누르기에서 넣고 제출한 아이디와 비밀번호 칸의 종류({@code username}, {@code password})다. 제출 뒤 판단이 이 칸을 모두 다시 고르면 글 없이 돌아온
+     * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
+     */
+    Set<String> lastFilled = Set.of();
+    /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
+    String retryMessage;
+    /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
+    Runnable dialogWatch;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
@@ -141,6 +187,86 @@ final class LoginEntry {
         byte[] bytes = new byte[16];
         RANDOM.nextBytes(bytes);
         return bytes;
+    }
+
+
+    /**
+     * 넣거나 누르기 직전에 부른다. 누르기 차례를 올리고 앞서 보인 판단과 창 글을 잊는다. 그 뒤의 판단은 새 차례의 키로만 찾으므로 누르기 앞의 판단을 다시 쓰지
+     * 않는다(설계 「PR11 접힌 줄과 서버 단계」 의 누르기를 받을 때).
+     */
+    void pressed() {
+        filling();
+        shown = null;
+    }
+
+
+    /**
+     * 값을 넣기 직전에 부른다. {@link #pressed} 와 같지만 앞서 보인 판단은 넣을 칸을 찾는 데 쓰므로 남긴다. 부르는 쪽이 넣은 뒤 {@link #shown} 을 비운다.
+     */
+    void filling() {
+        presses++;
+        folded = null;
+        dialogText = null;
+        dialogOrigin = Double.NaN;
+        dialogOpen = false;
+        stalled = false;
+        lastFilled = Set.of();
+        retryMessage = null;
+    }
+
+
+    /**
+     * 그 판단이 글 없이 돌아온 화면인가. 이 기록에서 마지막으로 아이디나 비밀번호를 넣고 제출했고, 제출 뒤 판단이 아이디와 비밀번호 칸 단계이며 방금 넣은 칸을
+     * 모두 다시 골랐을 때다(설계 「PR11 사이트 거부의 판단」). 화면 글은 보지 않는다.
+     */
+    boolean returned(LoginJudgment judgment) {
+        if (lastFilled.isEmpty() || progress.submitted().isEmpty() || judgment == null || !judgment.login()
+            || judgment.stage() != JudgeStage.CREDENTIALS) {
+            return false;
+        }
+        Set<String> shown = new HashSet<>();
+        if (judgment.username() != null) {
+            shown.add("username");
+        }
+        if (judgment.password() != null) {
+            shown.add("password");
+        }
+        return shown.containsAll(lastFilled);
+    }
+
+
+    /** 접은 누르기를 마쳤다. 누른 종류를 지우고 확인 창 받기를 멈춘다. */
+    void unfold() {
+        pressedKind = null;
+        pressedAt = null;
+        folded = null;
+        stopDialogs();
+    }
+
+
+    /** 브라우저 확인 창 받기를 멈춘다. */
+    void stopDialogs() {
+        Runnable stop = dialogWatch;
+        dialogWatch = null;
+        if (stop != null) {
+            stop.run();
+        }
+    }
+
+
+    /** 브라우저 확인 창의 글을 붙인 요약이다. 글이 없거나, 다른 누르기 차례에 받았거나, 그 탭의 문서가 바뀌었으면 받은 요약 그대로다. */
+    LoginScreenDigest withDialog(LoginScreenDigest digest) {
+        String text = dialogText;
+        if (text == null || dialogPresses != presses) {
+            return digest;
+        }
+        if (Double.isNaN(dialogOrigin)) {
+            dialogOrigin = digest.timeOrigin();
+        } else if (dialogOrigin != digest.timeOrigin()) {
+            dialogText = null;
+            return digest;
+        }
+        return digest.withDialog(text);
     }
 
 

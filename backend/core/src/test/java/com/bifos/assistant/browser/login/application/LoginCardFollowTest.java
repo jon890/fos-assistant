@@ -1,0 +1,330 @@
+package com.bifos.assistant.browser.login.application;
+
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
+import com.bifos.assistant.browser.login.application.dto.LoginCardTick;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 카드에서 값을 넣거나 누르면 카드가 한 줄({@code WORKING})로 접히고, 서버의 뒤 따라가기가 웹의 읽기와 상관없이 끝이나 사람이 할 단계를 정하는지 본다
+ * (docs/features/browser/in-chat-login/design.md 의 「PR11 접힌 줄과 서버 단계」, 스펙 REQ37). 운전기, 판단, 저장은 대역이다.
+ */
+@DisplayName("접힌 로그인 카드의 뒤 따라가기")
+class LoginCardFollowTest {
+
+    private static final Long OWNER = 7L;
+    private static final Long ORIGIN = 41L;
+    private static final String STUCK = "STUCK";
+    private static final String USER = "fos-test-user";
+    private static final String SECRET = "fos-test-secret-Fw3";
+    private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
+    private static final String CODE_ANSWER = "{\"login\": true, \"stage\": \"code\", \"code\": 1}";
+
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final SavedLogins saved = mock(SavedLogins.class);
+    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
+    private final List<String> dialogWatch = new ArrayList<>();
+    private final JudgeDoubles judge = new JudgeDoubles();
+    private final List<String> savedValues = new ArrayList<>();
+    private Instant now = Instant.parse("2026-12-12T00:00:00Z");
+    private BrowserLogins logins;
+    private LoginCardFollow follow;
+    private LoginTab tab;
+
+
+    private static LoginForm form(String url, double origin, String... kinds) {
+        List<LoginForm.Field> fields = new ArrayList<>();
+        for (int i = 0; i < kinds.length; i++) {
+            fields.add(new LoginForm.Field(i, kinds[i], true, false));
+        }
+        return new LoginForm(url, origin, false, fields);
+    }
+
+
+    private static LoginValues values(String... pairs) {
+        Map<String, byte[]> map = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put(pairs[i], pairs[i + 1].getBytes(StandardCharsets.UTF_8));
+        }
+        return new LoginValues(map);
+    }
+
+
+    private static LoginForm.Progress submitted(LoginStep step) {
+        return new LoginForm.Progress("nid.naver.com", Optional.of(step), 1, Set.of("username", "password"), false);
+    }
+
+
+    /** 인증번호 칸 하나가 있는 같은 문서의 화면 요약이다. */
+    private static LoginScreenDigest codeScreen(double origin) {
+        return new LoginScreenDigest(LOGIN, "로그인", origin, List.of(new LoginScreenDigest.Text(0, "인증번호를 넣어 주세요")),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호")), List.of());
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> now);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        LoginJudging judging = judge.judging(elements, cards, clock);
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, cards, BrowserLoginsTest.passthroughSteps(),
+            clock);
+        follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
+        tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
+        });
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
+        when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
+        when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
+        when(driver.resumeWork(anyLong(), any())).thenReturn(true);
+        when(watcher.dialogs(eq(OWNER), any(), any(), any())).thenAnswer(call -> {
+            dialogWatch.add("started");
+            return (Runnable)() -> dialogWatch.add("stopped");
+        });
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
+            LoginCredentials credentials = call.getArgument(3);
+            savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8));
+            credentials.wipe();
+            return SaveOutcome.SAVED;
+        });
+    }
+
+
+    /** 아이디와 비밀번호를 넣어 인증번호 화면으로 바뀐 접힌 카드의 넘기기다. */
+    private UUID collapsedOnCode() {
+        UUID key = UUID.randomUUID();
+        LoginValues entered = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+            .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS), true));
+        LoginCardState state = logins.submit(OWNER, key, STUCK, entered);
+        assertThat(state.step()).isEqualTo(LoginStep.WORKING);
+        return key;
+    }
+
+
+    @Test
+    @DisplayName("값을 넣고 제출하면 응답은 누른 종류(credentials)의 WORKING 이고 칸과 값이 없으며, 접힌 동안의 카드 읽기는 화면을 다시 읽지 않고 WORKING 이다")
+    void submitCollapsesAndViewStaysWorking() {
+        UUID key = UUID.randomUUID();
+        LoginValues entered = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+            .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS), true));
+
+        LoginCardState state = logins.submit(OWNER, key, STUCK, entered);
+        clearInvocations(driver);
+        LoginCardState viewed = logins.view(OWNER, key, STUCK, ORIGIN);
+
+        assertThat(state.step()).isEqualTo(LoginStep.WORKING);
+        assertThat(state.working()).isEqualTo(LoginCardMarks.CREDENTIALS);
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.toString()).doesNotContain(SECRET).doesNotContain(USER);
+        assertThat(viewed.step()).isEqualTo(LoginStep.WORKING);
+        verify(driver, never()).judge(anyLong(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("접힌 동안 같은 넘기기의 다른 누르기(값 넣기, 원격 화면, 마침)는 BROWSER_LOGIN_BUSY 로 거절한다")
+    void otherPressesAreBusyWhileWorking() {
+        UUID key = collapsedOnCode();
+
+        assertThatThrownBy(() -> logins.submit(OWNER, key, STUCK, values("code", "123456"))).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThatThrownBy(() -> logins.screen(OWNER, key, STUCK)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+    }
+
+
+    @Test
+    @DisplayName("따라가기가 사람이 할 단계(인증번호)를 보면 누른 종류를 지우고 그 단계로 펼치며, 그 뒤 카드 읽기는 그 단계이고 다음 누르기를 받는다")
+    void humanStepReopens() {
+        UUID key = collapsedOnCode();
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS)));
+
+        LoginCardTick seen = follow.tick(OWNER, key);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
+        assertThat(seen.state().fields()).containsExactly("code");
+        assertThat(logins.entry(OWNER, key).orElseThrow().pressedKind).isNull();
+        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.CODE);
+        assertThat(follow.tick(OWNER, key).kind()).as("펼친 뒤에는 더 따라가지 않는다").isEqualTo(LoginCardTick.Kind.GONE);
+    }
+
+
+    @Test
+    @DisplayName("웹이 읽지 않아도 따라가기가 끝을 보면 저장하고 DONE 이며 알림 없이 끝을 알린다")
+    void followFinishesWithoutView() {
+        UUID key = collapsedOnCode();
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        // 접은 요청의 카드가 판단 중이었던 것과 같다. 따라가기가 화면을 다시 읽어 끝을 본다
+        entry.folded = null;
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CODE)));
+
+        LoginCardTick seen = follow.tick(OWNER, key);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.DONE);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER);
+        assertThat(entry.pressedKind).isNull();
+    }
+
+
+    @Test
+    @DisplayName("브라우저 확인 창은 누르기 동안만 받는다. 값을 넣기 직전에 받기 시작해 접힌 동안 이어지고, 다시 펼치면 멈춘다")
+    void dialogsAreWatchedOnlyWhileWorking() {
+        UUID key = collapsedOnCode();
+        assertThat(dialogWatch).containsExactly("started");
+
+        follow.tick(OWNER, key);
+
+        assertThat(dialogWatch).containsExactly("started", "stopped");
+    }
+
+
+    @Test
+    @DisplayName("누른 지 120초가 지나도 정해지지 않으면 승인 패널 없는 SETTLED 와 큰 화면 단추로 펼치고, 다음 누르기 전까지 카드 읽기도 그 단계다")
+    void stallsAfterLimit() {
+        UUID key = collapsedOnCode();
+        now = now.plus(LoginCardFollow.LIMIT);
+
+        LoginCardTick seen = follow.tick(OWNER, key);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(seen.state().approval()).isNull();
+        assertThat(seen.state().screen()).isEqualTo(LoginCardState.PRIMARY);
+        clearInvocations(driver);
+        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.SETTLED);
+        verify(driver, never()).judge(anyLong(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("따라가기가 예상 밖 예외로 멈추면 접힌 카드를 승인 패널 없는 SETTLED 로 펼쳐 바쁨으로 남기지 않는다")
+    void giveUpReopensCard() {
+        UUID key = collapsedOnCode();
+
+        follow.giveUp(OWNER, key);
+
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        assertThat(entry.pressedKind).isNull();
+        LoginCardState viewed = logins.view(OWNER, key, STUCK);
+        assertThat(viewed.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(viewed.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("같은 문서에 머무는 화면은 인증번호를 넣은 뒤 요약이 그대로여도 앞 차례의 CODE 판단을 쓰지 않고 새로 판단한다")
+    void sameScreenIsJudgedAgainAfterPress() {
+        UUID key = UUID.randomUUID();
+        // 웹이 카드를 처음 읽어 판단할 실행을 정한다
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(codeScreen(5)));
+        judge.answer.set(CODE_ANSWER);
+        LoginValues entered = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+            .thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CREDENTIALS), true));
+        LoginCardState first = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, entered, ORIGIN));
+        int before = judge.runs.size();
+
+        LoginValues code = values("code", "123456");
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(code))).thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CODE), true));
+        LoginCardState pressed = logins.submit(OWNER, key, STUCK, code, ORIGIN);
+
+        assertThat(first.step()).isEqualTo(LoginStep.CODE);
+        assertThat(pressed.step()).isEqualTo(LoginStep.WORKING);
+        assertThat(pressed.working()).isEqualTo(LoginCardMarks.CODE);
+        assertThat(judge.runs).as("같은 요약도 누른 뒤에는 새 차례로 다시 판단한다").hasSize(before + 1);
+    }
+
+
+    @Test
+    @DisplayName("따라가기는 바뀐 화면의 판단이 끝나기 전에는 펼치지 않고 계속 보다가, 판단이 끝나면 그 단계로 펼친다")
+    void waitsWhileJudging() {
+        UUID key = collapsedOnCode();
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.judgeOrigin = ORIGIN;
+        // 접은 요청이 판단을 시작하지 못한 것과 같다. 따라가기는 1초 그대로인 화면을 본 뒤에 판단한다
+        entry.folded = null;
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 7, "code"), submitted(LoginStep.CREDENTIALS)));
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(codeScreen(7)));
+        judge.answer.set(CODE_ANSWER);
+
+        LoginCardTick waiting = follow.tick(OWNER, key);
+        LoginStep viewed = logins.view(OWNER, key, STUCK).step();
+        now = now.plusSeconds(1);
+        LoginCardTick reopened = follow.tick(OWNER, key);
+
+        assertThat(waiting.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
+        assertThat(viewed).as("판단 중에도 카드 읽기는 접힌 줄이다").isEqualTo(LoginStep.WORKING);
+        assertThat(reopened.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(reopened.state().step()).isEqualTo(LoginStep.CODE);
+    }
+
+
+    @Test
+    @DisplayName("누른 뒤 판단이 실패하면 승인 패널 없는 SETTLED 로 펼치고, 처음 화면의 판단 실패는 지금처럼 UNKNOWN 이다")
+    void judgmentFailureAfterPressSettles() {
+        UUID first = UUID.randomUUID();
+        when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(codeScreen(1)));
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(codeScreen(5)));
+        judge.answer.set(null);
+        logins.view(OWNER, first, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        assertThat(logins.view(OWNER, first, STUCK, ORIGIN).step()).isEqualTo(LoginStep.UNKNOWN);
+
+        UUID key = UUID.randomUUID();
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        LoginValues entered = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+            .thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CREDENTIALS), true));
+        LoginCardState reopened = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, entered, ORIGIN));
+
+        assertThat(reopened.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(reopened.approval()).isNull();
+        assertThat(reopened.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+}

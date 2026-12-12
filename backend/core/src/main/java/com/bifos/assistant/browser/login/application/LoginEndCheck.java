@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -66,7 +67,7 @@ public class LoginEndCheck {
         if (left(entry, login)) {
             return true;
         }
-        String key = KEY + login.digest().fingerprint();
+        String key = KEY + JudgeKeys.of(login.digest(), entry.presses);
         Optional<JudgeSlot.Result> found = entry.judges.result(key);
         try {
             if (found.isEmpty()) {
@@ -93,7 +94,7 @@ public class LoginEndCheck {
         if (left(entry, login)) {
             return EndCheckVerdict.DONE;
         }
-        String key = KEY + login.digest().fingerprint();
+        String key = KEY + JudgeKeys.of(login.digest(), entry.presses);
         Optional<JudgeSlot.Result> found = entry.judges.result(key);
         if (found.isPresent()) {
             return Optional.ofNullable(found.get().judgment()).map(LoginEndCheck::ended).orElse(false) ? EndCheckVerdict.DONE : EndCheckVerdict.NOT_DONE;

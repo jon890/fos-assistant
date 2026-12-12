@@ -15,6 +15,12 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.LoginWaits;
+import com.bifos.assistant.browser.login.application.LoginCardFollow;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
@@ -62,7 +68,8 @@ class HandoffLoginsTest {
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
     private final LoginWaits follows = new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC());
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
-        mock(HandoffLoginTurns.class), simpleAuths, follows);
+        mock(HandoffLoginTurns.class), simpleAuths, follows, mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class),
+        mock(ConversationNotices.class), mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class));
 
 
     @BeforeEach

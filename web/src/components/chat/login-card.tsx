@@ -125,15 +125,23 @@ export function LoginCard({
       </ChatCardFrame>
     );
 
-  // 저장한 값으로 다시 로그인하는 동안은 사람이 할 것이 없어 서비스 색 한 줄만 보인다
-  if (state?.notice === "relogging" && !screenOpen)
+  // 저장한 값으로 다시 로그인하는 동안과 카드에서 누른 일을 서버가 하는 동안(WORKING)은 사람이 할 것이 없어 서비스 색 한 줄만 보인다
+  if (
+    state &&
+    (state.notice === "relogging" || state.step === "WORKING") &&
+    !screenOpen
+  )
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         {shown ? <Notice variant="error">{shown}</Notice> : null}
         <LoginLine
           mark={mark}
           tone="busy"
-          title="다시 로그인하는 중이에요"
+          title={
+            state.step === "WORKING"
+              ? `${name} 로그인하는 중이에요`
+              : "다시 로그인하는 중이에요"
+          }
           sub={loginCardText(state)}
         />
         <div className="flex items-center justify-between gap-2">
@@ -230,6 +238,8 @@ const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "CAPTCHA",
   "CONSENT",
   "ACCOUNT",
+  "REJECTED",
+  "RETURNED",
 ];
 
 /** 누를 수 없는 작은 글 단추의 모양이다. */

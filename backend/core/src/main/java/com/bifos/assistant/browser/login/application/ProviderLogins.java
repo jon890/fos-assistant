@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
@@ -60,10 +61,11 @@ public class ProviderLogins {
             List<LoginMethod.Option> options = shown.stream().map(OfferedProvider::option).toList();
             Optional<LoginMethod.Option> chosen = shown.stream().filter(each -> each.choice().id().equals(choiceId)).findFirst()
                 .map(OfferedProvider::option).or(() -> remembered(userId, entry, shown, choiceId));
+            int before = entry.presses;
             Optional<Judged> pressed = chosen.flatMap(option -> steps.press(entry, option, options, true));
             if (pressed.isPresent()) {
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
-                return logins.applied(entry, pressed.get());
+                return logins.collapse(entry, before, LoginCardMarks.PROVIDER, logins.applied(entry, pressed.get()));
             }
             // 같은 글의 단추가 없다. 기억한 방식으로 왔어도 이 흐름에서는 선택지를 다시 보인다(스펙 REQ21)
             entry.methodMissing = true;

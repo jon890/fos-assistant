@@ -67,6 +67,20 @@ class LoginScreenScriptTest {
 
 
     @Test
+    @DisplayName("창 글 표시(dialog)를 옮기고, 16KB 덜어 내기는 뒤 글부터 빼므로 맨 앞 창 글이 마지막까지 남는다")
+    void dialogTextsSurviveTrimming() {
+        LoginScreenDigest digest = LoginScreenScript.digest(answer("""
+            {"top":true,"url":"https://login.example.com/login","title":"로그인","timeOrigin":1,
+             "texts":[{"n":0,"text":"데이터 요청에 실패 하였습니다","within":-1,"dialog":true},{"n":1,"text":"본문","within":-1}],
+             "elements":[]}"""));
+
+        assertThat(digest.texts().get(0).dialog()).isTrue();
+        assertThat(digest.texts().get(1).dialog()).isFalse();
+        assertThat(digest.firstTexts(1).texts()).extracting(LoginScreenDigest.Text::text).containsExactly("데이터 요청에 실패 하였습니다");
+    }
+
+
+    @Test
     @DisplayName("요소 좌표 답은 최상위 문서이고 ok 와 좌표가 있을 때만 누를 수 있다")
     void locatedNeedsCoordinates() {
         assertThat(LoginScreenScript.located(answer("{\"top\":true,\"ok\":true,\"x\":3,\"y\":4}"))).isEqualTo(new LoginScreenScript.Located(true, 3, 4));

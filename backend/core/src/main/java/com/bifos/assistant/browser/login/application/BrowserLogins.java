@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -21,6 +22,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -86,6 +89,11 @@ public class BrowserLogins {
         if (entry == null || !Objects.equals(entry.userId, userId)) {
             return cards.fresh(userId, stuckTab);
         }
+        String pressed = entry.pressedKind;
+        if (pressed != null && !entry.ended && !closed.containsKey(key)) {
+            // 접힌 동안은 뒤 따라가기만 잠금을 잡는다. 웹의 읽기는 잠금 없이 접힌 상태를 받아 같은 기록을 두고 겨루지 않는다
+            return LoginCards.state(entry, null).asWorking(pressed);
+        }
         if (!entry.lock.tryLock()) {
             // 요청이 잠금을 쥔 동안의 읽기는 오류 대신 마지막으로 알던 단계를 돌려준다
             return Optional.ofNullable(closed.containsKey(key) ? null : LoginCards.lastKnown(entry)).orElseThrow(BrowserLogins::busy);
@@ -98,6 +106,10 @@ public class BrowserLogins {
             if (entry.finished || entry.tab == null) {
                 return entry.finished ? LoginCards.state(entry, null)
                     : cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(userId, stuckTab), false));
+            }
+            if (entry.stalled) {
+                // 누른 뒤 상한 안에 정해지지 않아 펼친 카드다. 다음 누르기까지 같은 단계를 돌려준다
+                return LoginCards.state(entry, null).withScreen(LoginCardState.PRIMARY);
             }
             if (entry.reenter) {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
@@ -112,6 +124,11 @@ public class BrowserLogins {
 
     /** 로그인 탭을 판정하고 판단으로 카드를 채운다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     LoginCardState viewTab(LoginEntry entry, Long userId) {
+        if (entry.dialogOpen) {
+            // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 사람이 원격 화면에서 답을 고른다
+            entry.step = LoginStep.UNKNOWN;
+            return LoginCards.state(entry, null).withScreen(LoginCardState.PRIMARY);
+        }
         Judged judged = steps.settle(entry, driver.judge(userId, entry.working(), entry.progress));
         // 승인을 기다리는 사이 새 비밀번호 화면을 거쳤으면 끝나도 저장하지 않는다
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
@@ -149,9 +166,11 @@ public class BrowserLogins {
                 if (shown.isPresent()) {
                     entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
                     entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
-                    return cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get());
+                    int before = entry.presses;
+                    return collapse(entry, before, pressedKind(values), cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get()));
                 }
-                return submitLocked(entry, userId, stuckTab, values);
+                int before = entry.presses;
+                return collapse(entry, before, pressedKind(values), submitLocked(entry, userId, stuckTab, values));
             } finally {
                 entry.oneTime = List.of();
                 entry.lock.unlock();
@@ -183,7 +202,11 @@ public class BrowserLogins {
 
     /** 받은 값을 넣고 제출한 뒤의 판정으로 단계를 정한다. 실제로 넣고 제출한 아이디와 비밀번호만 저장 후보로 둔다. */
     LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues values) {
-        Judged judged = steps.afterFill(entry, loginFill.fill(entry, values).orElseGet(() -> driver.fill(userId, entry.working(), entry.progress, values)));
+        // 앞서 보인 판단은 넣을 칸을 찾는 데 쓰고 넣은 뒤에 잊는다
+        pressing(entry, false);
+        Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(userId, entry.working(), entry.progress, values));
+        entry.shown = null;
+        Judged judged = steps.afterFill(entry, filled);
         if (judged.submitted()) {
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
@@ -192,10 +215,80 @@ public class BrowserLogins {
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (values.get("username").isPresent() || values.get("password").isPresent()) {
                 entry.submits++;
+                // 글 없이 돌아옴을 알아보는 데 쓰고, 새 값이라 앞서 확인 안 됨으로 저장한 표시는 이 값의 것이 아니다
+                entry.lastFilled = Stream.of("username", "password").filter(kind -> values.get(kind).isPresent()).collect(Collectors.toUnmodifiableSet());
+                entry.savedAs = null;
             }
             entry.forgetApproval();
         }
         return applied(entry, judged);
+    }
+
+
+    /**
+     * 넣거나 누르기 직전에 부른다. 누르기 차례를 올리고, 원격 화면을 열지 않은 로그인 탭이면 그 탭의 브라우저 확인 창을 받기 시작한다(설계 「오류 창의 글을
+     * 모은다」 2). 받기는 {@link #collapse} 나 뒤 따라가기가 끝낼 때 멈춘다.
+     */
+    void pressing(LoginEntry entry) {
+        pressing(entry, true);
+    }
+
+
+    private void pressing(LoginEntry entry, boolean forget) {
+        if (forget) {
+            entry.pressed();
+        } else {
+            entry.filling();
+        }
+        if (entry.tab != null && entry.watch == null && entry.dialogWatch == null) {
+            String tab = entry.working().tab();
+            entry.dialogWatch = watcher.dialogs(entry.userId, entry.working(), entry, open -> driver.dialog(tab, open));
+        }
+    }
+
+
+    /**
+     * 누르기 요청이 끝난 카드다. 이 요청에서 값을 넣거나 눌러 누르기 차례가 올랐고 로그인이 끝나지 않았으면 기록에 누른 종류를 적고 {@code WORKING} 으로
+     * 접는다(설계 「PR11 접힌 줄과 서버 단계」). 부르는 쪽이 뒤 따라가기를 시작한다. 값을 넣지 못하고 끝났거나 접지 않는 누르기({@code kind} 가 null)면 받은
+     * 상태 그대로이고 확인 창 받기를 멈춘다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    LoginCardState collapse(LoginEntry entry, int before, String kind, LoginCardState state) {
+        if (kind == null || entry.finished || entry.ended || entry.presses == before || state.step() == LoginStep.DONE) {
+            entry.stopDialogs();
+            return state;
+        }
+        entry.pressedKind = kind;
+        entry.pressedAt = clock.instant();
+        entry.folded = state;
+        return state.asWorking(kind);
+    }
+
+
+    /** 진행 기록이 쓰는 시계의 지금이다. 뒤 따라가기가 같은 시계로 상한을 센다. */
+    Instant now() {
+        return clock.instant();
+    }
+
+
+    /** 접은 누르기가 상한 안에 정해지지 않았다. 승인 패널 없는 {@code SETTLED} 로 두고 다음 누르기까지 그 단계를 돌려준다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
+    LoginCardState stall(LoginEntry entry) {
+        entry.step = LoginStep.SETTLED;
+        entry.notice = null;
+        entry.forgetApproval();
+        entry.stalled = true;
+        return LoginCards.state(entry, null).withScreen(LoginCardState.PRIMARY);
+    }
+
+
+    /** 카드 값의 누른 종류다. 아이디나 비밀번호면 {@code credentials}, 인증번호면 {@code code}, 보안 질문의 답이나 그림 글자면 {@code answer} 다. */
+    private static String pressedKind(LoginValues values) {
+        if (values.get("username").isPresent() || values.get("password").isPresent()) {
+            return LoginCardMarks.CREDENTIALS;
+        }
+        if (values.get("code").isPresent()) {
+            return LoginCardMarks.CODE;
+        }
+        return LoginCardMarks.ANSWER;
     }
 
 
@@ -226,6 +319,8 @@ public class BrowserLogins {
             if (entry.finished) {
                 return LoginCards.state(entry, null);
             }
+            // 원격 화면을 연 뒤에는 사람이 볼 확인 창을 서버가 닫지 않는다
+            entry.stopDialogs();
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.touchedAt = clock.instant();
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다
@@ -255,7 +350,7 @@ public class BrowserLogins {
         if (entry == null || !Objects.equals(entry.userId, userId) || entry.watch == null) {
             return new LoginCardState("", "", LoginStep.DONE, List.of(), null, null);
         }
-        if (!entry.lock.tryLock()) {
+        if (entry.pressedKind != null || !entry.lock.tryLock()) {
             throw busy();
         }
         try {
@@ -465,6 +560,11 @@ public class BrowserLogins {
             entry.ended = true;
             entry.lock.unlock();
             throw closed();
+        }
+        if (entry.pressedKind != null) {
+            // 접힌 동안은 다른 누르기를 받지 않는다. 뒤 따라가기가 끝나면 카드가 펼쳐진다
+            entry.lock.unlock();
+            throw busy();
         }
         return entry;
     }

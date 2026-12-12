@@ -289,7 +289,7 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 
 `history` 는 `{"days": [...], "attempts": [...]}` 다(설계 DECISION12).
 
-- `days` 는 날(UTC 날짜)과 종류, 까닭이 같은 사건을 한 항목 `{day, kind, result, count, lastAt}` 으로 묶는다. `kind` 는 `SAVED`, `REPLACED`, `DELETED`, `USED`, `FAILED`, `BLOCKED`, `result` 는 고정 까닭 코드(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`, `not_login_page`, `unrelated_run`, `site_blocked`, `method_missing`, `judged_not_login`)다. `judged_not_login` 은 경계는 맞는데 판단이 로그인 화면이 아니라고 봐 값을 풀지 않은 다시 로그인이고 알림을 내지 않는다("PR8 다시 로그인과 기억한 방식")
+- `days` 는 날(UTC 날짜)과 종류, 까닭이 같은 사건을 한 항목 `{day, kind, result, count, lastAt}` 으로 묶는다. `kind` 는 `SAVED`, `REPLACED`, `DELETED`, `USED`, `FAILED`, `BLOCKED`, `result` 는 고정 까닭 코드(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`, `not_login_page`, `unrelated_run`, `site_blocked`, `method_missing`, `judged_not_login`, `site_rejected`, `silent_return`)다. `judged_not_login` 은 경계는 맞는데 판단이 로그인 화면이 아니라고 봐 값을 풀지 않은 다시 로그인이고 알림을 내지 않는다("PR8 다시 로그인과 기억한 방식")
 - 항목 수는 90일 × 종류와 까닭의 쌍 수로 묶여 넘칠 수 없다. 막은 꺼내기가 몰려도 그날 그 까닭의 `count` 만 늘어 사용 기록을 밀어내지 않는다. 그래서 개수로 자르지 않고 90일로만 자른다
 - `attempts` 는 최근 1시간에 실제로 운전기를 돌린 시각이다. 상한 판정(「PR3 꺼내기 전 확인」 의 4)이 이것만 센다. 1시간이 지난 것은 더할 때 뺀다
 - 아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다(스펙 DECISION8, REQ15)
@@ -1215,7 +1215,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 | `REJECTED`, 문구 없음 | "<사이트> 사이트가 로그인을 받지 않았어요. 화면에서 직접 로그인해 주세요" |
 | `RETURNED` | "<사이트> 로그인이 되지 않았어요(사이트가 까닭을 보이지 않았어요). 카드에서 다시 해 보거나 화면에서 직접 로그인해 주세요" |
 
-문구는 사이트가 화면에 그린 글이라 모델에 가도 된다(스펙 DECISION77). 넣은 값을 뺀 `siteMessage` 그대로이고(아래 "사이트 문구에서 넣은 값을 뺀다"), 줄바꿈을 지우고 100자에서 자른다. 알림 줄은 이력에 남아 다음 질문에서 모델도 본다. 그 줄이 Hermes 입력에 들어갈 때 외부 글로 감싸는지(`ExternalData.wrap`)는 구현 PR 이 대화 이력의 알림 줄 처리를 확인해 정하고 검증 표에 넣는다. 알림 줄은 그 답 바로 아래 대화 흐름에 보인다. 자동 로그인이 처음 띄운 `REJECTED` 카드도 같은 알림 줄을 남긴다.
+문구는 사이트가 화면에 그린 글이라 모델에 가도 된다(스펙 DECISION77). 넣은 값을 뺀 `siteMessage` 그대로이고(아래 "사이트 문구에서 넣은 값을 뺀다"), 줄바꿈을 지우고 100자에서 자른다. 알림 줄은 대화 이력에 남지만 Hermes 입력에는 들어가지 않는다. PR11a2 에서 확인한 결과, 대화의 알림 줄(`MessageRole.SYSTEM`)은 멘션 입력(`MentionInputs`)이 건너뛰고, 방 맥락(`RoomContext`)은 요약 머리글로 시작하는 줄만 넣으며, 모델은 자기 Hermes session 의 대화만 이어 본다. 그래서 외부 글로 감싸지(`ExternalData.wrap`) 않는다. 앞으로 알림 줄을 모델 입력에 넣게 되면 그때 감싼다. 알림 줄은 그 답 바로 아래 대화 흐름에 보인다. 자동 로그인이 처음 띄운 `REJECTED` 카드도 같은 알림 줄을 남긴다.
 
 **재시작.** Control Plane 이 다시 뜨면 진행 기록과 누른 종류가 사라진다. 카드 `GET` 은 지금처럼 멈춘 탭을 다시 판단해 그 단계를 보인다. 접힌 줄이 남지 않는다.
 
@@ -1277,6 +1277,9 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 사람이 누른 "다시 해 보기" 로 넣은 저장값이 글 없이 돌아오면 그 줄은 상태와 상관없이 `RECHECK` 다(스펙 REQ39). 자동 로그인이 아니라 스펙 DECISION116 의 예외에 들지 않는다. `RETURNED` 에서 "다시 해 보기" 로 `RECHECK` 줄을 여는 것은 사람이 누른 다시 시도라 연다(`SavedLogins.open` 에 사람의 다시 시도를 받는 인자를 더한다).
 `REJECTED` 에서 값을 저장하지 않은 때(막는 사이트, 꺼진 스위치, key 를 쓸 수 없음)는 진행 기록이 든 값을 `REJECTED` 가 된 때 지운다. 저장하지 않기로 한 값을 다시 쓰려고 서버가 들고 있지 않는다(스펙 DECISION117).
 인증번호처럼 한 번 쓰고 지운 값은 다시 넣지 않는다. 그 단계가 다시 나오면 따라가기가 그 단계로 카드를 펼친다.
+다시 연 화면에 있는 칸에만 넣는다. 아이디만 받는 화면이면 아이디를 넣고, 다음 화면에 비밀번호 칸이 보이면 비밀번호를 넣는다(PR10 의 첫 제출과 같은 순서).
+저장값을 넣었으면 진행 기록이 든 카드 값을 지운다. 남기면 로그인이 끝날 때 그 값이 방금 쓴 저장값을 덮는다.
+간편 로그인의 계정 탭에서 만난 `REJECTED`, `RETURNED` 는 원래 사이트를 다시 열지 않고 승인 기다림의 다시 요청처럼 고른 간편 로그인 단추부터 다시 한다. 이때 카드는 접지 않고 다시 누른 화면의 카드다.
 
 #### PR11 확인 안 됨 저장
 
@@ -1304,7 +1307,9 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 | `rejected` | `wrong` 과 같은 칸의 "다음 방식" 이다. 다른 방식을 먼저 해 보고 모두 안 되면 `REJECTED` 카드 | 바꾸지 않는다. 기록에 새 까닭 `SITE_REJECTED` 를 남긴다 |
 | 글 없이 돌아옴(위 규칙에서 "우리가 넣고 제출" 을 저장값을 넣은 시도로 읽는다) | 같다. 모두 안 되면 `RETURNED` 카드 | `READY` 는 바꾸지 않는다(스펙 DECISION116 의 예외). `UNVERIFIED` 는 `RECHECK` 로 바꾼다(스펙 REQ39). 기록에 새 까닭 `SILENT_RETURN` 을 남긴다 |
 
-마지막 시도가 남긴 로그인 탭을 지금처럼 카드가 이어받으므로(`BrowserLogins.adopt`) 카드는 그 화면의 단계와 문구를 보인다. 처음 뜨는 카드라 알림은 넘기기를 적을 때의 한 건이고, `REJECTED` 와 `RETURNED` 의 알림 줄은 `connector.handoff` 가 다시 로그인 결과를 처리할 때 남긴다.
+마지막 시도가 남긴 로그인 탭을 지금처럼 카드가 이어받으므로(`BrowserLogins.adopt`) 카드는 그 화면의 단계와 문구를 보인다. 처음 뜨는 카드라 알림은 넘기기를 적을 때의 한 건이고, `REJECTED` 와 `RETURNED` 의 알림 줄은 `connector.handoff` 가 다시 로그인 결과를 처리할 때 남긴다. 사이트 문구는 카드가 그 화면을 판단할 때 정해지므로 이 알림 줄에는 넣지 않고 문구 없는 문장을 쓴다(PR11a2 구현).
+
+간편 로그인 방식의 시도는 계정 로그인 탭의 끝이 `wrong`, `REJECTED`, `RETURNED` 면 다음 방식이다. 거부는 사이트 줄에 `site_rejected` 를 남기고, 글 없이 돌아옴은 사이트 줄의 값을 쓴 시도가 아니라 사이트 줄 상태를 바꾸지 않도록 지금처럼 `needs_human` 을 남긴다(PR11a2 구현).
 
 #### PR11 웹 카드
 

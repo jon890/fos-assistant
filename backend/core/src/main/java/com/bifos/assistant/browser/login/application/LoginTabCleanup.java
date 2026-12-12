@@ -23,6 +23,7 @@ final class LoginTabCleanup {
             entry.watch.run();
             entry.watch = null;
         }
+        entry.stopDialogs();
         steps.close(entry, clear);
         if (entry.tab == null) {
             return;
