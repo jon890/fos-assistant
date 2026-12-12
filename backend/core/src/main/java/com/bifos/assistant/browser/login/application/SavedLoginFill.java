@@ -76,7 +76,7 @@ public class SavedLoginFill {
             return Optional.empty();
         }
         Optional<Judged> last = forPerson(entry);
-        last.ifPresent(judged -> result(userId, site, judged));
+        last.ifPresent(judged -> confirmed(entry, result(userId, site, judged), judged));
         return last;
     }
 
@@ -223,6 +223,10 @@ public class SavedLoginFill {
             entry.submits++;
             usernameFilled |= fields.contains("username");
             passwordFilled |= fields.contains("password");
+            if (fields.contains("password")) {
+                // 이 흐름이 그 사이트 줄의 비밀번호를 넣고 제출했다. 카드가 이어받아 추가 인증 뒤 끝나도 그 줄의 값이 확인된 것이다
+                entry.savedValuesSite = site;
+            }
             if (judged.step() == LoginStep.DONE) {
                 // 로그인 호스트를 떠났다
                 return judged;
@@ -350,6 +354,14 @@ public class SavedLoginFill {
         SavedLoginReason reason = last.step() == LoginStep.WRONG && last.submitted() ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
         record(userId, site, SavedLoginEvent.FAILED, reason);
         return reason;
+    }
+
+
+    /** 끝을 이미 {@link #result} 가 확인된 값으로 기록했으면 카드가 끝날 때 다시 기록하지 않게 표시를 지운다. */
+    static void confirmed(LoginEntry entry, SavedLoginReason reason, Judged last) {
+        if (reason == null && last.step() == LoginStep.DONE) {
+            entry.savedValuesSite = null;
+        }
     }
 
 

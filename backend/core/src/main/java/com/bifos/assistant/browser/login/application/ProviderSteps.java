@@ -315,7 +315,7 @@ public class ProviderSteps {
         try {
             // 팝업이 스스로 닫히면 넣은 직후의 판정은 알 수 없음이다. 사이트로 돌아왔는지 본 뒤에 작업 기록의 결과를 채운다
             last = afterFill(entry, filled.get().judged());
-            fill.result(entry.userId, accountSite, last);
+            SavedLoginFill.confirmed(entry, fill.result(entry.userId, accountSite, last), last);
             return last;
         } finally {
             fill.finishProvider(filled.get(), last);
