@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;

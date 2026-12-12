@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
@@ -29,6 +30,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import java.net.URI;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -140,6 +142,35 @@ public class BrowserTabControl {
     /** {@link #navigate(Long, String, boolean, List)} 와 같고 플러그인이 맡는 사이트를 보지 않는다. 플러그인 사이트의 로그인 화면을 여는 연결 흐름이 쓴다. */
     public Optional<CdpTarget> navigate(Long userId, String url, boolean start) {
         return navigate(userId, url, start, List.of());
+    }
+
+
+    /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 가져갔다 돌려주면 새로 적힌다. */
+    public Optional<Instant> screenSince(Long userId) {
+        return running(userId).map(browser -> browser.browser().screenSince());
+    }
+
+
+    /**
+     * 지금 화면을 빈 화면으로 보낸다. 읽기만 하는 일이 연 화면을 일이 끝날 때 남기지 않으려고 쓴다(briefing-personalization 설계 「브리핑이 연 화면 닫기」). 꺼져
+     * 있으면 아무것도 하지 않고 켜지 않는다. 브라우저 서비스의 주소로 가기는 공개 웹 주소만 받으므로 빈 화면은 그 창에 바로 보낸다. 페이지를 읽거나 다루지 않는다.
+     *
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws IllegalStateException CDP 에 닿지 못했다
+     */
+    public void blankScreen(Long userId) {
+        withScreenAccess(userId, () -> {
+            requireNotHeld(userId);
+            running(userId).ifPresent(browser -> screens.forTool(browser).ifPresent(current -> {
+                try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
+                    CdpConnection connection = connector.connect(browser.cdp(), current.id(), event -> {
+                    }, () -> {
+                    })) {
+                    connection.send("Page.navigate", Map.of("url", "about:blank")).join();
+                }
+            }));
+            return null;
+        });
     }
 
 

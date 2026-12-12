@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import static org.mockito.ArgumentMatchers.argThat;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
@@ -88,9 +89,10 @@ class McpBrowserActGrantTest {
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
-            mock(BrowserTurnRequests.class));
+            mock(BrowserTurnRequests.class), TestBrowserScopes.none());
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
-            mock(EarlierLoginCards.class), loginGuard, new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail));
+            mock(EarlierLoginCards.class), loginGuard, TestBrowserScopes.none(),
+            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none()));
     }
 
 
@@ -153,7 +155,7 @@ class McpBrowserActGrantTest {
             new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Runtime.evaluate")));
         when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log))).thenReturn(Optional.empty());
         when(acts.act(eq(7L), argThat((PageActScreen view) -> "T1".equals(view.tabId())), any(), eq(steps), eq(false), eq(log))).thenThrow(crashed);
-        when(acts.click(eq(7L), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq("e1"), any())).thenThrow(crashed);
+        when(acts.click(eq(7L), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq("e1"), any(), eq(false))).thenThrow(crashed);
 
         String act = tools.act(caller, "T1", steps).toString();
         String click = tools.click(caller, "T1", "e1").toString();

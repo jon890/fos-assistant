@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive.check.domain;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,13 +40,30 @@ public record ResumeItems(int version, List<Item> items) {
      * @param stoppedAt 대표 멈춤이 멈춘 때
      * @param resumedAt 이어 하기로 다시 시킨 때. 대기 글을 취소하거나 넣기 전에 실패하면 비운다
      * @param released 이어 하려고 닫거나 그만둔 멈춤의 열쇠. 다시 누르면 그만둔 일로 세지 않고 다시 시킬 멈춤으로 센다
+     * @param web 로그인이 풀려 읽지 못한 웹 서비스의 항목 번호(docs/features/proactive/briefing-personalization/design.md 의 「답 고치기(PR3)」). 멈춘 일
+     * 항목은 null 이다. 웹 항목은 멈춤 열쇠와 대화, 일 열쇠가 없다
+     * @param runExecutionIds 웹 항목의 [이어 하기] 읽기 turn 과 그 로그인 카드 뒤에 이어 간 turn 의 루트 실행 번호. 그 실행의 브라우저 범위가 이 서비스 하나다
      */
     public record Item(String id, List<String> stops, String lead, Long conversationId, String work, Instant stoppedAt,
-        Instant resumedAt, List<String> released) {
+        Instant resumedAt, List<String> released, String web, List<Long> runExecutionIds) {
 
         public Item {
-            stops = List.copyOf(stops);
+            stops = stops == null ? List.of() : List.copyOf(stops);
             released = released == null ? List.of() : List.copyOf(released);
+            runExecutionIds = runExecutionIds == null ? List.of() : List.copyOf(runExecutionIds);
+        }
+
+
+        /** 멈춘 일 항목이다. */
+        public Item(String id, List<String> stops, String lead, Long conversationId, String work, Instant stoppedAt, Instant resumedAt,
+            List<String> released) {
+            this(id, stops, lead, conversationId, work, stoppedAt, resumedAt, released, null, List.of());
+        }
+
+
+        /** 로그인이 풀려 읽지 못한 웹 서비스의 항목이다. {@code stoppedAt} 은 그 브리핑이 시작한 때다. */
+        public static Item ofWeb(String id, String web, Instant stoppedAt) {
+            return new Item(id, List.of(), null, null, null, stoppedAt, null, List.of(), web, List.of());
         }
 
 
@@ -53,13 +71,24 @@ public record ResumeItems(int version, List<Item> items) {
         public Item resumed(Instant at, Collection<String> closed) {
             Set<String> all = new LinkedHashSet<>(released);
             all.addAll(closed);
-            return new Item(id, stops, lead, conversationId, work, stoppedAt, at, List.copyOf(all));
+            return new Item(id, stops, lead, conversationId, work, stoppedAt, at, List.copyOf(all), web, runExecutionIds);
         }
 
 
         /** 다시 시킨 때를 비운 값이다. 닫거나 그만둔 멈춤은 남긴다. */
         public Item cleared() {
-            return new Item(id, stops, lead, conversationId, work, stoppedAt, null, released);
+            return new Item(id, stops, lead, conversationId, work, stoppedAt, null, released, web, runExecutionIds);
+        }
+
+
+        /** 그 루트 실행을 더한 값이다. 이미 있으면 그대로다. */
+        public Item withRun(Long rootExecutionId) {
+            if (runExecutionIds.contains(rootExecutionId)) {
+                return this;
+            }
+            List<Long> runs = new ArrayList<>(runExecutionIds);
+            runs.add(rootExecutionId);
+            return new Item(id, stops, lead, conversationId, work, stoppedAt, resumedAt, released, web, runs);
         }
     }
 

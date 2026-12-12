@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
@@ -46,6 +47,7 @@ public class McpServiceConnectTool {
     private final ServiceConnectRequests requests;
     private final BrowserAgentControl control;
     private final BrowserToolAccess access;
+    private final BriefingBrowserScope scope;
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
 
@@ -73,7 +75,25 @@ public class McpServiceConnectTool {
     }
 
 
+    /** 브리핑의 웹 서비스를 읽기만 하는 실행은 카드를 띄우는 연결을 받지 않는다(briefing-personalization 설계 「브리핑 트리의 브라우저 경계」). */
+    private Optional<Map<String, Object>> scopeRefusal(McpCaller caller) {
+        BrowserScopeAccess judged = scope.access(caller);
+        if (judged.refusal() != null) {
+            return Optional.of(judged.refusal());
+        }
+        if (!judged.scoped()) {
+            return Optional.empty();
+        }
+        return Optional.of(McpToolService.jsonFailure(Map.of("status", "read_only", "message", "브리핑의 웹 서비스를 읽기만 하는 일이라 서비스 연결을 시작하지 않았다."),
+            ToolFailureText.alternative("read_only", "연결 없이 읽을 수 있는 것만 읽는다")));
+    }
+
+
     public Map<String, Object> connect(McpCaller caller, ServiceConnectRequest request) {
+        Optional<Map<String, Object>> outOfScope = scopeRefusal(caller);
+        if (outOfScope.isPresent()) {
+            return outOfScope.get();
+        }
         if (request.connectorId() != null) {
             return byConnector(caller, request.connectorId(), request.then());
         }

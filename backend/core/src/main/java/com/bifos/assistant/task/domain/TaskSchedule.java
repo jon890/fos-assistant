@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.application;
+package com.bifos.assistant.task.domain;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -19,7 +19,7 @@ import org.springframework.scheduling.support.CronExpression;
  * 건너뛰고 겹친 시각은 서로 다른 두 순간이 된다. 이 계산은 Spring 의 것을 그대로 따른다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class TaskSchedule {
+public final class TaskSchedule {
 
     /** 시각을 펼칠 때 넘지 않는 횟수다. 최소 간격을 지킨 cron 은 1년에 이만큼 돌지 않는다. */
     static final int MAX_STEPS = 400_000;
@@ -46,7 +46,7 @@ final class TaskSchedule {
 
 
     /** 배포 전에 열린 화면이 보낸 시간대는 서비스 시간대와 같을 때만 받는다. */
-    static void requireServiceZone(String requested, ZoneId zone) {
+    public static void requireServiceZone(String requested, ZoneId zone) {
         if (requested != null && !requested.isBlank() && !zone.getId().equals(requested.strip())) {
             throw invalid("화면을 새로 고친 뒤 다시 저장해 주세요");
         }

@@ -26,6 +26,10 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
+import com.bifos.assistant.browser.domain.WriteClickNames;
+import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
@@ -40,11 +44,13 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +65,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>브라우저는 늘 요청자({@link McpCaller#user()})의 것이고 인자로 사용자나 브라우저를 받지 않는다. 사용자와 관리자의 스위치가 모두 켜져야
  * 쓴다. 탭 열기와 닫기, 화면 안의 조작은 바로 하고, 결제와 증권 주문 단추는 사람에게 넘긴다. 먼저 살펴보기 트리에서는 꺼진 브라우저를
  * 켜지 않는다. 실패 글에 탭 제목과 주소를 넣지 않는다.
+ *
+ * <p>아침 브리핑 트리와 [이어 하기] 읽기 turn, 사건 살펴보기 트리의 호출은 {@link BriefingBrowserScope} 가 먼저 판정한다. 범위가 있는 루트는 그 웹 서비스의
+ * 사이트만 열고 읽고, 범위가 없는 트리는 모두 거절한다(briefing-personalization 설계 「브리핑 트리의 브라우저 경계」).
  */
 @Slf4j
 @Service
@@ -81,6 +90,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final String PURPOSE = "purpose";
     /** {@link #PURPOSE} 의 글자 수 상한이다. 저장은 가린 뒤 더 짧게 자른다. */
     public static final int MAX_PURPOSE = 200;
+    /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
+    private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -95,6 +106,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final BrowserOwnedSites ownedSites;
     private final EarlierLoginCards earlierLogins;
     private final LoginScreenGuard loginGuard;
+    private final BriefingBrowserScope briefingScope;
     private final McpBrowserClicks clicks;
 
 
@@ -123,19 +135,38 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** 지금 화면의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않고 카드를 띄우지 않는다. */
     public Map<String, Object> read(McpCaller caller) {
-        return onScreen(caller, () -> readPage(caller, null));
+        return scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, null, root)));
     }
 
 
     public Map<String, Object> read(McpCaller caller, String tabId) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
-        return ready(caller).orElseGet(() -> readPage(caller, tabId));
+        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root)));
     }
 
 
-    private Map<String, Object> readPage(McpCaller caller, String tabId) {
+    /**
+     * 범위 판정을 먼저 지난 뒤 도구를 돌린다. 범위가 없는 트리면 거절하고, 범위가 있는 루트가 지금 화면을 다루는 도구({@code screen})를 부르면 이 루트가 연
+     * 화면인지와 마감을 본다. 판정하지 않는 실행은 {@code root} 가 null 이다.
+     */
+    private Map<String, Object> scoped(McpCaller caller, boolean screen, Function<BrowserScopeRoot, Map<String, Object>> action) {
+        BrowserScopeAccess judged = briefingScope.access(caller);
+        if (judged.refusal() != null) {
+            return judged.refusal();
+        }
+        if (judged.scoped() && screen) {
+            Optional<Map<String, Object>> refused = briefingScope.beforeScreen(judged.root(), caller.user().id());
+            if (refused.isPresent()) {
+                return refused.get();
+            }
+        }
+        return action.apply(judged.root());
+    }
+
+
+    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root) {
         Map<String, Object> failure = new LinkedHashMap<>();
-        ScreenRead screen = readPage(caller, tabId, failure, false);
+        ScreenRead screen = readPage(caller, tabId, failure, false, root);
         if (screen == null) {
             return failure;
         }
@@ -146,7 +177,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("title", read.title());
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
-        body.put("elements", read.modelElements());
+        // 읽기만 하는 범위에서는 넓힌 누르기로 받는 요소에도 누를 수 있다는 표시를 붙인다
+        body.put("elements", root == null ? read.modelElements() : read.wideModelElements(WriteClickNames::write));
         body.put("elements_truncated", read.elementsTruncated());
         body.put("notice", PAGE_NOTICE);
         return McpToolService.success(JSON.writeValueAsString(body));
@@ -155,19 +187,19 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** 그 탭의 보이는 영역을 찍어 그림 조각으로 돌려준다(「PR4 화면 사진」). 카드를 띄우지 않는다. 사진은 저장하지 않는다. */
     public Map<String, Object> screenshot(McpCaller caller) {
-        return onScreen(caller, () -> screenshotPage(caller, null));
+        return scoped(caller, true, root -> onScreen(caller, () -> screenshotPage(caller, null, root)));
     }
 
 
     public Map<String, Object> screenshot(McpCaller caller, String tabId) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
-        return ready(caller).orElseGet(() -> screenshotPage(caller, tabId));
+        return scoped(caller, true, root -> ready(caller).orElseGet(() -> screenshotPage(caller, tabId, root)));
     }
 
 
-    private Map<String, Object> screenshotPage(McpCaller caller, String tabId) {
+    private Map<String, Object> screenshotPage(McpCaller caller, String tabId, BrowserScopeRoot root) {
         Map<String, Object> failure = new LinkedHashMap<>();
-        ScreenRead screen = readPage(caller, tabId, failure, true);
+        ScreenRead screen = readPage(caller, tabId, failure, true, root);
         if (screen == null) {
             return failure;
         }
@@ -203,7 +235,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Optional<Map<String, Object>> refuseAct(McpCaller caller) {
-        if (access.writeBlocked(caller)) {
+        BrowserScopeAccess judged = briefingScope.access(caller);
+        if (judged.refusal() != null) {
+            return Optional.of(judged.refusal());
+        }
+        // 범위가 있는 루트([이어 하기] 읽기 turn 포함)는 읽기 전용이라 글 넣기와 조작을 늘 거절한다
+        if (judged.scoped() || access.writeBlocked(caller)) {
             return Optional.of(McpBrowserActPlan.readOnly());
         }
         return McpBrowserActPlan.noConversation(caller);
@@ -216,7 +253,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return BrowserOwnedSites.listUnavailable();
         }
-        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false);
+        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null);
         if (screen == null) {
             return failure;
         }
@@ -264,17 +301,18 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      *
      * @param expectedTab 읽으려던 탭 번호. 지금 화면이 그 탭이 아니면 화면이 바뀐 것으로 본다. 지금 화면을 그대로 읽으면 null 이다
      */
-    private ScreenRead readPage(McpCaller caller, String expectedTab, Map<String, Object> failure, boolean screenshot) {
+    private ScreenRead readPage(McpCaller caller, String expectedTab, Map<String, Object> failure, boolean screenshot, BrowserScopeRoot root) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
             failure.putAll(BrowserOwnedSites.listUnavailable());
             return null;
         }
-        return readPage(caller, sites.get(), expectedTab, failure, screenshot);
+        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root);
     }
 
 
-    private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot) {
+    private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
+        BrowserScopeRoot root) {
         BrowserTabScope scope = caller.browserTabScope();
         ScreenRead screen;
         try {
@@ -303,6 +341,17 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (read.status() == PageReadStatus.OK && ownedSites.refuseRead(caller, read, failure)) { // 읽은 문서의 사이트로 다시 판정한다. 맞거나 알 수 없으면 내용을 버린다
             return null;
         }
+        if (read.status() == PageReadStatus.OK && root != null) {
+            // 범위가 있는 루트는 지금 서비스의 사이트와 그 로그인 화면만 읽는다. 밖이면 읽은 내용을 버린다
+            Optional<Map<String, Object>> outside = briefingScope.onPage(root, caller, screen.tabId(), read.site());
+            if (outside.isPresent()) {
+                failure.putAll(outside.get());
+                return null;
+            }
+            if (!screenshot) {
+                briefingScope.read(root, caller, screen.tabId(), read.site());
+            }
+        }
         if (read.status() == PageReadStatus.OK) {
             // 로그인 화면이면 앞 turn 의 카드를 이어받지 않고 이 turn 의 카드를 띄우게 먼저 닫는다
             earlierLogins.siteUsed(caller.originExecution(), read.site());
@@ -316,20 +365,20 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
         taskKnowledgeTrail.visitScreen(caller.executionId(), read.site());
-        runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), screen.tabId(), read.site());
+        frame(caller, root, screen.tabId(), read.site());
         return screen;
     }
 
 
     /** 읽기용 링크와 펼치기 단추만 카드 없이 조작한다. 쓰기가 필요하면 화면 조작 도구를 안내한다. */
     public Map<String, Object> click(McpCaller caller, String ref) {
-        return onScreen(caller, "화면을 찾지 못했다", () -> clicks.click(caller, null, ref, this));
+        return scoped(caller, true, root -> onScreen(caller, "화면을 찾지 못했다", () -> clicks.click(caller, null, ref, this, root)));
     }
 
 
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
-        return ready(caller).orElseGet(() -> clicks.click(caller, tabId, ref, this));
+        return scoped(caller, true, root -> ready(caller).orElseGet(() -> clicks.click(caller, tabId, ref, this, root)));
     }
 
 
@@ -341,6 +390,17 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return McpToolService.jsonFailure(
                 Map.of("status", "invalid_url", "message", "http 나 https 의 공개 웹 주소만 열 수 있다. 내부 주소와 파일 주소는 열지 않는다."),
                 ToolFailureText.askUser("invalid_url"));
+        }
+        BrowserScopeAccess judged = briefingScope.access(caller);
+        if (judged.refusal() != null) {
+            return judged.refusal();
+        }
+        BrowserScopeRoot root = judged.root();
+        if (root != null) {
+            Optional<Map<String, Object>> outside = briefingScope.beforeOpen(root, url.strip());
+            if (outside.isPresent()) {
+                return outside.get();
+            }
         }
         Optional<Map<String, Object>> off = off(caller, url);
         if (off.isPresent()) {
@@ -355,15 +415,18 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return BrowserOwnedSites.listUnavailable();
         }
-        BrowserStart started = access.start(caller);
+        // 웹 서비스를 읽는 브리핑 루트의 열기는 살펴보기 트리여도 꺼진 브라우저를 켜고, 자리가 없으면 잠시 기다린다
+        boolean scopedStart = root != null && root.briefing();
+        BrowserStart started = startWaiting(caller, root, scopedStart);
         if (started.strained()) {
             return McpBrowserActPlan.strained();
         }
         if (started.failed().isPresent()) {
-            return startFailure(started.failed().get());
+            return root != null && started.failed().get() == ErrorCode.BROWSER_CAPACITY ? BriefingBrowserScope.capacityWait()
+                : startFailure(started.failed().get());
         }
         try {
-            var opened = tabs.navigate(caller.user().id(), url.strip(), access.canStart(caller), sites.get());
+            var opened = tabs.navigate(caller.user().id(), url.strip(), scopedStart || access.canStart(caller), sites.get());
             if (opened.isEmpty()) {
                 return McpBrowserActPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
             }
@@ -378,8 +441,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return blocked.get();
             }
             String arrivedSite = WebHosts.host(arrived);
+            if (root != null) {
+                // 도착한 화면이 지금 서비스의 사이트나 그 로그인 화면이어야 이 루트가 연 화면이 된다
+                Optional<Map<String, Object>> outside = briefingScope.afterOpen(root, caller, opened.get().id(), arrived);
+                if (outside.isPresent()) {
+                    return outside.get();
+                }
+            }
             taskKnowledgeTrail.visitScreen(caller.executionId(), arrivedSite);
-            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), opened.get().id(), arrivedSite);
+            frame(caller, root, opened.get().id(), arrivedSite);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "site", arrivedSite));
             if (started.restarted()) {
                 body.put("browser_restarted", McpBrowserActPlan.RESTARTED_NOTICE);
@@ -390,6 +460,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return McpBrowserActPlan.loginInProgress();
             }
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
+                if (root != null) {
+                    return BriefingBrowserScope.capacityWait();
+                }
                 access.post(caller, Reason.BROWSER_CAPACITY);
                 return capacity();
             }
@@ -404,6 +477,37 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 tabs.crashed(caller.user().id(), crashed.tabId());
             }
             return unavailable();
+        }
+    }
+
+
+    /**
+     * 브라우저를 켜 둔다. 범위가 있는 루트는 동시 실행 상한에 걸리면 자리를 잠시 기다리며 다시 켜 본다(briefing-personalization 설계 「브라우저 켜기와 자리
+     * 기다림」). 그래도 차 있으면 상한 실패를 그대로 돌려주고, 부르는 쪽이 같은 호출을 다시 하라고 답한다.
+     */
+    private BrowserStart startWaiting(McpCaller caller, BrowserScopeRoot root, boolean scopedStart) {
+        BrowserStart started = access.start(caller, scopedStart);
+        if (root == null) {
+            return started;
+        }
+        long until = System.nanoTime() + briefingScope.capacityWait(root).toNanos();
+        while (started.failed().filter(code -> code == ErrorCode.BROWSER_CAPACITY).isPresent() && System.nanoTime() < until) {
+            try {
+                Thread.sleep(Math.min(CAPACITY_RETRY.toMillis(), Math.max(1, Duration.ofNanos(until - System.nanoTime()).toMillis())));
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return started;
+            }
+            started = access.start(caller, scopedStart);
+        }
+        return started;
+    }
+
+
+    /** 브라우저 카드에 그 화면을 적는다. 브리핑 루트가 웹 서비스를 읽는 동안은 적지 않아 브리핑 답에 화면 카드가 붙지 않는다. */
+    private void frame(McpCaller caller, BrowserScopeRoot root, String tabId, String site) {
+        if (root == null || !root.briefing()) {
+            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, site);
         }
     }
 

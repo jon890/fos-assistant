@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -35,6 +36,7 @@ import org.springframework.stereotype.Component;
  * 사실을 구역에 적는다. 답 글은 이력처럼 그림 경로를 가린다. 경로가 남으면 모델이 그 경로를 그림 도구에 적고 fos-ctx 가 막는다.
  */
 @Component
+@Slf4j
 @RequiredArgsConstructor
 public class ReplyInput {
 
@@ -102,6 +104,22 @@ public class ReplyInput {
         ResumeRecords records = resumeRecords.getIfAvailable();
         String text = records == null ? "" : records.sectionOf(user, conversationId, resumes);
         return text.isEmpty() ? section : new ReplySection(section.text() + text, section.extras(), section.labels());
+    }
+
+
+    /** [이어 하기] 로 보낸 글이 든 turn 의 루트 실행이 생겼다고 알린다({@link ResumeRecords#started}). 던지지 않는다. */
+    public void resumeStarted(CurrentUser user, Long conversationId, List<ResumeRef> resumes, Long rootExecutionId) {
+        if (resumes.isEmpty()) {
+            return;
+        }
+        try {
+            ResumeRecords records = resumeRecords.getIfAvailable();
+            if (records != null) {
+                records.started(user, conversationId, resumes, rootExecutionId);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("이어 하기 turn 의 실행을 알리지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+        }
     }
 
 

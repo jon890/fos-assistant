@@ -417,6 +417,11 @@ assistant:
       enabled: true
       # 멈춘 때가 이만큼 안인 일만 모은다
       window: 7d
+    briefing-web:
+      # 아침 브리핑이 웹 서비스 하나를 읽는 시간 상한. 넘으면 그 서비스는 「읽지 못했어요」 다(briefing-personalization 설계)
+      read-limit: 5m
+      # 브라우저를 켤 자리가 없을 때 한 번의 열기가 자리를 기다리는 상한
+      capacity-wait: 20s
   event-watch:
     # 사건 감지의 목록 확인이 도는 때(초 포함 6필드, ADR-20261105 / event-watch). 검사에서는 - 로 끈다
     check-cron: "0 */15 * * * *"

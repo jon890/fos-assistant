@@ -24,6 +24,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,6 +49,7 @@ public class McpBrowserClicks {
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
+    private final BriefingBrowserScope briefingScope;
 
 
     /**
@@ -54,8 +57,10 @@ public class McpBrowserClicks {
      *
      * @param replies 다른 화면 도구와 같은 글의 결과를 만드는 쪽
      * @param expectedTab 누르려던 탭 번호. 지금 화면이 그 탭이 아니면 누르지 않는다. 지금 화면에 그대로 누르면 null 이다
+     * @param root 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)의 루트. 범위가 없으면 null 이다. 범위가 있으면 지금 서비스의 사이트 화면에서만 누르고, 링크
+     * 목적지도 그 사이트여야 하며, 넓힌 누르기(탭 모양, 정할 수 없는 단추)를 카드 없이 받는다. 그 로그인 화면의 누르기는 로그인 화면 판정이 거절한다
      */
-    public Map<String, Object> click(McpCaller caller, String expectedTab, String ref, BrowserClickReplies replies) {
+    public Map<String, Object> click(McpCaller caller, String expectedTab, String ref, BrowserClickReplies replies, BrowserScopeRoot root) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
             return BrowserOwnedSites.listUnavailable();
@@ -63,6 +68,7 @@ public class McpBrowserClicks {
         PageClick click;
         String tabId = expectedTab;
         AtomicBoolean oauth = new AtomicBoolean();
+        AtomicBoolean outside = new AtomicBoolean();
         try {
             // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다
             ScreenRead seen = tabs.read(caller.user().id(), null, sites.get());
@@ -80,14 +86,22 @@ public class McpBrowserClicks {
                     return blank.get();
                 }
             }
+            if (root != null && seen.read().status() == PageReadStatus.OK) {
+                Optional<Map<String, Object>> away = briefingScope.onPage(root, caller, target, seen.read().site());
+                if (away.isPresent()) {
+                    return away.get();
+                }
+            }
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
                 Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(ref));
                 if (login.isPresent()) {
                     return login.get();
                 }
             }
+            Predicate<String> blocked = LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller))
+                .or(url -> purchase.restrictFreeClick(caller, target, url));
             click = acts.click(caller.user().id(), new PageActScreen(expectedTab, seen, sites.get()), ref,
-                LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller)).or(url -> purchase.restrictFreeClick(caller, target, url)));
+                root == null ? blocked : blocked.or(briefingScope.outsideMarking(root, outside)), root != null);
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -107,16 +121,24 @@ public class McpBrowserClicks {
         if (oauth.get() && click.status() == PageClick.Status.OWNED_SITE) {
             return LoginScreenGuard.oauthRefusal();
         }
+        if (outside.get() && click.status() == PageClick.Status.OWNED_SITE) {
+            return BriefingBrowserScope.outsideLink();
+        }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
             if (click.status() == PageClick.Status.CLICKED) {
                 taskKnowledgeTrail.visitScreen(caller.executionId(), click.site());
             }
-            if (tabId != null) {
+            // 브리핑 루트가 웹 서비스를 읽는 동안은 화면 카드에 적지 않는다
+            if (tabId != null && (root == null || !root.briefing())) {
                 runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, click.site());
             }
         }
         String status = click.status().name().toLowerCase(Locale.ROOT);
+        if (root != null && click.status() == PageClick.Status.WRITE_REQUIRED) {
+            return McpToolService.jsonFailure(Map.of("status", status, "message", "읽기만 하는 일이라 이 요소는 누르지 않았다. 글을 넣거나 바꾸는 요소는 다루지 않는다."),
+                ToolFailureText.alternative(status, "누르지 않고 읽을 수 있는 것만 읽거나 이 서비스는 그만 읽는다"));
+        }
         return switch (click.status()) {
             case CLICKED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "site", click.site(),
                 "message", "눌렀다.")));

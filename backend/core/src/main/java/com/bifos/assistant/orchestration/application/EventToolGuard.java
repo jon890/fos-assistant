@@ -45,10 +45,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class EventToolGuard {
 
     /** 사건 실행 트리에서 막을 때 모델이 받는 글이다. 붙은 플러그인의 읽기 도구로 이어 가게 한다. */
-    static final ToolFailureText EVENT_MESSAGE = ToolFailureText.alternative(
+    public static final ToolFailureText EVENT_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 보지 않는 새 사건 살펴보기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구로 살펴본다");
     /** 아침 브리핑 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261130 / morning-briefing). */
-    static final ToolFailureText BRIEFING_MESSAGE = ToolFailureText.alternative(
+    public static final ToolFailureText BRIEFING_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 보지 않는 아침 브리핑이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구로 살펴본다");
     /** 맡길 일 탭의 비서 제안 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261208 / task-suggestions). */
     static final ToolFailureText SUGGEST_MESSAGE = ToolFailureText.alternative(
