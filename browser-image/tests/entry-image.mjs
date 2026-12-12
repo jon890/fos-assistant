@@ -170,6 +170,8 @@ try {
   const old = await until(async () =>
     (await pages()).find((each) => each.url.endsWith("/entry-old")),
   );
+  // 먼저 열어 둔 창이 앞에 있으면 가려진 여는 항목 화면이 그려지지 않아 누르기가 끝나지 않는다. 여는 항목 화면을 앞으로 가져온다
+  await page.send("Page.bringToFront");
   // 먼저 열어 둔 창이 지금 화면이 되지 않게 쓰지 않는 플러그인 창으로 알린다
   const aside = {
     pluginTabs: [{ id: old.id, active: false, guarded: false }],
