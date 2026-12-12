@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,7 +45,7 @@ import org.junit.jupiter.api.Test;
  * 경계」, 「서비스마다의 시간과 결과」). 주소는 지어낸 값이고 시간은 시계를 옮겨 본다.
  */
 class BriefingBrowserScopeTest {
-    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final Instant START = Instant.parse("2026-11-02T22:00:00Z");

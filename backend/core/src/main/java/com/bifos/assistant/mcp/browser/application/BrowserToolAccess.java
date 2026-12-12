@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
@@ -42,7 +42,7 @@ public class BrowserToolAccess {
     private final BrowserRefusalNotices notices;
     private final BrowserTurnRequests turns;
     private final BriefingBrowserScope scope;
-    private final BrowserToolResources resources;
+    private final McpBrowserTabDefinitions resources;
 
 
     public boolean canStart(McpCaller caller) {

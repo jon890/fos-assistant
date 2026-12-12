@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 대화의 사이트 연결 도구다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」, 「PR2 맡는 사이트」). */
 class McpServiceConnectToolTest {
-    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);

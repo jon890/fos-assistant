@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
 import java.util.function.Supplier;
@@ -78,7 +78,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     private final LoginPages pages;
     private final Clock clock;
     private final Map<Long, BrowserScopeRoot> roots = new ConcurrentHashMap<>();
-    private final BrowserToolResources resources;
+    private final McpBrowserTabDefinitions resources;
 
 
     /**

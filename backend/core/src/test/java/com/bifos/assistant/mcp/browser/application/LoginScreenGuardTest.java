@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -34,7 +34,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 /** 로그인 화면에서 비서의 화면 조작을 거절하는지 본다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서 도구 거절」, 스펙 REQ31). */
 class LoginScreenGuardTest {
-    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private final LoginPages pages = mock(LoginPages.class);
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);

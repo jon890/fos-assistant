@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -64,7 +64,7 @@ public class McpBrowserLoginNeededTool {
     private final BrowserToolSites toolSites;
     private final McpBrowserTabTools pageTools;
     private final BriefingBrowserScope scope;
-    private final BrowserToolResources resources;
+    private final McpBrowserTabDefinitions resources;
 
 
     /**

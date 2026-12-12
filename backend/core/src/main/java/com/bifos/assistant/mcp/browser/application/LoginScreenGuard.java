@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
@@ -41,7 +41,7 @@ public class LoginScreenGuard {
     private final BrowserLoginRequests requests;
     private final BrowserTabControl tabs;
     private final SavedLoginProperties properties;
-    private final BrowserToolResources resources;
+    private final McpBrowserTabDefinitions resources;
 
 
     /**
@@ -110,7 +110,7 @@ public class LoginScreenGuard {
 
 
     /** 그 주소가 OAuth 승인 요청이면 열지 않는 결과다. 아니면 빈 값이다. */
-    public static Optional<Map<String, Object>> oauth(String url, BrowserToolResources resources) {
+    public static Optional<Map<String, Object>> oauth(String url, McpBrowserTabDefinitions resources) {
         return OAuthRequests.authorize(url) ? Optional.of(oauthRefusal(resources)) : Optional.empty();
     }
 
@@ -128,12 +128,12 @@ public class LoginScreenGuard {
 
 
     /** OAuth 승인 요청 주소라 열거나 옮겨 가지 않았다는 결과다. */
-    public static Map<String, Object> oauthRefusal(BrowserToolResources resources) {
+    public static Map<String, Object> oauthRefusal(McpBrowserTabDefinitions resources) {
         return refuse(resources, LOGIN_SCREEN, resources.text(BrowserToolText.LOGIN_SCREEN_OAUTH_MESSAGE));
     }
 
 
-    private static Map<String, Object> refuse(BrowserToolResources resources, String status, String message) {
+    private static Map<String, Object> refuse(McpBrowserTabDefinitions resources, String status, String message) {
         return McpToolService.jsonFailure(Map.of("status", status, "message", message), ToolFailureText.alternative(status, resources.text(BrowserToolText.LOGIN_SCREEN_NEXT)));
     }
 }

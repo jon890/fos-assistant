@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import java.util.Map;
@@ -17,7 +16,7 @@ class McpBrowserTabCallsTest {
     @Test
     @DisplayName("안전 표의 모든 화면 도구에 실제 호출 처리가 있다")
     void registersAllScreenTools() {
-        var calls = calls(new McpBrowserTabDefinitions(new BrowserToolResources()));
+        var calls = calls(new McpBrowserTabDefinitions());
 
         assertThat(BrowserScreenTools.RULES.keySet()).allSatisfy(name -> assertThat(calls.screenHandler(name)).as(name).isNotNull());
     }

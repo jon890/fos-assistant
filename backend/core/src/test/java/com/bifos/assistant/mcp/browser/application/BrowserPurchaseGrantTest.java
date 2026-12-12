@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +39,7 @@ import java.util.Optional;
 
 /** 구매 탭 허락이 지키는 조건만 보는지 본다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). */
 class BrowserPurchaseGrantTest {
-    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
     private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, null, null, null, RESOURCES);
 
     private static final String PRODUCT = "https://shop.example.test/products/123";

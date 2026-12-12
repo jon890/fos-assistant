@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -32,7 +32,7 @@ public class BrowserOwnedSites {
     private static final String STATUS = ServiceConnectRequests.PLUGIN_SITE;
     private final ConnectorSiteOwners owners;
     private final ServiceConnectRequests requests;
-    private final BrowserToolResources resources;
+    private final McpBrowserTabDefinitions resources;
 
 
     /** 그 주소를 플러그인이 맡으면 도구 결과를, 맡지 않으면 빈 값을 준다. */

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 /** 모델이 낸 단계를 방금 읽은 화면과 맞춰 보고 사람 몫은 거절하거나 멈출 곳으로 두는지 본다. */
 class McpBrowserActPlanTest {
-    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
     private static final McpBrowserActPlan PLAN = new McpBrowserActPlan(RESOURCES);
 
     private static final PageRead READ = new PageRead(PageReadStatus.OK, "booking.example.com", "신청서", "본문", false, List.of(

@@ -34,7 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class McpToolCatalogTest {
-    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
 
     @Test
@@ -80,7 +80,7 @@ class McpToolCatalogTest {
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpBrowserTabDefinitions(RESOURCES));
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -207,7 +207,7 @@ class McpToolCatalogTest {
             });
         }
         var leads = new HashSet<>(McpToolCatalog.ENGLISH_LEADS.keySet());
-        var browserNames = new McpBrowserTabDefinitions(RESOURCES).leads().keySet();
+        var browserNames = RESOURCES.leads().keySet();
         assertThat(leads).doesNotContainAnyElementsOf(browserNames);
         leads.addAll(browserNames);
         assertThat(leads).as("영어 요지에 없어진 도구의 항목이 남지 않는다").isEqualTo(names);
@@ -281,7 +281,7 @@ class McpToolCatalogTest {
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpBrowserTabDefinitions(RESOURCES));
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
     }
 
 

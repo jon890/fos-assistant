@@ -106,9 +106,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final LoginScreenGuard loginGuard;
     private final BriefingBrowserScope briefingScope;
     private final McpBrowserClicks clicks;
-    private final BrowserToolResources resources;
+    private final McpBrowserTabDefinitions resources;
     private final McpBrowserActPlan actPlan;
-    private final McpBrowserTabDefinitions definitions;
 
 
     /**
@@ -526,7 +525,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public List<Map<String, Object>> definitions() {
-        return definitions.all();
+        return resources.all();
     }
 
 

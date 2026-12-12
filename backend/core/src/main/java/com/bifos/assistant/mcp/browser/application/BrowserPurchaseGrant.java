@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -43,7 +43,7 @@ public class BrowserPurchaseGrant {
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
     private final BrowserPageActs acts;
-    private final BrowserToolResources resources;
+    private final McpBrowserTabDefinitions resources;
 
 
     /**

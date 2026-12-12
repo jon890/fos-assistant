@@ -61,7 +61,7 @@ import org.junit.jupiter.api.Test;
 
 /** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 class McpBrowserPageReadTest {
-    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
@@ -246,7 +246,7 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("열기 도구 설명은 주소를 받으면 지금 화면을 읽기 전에 열라고 하고, 읽기 도구 설명은 먼저 열라고 가리킨다")
     void describesOpenBeforeRead() {
-        Map<String, String> descriptions = new McpBrowserTabDefinitions(RESOURCES).all().stream()
+        Map<String, String> descriptions = RESOURCES.all().stream()
             .collect(Collectors.toMap(tool -> (String)tool.get("name"), tool -> (String)tool.get("description")));
 
         assertThat(descriptions.get(McpBrowserTabTools.OPEN)).contains("주소를 줬거나", "지금 화면을 먼저 읽지 않고", "browser_page_read", "열어 달라고 하지 않는다");
@@ -452,6 +452,6 @@ class McpBrowserPageReadTest {
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             earlierLogins, loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES), RESOURCES, new McpBrowserActPlan(RESOURCES), new McpBrowserTabDefinitions(RESOURCES));
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES), RESOURCES, new McpBrowserActPlan(RESOURCES));
     }
 }

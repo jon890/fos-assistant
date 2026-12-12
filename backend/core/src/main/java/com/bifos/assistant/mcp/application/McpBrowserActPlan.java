@@ -52,7 +52,7 @@ public class McpBrowserActPlan {
     private static final Set<String> TEXT_INPUTS = Set.of("text", "search", "email", "tel", "url", "number");
     private static final Set<String> TEXT_KINDS = Set.of("textarea", "editor");
 
-    private final BrowserToolResources resources;
+    private final McpBrowserTabDefinitions resources;
 
 
     Optional<Map<String, Object>> noConversation(McpCaller caller) {

@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-class BrowserToolResourcesTest {
+class McpBrowserTabDefinitionsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
 
@@ -30,7 +30,7 @@ class BrowserToolResourcesTest {
         var rules = new HashMap<>(BrowserScreenTools.RULES);
         rules.put(BrowserScreenTools.READ, new Rule(Kind.READ, false, true));
 
-        var definitions = new McpBrowserTabDefinitions(new BrowserToolResources(resource), rules);
+        var definitions = new McpBrowserTabDefinitions(resource, rules);
 
         assertThat(definitions.all()).extracting(tool -> tool.get("name"))
             .containsExactly(BrowserScreenTools.SCREENSHOT, BrowserScreenTools.OPEN, BrowserScreenTools.CLICK, BrowserScreenTools.ACT);
@@ -44,7 +44,7 @@ class BrowserToolResourcesTest {
         JsonNode resource = resource();
         ((ObjectNode)resource.path("texts")).put(BrowserToolText.HUMAN_HELD_MESSAGE.id(), "사람이 화면을 쓰는 중이다. {wrong}.");
 
-        assertThatIllegalArgumentException().isThrownBy(() -> new BrowserToolResources(resource))
+        assertThatIllegalArgumentException().isThrownBy(() -> new McpBrowserTabDefinitions(resource, BrowserScreenTools.RULES))
             .withMessageContaining(BrowserToolText.HUMAN_HELD_MESSAGE.id());
     }
 
@@ -52,7 +52,7 @@ class BrowserToolResourcesTest {
     @Test
     @DisplayName("플러그인 이름의 달러 기호, 역슬래시, 중괄호는 결과 글에 그대로 넣는다")
     void keepsLiteralArguments() {
-        var resources = new BrowserToolResources();
+        var resources = new McpBrowserTabDefinitions();
 
         assertThat(resources.text(BrowserToolText.PLUGIN_SITE_CONNECTED_NEXT, "플러그인 $1 \\{title}"))
             .isEqualTo("플러그인 $1 \\{title} 플러그인 도구로 일을 한다");
