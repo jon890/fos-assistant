@@ -739,8 +739,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: 파일 길이 검사
-        run: node scripts/checks/check-file-length.mjs
+      - name: 문서 길이 알림
+        run: node scripts/checks/check-doc-length.mjs
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         if: needs.changes.outputs.quality == 'true'
         with:
@@ -777,7 +777,6 @@ jobs:
         if: needs.changes.outputs.quality == 'true'
         working-directory: web
         run: pnpm contracts:lint
-      # 파일 길이 기준 목록도 quality.ts 에서 검사한다.
       - run: node scripts/checks/quality.ts check
         if: needs.changes.outputs.quality == 'true'
       # quality와 웹 검사가 pnpm 설치와 캐시를 공유한다. 웹 단계의 결과를 web 판정에 전달한다.

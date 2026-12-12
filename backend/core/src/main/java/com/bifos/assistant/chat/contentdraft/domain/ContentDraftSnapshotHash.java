@@ -1,8 +1,7 @@
-package com.bifos.assistant.chat.contentdraft.application;
+package com.bifos.assistant.chat.contentdraft.domain;
 
 import java.util.Comparator;
 
-import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.ArrayList;
@@ -20,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** v1 tuple과 UTF-8 직렬화로 compiler의 응답 전체를 요청과 대조한다. */
-@Slf4j
+@Slf4j(topic = "com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotHash")
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ContentDraftSnapshotHash {
     private static final JsonMapper JSON = JsonMapper.builder().build();

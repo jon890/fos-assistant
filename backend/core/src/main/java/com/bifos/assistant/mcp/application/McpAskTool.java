@@ -39,16 +39,24 @@ public class McpAskTool {
         + "그 기억으로만 정해지는 조건은 정해지지 않았으니 ask_user 로 물어 정하되 기억한 선호를 권장으로 고르라고 적는다. "
         + "사용자가 대화에서 앞으로도 그렇게 하라고 직접 말해 둔 선호는 정해진 조건으로 적는다. ";
 
+    /**
+     * 권장은 결정이 아니라 제안이라고 알리는 글이다. 맡긴 지시가 "답을 받기 전에 정하지 말라" 고 하면 맡은 에이전트가 권장 칸을 비워 거절받고 묻지 않고
+     * 끝낸 실패가 있었다(품질 묶음 문항 {@code card-answer-becomes-recommendation}, 2026-12-11). 도구 설명과 거절 글에 함께 둔다.
+     */
+    static final String RECOMMENDED_IS_SUGGESTION = "선택지가 있으면 권장을 꼭 둔다. 권장은 사람이 고르기 전에 미리 골라 보이는 제안일 뿐 결정이 아니므로, "
+        + "맡긴 지시가 답을 받기 전에 정하지 말라고 해도 권장을 둔다. 고를 근거가 없으면 한쪽을 권장하고 reason 에 근거가 없어 먼저 골라 두었다고 쓴다. ";
+
     private static final String DESCRIPTION = "다른 에이전트가 맡긴 일을 하는 중에 확실하지 않아 사람이 정해야 하는 것이 생기면 부른다. 결과 글에 질문을 쓰지 않고 이 도구로 묻는다. "
         + "질문은 그 일의 카드에 질문 카드로 보이고, 부른 뒤에는 지금까지 한 것을 짧게 정리하고 이 실행을 끝낸다. 사람이 답하면 같은 session 으로 답이 와서 멈춘 단계부터 이어 간다. "
         + "그때 브라우저 화면은 그사이 바뀌었을 수 있으니 다시 열어 확인한다. "
         + "questions 는 1~" + AskContent.MAX_QUESTIONS + "개다. 질문마다 text(묻는 문장), why(사람이 이 일의 흐름을 보지 않고도 알도록 왜 묻는지 한 줄), "
         + "header(짧은 이름표, 선택)를 넣는다. 고를 것이 있으면 options(1~" + AskContent.MAX_OPTIONS + "개, label 과 선택 description, emoji)를 주고, "
         + "권장 선택지 하나에 recommended 를 true 로 두며(multiple 이면 권장 조합 여럿) reason 에 권장 이유를 쓴다. 선택지가 없으면 직접 입력 칸만 보이고 reason 을 넣지 않는다. "
+        + RECOMMENDED_IS_SUGGESTION
         + "묻기 전에 관련된 개인 맥락 주제 문서를 읽는다. 기억한 선호가 답을 정해 주는 것처럼 보여도 그 선호가 질문 카드 답에서 넓혀 남긴 것이면 묻고, 그 답을 권장으로 고르며 "
         + "reason 에 기억에서 왔다고 쓴다(예: 지난번에 중요한 일정만 정리하기로 했어요). 사용자가 대화에서 직접 앞으로도 그렇게 하라고 말해 둔 선호는 묻지 않고 따르며 "
         + "결과 글에 말씀하신 대로 했다고 적는다. 비밀번호, 인증번호, 카드 번호 같은 비밀값은 묻지 않는다. 그런 값은 로그인 카드나 넘기기를 쓴다. "
-        + "한 실행에서 한 번만 부른다. 맡긴 실행이 아직 돌면 그 실행이 끝나거나 멈춘 뒤 묻는다.";
+        + "질문이 올라가는 호출은 한 실행에 한 번이다. 모양 때문에 거절되면 적힌 칸을 고쳐 다시 부른다. 맡긴 실행이 아직 돌면 그 실행이 끝나거나 멈춘 뒤 묻는다.";
 
     private final DelegatedAsks asks;
 
@@ -58,7 +66,8 @@ public class McpAskTool {
         List<String> problems = content.problems();
         if (!problems.isEmpty()) {
             Map<String, Object> body = failureBody("INVALID_ASK", "질문 카드로 그릴 수 없는 곳이 있다: " + String.join(", ", problems));
-            return McpToolService.jsonFailure(body, ToolFailureText.alternative("질문 카드로 그릴 수 없다.", "적힌 칸을 고쳐 ask_user 를 다시 부른다"));
+            return McpToolService.jsonFailure(body, ToolFailureText.alternative("질문 카드로 그릴 수 없다.",
+                "적힌 칸을 고쳐 ask_user 를 다시 부른다. " + RECOMMENDED_IS_SUGGESTION.strip()));
         }
         if (!Objects.equals(caller.context().sessionId(), caller.context().rootSessionId())) {
             return failure("NOT_ALLOWED", "하위 에이전트에서는 묻지 못한다.", "물을 것을 결과로 돌려주고 부모 에이전트가 묻는다");

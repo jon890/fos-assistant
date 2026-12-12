@@ -51,7 +51,7 @@ import java.util.Optional;
  * {@link ChatService#stop} 을 부른다. 멈추기가 실패하면 까닭을 되돌리고 {@link #STOP_ATTEMPTS} 번까지 다시 시도한다.
  * {@link #close} 뒤에는 까닭을 정하지 않고 멈추기를 부르지 않는다.
  */
-public class ProactiveCheckRun implements CheckTurn {
+class ProactiveCheckRun implements CheckTurn {
 
     static final String START_NOTICE = "먼저 살펴보기를 시작했어요";
     static final String NOTHING_NEW_NOTICE = "살펴봤지만 새로 알릴 것이 없어요";

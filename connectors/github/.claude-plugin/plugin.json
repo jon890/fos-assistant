@@ -1,6 +1,6 @@
 {
   "name": "github",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "GitHub 이슈를 찾고 읽고, 이슈를 등록하고 댓글과 라벨을 다는 플러그인 plugin",
   "skills": "./skills"
 }
