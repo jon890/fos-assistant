@@ -12,6 +12,7 @@
 //   loop <초> [--every <초>]        사용자가 직접 넘기는 동안 주기적으로 찍고(기본 2초), 거의 같은 화면은 지운다
 //   frames <영상> [--fps <값>]      화면 녹화에서 ffmpeg 로 프레임을 뽑고(기본 0.5), 거의 같은 화면은 지운다
 //   window                          미러링 창의 자리와 크기(point)를 보인다
+//   diffs <이미지> <이미지> [...]    이웃한 두 이미지마다 픽셀 평균 차이를 한 줄씩 보인다(이미지가 n 장이면 n-1 줄)
 //
 // 좌표는 미러링 창 왼쪽 위 기준이고, see 가 저장한 캡처(scale 1)의 픽셀 좌표와 같다.
 // 캡처와 프레임은 저장소 root 의 .orch/previews/<앱>/ 에 둔다. 커밋하지 않는 자리다.
@@ -158,6 +159,17 @@ function main(argv: string[]): number {
     case "key":
     case "window":
       return runMirror(root, [command, ...rest]);
+    case "diffs": {
+      if (rest.length < 2) throw new UsageError("diffs 는 이미지를 두 장 이상 받는다");
+      const binary = mirrorBinary(root);
+      for (let k = 1; k < rest.length; k++) {
+        const result = spawnSync(binary, ["diff", rest[k - 1], rest[k]], { encoding: "utf8" });
+        const diff = Number(result.stdout.trim());
+        if (result.status !== 0 || !Number.isFinite(diff)) throw new Error(`화면 비교에 실패했다(${rest[k - 1]}, ${rest[k]}): ${result.stderr.trim()}`);
+        console.log(diff);
+      }
+      return 0;
+    }
     case "loop": {
       const seconds = numberArg(rest[0], "초");
       const every = numberArg(options.get("every") ?? "2", "--every");

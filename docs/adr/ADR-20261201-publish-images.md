@@ -29,11 +29,21 @@
    | `/migrations/sql/` | `backend/core/src/main/resources/db/migration` 의 파일 그대로 |
    | `/migrations/java/` | `backend/core/src/main/java/db/migration` 의 파일 그대로 |
    | `/schema/data-schema.md` | `backend/docs/data-schema.md` |
-   | `/release.json` | `commit`(40자리), `backend_digest`, `web_digest`(`sha256:...`), `gateway_inputs`(문자열), `browser_image_inputs`(문자열) |
+   | `/release.json` | `commit`(40자리), `backend_digest`, `web_digest`(`sha256:...`), `gateway_inputs`(문자열), `browser_image_inputs`(문자열), `connector_runtime`, `hermes_version`, `provider_plugin_commit`, `hermes_toolsets`(9절) |
 
 6. **gateway 입력 해시.** `gateway_inputs` 는 `release-bundle.ts` 의 `GATEWAY_INPUT_PATHS` 마다 그 commit 의 git tree id 를 `경로=tree id` 로 적고 `;` 로 이어 붙인 문자열이다. 운영 쪽은 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다. 운영 서버가 소스 diff 로 하던 판정을 옮겨 온 것이고, 이 목록이 그 판정의 원본이다. 플러그인 자리는 루트 `connectors/` 다([ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md)). commit 에 없는 경로는 건너뛴다.
 7. **브라우저 이미지 입력.** `browser_image_inputs` 는 그 commit 의 `browser-image/` git tree id 를 `browser-image=<tree id>` 로 적은 문자열이다. 항목은 하나이고, 경로가 없으면 게시를 실패로 둔다. 사용자 브라우저 이미지는 우리 환경 값을 빌드 인자로 넣어야 해 이 workflow 가 빌드하지 않는다. 운영 쪽이 지난 배포의 값과 다를 때 그 commit 으로 빌드하고 빌드 인자 `SOURCE_COMMIT` 에 배포 commit 을 넘긴다. 이미지는 그 값을 라벨 `org.opencontainers.image.revision` 과 환경 값 `SOURCE_COMMIT` 에 두고, 브라우저 서비스가 서명된 `ready` 응답의 `commit` 칸으로 알린다. Control Plane 은 `assistant.browser.image-commit` 과 비교해 옛 이미지의 브라우저를 껐다 켜고(기능 문서 [브라우저 서비스 설계](../features/browser/browser-service/design.md) 의 "버전 맞추기"), 운영 배포 검사는 `GET /internal/ops/browser-images` 로 켜진 브라우저의 태그와 commit 을 읽는다. 그래서 `browser-image/` 만 바꾼 commit 도 게시한다. 게시하지 않으면 새 입력이 운영에 닿지 않는다. 계약의 운영 쪽 원본은 운영 저장소의 브라우저 이미지 배포 설계다.
 8. **운영 값은 CI 에 넘기지 않는다.** 이 저장소는 공개 저장소다. MCP 주소는 묶음에 자리 표시로만 두고, 운영 쪽 설치 단계가 채운다. 그래서 `hermes/bundle.sh` 에 `--keep-placeholder` 를 두었다.
+9. **assistant 조각의 버전.** 운영 배포가 Hermes, 커넥터, toolset 정책을 이 commit 과 같은 기준으로 맞췄는지 비교하도록 키 넷을 더 낸다(2026-12-12 개정, 사용자 결정 "assistant 의 모든 조각을 한 commit 기준으로"). 맨 위의 snake_case 키이고, commit 은 40자리 소문자 hex, 목록과 객체 키는 이름순이다. 키가 없는 묶음은 운영 쪽이 이 개정 전 commit 으로 보고 비교를 건너뛴다.
+
+   | 키 | 모양 | 원본 |
+   | --- | --- | --- |
+   | `connector_runtime` | `{"<id>": {"command": "bun", "operator_env": [...]}}`. 키는 묶음 `hermes/connectors/<id>/` 의 디렉터리 이름이고 `operator_env` 가 없으면 빈 배열이다 | 같은 실행에서 만든 커넥터 묶음(`/bundle/`)의 `manifest.json` 과 커넥터마다 `assistant.json` 의 `operator_env`, `.mcp.json` 의 서버 `command` |
+   | `hermes_version` | `v0.23.5` 모양의 상류 tag | `hermes/tests/hermes_contract.py` 의 `HERMES_VERSION` |
+   | `provider_plugin_commit` | 40자리 hex | 같은 파일의 `PROVIDER_PLUGIN_COMMIT`. CI 의 Claude 구독 실측도 이 값으로 provider 플러그인을 받는다 |
+   | `hermes_toolsets` | `{"sandboxed": [...], "unattended_blocked": [...]}` | `backend/core/src/main/resources/agent/toolset-groups.json`. Java 의 `AgentToolPolicy` 실행 공간 목록과 `ProactiveCheckReadiness` 의 늘 막는 목록도 `ToolsetGroups` 로 이 파일을 읽는다 |
+
+   두 저장소의 값이 어긋나지 않게 원본을 하나씩만 둔다. 운영 쪽이 이 값으로 하는 비교와 멈춤은 운영 저장소의 설계가 갖는다.
 
 ### 계약을 바꾸는 순서
 
