@@ -8,6 +8,7 @@
 - 아래 「대안 기각」 에서 「나중에 따로 정한다」 로 미룬 「모델이 로그인된 세션으로 사이트를 다니는 길」 은 [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 가 정한다. Hermes 내장 browser 도구는 그대로 붙이지 않고, Control Plane 내장 도구가 요청자의 브라우저를 쓴다
 - "중계" 가 CDP 요청을 그대로 넘기는 것은 [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) 가 개정한다. 플러그인은 여전히 Control Plane 을 거치되 컨테이너 안 서비스의 동작을 부른다. 아래 표의 "로그인 화면" 에서 화면 그림을 받고 입력을 넣는 일도 그 서비스가 한다. 아직 구현하지 않았다
 - 2026-12-10 개정: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 원격 화면의 입력 가운데 탭 고르기를 없앤다. 브라우저에는 화면 하나만 있고 사람도 그 화면을 본다. 아직 구현하지 않았다
+- 2026-12-13 개정 예정. [5단계 원격 화면 설계](../features/browser/browser-service/design.md#5단계-원격-화면)가 이미지 서비스로 화면 캡처와 브라우저 입력을 옮긴다. 웹은 같은 SSE 와 POST 를 쓰고, Control Plane 이 보기 전용을 판정한다.
 
 ### 결정
 
