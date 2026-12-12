@@ -24,6 +24,12 @@
 //         예: --run 'tap 140 838; wait 1500; key 53; wait 800'
 //       동작이 실패하거나 timeout 안에 끝나지 않으면 그 동작의 하위 프로세스까지 끄고 남은 동작을 멈춘다. 녹화를 끈 뒤 녹화 파일을 지우지 않고 경로를 보이고 1 로 끝난다
 //       frames 가 실패해도 녹화 파일은 남긴다. --run 은 넘기기 횟수, --swipe, --scroll, --wait 와 함께 주지 않는다
+//   record <최대 넘기기 수> --orca-scroll <x>,<y>,<pages> [--direction up|down] [--chunk <넘기기 수>] [--gap <ms>] [--fps <값>]
+//          [--area <위 y>,<아래 y> --height <창 높이>]
+//       녹화를 켠 채 orca computer scroll --no-screenshot 으로 넘기고, 넘기기마다 멈춘 화면 한 장만 .orch/previews/<앱>/scroll-<시각>/ 에 남긴 뒤
+//       ocr 로 all.txt 를 만든다. 녹화는 --chunk 번(기본 10) 넘길 때마다 끊고, 한 묶음에서 새 화면이 없으면 끝에 닿은 것으로 보고 멈춘다
+//       --gap 은 넘긴 뒤 화면이 멈출 때까지 쉬는 시간(기본 500), --fps 는 녹화에서 뽑는 프레임 수(기본 4)다
+//       --direction up(기본)은 위쪽(예전) 내용으로 넘긴다. --area 와 --height 는 ocr 과 같다
 //   ocr <이미지 폴더> [--area <위 y>,<아래 y> --height <창 높이>] [--direction up|down]
 //       폴더의 jpg, png 마다 mirroir-mcp recognize-text 로 글자를 읽어 같은 이름의 .txt 로 두고, 파일 이름 순서대로
 //       겹친 줄을 지워 이은 글을 all.txt 에 둔다. 겹침이 없는 곳에는 빠졌을 수 있다는 표시를 넣는다. 상대 경로도 받는다
@@ -43,7 +49,7 @@
 //
 // 종료 코드: 0 성공, 1 실행 실패(mirroir-mcp, 도구 오류), 2 사용법 오류.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -209,22 +215,40 @@ export function overlaps(previous: string[], current: string[], towardTop: boole
 const EDGE_SKIP = 2;
 
 /**
- * 앞서 이은 글의 끝 구간과 새 화면의 앞 구간이 연속으로 같은 가장 긴 길이를 찾고, 새 화면에서 이어 붙일 첫 줄 번호를 돌려준다.
- * 한 줄만 찾으면 "확인했습니다" 같은 반복 응답이 뒤쪽 줄과 맞아 대화가 조용히 빠진다. 겹침이 없으면 -1 이다.
+ * 겹친 구간에서 맞지 않아도 받아 주는 줄 수(두 구간을 합쳐 센다). 맞은 줄이 세 줄 미만이면 가장자리에 잘린 줄 몫만 받는다.
+ * 2026-12-12 녹화 600장에서 OCR 이 같은 높이의 이웃한 두 줄을 화면마다 다른 순서로 읽거나 한 화면에서만 다르게 읽어,
+ * 맞은 줄 세 줄마다 한 줄만 받으면 이웃 화면 599쌍 중 52쌍, 맞은 줄 수만큼 받으면 1쌍에 빠짐 표시가 붙었다.
+ * 그때 이어 붙인 줄 수는 아래 화면에서 위 화면에 없는 뒤쪽 줄 수보다 적은 적이 없었다(대화를 지운 쌍이 없었다).
+ */
+function allowedUnmatched(lcs: number): number {
+  return lcs >= 3 ? 2 * EDGE_SKIP + lcs : EDGE_SKIP;
+}
+
+/**
+ * 앞서 이은 글의 끝 구간과 새 화면의 앞 구간이 겹치는 자리를 찾고, 새 화면에서 이어 붙일 첫 줄 번호를 돌려준다. 겹침이 없으면 -1 이다.
+ * 두 구간의 가장 긴 공통 부분 수열(LCS)로 맞춘다. OCR 이 한 화면에서만 한 줄을 다르게 읽거나 더 읽어도 겹침을 찾게 하려는 것이다.
+ * 맞지 않은 줄은 allowedUnmatched 까지 받는다. 그 줄은 앞서 이은 쪽을 남긴다.
+ * 맞은 줄 수가 같으면 새 화면을 덜 쓰는 자리를 고른다. "확인했습니다" 같은 반복 응답이 뒤쪽 줄과 맞아 그 사이 대화가 빠지지 않게 하려는 것이다.
  */
 export function overlapEnd(merged: string[], lines: string[]): number {
-  const tail = merged.map(norm);
   const head = lines.map(norm);
-  let best = { length: 0, end: -1 };
-  for (let skip = 0; skip <= EDGE_SKIP && skip < head.length; skip++) {
-    for (let length = Math.min(tail.length, head.length - skip); length > best.length; length--) {
-      const run = head.slice(skip, skip + length);
-      const same = run.every((line, k) => tail[tail.length - length + k] === line);
-      // 기호만 있는 줄은 비교값이 빈 글자라 서로 같아진다. 빈 줄로만 맞은 구간은 겹침으로 보지 않는다
-      if (same && run.some((line) => line.length > 0)) {
-        best = { length, end: skip + length };
-        break;
-      }
+  const tail = merged.slice(-(head.length + 2 * EDGE_SKIP)).map(norm);
+  // 기호만 있는 줄은 비교값이 빈 글자라 서로 같아진다. 빈 줄끼리는 맞은 것으로 세지 않는다
+  const same = (a: string, b: string) => a.length > 0 && a === b;
+  let best = { lcs: 0, end: -1, t: 0 };
+  for (let t = 1; t <= tail.length; t++) {
+    const window = tail.slice(tail.length - t);
+    // row[e] 는 window 와 head 앞 e 줄의 LCS 길이다
+    let row = new Array<number>(head.length + 1).fill(0);
+    for (const a of window) {
+      const next = new Array<number>(head.length + 1).fill(0);
+      for (let e = 1; e <= head.length; e++) next[e] = same(a, head[e - 1]) ? row[e - 1] + 1 : Math.max(row[e], next[e - 1]);
+      row = next;
+    }
+    for (let e = 1; e <= head.length; e++) {
+      const lcs = row[e];
+      if (lcs === 0 || t - lcs + (e - lcs) > allowedUnmatched(lcs)) continue;
+      if (lcs > best.lcs || (lcs === best.lcs && (e < best.end || (e === best.end && t < best.t)))) best = { lcs, end: e, t };
     }
   }
   return best.end;
@@ -521,6 +545,130 @@ async function recordRun(mirroir: Mirroir, steps: RunStep[], timeoutSeconds: num
 }
 
 /**
+ * 이웃 프레임의 차이(diffs[i] 는 프레임 i 와 i+1 의 차이)로 멈춘 화면을 고른다.
+ * 차이가 still 미만으로 이어진 구간을 멈춘 화면으로 보고 구간의 마지막 프레임 번호를 돌려준다. 움직이다 멈추는 끝자락보다 늦은 프레임이 덜 흐리다.
+ * 넘기는 중의 프레임은 글자가 흐리거나 되튐으로 같은 내용이 되풀이돼, 이어 붙일 때 겹침을 못 찾아 빠짐 표시가 붙는다(2026-12-12 실측).
+ */
+export function stillFrames(diffs: number[], still = 1): number[] {
+  const picked: number[] = [];
+  for (let i = 0; i < diffs.length; i++) {
+    if (diffs[i] < still && !(diffs[i + 1] < still)) picked.push(i + 1);
+  }
+  return picked;
+}
+
+/** mirror.ts diffs 로 이웃한 이미지마다 픽셀 평균 차이를 얻는다. */
+function imageDiffs(files: string[]): number[] {
+  if (files.length < 2) return [];
+  const result = spawnSync("node", [join(SCRIPT_DIR, "mirror.ts"), "diffs", ...files], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`mirror.ts diffs 실패: ${result.stderr.trim().slice(0, 300)}`);
+  return result.stdout.trim().split("\n").map(Number);
+}
+
+const MIRROR_BUNDLE = "com.apple.ScreenContinuity";
+
+/**
+ * orca computer scroll 로 미러링 창을 넘긴다. 미러링 창을 앞으로 가져오지 않고 보낸다.
+ * --no-screenshot 을 빼면 정지 화면을 찍어 Pickle 이 공유 창을 띄우므로 늘 붙인다.
+ */
+function orcaScroll(x: number, y: number, pages: number, direction: "up" | "down"): void {
+  const args = ["computer", "scroll", "--app", MIRROR_BUNDLE, "--x", String(x), "--y", String(y), "--direction", direction, "--pages", String(pages), "--no-screenshot", "--json"];
+  const result = spawnSync("orca", args, { encoding: "utf8", timeout: 15000 });
+  let ok = false;
+  try {
+    ok = result.status === 0 && (JSON.parse(result.stdout) as { ok?: boolean }).ok === true;
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new Error(`orca computer scroll 실패: ${(result.stderr || result.stdout || result.error?.message || "").trim().slice(0, 300)}`);
+}
+
+type OrcaScrollOptions = {
+  x: number;
+  y: number;
+  pages: number;
+  direction: "up" | "down";
+  max: number;
+  chunk: number;
+  gap: number;
+  fps: number;
+  area?: { top: number; bottom: number; height: number };
+};
+
+/**
+ * 녹화를 켠 채 orca computer scroll 로 넘기고, 넘기기마다 멈춘 화면 한 장만 남겨 글자를 읽고 이어 붙인다.
+ * 녹화는 chunk 번 넘길 때마다 끊는다. 한 묶음에서 새 화면이 하나도 나오지 않으면 끝에 닿은 것으로 보고 멈춘다.
+ * 녹화를 끊어야 끝에 닿았는지 볼 수 있다. 정지 화면을 찍어 보면 Pickle 이 공유 창을 띄운다.
+ */
+async function recordOrcaScroll(mirroir: Mirroir, dir: string, o: OrcaScrollOptions): Promise<number> {
+  // 미러링 창이 없으면 녹화를 켜기 전에 멈춘다. mirror.swift 도 여기서 컴파일된다
+  mirrorInput(["window"]);
+  mkdirSync(dir, { recursive: true });
+  const started = Date.now();
+  const kept: string[] = [];
+  let scrolls = 0;
+  let ended = false;
+  for (let round = 0; scrolls < o.max; round++) {
+    const work = join(dir, `round-${round}`);
+    mkdirSync(work);
+    await mirroir.call("start_recording", {});
+    let failure: Error | undefined;
+    let stopText = "";
+    try {
+      // 녹화 첫 부분에 멈춘 화면이 있어야 첫 화면(또는 앞 묶음의 마지막 화면)을 고를 수 있다
+      await sleep(o.gap);
+      for (let k = 0; k < o.chunk && scrolls < o.max; k++) {
+        orcaScroll(o.x, o.y, o.pages, o.direction);
+        scrolls++;
+        await sleep(o.gap);
+      }
+    } catch (error) {
+      failure = error instanceof Error ? error : new Error(String(error));
+    } finally {
+      stopText = texts(await mirroir.call("stop_recording", {})).join("\n");
+    }
+    const mov = recordingFile(stopText);
+    if (failure) {
+      console.error(`${failure.message}\n녹화 파일을 남긴다: ${mov ?? stopText}`);
+      return 1;
+    }
+    if (!mov || !existsSync(mov)) {
+      console.error(`녹화 파일을 찾지 못했다. stop_recording 응답: ${stopText.slice(0, 300)}`);
+      return 1;
+    }
+    const ffmpeg = spawnSync("ffmpeg", ["-loglevel", "error", "-i", mov, "-vf", `fps=${o.fps}`, "-q:v", "3", join(work, "%04d.jpg")], { stdio: "inherit" });
+    if (ffmpeg.status !== 0) {
+      console.error(`ffmpeg 가 실패했다. 녹화 파일을 남긴다: ${mov}`);
+      return 1;
+    }
+    rmSync(mov);
+    const frames = readdirSync(work).filter((f) => f.endsWith(".jpg")).sort().map((f) => join(work, f));
+    let added = 0;
+    for (const index of stillFrames(imageDiffs(frames))) {
+      const last = kept.at(-1);
+      if (last && imageDiffs([last, frames[index]])[0] < 1) continue;
+      const dest = join(dir, `${String(kept.length).padStart(4, "0")}.jpg`);
+      renameSync(frames[index], dest);
+      kept.push(dest);
+      added++;
+    }
+    rmSync(work, { recursive: true });
+    console.error(`넘기기 ${scrolls}, 멈춘 화면 ${kept.length}(이번 묶음 ${added})`);
+    if (added === 0) {
+      ended = true;
+      break;
+    }
+  }
+  if (kept.length === 0) {
+    console.error("멈춘 화면을 하나도 얻지 못했다. --gap 을 늘리거나 --fps 를 높인다");
+    return 1;
+  }
+  const code = ocr(dir, o.area, o.direction === "up");
+  console.log(`넘기기 ${scrolls}, 멈춘 화면 ${kept.length}, ${Math.round((Date.now() - started) / 1000)}초, ${ended ? "끝에 닿아 멈춤" : "최대 넘기기 수에서 멈춤"}`);
+  return code;
+}
+
+/**
  * recognize-text 출력(줄마다 text 와 정규화 좌표 [[x, y], [w, h]], 원점 왼쪽 아래)에서 글자를 위에서 아래 순서로 꺼낸다.
  * area 를 주면 상자 가운데의 point 높이가 그 범위 안인 줄만 남긴다.
  */
@@ -554,6 +702,37 @@ function ocr(dir: string, area: { top: number; bottom: number; height: number } 
   return 0;
 }
 
+/** ocr 과 record --orca-scroll 이 함께 쓰는 --area, --height 를 읽는다. */
+function areaOption(options: Map<string, string>): { top: number; bottom: number; height: number } | undefined {
+  if (options.has("area") !== options.has("height")) throw new UsageError("--area 와 --height 는 함께 준다");
+  if (!options.has("area")) return undefined;
+  const [top, bottom] = numbersArg(options.get("area"), 2, "--area");
+  return { top, bottom, height: numberArg(options.get("height"), "--height") };
+}
+
+/** record --orca-scroll 의 인자를 읽는다. 미러링을 건드리기 전에 모두 본다. */
+function orcaScrollOptions(rest: string[], options: Map<string, string>): OrcaScrollOptions {
+  if (options.has("run") || options.has("swipe") || options.has("scroll") || options.has("wait")) {
+    throw new UsageError("record --orca-scroll 은 --run, --swipe, --scroll, --wait 와 함께 주지 않는다");
+  }
+  const [x, y, pages] = numbersArg(options.get("orca-scroll"), 3, "--orca-scroll");
+  const direction = options.get("direction") ?? "up";
+  if (direction !== "up" && direction !== "down") throw new UsageError(`--direction 은 up 이나 down 이다: ${direction}`);
+  const o = {
+    x,
+    y,
+    pages,
+    direction: direction as "up" | "down",
+    max: numberArg(rest[0], "최대 넘기기 수"),
+    chunk: numberArg(options.get("chunk") ?? "10", "--chunk"),
+    gap: numberArg(options.get("gap") ?? "500", "--gap"),
+    fps: numberArg(options.get("fps") ?? "4", "--fps"),
+    area: areaOption(options),
+  };
+  if (o.pages <= 0 || o.max <= 0 || o.chunk <= 0 || o.gap < 0 || o.fps <= 0) throw new UsageError("pages, 최대 넘기기 수, --chunk, --fps 는 0 보다 크고 --gap 은 0 이상이다");
+  return o;
+}
+
 async function main(argv: string[]): Promise<number> {
   const { positional, options } = parseArgs(argv);
   const [command, ...rest] = positional;
@@ -563,10 +742,7 @@ async function main(argv: string[]): Promise<number> {
   if (command === "ocr") {
     const direction = options.get("direction") ?? "up";
     if (direction !== "up" && direction !== "down") throw new UsageError(`--direction 은 up 이나 down 이다: ${direction}`);
-    if (options.has("area") !== options.has("height")) throw new UsageError("--area 와 --height 는 함께 준다");
-    const [top, bottom] = options.has("area") ? numbersArg(options.get("area"), 2, "--area") : [0, 0];
-    const area = options.has("area") ? { top, bottom, height: numberArg(options.get("height"), "--height") } : undefined;
-    return ocr(rest[0] ?? "", area, direction === "up");
+    return ocr(rest[0] ?? "", areaOption(options), direction === "up");
   }
   if (command !== "call" && command !== "text" && command !== "record") throw new UsageError(`모르는 명령이다: ${command ?? "(없음)"}`);
   if (command === "call" && (rest.length === 0 || rest.length % 2 !== 0)) throw new UsageError("call 은 <도구> <JSON 인자> 짝으로 준다");
@@ -575,14 +751,15 @@ async function main(argv: string[]): Promise<number> {
   if (runSteps && (rest.length > 0 || options.has("swipe") || options.has("scroll") || options.has("wait"))) {
     throw new UsageError("record --run 은 넘기기 횟수, --swipe, --scroll, --wait 와 함께 주지 않는다");
   }
-  const waitOnly = command === "record" && (options.has("wait") || runSteps !== undefined);
+  const orca = command === "record" && options.has("orca-scroll") ? orcaScrollOptions(rest, options) : undefined;
+  const waitOnly = command === "record" && (options.has("wait") || runSteps !== undefined || orca !== undefined);
   if (command !== "call" && !waitOnly && options.has("swipe") === options.has("scroll")) throw new UsageError(`${command} 는 --swipe 와 --scroll 가운데 하나만 준다`);
   const swipe = options.has("swipe") ? numbersArg(options.get("swipe"), 3, "--swipe") : undefined;
   const scroll = options.has("scroll") ? numbersArg(options.get("scroll"), 3, "--scroll") : undefined;
   const dismiss = options.has("dismiss") ? numbersArg(options.get("dismiss"), 2, "--dismiss") : undefined;
   const area = command === "text" ? numbersArg(options.get("area"), 2, "--area") : [];
   const count = command === "call" || waitOnly ? 0 : numberArg(rest[0], command === "text" ? "최대 화면 수" : "넘기기 횟수");
-  const waitSeconds = waitOnly && !runSteps ? numberArg(options.get("wait"), "--wait") : 0;
+  const waitSeconds = waitOnly && !runSteps && !orca ? numberArg(options.get("wait"), "--wait") : 0;
   const runTimeout = numberArg(options.get("timeout") ?? "120", "--timeout");
   const runFps = numberArg(options.get("fps") ?? "2", "--fps");
   if (runSteps && (runTimeout <= 0 || runFps <= 0)) throw new UsageError("--timeout 과 --fps 는 0 보다 크다");
@@ -613,6 +790,7 @@ async function main(argv: string[]): Promise<number> {
       });
     }
     if (runSteps) return await recordRun(mirroir, runSteps, runTimeout, runFps);
+    if (orca) return await recordOrcaScroll(mirroir, join(repoRoot(), ".orch/previews", app, `scroll-${stamp()}`), orca);
     return await record(mirroir, count, swipe, scroll, duration, numberArg(options.get("gap") ?? "400", "--gap"), waitSeconds);
   } finally {
     mirroir.stop();
