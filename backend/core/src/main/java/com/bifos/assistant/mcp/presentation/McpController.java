@@ -288,7 +288,10 @@ public class McpController {
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
             return response(id, tools.memoryWriteInPromotedWork());
         }
-        if (!CHECK_TREE_TOOLS.contains(toolName) && !McpBrowserTabCalls.NAMES.contains(toolName)) {
+        // 아침 브리핑 트리는 웹 서비스를 읽다 알아낸 사이트 요령을 남기도록 작업 지식 쓰기 하나만 받는다. 나머지 기억 쓰기는 그대로 거절한다
+        // (docs/features/proactive/briefing-personalization/design.md 의 「작업 지식 쓰기(PR3)」)
+        boolean briefingKnowledge = check.isPresent() && check.get().trigger() == CheckTrigger.BRIEFING && McpTaskKnowledgeWrites.WRITE.equals(toolName);
+        if (!briefingKnowledge && !CHECK_TREE_TOOLS.contains(toolName) && !McpBrowserTabCalls.NAMES.contains(toolName)) {
             if (check.isPresent() && MEMORY_WRITE_TOOLS.contains(toolName)) {
                 return response(id, tools.memoryWriteInCheck());
             }
