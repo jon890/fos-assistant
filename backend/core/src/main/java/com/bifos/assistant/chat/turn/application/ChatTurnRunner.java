@@ -130,7 +130,7 @@ public class ChatTurnRunner {
             emit.accept(ChatEvent.user(routed.conversation().publicId(), message.id(), message.content()));
             var intent = new TurnIntent.Fresh(List.of(), List.of(), null, null, message.id(), input.instruction());
             var turn = runTurn(user, routed, message.content(), intent, emit, true, handle);
-            emit.accept(ChatTurnCompletion.eventOf(turn));
+            emit.accept(ChatEvent.ended(turn));
         } catch (ApiException ex) {
             emit.accept(ChatEvent.error(ex.code().name(), ex.getMessage()));
         } catch (RuntimeException ex) {

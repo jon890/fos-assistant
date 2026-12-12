@@ -207,9 +207,9 @@ effect cleanup은 번호를 무효화하고 진행 중 표시를 비운다. 개�
 
 ### 대화 한 번의 마무리와 기록
 
-`ChatService`는 일반, 예약, 살펴보기, 대기 메시지, 다시 생성 turn의 종료 사건을 `ChatTurnCompletion`으로 만든다.
+`ChatService`는 일반, 예약, 살펴보기, 대기 메시지, 다시 생성 turn의 종료 사건을 `ChatEvent.ended`로 만든다.
 이 helper는 저장을 마친 `ChatTurn`의 취소 여부와 식별자만 읽어 `done` 또는 `stopped`를 고른다.
-사건을 보내는 시점과 잠금을 닫는 순서는 `ChatService`가 유지하고, 종료 사건은 `ChatTurnCompletion.eventOf`로 만든다.
+사건을 보내는 시점과 잠금을 닫는 순서는 `ChatService`가 유지하고, 종료 사건은 `ChatEvent.ended`로 만든다.
 
 실행 기록의 공개 메서드는 `ExecutionRecorder`에 둔다. 시작과 실행 한도, 문맥 출처, 관측 상태와 시각 표시는 이 서비스가 맡는다.
 `ExecutionCompletionRecorder`는 완료, 실패, 취소 때 실제 provider와 모델, 사용량, 당시 가격과 버전, 종료 상태와 답을 같은 실행 줄에 저장한다.

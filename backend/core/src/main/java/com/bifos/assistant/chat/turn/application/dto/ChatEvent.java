@@ -289,6 +289,14 @@ public record ChatEvent(
     }
 
 
+    /** 저장을 마친 turn 의 종료 사건이다. 중지한 turn 은 {@code stopped}, 그 밖은 {@code done} 이다. */
+    public static ChatEvent ended(ChatTurn turn) {
+        return turn.cancelled()
+            ? stopped(turn.conversationPublicId(), turn.messageId(), turn.executionId())
+            : done(turn.conversationPublicId(), turn.messageId(), turn.executionId());
+    }
+
+
     public static ChatEvent done(UUID conversationId, Long messageId, Long executionId) {
         return new ChatEvent(
             "done",
