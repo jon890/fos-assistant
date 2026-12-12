@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, type CSSProperties, type RefObject } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "cn";
 import { useScreenEscape } from "@/components/browser/use-screen-escape";
@@ -11,7 +11,8 @@ import { Label } from "@/components/ui/label";
 import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
-import { StepHead } from "./login-steps";
+import { submitLabel } from "./login-form";
+import { isOneTimeOnly, StepHead } from "./login-steps";
 import { ServiceIcon } from "./service-icon";
 import type { useLoginCard } from "./use-login-card";
 
@@ -23,19 +24,15 @@ import type { useLoginCard } from "./use-login-card";
  */
 export function LoginSheet({
   open,
-  sheetRef,
   login,
   handoffId,
   mark,
   style,
   title,
   notice,
-  submitText,
   onClose,
 }: {
   open: boolean;
-  /** 카드가 칸을 누를 때 이 입력창의 칸을 찾아 초점을 준다 */
-  sheetRef: RefObject<HTMLDivElement | null>;
   login: ReturnType<typeof useLoginCard>;
   handoffId: string;
   mark: ServiceMark;
@@ -44,7 +41,6 @@ export function LoginSheet({
   title: string;
   /** 틀린 값이나 사이트 거부처럼 칸 위에 둘 안내다 */
   notice: string | null;
-  submitText: string;
   onClose: () => void;
 }) {
   const close = useBackToClose(open, onClose, { release: "unmount" });
@@ -58,8 +54,8 @@ export function LoginSheet({
 
   return createPortal(
     <div
-      ref={sheetRef}
       data-testid="login-sheet"
+      data-login-sheet={handoffId}
       // 열린 동안만 하단 메뉴를 숨기고 키보드가 올라온 높이에 맞춘다(globals.css)
       data-screen-stage={open ? "" : undefined}
       data-card-screen={open ? "" : undefined}
@@ -132,10 +128,25 @@ export function LoginSheet({
           className={BRAND_BUTTON}
           disabled={!login.ready || login.sending}
         >
-          {submitText}
+          {submitLabel(
+            login.state?.siteName ?? "",
+            login.reenter,
+            isOneTimeOnly(fields),
+            login.state?.provider ?? null,
+          )}
         </Button>
       </form>
     </div>,
     document.body,
+  );
+}
+
+/** 그 넘기기의 입력창에서 칸 이름에 맞는 칸을 찾는다. 카드가 칸을 누른 같은 누르기 안에서 초점을 줄 때 쓴다. */
+export function sheetField(
+  handoffId: string,
+  field: string,
+): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>(
+    `[data-login-sheet="${handoffId}"] [name="${field}"]`,
   );
 }

@@ -34,10 +34,9 @@ import {
   LoginCollapsed,
   LoginLine,
 } from "./login-card-parts";
-import { LoginForm, submitLabel, type FormText } from "./login-form";
+import { LoginForm, type FormText } from "./login-form";
 import { LoginRefused } from "./login-refused";
-import { LoginSheet } from "./login-sheet";
-import { isOneTimeOnly } from "./login-steps";
+import { LoginSheet, sheetField } from "./login-sheet";
 import { useLoginCard } from "./use-login-card";
 import type { LoginShared } from "./use-login-share";
 
@@ -88,7 +87,7 @@ export function LoginCard({
     shared,
   );
   const { state } = login;
-  const sheet = useLoginSheet(state, screenOpen);
+  const sheet = useLoginSheet(handoff.handoffId, state, screenOpen);
   // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호, 보안 질문, 그림 글자, 정보 제공 동의, 계정 고르기)면 접힌 카드도 펼쳐 안내를 보인다
   // 서버가 누른 일을 하는 카드도 펼친 것으로 둔다. 접힌 줄 뒤 사람이 할 단계가 오면 펼친 채 보인다(설계 「PR11 웹 카드」)
   const waiting =
@@ -113,13 +112,14 @@ export function LoginCard({
   const shown = error ?? login.failure;
   const step = state?.step;
   const stopCard = () => onDone(handoff, stop);
+  // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀과 휴대폰 입력창에 CSS 변수로 둔다
+  const markStyle = serviceMarkVars(mark) as CSSProperties;
   const frame = {
     ref: card,
     testId: "login-card",
     handoffId: handoff.handoffId,
     expanded,
-    // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀에 CSS 변수로 둔다
-    style: serviceMarkVars(mark) as CSSProperties,
+    style: markStyle,
   };
 
   if (step === "DONE" && !login.reenter)
@@ -255,22 +255,15 @@ export function LoginCard({
           />
         )}
       </div>
-      {sheet.typing && state ? (
+      {sheet.typing ? (
         <LoginSheet
           open={sheet.open}
-          sheetRef={sheet.ref}
           login={login}
           handoffId={handoff.handoffId}
           mark={mark}
-          style={frame.style}
+          style={markStyle}
           title={head.title}
           notice={text?.tone === "error" ? text.text : null}
-          submitText={submitLabel(
-            siteName,
-            login.reenter,
-            isOneTimeOnly(state.fields),
-            state.provider,
-          )}
           onClose={sheet.close}
         />
       ) : null}
@@ -283,10 +276,13 @@ export function LoginCard({
  * 같은 누르기 안에서 입력창을 보이고 누른 칸에 맞는 입력창의 칸에 초점을 준다. 휴대폰 브라우저는 사람의 누르기 안에서 준 초점에만 키보드를
  * 올린다(설계 「PR11 휴대폰 전체 화면 입력창」). 기억한 간편 로그인을 고르는 동안은 칸을 숨기므로 열지 않는다.
  */
-function useLoginSheet(state: LoginCardState | null, screenOpen: boolean) {
+function useLoginSheet(
+  handoffId: string,
+  state: LoginCardState | null,
+  screenOpen: boolean,
+) {
   const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const typing =
     narrow &&
     !screenOpen &&
@@ -300,13 +296,10 @@ function useLoginSheet(state: LoginCardState | null, screenOpen: boolean) {
   return {
     typing,
     open: typing && open,
-    ref,
     close: () => setOpen(false),
     openField: (field: LoginField) => {
       flushSync(() => setOpen(true));
-      ref.current
-        ?.querySelector<HTMLInputElement>(`[name="${field}"]`)
-        ?.focus();
+      sheetField(handoffId, field)?.focus();
     },
   };
 }
