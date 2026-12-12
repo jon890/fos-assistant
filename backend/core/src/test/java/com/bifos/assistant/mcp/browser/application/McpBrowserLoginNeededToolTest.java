@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -43,6 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 비서가 로그인이 필요하다고 알리는 도구가 경계와 첫 판단만 보고 카드를 띄우는지 본다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서의 로그인 알림」, 스펙 REQ25). */
 class McpBrowserLoginNeededToolTest {
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
@@ -53,7 +55,7 @@ class McpBrowserLoginNeededToolTest {
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final McpBrowserTabTools pageTools = mock(McpBrowserTabTools.class);
-    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none());
+    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none(), RESOURCES);
     private final AgentExecution origin = mock(AgentExecution.class);
     private McpCaller caller;
 

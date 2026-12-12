@@ -1,3 +1,5 @@
+import { taskCardFixture } from "./task-card-fixture.ts";
+import type { TaskCard } from "../../src/lib/task-card.ts";
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import type {
   Page,
@@ -390,7 +392,7 @@ const LEDGER = { code: "ledger", name: "가계부 담당", icon: null, color: nu
 
 /** 서버 `WorkAskView` 모양의 열린 질문 하나가 든 일 카드다 */
 function questionCard(answerExecutionId: number) {
-  const open = {
+  const open: NonNullable<TaskCard["asks"]>[number] = {
     askId: QUESTION_ID,
     agent: LEDGER,
     questions: [
@@ -421,7 +423,7 @@ function questionCard(answerExecutionId: number) {
     answers: null,
     askedAt: new Date().toISOString(),
   };
-  const subtask = {
+  const subtask: TaskCard["subtasks"][number] = {
     subtaskId: 1,
     name: "가계부에 넣기",
     agent: LEDGER,
@@ -430,25 +432,19 @@ function questionCard(answerExecutionId: number) {
     handoffIds: [],
     approvalIds: [],
     asks: [open],
+    report: null,
+    stepCount: 0,
   };
-  return {
-    taskId: null,
+  return taskCardFixture({
     workId: 88,
     answerExecutionId,
-    anchorMessageId: null,
     state: "NEEDS_ACTION",
     agent: LEDGER,
     startedAt: new Date().toISOString(),
-    handoffIds: [],
-    approvalIds: [],
-    resultMessageId: null,
-    resultExecutionId: null,
-    summarizing: false,
-    resultDelivery: null,
     workTitle: "이번 달 가계부 정리",
     subtasks: [subtask],
     asks: [open],
-  };
+  });
 }
 
 test("맡은 에이전트의 살아 있는 질문이면 그 질문 카드로 스크롤한다", async ({

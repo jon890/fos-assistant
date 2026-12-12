@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 
 /** 모델이 낸 단계를 방금 읽은 화면과 맞춰 보고 사람 몫은 거절하거나 멈출 곳으로 두는지 본다. */
 class McpBrowserActPlanTest {
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
+    private static final McpBrowserActPlan PLAN = new McpBrowserActPlan(RESOURCES);
 
     private static final PageRead READ = new PageRead(PageReadStatus.OK, "booking.example.com", "신청서", "본문", false, List.of(
         Map.of("ref", "e1", "kind", "input", "label", "이름", "input_type", "text"),
@@ -33,7 +35,7 @@ class McpBrowserActPlanTest {
     @Test
     @DisplayName("접속하지 못한 화면(page_unreachable)은 같은 주소를 다시 열지 말고 사용자에게 알리라고 안내한다")
     void unreachableAsksUserWithoutReopening() {
-        String text = String.valueOf(McpBrowserActPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE));
+        String text = String.valueOf(PLAN.readFailure(PageReadStatus.PAGE_UNREACHABLE));
 
         assertThat(text).contains("page_unreachable", "접속하지 못했다", "되풀이해 열지 않는다", "사용자에게").doesNotContain("browser_tabs 로 목록을 다시 읽고");
     }
@@ -47,7 +49,7 @@ class McpBrowserActPlanTest {
         assertThat(status(List.of(PageStep.click("e99")))).isEqualTo("unknown_element");
         assertThat(status(List.of(PageStep.type("e5", "예")))).isEqualTo("invalid_step");
         assertThat(status(List.of(PageStep.type("e6", "서울")))).isEqualTo("invalid_step");
-        assertThat(McpBrowserActPlan.refusal(READ, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e5"), PageStep.click("e4"))))
+        assertThat(PLAN.refusal(READ, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e5"), PageStep.click("e4"))))
             .isEmpty();
     }
 
@@ -67,13 +69,13 @@ class McpBrowserActPlanTest {
     @Test
     @DisplayName("고르기는 고르기 칸에 이름이 정확히 하나인 선택지만 받고, 아니면 선택지 이름을 돌려준다. 한 줄 칸의 줄바꿈은 거절한다")
     void validatesSelectAndLineBreaks() {
-        assertThat(McpBrowserActPlan.refusal(READ, List.of(PageStep.select("e7", "2024")))).isEmpty();
-        Map<String, Object> missing = McpBrowserActPlan.refusal(READ, List.of(PageStep.select("e7", "2023"))).orElseThrow();
+        assertThat(PLAN.refusal(READ, List.of(PageStep.select("e7", "2024")))).isEmpty();
+        Map<String, Object> missing = PLAN.refusal(READ, List.of(PageStep.select("e7", "2023"))).orElseThrow();
         assertThat(missing).containsEntry("status", "invalid_step").containsEntry("options", List.of("연도", "2024", "2025", "2025"));
         assertThat(status(List.of(PageStep.select("e7", "2025")))).isEqualTo("invalid_step");
         assertThat(status(List.of(PageStep.select("e3", "2024")))).isEqualTo("invalid_step");
         assertThat(status(List.of(PageStep.type("e1", "첫 줄\n둘째 줄")))).isEqualTo("invalid_step");
-        assertThat(McpBrowserActPlan.refusal(READ, List.of(PageStep.type("e8", "첫 줄\n둘째 줄"), PageStep.type("e9", "가\n\n나")))).isEmpty();
+        assertThat(PLAN.refusal(READ, List.of(PageStep.type("e8", "첫 줄\n둘째 줄"), PageStep.type("e9", "가\n\n나")))).isEmpty();
     }
 
 
@@ -89,7 +91,7 @@ class McpBrowserActPlanTest {
 
 
     private static String status(List<PageStep> steps) {
-        return String.valueOf(McpBrowserActPlan.refusal(READ, steps).orElseThrow().get("status"));
+        return String.valueOf(PLAN.refusal(READ, steps).orElseThrow().get("status"));
     }
 
 

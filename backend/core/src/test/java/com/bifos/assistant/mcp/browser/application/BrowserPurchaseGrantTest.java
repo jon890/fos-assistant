@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +39,9 @@ import java.util.Optional;
 
 /** 구매 탭 허락이 지키는 조건만 보는지 본다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). */
 class BrowserPurchaseGrantTest {
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
+    private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, null, null, null, RESOURCES);
+
     private static final String PRODUCT = "https://shop.example.test/products/123";
     private static final Grant GRANT = new Grant(PRODUCT, List.of("검정"), 2, List.of("https://orders.example.test/"), List.of("장바구니"));
     private static final PageRead READ = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "본문", false, List.of(
@@ -55,41 +59,41 @@ class BrowserPurchaseGrantTest {
     @Test
     @DisplayName("승인한 상품 화면에서 팝업 닫기, 승인한 옵션 고르기, 승인한 수량 넣기, 마지막 구매하기는 카드 없이 받는다")
     void grantsApprovedSteps() {
-        PurchaseGrantDecision decision = BrowserPurchaseGrant.judge(GRANT, PRODUCT + "?NaPm=ct", READ, List.of(PageStep.click("e1"),
+        PurchaseGrantDecision decision = judge.judge(GRANT, PRODUCT + "?NaPm=ct", READ, List.of(PageStep.click("e1"),
             PageStep.select("e2", "검정"), PageStep.type("e3", "2"), PageStep.click("e4")));
         assertThat(decision.granted()).isTrue();
         assertThat(decision.refusal()).isNull();
         assertThat(decision.allowHuman()).isTrue();
-        assertThat(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e1"))).allowHuman()).isFalse();
+        assertThat(judge.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e1"))).allowHuman()).isFalse();
     }
 
 
     @Test
     @DisplayName("주문서 주소는 어떤 조작도 거절하고, 다른 상품 주소는 허락 없이 지금처럼 카드로 간다")
     void refusesCheckoutAndSkipsOtherPages() {
-        assertThat(status(BrowserPurchaseGrant.judge(GRANT, "https://orders.example.test/sheet/1", READ, List.of(PageStep.click("e1")))))
+        assertThat(status(judge.judge(GRANT, "https://orders.example.test/sheet/1", READ, List.of(PageStep.click("e1")))))
             .isEqualTo("purchase_checkout_page");
-        assertThat(BrowserPurchaseGrant.judge(GRANT, "https://shop.example.test/products/999", READ, List.of(PageStep.click("e1"))))
+        assertThat(judge.judge(GRANT, "https://shop.example.test/products/999", READ, List.of(PageStep.click("e1"))))
             .isEqualTo(PurchaseGrantDecision.NONE);
-        assertThat(BrowserPurchaseGrant.judge(GRANT, null, READ, List.of(PageStep.click("e1")))).isEqualTo(PurchaseGrantDecision.NONE);
+        assertThat(judge.judge(GRANT, null, READ, List.of(PageStep.click("e1")))).isEqualTo(PurchaseGrantDecision.NONE);
     }
 
 
     @Test
     @DisplayName("승인과 다른 옵션 고르기와 수량 글자, 피할 이름의 단추, 결제가 아닌 사람 몫 단추와 마지막이 아닌 구매하기는 거절한다")
     void refusesOutsideApproval() {
-        assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.select("e2", "흰색 (+1,000원)")))))
+        assertThat(status(judge.judge(GRANT, PRODUCT, READ, List.of(PageStep.select("e2", "흰색 (+1,000원)")))))
             .isEqualTo("purchase_option");
-        assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.type("e3", "3"))))).isEqualTo("purchase_quantity");
+        assertThat(status(judge.judge(GRANT, PRODUCT, READ, List.of(PageStep.type("e3", "3"))))).isEqualTo("purchase_quantity");
         Grant sized = new Grant(PRODUCT, List.of("L"), 2, GRANT.checkoutPages(), GRANT.avoidLabels());
         PageRead sizes = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "본문", false, List.of(
             Map.of("ref", "e1", "kind", "select", "label", "사이즈", "options", List.of("XL", "L (+1,000원)"))), false, "S2");
-        assertThat(status(BrowserPurchaseGrant.judge(sized, PRODUCT, sizes, List.of(PageStep.select("e1", "XL")))))
+        assertThat(status(judge.judge(sized, PRODUCT, sizes, List.of(PageStep.select("e1", "XL")))))
             .as("L 을 승인했으면 XL 은 부분 글자가 같아도 막는다").isEqualTo("purchase_option");
-        assertThat(status(BrowserPurchaseGrant.judge(sized, PRODUCT, sizes, List.of(PageStep.select("e1", "L (+1,000원)"))))).isNull();
-        assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e5"))))).isEqualTo("purchase_avoided");
-        assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e6"))))).isEqualTo("purchase_human_only");
-        assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e4"), PageStep.click("e1")))))
+        assertThat(status(judge.judge(sized, PRODUCT, sizes, List.of(PageStep.select("e1", "L (+1,000원)"))))).isNull();
+        assertThat(status(judge.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e5"))))).isEqualTo("purchase_avoided");
+        assertThat(status(judge.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e6"))))).isEqualTo("purchase_human_only");
+        assertThat(status(judge.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e4"), PageStep.click("e1")))))
             .isEqualTo("purchase_human_only");
     }
 
@@ -112,7 +116,7 @@ class BrowserPurchaseGrantTest {
             .thenReturn(new PageActResult(PageActStatus.DONE, 2));
         List<PageStep> steps = List.of(PageStep.click("e1"), PageStep.click("e4"));
 
-        var outcome = new BrowserPurchaseGrant(grants, mock(PurchasePreparationGrants.class), tabs, acts).act(caller, VIEW, steps, false, log).orElseThrow();
+        var outcome = new BrowserPurchaseGrant(grants, mock(PurchasePreparationGrants.class), tabs, acts, RESOURCES).act(caller, VIEW, steps, false, log).orElseThrow();
 
         assertThat(outcome.refused()).isFalse();
         assertThat(outcome.body()).containsEntry("grant", "purchase").containsEntry("status", "done").containsEntry("done", 2);
@@ -124,14 +128,14 @@ class BrowserPurchaseGrantTest {
     @DisplayName("새 주문서 준비는 결제 단추와 주문서의 범용 변경을 막고 같은 문서의 옵션만 받는다")
     void preparationNeverGrantsPayment() {
         var preparing = new Grant(PRODUCT, List.of("검정"), 2, GRANT.checkoutPages(), GRANT.avoidLabels(), true, true, READ.document());
-        assertThat(status(BrowserPurchaseGrant.judge(preparing, PRODUCT, READ, List.of(PageStep.click("e4")))))
+        assertThat(status(judge.judge(preparing, PRODUCT, READ, List.of(PageStep.click("e4")))))
             .isEqualTo("purchase_human_only");
-        assertThat(status(BrowserPurchaseGrant.judge(preparing, "https://orders.example.test/sheet/1", READ,
+        assertThat(status(judge.judge(preparing, "https://orders.example.test/sheet/1", READ,
             List.of(PageStep.select("e2", "검정"))))).isEqualTo("purchase_checkout_page");
         var changed = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, READ.elements(), false, "OTHER");
-        assertThat(status(BrowserPurchaseGrant.judge(preparing, PRODUCT, changed, List.of(PageStep.select("e2", "검정")))))
+        assertThat(status(judge.judge(preparing, PRODUCT, changed, List.of(PageStep.select("e2", "검정")))))
             .isEqualTo("purchase_page_changed");
-        var allowed = BrowserPurchaseGrant.judge(preparing, PRODUCT, READ, List.of(PageStep.select("e2", "검정")));
+        var allowed = judge.judge(preparing, PRODUCT, READ, List.of(PageStep.select("e2", "검정")));
         assertThat(status(allowed)).isNull();
         assertThat(allowed.allowHuman()).isFalse();
     }

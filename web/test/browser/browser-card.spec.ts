@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { fakeScreen, FRAME as SCREEN_FRAME } from "./fake-screen.ts";
 import { asPage } from "./message-pages.ts";
@@ -351,7 +352,7 @@ test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 �
       route.fulfill({
         json: {
           cards: [
-            {
+            taskCardFixture({
               taskId: executionId + 1000,
               answerExecutionId: executionId,
               state: "NEEDS_ACTION",
@@ -363,12 +364,7 @@ test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 �
               },
               startedAt: "2026-11-29T00:00:00Z",
               handoffIds: [handoffId],
-              approvalIds: [],
-              subtasks: [],
-              workTitle: null,
-              resultMessageId: null,
-              resultExecutionId: null,
-            },
+            }),
           ],
           recheckAt: null,
         },

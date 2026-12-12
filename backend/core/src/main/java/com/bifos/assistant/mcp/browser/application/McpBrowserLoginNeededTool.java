@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -63,6 +64,7 @@ public class McpBrowserLoginNeededTool {
     private final BrowserToolSites toolSites;
     private final McpBrowserTabTools pageTools;
     private final BriefingBrowserScope scope;
+    private final McpBrowserTabDefinitions resources;
 
 
     /**
@@ -138,7 +140,7 @@ public class McpBrowserLoginNeededTool {
         if (!"https".equalsIgnoreCase(URI.create(url).getScheme())) {
             return failure("not_https", "https 가 아닌 주소라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
-        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url);
+        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url, resources);
         if (oauth.isPresent()) {
             return oauth.get();
         }

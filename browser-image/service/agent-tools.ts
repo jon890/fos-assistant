@@ -1,7 +1,7 @@
 // 비서가 보는 "내 브라우저" 도구 다섯의 정의와 결과 글의 원본이다.
 //
 // 모양과 범위는 docs/features/browser/browser-service/design.md 의 "4단계 도구 정의" 가 정한다.
-// 서비스는 실행 중에 이 파일을 읽지 않는다. 지금은 Control Plane 도 아직 읽지 않고, 읽게 바꾸는 것은 다음 Control Plane PR 이다.
+// Control Plane 은 이 원본에서 생성한 mcp/browser-tools.json 을 기동할 때 읽는다. 서비스는 실행 중에 이 원본을 읽지 않는다.
 // 결과의 status 값과 칸 이름, 어느 상태에서 어느 글을 쓰는지는 Control Plane 의 판정 코드가 갖는다. 여기는 글만 둔다.
 // 사이트 이름과 사이트별 분기는 넣지 않는다.
 // 이미지의 node 가 타입 제거로 바로 읽는다. enum 처럼 타입 제거로 지울 수 없는 문법을 쓰지 않는다.
@@ -402,6 +402,13 @@ export const texts: Readonly<Record<string, string>> = {
   "plugin_site.card_failed.message":
     "이 사이트는 {title} 플러그인으로 한다. 브라우저로 열거나 읽지 않았다. " +
     "연결 카드를 띄우지 못했다. link 를 그대로 마크다운 링크로 붙여 그 화면에서 연결하라고 안내한다.",
+
+  // 사건 살펴보기와 브리핑의 도구가 함께 쓰는 거절 안내
+  "event.blocked.message":
+    "이번 실행은 사람이 보지 않는 새 사건 살펴보기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.",
+  "briefing.blocked.message":
+    "이번 실행은 사람이 보지 않는 아침 브리핑이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.",
+  "proactive.blocked.next": "붙은 플러그인의 읽기 도구로 살펴본다",
 
   // 브리핑의 웹 서비스 읽기
   "briefing.resume.message":
