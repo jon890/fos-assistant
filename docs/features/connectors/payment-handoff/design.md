@@ -183,7 +183,7 @@ stateDiagram-v2
 - **일정.** `PaymentHandoffReminders` 가 1분마다 `payment_clock_from` 이 있는 첫 줄을 읽어, 지난 시간이 다음 알림 분을 넘었으면 `payment_reminded` 를 조건부로 올리고 알린다. 알림은 지금 `HANDOFF_REQUESTED` 와 같은 종류라 묶음 끄기, 조용한 시간, 알림 목록이 지금 규칙 그대로다. 보고 있는 대화여도 알린다(`evenWhenWatching`)
 - **할 일로 내리기.** 30분이 지나면 같은 트랜잭션에서 넘기기를 새 닫힘 까닭 `DEFERRED` 로 닫고, `follow_up` 에 "<작업 이름> 결제 마치기" 를 기한 없이 `OPEN` 으로 만들고, `follow_up.payment_action_id` 에 첫 줄 `id` 를 적는다. 작업 이름은 맡긴 일의 `work_title_text` 이고 없으면 사이트 이름이다. 같은 제목의 열린 할 일이 있으면 제목 끝에 " (2)" 처럼 번호를 더한다. 할 일 알림은 만들지 않는다. 그 넘기기의 알림은 지금 닫기처럼 읽음이 된다
 - **"지금 하기".** 새 API `POST /api/v1/follow-ups/{id}/resume-payment` 는 `connector.payment` 의 컨트롤러다. 할 일 주인과 `payment_action_id` 를 확인하고 묶음을 `LOOKUP` 으로 바꿔 내역 읽기부터 이어 간다. 맡긴 일이 있으면 그 하위 작업을, 없으면 그 대화의 기본 비서를 사용자 메시지 없이 이어 간다(지금 `HandoffLoginContinuation` 의 길). 두 번 눌러도 상태 조건 때문에 한 번만 이어 간다
-- **끝냄과 그만둠.** 할 일은 지금 API 로 닫는다. `followup` 이 `FollowUpClosed` 사건을 내고, `connector.payment` 가 묶음을 끝낸다. 그만둠이면 멈춘 맡긴 일 카드를 그만둠으로 닫는다
+- **끝냄과 그만둠.** 할 일은 지금 API 로 닫는다. `followup` 이 `FollowUpClosed` 사건을 내고, `connector.payment` 가 묶음을 끝낸다. 그만둠이면 멈춘 맡긴 일 카드를 그만둠으로, 끝냄이면 끝남으로 닫는다(스펙 DECISION27). 끝냄은 결제 결과를 확인한 것이 아니므로 승인 줄과 결과 글을 바꾸지 않고 카드 상태만 끝남으로 둔다
 
 ### 맡긴 일 카드와 보드(PR2)
 
