@@ -178,7 +178,7 @@ class LoginCardRepeatTest {
 
         assertThat(released).as("로그인 탭과 잠금을 놓지 않는다").hasValue(0);
         verify(driver, never()).close(anyLong(), anyString(), anySet());
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
     }
 
 

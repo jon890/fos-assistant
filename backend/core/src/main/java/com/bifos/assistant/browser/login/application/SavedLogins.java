@@ -89,9 +89,18 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     /**
-     * 로그인을 마친 값을 저장하고 넘겨받은 바이트를 지운다. 새 비밀번호 화면은 부르는 쪽에서 거른다(설계 「PR2 저장」).
+     * 로그인을 마친 값을 쓸 수 있음으로 저장하고 넘겨받은 바이트를 지운다. 새 비밀번호 화면은 부르는 쪽에서 거른다(설계 「PR2 저장」).
      */
     public SaveOutcome save(Long userId, String site, String loginHost, LoginCredentials credentials) {
+        return save(userId, site, loginHost, credentials, SavedLoginStatus.READY);
+    }
+
+
+    /**
+     * 값을 받은 상태로 저장하고 넘겨받은 바이트를 지운다. 그 값으로 로그인한 적이 없으면 {@code UNVERIFIED} 다(설계 「PR11 확인 안 됨 저장」). 저장
+     * 조건(막는 사이트, 스위치, key)은 상태와 상관없이 같다.
+     */
+    public SaveOutcome save(Long userId, String site, String loginHost, LoginCredentials credentials, SavedLoginStatus status) {
         try {
             if (!available()) {
                 return SaveOutcome.UNAVAILABLE;
@@ -104,7 +113,7 @@ public class SavedLogins implements BrowserStartupCookies {
             if (!fits(credentials.username()) || !fits(credentials.password())) {
                 return SaveOutcome.SKIPPED;
             }
-            return retrying(() -> transactions.execute(status -> write(userId, siteKey, host, credentials)));
+            return retrying(() -> transactions.execute(tx -> write(userId, siteKey, host, credentials, status)));
         } catch (IllegalStateException e) {
             // 데이터 key 를 풀거나 만들지 못했다. 트랜잭션이 되돌려져 줄이 생기지 않는다. 메시지에 값은 없다
             log.warn("저장한 로그인을 암호화하지 못해 저장하지 않았다 userId={} reason={}", userId, e.getMessage());
@@ -217,7 +226,7 @@ public class SavedLogins implements BrowserStartupCookies {
     /** 다시 로그인 화면에서 필요한 칸만 바이트로 푼다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
     public Optional<LoginCredentials> open(Long userId, String site, Set<String> fields) {
         Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, LoginSites.key(site))
-            .filter(row -> row.hasValues() && row.enabled() && row.status() == SavedLoginStatus.READY);
+            .filter(row -> row.hasValues() && row.enabled() && row.status().usable());
         if (found.isEmpty()) {
             return Optional.empty();
         }
@@ -243,7 +252,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     /**
-     * 다시 로그인의 사건을 기록한다. {@code USED} 면 마지막 사용 시각을, 확실히 틀린 비밀번호({@code wrong_password})면 상태를 {@code RECHECK} 로
+     * 다시 로그인의 사건을 기록한다. {@code USED} 면 마지막 사용 시각을 적고 확인 안 됨을 쓸 수 있음으로 바꾸며, 확실히 틀린 비밀번호({@code wrong_password})면 상태를 {@code RECHECK} 로
      * 바꾼다(설계 「PR3 꺼내기 전 확인」 의 결과 표). 줄이 없으면 하지 않는다.
      */
     public void record(Long userId, String site, SavedLoginEvent kind, SavedLoginReason reason) {
@@ -400,7 +409,7 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    private SaveOutcome write(Long userId, String site, String host, LoginCredentials credentials) {
+    private SaveOutcome write(Long userId, String site, String host, LoginCredentials credentials, SavedLoginStatus status) {
         Instant now = clock.instant();
         Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, site);
         if (found.isPresent() && !found.get().enabled()) {
@@ -413,7 +422,7 @@ public class SavedLogins implements BrowserStartupCookies {
         if (!Objects.equals(username.keyId(), password.keyId())) {
             throw new IllegalStateException("saved login columns were sealed with different data keys");
         }
-        row.storeValues(host, username.content(), password.content(), username.keyId(), now);
+        row.storeValues(host, username.content(), password.content(), username.keyId(), status, now);
         // 자기 아이디로 로그인했으니 그 사이트의 방식은 사이트 자체 아이디다(설계 「PR7 로그인 방식 저장」)
         row.rememberMethod(LoginMethod.site().toJson(), host);
         SavedLoginEvent kind = replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED;
@@ -423,7 +432,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     private static boolean ready(BrowserSavedLogin row) {
-        return row.enabled() && row.status() == SavedLoginStatus.READY && (row.hasValues() || providerMethod(row).isPresent());
+        return row.enabled() && row.status().usable() && (row.hasValues() || providerMethod(row).isPresent());
     }
 
 

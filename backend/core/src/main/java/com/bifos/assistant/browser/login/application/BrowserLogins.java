@@ -169,7 +169,7 @@ public class BrowserLogins {
         if (entry.reenter) {
             // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고 저장한다
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
-            values.get("password").ifPresent(value -> entry.password = LoginEntry.replace(entry.password, value));
+            values.get("password").ifPresent(entry::usePassword);
             finish(entry);
             return LoginCards.state(entry, null);
         }
@@ -187,7 +187,7 @@ public class BrowserLogins {
         if (judged.submitted()) {
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
-            values.get("password").ifPresent(value -> entry.password = LoginEntry.replace(entry.password, value));
+            values.get("password").ifPresent(entry::usePassword);
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (values.get("username").isPresent() || values.get("password").isPresent()) {

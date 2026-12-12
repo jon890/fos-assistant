@@ -181,7 +181,7 @@ class ProviderLoginsTest {
             return asked;
         });
         when(saved.exists(eq(OWNER), anyString())).thenAnswer(call -> rows.containsKey(call.<String>getArgument(1)));
-        when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
             ((LoginCredentials)call.getArgument(3)).wipe();
             return SaveOutcome.SAVED;

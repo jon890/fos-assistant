@@ -454,6 +454,38 @@ class SavedLoginsTest {
 
 
     @Test
+    @DisplayName("확인 안 됨으로 저장한 값은 줄을 새 값으로 바꾸고, 다시 로그인과 바로 로그인에 쓰이며, 그 값으로 로그인하면 쓸 수 있음이 되고 틀린 비밀번호면 다시 확인 필요다")
+    void unverifiedIsUsableAndPromotedByUse() {
+        Long owner = user();
+        savedLogins.save(owner, "coupang.com", "login.coupang.com", credentials(USERNAME, PASSWORD));
+
+        assertThat(savedLogins.save(owner, "coupang.com", "login.coupang.com", credentials(USERNAME, "new-" + PASSWORD), SavedLoginStatus.UNVERIFIED))
+            .as("이미 있던 줄은 새 값으로 바꾼다").isEqualTo(SaveOutcome.REPLACED);
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow();
+        assertThat(row.status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+        assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> assertThat(item.status()).isEqualTo(SavedLoginStatus.UNVERIFIED));
+
+        assertThat(savedLogins.target(owner, "coupang.com")).as("DECISION111: 자동 로그인에 쓴다").isPresent();
+        assertThat(savedLogins.anyReady(owner)).isTrue();
+        assertThat(savedLogins.rows(owner, List.of("coupang.com")).get("coupang.com").valuesUsable()).isTrue();
+        LoginCredentials opened = savedLogins.open(owner, "coupang.com", Set.of("username", "password")).orElseThrow();
+        assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo("new-" + PASSWORD);
+
+        savedLogins.record(owner, "coupang.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
+        assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("확실하지 않은 실패는 상태를 바꾸지 않는다")
+            .isEqualTo(SavedLoginStatus.UNVERIFIED);
+        savedLogins.record(owner, "coupang.com", SavedLoginEvent.USED, null);
+        assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("REQ39: 그 값으로 로그인이 되면 쓸 수 있음")
+            .isEqualTo(SavedLoginStatus.READY);
+
+        savedLogins.save(owner, "wanted.co.kr", "id.wanted.co.kr", credentials(USERNAME, PASSWORD), SavedLoginStatus.UNVERIFIED);
+        savedLogins.record(owner, "wanted.co.kr", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
+        assertThat(repository.findByUserIdAndSite(owner, "wanted.co.kr").orElseThrow().status()).isEqualTo(SavedLoginStatus.RECHECK);
+        assertThat(savedLogins.open(owner, "wanted.co.kr", Set.of("username", "password"))).as("다시 확인 필요는 꺼내지 않는다").isEmpty();
+    }
+
+
+    @Test
     @DisplayName("간편 로그인을 마친 사이트는 줄이 없으면 값 없이 방식만 있는 줄이 생겨 목록에 보이고 다시 로그인에 쓰이며, 기록에 단추 글이 없다")
     void remembersProviderWithoutValues() {
         Long owner = user();

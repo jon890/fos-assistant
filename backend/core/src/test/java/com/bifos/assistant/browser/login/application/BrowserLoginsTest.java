@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -149,7 +150,7 @@ class BrowserLoginsTest {
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
         when(driver.resumeWork(anyLong(), any())).thenReturn(true);
-        when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             LoginCredentials credentials = call.getArgument(3);
             savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8));
             credentials.wipe();
@@ -196,7 +197,7 @@ class BrowserLoginsTest {
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(done.notice()).isEqualTo("saved");
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
-        verify(saved).save(eq(OWNER), eq("naver.com"), eq("nid.naver.com"), any());
+        verify(saved).save(eq(OWNER), eq("naver.com"), eq("nid.naver.com"), any(), eq(SavedLoginStatus.READY));
         verify(driver).close(OWNER, "LOGIN1", Set.of());
         assertThat(released).hasValue(1);
         assertThat(ReflectionTestUtils.getField(logins, "entries").toString()).doesNotContain(SECRET);
@@ -376,9 +377,9 @@ class BrowserLoginsTest {
         assertThat(wrong.step()).isEqualTo(LoginStep.WRONG);
         assertThat(wrong.notice()).isEqualTo("wrong");
         assertThat(wrong.fields()).containsExactly("username", "password");
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
 
-        when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenReturn(SaveOutcome.UNAVAILABLE);
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenReturn(SaveOutcome.UNAVAILABLE);
         when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 3),
             submitted(LoginStep.CREDENTIALS)));
         assertThat(logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)).notice()).isEqualTo("save_unavailable");
@@ -403,7 +404,7 @@ class BrowserLoginsTest {
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
             .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
         assertThat(logins.submit(OWNER, passwordOnly, STUCK, values("password", SECRET)).notice()).isEqualTo("save_skipped");
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
     }
 
 
@@ -571,7 +572,7 @@ class BrowserLoginsTest {
     @Test
     @DisplayName("저장이 예외로 끝나도 로그인 탭을 닫고 잠금을 놓으며 save_unavailable 이다")
     void saveFailureStillReleases() {
-        when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenThrow(new IllegalArgumentException("db down"));
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenThrow(new IllegalArgumentException("db down"));
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
             .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
 
@@ -1081,7 +1082,7 @@ class BrowserLoginsTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.SETTLED);
         assertThat(state.approval()).isNull();
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
     }
 
 
@@ -1102,7 +1103,7 @@ class BrowserLoginsTest {
         assertThat(judge.runs).hasSize(1);
         logins.end(key, true);
         assertThat(savedValues).as("시간 지남을 「로그인을 마쳤어요」 로 닫아도 저장하지 않는다").isEmpty();
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
     }
 
 
