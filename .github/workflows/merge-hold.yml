@@ -35,7 +35,7 @@ jobs:
 
   merge-hold:
     needs: read-hold
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     name: ${{ needs.read-hold.outputs.check-name || 'merge-hold' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
