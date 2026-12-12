@@ -154,7 +154,7 @@ public class SimpleAuthEntryPress {
             return SimpleAuthEntryOutcome.UNREADABLE;
         }
         guard.watch();
-        if (!BrowserTabControl.clickNow(connection, ref, String.valueOf(element.get().get("kind")), String.valueOf(element.get().get("label")))) {
+        if (!BrowserTabControl.clickNow(connection, before, ref)) {
             // 식이 요소를 다시 찾지 못해 누르지 않았다
             pressed.remove(key, mine);
             return SimpleAuthEntryOutcome.INVALID;

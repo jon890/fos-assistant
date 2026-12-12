@@ -60,6 +60,8 @@ class SimpleAuthEntryPressTest {
     private Runnable onClick = () -> {
     };
     private SimpleAuthEntryPress press;
+    /** 누르기 직전에 읽은 문서 시각이다. 확인 때(D1)와 다르면 그 사이 문서가 바뀐 것이다. */
+    private String documentAtClick = "D1";
 
 
     private static List<Map<String, Object>> methodPage() {
@@ -106,6 +108,10 @@ class SimpleAuthEntryPressTest {
             return;
         }
         String expression = String.valueOf(last.params().get("expression"));
+        if (expression.contains("performance.timeOrigin") && !expression.contains("__") && expression.length() < 100) {
+            cdp.responses.put("Runtime.evaluate", JSON.writeValueAsString(Map.of("result", Map.of("value", List.of(PAGE, documentAtClick)))));
+            return;
+        }
         if (expression.contains("\"op\":\"click\"")) {
             cdp.responses.put("Runtime.evaluate", "{\"result\":{\"value\":{\"ok\":true}}}");
             if (afterClick != null) {
@@ -176,6 +182,28 @@ class SimpleAuthEntryPressTest {
         assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.INVALID);
 
         assertThat(press.pressedEntry(OWNER, TAB, "www.example.com")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("확인한 뒤 누르기 직전에 문서가 새로 고쳐졌으면(문서 시각이 다르면) 같은 번호와 이름의 요소라도 누르지 않는다")
+    void refusesWhenDocumentReloadedBeforeClick() {
+        documentAtClick = "D2";
+
+        assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.INVALID);
+
+        assertThat(clicks()).isZero();
+        assertThat(press.pressedEntry(OWNER, TAB, "www.example.com")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("누르기 식에 확인한 문서 시각과 같은 이름 수를 함께 보내 식이 누르기 직전에 다시 대조하게 한다")
+    void sendsSeenDocumentToClick() {
+        assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.NO_FIELDS);
+
+        assertThat(cdp.sent("Runtime.evaluate")).extracting(sent -> String.valueOf(sent.params().get("expression")))
+            .anySatisfy(expression -> assertThat(expression).contains("\"op\":\"click\"", "\"seen\":", "\"document\":\"D1\"", "\"same\":1"));
     }
 
 

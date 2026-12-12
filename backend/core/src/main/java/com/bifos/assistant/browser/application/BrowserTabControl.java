@@ -33,6 +33,7 @@ import java.net.URI;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -360,9 +361,24 @@ public class BrowserTabControl {
     }
 
 
-    /** 읽기 결과의 그 요소를 화면 식으로 한 번 누른다. 종류와 이름이 그대로일 때만 누르고, 눌렀으면 참이다. 연결과 잠금은 부르는 쪽이 갖는다. */
-    public static boolean clickNow(CdpConnection connection, String ref, String kind, String label) {
-        JsonNode answer = evaluate(connection, isolatedContext(connection), PageReadScript.command(ref, "click", kind, label));
+    /** 읽기({@code checked})의 그 요소를 한 번 누른다. 그 문서인지 확인하고 문서 시각과 같은 이름 수를 식에 보내 누르기 직전에 다시 대조한다(여는 항목 누르기). */
+    public static boolean clickNow(CdpConnection connection, PageRead checked, String ref) {
+        Optional<Map<String, Object>> element = checked.element(ref);
+        if (element.isEmpty()) {
+            return false;
+        }
+        long context = isolatedContext(connection);
+        JsonNode pair = evaluate(connection, context, "[location.href, String(performance.timeOrigin)]").path("result").path("value");
+        if (!pair.isArray() || pair.size() != 2
+            || !PageReadScript.screen(pair.get(0).asString(""), pair.get(1).asString("")).equals(checked.document())) {
+            return false;
+        }
+        Object kind = element.get().get("kind");
+        Object label = element.get().get("label");
+        long same = checked.elements().stream().filter(each -> Objects.equals(each.get("kind"), kind) && Objects.equals(each.get("label"), label)).count();
+        Object state = Boolean.TRUE.equals(element.get().get("toggle")) && !"select".equals(kind) ? element.get().getOrDefault("checked", "unknown") : ""; // 식의 stateOf
+        Map<String, Object> seen = Map.of("document", pair.get(1).asString(""), "state", state, "same", same);
+        JsonNode answer = evaluate(connection, context, PageReadScript.command(ref, "click", String.valueOf(kind), String.valueOf(label), Map.of("seen", seen)));
         return answer.path("result").path("value").path("ok").asBoolean(false);
     }
 
