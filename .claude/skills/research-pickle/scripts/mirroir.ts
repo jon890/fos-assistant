@@ -26,12 +26,12 @@
 //       frames 가 실패해도 녹화 파일은 남긴다. --run 은 넘기기 횟수, --swipe, --scroll, --wait 와 함께 주지 않는다
 //   ocr <이미지 폴더> [--area <위 y>,<아래 y> --height <창 높이>] [--direction up|down]
 //       폴더의 jpg, png 마다 mirroir-mcp recognize-text 로 글자를 읽어 같은 이름의 .txt 로 두고, 파일 이름 순서대로
-//       겹친 줄을 지워 이은 글을 all.txt 에 둔다. 겹침이 없는 곳에는 빠졌을 수 있다는 표시를 넣는다
+//       겹친 줄을 지워 이은 글을 all.txt 에 둔다. 겹침이 없는 곳에는 빠졌을 수 있다는 표시를 넣는다. 상대 경로도 받는다
 //       --area 는 text 와 같은 point 범위이고, --height 는 그 point 를 이미지 비율로 바꿀 창 높이(mirror.ts window 의 height)다
 //       --direction 은 프레임을 찍는 동안 넘긴 쪽이다. up(기본)은 위쪽(예전) 내용으로 넘긴 것이라 마지막 프레임이 all.txt 맨 앞에 온다
 //
 // 쓸기 방향: 시작 y 보다 끝 y 가 크면 손가락이 아래로 움직여 위쪽(예전) 내용이 나온다.
-// 빠진 곳 찾기: 앞 화면에서 넘기는 쪽 가장자리 줄(위로 넘기면 맨 위 줄)이 새 화면에 없으면 빠진 곳이다.
+// 빠진 곳 찾기: 앞 화면에서 넘기는 쪽 가장자리 줄(위로 넘기면 맨 위 줄)이 새 화면에 없으면 빠진 곳이다. 줄은 공백과 기호를 지우고 비교한다(norm).
 //   그 자리는 반 걸음 되돌려 다시 읽고, 그래도 겹치지 않으면 all.txt 에 "--- 빠졌을 수 있음 ---" 을 넣는다.
 // 실측(2026-12-06, Pickle 기본 채팅): CGEvent 휠과 빠른 쓸기는 움직이지 않았고 이 도구의 swipe(260~300ms)는 넘어갔다.
 //   화면 한 장을 넘기면 중간이 빠졌고 반 장(y 235 에서 560)이 맞았다. 대기는 250ms, 글자 읽기는 화면당 약 2초였다.
@@ -44,7 +44,7 @@
 // 종료 코드: 0 성공, 1 실행 실패(mirroir-mcp, 도구 오류), 2 사용법 오류.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -160,9 +160,16 @@ function stamp(): string {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 }
 
-/** 비교용으로 공백을 지운다. OCR 이 띄어쓰기를 다르게 읽어도 같은 줄로 보려는 것이다. */
-function norm(line: string): string {
-  return line.replace(/\s+/g, "");
+/**
+ * 겹침 비교용 값. NFKC 로 바꾸고 공백과 기호(문장 부호, 물결표, 가운뎃점 등)를 지운다. 이어 붙인 결과에는 원래 줄을 쓴다.
+ * OCR 이 같은 줄을 공백과 기호만 다르게 읽는다(예: "16:50 ~" 과 "16:50~"). 2026-12-12 녹화 224장에서 줄을 그대로 비교하면
+ * 223쌍 중 213곳이 겹치지 않았고, 이 값으로 비교하면 222쌍이 겹쳤다.
+ * 한 글자 다른 줄까지 같게 보지는 않는다. 남은 차이가 1쌍뿐이었고, 받아 주면 "16:50" 과 "16:51" 같은 다른 줄을 같은 줄로 보아
+ * 대화가 표시 없이 빠진다. 빠졌을 수 있다는 표시가 하나 더 남는 쪽이 낫다.
+ */
+export function norm(line: string): string {
+  // 한글 아래아(ㆍ)는 글자로 분류되지만 OCR 이 가운뎃점을 그렇게 읽으므로 함께 지운다. NFKC 는 U+318D 를 U+119E 로 바꾼다
+  return line.normalize("NFKC").replace(/[\s\p{P}\p{S}\u119E]+/gu, "");
 }
 
 /**
@@ -211,8 +218,10 @@ export function overlapEnd(merged: string[], lines: string[]): number {
   let best = { length: 0, end: -1 };
   for (let skip = 0; skip <= EDGE_SKIP && skip < head.length; skip++) {
     for (let length = Math.min(tail.length, head.length - skip); length > best.length; length--) {
-      const same = Array.from({ length }, (_, k) => tail[tail.length - length + k] === head[skip + k]).every(Boolean);
-      if (same) {
+      const run = head.slice(skip, skip + length);
+      const same = run.every((line, k) => tail[tail.length - length + k] === line);
+      // 기호만 있는 줄은 비교값이 빈 글자라 서로 같아진다. 빈 줄로만 맞은 구간은 겹침으로 보지 않는다
+      if (same && run.some((line) => line.length > 0)) {
         best = { length, end: skip + length };
         break;
       }
@@ -531,7 +540,8 @@ function ocr(dir: string, area: { top: number; bottom: number; height: number } 
   if (images.length === 0) throw new UsageError(`이미지가 없다: ${dir}`);
   const screens: string[][] = [];
   for (const image of images) {
-    const result = spawnSync("npx", ["-y", "mirroir-mcp", "recognize-text", join(dir, image)], { cwd: "/tmp", encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    // recognize-text 는 /tmp 에서 돌리므로 상대 경로를 주면 이미지를 못 찾는다(2026-12-12 실측). 절대 경로로 바꿔 준다
+    const result = spawnSync("npx", ["-y", "mirroir-mcp", "recognize-text", resolve(dir, image)], { cwd: "/tmp", encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     if (result.status !== 0) throw new Error(`recognize-text 실패(${image}): ${result.stderr.trim().slice(0, 300)}`);
     const lines = ocrLines(JSON.parse(result.stdout), area);
     writeFileSync(join(dir, image.replace(/\.[^.]+$/, ".txt")), `${lines.join("\n")}\n`);
