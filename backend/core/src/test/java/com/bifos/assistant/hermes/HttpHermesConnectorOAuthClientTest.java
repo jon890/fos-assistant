@@ -91,7 +91,7 @@ class HttpHermesConnectorOAuthClientTest {
         Exchange exchange = new Exchange(VAULT, DEMO, NONCE, APP, "code-from-redirect", "pkce-verifier-example", REDIRECT, PENDING_URL);
 
         Grant exchanged = client.exchangeStateless(exchange);
-        assertThat(exchanged).isEqualTo(new Grant(token, "refresh-token-example", List.of("scope-a")));
+        assertThat(exchanged).isEqualTo(new Grant(token, "refresh-token-example", List.of("scope-a"), false));
         assertThat(exchanged.toString()).doesNotContain("refresh-token-example");
         assertThat(client.refresh(VAULT, DEMO, APP, "refresh-token-example"))
             .isEqualTo(new Grant(token, "rotated-refresh-token-example", List.of()));
@@ -101,6 +101,27 @@ class HttpHermesConnectorOAuthClientTest {
         // 교환 답에 refresh token 이 없으면 받을 수 없는 답이다.
         assertThat(client.exchangeStateless(exchange).outcome()).isEqualTo(Outcome.UNAVAILABLE);
         assertThat(client.revoke(VAULT, DEMO, APP, null, "refresh-token-example")).isEqualTo(Outcome.OK);
+        server.verify();
+    }
+
+
+    @Test
+    @DisplayName("교환 답에 GitHub App 설치 여부 칸이 없거나(옛 Hermes) 참거짓이 아니면 설치 여부를 모름(null)으로 읽는다")
+    void exchangeWithoutInstalledFieldLeavesItUnknown() throws IOException {
+        String withoutField = fixture("exchange-stateless-response.json").replace(",\n  \"installed\": false", "");
+        assertThat(withoutField).doesNotContain("installed");
+        expect("exchange", fixture("exchange-stateless-request.json"))
+            .andRespond(withSuccess(withoutField, MediaType.APPLICATION_JSON));
+        expect("exchange", fixture("exchange-stateless-request.json"))
+            .andRespond(withSuccess(withoutField.replace("\n}", ",\n  \"installed\": \"no\"\n}"), MediaType.APPLICATION_JSON));
+        Exchange exchange = new Exchange(VAULT, DEMO, NONCE, APP, "code-from-redirect", "pkce-verifier-example", REDIRECT, PENDING_URL);
+
+        Grant old = client.exchangeStateless(exchange);
+        assertThat(old.outcome()).isEqualTo(Outcome.OK);
+        assertThat(old.installed()).isNull();
+        Grant odd = client.exchangeStateless(exchange);
+        assertThat(odd.outcome()).isEqualTo(Outcome.OK);
+        assertThat(odd.installed()).isNull();
         server.verify();
     }
 

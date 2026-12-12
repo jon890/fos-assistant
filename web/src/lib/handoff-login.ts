@@ -315,8 +315,14 @@ export function loginCardText(state: LoginCardState): string | null {
   if (state.step === "QUESTION") return "화면의 질문에 답해 주세요.";
   if (state.step === "CAPTCHA") return "그림의 글자를 넣어 주세요.";
   if (state.step === "JUDGING") return "로그인 화면을 읽고 있어요.";
-  if (state.step === "CONSENT") return "알려 줄 정보를 확인해 주세요.";
-  if (state.step === "ACCOUNT") return "로그인할 계정을 골라 주세요.";
+  if (state.step === "CONSENT")
+    return state.consent?.allow
+      ? "알려 줄 정보를 확인해 주세요."
+      : "화면에서 직접 동의해 주세요.";
+  if (state.step === "ACCOUNT")
+    return state.accounts.length > 0
+      ? "로그인할 계정을 골라 주세요."
+      : "화면에서 직접 계정을 골라 주세요.";
   if (state.step === "NOT_LOGIN")
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "SETTLED")

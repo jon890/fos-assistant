@@ -39,6 +39,7 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.quality.application.dto.OpenedEval;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
@@ -51,7 +52,11 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
+import com.bifos.assistant.quality.screenaction.application.EvalOutsideActions;
+import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -72,14 +77,20 @@ import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.workspace.config.WorkspaceProperties;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -89,6 +100,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -106,6 +118,15 @@ class EvalCleanerTest {
 
     @Autowired
     EvalCleaner cleaner;
+
+    @Autowired
+    EvalBundles bundles;
+
+    @Autowired
+    EvalOutsideActions outsideActions;
+
+    @Autowired
+    LiveProperties<WorkspaceProperties> workspace;
 
     @Autowired
     TestClock clock;
@@ -455,6 +476,45 @@ class EvalCleanerTest {
         QualityRun current = runs.findById(opened.run().id()).orElseThrow();
         assertThat(current.running()).isTrue();
         assertThat(current.holdsSlot()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("옛 평가가 원본을 지우고도 정리를 못 끝내 격리된 뒤, 같은 문항의 새 파일을 남기고 옛 평가만 다시 비운다")
+    void recleanKeepsWorkspaceFileFromNextRunOfSameQuestion(@TempDir Path root) throws IOException {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(saved);
+        Path space = Files.createDirectory(root.resolve("u" + evaluation.id()));
+        // 옛 파일은 이미 지워져 도우미 호출 없이 끝난다. 새 파일을 지우려 들면 없는 도우미 때문에 비우기가 실패한다.
+        OverridableLiveProperties.during(workspace, new WorkspaceProperties(root.toString(), root.resolve("unused.sock").toString()));
+        EvalQuestion template = bundles.find("workspace").orElseThrow().questions().stream()
+            .filter(question -> question.id().equals("import-workspace-file")).findFirst().orElseThrow();
+        EvalQuestion previous = EvalBundles.fill(template, Map.of()).orElseThrow();
+        String previousName = previous.turns().getFirst().actions().getFirst().name();
+        Instant previousStart = NOW.minus(Duration.ofHours(2));
+        QualityRun old = runs.save(finishedHolder(saved.groupId(), NOW.minus(Duration.ofMinutes(90)), List.of(
+            new ItemResult("workspace", previous.id(), EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, previousStart, null, null, List.of(), false)
+                .withMade(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, previousName)))));
+
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("workspace"), "MEDIUM", 1, null);
+        assertThat(runs.findById(old.id()).orElseThrow().evalResult().isolatedAt()).isEqualTo(NOW);
+        EvalQuestion current = EvalBundles.fill(template, Map.of()).orElseThrow();
+        String currentName = current.turns().getFirst().actions().getFirst().name();
+        assertThat(currentName).endsWith(".md");
+        assertThat(current.turns().getFirst().text()).contains(currentName);
+        EvalActionTrail trail = new EvalActionTrail();
+        trail.recordsTo(thing -> evalRuns.recordMade(opened.run().id(), "workspace", current.id(), thing));
+        evalRuns.record(opened.run().id(), new ItemResult("workspace", current.id(), EvalItemStatus.RUNNING, null, List.of(), 0, NOW,
+            null, null, List.of(), false));
+        assertThat(outsideActions.prepare(evaluation, current, trail)).isNull();
+        Path newFile = Files.writeString(space.resolve(currentName), "새 평가가 만든 파일");
+
+        cleaner.recleanFinished();
+
+        assertThat(runs.findById(old.id()).orElseThrow().evalResult().cleaned()).isTrue();
+        assertThat(newFile).hasContent("새 평가가 만든 파일");
+        assertThat(evalRuns.madeOf(opened.run().id(), "workspace", current.id()))
+            .containsExactly(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, currentName));
     }
 
 

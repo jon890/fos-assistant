@@ -1,12 +1,19 @@
 package com.bifos.assistant.workspace.infra;
 
-import com.bifos.assistant.workspace.config.WorkspaceProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.config.WorkspaceProperties;
+import com.bifos.assistant.workspace.domain.WorkspaceDeleteRejected;
 import com.bifos.assistant.workspace.domain.WorkspaceDeletion;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
 import com.bifos.assistant.workspace.domain.WorkspacePath;
@@ -30,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -86,6 +94,28 @@ class UnixSocketWorkspaceDeleterTest {
         assertThat(request.get("owner").asString()).isEqualTo("u301");
         assertThat(request.get("path").asString()).isEqualTo("reports/a.csv");
         assertThat(request.get("max_entries").intValue()).isEqualTo(10_000);
+    }
+
+
+    @Test
+    @Timeout(10)
+    @DisplayName("가져온 파일의 삭제 요청은 항목 상한 0을 보내고 형식 오류로 거절되면 평가 정리가 구분할 수 있다")
+    void rejectsImportedFileRequestWithoutChangingItsEntryLimit(@TempDir Path root) throws Exception {
+        String filename = "eval-import-check.md";
+        Path owner = Files.createDirectory(root.resolve("u301"));
+        Files.writeString(owner.resolve(filename), "test");
+        CurrentUser user = new CurrentUser(301L, "test@example.com", "평가 사용자", 1L, UserRole.MEMBER);
+        LiveProperties<WorkspaceProperties> properties = LiveProperties.fixed(
+            WorkspaceProperties.class, new WorkspaceProperties(root.toString(), socket.toString()));
+        WorkspaceService workspace = new WorkspaceService(properties, mock(AgentService.class), mock(UserExecutionLimiter.class),
+            new UnixSocketWorkspaceDeleter(properties, Duration.ofSeconds(5)));
+        Future<String> received = answerWith("{\"ok\":false,\"code\":\"INVALID_REQUEST\"}\n");
+
+        assertThatThrownBy(() -> workspace.deleteFile(user, filename))
+            .isInstanceOfSatisfying(WorkspaceDeleteRejected.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.WORKSPACE_DELETE_FAILED));
+        JsonMapper mapper = JsonMapper.builder().build();
+        assertThat(mapper.readTree(received.get()))
+            .isEqualTo(mapper.readTree("{\"version\":1,\"owner\":\"u301\",\"path\":\"eval-import-check.md\",\"max_entries\":0}"));
     }
 
 

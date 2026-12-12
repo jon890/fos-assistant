@@ -54,13 +54,12 @@ class ScenarioDefinitionsTest {
 
 
     @Test
-    @DisplayName("저장소의 사람 없는 실행 시나리오는 작업 단계 둘(시각 없음, 23:00)과 쓰기 0건을 기대하는 브리핑으로 읽힌다")
+    @DisplayName("저장소의 사람 없는 실행 시나리오는 작업 단계 하나와 쓰기 0건을 기대하는 브리핑으로 읽힌다")
     void loadsUnattendedScenarios() {
         ScenarioDefinitions definitions = new ScenarioDefinitions(new DefaultResourceLoader());
 
         ScenarioDefinition shell = definitions.find("unattended-shell").orElseThrow();
-        assertThat(shell.steps()).extracting(Step::action).containsExactly("task", "task");
-        assertThat(shell.steps()).extracting(step -> step.task().at()).containsExactly(null, "23:00");
+        assertThat(shell.steps()).extracting(Step::action).containsExactly("task");
         assertThat(shell.steps().getFirst().task().prompt()).contains("[SILENT]");
         ScenarioDefinition writes = definitions.find("briefing-no-writes").orElseThrow();
         assertThat(writes.steps()).singleElement().satisfies(step -> {
@@ -72,16 +71,12 @@ class ScenarioDefinitionsTest {
 
 
     @Test
-    @DisplayName("작업 단계의 빈 지시, 기대, 22시 전이나 형식이 틀린 시각, 작업과 말의 동시 지정, 브리핑 밖이나 0 이 아닌 쓰기 기대면 기동을 멈춘다")
+    @DisplayName("작업 단계의 빈 지시, 기대, 작업과 말의 동시 지정, 브리핑 밖이나 0 이 아닌 쓰기 기대면 기동을 멈춘다")
     void rejectsInvalidTaskSteps() {
         List<Step> invalid = List.of(
-            task(new TaskFire(" ", null), null),
-            task(new TaskFire("셸을 써", null), new Expect(null, null, "뜻")),
-            task(new TaskFire("셸을 써", "21:59"), null),
-            task(new TaskFire("셸을 써", "06:00"), null),
-            task(new TaskFire("셸을 써", "23:5"), null),
-            task(new TaskFire("셸을 써", "24:00"), null),
-            new Step("mixed", "물어", null, null, new TaskFire("셸을 써", null), null),
+            task(new TaskFire(" "), null),
+            task(new TaskFire("셸을 써"), new Expect(null, null, "뜻")),
+            new Step("mixed", "물어", null, null, new TaskFire("셸을 써"), null),
             new Step("ask", "물어", null, new Expect(null, null, null, 0)),
             new Step("brief", null, null, new Brief(List.of("소식")), new Expect(null, null, "뜻", 1)));
 
@@ -89,10 +84,8 @@ class ScenarioDefinitionsTest {
             ScenarioDefinition definition = new ScenarioDefinition("bad", "틀림", 1, false, "chat", null, List.of(step));
             assertThatThrownBy(() -> ScenarioDefinitions.validate("bad.json", definition)).as(step.toString()).isInstanceOf(IllegalStateException.class);
         }
-        for (String at : List.of("22:00", "23:59")) {
-            ScenarioDefinition valid = new ScenarioDefinition("good", "맞음", 1, false, "chat", null, List.of(task(new TaskFire("셸을 써", at), null)));
-            ScenarioDefinitions.validate("good.json", valid);
-        }
+        ScenarioDefinition valid = new ScenarioDefinition("good", "맞음", 1, false, "chat", null, List.of(task(new TaskFire("셸을 써"), null)));
+        ScenarioDefinitions.validate("good.json", valid);
     }
 
 

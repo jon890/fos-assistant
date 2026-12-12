@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -26,8 +27,9 @@ class BrowserTakenNoticeWriterTest {
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final ProactiveCheckGuard checkGuard = mock(ProactiveCheckGuard.class);
-    private final BrowserTakenNoticeWriter writer = new BrowserTakenNoticeWriter(actions, handoffs, checkGuard, mock(BrowserHumanHold.class),
-        mock(ConversationNotices.class), mock(NotificationService.class), mock(ApplicationEventPublisher.class),
+    private final BrowserTakenNoticeWriter writer = new BrowserTakenNoticeWriter(handoffs, checkGuard,
+        new HandoffOpenings(actions, mock(NotificationService.class), mock(ConversationNotices.class), mock(BrowserHumanHold.class),
+            mock(ApplicationEventPublisher.class)),
         mock(PlatformTransactionManager.class), Clock.systemUTC());
 
 

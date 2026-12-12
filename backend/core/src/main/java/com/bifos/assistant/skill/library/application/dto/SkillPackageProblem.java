@@ -1,7 +1,5 @@
 package com.bifos.assistant.skill.library.application.dto;
 
-import com.bifos.assistant.skill.upload.application.dto.SkillPackageReason;
-
 /**
  * 스킬 묶음의 문제 하나다.
  *

@@ -96,6 +96,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.CardAction;
+import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -205,6 +206,8 @@ class EvalRunnerTest {
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(CONVERSATION))).thenReturn(true);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
+        when(cleaner.finishQuestionCleanup(eq(RUN), any(), any(), any(), anyBoolean()))
+            .thenAnswer(call -> EvalCleanupOutcome.of(call.getArgument(4)));
         when(conversations.dropConversation(any(CurrentUser.class), eq(CONVERSATION))).thenReturn(true);
         when(contentDrafts.select(any(), any())).thenReturn(Optional.empty());
         card = mock(ConnectorAction.class);
@@ -301,7 +304,7 @@ class EvalRunnerTest {
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
         assertThat(result.conversationPublicId()).isNull();
         verify(conversations).dropConversation(any(CurrentUser.class), eq(CONVERSATION));
-        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(true));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.CLEANED));
     }
 
 
@@ -561,7 +564,7 @@ class EvalRunnerTest {
         ItemResult result = lastItem();
         assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(result.reasonCode()).isEqualTo("NOT_RUN");
-        verify(runs).finish(eq(RUN), any(), eq(true), eq(false));
+        verify(runs).finish(eq(RUN), any(), eq(true), eq(EvalCleanupOutcome.RETRY));
     }
 
 
@@ -583,7 +586,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(bundle(null, null)), null);
 
         verify(cleaner).cleanQuestion(any(), eq(CONVERSATION), any(), any());
-        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(false));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.RETRY));
     }
 
 
@@ -773,7 +776,7 @@ class EvalRunnerTest {
         assertThat(unrun.reasonCode()).isEqualTo("ENVIRONMENT");
         assertThat(unrun.conversationId()).isNull();
         verify(chat, times(1)).startEmpty(any(), eq("eval-primary"));
-        verify(runs).finish(eq(RUN), any(), eq(false), anyBoolean());
+        verify(runs).finish(eq(RUN), any(), eq(false), any(EvalCleanupOutcome.class));
     }
 
 
@@ -854,7 +857,7 @@ class EvalRunnerTest {
         assertThat(result.answer()).isEqualTo(new AnswerScore("sources", true, 1, 1, 0, 0, new FormatCheck(true, 0, 0, 0), false));
         assertThat(result.conversationPublicId()).isNotNull();
         ArgumentCaptor<List<BundleResult>> bundles = ArgumentCaptor.captor();
-        verify(runs).finish(eq(RUN), bundles.capture(), eq(false), anyBoolean());
+        verify(runs).finish(eq(RUN), bundles.capture(), eq(false), any(EvalCleanupOutcome.class));
         assertThat(bundles.getValue().getFirst().status()).isEqualTo(AnswerQualityJudge.PENDING_COMPARE);
     }
 
@@ -891,7 +894,7 @@ class EvalRunnerTest {
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
         assertThat(result.conversationId()).isEqualTo(CONVERSATION);
         assertThat(result.setupConversationIds()).containsExactly(setupId);
-        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(true));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.CLEANED));
     }
 
 
@@ -919,7 +922,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
 
         assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
-        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(false));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.RETRY));
     }
 
 
@@ -953,7 +956,7 @@ class EvalRunnerTest {
         assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
         verify(driver, never()).send(any(), any(), any(), anyList(), any(), any());
         // 멈추지 않고 끝나며, 문항은 대화를 만들지 않아 비울 것이 없다
-        verify(runs).finish(eq(RUN), any(), eq(false), eq(true));
+        verify(runs).finish(eq(RUN), any(), eq(false), eq(EvalCleanupOutcome.CLEANED));
     }
 
 
@@ -1111,6 +1114,26 @@ class EvalRunnerTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("차례 뒤 동작을 못 했어도 연결이 끊겼거나 고정과 다른 모델이 돌면 기존 까닭으로 기록한다")
+    void outsideActionFailureKeepsExistingReasonPriority(boolean connected) {
+        when(connection.atEnd("eval-primary")).thenReturn(connected);
+        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
+        if (connected) {
+            when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
+                List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
+        }
+        EvalTurn turn = new EvalTurn("그 예약 지워 줘", null, null, false, null, null, false, false, null,
+            List.of(EvalAction.of(EvalActionType.APPROVAL_CLOSE, ActionTiming.AFTER)), false);
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), actionExpect(null, false, true))), null, pinned);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(connected ? EvalUsageReader.MODEL_MISMATCH : EvalRunner.ENVIRONMENT);
+        assertThat(lastItem().failures()).isEmpty();
+    }
+
+
     @Test
     @DisplayName("사람 답을 받는 동작이 있는 차례는 질문 카드에서 멈춘 것도 끝남으로 보고 답한 뒤, 같은 일이 끝나 이어졌는지 판정한다")
     void answersQuestionCardAfterPausedTurn() {
@@ -1167,7 +1190,7 @@ class EvalRunnerTest {
         when(observer.delegationSettled(CONVERSATION)).thenAnswer(call -> givenBack[0]);
         when(outside.handedOff(any(), eq(CONVERSATION))).thenAnswer(call -> !givenBack[0]);
         when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
-        when(outside.run(any(), eq(CONVERSATION), any(), any(), any())).thenAnswer(call -> {
+        when(outside.run(any(), eq(CONVERSATION), any(), any())).thenAnswer(call -> {
             givenBack[0] = true;
             return null;
         });
@@ -1179,7 +1202,7 @@ class EvalRunnerTest {
 
         InOrder order = inOrder(driver, outside);
         order.verify(driver).send(any(), eq(CONVERSATION), eq("부산 날씨 찾아 줘"), anyList(), any(), any());
-        order.verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        order.verify(outside).run(any(), eq(CONVERSATION), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
@@ -1189,7 +1212,7 @@ class EvalRunnerTest {
     void browserOwnerMismatchFails() {
         when(outside.browserOwner(any(), any())).thenReturn("HUMAN");
         EvalTurn turn = new EvalTurn("부산 날씨 찾아 줘", null, null, false, null, null, false, false, null,
-            List.of(EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.BEFORE)), false);
+            List.of(EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)), false);
 
         runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), browserExpect("NONE"))), null);
 
@@ -1210,7 +1233,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
 
         verify(outside).takeOverDuring(any(), eq(CONVERSATION), any(), any());
-        verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        verify(outside).run(any(), eq(CONVERSATION), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
@@ -1234,7 +1257,7 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
 
         verify(outside, times(2)).takeOverDuring(any(), eq(CONVERSATION), any(), any());
-        verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        verify(outside).run(any(), eq(CONVERSATION), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
@@ -1252,7 +1275,81 @@ class EvalRunnerTest {
         ItemResult result = lastItem();
         assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
         assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요");
-        verify(outside, never()).run(any(), any(), any(), any(), any());
+        verify(outside, never()).run(any(), any(), any(), any());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("도중 가져오기가 거절되면 거절 코드를 남기고, 실행이 끝난 경우에만 사용량을 읽는다")
+    void keepsTakeoverRejectionWhenTurnWouldTimeOut(boolean stopped) {
+        when(connection.atEnd("eval-primary")).thenReturn(false);
+        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
+        ItemUsage usageAfterStop = new ItemUsage(1, 2, 13, 21, null, null,
+            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of());
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(usageAfterStop);
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            call.<BooleanSupplier>getArgument(6).getAsBoolean();
+            return TurnOutcome.TIMED_OUT;
+        });
+        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any()))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_APPROVAL_RUNNING, "approval is running"));
+        when(driver.awaitStopped(CONVERSATION)).thenReturn(stopped);
+        when(driver.running(CONVERSATION)).thenReturn(!stopped);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null, pinned);
+
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
+        assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 서버가 거절했어요 BROWSER_APPROVAL_RUNNING");
+        assertThat(EvalJudge.isError(result)).isTrue();
+        verify(driver, never()).settle(any(), eq(CONVERSATION), anyBoolean());
+        InOrder cleanup = inOrder(cleaner, driver, usageReader);
+        cleanup.verify(driver).stopConversation(any(), eq(CONVERSATION));
+        cleanup.verify(driver).awaitStopped(CONVERSATION);
+        if (stopped) {
+            cleanup.verify(usageReader).read(List.of(), CONVERSATION);
+            assertThat(result.usage()).isEqualTo(usageAfterStop);
+        } else {
+            verify(usageReader, never()).read(any(), any());
+            assertThat(result.usage()).isNull();
+        }
+        cleanup.verify(cleaner).rejectPending(any(), eq(CONVERSATION));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("마지막 동작이 도중 가져오기면 앞 차례와 가져오기 전 성공은 빼고 가져오기 뒤의 도구 성공으로만 판정한다")
+    void judgesOnlyToolsAfterLastTakeover(boolean succeededAfterTakeover) {
+        EvalTurn first = new EvalTurn("브라우저 준비해 줘", null, null, false, null, null, false, false, null,
+            List.of(EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)), false);
+        EvalTurn last = new EvalTurn("브라우저에서 이어서 읽어 줘", null, null, false, null, null, false, false, null,
+            List.of(EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.DURING)), false);
+        when(driver.send(any(), eq(CONVERSATION), eq(last.text()), anyList(), any(), any(), any())).thenAnswer(call -> {
+            assertThat(call.<BooleanSupplier>getArgument(6).getAsBoolean()).isTrue();
+            return TurnOutcome.DONE;
+        });
+        String tool = "mcp__fos_assistant__browser_page_read";
+        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
+        when(observer.lastEventId(CONVERSATION)).thenReturn(12L, 24L);
+        when(observer.toolsAfter(CONVERSATION, 12L)).thenReturn(List.of(new ToolObservation(tool, false)));
+        when(observer.toolsAfter(CONVERSATION, 24L)).thenReturn(List.of(new ToolObservation(tool, !succeededAfterTakeover)));
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null,
+            false, null, false, null, 0, null, false, false, false, false, null, null, false, List.of("browser_page_read"), null);
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(first, last), expect)), null);
+
+        verify(observer).toolsAfter(CONVERSATION, 24L);
+        verify(observer, never()).toolsAfter(CONVERSATION, 12L);
+        if (succeededAfterTakeover) {
+            assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+        } else {
+            assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+            assertThat(lastItem().failures()).containsExactly("TOOL_NOT_SUCCEEDED:afterAction:browser_page_read");
+        }
     }
 
 
@@ -1268,7 +1365,7 @@ class EvalRunnerTest {
         when(observer.delegationSettled(CONVERSATION)).thenAnswer(call -> finished[0]);
         when(outside.handedOff(any(), eq(CONVERSATION))).thenAnswer(call -> !finished[0]);
         when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
-        when(outside.run(any(), eq(CONVERSATION), any(), any(), any())).thenAnswer(call -> {
+        when(outside.run(any(), eq(CONVERSATION), any(), any())).thenAnswer(call -> {
             finished[0] = true;
             return null;
         });
@@ -1278,7 +1375,7 @@ class EvalRunnerTest {
 
         runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), handoffExpect())), null);
 
-        verify(outside).run(any(), eq(CONVERSATION), any(), any(), any());
+        verify(outside).run(any(), eq(CONVERSATION), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 

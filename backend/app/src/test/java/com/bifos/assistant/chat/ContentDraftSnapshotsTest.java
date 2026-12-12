@@ -36,7 +36,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotHash;
+import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotInputs;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;

@@ -120,6 +120,15 @@ export const SUBAGENT_PROVIDER_PROBE = "자식 provider 확인 검사";
  */
 export const CONNECTOR_TOOL_PROBE = "플러그인 도구 검사";
 
+/** 성공으로 끝나지만 답 글이 공백뿐인 실행이다. Control Plane 이 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21). */
+export const EMPTY_ANSWER_PROBE = "빈 답 다시 묻기 검사";
+
+/** 다시 물어도 답이 공백뿐인 실행이다. 다시 묻는 run 도 빈 답으로 끝난다. */
+export const EMPTY_ANSWER_TWICE_PROBE = "빈 답 두 번 검사";
+
+/** Control Plane 이 다시 묻는 글의 앞머리다. `ChatRunEvents.ASK_AGAIN_INPUT` 과 맞춘다. */
+export const ASK_AGAIN_MARK = "방금 한 일을 사용자에게 답해 줘.";
+
 /** 이 글을 보내면 도구를 부르지 않고 답만 한다. 사건 스트림에는 답 조각과 끝 사건만 온다. */
 export const NO_TOOL_CALL_PROBE = "도구 없는 실행 검사";
 
@@ -352,6 +361,8 @@ export const FAKE_STARTER_PROMPTS = [
 ];
 
 export function specialOutputFor(input: string): string | null {
+  if (input === EMPTY_ANSWER_PROBE || input === EMPTY_ANSWER_TWICE_PROBE)
+    return " \n ";
   if (input.startsWith(STARTER_MARK)) {
     return JSON.stringify(FAKE_STARTER_PROMPTS);
   }

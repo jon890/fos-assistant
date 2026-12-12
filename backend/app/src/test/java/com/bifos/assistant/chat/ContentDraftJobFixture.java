@@ -20,7 +20,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQueries;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotHash;
+import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftSnapshotRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;

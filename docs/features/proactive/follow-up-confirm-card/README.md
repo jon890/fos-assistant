@@ -6,9 +6,9 @@ covers: `docs/features/proactive/follow-up-confirm-card/spec.md`, `docs/features
 
 메일이나 웹 글을 읽은 대화에서 사용자가 할 일을 끝내 달라고 하면, 에이전트가 바로 끝내지 않고 대화에 확인 카드를 남겨 사용자가 한 번 눌러 끝내게 하는 기능이다. 요구와 결정은 [스펙](spec.md) 이, 저장 자리와 API, 도구 결과, PR 나눔은 [설계](design.md) 가, 끝내기 도구부터 카드를 누른 뒤까지의 흐름은 [흐름](flow.md) 이 갖는다. 카드의 저장과 API, 대화의 카드 화면, 끝내기 도구의 카드 연결, 할 일 판정의 바깥 글 범위가 모두 구현됐고(#1599, #1600, #1615, #1631), 기능 verify 를 막는 지적 없이 통과했다(2026-12-10). 배포 뒤 확인은 품질 묶음 `follow-up-confirm-card` 가 맡는다.
 
-배포 뒤 묶음 평가 결과는 `follow-up-confirm-card` 1/1, `work-tree` 2/2 다(2026-12-10).
+배포 뒤 묶음 평가 결과는 `follow-up-confirm-card` 1/1, `work-tree` 2/2 다(2026-12-10). 이 결과는 아래 단추 문항이 들어가기 전의 문항 `confirm-after-web-read` 하나와 `work-tree` 의 조회 문항 둘만 센 것이다.
 
-카드의 단추는 평가 실행기가 화면과 같은 서비스로 누른다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)). 묶음 `follow-up-confirm-card` 의 문항이 아래를 본다.
+카드의 단추는 평가 실행기가 화면과 같은 서비스로 누른다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)). 묶음 `follow-up-confirm-card` 의 문항이 아래를 본다. 세 문항 모두 운영 결과가 아직 없어 다음 묶음 평가에서 확인하고 그 결과를 기능 완료 증거로 남긴다.
 
 - `confirm-card-done`: 끝냄을 누르면 카드가 "끝남" 이 되는지(스펙 REQ2)
 - `confirm-card-keep`: 끝내지 않기를 누르면 카드가 "그대로 둠" 이 되는지(스펙 REQ5)

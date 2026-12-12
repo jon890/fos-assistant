@@ -24,6 +24,11 @@ import { fragmentOrder, PLUGIN_VERSION_BRANCH } from "../contracts/changes.ts";
 export const CHANGES_DIR = "plugin-changes/";
 export { PLUGIN_VERSION_BRANCH };
 export const MANIFEST = ".claude-plugin/plugin.json";
+/**
+ * 플러그인 버전과 CHANGELOG.md 항목을 담는 연결 카탈로그 계약 자료다. 버전 PR 이 함께 다시 만든다(plugin-version-apply.ts).
+ * 내용은 Python producer 가 정해 이 검사가 재현하지 못하고, hermes-python 의 producer 대조 테스트가 본다.
+ */
+export const CATALOG_FIXTURE = "test/resources/connector-argument-catalog.json";
 /** 주 정의 파일과 같은 버전이면 함께 올리는 파일이다. 커리어의 package.json 이 여기 든다. */
 const SYNCED_JSON = [
   ".codex-plugin/plugin.json",

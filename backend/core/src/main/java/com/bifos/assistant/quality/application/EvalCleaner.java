@@ -20,6 +20,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
+import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
@@ -102,10 +103,20 @@ class EvalCleaner {
      * 그래야 사람이 쥔 브라우저를 돌려주기 전에 그 대화의 넘기기 카드가 놓여 문항의 일이 다시 돌지 않는다. 종류와 되돌리는 길은 {@link EvalMadeCleaner} 가 갖는다.
      *
      * @param conversationsCleaned 그 문항의 대화 비우기가 끝났다. 거짓이면 넘기기 카드가 남았을 수 있어 사람이 쥔 브라우저는 돌려주지 않고 다음 비우기로 미룬다
-     * @return 모두 되돌렸으면 참. 모르는 종류가 있으면 거짓이라, 그 줄은 비우기 끝남을 적지 않고 그 종류를 아는 버전이 다시 비운다
+     * @return 비우기 결과. 권한 도우미가 거절한 경로는 다시 보내지 않도록 문항에 기록한다
      */
-    boolean cleanMade(CurrentUser evaluation, List<MadeThing> made, boolean conversationsCleaned) {
-        return madeCleaner.clean(evaluation, made, conversationsCleaned);
+    EvalCleanupOutcome cleanMade(Long runId, String bundle, String question, CurrentUser evaluation, List<MadeThing> made,
+        boolean conversationsCleaned) {
+        return madeCleaner.clean(evaluation, made, conversationsCleaned,
+            rejected -> evalRuns.recordCleanupRejection(runId, bundle, question, rejected));
+    }
+
+
+    /** 판정 직후 그 문항이 적은 목록을 읽어 대화 비우기와 합친 결과를 돌려준다. */
+    EvalCleanupOutcome finishQuestionCleanup(Long runId, String bundle, String question, CurrentUser evaluation, boolean conversationsCleaned) {
+        EvalCleanupOutcome cleanup = EvalCleanupOutcome.of(conversationsCleaned);
+        List<MadeThing> made = evalRuns.madeOf(runId, bundle, question);
+        return made.isEmpty() ? cleanup : cleanup.and(cleanMade(runId, bundle, question, evaluation, made, conversationsCleaned));
     }
 
 
@@ -220,18 +231,18 @@ class EvalCleaner {
      * 비우기가 끝나지 않은 끝난 평가 줄의 문항 대화를 다시 비운다. 끊긴 평가와 비우기에 실패한 평가가 남긴 예약 작업이 발화하지 않게 한다. 평가 시작, 재기동,
      * 하루 정리가 부른다.
      */
-    void recleanFinished() {
+    synchronized void recleanFinished() {
         for (Long runId : evalRuns.uncleaned()) {
             try {
                 QualityRun run = runs.findById(runId).orElseThrow();
                 Optional<AppUser> evaluation = evaluationUsers.find(run.groupId());
                 if (evaluation.isEmpty()) {
                     // 평가 사용자를 지울 때 그 사용자의 것도 함께 지워졌다.
-                    evalRuns.markCleaned(runId);
+                    evalRuns.settleCleanup(runId, EvalCleanupOutcome.CLEANED);
                     continue;
                 }
                 CurrentUser user = EvaluationUserService.asCurrentUser(evaluation.get());
-                boolean all = true;
+                EvalCleanupOutcome outcome = EvalCleanupOutcome.CLEANED;
                 List<ItemResult> items = run.evalResult().items();
                 for (int index = 0; index < items.size(); index++) {
                     ItemResult item = items.get(index);
@@ -243,14 +254,16 @@ class EvalCleaner {
                         conversationsCleaned &= cleanQuestion(user, conversationId, item.startedAt(), ended);
                     }
                     // 대화를 비우지 못해도 다른 종류는 되돌린다
-                    all &= cleanMade(user, item.made(), conversationsCleaned) & conversationsCleaned;
+                    outcome = outcome
+                        .and(EvalCleanupOutcome.of(conversationsCleaned))
+                        .and(cleanMade(runId, item.bundle(), item.question(), user, item.made(), conversationsCleaned));
                     for (Long setupId : item.setupConversationIds()) {
                         // 앞 대화는 판정에 쓰지 않아 보관하지 않는다. 지우지 못했으면 비우기 끝남을 적지 않아 다음에 다시 지운다
-                        all &= deployCheckCleaner.dropConversation(user, setupId);
+                        outcome = outcome.and(EvalCleanupOutcome.of(deployCheckCleaner.dropConversation(user, setupId)));
                     }
                 }
-                if (all) {
-                    evalRuns.markCleaned(runId);
+                if (outcome != EvalCleanupOutcome.RETRY) {
+                    evalRuns.settleCleanup(runId, outcome);
                 }
             } catch (RuntimeException ex) {
                 log.warn("끝난 평가를 다시 비우지 못했다 runId={}", runId, ex);

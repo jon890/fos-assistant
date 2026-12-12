@@ -3,6 +3,7 @@ package com.bifos.assistant.proactive;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -11,6 +12,9 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
+import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.task.application.EventWatchService;
 import com.bifos.assistant.notification.domain.Notification;
@@ -23,13 +27,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import com.bifos.assistant.proactive.check.application.dto.EventBatch;
-import com.bifos.assistant.proactive.check.application.dto.EventCheckEnded;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * 사건 감지의 알림 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/proactive/spec.md} 의 REQ5, REQ6, REQ11 이다.
@@ -51,7 +53,7 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
     NotificationRepository notifications;
 
     @Autowired
-    ApplicationEventPublisher events;
+    HermesRunEventStream eventStream;
 
     /** 서울 23시 15분 전이다. 확인 한 번이 15분을 더해 23시에 깨운다. */
     private static final Instant SEOUL_NIGHT = Instant.parse("2026-11-02T13:45:00Z");
@@ -131,28 +133,25 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("밤에 미룬 셸 사용은 아침 알림 한 건에 횟수를 더해 쓰고, 셸을 쓴 마지막 실행의 기록으로 간다")
-    void deferredShellUseSurvivesToMorningNotice() throws InterruptedException {
-        clock.set(SEOUL_NIGHT);
-        Instant night = clock.instant();
-        EventBatch batch = new EventBatch(binding.id(), CONNECTOR, "메모", "메모", null, 2, List.of("m1"));
-        events.publishEvent(new EventCheckEnded(user.id(), null, batch, 1, night, 2, 4242L));
-        events.publishEvent(new EventCheckEnded(user.id(), null, batch, 1, night, 0, 4300L));
-        events.publishEvent(new EventCheckEnded(user.id(), null, batch, 1, night, 1, 4343L));
-        assertThat(notices()).isEmpty();
-        assertThat(state().deferred().shellCalls()).isEqualTo(3);
+    @DisplayName("셸을 쓴 사건 실행이어도 알림 본문에 셸 줄을 붙이지 않고, 셸 사용 알림 없이 누르면 점검 대화로 가는 알림 한 건만 낸다")
+    void shellUseStaysOutOfEventNotice() throws InterruptedException {
+        listing("m1", "m2");
+        stub().willAnswer(command -> answer(eventFinding("m1")));
+        doAnswer(invocation -> {
+            Consumer<HermesRunEvent> onEvent = invocation.getArgument(3);
+            onEvent.accept(new HermesRunEvent("tool.started", null, "terminal", "call-shell", null, null));
+            return null;
+        })
+            .when(eventStream)
+            .open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
 
-        listing();
-        clock.set(SEOUL_MORNING);
-        poller.checkAll();
-        awaitIdle();
+        wakeOnce();
 
-        List<Notification> rows = notifications.findAll().stream().filter(row -> row.userId().equals(user.id())).toList();
-        assertThat(rows).singleElement().satisfies(row -> {
-            assertThat(row.body()).isEqualTo("메모\n셸 명령 3개를 실행했어요");
-            assertThat(row.targetType().name()).isEqualTo("EXECUTION");
-            assertThat(row.targetExecutionId()).isEqualTo(4343L);
-        });
+        List<Map<String, Object>> rows = notices();
+        assertThat(rows).singleElement().satisfies(row -> assertThat(row)
+            .containsEntry("KIND", "EVENT_CHECK_REPORTED")
+            .containsEntry("BODY", "메모")
+            .containsEntry("TARGET_TYPE", "CONVERSATION"));
     }
 
 

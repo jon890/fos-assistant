@@ -6,7 +6,6 @@
 // 읽는 기준 파일과 세는 단위는 아래와 같다. 기준의 뜻은 docs/code-rules/rule-45.md 와 backend/docs/code-architecture.md 가 갖는다.
 // - lint: oxlint-suppressions.json. 규칙마다 위반 수(count)의 합과 파일 수
 // - ArchUnit: backend/app/config/archunit/store/. stored.rules 가 규칙 설명과 기준 파일을 잇고, 기준 파일의 빈 줄이 아닌 줄 하나가 위반 하나다
-// - 파일 길이: scripts/checks/file-length-baseline.json 의 files 항목 수. exclusions 는 영구 예외라 세지 않는다
 // - Checkstyle: backend/config/checkstyle/baseline.xml 의 <suppress> 줄. checks 속성(규칙)마다 센다
 // 기준 파일이 없으면 그 종류는 0 으로 낸다. 형식이 깨졌거나 stored.rules 가 가리키는 동결 파일이 없으면 오류로 끝난다.
 import { existsSync, readFileSync } from "node:fs";
@@ -90,14 +89,6 @@ export function archUnitRows(root: string): DebtRow[] {
   });
 }
 
-export function fileLengthRows(root: string): DebtRow[] {
-  const text = readText(join(root, "scripts/checks/file-length-baseline.json"));
-  if (text === null) return [];
-  const data = JSON.parse(text) as { files?: Record<string, number> };
-  const count = Object.keys(data.files ?? {}).length;
-  return [{ kind: "파일 길이", rule: "기준을 넘은 파일", count, files: count }];
-}
-
 export function checkstyleRows(root: string): DebtRow[] {
   const text = readText(join(root, "backend/config/checkstyle/baseline.xml"));
   if (text === null) return [];
@@ -115,14 +106,13 @@ export function checkstyleRows(root: string): DebtRow[] {
   }));
 }
 
-export const KINDS = ["lint", "ArchUnit", "파일 길이", "Checkstyle"] as const;
+export const KINDS = ["lint", "ArchUnit", "Checkstyle"] as const;
 
 /** 종류 순서대로, 종류 안에서는 수가 큰 규칙부터 둔다. 수가 0 인 규칙은 뺀다. */
 export function countDebt(root: string): DebtRow[] {
   const rows = [
     ...lintRows(root),
     ...archUnitRows(root),
-    ...fileLengthRows(root),
     ...checkstyleRows(root),
   ];
   return rows

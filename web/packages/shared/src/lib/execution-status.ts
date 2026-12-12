@@ -66,6 +66,7 @@ export function executionStatusLabel(
   if (isRunning(execution)) return "실행 중";
   if (isInterruptedByRestart(execution.errorCode)) return "중간에 중단됨";
   if (execution.errorCode === "PROVIDER_BLOCKED") return "모델을 쓸 수 없음";
+  if (execution.errorCode === "EMPTY_ANSWER") return "답을 만들지 못함";
   if (execution.errorCode === "NO_MODEL_AVAILABLE")
     return "사용할 수 있는 모델 없음";
   // 공유 gateway 의 동시 실행 한도에 닿아 거절당한 것이다. Hermes 가 내려간 것과 원인이 다르다.

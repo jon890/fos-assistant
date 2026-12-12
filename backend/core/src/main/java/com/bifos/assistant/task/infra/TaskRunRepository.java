@@ -69,13 +69,6 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     List<Long> findExecutionIdsIn(@Param("executionIds") Collection<Long> executionIds);
 
 
-    /** 사용자가 만든 작업이 연 루트 실행만 번호순으로 읽는다. 부모보다 늦게 끝난 위임 결과를 전할 때도 쓴다. */
-    @Query("select distinct r.executionId from TaskRun r join Task t on t.id = r.taskId"
-        + " where r.executionId in :executionIds and t.kind = :kind and t.connectorOrigin.connectorId is null"
-        + " order by r.executionId")
-    List<Long> findUserTaskExecutionIds(@Param("executionIds") Collection<Long> executionIds, @Param("kind") TaskKind kind);
-
-
     /**
      * 그 작업의 기다리는 발화 줄을 한 문장으로 건너뜀으로 닫는다. 지금 {@code QUEUED} 인 줄만 바꿔, 그 사이 시작 단계가 {@code RUNNING} 으로 바꾼 줄은
      * 덮어쓰지 않는다(rule-68). 평가 사용자의 브리핑 줄을 끄거나 다시 발화하기 전에 쓴다.

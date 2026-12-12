@@ -218,3 +218,25 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | DECISION44 | 결과를 전하는 자동 답과 다시 전달의 지시(`TurnIntent.FULL_ANSWER_RULE`)에 보충 글 대신 전체 답을 다시 쓰게 하는 글을 넣는다. "확인을 마치고 답하기" 절의 맡긴 결과 문장과 Hermes 하위 작업 결과 입력(`NativeDelegationResultSource`)의 "다시 길게 정리하지 않는다" 도 결과 전에 쓴 답을 이미 답한 것으로 읽지 않게 고친다. 예약 작업과 먼저 살펴보기처럼 사람이 없는 트리의 결과를 전하는 자동 답은 이 규칙 대신 그 일의 결과만 전하라는 `TurnIntent.OWN_RESULT_RULE` 을 받는다. 앞 답이 그날의 아침 브리핑이면 브리핑 전체를 다시 쓰기 때문이다(2026-12-06). 맡긴 일 기다림 상한은 바꾸지 않는다. Hermes 하위 작업은 늘 비동기라 상한과 관계없이 부모가 먼저 답한다. 판정은 `AnswerQualityJudge.supplement` 가 마지막 답의 첫 문장으로 보고 `SUPPLEMENT_ANSWER` 로 문항과 묶음을 미달로 센다. `AnswerQualityJudgeTest`, `DelegationWakeServiceTest`, `VerifyBeforeAnswerInstructionsTest`, `NativeDelegationResultSourceTest` 가 확인한다 |
 
 배포 뒤 답변 품질 평가 묶음을 돌리고 ChatGPT와 비교한 8문항을 다시 확인한다.
+
+## PR6 빈 답 다시 묻기
+
+스펙 REQ21 과 DECISION46부터 DECISION50을 구현한다.
+
+| 자리 | 맡는 일 |
+| --- | --- |
+| `ChatRunEvents.askAgainIfEmpty` | 첫 run 이 성공했는데 답이 비었고 사람이 연 turn 이면 같은 `PendingTurn` 의 실행 줄과 사건 번호, 흐른 글에 이어 다시 묻는 run 하나를 보낸다. 제출 시각과 응답 시간의 제출 시각은 첫 run 의 것을 두고, run 번호와 사건 관측, 중지 대상 run 은 새 run 으로 바꾼다. 그래도 비면 `EMPTY_ANSWER` 로 실행을 실패시키고 예외를 던진다 |
+| `RunResult.followedBy` | 두 run 의 결과를 합친다. 답과 상태는 나중 run 의 것이고 사용량은 더한다(`TokenUsage.plus`) |
+| `ChatTurnRunner` | 첫 run 을 기다린 직후 `ChatRunEvents.askAgainIfEmpty` 를 부른다. 그 뒤의 성공, 중지, 실패 갈래는 지금과 같다 |
+| 화면 | 새 오류 코드의 문구와 실행 상태 이름만 더한다. 오류 줄과 질문 아래 "다시 시도" 는 시작한 turn 이 실패할 때의 지금 동작이다 |
+
+- 다시 묻기 전과 다시 묻는 동안 중지가 확인되면 다시 묻지 않거나 중지로 끝난다.
+- 첫 run 이 끼워 넣지 못한 글을 돌려주면 다시 묻지 않는다. 다시 물으면 두 run 의 돌아온 글이 섞여 steer 정리가 이미 넣은 글까지 다음 차례로 넘길 수 있다.
+- 다시 물어도 비면 두 run 의 결과를 `TurnSteers` 에 알린 뒤 `ChatRunEvents.failIfStillEmpty` 가 실패시킨다.
+- `ChatTurnRunner` 는 다시 묻기 전에 첫 run 의 결과를 `TurnSteers` 에 먼저 알린다(run 끝). 다시 묻기의 제출이나 대기가 실패해도 첫 run 이 알려 준 전달 상태로 정리한다.
+- 다시 묻는 run 에는 글을 끼우지 않는다. 다시 묻기 직전에 `TurnSteers` 에 다음 run 시작을 알려 받기를 닫아 그 사이 온 글은 끝난 turn 에 온 글과 같이 다음 차례로 간다. steer 말풍선은 실행 번호로만 묶여 두 run 의 글을 나눠 정리하지 못한다.
+- 다시 물은 turn 은 끝난 방식(답, 실패, 중지)과 상관없이 첫 run 이 알려 준 전달 상태로 steer 를 정리한다. 중지로 끝나도 대기열은 중지가 따로 멈춘다.
+- 첫 run 의 사건 관측이 끊겼으면(`INCOMPLETE`) 다시 묻는 run 에서 관측을 새로 시작하지 않아 그 표시가 남는다.
+- 답변 품질 묶음의 `none` 판정은 답 글이 있어야 통과하고, 없으면 `MISSING_ANSWER` 로 미달이다. 그런 문항이 하나라도 있으면 묶음도 같은 사유로 실패다. 카드 번호 거절 문항을 이 판정으로 더했다.
+- 평가 실행기는 대화에 남은 답을 읽으므로 다시 물은 답을 그대로 본다.
+- 검증은 `EmptyAnswerRetryTest`(다시 묻기와 사용량 합, 두 번 비면 실패, 한 번만, 예약 작업은 지금처럼)와 가짜 Hermes 의 빈 답 각본을 쓰는 `empty-answer.spec.ts` 가 한다.

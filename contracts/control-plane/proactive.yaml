@@ -430,6 +430,64 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/briefing/connectors/{connectorId}
+  /api/v1/briefing/instruction:
+    put:
+      tags:
+      - proactive
+      operationId: updateBriefingInstruction
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefingInstructionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefingSetting'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/briefing/instruction
+      description: 브리핑 전체 지침을 바꾼다. 빈 글이나 null 은 비우기다. 앞뒤 빈칸을 뺀 8,000자를 넘으면 400 VALIDATION_FAILED 다
+  /api/v1/briefing/connectors/{connectorId}/instruction:
+    put:
+      tags:
+      - proactive
+      operationId: updateBriefingConnectorInstruction
+      parameters:
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefingInstructionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefingSetting'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/briefing/connectors/{connectorId}/instruction
+      description: 그 서비스의 지침을 바꾼다. 빈 글이나 null 은 비우기다. 앞뒤 빈칸을 뺀 2,000자를 넘으면 400 VALIDATION_FAILED, 요청자의 그 연결 행이 없으면 404 CONNECTOR_NOT_FOUND, 저장된 지침 칸을 풀지 못하면 409 BRIEFING_ITEMS_UNREADABLE 이다
   /api/v1/follow-ups:
     get:
       tags:
@@ -1248,6 +1306,7 @@ components:
       - enabled
       - time
       - nextFireAt
+      - instruction
       - connectors
       properties:
         enabled:
@@ -1260,6 +1319,10 @@ components:
           nullable: true
           format: date-time
           description: 다음 브리핑 시각이다. 꺼졌으면 null 이다
+        instruction:
+          type: string
+          nullable: true
+          description: 브리핑 전체 지침이다. 비었거나 풀지 못했으면 null 이다
         connectors:
           type: array
           nullable: true
@@ -1272,6 +1335,7 @@ components:
       - title
       - lineSummary
       - enabled
+      - instruction
       properties:
         connectorId:
           type: string
@@ -1282,6 +1346,17 @@ components:
           nullable: true
         enabled:
           type: boolean
+        instruction:
+          type: string
+          nullable: true
+          description: 그 서비스의 지침이다. 없으면 빈 글이고 지침 칸을 풀지 못했으면 null 이다
+    BriefingInstructionRequest:
+      type: object
+      properties:
+        instruction:
+          type: string
+          nullable: true
+          description: 지침 글이다. 빈 글이나 null 은 비우기다
     BriefingConnectorRequest:
       type: object
       properties:

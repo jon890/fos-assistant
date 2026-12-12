@@ -80,4 +80,15 @@ class EventWatchStateTest {
         assertThat(read.deferred()).isNull();
         assertThat(read.failures()).isEqualTo(2);
     }
+
+
+    @Test
+    @DisplayName("셸 횟수와 실행 번호를 함께 적어 둔 옛 미룬 알림 JSON 도 그 두 칸을 버리고 읽는다")
+    void readsOldDeferredWithShellFields() {
+        String old = "{\"checkpoint\":\"2026-11-05T00:00:00Z\",\"seen\":[],\"failures\":0,\"runs\":0,\"lastNewCount\":0,"
+            + "\"deferred\":{\"runs\":1,\"newCount\":3,\"notifyCount\":1,\"conversationId\":7,\"sourceTitle\":\"메모\",\"noun\":\"메모\","
+            + "\"shellCalls\":2,\"executionId\":42}}";
+
+        assertThat(EventWatchState.fromJson(old).deferred()).isEqualTo(new EventWatchState.Deferred(1, 3, 1, 7L, "메모", "메모"));
+    }
 }

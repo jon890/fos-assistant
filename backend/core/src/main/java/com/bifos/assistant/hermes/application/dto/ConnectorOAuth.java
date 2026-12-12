@@ -66,11 +66,18 @@ public final class ConnectorOAuth {
      *
      * @param refreshToken {@code OK} 일 때만 있다. 갱신이면 제공자가 바꾼 값이거나, 바꾸지 않았으면 보낸 값이다
      * @param grantedScopes 교환이 받은 scope. 갱신이면 빈 목록이다
+     * @param installed 교환이 받은 토큰으로 본 GitHub App 설치 여부. GitHub 이 아니거나 갱신이거나, 옛 대시보드라 칸이 없거나 읽지 못했으면 null 이다
      */
-    public record Grant(Token token, String refreshToken, List<String> grantedScopes) {
+    public record Grant(Token token, String refreshToken, List<String> grantedScopes, Boolean installed) {
 
         public Grant {
             grantedScopes = grantedScopes == null ? List.of() : List.copyOf(grantedScopes);
+        }
+
+
+        /** 설치 여부를 모르는 결과다. */
+        public Grant(Token token, String refreshToken, List<String> grantedScopes) {
+            this(token, refreshToken, grantedScopes, null);
         }
 
 

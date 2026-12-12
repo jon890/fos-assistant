@@ -105,18 +105,10 @@ public class EvalOutsideActions {
      *
      * @return 하지 못한 까닭. 했으면 null
      */
-    public String run(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalAction action, EvalActionTrail trail) {
+    public String run(CurrentUser user, Long conversationId, EvalAction action, EvalActionTrail trail) {
         return switch (action.type()) {
             case WORKSPACE_IMPORT -> importFile(user, action.name(), trail);
             case TASK_KNOWLEDGE_REVIEW -> review(user, action, trail);
-            case BROWSER_TAKEOVER -> {
-                requireBrowser();
-                // 사람 차지를 먼저 적는다. 적은 뒤 가져오기가 실패하면 비우기가 쥐지 않은 브라우저를 보고 그대로 둔다
-                recordHold(conversationPublicId, trail);
-                trail.touchedBrowser();
-                handovers.takeOver(user.id(), conversationPublicId.toString());
-                yield null;
-            }
             case BROWSER_GIVE_BACK -> {
                 requireBrowser();
                 trail.touchedBrowser();

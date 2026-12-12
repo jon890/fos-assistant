@@ -51,4 +51,41 @@ public record RunResult(
     public boolean succeeded() {
         return outcome == RunOutcome.SUCCEEDED;
     }
+
+
+    /** 성공했는데 답 글이 비었거나 공백뿐인가. */
+    public boolean succeededWithoutAnswer() {
+        return succeeded() && (output == null || output.isBlank());
+    }
+
+
+    /**
+     * 같은 세션에 이어 보낸 run 의 결과와 합친다. 답과 상태, 끼워 넣지 못한 글은 {@code next} 의 것이고 사용량은 두 run 을 더한다. 끼워 넣지 못한 글이
+     * 돌아온 run 뒤에는 이어 보내지 않으므로 이 run 의 글은 없다.
+     */
+    public RunResult followedBy(RunResult next) {
+        TokenUsage summed = usage == null ? next.usage : usage.plus(next.usage);
+        return new RunResult(
+            next.runId,
+            next.sessionId == null || next.sessionId.isBlank() ? sessionId : next.sessionId,
+            next.outcome,
+            next.statusLabel,
+            next.output,
+            next.model,
+            next.provider,
+            next.error,
+            summed,
+            next.runtime != null ? next.runtime : runtime,
+            next.pendingSteer,
+            pendingSteerKnown && next.pendingSteerKnown,
+            next.providerBlocked,
+            sessionLost || next.sessionLost);
+    }
+
+
+    /** run 번호만 바꾼 결과다. 다음 run 을 기다리다 실패했을 때 이 run 의 사용량을 남기면서 실행 줄의 run 번호는 기다리던 run 으로 둔다. */
+    public RunResult withRunId(String otherRunId) {
+        return new RunResult(otherRunId, sessionId, outcome, statusLabel, output, model, provider, error, usage, runtime, pendingSteer,
+            pendingSteerKnown, providerBlocked, sessionLost);
+    }
 }

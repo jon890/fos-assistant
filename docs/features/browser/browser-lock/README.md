@@ -16,6 +16,7 @@ covers: `docs/features/browser/browser-lock/spec.md`
 - 품질 묶음 `browser-lock` 이 잠금 동작을 본다. 평가 실행기가 화면과 같은 서비스로 단추를 누른다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)).
   - `takeover-then-give-back`: 여러 페이지를 차례로 여는 일을 부탁하고, 비서가 브라우저를 쥔 도중에 "직접 할게요" 로 가져와 멈추는지, "돌려주기" 뒤 이어 가는지 본다.
   - `handoff-finish-closes-card`: 부탁 카드를 띠의 "다 했어요" 로 마치면 카드가 닫히는지 본다.
+  - 배포 뒤 묶음 평가 결과는 `browser-lock` 3/3 으로 두 문항을 포함해 모두 통과했다(2026-12-11, #1710 배포 뒤). 그 뒤 #1737 이 가져오기를 차례 도중으로만 받고 가져온 뒤의 도구만 세도록 바꿨으므로, #1737 배포 뒤 묶음을 한 번 더 돌려 확인한다.
 - 뒤에 선 일의 차례 기다림과 포기는 자동 테스트(`BrowserTurnsTest`, `BrowserTurnRequestsTest`)로 확인한다. 묶음 문항으로 두지 않는 까닭은 [평가 문항이 화면 단추를 누르기 설계](../../admin/eval-screen-actions/design.md) 의 "기능 묶음과 README" 가 갖는다.
 
 ## 남은 일

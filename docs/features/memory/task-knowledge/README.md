@@ -19,6 +19,4 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 
 ## 남은 운영 확인
 
-- 배포 뒤 평가 전용 사용자로 작업 지식 품질 묶음을 돌려 개인 요령을 고치고 다시 읽는 흐름을 확인한다.
-  기억 화면 정리 후보의 "보관" 과 "합치기" 도 같은 묶음의 문항 `cleanup-candidate-archive`, `cleanup-candidate-merge` 가 본다. 문항이 같은 사이트의 요령을 정리 후보가 되는 수만큼 준비하고, 평가 실행기가 화면과 같은 서비스로 단추를 누른다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)).
 - 대화 안 로그인이 배포되면 올리브영과 쿠팡의 실제 결제 내역 화면을 확인한다(스펙 REQ7). 네이버 쇼핑 구매의 배포 뒤 2주 집계 결과를 기준선과 대조한다(스펙 REQ12).

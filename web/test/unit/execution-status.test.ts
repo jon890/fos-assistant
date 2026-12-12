@@ -137,6 +137,13 @@ test("도는 중이거나 성공했거나 재시작으로 중단된 실행의 �
   );
   assert.equal(
     executionStatusLabel(
+      { status: "FAILED", errorCode: "EMPTY_ANSWER" },
+      false,
+    ),
+    "답을 만들지 못함",
+  );
+  assert.equal(
+    executionStatusLabel(
       { status: "FAILED", errorCode: "NO_MODEL_AVAILABLE" },
       false,
     ),

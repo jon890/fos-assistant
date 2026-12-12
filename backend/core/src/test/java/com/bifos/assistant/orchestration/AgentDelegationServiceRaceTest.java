@@ -55,6 +55,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -108,6 +109,7 @@ class AgentDelegationServiceRaceTest {
 
 
     /** 서버 전체 한도를 1 로 둬, 거절한 요청이 자리를 돌려주지 않고 남기면 다음 요청이 BUSY 가 된다. */
+    @SuppressWarnings("unchecked")
     private AgentDelegationService service(BackgroundTasks backgroundTasks) {
         return new AgentDelegationService(
             mock(AgentService.class),
@@ -133,7 +135,7 @@ class AgentDelegationServiceRaceTest {
             checkGuard,
             Clock.systemUTC(),
             backgroundTasks,
-            mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class));
+            mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class), mock(ObjectProvider.class));
     }
 
 

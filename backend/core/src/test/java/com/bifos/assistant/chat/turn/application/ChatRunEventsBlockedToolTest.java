@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.dto.SequenceCounter;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.hermes.config.HermesProperties;
@@ -56,7 +57,44 @@ class ChatRunEventsBlockedToolTest {
         mock(UserExecutionLimiter.class),
         mock(BackgroundTasks.class),
         DeployIntakeTestSupport.receiving(),
-        mock(TurnResponseTimes.class));
+        mock(TurnResponseTimes.class),
+        mock(TurnSteers.class));
+
+
+    @Test
+    @DisplayName("예약 작업 turn 의 답 조각은 끝의 알림용 요약 줄을 화면으로 흘리지 않고, 그 밖의 글은 이어 붙이면 그대로다")
+    void scheduledStreamHoldsNoticeLine() {
+        PendingTurn pending = new PendingTurn(null, null, null, null, mock(AgentExecution.class), new SequenceCounter(),
+            new StringBuilder(), new TurnIntent.Scheduled("시작"), null);
+        List<ChatEvent> sent = new ArrayList<>();
+
+        for (String piece : List.of("새 공고를 ", "정리했어요.\n\n<", "noti", "ce>공고 3건</notice>")) {
+            events.forward(pending, delta(piece), sent::add);
+        }
+
+        assertThat(sent).extracting(ChatEvent::text).containsExactly("새 공고를 ", "정리했어요.\n\n");
+        assertThat(pending.streamed()).as("저장할 때 떼도록 받은 글은 모두 남긴다").hasToString("새 공고를 정리했어요.\n\n<notice>공고 3건</notice>");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 turn 이라도 <notice 로 시작하지 않는 것으로 드러난 끝 줄은 보류를 풀어 흘린다")
+    void scheduledStreamReleasesNonNoticeLine() {
+        PendingTurn pending = new PendingTurn(null, null, null, null, mock(AgentExecution.class), new SequenceCounter(),
+            new StringBuilder(), new TurnIntent.Scheduled("시작"), null);
+        List<ChatEvent> sent = new ArrayList<>();
+
+        events.forward(pending, delta("<no"), sent::add);
+        events.forward(pending, delta("te> 메모"), sent::add);
+
+        assertThat(sent).extracting(ChatEvent::text).containsExactly("<note> 메모");
+    }
+
+
+    private static RunEvent delta(String text) {
+        return new RunEvent(RunEventKind.MESSAGE_DELTA, text, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            null, null, null);
+    }
 
 
     @Test

@@ -23,7 +23,7 @@ covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delega
 
 ## 남은 일
 
-설계의 다섯 PR 은 모두 머지됐다. 남은 것은 운영에서만 볼 수 있는 확인이다.
+설계의 다섯 PR 은 모두 머지됐다. 남은 확인은 모두 품질 묶음 `delegated-ask` 의 문항이 맡고, 사람 계정으로 할 확인은 없다. 아래 두 문항은 운영 결과가 아직 없어 다음 묶음 평가에서 확인하고 그 결과를 기능 완료 증거로 남긴다.
 
-- 질문 카드 답을 기억해 다음 같은 종류의 질문에서 권장으로 고르는지: 맡길 때 그 기억을 정해진 조건이 아니라 권장 후보로 넘기게 고친 뒤(#1626) 배포하고, 품질 묶음 `delegated-ask` 를 다시 돌려 `card-answer-becomes-recommendation` 문항이 통과하는지 본다.
-- 질문 카드에 답하면 같은 일이 이어지는지: 품질 묶음 `delegated-ask` 의 `answer-continues-same-work` 문항이 권장 아닌 선택지를 화면과 같은 서비스로 골라, 같은 일의 하위 작업이 다시 돌아 끝나고 새 일을 맡기지 않는지 본다.
+- 질문 카드 답을 기억해 다음 같은 종류의 질문에서 권장으로 고르는지: 맡길 때 그 기억을 정해진 조건이 아니라 권장 후보로 넘기게 고쳤다(#1626). 문항 `card-answer-becomes-recommendation` 이 본다.
+- 질문 카드에 답하면 같은 일이 이어지는지: 문항 `answer-continues-same-work` 가 권장 아닌 선택지를 화면과 같은 서비스로 골라, 같은 일의 하위 작업이 다시 돌아 끝나고 새 일을 맡기지 않는지 본다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)).

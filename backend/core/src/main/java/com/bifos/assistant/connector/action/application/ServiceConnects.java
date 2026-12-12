@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -13,10 +14,6 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import java.time.Instant;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
@@ -74,6 +71,7 @@ class ServiceConnects implements ServiceConnectRequests {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final HandoffOpenings openings;
     /** 사용자와 사이트 열쇠를 나눠 거는 고정 잠금이다. 잠금을 지우지 않아 같은 열쇠에 서로 다른 잠금이 함께 쓰이지 않는다. */
     private final ReentrantLock[] locks = IntStream.range(0, LOCK_STRIPES).mapToObj(ignored -> new ReentrantLock()).toArray(ReentrantLock[]::new);
 
@@ -156,13 +154,8 @@ class ServiceConnects implements ServiceConnectRequests {
             ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
                 ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), ControlPlaneActions.SERVICE_CONNECT,
                 BrowserLoginRequester.DECISION, true, dedupeKey, Sha256.hex(args.json()), now);
-            action.handOff(ActionHandoff.open(HandoffNeed.CONNECTION, null, now));
-            actions.saveAndFlush(action);
+            openings.open(action, ActionHandoff.open(HandoffNeed.CONNECTION, null, now), HandoffNotice.of(owner.title()));
             bodies.sealArgs(action, args.json());
-            conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
-                NotificationKind.HANDOFF_REQUESTED, HandoffNeed.CONNECTION.title(), NoticeBody.label("「" + owner.title() + "」"),
-                new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
-            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
             return action;
         });
         Map<String, Object> body = status(CONNECTION_REQUESTED);

@@ -87,7 +87,6 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261204 / work-result-answer](ADR-20261204-work-result-answer.md) | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 알림 줄 없는 결과 답 하나로 전한다 | Accepted. ADR-040 의 깨우기를 하위 작업에서, ADR-075 의 "묶음은 알림 줄과 함께 생긴다" 를 일 묶음에서 부분 대체한다 |
 | [ADR-20261205 / browser-turn](ADR-20261205-browser-turn.md) | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | Accepted. [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) 의 4자리에 브라우저 대기를 세지 않는 상태를 더한다. 로그인 5분과 "사람은 줄 밖" 은 [ADR-20261208 / browser-owner](../../../docs/adr/ADR-20261208-browser-owner.md) 가 개정한다 |
 | [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | Accepted. ADR-026 을 맡은 실행에서 부분 대체한다. 질문 저장과 이어 가기는 구현했고 질문을 올리는 도구는 아직 켜지 않았다 |
-| [ADR-20261206 / proactive-shell-notice](ADR-20261206-proactive-shell-notice.md) | 야간 셸 사용 알림은 아침에 보내고 실행 기록을 연결한다 | Accepted. [ADR-20261203 / unattended-tools](../../../docs/adr/ADR-20261203-unattended-tools.md) 의 셸 사용 알림을 구체화했다 |
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | Accepted |
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 맡길 일 탭의 비서 제안은 살펴보기 계기 하나의 읽기 실행이 만들어 그 줄의 봉인 칸에 두고, 숨김과 시작은 근거 해시의 판단 피드백 사건으로 둔다 | Accepted. 설정을 켜는 화면은 아직 구현하지 않았다 |
 | [ADR-20261209 / delegated-file-read](ADR-20261209-delegated-file-read.md) | 맡은 에이전트와 사람이 없는 실행도 내 파일을 읽게 하고 그 글이 밖으로 나가는 흐름은 막는 장치 없이 감수한다 | Accepted. 읽기 도구는 아직 구현하지 않았다 |
@@ -114,3 +113,4 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261011 / media-observation-cache](archive/ADR-20261011-media-observation-cache.md) | 사진 관찰은 첨부의 최신 MODEL 완료 결과를 분석 조건이 같을 때 재사용하고 새 요청 alias 만 저장한다 | Superseded ([ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md)) |
 | [ADR-20261102 / media-observation-request-merge](archive/ADR-20261102-media-observation-request-merge.md) | 관찰 저장 요청은 관찰 줄에 두고 완료 결과 재사용을 없앤다 | Superseded |
 | [ADR-20261102 / table-reduce-r2](archive/ADR-20261102-table-reduce-r2.md) | 테이블 줄이기 2차는 묶음마다 코드 PR, 배포, DROP PR 순서로 한다 | Superseded ([ADR-20261202 / table-drop-steps](ADR-20261202-table-drop-steps.md)) |
+| [ADR-20261206 / proactive-shell-notice](archive/ADR-20261206-proactive-shell-notice.md) | 야간 셸 사용 알림은 아침에 보내고 실행 기록을 연결한다 | Retired. 2026-12-11 사용자 결정으로 셸 사용 알림을 없앴다([알림 스펙](../../../docs/features/proactive/attention/spec.md) DECISION25) |

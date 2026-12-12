@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
@@ -29,10 +30,6 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -79,6 +76,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final LoginPages pages;
     private final LoginWaits waits;
     private final ReloginNotices reloginNotices;
+    private final HandoffOpenings openings;
 
 
     /**
@@ -439,16 +437,12 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         String argsJson = connect == null ? null : connect.json();
         ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
             ControlPlaneActions.hermesTool(toolName), toolName, DECISION, true, dedupeKey, Sha256.hex(argsJson == null ? tabId : argsJson), now);
-        action.handOff(ActionHandoff.open(HandoffNeed.LOGIN, tabId, now));
-        actions.saveAndFlush(action);
+        openings.open(action, ActionHandoff.open(HandoffNeed.LOGIN, tabId, now),
+            announce ? HandoffNotice.of(ControlPlaneActions.TITLE) : HandoffNotice.quiet());
         if (argsJson != null) {
             bodies.sealArgs(action, argsJson);
         }
         bodies.guideHandoff(action, guide);
-        conversations.publicIdOf(action.conversationId()).filter(conversation -> announce).ifPresent(conversation -> notifications.notify(user.id(),
-            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
-            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
-        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
         return action;
     }
 }

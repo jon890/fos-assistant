@@ -33,6 +33,15 @@ class QualityRunTest {
 
 
     @Test
+    @DisplayName("정리 중단 표시를 쓰기 전에 저장한 미완료 평가는 계속 다시 정리한다")
+    void retriesUncleanedLegacyEval() {
+        EvalResult result = EvalResult.read("{\"bundles\":[],\"items\":[],\"cleaned\":false}");
+
+        assertThat(result.needsCleanup()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("기능 결과를 더하면 문항 수와 모델 호출 수가 쌓인다")
     void recordsFeatureResults() {
         QualityRun run = running();

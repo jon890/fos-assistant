@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -10,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -49,10 +49,10 @@ class ConnectorHandoffsLoginEndTest {
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
     private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
-        mock(ConnectorCatalogCache.class), mock(BrowserHumanHold.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
+        mock(ConnectorCatalogCache.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
         scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
         mock(ConnectorActionRoots.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
-        mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class));
+        mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class));
 
 
     private ConnectorAction action(HandoffNeed need, UUID publicId) {

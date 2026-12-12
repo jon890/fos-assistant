@@ -66,6 +66,9 @@ public class EvalActionChecks {
             // 차례 도중에 할 때를 아는 동작은 가져오기뿐이고, 예약 작업 차례는 도는 동안 부를 곳이 없다
             throw invalid(name, "question " + questionId + " has a " + type + " action during a turn that cannot run it");
         }
+        if (action.type() == EvalActionType.BROWSER_TAKEOVER && action.when() != ActionTiming.DURING) {
+            throw invalid(name, "question " + questionId + " has a " + type + " action without when: during");
+        }
         switch (action.type()) {
             case FOLLOW_UP_CONFIRM -> {
                 if (!EvalAction.DONE.equals(action.press()) && !EvalAction.KEEP.equals(action.press())) {

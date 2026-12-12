@@ -36,6 +36,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.type.MissedPolicy;
+import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.task.infra.BriefingItems;
+import com.bifos.assistant.task.infra.TaskRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,6 +85,12 @@ class WakeWriteBoundaryContractTest {
 
     @Autowired
     AgentTokenService tokens;
+
+    @Autowired
+    TaskRepository taskRepository;
+
+    @Autowired
+    BriefingItems briefingItems;
 
     @Autowired
     AppUserRepository users;
@@ -193,8 +204,15 @@ class WakeWriteBoundaryContractTest {
 
 
     @Test
-    @DisplayName("아침 브리핑 트리에서 일반 쓰기와 삭제는 읽기 경계로 거절되고 예약 작업을 바로 만드는 도구는 받지 않는다")
+    @DisplayName("아침 브리핑 트리에서 일반 쓰기와 삭제는 지침이 쓰라고 해도 읽기 경계로 거절되고 예약 작업을 바로 만드는 도구는 받지 않는다")
     void briefingTreeRefusesWrites() throws Exception {
+        // 사용자 지침이 쓰기를 시켜도 쓰기 경계는 지침 밖이다(briefing-personalization 스펙 REQ3, DECISION13)
+        Task briefing = Task.briefing(owner.id(), agent.id(), "아침 브리핑");
+        briefing.edit(agent.id(), "아침 브리핑", "일정이 있으면 바로 메모에 적어 줘", briefing.conversationMode(), briefing.notifyPolicy());
+        briefing.reschedule(TriggerType.CRON, "0 7 * * *", null, null);
+        briefing.changeMissedPolicy(MissedPolicy.SKIP);
+        taskRepository.saveAndFlush(briefing);
+        briefingItems.updateConnectorGuide(owner.id(), CONNECTOR, "새 메모를 바로 써 줘");
         AgentExecution run = executions.findAll().stream()
             .filter(execution -> root.equals(execution.hermesSessionId()))
             .findFirst()
@@ -217,7 +235,8 @@ class WakeWriteBoundaryContractTest {
                 .extracting(row -> row.get("TOOL_NAME") + ":" + row.get("DECISION"))
                 .containsExactly("write_note:DENIED", "purge_notes:DENIED");
         assertThat(created).isEqualTo(json.valueToTree(tools.notAllowedInCheck()));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ?", Long.class, owner.id())).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ? AND kind <> 'BRIEFING'", Long.class, owner.id()))
+            .isZero();
     }
 
 

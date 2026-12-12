@@ -1,34 +1,25 @@
 package com.bifos.assistant.connector.browserlock.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
-import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -39,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>플러그인 판정 줄이 통과한 호출이 아니라서 {@code ConnectorHandoffs.record} 를 쓸 수 없다. 대화 안 로그인처럼 Control Plane 이 통과한 줄을 직접 만들고
  * {@code HUMAN_BROWSER} 넘기기만 적는다. 한 실행 트리(하위 작업이면 그 하위 작업)에 열린 것은 하나만 둔다. 먼저 살펴보기 트리는 사람 없는 읽기 실행이라
- * 적지 않는다(설계 DECISION20). 알림은 지금 규칙대로 다른 대화나 「내 브라우저」 에서 가져갔을 때만 보낸다(스펙 DECISION26).
+ * 적지 않는다(설계 DECISION20). 알림은 {@link HandoffOpenings} 의 규칙대로 다른 대화나 「내 브라우저」 에서 가져갔을 때만 보낸다(스펙 DECISION26).
  */
 @Slf4j
 @Component
@@ -48,13 +39,9 @@ public class BrowserTakenNoticeWriter implements BrowserTakenNotices {
 
     static final ToolPolicyDecision DECISION = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
 
-    private final ConnectorActionRepository actions;
     private final ConnectorHandoffRepository handoffs;
     private final ProactiveCheckGuard checkGuard;
-    private final BrowserHumanHold holds;
-    private final ConversationNotices conversations;
-    private final NotificationService notifications;
-    private final ApplicationEventPublisher events;
+    private final HandoffOpenings openings;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
@@ -86,14 +73,7 @@ public class BrowserTakenNoticeWriter implements BrowserTakenNotices {
         ConnectorAction action = ConnectorAction.decided(caller.userId(), ControlPlaneActions.CONNECTOR_ID, caller.agentId(), caller,
             ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_TAKEN), ControlPlaneActions.BROWSER_TAKEN, DECISION, true, key,
             Sha256.hex(key), now);
-        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_BROWSER, null, now));
-        actions.saveAndFlush(action);
-        conversations.publicIdOf(action.conversationId())
-            .filter(conversation -> holds.heldFrom(caller.userId()).filter(conversation.toString()::equals).isEmpty())
-            .ifPresent(conversation -> notifications.notify(caller.userId(), NotificationKind.HANDOFF_REQUESTED,
-                HandoffNeed.HUMAN_BROWSER.title(), NoticeBody.label("「" + ControlPlaneActions.TITLE + "」"),
-                new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
-        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+        openings.open(action, ActionHandoff.open(HandoffNeed.HUMAN_BROWSER, null, now), HandoffNotice.of(ControlPlaneActions.TITLE));
         log.info("browser taken handoff recorded executionId={}", caller.id());
     }
 }

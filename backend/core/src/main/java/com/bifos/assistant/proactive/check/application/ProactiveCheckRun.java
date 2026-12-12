@@ -19,7 +19,6 @@ import com.bifos.assistant.memory.application.dto.OrganizeProposal;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
-import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -52,7 +51,7 @@ import java.util.Optional;
  * {@link ChatService#stop} 을 부른다. 멈추기가 실패하면 까닭을 되돌리고 {@link #STOP_ATTEMPTS} 번까지 다시 시도한다.
  * {@link #close} 뒤에는 까닭을 정하지 않고 멈추기를 부르지 않는다.
  */
-public class ProactiveCheckRun implements CheckTurn {
+class ProactiveCheckRun implements CheckTurn {
 
     static final String START_NOTICE = "먼저 살펴보기를 시작했어요";
     static final String NOTHING_NEW_NOTICE = "살펴봤지만 새로 알릴 것이 없어요";
@@ -227,7 +226,7 @@ public class ProactiveCheckRun implements CheckTurn {
     /** 아침 브리핑의 입력이다. 시각과 맡길 수 있는 에이전트 code 만 넣는다. 기억 문맥은 지시문의 Memory 구역이 준다. */
     private String briefingInput(Instant now) {
         var localTime = now.atZone(deps.serviceTime().zone());
-        return BRIEFING_OPENING + "\n\n지금 시각: " + localTime.toLocalDateTime().withNano(0) + " (" + deps.serviceTime().name() + ")"
+        return BRIEFING_OPENING + "\n\n지금 시각: " + BriefingInput.now(localTime, deps.serviceTime().name())
             + "\n\n이번에 맡길 수 있는 에이전트 code: " + (delegates.isEmpty() ? "없음" : String.join(", ", delegates))
             + BriefingInput.sections(
                 briefingContext, localTime.toLocalDate().minusDays(1), deps.serviceTime().zone(), deps.serviceTime().name());
@@ -429,14 +428,13 @@ public class ProactiveCheckRun implements CheckTurn {
     }
 
 
-    /** 사건 실행이 알릴 항목 수다. 답을 남기지 않았거나 다른 계기면 0 이다. */
-    /** 이 실행이 낸 보고의 셸 사용 수다. 사람이 없는 실행이 셸 계열을 쓰고 보고가 남았을 때만 0보다 크다. */
-    long shellCalls() {
-        CheckReport report = results.pendingReport();
-        return report == null ? 0 : report.shellCalls();
+    /** 아침 브리핑의 답 끝에서 뗀 알림용 요약 한 줄이다. 없으면 null 이다. */
+    String noticeSummary() {
+        return results.noticeSummary();
     }
 
 
+    /** 사건 실행이 알릴 항목 수다. 답을 남기지 않았거나 다른 계기면 0 이다. */
     int notifyCount() {
         return results.notifyCount();
     }

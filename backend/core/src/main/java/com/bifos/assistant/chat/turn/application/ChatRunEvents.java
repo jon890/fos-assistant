@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.BrowserWaitDetail;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
+import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
@@ -19,12 +20,16 @@ import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.runtime.application.dto.RunCommand;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
@@ -45,6 +50,13 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ChatRunEvents {
 
+    /** 답이 빈 turn 에 다시 묻는 글이다. 이미 실행한 동작이 되풀이되지 않게 도구를 다시 부르지 말라고 함께 적는다. */
+    static final String ASK_AGAIN_INPUT = "방금 한 일을 사용자에게 답해 줘. 같은 도구를 다시 부르지 말고, 지금까지 한 일과 그 결과를 글로 답한다. "
+        + "도구가 거절됐거나 실패했으면 그 사실과 사용자가 다음에 할 수 있는 일을 알려 준다.";
+
+    /** 다시 묻는 run 의 시작 사건에 적는 글이다. 실행 기록에서 다시 물은 turn 을 센다. */
+    static final String ASK_AGAIN_EVENT = "EMPTY_ANSWER_RETRY";
+
     private final AgentConnectorBindings connectorBindings;
     private final ExecutionConnectorCalls connectorCalls;
     private final ConnectorToolNames connectorToolNames;
@@ -62,6 +74,7 @@ class ChatRunEvents {
     private final BackgroundTasks backgroundTasks;
     private final DeployIntake intake;
     private final TurnResponseTimes responseTimes;
+    private final TurnSteers steers;
 
 
     String submit(PendingTurn pending) {
@@ -85,6 +98,85 @@ class ChatRunEvents {
             append(pending, ExecutionEventType.RUN_FAILED, ex.code().name());
             throw ex;
         }
+    }
+
+
+    /**
+     * 사람이 연 turn 의 첫 run 이 성공했는데 답 글이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21, DECISION46부터
+     * DECISION50). 다시 묻는 run 은 같은 실행 줄과 사건 번호에 이어 붙고 대화에는 메시지를 남기지 않는다. 결과는 두 run 을 합친 것이다.
+     * 예약 작업, 먼저 살펴보기, 사람이 없는 트리의 결과 전달은 지금 경로를 따른다.
+     *
+     * @param onEvent 화면으로 흘릴 곳. 한 번에 받는 경로면 null 이다
+     * @throws ApiException 다시 물어도 답이 비었다. 실행은 {@link ErrorCode#EMPTY_ANSWER} 실패로 남는다
+     */
+    RunResult askAgainIfEmpty(TurnHandle handle, PendingTurn pending, ModelChoice choice, RunResult first, Consumer<ChatEvent> onEvent) {
+        if (!asksAgain(handle, pending, first) || first.pendingSteer() != null && !first.pendingSteer().isBlank()) {
+            // 끼워 넣지 못하고 돌아온 글은 다음 차례를 열어 답을 받는다. 다시 물으면 두 run 의 돌아온 글이 섞여 이미 넣은 글이 다시 갈 수 있다
+            return first;
+        }
+        log.info("empty answer, asking once more executionId={}", pending.execution().id());
+        // 다시 묻는 run 에는 글을 끼우지 않는다. 그 사이 온 글은 거절과 같이 대기열로 가 다음 차례가 된다
+        steers.nextRunStarting(handle);
+        RunCommand command = pending.command();
+        String session = first.sessionId() == null || first.sessionId().isBlank() ? command.sessionId() : first.sessionId();
+        PendingTurn again = new PendingTurn(
+            pending.user(), pending.conversation(), pending.agent(),
+            new RunCommand(command.target(), ASK_AGAIN_INPUT, command.instructions(), session, command.provider(), command.model(),
+                command.reasoningEffort()),
+            pending.execution(), pending.counter(), pending.streamed(), pending.intent(), pending.onEvent());
+        // 끝난 첫 run 에는 중지를 보내지 않는다
+        turns.untrackRun(pending.execution().id(), first.runId());
+        String runId = null;
+        RunResult merged;
+        try {
+            // 제출 시각과 응답 시간의 제출 시각은 첫 run 의 것을 둔다. 재기동 뒤 대조가 도는 run 을 보도록 run 번호는 새 run 으로 바꾼다
+            try {
+                intake.checkSubmit("chat-turn");
+                // 첫 run 의 사건을 다 보지 못했으면 그 표시를 남긴다. 다시 묻는 run 만 끝까지 봐도 실행 전체를 다 본 것으로 두지 않는다
+                if (again.execution().eventObservation() != EventObservation.INCOMPLETE) {
+                    executions.beginEventObservation(again.execution());
+                }
+                lostRunRelease.beforeSubmit(again.command());
+                runId = runtimes.of(command.target()).submit(again.command());
+            } catch (ApiException ex) {
+                // 제출하지 못해도 실행 줄을 실패로 닫고 첫 run 의 사용량을 남긴다
+                executions.fail(pending.execution(), pending.agent(), first, choice, ex.code().name());
+                append(pending, ExecutionEventType.RUN_FAILED, ex.code().name());
+                throw ex;
+            }
+            executions.attachRunId(again.execution(), runId);
+            append(again, ExecutionEventType.RUN_STARTED, ASK_AGAIN_EVENT);
+            turns.trackRootRun(again.execution().id(), command.target(), runId);
+            relay(again, runId, handle, onEvent);
+            RunResult second = awaitCompletion(again, runId, first, choice);
+            steers.runEnded(handle, second);
+            merged = first.followedBy(second);
+        } finally {
+            turns.untrackRun(pending.execution().id(), runId);
+        }
+        return merged;
+    }
+
+
+    /**
+     * {@link #askAgainIfEmpty} 뒤에도 답이 비었으면 실행을 {@link ErrorCode#EMPTY_ANSWER} 실패로 남기고 예외를 던진다. 두 run 의 결과를 {@link TurnSteers} 에
+     * 알린 뒤에 부른다. 끼워 넣은 글이 돌아와 다시 묻지 않은 turn 은 지금 경로로 둔다.
+     *
+     * @throws ApiException 다시 물어도 답이 비었다
+     */
+    void failIfStillEmpty(TurnHandle handle, PendingTurn pending, ModelChoice choice, RunResult result) {
+        if (!asksAgain(handle, pending, result) || result.pendingSteer() != null && !result.pendingSteer().isBlank()) {
+            return;
+        }
+        executions.fail(pending.execution(), pending.agent(), result, choice, ErrorCode.EMPTY_ANSWER.name());
+        append(pending, ExecutionEventType.RUN_FAILED, ErrorCode.EMPTY_ANSWER.name());
+        throw new ApiException(ErrorCode.EMPTY_ANSWER, "the agent finished twice without an answer");
+    }
+
+
+    /** 사람이 연 turn 이 중지 없이 성공했는데 답 글이 비었는가. */
+    private boolean asksAgain(TurnHandle handle, PendingTurn pending, RunResult result) {
+        return result.succeededWithoutAnswer() && !TurnIntent.unattended(pending.intent()) && !turns.isStopConfirmed(handle);
     }
 
 
@@ -170,6 +262,15 @@ class ChatRunEvents {
 
 
     RunResult awaitCompletion(PendingTurn pending, String runId) {
+        return awaitCompletion(pending, runId, null, null);
+    }
+
+
+    /**
+     * {@link #awaitCompletion(PendingTurn, String)} 와 같고, 실패하면 {@code before} 가 있을 때 그 결과의 사용량과 모델을 실행 줄에 남긴다. 다시 묻는
+     * run 이 실패해도 첫 run 의 사용량이 빠지지 않게 한다.
+     */
+    private RunResult awaitCompletion(PendingTurn pending, String runId, RunResult before, ModelChoice choice) {
         try {
             return runtimes.of(pending.command().target())
                 .awaitCompletion(pending.command(), runId, TurnIntent.runWait(pending.intent()));
@@ -181,10 +282,29 @@ class ChatRunEvents {
                 pending.command().target(),
                 runId,
                 false);
-            executions.fail(pending.execution(), ex.code().name());
+            if (before == null) {
+                executions.fail(pending.execution(), ex.code().name());
+            } else {
+                // 첫 run 의 사용량은 남기되 실행 줄의 run 번호는 잃었을 수 있는 다시 묻는 run 으로 둔다
+                executions.fail(pending.execution(), pending.agent(), before.withRunId(runId), choice, ex.code().name());
+            }
             append(pending, ExecutionEventType.RUN_FAILED, ex.code().name());
             throw ex;
         }
+    }
+
+
+    /**
+     * 화면으로 보낼 답 조각이다. 예약 작업의 답은 끝의 알림용 요약 줄을 저장할 때 떼므로 흘릴 때도 보내지 않는다(알림 스펙 DECISION25). 그 밖의 turn 은 받은
+     * 조각 그대로다.
+     */
+    private static String visibleDelta(PendingTurn pending, String before, String text) {
+        if (!(pending.intent() instanceof TurnIntent.Scheduled)) {
+            return text;
+        }
+        String sent = NoticeSummary.visibleWhileStreaming(before);
+        String visible = NoticeSummary.visibleWhileStreaming(pending.streamed().toString());
+        return visible.startsWith(sent) ? visible.substring(sent.length()) : "";
     }
 
 
@@ -196,11 +316,13 @@ class ChatRunEvents {
         if (kind == RunEventKind.MESSAGE_DELTA && event.text() != null) {
             executions.markFirstDelta(pending.execution());
             synchronized (pending) {
+                String before = pending.streamed().toString();
                 pending.streamed().append(event.text());
                 // 살펴보기의 답은 결과 블록의 JSON 이 섞인 글이라 흘리지 않는다. 검사해 그린 글만 남긴다.
-                if (check == null) {
-                    onEvent.accept(ChatEvent.delta(event.text()));
-                    if (!event.text().isBlank()) {
+                String delta = check == null ? visibleDelta(pending, before, event.text()) : "";
+                if (!delta.isEmpty()) {
+                    onEvent.accept(ChatEvent.delta(delta));
+                    if (!delta.isBlank()) {
                         responseTimes.streamed(pending);
                     }
                 }
