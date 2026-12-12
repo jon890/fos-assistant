@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -162,7 +163,7 @@ class BrowserLoginsRejectedTest {
 
         assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
-        assertThat(card.saved()).isEqualTo(LoginCardState.UNVERIFIED);
+        assertThat(card.saved()).isEqualTo(LoginCardMarks.UNVERIFIED);
         assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(card.toString()).doesNotContain(SECRET).doesNotContain(USER);
         assertThat(again.step()).isEqualTo(LoginStep.REJECTED);
@@ -246,7 +247,7 @@ class BrowserLoginsRejectedTest {
         LoginCardState state = approvals.retry(OWNER, key, STUCK);
 
         assertThat(state.step()).isEqualTo(LoginStep.WORKING);
-        assertThat(state.working()).isEqualTo(LoginCardState.CREDENTIALS);
+        assertThat(state.working()).isEqualTo(LoginCardMarks.CREDENTIALS);
         verify(driver).reopen(OWNER, tab);
         verify(fill).card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true));
         verify(relogin, never()).countRetry(anyLong(), anyString());

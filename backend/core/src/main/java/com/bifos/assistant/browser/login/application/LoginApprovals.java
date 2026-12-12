@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -102,7 +103,7 @@ public class LoginApprovals {
                 && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 entry.retriedAt = now;
                 int before = entry.presses;
-                return logins.collapse(entry, before, LoginCardState.CREDENTIALS, again(entry));
+                return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, again(entry));
             }
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
             if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || !(entry.approvalSeen || entry.expiredBack)
@@ -267,10 +268,10 @@ public class LoginApprovals {
      */
     private static String pressedKind(LoginStep step) {
         return switch (step) {
-            case CONSENT -> LoginCardState.CONSENT;
-            case ACCOUNT -> LoginCardState.ACCOUNT;
+            case CONSENT -> LoginCardMarks.CONSENT;
+            case ACCOUNT -> LoginCardMarks.ACCOUNT;
             case CAPTCHA -> null;
-            default -> LoginCardState.REQUEST;
+            default -> LoginCardMarks.REQUEST;
         };
     }
 

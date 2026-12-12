@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -92,7 +93,7 @@ class HandoffLoginSignalsTest {
     @Test
     @DisplayName("값을 넣어 카드가 접히면(WORKING) 뒤 따라가기를 그 넘기기로 시작하고, 접히지 않은 응답이면 시작하지 않는다")
     void startsFollowOnlyWhenCollapsed() {
-        LoginCardState working = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of(), null, null).asWorking(LoginCardState.CREDENTIALS);
+        LoginCardState working = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of(), null, null).asWorking(LoginCardMarks.CREDENTIALS);
         when(logins.submit(eq(OWNER.id()), eq(HANDOFF), anyString(), any(), any())).thenReturn(working);
 
         assertThat(api.submit(OWNER, CONVERSATION, HANDOFF, values()).step()).isEqualTo(LoginStep.WORKING);

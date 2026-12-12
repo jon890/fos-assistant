@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardTick;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -154,7 +155,7 @@ class LoginCardFollowTest {
         LoginCardState viewed = logins.view(OWNER, key, STUCK, ORIGIN);
 
         assertThat(state.step()).isEqualTo(LoginStep.WORKING);
-        assertThat(state.working()).isEqualTo(LoginCardState.CREDENTIALS);
+        assertThat(state.working()).isEqualTo(LoginCardMarks.CREDENTIALS);
         assertThat(state.fields()).isEmpty();
         assertThat(state.toString()).doesNotContain(SECRET).doesNotContain(USER);
         assertThat(viewed.step()).isEqualTo(LoginStep.WORKING);
@@ -275,7 +276,7 @@ class LoginCardFollowTest {
 
         assertThat(first.step()).isEqualTo(LoginStep.CODE);
         assertThat(pressed.step()).isEqualTo(LoginStep.WORKING);
-        assertThat(pressed.working()).isEqualTo(LoginCardState.CODE);
+        assertThat(pressed.working()).isEqualTo(LoginCardMarks.CODE);
         assertThat(judge.runs).as("같은 요약도 누른 뒤에는 새 차례로 다시 판단한다").hasSize(before + 1);
     }
 

@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -220,7 +221,7 @@ public class LoginCards {
         }
         log.info("card login rejected values site={} outcome={}", entry.site, outcome);
         if (outcome == SaveOutcome.SAVED || outcome == SaveOutcome.REPLACED) {
-            entry.savedAs = LoginCardState.UNVERIFIED;
+            entry.savedAs = LoginCardMarks.UNVERIFIED;
             return;
         }
         entry.wipe();

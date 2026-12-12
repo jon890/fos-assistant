@@ -27,16 +27,6 @@ public record LoginCardState(
 
     public static final String PRIMARY = "primary";
     public static final String SECONDARY = "secondary";
-    /** 이 진행 기록이 받은 값을 확인 안 됨으로 저장했다는 {@code saved} 값이다. */
-    public static final String UNVERIFIED = "unverified";
-    /** 누른 종류({@code working})다. 웹이 접힌 줄의 글을 고른다(설계 「PR11 접힌 줄과 서버 단계」). */
-    public static final String CREDENTIALS = "credentials";
-    public static final String CODE = "code";
-    public static final String ANSWER = "answer";
-    public static final String PROVIDER = "provider";
-    public static final String CONSENT = "consent";
-    public static final String ACCOUNT = "account";
-    public static final String REQUEST = "request";
 
     public LoginCardState {
         fields = List.copyOf(fields);

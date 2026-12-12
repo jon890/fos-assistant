@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -282,12 +283,12 @@ public class BrowserLogins {
     /** 카드 값의 누른 종류다. 아이디나 비밀번호면 {@code credentials}, 인증번호면 {@code code}, 보안 질문의 답이나 그림 글자면 {@code answer} 다. */
     private static String pressedKind(LoginValues values) {
         if (values.get("username").isPresent() || values.get("password").isPresent()) {
-            return LoginCardState.CREDENTIALS;
+            return LoginCardMarks.CREDENTIALS;
         }
         if (values.get("code").isPresent()) {
-            return LoginCardState.CODE;
+            return LoginCardMarks.CODE;
         }
-        return LoginCardState.ANSWER;
+        return LoginCardMarks.ANSWER;
     }
 
 
