@@ -413,6 +413,18 @@ test("버전 PR 이 apply 결과와 다른 줄을 담으면 실패한다", () =>
   });
 });
 
+test("버전 PR 이 버전에서 나오는 연결 카탈로그 계약 자료를 함께 다시 만들어도 통과한다", () => {
+  withVersionPr((repo) => {
+    repo.write(
+      "test/resources/connector-argument-catalog.json",
+      '{"connectors": []}\n',
+    );
+    repo.commit();
+    const result = repo.check(...BOT);
+    assert.equal(result.code, 0, result.output);
+  });
+});
+
 test("봇이 아닌 계정이 plugin-version 브랜치로 PR 을 열면 실패한다", () => {
   withVersionPr((repo) => {
     const result = repo.check(

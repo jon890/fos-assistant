@@ -1,7 +1,14 @@
 // research-pickle 스킬의 mirroir.ts 가 화면 글자를 꺼내고, 빠진 곳을 찾고, 화면을 잇는 규칙을 본다. 실제 미러링은 부르지 않는다.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +16,7 @@ import test from "node:test";
 import {
   covered,
   mergeScreens,
+  norm,
   ocrLines,
   overlaps,
   liveGroupMembers,
@@ -111,6 +119,104 @@ test("새 화면 맨 위의 잘린 말풍선 한 줄은 건너뛰고 잇는다",
     "둘째 메시지입니다",
     "셋째 메시지입니다",
   ]);
+});
+
+test("OCR 이 같은 줄을 공백, 물결표, 가운뎃점, 전각 글자만 다르게 읽어도 겹친 줄로 보고, 이은 결과에는 원래 줄을 쓴다", () => {
+  assert.equal(norm("16:50 ~"), norm("16:50~"));
+  assert.equal(norm("오늘 · 일정"), norm("오늘ㆍ일정"));
+  assert.equal(norm("ＡＢＣ 123"), norm("ABC123"));
+  assert.notEqual(norm("16:50 ~"), norm("16:51 ~"));
+  const screens = [
+    ["회의 16:50~", "장소를 정했어요", "다음 메시지입니다"],
+    ["앞선 메시지입니다", "회의 16:50 ~", "장소를 정했어요."],
+  ];
+  assert.deepEqual(mergeScreens(screens, new Set(), true), [
+    "앞선 메시지입니다",
+    "회의 16:50 ~",
+    "장소를 정했어요.",
+    "다음 메시지입니다",
+  ]);
+  assert.equal(
+    overlaps(["회의 16:50 ~", "둘째"], ["앞선 줄", "회의 16:50~"], true),
+    true,
+  );
+});
+
+test("한 글자 다른 줄은 같은 줄로 보지 않고 빠졌을 수 있다는 표시를 넣는다", () => {
+  const screens = [
+    ["회의 16:51", "다음 메시지입니다"],
+    ["앞선 메시지입니다", "회의 16:50"],
+  ];
+  assert.deepEqual(mergeScreens(screens, new Set(), true), [
+    "앞선 메시지입니다",
+    "회의 16:50",
+    "--- 빠졌을 수 있음 ---",
+    "회의 16:51",
+    "다음 메시지입니다",
+  ]);
+});
+
+test("기호만 있는 줄끼리 맞은 것은 겹침으로 보지 않아 대화를 지우지 않는다", () => {
+  const screens = [
+    ["~", "새 메시지입니다"],
+    ["앞선 메시지입니다", "·"],
+  ];
+  assert.deepEqual(mergeScreens(screens, new Set(), true), [
+    "앞선 메시지입니다",
+    "·",
+    "--- 빠졌을 수 있음 ---",
+    "~",
+    "새 메시지입니다",
+  ]);
+});
+
+test("ocr 에 상대 경로 폴더를 주면 절대 경로로 바꿔 recognize-text 에 넘기고, 기호만 다르게 읽은 프레임을 표시 없이 잇는다", () => {
+  const work = mkdtempSync(join(tmpdir(), "ocr-relative-"));
+  const bin = join(work, "bin");
+  mkdirSync(bin);
+  // 가짜 npx: 실제 recognize-text 처럼 /tmp 에서 돌고, 받은 이미지 경로 옆의 .json 을 OCR 결과로 내보낸다
+  writeFileSync(
+    join(bin, "npx"),
+    '#!/bin/sh\ncase "$4" in /*) ;; *) echo "절대 경로가 아니다: $4" >&2; exit 1;; esac\ncat "${4%.png}.json"\n',
+  );
+  chmodSync(join(bin, "npx"), 0o755);
+  const frames = join(work, "frames");
+  mkdirSync(frames);
+  const row = (text: string, y: number) => ({
+    text,
+    boundingBox: [
+      [0.1, y],
+      [0.5, 0.02],
+    ],
+  });
+  // 위쪽(예전) 내용으로 넘기며 찍은 두 프레임이다
+  writeFileSync(join(frames, "0001.png"), "");
+  writeFileSync(
+    join(frames, "0001.json"),
+    JSON.stringify([row("회의 16:50~", 0.7), row("다음 메시지입니다", 0.5)]),
+  );
+  writeFileSync(join(frames, "0002.png"), "");
+  writeFileSync(
+    join(frames, "0002.json"),
+    JSON.stringify([row("앞선 메시지입니다", 0.7), row("회의 16:50 ~", 0.5)]),
+  );
+  const script = fileURLToPath(
+    new URL(
+      "../../.claude/skills/research-pickle/scripts/mirroir.ts",
+      import.meta.url,
+    ),
+  );
+  const result = spawnSync(process.execPath, [script, "ocr", "frames"], {
+    cwd: work,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /빠졌을 수 있는 곳 0/);
+  assert.equal(
+    readFileSync(join(frames, "all.txt"), "utf8"),
+    "앞선 메시지입니다\n회의 16:50 ~\n다음 메시지입니다\n",
+  );
 });
 
 test("mirroir-mcp 가 응답 없이 끝나면 도구가 오류와 종료 코드 1 로 끝난다", () => {
