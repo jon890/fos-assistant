@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
@@ -30,16 +32,17 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserToolAccess {
 
-    private static final Map<AgentControlStatus, String> OFF_REASONS = Map.of(
-        AgentControlStatus.FEATURE_OFF, "이 서버에서 「내 브라우저」 기능이 꺼져 있다. 브라우저를 다룰 수 없다고 알린다.",
-        AgentControlStatus.ADMIN_OFF, "관리자가 에이전트의 브라우저 조작을 꺼 두었다. 관리자에게 부탁하라고 알린다.",
-        AgentControlStatus.USER_OFF, "사용자가 에이전트의 브라우저 조작을 꺼 두었다. link 의 화면 아래 브라우저 칸에서 \"에이전트가 이 브라우저를 쓰게 하기\" 를 켜라고 안내한다.");
+    private static final Map<AgentControlStatus, BrowserToolText> OFF_REASONS = Map.of(
+        AgentControlStatus.FEATURE_OFF, BrowserToolText.FEATURE_OFF_MESSAGE,
+        AgentControlStatus.ADMIN_OFF, BrowserToolText.ADMIN_OFF_MESSAGE,
+        AgentControlStatus.USER_OFF, BrowserToolText.USER_OFF_MESSAGE);
 
     private final BrowserStartPolicy policy;
     private final UserBrowserRevival browsers;
     private final BrowserRefusalNotices notices;
     private final BrowserTurnRequests turns;
     private final BriefingBrowserScope scope;
+    private final McpBrowserTabDefinitions resources;
 
 
     public boolean canStart(McpCaller caller) {
@@ -57,7 +60,7 @@ public class BrowserToolAccess {
         boolean subtask = caller.originExecution().subtaskId() != null;
         return turns.refusal(caller.originExecution()).map(message -> McpToolService.jsonFailure(
             Map.of("status", "not_your_turn", "message", message),
-            ToolFailureText.alternative("not_your_turn", subtask ? "지금 단계에서 멈추고 짧게 끝낸다" : "browser_turn_wait 로 차례를 기다린 뒤 같은 호출을 다시 한다")));
+            ToolFailureText.alternative("not_your_turn", subtask ? resources.text(BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT) : resources.text(BrowserToolText.NOT_YOUR_TURN_NEXT))));
     }
 
 
@@ -126,7 +129,8 @@ public class BrowserToolAccess {
     public Map<String, Object> refusal(McpCaller caller, AgentControlStatus status) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status.name().toLowerCase(Locale.ROOT));
-        body.put("message", OFF_REASONS.get(status));
+        BrowserToolText message = OFF_REASONS.get(status);
+        body.put("message", message == null ? null : resources.text(message));
         if (status == AgentControlStatus.USER_OFF) {
             body.put("link", "/connections#browser");
             post(caller, Reason.USER_OFF);

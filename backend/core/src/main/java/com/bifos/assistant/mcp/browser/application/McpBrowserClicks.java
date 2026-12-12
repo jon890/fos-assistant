@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
@@ -50,6 +52,7 @@ public class McpBrowserClicks {
     private final BrowserRunFrames runFrames;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BriefingBrowserScope briefingScope;
+    private final McpBrowserTabDefinitions resources;
 
 
     /**
@@ -63,7 +66,7 @@ public class McpBrowserClicks {
     public Map<String, Object> click(McpCaller caller, String expectedTab, String ref, BrowserClickReplies replies, BrowserScopeRoot root) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
-            return BrowserOwnedSites.listUnavailable();
+            return ownedSites.listUnavailable();
         }
         PageClick click;
         String tabId = expectedTab;
@@ -107,7 +110,7 @@ public class McpBrowserClicks {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
                 return replies.unavailable();
             }
-            return replies.humanHeld("누르지 않았다");
+            return replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED));
         } catch (RuntimeException ex) {
             log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             if (CdpFailure.crashed(ex)) {
@@ -116,13 +119,13 @@ public class McpBrowserClicks {
                     tabs.crashed(caller.user().id(), crashedTab);
                 }
             }
-            return replies.cdpFailure(caller, ex, "누르지 못했다");
+            return replies.cdpFailure(caller, ex, resources.text(BrowserToolText.DONE_CLICK_FAILED));
         }
         if (oauth.get() && click.status() == PageClick.Status.OWNED_SITE) {
-            return LoginScreenGuard.oauthRefusal();
+            return LoginScreenGuard.oauthRefusal(resources);
         }
         if (outside.get() && click.status() == PageClick.Status.OWNED_SITE) {
-            return BriefingBrowserScope.outsideLink();
+            return briefingScope.outsideLink();
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
@@ -136,23 +139,23 @@ public class McpBrowserClicks {
         }
         String status = click.status().name().toLowerCase(Locale.ROOT);
         if (root != null && click.status() == PageClick.Status.WRITE_REQUIRED) {
-            return McpToolService.jsonFailure(Map.of("status", status, "message", "읽기만 하는 일이라 이 요소는 누르지 않았다. 글을 넣거나 바꾸는 요소는 다루지 않는다."),
-                ToolFailureText.alternative(status, "누르지 않고 읽을 수 있는 것만 읽거나 이 서비스는 그만 읽는다"));
+            return McpToolService.jsonFailure(Map.of("status", status, "message", resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_READ_ONLY_MESSAGE)),
+                ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_READ_ONLY_NEXT)));
         }
         return switch (click.status()) {
             case CLICKED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "site", click.site(),
-                "message", "눌렀다.")));
+                "message", resources.text(BrowserToolText.CLICK_OK_MESSAGE))));
             case WRITE_REQUIRED -> McpToolService.jsonFailure(Map.of("status", status, "message",
-                "쓰기 단계다. 같은 ref 로 browser_page_act 를 부른다."),
-                ToolFailureText.alternative(status, "같은 ref 로 browser_page_act 를 불러 조작한 뒤 화면을 확인한다"));
-            case HUMAN_ONLY -> McpToolService.jsonFailure(Map.of("status", status, "message", "사람만 할 요소라 누르지 않았다."),
-                ToolFailureText.alternative(status, "그 ref 를 마지막 단계로 browser_page_act 를 불러 사람에게 넘긴다"));
+                resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_MESSAGE)),
+                ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_NEXT)));
+            case HUMAN_ONLY -> McpToolService.jsonFailure(Map.of("status", status, "message", resources.text(BrowserToolText.CLICK_HUMAN_ONLY_MESSAGE)),
+                ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_HUMAN_ONLY_NEXT)));
             case UNKNOWN_ELEMENT, PAGE_CHANGED -> McpToolService.jsonFailure(Map.of("status", status, "message",
-                "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다."),
-                ToolFailureText.alternative(status, "browser_page_read 로 다시 읽고 그 ref 로 다시 부른다"));
+                resources.text(BrowserToolText.CLICK_UNKNOWN_ELEMENT_MESSAGE)),
+                ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_UNKNOWN_ELEMENT_NEXT)));
             case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(replies::unavailable);
             case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()));
-            case TAKEN_OVER -> replies.humanHeld("누르지 않았다");
+            case TAKEN_OVER -> replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED));
         };
     }
 }

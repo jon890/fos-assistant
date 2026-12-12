@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { tools as browserTools } from "../../browser-image/service/agent-tools.ts";
 import { toolKind } from "../../web/packages/shared/src/lib/tool-kind.ts";
 import {
   LABELED_TOOLS,
@@ -156,6 +157,10 @@ function controlPlaneTools(): string[] {
   )) {
     if (CATALOG_NON_TOOL_FIELDS.has(field!) || !fields.has(field!)) continue;
     assert.equal(args!.trim(), "", `${call} 는 인자를 받아 정의를 읽지 못한다`);
+    if (fields.get(field!) === "McpBrowserTabDefinitions" && method === "all") {
+      names.push(...browserTools.map(({ name }) => name));
+      continue;
+    }
     const file = definitionFile(fields.get(field!)!);
     assert.ok(
       existsSync(join(ROOT, file)),

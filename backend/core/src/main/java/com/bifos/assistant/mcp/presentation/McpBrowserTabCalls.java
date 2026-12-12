@@ -5,7 +5,11 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.domain.BrowserScreenTools;
+import com.bifos.assistant.mcp.presentation.McpController.ToolHandler;
+import jakarta.annotation.PostConstruct;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
@@ -13,6 +17,8 @@ import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.usage.execution.application.ToolPurposes;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,7 +59,7 @@ public class McpBrowserTabCalls {
      * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고, 열기, 닫기, 쓰기가 아닌 누르기는 승인
      * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
-    static final Set<String> NAMES = Set.of(READ, OPEN, ACT, SCREENSHOT, CLICK, TURN_WAIT, LOGIN_NEEDED);
+    static final Set<String> NAMES = checkTreeNames();
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
@@ -61,6 +67,30 @@ public class McpBrowserTabCalls {
     private final McpBrowserLoginNeededTool loginNeeded;
     private final McpBrowserSimpleAuthRequestTool simpleAuth;
     private final ToolPurposes purposes;
+    private final McpBrowserTabDefinitions definitions;
+    private Map<String, ToolHandler> screenHandlers;
+
+
+    private static Set<String> checkTreeNames() {
+        var names = new HashSet<>(BrowserScreenTools.NAMES);
+        names.add(TURN_WAIT);
+        names.add(LOGIN_NEEDED);
+        return Set.copyOf(names);
+    }
+
+
+    @PostConstruct
+    void registerScreenHandlers() {
+        var handlers = new HashMap<>(Map.<String, ToolHandler>of(
+            READ, this::read, SCREENSHOT, this::screenshot, OPEN, this::open, CLICK, this::click, ACT, this::act));
+        handlers.keySet().retainAll(definitions.leads().keySet());
+        screenHandlers = Map.copyOf(handlers);
+    }
+
+
+    ToolHandler screenHandler(String name) {
+        return screenHandlers.get(name);
+    }
 
 
     /**

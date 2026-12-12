@@ -34,6 +34,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class McpToolCatalogTest {
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
+
+
     @Test
     @DisplayName("작업 지식 읽기는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
     void classifiesTaskKnowledgeAsExternalReading() {
@@ -73,11 +76,11 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpServiceConnectTool(null, null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null, null),
-            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null),
+            new McpServiceConnectTool(null, null, null, null, null, null, null, RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -195,7 +198,7 @@ class McpToolCatalogTest {
                 String name = (String)tool.get("name");
                 assertThat(name).as("도구 이름이 영어 낱말 둘 이상의 snake_case 가 아니다").matches(nameWords);
                 Matcher lead = englishLead.matcher((String)tool.get("description"));
-                assertThat(lead.lookingAt()).as("%s 의 설명이 영어 요지 문장으로 시작하지 않는다. McpToolCatalog.ENGLISH_LEADS 에 더한다", name).isTrue();
+                assertThat(lead.lookingAt()).as("%s 의 설명이 영어 요지 문장으로 시작하지 않는다", name).isTrue();
                 List<String> words = word.matcher(lead.group(1)).results().map(m -> m.group().toLowerCase(Locale.ROOT)).toList();
                 assertThat(words).as("%s 의 영어 요지는 세 낱말 이상이고 도구 이름의 낱말을 담는다", name)
                     .hasSizeGreaterThanOrEqualTo(3)
@@ -203,7 +206,11 @@ class McpToolCatalogTest {
                 assertThat(lead.group().strip()).as("%s 의 영어 요지는 매 실행 목록에서 잘리지 않게 80자 이하다", name).hasSizeLessThanOrEqualTo(80);
             });
         }
-        assertThat(McpToolCatalog.ENGLISH_LEADS.keySet()).as("영어 요지에 없어진 도구의 항목이 남지 않는다").isEqualTo(names);
+        var leads = new HashSet<>(McpToolCatalog.ENGLISH_LEADS.keySet());
+        var browserNames = RESOURCES.leads().keySet();
+        assertThat(leads).doesNotContainAnyElementsOf(browserNames);
+        leads.addAll(browserNames);
+        assertThat(leads).as("영어 요지에 없어진 도구의 항목이 남지 않는다").isEqualTo(names);
     }
 
 
@@ -270,11 +277,11 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpServiceConnectTool(null, null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null, null),
-            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null),
+            new McpServiceConnectTool(null, null, null, null, null, null, null, RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null));
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
     }
 
 

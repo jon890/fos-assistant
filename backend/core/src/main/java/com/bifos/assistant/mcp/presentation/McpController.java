@@ -199,15 +199,20 @@ public class McpController {
             Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
                 .map(connector -> response(id, connectorAttach.attach(caller, connector)))
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
-            Map.entry(McpBrowserTabCalls.READ, (caller, id, args) -> browserTabs.read(caller, id, args)), Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
-            Map.entry(McpBrowserTabCalls.OPEN, (caller, id, args) -> browserTabs.open(caller, id, args)), Map.entry(McpBrowserTabCalls.ACT, (caller, id, args) -> browserTabs.act(caller, id, args)), Map.entry(McpBrowserTabCalls.SCREENSHOT, (caller, id, args) -> browserTabs.screenshot(caller, id, args)), Map.entry(McpBrowserTabCalls.CLICK, (caller, id, args) -> browserTabs.click(caller, id, args)),
+            Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
+    }
+
+
+    private ToolHandler handlerFor(String name) {
+        ToolHandler handler = handlers.get(name);
+        return handler == null ? browserTabs.screenHandler(name) : handler;
     }
 
 
     /** 요청자가 정해진 뒤 {@code _fos_ctx} 를 뗀 인자로 도구 하나를 처리한다. */
     @FunctionalInterface
-    private interface ToolHandler {
+    interface ToolHandler {
         Map<String, Object> handle(McpCaller caller, JsonNode id, JsonNode arguments);
     }
 
@@ -260,7 +265,7 @@ public class McpController {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         String toolName = name.asString();
-        ToolHandler handler = handlers.get(toolName);
+        ToolHandler handler = handlerFor(toolName);
         if (handler == null) {
             return error(id, -32601, ToolFailureText.alternative("Method not found", "tools/list 에 있는 도구 이름으로 다시 부른다"));
         }

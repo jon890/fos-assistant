@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { findHold } from "./merge-hold.mjs";
@@ -48,4 +49,15 @@ test("필수 검사 이름은 보류 줄이 없을 때만 출력한다", () => {
   const released = run("## 배경\n머지 보류는 없다");
   assert.equal(released.status, 0);
   assert.equal(released.stdout.trim(), "merge-hold");
+});
+
+test("워크플로 실행이 취소되면 마지막 머지 보류 검사를 건너뛴다", () => {
+  const workflow = readFileSync(
+    new URL("../../.github/workflows/merge-hold.yml", import.meta.url),
+    "utf8",
+  );
+  const [, mergeHoldJob] = workflow.split(/^  merge-hold:\s*$/m);
+  assert.ok(mergeHoldJob);
+  const [job] = mergeHoldJob.split(/^  \S/m);
+  assert.match(job, /^    if: \$\{\{ !cancelled\(\) \}\}$/m);
 });
