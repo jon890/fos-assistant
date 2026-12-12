@@ -466,7 +466,7 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
         verify(saved).markAttempt(OWNER, "momo-id.net");
-        verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.USED, null);
+        verify(saved).recordValuesUsed(OWNER, "momo-id.net");
         verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
         verify(saved, never()).record(eq(OWNER), eq("example.com"), any(), any());
         assertThat(savedSites).isEmpty();
@@ -1022,7 +1022,7 @@ class ProviderLoginsTest {
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
         verify(saved).markAttempt(OWNER, "example.com");
         verify(saved).markAttempt(OWNER, "momo-id.net");
-        verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.USED, null);
+        verify(saved).recordValuesUsed(OWNER, "momo-id.net");
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
         verify(saved, never()).open(eq(OWNER), eq("example.com"), anySet());
         assertThat(loginHold.held(OWNER)).isFalse();

@@ -454,7 +454,7 @@ class SavedLoginsTest {
 
 
     @Test
-    @DisplayName("확인 안 됨으로 저장한 값은 줄을 새 값으로 바꾸고, 다시 로그인과 바로 로그인에 쓰이며, 그 값으로 로그인하면 쓸 수 있음이 되고 틀린 비밀번호면 다시 확인 필요다")
+    @DisplayName("확인 안 됨으로 저장한 값은 줄을 새 값으로 바꾸고 다시 로그인과 바로 로그인에 쓰이며, 간편 로그인 방식의 성공으로는 그대로이고 그 값을 넣은 로그인이 끝나야 쓸 수 있음이 되며, 틀린 비밀번호면 다시 확인 필요다")
     void unverifiedIsUsableAndPromotedByUse() {
         Long owner = user();
         savedLogins.save(owner, "coupang.com", "login.coupang.com", credentials(USERNAME, PASSWORD));
@@ -474,7 +474,12 @@ class SavedLoginsTest {
         savedLogins.record(owner, "coupang.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
         assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("확실하지 않은 실패는 상태를 바꾸지 않는다")
             .isEqualTo(SavedLoginStatus.UNVERIFIED);
+        savedLogins.rememberProvider(owner, "coupang.com", "login.coupang.com", KAKAO);
         savedLogins.record(owner, "coupang.com", SavedLoginEvent.USED, null);
+        BrowserSavedLogin viaProvider = repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow();
+        assertThat(viaProvider.status()).as("간편 로그인 방식으로 끝난 로그인은 저장한 값을 쓰지 않아 확인 안 됨 그대로").isEqualTo(SavedLoginStatus.UNVERIFIED);
+        assertThat(viaProvider.lastUsedAt()).isNotNull();
+        savedLogins.recordValuesUsed(owner, "coupang.com");
         assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("REQ39: 그 값으로 로그인이 되면 쓸 수 있음")
             .isEqualTo(SavedLoginStatus.READY);
 

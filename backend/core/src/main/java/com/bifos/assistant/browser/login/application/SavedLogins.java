@@ -252,7 +252,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     /**
-     * 다시 로그인의 사건을 기록한다. {@code USED} 면 마지막 사용 시각을 적고 확인 안 됨을 쓸 수 있음으로 바꾸며, 확실히 틀린 비밀번호({@code wrong_password})면 상태를 {@code RECHECK} 로
+     * 다시 로그인의 사건을 기록한다. {@code USED} 면 마지막 사용 시각을, 확실히 틀린 비밀번호({@code wrong_password})면 상태를 {@code RECHECK} 로
      * 바꾼다(설계 「PR3 꺼내기 전 확인」 의 결과 표). 줄이 없으면 하지 않는다.
      */
     public void record(Long userId, String site, SavedLoginEvent kind, SavedLoginReason reason) {
@@ -265,6 +265,20 @@ public class SavedLogins implements BrowserStartupCookies {
             if (reason == SavedLoginReason.WRONG_PASSWORD) {
                 row.markRecheck();
             }
+        });
+    }
+
+
+    /**
+     * 저장한 아이디와 비밀번호를 넣고 제출해 다시 로그인이 끝났다. {@code USED} 를 기록하고, 그 값으로 로그인이 됐으니 확인 안 됨을 쓸 수 있음으로
+     * 바꾼다(설계 「PR11 확인 안 됨 저장」). 간편 로그인 방식으로 끝난 로그인은 값을 쓰지 않았으므로 {@link #record} 를 쓴다. 줄이 없으면 하지 않는다.
+     */
+    public void recordValuesUsed(Long userId, String site) {
+        Instant now = clock.instant();
+        edit(userId, site, row -> {
+            row.replaceHistory(row.readHistory().add(SavedLoginEvent.USED, null, now));
+            row.markUsed(now);
+            row.confirmValues();
         });
     }
 

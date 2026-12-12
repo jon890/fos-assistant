@@ -203,9 +203,14 @@ public class BrowserSavedLogin {
     }
 
 
-    /** 저장한 값으로 다시 로그인했다. 확인 안 됨인 값이면 로그인이 됐으니 쓸 수 있음으로 바꾼다(in-chat-login 스펙 REQ39). */
+    /** 저장한 줄로 다시 로그인했다. 간편 로그인 방식으로 쓴 때도 여기 오므로 값의 상태는 바꾸지 않는다. */
     public void markUsed(Instant now) {
         this.lastUsedAt = now;
+    }
+
+
+    /** 저장한 아이디와 비밀번호를 넣고 제출해 로그인이 끝났다. 확인 안 됨인 값이면 쓸 수 있음으로 바꾼다(in-chat-login 스펙 REQ39). */
+    public void confirmValues() {
         if (status == SavedLoginStatus.UNVERIFIED) {
             this.status = SavedLoginStatus.READY;
         }
