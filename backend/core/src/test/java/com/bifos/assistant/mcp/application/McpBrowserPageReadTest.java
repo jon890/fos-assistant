@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import java.util.function.Supplier;
 import static org.mockito.Mockito.reset;
@@ -443,11 +444,12 @@ class McpBrowserPageReadTest {
 
 
     private McpBrowserTabTools tools() {
-        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class));
+        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none());
         BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
-            earlierLogins, loginGuard, new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail));
+            earlierLogins, loginGuard, TestBrowserScopes.none(),
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none()));
     }
 }

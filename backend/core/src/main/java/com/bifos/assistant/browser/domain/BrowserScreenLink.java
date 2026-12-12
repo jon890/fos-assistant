@@ -104,8 +104,14 @@ public interface BrowserScreenLink {
      * @param href 링크의 목적지. {@code goto} 에만 있다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다
      * @param free 승인 없는 누르기인가. 서비스는 그 요소가 승인 없이 눌러도 되는 요소일 때만 한다
      * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
+     * @param wide 읽기만 하는 범위의 넓힌 누르기인가. {@code free} 와 함께 보낸다. 서비스는 그 요소가 승인 없이 눌러도 되는 요소가 아니어도 넓힌 누르기 종류가
+     * 그대로면 누른다. 이 칸을 모르는 옛 서비스는 받지 않는다
      */
-    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide) {
+
+        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
+            this(action, target, text, option, href, free, allowHuman, false);
+        }
     }
 
     /**

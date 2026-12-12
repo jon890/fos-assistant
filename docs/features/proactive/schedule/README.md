@@ -11,7 +11,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/task/`, `backend/core/sr
 
 처음 볼 곳은 이렇다.
 
-- 작업 만들기와 고치기: `backend/core/src/main/java/com/bifos/assistant/task/application/TaskService.java`, 시각 검사는 `backend/core/src/main/java/com/bifos/assistant/task/application/TaskSchedule.java`
+- 작업 만들기와 고치기: `backend/core/src/main/java/com/bifos/assistant/task/application/TaskService.java`, 시각 검사는 `backend/core/src/main/java/com/bifos/assistant/task/domain/TaskSchedule.java`
 - 연결이 만든 작업: `backend/core/src/main/java/com/bifos/assistant/task/application/ConnectorScheduledTasks.java`
 - 발화와 시작, 끝: `backend/core/src/main/java/com/bifos/assistant/task/application/TaskFiring.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/TaskRunFinisher.java`
 - 작업 화면: `web/src/components/task/`

@@ -32,6 +32,11 @@ export interface ActStep {
   option?: string;
   href?: string;
   free: boolean;
+  /**
+   * 읽기만 하는 범위의 넓힌 누르기인가. free 와 함께 온다. 요소가 free 가 아니어도 넓힌 누르기 종류(wide)가 그대로면 받는다
+   * (docs/features/proactive/briefing-personalization/design.md 의 「브리핑 트리의 브라우저 경계(PR3)」).
+   */
+  wide: boolean;
   allowHuman: boolean;
 }
 
@@ -57,6 +62,7 @@ export interface ElementCommand {
   kind: string;
   label: string;
   free?: boolean;
+  wide?: boolean;
   allow_human?: boolean;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
   seen: { document: string; state: TargetState; same: number };
@@ -100,7 +106,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
     if (!target || !action) return null;
     for (const name of ["text", "option", "href"])
       if (step[name] !== undefined && !isString(step[name])) return null;
-    for (const name of ["free", "allowHuman"])
+    for (const name of ["free", "wide", "allowHuman"])
       if (step[name] !== undefined && typeof step[name] !== "boolean")
         return null;
     if (
@@ -116,6 +122,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       option: step.option as string | undefined,
       href: step.href as string | undefined,
       free: step.free === true,
+      wide: step.wide === true,
       allowHuman: step.allowHuman === true,
     });
   }
@@ -135,6 +142,7 @@ async function perform(
     kind: row.kind,
     label: row.label,
     ...(step.free ? { free: true } : {}),
+    ...(step.wide ? { wide: true } : {}),
     ...(step.allowHuman ? { allow_human: true } : {}),
     seen,
   };
@@ -252,7 +260,13 @@ export async function runAct(
     // 사람 몫 요소는 구매 허락이 연 결제 단추의 누르기만 한다. 비밀 칸은 표시가 있어도 다루지 않는다
     const humanAllowed =
       step.allowHuman && step.action === "click" && row?.reason === "payment";
-    if (!row || (row.human && !humanAllowed) || (step.free && !row.free))
+    if (
+      !row ||
+      (row.human && !humanAllowed) ||
+      (step.free &&
+        !row.free &&
+        !(step.wide && step.action === "click" && row.wide))
+    )
       return stop("changed");
     result.steps.push({
       beforeUrl: url,
