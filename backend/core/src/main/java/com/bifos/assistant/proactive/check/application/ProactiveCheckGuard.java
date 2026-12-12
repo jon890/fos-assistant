@@ -21,10 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,7 +31,6 @@ import org.springframework.stereotype.Component;
  * 트리다. 커넥터 도구 판정, Control Plane MCP, 위임이 이 판정으로 읽기 경계를 건다. 쓰기 도구를 허용한 살펴보기(ADR-082)는
  * 커넥터 판정과 Control Plane MCP 의 경계가 넓어진다. 경계는 {@code docs/features/proactive/proactive/flow.md} 의 「읽기 경계」 가 갖는다.
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ProactiveCheckGuard {
@@ -45,8 +41,6 @@ public class ProactiveCheckGuard {
     private final HermesConnectorClient installs;
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
-    /** 브리핑 설정을 가진 {@code task} 가 구현한다. 그 구현이 이 판정을 쓰는 빈에 기대도 순환하지 않게 부를 때 꺼낸다. */
-    private final ObjectProvider<BriefingDelegateGuides> delegateGuides;
 
 
     /** 그 실행의 트리 루트가 살펴보기 turn 인가. */
@@ -165,24 +159,6 @@ public class ProactiveCheckGuard {
             return installs.readToolGuard(target.hermesProfile());
         } catch (RuntimeException ex) {
             return false;
-        }
-    }
-
-
-    /**
-     * 아침 브리핑 트리가 맡기는 글이면 그 에이전트에 붙은 켜진 서비스의 사용자 지침 구역을 뒤에 붙인다. 지금 설정을 다시 읽는다. 브리핑 트리가 아니거나 지침이 없으면
-     * 글 그대로다. 지침을 읽지 못하면 로그만 남기고 그대로 맡긴다. 지침은 품질 문제이고 안전 경계가 아니다(briefing-personalization 설계).
-     */
-    public String withBriefingGuides(AgentExecution origin, Agent target, String task) {
-        Optional<ProactiveCheck> check = checkOf(origin);
-        if (check.isEmpty() || check.get().trigger() != CheckTrigger.BRIEFING) {
-            return task;
-        }
-        try {
-            return task + ProactiveCheckInstructions.delegatedGuides(delegateGuides.getObject().of(check.get().userId(), target.id()));
-        } catch (RuntimeException ex) {
-            log.warn("아침 브리핑의 서비스 지침을 맡기는 글에 붙이지 못했다 userId={} agentId={}", check.get().userId(), target.id(), ex);
-            return task;
         }
     }
 

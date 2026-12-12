@@ -2,6 +2,7 @@ package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.UserGuide;
+import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
 import java.util.List;
 
 /** 살펴보기의 읽기·쓰기 경계와 연결 방식에 맞는 Control Plane 지시를 조립한다. */
@@ -266,15 +267,12 @@ class ProactiveCheckInstructions {
      * 사용자가 시킨 글이라 따르게 하려고 <external-data> 로 감싸지 않는다. 바깥 글(플러그인 줄, 화면 글)과 섞이지 않게 구역을 따로 둔다. 범위 문장이
      * 지침이 바꾸지 못하는 것을 적는다. 서비스 이름은 플러그인 제목에서 오므로 코드에 서비스 이름이 없다(rule-65).
      */
-    private static final String GUIDE_HEADING = "사용자 지침(사용자가 이 브리핑에 바라는 것을 직접 쓴 글이다)";
-
-
     /** 브리핑 지시 맨 끝에 붙일 구역이다. 전체 지침도 서비스 지침도 없으면 빈 글이다. */
     static String guideSection(String userGuide, List<UserGuide> guides) {
         if (userGuide == null && guides.isEmpty()) {
             return "";
         }
-        StringBuilder section = new StringBuilder(GUIDE_HEADING)
+        StringBuilder section = new StringBuilder(BriefingDelegateGuides.HEADING)
             .append("\n사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다. ")
             .append("쓰지 않고 제안만 하는 것, 보지 않는 서비스를 읽지 않는 것, 결과를 줄 목록 결과 블록 하나로 쓰는 것, ")
             .append("멈춘 일과 로그인 줄을 맨 앞에 두는 것은 지침이 바꾸지 못한다.")
@@ -284,19 +282,6 @@ class ProactiveCheckInstructions {
             section.append("\n\n[브리핑 전체]\n").append(userGuide);
         }
         return section.append(services(guides)).toString();
-    }
-
-
-    /**
-     * 브리핑이 전문 에이전트에게 맡기는 글 뒤에 붙일 구역이다. 그 에이전트에 붙은 서비스의 지침만 받는다. 없으면 빈 글이다.
-     */
-    static String delegatedGuides(List<UserGuide> guides) {
-        if (guides.isEmpty()) {
-            return "";
-        }
-        return "\n\n" + GUIDE_HEADING
-            + "\n사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾼다. 읽기만 하고 쓰지 않는 위 요청은 지침이 바꾸지 못한다."
-            + services(guides);
     }
 
 

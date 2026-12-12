@@ -150,7 +150,7 @@ class BriefingTargets implements BriefingDelegateGuides {
 
     /**
      * 브리핑이 맡길 에이전트에 붙은 켜진 서비스의 사용자 지침을 지금 설정에서 읽는다(briefing-personalization 스펙 DECISION21). 입력의 서비스 지침 구역과
-     * 같은 조건이다. 끈 서비스, 카탈로그에 없는 서비스, 지침 칸을 풀지 못한 날은 넣지 않는다.
+     * 같은 조건이다. 끈 서비스, 카탈로그에 없거나 브리핑 선언이 없는 서비스, 지침 칸을 풀지 못한 날은 넣지 않는다.
      */
     @Override
     public List<UserGuide> of(Long ownerUserId, Long agentId) {
@@ -163,7 +163,8 @@ class BriefingTargets implements BriefingDelegateGuides {
         return connections.targets(ownerUserId).stream()
             .filter(binding -> binding.connection().briefingEnabled() && binding.agentIds().contains(agentId))
             .map(BoundConnection::connection)
-            .filter(connection -> guides.containsKey(connection.connectorId()) && catalog.containsKey(connection.connectorId()))
+            .filter(connection -> guides.containsKey(connection.connectorId()) && catalog.containsKey(connection.connectorId())
+                && catalog.get(connection.connectorId()).briefing() != null)
             .map(connection -> new UserGuide(catalog.get(connection.connectorId()).title(), guides.get(connection.connectorId())))
             .toList();
     }
