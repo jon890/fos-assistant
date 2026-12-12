@@ -362,7 +362,8 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | `stopped: cleared` | `EDITOR_CLEARED` |
 | `stopped: taken` | `TAKEN_OVER` |
 | `stopped: failed` | `done` 이 0 이면 `SCREEN_CHANGED`(누르기는 `PAGE_CHANGED`)로 화면을 다시 읽으라고 안내하고, 아니면 `STOPPED`. 쿠키 안내 같은 다른 요소에 가려 누르지 못한 경우가 여기 든다 |
-| `page_changed`, `tab_in_use` | 묶음 조작은 `SCREEN_CHANGED`, 누르기는 `PAGE_CHANGED`. `tab_in_use` 의 안내는 2단계와 같다 |
+| `page_changed` | 묶음 조작은 `SCREEN_CHANGED`, 누르기는 `PAGE_CHANGED` |
+| `tab_in_use` | 2단계처럼 `UNKNOWN_TAB` 이다. 묶음 조작과 누르기 모두 "다른 작업이 사용 중일 수 있다" 는 안내를 유지한다 |
 | `blocked_site`, `owned_site`, `page_unreachable`, `tab_crashed` | 2단계의 표와 같다 |
 | 주소로 가기의 `page_unreachable` | 지금 주소로 가기가 실패했을 때와 같은 닿지 못함 결과 |
 | 응답 없음, 서명 불일치 | 다시 보내지 않고 지금의 닿지 못함 결과. 단계가 실제로 됐을 수 있으므로 비서는 지금처럼 화면을 다시 읽는다 |
@@ -484,7 +485,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
   - **크기**: 운영 코드 줄의 경고 기준을 넘으면 정리와 읽기 경로 줄이기를 앞의 이미지 PR 로 뗀다. 둘은 새 동작과 무관하게 배포할 수 있다.
 - **4번 Control Plane PR**: 새 이미지 배포 뒤 합친다. backend 만 바꾼다.
   - **바꾸는 것**: 포트 `BrowserScreenLink` 에 주소로 가기, 조작, 멈춤을 더하고 `BrowserServiceScreens` 가 요청과 응답의 모양을 확인한다. `BrowserPageActs` 는 읽기 한 번으로 판정한 뒤 `screen.act` 를 보내고 응답을 다시 판정하게 바꾼다. `BrowserTabControl` 의 주소로 가기는 `screen.navigate` 를 부른다. 사람 차지 감시(`BrowserHumanHold.watch`)는 연결을 닫는 대신 멈춤을 보낸다. 켜기는 `attached` 를 기다린다. `blockedSites` 와 `onlyOverflow` 를 보내지 않는다.
-  - **지우는 것**: 비서 도구의 조작이 쓰던 CDP 연결 코드(`BrowserTabControl` 의 격리된 공간 만들기와 식 실행, `PageReadScript` 의 명령 식), `screen.ensure` 호출, 읽기 식을 Control Plane 리소스로 만들던 길(`scripts/dev/generate-page-read.ts`, `test/repo/browser-read-values.test.ts`, 커밋한 리소스)이다. 읽기 결과의 판정(`PageReadScript.parse`)과 승인 지문은 남는다. 로그인, 원격 화면, 플러그인 중계의 CDP 는 그 단계가 옮긴다.
+  - **지우는 것**: 비서 도구의 조작이 쓰던 CDP 연결 코드(`BrowserTabControl` 의 격리된 공간 만들기와 식 실행, `PageReadScript` 의 명령 식), `screen.ensure` 호출, Control Plane 이 읽기 식 리소스를 읽어 실행하던 길(`PageReadScript` 의 식 읽기)이다. 읽기 결과의 판정(`PageReadScript.parse`)과 승인 지문은 남는다. 읽기 식을 리소스로 만드는 스크립트와 그 대조 테스트, 커밋한 리소스(`scripts/dev/generate-page-read.ts`, `test/repo/browser-read-values.test.ts`, `page-read.js`)는 이 PR 에서 지우지 않는다. 이미지의 검사 스크립트와 화면 쪽 브라우저 테스트, 이미지 워크플로, 로그인 화면 선택자 대조 테스트가 그 리소스를 읽고 있어, backend 만 바꾸는 이 PR 이 지우면 그 검사들이 깨진다. 그 검사들을 서비스의 읽기 식으로 옮기는 다음 이미지 PR 이 함께 지운다. 로그인, 원격 화면, 플러그인 중계의 CDP 는 그 단계가 옮긴다.
   - **인수 조건**: 스펙 REQ1, REQ2, REQ3 의 인수 조건이다. 옮기기 전의 도구 테스트가 기대값을 바꾸지 않고 서비스 대역 위에서 통과한다. 사전 판정에 걸린 조작은 조작 요청 수가 0 이다. 묶음 조작은 단계 수와 무관하게 읽기 한 번과 조작 한 번이다. 서비스가 성공으로 답해도 단계 직전의 주소가 맡는 사이트이거나 대상 줄이 보낸 것과 다르면 실패로 기록한다. 작업 기록을 하나라도 남기지 못하면 조작 요청을 보내지 않는다. 서명된 거절, 미리 남기다 실패한 경우, 멈춤으로 하지 않은 단계의 줄은 모두 실패로 채워져 확인 중으로 남는 줄이 없다. 묶음 도중 사람이 가져가면 멈춤이 가고 결과는 지금의 "사람이 가져감" 이다. 닿지 못한 조작은 다시 보내지 않는다.
   - **검증**: 서비스 대역의 Control Plane 테스트(위 인수 조건), 대상 줄 견본, 저장소 테스트의 동작 이름 대조다. 주소로 가기, 누르기, 세 단계 묶음 조작을 같은 페이지에서 옮기기 전과 후에 10번씩 재어 중앙값을 PR 본문에 적는다(스펙 REQ4). 배포 뒤 `agent-browser` 와 `browser-single-screen` 품질 묶음을 돌려 옮기기 전의 결과와 비교한다. 누르기와 묶음 조작을 타는 문항이 없으면 `agent-browser` 묶음에 더한다. 실제 마우스 사건으로 누르게 바뀌므로 로그인 없이 되는 사이트 하나에서 누르기와 글자 넣기를 평가 전용 사용자로 한 번 왕복시켜 본다.
   - **위험 라벨**: `pr-risk-labels.ts` 가 정한다.
