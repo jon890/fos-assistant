@@ -213,7 +213,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 
 머지 순서: 2번은 1번이 만든 무대 모드 위에서 도구 줄 꼴을 지우므로 1번 다음이다. 배포는 서로 기다리지 않는다. 2번의 서버 글과 웹 단추는 같은 PR 이라 함께 나간다(옛 글도 웹이 읽는다). 3번이 배포된 뒤 4번을 낸다.
 
-[브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 PR2 가 화면 사건에 `screen` 을 더하고 `tabs` 와 넘기기의 `tab` 을 없앤다. 그 PR 과 이 기능의 1번, 3번은 원격 화면의 같은 부품을 고친다. 어느 쪽이 먼저 머지되든 나중 PR 이 아래로 맞춘다.
+[브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 PR2 가 화면 사건에 `screen` 을 더하고 `tabs` 와 넘기기의 `tab` 을 없앤다. `tabs` 사건과 Control Plane 넘기기의 `tab` 은 그 뒤의 브라우저 PR 이 지웠으므로, 아래와 위의 `tabs` 항목 `site` 는 지금 `screen` 사건의 `site` 로 읽는다. 그 PR 과 이 기능의 1번, 3번은 원격 화면의 같은 부품을 고친다. 어느 쪽이 먼저 머지되든 나중 PR 이 아래로 맞춘다.
 
 - 주소 바뀜 판정은 `watchHandoffScreen` 의 입력(넘긴 탭의 주소)만 바꾼다. 화면 하나 PR2 뒤에는 `attached` 가 거짓인 `screen` 사건의 주소가 입력이고, 글은 이 설계의 REQ6 글이다
 - 등록 도메인 `site`: 3번이 화면 하나 PR2 보다 먼저 나가면 `tabs` 항목에 두고, 화면 하나 PR2 가 `screen` 사건을 더할 때 그 사건에도 둔다. 화면 하나 PR2 가 먼저 나가면 3번은 처음부터 `screen` 사건과 아직 남은 `tabs` 둘 다에 둔다. 4번은 `screen` 사건이 있으면 그것을, 없으면 `tabs` 의 `active` 항목을 읽는다

@@ -315,7 +315,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 ### 로그인 화면
 
 `GET /api/v1/browser/screen` 의 `url` 은 `http`, `https` 만 받는다. 켜기 실패, 기능 꺼짐, 틀린 주소는 SSE 를 열기 전에 JSON 오류다. 탭에 붙지 못하면 `BROWSER_START_FAILED` 다.
-사건(`frame`, `screen`, `tabs`, `hold`, `closed`)의 본문은 `BrowserScreenSession` 이, 입력의 칸과 범위, 크기 상한은 `UserBrowserDtos` 가, 입력마다 부르는 CDP 명령은 `BrowserScreenSession` 이 갖는다.
+사건(`frame`, `screen`, `hold`, `closed`)의 본문은 `BrowserScreenSession` 이, 입력의 칸과 범위, 크기 상한은 `UserBrowserDtos` 가, 입력마다 부르는 CDP 명령은 `BrowserScreenSession` 이 갖는다.
 그 밖의 CDP 명령은 어느 경로로도 보낼 수 없다. `scroll` 은 `Runtime.evaluate` 로 고정 식만 실행하고 요청자가 식을 정하지 못한다.
 입력 본문(글자, 좌표, 주소)과 시작 주소는 로그와 오류 응답에 싣지 않는다.
 화면에 친 글자는 웹의 `/api/browser/screen/input` 이 받은 바이트 그대로 Control Plane 에 넘기고, Control Plane 이 CDP 의 글자 넣기 명령(insertText)으로 브라우저에 보낸다. 이 길에서 글자를 읽는 곳은 입력 검사와 CDP 명령 인자뿐이다.
