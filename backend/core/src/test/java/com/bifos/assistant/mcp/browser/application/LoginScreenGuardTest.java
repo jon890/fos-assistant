@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
+import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
@@ -36,7 +37,7 @@ class LoginScreenGuardTest {
     private final LoginPages pages = mock(LoginPages.class);
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final LoginScreenGuard guard = new LoginScreenGuard(pages, requests, tabs);
+    private final LoginScreenGuard guard = new LoginScreenGuard(pages, requests, tabs, new SavedLoginProperties(true, true));
     private final McpCaller caller = mock(McpCaller.class);
 
 
@@ -72,6 +73,29 @@ class LoginScreenGuardTest {
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_screen", "간편 로그인 단추");
         assertThat(guard.refusal(caller, "T2")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편인증 카드 도구가 켜져 있으면 로그인 화면 거절이 간편인증 화면에서는 탭이나 앱 단추를 누르지 말고 간편인증 카드 도구를 부르라고 알린다. 빠지면 비서가 거절만 받고 간편인증 카드를 띄우지 못한다")
+    void loginRefusalRoutesSimpleAuth() {
+        when(pages.screen(7L, 31L, 30L, "T1", false, List.of("e3"))).thenReturn(check(ScreenVerdict.LOGIN));
+
+        String refused = text(guard.refusal(caller, "T1", List.of("e3")).orElseThrow());
+
+        assertThat(refused).contains("login_screen", "browser_login_needed 대신 browser_simple_auth_request 를 부른다", "탭이나 앱 단추를 더 누르지 말고",
+            "entry", "다음 방법: 간편인증 화면이면 browser_simple_auth_request 로");
+    }
+
+
+    @Test
+    @DisplayName("간편인증 카드 도구를 꺼 두면 로그인 화면 거절이 없는 도구를 가리키지 않고 로그인 알림 도구로만 안내한다")
+    void loginRefusalWithoutSimpleAuth() {
+        LoginScreenGuard off = new LoginScreenGuard(pages, requests, tabs, new SavedLoginProperties(true, false));
+        when(requests.waiting(7L, "T1")).thenReturn(true);
+
+        assertThat(text(off.refusal(caller, "T1").orElseThrow())).contains("login_screen", "browser_login_needed")
+            .doesNotContain("browser_simple_auth_request");
     }
 
 

@@ -136,12 +136,13 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("다시 로그인 절은 간편인증으로 로그인해 달라는 일이면 browser_login_needed 대신 화면을 열어 읽고 browser_simple_auth_request 로 알리라 하고 사이트 이름이 없다")
+    @DisplayName("다시 로그인 절은 간편인증으로 로그인해 달라는 일이면 browser_login_needed 대신 화면을 열어 읽고 탭이나 앱 단추를 누르지 않은 채 browser_simple_auth_request 를 부르라 하고, 도구 검색으로 찾은 도구도 같다고 하며 사이트 이름이 없다")
     void reloginSectionRoutesSimpleAuth() {
         String text = shared.compose(null, InstructionScope.CONVERSATION).split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
 
         assertThat(text).contains("간편인증으로 로그인해 달라고 했고", "browser_login_needed 를 부르지 않는다", "browser_page_open", "browser_simple_auth_request",
-            "작업 지식의 접근 절이 그 사이트에 간편인증으로 로그인한다고 적었을 때", "본인 정보는 대화로 받지 않는다").doesNotContain("정부24", "gov.kr");
+            "작업 지식의 접근 절이 그 사이트에 간편인증으로 로그인한다고 적었을 때", "본인 정보는 대화로 받지 않는다",
+            "tool_search 나 tool_describe 로 찾은 도구도 같다", "간편인증 탭이나 인증 앱 단추를 직접 누르지 않는다", "entry").doesNotContain("정부24", "gov.kr");
         assertThat(InstructionSections.of(InstructionSectionKey.RELOGIN).qualityBundles()).contains("chat-service-connection");
     }
 
