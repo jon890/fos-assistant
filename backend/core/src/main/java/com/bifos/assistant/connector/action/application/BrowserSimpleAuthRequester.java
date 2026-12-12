@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.login.application.SimpleAuthEntries;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
@@ -57,6 +58,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     private final TransactionTemplate transactions;
     private final ConnectorActionBodies bodies;
     private final SimpleAuthScreens screens;
+    private final SimpleAuthEntries entries;
     private final SimpleAuths auths;
     private final BrowserLoginRequests logins;
     private final SessionOwnerResolver owners;
@@ -74,6 +76,9 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             ActionHandoff handoff = existing.get().handoff();
             return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
         }
+        if (entryOnly(request)) {
+            return open(user, originExecutionId, tabId, request.entry(), guide);
+        }
         SimpleAuthVerdict verdict = screens.judge(user.id(), tabId, request);
         switch (verdict.kind()) {
             case INVALID :
@@ -83,13 +88,11 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             case UNREADABLE :
                 return UNREADABLE;
             case REMOTE :
-                // 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87)
-                String status = logins.requestLogin(user, originExecutionId, tabId, guide);
-                return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
+                return remote(user, originExecutionId, tabId, guide);
             default :
                 break;
         }
-        SimpleAuthPlan plan = verdict.plan();
+        SimpleAuthPlan plan = withPressedEntry(user.id(), tabId, verdict.plan());
         String cleaned = HandoffGuides.clean(guide).orElse(null);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, plan, cleaned));
         if (owners.unattendedTree(origin)) {
@@ -106,6 +109,41 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             log.warn("simple auth notice failed kind={}", ex.getClass().getSimpleName());
         }
         return APPROVAL;
+    }
+
+
+    /** 앱과 칸, 요청 단추 없이 여는 항목만 적은 요청인가. 간편인증 칸 앞의 화면에서 비서가 칸을 아직 볼 수 없을 때다. */
+    private static boolean entryOnly(SimpleAuthRequest request) {
+        return request.entry() != null && request.apps().isEmpty() && request.fields().isEmpty() && request.submit() == null;
+    }
+
+
+    /** 여는 항목을 누른다(설계 DECISION14). 새 칸이 나오지 않았거나 이미 누른 탭이면 다시 누르지 않고 원격 화면으로 넘긴다. */
+    private String open(CurrentUser user, Long originExecutionId, String tabId, String entry, String guide) {
+        return switch (entries.open(user.id(), tabId, entry)) {
+            case OPENED -> ENTRY_OPENED;
+            case NO_FIELDS, ALREADY -> remote(user, originExecutionId, tabId, guide);
+            case INVALID -> INVALID;
+            case BLOCKED -> BLOCKED;
+            case UNREADABLE -> UNREADABLE;
+        };
+    }
+
+
+    /** 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87). */
+    private String remote(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+        String status = logins.requestLogin(user, originExecutionId, tabId, guide);
+        return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
+    }
+
+
+    /** 비서가 여는 항목을 적지 않았고 이 도구가 그 탭에서 여는 항목을 눌렀으면, 새로 연 인증 탭에서 같은 화면을 만들 때 그 항목을 누르게 한다. */
+    private SimpleAuthPlan withPressedEntry(Long userId, String tabId, SimpleAuthPlan plan) {
+        if (plan.entry() != null) {
+            return plan;
+        }
+        return entries.entry(userId, tabId, plan.host())
+            .map(entry -> new SimpleAuthPlan(plan.host(), plan.apps(), plan.fields(), plan.submit(), entry)).orElse(plan);
     }
 
 

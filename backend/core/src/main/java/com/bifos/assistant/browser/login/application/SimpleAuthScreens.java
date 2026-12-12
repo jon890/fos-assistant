@@ -41,7 +41,7 @@ import tools.jackson.databind.JsonNode;
 public class SimpleAuthScreens {
 
     /** 카드가 글자로 받는 칸의 {@code type} 이다. 비밀번호 칸은 따로 본다. */
-    private static final Set<String> TEXT_TYPES = Set.of("", "text", "tel", "number");
+    static final Set<String> TEXT_TYPES = Set.of("", "text", "tel", "number");
     /** 카드가 받지 못하는 보이는 글자 칸의 {@code type} 이다. 이런 칸이 같은 양식에 남으면 원격 화면으로 간다. */
     private static final Set<String> OTHER_TEXT_TYPES = Set.of("", "text", "tel", "number", "email", "password", "search", "url");
 
@@ -160,7 +160,7 @@ public class SimpleAuthScreens {
 
 
     /** 누를 수 있는 요소인가. 글자 칸과 고를 칸이 아니면 된다. */
-    private static boolean pressable(LoginScreenDigest.Element element) {
+    static boolean pressable(LoginScreenDigest.Element element) {
         return !element.tag().equals("select") && !element.tag().equals("textarea")
             && !(element.tag().equals("input") && OTHER_TEXT_TYPES.contains(element.type()));
     }
@@ -326,7 +326,7 @@ public class SimpleAuthScreens {
 
 
     /** 그 요소의 가운데를 누른다. 다시 찾지 못했거나 맨 위 요소가 아니면 거짓이다. */
-    private static boolean press(CdpConnection connection, LoginScreenDigest digest, SimpleAuthPlan.Target target) {
+    static boolean press(CdpConnection connection, LoginScreenDigest digest, SimpleAuthPlan.Target target) {
         Optional<LoginScreenDigest.Element> element = find(digest, target);
         if (element.isEmpty()) {
             return false;
@@ -342,7 +342,7 @@ public class SimpleAuthScreens {
     }
 
 
-    private static LoginScreenDigest read(CdpConnection connection) {
+    static LoginScreenDigest read(CdpConnection connection) {
         return LoginScreenScript.digest(BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
     }
 }

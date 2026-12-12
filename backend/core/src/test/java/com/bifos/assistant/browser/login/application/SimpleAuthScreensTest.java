@@ -65,6 +65,7 @@ class SimpleAuthScreensTest {
     private String url = PAGE;
     private double origin = 1001;
     private SimpleAuthScreens screens;
+    private SimpleAuthEntries entries;
 
 
     private static LoginScreenDigest.Element input(int n, String type, String label, int form) {
@@ -115,6 +116,8 @@ class SimpleAuthScreensTest {
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         screens = new SimpleAuthScreens(driver);
         screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
+        entries = new SimpleAuthEntries(driver);
+        entries.timing(Duration.ofMillis(5), Duration.ofMillis(60));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         cdp.pages.add(new CdpTarget(TAB, "", PAGE));
@@ -148,7 +151,8 @@ class SimpleAuthScreensTest {
         state.put("texts", List.of());
         List<Map<String, Object>> rows = new ArrayList<>();
         for (LoginScreenDigest.Element element : elements) {
-            rows.add(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(), "label", element.label(), "form", element.form()));
+            rows.add(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(), "label", element.label(), "form", element.form(), "href",
+                element.href()));
         }
         state.put("elements", rows);
         List<Map<String, Object>> refs = new ArrayList<>();
@@ -176,6 +180,84 @@ class SimpleAuthScreensTest {
             cleared.add(String.valueOf(parsed.get("ns")));
         }
         cdp.responses.put("Runtime.evaluate", JSON.writeValueAsString(Map.of("result", Map.of("value", state))));
+    }
+
+
+    /** 로그인 방식 넷을 고르는 화면이다. 본인 정보 칸은 아직 없고 사이트 검색 칸 하나가 있다. 간편인증 항목은 e2 다. */
+    private static List<LoginScreenDigest.Element> methodPage() {
+        return List.of(link(0, "모바일 신분증", ""), link(1, "간편인증", ""), link(2, "공동인증서", ""), input(3, "search", "검색", 1),
+            link(4, "카카오 로그인", "https://accounts.example.net/authorize?client_id=a&response_type=code"));
+    }
+
+
+    private static LoginScreenDigest.Element link(int n, String label, String href) {
+        return new LoginScreenDigest.Element(n, "a", "", "", label, "", "", "", -1, href, false);
+    }
+
+
+    private long clicks() {
+        return cdp.sent.stream().filter(sent -> sent.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(sent.params().get("type"))).count();
+    }
+
+
+    @Test
+    @DisplayName("로그인 방식 고르기 화면에서 간편인증 항목 하나를 누르고 새 본인 정보 칸이 나오면 열렸다고 하며, 누른 항목을 같은 호스트의 인증 탭 재현에 쓰게 기억한다")
+    void opensEntryAndRemembersIt() {
+        elements = methodPage();
+        afterClicks.add(simpleAuthPage());
+
+        assertThat(entries.open(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntries.Outcome.OPENED);
+
+        assertThat(clicks()).isEqualTo(1);
+        assertThat(entries.entry(OWNER, TAB, "auth.example.com")).hasValueSatisfying(entry -> assertThat(entry.label()).isEqualTo("간편인증"));
+        assertThat(entries.entry(OWNER, TAB, "other.example.com")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 탭에서는 여는 항목을 두 번 누르지 않는다. 눌러도 새 칸이 나오지 않으면 칸이 없다고 해서 원격 화면으로 넘기게 한다")
+    void pressesEntryOncePerTab() {
+        elements = methodPage();
+
+        assertThat(entries.open(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntries.Outcome.NO_FIELDS);
+        assertThat(entries.open(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntries.Outcome.ALREADY);
+
+        assertThat(clicks()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("글자 칸과 화면에 없는 요소는 여는 항목으로 누르지 않는다")
+    void refusesEntriesThatAreNotSafeToPress() {
+        elements = methodPage();
+
+        assertThat(entries.open(OWNER, TAB, "e4")).isEqualTo(SimpleAuthEntries.Outcome.INVALID);
+        assertThat(entries.open(OWNER, TAB, "e9")).isEqualTo(SimpleAuthEntries.Outcome.INVALID);
+
+        assertThat(clicks()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("OAuth 승인 주소의 링크는 여는 항목으로 누르지 않는다")
+    void refusesOAuthLinkAsEntry() {
+        elements = methodPage();
+
+        assertThat(entries.open(OWNER, TAB, "e5")).isEqualTo(SimpleAuthEntries.Outcome.INVALID);
+
+        assertThat(clicks()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("https 가 아닌 화면에서는 여는 항목을 누르지 않는다")
+    void refusesEntryOnPlainHttp() {
+        elements = methodPage();
+        url = "http://auth.example.com/login";
+
+        assertThat(entries.open(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntries.Outcome.BLOCKED);
+
+        assertThat(clicks()).isZero();
     }
 
 
