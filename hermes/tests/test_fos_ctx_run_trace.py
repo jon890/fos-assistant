@@ -167,6 +167,50 @@ class RunTraceTest(base.PluginFixture):
         self.assertEqual(by_call, {"call_%d" % index: expected for index, (_, _, _, expected) in enumerate(cases)})
         self.assertNotIn("합성결과표식", json.dumps([r["error_type"] for r in records], ensure_ascii=False))
 
+    def test_tool_describe_sends_the_described_tool_names(self):
+        """도구 설명 읽기(`tool_describe`) 기록에는 읽은 도구 이름 목록을 보내고, 다른 칸과 서명은 그대로다."""
+        server = self.serve()
+
+        self.fire(tool_name="tool_describe", status="ok",
+                  args={"names": ["mcp__mail__read_message", "web_search"]})
+
+        self.assertTrue(server.received.wait(5))
+        record = server.bodies[0]["records"][0]
+        self.assertEqual(set(record), BODY_FIELDS | {"described_tool_names"})
+        self.assertEqual(record["described_tool_names"], ["mcp__mail__read_message", "web_search"])
+        self.assertEqual(record["sig"], self.plugin.sign_trace(base.VECTOR_KEY, "tool", base.VECTOR_ROOT,
+                                                               base.VECTOR_SESSION, "call_1"))
+
+    def test_described_tool_names_follow_hermes_argument_rules(self):
+        """읽은 도구 이름은 Hermes 처럼 글 하나를 목록으로 보고 공백과 겹침을 정리하며, 이름 모양이 아닌 글은 버리고 10개까지 둔다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        many = ["tool_%d" % index for index in range(12)]
+        cases = [
+            ({"names": " web_search "}, ["web_search"]),
+            ({"names": ["a", "a", " b ", "", None, 3]}, ["a", "b"]),
+            # 모델이 이름 자리에 넣은 자유 글과 너무 긴 글은 보내지 않는다.
+            ({"names": ["메일 읽어 줘 합성인자표식", "x" * 129, "connectors__shop:order.v1-2"]},
+             ["connectors__shop:order.v1-2"]),
+            ({"names": many}, many[:10]),
+            ({"names": {"a": 1}}, []),
+            ({}, []),
+            (None, []),
+            ("names", []),
+        ]
+
+        for args, expected in cases:
+            with self.subTest(args=args):
+                self.assertEqual(run_trace.described_tool_names(args), expected)
+
+    def test_other_tools_do_not_send_described_tool_names(self):
+        """도구 설명 읽기가 아닌 도구는 `names` 인자가 있어도 읽은 도구 이름 칸을 보내지 않는다."""
+        server = self.serve()
+
+        self.fire(tool_name="tool_search", status="ok", args={"names": ["web_search"]})
+
+        self.assertTrue(server.received.wait(5))
+        self.assertEqual(set(server.bodies[0]["records"][0]), BODY_FIELDS)
+
     def test_failed_browser_result_uses_status_when_code_is_missing(self):
         """브라우저 도구 실패에 코드가 없으면 결과의 상태를 실행 기록에 보낸다."""
         server = self.serve()
