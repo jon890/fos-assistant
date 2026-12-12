@@ -3,19 +3,10 @@
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  withRo,
-  type LoginField,
-  type LoginProvider,
-} from "@/lib/handoff-login";
+import { withRo, type LoginProvider } from "@/lib/handoff-login";
 import { ApprovalPanel } from "./approval-panel";
-import {
-  BRAND_BUTTON,
-  Divider,
-  FootLink,
-  LoginInput,
-  PasswordInput,
-} from "./login-card-parts";
+import { BRAND_BUTTON, Divider, FootLink } from "./login-card-parts";
+import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { hasProviderPick, ProviderPick } from "./login-consent";
 import {
   OptionButton,
@@ -24,25 +15,6 @@ import {
 } from "./login-provider-parts";
 import { isOneTimeOnly, StepFoot, StepHead } from "./login-steps";
 import type { useLoginCard } from "./use-login-card";
-
-const FIELD_LABEL: Record<LoginField, string> = {
-  username: "아이디",
-  password: "비밀번호",
-  code: "인증번호",
-  answer: "답",
-  captcha: "그림의 글자",
-};
-
-const FIELD_INPUT: Record<
-  LoginField,
-  { autoComplete: string; inputMode?: "numeric"; placeholder?: string }
-> = {
-  username: { autoComplete: "username", placeholder: "아이디나 이메일" },
-  password: { autoComplete: "current-password", placeholder: "비밀번호" },
-  code: { autoComplete: "one-time-code", inputMode: "numeric" },
-  answer: { autoComplete: "off" },
-  captcha: { autoComplete: "off" },
-};
 
 /** 단계 안내 글이다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
 export type FormText = { text: string; tone: "error" | "info" } | null;
@@ -293,40 +265,4 @@ function FormFoot({
       </div>
     </>
   );
-}
-
-/** 칸 하나다. 비밀번호와 보안 질문의 답은 「보기」 가 있는 가린 칸, 인증번호는 큰 칸 하나다(스펙 DECISION95). */
-function FieldInput({
-  id,
-  field,
-  value,
-  readOnly,
-  onChange,
-}: {
-  id: string;
-  field: LoginField;
-  value: string;
-  readOnly: boolean;
-  onChange: (value: string) => void;
-}) {
-  const common = {
-    id,
-    name: field,
-    value,
-    readOnly,
-    ...FIELD_INPUT[field],
-    onChange: (event: { target: { value: string } }) =>
-      onChange(event.target.value),
-  };
-  if (field === "password" || field === "answer")
-    return <PasswordInput {...common} />;
-  if (field === "code")
-    return (
-      <LoginInput
-        {...common}
-        type="text"
-        className="h-15 text-center text-2xl font-bold tracking-widest md:text-2xl"
-      />
-    );
-  return <LoginInput {...common} type="text" />;
 }
