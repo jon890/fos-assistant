@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.usage.execution.application.TurnSlot;
 import java.io.Closeable;
 import java.time.Instant;
@@ -13,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import lombok.AccessLevel;
 import lombok.Getter;
 
-/** 이 프로세스에서 도는 대화 turn 하나의 중지 상태다. 칸은 {@link TurnCancellation} 만 고친다. */
+/** 이 프로세스에서 도는 대화 turn 하나의 중지 상태다. 칸은 {@link TurnCancellation} 만 고친다. steer 칸은 {@link TurnSteers} 가 고친다. */
 @Getter
 public final class TurnHandle {
     final Long userId;
@@ -35,10 +36,18 @@ public final class TurnHandle {
     volatile TurnIntent intent;
     /** 지금 돌고 있는 Hermes 안 하위 에이전트의 수다. */
     final AtomicInteger openSubagents = new AtomicInteger();
-    /** 이 turn 의 steer 말풍선을 정리했다. 그 뒤의 steer 는 거절로 처리한다. {@link #steerLock} 안에서만 세운다. */
-    final AtomicBoolean steerSettled = new AtomicBoolean();
-    /** steer 호출과 turn 끝의 정리를 차례로 돌리는 잠금이다. */
+    /** 끼우기와 turn 끝의 정리를 차례로 돌리는 잠금이다. 아래 steer 칸은 {@link TurnSteers} 만 고친다. */
+    @Getter(AccessLevel.NONE)
     final Object steerLock = new Object();
+    /** 끼운 글 받기를 닫았다. 그 뒤의 끼우기는 거절로 처리한다. {@link #steerLock} 안에서만 세운다. */
+    @Getter(AccessLevel.NONE)
+    volatile boolean steerClosed;
+    /** 끼운 글을 묶는 루트 실행이다. 실행 줄을 만들기 전과 turn 끝의 정리 뒤에는 null 이다. */
+    @Getter(AccessLevel.NONE)
+    volatile Long steerRoot;
+    /** 이 turn 에서 끝난 run 의 결과다. 끝난 차례대로다. */
+    @Getter(AccessLevel.NONE)
+    final List<RunResult> steerRuns = new CopyOnWriteArrayList<>();
 
     /** 대기 글 turn 이 대화 자리를 잡은 시각이다. 응답 시간의 앞 turn 대기가 여기서 끝난다. 다른 turn 은 비어 있다. */
     volatile Instant openedAt;
@@ -64,12 +73,6 @@ public final class TurnHandle {
     }
 
 
-    /** steer 호출과 turn 끝의 정리가 함께 잡는 잠금이다. */
-    public Object steerLock() {
-        return steerLock;
-    }
-
-
     public Instant openedAt() {
         return openedAt;
     }
@@ -81,14 +84,8 @@ public final class TurnHandle {
     }
 
 
-    /** 이 turn 의 steer 말풍선을 이미 정리했다. */
+    /** 이 turn 이 끼운 글 받기를 닫았다. 정리했거나 run 을 하나 더 열었다. */
     public boolean steerSettled() {
-        return steerSettled.get();
-    }
-
-
-    /** 정리했다고 적는다. {@link #steerLock()} 안에서 부른다. */
-    public void markSteerSettled() {
-        steerSettled.set(true);
+        return steerClosed;
     }
 }

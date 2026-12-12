@@ -30,8 +30,6 @@ import com.bifos.assistant.hermes.application.port.HermesModelProviderCredential
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
-import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.context.application.dto.AssembledContext;
@@ -94,7 +92,7 @@ public class ChatTurnRunner {
     private final MentionInputs mentionInputs;
     private final RoomContext roomContext;
     private final ConversationNotices notices;
-    private final TurnSteerLedger steerLedger;
+    private final TurnSteers steers;
     private final ChatDeliveryInput deliveryInput;
     private final ReplyInput replyInput;
     private final PersonalRunFailures personalFailures;
@@ -169,8 +167,6 @@ public class ChatTurnRunner {
         List<Long> attachmentIds = routed.attached().stream().map(ChatAttachment::id).toList();
         TurnHandle handle = existingHandle == null ? chatTurnRouting.openTurn(user, routed) : existingHandle;
         boolean closesHandle = existingHandle == null;
-        // 끝난 방식에 따라 이 turn 의 steer 말풍선을 정리하려고 실행 번호와 결과를 들고 있는다(ADR-20261116 / run-steer).
-        SteerEnd steerEnd = new SteerEnd();
         ResponseTiming timing = responseTimes.begin(routed, intent, handle);
         try {
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
@@ -260,7 +256,7 @@ public class ChatTurnRunner {
             chatTurnLifecycle.recordQuestion(pending.execution().id(), questionId);
             responseTimes.open(timing, pending.execution().id());
             turns.rekey(handle, pending.execution().id());
-            steerEnd.executionId = pending.execution().id();
+            steers.turnStarted(handle, pending.execution().id());
             turns.markIntent(handle, intent);
             if (intent instanceof TurnIntent.ProactiveCheck proactive) {
                 chatTurnLifecycle.startCheck(proactive.check(), pending);
@@ -304,9 +300,8 @@ public class ChatTurnRunner {
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
                 // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
                 RunResult first = chatRunEvents.awaitCompletion(pending, runId);
-                steerEnd.result = steerEnd.first = first; // 다시 묻기가 실패해도 첫 run 의 끼운 글 전달 상태로 정리한다
+                steers.runEnded(handle, first); // 다시 묻기가 실패해도 첫 run 의 끼운 글 전달 상태로 정리한다
                 result = chatRunEvents.askAgainIfEmpty(handle, pending, choice, first, streaming ? onEvent : null);
-                steerEnd.result = result;
                 chatRunEvents.failIfStillEmpty(handle, pending, choice, result);
             } catch (RuntimeException ex) {
                 chatTurnStopper.cancelAndHoldIfStopConfirmed(handle, pending, choice);
@@ -338,52 +333,13 @@ public class ChatTurnRunner {
             noticePersonalFailure(conversation, started, pending, result);
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
         } finally {
-            settleSteer(handle, routed.conversation().id(), steerEnd);
+            // 끝난 방식대로 이 turn 의 steer 말풍선을 정리한다. 잠금을 풀기 전이다(ADR-20261116 / run-steer)
+            steers.turnEnded(handle, routed.conversation().id());
             responseTimes.end(timing);
             if (closesHandle) {
                 turns.close(handle);
             }
         }
-    }
-
-
-    /**
-     * 이 turn 의 steer 말풍선을 끝난 방식대로 정리한다. 잠금을 풀기 전이다. 결과를 읽었으면 그 상태로, 중지면 중지로, 결과 없이 끝났으면
-     * 모르는 것으로 본다. 실행 줄을 만들기 전에 끝난 turn 은 끼운 글이 없다. 정리의 실패가 원래 예외를 가리지 않게 삼킨다.
-     */
-    private void settleSteer(TurnHandle handle, Long conversationId, SteerEnd end) {
-        if (end.executionId == null) {
-            return;
-        }
-        RunResult result = end.result;
-        SteerSettlement settlement;
-        if (handle.steerSettled() && end.first != null) {
-            // 빈 답을 다시 물은 turn 은 끝난 방식과 상관없이 첫 run 으로 정리한다. 다시 묻는 run 에는 끼우지 않았다(answer-quality DECISION47)
-            settlement = end.first.pendingSteerKnown() ? SteerSettlement.completed(end.first.pendingSteer()) : SteerSettlement.unknown();
-        } else if (result != null && !result.pendingSteerKnown()) {
-            // 넘어간 글이 있었는지 모르면 중지 여부와 관계없이 「전달됐는지 확인 못 함」 이다(docs/features/platform/hermes-upgrade/spec.md DECISION16).
-            settlement = SteerSettlement.unknown();
-        } else if (turns.isStopConfirmed(handle) || result != null && result.outcome() == RunOutcome.CANCELLED) {
-            settlement = SteerSettlement.stopped(result == null ? null : result.pendingSteer());
-        } else if (result != null) {
-            settlement = SteerSettlement.completed(result.pendingSteer());
-        } else {
-            settlement = SteerSettlement.unknown();
-        }
-        try {
-            steerLedger.settle(end.executionId, conversationId, settlement);
-        } catch (RuntimeException ex) {
-            log.warn("steer 말풍선을 정리하지 못했다 conversationId={}", conversationId, ex);
-        }
-    }
-
-
-    /** turn 이 끝날 때까지 채우는 실행 번호와 결과다. */
-    private static final class SteerEnd {
-        Long executionId;
-        RunResult result;
-        /** 빈 답을 다시 묻기 전의 첫 run 결과다. 다시 물었으면 steer 는 이것으로만 정리한다. */
-        RunResult first;
     }
 
 
