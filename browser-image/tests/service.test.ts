@@ -550,6 +550,29 @@ test("실패 응답은 원인 code 와 오류 종류만 담고 견본과 같다.
   );
 });
 
+test("지운 동작 screen.ensure 를 부르면 없는 동작으로 답하고 동작 목록에도 없다", async (t) => {
+  const service = await startService(t);
+  const removed = await service.call("screen.ensure", {
+    method: "POST",
+    body: JSON.stringify({ pluginTabs: [] }),
+  });
+  assert.deepEqual(
+    [removed.status, removed.body, removed.verified],
+    [
+      responses.unknown_operation.status,
+      responses.unknown_operation.body,
+      true,
+    ],
+  );
+  assert.equal("screen.ensure" in OPERATIONS, false);
+  assert.equal(
+    (await service.call("ready")).body.result.operations.includes(
+      "screen.ensure",
+    ),
+    false,
+  );
+});
+
 test("동작이 예상하지 못한 오류로 끝나면 internal 로 답하고 예외 메시지를 넣지 않는다", async (t) => {
   const cdp = new FakeCdp();
   cdp.pages = async () => {

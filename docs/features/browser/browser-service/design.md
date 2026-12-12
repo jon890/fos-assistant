@@ -254,7 +254,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | `screen.screenshot` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ pluginTabs, maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
-| `screen.ensure` | `{ pluginTabs }` | `{ tabId, url }`. 현재 창이 없으면 빈 탭을 만든다 | 다시 보내지 않는다 |
+| `screen.ensure`(4단계 이미지 PR 에서 지웠다) | `{ pluginTabs }` | `{ tabId, url }`. 현재 창이 없으면 빈 탭을 만든다 | 다시 보내지 않는다 |
 | `screen.recover` | `{ tabId }`. 렌더러가 죽은 탭 | `{}`. 기존 렌더러 종료 처리를 실행 | 다시 보내지 않는다 |
 | `screen.temporary.open` | `{}`. 로그인 끝 확인이 부른다 | `{ tabId }` | 다시 보내지 않는다 |
 
@@ -453,6 +453,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
   - 같은 글을 다섯 도구 밖의 도구(로그인 알림, 서비스 연결)도 내면 글은 원본에 한 벌만 두고 그 도구도 같은 글 번호로 얻는다. 다섯 도구가 내지 않는 글은 옮기지 않는다.
   - 다른 부품이 실행 중에 만들어 넘기는 글(차례가 아닐 때 차례 줄이 주는 글)은 고정 글이 아니라 옮기지 않는다.
   - 어느 글이 다섯 도구의 결과로 나가는지는 계획 단계가 다섯 도구의 진입점에서 호출을 따라가 목록으로 만든다.
+  - 이미지 PR 이 따라가 보니 위 클래스에 더해 브리핑의 웹 서비스 범위 판정(`BriefingBrowserScope`)의 거절 글도 다섯 도구의 결과로 나갔다. 그 글도 원본에 넣었다. 차례 줄이 주는 글과 `ToolFailureText` 의 끝 줄 머리("다음 방법: ", "사용자에게 바로 알린다.")는 다섯 도구만의 글이 아니라 넣지 않았다.
 - **결과의 칸 이름과 상태 값**: `status` 의 값, `page_text` 나 `elements` 같은 칸 이름, 어느 상태에서 어느 글을 쓰는지는 Control Plane 의 판정 코드에 남는다. 원본은 글만 갖는다.
 
 #### 원본의 자리와 모양

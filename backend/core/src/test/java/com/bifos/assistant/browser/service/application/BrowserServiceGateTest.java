@@ -43,7 +43,7 @@ class BrowserServiceGateTest {
     private final List<String> pruned = new ArrayList<>();
     private static final String COMMIT = "c".repeat(40);
     private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.read\",\"screen.screenshot\","
-        + "\"document.read\",\"screen.trim\",\"screen.ensure\",\"screen.recover\",\"screen.temporary.open\",\"screen.navigate\","
+        + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.temporary.open\",\"screen.navigate\","
         + "\"screen.act\",\"screen.stop\",\"screen.entry\"]";
     private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
     private boolean deleteFails;

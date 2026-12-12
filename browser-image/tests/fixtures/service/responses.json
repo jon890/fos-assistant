@@ -2,11 +2,11 @@
   "설명": "서비스 응답 본문의 견본이다. 서비스 테스트가 실제 응답과 같은지 보고, Control Plane 의 서비스 대역이 이 모양으로 답한다",
   "ready": {
     "status": 200,
-    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.ensure", "screen.recover", "screen.temporary.open", "screen.navigate", "screen.act", "screen.stop", "screen.entry"], "chromium": true, "attached": true, "commit": "0123456789abcdef0123456789abcdef01234567" } }
+    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.recover", "screen.temporary.open", "screen.navigate", "screen.act", "screen.stop", "screen.entry"], "chromium": true, "attached": true, "commit": "0123456789abcdef0123456789abcdef01234567" } }
   },
   "ready_chromium_down": {
     "status": 200,
-    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.ensure", "screen.recover", "screen.temporary.open", "screen.navigate", "screen.act", "screen.stop", "screen.entry"], "chromium": false, "attached": false, "commit": "0123456789abcdef0123456789abcdef01234567" } }
+    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.recover", "screen.temporary.open", "screen.navigate", "screen.act", "screen.stop", "screen.entry"], "chromium": false, "attached": false, "commit": "0123456789abcdef0123456789abcdef01234567" } }
   },
   "startup.trim": {
     "status": 200,
@@ -22,7 +22,6 @@
   "screen.read": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "openerTabIds": [], "beforeUrl": "https://screen.example/", "documentUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "page": {"url": "https://screen.example/", "document": "1", "text": "합성 문서", "secret_filled": false, "frames": [], "frames_truncated": false, "elements": []}}}},
   "screen.screenshot": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "openerTabIds": [], "beforeUrl": "https://screen.example/", "documentUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "mimeType": "image/jpeg", "imageBase64": "/9j/2Q=="}}},
   "document.read": {"status": 200, "body": {"ok": true, "result": {"beforeUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "status": 200, "contentType": "text/html", "htmlBase64": "PGh0bWw+"}}},
-  "screen.ensure": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "url": "https://screen.example/"}}},
   "screen.recover": {"status": 200, "body": {"ok": true, "result": {}}},
   "screen.trim": {"status": 200, "body": {"ok": true, "result": {}}},
   "screen.temporary.open": {"status": 200, "body": {"ok": true, "result": {"tabId": "B"}}},
