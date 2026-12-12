@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
@@ -225,6 +226,9 @@ public class HandoffRelogins {
             handed = true;
             // 넘어간 시도가 있었으면 그 줄을 남긴 뒤 카드를 띄운다(설계 「PR9 저장한 방식으로 바로 로그인」)
             reloginNotices.lines(result).forEach(line -> post(action, line));
+            // 다시 로그인이 끝내 사이트 거부나 글 없이 돌아온 화면을 남겼다. 처음 뜨는 카드라 알림은 넘기기를 적을 때의 한 건이고, 까닭은 대화에 줄로
+            // 남긴다(설계 「PR11 자동 로그인의 거부」). 사이트 문구는 카드가 화면을 판단할 때 정해져 여기서는 넣지 않는다
+            HandoffLogins.noticeLine(result.step(), LoginSites.name(result.site()), null).ifPresent(line -> post(action, line));
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
             handoffs.announce(current.get());

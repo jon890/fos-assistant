@@ -75,7 +75,11 @@ public class AccountPicks {
                 return false;
             }
             // 비서의 다시 로그인이면 누르기 전에 사람이 가져갔는지 다시 본다
-            if (entry.taken.getAsBoolean() || !elements.press(entry.userId, entry.working(), doc.get(), chosen.get())) {
+            if (entry.taken.getAsBoolean()) {
+                return false;
+            }
+            entry.pressed();
+            if (!elements.press(entry.userId, entry.working(), doc.get(), chosen.get())) {
                 return false;
             }
             macs(entry.userId, chunks).ifPresent(macs -> entry.provider.chosenAccount = macs);

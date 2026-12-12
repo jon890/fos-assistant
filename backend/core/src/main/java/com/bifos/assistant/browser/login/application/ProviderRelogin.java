@@ -36,6 +36,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ProviderRelogin {
 
+    /** 다음 방식을 해 보는 계정 단계의 끝이다. */
+    private static final Set<LoginStep> NEXT_STEPS = Set.of(LoginStep.WRONG, LoginStep.REJECTED, LoginStep.RETURNED);
+
     private final BrowserLoginDriver driver;
     private final ProviderSteps steps;
     private final BrowserLogins logins;
@@ -111,9 +114,12 @@ public class ProviderRelogin {
             return new Relogin(ReloginOutcome.DONE, null, false, entry.site, LoginStep.DONE, judged.progress(), null)
                 .tried(tried(chosen, ReloginTry.Result.DONE));
         }
-        fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+        // 계정 사이트가 거부했으면 그 까닭을 남긴다. 글 없이 돌아옴은 사이트 줄의 값을 쓴 시도가 아니라 사이트 줄의 상태를 바꾸는 까닭으로 남기지 않는다
+        fill.record(userId, entry.site, SavedLoginEvent.FAILED,
+            judged.step() == LoginStep.REJECTED ? SavedLoginReason.SITE_REJECTED : SavedLoginReason.NEEDS_HUMAN);
         logins.park(entry);
-        ReloginTry.Result kind = judged.step() == LoginStep.WRONG || providerBlocked(entry) ? ReloginTry.Result.NEXT : ReloginTry.Result.STOP;
+        // 틀림, 사이트 거부, 글 없이 돌아옴은 다음 방식을 해 본다(설계 「PR11 자동 로그인의 거부」)
+        ReloginTry.Result kind = NEXT_STEPS.contains(judged.step()) || providerBlocked(entry) ? ReloginTry.Result.NEXT : ReloginTry.Result.STOP;
         log.info("provider relogin did not finish site={} step={} next={}", entry.site, judged.step(), kind == ReloginTry.Result.NEXT);
         return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, entry.site, judged.step(), judged.progress(), entry.tab)
             .tried(tried(chosen, kind));

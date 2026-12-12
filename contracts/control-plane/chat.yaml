@@ -1762,6 +1762,7 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry
+      description: 휴대폰 승인 기다림(SETTLED)의 다시 요청과, 사이트 거부(REJECTED)와 글 없이 돌아옴(RETURNED)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고, 뒤의 둘은 로그인 화면부터 다시 넣고 WORKING 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:
     post:
       tags:
@@ -4242,7 +4243,7 @@ components:
       - secondary
     LoginCardState:
       type: object
-      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts]
+      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved]
       properties:
         site:
           type: string
@@ -4264,6 +4265,10 @@ components:
           - NOT_LOGIN
           - CONSENT
           - ACCOUNT
+          - WORKING
+          - REJECTED
+          - RETURNED
+          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면, RETURNED 는 넣은 칸이 글 없이 다시 보인 화면이다. 둘 다 screen 이 primary 다
         fields:
           type: array
           items:
@@ -4316,6 +4321,20 @@ components:
           description: 계정 고르기(ACCOUNT) 화면의 계정 항목이다. 그 밖의 단계는 빈 배열이다
           items:
             $ref: '#/components/schemas/LoginAccount'
+        working:
+          type: string
+          nullable: true
+          description: WORKING 일 때 사람이 누른 종류다. 웹이 접힌 줄의 글을 이 값으로 정한다. 그 밖의 단계는 null 이다
+          enum: [credentials, code, answer, provider, consent, account, request, null]
+        siteMessage:
+          type: string
+          nullable: true
+          description: REJECTED 의 사이트 문구, RETURNED 에서 창의 글이 있었으면 그 글이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
+        saved:
+          type: string
+          nullable: true
+          description: 이 카드가 받은 값을 확인 안 됨으로 저장했으면 unverified 다. 아니면 null 이다
+          enum: [unverified, null]
     LoginConsent:
       type: object
       required: [items, allow]

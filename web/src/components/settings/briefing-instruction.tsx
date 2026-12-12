@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { describeFailure } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -32,11 +32,11 @@ const INSTRUCTION_FAILURES: Record<string, string> = {
 };
 
 /** 서버는 앞뒤 빈칸을 뺀 길이로 한도를 잰다. 화면도 같은 길이로 센다. */
-function lengthOf(text: string): number {
+export function lengthOf(text: string): number {
   return text.trim().length;
 }
 
-function LengthHint({ text, max }: { text: string; max: number }) {
+export function LengthHint({ text, max }: { text: string; max: number }) {
   const length = lengthOf(text);
   if (length > max) {
     return (
@@ -63,12 +63,19 @@ type SaveState = {
 /**
  * 지침 글 칸 하나의 입력과 저장 상태다. 저장한 글은 서버 응답에서 다시 읽는다. 앞뒤 빈칸은 서버가 뺀다.
  */
-function useInstructionDraft(
+export function useInstructionDraft(
   initial: string,
   max: number,
   send: (text: string) => Promise<Response>,
   savedOf: (setting: BriefingSetting) => string | null | undefined,
+  options: {
+    /** 그 칸의 실패 문구다. 없으면 지침의 문구를 쓴다 */
+    failures?: Record<string, string>;
+    /** 꼭 써야 하는 칸이면 비운 글의 저장을 막는다(웹 서비스의 읽을 것) */
+    required?: boolean;
+  } = {},
 ) {
+  const failures = options.failures ?? INSTRUCTION_FAILURES;
   const [draft, setDraft] = useState(initial);
   // 저장 응답이 오는 사이 더 쓴 글을 덮지 않으려고 지금 칸의 글을 따로 쥔다(rule-69).
   const latest = useRef(initial);
@@ -81,12 +88,13 @@ function useInstructionDraft(
 
   async function save() {
     if (state.saving || lengthOf(draft) > max) return;
+    if (options.required === true && draft.trim() === "") return;
     const sent = draft;
     setState({ saving: true, saved: false, error: null });
     try {
       const response = await send(sent);
       if (!response.ok) {
-        const error = await describeFailure(response, INSTRUCTION_FAILURES);
+        const error = await describeFailure(response, failures);
         setState({ saving: false, saved: false, error });
         return;
       }
@@ -103,7 +111,7 @@ function useInstructionDraft(
       setState({
         saving: false,
         saved: false,
-        error: SAVE_FAILED,
+        error: failures.INTERNAL_ERROR ?? SAVE_FAILED,
       });
     }
   }
@@ -115,18 +123,26 @@ function useInstructionDraft(
   }
 
   const blocked =
-    state.saving || lengthOf(draft) > max || draft.trim() === saved.trim();
+    state.saving ||
+    lengthOf(draft) > max ||
+    draft.trim() === saved.trim() ||
+    (options.required === true && draft.trim() === "");
   return { draft, saved, state, edit, save, blocked };
 }
 
-function SaveRow({
+export function SaveRow({
   state,
   blocked,
   onSave,
+  label = "지침 저장",
+  children,
 }: {
   state: SaveState;
   blocked: boolean;
   onSave: () => void;
+  label?: string;
+  /** 저장 단추 옆에 둘 단추다(웹 서비스의 지우기) */
+  children?: ReactNode;
 }) {
   return (
     <>
@@ -144,8 +160,9 @@ function SaveRow({
           loadingText="저장하는 중"
           onClick={onSave}
         >
-          지침 저장
+          {label}
         </Button>
+        {children}
         {state.saved ? (
           <span role="status" className="text-sm text-muted-foreground">
             저장했어요

@@ -1,6 +1,13 @@
 "use client";
 
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { ScreenBar } from "@/components/browser/screen-bar";
 import { ScreenStage } from "@/components/browser/screen-stage";
@@ -13,7 +20,12 @@ import {
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
-import { loginCardText, type LoginCardState } from "@/lib/handoff-login";
+import {
+  loginCardText,
+  rejectedText,
+  type LoginCardState,
+  type LoginField,
+} from "@/lib/handoff-login";
 import { stageActions, stageGuide, stageKind } from "@/lib/handoff-stage";
 import {
   NEUTRAL_MARK,
@@ -29,6 +41,8 @@ import {
   LoginLine,
 } from "./login-card-parts";
 import { LoginForm, type FormText } from "./login-form";
+import { LoginRefused } from "./login-refused";
+import { LoginSheet, sheetField } from "./login-sheet";
 import { useLoginCard } from "./use-login-card";
 import type { LoginShared } from "./use-login-share";
 
@@ -79,8 +93,12 @@ export function LoginCard({
     shared,
   );
   const { state } = login;
+  const sheet = useLoginSheet(handoff.handoffId, state, screenOpen);
   // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호, 보안 질문, 그림 글자, 정보 제공 동의, 계정 고르기)면 접힌 카드도 펼쳐 안내를 보인다
-  const waiting = WAITING_STEPS.includes(state?.step ?? "UNKNOWN");
+  // 서버가 누른 일을 하는 카드도 펼친 것으로 둔다. 접힌 줄 뒤 사람이 할 단계가 오면 펼친 채 보인다(설계 「PR11 웹 카드」)
+  const waiting =
+    WAITING_STEPS.includes(state?.step ?? "UNKNOWN") ||
+    state?.step === "WORKING";
   if (waiting && !expanded) setExpanded(true);
   const close = () => onScreenChange(false);
 
@@ -92,6 +110,8 @@ export function LoginCard({
     if (jumpFromNotice) card.current?.scrollIntoView({ block: "nearest" });
   }, [jumpFromNotice]);
 
+  useUnfoldScroll(card, Boolean(login.workingLine), state?.step === "DONE");
+
   const siteName = state?.siteName ?? "";
   // 사이트를 아직 모르면(저장한 값으로 다시 로그인하는 중 등) 플러그인 이름으로 부르고 기본 색을 쓴다.
   // 상태를 읽기 전에는 중립 색으로 두어 테마 색에서 서비스 색으로 번쩍 바뀌지 않게 한다
@@ -100,13 +120,14 @@ export function LoginCard({
   const shown = error ?? login.failure;
   const step = state?.step;
   const stopCard = () => onDone(handoff, stop);
+  // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀과 휴대폰 입력창에 CSS 변수로 둔다
+  const markStyle = serviceMarkVars(mark) as CSSProperties;
   const frame = {
     ref: card,
     testId: "login-card",
     handoffId: handoff.handoffId,
     expanded,
-    // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀에 CSS 변수로 둔다
-    style: serviceMarkVars(mark) as CSSProperties,
+    style: markStyle,
   };
 
   if (step === "DONE" && !login.reenter)
@@ -114,14 +135,41 @@ export function LoginCard({
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         <LoginDone
           mark={mark}
-          title={siteName ? `${siteName} 로그인됨` : "로그인했어요"}
-          sub={state ? loginCardText(state) : null}
+          title={siteName ? `${siteName}에 로그인했어요` : "로그인했어요"}
+          sub={state ? doneNotice(state) : null}
           error={shown}
           doneLabel={done.label}
           stopLabel={stop.label}
           onDone={() => onDone(handoff, done)}
           onStop={stopCard}
         />
+      </ChatCardFrame>
+    );
+
+  // 카드에서 누른 뒤와 서버가 누른 일을 하는 동안(WORKING)은 칸을 치우고 누른 종류의 글 한 줄만 보인다. 누를 단추가 없다(스펙 REQ37)
+  // 응답을 기다리는 동안 칸 단계가 그대로면 휴대폰 입력창을 숨긴 채 남겨 응답 뒤 칸으로 돌아와도 새로 만들지 않는다(rule-69)
+  const sheetView = sheet.typing ? (
+    <LoginSheet
+      open={sheet.open}
+      login={login}
+      handoffId={handoff.handoffId}
+      mark={mark}
+      style={markStyle}
+      title={bandText(state, name, siteName, handoff.connectorTitle).title}
+      notice={sheetNotice(state, login.reenter)}
+      onClose={sheet.close}
+    />
+  ) : null;
+  if (login.workingLine && !screenOpen)
+    return (
+      <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
+        <LoginLine
+          mark={mark}
+          tone="busy"
+          testId="login-card-working"
+          title={login.workingLine}
+        />
+        {sheetView}
       </ChatCardFrame>
     );
 
@@ -180,6 +228,7 @@ export function LoginCard({
     );
 
   const head = bandText(state, name, siteName, handoff.connectorTitle);
+  const text = formText(state, login.reenter);
   return (
     <ChatCardFrame
       {...frame}
@@ -206,20 +255,80 @@ export function LoginCard({
             onReopen={() => setScreenKey((value) => value + 1)}
             onDone={() => void login.finishScreen(close)}
           />
+        ) : state && (step === "REJECTED" || step === "RETURNED") ? (
+          <LoginRefused
+            state={state}
+            busy={login.sending}
+            stopLabel={stop.label}
+            onScreen={login.openScreen}
+            onRetry={login.retryApproval}
+            onStop={stopCard}
+          />
         ) : (
           <LoginForm
             handoffId={handoff.handoffId}
             login={login}
-            text={formText(state, login.reenter)}
+            text={text}
             stopLabel={stop.label}
             onFinished={() => onDone(handoff, done)}
             onScreen={login.openScreen}
             onStop={stopCard}
+            onOpenField={sheet.typing ? sheet.openField : undefined}
           />
         )}
       </div>
+      {sheetView}
     </ChatCardFrame>
   );
+}
+
+/**
+ * 접힌 줄이 사람이 할 단계로 다시 펼쳐지면 늘어난 카드가 메시지 입력창 뒤에 가리지 않게 화면에 들인다. 끝나 닫히는 줄은 옮기지 않는다.
+ */
+function useUnfoldScroll(
+  card: RefObject<HTMLElement | null>,
+  folded: boolean,
+  finishing: boolean,
+) {
+  const wasFolded = useRef(false);
+  useEffect(() => {
+    if (wasFolded.current && !folded && !finishing)
+      card.current?.scrollIntoView({ block: "nearest" });
+    wasFolded.current = folded;
+  }, [card, folded, finishing]);
+}
+
+/**
+ * 휴대폰 전체 화면 입력창의 열림이다. 1024px 보다 좁고 카드가 글자를 넣는 칸을 보이는 동안(`typing`) 입력창을 그려 둔다. 칸을 누르면
+ * 같은 누르기 안에서 입력창을 보이고 누른 칸에 맞는 입력창의 칸에 초점을 준다. 휴대폰 브라우저는 사람의 누르기 안에서 준 초점에만 키보드를
+ * 올린다(설계 「PR11 휴대폰 전체 화면 입력창」). 기억한 간편 로그인을 고르는 동안은 칸을 숨기므로 열지 않는다.
+ */
+function useLoginSheet(
+  handoffId: string,
+  state: LoginCardState | null,
+  screenOpen: boolean,
+) {
+  const narrow = useMediaQuery("(min-width: 1024px)") === false;
+  const [open, setOpen] = useState(false);
+  const typing =
+    narrow &&
+    !screenOpen &&
+    state !== null &&
+    state.fields.length > 0 &&
+    state.method === null &&
+    state.step !== "REJECTED" &&
+    state.step !== "RETURNED";
+  // 입력창을 내리면 다음에 칸이 생겨도 닫힌 채 그린다
+  if (!typing && open) setOpen(false);
+  return {
+    typing,
+    open: typing && open,
+    close: () => setOpen(false),
+    openField: (field: LoginField) => {
+      flushSync(() => setOpen(true));
+      sheetField(handoffId, field)?.focus();
+    },
+  };
 }
 
 /** 사람이 할 것이 정해져 접힌 카드도 펼치는 단계다. */
@@ -230,6 +339,8 @@ const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "CAPTCHA",
   "CONSENT",
   "ACCOUNT",
+  "REJECTED",
+  "RETURNED",
 ];
 
 /** 누를 수 없는 작은 글 단추의 모양이다. */
@@ -267,6 +378,12 @@ function bandText(
 /** 칸 위에 둘 안내다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
+  // 저장하지 않은 값의 「다시 해 보기」 는 칸을 다시 보이고 사이트 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
+  if (state.siteMessage && state.fields.length > 0)
+    return {
+      text: rejectedText(state.siteName, state.siteMessage),
+      tone: "error",
+    };
   const text = loginCardText(state);
   if (!text) return null;
   if (reenter || state.step === "NOT_LOGIN") return { text, tone: "info" };
@@ -375,6 +492,22 @@ function LoginDone({
       ) : null}
     </>
   );
+}
+
+/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. 틀린 값과 사이트 거부 문구만 둔다. */
+function sheetNotice(
+  state: LoginCardState | null,
+  reenter: boolean,
+): string | null {
+  const text = formText(state, reenter);
+  return text?.tone === "error" ? text.text : null;
+}
+
+/** 끝난 줄 아래 한 줄로 보일 저장 안내다. 저장 결과가 없으면 없다. */
+function doneNotice(state: LoginCardState): string | null {
+  if (state.notice !== "saved" && state.notice !== "save_unavailable")
+    return null;
+  return loginCardText(state);
 }
 
 /** 처음 상태 읽기가 계속 실패했을 때의 오류와 「다시 읽기」 다. 접힌 카드에서도 보인다. */

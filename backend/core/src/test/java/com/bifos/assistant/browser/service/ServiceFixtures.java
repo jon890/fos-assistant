@@ -35,6 +35,12 @@ public final class ServiceFixtures {
     }
 
 
+    /** OAuth 승인 요청 주소 판정의 견본이다. 서비스의 {@code oauthAuthorize} 와 Control Plane 의 {@code OAuthRequests.authorize} 가 같은 답을 내야 한다. */
+    public static JsonNode oauth() {
+        return read("oauth.json");
+    }
+
+
     /** Gradle 은 모듈 폴더에서, IDE 는 저장소 루트에서 테스트를 돌릴 수 있어 위로 올라가며 찾는다. */
     private static JsonNode read(String name) {
         Path current = Path.of("").toAbsolutePath();

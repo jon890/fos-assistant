@@ -491,6 +491,34 @@ class SavedLoginsTest {
 
 
     @Test
+    @DisplayName("글 없이 돌아옴은 확인 안 됨 줄만 다시 확인으로 바꾸고 쓸 수 있던 줄과 사이트 거부는 그대로이며, 사람의 다시 시도는 다시 확인 줄도 열고 상태와 상관없이 다시 확인으로 바꾼다")
+    void silentReturnAndHumanRetry() {
+        Long owner = user();
+        savedLogins.save(owner, "coupang.com", "login.coupang.com", credentials(USERNAME, PASSWORD), SavedLoginStatus.UNVERIFIED);
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+
+        savedLogins.record(owner, "coupang.com", SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
+        assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("사이트 거부는 상태를 바꾸지 않는다")
+            .isEqualTo(SavedLoginStatus.UNVERIFIED);
+        savedLogins.record(owner, "coupang.com", SavedLoginEvent.FAILED, SavedLoginReason.SILENT_RETURN);
+        savedLogins.record(owner, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SILENT_RETURN);
+        assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).isEqualTo(SavedLoginStatus.RECHECK);
+        assertThat(repository.findByUserIdAndSite(owner, "naver.com").orElseThrow().status()).as("DECISION116: 쓸 수 있던 값은 그대로")
+            .isEqualTo(SavedLoginStatus.READY);
+
+        assertThat(savedLogins.open(owner, "coupang.com", Set.of("username", "password"))).isEmpty();
+        assertThat(savedLogins.target(owner, "coupang.com")).isEmpty();
+        assertThat(savedLogins.target(owner, "coupang.com", true)).as("사람의 다시 시도는 다시 확인 줄도 연다").isPresent();
+        LoginCredentials opened = savedLogins.open(owner, "coupang.com", Set.of("username", "password"), true).orElseThrow();
+        assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo(PASSWORD);
+
+        savedLogins.markRecheck(owner, "naver.com");
+        assertThat(repository.findByUserIdAndSite(owner, "naver.com").orElseThrow().status()).as("REQ39: 사람의 다시 시도가 글 없이 돌아오면 다시 확인")
+            .isEqualTo(SavedLoginStatus.RECHECK);
+    }
+
+
+    @Test
     @DisplayName("간편 로그인을 마친 사이트는 줄이 없으면 값 없이 방식만 있는 줄이 생겨 목록에 보이고 다시 로그인에 쓰이며, 기록에 단추 글이 없다")
     void remembersProviderWithoutValues() {
         Long owner = user();

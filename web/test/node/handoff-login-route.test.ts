@@ -28,6 +28,9 @@ const STATE = {
   captcha: null,
   consent: null,
   accounts: [],
+  working: null,
+  siteMessage: null,
+  saved: null,
 };
 
 type Forwarded = { path: string; body: string };

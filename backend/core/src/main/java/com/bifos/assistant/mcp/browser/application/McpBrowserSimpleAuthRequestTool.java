@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
+import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -41,6 +42,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpBrowserSimpleAuthRequestTool {
     public static final String NAME = "browser_simple_auth_request";
+    /** 서버가 여는 항목을 대신 눌러 같은 사이트의 화면이 열렸다. 비서가 화면을 다시 읽는다. */
+    public static final String ENTRY_OPENED = "entry_opened";
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message");
     private static final int MAX_APPS = 12;
@@ -54,6 +57,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SimpleAuthRequests requests;
     private final SavedLoginProperties properties;
     private final SimpleAuthEntryCheck entryCheck;
+    private final SimpleAuthEntryOpener entryOpener;
 
 
     /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
@@ -138,8 +142,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
-                    ToolFailureText.askUser("human_held"));
+                return humanHeld();
             }
             log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
@@ -156,10 +159,35 @@ public class McpBrowserSimpleAuthRequestTool {
     }
 
 
-    /** 그 요소와 화면을 다시 보고, 지나면 원격 화면으로 넘기게 한다. 거절이면 그 거절이 도구 결과다. */
+    /**
+     * 그 요소와 화면을 다시 보고, 지나면 서버가 그 항목을 한 번 대신 누른다(설계 「PR8c 여는 항목 대신 누르기」). 눌러서 같은 사이트의 화면이 열렸으면 비서가 다시
+     * 읽게 하고, 이 탭에서 이미 눌렀거나 누르지 못했거나 누른 결과가 경계 밖이면 원격 화면으로 넘긴다. 거절이면 그 거절이 도구 결과다. 같은 실행과 탭의 카드가
+     * 이미 있으면 누르지 않고 그 카드를 가리킨다.
+     */
     private Map<String, Object> openEntry(McpCaller caller, String tabId, SimpleAuthCall call) {
-        return entryCheck.refusal(caller, tabId, call.request().entry())
-            .orElseGet(() -> answer(requests.openEntry(caller.user(), caller.originExecution().id(), tabId, call.message())));
+        SimpleAuthEntryChecked checked = entryCheck.check(caller, tabId, call.request().entry());
+        if (checked.refusal().isPresent()) {
+            return checked.refusal().get();
+        }
+        Long origin = caller.originExecution().id();
+        Optional<String> card = requests.entryCard(caller.user(), origin, tabId);
+        if (card.isPresent()) {
+            return answer(card.get());
+        }
+        return switch (entryOpener.open(caller.user().id(), checked)) {
+            case OPENED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", ENTRY_OPENED, "message",
+                "간편인증 항목을 서버가 대신 눌렀다. browser_page_read 로 지금 화면을 다시 읽는다. 인증 앱 선택지와 본인 정보 칸, 인증 요청 단추가 보이면 "
+                    + "apps, fields, submit 을 적어 이 도구를 다시 부른다. 아직 보이지 않으면 여는 항목을 entry 에만 적어 다시 부른다. 그러면 화면에서 직접 "
+                    + "하는 카드를 띄운다.")));
+            case TAKEN, TAKEN_AFTER -> humanHeld();
+            case LEFT, UNSURE, NOT_PRESSED -> answer(requests.openEntry(caller.user(), origin, tabId, call.message()));
+        };
+    }
+
+
+    private static Map<String, Object> humanHeld() {
+        return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
+            ToolFailureText.askUser("human_held"));
     }
 
 
@@ -222,7 +250,8 @@ public class McpBrowserSimpleAuthRequestTool {
         properties.put("submit", Map.of("type", "string", "pattern", REF.pattern(), "description", "인증 요청 단추의 요소 번호."));
         properties.put("entry", Map.of("type", "string", "pattern", REF.pattern(), "description",
             "간편인증 화면이 탭이나 단추를 눌러야 나오는 화면이면 그 탭이나 단추(로그인 방식 고르기의 간편인증 항목 포함)의 요소 번호. 본인 정보 칸이 아직 화면에 없으면 "
-                + "apps, fields, submit 없이 entry 만 적어 부른다. 서버가 그 항목을 확인하고 화면에서 직접 하는 카드를 띄운다(remote_screen). "
+                + "apps, fields, submit 없이 entry 만 적어 부른다. 서버가 그 항목을 확인하고 한 번 대신 누른다(entry_opened). 그러면 화면을 다시 읽어 "
+                + "칸이 보일 때 apps, fields, submit 을 적어 다시 부른다. 서버가 누르지 못하면 화면에서 직접 하는 카드를 띄운다(remote_screen). "
                 + "주소를 열면 바로 보이는 화면이면 넣지 않는다."));
         properties.put("message", Map.of("type", "string", "description", "사람이 무엇을 하면 되는지 한 문장(40자 안). 값을 적지 않는다."));
         Map<String, Object> schema = new LinkedHashMap<>();
@@ -234,6 +263,7 @@ public class McpBrowserSimpleAuthRequestTool {
             "사용자가 간편인증(민간 인증서 포함)으로 로그인해 달라고 하면 browser_login_needed 를 부르지 않고 browser_page_open 으로 그 사이트의 로그인 화면을 열고 "
                 + "browser_page_read 로 읽은 뒤 이 도구를 부른다. 로그인 화면에서는 화면 조작 도구가 거절되므로 간편인증 탭이나 인증 앱 단추를 직접 누르지 않고, "
                 + "간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 entry 만 적어 부른다. "
+                + "서버가 그 항목을 한 번 대신 누르면(entry_opened) 화면을 다시 읽고 이 도구를 다시 부른다. "
                 + "「내 브라우저」 에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
                 + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
                 + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "

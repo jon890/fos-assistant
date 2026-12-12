@@ -104,4 +104,17 @@ class LoginScreenDigestTest {
         assertThat(digest(1, "", PASSWORD, fresh).newPassword()).isTrue();
         assertThat(digest(1, "", USERNAME, PASSWORD).newPassword()).isFalse();
     }
+
+
+    @Test
+    @DisplayName("사이트 문구는 줄바꿈과 겹친 공백을 한 칸으로 줄이고 100자에서 자르며, 두 글자로 된 문자의 가운데에서 자르지 않고 넣은 값이 든 글은 버린다")
+    void siteMessageIsOneLineAndCut() {
+        String long1 = "가".repeat(120);
+        String emoji = "나".repeat(99) + "😀" + "다";
+
+        assertThat(LoginScreenDigest.siteMessage("잠시 후\n  다시 시도해 주세요", List.of())).contains("잠시 후 다시 시도해 주세요");
+        assertThat(LoginScreenDigest.siteMessage(long1, List.of())).contains("가".repeat(100));
+        assertThat(LoginScreenDigest.siteMessage(emoji, List.of())).contains("나".repeat(99));
+        assertThat(LoginScreenDigest.siteMessage("FOS-TEST-USER 계정을 찾을 수 없습니다", List.of("fos-test-user"))).isEmpty();
+    }
 }

@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.application.dto;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * plugin 이 보낸 도구 기록 하나에서 서명을 확인한 값이다(hermes/plugins/fos-ctx/README.md 「도구 기록을 보낸다」).
@@ -16,6 +17,7 @@ import java.time.Instant;
  * @param errorType 오류 종류. 없으면 null
  * @param errorMessage 오류 글 원문. 없으면 null
  * @param startedAt 도구가 시작한 시각. 플러그인 호출 뒤인지 확인하는 데 쓴다. 모르면 null
+ * @param describedToolNames 도구 설명 읽기({@code tool_describe}) 기록이 보낸 설명을 요청한 도구 이름. 칸이 없던 기록은 null
  */
 public record ToolTraceRecord(
     String rootSessionId,
@@ -26,7 +28,23 @@ public record ToolTraceRecord(
     boolean failed,
     String errorType,
     String errorMessage,
-    Instant startedAt) {
+    Instant startedAt,
+    List<String> describedToolNames) {
+
+    /** 설명을 요청한 도구 이름 칸이 없는 기록이다. */
+    public ToolTraceRecord(
+        String rootSessionId,
+        String sessionId,
+        String toolCallId,
+        String toolName,
+        Long durationMs,
+        boolean failed,
+        String errorType,
+        String errorMessage,
+        Instant startedAt) {
+        this(rootSessionId, sessionId, toolCallId, toolName, durationMs, failed, errorType, errorMessage, startedAt, null);
+    }
+
 
     @Override
     public String toString() {

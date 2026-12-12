@@ -78,6 +78,17 @@ public class HandoffOpenings {
     }
 
 
+    /**
+     * 열린 넘기기를 다시 알린다. 이미 알렸어도 한 건을 더 낸다. 접혔던 로그인 카드가 사람이 할 단계로 다시 펼쳐질 때마다 쓴다(in-chat-login 설계 「PR11 접힌 줄과
+     * 서버 단계」 의 포트, 스펙 DECISION106). 부르는 쪽의 트랜잭션 안에서 쓴다.
+     */
+    public void renotify(ConnectorAction action, HandoffNotice notice) {
+        if (!notice.silent() && action.conversationId() != null && action.handoff() != null && action.handoff().closedAt() == null) {
+            notify(action, notice);
+        }
+    }
+
+
     private void notify(ConnectorAction action, HandoffNotice notice) {
         HandoffNeed need = action.handoff().need();
         conversations.publicIdOf(action.conversationId())

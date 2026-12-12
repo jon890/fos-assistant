@@ -252,6 +252,63 @@ class RunTraceEndpointTest {
     }
 
 
+    @Test
+    @DisplayName("도구 설명 읽기 기록의 설명을 요청한 도구 이름이 저장된 tool_describe 완료 줄에 JSON 배열로 남고, 이름 모양이 아닌 글과 겹친 이름은 빠진다")
+    void recordsDescribedToolNamesOnSavedDescribeRow() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution run = running(root, now.minusSeconds(30));
+        ExecutionEvent describe = completed(run, "call_6", "tool_describe", false);
+        ExecutionEvent plain = completed(run, "call_7", "terminal", false);
+        ObjectNode describeRecord = record(token, root, root, "call_6", "tool_describe", "ok", null, null);
+        describeRecord.putArray("described_tool_names")
+            .add("mcp__mail__read_message").add("메일 읽어 줘 합성인자표식").add("web_search").add("web_search");
+        ObjectNode plainRecord = record(token, root, root, "call_7", "terminal", "ok", null, null);
+        plainRecord.putArray("described_tool_names").add("web_search");
+
+        send(token, batch(describeRecord, plainRecord));
+
+        ExecutionEvent stored = events.findById(describe.id()).orElseThrow();
+        assertThat(stored.describedToolNames()).isEqualTo("[\"mcp__mail__read_message\",\"web_search\"]");
+        assertThat(stored.calledToolName()).as("설명만 읽은 도구는 실제로 부른 도구가 아니다").isNull();
+        assertThat(events.findById(plain.id()).orElseThrow().describedToolNames()).as("다른 도구 줄에는 남지 않는다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("도구 설명 읽기 기록이 완료 줄보다 먼저 와도 완료 줄을 저장할 때 설명을 요청한 도구 이름이 남는다")
+    void describedToolNamesArrivingFirstAreKeptWhenDescribeRowIsBuilt() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution run = running(root, now.minusSeconds(30));
+        ObjectNode describeRecord = record(token, root, root, "call_8", "tool_describe", "ok", null, null);
+        describeRecord.putArray("described_tool_names").add("browser_navigate");
+
+        send(token, batch(describeRecord));
+        ExecutionEvent built = recorder.record(run, toolCompleted("tool_describe", "call_8", false), 1);
+        events.save(built);
+        recorder.saved(built);
+
+        assertThat(events.findById(built.id()).orElseThrow().describedToolNames()).isEqualTo("[\"browser_navigate\"]");
+    }
+
+
+    @Test
+    @DisplayName("설명을 요청한 도구 이름 칸이 없는 옛 plugin 기록은 tool_describe 줄의 칸을 비워 두고, 빈 목록은 빈 배열로 남긴다")
+    void describeRecordWithoutNamesLeavesColumnEmpty() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution run = running(root, now.minusSeconds(30));
+        ExecutionEvent old = completed(run, "call_9", "tool_describe", false);
+        ExecutionEvent empty = completed(run, "call_10", "tool_describe", false);
+        ObjectNode emptyRecord = record(token, root, root, "call_10", "tool_describe", "ok", null, null);
+        emptyRecord.putArray("described_tool_names");
+
+        send(token, batch(record(token, root, root, "call_9", "tool_describe", "ok", null, null), emptyRecord));
+
+        assertThat(events.findById(old.id()).orElseThrow().describedToolNames()).isNull();
+        assertThat(events.findById(empty.id()).orElseThrow().describedToolNames()).isEqualTo("[]");
+        assertThat(events.findById(old.id()).orElseThrow().durationMs()).as("다른 칸은 그대로 옮긴다").isEqualTo(1_200L);
+    }
+
+
     private AgentExecution running(String root, Instant startedAt) {
         return executions.save(AgentExecution.builder()
             .userId(owner.id())

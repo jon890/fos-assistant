@@ -1,0 +1,64 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import type { LoginCardState } from "@/lib/handoff-login";
+import { loginCardText } from "@/lib/handoff-login";
+import { BRAND_BUTTON, FootLink, LARGE_OUTLINE } from "./login-card-parts";
+
+/**
+ * 사이트가 로그인을 받지 않은 카드(`REJECTED`)와 글 없이 같은 로그인 칸으로 돌아온 카드(`RETURNED`)다. 정해 둔 문장 뒤에 사이트 문구를
+ * 글자 그대로 보이고, 카드 값을 확인 안 된 채 저장했으면 그 안내를 둔다. 단추는 큰 「화면에서 직접 로그인할게요」, 「다시 해 보기」, 작은
+ * 「그만할래요」 다(스펙 REQ38, DECISION107, DECISION116). 모양은 `docs/features/browser/in-chat-login/design.md` 의 「PR11 웹 카드」 가 갖는다.
+ */
+export function LoginRefused({
+  state,
+  busy,
+  stopLabel,
+  onScreen,
+  onRetry,
+  onStop,
+}: {
+  state: LoginCardState;
+  busy: boolean;
+  stopLabel: string;
+  onScreen: () => void;
+  onRetry: () => void;
+  onStop: () => void;
+}) {
+  return (
+    <div data-testid="login-card-refused" className="space-y-3">
+      <p
+        data-testid="login-card-text"
+        role="alert"
+        className="text-base font-semibold break-words"
+      >
+        {loginCardText(state)}
+      </p>
+      {state.saved === "unverified" ? (
+        <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-foreground-soft">
+          아이디와 비밀번호는 저장해 두었어요(확인 안 됨).
+        </p>
+      ) : null}
+      <Button
+        type="button"
+        className={BRAND_BUTTON}
+        disabled={busy}
+        onClick={onScreen}
+      >
+        화면에서 직접 로그인할게요
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        className={`${LARGE_OUTLINE} justify-center`}
+        disabled={busy}
+        onClick={onRetry}
+      >
+        다시 해 보기
+      </Button>
+      <div className="flex justify-end">
+        <FootLink onClick={onStop}>{stopLabel}</FootLink>
+      </div>
+    </div>
+  );
+}

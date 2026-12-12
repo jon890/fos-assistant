@@ -126,9 +126,17 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /** 값을 풀지 않고 다시 로그인에 쓸 호스트와 기록을 읽는다(설계 「PR3 꺼내기 전 확인」, 「PR7 기억한 방식으로 다시 로그인」). */
     public Optional<SavedLoginTarget> target(Long userId, String site) {
+        return target(userId, site, false);
+    }
+
+
+    /**
+     * {@link #target(Long, String)} 와 같다. {@code humanRetry} 면 사람이 카드에서 누른 다시 시도라 다시 확인인 줄도 연다(설계 「PR11 다시 해 보기」).
+     */
+    public Optional<SavedLoginTarget> target(Long userId, String site, boolean humanRetry) {
         Instant now = clock.instant();
         return repository.findByUserIdAndSite(userId, LoginSites.key(site))
-            .filter(SavedLogins::ready)
+            .filter(row -> humanRetry ? row.enabled() && row.hasValues() : ready(row))
             .map(row -> new SavedLoginTarget(row.loginHost(), row.readHistory().recentAttempts(now), providerMethod(row).orElse(null), row.hasValues()));
     }
 
@@ -237,8 +245,16 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /** 다시 로그인 화면에서 필요한 칸만 바이트로 푼다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
     public Optional<LoginCredentials> open(Long userId, String site, Set<String> fields) {
+        return open(userId, site, fields, false);
+    }
+
+
+    /**
+     * {@link #open(Long, String, Set)} 와 같다. {@code humanRetry} 면 사람이 카드에서 누른 다시 시도라 다시 확인인 줄도 연다(설계 「PR11 다시 해 보기」).
+     */
+    public Optional<LoginCredentials> open(Long userId, String site, Set<String> fields, boolean humanRetry) {
         Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, LoginSites.key(site))
-            .filter(row -> row.hasValues() && row.enabled() && row.status().usable());
+            .filter(row -> row.hasValues() && row.enabled() && (humanRetry || row.status().usable()));
         if (found.isEmpty()) {
             return Optional.empty();
         }
@@ -274,10 +290,20 @@ public class SavedLogins implements BrowserStartupCookies {
             if (kind == SavedLoginEvent.USED) {
                 row.markUsed(now);
             }
-            if (reason == SavedLoginReason.WRONG_PASSWORD) {
+            if (reason == SavedLoginReason.WRONG_PASSWORD || reason == SavedLoginReason.SILENT_RETURN && row.status() == SavedLoginStatus.UNVERIFIED) {
+                // 글 없이 돌아온 값은 한 번도 로그인되지 않은 확인 안 됨 값만 다시 확인으로 바꾼다. 쓸 수 있던 값은 사이트의 일시 문제일 수 있다(스펙 DECISION116)
                 row.markRecheck();
             }
         });
+    }
+
+
+    /**
+     * 사람이 카드의 "다시 해 보기" 로 넣은 저장값이 글 없이 돌아왔다. 자동 로그인이 아니라 줄 상태와 상관없이 다시 확인으로 바꾼다(스펙 REQ39). 줄이 없으면 하지
+     * 않는다.
+     */
+    public void markRecheck(Long userId, String site) {
+        edit(userId, site, BrowserSavedLogin::markRecheck);
     }
 
 

@@ -274,6 +274,45 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("한 번 쓰는 값을 넣은 요청이 끝난 뒤 끝난 판단이 사이트 거부여도, 그 값이 든 사이트 문구는 카드에 나가지 않는다")
+    void lateRejectedJudgmentHidesOneTimeValue() {
+        LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,
+            List.of(new LoginScreenDigest.Text(0, "입력한 인증번호 482913 은 사용할 수 없어요")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호")),
+            List.of());
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        List<Runnable> later = new ArrayList<>();
+        BackgroundTasks deferred = new BackgroundTasks() {
+            @Override
+            public Thread start(String name, Runnable task) {
+                later.add(task);
+                return Thread.currentThread();
+            }
+
+
+            @Override
+            public Thread unstarted(String name, Runnable task) {
+                return Thread.ofVirtual().unstarted(task);
+            }
+        };
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of("{\"login\": true, \"stage\": \"rejected\", \"error\": 0}")),
+            mock(LoginCards.class), deferred, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry entry = entry(true);
+        entry.oneTime = List.of("482913".getBytes(StandardCharsets.UTF_8));
+
+        judging.card(entry, "T1", form(), true);
+        // 제출 요청이 끝나 한 번 쓰는 값을 놓은 뒤에 판단이 끝난다
+        entry.oneTime = List.of();
+        later.forEach(Runnable::run);
+        LoginCardState card = judging.card(entry, "T1", form(), false);
+
+        assertThat(later).as("판단이 뒤에서 돌았다").isNotEmpty();
+        assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(card.siteMessage()).isNull();
+    }
+
+
+    @Test
     @DisplayName("이번 요청에서 넣은 한 번 쓰는 값은 화면이 다시 보여도 판단 입력에서 가린다")
     void masksOneTimeValues() {
         LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,
@@ -526,7 +565,7 @@ class LoginJudgingTest {
         assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
         verify(elements).press(eq(7L), eq(stage.account), any(), eq(new LoginScreenDigest.Element(2, "div", "", "link", "김철수")));
         assertThat(entry.shown).isNull();
-        assertThat(entry.judges.result(digest.fingerprint())).isEmpty();
+        assertThat(entry.presses).as("서버가 누른 뒤의 화면은 오른 누르기 차례의 키로 새로 판단한다").isEqualTo(1);
         assertThat(stage.chosenAccount).isEqualTo(remembered);
         assertThat(entry.actions).isEmpty();
     }

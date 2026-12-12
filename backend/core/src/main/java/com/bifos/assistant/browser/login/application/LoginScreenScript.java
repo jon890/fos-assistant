@@ -39,7 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class LoginScreenScript {
 
-    private static final int MAX_TEXTS = 150;
+    /** 창 글 30개와 나머지 글 150개다(login-screen.js 의 상한). */
+    private static final int MAX_TEXTS = 180;
     private static final int TEXT_LENGTH = 200;
     /** 요소 200개와 그림 20개다. */
     private static final int MAX_ELEMENTS = 220;
@@ -192,7 +193,7 @@ final class LoginScreenScript {
         for (JsonNode row : value.path("texts")) {
             String text = cut(row.path("text").asString(""), TEXT_LENGTH);
             if (row.path("n").isInt() && !text.isEmpty() && texts.size() < MAX_TEXTS) {
-                texts.add(new LoginScreenDigest.Text(row.path("n").asInt(), text, row.path("within").asInt(-1)));
+                texts.add(new LoginScreenDigest.Text(row.path("n").asInt(), text, row.path("within").asInt(-1), 0, row.path("dialog").asBoolean(false)));
             }
         }
         List<LoginScreenDigest.Element> elements = new ArrayList<>();

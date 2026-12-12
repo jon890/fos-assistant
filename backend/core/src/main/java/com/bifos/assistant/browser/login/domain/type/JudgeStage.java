@@ -24,5 +24,10 @@ public enum JudgeStage {
     /** 그림 글자 보안문자의 글자를 넣는 화면이다. 그림은 모델에 보내지 않는다(설계 DECISION52). */
     CAPTCHA,
     /** 끌어 맞추는 퍼즐처럼 카드로 할 수 없는 화면이다. */
-    HUMAN
+    HUMAN,
+    /**
+     * 값을 넣고 제출한 뒤 사이트가 오류 창이나 오류 글로 로그인을 받지 않은 화면이다. 제출 뒤 물음({@code after_submit})에만 쓴다(설계 「PR11 사이트 거부의
+     * 판단」). {@code error} 칸이 그 오류 글의 번호다.
+     */
+    REJECTED
 }

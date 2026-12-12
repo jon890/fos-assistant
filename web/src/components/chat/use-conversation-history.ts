@@ -4,7 +4,12 @@ import { useRef } from "react";
 import { emptyActivity } from "./activity/activity-state";
 import type { Turn } from "./message-bubble";
 import { createConversation, fetchRunningTurn } from "@/lib/chat-api";
-import { applyMessagePage, readMessagePage } from "./use-message-pages";
+import {
+  applyMessagePage,
+  PageError,
+  readMessagePage,
+} from "./use-message-pages";
+import { recheckUntilKnown } from "./interrupted-recheck";
 import {
   RunningTurn,
   InterruptedOutcome,
@@ -158,6 +163,26 @@ export function useConversationHistory({
   ): Promise<InterruptedOutcome> {
     const id = conversationIdRef.current;
     if (id === null) return { kind: "missing", history: null };
+    // 배포로 웹 서버가 다시 뜨는 동안에는 상태 조회와 이력 읽기도 닿지 않는다. 그것을 「돌지 않음」 으로 보면
+    // 서버에서 이어 도는 실행이 실패로 보인다. 닿을 때까지 상한 안에서 다시 묻는다.
+    const outcome = await recheckUntilKnown(() =>
+      checkInterruptedStream(id, version, savedBefore, streamedId),
+    );
+    return outcome ?? { kind: "missing", history: null };
+  }
+
+  /**
+   * 끊긴 스트림의 실행 상태를 한 번 묻는다. 서버에 닿지 못해 판단할 수 없으면 `null` 을 돌려준다.
+   * 서버가 답한 4xx 는 다시 물어도 같으므로 예전처럼 돌지 않는 것으로 본다. 5xx 는 오류 코드가 있어도 다시 묻는다.
+   */
+  async function checkInterruptedStream(
+    id: string,
+    version: number,
+    savedBefore: ReadonlySet<Turn["id"]>,
+    streamedId: string,
+  ): Promise<InterruptedOutcome | null> {
+    if (disposed.current || selectionVersion.current !== version)
+      return { kind: "gone" };
     let running: RunningTurn | null = null;
     try {
       const response = await fetchRunningTurn(id);
@@ -172,11 +197,15 @@ export function useConversationHistory({
           if (selectionVersion.current === version) setNotFound(true);
           return { kind: "gone" };
         }
+      } else if (response.status >= 500) {
+        return null;
       }
     } catch {
-      // 묻지 못하면 돌지 않는 것으로 보고 이력으로 판단한다.
+      // 서버에 닿지 못했다. 다음 물음에서 다시 본다.
+      return null;
     }
-    if (selectionVersion.current !== version) return { kind: "gone" };
+    if (disposed.current || selectionVersion.current !== version)
+      return { kind: "gone" };
     if (running?.running) {
       setTurns((previous) => previous.filter((turn) => turn.id !== streamedId));
       await refreshMessages(id, version).catch(() => {
@@ -189,8 +218,16 @@ export function useConversationHistory({
     let loaded: Turn[];
     try {
       loaded = await refreshMessages(id, version);
-    } catch {
-      return { kind: "missing", history: null };
+    } catch (reason) {
+      // 서버가 4xx 로 답했으면 다시 읽어도 같다. 닿지 못했거나 5xx 면 다시 묻는다.
+      // 재기동 중의 5xx 는 `SERVICE_UPDATING` 처럼 오류 코드를 갖고 오므로 코드가 아니라 상태로 나눈다.
+      if (
+        reason instanceof PageError &&
+        reason.status !== undefined &&
+        reason.status < 500
+      )
+        return { kind: "missing", history: null };
+      return null;
     }
     if (selectionVersion.current !== version) return { kind: "gone" };
     const answer = answerAfterLastQuestion(loaded, savedBefore);

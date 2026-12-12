@@ -10,7 +10,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.nullValue;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
@@ -207,6 +210,32 @@ class WorkResponseContractTest {
             .andExpect(status().isOk());
         mvc.perform(post(login + "/method", CONVERSATION, HANDOFF).contentType(MediaType.APPLICATION_JSON).content("{\"id\":\"c1c1c1c1\"}"))
             .andExpect(status().isOk());
+    }
+
+
+    @Test
+    @DisplayName("접힌 카드(WORKING)의 JSON 에 누른 종류 working 이 나가고 siteMessage, saved 는 null 로 칸이 있다. 사이트 거부 카드에는 두 칸의 값이 나간다")
+    void loginCardNewFieldsInJson() throws Exception {
+        var card = new LoginCardState("shop.example", "쇼핑몰", LoginStep.CREDENTIALS, List.of("username", "password"), null, "TAB1");
+        var rejected = new LoginCardState("shop.example", "쇼핑몰", LoginStep.REJECTED, List.of(), null, "TAB1")
+            .withSite("데이터 요청에 실패 하였습니다", "unverified");
+        when(logins.view(USER, 10L, HANDOFF)).thenReturn(card.asWorking("credentials"), rejected);
+
+        String login = "/api/v1/chat/conversations/{id}/handoffs/{handoffId}/login";
+        mvc.perform(get(login, CONVERSATION, HANDOFF))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.step").value("WORKING"))
+            .andExpect(jsonPath("$.working").value("credentials"))
+            .andExpect(jsonPath("$", hasKey("siteMessage")))
+            .andExpect(jsonPath("$.siteMessage").value(nullValue()))
+            .andExpect(jsonPath("$", hasKey("saved")))
+            .andExpect(jsonPath("$.saved").value(nullValue()));
+        mvc.perform(get(login, CONVERSATION, HANDOFF))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.step").value("REJECTED"))
+            .andExpect(jsonPath("$.working").value(nullValue()))
+            .andExpect(jsonPath("$.siteMessage").value("데이터 요청에 실패 하였습니다"))
+            .andExpect(jsonPath("$.saved").value("unverified"));
     }
 
 

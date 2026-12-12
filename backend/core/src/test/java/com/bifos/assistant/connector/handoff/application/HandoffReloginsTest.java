@@ -140,6 +140,30 @@ class HandoffReloginsTest {
 
 
     @Test
+    @DisplayName("다시 로그인이 끝내 사이트 거부나 글 없이 돌아온 화면을 남기면 그 까닭의 알림 줄을 남긴 뒤 카드가 로그인 탭을 이어받는다")
+    void rejectedAndReturnedLeaveNoticeLine() {
+        LoginTab tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
+        });
+        LoginForm.Progress progress = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("password"), false);
+        Relogin rejected = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.SITE_REJECTED, false, "naver.com", LoginStep.REJECTED, progress, tab);
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(rejected);
+
+        assertThat(relogins.run(action, true, Instant.now())).isFalse();
+
+        InOrder order = inOrder(notices, logins);
+        order.verify(notices).post(CONVERSATION, "네이버 사이트가 로그인을 받지 않았어요. 화면에서 직접 로그인해 주세요");
+        order.verify(logins).adopt(HANDOFF, OWNER, rejected);
+        verify(handoffs).announce(action);
+
+        Relogin returned = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.SILENT_RETURN, false, "naver.com", LoginStep.RETURNED, progress, tab);
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(returned);
+        relogins.run(action, true, Instant.now());
+
+        verify(notices).post(CONVERSATION, "네이버 로그인이 되지 않았어요(사이트가 까닭을 보이지 않았어요). 카드에서 다시 해 보거나 화면에서 직접 로그인해 주세요");
+    }
+
+
+    @Test
     @DisplayName("휴대폰 승인을 기다리면 relogged 가 아니고 카드가 로그인 탭을 이어받으며 미룬 알림을 내고 성공 알림 줄은 없다")
     void settledHandsTabToCard() {
         LoginTab tab = new LoginTab("LOGIN", "nid.naver.com", () -> {

@@ -31,8 +31,16 @@ public final class JudgeSlot {
      * @param judgment 확인을 지난 판단. 판단 실패면 null 이다
      * @param digest 판단한 화면 요약. 카드 글을 이 요약에서 꺼낸다
      * @param judgedAt 판단을 마친 시각. 남은 초에서 지난 시간을 뺄 때 쓴다
+     * @param masked 판단을 시작할 때 쥔 값(한 번 쓰는 값 포함)으로 가린 요약. 사이트 문구를 이 요약에서 꺼낸다. 한 번 쓰는 값은 제출 요청이 끝나면 지우므로,
+     * 뒤늦게 끝난 판단의 문구도 그 값을 가리게 하려는 것이다
      */
-    public record Result(LoginJudgment judgment, LoginScreenDigest digest, Instant judgedAt) {
+    public record Result(LoginJudgment judgment, LoginScreenDigest digest, Instant judgedAt, LoginScreenDigest masked) {
+
+        /** 가린 요약을 따로 두지 않은 결과다. 문구도 {@code digest} 에서 꺼낸다. */
+        public Result(LoginJudgment judgment, LoginScreenDigest digest, Instant judgedAt) {
+            this(judgment, digest, judgedAt, digest);
+        }
+
 
         public Optional<LoginJudgment> found() {
             return Optional.ofNullable(judgment);
