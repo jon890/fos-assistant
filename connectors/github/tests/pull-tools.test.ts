@@ -94,12 +94,14 @@ describe("PR 의 기존 리뷰 읽기", () => {
         expect(fake.requests).toHaveLength(1);
         const query = fake.seen("GET", REVIEWS)[0]!.query;
         expect(query.get("page")).toBe("2");
+        expect(query.get("per_page")).toBe("10");
       },
     );
   });
 
-  test("이스케이프가 많은 긴 총평도 MCP 상한 아래로 줄이고 잘림 여부를 알린다", async () => {
+  test("이스케이프가 많은 긴 총평과 나머지 칸을 한 쪽에 담아도 MCP 상한을 넘지 않고 잘림 여부를 알린다", async () => {
     const longBody = '"\\\n'.repeat(5_000);
+    const escaped = "\u0000".repeat(100);
     await run(
       tokenServer,
       (fake) =>
@@ -109,6 +111,11 @@ describe("PR 의 기존 리뷰 읽기", () => {
               { length: Number(request.query.get("per_page")) },
               () => ({
                 body: longBody,
+                user: { login: escaped },
+                state: escaped,
+                commit_id: escaped,
+                submitted_at: escaped,
+                html_url: `https://example.test/${escaped.repeat(4)}`,
               }),
             ),
           ),
@@ -127,7 +134,7 @@ describe("PR 의 기존 리뷰 읽기", () => {
         const reviews = rows<{ body: string; body_truncated: boolean }>(
           body.reviews,
         );
-        expect(reviews.length).toBeGreaterThan(0);
+        expect(reviews).toHaveLength(10);
         for (const review of reviews) {
           expect(review.body_truncated).toBe(true);
           expect(review.body.length).toBeGreaterThan(0);

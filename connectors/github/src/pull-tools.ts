@@ -36,9 +36,10 @@ import type { RegisterTool } from "./tool-registration.ts";
 
 const STATES = new Set(["open", "closed", "all"]);
 const SIDES = new Set(["LEFT", "RIGHT"]);
-const REVIEWS_PAGE_SIZE = 5;
-// 결과가 Hermes 의 MCP 상한을 넘지 않도록 총평마다 JSON 으로 감싼 길이를 제한한다.
-const REVIEW_BODY_MEASURED_MAX = 3_000;
+const REVIEWS_PAGE_SIZE = 10;
+// 긴 총평과 이스케이프 문자가 많은 링크를 함께 담아도 한 쪽이 Hermes 의 MCP 상한을 넘지 않게 한다.
+const REVIEW_BODY_MEASURED_MAX = 2_500;
+const REVIEW_URL_MEASURED_MAX = 600;
 
 const invalid = () => new GithubError("GITHUB_INVALID_INPUT");
 
@@ -329,6 +330,7 @@ export function registerPullTools(register: RegisterTool) {
             Array.from(body),
             REVIEW_BODY_MEASURED_MAX,
           );
+          const url = link(review.html_url);
           return {
             author: short(review.user?.login, 100),
             state: short(review.state, 40),
@@ -336,7 +338,10 @@ export function registerPullTools(register: RegisterTool) {
             submitted_at: short(review.submitted_at, 40),
             body: preview,
             body_truncated: preview.length < body.length,
-            url: link(review.html_url),
+            url:
+              url && measuredLength(url) <= REVIEW_URL_MEASURED_MAX
+                ? url
+                : null,
           };
         }),
         has_more: response.hasNext,
