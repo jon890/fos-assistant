@@ -16,4 +16,12 @@ public interface ContinuedRoots {
      * @param rootId 이어 가는 turn 의 루트 실행
      */
     void continued(Long userId, Long previousRootId, Long rootId);
+
+
+    /**
+     * 이어 가는 turn 의 앞 실행을 확인하지 못했다. 앞 실행이 읽기 turn 이었을 수 있으므로 새 루트의 브라우저 도구를 막는다. 던지지 않는다.
+     *
+     * @param rootId 이어 가는 turn 의 루트 실행. 모르면 그 turn 의 실행 번호
+     */
+    void unknown(Long rootId);
 }

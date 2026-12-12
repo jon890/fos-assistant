@@ -499,6 +499,17 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("이름이 상한에 닿아 잘렸을 수 있는 단추는 두 칸 글자가 섞여 있어도 넓힌 누르기로 받지 않는다")
+    void wideClickRefusesClippedNames() {
+        readValue = read("[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"" + "다".repeat(78) + "😀" + "\",\"click_kind\":\"undecided\"},"
+            + "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"" + "다".repeat(79) + "\",\"click_kind\":\"undecided\"}]");
+
+        assertThat(acts.click(OWNER, "T1", "e1", url -> false, true).status()).as("UTF-16 길이 80").isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(OWNER, "T1", "e2", url -> false, true).status()).as("길이 79").isEqualTo(PageClick.Status.CLICKED);
+    }
+
+
+    @Test
     @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 내부 주소로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
     void refusesWriteClicks() {
         readValue = read("""

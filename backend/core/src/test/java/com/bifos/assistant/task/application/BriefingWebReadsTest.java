@@ -114,7 +114,7 @@ class BriefingWebReadsTest {
         reads.continued(OWNER, 71L, 81L);
         verify(checks).recordResumeItems(eq(CHECK), any());
 
-        reads.unrecorded(75L);
+        reads.unknown(75L);
         reads.continued(OWNER, 75L, 85L);
         assertThat(reads.resumed(OWNER, 85L)).as("앞 실행을 적지 못했다").contains(new ResumeScope(null));
 

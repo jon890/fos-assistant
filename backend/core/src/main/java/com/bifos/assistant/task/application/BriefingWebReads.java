@@ -73,7 +73,7 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
     private final SavedLogins savedLogins;
     private final ConnectorSiteOwners siteOwners;
     private final Clock clock;
-    /** 항목에 적지 못한 읽기 turn 의 루트 실행이다. */
+    /** 항목에 적지 못한 읽기 turn 의 루트 실행이다. 메모리에만 있어 다시 뜨면 비어 있다. */
     private final Set<Long> unrecorded = ConcurrentHashMap.newKeySet();
 
 
@@ -98,8 +98,15 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
     }
 
 
+    @Override
+    public void unknown(Long rootId) {
+        unrecorded(rootId);
+    }
+
+
     /**
-     * 읽기 turn 의 루트 실행을 항목에 적지 못했다. 그 실행의 브라우저 도구를 모두 거절하게 한다. 메모리에만 두며, Control Plane 이 다시 뜨면 그 실행도 끝난다.
+     * 읽기 turn 의 루트 실행을 항목에 적지 못했다. 그 실행의 브라우저 도구를 모두 거절하게 한다. 메모리에만 둔다. Control Plane 이 다시 뜬 뒤에도 그 실행이
+     * Hermes 에서 이어 돌면 이 표시가 없어 범위 없는 보통 대화로 돈다(설계 「로그인 줄과 이어 하기(PR3)」 의 남은 경우).
      */
     void unrecorded(Long rootExecutionId) {
         if (rootExecutionId == null) {

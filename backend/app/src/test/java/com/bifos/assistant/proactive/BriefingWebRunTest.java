@@ -409,6 +409,11 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         AgentExecution after = continuedRun(read);
         loginTurns.continued(owner.id(), plain.id(), after.id());
         assertThat(scope.access(caller(after.id()))).isEqualTo(BrowserScopeAccess.NONE);
+
+        // 앞 실행을 확인하지 못하면 읽기 turn 이었을 수 있어 새 루트의 브라우저 도구를 막는다
+        AgentExecution unknown = continuedRun(read);
+        loginTurns.continued(owner.id(), Long.MAX_VALUE, unknown.id());
+        assertThat(scope.access(caller(unknown.id())).refusal()).isNotNull();
     }
 
 
