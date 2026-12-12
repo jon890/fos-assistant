@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -28,7 +29,7 @@ class McpBrowserTurnWaitToolTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
-    private final McpBrowserTurnWaitTool tool = new McpBrowserTurnWaitTool(turns, toolSites);
+    private final McpBrowserTurnWaitTool tool = new McpBrowserTurnWaitTool(turns, toolSites, TestBrowserScopes.none());
 
 
     @Test

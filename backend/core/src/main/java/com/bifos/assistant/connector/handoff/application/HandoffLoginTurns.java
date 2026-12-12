@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
@@ -62,6 +63,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final ConnectorBindingRepository bindings;
     private final WorkPlanStarts plans;
     private final ApplicationEventPublisher events;
+    private final ContinuedRoots continuedRoots;
 
 
     /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */
@@ -109,6 +111,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
      * 실패해도 이어 가기는 그대로 한다.
      */
     public void continued(Long userId, Long originExecutionId, Long executionId) {
+        boolean judged = false;
         try {
             if (originExecutionId == null || executionId == null) {
                 return;
@@ -116,10 +119,20 @@ public class HandoffLoginTurns implements EarlierLoginCards {
             var origin = executions.findById(originExecutionId).filter(execution -> userId.equals(execution.userId()));
             var next = executions.findById(executionId).filter(execution -> userId.equals(execution.userId()));
             if (origin.isPresent() && next.isPresent()) {
+                // 브리핑 웹 서비스의 읽기 turn 이 띄운 카드면 이어 가는 turn 도 같은 브라우저 범위다
+                continuedRoots.continued(userId, origin.get().treeRootId(), next.get().treeRootId());
+                judged = true;
                 turns.handOver(userId, BrowserTurnKeys.of(origin.get()), BrowserTurnKeys.of(next.get()));
+            } else {
+                // 앞 실행이 읽기 turn 이었는지 알 수 없다. 범위 없이 돌지 않게 새 루트를 막는다
+                continuedRoots.unknown(next.map(AgentExecution::treeRootId).orElse(executionId));
+                judged = true;
             }
         } catch (RuntimeException ex) {
             log.warn("이어 가는 turn 에 브라우저 차례 자리를 넘기지 못했다 kind={}", ex.getClass().getSimpleName());
+            if (!judged) {
+                continuedRoots.unknown(executionId);
+            }
         }
     }
 

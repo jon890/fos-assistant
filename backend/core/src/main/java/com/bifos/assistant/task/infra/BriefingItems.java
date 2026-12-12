@@ -6,9 +6,18 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.domain.BriefingWebService;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -16,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -24,7 +34,8 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>이 칸의 유일한 쓰기 길이다. 쓰기는 그 사용자의 브리핑 줄을 잠근 트랜잭션에서 칸을 풀고 고친 뒤 전용 UPDATE 하나로 적는다. 그래서 먼저 읽어 둔 브리핑 엔티티의 저장이 이
  * 칸을 덮지 않는다(rule-68). AAD 는 {@code task:<작업 번호>:briefing_items:user:<작업 주인>} 이다. 암호화가 꺼진 설치는 평문 JSON 을 적는다.
  *
- * <p>JSON 은 {@code {"v": 1, "connectors": {"<플러그인 id>": "<지침>"}}} 이다. 이 클래스가 모르는 칸(웹 서비스 목록 {@code web})은 그대로 둔다.
+ * <p>JSON 은 {@code {"v": 1, "connectors": {"<플러그인 id>": "<지침>"}, "web": [{...}]}} 이다. {@code web} 은 브리핑이 내 브라우저로 읽는 웹 서비스이고
+ * 더한 순서다. 이 클래스가 모르는 칸은 그대로 둔다.
  */
 @Slf4j
 @Component
@@ -36,6 +47,8 @@ public class BriefingItems {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONNECTORS = "connectors";
+    private static final String WEB = "web";
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final TaskRepository tasks;
     private final TextCipher cipher;
@@ -58,20 +71,155 @@ public class BriefingItems {
      * @throws ApiException 칸을 풀지 못하면 {@code BRIEFING_ITEMS_UNREADABLE}
      */
     public void updateConnectorGuide(Long userId, String connectorId, String instruction) {
-        transactions.executeWithoutResult(status -> {
-            Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING)
-                .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no morning briefing"));
-            ObjectNode items = read(task)
-                .orElseThrow(() -> new ApiException(ErrorCode.BRIEFING_ITEMS_UNREADABLE, "the briefing items could not be opened"));
-            items.put("v", 1);
+        change(userId, items -> {
             ObjectNode connectors = items.get(CONNECTORS) instanceof ObjectNode found ? found : items.putObject(CONNECTORS);
             if (instruction.isEmpty()) {
                 connectors.remove(connectorId);
             } else {
                 connectors.put(connectorId, instruction);
             }
+        });
+    }
+
+
+    /**
+     * 그 브리핑 줄의 웹 서비스다. 더한 순서이고 칸이 비었으면 빈 목록이다. 모양이 틀린 항목은 건너뛴다.
+     *
+     * @return 풀지 못하면 빈 값이다
+     */
+    public Optional<List<BriefingWebService>> webServices(Task task) {
+        return read(task).map(BriefingItems::webOf);
+    }
+
+
+    /**
+     * 요청자의 웹 서비스 목록 끝에 하나를 더한다. 켜짐이고 로그인 필요 표시는 거짓이다. 번호는 여기서 정한다.
+     *
+     * @throws ApiException 칸을 풀지 못하면 {@code BRIEFING_ITEMS_UNREADABLE}
+     */
+    public void addWebService(Long userId, String name, String url, String site, String read, Instant now) {
+        change(userId, items -> {
+            ArrayNode web = items.get(WEB) instanceof ArrayNode found ? found : items.putArray(WEB);
+            Set<String> used = new HashSet<>();
+            web.forEach(row -> used.add(row.path("id").asString("")));
+            String id = newId();
+            while (used.contains(id)) {
+                id = newId();
+            }
+            ObjectNode row = web.addObject();
+            row.put("id", id);
+            row.put("name", name);
+            row.put("url", url);
+            row.put("site", site);
+            row.put("read", read);
+            row.put("enabled", true);
+            row.put("loginRequired", false);
+            row.put("addedAt", now.toString());
+        });
+    }
+
+
+    /**
+     * 요청자의 그 웹 서비스의 켜짐이나 읽을 것을 바꾼다. null 인 칸은 그대로 둔다.
+     *
+     * @throws ApiException 그 번호가 없으면 {@code BRIEFING_WEB_SERVICE_NOT_FOUND}, 칸을 풀지 못하면 {@code BRIEFING_ITEMS_UNREADABLE}
+     */
+    public void updateWebService(Long userId, String id, Boolean enabled, String read) {
+        change(userId, items -> {
+            ObjectNode row = webRow(items, id).orElseThrow(BriefingItems::webNotFound);
+            if (enabled != null) {
+                row.put("enabled", enabled.booleanValue());
+            }
+            if (read != null) {
+                row.put("read", read);
+            }
+        });
+    }
+
+
+    /**
+     * 요청자의 그 웹 서비스를 읽을 것과 함께 지운다.
+     *
+     * @throws ApiException 그 번호가 없으면 {@code BRIEFING_WEB_SERVICE_NOT_FOUND}, 칸을 풀지 못하면 {@code BRIEFING_ITEMS_UNREADABLE}
+     */
+    public void deleteWebService(Long userId, String id) {
+        change(userId, items -> {
+            ArrayNode web = items.get(WEB) instanceof ArrayNode found ? found : null;
+            for (int index = 0; web != null && index < web.size(); index++) {
+                if (id.equals(web.get(index).path("id").asString(""))) {
+                    web.remove(index);
+                    return;
+                }
+            }
+            throw webNotFound();
+        });
+    }
+
+
+    /**
+     * 읽기 결과로 웹 서비스의 「로그인 필요」 표시를 고친다. 번호마다 참이나 거짓이고, 그사이 지운 항목은 건너뛴다. 그 항목의 그 칸만 바꿔 그사이 바뀐 읽을 것을 덮지
+     * 않는다(설계 「실패와 일관성」). 브리핑 줄이 없거나 칸을 풀지 못하면 아무것도 하지 않는다.
+     */
+    public void markLoginRequired(Long userId, Map<String, Boolean> byId) {
+        if (byId.isEmpty()) {
+            return;
+        }
+        transactions.executeWithoutResult(status -> {
+            Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).orElse(null);
+            ObjectNode items = task == null ? null : read(task).orElse(null);
+            if (items == null) {
+                return;
+            }
+            boolean changed = false;
+            for (Map.Entry<String, Boolean> entry : byId.entrySet()) {
+                ObjectNode row = webRow(items, entry.getKey()).orElse(null);
+                if (row != null && row.path("loginRequired").asBoolean(false) != entry.getValue()) {
+                    row.put("loginRequired", entry.getValue().booleanValue());
+                    changed = true;
+                }
+            }
+            if (changed) {
+                write(task, JSON.writeValueAsString(items));
+            }
+        });
+    }
+
+
+    /** 요청자의 브리핑 줄을 잠근 트랜잭션에서 칸을 풀고 고친 뒤 전용 UPDATE 하나로 적는다. */
+    private void change(Long userId, Consumer<ObjectNode> edit) {
+        transactions.executeWithoutResult(status -> {
+            Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING)
+                .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no morning briefing"));
+            ObjectNode items = read(task)
+                .orElseThrow(() -> new ApiException(ErrorCode.BRIEFING_ITEMS_UNREADABLE, "the briefing items could not be opened"));
+            items.put("v", 1);
+            edit.accept(items);
             write(task, JSON.writeValueAsString(items));
         });
+    }
+
+
+    private static Optional<ObjectNode> webRow(ObjectNode items, String id) {
+        if (items.get(WEB) instanceof ArrayNode web) {
+            for (JsonNode row : web) {
+                if (row instanceof ObjectNode found && id.equals(found.path("id").asString(""))) {
+                    return Optional.of(found);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+
+    private static String newId() {
+        byte[] bytes = new byte[4];
+        RANDOM.nextBytes(bytes);
+        return "w" + HexFormat.of().formatHex(bytes);
+    }
+
+
+    private static ApiException webNotFound() {
+        return new ApiException(ErrorCode.BRIEFING_WEB_SERVICE_NOT_FOUND, "this briefing web service does not exist");
     }
 
 
@@ -117,6 +265,33 @@ public class BriefingItems {
             });
         }
         return guides;
+    }
+
+
+    private static List<BriefingWebService> webOf(ObjectNode items) {
+        List<BriefingWebService> services = new ArrayList<>();
+        if (items.get(WEB) instanceof ArrayNode web) {
+            for (JsonNode row : web) {
+                String id = row.path("id").asString("");
+                String url = row.path("url").asString("");
+                String site = row.path("site").asString("");
+                if (id.isEmpty() || url.isEmpty() || site.isEmpty()) {
+                    continue;
+                }
+                services.add(new BriefingWebService(id, row.path("name").asString(site), url, site, row.path("read").asString(""),
+                    row.path("enabled").asBoolean(false), row.path("loginRequired").asBoolean(false), addedAt(row)));
+            }
+        }
+        return List.copyOf(services);
+    }
+
+
+    private static Instant addedAt(JsonNode row) {
+        try {
+            return Instant.parse(row.path("addedAt").asString(""));
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
 

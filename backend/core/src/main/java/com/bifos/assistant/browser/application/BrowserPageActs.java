@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
+import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
@@ -361,6 +362,17 @@ public class BrowserPageActs {
      * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
      */
     public PageClick click(Long userId, PageActScreen view, String ref, Predicate<String> owned) {
+        return click(userId, view, ref, owned, false);
+    }
+
+
+    /**
+     * {@link #click(Long, PageActScreen, String, Predicate)} 와 같고, {@code wide} 가 참이면 넓힌 누르기({@link PageRead#wideClick}, {@link WriteClickNames})도 카드 없이 받는다.
+     * 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)가 쓴다. 탭과 선택지 모양, 정할 수 없는 단추와 제자리 링크를 누르되 이름이 쓰기 낱말을 담으면 받지 않는다. 넓힌
+     * 누르기는 링크도 옮기지 않고 요소를 누르며, 단계에 넓힌 표시를 보내 서비스가 누르기 직전에 넓힌 누르기 종류를 다시 보게 한다(briefing-personalization 설계
+     * 「브리핑 트리의 브라우저 경계(PR3)」). 넓힌 표시를 모르는 옛 서비스는 그 누르기를 받지 않는다.
+     */
+    public PageClick click(Long userId, PageActScreen view, String ref, Predicate<String> owned, boolean wide) {
         requireNotHeld(userId);
         Optional<RunningBrowser> running = tabs.running(userId);
         if (running.isEmpty()) {
@@ -401,11 +413,23 @@ public class BrowserPageActs {
             if (target.get().human()) {
                 return new PageClick(PageClick.Status.HUMAN_ONLY, site);
             }
-            if (!Boolean.TRUE.equals(element.get().get("free_click"))) {
+            boolean free = Boolean.TRUE.equals(element.get().get("free_click"));
+            if (!free && !(wide && PageRead.wideClick(element.get(), WriteClickNames::write))) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }
             ActStep step;
-            if ("link".equals(target.get().kind())) {
+            if (!free) {
+                // 넓힌 누르기의 링크가 다른 문서로 가면(읽기가 목적지를 남긴 링크) 목적지도 링크 옮기기와 같은 판정(공개 웹 주소, 맡는 사이트, 범위 밖)을 지난다
+                if (element.get().get(PageRead.HREF) instanceof String href) {
+                    if (BrowserTabControl.nonPublicAddress(href)) {
+                        return new PageClick(PageClick.Status.NON_PUBLIC_ADDRESS, site);
+                    }
+                    if (owned.test(href)) {
+                        return new PageClick(PageClick.Status.OWNED_SITE, WebHosts.host(href));
+                    }
+                }
+                step = new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, true, false, true);
+            } else if ("link".equals(target.get().kind())) {
                 // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소)을 다시 지난다
                 if (!(element.get().get(PageRead.HREF) instanceof String href) || BrowserTabControl.nonPublicAddress(href)) {
                     return new PageClick(PageClick.Status.NON_PUBLIC_ADDRESS, site);

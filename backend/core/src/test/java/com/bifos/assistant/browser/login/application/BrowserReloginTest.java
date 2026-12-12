@@ -178,6 +178,42 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("사람 없는 실행은 그 사이트의 최근 다시 로그인이 사람 단계에서 멈췄으면 로그인 탭을 열지 않고 시도도 세지 않는다")
+    void unattendedSkipsSiteThatLastNeededHuman() {
+        when(saved.lastNeededHuman(OWNER, "naver.com")).thenReturn(true);
+        fillReturns(LoginStep.DONE);
+
+        Relogin skipped = relogin.attemptUnattended(OWNER, STUCK, 11L);
+
+        assertThat(skipped.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
+        assertThat(skipped.tab()).isNull();
+        verify(driver, never()).open(OWNER, STUCK);
+        verify(saved, never()).markAttempt(OWNER, "naver.com");
+        verify(fill, never()).fillAll(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("사람 없는 실행도 사람 단계에서 멈춘 기록이 없으면 저장한 로그인으로 다시 해 본다")
+    void unattendedTriesWithoutHumanStepHistory() {
+        fillReturns(LoginStep.DONE);
+
+        assertThat(relogin.attemptUnattended(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+        verify(saved).markAttempt(OWNER, "naver.com");
+    }
+
+
+    @Test
+    @DisplayName("사람이 기다리는 실행의 다시 로그인은 사람 단계에서 멈춘 기록이 있어도 해 본다")
+    void attendedIgnoresHumanStepHistory() {
+        when(saved.lastNeededHuman(OWNER, "naver.com")).thenReturn(true);
+        fillReturns(LoginStep.DONE);
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+    }
+
+
+    @Test
     @DisplayName("판단이 끝을 보면 사용을 기록하고 진행 기록을 닫으며 남은 탭이 없고, 판단은 실행 안의 자식으로 돈다")
     void doneRecordsUse() {
         fillReturns(LoginStep.DONE);

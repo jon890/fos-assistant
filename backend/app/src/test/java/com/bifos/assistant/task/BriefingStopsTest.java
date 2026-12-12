@@ -399,6 +399,27 @@ class BriefingStopsTest {
     }
 
 
+    @Test
+    @DisplayName("브리핑 웹 서비스의 이어 하기 읽기 turn 이 띄운 로그인 카드는 멈춘 일로 모으지 않고, 보통 turn 의 로그인 카드는 그대로 모은다")
+    void skipsLoginCardsOfBriefingWebReadTurns() {
+        AgentExecution read = turn(room, "example.com 로그인하고 다시 읽어 줘");
+        fixture.handoff(read, read.startedAt().plusSeconds(1), null, null);
+        assertThat(collect()).as("읽기 turn 으로 적기 전에는 멈춘 일이다").hasSize(1);
+
+        ProactiveCheck check = transactions.execute(status -> checks.save(
+            ProactiveCheck.started(owner.id(), agent.id(), room.id(), CheckTrigger.BRIEFING, false, NOW.minus(Duration.ofDays(4)))));
+        ResumeItems items = ResumeItems.of(List.of(ResumeItems.Item.ofWeb("r1", "w1", NOW.minus(Duration.ofDays(4))).withRun(read.id())));
+        transactions.executeWithoutResult(status -> checks.recordResumeItems(check.id(), items));
+        AgentExecution shopping = turn(room, "두유 주문해 줘");
+        fixture.handoff(shopping, shopping.startedAt().plusSeconds(1), null, null);
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).as("다음 브리핑이 로그인 줄로 다시 알린다").singleElement()
+            .satisfies(stop -> assertThat(stop.work()).isEqualTo("answer:" + shopping.id()));
+    }
+
+
     private List<Stop> collect() {
         return briefingStops.collect(owner, NOW, WINDOW);
     }
