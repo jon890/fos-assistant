@@ -1,10 +1,10 @@
 package com.bifos.assistant.followup.presentation;
 
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
-import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.CreateFollowUpRequest;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
