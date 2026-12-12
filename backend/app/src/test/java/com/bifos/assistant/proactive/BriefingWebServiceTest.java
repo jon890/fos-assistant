@@ -209,7 +209,7 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
         add(null, "https://auth.example.com/oauth/authorize?client_id=a&redirect_uri=https%3A%2F%2Fb.example.com&response_type=code", "오늘 일정")
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BRIEFING_WEB_NOT_PUBLIC"));
         add(null, CALENDAR, "가".repeat(2_001)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-        add(null, "https://calendar.example.com/" + "a".repeat(2_048), "오늘 일정").andExpect(status().isBadRequest())
+        add(null, "https://calendar.example.com/" + "a".repeat(2_001 - "https://calendar.example.com/".length()), "오늘 일정").andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         add(null, null, "오늘 일정").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk()).andExpect(jsonPath("$.webServices").isEmpty());

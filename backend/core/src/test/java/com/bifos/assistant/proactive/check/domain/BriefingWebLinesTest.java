@@ -5,6 +5,11 @@ import com.bifos.assistant.proactive.check.domain.BriefingWebLines.Applied;
 import com.bifos.assistant.proactive.check.domain.BriefingWebLines.End;
 import com.bifos.assistant.proactive.check.domain.BriefingWebLines.Login;
 import com.bifos.assistant.proactive.check.domain.BriefingWebLines.Service;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Block;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Kind;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +41,28 @@ class BriefingWebLinesTest {
         assertThat(applied.added()).isFalse();
         assertThat(applied.logins()).isEmpty();
         assertThat(applied.answer()).contains("<item emoji=\"🛒\">가게 배송 출발</item>").doesNotContain("web=");
+    }
+
+
+    @Test
+    @DisplayName("멈춘 일 줄만으로 블록이 상한까지 차 있으면 로그인 줄을 그 블록에 더하지 않고 바로 뒤의 새 블록에 둬, 두 블록 모두 항목 상한 안이다")
+    void fullStopBlockSendsWebLinesToNewBlock() {
+        List<String> stopIds = IntStream.rangeClosed(1, AnswerBlocks.MAX_ITEMS).mapToObj(number -> "r" + number).toList();
+        String answer = "좋은 아침이에요.\n<result title=\"오늘\">\n"
+            + stopIds.stream().map(id -> "<item emoji=\"⏸\" resume=\"" + id + "\">멈춘 일 " + id + "</item>").collect(Collectors.joining("\n"))
+            + "\n</result>\n끝 인사";
+
+        Applied applied = BriefingWebLines.apply(answer, List.of(CALENDAR_LOGIN), stopIds, "");
+
+        assertThat(applied.logins()).containsExactly(new Login("r51", "w1"));
+        List<Block> blocks = AnswerBlocks.blocks(applied.answer()).stream().filter(block -> block.kind() == Kind.RESULT).toList();
+        assertThat(blocks).hasSize(2);
+        List<String> lines = applied.answer().lines().toList();
+        assertThat(blocks).allSatisfy(block -> assertThat(AnswerBlocks.parseResult(
+            String.join("\n", lines.subList(block.openLine(), block.closeLine() + 1)))).as("블록이 상한 안이라 읽힌다").isPresent());
+        assertThat(lines.subList(blocks.get(0).openLine(), blocks.get(0).closeLine())).as("멈춘 일 줄은 그대로다").hasSize(AnswerBlocks.MAX_ITEMS + 1);
+        assertThat(lines.subList(blocks.get(1).openLine(), blocks.get(1).closeLine() + 1)).contains(LOGIN_LINE.formatted("r51"));
+        assertThat(lines.getLast()).isEqualTo("끝 인사");
     }
 
 

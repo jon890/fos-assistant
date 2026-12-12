@@ -29,6 +29,7 @@ import com.bifos.assistant.task.application.BriefingResume;
 import com.bifos.assistant.task.application.dto.ResumeAnswer;
 import com.bifos.assistant.task.application.dto.ResumeOutcome;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -240,7 +241,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         ResumeItems.Item item = lastCheck().resumeItems().item("r1").orElseThrow();
         assertThat(item.runExecutionIds()).as("읽기 turn 의 루트 실행").hasSize(1);
         Long readRoot = item.runExecutionIds().get(0);
-        assertThat(webServices.resumed(owner.id(), readRoot)).map(scope -> scope.service().url()).contains(CALENDAR);
+        assertThat(webServices.resumed(owner.id(), readRoot)).map(scope -> scope.services().stream().map(web -> web.url()).toList()).contains(List.of(CALENDAR));
         BrowserScopeAccess access = scope.access(caller(readRoot));
         assertThat(access.scoped()).isTrue();
         assertThat(access.root().briefing()).isFalse();
@@ -285,7 +286,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
             asModel(access -> {
                 assertThat(scope.beforeOpen(access.root(), CALENDAR)).isEmpty();
                 assertThat(scope.afterOpen(access.root(), caller(rootOfRunningBriefing()), "TAB1", CALENDAR)).isEmpty();
-                scope.read(access.root(), caller(rootOfRunningBriefing()), "calendar.example.com");
+                scope.read(access.root(), caller(rootOfRunningBriefing()), "T1", "calendar.example.com");
             });
             return answer("좋은 아침이에요.\n<result title=\"오늘\">\n<item emoji=\"📅\" web=\"" + webId(0) + "\">10시 회의</item>\n</result>");
         });
@@ -361,7 +362,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
 
         webSettings.update(owner, webId, false, null);
 
-        assertThat(webServices.resumed(owner.id(), readRoot)).as("범위는 그대로이고 서비스만 빈다").contains(new ResumeScope(null));
+        assertThat(webServices.resumed(owner.id(), readRoot)).as("범위는 그대로이고 서비스만 빈다").contains(new ResumeScope(List.of()));
         BrowserScopeAccess access = scope.access(caller(readRoot));
         assertThat(access.scoped()).isFalse();
         assertThat(access.refusal()).as("판정하지 않는 실행이 되지 않는다").isNotNull();
@@ -395,7 +396,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         loginTurns.continued(owner.id(), readRoot, next.id());
 
         assertThat(lastCheck().resumeItems().item("r1").orElseThrow().runExecutionIds()).containsExactly(readRoot, next.id());
-        assertThat(webServices.resumed(owner.id(), next.id())).map(found -> found.service().url()).contains(CALENDAR);
+        assertThat(webServices.resumed(owner.id(), next.id())).map(found -> found.services().stream().map(web -> web.url()).toList()).contains(List.of(CALENDAR));
         BrowserScopeAccess access = scope.access(caller(next.id()));
         assertThat(access.scoped()).as("글 넣기와 쓰기 누르기는 범위가 있는 루트에서 거절된다").isTrue();
         assertThat(access.root().briefing()).isFalse();

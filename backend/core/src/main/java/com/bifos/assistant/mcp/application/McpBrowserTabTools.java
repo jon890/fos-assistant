@@ -349,7 +349,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return null;
             }
             if (!screenshot) {
-                briefingScope.read(root, caller, read.site());
+                briefingScope.read(root, caller, screen.tabId(), read.site());
             }
         }
         if (read.status() == PageReadStatus.OK) {

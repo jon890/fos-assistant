@@ -186,6 +186,12 @@ public final class BriefingWebLines {
                 List<String> inserted = at < 0 ? List.of(newBlock(all), "") : List.of("", newBlock(all));
                 return new Applied(render(Map.of(at, inserted)), logins, true);
             }
+            if (kept(remaining.get(target)) + loginLines.size() + failed.size() > AnswerBlocks.MAX_ITEMS) {
+                // 멈춘 일 줄만으로 블록이 차서 뒤 항목을 빼도 자리가 없다. 블록의 항목 상한을 넘으면 블록 전체가 읽히지 않으므로 웹 서비스 줄은 바로 뒤의 새 블록에 둔다
+                List<String> all = new ArrayList<>(loginLines);
+                all.addAll(failed);
+                return new Applied(render(Map.of(target.closeLine(), List.of("", newBlock(all)))), logins, true);
+            }
             trimOverflow(remaining.get(target), loginLines.size() + failed.size());
             Map<Integer, List<String>> inserted = new HashMap<>();
             if (!loginLines.isEmpty()) {
@@ -252,12 +258,30 @@ public final class BriefingWebLines {
         }
 
 
+        private boolean stop(String resume) {
+            return resume != null && stopIds.contains(resume);
+        }
+
+
+        /** 그 블록에서 뺄 수 없는 멈춘 일 줄의 수다. */
+        private int kept(List<Integer> items) {
+            int count = 0;
+            for (int index : items) {
+                Matcher item = AnswerBlocks.ITEM.matcher(AnswerBlocks.trim(text(index)));
+                if (item.matches() && stop(AnswerBlocks.attributes(item.group(1)).get(RESUME))) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+
         /** 둘 블록의 항목이 상한을 넘으면 멈춘 일이 아닌 뒤 항목을 뺀다. */
         private void trimOverflow(List<Integer> items, int added) {
             int overflow = items.size() + added - AnswerBlocks.MAX_ITEMS;
             for (int at = items.size() - 1; at >= 0 && overflow > 0; at--) {
                 Matcher item = AnswerBlocks.ITEM.matcher(AnswerBlocks.trim(text(items.get(at))));
-                if (item.matches() && stopIds.contains(AnswerBlocks.attributes(item.group(1)).get(RESUME))) {
+                if (item.matches() && stop(AnswerBlocks.attributes(item.group(1)).get(RESUME))) {
                     continue;
                 }
                 changed.put(items.get(at), null);

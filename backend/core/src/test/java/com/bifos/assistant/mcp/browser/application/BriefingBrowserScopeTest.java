@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -182,7 +183,7 @@ class BriefingBrowserScopeTest {
     @Test
     @DisplayName("[이어 하기] 읽기 turn 의 루트는 그 항목의 웹 서비스 하나만 범위이고, 그 turn 이 맡긴 실행은 거절한다")
     void resumeTurnIsScopedToItsOneService() {
-        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(NEWS)));
+        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(NEWS))));
         McpCaller root = caller(execution(71L, null), null);
         McpCaller child = caller(execution(72L, 71L), null);
 
@@ -199,7 +200,7 @@ class BriefingBrowserScopeTest {
     @Test
     @DisplayName("[이어 하기] 읽기 turn 인데 그 서비스를 지웠거나 껐거나 실행을 적지 못했으면 루트와 맡긴 실행의 브라우저 도구를 모두 거절한다")
     void resumeTurnWithoutServiceIsRefusedNotUnscoped() {
-        when(services.resumed(OWNER.id(), 81L)).thenReturn(Optional.of(new ResumeScope(null)));
+        when(services.resumed(OWNER.id(), 81L)).thenReturn(Optional.of(new ResumeScope(List.of())));
 
         BrowserScopeAccess root = scope.access(caller(execution(81L, null), null));
         BrowserScopeAccess child = scope.access(caller(execution(82L, 81L), null));
@@ -212,16 +213,41 @@ class BriefingBrowserScopeTest {
 
 
     @Test
-    @DisplayName("[이어 하기] 읽기 turn 이 그 서비스를 읽으면 로그인 필요 표시를 바로 끈다")
+    @DisplayName("[이어 하기] 읽기 turn 은 그 서비스의 로그인 화면이 아닌 화면을 읽었을 때만 로그인 필요 표시를 끄고, 같은 도메인의 로그인 화면이나 판단 실패에는 끄지 않는다")
     void resumeTurnClearsLoginMarkOnRead() {
-        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(NEWS)));
+        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(NEWS))));
         McpCaller root = caller(execution(71L, null), null);
         BrowserScopeAccess access = scope.access(root);
         open(access, root, NEWS.url(), NEWS.url());
 
-        scope.read(access.root(), root, "news.example.org");
+        verdict(ScreenVerdict.LOGIN);
+        scope.read(access.root(), root, "T1", "news.example.org");
+        verify(services, never()).readAgain(anyLong(), anyString());
 
-        verify(services).readAgain(OWNER.id(), "w2");
+        verdict(ScreenVerdict.FAILED);
+        scope.read(access.root(), root, "T1", "news.example.org");
+        verify(services, never()).readAgain(anyLong(), anyString());
+
+        verdict(ScreenVerdict.NOT_LOGIN);
+        scope.read(access.root(), root, "T1", "news.example.org");
+        scope.read(access.root(), root, "T1", "news.example.org");
+
+        verify(services, times(1)).readAgain(OWNER.id(), "w2");
+    }
+
+
+    @Test
+    @DisplayName("[이어 하기] 여럿이 한 turn 으로 합쳐지면 그 루트는 누른 서비스 모두를 차례로 읽는다")
+    void mergedResumeTurnReadsEveryPickedService() {
+        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(CALENDAR, NEWS))));
+        McpCaller root = caller(execution(71L, null), null);
+
+        BrowserScopeAccess access = scope.access(root);
+
+        assertThat(access.scoped()).isTrue();
+        assertThat(scope.beforeOpen(access.root(), CALENDAR.url())).isEmpty();
+        assertThat(scope.beforeOpen(access.root(), NEWS.url())).isEmpty();
+        assertThat(text(scope.beforeOpen(access.root(), "https://shop.example.net/"))).contains("outside_service");
     }
 
 
@@ -231,7 +257,7 @@ class BriefingBrowserScopeTest {
         McpCaller caller = briefingRoot();
         BrowserScopeAccess access = scope.access(caller);
         open(access, caller, CALENDAR.url(), CALENDAR.url());
-        scope.read(access.root(), caller, "calendar.example.com");
+        scope.read(access.root(), caller, "T1", "calendar.example.com");
         open(access, caller, NEWS.url(), NEWS.url());
         scope.loginRequired(access.root());
         Web shop = new Web("w3", "example.net", "https://shop.example.net/", "example.net", "배송");
@@ -252,7 +278,7 @@ class BriefingBrowserScopeTest {
         open(access, caller, CALENDAR.url(), CALENDAR.url());
         scope.loginRequired(access.root());
 
-        scope.read(access.root(), caller, "calendar.example.com");
+        scope.read(access.root(), caller, "T1", "calendar.example.com");
 
         assertThat(scope.finish(OWNER.id(), ROOT, List.of(CALENDAR))).containsEntry("w1", Outcome.READ);
     }
@@ -278,7 +304,7 @@ class BriefingBrowserScopeTest {
     void onlyBriefingRootIsQuiet() {
         McpCaller briefing = briefingRoot();
         scope.access(briefing);
-        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(NEWS)));
+        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(NEWS))));
         McpCaller resume = caller(execution(71L, null), null);
         scope.access(resume);
 

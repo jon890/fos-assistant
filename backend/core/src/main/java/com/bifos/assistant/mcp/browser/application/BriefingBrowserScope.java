@@ -110,7 +110,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         }
         BrowserScopeRoot root = rootOf(rootId, () -> {
             Optional<ResumeScope> resumed = services.resumed(caller.user().id(), rootId);
-            return newRoot(origin, false, resumed.isPresent(), resumed.map(ResumeScope::service).map(List::of).orElseGet(List::of));
+            return newRoot(origin, false, resumed.isPresent(), resumed.map(ResumeScope::services).orElseGet(List::of));
         });
         if (!root.limited()) {
             return BrowserScopeAccess.NONE;
@@ -258,22 +258,39 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     }
 
 
-    /** 지금 서비스의 사이트 화면을 읽었다. 결과를 「읽음」 으로 둔다. 로그인 화면을 읽은 것은 세지 않는다. */
-    public void read(BrowserScopeRoot root, McpCaller caller, String host) {
+    /**
+     * 지금 서비스의 사이트 화면을 읽었다. 결과를 「읽음」 으로 둔다. 사이트 밖의 로그인 화면을 읽은 것은 세지 않는다.
+     *
+     * <p>[이어 하기] 읽기 turn 은 끝 처리 자리가 없어 여기서 「로그인 필요」 표시를 끈다. 등록 사이트와 같은 도메인의 로그인 화면을 읽은 것만으로 끄지 않게, 그 화면이
+     * 로그인 화면이 아니라고 판단됐을 때만 끈다. 판단하지 못하면 끄지 않는다. 판단 실행이 Hermes 를 기다리므로 잠금 밖에서 부른다.
+     */
+    public void read(BrowserScopeRoot root, McpCaller caller, String tabId, String host) {
         Web current;
         synchronized (root) {
             current = root.current();
             if (current == null || !inSite(current, host)) {
                 return;
             }
-            root.outcomes().put(current.id(), Outcome.READ);
-        }
-        if (!root.briefing()) {
-            try {
-                services.readAgain(caller.user().id(), current.id());
-            } catch (RuntimeException ex) {
-                log.warn("briefing web login mark failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            if (root.briefing()) {
+                root.outcomes().put(current.id(), Outcome.READ);
+                return;
             }
+            if (root.outcomes().get(current.id()) == Outcome.READ) {
+                return;
+            }
+        }
+        try {
+            ScreenVerdict verdict = pages
+                .screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false).verdict();
+            if (verdict != ScreenVerdict.NOT_LOGIN) {
+                return;
+            }
+            services.readAgain(caller.user().id(), current.id());
+            synchronized (root) {
+                root.outcomes().put(current.id(), Outcome.READ);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("briefing web login mark failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
         }
     }
 

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -73,7 +74,7 @@ class BriefingWebReadsTest {
         reads.started(CHECK, "r1", 71L);
         recorded(71L);
 
-        assertThat(reads.resumed(OWNER, 71L)).map(ResumeScope::service).map(web -> web.url()).contains("https://calendar.example.com/home");
+        assertThat(reads.resumed(OWNER, 71L)).map(scope -> scope.services().stream().map(web -> web.url()).toList()).contains(List.of("https://calendar.example.com/home"));
         assertThat(reads.resumed(OWNER, 99L)).as("읽기 turn 이 아닌 실행").isEmpty();
     }
 
@@ -84,10 +85,10 @@ class BriefingWebReadsTest {
         recorded(71L);
 
         service(false);
-        assertThat(reads.resumed(OWNER, 71L)).as("끈 서비스").contains(new ResumeScope(null));
+        assertThat(reads.resumed(OWNER, 71L)).as("끈 서비스").contains(new ResumeScope(List.of()));
 
         when(items.webServices(any())).thenReturn(Optional.of(List.of()));
-        assertThat(reads.resumed(OWNER, 71L)).as("지운 서비스").contains(new ResumeScope(null));
+        assertThat(reads.resumed(OWNER, 71L)).as("지운 서비스").contains(new ResumeScope(List.of()));
     }
 
 
@@ -101,8 +102,8 @@ class BriefingWebReadsTest {
         reads.started(60L, "r1", 72L);
         reads.started(CHECK, "r9", 73L);
 
-        assertThat(reads.resumed(OWNER, 71L)).as("적다 예외").contains(new ResumeScope(null));
-        assertThat(reads.resumed(OWNER, 72L)).as("브리핑 줄이 없다").contains(new ResumeScope(null));
+        assertThat(reads.resumed(OWNER, 71L)).as("적다 예외").contains(new ResumeScope(List.of()));
+        assertThat(reads.resumed(OWNER, 72L)).as("브리핑 줄이 없다").contains(new ResumeScope(List.of()));
         verify(checks, never()).recordResumeItems(anyLong(), any());
     }
 
@@ -116,13 +117,33 @@ class BriefingWebReadsTest {
 
         reads.unknown(75L);
         reads.continued(OWNER, 75L, 85L);
-        assertThat(reads.resumed(OWNER, 85L)).as("앞 실행을 적지 못했다").contains(new ResumeScope(null));
+        assertThat(reads.resumed(OWNER, 85L)).as("앞 실행을 적지 못했다").contains(new ResumeScope(List.of()));
 
         when(checks.findByUserIdAndTriggerAndStartedAtAfterAndResumeItemsIsNotNull(eq(OWNER), eq(CheckTrigger.BRIEFING), any()))
             .thenThrow(new IllegalStateException("db"));
         reads.continued(OWNER, 71L, 86L);
         when(checks.findByUserIdAndTriggerAndStartedAtAfterAndResumeItemsIsNotNull(eq(OWNER), eq(CheckTrigger.BRIEFING), any())).thenReturn(List.of(check));
-        assertThat(reads.resumed(OWNER, 86L)).as("찾다 예외").contains(new ResumeScope(null));
+        assertThat(reads.resumed(OWNER, 86L)).as("찾다 예외").contains(new ResumeScope(List.of()));
+    }
+
+
+    @Test
+    @DisplayName("[이어 하기] 여럿이 한 turn 으로 합쳐져 로그인 줄 둘이 같은 루트 실행을 가지면 범위는 두 서비스 모두이고, 이어 가는 turn 도 두 줄에 더해진다")
+    void mergedResumeTurnIsScopedToEveryPickedService() {
+        String other = "w9z8y7x6w";
+        when(check.resumeItems()).thenReturn(ResumeItems.of(List.of(
+            ResumeItems.Item.ofWeb("r1", WEB, NOW).withRun(71L), ResumeItems.Item.ofWeb("r2", other, NOW).withRun(71L))));
+        Task task = mock(Task.class);
+        when(tasks.findFirstByOwnerUserIdAndKind(OWNER, TaskKind.BRIEFING)).thenReturn(Optional.of(task));
+        when(items.webServices(task)).thenReturn(Optional.of(List.of(
+            new BriefingWebService(WEB, "example.com", "https://calendar.example.com/home", "example.com", "오늘 일정", true, true, NOW),
+            new BriefingWebService(other, "example.org", "https://news.example.org/", "example.org", "새 글", true, true, NOW))));
+
+        assertThat(reads.resumed(OWNER, 71L)).map(scope -> scope.services().stream().map(web -> web.url()).toList())
+            .contains(List.of("https://calendar.example.com/home", "https://news.example.org/"));
+
+        reads.continued(OWNER, 71L, 81L);
+        verify(checks, times(2)).recordResumeItems(eq(CHECK), any());
     }
 
 

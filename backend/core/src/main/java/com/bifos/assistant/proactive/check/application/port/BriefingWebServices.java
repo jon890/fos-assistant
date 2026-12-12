@@ -20,13 +20,13 @@ public interface BriefingWebServices {
 
     /**
      * 그 루트 실행이 브리핑 답의 로그인 줄에서 [이어 하기] 로 연 읽기 turn(과 그 turn 의 로그인 카드를 마치고 이어 가는 turn)이면 그 범위다. 아니면 빈 값이다.
-     * 그사이 웹 서비스를 지웠거나 껐어도 범위는 돌려주고 서비스만 비운다. 읽기 turn 이 보통 대화의 권한으로 풀리지 않게 하려는 것이다. 실행 번호를 적지 못한
+     * 그사이 웹 서비스를 지웠거나 껐어도 범위는 돌려주고 그 서비스만 뺀다. 읽기 turn 이 보통 대화의 권한으로 풀리지 않게 하려는 것이다. 실행 번호를 적지 못한
      * 실행도 서비스가 빈 범위다.
      */
     Optional<ResumeScope> resumed(Long userId, Long rootExecutionId);
 
 
-    /** [이어 하기] 읽기 turn 이 그 웹 서비스를 읽었다. 그 서비스의 「로그인 필요」 표시를 지운다. */
+    /** [이어 하기] 읽기 turn 이 그 웹 서비스의 로그인 화면이 아닌 화면을 읽었다. 그 서비스의 「로그인 필요」 표시를 지운다. */
     void readAgain(Long userId, String webId);
 
 
@@ -48,8 +48,9 @@ public interface BriefingWebServices {
     /**
      * [이어 하기] 읽기 turn 의 범위다.
      *
-     * @param service 읽을 웹 서비스. 지웠거나 껐거나 실행 번호를 적지 못했으면 null 이고 그 실행의 브라우저 도구는 모두 거절한다
+     * @param services 읽을 웹 서비스. 로그인 줄 여럿의 [이어 하기] 가 한 turn 으로 합쳐지면 여럿이다. 지웠거나 껐거나 실행 번호를 적지 못했으면 비어 있고
+     * 그 실행의 브라우저 도구는 모두 거절한다
      */
-    record ResumeScope(Web service) {
+    record ResumeScope(List<Web> services) {
     }
 }

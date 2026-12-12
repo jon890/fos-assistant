@@ -1455,7 +1455,7 @@ components:
         url:
           type: string
           nullable: true
-          description: 바로 열 https 주소다. 2,048자까지다. 없으면 site 의 첫 화면이다
+          description: 바로 열 https 주소다. 2,000자까지다. 없으면 site 의 첫 화면이다
         read:
           type: string
           description: 무엇을 읽을지다. 앞뒤 빈칸을 뺀 2,000자까지다

@@ -17,7 +17,6 @@ import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Web;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
-import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -62,8 +61,8 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
     private static final int UNRECORDED_MAX = 1_000;
     /** 「무엇을 읽을지」 의 상한이다. 앞뒤 빈칸을 뺀 글자 수다(설계 DECISION12). */
     static final int READ_MAX = BriefingItems.GUIDE_MAX;
-    /** 주소의 상한이다. */
-    static final int URL_MAX = 2_048;
+    /** 주소의 상한이다. 브라우저 도구가 받는 주소 상한(McpBrowserTabTools.MAX_URL)과 같다. 더 긴 주소는 등록돼도 브리핑이 열지 못한다. */
+    static final int URL_MAX = 2_000;
 
     private final TaskRepository tasks;
     private final BriefingItems items;
@@ -87,14 +86,22 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
     @Override
     public Optional<ResumeScope> resumed(Long userId, Long rootExecutionId) {
         if (unrecorded.contains(rootExecutionId)) {
-            return Optional.of(new ResumeScope(null));
+            return Optional.of(new ResumeScope(List.of()));
         }
-        return recent(userId).stream()
+        // 대기 글을 한 turn 으로 합치면 로그인 줄 여럿이 같은 루트 실행을 갖는다. 그 turn 은 누른 서비스 모두를 읽는다
+        List<String> webIds = recent(userId).stream()
             .flatMap(check -> check.resumeItems().items().stream())
             .filter(item -> item.web() != null && item.runExecutionIds().contains(rootExecutionId))
-            .findFirst()
-            // 그사이 지웠거나 끈 서비스도 범위는 그대로이고 서비스만 비운다. 읽기 turn 이 보통 대화의 권한으로 풀리지 않는다
-            .map(item -> new ResumeScope(service(userId, item.web()).filter(BriefingWebService::enabled).map(BriefingTargets::web).orElse(null)));
+            .map(item -> item.web())
+            .distinct()
+            .toList();
+        if (webIds.isEmpty()) {
+            return Optional.empty();
+        }
+        // 그사이 지웠거나 끈 서비스도 범위는 그대로이고 서비스만 뺀다. 읽기 turn 이 보통 대화의 권한으로 풀리지 않는다
+        return Optional.of(new ResumeScope(webIds.stream()
+            .flatMap(webId -> service(userId, webId).filter(BriefingWebService::enabled).map(BriefingTargets::web).stream())
+            .toList()));
     }
 
 
@@ -186,13 +193,11 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
                 unrecorded(rootId);
                 return;
             }
+            // 한 turn 으로 합쳐진 읽기 turn 은 로그인 줄 여럿이 같은 앞 실행을 갖는다. 모두 이어 간다
             for (ProactiveCheck check : recent(userId)) {
-                Optional<ResumeItems.Item> found = check.resumeItems().items().stream()
-                    .filter(item -> item.web() != null && item.runExecutionIds().contains(previousRootId)).findFirst();
-                if (found.isPresent()) {
-                    started(check.id(), found.get().id(), rootId);
-                    return;
-                }
+                check.resumeItems().items().stream()
+                    .filter(item -> item.web() != null && item.runExecutionIds().contains(previousRootId))
+                    .forEach(item -> started(check.id(), item.id(), rootId));
             }
         } catch (RuntimeException ex) {
             // 앞 실행이 읽기 turn 이었는지 알 수 없다. 이어 가는 turn 의 브라우저 도구를 막는다
