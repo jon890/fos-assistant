@@ -51,7 +51,7 @@ type Calls = { posts: unknown[]; retries: number; screens: number };
 async function loginCard(
   page: Page,
   reads: object[],
-  answers: { post?: object; retry?: object } = {},
+  answers: { post?: object | ((body: unknown) => object); retry?: object } = {},
 ) {
   const created = await page.request.post("/api/chat", {
     data: { text: "쿠팡 주문 목록 보여 줘", agentCode: "browser" },
@@ -74,9 +74,12 @@ async function loginCard(
   );
   await page.route(`**/handoffs/${ID}/login`, async (route: Route) => {
     if (route.request().method() === "POST") {
-      calls.posts.push(route.request().postDataJSON());
+      const body: unknown = route.request().postDataJSON();
+      calls.posts.push(body);
       await held;
-      current = answers.post ?? current;
+      const answer = answers.post;
+      current =
+        (typeof answer === "function" ? answer(body) : answer) ?? current;
       return route.fulfill({ json: current });
     }
     current = queue.shift() ?? current;
@@ -161,7 +164,11 @@ test("접힌 줄 뒤 서버가 인증번호 단계를 보이면 카드를 다시
   await page.clock.install();
   const code = { ...STATE, step: "CODE", fields: ["code"] };
   const { card, release, setNext } = await loginCard(page, [STATE], {
-    post: WORKING,
+    // 인증번호를 넣은 제출이면 서버가 인증번호 종류로 접는다
+    post: (body) =>
+      body && typeof body === "object" && "code" in body
+        ? { ...WORKING, working: "code" }
+        : WORKING,
   });
   release();
   await enterLogin(

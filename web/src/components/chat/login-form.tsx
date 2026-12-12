@@ -3,7 +3,11 @@
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { withRo, type LoginProvider } from "@/lib/handoff-login";
+import {
+  withRo,
+  type LoginField,
+  type LoginProvider,
+} from "@/lib/handoff-login";
 import { ApprovalPanel } from "./approval-panel";
 import { BRAND_BUTTON, Divider, FootLink } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
@@ -34,6 +38,7 @@ export function LoginForm({
   onFinished,
   onScreen,
   onStop,
+  onOpenField,
 }: {
   handoffId: string;
   login: ReturnType<typeof useLoginCard>;
@@ -42,6 +47,8 @@ export function LoginForm({
   onFinished: () => void;
   onScreen: () => void;
   onStop: () => void;
+  /** 휴대폰 입력창이 있으면 칸을 누를 때 그 칸 이름으로 부른다. 카드의 칸은 글자를 받지 않는다 */
+  onOpenField?: (field: LoginField) => void;
 }) {
   const { state, settled, sending, reenter, approval, expired } = login;
   // 기억한 간편 로그인은 고르지 않고 바로 간다. 그동안 사이트 칸과 선택지는 숨긴다
@@ -101,6 +108,7 @@ export function LoginForm({
             field={field}
             value={login.values[field] ?? ""}
             readOnly={sending}
+            onOpen={onOpenField ? () => onOpenField(field) : undefined}
             onChange={(value) =>
               login.setValues((current) => ({ ...current, [field]: value }))
             }
@@ -173,8 +181,8 @@ export function LoginForm({
   );
 }
 
-/** 제출 단추 글이다. 사이트 이름을 알면 「<사이트>로 로그인」 처럼 쓴다. */
-function submitLabel(
+/** 제출 단추 글이다. 사이트 이름을 알면 「<사이트>로 로그인」 처럼 쓴다. 휴대폰 입력창의 주 단추도 같은 글이다. */
+export function submitLabel(
   siteName: string,
   reenter: boolean,
   oneTimeOnly: boolean,

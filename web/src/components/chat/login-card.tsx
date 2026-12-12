@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { ScreenBar } from "@/components/browser/screen-bar";
 import { ScreenStage } from "@/components/browser/screen-stage";
@@ -17,6 +18,7 @@ import {
   loginCardText,
   rejectedText,
   type LoginCardState,
+  type LoginField,
 } from "@/lib/handoff-login";
 import { stageActions, stageGuide, stageKind } from "@/lib/handoff-stage";
 import {
@@ -32,8 +34,10 @@ import {
   LoginCollapsed,
   LoginLine,
 } from "./login-card-parts";
-import { LoginForm, type FormText } from "./login-form";
+import { LoginForm, submitLabel, type FormText } from "./login-form";
 import { LoginRefused } from "./login-refused";
+import { LoginSheet } from "./login-sheet";
+import { isOneTimeOnly } from "./login-steps";
 import { useLoginCard } from "./use-login-card";
 import type { LoginShared } from "./use-login-share";
 
@@ -84,6 +88,7 @@ export function LoginCard({
     shared,
   );
   const { state } = login;
+  const sheet = useLoginSheet(state, screenOpen);
   // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호, 보안 질문, 그림 글자, 정보 제공 동의, 계정 고르기)면 접힌 카드도 펼쳐 안내를 보인다
   // 서버가 누른 일을 하는 카드도 펼친 것으로 둔다. 접힌 줄 뒤 사람이 할 단계가 오면 펼친 채 보인다(설계 「PR11 웹 카드」)
   const waiting =
@@ -201,6 +206,7 @@ export function LoginCard({
     );
 
   const head = bandText(state, name, siteName, handoff.connectorTitle);
+  const text = formText(state, login.reenter);
   return (
     <ChatCardFrame
       {...frame}
@@ -240,16 +246,69 @@ export function LoginCard({
           <LoginForm
             handoffId={handoff.handoffId}
             login={login}
-            text={formText(state, login.reenter)}
+            text={text}
             stopLabel={stop.label}
             onFinished={() => onDone(handoff, done)}
             onScreen={login.openScreen}
             onStop={stopCard}
+            onOpenField={sheet.typing ? sheet.openField : undefined}
           />
         )}
       </div>
+      {sheet.typing && state ? (
+        <LoginSheet
+          open={sheet.open}
+          sheetRef={sheet.ref}
+          login={login}
+          handoffId={handoff.handoffId}
+          mark={mark}
+          style={frame.style}
+          title={head.title}
+          notice={text?.tone === "error" ? text.text : null}
+          submitText={submitLabel(
+            siteName,
+            login.reenter,
+            isOneTimeOnly(state.fields),
+            state.provider,
+          )}
+          onClose={sheet.close}
+        />
+      ) : null}
     </ChatCardFrame>
   );
+}
+
+/**
+ * 휴대폰 전체 화면 입력창의 열림이다. 1024px 보다 좁고 카드가 글자를 넣는 칸을 보이는 동안(`typing`) 입력창을 그려 둔다. 칸을 누르면
+ * 같은 누르기 안에서 입력창을 보이고 누른 칸에 맞는 입력창의 칸에 초점을 준다. 휴대폰 브라우저는 사람의 누르기 안에서 준 초점에만 키보드를
+ * 올린다(설계 「PR11 휴대폰 전체 화면 입력창」). 기억한 간편 로그인을 고르는 동안은 칸을 숨기므로 열지 않는다.
+ */
+function useLoginSheet(state: LoginCardState | null, screenOpen: boolean) {
+  const narrow = useMediaQuery("(min-width: 1024px)") === false;
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const typing =
+    narrow &&
+    !screenOpen &&
+    state !== null &&
+    state.fields.length > 0 &&
+    state.method === null &&
+    state.step !== "REJECTED" &&
+    state.step !== "RETURNED";
+  // 입력창을 내리면 다음에 칸이 생겨도 닫힌 채 그린다
+  if (!typing && open) setOpen(false);
+  return {
+    typing,
+    open: typing && open,
+    ref,
+    close: () => setOpen(false),
+    openField: (field: LoginField) => {
+      flushSync(() => setOpen(true));
+      ref.current
+        ?.querySelector<HTMLInputElement>(`[name="${field}"]`)
+        ?.focus();
+    },
+  };
 }
 
 /** 사람이 할 것이 정해져 접힌 카드도 펼치는 단계다. */

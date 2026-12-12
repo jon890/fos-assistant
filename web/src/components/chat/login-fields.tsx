@@ -31,18 +31,22 @@ export function FieldInput({
   value,
   readOnly,
   onChange,
+  onOpen,
 }: {
   id: string;
   field: LoginField;
   value: string;
   readOnly: boolean;
   onChange: (value: string) => void;
+  /** 있으면 이 칸은 휴대폰 입력창을 여는 자리다. 글자를 받지 않고 누르면 입력창을 연다 */
+  onOpen?: () => void;
 }) {
   const common = {
     id,
     name: field,
     value,
-    readOnly,
+    readOnly: readOnly || onOpen !== undefined,
+    onClick: onOpen,
     ...FIELD_INPUT[field],
     onChange: (event: { target: { value: string } }) =>
       onChange(event.target.value),

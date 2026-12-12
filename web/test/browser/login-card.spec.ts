@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { fakeScreen, FRAME } from "./fake-screen.ts";
 import { routeHandoffEvents } from "./helpers.ts";
+import { enterLogin, openSheet } from "./login-input.ts";
 
 const ID = "0190f5b4-0000-7000-8000-0000000000aa";
 const TAB = "ABC123";
@@ -403,9 +404,16 @@ test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안
     "username",
   );
   await expect(card.getByLabel("비밀번호")).toHaveAttribute("type", "password");
-  await card.getByLabel("아이디").fill("fos-test-user");
-  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
-  await card.getByRole("button", { name: "로그인" }).click();
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "로그인",
+    false,
+  );
 
   await expect(card).toContainText("문자로 받은 인증번호를 넣어 주세요");
   await expect(card.getByLabel("비밀번호")).toHaveCount(0);
@@ -413,8 +421,7 @@ test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안
     "autocomplete",
     "one-time-code",
   );
-  await card.getByLabel("인증번호").fill("123456");
-  await card.getByRole("button", { name: "확인", exact: true }).click();
+  await enterLogin(page, card, [["인증번호", "123456"]], "확인");
 
   await expect(card).toContainText("로그인 정보를 저장했어요");
   await expect(page.getByTestId("login-card")).toHaveCount(0);
@@ -454,14 +461,18 @@ test("카드는 서비스 색 머리 띠와 큰 칸으로 그리고, 접힌 카�
   // 저장은 묻지 않고 안내만 한다. 체크박스가 없다
   await expect(card).toContainText("다음부터 자동으로 로그인해요");
   await expect(card.getByRole("checkbox")).toHaveCount(0);
-  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
-  await card.getByRole("button", { name: "보기" }).click();
-  await expect(card.getByLabel("비밀번호")).toHaveAttribute("type", "text");
-  await card.getByRole("button", { name: "숨기기" }).click();
-  await expect(card.getByLabel("비밀번호")).toHaveAttribute("type", "password");
-  await card.getByLabel("아이디").fill("fos-test-user");
-  const submit = card.getByRole("button", { name: "네이버로 로그인" });
+  // 좁은 화면은 칸을 누르면 여는 전체 화면 입력창에서 넣는다(스펙 REQ40)
+  const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
+  const form = narrow ? await openSheet(page, card, "비밀번호") : card;
+  await form.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await form.getByRole("button", { name: "보기" }).click();
+  await expect(form.getByLabel("비밀번호")).toHaveAttribute("type", "text");
+  await form.getByRole("button", { name: "숨기기" }).click();
+  await expect(form.getByLabel("비밀번호")).toHaveAttribute("type", "password");
+  await form.getByLabel("아이디").fill("fos-test-user");
+  const submit = form.getByRole("button", { name: "네이버로 로그인" });
   await expect(submit).toHaveCSS("background-color", naver);
+  if (narrow) await form.getByRole("button", { name: "닫기" }).click();
   // 원격 화면은 맨 아래 작은 글 단추로만 연다
   await expect(
     card.getByRole("button", { name: "화면에서 직접 할게요" }),
@@ -605,9 +616,16 @@ test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸�
     { ...STATE, step: "WRONG", notice: "wrong" },
   ]);
 
-  await card.getByLabel("아이디").fill("fos-test-user");
-  await card.getByLabel("비밀번호").fill("nope");
-  await card.getByRole("button", { name: "로그인" }).click();
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "nope"],
+    ],
+    "로그인",
+    false,
+  );
 
   await expect(card).toContainText("아이디나 비밀번호가 맞지 않아요");
   await expect(card.getByLabel("비밀번호")).toHaveValue("");
@@ -620,9 +638,16 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
   const settled = await cardWithLogin(page, STATE, [
     { ...STATE, step: "SETTLED", fields: [] },
   ]);
-  await settled.card.getByLabel("아이디").fill("fos-test-user");
-  await settled.card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
-  await settled.card.getByRole("button", { name: "로그인" }).click();
+  await enterLogin(
+    page,
+    settled.card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "로그인",
+    false,
+  );
 
   await expect(settled.card).toContainText("휴대폰에서 승인해 주세요");
   await settled.card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
@@ -637,9 +662,16 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
   const { card } = await cardWithLogin(page, STATE, [
     { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN1" },
   ]);
-  await card.getByLabel("아이디").fill("fos-test-user");
-  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
-  await card.getByRole("button", { name: "로그인" }).click();
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "로그인",
+    false,
+  );
   // 제출 전 칸 화면에도 작은 「화면에서 직접 할게요」 가 있다. 칸이 사라져 바뀐 화면을 그린 뒤에 잰다
   await expect(card.getByLabel("아이디")).toHaveCount(0);
 
@@ -979,9 +1011,15 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   await expect(
     card.getByRole("button", { name: "화면에서 직접 할게요" }),
   ).toHaveCount(0);
-  await card.getByLabel("아이디").fill("fos-test-user");
-  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
-  await card.getByRole("button", { name: "저장", exact: true }).click();
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "저장",
+  );
 
   await expect(card).toContainText("로그인 정보를 저장했어요");
   await expect(page.getByTestId("login-card")).toHaveCount(0);
@@ -1104,16 +1142,14 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
   await expect(card.getByTestId("login-card-question")).toHaveText(question);
   await expect(card).toContainText("화면의 질문에 답해 주세요");
   await expect(card.getByLabel("답")).toHaveAttribute("type", "password");
-  await card.getByLabel("답").fill("김선생");
-  await card.getByRole("button", { name: "확인", exact: true }).click();
+  await enterLogin(page, card, [["답", "김선생"]], "확인");
 
   const picture = card.getByTestId("login-card-captcha");
   await expect(picture).toHaveAttribute("src", CAPTCHA_PNG);
   await expect(card).toContainText("그림의 글자를 넣어 주세요");
   await card.getByRole("button", { name: "다른 그림" }).click();
   await expect.poll(() => actions).toEqual([{ action: "cccccccccccccccc" }]);
-  await card.getByLabel("그림의 글자").fill("XK3P9");
-  await card.getByRole("button", { name: "확인", exact: true }).click();
+  await enterLogin(page, card, [["그림의 글자", "XK3P9"]], "확인");
 
   await expect
     .poll(() => posts)
@@ -1564,9 +1600,16 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
   });
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const card = page.getByTestId("login-card");
-  await card.getByLabel("아이디").fill("fos-test-user");
-  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
-  await card.getByRole("button", { name: "로그인" }).click();
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "로그인",
+    false,
+  );
 
   // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
   moved = true;
@@ -1617,9 +1660,16 @@ test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 �
   });
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const card = page.getByTestId("login-card");
-  await card.getByLabel("아이디").fill("fos-test-user");
-  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
-  await card.getByRole("button", { name: "로그인" }).click();
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "로그인",
+    false,
+  );
 
   // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
   moved = true;

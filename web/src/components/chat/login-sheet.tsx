@@ -1,0 +1,141 @@
+"use client";
+
+import { X } from "lucide-react";
+import { useEffect, type CSSProperties, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { cn } from "cn";
+import { useScreenEscape } from "@/components/browser/use-screen-escape";
+import { useBackToClose } from "@/components/media/use-back-to-close";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import type { ServiceMark } from "@/lib/service-marks";
+import { BRAND_BUTTON } from "./login-card-parts";
+import { FIELD_LABEL, FieldInput } from "./login-fields";
+import { StepHead } from "./login-steps";
+import { ServiceIcon } from "./service-icon";
+import type { useLoginCard } from "./use-login-card";
+
+/**
+ * 1024px 보다 좁은 화면의 로그인 칸 입력창이다. 화면 전체를 덮어 비서 얼굴, 확인할 일, 메시지 입력창, 하단 메뉴를 가리고 사이트 이름,
+ * 그 단계의 칸, 주 단추, 닫기만 보인다(스펙 REQ40). 칸이 있는 동안 늘 그려 두고 보이기만 바꾼다. 카드의 칸을 누른 같은 누르기 안에서
+ * 이 입력창의 칸에 초점을 주어야 휴대폰 키보드가 오르기 때문이다. 값은 카드와 같은 입력 상태를 쓰므로 닫아도 넣던 글자가 카드 칸에 남는다.
+ * 닫기, 뒤로 가기, Esc 는 제출하지 않는다. 모양은 `docs/features/browser/in-chat-login/design.md` 의 「PR11 휴대폰 전체 화면 입력창」 이 갖는다.
+ */
+export function LoginSheet({
+  open,
+  sheetRef,
+  login,
+  handoffId,
+  mark,
+  style,
+  title,
+  notice,
+  submitText,
+  onClose,
+}: {
+  open: boolean;
+  /** 카드가 칸을 누를 때 이 입력창의 칸을 찾아 초점을 준다 */
+  sheetRef: RefObject<HTMLDivElement | null>;
+  login: ReturnType<typeof useLoginCard>;
+  handoffId: string;
+  mark: ServiceMark;
+  /** 카드 틀과 같은 서비스 색 CSS 변수다. 입력창은 카드 밖에 그리므로 따로 받는다 */
+  style: CSSProperties;
+  title: string;
+  /** 틀린 값이나 사이트 거부처럼 칸 위에 둘 안내다 */
+  notice: string | null;
+  submitText: string;
+  onClose: () => void;
+}) {
+  const close = useBackToClose(open, onClose, { release: "unmount" });
+  useScreenEscape(open, close);
+  const fields = login.state?.fields ?? [];
+  // 열린 사이 다시 읽은 단계에 칸이 없으면 입력창을 닫는다
+  const empty = fields.length === 0;
+  useEffect(() => {
+    if (open && empty) close();
+  }, [open, empty, close]);
+
+  return createPortal(
+    <div
+      ref={sheetRef}
+      data-testid="login-sheet"
+      // 열린 동안만 하단 메뉴를 숨기고 키보드가 올라온 높이에 맞춘다(globals.css)
+      data-screen-stage={open ? "" : undefined}
+      data-card-screen={open ? "" : undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      style={style}
+      className={cn(
+        "fixed inset-0 z-50 flex-col bg-background pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+        open ? "flex" : "hidden",
+      )}
+    >
+      <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+        <ServiceIcon mark={mark} className="size-9" />
+        <h2 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="닫기"
+          onClick={close}
+        >
+          <X aria-hidden="true" className="size-5" />
+        </Button>
+      </div>
+      <form
+        className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!login.ready || login.sending) return;
+          // 이력 칸을 먼저 빼고 열림도 바로 끈다. 제출하면 카드가 접힌 줄이 되어 입력창이 내려가 뒤로 가기 사건을 받지 못하므로,
+          // 끄지 않으면 다음 칸 단계에서 입력창이 저절로 다시 열린다
+          close();
+          onClose();
+          void login.submit();
+        }}
+      >
+        {notice ? (
+          <p role="alert" className="text-sm font-semibold text-destructive">
+            {notice}
+          </p>
+        ) : null}
+        {fields.map((field) => (
+          <div key={field} className="space-y-1.5">
+            <StepHead login={login} field={field} />
+            <Label
+              htmlFor={`${handoffId}-${field}-sheet`}
+              className="text-sm font-semibold text-foreground-soft"
+            >
+              {FIELD_LABEL[field]}
+            </Label>
+            <FieldInput
+              id={`${handoffId}-${field}-sheet`}
+              field={field}
+              value={login.values[field] ?? ""}
+              readOnly={login.sending}
+              onChange={(value) =>
+                login.setValues((current) => ({ ...current, [field]: value }))
+              }
+            />
+          </div>
+        ))}
+        {fields.includes("password") ? (
+          <p className="text-xs text-muted-foreground">
+            로그인 정보는 암호화해 보관하고, 비서도 비밀번호는 볼 수 없어요.
+          </p>
+        ) : null}
+        <Button
+          type="submit"
+          className={BRAND_BUTTON}
+          disabled={!login.ready || login.sending}
+        >
+          {submitText}
+        </Button>
+      </form>
+    </div>,
+    document.body,
+  );
+}
