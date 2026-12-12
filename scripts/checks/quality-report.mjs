@@ -1,6 +1,6 @@
 // 품질 검사 보고서에서 사람이 따로 봐야 할 것을 뽑아 낸다.
 // - oxlint JSON 의 error: quality.ts 가 oxlint 의 출력을 파일로 받아, 이 절이 없으면 어느 파일의 어느 규칙이 실패했는지 보이지 않는다.
-// - 경고 목록: 실패시키지 않는 규칙(파일 길이, 메서드 길이 등)이 넘은 곳이다. 쪼갤 후보로 쓴다.
+// - 경고 목록: 실패시키지 않는 규칙(메서드 길이 등)이 넘은 곳이다. 쪼갤 후보로 쓴다.
 // Checkstyle 의 error 는 Gradle 출력에 보이므로 여기서 다루지 않는다.
 //
 // 사용법: node scripts/checks/quality-report.mjs [--checkstyle <XML>]... [--oxlint <JSON>] [--root <저장소 root>]

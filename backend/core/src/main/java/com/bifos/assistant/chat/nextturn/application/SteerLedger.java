@@ -11,19 +11,16 @@ import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
-import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
 import com.bifos.assistant.chat.turn.application.dto.SteerView;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.RunningDelegationQueries;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +32,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * steer 말풍선의 상태와 대기 줄의 steer 칸을 바꾸는 자리다. steer 상태 규칙의 주인은 여기 하나다(ADR-20261116 / run-steer).
+ * steer 말풍선의 상태와 대기 줄의 steer 칸을 저장하는 자리다(ADR-20261116 / run-steer). 끝난 방식마다 말풍선이 어떤 상태가 되는지는 여기서 정하고,
+ * 언제 끼우고 언제 어떤 방식으로 정리할지는 {@code TurnSteers} 가 정한다.
  *
  * <p>{@link NextTurnDispatcher} 를 주입하지 않는다. turn 을 돌리는 쪽이 이것을 부르므로, 주입하면 빈 순환이 생긴다. 다음 turn 은
  * 부르는 쪽이 정한다.
@@ -48,78 +46,44 @@ public class SteerLedger implements TurnSteerLedger {
     private final PendingMessageStore pendingMessages;
     private final ChatMessageRepository messages;
     private final ConversationRepository conversations;
-    private final TurnCancellation turns;
     private final ConversationEventHub hub;
     private final TransactionTemplate transactions;
     private final Clock clock;
-
-    /**
-     * 정리하다 실패한 실행과 그 끝난 방식이다. 대화 번호마다 둔다. 다음 {@code tryNext} 가 그 실행만 같은 방식으로 다시 정리한다.
-     *
-     * <p>「전달됨」 말풍선만 보고 다시 정리하면 완료로 정리해 「전달됨」 으로 남긴 말풍선까지 되돌려, 이미 따른 지시가 다시 실행될 수 있다.
-     * 메모리에만 둔다. 서버가 다시 뜨면 잊고, 그 말풍선은 「전달됨」 으로 남는다.
-     */
-    private final Map<Long, Map<Long, SteerSettlement>> unsettled = new ConcurrentHashMap<>();
-
-    /** 끼우기 결과를 저장하지 못해 「끼우는 중」 글이 남았을 수 있는 대화다. 다음 {@code tryNext} 가 받았는지 모르는 글로 정리한다. */
-    private final Set<Long> staleSteering = ConcurrentHashMap.newKeySet();
+    private final RunningDelegationQueries delegations;
 
 
     /**
-     * 끝난 turn 의 「전달됨」 말풍선을 끝난 방식대로 정리한다(설계의 「turn 이 끝날 때」).
-     *
-     * <p>이 프로세스에 그 실행의 turn 표시가 있으면 그 steer 잠금 안에서 「정리됨」 을 먼저 세운다. 도는 steer 요청이 먼저 끝나고, 그 뒤 온 요청은 거절로
-     * 처리된다. 말풍선 상태 변경, 대기 줄 앞에 넣기, 멈춤은 한 트랜잭션이다. 실패하면 예외를 올리지 않고 「정리 못 함」 에 적는다.
+     * 끝난 turn 의 「전달됨」 말풍선을 끝난 방식대로 정리한다(설계의 「turn 이 끝날 때」). 말풍선 상태 변경, 대기 줄 앞에 넣기, 멈춤은 한 트랜잭션이다.
+     * 실패하면 예외를 올린다. 다시 정리하는 것은 부르는 쪽({@code TurnSteers})이 한다.
      */
     @Override
     public void settle(Long rootExecutionId, Long conversationId, SteerSettlement settlement) {
-        if (rootExecutionId == null || conversationId == null) {
-            return;
-        }
-        TurnHandle handle = turns.find(rootExecutionId).orElse(null);
-        if (handle == null) {
-            settleRows(rootExecutionId, conversationId, settlement);
-            return;
-        }
-        synchronized (handle.steerLock()) {
-            handle.markSteerSettled();
-            settleRows(rootExecutionId, conversationId, settlement);
-        }
-    }
-
-
-    private void settleRows(Long rootExecutionId, Long conversationId, SteerSettlement settlement) {
-        try {
-            List<ChatMessage> changed = transactions.execute(status -> {
-                List<ChatMessage> unsent = settleStopping(rootExecutionId, conversationId, settlement.kind() == SteerSettlement.Kind.STOPPED);
-                List<ChatMessage> delivered = messages.findBySteerExecutionIdAndSteerStateOrderByIdAsc(rootExecutionId, SteerState.DELIVERED);
-                if (delivered.isEmpty()
-                    || settlement.kind() == SteerSettlement.Kind.COMPLETED && settlement.pendingSteer() == null) {
-                    return unsent;
-                }
-                boolean completed = settlement.kind() == SteerSettlement.Kind.COMPLETED;
-                List<ChatMessage> chosen = completed ? returned(delivered, settlement.pendingSteer()) : delivered;
-                if (completed) {
-                    chosen.forEach(message -> message.changeSteerState(SteerState.CARRIED_OVER));
-                } else {
-                    markStopped(delivered, settlement);
-                }
-                List<PendingMessages.Carried> carried = chosen.stream()
-                    .map(message -> new PendingMessages.Carried(message.id(), message.content()))
-                    .toList();
-                pendingMessages.change(conversationId, queue -> {
-                    PendingMessages prepended = queue.prependCarried(carried, clock.instant());
-                    return completed ? prepended : prepended.withHeld(true);
-                });
-                List<ChatMessage> all = new ArrayList<>(unsent);
-                all.addAll(chosen);
-                return all;
+        List<ChatMessage> changed = transactions.execute(status -> {
+            List<ChatMessage> unsent = settleStopping(rootExecutionId, conversationId, settlement.kind() == SteerSettlement.Kind.STOPPED);
+            List<ChatMessage> delivered = messages.findBySteerExecutionIdAndSteerStateOrderByIdAsc(rootExecutionId, SteerState.DELIVERED);
+            if (delivered.isEmpty()
+                || settlement.kind() == SteerSettlement.Kind.COMPLETED && settlement.pendingSteer() == null) {
+                return unsent;
+            }
+            boolean completed = settlement.kind() == SteerSettlement.Kind.COMPLETED;
+            List<ChatMessage> chosen = completed ? returned(delivered, settlement.pendingSteer()) : delivered;
+            if (completed) {
+                chosen.forEach(message -> message.changeSteerState(SteerState.CARRIED_OVER));
+            } else {
+                markStopped(delivered, settlement);
+            }
+            List<PendingMessages.Carried> carried = chosen.stream()
+                .map(message -> new PendingMessages.Carried(message.id(), message.content()))
+                .toList();
+            pendingMessages.change(conversationId, queue -> {
+                PendingMessages prepended = queue.prependCarried(carried, clock.instant());
+                return completed ? prepended : prepended.withHeld(true);
             });
-            announceRows(conversationId, changed);
-        } catch (RuntimeException ex) {
-            log.warn("steer 말풍선을 정리하지 못했다 conversationId={} executionId={}", conversationId, rootExecutionId, ex);
-            unsettled.computeIfAbsent(conversationId, key -> new ConcurrentHashMap<>()).put(rootExecutionId, settlement);
-        }
+            List<ChatMessage> all = new ArrayList<>(unsent);
+            all.addAll(chosen);
+            return all;
+        });
+        announceRows(conversationId, changed);
     }
 
 
@@ -248,30 +212,8 @@ public class SteerLedger implements TurnSteerLedger {
     }
 
 
-    /** 정리하다 실패한 실행이 있으면 그 실행만 처음 끝난 방식대로 다시 정리한다. {@code NextTurnDispatcher.tryNext} 가 맨 앞에서 부른다. */
-    public void resettleIfMarked(Long conversationId) {
-        Map<Long, SteerSettlement> failed = unsettled.remove(conversationId);
-        if (failed != null) {
-            failed.forEach((executionId, settlement) -> settle(executionId, conversationId, settlement));
-        }
-        if (staleSteering.remove(conversationId)) {
-            try {
-                resolveStaleSteering(conversationId);
-            } catch (RuntimeException ex) {
-                staleSteering.add(conversationId);
-                throw ex;
-            }
-        }
-    }
-
-
-    /** 끼우기 결과를 저장하지 못한 대화를 적어 둔다. 다음 {@code tryNext} 가 남은 「끼우는 중」 글을 정리한다. */
-    public void markStaleSteering(Long conversationId) {
-        staleSteering.add(conversationId);
-    }
-
-
     /** 서버가 끼우기 답을 받기 전에 멈춰 남은 「끼우는 중」 글을 받았는지 모르는 글로 정리한다. */
+    @Override
     public void resolveStaleSteering(Long conversationId) {
         Conversation conversation = conversations.findById(conversationId).orElse(null);
         if (conversation == null) {
@@ -347,6 +289,7 @@ public class SteerLedger implements TurnSteerLedger {
      *
      * @param executionId 끼워 넣은 turn 의 루트 실행
      */
+    @Override
     public void accept(
         Conversation conversation, Long pendingId, String text, Long userId, Long executionId, SteerChild child) {
         ChatMessage saved = transactions.execute(status -> {
@@ -363,6 +306,7 @@ public class SteerLedger implements TurnSteerLedger {
      * Hermes 가 받지 않았다. 「끼우는 중」 표시를 지우고 「나중에」 로 두어 그 글이 답이 끝난 뒤 다음 차례로 가게 한다. 답이 아직 돌면 「지금 반영」 으로 다시
      * 넣을 수 있다(mid-turn-message 스펙 DECISION17).
      */
+    @Override
     public void reject(Conversation conversation, Long pendingId) {
         pendingMessages.change(conversation.id(), queue -> queue.find(pendingId)
             .map(item -> queue.withSteering(pendingId, false).withJudgment(pendingId, PendingJudgment.LATER, item.judgedExecutionId(), null))
@@ -375,6 +319,7 @@ public class SteerLedger implements TurnSteerLedger {
      * Hermes 가 받았는지 모른다. 「전달됐는지 확인 못 함」 말풍선을 남기고 같은 글을 말풍선 번호를 붙여 줄 앞에 되돌려 멈춘다. 같은 지시가
      * 두 번 실행되지 않게 사람이 고른다(스펙 DECISION23).
      */
+    @Override
     public void unknown(Conversation conversation, Long pendingId, String text, Long userId, Long executionId) {
         ChatMessage saved = transactions.execute(status -> {
             removePending(conversation.id(), pendingId);
@@ -387,6 +332,12 @@ public class SteerLedger implements TurnSteerLedger {
         });
         publishSteer(conversation, saved);
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+    }
+
+
+    @Override
+    public boolean delegationRunning(Long conversationId) {
+        return delegations.existsByConversationIdAndStatusAndDelegationKeyIsNotNull(conversationId, ExecutionStatus.RUNNING);
     }
 
 

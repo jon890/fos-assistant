@@ -1,4 +1,4 @@
-package com.bifos.assistant.feedback.application;
+package com.bifos.assistant.feedback.domain;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

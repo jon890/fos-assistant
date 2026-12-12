@@ -1,8 +1,7 @@
 package com.bifos.assistant.chat.recovery.application;
 
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
-import com.bifos.assistant.chat.nextturn.application.SteerLedger;
-import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
+import com.bifos.assistant.chat.turn.application.TurnSteers;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.nextturn.application.port.DelegationOutputClip;
 import com.bifos.assistant.chat.recovery.application.port.RecoveredAnswerGuard;
@@ -87,7 +86,7 @@ public class RecoveredRunRecorder {
     private final ConversationEventHub hub;
     private final ApplicationEventPublisher events;
     private final ResultDeliveryRecorder resultDeliveries;
-    private final SteerLedger steerLedger;
+    private final TurnSteers steers;
     /** 답을 그대로 남기면 안 되는 turn 을 가린다. 구현이 없으면 모든 답을 남긴다. */
     private final List<RecoveredAnswerGuard> answerGuards;
 
@@ -110,9 +109,7 @@ public class RecoveredRunRecorder {
                 .map(agent -> settleLocked(row, agent, result))
                 .orElseGet(() -> failLocked(row, ORPHANED)));
         if (finished) {
-            settleSteer(executionId, result == null || !result.pendingSteerKnown() ? SteerSettlement.unknown()
-                : result.outcome() == RunOutcome.CANCELLED ? SteerSettlement.stopped(result.pendingSteer())
-                    : SteerSettlement.completed(result.pendingSteer()));
+            settleSteer(executionId, result);
         }
         return finished;
     }
@@ -122,7 +119,7 @@ public class RecoveredRunRecorder {
     public boolean failWithout(Long executionId, String errorCode) {
         boolean finished = finishOnce(executionId, row -> failLocked(row, errorCode));
         if (finished) {
-            settleSteer(executionId, SteerSettlement.unknown());
+            settleSteer(executionId, null);
         }
         return finished;
     }
@@ -132,10 +129,10 @@ public class RecoveredRunRecorder {
      * 이 호출이 적은 줄이 대화 turn 의 루트면 그 turn 의 steer 말풍선을 끝난 방식대로 정리한다(ADR-20261116 / run-steer). 다른 쪽이 이미
      * 적은 줄은 그쪽이 정리했다. 자식 줄은 말풍선이 없다. 정리는 실패해도 예외를 올리지 않는다.
      */
-    private void settleSteer(Long executionId, SteerSettlement settlement) {
+    private void settleSteer(Long executionId, RunResult result) {
         executionRepository.findById(executionId)
             .filter(row -> row.id().equals(row.treeRootId()) && row.conversationId() != null)
-            .ifPresent(row -> steerLedger.settle(row.id(), row.conversationId(), settlement));
+            .ifPresent(row -> steers.settleRecovered(row.id(), row.conversationId(), result));
     }
 
 

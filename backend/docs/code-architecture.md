@@ -431,7 +431,7 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 `spotlessCheck`는 원본을 바꾸지 않고 위반이 있으면 실패한다. 설정 파일과 고정 엔진은 Spotless의 태스크 입력에 포함된다.
 실제 Gradle 회귀 `test/spotless-jdt.test.ts`가 들여쓰기·빈 줄·주석·Java 컴파일·check 원본 불변·설정 변경 감지·2회 멱등성·위반 실패를 검사한다. Linux CI도 이 회귀를 실행한다.
 기본 범위는 `origin/main`과의 공통 조상 뒤 바뀐 파일이다. `-PformatAll=true`로 main/test Java 전체를 확인하거나 적용한다.
-전체 통일 전에 파일 길이와 품질 기준도 충족해야 한다. 포맷만으로 기준을 넘으면 파일 분리는 별도 관심사로 진행한다.
+전체 통일 전에 품질 기준도 충족해야 한다.
 실행 명령과 커밋 분리는 `backend/AGENTS.md`의 「포맷」 절이 갖는다.
 
 ### 구조 규칙의 기준 파일
@@ -498,28 +498,10 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 그 대신 기준에 든 파일에 같은 규칙의 위반이 새로 생겨도 잡지 못한다.
 그 파일을 고칠 때는 그 규칙의 위반을 모두 고치고 기준 줄을 지우는 것을 원칙으로 한다.
 
-### 파일 길이 기준 목록
+### 파일 길이
 
-`scripts/checks/check-file-length.mjs`가 언어 공통 파일 길이 규칙을 소유한다.
-빈 줄과 주석을 포함한 전체 줄 수를 세며 마지막 개행은 빈 줄로 더하지 않는다.
-`node scripts/checks/quality.ts check`, `scripts/dev/check-local.ts`, CI의 `quality` 단계에서 검사한다.
-
-상한과 검사 범위, 제외하는 시험 경로와 생성물은 `scripts/checks/check-file-length.mjs` 가 갖는다.
-데이터 표는 `scripts/checks/file-length-baseline.json`의 `exclusions`에 경로와 까닭을 명시한다.
-
-기존 긴 파일은 같은 파일의 `files`에 현재 줄 수를 기준값으로 둔다.
-기준 목록에 없는 파일이 상한을 넘거나, 목록에 든 파일이 기준값보다 커지면 실패한다.
-줄어들거나 삭제된 파일은 통과시키고 기준값을 낮추라는 안내만 낸다.
-병렬로 파일을 나누는 PR들이 기준 파일을 동시에 고쳐 충돌하지 않도록 갱신은 강제하지 않는다.
-
-```bash
-# cwd: 저장소 root
-node scripts/checks/check-file-length.mjs
-node scripts/checks/check-file-length.mjs --update
-```
-
-`--update`는 기준값을 실제 줄 수로 낮춘다. 상한 이하가 됐거나 삭제된 파일은 목록에서 뺀다.
-새 항목을 추가하거나 기준값을 올리지 않으며, 위반이 있으면 기준 파일을 바꾸지 않는다.
-갱신한 기준 파일은 같은 커밋에 넣는다. 새 코드는 기준 목록에 추가하지 않고 나눈다.
-Checkstyle의 `FileLength`와 lint의 `max-lines`는 이 검사로 대체한다.
-메서드와 함수 길이 경고는 그대로 유지한다.
+파일 줄 수 상한은 두지 않는다([rule-44](../../docs/code-rules/rule-44.md)).
+상한에 맞추려고 파일을 떼면 같은 상태를 여러 파일이 나눠 쓰는 얕은 모듈이 생긴다.
+파일은 줄 수가 아니라 책임과 모듈 경계로 나눈다.
+Checkstyle 의 `FileLength` 와 lint 의 `max-lines` 도 쓰지 않는다.
+메서드와 함수 길이 경고는 [rule-42](../../docs/code-rules/rule-42.md)가 그대로 유지한다.

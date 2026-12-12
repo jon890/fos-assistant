@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 
 /** MPO의 MPF 구간과 보조 사진만 제거한다. 판정이나 디코딩이 실패하면 원본을 돌려준다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class MpoJpegNormalizer {
+final class MpoJpegNormalizer {
 
     public static byte[] normalize(byte[] original) {
         if (original.length < 4 || unsigned(original[0]) != 0xff || unsigned(original[1]) != 0xd8) {

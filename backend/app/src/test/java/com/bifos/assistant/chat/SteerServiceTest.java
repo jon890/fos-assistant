@@ -30,6 +30,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.SteerService;
+import com.bifos.assistant.chat.turn.application.TurnSteers;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -86,6 +87,9 @@ class SteerServiceTest {
 
     @Autowired
     private SteerService steerService;
+
+    @Autowired
+    private TurnSteers steers;
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
@@ -384,9 +388,7 @@ class SteerServiceTest {
         pending.cancel(dad, conversation.id(), pendingRows.read(conversation.id()).items().getFirst().id());
 
         turns.markIntent(handle, new TurnIntent.Fresh(List.of()));
-        synchronized (handle.steerLock()) {
-            handle.markSteerSettled();
-        }
+        steers.nextRunStarting(handle);
         pending.enqueue(dad, conversation.id(), "정리 뒤 글", true);
         awaitJudged();
         assertThat(stub().steered()).isEmpty();

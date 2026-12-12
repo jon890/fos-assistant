@@ -8,6 +8,8 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 
 로그인 화면 판단, 카드로 넣는 로그인, 휴대폰 승인, 간편 로그인, 원격 화면 로그인, 저장한 로그인으로 다시 로그인, 플러그인 연결 카드의 실제 흐름과 API 는 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
+로그인이 필요해지는 모든 길은 저장한 로그인을 먼저 해 보고, 2차 인증이 필요할 때나 저장한 로그인이 없거나 실패했을 때만 사용자에게 넘긴다(사용자 결정 2026-12-12). 길마다 어디서 해 보는지는 [설계](design.md) 의 "로그인이 필요할 때의 순서" 가 갖는다.
+
 처음 볼 곳은 이렇다.
 
 - 카드 API: `backend/core/src/main/java/com/bifos/assistant/connector/handoff/presentation/ConnectorHandoffController.java`
