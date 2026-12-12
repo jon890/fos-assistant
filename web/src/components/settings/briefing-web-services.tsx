@@ -81,6 +81,8 @@ export function useBriefingWebServices(
   // 목록 전체를 바꾸는 요청(더하기, 지우기)의 순번이다. 먼저 시작한 요청의 응답이 늦게 와도 뒤 요청의 목록을 덮지 않는다.
   const issued = useRef(0);
   const applied = useRef(0);
+  // 저장을 마친 스위치 값과 그때의 순번이다. 그보다 먼저 시작한 목록 요청의 응답은 이 값을 되돌리지 못한다(rule-68).
+  const settled = useRef(new Map<string, { enabled: boolean; seq: number }>());
 
   function patchRow(id: string, change: Partial<BriefingWebService>) {
     setServices(
@@ -102,7 +104,11 @@ export function useBriefingWebServices(
     setServices(
       next.webServices?.map((row) => {
         const enabled = pending.current.get(row.id);
-        return enabled === undefined ? row : { ...row, enabled };
+        if (enabled !== undefined) return { ...row, enabled };
+        const done = settled.current.get(row.id);
+        return done !== undefined && done.seq >= seq
+          ? { ...row, enabled: done.enabled }
+          : row;
       }) ?? null,
     );
   }
@@ -121,6 +127,10 @@ export function useBriefingWebServices(
       const next = (await response.json()) as BriefingSetting;
       const saved = next.webServices?.find((row) => row.id === id);
       pending.current.delete(id);
+      settled.current.set(id, {
+        enabled: saved?.enabled ?? enabled,
+        seq: issued.current,
+      });
       patchRow(id, { enabled: saved?.enabled ?? enabled });
     } catch (caught) {
       pending.current.delete(id);
@@ -481,7 +491,14 @@ function AddWebServiceForm({
         >
           더하기
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          // 더하는 중에 닫고 다시 열면 앞 요청의 완료가 새로 연 칸을 닫는다. 끝날 때까지 막는다(rule-69).
+          disabled={adding}
+          onClick={onCancel}
+        >
           취소
         </Button>
       </div>
