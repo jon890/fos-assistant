@@ -52,7 +52,7 @@ public class CardLoginFinish {
         if (entry == null || entry.finished) {
             return;
         }
-        if (!entry.lock.tryLock()) {
+        if (!entry.lockSoon()) {
             throw BrowserLogins.busy();
         }
         try {

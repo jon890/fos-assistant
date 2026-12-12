@@ -31,6 +31,10 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     private final List<String> calls = new ArrayList<>();
     /** 비어 있지 않으면 켠 컨테이너가 곧바로 이 코드로 끝난다. */
     private Integer exitOnStart;
+    /** 컨테이너를 만들 때 쓴 이미지 태그다. */
+    private final Map<String, String> images = new LinkedHashMap<>();
+    /** 다음에 만드는 컨테이너의 이미지 태그다. 비어 있으면 태그를 읽지 못하는 컨테이너다. */
+    private String nextImage;
 
     private int sequence;
 
@@ -40,6 +44,9 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
         fail("create");
         String id = "c" + (++sequence);
         containers.put(id, new RuntimeContainer(id, profileKey, false));
+        if (nextImage != null) {
+            images.put(id, nextImage);
+        }
         return id;
     }
 
@@ -82,6 +89,24 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
         return containers.containsKey(containerId) && !exits.containsKey(containerId)
             ? Optional.of(URI.create("http://192.0.2.10:9999"))
             : Optional.empty();
+    }
+
+
+    @Override
+    public synchronized Optional<String> image(String containerId) {
+        return containers.containsKey(containerId) ? Optional.ofNullable(images.get(containerId)) : Optional.empty();
+    }
+
+
+    /** 다음에 만드는 컨테이너가 이 이미지 태그로 만들어진 것으로 둔다. */
+    public synchronized void nextImage(String image) {
+        nextImage = image;
+    }
+
+
+    /** 있는 컨테이너의 이미지 태그를 바꾼다. 옛 태그로 켜진 브라우저를 흉내 낸다. */
+    public synchronized void image(String containerId, String image) {
+        images.put(containerId, image);
     }
 
 
@@ -160,6 +185,8 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
         exits.clear();
         calls.clear();
         exitOnStart = null;
+        images.clear();
+        nextImage = null;
         sequence = 0;
     }
 

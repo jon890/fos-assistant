@@ -699,6 +699,8 @@ paths:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1tool-guard'
   /internal/ops/connector-restart:
     $ref: './internal.yaml#/paths/~1internal~1ops~1connector-restart'
+  /internal/ops/browser-images:
+    $ref: './internal.yaml#/paths/~1internal~1ops~1browser-images'
   /internal/ops/deploy-intake/pause:
     $ref: './internal.yaml#/paths/~1internal~1ops~1deploy-intake~1pause'
   /internal/ops/deploy-intake/{pauseId}:

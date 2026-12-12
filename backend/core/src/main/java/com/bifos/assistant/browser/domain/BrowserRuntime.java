@@ -31,6 +31,10 @@ public interface BrowserRuntime {
     Optional<URI> cdpAddress(String containerId);
 
 
+    /** 그 컨테이너를 만들 때 쓴 이미지 태그다. 컨테이너가 없거나 읽지 못하면 비어 있다. */
+    Optional<String> image(String containerId);
+
+
     /** 그 컨테이너가 끝났으면 종료 코드다. 돌고 있거나 없으면 비어 있다. */
     OptionalInt exitCode(String containerId);
 

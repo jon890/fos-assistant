@@ -131,6 +131,15 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     }
 
 
+    /** 생성 본문의 {@code Image} 는 inspect 의 {@code Config.Image} 로 그대로 돌아온다. 태그가 다른 이미지로 옮겨 가도 글은 그대로다. */
+    @Override
+    public Optional<String> image(String containerId) {
+        return inspect(containerId)
+            .map(body -> body.path("Config").path("Image").asString(""))
+            .filter(name -> !name.isBlank());
+    }
+
+
     /** 끝난 컨테이너는 Docker 가 {@code exited} 나 {@code dead} 로 보여 준다. 그 밖의 상태는 아직 끝나지 않은 것이다. */
     @Override
     public OptionalInt exitCode(String containerId) {
