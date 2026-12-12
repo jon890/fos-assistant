@@ -143,16 +143,20 @@ public class SimpleAuthEntryPress {
         if (!guard.arm(site.get())) {
             return SimpleAuthEntryOutcome.UNGUARDED;
         }
-        // 누르기 전에 자리를 잡는다. 누르다 실패해도, 같은 탭으로 동시에 와도 다시 누르지 않는다
-        if (pressed.putIfAbsent(key, new Pressed(before.site(), target.get(), System.nanoTime())) != null) {
+        // 누르기 전에 자리를 잡는다. 같은 탭으로 동시에 와도 다시 누르지 않는다. 누르지 않고 끝나는 길에서는 자리를 놓는다
+        Pressed mine = new Pressed(before.site(), target.get(), System.nanoTime());
+        if (pressed.putIfAbsent(key, mine) != null) {
             return SimpleAuthEntryOutcome.ALREADY;
         }
         if (human.getAsBoolean()) {
             // 사람이 「직접 할게요」 로 가져갔다. 누르지 않는다
+            pressed.remove(key, mine);
             return SimpleAuthEntryOutcome.UNREADABLE;
         }
         guard.watch();
         if (!BrowserTabControl.clickNow(connection, ref, String.valueOf(element.get().get("kind")), String.valueOf(element.get().get("label")))) {
+            // 식이 요소를 다시 찾지 못해 누르지 않았다
+            pressed.remove(key, mine);
             return SimpleAuthEntryOutcome.INVALID;
         }
         log.info("simple auth entry pressed");

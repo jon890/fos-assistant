@@ -147,6 +147,9 @@ class SimpleAuthEntryPressTest {
     void keepsWindowsThatAlreadyExisted() {
         cdp.pages.add(new CdpTarget("OLD", "", "https://www.example.com/notice"));
         afterClick = simpleAuthPage();
+        // 누른 뒤에도 같은 창의 생성 사건이 다시 와도 감시 전부터 있던 창이라 닫지 않는다
+        onClick = () -> cdp.event(FakeCdp.BROWSER, "Target.targetCreated",
+            "{\"targetInfo\":{\"targetId\":\"OLD\",\"type\":\"page\",\"openerId\":\"" + TAB + "\"}}");
 
         assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.OPENED);
 
@@ -162,6 +165,17 @@ class SimpleAuthEntryPressTest {
         assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.INVALID);
 
         assertThat(clicks()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("화면 식이 요소를 다시 찾지 못해 누르지 못했으면 그 탭의 누른 기록을 남기지 않아 다시 시도할 수 있다")
+    void releasesRecordWhenClickFailed() {
+        onClick = () -> cdp.responses.put("Runtime.evaluate", "{\"result\":{\"value\":{\"ok\":false}}}");
+
+        assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.INVALID);
+
+        assertThat(press.pressedEntry(OWNER, TAB, "www.example.com")).isEmpty();
     }
 
 
