@@ -120,6 +120,8 @@ const RESULT_TEXT: Record<string, string> = {
   site_blocked: "막힌 사이트",
   method_missing: "같은 로그인 단추를 찾지 못함",
   judged_not_login: "로그인 화면이 아니라고 판단함",
+  site_rejected: "사이트가 로그인을 받지 않음",
+  silent_return: "안내 없이 로그인 화면으로 돌아옴",
 };
 
 /** 로그인 방식의 기록이다. 까닭 `method` 로 온다. */

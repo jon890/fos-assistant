@@ -115,6 +115,24 @@ test("로그인 방식의 기록은 방식 문구로, 단추를 못 찾은 다�
     }),
     "다시 로그인하지 못했어요(로그인 화면이 아니라고 판단함)",
   );
+  assert.equal(
+    savedLoginHistoryText({
+      ...base,
+      kind: "FAILED",
+      result: "site_rejected",
+      count: 1,
+    }),
+    "다시 로그인하지 못했어요(사이트가 로그인을 받지 않음)",
+  );
+  assert.equal(
+    savedLoginHistoryText({
+      ...base,
+      kind: "FAILED",
+      result: "silent_return",
+      count: 1,
+    }),
+    "다시 로그인하지 못했어요(안내 없이 로그인 화면으로 돌아옴)",
+  );
 });
 
 test("간편 로그인 방식만 화면의 방식 줄로 보이고 사이트 아이디 방식은 보이지 않는다", () => {

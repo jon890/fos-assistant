@@ -142,15 +142,25 @@ const WORKING_KINDS = [
   "request",
 ] as const;
 /** 접힌 줄의 작은 글이다. 누른 종류마다 웹이 정한다. */
-const WORKING_TEXTS: Record<LoginWorking, string> = {
-  credentials: "넣은 아이디와 비밀번호로 로그인하고 있어요.",
-  code: "넣은 인증번호를 확인하고 있어요.",
-  answer: "넣은 답을 확인하고 있어요.",
-  provider: "고른 방법으로 로그인하고 있어요.",
-  consent: "동의를 전하고 있어요.",
-  account: "고른 계정으로 로그인하고 있어요.",
-  request: "요청을 보내고 있어요.",
-};
+/** 접힌 줄의 글이다. 누른 종류마다 설계의 「PR11 접힌 줄과 서버 단계」 표와 같다. */
+function workingText(state: LoginCardState, working: LoginWorking): string {
+  switch (working) {
+    case "credentials":
+      return `${state.siteName} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
+    case "code":
+      return "인증번호를 확인했어요. 로그인해 볼게요.";
+    case "answer":
+      return "입력한 내용을 확인했어요. 로그인해 볼게요.";
+    case "provider":
+      return `${state.provider?.siteName ?? "간편"} 로그인을 확인했어요. 로그인해 볼게요.`;
+    case "consent":
+      return "동의를 확인했어요. 계속해 볼게요.";
+    case "account":
+      return "계정을 확인했어요. 계속해 볼게요.";
+    case "request":
+      return "요청을 확인했어요. 계속해 볼게요.";
+  }
+}
 /** 사이트 문구의 글자 상한이다. Control Plane 이 자르는 길이와 같다. */
 const SITE_MESSAGE_LENGTH = 100;
 const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
@@ -371,7 +381,7 @@ export function loginCardText(state: LoginCardState): string | null {
   if (state.step === "NOT_LOGIN")
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "WORKING")
-    return state.working ? WORKING_TEXTS[state.working] : null;
+    return state.working ? workingText(state, state.working) : null;
   if (state.step === "REJECTED") {
     const refused = `${state.siteName} 사이트가 로그인을 받지 않았어요`;
     return state.siteMessage

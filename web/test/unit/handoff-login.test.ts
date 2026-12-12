@@ -262,7 +262,11 @@ test("접힌 줄(WORKING), 사이트 거부(REJECTED), 글 없이 돌아옴(RETU
 test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구를 붙인 정해 둔 문장을 보인다", () => {
   assert.equal(
     loginCardText({ ...STATE, step: "WORKING", working: "credentials" }),
-    "넣은 아이디와 비밀번호로 로그인하고 있어요.",
+    "네이버 로그인 정보를 확인했어요. 로그인해 볼게요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "WORKING", working: "request" }),
+    "요청을 확인했어요. 계속해 볼게요.",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED", siteMessage: "점검 중" }),
