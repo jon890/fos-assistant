@@ -44,6 +44,17 @@ class PlanPreviewInstructionsTest {
 
 
     @Test
+    @DisplayName("플러그인 쓰기 한 건은 계획 카드 없이 진행하되 화면 조작과 유료 작업과 여러 작업에는 예외를 적용하지 않는다")
+    void skipsPlanForSinglePluginWrite() {
+        AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
+
+        assertThat(result.instructions()).contains(
+            "내게 연결된 플러그인 도구로 쓰기 한 건을 처리하는 일은 필요한 첨부와 조건을 확인하고 계획 카드 없이 바로 한다",
+            "화면을 조작하거나 돈이 드는 일, 따로 할 작업이 여럿인 일에는 이 예외를 쓰지 않는다");
+    }
+
+
+    @Test
     @DisplayName("사용자가 맡은 에이전트가 직접 묻게 하라고 한 조건은 계획의 질문으로 옮기지 말고 그 단계의 일 글에 ask_user 로 물으라고 적으라는 규칙을 넣는다")
     void keepsDelegatedAskOutOfPlanQuestions() {
         AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
