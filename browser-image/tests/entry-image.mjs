@@ -111,7 +111,7 @@ try {
   // 다시 읽은 요소가 결제로 분류되면 누르지 않는다. 대상을 꾸며 보내도 같다
   const paid = await press("결제하기");
   assert.deepEqual(
-    [...outcome(paid), await page.evaluate("window.paid")],
+    [...outcome(paid), await page.evaluate("window.paid ?? null")],
     [false, "refused", 0, 0, null],
     JSON.stringify(paid),
   );
@@ -124,7 +124,7 @@ try {
       ),
   });
   assert.deepEqual(
-    [renamed.code, await page.evaluate("window.renamed")],
+    [renamed.code, await page.evaluate("window.renamed ?? null")],
     ["page_changed", null],
   );
 
