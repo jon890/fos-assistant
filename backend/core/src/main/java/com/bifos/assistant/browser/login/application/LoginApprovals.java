@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,8 +37,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoginApprovals {
 
-    /** 2초마다 오는 상태 읽기와 부딪힐 때 잠금을 기다리는 시간이다. */
-    private static final Duration LOCK_WAIT = Duration.ofSeconds(3);
     /**
      * 카드 단추를 누를 수 있는 단계다. 승인 기다림, 2단계 인증, 그림 글자(로그인 칸과 함께인 그림 글자 포함), 정보 제공 동의, 계정 고르기다. 누르는 단추는
      * 카드에 올린 번호뿐이다.
@@ -342,14 +339,7 @@ public class LoginApprovals {
 
     /** 진행 기록의 잠금을 3초까지 기다려 잡는다. 카드가 닫힌 기록이면 놓고 거절한다. 잡으면 사람의 마지막 요청 때를 바꾼다. */
     private LoginEntry waitLocked(LoginEntry entry) {
-        boolean locked;
-        try {
-            locked = entry.lock.tryLock(LOCK_WAIT.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            locked = false;
-        }
-        if (!locked) {
+        if (!entry.lockSoon()) {
             throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a card login is in progress");
         }
         if (entry.ended) {

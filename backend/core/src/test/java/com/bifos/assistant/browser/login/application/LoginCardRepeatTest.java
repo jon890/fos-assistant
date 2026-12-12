@@ -24,6 +24,7 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -32,7 +33,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,6 +55,7 @@ class LoginCardRepeatTest {
     private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
     private static final String APPROVE = "https://nid.naver.com/push/approve";
     private static final String ORDERS = "https://pay.naver.com/orders";
+    private static final String SHOPPING = "https://shopping.naver.com/home";
     private static final String APPROVAL_ANSWER = "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"remainingSeconds\": 170}";
     private static final String NOT_LOGIN_ANSWER = "{\"login\": false}";
 
@@ -123,6 +127,44 @@ class LoginCardRepeatTest {
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(ORDERS, 9)));
         when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(ordersScreen()));
         judge.answer.set(NOT_LOGIN_ANSWER);
+    }
+
+
+    /** 승인이 끝나 넘어간 쇼핑 화면이다. 검색 칸 하나와 상품 링크가 아주 많아 글을 다 덜어도 판단 입력 상한을 넘는다. */
+    private static LoginScreenDigest bigShoppingScreen() {
+        List<LoginScreenDigest.Text> texts = IntStream.range(0, 150).mapToObj(n -> new LoginScreenDigest.Text(n, "오늘의 특가 상품 " + n)).toList();
+        List<LoginScreenDigest.Element> links = new ArrayList<>();
+        links.add(new LoginScreenDigest.Element(0, "input", "text", "", "검색어 입력"));
+        IntStream.range(1, 400).forEach(n -> links.add(new LoginScreenDigest.Element(n, "a", "", "", "상품".repeat(20) + n)));
+        return new LoginScreenDigest(SHOPPING, "네이버쇼핑", 11, texts, links, List.of());
+    }
+
+
+    /** 휴대폰 승인이 끝나 비서가 보던 탭이 요소가 아주 많은 쇼핑 화면으로 넘어갔다. */
+    private void stuckShowsBigShopping() {
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(SHOPPING, 11, "text")));
+        when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(bigShoppingScreen()));
+        judge.answer.set(NOT_LOGIN_ANSWER);
+    }
+
+
+    /** 카드 읽기가 진행 기록의 잠금을 잠깐 쥔 것과 같다. 잠근 뒤에 돌아온다. */
+    private Thread holdLock(UUID key, long millis) throws InterruptedException {
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        CountDownLatch locked = new CountDownLatch(1);
+        Thread holder = Thread.ofPlatform().start(() -> {
+            entry.lock.lock();
+            try {
+                locked.countDown();
+                Thread.sleep(millis);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } finally {
+                entry.lock.unlock();
+            }
+        });
+        locked.await();
+        return holder;
     }
 
 
@@ -211,5 +253,55 @@ class LoginCardRepeatTest {
 
         stuckShowsOrders();
         finish.confirmApproval(OWNER, key, STUCK, ORIGIN);
+    }
+
+
+    @Test
+    @DisplayName("(c) 휴대폰 승인 뒤 비서가 보던 탭이 판단 입력 상한을 넘는 큰 쇼핑 화면으로 넘어가도 요소를 덜어 로그인 화면이 아님을 판단하고 카드가 스스로 끝난다")
+    void approvalCardFinishesOnBigScreen() {
+        UUID key = UUID.randomUUID();
+        stuckWaitsForApproval(170);
+        assertThat(viewed(key).approval()).as("카드는 휴대폰 승인 안내를 보인다").isNotNull();
+
+        stuckShowsBigShopping();
+        LoginCardState done = viewed(key);
+
+        assertThat(done.step()).as("큰 화면에서도 끝을 판단한다. 판단이 늘 비면 카드가 휴대폰 승인에 머문다").isEqualTo(LoginStep.DONE);
+        assertThat(finish.loggedIn(OWNER, key)).isTrue();
+        assertThat(judge.runs.getLast().input().getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
+    }
+
+
+    @Test
+    @DisplayName("(c) 큰 화면에서 카드 읽기가 잠금을 잠깐 쥔 사이에 「로그인을 마쳤어요」 를 눌러도 \"로그인 완료를 기다리고 있어요\" 로 거절하지 않고 끝을 확인한다")
+    void doneWaitsBrieflyForTheLock() throws InterruptedException {
+        UUID key = UUID.randomUUID();
+        stuckWaitsForApproval(170);
+        viewed(key);
+        stuckShowsBigShopping();
+
+        Thread holder = holdLock(key, 300);
+        // 잠금이 풀리기를 기다려 지나간다. 앞서는 바로 BROWSER_LOGIN_BUSY 였다
+        finish.confirmApproval(OWNER, key, STUCK, ORIGIN);
+        holder.join();
+
+        assertThat(viewed(key).step()).as("다음 카드 읽기는 판단한 끝으로 카드를 끝낸다").isEqualTo(LoginStep.DONE);
+        assertThat(finish.loggedIn(OWNER, key)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("(c) 카드 읽기가 잠금을 잠깐 쥔 사이에 「화면에서 직접 할게요」 를 눌러도 카드 로그인 진행 중으로 거절하지 않고 원격 화면을 연다")
+    void screenWaitsBrieflyForTheLock() throws InterruptedException {
+        UUID key = UUID.randomUUID();
+        LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
+        LoginForm.Progress submitted = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, submitted, tab));
+
+        Thread holder = holdLock(key, 300);
+        LoginCardState screen = logins.screen(OWNER, key, STUCK);
+        holder.join();
+
+        assertThat(screen.tab()).as("원격 화면으로 열 탭은 로그인 탭이다").isEqualTo("LOGIN1");
     }
 }
