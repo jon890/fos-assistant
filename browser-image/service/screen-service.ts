@@ -12,6 +12,7 @@ import {
   runAct,
   untilExpired,
 } from "./acts.ts";
+import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
 
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -97,7 +98,7 @@ export class ScreenService {
     remaining: () => number,
   ): Promise<Record<string, unknown>> {
     const windows = this.windows;
-    if (op === "screen.act") {
+    if (op === "screen.act" || op === "screen.entry") {
       if (
         !isString(body.actId) ||
         !ACT_ID.test(body.actId) ||
@@ -105,7 +106,7 @@ export class ScreenService {
       )
         invalid();
       // 멈춤이 먼저 닿은 조작은 브라우저에 닿기 전에 끝낸다
-      if (this.taken(body.actId))
+      if (this.taken(body.actId) && op === "screen.act")
         return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
     const plugins =
@@ -230,11 +231,15 @@ export class ScreenService {
       }
       case "screen.read":
       case "screen.screenshot":
-      case "screen.act": {
+      case "screen.act":
+      case "screen.entry": {
         const act = op === "screen.act" ? (parseAct(body) ?? invalid()) : null;
+        const entry =
+          op === "screen.entry" ? (parseEntry(body) ?? invalid()) : null;
+        const changing = act !== null || entry !== null;
         // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
         if (!page || !id)
-          throw new ScreenFailure(act ? "page_changed" : "blocked_site");
+          throw new ScreenFailure(changing ? "page_changed" : "blocked_site");
         const ancestors = windows.order.ancestors(id);
         const busy = body.busyRootTabIds as Record<string, unknown>;
         if (typeof busy !== "object" || !busy) invalid();
@@ -249,7 +254,8 @@ export class ScreenService {
         const siteRules = rules(body);
         inspected?.(page.url);
         allowSite(page.url, siteRules);
-        if (act && id !== body.tabId) throw new ScreenFailure("page_changed");
+        if (changing && id !== body.tabId)
+          throw new ScreenFailure("page_changed");
         const crashed = () => windows.crashed.has(id);
         // 이 연결이 붙인 뒤의 렌더러 종료는 연결의 사건이 알린다. 붙이기 전에 죽은 창과 사건이 온 창만 새 연결로 확인한다.
         // 죽은 창을 사람이 다시 불러와 살렸을 수 있어서 사건만으로 거절하지 않는다
@@ -261,11 +267,14 @@ export class ScreenService {
         const selected = await windows.session(id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
         const { session } = selected;
-        if (act) {
+        if (changing) {
           // 렌더러가 답하지 않으면 읽기나 명령이 끝나지 않는다. 마감이 오면 세션을 떼고 기다리지 않고 끝내 다음 요청의 줄을 푼다
           const expired = Promise.withResolvers<never>();
           void expired.promise.catch(() => {});
+          // 여는 항목이 켠 장치다. 마감에 끝나도 새 창 감시가 남지 않게 끈다
+          const guards: EntryGuard[] = [];
           const abort = () => {
+            for (const guard of guards) void guard.stop().catch(() => {});
             void selected.drop();
             expired.reject(new DeadlineExceeded());
           };
@@ -273,16 +282,40 @@ export class ScreenService {
           try {
             signal.throwIfAborted();
             const actId = body.actId as string;
-            const running = runAct(
-              untilExpired(
-                playwrightDriver(selected.page, session, selected.engine),
-                () => signal.aborted,
-              ),
-              act,
-              siteRules,
-              () => this.taken(actId),
-              remaining,
+            const driver = untilExpired(
+              playwrightDriver(selected.page, session, selected.engine),
+              () => signal.aborted,
             );
+            const running: Promise<object> = act
+              ? runAct(
+                  driver,
+                  act,
+                  siteRules,
+                  () => this.taken(actId),
+                  remaining,
+                )
+              : runEntry(
+                  driver,
+                  async (allowed) => {
+                    signal.throwIfAborted();
+                    const guard = await fetchGuard(
+                      session,
+                      () => windows.closeOpened(id),
+                      allowed,
+                    );
+                    guards.push(guard);
+                    if (signal.aborted) await guard.stop();
+                    signal.throwIfAborted();
+                    return guard;
+                  },
+                  entry!,
+                  siteRules,
+                  () => this.taken(actId),
+                  remaining,
+                ).then((result) => ({
+                  ...result,
+                  afterUrl: selected.page.url(),
+                }));
             void running.catch(() => {});
             return {
               tabId: id,

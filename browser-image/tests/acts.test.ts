@@ -713,15 +713,21 @@ function fakeWindows(
       ? new Promise<never>(() => {})
       : { result: { value: { elements, url: URL_NOW, document: DOCUMENT } } };
   const session = {
-    send: async (method: string) =>
-      method === "Page.getFrameTree"
+    send: async (method: string) => {
+      // 여는 항목 누르기가 켜고 끄는 장치만 적는다
+      if (method.startsWith("Fetch.")) calls.push(method);
+      return method === "Page.getFrameTree"
         ? { frameTree: { frame: { id: "frame" } } }
         : method === "Page.createIsolatedWorld"
           ? { executionContextId: 1 }
-          : read(),
+          : read();
+    },
+    on: () => {},
+    off: () => {},
     detach: async () => {},
   };
   const page = {
+    url: () => URL_NOW,
     locator: () => ({
       click: async () => {
         calls.push("click");
@@ -739,6 +745,13 @@ function fakeWindows(
       currentTabId: "A",
       tabs: [{ id: "A", url: URL_NOW }],
     }),
+    closeOpened: async () => {
+      calls.push("watch");
+      return async () => {
+        calls.push("unwatch");
+        return 0;
+      };
+    },
     session: async () => ({
       page,
       session,
@@ -881,4 +894,103 @@ test("조작은 Control Plane 이 읽은 창과 지금 화면이 다르거나 �
     { code: "internal" },
   );
   assert.deepEqual(calls, []);
+});
+
+const entryBody = (extra: object = {}) => ({
+  actId: "entry-1",
+  tabId: "A",
+  documentUrl: URL_NOW,
+  document: DOCUMENT,
+  site: "example.org",
+  target: target("e1", "button", "간편인증"),
+  ownedSites: [],
+  pluginTabs: [],
+  excludedTabIds: [],
+  busyRootTabIds: { relay: [], login: [] },
+  ...extra,
+});
+const entryScreen = [{ ref: "e1", kind: "button", label: "간편인증" }];
+
+test("여는 항목 누르기는 이동을 끊는 장치와 새 창 감시를 켠 뒤에 누르고, 끈 다음 누른 뒤의 주소를 함께 답한다", async () => {
+  const calls: string[] = [];
+  const service = new ScreenService(fakeWindows(entryScreen, calls));
+  const result = await service.run(
+    "screen.entry",
+    entryBody(),
+    "tool",
+    signal(),
+  );
+  assert.deepEqual(result, {
+    tabId: "A",
+    clicked: true,
+    cut: 0,
+    closed: 0,
+    beforeUrl: URL_NOW,
+    document: DOCUMENT,
+    target: target("e1", "button", "간편인증"),
+    afterUrl: URL_NOW,
+  });
+  assert.deepEqual(calls, [
+    "Fetch.enable",
+    "watch",
+    "click",
+    "unwatch",
+    "Fetch.disable",
+  ]);
+});
+
+test("여는 항목 누르기는 읽은 창과 지금 화면이 다르거나 쓰는 중인 창이면 아무것도 하지 않고, 멈춤이 먼저 닿았으면 누르지 않는다", async () => {
+  const calls: string[] = [];
+  const service = new ScreenService(fakeWindows(entryScreen, calls));
+  await assert.rejects(
+    service.run("screen.entry", entryBody({ tabId: "B" }), "tool", signal()),
+    { code: "page_changed" },
+  );
+  await assert.rejects(
+    service.run(
+      "screen.entry",
+      entryBody({ busyRootTabIds: { relay: ["A"], login: [] } }),
+      "tool",
+      signal(),
+    ),
+    { code: "tab_in_use" },
+  );
+  await assert.rejects(
+    service.run("screen.entry", entryBody({ document: "0" }), "tool", signal()),
+    { code: "page_changed" },
+  );
+  for (const broken of [{ site: undefined }, { actId: undefined }])
+    await assert.rejects(
+      service.run("screen.entry", entryBody(broken), "tool", signal()),
+      { code: "internal" },
+    );
+  await service.run("screen.stop", { actId: "entry-1" }, "tool", signal());
+  const taken = await service.run(
+    "screen.entry",
+    entryBody(),
+    "tool",
+    signal(),
+  );
+  assert.deepEqual([taken.clicked, taken.stopped], [false, "taken"]);
+  assert.deepEqual(calls, []);
+});
+
+test("여는 항목을 누른 뒤 지키는 사이 마감이 오면 장치와 새 창 감시를 끄고 끝낸다", async () => {
+  const calls: string[] = [];
+  const deadline = new AbortController();
+  const service = new ScreenService(
+    fakeWindows(entryScreen, calls, { onClick: () => deadline.abort() }),
+  );
+  await assert.rejects(
+    service.run("screen.entry", entryBody(), "tool", deadline.signal),
+    DeadlineExceeded,
+  );
+  assert.deepEqual(calls.toSorted(), [
+    "Fetch.disable",
+    "Fetch.enable",
+    "click",
+    "drop",
+    "unwatch",
+    "watch",
+  ]);
 });

@@ -324,8 +324,25 @@ console.log(JSON.stringify(out));
 `;
 
 // 서로 다른 사이트의 탭을 만들 작은 웹 서버다. 호스트 이름마다 다른 사이트가 된다. /set-cookie 는 합성 쿠키를 남긴다.
+// /entry- 로 시작하는 주소는 여는 항목 검사(tests/entry-image.mjs)가 쓴다. 받은 주소를 기억해 끊은 이동의 요청이 오지 않았는지 보게 한다.
 const WEB = String.raw`
+const entrySeen = [];
 require("http").createServer((request, response) => {
+  if (request.url === "/entry-seen") {
+    response.writeHead(200, { "content-type": "application/json" });
+    return response.end(JSON.stringify(entrySeen));
+  }
+  if (request.url.startsWith("/entry-")) entrySeen.push(request.url);
+  if (request.url === "/entry-hop") {
+    response.writeHead(302, { location: "/entry-oauth?client_id=probe&response_type=code" });
+    return response.end();
+  }
+  if (request.url === "/entry-slow") {
+    return void setTimeout(() => {
+      response.writeHead(302, { location: "http://site2.test:8080/entry-far" });
+      response.end();
+    }, 1500);
+  }
   if (["/probe-before.txt", "/probe-after.txt"].includes(request.url)) {
     response.writeHead(200, { "content-type": "text/plain", "content-disposition": "attachment; filename=" + request.url.slice(1) });
     return response.end("probe-download");
@@ -1075,6 +1092,30 @@ function main(): number {
         ),
       ),
     );
+    // 간편인증 여는 항목 누르기를 합성 페이지에서 본다. 확인한 요소만 누르고, 승인 주소와 다른 사이트로 가는 이동과 새 창을 끊는다.
+    const entryProbe =
+      client +
+      readFileSync(
+        new URL("../tests/entry-image.mjs", import.meta.url),
+        "utf8",
+      );
+    emit(
+      JSON.parse(
+        docker(
+          [
+            ...asBackend,
+            "-e",
+            `PROBE_KEY=${key}`,
+            "-e",
+            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+            image,
+            "--input-type=module",
+            "-",
+          ],
+          { input: entryProbe },
+        ),
+      ),
+    );
     emit({
       service_after_acts: inside(identifier, "service"),
       processes_after_acts: inside(identifier, "processes"),
@@ -1193,6 +1234,16 @@ function main(): number {
       )
     )
       problems.push("조작 기록에 단계 수와 사이트가 없다");
+    if (
+      !records.some(
+        (row) =>
+          row.op === "screen.entry" &&
+          row.steps === 1 &&
+          row.site === new URL(siteUrls(1)[0]).hostname,
+      ) ||
+      !records.some((row) => row.op === "screen.entry" && row.steps === 0)
+    )
+      problems.push("여는 항목 기록에 누른 수와 사이트가 없다");
     if (
       !records.some(
         (row) =>

@@ -202,6 +202,51 @@ export class BrowserWindows {
     return this.order.snapshot(pages, parents, plugins, hidden);
   }
 
+  /**
+   * 그 창과 그 창이 연 창이 지금부터 새로 여는 창을 닫는다. 켜기 전에 있던 창은 건드리지 않는다.
+   * 돌려준 함수가 감시를 끄고 닫은 수를 준다. snapshot 뒤에 부른다. 창 목록을 읽지 못하면 던진다.
+   */
+  async closeOpened(openerId: string): Promise<() => Promise<number>> {
+    const targets = this.targets;
+    if (!targets) throw new Error("no target session");
+    const pages = async () =>
+      (await targets.send("Target.getTargets")).targetInfos.filter(
+        (info) => info.type === "page",
+      );
+    const before = new Set((await pages()).map((info) => info.targetId));
+    const family = new Set([openerId]);
+    const closing = new Map<string, Promise<boolean>>();
+    const close = (info: { targetId: string; openerId?: string }) => {
+      if (
+        before.has(info.targetId) ||
+        closing.has(info.targetId) ||
+        !info.openerId ||
+        !family.has(info.openerId)
+      )
+        return;
+      family.add(info.targetId);
+      closing.set(
+        info.targetId,
+        this.cdp.close(info.targetId, AbortSignal.timeout(2000)).then(
+          () => true,
+          () => false,
+        ),
+      );
+    };
+    const created = (event: {
+      targetInfo: { type: string; targetId: string; openerId?: string };
+    }) => {
+      if (event.targetInfo.type === "page") close(event.targetInfo);
+    };
+    targets.on("Target.targetCreated", created);
+    return async () => {
+      targets.off("Target.targetCreated", created);
+      // 사건을 놓친 창이 있으면 목록에서 한 번 더 찾는다
+      for (const info of await pages().catch(() => [])) close(info);
+      return (await Promise.all(closing.values())).filter(Boolean).length;
+    };
+  }
+
   session(id: string, signal: AbortSignal) {
     return this.connection.session(id, signal);
   }
