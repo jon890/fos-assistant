@@ -65,4 +65,4 @@ REQ6, REQ5 의 정기 작업 결과에 붙는 약관 안내, REQ3 의 정기 작
 
 ## 도메인 규칙 변경
 
-도메인 규칙 변경 없음: `docs/domain/` 이 없다. 이 기능이 바꾸는 다른 기능의 규칙(서버가 사람 없이 누르는 단추 목록)은 DECISION13 과 [로그인 정보 보관과 대화 안 로그인 스펙](../in-chat-login/spec.md) 의 REQ30, DECISION75 개정 줄이 갖는다.
+도메인 규칙 변경 없음: `docs/domain/` 이 없다. 이 기능이 바꾸는 다른 기능의 규칙(서버가 사람 없이 누르는 단추 목록)은 DECISION13 과 [로그인 정보 보관과 대화 안 로그인 스펙](../in-chat-login/spec.md) 의 REQ30, DECISION75 개정 줄이 갖는다. 같은 목록을 적은 [ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md) 의 개정 줄과 로그인 카드 설계의 갱신, 동의 문구 판정을 코드와 모델 중 어디에 둘지는 이 기능의 기술 설계가 정한다.
