@@ -367,8 +367,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = CheckTrigger.class, names = {"MANUAL", "EVENT", "BRIEFING"})
-    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 화면을 읽고 이동하고 누르지만, 꺼진 브라우저는 켜지 않는다")
+    @EnumSource(value = CheckTrigger.class, names = {"MANUAL"})
+    @DisplayName("쓰기를 켜지 않은 직접 돌린 먼저 살펴보기에서는 화면을 읽고 이동하고 누르지만, 꺼진 브라우저는 켜지 않는다")
     void checkTreeAcceptsBrowserTools(CheckTrigger trigger) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);

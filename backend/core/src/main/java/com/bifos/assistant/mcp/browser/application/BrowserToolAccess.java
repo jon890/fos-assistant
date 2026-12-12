@@ -38,6 +38,7 @@ public class BrowserToolAccess {
     private final UserBrowserRevival browsers;
     private final BrowserRefusalNotices notices;
     private final BrowserTurnRequests turns;
+    private final BriefingBrowserScope scope;
 
 
     public boolean canStart(McpCaller caller) {
@@ -64,7 +65,16 @@ public class BrowserToolAccess {
      * 브라우저 되살리기」).
      */
     public BrowserStart start(McpCaller caller) {
-        if (!canStart(caller)) {
+        return start(caller, false);
+    }
+
+
+    /**
+     * {@link #start(McpCaller)} 와 같고, 웹 서비스가 범위인 브리핑 루트의 열기({@code scopedOpen})면 살펴보기 트리여도 켠다(briefing-personalization 설계
+     * 「브라우저 켜기와 자리 기다림」).
+     */
+    public BrowserStart start(McpCaller caller, boolean scopedOpen) {
+        if (!scopedOpen && !canStart(caller)) {
             return BrowserStart.READY;
         }
         try {
@@ -110,6 +120,10 @@ public class BrowserToolAccess {
 
 
     public void post(McpCaller caller, Reason reason) {
+        if (scope.quiet(caller)) {
+            // 웹 서비스를 읽는 브리핑 루트는 거절 알림 줄을 남기지 않는다. 답 고치기의 줄이 그 서비스의 까닭을 알린다
+            return;
+        }
         try {
             notices.post(caller.executionId(), caller.originExecution().conversationId(), reason);
         } catch (RuntimeException ex) {

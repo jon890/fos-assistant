@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
@@ -82,8 +83,9 @@ class McpBrowserActGrantTest {
         when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
-                mock(BrowserTurnRequests.class)),
-            purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class));
+                mock(BrowserTurnRequests.class), TestBrowserScopes.none()),
+            purchase, contexts, mock(TaskKnowledgeTrail.class), ownedSites, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class),
+            TestBrowserScopes.none());
     }
 
 
@@ -146,7 +148,7 @@ class McpBrowserActGrantTest {
             new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Runtime.evaluate")));
         when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenReturn(Optional.empty());
         when(acts.act(eq(7L), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenThrow(crashed);
-        when(acts.click(eq(7L), eq("T1"), eq("e1"), any())).thenThrow(crashed);
+        when(acts.click(eq(7L), eq("T1"), eq("e1"), any(), eq(false))).thenThrow(crashed);
 
         String act = tools.act(caller, "T1", steps).toString();
         String click = tools.click(caller, "T1", "e1").toString();

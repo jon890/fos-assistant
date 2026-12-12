@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -27,6 +28,11 @@ public record PageRead(
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 쓰기가 아닌 누르기 링크의 목적지 칸이다. 서버가 옮기기에 쓰고 모델에는 주지 않는다({@link #modelElements()}). */
     public static final String HREF = "href";
+    /**
+     * 넓힌 누르기로 받을 수 있는 요소의 종류 칸이다({@code tab_like}, {@code undecided}). 읽기만 하는 범위의 판정에만 쓰고 모델에는 주지 않는다({@link
+     * #modelElements()}, briefing-personalization 설계 「넓힌 누르기」).
+     */
+    public static final String CLICK_KIND = "click_kind";
 
     public PageRead {
         elements = List.copyOf(elements);
@@ -39,16 +45,42 @@ public record PageRead(
     }
 
 
-    /** 모델에 줄 요소 목록이다. 링크의 목적지를 뺀다. */
+    /** 모델에 줄 요소 목록이다. 링크의 목적지와 넓힌 누르기 종류를 뺀다. */
     public List<Map<String, Object>> modelElements() {
         return elements.stream().map(each -> {
-            if (!each.containsKey(HREF)) {
+            if (!each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
                 return each;
             }
             Map<String, Object> copy = new LinkedHashMap<>(each);
             copy.remove(HREF);
+            copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
         }).toList();
+    }
+
+
+    /**
+     * 읽기만 하는 범위의 모델에 줄 요소 목록이다. {@link #modelElements()} 에 더해, 넓힌 누르기로 받는 요소({@link #wideClick})에도 {@code free_click} 을
+     * 붙여 모델이 {@code browser_page_click} 으로 누를 수 있다고 알게 한다.
+     *
+     * @param writeName 단추 이름이 쓰기 이름인가
+     */
+    public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
+        return elements.stream().map(each -> {
+            Map<String, Object> copy = new LinkedHashMap<>(each);
+            if (wideClick(each, writeName)) {
+                copy.put("free_click", true);
+            }
+            copy.remove(HREF);
+            copy.remove(CLICK_KIND);
+            return Collections.unmodifiableMap(copy);
+        }).toList();
+    }
+
+
+    /** 그 요소가 넓힌 누르기로 받는 요소인가. 넓힌 누르기 종류가 있고 이름이 쓰기 이름({@code writeName})이 아니어야 한다. */
+    public static boolean wideClick(Map<String, Object> element, Predicate<String> writeName) {
+        return element.containsKey(CLICK_KIND) && !writeName.test(String.valueOf(element.getOrDefault("label", "")));
     }
 
 

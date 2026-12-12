@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -49,7 +50,7 @@ class McpServiceConnectToolTest {
     private final BrowserToolAccess access = mock(BrowserToolAccess.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final BrowserRunFrames runFrames = mock(BrowserRunFrames.class);
-    private final McpServiceConnectTool tool = new McpServiceConnectTool(owners, requests, control, access, toolSites, runFrames);
+    private final McpServiceConnectTool tool = new McpServiceConnectTool(owners, requests, control, access, TestBrowserScopes.none(), toolSites, runFrames);
     private McpCaller caller;
 
 

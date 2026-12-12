@@ -30,6 +30,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import java.net.URI;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -145,8 +146,30 @@ public class BrowserTabControl {
     }
 
 
+    /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 가져갔다 돌려주면 새로 적힌다. */
+    public Optional<Instant> screenSince(Long userId) {
+        return running(userId).map(browser -> browser.browser().screenSince());
+    }
+
+
+    /**
+     * 지금 화면을 빈 화면으로 보낸다. 읽기만 하는 일이 연 화면을 일이 끝날 때 남기지 않으려고 쓴다(briefing-personalization 설계 「브리핑이 연 화면 닫기」). 꺼져
+     * 있으면 아무것도 하지 않고 켜지 않는다.
+     *
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     */
+    public void blankScreen(Long userId) {
+        withScreenAccess(userId, () -> goCurrent(userId, "about:blank", false));
+    }
+
+
     private Optional<CdpTarget> navigateCurrent(Long userId, String url, boolean start) {
         requireWebAddress(url);
+        return goCurrent(userId, url, start);
+    }
+
+
+    private Optional<CdpTarget> goCurrent(Long userId, String url, boolean start) {
         requireNotHeld(userId);
         if (start) {
             revival.ensureUsable(userId, BrowserUse.AUTOMATION);

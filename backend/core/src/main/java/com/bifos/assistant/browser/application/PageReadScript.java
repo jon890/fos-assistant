@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -72,6 +73,10 @@ final class PageReadScript {
             throw new UncheckedIOException(ex);
         }
     }
+
+
+    /** 읽기 식이 돌려주는 넓힌 누르기 종류다. 탭과 선택지 모양, 정할 수 없는 단추와 링크다. */
+    private static final Set<String> WIDE_KINDS = Set.of("tab_like", "undecided");
 
 
     /**
@@ -188,6 +193,10 @@ final class PageReadScript {
                 if (!href.isEmpty()) {
                     element.put(PageRead.HREF, href);
                 }
+            } else if (WIDE_KINDS.contains(row.path("click_kind").asString("")) && !row.path("toggle").asBoolean(false)
+                && !row.path("disabled").asBoolean(false) && ("link".equals(kind) || "button".equals(kind))) {
+                // 읽기만 하는 범위가 넓힌 누르기로 받을 수 있는 요소다. 모델에는 주지 않고 그 범위의 판정만 본다
+                element.put(PageRead.CLICK_KIND, row.path("click_kind").asString(""));
             }
             states(row, kind, element, options);
             elements.add(element);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
@@ -162,6 +163,16 @@ public class BrowserPageActs {
      * {@link PageClick.Status#OWNED_SITE} 로 끝낸다. 그때 결과의 사이트는 맡는 쪽 호스트다.
      */
     public PageClick click(Long userId, String tabId, String ref, Predicate<String> owned) {
+        return click(userId, tabId, ref, owned, false);
+    }
+
+
+    /**
+     * {@link #click(Long, String, String, Predicate)} 와 같고, {@code wide} 가 참이면 넓힌 누르기({@link PageRead#wideClick}, {@link WriteClickNames})도 카드 없이 받는다. 읽기만 하는
+     * 범위(아침 브리핑의 웹 서비스 읽기)가 쓴다. 탭과 선택지 모양, 정할 수 없는 단추와 제자리 링크를 누르되 이름이 쓰기 낱말을 담으면 받지 않는다. 넓힌 누르기는
+     * 링크도 옮기지 않고 요소를 누르며, 식이 같은 호출 안에서 넓힌 누르기 종류를 다시 본다(briefing-personalization 설계 「넓힌 누르기」).
+     */
+    public PageClick click(Long userId, String tabId, String ref, Predicate<String> owned, boolean wide) {
         if (owners.human(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
@@ -197,7 +208,7 @@ public class BrowserPageActs {
             try (CdpConnection connection = connector.connect(browser.cdp(), page.get().id(), event -> {
             }, () -> {
             })) {
-                status = clickOn(connection, browser, page.get(), ref, guard, () -> {
+                status = clickOn(connection, browser, page.get(), ref, guard, wide, () -> {
                     taken.set(true);
                     connection.close();
                 }, () -> taken.get() || owners.human(userId));
@@ -218,7 +229,7 @@ public class BrowserPageActs {
      * 가져갔으면 아무것도 하지 않고 {@link PageClick.Status#TAKEN_OVER} 다. 그 사이 가져가면 감시가 연결을 닫아 남은 명령이 가지 않는다.
      */
     private PageClick.Status clickOn(CdpConnection connection, RunningBrowser browser, CdpTarget page, String ref, ClickGuard guard,
-        Runnable takeOver, BooleanSupplier takenOver) {
+        boolean wide, Runnable takeOver, BooleanSupplier takenOver) {
         long context = BrowserTabControl.isolatedContext(connection);
         PageRead read = BrowserTabControl.readOn(connection, context, page.url(), guard.readable());
         if (read.status() == PageReadStatus.PAGE_UNREACHABLE) {
@@ -241,7 +252,8 @@ public class BrowserPageActs {
         if (Boolean.TRUE.equals(element.get().get("human_only"))) {
             return PageClick.Status.HUMAN_ONLY;
         }
-        if (!Boolean.TRUE.equals(element.get().get("free_click"))) {
+        boolean free = Boolean.TRUE.equals(element.get().get("free_click"));
+        if (!free && !(wide && PageRead.wideClick(element.get(), WriteClickNames::write))) {
             return PageClick.Status.WRITE_REQUIRED;
         }
         try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), page.id());
@@ -250,7 +262,7 @@ public class BrowserPageActs {
                 return PageClick.Status.TAKEN_OVER;
             }
             Object href = element.get().get(PageRead.HREF);
-            if ("link".equals(element.get().get("kind"))) {
+            if (free && "link".equals(element.get().get("kind"))) {
                 // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소)을 다시 지난다
                 if (!(href instanceof String target) || !guard.readable().test(target)) {
                     return PageClick.Status.NON_PUBLIC_ADDRESS;
@@ -262,7 +274,7 @@ public class BrowserPageActs {
                 return PageClick.Status.CLICKED;
             }
             String expression = PageReadScript.command(ref, "click", String.valueOf(element.get().get("kind")),
-                String.valueOf(element.get().get("label")), Map.of("free", true));
+                String.valueOf(element.get().get("label")), free ? Map.of("free", true) : Map.of("free", true, "wide", true));
             boolean ok = BrowserTabControl.evaluate(connection, context, expression).path("result").path("value").path("ok").asBoolean(false);
             return ok ? PageClick.Status.CLICKED : PageClick.Status.PAGE_CHANGED;
         }

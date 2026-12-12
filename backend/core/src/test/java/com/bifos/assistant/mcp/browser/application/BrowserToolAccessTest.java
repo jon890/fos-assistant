@@ -25,7 +25,7 @@ class BrowserToolAccessTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private final BrowserToolAccess access = new BrowserToolAccess(
-        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, mock(BrowserTurnRequests.class));
+        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none());
 
 
     private McpCaller caller() {

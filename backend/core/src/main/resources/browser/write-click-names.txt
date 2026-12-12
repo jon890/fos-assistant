@@ -1,0 +1,63 @@
+# 넓힌 누르기에서 받지 않는 단추 이름의 낱말이다. 한 줄에 낱말 하나이고 대소문자를 구분하지 않는다.
+# 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)에서 정할 수 없는 단추의 이름이 이 낱말을 담으면 쓰기로 보고 누르지 않는다.
+# 사이트 목록이 아니라 결제 단추를 이름으로 막는 것과 같은 일반 안전 목록이다.
+삭제
+지우기
+저장
+보내기
+전송
+등록
+예약
+신청
+수락
+거절
+참석
+불참
+초대
+게시
+확인
+제출
+결제
+구매
+주문
+취소
+탈퇴
+수정
+변경
+추가
+올리기
+공유
+구독
+가입
+로그아웃
+완료
+적용
+delete
+remove
+save
+send
+submit
+post
+publish
+book
+reserve
+apply
+accept
+decline
+reject
+invite
+confirm
+pay
+buy
+order
+cancel
+edit
+update
+add
+share
+subscribe
+sign up
+sign out
+log out
+logout
+done

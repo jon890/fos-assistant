@@ -450,6 +450,28 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("넓힌 누르기는 탭 모양과 정할 수 없는 단추를 넓힌 표시와 함께 누르고, 쓰기 이름 단추와 종류가 없는 단추, 켜고 끄는 요소는 받지 않는다")
+    void wideClickAcceptsTabLikeAndUndecidedButNotWrites() {
+        readValue = read("""
+            [{"ref":"e1","kind":"button","label":"다음 달","click_kind":"undecided"},
+            {"ref":"e2","kind":"button","label":"주간","click_kind":"tab_like"},
+            {"ref":"e3","kind":"button","label":"일정 삭제","click_kind":"undecided"},
+            {"ref":"e4","kind":"button","label":"검색"},
+            {"ref":"e5","kind":"input","label":"알림","toggle":true,"checked":false}]""");
+
+        assertThat(acts.click(OWNER, "T1", "e1", url -> false, false).status()).as("범위 밖의 누르기는 지금 그대로다").isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(commands()).isEmpty();
+
+        assertThat(acts.click(OWNER, "T1", "e1", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(OWNER, "T1", "e2", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(OWNER, "T1", "e3", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(OWNER, "T1", "e4", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(OWNER, "T1", "e5", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(commands()).hasSize(2).allSatisfy(command -> assertThat(String.valueOf(command)).contains("\"op\":\"click\"", "\"wide\":true"));
+    }
+
+
+    @Test
     @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 내부 주소로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
     void refusesWriteClicks() {
         readValue = read("""

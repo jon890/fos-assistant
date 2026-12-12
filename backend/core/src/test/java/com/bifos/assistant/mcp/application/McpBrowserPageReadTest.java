@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import java.util.function.Supplier;
 import static org.mockito.Mockito.reset;
@@ -85,7 +86,7 @@ class McpBrowserPageReadTest {
         when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none()), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class), TestBrowserScopes.none());
     }
 
 
@@ -151,8 +152,8 @@ class McpBrowserPageReadTest {
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
         when(tabs.navigate(7L, "https://shop.example.com/", true)).thenReturn(Optional.of(new CdpTarget("N1", "", "https://shop.example.com/")));
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null,
-            new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class)), mock(BrowserPurchaseGrant.class), null,
-            mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class));
+            new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none()), mock(BrowserPurchaseGrant.class), null,
+            mock(TaskKnowledgeTrail.class), ownedSites, earlierLogins, mock(LoginScreenGuard.class), TestBrowserScopes.none());
 
         Map<String, Object> opened = tools.open(caller, "https://shop.example.com/");
 

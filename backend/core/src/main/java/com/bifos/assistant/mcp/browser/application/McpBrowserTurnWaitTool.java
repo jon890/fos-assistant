@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -9,6 +10,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,10 +31,22 @@ public class McpBrowserTurnWaitTool {
 
     private final BrowserTurnRequests turns;
     private final BrowserToolSites toolSites;
+    private final BriefingBrowserScope scope;
 
 
     /** 차례가 오거나 상한이 지날 때까지 기다린다. 하위 작업은 기다리지 않고 멈추라고 답한다. */
     public Map<String, Object> await(McpCaller caller) {
+        // 범위가 없는 트리(맡긴 브리핑 실행, 사건 살펴보기)는 거절하고, 범위가 있는 루트는 지금 서비스의 마감만 본다
+        BrowserScopeAccess judged = scope.access(caller);
+        if (judged.refusal() != null) {
+            return judged.refusal();
+        }
+        if (judged.scoped()) {
+            Optional<Map<String, Object>> timeUp = scope.beforeWait(judged.root());
+            if (timeUp.isPresent()) {
+                return timeUp.get();
+            }
+        }
         if (caller.originExecution().subtaskId() != null) {
             return McpToolService.jsonFailure(Map.of("status", "subtask", "message", BrowserTurnRequests.SUBTASK_BLOCKED),
                 ToolFailureText.alternative("subtask", "기다리지 말고 지금 단계에서 멈추고 짧게 끝낸다"));
