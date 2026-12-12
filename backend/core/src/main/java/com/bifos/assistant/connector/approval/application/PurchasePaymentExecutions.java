@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
@@ -35,9 +37,6 @@ import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -63,6 +62,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class PurchasePaymentExecutions {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String SUMMARY = "{\"kind\":\"PAYMENT\",\"operation\":\"CREATE\"}";
+    /** 결제 넘기기의 알림 본문이다. 플러그인 이름 대신 할 일을 말한다. */
+    private static final HandoffNotice NOTICE = HandoffNotice.of(
+        NoticeBody.sentence("구매를 이어 가려면 열린 화면을 확인해 주세요.", "구매를 이어 가려면 열린 화면을 확인해 줘."));
     private final ConnectorActionRepository actions;
     private final LastPurchaseCard lastCards;
     private final ConnectorActionExecutionRepository contents;
@@ -83,6 +85,7 @@ public class PurchasePaymentExecutions {
     private final Clock clock;
     private final ConnectorApprovalBrowser browsers;
     private final PurchaseOrderScreens screens;
+    private final HandoffOpenings openings;
 
 
     /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
@@ -145,11 +148,8 @@ public class PurchasePaymentExecutions {
         var action = ConnectorAction.decided(binding.connection(), binding.agent().id(), origin, HermesToolName.of(binding.mcpServer(), tool),
             tool, new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE), true,
             Sha256.hex(UUID.randomUUID().toString()), Sha256.hex("{}"), now);
-        action.handOff(ActionHandoff.open(need, tab, now));
-        actions.saveAndFlush(action);
+        openings.open(action, ActionHandoff.open(need, tab, now), NOTICE);
         bodies.noteHandoff(action, explanation);
-        notify(action, need);
-        signals().publishAfterCommit(List.of(action));
         return action;
     }
 
@@ -178,9 +178,10 @@ public class PurchasePaymentExecutions {
                     remember(action, row, approved);
                 }
                 if (action.handoff() != null) {
-                    notify(action, action.handoff().need());
+                    openings.announce(action, NOTICE);
+                } else {
+                    signals().publishAfterCommit(List.of(action));
                 }
-                signals().publishAfterCommit(List.of(action));
                 return ConnectorCheckoutOutcome.AMOUNT_CHANGED.equals(action.errorCode());
             }
             return false;
@@ -300,14 +301,6 @@ public class PurchasePaymentExecutions {
             log.warn("결제 실행 응답을 확인하지 못했다 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
             return null;
         }
-    }
-
-
-    private void notify(ConnectorAction action, HandoffNeed need) {
-        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
-            NotificationKind.HANDOFF_REQUESTED, need.title(),
-            NoticeBody.sentence("구매를 이어 가려면 열린 화면을 확인해 주세요.", "구매를 이어 가려면 열린 화면을 확인해 줘."),
-            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
 
 

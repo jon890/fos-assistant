@@ -1,12 +1,13 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
@@ -27,10 +28,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Clock;
@@ -75,7 +73,6 @@ public class ConnectorHandoffs {
     private final NotificationService notifications;
     private final ConversationNotices conversations;
     private final ConnectorCatalogCache catalog;
-    private final BrowserHumanHold holds;
     private final BrowserLeftTabs leftTabs;
     private final ConnectorBrowserKeptTabs keptTabs;
     private final TaskScheduler scheduler;
@@ -88,6 +85,7 @@ public class ConnectorHandoffs {
     private final ConnectorActionBodyOpener opener;
     private final PurchasePaymentExecutions payments;
     private final ProactiveCheckGuard checkGuard;
+    private final HandoffOpenings openings;
 
 
     /**
@@ -127,18 +125,20 @@ public class ConnectorHandoffs {
         handoffs.findOpenOfConnector(action.userId(), action.conversationId(), action.connectorId()).stream()
             .filter(earlier -> !earlier.id().equals(action.id()) && plugin(earlier))
             .forEach(earlier -> close(earlier, true, HandoffOutcome.SUPERSEDED));
+        // 넘기기를 적은 갱신이 영속성 컨텍스트를 비웠으므로 적힌 줄을 다시 읽는다
+        ConnectorAction written = handoffs.findByDedupeKey(key).orElseThrow();
         if (request.need() == HandoffNeed.LOGIN) {
-            return handoffs.findByDedupeKey(key);
+            return Optional.of(written);
         }
-        announce(action, request.need());
+        announce(written);
         return Optional.empty();
     }
 
 
-    /** 미뤘던 로그인 넘기기의 알림과 변경 사건을 낸다. 부르는 쪽의 트랜잭션이 있으면 그 안에서, 없으면 새로 돈다. */
+    /** 적은 넘기기나 미뤘던 로그인 넘기기의 알림과 변경 사건을 낸다. 부르는 쪽의 트랜잭션이 있으면 그 안에서, 없으면 새로 돈다. */
     @Transactional
     public void announce(ConnectorAction action) {
-        announce(action, HandoffNeed.LOGIN);
+        openings.announce(action, HandoffNotice.of(titleOf(action.connectorId())));
     }
 
 
@@ -153,22 +153,18 @@ public class ConnectorHandoffs {
     @Transactional
     public boolean announceMissed(ConnectorAction action) {
         Optional<UUID> conversation = conversations.publicIdOf(action.conversationId());
-        if (conversation.isEmpty()
-            || notifications.notifiedSince(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId(), action.handoff().at())) {
+        if (conversation.isEmpty() || openings.announced(action)) {
             return false;
         }
         if (action.waiting() != null && action.status() == ActionStatus.FAILED) {
             redeliverEnded(action);
             return true;
         }
-        notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
-            NoticeBody.label("「" + titleOf(action.connectorId()) + "」"), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
-            action.publicId());
         if (action.status() == ActionStatus.WAITING) {
             // 주문서 채우기의 기다림은 다시 로그인 동안 전한 것으로 두었다. 이어 가기 도구가 이미 전한 줄이면 한 번 더 전해지지만 빠지는 것보다 낫다
             actionRows.reopenDelivery(action.id());
         }
-        afterCommit(action);
+        announce(action);
         return true;
     }
 
@@ -182,7 +178,7 @@ public class ConnectorHandoffs {
         if (redeliver) {
             actionRows.reopenDelivery(action.id());
         }
-        announce(action, HandoffNeed.LOGIN);
+        announce(action);
     }
 
 
@@ -219,29 +215,6 @@ public class ConnectorHandoffs {
     /** 카드가 뜨게 변경 사건만 낸다. 다시 로그인이 상한을 넘겨 도는 동안 쓴다. */
     public void changed(ConnectorAction action) {
         afterCommit(action);
-    }
-
-
-    private void announce(ConnectorAction action, HandoffNeed need) {
-        conversations.publicIdOf(action.conversationId())
-            .filter(conversation -> !watchingHold(action.userId(), need, conversation))
-            .ifPresent(conversation -> notifications.notify(
-                action.userId(),
-                NotificationKind.HANDOFF_REQUESTED,
-                need.title(),
-                NoticeBody.label("「" + titleOf(action.connectorId()) + "」"),
-                new NotificationTarget(NotificationTargetType.CONVERSATION, conversation),
-                action.publicId()));
-        afterCommit(action);
-    }
-
-
-    /**
-     * 사람이 그 대화의 패널에서 브라우저를 넘겨받아 생긴 넘기기인가. 보고 있는 대화의 카드라 알림은 소음이다(spec DECISION18). 카드는 그대로
-     * 낸다. 다른 대화나 「내 브라우저」 에서 넘겨받았으면 알린다.
-     */
-    private boolean watchingHold(Long userId, HandoffNeed need, UUID conversation) {
-        return need == HandoffNeed.HUMAN_BROWSER && holds.heldFrom(userId).filter(conversation.toString()::equals).isPresent();
     }
 
 

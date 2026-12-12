@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import org.mockito.InOrder;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
@@ -93,7 +94,8 @@ class BrowserLoginRequesterTest {
     /** 따라가기 기록은 실제로 남아야 하므로 진짜 객체를 감싸 부른 것만 본다. */
     private final LoginWaits waits = spy(new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices());
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices(),
+        new HandoffOpenings(actions, notifications, conversations, mock(BrowserHumanHold.class), events));
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 

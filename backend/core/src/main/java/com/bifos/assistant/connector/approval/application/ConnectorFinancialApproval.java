@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
@@ -39,10 +41,6 @@ import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -84,6 +82,7 @@ class ConnectorFinancialApproval {
     private final ConnectorActionBodies bodies;
     private final ConnectorWorkLogs workLogs;
     private final StoppedSubtaskActions stoppedSubtasks;
+    private final HandoffOpenings openings;
 
 
     ConnectorActionView approve(CurrentUser user, UUID actionId) {
@@ -176,8 +175,10 @@ class ConnectorFinancialApproval {
             if (action.status() == ActionStatus.EXECUTING) {
                 var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
                 boolean deferred = false;
+                Optional<HandoffNeed> handed = Optional.empty();
                 if (expectedTotal.isPresent()) {
-                    deferred = settleCheckout(action, row, executed, expectedTotal.getAsLong(), snapshot.executionArgsJson(), manifest.title());
+                    handed = settleCheckout(action, row, executed, expectedTotal.getAsLong(), snapshot.executionArgsJson());
+                    deferred = relogin(action, handed);
                 } else if (executed != null && executed.ok() && row.consumedAt() == null) {
                     // claim 없이 온 성공은 「claim 성공 없이 금융 POST 를 보내지 않는다」 는 계약과 어긋난다. 보냈는지 가릴 수 없으므로
                     // 성공과 실패 어느 쪽으로도 확정하지 않고 UNKNOWN 으로 남긴다(ADR-20261012 / financial-unsent-proof 개정).
@@ -210,6 +211,9 @@ class ConnectorFinancialApproval {
                         action.markDelivered(clock.instant());
                     }
                     events.publishEvent(new CheckoutLoginStopped(action.publicId(), action.userId(), redeliver));
+                } else if (handed.isPresent()) {
+                    // 결과 판정이 넘긴 화면이다. 플러그인 알림이 낸 넘기기와 같은 종류와 갈 곳으로 알리고 변경 사건을 낸다
+                    openings.announce(action, HandoffNotice.of(manifest.title()));
                 } else {
                     new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
                 }
@@ -239,34 +243,24 @@ class ConnectorFinancialApproval {
     /**
      * 주문서 채우기는 결과 판정이 끝내고 결제나 탭 확인을 넘긴다(ADR-20261113 / purchase-checkout). 잠근 줄만 받는다.
      *
-     * @return 로그인 화면에서 멈춰 넘기기 알림과 변경 사건을 다시 로그인 뒤로 미뤘으면 참
+     * @return 결과 판정이 연 넘기기의 종류. 넘기지 않았으면 빈 값
      */
-    private boolean settleCheckout(ConnectorAction action, ConnectorActionExecution row, CallResult executed, long expectedTotalKrw,
-        String executionArgsJson, String connectorTitle) {
+    private Optional<HandoffNeed> settleCheckout(ConnectorAction action, ConnectorActionExecution row, CallResult executed, long expectedTotalKrw,
+        String executionArgsJson) {
         Optional<HandoffNeed> need = ConnectorCheckoutOutcome.settle(action, row, executed, expectedTotalKrw, executionArgsJson, bodies,
             clock.instant());
-        boolean relogin = need.filter(HandoffNeed.LOGIN::equals).isPresent() && action.status() == ActionStatus.WAITING
-            && action.conversationId() != null;
-        if (!relogin) {
-            need.ifPresent(found -> notifyHandoff(action, found, connectorTitle));
-        }
         if (action.status() == ActionStatus.SUCCEEDED) {
             feedback.record(entry(action, FeedbackEventType.EXECUTION_SUCCEEDED, FeedbackActor.SYSTEM));
         } else if (action.status() == ActionStatus.FAILED) {
             feedback.record(entry(action, FeedbackEventType.EXECUTION_FAILED, FeedbackActor.SYSTEM).reason(action.errorCode()));
         }
-        return relogin;
+        return need;
     }
 
 
-    /** 결과 판정이 넘긴 화면의 알림이다. 플러그인 알림이 낸 넘기기와 같은 종류와 갈 곳이다. 대화 밖 실행이면 알리지 않는다. */
-    private void notifyHandoff(ConnectorAction action, HandoffNeed need, String connectorTitle) {
-        if (action.conversationId() == null) {
-            return;
-        }
-        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
-            NotificationKind.HANDOFF_REQUESTED, need.title(), NoticeBody.label("「" + connectorTitle + "」"),
-            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
+    /** 로그인 화면에서 멈춰 넘기기 알림과 변경 사건을 다시 로그인 뒤로 미루는가. */
+    private static boolean relogin(ConnectorAction action, Optional<HandoffNeed> handed) {
+        return handed.filter(HandoffNeed.LOGIN::equals).isPresent() && action.status() == ActionStatus.WAITING && action.conversationId() != null;
     }
 
 
