@@ -361,18 +361,15 @@ class McpBrowserTabToolsTest {
     @Test
     @DisplayName("브라우저를 켜거나 서비스에 요청하지 않아도 같은 순서와 정의로 화면 도구가 보인다")
     void listsScreenToolsWithoutBrowserRequests() throws Exception {
-        List<JsonNode> expected;
-        try (var input = new ClassPathResource("mcp/browser-tools.json").getInputStream()) {
-            expected = json.readTree(input).path("tools").valueStream().map(tool -> {
-                var schema = (ObjectNode)tool.path("inputSchema").deepCopy();
-                schema.remove("additionalProperties");
-                var definition = json.createObjectNode()
-                    .put("name", tool.path("name").asString())
-                    .put("description", tool.path("lead").asString() + " " + tool.path("description").asString());
-                definition.set("inputSchema", schema);
-                return (JsonNode)definition;
-            }).toList();
-        }
+        List<JsonNode> expected = browserToolResource().path("tools").valueStream().map(tool -> {
+            var schema = (ObjectNode)tool.path("inputSchema").deepCopy();
+            schema.remove("additionalProperties");
+            var definition = json.createObjectNode()
+                .put("name", tool.path("name").asString())
+                .put("description", tool.path("lead").asString() + " " + tool.path("description").asString());
+            definition.set("inputSchema", schema);
+            return (JsonNode)definition;
+        }).toList();
         var names = expected.stream().map(tool -> tool.path("name").asString()).collect(Collectors.toSet());
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/list");
 
@@ -380,6 +377,7 @@ class McpBrowserTabToolsTest {
 
         assertThat(listed).filteredOn(tool -> names.contains(tool.path("name").asString())).containsExactlyElementsOf(expected);
         assertThat(service.calls).isEmpty();
+        assertThat(browsers.get(dad.id())).isEmpty();
     }
 
 
@@ -573,6 +571,9 @@ class McpBrowserTabToolsTest {
         assertThat(text(bank)).contains("계좌 내역");
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).isFalse();
+        JsonNode texts = browserToolResource().path("texts");
+        assertThat(json.readTree(text(bank)).path("notice")).isEqualTo(texts.path("notice.page"));
+        assertThat(json.readTree(text(shot)).path("notice")).isEqualTo(texts.path("notice.shot"));
         assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
         assertThat(actions.findAll()).isEmpty();
         assertThat(call("browser_page_read", tabId("NOPE")).has("error")).isTrue();
@@ -963,6 +964,13 @@ class McpBrowserTabToolsTest {
             HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return json.readTree(response.body());
+    }
+
+
+    private JsonNode browserToolResource() throws Exception {
+        try (var input = new ClassPathResource("mcp/browser-tools.json").getInputStream()) {
+            return json.readTree(input);
+        }
     }
 
 
