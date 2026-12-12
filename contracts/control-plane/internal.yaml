@@ -1006,6 +1006,28 @@ paths:
       security:
       - serviceBearer: []
       summary: GET /internal/ops/connector-restart
+  /internal/ops/browser-images:
+    get:
+      tags:
+      - internal
+      operationId: browserImages
+      description: 운영 배포 검사가 켜진 사용자 브라우저의 이미지 태그와 이미지가 알린 commit 을 읽는다. 사용자 키, 이름, 프로필 경로, 주소는 담지 않는다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserImagesResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - serviceBearer: []
+      summary: GET /internal/ops/browser-images
   /internal/ops/deploy-intake/pause:
     post:
       tags:
@@ -1517,6 +1539,34 @@ components:
         runningExecutions:
           type: integer
           format: int32
+    BrowserImagesResponse:
+      type: object
+      required: [expectedCommit, browsers]
+      properties:
+        expectedCommit:
+          type: string
+          description: Control Plane 이 기대하는 브라우저 이미지 commit(40자리). 설정되지 않았으면 null 이다
+          nullable: true
+        browsers:
+          type: array
+          description: 지금 켜진 브라우저만 담는다
+          items:
+            $ref: '#/components/schemas/BrowserImageView'
+    BrowserImageView:
+      type: object
+      required: [image, commit, reachable]
+      properties:
+        image:
+          type: string
+          description: 그 컨테이너가 쓰는 이미지 태그. 읽지 못했으면 null 이다
+          nullable: true
+        commit:
+          type: string
+          description: 브라우저 서비스의 서명된 준비 응답이 알린 commit(40자리). 닿지 못했거나 알리지 않았으면 null 이다
+          nullable: true
+        reachable:
+          type: boolean
+          description: 브라우저 서비스가 서명된 응답으로 답했는가
     TokenView:
       type: object
       required: [access_token, expires_at]

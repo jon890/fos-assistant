@@ -4,11 +4,7 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.config.DeployIntakeProperties;
 import com.bifos.assistant.deploy.presentation.DeployIntakeDtos.PauseRequest;
 import com.bifos.assistant.deploy.presentation.DeployIntakeDtos.StatusResponse;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -51,14 +47,7 @@ public class DeployIntakeOpsController {
     }
 
 
-    /** 서비스 Bearer 토큰 하나를 시간 차이 없이 비교한다. 토큰이 설정되지 않았으면 늘 거절한다. */
     private void authenticate(String authorization) {
-        String secret = properties.token();
-        if (secret == null || secret.isBlank() || authorization == null || authorization.length() > 4096
-            || !MessageDigest.isEqual(
-                ("Bearer " + secret).getBytes(StandardCharsets.UTF_8),
-                authorization.getBytes(StandardCharsets.UTF_8))) {
-            throw new ApiException(ErrorCode.UNAUTHENTICATED, "deploy ops authentication rejected");
-        }
+        DeployOpsBearer.authenticate(properties.token(), authorization);
     }
 }

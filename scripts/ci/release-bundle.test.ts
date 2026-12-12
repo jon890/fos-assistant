@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import {
   GATEWAY_INPUT_PATHS,
   MIGRATION_SOURCES,
+  browserImageInputs,
   checkConnectorBundle,
   copyMigrations,
   gatewayInputs,
@@ -100,12 +101,13 @@ test("지금 저장소에는 gateway 입력 경로가 모두 있다", () => {
   }
 });
 
-test("release.json 은 정한 네 키만 내고 commit 과 digest 모양을 확인한다", () => {
+test("release.json 은 정한 다섯 키만 내고 commit, digest, 브라우저 이미지 입력의 모양을 확인한다", () => {
   const release = {
     commit: "b".repeat(40),
     backend_digest: DIGEST,
     web_digest: DIGEST,
     gateway_inputs: "hermes/plugins=c",
+    browser_image_inputs: `browser-image=${"d".repeat(40)}`,
   };
   const text = releaseJson({ ...release, extra: "x" } as typeof release);
   assert.deepEqual(Object.keys(JSON.parse(text)), [
@@ -113,6 +115,7 @@ test("release.json 은 정한 네 키만 내고 commit 과 digest 모양을 확�
     "backend_digest",
     "web_digest",
     "gateway_inputs",
+    "browser_image_inputs",
   ]);
   assert.deepEqual(JSON.parse(text), release);
   assert.ok(text.endsWith("}\n"));
@@ -128,6 +131,33 @@ test("release.json 은 정한 네 키만 내고 commit 과 digest 모양을 확�
     () => releaseJson({ ...release, gateway_inputs: "" }),
     /gateway_inputs/,
   );
+  for (const value of [
+    "",
+    "browser-image=abc",
+    `connectors=${"d".repeat(40)}`,
+  ]) {
+    assert.throws(
+      () => releaseJson({ ...release, browser_image_inputs: value }),
+      /browser_image_inputs/,
+      value,
+    );
+  }
+});
+
+test("브라우저 이미지 입력은 browser-image 아래가 바뀔 때만 달라지고, 경로가 없으면 실패한다", (t) => {
+  const { dir, commit } = gitRepo(t);
+  const missing = commit("notes/a.txt", "a\n");
+  assert.throws(() => browserImageInputs(dir, missing), /browser-image/);
+
+  const first = commit("browser-image/Dockerfile", "a\n");
+  const value = browserImageInputs(dir, first);
+  assert.match(value, /^browser-image=[0-9a-f]{40}$/);
+
+  const other = commit("backend/a.txt", "b\n");
+  assert.equal(browserImageInputs(dir, other), value);
+
+  const changed = commit("browser-image/service/a.ts", "c\n");
+  assert.notEqual(browserImageInputs(dir, changed), value);
 });
 
 test("migration 은 sql/ 와 java/ 에 원본 파일 이름과 내용 그대로 들어간다", (t) => {

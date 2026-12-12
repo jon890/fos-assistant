@@ -14,8 +14,8 @@ on:
       - 'backend/docs/**'
       - 'web/docs/**'
       - 'hermes/docs/**'
-      # 사용자 브라우저 이미지는 여기서 게시하지 않는다. 운영 저장소가 우리 환경 값으로 빌드한다.
-      - 'browser-image/**'
+      # 사용자 브라우저 이미지는 여기서 빌드하지 않지만 browser-image/ 만 바꾼 commit 도 게시한다.
+      # 묶음의 browser_image_inputs 가 바뀌어야 운영 저장소가 그 commit 으로 이미지를 빌드한다.
       - '.github/workflows/browser-image.yml'
       - 'LICENSE'
       - '**/README.md'

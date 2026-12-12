@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
@@ -61,6 +62,7 @@ public class UserBrowserService {
     private final BrowserHumanHold holds;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
+    private final BrowserImageVersions images;
     /** 중계가 다른 전이를 기다리는 동안 쉬는 함수다. 시험이 바꿔 끼워 그 사이에 줄을 바꾼다. */
     Consumer<Duration> sleeper = UserBrowserService::sleep;
 
@@ -319,7 +321,7 @@ public class UserBrowserService {
 
 
     /**
-     * 서비스가 서명이 확인되고 동작 목록이 맞는 준비 응답을 주면 아직 {@code STARTING} 인 동안 복원된 탭을 닫고 대기 쿠키를 지운 뒤 열어 준다.
+     * 서비스가 서명이 확인되고 동작 목록이 맞는 준비 응답을 주면(commit 만 다른 응답도 같다) 아직 {@code STARTING} 인 동안 복원된 탭을 닫고 대기 쿠키를 지운 뒤 열어 준다.
      * 컨테이너가 끝났으면 다 기다리지 않는다. 시간이 지났을 때 서비스의 마지막 답이 맞지 않거나 닿지 못함이면 {@code service_unready} 다.
      */
     private Optional<String> awaitReady(UserBrowser browser, String containerId) {
@@ -330,7 +332,12 @@ public class UserBrowserService {
             if (address.isPresent()) {
                 last = service.state(containerId, address.get(), BrowserUse.AUTOMATION, false);
             }
-            if (address.isPresent() && last == ServiceState.READY) {
+            if (address.isPresent() && last == ServiceState.STALE) {
+                // 새로 켠 브라우저가 이미 다른 commit 을 알린다. 지금 태그의 이미지가 그렇다. 켜기는 막지 않고 운영 배포 검사가 알아채게 둔다
+                log.warn("user browser started with unexpected image commit id={}", browser.id());
+                images.startedStale(containerId);
+            }
+            if (address.isPresent() && (last == ServiceState.READY || last == ServiceState.STALE)) {
                 service.trim(browser.id(), containerId, address.get());
                 // 끝내 붙지 않아도 켜기를 실패로 두지 않는다. 원격 화면은 서비스가 붙지 않아도 보인다
                 if (!service.awaitAttached(containerId, address.get(), () -> Duration.between(clock.instant(), deadline), POLL_INTERVAL, sleeper)) {

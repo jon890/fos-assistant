@@ -11,7 +11,7 @@
 //   /migrations/sql/           backend/core/src/main/resources/db/migration 의 파일 그대로
 //   /migrations/java/          backend/core/src/main/java/db/migration 의 파일 그대로
 //   /schema/data-schema.md     backend/docs/data-schema.md
-//   /release.json              commit, backend_digest, web_digest, gateway_inputs
+//   /release.json              commit, backend_digest, web_digest, gateway_inputs, browser_image_inputs
 //
 // 배치와 키는 운영 저장소가 상수로 읽는 계약이다. 근거는 docs/adr/ADR-20261201-publish-images.md 가 갖는다.
 // 운영 값(주소, 경로, 계정)은 받지 않는다. 공개 CI 에서 돈다.
@@ -41,6 +41,10 @@ export const GATEWAY_INPUT_PATHS = [
   "backend/core/src/main/java/com/bifos/assistant/mcp",
 ];
 
+// 사용자 브라우저 이미지의 입력이다. 운영 저장소가 지난 배포의 값과 다를 때 그 commit 으로 이미지를 빌드한다.
+// gateway 입력과 같은 `경로=tree id` 모양이고 항목은 하나다. 경로가 없으면 게시를 실패로 둔다.
+export const BROWSER_IMAGE_INPUT_PATH = "browser-image";
+
 export const MIGRATION_SOURCES = {
   sql: "backend/core/src/main/resources/db/migration",
   java: "backend/core/src/main/java/db/migration",
@@ -55,6 +59,7 @@ export type Release = {
   backend_digest: string;
   web_digest: string;
   gateway_inputs: string;
+  browser_image_inputs: string;
 };
 
 function git(root: string, args: string[]) {
@@ -94,6 +99,35 @@ export function gatewayInputs(root: string, commit: string): string {
   return parts.join(";");
 }
 
+/**
+ * commit 의 브라우저 이미지 경로를 `browser-image=<tree id>` 로 낸다. 경로가 없거나 디렉터리가 아니면 던진다.
+ * 같은 commit 이면 언제나 같은 값이다.
+ */
+export function browserImageInputs(root: string, commit: string): string {
+  if (!COMMIT.test(commit))
+    throw new Error(`commit 이 40자리 SHA 가 아니다: ${commit}`);
+  let tree: string;
+  try {
+    tree = git(root, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `${commit}:${BROWSER_IMAGE_INPUT_PATH}`,
+    ]);
+  } catch {
+    throw new Error(`브라우저 이미지 경로가 없다: ${BROWSER_IMAGE_INPUT_PATH}`);
+  }
+  if (git(root, ["cat-file", "-t", tree]) !== "tree")
+    throw new Error(
+      `브라우저 이미지 입력이 디렉터리가 아니다: ${BROWSER_IMAGE_INPUT_PATH}`,
+    );
+  return `${BROWSER_IMAGE_INPUT_PATH}=${tree}`;
+}
+
+const BROWSER_IMAGE_INPUTS = new RegExp(
+  `^${BROWSER_IMAGE_INPUT_PATH}=[0-9a-f]{40}$`,
+);
+
 export function releaseJson(release: Release): string {
   if (!COMMIT.test(release.commit))
     throw new Error(`commit 이 40자리 SHA 가 아니다: ${release.commit}`);
@@ -102,8 +136,18 @@ export function releaseJson(release: Release): string {
       throw new Error(`${key} 가 sha256:<64자리> 가 아니다: ${release[key]}`);
   }
   if (!release.gateway_inputs) throw new Error("gateway_inputs 가 비었다");
-  const { commit, backend_digest, web_digest, gateway_inputs } = release;
-  return `${JSON.stringify({ commit, backend_digest, web_digest, gateway_inputs }, null, 2)}\n`;
+  if (!BROWSER_IMAGE_INPUTS.test(release.browser_image_inputs ?? ""))
+    throw new Error(
+      `browser_image_inputs 가 ${BROWSER_IMAGE_INPUT_PATH}=<40자리 tree id> 가 아니다: ${release.browser_image_inputs}`,
+    );
+  const {
+    commit,
+    backend_digest,
+    web_digest,
+    gateway_inputs,
+    browser_image_inputs,
+  } = release;
+  return `${JSON.stringify({ commit, backend_digest, web_digest, gateway_inputs, browser_image_inputs }, null, 2)}\n`;
 }
 
 /** migration 디렉터리의 파일을 이름과 내용 그대로 옮긴다. 하위 디렉터리는 운영의 판정이 받지 않아 실패한다. */
@@ -167,6 +211,7 @@ function stage(options: {
     backend_digest: options.backendDigest,
     web_digest: options.webDigest,
     gateway_inputs: gatewayInputs(ROOT, commit),
+    browser_image_inputs: browserImageInputs(ROOT, commit),
   });
   writeFileSync(join(out, "release.json"), release);
   console.log(release.trimEnd());
