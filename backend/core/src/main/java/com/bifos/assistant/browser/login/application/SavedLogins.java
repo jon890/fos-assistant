@@ -142,6 +142,12 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
+    /** 그 사이트 줄의 가장 최근 다시 로그인이 사람이 할 단계에서 멈췄는가({@link SavedLoginHistory#lastNeededHuman}). 줄이 없으면 거짓이다. */
+    public boolean lastNeededHuman(Long userId, String site) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.readHistory().lastNeededHuman()).isPresent();
+    }
+
+
     /** 다시 로그인에 쓸 수 있는 줄이 하나라도 있는가. 없으면 부르는 쪽이 기다리지 않고 바로 카드를 띄운다. */
     public boolean anyReady(Long userId) {
         return available() && repository.findByUserIdOrderBySiteAsc(userId).stream().anyMatch(SavedLogins::ready);
@@ -205,6 +211,12 @@ public class SavedLogins implements BrowserStartupCookies {
                 row.replaceHistory(row.readHistory().add(had ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED, SavedLoginReason.METHOD, now));
             }
         });
+    }
+
+
+    /** 그 사이트에 값이나 로그인 방식이 있는 로그인 줄이 있는가. 「저장한 로그인」 목록에 보이는 줄이다. 값을 풀지 않는다. */
+    public boolean listed(Long userId, String site) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.hasValues() || row.hasMethod()).isPresent();
     }
 
 

@@ -488,6 +488,89 @@ paths:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/briefing/connectors/{connectorId}/instruction
       description: 그 서비스의 지침을 바꾼다. 빈 글이나 null 은 비우기다. 앞뒤 빈칸을 뺀 2,000자를 넘으면 400 VALIDATION_FAILED, 요청자의 그 연결 행이 없으면 404 CONNECTOR_NOT_FOUND, 저장된 지침 칸을 풀지 못하면 409 BRIEFING_ITEMS_UNREADABLE 이다
+  /api/v1/briefing/web-services:
+    post:
+      tags:
+      - proactive
+      operationId: addBriefingWebService
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefingWebServiceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefingSetting'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/briefing/web-services
+      description: 브리핑이 내 브라우저로 읽을 웹 서비스를 더한다. site 는 요청자의 저장한 로그인 사이트이고 url 은 바로 열 https 주소다. 둘 가운데 하나는 꼭 준다. read 가 비면 400 BRIEFING_WEB_READ_REQUIRED, 요청자의 저장한 로그인에 그 site 가 없으면 404 SAVED_LOGIN_NOT_FOUND, https 가 아니면 400 BRIEFING_WEB_NOT_HTTPS, 공개 웹 주소가 아니거나 OAuth 승인 요청 주소면 400 BRIEFING_WEB_NOT_PUBLIC, 플러그인이 맡는 사이트면 400 BRIEFING_WEB_OWNED_SITE, url 의 등록 도메인이 site 와 다르면 400 BRIEFING_WEB_SITE_MISMATCH, 저장된 칸을 풀지 못하면 409 BRIEFING_ITEMS_UNREADABLE 이다
+  /api/v1/briefing/web-services/{id}:
+    patch:
+      tags:
+      - proactive
+      operationId: updateBriefingWebService
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefingWebServicePatch'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefingSetting'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/briefing/web-services/{id}
+      description: 그 웹 서비스의 켜짐이나 읽을 것을 바꾼다. 준 칸만 바꾼다. 요청자의 목록에 그 번호가 없으면 404 BRIEFING_WEB_SERVICE_NOT_FOUND, read 를 빈 글로 바꾸면 400 BRIEFING_WEB_READ_REQUIRED 다
+    delete:
+      tags:
+      - proactive
+      operationId: deleteBriefingWebService
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefingSetting'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/briefing/web-services/{id}
+      description: 그 웹 서비스와 읽을 것을 지운다. 요청자의 목록에 그 번호가 없으면 404 BRIEFING_WEB_SERVICE_NOT_FOUND 다
   /api/v1/follow-ups:
     get:
       tags:
@@ -1308,6 +1391,7 @@ components:
       - nextFireAt
       - instruction
       - connectors
+      - webServices
       properties:
         enabled:
           type: boolean
@@ -1328,6 +1412,63 @@ components:
           nullable: true
           items:
             $ref: '#/components/schemas/Connector'
+        webServices:
+          type: array
+          nullable: true
+          description: 브리핑이 내 브라우저로 읽는 웹 서비스다. 더한 순서이고, 저장된 칸을 풀지 못했으면 null 이다
+          items:
+            $ref: '#/components/schemas/BriefingWebService'
+    BriefingWebService:
+      type: object
+      required:
+      - id
+      - name
+      - url
+      - read
+      - enabled
+      - loginRequired
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: 저장한 로그인의 사이트 이름이나 주소의 등록 도메인이다. 더할 때 정하고 바꾸지 않는다
+        url:
+          type: string
+        read:
+          type: string
+          description: 브리핑이 그 사이트에서 읽을 것이다
+        enabled:
+          type: boolean
+        loginRequired:
+          type: boolean
+          description: 마지막 읽기에서 로그인이 풀려 사람이 로그인해야 하는가
+    BriefingWebServiceRequest:
+      type: object
+      required:
+      - read
+      properties:
+        site:
+          type: string
+          nullable: true
+          description: 요청자의 저장한 로그인 사이트(등록 도메인)다
+        url:
+          type: string
+          nullable: true
+          description: 바로 열 https 주소다. 2,048자까지다. 없으면 site 의 첫 화면이다
+        read:
+          type: string
+          description: 무엇을 읽을지다. 앞뒤 빈칸을 뺀 2,000자까지다
+    BriefingWebServicePatch:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          nullable: true
+        read:
+          type: string
+          nullable: true
+          description: 무엇을 읽을지다. 앞뒤 빈칸을 뺀 2,000자까지다
     Connector:
       type: object
       required:

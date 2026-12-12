@@ -379,6 +379,18 @@ public enum ErrorCode {
     TASK_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST),
     /** 아침 브리핑 줄의 서비스 지침 칸을 풀지 못해 고칠 수 없다(briefing-personalization 설계 「저장」). */
     BRIEFING_ITEMS_UNREADABLE(HttpStatus.CONFLICT),
+    /** 아침 브리핑에 더하려는 웹 서비스의 「무엇을 읽을지」 가 비었다(briefing-personalization 설계 「웹 서비스 항목」). */
+    BRIEFING_WEB_READ_REQUIRED(HttpStatus.BAD_REQUEST),
+    /** 아침 브리핑에 더하려는 웹 서비스의 주소가 {@code https} 가 아니다. */
+    BRIEFING_WEB_NOT_HTTPS(HttpStatus.BAD_REQUEST),
+    /** 아침 브리핑에 더하려는 웹 서비스의 주소가 공개 웹 주소가 아니거나 OAuth 승인 요청 주소다. */
+    BRIEFING_WEB_NOT_PUBLIC(HttpStatus.BAD_REQUEST),
+    /** 아침 브리핑에 더하려는 웹 서비스의 사이트를 플러그인이 맡는다. 내 브라우저가 열지 않는 주소다. */
+    BRIEFING_WEB_OWNED_SITE(HttpStatus.BAD_REQUEST),
+    /** 아침 브리핑에 더하려는 웹 서비스의 주소가 함께 준 저장한 로그인 사이트와 등록 도메인이 다르다. */
+    BRIEFING_WEB_SITE_MISMATCH(HttpStatus.BAD_REQUEST),
+    /** 요청자의 아침 브리핑에 그 번호의 웹 서비스가 없다. 남의 번호도 같은 응답이다. */
+    BRIEFING_WEB_SERVICE_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 경로가 받지 않는 메서드로 왔다. 받는 메서드는 {@code Allow} 헤더가 적는다. */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
     /** 없는 경로다. 지운 경로를 옛 화면이 부를 때도 여기 온다. */

@@ -35,6 +35,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.application.BriefingSchedules;
+import com.bifos.assistant.task.application.BriefingWebReads;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -80,6 +81,9 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
     @Autowired
     BriefingSchedules briefings;
+
+    @Autowired
+    BriefingWebReads webSettings;
 
     @Autowired
     TaskRunStarter starter;
@@ -287,7 +291,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
 
     private MockMvc mvc(CurrentUserProvider currentUser) {
-        return MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings))
+        return MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();

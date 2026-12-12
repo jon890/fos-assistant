@@ -1,0 +1,1 @@
+아침 브리핑에 웹 서비스를 더하고 바꾸고 지우는 `POST /api/v1/briefing/web-services`, `PATCH`, `DELETE /api/v1/briefing/web-services/{id}` 와 설정 응답의 `webServices` 칸, 오류 code `BRIEFING_WEB_READ_REQUIRED`, `BRIEFING_WEB_NOT_HTTPS`, `BRIEFING_WEB_NOT_PUBLIC`, `BRIEFING_WEB_OWNED_SITE`, `BRIEFING_WEB_SITE_MISMATCH`, `BRIEFING_WEB_SERVICE_NOT_FOUND` 를 더했다.
