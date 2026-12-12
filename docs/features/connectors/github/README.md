@@ -8,7 +8,7 @@ covers: `connectors/github/`
 이슈 도구와 같은 App 을 쓰는 연결의 해제(PR1), 그 해제의 안내 문구(PR1 화면), 코드 리뷰 도구(PR2)를 모두 구현했다.
 연결부터 이슈 등록까지의 흐름과 도구 정책, 권한, 보안 규칙은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
-처음 볼 곳은 이렇다.
+처음 볼 곳은 아래와 같다.
 
 - 코드: [`connectors/github/`](../../../../connectors/github). 선언은 `connectors/github/assistant.json`, 전용 테스트는 [`tests/`](../../../../connectors/github/tests)
 - 사용자 안내: [GitHub 플러그인 README](../../../../connectors/github/README.md)
