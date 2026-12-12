@@ -42,6 +42,8 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     static final Duration ACT_MARGIN = Duration.ofSeconds(5);
     /** 서비스가 받는 마감의 상한이다. 이미지의 {@code protocol.ts} 가 원본이다. */
     static final Duration MAX_DEADLINE = Duration.ofSeconds(120);
+    /** 여는 항목을 누른 뒤 서비스가 이동과 새 창을 지키는 시간의 상한이다. 이미지의 {@code entry.ts} 가 원본이다(1초와 5초). */
+    static final Duration ENTRY_GUARD = Duration.ofSeconds(6);
     /** 멈춤의 마감이다. 서비스는 화면 동작의 줄을 서지 않고 바로 답한다. */
     static final Duration STOP_DEADLINE = Duration.ofSeconds(2);
     /** 문서 한 건의 마감이다. 옮기기 전 문서 읽기의 시간 초과와 같다. */
@@ -57,6 +59,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
     private static final Pattern TAB_ID = Pattern.compile("^[A-Za-z0-9]{1,128}$");
     private static final Set<String> STOPPED = Set.of(CHANGED, CLEARED, TAKEN, FAILED);
+    private static final Set<String> ENTRY_STOPPED = Set.of(CHANGED, REFUSED, UNGUARDED, TAKEN, FAILED);
     private static final String JPEG = "image/jpeg";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -142,6 +145,22 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.containerId(), target.cdp(),
             deadline.compareTo(MAX_DEADLINE) > 0 ? MAX_DEADLINE : deadline, false, TOOL, json(body)), rules.ownedSites(),
             result -> readActed(result, act.steps().size()));
+    }
+
+
+    @Override
+    public Reply<Entered> entry(Target target, Entry entry, Rules rules) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("actId", entry.actId());
+        body.put("tabId", entry.tabId());
+        body.put("documentUrl", entry.documentUrl());
+        body.put("document", entry.document());
+        body.put("target", target(entry.target()));
+        body.put("site", entry.site());
+        judged(body, rules);
+        // 요소 하나를 누르는 기다림 상한에 누른 뒤 지키는 시간을 더한다
+        return reply(ServiceOperation.SCREEN_ENTRY, client.call(ServiceOperation.SCREEN_ENTRY, target.containerId(), target.cdp(),
+            STEP_DEADLINE.plus(ENTRY_GUARD).plus(ACT_MARGIN), false, TOOL, json(body)), rules.ownedSites(), BrowserServiceScreens::readEntered);
     }
 
 
@@ -289,6 +308,27 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     }
 
 
+    /** 여는 항목 누르기의 답을 읽는다. 눌렀으면 멈춘 까닭이 없고, 누르지 않았으면 까닭이 있어야 한다. 끊은 이동과 닫은 창의 수는 0 이상이다. */
+    private static Optional<Entered> readEntered(JsonNode result) {
+        Optional<String> tab = tabId(result.path("tabId"));
+        Optional<ActTarget> target = readTarget(result.path("target"));
+        JsonNode clicked = result.path("clicked");
+        JsonNode cut = result.path("cut");
+        JsonNode closed = result.path("closed");
+        String stopped = result.has("stopped") ? result.path("stopped").asString("") : null;
+        if (tab.isEmpty() || target.isEmpty() || !clicked.isBoolean() || !cut.isIntegralNumber() || cut.asInt() < 0 || !closed.isIntegralNumber()
+            || closed.asInt() < 0 || !result.path("beforeUrl").isString() || !result.path("document").isString()
+            || !result.path("afterUrl").isString()) {
+            return Optional.empty();
+        }
+        if (clicked.asBoolean() ? stopped != null : stopped == null || !ENTRY_STOPPED.contains(stopped)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Entered(tab.get(), clicked.asBoolean(), stopped, cut.asInt(), closed.asInt(), result.path("beforeUrl").asString(),
+            result.path("document").asString(), target.get(), result.path("afterUrl").asString()));
+    }
+
+
     private static Optional<ActTarget> readTarget(JsonNode target) {
         JsonNode state = target.path("state");
         boolean known = state.isBoolean() || state.isString() && ("unknown".equals(state.asString()) || state.asString().isEmpty());
@@ -355,18 +395,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
     /** 단계 하나의 칸이다. 없는 칸은 보내지 않는다. */
     private static Map<String, Object> step(ActStep step) {
-        Map<String, Object> target = new LinkedHashMap<>();
-        target.put("ref", step.target().ref());
-        target.put("kind", step.target().kind());
-        target.put("label", step.target().label());
-        target.put("human", step.target().human());
-        target.put("state", step.target().state());
-        if (step.target().rows() != null) {
-            target.put("rows", step.target().rows());
-        }
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("action", step.action());
-        row.put("target", target);
+        row.put("target", target(step.target()));
         if (step.text() != null) {
             row.put("text", step.text());
         }
@@ -383,6 +414,21 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             row.put("allowHuman", true);
         }
         return row;
+    }
+
+
+    /** 대상 줄의 칸이다. 화면 전체의 요소 줄은 있을 때만 보낸다. */
+    private static Map<String, Object> target(ActTarget sent) {
+        Map<String, Object> target = new LinkedHashMap<>();
+        target.put("ref", sent.ref());
+        target.put("kind", sent.kind());
+        target.put("label", sent.label());
+        target.put("human", sent.human());
+        target.put("state", sent.state());
+        if (sent.rows() != null) {
+            target.put("rows", sent.rows());
+        }
+        return target;
     }
 
 

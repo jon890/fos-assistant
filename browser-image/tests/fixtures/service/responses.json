@@ -33,6 +33,10 @@
   "screen.act_stopped": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 1, "stopped": "changed", "steps": [
     {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e1", "kind": "input", "label": "이름", "human": false, "state": ""}}]}}},
   "screen.act_taken": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "taken", "steps": []}}},
+  "screen.entry": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "clicked": true, "cut": 0, "closed": 0, "beforeUrl": "https://screen.example/", "document": "1",
+    "target": {"ref": "e2", "kind": "link", "label": "간편인증", "human": true, "state": ""}, "afterUrl": "https://screen.example/simple"}}},
+  "screen.entry_refused": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "clicked": false, "cut": 0, "closed": 0, "beforeUrl": "https://screen.example/", "document": "1",
+    "target": {"ref": "e2", "kind": "link", "label": "간편인증", "human": true, "state": ""}, "stopped": "refused", "afterUrl": "https://screen.example/"}}},
   "screen.stop": {"status": 200, "body": {"ok": true, "result": {}}},
   "blocked_site": {"status": 403, "signed": true, "body": {"ok": false, "code": "blocked_site"}},
   "owned_site": {"status": 403, "signed": true, "body": {"ok": false, "code": "owned_site", "connectorId": "probe"}},
