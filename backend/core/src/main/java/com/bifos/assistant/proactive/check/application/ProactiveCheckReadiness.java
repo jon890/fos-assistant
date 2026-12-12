@@ -4,6 +4,7 @@ import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
+import com.bifos.assistant.agent.domain.ToolsetGroups;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlocker;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlockerCode;
@@ -32,9 +33,9 @@ public class ProactiveCheckReadiness {
     /**
      * 막는 toolset 이다. {@code cronjob} 이 건 예약 작업은 Control Plane 이 세지도 멈추지도 못하고 살펴보기가 끝난 뒤에도 돈다.
      * 위임과 되묻기는 막지 않는다. 사람이 없는 실행에서는 실행 중에 {@code EventToolGuard} 가 Hermes 내장 위임과 되묻기 호출을 막는다
-     * (스펙 open-agent-tools DECISION23).
+     * (스펙 open-agent-tools DECISION23). 목록은 배포 묶음과 함께 {@link ToolsetGroups} 의 리소스 하나에서 읽는다.
      */
-    static final Set<String> ALWAYS_BLOCKED_TOOLSETS = Set.of("cronjob");
+    static final Set<String> ALWAYS_BLOCKED_TOOLSETS = ToolsetGroups.UNATTENDED_BLOCKED;
 
     private final LiveProperties<ProactiveCheckProperties> properties;
     private final HermesToolsetClient toolsets;

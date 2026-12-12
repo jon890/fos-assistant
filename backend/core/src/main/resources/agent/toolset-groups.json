@@ -1,0 +1,4 @@
+{
+  "sandboxed": ["code_execution", "file", "image_gen", "terminal", "video_gen", "vision"],
+  "unattended_blocked": ["cronjob"]
+}
