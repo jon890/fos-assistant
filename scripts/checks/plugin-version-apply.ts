@@ -22,13 +22,19 @@ if (import.meta.main) {
     );
     process.exit(2);
   }
-  execFileSync(
-    process.execPath,
-    [join(ROOT, "scripts/checks/plugin-changes.ts"), ...args],
-    { cwd: process.cwd(), stdio: "inherit" },
-  );
-  execFileSync(process.env.PYTHON || "python3", [join(ROOT, EXPORT)], {
-    cwd: process.cwd(),
-    stdio: "inherit",
-  });
+  try {
+    execFileSync(
+      process.execPath,
+      [join(ROOT, "scripts/checks/plugin-changes.ts"), ...args],
+      { cwd: process.cwd(), stdio: "inherit" },
+    );
+    execFileSync(process.env.PYTHON || "python3", [join(ROOT, EXPORT)], {
+      cwd: process.cwd(),
+      stdio: "inherit",
+    });
+  } catch (error) {
+    // 앞 단계가 실패하면 자료를 만들지 않고, 봇이 낡은 자료로 PR 을 올리지 않게 실패로 끝낸다.
+    const status = (error as { status?: number | null }).status;
+    process.exit(typeof status === "number" && status !== 0 ? status : 1);
+  }
 }

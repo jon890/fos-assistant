@@ -65,6 +65,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # 버전 반영과 자료 생성은 publish-version.sh 가 최신 main 에서 한다. 빌드도 같은 main 에서 해
+          # 그 사이 들어온 진입 파일 경로 변경을 놓치지 않는다. 반영 중에 main 이 또 바뀌면 그 실행은 실패할 수 있다.
+          git checkout -q --detach origin/main
           python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.3'
           for connector in connectors/*/; do
             [ -f "$connector/assistant.json" ] || continue
