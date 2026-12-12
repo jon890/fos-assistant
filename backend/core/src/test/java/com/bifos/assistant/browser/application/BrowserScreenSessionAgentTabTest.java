@@ -19,7 +19,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -73,7 +72,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("Control Plane 이 쥔 탭에는 누르기, 휠, 스크롤, 키, 글자, 주소, 뒤로, 새로 고침, 확인 창 입력을 보내지 않고 탭 선택도 무시한다")
+    @DisplayName("Control Plane 이 쥔 탭에는 누르기, 휠, 스크롤, 키, 글자, 주소, 뒤로, 새로 고침, 확인 창 입력을 보내지 않는다")
     void dropsInputsOnAgentTab() {
         cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
@@ -81,18 +80,17 @@ class BrowserScreenSessionAgentTabTest {
         cdp.frame("T1", 400, 800, 1);
         int before = cdp.sent.size();
 
-        session.input(new BrowserScreenInput(Kind.MOUSE, "down", 0.5, 0.5, 0, null, null, null, null, 0, 0));
-        session.input(new BrowserScreenInput(Kind.WHEEL, null, 0.5, 0.5, -300, null, null, null, null, 0, 0));
-        session.input(new BrowserScreenInput(Kind.SCROLL, "top", 0, 0, 0, null, null, null, null, 0, 0));
-        session.input(input(Kind.KEY, "Enter", null, null, null));
-        session.input(input(Kind.TEXT, null, "비밀", null, null));
-        session.input(input(Kind.NAVIGATE, null, null, "https://example.com/x", null));
-        session.input(input(Kind.BACK, null, null, null, null));
-        session.input(input(Kind.RELOAD, null, null, null, null));
-        session.input(new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, null, 0, 0));
+        session.input(new BrowserScreenInput(Kind.MOUSE, "down", 0.5, 0.5, 0, null, null, null, 0, 0));
+        session.input(new BrowserScreenInput(Kind.WHEEL, null, 0.5, 0.5, -300, null, null, null, 0, 0));
+        session.input(new BrowserScreenInput(Kind.SCROLL, "top", 0, 0, 0, null, null, null, 0, 0));
+        session.input(input(Kind.KEY, "Enter", null, null));
+        session.input(input(Kind.TEXT, null, "비밀", null));
+        session.input(input(Kind.NAVIGATE, null, null, "https://example.com/x"));
+        session.input(input(Kind.BACK, null, null, null));
+        session.input(input(Kind.RELOAD, null, null, null));
+        session.input(new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, 0, 0));
 
         assertThat(cdp.sent.subList(before, cdp.sent.size())).isEmpty();
-        session.input(input(Kind.TAB, null, null, null, "T2"));
         assertThat(cdp.attached).containsExactly("T1");
         relay.close();
     }
@@ -104,8 +102,8 @@ class BrowserScreenSessionAgentTabTest {
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "AGENT");
         BrowserScreenSession session = open(SLOW, null);
 
-        session.input(input(Kind.TEXT, null, "글자", null, null));
-        session.input(input(Kind.RELOAD, null, null, null, null));
+        session.input(input(Kind.TEXT, null, "글자", null));
+        session.input(input(Kind.RELOAD, null, null, null));
 
         assertThat(cdp.methods()).contains("Input.insertText", "Page.reload");
         relay.close();
@@ -113,7 +111,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("주인이 비서면 비서가 쓰지 않는 사람 탭에도 누르기, 글자, 주소, 새로 고침이 가지 않고 탭 고르기도 무시한다")
+    @DisplayName("주인이 비서면 비서가 쓰지 않는 사람 탭에도 누르기, 글자, 주소, 새로 고침이 가지 않는다")
     void dropsInputsOnEveryTabWhileAgentOwns() {
         cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
         owner.set(BrowserOwner.AGENT);
@@ -121,15 +119,14 @@ class BrowserScreenSessionAgentTabTest {
         cdp.frame("T1", 400, 800, 1);
         int before = cdp.sent.size();
 
-        session.input(new BrowserScreenInput(Kind.MOUSE, "down", 0.5, 0.5, 0, null, null, null, null, 0, 0));
-        session.input(input(Kind.TEXT, null, "비밀", null, null));
-        session.input(input(Kind.NAVIGATE, null, null, "https://example.com/x", null));
-        session.input(input(Kind.RELOAD, null, null, null, null));
-        session.input(new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, null, 0, 0));
+        session.input(new BrowserScreenInput(Kind.MOUSE, "down", 0.5, 0.5, 0, null, null, null, 0, 0));
+        session.input(input(Kind.TEXT, null, "비밀", null));
+        session.input(input(Kind.NAVIGATE, null, null, "https://example.com/x"));
+        session.input(input(Kind.RELOAD, null, null, null));
+        session.input(new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, 0, 0));
 
         assertThat(cdp.sent.subList(before, cdp.sent.size())).isEmpty();
-        session.input(input(Kind.TAB, null, null, null, "T2"));
-        session.input(input(Kind.TEXT, null, "글자", null, null));
+        session.input(input(Kind.TEXT, null, "글자", null));
         assertThat(cdp.attached).containsExactly("T1");
         assertThat(cdp.methods()).doesNotContain("Input.insertText");
     }
@@ -141,27 +138,12 @@ class BrowserScreenSessionAgentTabTest {
         owner.set(BrowserOwner.APPROVED);
         BrowserScreenSession session = open(SLOW, null);
 
-        session.input(input(Kind.TEXT, null, "글자", null, null));
+        session.input(input(Kind.TEXT, null, "글자", null));
         assertThat(cdp.methods()).doesNotContain("Input.insertText");
 
         owner.set(BrowserOwner.HUMAN);
-        session.input(input(Kind.TEXT, null, "글자", null, null));
+        session.input(input(Kind.TEXT, null, "글자", null));
         assertThat(cdp.methods()).contains("Input.insertText");
-    }
-
-
-    @Test
-    @DisplayName("tabs 의 agent 는 주인이 비서면 모든 탭에 참이고, 주인이 바뀌면 목록을 다시 보내 거짓이 된다")
-    void reportsAgentFlagFromOwner() throws InterruptedException {
-        cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
-        owner.set(BrowserOwner.AGENT);
-        open(FAST, null);
-        assertThat(agentFlags(sink.data("tabs").get(0))).containsExactly(true, true);
-
-        owner.set(BrowserOwner.NONE);
-        await(() -> sink.data("tabs").size() >= 2);
-
-        assertThat(agentFlags(sink.data("tabs").get(1))).containsExactly(false, false);
     }
 
 
@@ -187,7 +169,7 @@ class BrowserScreenSessionAgentTabTest {
 
         agentTabs.created(BROWSER_ID, "AGENT");
         cdp.pages.add(new CdpTarget("AGENT", "에이전트", "https://example.com/a"));
-        await(() -> sink.data("tabs").size() >= 2);
+        await(() -> cdp.attached.contains("AGENT"));
 
         assertThat(cdp.attached).containsExactly("T1", "AGENT");
         assertThat(cdp.activated).contains("AGENT");
@@ -234,7 +216,7 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("아무도 쓰지 않으면 보기 전용이라 시작 주소로 가지 않고 누르기, 글자, 주소, 새로 고침이 가지 않으며 탭 고르기도 무시한다")
+    @DisplayName("아무도 쓰지 않으면 보기 전용이라 시작 주소로 가지 않고 누르기, 글자, 주소, 새로 고침이 가지 않는다")
     void viewOnlyWhenNobodyOwns() {
         cdp.pages.add(new CdpTarget("T2", "사람", "https://example.com/b"));
         owner.set(BrowserOwner.NONE);
@@ -242,14 +224,13 @@ class BrowserScreenSessionAgentTabTest {
         cdp.frame("T1", 400, 800, 1);
         int before = cdp.sent.size();
 
-        session.input(new BrowserScreenInput(Kind.MOUSE, "down", 0.5, 0.5, 0, null, null, null, null, 0, 0));
-        session.input(input(Kind.TEXT, null, "글자", null, null));
-        session.input(input(Kind.NAVIGATE, null, null, "https://example.com/x", null));
-        session.input(input(Kind.RELOAD, null, null, null, null));
+        session.input(new BrowserScreenInput(Kind.MOUSE, "down", 0.5, 0.5, 0, null, null, null, 0, 0));
+        session.input(input(Kind.TEXT, null, "글자", null));
+        session.input(input(Kind.NAVIGATE, null, null, "https://example.com/x"));
+        session.input(input(Kind.RELOAD, null, null, null));
 
         assertThat(cdp.sent("Page.navigate")).isEmpty();
         assertThat(cdp.sent.subList(before, cdp.sent.size())).isEmpty();
-        session.input(input(Kind.TAB, null, null, null, "T2"));
         assertThat(cdp.attached).containsExactly("T1");
     }
 
@@ -297,7 +278,7 @@ class BrowserScreenSessionAgentTabTest {
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
         BrowserScreenSession session = open(FAST, null);
 
-        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 390, 844));
         Thread.sleep(300);
         assertThat(cdp.sent("Emulation.setDeviceMetricsOverride")).isEmpty();
 
@@ -311,7 +292,7 @@ class BrowserScreenSessionAgentTabTest {
     @DisplayName("사람 화면 크기를 보낸 탭을 에이전트가 쥐면 지우지 않고 플러그인 탭과 같은 FHD 크기로 바꾼다")
     void switchesToAgentMetricsWhenAgentHoldsTab() throws InterruptedException {
         BrowserScreenSession session = open(FAST, null);
-        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 390, 844));
         await(() -> !cdp.sent("Emulation.setDeviceMetricsOverride").isEmpty());
 
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
@@ -338,12 +319,7 @@ class BrowserScreenSessionAgentTabTest {
     }
 
 
-    private static List<Object> agentFlags(Object tabs) {
-        return ((List<?>)tabs).stream().map(tab -> ((Map<?, ?>)tab).get("agent")).map(Object.class::cast).toList();
-    }
-
-
-    private static BrowserScreenInput input(Kind kind, String key, String text, String url, String targetId) {
-        return new BrowserScreenInput(kind, null, 0, 0, 0, key, text, url, targetId, 0, 0);
+    private static BrowserScreenInput input(Kind kind, String key, String text, String url) {
+        return new BrowserScreenInput(kind, null, 0, 0, 0, key, text, url, 0, 0);
     }
 }

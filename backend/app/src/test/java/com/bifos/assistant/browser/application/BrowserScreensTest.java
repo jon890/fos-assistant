@@ -99,7 +99,7 @@ class BrowserScreensTest {
     @DisplayName("열린 화면이 없거나 남의 화면만 있으면 입력은 BROWSER_SCREEN_CLOSED 다")
     void rejectsInputWithoutOwnScreen() {
         screens.open(1L, 201L, CDP, null, new RecordingScreenSink());
-        BrowserScreenInput reload = new BrowserScreenInput(Kind.RELOAD, null, 0, 0, 0, null, null, null, null, 0, 0);
+        BrowserScreenInput reload = new BrowserScreenInput(Kind.RELOAD, null, 0, 0, 0, null, null, null, 0, 0);
 
         assertThatThrownBy(() -> screens.input(202L, reload))
             .isInstanceOfSatisfying(
