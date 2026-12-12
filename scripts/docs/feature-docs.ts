@@ -135,9 +135,16 @@ export function renderRootIndex(): string {
   ].join("\n");
 }
 
-/** `docs/features/<영역>/README.md` 의 내용이다. 상태 칸의 원본은 기능 README 의 상태 줄이다. */
-export function renderAreaIndex(area: string, entries: FeatureEntry[]): string {
-  const rows = entries
+export const AREA_TABLE_HEADER = [
+  "| 기능 | 상태 | 스펙과 설계 |",
+  "| --- | --- | --- |",
+].join("\n");
+
+export function renderAreaRows(
+  area: string,
+  entries: FeatureEntry[],
+): string[] {
+  return entries
     .filter((entry) => entry.area === area)
     .map((entry) => {
       const docs = [
@@ -148,6 +155,10 @@ export function renderAreaIndex(area: string, entries: FeatureEntry[]): string {
         .join(", ");
       return `| [${entry.title}](${entry.id}/README.md) | ${entry.status ?? "상태 줄 없음"} | ${docs || "없음"} |`;
     });
+}
+
+/** `docs/features/<영역>/README.md` 의 내용이다. 상태 칸의 원본은 기능 README 의 상태 줄이다. */
+export function renderAreaIndex(area: string, entries: FeatureEntry[]): string {
   return [
     `# ${AREA_DATA.areas[area]}`,
     "",
@@ -155,9 +166,8 @@ export function renderAreaIndex(area: string, entries: FeatureEntry[]): string {
     "",
     "상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [ADR-20261201 / feature-areas](../../adr/ADR-20261201-feature-areas.md) 가 갖는다.",
     "",
-    "| 기능 | 상태 | 스펙과 설계 |",
-    "| --- | --- | --- |",
-    ...rows,
+    AREA_TABLE_HEADER,
+    ...renderAreaRows(area, entries),
     "",
   ].join("\n");
 }
