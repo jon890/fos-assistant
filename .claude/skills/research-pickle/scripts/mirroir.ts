@@ -248,6 +248,8 @@ export function overlapEnd(merged: string[], lines: string[]): number {
     for (let e = 1; e <= head.length; e++) {
       const lcs = row[e];
       if (lcs === 0 || t - lcs + (e - lcs) > allowedUnmatched(lcs)) continue;
+      // 맞은 줄이 세 줄 미만이면 앞서 이은 글의 끝 줄부터 모두 맞아야 한다. 앞쪽의 반복 인사나 응답과 맞아 실제 겹침을 건너뛰고 새 대화를 지우지 않게 하려는 것이다
+      if (lcs < 3 && t !== lcs) continue;
       if (lcs > best.lcs || (lcs === best.lcs && (e < best.end || (e === best.end && t < best.t)))) best = { lcs, end: e, t };
     }
   }
