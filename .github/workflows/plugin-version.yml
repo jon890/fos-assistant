@@ -26,7 +26,7 @@ jobs:
     name: plugin-version
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -50,6 +50,27 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
+      # 버전이 바뀌면 연결 카탈로그 계약 자료도 다시 만든다(plugin-version-apply.ts).
+      # 그 producer 가 Python 의존과 연결 플러그인의 빌드 결과를 읽으므로 hermes-python job 과 같게 준비한다.
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        if: steps.pending.outputs.pending == 'true'
+        with:
+          python-version-file: .tool-versions
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.pending.outputs.pending == 'true'
+        with:
+          bun-version-file: .tool-versions
+      - name: 카탈로그 계약 자료를 만들 의존과 연결 플러그인 빌드 준비
+        if: steps.pending.outputs.pending == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.3'
+          for connector in connectors/*/; do
+            [ -f "$connector/assistant.json" ] || continue
+            bun install --cwd "$connector" --frozen-lockfile
+            bun run --cwd "$connector" build
+          done
       - name: App 토큰
         id: app-token
         if: steps.pending.outputs.pending == 'true'
@@ -66,8 +87,9 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           VERSION_BRANCH: plugin-version
-          VERSION_APPLY: scripts/checks/plugin-changes.ts
-          VERSION_PATHS: connectors plugin-changes
+          VERSION_APPLY: scripts/checks/plugin-version-apply.ts
+          VERSION_PATHS: connectors plugin-changes test/resources/connector-argument-catalog.json
+          PYTHON: python
           VERSION_TITLE: "docs(docs): 플러그인 바뀐 점 조각을 버전에 반영한다"
           VERSION_SUMMARY: "main 에 쌓인 플러그인 바뀐 점 조각을 버전과 CHANGELOG.md 항목으로 반영한다."
         run: |
