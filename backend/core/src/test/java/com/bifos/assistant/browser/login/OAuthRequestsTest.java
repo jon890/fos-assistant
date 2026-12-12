@@ -3,10 +3,12 @@ package com.bifos.assistant.browser.login;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
+import com.bifos.assistant.browser.service.ServiceFixtures;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 /** OAuth 승인 요청 주소를 표준 인자로만 알아보는지 본다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서 도구 거절」 의 탭 열기). */
 @DisplayName("OAuth 승인 요청 주소 알아보기")
@@ -54,5 +56,17 @@ class OAuthRequestsTest {
         assertThat(OAuthRequests.authorize("https://shop.example.com/login?next=/cart")).isFalse();
         assertThat(OAuthRequests.authorize(null)).isFalse();
         assertThat(OAuthRequests.authorize(" ")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("브라우저 서비스와 함께 쓰는 견본(oauth.json)의 주소마다 서비스의 판정과 같은 답을 낸다. 어긋나면 서버가 받은 여는 항목을 서비스가 끊거나 그 반대가 된다")
+    void agreesWithServiceFixture() {
+        JsonNode cases = ServiceFixtures.oauth().path("cases");
+
+        assertThat(cases.size()).isPositive();
+        for (JsonNode each : cases) {
+            assertThat(OAuthRequests.authorize(each.path("url").asString())).as(each.path("url").asString()).isEqualTo(each.path("authorize").asBoolean());
+        }
     }
 }
