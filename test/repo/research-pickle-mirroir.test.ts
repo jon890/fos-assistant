@@ -112,8 +112,23 @@ test("같은 응답이 되풀이돼도 연속으로 겹친 구간으로 이어 �
 
 test("겹친 구간에서 OCR 이 한 화면에만 한 줄을 다르게 읽거나 더 읽어도 겹침으로 보고, 표시 없이 잇는다", () => {
   const screens = [
-    ["넷째 메시지입니다", "다섯째 메시지입니다", "여섯째 메시지입니다", "일곱째 메시지입니다", "여덟째 메시지입니다"],
-    ["첫째 메시지입니다", "둘째 메시지입니다", "셋째 메시지입니다", "넷째 메시지입니다", "오후 3:12", "다섯째 메시지입니다", "여섯째 메시지 입니디", "일곱째 메시지입니다"],
+    [
+      "넷째 메시지입니다",
+      "다섯째 메시지입니다",
+      "여섯째 메시지입니다",
+      "일곱째 메시지입니다",
+      "여덟째 메시지입니다",
+    ],
+    [
+      "첫째 메시지입니다",
+      "둘째 메시지입니다",
+      "셋째 메시지입니다",
+      "넷째 메시지입니다",
+      "오후 3:12",
+      "다섯째 메시지입니다",
+      "여섯째 메시지 입니디",
+      "일곱째 메시지입니다",
+    ],
   ];
   assert.deepEqual(mergeScreens(screens, new Set(), true), [
     "첫째 메시지입니다",
@@ -131,9 +146,19 @@ test("겹친 구간에서 OCR 이 한 화면에만 한 줄을 다르게 읽거�
 test("겹친 구간에서 다르게 읽은 줄이 너무 많으면 겹침으로 보지 않고 빠졌을 수 있다는 표시를 넣는다", () => {
   const screens = [
     ["가 메시지", "나 메시지", "다 메시지", "라 메시지", "마 메시지"],
-    ["앞선 메시지", "가 메시지", "하 메시지", "거 메시지", "너 메시지", "더 메시지"],
+    [
+      "앞선 메시지",
+      "가 메시지",
+      "하 메시지",
+      "거 메시지",
+      "너 메시지",
+      "더 메시지",
+    ],
   ];
-  assert.equal(mergeScreens(screens, new Set(), true).includes("--- 빠졌을 수 있음 ---"), true);
+  assert.equal(
+    mergeScreens(screens, new Set(), true).includes("--- 빠졌을 수 있음 ---"),
+    true,
+  );
 });
 
 test("이웃 프레임 차이로 멈춘 구간마다 마지막 프레임 하나만 고르고, 넘기는 중의 프레임은 버린다", () => {
@@ -151,13 +176,24 @@ test("record --orca-scroll 은 좌표와 pages 세 숫자를 받고, 다른 넘�
     ),
   );
   const run = (...args: string[]) =>
-    spawnSync(process.execPath, [script, "record", ...args], { encoding: "utf8" });
+    spawnSync(process.execPath, [script, "record", ...args], {
+      encoding: "utf8",
+    });
   const short = run("10", "--orca-scroll", "205,450");
   assert.equal(short.status, 2, short.stderr);
   assert.match(short.stderr, /--orca-scroll 은 숫자 3개를 쉼표로 잇는다/);
-  const mixed = run("10", "--orca-scroll", "205,450,50", "--scroll", "205,400,450");
+  const mixed = run(
+    "10",
+    "--orca-scroll",
+    "205,450,50",
+    "--scroll",
+    "205,400,450",
+  );
   assert.equal(mixed.status, 2, mixed.stderr);
-  assert.match(mixed.stderr, /--run, --swipe, --scroll, --wait 와 함께 주지 않는다/);
+  assert.match(
+    mixed.stderr,
+    /--run, --swipe, --scroll, --wait 와 함께 주지 않는다/,
+  );
   const area = run("10", "--orca-scroll", "205,450,50", "--area", "195,750");
   assert.equal(area.status, 2, area.stderr);
   assert.match(area.stderr, /--area 와 --height 는 함께 준다/);
