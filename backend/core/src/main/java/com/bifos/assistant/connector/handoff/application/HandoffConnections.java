@@ -116,13 +116,14 @@ public class HandoffConnections {
                 login = again;
             }
         }
+        // 막은 꺼내기는 카드와 상관없이 알린다
+        alerts.blocked(user.id(), result);
         // 그사이 닫혔으면 바꾸지 못한다. 카드가 다시 읽고 닫힌 것을 안다
         if (!handoffs.toLogin(action, login.tab())) {
             relogin.discard(user.id(), result);
             return new ConnectionStartView(ConnectionStartView.LOGIN);
         }
         logins.adopt(action.publicId(), user.id(), result);
-        alerts.blocked(user.id(), result);
         return new ConnectionStartView(ConnectionStartView.LOGIN);
     }
 

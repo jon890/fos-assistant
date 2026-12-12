@@ -162,9 +162,7 @@ class CheckoutDrafts {
             relogins.discard(user.id(), relogged);
             throw ex;
         }
-        if (relogged.tab() != null) {
-            relogins.handOver(user.id(), loginCard(user, offer), relogged);
-        }
+        relogins.handOver(user.id(), () -> loginCard(user, offer), relogged);
         if (offers.findByPublicIdAndUserId(offer.publicId(), user.id()).flatMap(this::read)
             .filter(draft -> draft.sheet() != null && !draft.ended()).isPresent()) {
             seats.release(user.id(), key);

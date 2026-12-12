@@ -38,7 +38,8 @@ class PrepareReloginsTest {
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
-    private final PrepareRelogins relogins = new PrepareRelogins(relogin, logins, mock(SavedLoginAlerts.class), new ReloginNotices(), conversations);
+    private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
+    private final PrepareRelogins relogins = new PrepareRelogins(relogin, logins, alerts, new ReloginNotices(), conversations);
     private final AgentExecution caller = mock(AgentExecution.class);
 
 
@@ -88,7 +89,7 @@ class PrepareReloginsTest {
         UUID cardId = UUID.randomUUID();
         when(card.publicId()).thenReturn(cardId);
 
-        relogins.handOver(7L, Optional.of(card), needsCode);
+        relogins.handOver(7L, () -> Optional.of(card), needsCode);
 
         verify(logins).adopt(cardId, 7L, needsCode);
         verify(relogin, never()).discard(any(), any());
@@ -104,9 +105,23 @@ class PrepareReloginsTest {
         when(relogin.attempt(7L, "TAB1", 11L)).thenReturn(Relogin.skipped("naver.com"));
 
         assertThat(relogins.attempt(OWNER, caller, true, loginStop()).done()).isFalse();
-        relogins.handOver(7L, Optional.empty(), needsCode);
+        relogins.handOver(7L, Optional::empty, needsCode);
 
         verify(relogin).discard(7L, needsCode);
+        verify(logins, never()).adopt(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인을 경계 검사가 막아 남은 탭이 없어도 주인에게 막은 꺼내기를 알린다")
+    void alertsBlockedWithoutTab() {
+        Relogin blocked = Relogin.blocked("naver.com", SavedLoginReason.NOT_LOGIN_PAGE, true);
+
+        relogins.handOver(7L, () -> {
+            throw new AssertionError("남은 탭이 없으면 카드를 찾지 않는다");
+        }, blocked);
+
+        verify(alerts).blocked(7L, blocked);
         verify(logins, never()).adopt(any(), any(), any());
     }
 }

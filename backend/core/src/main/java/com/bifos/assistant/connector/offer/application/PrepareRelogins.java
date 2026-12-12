@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEv
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -51,12 +52,21 @@ class PrepareRelogins {
     }
 
 
-    /** 저장한 로그인이 마치지 못하고 남긴 로그인 탭(인증번호 단계 등)을 그 로그인 카드가 이어받게 한다. 카드가 없으면 그 탭을 닫는다. 던지지 않는다. */
-    void handOver(Long userId, Optional<ConnectorAction> card, Relogin result) {
+    /**
+     * 막은 꺼내기면 주인에게 알리고, 저장한 로그인이 마치지 못하고 남긴 로그인 탭(인증번호 단계 등)이 있으면 그 로그인 카드가 이어받게 한다. 막은 결과는 탭이
+     * 없어도 알린다. 카드가 없으면 남은 탭을 닫는다. 던지지 않는다.
+     *
+     * @param card 방금 적은 열린 로그인 카드. 남은 탭이 있을 때만 읽는다
+     */
+    void handOver(Long userId, Supplier<Optional<ConnectorAction>> card, Relogin result) {
         alerts.blocked(userId, result);
+        if (result.tab() == null) {
+            return;
+        }
         try {
-            if (card.isPresent()) {
-                logins.adopt(card.get().publicId(), userId, result);
+            Optional<ConnectorAction> found = card.get();
+            if (found.isPresent()) {
+                logins.adopt(found.get().publicId(), userId, result);
                 return;
             }
         } catch (RuntimeException ex) {
