@@ -4,7 +4,7 @@
 
 브라우저 차례를 받은 비서는 로그인 잠금이 풀린 뒤 지금 화면을 다시 읽는다. 로그인 완료를 확인하는 임시 문서는 원격 화면에도 보이지 않는다. [브라우저 화면 하나 흐름](../browser-single-screen/flow.md)
 
-대조: 2026-12-10 (마침 단추의 화면 확인)
+대조: 2026-12-12 (main ecf8eb34f7, 제출 뒤 접기와 사이트 거부)
 
 기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
 
@@ -31,6 +31,11 @@ flowchart TD
   screen[화면에서 직접 할게요로 원격 화면을 연다]:::web
   fill[LoginFill 이 로그인 탭의 고른 칸에 넣고 제출한다]:::cp
   done[저장하고 내 메시지 없이 이어 가는 turn 을 연다]:::cp
+  folded[누르자마자 한 줄로 접는다. WORKING]:::web
+  follow{뒤에서 1초마다 판단한 단계}:::cp
+  reopen[카드를 다시 펼치고 알림 한 건]:::cp
+  refused[거부 카드. 사이트 문구와 화면에서 직접 로그인할게요, 다시 해 보기, 그만할래요]:::web
+  stall[로그인을 마쳤어요와 큰 화면에서 직접 할게요로 펼친다]:::web
 
   stop --> saved
   notify --> first
@@ -41,7 +46,13 @@ flowchart TD
   ended -- 아니오, 승인이나 인증번호 --> card
   saved -- 아니오 --> card
   card --> judge --> step
-  step -- 칸 --> fields --> fill --> judge
+  step -- 칸 --> fields --> fill --> folded --> follow
+  follow -- 끝 --> done
+  follow -- 사람이 할 단계 --> reopen --> step
+  follow -- 사이트 거부, 글 없이 돌아옴 --> refused
+  follow -- 120초 상한, 판단 실패 --> stall --> screen
+  refused -- 다시 해 보기 --> fill
+  refused -- 화면에서 직접 로그인할게요 --> screen
   step -- 승인 기다림 --> approval --> judge
   step -- 간편 로그인 --> provider --> judge
   step -- 알아보지 못함 --> screen --> done
@@ -118,12 +129,12 @@ flowchart TD
 
 | 요청 | 하는 일 |
 | --- | --- |
-| `GET /api/v1/chat/conversations/{c}/handoffs/{h}/login` | `{site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, working, siteMessage, saved}`. `working` 은 접힌 카드(`WORKING`)의 누른 종류, `siteMessage` 는 사이트 거부나 글 없이 돌아온 카드의 사이트 글, `saved` 는 거부를 만난 값을 확인 안 됨으로 저장했을 때 `unverified` 다. `screen` 이 `primary` 면 "화면에서 직접 할게요" 가 큰 기본 단추다. 진행 기록이 있으면 로그인 탭(간편 로그인이면 계정 로그인 탭)을, 없으면 멈춘 탭을 판정한다 |
+| `GET /api/v1/chat/conversations/{c}/handoffs/{h}/login` | `{site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved}`. `consent` 는 정보 제공 동의 화면의 항목과 허용 단추, `accounts` 는 계정 고르기 화면의 계정 항목이다. `working` 은 접힌 카드(`WORKING`)의 누른 종류, `siteMessage` 는 사이트 거부나 글 없이 돌아온 카드의 사이트 글, `saved` 는 거부를 만난 값을 확인 안 됨으로 저장했을 때 `unverified` 다. `screen` 이 `primary` 면 "화면에서 직접 할게요" 가 큰 기본 단추다. 진행 기록이 있으면 로그인 탭(간편 로그인이면 계정 로그인 탭)을, 없으면 멈춘 탭을 판정한다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login` | 본문 `{username?, password?, code?, answer?, captcha?}` 를 바이트로 읽어 넣고 제출한 뒤 같은 모양을 돌려준다. 최대 15초 기다린다. `reenter` 뒤에는 넣지 않고 저장한다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/screen` | 본문 없음. 로그인 탭을 열고 제출 감지를 건 뒤 원격 화면으로 열 `tab` 을 같은 모양으로 돌려준다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/done` | 본문 없음. 원격 화면에서 마쳤다. 받은 값을 저장하거나 `reenter` 로 칸을 돌려준다 |
-| `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/action` | 본문 `{action}`. 카드에 보인 번호의 단추(승인 단추, 인증번호 요청 단추, "다른 그림")를 같은 문서에서 누르고 바뀐 단계를 돌려준다. 본문은 1KB 까지다 |
-| `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/retry` | 본문 없음. 시간이 지난 승인을 다시 요청한다 |
+| `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/action` | 본문 `{action}`. 카드에 보인 번호의 단추(승인 화면의 단추, 인증번호 요청 단추, "다른 그림", 동의 허용 단추, 계정 항목)를 같은 문서에서 누른다. "다른 그림" 은 바뀐 단계를 돌려주고, 나머지는 누른 종류(`request`, `consent`, `account`)를 적은 `WORKING` 을 돌려준 뒤 뒤에서 따라간다. 본문은 1KB 까지다 |
+| `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/retry` | 본문 없음. 휴대폰 승인 기다림(`SETTLED`)의 "다시 요청" 과, 사이트 거부(`REJECTED`)와 글 없이 돌아옴(`RETURNED`)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고 승인을 다시 요청한다. 뒤의 둘은 로그인 화면부터 다시 넣고 `WORKING` 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/method` | 본문 `{id}`. 카드에서 고른 번호의 간편 로그인 단추를 로그인 탭에서 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 본문은 1KB 까지다 |
 
 주인의 대화에 있는 열린 `LOGIN` 넘기기가 아니면 관리자라도 없는 대화와 같은 404 다. 웹의 서버 라우트는 출처를 보고 본문을 4KB 까지만 읽어 해석하지 않고 넘긴다.
