@@ -26,6 +26,7 @@ import org.springframework.stereotype.Component;
  * <li>대화가 없거나 지워진 줄. 눌러 갈 곳이 없다
  * <li>부르는 쪽이 알리지 않는다고 정한 넘기기({@link HandoffNotice#quiet()})
  * <li>사람이 그 대화의 패널에서 브라우저를 넘겨받아 생긴 넘기기. 보고 있는 대화의 카드라 알림은 소음이다(spec DECISION18)
+ * <li>이미 알린 넘기기({@link #announced}). 미룬 로그인 알림을 여러 길(다시 로그인 실패, 이어 가기 실패, 기동 점검)이 낼 수 있어도 한 건만 남는다
  * </ul>
  *
  * <p>저장소, 알림, 변경 사건은 부르는 쪽의 트랜잭션 안에서 쓴다. 변경 사건은 커밋한 뒤에 나간다.
@@ -59,7 +60,7 @@ public class HandoffOpenings {
      * 줄의 넘기기 종류가 정한다.
      */
     public void announce(ConnectorAction action, HandoffNotice notice) {
-        if (!notice.silent() && action.conversationId() != null) {
+        if (!notice.silent() && action.conversationId() != null && !announced(action)) {
             HandoffNeed need = action.handoff().need();
             conversations.publicIdOf(action.conversationId())
                 .filter(conversation -> !watchingHold(action.userId(), need, conversation))
