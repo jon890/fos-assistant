@@ -58,7 +58,7 @@
 | --- | --- |
 | `assistant.chat.mid-turn.enabled` 가 켜져 있다 | REQ10 |
 | 스킬 커맨드가 아니고 가리킨 메시지(`replyMessageId`)와 [이어 하기] 가 없다 | 스펙 DECISION10 |
-| 그 대화의 turn 이 `Fresh`, 다시 시도(`Regenerate`), `DelegationResults`, `LoginContinuation` 이고 루트 실행 번호가 있다 | 스펙 DECISION12. 지금 `SteerService.steerable` 의 목록과 같다. 다시 생성을 없애는 서버 작업이 이 turn 이름을 바꾸면 그 이름을 따른다 |
+| 그 대화의 turn 이 `Fresh`, 다시 시도(`Regenerate`), `DelegationResults`, `LoginContinuation` 이고 루트 실행 번호가 있다 | 스펙 DECISION12. 지금 `TurnSteers.steerable` 의 목록과 같다. 다시 생성을 없애는 서버 작업이 이 turn 이름을 바꾸면 그 이름을 따른다 |
 | 대기 줄이 멈추지 않았다 | 스펙 DECISION11. 멈춘 줄이면 지금처럼 더하기만 한다 |
 
 이전 steer 의 "대기 줄이 비어 있을 때만" 조건은 없앤다(스펙 DECISION11). 앞 대기 글이 있어도 새 글을 판단하고, 앞 글을 고치는 말인지는 판단 호출이 그 글들을 보고 정한다.
@@ -177,7 +177,7 @@
 
 ### 판단 결과를 보내기
 
-판단이 끝나면 그 글의 `judgedExecutionId` 로 turn 을 찾는다. 그 대화의 지금 turn 이 같은 루트 실행이면 그 turn 의 steer 잠금(`TurnHandle.steerLock`)을 잡고 정리됐는지(`steerSettled`) 본다. 같은 turn 이고 정리 전이면 "답이 아직 돈다", 아니면 "답이 끝났다" 다. 잠금 안에서 대기 줄 표시를 바꾸고, Hermes 호출과 중지는 잠금 밖에서 한다. 정리(`SteerLedger.settle`)도 같은 잠금을 잡으므로, 표시를 바꾼 뒤 끝난 turn 은 정리에서 그 글을 본다. `SteerService.steer` 와 중지 호출도 그 루트 실행 번호를 받아 지금 turn 과 같을 때만 보낸다. 다르면 "답이 끝났다" 로 돌아온다.
+판단이 끝나면 그 글의 `judgedExecutionId` 로 turn 을 찾는다. 그 대화의 지금 turn 이 같은 루트 실행이고 정리 전인지는 `TurnSteers.whileOpen` 이 그 turn 의 steer 잠금 안에서 본다(잠금은 `TurnSteers` 밖으로 나오지 않는다). 같은 turn 이고 정리 전이면 "답이 아직 돈다", 아니면 "답이 끝났다" 다. 그 잠금 안에서 대기 줄 표시를 바꾸고, Hermes 호출과 중지는 잠금 밖에서 한다. turn 끝의 정리도 같은 잠금을 잡으므로, 표시를 바꾼 뒤 끝난 turn 은 정리에서 그 글을 본다. `SteerService.steer` 와 중지 호출도 그 루트 실행 번호를 받아 지금 turn 과 같을 때만 보낸다. 다르면 "답이 끝났다" 로 돌아온다.
 
 | 판단 | 답이 아직 돈다 | 답이 끝났다 |
 | --- | --- | --- |

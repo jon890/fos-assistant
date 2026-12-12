@@ -656,8 +656,9 @@ turn 잠금을 열 때 `USER_BUSY` 가 오면 대기 글을 빼지 않고 대기
 | 거절(4xx·5xx) | 「끼우는 중」 만 지운다. 글은 대기열로 다음 turn 에 간다 |
 | 모름(응답 없음) | 「전달됐는지 확인 못 함」(`UNCONFIRMED`) 말풍선과 같은 글을 말풍선 번호를 붙여 멈춘 대기 줄에 둔다 |
 
-**turn 이 끝나면 `ChatTurnRunner` 가 잠금을 풀기 전에 그 turn 의 「전달됨」 말풍선을 정리한다(`SteerLedger.settle`).**
-같은 turn 의 steer 잠금을 잡아 응답을 기다리던 끼우기가 먼저 끝나고, 정리 뒤에 온 끼우기는 거절로 처리한다.
+**turn 이 끝나면 `ChatTurnRunner` 가 잠금을 풀기 전에 `TurnSteers` 에 turn 끝을 알리고, `TurnSteers` 가 그 turn 의 "전달됨" 말풍선을 정리한다.**
+끼우기와 정리는 `TurnSteers` 안의 같은 잠금으로 차례로 돈다. 응답을 기다리던 끼우기가 먼저 끝나고, 정리 뒤에 온 끼우기는 거절로 처리한다. 끝난 방식은 `TurnSteers` 가 run 의 결과로 정하고 말풍선 행의 저장은 `SteerLedger.settle` 이 한다.
+빈 답을 다시 물어 run 이 둘인 turn 은 다시 묻기 전에 받기를 닫고 첫 run 의 결과로만 정리한다. 그 사이 온 글은 거절과 같이 대기열로 간다([ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md) 의 2026-12-12 개정).
 
 | 끝난 방식 | 말풍선 | 대기 줄 |
 | --- | --- | --- |
