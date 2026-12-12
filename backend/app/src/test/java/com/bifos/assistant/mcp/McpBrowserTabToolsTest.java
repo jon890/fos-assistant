@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import java.util.stream.Collectors;
+import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -349,10 +350,36 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         for (String tool : List.of("browser_tabs", "browser_tab_open", "browser_tab_close")) {
             JsonNode result = call(tool, json.createObjectNode());
-            assertThat(result.has("error") || isError(result)).isTrue();
+            assertThat(result.path("error").path("code").asInt()).isEqualTo(-32601);
+            assertThat(result.path("error").path("message").asString()).contains("Method not found");
         }
         assertThat(cdp.closed).isEmpty();
         assertThat(cdp.created).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 켜거나 서비스에 요청하지 않아도 같은 순서와 정의로 화면 도구가 보인다")
+    void listsScreenToolsWithoutBrowserRequests() throws Exception {
+        List<JsonNode> expected;
+        try (var input = new ClassPathResource("mcp/browser-tools.json").getInputStream()) {
+            expected = json.readTree(input).path("tools").valueStream().map(tool -> {
+                var schema = (ObjectNode)tool.path("inputSchema").deepCopy();
+                schema.remove("additionalProperties");
+                var definition = json.createObjectNode()
+                    .put("name", tool.path("name").asString())
+                    .put("description", tool.path("lead").asString() + " " + tool.path("description").asString());
+                definition.set("inputSchema", schema);
+                return (JsonNode)definition;
+            }).toList();
+        }
+        var names = expected.stream().map(tool -> tool.path("name").asString()).collect(Collectors.toSet());
+        ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/list");
+
+        JsonNode listed = send(request).path("result").path("tools");
+
+        assertThat(listed).filteredOn(tool -> names.contains(tool.path("name").asString())).containsExactlyElementsOf(expected);
+        assertThat(service.calls).isEmpty();
     }
 
 
@@ -395,6 +422,7 @@ class McpBrowserTabToolsTest {
             cdp.pageRead = FREE;
             JsonNode clicked = call("browser_page_click", click("e1"));
             assertThat(isError(clicked)).as(text(clicked)).isFalse();
+            assertThat(call("browser_page_act", json.createObjectNode()).path("error").path("code").asInt()).isEqualTo(-32602);
             JsonNode typing = call("browser_page_act", act("e3", "type", "검색어"));
             assertThat(isError(typing)).as(text(typing)).isTrue();
             assertThat(text(typing)).contains("read_only_run");
@@ -917,6 +945,15 @@ class McpBrowserTabToolsTest {
     private JsonNode call(String tool, ObjectNode arguments) throws Exception {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool).set("arguments", arguments);
+        JsonNode body = send(request);
+        if (body.has("result")) {
+            McpToolResultShape.assertCallToolResult(tool, body.path("result"));
+        }
+        return body;
+    }
+
+
+    private JsonNode send(ObjectNode request) throws Exception {
         HttpResponse<String> response = client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
                 .header("Authorization", "Bearer " + token)
@@ -925,11 +962,7 @@ class McpBrowserTabToolsTest {
                 .build(),
             HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode body = json.readTree(response.body());
-        if (body.has("result")) {
-            McpToolResultShape.assertCallToolResult(tool, body.path("result"));
-        }
-        return body;
+        return json.readTree(response.body());
     }
 
 

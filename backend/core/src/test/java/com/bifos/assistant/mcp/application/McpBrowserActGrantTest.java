@@ -57,6 +57,8 @@ import org.junit.jupiter.api.Test;
 
 /** 화면 조작 도구가 구매 탭 허락이 있으면 카드 없이 그 결과를, 없으면 지금처럼 카드를 돌려주는지 본다(purchase-flow 설계 「PR1 구매 탭 허락」). */
 class McpBrowserActGrantTest {
+    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
+
     private final BrowserPageActs acts = mock(BrowserPageActs.class);
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
@@ -89,10 +91,10 @@ class McpBrowserActGrantTest {
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
-            mock(BrowserTurnRequests.class), TestBrowserScopes.none());
+            mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             mock(EarlierLoginCards.class), loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none()));
+            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES), RESOURCES, new McpBrowserActPlan(RESOURCES), new McpBrowserTabDefinitions(RESOURCES));
     }
 
 

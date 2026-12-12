@@ -1,5 +1,8 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.application.McpBrowserActPlan;
+import com.bifos.assistant.mcp.application.BrowserToolResources;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Jackson 이 그 글자를 유니코드 이스케이프로 적고, Hermes 의 MCP 클라이언트가 그 JSON 을 해석하지 못해 도구 호출이 실패한다.
  */
 class PageReadSurrogateTest {
+    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** JSON 안에 이스케이프로 남은 서로게이트다. 짝이 맞는 이모지는 UTF-8 바이트로 나가므로 이스케이프가 보이면 짝 없는 것이다. */
@@ -118,7 +122,7 @@ class PageReadSurrogateTest {
         BrowserOwnedSites owned = mock(BrowserOwnedSites.class);
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class), TestBrowserScopes.none()), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class));
+            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), new McpBrowserTabDefinitions(RESOURCES));
     }
 
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
 import java.util.function.Supplier;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -69,13 +71,6 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     /** 범위가 없다고 기억한 루트를 메모리에 두는 시간이다. 사람이 연 실행의 한도보다 넉넉히 길다. */
     private static final Duration KEEP = Duration.ofHours(6);
     private static final int SWEEP_ABOVE = 500;
-    private static final ToolFailureText RESUME_MESSAGE = ToolFailureText.alternative(
-        "이 일은 브리핑의 웹 서비스 하나를 읽기만 하는 일이라 맡긴 실행에서는 브라우저를 쓸 수 없다. 다시 부르지 않는다.", "기본 비서가 직접 읽는다");
-    private static final ToolFailureText RESUME_GONE_MESSAGE = ToolFailureText.alternative(
-        "이 일은 브리핑의 웹 서비스 하나를 읽기만 하는 일인데 그 서비스를 지금 읽을 수 없다(지웠거나 껐거나 범위를 확인하지 못했다). 브라우저를 다시 부르지 않는다.",
-        "읽지 못했다고 알린다");
-    private static final String NEXT_SERVICE = "이 서비스는 그만 읽고 다음 서비스로 가거나 답을 쓴다";
-
     private final ProactiveCheckGuard checks;
     private final BriefingWebServices services;
     private final LiveProperties<HermesProperties> hermes;
@@ -83,6 +78,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     private final LoginPages pages;
     private final Clock clock;
     private final Map<Long, BrowserScopeRoot> roots = new ConcurrentHashMap<>();
+    private final BrowserToolResources resources;
 
 
     /**
@@ -117,9 +113,12 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         }
         // 읽기 turn 인데 서비스가 없으면(지웠거나 껐거나 실행을 적지 못했다) 보통 대화로 풀지 않고 모두 거절한다
         if (root.services().isEmpty()) {
-            return BrowserScopeAccess.refused(McpToolService.failure(RESUME_GONE_MESSAGE));
+            return BrowserScopeAccess.refused(McpToolService.failure(ToolFailureText.alternative(
+                resources.text(BrowserToolText.BRIEFING_RESUME_GONE_MESSAGE),
+                resources.text(BrowserToolText.BRIEFING_RESUME_GONE_NEXT))));
         }
-        return isRoot ? BrowserScopeAccess.scoped(root) : BrowserScopeAccess.refused(McpToolService.failure(RESUME_MESSAGE));
+        return isRoot ? BrowserScopeAccess.scoped(root) : BrowserScopeAccess.refused(McpToolService.failure(ToolFailureText.alternative(
+            resources.text(BrowserToolText.BRIEFING_RESUME_MESSAGE), resources.text(BrowserToolText.BRIEFING_RESUME_NEXT))));
     }
 
 
@@ -168,12 +167,12 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         synchronized (root) {
             Instant now = clock.instant();
             if (!now.isBefore(root.runEnd())) {
-                return Optional.of(refuse(RUN_TIME_UP, "실행 시간이 거의 다 됐다. 브라우저를 더 쓰지 않는다.", "읽은 것으로 답을 쓴다"));
+                return Optional.of(refuse(RUN_TIME_UP, resources.text(BrowserToolText.RUN_TIME_UP_MESSAGE), resources.text(BrowserToolText.RUN_TIME_UP_NEXT)));
             }
             Optional<String> site = LoginSites.urlSite(url);
             List<Web> matched = root.services().stream().filter(each -> site.isPresent() && each.site().equals(site.get())).toList();
             if (matched.isEmpty()) {
-                return Optional.of(outside("브리핑에 넣은 웹 서비스의 사이트가 아니라 열지 않았다."));
+                return Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_SITE_MESSAGE)));
             }
             Web chosen = matched.stream().filter(each -> url.startsWith(each.url())).findFirst().orElse(matched.get(0));
             root.current(chosen);
@@ -208,11 +207,11 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         synchronized (root) {
             Instant now = clock.instant();
             if (!now.isBefore(root.runEnd())) {
-                return Optional.of(refuse(RUN_TIME_UP, "실행 시간이 거의 다 됐다. 브라우저를 더 쓰지 않는다.", "읽은 것으로 답을 쓴다"));
+                return Optional.of(refuse(RUN_TIME_UP, resources.text(BrowserToolText.RUN_TIME_UP_MESSAGE), resources.text(BrowserToolText.RUN_TIME_UP_NEXT)));
             }
             if (root.current() == null || root.openedAt() == null || screenSince.isEmpty() || root.openedAt().isBefore(screenSince.get())) {
-                return Optional.of(refuse(NOT_OPENED_HERE, "이번 실행이 연 화면이 아니라 다루지 않았다.",
-                    "browser_page_open 으로 읽을 웹 서비스의 주소를 먼저 연다"));
+                return Optional.of(refuse(NOT_OPENED_HERE, resources.text(BrowserToolText.NOT_OPENED_HERE_MESSAGE),
+                    resources.text(BrowserToolText.NOT_OPENED_HERE_NEXT)));
             }
             return timeUp(root, now);
         }
@@ -237,7 +236,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
             current = root.current();
         }
         if (current == null) {
-            return Optional.of(outside("브리핑에 넣은 웹 서비스의 화면이 아니라 다루지 않았다."));
+            return Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_SCREEN_MESSAGE)));
         }
         if (inSite(current, host)) {
             return Optional.empty();
@@ -251,9 +250,9 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         }
         return switch (verdict) {
             case LOGIN -> Optional.empty();
-            case NOT_LOGIN, BLOCKED, NOT_HTTPS -> Optional.of(outside("브리핑에 넣은 웹 서비스의 사이트 밖 화면이라 다루지 않았다."));
+            case NOT_LOGIN, BLOCKED, NOT_HTTPS -> Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_OUTSIDE_SCREEN_MESSAGE)));
             case FAILED, LIMIT, UNREADABLE -> Optional.of(refuse(LOGIN_CHECK_FAILED,
-                "웹 서비스의 사이트 밖 화면인데 로그인 화면인지 확인하지 못해 다루지 않았다.", NEXT_SERVICE));
+                resources.text(BrowserToolText.BRIEFING_LOGIN_CHECK_FAILED_MESSAGE), resources.text(BrowserToolText.BRIEFING_LOGIN_CHECK_FAILED_NEXT)));
         };
     }
 
@@ -330,14 +329,14 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
 
 
     /** 누른 링크의 목적지가 사이트 밖이라 옮겨 가지 않았다는 결과다. */
-    public static Map<String, Object> outsideLink() {
-        return outside("그 링크는 브리핑에 넣은 웹 서비스의 사이트 밖으로 가서 누르지 않았다.");
+    public Map<String, Object> outsideLink() {
+        return outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_LINK_MESSAGE));
     }
 
 
     /** 브라우저를 켤 자리가 없어 기다렸지만 아직 없다는 결과다. 같은 호출을 다시 하면 이어서 기다린다. */
-    public static Map<String, Object> capacityWait() {
-        return refuse(CAPACITY_WAIT, "브라우저를 켤 자리가 아직 없다.", "같은 주소로 browser_page_open 을 다시 부른다");
+    public Map<String, Object> capacityWait() {
+        return refuse(CAPACITY_WAIT, resources.text(BrowserToolText.CAPACITY_WAIT_MESSAGE), resources.text(BrowserToolText.CAPACITY_WAIT_NEXT));
     }
 
 
@@ -394,7 +393,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     private Optional<Map<String, Object>> timeUp(BrowserScopeRoot root, Instant now) {
         Instant deadline = root.deadlines().get(root.current().id());
         if (deadline != null && !now.isBefore(deadline)) {
-            return Optional.of(refuse(SERVICE_TIME_UP, "이 웹 서비스를 읽을 시간이 다 됐다.", NEXT_SERVICE));
+            return Optional.of(refuse(SERVICE_TIME_UP, resources.text(BrowserToolText.SERVICE_TIME_UP_MESSAGE), resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT)));
         }
         return Optional.empty();
     }
@@ -410,8 +409,8 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     }
 
 
-    private static Map<String, Object> outside(String message) {
-        return refuse(OUTSIDE_SERVICE, message, "browser_page_open 으로 그 웹 서비스의 주소를 다시 열거나 다음 서비스로 간다");
+    private Map<String, Object> outside(String message) {
+        return refuse(OUTSIDE_SERVICE, message, resources.text(BrowserToolText.OUTSIDE_SERVICE_NEXT));
     }
 
 

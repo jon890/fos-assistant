@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.BrowserToolResources;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -50,6 +51,7 @@ public class McpServiceConnectTool {
     private final BriefingBrowserScope scope;
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
+    private final BrowserToolResources resources;
 
 
     /**
@@ -102,7 +104,7 @@ public class McpServiceConnectTool {
         } catch (IllegalArgumentException ex) {
             return invalidUrl();
         }
-        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(request.url());
+        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(request.url(), resources);
         if (oauth.isPresent()) {
             // 제공자의 승인 주소를 직접 열면 남은 제공자 세션으로 로그인이 끝난다(in-chat-login 설계 「PR9 비서 도구 거절」 의 탭 열기)
             return oauth.get();

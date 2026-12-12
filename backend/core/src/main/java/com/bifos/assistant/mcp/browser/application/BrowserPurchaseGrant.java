@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.BrowserToolResources;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -37,11 +39,11 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class BrowserPurchaseGrant {
-    static final String CHECKOUT_PAGE = "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.";
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
     private final BrowserPageActs acts;
+    private final BrowserToolResources resources;
 
 
     /**
@@ -100,9 +102,9 @@ public class BrowserPurchaseGrant {
         body.put("grant", "purchase");
         boolean refused = result.status() != PageActStatus.DONE && result.status() != PageActStatus.HANDED_OFF;
         body.put("message", switch (result.status()) {
-            case NOT_LOGGED -> "작업 기록을 남기지 못해 그 단계부터 멈췄다. 화면에서 완료한 단계를 확인한다.";
-            case DONE, HANDED_OFF -> "구매 탭 허락으로 승인 카드 없이 했다. 바뀐 화면은 browser_page_read 로 다시 읽는다.";
-            default -> "구매 탭 조작을 끝내지 못했다. 화면에서 완료한 단계와 현재 상태를 확인한다.";
+            case NOT_LOGGED -> resources.text(BrowserToolText.PURCHASE_NOT_LOGGED_MESSAGE);
+            case DONE, HANDED_OFF -> resources.text(BrowserToolText.PURCHASE_DONE_MESSAGE);
+            default -> resources.text(BrowserToolText.PURCHASE_FAILED_MESSAGE);
         });
         return Optional.of(new PurchaseActOutcome(refused, body));
     }
@@ -117,16 +119,16 @@ public class BrowserPurchaseGrant {
 
 
     /** 허락이 지키는 조건을 본다. 탭 주소가 주문서면 거절, 승인한 상품 주소가 아니면 허락이 없다. */
-    public static PurchaseGrantDecision judge(Grant grant, String tabUrl, PageRead read, List<PageStep> steps) {
+    PurchaseGrantDecision judge(Grant grant, String tabUrl, PageRead read, List<PageStep> steps) {
         if (tabUrl == null) {
             return PurchaseGrantDecision.NONE;
         }
         if (grant.checkoutPages().stream().anyMatch(tabUrl::startsWith)) {
-            return refuse("purchase_checkout_page", CHECKOUT_PAGE);
+            return refuse("purchase_checkout_page", resources.text(BrowserToolText.PURCHASE_CHECKOUT_PAGE_MESSAGE));
         }
         if (grant.preparation() && (!grant.writable() || !Objects.equals(grant.document(), read.document())
             || !bare(tabUrl).equals(bare(grant.productUrl())))) {
-            return refuse("purchase_page_changed", CHECKOUT_PAGE);
+            return refuse("purchase_page_changed", resources.text(BrowserToolText.PURCHASE_CHECKOUT_PAGE_MESSAGE));
         }
         if (!bare(tabUrl).equals(bare(grant.productUrl()))) {
             return PurchaseGrantDecision.NONE;
@@ -137,24 +139,24 @@ public class BrowserPurchaseGrant {
             Map<String, Object> element = read.element(step.ref()).orElseThrow();
             String label = String.valueOf(element.getOrDefault("label", ""));
             if (grant.preparation() && step.action() == PageStep.Action.CLICK && !safePreparationClick(element, grant)) {
-                return refuse("purchase_human_only", "이 조작이 주문서만 여는지 확인할 수 없어 직접 확인이 필요해요.");
+                return refuse("purchase_human_only", resources.text(BrowserToolText.PURCHASE_UNVERIFIED_MESSAGE));
             }
             if (Boolean.TRUE.equals(element.get("human_only"))) {
                 // 사람 몫 요소는 결제 단추를 마지막에 누를 때만 받는다. 「구매하기」, 「바로구매」 가 여기 든다
                 if (step.action() != PageStep.Action.CLICK || i < steps.size() - 1 || !"payment".equals(element.get("reason"))) {
-                    return refuse("purchase_human_only", (i + 1) + "번째 단계는 사람이 할 요소다. 구매 탭 허락에서도 누르지 않는다.");
+                    return refuse("purchase_human_only", resources.text(BrowserToolText.PURCHASE_HUMAN_ONLY_MESSAGE, i + 1));
                 }
                 allowHuman = true;
             }
             if (step.action() == PageStep.Action.CLICK && grant.avoidLabels().stream().anyMatch(label::contains)) {
-                return refuse("purchase_avoided", (i + 1) + "번째 단계는 구매에서 누르지 않는 단추다(예: 장바구니).");
+                return refuse("purchase_avoided", resources.text(BrowserToolText.PURCHASE_AVOIDED_MESSAGE, i + 1));
             }
             if (step.action() == PageStep.Action.SELECT && grant.optionLabels().stream().noneMatch(approved -> approvedOption(step.option(), approved))) {
-                return refuse("purchase_option", (i + 1) + "번째 단계는 승인한 옵션이 아니다.");
+                return refuse("purchase_option", resources.text(BrowserToolText.PURCHASE_OPTION_MESSAGE, i + 1));
             }
             if (step.typing() && (grant.preparation() && !"number".equals(element.get("input_type"))
                 || !step.text().strip().equals(String.valueOf(grant.quantity())))) {
-                return refuse("purchase_quantity", (i + 1) + "번째 단계는 승인한 수량이 아니다. 글자는 승인한 수량만 넣는다.");
+                return refuse("purchase_quantity", resources.text(BrowserToolText.PURCHASE_QUANTITY_MESSAGE, i + 1));
             }
         }
         return new PurchaseGrantDecision(true, null, allowHuman);

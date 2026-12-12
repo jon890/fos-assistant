@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.BrowserToolResources;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -33,11 +34,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 /** 로그인 화면에서 비서의 화면 조작을 거절하는지 본다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서 도구 거절」, 스펙 REQ31). */
 class LoginScreenGuardTest {
+    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
 
     private final LoginPages pages = mock(LoginPages.class);
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final LoginScreenGuard guard = new LoginScreenGuard(pages, requests, tabs, new SavedLoginProperties(true, true));
+    private final LoginScreenGuard guard = new LoginScreenGuard(pages, requests, tabs, new SavedLoginProperties(true, true), RESOURCES);
     private final McpCaller caller = mock(McpCaller.class);
 
 
@@ -91,7 +93,7 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("간편인증 카드 도구를 꺼 두면 로그인 화면 거절이 없는 도구를 가리키지 않고 로그인 알림 도구로만 안내한다")
     void loginRefusalWithoutSimpleAuth() {
-        LoginScreenGuard off = new LoginScreenGuard(pages, requests, tabs, new SavedLoginProperties(true, false));
+        LoginScreenGuard off = new LoginScreenGuard(pages, requests, tabs, new SavedLoginProperties(true, false), RESOURCES);
         when(requests.waiting(7L, "T1")).thenReturn(true);
 
         assertThat(text(off.refusal(caller, "T1").orElseThrow())).contains("login_screen", "browser_login_needed")
@@ -159,9 +161,9 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("OAuth 승인 요청 주소는 열지 않고, 보통 주소는 받는다")
     void oauthAddress() {
-        assertThat(LoginScreenGuard.oauth("https://accounts.example.com/authorize?client_id=a&response_type=code")).hasValueSatisfying(
+        assertThat(LoginScreenGuard.oauth("https://accounts.example.com/authorize?client_id=a&response_type=code", RESOURCES)).hasValueSatisfying(
             refused -> assertThat(text(refused)).contains("login_screen", "승인 주소"));
-        assertThat(LoginScreenGuard.oauth("https://shop.example.com/login?next=/cart")).isEmpty();
+        assertThat(LoginScreenGuard.oauth("https://shop.example.com/login?next=/cart", RESOURCES)).isEmpty();
     }
 
 

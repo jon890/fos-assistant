@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.BrowserToolResources;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -21,11 +22,12 @@ import org.junit.jupiter.api.Test;
 
 /** 브라우저를 쓰지 못할 때 비서 도구가 받는 거절 결과다(docs/features/browser/handoff-screen/design.md 의 「"외부 서비스 연결" 화면의 브라우저 칸(2번)」). */
 class BrowserToolAccessTest {
+    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
 
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private final BrowserToolAccess access = new BrowserToolAccess(
-        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none());
+        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
 
 
     private McpCaller caller() {

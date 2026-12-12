@@ -61,6 +61,7 @@ import org.junit.jupiter.api.Test;
 
 /** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 class McpBrowserPageReadTest {
+    private static final BrowserToolResources RESOURCES = new BrowserToolResources();
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
@@ -245,11 +246,11 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("열기 도구 설명은 주소를 받으면 지금 화면을 읽기 전에 열라고 하고, 읽기 도구 설명은 먼저 열라고 가리킨다")
     void describesOpenBeforeRead() {
-        Map<String, String> descriptions = McpBrowserTabDefinitions.all().stream()
+        Map<String, String> descriptions = new McpBrowserTabDefinitions(RESOURCES).all().stream()
             .collect(Collectors.toMap(tool -> (String)tool.get("name"), tool -> (String)tool.get("description")));
 
-        assertThat(descriptions.get(McpBrowserTabDefinitions.OPEN)).contains("주소를 줬거나", "지금 화면을 먼저 읽지 않고", "browser_page_read", "열어 달라고 하지 않는다");
-        assertThat(descriptions.get(McpBrowserTabDefinitions.READ)).contains("먼저 browser_page_open", "no_page_open");
+        assertThat(descriptions.get(McpBrowserTabTools.OPEN)).contains("주소를 줬거나", "지금 화면을 먼저 읽지 않고", "browser_page_read", "열어 달라고 하지 않는다");
+        assertThat(descriptions.get(McpBrowserTabTools.READ)).contains("먼저 browser_page_open", "no_page_open");
     }
 
 
@@ -313,6 +314,7 @@ class McpBrowserPageReadTest {
     @DisplayName("맡는 사이트 목록을 구하지 못하면 서비스에 읽기를 보내지 않는다")
     void skipsReadWhenOwnedSiteListFails() {
         when(ownedSites.sites(any())).thenReturn(Optional.empty());
+        when(ownedSites.listUnavailable()).thenReturn(new BrowserOwnedSites(null, null, RESOURCES).listUnavailable());
 
         assertThat(tools.read(caller).get("isError")).isEqualTo(true);
         assertThat(tools.screenshot(caller).get("isError")).isEqualTo(true);
@@ -444,12 +446,12 @@ class McpBrowserPageReadTest {
 
 
     private McpBrowserTabTools tools() {
-        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none());
+        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
         BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             earlierLogins, loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none()));
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES), RESOURCES, new McpBrowserActPlan(RESOURCES), new McpBrowserTabDefinitions(RESOURCES));
     }
 }
