@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.browser.login.application.SimpleAuthEntries;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
@@ -58,7 +57,6 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     private final TransactionTemplate transactions;
     private final ConnectorActionBodies bodies;
     private final SimpleAuthScreens screens;
-    private final SimpleAuthEntries entries;
     private final SimpleAuths auths;
     private final BrowserLoginRequests logins;
     private final SessionOwnerResolver owners;
@@ -120,7 +118,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
     /** 여는 항목을 누른다(설계 DECISION14). 새 칸이 나오지 않았거나 이미 누른 탭이면 다시 누르지 않고 원격 화면으로 넘긴다. */
     private String open(CurrentUser user, Long originExecutionId, String tabId, String entry, String guide) {
-        return switch (entries.open(user.id(), tabId, entry)) {
+        return switch (screens.openEntry(user.id(), tabId, entry)) {
             case OPENED -> ENTRY_OPENED;
             case NO_FIELDS, ALREADY -> remote(user, originExecutionId, tabId, guide);
             case INVALID -> INVALID;
@@ -142,7 +140,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (plan.entry() != null) {
             return plan;
         }
-        return entries.entry(userId, tabId, plan.host())
+        return screens.pressedEntry(userId, tabId, plan.host())
             .map(entry -> new SimpleAuthPlan(plan.host(), plan.apps(), plan.fields(), plan.submit(), entry)).orElse(plan);
     }
 

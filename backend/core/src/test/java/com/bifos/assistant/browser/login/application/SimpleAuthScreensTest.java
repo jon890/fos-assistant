@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntryOutcome;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -65,7 +66,6 @@ class SimpleAuthScreensTest {
     private String url = PAGE;
     private double origin = 1001;
     private SimpleAuthScreens screens;
-    private SimpleAuthEntries entries;
 
 
     private static LoginScreenDigest.Element input(int n, String type, String label, int form) {
@@ -116,8 +116,6 @@ class SimpleAuthScreensTest {
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         screens = new SimpleAuthScreens(driver);
         screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
-        entries = new SimpleAuthEntries(driver);
-        entries.timing(Duration.ofMillis(5), Duration.ofMillis(60));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         cdp.pages.add(new CdpTarget(TAB, "", PAGE));
@@ -206,11 +204,11 @@ class SimpleAuthScreensTest {
         elements = methodPage();
         afterClicks.add(simpleAuthPage());
 
-        assertThat(entries.open(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntries.Outcome.OPENED);
+        assertThat(screens.openEntry(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntryOutcome.OPENED);
 
         assertThat(clicks()).isEqualTo(1);
-        assertThat(entries.entry(OWNER, TAB, "auth.example.com")).hasValueSatisfying(entry -> assertThat(entry.label()).isEqualTo("간편인증"));
-        assertThat(entries.entry(OWNER, TAB, "other.example.com")).isEmpty();
+        assertThat(screens.pressedEntry(OWNER, TAB, "auth.example.com")).hasValueSatisfying(entry -> assertThat(entry.label()).isEqualTo("간편인증"));
+        assertThat(screens.pressedEntry(OWNER, TAB, "other.example.com")).isEmpty();
     }
 
 
@@ -219,8 +217,8 @@ class SimpleAuthScreensTest {
     void pressesEntryOncePerTab() {
         elements = methodPage();
 
-        assertThat(entries.open(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntries.Outcome.NO_FIELDS);
-        assertThat(entries.open(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntries.Outcome.ALREADY);
+        assertThat(screens.openEntry(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntryOutcome.NO_FIELDS);
+        assertThat(screens.openEntry(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntryOutcome.ALREADY);
 
         assertThat(clicks()).isEqualTo(1);
     }
@@ -231,8 +229,8 @@ class SimpleAuthScreensTest {
     void refusesEntriesThatAreNotSafeToPress() {
         elements = methodPage();
 
-        assertThat(entries.open(OWNER, TAB, "e4")).isEqualTo(SimpleAuthEntries.Outcome.INVALID);
-        assertThat(entries.open(OWNER, TAB, "e9")).isEqualTo(SimpleAuthEntries.Outcome.INVALID);
+        assertThat(screens.openEntry(OWNER, TAB, "e4")).isEqualTo(SimpleAuthEntryOutcome.INVALID);
+        assertThat(screens.openEntry(OWNER, TAB, "e9")).isEqualTo(SimpleAuthEntryOutcome.INVALID);
 
         assertThat(clicks()).isZero();
     }
@@ -243,7 +241,7 @@ class SimpleAuthScreensTest {
     void refusesOAuthLinkAsEntry() {
         elements = methodPage();
 
-        assertThat(entries.open(OWNER, TAB, "e5")).isEqualTo(SimpleAuthEntries.Outcome.INVALID);
+        assertThat(screens.openEntry(OWNER, TAB, "e5")).isEqualTo(SimpleAuthEntryOutcome.INVALID);
 
         assertThat(clicks()).isZero();
     }
@@ -255,7 +253,7 @@ class SimpleAuthScreensTest {
         elements = methodPage();
         url = "http://auth.example.com/login";
 
-        assertThat(entries.open(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntries.Outcome.BLOCKED);
+        assertThat(screens.openEntry(OWNER, TAB, "e2")).isEqualTo(SimpleAuthEntryOutcome.BLOCKED);
 
         assertThat(clicks()).isZero();
     }
