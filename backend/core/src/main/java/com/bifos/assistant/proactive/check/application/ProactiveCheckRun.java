@@ -35,9 +35,14 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
 import java.time.Instant;
+import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
+import com.bifos.assistant.proactive.check.application.port.BriefingWebServices;
+import java.util.LinkedHashMap;
+import lombok.extern.slf4j.Slf4j;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * 먼저 살펴보기 한 번의 {@link CheckTurn} 이다(ADR-080, ADR-081). 살펴보기마다 새로 만들고 빈으로 두지 않는다.
@@ -51,6 +56,7 @@ import java.util.Optional;
  * {@link ChatService#stop} 을 부른다. 멈추기가 실패하면 까닭을 되돌리고 {@link #STOP_ATTEMPTS} 번까지 다시 시도한다.
  * {@link #close} 뒤에는 까닭을 정하지 않고 멈추기를 부르지 않는다.
  */
+@Slf4j
 class ProactiveCheckRun implements CheckTurn {
 
     static final String START_NOTICE = "먼저 살펴보기를 시작했어요";
@@ -106,6 +112,8 @@ class ProactiveCheckRun implements CheckTurn {
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
     private volatile boolean stopped;
+    /** 웹 서비스마다의 결과다. 한 번 받은 뒤에는 그 값을 쓴다. */
+    private Map<String, BriefingWebOutcomes.Outcome> webOutcomes;
 
 
     /**
@@ -141,7 +149,9 @@ class ProactiveCheckRun implements CheckTurn {
         TransactionTemplate transactions,
         MemoryOrganizing organizing,
         TaskSuggestResults taskSuggests,
-        ProfileSeedTurns profileSeeds) {
+        ProfileSeedTurns profileSeeds,
+        BriefingWebOutcomes webOutcomes,
+        BriefingWebServices webServices) {
     }
 
 
@@ -345,7 +355,7 @@ class ProactiveCheckRun implements CheckTurn {
     public CheckAnswer answer(Long executionId, String output) {
         // 브리핑은 기본 대화에서 돌아 옮긴 줄을 남기지 않는다
         if (briefing()) {
-            return results.briefingAnswer(output, briefingContext);
+            return results.briefingAnswer(output, briefingContext, finishWeb());
         }
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
             // 비서 제안은 답 대신 그 살펴보기 줄의 봉인 칸에 카드를 남긴다(task-catalog 설계 「제안 결과 받기(PR3)」)
@@ -461,20 +471,64 @@ class ProactiveCheckRun implements CheckTurn {
         } else {
             check.succeed(results.outcome(), results.pendingReport(), limits.toolCalls(), delegations, now);
         }
-        if (stopped || !answered(results.outcome()) || !briefing() || briefingContext.stops().isEmpty()) {
+        markWebLogins();
+        List<ResumeItems.Item> webItems = stopped ? List.<ResumeItems.Item>of() : results.webLogins().stream()
+            .map(login -> ResumeItems.Item.ofWeb(login.resumeId(), login.webId(), check.startedAt())).toList();
+        if (stopped || !answered(results.outcome()) || !briefing() || (briefingContext.stops().isEmpty() && webItems.isEmpty())) {
             deps.checks().save(check);
             return;
         }
         // 끝까지 답한 브리핑만 짚은 것으로 친다. 모델이 끝났다고 보고 뺀 일도 적어 다음 날 다시 넣지 않는다. 줄 저장과 짚은 일 기록을 한
         // 트랜잭션에서 끝낸다(resume-yesterday 스펙 REQ3).
-        ResumeItems items = ResumeItems.of(briefingContext.stops().stream()
+        ResumeItems items = ResumeItems.of(Stream.concat(briefingContext.stops().stream()
             .map(stop -> new ResumeItems.Item(stop.id(), stop.keys(), stop.lead(), stop.conversationId(), stop.work(),
-                stop.stoppedAt(), null, List.of()))
+                stop.stoppedAt(), null, List.of())),
+            webItems.stream())
             .toList());
         deps.transactions().executeWithoutResult(status -> {
             deps.checks().save(check);
             deps.checks().recordResumeItems(check.id(), items);
         });
+    }
+
+
+    /**
+     * 브리핑이 웹 서비스를 읽은 결과를 한 번 받는다(briefing-personalization 설계 「서비스마다의 시간과 결과」). 범위 판정의 메모리를 지우고 이 실행이 연 화면을
+     * 닫으므로 답을 받았든 실패하거나 멈췄든 끝날 때 한 번은 부른다. 브리핑이 아니거나 실행 줄이 없으면 비어 있다. 던지지 않는다.
+     */
+    private synchronized Map<String, BriefingWebOutcomes.Outcome> finishWeb() {
+        if (webOutcomes != null) {
+            return webOutcomes;
+        }
+        webOutcomes = Map.of();
+        if (!briefing() || check.rootExecutionId() == null) {
+            return webOutcomes;
+        }
+        try {
+            webOutcomes = deps.webOutcomes().finish(check.userId(), check.rootExecutionId(), briefingContext.web());
+        } catch (RuntimeException ex) {
+            log.warn("브리핑의 웹 서비스 결과를 받지 못했다 checkId={} kind={}", check.id(), ex.getClass().getSimpleName());
+        }
+        return webOutcomes;
+    }
+
+
+    /** 읽은 결과로 설정의 「로그인 필요」 표시를 고친다. 로그인이 필요했으면 켜고 읽었으면 끈다. 그 밖은 그대로다. 던지지 않는다. */
+    private void markWebLogins() {
+        Map<String, Boolean> marks = new LinkedHashMap<>();
+        finishWeb().forEach((id, end) -> {
+            if (end != BriefingWebOutcomes.Outcome.NOT_READ) {
+                marks.put(id, end == BriefingWebOutcomes.Outcome.LOGIN_REQUIRED);
+            }
+        });
+        if (marks.isEmpty()) {
+            return;
+        }
+        try {
+            deps.webServices().markLogin(check.userId(), marks);
+        } catch (RuntimeException ex) {
+            log.warn("웹 서비스의 로그인 필요 표시를 고치지 못했다 checkId={} kind={}", check.id(), ex.getClass().getSimpleName());
+        }
     }
 
 
@@ -492,6 +546,7 @@ class ProactiveCheckRun implements CheckTurn {
 
     /** turn 이 예외로 끝났을 때 살펴보기 줄을 {@code FAILED} 와 그 오류 코드로 적는다. */
     void recordFailure(String errorCode, int delegations) {
+        markWebLogins();
         check.fail(errorCode, limits.toolCalls(), delegations, deps.clock().instant());
         deps.checks().save(check);
     }

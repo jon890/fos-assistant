@@ -44,6 +44,8 @@ import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
+import com.bifos.assistant.proactive.check.application.port.BriefingWebServices;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -97,6 +99,8 @@ public class ProactiveCheckService {
     private final MemoryOrganizing organizing;
     private final TaskSuggestResults taskSuggests;
     private final ProfileSeedTurns profileSeeds;
+    private final BriefingWebOutcomes webOutcomes;
+    private final BriefingWebServices webServices;
 
 
     /**
@@ -490,6 +494,6 @@ public class ProactiveCheckService {
     private ProactiveCheckRun.Deps deps() {
         return new ProactiveCheckRun.Deps(properties, checks, followUps, suggestions, reactions, wakeMemory, messages, rooms, executions,
             contextAssembler, assistantName, parser, renderer, reportFactory, chat, clock, backgroundTasks, serviceTime, transactions, organizing,
-            taskSuggests, profileSeeds);
+            taskSuggests, profileSeeds, webOutcomes, webServices);
     }
 }
