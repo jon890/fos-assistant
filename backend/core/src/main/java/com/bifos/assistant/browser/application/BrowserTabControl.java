@@ -13,13 +13,12 @@ import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
@@ -36,7 +35,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -87,7 +85,7 @@ public class BrowserTabControl {
 
 
     /**
-     * 켜진 브라우저에서 아직 CDP 로 하는 조작(누르기)이 쓸 지금 화면이다. 브라우저 서비스가 고른다.
+     * 켜진 브라우저의 지금 화면이다. 브라우저 서비스가 고른다. 창을 열거나 닫지 않는다.
      *
      * @throws IllegalStateException 서비스에 닿지 못했다
      */
@@ -139,39 +137,49 @@ public class BrowserTabControl {
     }
 
 
-    /** 지금 화면에 주소를 열고 실제로 도착한 최상위 문서를 확인한다. */
+    /** {@link #navigate(Long, String, boolean, List)} 와 같고 플러그인이 맡는 사이트를 보지 않는다. 플러그인 사이트의 로그인 화면을 여는 연결 흐름이 쓴다. */
     public Optional<CdpTarget> navigate(Long userId, String url, boolean start) {
-        return withScreenAccess(userId, () -> navigateCurrent(userId, url, start));
+        return navigate(userId, url, start, List.of());
     }
 
 
-    private Optional<CdpTarget> navigateCurrent(Long userId, String url, boolean start) {
+    /**
+     * 지금 화면을 그 주소로 보내고 실제로 도착한 최상위 문서의 주소를 돌려준다. 가는 일은 브라우저 서비스가 하고 호출은 한 번이다
+     * (docs/features/browser/browser-service/design.md 의 「3단계 바꾸는 동작」). 살아 있는 창이 없으면 서비스가 빈 화면을 만들어 간다. 도착 주소의 판정은 부르는
+     * 쪽이 한다.
+     *
+     * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다
+     * @return 간 창의 번호와 도착 주소. 꺼져 있고 켜지 않았으면 빈 값이다
+     * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니다
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}, 로그인 진행 중이면 {@code BROWSER_LOGIN_BUSY}
+     * @throws IllegalStateException 서비스에 닿지 못했거나 그 주소에 접속하지 못했다. 닿지 못해도 다시 보내지 않는다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
+     */
+    public Optional<CdpTarget> navigate(Long userId, String url, boolean start, List<OwnedSite> ownedSites) {
+        return withScreenAccess(userId, () -> navigateCurrent(userId, url, start, ownedSites));
+    }
+
+
+    private Optional<CdpTarget> navigateCurrent(Long userId, String url, boolean start, List<OwnedSite> ownedSites) {
         requireWebAddress(url);
         requireNotHeld(userId);
         if (start) {
             revival.ensureUsable(userId, BrowserUse.AUTOMATION);
         }
         return running(userId).map(browser -> {
-            BrowserEndpoint endpoint = new BrowserEndpoint(browser.browser().id(), browser.cdp());
-            try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
-                // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 서비스가 빈 화면을 만든다
-                CdpTarget current = screens.ensure(browser);
-                try (CdpConnection connection = connector.connect(endpoint.cdp(), current.id(), event -> {
-                }, () -> {
-                })) {
-                    JsonNode navigation = connection.send("Page.navigate", Map.of("url", url)).join();
-                    if (navigation.has("errorText")) {
-                        throw new IllegalStateException("page navigation failed");
-                    }
-                    JsonNode frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame");
-                    String loader = navigation.path("loaderId").asString("");
-                    if (!loader.isEmpty() && !loader.equals(frame.path("loaderId").asString(""))) {
-                        throw new IllegalStateException("page navigation changed");
-                    }
-                    browsers.touch(userId);
-                    return new CdpTarget(current.id(), "", frame.path("url").asString(""));
-                }
+            BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+            BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
+            try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+                reply = service.navigate(target, url, List.copyOf(ownedSites), screens.pluginTabs(browser.browser().id()));
             }
+            return switch (reply) {
+                case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
+                case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
+                    ? new CrashedTabException(refused.tabId()) : new IllegalStateException("page navigation failed code=" + refused.code());
+                case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
+                    browsers.touch(userId);
+                    yield new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl());
+                }
+            };
         });
     }
 
@@ -260,15 +268,18 @@ public class BrowserTabControl {
         }
         PageRead read = BrowserScreenReplies.page(screen);
         browsers.touch(userId);
-        return new ScreenRead(screen.tabId(), read, null);
+        JsonNode page = screen.page();
+        // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
+        return page == null || read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
+            : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""));
     }
 
 
     /**
-     * 읽기와 사진에 붙일 판정 목록이다. 지킬 창은 이번 켜기 이후의 넘기기와 사람 기다림, 로그인이 지키는 탭이다. 지킬 창을 읽지 못하면 빈 값이고 부르는 쪽은 서비스에
+     * 읽기와 사진, 조작에 붙일 판정 목록이다. 지킬 창은 이번 켜기 이후의 넘기기와 사람 기다림, 로그인이 지키는 탭이다. 지킬 창을 읽지 못하면 빈 값이고 부르는 쪽은 서비스에
      * 보내지 않는다.
      */
-    private Optional<BrowserScreenLink.Rules> rules(Long userId, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+    Optional<BrowserScreenLink.Rules> rules(Long userId, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
         if (running.browser().screenSince() == null) {
             return Optional.empty();
         }
@@ -320,43 +331,6 @@ public class BrowserTabControl {
             browsers.touch(userId);
             return new TabCloseResult(closed, refs.size() - closed);
         }
-    }
-
-
-    /**
-     * 격리된 실행 공간을 만들고 그 번호를 돌려준다. 페이지 스크립트가 바꿔 끼운 내장 함수가 사람만 할 요소의 판정을 지우지 못하게 한다.
-     *
-     * <p>먼저 {@code Inspector.enable} 을 보낸다. 렌더러가 이미 죽은 탭이면 Chrome 이 그 답보다 먼저 {@code Inspector.targetCrashed} 를
-     * 보내므로 연결이 이 명령을 바로 {@link com.bifos.assistant.browser.domain.CdpFailure.Kind#CRASHED} 로 끝낸다. 죽은 탭은 새로 고치기 전까지
-     * 다른 명령에 답하지 않아, 보내지 않으면 명령 시간 초과(10초)까지 기다린다(2026-12-05 로컬 Chrome 으로 확인).
-     *
-     * @throws IllegalStateException 공간을 만들지 못했다. 렌더러가 죽었으면 원인 사슬에 {@code CRASHED} 가 있다
-     */
-    static long isolatedContext(CdpConnection connection) {
-        connection.send("Inspector.enable", Map.of()).join();
-        String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
-        long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", "fos-page-read"))
-            .join().path("executionContextId").asLong(0);
-        if (frame.isEmpty() || context == 0) {
-            throw new IllegalStateException("page read context missing");
-        }
-        return context;
-    }
-
-
-    /**
-     * 그 공간에서 읽기 식을 한 번 돌린다. 식이 돈 주소가 {@code readable} 을 지나지 않으면 {@link PageReadStatus#PAGE_CHANGED} 다.
-     *
-     * @param readable 공개 웹 주소 판정
-     */
-    static PageRead readOn(CdpConnection connection, long context, String url, Predicate<String> readable) {
-        return PageReadScript.parse(evaluate(connection, context, PageReadScript.EXPRESSION), WebHosts.host(url), readable);
-    }
-
-
-    /** 그 공간에서 식 하나를 돌리고 CDP 의 답을 그대로 돌려준다. */
-    static JsonNode evaluate(CdpConnection connection, long context, String expression) {
-        return connection.send("Runtime.evaluate", Map.of("expression", expression, "returnByValue", true, "contextId", context)).join();
     }
 
 

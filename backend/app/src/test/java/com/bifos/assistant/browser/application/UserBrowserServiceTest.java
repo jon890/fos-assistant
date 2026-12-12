@@ -50,12 +50,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -799,6 +801,31 @@ class UserBrowserServiceTest {
 
         assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.STARTING);
         assertThat(runtime.containers()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("켜기는 서비스가 Chromium 에 붙을 때까지 기다린 뒤 켜짐으로 두고, 켜기 시간 안에 끝내 붙지 않아도 켜짐으로 둔다")
+    @Timeout(30)
+    void startWaitsForServiceToAttach() {
+        TestClock clock = fixedClock();
+        UserBrowserService service = service(true, 2, repository, clock);
+        service.sleeper = clock::advance;
+        AtomicInteger asked = new AtomicInteger();
+        link.attached(address -> asked.incrementAndGet() >= 2);
+        service.create(101L);
+
+        service.start(101L);
+
+        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(asked.get()).isEqualTo(2);
+
+        link.attached(address -> false);
+        service.create(102L);
+
+        service.start(102L);
+
+        assertThat(repository.findByUserId(102L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 
