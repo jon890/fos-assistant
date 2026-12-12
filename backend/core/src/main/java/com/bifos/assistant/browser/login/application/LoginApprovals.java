@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -11,6 +12,8 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -51,6 +54,7 @@ public class LoginApprovals {
     private final ProviderSteps steps;
     private final LoginCards cards;
     private final AccountPicks picks;
+    private final BrowserRelogin relogin;
     private final Clock clock;
 
 
@@ -94,6 +98,12 @@ public class LoginApprovals {
         LoginEntry entry = waitLocked(found.get());
         try {
             Instant now = clock.instant();
+            if (!entry.finished && entry.tab != null && (entry.step == LoginStep.REJECTED || entry.step == LoginStep.RETURNED)
+                && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
+                entry.retriedAt = now;
+                int before = entry.presses;
+                return logins.collapse(entry, before, LoginCardState.CREDENTIALS, again(entry));
+            }
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
             if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || !(entry.approvalSeen || entry.expiredBack)
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
@@ -110,6 +120,63 @@ public class LoginApprovals {
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /**
+     * 사이트 거부나 글 없이 돌아온 카드의 "다시 해 보기" 다(설계 「PR11 다시 해 보기」). 로그인 탭을 처음 주소로 다시 열고 아이디와 비밀번호를 넣고 제출한다. 사이트
+     * 거부는 그 사이트 줄의 저장값(확인 안 됨 포함)을 세지 않고 넣고, 넣을 값이 없으면 거부 문구를 둔 채 칸을 보인다. 글 없이 돌아옴은 카드 값이면 진행 기록이 든
+     * 값을, 자동 로그인의 값이면 저장값을 넣고 1시간 3번에 센다. 상한이거나 넣을 값이 없으면 넣지 않고 칸을 보인다. 인증번호처럼 한 번 쓰고 지운 값은 다시 넣지
+     * 않는다.
+     */
+    private LoginCardState again(LoginEntry entry) {
+        Long userId = entry.userId;
+        boolean rejected = entry.step == LoginStep.REJECTED;
+        String message = entry.message;
+        logins.pressing(entry);
+        entry.forgetApproval();
+        LoginForm.Progress fresh = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        if (!driver.reopen(userId, entry.tab)) {
+            return LoginCards.state(entry, null);
+        }
+        entry.progress = fresh;
+        if (rejected) {
+            entry.retryMessage = message;
+        }
+        Judged judged = driver.judge(userId, entry.tab, fresh);
+        boolean fillable = judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME);
+        boolean cardValues = !rejected && entry.password != null;
+        if (fillable && !rejected && (cardValues || entry.savedValuesSite != null) && !relogin.countRetry(userId, entry.site)) {
+            log.info("card retry reached the limit site={}", entry.site);
+            fillable = false;
+        }
+        if (fillable && cardValues) {
+            LoginValues values = held(entry);
+            try {
+                return logins.fillAndApply(entry, userId, values);
+            } finally {
+                values.wipe();
+            }
+        }
+        if (fillable && (rejected || entry.savedValuesSite != null)) {
+            Optional<Judged> filled = fill.card(entry, judged.form(), judged.step(), true);
+            if (filled.isPresent()) {
+                judged = filled.get();
+            }
+        }
+        log.info("card retry site={} rejected={} step={}", entry.site, rejected, judged.step());
+        return apply(entry, judged);
+    }
+
+
+    /** 진행 기록이 든 카드 값을 다시 넣을 값으로 복사한다. 부르는 쪽이 넣은 뒤 지운다. */
+    private static LoginValues held(LoginEntry entry) {
+        Map<String, byte[]> values = new HashMap<>();
+        if (entry.username != null && entry.username.length > 0) {
+            values.put("username", entry.username.clone());
+        }
+        values.put("password", entry.password.clone());
+        return new LoginValues(values);
     }
 
 

@@ -39,25 +39,28 @@
 ## 검증
 
 ```bash
-cd backend && ./gradlew :core:test --tests '*BrowserLoginsRejectedTest' --tests '*BrowserReloginTest' --tests '*SavedLoginFillTest' --tests '*LoginApprovalsTest' --tests '*SavedLoginsTest'
+cd backend && ./gradlew :core:test --tests '*BrowserLoginsRejectedTest' --tests '*BrowserReloginTest' --tests '*SavedLoginFillTest' --tests '*LoginApprovalsTest' --tests '*HandoffReloginsTest' :app:test --tests '*SavedLoginsTest'
 ```
 
 ## 변경 파일
 
 | 파일 | 변경 |
 |---|---|
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudging.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/browser/login/SavedLoginsTest.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLogins.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginApprovals.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginCards.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginEntry.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLogins.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginApprovals.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLogins.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLoginFill.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudging.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/ProviderRelogin.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLoginFill.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLogins.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/domain/type/SavedLoginReason.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffRelogins.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginsRejectedTest.java` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserReloginTest.java` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/SavedLoginFillTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginApprovalsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderLoginsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/SavedLoginFillTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffReloginsTest.java` | 수정 |

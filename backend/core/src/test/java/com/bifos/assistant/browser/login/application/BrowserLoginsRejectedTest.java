@@ -1,0 +1,298 @@
+package com.bifos.assistant.browser.login.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 카드 값이 사이트 거부(REJECTED)를 만나거나 넣은 칸이 글 없이 다시 보일 때(RETURNED)의 카드와 저장, 그 카드의 "다시 해 보기" 를 본다
+ * (docs/features/browser/in-chat-login/design.md 의 「PR11 사이트 거부의 판단」, 「PR11 다시 해 보기」, 「PR11 확인 안 됨 저장」, 스펙 REQ38, REQ39).
+ * 운전기, 판단, 저장은 대역이다.
+ */
+@DisplayName("사이트 거부와 글 없이 돌아온 로그인 카드")
+class BrowserLoginsRejectedTest {
+
+    private static final Long OWNER = 7L;
+    private static final Long ORIGIN = 41L;
+    private static final String STUCK = "STUCK";
+    private static final String USER = "fos-test-user";
+    private static final String SECRET = "fos-test-secret-Rj5";
+    private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
+    private static final String SITE_TEXT = "잠시 후 다시 시도해 주세요";
+    private static final String REJECTED = "{\"login\": true, \"stage\": \"rejected\", \"error\": 0}";
+    private static final String CREDENTIALS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2}";
+    private static final String PASSWORD_ONLY = "{\"login\": true, \"stage\": \"credentials\", \"password\": 2}";
+
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final SavedLogins saved = mock(SavedLogins.class);
+    private final LoginElements elements = mock(LoginElements.class);
+    private final SavedLoginFill fill = mock(SavedLoginFill.class);
+    private final BrowserRelogin relogin = mock(BrowserRelogin.class);
+    private final JudgeDoubles judge = new JudgeDoubles();
+    private final AtomicReference<SaveOutcome> saveOutcome = new AtomicReference<>(SaveOutcome.SAVED);
+    private final List<SavedLoginStatus> savedStatuses = new ArrayList<>();
+    /** 운전기가 칸에 넣은 값이다. 값마다 "칸=값" 으로 둔다. */
+    private final List<String> filled = new ArrayList<>();
+    private final Instant now = Instant.parse("2026-12-12T00:00:00Z");
+    private BrowserLogins logins;
+    private LoginApprovals approvals;
+    private LoginTab tab;
+
+
+    private static LoginForm form(String url, double origin, String... kinds) {
+        List<LoginForm.Field> fields = new ArrayList<>();
+        for (int i = 0; i < kinds.length; i++) {
+            fields.add(new LoginForm.Field(i, kinds[i], true, false));
+        }
+        return new LoginForm(url, origin, false, fields);
+    }
+
+
+    private static LoginValues values(String... pairs) {
+        Map<String, byte[]> map = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put(pairs[i], pairs[i + 1].getBytes(StandardCharsets.UTF_8));
+        }
+        return new LoginValues(map);
+    }
+
+
+    private static LoginForm.Progress submitted() {
+        return new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+    }
+
+
+    /** 아이디와 비밀번호 칸이 있는 로그인 화면 요약이다. {@code first} 가 있으면 맨 앞 글 덩어리(번호 0)이고 {@code dialog} 면 창 글이다. */
+    private static LoginScreenDigest screen(double origin, String first, boolean dialog) {
+        List<LoginScreenDigest.Text> texts = new ArrayList<>();
+        texts.add(new LoginScreenDigest.Text(0, first == null ? "로그인" : first, -1, 0, dialog));
+        return new LoginScreenDigest(LOGIN, "로그인", origin, texts,
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")),
+            List.of());
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> now);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        LoginJudging judging = judge.judging(elements, cards, clock);
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), cards, BrowserLoginsTest.passthroughSteps(),
+            clock);
+        approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(),
+            relogin, clock);
+        tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
+        });
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
+        when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
+        when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
+        when(driver.reopen(OWNER, tab)).thenReturn(true);
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenAnswer(call -> new Judged(LoginStep.CREDENTIALS, form(LOGIN, 9, "username", "password"), call.getArgument(2)));
+        when(driver.judge(eq(OWNER), eq(tab), eq(LoginForm.Progress.FRESH)))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 9, "username", "password"), LoginForm.Progress.FRESH));
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
+            ((LoginCredentials)call.getArgument(3)).wipe();
+            savedStatuses.add(call.getArgument(4));
+            return saveOutcome.get();
+        });
+    }
+
+
+    /** 아이디와 비밀번호를 넣고 제출한 뒤 바뀐 화면을 {@code answer} 로 판단해 펼친 카드다. */
+    private LoginCardState submitted(UUID key, LoginScreenDigest after, String answer) {
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(after));
+        judge.answer.set(answer);
+        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(call -> {
+            LoginValues values = call.getArgument(3);
+            for (String kind : List.of("username", "password")) {
+                values.get(kind).ifPresent(value -> filled.add(kind + "=" + new String(value, StandardCharsets.UTF_8)));
+            }
+            return new Judged(LoginStep.CREDENTIALS, form(LOGIN, after.timeOrigin(), "username", "password"), submitted(), true);
+        });
+        return CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET), ORIGIN));
+    }
+
+
+    @Test
+    @DisplayName("카드 값을 넣고 제출한 뒤 사이트가 거부하면 REJECTED 와 사이트 문구, 큰 화면 단추이고 그 값을 확인 안 됨으로 한 번 저장해 saved 가 unverified 다")
+    void rejectedSavesCardValuesUnverified() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState card = submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        LoginCardState again = logins.view(OWNER, key, STUCK, ORIGIN);
+
+        assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
+        assertThat(card.saved()).isEqualTo(LoginCardState.UNVERIFIED);
+        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(card.toString()).doesNotContain(SECRET).doesNotContain(USER);
+        assertThat(again.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(savedStatuses).as("같은 값은 카드를 다시 읽어도 한 번만 저장한다").containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @Test
+    @DisplayName("거부를 만난 값을 저장하지 않으면(막는 사이트, 꺼진 스위치) saved 없이 REJECTED 이고 진행 기록이 든 아이디와 비밀번호를 지운다")
+    void rejectedWithoutSaveWipesValues() {
+        saveOutcome.set(SaveOutcome.BLOCKED);
+        UUID key = UUID.randomUUID();
+
+        LoginCardState card = submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(card.saved()).isNull();
+        assertThat(entry.username).isNull();
+        assertThat(entry.password).isNull();
+    }
+
+
+    @Test
+    @DisplayName("사이트 문구에 넣은 아이디가 되풀이되면(대소문자가 달라도) 문구 없이 REJECTED 다")
+    void rejectedMessageWithEnteredValueIsDropped() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState card = submitted(key, screen(5, USER.toUpperCase() + " 계정을 찾을 수 없습니다", false), REJECTED);
+
+        assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(card.siteMessage()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("넣고 제출한 아이디와 비밀번호 칸이 글 없이 다시 보이면 RETURNED 이고 값은 저장하지 않으며, 창 글이 있었으면 그 글을 문구로 보인다")
+    void sameFieldsBackAreReturned() {
+        UUID plain = UUID.randomUUID();
+        LoginCardState card = submitted(plain, screen(5, null, false), CREDENTIALS);
+
+        UUID withDialog = UUID.randomUUID();
+        LoginCardState dialogCard = submitted(withDialog, screen(6, SITE_TEXT, true), CREDENTIALS);
+
+        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
+        assertThat(card.fields()).isEmpty();
+        assertThat(card.siteMessage()).isNull();
+        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(dialogCard.step()).isEqualTo(LoginStep.RETURNED);
+        assertThat(dialogCard.siteMessage()).isEqualTo(SITE_TEXT);
+        assertThat(savedStatuses).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("아이디만 넣은 뒤 비밀번호 칸만 보이는 화면은 넣은 칸이 다시 있지 않아 글 없이 돌아옴이 아니다")
+    void usernameThenPasswordIsNotReturned() {
+        UUID key = UUID.randomUUID();
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(5, null, false)));
+        judge.answer.set(PASSWORD_ONLY);
+        LoginValues entered = values("username", USER);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 5, "password"), submitted(), true));
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, entered, ORIGIN));
+
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("password");
+    }
+
+
+    @Test
+    @DisplayName("사이트 거부 카드의 다시 해 보기는 로그인 탭을 처음 주소로 다시 열고 그 사이트 줄의 저장값을 사람의 다시 시도로 넣으며 시도에 세지 않고 접힌다")
+    void rejectedRetryFillsSavedValues() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        when(fill.card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true)))
+            .thenReturn(Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 10, "username", "password"), submitted(), true)));
+
+        LoginCardState state = approvals.retry(OWNER, key, STUCK);
+
+        assertThat(state.step()).isEqualTo(LoginStep.WORKING);
+        assertThat(state.working()).isEqualTo(LoginCardState.CREDENTIALS);
+        verify(driver).reopen(OWNER, tab);
+        verify(fill).card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true));
+        verify(relogin, never()).countRetry(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("사이트 거부 카드에서 넣을 저장값이 없으면 아이디와 비밀번호 칸을 보이고 거부 문구를 칸 위에 그대로 둔다")
+    void rejectedRetryWithoutValuesKeepsMessage() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        when(fill.card(any(), any(), any(), eq(true))).thenReturn(Optional.empty());
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)));
+        judge.answer.set(CREDENTIALS);
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(OWNER, key, STUCK));
+
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("글 없이 돌아온 카드의 다시 해 보기는 진행 기록이 든 카드 값을 다시 넣고 1시간 3번에 세며, 상한이면 넣지 않고 칸을 보인다")
+    void returnedRetryRefillsHeldValuesUnderLimit() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, null, false), CREDENTIALS);
+        when(relogin.countRetry(OWNER, "naver.com")).thenReturn(true);
+
+        LoginCardState state = approvals.retry(OWNER, key, STUCK);
+
+        assertThat(state.step()).isEqualTo(LoginStep.WORKING);
+        verify(driver).reopen(OWNER, tab);
+        assertThat(filled).containsExactly("username=" + USER, "password=" + SECRET, "username=" + USER, "password=" + SECRET);
+        filled.clear();
+
+        UUID limited = UUID.randomUUID();
+        submitted(limited, screen(6, null, false), CREDENTIALS);
+        when(relogin.countRetry(OWNER, "naver.com")).thenReturn(false);
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(11, null, false)));
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, limited, approvals.retry(OWNER, limited, STUCK));
+
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(filled).as("상한이면 처음 제출한 값 말고는 넣지 않는다").containsExactly("username=" + USER, "password=" + SECRET);
+    }
+}

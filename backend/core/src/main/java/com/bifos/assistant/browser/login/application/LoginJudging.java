@@ -263,6 +263,8 @@ public class LoginJudging {
             return unknown(entry, formState);
         }
         String message = siteMessage(entry, result, result.digest().text(result.judgment().error()).map(LoginScreenDigest.Text::text).orElse(null));
+        // 문구를 값으로 가린 뒤에 저장하거나 지운다. 지운 뒤에 문구를 만들면 넣은 값을 가리지 못한다
+        cards.saveRejected(entry);
         return step(entry, formState, LoginStep.REJECTED, List.of(), null, null).withSite(message, entry.savedAs);
     }
 
@@ -314,12 +316,21 @@ public class LoginJudging {
         if (fields.isEmpty() && providers.isEmpty()) {
             return unknown(entry, formState);
         }
+        if (entry.returned(judgment)) {
+            // 넣고 제출한 칸이 글 없이 다시 보인다. 창 글이 있었으면 그 글을 보여 안내 없이 칸 입력으로 돌아가지 않게 한다(스펙 DECISION107)
+            String message = siteMessage(entry, result, result.digest().firstDialog().map(LoginScreenDigest.Text::text).orElse(null));
+            return step(entry, formState, LoginStep.RETURNED, List.of(), null, null).withSite(message, entry.savedAs);
+        }
         boolean wrong = judgment.stage() == JudgeStage.WRONG;
         // 그림 글자는 값을 넣을 탭의 그림이어야 한다. 멈춘 탭의 그림은 새로 연 로그인 탭의 그림과 달라 칸만 보이고, 제출 뒤 로그인 탭에서 다시 묻는다
         if (judgment.captcha() != null && !fields.isEmpty() && onWorkingTab(entry, entry.shownTab)) {
             fields.add("captcha");
         }
         LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
+        if (!wrong && entry.retryMessage != null) {
+            // 사이트 거부 카드에서 다시 해 볼 값이 없어 칸을 다시 보인다. 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
+            state = state.withSite(entry.retryMessage, entry.savedAs);
+        }
         if (fields.contains("captcha")) {
             // 아이디, 비밀번호와 함께 받는 그림 글자다. 그림을 자르지 못하면 카드로 할 수 없는 화면이다
             state = captcha(entry, entry.shownTab, result, state, formState);
@@ -330,7 +341,9 @@ public class LoginJudging {
         if (entry.provider != null || entry.progress.submitted().isPresent()) {
             return state;
         }
-        return cards.offer(entry.userId, entry.site.isEmpty() ? formState.site() : entry.site, state, result.digest().url(), providers, entry.methodMissing);
+        LoginCardState offered = cards.offer(entry.userId, entry.site.isEmpty() ? formState.site() : entry.site, state, result.digest().url(), providers,
+            entry.methodMissing);
+        return state.siteMessage() == null ? offered : offered.withSite(state.siteMessage(), state.saved());
     }
 
 

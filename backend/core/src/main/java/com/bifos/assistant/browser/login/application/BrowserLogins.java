@@ -21,6 +21,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -212,6 +214,9 @@ public class BrowserLogins {
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (values.get("username").isPresent() || values.get("password").isPresent()) {
                 entry.submits++;
+                // 글 없이 돌아옴을 알아보는 데 쓰고, 새 값이라 앞서 확인 안 됨으로 저장한 표시는 이 값의 것이 아니다
+                entry.lastFilled = Stream.of("username", "password").filter(kind -> values.get(kind).isPresent()).collect(Collectors.toUnmodifiableSet());
+                entry.savedAs = null;
             }
             entry.forgetApproval();
         }

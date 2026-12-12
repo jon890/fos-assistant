@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -162,6 +163,13 @@ final class LoginEntry {
     volatile Instant pressedAt;
     /** 누른 뒤 120초 안에 정해지지 않아 승인 패널 없는 {@code SETTLED} 로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
     volatile boolean stalled;
+    /**
+     * 마지막 누르기에서 넣고 제출한 아이디와 비밀번호 칸의 종류({@code username}, {@code password})다. 제출 뒤 판단이 이 칸을 모두 다시 고르면 글 없이 돌아온
+     * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
+     */
+    Set<String> lastFilled = Set.of();
+    /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
+    String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
     Runnable dialogWatch;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
@@ -202,6 +210,28 @@ final class LoginEntry {
         dialogOrigin = Double.NaN;
         dialogOpen = false;
         stalled = false;
+        lastFilled = Set.of();
+        retryMessage = null;
+    }
+
+
+    /**
+     * 그 판단이 글 없이 돌아온 화면인가. 이 기록에서 마지막으로 아이디나 비밀번호를 넣고 제출했고, 제출 뒤 판단이 아이디와 비밀번호 칸 단계이며 방금 넣은 칸을
+     * 모두 다시 골랐을 때다(설계 「PR11 사이트 거부의 판단」). 화면 글은 보지 않는다.
+     */
+    boolean returned(LoginJudgment judgment) {
+        if (lastFilled.isEmpty() || progress.submitted().isEmpty() || judgment == null || !judgment.login()
+            || judgment.stage() != JudgeStage.CREDENTIALS) {
+            return false;
+        }
+        Set<String> shown = new HashSet<>();
+        if (judgment.username() != null) {
+            shown.add("username");
+        }
+        if (judgment.password() != null) {
+            shown.add("password");
+        }
+        return shown.containsAll(lastFilled);
     }
 
 

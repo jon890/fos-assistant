@@ -56,6 +56,9 @@ public class BrowserRelogin {
 
     /** 최근 1시간에 실제로 시도할 수 있는 횟수다(스펙 DECISION9). */
     public static final int MAX_ATTEMPTS = 3;
+    /** 다음 방식을 해 보는 저장값 시도의 까닭이다. 틀림, 사이트 거부, 글 없이 돌아옴이다(설계 「PR11 자동 로그인의 거부」). */
+    private static final Set<SavedLoginReason> NEXT_REASONS = Set.of(SavedLoginReason.WRONG_PASSWORD, SavedLoginReason.SITE_REJECTED,
+        SavedLoginReason.SILENT_RETURN);
     /** 같은 실행의 시도와 줄 없는 사이트의 시도를 기억하는 시간이다. 시도 상한의 창과 같다. */
     private static final Duration ORIGIN_MEMORY = Duration.ofHours(1);
 
@@ -341,7 +344,7 @@ public class BrowserRelogin {
             rememberSiteMethod(entry.userId, entry.site);
         }
         ReloginTry.Result kind = result.done() ? ReloginTry.Result.DONE
-            : result.reason() == SavedLoginReason.WRONG_PASSWORD ? ReloginTry.Result.NEXT : ReloginTry.Result.STOP;
+            : result.reason() != null && NEXT_REASONS.contains(result.reason()) ? ReloginTry.Result.NEXT : ReloginTry.Result.STOP;
         return result.tried(ReloginTry.siteValues(kind));
     }
 
@@ -435,6 +438,19 @@ public class BrowserRelogin {
             return;
         }
         unsavedTries.computeIfAbsent(userId + ":" + site, key -> new ConcurrentLinkedDeque<>()).add(clock.instant());
+    }
+
+
+    /**
+     * 사람이 글 없이 돌아온 카드에서 누른 "다시 해 보기" 의 시도를 센다(설계 「PR11 다시 해 보기」). 그 사이트 쪽 최근 1시간 시도가 상한이면 세지 않고
+     * 거짓이다. 줄이 있으면 줄에, 없으면 메모리의 표에 센다.
+     */
+    boolean countRetry(Long userId, String site) {
+        if (siteAttempts(userId, site) >= MAX_ATTEMPTS) {
+            return false;
+        }
+        countAttempt(userId, site);
+        return true;
     }
 
 

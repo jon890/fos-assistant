@@ -60,13 +60,23 @@ public class SavedLoginFill {
      * 보인다.
      */
     public Optional<Judged> card(LoginEntry entry, LoginForm form, LoginStep step) {
+        return card(entry, form, step, false);
+    }
+
+
+    /**
+     * {@link #card(LoginEntry, LoginForm, LoginStep)} 와 같다. {@code humanRetry} 면 사이트 거부나 글 없이 돌아온 카드에서 사람이 누른 "다시 해 보기" 라 다시
+     * 확인인 줄도 열고, 넣은 값이 다시 글 없이 돌아오면 줄 상태와 상관없이 다시 확인으로 바꾼다(설계 「PR11 다시 해 보기」, 스펙 REQ39).
+     */
+    public Optional<Judged> card(LoginEntry entry, LoginForm form, LoginStep step, boolean humanRetry) {
         Long userId = entry.userId;
         String site = entry.site;
         if (!savedLogins.available()) {
             return Optional.empty();
         }
         // 간편 로그인 방식만 있는 줄은 넣을 값이 없다. 방식을 기억한 줄도 자기 값이 남아 있으면 넣는다
-        Optional<SavedLoginTarget> target = savedLogins.target(userId, site).filter(SavedLoginTarget::hasValues);
+        Optional<SavedLoginTarget> target = (humanRetry ? savedLogins.target(userId, site, true) : savedLogins.target(userId, site))
+            .filter(SavedLoginTarget::hasValues);
         if (target.isEmpty()) {
             return Optional.empty();
         }
@@ -75,8 +85,14 @@ public class SavedLoginFill {
             record(userId, site, SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
             return Optional.empty();
         }
-        Optional<Judged> last = forPerson(entry);
-        last.ifPresent(judged -> confirmed(entry, result(userId, site, judged), judged));
+        Optional<Judged> last = forPerson(entry, humanRetry);
+        last.ifPresent(judged -> {
+            SavedLoginReason reason = result(userId, site, judged);
+            if (humanRetry && reason == SavedLoginReason.SILENT_RETURN) {
+                recheck(userId, site);
+            }
+            confirmed(entry, reason, judged);
+        });
         return last;
     }
 
@@ -108,7 +124,7 @@ public class SavedLoginFill {
         }
         Long[] workLog = new Long[1];
         try {
-            return Optional.of(new ProviderFill(fillLogged(entry, accountSite, entry.originExecutionId, workLog), workLog[0]));
+            return Optional.of(new ProviderFill(fillLogged(entry, accountSite, entry.originExecutionId, workLog, false), workLog[0]));
         } catch (OpeningNotLogged ex) {
             return Optional.empty();
         } catch (RuntimeException ex) {
@@ -134,9 +150,9 @@ public class SavedLoginFill {
 
 
     /** 사람이 카드에서 한 꺼내기다. 실행이 없다. 작업 기록을 남기지 못하면 넣지 않고 카드가 칸을 다시 보인다. */
-    private Optional<Judged> forPerson(LoginEntry entry) {
+    private Optional<Judged> forPerson(LoginEntry entry, boolean humanRetry) {
         try {
-            return Optional.of(fillAll(entry, null));
+            return Optional.of(fillAll(entry, null, humanRetry));
         } catch (OpeningNotLogged ex) {
             return Optional.empty();
         }
@@ -162,10 +178,15 @@ public class SavedLoginFill {
      * @throws IllegalStateException 작업 기록을 남기지 못해 값을 풀지 않았을 때
      */
     Judged fillAll(LoginEntry entry, Long executionId) {
+        return fillAll(entry, executionId, false);
+    }
+
+
+    private Judged fillAll(LoginEntry entry, Long executionId, boolean humanRetry) {
         Long[] workLog = new Long[1];
         WorkLogResult outcome = WorkLogResult.UNKNOWN;
         try {
-            Judged last = fillLogged(entry, entry.site, executionId, workLog);
+            Judged last = fillLogged(entry, entry.site, executionId, workLog, humanRetry);
             // 비서의 다시 로그인 동안 사람이 가져갔으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
             if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.userId, entry.tab)) {
                 // 작업 탭을 읽을 수 있을 때까지 같은 로그인 탭을 카드가 이어받는다.
@@ -181,7 +202,7 @@ public class SavedLoginFill {
     }
 
 
-    private Judged fillLogged(LoginEntry entry, String site, Long executionId, Long[] workLog) {
+    private Judged fillLogged(LoginEntry entry, String site, Long executionId, Long[] workLog, boolean humanRetry) {
         LoginTab tab = entry.working();
         Judged judged = new Judged(LoginStep.UNKNOWN, null, entry.progress);
         Optional<JudgeSlot.Result> shown = first(entry, tab);
@@ -199,7 +220,8 @@ public class SavedLoginFill {
                 break;
             }
             openLog(entry.userId, site, executionId, workLog);
-            Optional<LoginCredentials> credentials = savedLogins.open(entry.userId, site, Set.copyOf(fields));
+            Optional<LoginCredentials> credentials = humanRetry ? savedLogins.open(entry.userId, site, Set.copyOf(fields), true)
+                : savedLogins.open(entry.userId, site, Set.copyOf(fields));
             if (credentials.isEmpty()) {
                 break;
             }
@@ -223,6 +245,7 @@ public class SavedLoginFill {
                 break;
             }
             entry.submits++;
+            entry.lastFilled = Set.copyOf(fields);
             usernameFilled |= fields.contains("username");
             passwordFilled |= fields.contains("password");
             if (fields.contains("password")) {
@@ -313,7 +336,8 @@ public class SavedLoginFill {
             return !submitted ? LoginStep.NOT_LOGIN : endCheck.confirm(entry, shown.get()) ? LoginStep.DONE : LoginStep.SETTLED;
         }
         return switch (judgment.get().stage()) {
-            case CREDENTIALS -> LoginStep.CREDENTIALS;
+            // 저장값을 넣은 칸이 글 없이 다시 보이면 글 없이 돌아온 것이다(설계 「PR11 자동 로그인의 거부」)
+            case CREDENTIALS -> entry.returned(judgment.get()) ? LoginStep.RETURNED : LoginStep.CREDENTIALS;
             case WRONG -> LoginStep.WRONG;
             case APPROVAL -> LoginStep.SETTLED;
             case CODE -> LoginStep.CODE;
@@ -355,9 +379,25 @@ public class SavedLoginFill {
         }
         // 저장값을 제출한 뒤 판단이 틀렸다는 글을 찾은 것이라 확실한 틀림이다(설계 「PR8 단계와 카드」). 모델이 잘못 보면 사람이 한 번 다시 넣는 손해다.
         // 넣기 전부터 화면에 있던 오류 글은 이 저장값의 틀림이 아니라 저장값을 다시 확인으로 바꾸지 않는다
-        SavedLoginReason reason = last.step() == LoginStep.WRONG && last.submitted() ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
+        SavedLoginReason reason = switch (last.step()) {
+            case WRONG -> last.submitted() ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
+            // 사이트 거부와 글 없이 돌아옴은 다음 방식으로 넘긴다(설계 「PR11 자동 로그인의 거부」). 두 판정 모두 제출한 뒤의 화면에서만 나온다
+            case REJECTED -> SavedLoginReason.SITE_REJECTED;
+            case RETURNED -> SavedLoginReason.SILENT_RETURN;
+            default -> SavedLoginReason.NEEDS_HUMAN;
+        };
         record(userId, site, SavedLoginEvent.FAILED, reason);
         return reason;
+    }
+
+
+    /** 사람의 다시 시도로 넣은 저장값이 글 없이 돌아왔다. 기록하지 못해도 던지지 않는다. */
+    private void recheck(Long userId, String site) {
+        try {
+            savedLogins.markRecheck(userId, site);
+        } catch (RuntimeException ex) {
+            log.warn("saved login recheck failed site={} kind={}", site, ex.getClass().getSimpleName());
+        }
     }
 
 

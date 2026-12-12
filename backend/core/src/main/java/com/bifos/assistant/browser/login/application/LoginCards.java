@@ -199,6 +199,35 @@ public class LoginCards {
     }
 
 
+    /**
+     * 카드로 받아 넣고 제출한 값이 사이트 거부를 만났다. 그 값을 확인 안 됨으로 저장하고, 저장하지 않으면(막는 사이트, 꺼진 스위치, key 를 쓸 수 없음, 새
+     * 비밀번호 화면) 진행 기록이 쥔 값을 지운다(설계 「PR11 확인 안 됨 저장」, 「PR11 다시 해 보기」). 저장하지 않기로 한 값을 다시 쓰려고 들고 있지 않는다.
+     * 같은 값으로 이미 저장했거나 받은 값이 없으면 하지 않는다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다.
+     */
+    void saveRejected(LoginEntry entry) {
+        if (entry.savedAs != null || entry.password == null) {
+            return;
+        }
+        SaveOutcome outcome = SaveOutcome.SKIPPED;
+        if (!entry.newPassword && entry.username != null && entry.username.length > 0) {
+            try {
+                outcome = savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(),
+                    new LoginCredentials(entry.username.clone(), entry.password.clone()), SavedLoginStatus.UNVERIFIED);
+            } catch (RuntimeException ex) {
+                log.warn("card login rejected save failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+                outcome = SaveOutcome.UNAVAILABLE;
+            }
+        }
+        log.info("card login rejected values site={} outcome={}", entry.site, outcome);
+        if (outcome == SaveOutcome.SAVED || outcome == SaveOutcome.REPLACED) {
+            entry.savedAs = LoginCardState.UNVERIFIED;
+            return;
+        }
+        entry.wipe();
+        entry.valuesAt = null;
+    }
+
+
     /** 판단 전 카드로 받아 쥔 아이디와 비밀번호를 확인 안 됨으로 저장한다. 쥔 값은 지우지 않는다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. */
     private void saveHeldUnverified(LoginEntry entry) {
         if (entry.heldUsername == null || entry.heldUsername.length == 0 || entry.heldPassword == null) {

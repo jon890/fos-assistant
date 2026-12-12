@@ -74,6 +74,7 @@ class LoginApprovalsTest {
     private final JudgeDoubles judge = new JudgeDoubles();
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final SavedLogins saved = mock(SavedLogins.class);
+    private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final AtomicInteger released = new AtomicInteger();
     private Instant now = Instant.parse("2026-12-03T00:00:00Z");
     private BrowserLogins logins;
@@ -137,7 +138,7 @@ class LoginApprovalsTest {
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(),
-            clock);
+            relogin, clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));

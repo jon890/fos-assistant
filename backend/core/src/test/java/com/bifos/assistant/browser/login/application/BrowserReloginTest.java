@@ -567,6 +567,30 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("저장값을 사이트가 거부하거나 넣은 칸이 글 없이 돌아와도 틀림처럼 다음 방식(저장한 Google)으로 넘어간다")
+    void rejectedAndReturnedGoToNextWay() {
+        stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
+        when(fill.result(eq(OWNER), eq("naver.com"), any())).thenAnswer(call -> switch (call.<Judged>getArgument(2).step()) {
+            case REJECTED -> SavedLoginReason.SITE_REJECTED;
+            case RETURNED -> SavedLoginReason.SILENT_RETURN;
+            default -> SavedLoginReason.NEEDS_HUMAN;
+        });
+        providerReturns(ReloginTry.Result.DONE, LoginStep.DONE);
+        for (LoginStep step : List.of(LoginStep.REJECTED, LoginStep.RETURNED)) {
+            siteRow(0, LoginMethod.site());
+            rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), Instant.parse("2026-12-02T00:00:00Z"), 0));
+            fillReturns(step);
+
+            Relogin result = relogin.attempt(OWNER, STUCK, null);
+
+            assertThat(result.done()).as(step.name()).isTrue();
+            assertThat(result.tries()).as(step.name()).extracting(ReloginTry::provider, ReloginTry::result).containsExactly(
+                tuple(null, ReloginTry.Result.NEXT), tuple("google.com", ReloginTry.Result.DONE));
+        }
+    }
+
+
+    @Test
     @DisplayName("사람이 할 단계(승인 기다림, 인증번호)나 동의, 계정 고르기에서 멈추면 다른 방식으로 넘어가지 않고 카드가 그 탭을 이어받는다")
     void humanStepStops() {
         siteRow(0, LoginMethod.site());
