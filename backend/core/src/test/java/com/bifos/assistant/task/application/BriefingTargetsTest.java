@@ -20,6 +20,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.port.EvaluationBriefingNews;
+import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.task.config.BriefingResumeProperties;
 import java.time.Clock;
 import java.time.Duration;
@@ -51,8 +52,9 @@ class BriefingTargetsTest {
     private final CurrentUser owner = new CurrentUser(7L, "evaluation@quality.invalid", "평가", 1L, UserRole.MEMBER);
     private final TaskRepository tasks = mock(TaskRepository.class);
     private final BriefingItems items = mock(BriefingItems.class);
+    private final BrowserAgentControl browserControl = mock(BrowserAgentControl.class);
     private final BriefingTargets targets = new BriefingTargets(primaryAgents, agents, connections, installs, proactiveChecks, briefingStops,
-        tasks, items, evaluationNews, resume, Clock.fixed(NOW, ZoneOffset.UTC));
+        tasks, items, evaluationNews, browserControl, resume, Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     @BeforeEach

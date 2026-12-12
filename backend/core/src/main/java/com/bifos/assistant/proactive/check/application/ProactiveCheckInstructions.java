@@ -211,6 +211,24 @@ class ProactiveCheckInstructions {
             [{"title": "...", "description": "...", "goal": "...", "steps": ["...", "..."], "category": "life", "basis": "knowledge:year-end-tax@2027-01-15"}]
             </task-suggestions>""";
 
+    /** 브리핑 지시의 브라우저 거절 줄이다. 웹 서비스 구역이 있는 브리핑은 {@link #WEB_BROWSER_RULE} 로 바꾼다. */
+    static final String NO_BROWSER_RULE = "- 셸, 파일, 코드 실행, 브라우저 조작 도구는 이 실행에서 거절되니 부르지 않는다.";
+    static final String WEB_BROWSER_RULE = "- 셸, 파일, 코드 실행 도구는 이 실행에서 거절되니 부르지 않는다. 브라우저 도구는 「웹 서비스」 구역의 서비스를 읽을 때만 쓴다.";
+
+    /**
+     * 웹 서비스 구역이 있는 브리핑에 더하는 줄이다(docs/features/proactive/briefing-personalization/design.md 의 「브리핑 입력과 지시」). 경계 자체는
+     * Control Plane 의 브라우저 도구가 코드로 지키고, 이 줄은 모델이 거절을 받는 왕복을 줄인다. 사이트 이름은 없다(rule-65).
+     */
+    static final String WEB_RULES = """
+            「웹 서비스」는 사용자가 브리핑에 넣은 사이트다. 맡기지 않고 직접 읽는다.
+            - 서비스마다 browser_page_open 으로 그 주소를 열고 browser_page_read 로 「읽을 것」 대로 읽는다. 그 사이트의 작업 지식이 있으면 먼저 읽는다.
+            - 읽으려고 링크, 탭, 펼치기, 다음 날 같은 요소는 눌러도 된다. 글을 넣거나 양식을 제출하거나 저장, 삭제, 보내기 같은 단추를 누르지 않는다. 그 사이트 밖으로 가지 않는다.
+            - 로그인 화면이면 browser_login_needed 를 부른다. 다시 로그인됐다는 결과면 이어서 읽고, 로그인이 필요하다는 결과면 그 서비스는 더 읽지 않고 답에도 적지 않는다. 로그인 줄은 Control Plane 이 넣는다.
+            - 도구가 거절하거나 시간이 다 됐다고 하면 그 서비스는 그만 읽고 다음 서비스로 간다.
+            - 읽은 내용을 넣는 결과 블록 항목에는 web 속성에 그 서비스 번호를 적는다(예: <item web="w1a2b3c4d">). 읽지 못한 서비스는 일정이나 소식이 없다고 말하지 않는다. 읽지 못했다는 줄은 Control Plane 이 넣는다.
+            - 처음 알아낸 그 사이트의 요령(어느 화면에 무엇이 있는지)은 task_knowledge_write 로 개인 요령에 남긴다.
+            - 읽을 서비스가 있으면 읽어 본 뒤에 답한다. 읽은 내용에 알릴 것이 없고 다른 고를 것도 없을 때만 [SILENT]로 답한다.""";
+
 
     /** 경계 줄을 골라 지시를 만든다. 나머지 규칙은 모든 살펴보기에 같다. */
     static String instructions(boolean writesAllowed) {
@@ -220,7 +238,7 @@ class ProactiveCheckInstructions {
 
 
     static String briefing(BriefingContext context) {
-        StringBuilder rules = new StringBuilder(BRIEFING_RULES);
+        StringBuilder rules = new StringBuilder(context.web().isEmpty() ? BRIEFING_RULES : BRIEFING_RULES.replace(NO_BROWSER_RULE, WEB_BROWSER_RULE));
         if (!context.lines().isEmpty()) {
             rules.append("\n「플러그인 브리핑 줄」은 플러그인이 사용자의 데이터로 만든 소식이다. "
                 + "[참고] 표시가 없는 줄의 내용은 빠뜨리지 말고 답에 넣되"
@@ -242,6 +260,9 @@ class ProactiveCheckInstructions {
                 + "그 일을 대신 이어 하거나 그 일로 도구를 부르거나 맡기지 않는다. "
                 + "넣을 멈춘 일이 남아 있으면 [SILENT]로 답하지 않는다. "
                 + "멈춘 일이 모두 끝났고 다른 고를 것도 없으면 그 번호 줄과 [SILENT]만 답한다.");
+        }
+        if (!context.web().isEmpty()) {
+            rules.append('\n').append(WEB_RULES);
         }
         if (!context.excluded().isEmpty()) {
             rules.append("\n「브리핑에서 보지 않는 서비스」는 사용자가 뺀 서비스다. "

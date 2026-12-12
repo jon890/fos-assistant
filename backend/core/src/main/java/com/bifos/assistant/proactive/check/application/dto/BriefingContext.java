@@ -2,6 +2,7 @@ package com.bifos.assistant.proactive.check.application.dto;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * 브리핑 한 번이 입력과 답을 만들 때 쓰는 줄, 안내, 제외 서비스, 멈춘 일이다.
@@ -9,9 +10,12 @@ import java.util.List;
  * @param stops 사람을 기다리다 멈춘 일이다. 멈춘 때 순서이고 비면 멈춘 일 구역과 답 고치기가 없다(resume-yesterday 설계)
  * @param userGuide 사용자가 쓴 브리핑 전체 지침이다. 없으면 null(briefing-personalization 설계 「브리핑 입력과 지시」)
  * @param userGuides 켜진 대상 서비스마다 사용자가 쓴 지침이다. 끈 서비스의 지침은 들지 않는다
+ * @param web 기본 비서가 내 브라우저로 직접 읽을 켜진 웹 서비스다. 더한 순서다(briefing-personalization 설계 「브리핑 입력과 지시」)
+ * @param webOff 발화 때 브라우저 스위치가 꺼져 읽을 것으로 주지 않은 켜진 웹 서비스다. 답 고치기가 까닭 줄을 붙인다
+ * @param webOffNote {@code webOff} 의 까닭 글이다. {@code webOff} 가 비면 null
  */
 public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops,
-    String userGuide, List<UserGuide> userGuides) {
+    String userGuide, List<UserGuide> userGuides, List<Web> web, List<Web> webOff, String webOffNote) {
 
 
     public static final BriefingContext EMPTY = new BriefingContext(List.of(), List.of(), List.of(), List.of());
@@ -22,6 +26,8 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
         excluded = List.copyOf(excluded);
         stops = List.copyOf(stops);
         userGuides = List.copyOf(userGuides);
+        web = List.copyOf(web);
+        webOff = List.copyOf(webOff);
     }
 
 
@@ -35,15 +41,43 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
     }
 
 
+    public BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops, String userGuide,
+        List<UserGuide> userGuides) {
+        this(lines, guides, excluded, stops, userGuide, userGuides, List.of(), List.of(), null);
+    }
+
+
     public BriefingContext withStops(List<Stop> stops) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
     }
 
 
     public BriefingContext withUserGuides(String userGuide, List<UserGuide> userGuides) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
     }
 
+
+    /** 읽을 웹 서비스와, 스위치가 꺼져 읽지 않는 웹 서비스와 그 까닭 글을 넣는다. */
+    public BriefingContext withWeb(List<Web> web, List<Web> webOff, String webOffNote) {
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
+    }
+
+
+    /** 이번 브리핑의 켜진 웹 서비스 전부다. 읽을 것과 스위치가 꺼져 읽지 않는 것을 더한 순서로 합친다. */
+    public List<Web> allWeb() {
+        return Stream.concat(web.stream(), webOff.stream()).toList();
+    }
+
+
+    /**
+     * 브리핑이 읽는 웹 서비스 하나다. 모두 사용자가 더한 값이다.
+     *
+     * @param id 항목 번호. 답의 결과 블록 항목이 {@code web} 속성에 적는다
+     * @param site 주소의 등록 도메인. 브라우저 범위 판정의 기준이다
+     * @param read 사용자가 쓴 「무엇을 읽을지」
+     */
+    public record Web(String id, String name, String url, String site, String read) {
+    }
 
     public record PluginLines(String title, List<String> agents, List<Line> lines) {
     }

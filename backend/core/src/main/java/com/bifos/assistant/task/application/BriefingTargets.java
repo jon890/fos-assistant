@@ -3,6 +3,8 @@ package com.bifos.assistant.task.application;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
@@ -18,7 +20,9 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.UserGuide;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Web;
 import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
+import com.bifos.assistant.task.domain.BriefingWebService;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.infra.BriefingItems;
@@ -56,9 +60,12 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>기본 비서가 없다: {@code AGENT_UNAVAILABLE}
  * <li>기본 비서의 profile 에 판정 plugin 이 없거나 읽지 못했다, 또는 살펴보기를 설정으로 껐다: {@code BLOCKED}. 위험한 도구를 막을 수 없다
- * <li>판정 plugin 을 확인했고 맡길 곳, 플러그인 줄, 멈춘 일이 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를 남기지 않는다. 멈춘 일을 짚는 설정을 껐으면
- * 맡길 곳과 켜진 연결이 없을 때 바로 건너뛴다
+ * <li>판정 plugin 을 확인했고 맡길 곳, 플러그인 줄, 멈춘 일, 켜진 웹 서비스가 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를 남기지 않는다. 멈춘 일을
+ * 짚는 설정을 껐으면 맡길 곳과 켜진 연결, 켜진 웹 서비스가 없을 때 바로 건너뛴다
  * </ul>
+ *
+ * <p>켜진 웹 서비스는 발화 때 한 번 읽어 넣는다. 웹 서비스만 있어도 브리핑을 연다(briefing-personalization 스펙 DECISION18). 에이전트의 브라우저 사용이 꺼져
+ * 있으면 읽을 것으로 주지 않고 까닭 글과 함께 넘겨 답 고치기가 줄을 붙이게 한다(스펙 DECISION32).
  *
  * <p>멈춘 일은 바쁨 판정 뒤에 모아 30초마다 다시 보는 {@code QUEUED} 발화가 매번 읽지 않게 한다(docs/features/proactive/resume-yesterday/design.md 의 「연결이
  * 없는 사람의 브리핑」). 평가 실행이 준비한 가상 소식이 있으면 모으지 않는다. 실제 사용자는 그 소식이 비어 지금처럼 모은다. 모으지 못하면 로그만 남기고 멈춘 일 없이 연다.
@@ -82,6 +89,7 @@ class BriefingTargets implements BriefingDelegateGuides {
     private final TaskRepository tasks;
     private final BriefingItems items;
     private final EvaluationBriefingNews evaluationNews;
+    private final BrowserAgentControl browserControl;
     private final LiveProperties<BriefingResumeProperties> resume;
     private final Clock clock;
 
@@ -110,7 +118,10 @@ class BriefingTargets implements BriefingDelegateGuides {
         List<Delegate> delegates = delegates(owner, primary.get(), enabledAgentIds);
         // 평가 실행이 준비한 가상 소식은 기본 비서에 붙은 켜진 연결의 줄처럼 읽는다. 준비하지 않은 사용자는 늘 비어 있다
         List<Line> news = evaluationNews(owner);
-        boolean connected = !delegates.isEmpty() || enabledAgentIds.contains(primary.get().id()) || !news.isEmpty();
+        // 사용자 지침과 웹 서비스는 발화 때 한 번 읽는다. 칸을 풀지 못하면 지침과 웹 서비스 없이 지금처럼 돈다
+        Optional<Task> briefing = tasks.findFirstByOwnerUserIdAndKind(owner.id(), TaskKind.BRIEFING);
+        List<Web> web = enabledWeb(briefing);
+        boolean connected = !delegates.isEmpty() || enabledAgentIds.contains(primary.get().id()) || !news.isEmpty() || !web.isEmpty();
         BriefingResumeProperties settings = resume.current();
         if (!connected && !settings.enabled()) {
             skip.accept(TaskRunReason.NO_CONNECTIONS);
@@ -120,14 +131,14 @@ class BriefingTargets implements BriefingDelegateGuides {
             if (!proactiveChecks.briefingRoomAvailable(owner)) {
                 return false;
             }
-            // 사용자 지침은 발화 때 한 번 읽는다. 지침 칸을 풀지 못하면 지침 없이 지금처럼 돈다
-            Optional<Task> briefing = tasks.findFirstByOwnerUserIdAndKind(owner.id(), TaskKind.BRIEFING);
             Map<String, String> userGuides = briefing.flatMap(items::connectorGuides).orElseGet(Map::of);
             // 켜진 연결이 없어도 끈 서비스 목록은 남겨, 멈춘 일만 짚는 날에도 모델이 그 서비스를 읽지 않게 한다.
             BriefingContext gathered = context(bindings, primary.get().id(), delegates, news, userGuides);
-            BriefingContext context = gathered.withUserGuides(briefing.map(BriefingSchedules::userGuide).orElse(null), gathered.userGuides());
+            AgentControlStatus browser = web.isEmpty() ? AgentControlStatus.ALLOWED : browserControl.status(owner);
+            BriefingContext context = gathered.withUserGuides(briefing.map(BriefingSchedules::userGuide).orElse(null), gathered.userGuides())
+                .withWeb(browser.allowed() ? web : List.of(), browser.allowed() ? List.of() : web, webOffNote(browser));
             List<Stop> stops = settings.enabled() && news.isEmpty() ? stops(owner, settings) : List.of();
-            if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty()) {
+            if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty() && web.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
                 return false;
             }
@@ -167,6 +178,30 @@ class BriefingTargets implements BriefingDelegateGuides {
                 && catalog.get(connection.connectorId()).briefing() != null)
             .map(connection -> new UserGuide(catalog.get(connection.connectorId()).title(), guides.get(connection.connectorId())))
             .toList();
+    }
+
+
+    private List<Web> enabledWeb(Optional<Task> briefing) {
+        return briefing.flatMap(items::webServices).orElseGet(List::of).stream()
+            .filter(BriefingWebService::enabled)
+            .map(BriefingTargets::web)
+            .toList();
+    }
+
+
+    static Web web(BriefingWebService service) {
+        return new Web(service.id(), service.name(), service.url(), service.site(), service.read());
+    }
+
+
+    /** 브라우저 스위치가 꺼져 웹 서비스를 읽지 못하는 까닭 글이다. 쓸 수 있으면 null 이다. 답 고치기가 서비스마다 같은 글로 붙인다. */
+    static String webOffNote(AgentControlStatus status) {
+        return switch (status) {
+            case ALLOWED -> null;
+            case USER_OFF -> "에이전트의 브라우저 사용이 꺼져 있어 읽지 못했어요";
+            case ADMIN_OFF -> "관리자가 에이전트의 브라우저 사용을 막아 읽지 못했어요";
+            case FEATURE_OFF -> "이 서버에서 내 브라우저 기능이 꺼져 있어 읽지 못했어요";
+        };
     }
 
 
