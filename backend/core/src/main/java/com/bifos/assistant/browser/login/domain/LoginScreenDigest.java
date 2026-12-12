@@ -337,7 +337,12 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         if (held || line.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(line.length() <= MAX_SITE_MESSAGE ? line : line.substring(0, MAX_SITE_MESSAGE));
+        if (line.length() <= MAX_SITE_MESSAGE) {
+            return Optional.of(line);
+        }
+        // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
+        int end = Character.isLowSurrogate(line.charAt(MAX_SITE_MESSAGE)) ? MAX_SITE_MESSAGE - 1 : MAX_SITE_MESSAGE;
+        return Optional.of(line.substring(0, end));
     }
 
 

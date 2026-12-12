@@ -141,7 +141,6 @@ const WORKING_KINDS = [
   "account",
   "request",
 ] as const;
-/** 접힌 줄의 작은 글이다. 누른 종류마다 웹이 정한다. */
 /** 접힌 줄의 글이다. 누른 종류마다 설계의 「PR11 접힌 줄과 서버 단계」 표와 같다. */
 function workingText(state: LoginCardState, working: LoginWorking): string {
   switch (working) {

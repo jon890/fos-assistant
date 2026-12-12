@@ -241,6 +241,21 @@ class LoginCardFollowTest {
 
 
     @Test
+    @DisplayName("따라가기가 예상 밖 예외로 멈추면 접힌 카드를 승인 패널 없는 SETTLED 로 펼쳐 바쁨으로 남기지 않는다")
+    void giveUpReopensCard() {
+        UUID key = collapsedOnCode();
+
+        follow.giveUp(OWNER, key);
+
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        assertThat(entry.pressedKind).isNull();
+        LoginCardState viewed = logins.view(OWNER, key, STUCK);
+        assertThat(viewed.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(viewed.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
     @DisplayName("같은 문서에 머무는 화면은 인증번호를 넣은 뒤 요약이 그대로여도 앞 차례의 CODE 판단을 쓰지 않고 새로 판단한다")
     void sameScreenIsJudgedAgainAfterPress() {
         UUID key = UUID.randomUUID();

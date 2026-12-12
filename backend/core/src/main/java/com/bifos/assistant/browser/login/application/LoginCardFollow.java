@@ -9,6 +9,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,8 @@ public class LoginCardFollow {
     static final Duration LIMIT = Duration.ofSeconds(120);
     /** 따라가기 간격이다. */
     static final Duration TICK = Duration.ofSeconds(1);
+    /** 따라가기가 멈춰 카드를 펼칠 때 잠금을 기다리는 상한이다. 요청이 잠금을 쥐고 있으면 그 요청이 카드를 정한다. */
+    private static final Duration GIVE_UP_WAIT = Duration.ofSeconds(5);
 
     private final BrowserLogins logins;
     private final BackgroundTasks tasks;
@@ -54,6 +57,37 @@ public class LoginCardFollow {
             }
         } catch (RuntimeException ex) {
             log.warn("login card follow failed kind={}", ex.getClass().getSimpleName());
+            giveUp(userId, key);
+        }
+    }
+
+
+    /**
+     * 따라가기가 예상 밖 예외로 멈췄다. 접힌 카드가 기록이 닫힐 때까지 바쁨으로 남지 않게 120초가 지난 때처럼 승인 패널 없는 {@code SETTLED} 로 펼친다. 알림은 보내지
+     * 않는다. 웹이 다음 읽기에서 펼친 카드를 본다.
+     */
+    void giveUp(Long userId, UUID key) {
+        Optional<LoginEntry> found = logins.entry(userId, key);
+        if (found.isEmpty()) {
+            return;
+        }
+        LoginEntry entry = found.get();
+        try {
+            if (!entry.lock.tryLock(GIVE_UP_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                return;
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        try {
+            if (!entry.ended && !entry.finished && entry.pressedKind != null) {
+                reopened(entry, logins.stall(entry));
+            }
+        } catch (RuntimeException ex) {
+            log.warn("login card follow could not reopen kind={}", ex.getClass().getSimpleName());
+        } finally {
+            entry.lock.unlock();
         }
     }
 
