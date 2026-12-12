@@ -230,6 +230,10 @@ public class LoginCards {
                 // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
                 entry.useHeld();
             }
+            if (entry.password == null && entry.savedValuesSite != null) {
+                // 다시 로그인이 넣은 저장값으로 시작한 로그인을 카드에서 추가 인증만 마쳐 끝냈다. 새로 받은 값이 없어 저장하지 않고, 넣은 저장값이 확인됐다
+                savedLogins.recordValuesUsed(entry.userId, entry.savedValuesSite);
+            }
             if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
                 return SaveOutcome.SKIPPED;
             }

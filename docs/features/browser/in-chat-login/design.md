@@ -1290,7 +1290,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 | 같은 진행 기록에서 그 뒤 로그인이 끝남(`DONE`) | 지금처럼 저장하고 `READY` 다 |
 | 원격 화면으로 마치고 칸 값을 읽음 | 지금처럼 저장하고 `READY` 다 |
 | 원격 화면으로 마쳤는데 칸 값을 읽지 못함 | 기본 칸 카드로 받아 쥔 값이 있으면 그 값을 다시 `UNVERIFIED` 로 저장한다(같은 값이라 상태는 그대로다). 쥔 값이 없으면 줄은 그대로 두고 지금 저장 카드(`reenter`)를 한 번 보인다. 쥔 값이 있는데 다시 묻지 않는다 |
-| 다시 로그인에서 그 값으로 끝남 | 저장값을 넣고 제출해 끝난 다시 로그인(`SavedLoginFill.result`)만 `SavedLogins.recordValuesUsed` 로 `UNVERIFIED` 를 `READY` 로 바꾼다. 같은 줄에 기억한 간편 로그인 방식으로 끝난 다시 로그인은 값을 쓰지 않았으므로 `record(USED)` 로 시각만 바꾼다 |
+| 다시 로그인에서 그 값으로 끝남 | 저장값을 넣고 제출해 끝난 다시 로그인(`SavedLoginFill.result`)만 `SavedLogins.recordValuesUsed` 로 `UNVERIFIED` 를 `READY` 로 바꾼다. 같은 줄에 기억한 간편 로그인 방식으로 끝난 다시 로그인은 값을 쓰지 않았으므로 `record(USED)` 로 시각만 바꾼다. 저장값을 넣은 다시 로그인이 인증번호나 휴대폰 승인에서 멈춰 카드가 이어받고 사람이 그 단계만 마쳐 끝나면, 카드 값이 없어 저장하지 않고 넣은 줄(`LoginEntry.savedValuesSite`)을 같은 방법으로 바꾼다 |
 
 쓸 수 있는 줄의 판정("PR9 저장한 방식으로 바로 로그인" 의 "쓸 수 있다")은 `READY` 또는 `UNVERIFIED` 다(스펙 DECISION111). 판정은 값을 꺼내는 `SavedLogins.open` 과 후보를 고르는 `SavedLogins.ready` 두 곳에 있어 둘 다 고친다. 값을 쓰는 엔티티 메서드(`BrowserSavedLogin` 의 새 줄 만들기와 값 바꾸기)는 지금 상태를 `READY` 로 고정하므로 상태를 받는 인자를 더한다. 간편인증 줄의 `SavedIdentities.ready` 는 그 종류만 보므로 바꾸지 않는다. 이 개정 전에 저장한 `READY` 줄은 그대로 둔다(스펙 DECISION121).
 목록 API 는 상태를 그대로 돌려주고, 웹의 `web/src/lib/saved-logins.ts` 가 `UNVERIFIED` 를 "확인 안 됨" 으로 보인다. 계약의 저장 상태 값 목록(`contracts/control-plane/common.yaml`)에 더한다.

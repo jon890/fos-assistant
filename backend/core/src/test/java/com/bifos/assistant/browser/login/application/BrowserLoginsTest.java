@@ -929,6 +929,40 @@ class BrowserLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("다시 로그인이 저장 비밀번호를 넣고 인증번호나 휴대폰 승인에서 멈춰 카드가 이어받은 뒤 사람이 그 단계만 마치면, 새 값이 없어 저장하지 않고 넣은 저장값의 줄을 확인된 것으로 기록한다")
+    void adoptedSavedValuesAreConfirmedOnFinish() {
+        LoginEntry entry = new LoginEntry(OWNER, Instant.parse("2026-12-12T00:00:00Z"));
+        entry.tab = tab;
+        entry.site = "naver.com";
+        entry.savedValuesSite = "naver.com";
+
+        SaveOutcome outcome = cards(driver, saved).save(entry);
+
+        assertThat(outcome).isEqualTo(SaveOutcome.SKIPPED);
+        verify(saved).recordValuesUsed(OWNER, "naver.com");
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장값을 넣은 흐름이라도 사람이 카드에 새 비밀번호를 넣어 끝났으면 그 새 값을 쓸 수 있음으로 저장하고, 넣었던 저장값을 확인된 것으로 기록하지 않는다")
+    void cardValuesWinOverAdoptedSavedValues() {
+        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenReturn(SaveOutcome.REPLACED);
+        LoginEntry entry = new LoginEntry(OWNER, Instant.parse("2026-12-12T00:00:00Z"));
+        entry.tab = tab;
+        entry.site = "naver.com";
+        entry.savedValuesSite = "naver.com";
+        entry.username = USER.getBytes(StandardCharsets.UTF_8);
+        entry.usePassword("fixed-pw".getBytes(StandardCharsets.UTF_8));
+
+        cards(driver, saved).save(entry);
+
+        verify(saved).save(eq(OWNER), eq("naver.com"), anyString(), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
+    }
+
+
     private static final String GUIDE = "fos-test-guide 카카오톡 메시지를 확인해 주세요";
     private static final Long ORIGIN = 41L;
 
