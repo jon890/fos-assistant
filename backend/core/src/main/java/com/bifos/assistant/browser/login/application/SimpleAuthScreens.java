@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,7 @@ public class SimpleAuthScreens {
     private static final Set<String> OTHER_TEXT_TYPES = Set.of("", "text", "tel", "number", "email", "password", "search", "url");
 
     private final BrowserLoginDriver driver;
+    private final SimpleAuthEntries entries;
     /** 누른 뒤 화면이 바뀌기를 기다리는 간격과 상한이다. 테스트가 줄인다. */
     private volatile Duration poll = Duration.ofMillis(300);
     private volatile Duration limit = Duration.ofSeconds(5);
@@ -62,12 +65,37 @@ public class SimpleAuthScreens {
      * 받는다. 칸과 같은 양식(양식 밖 칸이면 문서 전체)에 목록에 없는 보이는 글자 칸이 있으면 원격 화면이다.
      */
     public SimpleAuthVerdict judge(Long userId, String tab, SimpleAuthRequest request) {
-        return driver.onTab(userId, tab, connection -> judge(connection, request))
+        return driver.onTab(userId, tab, connection -> judge(connection, request, url -> entries.opener(userId, tab, url)))
             .orElseGet(() -> SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.UNREADABLE, ""));
     }
 
 
-    private static SimpleAuthVerdict judge(CdpConnection connection, SimpleAuthRequest request) {
+    /**
+     * 비서가 짚은 간편인증 여는 항목을 그 탭에서 읽어 서명과 화면 이름표로 바꾼다(설계 「PR8c 여는 항목 대신 누르기」). 서버가 그 항목을 대신 누른 뒤 인증 탭에서
+     * 같은 화면을 다시 만들 때 이 서명으로 찾는다. {@code https} 최상위 공개 웹 화면의 누를 수 있는 요소가 아니면 빈 값이다.
+     *
+     * @param ref 읽기 도구의 요소 번호
+     */
+    public Optional<SimpleAuthEntry> entry(Long userId, String tab, String ref) {
+        return driver.onTab(userId, tab, connection -> {
+            JsonNode raw = BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.digest(List.of(ref)));
+            LoginScreenDigest digest = LoginScreenScript.digest(raw);
+            if (!digest.https() || LoginSites.site(digest.host()).isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
+                return null;
+            }
+            return digest.element(LoginScreenScript.refs(raw).get(ref))
+                .filter(element -> element.frame() == 0 && !element.disabled() && pressable(element))
+                .map(element -> new SimpleAuthEntry(digest.url(), new SimpleAuthPlan.Target(digest.signatures().get(element.n()), element.label())))
+                .orElse(null);
+        });
+    }
+
+
+    /**
+     * @param opener 그 주소의 화면에서 서버가 대신 누른 여는 항목. 있으면 비서가 적은 여는 항목 대신 쓴다. 새로 연 인증 탭은 누르기 전의 화면으로 열린다
+     */
+    private static SimpleAuthVerdict judge(CdpConnection connection, SimpleAuthRequest request,
+        Function<String, Optional<SimpleAuthPlan.Target>> opener) {
         List<String> refs = new ArrayList<>(request.apps());
         request.fields().forEach(field -> refs.add(field.ref()));
         refs.add(request.submit());
@@ -126,7 +154,7 @@ public class SimpleAuthScreens {
             fields.add(new SimpleAuthPlan.Field(field.kind(), new SimpleAuthPlan.Target(signatures.get(element.n()), element.label()), choices));
         }
         SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, new SimpleAuthPlan.Target(signatures.get(submit.n()), submit.label()),
-            entry == null ? null : new SimpleAuthPlan.Target(signatures.get(entry.n()), entry.label()));
+            opener.apply(digest.url()).orElse(entry == null ? null : new SimpleAuthPlan.Target(signatures.get(entry.n()), entry.label())));
         return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site);
     }
 

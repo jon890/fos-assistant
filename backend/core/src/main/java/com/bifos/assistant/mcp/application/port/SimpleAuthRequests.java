@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.Optional;
 
 /**
  * 비서가 읽은 간편인증 화면으로 대화에 간편인증 카드를 띄운다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 넘기기 줄은
@@ -37,8 +38,15 @@ public interface SimpleAuthRequests {
 
 
     /**
-     * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목 요청이다(chat-service-connection 설계 「PR8 간편인증 카드」 의 「여는 항목 요청」, 설계
-     * DECISION14). 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 아니면 서버가 누르지 않고 원격 화면으로 넘긴다.
+     * 같은 실행이 같은 탭으로 띄운 간편인증 카드가 있으면 그 카드의 상태({@link #REQUESTED} 나 {@link #CLOSED})다. 여는 항목을 서버가 대신 누르기 전에 본다.
+     * 카드가 이미 있으면 누르지 않는다.
+     */
+    Optional<String> entryCard(CurrentUser user, Long originExecutionId, String tabId);
+
+
+    /**
+     * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목을 서버가 대신 눌러 열지 못했을 때의 요청이다(chat-service-connection 설계 「PR8 간편인증
+     * 카드」 의 「여는 항목 요청」, 설계 DECISION14). 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘긴다.
      *
      * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #REMOTE}, {@link #NO_CONVERSATION} 이나 원격 화면 카드가 줄 없이 끝난 {@link BrowserLoginRequests} 의 상태
      */

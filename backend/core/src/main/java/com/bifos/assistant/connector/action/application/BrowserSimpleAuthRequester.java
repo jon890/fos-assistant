@@ -99,9 +99,15 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
+    @Override
+    public Optional<String> entryCard(CurrentUser user, Long originExecutionId, String tabId) {
+        return existing(dedupeKey(user, originExecutionId, tabId));
+    }
+
+
     /**
-     * 간편인증 칸 앞의 화면에서 확인을 지난 여는 항목 요청이다(설계 DECISION14). 같은 실행과 탭의 카드가 이미 있으면 그 카드를 가리키고, 아니면 서버가 누르지 않고
-     * 원격 화면으로 넘겨 사람이 간편인증을 고르게 한다. 서버가 대신 누르는 길은 브라우저 서비스의 다음 PR 이 맡는다.
+     * 간편인증 칸 앞의 화면에서 확인을 지난 여는 항목을 서버가 대신 눌러 열지 못했을 때다(설계 DECISION14, 「PR8c 여는 항목 대신 누르기」). 같은 실행과 탭의 카드가
+     * 이미 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘겨 사람이 간편인증을 고르게 한다.
      */
     @Override
     public String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide) {

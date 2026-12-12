@@ -113,7 +113,7 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
-    @DisplayName("로그인 방식 고르기 화면처럼 칸이 아직 없어 여는 항목만 알렸으면 서버가 누르지 않고 원격 화면의 로그인 카드로 넘겨 사람이 간편인증을 고르게 한다")
+    @DisplayName("로그인 방식 고르기 화면에서 서버가 여는 항목을 대신 눌러 열지 못했으면 원격 화면의 로그인 카드로 넘겨 사람이 간편인증을 고르게 한다")
     void handsEntryOverToRemoteScreen() {
         when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(BrowserLoginRequests.REQUESTED);
 
@@ -134,6 +134,20 @@ class BrowserSimpleAuthRequesterTest {
         assertThat(requester.openEntry(USER, 99L, TAB, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(logins, never()).requestLogin(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("서버가 여는 항목을 누르기 전에 묻는 같은 실행과 탭의 카드는, 열려 있으면 띄운 상태이고 닫혔으면 닫힌 상태이며 없으면 빈 값이다")
+    void entryCardTellsExistingCard() {
+        assertThat(requester.entryCard(USER, 99L, TAB)).isEmpty();
+
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(action));
+        assertThat(requester.entryCard(USER, 99L, TAB)).contains(SimpleAuthRequests.CLOSED);
+
+        when(action.handoff()).thenReturn(mock(ActionHandoff.class));
+        assertThat(requester.entryCard(USER, 99L, TAB)).contains(SimpleAuthRequests.REQUESTED);
     }
 
 

@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -64,6 +65,7 @@ class SimpleAuthScreensTest {
     private final List<List<LoginScreenDigest.Element>> afterClicks = new ArrayList<>();
     private String url = PAGE;
     private double origin = 1001;
+    private final SimpleAuthEntries entries = new SimpleAuthEntries(Clock.systemUTC());
     private SimpleAuthScreens screens;
 
 
@@ -113,7 +115,7 @@ class SimpleAuthScreensTest {
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
-        screens = new SimpleAuthScreens(driver);
+        screens = new SimpleAuthScreens(driver, entries);
         screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -204,6 +206,38 @@ class SimpleAuthScreensTest {
         assertThat(verdict.plan().fields()).extracting(SimpleAuthPlan.Field::kind).containsExactly("name", "phone", "rrn_back", "carrier");
         assertThat(verdict.plan().fields().get(3).options()).containsExactly(CARRIER, "다른통신");
         assertThat(verdict.plan().submit().label()).isEqualTo("인증 요청");
+    }
+
+
+    @Test
+    @DisplayName("비서가 짚은 여는 항목을 그 탭에서 읽어 주소와 서명, 화면 이름표로 바꾸고, 글자 칸이거나 화면에 없는 번호이거나 https 가 아닌 화면이면 빈 값이다")
+    void readsEntryToPress() {
+        elements = List.of(button(0, "아이디 로그인"), button(1, "간편인증"), input(2, "text", "검색", -1));
+
+        SimpleAuthEntry entry = screens.entry(OWNER, TAB, "e2").orElseThrow();
+
+        assertThat(entry.url()).isEqualTo(PAGE);
+        assertThat(entry.target().label()).isEqualTo("간편인증");
+        assertThat(entry.target().signature()).contains("button", "간편인증");
+        assertThat(entry.toString()).doesNotContain("간편인증");
+        assertThat(screens.entry(OWNER, TAB, "e3")).as("글자 칸").isEmpty();
+        assertThat(screens.entry(OWNER, TAB, "e9")).as("없는 번호").isEmpty();
+        url = "http://auth.example.com/simple";
+        assertThat(screens.entry(OWNER, TAB, "e2")).as("https 아님").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("서버가 이 탭의 이 주소에서 대신 누른 여는 항목이 있으면 비서가 여는 항목을 적지 않아도 그 항목을 카드의 여는 항목으로 쓰고, 다른 주소의 화면에서는 쓰지 않는다")
+    void usesPressedEntryAsOpener() {
+        SimpleAuthPlan.Target pressed = new SimpleAuthPlan.Target("button\nbutton\n\n\n\n간편인증\n1", "간편인증");
+        entries.reserve(OWNER, TAB, PAGE, pressed);
+        elements = simpleAuthPage();
+
+        assertThat(screens.judge(OWNER, TAB, request()).plan().entry()).isEqualTo(pressed);
+
+        url = "https://auth.example.com/simple/form";
+        assertThat(screens.judge(OWNER, TAB, request()).plan().entry()).as("누른 뒤 다른 주소로 간 화면").isNull();
     }
 
 
