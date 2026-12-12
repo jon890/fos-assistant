@@ -63,16 +63,19 @@ class BriefingUserGuidesTest {
 
 
     @Test
-    @DisplayName("줄 구역에 있는 서비스에 지침이 있으면 그 지침이 뺀 줄은 빼도 된다는 글로 바뀌고, 줄이 없는 서비스의 지침만 있으면 바뀌지 않는다")
+    @DisplayName("줄 구역에 있는 서비스의 지침이나 전체 지침이 있으면 지침이 뺀 줄은 빼도 된다는 글로 바뀌고, 줄이 없는 서비스의 지침만 있으면 바뀌지 않는다")
     void guidedServiceMayDropLines() {
         String guided = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
             .withUserGuides(null, List.of(new UserGuide("메모", "개인 메모는 빼"))));
         String other = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
             .withUserGuides(null, List.of(new UserGuide("일정", "오후 일정만"))));
 
-        assertThat(guided).contains("빠뜨리지 말고 답에 넣되, 그 서비스의 사용자 지침이 빼라고 한 것은 뺀다. 말은 다듬어도 된다");
+        assertThat(guided).contains("빠뜨리지 말고 답에 넣되, 사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다. 말은 다듬어도 된다");
         assertThat(guided).doesNotContain("[브리핑 전체]");
         assertThat(other).contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다").contains("[일정]\n오후 일정만");
+        String global = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
+            .withUserGuides("택배 소식은 빼 줘", List.of()));
+        assertThat(global).as("전체 지침도 줄을 뺄 수 있다").contains("사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다");
     }
 
 

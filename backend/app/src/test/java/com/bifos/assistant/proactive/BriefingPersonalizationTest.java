@@ -196,7 +196,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
             "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
             "[브리핑 전체]\n월요일엔 이번 주 일정 먼저. 반말로 짧게",
             "[메모]\n개인 메모는 빼 줘");
-        assertThat(instructions).contains("그 서비스의 사용자 지침이 빼라고 한 것은 뺀다");
+        assertThat(instructions).contains("사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다");
     }
 
 

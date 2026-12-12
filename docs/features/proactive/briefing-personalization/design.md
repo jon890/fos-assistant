@@ -29,7 +29,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | --- | --- |
 | REQ1 | (PR1) 전체 지침은 브리핑 `task` 줄의 `instruction` 칸에 둔다. `GET /api/v1/briefing` 이 `instruction` 을 주고 `PUT /api/v1/briefing/instruction` 이 바꾼다. `ProactiveCheckInstructions.briefing` 이 지시 맨 끝에 "사용자 지침" 구역을 붙인다. `briefingInput` 의 지금 시각 줄에 요일을 늘 넣는다. 아래 "저장", "API", "브리핑 입력과 지시" |
 | REQ2 | (PR1) 서비스 지침은 `task.briefing_items` JSON 의 `connectors` 에 플러그인 id 마다 둔다. `PUT /api/v1/briefing/connectors/{connectorId}/instruction` 이 바꾼다. `BriefingTargets` 가 켜진 대상 연결의 지침만 `BriefingContext.userGuides` 에 넣는다. 맡기기는 `AgentDelegationService` 가 포트로 그 에이전트에 붙은 켜진 서비스의 지침을 받아 맡기는 글 뒤에 붙인다. 아래 "맡긴 에이전트에 서비스 지침 넘기기" |
-| REQ3 | (PR1) 지시의 "사용자 지침" 구역 앞에 범위 문장을 둔다. 쓰기 거절, 끈 서비스, 결과 블록 모양, 멈춘 일 줄은 지금 코드(플러그인 정책, `BriefingTargets`, `BriefingStopLines`)가 지키므로 바꾸지 않는다. 서비스 지침이 있는 플러그인의 줄 지시를 "그 서비스의 사용자 지침이 빼라고 한 것은 뺀다" 로 바꾼다. 대체 답(`[SILENT]` 의 플러그인 줄 채우기)은 그대로다 |
+| REQ3 | (PR1) 지시의 "사용자 지침" 구역 앞에 범위 문장을 둔다. 쓰기 거절, 끈 서비스, 결과 블록 모양, 멈춘 일 줄은 지금 코드(플러그인 정책, `BriefingTargets`, `BriefingStopLines`)가 지키므로 바꾸지 않는다. 전체 지침이 있거나 서비스 지침이 있는 플러그인이 있으면 줄 지시를 "사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다" 로 바꾼다. 대체 답(`[SILENT]` 의 플러그인 줄 채우기)은 그대로다 |
 | REQ4 | (PR1) 지시에 "기억의 선호와 사용자 지침이 다르면 사용자 지침을 따른다" 를 둔다. 기억을 읽는 길은 바꾸지 않는다 |
 | REQ5 | (PR3 서버, PR4 화면) 웹 서비스 항목은 `task.briefing_items` 의 `web` 목록이다. `POST`, `PATCH`, `DELETE /api/v1/briefing/web-services` 가 바꾸고, 더할 때 주소를 검사한다. 아래 "웹 서비스 항목" |
 | REQ6 | (PR3) 켜진 웹 서비스가 있으면 입력에 "웹 서비스" 구역이 생기고 기본 비서가 직접 읽는다. 브리핑 트리의 브라우저 도구는 `BriefingBrowserScope` 가 판정한다. 루트 실행만, 브리핑이 연 화면만, 등록 도메인과 그 로그인 화면만, 넓힌 누르기만 받는다. 꺼진 브라우저를 켜고 자리가 차면 기다린다. `task_knowledge_write` 하나를 브리핑 트리에 연다. 아래 "브리핑 트리의 브라우저 경계", "브라우저 켜기와 자리 기다림", "작업 지식 쓰기" |
@@ -151,7 +151,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 - 사용자 글이라 `<external-data>` 로 감싸지 않는다. 사용자가 시킨 것이라 따르게 하려는 것이다. 바깥 글(플러그인 줄, 화면 글)과 섞지 않으려고 구역을 따로 둔다
 - 서비스 지침 구역에는 켜진 대상 연결(지금 `BriefingTargets.context` 가 `guides` 를 모으는 조건)의 플러그인만 넣는다. 웹 서비스는 따로 지침 칸이 없고 "웹 서비스" 구역의 읽을 것이 지침 구실을 한다(스펙 DECISION22)
 - 끈 서비스의 지침은 넣지 않는다(스펙 DECISION11). 제목 대신 플러그인 id 를 쓰는 카탈로그 실패 날은 서비스 지침도 넣지 않는다. 그 서비스의 줄과 안내도 지금 그날 빠지기 때문이다
-- 서비스 지침이 있는 플러그인이 줄 구역에 있으면 지금 줄 지시의 "빠뜨리지 말고 답에 넣되" 를 "빠뜨리지 말고 답에 넣되, 그 서비스의 사용자 지침이 빼라고 한 것은 뺀다" 로 바꾼다(스펙 REQ3, DECISION27)
+- 전체 지침이 있거나 서비스 지침이 있는 플러그인이 줄 구역에 있으면 지금 줄 지시의 "빠뜨리지 말고 답에 넣되" 를 "빠뜨리지 말고 답에 넣되, 사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다" 로 바꾼다(스펙 REQ3, DECISION27). 전체 지침도 무엇을 넣고 뺄지 바꾸므로 줄을 빼는 예외에 든다
 - 지시 글은 고정 글과 사용자 글뿐이라 서비스 이름이 코드에 없다(rule-65)
 
 **웹 서비스(PR3).** 켜진 웹 서비스가 있고 브라우저를 쓸 수 있으면 입력에 구역을 더한다.
