@@ -415,7 +415,7 @@ public class BrowserTabControl {
 
 
     /** 에이전트가 쥔 탭과 지킬 탭, Control Plane 이 로그인 칸에 넣는 로그인 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
-    Set<String> blocked(Long userId, RunningBrowser running, List<CdpTarget> pages) {
+    public Set<String> blocked(Long userId, RunningBrowser running, List<CdpTarget> pages) {
         return blocked(userId, running, pages, null);
     }
 

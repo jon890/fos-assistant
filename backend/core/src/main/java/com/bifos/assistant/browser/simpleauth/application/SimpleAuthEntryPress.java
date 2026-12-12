@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
@@ -27,6 +28,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +60,7 @@ public class SimpleAuthEntryPress {
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
     private final SimpleAuthScreens screens;
+    private final BrowserOwnership owners;
     /** 사용자와 탭마다 누른 항목이다. 다시 뜨면 잊고, 그때는 한 번 더 누를 수 있다. */
     private final Map<String, Pressed> pressed = new ConcurrentHashMap<>();
     /** 누른 뒤 새 칸을 기다리는 간격과 상한이다. 이 동안 이동을 끊는 장치가 켜져 있다. 테스트가 줄인다. */
@@ -87,19 +90,26 @@ public class SimpleAuthEntryPress {
             return SimpleAuthEntryOutcome.UNREADABLE;
         }
         RunningBrowser browser = running.get();
+        if (owners.human(userId)) {
+            return SimpleAuthEntryOutcome.UNREADABLE;
+        }
         try (BrowserUsageHandle used = usage.open(browser.browser().id())) {
-            Optional<CdpTarget> page = targets.list(browser.cdp()).stream().filter(each -> each.id().equals(tab)).findFirst();
+            List<CdpTarget> pages = targets.list(browser.cdp());
+            // 지킬 탭과 로그인 탭, 다른 일이 쥔 탭은 누르지 않는다. 일반 누르기와 같은 판정이다
+            Set<String> blocked = tabs.blocked(userId, browser, pages);
+            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tab) && !blocked.contains(each.id())).findFirst();
             if (page.isEmpty()) {
                 return SimpleAuthEntryOutcome.UNREADABLE;
             }
-            Guard guard = new Guard(tab);
+            // 사건을 켜면 이미 있던 창의 생성 사건도 온다. 그 창은 닫지 않는다
+            Guard guard = new Guard(tab, pages.stream().map(CdpTarget::id).collect(Collectors.toSet()));
             try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), tab);
                 CdpConnection windows = connector.connectBrowser(browser.cdp(), guard::window, () -> {
                 });
                 CdpConnection connection = connector.connect(browser.cdp(), tab, guard::request, () -> {
                 })) {
                 guard.connections(connection, windows);
-                return press(connection, windows, guard, key, page.get().url(), ref, identity);
+                return press(connection, guard, key, page.get().url(), ref, identity, () -> owners.human(userId));
             }
         } catch (CompletionException | IllegalStateException ex) {
             log.warn("simple auth entry press failed kind={}", ex.getClass().getSimpleName());
@@ -114,18 +124,18 @@ public class SimpleAuthEntryPress {
     }
 
 
-    private SimpleAuthEntryOutcome press(CdpConnection connection, CdpConnection windows, Guard guard, String key, String url, String ref,
-        List<Object> identity) {
+    private SimpleAuthEntryOutcome press(CdpConnection connection, Guard guard, String key, String url, String ref, List<Object> identity,
+        BooleanSupplier human) {
         Predicate<String> readable = each -> !BrowserTabControl.nonPublicAddress(each);
         PageRead before = BrowserTabControl.readNow(connection, url, readable);
         if (before.status() != PageReadStatus.OK) {
             return SimpleAuthEntryOutcome.UNREADABLE;
         }
         Optional<Map<String, Object>> element = before.element(ref);
-        if (element.isEmpty() || !List.of(before.document(), before.identity(ref)).equals(identity)) {
+        Optional<String> site = LoginSites.site(before.site());
+        if (element.isEmpty() || !List.of(before.document(), before.identity(ref)).equals(identity) || !pressable(element.get(), site)) {
             return SimpleAuthEntryOutcome.INVALID;
         }
-        Optional<String> site = LoginSites.site(before.site());
         Optional<SimpleAuthPlan.Target> target = screens.entryTarget(connection, ref);
         if (site.isEmpty() || target.isEmpty()) {
             return SimpleAuthEntryOutcome.BLOCKED;
@@ -137,6 +147,11 @@ public class SimpleAuthEntryPress {
         if (pressed.putIfAbsent(key, new Pressed(before.site(), target.get(), System.nanoTime())) != null) {
             return SimpleAuthEntryOutcome.ALREADY;
         }
+        if (human.getAsBoolean()) {
+            // 사람이 「직접 할게요」 로 가져갔다. 누르지 않는다
+            return SimpleAuthEntryOutcome.UNREADABLE;
+        }
+        guard.watch();
         if (!BrowserTabControl.clickNow(connection, ref, String.valueOf(element.get().get("kind")), String.valueOf(element.get().get("label")))) {
             return SimpleAuthEntryOutcome.INVALID;
         }
@@ -175,6 +190,21 @@ public class SimpleAuthEntryPress {
             }
         } while (System.nanoTime() < deadline);
         return false;
+    }
+
+
+    /**
+     * 탭을 쥔 채 다시 읽은 요소에 여는 항목 확인의 정적 판정을 다시 한다. 글자 칸과 고를 칸이 아니고, 사람만 할 요소면 목적지가 공개 웹이 아닌 링크(blocked)뿐이며,
+     * 목적지를 아는 링크는 같은 사이트이고 OAuth 승인 주소가 아니어야 한다.
+     */
+    private static boolean pressable(Map<String, Object> element, Optional<String> site) {
+        Object kind = element.get("kind");
+        boolean typing = "select".equals(kind) || "textarea".equals(kind) || "editor".equals(kind)
+            || ("input".equals(kind) && !Boolean.TRUE.equals(element.get("toggle")));
+        boolean human = Boolean.TRUE.equals(element.get("human_only")) && !"blocked".equals(element.get("reason"));
+        boolean leaving = element.get(PageRead.HREF) instanceof String href
+            && (OAuthRequests.authorize(href) || site.isEmpty() || !LoginSites.urlSite(href).equals(site));
+        return !typing && !human && !leaving;
     }
 
 
@@ -223,9 +253,20 @@ public class SimpleAuthEntryPress {
         private volatile String site;
         private volatile String mainFrame = "";
 
+        /** 사건을 켜기 전에 있던 창이다. 그 창의 생성 사건은 무시한다. */
+        private final Set<String> existing;
+        /** 누르기 직전에 켠다. 그 전의 새 창 사건은 누르기와 무관하다. */
+        private volatile boolean watching;
 
-        private Guard(String tab) {
+
+        private Guard(String tab, Set<String> existing) {
             this.tab = tab;
+            this.existing = Set.copyOf(existing);
+        }
+
+
+        void watch() {
+            watching = true;
         }
 
 
@@ -261,12 +302,14 @@ public class SimpleAuthEntryPress {
             if (!"Fetch.requestPaused".equals(event.method()) || page.get() == null) {
                 return;
             }
-            JsonNode params = event.params();
-            String id = params.path("requestId").asString("");
-            String url = params.path("request").path("url").asString("");
-            boolean top = mainFrame.equals(params.path("frameId").asString(""));
-            boolean allowed = !BrowserTabControl.nonPublicAddress(url) && !OAuthRequests.authorize(url)
-                && (!top || LoginSites.urlSite(url).filter(each -> each.equals(site)).isPresent());
+            String id = event.params().path("requestId").asString("");
+            boolean allowed;
+            try {
+                allowed = allowed(event.params());
+            } catch (RuntimeException ex) {
+                // 판정하지 못한 이동은 끊는다. 처리기 예외는 연결 쪽이 삼켜 요청이 그대로 지나갈 수 있다
+                allowed = false;
+            }
             if (allowed) {
                 page.get().send("Fetch.continueRequest", Map.of("requestId", id));
                 return;
@@ -276,15 +319,24 @@ public class SimpleAuthEntryPress {
         }
 
 
+        private boolean allowed(JsonNode params) {
+            String url = params.path("request").path("url").asString("");
+            boolean top = mainFrame.equals(params.path("frameId").asString(""));
+            return !BrowserTabControl.nonPublicAddress(url) && !OAuthRequests.authorize(url)
+                && (!top || LoginSites.urlSite(url).filter(each -> each.equals(site)).isPresent());
+        }
+
+
         /** 브라우저 연결의 사건이다. 그 탭이 연 새 창을 닫는다. */
         void window(CdpEvent event) {
             if (!"Target.targetCreated".equals(event.method()) || browser.get() == null) {
                 return;
             }
             JsonNode info = event.params().path("targetInfo");
-            if (tab.equals(info.path("openerId").asString("")) && "page".equals(info.path("type").asString(""))) {
+            String id = info.path("targetId").asString("");
+            if (watching && !existing.contains(id) && tab.equals(info.path("openerId").asString("")) && "page".equals(info.path("type").asString(""))) {
                 stopped.set(true);
-                browser.get().send("Target.closeTarget", Map.of("targetId", info.path("targetId").asString("")));
+                browser.get().send("Target.closeTarget", Map.of("targetId", id));
             }
         }
     }

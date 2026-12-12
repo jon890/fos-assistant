@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthEntryOutcome;
@@ -26,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,7 +50,9 @@ class SimpleAuthEntryPressTest {
     private static final List<Object> IDENTITY = List.of(Sha256.hex(PAGE + "\nD1"), List.of("e2", "link", "간편인증", true));
 
     private final FakeCdp cdp = new FakeCdp();
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
+    private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private List<Map<String, Object>> elements = methodPage();
     /** 누른 뒤 바뀔 화면이다. 없으면 그대로다. */
     private List<Map<String, Object>> afterClick;
@@ -74,12 +78,11 @@ class SimpleAuthEntryPressTest {
 
     @BeforeEach
     void setUp() {
-        BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-12T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         when(screens.entryTarget(any(), eq("e2"))).thenReturn(Optional.of(new SimpleAuthPlan.Target("sig-entry", "간편인증")));
-        press = new SimpleAuthEntryPress(tabs, cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), screens);
+        press = new SimpleAuthEntryPress(tabs, cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), screens, owners);
         press.timing(Duration.ofMillis(5), Duration.ofMillis(80));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -91,6 +94,14 @@ class SimpleAuthEntryPressTest {
     /** 읽기 식에는 지금 요소로, 누르기 식에는 눌렀다고 답하고 누를 때의 사건과 화면 바뀜을 일으킨다. */
     private void answer() {
         FakeCdp.Sent last = cdp.sent.getLast();
+        if (last.method().equals("Target.setDiscoverTargets")) {
+            // 실제 브라우저처럼 사건을 켜는 순간 이미 있는 창마다 생성 사건을 보낸다
+            for (CdpTarget each : cdp.pages) {
+                cdp.event(FakeCdp.BROWSER, "Target.targetCreated", "{\"targetInfo\":{\"targetId\":\"" + each.id() + "\",\"type\":\"page\",\"openerId\":\""
+                    + (each.id().equals(TAB) ? "" : TAB) + "\"}}");
+            }
+            return;
+        }
         if (!last.method().equals("Runtime.evaluate")) {
             return;
         }
@@ -128,6 +139,51 @@ class SimpleAuthEntryPressTest {
         assertThat(cdp.methods()).contains("Fetch.enable", "Target.setDiscoverTargets");
         assertThat(press.pressedEntry(OWNER, TAB, "www.example.com")).hasValueSatisfying(entry -> assertThat(entry.signature()).isEqualTo("sig-entry"));
         assertThat(press.pressedEntry(OWNER, TAB, "other.example.com")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이 탭이 전에 열어 둔 창(공지 팝업 같은 것)은 사건을 켤 때 생성 사건이 와도 닫지 않고, 칸이 나오면 열렸다고 한다")
+    void keepsWindowsThatAlreadyExisted() {
+        cdp.pages.add(new CdpTarget("OLD", "", "https://www.example.com/notice"));
+        afterClick = simpleAuthPage();
+
+        assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.OPENED);
+
+        assertThat(cdp.sent("Target.closeTarget")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("탭을 쥔 채 다시 읽은 요소가 이름과 신원은 같아도 결제로 분류되면 누르지 않는다")
+    void rechecksClassificationOnReread() {
+        elements = List.of(Map.of("ref", "e2", "kind", "link", "label", "간편인증", "href", "javascript:simple()", "human_only", true, "reason", "payment"));
+
+        assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.INVALID);
+
+        assertThat(clicks()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 누르지 않는다")
+    void doesNotPressWhileHumanHolds() {
+        when(owners.human(OWNER)).thenReturn(true);
+
+        assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.UNREADABLE);
+
+        assertThat(clicks()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("지킬 탭이나 로그인 탭처럼 막힌 탭이면 누르지 않는다")
+    void doesNotPressBlockedTab() {
+        when(tabs.blocked(eq(OWNER), any(), any())).thenReturn(Set.of(TAB));
+
+        assertThat(press.open(OWNER, TAB, "e2", IDENTITY)).isEqualTo(SimpleAuthEntryOutcome.UNREADABLE);
+
+        assertThat(clicks()).isZero();
     }
 
 
