@@ -690,9 +690,9 @@ test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단
   );
   const steps = body.split(/^ {6}- /m).slice(1);
   const always = steps.filter((step) => !/^ {8}if:/m.test(step));
-  // 언제나 도는 단계는 판정 확인, checkout, 파일 길이 검사뿐이다.
+  // 언제나 도는 단계는 판정 확인, checkout, 문서 길이 알림뿐이다.
   assert.equal(always.length, 3, always.join("\n---\n"));
-  assert.ok(always.some((step) => step.includes("check-file-length.mjs")));
+  assert.ok(always.some((step) => step.includes("check-doc-length.mjs")));
 });
 
 test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 항상 돈다", () => {

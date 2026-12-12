@@ -460,13 +460,28 @@ test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으
   );
 });
 
-test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체 안내로 알린다", () => {
+test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체 안내로 알리고, 카드로 누를 것이 없으면 화면에서 직접 하라고 알린다", () => {
+  const consent = { items: ["이름"], allow: "a1a1a1a1a1a1a1a1" };
+  const accounts = [{ id: "b1b1b1b1b1b1b1b1", texts: ["홍길동"] }];
   assert.equal(
-    loginCardText({ ...STATE, step: "CONSENT", fields: [] }),
+    loginCardText({ ...STATE, step: "CONSENT", fields: [], consent }),
     "알려 줄 정보를 확인해 주세요.",
   );
   assert.equal(
-    loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
+    loginCardText({ ...STATE, step: "ACCOUNT", fields: [], accounts }),
     "로그인할 계정을 골라 주세요.",
+  );
+  assert.equal(
+    loginCardText({
+      ...STATE,
+      step: "CONSENT",
+      fields: [],
+      consent: { ...consent, allow: null },
+    }),
+    "화면에서 직접 동의해 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
+    "화면에서 직접 계정을 골라 주세요.",
   );
 });

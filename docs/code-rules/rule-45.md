@@ -16,7 +16,7 @@
 ## 이 저장소의 사례
 
 [code-architecture.md](../../backend/docs/code-architecture.md)에서 확인한다.
-backend 아키텍처 문서는 freeze·Checkstyle 기준과 파일 길이 기준의 갱신 절차를 나눠 둔다.
+backend 아키텍처 문서는 freeze 기준과 Checkstyle 기준의 갱신 절차를 둔다.
 
 ## lint 기준 파일 관리
 

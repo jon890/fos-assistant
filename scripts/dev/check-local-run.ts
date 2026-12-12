@@ -155,8 +155,8 @@ export function checks(
     "contract-fragments": checkContractFragments,
   };
 
-  const fileLength = cmd("node", [
-    join(ROOT, "scripts/checks/check-file-length.mjs"),
+  const docLength = cmd("node", [
+    join(ROOT, "scripts/checks/check-doc-length.mjs"),
   ]);
   const webInstall = cmd("pnpm", [
     "--dir",
@@ -215,7 +215,7 @@ export function checks(
     }
     step("public-safe", publicSafe);
     const prSizePassed = step("pr-size", checkPrSize, true);
-    step("file-length", fileLength);
+    step("doc-length", docLength);
     // 품질 단계의 oxlint 와 oxfmt 가 web 의 의존성을 쓰므로 품질만 돌 때도 설치한다.
     if (plan.web || plan.quality || plan.jsQuality) {
       if (ensurePnpm() !== 0) throw new StepFailed("pnpm");
@@ -265,8 +265,7 @@ export function checks(
   }
   if (specs.length > 0)
     console.log(`브라우저 검사는 인자로 준 spec 만 돌린다: ${specs.join(" ")}`);
-  // 파일 길이는 무거운 검사 전에 먼저 실패시킨다. 마지막 quality 단계에서도 독립 실행을 위해 다시 확인한다.
-  step("file-length", fileLength);
+  step("doc-length", docLength);
   if (ensurePnpm() !== 0) throw new StepFailed("pnpm");
   step("web-install", webInstall);
   if (!skipBrowser)
