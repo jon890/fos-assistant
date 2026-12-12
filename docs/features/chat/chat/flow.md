@@ -230,7 +230,7 @@ provider와 모델을 고르는 순서는 [Hermes 계약의 "Runs 응답과 사�
 | 2 | "# 기억" 지침. `memory_remember` 를 받는 실행에만 붙는다 |
 | 2-1 | "# 이 사람의 프로필" 구역(`UserProfileInstructions`). 프로필이 켜진 사용자의 실행에만 붙는다. 값이 바뀔 때만 바뀌어 기억 문맥보다 앞에 둔다. 글과 범위마다의 안내는 [사용자 프로필 설계](../../memory/user-profile/design.md) 의 "실행 지시문의 프로필 구역(PR1)" 이 갖는다 |
 | 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "범위와 조립" 이 갖는다 |
-| 4 | 묻는 형식 안내(`chat/turn/application/AskFormat`). 사용자가 직접 답하는 대화 실행에만 붙는다 |
+| 4 | 묻는 형식 안내(`chat/turn/domain/AskFormat`). 사용자가 직접 답하는 대화 실행에만 붙는다 |
 | 5 | 이 turn 에만 붙는 지시(`TurnIntent`). 다시 생성, 결과 전달, 예약 작업, 먼저 살펴보기가 저마다 지시를 붙인다 |
 | 6 | 오늘 날짜 줄(`TurnDate`). 대화 실행에만 붙는다 |
 

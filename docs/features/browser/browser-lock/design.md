@@ -306,7 +306,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 
 | API | 바뀌는 것 |
 | --- | --- |
-| 화면 사건(`GET /api/v1/browser/screen`) | 새 사건 `owner`: `{owner: "AGENT" \| "APPROVED" \| "HUMAN" \| "NONE", human: "TAKEN" \| "HANDED" \| null, work: {label, conversationId, handoffId} \| null, more: 숫자}`. `handoffId` 는 `HANDED` 일 때 띠에 보이는 카드다. 아래 "띠의 일 이름". 처음 붙을 때, 탭 확인마다 바뀌었으면, `BrowserOwnerChanged` 를 받으면 보낸다. 옛 `hold` 사건과 `tabs` 의 `agent` 는 한 배포 동안 남겨 오래 열린 옛 웹이 띠를 잃지 않게 하고, 그다음 브라우저 PR 이 지운다 |
+| 화면 사건(`GET /api/v1/browser/screen`) | 새 사건 `owner`: `{owner: "AGENT" \| "APPROVED" \| "HUMAN" \| "NONE", human: "TAKEN" \| "HANDED" \| null, work: {label, conversationId, handoffId} \| null, more: 숫자}`. `handoffId` 는 `HANDED` 일 때 띠에 보이는 카드다. 아래 "띠의 일 이름". 처음 붙을 때, 탭 확인마다 바뀌었으면, `BrowserOwnerChanged` 를 받으면 보낸다. 옛 `hold` 사건과 `tabs` 의 `agent` 는 한 배포 동안 남겨 오래 열린 옛 웹이 띠를 잃지 않게 하고, 그다음 브라우저 PR 이 지운다. `tabs` 는 [화면 하나 설계](../browser-single-screen/design.md) 의 다음 브라우저 PR 이 지웠고 `hold` 가 남았다 |
 | `GET /api/v1/browser` | 같은 `owner` 객체를 더한다 |
 | 실행의 도구 줄 | `browser_turn_wait` 의 줄에 `detailKind`(`browser_human`, `browser_other`, `browser_held`, `browser_gave_up`)를 더한다. `browser_held` 는 붙잡은 일의 대화 번호(`detailConversationId`)를 함께 싣는다([브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 "PR2 화면과 API"). `BrowserToolSites.record` 가 사유와 함께 적는다. 진행 중 답의 끝 사건에만 싣고 저장하지 않는다. `browser_tab_keep` 줄의 탭 번호는 PR2 에서 구현하지 않았다(브라우저 화면 하나 스펙이 대신한다) |
 | 맡긴 일 카드의 줄 | `progress.browserWait: {reason: "HUMAN" \| "OTHER" \| "HELD", ahead, conversationId}`. `conversationId` 는 `HELD` 일 때 붙잡은 일의 대화이고 열 수 없으면 비어 있다, 시간 지남 줄의 `timedOut: "BROWSER"` |

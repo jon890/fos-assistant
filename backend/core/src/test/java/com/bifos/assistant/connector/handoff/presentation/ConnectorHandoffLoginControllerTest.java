@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
@@ -26,6 +28,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,10 +45,13 @@ class ConnectorHandoffLoginControllerTest {
     private final ConnectorHandoffController controller = new ConnectorHandoffController(mock(ConnectorHandoffs.class), mock(HandoffViewSites.class), mock(HandoffButtons.class),
         logins, mock(HandoffConnections.class), mock(HandoffRelogins.class), mock(DelegatedTaskCards.class), mock(DelegatedTaskStop.class),
         mock(SubtaskScheduler.class), mock(ElsewhereWaits.class), mock(ConversationAccess.class), currentUser, Clock.systemUTC());
+    /** 서비스가 돌려준 카드다. 서버 안에서는 로그인 탭 번호를 쥔다. */
+    private static final LoginCardState CARD = new LoginCardState("naver.com", "네이버", LoginStep.UNKNOWN, List.of(), null, "LOGIN1", null, List.of(), null,
+        null);
 
 
     @Test
-    @DisplayName("본문이 없거나, JSON 이 아니거나, 1KB 를 넘거나, 번호가 정한 모양이 아니면 VALIDATION_FAILED 이고 카드 API 를 부르지 않는다")
+    @DisplayName("본문이 없거나, JSON 이 아니거나, 1KB 를 넘거나, 번호가 정한 모양이 아니면 VALIDATION_FAILED 이고 카드 API 를 부르지 않는다. 받은 카드는 tab 을 비워 응답한다")
     void rejectsMalformedAction() {
         when(currentUser.require()).thenReturn(mock(CurrentUser.class));
         UUID conversation = UUID.randomUUID();
@@ -62,7 +68,9 @@ class ConnectorHandoffLoginControllerTest {
         verifyNoInteractions(logins);
 
         String id = "0123456789abcdef0123456789abcdef";
-        controller.loginAction(conversation, handoff, ("{\"action\":\"" + id + "\"}").getBytes(StandardCharsets.UTF_8));
+        when(logins.action(any(), any(), eq(handoff), eq(id))).thenReturn(CARD);
+        assertThat(controller.loginAction(conversation, handoff, ("{\"action\":\"" + id + "\"}").getBytes(StandardCharsets.UTF_8)))
+            .isEqualTo(CARD.withoutTab()).extracting(LoginCardState::tab).isNull();
         verify(logins).action(any(), any(), eq(handoff), eq(id));
     }
 
@@ -83,7 +91,8 @@ class ConnectorHandoffLoginControllerTest {
         }
         verifyNoInteractions(logins);
 
-        controller.loginMethod(conversation, handoff, "{\"id\":\"abcdef12\"}".getBytes(StandardCharsets.UTF_8));
+        when(logins.method(any(), any(), eq(handoff), eq("abcdef12"))).thenReturn(CARD);
+        assertThat(controller.loginMethod(conversation, handoff, "{\"id\":\"abcdef12\"}".getBytes(StandardCharsets.UTF_8)).tab()).isNull();
         verify(logins).method(any(), any(), eq(handoff), eq("abcdef12"));
     }
 }

@@ -1,4 +1,4 @@
-package com.bifos.assistant.task;
+package com.bifos.assistant.task.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;

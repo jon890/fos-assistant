@@ -61,11 +61,10 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
         }
-        String dedupeKey = Sha256.hex("fos-control-plane:" + ControlPlaneActions.BROWSER_SIMPLE_AUTH + ":" + user.id() + ":" + originExecutionId + ":" + tabId);
-        Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
+        String dedupeKey = dedupeKey(user, originExecutionId, tabId);
+        Optional<String> existing = existing(dedupeKey);
         if (existing.isPresent()) {
-            ActionHandoff handoff = existing.get().handoff();
-            return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
+            return existing.get();
         }
         SimpleAuthVerdict verdict = screens.judge(user.id(), tabId, request);
         switch (verdict.kind()) {
@@ -76,9 +75,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             case UNREADABLE :
                 return UNREADABLE;
             case REMOTE :
-                // 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87)
-                String status = logins.requestLogin(user, originExecutionId, tabId, guide);
-                return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
+                return remote(user, originExecutionId, tabId, guide);
             default :
                 break;
         }
@@ -99,6 +96,38 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             log.warn("simple auth notice failed kind={}", ex.getClass().getSimpleName());
         }
         return APPROVAL;
+    }
+
+
+    /**
+     * 간편인증 칸 앞의 화면에서 확인을 지난 여는 항목 요청이다(설계 DECISION14). 같은 실행과 탭의 카드가 이미 있으면 그 카드를 가리키고, 아니면 서버가 누르지 않고
+     * 원격 화면으로 넘겨 사람이 간편인증을 고르게 한다. 서버가 대신 누르는 길은 브라우저 서비스의 다음 PR 이 맡는다.
+     */
+    @Override
+    public String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+        AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null) {
+            return NO_CONVERSATION;
+        }
+        return existing(dedupeKey(user, originExecutionId, tabId)).orElseGet(() -> remote(user, originExecutionId, tabId, guide));
+    }
+
+
+    private static String dedupeKey(CurrentUser user, Long originExecutionId, String tabId) {
+        return Sha256.hex("fos-control-plane:" + ControlPlaneActions.BROWSER_SIMPLE_AUTH + ":" + user.id() + ":" + originExecutionId + ":" + tabId);
+    }
+
+
+    /** 같은 실행과 탭으로 적은 줄이 있으면 그 카드의 상태다. */
+    private Optional<String> existing(String dedupeKey) {
+        return actions.findByDedupeKey(dedupeKey).map(action -> action.handoff() != null && action.handoff().closedAt() == null ? REQUESTED : CLOSED);
+    }
+
+
+    /** 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87). */
+    private String remote(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+        String status = logins.requestLogin(user, originExecutionId, tabId, guide);
+        return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
     }
 
 

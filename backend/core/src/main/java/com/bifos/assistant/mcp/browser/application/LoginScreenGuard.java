@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.browser.application;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -37,6 +38,14 @@ public class LoginScreenGuard {
     private static final String NEXT = "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다";
     private static final String LOGIN_MESSAGE = "로그인 화면이라 누르거나 글자를 넣지 않았다. 간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않는다. "
         + "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.";
+    /**
+     * 간편인증 카드 도구가 켜져 있으면 로그인 거절에 덧붙인다. 로그인 화면에서는 간편인증 탭과 인증 앱 단추도 누를 수 없어, 이 안내가 없으면 비서가 간편인증
+     * 화면에서 알림 도구로만 가거나 멈춘다(chat-service-connection 설계 「PR8 간편인증 카드」).
+     */
+    private static final String SIMPLE_AUTH_MESSAGE = "간편인증(민간 인증서 포함)으로 로그인할 화면이면 browser_login_needed 대신 "
+        + "browser_simple_auth_request 를 부른다. 탭이나 앱 단추를 더 누르지 말고 이미 읽은 화면의 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 "
+        + "적는다. 간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 간편인증 항목을 entry 에만 적어 "
+        + "부른다. 서버가 화면에서 직접 하는 카드를 띄운다.";
     private static final String CHECK_MESSAGE = "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 browser_login_needed 로 "
         + "알린다.";
     private static final String LIMIT_MESSAGE = "이 실행에서 화면이 로그인 화면인지 확인할 수 있는 횟수를 다 써서 처음 보는 화면은 조작하지 않았다. 다시 해도 같다. "
@@ -47,6 +56,7 @@ public class LoginScreenGuard {
     private final LoginPages pages;
     private final BrowserLoginRequests requests;
     private final BrowserTabControl tabs;
+    private final SavedLoginProperties properties;
 
 
     /**
@@ -67,7 +77,7 @@ public class LoginScreenGuard {
      */
     public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId, List<String> refs) {
         if (requests.waiting(caller.user().id(), tabId)) {
-            return Optional.of(refuse(LOGIN_SCREEN, LOGIN_MESSAGE));
+            return Optional.of(loginRefusal());
         }
         Optional<Boolean> listed = listed(caller, tabId);
         if (listed.isEmpty()) {
@@ -81,7 +91,7 @@ public class LoginScreenGuard {
             .verdict();
         return switch (verdict) {
             case NOT_LOGIN -> Optional.empty();
-            case LOGIN -> Optional.of(refuse(LOGIN_SCREEN, LOGIN_MESSAGE));
+            case LOGIN -> Optional.of(loginRefusal());
             case BLOCKED -> Optional.empty();
             case UNREADABLE -> Optional.of(refuse(CHECK_FAILED, CHECK_MESSAGE));
             case LIMIT -> Optional.of(refuse(CHECK_LIMIT, LIMIT_MESSAGE));
@@ -101,6 +111,16 @@ public class LoginScreenGuard {
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
+    }
+
+
+    /** 로그인 화면이라 거절한 결과다. 간편인증 카드 도구가 켜져 있으면 간편인증 화면에서 그 도구로 가는 길을 함께 알린다. */
+    private Map<String, Object> loginRefusal() {
+        if (!properties.simpleAuthEnabled()) {
+            return refuse(LOGIN_SCREEN, LOGIN_MESSAGE);
+        }
+        return McpToolService.jsonFailure(Map.of("status", LOGIN_SCREEN, "message", LOGIN_MESSAGE + " " + SIMPLE_AUTH_MESSAGE),
+            ToolFailureText.alternative(LOGIN_SCREEN, "간편인증 화면이면 browser_simple_auth_request 로, 아니면 " + NEXT));
     }
 
 

@@ -34,4 +34,13 @@ public interface SimpleAuthRequests {
      * @return 이 인터페이스의 상태 가운데 하나. 원격 화면으로 넘긴 로그인 카드가 줄 없이 끝났으면 {@link BrowserLoginRequests} 의 그 상태다
      */
     String request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide);
+
+
+    /**
+     * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목 요청이다(chat-service-connection 설계 「PR8 간편인증 카드」 의 「여는 항목 요청」, 설계
+     * DECISION14). 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 아니면 서버가 누르지 않고 원격 화면으로 넘긴다.
+     *
+     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #REMOTE}, {@link #NO_CONVERSATION} 이나 원격 화면 카드가 줄 없이 끝난 {@link BrowserLoginRequests} 의 상태
+     */
+    String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide);
 }

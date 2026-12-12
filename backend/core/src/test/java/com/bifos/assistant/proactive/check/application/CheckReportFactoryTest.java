@@ -1,11 +1,8 @@
-package com.bifos.assistant.proactive;
+package com.bifos.assistant.proactive.check.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.proactive.check.application.port.CheckReportApprovalSource;
-import com.bifos.assistant.proactive.check.application.CheckReportFactory;
-import com.bifos.assistant.proactive.check.application.CheckResultParser;
-import com.bifos.assistant.proactive.check.application.FindingJudgement;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
 import com.bifos.assistant.proactive.check.application.dto.JudgedFinding;
 import com.bifos.assistant.proactive.check.domain.type.ProblemDropReason;

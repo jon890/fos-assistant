@@ -29,8 +29,12 @@ public enum ServiceOperation {
     DOCUMENT_READ("document.read", "POST", true),
     /** 딸린 창을 상한에 맞추거나 지금 화면만 남긴다. */
     SCREEN_TRIM("screen.trim", "POST", false),
-    /** 지금 화면을 돌려주고 없으면 빈 화면을 만든다. */
-    SCREEN_ENSURE("screen.ensure", "POST", false),
+    /** 지금 화면을 주소로 보낸다. 살아 있는 창이 없으면 빈 화면을 만들어 간다. 한 번만 통하는 링크를 두 번 열 수 있어 다시 보내지 않는다. */
+    SCREEN_NAVIGATE("screen.navigate", "POST", false),
+    /** 지금 화면에서 단계를 차례로 한다. 누르기는 단계 하나짜리 조작이다. 다시 보내지 않는다. */
+    SCREEN_ACT("screen.act", "POST", false),
+    /** 그 번호의 조작이 남은 단계를 하지 않게 한다. 여러 번 받아도 같다. */
+    SCREEN_STOP("screen.stop", "POST", true),
     /** 렌더러가 죽은 탭을 정리한다. */
     SCREEN_RECOVER("screen.recover", "POST", false),
     /** 로그인 끝 확인이 쓸 임시 탭을 연다. */

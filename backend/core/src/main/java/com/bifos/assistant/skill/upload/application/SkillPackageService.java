@@ -7,11 +7,11 @@ import com.bifos.assistant.skill.library.application.dto.SkillFrontmatter;
 import com.bifos.assistant.skill.library.application.dto.SkillPackagePreview;
 import com.bifos.assistant.skill.library.application.dto.SkillPackageProblem;
 import com.bifos.assistant.skill.upload.application.dto.CheckedSkillPackage;
-import static com.bifos.assistant.skill.upload.application.dto.SkillPackageReason.DESCRIPTION_TOO_LONG;
-import static com.bifos.assistant.skill.upload.application.dto.SkillPackageReason.LIMIT_REACHED;
-import static com.bifos.assistant.skill.upload.application.dto.SkillPackageReason.NAME_TAKEN;
-import static com.bifos.assistant.skill.upload.application.dto.SkillPackageReason.SCRIPTS_NEED_SANDBOX;
-import static com.bifos.assistant.skill.upload.application.dto.SkillPackageReason.ZIP_TOO_LARGE;
+import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.DESCRIPTION_TOO_LONG;
+import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.LIMIT_REACHED;
+import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.NAME_TAKEN;
+import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.SCRIPTS_NEED_SANDBOX;
+import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.ZIP_TOO_LARGE;
 import static com.bifos.assistant.skill.library.infra.SkillFilePaths.SKILL_MD;
 
 import com.bifos.assistant.agent.domain.Agent;

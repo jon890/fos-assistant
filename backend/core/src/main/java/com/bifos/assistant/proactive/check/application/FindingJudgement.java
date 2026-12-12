@@ -33,7 +33,7 @@ import lombok.NoArgsConstructor;
  * </ol>
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class FindingJudgement {
+final class FindingJudgement {
 
     /** 확인 시각이 살펴보기 시작보다 이르거나 지금보다 늦어도 받아들이는 어긋남이다. 시계 차이를 견디기 위한 값이다. */
     private static final Duration CLOCK_SKEW = Duration.ofMinutes(5);

@@ -125,13 +125,11 @@ public final class UserBrowserDtos {
         String key,
         String text,
         String url,
-        String id,
         Integer width,
         Integer height) {
 
 
         private static final JsonMapper JSON = JsonMapper.builder().build();
-        private static final Pattern TARGET_ID = Pattern.compile("^[A-Za-z0-9]{1,128}$");
         private static final int MAX_TEXT = 500;
         private static final int MAX_WHEEL = 2000;
         /** 본문의 바이트 상한이다. 가장 긴 입력(주소 2048자)도 넉넉히 들어간다. */
@@ -176,7 +174,6 @@ public final class UserBrowserDtos {
                 case KEY -> require("key", key != null && BrowserScreenInput.KEYS.containsKey(key));
                 case TEXT -> require("text", text != null && !text.isEmpty() && text.length() <= MAX_TEXT);
                 case NAVIGATE -> require("url", BrowserScreenInput.webUrl(url));
-                case TAB -> require("id", id != null && TARGET_ID.matcher(id).matches());
                 case DIALOG -> require("action", "accept".equals(action) || "dismiss".equals(action));
                 case RESIZE -> {
                     require("width", width != null && width >= 320 && width <= 1600);
@@ -194,7 +191,6 @@ public final class UserBrowserDtos {
                 key,
                 text,
                 url,
-                id,
                 width == null ? 0 : width,
                 height == null ? 0 : height);
         }

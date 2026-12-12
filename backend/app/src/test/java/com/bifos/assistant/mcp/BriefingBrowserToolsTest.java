@@ -13,6 +13,8 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.FakeBrowserScreens;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -142,6 +144,9 @@ class BriefingBrowserToolsTest {
     FakeCdpTargets cdp;
 
     @Autowired
+    FakeBrowserScreens service;
+
+    @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
 
     @Autowired
@@ -247,7 +252,8 @@ class BriefingBrowserToolsTest {
         assertThat(isError(next)).as(text(next)).isFalse();
         assertThat(isError(week)).as(text(week)).isFalse();
         assertThat(isError(link)).as(text(link)).isFalse();
-        assertThat(cdp.commands).anySatisfy(command -> assertThat(command).contains("\"ref\":\"e2\"", "\"wide\":true"));
+        assertThat(service.acts).flatExtracting(BrowserScreenLink.Act::steps)
+            .anySatisfy(step -> assertThat(step.target().ref().equals("e2") && step.wide()).as("넓힌 표시를 단 누르기").isTrue());
         assertThat(actions.findAll()).isEmpty();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).as("화면 카드와 알림 줄").isEmpty();
         assertThat(outcomes.finish(dad.id(), run.id(), List.of())).isEmpty();
@@ -267,7 +273,7 @@ class BriefingBrowserToolsTest {
         assertThat(text(outside)).contains("outside_service");
         assertThat(text(unopened)).contains("not_opened_here").doesNotContain("10시 회의");
         assertThat(text(shot)).contains("not_opened_here");
-        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        assertThat(service.navigated).isEmpty();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).isEmpty();
     }
 
@@ -306,8 +312,7 @@ class BriefingBrowserToolsTest {
         assertThat(isError(away)).as(text(away)).isTrue();
         assertThat(text(away)).contains("outside_service");
         assertThat(isError(connect)).as(text(connect)).isTrue();
-        assertThat(cdp.commands).isEmpty();
-        assertThat(cdp.inserted).isEmpty();
+        assertThat(service.acts).isEmpty();
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -322,12 +327,13 @@ class BriefingBrowserToolsTest {
 
         assertThat(isError(away)).as(text(away)).isTrue();
         assertThat(text(away)).contains("outside_service");
-        assertThat(cdp.commands).as("밖으로 가는 링크는 누르는 명령도 가지 않는다").isEmpty();
+        assertThat(service.acts).as("밖으로 가는 링크는 조작 요청도 가지 않는다").isEmpty();
 
         JsonNode month = call("browser_page_click", click("e9"));
 
         assertThat(isError(month)).as(text(month)).isFalse();
-        assertThat(cdp.commands).anySatisfy(command -> assertThat(command).contains("\"ref\":\"e9\"", "\"wide\":true"));
+        assertThat(service.acts).flatExtracting(BrowserScreenLink.Act::steps)
+            .anySatisfy(step -> assertThat(step.target().ref().equals("e9") && step.wide()).as("넓힌 표시를 단 누르기").isTrue());
     }
 
 
@@ -337,13 +343,13 @@ class BriefingBrowserToolsTest {
         briefing(CheckTrigger.BRIEFING);
         List<AppUser> others = fillCapacity();
         assertThat(text(call("browser_page_open", url(MAIL)))).contains("capacity_wait");
-        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        assertThat(service.navigated).isEmpty();
 
         CompletableFuture.runAsync(() -> browsers.stop(others.get(0).id()), CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
         JsonNode opened = call("browser_page_open", url(MAIL));
 
         assertThat(isError(opened)).as(text(opened)).isFalse();
-        assertThat(cdp.sent).contains("Page.navigate");
+        assertThat(service.navigated).isNotEmpty();
     }
 
 
@@ -360,7 +366,7 @@ class BriefingBrowserToolsTest {
         assertThat(isError(opened)).as(text(opened)).isTrue();
         assertThat(isError(read)).as(text(read)).isTrue();
         assertThat(text(read)).doesNotContain("10시 회의");
-        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        assertThat(service.navigated).isEmpty();
         String id = briefings.withConnectors(dad.id(), briefings.get(current(dad))).webServices().get(0).id();
         Map<String, Outcome> ended = outcomes.finish(dad.id(), run.id(),
             List.of(new Web(id, "example.com", MAIL, "example.com", "오늘 일정")));
@@ -389,7 +395,7 @@ class BriefingBrowserToolsTest {
 
         assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false");
         assertThat(cdp.created).as("로그인 탭을 열지 않는다").hasSize(tabsBefore);
-        assertThat(cdp.inserted).isEmpty();
+        assertThat(service.acts).isEmpty();
         assertThat(savedLogins.rows(dad.id(), List.of("example.com")).get("example.com").recentAttempts()).as("시도를 세지 않는다").isZero();
         assertThat(actions.findAll()).isEmpty();
     }
@@ -455,7 +461,7 @@ class BriefingBrowserToolsTest {
             assertThat(isError(refused)).as(text(refused)).isTrue();
             assertThat(text(refused)).doesNotContain("10시 회의");
         }
-        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        assertThat(service.navigated).isEmpty();
     }
 
 
@@ -472,7 +478,7 @@ class BriefingBrowserToolsTest {
 
         assertThat(isError(opened)).as(text(opened)).isTrue();
         assertThat(isError(read)).as(text(read)).isTrue();
-        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        assertThat(service.navigated).isEmpty();
     }
 
 

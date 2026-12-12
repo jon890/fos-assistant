@@ -6,8 +6,15 @@ package com.bifos.assistant.browser.application.dto;
  * @param tabId 서비스가 고른 지금 화면의 탭 번호. 서비스가 창을 고르기 전에 끝났으면 null 이다. 비서 도구에 내보내지 않고 뒤따르는 조작과 기록에만 쓴다
  * @param read 읽기나 사진의 결과
  * @param connectorId 지금 화면이 플러그인이 맡는 사이트라 서비스가 거절했으면 그 플러그인 번호. 아니면 null 이다
+ * @param documentUrl 읽은 문서의 주소. 뒤따르는 조작이 같은 문서인지 서비스에 알릴 때만 쓰고 비서 도구에 내보내지 않는다. 읽지 못했으면 빈 글이다
+ * @param documentOpened 읽은 문서가 열린 시각. 읽기 식이 준 글 그대로다. 읽지 못했으면 빈 글이다
  */
-public record ScreenRead(String tabId, PageRead read, String connectorId) {
+public record ScreenRead(String tabId, PageRead read, String connectorId, String documentUrl, String documentOpened) {
+
+    public ScreenRead(String tabId, PageRead read, String connectorId) {
+        this(tabId, read, connectorId, "", "");
+    }
+
 
     public static ScreenRead failed(PageReadStatus status) {
         return new ScreenRead(null, PageRead.failed(status), null);

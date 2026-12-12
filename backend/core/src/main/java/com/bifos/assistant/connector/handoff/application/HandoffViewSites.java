@@ -17,6 +17,9 @@ import org.springframework.stereotype.Component;
  * <p>채울 넘기기는 {@code HandoffSite.Tab} 인 것, 곧 Control Plane 이 낸 넘기기 가운데 사이트 연결 인자의 사이트가 없고 남긴 탭이 있는 것이다. 응답에서는
  * 플러그인 번호가 Control Plane 의 것이고 이름이 비었고 탭이 있는 것으로 알아본다. 플러그인 대상 연결은 {@code connectorId} 가 그 플러그인이라 빠진다. 한
  * 응답에 탭 목록은 한 번만 읽는다. 브라우저가 꺼졌거나 읽지 못하면 이름은 null 그대로이고 응답을 막지 않는다. {@link ConnectorHandoffs} 를 모른다.
+ *
+ * <p>이름을 채운 뒤 Control Plane 이 낸 넘기기의 {@code tab} 을 비운다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/
+ * design.md 의 「원격 화면」 의 넘기기의 탭 칸). 플러그인이 남긴 넘기기의 탭 번호는 그 플러그인을 옮기는 PR 이 없앤다.
  */
 @Component
 @RequiredArgsConstructor
@@ -26,6 +29,11 @@ public class HandoffViewSites {
 
 
     public List<HandoffView> fill(Long userId, List<HandoffView> views) {
+        return named(userId, views).stream().map(view -> controlPlane(view) ? view.withoutTab() : view).toList();
+    }
+
+
+    private List<HandoffView> named(Long userId, List<HandoffView> views) {
         if (views.stream().noneMatch(HandoffViewSites::needsTab)) {
             return views;
         }
@@ -40,6 +48,11 @@ public class HandoffViewSites {
 
 
     private static boolean needsTab(HandoffView view) {
-        return ControlPlaneActions.CONNECTOR_ID.equals(view.connectorId()) && view.siteName() == null && view.tab() != null;
+        return controlPlane(view) && view.siteName() == null && view.tab() != null;
+    }
+
+
+    private static boolean controlPlane(HandoffView view) {
+        return ControlPlaneActions.CONNECTOR_ID.equals(view.connectorId());
     }
 }

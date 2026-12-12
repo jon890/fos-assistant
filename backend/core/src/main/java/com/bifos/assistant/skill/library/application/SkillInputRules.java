@@ -6,13 +6,13 @@ import static com.bifos.assistant.skill.library.application.SkillService.MAX_CHA
 import static com.bifos.assistant.skill.library.application.SkillService.MAX_DESCRIPTION_CHARS;
 import static com.bifos.assistant.skill.library.application.SkillService.MAX_FILES;
 import static com.bifos.assistant.skill.library.application.SkillService.MAX_TOTAL_BYTES;
+import static com.bifos.assistant.skill.library.domain.SkillFile.utf8Bytes;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.skill.library.domain.SkillBundle;
 import com.bifos.assistant.skill.library.domain.SkillFile;
 import com.bifos.assistant.skill.library.infra.SkillFilePaths;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +22,7 @@ import lombok.NoArgsConstructor;
 
 /** 스킬 저장 요청의 {@code SKILL.md}, 파일 목록, 크기와 함께 실리는 스킬의 비밀 요청 칸을 검사한다. 한도 값은 {@link SkillService} 가 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class SkillInputRules {
+final class SkillInputRules {
 
     static SkillFrontmatter requireSkillMd(String name, String skillMd) {
         if (skillMd == null || skillMd.isBlank()) {
@@ -125,10 +125,5 @@ public final class SkillInputRules {
                 ErrorCode.VALIDATION_FAILED, "a skill can be at most " + MAX_TOTAL_BYTES + " bytes in total");
         }
         return new SkillBundle(name, skillMd, files);
-    }
-
-
-    public static long utf8Bytes(String value) {
-        return value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length;
     }
 }

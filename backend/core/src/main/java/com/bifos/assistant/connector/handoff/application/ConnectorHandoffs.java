@@ -255,19 +255,22 @@ public class ConnectorHandoffs {
     private HandoffView view(ConnectorAction action, Long rootExecutionId) {
         var amounts = action.handoff().need() == HandoffNeed.PAYMENT
             ? PaymentHandoffResult.fromStored(action.resultText()) : Optional.<PaymentHandoffResult>empty();
+        HandoffSite site = HandoffSite.of(action);
+        // Control Plane 이 낸 넘기기의 탭 번호는 웹에 보내지 않는다. 사이트 이름을 탭 주소로 정할 것만 남겨 두고 HandoffViewSites 가 이름을 채운 뒤 비운다
+        boolean hideTab = ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId()) && !(site instanceof HandoffSite.Tab);
         return new HandoffView(
             action.publicId(),
             ServiceConnectArgs.connectorOf(action),
             titleOf(ServiceConnectArgs.connectorOf(action)),
             action.handoff().need(),
-            action.handoff().tab(),
+            hideTab ? null : action.handoff().tab(),
             action.handoff().at(),
             amounts.map(PaymentHandoffResult::finalAmountKrw).orElse(null),
             amounts.map(PaymentHandoffResult::expectedTotalKrw).orElse(null),
             rootExecutionId,
             note(action),
             guide(action),
-            HandoffSite.of(action) instanceof HandoffSite.Named named ? LoginSites.name(named.site()) : null);
+            site instanceof HandoffSite.Named named ? LoginSites.name(named.site()) : null);
     }
 
 

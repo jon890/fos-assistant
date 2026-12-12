@@ -113,6 +113,31 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
+    @DisplayName("로그인 방식 고르기 화면처럼 칸이 아직 없어 여는 항목만 알렸으면 서버가 누르지 않고 원격 화면의 로그인 카드로 넘겨 사람이 간편인증을 고르게 한다")
+    void handsEntryOverToRemoteScreen() {
+        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        assertThat(requester.openEntry(USER, 99L, TAB, "안내")).isEqualTo(SimpleAuthRequests.REMOTE);
+
+        verify(screens, never()).judge(any(), any(), any());
+        verify(transactions, never()).execute(any());
+    }
+
+
+    @Test
+    @DisplayName("같은 실행과 탭의 간편인증 카드가 이미 열려 있으면 여는 항목 요청에도 원격 화면을 띄우지 않고 그 카드를 가리킨다")
+    void entryPointsToOpenCard() {
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.handoff()).thenReturn(mock(ActionHandoff.class));
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(action));
+
+        assertThat(requester.openEntry(USER, 99L, TAB, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
+
+        verify(logins, never()).requestLogin(any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("화면에 카드가 받지 못하는 칸이 있으면 줄을 적지 않고 원격 화면의 로그인 카드로 넘긴다")
     void handsOverToRemoteScreen() {
         when(screens.judge(7L, TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.REMOTE, "example.com"));

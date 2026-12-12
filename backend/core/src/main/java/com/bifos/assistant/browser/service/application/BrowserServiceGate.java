@@ -99,6 +99,13 @@ public class BrowserServiceGate implements BrowserServiceLink {
 
 
     @Override
+    public boolean attached(String containerId, URI cdp) {
+        return client.call(ServiceOperation.READY, containerId, cdp, BrowserServiceClient.READY_DEADLINE, false) instanceof ServiceReply.Ok ok
+            && ok.result().path("attached").asBoolean(false);
+    }
+
+
+    @Override
     public void trim(Long browserId, String containerId, URI cdp) {
         try {
             ServiceReply reply = client.call(ServiceOperation.STARTUP_TRIM, containerId, cdp, TRIM_DEADLINE, false);

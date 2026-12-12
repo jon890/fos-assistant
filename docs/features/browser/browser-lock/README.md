@@ -21,4 +21,4 @@ covers: `docs/features/browser/browser-lock/spec.md`
 
 ## 남은 일
 
-- 옛 화면 사건 `hold` 와 `tabs` 사건의 `agent` 칸을 지운다. 오래 열린 옛 웹이 띠를 잃지 않게 한 배포 동안 남겨 둔 것이고, 다음 브라우저 PR 이 지운다(설계의 "PR2 화면과 API").
+- 옛 화면 사건 `hold` 를 지운다. 오래 열린 옛 웹이 띠를 잃지 않게 한 배포 동안 남겨 둔 것이고, 다음 브라우저 PR 이 지운다(설계의 "PR2 화면과 API"). 함께 남겨 둔 `tabs` 사건은 화면 하나 설계의 다음 브라우저 PR 이 `agent` 칸째 지웠다.

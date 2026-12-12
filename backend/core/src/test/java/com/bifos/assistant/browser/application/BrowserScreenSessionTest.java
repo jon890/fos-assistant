@@ -65,7 +65,7 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("열면 지금 탭에 붙어 enable, navigate, startScreencast 차례로 보내고 탭 목록과 지금 화면을 알린다")
+    @DisplayName("열면 지금 탭에 붙어 enable, navigate, startScreencast 차례로 보내고 지금 화면을 알리며 옛 tabs 사건은 보내지 않는다")
     void opensInOrder() {
         open(Duration.ofMinutes(30), Duration.ofHours(1), "https://example.com/login");
 
@@ -76,9 +76,7 @@ class BrowserScreenSessionTest {
             .containsEntry("quality", 60)
             .containsEntry("maxWidth", 1600)
             .containsEntry("maxHeight", 2000);
-        assertThat(sink.data("tabs"))
-            .containsExactly(
-                List.of(Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", true, "agent", false, "site", "example.com")));
+        assertThat(sink.data("tabs")).isEmpty();
         assertThat(sink.data("screen")).containsExactly(Map.of("title", "첫 탭", "url", "https://example.com/", "attached", false, "site", "example.com"));
         assertThat(usage.inUse(BROWSER_ID)).isTrue();
     }
@@ -120,7 +118,7 @@ class BrowserScreenSessionTest {
         session.input(mouse("down", 0.5, 0.25));
         session.input(mouse("move", 0.75, 0.5));
         session.input(mouse("up", 0.75, 0.5));
-        session.input(new BrowserScreenInput(Kind.WHEEL, null, 0.5, 0.5, -300, null, null, null, null, 0, 0));
+        session.input(new BrowserScreenInput(Kind.WHEEL, null, 0.5, 0.5, -300, null, null, null, 0, 0));
 
         List<FakeCdp.Sent> mouse = cdp.sent("Input.dispatchMouseEvent");
         assertThat(mouse.get(0).params())
@@ -151,7 +149,7 @@ class BrowserScreenSessionTest {
         session.input(input(Kind.NAVIGATE, null, null, "https://example.com/next"));
         session.input(input(Kind.BACK, null, null, null));
         session.input(input(Kind.RELOAD, null, null, null));
-        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 390, 844));
 
         List<FakeCdp.Sent> keys = cdp.sent("Input.dispatchKeyEvent");
         assertThat(keys.get(0).params())
@@ -208,22 +206,21 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("새 탭이 생기면 screencast 를 그 탭으로 옮기고 탭 목록을 다시 알린다")
+    @DisplayName("새 탭이 생기면 screencast 를 그 탭으로 옮기고 tabs 사건 없이 screen 사건으로 새 화면을 알린다")
     void movesToNewTab() throws InterruptedException {
         open(Duration.ofMinutes(30), Duration.ofMillis(20), null);
 
         cdp.pages.add(new CdpTarget("T2", "로그인", "https://example.com/popup"));
 
-        await(() -> cdp.attached.contains("T2") && sink.data("tabs").size() >= 2);
+        await(() -> cdp.attached.contains("T2") && sink.data("screen").size() >= 2);
         assertThat(cdp.activated).contains("T2");
         assertThat(cdp.closedByUs("T1")).isTrue();
         assertThat(cdp.sent("Page.startScreencast"))
             .extracting(FakeCdp.Sent::targetId)
             .containsExactly("T1", "T2");
-        assertThat(sink.data("tabs").get(1))
-            .isEqualTo(List.of(
-                Map.of("id", "T1", "title", "첫 탭", "url", "https://example.com/", "active", false, "agent", false, "site", "example.com"),
-                Map.of("id", "T2", "title", "로그인", "url", "https://example.com/popup", "active", true, "agent", false, "site", "example.com")));
+        assertThat(sink.data("screen").get(1))
+            .isEqualTo(Map.of("title", "로그인", "url", "https://example.com/popup", "attached", true, "site", "example.com"));
+        assertThat(sink.data("tabs")).isEmpty();
     }
 
 
@@ -255,23 +252,6 @@ class BrowserScreenSessionTest {
 
         await(() -> sink.data("screen").size() >= 2);
         assertThat(sink.data("screen").get(1)).isEqualTo(Map.of("title", "다음", "url", "https://example.com/next", "attached", false, "site", "example.com"));
-    }
-
-
-    @Test
-    @DisplayName("이전 화면에서 보낸 탭 고르기 입력은 지금 화면을 바꾸지 않는다")
-    @SuppressWarnings("unchecked")
-    void ignoresTabSelection() {
-        cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
-        BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
-
-        session.input(input(Kind.TAB, null, null, null, "UNKNOWN"));
-        session.input(input(Kind.TAB, null, null, null, "T2"));
-
-        assertThat(cdp.attached).containsExactly("T1");
-        List<Object> tabs = sink.data("tabs");
-        Object expected = Map.of("id", "T2", "title", "둘째", "url", "https://example.com/b", "active", false, "agent", false, "site", "example.com");
-        assertThat((List<Object>)tabs.get(tabs.size() - 1)).contains(expected);
     }
 
 
@@ -426,7 +406,7 @@ class BrowserScreenSessionTest {
     void reappliesResizeAfterTabSwitch() throws InterruptedException {
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
 
-        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 390, 844));
         await(() -> !cdp.sent("Emulation.setDeviceMetricsOverride").isEmpty());
         cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
         session.pollTabs();
@@ -445,7 +425,7 @@ class BrowserScreenSessionTest {
     @DisplayName("크기 변경을 기다리는 중에 탭을 옮기면 새 탭에 마지막 크기를 한 번만 적용한다")
     void appliesPendingResizeOnceToNewTab() throws Exception {
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
-        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 390, 844));
         cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
         session.pollTabs();
         scheduler.schedule(() -> {
@@ -463,8 +443,8 @@ class BrowserScreenSessionTest {
     @DisplayName("연이은 크기 변경은 마지막 값만 적용하고 닫힌 뒤에는 보내지 않는다")
     void debouncesViewportAndCancelsOnClose() throws InterruptedException {
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
-        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 500, 600));
-        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 1200, 800));
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 500, 600));
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 1200, 800));
         assertThat(cdp.sent("Emulation.setDeviceMetricsOverride")).isEmpty();
         await(() -> !cdp.sent("Emulation.setDeviceMetricsOverride").isEmpty());
         assertThat(cdp.sent("Emulation.setDeviceMetricsOverride")).hasSize(1);
@@ -472,7 +452,7 @@ class BrowserScreenSessionTest {
             .containsEntry("width", 1200)
             .containsEntry("height", 800)
             .containsEntry("mobile", false);
-        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 390, 844));
         session.close(null);
         scheduler.shutdown();
         assertThat(scheduler.awaitTermination(2, TimeUnit.SECONDS)).isTrue();
@@ -484,8 +464,8 @@ class BrowserScreenSessionTest {
     @DisplayName("페이지 처음과 끝은 고정 식만 실행하고 페이지 키와 공백도 누르고 뗀다")
     void scrollsPageAndDispatchesPageKeys() {
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
-        session.input(new BrowserScreenInput(Kind.SCROLL, "top", 0, 0, 0, null, null, null, null, 0, 0));
-        session.input(new BrowserScreenInput(Kind.SCROLL, "bottom", 0, 0, 0, null, null, null, null, 0, 0));
+        session.input(new BrowserScreenInput(Kind.SCROLL, "top", 0, 0, 0, null, null, null, 0, 0));
+        session.input(new BrowserScreenInput(Kind.SCROLL, "bottom", 0, 0, 0, null, null, null, 0, 0));
         assertThat(cdp.sent("Runtime.evaluate"))
             .extracting(sent -> sent.params().get("expression"))
             .containsExactly("window.scrollTo(0, 0)", "window.scrollTo(0, document.documentElement.scrollHeight)");
@@ -506,7 +486,7 @@ class BrowserScreenSessionTest {
         BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
 
         cdp.event("T1", "Page.javascriptDialogOpening", "{\"type\":\"confirm\",\"message\":\"삭제하시겠습니까?\"}");
-        session.input(new BrowserScreenInput(Kind.DIALOG, "dismiss", 0, 0, 0, null, null, null, null, 0, 0));
+        session.input(new BrowserScreenInput(Kind.DIALOG, "dismiss", 0, 0, 0, null, null, null, 0, 0));
         cdp.event("T1", "Page.javascriptDialogClosed", "{\"result\":false}");
 
         assertThat(sink.data("dialog")).containsExactly(
@@ -517,13 +497,11 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("확인 창 글은 500자에서 자르고, 탭을 옮기면 창을 거두며 옮기기 전 탭의 사건은 버린다")
-    void trimsDialogAndClearsOnTabSwitch() {
-        cdp.pages.add(new CdpTarget("T2", "둘째", "https://example.com/b"));
-        BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
+    @DisplayName("확인 창 글은 500자에서 자르고 창이 닫히면 거둔다")
+    void trimsDialogAndClearsOnClose() {
+        open(Duration.ofMinutes(30), Duration.ofHours(1), null);
 
         cdp.event("T1", "Page.javascriptDialogOpening", "{\"type\":\"beforeunload\",\"message\":\"" + "가".repeat(600) + "\"}");
-        session.input(input(Kind.TAB, null, null, null, "T2"));
         cdp.event("T1", "Page.javascriptDialogClosed", "{\"result\":true}");
 
         assertThat(sink.data("dialog")).containsExactly(
@@ -564,16 +542,11 @@ class BrowserScreenSessionTest {
 
 
     private static BrowserScreenInput mouse(String action, double x, double y) {
-        return new BrowserScreenInput(Kind.MOUSE, action, x, y, 0, null, null, null, null, 0, 0);
+        return new BrowserScreenInput(Kind.MOUSE, action, x, y, 0, null, null, null, 0, 0);
     }
 
 
     private static BrowserScreenInput input(Kind kind, String key, String text, String url) {
-        return input(kind, key, text, url, null);
-    }
-
-
-    private static BrowserScreenInput input(Kind kind, String key, String text, String url, String targetId) {
-        return new BrowserScreenInput(kind, null, 0, 0, 0, key, text, url, targetId, 0, 0);
+        return new BrowserScreenInput(kind, null, 0, 0, 0, key, text, url, 0, 0);
     }
 }

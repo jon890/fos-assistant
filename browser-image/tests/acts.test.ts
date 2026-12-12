@@ -69,7 +69,7 @@ function fakeScreen(
     read: async () => structuredClone(page),
     click: async (command) => {
       did(
-        `click ${command.ref}${command.free ? " free" : ""}${command.allow_human ? " human" : ""}`,
+        `click ${command.ref}${command.free ? " free" : ""}${command.wide ? " wide" : ""}${command.allow_human ? " human" : ""}`,
       );
       return "ok";
     },
@@ -481,6 +481,72 @@ test("사람 몫 단추와 비밀 칸은 allowHuman 없이 누르지도 채우�
   assert.deepEqual(allowed.calls, ["click e1 human"]);
 });
 
+test("넓힌 표시가 온 누르기는 요소가 넓힌 누르기 종류일 때만 하고, 넓힌 표시가 없으면 그 요소를 승인 없는 누르기로 받지 않는다", async () => {
+  const elements = [
+    { ref: "e1", kind: "button", label: "다음 달", click_kind: "undecided" },
+    { ref: "e2", kind: "link", label: "주간", click_kind: "tab_like" },
+    { ref: "e3", kind: "button", label: "보내기" },
+    {
+      ref: "e4",
+      kind: "button",
+      label: "알림",
+      click_kind: "undecided",
+      toggle: true,
+      checked: false,
+    },
+    { ref: "e5", kind: "button", label: "월간", click_kind: "other" },
+  ];
+  const click = (ref: string, kind: string, label: string, more: object) =>
+    request([{ action: "click", target: target(ref, kind, label), ...more }]);
+  const wide = fakeScreen(elements);
+  assert.equal(
+    (
+      await run(
+        wide.driver,
+        click("e1", "button", "다음 달", { free: true, wide: true }),
+      )
+    ).done,
+    1,
+  );
+  assert.equal(
+    (
+      await run(
+        wide.driver,
+        click("e2", "link", "주간", { free: true, wide: true }),
+      )
+    ).done,
+    1,
+  );
+  assert.deepEqual(wide.calls, ["click e1 free wide", "click e2 free wide"]);
+  // 옛 Control Plane 처럼 넓힌 표시 없이 오면 지금처럼 막는다
+  const plain = fakeScreen(elements);
+  assert.equal(
+    (await run(plain.driver, click("e1", "button", "다음 달", { free: true })))
+      .stopped,
+    "changed",
+  );
+  // 넓힌 누르기 종류가 없는 요소, 켜고 끄는 요소, 모르는 종류는 넓힌 표시가 와도 막는다
+  for (const [ref, label, state] of [
+    ["e3", "보내기", ""],
+    ["e4", "알림", false],
+    ["e5", "월간", ""],
+  ] as const) {
+    const refused = await run(
+      plain.driver,
+      request([
+        {
+          action: "click",
+          target: { ...target(ref, "button", label), state },
+          free: true,
+          wide: true,
+        },
+      ]),
+    );
+    assert.equal(refused.stopped, "changed", ref);
+  }
+  assert.deepEqual(plain.calls, []);
+});
+
 test("승인 없는 누르기는 free_click 이 그대로일 때만 하고, 링크는 지금 목적지가 받은 주소와 같을 때만 간다", async () => {
   const elements = [
     { ref: "e1", kind: "button", label: "더 보기", free_click: true },
@@ -668,6 +734,7 @@ test("조작 요청은 정한 모양만 받는다", () => {
     [{ ...good, action: "select" }],
     [{ ...good, action: "goto" }],
     [{ ...good, free: "yes" }],
+    [{ ...good, wide: "yes" }],
     [{ ...good, target: { ...good.target, rows: [["e1", "button", "저장"]] } }],
   ]) {
     assert.equal(parseAct(body(steps)), null, JSON.stringify(steps));

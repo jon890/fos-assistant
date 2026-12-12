@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.application.dto.PageActScreen;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
@@ -46,6 +48,8 @@ class BrowserPurchaseGrantTest {
         Map.of("ref", "e5", "kind", "button", "label", "장바구니 담기"),
         Map.of("ref", "e6", "kind", "button", "label", "리뷰 등록", "human_only", true, "reason", "publish")),
         false, "S1");
+    /** 부르는 쪽이 방금 읽은 화면이다. */
+    private static final PageActScreen VIEW = PageActScreen.seen(new ScreenRead("T1", READ, null), List.of());
 
 
     @Test
@@ -104,15 +108,15 @@ class BrowserPurchaseGrantTest {
         var scope = caller.browserTabScope();
         when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
         when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT + "?NaPm=ct"))));
-        when(acts.act(eq(7L), eq("T1"), anyString(), any(), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope)))
+        when(acts.act(eq(7L), eq(VIEW), anyString(), any(), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope)))
             .thenReturn(new PageActResult(PageActStatus.DONE, 2));
         List<PageStep> steps = List.of(PageStep.click("e1"), PageStep.click("e4"));
 
-        var outcome = new BrowserPurchaseGrant(grants, mock(PurchasePreparationGrants.class), tabs, acts).act(caller, "T1", READ, steps, false, log).orElseThrow();
+        var outcome = new BrowserPurchaseGrant(grants, mock(PurchasePreparationGrants.class), tabs, acts).act(caller, VIEW, steps, false, log).orElseThrow();
 
         assertThat(outcome.refused()).isFalse();
         assertThat(outcome.body()).containsEntry("grant", "purchase").containsEntry("status", "done").containsEntry("done", 2);
-        verify(acts).act(eq(7L), eq("T1"), eq(READ.screen(List.of("e1", "e4"))), eq(steps), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope));
+        verify(acts).act(eq(7L), eq(VIEW), eq(READ.screen(List.of("e1", "e4"))), eq(steps), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope));
     }
 
 

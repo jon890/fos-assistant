@@ -1,9 +1,7 @@
-package com.bifos.assistant.proactive;
+package com.bifos.assistant.proactive.check.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.proactive.check.application.CheckAnswerRenderer;
-import com.bifos.assistant.proactive.check.application.FindingJudgement;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock.Finding;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock.Next;

@@ -65,7 +65,7 @@ contracts/
 
 ### SSE 와 바이너리 (스펙 DECISION15)
 
-- SSE 스트림은 종류를 가리는 방식이 둘이다. 대화 스트림과 알림 스트림은 이름 없는 이벤트의 본문 `type` 칸으로(`body-type`), 브라우저 화면 스트림은 SSE 의 `event:` 이름(`frame`, `tabs` 등)으로 종류를 나누고 본문에는 종류 칸이 없다.
+- SSE 스트림은 종류를 가리는 방식이 둘이다. 대화 스트림과 알림 스트림은 이름 없는 이벤트의 본문 `type` 칸으로(`body-type`), 브라우저 화면 스트림은 SSE 의 `event:` 이름(`frame`, `screen` 등)으로 종류를 나누고 본문에는 종류 칸이 없다.
 - 그래서 SSE 경로의 `text/event-stream` 응답에 `x-sse-events` 를 단다. 값은 `by`(`body-type` 이나 `event-name`)와 `schemas`(종류 이름에서 스키마 `$ref` 로 가는 표)다. `body-type` 이면 본문의 `type` 값이, `event-name` 이면 `event:` 이름이 표의 키다.
 - 웹 생성 스크립트가 `x-sse-events` 를 읽어 경로별 이벤트 타입(종류 이름과 본문의 쌍)을 내보낸다. 응답 검사는 MockMvc 로 받은 이벤트마다 `event:` 이름과 `data` 를 함께 읽어 표에서 스키마를 고르고 대조한다. 표에 없는 종류는 실패다. 본문 없는 연결 유지 주석(`: ping`)은 이벤트가 아니므로 건너뛴다.
 - 도구 테스트에 두 방식의 예시 스트림(본문 `type` 하나, `event:` 이름 하나)을 넣어, 이름과 본문을 함께 보는지 확인한다.

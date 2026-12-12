@@ -5,31 +5,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.service.ServiceFixtures;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 페이지가 만든 읽기 답에서 정한 칸만 정한 길이로 옮기는지 본다. */
 class PageReadScriptTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-
-
-    @Test
-    @DisplayName("읽기 식은 상한을 채운 채로 실린다")
-    void expressionHasLimits() {
-        assertThat(PageReadScript.EXPRESSION)
-            .doesNotContain("__MAX_", "__FINANCIAL_DOMAINS__")
-            .contains("\"MAX_TEXT\":" + PageReadScript.MAX_TEXT + ",")
-            .contains("\"MAX_ELEMENTS\":" + PageReadScript.MAX_ELEMENTS + ",")
-            .contains("\"MAX_HUMAN_EXTRA\":" + PageReadScript.MAX_HUMAN_EXTRA + ",")
-            .contains("\"MAX_PAYMENT_EXTRA\":" + PageReadScript.MAX_PAYMENT_EXTRA + ",")
-            .contains("\"MAX_REF\":" + PageReadScript.MAX_REF + ",")
-            .contains("\"MAX_OPTIONS\":" + PageReadScript.MAX_OPTIONS + ",")
-            .contains("\"MAX_ALL_OPTIONS\":" + PageReadScript.MAX_ALL_OPTIONS + "}");
-    }
 
 
     @Test
@@ -50,6 +38,23 @@ class PageReadScriptTest {
             .doesNotContainKey("value");
         assertThat((String)read.elements().get(0).get("label")).hasSize(80);
         assertThat(read.site()).isEqualTo("example.com");
+    }
+
+
+    @Test
+    @DisplayName("목적지가 공개 웹 주소가 아닌 링크라도 화면이 결제나 금융 제출로 분류했으면 그 분류를 남기고, 분류가 없을 때만 blocked 로 둔다. 결제 링크가 blocked 로 바뀌면 간편인증 여는 항목 확인이 놓친다")
+    void keepsPaymentReasonOnBlockedLink() {
+        PageRead read = PageReadScript.parse(JSON.readTree("""
+            {"result":{"value":{"url":"https://a.example.com/","text":"","elements":[
+            {"ref":"e1","kind":"link","label":"결제하기","href":"javascript:goPay()","human_only":true,"reason":"payment"},
+            {"ref":"e2","kind":"link","label":"주문 확인","href":"javascript:next()","human_only":true,"reason":"financial_submit"},
+            {"ref":"e3","kind":"link","label":"간편인증","href":"javascript:simple()"}]}}}
+            """), "a.example.com", url -> url.startsWith("https://"));
+        List<Map<String, Object>> rows = read.elements();
+
+        assertThat(rows.get(0)).containsEntry("human_only", true).containsEntry("reason", "payment");
+        assertThat(rows.get(1)).containsEntry("human_only", true).containsEntry("reason", "financial_submit");
+        assertThat(rows.get(2)).containsEntry("human_only", true).containsEntry("reason", "blocked");
     }
 
 
@@ -114,15 +119,6 @@ class PageReadScriptTest {
         assertThat(read(base.formatted(url + "2", "100.5", "초안 하나", "본문", "소식 1")).screen(target)).isNotEqualTo(first.screen(target));
         assertThat(read(base.formatted(url, "200.5", "초안 하나", "본문", "소식 1")).screen(target)).isNotEqualTo(first.screen(target));
         assertThat(first.screen(List.of("e2"))).isNotEqualTo(first.screen(target));
-    }
-
-
-    @Test
-    @DisplayName("요소 하나를 다루는 식은 그 요소의 번호, 할 일, 종류, 이름을 넣고 읽기 식은 명령 없이 돈다")
-    void commandCarriesTarget() {
-        assertThat(PageReadScript.EXPRESSION).contains("})(null,{").doesNotContain("__COMMAND__");
-        assertThat(PageReadScript.command("e3", "click", "button", "다음 \"단계\""))
-            .contains("})({\"ref\":\"e3\",\"op\":\"click\",\"kind\":\"button\",\"label\":\"다음 \\\"단계\\\"\"},{");
     }
 
 
@@ -209,5 +205,30 @@ class PageReadScriptTest {
 
     private static PageRead read(String answer) {
         return PageReadScript.parse(JSON.readTree(answer), "a.example.com");
+    }
+
+
+    @Test
+    @DisplayName("읽은 화면에서 만든 조작 대상 줄은 서비스와 함께 쓰는 견본의 줄과 번호, 종류, 이름, 사람 몫 여부, 켜짐 상태가 같다")
+    void targetRowsMatchSharedFixture() {
+        for (JsonNode each : ServiceFixtures.targets().path("cases")) {
+            String name = each.path("name").asString();
+            ObjectNode value = ((ObjectNode)each.path("page")).deepCopy();
+            value.put("url", "https://example.org/").put("text", "");
+            PageRead read = PageReadScript.parseValue(value, "example.org", url -> !BrowserTabControl.nonPublicAddress(url));
+
+            assertThat(read.status()).as(name).isEqualTo(PageReadStatus.OK);
+            assertThat(read.elements()).as(name).hasSize(each.path("rows").size());
+            for (JsonNode row : each.path("rows")) {
+                JsonNode state = row.path("state");
+                Object expected = state.isBoolean() ? (Object)state.asBoolean() : state.asString();
+                assertThat(read.target(row.path("ref").asString())).as(name + " " + row.path("ref").asString()).get().satisfies(target -> {
+                    assertThat(target.kind()).isEqualTo(row.path("kind").asString());
+                    assertThat(target.label()).isEqualTo(row.path("label").asString());
+                    assertThat(target.human()).isEqualTo(row.path("human").asBoolean());
+                    assertThat(target.state()).isEqualTo(expected);
+                });
+            }
+        }
     }
 }

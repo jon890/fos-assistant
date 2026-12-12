@@ -894,7 +894,7 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("넘기기 목록은 비서 글을 guide 로 주고, Control Plane 넘기기만 사이트 연결 인자나 트랜잭션 밖에서 한 번 읽은 탭 주소로 siteName 을 채우며, 플러그인 넘기기는 둘 다 null 이다. 카드 제목은 그대로다")
+    @DisplayName("넘기기 목록은 비서 글을 guide 로 주고, Control Plane 넘기기만 사이트 연결 인자나 트랜잭션 밖에서 한 번 읽은 탭 주소로 siteName 을 채우고 tab 은 비우며, 플러그인 넘기기는 guide 와 siteName 이 null 이고 tab 은 그대로다. 카드 제목은 그대로다")
     void listsGuideAndSiteName() throws Exception {
         insertAction("root-g", "call-g", true, conversation.id());
         post(McpCallSigner.handoffBody(token, TOOL, "root-g", "root-g", "call-g", CODE, "login", "TAB1"));
@@ -912,7 +912,7 @@ class ConnectorHandoffEndpointTest {
 
         List<HandoffView> views = controller.open(conversation.publicId());
 
-        assertThat(views).filteredOn(view -> view.tab().equals("TAB1")).singleElement().satisfies(plugin -> {
+        assertThat(views).filteredOn(view -> "TAB1".equals(view.tab())).singleElement().satisfies(plugin -> {
             assertThat(plugin.guide()).isNull();
             assertThat(plugin.siteName()).isNull();
             assertThat(plugin.connectorTitle()).isEqualTo("네이버 쇼핑");
@@ -926,6 +926,8 @@ class ConnectorHandoffEndpointTest {
         });
         assertThat(views).filteredOn(view -> view.handoffId().equals(elsewhere)).singleElement()
             .satisfies(view -> assertThat(view.siteName()).as("IP 주소라 사이트를 정하지 못한다").isNull());
+        assertThat(views).filteredOn(view -> List.of(connect, login, elsewhere).contains(view.handoffId())).hasSize(3)
+            .as("Control Plane 이 낸 넘기기는 탭 번호 없이 응답한다").extracting(HandoffView::tab).containsOnlyNulls();
         verify(tabs, times(1)).urls(anyLong());
         assertThat(inTransaction).as("탭 주소는 읽기 트랜잭션 밖에서 읽는다").isFalse();
 

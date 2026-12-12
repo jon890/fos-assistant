@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.turn.application;
+package com.bifos.assistant.chat.turn.domain;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -43,7 +43,7 @@ public final class AskFormat {
 
 
     /** 사용자가 직접 답하는 대화의 instructions 에 안내를 붙인다. */
-    static String appendTo(String instructions) {
+    public static String appendTo(String instructions) {
         return instructions == null || instructions.isBlank() ? GUIDE : instructions + "\n\n" + GUIDE;
     }
 }

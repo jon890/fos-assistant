@@ -72,7 +72,6 @@ class BrowserScreenSession {
     private String targetId;
     private long generation;
     private boolean mouseDown;
-    private List<CdpTarget> tabs = List.of();
     /** 마지막 탭 확인에서 에이전트가 쥔 탭이다. 입력 차단은 이 값이 아니라 입력마다 {@link BrowserAgentTabs} 를 본다. */
     private Set<String> agent = Set.of();
     /** 마지막으로 보낸 {@code screen} 사건이다. 같으면 다시 보내지 않는다. */
@@ -98,12 +97,10 @@ class BrowserScreenSession {
         String first = screen.current().id();
         Set<String> held = agentTabs.agentTabs(browserId, cdp, pages);
         synchronized (lock) {
-            tabs = pages;
             agent = held;
         }
         attach(first, hold.blocksInput() || held.contains(first) ? null : url);
         sink.onClose(() -> close(null));
-        sendTabs();
         sendScreen(screen);
         if (!hold.send(sink)) {
             close(null);
@@ -127,10 +124,10 @@ class BrowserScreenSession {
             current = connection;
             target = targetId;
         }
-        if (input.kind() == BrowserScreenInput.Kind.TAB || current == null) {
+        if (current == null) {
             return;
         }
-        // 비서나 승인한 실행이 쓰는 동안과 Control Plane 이 로그인 칸을 채우는 탭은 보기 전용이다. 탭 옮기기와 화면 크기만 받는다
+        // 비서나 승인한 실행이 쓰는 동안과 Control Plane 이 로그인 칸을 채우는 탭은 보기 전용이다. 화면 크기만 받는다
         boolean viewOnly = input.kind() != BrowserScreenInput.Kind.RESIZE;
         if (viewOnly && (hold.blocksInput() || agentTabs.held(browserId, target))) {
             return;
@@ -320,11 +317,7 @@ class BrowserScreenSession {
         try {
             scheduler.execute(() -> guard("tab recovery", () -> {
                 var screen = currentScreen.snapshot(browserId, cdp);
-                synchronized (lock) {
-                    tabs = screen.pages();
-                }
                 attach(screen.current().id(), null);
-                sendTabs();
                 sendScreen(screen);
             }));
         } catch (RejectedExecutionException ex) {
@@ -333,22 +326,19 @@ class BrowserScreenSession {
     }
 
 
-    /** 탭 목록과 주인을 본다. 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 붙은 탭을 쥐면 FHD 로 바꾸고 놓으면 사람 화면 크기를 다시 보낸다. */
+    /** 탭 목록과 주인을 본다. 주인과 지금 화면이 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 붙은 탭을 쥐면 FHD 로 바꾸고 놓으면 사람 화면 크기를 다시 보낸다. */
     void pollTabs() {
         guard("tab check", () -> {
             var screen = currentScreen.snapshot(browserId, cdp);
             List<CdpTarget> pages = screen.pages();
             Set<String> held = agentTabs.agentTabs(browserId, cdp, pages);
-            List<CdpTarget> before;
             Set<String> heldBefore;
             String current;
             CdpConnection attached;
             synchronized (lock) {
-                before = tabs;
                 heldBefore = agent;
                 current = targetId;
                 attached = connection;
-                tabs = pages;
                 agent = held;
             }
             String next = screen.current().id().equals(current) ? null : screen.current().id();
@@ -361,9 +351,6 @@ class BrowserScreenSession {
             }
             if (!hold.send(sink)) {
                 close(null);
-            }
-            if (next != null || !pages.equals(before) || !held.equals(heldBefore) || hold.ownerMoved()) {
-                sendTabs();
             }
             sendScreen(screen);
         });
@@ -386,18 +373,6 @@ class BrowserScreenSession {
             log.debug("browser screen tab activate failed id={}", browserId);
         }
         attach(id, null);
-    }
-
-
-    /** 옛 웹을 위해 탭 목록을 알린다. 새 웹은 {@code screen} 사건을 쓴다. 받는 쪽이 끊겼으면 화면을 닫는다. */
-    private void sendTabs() {
-        List<Map<String, Object>> views;
-        synchronized (lock) {
-            views = hold.tabViews(tabs, targetId);
-        }
-        if (!sink.send("tabs", views)) {
-            close(null);
-        }
     }
 
 

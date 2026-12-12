@@ -75,13 +75,12 @@ class BrowserCurrentScreenTest {
 
 
     @Test
-    @DisplayName("살아 있는 창이 없으면 도구의 지금 화면은 빈 값이고 주소로 갈 때만 서비스가 빈 화면을 만든다")
-    void ensuresBlankOnlyForNavigation() {
+    @DisplayName("살아 있는 창이 없으면 도구의 지금 화면은 빈 값이고 창을 만들지 않는다")
+    void doesNotCreateWindowWhenAsked() {
         open.clear();
 
         assertThat(screens.forTool(running())).isEmpty();
-        assertThat(screens.ensure(running()).id()).isEqualTo("blank");
-        assertThat(service.calls).containsExactly("screen.tabs", "screen.ensure");
+        assertThat(service.calls).containsExactly("screen.tabs");
     }
 
 
@@ -228,7 +227,7 @@ class BrowserCurrentScreenTest {
     @Test
     @DisplayName("창 맞추기와 죽은 창 정리, 임시 탭은 서비스 동작으로 가고 Control Plane 은 탭을 닫지 않는다")
     void windowWorkGoesToService() {
-        screens.trim(browser, CDP, 2, Set.of("popup"), true, false);
+        screens.trim(browser, CDP, 2, Set.of("popup"), true);
         screens.crashed(running(), "base");
         assertThat(screens.openTemporary(running())).isEqualTo("blank");
 
@@ -242,7 +241,7 @@ class BrowserCurrentScreenTest {
     void windowWorkFailureKinds() {
         service.unreachable = true;
 
-        screens.trim(browser, CDP, 2, Set.of(), true, false);
+        screens.trim(browser, CDP, 2, Set.of(), true);
         screens.crashed(running(), "base");
         assertThatThrownBy(() -> screens.openTemporary(running())).isInstanceOf(IllegalStateException.class);
     }

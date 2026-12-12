@@ -106,7 +106,7 @@ class UserBrowserScreenControllerTest {
 
 
     @Test
-    @DisplayName("화면 스트림은 탭, 잠금, 프레임, 확인 창과 닫힘을 계약대로 보내고 입력은 204 다")
+    @DisplayName("화면 스트림은 지금 화면, 잠금, 프레임, 확인 창과 닫힘을 계약대로 보내고 옛 tabs 사건은 보내지 않으며 입력은 204 다")
     void opensScreenAndAcceptsInput() throws Exception {
         MockMvc mvc = mvc(true);
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
@@ -126,7 +126,8 @@ class UserBrowserScreenControllerTest {
         cdp.event("T1", "Page.javascriptDialogClosed", "{}");
         screens.close();
         assertThat(opened.getResponse().getContentAsString())
-            .contains("event:tabs", "event:hold", "event:owner", "event:frame", "event:dialog", "event:closed");
+            .contains("event:screen", "event:hold", "event:owner", "event:frame", "event:dialog", "event:closed")
+            .doesNotContain("event:tabs");
         matchesContract("browser").match(opened);
         assertThat(cdp.sent("Page.navigate").get(0).params()).containsEntry("url", "https://example.com/login");
         assertThat(cdp.sent("Input.insertText").get(0).params()).containsEntry("text", "안녕");
@@ -188,7 +189,7 @@ class UserBrowserScreenControllerTest {
 
 
     @Test
-    @DisplayName("모양이 틀린 입력은 값을 싣지 않은 400 이다")
+    @DisplayName("모양이 틀린 입력과 옛 탭 고르기(tab) 입력은 값을 싣지 않은 400 이다")
     void rejectsMalformedInput() throws Exception {
         MockMvc mvc = mvc(true);
         String longText = "가".repeat(501);
@@ -201,6 +202,8 @@ class UserBrowserScreenControllerTest {
             "{\"type\":\"navigate\",\"url\":\"javascript:alert('secret-value')\"}",
             "{\"type\":\"key\",\"key\":\"F5\"}",
             "{\"type\":\"tab\",\"id\":\"../browser\"}",
+            // 옛 웹의 탭 고르기 입력은 이제 모르는 종류다
+            "{\"type\":\"tab\",\"id\":\"T1\"}",
             "{\"type\":\"resize\",\"width\":100,\"height\":800}",
             "{\"type\":\"evaluate\",\"text\":\"secret-value\"}",
             "{\"type\":\"scroll\",\"action\":\"secret-value\"}",

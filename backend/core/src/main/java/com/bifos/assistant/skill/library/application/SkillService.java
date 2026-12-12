@@ -14,7 +14,7 @@ import static com.bifos.assistant.skill.library.application.SkillInputRules.bund
 import static com.bifos.assistant.skill.library.application.SkillInputRules.requireFiles;
 import static com.bifos.assistant.skill.library.application.SkillInputRules.requireNoStoredSecretRequests;
 import static com.bifos.assistant.skill.library.application.SkillInputRules.requireSkillMd;
-import static com.bifos.assistant.skill.library.application.SkillInputRules.utf8Bytes;
+import static com.bifos.assistant.skill.library.domain.SkillFile.utf8Bytes;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentService;

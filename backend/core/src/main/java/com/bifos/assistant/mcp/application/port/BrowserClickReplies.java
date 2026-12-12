@@ -1,0 +1,29 @@
+package com.bifos.assistant.mcp.application.port;
+
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import java.util.Map;
+import java.util.Optional;
+
+/** 누르기 도구가 다른 화면 도구와 같은 글로 답하려고 쓰는 도구 결과다. 화면 도구가 구현한다. */
+public interface BrowserClickReplies {
+
+    /** 사람이 쥐고 있어 하지 않았다는 결과다. */
+    Map<String, Object> humanHeld(String done);
+
+
+    /** 브라우저를 쓸 수 없다는 결과다. */
+    Map<String, Object> unavailable();
+
+
+    /** 화면 동작의 실패를 자원 부족 신호로 센 뒤 만든 결과다. */
+    Map<String, Object> cdpFailure(McpCaller caller, RuntimeException ex, String done);
+
+
+    /** 화면을 읽지 못한 까닭의 결과다. */
+    Map<String, Object> readFailure(PageReadStatus read);
+
+
+    /** 아직 아무 주소도 열지 않은 빈 화면이면 주소를 열라는 결과다. */
+    Optional<Map<String, Object>> blankScreen(String url);
+}

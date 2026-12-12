@@ -14,7 +14,7 @@ import java.util.List;
  * @param app 요청에 쓴(또는 저장해 둔) 인증 앱의 화면 이름. 없으면 null 이다
  * @param saved 저장한 본인 정보로 채울 칸이 있는가. 참이고 {@code apps}, {@code fields} 가 비면 「인증 요청」 만 누르면 된다
  * @param notice 카드에 알릴 코드. {@code saved} 는 저장함, {@code save_unavailable} 은 저장하지 못함, {@code expired} 는 승인을 받지 못함이다
- * @param tab 원격 화면으로 열 탭. {@link Step#SCREEN} 에서만 있다
+ * @param tab 원격 화면으로 열 탭. {@link Step#SCREEN} 에서만 있고 응답에서는 비운다({@link #withoutTab()})
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SimpleAuthCardState(String site, String siteName, Step step, List<App> apps, List<Field> fields, String app, boolean saved, String notice,
@@ -23,6 +23,12 @@ public record SimpleAuthCardState(String site, String siteName, Step step, List<
     public SimpleAuthCardState {
         apps = List.copyOf(apps);
         fields = List.copyOf(fields);
+    }
+
+
+    /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
+    public SimpleAuthCardState withoutTab() {
+        return new SimpleAuthCardState(site, siteName, step, apps, fields, app, saved, notice, null);
     }
 
 
@@ -35,7 +41,7 @@ public record SimpleAuthCardState(String site, String siteName, Step step, List<
         DONE,
         /** 5분 안에 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫았다. */
         EXPIRED,
-        /** 카드로 넣지 못하는 화면이다. {@code tab} 의 원격 화면에서 사람이 한다. */
+        /** 카드로 넣지 못하는 화면이다. 원격 화면에서 사람이 한다. */
         SCREEN
     }
 

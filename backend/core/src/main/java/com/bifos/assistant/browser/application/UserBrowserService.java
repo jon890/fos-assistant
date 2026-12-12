@@ -332,6 +332,10 @@ public class UserBrowserService {
             }
             if (address.isPresent() && last == ServiceState.READY) {
                 service.trim(browser.id(), containerId, address.get());
+                // 끝내 붙지 않아도 켜기를 실패로 두지 않는다. 원격 화면은 서비스가 붙지 않아도 보인다
+                if (!service.awaitAttached(containerId, address.get(), () -> Duration.between(clock.instant(), deadline), POLL_INTERVAL, sleeper)) {
+                    log.warn("user browser service did not attach during start id={}", browser.id());
+                }
                 service.dropKey(browser.profileKey());
                 return loginHold.exclusive(browser.userId(), () -> {
                     startupCookies.clearPending(browser.userId(), address.get());

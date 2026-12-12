@@ -7,6 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import {
+  BriefingConnectorInstruction,
+  BriefingInstructionSection,
+} from "@/components/settings/briefing-instruction";
 import { Switch } from "@/components/ui/switch";
 import { formatWhen } from "@/lib/format";
 import {
@@ -29,6 +33,7 @@ async function errorOf(response: Response, fallback: string): Promise<string> {
 
 /**
  * 설정의 「아침 브리핑」 이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). 켜짐과 시각을 읽고 저장한다. 서비스 시간대를 따른다.
+ * 전체 지침과 서비스마다의 지침은 docs/features/proactive/briefing-personalization/spec.md 의 REQ1, REQ2 다.
  */
 export function BriefingSettings() {
   const [setting, setSetting] = useState<BriefingSetting | null>(null);
@@ -163,6 +168,9 @@ export function BriefingSettings() {
         </form>
       )}
       {setting !== null ? (
+        <BriefingInstructionSection initial={setting.instruction} />
+      ) : null}
+      {setting !== null ? (
         <BriefingConnectorSettings
           initialConnectors={setting.connectors ?? null}
         />
@@ -247,25 +255,29 @@ function BriefingConnectorSettings({
           {connectors.map((connector) => {
             const id = `briefing-connector-${connector.connectorId}`;
             return (
-              <li
-                key={connector.connectorId}
-                className="flex items-center justify-between gap-4"
-              >
-                <div>
-                  <Label htmlFor={id}>{connector.title}</Label>
-                  {connector.lineSummary ? (
-                    <p className="text-sm text-muted-foreground">
-                      {connector.lineSummary}
-                    </p>
-                  ) : null}
+              <li key={connector.connectorId} className="space-y-1">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <Label htmlFor={id}>{connector.title}</Label>
+                    {connector.lineSummary ? (
+                      <p className="text-sm text-muted-foreground">
+                        {connector.lineSummary}
+                      </p>
+                    ) : null}
+                  </div>
+                  <Switch
+                    id={id}
+                    checked={connector.enabled}
+                    disabled={savingConnectors.includes(connector.connectorId)}
+                    onCheckedChange={(checked) =>
+                      void toggleConnector(connector, checked)
+                    }
+                  />
                 </div>
-                <Switch
-                  id={id}
-                  checked={connector.enabled}
-                  disabled={savingConnectors.includes(connector.connectorId)}
-                  onCheckedChange={(checked) =>
-                    void toggleConnector(connector, checked)
-                  }
+                <BriefingConnectorInstruction
+                  connectorId={connector.connectorId}
+                  title={connector.title}
+                  instruction={connector.instruction}
                 />
               </li>
             );

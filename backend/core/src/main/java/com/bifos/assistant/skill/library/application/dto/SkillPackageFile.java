@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.upload.application.dto;
+package com.bifos.assistant.skill.library.application.dto;
 
 /**
  * 스킬 묶음 미리보기의 파일 한 줄이다.

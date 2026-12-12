@@ -10,7 +10,7 @@ import com.bifos.assistant.skill.upload.application.dto.ReceivedSkillPackage;
 import com.bifos.assistant.skill.upload.application.dto.SkillPackageEntry;
 import com.bifos.assistant.skill.library.application.dto.SkillPackageProblem;
 import com.bifos.assistant.skill.upload.application.SkillPackageZip;
-import com.bifos.assistant.skill.upload.application.dto.SkillPackageReason;
+import com.bifos.assistant.skill.library.application.dto.SkillPackageReason;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
