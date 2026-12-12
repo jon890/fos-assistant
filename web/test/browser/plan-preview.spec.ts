@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
+import type { TaskCard } from "../../src/lib/task-card.ts";
 import type {
   Locator,
   Page,
@@ -73,28 +75,17 @@ const HOUR = 60 * 60 * 1000;
 /** 서버 `TaskCardView` 모양의 계획 카드다. 기본은 방금 만든 「시작 전」 계획이다 */
 function planCard(
   answerExecutionId: number,
-  plan: Record<string, unknown> = {},
+  plan: Partial<NonNullable<TaskCard["plan"]>> = {},
 ) {
   const plannedAt = new Date(Date.now() - 60_000).toISOString();
-  return {
-    taskId: null,
+  return taskCardFixture({
     workId: 88,
     answerExecutionId,
-    anchorMessageId: null,
     state: "PLAN",
     agent: SHOPPING,
     startedAt: plannedAt,
-    handoffIds: [],
-    approvalIds: [],
-    resultMessageId: null,
-    resultExecutionId: null,
-    summarizing: false,
-    resultDelivery: null,
     workTitle: "강릉 1박 숙소",
-    subtasks: [],
     asks: [],
-    partial: false,
-    conditions: null,
     plan: {
       state: "PLANNED",
       plannedAt,
@@ -104,12 +95,17 @@ function planCard(
       steps: STEPS,
       ...plan,
     },
-  };
+  });
 }
 
 /** 시작한 뒤의 큰 작업 카드다. 같은 일 번호라 같은 자리에서 바뀐다 */
-function startedCard(answerExecutionId: number, conditions: string) {
-  const line = (subtaskId: number, name: string, state: string) => ({
+function startedCard(answerExecutionId: number, conditions: string): TaskCard {
+  type Line = TaskCard["subtasks"][number];
+  const line = (
+    subtaskId: number,
+    name: string,
+    state: Line["state"],
+  ): Line => ({
     subtaskId,
     name,
     agent: SHOPPING,

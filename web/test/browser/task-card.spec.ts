@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
+import type { TaskCard } from "../../src/lib/task-card.ts";
 import { progressLine } from "./helpers.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
@@ -50,21 +52,19 @@ async function createConversation(page: Page, text: string) {
   return { conversationId, executionId: executionId as number };
 }
 
-function card(answerExecutionId: number, state: string, extra = {}) {
-  return {
+function card(
+  answerExecutionId: number,
+  state: TaskCard["state"],
+  extra: Partial<TaskCard> = {},
+) {
+  return taskCardFixture({
     taskId: answerExecutionId + 1000,
     answerExecutionId,
     state,
     agent: SHOPPING,
     startedAt: "2026-11-29T00:00:00Z",
-    handoffIds: [],
-    approvalIds: [],
-    subtasks: [],
-    workTitle: null,
-    resultMessageId: null,
-    resultExecutionId: null,
     ...extra,
-  };
+  });
 }
 
 async function routeTasks(
@@ -719,7 +719,7 @@ test("「⋯」 의 그만두기는 진행 중과 확인 필요 카드에만 있
     page,
     `메뉴 항목 ${Date.now()}`,
   );
-  let state = "RUNNING";
+  let state: TaskCard["state"] = "RUNNING";
   await routeTasks(page, conversationId, () => [card(executionId, state)]);
   const trees: string[] = [];
   await page.route("**/api/usage/executions/*/tree", (route: Route) => {
@@ -737,7 +737,7 @@ test("「⋯」 의 그만두기는 진행 중과 확인 필요 카드에만 있
     "SUCCEEDED",
     "FAILED",
     "STOPPED",
-  ]) {
+  ] as const) {
     state = shown;
     await page.reload();
     await expect(page.getByTestId("task-card")).toHaveAttribute(
@@ -896,14 +896,15 @@ test("그만둔 카드에 딸린 거절된 승인은 접힌 카드 안에 거절
  * 하위 작업이 하나인 일 카드(multi-task-card 설계 「카드 응답」)다. 맡긴 일 카드 번호(`taskId`)는 비고 일 번호(`workId`)로 가리킨다. 하위 작업이
  * 둘 이상인 큰 작업 카드는 `work-card.spec.ts` 가 본다.
  */
-function workCard(answerExecutionId: number, state: string, extra = {}) {
+function workCard(
+  answerExecutionId: number,
+  state: TaskCard["state"],
+  extra: Partial<TaskCard> = {},
+): TaskCard {
   return {
     ...card(answerExecutionId, state),
     taskId: null,
     workId: 77,
-    anchorMessageId: null,
-    summarizing: false,
-    resultDelivery: null,
     subtasks: [
       {
         subtaskId: 1,
@@ -913,6 +914,8 @@ function workCard(answerExecutionId: number, state: string, extra = {}) {
         progress: null,
         handoffIds: [],
         approvalIds: [],
+        report: null,
+        stepCount: 0,
       },
     ],
     ...extra,
