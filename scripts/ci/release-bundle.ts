@@ -11,7 +11,8 @@
 //   /migrations/sql/           backend/core/src/main/resources/db/migration 의 파일 그대로
 //   /migrations/java/          backend/core/src/main/java/db/migration 의 파일 그대로
 //   /schema/data-schema.md     backend/docs/data-schema.md
-//   /release.json              commit, backend_digest, web_digest, gateway_inputs, browser_image_inputs
+//   /release.json              commit, backend_digest, web_digest, gateway_inputs, browser_image_inputs,
+//                              connector_runtime, hermes_version, provider_plugin_commit, hermes_toolsets
 //
 // 배치와 키는 운영 저장소가 상수로 읽는 계약이다. 근거는 docs/adr/ADR-20261201-publish-images.md 가 갖는다.
 // 운영 값(주소, 경로, 계정)은 받지 않는다. 공개 CI 에서 돈다.
@@ -50,9 +51,28 @@ export const MIGRATION_SOURCES = {
   java: "backend/core/src/main/java/db/migration",
 };
 export const SCHEMA_DOC = "backend/docs/data-schema.md";
+// Java 의 ToolsetGroups 가 읽는 toolset 묶음의 원본이다. release.json 의 hermes_toolsets 는 이 파일을 그대로 옮긴다.
+export const TOOLSET_GROUPS =
+  "backend/core/src/main/resources/agent/toolset-groups.json";
+// 연동 기준 Hermes 버전과 provider 플러그인 commit 의 원본이다.
+export const HERMES_CONTRACT_DIR = "hermes/tests";
+// 커넥터 묶음 안에서 커넥터마다 놓이는 자리다(connectors/package.ts 의 BUNDLE_DIR).
+const CONNECTOR_BUNDLE_DIR = "hermes/connectors";
 
 const COMMIT = /^[0-9a-f]{40}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
+const HERMES_TAG = /^v\d+\.\d+\.\d+$/;
+const NAME = /^[a-z][a-z0-9_-]*$/;
+const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
+
+export type ConnectorRuntime = Record<
+  string,
+  { command: string; operator_env: string[] }
+>;
+export type HermesToolsets = {
+  sandboxed: string[];
+  unattended_blocked: string[];
+};
 
 export type Release = {
   commit: string;
@@ -60,6 +80,10 @@ export type Release = {
   web_digest: string;
   gateway_inputs: string;
   browser_image_inputs: string;
+  connector_runtime: ConnectorRuntime;
+  hermes_version: string;
+  provider_plugin_commit: string;
+  hermes_toolsets: HermesToolsets;
 };
 
 function git(root: string, args: string[]) {
@@ -128,6 +152,96 @@ const BROWSER_IMAGE_INPUTS = new RegExp(
   `^${BROWSER_IMAGE_INPUT_PATH}=[0-9a-f]{40}$`,
 );
 
+/** 이름 목록이 비지 않고, 겹치지 않고, 모양이 맞는지 보고 이름순으로 낸다. */
+function sortedNames(
+  value: unknown,
+  pattern: RegExp,
+  label: string,
+  allowEmpty = false,
+): string[] {
+  if (!Array.isArray(value) || (!allowEmpty && value.length === 0))
+    throw new Error(`${label} 가 이름 배열이 아니다`);
+  for (const name of value)
+    if (typeof name !== "string" || !pattern.test(name))
+      throw new Error(`${label} 의 이름이 맞지 않다: ${name}`);
+  if (new Set(value).size !== value.length)
+    throw new Error(`${label} 에 같은 이름이 두 번 있다`);
+  return [...(value as string[])].sort();
+}
+
+function sameKeys(value: object, keys: string[], label: string) {
+  const actual = Object.keys(value).sort().join(",");
+  if (actual !== [...keys].sort().join(","))
+    throw new Error(`${label} 의 키가 ${keys.join(", ")} 가 아니다: ${actual}`);
+}
+
+/**
+ * 커넥터 묶음(<out>/bundle)의 커넥터마다 실행 파일 이름과 운영 env 이름을 모은다.
+ * 키는 manifest 의 커넥터 id 이고 묶음의 `hermes/connectors/<id>/` 디렉터리 이름과 같다.
+ */
+export function connectorRuntime(bundle: string): ConnectorRuntime {
+  const manifest = JSON.parse(
+    readFileSync(join(bundle, "manifest.json"), "utf8"),
+  );
+  const ids = Object.keys(manifest.connectors ?? {}).sort();
+  if (ids.length === 0) throw new Error("커넥터 묶음에 커넥터가 없다");
+  const runtime: ConnectorRuntime = {};
+  for (const id of ids) {
+    if (!NAME.test(id)) throw new Error(`커넥터 id 가 맞지 않다: ${id}`);
+    const dir = join(bundle, CONNECTOR_BUNDLE_DIR, id);
+    const declaration = JSON.parse(
+      readFileSync(join(dir, "assistant.json"), "utf8"),
+    );
+    const servers = Object.values(
+      JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers ?? {},
+    ) as { command?: unknown }[];
+    if (servers.length !== 1)
+      throw new Error(`${id} 의 .mcp.json 에 서버가 하나가 아니다`);
+    const command = servers[0].command;
+    if (typeof command !== "string" || command === "")
+      throw new Error(`${id} 의 MCP 서버 command 가 없다`);
+    runtime[id] = {
+      command,
+      operator_env: sortedNames(
+        declaration.operator_env ?? [],
+        ENV_NAME,
+        `${id} 의 operator_env`,
+        true,
+      ),
+    };
+  }
+  return runtime;
+}
+
+/** toolset 묶음 원본 파일을 읽어 확인하고 목록을 이름순으로 낸다. */
+export function hermesToolsets(root: string): HermesToolsets {
+  const groups = JSON.parse(readFileSync(join(root, TOOLSET_GROUPS), "utf8"));
+  sameKeys(groups, ["sandboxed", "unattended_blocked"], TOOLSET_GROUPS);
+  return {
+    sandboxed: sortedNames(groups.sandboxed, NAME, "sandboxed"),
+    unattended_blocked: sortedNames(
+      groups.unattended_blocked,
+      NAME,
+      "unattended_blocked",
+    ),
+  };
+}
+
+/** hermes_contract.py 의 상수 하나를 읽는다. 원본을 두 벌로 두지 않으려고 Python 으로 그 모듈을 그대로 읽는다. */
+export function hermesContract(root: string, name: string): string {
+  return execFileSync(
+    "python3",
+    [
+      "-I",
+      "-c",
+      "import sys; sys.path.insert(0, sys.argv[1]); import hermes_contract as c; print(getattr(c, sys.argv[2]))",
+      join(root, HERMES_CONTRACT_DIR),
+      name,
+    ],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  ).trim();
+}
+
 export function releaseJson(release: Release): string {
   if (!COMMIT.test(release.commit))
     throw new Error(`commit 이 40자리 SHA 가 아니다: ${release.commit}`);
@@ -140,14 +254,76 @@ export function releaseJson(release: Release): string {
     throw new Error(
       `browser_image_inputs 가 ${BROWSER_IMAGE_INPUT_PATH}=<40자리 tree id> 가 아니다: ${release.browser_image_inputs}`,
     );
+  if (!HERMES_TAG.test(release.hermes_version ?? ""))
+    throw new Error(
+      `hermes_version 이 v<숫자>.<숫자>.<숫자> 가 아니다: ${release.hermes_version}`,
+    );
+  if (!COMMIT.test(release.provider_plugin_commit ?? ""))
+    throw new Error(
+      `provider_plugin_commit 이 40자리 SHA 가 아니다: ${release.provider_plugin_commit}`,
+    );
+  const runtime = release.connector_runtime ?? {};
+  const ids = Object.keys(runtime).sort();
+  if (ids.length === 0) throw new Error("connector_runtime 이 비었다");
+  const connector_runtime: ConnectorRuntime = {};
+  for (const id of ids) {
+    if (!NAME.test(id))
+      throw new Error(`connector_runtime 의 id 가 맞지 않다: ${id}`);
+    sameKeys(
+      runtime[id],
+      ["command", "operator_env"],
+      `connector_runtime.${id}`,
+    );
+    if (typeof runtime[id].command !== "string" || runtime[id].command === "")
+      throw new Error(`connector_runtime.${id}.command 가 없다`);
+    connector_runtime[id] = {
+      command: runtime[id].command,
+      operator_env: sortedNames(
+        runtime[id].operator_env,
+        ENV_NAME,
+        `connector_runtime.${id}.operator_env`,
+        true,
+      ),
+    };
+  }
+  const toolsets = release.hermes_toolsets ?? {};
+  sameKeys(toolsets, ["sandboxed", "unattended_blocked"], "hermes_toolsets");
+  const hermes_toolsets: HermesToolsets = {
+    sandboxed: sortedNames(
+      toolsets.sandboxed,
+      NAME,
+      "hermes_toolsets.sandboxed",
+    ),
+    unattended_blocked: sortedNames(
+      toolsets.unattended_blocked,
+      NAME,
+      "hermes_toolsets.unattended_blocked",
+    ),
+  };
   const {
     commit,
     backend_digest,
     web_digest,
     gateway_inputs,
     browser_image_inputs,
+    hermes_version,
+    provider_plugin_commit,
   } = release;
-  return `${JSON.stringify({ commit, backend_digest, web_digest, gateway_inputs, browser_image_inputs }, null, 2)}\n`;
+  return `${JSON.stringify(
+    {
+      commit,
+      backend_digest,
+      web_digest,
+      gateway_inputs,
+      browser_image_inputs,
+      connector_runtime,
+      hermes_version,
+      provider_plugin_commit,
+      hermes_toolsets,
+    },
+    null,
+    2,
+  )}\n`;
 }
 
 /** migration 디렉터리의 파일을 이름과 내용 그대로 옮긴다. 하위 디렉터리는 운영의 판정이 받지 않아 실패한다. */
@@ -212,6 +388,10 @@ function stage(options: {
     web_digest: options.webDigest,
     gateway_inputs: gatewayInputs(ROOT, commit),
     browser_image_inputs: browserImageInputs(ROOT, commit),
+    connector_runtime: connectorRuntime(join(out, "bundle")),
+    hermes_version: hermesContract(ROOT, "HERMES_VERSION"),
+    provider_plugin_commit: hermesContract(ROOT, "PROVIDER_PLUGIN_COMMIT"),
+    hermes_toolsets: hermesToolsets(ROOT),
   });
   writeFileSync(join(out, "release.json"), release);
   console.log(release.trimEnd());
