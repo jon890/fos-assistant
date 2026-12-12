@@ -350,7 +350,7 @@ public class BrowserLogins {
         if (entry == null || !Objects.equals(entry.userId, userId) || entry.watch == null) {
             return new LoginCardState("", "", LoginStep.DONE, List.of(), null, null);
         }
-        if (entry.pressedKind != null || !entry.lock.tryLock()) {
+        if (entry.pressedKind != null || !entry.lockSoon()) {
             throw busy();
         }
         try {
@@ -552,7 +552,7 @@ public class BrowserLogins {
     /** 그 넘기기의 기록을 만들거나 찾아 잠근다. 닫힌 넘기기면 기록을 빼고 {@code CONVERSATION_NOT_FOUND} 다. 부르는 쪽이 잠금을 푼다. */
     LoginEntry lockedLoginEntry(Long userId, UUID key) {
         LoginEntry entry = entries.computeIfAbsent(key, ignored -> new LoginEntry(userId, clock.instant()));
-        if (!Objects.equals(entry.userId, userId) || !entry.lock.tryLock()) {
+        if (!Objects.equals(entry.userId, userId) || !entry.lockSoon()) {
             throw busy();
         }
         if (closed.containsKey(key) || entry.ended) {
