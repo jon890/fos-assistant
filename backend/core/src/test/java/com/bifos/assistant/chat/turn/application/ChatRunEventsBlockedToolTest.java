@@ -57,7 +57,8 @@ class ChatRunEventsBlockedToolTest {
         mock(UserExecutionLimiter.class),
         mock(BackgroundTasks.class),
         DeployIntakeTestSupport.receiving(),
-        mock(TurnResponseTimes.class));
+        mock(TurnResponseTimes.class),
+        mock(TurnSteers.class));
 
 
     @Test
