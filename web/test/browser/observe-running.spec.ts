@@ -11,6 +11,7 @@ import type {
   Locator,
   Page,
 } from "../../node_modules/@playwright/test/index.js";
+import { advanceClockUntil } from "./helpers.ts";
 
 /** 보는 창이 도는 turn 을 다시 묻는 주기다. 화면의 값과 같아야 한다. */
 const OBSERVE_INTERVAL_MS = 3_000;
@@ -69,6 +70,16 @@ function composer(page: Page) {
   return page.getByTestId("composer-shell");
 }
 
+/** 실제 응답이 그려질 때까지 관찰 주기를 진행한다. */
+async function advanceUntilObserved(page: Page, target: Locator) {
+  await advanceClockUntil(
+    page,
+    OBSERVE_INTERVAL_MS,
+    () => target.isVisible(),
+    "관찰 주기가 지나도 기다리던 화면이 나타나지 않는다",
+  );
+}
+
 /** 메시지 열과 안내 상자가 같은 가로 위치와 너비인지 확인한다. */
 async function expectAlignedWithMessageColumn(page: Page, element: Locator) {
   const messageColumn = page
@@ -109,8 +120,10 @@ async function makeChatStreamCuttable(page: Page) {
   await page.addInitScript(() => {
     const original = window.fetch.bind(window);
     const cuts: Array<() => void> = [];
-    (window as unknown as { cutChatStream(): void }).cutChatStream = () => {
-      for (const cut of cuts.splice(0)) cut();
+    (window as unknown as { cutChatStream(): boolean }).cutChatStream = () => {
+      const pending = cuts.splice(0);
+      for (const cut of pending) cut();
+      return pending.length > 0;
     };
     window.fetch = async (input, init) => {
       const response = await original(input, init);
@@ -154,9 +167,16 @@ async function makeChatStreamCuttable(page: Page) {
 }
 
 async function cutChatStream(page: Page) {
-  await page.evaluate(() =>
-    (window as unknown as { cutChatStream(): void }).cutChatStream(),
-  );
+  // Hermes 가 실행을 받은 뒤에도 브라우저에는 아직 스트림이 열리지 않았을 수 있다.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() =>
+          (window as unknown as { cutChatStream(): boolean }).cutChatStream(),
+        ),
+      { message: "끊을 대화 스트림이 열리지 않았다" },
+    )
+    .toBe(true);
 }
 
 /** 도는 turn 이 없다는 응답이다. */
@@ -185,6 +205,7 @@ test("다른 창에서 답하는 중이면 기다리는 표시와 중지를 보�
   page,
   hermes,
 }) => {
+  await page.clock.install();
   const conversationId = await startHeldTurn(page, hermes, "다른 창 보기 검사");
   try {
     const other = await openOtherWindow(context, conversationId);
@@ -206,6 +227,7 @@ test("다른 창에서 답하는 중이면 기다리는 표시와 중지를 보�
     ).toBeVisible();
 
     await hermes.releaseHeldRun();
+    await advanceUntilObserved(other, other.getByTestId("assistant-message"));
     await expect(other.getByTestId("assistant-message")).toHaveCount(1, {
       timeout: 30_000,
     });
@@ -223,6 +245,7 @@ test("다른 창에서 중지하면 두 창 모두 중지된 답을 본다", asy
   page,
   hermes,
 }) => {
+  await page.clock.install();
   const conversationId = await startHeldTurn(page, hermes, "다른 창 중지 검사");
   try {
     const other = await openOtherWindow(context, conversationId);
@@ -230,6 +253,7 @@ test("다른 창에서 중지하면 두 창 모두 중지된 답을 본다", asy
       composer(other).getByRole("button", { name: "중지" }),
     ).toBeEnabled({ timeout: 10_000 });
     await composer(other).getByRole("button", { name: "중지" }).click();
+    await advanceUntilObserved(other, other.getByTestId("stopped-mark"));
     await expect(other.getByTestId("stopped-mark")).toBeVisible({
       timeout: 30_000,
     });
@@ -247,6 +271,7 @@ test("도는 turn 조회가 이어 실패하면 오류 없이 기다리는 표�
   page,
   hermes,
 }) => {
+  await page.clock.install();
   const conversationId = await startHeldTurn(
     page,
     hermes,
@@ -257,22 +282,35 @@ test("도는 turn 조회가 이어 실패하면 오류 없이 기다리는 표�
     await expect(
       composer(other).getByRole("button", { name: "중지" }),
     ).toBeEnabled({ timeout: 10_000 });
+    let failedRequests = 0;
     await other.route(
       `**/api/chat/conversations/${conversationId}/running`,
-      (route) =>
-        route.fulfill({
+      async (route) => {
+        await route.fulfill({
           status: 503,
           contentType: "application/json",
           body: JSON.stringify({
             code: "HERMES_UNAVAILABLE",
             message: FAILED_RUNNING_MESSAGE,
           }),
-        }),
+        });
+        failedRequests += 1;
+      },
     );
-    // 세 번 이어 실패해야 거두므로 주기 세 번보다 넉넉히 기다린다.
-    await expect(
-      composer(other).getByRole("button", { name: "중지" }),
-    ).toHaveCount(0, { timeout: OBSERVE_INTERVAL_MS * 3 + 10_000 });
+    const stop = composer(other).getByRole("button", { name: "중지" });
+    // 실패 응답을 세 번 받은 뒤에 기다리는 표시를 거둔다.
+    for (const failures of [1, 2, 3]) {
+      await advanceClockUntil(
+        other,
+        OBSERVE_INTERVAL_MS,
+        () => failedRequests === failures,
+        `도는 turn 조회의 ${failures}번째 실패 응답을 받지 못했다`,
+      );
+    }
+    await expect(stop).toHaveCount(0);
+    expect(failedRequests, "조회가 세 번 실패한 뒤에도 조회를 이어 갔다").toBe(
+      3,
+    );
     await expect(
       other.getByText("연결할 수 없어요. 잠시 뒤 다시 시도해 주세요."),
     ).toHaveCount(0);
@@ -288,6 +326,7 @@ test("보는 동안 대화가 지워지면 대화를 찾을 수 없다는 화면
   page,
   hermes,
 }) => {
+  await page.clock.install();
   const conversationId = await startHeldTurn(
     page,
     hermes,
@@ -310,11 +349,11 @@ test("보는 동안 대화가 지워지면 대화를 찾을 수 없다는 화면
           }),
         }),
     );
-    // route 를 걸기 직전에 떠난 조회는 정상 응답을 받으므로 주기 두 번에 여유를 더해 기다린다.
     // 404 를 실패로만 세었다면 이력을 다시 읽어 이 화면이 아니라 대화가 보이므로, 화면으로 둘을 구분한다.
-    await expect(other.getByTestId("conversation-not-found")).toBeVisible({
-      timeout: OBSERVE_INTERVAL_MS * 2 + 3_000,
-    });
+    await advanceUntilObserved(
+      other,
+      other.getByTestId("conversation-not-found"),
+    );
     await expect(other.getByTestId("observing-notice")).toHaveCount(0);
   } finally {
     await releaseAndSettle(page, hermes);
@@ -336,13 +375,13 @@ test("도는 turn 이 없는 대화는 조회를 되풀이하지 않는다", asy
   };
   const runningRequests = countRunningRequests(page, conversationId);
 
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   await expect.poll(runningRequests).toBeGreaterThan(0);
   await expect(page.getByTestId("observing-notice")).toHaveCount(0);
   const afterOpen = runningRequests();
-  // 요청이 더 가지 않는 것을 보려면 기다릴 조건이 없다. 주기 한 번을 넘길 만큼 고정으로 기다린다.
-  await page.waitForTimeout(OBSERVE_INTERVAL_MS + 1_500);
+  await page.clock.runFor(OBSERVE_INTERVAL_MS * 2);
   expect(runningRequests(), "도는 turn 이 없는데 조회를 되풀이했다").toBe(
     afterOpen,
   );
@@ -352,6 +391,7 @@ test("보낸 창을 새로 고치면 기다리는 표시를 보이고 끝나면 
   page,
   hermes,
 }) => {
+  await page.clock.install();
   await startHeldTurn(page, hermes, "새로 고친 창 보기 검사");
   try {
     await page.reload();
@@ -367,6 +407,7 @@ test("보낸 창을 새로 고치면 기다리는 표시를 보이고 끝나면 
     await expect(page.getByTestId("turn-error")).toHaveCount(0);
 
     await hermes.releaseHeldRun();
+    await advanceUntilObserved(page, page.getByTestId("assistant-message"));
     await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
       timeout: 30_000,
     });
@@ -381,6 +422,7 @@ test("보낸 창의 스트림이 끊겨도 turn 이 돌면 기다리는 표시�
   page,
   hermes,
 }) => {
+  await page.clock.install();
   await makeChatStreamCuttable(page);
   const text = "스트림 끊김 넘어가기 검사";
   await startHeldTurn(page, hermes, text);
@@ -402,6 +444,7 @@ test("보낸 창의 스트림이 끊겨도 turn 이 돌면 기다리는 표시�
     await expect(page.getByTestId("user-message")).toHaveCount(1);
 
     await hermes.releaseHeldRun();
+    await advanceUntilObserved(page, page.getByTestId("assistant-message"));
     await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
       timeout: 30_000,
     });

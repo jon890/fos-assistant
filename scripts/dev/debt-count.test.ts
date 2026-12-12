@@ -38,11 +38,6 @@ const sample = () =>
       "#\n#Sat Nov 21 21:47:12 KST 2026\n\\uCE35\\ \\uADDC\\uCE59=one\n\\uBE48\\ \\uADDC\\uCE59=empty\n",
     [`${STORE}/one`]: "Class <a.A> 위반\nClass <b.B> 위반\n\n",
     [`${STORE}/empty`]: "",
-    "scripts/checks/file-length-baseline.json": JSON.stringify({
-      version: 1,
-      exclusions: { "x.ts": "까닭" },
-      files: { "a.ts": 500, "b.ts": 600 },
-    }),
     "backend/config/checkstyle/baseline.xml":
       '<suppressions>\n<!-- <suppress checks="InComment" files="x"/> -->\n<suppress checks="FinalClass" files="A.java"/>\n<suppress checks="FinalClass" files="B.java"/>\n<suppress files="C.java" checks="EmptyBlock"/>\n</suppressions>\n',
   });
@@ -84,18 +79,6 @@ test("stored.rules 가 가리키는 동결 파일이 없으면 0 건으로 세�
   }
 });
 
-test("파일 길이 기준은 files 항목만 세고 영구 예외(exclusions)는 세지 않는다", () => {
-  const root = sample();
-  try {
-    assert.deepEqual(
-      countDebt(root).filter((row) => row.kind === "파일 길이"),
-      [{ kind: "파일 길이", rule: "기준을 넘은 파일", count: 2, files: 2 }],
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test("Checkstyle 기준은 주석 속 줄을 빼고 checks 속성마다 suppress 줄을 센다(속성 순서와 관계없다)", () => {
   const root = sample();
   try {
@@ -119,7 +102,6 @@ test("기준 파일이 하나도 없으면 표는 비고 종류마다 합계 0 �
     assert.deepEqual(totals(rows), {
       lint: 0,
       ArchUnit: 0,
-      "파일 길이": 0,
       Checkstyle: 0,
     });
   } finally {
@@ -154,7 +136,6 @@ test("명령으로 부르면 --root 의 기준을 읽고, --json 이면 줄과 �
     assert.deepEqual(out.totals, {
       lint: 8,
       ArchUnit: 2,
-      "파일 길이": 2,
       Checkstyle: 3,
     });
   } finally {
