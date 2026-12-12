@@ -104,7 +104,7 @@
 | `browser_page_act` | "화면이 바뀌면 다음 조작 전에 새로 읽는다." | 비밀번호와 인증, 카드 칸에 넣지 않는다, 결제 단추의 `handoff_required`, 쓰기 결과 확인과 한 번 알리기, 체크 칸과 스위치는 원하는 상태와 다를 때만 누른다 |
 
 `browser_page_click` 의 성공 결과 글 "눌렀다. 바뀐 화면은 browser_page_read 로 다시 읽는다." 도 "눌렀다." 로 줄인다. 같은 요령이 매 누르기 결과로 다시 들어가지 않게 한다. 실패 결과의 "다음 방법:" 줄(`ToolFailureText.alternative`)은 [도구 실패 대처](../../agent/tool-fallback/spec.md) 의 계약이라 그대로 둔다.
-`BrowserToolNotices` 의 `SENSITIVE_ACTION`, `PAGE_NOTICE`, `SHOT_NOTICE`, `HUMAN_STEP` 은 안전 경계라 그대로 둔다.
+도구의 민감한 조작 안내와 읽기와 사진 결과에 붙이는 안내는 안전 경계로 둔다. `browser-image/service/agent-tools.ts` 의 설명과 `texts` 가 그 안내를 갖는다.
 
 전용 도구가 실패했을 때 모델에 전하는 문구와 다시 시도하는 횟수는 [작업 지식의 실패 대처](../../memory/task-knowledge/design.md#실패-harnesspr2)를 따른다.
 

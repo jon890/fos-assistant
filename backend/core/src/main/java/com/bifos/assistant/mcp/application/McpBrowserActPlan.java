@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -24,51 +25,54 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import lombok.AccessLevel;
-import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 모델이 낸 단계를 방금 읽은 화면과 맞춰 본다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 비밀번호·인증 칸에는
  * 글자를 넣지 않고, 사람만 할 단추는 마지막 단계일 때만 받아 그 앞에서 멈출 곳으로 둔다.
  */
-@NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class McpBrowserActPlan {
+@Component
+@RequiredArgsConstructor
+public class McpBrowserActPlan {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Map<PageReadStatus, String> READ_FAILURES = Map.of(
-        PageReadStatus.BROWSER_STOPPED, "브라우저가 꺼져 있다. 켜지 않았다.",
-        PageReadStatus.UNKNOWN_TAB, "지금 그 화면에 접근할 수 없다. 다른 작업이 사용 중일 수 있다.",
-        PageReadStatus.NON_PUBLIC_ADDRESS, "공개 웹이 아닌 주소라 열지 않았어요.",
-        PageReadStatus.PAGE_CHANGED, "읽는 사이 화면이 바뀌었다. 읽은 것을 버렸다.",
-        PageReadStatus.PAGE_UNREACHABLE, "그 주소에 접속하지 못했다. 브라우저가 오류 화면을 띄웠다. 같은 주소를 되풀이해 열지 않는다.",
-        PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나, 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다.",
-        PageReadStatus.TOO_LARGE, "화면 사진이 너무 커서 버렸다. browser_page_read 로 글을 읽는다.");
+    private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
+        PageReadStatus.BROWSER_STOPPED, BrowserToolText.BROWSER_STOPPED_MESSAGE,
+        PageReadStatus.UNKNOWN_TAB, BrowserToolText.UNKNOWN_TAB_MESSAGE,
+        PageReadStatus.NON_PUBLIC_ADDRESS, BrowserToolText.NON_PUBLIC_ADDRESS_MESSAGE,
+        PageReadStatus.PAGE_CHANGED, BrowserToolText.PAGE_CHANGED_MESSAGE,
+        PageReadStatus.PAGE_UNREACHABLE, BrowserToolText.PAGE_UNREACHABLE_MESSAGE,
+        PageReadStatus.SECRET_VISIBLE, BrowserToolText.SECRET_VISIBLE_MESSAGE,
+        PageReadStatus.TOO_LARGE, BrowserToolText.TOO_LARGE_MESSAGE);
     /** 아무 주소도 열지 않은 화면의 주소 머리다. 브라우저가 처음 띄우는 빈 화면과 새 탭 화면이다. */
     private static final List<String> BLANK_SCREENS = List.of("about:blank", "chrome://newtab", "chrome://new-tab-page");
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
     private static final Set<String> TEXT_INPUTS = Set.of("text", "search", "email", "tel", "url", "number");
     private static final Set<String> TEXT_KINDS = Set.of("textarea", "editor");
 
+    private final McpBrowserTabDefinitions resources;
 
-    static Optional<Map<String, Object>> noConversation(McpCaller caller) {
+
+    Optional<Map<String, Object>> noConversation(McpCaller caller) {
         if (caller.originExecution().conversationId() != null) {
             return Optional.empty();
         }
         return Optional.of(McpToolService.jsonFailure(
-            Map.of("status", "no_conversation", "message", "조작 결과를 알릴 대화가 없는 실행이라 화면을 조작하지 않았다."),
+            Map.of("status", "no_conversation", "message", resources.text(BrowserToolText.NO_CONVERSATION_MESSAGE)),
             ToolFailureText.askUser("no_conversation")));
     }
 
 
     /** 읽기 실패와 같은 까닭(꺼짐, 없는 탭, 공개 웹이 아닌 주소 같은)의 도구 결과다. */
-    static Map<String, Object> readFailure(PageReadStatus read) {
+    Map<String, Object> readFailure(PageReadStatus read) {
         String status = (read == PageReadStatus.UNKNOWN_TAB ? PageReadStatus.PAGE_CHANGED : read).name().toLowerCase(Locale.ROOT);
-        return McpToolService.jsonFailure(Map.of("status", status, "message", READ_FAILURES.get(read)),
+        return McpToolService.jsonFailure(Map.of("status", status, "message", resources.text(READ_FAILURES.get(read))),
             read == PageReadStatus.NON_PUBLIC_ADDRESS || read == PageReadStatus.PAGE_UNREACHABLE ? ToolFailureText.askUser(status)
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
-                    ? ToolFailureText.alternative(status, "사진을 다시 찍지 않고 browser_page_read 로 글을 읽는다")
-                    : ToolFailureText.alternative(status, "browser_page_read 로 지금 화면을 다시 확인한다"));
+                    ? ToolFailureText.alternative(status, resources.text(BrowserToolText.SHOT_FAILURE_NEXT))
+                    : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
     }
 
 
@@ -76,22 +80,22 @@ final class McpBrowserActPlan {
      * 지금 화면이 아직 아무 주소도 열지 않은 빈 화면이면 그 결과다. 새로 켠 브라우저의 첫 화면이 이렇다. 공개 웹이 아닌 주소로 거절하면 모델이 주소를 받고도 열지 않고
      * 멈추므로, 열기 도구로 주소를 열라고 안내한다(docs/features/browser/agent-browser/design.md 의 「빈 화면」).
      */
-    static Optional<Map<String, Object>> blankScreen(String url) {
+    Optional<Map<String, Object>> blankScreen(String url) {
         if (url != null && !url.isBlank() && BLANK_SCREENS.stream().noneMatch(url::startsWith)) {
             return Optional.empty();
         }
         return Optional.of(McpToolService.jsonFailure(
-            Map.of("status", "no_page_open", "message", "아직 아무 주소도 열지 않은 빈 화면이다. 읽거나 조작할 것이 없다. 브라우저는 켜져 있고 고장이 아니다."),
-            ToolFailureText.alternative("no_page_open", "browser_page_open 으로 볼 주소를 연 뒤 browser_page_read 로 읽는다")));
+            Map.of("status", "no_page_open", "message", resources.text(BrowserToolText.NO_PAGE_OPEN_MESSAGE)),
+            ToolFailureText.alternative("no_page_open", resources.text(BrowserToolText.NO_PAGE_OPEN_NEXT))));
     }
 
 
     /** 누르기 단계의 링크가 OAuth 승인 요청 주소로 가면 그 결과다(in-chat-login 설계 「PR9 비서 도구 거절」 의 탭 열기). 아니면 빈 값이다. */
-    static Optional<Map<String, Object>> oauthLink(PageRead read, List<PageStep> steps) {
+    Optional<Map<String, Object>> oauthLink(PageRead read, List<PageStep> steps) {
         boolean authorize = steps.stream().filter(step -> step.action() == PageStep.Action.CLICK)
             .map(step -> read.element(step.ref()).map(element -> element.get(PageRead.HREF)).orElse(null))
             .anyMatch(href -> href instanceof String url && OAuthRequests.authorize(url));
-        return authorize ? Optional.of(LoginScreenGuard.oauthRefusal()) : Optional.empty();
+        return authorize ? Optional.of(LoginScreenGuard.oauthRefusal(resources)) : Optional.empty();
     }
 
 
@@ -101,7 +105,7 @@ final class McpBrowserActPlan {
     }
 
 
-    static Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps) {
+    Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps) {
         return refusal(read, steps, false);
     }
 
@@ -112,31 +116,31 @@ final class McpBrowserActPlan {
 
 
     /** 카드 없이 거절할 까닭이다. 받을 수 있으면 비어 있다. */
-    static Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps, boolean handoff) {
+    Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps, boolean handoff) {
         for (int i = 0; i < steps.size(); i++) {
             PageStep step = steps.get(i);
             Optional<Map<String, Object>> element = read.element(step.ref());
             if (element.isEmpty()) {
-                return refuse("unknown_element", (i + 1) + "번째 단계의 ref 가 지금 화면에 없다. browser_page_read 로 다시 읽고 그 ref 로 부른다.");
+                return refuse("unknown_element", resources.text(BrowserToolText.ACT_UNKNOWN_ELEMENT_MESSAGE, i + 1));
             }
             boolean humanOnly = Boolean.TRUE.equals(element.get().get("human_only")) || handoff && i == steps.size() - 1;
             if (step.action() != PageStep.Action.CLICK && humanOnly) {
-                return refuse("human_only", "비밀번호·인증·카드 칸은 사람이 직접 넣는다. 카드를 띄우지 않았다. 사용자에게 그 칸을 직접 채워 달라고 알린다.");
+                return refuse("human_only", resources.text(BrowserToolText.ACT_HUMAN_ONLY_MESSAGE));
             }
             if (humanOnly && i < steps.size() - 1) {
-                return refuse("human_only_not_last", "사람만 할 단추(human_only)는 마지막 단계로만 둔다. 그 앞에서 멈추고 사람에게 넘긴다.");
+                return refuse("human_only_not_last", resources.text(BrowserToolText.ACT_HUMAN_ONLY_NOT_LAST_MESSAGE));
             }
             if (step.typing() && !typable(element.get())) {
-                return refuse("invalid_step", (i + 1) + "번째 단계를 할 수 없는 요소다. 글자는 읽기 전용이 아닌 입력 칸과 편집기에만 넣는다.");
+                return refuse("invalid_step", resources.text(BrowserToolText.ACT_NOT_TYPABLE_MESSAGE, i + 1));
             }
             if (step.typing() && "input".equals(element.get().get("kind")) && step.text().matches("(?s).*[\\r\\n].*")) {
                 // 한 줄 칸에 Enter 를 보내면 양식을 제출할 수 있다(profile-browser-sync 설계 DECISION12)
-                return refuse("invalid_step", (i + 1) + "번째 단계의 글에 줄바꿈이 있다. 한 줄 입력 칸에는 줄바꿈을 넣지 않는다. 줄바꿈을 빼고 다시 부른다.");
+                return refuse("invalid_step", resources.text(BrowserToolText.ACT_NEWLINE_MESSAGE, i + 1));
             }
             if (step.action() == PageStep.Action.CLICK && Boolean.TRUE.equals(element.get().get("radio"))
                 && Boolean.TRUE.equals(element.get().get("checked"))) {
                 // 이미 고른 라디오 단추는 다시 눌러도 꺼지지 않는다
-                return refuse("invalid_step", (i + 1) + "번째 단계는 이미 고른 라디오 단추다. 다시 눌러도 꺼지지 않는다. 바꾸려면 다른 선택지를 누른다.");
+                return refuse("invalid_step", resources.text(BrowserToolText.ACT_RADIO_CHECKED_MESSAGE, i + 1));
             }
             if (step.action() == PageStep.Action.SELECT) {
                 Optional<Map<String, Object>> invalid = selectRefusal(element.get(), step.option(), i + 1);
@@ -176,7 +180,7 @@ final class McpBrowserActPlan {
 
 
     /** 화면을 조작하고, 실제로 사람 몫에서 멈춘 경우에만 넘기기 카드를 띄운다. */
-    static Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
+    Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
         PageActLog actLog, PageActScreen view) {
         boolean stop = request.stopLabel() != null;
         PageActResult result = acts.act(caller.user().id(), view, request.screen(),
@@ -186,35 +190,35 @@ final class McpBrowserActPlan {
             return handOff(requests, caller, request.tabId(), result.done());
         }
         Map<String, Object> body = Map.of("status", status, "done", result.done(), "site", request.site(), "message",
-            "browser_page_read 로 화면을 다시 읽어 작업 결과를 확인한다. 끝나지 않았으면 현재 화면을 보고 이어서 한다.");
+            resources.text(BrowserToolText.ACT_RESULT_MESSAGE));
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
-            : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, "browser_page_read 로 작업 결과와 현재 화면을 확인한다"));
+            : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT)));
     }
 
 
     /** 구매 탭 조작 결과를 일반 조작과 같은 도구 응답으로 옮긴다. */
-    static Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+    Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome) {
         String status = String.valueOf(outcome.body().get("status"));
         if ("handed_off".equals(status)) {
             return handOff(requests, caller, tabId, outcome.body().get("done"));
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
-            "승인한 상품 화면을 다시 읽고 완료한 단계와 다음 조작을 확인한다"))
+            resources.text(BrowserToolText.PURCHASE_REFUSED_NEXT)))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));
     }
 
 
-    static Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done) {
+    Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done) {
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
         return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", done,
-            "message", requested ? "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다." : "마지막 단추는 사용자가 직접 누른다.")));
+            "message", requested ? resources.text(BrowserToolText.ACT_HANDED_OFF_MESSAGE) : resources.text(BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE))));
     }
 
 
     /** 고르기 칸이고 꺼지지 않았으며 선택지 가운데 그 이름이 정확히 하나일 때만 받는다. 이름이 맞지 않으면 그 칸의 선택지 이름을 함께 돌려준다. */
-    private static Optional<Map<String, Object>> selectRefusal(Map<String, Object> element, String option, int number) {
+    private Optional<Map<String, Object>> selectRefusal(Map<String, Object> element, String option, int number) {
         if (!"select".equals(element.get("kind")) || Boolean.TRUE.equals(element.get("disabled"))) {
-            return refuse("invalid_step", number + "번째 단계는 고르기 칸이 아니거나 꺼진 칸이다. 고르기는 kind 가 select 인 칸에만 한다.");
+            return refuse("invalid_step", resources.text(BrowserToolText.ACT_NOT_SELECT_MESSAGE, number));
         }
         List<?> options = element.get("options") instanceof List<?> names ? names : List.of();
         if (options.stream().filter(option::equals).count() == 1) {
@@ -222,7 +226,7 @@ final class McpBrowserActPlan {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "invalid_step");
-        body.put("message", number + "번째 단계의 선택지 이름이 그 칸에 정확히 하나 있지 않다. options 의 이름 하나를 그대로 넣어 다시 부른다.");
+        body.put("message", resources.text(BrowserToolText.ACT_OPTION_MESSAGE, number));
         body.put("options", options);
         return Optional.of(body);
     }
@@ -247,7 +251,7 @@ final class McpBrowserActPlan {
      *
      * @param repeated 탭 렌더러 종료가 연달아 났는가
      */
-    static Map<String, Object> cdpFailure(Throwable error, String done, boolean repeated) {
+    Map<String, Object> cdpFailure(Throwable error, String done, boolean repeated) {
         return CdpFailure.crashed(error) ? crashed(done, false, repeated) : unavailable();
     }
 
@@ -258,76 +262,69 @@ final class McpBrowserActPlan {
      *
      * @param filling 조작 중이었는가. 조작이면 채우던 값이 사라졌다고 알린다. 읽기와 누르기는 채운 값이 없을 수 있어 단정하지 않는다
      */
-    static Map<String, Object> crashed(String done, boolean filling, boolean repeated) {
+    Map<String, Object> crashed(String done, boolean filling, boolean repeated) {
         if (repeated) {
             return McpToolService.jsonFailure(
-                Map.of("status", "tab_crashed", "message", "화면이 연달아 멈췄다. 「내 브라우저」 의 자원이 모자란 것으로 보인다. " + done + ". "
-                    + "같은 주소를 다시 열지 않고 여기서 멈춘다. 사용자에게 브라우저가 잠시 불안정해 하지 못했다고 알린다."),
+                Map.of("status", "tab_crashed", "message", resources.text(BrowserToolText.TAB_CRASHED_REPEATED_MESSAGE, done)),
                 ToolFailureText.askUser("tab_crashed"));
         }
         return McpToolService.jsonFailure(
-            Map.of("status", "tab_crashed", "message", "화면이 멈췄다(브라우저 메모리 부족 등). " + done + ". "
-                + (filling ? "그 화면에 채우던 값은 저장되지 않고 사라졌다" : "그 화면에 저장하지 않은 값이 있었다면 사라졌다") + "."),
+            Map.of("status", "tab_crashed", "message", resources.text(BrowserToolText.TAB_CRASHED_MESSAGE, done, filling ? resources.text(BrowserToolText.LOST_FILLING) : resources.text(BrowserToolText.LOST_UNSAVED))),
             ToolFailureText.alternative("tab_crashed",
-                "browser_page_open 으로 같은 주소를 다시 연다. 다시 멈추면 사용자에게 알린다"));
+                resources.text(BrowserToolText.TAB_CRASHED_NEXT)));
     }
 
 
-    /** 응답하지 않던 「내 브라우저」 를 다시 켰다는 안내다. 목록과 열기 결과의 {@code browser_restarted} 칸에 넣는다. */
-    static final String RESTARTED_NOTICE = "「내 브라우저」 가 응답하지 않아 다시 켰다. 열려 있던 화면은 사라졌고 로그인은 남아 있다. 사용자에게도 이렇게 알린다.";
-
-
     /** 탭 번호를 받는 도구가 다시 켠 브라우저를 만났다. 그 탭은 사라졌으므로 하지 않았다. */
-    static Map<String, Object> restarted() {
+    Map<String, Object> restarted() {
         return McpToolService.jsonFailure(
-            Map.of("status", "browser_restarted", "message", RESTARTED_NOTICE + " 그 화면에서 하려던 일은 하지 않았다."),
-            ToolFailureText.alternative("browser_restarted", "browser_page_open 으로 필요한 주소를 다시 열고 그 화면에서 이어서 한다"));
+            Map.of("status", "browser_restarted", "message", resources.text(BrowserToolText.BROWSER_RESTARTED_MESSAGE)),
+            ToolFailureText.alternative("browser_restarted", resources.text(BrowserToolText.BROWSER_RESTARTED_NEXT)));
     }
 
 
     /** 응답하지 않는 「내 브라우저」 를 자원 부족 신호가 쌓여 되살리지 않았다. */
-    static Map<String, Object> strained() {
+    Map<String, Object> strained() {
         return McpToolService.jsonFailure(
-            Map.of("status", "browser_strained", "message", "「내 브라우저」 의 자원이 부족해 잠시 쓸 수 없다. 아무것도 하지 않았다. "
-                + "다른 주소를 열거나 같은 호출을 되풀이하지 않는다. 사용자에게 잠시 뒤 다시 하겠다고 알린다."),
+            Map.of("status", "browser_strained", "message", resources.text(BrowserToolText.BROWSER_STRAINED_MESSAGE)),
             ToolFailureText.askUser("browser_strained"));
     }
 
 
-    static Map<String, Object> unavailable() {
+    Map<String, Object> unavailable() {
         return McpToolService.jsonFailure(
-            Map.of("status", "unavailable", "message", "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않고 잠시 뒤 다시 해 보겠다고 알린다."),
-            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다"));
+            Map.of("status", "unavailable", "message", resources.text(BrowserToolText.UNAVAILABLE_MESSAGE)),
+            ToolFailureText.alternative("unavailable", resources.text(BrowserToolText.UNAVAILABLE_NEXT)));
     }
 
 
-    static Map<String, Object> loginInProgress() {
-        return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "message", "로그인이 진행 중이다. 끝난 뒤 다시 한다."),
+    Map<String, Object> loginInProgress() {
+        return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "message", resources.text(BrowserToolText.LOGIN_IN_PROGRESS_MESSAGE)),
             ToolFailureText.askUser("login_in_progress"));
     }
 
 
-    static Map<String, Object> readOnly() {
-        return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다."),
+    Map<String, Object> readOnly() {
+        return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", resources.text(BrowserToolText.READ_ONLY_RUN_MESSAGE)),
             ToolFailureText.askUser("read_only_run"));
     }
 
 
-    static Map<String, Object> startFailure(ErrorCode code) {
+    Map<String, Object> startFailure(ErrorCode code) {
         return code == ErrorCode.BROWSER_CAPACITY ? capacity() : unavailable();
     }
 
 
-    static Map<String, Object> capacity() {
+    Map<String, Object> capacity() {
         return McpToolService.jsonFailure(
-            Map.of("status", "browser_capacity", "message", "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요"),
+            Map.of("status", "browser_capacity", "message", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE)),
             ToolFailureText.askUser("browser_capacity"));
     }
 
 
-    static Map<String, Object> humanHeld(String done) {
+    Map<String, Object> humanHeld(String done) {
         return McpToolService.jsonFailure(
-            Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. " + done + "."),
+            Map.of("status", "human_held", "message", resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done)),
             ToolFailureText.askUser("human_held"));
     }
 }
