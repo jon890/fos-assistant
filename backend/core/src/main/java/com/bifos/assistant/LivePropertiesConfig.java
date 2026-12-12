@@ -14,6 +14,7 @@ import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.task.config.BriefingResumeProperties;
+import com.bifos.assistant.task.config.BriefingWebProperties;
 import com.bifos.assistant.taskcatalog.config.TaskSuggestProperties;
 import com.bifos.assistant.usage.execution.config.UserExecutionProperties;
 import com.bifos.assistant.usage.pricing.config.PricingProperties;
@@ -48,6 +49,12 @@ public class LivePropertiesConfig {
     @Bean
     public LiveProperties<BriefingResumeProperties> briefingResumePropertiesLive(BriefingResumeProperties value) {
         return LiveProperties.fixed(BriefingResumeProperties.class, value);
+    }
+
+
+    @Bean
+    public LiveProperties<BriefingWebProperties> briefingWebPropertiesLive(BriefingWebProperties value) {
+        return LiveProperties.fixed(BriefingWebProperties.class, value);
     }
 
 

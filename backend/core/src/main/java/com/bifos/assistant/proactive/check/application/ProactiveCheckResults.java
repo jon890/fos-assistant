@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.proactive.check.domain.BriefingWebLines;
 import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.EMPTY_ANSWER_NOTICE;
 import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.INVALID_RESULT_NOTICE;
 import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.NOTHING_NEW_NOTICE;
@@ -25,6 +26,8 @@ import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import java.time.Instant;
+import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Map;
@@ -61,6 +64,8 @@ class ProactiveCheckResults {
     private volatile CheckResultMaterial material;
     /** 아침 브리핑의 답 끝에서 뗀 알림용 요약 한 줄이다. 다른 계기이거나 모델이 쓰지 않았으면 null 이다. */
     private volatile String noticeSummary;
+    /** 브리핑 답에 둔 웹 서비스 로그인 줄이다. */
+    private volatile List<BriefingWebLines.Login> webLogins = List.of();
 
 
     /** @param event 사건 실행이 살펴본 새 항목. 다른 계기는 null */
@@ -183,6 +188,15 @@ class ProactiveCheckResults {
      * 일을 끝났다고 표시했으면 멈춘 일이 없는 브리핑과 같게 정한다.
      */
     CheckAnswer briefingAnswer(String modelAnswer, BriefingContext context) {
+        return briefingAnswer(modelAnswer, context, Map.of());
+    }
+
+
+    /**
+     * @param webOutcomes 웹 서비스마다의 결과. 웹 서비스가 있으면 로그인 줄과 읽지 못한 줄을 답에 둔다(briefing-personalization 설계 「답 고치기」). 그 줄이 있으면
+     * 빈 답이어도 대화에 남긴다
+     */
+    CheckAnswer briefingAnswer(String modelAnswer, BriefingContext context, Map<String, BriefingWebOutcomes.Outcome> webOutcomes) {
         // 답 끝의 알림용 요약 줄은 대화에 남기지 않고 브리핑 푸시 본문으로만 쓴다(알림 스펙 DECISION25)
         NoticeSummary notice = NoticeSummary.split(modelAnswer);
         noticeSummary = notice.summary();
@@ -192,6 +206,7 @@ class ProactiveCheckResults {
                 .map(line -> plugin.title() + ": " + line.text()))
             .collect(Collectors.joining("\n"));
         String reply = output;
+        boolean keep = false;
         if (!context.stops().isEmpty()) {
             Set<String> done = BriefingStopLines.doneIds(output, context.stops());
             if (!done.isEmpty()) {
@@ -201,10 +216,21 @@ class ProactiveCheckResults {
             if (done.size() < context.stops().size()) {
                 // 멈춘 일은 빈 답이어도 남긴다. 다시 만들기는 결과 전달 turn 만 빼므로 드물게 다음 버전이 생길 수 있어, 이어 하기는
                 // 이 첫 버전에서 항목을 찾는다(resume-yesterday 설계 "답 고치기").
-                outcome = CheckOutcome.FINDINGS;
-                return new CheckAnswer(fixed, false, false);
+                keep = true;
             }
             reply = fixed;
+        }
+        List<BriefingWebLines.Service> services = webServices(context, webOutcomes);
+        if (!services.isEmpty()) {
+            BriefingWebLines.Applied applied = BriefingWebLines.apply(reply, services, context.stops().stream().map(BriefingContext.Stop::id).toList(),
+                keep ? "" : fallback);
+            reply = applied.answer();
+            webLogins = applied.logins();
+            keep = keep || applied.added();
+        }
+        if (keep) {
+            outcome = CheckOutcome.FINDINGS;
+            return new CheckAnswer(reply, false, false);
         }
         String answer = reply == null ? "" : reply.strip();
         if (answer.isEmpty() || SILENT.equals(answer)) {
@@ -217,6 +243,28 @@ class ProactiveCheckResults {
         }
         outcome = CheckOutcome.FINDINGS;
         return new CheckAnswer(reply, false, false);
+    }
+
+
+    /** 웹 서비스마다의 결과를 답 고치기의 재료로 바꾼다. 스위치가 꺼져 읽지 않은 서비스는 그 까닭 글의 읽지 못한 줄이다. */
+    private static List<BriefingWebLines.Service> webServices(BriefingContext context, Map<String, BriefingWebOutcomes.Outcome> outcomes) {
+        List<BriefingWebLines.Service> services = new ArrayList<>();
+        for (BriefingContext.Web web : context.web()) {
+            BriefingWebOutcomes.Outcome end = outcomes.getOrDefault(web.id(), BriefingWebOutcomes.Outcome.NOT_READ);
+            services.add(new BriefingWebLines.Service(web.id(), web.name(), switch (end) {
+                case READ -> BriefingWebLines.End.READ;
+                case LOGIN_REQUIRED -> BriefingWebLines.End.LOGIN;
+                case NOT_READ -> BriefingWebLines.End.FAILED;
+            }, null));
+        }
+        context.webOff().forEach(web -> services.add(new BriefingWebLines.Service(web.id(), web.name(), BriefingWebLines.End.FAILED, context.webOffNote())));
+        return services;
+    }
+
+
+    /** 답에 둔 웹 서비스 로그인 줄이다. 브리핑 줄의 짚은 일 기록에 함께 적는다. */
+    List<BriefingWebLines.Login> webLogins() {
+        return webLogins;
     }
 
 

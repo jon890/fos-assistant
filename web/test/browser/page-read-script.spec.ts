@@ -571,6 +571,88 @@ test("펼치기 명령은 free_click 이 그대로일 때만 누른다", async (
   ).toBe(1);
 });
 
+test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙고, 쓰기로 정한 요소에는 붙지 않는다", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <a href="https://example.invalid/projects">모든 프로젝트 보기</a>
+    <a href="#top">위로</a>
+    <a href="https://example.invalid/menu" aria-expanded="false">링크 메뉴</a>
+    <button type="button" aria-expanded="false">더 보기</button>
+    <button type="button" aria-pressed="false">좋아요</button>
+    <button type="button">다음 달</button>
+    <div role="tab" tabindex="0">탭 하나</div>
+    <div role="option" tabindex="0">선택지 하나</div>
+    <div role="switch" aria-checked="true" tabindex="0">알림</div>
+    <label><input type="checkbox">동의</label>
+    <form><button>제출 단추</button></form>
+    <button type="button" disabled>꺼진 단추</button>`);
+  const rows = (
+    (await page.evaluate(read())) as {
+      elements: (Judged & { click_kind?: string })[];
+    }
+  ).elements;
+  const kinds = Object.fromEntries(
+    rows
+      .filter((row) => row.click_kind)
+      .map((row) => [row.label, row.click_kind]),
+  );
+
+  expect(kinds).toEqual({
+    위로: "undecided",
+    "링크 메뉴": "tab_like",
+    "다음 달": "undecided",
+    "탭 하나": "tab_like",
+    "선택지 하나": "tab_like",
+  });
+});
+
+test("넓힌 누르기 명령은 넓힌 누르기 종류가 그대로인 요소만 누르고, 넓히지 않은 명령은 지금처럼 거절한다", async ({
+  page,
+}) => {
+  await page.setContent(
+    `<button type="button" id="next">다음 달</button>
+     <button type="button" id="like" aria-pressed="false">좋아요</button>`,
+  );
+  await page.evaluate(() => {
+    (window as unknown as { clicked: string[] }).clicked = [];
+    for (const id of ["next", "like"])
+      document
+        .getElementById(id)!
+        .addEventListener("click", () =>
+          (window as unknown as { clicked: string[] }).clicked.push(id),
+        );
+  });
+  const free = (ref: string, label: string, wide: boolean) =>
+    SOURCE.replace(
+      "__COMMAND__",
+      JSON.stringify({
+        ref,
+        op: "click",
+        kind: "button",
+        label,
+        free: true,
+        wide,
+      }),
+    );
+
+  expect(await page.evaluate(free("e1", "다음 달", false))).toMatchObject({
+    ok: false,
+  });
+  expect(await page.evaluate(free("e1", "다음 달", true))).toMatchObject({
+    ok: true,
+  });
+  // 눌림 표시 단추는 쓰기라 넓혀도 누르지 않는다
+  expect(await page.evaluate(free("e2", "좋아요", true))).toMatchObject({
+    ok: false,
+  });
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { clicked: string[] }).clicked,
+    ),
+  ).toEqual(["next"]);
+});
+
 test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 않고 문단을 나누며, 글이 비면 나누지 않는다", async ({
   page,
 }) => {

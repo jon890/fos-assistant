@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -202,6 +203,12 @@ public class BriefingSchedules implements FirstSignInListener {
     /** 요청자의 브리핑 설정이다. 줄이 없으면 만든 뒤 읽는다. 만들 수 없으면 {@code AGENT_NOT_FOUND} 다. */
     public BriefingSetting get(CurrentUser user) {
         return view(ensure(user.id()).orElseThrow(BriefingSchedules::unavailable));
+    }
+
+
+    /** 요청자의 브리핑 줄이 있게 한다. 줄이 없는 사용자는 지금 읽기처럼 만든 뒤 쓴다. 만들 수 없으면 {@code AGENT_NOT_FOUND} 다. */
+    public void requireBriefing(CurrentUser user) {
+        ensure(user.id()).orElseThrow(BriefingSchedules::unavailable);
     }
 
 
@@ -448,15 +455,21 @@ public class BriefingSchedules implements FirstSignInListener {
 
 
     public BriefingSetting withConnectors(long userId, BriefingSetting schedule) {
-        Optional<Map<String, String>> guides = transactions.execute(status -> tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING))
-            .map(items::connectorGuides).orElseGet(() -> Optional.of(Map.of()));
+        Optional<Task> briefing = transactions.execute(status -> tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING));
+        Optional<Map<String, String>> guides = briefing.map(items::connectorGuides).orElseGet(() -> Optional.of(Map.of()));
         List<BriefingSetting.Connector> rows = connections.catalog().map(catalog -> connections.ready(userId).stream()
             .filter(connection -> catalog.containsKey(connection.connectorId()))
             .map(connection -> row(connection, catalog.get(connection.connectorId()),
                 guides.map(found -> found.getOrDefault(connection.connectorId(), "")).orElse(null)))
             .sorted(Comparator.comparing(BriefingSetting.Connector::title).thenComparing(BriefingSetting.Connector::connectorId))
             .toList()).orElse(null);
-        return new BriefingSetting(schedule.enabled(), schedule.time(), schedule.nextFireAt(), schedule.instruction(), rows);
+        // 웹 서비스는 더한 순서다. 칸을 풀지 못하면 null 이다
+        List<BriefingSetting.WebService> web = briefing.map(items::webServices).orElseGet(() -> Optional.of(List.of()))
+            .map(found -> found.stream()
+                .map(each -> new BriefingSetting.WebService(each.id(), each.name(), each.url(), each.read(), each.enabled(), each.loginRequired()))
+                .toList())
+            .orElse(null);
+        return new BriefingSetting(schedule.enabled(), schedule.time(), schedule.nextFireAt(), schedule.instruction(), rows, web);
     }
 
 

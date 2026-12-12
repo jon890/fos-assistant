@@ -48,6 +48,7 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.function.Predicate;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -611,6 +612,72 @@ class BrowserPageActsTest {
 
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_UNREACHABLE);
         assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("넓힌 누르기는 탭 모양과 정할 수 없는 단추를 넓힌 표시와 함께 누르고, 쓰기 이름 단추와 종류가 없는 단추, 켜고 끄는 요소는 받지 않는다")
+    void wideClickAcceptsTabLikeAndUndecidedButNotWrites() {
+        show("""
+            [{"ref":"e1","kind":"button","label":"다음 달","click_kind":"undecided"},
+            {"ref":"e2","kind":"button","label":"주간","click_kind":"tab_like"},
+            {"ref":"e3","kind":"button","label":"일정 삭제","click_kind":"undecided"},
+            {"ref":"e4","kind":"button","label":"검색"},
+            {"ref":"e5","kind":"input","label":"알림","toggle":true,"checked":false}]""");
+
+        assertThat(acts.click(OWNER, unread(), "e1", url -> false, false).status()).as("범위 밖의 누르기는 지금 그대로다").isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(service.count("screen.act")).isZero();
+
+        assertThat(acts.click(OWNER, unread(), "e1", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(OWNER, unread(), "e2", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(OWNER, unread(), "e3", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(OWNER, unread(), "e4", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(OWNER, unread(), "e5", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(service.acts).hasSize(2).allSatisfy(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo("click");
+            assertThat(step.free()).isTrue();
+            assertThat(step.wide()).as("서비스가 넓힌 종류로 다시 확인하게 하는 표시").isTrue();
+        }));
+    }
+
+
+    @Test
+    @DisplayName("넓힌 누르기의 탭 모양 링크가 다른 문서로 가면 목적지가 맡는 사이트 판정을 지나야 누르고, 같은 문서 안의 자리 옮기기 링크는 그대로 누른다")
+    void wideClickJudgesLinkDestination() {
+        show("""
+            [{"ref":"e1","kind":"link","label":"링크 메뉴","href":"https://other.example.org/menu","click_kind":"tab_like"},
+            {"ref":"e2","kind":"link","label":"주간","href":"https://booking.example.com/week","click_kind":"tab_like"},
+            {"ref":"e3","kind":"link","label":"위로","href":"https://booking.example.com/apply#top","click_kind":"undecided"}]""");
+        List<String> judged = new ArrayList<>();
+        Predicate<String> outside = url -> {
+            judged.add(url);
+            return url.contains("other.example.org");
+        };
+
+        assertThat(acts.click(OWNER, unread(), "e1", outside, true).status()).as("밖으로 가는 탭 모양 링크").isEqualTo(PageClick.Status.OWNED_SITE);
+        assertThat(service.count("screen.act")).isZero();
+        assertThat(judged).contains("https://other.example.org/menu");
+
+        assertThat(acts.click(OWNER, unread(), "e2", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(judged).contains("https://booking.example.com/week");
+        assertThat(acts.click(OWNER, unread(), "e3", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(judged).as("같은 문서의 조각 링크는 목적지 판정을 거치지 않는다").noneMatch(url -> url.contains("#top"));
+        assertThat(service.acts).hasSize(2).as("넓힌 누르기는 링크도 옮기지 않고 요소를 누른다")
+            .allSatisfy(act -> assertThat(act.steps()).extracting(ActStep::action).containsExactly("click"));
+    }
+
+
+    @Test
+    @DisplayName("이름이 상한에 닿았거나 두 칸 글자 때문에 한 칸 앞에서 잘렸을 수 있는 단추는 넓힌 누르기로 받지 않는다")
+    void wideClickRefusesClippedNames() {
+        show("[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"" + "다".repeat(78) + "😀" + "\",\"click_kind\":\"undecided\"},"
+            + "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"" + "다".repeat(79) + "\",\"click_kind\":\"undecided\"},"
+            + "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"" + "다".repeat(78) + "\",\"click_kind\":\"undecided\"}]");
+
+        assertThat(acts.click(OWNER, unread(), "e1", url -> false, true).status()).as("UTF-16 길이 80").isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(OWNER, unread(), "e2", url -> false, true).status()).as("79자 뒤의 두 칸 글자에서 잘린 이름일 수 있다")
+            .isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(OWNER, unread(), "e3", url -> false, true).status()).as("길이 78").isEqualTo(PageClick.Status.CLICKED);
     }
 
 

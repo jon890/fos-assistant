@@ -12,10 +12,12 @@ import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 플러그인이 보낸 줄과 안내, 멈춘 일을 브리핑 입력의 구역으로 만든다. */
+/** 플러그인이 보낸 줄과 안내, 멈춘 일, 웹 서비스를 브리핑 입력의 구역으로 만든다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BriefingInput {
 
+    /** 웹 서비스 구역의 머리다. 이름, 주소, 읽을 것은 사용자가 더한 값이라 외부 자료로 감싸지 않는다. */
+    static final String WEB_HEADING = "웹 서비스(기본 비서가 내 브라우저로 직접 읽는다)";
     private static final DateTimeFormatter STOPPED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
 
@@ -46,6 +48,15 @@ final class BriefingInput {
             input.append("\n\n플러그인 브리핑 안내");
             for (var guide : context.guides()) {
                 input.append(heading(guide.title(), guide.agents())).append('\n').append(guide.instruction());
+            }
+        }
+        if (!context.web().isEmpty()) {
+            input.append("\n\n").append(WEB_HEADING);
+            for (var web : context.web()) {
+                input.append("\n- ").append(web.id())
+                    .append(" | 이름: ").append(oneLine(web.name()))
+                    .append(" | 주소: ").append(oneLine(web.url()))
+                    .append(" | 읽을 것: ").append(oneLine(web.read()));
             }
         }
         if (!context.excluded().isEmpty()) {

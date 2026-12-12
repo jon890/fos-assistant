@@ -413,6 +413,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (step.allowHuman()) {
             row.put("allowHuman", true);
         }
+        if (step.wide()) {
+            row.put("wide", true);
+        }
         return row;
     }
 

@@ -35,6 +35,8 @@ export interface ScreenRow extends TargetRow {
   reason: string;
   /** 승인 없이 눌러도 되는가. */
   free: boolean;
+  /** 읽기만 하는 범위가 넓힌 누르기로 받을 수 있는 요소인가. 읽기 식이 붙인 누르기 종류(click_kind)가 있는 단추와 링크다. */
+  wide: boolean;
   /** 링크의 지금 목적지다. 링크가 아니면 빈 글이다. */
   href: string;
 }
@@ -101,6 +103,12 @@ export function screenRows(
         row.toggle !== true &&
         row.disabled !== true &&
         (kind === "link" ? href !== "" : kind === "button"),
+      wide:
+        !human &&
+        (row.click_kind === "tab_like" || row.click_kind === "undecided") &&
+        row.toggle !== true &&
+        row.disabled !== true &&
+        (kind === "link" || kind === "button"),
     });
   }
   return out;

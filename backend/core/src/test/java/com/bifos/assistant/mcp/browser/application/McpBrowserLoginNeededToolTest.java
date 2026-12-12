@@ -53,7 +53,7 @@ class McpBrowserLoginNeededToolTest {
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final McpBrowserTabTools pageTools = mock(McpBrowserTabTools.class);
-    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools);
+    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none());
     private final AgentExecution origin = mock(AgentExecution.class);
     private McpCaller caller;
 

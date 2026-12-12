@@ -162,6 +162,29 @@ class BrowserLoginRequester implements BrowserLoginRequests {
 
 
     @Override
+    public String reloginOnly(CurrentUser user, Long originExecutionId, String tabId) {
+        try {
+            Relogin result = relogin.attemptUnattended(user.id(), tabId, originExecutionId);
+            if (result.done()) {
+                relogin.reload(user.id(), tabId);
+                return RELOGGED;
+            }
+            // 카드가 이어받지 않는다. 사람 단계에서 멈춘 로그인 탭을 닫고 잠금을 놓는다
+            relogin.discard(user.id(), result);
+            if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
+                relogin.reload(user.id(), tabId);
+                return REFRESHED;
+            }
+            alerts.blocked(user.id(), result);
+            return UNATTENDED;
+        } catch (RuntimeException ex) {
+            log.warn("unattended relogin failed kind={}", ex.getClass().getSimpleName());
+            return UNATTENDED;
+        }
+    }
+
+
+    @Override
     public Optional<String> existingAt(CurrentUser user, Long originExecutionId, String site) {
         try {
             return actions.findByDedupeKey(siteLoginKey(user.id(), originExecutionId, site)).map(action -> {

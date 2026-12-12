@@ -58,6 +58,11 @@ final class LoginEntry {
      * 때 지운다. 저장 비밀번호는 넣은 뒤 바로 지워 여기 두지 않는다(설계 「PR8 화면 요약」, 스펙 REQ7).
      */
     byte[] savedUsername;
+    /**
+     * 이 흐름에서 저장 비밀번호를 넣고 제출한 줄의 사이트다(계정 사이트일 수 있다). 다시 로그인이 인증번호나 휴대폰 승인에서 멈춰 카드가 이어받고 사람이 그
+     * 단계를 마치면, 카드 값 없이 끝나도 그 줄의 확인 안 됨을 쓸 수 있음으로 바꾼다(in-chat-login 스펙 REQ39). 넣지 않았으면 null 이다. 값이 아니다.
+     */
+    String savedValuesSite;
     /** 판단을 도는 실행 안에서 부르는가. 다시 로그인이 플러그인 호출이나 MCP 호출 안에서 부를 때 참이고, 카드가 이어받으면 거짓이다. */
     boolean child;
     /**
@@ -301,10 +306,14 @@ final class LoginEntry {
     }
 
 
-    /** 사이트에 넣고 제출했거나 원격 화면에서 감지한 비밀번호로 저장 후보를 바꾼다. 앞선 값은 지운다. */
+    /**
+     * 사이트에 넣고 제출했거나 원격 화면에서 감지한 비밀번호로 저장 후보를 바꾼다. 앞선 값은 지운다. 새 값이 앞서 넣은 저장값을 대신하므로 저장값 확인 표시도 지운다.
+     * 새 값이 수명 10분이 지나 지워진 뒤 끝나도 넣었던 저장값을 확인된 것으로 기록하지 않게 하려는 것이다.
+     */
     void usePassword(byte[] value) {
         password = replace(password, value);
         passwordFromHeld = false;
+        savedValuesSite = null;
     }
 
 

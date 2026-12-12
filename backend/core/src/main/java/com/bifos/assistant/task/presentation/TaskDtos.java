@@ -43,6 +43,14 @@ public final class TaskDtos {
     public record BriefingInstructionRequest(String instruction) {
     }
 
+    /** 아침 브리핑에 웹 서비스를 더한다. {@code site} 는 저장한 로그인 사이트, {@code url} 은 바로 열 주소이고 둘 가운데 하나는 준다. 검사는 서비스가 한다. */
+    public record BriefingWebServiceRequest(String site, String url, String read) {
+    }
+
+    /** 아침 브리핑 웹 서비스의 켜짐이나 읽을 것을 바꾼다. null 인 칸은 그대로 둔다. */
+    public record BriefingWebServicePatch(Boolean enabled, String read) {
+    }
+
     /** 아침 브리핑 설정 바꾸기다. {@code time} 은 {@code HH:mm} 이다. */
     public record BriefingRequest(boolean enabled, @NotBlank String time) {
     }

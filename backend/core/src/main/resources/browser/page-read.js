@@ -179,6 +179,28 @@
         el.tagName.toLowerCase() === "summary")
     );
   };
+  // 쓰기가 아닌 누르기는 아니지만 읽으려고 누를 수 있는 요소의 종류다. 탭과 선택지 모양, aria-expanded 링크는 tab_like, 그 밖의
+  // 정할 수 없는 단추와 링크(이름 없는 단추, 제자리 링크)는 undecided 다. 쓰기로 정한 요소(켜고 끄는 요소, 눌림 표시 단추, 사람 몫,
+  // 꺼진 요소, 제출 단추)와 free_click 요소에는 붙이지 않는다. 서버가 읽기만 하는 범위에서 넓힌 누르기로 받을지 정한다
+  const clickKindOf = (el, kind, row) => {
+    if (row.free_click || (kind !== "button" && kind !== "link")) return "";
+    if (
+      row.human_only ||
+      row.disabled ||
+      row.toggle ||
+      el.hasAttribute("aria-pressed") ||
+      (el.form && (el.type === "submit" || el.type === "image"))
+    )
+      return "";
+    const role = roleOf(el);
+    if (
+      role === "option" ||
+      role === "tab" ||
+      (kind === "link" && el.hasAttribute("aria-expanded"))
+    )
+      return "tab_like";
+    return "undecided";
+  };
   let optionCount = 0;
   const elements = [];
   const nodes = [];
@@ -263,6 +285,8 @@
       row.options = names;
     }
     if (freeOf(el, kind, row)) row.free_click = true;
+    const clickKind = clickKindOf(el, kind, row);
+    if (clickKind) row.click_kind = clickKind;
     elements.push(row);
     nodes.push(el);
   }
@@ -302,7 +326,10 @@
       row.label !== command.label ||
       (row.human_only && !allowedHuman) ||
       row.disabled ||
-      (command.free && !row.free_click) ||
+      // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다
+      (command.free &&
+        !row.free_click &&
+        !(command.wide === true && !!row.click_kind)) ||
       (intent === "focus" &&
         (row.readonly || (row.kind === "editor" && !el.isContentEditable))) ||
       (intent === "paragraph" && row.kind !== "editor")

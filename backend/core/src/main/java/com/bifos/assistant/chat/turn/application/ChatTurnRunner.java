@@ -268,6 +268,8 @@ public class ChatTurnRunner {
                     chatTurnLifecycle.continuedAnswerId(conversation.id(), intent)));
             }
 
+            // [이어 하기] 로 보낸 글의 turn 이면 Hermes 로 보내기 전에 루트 실행을 알린다. 웹 서비스 읽기 turn 의 브라우저 범위가 이 번호로 정해진다
+            replyInput.resumeStarted(user, conversation.id(), resumesOf(intent), pending.execution().id());
             if (turns.isStopConfirmed(handle)
                 || turns.shouldStopBeforeSubmit(pending.execution().id())) {
                 return chatTurnStopper.stoppedTurn(handle, pending, null, choice, startedAt);
