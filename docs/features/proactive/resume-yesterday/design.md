@@ -209,6 +209,8 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 ### 이어 하기 API(PR2)
 
+개정(2026-12-12): `resume_items` 항목이 웹 서비스의 로그인 줄도 담는다. 그 항목은 `web` 과 `runExecutionIds` 를 갖고 멈춤 열쇠가 없다. [이어 하기] 는 멈춘 일을 다시 시키는 대신 "<이름> 로그인하고 다시 읽어 줘" 를 대기 줄에 넣고, 그 turn 의 입력에는 "멈춘 일 기록" 대신 웹 서비스 다시 읽기 구역이 들어간다. 그 turn 의 로그인 카드는 다음 브리핑의 멈춘 일로 모으지 않는다. 근거는 [브리핑 맞춤 지침 설계](../briefing-personalization/design.md) 의 "로그인 줄과 이어 하기" 다.
+
 개정(2026-12-08): 누른 표시를 적는 곳을 포트 `ResumeMarks` 로 뺐다. 근거는 [맡길 일 목록 설계](../../agent/task-catalog/design.md) 의 "이어 하기(PR3)" 다. 브리핑 답 항목(`resume_items`)과 맡길 일 탭 카드가 같은 판정과 다시 시키기 흐름(`BriefingResume`)을 쓴다. 탭 카드의 표시는 판단 피드백 사건이다. 잠금은 요청자의 사용자 줄을 먼저, 그다음 브리핑 줄을 잡는다. 탭에서 다시 시킨 멈춤이 든 항목은 이미 다시 시킨 것(`ALREADY_RUNNING`)으로 본다. 대기 글의 참조(`ResumeRef`)는 탭 종류(`catalog: {lead, stops}`)를 더 갖고, 취소 사건과 "멈춘 일 기록" 구역이 종류로 나눈다. 아래 본문의 "브리핑 줄 하나를 잠근다" 는 이 순서로 읽는다.
 
 `POST /api/v1/briefing/resume`, 본문 `{ "messageId": 8812, "itemId": "r1" }`.
