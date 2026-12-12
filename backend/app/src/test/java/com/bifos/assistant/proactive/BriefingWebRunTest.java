@@ -8,11 +8,20 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
+import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.util.UUID;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
-import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
@@ -93,6 +102,15 @@ class BriefingWebRunTest extends EventWatchTestSupport {
     @Autowired
     ChatMessageRepository messages;
 
+    @Autowired
+    HandoffLoginTurns loginTurns;
+
+    @Autowired
+    BrowserToolAccess toolAccess;
+
+    @Autowired
+    NotificationRepository notifications;
+
     private CurrentUser owner;
     private Task task;
 
@@ -112,6 +130,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
     @AfterEach
     void cleanRuns() {
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", owner.id());
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
     }
 
 
@@ -221,7 +240,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         ResumeItems.Item item = lastCheck().resumeItems().item("r1").orElseThrow();
         assertThat(item.runExecutionIds()).as("읽기 turn 의 루트 실행").hasSize(1);
         Long readRoot = item.runExecutionIds().get(0);
-        assertThat(webServices.resumed(owner.id(), readRoot)).map(BriefingContext.Web::url).contains(CALENDAR);
+        assertThat(webServices.resumed(owner.id(), readRoot)).map(scope -> scope.service().url()).contains(CALENDAR);
         BrowserScopeAccess access = scope.access(caller(readRoot));
         assertThat(access.scoped()).isTrue();
         assertThat(access.root().briefing()).isFalse();
@@ -292,6 +311,135 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(run.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         assertThat(briefingAnswer().content()).startsWith("오늘 확인할 것이 있어요.")
             .contains("<result title=\"웹 서비스\">", "<item emoji=\"⚠️\" note=\"읽지 못했어요\">example.com</item>");
+        // 실패 줄만 있는 날에도 답이 남았으므로 브리핑 알림을 보낸다
+        assertThat(notifications.findAll()).filteredOn(notification -> notification.userId().equals(owner.id())).singleElement()
+            .satisfies(notification -> assertThat(notification.kind()).isEqualTo(NotificationKind.MORNING_BRIEFING));
+    }
+
+
+    @Test
+    @DisplayName("웹 서비스 여섯 개를 넣으면 여섯 개가 모두 입력의 웹 서비스 구역에 들어간다")
+    void sixWebServicesAllEnterInput() throws InterruptedException {
+        for (int i = 1; i <= 6; i++) {
+            webSettings.add(owner, null, "https://site" + i + ".example.com/page" + i, "읽을 것 " + i);
+        }
+
+        TaskRun run = fire(SEVEN);
+
+        assertThat(run.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        HermesRunCommand sent = stub().received().getLast();
+        for (int i = 1; i <= 6; i++) {
+            assertThat(sent.input()).contains("주소: https://site" + i + ".example.com/page" + i + " | 읽을 것: 읽을 것 " + i);
+        }
+    }
+
+
+    @Test
+    @DisplayName("일주일이 넘은 브리핑 답의 로그인 줄은 이어 하기를 받지 않고 그만둔 일로 답하며 읽기 turn 을 열지 않는다")
+    void resumeOfOldLoginLineIsRefused() throws InterruptedException {
+        webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
+        loginRequiredBriefing();
+        Long answerId = briefingAnswer().id();
+        int before = stub().received().size();
+
+        clock.set(SEVEN.plus(Duration.ofDays(7)).plusSeconds(120));
+        ResumeAnswer old = resume.resume(owner, answerId, "r1");
+
+        assertThat(old.outcome()).isEqualTo(ResumeOutcome.STOPPED);
+        awaitIdle();
+        assertThat(stub().received()).as("다시 시키지 않는다").hasSize(before);
+        assertThat(lastCheck().resumeItems().item("r1").orElseThrow().runExecutionIds()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("읽기 turn 이 열린 뒤 그 웹 서비스를 끄면 그 turn 의 브라우저 도구는 보통 대화의 권한으로 풀리지 않고 모두 거절된다")
+    void readTurnIsRefusedAfterServiceSwitchedOff() throws InterruptedException {
+        webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
+        String webId = webId(0);
+        Long readRoot = readTurnRoot();
+
+        webSettings.update(owner, webId, false, null);
+
+        assertThat(webServices.resumed(owner.id(), readRoot)).as("범위는 그대로이고 서비스만 빈다").contains(new ResumeScope(null));
+        BrowserScopeAccess access = scope.access(caller(readRoot));
+        assertThat(access.scoped()).isFalse();
+        assertThat(access.refusal()).as("판정하지 않는 실행이 되지 않는다").isNotNull();
+        assertThat(toolAccess.readOnlyScope(caller(readRoot), "넘기지 않았다")).as("카드를 띄우는 도구").isPresent();
+    }
+
+
+    @Test
+    @DisplayName("읽기 turn 이 열린 뒤 그 웹 서비스를 지워도 그 turn 의 브라우저 도구는 모두 거절된다")
+    void readTurnIsRefusedAfterServiceDeleted() throws InterruptedException {
+        webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
+        String webId = webId(0);
+        Long readRoot = readTurnRoot();
+
+        webSettings.delete(owner, webId);
+
+        assertThat(scope.access(caller(readRoot)).refusal()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("읽기 turn 이 띄운 로그인 카드를 마친 뒤 이어 가는 turn 도 같은 웹 서비스 하나만 범위라, 다른 사이트 열기와 글 넣기가 거절된다")
+    void turnContinuedAfterLoginCardKeepsOneServiceScope() throws InterruptedException {
+        webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
+        webSettings.add(owner, null, "https://news.example.org/today", "머리기사 세 개");
+        Long readRoot = readTurnRoot();
+        AgentExecution read = executions.findById(readRoot).orElseThrow();
+        // 카드를 마치면 새 루트 실행으로 이어 간다
+        AgentExecution next = continuedRun(read);
+
+        loginTurns.continued(owner.id(), readRoot, next.id());
+
+        assertThat(lastCheck().resumeItems().item("r1").orElseThrow().runExecutionIds()).containsExactly(readRoot, next.id());
+        assertThat(webServices.resumed(owner.id(), next.id())).map(found -> found.service().url()).contains(CALENDAR);
+        BrowserScopeAccess access = scope.access(caller(next.id()));
+        assertThat(access.scoped()).as("글 넣기와 쓰기 누르기는 범위가 있는 루트에서 거절된다").isTrue();
+        assertThat(access.root().briefing()).isFalse();
+        assertThat(scope.beforeOpen(access.root(), CALENDAR)).isEmpty();
+        assertThat(String.valueOf(scope.beforeOpen(access.root(), "https://news.example.org/today").orElseThrow())).contains("outside_service");
+        assertThat(String.valueOf(scope.beforeOpen(access.root(), "https://www.example.net/").orElseThrow())).contains("outside_service");
+        assertThat(String.valueOf(toolAccess.readOnlyScope(caller(next.id()), "넘기지 않았다").orElseThrow())).contains("read_only");
+
+        // 보통 turn 에서 이어 가는 turn 은 범위가 없다
+        AgentExecution plain = continuedRun(read);
+        AgentExecution after = continuedRun(read);
+        loginTurns.continued(owner.id(), plain.id(), after.id());
+        assertThat(scope.access(caller(after.id()))).isEqualTo(BrowserScopeAccess.NONE);
+    }
+
+
+    /** 달력이 로그인이 필요한 채로 끝난 브리핑을 돌린다. 답에 r1 로그인 줄이 남는다. */
+    private void loginRequiredBriefing() throws InterruptedException {
+        stub().willAnswer(command -> {
+            asModel(access -> {
+                assertThat(scope.beforeOpen(access.root(), CALENDAR)).isEmpty();
+                scope.loginRequired(access.root());
+            });
+            return answer(BRIEFING);
+        });
+        fire(SEVEN);
+        stub().willAnswer(command -> answer("달력을 다시 읽었어요."));
+    }
+
+
+    /** 같은 대화에서 지금 막 시작한 새 루트 실행이다. */
+    private AgentExecution continuedRun(AgentExecution previous) {
+        AgentExecution created = McpCallSigner.running(executions, owner.id(), previous.conversationId(), previous.profileName(), "root-" + UUID.randomUUID());
+        jdbc.update("UPDATE agent_execution SET started_at = ? WHERE id = ?", Timestamp.from(clock.instant()), created.id());
+        return executions.findById(created.id()).orElseThrow();
+    }
+
+
+    /** 로그인 줄의 [이어 하기] 를 눌러 연 읽기 turn 의 루트 실행이다. */
+    private Long readTurnRoot() throws InterruptedException {
+        loginRequiredBriefing();
+        assertThat(resume.resume(owner, briefingAnswer().id(), "r1").outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        awaitIdle();
+        return lastCheck().resumeItems().item("r1").orElseThrow().runExecutionIds().get(0);
     }
 
 

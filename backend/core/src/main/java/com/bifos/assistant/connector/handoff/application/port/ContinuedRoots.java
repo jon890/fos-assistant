@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.application.port;
 
 /**
- * 로그인 카드를 마치고 이어 가는 turn 의 새 루트 실행을 알린다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기」).
+ * 로그인 카드를 마치고 이어 가는 turn 의 새 루트 실행을 알린다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」).
  *
  * <p>아침 브리핑의 로그인 줄에서 [이어 하기] 로 연 읽기 turn 은 브라우저 범위가 그 웹 서비스 하나다. 그 turn 이 띄운 로그인 카드를 마치면 새 turn 과 새 루트
  * 실행이 열리는데, 이 새 루트도 같은 범위여야 한다. {@code connector} 는 브리핑을 모르므로 포트로 두고 {@code task} 가 구현한다.

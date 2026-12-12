@@ -74,8 +74,8 @@ public class BriefingStops {
     private static final Duration RECORDED_MARGIN = Duration.ofDays(1);
     private static final String ACTION = "action:";
 
-    /** 웹 항목의 읽기 turn 을 찾아볼 앞 폭이다. 로그인 줄을 누른 날이 멈춤을 모으는 폭보다 앞일 수 있다. */
-    private static final Duration WEB_READ_SCAN = Duration.ofDays(8);
+    /** 웹 항목의 읽기 turn 을 찾아볼 앞 폭이다. 로그인 줄을 누른 날이 멈춤을 모으는 폭보다 앞일 수 있다. 읽기 turn 의 범위를 찾는 폭과 같다. */
+    private static final Duration WEB_READ_SCAN = BriefingWebReads.SCAN;
 
     private final BriefingStopQueries queries;
     private final StoppedWorkReads works;

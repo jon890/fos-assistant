@@ -15,7 +15,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 브리핑 답을 저장하기 전에 웹 서비스의 로그인 줄과 읽지 못한 줄을 둔다(docs/features/proactive/briefing-personalization/design.md 의 「답 고치기」).
+ * 브리핑 답을 저장하기 전에 웹 서비스의 로그인 줄과 읽지 못한 줄을 둔다(docs/features/proactive/briefing-personalization/design.md 의 「답 고치기(PR3)」).
  *
  * <p>멈춘 일 줄 고치기({@code BriefingStopLines}) 다음에 부른다. 로그인이 필요한 서비스는 모델이 줄을 썼든 안 썼든 정해 둔 줄을 멈춘 일 줄 바로 뒤에 두고 [이어 하기] 번호를 멈춘
  * 일 번호 다음부터 붙인다. 읽지 못한 서비스에 모델 줄이 없으면 정해 둔 줄을 같은 블록 맨 뒤에 둔다. 읽은 서비스는 모델이 고른 대로 둔다. 모델이 쓴

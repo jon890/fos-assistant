@@ -14,6 +14,19 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
+import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.ApiException;
+import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -85,7 +98,9 @@ class BriefingBrowserToolsTest {
         {"ref":"e4","kind":"button","label":"일정 삭제","click_kind":"undecided"},
         {"ref":"e5","kind":"button","label":"검색"},
         {"ref":"e6","kind":"input","label":"제목","input_type":"text"},
-        {"ref":"e7","kind":"link","label":"광고","href":"https://ads.example.org/landing","free_click":true}]}}}""";
+        {"ref":"e7","kind":"link","label":"광고","href":"https://ads.example.org/landing","free_click":true},
+        {"ref":"e8","kind":"link","label":"링크 메뉴","href":"https://ads.example.org/menu","click_kind":"tab_like"},
+        {"ref":"e9","kind":"link","label":"월간","href":"https://mail.example.com/month","click_kind":"tab_like"}]}}}""";
 
     @LocalServerPort
     int port;
@@ -149,6 +164,15 @@ class BriefingBrowserToolsTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    BrowserHandovers handovers;
+
+    @Autowired
+    BriefingBrowserScope scope;
+
+    @Autowired
+    SavedLogins savedLogins;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -289,6 +313,89 @@ class BriefingBrowserToolsTest {
 
 
     @Test
+    @DisplayName("탭처럼 보이는 링크도 목적지가 넣은 웹 서비스의 사이트 밖이면 누르지 않고, 사이트 안으로 가는 탭 링크는 누른다")
+    void refusesTabLikeLinkLeavingService() throws Exception {
+        briefing(CheckTrigger.BRIEFING);
+        assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
+
+        JsonNode away = call("browser_page_click", click("e8"));
+
+        assertThat(isError(away)).as(text(away)).isTrue();
+        assertThat(text(away)).contains("outside_service");
+        assertThat(cdp.commands).as("밖으로 가는 링크는 누르는 명령도 가지 않는다").isEmpty();
+
+        JsonNode month = call("browser_page_click", click("e9"));
+
+        assertThat(isError(month)).as(text(month)).isFalse();
+        assertThat(cdp.commands).anySatisfy(command -> assertThat(command).contains("\"ref\":\"e9\"", "\"wide\":true"));
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 켤 자리가 없으면 브리핑 루트의 열기는 기다리다 capacity_wait 로 답하고, 기다리는 사이 자리가 나면 그 호출이 연다")
+    void waitsForBrowserCapacity() throws Exception {
+        briefing(CheckTrigger.BRIEFING);
+        List<AppUser> others = fillCapacity();
+        assertThat(text(call("browser_page_open", url(MAIL)))).contains("capacity_wait");
+        assertThat(cdp.sent).doesNotContain("Page.navigate");
+
+        CompletableFuture.runAsync(() -> browsers.stop(others.get(0).id()), CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
+        JsonNode opened = call("browser_page_open", url(MAIL));
+
+        assertThat(isError(opened)).as(text(opened)).isFalse();
+        assertThat(cdp.sent).contains("Page.navigate");
+    }
+
+
+    @Test
+    @DisplayName("사람이 화면을 쥐고 있어 차례를 받지 못하면 브리핑 루트의 열기는 거절되고 그 서비스의 결과는 읽지 못함이다")
+    void humanHeldScreenLeavesServiceUnread() throws Exception {
+        briefing(CheckTrigger.BRIEFING);
+        browsers.start(dad.id());
+        handovers.takeOver(dad.id(), null);
+
+        JsonNode opened = call("browser_page_open", url(MAIL));
+        JsonNode read = call("browser_page_read", json.createObjectNode());
+
+        assertThat(isError(opened)).as(text(opened)).isTrue();
+        assertThat(isError(read)).as(text(read)).isTrue();
+        assertThat(text(read)).doesNotContain("10시 회의");
+        assertThat(cdp.sent).doesNotContain("Page.navigate");
+        String id = briefings.withConnectors(dad.id(), briefings.get(current(dad))).webServices().get(0).id();
+        Map<String, Outcome> ended = outcomes.finish(dad.id(), run.id(),
+            List.of(new Web(id, "example.com", MAIL, "example.com", "오늘 일정")));
+        assertThat(ended).as("답 고치기가 읽지 못했어요 줄을 붙인다").containsEntry(id, Outcome.NOT_READ);
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인의 최근 다시 로그인이 사람 단계에서 멈춘 사이트는 브리핑이 다시 해 보지 않고 로그인 필요로 둔다")
+    void siteStoppedAtHumanStepIsNotRetried() throws Exception {
+        savedLogins.rememberProvider(dad.id(), "example.com", "mail.example.com",
+            LoginMethod.provider("예시로 로그인", "예시", List.of(new LoginMethod.Option("예시", "예시로 로그인"))));
+        clock.advance(Duration.ofSeconds(1));
+        savedLogins.record(dad.id(), "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+        assertThat(savedLogins.lastNeededHuman(dad.id(), "example.com")).isTrue();
+        briefing(CheckTrigger.BRIEFING);
+        assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
+        cdp.pageRead = "{\"result\":{\"value\":{\"url\":\"https://mail.example.com/login\",\"title\":\"로그인\",\"text\":\"로그인\",\"elements\":["
+            + "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}]}}}";
+        cdp.loginForm = "{\"result\":{\"value\":{\"url\":\"https://mail.example.com/login\",\"top\":true,\"timeOrigin\":1.5,\"newPassword\":false,"
+            + "\"fields\":[{\"n\":0,\"kind\":\"username\",\"empty\":true},{\"n\":1,\"kind\":\"password\",\"empty\":true}]}}}";
+        judgeRuns.answer(LOGIN);
+        int tabsBefore = cdp.created.size();
+
+        JsonNode needed = call("browser_login_needed", json.createObjectNode());
+
+        assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false");
+        assertThat(cdp.created).as("로그인 탭을 열지 않는다").hasSize(tabsBefore);
+        assertThat(cdp.inserted).isEmpty();
+        assertThat(savedLogins.rows(dad.id(), List.of("example.com")).get("example.com").recentAttempts()).as("시도를 세지 않는다").isZero();
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("웹 서비스를 연 지 5분이 지나면 그 서비스의 브라우저 도구를 service_time_up 으로 거절하고 끝 처리가 읽지 못함으로 돌려준다")
     void serviceReadStopsAfterFiveMinutes() throws Exception {
         briefing(CheckTrigger.BRIEFING);
@@ -414,6 +521,32 @@ class BriefingBrowserToolsTest {
     }
 
 
+    /**
+     * 동시에 켤 수 있는 브라우저 수를 다른 사용자의 브라우저로 채운다. 그 뒤 서비스의 마감까지 1초만 남게 시계를 옮긴다.
+     *
+     * @return 브라우저를 켠 사용자들
+     */
+    private List<AppUser> fillCapacity() {
+        List<AppUser> started = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            AppUser other = users.save(AppUser.of("briefing-web-other-" + UUID.randomUUID() + "@example.com", "가족", 4474L, UserRole.MEMBER));
+            browsers.create(other.id());
+            try {
+                browsers.start(other.id());
+                started.add(other);
+            } catch (ApiException full) {
+                break;
+            }
+        }
+        assertThat(started).as("상한까지 켰다").isNotEmpty();
+        // 서비스의 마감(첫 열기 시도부터 5분)을 먼저 정하고 4분 59초를 보낸다. 자리 기다림은 마감보다 길지 않다
+        BrowserScopeAccess access = scope.access(new McpCaller(current(dad), run, new McpCallContext("root", "root", "call_1")));
+        assertThat(scope.beforeOpen(access.root(), MAIL)).isEmpty();
+        clock.advance(Duration.ofMinutes(4).plusSeconds(59));
+        return started;
+    }
+
+
     private ObjectNode act(String ref, String action, String value) {
         ObjectNode arguments = json.createObjectNode();
         arguments.putArray("steps").addObject().put("ref", ref).put("action", action).put("text", value);
@@ -454,6 +587,7 @@ class BriefingBrowserToolsTest {
         actions.deleteAll();
         jdbc.update("DELETE FROM user_browser");
         if (dad != null) {
+            jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", dad.id());
             jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
             jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
             jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());

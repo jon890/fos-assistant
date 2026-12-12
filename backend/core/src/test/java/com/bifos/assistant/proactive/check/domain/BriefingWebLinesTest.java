@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 브리핑 답에 웹 서비스의 로그인 줄과 읽지 못한 줄을 두는 규칙을 본다(docs/features/proactive/briefing-personalization/design.md 의 「답 고치기」). 이름과
+ * 브리핑 답에 웹 서비스의 로그인 줄과 읽지 못한 줄을 두는 규칙을 본다(docs/features/proactive/briefing-personalization/design.md 의 「답 고치기(PR3)」). 이름과
  * 주소는 지어낸 값이다.
  */
 class BriefingWebLinesTest {

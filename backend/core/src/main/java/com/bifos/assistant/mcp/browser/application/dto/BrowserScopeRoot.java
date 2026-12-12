@@ -14,6 +14,7 @@ import java.util.Map;
 public final class BrowserScopeRoot {
 
     private final boolean briefing;
+    private final boolean limited;
     private final List<Web> services;
     private final Instant createdAt;
     private final Instant runEnd;
@@ -25,12 +26,14 @@ public final class BrowserScopeRoot {
 
     /**
      * @param briefing 브리핑 루트인가. 아니면 [이어 하기] 읽기 turn 의 루트다
-     * @param services 범위의 웹 서비스
+     * @param limited 범위를 받는 실행인가. 브리핑 루트와 [이어 하기] 읽기 turn 이다. 거짓이면 판정하지 않는 보통 실행이다
+     * @param services 범위의 웹 서비스. 범위를 받는데 비어 있으면 브라우저 도구를 모두 거절한다
      * @param createdAt 이 범위를 처음 본 때
      * @param runEnd 이 뒤로는 브라우저 도구를 받지 않는 때. 실행 한도에서 답을 쓸 여유를 뺀 때다
      */
-    public BrowserScopeRoot(boolean briefing, List<Web> services, Instant createdAt, Instant runEnd) {
+    public BrowserScopeRoot(boolean briefing, boolean limited, List<Web> services, Instant createdAt, Instant runEnd) {
         this.briefing = briefing;
+        this.limited = limited;
         this.services = List.copyOf(services);
         this.createdAt = createdAt;
         this.runEnd = runEnd;
@@ -39,6 +42,11 @@ public final class BrowserScopeRoot {
 
     public boolean briefing() {
         return briefing;
+    }
+
+
+    public boolean limited() {
+        return limited;
     }
 
 

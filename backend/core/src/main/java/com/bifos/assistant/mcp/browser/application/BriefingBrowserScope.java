@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
+import java.util.function.Supplier;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -69,6 +71,9 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     private static final int SWEEP_ABOVE = 500;
     private static final ToolFailureText RESUME_MESSAGE = ToolFailureText.alternative(
         "이 일은 브리핑의 웹 서비스 하나를 읽기만 하는 일이라 맡긴 실행에서는 브라우저를 쓸 수 없다. 다시 부르지 않는다.", "기본 비서가 직접 읽는다");
+    private static final ToolFailureText RESUME_GONE_MESSAGE = ToolFailureText.alternative(
+        "이 일은 브리핑의 웹 서비스 하나를 읽기만 하는 일인데 그 서비스를 지금 읽을 수 없다(지웠거나 껐거나 범위를 확인하지 못했다). 브라우저를 다시 부르지 않는다.",
+        "읽지 못했다고 알린다");
     private static final String NEXT_SERVICE = "이 서비스는 그만 읽고 다음 서비스로 가거나 답을 쓴다";
 
     private final ProactiveCheckGuard checks;
@@ -100,15 +105,37 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
             if (!isRoot) {
                 return BrowserScopeAccess.refused(McpToolService.failure(EventToolGuard.BRIEFING_MESSAGE));
             }
-            BrowserScopeRoot root = roots.computeIfAbsent(rootId, id -> newRoot(origin, true, services.enabled(caller.user().id())));
+            BrowserScopeRoot root = rootOf(rootId, () -> newRoot(origin, true, true, services.enabled(caller.user().id())));
             return root.services().isEmpty() ? BrowserScopeAccess.refused(McpToolService.failure(EventToolGuard.BRIEFING_MESSAGE)) : BrowserScopeAccess.scoped(root);
         }
-        BrowserScopeRoot root = roots.computeIfAbsent(rootId, id -> newRoot(origin, false,
-            services.resumed(caller.user().id(), id).map(List::of).orElseGet(List::of)));
-        if (root.services().isEmpty()) {
+        BrowserScopeRoot root = rootOf(rootId, () -> {
+            Optional<ResumeScope> resumed = services.resumed(caller.user().id(), rootId);
+            return newRoot(origin, false, resumed.isPresent(), resumed.map(ResumeScope::service).map(List::of).orElseGet(List::of));
+        });
+        if (!root.limited()) {
             return BrowserScopeAccess.NONE;
         }
+        // 읽기 turn 인데 서비스가 없으면(지웠거나 껐거나 실행을 적지 못했다) 보통 대화로 풀지 않고 모두 거절한다
+        if (root.services().isEmpty()) {
+            return BrowserScopeAccess.refused(McpToolService.failure(RESUME_GONE_MESSAGE));
+        }
         return isRoot ? BrowserScopeAccess.scoped(root) : BrowserScopeAccess.refused(McpToolService.failure(RESUME_MESSAGE));
+    }
+
+
+    /** 그 루트의 범위 상태다. 없으면 만든다. 오래된 상태의 정리는 맵의 계산 함수 밖에서 한다. */
+    private BrowserScopeRoot rootOf(Long rootId, Supplier<BrowserScopeRoot> create) {
+        BrowserScopeRoot found = roots.get(rootId);
+        if (found != null) {
+            return found;
+        }
+        if (roots.size() > SWEEP_ABOVE) {
+            Instant now = clock.instant();
+            roots.values().removeIf(each -> each.createdAt().plus(KEEP).isBefore(now));
+        }
+        BrowserScopeRoot created = create.get();
+        BrowserScopeRoot raced = roots.putIfAbsent(rootId, created);
+        return raced == null ? created : raced;
     }
 
 
@@ -119,11 +146,8 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     }
 
 
-    private BrowserScopeRoot newRoot(AgentExecution origin, boolean briefing, List<Web> scope) {
+    private BrowserScopeRoot newRoot(AgentExecution origin, boolean briefing, boolean limited, List<Web> scope) {
         Instant now = clock.instant();
-        if (roots.size() > SWEEP_ABOVE) {
-            roots.values().removeIf(each -> each.createdAt().plus(KEEP).isBefore(now));
-        }
         HermesProperties limits = hermes.current();
         // 사람이 기다리지 않는 실행(브리핑)은 배경 실행 한도를, 사람이 연 turn 은 보통 실행 한도를 받는다
         boolean background = briefing || origin.parentExecutionId() != null || origin.delegationKey() != null || origin.unattended();
@@ -131,7 +155,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         Duration limit = background ? limits.backgroundRunTimeout() : limits.runTimeout();
         // 한도가 여유의 두 배보다 짧으면 한도의 절반을 여유로 둔다. 여유가 한도보다 길어 처음부터 모두 거절되는 일이 없게 한다
         Duration margin = limit.compareTo(RUN_MARGIN.multipliedBy(2)) < 0 ? limit.dividedBy(2) : RUN_MARGIN;
-        return new BrowserScopeRoot(briefing, scope, now, started.plus(limit).minus(margin));
+        return new BrowserScopeRoot(briefing, limited, scope, now, started.plus(limit).minus(margin));
     }
 
 

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 브리핑 한 번이 웹 서비스마다 어떻게 끝났는지 묻는 포트다(docs/features/proactive/briefing-personalization/design.md 의 「서비스마다의 시간과 결과」).
+ * 브리핑 한 번이 웹 서비스마다 어떻게 끝났는지 묻는 포트다(docs/features/proactive/briefing-personalization/design.md 의 「서비스마다의 시간과 결과(PR3)」).
  *
  * <p>결과는 브라우저 도구의 범위 판정({@code mcp})이 루트 실행마다 메모리에 든다. {@code proactive} 가 {@code mcp} 를 부를 수 없어 포트로 두고 범위 판정이
  * 구현한다.

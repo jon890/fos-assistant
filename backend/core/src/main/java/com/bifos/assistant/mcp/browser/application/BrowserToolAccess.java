@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
@@ -92,6 +93,23 @@ public class BrowserToolAccess {
             log.warn("browser start failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return BrowserStart.failedWith(ErrorCode.BROWSER_START_FAILED);
         }
+    }
+
+
+    /**
+     * 읽기만 하는 범위(브리핑의 웹 서비스 읽기와 그 [이어 하기] 읽기 turn)나 범위가 없는 살펴보기 트리면 그 거절이다. 카드를 띄워 사람에게 넘기는 도구가 쓴다.
+     * 판정하지 않는 실행이면 비어 있다.
+     */
+    public Optional<Map<String, Object>> readOnlyScope(McpCaller caller, String what) {
+        BrowserScopeAccess judged = scope.access(caller);
+        if (judged.refusal() != null) {
+            return Optional.of(judged.refusal());
+        }
+        if (!judged.scoped()) {
+            return Optional.empty();
+        }
+        return Optional.of(McpToolService.jsonFailure(Map.of("status", "read_only", "message", "브리핑의 웹 서비스를 읽기만 하는 일이라 " + what + "."),
+            ToolFailureText.alternative("read_only", "이 서비스는 그만 읽고 읽지 못했다고 알린다")));
     }
 
 

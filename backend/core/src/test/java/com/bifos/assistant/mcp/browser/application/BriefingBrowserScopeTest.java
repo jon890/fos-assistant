@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -181,7 +182,7 @@ class BriefingBrowserScopeTest {
     @Test
     @DisplayName("[이어 하기] 읽기 turn 의 루트는 그 항목의 웹 서비스 하나만 범위이고, 그 turn 이 맡긴 실행은 거절한다")
     void resumeTurnIsScopedToItsOneService() {
-        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(NEWS));
+        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(NEWS)));
         McpCaller root = caller(execution(71L, null), null);
         McpCaller child = caller(execution(72L, 71L), null);
 
@@ -196,9 +197,24 @@ class BriefingBrowserScopeTest {
 
 
     @Test
+    @DisplayName("[이어 하기] 읽기 turn 인데 그 서비스를 지웠거나 껐거나 실행을 적지 못했으면 루트와 맡긴 실행의 브라우저 도구를 모두 거절한다")
+    void resumeTurnWithoutServiceIsRefusedNotUnscoped() {
+        when(services.resumed(OWNER.id(), 81L)).thenReturn(Optional.of(new ResumeScope(null)));
+
+        BrowserScopeAccess root = scope.access(caller(execution(81L, null), null));
+        BrowserScopeAccess child = scope.access(caller(execution(82L, 81L), null));
+
+        assertThat(root.scoped()).isFalse();
+        assertThat(root.refusal()).as("보통 대화의 권한으로 풀리지 않는다").isNotNull();
+        assertThat(String.valueOf(root.refusal())).contains("읽기만 하는 일");
+        assertThat(child.refusal()).isNotNull();
+    }
+
+
+    @Test
     @DisplayName("[이어 하기] 읽기 turn 이 그 서비스를 읽으면 로그인 필요 표시를 바로 끈다")
     void resumeTurnClearsLoginMarkOnRead() {
-        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(NEWS));
+        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(NEWS)));
         McpCaller root = caller(execution(71L, null), null);
         BrowserScopeAccess access = scope.access(root);
         open(access, root, NEWS.url(), NEWS.url());
@@ -262,7 +278,7 @@ class BriefingBrowserScopeTest {
     void onlyBriefingRootIsQuiet() {
         McpCaller briefing = briefingRoot();
         scope.access(briefing);
-        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(NEWS));
+        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(NEWS)));
         McpCaller resume = caller(execution(71L, null), null);
         scope.access(resume);
 

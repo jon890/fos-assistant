@@ -143,7 +143,9 @@ public class BriefingResume {
             return ResumeAnswer.of(ResumeOutcome.ALREADY_RUNNING);
         }
         Optional<BriefingWebService> service = webReads.service(user.id(), item.web()).filter(BriefingWebService::enabled);
-        if (service.isEmpty()) {
+        // 오래된 브리핑 답의 줄은 받지 않는다. 읽기 turn 의 범위를 찾는 폭 밖이면 그 turn 이 읽기 전용 경계 없이 돈다
+        boolean old = item.stoppedAt() == null || item.stoppedAt().isBefore(clock.instant().minus(BriefingWebReads.RESUME_AGE));
+        if (service.isEmpty() || old) {
             // 그사이 지웠거나 껐다
             return ResumeAnswer.of(ResumeOutcome.STOPPED);
         }

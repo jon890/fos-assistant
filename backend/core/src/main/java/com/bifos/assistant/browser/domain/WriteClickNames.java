@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * 넓힌 누르기에서 쓰기로 보는 단추 이름이다(docs/features/proactive/briefing-personalization/design.md 의 「브리핑 트리의 브라우저 경계」 「넓힌 누르기」).
+ * 넓힌 누르기에서 쓰기로 보는 단추 이름이다(docs/features/proactive/briefing-personalization/design.md 의 「브리핑 트리의 브라우저 경계(PR3)」 「넓힌 누르기」).
  *
  * <p>읽기만 하는 범위에서 정할 수 없는 단추와 링크를 받되, 이름이 목록의 낱말을 담으면 받지 않는다. 목록은 읽기 식 옆의 리소스 파일 하나이고 사이트 목록이 아닌
  * 일반 안전 목록이다. 목록에 없는 쓰기 단추를 누를 수 있는 것은 감당할 몫이고, 글 넣기와 양식 제출 단추는 이 목록과 관계없이 막힌다.

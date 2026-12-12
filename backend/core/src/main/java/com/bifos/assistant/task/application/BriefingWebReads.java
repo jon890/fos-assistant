@@ -1,5 +1,8 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.SavedLogins;
@@ -50,8 +53,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
 
-    /** 웹 항목을 찾아볼 브리핑 줄의 폭이다. 멈춘 일을 다시 짚는 폭보다 하루 길다. */
-    static final Duration SCAN = Duration.ofDays(8);
+    /** 웹 항목을 찾아볼 브리핑 줄의 폭이다. [이어 하기] 를 받는 나이 상한의 두 배라, 받은 읽기 turn 과 그 뒤에 이어 가는 turn 이 이 폭 안에 있다. */
+    static final Duration SCAN = Duration.ofDays(14);
+    /**
+     * [이어 하기] 를 받는 브리핑 답의 나이 상한이다. 찾는 폭보다 짧게 둬, 받은 읽기 turn 과 그 로그인 카드 뒤에 이어 가는 turn 의 범위를 찾는 폭 안에서 찾는다.
+     */
+    static final Duration RESUME_AGE = Duration.ofDays(7);
+    private static final int UNRECORDED_MAX = 1_000;
     /** 「무엇을 읽을지」 의 상한이다. 앞뒤 빈칸을 뺀 글자 수다(설계 DECISION12). */
     static final int READ_MAX = BriefingItems.GUIDE_MAX;
     /** 주소의 상한이다. */
@@ -65,6 +73,8 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
     private final SavedLogins savedLogins;
     private final ConnectorSiteOwners siteOwners;
     private final Clock clock;
+    /** 항목에 적지 못한 읽기 turn 의 루트 실행이다. */
+    private final Set<Long> unrecorded = ConcurrentHashMap.newKeySet();
 
 
     /** 그 사용자의 켜진 웹 서비스다. 발화가 입력에 넣는 것과 같은 조건이다. */
@@ -75,14 +85,30 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
 
 
     @Override
-    public Optional<Web> resumed(Long userId, Long rootExecutionId) {
+    public Optional<ResumeScope> resumed(Long userId, Long rootExecutionId) {
+        if (unrecorded.contains(rootExecutionId)) {
+            return Optional.of(new ResumeScope(null));
+        }
         return recent(userId).stream()
             .flatMap(check -> check.resumeItems().items().stream())
             .filter(item -> item.web() != null && item.runExecutionIds().contains(rootExecutionId))
             .findFirst()
-            .flatMap(item -> service(userId, item.web()))
-            .filter(BriefingWebService::enabled)
-            .map(BriefingTargets::web);
+            // 그사이 지웠거나 끈 서비스도 범위는 그대로이고 서비스만 비운다. 읽기 turn 이 보통 대화의 권한으로 풀리지 않는다
+            .map(item -> new ResumeScope(service(userId, item.web()).filter(BriefingWebService::enabled).map(BriefingTargets::web).orElse(null)));
+    }
+
+
+    /**
+     * 읽기 turn 의 루트 실행을 항목에 적지 못했다. 그 실행의 브라우저 도구를 모두 거절하게 한다. 메모리에만 두며, Control Plane 이 다시 뜨면 그 실행도 끝난다.
+     */
+    void unrecorded(Long rootExecutionId) {
+        if (rootExecutionId == null) {
+            return;
+        }
+        if (unrecorded.size() >= UNRECORDED_MAX) {
+            unrecorded.clear();
+        }
+        unrecorded.add(rootExecutionId);
     }
 
 
@@ -118,22 +144,39 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
 
 
     /**
-     * 웹 항목의 읽기 turn 이 열렸다. 그 turn 의 루트 실행을 항목에 더하고 바로 커밋한다. Hermes 로 보내기 전에 부른다.
+     * 웹 항목의 읽기 turn 이 열렸다. 그 turn 의 루트 실행을 항목에 더하고 바로 커밋한다. Hermes 로 보내기 전에 부른다. 적지 못하면 그 실행의 브라우저 도구를
+     * 모두 거절하게 한다. 범위 없이 보통 대화의 권한으로 도는 것보다 읽지 못하는 쪽이 안전하다.
      *
      * @param checkId 그 항목이 든 브리핑 줄
      */
     void started(Long checkId, String itemId, Long rootExecutionId) {
-        transactions.executeWithoutResult(status -> checks.findLockedById(checkId)
-            .filter(check -> check.resumeItems() != null)
-            .filter(check -> check.resumeItems().item(itemId).filter(item -> item.web() != null).isPresent())
-            .ifPresent(check -> checks.recordResumeItems(check.id(), check.resumeItems().withItem(itemId, item -> item.withRun(rootExecutionId)))));
+        try {
+            boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> checks.findLockedById(checkId)
+                .filter(check -> check.resumeItems() != null)
+                .filter(check -> check.resumeItems().item(itemId).filter(item -> item.web() != null).isPresent())
+                .map(check -> {
+                    checks.recordResumeItems(check.id(), check.resumeItems().withItem(itemId, item -> item.withRun(rootExecutionId)));
+                    return true;
+                })
+                .orElse(false)));
+            if (!recorded) {
+                unrecorded(rootExecutionId);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("웹 서비스 읽기 turn 의 실행을 적지 못했다 checkId={} kind={}", checkId, ex.getClass().getSimpleName());
+            unrecorded(rootExecutionId);
+        }
     }
 
 
     @Override
     public void continued(Long userId, Long previousRootId, Long rootId) {
+        if (previousRootId == null || rootId == null) {
+            return;
+        }
         try {
-            if (previousRootId == null || rootId == null) {
+            if (unrecorded.contains(previousRootId)) {
+                unrecorded(rootId);
                 return;
             }
             for (ProactiveCheck check : recent(userId)) {
@@ -145,7 +188,9 @@ public class BriefingWebReads implements BriefingWebServices, ContinuedRoots {
                 }
             }
         } catch (RuntimeException ex) {
+            // 앞 실행이 읽기 turn 이었는지 알 수 없다. 이어 가는 turn 의 브라우저 도구를 막는다
             log.warn("이어 가는 turn 을 웹 항목에 더하지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            unrecorded(rootId);
         }
     }
 

@@ -107,6 +107,11 @@ public class McpBrowserSimpleAuthRequestTool {
         if (caller.originExecution().conversationId() == null) {
             return failure(SimpleAuthRequests.NO_CONVERSATION, "카드를 보일 대화가 없는 실행이라 간편인증 카드를 띄우지 않았다. " + ASK_USER);
         }
+        // 읽기만 하는 범위에서는 간편인증 카드를 띄우지 않는다. 사람의 로그인은 브리핑의 로그인 줄과 [이어 하기] 의 로그인 카드가 맡는다
+        Optional<Map<String, Object>> readOnly = access.readOnlyScope(caller, "간편인증 카드를 띄우지 않았다");
+        if (readOnly.isPresent()) {
+            return readOnly.get();
+        }
         AgentControlStatus status = control.status(caller.user());
         if (!status.allowed()) {
             return McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT)));

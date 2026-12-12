@@ -98,10 +98,13 @@ public class BriefingResumeRecords implements ResumeRecords {
         for (ResumeRef ref : refs) {
             try {
                 if (ref.briefing() && briefingItem(user, conversationId, ref).filter(item -> item.web() != null).isPresent()) {
-                    judge.checkIdOf(user.id(), ref.messageId()).ifPresent(checkId -> webReads.started(checkId, ref.itemId(), rootExecutionId));
+                    judge.checkIdOf(user.id(), ref.messageId()).ifPresentOrElse(
+                        checkId -> webReads.started(checkId, ref.itemId(), rootExecutionId), () -> webReads.unrecorded(rootExecutionId));
                 }
             } catch (RuntimeException ex) {
+                // 웹 항목인지조차 알 수 없다. 범위 없이 돌지 않게 이 실행의 브라우저 도구를 막는다
                 log.warn("웹 서비스 읽기 turn 의 실행을 적지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
+                webReads.unrecorded(rootExecutionId);
             }
         }
     }

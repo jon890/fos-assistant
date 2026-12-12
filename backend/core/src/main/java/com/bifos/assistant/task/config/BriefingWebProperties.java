@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 아침 브리핑이 웹 서비스를 읽는 설정이다(docs/features/proactive/briefing-personalization/design.md 의 「서비스마다의 시간과 결과」). 키는
+ * 아침 브리핑이 웹 서비스를 읽는 설정이다(docs/features/proactive/briefing-personalization/design.md 의 「서비스마다의 시간과 결과(PR3)」). 키는
  * {@code assistant.task.briefing-web} 이다.
  *
  * @param readLimit 서비스 하나를 읽는 시간 상한. 그 서비스의 첫 열기 시도부터 세고, 넘으면 그 서비스는 「읽지 못했어요」 다
