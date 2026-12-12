@@ -1,8 +1,7 @@
-package com.bifos.assistant.chat;
+package com.bifos.assistant.chat.contentdraft.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftAuthorizationHash;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftBindingStamp;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotInput;
 import java.time.Instant;

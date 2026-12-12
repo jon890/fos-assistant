@@ -1758,6 +1758,40 @@ test("계정 고르기 화면이면 화면의 계정 글을 단추로 보이고,
   expect(actions).toEqual([{ action: "c2c2c2c2c2c2c2c2" }]);
 });
 
+test("허용 단추가 없는 동의 단계면 접힌 카드를 펼쳐 화면에서 직접 동의하라는 안내와 알려 줄 정보를 보이고, 큰 「화면에서 직접 할게요」 를 둔다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...PROVIDER_STEP,
+      step: "CONSENT",
+      consent: { items: ["이름", "이메일 주소"], allow: null },
+    },
+    [],
+  );
+
+  // 사람이 원격 화면에서 동의해야 하는 단계라 접힌 카드도 펼친다
+  await expect(card).toHaveAttribute("data-expanded", "true");
+  await expect(card).toContainText("화면에서 직접 동의해 주세요");
+  await expect(card).not.toContainText("알려 줄 정보를 확인해 주세요");
+  const notice = card.getByTestId("login-card-consent-notice");
+  await expect(notice).toContainText(
+    "화면에서 동의하면 Google 계정의 아래 정보를 LinkedIn에 알려 줘요",
+  );
+  await expect(notice.getByRole("listitem")).toHaveText([
+    "이름",
+    "이메일 주소",
+  ]);
+  await expect(card.getByRole("button", { name: "동의하고 계속" })).toHaveCount(
+    0,
+  );
+  await expect(
+    card.getByRole("button", { name: "화면에서 직접 할게요" }),
+  ).not.toHaveClass(/underline/);
+});
+
 test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목록만 보이고, 고를 항목이 없는 단계는 큰 「화면에서 직접 할게요」 로 둔다", async ({
   page,
 }) => {
@@ -1787,6 +1821,9 @@ test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목�
   await page.clock.runFor(2_100);
   await expect(card.getByTestId("login-card-accounts")).toHaveCount(0);
   await expect(card.getByTestId("login-card-consent")).toHaveCount(0);
+  await expect(card.getByTestId("login-card-consent-notice")).toContainText(
+    "화면에서 동의하면",
+  );
   await expect(
     card.getByRole("button", { name: "화면에서 직접 할게요" }),
   ).not.toHaveClass(/underline/);

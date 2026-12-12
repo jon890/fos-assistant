@@ -15,12 +15,12 @@
 //
 // 사용법: node scripts/dev/check-local.ts [--fast [--all] | --skip-browser] [브라우저 spec ...]
 // --fast 는 PR 을 열기 전에 쓴다. 몇 분 안에 끝나는 단계만 돈다.
-//   공개 정보, PR 크기, 파일 길이, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/, 브라우저 이미지의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
+//   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/, 브라우저 이미지의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
 //   바뀐 파일을 CI 의 경로 판정(scripts/ci/ci-paths.mjs 의 classify)으로 나눠, CI 가 돌리지 않을 단계는 건너뛰고 그 까닭을 출력한다.
 //     CI 의 web job 이 돌지 않을 변경이면 web-typecheck, web-test 와 품질의 web 포맷 검사를 건너뛴다. 품질의 lint(oxlint)는 저장소 전체를 늘 본다.
 //     CI 의 backend 와 quality job 이 함께 돌지 않을 변경이면 archTest 와 품질의 Gradle 검사(Checkstyle, Spotless)를 건너뛴다.
 //     CI 의 quality job 이 돌지 않을 변경이면 품질 단계 전체를 건너뛴다. 그래도 검사 대상이 바뀌었으면 lint 와 포맷은 따로 돈다.
-//     공개 정보, PR 크기, 파일 길이, 단위 테스트는 늘 돈다.
+//     공개 정보, PR 크기, 문서 길이 알림, 단위 테스트는 늘 돈다.
 //   --all 을 함께 주면 바뀐 경로와 상관없이 빠른 검사를 모두 돈다.
 //   추적하지 않는 Markdown 파일이 있으면 경고하고 계속한다. 일부 문서 검사는 추적 파일만 보므로 stage 한 뒤 다시 확인한다.
 //   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.

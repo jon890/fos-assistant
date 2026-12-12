@@ -4,6 +4,7 @@
 - Date: 2026-10-15
 - **보완하는 결정**: [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 이 정한 최상위 패키지의 층 순서는 그대로 둔다.
   이 결정은 그 안쪽의 배치와 기능 안의 층 방향을 정하고, `admin` 을 그 순서의 맨 위에 더한다.
+- **개정 (2026-12-12)**: 파일 길이 기준 목록을 없앴다([rule-44](../../../docs/code-rules/rule-44.md)). 이동 PR 이 함께 고칠 것에서 그 목록은 빠진다.
 - **개정 (2026-12-04)**: application 직하 클래스의 상한과 하위 기능으로 나누는 기준을 [rule-75](../../../docs/code-rules/rule-75.md)로 맞춘다.
 
 ### 결정

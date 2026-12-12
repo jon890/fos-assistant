@@ -610,7 +610,7 @@ UNKNOWN은 자동 재실행·ticket 재발급·UUID 교체를 하지 않는다. 
 | 조건 SDK 준비와 단일전송 | TS 모듈·client와 guard982줄 배분; 여유518줄 | 실제 SDK→실제 Python loader/_prepare_result→합성 claim→loopback 목적지, 세 method/path/body/response 수신 및 retry 0 | 일반 금융 모듈과 조건 조회 모듈이 main에 존재해야 한다; 실제 DB producer와 운영 허가는 불필요 |
 | 실제 DB producer 통합 | 실제 저장, 승인, claim 흐름에서 조건주문을 검증한다. 서비스의 금액 상한은 제거했다 | H2와 MySQL에서 승인 카드 저장부터 승인, claim, 외부 요청까지 확인한다. MySQL에서는 왕복, 같은 의도 차단, 동시 승인을 확인한다. 결과를 모르는 주문의 상태는 H2에서 확인한다 | 실행 보호 선언, 일반 금융 모듈, 조건주문 준비 코드가 main에 있어야 한다 |
 
-각 관심사는 설계·구현·회귀를 함께 담은 독립 PR이며 운영 변경 1500줄 상한과 파일 길이를 지킨다. 계획만 PR로 올리지 않는다.
+각 관심사는 설계, 구현, 회귀를 함께 담은 독립 PR이며 운영 변경 1500줄 상한을 지킨다. 계획만 PR로 올리지 않는다.
 모든 관심사는 먼저 실패하는 회귀를 확인하고 같은 커밋에서 구현과 성공 증거를 남긴다. 직접 수신 counter는 auth POST/prepare GET/claim POST/금융 POST/DELETE로 나눈다.
 변조·숫자 decimal·null/부재 변경·C0/C1/Cs·만료·revision/owner/profile/manifest 변경·철회·replay는 금융 0회다. 429/5xx/끊김/불량 성공의 UNKNOWN과 추가 전송 0회를 실패 주입으로 확인한다.
 운영 server/manifest 에 조건주문 정정 도구가 없는 것, 착수 당시 main의 READ 합집합, noGrant와 RISK_NOT_OPEN을 회귀로 지킨다.
