@@ -38,6 +38,7 @@ import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -233,6 +234,32 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
         fire(SEVEN.plusSeconds(86_400));
 
         assertThat(briefingCommand().instructions()).contains("[메모]\n업무 메모만 말해 줘");
+    }
+
+
+    @Test
+    @DisplayName("서비스 지침 칸을 풀지 못하면 쓰기는 409 로 거절하고 조회의 서비스 지침은 null 이며, 브리핑은 서비스 지침 없이 전체 지침만으로 돈다")
+    void unreadableItemsFailSafe() throws Exception {
+        lineTool("{\"lines\":[\"새 메모 2건\"]}");
+        briefings.updateInstruction(user, "반말로 짧게");
+        briefings.updateConnectorInstruction(user, CONNECTOR, "업무 메모만 말해 줘");
+        jdbc.update("UPDATE task SET briefing_items = ?, briefing_items_key_id = NULL WHERE id = ?", "{깨진 칸", task.id());
+        var currentUser = mock(CurrentUserProvider.class);
+        when(currentUser.require()).thenReturn(user);
+        MockMvc mvc = mvc(currentUser);
+
+        mvc.perform(put("/api/v1/briefing/connectors/{id}/instruction", CONNECTOR).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"instruction\":\"새 지침\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BRIEFING_ITEMS_UNREADABLE"));
+        mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.instruction").value("반말로 짧게"))
+            .andExpect(jsonPath("$.connectors[0].instruction").isEmpty());
+        stub().willAnswer(command -> answer(BRIEFING));
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(briefingCommand().instructions()).contains("[브리핑 전체]\n반말로 짧게").doesNotContain("[메모]", "업무 메모만");
     }
 
 
