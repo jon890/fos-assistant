@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.application;
+package com.bifos.assistant.task.domain;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -46,7 +46,7 @@ public final class TaskSchedule {
 
 
     /** 배포 전에 열린 화면이 보낸 시간대는 서비스 시간대와 같을 때만 받는다. */
-    static void requireServiceZone(String requested, ZoneId zone) {
+    public static void requireServiceZone(String requested, ZoneId zone) {
         if (requested != null && !requested.isBlank() && !zone.getId().equals(requested.strip())) {
             throw invalid("화면을 새로 고친 뒤 다시 저장해 주세요");
         }

@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.task.application.TaskSchedule;
+import com.bifos.assistant.task.domain.TaskSchedule;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;

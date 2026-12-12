@@ -4,7 +4,7 @@
 
 말일 저녁에 비서가 그 달 지출 리뷰를 기본 대화에 남기고 다음 달 절감 목표를 항목마다 금액으로 제안하며, 사용자가 확정한 목표를 달 중간의 아침 브리핑과 다음 리뷰에서 비교하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [기술 설계](design.md)가 갖는다.
 
-covers: `backend/core/src/main/java/com/bifos/assistant/task/application/TaskSchedule.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/ConnectorScheduledTasks.java`
+covers: `backend/core/src/main/java/com/bifos/assistant/task/domain/TaskSchedule.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/ConnectorScheduledTasks.java`
 
 가계부를 연결하면 말일 저녁의 예약 작업이 생기고, 발화하면 가계부 연결이 붙은 전문 에이전트가 가계부 스킬로 리뷰를 남긴 뒤 목표 저장 승인 카드를 띄운다. 확정한 목표는 아침 브리핑의 줄 하나로 다시 비교한다.
 연결과 작업 수명, 발화, 목표 저장, 브리핑 비교의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
@@ -12,7 +12,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/task/application/TaskSch
 처음 볼 곳은 이렇다.
 
 - 연결이 만든 작업: `backend/core/src/main/java/com/bifos/assistant/task/application/ConnectorScheduledTasks.java`
-- 말일 cron: `backend/core/src/main/java/com/bifos/assistant/task/application/TaskSchedule.java`
+- 말일 cron: `backend/core/src/main/java/com/bifos/assistant/task/domain/TaskSchedule.java`
 - 리뷰 절차와 목표 계산: 가계부 저장소(fos-accountbook)의 가계부 스킬
 
 ## 배포 뒤 확인
