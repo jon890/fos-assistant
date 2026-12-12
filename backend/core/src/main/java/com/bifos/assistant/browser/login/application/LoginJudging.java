@@ -127,10 +127,11 @@ public class LoginJudging {
             return Optional.empty();
         }
         Optional<LoginJudgment> judged = Optional.empty();
+        LoginJudgeAsk ask = ask(entry);
         try {
-            judged = judge.judge(ask(entry), digest);
+            judged = judge.judge(ask, digest);
         } finally {
-            entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant()));
+            entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print);
     }
@@ -180,7 +181,7 @@ public class LoginJudging {
                 try {
                     judged = judge.judge(ask, digest);
                 } finally {
-                    slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant()));
+                    slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
                 }
             });
         } catch (RuntimeException ex) {
@@ -262,7 +263,7 @@ public class LoginJudging {
         if (entry.progress.submitted().isEmpty()) {
             return unknown(entry, formState);
         }
-        String message = siteMessage(entry, result, result.digest().text(result.judgment().error()).map(LoginScreenDigest.Text::text).orElse(null));
+        String message = siteMessage(entry, result, result.masked().text(result.judgment().error()).map(LoginScreenDigest.Text::text).orElse(null));
         // 문구를 값으로 가린 뒤에 저장하거나 지운다. 지운 뒤에 문구를 만들면 넣은 값을 가리지 못한다
         cards.saveRejected(entry);
         return step(entry, formState, LoginStep.REJECTED, List.of(), null, null).withSite(message, entry.savedAs);
@@ -270,7 +271,7 @@ public class LoginJudging {
 
 
     /**
-     * 그 판단의 사이트 문구다. 진행 기록이 쥔 값으로 가리고 넣은 값이 든 글이면 null 이다. 한 판단의 문구는 한 번 정해 기록에 둔다. 쥔 값이 뒤에 지워져도 같은 카드가
+     * 그 판단의 사이트 문구다. 판단을 시작할 때 가린 요약의 글을 받고, 진행 기록이 지금 쥔 값으로도 가려 넣은 값이 든 글이면 null 이다. 한 판단의 문구는 한 번 정해 기록에 둔다. 쥔 값이 뒤에 지워져도 같은 카드가
      * 같은 문구를 보이고, 지운 뒤에 다시 만든 문구로 넣은 값이 새지 않게 하려는 것이다.
      */
     static String siteMessage(LoginEntry entry, JudgeSlot.Result result, String text) {
@@ -318,7 +319,7 @@ public class LoginJudging {
         }
         if (entry.returned(judgment)) {
             // 넣고 제출한 칸이 글 없이 다시 보인다. 창 글이 있었으면 그 글을 보여 안내 없이 칸 입력으로 돌아가지 않게 한다(스펙 DECISION107)
-            String message = siteMessage(entry, result, result.digest().firstDialog().map(LoginScreenDigest.Text::text).orElse(null));
+            String message = siteMessage(entry, result, result.masked().firstDialog().map(LoginScreenDigest.Text::text).orElse(null));
             return step(entry, formState, LoginStep.RETURNED, List.of(), null, null).withSite(message, entry.savedAs);
         }
         boolean wrong = judgment.stage() == JudgeStage.WRONG;
