@@ -481,8 +481,22 @@ test("더하기 응답이 스위치 저장보다 늦게 와도 저장을 마친 
   await fakeBriefing(page, { web: [CALENDAR], logins: [] });
   const addCanRespond = Promise.withResolvers<void>();
   await page.route("**/api/briefing/web-services", async (route) => {
+    // 응답 본문은 스위치를 끄기 전의 목록(켜짐)으로 지금 만들고, 전달만 스위치 저장 뒤로 미룬다.
+    const stale = {
+      ...baseSetting([
+        CALENDAR,
+        {
+          id: "w00000009",
+          name: "board.example.net",
+          url: "https://board.example.net/",
+          read: "새 글",
+          enabled: true,
+          loginRequired: false,
+        },
+      ]),
+    };
     await addCanRespond.promise;
-    await route.fallback();
+    await route.fulfill({ json: stale });
   });
 
   await page.goto("/settings/briefing");
