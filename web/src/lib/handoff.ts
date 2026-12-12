@@ -272,7 +272,7 @@ export function safeHandoff(value: unknown): Handoff | null {
     !connectorTitle ||
     !createdAt ||
     !HANDOFF_NEEDS.includes(need as HandoffNeed) ||
-    // 탭 번호는 비어 와도 받는다. 웹은 그 값으로 화면을 고르지 않는다. 서버는 다음 브라우저 PR 에서 Control Plane 이 만든 넘기기의 칸을 비운다
+    // 탭 번호는 비어 와도 받는다. 웹은 그 값으로 화면을 고르지 않는다. 서버는 Control Plane 넘기기의 칸을 비워 보낸다
     (tab === null ? row.tab !== null : !HANDOFF_TAB_PATTERN.test(tab))
   )
     return null;
