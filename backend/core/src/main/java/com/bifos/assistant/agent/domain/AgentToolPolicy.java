@@ -91,8 +91,9 @@ public final class AgentToolPolicy {
         "session_search");
     /**
      * 사용자별 실행 공간에서 도는 toolset 이다. 주인이 바뀌면 새 주인의 공간으로 다시 저장한다(ADR-20261203 / open-tool-tiers).
+     * 목록은 배포 묶음과 함께 {@link ToolsetGroups} 의 리소스 하나에서 읽는다.
      */
-    private static final Set<String> SANDBOX_TOOLSETS = Set.of("terminal", "file", "code_execution", "vision", "image_gen", "video_gen");
+    private static final Set<String> SANDBOX_TOOLSETS = ToolsetGroups.SANDBOXED;
 
     /**
      * 기본 도구 가운데 켜지 못했을 때 Control Plane 이 기억해 두고 스스로 다시 켜는 것이다(스펙 generated-image REQ13).
