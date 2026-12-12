@@ -3,6 +3,7 @@ package com.bifos.assistant.testsupport;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
+import com.bifos.assistant.browser.domain.ServiceVersion;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.EnumSet;
@@ -37,6 +38,8 @@ public final class FakeBrowserService implements BrowserServiceLink {
     private final AtomicInteger stateCalls = new AtomicInteger();
     private final AtomicInteger attachedCalls = new AtomicInteger();
     private volatile Predicate<URI> attached = address -> true;
+    /** 컨테이너마다 버전 조회의 답이다. 기본은 닿았고 commit 을 알리지 않는다. */
+    private volatile Function<String, ServiceVersion> versions = containerId -> new ServiceVersion(true, null);
 
 
     private FakeBrowserService(Function<URI, ServiceState> states) {
@@ -168,6 +171,19 @@ public final class FakeBrowserService implements BrowserServiceLink {
     public ServiceState state(String containerId, URI cdp, BrowserUse use, boolean awaitRestart) {
         stateCalls.incrementAndGet();
         return states.apply(cdp);
+    }
+
+
+    /** 컨테이너마다 버전 조회의 답을 정한다. */
+    public FakeBrowserService versions(Function<String, ServiceVersion> answer) {
+        this.versions = answer;
+        return this;
+    }
+
+
+    @Override
+    public ServiceVersion version(String containerId, URI cdp) {
+        return versions.apply(containerId);
     }
 
 

@@ -118,6 +118,7 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
             // 실행기가 부르는 연결 값 받기다. 본문의 일회용 값 표식이 인증이다(docs/features/platform/user-secret-store/design.md).
             || ("POST".equals(request.getMethod()) && "/internal/connector-values".equals(uri))
             || ("GET".equals(request.getMethod()) && "/internal/ops/connector-restart".equals(uri))
+            || ("GET".equals(request.getMethod()) && "/internal/ops/browser-images".equals(uri))
             // 운영 배포의 받지 않기 요청이다. controller 가 서비스 Bearer 를 인증한다(무중단 배포 설계).
             || uri.startsWith(DEPLOY_INTAKE_PREFIX)
             // 원격 플러그인의 Control Plane 중계다. 경로의 서명한 표식이 바인딩을 정한다.

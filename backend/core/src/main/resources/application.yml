@@ -478,6 +478,8 @@ assistant:
     proxy-url: ${ASSISTANT_BROWSER_PROXY_URL:}
     # 아래 이미지, 망, 자원, 프로필 루트는 proxy 정책과 같은 값을 넣는다. 다르면 proxy 가 생성 요청을 거절한다
     image: ${ASSISTANT_BROWSER_IMAGE:}
+    # 위 이미지를 빌드한 commit(40자리). 운영 배포가 이미지와 함께 넣는다. 비어 있으면 켜진 브라우저의 태그와 commit 을 비교하지 않는다
+    image-commit: ${ASSISTANT_BROWSER_IMAGE_COMMIT:}
     network: ${ASSISTANT_BROWSER_NETWORK:}
     cdp-port: ${ASSISTANT_BROWSER_CDP_PORT:}
     # 프로필 루트를 Control Plane 이 보는 경로와 Docker 호스트가 보는 경로. 같은 디렉터리를 두 곳에서 본다
