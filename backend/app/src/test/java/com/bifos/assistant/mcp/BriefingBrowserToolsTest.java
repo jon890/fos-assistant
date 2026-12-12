@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.UserBrowserSweeper;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -179,10 +180,14 @@ class BriefingBrowserToolsTest {
     @Autowired
     SavedLogins savedLogins;
 
+    @Autowired
+    UserBrowserSweeper sweeper;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser dad;
     private AllowedPerson dadAccess;
+    private final List<AllowedPerson> otherAccess = new ArrayList<>();
     private String token;
     private String root;
     private Conversation conversation;
@@ -225,6 +230,8 @@ class BriefingBrowserToolsTest {
             if (dadAccess != null) {
                 people.delete(dadAccess);
             }
+            people.deleteAll(otherAccess);
+            otherAccess.clear();
         }
     }
 
@@ -342,9 +349,13 @@ class BriefingBrowserToolsTest {
     void waitsForBrowserCapacity() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         List<AppUser> others = fillCapacity();
+        // 1분마다 도는 브라우저 정리가 기다리는 사이에 돌아도 채운 자리는 그대로다
+        sweeper.sweep();
         assertThat(text(call("browser_page_open", url(MAIL)))).contains("capacity_wait");
         assertThat(service.navigated).isEmpty();
 
+        // 두 번째 열기는 마감까지 1분이 남게 시계를 돌려, 설정한 자리 기다림(20초) 동안 2초마다 다시 켜 본다. 느린 CI 에서도 자리가 난 뒤 다시 켜 볼 차례가 남는다
+        clock.set(NOW.plus(Duration.ofMinutes(4)));
         CompletableFuture.runAsync(() -> browsers.stop(others.get(0).id()), CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
         JsonNode opened = call("browser_page_open", url(MAIL));
 
@@ -536,6 +547,8 @@ class BriefingBrowserToolsTest {
         List<AppUser> started = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
             AppUser other = users.save(AppUser.of("briefing-web-other-" + UUID.randomUUID() + "@example.com", "가족", 4474L, UserRole.MEMBER));
+            // 허용 목록에 없으면 1분마다 도는 브라우저 정리가 허용이 꺼진 사용자로 보고 끈다. 그러면 자리가 저절로 나 기다림을 보지 못한다
+            otherAccess.add(people.save(AllowedPerson.of(other.email(), other.displayName(), "briefing-other-" + UUID.randomUUID())));
             browsers.create(other.id());
             try {
                 browsers.start(other.id());
