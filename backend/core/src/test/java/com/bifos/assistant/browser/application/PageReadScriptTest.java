@@ -42,6 +42,23 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("목적지가 공개 웹 주소가 아닌 링크라도 화면이 결제나 금융 제출로 분류했으면 그 분류를 남기고, 분류가 없을 때만 blocked 로 둔다. 결제 링크가 blocked 로 바뀌면 간편인증 여는 항목 확인이 놓친다")
+    void keepsPaymentReasonOnBlockedLink() {
+        PageRead read = PageReadScript.parse(JSON.readTree("""
+            {"result":{"value":{"url":"https://a.example.com/","text":"","elements":[
+            {"ref":"e1","kind":"link","label":"결제하기","href":"javascript:goPay()","human_only":true,"reason":"payment"},
+            {"ref":"e2","kind":"link","label":"주문 확인","href":"javascript:next()","human_only":true,"reason":"financial_submit"},
+            {"ref":"e3","kind":"link","label":"간편인증","href":"javascript:simple()"}]}}}
+            """), "a.example.com", url -> url.startsWith("https://"));
+        List<Map<String, Object>> rows = read.elements();
+
+        assertThat(rows.get(0)).containsEntry("human_only", true).containsEntry("reason", "payment");
+        assertThat(rows.get(1)).containsEntry("human_only", true).containsEntry("reason", "financial_submit");
+        assertThat(rows.get(2)).containsEntry("human_only", true).containsEntry("reason", "blocked");
+    }
+
+
+    @Test
     @DisplayName("쓰기가 아닌 누르기 표시와 켜짐 상태, 고르기 칸을 옮기고, 막는 링크와 사람 몫 요소에는 쓰기가 아닌 누르기를 붙이지 않는다")
     void movesFreeClickAndStates() {
         String options = "[" + "\"o\",".repeat(PageReadScript.MAX_OPTIONS + 10) + "\"o\"]";

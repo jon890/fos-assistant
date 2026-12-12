@@ -129,9 +129,11 @@ final class PageReadScript {
             String reason = row.path("reason").asString("");
             String href = "link".equals(kind) ? row.path("href").asString("") : "";
             if (!href.isEmpty() && !allowed.test(href)) {
-                // 목적지가 공개 웹 주소가 아닌 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다
+                // 목적지가 공개 웹 주소가 아닌 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다.
+                // 화면 쪽이 결제나 비밀 칸으로 분류했으면 그 분류를 남긴다. 「javascript:」 결제 링크가 blocked 로 바뀌면 그 분류를 보는 경계가 놓친다
+                boolean classified = row.path("human_only").asBoolean(false) && REASONS.contains(reason) && !"blocked".equals(reason);
                 element.put("human_only", true);
-                element.put("reason", "blocked");
+                element.put("reason", classified ? reason : "blocked");
             } else if (row.path("human_only").asBoolean(false)) {
                 element.put("human_only", true);
                 element.put("reason", REASONS.contains(reason) ? reason : "unclear");
