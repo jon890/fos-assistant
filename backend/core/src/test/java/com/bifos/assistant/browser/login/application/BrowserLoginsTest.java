@@ -963,6 +963,25 @@ class BrowserLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("저장값을 넣은 흐름에서 사람이 카드로 새 비밀번호를 제출했는데 추가 인증이 길어져 값의 수명 10분이 지나 지워진 뒤 끝나도, 넣었던 저장값을 확인된 것으로 기록하지 않는다")
+    void wipedCardValuesDoNotConfirmAdoptedSavedValues() {
+        LoginEntry entry = new LoginEntry(OWNER, Instant.parse("2026-12-12T00:00:00Z"));
+        entry.tab = tab;
+        entry.site = "naver.com";
+        entry.savedValuesSite = "naver.com";
+        entry.username = USER.getBytes(StandardCharsets.UTF_8);
+        entry.usePassword("fixed-pw".getBytes(StandardCharsets.UTF_8));
+        entry.wipe();
+
+        SaveOutcome outcome = cards(driver, saved).save(entry);
+
+        assertThat(outcome).isEqualTo(SaveOutcome.SKIPPED);
+        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
+    }
+
+
     private static final String GUIDE = "fos-test-guide 카카오톡 메시지를 확인해 주세요";
     private static final Long ORIGIN = 41L;
 

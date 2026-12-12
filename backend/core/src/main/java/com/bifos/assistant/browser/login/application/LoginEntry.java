@@ -306,10 +306,14 @@ final class LoginEntry {
     }
 
 
-    /** 사이트에 넣고 제출했거나 원격 화면에서 감지한 비밀번호로 저장 후보를 바꾼다. 앞선 값은 지운다. */
+    /**
+     * 사이트에 넣고 제출했거나 원격 화면에서 감지한 비밀번호로 저장 후보를 바꾼다. 앞선 값은 지운다. 새 값이 앞서 넣은 저장값을 대신하므로 저장값 확인 표시도 지운다.
+     * 새 값이 수명 10분이 지나 지워진 뒤 끝나도 넣었던 저장값을 확인된 것으로 기록하지 않게 하려는 것이다.
+     */
     void usePassword(byte[] value) {
         password = replace(password, value);
         passwordFromHeld = false;
+        savedValuesSite = null;
     }
 
 
