@@ -72,7 +72,9 @@
     return visibleAll.filter(([, el]) => {
       if (!el.matches("input, textarea, select")) return false;
       if (scope?.tagName === "FORM" && el.form === scope) return true;
-      return scope?.contains(el) && (!el.form || anchors.some((target) => target.form === el.form || el.form.contains(target)));
+      if (!scope?.contains(el)) return false;
+      // 단추가 양식 밖에 있어도 인증 창 안의 양식은 검사한다. 창 밖의 별도 양식에 연결된 칸은 제외한다.
+      return !el.form || scope.contains(el.form) || anchors.some((target) => target.form === el.form || el.form.contains(target));
     }).map(([n]) => n);
   }
 

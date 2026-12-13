@@ -145,6 +145,12 @@ async function checkAuthFields(page) {
       ["name", "secret"],
     ],
     [
+      "앱과 요청 단추가 양식 밖에 있어도 같은 창의 양식 안에 빠진 칸을 찾는다",
+      login +
+        `<dialog open><button>앱</button><button>요청</button><form>${secret}</form></dialog>`,
+      ["secret"],
+    ],
+    [
       "본인 정보 칸이 없으면 요청 단추와 앱이 있는 창을 본다",
       header +
         login +
