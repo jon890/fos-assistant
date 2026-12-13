@@ -71,7 +71,8 @@ public class V20261206142758__AppendPlaybookSections extends BaseJavaMigration {
     }
 
 
-    private static void append(Connection connection, String site, String section) throws SQLException {
+    /** 공용 본 파일 하나에 절 하나를 덧붙인다. 뒤 마이그레이션이 자기 리소스 폴더의 절로 다시 쓴다. */
+    static void append(Connection connection, String site, String section) throws SQLException {
         var anchor = ANCHOR.matcher(section);
         if (!anchor.find()) {
             throw new IllegalStateException("덧붙일 절의 첫 줄은 표지가 있는 ## 제목이어야 합니다: " + site);

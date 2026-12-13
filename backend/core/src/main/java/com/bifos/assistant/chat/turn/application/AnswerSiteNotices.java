@@ -2,12 +2,19 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.user.application.SiteNotices;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,7 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 답 끝에 붙이는 사이트 안내 줄이다(docs/features/browser/login-keep/design.md 「답 끝 안내 줄」). 이 답이 결과를 전하는 실행들에서 서버가 로그인 상태
- * 유지를 켠 사이트 가운데 사용자에게 처음인 사이트만 사이트마다 한 줄로 붙이고, 같은 트랜잭션에서 사용자 줄의 {@code site_notices.keep} 에 적는다.
+ * 유지를 켠 사이트 가운데 사용자에게 처음인 사이트만 사이트마다 한 줄로 붙이고, 같은 트랜잭션에서 사용자 줄의 {@code site_notices.keep} 에 적는다. 사람이
+ * 없는 실행이면 약관으로 AI 접속을 금지한 사이트의 안내도 같은 방식으로 붙이고 {@code site_notices.terms} 에 적는다.
  *
  * <p>범위는 시간이 아니라 실행으로 정한다. 대부분은 이번 실행 하나이고, 로그인 이어 가기는 카드를 띄운 실행을, 하위 작업 결과 전달은 결과를 전하는 실행을
  * 더한다. 예약 작업의 "알릴 것 없음" 답에는 붙이지 않고 적지도 않는다.
@@ -32,6 +40,8 @@ public class AnswerSiteNotices {
 
     private final ModelTraceWriter keptRecords;
     private final SiteNotices notices;
+    private final TaskKnowledgeTrail visits;
+    private final ServicePlaybooks playbooks;
 
 
     /**
@@ -45,7 +55,9 @@ public class AnswerSiteNotices {
         }
         List<String> lines;
         try {
-            lines = lines(userId, scope(intent, executionId));
+            Set<Long> scope = scope(intent, executionId);
+            lines = new ArrayList<>(lines(userId, scope));
+            lines.addAll(termsLines(userId, scope, TurnIntent.unattended(intent), answer));
         } catch (RuntimeException ex) {
             log.warn("answer site notices skipped executionId={} kind={}", executionId, ex.getClass().getSimpleName());
             return answer;
@@ -68,6 +80,33 @@ public class AnswerSiteNotices {
             lines.add(LoginSites.name(site) + KEEP_LINE);
         }
         return lines;
+    }
+
+
+    /**
+     * 약관 안내 줄이다(설계 「답 끝 안내 줄」 의 약관 줄). 답 글에 어느 사이트의 안내 문장이 그대로 있으면 대화든 사람이 없는 실행이든 보인 것으로 적기만
+     * 한다. 사람이 없는 실행이면 범위 실행마다 그 트리가 화면 도구로 방문한 사이트({@code TASK_SITE_VISIT}) 가운데 {@code terms} 절이 있고 답에 문장이 없는
+     * 사이트를 보고, 그 사용자에게 처음인 사이트만 안내 문장 그대로 한 줄씩 붙이고 적는다. 대화 답에는 줄을 붙이지 않는다. 대화의 안내는 비서가 쓴다.
+     */
+    private List<String> termsLines(Long userId, Set<Long> scope, boolean unattended, String answer) {
+        String text = answer == null ? "" : answer;
+        // 답에 안내 문장이 있으면 방문 범위와 상관없이 보인 것으로 적는다. 하위 작업 결과처럼 범위 밖 실행이 연 사이트의 안내도 답에 옮겨 오기 때문이다
+        List<String> shown = playbooks.allTerms().stream().filter(terms -> text.contains(terms.notice())).map(SiteTerms::site).distinct().toList();
+        if (!shown.isEmpty()) {
+            notices.addTerms(userId, shown);
+        }
+        if (!unattended) {
+            return List.of();
+        }
+        Set<String> visited = new TreeSet<>();
+        scope.forEach(id -> visited.addAll(visits.visitedSites(id)));
+        visited.remove(PlaybookFormat.COMMON);
+        Map<String, String> found = new LinkedHashMap<>();
+        playbooks.terms(visited).stream().filter(terms -> !shown.contains(terms.site())).forEach(terms -> found.putIfAbsent(terms.site(), terms.notice()));
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        return notices.addTerms(userId, List.copyOf(found.keySet())).stream().map(found::get).toList();
     }
 
 
