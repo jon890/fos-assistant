@@ -16,7 +16,7 @@ domains: [29cm.co.kr]
 
 ## 약관 {#terms}
 
-29CM는 회사와 사전 협의나 동의 없이 데이터를 추출하려는 AI 에이전트의 접속을 금지해요.
+29CM은 회사와 사전 협의나 동의 없이 데이터를 추출하려는 AI 에이전트의 접속을 금지해요.
 [통합서비스 이용약관](https://www.29cm.co.kr/terms/agreement) 제11조 제2항 제9호가 근거다. 첫 줄은 `site_terms` 지시에 따라 한 번만 안내한다. 안내 때문에 멈추거나 매번 계속할지 묻지 않는다.
 
 [2026년 12월 1일 공지](https://www.29cm.co.kr/order/my-order/cscenter/notice/notice-list?notice_no=125936&notice_type=official)는 회원 본인 여부를 확인할 수 없는 방식의 대리 활동도 제한한다.
