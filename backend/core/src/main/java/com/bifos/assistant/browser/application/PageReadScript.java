@@ -119,6 +119,9 @@ final class PageReadScript {
             Map<String, Object> element = new LinkedHashMap<>();
             element.put("ref", ref);
             element.put("kind", kind);
+            if (row.has("effect")) {
+                element.put("effect", row.path("effect").asString("blocked"));
+            }
             element.put("label", clip(row.path("label").asString(""), MAX_LABEL));
             if ("input".equals(kind)) {
                 element.put("input_type", clip(row.path("input_type").asString("text"), 20));

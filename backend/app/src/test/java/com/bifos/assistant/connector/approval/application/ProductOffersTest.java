@@ -31,7 +31,9 @@ import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.MysqlCase;
+import java.net.http.HttpResponse;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -166,7 +168,7 @@ class ProductOffersTest extends ProductOfferTestBase {
                 .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.CONVERSATION_BUSY);
             assertThat(onlyCard().status()).isEqualTo("OPEN");
             assertThat(onlyCard().choice()).isNull();
-            assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).isEmpty();
+            assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).extracting(message -> message.content()).containsExactly("상품 주문을 준비해 주세요.");
         } finally {
             turns.close(handle);
         }
@@ -294,7 +296,7 @@ class ProductOffersTest extends ProductOfferTestBase {
         assertThatThrownBy(() -> offers.cancel(user, first))
             .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
         assertThat(storedStatus(first)).isEqualTo("FOLDED");
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).isEmpty();
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).extracting(message -> message.content()).containsExactly("상품 주문을 준비해 주세요.");
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
             user.id())).isZero();
     }
@@ -497,6 +499,34 @@ class ProductOffersTest extends ProductOfferTestBase {
 
 
     @Test
+    @MysqlCase(MysqlCase.Reason.QUERY_OUTSIDE_REPOSITORY)
+    @DisplayName("카드를 띄운 뒤 질문 연결이 사라지면 판매처를 골라도 주문서 준비와 실행 줄이 없다")
+    void rejectsLostOriginAtSelection() {
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+        jdbc.update("update agent_execution set question_message_id = null where hermes_session_id = ?", session);
+        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThat(onlyCard().status()).isEqualTo("OPEN");
+        assertThat(prepareCalls.get()).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class, user.id())).isZero();
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.QUERY_OUTSIDE_REPOSITORY)
+    @DisplayName("주문서를 연 뒤 무인 실행으로 바뀌면 최종 승인과 실행을 거절한다")
+    void rejectsUnattendedAtApproval() throws Exception {
+        var ready = prepareFinalPurchase();
+        jdbc.update("update agent_execution set unattended = true where hermes_session_id = ?", session);
+        assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThat(onlyCard().actionId()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("결제 카드에서 승인 전 화면이 넘어가면 결제 0건, screen_passed 기록, 다시 시작은 정상")
     void screenPassedBeforePayment() throws Exception {
         clock.set(now);
@@ -520,6 +550,7 @@ class ProductOffersTest extends ProductOfferTestBase {
         runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(previous.agentId()).profileName(profile)
             .conversationId(previous.conversationId()).hermesSessionId(session).costMode(previous.costMode())
             .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        linkPurchaseQuestion(session);
         var fresh = prepareFinalPurchase();
         waitForPaymentAuthentication();
         assertThat(approveAndWait(fresh).status()).isEqualTo(ActionStatus.WAITING);
@@ -538,24 +569,29 @@ class ProductOffersTest extends ProductOfferTestBase {
         assertThat(onlyCard().actionId()).isNull();
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
 
+        // 처음 한 번 계약을 읽는 시간은 일회 권한의 수명과 분리한다. 모든 응답은 실행이 끝난 뒤 대조한다.
+        var replies = new ArrayList<HttpResponse<String>>();
         doAnswer(invocation -> {
             ConnectorApprovedExecution sent = invocation.getArgument(3);
             var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);
             assertThat(evidence.chargeKrw()).isEqualTo(15_900L);
             var oldClaim = new ConnectorExecutionClaimInput(sent.ticket(), "pay_order", sent.argsSha256(), Map.of());
-            assertThat(claimOverHttp(oldClaim).statusCode()).isEqualTo(409);
+            replies.add(claimOverHttp(oldClaim));
             var mismatch = new PurchasePaymentEvidence(evidence.tab(), evidence.document(), evidence.checkoutRef(), evidence.button(), evidence.product(),
                 evidence.options(), evidence.quantity(), evidence.currency(), 18_901, 3_001, 15_900, evidence.cardRef());
-            assertThat(claimOverHttp(claimInput(sent, mismatch)).statusCode()).isEqualTo(409);
+            replies.add(claimOverHttp(claimInput(sent, mismatch)));
             var correct = claimInput(sent, evidence);
-            var claimed = claimOverHttp(correct);
-            assertThat(claimed.statusCode()).isEqualTo(200);
-            assertThat(JSON.readTree(claimed.body()).path("allowed").asBoolean()).isTrue();
-            assertThat(claimOverHttp(correct).statusCode()).isEqualTo(409);
+            replies.add(claimOverHttp(correct));
+            replies.add(claimOverHttp(correct));
             return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
 
         var action = approveAndWait(ready);
+        for (var reply : replies) {
+            InternalResponseContract.check(reply);
+        }
+        assertThat(replies).extracting(HttpResponse::statusCode).containsExactly(409, 409, 200, 409);
+        assertThat(JSON.readTree(replies.get(2).body()).path("allowed").asBoolean()).isTrue();
         assertThat(offers.decidePurchase(user, ready.offerId(), approve(card)).actionId()).isEqualTo(action.publicId());
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(action.status()).isEqualTo(ActionStatus.WAITING);

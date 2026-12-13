@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -103,6 +106,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     @BeforeEach
     void offerCatalog() throws Exception {
+        linkPurchaseQuestion(session);
         offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
             .get("payload").deepCopy();
         ObjectNode first = (ObjectNode)offer.get("sellers").get(0);
@@ -198,7 +202,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     void grandchildOfferRoutesToCardAgent() throws Exception {
         Instant since = clock.instant();
         // 하위 작업의 에이전트를 카드를 띄운 실행의 에이전트와 다르게 둔다
-        jdbc.update("update delegated_subtask set agent_id = ? where id = ?", -1L, subtaskId);
+        makeGrandchild();
         showCard(UUID.randomUUID().toString());
         UUID offerId = onlyCard().offerId();
         offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 1));
@@ -216,7 +220,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @DisplayName("카드를 띄운 에이전트를 찾지 못하면 빈 이름으로 맡기라고 하지 않고 직접 이어 가 보고 안 되면 사용자에게 알리라고 한다")
     void missingCardAgentFallsBackToDirectResume() throws Exception {
         Instant since = clock.instant();
-        jdbc.update("update delegated_subtask set agent_id = ? where id = ?", -1L, subtaskId);
+        makeGrandchild();
         showCard(UUID.randomUUID().toString());
         UUID offerId = onlyCard().offerId();
         offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 1));
@@ -695,7 +699,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @DisplayName("손자 실행이 띄운 카드에 다시 찾기를 누르면 다시 실행 입력이 카드를 띄운 담당에게 다시 찾기를 맡기라고 한다")
     void grandchildRetryRoutesToCardAgent() {
         Instant since = clock.instant();
-        jdbc.update("update delegated_subtask set agent_id = ? where id = ?", -1L, subtaskId);
+        makeGrandchild();
         showCard(UUID.randomUUID().toString());
         UUID offerId = onlyCard().offerId();
         clock.set(clock.instant().plus(Duration.ofMinutes(31)));
@@ -718,7 +722,30 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     /** 주문서 준비 대역이다. 처음은 상품 탭을, 다음은 준비한 주문서를 돌려준다. */
+    private void makeGrandchild() {
+        String name = "owner-" + UUID.randomUUID();
+        var parent = agents.saveAndFlush(Agent.of(name, "맡긴 비서", name, "http://localhost",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+        var run = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(parent.id()).profileName(name)
+            .conversationId(conversationId()).hermesSessionId(name).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING)
+            .startedAt(clock.instant()).build());
+        linkParentQuestion(run.id());
+        jdbc.update("update delegated_subtask set current_execution_id = ?, agent_id = ? where id = ?", run.id(), parent.id(), subtaskId);
+        jdbc.update("update agent_execution set parent_execution_id = ?, root_execution_id = ? where hermes_session_id = ?",
+            run.id(), run.id(), session);
+    }
+
+
+    private void linkParentQuestion(Long execution) {
+        Long question = jdbc.queryForObject("select question_message_id from agent_execution where hermes_session_id = ?", Long.class, session);
+        jdbc.update("update agent_execution set subtask_id = ?, question_message_id = ? where id = ?", subtaskId, question, execution);
+    }
+
+
     private void answerPreparation() {
+        // 고른 뒤 대기열에 들어간 작업을 시험 실행이 다시 맡는다.
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        attachExecution(subtaskId, session);
         doAnswer(invocation -> {
             offerArgs.set(invocation.getArgument(3));
             var asked = JSON.readTree((String)invocation.getArgument(3));
@@ -843,6 +870,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .startedAt(clock.instant()).build());
         jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where hermes_session_id = ?", otherSubtaskId,
             "delegation-" + other, other);
+        linkPurchaseQuestion(other);
+        attachExecution(otherSubtaskId, other);
         return other;
     }
 
@@ -861,7 +890,14 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         jdbc.update("update delegated_subtask set work_id = ? where id = ?", id, id);
         jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where hermes_session_id = ?", id, "delegation-" + id,
             session);
+        attachExecution(id, session);
         return id;
+    }
+
+
+    private void attachExecution(Long id, String executionSession) {
+        Long execution = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ?", Long.class, executionSession);
+        jdbc.update("update delegated_subtask set current_execution_id = ? where id = ?", execution, id);
     }
 
 

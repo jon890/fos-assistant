@@ -49,10 +49,11 @@ public record PageRead(
     /** 모델에 줄 요소 목록이다. 링크의 목적지와 넓힌 누르기 종류를 뺀다. */
     public List<Map<String, Object>> modelElements() {
         return elements.stream().map(each -> {
-            if (!each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
+            if (!each.containsKey("effect") && !each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
                 return each;
             }
             Map<String, Object> copy = new LinkedHashMap<>(each);
+            copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
@@ -72,6 +73,7 @@ public record PageRead(
             if (wideClick(each, writeName)) {
                 copy.put("free_click", true);
             }
+            copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
@@ -82,6 +84,14 @@ public record PageRead(
     /** 그 요소가 넓힌 누르기로 받는 요소인가. 넓힌 누르기 종류가 있고 이름이 쓰기 이름({@code writeName})이 아니어야 한다. */
     public static boolean wideClick(Map<String, Object> element, Predicate<String> writeName) {
         return element.containsKey(CLICK_KIND) && !writeName.test(String.valueOf(element.getOrDefault("label", "")));
+    }
+
+
+    /** 승인 조건과 일회 권한을 대조한 뒤에도 결제 확정류로 분류한 단추만 누른다. */
+    public boolean paymentConfirmation(String ref) {
+        return element(ref).filter(row -> "button".equals(row.get("kind")) && Boolean.TRUE.equals(row.get("human_only"))
+            && !Boolean.TRUE.equals(row.get("disabled")) && !Boolean.TRUE.equals(row.get("toggle"))
+            && List.of("payment", "financial_submit").contains(row.getOrDefault("reason", ""))).isPresent();
     }
 
 

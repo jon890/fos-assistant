@@ -5,13 +5,10 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
-import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
-import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -22,6 +19,7 @@ import com.bifos.assistant.connector.approval.application.PurchasePaymentExecuti
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.CheckoutRepreparation;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
@@ -36,7 +34,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,8 +56,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PaymentSubmissions implements PaymentSubmission {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    /** 확정 누르기가 받는 사람 몫 요소의 까닭이다. 결제 확정류만 받는다. */
-    private static final Set<String> CONFIRM_REASONS = Set.of("payment", "financial_submit");
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
@@ -72,6 +67,7 @@ public class PaymentSubmissions implements PaymentSubmission {
     private final PaymentFlows flows;
     private final BrowserTabControl tabs;
     private final BrowserPageActs acts;
+    private final PurchaseOrigins origins;
     private final AgentExecutionRepository executions;
     private final RunWorkLogs workLogs;
     private final PlatformTransactionManager transactionManager;
@@ -139,9 +135,9 @@ public class PaymentSubmissions implements PaymentSubmission {
         if (pressing == null) {
             return false;
         }
-        // claim 을 쓰기 전에 화면이 판단 때와 같은지 본다. 바뀌었으면 claim 을 남기고 누르지 않는다
-        Optional<Boolean> human = sameScreen(pressing, ref, screen);
-        if (human.isEmpty()) {
+        // claim 을 쓰기 전에 화면이 판단 때와 같은지 본다. 바뀌었으면 claim 을 쓰지 않고 멈춘다
+        Optional<ScreenRead> seen = sameScreen(pressing, ref, screen);
+        if (seen.isEmpty()) {
             log.info("확정 단추를 누르지 않음 rootId={} why=screen_changed_or_not_confirm", rootId);
             return false;
         }
@@ -151,7 +147,7 @@ public class PaymentSubmissions implements PaymentSubmission {
             return false;
         }
         try {
-            PageActResult result = press(pressing, ref, screen, human.get());
+            PageActResult result = press(pressing, ref, screen, seen.get());
             log.info("확정 단추 누름 rootId={} status={}", rootId, result.status());
             return result.status() == PageActStatus.DONE;
         } catch (RuntimeException ex) {
@@ -163,20 +159,17 @@ public class PaymentSubmissions implements PaymentSubmission {
 
 
     /**
-     * 지금 화면이 그 탭이고 그 요소의 지문이 판단 때와 같으면 그 요소가 사람 몫인지를 돌려준다. 아니면 빈 값이다. 사람 몫 요소는 결제 확정류({@code payment},
+     * 지금 화면이 그 탭이고 그 요소의 지문이 판단 때와 같으면 그 화면을 돌려준다. 아니면 빈 값이다. 사람 몫 요소는 결제 확정류({@code payment},
      * {@code financial_submit})만 받는다. 키패드 숫자 같은 비밀 칸({@code secret})이나 다른 까닭의 사람 몫 요소는 판단이 골랐어도 빈 값이다(스펙 REQ4).
      */
-    private Optional<Boolean> sameScreen(Pressing pressing, String ref, String screen) {
+    private Optional<ScreenRead> sameScreen(Pressing pressing, String ref, String screen) {
         try {
             ScreenRead seen = tabs.read(pressing.userId(), pressing.scope(), List.of());
             PageRead read = seen.read();
             if (read.status() != PageReadStatus.OK || !pressing.tab().equals(seen.tabId()) || !read.screen(List.of(ref)).equals(screen)) {
                 return Optional.empty();
             }
-            return read.element(ref).flatMap(element -> {
-                boolean human = Boolean.TRUE.equals(element.get("human_only"));
-                return human && !CONFIRM_REASONS.contains(element.get("reason")) ? Optional.empty() : Optional.of(human);
-            });
+            return seen.documentUrl().startsWith("https://") && read.paymentConfirmation(ref) ? Optional.of(seen) : Optional.empty();
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -191,7 +184,8 @@ public class PaymentSubmissions implements PaymentSubmission {
             return false;
         }
         ConnectorAction approval = actions.findByIdForUpdate(approvalActionId).orElse(null);
-        if (approval == null || approval.status() != ActionStatus.WAITING) {
+        if (approval == null || approval.status() != ActionStatus.WAITING
+            || !origins.allows(userId, approval.originExecutionId(), approval.conversationId())) {
             return false;
         }
         var row = contents.findByActionIdForUpdate(approval.id()).orElse(null);
@@ -207,23 +201,13 @@ public class PaymentSubmissions implements PaymentSubmission {
     }
 
 
-    /** 요소 하나를 누른다. 사람 몫 요소는 구매 탭 허락과 같은 길로만 누르고, 실행기가 누르기 직전 같은 탭, 같은 주소, 같은 지문인지 다시 본다. */
-    private PageActResult press(Pressing pressing, String ref, String screen, boolean human) {
-        List<PageStep> steps = List.of(PageStep.click(ref));
-        PageActScreen view = PageActScreen.unread(pressing.tab(), List.of());
+    /** 일반 도구에 열지 않은 확정 전용 경로로 같은 문서의 단추만 누른다. */
+    private PageActResult press(Pressing pressing, String ref, String screen, ScreenRead seen) {
         WorkLogContext context = pressing.originExecutionId() == null ? null
             : executions.findById(pressing.originExecutionId()).map(workLogs::of).orElse(null);
         PageActLog actLog = new PageActLog(context != null ? context : new WorkLogContext(pressing.userId(), null, null, null, null),
             "payment:confirm:" + pressing.publicId());
-        if (!human) {
-            return acts.act(pressing.userId(), view, screen, steps, false, actLog);
-        }
-        String url = tabs.list(pressing.userId(), pressing.scope()).tabs().stream().filter(tab -> tab.id().equals(pressing.tab()))
-            .map(CdpTarget::url).findFirst().orElse(null);
-        if (url == null) {
-            return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, pressing.tab());
-        }
-        return acts.act(pressing.userId(), view, screen, steps, false, true, url, actLog, pressing.scope());
+        return acts.confirmPayment(pressing.userId(), seen, ref, screen, actLog, pressing.scope());
     }
 
 

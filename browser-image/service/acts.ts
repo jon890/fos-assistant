@@ -5,7 +5,11 @@
 // 계약과 판정 순서는 docs/features/browser/browser-service/design.md 의 "3단계 바꾸는 동작" 이 갖는다.
 
 import type { CDPSession, Page } from "playwright-core";
-import { elementSelector, pageExpression } from "./page-read.ts";
+import {
+  elementSelector,
+  pageExpression,
+  readableAddress,
+} from "./page-read.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import {
   locate,
@@ -19,6 +23,8 @@ import {
   unchanged,
 } from "./targets.ts";
 
+export { readableAddress };
+
 /** 요소 하나를 다루는 기다림 상한이다. 옮기기 전 CDP 명령의 상한과 같다. */
 export const STEP_TIMEOUT_MS = 10_000;
 /** 남은 마감이 이보다 짧으면 단계를 시작하지 않는다. 응답을 서명해 돌려줄 시간을 남긴다. */
@@ -31,6 +37,7 @@ export interface ActStep {
   text?: string;
   option?: string;
   href?: string;
+  effect?: string;
   free: boolean;
   /**
    * 읽기만 하는 범위의 넓힌 누르기인가. free 와 함께 온다. 요소가 free 가 아니어도 넓힌 누르기 종류(wide)가 그대로면 받는다
@@ -63,7 +70,8 @@ export interface ElementCommand {
   label: string;
   free?: boolean;
   wide?: boolean;
-  allow_human?: boolean;
+  effect?: string;
+  payment?: { url: string; human: boolean };
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
   seen: { document: string; state: TargetState; same: number };
 }
@@ -79,12 +87,44 @@ export interface ActDriver {
   /** 읽기 식의 명령 분기(고르기, 문단 나눔)를 격리된 실행 공간에서 돌린다. */
   command(
     command: ElementCommand & {
-      op: "select" | "paragraph";
+      op: "select" | "paragraph" | "safe";
+      text?: string;
       option?: string;
       after?: string;
     },
-  ): Promise<{ ok?: boolean; cleared?: boolean }>;
+  ): Promise<{ ok?: boolean; cleared?: boolean; destination?: string }>;
   goto(url: string, timeout: number): Promise<void>;
+}
+
+function validEffect(step: ActStep, actual: unknown) {
+  const effect = step.effect ?? "";
+  if (effect === "approved" || effect === "write")
+    return (
+      !step.free &&
+      !step.wide &&
+      step.action !== "goto" &&
+      typeof actual === "string" &&
+      actual !== "locked"
+    );
+  if (effect.replace(/^checkout:/, "link:") !== actual) return false;
+  switch (step.action) {
+    case "goto":
+      return (
+        effect.startsWith("checkout:") ||
+        (effect.startsWith("link:") && readableAddress(step.href ?? ""))
+      );
+    case "click":
+      return (
+        /^(search|details):/.test(effect) ||
+        (step.free &&
+          (effect.startsWith("expand:") ||
+            (step.wide && effect.startsWith("wide:"))))
+      );
+    case "type":
+      return /^(query|quantity):/.test(effect);
+    case "select":
+      return effect.startsWith("option:");
+  }
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
@@ -104,7 +144,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
     const target = parseTarget(step.target);
     const action = ACTIONS.find((each) => each === step.action);
     if (!target || !action) return null;
-    for (const name of ["text", "option", "href"])
+    for (const name of ["text", "option", "href", "effect"])
       if (step[name] !== undefined && !isString(step[name])) return null;
     for (const name of ["free", "wide", "allowHuman"])
       if (step[name] !== undefined && typeof step[name] !== "boolean")
@@ -121,6 +161,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       text: step.text as string | undefined,
       option: step.option as string | undefined,
       href: step.href as string | undefined,
+      effect: step.effect as string | undefined,
       free: step.free === true,
       wide: step.wide === true,
       allowHuman: step.allowHuman === true,
@@ -136,6 +177,7 @@ async function perform(
   seen: ElementCommand["seen"],
   rules: SiteRules,
   timeout: number,
+  payment?: ElementCommand["payment"],
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -143,9 +185,30 @@ async function perform(
     label: row.label,
     ...(step.free ? { free: true } : {}),
     ...(step.wide ? { wide: true } : {}),
-    ...(step.allowHuman ? { allow_human: true } : {}),
+    ...(step.effect && step.effect !== "approved"
+      ? { effect: step.effect }
+      : {}),
     seen,
+    ...(payment ? { payment } : {}),
   };
+  if (
+    step.effect &&
+    /^(query|quantity|search|details):/.test(step.effect) &&
+    (step.action === "type" || step.action === "click")
+  ) {
+    const result = await driver.command({
+      ...command,
+      op: "safe",
+      text: step.text,
+    });
+    if (!result.ok) return "changed";
+    if (result.destination) {
+      if (!readableAddress(result.destination)) return "changed";
+      allowSite(result.destination, rules);
+      await driver.goto(result.destination, timeout);
+    }
+    return "ok";
+  }
   switch (step.action) {
     case "click":
       return driver.click(command, timeout);
@@ -257,12 +320,14 @@ export async function runAct(
     }
     const row =
       index === 0 ? unchanged(rows, step.target) : locate(rows, step.target);
-    // 사람 몫 요소는 구매 허락이 연 결제 단추의 누르기만 한다. 비밀 칸은 표시가 있어도 다루지 않는다
-    const humanAllowed =
-      step.allowHuman && step.action === "click" && row?.reason === "payment";
+    // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
+    const confirm = step.effect === "payment-confirm";
+    const payment = confirm || step.effect === "payment-dismiss";
     if (
       !row ||
-      (row.human && !humanAllowed) ||
+      row.human !== confirm ||
+      (confirm && !["payment", "financial_submit"].includes(row.reason)) ||
+      step.allowHuman ||
       (step.free &&
         !row.free &&
         !(step.wide && step.action === "click" && row.wide))
@@ -279,8 +344,29 @@ export async function runAct(
       Array.isArray((value as { elements?: unknown }).elements)
         ? (value as { elements: unknown[] }).elements
         : []
-    ) as { ref?: unknown; kind?: unknown; label?: unknown }[];
+    ) as { ref?: unknown; kind?: unknown; label?: unknown; effect?: unknown }[];
     const self = raw.find((each) => each?.ref === row.ref);
+    if (payment) {
+      if (
+        request.steps.length !== 1 ||
+        step.action !== "click" ||
+        step.free ||
+        step.wide ||
+        row.kind !== "button" ||
+        !url.startsWith("https://") ||
+        url !== request.documentUrl ||
+        typeof self?.effect !== "string"
+      )
+        return stop("changed");
+    } else if (step.effect !== undefined || self?.effect !== undefined) {
+      if (
+        !step.effect ||
+        !readableAddress(url) ||
+        url !== request.documentUrl ||
+        !validEffect(step, self?.effect)
+      )
+        return stop("changed");
+    }
     const same = raw.filter(
       (each) => each?.kind === self?.kind && each?.label === self?.label,
     ).length;
@@ -292,6 +378,7 @@ export async function runAct(
         { document: request.document, state: row.state, same },
         rules,
         timeout,
+        payment ? { url, human: row.human } : undefined,
       );
     } catch {
       outcome = "failed";

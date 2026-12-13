@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -65,6 +66,9 @@ public class McpTaskKnowledgeRead {
 
     public Map<String, Object> read(McpCaller caller, JsonNode arguments) {
         var assigned = routes.evaluation(caller.user().id(), caller.originExecution().conversationId());
+        if (assigned.isEmpty() && RunSession.synthetic(caller.originExecution().hermesSessionId())) {
+            return McpToolService.failure(ToolFailureText.askUser("합성 평가 세션이 끝났습니다."));
+        }
         if (assigned.isPresent()) {
             if (arguments.has("topic")) {
                 return result(Map.of("items", List.of()));

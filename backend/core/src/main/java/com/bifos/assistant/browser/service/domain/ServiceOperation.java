@@ -21,6 +21,8 @@ public enum ServiceOperation {
     STARTUP_TRIM("startup.trim", "POST", true),
     /** 합성 문항 전용 프로세스와 모의 판매처를 만든다. */
     EVALUATION_OPEN("evaluation.open", "POST", false),
+    /** 격리한 문항의 화면을 읽거나 조작한다. */
+    EVALUATION_TOOL("evaluation.tool", "POST", false),
     /** 문항을 폐기하고 같은 세션에서 관측한 결과를 받는다. */
     EVALUATION_CLOSE("evaluation.close", "POST", false),
     /** 지금 화면과 살아 있는 창을 묻는다. */

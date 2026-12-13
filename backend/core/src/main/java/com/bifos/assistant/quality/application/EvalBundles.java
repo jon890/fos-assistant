@@ -44,7 +44,10 @@ import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 평가 묶음 파일을 기동 때 모두 읽고 검사한다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」).
@@ -215,12 +218,52 @@ public class EvalBundles {
         String name = file.getFilename() == null ? "?" : file.getFilename();
         EvalBundle bundle;
         try (InputStream in = file.getInputStream()) {
-            bundle = JSON.readValue(in, EvalBundle.class);
+            JsonNode root = JSON.readTree(in);
+            if (root.path("questions") instanceof ArrayNode questions) {
+                expandStores(questions);
+            }
+            bundle = JSON.treeToValue(root, EvalBundle.class);
         } catch (IOException | JacksonException ex) {
             throw new IllegalStateException("cannot read eval bundle " + name + ": " + ex.getMessage(), ex);
         }
         validate(name, bundle, checks);
         return bundle;
+    }
+
+
+    private static void expandStores(ArrayNode questions) {
+        for (int index = questions.size() - 1; index >= 0; index--) {
+            JsonNode template = questions.get(index);
+            if ("{store}".equals(template.path("setup").path("syntheticStore").asString(""))) {
+                questions.remove(index);
+                int position = index;
+                for (var fixture : SyntheticOrders.fixtures()) {
+                    questions.insert(position++, fillStore(template, fixture));
+                }
+            }
+        }
+    }
+
+
+    private static JsonNode fillStore(JsonNode node, Map<String, String> fixture) {
+        if (node.isString()) {
+            String text = node.asString();
+            for (var entry : fixture.entrySet()) {
+                text = text.replace(entry.getKey(), entry.getValue());
+            }
+            return JSON.getNodeFactory().stringNode(text);
+        }
+        if (node.isObject()) {
+            ObjectNode result = JSON.createObjectNode();
+            node.properties().forEach(entry -> result.set(entry.getKey(), fillStore(entry.getValue(), fixture)));
+            return result;
+        }
+        if (node.isArray()) {
+            ArrayNode result = JSON.createArrayNode();
+            node.forEach(child -> result.add(fillStore(child, fixture)));
+            return result;
+        }
+        return node;
     }
 
 

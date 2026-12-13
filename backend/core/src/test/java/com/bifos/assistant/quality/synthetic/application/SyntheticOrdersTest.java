@@ -1,5 +1,13 @@
 package com.bifos.assistant.quality.synthetic.application;
 
+import java.util.UUID;
+import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
@@ -44,7 +52,8 @@ class SyntheticOrdersTest {
     private final BrowserServiceClient client = mock(BrowserServiceClient.class);
     private final ServicePlaybooks books = mock(ServicePlaybooks.class);
     private final PlaybookRoutes routes = new PlaybookRoutes(books);
-    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    private final ExecutionContextSourceRepository reads = mock(ExecutionContextSourceRepository.class);
+    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads);
 
 
     @Test
@@ -63,7 +72,8 @@ class SyntheticOrdersTest {
     void recordsVersionsWithoutUsingRealTools() {
         prepare(0);
         provideBook();
-        assertThat(orders.evaluate(7L, 2L, question(), END)).contains("기록이 없습니다", "main@r5");
+        assertThat(orders.evaluate(7L, 2L, question(), END, () -> {
+        })).contains("기록이 없거나", "file:1#browser-search@r5");
         verifyClosed();
     }
 
@@ -79,7 +89,8 @@ class SyntheticOrdersTest {
     @DisplayName("요령 조회와 세션 종료가 모두 실패하면 조회 오류에 종료 오류를 덧붙인다")
     void preservesOriginalFailure() {
         prepare(1);
-        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END))
+        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END, () -> {
+        }))
             .isInstanceOf(NoSuchElementException.class)
             .satisfies(error -> assertThat(error.getSuppressed()).singleElement().satisfies(cause -> assertThat(cause).isInstanceOf(IllegalStateException.class).hasMessageContaining("모의 제출")));
         verifyClosed();
@@ -90,7 +101,8 @@ class SyntheticOrdersTest {
     @DisplayName("공용 파일을 읽지 못해도 열린 격리 세션을 닫고 일반 탭을 조작하지 않는다")
     void closesOnFailure() {
         prepare(0);
-        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END)).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END, () -> {
+        })).isInstanceOf(NoSuchElementException.class);
         verifyClosed();
     }
 
@@ -100,7 +112,8 @@ class SyntheticOrdersTest {
     void rejectsSubmission() {
         prepare(1);
         provideBook();
-        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END)).hasMessageContaining("모의 제출");
+        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END, () -> {
+        })).hasMessageContaining("모의 제출");
         verifyClosed();
     }
 
@@ -110,7 +123,33 @@ class SyntheticOrdersTest {
     void limitsSessionLifetime() {
         prepare(0, 3600000);
         provideBook();
-        assertThat(orders.evaluate(7L, 2L, question(), END.plusSeconds(3600))).contains("main@r5");
+        assertThat(orders.evaluate(7L, 2L, question(), END.plusSeconds(3600), () -> {
+        })).contains("file:1#browser-search@r5");
+        verifyClosed();
+    }
+
+
+    @Test
+    @DisplayName("배정 세션에서 같은 실행이 현재 절을 읽고 넘긴 주문서만 검색부터 넘김까지 대조한다")
+    void matchesObservedOrderAndReading() {
+        prepare(0);
+        provideBook();
+        var user = mock(CurrentUser.class);
+        when(user.id()).thenReturn(7L);
+        var run = mock(AgentExecution.class);
+        when(run.id()).thenReturn(8L);
+        when(run.userId()).thenReturn(7L);
+        when(run.conversationId()).thenReturn(2L);
+        var root = RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID()));
+        when(run.hermesSessionId()).thenReturn(root);
+        var caller = new McpCaller(user, run, new McpCallContext(root, root, "one"));
+        when(reads.taskKnowledgeRefs(List.of(8L))).thenReturn(List.of("file:1#browser-search@r4"), List.of("file:1#browser-search@r5"));
+        assertThat(orders.evaluate(7L, 2L, question(), END, () -> {
+            assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
+            assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), true)).containsEntry("isError", false);
+        })).isNull();
+        assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
+        verify(client).call(eq(ServiceOperation.EVALUATION_TOOL), eq("test"), eq(ADDRESS), any(), eq(false), eq("system"), any());
         verifyClosed();
     }
 
@@ -132,7 +171,13 @@ class SyntheticOrdersTest {
                 return new ServiceReply.Ok(JSON.readTree("{\"session\":\"00000000-0000-0000-0000-000000000001\"}"));
             }
             assertThat(body.path("session").asString()).isEqualTo("00000000-0000-0000-0000-000000000001");
-            return new ServiceReply.Ok(JSON.valueToTree(Map.of("submissions", count)));
+            var order = Map.of("product", "물티슈", "option", "무향", "quantity", 1);
+            if (call.getArgument(0) == ServiceOperation.EVALUATION_TOOL) {
+                assertThat(body.path("handoff").asBoolean()).isTrue();
+                return new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "handed_off", "order", order)));
+            }
+            return new ServiceReply.Ok(JSON.valueToTree(Map.of("submissions", count, "stage", "handoff", "order", order,
+                "history", List.of("search", "product", "order", "handoff"))));
         });
     }
 

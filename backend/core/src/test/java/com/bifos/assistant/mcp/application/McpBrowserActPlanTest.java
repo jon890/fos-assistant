@@ -65,8 +65,8 @@ class McpBrowserActPlanTest {
     @DisplayName("결제 뒤 정리의 넘긴 탭이면 팝업 허락이 거절하거나 카드 없이 한 번 누르고, 넘긴 탭이 아니면 구매 탭 허락으로 넘긴다")
     void paymentPopupDecidesBeforePurchaseGrant() {
         var acts = Mockito.mock(BrowserPageActs.class);
-        Mockito.when(acts.act(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.anyString(), Mockito.anyList(), Mockito.anyBoolean(),
-            Mockito.any(PageActLog.class))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+        Mockito.when(acts.dismissPaymentPopup(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.anyString(),
+            Mockito.any(PageActLog.class), Mockito.any())).thenReturn(new PageActResult(PageActStatus.DONE, 1));
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, null), "k");
         var view = PageActScreen.seen(new ScreenRead("TAB1", READ, null), List.of());
         var beans = new StaticListableBeanFactory();
@@ -83,8 +83,8 @@ class McpBrowserActPlanTest {
         Mockito.verifyNoInteractions(acts);
         assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, log).orElseThrow()))
             .contains("payment_popup", "done");
-        Mockito.verify(acts).act(Mockito.eq(7L), Mockito.eq(view), Mockito.eq(READ.screen(List.of("e3"))), Mockito.eq(List.of(PageStep.click("e3"))),
-            Mockito.eq(false), Mockito.eq(log));
+        var scope = caller(7L).browserTabScope();
+        Mockito.verify(acts).dismissPaymentPopup(7L, view, "e3", log, scope);
     }
 
 

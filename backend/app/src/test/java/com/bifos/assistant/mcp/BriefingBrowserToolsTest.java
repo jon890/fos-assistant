@@ -95,15 +95,15 @@ class BriefingBrowserToolsTest {
     /** 달력 화면이다. 넘기는 단추와 탭은 넓힌 누르기 종류가 있고, 쓰기 이름 단추와 제출 단추, 글 칸이 함께 있다. */
     private static final String CALENDAR = """
         {"result":{"value":{"url":"https://mail.example.com/inbox","title":"달력","text":"11월 4일 10시 회의","elements":[
-        {"ref":"e1","kind":"link","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
-        {"ref":"e2","kind":"button","label":"다음 달","click_kind":"undecided"},
-        {"ref":"e3","kind":"button","label":"주간","click_kind":"tab_like"},
-        {"ref":"e4","kind":"button","label":"일정 삭제","click_kind":"undecided"},
+        {"ref":"e1","kind":"link","effect":"link:test","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
+        {"ref":"e2","kind":"button","label":"다음 달","effect":"wide:test","click_kind":"undecided"},
+        {"ref":"e3","kind":"button","label":"주간","effect":"wide:test","click_kind":"tab_like"},
+        {"ref":"e4","kind":"button","label":"일정 삭제","effect":"wide:test","click_kind":"undecided"},
         {"ref":"e5","kind":"button","label":"검색"},
         {"ref":"e6","kind":"input","label":"제목","input_type":"text"},
-        {"ref":"e7","kind":"link","label":"광고","href":"https://ads.example.org/landing","free_click":true},
-        {"ref":"e8","kind":"link","label":"링크 메뉴","href":"https://ads.example.org/menu","click_kind":"tab_like"},
-        {"ref":"e9","kind":"link","label":"월간","href":"https://mail.example.com/month","click_kind":"tab_like"}]}}}""";
+        {"ref":"e7","kind":"link","effect":"link:test","label":"광고","href":"https://ads.example.org/landing","free_click":true},
+        {"ref":"e8","kind":"link","label":"링크 메뉴","href":"https://ads.example.org/menu","effect":"wide:test","click_kind":"tab_like"},
+        {"ref":"e9","kind":"link","label":"월간","href":"https://mail.example.com/month","effect":"wide:test","click_kind":"tab_like"}]}}}""";
 
     @LocalServerPort
     int port;
@@ -305,6 +305,7 @@ class BriefingBrowserToolsTest {
         briefing(CheckTrigger.BRIEFING);
         assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
 
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
         JsonNode typed = call("browser_page_act", act("e6", "type", "회의"));
         JsonNode delete = call("browser_page_click", click("e4"));
         JsonNode submit = call("browser_page_click", click("e5"));
@@ -330,6 +331,7 @@ class BriefingBrowserToolsTest {
         briefing(CheckTrigger.BRIEFING);
         assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
 
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
         JsonNode away = call("browser_page_click", click("e8"));
 
         assertThat(isError(away)).as(text(away)).isTrue();

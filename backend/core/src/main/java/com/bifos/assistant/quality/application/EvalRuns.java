@@ -80,7 +80,15 @@ public class EvalRuns {
 
     /** 평가가 방금 연 대화에 첫 session을 정한다. 모든 후속 turn이 이 대화의 루트 session을 이어 쓴다. */
     void markConversation(Long runId, Conversation conversation) {
+        markConversation(runId, conversation, false);
+    }
+
+
+    void markConversation(Long runId, Conversation conversation, boolean synthetic) {
         String session = newModelSession(runId);
+        if (synthetic) {
+            session = RunSession.syntheticSession(session);
+        }
         if (conversationWriter.assignSessionIfAbsent(conversation.id(), session) != 1) {
             throw new IllegalStateException("quality conversation already has a session");
         }

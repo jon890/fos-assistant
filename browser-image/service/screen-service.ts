@@ -1,3 +1,5 @@
+import type { CDPSession } from "playwright-core";
+import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
@@ -8,6 +10,7 @@ import {
   STEP_MARGIN_MS,
   STEP_TIMEOUT_MS,
   parseAct,
+  readableAddress,
   playwrightDriver,
   runAct,
   untilExpired,
@@ -38,6 +41,51 @@ function rules(body: Record<string, unknown>): SiteRules {
       (item) => isString(item.host) && isString(item.connectorId),
     ),
   };
+}
+
+// 선택 칸은 격리된 공간에서 change를 보내므로 클릭과 달리 브라우저의 이동까지 기다리지 않는다.
+// 제출을 시작했다면 그 프레임의 이동이 끝날 때까지 목적지 검사를 유지한다.
+async function withSelectionNavigation<T>(
+  session: CDPSession,
+  signal: AbortSignal,
+  select: () => Promise<T>,
+): Promise<T> {
+  await session.send("Page.enable");
+  const loaded = Promise.withResolvers<void>();
+  let frame: string | undefined;
+  const requested = (event: {
+    disposition: string;
+    reason: string;
+    frameId: string;
+    url: string;
+  }) => {
+    if (
+      event.disposition === "currentTab" &&
+      event.reason.startsWith("formSubmission") &&
+      /^https?:/i.test(event.url)
+    )
+      frame = event.frameId;
+  };
+  const stopped = (event: { frameId: string }) => {
+    if (event.frameId === frame) loaded.resolve();
+  };
+  session.on("Page.frameRequestedNavigation", requested);
+  session.on("Page.frameStoppedLoading", stopped);
+  session.on("Page.frameDetached", stopped);
+  const abort = () => loaded.resolve();
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    signal.throwIfAborted();
+    const result = await select();
+    if (frame) await loaded.promise;
+    return result;
+  } finally {
+    signal.removeEventListener("abort", abort);
+    session.off("Page.frameRequestedNavigation", requested);
+    session.off("Page.frameStoppedLoading", stopped);
+    session.off("Page.frameDetached", stopped);
+    await session.send("Page.disable").catch(() => {});
+  }
 }
 
 export class ScreenService {
@@ -200,12 +248,26 @@ export class ScreenService {
         inspected?.(body.url);
         // 요청받은 주소를 한 번 더 본다. 떠나는 화면의 주소는 보지 않는다
         allowSite(body.url, rules(body));
+        if (caller === "tool" && !readableAddress(body.url))
+          throw new ScreenFailure("blocked_site");
         // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 빈 화면을 만든다
         const tab = page ?? (await windows.cdp.create(BLANK, signal));
         if (page && (await windows.connection.isCrashed(tab.id, signal)))
           throw new ScreenFailure("tab_crashed", { tabId: tab.id });
         const selected = await windows.session(tab.id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
+        const guard =
+          caller !== "tool"
+            ? null
+            : await fetchGuard(
+                selected.session,
+                () => windows.closeOpened(tab.id),
+                ({ url, body: post }) => {
+                  if (post !== undefined || !readableAddress(url)) return false;
+                  allowSite(url, rules(body));
+                  return true;
+                },
+              );
         try {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
           await selected.page.goto(body.url, {
@@ -218,6 +280,8 @@ export class ScreenService {
         } catch {
           if (signal.aborted) throw new DeadlineExceeded();
           throw new ScreenFailure("page_unreachable");
+        } finally {
+          await guard?.stop();
         }
         return {
           tabId: tab.id,
@@ -282,6 +346,68 @@ export class ScreenService {
               playwrightDriver(selected.page, session, selected.engine),
               () => signal.aborted,
             );
+            if (
+              act?.steps.some(
+                (step) => step.effect && step.effect !== "approved",
+              )
+            ) {
+              // runAct가 같은 문서의 결제 단추 하나를 확인한 뒤 click을 부를 때만 제출을 감시한다.
+              const confirmation =
+                act.steps.length === 1 &&
+                act.steps[0].effect === "payment-confirm"
+                  ? paymentNavigation(session, siteRules)
+                  : null;
+              let writing = false;
+              const click = driver.click;
+              driver.click = async (command, timeout) => {
+                if (confirmation)
+                  return confirmation.click(command, () =>
+                    click(command, timeout),
+                  );
+                // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
+                writing = command.effect === "write";
+                try {
+                  return await click(command, timeout);
+                } finally {
+                  writing = false;
+                }
+              };
+              const command = driver.command;
+              driver.command = async (operation) => {
+                if (operation.op !== "select" || operation.effect !== "write")
+                  return command(operation);
+                writing = true;
+                try {
+                  return await withSelectionNavigation(session, signal, () =>
+                    command(operation),
+                  );
+                } finally {
+                  writing = false;
+                }
+              };
+              const guard = await fetchGuard(
+                session,
+                () => windows.closeOpened(id),
+                confirmation?.allowed ??
+                  (({ url, body, method }) => {
+                    allowSite(url, siteRules);
+                    if (method === "POST" || body !== undefined)
+                      return (
+                        writing && method === "POST" && readableAddress(url)
+                      );
+                    return (
+                      readableAddress(url) ||
+                      act.steps.some(
+                        (step) =>
+                          step.effect?.startsWith("checkout:") &&
+                          step.href === url,
+                      )
+                    );
+                  }),
+              );
+              guards.push(guard);
+              signal.throwIfAborted();
+            }
             const running: Promise<object> = act
               ? runAct(
                   driver,
@@ -322,6 +448,7 @@ export class ScreenService {
             throw error;
           } finally {
             signal.removeEventListener("abort", abort);
+            if (act) await Promise.all(guards.map((guard) => guard.stop()));
           }
         }
         const detach = () => {

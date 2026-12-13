@@ -48,7 +48,7 @@ try {
       free: true,
     }),
   ];
-  assert.deepEqual(before, [1, 0, 1, 0, 0, 0]);
+  assert.deepEqual(before, [1, 0, 0, 0, 0, 0]);
   // 페이지 세계의 내장 함수를 판정이 지워지는 쪽으로 바꿔 끼운다. 엔진이 페이지 세계에서 돌면 결제 단추가 사람 몫이 아니게 된다
   await page.evaluate(() => {
     RegExp.prototype.test = () => false;
@@ -76,7 +76,7 @@ try {
         intent: "focus",
       }),
     ],
-    [0, 1, 0],
+    [0, 0, 0],
   );
   // 엔진이 돌려준 요소를 Playwright 가 실제 마우스 사건으로 누르고, 글자는 고른 뒤 넣는다
   await page
