@@ -1515,7 +1515,11 @@ test(
         await page.setContent(
           `<form><button type="submit" ${opener}>${label}</button></form>`,
         );
-        assert.equal(await options.perform(open), 0, opener);
+        await assert.rejects(
+          options.perform(open),
+          { code: "page_changed" },
+          opener,
+        );
         const form = await read();
         assert.equal(form.step(label, "click").target.human, true);
       }
