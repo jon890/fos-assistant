@@ -13,6 +13,8 @@ export const SERVICE_NAME = "fos-browser-service";
 export const OPERATIONS = {
   ready: "GET",
   "startup.trim": "POST",
+  "evaluation.open": "POST",
+  "evaluation.close": "POST",
   "screen.tabs": "POST",
   "screen.read": "POST",
   "screen.screenshot": "POST",
@@ -33,6 +35,8 @@ export type Operation = keyof typeof OPERATIONS;
 export const RETRYABLE: Record<Operation, boolean> = {
   ready: true,
   "startup.trim": true,
+  "evaluation.open": false,
+  "evaluation.close": false,
   "screen.tabs": true,
   "screen.read": true,
   "screen.screenshot": true,
