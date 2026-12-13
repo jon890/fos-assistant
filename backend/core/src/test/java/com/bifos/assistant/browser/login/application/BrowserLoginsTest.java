@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,8 +26,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
-import com.bifos.assistant.browser.login.domain.JudgeSlot;
-import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
@@ -754,7 +753,7 @@ class BrowserLoginsTest {
         screenSubmitAndDone(values("username", USER, "password", SECRET).withKeep(true), null);
 
         verify(keepRecords).kept(OWNER, 42L, List.of("naver.com"));
-        verify(keepRecords, org.mockito.Mockito.times(1)).kept(anyLong(), any(), any());
+        verify(keepRecords, times(1)).kept(anyLong(), any(), any());
         assertThat(on.keptSites).as("적은 뒤 비워 다른 끝 자리가 다시 적지 않는다").isEmpty();
     }
 

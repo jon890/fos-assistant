@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -146,7 +147,7 @@ class ProviderReloginTest {
         });
         verify(saved).rememberProvider(eq(OWNER), eq("linkedin.com"), eq("www.linkedin.com"), any());
         verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.USED, null);
-        var order = org.mockito.Mockito.inOrder(fill, logins);
+        var order = inOrder(fill, logins);
         order.verify(fill).reportKept(entry);
         order.verify(logins).discard(entry);
     }
