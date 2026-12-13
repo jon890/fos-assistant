@@ -54,13 +54,19 @@ public class AnswerSiteNotices {
             return answer;
         }
         List<String> lines;
+        Set<Long> scope;
         try {
-            Set<Long> scope = scope(intent, executionId);
+            scope = scope(intent, executionId);
             lines = new ArrayList<>(lines(userId, scope));
-            lines.addAll(termsLines(userId, scope, TurnIntent.unattended(intent), answer));
         } catch (RuntimeException ex) {
             log.warn("answer site notices skipped executionId={} kind={}", executionId, ex.getClass().getSimpleName());
             return answer;
+        }
+        // 약관 줄을 정하지 못해도 이미 기록한 유지 사이트의 줄은 지킨다
+        try {
+            lines.addAll(termsLines(userId, scope, TurnIntent.unattended(intent), answer));
+        } catch (RuntimeException ex) {
+            log.warn("answer terms notices skipped executionId={} kind={}", executionId, ex.getClass().getSimpleName());
         }
         if (lines.isEmpty()) {
             return answer;
@@ -90,19 +96,27 @@ public class AnswerSiteNotices {
      */
     private List<String> termsLines(Long userId, Set<Long> scope, boolean unattended, String answer) {
         String text = answer == null ? "" : answer;
+        Set<String> visited = new TreeSet<>();
+        if (unattended) {
+            scope.forEach(id -> visited.addAll(visits.visitedSites(id)));
+            visited.remove(PlaybookFormat.COMMON);
+        }
+        // 답 글도 방문도 없으면 공용 playbook 을 읽지 않는다. 읽을 때는 한 번만 읽어 두 판정에 함께 쓴다
+        if (text.isBlank() && visited.isEmpty()) {
+            return List.of();
+        }
+        List<SiteTerms> all = playbooks.allTerms();
         // 답에 안내 문장이 있으면 방문 범위와 상관없이 보인 것으로 적는다. 하위 작업 결과처럼 범위 밖 실행이 연 사이트의 안내도 답에 옮겨 오기 때문이다
-        List<String> shown = playbooks.allTerms().stream().filter(terms -> text.contains(terms.notice())).map(SiteTerms::site).distinct().toList();
+        List<String> shown = all.stream().filter(terms -> text.contains(terms.notice())).map(SiteTerms::site).distinct().toList();
         if (!shown.isEmpty()) {
             notices.addTerms(userId, shown);
         }
-        if (!unattended) {
+        if (visited.isEmpty()) {
             return List.of();
         }
-        Set<String> visited = new TreeSet<>();
-        scope.forEach(id -> visited.addAll(visits.visitedSites(id)));
-        visited.remove(PlaybookFormat.COMMON);
         Map<String, String> found = new LinkedHashMap<>();
-        playbooks.terms(visited).stream().filter(terms -> !shown.contains(terms.site())).forEach(terms -> found.putIfAbsent(terms.site(), terms.notice()));
+        all.stream().filter(terms -> visited.contains(terms.siteKey()) && !shown.contains(terms.site()))
+            .forEach(terms -> found.putIfAbsent(terms.site(), terms.notice()));
         if (found.isEmpty()) {
             return List.of();
         }

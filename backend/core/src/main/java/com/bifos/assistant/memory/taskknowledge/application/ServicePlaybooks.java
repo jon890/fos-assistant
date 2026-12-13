@@ -9,7 +9,6 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSiteSummary;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +17,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 공용 파일과 해당 버전을 DB에서 함께 읽는다. */
@@ -90,17 +90,11 @@ public class ServicePlaybooks {
     }
 
 
-    /** 그 사이트 key 들의 공용 playbook 가운데 {@code terms} 절이 있는 것의 약관 안내다. 받은 차례대로이고 공용 파일을 한 번 읽는다. */
-    public List<SiteTerms> terms(Collection<String> siteKeys) {
-        if (siteKeys.isEmpty()) {
-            return List.of();
-        }
-        List<Playbook> playbooks = all();
-        return siteKeys.stream().map(site -> terms(site, playbooks)).flatMap(Optional::stream).toList();
-    }
-
-
-    /** {@code terms} 절이 있는 모든 공용 playbook 의 약관 안내다. */
+    /**
+     * {@code terms} 절이 있는 모든 공용 playbook 의 약관 안내다. 사이트 key 차례다. 답을 저장하는 트랜잭션 안에서 불려도 그 트랜잭션에 참여하지 않는다. 읽다
+     * 난 예외가 답 저장 트랜잭션을 rollback-only 로 만들지 않게 하려는 것이다.
+     */
+    @Transactional(readOnly = true, propagation = Propagation.NOT_SUPPORTED)
     public List<SiteTerms> allTerms() {
         List<Playbook> playbooks = all();
         return playbooks.stream().map(playbook -> terms(playbook.site(), playbooks)).flatMap(Optional::stream).toList();
