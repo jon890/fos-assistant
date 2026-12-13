@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement.Screen;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -82,7 +83,7 @@ public class PaymentScreens {
         - `target`: 팝업을 닫거나 거절하는 단추(닫기, 다음에, 괜찮아요, 아니요 같은 단추)의 `ref`. 가입, 구독, 약관 동의, 금액이 늘거나 결제를 이어 가는 단추는 고르지 않는다. 팝업이 없거나 확실하지 않으면 null.
         """;
     /** 확정 단추 표시에서 요소 번호와 화면 지문을 나누는 글자다. 둘 다 이 글자를 쓰지 않는다. */
-    static final String TOKEN_MARK = "@";
+    static final String TOKEN_MARK = PaymentConfirmTarget.TOKEN_MARK;
 
     private final LoginElements elements;
     private final LoginJudgeRuns runs;
@@ -90,25 +91,6 @@ public class PaymentScreens {
     private final BrowserTabControl screens;
 
 
-    /**
-     * 판단이 고른 확정 단추와 화면에 보인 값이다.
-     *
-     * @param ref 확정 단추의 요소 번호
-     * @param screen 판단 때 그 요소의 화면 지문({@link PageRead#screen(List)}). 누르기 직전에 같은지 다시 본다
-     * @param optionsMatch 보인 옵션이 승인값과 같은가. 보이지 않으면 null
-     * @param quantity 보인 수량. 보이지 않으면 null
-     * @param finalKrw 보인 최종 결제 금액. 보이지 않으면 null
-     */
-    public record ConfirmTarget(String ref, String screen, boolean productMatches, Boolean optionsMatch, Integer quantity, Long finalKrw) {
-
-        /** 확정 누르기 경계({@code PaymentSubmission.confirm})에 넘기는 값이다. */
-        public String token() {
-            return ref + TOKEN_MARK + screen;
-        }
-    }
-
-
-    /** 화면 상태다. 판단이 실패해도 {@code UNREADABLE} 이다. */
     /**
      * 넘긴 탭을 한 번 판단한다. 탭이 없어졌으면 판단하지 않고 {@code EXPIRED} 다.
      *
@@ -165,14 +147,14 @@ public class PaymentScreens {
      *
      * @param order 판단에 함께 줄 승인값
      */
-    public Optional<ConfirmTarget> confirmTarget(Long userId, Long originExecutionId, BrowserTabScope scope, String tab, Map<String, Object> order) {
+    public Optional<PaymentConfirmTarget> confirmTarget(Long userId, Long originExecutionId, BrowserTabScope scope, String tab, Map<String, Object> order) {
         Optional<PageRead> read = readTab(userId, scope, tab);
         if (read.isEmpty() || originExecutionId == null) {
             log.info("확정 단추 판단 건너뜀: reason=screen");
             return Optional.empty();
         }
         Optional<JsonNode> answer = ask(userId, originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get());
-        Optional<ConfirmTarget> target = answer.flatMap(node -> ref(node, read.get()).map(ref -> new ConfirmTarget(ref,
+        Optional<PaymentConfirmTarget> target = answer.flatMap(node -> ref(node, read.get()).map(ref -> new PaymentConfirmTarget(ref,
             read.get().screen(List.of(ref)), node.path("productMatches").isBoolean() && node.path("productMatches").booleanValue(),
             node.path("optionsMatch").isBoolean() ? node.path("optionsMatch").booleanValue() : null,
             node.path("quantity").isIntegralNumber() && node.path("quantity").canConvertToInt() ? node.path("quantity").intValue() : null,
@@ -197,7 +179,7 @@ public class PaymentScreens {
 
 
     /** 판단이 고른 확정 단추를 눌러도 되는가. 상품과 최종 금액이 보여야 하고, 보이는 값은 모두 그 승인값과 같아야 한다. */
-    public static boolean confirmable(ConfirmTarget target, PaymentApproval approval) {
+    public static boolean confirmable(PaymentConfirmTarget target, PaymentApproval approval) {
         return target.productMatches() && target.finalKrw() != null && approval.amountMatches(target.finalKrw())
             && !Boolean.FALSE.equals(target.optionsMatch()) && (target.quantity() == null || target.quantity() == approval.quantity());
     }

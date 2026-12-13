@@ -29,6 +29,7 @@ import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
+import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -164,7 +165,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         PageRead page = confirmPage(waiting);
         doAnswer(invocation -> {
             resumes.endStale(now.plus(Duration.ofMinutes(31)));
-            return Optional.of(new PaymentScreens.ConfirmTarget("e1", page.screen(List.of("e1")), true, true, 2, 15900L));
+            return Optional.of(new PaymentConfirmTarget("e1", page.screen(List.of("e1")), true, true, 2, 15900L));
         }).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
         doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
 
@@ -322,7 +323,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
 
     private void confirmTargetAs(PageRead page, Values values) {
-        doReturn(Optional.of(new PaymentScreens.ConfirmTarget("e1", page.screen(List.of("e1")), values.productMatches(), values.optionsMatch(),
+        doReturn(Optional.of(new PaymentConfirmTarget("e1", page.screen(List.of("e1")), values.productMatches(), values.optionsMatch(),
             values.quantity(), values.finalKrw()))).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
     }
 

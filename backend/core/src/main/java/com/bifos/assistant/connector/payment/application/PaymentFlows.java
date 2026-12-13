@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
+import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -568,7 +569,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         Long approvalId = peek(rootId).map(found -> found.flow().attemptActionId()).orElse(null);
         boolean pressed = false;
         if (screen.approval() != null && approvalId != null) {
-            Optional<PaymentScreens.ConfirmTarget> target = screens.confirmTarget(screen.userId(), screen.originExecutionId(), scopeOf(rootId),
+            Optional<PaymentConfirmTarget> target = screens.confirmTarget(screen.userId(), screen.originExecutionId(), scopeOf(rootId),
                 screen.tab(), screen.order());
             if (target.isPresent() && PaymentScreens.confirmable(target.get(), screen.approval())) {
                 pressed = submissions.getObject().confirm(rootId, approvalId, target.get().token());
