@@ -12,6 +12,7 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
 import com.bifos.assistant.followup.application.dto.PaymentTodo;
+import com.bifos.assistant.followup.application.dto.PaymentTodoProgress;
 import com.bifos.assistant.followup.application.dto.FollowUpClosed;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
 import com.bifos.assistant.shared.error.ApiException;
@@ -129,18 +130,56 @@ public class PaymentTodos implements PaymentTodoStates {
         if (flow.phase().ended() || !Objects.equals(flow.followUpId(), event.followUpId())) {
             return false;
         }
-        Instant now = clock.instant();
-        PaymentPhase end = event.done() ? PaymentPhase.TODO_DONE : PaymentPhase.STOPPED;
         boolean waiting = flow.phase() == PaymentPhase.DEFERRED
             || flow.resumed() && RESUMED_WAITING.contains(flow.phase()) && !(flow.phase() == PaymentPhase.REAPPROVING && flow.reapprovalCard());
         if (waiting) {
-            flows.seal(locked.first(), flow.withPhase(end).withFollowUp(null), now);
-            log.info("결제 할 일이 닫혀 묶음을 끝냄 userId={} rootId={} phase={}", event.userId(), locked.first().id(), end);
+            end(locked, event.done(), clock.instant());
             return true;
         }
         // 사람이 화면이나 새 승인 카드를 쥐고 있다. 그 결과는 묶음이 정하고 할 일과의 연결만 지운다
         codec.seal(locked.first(), flow.withFollowUp(null), locked.first().paymentWaitSince());
         return false;
+    }
+
+
+    /**
+     * 할 일로 내린 묶음의 할 일 닫힘 사건을 놓쳤으면 지금 끝낸다(설계 「할 일 닫힘을 놓친 묶음」). 커밋과 사건 처리 사이에 서버가 내려갔거나 처리가 실패하면 할 일은
+     * 닫혔는데 묶음이 {@code DEFERRED} 로 남는다. 할 일이 끝냄이면 {@code TODO_DONE}, 그만둠이면 {@code STOPPED}, 할 일 줄이 없으면 결과 모름으로 닫는다. 할
+     * 일이 열려 있으면 기다림 시각만 지금으로 옮겨 다음 점검까지 고르지 않게 한다. 결제는 실행하지 않는다. 시간 제한 일정과 기동 정리가 사용자 줄과 묶음 첫 줄을 잠근
+     * 트랜잭션에서 부른다.
+     *
+     * @return 묶음을 끝냈으면 참. 부르는 쪽이 커밋 뒤 {@link #wake(Long)} 로 하위 작업을 깨운다
+     */
+    boolean settleMissedClose(PaymentRoot locked, Instant now) {
+        PaymentFlow flow = locked.flow();
+        if (flow.phase() != PaymentPhase.DEFERRED) {
+            return false;
+        }
+        PaymentTodoProgress progress = followUps.progress(flow.followUpId());
+        switch (progress) {
+            case OPEN -> {
+                codec.seal(locked.first(), flow, now);
+                return false;
+            }
+            case DONE, DROPPED -> end(locked, progress == PaymentTodoProgress.DONE, now);
+            case MISSING -> flows.close(locked, false, now);
+        }
+        log.info("할 일 닫힘을 놓친 결제 묶음을 끝냄 userId={} rootId={} todo={}", locked.first().userId(), locked.first().id(), progress);
+        return true;
+    }
+
+
+    /** 할 일이 닫혀 끝난 묶음의 하위 작업을 깨운다. 묶음을 끝낸 트랜잭션이 커밋된 뒤에 부른다. */
+    void wake(Long rootId) {
+        continuations.wake(rootId);
+    }
+
+
+    /** 할 일이 끝냄이면 {@code TODO_DONE}, 그만둠이면 {@code STOPPED} 로 묶음을 끝내고 할 일과의 연결을 지운다. */
+    private void end(PaymentRoot locked, boolean done, Instant now) {
+        PaymentPhase end = done ? PaymentPhase.TODO_DONE : PaymentPhase.STOPPED;
+        flows.seal(locked.first(), locked.flow().withPhase(end).withFollowUp(null), now);
+        log.info("결제 할 일이 닫혀 묶음을 끝냄 userId={} rootId={} phase={}", locked.first().userId(), locked.first().id(), end);
     }
 
 

@@ -1,6 +1,7 @@
 package com.bifos.assistant.followup.application;
 
 import com.bifos.assistant.followup.application.dto.PaymentTodo;
+import com.bifos.assistant.followup.application.dto.PaymentTodoProgress;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
@@ -54,6 +55,20 @@ public class PaymentFollowUps {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean isOpen(Long followUpId) {
         return followUps.findById(followUpId).map(row -> row.status() == FollowUpStatus.OPEN).orElse(false);
+    }
+
+
+    /** 그 할 일이 어디까지 왔는가. 줄이 없으면 {@link PaymentTodoProgress#MISSING} 이다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PaymentTodoProgress progress(Long followUpId) {
+        if (followUpId == null) {
+            return PaymentTodoProgress.MISSING;
+        }
+        return followUps.findById(followUpId).map(row -> switch (row.status()) {
+            case PROPOSED, OPEN -> PaymentTodoProgress.OPEN;
+            case DONE -> PaymentTodoProgress.DONE;
+            case DROPPED, REJECTED -> PaymentTodoProgress.DROPPED;
+        }).orElse(PaymentTodoProgress.MISSING);
     }
 
 

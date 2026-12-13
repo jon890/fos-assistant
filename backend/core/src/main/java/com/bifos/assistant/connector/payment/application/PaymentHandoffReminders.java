@@ -71,6 +71,10 @@ public class PaymentHandoffReminders {
         if (from == null) {
             return;
         }
+        if (flow.phase() == PaymentPhase.CHECKING) {
+            // 사람이 화면을 연 직후 접어 판단이 아직 돈다. 판단이 HANDED 로 돌려놓을 수 있으니 시계는 두고 이번 차례만 건너뛴다
+            return;
+        }
         List<ConnectorAction> open = flows.openHandoffs(rootId);
         if (flow.phase() != PaymentPhase.HANDED || open.isEmpty()) {
             // 고른 뒤 잠그기 전에 상태가 바뀌었다. 사람이 받은 화면이 없으면 시계를 멈춘다

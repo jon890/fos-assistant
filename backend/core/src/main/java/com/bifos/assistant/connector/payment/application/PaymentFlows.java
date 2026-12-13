@@ -86,6 +86,11 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_RESUME_UNCLEAR = "주문 내역에서 그 주문인지 확실하지 않다. 새 승인 카드를 띄우지 말고, 사용자에게 주문 내역을 직접 확인한 뒤 결제 할 일을 끝냄이나 그만둠으로 "
         + "닫고 결제가 안 됐으면 구매를 새로 요청해 달라고 안내한다.";
     static final String DEFERRED_NOTICE = "결제를 마치지 못해 할 일로 옮겼어요. 할 일의 \"지금 하기\" 로 이어 갈 수 있어요.";
+    /**
+     * 한 번도 열지 않은 인증 넘기기를 할 일로 내릴 때의 대화 글이다. 카드사 앱 인증처럼 화면을 열지 않고도 결제가 끝났을 수 있어 결과를 단정하지 않는다(스펙
+     * DECISION29, 설계 DECISION33). 결제가 안 된 줄 알고 사람이 다시 주문하면 두 번 결제된다.
+     */
+    static final String AUTH_DEFERRED_NOTICE = "결제 결과를 확인하지 않고 할 일로 옮겼어요. 할 일의 \"지금 하기\" 로 주문 내역부터 확인해요.";
     /** 금액이나 조건이 바뀌어 카드를 다시 연 실패다. {@code ConnectorCheckoutOutcome.AMOUNT_CHANGED} 와 같은 값이다. */
     private static final String AMOUNT_CHANGED = "purchase_amount_changed";
     /** 한 {@code WRAPPING} 에서 카드 없이 누르는 팝업 거절 단추의 상한이다. */
@@ -870,7 +875,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         long todo = flow.followUpId() != null && followUps.isOpen(flow.followUpId()) ? flow.followUpId()
             : followUps.open(first.userId(), first.conversationId(), todoTitle(flow, first), rootId, now);
         seal(first, flow.deferred(todo), now);
-        postNotice(first, DEFERRED_NOTICE);
+        postNotice(first, flow.kind() == PaymentKind.AUTH ? AUTH_DEFERRED_NOTICE : DEFERRED_NOTICE);
         log.info("결제 묶음을 할 일로 내림 userId={} rootId={} kind={}", first.userId(), rootId, flow.kind());
         return todo;
     }
@@ -998,9 +1003,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 상태를 봉인한다. 기다리는 상태면 이 시각을 기다림 시각으로 적고, 아니면 비운다. */
+    /** 상태를 봉인한다. 기다리는 상태와 할 일로 내린 상태면 이 시각을 기다림 시각으로 적고, 아니면 비운다. */
     void seal(ConnectorAction first, PaymentFlow flow, Instant now) {
-        codec.seal(first, flow, flow.phase().waiting() ? now : null);
+        codec.seal(first, flow, flow.phase().timed() ? now : null);
         if (flow.phase() != PaymentPhase.HANDED) {
             // 다시 알림 시계는 사람이 화면을 받은 HANDED 에서만 돈다(스펙 REQ7)
             first.stopPaymentClock();
