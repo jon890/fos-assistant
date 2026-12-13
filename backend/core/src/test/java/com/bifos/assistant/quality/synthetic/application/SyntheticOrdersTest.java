@@ -20,9 +20,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +37,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class SyntheticOrdersTest {
-    private static final JsonMapper JSON = JsonMapper.builder().disable(tools.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
+    private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
     private static final URI ADDRESS = URI.create("http://example.invalid");
     private static final Instant END = Instant.EPOCH.plusSeconds(60);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
@@ -72,7 +74,7 @@ class SyntheticOrdersTest {
     @DisplayName("공용 파일을 읽지 못해도 열린 격리 세션을 닫고 일반 탭을 조작하지 않는다")
     void closesOnFailure() {
         prepare(0);
-        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END)).isInstanceOf(java.util.NoSuchElementException.class);
+        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END)).isInstanceOf(NoSuchElementException.class);
         verifyClosed();
     }
 
