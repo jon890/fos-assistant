@@ -296,7 +296,8 @@ public class ProviderSteps {
      */
     private Judged pickAccount(LoginEntry entry, Judged judged, boolean count) {
         LoginTab account = entry.provider.account;
-        return switch (picks.afterAccountTab(entry, account.tab(), fill.judgeNow(entry, account.tab()))) {
+        // 계정 탭이 로그인 뒤 유지 질문이면 먼저 누르고 다시 판단한다(login-keep 설계 「길마다 켜는 자리」). 켠 사이트는 제공자의 등록 도메인이다
+        return switch (picks.afterAccountTab(entry, account.tab(), fill.keepSteps(entry, account, fill.judgeNow(entry, account.tab())))) {
             case CONSENT -> new Judged(LoginStep.CONSENT, judged.form(), entry.progress);
             case ACCOUNT -> new Judged(LoginStep.ACCOUNT, judged.form(), entry.progress);
             case OTHER -> judged;

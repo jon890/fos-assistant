@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardTick;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,7 +108,7 @@ class LoginCardFollowTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
-        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, cards, BrowserLoginsTest.passthroughSteps(),
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(),
             clock);
         follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
         tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {

@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
@@ -19,6 +21,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -50,6 +53,7 @@ public class LoginJudging {
     private final BackgroundTasks tasks;
     private final LoginEndCheck endCheck;
     private final AccountPicks picks;
+    private final BrowserLoginDriver driver;
     private final Clock clock;
 
 
@@ -245,12 +249,90 @@ public class LoginJudging {
             case CODE -> code(entry, tab, result, formState);
             case QUESTION -> question(entry, result, formState);
             case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null), formState);
-            case APPROVAL -> step(entry, formState, LoginStep.SETTLED, List.of(), null, entry.approval(tab, result, clock.instant()));
+            case APPROVAL -> {
+                keep(entry, tab, result, false);
+                yield step(entry, formState, LoginStep.SETTLED, List.of(), null, entry.approval(tab, result, clock.instant()));
+            }
+            case KEEP_ASK -> keepAsk(entry, tab, result, formState);
             case CONSENT -> consent(entry, tab, result, formState);
             case ACCOUNT -> account(entry, tab, result, formState);
             case REJECTED -> rejected(entry, result, formState);
             default -> unknown(entry, formState);
         };
+    }
+
+
+    /**
+     * 판단의 유지 동작(승인 화면의 기기 기억, 유지 질문 단추)을 그 탭에서 한다(login-keep 설계 「길마다 켜는 자리」). 값을 넣는 탭이고 이 흐름에서 우리가 값을
+     * 제출한 뒤일 때만 한다(설계 「켜고 누르는 경계」 5). 서버가 눌러 켰으면 켠 사이트에 넣은 화면의 등록 도메인을 더한다. 던지지 않는다.
+     */
+    KeepPress keep(LoginEntry entry, String tab, JudgeSlot.Result result, boolean dialog) {
+        // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
+        if (entry.progress.submitted().isEmpty() || entry.watch != null) {
+            return KeepPress.NONE;
+        }
+        return press(entry, tab, result, dialog);
+    }
+
+
+    /**
+     * 사람이 원격 화면에서 「다 했어요」 를 누른 뒤 로그인 탭을 한 번 판단해, 유지 질문이면 서버 길로 유지 단추를 누르고 화면이 바뀌기를 기다린다(login-keep 설계
+     * 「원격 화면」, 스펙 REQ4). 판단이나 누르기가 실패하면 아무것도 하지 않고 지금 판정으로 넘긴다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    void keepAskAfterScreen(LoginEntry entry) {
+        String tab = entry.working().tab();
+        try {
+            Optional<JudgeSlot.Result> now = nowOn(entry, tab);
+            boolean ask = now.map(JudgeSlot.Result::judgment).filter(LoginJudgment::login).map(LoginJudgment::stage).filter(JudgeStage.KEEP_ASK::equals)
+                .isPresent();
+            if (ask && press(entry, tab, now.get(), true) == KeepPress.PRESSED) {
+                driver.settle(entry.userId, tab);
+            }
+        } catch (RuntimeException ex) {
+            log.info("login keep ask after screen skipped kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private KeepPress press(LoginEntry entry, String tab, JudgeSlot.Result result, boolean dialog) {
+        if (!tab.equals(entry.working().tab())) {
+            return KeepPress.NONE;
+        }
+        KeepPress keep;
+        try {
+            keep = driver.onTab(entry.userId, tab, connection -> driver.keep(connection, entry, result,
+                LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress), dialog)).orElse(KeepPress.NONE);
+        } catch (RuntimeException ex) {
+            log.info("login keep failed kind={}", ex.getClass().getSimpleName());
+            return KeepPress.NONE;
+        }
+        if (keep == KeepPress.PRESSED) {
+            entry.keptSites.add(entry.workingSite());
+            if (dialog) {
+                entry.keepAskAt = clock.instant();
+                entry.pressed();
+            }
+        }
+        return keep;
+    }
+
+
+    /**
+     * 로그인 뒤 유지 질문 화면의 카드다(login-keep 설계 「누른 뒤」, DECISION13). 유지 단추를 눌렀으면 누르기 차례가 올라 새 화면을 뒤에서 판단하고
+     * {@code JUDGING} 이다. 같은 문서에서 이미 눌렀으면 누른 뒤의 판단을 기다리고, 누른 뒤의 판단도 유지 질문이면 끝 처리로 간다. 동의 낱말이나 경계에 걸려
+     * 누르지 않았으면 로그인을 마친 화면으로 보고 끝 처리로 간다.
+     */
+    private LoginCardState keepAsk(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        KeepPress keep = keep(entry, tab, result, true);
+        if (keep == KeepPress.PRESSED) {
+            return card(entry, tab, formState, true);
+        }
+        Instant pressedAt = entry.keepAskAt;
+        if (keep == KeepPress.TRIED && (pressedAt == null || !result.judgedAt().isAfter(pressedAt))) {
+            return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
+                formState.provider(), null, LoginCardState.SECONDARY);
+        }
+        return done(entry, tab, result, formState);
     }
 
 

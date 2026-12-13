@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -135,7 +136,7 @@ class LoginApprovalsTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved);
         LoginJudging judging = judge.judging(elements, cards, clock);
-        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), cards,
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(),
             relogin, clock);

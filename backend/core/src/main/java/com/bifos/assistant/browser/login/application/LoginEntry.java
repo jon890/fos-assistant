@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
@@ -18,9 +19,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,9 +31,11 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** {@link BrowserLogins} 의 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
+@Slf4j
 final class LoginEntry {
     private static final SecureRandom RANDOM = new SecureRandom();
     /**
@@ -178,6 +183,22 @@ final class LoginEntry {
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
     Runnable dialogWatch;
+    /**
+     * 이 로그인 흐름에서 로그인 상태 유지를 켠 채 제출한 사이트(등록 도메인)다. 켠 차례를 지킨다. 값이 아니라 {@link #wipe()} 가 지우지 않고, 로그인이 끝날 때
+     * 실행 사건과 답 끝 안내에 쓴다(login-keep 설계 「켠 사실의 기록」).
+     */
+    final Set<String> keptSites = Collections.synchronizedSet(new LinkedHashSet<>());
+    /** 서버가 유지 선택을 누르는 중이다. 그동안 카드 흐름의 창 받기는 창을 적지도 닫지도 않는다(login-keep 설계 「유지 누르기의 확인 창」). */
+    volatile boolean keeping;
+    /** 서버가 유지 질문 단추를 누른 때다. 그 뒤에 받은 판단이 아직 유지 질문이면 누르기가 먹지 않은 것으로 본다. 누른 적 없으면 null 이다. */
+    volatile Instant keepAskAt;
+    /** 유지 선택을 해 본 문서와 요소다. 한 문서에서 한 번만 해 본다. {@code timeOrigin} 과 요소 번호를 함께 적는다. */
+    final Set<String> keepTried = Collections.synchronizedSet(new HashSet<>());
+    /**
+     * 원격 화면의 제출 감지가 마지막 제출에서 받은 유지 선택의 켜짐이다. 서버가 켜 둔 선택이 없었으면 null 이다. 사건 스레드가 잠금 없이 쓰고, 로그인이 끝날
+     * 때 참이면 켠 사이트로 센다(login-keep 설계 DECISION5).
+     */
+    volatile Boolean keptByScreen;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
@@ -469,12 +490,43 @@ final class LoginEntry {
     }
 
 
-    /** 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. */
+    /**
+     * 끝난 로그인에서 서버가 켠 사이트를 origin 실행에 적고 켠 사이트를 비운다(login-keep 설계 「켠 사실의 기록」). 같은 로그인을 두 끝 자리(저장한 로그인을
+     * 넣은 끝과 카드의 끝)가 함께 지나도 한 번만 적게 하려는 것이다. origin 은 다시 로그인의 실행이 있으면 그것이고 없으면 카드를 낸 실행이다. 둘 다
+     * 없거나 켠 사이트가 없으면 적지 않는다. 적기가 실패해도 로그인 흐름을 막지 않는다.
+     */
+    void reportKept(LoginKeepRecords records) {
+        List<String> sites;
+        synchronized (keptSites) {
+            sites = List.copyOf(keptSites);
+            keptSites.clear();
+        }
+        Long origin = originExecutionId != null ? originExecutionId : judgeOrigin;
+        if (origin == null || sites.isEmpty()) {
+            return;
+        }
+        try {
+            records.kept(userId, origin, sites);
+        } catch (RuntimeException ex) {
+            log.warn("login keep record failed sites={} kind={}", sites.size(), ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /**
+     * 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. 그 제출의 유지 선택이 켜져 있지 않으면 앞서 켠 사이트
+     * 기록에서 그 사이트를 뺀다.
+     */
     void capture(LoginValues values, Instant now) {
         try {
             Optional<byte[]> password = values.get("password");
             if (password.isPresent() && !ended) {
                 valuesAt = valuesAt == null ? now : valuesAt;
+                keptByScreen = values.keep().orElse(null);
+                if (!Boolean.TRUE.equals(keptByScreen)) {
+                    // 사람이 유지를 끄고 냈거나 켜짐을 모르는 제출이다. 앞서 카드 제출에서 켠 기록도 이 제출로 무효다(login-keep 설계 「원격 화면」)
+                    keptSites.remove(workingSite());
+                }
                 byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
                 Optional.ofNullable(captured.getAndSet(new LoginCredentials(username, password.get().clone())))
                     .ifPresent(LoginCredentials::wipe);

@@ -98,7 +98,7 @@ class AccountPicksTest {
 
     private static JudgeSlot.Result judged(LoginScreenDigest digest, LoginJudgment.Consent consent, List<Integer> accounts) {
         LoginJudgment judgment = new LoginJudgment(true, JudgeStage.ACCOUNT, null, null, null, List.of(), null, List.of(), List.of(), null, false, List.of(),
-            null, null, consent, accounts, false, null, null, null);
+            null, null, consent, accounts, false, null, null, null, null);
         return new JudgeSlot.Result(judgment, digest, Instant.parse("2026-12-08T00:00:01Z"));
     }
 
@@ -297,9 +297,9 @@ class AccountPicksTest {
     void afterAccountTab() {
         LoginScreenDigest digest = screen("https://accounts." + PROVIDER + "/choose", "b@example.com");
         LoginJudgment consent = new LoginJudgment(true, JudgeStage.CONSENT, null, null, null, List.of(), null, List.of(), List.of(), null, false,
-            List.of(), null, null, new LoginJudgment.Consent(List.of(0), 3), List.of(), false, null, null, null);
+            List.of(), null, null, new LoginJudgment.Consent(List.of(0), 3), List.of(), false, null, null, null, null);
         LoginJudgment credentials = new LoginJudgment(true, JudgeStage.CREDENTIALS, null, null, null, List.of(), null, List.of(), List.of(), null, false,
-            List.of(), null, null, null, List.of(), false, null, null, null);
+            List.of(), null, null, null, List.of(), false, null, null, null, null);
         Instant at = Instant.parse("2026-12-08T00:00:01Z");
 
         assertThat(picks.afterAccountTab(entry, ACCOUNT_TAB, Optional.of(new JudgeSlot.Result(consent, digest, at)))).isEqualTo(AccountTab.CONSENT);
