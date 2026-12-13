@@ -34,6 +34,7 @@ public final class SkillFilePaths {
     /** 두 조각 이상인 경로의 첫 조각이 될 수 있는 디렉터리다. */
     private static final Set<String> FILE_DIRECTORIES = Set.of("references", "templates", "scripts", "assets");
 
+
     /** 스킬 이름이 규칙에 맞는지 본다. 아니면 {@link ErrorCode#VALIDATION_FAILED} 다. */
     public static void requireSkillName(String name) {
         if (name == null || !SKILL_NAME.matcher(name).matches() || RESERVED_SKILL_NAME.equals(name)) {
