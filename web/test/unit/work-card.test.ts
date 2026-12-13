@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { safeTaskCards, type TaskCard } from "../../src/lib/task-card.ts";
+import {
+  safeTaskCards,
+  taskStoppable,
+  withStopped,
+  type TaskCard,
+} from "../../src/lib/task-card.ts";
 import {
   cardNeedsCount,
   isMultiWork,
@@ -302,7 +307,7 @@ test("줄 상태마다 스펙 표의 문구를 보인다", () => {
         "SKIPPED",
         "STOPPED",
       ] as const
-    ).filter(subtaskOpen),
+    ).filter((state) => subtaskOpen({ state })),
     ["RUNNING", "QUEUED", "WAITING_PREVIOUS", "BROWSER_WAIT", "NEEDS_ACTION"],
   );
 });
@@ -442,11 +447,7 @@ test("시간이 지난 줄을 읽고 「시간이 지났어요」 로 보이며,
   ]);
   assert.equal(timed.state, "TIMED_OUT");
   assert.equal(subtaskStateText(timed), "시간이 지났어요");
-  assert.equal(
-    subtaskOpen("TIMED_OUT"),
-    true,
-    "끝나지 않은 줄이라 그만둘 수 있다",
-  );
+  assert.equal(subtaskOpen(timed), true, "끝나지 않은 줄이라 그만둘 수 있다");
   assert.deepEqual(
     timed.offerIds,
     ["0f0e0d0c-0b0a-4908-8706-050403020100"],
@@ -495,4 +496,26 @@ test("로그인 만료로 멈춘 줄에서 원인이 된 줄 번호를 읽는다
   ]);
   assert.equal(expired.timedOut, "LOGIN");
   assert.equal(expired.loginExpiredSubtaskId, 1);
+});
+
+test("로그인 만료로 끝난 일은 그만둘 수 없고 상품 선택이 남으면 해당 줄만 그만둘 수 있다", () => {
+  const expired = line(1, "TIMED_OUT", {
+    timedOut: "LOGIN",
+    loginExpiredSubtaskId: 1,
+  });
+  const skipped = line(2, "SKIPPED", { loginExpiredSubtaskId: 1 });
+  const done = card("TIMED_OUT", [expired, skipped]);
+  assert.equal(taskStoppable(done), false);
+  assert.equal(workCountText(done), "2건 중 1건 시간 지남, 1건 못 함");
+  assert.equal(subtaskOpen(expired), false);
+  const pending = card("TIMED_OUT", [expired, skipped, line(3, "TIMED_OUT")]);
+  assert.equal(taskStoppable(pending), true);
+  const [stopped] = withStopped(
+    [{ ...pending, taskId: null, workId: 3 } as TaskCard],
+    new Set(["work:3"]),
+  );
+  assert.deepEqual(
+    stopped.subtasks.map((row) => row.state),
+    ["TIMED_OUT", "SKIPPED", "STOPPED"],
+  );
 });

@@ -26,6 +26,7 @@ import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
 import { useFlowEntry } from "./use-flow-entry";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
+import { useSiteChanges } from "./site-change-card";
 import { useBrowserCards } from "./use-browser-cards";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
@@ -190,6 +191,7 @@ export function useConversationTodo({
     shownAnswers,
     inLines: lineSets.inLines,
     timedOut: lineSets.timedOut,
+    expiredLogins: lineSets.expiredLogins,
     linesReady: tasks.answered,
   });
   const approvals = useApprovalList({
@@ -199,9 +201,14 @@ export function useConversationTodo({
     shownAnswers,
     retry: approvalRetry,
   });
+  const changes = useSiteChanges(
+    conversation?.writable === false ? null : conversationId,
+    refreshKey,
+    shownAnswers,
+  );
   const handoffs = useConversationHandoffs({
     conversationId,
-    refreshKey,
+    refreshKey: `${refreshKey}:${changes.revision}`,
     submit,
     attached: attachedHandoffs,
     shownAnswers,
@@ -242,6 +249,7 @@ export function useConversationTodo({
     loose:
       approvals.count +
       handoffs.count +
+      changes.count +
       offers.awaitingCount +
       elsewhereCount +
       (ask ? 1 : 0),
@@ -296,7 +304,7 @@ export function useConversationTodo({
   const seekFlowTodo = useFlowTodoSeek(
     conversationId,
     !messagesLoading,
-    `${turns.length}:${approvals.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
+    `${turns.length}:${changes.version}:${approvals.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
   );
   // 넘기기 알림 진입은 원격 화면을 펼친 채 메시지와 카드가 그려진 뒤 그 넘기기 카드로 간다(todo-screen spec REQ8).
   const { entrySeek, clearEntrySeek } = handoffs;
@@ -356,11 +364,14 @@ export function useConversationTodo({
       // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
       renderLogins: (executionId: number | null | undefined) =>
         browserCards.cardFor(executionId, (id) => [
+          ...changes.forAnswer(id),
+          ...handoffs.closedFor(id),
           ...handoffs.loginCardsFor(id),
           ...handoffs.othersFor(id),
         ]),
       // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
+        ...changes.loose,
         ...handoffs.looseLogins,
         ...handoffs.looseOthers,
         ...places.loose.map(taskView),
@@ -382,7 +393,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 결과 메시지 아래에 그릴 할 일 카드다 */

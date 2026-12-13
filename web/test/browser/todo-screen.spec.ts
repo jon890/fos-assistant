@@ -1049,3 +1049,97 @@ test("보드는 새 알림이 오거나 화면이 다시 보이면 작업 트리
   await expect(runningSection(page)).toContainText("진행 중인 일이 없어요");
   expect(reads.count).toBeGreaterThan(before);
 });
+
+test("같은 일이 승인을 기다리면 대기에, 실행을 시작하면 진행 중에 나타나고 답한 질문은 선택했어요로 남는다", async ({
+  page,
+}) => {
+  const title = "주문 내역 정리";
+  const created = await page.request.post("/api/chat", {
+    data: { text: title, agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId, executionId } = await created.json();
+  let waiting = true;
+  const chat = {
+    conversationId,
+    executionId,
+    messageId: null,
+    card: "work:88",
+  };
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/tasks`,
+    (route) =>
+      route.fulfill({
+        json: {
+          cards: [
+            taskCardFixture({
+              workId: 88,
+              answerExecutionId: executionId,
+              startedAt: "2026-12-04T00:00:00Z",
+              agent: SHOPPING,
+              workTitle: title,
+              state: waiting ? "NEEDS_ACTION" : "RUNNING",
+            }),
+          ],
+          recheckAt: null,
+        },
+      }),
+  );
+  const state = page
+    .locator('[data-task-key="work:88"]')
+    .getByTestId("task-card-state");
+  await page.goto(`/chat/${conversationId}`);
+  await expect(state).toHaveText("확인 필요");
+  await routeWorkTree(page, () => ({
+    waiting: waiting
+      ? [
+          work("work:88", "TASK", "WAITING", {
+            title,
+            chat,
+            now: nowOf({ wait: "APPROVAL" }),
+          }),
+        ]
+      : [],
+    running: waiting
+      ? []
+      : [
+          work("work:88", "TASK", "RUNNING", {
+            title,
+            chat,
+            now: nowOf({ loginExpiredSubtaskId: 3, done: 1, total: 2 }),
+            steps: [
+              stepOf({
+                kind: "SUBTASK",
+                title: "지출 확인",
+                state: "RUNNING",
+                question: "어느 기간을 볼까요?",
+                answered: true,
+              }),
+              stepOf({
+                kind: "SUBTASK",
+                state: "TIMED_OUT",
+                title: "주문 조회",
+              }),
+            ],
+          }),
+        ],
+  }));
+  await routeFinished(page, []);
+  await page.goto("/todo");
+  await expect(openSection(page)).toContainText("승인을 기다려요");
+  await expect(openSection(page)).toContainText(title);
+  waiting = false;
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  const task = runningSection(page).locator('[data-key="work:88"]');
+  await task.getByRole("button", { name: /주문 내역 정리/ }).click();
+  await expect(task).toContainText("선택했어요");
+  await expect(task).toContainText("주문 조회 · 시간 지남");
+  await expect(openSection(page)).not.toContainText(title);
+  await expect(task.getByTestId("work-now")).toContainText(
+    "로그인 시간이 지난 작업",
+  );
+  await task.getByRole("link", { name: "대화에서 보기" }).click();
+  await expect(state).toHaveText("진행 중");
+});

@@ -10,9 +10,16 @@ import { serverNow } from "@/lib/server-clock";
  * 창이 다시 보일 때도 잰다. 시각은 서버 시각(`serverNow`)이다.
  */
 export function useAskExpired(deadline: number | null | undefined): boolean {
+  const now = useDeadlineClock(deadline == null ? [] : [deadline]);
+  return deadline != null && now >= deadline;
+}
+
+/** 여러 카드가 있으면 아직 지나지 않은 첫 기한에만 시각을 다시 잰다. */
+export function useDeadlineClock(deadlines: number[]) {
   const [now, setNow] = useState(serverNow);
+  const deadline = Math.min(...deadlines.filter((value) => value > now));
   useEffect(() => {
-    if (deadline == null) return;
+    if (!Number.isFinite(deadline)) return;
     const measure = () => setNow(serverNow());
     const timer = window.setTimeout(
       measure,
@@ -24,5 +31,5 @@ export function useAskExpired(deadline: number | null | undefined): boolean {
       document.removeEventListener("visibilitychange", measure);
     };
   }, [deadline]);
-  return deadline != null && now >= deadline;
+  return now;
 }

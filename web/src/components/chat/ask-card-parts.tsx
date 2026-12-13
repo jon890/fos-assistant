@@ -73,7 +73,7 @@ export function AskCardFooter({
           className="flex min-w-0 items-center gap-1.5 text-sm"
         >
           <Check aria-hidden className="size-4 shrink-0 text-success" />
-          <span className="shrink-0 font-medium">답했어요</span>
+          <span className="shrink-0 font-medium">선택했어요</span>
           <span className="min-w-0 truncate text-muted-foreground">
             {answered.map((answer) => answer.join(", ")).join(" / ")}
           </span>

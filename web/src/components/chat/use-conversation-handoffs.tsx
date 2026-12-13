@@ -20,6 +20,7 @@ import {
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
 import { handoffCloseError } from "@/lib/handoff-retry";
 import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
+import { ClosedLogin } from "./closed-login";
 import { HandoffCard } from "./handoff-list";
 import { HandoffScreen, useHandoffWatches } from "./handoff-screen";
 import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
@@ -71,7 +72,7 @@ export function useConversationHandoffs({
   writable,
 }: {
   conversationId: string | null;
-  refreshKey: number;
+  refreshKey: string;
   submit: (text: string) => void;
   /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
@@ -165,7 +166,7 @@ export function useConversationHandoffs({
       }
       const hiddenIds = idsFor(hiddenRef.current, conversationId);
       const shown = result.data.filter(
-        (handoff) => !hiddenIds.has(handoff.handoffId),
+        (handoff) => !handoff.closedReason && !hiddenIds.has(handoff.handoffId),
       );
       const known =
         seen.current?.conversationId === conversationId ? seen.current : null;
@@ -196,7 +197,7 @@ export function useConversationHandoffs({
     loaded !== null && loaded.conversationId === conversationId ? loaded : null;
   const hiddenIds = idsFor(hidden, conversationId ?? "");
   const shown = (current?.handoffs ?? []).filter(
-    (handoff) => !hiddenIds.has(handoff.handoffId),
+    (handoff) => !handoff.closedReason && !hiddenIds.has(handoff.handoffId),
   );
   const ready = current?.ok === true;
   const latest = shown[0];
@@ -318,6 +319,7 @@ export function useConversationHandoffs({
       )}
     </div>
   );
+  const closed = (current?.handoffs ?? []).filter((item) => item.closedReason);
   const loginCards = logins.map((handoff) => ({
     handoffId: handoff.handoffId,
     executionId: handoff.originExecutionId,
@@ -352,7 +354,13 @@ export function useConversationHandoffs({
     shown: others,
     /** 그 대화의 열린 넘기기 전부다. 브라우저 카드와 상태 줄이 답마다 기다림을 정할 때 읽는다 */
     all: shown,
-    loginVersion: logins.map((handoff) => handoff.handoffId).join(","),
+    loginVersion: [...logins, ...closed]
+      .map((item) => `${item.handoffId}:${item.closedReason ?? ""}`)
+      .join(","),
+    closedFor: (id: number) =>
+      closed
+        .filter((item) => item.originExecutionId === id)
+        .map((item) => <ClosedLogin key={item.handoffId} handoff={item} />),
     ...loginCardSlots(loginCards, attached, shownAnswers),
     resumes: resumes.resumes,
     open,
