@@ -383,6 +383,8 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         assertThat(flowOf(dropped).phase()).isEqualTo(PaymentPhase.STOPPED);
         assertThat(flows.cardOutcomes(List.of(done.paymentRootId()))).containsEntry(done.paymentRootId(), CardOutcome.SUCCEEDED);
         assertThat(executeApprovedCalls()).as("결제를 실행하지 않는다").isEqualTo(paidBefore);
+        assertThat(wakes(done)).as("끝낸 묶음은 커밋 뒤 하위 작업을 한 번 깨운다").isEqualTo(1);
+        assertThat(wakes(dropped)).isEqualTo(1);
     }
 
 
@@ -405,7 +407,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("서버가 다시 뜨면 기동 정리가 할 일 닫힘을 놓친 묶음을 끝내고 열린 할 일의 묶음은 그대로 둔다")
+    @DisplayName("서버가 다시 뜨면 기동 정리가 할 일 닫힘을 놓친 묶음을 끝내고 하위 작업을 깨우며, 열린 할 일의 묶음은 그대로 두고 깨우지 않는다")
     void startupSweepSettlesMissedTodoClose() {
         ConnectorAction done = openSheet("TAB7");
         reminders.remind(now.plus(Duration.ofMinutes(30)));
@@ -417,6 +419,25 @@ class PaymentRemindersTest extends ProductOfferTestBase {
 
         assertThat(flowOf(done).phase()).isEqualTo(PaymentPhase.TODO_DONE);
         assertThat(flowOf(open).phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(wakes(done)).as("끝낸 묶음은 커밋 뒤 하위 작업을 한 번 깨운다").isEqualTo(1);
+        assertThat(wakes(open)).as("그대로 둔 묶음은 깨우지 않는다").isZero();
+    }
+
+
+    @Test
+    @DisplayName("서버가 다시 뜰 때 할 일 줄이 지워진 묶음은 기동 정리가 결제를 실행하지 않고 결과 모름으로 닫는다")
+    void startupSweepClosesMissingTodoAsUnknown() {
+        ConnectorAction sheet = openSheet("TAB7");
+        reminders.remind(now.plus(Duration.ofMinutes(30)));
+        jdbc.update("DELETE FROM follow_up WHERE id = ?", flowOf(sheet).followUpId());
+        int paidBefore = executeApprovedCalls();
+
+        sweep.sweep();
+
+        assertThat(flowOf(sheet).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(root(sheet).paymentWaitSince()).as("끝난 묶음은 다시 고르지 않는다").isNull();
+        assertThat(executeApprovedCalls()).as("결제를 실행하지 않는다").isEqualTo(paidBefore);
+        assertThat(wakes(sheet)).as("닫은 묶음은 커밋 뒤 하위 작업을 한 번 깨운다").isEqualTo(1);
     }
 
 
@@ -537,6 +558,15 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     private long handoffNotices(ConnectorAction handoff) {
         return notifications.findByUserIdOrderByCreatedAtDescIdDesc(user.id(), PageRequest.of(0, 200)).stream()
             .filter(row -> row.kind() == NotificationKind.HANDOFF_REQUESTED && handoff.publicId().equals(row.sourcePublicId()))
+            .count();
+    }
+
+
+    /** 결제 할 일이 닫혀 끝난 묶음의 하위 작업 깨우기를 부른 횟수다. {@code wake} 는 패키지 안에서만 보여 호출 기록으로 센다. */
+    private long wakes(ConnectorAction row) {
+        Long rootId = reload(row).paymentRootId();
+        return mockingDetails(continuations).getInvocations().stream()
+            .filter(call -> call.getMethod().getName().equals("wake") && rootId.equals(call.getArgument(0)))
             .count();
     }
 

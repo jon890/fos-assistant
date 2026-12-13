@@ -22,7 +22,7 @@ public enum PaymentPhase {
     private static final Set<PaymentPhase> ENDED = Set.of(DONE, UNKNOWN, TODO_DONE, STOPPED);
 
 
-    /** 서버나 비서, 새 승인 카드를 기다리는 상태인가. 이 상태에서만 기다림 시각을 적는다. */
+    /** 서버나 비서, 새 승인 카드를 기다리는 상태인가. 기다림 시각을 적는 상태는 이것보다 넓다({@link #timed()}). */
     public boolean waiting() {
         return WAITING.contains(this);
     }
