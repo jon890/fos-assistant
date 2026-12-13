@@ -94,8 +94,13 @@ class BrowserScreenSessionTest {
             for (Kind kind : Kind.values()) {
                 input(kind);
             }
+            screens.input(2L, new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 520, 900));
             assertThat(remote.messages("input")).isEmpty();
         }
+        assertThat(remote.inputs("resize")).singleElement().satisfies(size -> {
+            assertThat(size.path("width").asInt()).isEqualTo(520);
+            assertThat(size.path("height").asInt()).isEqualTo(900);
+        });
         input(Kind.TEXT);
         verify(owners).humanInput(2L);
         assertThat(remote.inputs("text")).hasSize(1);
@@ -201,6 +206,47 @@ class BrowserScreenSessionTest {
         remote.ack(2, "done");
         remote.ack(1, "done");
         tabs.hold(1L, "T1").close();
+    }
+
+
+    @Test
+    @DisplayName("돌려주기 전에 확인 창을 연 입력이 남으면 사람이 계속 답하고 확인을 받은 뒤에만 비서에게 넘긴다")
+    void keepsHumanTurnForDialog() {
+        owner(BrowserOwner.HUMAN);
+        remote.autoAck = false;
+        open(null);
+        input(Kind.KEY);
+        remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "confirm", "message", "확인"));
+        Runnable release = mock(Runnable.class);
+        assertThatThrownBy(() -> screens.giveBack(2L, release)).isInstanceOf(ApiException.class);
+        verify(release, never()).run();
+
+        input(Kind.DIALOG);
+        assertThat(remote.inputs("dialog")).hasSize(1);
+        remote.ack(2, "done");
+        remote.ack(1, "done");
+        screens.giveBack(2L, () -> {
+            input(Kind.KEY);
+            owner(BrowserOwner.AGENT);
+        });
+        input(Kind.DIALOG);
+        assertThat(remote.inputs("key")).hasSize(1);
+        assertThat(remote.inputs("dialog")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("미확인 입력 없이 닫힘을 쓰는 중인 화면은 다음 차례를 막지 않는다")
+    void allowsTurnWhileWritingClose() throws Exception {
+        owner(BrowserOwner.HUMAN);
+        open(null);
+        await(() -> !sink.data("owner").isEmpty());
+        sink.gate = new CountDownLatch(1);
+        var closing = CompletableFuture.runAsync(() -> screens.close(1L));
+        await(() -> sink.writing);
+        screens.awaitInputs(2L);
+        sink.gate.countDown();
+        closing.get(1, TimeUnit.SECONDS);
     }
 
 

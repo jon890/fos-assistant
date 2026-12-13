@@ -21,6 +21,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -49,6 +50,7 @@ final class BrowserScreenSession {
     private final Consumer<BrowserScreenSession> ended;
     private final BrowserScreenHold hold;
     private final BackgroundTasks background;
+    private final BooleanSupplier returning;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final List<ScheduledFuture<?>> tasks = new ArrayList<>();
     private final CompletableFuture<Void> attached = new CompletableFuture<>();
@@ -63,6 +65,7 @@ final class BrowserScreenSession {
     private boolean accepted;
     private boolean claimed;
     private int transitions;
+    private BrowserScreenInput deferredSize;
     private Map<String, Object> shown;
 
 
@@ -126,6 +129,7 @@ final class BrowserScreenSession {
                 send(Map.of("type", "tabs", "pluginTabs", plugins));
             }
             updateClaim(false);
+            restoreSize();
         }
         hold.send(output);
     }
@@ -172,7 +176,7 @@ final class BrowserScreenSession {
             shown = null;
             screen(message);
             if (startUrl != null) {
-                if (transitions == 0 && !claimed && !hold.blocksInput()) {
+                if (transitions == 0 && !returning.getAsBoolean() && !claimed && !hold.blocksInput()) {
                     submit(Map.of("type", "navigate", "url", startUrl));
                 }
                 startUrl = null;
@@ -186,8 +190,11 @@ final class BrowserScreenSession {
         }
         switch (type) {
             case "screen" -> screen(message);
-            case "frame" -> output.offer("frame", Map.of("data", text(message, "data"),
-                "width", Math.toIntExact(number(message, "width")), "height", Math.toIntExact(number(message, "height"))));
+            case "frame" -> {
+                restoreSize();
+                output.offer("frame", Map.of("data", text(message, "data"),
+                    "width", Math.toIntExact(number(message, "width")), "height", Math.toIntExact(number(message, "height"))));
+            }
             case "dialog" -> {
                 boolean dialog = flag(message, "open");
                 output.offer("dialog", dialog ? Map.of("open", true, "type", text(message, "kind"),
@@ -247,14 +254,17 @@ final class BrowserScreenSession {
                 throw new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "browser screen is closed");
             }
             updateClaim(false);
-            if (transitions > 0 || claimed || !resize && hold.blocksInput()) {
+            if (resize) {
+                deferredSize = input;
+                restoreSize();
+                return;
+            }
+            if (transitions > 0 || returning.getAsBoolean() || claimed || hold.blocksInput()) {
                 return;
             }
             submit(input.message());
         }
-        if (!resize) {
-            hold.humanInput();
-        }
+        hold.humanInput();
     }
 
 
@@ -286,6 +296,19 @@ final class BrowserScreenSession {
         if (force || next != claimed) {
             claimed = next;
             send(Map.of("type", "claim", "generation", generation, "claimed", next));
+            if (!force) {
+                restoreSize();
+            }
+        }
+    }
+
+
+    /** 서비스는 차지 중인 탭의 크기를 기억하지 않는다. 놓은 뒤 마지막 크기만 현재 세대에 적용한다. */
+    private void restoreSize() {
+        if (deferredSize != null && !claimed && transitions == 0 && !returning.getAsBoolean()) {
+            BrowserScreenInput size = deferredSize;
+            deferredSize = null;
+            submit(size.message());
         }
     }
 
@@ -305,7 +328,7 @@ final class BrowserScreenSession {
                 }
                 TimeUnit.NANOSECONDS.timedWait(this, left);
             }
-            require(!closed());
+            require(pending.isEmpty());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw unavailable();

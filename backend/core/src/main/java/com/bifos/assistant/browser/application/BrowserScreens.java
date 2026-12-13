@@ -13,6 +13,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.Supplier;
@@ -39,6 +40,7 @@ public class BrowserScreens implements AutoCloseable {
     private final Duration tabInterval;
     private final ScheduledThreadPoolExecutor scheduler;
     private final Map<Long, BrowserScreenSession> screens = new ConcurrentHashMap<>();
+    private final Set<Long> returning = ConcurrentHashMap.newKeySet();
 
 
     @Autowired
@@ -82,7 +84,7 @@ public class BrowserScreens implements AutoCloseable {
     public void open(Long browserId, Long userId, Target target, String url, BrowserScreenSink sink) {
         BrowserScreenSession session = new BrowserScreenSession(
             browserId, userId, remote, currentScreen, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
-            new BrowserScreenHold(owners, userId), background);
+            new BrowserScreenHold(owners, userId), background, () -> returning.contains(userId));
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
@@ -105,6 +107,20 @@ public class BrowserScreens implements AutoCloseable {
             .findFirst()
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "no open browser screen"))
             .input(input);
+    }
+
+
+    /** 사람 차지를 놓기 전에 확인한다. 기다리는 동안 다시 연 화면도 이 사용자의 새 입력을 받지 않는다. */
+    public void giveBack(Long userId, Runnable release) {
+        if (!returning.add(userId)) {
+            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser handover in progress");
+        }
+        try {
+            awaitInputs(userId);
+            release.run();
+        } finally {
+            returning.remove(userId);
+        }
     }
 
 
