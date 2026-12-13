@@ -6,6 +6,16 @@ import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEE
 import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.WAITING;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -22,6 +32,36 @@ import org.junit.jupiter.api.Test;
 @BackendIntegrationTest
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation-wake.enabled=true"})
 class SubtaskChainTest extends SubtaskTestSupport {
+
+    @Autowired
+    AttachmentService attachments;
+
+    @Autowired
+    ChatAttachmentRepository files;
+
+
+    @Test
+    @DisplayName("하위 작업 입력에는 보낸 문서만 붙고 공유 에이전트에게는 이름과 경로도 넘기지 않는다")
+    void passesSentDocumentsOnlyToPrivateAgent() {
+        AgentExecution origin = originTurn();
+        Long conversation = origin.conversationId();
+        ChatAttachment memo = ChatAttachment.of(conversation, dad.id(), "메모.txt", "text/plain", 4, Instant.parse("2099-01-01T00:00:00Z"));
+        memo.nameStoredFile("memo.txt");
+        files.save(memo);
+        try {
+            attachments.attach(9901L, conversation, List.of(memo.id()));
+            Long work = create(origin, step("[등록]"));
+            eventually(() -> row(work, 0).status() == SUCCEEDED, "등록 작업이 끝난다");
+            assertThat(stub().received().stream().filter(command -> command.input().contains("[등록] 를 한다"))
+                .findFirst().orElseThrow().input()).contains("[이 대화의 문서 참조]", "/memo.txt", "메모.txt");
+            Agent shared = Agent.of("shared-test", "공유", "shared-test", "http://agent-runtime.test/p/shared-test",
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, dad.id());
+            assertThat(attachments.delegatedDocuments(dad.id(), conversation, shared)).isEmpty();
+        } finally {
+            files.deleteById(memo.id());
+        }
+    }
+
 
     @Test
     @DisplayName("두 조회가 끝나기 전 가계부 줄은 기다리고, 끝나면 두 결과를 external-data 로 받아 시작하며 대화 메시지는 늘지 않는다")

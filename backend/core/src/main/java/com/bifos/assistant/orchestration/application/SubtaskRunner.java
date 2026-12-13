@@ -33,6 +33,7 @@ import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -67,6 +68,7 @@ public class SubtaskRunner {
     private final SubtaskTexts texts;
     private final WorkPlans plans;
     private final SentTextAttachments sentTexts;
+    private final AttachmentService attachments;
     private final WorkViews views;
     private final SubtaskWaits waits;
     private final BrowserTurns browserTurns;
@@ -109,7 +111,7 @@ public class SubtaskRunner {
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
-            String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask));
+            String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask, agent));
             Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
             if (plan.map(WorkPlan::withUserMessage).orElse(false) && store.resumeSince(subtask) == null) {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
@@ -233,10 +235,10 @@ public class SubtaskRunner {
      * 이어 간 결과만 보낸다(설계 DECISION4, docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」, 「손자의 질문」).
      * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
      */
-    String inputOf(DelegatedSubtask subtask) {
+    private String inputOf(DelegatedSubtask subtask, Agent agent) {
         Instant since = store.resumeSince(subtask);
         if (since == null) {
-            return compose(subtask);
+            return attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent) + compose(subtask);
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
