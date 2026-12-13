@@ -31,6 +31,7 @@ class ToolDetailPolicyTest {
     @ValueSource(
         strings = {
             "terminal",
+            "mcp__fos_assistant__browser_simple_auth_request",
             "read_file",
             "mcp__fos_assistant__artifact_write",
             // 다른 서버가 붙인 같은 이름은 공개한 도구가 아니다.

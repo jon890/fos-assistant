@@ -153,6 +153,67 @@ function row(card: Locator, name: string) {
   });
 }
 
+test("진행 알림과 재조회 시각이 없어도 열린 묶음 카드의 경과 시간과 단계가 바뀌고 끝나면 조회를 멈춘다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `가계부 진행 확인 ${Date.now()}`,
+  );
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  const startedAt = new Date(now - 510_000).toISOString();
+  let cards = [workCard(executionId, "RUNNING", running(), { startedAt })];
+  let reads = 0;
+  await routeTasks(page, conversationId, () => {
+    reads += 1;
+    return cards;
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const inline = page.getByTestId("task-card");
+  const elapsed = inline.getByTestId("task-card-elapsed");
+  await expect(elapsed).toHaveText("8분째");
+  await expect(inline).toContainText("주문 내역을 읽고 있어요");
+
+  // 서버가 같은 시작 시각을 돌려줘도 맡긴 시각에서 9분이 지나면 표시가 바뀐다.
+  cards = [
+    workCard(
+      executionId,
+      "RUNNING",
+      [
+        line(1, "올리브영 조회", "SUCCEEDED"),
+        line(2, "쿠팡 조회", "SUCCEEDED"),
+        line(3, "가계부에 넣기", "RUNNING", { agent: LEDGER }),
+      ],
+      { startedAt },
+    ),
+  ];
+  await page.clock.fastForward(35_000);
+  await expect(elapsed).toHaveText("9분째");
+  await expect(inline.getByTestId("work-card-count")).toHaveText(
+    "3건 가운데 2건 끝남",
+  );
+
+  const ended = running().map(({ subtaskId, name, agent }) =>
+    line(subtaskId, name, "SUCCEEDED", { agent }),
+  );
+  cards = [
+    workCard(executionId, "RUNNING", ended, { startedAt, summarizing: true }),
+  ];
+  await page.clock.fastForward(15_000);
+  await expect(inline.getByTestId("task-card-progress")).toHaveText(
+    "결과를 정리하고 있어요",
+  );
+
+  cards = [workCard(executionId, "SUCCEEDED", ended, { startedAt })];
+  await page.clock.fastForward(15_000);
+  await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await expect(elapsed).toHaveCount(0);
+  const after = reads;
+  await page.clock.fastForward(60_000);
+  expect(reads).toBe(after);
+});
+
 test("하위 작업 셋인 카드는 일 이름과 셈, 줄마다 이름과 맡은 에이전트와 상태 문구를 보이고, 상태가 바뀌어도 대화에 새 줄이 생기지 않는다", async ({
   page,
 }, testInfo) => {
