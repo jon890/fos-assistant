@@ -175,6 +175,20 @@ class McpReportToolTest {
 
 
     @Test
+    @DisplayName("등록하지 못했다고 보고하면 실행이 정상 종료돼도 하위 작업은 실패한다")
+    void failsUnachievedTaskAfterSuccessfulRun() throws Exception {
+        DelegatedSubtask line = runningLine();
+        ObjectNode arguments = json.createObjectNode().put("summary", "첨부를 읽지 못해 등록하지 않았어요").put("achieved", false);
+        result(call("agent_report", arguments, targetToken, line.runtimeSessionId(), line.runtimeSessionId()));
+        release.countDown();
+
+        awaitTrue(() -> subtasks.findById(line.id()).orElseThrow().status().terminal(), "하위 작업이 끝난다");
+        assertThat(executions.findById(line.currentExecutionId()).orElseThrow().status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+        assertThat(subtasks.findById(line.id()).orElseThrow().status()).isEqualTo(SubtaskStatus.FAILED);
+    }
+
+
+    @Test
     @DisplayName("단계 보고는 steps 와 칸의 단계 종류를 저장하고, 도구 정의가 두 칸을 선택 칸으로 낸다")
     void savesStepReport() throws Exception {
         DelegatedSubtask line = runningLine();
@@ -190,7 +204,7 @@ class McpReportToolTest {
         assertThat(report.steps()).isTrue();
         assertThat(report.fields()).extracting(SubtaskReport.Field::stage).containsExactly("find", "pick", null);
         var schema = (Map<?, ?>)McpReportTool.definition().get("inputSchema");
-        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps");
+        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved");
         assertThat(((List<?>)schema.get("required")).stream().map(Object::toString).toList()).containsExactly("summary");
     }
 

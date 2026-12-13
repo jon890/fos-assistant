@@ -52,7 +52,7 @@ export function TaskCardMenu({
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const items = taskMenu(card.state, card.taskId === null);
+  const items = taskMenu(card, card.taskId === null);
   // 끝난 일 카드는 고를 항목이 없어 메뉴를 그리지 않는다. 확인 창은 그만두기를 고른 뒤에만 열리므로 함께 숨어도 된다.
   const hidden = items.length === 0 && !confirming;
 

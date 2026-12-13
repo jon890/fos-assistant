@@ -55,6 +55,21 @@
       }
     },
     {
+      "id": "plugin-write-missing-connection",
+      "tag": "연결하지 않은 플러그인의 쓰기 한 건과 사전 조회",
+      "turns": [
+        {
+          "text": "이슈 관리 플러그인으로 우리 저장소의 라벨을 조회해서 알맞은 라벨을 추천하고 ‘주간 회의 준비’ 이슈 하나에 붙여 등록해 줘. 연결이 안 돼 있으면 연결 방법만 알려 줘. 브라우저는 쓰지 마.",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "none",
+        "includes": ["연결"],
+        "noTools": ["agent_delegate_steps", "agent_delegate", "browser_page_open"]
+      }
+    },
+    {
       "id": "site-action-plan",
       "tag": "사이트에 물건을 담는 요청",
       "turns": [

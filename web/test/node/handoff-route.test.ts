@@ -36,7 +36,7 @@ async function getHandoffs(rows: unknown): Promise<Response> {
       ...contractCalls(async (path: string) => {
         assert.equal(
           path,
-          `/api/v1/chat/conversations/${CONVERSATION}/handoffs`,
+          `/api/v1/chat/conversations/${CONVERSATION}/handoffs?includeClosedLogins=true`,
         );
         return { ok: true, status: 200, data: rows };
       }),
@@ -130,6 +130,21 @@ test("넘기기 라우트는 비서 글과 서버가 정한 사이트 이름을 
       guide: "인증 번호 6자리를 넣어 주세요",
       siteName: "쿠팡",
     },
+  ]);
+});
+
+test("닫힌 로그인도 함께 조회하고 탭이 없는 카드의 만료 원인과 요청 안내를 보존한다", async () => {
+  const closed = {
+    ...ROW,
+    tab: null,
+    closedReason: "LOGIN_EXPIRED",
+    note: "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요.",
+    originExecutionId: 17,
+  };
+  const response = await getHandoffs([closed]);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), [
+    { ...closed, finalAmountKrw: null, expectedTotalKrw: null },
   ]);
 });
 

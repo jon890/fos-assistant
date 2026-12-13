@@ -24,6 +24,7 @@ export type WorkTreeWait = "APPROVAL" | "ASK" | "HANDOFF" | "FOLLOW_UP";
 export type WorkTreeStepKind = "APPROVAL" | "HANDOFF" | "SUBTASK" | "QUESTION";
 
 export type WorkTreeNow = {
+  loginExpiredSubtaskId?: number | null;
   wait: WorkTreeWait | null;
   need: string | null;
   label: string | null;
@@ -143,6 +144,7 @@ export function nowText(item: WorkTreeItem): string {
   else text = taskProgressLine(now.progress)?.text ?? "하는 중이에요";
   if (label && (now.refusal !== null || now.wait !== null))
     text = `${label}: ${text}`;
+  if (now.loginExpiredSubtaskId) text += " · 로그인 시간이 지난 작업이 있어요";
   if (now.total !== null && now.done !== null)
     text = `${now.total}개 중 ${now.done}개 끝남 · ${text}`;
   return text;
@@ -183,6 +185,9 @@ function stepState(step: WorkTreeStep): string | null {
         ? "끝났어요"
         : waitText("HANDOFF", step.need);
     case "SUBTASK":
+      // 보드는 줄마다 만료 원인을 주지 않으므로 앞 작업이 실패했다고 단정하지 않는다.
+      if (step.state === "SKIPPED") return "못 함";
+      if (step.state === "TIMED_OUT") return "시간 지남";
       return step.state !== null && SUBTASK_STATES.has(step.state)
         ? subtaskStateText({
             state: step.state as SubtaskLineState,
@@ -190,7 +195,7 @@ function stepState(step: WorkTreeStep): string | null {
           })
         : null;
     case "QUESTION":
-      return step.answered ? "답했어요" : "답을 기다려요";
+      return step.answered ? "선택했어요" : "답을 기다려요";
   }
 }
 
@@ -215,7 +220,10 @@ export function stepText(step: WorkTreeStep, index: number): string {
 export function stepDetail(step: WorkTreeStep): string | null {
   const text = step.text?.trim() || null;
   const question = step.question?.trim() || null;
-  if (step.kind === "SUBTASK") return question ? `질문: ${question}` : text;
+  if (step.kind === "SUBTASK")
+    return question
+      ? `${step.answered ? "선택했어요" : "질문"}: ${question}`
+      : text;
   return text;
 }
 

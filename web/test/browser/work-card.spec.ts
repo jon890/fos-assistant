@@ -1195,7 +1195,7 @@ test("실패로 끝난 카드와 확인 필요 카드는 접지 않고, 움직�
   await page.goto(`/chat/${conversationId}`);
 
   const inline = page.getByTestId("task-card");
-  await expect(inline.getByTestId("task-card-state")).toHaveText("실패했어요");
+  await expect(inline.getByTestId("task-card-state")).toHaveText("실패");
   await expect(inline.getByTestId("work-subtask-state")).toHaveText([
     "실패했어요",
     "앞 작업이 실패해 하지 않았어요",
@@ -1222,4 +1222,69 @@ test("실패로 끝난 카드와 확인 필요 카드는 접지 않고, 움직�
     inline.getByRole("button", { name: "작업 목록 보기" }),
   ).toHaveCount(0);
   await expect(inline.getByRole("button", { name: "접기" })).toHaveCount(0);
+});
+
+test("로그인 만료와 뒤 작업을 따로 세고 성공과 실패 여부에 맞게 카드 머리를 표시한다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    "주문별 금액 정리",
+  );
+  const expired = line(1, "쿠팡 주문 내역 찾기", "TIMED_OUT", {
+    timedOut: "LOGIN",
+    loginExpiredSubtaskId: 1,
+  });
+  const skipped = line(2, "주문별 금액 정리", "SKIPPED", {
+    loginExpiredSubtaskId: 1,
+  });
+  await routeTasks(page, conversationId, () => [
+    workCard(
+      executionId,
+      "SUCCEEDED",
+      [expired, skipped, line(3, "지출 확인", "SUCCEEDED")],
+      { partial: true },
+    ),
+    workCard(
+      executionId,
+      "FAILED",
+      [expired, skipped, line(3, "지출 확인", "FAILED")],
+      { workId: 89 },
+    ),
+    workCard(executionId, "TIMED_OUT", [expired, skipped], { workId: 90 }),
+    workCard(
+      executionId,
+      "RUNNING",
+      [expired, skipped, line(3, "지출 확인", "BROWSER_WAIT")],
+      { workId: 91 },
+    ),
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+  for (const [index, heading] of [
+    "일부 끝남",
+    "실패",
+    "시간이 지났어요",
+    "진행 중",
+  ].entries()) {
+    const card = page.locator(`[data-task-key="work:${88 + index}"]`);
+    await expect(card.getByTestId("task-card-state")).toHaveText(heading);
+    await expect(card.getByTestId("work-card-count")).toContainText(
+      "1건 시간 지남, 1건 못 함",
+    );
+    await expect(row(card, expired.name)).toContainText(
+      "대화에서 다시 요청해 주세요.",
+    );
+    await expect(row(card, skipped.name)).toContainText(
+      "앞 작업의 로그인 시간이 지났어요.",
+    );
+    await expect(
+      row(card, expired.name).getByRole("button", {
+        name: /그만두기|다시 찾기/,
+      }),
+    ).toHaveCount(0);
+    if (index !== 3)
+      await expect(
+        card.getByRole("button", { name: "맡긴 일 메뉴" }),
+      ).toHaveCount(0);
+  }
 });

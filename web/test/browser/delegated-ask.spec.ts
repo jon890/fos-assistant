@@ -313,7 +313,7 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
 
   // 보낸 뒤 늦게 온 다시 읽기가 아직 열린 질문을 돌려줘도 카드는 다시 열리지 않는다(rule-68).
   await card.getByTestId("ask-submit").click();
-  await expect(card.getByTestId("ask-answered")).toContainText("답했어요");
+  await expect(card.getByTestId("ask-answered")).toContainText("선택했어요");
   await expect(card.getByTestId("ask-answered")).toContainText(
     "국민카드 / 11월까지 / 식비, 생활용품",
   );

@@ -552,7 +552,7 @@ test("빠른 답 카드는 누르면 바로 보내고 답한 카드는 고른 �
   const answered = page.getByTestId("ask-card").first();
   await expect(answered).toHaveAttribute("data-state", "answered");
   const answeredLine = answered.getByTestId("ask-answered");
-  await expect(answeredLine).toContainText("답했어요");
+  await expect(answeredLine).toContainText("선택했어요");
   await expect(answeredLine).toContainText("비빔밥");
   const picked = answered
     .getByTestId("ask-option")
@@ -563,7 +563,7 @@ test("빠른 답 카드는 누르면 바로 보내고 답한 카드는 고른 �
     .getByTestId("ask-option")
     .filter({ hasText: "돈가스" });
   await expect(other).toHaveAttribute("aria-pressed", "false");
-  await expect(other).toHaveCSS("opacity", "0.5");
+  await expect(other).toHaveCSS("opacity", "0.75");
   for (const option of await answered.getByTestId("ask-option").all())
     await expect(option).toBeDisabled();
 });

@@ -14,7 +14,7 @@ PR1, PR1 화면, PR2 를 모두 구현했다. 남은 것은 배포 뒤 사람 �
 | REQ2 | PR1 | 조회 도구 `search_github_issues`, `get_github_issue`. `READ`, 승인 `none`. 스킬이 이슈와 PR 일에 이 도구를 브라우저보다 먼저 쓰게 한다 |
 | REQ3 | PR1 | 쓰기 도구 `create_github_issue` 가 등록한 뒤 돌아온 번호로 다시 조회한다. 아래 "이슈 등록의 순서" |
 | REQ4 | PR1 | 같은 도구가 등록 전에 같은 제목의 열린 이슈를 찾고, 답을 받지 못하면 방금 만든 이슈를 찾는다. 아래 "같은 제목 찾기" |
-| REQ5 | PR1 | 쓰기 도구 `add_github_issue_comment`, `update_github_issue_labels` 와 조회 도구 `list_github_labels`. 라벨 이름은 쓰기 전에 저장소 라벨과 대조한다 |
+| REQ5 | PR1 | 쓰기 도구 `add_github_issue_comment`, `update_github_issue_labels` 와 조회 도구 `list_github_labels`. 라벨 추천은 첫 답에 조회한 후보와 이유를 적는다. 등록과 함께 붙일 때는 선택한 라벨을 등록 도구의 `labels` 에 넣고 결과의 `labels_dropped` 와 실제 라벨을 확인한다. 라벨 이름은 쓰기 전에 저장소 라벨과 대조한다 |
 | REQ6 | PR1 | GitHub 응답을 까닭마다 다른 오류 코드로 바꾸고, 스킬이 코드마다 사용자에게 할 안내를 적는다. 아래 "오류" |
 | REQ7 | PR1, PR1 화면 | Control Plane 의 해제가 같은 client ID 를 쓰는 다른 연결이 있으면 취소를 건너뛰고, 화면이 그 까닭에 맞는 안내를 보인다. 아래 "같은 App 을 쓰는 연결의 해제" |
 | REQ8 | PR2 | PR 목록과 정보, 바뀐 파일과 diff, 기존 리뷰 총평을 읽는다. 아래 "코드 리뷰 도구(PR2)" |

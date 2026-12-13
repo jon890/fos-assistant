@@ -52,7 +52,7 @@ public class McpToolCatalog {
         Map.entry("agent_delegate_steps", "Delegate one user task split into steps to other agents at once."),
         Map.entry("agent_status", "Check the status of delegated work and its agent executions."),
         Map.entry("agent_stop", "Stop delegated agent work, a subtask, or a single execution."),
-        Map.entry("agent_report", "Report the result summary and changed fields while doing delegated agent work."),
+        Map.entry("agent_report", "Report whether delegated work achieved its goal, the summary and changed fields."),
         Map.entry("ask_user", "Ask the user with a question card while doing delegated work."),
         Map.entry("agent_plan_start", "Start the delegated agent plan after the user accepts the plan card."),
         Map.entry("work_tree_list", "List or search work items on the user work tree board."),
