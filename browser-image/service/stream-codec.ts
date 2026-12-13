@@ -112,7 +112,12 @@ export function request(value: unknown): ScreenRequest {
   switch (m?.type) {
     case "open":
     case "tabs":
-      if (m.type === "open" && !integer(m.deadlineMs, 1, 2147483647)) invalid();
+      if (
+        m.type === "open" &&
+        (!integer(m.deadlineMs, 1, 2147483647) ||
+          (m.framePull !== undefined && !integer(m.framePull, 1)))
+      )
+        invalid();
       if (
         Array.isArray(m.pluginTabs) &&
         m.pluginTabs.every(
@@ -125,6 +130,8 @@ export function request(value: unknown): ScreenRequest {
       )
         return m;
       break;
+    case "nextFrame":
+      return m;
     case "input":
       if (integer(m.generation, 1) && integer(m.seq, 0) && validInput(m.input))
         return m;
