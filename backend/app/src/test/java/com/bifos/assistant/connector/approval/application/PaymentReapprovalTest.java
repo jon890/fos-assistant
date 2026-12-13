@@ -10,10 +10,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
@@ -23,8 +21,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -219,7 +216,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
 
     /** 인증 넘기기를 31분 전에 넘긴 것으로 바꾼다. 다시 누르기 30분은 넘긴 때부터 센다. 시계를 옮기면 카드 고름의 30분도 지나 새 카드를 준비하지 못한다. */
     private void handedThirtyOneMinutesAgo(ConnectorAction waiting) {
-        jdbc.update("update connector_action set handoff_at = ? where id = ?", java.sql.Timestamp.from(now.minus(Duration.ofMinutes(31))), waiting.id());
+        jdbc.update("update connector_action set handoff_at = ? where id = ?", Timestamp.from(now.minus(Duration.ofMinutes(31))), waiting.id());
     }
 
 
