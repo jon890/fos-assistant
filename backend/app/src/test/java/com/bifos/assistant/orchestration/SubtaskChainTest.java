@@ -57,8 +57,8 @@ class SubtaskChainTest extends SubtaskTestSupport {
             eventually(() -> row(work, 0).status() == SUCCEEDED, "등록 작업이 끝난다");
             assertThat(stub().received().stream().filter(command -> command.input().contains("[등록] 를 한다"))
                 .findFirst().orElseThrow().input())
-                .contains("[이 대화의 문서 참조]", "/memo.txt", "메모.txt")
-                .doesNotContain("미전송.txt", "draft.txt", "다른 사용자.txt", "other.txt");
+                    .contains("[이 대화의 문서 참조]", "/memo.txt", "메모.txt")
+                    .doesNotContain("미전송.txt", "draft.txt", "다른 사용자.txt", "other.txt");
             Agent shared = Agent.of("shared-test", "공유", "shared-test", "http://agent-runtime.test/p/shared-test",
                 CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, dad.id());
             assertThat(attachments.delegatedDocuments(dad.id(), conversation, shared)).isEmpty();
