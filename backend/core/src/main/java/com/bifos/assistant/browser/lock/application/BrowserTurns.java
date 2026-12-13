@@ -10,6 +10,8 @@ import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserTurnH
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -90,20 +92,30 @@ public class BrowserTurns {
                 line.blocked.add(key);
             }
         }
-        noteScreenGrant(userId, received);
-        flush(userId, line, granted);
+        try {
+            noteScreenGrant(userId, received);
+        } finally {
+            flush(userId, line, granted);
+        }
         return answer;
     }
 
 
     void approvalGranted(Long userId, String key) {
         BrowserTurnHolder held = read(userId, null, line -> line.holds(key) ? line.holder : null);
+        if (held == null) {
+            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser approval turn changed");
+        }
         noteScreenGrant(userId, held);
     }
 
 
     private void noteScreenGrant(Long userId, BrowserTurnHolder received) {
         if (received != null) {
+            screens.awaitInputs(userId);
+            if (!read(userId, false, line -> line.holder == received) || humanNow(userId)) {
+                throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser turn changed");
+            }
             synchronized (received) {
                 if (!received.inherited) {
                     try {

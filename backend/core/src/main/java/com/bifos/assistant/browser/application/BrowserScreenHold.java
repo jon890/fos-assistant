@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
@@ -40,43 +39,37 @@ final class BrowserScreenHold {
     }
 
 
-    /**
-     * 주인을 다시 읽고 앞서 보낸 것과 다르면 {@code hold} 와 {@code owner} 사건으로 보낸다.
-     *
-     * @return 받는 쪽이 끊겼으면 거짓. 보낼 것이 없었으면 참이다
-     */
-    synchronized boolean send(BrowserScreenSink sink) {
+    /** 주인을 다시 읽고 앞서 보낸 것과 다르면 {@code hold} 와 {@code owner} 사건을 전송 대기열에 넣는다. */
+    synchronized void send(BrowserScreenOutput output) {
         BrowserOwner owner;
         try {
             owner = owners.refreshed(userId);
         } catch (RuntimeException ex) {
             // 주인을 읽지 못해도 화면은 잇는다. 다음 탭 확인에서 다시 본다
             log.debug("browser screen owner read failed error={}", ex.getClass().getSimpleName());
-            return true;
+            return;
         }
         Map<String, Object> view = BrowserOwnership.view(owner);
         if (!Objects.equals(view, last)) {
             last = view;
-            if (!sink.send("hold", view)) {
-                return false;
-            }
+            output.offer("hold", view);
         }
-        return sendOwner(sink, owner);
+        sendOwner(output, owner);
     }
 
 
-    private boolean sendOwner(BrowserScreenSink sink, BrowserOwner owner) {
+    private void sendOwner(BrowserScreenOutput output, BrowserOwner owner) {
         String holder = owner.agentUses() ? owners.holder(userId).orElse(null) : null;
         // 이름은 DB 를 읽는다. 주인이나 쥔 열쇠가 그대로면 다시 읽지 않는다. 사람 차지는 부탁 카드가 바뀌므로 다시 본다
         if (lastOwner != null && lastOwner.owner() == owner && Objects.equals(holder, lastHolder) && owner != BrowserOwner.HUMAN) {
-            return true;
+            return;
         }
         BrowserOwnerView next = owners.view(userId);
         lastHolder = holder;
         if (next.equals(lastOwner)) {
-            return true;
+            return;
         }
         lastOwner = next;
-        return sink.send("owner", next);
+        output.offer("owner", next);
     }
 }

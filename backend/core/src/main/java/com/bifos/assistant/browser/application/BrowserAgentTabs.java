@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
+import java.util.function.BiConsumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -40,11 +41,24 @@ public class BrowserAgentTabs {
     private final Clock clock;
     private final Map<Long, Tabs> browsers = new ConcurrentHashMap<>();
 
+    private volatile BiConsumer<Long, Boolean> changed = (id, taking) -> {
+    };
+
+
+    void onChange(BiConsumer<Long, Boolean> listener) {
+        changed = listener;
+    }
+
+
+    void awaitInputs(Long browserId) {
+        changed.accept(browserId, true);
+    }
+
 
     /** 중계 연결이 그 탭에 붙었다. 돌려받은 핸들을 닫으면 그 연결 몫을 놓는다. 두 번 닫아도 한 번만 놓는다. */
     public BrowserUsageHandle hold(Long browserId, String targetId) {
         // 맵의 잠금 안에서 올린다. 밖에서 올리면 그 사이 release 가 지운 상태에 올려 쥔 탭을 잃는다
-        browsers.compute(browserId, (id, current) -> {
+        Tabs held = browsers.compute(browserId, (id, current) -> {
             Tabs tabs = current == null ? new Tabs() : current;
             synchronized (tabs) {
                 tabs.connections.merge(targetId, 1, Integer::sum);
@@ -52,10 +66,19 @@ public class BrowserAgentTabs {
             }
             return tabs;
         });
+        try {
+            changed.accept(browserId, true);
+            if (browsers.get(browserId) != held) {
+                throw new IllegalStateException("browser tab released");
+            }
+        } catch (RuntimeException ex) {
+            release(browserId, targetId, held);
+            throw ex;
+        }
         AtomicBoolean closed = new AtomicBoolean();
         return () -> {
             if (closed.compareAndSet(false, true)) {
-                release(browserId, targetId);
+                release(browserId, targetId, held);
             }
         };
     }
@@ -72,6 +95,18 @@ public class BrowserAgentTabs {
             }
             return tabs;
         });
+        try {
+            changed.accept(browserId, true);
+        } catch (RuntimeException ex) {
+            Tabs tabs = browsers.get(browserId);
+            if (tabs != null) {
+                synchronized (tabs) {
+                    tabs.created.remove(targetId);
+                }
+            }
+            changed.accept(browserId, false);
+            throw ex;
+        }
     }
 
 
@@ -81,6 +116,7 @@ public class BrowserAgentTabs {
      */
     public void forget(Long browserId) {
         browsers.remove(browserId);
+        changed.accept(browserId, false);
     }
 
 
@@ -159,14 +195,18 @@ public class BrowserAgentTabs {
     }
 
 
-    private void release(Long browserId, String targetId) {
+    private void release(Long browserId, String targetId, Tabs held) {
         browsers.computeIfPresent(browserId, (id, tabs) -> {
+            if (held != tabs) {
+                return tabs;
+            }
             synchronized (tabs) {
                 tabs.connections.computeIfPresent(targetId, (tab, count) -> count > 1 ? count - 1 : null);
                 tabs.created.values().removeIf(at -> at.plus(CREATED_HOLD).isBefore(clock.instant()));
                 return tabs.connections.isEmpty() && tabs.created.isEmpty() ? null : tabs;
             }
         });
+        changed.accept(browserId, false);
     }
 
 
