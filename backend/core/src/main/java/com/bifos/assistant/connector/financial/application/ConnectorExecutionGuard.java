@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.financial.application;
 
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.application.port.ConnectionExecutionGuards;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract.ScopeField;
@@ -16,7 +17,14 @@ import tools.jackson.databind.JsonNode;
 
 /** 카탈로그의 최소 보호 선언을 기본값과 타입 보충 없이 읽는다. */
 @Component
-public class ConnectorExecutionGuard {
+public class ConnectorExecutionGuard implements ConnectionExecutionGuards {
+
+    @Override
+    public String protocol(ConnectorManifest manifest) {
+        return read(manifest).protocol();
+    }
+
+
     public ConnectorExecutionGuardContract read(ConnectorManifest manifest) {
         JsonNode node = manifest.executionGuard();
         require(node != null && node.isObject());

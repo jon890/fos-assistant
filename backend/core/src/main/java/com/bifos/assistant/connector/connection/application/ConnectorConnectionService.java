@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
@@ -68,7 +68,7 @@ public class ConnectorConnectionService {
     private final HermesConnectorClient connector;
     private final TransactionTemplate transactions;
     private final ConnectorCallLimiter limiter;
-    private final ConnectorActionService approvals;
+    private final ConnectionApprovals approvals;
     private final ConnectorVerifier verifier;
     private final ConnectionOAuth oauth;
     private final ConnectorSecretStore secrets;
@@ -107,7 +107,7 @@ public class ConnectorConnectionService {
         HermesConnectorClient connector,
         PlatformTransactionManager transactionManager,
         ConnectorCallLimiter limiter,
-        ConnectorActionService approvals,
+        ConnectionApprovals approvals,
         ConnectorVerifier verifier,
         ConnectionOAuth oauth,
         ConnectorSecretStore secrets,

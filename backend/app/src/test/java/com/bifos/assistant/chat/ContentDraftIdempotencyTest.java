@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftReferences;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraft;
@@ -176,7 +177,7 @@ class ContentDraftIdempotencyTest extends ContentDraftFixture {
                 }
             };
             var local = new ContentDraftService(access, messages, mutations, draftRows,
-                revisionRows, refs, localBodies, reader, json, clock, failedRequests, failedCalls);
+                revisionRows, refs, localBodies, reader, json, clock, failedRequests, failedCalls, new MediaPipelineEvents());
             var id = UUID.randomUUID();
             var input = inputDraft("rollback", true);
             assertThatThrownBy(() -> local.createIdempotent(owner, scope("call_1"), id, input)).isInstanceOf(DataAccessResourceFailureException.class);
