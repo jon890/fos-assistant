@@ -14,7 +14,10 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
@@ -80,6 +83,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     BrowserTabControl browserTabs;
     @Autowired
     BrowserPageActs pageActs;
+    @Autowired
+    BrowserKeptTabs keptTabs;
 
 
     @BeforeEach
@@ -347,6 +352,31 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         var waiting = approveAndWait(ready);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.HANDED);
         return waiting;
+    }
+
+
+    @Test
+    @DisplayName("결제 뒤 정리 중에는 승인 줄이 인증 기다림이어도 그 범위의 넘긴 탭을 읽고 조작하게 하고, 넘김 중이거나 범위 밖, 탭 닫기에는 그대로 지킨다")
+    void wrappingTabIsUsableOnlyInItsScope() throws Exception {
+        var waiting = authenticationHanded();
+        String tab = reload(waiting).handoff().tab();
+        PaymentFlow.Scope scope = flowOf(waiting).scope();
+        var own = new BrowserTabScope(scope.conversationId(), scope.subtaskId());
+        var since = now.minus(Duration.ofHours(1));
+        assertThat(keptTabs.protection(user.id(), tab, since, own)).as("사람에게 넘긴 동안은 지킨다").isEqualTo(BrowserTabProtection.KEPT);
+
+        doReturn(Optional.empty()).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
+        assertThat(reload(waiting).status()).as("정리 중에도 승인 줄은 인증 기다림이다").isEqualTo(ActionStatus.WAITING);
+
+        assertThat(keptTabs.protection(user.id(), tab, since, own)).isEqualTo(BrowserTabProtection.PURCHASE);
+        assertThat(keptTabs.keptTabs(user.id(), since, own)).as("확정 판단과 팝업 정리가 그 탭을 읽는다").doesNotContain(tab);
+        var other = new BrowserTabScope(scope.conversationId() + 1000, null);
+        assertThat(keptTabs.protection(user.id(), tab, since, other)).as("다른 대화는 그 탭을 쓰지 못한다").isEqualTo(BrowserTabProtection.KEPT);
+        assertThat(keptTabs.keptTabs(user.id(), since, other)).contains(tab);
+        assertThat(keptTabs.kept(user.id(), tab, since)).as("탭 닫기는 그 탭을 닫지 않는다").isTrue();
     }
 
 
