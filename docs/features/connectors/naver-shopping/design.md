@@ -587,6 +587,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 
 끝 줄의 `stage` 는 `<단계>.failed` 나 `done` 이고, `code` 는 채우기와 같은 규칙의 오류 이름이다. 브라우저 연결이 끊기면 `price.failed` 와 `naver_shopping_browser_unreachable` 이 남는다. 옵션을 모른다로 바꾸지 않으므로, 사용자는 다시 시도하면 되는 연결 오류로 안내받는다.
 옵션을 읽지 못하면 끝 줄 앞에 `parse.options` 줄이 남고 `missing` 에 까닭 낱말이 든다. 상품 정보(`get_product_detail`)와 채우기의 상품 읽기도 같은 줄을 남긴다.
+상태는 있는데 상품 칸이 없어 `NAVER_SHOPPING_NOT_FOUND` 로 끝나면 같은 도구 이름으로 `parse.not_found` 줄이 남는다. `missing` 에 찾던 칸과 `salePrice` 를 가진 후보 칸(`candidate.<이름>`)이, `state_keys` 에 상태 최상위 칸 수가 든다. 이어서 `parse.not_found.keys` 줄들이 최상위 칸 이름을 10개씩 남긴다. 칸 이름은 소문자와 `_` 로 바꾸고 값은 남기지 않는다. 상품 칸이 다른 이름으로 옮겨 갔는지를 운영 기록에서 보려는 것이다.
 
 | 까닭 | 뜻 |
 | --- | --- |

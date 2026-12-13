@@ -280,13 +280,36 @@ test("상품 식은 상태가 있는지와 상품을 함께 주고, 상태가 �
       }),
     ),
   ).toEqual({ present: true, value: { name: "x" } });
-  // 비어 있는 product 칸만 있으면 상품이 없는 것이다.
+  // 비어 있는 product 칸만 있으면 상품이 없는 것이다. 진단 재료로 칸 이름만 함께 준다.
   expect(
     JSON.parse(
       run(PRODUCT_STATE, { preloaded: { product: { salePrice: 0 } } }),
     ),
-  ).toEqual({ present: true, value: null });
+  ).toEqual({
+    present: true,
+    value: null,
+    keys: ["product"],
+    candidates: ["product"],
+  });
   expect(run(PRODUCT_STATE, {})).toBeNull();
+});
+
+test("상품 식은 상품을 못 찾으면 상태 최상위 칸 이름과 salePrice 를 가진 후보 칸 이름만 주고 값은 주지 않는다", () => {
+  const raw = run(PRODUCT_STATE, {
+    preloaded: {
+      user: { nickname: "비밀 별명" },
+      productDetail: { A: { salePrice: 12000, name: "비밀 상품명" } },
+      flag: true,
+    },
+  });
+  expect(JSON.parse(raw)).toEqual({
+    present: true,
+    value: null,
+    keys: ["user", "productDetail", "flag"],
+    candidates: ["productDetail.A"],
+  });
+  expect(raw).not.toContain("비밀");
+  expect(raw).not.toContain("12000");
 });
 
 test("화면 확인 식은 주소와 보이는 비밀번호 칸, 보이는 캡차 요소의 있고 없음을 준다", () => {
