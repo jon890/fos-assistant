@@ -103,8 +103,7 @@ function validEffect(step: ActStep, actual: unknown) {
       !step.wide &&
       step.action !== "goto" &&
       typeof actual === "string" &&
-      actual !== "locked" &&
-      !/^(query|search|link):readonly:/.test(actual)
+      actual !== "locked"
     );
   if (effect.replace(/^checkout:/, "link:") !== actual) return false;
   switch (step.action) {

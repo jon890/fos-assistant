@@ -1190,7 +1190,7 @@ test(
       await context.route("**/*", (route) =>
         route.fulfill({
           contentType: "text/html; charset=utf-8",
-          body: `<!doctype html><input aria-label="이름"><div contenteditable="true" aria-label="본문" style="height:40px"></div>
+          body: `<!doctype html><form><input aria-label="이름"></form><div contenteditable="true" aria-label="본문" style="height:40px"></div>
 <select aria-label="지역"><option>서울</option><option>부산</option></select><input type="checkbox" aria-label="동의">
 <button onclick="this.dataset.saved='yes'">저장</button><button role="tab" onclick="this.dataset.tab='yes'">주간</button>
 <button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">더 보기</button>`,
@@ -1251,10 +1251,9 @@ test(
         "true",
       );
       await page.evaluate(() =>
-        document.body.insertAdjacentHTML(
-          "beforeend",
-          '<input type="password">',
-        ),
+        document
+          .querySelector("form")!
+          .insertAdjacentHTML("beforeend", '<input type="password">'),
       );
       assert.equal(
         (await perform([step(0, "type", { text: "바뀜" })])).done,
@@ -1268,7 +1267,7 @@ test(
 );
 
 test(
-  "격리 Chromium에서 메일 제목과 상품의 배송 안내는 읽고 인증 키패드와 배송지 변경은 막는다",
+  "격리 Chromium에서 메일과 주문 내역, 공동구매 상품, 로그인 상자 옆의 본문은 조작하고 주문서 주소는 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -1293,16 +1292,21 @@ test(
             route.request().url() === URL_NOW
               ? `<!doctype html><title>받은 편지함</title>
             <h1>받은 편지함</h1>
-            <main><h2>[서비스] 인증번호 안내</h2><p>비밀번호 변경 안내</p>
+            <main><h2>[서비스] 인증번호 안내</h2>
+            <button onclick="this.dataset.open='yes'">[쇼핑] 배송 시작 안내</button><p>비밀번호 변경 안내</p>
             <button role="tab" onclick="this.dataset.open='yes'">다음 쪽</button>
             <button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">더 보기</button>
             <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form>
             <form><label>제목<input></label></form></main>`
-              : `<!doctype html><title>상품 목록</title>
-            <h1>상품 목록</h1><p>배송지: 서울</p><a href="/product">상품 상세</a>
+              : `<!doctype html><title>[공동구매] 물티슈</title>
+            <h1>[공동구매] 물티슈</h1><p>배송지: 서울</p><a href="/product">상품 상세</a>
             <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form>
-            <form><label for="address">배송지</label><select id="address"><option>서울</option><option>부산</option></select></form>
-            <div><h2>보안 키패드</h2><div><button>2</button></div></div>`,
+            <h2>주문/결제</h2>
+            <select aria-label="향"><option>기본</option><option>라벤더</option></select>
+            <input type="number" aria-label="수량" value="1">
+            <button role="tab" onclick="this.dataset.open='yes'">배송/교환/반품</button>
+            <button aria-expanded="false" onclick="this.dataset.open='yes'">배송 정보 더보기</button>
+            <button onclick="this.dataset.open='yes'">쿠폰 받기</button>`,
         }),
       );
       const page = await context.newPage();
@@ -1361,31 +1365,60 @@ test(
         ),
         1,
       );
-      // 인증 칸이 나타나면 다른 부모 아래의 키패드도 승인 카드로 누를 수 없다.
-      await page.evaluate(() =>
-        document.body.insertAdjacentHTML(
-          "beforeend",
-          '<form><input aria-label="비밀번호" type="password"></form><div><button>1</button><button>확인</button></div>',
-        ),
+      const mail = "[쇼핑] 배송 시작 안내";
+      assert.equal(
+        await perform(step(mail, "click", { effect: "approved" })),
+        1,
       );
-      const auth = await read();
-      for (const key of ["1", "확인", "다음 쪽"]) {
-        assert.equal(auth.step(key, "click").effect, "locked");
+      assert.equal(await page.getByText(mail).getAttribute("data-open"), "yes");
+
+      for (const title of [
+        "주문 내역",
+        "구매 후기",
+        "결제 시스템 설계 회고",
+        "커뮤니티",
+      ]) {
+        await page.setContent(`<!doctype html><title>${title}</title><h1>${title}</h1>
+          <aside><form><input type="password"><button>로그인</button></form></aside>
+          <main><button role="tab" onclick="this.dataset.open='yes'">다음 쪽</button>
+          <details><summary>펼치기</summary>본문</details>
+          <button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">더 보기</button>
+          <form><label>제목<input></label></form>
+          <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form></main>`);
+        const article = await read();
         assert.equal(
-          await auth.perform(auth.step(key, "click", { effect: "approved" })),
+          await article.perform(
+            article.step("다음 쪽", "click", { free: true, wide: true }),
+            article.step("펼치기", "click", { free: true }),
+            article.step("더 보기", "click", { free: true }),
+            article.step("제목", "type", { effect: "approved", text: "초안" }),
+          ),
+          4,
+          title,
+        );
+        assert.equal(
+          await page.getByText("다음 쪽").getAttribute("data-open"),
+          "yes",
+        );
+        assert.equal(
+          await page
+            .locator("details")
+            .evaluate((el) => el.hasAttribute("open")),
+          true,
+        );
+        assert.equal(
+          await page.getByText("더 보기").getAttribute("aria-expanded"),
+          "true",
+        );
+        assert.equal(await page.getByLabel("제목").inputValue(), "초안");
+        assert.equal(
+          await article.perform(
+            article.step("로그인", "click", { effect: "approved" }),
+          ),
           0,
         );
       }
-      assert.equal(
-        await auth.perform(
-          auth.step("제목", "type", { text: "변경", effect: "approved" }),
-        ),
-        0,
-      );
-      assert.equal(
-        await auth.perform(auth.step("검색", "click", { effect: "approved" })),
-        0,
-      );
+      const auth = await read();
       assert.equal(
         await auth.perform(
           auth.step("검색어", "type", { text: "쿠폰" }),
@@ -1398,20 +1431,22 @@ test(
       const product = await read();
       assert.equal(
         await product.perform(
-          product.step("배송지", "select", {
-            effect: "approved",
-            option: "부산",
-          }),
+          product.step("향", "select", { option: "라벤더" }),
+          product.step("수량", "type", { text: "2" }),
+          product.step("배송/교환/반품", "click", { free: true, wide: true }),
+          product.step("배송 정보 더보기", "click", { free: true }),
+          product.step("쿠폰 받기", "click", { effect: "approved" }),
         ),
-        0,
+        5,
       );
-      assert.equal(await page.locator("select").inputValue(), "서울");
-      assert.equal(
-        await product.perform(
-          product.step("2", "click", { effect: "approved" }),
-        ),
-        0,
-      );
+      assert.equal(await page.getByLabel("향").inputValue(), "라벤더");
+      assert.equal(await page.getByLabel("수량").inputValue(), "2");
+      for (const label of ["배송/교환/반품", "배송 정보 더보기", "쿠폰 받기"]) {
+        assert.equal(
+          await page.getByText(label).getAttribute("data-open"),
+          "yes",
+        );
+      }
       assert.equal(
         await product.perform(
           product.step("검색어", "type", { text: "물티슈" }),
@@ -1435,6 +1470,17 @@ test(
         "https://shop.example.org/결제하기",
       ]) {
         await page.goto(destination);
+        const checkout = await read();
+        assert.equal(
+          await checkout.perform(
+            checkout.step("향", "select", {
+              option: "라벤더",
+              effect: "approved",
+            }),
+          ),
+          0,
+        );
+        assert.equal(await page.getByLabel("향").inputValue(), "기본");
         const locked = (await driver.read()) as { elements: Element[] };
         assert.ok(
           locked.elements.length &&
@@ -1449,10 +1495,16 @@ test(
 );
 
 test(
-  "격리 Chromium에서 평범한 주소의 주문서와 인증 화면은 카드 승인 뒤에도 결제 조건과 키패드를 잠근다",
+  "격리 Chromium에서 비밀 칸과 그 양식, 양식 밖의 키패드를 승인 카드로 조작하지 못한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
-    const { chromium } = await import("playwright-core");
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fossecretguard";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
     const browser = await chromium.launch({
       executablePath: process.env.TEST_CHROMIUM,
     });
@@ -1472,41 +1524,25 @@ test(
       const driver = playwrightDriver(
         page,
         await context.newCDPSession(page),
-        "",
+        engine,
       );
-      const fields = `<select aria-label="쿠폰 선택"><option>없음</option><option>할인</option></select>
-      <select aria-label="카드사 선택"><option>기본</option><option>다른 카드</option></select>
-      <select aria-label="배송 요청사항"><option>기본</option><option>경비실</option></select>
-      <input type="number" aria-label="포인트" value="0">`;
-      const buttons = "<button>배송지 변경</button><button>전액 사용</button>";
-      const secret =
-        '<form><input type="password"></form><div><button>1</button><button>확인</button></div>';
-      const cases = [
-        ["주문/결제", fields + buttons],
-        ["장바구니", "<h1>결제하기</h1>" + fields + buttons],
-        ["장바구니", "<h1>바로구매</h1>" + fields + buttons],
-        ["장바구니", fields + buttons],
-        [
-          "장바구니",
-          "<form><fieldset><legend>배송지</legend><div><select aria-label='선택'><option>기본</option></select></div></fieldset></form>",
-        ],
-        ["로그인", secret],
-        [
-          "로그인",
-          secret.replace('type="password"', 'autocomplete="one-time-code"'),
-        ],
-        [
-          "로그인",
-          secret.replace('type="password"', 'autocomplete="cc-number"'),
-        ],
-        [
-          "로그인",
-          "<section><h2>보안 키패드</h2><div><button>2</button><button>확인</button></div></section>",
-        ],
-      ];
-      for (const [title, content] of cases) {
+      for (const field of [
+        'type="password"',
+        'autocomplete="one-time-code"',
+        'autocomplete="cc-number"',
+        'autocomplete="cc-name"',
+        'aria-label="카드번호"',
+        'aria-label="인증번호"',
+      ]) {
+        const keys =
+          field === 'autocomplete="cc-name"'
+            ? "<button></button><button></button>"
+            : "<button>1</button><button>2</button>";
         await page.setContent(
-          `<!doctype html><title>${title}</title>${content}`,
+          `<!doctype html><div><form id="auth"><input ${field}><label>이름<input></label>
+            <button>다음</button></form></div>
+            <section><div>${keys}<button>확인</button></div></section>
+            <button form="auth">제출</button>`,
         );
         const raw = (await driver.read()) as {
           url: string;
@@ -1514,12 +1550,12 @@ test(
           elements: Element[];
         };
         const rows = screenRows(raw, publicUrl);
-        assert.ok(rows.length > 0, title);
+        assert.ok(rows.length > 0, field);
         for (const [idx, row] of rows.entries()) {
           assert.equal(
             raw.elements[idx].effect,
             "locked",
-            title + " " + row.label,
+            field + " " + row.label,
           );
           const action =
             row.kind === "select"
@@ -1531,7 +1567,22 @@ test(
             ...request([
               {
                 action,
-                target: targetRow(row),
+                target: {
+                  ...targetRow(row),
+                  rows: rows.some(
+                    (other) =>
+                      other !== row &&
+                      other.kind === row.kind &&
+                      other.label === row.label,
+                  )
+                    ? rows.map(({ ref, kind, label, human }) => [
+                        ref,
+                        kind,
+                        label,
+                        human,
+                      ])
+                    : undefined,
+                },
                 effect: "approved",
                 option: "할인",
                 text: "8",
@@ -1540,7 +1591,7 @@ test(
             documentUrl: raw.url,
             document: raw.document,
           });
-          assert.equal(result.done, 0, title + " " + row.label);
+          assert.equal(result.done, 0, field + " " + row.label);
         }
       }
     } finally {

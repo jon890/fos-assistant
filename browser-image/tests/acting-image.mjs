@@ -83,7 +83,7 @@ async function screen() {
 const html = `
   <a href="/next?from=probe">다음 글</a>
   <button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');window.trusted=event.isTrusted">펼치기</button>
-  <input aria-label="이름" value="앞 글">
+  <form><input aria-label="이름" value="앞 글"></form>
   <select aria-label="지역"><option>서울</option><option>부산</option></select>
   <div contenteditable="true" aria-label="본문" style="min-height:40px;border:1px solid"></div>
   <input type="checkbox" aria-label="동의">
@@ -167,9 +167,9 @@ try {
     1,
   ]);
 
-  // 인증 칸이 생기면 앞서 승인한 일반 입력까지 멈춘다. 대상을 사람 몫이 아니라고 꾸며 보내도 하지 않는다.
+  // 같은 양식에 인증 칸이 생기면 앞서 승인한 일반 입력도 멈춘다. 대상을 사람 몫이 아니라고 꾸며 보내도 하지 않는다.
   await page.evaluate(
-    `document.body.insertAdjacentHTML("beforeend", '<input type="password" aria-label="비밀번호">'); true`,
+    `document.querySelector("form").insertAdjacentHTML("beforeend", '<input type="password" aria-label="비밀번호">'); true`,
   );
   const locked = await act({
     ...now.base,

@@ -13,7 +13,7 @@
   const MAX_OPTIONS = limits.MAX_OPTIONS;
   const MAX_ALL_OPTIONS = limits.MAX_ALL_OPTIONS;
   const SECRET_AUTOCOMPLETE =
-    /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
+    /current-password|new-password|one-time-code|cc-/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
   const SECRET_LABEL =
     /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
@@ -119,7 +119,7 @@
     );
   };
   const reasonOf = (el, kind, label) => {
-    if (kind === "input") {
+    if (kind === "input" || kind === "select" || kind === "textarea") {
       const type = (el.getAttribute("type") || "").toLowerCase();
       if (
         type === "password" ||
@@ -208,81 +208,59 @@
   let seen = 0;
   let payments = 0;
   let others = 0;
-  // 메일 제목이나 상품 설명에 나온 낱말로는 다른 조작을 막지 않는다.
-  const paymentScreen =
-    /주문|결제|구매|배송지|쿠폰\s*적용|포인트\s*사용|checkout|payment|purchase|\border\b|\bpay\b/i;
-  const authentication =
-    /비밀번호|인증\s*(번호|코드)|보안\s*키패드|password|passcode|keypad/i;
-  const sensitiveField =
-    /쿠폰|포인트|결제|카드사|배송|전액\s*사용|coupon|\bpoints?\b|payment|shipping/i;
-  const sensitiveTitle = (text) =>
-    paymentScreen.test(text) || authentication.test(text);
   const locked = !readableAddress(location.href);
-  // 키패드는 비밀 칸의 양식 밖에도 뜬다. 이때는 일반 카드 권한으로도 화면을 바꾸지 못한다.
-  const readOnly =
-    sensitiveTitle(document.title) ||
-    Array.from(
-      document.querySelectorAll("h1,[role=heading][aria-level='1']"),
-    ).some(
-      (heading) => visible(heading) && sensitiveTitle(heading.innerText),
-    ) ||
-    Array.from(document.querySelectorAll("input,select,textarea")).some(
-      (field) =>
-        kindOf(field) !== "button" &&
-        visible(field) &&
-        (field.type === "password" ||
-          SECRET_AUTOCOMPLETE.test(field.autocomplete) ||
-          field.autocomplete.includes("cc-") ||
-          SECRET_LABEL.test(labelOf(field, kindOf(field)))),
-    ) ||
-    Array.from(document.querySelectorAll("h2,h3,legend,[role=heading]")).some(
-      (heading) =>
-        visible(heading) && /보안\s*키패드|keypad/i.test(heading.innerText),
-    );
-  const groupSelector =
-    "form,fieldset,dialog,[role=dialog],[role=form],[role=group]";
-  // 양식과 묶음의 머리글은 안쪽을 한 번 더 감싼 칸과 단추에도 적용한다.
+  // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
-  const protectedName = (value) =>
-    sensitiveTitle(value) || sensitiveField.test(value);
-  for (const area of document.querySelectorAll(groupSelector)) {
-    if (protectedName(area.getAttribute("aria-label") ?? ""))
-      protectedGroups.add(area);
-  }
-  for (const heading of document.querySelectorAll(
-    "legend,h2,h3,[role=heading]",
-  )) {
-    const area = heading.parentElement;
-    if (!area || area === document.body || !visible(heading)) continue;
-    const name = heading.innerText.trim();
+  const keySelector =
+    "button,input[type=button],input[type=submit],[role=button]";
+  // 비밀 칸이나 양식 옆에 별도로 뜬 키패드는 숫자와 확인 단추를 한 묶음으로 잠근다.
+  const protectKeypad = (area) => {
+    if (!area || area.matches("main,nav,article,aside,[role=navigation]"))
+      return;
+    const keys = area.matches(keySelector)
+      ? [area]
+      : Array.from(area.querySelectorAll(keySelector)).filter(
+          (key) => !key.closest("nav,[role=navigation]") && visible(key),
+        );
+    // 이름 없는 단추 하나만으로는 키패드로 보지 않는다.
+    const names = keys.map((key) => labelOf(key, "button"));
     if (
-      (area.matches(groupSelector) && protectedName(name)) ||
-      /^(보안\s*키패드|인증\s*번호|비밀번호|주문서|결제\s*수단|배송지|쿠폰\s*적용|포인트\s*사용)$/.test(
-        name,
-      )
+      names.some((name) => /^[0-9]$/.test(name)) ||
+      names.filter((name) => !name).length > 1
+    ) {
+      for (const key of keys) protectedGroups.add(key);
+    }
+  };
+  for (const field of document.querySelectorAll("input,select,textarea")) {
+    const kind = kindOf(field);
+    if (
+      kind === "button" ||
+      !visible(field) ||
+      reasonOf(field, kind, labelOf(field, kind)) !== "secret"
     )
-      protectedGroups.add(area);
+      continue;
+    const form = field.form || field.closest("[role=form],fieldset");
+    protectedGroups.add(field);
+    if (form) protectedGroups.add(form);
+    // 비밀 칸이나 양식 하나를 감싼 껍데기를 지나 이웃한 묶음까지만 본다.
+    let anchor = form || field;
+    while (
+      anchor.parentElement?.matches("label,div,span,section") &&
+      anchor.parentElement.childElementCount === 1
+    ) {
+      anchor = anchor.parentElement;
+    }
+    protectKeypad(anchor.previousElementSibling);
+    protectKeypad(anchor.nextElementSibling);
   }
-  const protectedTarget = (el, row) => {
+  const protectedTarget = (el) => {
     if (
       el.form &&
       (!readableAddress(el.form.action) || protectedGroups.has(el.form))
     )
       return true;
-    if (row.kind === "button" && sensitiveField.test(row.label)) return true;
-    const field = ["input", "select", "textarea", "editor"].includes(row.kind);
-    if (
-      field &&
-      (sensitiveField.test(row.label) ||
-        Array.from(el.labels ?? []).some((label) =>
-          sensitiveField.test(label.innerText),
-        ) ||
-        (el.previousSibling?.nodeType === Node.TEXT_NODE &&
-          sensitiveField.test(el.previousSibling.textContent)))
-    )
-      return true;
     for (
-      let area = el.parentElement;
+      let area = el;
       area && area !== document.body;
       area = area.parentElement
     ) {
@@ -310,8 +288,7 @@
       : null;
   };
   const effectOf = (el, row) => {
-    if (locked || protectedTarget(el, row)) return "locked";
-    const blocked = readOnly ? "locked" : "blocked";
+    if (locked || protectedTarget(el)) return "locked";
     if (
       row.human_only ||
       row.disabled ||
@@ -321,7 +298,7 @@
       el.hasAttribute("formmethod") ||
       el.hasAttribute("formtarget")
     )
-      return blocked;
+      return "blocked";
     const form = el.form;
     const tag = el.tagName.toLowerCase();
     const search = searchInput(form);
@@ -347,16 +324,7 @@
       return "blocked";
     };
     const type = kindOfEffect();
-    if (type === "blocked") return blocked;
-    if (
-      readOnly &&
-      !(
-        type === "query" ||
-        type === "search" ||
-        (type === "link" && readableAddress(el.href))
-      )
-    )
-      return "locked";
+    if (type === "blocked") return type;
     const proof = JSON.stringify([
       tag,
       roleOf(el),
@@ -369,10 +337,7 @@
       form?.target,
       search?.name,
     ]);
-    // 제한 화면의 검색과 이동은 확인한 값만 쓰며 승인 카드의 일반 클릭으로 전환하지 않는다.
-    return proof.length > 2048
-      ? blocked
-      : type + (readOnly ? ":readonly:" : ":") + proof;
+    return proof.length > 2048 ? "blocked" : type + ":" + proof;
   };
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
@@ -486,7 +451,6 @@
       row.label !== command.label ||
       row.human_only ||
       row.effect === "locked" ||
-      (readOnly && command.op !== "safe") ||
       (command.effect !== undefined && command.effect !== row.effect) ||
       row.disabled ||
       // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다

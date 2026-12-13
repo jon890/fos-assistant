@@ -205,10 +205,6 @@ public class BrowserPageActs {
             return null;
         }
         if (authority == Authority.CARD) {
-            // 제한 화면의 검색과 이동은 읽기 전용 명령으로만 실행한다.
-            if (effect.startsWith("query:readonly:") || effect.startsWith("search:readonly:") || effect.startsWith("link:readonly:")) {
-                return null;
-            }
             effect = "approved";
         }
         if (authority == Authority.TOOL && (effect.startsWith("option:") || effect.startsWith("quantity:"))) {
