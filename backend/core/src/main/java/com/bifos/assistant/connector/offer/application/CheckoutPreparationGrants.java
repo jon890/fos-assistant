@@ -25,15 +25,13 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
     private final CheckoutDrafts drafts;
     private final Clock clock;
     private final PurchaseOrigins origins;
+    private final ConnectorApprovalBrowser browsers;
 
 
     @Override
     public boolean allows(Long userId, Long executionId, Long conversationId) {
         return origins.allows(userId, executionId, conversationId);
     }
-
-
-    private final ConnectorApprovalBrowser browsers;
 
 
     @Override
@@ -60,7 +58,8 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
             boolean writable = product && !sheet && !draft.ended() && draft.handoffId() == null
                 && clock.instant().isBefore(draft.expiry()) && Objects.equals(rootId, draft.rootId())
                 && !browsers.screenPassedSince(userId, draft.screenObservedAt())
-                && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft);
+                && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft)
+                && origins.allowsOffer(userId, offer.originExecutionId(), conversationId, draft.executionId());
             var choice = JSON.readTree(offer.choice());
             List<String> options = new ArrayList<>();
             choice.path("options").forEach(option -> options.add(option.stringValue()));

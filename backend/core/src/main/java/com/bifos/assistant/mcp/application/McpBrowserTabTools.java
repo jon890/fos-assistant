@@ -271,7 +271,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         String tabId = screen.tabId();
         PageRead read = screen.read();
         if (purchase.stale(caller, screen, McpBrowserActPlan.refs(steps))) {
-            return McpToolService.jsonFailure(Map.of("status", "page_changed"), ToolFailureText.askUser("page_changed"));
+            return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
         }
         Optional<Map<String, Object>> invalid = actPlan.refusal(read, steps, handoff);
         if (invalid.isPresent()) {
@@ -453,6 +453,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             String arrived = opened.get().url();
             try {
                 BrowserTabControl.requireWebAddress(arrived);
+                if (!BrowserEffects.readable(arrived)) {
+                    throw new IllegalArgumentException("이동한 주소가 읽기 범위를 벗어났습니다.");
+                }
             } catch (IllegalArgumentException ex) {
                 return actPlan.readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
             }

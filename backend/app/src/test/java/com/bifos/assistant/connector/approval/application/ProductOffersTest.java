@@ -814,26 +814,31 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertThat(onlyCard().actionId()).isNull();
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
 
+        // 처음 한 번 계약을 읽는 시간은 일회 권한의 수명과 분리한다. 모든 응답은 실행이 끝난 뒤 대조한다.
+        var replies = new java.util.ArrayList<HttpResponse<String>>();
         doAnswer(invocation -> {
             ConnectorApprovedExecution sent = invocation.getArgument(3);
             var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);
             assertThat(evidence.chargeKrw()).isEqualTo(15_900L);
             try (var http = HttpClient.newHttpClient()) {
                 var oldClaim = new ConnectorExecutionClaimInput(sent.ticket(), "pay_order", sent.argsSha256(), Map.of());
-                assertThat(claimOverHttp(http, oldClaim).statusCode()).isEqualTo(409);
+                replies.add(claimOverHttp(http, oldClaim));
                 var mismatch = new PurchasePaymentEvidence(evidence.tab(), evidence.document(), evidence.checkoutRef(), evidence.button(), evidence.product(),
                     evidence.options(), evidence.quantity(), evidence.currency(), 18_901, 3_001, 15_900, evidence.cardRef());
-                assertThat(claimOverHttp(http, claimInput(sent, mismatch)).statusCode()).isEqualTo(409);
+                replies.add(claimOverHttp(http, claimInput(sent, mismatch)));
                 var correct = claimInput(sent, evidence);
-                var claimed = claimOverHttp(http, correct);
-                assertThat(claimed.statusCode()).isEqualTo(200);
-                assertThat(JSON.readTree(claimed.body()).path("allowed").asBoolean()).isTrue();
-                assertThat(claimOverHttp(http, correct).statusCode()).isEqualTo(409);
+                replies.add(claimOverHttp(http, correct));
+                replies.add(claimOverHttp(http, correct));
             }
             return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
 
         var action = approveAndWait(ready);
+        for (var reply : replies) {
+            InternalResponseContract.check(reply);
+        }
+        assertThat(replies).extracting(HttpResponse::statusCode).containsExactly(409, 409, 200, 409);
+        assertThat(JSON.readTree(replies.get(2).body()).path("allowed").asBoolean()).isTrue();
         assertThat(offers.decidePurchase(user, ready.offerId(), approve(card)).actionId()).isEqualTo(action.publicId());
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(action.status()).isEqualTo(ActionStatus.WAITING);
@@ -1341,7 +1346,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(input)))
             .build();
-        return InternalResponseContract.check(http.send(request, HttpResponse.BodyHandlers.ofString()));
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
 

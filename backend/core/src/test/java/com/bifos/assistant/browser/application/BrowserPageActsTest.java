@@ -857,6 +857,25 @@ class BrowserPageActsTest {
     }
 
 
+    @Test
+    @DisplayName("구매 허락이 없는 실행은 일반 클릭과 단계 조작 어느 쪽으로도 제출하거나 상품 옵션과 수량을 바꿀 수 없다")
+    void refusesUnprovenEffectsOnBothPaths() {
+        String form = """
+            [{"ref":"e1","kind":"button","label":"검색","free_click":true,"effect":"blocked"},
+             {"ref":"e2","kind":"select","label":"선택","options":["라벤더"],"effect":"option:form"},
+             {"ref":"e3","kind":"input","input_type":"number","label":"수량","effect":"quantity:form"},
+             {"ref":"e4","kind":"link","label":"계속","free_click":true,"effect":"link:form","href":"https://shop.example.com/checkout"}]""";
+        show(form);
+        for (var step : List.of(PageStep.click("e1"), PageStep.select("e2", "라벤더"), PageStep.type("e3", "2"), PageStep.click("e4"))) {
+            assertThat(act(form, List.of(step), false).done()).isZero();
+        }
+        assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(click("e4").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(service.acts).isEmpty();
+        assertThat(logged).isEmpty();
+    }
+
+
     private void allowPurchaseTab() {
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.PURCHASE);
     }

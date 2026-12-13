@@ -111,8 +111,8 @@ class McpBrowserTabToolsTest {
     /** 쓰기가 아닌 누르기 요소가 있는 화면이다. */
     private static final String FREE = """
         {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"메일","elements":[
-        {"ref":"e1","kind":"link","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
-        {"ref":"e2","kind":"button","label":"더 보기","free_click":true},
+        {"ref":"e1","kind":"link","effect":"link:test","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
+        {"ref":"e2","kind":"button","effect":"details:test","label":"더 보기","free_click":true},
         {"ref":"e3","kind":"input","label":"검색","input_type":"text"},
         {"ref":"e4","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true}]}}}""";
 
@@ -418,6 +418,7 @@ class McpBrowserTabToolsTest {
             assertThat(isError(call("browser_page_open", url("https://www.example.com/")))).isFalse();
             assertThat(cdp.created).isEmpty();
             cdp.pageRead = FREE;
+            readBeforeAction();
             JsonNode clicked = call("browser_page_click", click("e1"));
             assertThat(isError(clicked)).as(text(clicked)).isFalse();
             assertThat(call("browser_page_act", json.createObjectNode()).path("error").path("code").asInt()).isEqualTo(-32602);
@@ -440,6 +441,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = FREE;
 
+        readBeforeAction();
         JsonNode link = call("browser_page_click", click("e1"));
 
         assertThat(isError(link)).as(text(link)).isFalse();
@@ -449,6 +451,7 @@ class McpBrowserTabToolsTest {
             .satisfies(step -> assertThat(step.action()).isEqualTo(BrowserScreenLink.GOTO)));
         service.acts.clear();
 
+        readBeforeAction();
         JsonNode more = call("browser_page_click", click("e2"));
 
         assertThat(isError(more)).as(text(more)).isFalse();
@@ -470,6 +473,7 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = FREE;
         judgeRuns.answer(LOGIN);
 
+        readBeforeAction();
         JsonNode clicked = call("browser_page_click", click("e2"));
         JsonNode typed = call("browser_page_act", act("e3", "type", "검색어"));
 
@@ -489,6 +493,7 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = OAUTH_LINK;
         int tabs = cdp.pages.size();
 
+        readBeforeAction();
         JsonNode clicked = call("browser_page_click", click("e1"));
         JsonNode acted = call("browser_page_act", act("e1", "click", null));
         JsonNode opened = call("browser_page_open", url("https://kauth.example.com/oauth/authorize?client_id=abc&response_type=code"));
@@ -510,9 +515,10 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = FREE;
 
+        readBeforeAction();
         assertThat(text(call("browser_page_click", click("e3")))).contains("write_required", "browser_page_act");
         assertThat(text(call("browser_page_click", click("e4")))).contains("human_only");
-        assertThat(text(call("browser_page_click", click("e9")))).contains("unknown_element");
+        assertThat(text(call("browser_page_click", click("e9")))).contains("page_changed");
         assertThat(call("browser_page_click", tabId("NOPE").put("ref", "e1")).has("error")).isTrue();
         assertThat(call("browser_page_click", tabId("TAB1")).has("error")).isTrue();
         control.setUser(current(dad), false);
@@ -630,7 +636,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("묶음 조작의 첫 입력 뒤 사람이 가져오면 두 번째 입력을 보내지 않는다")
     void humanTakesOverBetweenInputs() throws Exception {
         turnOn(dad);
-        cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"제목\",\"input_type\":\"text\"}");
+        cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"검색어\",\"input_type\":\"search\",\"effect\":\"query:test\"}");
         // 첫 입력을 한 뒤 사람이 가져온다. 서비스는 멈춤을 받은 조작을 한 단계에서 끝낸다
         service.acting = act -> {
             CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(5, TimeUnit.SECONDS).join();
@@ -638,6 +644,7 @@ class McpBrowserTabToolsTest {
         };
         var steps = act("e1", "type", "첫 입력");
         ((ArrayNode)steps.get("steps")).addObject().put("ref", "e1").put("action", "type").put("text", "다음 입력");
+        readBeforeAction();
         assertThat(text(call("browser_page_act", steps))).contains("taken_over");
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(BrowserScreenLink.ActStep::text)
             .containsExactly("첫 입력", "다음 입력"));
@@ -652,12 +659,13 @@ class McpBrowserTabToolsTest {
     void actTypesAndHandsOff() throws Exception {
         turnOn(dad);
         cdp.pageRead = """
-            {"result":{"value":{"url":"https://shop.example.com/checkout","title":"주문서","text":"본문","elements":[
-            {"ref":"e1","kind":"input","label":"제목","input_type":"text"},
+            {"result":{"value":{"url":"https://shop.example.com/product","title":"상품","text":"본문","elements":[
+            {"ref":"e1","kind":"input","label":"검색어","input_type":"search","effect":"query:test"},
             {"ref":"e2","kind":"button","label":"결제하기","human_only":true,"reason":"payment"}]}}}""";
         ObjectNode arguments = act("e1", "type", "안녕하세요");
         ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
 
+        readBeforeAction();
         JsonNode requested = call("browser_page_act", arguments);
 
         assertThat(isError(requested)).as(text(requested)).isFalse();
@@ -760,6 +768,7 @@ class McpBrowserTabToolsTest {
 
         ObjectNode arguments = act("e3", "click", null);
         arguments.put("handoff_required", false);
+        readBeforeAction();
         JsonNode requested = call("browser_page_act", arguments);
 
         assertThat(isError(requested)).as(text(requested)).isFalse();
@@ -782,6 +791,7 @@ class McpBrowserTabToolsTest {
         ObjectNode arguments = act("e1", "click", null);
         arguments.put("handoff_required", false);
 
+        readBeforeAction();
         assertThat(text(call("browser_page_act", arguments))).contains("handed_off", "넘기기 카드");
         assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
@@ -797,6 +807,7 @@ class McpBrowserTabToolsTest {
         ObjectNode arguments = act("e2", "click", null);
         arguments.put("handoff_required", true);
 
+        readBeforeAction();
         JsonNode result = call("browser_page_act", arguments);
 
         assertThat(text(result)).contains("handed_off");
@@ -807,20 +818,16 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("일반 단추는 같은 호출에서 누르고 화면을 다시 확인하라고 안내한다")
-    void plainButtonIsClicked() throws Exception {
+    @DisplayName("효과를 증명할 수 없는 장바구니 단추는 읽은 뒤에도 누르지 않는다")
+    void refusesUnverifiedButton() throws Exception {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
 
+        readBeforeAction();
         JsonNode result = call("browser_page_act", act("e2", "click", null));
 
-        assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).contains("done", "browser_page_read").doesNotContain("approval_requested");
-        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
-            assertThat(step.action()).isEqualTo(BrowserScreenLink.CLICK);
-            assertThat(step.target().ref()).isEqualTo("e2");
-            assertThat(step.target().label()).contains("장바구니");
-        }));
+        assertThat(isError(result)).as(text(result)).isTrue();
+        assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
@@ -866,6 +873,7 @@ class McpBrowserTabToolsTest {
 
         turnOn(dad);
         cdp.pageRead = FREE;
+        readBeforeAction();
         JsonNode clicked = call("browser_page_click", click("e2"));
         assertThat(isError(clicked)).as(text(clicked)).isFalse();
         assertThat(text(clicked)).contains("눌렀다.").doesNotContain("다시 읽는다");
@@ -940,6 +948,23 @@ class McpBrowserTabToolsTest {
             .filter(message -> message.role() == MessageRole.SYSTEM)
             .map(message -> message.content())
             .toList();
+    }
+
+
+    private void readBeforeAction() throws Exception {
+        var response = call("browser_page_read", json.createObjectNode());
+        assertThat(isError(response)).as(text(response)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("화면을 읽기 전에는 읽기용 링크도 별도 클릭이나 단계 조작으로 열지 않는다")
+    void refusesUnseenElement() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = FREE;
+        assertThat(text(call("browser_page_click", click("e1")))).contains("page_changed");
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("page_changed");
+        assertThat(service.acts).isEmpty();
     }
 
 
