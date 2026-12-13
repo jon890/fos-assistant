@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
 import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
 import com.bifos.assistant.connector.action.application.dto.PendingApproval;
+import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ListedTools;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -64,7 +65,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>한 번만 실행하는 것은 두 가지로 지킨다. {@code PENDING} 에서 {@code EXECUTING} 으로 가는 전이를 행 잠금 아래에서 하고, 그 전이를 커밋한 뒤에만 실행을 보낸다. 실행을 보낸 뒤 서버가 죽어도 그 줄은 {@code PENDING} 으로 돌아가지 않는다. 사건은 줄을 커밋한 뒤에 낸다.
  */
 @Service
-public class ConnectorActionService {
+public class ConnectorActionService implements ConnectionApprovals {
     /** 맡긴 일을 그만둬 시스템이 거절한 승인 줄의 까닭이다. 다른 까닭 값은 {@code ConnectorAction} 의 상수가 갖는다. */
     public static final String TASK_STOPPED = ConnectorAction.TASK_STOPPED;
 
@@ -463,6 +464,7 @@ public class ConnectorActionService {
      * 사용자 행을 잠근 채 부르고 승인도 같은 행을 먼저 잠그므로, 여기서 본 뒤에 새로 {@code EXECUTING} 이 되는 줄은
      * 없다. 외부에 무엇을 반영하기 전에 부른다.
      */
+    @Override
     public void rejectPendingFor(ConnectorConnection connection, Instant now) {
         lifecycle.rejectPendingFor(connection, now);
     }
@@ -481,6 +483,7 @@ public class ConnectorActionService {
      * 표준 플러그인 연결 확인이 받은 도구 목록에서 읽기 표시가 없는 도구의 상시 허락을 거둔다. 연결 확인의 트랜잭션 안에서 부른다.
      * 거두는 조건은 {@link ConnectorActionLifecycle#revokeUnmarkedGrants} 가 갖는다.
      */
+    @Override
     public void revokeUnmarkedGrants(ConnectorConnection connection, ListedTools listed, Instant now) {
         lifecycle.revokeUnmarkedGrants(connection, listed, now);
     }
@@ -494,6 +497,7 @@ public class ConnectorActionService {
      * 돌고 있어 그 사이 떼면 결과를 알 수 없다. 부르는 쪽이 사용자 행을 잠근 채 부르고 승인도 같은 행을 먼저 잠그므로
      * 줄을 따로 잠그지 않는다.
      */
+    @Override
     public void rejectPendingFor(ConnectorConnection connection, Long agentId, Instant now) {
         lifecycle.rejectPendingFor(connection, agentId, now);
     }
