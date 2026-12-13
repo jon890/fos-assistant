@@ -2,6 +2,7 @@
 // 실제 브라우저에서의 누르기와 글자 넣기는 이미지 검사(tests/acting-image.mjs)가 본다.
 
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
@@ -780,25 +781,37 @@ test("선택자는 요소 명령을 선택자 문법의 글자 없이 담고, �
 function fakeWindows(
   elements: Element[],
   calls: string[],
-  hooks: { onClick?: () => void; hang?: () => boolean } = {},
+  hooks: {
+    onClick?: () => void;
+    hang?: () => boolean;
+    events?: EventEmitter;
+    onBinding?: (name: string) => void;
+  } = {},
 ) {
   // hang 이 참이면 답하지 않는 렌더러처럼 읽기가 끝나지 않는다
   const read = async () =>
     hooks.hang?.()
       ? new Promise<never>(() => {})
       : { result: { value: { elements, url: URL_NOW, document: DOCUMENT } } };
+  const events = hooks.events ?? new EventEmitter();
   const session = {
-    send: async (method: string) => {
-      // 여는 항목 누르기가 켜고 끄는 장치만 적는다
-      if (method.startsWith("Fetch.")) calls.push(method);
+    send: async (
+      method: string,
+      params?: { name: string; requestId: string },
+    ) => {
+      if (method === "Runtime.addBinding") hooks.onBinding?.(params!.name);
+      if (method.startsWith("Fetch."))
+        calls.push(
+          params?.requestId ? method + " " + params.requestId : method,
+        );
       return method === "Page.getFrameTree"
         ? { frameTree: { frame: { id: "frame" } } }
         : method === "Page.createIsolatedWorld"
           ? { executionContextId: 1 }
           : read();
     },
-    on: () => {},
-    off: () => {},
+    on: events.on.bind(events),
+    off: events.off.bind(events),
     detach: async () => {},
   };
   const page = {
@@ -1811,3 +1824,232 @@ test(
     }
   },
 );
+
+test(
+  "화면 서비스는 확정한 양식의 POST와 결과 이동만 한 번 보내고 일반 클릭과 뒤이은 거절 단추의 제출은 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosconfirmform";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      const checkout = "https://shop.example.org/checkout";
+      const submit = "https://shop.example.org/payment/submit";
+      const receipt = "https://shop.example.org/payment/result";
+      const html = `<form method="post" action="${submit}"><input name="item" value="milk"><button>결제 확정</button></form>
+        <button onclick="document.forms[0].submit()">혜택 포기</button>
+        <button onclick="location.href='${receipt}'">다음에</button>`;
+      await context.route("**/*", (route) =>
+        route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+      );
+      const page = await context.newPage();
+      await page.goto(checkout);
+      const session = await context.newCDPSession(page);
+      const sent: string[] = [];
+      const denied: string[] = [];
+      // 문서 요청을 실제로 멈춰 세운 뒤, 서비스가 보내기로 한 요청에만 모의 응답을 준다.
+      const pending = new Map<string, string>();
+      session.on("Fetch.requestPaused", (event) => {
+        if (!event.responseStatusCode)
+          pending.set(
+            event.requestId,
+            event.request.method + " " + event.request.url,
+          );
+      });
+      const send = session.send.bind(session);
+      const guarded = new Proxy(session, {
+        get(target, name) {
+          if (name !== "send") return Reflect.get(target, name);
+          return async (method: string, params: { requestId: string }) => {
+            const key = pending.get(params?.requestId);
+            if (key && method === "Fetch.failRequest") denied.push(key);
+            if (key && method === "Fetch.continueRequest") {
+              pending.delete(params.requestId);
+              sent.push(key);
+              const post = key.startsWith("POST ");
+              return send("Fetch.fulfillRequest", {
+                requestId: params.requestId,
+                responseCode: post ? 303 : 200,
+                responseHeaders: post
+                  ? [{ name: "Location", value: receipt }]
+                  : [
+                      {
+                        name: "Content-Type",
+                        value: "text/html; charset=utf-8",
+                      },
+                    ],
+                body: Buffer.from(post ? "" : html).toString("base64"),
+              });
+            }
+            return send(method, params);
+          };
+        },
+      });
+      const windows = fakeWindows([], []);
+      const service = new ScreenService(
+        Object.assign(windows, {
+          snapshot: async () => ({
+            currentTabId: "A",
+            tabs: [{ id: "A", url: page.url() }],
+          }),
+          session: async () => ({
+            page,
+            session: guarded,
+            engine,
+            drop: async () => {},
+          }),
+        }),
+      );
+      const driver = playwrightDriver(page, session, engine);
+      const action = async (label: string, effect: string) => {
+        const raw = (await driver.read()) as {
+          url: string;
+          document: string;
+          elements: Element[];
+        };
+        const row = screenRows(raw, publicUrl).find((el) => el.label === label);
+        assert.ok(row, label);
+        const body = actBody({
+          documentUrl: raw.url,
+          document: raw.document,
+          steps: [{ action: "click", target: targetRow(row), effect }],
+        });
+        return () => service.run("screen.act", body, "tool", signal());
+      };
+      const confirm = await action("결제 확정", "payment-confirm");
+      const ordinary = await action("결제 확정", "approved");
+      assert.equal((await ordinary()).done, 0);
+      assert.deepEqual(sent, []);
+      assert.equal((await confirm()).done, 1);
+      assert.deepEqual(sent, ["POST " + submit, "GET " + receipt]);
+      assert.equal(page.url(), receipt);
+      await assert.rejects(confirm(), { code: "page_changed" });
+      for (const label of ["혜택 포기", "다음에"]) {
+        await page.goto(checkout);
+        const dismiss = await action(label, "payment-dismiss");
+        await dismiss();
+      }
+      // 같은 주소라도 확정 양식의 제출을 취소하고 다른 양식을 보내면 거절한다.
+      await page.goto(checkout);
+      await page.setContent(`<form method="post" action="${submit}" onsubmit="event.preventDefault();document.forms[1].submit()">
+        <button>결제 확정</button></form><form method="post" action="${submit}"></form>`);
+      const replaced = await action("결제 확정", "payment-confirm");
+      await replaced();
+      assert.deepEqual(denied, [
+        "POST " + submit,
+        "GET " + receipt,
+        "POST " + submit,
+      ]);
+      assert.equal(sent.length, 2);
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET만 허용하고 두 번째 POST와 다른 이동은 거절한다", async () => {
+  const calls: string[] = [];
+  const events = new EventEmitter();
+  const url = "https://shop.example.org/payment/submit";
+  const result = "https://shop.example.org/payment/result";
+  let name = "";
+  const request = (
+    requestId: string,
+    method: string,
+    address: string,
+    redirectedRequestId?: string,
+    frameId = "frame",
+  ) =>
+    events.emit("Fetch.requestPaused", {
+      requestId,
+      frameId,
+      redirectedRequestId,
+      request: { method, url: address },
+    });
+  const windows = fakeWindows(
+    [
+      {
+        ref: "e1",
+        kind: "button",
+        label: "결제 확정",
+        human_only: true,
+        reason: "payment",
+        effect: "locked",
+      },
+    ],
+    calls,
+    {
+      events,
+      onBinding: (value) => {
+        name = value;
+      },
+      onClick: () => {
+        events.emit("Runtime.bindingCalled", {
+          name,
+          executionContextId: 2,
+          payload: url,
+        });
+        request("other-document", "POST", url);
+        events.emit("Runtime.bindingCalled", {
+          name,
+          executionContextId: 1,
+          payload: url,
+        });
+        request("iframe", "POST", url, undefined, "child");
+        request("other", "POST", url + "-other");
+        request("submit", "POST", url);
+        events.emit("Runtime.bindingCalled", {
+          name,
+          executionContextId: 1,
+          payload: url,
+        });
+        request("replay", "POST", url);
+        request("repost", "POST", url, "submit");
+        request("unrelated", "GET", result);
+        request("redirect", "GET", result, "submit");
+        request("repeat", "GET", result, "submit");
+      },
+    },
+  );
+  const service = new ScreenService(windows);
+  const body = actBody({
+    steps: [
+      {
+        action: "click",
+        target: target("e1", "button", "결제 확정", { human: true }),
+        effect: "payment-confirm",
+      },
+    ],
+  });
+  assert.equal(
+    (await service.run("screen.act", body, "tool", signal())).done,
+    1,
+  );
+  assert.deepEqual(
+    calls.filter((c) => c.startsWith("Fetch.") && c.includes(" ")),
+    [
+      "Fetch.failRequest other-document",
+      "Fetch.failRequest iframe",
+      "Fetch.failRequest other",
+      "Fetch.continueRequest submit",
+      "Fetch.failRequest replay",
+      "Fetch.failRequest repost",
+      "Fetch.failRequest unrelated",
+      "Fetch.continueRequest redirect",
+      "Fetch.failRequest repeat",
+    ],
+  );
+  assert.equal(events.listenerCount("Runtime.bindingCalled"), 0);
+  assert.equal(events.listenerCount("Fetch.requestPaused"), 0);
+});

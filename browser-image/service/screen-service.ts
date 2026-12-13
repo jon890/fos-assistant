@@ -1,3 +1,4 @@
+import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
@@ -304,21 +305,33 @@ export class ScreenService {
                 (step) => step.effect && step.effect !== "approved",
               )
             ) {
+              // runAct가 같은 문서의 결제 단추 하나를 확인한 뒤 click을 부를 때만 제출을 감시한다.
+              const confirmation =
+                act.steps.length === 1 &&
+                act.steps[0].effect === "payment-confirm"
+                  ? paymentNavigation(session, siteRules)
+                  : null;
+              if (confirmation) {
+                const click = driver.click;
+                driver.click = (command, timeout) =>
+                  confirmation.click(command, () => click(command, timeout));
+              }
               const guard = await fetchGuard(
                 session,
                 () => windows.closeOpened(id),
-                ({ url, body }) => {
-                  if (body !== undefined) return false;
-                  allowSite(url, siteRules);
-                  return (
-                    readableAddress(url) ||
-                    act.steps.some(
-                      (step) =>
-                        step.effect?.startsWith("checkout:") &&
-                        step.href === url,
-                    )
-                  );
-                },
+                confirmation?.allowed ??
+                  (({ url, body, method }) => {
+                    if (method === "POST" || body !== undefined) return false;
+                    allowSite(url, siteRules);
+                    return (
+                      readableAddress(url) ||
+                      act.steps.some(
+                        (step) =>
+                          step.effect?.startsWith("checkout:") &&
+                          step.href === url,
+                      )
+                    );
+                  }),
               );
               guards.push(guard);
               signal.throwIfAborted();
