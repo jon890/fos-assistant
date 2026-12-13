@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -60,7 +61,7 @@ class HandoffLoginTurnsMovedOnTest {
     private final ConnectorBindingRepository bindings = mock(ConnectorBindingRepository.class);
     private final HandoffLoginTurns moved = new HandoffLoginTurns(executions, turns, handoffs, closer, loginFinish, logins, tabs, catalog,
         agents, bindings, mock(WorkPlanStarts.class), mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), Clock.systemUTC(),
-        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(false)));
+        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(false)), mock(BrowserHumanCharge.class));
     private final AgentExecution later = execution(200L, null);
 
 

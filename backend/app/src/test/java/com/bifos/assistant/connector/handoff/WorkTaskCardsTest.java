@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -214,6 +215,26 @@ class WorkTaskCardsTest {
             + " WHERE origin_execution_id = ?", ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
             ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), new ServiceConnectArgs("example.org", true).json(), run.id());
         return id;
+    }
+
+
+    @Autowired
+    BrowserHumanCharge humanCharge;
+
+
+    @Test
+    @DisplayName("원격 화면에서 로그인하는 동안 카드가 열린 지 10분이 지나도 최근 입력이 있으면 완료 요청을 받는다")
+    void recentRemoteInputKeepsCardActive() {
+        enableLoginLoop();
+        var id = loginCard(null);
+        clock.advance(Duration.ofMinutes(9));
+        humanCharge.humanInput(owner.id());
+        clock.advance(Duration.ofMinutes(2));
+        sweep.scheduledSweep();
+        assertThat(loginTurns.touched(loginCards.findByPublicId(id).orElseThrow())).isTrue();
+        assertThat(loginCards.findByPublicId(id).orElseThrow().loginActivityAt()).isEqualTo(clock.instant());
+        clock.advance(Duration.ofMinutes(10));
+        assertThat(loginTurns.touched(loginCards.findByPublicId(id).orElseThrow())).isFalse();
     }
 
 

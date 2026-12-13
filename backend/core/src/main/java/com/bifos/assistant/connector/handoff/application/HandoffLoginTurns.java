@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -75,6 +76,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final ContinuedRoots continuedRoots;
     private final Clock clock;
     private final LiveProperties<WorkLoopSettings> settings;
+    private final BrowserHumanCharge humanCharge;
 
 
     /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. */
@@ -126,8 +128,16 @@ public class HandoffLoginTurns implements EarlierLoginCards {
 
 
     private boolean touchCurrent(ConnectorAction card, Instant now) {
-        return card.loginActivityAt().isAfter(now.minus(LOGIN_CARD_LIFETIME))
-            && handoffs.touchLogin(card.id(), card.userId(), card.loginActivityAt(), now) == 1;
+        Instant cutoff = now.minus(LOGIN_CARD_LIFETIME);
+        if (!card.loginActivityAt().isAfter(cutoff)) {
+            // 카드 요청 없이 원격 화면에서 로그인하고 있을 때도 같은 브라우저 회차의 마지막 입력부터 센다.
+            var charge = humanCharge.read(card.userId());
+            if (!charge.human() || charge.activeAt() == null || !charge.activeAt().isAfter(cutoff)
+                || charge.startedAt() == null || card.handoff().at().isBefore(charge.startedAt())) {
+                return false;
+            }
+        }
+        return handoffs.touchLogin(card.id(), card.userId(), card.loginActivityAt(), now) == 1;
     }
 
 
