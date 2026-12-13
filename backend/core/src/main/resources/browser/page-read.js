@@ -258,11 +258,13 @@
     protectKeypad(anchor.previousElementSibling);
     protectKeypad(anchor.nextElementSibling);
   }
-  // 별도 레이어는 양식과 멀리 떨어진 본문 끝에 붙기도 한다. 본문 전체를 감싼 요소는 제외한다.
+  // 양식에서 멀리 떨어진 본문 끝은 별도로 뜬 레이어만 본다. 게시판의 쪽 번호는 키패드가 아니다.
   const overlay = document.body?.lastElementChild;
   if (
     hasSecret &&
     overlay &&
+    (overlay.matches("dialog,[role=dialog],[aria-modal=true],[popover]") ||
+      getComputedStyle(overlay).position === "fixed") &&
     !overlay.querySelector(
       "main,article,form,input:not([type=button],[type=submit]),textarea,select",
     )

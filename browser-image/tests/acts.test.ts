@@ -1404,21 +1404,27 @@ test(
       ]) {
         await page.setContent(`<!doctype html><title>${title}</title><h1>${title}</h1>
           <aside><form><input type="password"><button>로그인</button></form></aside>
-          <main><button role="tab" onclick="this.dataset.open='yes'">다음 쪽</button>
-          <details><summary>펼치기</summary>본문</details>
+          <main><details><summary>펼치기</summary>본문</details>
           <button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">더 보기</button>
           <form><label>제목<input></label></form>
-          <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form></main>`);
+          <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form></main>
+          <div><button>1</button><button onclick="this.dataset.open='yes'">2</button>
+          <button role="tab" onclick="this.dataset.open='yes'">다음 쪽</button></div>`);
         const article = await read();
         assert.equal(
           await article.perform(
+            article.step("2", "click", { free: true, wide: true }),
             article.step("다음 쪽", "click", { free: true, wide: true }),
             article.step("펼치기", "click", { free: true }),
             article.step("더 보기", "click", { free: true }),
             article.step("제목", "type", { effect: "approved", text: "초안" }),
           ),
-          4,
+          5,
           title,
+        );
+        assert.equal(
+          await page.getByText("2", { exact: true }).getAttribute("data-open"),
+          "yes",
         );
         assert.equal(
           await page.getByText("다음 쪽").getAttribute("data-open"),
@@ -1615,7 +1621,7 @@ test(
         `
             <aside><label>비밀번호<input type="password"></label><button>로그인</button></aside>
             <main><p>관련 없는 게시물</p></main>
-            <div><div><button>1</button><button>2</button></div><button>확인</button></div>`,
+            <div style="position:fixed;bottom:0"><div><button>1</button><button>2</button></div><button>확인</button></div>`,
       ]);
       for (const [field, html] of cases) {
         await page.setContent("<!doctype html>" + html);
