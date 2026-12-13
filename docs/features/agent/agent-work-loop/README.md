@@ -1,6 +1,6 @@
 # 비서의 작업 상태 관리
 
-상태: 일부 구현
+상태: 구현됨
 
 covers: `docs/features/agent/agent-work-loop/spec.md`, `docs/features/agent/agent-work-loop/design.md`
 
