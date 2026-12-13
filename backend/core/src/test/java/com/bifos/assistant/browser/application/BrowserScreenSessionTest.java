@@ -272,7 +272,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("그림을 쓰는 동안에도 입력을 확인하고 탭을 바꾸되 쓰기가 끝나야 다음 그림을 한 번 요청한다")
     void requestsAfterWriteAcrossTabs() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.framePull = true;
         open(null);
         assertThat(remote.messages("open").getFirst().path("framePull").asInt()).isEqualTo(1);
@@ -296,7 +296,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("탭 교체로 대기 그림을 버리면 쓰기 중인 화면 정보와 무관하게 새 탭 그림을 한 번 요청한다")
     void requestsAfterDiscard() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.framePull = true;
         sink.gate = new CountDownLatch(1);
         open(null);
@@ -315,7 +315,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("그림을 웹에 쓰지 못하면 다음 그림을 요청하지 않고 연결을 닫는다")
     void stopsOnFailedFrame() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.framePull = true;
         open(null);
         await(() -> !sink.data("owner").isEmpty());
