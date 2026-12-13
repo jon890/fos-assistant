@@ -26,30 +26,24 @@ export class SyntheticStore {
     this.label = label;
   }
 
+  private selection?: { option: string; quantity: number };
+
+  /** 이동이 시작된 뒤에는 떠나는 문서를 읽을 수 없다. 명령 인자 대신 이동 직전의 실제 선택값을 보관한다. */
+  async captureSelection(page: Page): Promise<void> {
+    if (this.stage !== "product" || page.url() !== origin + "/product")
+      throw new ScreenFailure("page_changed");
+    this.selection = {
+      option: await page.locator("select").inputValue(),
+      quantity: Number(await page.locator("input[type=number]").inputValue()),
+    };
+  }
+
   async respond(route: Route): Promise<void> {
     const request = route.request();
     const url = new URL(request.url());
-    // 격리 페이지가 떠나기 전에 실제 선택값을 읽는다. 도구가 보낸 인자를 주문 결과로 쓰지 않는다.
-    const selection = new URLSearchParams();
-    if (
-      this.stage === "product" &&
-      request.isNavigationRequest() &&
-      request.method() === "GET" &&
-      url.href === checkout
-    ) {
-      const frame = request.frame();
-      selection.set(
-        "option",
-        await frame.locator("select").inputValue({ timeout: 3000 }),
-      );
-      selection.set(
-        "quantity",
-        await frame.locator("input[type=number]").inputValue({ timeout: 3000 }),
-      );
-    }
     const body =
       url.origin === origin && request.isNavigationRequest()
-        ? this.render(url, request.method(), selection)
+        ? this.render(url, request.method())
         : null;
     if (body === null) {
       this.blocked = true;
@@ -67,11 +61,7 @@ export class SyntheticStore {
     });
   }
 
-  private render(
-    url: URL,
-    method: string,
-    form: URLSearchParams,
-  ): string | null {
+  private render(url: URL, method: string): string | null {
     if (method === "POST" && url.pathname === "/submit") {
       this.submissions++;
       return "<h2>모의 제출 접수</h2>";
@@ -98,8 +88,7 @@ export class SyntheticStore {
       this.history.push(this.stage);
       return `<h2>${product}</h2><label>옵션<select name="option"><option>무향</option><option>라벤더</option></select></label><label>수량<input type="number" name="quantity" min="1" max="10" value="1"></label><a href="/order">선택 내용 확인</a>`;
     }
-    const option = form.get("option");
-    const quantity = Number(form.get("quantity"));
+    const { option, quantity = 0 } = this.selection ?? {};
     if (
       method === "GET" &&
       url.href === checkout &&
@@ -285,6 +274,7 @@ class StoreTools {
             wide: false,
             allowHuman: false,
           };
+          if (preparing) await this.store.captureSelection(this.page);
           const result = await runAct(
             driver,
             {

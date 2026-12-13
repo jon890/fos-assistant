@@ -490,9 +490,11 @@ public class BrowserPageActs {
 
     /** 카드 실행만 승인한 일반 양식을 쓸 수 있다. 도구 인자로 권한을 고르지 못한다. */
     private enum Authority {
-        CARD, TOOL, PURCHASE, PREPARATION
+        CARD,
+        TOOL,
+        PURCHASE,
+        PREPARATION
     }
-
 
     private record Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog,
         List<String> checkoutPages) {

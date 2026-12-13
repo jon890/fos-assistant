@@ -122,6 +122,7 @@ test(
         await page.getByLabel("옵션").selectOption("라벤더");
         await page.getByLabel("수량").fill("2");
         assert.equal(await page.locator("form").count(), 0);
+        await store.captureSelection(page);
         await page.getByRole("link", { name: "선택 내용 확인" }).click();
         await page.getByText("결제하기").waitFor();
         assert.deepEqual(store.order, {
