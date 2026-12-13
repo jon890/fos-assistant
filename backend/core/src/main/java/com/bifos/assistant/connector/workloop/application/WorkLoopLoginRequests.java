@@ -199,14 +199,14 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
             return Optional.empty();
         }
         var row = subtasks.findById(execution.subtaskId()).filter(s -> action.userId().equals(s.userId())).orElseThrow(BrowserLogins::busy);
-        if (row.status().terminal() || !execution.id().equals(row.currentExecutionId())) {
+        if (row.status().terminal() || !handoffRows.inCurrentAttempt(row.id(), execution.id())) {
             return Optional.empty();
         }
         if (row.status() != SubtaskStatus.PAUSED) {
             throw BrowserLogins.busy();
         }
         return otherWait(action, row) ? Optional.empty()
-            : Optional.of(new SiteChangeTarget(action.publicId(), row.id(), execution.id(), row.updatedAt(), texts.name(row)));
+            : Optional.of(new SiteChangeTarget(action.publicId(), row.id(), row.currentExecutionId(), row.updatedAt(), texts.name(row)));
     }
 
 
@@ -223,7 +223,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     /** 요청한 줄이 이미 끝났거나 새 시도로 바뀌었다면 이전 선택으로 로그인을 시작하지 않는다. */
     private boolean currentAttempt(AgentExecution origin) {
         return origin.subtaskId() == null || subtasks.findById(origin.subtaskId())
-            .filter(row -> row.userId().equals(origin.userId()) && !row.status().terminal() && origin.id().equals(row.currentExecutionId())).isPresent();
+            .filter(row -> row.userId().equals(origin.userId()) && !row.status().terminal() && handoffRows.inCurrentAttempt(row.id(), origin.id())).isPresent();
     }
 
 

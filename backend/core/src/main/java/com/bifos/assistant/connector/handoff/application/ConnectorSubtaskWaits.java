@@ -162,6 +162,9 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             ActionStatus status = action.status();
             if (status == null && ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId()) && "site_change".equals(action.toolName())) {
+                if (!actions.inCurrentAttempt(subtaskId, action.originExecutionId())) {
+                    continue;
+                }
                 // 선택을 접수한 뒤 새 로그인 카드가 저장될 때까지도 기존 작업을 끝내지 않는다.
                 if (action.decidedAt() == null && action.expiresAt().isAfter(clock.instant())) {
                     human = true;

@@ -107,6 +107,32 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     boolean existsOpenInTree(@Param("rootId") Long rootId, @Param("need") HandoffNeed need);
 
 
+    /** 같은 작업의 이전 시도와 현재 시도가 다시 위임한 실행을 구분한다. 부모는 자식보다 먼저 저장된다. */
+    default boolean inCurrentAttempt(Long subtaskId, Long originId) {
+        Long current = currentRun(subtaskId);
+        if (current == null) {
+            return false;
+        }
+        Long id = originId;
+        while (id != null && id > current) {
+            id = parentInSubtask(subtaskId, id);
+        }
+        return current.equals(id);
+    }
+
+
+    @Query("select s.currentExecutionId from DelegatedSubtask s where s.id = :subtaskId")
+    Long currentRun(@Param("subtaskId") Long subtaskId);
+
+
+    @Query("""
+            select e.parentExecutionId from AgentExecution e, DelegatedSubtask s
+            where e.id = :id and e.parentExecutionId < e.id and e.subtaskId = :subtaskId and s.id = :subtaskId
+              and e.userId = s.userId and e.conversationId = s.conversationId
+            """)
+    Long parentInSubtask(@Param("subtaskId") Long subtaskId, @Param("id") Long id);
+
+
     /** 작업을 그만둘 때는 이 작업이 직접 연 카드만 정리한다. 다른 작업에서 빌려 온 로그인은 닫지 않는다. */
     @Query("""
             select a from ConnectorAction a
@@ -122,9 +148,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     @Query("""
             select a from ConnectorAction a
             where (a.status is not null or a.handoff.need is not null
-                or (a.connectorId = 'fos-assistant' and a.toolName = 'site_change' and a.bodyErasedAt is null
-                  and exists (select s.id from DelegatedSubtask s where s.id = :subtaskId and s.userId = a.userId
-                    and s.currentExecutionId = a.originExecutionId)))
+                or (a.connectorId = 'fos-assistant' and a.toolName = 'site_change' and a.bodyErasedAt is null))
               and (exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId and e.userId = a.userId
                   and e.conversationId = a.conversationId)
                 or exists (select s.id from DelegatedSubtask s where s.id = :subtaskId and s.userId = a.userId

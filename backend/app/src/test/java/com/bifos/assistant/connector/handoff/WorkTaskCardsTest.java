@@ -200,7 +200,12 @@ class WorkTaskCardsTest {
 
     /** 메모리에 로그인 정보가 없는 재기동 직후처럼 저장한 카드와 실행만 남긴다. */
     private UUID loginCard(DelegatedSubtask row) {
-        var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        return loginCard(row, answer);
+    }
+
+
+    private UUID loginCard(DelegatedSubtask row, AgentExecution parent) {
+        var run = execution(parent, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         if (row != null) {
             jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
         }
@@ -256,6 +261,52 @@ class WorkTaskCardsTest {
         sweep.scheduledSweep();
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.LOGIN_EXPIRED);
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("WAITING");
+    }
+
+
+    @Test
+    @DisplayName("현재 실행이 다시 맡긴 로그인도 사이트 변경을 먼저 묻고 그만두기 전까지 기존 작업을 유지한다")
+    void descendantNeedsSiteChoice() {
+        enableLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        var child = execution(current, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        var card = loginCard(row, child);
+        jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
+
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
+        assertThat(siteChanges.answer(user(), conversation.id(), choice, "SWITCH").choice()).isEqualTo("SWITCH");
+        assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("STOPPED");
+    }
+
+
+    @Test
+    @DisplayName("다시 맡긴 로그인은 교체 때 현재 작업 실행에 연결하고 이전 시도의 같은 작업과 구분한다")
+    void descendantMovesWithCurrentAttempt() {
+        enableLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        var card = loginCard(row, current);
+        jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+        var replacement = loginCards.findByPublicId(card).orElseThrow().loginReplacementId();
+        assertThat(replacement).isNotNull();
+        assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(replacement);
+    }
+
+
+    @Test
+    @DisplayName("손자 실행이 연 로그인이 만료되면 그 로그인을 기다리는 현재 작업도 만료된다")
+    void descendantExpiresWithCurrentAttempt() {
+        enableLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        loginCard(row, current);
+        jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
+        clock.advance(Duration.ofMinutes(10));
+        sweep.scheduledSweep();
+        assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("LOGIN_EXPIRED");
     }
 
 

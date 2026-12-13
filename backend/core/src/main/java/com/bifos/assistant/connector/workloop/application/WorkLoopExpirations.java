@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkLoopExpirations {
 
     private final SubtaskExecutionRepository executions;
+    private final ConnectorHandoffRepository handoffs;
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks workSubtasks;
 
@@ -32,7 +34,7 @@ public class WorkLoopExpirations {
         Long id = executions.findSubtaskId(action.originExecutionId());
         if (id != null && rows.stream().noneMatch(row -> id.equals(row.id()))) {
             subtasks.findById(id).filter(row -> row.userId().equals(action.userId()))
-                .filter(row -> row.status().terminal() || action.originExecutionId().equals(row.currentExecutionId())).ifPresent(rows::add);
+                .filter(row -> row.status().terminal() || handoffs.inCurrentAttempt(row.id(), action.originExecutionId())).ifPresent(rows::add);
         }
         return rows;
     }
@@ -46,9 +48,8 @@ public class WorkLoopExpirations {
         if (rows.stream().allMatch(row -> row.status().terminal())) {
             return LoginExpiryResult.INVALID_TERMINAL;
         }
-        return rows.stream().filter(row -> !row.status().terminal()).allMatch(row -> row.status() == SubtaskStatus.PAUSED
-            && (action.originExecutionId().equals(row.currentExecutionId()) || action.publicId().equals(row.loginWaitHandoffId())))
-                ? LoginExpiryResult.EXPIRED : LoginExpiryResult.STALE_ACTIVE;
+        return rows.stream().filter(row -> !row.status().terminal()).allMatch(row -> row.status() == SubtaskStatus.PAUSED)
+            ? LoginExpiryResult.EXPIRED : LoginExpiryResult.STALE_ACTIVE;
     }
 
 
