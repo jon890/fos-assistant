@@ -50,7 +50,7 @@ export function WorkCardView({
     text: string;
     state: TaskCardState;
   } | null>(null);
-  const now = useMinuteClock(active);
+  const now = useMinuteClock(card.state === "RUNNING", card.startedAt);
   // 확인 필요인 카드는 지난 시간 대신 상태 글만 보인다(spec DECISION56).
   const elapsed =
     card.state === "RUNNING" ? workElapsedText(card.startedAt, now) : null;
