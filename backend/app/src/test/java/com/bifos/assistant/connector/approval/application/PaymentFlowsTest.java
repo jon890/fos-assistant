@@ -355,6 +355,31 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("열어서 시작한 내역 읽기 중에 인증하지 않을래요를 누르면 들어온 길만 마침 단추로 바뀌고, 내역에 없어도 다시 누르지 않고 결과 모름으로 닫는다")
+    void stopDuringOpenLookupSwitchesEntryWithoutResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        var lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(lookup.lookup().entry()).isEqualTo(PaymentEntry.OPEN);
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
+
+        var switched = flowOf(waiting);
+        assertThat(switched.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(switched.lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        assertThat(switched.lookup().lookupId()).as("기다리던 내역 읽기는 그대로다").isEqualTo(lookup.lookup().lookupId());
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of()));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("다시 누르는 동안 주기 정리가 끊긴 승인 줄을 끝내면 다시 누르기 중인 묶음도 결과 모름으로 닫고, 늦게 온 결과는 묶음을 바꾸지 않는다")
     void staleSweepClosesResubmittingFlow() throws Exception {
         var waiting = authenticationHanded();
