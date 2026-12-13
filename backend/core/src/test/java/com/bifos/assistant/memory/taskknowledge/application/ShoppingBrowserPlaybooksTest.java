@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.taskknowledge.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import java.util.HashMap;
@@ -35,9 +36,14 @@ class ShoppingBrowserPlaybooksTest {
             Map<String, String> files = new HashMap<>();
             PlaybookFormat.FILES.forEach(path -> files.put(path, content(site, path)));
             var book = PlaybookFormat.parse(site, files);
-            assertThat(book.sections()).extracting(Playbook.Section::key)
-                .contains("browser-search", "browser-product", "browser-checkout", "browser-orders", "screen-flow", "payment-history");
-            assertThat(files.get(FLOW)).contains("payment_handoff", "ORDER_SHEET");
+            var current = new PlaybookSite(book, Map.of());
+            assertThat(PlaybookRoutes.select(current, false).playbook().sections()).extracting(Playbook.Section::key)
+                .contains("screen-flow", "payment-history");
+            var sections = PlaybookRoutes.ordinary(current).playbook().sections();
+            assertThat(sections).isEqualTo(PlaybookRoutes.select(current, true).playbook().sections());
+            assertThat(sections).extracting(Playbook.Section::key).contains("browser-search", "browser-product", "browser-checkout", "browser-orders");
+            assertThat(sections).filteredOn(section -> section.key().equals("browser-checkout")).singleElement()
+                .satisfies(section -> assertThat(section.body()).contains("payment_handoff", "ORDER_SHEET"));
             assertThat(history(site)).endsWith(original);
         });
     }
@@ -62,6 +68,20 @@ class ShoppingBrowserPlaybooksTest {
         assertThat(content("coupang", PlaybookFormat.MAIN)).isEqualTo(other);
         assertThat(history("oliveyoung")).isEqualTo(editedHistory);
         assertThat(history("coupang")).isEqualTo(originalHistory);
+    }
+
+
+    @Test
+    @DisplayName("보관한 사이트는 그대로 두고 다른 사이트의 화면 흐름만 갱신한다")
+    void skipsArchivedSiteIndependently() {
+        migrate("20261206142823");
+        String original = content("oliveyoung", FLOW);
+        jdbc.update("UPDATE memory SET retrieval = 'ARCHIVE' WHERE document_key = ?", PlaybookFormat.documentKey("oliveyoung", PlaybookFormat.MAIN));
+
+        migrate("20261206142826");
+
+        assertThat(content("oliveyoung", FLOW)).isEqualTo(original);
+        assertThat(content("coupang", FLOW)).contains("{#browser-search}");
     }
 
 
