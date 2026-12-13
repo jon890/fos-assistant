@@ -1,7 +1,7 @@
 package com.bifos.assistant.chat.attachment.application;
 
 import com.bifos.assistant.chat.attachment.application.dto.AgentPhoto;
-import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftAsset;
+import com.bifos.assistant.chat.attachment.application.dto.DraftAssetPosition;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -41,7 +41,7 @@ public final class MediaPipelineEvents {
      * 원고 revision 이 참조한 사진을 커밋 뒤에 남긴다. 자리는 블록 목록 안의 순서다. 롤백한 저장은 남기지 않는다.
      * 원고가 사진을 참조했다는 사실만 뜻하며 그 사진의 내용과 원고 글이 맞는다는 증거가 아니다.
      */
-    public static void draftReferenced(Long conversationId, String draftId, long revision, List<ContentDraftAsset> assets) {
+    public static void draftReferenced(Long conversationId, String draftId, long revision, List<DraftAssetPosition> assets) {
         String assetList = assets.stream()
             .map(asset -> "{\"assetId\":\"" + asset.attachmentId() + "\",\"position\":" + asset.position() + "}")
             .collect(Collectors.joining(",", "[", "]"));

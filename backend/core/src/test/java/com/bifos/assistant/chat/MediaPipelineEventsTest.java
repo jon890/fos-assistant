@@ -6,8 +6,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.chat.attachment.application.dto.AgentPhoto;
+import com.bifos.assistant.chat.attachment.application.dto.DraftAssetPosition;
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
-import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftAsset;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.UUID;
@@ -78,8 +78,8 @@ class MediaPipelineEventsTest {
         UUID draftId = UUID.randomUUID();
         TransactionSynchronizationManager.initSynchronization();
         MediaPipelineEvents.draftReferenced(7L, draftId.toString(), 2, List.of(
-            new ContentDraftAsset(0, 21L, "a".repeat(64), null, null),
-            new ContentDraftAsset(2, 22L, "b".repeat(64), 5L, 1L)));
+            new DraftAssetPosition(0, 21L),
+            new DraftAssetPosition(2, 22L)));
         assertThat(logs.list).isEmpty();
 
         List<TransactionSynchronization> registered = TransactionSynchronizationManager.getSynchronizations();
@@ -92,7 +92,6 @@ class MediaPipelineEventsTest {
         assertThat(event.path("count").asInt()).isEqualTo(2);
         assertThat(event.path("assets").get(1).path("assetId").asString()).isEqualTo("22");
         assertThat(event.path("assets").get(1).path("position").asInt()).isEqualTo(2);
-        assertThat(logs.list.getFirst().getFormattedMessage()).doesNotContain("a".repeat(64), "b".repeat(64));
     }
 
 
@@ -101,7 +100,7 @@ class MediaPipelineEventsTest {
     void draftReferencedSkipsRollback() {
         TransactionSynchronizationManager.initSynchronization();
         MediaPipelineEvents.draftReferenced(7L, UUID.randomUUID().toString(), 1,
-            List.of(new ContentDraftAsset(0, 21L, "a".repeat(64), null, null)));
+            List.of(new DraftAssetPosition(0, 21L)));
 
         TransactionSynchronizationManager.getSynchronizations()
             .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
