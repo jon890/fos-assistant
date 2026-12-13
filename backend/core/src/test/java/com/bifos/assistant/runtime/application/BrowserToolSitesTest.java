@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +24,18 @@ class BrowserToolSitesTest {
         assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, "browser_page_screenshot", "call_2")).detail()).isNull();
         // 호출 번호가 같아도 다른 실행의 사이트는 붙지 않는다
         assertThat(sites.withSite(32L, event(RunEventKind.TOOL_COMPLETED, "browser_page_read", "call_1")).detail()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("간편인증 판정은 같은 실행의 직접 호출과 중계 호출 끝에만 붙고 사이트 이름에 섞이지 않는다")
+    void attachesSimpleAuthDecision() {
+        sites.recordSimpleAuth(31L, "call_1", "remote_screen entry_unsure");
+        for (String tool : List.of("mcp__fos_assistant__browser_simple_auth_request", "tool_call")) {
+            assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, tool, "call_1")).detail()).isEqualTo("remote_screen entry_unsure");
+        }
+        assertThat(sites.site(31L, "call_1")).isEmpty();
+        assertThat(sites.withSite(32L, event(RunEventKind.TOOL_COMPLETED, "tool_call", "call_1")).detail()).isEqualTo("원래");
     }
 
 

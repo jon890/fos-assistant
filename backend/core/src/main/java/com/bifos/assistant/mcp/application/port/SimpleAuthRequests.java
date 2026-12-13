@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
+import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Optional;
 
@@ -34,7 +35,7 @@ public interface SimpleAuthRequests {
      * @param guide 사람이 무엇을 하면 되는지 비서가 쓴 원문. 없으면 null 이다
      * @return 이 인터페이스의 상태 가운데 하나. 원격 화면으로 넘긴 로그인 카드가 줄 없이 끝났으면 {@link BrowserLoginRequests} 의 그 상태다
      */
-    String request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide);
+    SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide);
 
 
     /**
