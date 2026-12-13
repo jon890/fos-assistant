@@ -3,7 +3,7 @@ import { WebSocket as StreamSocket } from "/usr/local/lib/browser-service/node_m
 import { StreamCodec } from "/usr/local/lib/browser-service/stream-codec.ts";
 import { STREAM_PATH } from "/usr/local/lib/browser-service/protocol.ts";
 
-async function openRemote() {
+async function openRemote(framePull) {
   const nonce = randomBytes(16).toString("base64url");
   const parts = {
     method: "GET",
@@ -37,8 +37,8 @@ async function openRemote() {
       const index = events.findIndex((e) => e.type === type && match(e));
       if (index >= 0) return events.splice(index, 1)[0];
     }, 8000);
-  send({ type: "open", deadlineMs: 60000, pluginTabs: [] });
-  await wait("accepted");
+  send({ type: "open", deadlineMs: 60000, pluginTabs: [], framePull });
+  assert.equal((await wait("accepted")).framePull, framePull);
   const attached = await wait("attached");
   assert.equal(attached.tabId, parentId);
   send({ type: "claim", generation: attached.generation, claimed: false });
@@ -65,7 +65,7 @@ async function openRemote() {
 
 // probe.ts 가 뒤에 붙이는 reconnect-image.mjs 에서 호출한다.
 export async function checkRemote() {
-  const remote = await openRemote();
+  const remote = await openRemote(1);
   const { input, wait, send, attached } = remote;
   try {
     const frame = await wait("frame");
@@ -116,6 +116,7 @@ export async function checkRemote() {
     const popup = await wait("attached", (e) => e.popup);
     assert.equal(popup.openerTabIds[0], parentId);
     send({ type: "claim", generation: popup.generation, claimed: false });
+    send({ type: "nextFrame" });
     const firstPopupFrame = await wait(
       "frame",
       (e) => e.generation === popup.generation,
@@ -131,6 +132,7 @@ export async function checkRemote() {
     await fetch(relay + "/json/close/" + popup.tabId);
     const restored = await wait("attached", (e) => e.tabId === parentId);
     send({ type: "claim", generation: restored.generation, claimed: true });
+    send({ type: "nextFrame" });
     const agentFrame = await wait(
       "frame",
       (e) => e.generation === restored.generation,

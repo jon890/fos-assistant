@@ -46,6 +46,7 @@ test("공용 견본의 허용 키와 입력별 경곗값을 검사하고 임의 
     { type: "claim", generation: 1, claimed: "false" },
     { type: "close", reason: "other" },
     { type: "open", pluginTabs: [], deadlineMs: -1 },
+    { type: "open", pluginTabs: [], deadlineMs: 1000, framePull: "1" },
   ])
     assert.throws(() => request(m));
 });
@@ -122,6 +123,75 @@ test("느린 수신자에게는 최신 그림만 보내고 탭 교체 때 묵은
   queue.push({ type: "accepted" });
   assert.ok(overflow);
 });
+test("웹 쓰기를 기다리는 동안 입력 확인을 보내고 다음 요청에 최신 그림 한 장만 보낸다", () => {
+  const sent: ScreenEvent[] = [];
+  const queue = new ScreenOutput(
+    (event, next) => {
+      sent.push(event);
+      next();
+    },
+    () => assert.fail(),
+  );
+  const frame = (data: string, generation = 1) =>
+    queue.push({ type: "frame", data, generation, width: 10, height: 10 });
+  queue.accept(1);
+  assert.deepEqual(sent.shift(), { type: "accepted", framePull: 1 });
+  assert.throws(() => queue.nextFrame());
+  frame("first");
+  frame("old");
+  frame("latest");
+  queue.push({ type: "ack", seq: 1, result: "done" });
+  assert.deepEqual(
+    sent.map((e) => e.type),
+    ["frame", "ack"],
+  );
+  queue.nextFrame();
+  assert.ok(sent[2].type === "frame" && sent[2].data === "latest");
+  frame("discard");
+  queue.push({
+    type: "attached",
+    tabId: "B",
+    title: "",
+    url: "",
+    popup: false,
+    openerTabIds: [],
+    generation: 2,
+  });
+  queue.nextFrame();
+  assert.throws(() => queue.nextFrame());
+  assert.equal(sent.length, 4);
+  frame("new", 2);
+  frame("pending", 2);
+  queue.push({ type: "closed", reason: "stopped" });
+  assert.deepEqual(
+    sent.slice(3).map((e) => e.type),
+    ["attached", "frame", "closed"],
+  );
+  assert.ok(sent[4].type === "frame" && sent[4].data === "new");
+});
+
+test("옛 서버나 지원하지 않는 버전은 기존 수락과 연속 전송을 쓰고 그림 요청은 거절한다", () => {
+  for (const version of [undefined, 2]) {
+    const sent: ScreenEvent[] = [];
+    const queue = new ScreenOutput(
+      (event, next) => {
+        sent.push(event);
+        next();
+      },
+      () => assert.fail(),
+    );
+    queue.accept(version);
+    for (const data of ["1", "2"])
+      queue.push({ type: "frame", data, generation: 1, width: 10, height: 10 });
+    assert.deepEqual(sent.shift(), { type: "accepted" });
+    assert.deepEqual(
+      sent.map((e) => e.type),
+      ["frame", "frame"],
+    );
+    assert.throws(() => queue.nextFrame());
+  }
+});
+
 test("크기 변경을 합치고 차지와 탭 종료 때 예약을 취소한다", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const calls: (Record<string, unknown> | undefined)[] = [];

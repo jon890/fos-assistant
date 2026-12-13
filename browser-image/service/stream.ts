@@ -3,6 +3,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import type { RequestVerifier } from "./auth.ts";
 import type { ServiceOptions, RejectLog } from "./server.ts";
 import {
+  FRAME_PULL_VERSION,
   STREAM_PATH,
   STREAM,
   type CloseReason,
@@ -16,6 +17,8 @@ export class ScreenOutput {
   private controls: ScreenEvent[] = [];
   private frame?: ScreenEvent;
   private busy = false;
+  private pull = false;
+  private waiting = false;
   private write: (event: ScreenEvent, next: () => void) => void;
   private overflow: () => void;
   constructor(
@@ -24,6 +27,19 @@ export class ScreenOutput {
   ) {
     this.write = write;
     this.overflow = overflow;
+  }
+  accept(version?: number) {
+    this.pull = version === FRAME_PULL_VERSION;
+    this.push(
+      this.pull
+        ? { type: "accepted", framePull: FRAME_PULL_VERSION }
+        : { type: "accepted" },
+    );
+  }
+  nextFrame() {
+    if (!this.waiting) throw new Error("unexpected frame request");
+    this.waiting = false;
+    this.flush();
   }
   push(event: ScreenEvent) {
     if (event.type === "frame") this.frame = event;
@@ -37,9 +53,13 @@ export class ScreenOutput {
   }
   private flush() {
     if (this.busy) return;
-    const event = this.controls.shift() ?? this.frame;
+    const event =
+      this.controls.shift() ?? (this.waiting ? undefined : this.frame);
     if (!event) return;
-    if (event === this.frame) this.frame = undefined;
+    if (event.type === "frame") {
+      this.frame = undefined;
+      this.waiting = this.pull;
+    }
     this.busy = true;
     this.write(event, () => {
       this.busy = false;
@@ -156,9 +176,10 @@ export function installStream(
             },
             () => finish("stopped", true),
           );
-          output.push({ type: "accepted" });
+          output.accept(message.framePull);
         } else if (!session) return abort();
         if (message.type === "close") finish(message.reason);
+        else if (message.type === "nextFrame") output.nextFrame();
         else session!.receive(message);
       } catch {
         abort();

@@ -13,6 +13,7 @@ final class BrowserScreenOutput {
     private final BrowserScreenSink sink;
     private final BackgroundTasks background;
     private final Runnable lost;
+    private final Runnable frameWritten;
     private final Deque<Event> controls = new ArrayDeque<>();
     private Event frame;
     private boolean dialogShown;
@@ -20,12 +21,15 @@ final class BrowserScreenOutput {
     private boolean stopped;
 
 
-    synchronized void attached() {
+    /** 아직 쓰지 않은 앞 탭의 그림을 버렸으면 새 탭의 그림을 바로 요청할 수 있다. */
+    synchronized boolean attached() {
+        boolean discarded = frame != null;
         frame = null;
         controls.removeIf(event -> "screen".equals(event.name()) || "dialog".equals(event.name()));
         if (dialogShown) {
             offer("dialog", Map.of("open", false));
         }
+        return discarded;
     }
 
 
@@ -57,6 +61,9 @@ final class BrowserScreenOutput {
                 if (!sink.send(event.name(), event.data())) {
                     lost.run();
                     return;
+                }
+                if ("frame".equals(event.name())) {
+                    frameWritten.run();
                 }
             }
         } catch (InterruptedException ex) {

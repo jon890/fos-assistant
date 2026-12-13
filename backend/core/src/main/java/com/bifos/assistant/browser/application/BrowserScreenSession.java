@@ -33,6 +33,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Accessors(fluent = true)
 final class BrowserScreenSession {
+    private static final int FRAME_PULL_VERSION = 1;
     static final String REPLACED = "replaced";
     static final String STOPPED = "stopped";
     static final String TIMEOUT = "timeout";
@@ -67,6 +68,8 @@ final class BrowserScreenSession {
     private long generation;
     private long sequence;
     private boolean accepted;
+    private boolean framePull;
+    private boolean framePending;
     private boolean claimed;
     private int transitions;
     private BrowserScreenInput deferredSize;
@@ -79,7 +82,7 @@ final class BrowserScreenSession {
 
 
     void start(Target target, String url, Duration timeout, Duration interval, Duration heartbeat) {
-        output = new BrowserScreenOutput(sink, background, () -> close(null));
+        output = new BrowserScreenOutput(sink, background, () -> close(null), this::nextFrame);
         sink.onClose(() -> close(null));
         require(!closed());
         List<PluginTab> initial = currentScreen.pluginTabs(browserId);
@@ -92,7 +95,7 @@ final class BrowserScreenSession {
             channel = opened;
             plugins = initial;
             startUrl = url;
-            send(Map.of("type", "open", "deadlineMs", timeout.toMillis(), "pluginTabs", plugins));
+            send(Map.of("type", "open", "deadlineMs", timeout.toMillis(), "pluginTabs", plugins, "framePull", FRAME_PULL_VERSION));
         }
         attached.orTimeout(5, TimeUnit.SECONDS).join();
         hold.send(output, canAnswerDialog());
@@ -148,6 +151,10 @@ final class BrowserScreenSession {
             String type = text(message, "type");
             if (!accepted) {
                 require("accepted".equals(type));
+                if (message.has("framePull")) {
+                    require(number(message, "framePull") == FRAME_PULL_VERSION);
+                    framePull = true;
+                }
                 accepted = true;
                 return;
             }
@@ -176,9 +183,12 @@ final class BrowserScreenSession {
             dialogOpen = false;
             targetId = text(message, "tabId");
             require(targetId.matches("[a-zA-Z0-9]{1,128}"));
-            output.attached();
+            boolean discarded = output.attached();
             shown = null;
             screen(message, true);
+            if (discarded) {
+                nextFrame();
+            }
             if (startUrl != null) {
                 if (transitions == 0 && !returning.getAsBoolean() && !claimed && !hold.blocksInput()) {
                     submit(Map.of("type", "navigate", "url", startUrl), true);
@@ -195,6 +205,8 @@ final class BrowserScreenSession {
         switch (type) {
             case "screen" -> screen(message, false);
             case "frame" -> {
+                require(!framePending);
+                framePending = framePull;
                 restoreSize();
                 output.offer("frame", Map.of("data", text(message, "data"),
                     "width", Math.toIntExact(number(message, "width")), "height", Math.toIntExact(number(message, "height"))));
@@ -205,6 +217,15 @@ final class BrowserScreenSession {
                     "message", PageReadScript.clip(text(message, "message"), 500)) : Map.of("open", false));
             }
             default -> throw unavailable();
+        }
+    }
+
+
+    /** 연결 전체에서 한 장만 쓰므로 탭이 바뀌어도 쓰는 중인 그림이 끝나야 다음 장을 받는다. */
+    private synchronized void nextFrame() {
+        if (!closed() && framePending) {
+            framePending = false;
+            send(Map.of("type", "nextFrame"));
         }
     }
 
