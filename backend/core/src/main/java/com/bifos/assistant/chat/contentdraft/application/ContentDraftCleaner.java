@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.contentdraft.application;
 
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
+import com.bifos.assistant.chat.attachment.application.port.AttachmentDraftInvalidation;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraft;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftAsset;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftRevisionStatus;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class ContentDraftCleaner {
+public class ContentDraftCleaner implements AttachmentDraftInvalidation {
     private final ContentDraftRepository drafts;
     private final ContentDraftCreationRequestRepository creationRequests;
     private final ContentDraftRevisionRepository revisions;
@@ -38,6 +39,7 @@ public class ContentDraftCleaner {
     private final Clock clock;
 
 
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void invalidateForAttachment(Long conversationId, Long attachmentId) {
         mutations.requireParticipant(conversationId);
