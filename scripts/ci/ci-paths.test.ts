@@ -93,6 +93,12 @@ test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리
   );
 });
 
+test("합성 판매처 자료만 바꿔도 같은 파일을 읽는 서버 검사가 돈다", () => {
+  assert.deepEqual(running(["browser-image/service/synthetic-stores.json"]), [
+    "backend",
+  ]);
+});
+
 test("브라우저 서비스의 응답 견본이 바뀌면 그 견본을 읽는 backend 테스트가 돈다", () => {
   assert.deepEqual(
     running(["browser-image/tests/fixtures/service/responses.json"]),
