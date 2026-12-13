@@ -22,7 +22,7 @@
 
 ### 1. 시간 제한 일정과 기동 정리
 
-`connector/payment/application/PaymentWaitLimits.java`, `PaymentStartupSweep.java`. 저장소 조회 `findWaitingFirstRows(before)`.
+`connector/payment/application/PaymentWaitLimits.java`, `PaymentStartupSweep.java`. 저장소 조회는 앞 phase 가 더한 `findPaymentRootsWaitingBefore(before)` 와 `findWaitingPaymentRoots()` 를 쓴다.
 
 ### 2. 배포 종료
 
@@ -34,12 +34,12 @@
 
 ### 4. 테스트
 
-`backend/app/src/test/java/com/bifos/assistant/connector/payment/PaymentWaitLimitsTest.java`(신규, 고정 시계): 카드 전 `REAPPROVING` 과 `LOOKUP` 이 10분 뒤 결과 모름, 카드 뒤 `REAPPROVING` 은 카드 만료 뒤 10분에 `STOPPED`, 승인 줄이 `EXECUTING` 이면 닫지 않음, `CHECKING` 과 `RESUBMITTING` 을 건너뜀, 기다리는 상태를 나간 묶음은 고르지 않음. 기동 정리 표의 각 줄과 다시 누르지 않음. 받지 않기 뒤 열기와 마침 단추가 확인을 시작하지 않음, 진행 중인 확인이 끊길 일로 세어짐.
+`backend/app/src/test/java/com/bifos/assistant/connector/approval/application/PaymentWaitLimitsTest.java`(신규, 고정 시계): 카드 전 `REAPPROVING` 과 `LOOKUP` 이 10분 뒤 결과 모름, 카드 뒤 `REAPPROVING` 은 카드 만료 뒤 10분에 `STOPPED`, 승인 줄이 `EXECUTING` 이면 닫지 않음, `CHECKING` 과 `RESUBMITTING` 을 건너뜀, 기다리는 상태를 나간 묶음은 고르지 않음. 기동 정리 표의 각 줄과 다시 누르지 않음. 받지 않기 뒤 열기와 마침 단추가 확인을 시작하지 않음, 진행 중인 확인이 끊길 일로 세어짐.
 
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.connector.payment.*'
+cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.connector.approval.application.Payment*' --tests 'com.bifos.assistant.deploy.*'
 ```
 
 ## 변경 파일
@@ -50,6 +50,7 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistan
 | `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentStartupSweep.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentInterruptibleWork.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentFlows.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/action/infra/ConnectorActionRepository.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentJudgeExecutor.java` | 수정 |
+| `docs/features/connectors/payment-handoff/design.md` | 수정 |
 | `docs/features/platform/zero-downtime-deploy/design.md` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/connector/payment/PaymentWaitLimitsTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/PaymentWaitLimitsTest.java` | 신규 |

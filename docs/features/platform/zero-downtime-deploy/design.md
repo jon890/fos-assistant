@@ -72,6 +72,8 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 | `WorkTreeController` 실행하지 못한 승인의 다시 시도(`/approvals/{actionId}/retry`) | 막음 | 다시 시도 글을 대기 줄에 더하고 커밋 뒤 다음 turn 을 연다. 대기 글 넣기(`PendingMessageController` 의 더하기)와 같다 |
 | `ConnectorHandoffController` 넘기기의 로그인 요청(`/login`, `/login/done`, `/login/action`, `/login/method`, `/login/retry`) | 막지 않음 | 다섯 모두 열린 로그인 탭에 사람 손을 대신 넣을 뿐 Hermes 실행이나 승인한 외부 호출을 새로 열지 않는다. 넘기기가 닫혀 이어지는 turn 은 이어지는 실행 갈래(`NextTurnDispatcher.tryNext`)가 받는다 |
 | `ConnectorHandoffController` 카드 닫기(`/close`)의 로그인과 연결 이어 가기 | 이어지는 실행으로 확인 | 닫은 뒤 같은 대화에서 turn 을 연다(2026-12-05 부터 읽기 전용 대화만이 아니라 비서 답의 로그인과 연결 카드 모두). `HandoffLoginContinuation` 이 카드를 닫기 전에 이어지는 실행 갈래(`admitFollowUp`)로 입장권을 받아 이어 가기가 끝날 때까지 쥔다. 끊길 일 없음 뒤면 카드를 닫지 않고 409 로 거절해 카드가 남는다 |
+| `ConnectorHandoffController` 카드 닫기(`/close`)의 결제 넘기기 마침 단추 | 이어지는 실행으로 확인 | 닫은 뒤 서버가 결제 화면을 판단한다. `PaymentFlows.finished` 가 카드를 닫기 전에 `admitFollowUp` 으로 입장권을 받아 판단을 맡길 때까지 쥔다. 끊길 일 없음 뒤면 카드를 닫지 않고 409 로 거절해 카드가 남는다 |
+| `PaymentHandoffController` 넘긴 화면의 열기 신호(`/handoffs/{handoffId}/view`) | 이어지는 실행으로 확인 | 결제 넘기기를 열면 서버가 화면 만료를 판단한다. 입장권을 받지 못하면 판단하지 않고 넘긴 상태로 두며 요청은 성공으로 답한다. 다시 뜬 뒤 사람이 다시 열면 판단한다 |
 | `SkillDelegationController` 위임 다시 시도(`POST`) | 막음 | 위임 실행을 연다 |
 | `ProactiveCheckController` 살펴보기 수동 시작(`POST /runs`) | 막음 | 살펴보기 실행을 연다 |
 | `QualityAdminController` 배포 뒤 확인(`POST /checks`), 다시 확인(`POST /checks/{publicId}/retry`), 평가 시작(`POST /evals`), 시나리오 시작(`POST /scenario-runs`) | 막음 | 평가 사용자로 실행을 연다 |
@@ -88,6 +90,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 | 전하지 않은 결과 | `chat` | 끝났지만 부모 대화에 아직 전하지 않은 위임 결과와 승인 결과 가운데 `DelegationWakeService` 가 곧 전할 것. 지운 대화, 꺼진 에이전트, 자동 turn 상한, 실패 뒤 기다림으로 깨우기가 거르는 결과는 저장된 채 재시작에 끊기지 않으므로 세지 않는다. 세면 배포가 늘 접힌다. `DELIVERING` 인 전달은 그 turn 이 열린 turn 과 실행 줄로 잡혀 따로 세지 않는다 |
 | 실행 중인 외부 호출 | `connector` | 승인해 `EXECUTING` 인 호출 |
 | 진행 중인 확인과 평가 | `quality` | `quality_run` 의 `RUNNING` 줄. 배포 뒤 확인과 평가는 시작 요청에 곧바로 답하고 문항을 따로 돌아, 문항 사이에는 실행 줄도 turn 도 없다. 기동할 때 남은 줄을 닫으므로 세어도 배포가 늘 접히지 않는다 |
+| 진행 중인 결제 확인 | `connector` | 결제 넘기기의 화면 판단, 확정 누르기, 다시 누르기를 돌리는 전용 실행기(`PaymentJudgeExecutor`)에서 돌거나 차례를 기다리는 일. 묶음 상태로 세지 않는다. 판단이 끝나지 못하고 남은 상태까지 세면 배포가 늘 접힌다. 그 실행기는 종료 때 20초까지 돌던 일을 기다리고, 남은 확인은 결제 넘기기의 기동 정리가 결과 모름으로 닫는다 |
 | 입장권 | `deploy` | 갈래를 통과했지만 아직 위 원본에 잡히지 않은 시작 |
 
 사람의 승인을 기다리는 `PENDING` 호출과 사람 손을 기다리는 `WAITING` 넘기기는 세지 않는다(스펙 DECISION8). 세다 실패한 원본은 있는 것으로 센다.

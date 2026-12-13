@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.payment.application;
 
 import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
 
@@ -9,6 +11,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>bean 으로 내지 않고 안에 둔다. {@code Executor} bean 이 생기면 Spring Boot 의 기본 작업 실행기가 물러난다.
  */
+@Slf4j
 @Component
 public class PaymentJudgeExecutor {
 
@@ -26,14 +29,19 @@ public class PaymentJudgeExecutor {
     }
 
 
+    /** 판단을 맡긴다. 종료 단계라 받지 않으면 상태를 그대로 두고 기동 정리에 넘긴다. */
     public void submit(Runnable task) {
-        executor.execute(task);
+        try {
+            executor.execute(task);
+        } catch (TaskRejectedException ex) {
+            log.warn("종료 중이라 결제 판단을 시작하지 않았다. 남은 확인은 기동 정리가 닫는다");
+        }
     }
 
 
-    /** 지금 도는 판단 수다. 끊길 일 세기에 쓴다. */
-    public int active() {
-        return executor.getActiveCount();
+    /** 도는 판단과 차례를 기다리는 판단의 수다. 끊길 일 세기({@link PaymentInterruptibleWork})가 쓴다. */
+    public int inFlight() {
+        return executor.getActiveCount() + executor.getThreadPoolExecutor().getQueue().size();
     }
 
 

@@ -26,6 +26,8 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -102,6 +104,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final Clock clock;
     private final TurnCancellation turns;
     private final AgentExecutionRepository executions;
+    private final DeployIntake intake;
 
 
     /** 결제 뒤 정리를 이어 간 turn 이 끝나면 화면을 다시 판단한다. turn 을 닫는 스레드를 붙잡지 않게 판단 실행기에서 돈다. */
@@ -194,6 +197,16 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (handoff.paymentRootId() == null) {
             return false;
         }
+        // 배포가 끊길 일이 없다고 답한 뒤에는 카드를 닫지 않고 거절한다. 카드가 남아 다시 뜬 뒤 사람이 다시 누른다
+        Admission admission = intake.admitFollowUp()
+            .orElseThrow(() -> new ApiException(ErrorCode.SERVICE_UPDATING, "the service is updating"));
+        try (admission) {
+            return finishAdmitted(handoff, done);
+        }
+    }
+
+
+    private boolean finishAdmitted(ConnectorAction handoff, boolean done) {
         Boolean judge = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(handoff.userId()).orElseThrow();
             PaymentRoot locked = lock(handoff.paymentRootId()).orElse(null);
@@ -244,15 +257,22 @@ public class PaymentFlows implements PaymentFlowHooks {
             || !PAYMENT_NEEDS.contains(handoff.handoff().need())) {
             return;
         }
-        Boolean judge = new TransactionTemplate(transactionManager).execute(status -> {
-            users.findByIdForUpdate(userId).orElseThrow();
-            return lock(handoff.paymentRootId()).filter(locked -> locked.flow().phase() == PaymentPhase.HANDED).map(locked -> {
-                seal(locked.first(), locked.flow().checking(PaymentEntry.OPEN), clock.instant());
-                return true;
-            }).orElse(false);
-        });
-        if (Boolean.TRUE.equals(judge)) {
-            executor.submit(() -> judgeSafely(handoff.paymentRootId(), handoff.id()));
+        // 배포가 끊길 일이 없다고 답한 뒤에는 판단을 시작하지 않고 HANDED 로 둔다. 다시 뜬 뒤 사람이 다시 열면 판단한다
+        Optional<Admission> admitted = intake.admitFollowUp();
+        if (admitted.isEmpty()) {
+            return;
+        }
+        try (Admission admission = admitted.get()) {
+            Boolean judge = new TransactionTemplate(transactionManager).execute(status -> {
+                users.findByIdForUpdate(userId).orElseThrow();
+                return lock(handoff.paymentRootId()).filter(locked -> locked.flow().phase() == PaymentPhase.HANDED).map(locked -> {
+                    seal(locked.first(), locked.flow().checking(PaymentEntry.OPEN), clock.instant());
+                    return true;
+                }).orElse(false);
+            });
+            if (Boolean.TRUE.equals(judge)) {
+                executor.submit(() -> judgeSafely(handoff.paymentRootId(), handoff.id()));
+            }
         }
     }
 
@@ -754,6 +774,17 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 묶음 첫 줄을 잠그고 상태를 연다. 상태가 지워졌거나 열지 못하면 빈 값이다. 사용자 줄은 부르는 쪽이 먼저 잠근다. */
     Optional<PaymentRoot> lock(Long rootId) {
         return actions.findByIdForUpdate(rootId).flatMap(first -> codec.open(first).map(flow -> new PaymentRoot(first, flow)));
+    }
+
+
+    /** 사용자 줄과 묶음 첫 줄을 차례로 잠그고 상태를 연다. 일정과 기동 정리처럼 사용자를 모르고 묶음 번호만 가진 쪽이 쓴다. 트랜잭션 안에서 부른다. */
+    Optional<PaymentRoot> lockWithUser(Long rootId) {
+        ConnectorAction peek = actions.findById(rootId).orElse(null);
+        if (peek == null) {
+            return Optional.empty();
+        }
+        users.findByIdForUpdate(peek.userId()).orElseThrow();
+        return lock(rootId);
     }
 
 
