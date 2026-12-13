@@ -77,6 +77,10 @@ public final class PaymentOrderMatch {
             : flow.orderSheet() == null ? null : flow.orderSheet().quantity();
         boolean ambiguous = false;
         for (PaymentOrderReport.Line line : report.orders()) {
+            if (line.source() != PaymentOrderReport.Source.ORDERS) {
+                ambiguous = true;
+                continue;
+            }
             When when = when(line, flow.orderSince(), zone);
             if (when == When.BEFORE) {
                 continue;

@@ -262,6 +262,27 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("사람이 결제한 주문서는 완료 화면만으로 닫지 않고 같은 대화의 주문 내역을 대조한다")
+    void requiresOrderHistoryAfterManualPayment() throws Exception {
+        Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
+        paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 15900L));
+        ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
+            .findFirst().orElseThrow();
+        doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+
+        handoffButtons.close(user, conversationId(), handoff.publicId(), HandoffCloseOutcome.DONE);
+
+        var checking = flowOf(handoff);
+        assertThat(checking.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        var line = new PaymentHandoffs.Line("두유", 15900L, 2, checking.orderSince().plusSeconds(1), null, "ORDERS", "주문접수");
+        paymentHandoffs.report(user.id(), origin, checking.lookup().lookupId(), true, List.of(line));
+        assertThat(flowOf(handoff).phase()).isEqualTo(PaymentPhase.DONE);
+        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("승인 카드가 없는 주문서 넘기기는 결제했어요 뒤 결제 중이어도 확정 단추를 보지 않고 팝업 정리로 간다")
     void orderSheetNeverConfirms() throws Exception {
         Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);

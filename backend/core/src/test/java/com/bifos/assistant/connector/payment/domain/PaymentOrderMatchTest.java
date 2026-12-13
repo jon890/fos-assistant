@@ -129,7 +129,11 @@ class PaymentOrderMatchTest {
     void orderSheetIgnoresAmount() {
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "무선 키보드 K10", List.of(), 1, 39_000L));
 
-        var result = PaymentOrderMatch.decide(flow, List.of(), report(timed("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60))), ZONE);
+        var order = new Line("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+        var result = PaymentOrderMatch.decide(flow, List.of(), report(order), ZONE);
+
+        assertThat(PaymentOrderMatch.decide(flow, List.of(), report(timed("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60))), ZONE))
+            .as("사람이 결제한 주문은 결제 내역만으로 완료로 보지 않는다").isEqualTo(Result.AMBIGUOUS);
 
         assertThat(result).isEqualTo(Result.FOUND);
     }
