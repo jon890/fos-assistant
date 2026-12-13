@@ -252,7 +252,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             .filter(action -> action.status() == ActionStatus.WAITING && Objects.equals(action.userId(), userId) && openLogin(action));
         Optional<CurrentUser> owner = users.findById(userId)
             .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()));
-        if (found.isEmpty() || owner.isEmpty()) {
+        if (found.isEmpty() || owner.isEmpty() || stoppedSubtasks.stopped(found.get())) {
             return ReloggedResume.KEPT;
         }
         ConnectorAction waiting = found.get();

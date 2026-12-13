@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserHtmlRead;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -36,7 +37,7 @@ public class McpProductPageBrowser {
             return BrowserHtmlResponse.unavailable();
         }
         String url = body.path("url").asString("");
-        if (url.isBlank() || url.length() > 2048 || ownedSites.owns(caller).test(url)) {
+        if (url.isBlank() || url.length() > 2048 || !BrowserEffects.readable(url) || ownedSites.owns(caller).test(url)) {
             return BrowserHtmlResponse.blocked();
         }
         if (turns.refusal(caller.originExecution()).isPresent()) {

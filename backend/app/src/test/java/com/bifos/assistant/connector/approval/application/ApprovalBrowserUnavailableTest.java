@@ -9,7 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -77,6 +83,12 @@ class ApprovalBrowserUnavailableTest {
     ConversationRepository conversations;
 
     @Autowired
+    AgentExecutionRepository runs;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -99,7 +111,8 @@ class ApprovalBrowserUnavailableTest {
         resetCatalog();
         clearInvocations(connector);
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = agents.saveAndFlush(Agent.of(PROFILE, "승인 검사", PROFILE, "http://runtime.test",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
         conversation = conversations.save(Conversation.startedBy(owner.id(), "승인 브라우저 대화", agent.id(), clock.instant()));
         runtime.failingActions().add("create");
     }
@@ -133,7 +146,12 @@ class ApprovalBrowserUnavailableTest {
     @Test
     @DisplayName("구매 줄도 금융 승인으로 넘기기 전에 거절되고 오늘 구매 합계에 들지 않는다")
     void refusesPurchaseBeforeFinancialApproval() {
+        // 사람의 질문까지 이어져야 구매 권한 검사를 통과하고 브라우저 켜기 실패를 확인할 수 있다.
+        var question = messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), owner.id(), "주문서를 준비해 주세요.", clock.instant()));
+        var run = McpCallSigner.running(runs, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
         UUID action = pending("naver-shopping", "PURCHASE", "fill_checkout", "mcp__naver_shopping__fill_checkout");
+        jdbc.update("UPDATE connector_action SET origin_execution_id = ? WHERE dedupe_key = ?", run.id(), "approval-browser-" + action);
 
         assertUnavailable(() -> service.approve(user(), action, null, false));
 
@@ -264,7 +282,9 @@ class ApprovalBrowserUnavailableTest {
         jdbc.update("DELETE FROM connector_action WHERE dedupe_key LIKE 'approval-browser-%'");
         jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = '승인 브라우저 대화')");
         jdbc.update("DELETE FROM conversation WHERE title = '승인 브라우저 대화'");
+        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
         jdbc.update("DELETE FROM app_user WHERE email = ?", EMAIL);
     }
 }

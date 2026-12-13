@@ -55,6 +55,23 @@ public record RunSession(String runtimeSessionId, String correlationSessionId) {
     }
 
 
+    /** 품질 실행의 UUID 형식과 길이를 유지한다. 서버가 발급하는 문항 세션 중 격리 문항만 사용자 정의 UUID 버전 8을 쓴다. */
+    public static String syntheticSession(String session) {
+        UUID run = qualityRunOf(session);
+        if (run == null) {
+            throw new IllegalArgumentException("품질 실행 세션이 없습니다.");
+        }
+        UUID id = UUID.fromString(session.substring(qualityPrefix(run).length()));
+        return qualityPrefix(run) + new UUID((id.getMostSignificantBits() & ~0xf000L) | 0x8000L, id.getLeastSignificantBits());
+    }
+
+
+    public static boolean synthetic(String session) {
+        UUID run = qualityRunOf(session);
+        return run != null && UUID.fromString(session.substring(qualityPrefix(run).length())).version() == 8;
+    }
+
+
     /** Control Plane이 붙인 품질 실행 번호를 읽는다. 일반 session과 임의 입력은 null이다. */
     public static UUID qualityRunOf(String sessionId) {
         int end = QUALITY_PREFIX.length() + UUID_LENGTH;
@@ -80,6 +97,9 @@ public record RunSession(String runtimeSessionId, String correlationSessionId) {
             return this;
         }
         String marked = qualityPrefix(run) + correlationSessionId.substring(PREFIX.length());
+        if (synthetic(parentSessionId)) {
+            marked = syntheticSession(marked);
+        }
         return new RunSession(correlationSessionId.equals(runtimeSessionId) ? marked : runtimeSessionId, marked);
     }
 }

@@ -65,6 +65,16 @@ class McpProductPageBrowserTest {
 
 
     @Test
+    @DisplayName("상품 원문 읽기로 주문서 제출 주소를 열 수 없다")
+    void rejectsCheckoutThroughHtml() {
+        body.put("url", "https://shop.invalid/checkout/submit");
+        when(tabs.running(USER.id())).thenReturn(Optional.of(mock(RunningBrowser.class)));
+        assertThat(subject.read(principal, body).outcome()).isEqualTo("blocked");
+        verifyNoInteractions(html);
+    }
+
+
+    @Test
     @DisplayName("요청 본문에 다른 사용자를 적어도 서명된 실행 사용자의 브라우저만 읽는다")
     void usesOnlySignedCaller() {
         body.put("userId", 9L).put("tabId", "other-tab");

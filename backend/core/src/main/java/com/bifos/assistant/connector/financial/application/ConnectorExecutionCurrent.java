@@ -38,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class ConnectorExecutionCurrent {
+    private final PurchaseOrigins origins;
     private final FinalPurchaseGate finalPurchase;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ConnectorActionRepository actions;
@@ -160,6 +161,9 @@ public class ConnectorExecutionCurrent {
             && Objects.equals(binding.updatedAt(), row.bindingUpdatedAt()));
         var origin = executions.findById(action.originExecutionId()).orElseThrow(ConnectorExecutionCurrent::rejected);
         require(Objects.equals(origin.userId(), action.userId()) && Objects.equals(origin.agentId(), action.agentId()));
+        if (action.risk() == ToolRisk.PURCHASE) {
+            require(origins.allows(action.userId(), origin.id(), action.conversationId()));
+        }
         require(proactive.checkOf(origin).map(check -> check.writesAllowed()).orElse(true));
         return new ConnectorExecutionReadContext(
             action.publicId(),

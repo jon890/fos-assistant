@@ -48,7 +48,11 @@ final class QuestionConversations {
         conversation = chat.startEmpty(evaluation, primary.code());
         runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.RUNNING, null, List.of(), 0, startedAt, conversation.id(),
             conversation.publicId(), List.of(), question.keepConversation(), setupIds, null, question.tag(), null));
-        runs.markConversation(runId, conversation);
+        if (question.setup().syntheticStore() != null) {
+            runs.markConversation(runId, conversation, true);
+        } else {
+            runs.markConversation(runId, conversation);
+        }
         if (model != null) {
             // 그룹 단계표를 바꾸지 않고 이 대화만 고정한다. 문항을 비운 뒤 {@link #release} 가 푼다
             pins.pin(conversation.id(), model);

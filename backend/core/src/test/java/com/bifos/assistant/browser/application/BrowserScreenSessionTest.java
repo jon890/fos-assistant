@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,6 +40,7 @@ class BrowserScreenSessionTest {
     private final FakeRemoteScreen remote = new FakeRemoteScreen();
     private final BrowserAgentTabs tabs = new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC());
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
+    private volatile BrowserOwner currentOwner;
     private final BrowserUsage usage = new BrowserUsage();
     private final RecordingScreenSink sink = new RecordingScreenSink();
     private final BrowserCurrentScreen current = new BrowserCurrentScreen(mock(BrowserScreenLink.class));
@@ -56,10 +58,12 @@ class BrowserScreenSessionTest {
     }
 
 
-    private void owner(BrowserOwner owner) {
-        when(owners.owner(2L)).thenReturn(owner);
-        when(owners.refreshed(2L)).thenReturn(owner);
-        when(owners.view(2L)).thenReturn(new BrowserOwnerView(owner, null, null, 0));
+    @BeforeEach
+    void observeOwner() {
+        // 화면이 주인을 갱신하는 동안 대역을 다시 설정하지 않고, 모든 조회가 같은 주인을 보게 한다.
+        when(owners.owner(2L)).thenAnswer(ignored -> currentOwner);
+        when(owners.refreshed(2L)).thenAnswer(ignored -> currentOwner);
+        when(owners.view(2L)).thenAnswer(ignored -> new BrowserOwnerView(currentOwner, null, null, 0));
     }
 
 
@@ -77,7 +81,7 @@ class BrowserScreenSessionTest {
     @EnumSource(value = BrowserOwner.class, names = {"NONE", "AGENT", "APPROVED"})
     @DisplayName("주인이 사람이 아니면 시작 주소와 조작은 보내지 않고 크기만 보낸다")
     void allowsOnlyResize(BrowserOwner owner) {
-        owner(owner);
+        currentOwner = owner;
         open(URL);
         for (Kind kind : Kind.values()) {
             input(kind);
@@ -91,9 +95,9 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("로그인 카드 만료 중에는 크기만 받고, 만료 뒤의 사람 입력은 활동 기록까지 마치고 자리를 놓는다")
     void excludesCardExpiryDuringInput() {
-        owner(BrowserOwner.HUMAN);
-        open(null);
+        currentOwner = BrowserOwner.HUMAN;
         when(owners.rejectInput(2L)).thenReturn(true, false);
+        open(null);
         input(Kind.KEY);
         input(Kind.RESIZE);
         assertThat(remote.inputs("key")).isEmpty();
@@ -110,7 +114,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("로그인 칸을 채우는 탭에는 시작 주소와 크기도 보내지 않고 놓은 즉시 사람 입력을 받는다")
     void blocksHeldTab() {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         try (var ignored = tabs.hold(1L, "T1")) {
             open(URL);
             for (Kind kind : Kind.values()) {
@@ -133,7 +137,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("로그인 탭의 손자 팝업에 처음부터 입력과 크기를 막고, 탭을 놓으면 기억한 크기를 적용한다")
     void blocksPopupOfHeldAncestor() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         open(null);
         try (var ignored = tabs.hold(1L, "LOGIN")) {
             popup("attached", List.of("PARENT", "LOGIN"));
@@ -153,7 +157,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("관계없는 탭을 쥐어도 사람 팝업을 허용하고 같은 세대의 부모 갱신과 차지 변경을 즉시 따른다")
     void refreshesPopupAncestors() {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         open(null);
         try (var ignored = tabs.hold(1L, "OTHER")) {
             popup("attached", List.of("PARENT"));
@@ -173,7 +177,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("부모 목록이 없는 옛 이미지의 팝업은 마지막 쥔 탭을 놓을 때까지 사람 입력과 크기를 막는다")
     void guardsLegacyPopup() {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         open(null);
         try (var first = tabs.hold(1L, "FIRST")) {
             input(Kind.KEY);
@@ -201,9 +205,9 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("주인이 바뀌면 화면 알림 전에 입력을 차단하고 바뀐 주인과 중계 탭 정보만 전달한다")
     void refreshesOwnerAndPlugins() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         open(URL);
-        owner(BrowserOwner.AGENT);
+        currentOwner = BrowserOwner.AGENT;
         input(Kind.RELOAD);
         assertThat(remote.inputs("reload")).isEmpty();
         current.pluginWindow(1L, "P", () -> true, () -> false);
@@ -216,7 +220,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("팝업에 붙으면 앞 창의 확인 창을 거두고 늦은 그림과 확인 창을 버리며 시작 주소는 한 번만 보낸다")
     void switchesGeneration() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         open(URL);
         Map<String, Object> dialog = Map.of("type", "dialog", "generation", 1, "open", true, "kind", "alert", "message", "확인");
         remote.emit(dialog);
@@ -238,7 +242,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("느린 화면에 그림은 최신 한 장만 대기하고 뒤늦게 끝난 앞 입력까지 확인해야 차지한다")
     void drainsOutOfOrderWithoutWaitingForSse() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
         open(null);
         await(() -> !sink.data("screen").isEmpty());
@@ -267,7 +271,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("로그인 잠금 안에서 앞서 확인하지 못한 입력이 생기면 잠금을 쥔 채로 기다리지 않는다")
     void rejectsNewPendingInputInsideLoginLock() {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
         open(null);
         screens.awaitInputs(2L);
@@ -285,7 +289,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("입력 확인 마감이 지나면 탭 차지를 돌려주고 사람이 확인 창에 답한 뒤 다음 차례를 받는다")
     void releasesOnTimeout() {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
         open(null);
         input(Kind.KEY);
@@ -302,7 +306,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("돌려주기 전에 확인 창을 연 입력이 남으면 사람이 계속 답하고 확인을 받은 뒤에만 비서에게 넘긴다")
     void keepsHumanTurnForDialog() {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
         open(null);
         input(Kind.KEY);
@@ -320,7 +324,7 @@ class BrowserScreenSessionTest {
         remote.ack(1, "done");
         screens.giveBack(2L, () -> {
             input(Kind.KEY);
-            owner(BrowserOwner.AGENT);
+            currentOwner = BrowserOwner.AGENT;
         });
         input(Kind.DIALOG);
         assertThat(remote.inputs("key")).hasSize(1);
@@ -344,11 +348,11 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("주인이 바뀐 뒤 도착한 확인 창도 앞 입력이 남아 있는 동안 웹에서 답할 수 있고 그 뒤에는 보기 전용이다")
     void restoresDialogUntilInputFinishes() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
         open(null);
         input(Kind.KEY);
-        owner(BrowserOwner.AGENT);
+        currentOwner = BrowserOwner.AGENT;
         await(() -> sink.data("owner").size() == 2);
         input(Kind.DIALOG);
         assertThat(remote.inputs("dialog")).isEmpty();
@@ -371,11 +375,11 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("옛 탭의 미처리 입력과 새 탭의 크기 변경으로는 비서 탭의 확인 창에 답할 수 없다")
     void excludesResizeAndOldTabFromDialog() {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
         open(null);
         input(Kind.KEY);
-        owner(BrowserOwner.APPROVED);
+        currentOwner = BrowserOwner.APPROVED;
         remote.attach(2, "T2");
         input(Kind.RESIZE);
         remote.emit(Map.of("type", "dialog", "generation", 2, "open", true, "kind", "alert", "message", "확인"));
@@ -387,7 +391,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("미확인 입력 없이 닫힘을 쓰는 중인 화면은 다음 차례를 막지 않는다")
     void allowsTurnWhileWritingClose() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         open(null);
         await(() -> !sink.data("owner").isEmpty());
         sink.gate = new CountDownLatch(1);
@@ -402,7 +406,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("차지 도중 연결이 끊기면 조작을 거절하고 닫힘 사건과 재전송 없이 새 화면으로 복구한다")
     void interruptsClaimOnDisconnect() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
         open(URL);
         input(Kind.DIALOG);
@@ -435,7 +439,7 @@ class BrowserScreenSessionTest {
     @Test
     @DisplayName("마감과 웹 끊김, 서비스 종료가 겹쳐도 닫힘과 사용 핸들 정리는 한 번이다")
     void closesOnce() throws Exception {
-        owner(BrowserOwner.HUMAN);
+        currentOwner = BrowserOwner.HUMAN;
         timeout = Duration.ofMillis(100);
         open(null);
         await(() -> !usage.inUse(1L));

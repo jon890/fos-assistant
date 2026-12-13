@@ -8,6 +8,7 @@ import {
   STEP_MARGIN_MS,
   STEP_TIMEOUT_MS,
   parseAct,
+  readableAddress,
   playwrightDriver,
   runAct,
   untilExpired,
@@ -200,12 +201,26 @@ export class ScreenService {
         inspected?.(body.url);
         // 요청받은 주소를 한 번 더 본다. 떠나는 화면의 주소는 보지 않는다
         allowSite(body.url, rules(body));
+        if (caller === "tool" && !readableAddress(body.url))
+          throw new ScreenFailure("blocked_site");
         // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 빈 화면을 만든다
         const tab = page ?? (await windows.cdp.create(BLANK, signal));
         if (page && (await windows.connection.isCrashed(tab.id, signal)))
           throw new ScreenFailure("tab_crashed", { tabId: tab.id });
         const selected = await windows.session(tab.id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
+        const guard =
+          caller !== "tool"
+            ? null
+            : await fetchGuard(
+                selected.session,
+                () => windows.closeOpened(tab.id),
+                ({ url, body: post }) => {
+                  if (post !== undefined || !readableAddress(url)) return false;
+                  allowSite(url, rules(body));
+                  return true;
+                },
+              );
         try {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
           await selected.page.goto(body.url, {
@@ -218,6 +233,8 @@ export class ScreenService {
         } catch {
           if (signal.aborted) throw new DeadlineExceeded();
           throw new ScreenFailure("page_unreachable");
+        } finally {
+          await guard?.stop();
         }
         return {
           tabId: tab.id,
@@ -282,6 +299,30 @@ export class ScreenService {
               playwrightDriver(selected.page, session, selected.engine),
               () => signal.aborted,
             );
+            if (
+              act?.steps.some(
+                (step) => step.effect && step.effect !== "approved",
+              )
+            ) {
+              const guard = await fetchGuard(
+                session,
+                () => windows.closeOpened(id),
+                ({ url, body }) => {
+                  if (body !== undefined) return false;
+                  allowSite(url, siteRules);
+                  return (
+                    readableAddress(url) ||
+                    act.steps.some(
+                      (step) =>
+                        step.effect?.startsWith("checkout:") &&
+                        step.href === url,
+                    )
+                  );
+                },
+              );
+              guards.push(guard);
+              signal.throwIfAborted();
+            }
             const running: Promise<object> = act
               ? runAct(
                   driver,
@@ -322,6 +363,7 @@ export class ScreenService {
             throw error;
           } finally {
             signal.removeEventListener("abort", abort);
+            if (act) await Promise.all(guards.map((guard) => guard.stop()));
           }
         }
         const detach = () => {
