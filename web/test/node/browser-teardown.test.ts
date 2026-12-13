@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ const listener = `
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   for (const groupLeader of [true, false]) {
     test(
-      `${groupLeader ? "Playwright 그룹" : "별도 자식 그룹"}에서 ${signal}로 검사를 중단하면 웹 서버의 손자 PID가 사라지고 포트를 다시 쓸 수 있다`,
+      `${groupLeader ? "Playwright 그룹" : "별도 자식 그룹"}에서 ${signal}로 검사를 중단하면 웹 서버의 손자 프로세스가 종료되고 포트를 다시 쓸 수 있다`,
       { timeout: 15000 },
       async (t) => {
         const dir = await mkdtemp(join(tmpdir(), "browser-stop-"));
@@ -62,9 +62,7 @@ require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(li
         const exited = once(child, "exit", { signal: t.signal });
         child.kill(signal);
         await exited;
-        await t.waitFor(() =>
-          assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }),
-        );
+        await t.waitFor(() => assertStopped(pid));
         const probe = createServer();
         probe.listen(port, "127.0.0.1");
         await once(probe, "listening");
@@ -72,4 +70,21 @@ require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(li
       },
     );
   }
+}
+
+// Linux 컨테이너의 PID 1이 종료한 자손을 회수하지 않으면 PID만 남을 수 있다.
+async function assertStopped(pid: number) {
+  try {
+    process.kill(pid, 0);
+    if (process.platform === "linux") {
+      const stat = await readFile(`/proc/${pid}/stat`, "utf8");
+      // 프로세스 이름에도 괄호가 들어갈 수 있어 마지막 닫는 괄호 뒤의 상태를 읽는다.
+      if (stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z ")) return;
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") return;
+    throw error;
+  }
+  assert.fail(`서버 프로세스 ${pid}가 아직 실행 중이다.`);
 }
