@@ -1,6 +1,9 @@
 package com.bifos.assistant.browser.lock.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -63,6 +66,38 @@ class BrowserTurnsTest {
         when(charge.read(anyLong())).thenAnswer(call -> human.get().orElseThrow());
         turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
         seats = new BrowserTurnSeats(turns);
+    }
+
+
+    @Test
+    @DisplayName("앞 입력을 기다리는 동안 차례 줄을 놓고 기다린 뒤 차례가 사라졌으면 조작하지 않는다")
+    void rechecksGrantOutsideLine() throws Exception {
+        CountDownLatch checking = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Mockito.doAnswer(call -> {
+            checking.countDown();
+            assertThat(release.await(2, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(screens).awaitInputs(USER);
+        var requested = CompletableFuture.supplyAsync(() -> turns.request(USER, "turn:1", null, false));
+        try {
+            assertThat(checking.await(2, TimeUnit.SECONDS)).isTrue();
+            seats.release(USER, "turn:1");
+        } finally {
+            release.countDown();
+        }
+        assertThatThrownBy(requested::join).hasCauseInstanceOf(ApiException.class);
+        Mockito.verify(screens, Mockito.never()).pass(USER, clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("앞 입력의 확인이 없으면 비서와 승인 실행 모두 인계를 시작하지 않는다")
+    void refusesTurnAndApprovalOnFailedDrain() {
+        Mockito.doThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "unavailable")).when(screens).awaitInputs(USER);
+        assertThatThrownBy(() -> turns.request(USER, "turn:1", null, false)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> turns.approvalGranted(USER, "turn:1")).isInstanceOf(ApiException.class);
+        Mockito.verify(screens, Mockito.never()).pass(USER, clock.instant());
     }
 
 

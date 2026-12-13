@@ -2,17 +2,18 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
-import com.bifos.assistant.browser.domain.CdpConnector;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.Supplier;
@@ -28,8 +29,8 @@ public class BrowserScreens implements AutoCloseable {
     private static final Duration TAB_INTERVAL = Duration.ofSeconds(2);
     // 끊긴 받는 쪽을 알아보려고 주석 줄을 보내는 간격이다
     private static final Duration HEARTBEAT = Duration.ofSeconds(15);
-    private final CdpTargets targets;
-    private final CdpConnector connector;
+    private final BrowserRemoteScreen remote;
+    private final BackgroundTasks background;
     private final BrowserCurrentScreen currentScreen;
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
@@ -39,24 +40,25 @@ public class BrowserScreens implements AutoCloseable {
     private final Duration tabInterval;
     private final ScheduledThreadPoolExecutor scheduler;
     private final Map<Long, BrowserScreenSession> screens = new ConcurrentHashMap<>();
+    private final Set<Long> returning = ConcurrentHashMap.newKeySet();
 
 
     @Autowired
     public BrowserScreens(
-        CdpTargets targets,
-        CdpConnector connector,
+        BrowserRemoteScreen remote,
+        BackgroundTasks background,
         BrowserUsage usage,
         BrowserAgentTabs agentTabs,
         BrowserOwnership owners,
         LiveProperties<BrowserProperties> properties,
         BrowserCurrentScreen currentScreen) {
-        this(targets, connector, usage, agentTabs, owners, () -> properties.current().screenTimeout(), TAB_INTERVAL, currentScreen);
+        this(remote, background, usage, agentTabs, owners, () -> properties.current().screenTimeout(), TAB_INTERVAL, currentScreen);
     }
 
 
     BrowserScreens(
-        CdpTargets targets,
-        CdpConnector connector,
+        BrowserRemoteScreen remote,
+        BackgroundTasks background,
         BrowserUsage usage,
         BrowserAgentTabs agentTabs,
         BrowserOwnership owners,
@@ -64,8 +66,8 @@ public class BrowserScreens implements AutoCloseable {
         Duration tabInterval,
         BrowserCurrentScreen currentScreen) {
         this.currentScreen = currentScreen;
-        this.targets = targets;
-        this.connector = connector;
+        this.remote = remote;
+        this.background = background;
         this.usage = usage;
         this.agentTabs = agentTabs;
         this.owners = owners;
@@ -74,25 +76,26 @@ public class BrowserScreens implements AutoCloseable {
         this.scheduler = new ScheduledThreadPoolExecutor(
             1, Thread.ofPlatform().daemon().name("browser-screen-", 0).factory());
         this.scheduler.setRemoveOnCancelPolicy(true);
+        agentTabs.onChange(this::changed);
     }
 
 
     /** 지금 탭에 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. */
-    public void open(Long browserId, Long userId, URI cdp, String url, BrowserScreenSink sink) {
+    public void open(Long browserId, Long userId, Target target, String url, BrowserScreenSink sink) {
         BrowserScreenSession session = new BrowserScreenSession(
-            browserId, userId, cdp, targets, connector, currentScreen, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
-            new BrowserScreenHold(owners, userId));
+            browserId, userId, remote, currentScreen, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
+            new BrowserScreenHold(owners, userId), background, () -> returning.contains(userId));
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
         }
         try {
-            session.start(url, timeout.get(), tabInterval, HEARTBEAT);
+            session.start(target, url, timeout.get(), tabInterval, HEARTBEAT);
         } catch (RuntimeException ex) {
             String error = ex.getClass().getSimpleName();
             log.warn("browser screen could not attach id={} error={}", browserId, error);
             session.close(null);
-            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser screen could not attach", ex);
+            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser screen could not attach");
         }
     }
 
@@ -104,6 +107,43 @@ public class BrowserScreens implements AutoCloseable {
             .findFirst()
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "no open browser screen"))
             .input(input);
+    }
+
+
+    /** 사람 차지를 놓기 전에 확인한다. 기다리는 동안 다시 연 화면도 이 사용자의 새 입력을 받지 않는다. */
+    public void giveBack(Long userId, Runnable release) {
+        if (!returning.add(userId)) {
+            throw new ApiException(ErrorCode.BROWSER_BUSY, "브라우저를 돌려주는 중이에요. 잠시 기다려 주세요.");
+        }
+        try {
+            awaitInputs(userId, true);
+            release.run();
+        } finally {
+            returning.remove(userId);
+        }
+    }
+
+
+    /** 주인 변경 뒤 조작을 시작하기 전에 부른다. 줄의 잠금 밖에서 확인한다. */
+    public void awaitInputs(Long userId) {
+        awaitInputs(userId, false);
+    }
+
+
+    private void awaitInputs(Long userId, boolean givingBack) {
+        screens.values().stream().filter(session -> session.userId().equals(userId)).forEach(session -> session.awaitInputs(givingBack));
+    }
+
+
+    private void changed(Long browserId, boolean taking) {
+        BrowserScreenSession session = screens.get(browserId);
+        if (session != null) {
+            if (taking) {
+                session.awaitInputs(false);
+            } else {
+                session.updateClaim(false);
+            }
+        }
     }
 
 

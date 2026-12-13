@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import java.util.UUID;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -748,7 +749,7 @@ class UserBrowserServiceTest {
 
         var saved = repository.findByUserId(101L).orElseThrow();
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(endpoint).isEqualTo(new BrowserEndpoint(saved.id(), FAKE_CDP));
+        assertThat(endpoint).isEqualTo(new BrowserEndpoint(saved.id(), FAKE_CDP, saved.containerId()));
         assertThat(profileDirs).containsExactly(UserBrowserService.profileKey(101L));
     }
 
@@ -766,7 +767,7 @@ class UserBrowserServiceTest {
 
         BrowserEndpoint endpoint = service.ensureRunning(101L);
 
-        assertThat(endpoint).isEqualTo(new BrowserEndpoint(id, FAKE_CDP));
+        assertThat(endpoint).isEqualTo(new BrowserEndpoint(id, FAKE_CDP, "other-start"));
         assertThat(repository.findByUserId(101L).orElseThrow().containerId()).isEqualTo("other-start");
         assertThat(runtime.containers()).containsOnlyKeys("other-start");
     }
@@ -885,7 +886,7 @@ class UserBrowserServiceTest {
 
         var saved = repository.findByUserId(101L).orElseThrow();
         assertThat(raced).as("다른 요청이 끼어든 시점을 지났는지").isTrue();
-        assertThat(endpoint).isEqualTo(new BrowserEndpoint(saved.id(), FAKE_CDP));
+        assertThat(endpoint).isEqualTo(new BrowserEndpoint(saved.id(), FAKE_CDP, saved.containerId()));
         assertThat(saved.containerId()).isEqualTo("other-start");
         assertThat(runtime.containers()).containsOnlyKeys("other-start");
     }
@@ -917,7 +918,7 @@ class UserBrowserServiceTest {
         BrowserEndpoint endpoint = service.ensureRunning(101L);
 
         assertThat(raced).as("STARTING 저장이 겹쳤는지").isTrue();
-        assertThat(endpoint).isEqualTo(new BrowserEndpoint(id, FAKE_CDP));
+        assertThat(endpoint).isEqualTo(new BrowserEndpoint(id, FAKE_CDP, "other-start"));
         assertThat(repository.findByUserId(101L).orElseThrow().containerId()).isEqualTo("other-start");
         assertThat(runtime.containers()).containsOnlyKeys("other-start");
     }
@@ -1166,13 +1167,10 @@ class UserBrowserServiceTest {
             link.onTrim((browserId, cdp) -> trimmed.add(browsers.findById(browserId).orElseThrow().status())),
             LiveProperties.fixed(BrowserProperties.class, properties),
             clock,
-            new BrowserScreens(
-                new FakeCdp(),
-                new FakeCdp(),
-                new BrowserUsage(),
+            new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), new BrowserUsage(),
                 new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
                 () -> Duration.ofMinutes(30),
-                Duration.ofSeconds(2), FakeBrowserScreens.relayOnly(new FakeCdp(), new FakeCdp())),
+                Duration.ofSeconds(2), mock(BrowserCurrentScreen.class)),
             mock(BrowserHumanHold.class),
             new BrowserLoginHold(),
             (userId, endpoint) -> {

@@ -75,6 +75,10 @@ public class BrowserGateway {
             throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "user browser is logging in");
         }
         BrowserEndpoint endpoint = revival.ensureUsable(userId, BrowserUse.AUTOMATION).endpoint();
+        agentTabs.awaitInputs(endpoint.browserId());
+        if (humanBlocks(userId, check) || loginHold.held(userId)) {
+            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser owner changed");
+        }
         browsers.touch(userId);
         return new GatewayTarget(userId, endpoint.browserId(), endpoint.cdp(), check);
     }
@@ -110,8 +114,17 @@ public class BrowserGateway {
             return () -> {
             };
         }
-        recordRunTab(target, targetId);
-        return agentTabs.hold(target.browserId(), targetId);
+        BrowserUsageHandle tab = agentTabs.hold(target.browserId(), targetId);
+        try {
+            if (humanBlocks(target.userId(), target.check()) || loginHold.held(target.userId())) {
+                throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser tab claim changed");
+            }
+            recordRunTab(target, targetId);
+            return tab;
+        } catch (RuntimeException ex) {
+            tab.close();
+            throw ex;
+        }
     }
 
 

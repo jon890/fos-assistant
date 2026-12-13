@@ -98,17 +98,21 @@ public class BrowserGatewaySocket extends AbstractWebSocketHandler {
             link.human = gateway.watchHuman(target, () -> opened.close(HUMAN_HELD, "human_held"));
             link.login = gateway.watchLogin(target, () -> opened.close(LOGIN_BUSY, "login_busy"));
             limitIdle(session);
+            BrowserUsageHandle tab = gateway.holdTab(target, kind, id);
             CdpRelay relay;
             try {
                 relay = connector.open(target.cdp(), kind, id, link);
             } catch (RuntimeException ex) {
+                if (tab != null) {
+                    tab.close();
+                }
                 log.warn(
                     "browser gateway relay connect failed error={}",
                     ex.getClass().getSimpleName());
                 link.close(CloseStatus.SERVER_ERROR, "connect_failed");
                 return;
             }
-            link.attach(relay, gateway.holdTab(target, kind, id));
+            link.attach(relay, tab);
         } catch (RuntimeException ex) {
             log.warn(
                 "browser gateway socket setup failed error={}",

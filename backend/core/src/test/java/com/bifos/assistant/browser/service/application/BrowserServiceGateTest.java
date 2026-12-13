@@ -181,10 +181,22 @@ class BrowserServiceGateTest {
 
 
     @Test
-    @DisplayName("자동은 서비스 동작을 쓰고 사람의 화면 열기는 아직 쓰지 않는다")
-    void onlyAutomationUsesTheService() {
-        assertThat(gate().uses(BrowserUse.AUTOMATION)).isTrue();
-        assertThat(gate().uses(BrowserUse.HUMAN_SCREEN)).isFalse();
+    @DisplayName("옛 이미지의 자동 조작은 허용하고 화면 열기와 새 기동에는 화면 연결을 요구한다")
+    void matchesByUse() {
+        assertThat(gate().uses(BrowserUse.HUMAN_SCREEN)).isTrue();
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.STARTUP, false)).isEqualTo(ServiceState.READY);
+        transport = readyAnswering("null", true);
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.HUMAN_SCREEN, false)).isEqualTo(ServiceState.MISMATCH);
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.STARTUP, false)).isEqualTo(ServiceState.MISMATCH);
+    }
+
+
+    @Test
+    @DisplayName("합성 평가 동작 없이 자동 조작과 화면 연결만 있는 이미지도 새로 켤 수 있다")
+    void startsWithoutEvaluation() {
+        transport = readyAnswering("null", true, OPERATIONS.replace("]", ",\"screen.stream\"]"));
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.STARTUP, false)).isEqualTo(ServiceState.READY);
     }
 
 
@@ -282,11 +294,16 @@ class BrowserServiceGateTest {
     }
 
 
-    /** 모든 동작을 갖고 commit 칸을 그 JSON 글로 답하는 서명된 준비 응답이다. */
+    /** 자동 조작에 필요한 동작을 갖고 commit 칸을 그 JSON 글로 답하는 서명된 준비 응답이다. */
     private BrowserServiceTransport readyAnswering(String commitJson, boolean chromium) {
+        return readyAnswering(commitJson, chromium, OPERATIONS);
+    }
+
+
+    private BrowserServiceTransport readyAnswering(String commitJson, boolean chromium, String operations) {
         return request -> {
             String nonce = request.headers().get(ServiceSignature.NONCE);
-            byte[] body = ("{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":" + OPERATIONS
+            byte[] body = ("{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":" + operations
                 + ",\"chromium\":" + chromium + ",\"attached\":true,\"commit\":" + commitJson + "}}").getBytes(StandardCharsets.UTF_8);
             return Optional.of(new ServiceResponse(200, ServiceSignature.response(ServiceKeys.authKey(containerKey), nonce, 200, body), body));
         };
