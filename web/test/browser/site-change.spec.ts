@@ -18,12 +18,14 @@ async function openCard(page: Page, state: SiteChange["state"] = "OPEN") {
     expiresAt: new Date(Date.now() + 86400000).toISOString(),
   };
   const url = `**/api/chat/conversations/${conversationId}/login/site-changes`;
-  await page.route(url, (route) => route.fulfill({ json: [value] }));
+  const cards = [value];
+  await page.route(url, (route) => route.fulfill({ json: cards }));
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("site-change-card");
   await expect(card).toContainText("쿠팡 주문 내역 찾기, 배송일 확인");
   return {
     card,
+    cards,
     value,
     post: `${url}/${value.cardId}`,
     change: card.getByRole("button", { name: "네이버로 진행" }),
@@ -114,4 +116,35 @@ test("기한이 지난 선택은 새 로그인을 시작하지 않았다고 알�
   await expect(change).toBeDisabled();
   await expect(keep).toBeDisabled();
   await expect(card).not.toHaveAttribute("data-flow-todo", "true");
+});
+
+test("그만둘 일이 바뀌면 이전 카드를 잠그고 새 선택 카드로 이동할 수 있다", async ({
+  page,
+}) => {
+  const { value, cards, post, change } = await openCard(page);
+  await page.route(post, (route) => {
+    const next = {
+      ...value,
+      cardId: "0190f5b4-0000-7000-8000-0000000000bb",
+      tasks: ["새 배송 조회"],
+    };
+    cards.push(next);
+    value.state = "SUPERSEDED";
+    value.message = "상황이 바뀌어 다시 확인이 필요해요";
+    value.replacementId = next.cardId;
+    return route.fulfill({ json: value });
+  });
+  await clickAndWaitForResponse(page, change, "POST", /site-changes\/[^/]+$/);
+  const previous = page
+    .getByTestId("site-change-card")
+    .filter({ hasText: "배송일 확인" });
+  await expect(previous.getByRole("button").first()).toBeDisabled();
+  const next = page
+    .getByTestId("site-change-card")
+    .filter({ hasText: "새 배송 조회" });
+  await previous.getByRole("link", { name: "새 선택 카드로 이동" }).click();
+  await expect(next).toBeFocused();
+  await expect(
+    next.getByRole("button", { name: "네이버로 진행" }),
+  ).toBeEnabled();
 });

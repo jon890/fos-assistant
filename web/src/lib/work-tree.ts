@@ -166,7 +166,6 @@ const SUBTASK_STATES = new Set<string>([
   "QUEUED",
   "WAITING_PREVIOUS",
   "BROWSER_WAIT",
-  "TIMED_OUT",
   "NEEDS_ACTION",
   "SUCCEEDED",
   "FAILED",
@@ -188,6 +187,7 @@ function stepState(step: WorkTreeStep): string | null {
     case "SUBTASK":
       // 보드는 줄마다 만료 원인을 주지 않으므로 앞 작업이 실패했다고 단정하지 않는다.
       if (step.state === "SKIPPED") return "못 함";
+      if (step.state === "TIMED_OUT") return "시간 지남";
       return step.state !== null && SUBTASK_STATES.has(step.state)
         ? subtaskStateText({
             state: step.state as SubtaskLineState,

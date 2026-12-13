@@ -1134,7 +1134,7 @@ test("실패로 끝난 카드와 확인 필요 카드는 접지 않고, 움직�
   await page.goto(`/chat/${conversationId}`);
 
   const inline = page.getByTestId("task-card");
-  await expect(inline.getByTestId("task-card-state")).toHaveText("실패했어요");
+  await expect(inline.getByTestId("task-card-state")).toHaveText("실패");
   await expect(inline.getByTestId("work-subtask-state")).toHaveText([
     "실패했어요",
     "앞 작업이 실패해 하지 않았어요",

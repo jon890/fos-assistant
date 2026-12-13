@@ -103,15 +103,8 @@ export function workCardName(card: Pick<TaskCard, "workTitle">): string {
 }
 
 /** 일 카드 머리의 상태 글이다. 끝난 카드에 반영하지 않은 칸이 남았으면 「일부 끝남」 이다(spec DECISION49) */
-export function workStateText(
-  card: Pick<TaskCard, "state" | "partial"> &
-    Partial<Pick<TaskCard, "subtasks">>,
-) {
-  if (
-    card.state === "FAILED" &&
-    card.subtasks?.some((line) => line.timedOut === "LOGIN")
-  )
-    return "실패";
+export function workStateText(card: Pick<TaskCard, "state" | "partial">) {
+  if (card.state === "FAILED") return "실패";
   return card.state === "SUCCEEDED" && card.partial
     ? "일부 끝남"
     : taskStateText(card.state);

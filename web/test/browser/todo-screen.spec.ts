@@ -1135,7 +1135,7 @@ test("같은 일이 승인을 기다리면 대기에, 실행을 시작하면 진
   const task = runningSection(page).locator('[data-key="work:88"]');
   await task.getByRole("button", { name: /주문 내역 정리/ }).click();
   await expect(task).toContainText("선택했어요");
-  await expect(task).toContainText("시간이 지났어요");
+  await expect(task).toContainText("주문 조회 · 시간 지남");
   await expect(openSection(page)).not.toContainText(title);
   await expect(task.getByTestId("work-now")).toContainText(
     "로그인 시간이 지난 작업",

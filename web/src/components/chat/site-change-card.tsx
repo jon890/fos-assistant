@@ -66,6 +66,16 @@ export function useSiteChanges(
         key={card.cardId}
         conversationId={conversationId}
         card={card}
+        replacement={
+          card.state === "SUPERSEDED" &&
+          cards.some(
+            (next) =>
+              next.cardId === card.replacementId &&
+              (shown.has(next.originExecutionId) || next.state === "OPEN"),
+          )
+            ? card.replacementId
+            : null
+        }
         changed={changed}
       />
     );
@@ -99,10 +109,12 @@ function useCardDeadlines(rows: SiteChange[]): SiteChange[] {
 function SiteChangeCard({
   conversationId,
   card,
+  replacement,
   changed,
 }: {
   conversationId: string;
   card: SiteChange;
+  replacement?: string | null;
   changed: (next: SiteChange) => void;
 }) {
   const [status, setStatus] = useState<
@@ -137,6 +149,8 @@ function SiteChangeCard({
 
   return (
     <section
+      id={`site-change-${card.cardId}`}
+      tabIndex={-1}
       data-testid="site-change-card"
       data-flow-todo={open || undefined}
       className="my-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-sm text-card-foreground shadow-card"
@@ -185,6 +199,14 @@ function SiteChangeCard({
         </p>
       ) : (
         card.message && <p className="text-muted-foreground">{card.message}</p>
+      )}
+      {replacement && (
+        <a
+          className="w-fit text-primary underline"
+          href={`#site-change-${replacement}`}
+        >
+          새 선택 카드로 이동
+        </a>
       )}
       {open && status === "retry" && (
         <p role="alert" className="text-destructive">
