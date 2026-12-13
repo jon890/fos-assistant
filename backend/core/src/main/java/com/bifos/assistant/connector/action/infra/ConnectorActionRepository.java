@@ -190,6 +190,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<Long> findPaymentRootsWaitingBefore(@Param("before") Instant before);
 
 
+    /** 다시 알림 시계가 도는 결제 묶음 첫 줄의 번호다. 다시 알림 일정이 쓴다. */
+    @Query("""
+            select a.id from ConnectorAction a
+            where a.paymentClockFrom is not null and a.paymentRootId = a.id and a.paymentFlow is not null
+            order by a.id
+            """)
+    List<Long> findPaymentRootsWithClock();
+
+
     /** 기다리는 결제 묶음 첫 줄의 번호다. 기동 정리가 쓴다. */
     @Query("""
             select a.id from ConnectorAction a

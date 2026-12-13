@@ -239,6 +239,14 @@ public class ConnectorAction {
     @Column(name = "payment_wait_since")
     private Instant paymentWaitSince;
 
+    /** 첫 줄에만 있다. 다시 알림 시계가 센 시작 시각이다. 사람이 화면을 연 동안과 넘기기가 닫힌 뒤는 null 이다. */
+    @Column(name = "payment_clock_from")
+    private Instant paymentClockFrom;
+
+    /** 첫 줄에만 쓴다. 지금 시계로 보낸 다시 알림 수다. */
+    @Column(name = "payment_reminded", nullable = false, columnDefinition = "TINYINT DEFAULT 0")
+    private int paymentReminded;
+
     @Column(name = "login_activity_at", updatable = false)
     private Instant loginActivityAt;
 
@@ -556,6 +564,33 @@ public class ConnectorAction {
         paymentFlow = Objects.requireNonNull(stored);
         paymentFlowKeyId = keyId;
         paymentWaitSince = waitSince;
+    }
+
+
+    /** 결과를 모르는 줄을 주인이 확인한 것으로 둔다. 결제 할 일로 옮긴 인증 승인 줄처럼 카드와 확인할 일 셈에서 뺄 때 쓴다. 이미 적힌 시각은 덮지 않는다. */
+    public void acknowledgeUnknown(Instant now) {
+        if (acknowledgedAt == null) {
+            acknowledgedAt = now;
+        }
+    }
+
+
+    /** 다시 알림 시계를 {@code from} 부터 다시 센다. null 이면 시계를 멈춘다. 어느 쪽이든 보낸 다시 알림 수를 0 으로 둔다. */
+    public void restartPaymentClock(Instant from) {
+        paymentClockFrom = from;
+        paymentReminded = 0;
+    }
+
+
+    /** 다시 알림 시계를 멈춘다. 보낸 수는 그대로 둔다. */
+    public void stopPaymentClock() {
+        paymentClockFrom = null;
+    }
+
+
+    /** 다시 알림 하나를 보냈다고 센다. */
+    public void markPaymentReminded(int count) {
+        paymentReminded = count;
     }
 
 

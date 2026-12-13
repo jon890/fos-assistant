@@ -61,11 +61,25 @@ public class PaymentStartupSweep {
                     close(locked, now);
                 }
             }
-            case WRAPPING, LOOKUP, REOPENING, RESUBMITTING -> close(locked, now);
+            case LOOKUP, REOPENING -> {
+                if (flow.resumed()) {
+                    redefer(locked, now);
+                } else {
+                    close(locked, now);
+                }
+            }
+            case WRAPPING, RESUBMITTING -> close(locked, now);
             default -> {
                 // REAPPROVING 은 시간 제한 일정과 실행 줄 정리가 닫는다
             }
         }
+    }
+
+
+    /** "지금 하기" 로 다시 시작했다가 끊긴 묶음은 결과 모름 대신 할 일로 돌려 둔다(설계 「실패와 일관성」). */
+    private void redefer(PaymentRoot locked, Instant now) {
+        flows.redefer(locked, now);
+        log.info("기동 정리가 다시 시작한 결제 묶음을 할 일로 돌려 둠 rootId={} phase={}", locked.first().id(), locked.flow().phase());
     }
 
 
