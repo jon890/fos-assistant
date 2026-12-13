@@ -8,11 +8,13 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.zip.CRC32;
+import lombok.extern.slf4j.Slf4j;
 import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 영화 예매 요령의 빈 파일만 채운다. 관리자가 먼저 만든 파일과 그 이력은 그대로 둔다. */
+@Slf4j
 public class V20261206142828__movie_booking_playbooks extends BaseJavaMigration {
 
     private static final String DIRECTORY = "/playbooks/";
@@ -65,9 +67,14 @@ public class V20261206142828__movie_booking_playbooks extends BaseJavaMigration 
                 }
             }
         }
-        combined.forEach(PlaybookFormat::parse);
         try (var insert = connection.prepareStatement(INSERT)) {
             for (var site : missing.entrySet()) {
+                try {
+                    PlaybookFormat.parse(site.getKey(), combined.get(site.getKey()));
+                } catch (IllegalArgumentException ex) {
+                    log.warn("기존 파일과 영화 예매 요령을 합칠 수 없어 이 사이트를 건너뛴다 site={} reason={}", site.getKey(), ex.getMessage());
+                    continue;
+                }
                 for (var file : site.getValue().entrySet()) {
                     insert.setString(1, PlaybookFormat.documentKey(site.getKey(), file.getKey()));
                     insert.setString(2, file.getKey());

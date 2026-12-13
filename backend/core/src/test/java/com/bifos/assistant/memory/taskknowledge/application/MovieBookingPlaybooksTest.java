@@ -75,6 +75,42 @@ class MovieBookingPlaybooksTest {
     }
 
 
+    @Test
+    @DisplayName("관리자 본문과 새 참조 파일의 절 이름이 겹치면 그 사이트만 건너뛰고 다른 사이트는 채운다")
+    void skipsOnlyTheSiteWithConflictingSections() {
+        String url = database();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142823").load().migrate();
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, "sa", ""));
+        String main = PlaybookFormat.documentKey("cgv-co-kr", PlaybookFormat.MAIN);
+        String edited = """
+            ---
+            site: cgv-co-kr
+            title: CGV
+            domains: [cgv.co.kr]
+            ---
+
+            ## 관리자가 남긴 회차 비교 {#browser-showtimes}
+
+            지점과 날짜를 함께 확인한다.
+            """;
+        jdbc.update("""
+            insert into memory
+                (scope, collection, entry_type, document_key, title, content, summary, retrieval,
+                 always_inject, revision, status, accepted_at, created_at, updated_at)
+            values ('SERVICE', 'task-knowledge', 'DOCUMENT', ?, 'PLAYBOOK.md', ?, '', 'SEARCH',
+                    false, 2, 'ACCEPTED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """, main, edited);
+
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142828").load().migrate();
+
+        assertThat(jdbc.queryForList("select document_key from memory where document_key like 'cgv-co-kr--file--%'", String.class))
+            .containsExactly(main);
+        assertThat(jdbc.queryForMap("select content, revision from memory where document_key = ?", main))
+            .containsEntry("CONTENT", edited).containsEntry("REVISION", 2);
+        assertThat(read(jdbc, "lottecinema-co-kr").sections()).extracting(Playbook.Section::key).contains("browser-showtimes");
+    }
+
+
     private static Playbook read(JdbcTemplate jdbc, String site) {
         Map<String, String> files = new LinkedHashMap<>();
         for (String path : PlaybookFormat.FILES) {
