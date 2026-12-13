@@ -407,7 +407,9 @@ final class EvalJudge {
 
     /** 실패하지 않고 끝난 호출이 있는 도구의 이름이다. 이름 규칙은 {@link #completedToolNames} 와 같다. */
     static Set<String> succeededToolNames(List<ToolObservation> tools) {
-        return completedToolNames(tools.stream().filter(tool -> !tool.failed()).map(ToolObservation::toolName).toList());
+        return completedToolNames(tools.stream().filter(tool -> !tool.failed())
+            .flatMap(tool -> tool.status() == null ? Stream.of(tool.toolName()) : Stream.of(tool.toolName(), tool.toolName() + ":" + tool.status()))
+            .toList());
     }
 
 
