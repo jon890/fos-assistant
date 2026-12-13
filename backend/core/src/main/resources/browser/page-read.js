@@ -504,8 +504,7 @@
       !el.matches("a[href]") &&
       command.payment.human === !!row.human_only &&
       (confirm
-        ? !row.human_only ||
-          ["payment", "financial_submit"].includes(row.reason)
+        ? row.human_only && ["payment", "financial_submit"].includes(row.reason)
         : !row.human_only && (!el.form || el.type === "button")) &&
       !protectedTarget(el, confirm);
     const moved =

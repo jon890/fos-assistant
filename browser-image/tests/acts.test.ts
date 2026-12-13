@@ -1536,43 +1536,6 @@ test(
           "yes",
         );
       }
-      await page.goto("https://shop.example.org/checkout");
-      await page.setContent(`<button onclick="this.dataset.done='yes'">결제 확정</button>
-        <div role="dialog"><button onclick="this.dataset.dismissed='yes'">혜택 포기하기</button></div>
-        <form><input type="password"><button type="button">인증 완료</button></form>
-        <div>${Array.from({ length: 10 }, (_, n) => `<button>${n}</button>`).join("")}</div>`);
-      const payment = await read();
-      const confirm = (label: string) =>
-        payment.step(label, "click", { effect: "payment-confirm" });
-      assert.equal(
-        await payment.perform(
-          payment.step("결제 확정", "click", { allowHuman: true }),
-        ),
-        0,
-      );
-      assert.equal(await payment.perform(confirm("7")), 0);
-      assert.equal(
-        await payment.perform(confirm("결제 확정"), confirm("결제 확정")),
-        0,
-      );
-      const dismiss = (label: string) =>
-        payment.step(label, "click", { effect: "payment-dismiss" });
-      assert.equal(await payment.perform(dismiss("결제 확정")), 0);
-      assert.equal(await payment.perform(dismiss("7")), 0);
-      assert.equal(
-        await payment.perform(payment.step("혜택 포기하기", "click")),
-        0,
-      );
-      assert.equal(await payment.perform(dismiss("혜택 포기하기")), 1);
-      assert.equal(
-        await page.getByText("혜택 포기하기").getAttribute("data-dismissed"),
-        "yes",
-      );
-      assert.equal(await payment.perform(confirm("결제 확정")), 1);
-      assert.equal(
-        await page.getByText("결제 확정").getAttribute("data-done"),
-        "yes",
-      );
       for (const destination of [
         "https://pay.example.com/",
         ...checkoutVariants,
@@ -1601,6 +1564,92 @@ test(
           destination,
         );
       }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "격리 Chromium의 주문서에서 결제 전용 명령만 거절과 확정을 한 번씩 누르고, 일반 조작과 키패드는 거절한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fospaymentguard";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<!doctype html><button>결제 확정</button>
+          <div role="dialog"><button>혜택 포기하기</button><button>가입하기</button></div>
+          <form><input type="password"><button type="button">인증 완료</button></form>
+          <div>${Array.from({ length: 10 }, (_, n) => `<button>${n}</button>`).join("")}</div>
+          <output></output><script>
+            document.addEventListener("click", e => document.querySelector("output").textContent += e.target.textContent + "|");
+          </script>`,
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto("https://shop.example.org/checkout");
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      const raw = (await driver.read()) as {
+        url: string;
+        document: string;
+        elements: Element[];
+      };
+      const rows = screenRows(raw, publicUrl);
+      const step = (label: string, effect?: string) => {
+        const idx = raw.elements.findIndex((row) => row.label === label);
+        assert.notEqual(idx, -1, label);
+        return {
+          action: "click",
+          target: targetRow(rows[idx]),
+          effect: effect ?? raw.elements[idx].effect,
+        };
+      };
+      const perform = async (...steps: object[]) =>
+        (
+          await run(driver, {
+            ...request(steps),
+            document: raw.document,
+            documentUrl: raw.url,
+          })
+        ).done;
+      const confirm = step("결제 확정", "payment-confirm");
+      const dismiss = step("혜택 포기하기", "payment-dismiss");
+      assert.equal(await perform(step("결제 확정")), 0);
+      assert.equal(
+        await perform({ ...step("결제 확정"), allowHuman: true }),
+        0,
+      );
+      assert.equal(await perform(step("혜택 포기하기")), 0);
+      assert.equal(await perform(step("가입하기", "payment-confirm")), 0);
+      assert.equal(await perform(step("결제 확정", "payment-dismiss")), 0);
+      assert.equal(await perform(step("7", "payment-confirm")), 0);
+      assert.equal(await perform(step("7", "payment-dismiss")), 0);
+      assert.equal(await perform(confirm, confirm), 0);
+      assert.equal(await perform(dismiss), 1);
+      assert.equal(await perform(confirm), 1);
+      assert.equal(
+        await page.locator("output").textContent(),
+        "혜택 포기하기|결제 확정|",
+      );
     } finally {
       await browser.close();
     }

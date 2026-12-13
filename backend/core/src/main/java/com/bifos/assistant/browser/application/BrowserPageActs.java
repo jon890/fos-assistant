@@ -235,7 +235,7 @@ public class BrowserPageActs {
             boolean confirm = authority == Authority.PAYMENT_CONFIRM;
             if (!BrowserScreenLink.CLICK.equals(step.action()) || !"button".equals(step.target().kind())
                 || !seen.documentUrl().startsWith("https://") || Boolean.TRUE.equals(row.get("disabled")) || Boolean.TRUE.equals(row.get("toggle"))
-                || step.target().human() && (!confirm || !List.of("payment", "financial_submit").contains(row.getOrDefault("reason", "")))) {
+                || (confirm ? !seen.read().paymentConfirmation(step.target().ref()) : step.target().human())) {
                 return null;
             }
             return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, false, confirm ? "payment-confirm" : "payment-dismiss");
