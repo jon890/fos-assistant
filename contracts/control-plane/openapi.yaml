@@ -1,9 +1,8 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 22.8.0
+  version: 22.7.0
   description: |
-    22.8.0 은 넘겨받은 화면을 펼치고 접는 신호(POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view)와, 결제 넘기기를 닫은 뒤 서버가 화면을 확인하는 닫기 결과 CHECKING 을 더한다.
     22.7.0 은 공통 오류 코드에 EMPTY_ANSWER 를 더한다. 대화 실행이 성공으로 끝났는데 한 번 다시 물어도 답이 비었을 때다.
     22.6.0 은 해제 응답의 oauthRevoke 에 다른 연결이 같은 앱을 써서 허락 취소를 건너뛰었는지 알리는 sharedApp 을 더한다.
     22.5.0 은 오류 코드 BROWSER_LOGIN_NOT_DONE(409)을 더하고, 로그인 카드 상태의 notice 에 다른 로그인 카드를 기다리는 값 elsewhere 를 더한다.
