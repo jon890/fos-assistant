@@ -44,6 +44,8 @@ public class SavedLoginFill {
 
     /** 한 시도 안에서 넣고 제출하는 단계의 상한이다. 아이디를 먼저 받는 사이트는 두 번 넣는다. */
     private static final int MAX_FILLS = 3;
+    /** 한 흐름에서 유지 질문 단추를 누르는 상한이다. 질문이 이어지는 화면에서 멈추지 않게 한다. */
+    private static final int MAX_KEEP_ASKS = 2;
 
     private final SavedLogins savedLogins;
     private final BrowserLoginDriver driver;
@@ -256,9 +258,34 @@ public class SavedLoginFill {
                 // 로그인 호스트를 떠났다
                 return judged;
             }
-            shown = judgeNow(entry, tab.tab());
+            shown = keepSteps(entry, tab, judgeNow(entry, tab.tab()));
         }
         return new Judged(stepOf(entry, shown, entry.submits > 0), judged.form(), entry.progress, judged.submitted());
+    }
+
+
+    /**
+     * 제출 뒤 화면의 유지 동작이다(login-keep 설계 「길마다 켜는 자리」). 로그인 뒤 유지 질문이면 유지 단추를 누르고 화면이 자리 잡기를 기다려 다시 판단한다.
+     * 누르지 못하면 그 판단을 그대로 돌려주고 {@link #stepOf} 가 끝 확인으로 보낸다. 승인 화면이면 카드로 넘기기 전에 기기 기억을 켠다.
+     */
+    Optional<JudgeSlot.Result> keepSteps(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
+        Optional<JudgeSlot.Result> now = shown;
+        for (int i = 0; i < MAX_KEEP_ASKS && stage(now) == JudgeStage.KEEP_ASK; i++) {
+            if (judging.keep(entry, tab.tab(), now.get(), true) != BrowserLoginDriver.Keep.PRESSED) {
+                break;
+            }
+            driver.settle(entry.userId, tab.tab());
+            now = judgeNow(entry, tab.tab());
+        }
+        if (stage(now) == JudgeStage.APPROVAL) {
+            judging.keep(entry, tab.tab(), now.get(), false);
+        }
+        return now;
+    }
+
+
+    private static JudgeStage stage(Optional<JudgeSlot.Result> result) {
+        return result.map(JudgeSlot.Result::judgment).filter(LoginJudgment::login).map(LoginJudgment::stage).orElse(null);
     }
 
 
@@ -332,7 +359,8 @@ public class SavedLoginFill {
         if (judgment.isEmpty()) {
             return LoginStep.UNKNOWN;
         }
-        if (!judgment.get().login() || judgment.get().stage() == JudgeStage.DONE) {
+        // 누르지 못한 유지 질문은 로그인 뒤 화면이라 끝으로 본다(login-keep 설계 DECISION13)
+        if (!judgment.get().login() || judgment.get().stage() == JudgeStage.DONE || judgment.get().stage() == JudgeStage.KEEP_ASK) {
             return !submitted ? LoginStep.NOT_LOGIN : endCheck.confirm(entry, shown.get()) ? LoginStep.DONE : LoginStep.SETTLED;
         }
         return switch (judgment.get().stage()) {

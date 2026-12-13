@@ -22,7 +22,7 @@
 | 다시 로그인과 바로 로그인의 판단 순환(`fillLogged`, `stepOf`) | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLoginFill.java` |
 | 끝 확인(`ended`) | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginEndCheck.java` |
 | 간편 로그인 계정 탭 | `AccountPicks.afterAccountTab` 이 모르는 단계를 `OTHER` 로 돌리는 분기(101~110행 근처), `ProviderSteps.pickAccount`(297~303행 근처) |
-| 다시 로그인의 끝 분기 | `BrowserRelogin.java` 의 `DONE` 비교(407행 근처)와 `ProviderRelogin.java` 의 `DONE` 비교(114행 근처) |
+| 다시 로그인의 끝 분기 | `BrowserRelogin.java`, `ProviderRelogin.java` 는 카드 단계(`LoginStep`)만 본다. `SavedLoginFill.stepOf` 가 누르지 못한 `KEEP_ASK` 를 끝 확인으로 바꾸므로 고치지 않는다 |
 
 ## 의도 메모
 
@@ -50,21 +50,16 @@
 
 ### 4. `ProviderSteps`, `AccountPicks`
 
-- `AccountPicks.afterAccountTab`: 계정 탭 판단이 `KEEP_ASK` 면 `OTHER` 로 돌리지 않고 유지 단추를 누른 뒤 사이트로 돌아오기를 기다린다. `APPROVAL` 이면 승인 카드로 넘기기 전에 켠다.
-- `ProviderSteps.pickAccount`: 계정 탭 단계 비교에 `KEEP_ASK` 를 더한다.
+- `ProviderSteps.pickAccount`: 계정 탭 판단을 `AccountPicks.afterAccountTab` 에 넘기기 전에 `SavedLoginFill.keepSteps` 를 거쳐, 유지 질문이면 누르고 다시 판단하고 승인 화면이면 기기 기억을 켠다. `AccountPicks` 는 `LoginJudging` 이 쓰므로 거기에 누르기를 두면 순환이 생겨 고치지 않는다.
 - 켠 사이트는 제공자의 등록 도메인(`entry.workingSite()`)이다(설계 DECISION9).
-
-### 4-1. `BrowserRelogin`, `ProviderRelogin`
-
-`DONE` 비교 자리에서 `KEEP_ASK` 를 그대로 끝으로 보지 않는다. 판단 순환(`SavedLoginFill`)이 이미 누르고 다시 판단한 결과를 받으므로, 순환이 `KEEP_ASK` 를 돌려줄 때는 누르지 못한 경우이고 `DONE` 과 같게 끝 확인으로 간다.
 
 ### 5. 테스트
 
 - `LoginJudgingTest`: 승인 판단에서 기기 기억을 켠 뒤 승인 카드, `KEEP_ASK` 판단에서 유지 단추를 누르고 다시 판단, 동의 글이 있는 유지 질문은 누르지 않고 끝 처리.
 - `SavedLoginFillTest`: 저장한 로그인으로 제출한 뒤 유지 질문이 나오면 누르고 `DONE`, 인증번호 단계의 기기 기억은 카드로 넘기기 전에 켬.
 - `LoginEndCheckTest`: 끝 확인 화면이 `keep_ask` 면 끝.
-- `AccountPicksTest` 나 `ProviderLoginsTest`: 제공자 화면의 유지 질문을 누르고 사이트로 돌아옴, 켠 사이트가 제공자 등록 도메인.
-- `LoginCardFollowTest`: 뒤 따라가기가 `KEEP_ASK` 를 만나도 `UNKNOWN` 으로 펼치지 않음.
+- 제공자 계정 탭의 유지 질문은 `ProviderSteps.pickAccount` 가 `SavedLoginFill.keepSteps` 를 그대로 거치므로 `SavedLoginFillTest` 의 유지 질문 사례로 본다. 켠 사이트가 제공자 등록 도메인(`entry.workingSite()`)인 것은 `LoginJudging.keep` 이 정하고 phase 02 의 `LoginFill` 과 같은 값을 쓴다.
+- 뒤 따라가기(`LoginCardFollow`)는 `LoginJudging.card` 를 부르므로 `LoginJudgingTest` 의 유지 질문 사례로 본다.
 - `LoginJudgingTest`: 같은 문서에서 이미 해 본 `KEEP_ASK` 는 끝 처리로 가지 않고 `JUDGING`, 이미 켜져 있던 기기 기억은 켠 사이트에 없음.
 - `LoginJudging` 생성자에 driver 를 더하면 직접 조립하는 테스트(`LoginJudgingRejectedTest`, `BrowserLoginsUnjudgedTest`, `BrowserLoginsRejectedTest`, `LoginCardRepeatTest`, `LoginApprovalsTest` 등)의 조립을 맞춘다.
 
@@ -84,13 +79,12 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assista
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLoginFill.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginEndCheck.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/ProviderSteps.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/AccountPicks.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/ProviderRelogin.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgingTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/SavedLoginFillTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginEndCheckTest.java` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/AccountPicksTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderLoginsTest.java` | 수정 |
-| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginCardFollowTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/JudgeDoubles.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLoginDriver.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginEntry.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgingRejectedTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginsUnjudgedTest.java` | 수정 |

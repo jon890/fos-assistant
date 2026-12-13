@@ -187,6 +187,8 @@ final class LoginEntry {
     final Set<String> keptSites = Collections.synchronizedSet(new LinkedHashSet<>());
     /** 서버가 유지 선택을 누르는 중이다. 그동안 카드 흐름의 창 받기는 창을 적지도 닫지도 않는다(login-keep 설계 「유지 누르기의 확인 창」). */
     volatile boolean keeping;
+    /** 서버가 유지 질문 단추를 누른 때다. 그 뒤에 받은 판단이 아직 유지 질문이면 누르기가 먹지 않은 것으로 본다. 누른 적 없으면 null 이다. */
+    volatile Instant keepAskAt;
     /** 유지 선택을 해 본 문서와 요소다. 한 문서에서 한 번만 해 본다. {@code timeOrigin} 과 요소 번호를 함께 적는다. */
     final Set<String> keepTried = Collections.synchronizedSet(new HashSet<>());
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */

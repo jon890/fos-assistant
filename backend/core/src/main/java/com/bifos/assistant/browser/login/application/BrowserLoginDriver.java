@@ -97,6 +97,8 @@ public class BrowserLoginDriver {
         NONE,
         /** 이미 켜져 있어 누르지 않았다. */
         ALREADY,
+        /** 같은 문서의 같은 요소를 이미 해 봐서 다시 누르지 않았다. */
+        TRIED,
         /** 서버가 눌러 켰다. 유지 질문 단추면 눌렀다. */
         PRESSED
     }
@@ -129,7 +131,7 @@ public class BrowserLoginDriver {
             return Keep.ALREADY;
         }
         if (!entry.keepTried.add(doc.timeOrigin() + ":" + element.n())) {
-            return Keep.NONE;
+            return Keep.TRIED;
         }
         if (!press(connection, entry, kept.x(), kept.y())) {
             return Keep.NONE;

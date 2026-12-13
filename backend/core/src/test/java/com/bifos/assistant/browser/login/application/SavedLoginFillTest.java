@@ -278,6 +278,46 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("제출 뒤 로그인 뒤 유지 질문이 나오면 유지 단추를 누르고 화면이 자리 잡은 뒤 다시 판단해, 끝이면 끝 확인을 거쳐 끝이다")
+    void pressesKeepAskAfterSubmit() {
+        JudgeSlot.Result ask = screen(true, JudgeStage.KEEP_ASK, null, null);
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), ask, screen(true, JudgeStage.DONE, null, null));
+        when(judging.keep(any(), eq("LOGIN1"), eq(ask), eq(true))).thenReturn(BrowserLoginDriver.Keep.PRESSED);
+        when(endCheck.confirm(any(), any())).thenReturn(true);
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(judging).keep(any(), eq("LOGIN1"), eq(ask), eq(true));
+        verify(driver).settle(OWNER, "LOGIN1");
+    }
+
+
+    @Test
+    @DisplayName("누르지 못한 유지 질문은 로그인을 마친 화면으로 보고 끝 확인으로 간다")
+    void unpressedKeepAskIsEnd() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.KEEP_ASK, null, null));
+        when(judging.keep(any(), any(), any(), eq(true))).thenReturn(BrowserLoginDriver.Keep.NONE);
+        when(endCheck.confirm(any(), any())).thenReturn(true);
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver, never()).settle(OWNER, "LOGIN1");
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 승인 화면이면 카드로 넘기기 전에 그 화면의 기기 기억을 켠다")
+    void approvalTurnsOnRemember() {
+        JudgeSlot.Result approval = screen(true, JudgeStage.APPROVAL, null, null);
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), approval);
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
+
+        verify(judging).keep(any(), eq("LOGIN1"), eq(approval), eq(false));
+    }
+
+
+    @Test
     @DisplayName("제출 뒤 판단이 끝이라고 보면 끝 확인을 거쳐 끝이면 끝이고, 확인하지 못하면 사람이 마쳤다고 누를 승인 기다림이다")
     void doneGoesThroughEndCheck() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
