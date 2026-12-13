@@ -804,6 +804,24 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("결제 뒤 거절로 확인한 팝업 단추만 넘긴 탭에서 누르고, 같은 화면의 사람 몫과 입력 칸은 건드리지 않는다")
+    void dismissesOnlyVerifiedPopupButton() {
+        allowPurchaseTab();
+        when(checkoutPages.blocked()).thenReturn(url -> true);
+        String elements = ELEMENTS.replace("blocked", "locked");
+        show(elements);
+        var view = PageActScreen.seen(tabs.read(OWNER, PURCHASE_SCOPE, List.of()), List.of());
+        assertThat(act(elements, List.of(PageStep.click("e2")), false).done()).isZero();
+        assertThat(acts.dismissPaymentPopup(OWNER, view, "e1", LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.dismissPaymentPopup(OWNER, view, "e3", LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.dismissPaymentPopup(OWNER, view, "e2", LOG, PURCHASE_SCOPE).done()).isOne();
+        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
+        assertThat(acts.dismissPaymentPopup(OWNER, view, "e2", LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-dismiss"));
+    }
+
+
+    @Test
     @DisplayName("예전 구매 허락이 있어도 마지막 사람 몫 단추는 누르지 않는다")
     void neverClickPayment() {
         allowPurchaseTab();

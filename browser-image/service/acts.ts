@@ -320,12 +320,13 @@ export async function runAct(
     }
     const row =
       index === 0 ? unchanged(rows, step.target) : locate(rows, step.target);
-    // 서버가 이미 일회 권한을 소비한 인증 뒤 확정이다. 예전 allowHuman 표시로는 열리지 않는다.
-    const payment = step.effect === "payment-confirm";
+    // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
+    const confirm = step.effect === "payment-confirm";
+    const payment = confirm || step.effect === "payment-dismiss";
     if (
       !row ||
       (row.human &&
-        (!payment || !["payment", "financial_submit"].includes(row.reason))) ||
+        (!confirm || !["payment", "financial_submit"].includes(row.reason))) ||
       step.allowHuman ||
       (step.free &&
         !row.free &&

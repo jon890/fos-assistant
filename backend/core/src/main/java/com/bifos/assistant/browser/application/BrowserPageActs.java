@@ -123,6 +123,14 @@ public class BrowserPageActs {
     }
 
 
+    /** 결제 뒤 정리 중인 넘긴 탭에서 별도 판단과 일치한 거절 단추 하나만 누른다. */
+    public PageActResult dismissPaymentPopup(Long userId, PageActScreen view, String ref, PageActLog actLog, BrowserTabScope scope) {
+        ScreenRead seen = Objects.requireNonNull(view.seen());
+        var command = new Approved(seen.read().screen(List.of(ref)), List.of(PageStep.click(ref)), false, Authority.PAYMENT_DISMISS, actLog, List.of());
+        return act(userId, view, command, seen.documentUrl(), Objects.requireNonNull(scope));
+    }
+
+
     /** 검증한 주문서 주소로만 읽기 이동한다. 링크를 눌러 사이트의 클릭 처리기를 실행하지 않는다. */
     public PageActResult prepareCheckout(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop,
         String expectedUrl, List<String> checkoutPages, PageActLog actLog) {
@@ -223,13 +231,14 @@ public class BrowserPageActs {
     /** 카드와 별도 클릭이 같은 검사를 지난다. 허락은 선택한 옵션과 수량, 확인한 주문서 이동에만 쓴다. */
     private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, Predicate<String> checkout) {
         var row = seen.read().element(step.target().ref()).orElseThrow();
-        if (authority == Authority.PAYMENT_CONFIRM) {
+        if (authority == Authority.PAYMENT_CONFIRM || authority == Authority.PAYMENT_DISMISS) {
+            boolean confirm = authority == Authority.PAYMENT_CONFIRM;
             if (!BrowserScreenLink.CLICK.equals(step.action()) || !"button".equals(step.target().kind())
                 || !seen.documentUrl().startsWith("https://") || Boolean.TRUE.equals(row.get("disabled")) || Boolean.TRUE.equals(row.get("toggle"))
-                || step.target().human() && !List.of("payment", "financial_submit").contains(row.getOrDefault("reason", ""))) {
+                || step.target().human() && (!confirm || !List.of("payment", "financial_submit").contains(row.getOrDefault("reason", "")))) {
                 return null;
             }
-            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, false, "payment-confirm");
+            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, false, confirm ? "payment-confirm" : "payment-dismiss");
         }
         // 주문서로 가는 링크는 prepareClick 에서 구매 허락과 대조한 이동만 쓴다. 일반 조작은 주문서에서 막는다.
         if (checkout.test(seen.documentUrl()) || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
@@ -529,7 +538,8 @@ public class BrowserPageActs {
         TOOL,
         PURCHASE,
         PREPARATION,
-        PAYMENT_CONFIRM
+        PAYMENT_CONFIRM,
+        PAYMENT_DISMISS
     }
 
     private record Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog,

@@ -1538,6 +1538,7 @@ test(
       }
       await page.goto("https://shop.example.org/checkout");
       await page.setContent(`<button onclick="this.dataset.done='yes'">결제 확정</button>
+        <div role="dialog"><button onclick="this.dataset.dismissed='yes'">혜택 포기하기</button></div>
         <form><input type="password"><button type="button">인증 완료</button></form>
         <div>${Array.from({ length: 10 }, (_, n) => `<button>${n}</button>`).join("")}</div>`);
       const payment = await read();
@@ -1553,6 +1554,19 @@ test(
       assert.equal(
         await payment.perform(confirm("결제 확정"), confirm("결제 확정")),
         0,
+      );
+      const dismiss = (label: string) =>
+        payment.step(label, "click", { effect: "payment-dismiss" });
+      assert.equal(await payment.perform(dismiss("결제 확정")), 0);
+      assert.equal(await payment.perform(dismiss("7")), 0);
+      assert.equal(
+        await payment.perform(payment.step("혜택 포기하기", "click")),
+        0,
+      );
+      assert.equal(await payment.perform(dismiss("혜택 포기하기")), 1);
+      assert.equal(
+        await page.getByText("혜택 포기하기").getAttribute("data-dismissed"),
+        "yes",
       );
       assert.equal(await payment.perform(confirm("결제 확정")), 1);
       assert.equal(

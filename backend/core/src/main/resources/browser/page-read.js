@@ -490,9 +490,10 @@
           ? each.checked
           : "unknown"
         : "";
-    // 결제 묶음의 확정 전용 요청도 비밀 양식과 키패드를 건드리지 않는다.
-    const confirmed =
-      command.effect === "payment-confirm" &&
+    // 결제 묶음 전용 요청도 비밀 양식과 키패드를 건드리지 않는다. 팝업 거절로 양식을 제출하지 않는다.
+    const confirm = command.effect === "payment-confirm";
+    const paymentClick =
+      (confirm || command.effect === "payment-dismiss") &&
       command.op === "locate" &&
       intent === "click" &&
       seen &&
@@ -502,9 +503,11 @@
       !row.toggle &&
       !el.matches("a[href]") &&
       command.payment.human === !!row.human_only &&
-      (!row.human_only ||
-        ["payment", "financial_submit"].includes(row.reason)) &&
-      !protectedTarget(el, true);
+      (confirm
+        ? !row.human_only ||
+          ["payment", "financial_submit"].includes(row.reason)
+        : !row.human_only && (!el.form || el.type === "button")) &&
+      !protectedTarget(el, confirm);
     const moved =
       !!seen &&
       !!row &&
@@ -518,7 +521,7 @@
       moved ||
       row.kind !== command.kind ||
       row.label !== command.label ||
-      (!confirmed &&
+      (!paymentClick &&
         (row.human_only ||
           row.effect === "locked" ||
           (command.effect !== undefined && command.effect !== row.effect))) ||
