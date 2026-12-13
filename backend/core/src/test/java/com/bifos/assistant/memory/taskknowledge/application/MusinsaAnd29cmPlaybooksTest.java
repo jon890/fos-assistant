@@ -33,7 +33,7 @@ class MusinsaAnd29cmPlaybooksTest {
                 .contains("browser-search", "browser-access", "browser-product", "browser-blocks", "browser-checkout", "browser-orders");
             assertThat(book.sections()).filteredOn(section -> PlaybookFormat.TERMS.equals(section.key()))
                 .singleElement().satisfies(section -> {
-                    assertThat(section.body().lines().findFirst().orElseThrow()).startsWith(book.title()).contains("사전에", "동의", "데이터", "추출", "접속");
+                    assertThat(section.body().lines().findFirst().orElseThrow()).startsWith(book.title()).contains("사전 협의", "동의", "데이터", "추출", "접속");
                     assertThat(section.body()).contains("제11조 제2항 제9호", "12월 1일 공지");
                 });
         }
