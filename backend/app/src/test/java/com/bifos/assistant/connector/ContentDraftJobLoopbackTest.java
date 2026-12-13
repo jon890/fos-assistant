@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector;
 
 import com.bifos.assistant.AssistantApplication;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftWorkerStatusDecoder;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -138,7 +137,7 @@ class ContentDraftJobLoopbackTest extends ContentDraftJobFixture {
                     var snapshot = snapshotRows.findByPublicIdAndOwnerUserId(snapshotId, user.id()).orElseThrow();
                     var fields = new ContentDraftSaveTicketPayload(call.jobId(), snapshotId, snapshot.snapshotHash(), request.actionId(), user.id(),
                         conversationId, snapshot.bindingId(), snapshot.connectionId(), snapshot.bindingUpdatedAt(), snapshot.connectionUpdatedAt(), null, null);
-                    var stamp = ContentDraftWorkerStatusDecoder.stamp(call.profile(), fields);
+                    var stamp = fields.workerStamp(call.profile());
                     var args = loopbackJson.createObjectNode().set("snapshot", call.snapshot()).put("jobId", call.jobId().toString())
                         .put("ticket", call.ticket()).set("stamp", loopbackJson.valueToTree(stamp));
                     var command = loopbackJson.createObjectNode().put("operation", "start").put("scenario", scenario)

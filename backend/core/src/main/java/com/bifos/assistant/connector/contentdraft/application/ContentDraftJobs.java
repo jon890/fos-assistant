@@ -204,7 +204,7 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
         var ticketFields = new ContentDraftSaveTicketPayload(UUID.fromString(job.jobId()), snapshot.publicId(), snapshot.snapshotHash(),
             view.actionId(), user.id(), conversationId, snapshot.bindingId(), snapshot.connectionId(),
             snapshot.bindingUpdatedAt(), snapshot.connectionUpdatedAt(), null, null);
-        var stamp = ContentDraftWorkerStatusDecoder.stamp(binding.profile(), ticketFields);
+        var stamp = ticketFields.workerStamp(binding.profile());
         ContentDraftWorkerStatus observed;
         try {
             observed = ContentDraftWorkerStatusDecoder.decode(worker.status(binding.profile(), binding.connectorId(), stamp), stamp, false);

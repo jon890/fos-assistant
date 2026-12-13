@@ -20,9 +20,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 class ContentDraftWorkerStatusDecoderTest {
     private final JsonMapper json = JsonMapper.builder().build();
-    private final ContentDraftWorkerStamp stamp = ContentDraftWorkerStatusDecoder.stamp("fixture", new ContentDraftSaveTicketPayload(
+    private final ContentDraftWorkerStamp stamp = new ContentDraftSaveTicketPayload(
         UUID.randomUUID(), UUID.randomUUID(), "a".repeat(64), UUID.randomUUID(), 1L, 2L, 3L, 4L,
-        Instant.parse("2026-10-11T00:00:00Z"), Instant.parse("2026-10-11T00:00:00.123400Z"), null, null));
+        Instant.parse("2026-10-11T00:00:00Z"), Instant.parse("2026-10-11T00:00:00.123400Z"), null, null).workerStamp("fixture");
 
 
     @Test

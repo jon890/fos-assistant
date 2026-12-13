@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.contentdraft.application;
 
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftWorkerStatus;
-import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.hermes.application.dto.ContentDraftWorkerStamp;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -20,12 +19,6 @@ public final class ContentDraftWorkerStatusDecoder {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CODE = "[a-z][a-z_]{0,63}";
     private static final Set<String> STAGES = Set.of("queued", "open", "fill", "photos", "components", "settings", "save", "state");
-
-
-    public static ContentDraftWorkerStamp stamp(String profile, ContentDraftSaveTicketPayload job) {
-        return ContentDraftWorkerStamp.of(profile, job.snapshotId(), job.jobId(), job.snapshotHash(), job.bindingId(), job.connectionId(),
-            job.bindingUpdatedAt(), job.connectionUpdatedAt());
-    }
 
 
     public static ContentDraftWorkerStatus decode(JsonNode node, ContentDraftWorkerStamp stamp, boolean start) {
