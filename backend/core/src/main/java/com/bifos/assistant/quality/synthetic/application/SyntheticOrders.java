@@ -96,7 +96,8 @@ public class SyntheticOrders implements SyntheticBrowser {
             .filter(entry -> entry.getValue().path("evaluation").asBoolean(true))
             .map(entry -> Map.of(
                 "{store}", entry.getKey(), "{site}", entry.getValue().required("site").asString(),
-                "{label}", entry.getValue().required("label").asString())).toList();
+                "{label}", entry.getValue().required("label").asString()))
+            .toList();
     }
 
 

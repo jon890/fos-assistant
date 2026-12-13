@@ -52,9 +52,8 @@ public final class BrowserEffects {
         if (effect.startsWith("purchase-")) {
             return true;
         }
-        return (effect.startsWith("option:") || effect.startsWith("quantity:")) && elements.stream().anyMatch(row ->
-            row.get("effect") instanceof String action && action.startsWith("purchase-")
-                || Boolean.TRUE.equals(row.get("human_only")) && "payment".equals(row.get("reason"))
+        return (effect.startsWith("option:") || effect.startsWith("quantity:")) && elements.stream().anyMatch(row -> row.get("effect") instanceof String action && action.startsWith("purchase-")
+            || Boolean.TRUE.equals(row.get("human_only")) && "payment".equals(row.get("reason"))
                 && ("button".equals(row.get("kind")) || "link".equals(row.get("kind")))
                 && String.valueOf(row.get("label")).matches("구매하기|바로\\s*구매"));
     }
