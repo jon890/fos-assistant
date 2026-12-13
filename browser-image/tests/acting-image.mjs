@@ -1,6 +1,15 @@
 // 실제 이미지에서 주소로 가기, 승인 없는 누르기, 묶음 조작, 멈춤을 합성 페이지로 확인한다. 화면은 중계 손님으로 꾸미고 들여다본다.
-const act = (body, deadline = 15000) =>
-  call("screen.act", { ...rules, ...body }, "tool", deadline);
+// 승인 카드의 요청과 승인 없이 열 수 있는 요소를 구분해 서버가 보내는 효과를 재현한다.
+const act = (body, deadline = 15000) => {
+  const steps = body.steps.map(
+    ({ target: { effect, ...target }, ...step }) => ({
+      ...step,
+      target,
+      effect: step.free ? effect : "approved",
+    }),
+  );
+  return call("screen.act", { ...rules, ...body, steps }, "tool", deadline);
+};
 let sequence = 0;
 const actId = () => "probe-act-" + ++sequence;
 const privateUrl = site + "act?q=probe-private-query";
@@ -59,7 +68,7 @@ async function screen() {
         each.human_only === true,
       ]);
     }
-    return { ...made, ...change };
+    return { ...made, effect: row.effect, ...change };
   };
   return {
     base: {
@@ -80,7 +89,6 @@ const html = `
   <input type="checkbox" aria-label="동의">
   <button onclick="window.saved=(window.saved||0)+1">저장</button>
   <button onclick="window.paid=(window.paid||0)+1">결제하기</button>
-  <input type="password" aria-label="비밀번호">
   <button onclick="document.getElementById('gone').remove()">지우기</button><button id="gone" onclick="window.late=1">사라질 단추</button>
   <button id="covered" onclick="window.coveredClicks=(window.coveredClicks||0)+1" style="position:relative">가려진 단추</button>`;
 try {
@@ -89,31 +97,86 @@ try {
     "document.body.innerHTML=" + JSON.stringify(html) + "; true",
   );
 
-  // 펼치기 표시가 있어도 클릭 처리기가 무엇을 할지 모르면 누르지 않는다.
+  // 승인 없는 누르기: 펼치기 단추는 free 로 눌리고 실제 마우스 사건이다. 쓰기 단추는 free 로 눌리지 않는다
   let now = await screen();
-  for (const label of ["펼치기", "저장", "가려진 단추"]) {
-    const result = await act({
-      ...now.base,
-      actId: actId(),
-      steps: [
-        {
-          action: "click",
-          target: now.target(label),
-          effect: "details:forged",
-        },
-      ],
-    });
-    assert.deepEqual(
-      [result.result.done, result.result.stopped],
-      [0, "changed"],
-    );
-  }
+  const expanded = await act({
+    ...now.base,
+    actId: actId(),
+    steps: [{ action: "click", target: now.target("펼치기"), free: true }],
+  });
   assert.deepEqual(
-    await page.evaluate("[window.trusted,window.saved,window.coveredClicks]"),
-    [null, null, null],
+    [expanded.result?.done, expanded.result?.stopped],
+    [1, undefined],
+    JSON.stringify(expanded),
+  );
+  assert.equal(expanded.result.steps[0].beforeUrl, privateUrl);
+  assert.deepEqual(
+    await page.evaluate(
+      "[document.querySelector('[aria-expanded]').getAttribute('aria-expanded'), window.trusted]",
+    ),
+    ["true", true],
+  );
+  const notFree = await act({
+    ...now.base,
+    actId: actId(),
+    steps: [{ action: "click", target: now.target("저장"), free: true }],
+  });
+  assert.deepEqual(
+    [
+      notFree.result.done,
+      notFree.result.stopped,
+      await page.evaluate("window.saved"),
+    ],
+    [0, "changed", undefined],
   );
 
-  // 사람 몫 단추와 비밀 칸은 allowHuman 없이 누르지도 채우지도 않는다. 대상을 사람 몫이 아니라고 꾸며 보내도 하지 않는다
+  // 묶음 조작: 글자 넣기, 고르기, 편집기의 문단 나눔, 체크 칸, 누르기를 요청 한 번으로 한다
+  now = await screen();
+  const batch = await act({
+    ...now.base,
+    actId: actId(),
+    steps: [
+      {
+        action: "type",
+        target: now.target("이름"),
+        text: "probe-private-text",
+      },
+      { action: "select", target: now.target("지역"), option: "부산" },
+      { action: "type", target: now.target("본문"), text: "첫 줄\n둘째 줄" },
+      { action: "click", target: now.target("동의") },
+      { action: "click", target: now.target("저장") },
+    ],
+  });
+  assert.deepEqual(
+    [batch.result?.done, batch.result?.stopped, batch.result?.steps.length],
+    [5, undefined, 5],
+    JSON.stringify(batch),
+  );
+  assert.ok(
+    !JSON.stringify(batch).includes("probe-private-text"),
+    "넣은 글이 응답에 들어갔다",
+  );
+  const filled =
+    await page.evaluate(`[document.querySelector('[aria-label="이름"]').value, document.querySelector('select').value,
+    document.querySelector('[contenteditable]').innerText.trim().split(/\\n+/), document.querySelector('[type=checkbox]').checked, window.saved]`);
+  assert.deepEqual(filled, [
+    "probe-private-text",
+    "부산",
+    ["첫 줄", "둘째 줄"],
+    true,
+    1,
+  ]);
+
+  // 인증 칸이 생기면 앞서 승인한 일반 입력까지 멈춘다. 대상을 사람 몫이 아니라고 꾸며 보내도 하지 않는다.
+  await page.evaluate(
+    `document.body.insertAdjacentHTML("beforeend", '<input type="password" aria-label="비밀번호">'); true`,
+  );
+  const locked = await act({
+    ...now.base,
+    actId: actId(),
+    steps: [{ action: "type", target: now.target("이름"), text: "바꿈" }],
+  });
+  assert.deepEqual([locked.result.done, locked.result.stopped], [0, "changed"]);
   now = await screen();
   assert.equal(
     now.rows.find((row) => row.label === "결제하기").human_only,
@@ -157,6 +220,10 @@ try {
     ),
     [null, ""],
   );
+  await page.evaluate(
+    "document.querySelector('[type=password]').remove(); true",
+  );
+  now = await screen();
   const allowed = await act({
     ...now.base,
     actId: actId(),
@@ -165,8 +232,8 @@ try {
     ],
   });
   assert.deepEqual(
-    [allowed.result.done, await page.evaluate("window.paid || 0")],
-    [0, 0],
+    [allowed.result.done, await page.evaluate("window.paid")],
+    [0, undefined],
   );
 
   // 페이지 스크립트가 내장 함수를 바꿔 끼워도 사람 몫 판정이 그대로다
@@ -187,9 +254,9 @@ try {
     [
       tamperedPay.result.done,
       tamperedPay.result.stopped,
-      await page.evaluate("window.paid || 0"),
+      await page.evaluate("window.paid"),
     ],
-    [0, "changed", 0],
+    [0, "changed", undefined],
   );
   await page.evaluate(
     "[RegExp.prototype.test, Element.prototype.getAttribute] = window.kept; true",
@@ -215,7 +282,7 @@ try {
       before.code,
       await page.evaluate("[!!document.getElementById('gone'), window.saved]"),
     ],
-    ["page_changed", [true, null]],
+    ["page_changed", [true, 1]],
   );
   now = await screen();
   const middle = await act({
@@ -229,11 +296,11 @@ try {
   });
   assert.deepEqual(
     [middle.result.done, middle.result.stopped, middle.result.steps.length],
-    [0, "changed", 0],
+    [1, "changed", 1],
   );
   assert.deepEqual(await page.evaluate("[window.late, window.saved]"), [
     null,
-    null,
+    1,
   ]);
   const stale = checked(
     await act({
@@ -256,8 +323,61 @@ try {
     "page_changed",
   );
 
-  // 멈춤이 먼저 닿은 번호는 시작하지 않는다.
+  // 다른 요소에 가려진 단추는 상한까지 기다린 뒤 failed 로 멈춘다. 식으로 누르던 때와 달리 눌리지 않는다
+  await page.evaluate(`(() => { const cover = document.createElement("div"); cover.id = "cover";
+    cover.style.cssText = "position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.1)"; document.body.append(cover); return true; })()`);
+  now = await screen();
+  const covered = await act(
+    {
+      ...now.base,
+      actId: actId(),
+      steps: [{ action: "click", target: now.target("가려진 단추") }],
+    },
+    2500,
+  );
+  assert.deepEqual(
+    [
+      covered.result.done,
+      covered.result.stopped,
+      covered.result.steps.length,
+      await page.evaluate("window.coveredClicks"),
+    ],
+    [0, "failed", 1, undefined],
+  );
+
+  // 멈춤: 도는 조작은 하던 단계까지만 하고, 멈춤이 먼저 닿은 번호의 조작은 시작하지 않는다
+  const running = actId();
+  await page.evaluate(
+    "setTimeout(() => document.getElementById('cover').remove(), 1200); true",
+  );
+  const pending = act({
+    ...now.base,
+    actId: running,
+    steps: [
+      { action: "click", target: now.target("가려진 단추") },
+      { action: "click", target: now.target("보내기") },
+    ],
+  });
+  await delay(300);
   const stopStart = performance.now();
+  assert.deepEqual(await call("screen.stop", { actId: running }), {
+    ok: true,
+    result: {},
+  });
+  const stopMs = performance.now() - stopStart;
+  assert.ok(
+    stopMs < 500,
+    "멈춤이 조작의 줄을 섰다: " + Math.round(stopMs) + "ms",
+  );
+  const stopped = await pending;
+  assert.deepEqual(
+    [
+      stopped.result.done,
+      stopped.result.stopped,
+      await page.evaluate("[window.coveredClicks, window.saved]"),
+    ],
+    [1, "taken", [1, 1]],
+  );
   const early = actId();
   await call("screen.stop", { actId: early });
   const refused = await act({
@@ -266,55 +386,50 @@ try {
     steps: [{ action: "click", target: now.target("보내기") }],
   });
   assert.deepEqual(
-    [refused.result, await page.evaluate("window.saved || 0")],
-    [{ tabId, done: 0, stopped: "taken", steps: [] }, 0],
+    [refused.result, await page.evaluate("window.saved")],
+    [{ tabId, done: 0, stopped: "taken", steps: [] }, 1],
   );
 
-  const stopMs = performance.now() - stopStart;
-
-  // 실제 조작은 격리 공간에서 확인한 효과만 사용한다. 전송과 키 입력은 일으키지 않는다.
-  const safe = `<a href="/next?from=probe">다음 글</a>
-    <details><summary>펼치기</summary>내용</details>
-    <form action="/search" onsubmit="window.sent=1;return false">
-      <input aria-label="검색어" type="search" name="q" oninput="window.typed=1"><button>검색</button>
-    </form>`;
-  await page.evaluate(
-    "document.body.innerHTML=" + JSON.stringify(safe) + ";true",
-  );
-  const step = (at, label, action, args = {}) => ({
-    action,
-    target: at.target(label),
-    effect: at.rows.find((row) => row.label === label).effect,
-    ...args,
-  });
+  // 가려져 기다리는 사이 문서가 바뀌어 번호와 이름이 같은 단추가 새로 생겨도 그 단추를 누르지 않는다
+  const cover = `(() => { const cover = document.createElement("div"); cover.id = "cover";
+    cover.style.cssText = "position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.1)"; document.body.append(cover); return true; })()`;
+  await page.evaluate(cover);
   now = await screen();
-  await page.evaluate("document.forms[0].method='post';true");
-  const changed = await act({
-    ...now.base,
-    actId: actId(),
-    steps: [step(now, "검색", "click")],
-  });
+  const waiting = act(
+    {
+      ...now.base,
+      actId: actId(),
+      steps: [{ action: "click", target: now.target("가려진 단추") }],
+    },
+    3000,
+  );
+  await delay(300);
+  await page.evaluate("location.reload(); true").catch(() => {});
+  await delay(100);
+  await until(() =>
+    page
+      .evaluate(
+        "document.readyState === 'complete' && !document.getElementById('covered')",
+      )
+      .catch(() => false),
+  );
+  await page.evaluate(
+    "document.body.innerHTML=" + JSON.stringify(html) + "; true",
+  );
+  const replaced = await waiting;
   assert.deepEqual(
-    [changed.result.done, changed.result.stopped],
-    [0, "changed"],
+    [
+      replaced.result.done,
+      replaced.result.stopped !== undefined,
+      await page.evaluate("window.coveredClicks"),
+    ],
+    [0, true, undefined],
+    JSON.stringify(replaced),
   );
-  await page.evaluate("document.forms[0].method='get';true");
-  const staleTarget = await screen();
+
+  // 빠르기: 같은 페이지에서 동작마다 10번씩 잰 중앙값이다. 세 단계 조작은 체크 칸을 세 번 누른다
   await page.evaluate(
-    "document.querySelector('summary').textContent='다른 단추';true",
-  );
-  assert.equal(
-    checked(
-      await act({
-        ...staleTarget.base,
-        actId: actId(),
-        steps: [step(staleTarget, "펼치기", "click")],
-      }),
-    ).code,
-    "page_changed",
-  );
-  await page.evaluate(
-    "document.querySelector('summary').textContent='펼치기';true",
+    "document.body.innerHTML=" + JSON.stringify(html) + "; true",
   );
   const medians = {
     read: await median(() => call("screen.read", rules)),
@@ -325,7 +440,7 @@ try {
     const done = await act({
       ...at.base,
       actId: actId(),
-      steps: [step(at, "펼치기", "click", { free: true })],
+      steps: [{ action: "click", target: at.target("펼치기"), free: true }],
     });
     assert.equal(done.result?.done, 1, JSON.stringify(done));
   });
@@ -335,20 +450,14 @@ try {
       ...at.base,
       actId: actId(),
       steps: [
-        step(at, "검색어", "type", { text: "가나다" }),
-        step(at, "펼치기", "click"),
-        step(at, "검색어", "type", { text: "검색어" }),
+        { action: "type", target: at.target("이름"), text: "가나다" },
+        { action: "select", target: at.target("지역"), option: "부산" },
+        { action: "click", target: at.target("저장") },
       ],
     });
     assert.equal(done.result?.done, 3, JSON.stringify(done));
   });
 
-  assert.deepEqual(
-    await page.evaluate(
-      "[window.sent,window.typed,document.querySelector('input').value]",
-    ),
-    [null, null, "검색어"],
-  );
   // 링크의 목적지로 가기: 지금 목적지가 받은 주소와 같을 때만 간다
   now = await screen();
   const next = new URL("/next?from=probe", site).href;
@@ -358,7 +467,6 @@ try {
     steps: [
       {
         action: "goto",
-        effect: now.rows.find((row) => row.label === "다음 글").effect,
         target: now.target("다음 글"),
         href: next + "x",
         free: true,
@@ -369,7 +477,9 @@ try {
   const went = await act({
     ...now.base,
     actId: actId(),
-    steps: [step(now, "다음 글", "goto", { href: next, free: true })],
+    steps: [
+      { action: "goto", target: now.target("다음 글"), href: next, free: true },
+    ],
   });
   assert.deepEqual(
     [went.result?.done, went.result?.stopped],

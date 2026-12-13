@@ -110,6 +110,14 @@ export function readableAddress(address: string) {
 
 function validEffect(step: ActStep, actual: unknown) {
   const effect = step.effect ?? "";
+  if (effect === "approved")
+    return (
+      !step.free &&
+      !step.wide &&
+      step.action !== "goto" &&
+      typeof actual === "string" &&
+      actual !== "locked"
+    );
   if (effect.replace(/^checkout:/, "link:") !== actual) return false;
   switch (step.action) {
     case "goto":
@@ -118,7 +126,12 @@ function validEffect(step: ActStep, actual: unknown) {
         (effect.startsWith("link:") && readableAddress(step.href ?? ""))
       );
     case "click":
-      return /^(search|details):/.test(effect);
+      return (
+        /^(search|details):/.test(effect) ||
+        (step.free &&
+          (effect.startsWith("expand:") ||
+            (step.wide && effect.startsWith("wide:"))))
+      );
     case "type":
       return /^(query|quantity):/.test(effect);
     case "select":
@@ -183,10 +196,16 @@ async function perform(
     label: row.label,
     ...(step.free ? { free: true } : {}),
     ...(step.wide ? { wide: true } : {}),
-    ...(step.effect ? { effect: step.effect } : {}),
+    ...(step.effect && step.effect !== "approved"
+      ? { effect: step.effect }
+      : {}),
     seen,
   };
-  if (step.effect && (step.action === "type" || step.action === "click")) {
+  if (
+    step.effect &&
+    /^(query|quantity|search|details):/.test(step.effect) &&
+    (step.action === "type" || step.action === "click")
+  ) {
     const result = await driver.command({
       ...command,
       op: "safe",

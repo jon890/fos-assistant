@@ -112,7 +112,7 @@ class McpBrowserTabToolsTest {
     private static final String FREE = """
         {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"메일","elements":[
         {"ref":"e1","kind":"link","effect":"link:test","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
-        {"ref":"e2","kind":"button","effect":"details:test","label":"더 보기","free_click":true},
+        {"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true},
         {"ref":"e3","kind":"input","label":"검색","input_type":"text"},
         {"ref":"e4","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true}]}}}""";
 
@@ -814,6 +814,24 @@ class McpBrowserTabToolsTest {
         assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
             .satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP));
+    }
+
+
+    @Test
+    @DisplayName("읽은 검색 단추는 카드 없이 누르고 화면을 다시 확인하라고 안내한다")
+    void clicksVerifiedButton() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e1","kind":"button","label":"검색","effect":"search:test"}""");
+        readBeforeAction();
+        JsonNode result = call("browser_page_act", act("e1", "click", null));
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(text(result)).contains("done", "browser_page_read").doesNotContain("approval_requested");
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo(BrowserScreenLink.CLICK);
+            assertThat(step.target().ref()).isEqualTo("e1");
+            assertThat(step.target().label()).isEqualTo("검색");
+        }));
     }
 
 

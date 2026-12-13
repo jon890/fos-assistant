@@ -247,35 +247,42 @@
       : null;
   };
   const effectOf = (el, row) => {
+    if (locked) return "locked";
     if (
-      locked ||
       row.human_only ||
       row.disabled ||
       row.readonly ||
       row.toggle ||
       el.hasAttribute("formaction") ||
       el.hasAttribute("formmethod") ||
-      el.hasAttribute("formtarget") ||
-      el.hasAttribute("onclick")
+      el.hasAttribute("formtarget")
     )
       return "blocked";
     const form = el.form;
     const tag = el.tagName.toLowerCase();
     const search = searchInput(form);
-    const type =
-      tag === "a" && row.free_click && !el.hasAttribute("download")
-        ? "link"
-        : tag === "summary" && el.parentElement?.tagName === "DETAILS"
-          ? "details"
-          : search && search === el
-            ? "query"
-            : search && el.type === "submit"
-              ? "search"
-              : tag === "select" && !el.multiple
-                ? "option"
-                : tag === "input" && el.type === "number"
-                  ? "quantity"
-                  : "blocked";
+    // 읽기 전용 누르기의 범위는 서버가 정한다. 승인한 양식은 이 분류로 권한을 넓히지 않는다.
+    const kindOfEffect = () => {
+      if (row.click_kind && !form) return "wide";
+      if (
+        row.free_click &&
+        !form &&
+        tag === "button" &&
+        el.hasAttribute("aria-expanded")
+      )
+        return "expand";
+      if (el.hasAttribute("onclick")) return "blocked";
+      if (tag === "a" && row.free_click && !el.hasAttribute("download"))
+        return "link";
+      if (tag === "summary" && el.parentElement?.tagName === "DETAILS")
+        return "details";
+      if (search && search === el) return "query";
+      if (search && el.type === "submit") return "search";
+      if (tag === "select" && !el.multiple) return "option";
+      if (tag === "input" && el.type === "number") return "quantity";
+      return "blocked";
+    };
+    const type = kindOfEffect();
     if (type === "blocked") return type;
     const proof = JSON.stringify([
       tag,
@@ -402,6 +409,7 @@
       row.kind !== command.kind ||
       row.label !== command.label ||
       row.human_only ||
+      row.effect === "locked" ||
       (command.effect !== undefined && command.effect !== row.effect) ||
       row.disabled ||
       // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다

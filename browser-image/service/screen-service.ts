@@ -299,7 +299,11 @@ export class ScreenService {
               playwrightDriver(selected.page, session, selected.engine),
               () => signal.aborted,
             );
-            if (act?.steps.some((step) => step.effect)) {
+            if (
+              act?.steps.some(
+                (step) => step.effect && step.effect !== "approved",
+              )
+            ) {
               const guard = await fetchGuard(
                 session,
                 () => windows.closeOpened(id),

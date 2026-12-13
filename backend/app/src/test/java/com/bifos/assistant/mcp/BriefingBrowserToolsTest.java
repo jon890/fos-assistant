@@ -96,14 +96,14 @@ class BriefingBrowserToolsTest {
     private static final String CALENDAR = """
         {"result":{"value":{"url":"https://mail.example.com/inbox","title":"달력","text":"11월 4일 10시 회의","elements":[
         {"ref":"e1","kind":"link","effect":"link:test","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
-        {"ref":"e2","kind":"button","label":"다음 달","click_kind":"undecided"},
-        {"ref":"e3","kind":"button","label":"주간","click_kind":"tab_like"},
-        {"ref":"e4","kind":"button","label":"일정 삭제","click_kind":"undecided"},
+        {"ref":"e2","kind":"button","label":"다음 달","effect":"wide:test","click_kind":"undecided"},
+        {"ref":"e3","kind":"button","label":"주간","effect":"wide:test","click_kind":"tab_like"},
+        {"ref":"e4","kind":"button","label":"일정 삭제","effect":"wide:test","click_kind":"undecided"},
         {"ref":"e5","kind":"button","label":"검색"},
         {"ref":"e6","kind":"input","label":"제목","input_type":"text"},
         {"ref":"e7","kind":"link","effect":"link:test","label":"광고","href":"https://ads.example.org/landing","free_click":true},
-        {"ref":"e8","kind":"link","effect":"link:test","label":"링크 메뉴","href":"https://ads.example.org/menu","click_kind":"tab_like"},
-        {"ref":"e9","kind":"link","effect":"link:test","label":"월간","href":"https://mail.example.com/month","click_kind":"tab_like"}]}}}""";
+        {"ref":"e8","kind":"link","label":"링크 메뉴","href":"https://ads.example.org/menu","effect":"wide:test","click_kind":"tab_like"},
+        {"ref":"e9","kind":"link","label":"월간","href":"https://mail.example.com/month","effect":"wide:test","click_kind":"tab_like"}]}}}""";
 
     @LocalServerPort
     int port;
@@ -237,7 +237,7 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("브리핑 루트는 꺼진 브라우저를 켜서 넣은 웹 서비스를 열고 읽으며, 효과가 불분명한 단추를 거절하고 링크만 열며, 대화에 화면 카드나 알림 줄을 남기지 않는다")
+    @DisplayName("브리핑 루트는 꺼진 브라우저를 켜서 넣은 웹 서비스를 열고 읽으며, 넘기는 단추와 탭을 카드 없이 누르고, 대화에 화면 카드나 알림 줄을 남기지 않는다")
     void briefingRootReadsRegisteredService() throws Exception {
         briefing(CheckTrigger.BRIEFING);
 
@@ -256,11 +256,11 @@ class BriefingBrowserToolsTest {
         assertThat(elements.get(2).path("free_click").asBoolean()).as("주간").isTrue();
         assertThat(elements.get(3).has("free_click")).as("일정 삭제").isFalse();
         assertThat(elements.get(4).has("free_click")).as("검색").isFalse();
-        assertThat(isError(next)).as(text(next)).isTrue();
-        assertThat(isError(week)).as(text(week)).isTrue();
+        assertThat(isError(next)).as(text(next)).isFalse();
+        assertThat(isError(week)).as(text(week)).isFalse();
         assertThat(isError(link)).as(text(link)).isFalse();
         assertThat(service.acts).flatExtracting(BrowserScreenLink.Act::steps)
-            .extracting(BrowserScreenLink.ActStep::action).containsExactly(BrowserScreenLink.GOTO);
+            .anySatisfy(step -> assertThat(step.target().ref().equals("e2") && step.wide()).as("넓힌 표시를 단 누르기").isTrue());
         assertThat(actions.findAll()).isEmpty();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).as("화면 카드와 알림 줄").isEmpty();
         assertThat(outcomes.finish(dad.id(), run.id(), List.of())).isEmpty();

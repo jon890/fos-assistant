@@ -66,10 +66,14 @@ public final class BrowserEffects {
         if (!readable(source) || step.target().human() || step.allowHuman() || step.effect() == null) {
             return false;
         }
+        if ("approved".equals(step.effect())) {
+            return !step.free() && !step.wide() && List.of(BrowserScreenLink.TYPE, BrowserScreenLink.SELECT, BrowserScreenLink.CLICK).contains(step.action());
+        }
         String kind = step.effect().split(":", 2)[0];
         return switch (step.action()) {
             case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind);
-            case BrowserScreenLink.CLICK -> "details".equals(kind) || "search".equals(kind);
+            case BrowserScreenLink.CLICK -> "details".equals(kind) || "search".equals(kind)
+                || step.free() && ("expand".equals(kind) || step.wide() && "wide".equals(kind));
             case BrowserScreenLink.TYPE -> "query".equals(kind) || "quantity".equals(kind);
             case BrowserScreenLink.SELECT -> "option".equals(kind);
             default -> false;

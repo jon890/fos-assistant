@@ -8,6 +8,7 @@ import {
   type ActDriver,
   type ActRequest,
   parseAct,
+  playwrightDriver,
   readableAddress,
   runAct,
   untilExpired,
@@ -1106,3 +1107,139 @@ test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리
     assert.equal(readableAddress("https://shop.test/" + path), false, path);
   }
 });
+
+test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이 되면 멈춘다", async () => {
+  const { driver, calls } = fakeScreen(
+    [
+      { ref: "e1", kind: "input", label: "이름", effect: "blocked" },
+      {
+        ref: "e2",
+        kind: "button",
+        label: "저장",
+        effect: "wide:button",
+        click_kind: "undecided",
+      },
+    ],
+    {
+      after: (_, page) => {
+        page.elements[1].effect = "locked";
+      },
+    },
+  );
+  const steps = [
+    {
+      action: "type",
+      target: target("e1", "input", "이름"),
+      text: "김하나",
+      effect: "approved",
+    },
+    {
+      action: "click",
+      target: target("e2", "button", "저장"),
+      effect: "approved",
+    },
+  ];
+  const result = await run(driver, request(steps));
+  assert.equal(result.done, 1);
+  assert.equal(result.stopped, "changed");
+  assert.deepEqual(calls, ["focus e1", "insert 김하나"]);
+});
+
+test(
+  "격리 Chromium에서 승인한 글 초안과 체크 칸, 브리핑 탭은 조작하고 인증 화면은 거절한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosapproved";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<!doctype html><input aria-label="이름"><div contenteditable="true" aria-label="본문" style="height:40px"></div>
+<select aria-label="지역"><option>서울</option><option>부산</option></select><input type="checkbox" aria-label="동의">
+<button onclick="this.dataset.saved='yes'">저장</button><button role="tab" onclick="this.dataset.tab='yes'">주간</button>
+<button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">더 보기</button>`,
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto(URL_NOW);
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      const raw = (await driver.read()) as {
+        document: string;
+        elements: Element[];
+      };
+      const rows = screenRows(raw, publicUrl);
+      const step = (idx: number, action: string, extra: object = {}) => ({
+        action,
+        target: targetRow(rows[idx]),
+        effect: "approved",
+        ...extra,
+      });
+      const perform = (steps: object[]) =>
+        run(driver, { ...request(steps), document: raw.document });
+      const batch = await perform([
+        step(0, "type", { text: "홍길동" }),
+        step(1, "type", { text: "초안" }),
+        step(2, "select", { option: "부산" }),
+        step(3, "click"),
+        step(4, "click"),
+      ]);
+      assert.equal(batch.done, 5, JSON.stringify(batch));
+      assert.equal(await page.getByLabel("이름").inputValue(), "홍길동");
+      assert.equal(await page.getByLabel("본문").innerText(), "초안");
+      assert.equal(await page.getByLabel("지역").inputValue(), "부산");
+      assert.equal(await page.getByLabel("동의").isChecked(), true);
+      assert.equal(
+        await page.getByText("저장").getAttribute("data-saved"),
+        "yes",
+      );
+      for (const idx of [5, 6]) {
+        const result = await perform([
+          step(idx, "click", {
+            free: true,
+            wide: idx === 5,
+            effect: raw.elements[idx].effect,
+          }),
+        ]);
+        assert.equal(result.done, 1, JSON.stringify(result));
+      }
+      assert.equal(
+        await page.getByText("주간").getAttribute("data-tab"),
+        "yes",
+      );
+      assert.equal(
+        await page.getByText("더 보기").getAttribute("aria-expanded"),
+        "true",
+      );
+      await page.evaluate(() =>
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          '<input type="password">',
+        ),
+      );
+      assert.equal(
+        (await perform([step(0, "type", { text: "바뀜" })])).done,
+        0,
+      );
+      assert.equal(await page.getByLabel("이름").inputValue(), "홍길동");
+    } finally {
+      await browser.close();
+    }
+  },
+);
