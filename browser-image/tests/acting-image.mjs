@@ -1,6 +1,15 @@
 // 실제 이미지에서 주소로 가기, 승인 없는 누르기, 묶음 조작, 멈춤을 합성 페이지로 확인한다. 화면은 중계 손님으로 꾸미고 들여다본다.
-const act = (body, deadline = 15000) =>
-  call("screen.act", { ...rules, ...body }, "tool", deadline);
+// 승인 카드의 요청과 승인 없이 열 수 있는 요소를 구분해 서버가 보내는 효과를 재현한다.
+const act = (body, deadline = 15000) => {
+  const steps = body.steps.map(
+    ({ target: { effect, ...target }, ...step }) => ({
+      ...step,
+      target,
+      effect: step.free ? effect : "approved",
+    }),
+  );
+  return call("screen.act", { ...rules, ...body, steps }, "tool", deadline);
+};
 let sequence = 0;
 const actId = () => "probe-act-" + ++sequence;
 const privateUrl = site + "act?q=probe-private-query";
@@ -59,7 +68,7 @@ async function screen() {
         each.human_only === true,
       ]);
     }
-    return { ...made, ...change };
+    return { ...made, effect: row.effect, ...change };
   };
   return {
     base: {
@@ -74,13 +83,12 @@ async function screen() {
 const html = `
   <a href="/next?from=probe">다음 글</a>
   <button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');window.trusted=event.isTrusted">펼치기</button>
-  <input aria-label="이름" value="앞 글">
+  <form><input aria-label="이름" value="앞 글"></form>
   <select aria-label="지역"><option>서울</option><option>부산</option></select>
   <div contenteditable="true" aria-label="본문" style="min-height:40px;border:1px solid"></div>
   <input type="checkbox" aria-label="동의">
   <button onclick="window.saved=(window.saved||0)+1">저장</button>
   <button onclick="window.paid=(window.paid||0)+1">결제하기</button>
-  <input type="password" aria-label="비밀번호">
   <button onclick="document.getElementById('gone').remove()">지우기</button><button id="gone" onclick="window.late=1">사라질 단추</button>
   <button id="covered" onclick="window.coveredClicks=(window.coveredClicks||0)+1" style="position:relative">가려진 단추</button>`;
 try {
@@ -159,7 +167,16 @@ try {
     1,
   ]);
 
-  // 사람 몫 단추와 비밀 칸은 allowHuman 없이 누르지도 채우지도 않는다. 대상을 사람 몫이 아니라고 꾸며 보내도 하지 않는다
+  // 같은 양식에 인증 칸이 생기면 앞서 승인한 일반 입력도 멈춘다. 대상을 사람 몫이 아니라고 꾸며 보내도 하지 않는다.
+  await page.evaluate(
+    `document.querySelector("form").insertAdjacentHTML("beforeend", '<input type="password" aria-label="비밀번호">'); true`,
+  );
+  const locked = await act({
+    ...now.base,
+    actId: actId(),
+    steps: [{ action: "type", target: now.target("이름"), text: "바꿈" }],
+  });
+  assert.deepEqual([locked.result.done, locked.result.stopped], [0, "changed"]);
   now = await screen();
   assert.equal(
     now.rows.find((row) => row.label === "결제하기").human_only,
@@ -203,6 +220,10 @@ try {
     ),
     [null, ""],
   );
+  await page.evaluate(
+    "document.querySelector('[type=password]').remove(); true",
+  );
+  now = await screen();
   const allowed = await act({
     ...now.base,
     actId: actId(),
@@ -212,7 +233,7 @@ try {
   });
   assert.deepEqual(
     [allowed.result.done, await page.evaluate("window.paid")],
-    [1, 1],
+    [0, undefined],
   );
 
   // 페이지 스크립트가 내장 함수를 바꿔 끼워도 사람 몫 판정이 그대로다
@@ -235,7 +256,7 @@ try {
       tamperedPay.result.stopped,
       await page.evaluate("window.paid"),
     ],
-    [0, "changed", 1],
+    [0, "changed", undefined],
   );
   await page.evaluate(
     "[RegExp.prototype.test, Element.prototype.getAttribute] = window.kept; true",

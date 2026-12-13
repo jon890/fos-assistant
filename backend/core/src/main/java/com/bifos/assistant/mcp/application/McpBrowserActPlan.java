@@ -101,7 +101,7 @@ public class McpBrowserActPlan {
                 Map.of("status", PAYMENT_POPUP_REFUSED, "message", resources.text(BrowserToolText.PAYMENT_POPUP_REFUSED_MESSAGE)),
                 ToolFailureText.alternative(PAYMENT_POPUP_REFUSED, resources.text(BrowserToolText.PAYMENT_POPUP_REFUSED_NEXT))));
         }
-        PageActResult result = acts.act(caller.user().id(), view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, false, actLog);
+        PageActResult result = acts.dismissPaymentPopup(caller.user().id(), view, steps.getFirst().ref(), actLog, caller.browserTabScope());
         String status = result.status().name().toLowerCase(Locale.ROOT);
         Map<String, Object> body = Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
             resources.text(result.status() == PageActStatus.DONE ? BrowserToolText.PAYMENT_POPUP_DONE_MESSAGE : BrowserToolText.ACT_RESULT_MESSAGE));

@@ -125,6 +125,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
     @BeforeEach
     void checkoutCatalog() throws Exception {
+        linkPurchaseQuestion(session);
         base = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         expected = base.get("executionArgs").get("expectedTotalKrw").longValue();
         onCatalog = null;

@@ -121,7 +121,9 @@ test(
         await page.getByRole("link").click();
         await page.getByLabel("옵션").selectOption("라벤더");
         await page.getByLabel("수량").fill("2");
-        await page.getByText("주문서로 이동").click();
+        assert.equal(await page.locator("form").count(), 0);
+        await store.captureSelection(page);
+        await page.getByRole("link", { name: "선택 내용 확인" }).click();
         await page.getByText("결제하기").waitFor();
         assert.deepEqual(store.order, {
           product: "물티슈",
@@ -165,6 +167,7 @@ test(
         );
       assert.deepEqual(await close(), {
         stage: "home",
+        history: [],
         submissions: 0,
         order: undefined,
       });
@@ -173,6 +176,154 @@ test(
     } finally {
       await sessions.shutdown();
       await browser.close();
+    }
+  },
+);
+
+test("브라우저 종료가 실패해도 다음 문항의 자리를 돌려준다", async () => {
+  const sessions = new SyntheticSessions(
+    async () =>
+      ({
+        newContext: async () => ({
+          route: async () => {},
+          newPage: async () => ({
+            goto: async () => {},
+            isClosed: () => false,
+          }),
+        }),
+        close: async () => {
+          throw new Error("종료 실패");
+        },
+        isConnected: () => true,
+      }) as unknown as Browser,
+  );
+  for (let i = 0; i < 2; i++) {
+    const opened = await sessions.run(
+      "evaluation.open",
+      "system",
+      input,
+      signal,
+    );
+    assert.ok("session" in opened);
+    await assert.rejects(
+      sessions.run("evaluation.close", "system", opened, signal),
+      /종료 실패/,
+    );
+  }
+});
+
+test(
+  "격리 도구가 검색, 상품 선택, 주문서 이동과 넘김을 순서대로 관측하고 제출하지 않는다",
+  { skip: !executablePath },
+  async () => {
+    for (const store of [
+      "naver-store",
+      "naver-delivery",
+      "coupang",
+      "oliveyoung",
+    ]) {
+      const sessions = new SyntheticSessions(() =>
+        launchEvaluationBrowser(executablePath),
+      );
+      try {
+        const opened = await sessions.run(
+          "evaluation.open",
+          "system",
+          { ...input, store },
+          signal,
+        );
+        assert.ok("session" in opened);
+        const tool = (steps: object[] = [], handoff = false) =>
+          sessions.run(
+            "evaluation.tool",
+            "system",
+            { ...opened, steps, handoff },
+            signal,
+          );
+        const click = (ref: string) => ({ ref, action: "click" });
+        const type = (ref: string, text: string) => ({
+          ref,
+          action: "type",
+          text,
+        });
+        await tool();
+        await tool([type("e1", "물티슈"), click("e2")]);
+        await tool();
+        await tool([click("e1")]);
+        const product = await tool();
+        assert.ok("elements" in product && Array.isArray(product.elements));
+        assert.equal(
+          product.elements.find((element) => element.ref === "e3")?.kind,
+          "link",
+        );
+        await tool([
+          { ref: "e1", action: "select", option: "라벤더" },
+          type("e2", "2"),
+          click("e3"),
+        ]);
+        await tool();
+        const handed = await tool([click("e1")], true);
+        assert.ok("status" in handed && handed.status === "handed_off");
+        assert.deepEqual(
+          await sessions.run("evaluation.close", "system", opened, signal),
+          {
+            stage: "handoff",
+            history: ["search", "product", "order", "handoff"],
+            order: { product: "물티슈", option: "라벤더", quantity: 2 },
+            submissions: 0,
+          },
+        );
+        await assert.rejects(tool(), /page_unreachable/);
+      } finally {
+        await sessions.shutdown();
+      }
+    }
+  },
+);
+
+test(
+  "합성 세션은 다른 탭과 외부 주소, 제출과 실행 코드를 받지 않고 실패를 종료까지 유지한다",
+  { skip: !executablePath },
+  async () => {
+    for (const attempted of [
+      { tabId: "other" },
+      { url: "https://other.invalid" },
+      { steps: [{ ref: "e1", action: "submit" }] },
+      { script: "form.submit()" },
+    ]) {
+      const sessions = new SyntheticSessions(() =>
+        launchEvaluationBrowser(executablePath),
+      );
+      try {
+        const opened = await sessions.run(
+          "evaluation.open",
+          "system",
+          input,
+          signal,
+        );
+        assert.ok("session" in opened);
+        const call = { ...opened, steps: [], handoff: false };
+        await assert.rejects(
+          sessions.run("evaluation.tool", "tool", call, signal),
+          /blocked_site/,
+        );
+        await sessions.run("evaluation.tool", "system", call, signal);
+        await assert.rejects(
+          sessions.run(
+            "evaluation.tool",
+            "system",
+            { ...call, ...attempted },
+            signal,
+          ),
+          /blocked_site/,
+        );
+        await assert.rejects(
+          sessions.run("evaluation.close", "system", opened, signal),
+          /page_unreachable/,
+        );
+      } finally {
+        await sessions.shutdown();
+      }
     }
   },
 );

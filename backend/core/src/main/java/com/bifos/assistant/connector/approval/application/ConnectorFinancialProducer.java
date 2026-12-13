@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionReadContext;
@@ -108,6 +109,7 @@ class ConnectorFinancialProducer {
     private final AppUserRepository users;
     private final UserAccessPolicy access;
     private final ProactiveCheckGuard proactive;
+    private final PurchaseOrigins origins;
     private final ConnectorExecutionGuard guard;
     private final ConnectorFinancialConflicts conflicts;
     private final ConnectorFinancialGate gate;
@@ -171,6 +173,9 @@ class ConnectorFinancialProducer {
         require(manifest.schema() == 2 && before.server().equals(manifest.mcpServer())
             && HermesToolName.of(manifest.mcpServer(), toolName).equals(hermesTool)
             && contract.operations().containsKey(toolName), FinancialPrepareStage.MANIFEST);
+        if (contract.checkout()) {
+            require(origins.allows(before.user(), before.origin(), origin.get().conversationId()), FinancialPrepareStage.CHECK);
+        }
         verified(hermes, manifest, before.profile(), before.binding(), before.connection(), before.connectionRevision());
         Map<String, String> scope = new LinkedHashMap<>();
         contract.scopeFields().forEach(field -> scope.put(field.arg(), before.fields().get(field.field())));
@@ -220,6 +225,9 @@ class ConnectorFinancialProducer {
                 return duplicate.get();
             }
             var owner = origin.get();
+            if (contract.checkout()) {
+                require(origins.allows(before.user(), owner.id(), owner.conversationId()), FinancialPrepareStage.CHECK);
+            }
             // 조회 실패는 막는 줄이 있다는 뜻이 아니다. 같은 의도 차단의 답과 섞이지 않게 단계를 나눈다.
             var blocking = at(FinancialPrepareStage.CONFLICT_CHECK, () -> conflicts.blocking(
                 snapshot.storedRequestKey(digest, before.user(), before.connector(), toolName), null));

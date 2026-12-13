@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
@@ -63,6 +64,7 @@ class CheckoutDrafts {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
     private final ConnectorBindingRepository bindings;
+    private final PurchaseOrigins origins;
     private final LastPurchaseCard lastCards;
     private final AgentExecutionRepository executions;
     private final ExecutionQuestions questions;
@@ -115,6 +117,9 @@ class CheckoutDrafts {
 
 
     String resume(CurrentUser user, AgentExecution caller, ProductOffer offer, String stuck, boolean end) {
+        if (!origins.allowsOffer(user.id(), offer.originExecutionId(), offer.conversationId(), caller.id())) {
+            throw unavailable();
+        }
         if (browsers.held(user.id())) {
             return "주문서 준비를 이어 갈 수 없어요. 열린 탭을 확인해 주세요.";
         }
@@ -191,7 +196,8 @@ class CheckoutDrafts {
     private Preparation prepareLocked(CurrentUser user, AgentExecution caller, UUID offerId, String stuck, boolean end, Tools tool, boolean granted) {
         var row = locked(user, offerId);
         var binding = binding(row);
-        if (!Objects.equals(caller.agentId(), binding.agent().id()) || !Objects.equals(caller.userId(), row.userId())
+        if (!origins.allowsOffer(user.id(), row.originExecutionId(), row.conversationId(), caller.id())
+            || !Objects.equals(caller.agentId(), binding.agent().id()) || !Objects.equals(caller.userId(), row.userId())
             || !Objects.equals(caller.conversationId(), row.conversationId())) {
             throw unavailable();
         }
@@ -258,7 +264,8 @@ class CheckoutDrafts {
         var row = locked(user, offerId);
         var draft = read(row).filter(prep.draft()::equals).orElseThrow(CheckoutDrafts::unavailable);
         var binding = binding(row);
-        if (!matches(draft, binding) || !clock.instant().isBefore(draft.expiry())) {
+        if (!origins.allows(user.id(), caller.id(), row.conversationId())
+            || !matches(draft, binding) || !clock.instant().isBefore(draft.expiry())) {
             throw unavailable();
         }
         String state = result == null ? null : CheckoutSheetReader.text(result, "status");
@@ -301,6 +308,9 @@ class CheckoutDrafts {
 
 
     String suggest(CurrentUser user, AgentExecution caller, UUID offerId, String pointsMode, UUID cardId) {
+        if (!origins.allows(user.id(), caller.id(), caller.conversationId())) {
+            throw unavailable();
+        }
         return new TransactionTemplate(transactionManager).execute(status -> {
             var row = locked(user, offerId);
             var draft = read(row).orElseThrow(CheckoutDrafts::unavailable);
@@ -350,7 +360,7 @@ class CheckoutDrafts {
         var origin = executions.findById(draft.executionId()).orElseThrow(CheckoutDrafts::unavailable);
         PurchasePaymentEvidence evidence = null;
         if (request.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
-            if (browsers.held(offer.userId())) {
+            if (!origins.allowsOffer(offer.userId(), offer.originExecutionId(), offer.conversationId(), origin.id()) || browsers.held(offer.userId())) {
                 throw unavailable();
             }
             try {

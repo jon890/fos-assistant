@@ -32,7 +32,6 @@ import com.bifos.assistant.shared.contract.common.PurchaseApprovalView;
 import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;
-import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.net.URI;
@@ -118,6 +117,7 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
 
     @BeforeEach
     void offerCatalog() throws Exception {
+        linkPurchaseQuestion(session);
         checkout = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
             .get("payload").deepCopy();
@@ -290,6 +290,8 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
         var caller = owners.resolve(profile, session, session);
         long message = messages.findByConversationIdOrderByIdAsc(conversationId()).reversed().stream()
             .filter(row -> row.role() == MessageRole.USER).findFirst().orElseThrow().id();
+        // 대역이 같은 실행 줄을 재사용하므로 새 판매처 선택 질문으로 바꾼다.
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", caller.treeRootId());
         questions.link(caller.treeRootId(), message);
         doAnswer(invocation -> {
             JsonNode asked = JSON.readTree((String)invocation.getArgument(3));
@@ -358,7 +360,7 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
             .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(input)))
             .build();
         // 요청마다 HttpClient 를 만들고 닫으면 가상 스레드에서 close() 가 수 초씩 걸려 백그라운드 대기 상한을 넘긴다. 하나를 함께 쓴다
-        return InternalResponseContract.check(CLAIM_HTTP.send(request, HttpResponse.BodyHandlers.ofString()));
+        return CLAIM_HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
 

@@ -1,0 +1,86 @@
+package com.bifos.assistant.browser.domain;
+
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class BrowserEffects {
+    // 주문 목록처럼 읽는 주소와 구별해 주문서와 결제 실행 경로, 결제 호스트만 막는다.
+    private static final Pattern SENSITIVE = Pattern.compile(
+        "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
+            + "checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|"
+            + "order[-_./]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|"
+            + "(?:purchase|place|submit|confirm)[-_./]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])");
+
+
+    public static boolean readable(String address) {
+        if (address == null) {
+            return false;
+        }
+        try {
+            URI url = URI.create(address);
+            if (url.getHost() == null || url.getRawUserInfo() != null || !List.of("https", "http").contains(url.getScheme())
+                || sensitive(url.getHost()) || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
+                return false;
+            }
+            // 검색어와 돌아갈 주소는 실행할 동작이 아니다. 쿼리는 이름만 검사한다.
+            if (url.getRawQuery() != null) {
+                for (String field : url.getRawQuery().split("&")) {
+                    if (sensitive(field.split("=", 2)[0])) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
+    private static boolean sensitive(String value) {
+        String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+        return decoded.contains("%") || SENSITIVE.matcher(decoded).find();
+    }
+
+
+    /** 허용한 주문서 경로의 경계와 일치해야 한다. 제출과 임의 인자가 붙은 이동은 받지 않는다. */
+    public static boolean checkout(String address, List<String> pages) {
+        try {
+            URI url = URI.create(address);
+            return "https".equals(url.getScheme()) && url.getHost() != null && url.getRawUserInfo() == null
+                && url.getRawQuery() == null && url.getRawFragment() == null && !address.contains("%") && url.normalize().equals(url)
+                && !address.toLowerCase(Locale.ROOT).matches(".*(submit|payment|confirm|charge|paynow|/pay(?:/|$)|buy).*")
+                && pages.stream().anyMatch(page -> address.equals(page) || address.startsWith(page.endsWith("/") ? page : page + "/"));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
+    public static boolean allows(String source, ActStep step) {
+        if (!readable(source) || step.target().human() || step.allowHuman() || step.effect() == null) {
+            return false;
+        }
+        if ("approved".equals(step.effect())) {
+            return !step.free() && !step.wide() && List.of(BrowserScreenLink.TYPE, BrowserScreenLink.SELECT, BrowserScreenLink.CLICK).contains(step.action());
+        }
+        String kind = step.effect().split(":", 2)[0];
+        return switch (step.action()) {
+            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind);
+            case BrowserScreenLink.CLICK -> "details".equals(kind) || "search".equals(kind)
+                || step.free() && ("expand".equals(kind) || step.wide() && "wide".equals(kind));
+            case BrowserScreenLink.TYPE -> "query".equals(kind) || "quantity".equals(kind);
+            case BrowserScreenLink.SELECT -> "option".equals(kind);
+            default -> false;
+        };
+    }
+}

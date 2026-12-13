@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -65,6 +66,9 @@ public class McpTaskKnowledgeRead {
 
     public Map<String, Object> read(McpCaller caller, JsonNode arguments) {
         var assigned = routes.evaluation(caller.user().id(), caller.originExecution().conversationId());
+        if (assigned.isEmpty() && RunSession.synthetic(caller.originExecution().hermesSessionId())) {
+            return McpToolService.failure(ToolFailureText.askUser("합성 평가 세션이 끝났습니다."));
+        }
         if (assigned.isPresent()) {
             if (arguments.has("topic")) {
                 return result(Map.of("items", List.of()));
@@ -95,7 +99,7 @@ public class McpTaskKnowledgeRead {
         personal.stream().filter(item -> site.get().equals(TaskKnowledge.siteOf(item)))
             .filter(item -> key.isEmpty() || key.equals(TaskKnowledge.sectionOf(item)))
             .forEach(item -> items.add(personalItem(caller, item)));
-        playbooks.find(site.get()).map(book -> PlaybookRoutes.select(book, false)).ifPresent(playbook -> items.add(playbook.playbook().common()
+        playbooks.find(site.get()).map(PlaybookRoutes::ordinary).ifPresent(playbook -> items.add(playbook.playbook().common()
             ? commonItem(caller, playbook)
             : sharedItem(caller, playbook, key)));
         return items.isEmpty() ? sites(personal) : result(Map.of("items", items));

@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
+import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
 import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -80,6 +82,7 @@ public class BrowserPageActs {
     private final WorkLogWriter workLogs;
     private final WorkLogResults workLogResults;
     private final BackgroundTasks background;
+    private final BrowserCheckoutPages checkoutPages;
 
 
     /**
@@ -92,26 +95,46 @@ public class BrowserPageActs {
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      * @throws IllegalStateException 서비스에 닿지 못했다. 단계가 실제로 됐을 수 있다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
      */
+    public PageActResult actApproved(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
+        return act(userId, view, new Approved(screen, steps, stop, Authority.CARD, actLog, List.of()), null, null);
+    }
+
+
+    /** 별도의 승인이나 구매 허락이 없는 도구 실행이다. */
     public PageActResult act(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
-        return act(userId, view, new Approved(screen, steps, stop, false, actLog, List.of()), null, null);
+        return act(userId, view, new Approved(screen, steps, stop, Authority.TOOL, actLog, List.of()), null, null);
     }
 
 
     /**
-     * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). {@code allowHuman} 이면 마지막
-     * 단계의 사람 몫 단추를 누른다. 비밀 칸에는 넣지 않는다. 구매 허락을 쓰면 보내기 전에 같은 범위의 구매 탭이고 주소가 판정 때와 같은지 확인한다.
+     * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 사람 몫 단추는 누르지 않는다. 비밀 칸에는 넣지 않는다. 구매 허락을 쓰면 보내기 전에 같은 범위의 구매 탭이고 주소가 판정 때와 같은지 확인한다.
      * 각 단계는 다른 화면 조작과 같이 조작 요청 전에 작업 기록을 남긴다.
      */
     public PageActResult act(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
         String expectedUrl, PageActLog actLog, BrowserTabScope purchaseScope) {
-        return act(userId, view, new Approved(screen, steps, stop, purchaseScope != null && allowHuman, actLog, List.of()), expectedUrl, purchaseScope);
+        return act(userId, view, new Approved(screen, steps, stop, purchaseScope == null ? Authority.TOOL : Authority.PURCHASE, actLog, List.of()), expectedUrl, purchaseScope);
+    }
+
+
+    /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
+    public PageActResult confirmPayment(Long userId, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
+        var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
+        return act(userId, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
+    }
+
+
+    /** 결제 뒤 정리 중인 넘긴 탭에서 별도 판단과 일치한 거절 단추 하나만 누른다. */
+    public PageActResult dismissPaymentPopup(Long userId, PageActScreen view, String ref, PageActLog actLog, BrowserTabScope scope) {
+        ScreenRead seen = Objects.requireNonNull(view.seen());
+        var command = new Approved(seen.read().screen(List.of(ref)), List.of(PageStep.click(ref)), false, Authority.PAYMENT_DISMISS, actLog, List.of());
+        return act(userId, view, command, seen.documentUrl(), Objects.requireNonNull(scope));
     }
 
 
     /** 검증한 주문서 주소로만 읽기 이동한다. 링크를 눌러 사이트의 클릭 처리기를 실행하지 않는다. */
     public PageActResult prepareCheckout(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop,
         String expectedUrl, List<String> checkoutPages, PageActLog actLog) {
-        return act(userId, view, new Approved(screen, steps, stop, false, actLog, List.copyOf(checkoutPages)), expectedUrl, null);
+        return act(userId, view, new Approved(screen, steps, stop, Authority.PREPARATION, actLog, List.copyOf(checkoutPages)), expectedUrl, null);
     }
 
 
@@ -169,7 +192,9 @@ public class BrowserPageActs {
         if (!read.screen(steps.stream().map(PageStep::ref).toList()).equals(approved.screen())) {
             return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
         }
-        List<ActStep> sendable = sendable(read, approved);
+        Predicate<String> checkout = checkoutGuard();
+        List<ActStep> sendable = sendable(read, approved).stream()
+            .map(step -> checked(seen, step, approved.authority(), checkout)).takeWhile(Objects::nonNull).toList();
         // 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보낸다. 남은 단계는 멈춘 것으로 알려 화면을 다시 읽고 하게 한다
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
@@ -192,10 +217,51 @@ public class BrowserPageActs {
     }
 
 
-    /**
-     * 서비스에 보낼 단계다. 읽은 화면에서 대상이 없거나, 사람만 할 요소인데 허락이 없거나, 주문서 준비가 허락하지 않은 누르기가 나오면 그 앞까지만 돌려준다. 사람 몫
-     * 단추는 구매 허락이 연 마지막 누르기만 보낸다.
-     */
+    /** 같은 묶음에서는 카탈로그를 한 번만 읽는다. 주소 목록을 확인하지 못하면 어느 화면에서도 조작하지 않는다. */
+    private Predicate<String> checkoutGuard() {
+        try {
+            return checkoutPages.blocked();
+        } catch (RuntimeException ex) {
+            log.warn("주문서 주소 목록을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return url -> true;
+        }
+    }
+
+
+    /** 카드와 별도 클릭이 같은 검사를 지난다. 허락은 선택한 옵션과 수량, 확인한 주문서 이동에만 쓴다. */
+    private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, Predicate<String> checkout) {
+        var row = seen.read().element(step.target().ref()).orElseThrow();
+        if (authority == Authority.PAYMENT_CONFIRM || authority == Authority.PAYMENT_DISMISS) {
+            boolean confirm = authority == Authority.PAYMENT_CONFIRM;
+            if (!BrowserScreenLink.CLICK.equals(step.action()) || !"button".equals(step.target().kind())
+                || !seen.documentUrl().startsWith("https://") || Boolean.TRUE.equals(row.get("disabled")) || Boolean.TRUE.equals(row.get("toggle"))
+                || step.target().human() && (!confirm || !List.of("payment", "financial_submit").contains(row.getOrDefault("reason", "")))) {
+                return null;
+            }
+            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, false, confirm ? "payment-confirm" : "payment-dismiss");
+        }
+        // 주문서로 가는 링크는 prepareClick 에서 구매 허락과 대조한 이동만 쓴다. 일반 조작은 주문서에서 막는다.
+        if (checkout.test(seen.documentUrl()) || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
+            && (checkout.test(href) || !BrowserEffects.readable(href))) {
+            return null;
+        }
+        if (!(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
+            return null;
+        }
+        if (authority == Authority.CARD) {
+            effect = "approved";
+        }
+        if (authority == Authority.TOOL && (effect.startsWith("option:") || effect.startsWith("quantity:"))) {
+            return null;
+        }
+        if (authority == Authority.PREPARATION && BrowserScreenLink.GOTO.equals(step.action()) && effect.startsWith("link:")) {
+            effect = "checkout:" + effect.substring("link:".length());
+        }
+        var bound = new ActStep(step.action(), step.target(), step.text(), step.option(), step.href(), step.free(), false, step.wide(), effect);
+        return BrowserEffects.allows(seen.documentUrl(), bound) ? bound : null;
+    }
+
+
     private static List<ActStep> sendable(PageRead read, Approved approved) {
         List<PageStep> steps = approved.steps();
         List<ActStep> out = new ArrayList<>();
@@ -206,11 +272,10 @@ public class BrowserPageActs {
             if (element.isEmpty() || target.isEmpty()) {
                 return out;
             }
-            boolean allowed = target.get().human() && approved.allowHuman() && i == steps.size() - 1 && step.action() == PageStep.Action.CLICK;
-            if (target.get().human() && !allowed) {
+            if (target.get().human() && approved.authority() != Authority.PAYMENT_CONFIRM) {
                 return out;
             }
-            if (!approved.checkoutPages().isEmpty() && step.action() == PageStep.Action.CLICK) {
+            if (approved.authority() == Authority.PREPARATION && step.action() == PageStep.Action.CLICK) {
                 Optional<ActStep> prepared = prepareClick(element.get(), target.get(), approved.checkoutPages());
                 if (prepared.isEmpty()) {
                     return out;
@@ -218,8 +283,15 @@ public class BrowserPageActs {
                 out.add(prepared.get());
                 continue;
             }
+            if (approved.authority() != Authority.CARD && step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href) {
+                if (!BrowserEffects.readable(href) || BrowserTabControl.nonPublicAddress(href)) {
+                    return out;
+                }
+                out.add(new ActStep(BrowserScreenLink.GOTO, target.get(), null, null, href, true, false));
+                continue;
+            }
             out.add(switch (step.action()) {
-                case CLICK -> new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, false, allowed);
+                case CLICK -> new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, false, false);
                 case TYPE -> new ActStep(BrowserScreenLink.TYPE, target.get(), step.text(), null, null, false, false);
                 case SELECT -> new ActStep(BrowserScreenLink.SELECT, target.get(), null, step.option(), null, false, false);
             });
@@ -234,10 +306,10 @@ public class BrowserPageActs {
             return Optional.empty();
         }
         if (!"link".equals(target.kind())) {
-            return Optional.of(new ActStep(BrowserScreenLink.CLICK, target, null, null, null, true, false));
+            return Optional.empty();
         }
         if (!(element.get(PageRead.HREF) instanceof String href) || BrowserTabControl.nonPublicAddress(href)
-            || checkoutPages.stream().noneMatch(href::startsWith)) {
+            || !BrowserEffects.checkout(href, checkoutPages)) {
             return Optional.empty();
         }
         return Optional.of(new ActStep(BrowserScreenLink.GOTO, target, null, null, href, true, false));
@@ -421,7 +493,7 @@ public class BrowserPageActs {
             if (!free) {
                 // 넓힌 누르기의 링크가 다른 문서로 가면(읽기가 목적지를 남긴 링크) 목적지도 링크 옮기기와 같은 판정(공개 웹 주소, 맡는 사이트, 범위 밖)을 지난다
                 if (element.get().get(PageRead.HREF) instanceof String href) {
-                    if (BrowserTabControl.nonPublicAddress(href)) {
+                    if (BrowserTabControl.nonPublicAddress(href) || !BrowserEffects.readable(href)) {
                         return new PageClick(PageClick.Status.NON_PUBLIC_ADDRESS, site);
                     }
                     if (owned.test(href)) {
@@ -445,6 +517,10 @@ public class BrowserPageActs {
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
+            step = checked(seen, step, Authority.TOOL, checkoutGuard());
+            if (step == null) {
+                return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
+            }
             Sent sent = exchange(userId, browser, seen, rules.get(), List.of(step));
             PageClick.Status status = BrowserScreenReplies.clicked(sent, seen, step, view.ownedSites(), owned);
             if (status == PageClick.Status.CLICKED && owners.human(userId)) {
@@ -456,8 +532,17 @@ public class BrowserPageActs {
     }
 
 
-    /** 승인 때의 승인 지문과 단계, 끝에 넘길지, 마지막 사람 몫 단추를 누를지, 작업 기록의 맥락, 주문서 준비가 허락한 주소다. */
-    private record Approved(String screen, List<PageStep> steps, boolean stop, boolean allowHuman, PageActLog actLog,
+    /** 카드 실행만 승인한 일반 양식을 쓸 수 있다. 도구 인자로 권한을 고르지 못한다. */
+    private enum Authority {
+        CARD,
+        TOOL,
+        PURCHASE,
+        PREPARATION,
+        PAYMENT_CONFIRM,
+        PAYMENT_DISMISS
+    }
+
+    private record Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog,
         List<String> checkoutPages) {
     }
 
