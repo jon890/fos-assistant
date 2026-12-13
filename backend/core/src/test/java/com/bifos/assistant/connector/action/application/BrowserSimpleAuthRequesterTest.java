@@ -76,7 +76,7 @@ class BrowserSimpleAuthRequesterTest {
         ConnectorAction written = mock(ConnectorAction.class);
         when(written.publicId()).thenReturn(handoff);
         when(transactions.execute(any())).thenReturn(written);
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com"));
+        when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
     }
 
 
@@ -85,7 +85,7 @@ class BrowserSimpleAuthRequesterTest {
     void requestsWithSavedIdentityInAttendedRun() {
         when(auths.auto(7L, handoff, "example.com", PLAN, TAB, 99L)).thenReturn(true);
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null)).isEqualTo(SimpleAuthRequests.APPROVAL);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
 
         verify(conversations).post(eq(10L), contains("간편인증을 요청했어요"));
     }
@@ -94,7 +94,7 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("저장한 본인 정보가 없으면 카드만 띄우고 알림 줄을 남기지 않는다")
     void showsCardWithoutSavedIdentity() {
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(conversations, never()).post(any(), anyString());
     }
@@ -106,7 +106,7 @@ class BrowserSimpleAuthRequesterTest {
         when(origin.unattended()).thenReturn(false);
         when(owners.unattendedTree(origin)).thenReturn(true);
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
     }
@@ -154,10 +154,12 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("화면에 카드가 받지 못하는 칸이 있으면 줄을 적지 않고 원격 화면의 로그인 카드로 넘긴다")
     void handsOverToRemoteScreen() {
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.REMOTE, "example.com"));
+        when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "unexpected_password"));
         when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, "안내")).isEqualTo(SimpleAuthRequests.REMOTE);
+        var result = requester.request(USER, 99L, TAB, REQUEST, "안내");
+        assertThat(result.status()).isEqualTo(SimpleAuthRequests.REMOTE);
+        assertThat(result.reason()).isEqualTo("unexpected_password");
 
         verify(transactions, never()).execute(any());
     }
@@ -167,9 +169,9 @@ class BrowserSimpleAuthRequesterTest {
     @DisplayName("요소가 맞지 않거나 공개 https 화면이 아니면 줄을 적지 않는다")
     void writesNothingForInvalidOrBlocked() {
         when(screens.judge(7L, TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, "example.com"));
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null)).isEqualTo(SimpleAuthRequests.INVALID);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.INVALID);
         when(screens.judge(7L, TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.BLOCKED, ""));
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null)).isEqualTo(SimpleAuthRequests.BLOCKED);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.BLOCKED);
 
         verify(transactions, never()).execute(any());
         verify(logins, never()).requestLogin(any(), any(), any(), any());
@@ -183,7 +185,7 @@ class BrowserSimpleAuthRequesterTest {
         when(existing.handoff()).thenReturn(mock(ActionHandoff.class));
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(existing));
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(screens, never()).judge(any(), any(), any());
     }

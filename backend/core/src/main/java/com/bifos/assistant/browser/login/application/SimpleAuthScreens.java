@@ -63,7 +63,7 @@ public class SimpleAuthScreens {
 
     /**
      * 비서가 적은 요소로 카드를 낼 수 있는지 본다. 칸은 글자 칸이나 고를 칸, 앱과 단추는 누를 수 있는 요소여야 하고, 비밀번호 칸은 주민등록번호 뒷자리로만
-     * 받는다. 칸과 같은 양식(양식 밖 칸이면 문서 전체)에 목록에 없는 보이는 글자 칸이 있으면 원격 화면이다.
+     * 받는다. 간편인증 범위에 목록에 없는 보이는 글자 칸이 있으면 원격 화면이다.
      */
     public SimpleAuthVerdict judge(Long userId, String tab, SimpleAuthRequest request) {
         return driver.onTab(userId, tab, connection -> judge(connection, request, url -> openers.opener(userId, tab, url)))
@@ -99,12 +99,16 @@ public class SimpleAuthScreens {
         Function<String, Optional<SimpleAuthPlan.Target>> opener) {
         List<String> refs = new ArrayList<>(request.apps());
         request.fields().forEach(field -> refs.add(field.ref()));
+        List<String> authRefs = new ArrayList<>(refs);
         refs.add(request.submit());
+        if (request.fields().isEmpty()) {
+            authRefs.add(request.submit());
+        }
         if (request.entry() != null) {
             refs.add(request.entry());
         }
         long context = BrowserLoginDriver.isolatedContext(connection);
-        JsonNode raw = BrowserLoginDriver.evaluate(connection, context, LoginScreenScript.digest(refs));
+        JsonNode raw = BrowserLoginDriver.evaluate(connection, context, LoginScreenScript.authDigest(refs, authRefs));
         LoginScreenDigest digest = LoginScreenScript.digest(raw);
         String site = LoginSites.site(digest.host()).orElse("");
         if (!digest.https() || site.isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
@@ -136,9 +140,15 @@ public class SimpleAuthScreens {
         if (!pressable(submit) || (entry != null && !pressable(entry))) {
             return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site);
         }
-        Optional<SimpleAuthVerdict.Kind> refused = refusedFields(request, digest, found);
+        JsonNode authFields = LoginFormScript.value(raw).path("authFields");
+        if (!authFields.isArray()) {
+            return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.UNREADABLE, site);
+        }
+        Set<Integer> scope = new HashSet<>();
+        authFields.forEach(n -> scope.add(n.asInt()));
+        Optional<SimpleAuthVerdict> refused = refusedFields(request, digest, found, scope, site);
         if (refused.isPresent()) {
-            return SimpleAuthVerdict.of(refused.get(), site);
+            return refused.get();
         }
         List<Integer> selects = request.fields().stream().map(field -> found.get(field.ref())).filter(element -> element.tag().equals("select"))
             .map(LoginScreenDigest.Element::n).toList();
@@ -150,41 +160,53 @@ public class SimpleAuthScreens {
             List<String> choices = options.getOrDefault(element.n(), List.of());
             if (element.tag().equals("select") && (choices.isEmpty() || new HashSet<>(choices).size() != choices.size())) {
                 // 고를 것이 없거나 같은 글의 선택지가 둘이면 카드가 고른 글로 하나를 정하지 못한다
-                return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.REMOTE, site);
+                return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "ambiguous_options");
             }
             fields.add(new SimpleAuthPlan.Field(field.kind(), new SimpleAuthPlan.Target(signatures.get(element.n()), element.label()), choices));
         }
         SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, new SimpleAuthPlan.Target(signatures.get(submit.n()), submit.label()),
             opener.apply(digest.url()).orElse(entry == null ? null : new SimpleAuthPlan.Target(signatures.get(entry.n()), entry.label())));
-        return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site);
+        return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site, null);
     }
 
 
     /** 칸 목록을 카드로 받지 못할 까닭이다. 없으면 빈 값이다. */
-    private static Optional<SimpleAuthVerdict.Kind> refusedFields(SimpleAuthRequest request, LoginScreenDigest digest,
-        Map<String, LoginScreenDigest.Element> found) {
+    private static Optional<SimpleAuthVerdict> refusedFields(SimpleAuthRequest request, LoginScreenDigest digest,
+        Map<String, LoginScreenDigest.Element> found, Set<Integer> scope, String site) {
         Set<String> kinds = new HashSet<>();
-        Set<Integer> forms = new HashSet<>();
+        Set<Integer> listed = new HashSet<>();
         for (SimpleAuthRequest.Field field : request.fields()) {
             LoginScreenDigest.Element element = found.get(field.ref());
             boolean select = element.tag().equals("select");
             boolean text = element.tag().equals("input") && TEXT_TYPES.contains(element.type());
             if (!SimpleAuthValues.KINDS.contains(field.kind()) || !kinds.add(field.kind()) || (!select && !text && !element.password())) {
-                return Optional.of(SimpleAuthVerdict.Kind.INVALID);
+                return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
             }
             if (element.password() && !SimpleAuthValues.SECRET.equals(field.kind())) {
                 // 비밀 칸은 주민등록번호 뒷자리로만 받는다. 모델이 다른 종류로 적었으면 사람이 화면에서 한다
-                return Optional.of(SimpleAuthVerdict.Kind.REMOTE);
+                return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "unexpected_password"));
             }
-            forms.add(element.form());
+            listed.add(element.n());
         }
-        Set<Integer> listed = new HashSet<>();
-        request.fields().forEach(field -> listed.add(found.get(field.ref()).n()));
-        boolean wholeDocument = forms.isEmpty() || forms.contains(-1);
-        boolean others = digest.elements().stream().filter(element -> element.frame() == 0 && !listed.contains(element.n()) && !element.disabled())
-            .filter(element -> wholeDocument || forms.contains(element.form()))
-            .anyMatch(element -> element.tag().equals("textarea") || (element.tag().equals("input") && OTHER_TEXT_TYPES.contains(element.type())));
-        return others ? Optional.of(SimpleAuthVerdict.Kind.REMOTE) : Optional.empty();
+        // 요약 상한으로 빠진 칸은 종류를 확인하지 못하므로 카드에 값을 받지 않는다.
+        if (scope.stream().anyMatch(n -> digest.element(n).isEmpty())) {
+            return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "incomplete_fields"));
+        }
+        return digest.elements().stream().filter(element -> element.frame() == 0 && !listed.contains(element.n()) && !element.disabled())
+            .filter(element -> scope.contains(element.n()))
+            .filter(element -> element.tag().equals("textarea") || (element.tag().equals("input") && OTHER_TEXT_TYPES.contains(element.type())))
+            .findFirst().map(element -> new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, unlisted(element)));
+    }
+
+
+    /** 사이트가 name 에 개인 정보를 넣을 수 있어 정해진 이름만 남긴다. */
+    private static String unlisted(LoginScreenDigest.Element element) {
+        String type = element.tag().equals("textarea") ? "textarea" : element.type().isEmpty() ? "text" : element.type();
+        String name = switch (element.name()) {
+            case "name", "phone", "birth", "email", "password", "otp", "captcha", "search", "query" -> element.name();
+            default -> "other";
+        };
+        return "unlisted_field type=" + type + " name=" + name;
     }
 
 

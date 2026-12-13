@@ -45,6 +45,28 @@
     return found;
   }
 
+  // 여는 항목은 창 밖에 남을 수 있다. 앱과 본인 정보 칸을 함께 담는 가장 가까운 창이나 양식을 찾는다.
+  // 칸이 없으면 요청 단추까지 포함해 앱 단추만 있는 줄로 범위가 좁아지지 않게 한다.
+  function authFields(order, refs, visibleAll) {
+    const anchors = refs.filter(({ ref }) => order.authRefs.includes(ref)).map(({ el }) => el);
+    if (!anchors.length) return [];
+    let common = anchors[0];
+    while (common && !anchors.every((el) => common.contains(el))) common = common.parentElement;
+    const boundary = "form, dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [popover]";
+    let scope = common;
+    for (let node = common; node && node !== document.body; node = node.parentElement) {
+      if (node.matches(boundary) || getComputedStyle(node).position === "fixed") {
+        scope = node;
+        break;
+      }
+    }
+    return visibleAll.filter(([, el]) => {
+      if (!el.matches("input, textarea, select")) return false;
+      if (scope?.tagName === "FORM" && el.form === scope) return true;
+      return scope?.contains(el) && (!el.form || anchors.some((target) => target.form === el.form || el.form.contains(target)));
+    }).map(([n]) => n);
+  }
+
   // 유지 선택 하나를 다룬다. 같은 문서의 같은 번호와 서명인 요소일 때만 다룬다. 켜짐은 돌려주지만 화면 요약에는 넣지 않는다
   function keep(order, all, attrs, labelOf, shown, labelBox) {
     const el = all[order.n];
@@ -305,6 +327,7 @@
       elements,
       frames,
       // 읽기 식의 요소 번호가 가리킨 요소의 이 요약 번호다. 요약 요소가 아니면 -1 이다. 간편인증 카드 요청이 비서가 적은 요소를 찾는 데 쓴다
+      ...(order.authRefs ? { authFields: authFields(order, refs, visibleAll) } : {}),
       refs: refs.map(({ ref, el }) => ({ ref, n: all.indexOf(el) })),
     };
   }
