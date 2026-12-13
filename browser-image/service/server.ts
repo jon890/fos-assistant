@@ -14,6 +14,7 @@ import {
 } from "node:http";
 import { Socket } from "node:net";
 import { parseArgs } from "node:util";
+import { SyntheticSessions } from "./synthetic-store.ts";
 import { BrowserConnection } from "./connection.ts";
 import { BrowserWindows } from "./windows.ts";
 import { ScreenService } from "./screen-service.ts";
@@ -85,6 +86,7 @@ export interface ServiceOptions {
   key: Buffer | null;
   allowed: string;
   cdp: CdpHttp;
+  evaluations?: SyntheticSessions;
   screen?: Pick<ScreenService, "run">;
   /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
   attached?: () => boolean;
@@ -151,23 +153,31 @@ async function run(
   );
   try {
     const screen = operation !== "ready" && operation !== "startup.trim";
-    const work = screen
-      ? options.screen!.run(
-          operation,
-          JSON.parse(body.toString("utf8")),
-          caller,
-          controller.signal,
-          inspected,
-          deadlineMs,
-        )
-      : operation === "ready"
-        ? ready(
-            options.cdp,
+    const work =
+      operation === "evaluation.open" || operation === "evaluation.close"
+        ? options.evaluations!.run(
+            operation,
+            caller,
+            JSON.parse(body.toString("utf8")),
             controller.signal,
-            options.attached,
-            options.commit ?? null,
           )
-        : trimStartup(options.cdp, controller.signal, options.trimGapMs);
+        : screen
+          ? options.screen!.run(
+              operation,
+              JSON.parse(body.toString("utf8")),
+              caller,
+              controller.signal,
+              inspected,
+              deadlineMs,
+            )
+          : operation === "ready"
+            ? ready(
+                options.cdp,
+                controller.signal,
+                options.attached,
+                options.commit ?? null,
+              )
+            : trimStartup(options.cdp, controller.signal, options.trimGapMs);
     const result = await Promise.race([work, deadline]);
     return { status: 200, body: { ok: true, result } };
   } catch (error) {
@@ -408,7 +418,9 @@ async function main(): Promise<void> {
   // 열쇠를 받은 서비스만 요청을 기다리지 않고 붙는다. 열쇠 없이 뜬 서비스는 아무 요청도 받지 않으므로 Chromium 에 붙지 않는다
   if (key !== null) connection.keep();
   const screen = new ScreenService(new BrowserWindows(cdp, connection));
+  const evaluations = new SyntheticSessions();
   const server = createService({
+    evaluations,
     key,
     allowed: values.allow,
     cdp,
@@ -428,7 +440,7 @@ async function main(): Promise<void> {
   const stop = () => {
     server.close();
     server.closeAllConnections();
-    process.exit(0);
+    void evaluations.shutdown().finally(() => process.exit(0));
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
