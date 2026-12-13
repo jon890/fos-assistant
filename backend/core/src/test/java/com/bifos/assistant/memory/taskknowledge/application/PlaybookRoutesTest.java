@@ -1,0 +1,70 @@
+package com.bifos.assistant.memory.taskknowledge.application;
+
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
+import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class PlaybookRoutesTest {
+    private final ServicePlaybooks books = mock(ServicePlaybooks.class);
+    private final PlaybookRoutes routes = new PlaybookRoutes(books);
+
+
+    @Test
+    @DisplayName("같은 사이트의 이전 절과 범용 절을 분리하고 평가 중 편집하면 다음 대화에서만 새 본문을 쓴다")
+    void separatesRoutesAndRejectsChangedVersion() {
+        var first = book("처음", 1);
+        var next = book("편집", 2);
+        when(books.find("store")).thenReturn(Optional.of(first), Optional.of(next));
+        assertThat(PlaybookRoutes.select(first, false).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old");
+        assertThatThrownBy(() -> routes.withBrowser(1L, 2L, "store", () -> {
+            assertThat(routes.evaluation(1L, 2L).orElseThrow().playbook().sections()).extracting(Playbook.Section::body).containsExactly("처음");
+            assertThat(routes.evaluation(2L, 2L)).isEmpty();
+            assertThat(routes.evaluation(1L, 3L)).isEmpty();
+        })).isInstanceOf(IllegalStateException.class).hasMessageContaining("바뀌었습니다");
+        assertThat(routes.evaluation(1L, 2L)).isEmpty();
+        routes.withBrowser(1L, 3L, "store", () -> assertThat(routes.evaluation(1L, 3L).orElseThrow().playbook().sections()).extracting(Playbook.Section::body).containsExactly("편집"));
+    }
+
+
+    @Test
+    @DisplayName("이전 절만 남았을 때 범용 구매를 시작하지 않는다")
+    void stopsBeforeWork() {
+        when(books.find("store")).thenReturn(Optional.of(PlaybookRoutes.select(book("처음", 1), false)));
+        assertThatThrownBy(() -> routes.withBrowser(1L, 2L, "store", () -> {
+            throw new AssertionError();
+        }))
+            .isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("범용 파일의 사용 날짜와 이전 경로 전용 파일의 버전이 바뀌어도 같은 평가를 유지한다")
+    void ignoresUsageDatesAndUnrelatedFiles() {
+        var first = book("처음", 1);
+        var next = new PlaybookSite(first.playbook(), Map.of(
+            "main", new PlaybookFile(1L, "main", "처음", 1, LocalDate.of(2026, 12, 13)),
+            "other", new PlaybookFile(2L, "other", "이전 경로 편집", 2, null)));
+        when(books.find("store")).thenReturn(Optional.of(first), Optional.of(next));
+        routes.withBrowser(1L, 2L, "store", () -> assertThat(PlaybookRoutes.versions(routes.evaluation(1L, 2L).orElseThrow())).containsExactly("main@r1"));
+    }
+
+
+    private static PlaybookSite book(String body, int revision) {
+        return new PlaybookSite(new Playbook("store", "판매처", List.of(), null, List.of(
+            new Playbook.Section("old", "기존", "other", "기존"),
+            new Playbook.Section("browser-find", "검색", "main", body))), Map.of(
+                "main", new PlaybookFile(1L, "main", body, revision, null),
+                "other", new PlaybookFile(2L, "other", "기존", 1, null)));
+    }
+}

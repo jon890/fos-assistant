@@ -1,0 +1,6 @@
+{
+  "naver-store": { "site": "naver-shopping", "label": "기존 스토어" },
+  "naver-delivery": { "site": "naver-shopping", "label": "N배송" },
+  "coupang": { "site": "coupang", "label": "쿠팡" },
+  "oliveyoung": { "site": "oliveyoung", "label": "올리브영" }
+}
