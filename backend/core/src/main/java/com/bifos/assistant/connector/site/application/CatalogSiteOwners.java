@@ -1,7 +1,5 @@
 package com.bifos.assistant.connector.site.application;
 
-import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
-import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
@@ -26,7 +24,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @RequiredArgsConstructor
-public class CatalogSiteOwners implements ConnectorSiteOwners, BrowserCheckoutPages {
+public class CatalogSiteOwners implements ConnectorSiteOwners {
 
     private final ConnectorCatalogCache catalog;
     private final ConnectorConnectionRepository connections;
@@ -50,16 +48,6 @@ public class CatalogSiteOwners implements ConnectorSiteOwners, BrowserCheckoutPa
     public List<OwnedSite> sites() {
         return catalog.manifests().stream()
             .flatMap(manifest -> manifest.ownedSites().stream().map(site -> new OwnedSite(site, manifest.id())))
-            .toList();
-    }
-
-
-    @Override
-    public List<String> checkoutPages() {
-        return catalog.manifests().stream()
-            .map(ConnectorPurchaseNavigation::read)
-            .flatMap(Optional::stream)
-            .flatMap(navigation -> navigation.checkoutPages().stream())
             .toList();
     }
 

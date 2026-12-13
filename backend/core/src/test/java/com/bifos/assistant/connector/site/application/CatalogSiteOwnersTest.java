@@ -17,7 +17,6 @@ import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import java.util.List;
-import tools.jackson.databind.json.JsonMapper;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -60,17 +59,6 @@ class CatalogSiteOwnersTest {
     @DisplayName("서비스에 보낼 목록은 카탈로그 순서대로 호스트와 플러그인 번호를 펼친 것이다")
     void listsOwnedSitesInCatalogOrder() {
         assertThat(owners.sites()).containsExactly(new OwnedSite("mail.google.com", "gmail"));
-    }
-
-
-    @Test
-    @DisplayName("판매처가 선언한 주문서 주소는 맡는 호스트 목록과 별도로 모은다")
-    void listsDeclaredCheckoutPages() {
-        ConnectorManifest shop = mock(ConnectorManifest.class);
-        when(shop.executionGuard()).thenReturn(JsonMapper.builder().build().readTree("""
-            {"navigation":{"checkout_pages":["https://shop.example.com/cart/step2"],"avoid_labels":[]}}"""));
-        when(catalog.manifests()).thenReturn(List.of(mock(ConnectorManifest.class), shop));
-        assertThat(owners.checkoutPages()).containsExactly("https://shop.example.com/cart/step2");
     }
 
 
