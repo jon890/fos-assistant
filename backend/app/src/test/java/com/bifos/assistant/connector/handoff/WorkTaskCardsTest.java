@@ -421,6 +421,33 @@ class WorkTaskCardsTest {
     }
 
 
+    @Test
+    @DisplayName("공유 로그인을 따르는 작업 하나를 그만두면 그 줄의 참조만 지우고 다른 작업의 로그인은 열어 둔다")
+    void stoppingFollowerLeavesSharedLoginOpen() {
+        var rows = work(2, List.of(List.of(), List.of()));
+        var next = execution(answer, null, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        var shared = action(next, null, "LOGIN", null, null);
+        for (var row : rows) {
+            var origin = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+            jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", origin.id(), row.id());
+            var before = action(origin, null, "LOGIN", NOW.plusSeconds(1), "SUPERSEDED");
+            var target = new SiteChangeTarget(before, row.id(), origin.id(), row.updatedAt(), "줄");
+            assertThat(loginWaits.move(owner.id(), List.of(target), shared, next.id())).isOne();
+        }
+        var first = rows.getFirst();
+        assertThat(waits.of(first.id(), NOW).human()).isTrue();
+        assertThat(loginCards.findOwnedBySubtask(owner.id(), first.id())).extracting(card -> card.publicId()).doesNotContain(shared);
+        transitions.stop(owner.id(), first.workId(), List.of(first.id()), false, false);
+        waits.close(owner.id(), first.id());
+
+        var stopped = subtasks.findById(first.id()).orElseThrow();
+        assertThat(stopped.loginWaitHandoffId()).isNull();
+        assertThat(stopped.loginWaitExecutionId()).isNull();
+        assertThat(loginCards.findByPublicId(shared).orElseThrow().handoff().closedAt()).isNull();
+        assertThat(subtasks.loginFollowers(owner.id(), shared, next.id())).extracting(DelegatedSubtask::id).containsExactly(rows.getLast().id());
+    }
+
+
     @Autowired
     WorkLoopLoginWaits loginWaits;
 

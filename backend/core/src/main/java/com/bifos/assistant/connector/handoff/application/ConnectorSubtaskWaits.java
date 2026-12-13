@@ -24,7 +24,6 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -128,9 +127,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     public void close(Long userId, Long subtaskId) {
-        List<ConnectorAction> rows = actions.findOfSubtask(subtaskId).stream()
-            .filter(action -> Objects.equals(action.userId(), userId))
-            .toList();
+        List<ConnectorAction> rows = actions.findOwnedBySubtask(userId, subtaskId);
         // 그만두기는 이어 가는 실행이 없어 남긴 탭을 놓을 쪽이 없다. 닫으면서 함께 놓는다(DelegatedTaskStop 과 같다)
         rows.stream().filter(ConnectorSubtaskWaits::openHandoff)
             .forEach(action -> transactions.executeWithoutResult(status -> handoffs.close(action, true, HandoffOutcome.STOPPED)));

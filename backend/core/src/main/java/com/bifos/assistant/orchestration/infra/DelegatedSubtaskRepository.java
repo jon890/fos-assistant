@@ -196,7 +196,8 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.status = 'STOPPED', s.continueDependents = :continueDependents, s.updatedAt = :now, s.endedAt = :now
+            update DelegatedSubtask s set s.status = 'STOPPED', s.continueDependents = :continueDependents, s.updatedAt = :now, s.endedAt = :now,
+                s.loginWaitHandoffId = null, s.loginWaitExecutionId = null
             where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
             """)
     int stopOpen(@Param("id") Long id, @Param("continueDependents") boolean continueDependents, @Param("now") Instant now);

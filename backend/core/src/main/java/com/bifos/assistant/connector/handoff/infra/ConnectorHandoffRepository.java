@@ -107,6 +107,17 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     boolean existsOpenInTree(@Param("rootId") Long rootId, @Param("need") HandoffNeed need);
 
 
+    /** 작업을 그만둘 때는 이 작업이 직접 연 카드만 정리한다. 다른 작업에서 빌려 온 로그인은 닫지 않는다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and (a.status is not null or a.handoff.need is not null)
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId
+                and e.userId = a.userId and e.conversationId = a.conversationId)
+            order by a.id
+            """)
+    List<ConnectorAction> findOwnedBySubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
+
+
     /** 그 하위 작업의 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 만든 넘기기와 승인 줄이다. 번호 순이다. */
     @Query("""
             select a from ConnectorAction a
