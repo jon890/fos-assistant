@@ -2,6 +2,8 @@ package com.bifos.assistant.connector.approval.application.port;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -49,11 +51,41 @@ public interface PaymentFlowHooks {
 
 
     /**
+     * 수명 일정이 인증 기다림을 끝내려 한다(30분이 지났거나 남긴 탭의 브라우저가 꺼짐). 그 승인 줄이 지금 시도인 넘김 상태의 인증 묶음이고 사람이 한 번도 넘겨받은
+     * 화면을 열지 않았으면 결과 모름 대신 묶음을 결제 할 일로 내리고 참을 돌려준다(docs/features/connectors/payment-handoff/design.md 의 DECISION33). 참이면
+     * 부르는 쪽은 승인 줄을 결과를 단정하지 않는 글로 끝내고 탭 확인 넘기기를 열지 않는다. 거짓이면 지금처럼 결과 모름으로 끝낸 뒤
+     * {@link #authenticationEnded} 를 부른다.
+     */
+    boolean authenticationEnding(Long rootId, Long approvalActionId);
+
+
+    /**
+     * 맡긴 일 카드가 따를 결제 묶음의 상태다. 묶음이 할 일로 내려가 있거나, 한 번이라도 내렸던 묶음이 끝났을 때만 값이 있다
+     * (docs/features/connectors/payment-handoff/design.md 의 「맡긴 일 카드와 보드(PR2)」). 잠그지 않고 읽는다.
+     *
+     * @return 묶음 첫 줄 번호마다의 카드 상태. 따를 것이 없는 묶음은 빠진다
+     */
+    Map<Long, CardOutcome> cardOutcomes(Collection<Long> rootIds);
+
+
+    /**
      * 실행 줄 정리({@code settleAll})가 끊긴 승인 줄을 끝냈다. 그 승인 줄이 지금 시도인 다시 누르기 중({@code RESUBMITTING}) 묶음을 결과 모름으로 닫는다. 서버가 살아
      * 있는 동안 결과 저장이 실패해 남은 묶음을 다음 기동까지 두지 않으려는 것이다(설계 「기동 정리」 표의 {@code RESUBMITTING} 줄).
      */
     void resubmitInterrupted(Long rootId, Long approvalActionId);
 
+
+    /** 맡긴 일 카드가 따를 결제 묶음의 상태다. */
+    enum CardOutcome {
+        /** 할 일로 내려가 있다. 카드는 "나중에 하기로 했어요" 다. */
+        DEFERRED,
+        /** 할 일을 끝냄으로 닫았거나 결제 완료를 확인했다. 카드는 끝남이다. */
+        SUCCEEDED,
+        /** 결과를 모른다. */
+        FAILED,
+        /** 할 일을 그만뒀거나 결제를 그만뒀다. */
+        STOPPED
+    }
 
     /** 카드가 붙은 묶음을 닫는 까닭이다. */
     enum EndReason {

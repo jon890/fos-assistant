@@ -455,6 +455,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
   /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1confirms~1{answerExecutionId}~1keep'
+  /api/v1/follow-ups/{id}/resume-payment:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1resume-payment'
   /api/v1/follow-ups/{id}/done:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:

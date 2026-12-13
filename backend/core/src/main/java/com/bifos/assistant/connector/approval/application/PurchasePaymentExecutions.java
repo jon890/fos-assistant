@@ -65,6 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PurchasePaymentExecutions {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 한 번도 열지 않은 인증 넘기기를 할 일로 내린 승인 줄의 글이다. 카드사 앱 인증처럼 화면 밖에서 끝났을 수 있어 결과를 단정하지 않는다(스펙 DECISION29). */
+    static final String DEFERRED_TEXT = "결제 결과를 확인하지 않고 할 일로 옮겼어요.";
     private static final String SUMMARY = "{\"kind\":\"PAYMENT\",\"operation\":\"CREATE\"}";
     /** 결제 넘기기의 알림 본문이다. 플러그인 이름 대신 할 일을 말한다. 결제 경로라 보고 있는 대화여도 알린다. */
     private static final HandoffNotice NOTICE = HandoffNotice.of(
@@ -277,6 +279,35 @@ public class PurchasePaymentExecutions {
         if (action.paymentRootId() != null && action.status() != ActionStatus.WAITING && action.status() != ActionStatus.EXECUTING) {
             paymentFlows.getObject().resubmitInterrupted(action.paymentRootId(), action.id());
         }
+    }
+
+
+    /**
+     * 수명 일정이 인증 기다림을 끝내려 한다. 결제 묶음이 한 번도 열지 않은 넘기기를 할 일로 내리면 승인 줄을 결과를 단정하지 않는 글로 끝내고 인증 넘기기를
+     * {@code DEFERRED} 로 닫는다. 탭 확인 넘기기는 열지 않고 결과 모름 카드도 띄우지 않게 확인 표시를 적는다(docs/features/connectors/payment-handoff/design.md
+     * 의 DECISION33). 사용자와 승인 줄을 잠근 트랜잭션에서 부른다.
+     *
+     * @return 할 일로 내렸으면 참. 거짓이면 부르는 쪽이 지금처럼 결과 모름으로 끝낸다
+     */
+    boolean deferAuthentication(ConnectorAction action, Instant now) {
+        if (action.paymentRootId() == null || !paymentFlows.getObject().authenticationEnding(action.paymentRootId(), action.id())) {
+            return false;
+        }
+        action.resume(now);
+        bodies.unknown(action, DEFERRED_TEXT, now);
+        var auth = action.handoff();
+        if (auth != null && auth.closedAt() == null) {
+            auth.close(now, HandoffOutcome.DEFERRED);
+        }
+        action.acknowledgeUnknown(now);
+        actions.saveAndFlush(action);
+        return true;
+    }
+
+
+    /** 할 일로 내린 인증 넘기기의 알림을 읽음으로 바꾼다. 일괄 갱신이 영속성 문맥을 비우므로 승인 줄을 모두 바꾼 뒤 마지막에 부른다. */
+    void resolveDeferred(ConnectorAction action) {
+        notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
     }
 
 

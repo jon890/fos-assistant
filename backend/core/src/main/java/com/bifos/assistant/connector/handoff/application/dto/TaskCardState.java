@@ -16,5 +16,10 @@ public enum TaskCardState {
      * 시작하지 않은 계획 카드다(접힌 것 포함). 계획의 상태는 카드의 {@code plan} 칸이 갖는다. 할 일 셈과 완료한 일 목록이 계획을 세지 않게 다섯 값과 따로 둔다
      * (docs/features/agent/plan-preview/design.md 의 DECISION7).
      */
-    PLAN
+    PLAN,
+    /**
+     * 카드의 결제를 나중에 하기로 내려 결제 할 일로 옮겼다("나중에 하기로 했어요"). 작업 보드는 이 카드를 작업으로 만들지 않고 결제 할 일 한 장만 보인다
+     * (docs/features/connectors/payment-handoff/design.md 의 「맡긴 일 카드와 보드(PR2)」).
+     */
+    DEFERRED
 }

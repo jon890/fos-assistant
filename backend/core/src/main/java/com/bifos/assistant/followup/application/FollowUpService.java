@@ -7,6 +7,7 @@ import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
+import com.bifos.assistant.followup.application.dto.FollowUpClosed;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
@@ -14,6 +15,7 @@ import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.followup.application.dto.ProposalHome;
+import com.bifos.assistant.followup.application.port.PaymentTodoStates;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
@@ -36,6 +38,8 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -80,6 +84,9 @@ public class FollowUpService {
     private final ProposalHomes homes;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
+    /** 결제 할 일의 "지금 하기" 를 읽는 포트다. 구현이 없는 검사 문맥에서는 비어 있다. */
+    private final ObjectProvider<PaymentTodoStates> paymentStates;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -91,7 +98,9 @@ public class FollowUpService {
         FollowUpSuggestions suggestions,
         ProposalHomes homes,
         PlatformTransactionManager transactionManager,
-        Clock clock) {
+        Clock clock,
+        ApplicationEventPublisher events,
+        ObjectProvider<PaymentTodoStates> paymentStates) {
         this.followUps = followUps;
         this.conversations = conversations;
         this.conversationIds = conversationIds;
@@ -100,6 +109,8 @@ public class FollowUpService {
         this.homes = homes;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
+        this.events = events;
+        this.paymentStates = paymentStates;
     }
 
 
@@ -357,6 +368,10 @@ public class FollowUpService {
                 feedback.record(
                     feedbackOf(moved, event, FeedbackActor.USER, now).reason(action.toUpperCase(Locale.ROOT)));
             }
+            if (moved.paymentActionId() != null && (moved.status() == FollowUpStatus.DONE || moved.status() == FollowUpStatus.DROPPED)) {
+                // 결제 할 일이면 커밋 뒤 결제 묶음과 맡긴 일 카드를 닫게 알린다(docs/features/connectors/payment-handoff/design.md)
+                events.publishEvent(new FollowUpClosed(moved.id(), moved.userId(), moved.paymentActionId(), moved.status() == FollowUpStatus.DONE));
+            }
             return moved;
         });
         log.info("follow-up {} userId={} followUpId={}", action, user.id(), saved.publicId());
@@ -475,6 +490,7 @@ public class FollowUpService {
             .map(FollowUp::conversationId)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet()));
+        Set<Long> resumable = resumableOf(rows);
         return rows.stream()
             .map(row -> new FollowUpSnapshot(
                 row.publicId(),
@@ -489,7 +505,17 @@ public class FollowUpService {
                 row.createdAt(),
                 row.updatedAt(),
                 row.acceptedAt(),
-                row.closedAt()))
+                row.closedAt(),
+                row.paymentActionId() != null && row.status() == FollowUpStatus.OPEN && resumable.contains(row.paymentActionId())))
             .toList();
+    }
+
+
+    /** 열린 결제 할 일 가운데 "지금 하기" 를 받을 수 있는 묶음 번호다. */
+    private Set<Long> resumableOf(List<FollowUp> rows) {
+        List<Long> payments = rows.stream().filter(row -> row.status() == FollowUpStatus.OPEN).map(FollowUp::paymentActionId)
+            .filter(Objects::nonNull).toList();
+        PaymentTodoStates states = payments.isEmpty() ? null : paymentStates.getIfAvailable();
+        return states == null ? Set.of() : states.resumable(payments);
     }
 }

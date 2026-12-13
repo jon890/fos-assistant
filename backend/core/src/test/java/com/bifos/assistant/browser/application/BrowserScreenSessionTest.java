@@ -265,6 +265,65 @@ class BrowserScreenSessionTest {
         sink.gate.countDown();
         await(() -> sink.data("frame").size() == 2);
         assertThat(sink.data("frame").getLast().toString()).contains("image199");
+        assertThat(remote.messages("nextFrame")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("그림을 쓰는 동안에도 입력을 확인하고 탭을 바꾸되 쓰기가 끝나야 다음 그림을 한 번 요청한다")
+    void requestsAfterWriteAcrossTabs() throws Exception {
+        currentOwner = BrowserOwner.HUMAN;
+        remote.framePull = true;
+        open(null);
+        assertThat(remote.messages("open").getFirst().path("framePull").asInt()).isEqualTo(1);
+        await(() -> !sink.data("owner").isEmpty());
+        sink.gate = new CountDownLatch(1);
+        remote.frame(1, "first");
+        await(() -> sink.writing);
+        input(Kind.TEXT);
+        screens.awaitInputs(2L);
+        assertThat(remote.inputs("text")).hasSize(1);
+        remote.attach(2, "T2");
+        assertThat(remote.messages("nextFrame")).isEmpty();
+        sink.gate.countDown();
+        await(() -> remote.messages("nextFrame").size() == 1);
+        remote.frame(2, "second");
+        await(() -> remote.messages("nextFrame").size() == 2);
+        assertThat(sink.data("frame")).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("탭 교체로 대기 그림을 버리면 쓰기 중인 화면 정보와 무관하게 새 탭 그림을 한 번 요청한다")
+    void requestsAfterDiscard() throws Exception {
+        currentOwner = BrowserOwner.HUMAN;
+        remote.framePull = true;
+        sink.gate = new CountDownLatch(1);
+        open(null);
+        await(() -> sink.writing);
+        remote.frame(1, "old");
+        remote.attach(2, "T2");
+        remote.attach(3, "T3");
+        assertThat(remote.messages("nextFrame")).hasSize(1);
+        remote.frame(3, "new");
+        sink.gate.countDown();
+        await(() -> remote.messages("nextFrame").size() == 2);
+        assertThat(sink.data("frame")).containsExactly(Map.of("width", 640, "height", 480, "data", "new"));
+    }
+
+
+    @Test
+    @DisplayName("그림을 웹에 쓰지 못하면 다음 그림을 요청하지 않고 연결을 닫는다")
+    void stopsOnFailedFrame() throws Exception {
+        currentOwner = BrowserOwner.HUMAN;
+        remote.framePull = true;
+        open(null);
+        await(() -> !sink.data("owner").isEmpty());
+        sink.failing = true;
+        remote.frame(1, "failed");
+        await(() -> sink.completed);
+        assertThat(remote.closed.get()).isOne();
+        assertThat(remote.messages("nextFrame")).isEmpty();
     }
 
 
