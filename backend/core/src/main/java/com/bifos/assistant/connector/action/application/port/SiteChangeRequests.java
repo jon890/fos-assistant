@@ -25,6 +25,7 @@ public interface SiteChangeRequests {
     /** 같은 사이트에 자동으로 로그인한 뒤 멈춘 작업을 깨운다. */
     void loggedIn(CurrentUser user, String site);
 
+
     /** 새 카드 전이를 쓸 화면 계약이 준비됐는가. */
     default boolean enabled() {
         return false;

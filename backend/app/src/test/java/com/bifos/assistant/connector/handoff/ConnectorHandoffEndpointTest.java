@@ -212,13 +212,11 @@ class ConnectorHandoffEndpointTest {
     private Conversation conversation;
     private Conversation other;
 
-
     @Autowired
     ConnectorHandoffRepository loginCards;
 
     @Autowired
     TransactionTemplate transactions;
-
 
     @Autowired
     SiteChanges siteChanges;

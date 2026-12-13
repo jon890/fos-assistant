@@ -41,6 +41,7 @@ public class BrowserOwnership {
         gate.leaveCard(userId);
     }
 
+
     private final BrowserTurns turns;
     /** 띠의 일 이름이다. {@code connector} 가 구현하고 그 빈이 이 판정에 기대므로 늦게 받는다. */
     private final ObjectProvider<BrowserOwnerLabels> labels;
