@@ -214,6 +214,9 @@ public class HandoffLogins implements LoginCardSignals {
 
     /** 누르기가 카드를 접었으면 뒤 따라가기를 시작한다. 받은 상태는 그대로 돌려준다. */
     private LoginCardState followed(CurrentUser user, UUID handoffId, LoginCardState state) {
+        if (state.step() == LoginStep.DONE) {
+            turns.confirmed(handoffId, user.id());
+        }
         if (state.step() == LoginStep.WORKING) {
             follow.start(user.id(), handoffId, this);
         }
@@ -242,6 +245,7 @@ public class HandoffLogins implements LoginCardSignals {
      */
     @Override
     public void finished(UUID handoffId, Long userId) {
+        turns.confirmed(handoffId, userId);
         tasks.start("login-card-close", () -> {
             try {
                 Thread.sleep(CLOSE_DELAY.toMillis());
@@ -262,8 +266,18 @@ public class HandoffLogins implements LoginCardSignals {
         if (open.isEmpty()) {
             return;
         }
-        users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
-            .ifPresent(owner -> buttons.closeForGiveBack(owner, open.get()));
+        boolean recorded = open.get().loginDispatch() != null;
+        if (recorded && !turns.claimConfirmed(handoffId, userId)) {
+            return;
+        }
+        try {
+            users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
+                .ifPresent(owner -> buttons.closeForGiveBack(owner, open.get()));
+        } finally {
+            if (recorded) {
+                turns.releaseConfirmed(handoffId, userId);
+            }
+        }
     }
 
 

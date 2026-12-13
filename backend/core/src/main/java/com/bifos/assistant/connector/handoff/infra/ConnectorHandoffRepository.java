@@ -263,11 +263,38 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findOpenInTree(@Param("rootId") Long rootId);
 
 
+    /** 성공 확인을 먼저 저장한 로그인은 만료나 교체가 닫지 못한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = 'CONFIRMED'
+        where a.publicId = :card and a.userId = :owner and a.handoff.need = LOGIN
+        and a.handoff.closedAt is null and a.loginDispatch is null
+        """)
+    int confirmLogin(@Param("card") UUID card, @Param("owner") Long owner);
+
+
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = :next where a.publicId = :card and a.userId = :owner
+        and a.handoff.need = LOGIN and a.handoff.closedAt is null and a.loginDispatch = :expected
+        """)
+    int changeLoginDispatch(@Param("card") UUID card, @Param("owner") Long owner,
+        @Param("expected") String expected, @Param("next") String next);
+
+
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = 'CONFIRMED' where a.handoff.need = LOGIN
+        and a.handoff.closedAt is null and a.loginDispatch = 'CLOSING'
+        """)
+    int recoverConfirmedLogins();
+
+
     @Query("""
         select a from ConnectorAction a where a.id > :afterId and a.handoff.need = LOGIN
-        and a.handoff.closedAt is null order by a.id
+        and a.handoff.closedAt is null and (:enabled = true or a.loginDispatch = 'CONFIRMED') order by a.id
         """)
-    List<ConnectorAction> findOpenLoginsAfter(@Param("afterId") Long afterId, Pageable pageable);
+    List<ConnectorAction> findOpenLoginsAfter(@Param("afterId") Long afterId, @Param("enabled") boolean enabled, Pageable pageable);
 
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -285,6 +312,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         where a.id = :id and a.userId = :userId and a.handoff.need = LOGIN and a.handoff.closedAt is null
         and coalesce(a.loginActivityAt, a.handoff.at) = :observedAt
         and (a.status is null or a.status not in (EXECUTING, WAITING, PENDING))
+        and a.loginDispatch is null
         """)
     int closeLogin(@Param("id") Long id, @Param("userId") Long userId, @Param("observedAt") Instant observedAt, @Param("now") Instant now,
         @Param("outcome") HandoffOutcome outcome, @Param("replacementId") UUID replacementId);

@@ -33,6 +33,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -73,6 +74,28 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final ContinuedRoots continuedRoots;
     private final Clock clock;
     private final WorkLoopSettings settings;
+
+
+    /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. */
+    @Transactional
+    public void confirmed(UUID card, Long userId) {
+        if (settings.enabled()) {
+            handoffs.confirmLogin(card, userId);
+        }
+    }
+
+
+    @Transactional
+    public boolean claimConfirmed(UUID card, Long userId) {
+        return handoffs.changeLoginDispatch(card, userId, "CONFIRMED", "CLOSING") == 1;
+    }
+
+
+    /** 기존 이어 가기가 카드를 열어 뒀으면 다음 점검에서 다시 본다. 이미 닫혔으면 변경하지 않는다. */
+    @Transactional
+    public void releaseConfirmed(UUID card, Long userId) {
+        handoffs.changeLoginDispatch(card, userId, "CLOSING", "CONFIRMED");
+    }
 
 
     /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */

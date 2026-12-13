@@ -55,6 +55,7 @@ public class LoginCardExpirySweep {
 
     @EventListener(ApplicationReadyEvent.class)
     public void afterStart() {
+        transactions.executeWithoutResult(tx -> handoffs.recoverConfirmedLogins());
         sweep();
     }
 
@@ -67,15 +68,12 @@ public class LoginCardExpirySweep {
 
     /** 기동 뒤와 주기마다 열린 로그인 카드를 고정 크기로 읽는다. 하나를 처리하지 못해도 다음 카드를 계속 본다. */
     void sweep() {
-        if (!settings.enabled()) {
-            return;
-        }
         long afterId = 0L;
         Instant cutoff = clock.instant().minus(LIFETIME);
         while (true) {
             List<ConnectorAction> candidates;
             try {
-                candidates = handoffs.findOpenLoginsAfter(afterId, PageRequest.of(0, PAGE_SIZE));
+                candidates = handoffs.findOpenLoginsAfter(afterId, settings.enabled(), PageRequest.of(0, PAGE_SIZE));
             } catch (RuntimeException ex) {
                 log.warn("login card expiry candidate read failed kind={}", ex.getClass().getSimpleName());
                 return;
@@ -104,7 +102,7 @@ public class LoginCardExpirySweep {
             return false;
         }
         try {
-            if (loginFinish.loggedIn(action.userId(), action.publicId())) {
+            if ("CONFIRMED".equals(action.loginDispatch()) || loginFinish.loggedIn(action.userId(), action.publicId())) {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }

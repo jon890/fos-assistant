@@ -263,6 +263,27 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
+    @DisplayName("로그인 성공 기록이 선점하면 만료가 닫지 못하고 재기동 때 아직 열린 카드만 다시 마친다")
+    void recordedSuccessWins() {
+        insertAction("login-success", "login-card", true, conversation.id());
+        var action = loginCards.findByDedupeKey(ConnectorActionKey.of(PROFILE, "login-success", "login-success", "login-card").value()).orElseThrow();
+        var card = action.publicId();
+        Long userId = owner.id();
+        transactions.executeWithoutResult(tx -> {
+            assertThat(loginCards.record(action.id(), HandoffNeed.LOGIN, "TAB", NOW)).isOne();
+            assertThat(loginCards.confirmLogin(card, userId)).isOne();
+            assertThat(loginCards.confirmLogin(card, userId)).isZero();
+            assertThat(loginCards.closeLogin(action.id(), userId, NOW, NOW.plusSeconds(600), HandoffOutcome.LOGIN_EXPIRED, null)).isZero();
+            assertThat(loginCards.changeLoginDispatch(card, userId, "CONFIRMED", "CLOSING")).isOne();
+            assertThat(loginCards.changeLoginDispatch(card, userId, "CONFIRMED", "CLOSING")).isZero();
+            assertThat(loginCards.recoverConfirmedLogins()).isOne();
+            assertThat(loginCards.close(List.of(action.id()), NOW.plusSeconds(601), HandoffOutcome.DONE)).isOne();
+            assertThat(loginCards.recoverConfirmedLogins()).isZero();
+        });
+    }
+
+
+    @Test
     @DisplayName("사용자가 로그인 카드를 조작하면 예전 활동 시각으로는 닫을 수 없고 같은 카드도 한 번만 닫힌다")
     void loginActivityWinsOverStaleSweep() {
         insertAction("login-race", "login-card", true, conversation.id());
