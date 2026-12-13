@@ -30,7 +30,7 @@ class BrowserPaymentHandoffPlaybookTest {
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, "sa", ""));
         var before = jdbc.queryForMap("SELECT content, revision FROM memory WHERE document_key = ?", COMMON);
 
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142821").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142823").load().migrate();
 
         String after = jdbc.queryForObject("SELECT content FROM memory WHERE document_key = ?", String.class, COMMON);
         assertThat(after).startsWith((String)before.get("CONTENT")).contains("{#payment}", "`payment_handoff`", "`payment_orders_report`",
@@ -51,7 +51,7 @@ class BrowserPaymentHandoffPlaybookTest {
         jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", edited, COMMON);
         var history = jdbc.queryForList("SELECT revision FROM memory_revision WHERE document_key = ? ORDER BY revision", COMMON);
 
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142821").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142823").load().migrate();
 
         assertThat(jdbc.queryForObject("SELECT content FROM memory WHERE document_key = ?", String.class, COMMON)).isEqualTo(edited);
         assertThat(jdbc.queryForList("SELECT revision FROM memory_revision WHERE document_key = ? ORDER BY revision", COMMON)).isEqualTo(history);
@@ -61,7 +61,7 @@ class BrowserPaymentHandoffPlaybookTest {
 
     private static String beforeMigration() {
         String url = "jdbc:h2:mem:browser-payment-handoff-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142819").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142822").load().migrate();
         return url;
     }
 }

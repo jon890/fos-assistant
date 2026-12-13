@@ -205,6 +205,18 @@ class McpServiceConnectToolTest {
 
 
     @Test
+    @DisplayName("사이트 선택을 기다리는 동안에는 카드 번호를 알려 주고 다시 연결하지 않도록 안내한다")
+    void waitsForChoice() {
+        when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", true, true))
+            .thenReturn(Map.of("status", "site_change_pending", "cardId", "choice-id", "tab_id", "T1"));
+
+        var result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", true));
+
+        assertThat(text(result)).contains("site_change_pending", "choice-id", "다시 요청하지 않는다").doesNotContain("T1");
+    }
+
+
+    @Test
     @DisplayName("로그인 카드를 띄우면 도구 줄의 사이트와 카드 탭을 적고 연결했다고 말하지 말라는 결과다. 결과와 인자에 값이 없다")
     void loginCardRecordsSite() {
         Map<String, Object> body = new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.LOGIN_REQUESTED, "tab_id", "T1", "site", "timetreeapp.com"));

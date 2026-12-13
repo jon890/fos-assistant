@@ -31,6 +31,7 @@ final class WorkCardState {
             case SUCCEEDED -> SubtaskLineState.SUCCEEDED;
             case FAILED -> SubtaskLineState.FAILED;
             case SKIPPED -> SubtaskLineState.SKIPPED;
+            case LOGIN_EXPIRED -> SubtaskLineState.TIMED_OUT;
             case STOPPED, UNSTARTED -> SubtaskLineState.STOPPED;
             // 계획 카드의 줄은 시작 전이다. 카드 상태는 계획 칸이 따로 정한다(docs/features/agent/plan-preview/design.md 의 「카드 응답」)
             case PLANNED -> SubtaskLineState.QUEUED;
@@ -44,11 +45,22 @@ final class WorkCardState {
      * 스펙 REQ15).
      */
     static TaskCardState card(Collection<SubtaskLineState> lines, boolean workStopped, boolean summarizing) {
+        return card(lines, workStopped, summarizing, false);
+    }
+
+
+    static TaskCardState card(Collection<SubtaskLineState> lines, boolean workStopped, boolean summarizing, boolean endedWithLoginExpiry) {
         if (lines.contains(SubtaskLineState.NEEDS_ACTION)) {
             return TaskCardState.NEEDS_ACTION;
         }
         if (summarizing || lines.stream().anyMatch(SubtaskLineState::moving)) {
             return TaskCardState.RUNNING;
+        }
+        if (endedWithLoginExpiry) {
+            if (lines.contains(SubtaskLineState.SUCCEEDED)) {
+                return TaskCardState.SUCCEEDED;
+            }
+            return lines.contains(SubtaskLineState.FAILED) ? TaskCardState.FAILED : TaskCardState.TIMED_OUT;
         }
         if (lines.contains(SubtaskLineState.TIMED_OUT)) {
             return TaskCardState.TIMED_OUT;
@@ -67,7 +79,8 @@ final class WorkCardState {
 
 
     private static SubtaskLineState waiting(Collection<SubtaskStatus> previous) {
-        if (previous.contains(SubtaskStatus.FAILED) || previous.contains(SubtaskStatus.SKIPPED)) {
+        if (previous.contains(SubtaskStatus.FAILED) || previous.contains(SubtaskStatus.SKIPPED)
+            || previous.contains(SubtaskStatus.LOGIN_EXPIRED)) {
             return SubtaskLineState.SKIPPED;
         }
         if (previous.contains(SubtaskStatus.STOPPED)) {

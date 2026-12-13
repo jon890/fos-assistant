@@ -1323,6 +1323,72 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/chat/conversations/{conversationId}/follow-ups
+  /api/v1/chat/conversations/{conversationId}/login/site-changes:
+    get:
+      tags:
+      - chat
+      operationId: siteChanges
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 본인의 쓰기 가능한 대화에서 선택한 카드와 닫힌 카드를 함께 읽는다
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SiteChangeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/login/site-changes
+  /api/v1/chat/conversations/{conversationId}/login/site-changes/{cardId}:
+    post:
+      tags:
+      - chat
+      operationId: answerSiteChange
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteChangeRequest'
+      responses:
+        '200':
+          description: 본인의 쓰기 가능한 대화에서 처음 답만 접수한다. 중복이면 저장한 답을 반환한다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteChangeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/login/site-changes/{cardId}
   /api/v1/chat/conversations/{conversationId}/handoffs:
     get:
       tags:
@@ -1335,6 +1401,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: includeClosedLogins
+        in: query
+        description: 로그인 만료, 무효, 교체와 사이트 변경으로 닫은 카드도 읽는다. 닫힌 카드는 조작할 수 없다.
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: OK
@@ -3745,12 +3817,18 @@ components:
           type: integer
           format: int64
           description: 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
+        loginExpiredSubtaskId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 로그인 기한이 지나 끝난 줄 또는 그 결과를 기다리다 못 한 줄의 최초 만료 작업 번호
         timedOut:
           type: string
           nullable: true
           enum:
           - BROWSER
-          description: 시간 지남 줄의 까닭이다. BROWSER 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. 그 밖에는 null 이다
+          - LOGIN
+          description: LOGIN 은 로그인 만료로 끝나 다시 요청해야 하는 줄이다. 시간 지남 줄의 까닭이다. BROWSER 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. 그 밖에는 null 이다
     TaskCardProgress:
       type: object
       required: [text, toolName, connector]
@@ -4145,6 +4223,7 @@ components:
       - RUNNING
       - PAUSED
       - BROWSER_WAIT
+      - LOGIN_EXPIRED
       - SUCCEEDED
       - FAILED
       - SKIPPED
@@ -5314,10 +5393,59 @@ components:
           type: string
           nullable: true
           description: 다음 페이지가 없으면 null 이다
+    SiteChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [choice]
+      properties:
+        choice:
+          type: string
+          enum: [SWITCH, KEEP]
+    SiteChangeView:
+      type: object
+      required: [cardId, site, tasks, state, expiresAt, originExecutionId]
+      properties:
+        cardId:
+          type: string
+          format: uuid
+        site:
+          type: string
+        tasks:
+          type: array
+          items:
+            type: string
+        state:
+          type: string
+          enum: [OPEN, ANSWERED, EXPIRED, SUPERSEDED]
+        choice:
+          type: string
+          nullable: true
+          enum: [SWITCH, KEEP, null]
+        expiresAt:
+          type: string
+          format: date-time
+        originExecutionId:
+          type: integer
+          format: int64
+        replacementId:
+          type: string
+          format: uuid
+          nullable: true
+        message:
+          type: string
+          nullable: true
     HandoffView:
       type: object
       required: [handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide, siteName]
       properties:
+        closedReason:
+          type: string
+          nullable: true
+          enum: [LOGIN_EXPIRED, INVALID, REPLACED, SITE_CHANGED, null]
+        replacementId:
+          type: string
+          format: uuid
+          nullable: true
         handoffId:
           type: string
           format: uuid

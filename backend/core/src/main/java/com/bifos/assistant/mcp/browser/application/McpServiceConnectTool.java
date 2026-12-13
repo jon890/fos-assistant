@@ -13,6 +13,7 @@ import com.bifos.assistant.mcp.application.dto.ServiceConnectRequest;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
@@ -181,6 +182,10 @@ public class McpServiceConnectTool {
         Map<String, Object> shown = new LinkedHashMap<>(body);
         shown.remove("tab_id");
         switch (status) {
+            case BrowserLoginRequests.SITE_CHANGE_PENDING -> {
+                shown.put("message", "대화에 사이트를 바꿀지 고르는 카드를 띄웠다. 사용자가 고를 때까지 연결이나 로그인을 다시 요청하지 않는다. " + NOT_DONE);
+                return McpToolService.success(JSON.writeValueAsString(shown));
+            }
             case ServiceConnectRequests.LOGIN_REQUESTED -> {
                 shown.put("message", "대화에 로그인 카드를 띄웠다. 사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
                     + "그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고만 알리고 " + NOT_DONE);
@@ -264,7 +269,7 @@ public class McpServiceConnectTool {
                 + "(이미 연결돼 있으면 카드 없이 알린다). 목록에 없는 서비스(「TimeTree 연결해 줘」)는 그 서비스의 공식 웹 주소(url)로 부른다. url 과 connector_id 는 하나만 준다. "
                 + "연결과 함께 부탁한 일이 있으면(「연결하고 일정 보여 줘」) then 을 true 로 준다. 주소를 확실히 모르면 지어내지 말고 사용자에게 묻는다. "
                 + "주소를 플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 띄운다(connection_requested). 아니면 「내 브라우저」 화면에서 열어 로그인 화면이면 "
-                + "대화에 로그인 카드를 띄운다(login_requested). 로그인 화면이 아니면 not_login_page 를 주므로 지금 화면을 읽어 로그인 주소를 찾아 다시 부른다. "
+                + "대화에 로그인 카드를 띄운다(login_requested). site_change_pending 이면 사용자가 사이트를 고를 때까지 기다린다. 로그인 화면이 아니면 not_login_page 를 주므로 지금 화면을 읽어 로그인 주소를 찾아 다시 부른다. "
                 + "아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 사용자가 카드에서 넣는다. 카드가 떴으면 연결했다고 말하지 않는다. "
                 + "isError 면 message 의 까닭을 알리고 link 가 있으면 그대로 마크다운 링크로 붙인다.",
             "inputSchema", schema);

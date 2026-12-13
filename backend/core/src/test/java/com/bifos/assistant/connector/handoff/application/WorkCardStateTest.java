@@ -34,6 +34,8 @@ class WorkCardStateTest {
         assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.FAILED), false, false)).isEqualTo(SKIPPED);
         assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.STOPPED), false, false)).isEqualTo(STOPPED);
         assertThat(WorkCardState.line(SubtaskStatus.SKIPPED, List.of(), false, false)).isEqualTo(SKIPPED);
+        assertThat(WorkCardState.line(SubtaskStatus.LOGIN_EXPIRED, List.of(), false, false)).isEqualTo(TIMED_OUT);
+        assertThat(WorkCardState.line(SubtaskStatus.WAITING, List.of(SubtaskStatus.LOGIN_EXPIRED), false, false)).isEqualTo(SKIPPED);
     }
 
 
@@ -77,5 +79,15 @@ class WorkCardStateTest {
 
     private static TaskCardState card(List<SubtaskLineState> lines, boolean stopped, boolean summarizing) {
         return WorkCardState.card(lines, stopped, summarizing);
+    }
+
+
+    @Test
+    @DisplayName("로그인 만료로 닫은 일은 성공과 실패 순으로 집계하고 진행 중인 줄이 있으면 열어 둔다")
+    void loginExpiryTotals() {
+        assertThat(WorkCardState.card(List.of(TIMED_OUT, SUCCEEDED, SKIPPED), false, false, true)).isEqualTo(TaskCardState.SUCCEEDED);
+        assertThat(WorkCardState.card(List.of(TIMED_OUT, SubtaskLineState.FAILED), false, false, true)).isEqualTo(TaskCardState.FAILED);
+        assertThat(WorkCardState.card(List.of(TIMED_OUT, SKIPPED), false, false, true)).isEqualTo(TaskCardState.TIMED_OUT);
+        assertThat(WorkCardState.card(List.of(TIMED_OUT, RUNNING), false, false, false)).isEqualTo(TaskCardState.RUNNING);
     }
 }

@@ -64,6 +64,7 @@ public class AttachmentService {
     private final AttachmentInspection inspection;
     private final AttachmentCleaner cleaner;
     private final PlatformTransactionManager transactions;
+    private final MediaPipelineEvents mediaEvents;
 
 
     /** 보낸 원본만 읽는다. 만료된 파일이 아직 정리되지 않았어도 도구에는 주지 않는다. */
@@ -378,7 +379,7 @@ public class AttachmentService {
                 .map(photo -> new RunImage(photo.ordinal() + "번째 사진", photo.dataUrl())),
             embedded.extraImages(labels).stream())
             .toList();
-        MediaPipelineEvents.referenced(conversationId, pastIds);
+        mediaEvents.referenced(conversationId, pastIds);
         return new AgentInput(input, hermesImages);
     }
 

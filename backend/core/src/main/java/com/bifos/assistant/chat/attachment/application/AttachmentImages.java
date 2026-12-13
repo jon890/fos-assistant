@@ -76,6 +76,7 @@ public class AttachmentImages {
     private static final String DATA_URL_PREFIX = "data:image/jpeg;base64,";
 
     private final AttachmentStore store;
+    private final MediaPipelineEvents mediaEvents;
     private final Semaphore decoding = new Semaphore(DECODING_SLOTS);
 
 
@@ -191,7 +192,7 @@ public class AttachmentImages {
             photos.add(new AgentPhoto(attached.get(i).id(), ordinals.get(i), dataUrls[i]));
         }
         if (!attached.isEmpty()) {
-            MediaPipelineEvents.embedded(attached.getFirst().conversationId(), photos);
+            mediaEvents.embedded(attached.getFirst().conversationId(), photos);
         }
         List<String> extraUrls = new ArrayList<>(extras.size());
         for (int k = 0; k < extras.size(); k++) {

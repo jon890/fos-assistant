@@ -49,7 +49,7 @@ final class JudgeDoubles {
 
 
     LoginJudging judging(LoginElements elements, LoginCards cards, Clock clock) {
-        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, noEndCheck(), JudgeDoubles.accountPicks(), clock);
+        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, noEndCheck(), JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
     }
 
 

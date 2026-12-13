@@ -110,7 +110,7 @@ public class WorkFinisher {
         }
         try {
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
-            if (rows.isEmpty() || rows.getFirst().workFinishedAt() == null) {
+            if (rows.isEmpty() || rows.getFirst().workFinishedAt() == null || "LOGIN_EXPIRED".equals(rows.getFirst().workFinishReason())) {
                 return;
             }
             if (!WorkResultSource.answers(rows)) {

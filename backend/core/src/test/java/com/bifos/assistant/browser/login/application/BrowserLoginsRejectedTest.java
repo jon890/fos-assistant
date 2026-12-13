@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -138,7 +139,7 @@ class BrowserLoginsRejectedTest {
                 return Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 20 + judgedFills.size(), "password"), submitted(), true));
             }
         };
-        logins = new BrowserLogins(driver, judging, loginFill, mock(LoginSubmitWatch.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
+        logins = new BrowserLogins(driver, judging, loginFill, mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(),
             relogin, clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {

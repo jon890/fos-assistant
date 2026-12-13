@@ -22,6 +22,8 @@ public class ReloginGate {
     private final Map<String, CompletableFuture<Relogin>> running = new HashMap<>();
     /** 사용자마다 도는 카드 요청 수다. */
     private final Map<Long, Integer> cards = new HashMap<>();
+    /** 수명 정리가 닫기 직전에 잡은 사용자다. 카드 요청은 이 짧은 구간에 들어오지 않는다. */
+    private final Map<Long, Integer> expiring = new HashMap<>();
 
 
     /** 그 사용자의 다시 로그인이 도는 중인가. */
@@ -33,7 +35,7 @@ public class ReloginGate {
 
     /** 카드 요청을 시작한다. 그 사용자의 다시 로그인이 돌고 있으면 거짓이고 등록하지 않는다. 참이면 끝날 때 {@link #leaveCard} 를 부른다. */
     public synchronized boolean enterCard(Long userId) {
-        if (relogging(userId)) {
+        if (relogging(userId) || expiring.containsKey(userId)) {
             return false;
         }
         cards.merge(userId, 1, Integer::sum);
@@ -47,6 +49,35 @@ public class ReloginGate {
 
 
     /**
+     * 로그인 카드 수명 정리가 조건부 닫기 전에 잡는 자리다. 진행 중인 카드 입력이나 다시 로그인이 있으면 다음 점검으로 미룬다.
+     * 참이면 반드시 {@link #leaveExpiry(Long)} 를 부른다.
+     */
+    public synchronized boolean enterExpiry(Long userId) {
+        if (cards.containsKey(userId) || relogging(userId) || expiring.containsKey(userId)) {
+            return false;
+        }
+        expiring.put(userId, 1);
+        return true;
+    }
+
+
+    /** 원격 입력은 로그인 카드의 요청과 달리 다시 로그인 자체를 막지 않는다. */
+    public synchronized boolean reserveInput(Long userId) {
+        if (expiring.containsKey(userId)) {
+            return false;
+        }
+        cards.merge(userId, 1, Integer::sum);
+        return true;
+    }
+
+
+    /** 수명 정리 자리를 놓는다. */
+    public synchronized void leaveExpiry(Long userId) {
+        expiring.remove(userId);
+    }
+
+
+    /**
      * 같은 사용자와 사이트의 시도가 돌고 있으면 그 시도를 돌려준다. 없으면 카드 요청이 없고 {@code free} 가 참일 때만 자리를 잡아 {@code mine} 을
      * 등록하고 그대로 돌려준다. 자리를 잡지 못하면 빈 값이다.
      */
@@ -55,7 +86,7 @@ public class ReloginGate {
         if (other != null) {
             return Optional.of(other);
         }
-        if (cards.containsKey(userId) || relogging(userId) || !free.getAsBoolean()) {
+        if (cards.containsKey(userId) || relogging(userId) || expiring.containsKey(userId) || !free.getAsBoolean()) {
             return Optional.empty();
         }
         running.put(key(userId, site), mine);

@@ -24,7 +24,8 @@ public final class LoginSites {
         "wanted.jobs", new Site("원티드", List.of("wanted.co.kr")),
         "linkedin.com", new Site("LinkedIn"),
         "google.com", new Site("Google"),
-        "kakao.com", new Site("카카오"));
+        "kakao.com", new Site("카카오"),
+        "coupang.com", new Site("쿠팡"));
 
 
     private record Site(String name, List<String> serviceDomains) {

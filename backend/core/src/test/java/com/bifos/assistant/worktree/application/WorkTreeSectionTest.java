@@ -64,12 +64,12 @@ class WorkTreeSectionTest {
 
     private static WorkTreeItem followUp(String key, String title, Instant changedAt) {
         return new WorkTreeItem(key, WorkTreeKindView.FOLLOW_UP, WorkTreeColumnView.WAITING, title, null, changedAt,
-            new WorkTreeNow(WorkTreeWaitView.FOLLOW_UP, null, null, null, null, null, null, null, false), List.of(), null, false, false, List.of());
+            new WorkTreeNow(WorkTreeWaitView.FOLLOW_UP, null, null, null, null, null, null, null, false, null), List.of(), null, false, false, List.of());
     }
 
 
     private static WorkTreeItem running(String key, String title, Instant changedAt) {
         return new WorkTreeItem(key, WorkTreeKindView.TASK, WorkTreeColumnView.RUNNING, title, null, changedAt,
-            new WorkTreeNow(null, null, null, null, null, null, null, null, false), List.of(), null, false, false, List.of());
+            new WorkTreeNow(null, null, null, null, null, null, null, null, false, null), List.of(), null, false, false, List.of());
     }
 }

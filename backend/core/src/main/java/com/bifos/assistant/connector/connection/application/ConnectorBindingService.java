@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
 import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -71,7 +71,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private final AppUserRepository users;
     private final HermesConnectorClient connector;
     private final SkillPublisher skills;
-    private final ConnectorActionService approvals;
+    private final ConnectionApprovals approvals;
     private final ConnectorInstallAttempts attempts;
     private final ConnectorGatewayRestarts restarts;
     private final Clock clock;
@@ -100,7 +100,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         AppUserRepository users,
         HermesConnectorClient connector,
         SkillPublisher skills,
-        ConnectorActionService approvals,
+        ConnectionApprovals approvals,
         ConnectorInstallAttempts attempts,
         ConnectorGatewayRestarts restarts,
         Clock clock) {

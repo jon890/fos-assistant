@@ -6,8 +6,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.chat.attachment.application.dto.AgentPhoto;
+import com.bifos.assistant.chat.attachment.application.dto.DraftAssetPosition;
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
-import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftAsset;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +26,7 @@ class MediaPipelineEventsTest {
     private final Logger logger = (Logger)LoggerFactory.getLogger(MediaPipelineEvents.class);
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private final JsonMapper json = JsonMapper.builder().build();
+    private final MediaPipelineEvents events = new MediaPipelineEvents();
 
 
     @BeforeEach
@@ -47,7 +48,7 @@ class MediaPipelineEventsTest {
     @Test
     @DisplayName("실행 입력 사건은 실은 사진의 자리와 싣지 못한 첨부 번호만 남긴다")
     void embeddedRecordsPositionsAndMissingIdsOnly() {
-        MediaPipelineEvents.embedded(7L, List.of(
+        events.embedded(7L, List.of(
             new AgentPhoto(11L, 1, "data:image/jpeg;base64,/9j/SECRET"),
             new AgentPhoto(12L, 2, null),
             new AgentPhoto(13L, 3, "data:image/jpeg;base64,/9j/OTHER")));
@@ -66,7 +67,7 @@ class MediaPipelineEventsTest {
     @Test
     @DisplayName("사진 없는 실행 입력은 사건을 남기지 않는다")
     void embeddedSkipsEmptyInput() {
-        MediaPipelineEvents.embedded(7L, List.of());
+        events.embedded(7L, List.of());
 
         assertThat(logs.list).isEmpty();
     }
@@ -77,9 +78,10 @@ class MediaPipelineEventsTest {
     void draftReferencedWaitsForCommit() {
         UUID draftId = UUID.randomUUID();
         TransactionSynchronizationManager.initSynchronization();
-        MediaPipelineEvents.draftReferenced(7L, draftId.toString(), 2, List.of(
-            new ContentDraftAsset(0, 21L, "a".repeat(64), null, null),
-            new ContentDraftAsset(2, 22L, "b".repeat(64), 5L, 1L)));
+        // DraftAssetPosition 은 자리와 첨부 번호만 갖는다. 원본 지문(SHA-256)은 타입에 없어 사건 줄에 들어갈 수 없다.
+        events.draftReferenced(7L, draftId.toString(), 2, List.of(
+            new DraftAssetPosition(0, 21L),
+            new DraftAssetPosition(2, 22L)));
         assertThat(logs.list).isEmpty();
 
         List<TransactionSynchronization> registered = TransactionSynchronizationManager.getSynchronizations();
@@ -92,7 +94,6 @@ class MediaPipelineEventsTest {
         assertThat(event.path("count").asInt()).isEqualTo(2);
         assertThat(event.path("assets").get(1).path("assetId").asString()).isEqualTo("22");
         assertThat(event.path("assets").get(1).path("position").asInt()).isEqualTo(2);
-        assertThat(logs.list.getFirst().getFormattedMessage()).doesNotContain("a".repeat(64), "b".repeat(64));
     }
 
 
@@ -100,8 +101,8 @@ class MediaPipelineEventsTest {
     @DisplayName("롤백한 원고 저장은 참조 사건을 남기지 않는다")
     void draftReferencedSkipsRollback() {
         TransactionSynchronizationManager.initSynchronization();
-        MediaPipelineEvents.draftReferenced(7L, UUID.randomUUID().toString(), 1,
-            List.of(new ContentDraftAsset(0, 21L, "a".repeat(64), null, null)));
+        events.draftReferenced(7L, UUID.randomUUID().toString(), 1,
+            List.of(new DraftAssetPosition(0, 21L)));
 
         TransactionSynchronizationManager.getSynchronizations()
             .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
@@ -113,7 +114,7 @@ class MediaPipelineEventsTest {
     @Test
     @DisplayName("지난 사진 참조 사건은 첨부 번호와 자리만 싣는다")
     void referencedRecordsPastPhotoPositions() {
-        MediaPipelineEvents.referenced(7L, List.of(11L, 13L));
+        events.referenced(7L, List.of(11L, 13L));
 
         JsonNode event = onlyEvent();
         assertThat(event.path("stage").asString()).isEqualTo("referenced");
@@ -128,7 +129,7 @@ class MediaPipelineEventsTest {
     @Test
     @DisplayName("지난 사진이 없으면 참조 사건을 남기지 않는다")
     void referencedSkipsEmptyList() {
-        MediaPipelineEvents.referenced(7L, List.of());
+        events.referenced(7L, List.of());
 
         assertThat(logs.list).isEmpty();
     }
@@ -137,9 +138,9 @@ class MediaPipelineEventsTest {
     @Test
     @DisplayName("원본 조회 사건은 방식을 개요, 영역, 원본 순으로 가르고 실패하지 않았으면 OK 를 적는다")
     void inspectedRecordsModeAndOutcome() {
-        MediaPipelineEvents.inspected(7L, 21L, 11L, true, false, null);
-        MediaPipelineEvents.inspected(7L, 21L, 11L, false, true, null);
-        MediaPipelineEvents.inspected(7L, 21L, 11L, false, false, null);
+        events.inspected(7L, 21L, 11L, true, false, null);
+        events.inspected(7L, 21L, 11L, false, true, null);
+        events.inspected(7L, 21L, 11L, false, false, null);
 
         assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage)
             .anySatisfy(message -> assertThat(message).contains("\"mode\":\"OVERVIEW\"", "\"outcome\":\"OK\""))
@@ -152,7 +153,7 @@ class MediaPipelineEventsTest {
     @Test
     @DisplayName("원본 조회가 실패하면 오류 코드 이름을 적고 좌표나 파일 이름은 싣지 않는다")
     void inspectedRecordsFailureCodeName() {
-        MediaPipelineEvents.inspected(7L, 21L, 11L, false, true, ErrorCode.MCP_CALL_CONTEXT_INVALID);
+        events.inspected(7L, 21L, 11L, false, true, ErrorCode.MCP_CALL_CONTEXT_INVALID);
 
         JsonNode event = onlyEvent();
         assertThat(event.path("stage").asString()).isEqualTo("inspected");

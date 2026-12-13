@@ -19,9 +19,9 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
  * 파일은 그대로 두고 경고만 남긴다.
  */
 @Slf4j
-public class V20261206142821__browser_payment_handoff_playbook extends BaseJavaMigration {
+public class V20261206142823__browser_payment_handoff_playbook extends BaseJavaMigration {
     private static final String DIRECTORY = "/playbooks/";
-    private static final String SUFFIX = "-payment-handoff-20261206142821";
+    private static final String SUFFIX = "-payment-handoff-20261206142823";
     private static final String ORIGINAL_SUFFIX = "-open-first-20261206142814";
     private static final String SELECT = """
         SELECT id, content, revision FROM memory
@@ -108,7 +108,7 @@ public class V20261206142821__browser_payment_handoff_playbook extends BaseJavaM
 
     private static Map<String, String> resources(String suffix) {
         Map<String, String> result = new TreeMap<>();
-        var resolver = new PathMatchingResourcePatternResolver(V20261206142821__browser_payment_handoff_playbook.class.getClassLoader());
+        var resolver = new PathMatchingResourcePatternResolver(V20261206142823__browser_payment_handoff_playbook.class.getClassLoader());
         try {
             for (var resource : resolver.getResources("classpath*:playbooks/*" + suffix + "/**/*.md")) {
                 String url = resource.getURL().toExternalForm();

@@ -110,6 +110,12 @@ class ConnectorSubtaskResumeListener {
         try {
             var action = actions.findByPublicId(event.actionId());
             if (action.isPresent()) {
+                var row = action.get();
+                if ("site_change".equals(row.toolName()) && row.status() == null
+                    || row.handoff() != null && (row.handoff().outcome() == HandoffOutcome.LOGIN_EXPIRED
+                        || row.handoff().outcome() == HandoffOutcome.INVALID || row.loginReplacementId() != null)) {
+                    return;
+                }
                 request(action.get().userId(), action.get().originExecutionId(), () -> {
                 });
                 return;

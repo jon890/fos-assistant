@@ -23,7 +23,13 @@ import java.util.UUID;
 public record TaskActionRow(
     UUID publicId, Long originExecutionId, String connectorId, ActionStatus status, HandoffNeed need, Instant handoffAt,
     Instant closedAt, HandoffOutcome outcome, String errorCode, Instant acknowledgedAt, Instant executedAt,
-    Instant decidedAt) {
+    Instant decidedAt, UUID loginReplacementId) {
+
+    public TaskActionRow(UUID publicId, Long originExecutionId, String connectorId, ActionStatus status, HandoffNeed need, Instant handoffAt,
+        Instant closedAt, HandoffOutcome outcome, String errorCode, Instant acknowledgedAt, Instant executedAt, Instant decidedAt) {
+        this(publicId, originExecutionId, connectorId, status, need, handoffAt, closedAt, outcome, errorCode, acknowledgedAt, executedAt, decidedAt, null);
+    }
+
 
     public boolean handoff() {
         return need != null;
@@ -49,7 +55,7 @@ public record TaskActionRow(
 
     /** 사람이 해야 할 일이 남았는가. 열린 넘기기, 기다리는 승인, 아직 확인하지 않은 결과를 모르는 승인이다. */
     public boolean needsAction() {
-        return openHandoff() || status == ActionStatus.PENDING || unacknowledgedUnknown();
+        return (openHandoff() && status != ActionStatus.EXECUTING) || status == ActionStatus.PENDING || unacknowledgedUnknown();
     }
 
 
@@ -60,6 +66,6 @@ public record TaskActionRow(
 
     /** 같은 플러그인의 다른 호출이 닫은 넘기기인가. 그 호출의 turn 이 이 넘기기의 카드에 묶일 수 있다. */
     public boolean closedByCall() {
-        return outcome == HandoffOutcome.PLUGIN_SUCCEEDED || outcome == HandoffOutcome.SUPERSEDED;
+        return outcome == HandoffOutcome.PLUGIN_SUCCEEDED || (outcome == HandoffOutcome.SUPERSEDED && loginReplacementId == null);
     }
 }

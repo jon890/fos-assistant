@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -85,7 +86,7 @@ class BrowserLoginsUnjudgedTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
-        logins = new BrowserLogins(driver, judging, fill, watcher, cards, BrowserLoginsTest.passthroughSteps(), clock);
+        logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "login.coupang.com", () -> {
         });
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
@@ -384,8 +385,8 @@ class BrowserLoginsUnjudgedTest {
                 return Thread.ofVirtual().unstarted(task);
             }
         };
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(slow), cards, threads, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), clock);
-        logins = new BrowserLogins(driver, judging, fill, watcher, cards, BrowserLoginsTest.passthroughSteps(), clock);
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(slow), cards, threads, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
+        logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");
         loginTabShows("로그인");
