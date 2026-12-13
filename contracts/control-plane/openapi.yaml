@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 26.1.0
+  version: 27.0.0
   description: |
+    27.0.0 은 결제 할 일의 "지금 하기" `POST /api/v1/follow-ups/{id}/resume-payment` 와 할 일 응답의 `paymentResumable` 칸을 더하고, 맡긴 일 카드 상태에 결제를 나중에 하기로 내린 `DEFERRED` 를 더했다.
     26.1.0 은 넘겨받은 화면을 펼치고 접는 신호 `POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view` 와, 결제 넘기기를 닫은 뒤 서버가 결제 화면을 확인하는 중임을 알리는 닫기 결과 `CHECKING` 을 더했다.
     26.0.0 은 대화에 사이트 변경 카드 조회와 선택 접수를 추가했다. 하위 작업 상태에 LOGIN_EXPIRED, 시간 지남 원인에 LOGIN을 추가하고 대화와 작업 보드에서 로그인 만료의 원인이 된 줄을 알려 준다.
     25.1.0 은 운영 배포 검사가 켜진 사용자 브라우저의 이미지 태그와 commit 을 읽는 `GET /internal/ops/browser-images` 를 더했다.
