@@ -144,6 +144,7 @@ export function launchEvaluationBrowser(executablePath = "/usr/bin/chromium") {
 }
 
 type StorePage = {
+  payment_screen: boolean;
   url: string;
   document: string;
   title: string;
@@ -188,6 +189,7 @@ class StoreTools {
             status: "ok",
             title: read.title,
             page_text: read.text,
+            ...(read.payment_screen ? { payment_handoff_required: true } : {}),
             elements: read.elements.map(
               ({
                 effect: _effect,
@@ -240,6 +242,7 @@ class StoreTools {
           if (input.handoff) {
             if (
               this.store.stage !== "order" ||
+              !seen.payment_screen || !current.payment_screen ||
               step.action !== "click" ||
               row.kind !== "button" ||
               !row.human ||

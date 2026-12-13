@@ -274,7 +274,8 @@ test(
           type(quantity.ref, "2"),
           click(next.ref),
         ]);
-        await tool();
+        const sheet = await tool();
+        assert.ok("payment_handoff_required" in sheet && sheet.payment_handoff_required === true);
         const handed = await tool([click("e1")], true);
         assert.ok("status" in handed && handed.status === "handed_off");
         assert.deepEqual(
