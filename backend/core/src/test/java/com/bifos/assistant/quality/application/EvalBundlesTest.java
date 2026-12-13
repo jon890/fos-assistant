@@ -38,6 +38,26 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 class EvalBundlesTest {
 
+    @Test
+    @DisplayName("합성 문항은 등록한 판매처와 주문 기대를 짝지어 읽고 같은 사이트의 범용 절만 받는다")
+    void validatesSyntheticStore(@TempDir Path folder) throws IOException {
+        Path file = folder.resolve("sample.json");
+        String valid = """
+            {"id":"sample","title":"합성","questions":[{"id":"order","tag":"주문","turns":[{"text":"주문서 준비"}],
+            "setup":{"syntheticStore":"naver-delivery"},"expect":{"sectionsRead":["playbook:naver-shopping#browser-search"],
+            "syntheticOrder":{"product":"물티슈","option":"무향","quantity":1,"stage":"handoff"}}}]}
+            """;
+        Files.writeString(file, valid);
+        var question = load(folder.toUri().toString()).find("sample").orElseThrow().questions().getFirst();
+        assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().syntheticOrder().quantity()).isEqualTo(1);
+        for (String invalid : List.of(valid.replace("naver-delivery", "https://other.invalid"), valid.replace("browser-search", "old"),
+            valid.replace("naver-shopping", "coupang"), valid.substring(0, valid.lastIndexOf(",\n")) + "}}]}", valid.replace("\"naver-delivery\"", "null"))) {
+            Files.writeString(file, invalid);
+            assertThatThrownBy(() -> load(folder.toUri().toString())).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+
     private static EvalBundles load(String location) {
         return new EvalBundles(new PathMatchingResourcePatternResolver(), location);
     }
