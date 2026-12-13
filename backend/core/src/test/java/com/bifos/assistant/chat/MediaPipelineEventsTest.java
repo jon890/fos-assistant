@@ -78,6 +78,7 @@ class MediaPipelineEventsTest {
     void draftReferencedWaitsForCommit() {
         UUID draftId = UUID.randomUUID();
         TransactionSynchronizationManager.initSynchronization();
+        // DraftAssetPosition 은 자리와 첨부 번호만 갖는다. 원본 지문(SHA-256)은 타입에 없어 사건 줄에 들어갈 수 없다.
         events.draftReferenced(7L, draftId.toString(), 2, List.of(
             new DraftAssetPosition(0, 21L),
             new DraftAssetPosition(2, 22L)));
