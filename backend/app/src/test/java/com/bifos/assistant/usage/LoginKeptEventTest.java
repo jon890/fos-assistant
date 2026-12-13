@@ -12,7 +12,9 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +32,16 @@ class LoginKeptEventTest {
     AgentExecutionRepository executions;
     @Autowired
     ExecutionEventRepository events;
+
+    private final List<Long> created = new ArrayList<>();
+
+
+    /** 이 테스트가 만든 실행과 사건만 지운다. 남기면 같은 포크에서 뒤에 도는 테스트가 RUNNING 실행을 함께 읽는다. */
+    @AfterEach
+    void tearDown() {
+        events.deleteAll(events.findAll().stream().filter(event -> created.contains(event.executionId())).toList());
+        executions.deleteAllById(created);
+    }
 
 
     @Test
@@ -76,12 +88,14 @@ class LoginKeptEventTest {
 
 
     private AgentExecution execution() {
-        return executions.save(AgentExecution.builder()
+        AgentExecution saved = executions.save(AgentExecution.builder()
             .userId(USER_ID)
             .profileName("login-keep")
             .costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.RUNNING)
             .startedAt(AT)
             .build());
+        created.add(saved.id());
+        return saved;
     }
 }

@@ -140,6 +140,8 @@ class LoginKeepNoticeTurnTest {
         stub().beforeAwait(() -> {
         });
         conversations.findAll().forEach(it -> awaitIdle(it.id()));
+        // 마지막 테스트의 에이전트와 사용자가 남으면 같은 포크에서 뒤에 도는 테스트가 같은 profile 이름으로 에이전트를 만들다 유일 제약에 걸린다
+        deleteRows();
     }
 
 
