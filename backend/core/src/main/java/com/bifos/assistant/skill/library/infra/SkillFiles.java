@@ -1,7 +1,6 @@
 package com.bifos.assistant.skill.library.infra;
 
 import static com.bifos.assistant.skill.library.infra.SkillFilePaths.SKILL_MD;
-import static com.bifos.assistant.skill.library.infra.SkillFilePaths.isScript;
 import static com.bifos.assistant.skill.library.infra.SkillFilePaths.isValidFilePath;
 
 import com.bifos.assistant.hermes.application.dto.HermesProfileName;
@@ -122,7 +121,7 @@ final class SkillFiles {
                 dir = dir.resolve(segment.toString());
                 createDirectory(dir);
             }
-            writeFile(target, file.content(), isScript(file.path()) ? SCRIPT_PERMISSIONS : FILE_PERMISSIONS);
+            writeFile(target, file.content(), SkillFile.isScript(file.path()) ? SCRIPT_PERMISSIONS : FILE_PERMISSIONS);
         }
     }
 

@@ -1,11 +1,10 @@
-package com.bifos.assistant.connector;
+package com.bifos.assistant.connector.contentdraft.application;
 
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftWorkerStatusDecoder;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.hermes.application.dto.ContentDraftWorkerStamp;
@@ -20,9 +19,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 class ContentDraftWorkerStatusDecoderTest {
     private final JsonMapper json = JsonMapper.builder().build();
-    private final ContentDraftWorkerStamp stamp = ContentDraftWorkerStatusDecoder.stamp("fixture", new ContentDraftSaveTicketPayload(
+    private final ContentDraftWorkerStamp stamp = new ContentDraftSaveTicketPayload(
         UUID.randomUUID(), UUID.randomUUID(), "a".repeat(64), UUID.randomUUID(), 1L, 2L, 3L, 4L,
-        Instant.parse("2026-10-11T00:00:00Z"), Instant.parse("2026-10-11T00:00:00.123400Z"), null, null));
+        Instant.parse("2026-10-11T00:00:00Z"), Instant.parse("2026-10-11T00:00:00.123400Z"), null, null).workerStamp("fixture");
 
 
     @Test
