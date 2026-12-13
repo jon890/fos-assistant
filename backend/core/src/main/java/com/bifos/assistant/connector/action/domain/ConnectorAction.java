@@ -244,7 +244,8 @@ public class ConnectorAction {
     private Instant paymentClockFrom;
 
     /** 첫 줄에만 쓴다. 지금 시계로 보낸 다시 알림 수다. */
-    @Column(name = "payment_reminded", nullable = false, columnDefinition = "TINYINT DEFAULT 0")
+    @ColumnDefault("0")
+    @Column(name = "payment_reminded", nullable = false, columnDefinition = "TINYINT")
     private int paymentReminded;
 
     @Column(name = "login_activity_at", updatable = false)
