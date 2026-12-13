@@ -23,10 +23,10 @@
 
 | 모듈 | 갖는 것 |
 | --- | --- |
-| `connector.payment`(새 하위 기능) | 결제 묶음의 상태와 전이(`PaymentFlows`), 완료, 만료, 확정, 거절 단추 화면 판단(`PaymentScreens`), 주문 대조(`PaymentOrderMatch`, 순수 함수), 두 경계의 포트(`PaymentSubmission`, `PaymentOrderLookup`)와 지금 구현, 기동 정리와 끊길 일 세기, 다시 알림과 할 일 내리기 일정(`PaymentHandoffReminders`, PR2), "지금 하기"(`PaymentResume`, PR2) |
+| `connector.payment`(새 하위 기능) | 결제 묶음의 상태와 전이(`PaymentFlows`), 완료, 만료, 확정, 거절 단추 화면 판단(`PaymentScreens`), 주문 대조(`PaymentOrderMatch`, 순수 함수), 두 경계의 포트(`PaymentSubmission`, `PaymentOrderLookup`)와 지금 구현, 기동 정리와 끊길 일 세기, 기다리는 묶음의 시간 제한 일정(`PaymentWaitLimits`, PR1), 다시 알림과 할 일 내리기 일정(`PaymentHandoffReminders`, PR2), "지금 하기"(`PaymentResume`, PR2) |
 | `connector.handoff` | 넘기기 줄과 카드, 닫기 단추. 결제 넘기기면 닫기 전에 `PaymentFlows` 를 부른다. 맡긴 일 카드 상태 계산에 미룬 상태를 더한다(PR2) |
-| `connector.approval` | 승인 줄과 봉인한 승인값(`connector_action_execution`), 지금 결제 실행(`PurchasePaymentExecutions`). 결제 누르기 경계의 지금 구현이 이것을 부른다. 승인 줄을 만들 때 준비값의 `paymentRootId` 를 `payment_root_id` 로 옮긴다 |
-| `connector.offer` | 주문서 준비값(`checkout_draft`). 준비값을 처음 만들 때 같은 범위에 새 승인을 기다리는 묶음이 있으면 그 묶음 번호를 적는다 |
+| `connector.approval` | 승인 줄과 봉인한 승인값(`connector_action_execution`), 지금 결제 실행(`PurchasePaymentExecutions`). 결제 누르기 경계의 지금 구현이 이것을 부른다. 승인 줄을 만들 때 준비값의 `paymentRootId` 를 `payment_root_id` 로 옮기고, 그 승인 줄이 끝 상태가 되거나 직접 결제로 끝나면 묶음 닫기(`PaymentFlows.reapprovalEnded`)를 부른다 |
+| `connector.offer` | 주문서 준비값(`checkout_draft`). 준비값을 처음 만들 때 같은 범위에 새 승인을 기다리는 묶음이 있으면 그 묶음 번호를 적는다. 카드를 그만두면 그 번호로 묶음 닫기를 부른다 |
 | `connector.financial` | 실행 권한(ticket)과 claim. 다시 누르기 claim 과 확정 claim 을 받는다 |
 | `mcp` | 비서가 부르는 Control Plane 도구 둘(`payment_handoff`, `payment_orders_report`)의 정의와 인자 검사, 넘긴 동안의 화면 조작 거절. 포트로 `connector` 를 부른다 |
 | `browser` | 읽기 식의 키패드 표시(`page-read.js`), 화면 조작 실행기(`BrowserPageActs`). 확정 단추와 거절 단추 누르기가 이 실행기를 쓴다 |
@@ -50,7 +50,7 @@
 | `payment_flow`, `payment_flow_key_id` | 첫 줄에만 있는 묶음 상태의 암호문(`TEXT`)과 사용자 데이터 key 번호. 암호문은 JSON 이 아니므로 `JSON` 컬럼이 아니라 `TEXT` 다(`event_watch_state` 와 같은 까닭). AAD 는 지금 규칙 `connector_action:<id>:column:payment_flow:user:<user_id>` 다 |
 | `payment_clock_from` | DATETIME(6) NULL. 첫 줄에만 있다. 다시 알림 시계가 센 시작 시각. 사람이 화면을 연 동안은 비어 있다(PR2) |
 | `payment_reminded` | TINYINT NOT NULL DEFAULT 0. 첫 줄에만 있다. 지금 시계로 보낸 다시 알림 수(PR2) |
-| `payment_wait_since` | DATETIME(6) NULL. 첫 줄에만 있다. 묶음이 서버나 비서를 기다리는 상태(`CHECKING`, `WRAPPING`, `LOOKUP`, `RESUBMITTING`, `REOPENING`, 카드가 붙기 전의 `REAPPROVING`)에 들어간 시각. 그 상태로 바꾸는 트랜잭션이 적고, 그 밖의 상태로 나갈 때와 `REAPPROVING` 에 카드가 붙을 때 비운다. 기다리는 상태끼리 옮겨 가면 새 시각으로 다시 적는다. 색인을 둔다(PR1) |
+| `payment_wait_since` | DATETIME(6) NULL. 첫 줄에만 있다. 묶음이 서버나 비서, 새 승인 카드를 기다리는 상태(`CHECKING`, `WRAPPING`, `LOOKUP`, `RESUBMITTING`, `REOPENING`, `REAPPROVING`)의 시계 시각. 그 상태로 바꾸는 트랜잭션이 들어간 시각을 적고, 그 밖의 상태로 나갈 때 비운다. 기다리는 상태끼리 옮겨 가면 새 시각으로 다시 적는다. `REAPPROVING` 에 카드가 붙으면 비우지 않고 그 카드의 만료 시각(준비값의 `expiry`)으로 바꿔 적는다. 일정은 이 시각에서 `wait-limit` 가 지난 줄을 고르므로, 카드가 붙은 묶음은 카드 만료 뒤 `wait-limit` 만큼 더 기다린 뒤 고른다(아래 "새 승인 카드를 묶음에 붙이는 길" 의 끝). 색인을 둔다(PR1) |
 
 대화 정리(purge)는 지금 `connector_action` 본문을 지우는 트랜잭션에서 `payment_flow` 와 `payment_flow_key_id` 를 함께 비운다. 상태 칸인 `payment_root_id` 와 시계 두 칸은 남긴다. `payment_wait_since` 는 `payment_flow` 를 비울 때 함께 비운다. 묶음 상태가 없으면 일정과 기동 정리가 그 줄을 풀어 전이하지 못하기 때문이다. 지금 규칙대로 `WAITING`, `EXECUTING`, `UNKNOWN` 줄은 본문을 보존하므로, 열린 묶음의 첫 줄이 그 상태면 묶음 상태와 기다림 시각도 남는다. 묶음 상태가 지워진 묶음은 끝난 묶음으로 본다.
 
@@ -67,9 +67,10 @@
 | `retried` | 지금 시도에서 다시 누르기나 다시 열기를 했는가 |
 | `phase` | 아래 상태 전이의 지금 상태 |
 | `checkFrom` | `CHECKING` 에 들어온 길(`OPEN` 열기, `FINISH` 마침 단추). 기동 정리가 길마다 다르게 닫는다 |
-| `reapprovalCard` | `REAPPROVING` 에서 새 승인 카드의 준비값이 묶음에 붙었는가. 한 묶음에 붙는 카드는 하나다. 붙은 뒤에는 시간 제한 대신 카드 수명이 끝을 정한다 |
+| `reapprovalCard` | `REAPPROVING` 에서 새 승인 카드의 준비값이 묶음에 붙었는가. 한 묶음에 붙는 카드는 하나다. 붙은 뒤에는 비서를 기다리는 시간 제한 대신 카드 만료가 끝을 정한다 |
 | `lookup` | 내역을 기다리면 그 `lookupId`, 읽을 내역(`sources`), 들어온 길(열기, 마침 단추, "다시 찾기", "지금 하기"), 시작한 때 |
-| `followUpId` | 할 일로 내렸으면 그 `follow_up.id`(PR2). 할 일이 열린 동안 남아, "지금 하기" 로 이어 간 묶음인지 알려 준다 |
+| `resumed` | 지금 시도가 "지금 하기" 로 이어 간 시도인가(PR2). "지금 하기" 가 묶음을 `DEFERRED` 에서 `LOOKUP` 으로 바꿀 때 참으로 두고, 그 뒤 새 넘기기(`HANDED`)가 생기거나 대화의 "다시 찾기" 가 묶음을 다시 열면 거짓으로 둔다. 시간 제한과 기동 정리가 결과 모름 대신 `DEFERRED` 로 돌릴지를 이 칸으로 정한다 |
+| `followUpId` | 할 일로 내렸으면 그 `follow_up.id`(PR2). 할 일이 열린 동안 남는다. 묶음이 끝날 때 할 일을 어떻게 둘지 정하는 데 쓴다(아래 "할 일이 남은 묶음의 끝") |
 
 **하한을 첫 claim 시각으로 두는 까닭.** 사람에게 넘기기 직전의 첫 누르기가 첫 claim 이다. 이 시각은 넘긴 때보다 앞서므로, 누른 때와 넘긴 때 사이에 생긴 주문도 놓치지 않는다. 지금 인증 뒤 확인(`PurchasePaymentExecutions.confirm`)도 같은 시각을 하한으로 쓴다. 스펙의 "처음 넘긴 때" 는 이 첫 누르기를 뜻하는 것으로 본다(코디네이터 2026-12-13, DECISION16).
 
@@ -87,12 +88,17 @@
 묶음 번호는 모델이 전하지 않는다. Control Plane 이 범위로 찾는다.
 
 - `CheckoutDrafts` 가 준비값을 처음 만들 때(`prepareLocked`) 같은 트랜잭션에서 `PaymentFlows.reapproving(userId, scope)` 를 묻는다. 범위는 그 준비를 부른 실행에서 정한다. 하위 작업의 실행이면 그 하위 작업, 아니면 그 대화의 기본 비서다
-- 그 범위에 `REAPPROVING` 이고 `reapprovalCard` 가 거짓인 묶음이 있고 **준비값의 상품이 묶음의 상품과 같을 때만** 준비값의 새 칸 `paymentRootId` 에 그 묶음 번호를 적고, 묶음의 `reapprovalCard` 를 참으로 두며 `payment_wait_since` 를 비운다. 이 갱신은 `phase` 가 `REAPPROVING` 이고 `reapprovalCard` 가 거짓인 조건으로 한다(rule-68). 한 묶음에 붙는 카드는 하나라, 이미 카드가 붙은 묶음에는 뒤 준비값을 붙이지 않는다. 붙지 않은 준비값은 묶음 없는 일반 승인 카드다
+- 그 범위에 `REAPPROVING` 이고 `reapprovalCard` 가 거짓인 묶음이 있고 **준비값의 상품이 묶음의 상품과 같을 때만** 준비값의 새 칸 `paymentRootId` 에 그 묶음 번호를 적고, 묶음의 `reapprovalCard` 를 참으로 두며 `payment_wait_since` 를 그 준비값의 만료 시각(`expiry`)으로 바꿔 적는다. 이 갱신은 `phase` 가 `REAPPROVING` 이고 `reapprovalCard` 가 거짓인 조건으로 한다(rule-68). 한 묶음에 붙는 카드는 하나라, 이미 카드가 붙은 묶음에는 뒤 준비값을 붙이지 않는다. 붙지 않은 준비값은 묶음 없는 일반 승인 카드다
 - 묶음의 상품은 그 묶음 승인값의 상품이다. 정규화는 아래 "내역 대조" 의 상품 정규화와 같지만 **판단이 갈리는 쪽의 방향은 반대다.** 정규화 뒤에도 같은지 갈리면 붙이지 않는다. 붙이면 다른 상품의 승인값이 묶음에 섞여, 그 상품의 주문으로 원래 결제가 완료로 닫힐 수 있다. 붙이지 않으면 그 카드는 묶음 없는 일반 승인이고, 원래 묶음은 이미 내역 대조로 주문이 없음을 확인한 뒤라 위험이 작다. 원래 묶음은 시간 제한으로 끝난다. 상품이 분명히 다르면 같은 범위에서 다른 상품을 사는 것이라 역시 붙이지 않는다. `CheckoutDraft` 는 고정 칸 record 라 칸 하나를 더하고, 칸이 없는 옛 준비값은 비어 있는 것으로 읽는다
 - 승인 API 가 `APPROVE` 로 승인 줄을 만들 때(`PurchasePaymentExecutions.approved`) 같은 트랜잭션에서 준비값의 `paymentRootId` 가 가리키는 묶음 첫 줄을 잠그고, 묶음이 `REAPPROVING` 일 때만 그 번호를 승인 줄의 `payment_root_id` 로 옮기며 묶음의 `attemptFrom` 을 지금으로, `retried` 를 거짓으로 둔다. 묶음 갱신은 `phase` 조건으로 한다(rule-68). 묶음이 이미 끝 상태(`STOPPED`, `DONE`, `UNKNOWN`)거나 다른 상태면 `payment_root_id` 를 비워 둔 묶음 없는 일반 승인으로 만들고 묶음은 건드리지 않는다. 끝난 묶음이 다시 열리거나 횟수 칸이 되돌아가지 않게 하려는 것이다. 그 뒤 결제가 인증을 요구하면 지금처럼 `PAYMENT_AUTH` 로 넘기고 묶음은 `HANDED` 가 된다
 - 한 범위에 `REAPPROVING` 묶음은 하나만 둔다. 이미 있으면 뒤의 묶음은 새 승인 카드를 띄우지 않고 결과 모름으로 두며 주문 내역 확인을 안내한다
 - 범위 밖에서 비서가 따로 연 구매는 묶음에 들지 않는다
-- **끝.** 카드가 생기기 전(`reapprovalCard` 가 거짓)에는 비서를 기다리는 상태라 아래 "실패와 일관성" 의 시간 제한(`wait-limit`)을 받는다. `payment_wait_since` 부터 그 시간이 지나도록 카드가 붙지 않으면 일정이 결과 모름(`UNKNOWN`)으로 닫고 주문 내역 확인을 안내한다. "지금 하기" 로 이어 간 묶음은 결과 모름 대신 `DEFERRED` 로 돌린다(아래 "실패와 일관성"). 비서 turn 이 끊기거나 대화가 다른 쪽으로 가도 묶음이 남지 않고, 그 범위의 다음 묶음이 새 승인 카드를 받을 수 있다. 카드가 붙은 뒤에는 시간 제한을 보지 않고 카드 수명이 끝을 정한다. 승인하면 위처럼 `HANDED` 나 완료로 가고, 그만두기나 시간 지남으로 끝나면 `STOPPED` 로 끝난다
+- **끝(카드가 붙기 전).** 카드가 생기기 전(`reapprovalCard` 가 거짓)에는 비서를 기다리는 상태라 아래 "실패와 일관성" 의 시간 제한(`wait-limit`)을 받는다. `payment_wait_since` 부터 그 시간이 지나도록 카드가 붙지 않으면 일정이 결과 모름(`UNKNOWN`)으로 닫고 주문 내역 확인을 안내한다. "지금 하기" 로 이어 간 묶음(`resumed` 가 참)은 결과 모름 대신 `DEFERRED` 로 돌린다(아래 "실패와 일관성"). 비서 turn 이 끊기거나 대화가 다른 쪽으로 가도 묶음이 남지 않고, 그 범위의 다음 묶음이 새 승인 카드를 받을 수 있다
+- **끝(카드가 붙은 뒤).** 카드가 붙은 묶음을 닫는 길은 셋이고, 모두 같은 묶음 닫기(`PaymentFlows.reapprovalEnded(rootId)`)를 부른다. 이 닫기는 묶음 첫 줄을 잠그고 `phase` 가 `REAPPROVING` 이고 `reapprovalCard` 가 참일 때만 승인 줄 상태를 보고 정한다(rule-68). 승인 줄은 `payment_root_id` 가 이 묶음이고 `attemptFrom` 뒤에 만든 줄이다
+  - 사람이 카드에서 그만두기(`STOP`)나 직접 결제(`MANUAL`)를 고르면, 그 결정을 적는 트랜잭션(`ProductOffers` 의 결정 기록과 `CheckoutDrafts` 의 직접 결제 줄 만들기)이 준비값의 `paymentRootId` 로 묶음 닫기를 부른다. 승인 줄이 없거나 원문이 없는 줄이라 묶음은 `STOPPED` 가 된다. 직접 결제의 넘기기는 묶음 없는 넘기기로 남는다
+  - 승인한 결제가 끝나면(지금 `PurchasePaymentOutcome.settle` 과 인증 뒤 확인이 승인 줄을 끝 상태로 바꾸는 곳, 기동 때 `markInterrupted` 가 부르는 `PurchasePaymentExecutions.interrupted` 포함) 승인 줄의 `payment_root_id` 로 묶음 닫기를 부른다. 결제가 완료면 `DONE`, 결과 모름이면 `UNKNOWN` 이다. 인증을 요구받아 `PAYMENT_AUTH` 로 넘긴 경우는 위처럼 묶음이 `HANDED` 로 가므로 이 닫기가 아무것도 하지 않는다
+  - 아무도 카드를 고르지 않고 카드가 만료되면 승인 줄이 생기지 않아 위 두 길이 불리지 않는다. 그래서 일정이 `payment_wait_since`(카드 만료 시각)에서 `wait-limit` 가 지난 묶음을 골라 묶음 닫기를 부른다. 승인 줄이 없으면 `STOPPED`, 승인 줄이 끝 상태면 그 결과(`DONE` 또는 `UNKNOWN`)를 따른다. 승인 줄이 아직 `EXECUTING` 이나 `WAITING` 이면 결제가 진행 중이거나 인증 중이라 닫지 않고 그 승인 줄의 끝을 기다린다. 카드 만료 뒤 `wait-limit` 만큼 더 기다리는 것은 만료 직전에 승인한 결제가 끝나는 동안 일정이 먼저 `STOPPED` 로 닫지 않게 하려는 것이다
+  - 할 일이 남은 묶음(`followUpId`)이 이렇게 끝나면 아래 "할 일이 남은 묶음의 끝" 을 따른다. 카드가 붙은 뒤의 끝은 `resumed` 가 참이어도 `DEFERRED` 로 돌리지 않는다. 사람이 카드를 보고 정한 결과이기 때문이다
 
 ### 두 경계
 
@@ -153,8 +159,8 @@ stateDiagram-v2
     REOPENING --> UNKNOWN: 시간 제한
     REAPPROVING --> HANDED: 새 승인 뒤 인증 넘기기
     REAPPROVING --> DONE: 새 승인 결제가 바로 끝남
-    REAPPROVING --> STOPPED: 새 카드 그만두기나 시간 지남
-    REAPPROVING --> UNKNOWN: 카드가 붙기 전 시간 제한
+    REAPPROVING --> STOPPED: 새 카드 그만두기, 직접 결제, 카드 만료
+    REAPPROVING --> UNKNOWN: 카드가 붙기 전 시간 제한, 새 승인 결제가 결과 모름
     LOOKUP --> DEFERRED: 지금 하기 뒤 시간 제한(PR2)
     REOPENING --> DEFERRED: 지금 하기 뒤 시간 제한(PR2)
     REAPPROVING --> DEFERRED: 지금 하기 뒤 카드가 붙기 전 시간 제한(PR2)
@@ -237,7 +243,7 @@ stateDiagram-v2
 1. **다시 준비.** 트랜잭션 밖에서 넘긴 탭에 주문서를 다시 준비하고 증거를 새로 읽는다. 준비는 첫 승인 때 증거를 봉인한 준비 경로를 승인 카드 없이 한 번 더 부른다. 지금은 플러그인의 주문서 준비이고 플러그인 제거 뒤에는 그 스펙의 준비 경로다. 만료된 화면과 내역 읽기를 거친 탭은 문서 지문(`document`)과 `checkoutRef` 가 바뀌므로 처음 증거로는 누를 수 없기 때문이다
 2. **봉인과 전이.** 한 트랜잭션에서 사용자, 묶음 첫 줄, 승인 줄, 실행 줄 순서로 잠근다. 승인 줄이 `WAITING` 이고 단계가 `payment_auth` 이며 지금이 `expires_at`(인증을 요청하고 30분 뒤) 전이고, 실행 줄의 `consumed_at` 이 있고 `resubmit_claimed_at` 과 `resubmit_evidence` 가 비었을 때만 진행한다. 새 증거의 상품, 옵션, 수량, 통화, 주문 금액, 포인트, 청구액, 카드가 봉인한 승인값과 모두 같아야 한다. 새 증거의 `checkoutRef` 로 만든 의도 키에 이미 소비한 줄이 없어야 한다(`requireUnsubmitted`). 통과하면 `resubmit_evidence` 를 적고, 승인 줄을 `resume` 으로 `EXECUTING` 에 되돌리고, 넘기기 줄을 `SUPERSEDED` 로 닫는다. 어긋나면 누르지 않고 결과 모름이다
 3. **두 번째 claim.** 지금 ticket 발급과 실행(`PurchasePaymentExecutions.execute`)에 새 증거를 준다. claim 은 `resubmit_evidence` 가 있는 줄에서 `consumed_at` 대신 `resubmit_claimed_at` 이 빈 줄만 소비하고, 대조할 증거도 `resubmit_evidence` 를 쓴다. 지금 claim 은 ticket 의 `argsSha256` 이 실행 줄의 `execution_args` 해시와 같고 증거가 봉인값과 같아야 통과한다(`ConnectorExecutionClaims` 의 `validateLocked` 뒤 대조). 새 증거는 해시가 다르므로 ticket 발급(`ConnectorExecutionTicket`), `ConnectorExecutionCurrent.validateLocked` 가 내는 스냅숏, claim 의 해시와 증거 대조가 모두 `resubmit_evidence` 가 있으면 그것으로 만든 실행 인자를 쓰도록 함께 바꾼다. 셋 중 하나만 바꾸면 두 번째 claim 이 늘 거절되거나 처음 증거로 통과한다. 실행기는 지금처럼 누르기 직전 같은 탭, 같은 문서, 같은 단추인지 본다. 같은 승인의 세 번째 claim 은 없다(스펙 DECISION13)
-4. **결과.** `resubmit_evidence` 가 있는 줄(두 번째 시도)은 완료면 완료, `AUTH_REQUIRED` 면 새 인증 넘기기 `HANDED` 로 가고, **그 밖의 모든 결과는 결과 모름으로 닫는다.** 결과 모름은 지금 규칙대로 승인 줄의 `UNKNOWN` 과 탭 확인(`TAB_CHECK`) 넘기기이고, 주문 내역 확인을 안내한다. 지금 `PurchasePaymentOutcome.settle` 은 claim 을 소비하지 않은 실패(금액이나 조건이 바뀐 `CHANGED`, 옵션 단계, 그 밖의 멈춤)를 "결제 안 됨, 열린 주문서에서 직접 마치세요"(`purchase_unsubmitted` 와 `PAYMENT` 넘기기)로 보낸다. 첫 시도에서는 한 번도 누르지 않았으니 맞지만, 두 번째 시도는 첫 시도가 이미 단추를 눌렀다. 첫 결제가 실제로 됐는데 내역 반영이 늦어 두 내역에 없었을 수 있으므로, 이 안내를 따라 사람이 결제 단추를 누르면 두 번 결제된다. 그래서 `settle` 을 `resubmit_evidence` 가 있는 줄에서는 소비 전 분기를 타지 않게 바꾼다. 실행 줄 기동 정리(`PurchasePaymentExecutions.interrupted`)도 `settle` 을 거치므로 같은 규칙을 받는다(스펙 REQ2 의 "금액과 조건이 다르면 내역에 없어도 다시 누르지 않고 결과를 모름으로 남긴다"). `resubmit_claimed_at` 은 소비 전 실패를 가려 내는 데 쓰지 않는다. 세 번째 claim 을 거절하는 데와 기동 정리에만 쓰고, 안내 글은 누르기 전 실패여도 첫 시도가 있으므로 결과 모름의 안내와 같다. `AUTH_REQUIRED` 의 새 인증 넘기기는 위 "두 번째 인증 넘기기의 수명" 대로 새 30분을 받는다
+4. **결과.** `resubmit_evidence` 가 있는 줄(두 번째 시도)은 완료면 완료, `AUTH_REQUIRED` 면 새 인증 넘기기 `HANDED` 로 가고, **그 밖의 모든 결과는 결과 모름으로 닫는다.** 결과 모름은 지금 규칙대로 승인 줄의 `UNKNOWN` 과 탭 확인(`TAB_CHECK`) 넘기기이고, 주문 내역 확인을 안내한다. 지금 `PurchasePaymentOutcome.settle` 은 claim 을 소비하지 않은 실패(금액이나 조건이 바뀐 `CHANGED`, 옵션 단계, 그 밖의 멈춤)를 "결제 안 됨, 열린 주문서에서 직접 마치세요"(`purchase_unsubmitted` 와 `PAYMENT` 넘기기)로 보낸다. 첫 시도에서는 한 번도 누르지 않았으니 맞지만, 두 번째 시도는 첫 시도가 이미 단추를 눌렀다. 첫 결제가 실제로 됐는데 내역 반영이 늦어 두 내역에 없었을 수 있으므로, 이 안내를 따라 사람이 결제 단추를 누르면 두 번 결제된다. **지금 `settle` 은 이미 이 규칙대로 동작하므로 바꾸지 않는다.** `settle` 이 소비 전 분기를 고르는 조건은 실행 줄의 `consumed_at` 이 비었는가이고, 두 번째 시도의 줄은 첫 claim 의 `consumed_at` 이 그대로 남아 있어(위 2단계에서 비우지 않는다) 완료와 `AUTH_REQUIRED` 가 아니면 모두 결과 모름으로 간다. 실행 줄 기동 정리(`PurchasePaymentExecutions.interrupted`)도 `settle` 을 거치므로 같다. 구현은 `settle` 을 고치지 않고, 두 번째 시도의 소비 전 실패가 결과 모름으로 닫히는 것을 테스트로 고정한다. 첫 시도의 소비 전 분기("직접 마치세요")는 그대로 둔다(스펙 REQ2 의 "금액과 조건이 다르면 내역에 없어도 다시 누르지 않고 결과를 모름으로 남긴다"). `resubmit_claimed_at` 은 소비 전 실패를 가려 내는 데 쓰지 않는다. 세 번째 claim 을 거절하는 데와 기동 정리에만 쓰고, 안내 글은 누르기 전 실패여도 첫 시도가 있으므로 결과 모름의 안내와 같다. `AUTH_REQUIRED` 의 새 인증 넘기기는 위 "두 번째 인증 넘기기의 수명" 대로 새 30분을 받는다
 
 - **다시 열기.** 주문서 넘기기는 비서가 결제하지 않으므로 경계가 없다. `PaymentFlows` 가 묶음의 일을 이어 가 "주문서를 다시 열고 배송지, 쿠폰, 결제 수단을 처음과 같게 맞춘 뒤 결제 단추 앞에서 `payment_handoff` 로 넘기라" 고 지시한다. 새 `payment_handoff` 가 오면 `orderSheet` 와 비교해 상품, 수량, 금액이 다르면 다른 점을 도구 결과로 돌려주어 비서가 대화에 알리게 한다. 묶음의 `sheet` 는 새 요약으로 바꾼다
 - 새 넘기기 줄은 앞 줄을 `SUPERSEDED` 로 닫고 같은 `payment_root_id` 를 적는다. 넘겨받은 화면의 한 줄은 새 줄의 `handoff_note` 에 "결제 화면이 만료돼 새로 띄웠어요" 를 적어 보낸다. 우선순위는 PR3 의 웹이 정한다
@@ -270,8 +276,12 @@ stateDiagram-v2
 - **시계.** 묶음을 만들 때 `payment_clock_from` 에 넘긴 때를 적는다. `view` 의 `OPENED` 는 칸을 비우고 `payment_reminded` 를 0으로 둔다. `FOLDED` 와 새 화면을 띄운 뒤의 접기는 지금 시각을 적는다. 넘기기가 닫히면 비운다
 - **일정.** `PaymentHandoffReminders` 가 1분마다 `payment_clock_from` 이 있는 첫 줄을 읽어, 지난 시간이 다음 알림 분을 넘었으면 `payment_reminded` 를 조건부로 올리고 알린다. 알림은 지금 `HANDOFF_REQUESTED` 와 같은 종류라 묶음 끄기, 조용한 시간, 알림 목록이 지금 규칙 그대로다. 보고 있는 대화여도 알린다(`evenWhenWatching`)
 - **할 일로 내리기.** 30분이 지나면 같은 트랜잭션에서 넘기기를 새 닫힘 까닭 `DEFERRED` 로 닫고, `follow_up` 에 "<작업 이름> 결제 마치기" 를 기한 없이 `OPEN` 으로 만들고, `follow_up.payment_action_id` 에 첫 줄 `id` 를 적는다. 작업 이름은 맡긴 일의 `work_title_text` 이고 없으면 사이트 이름이다. 같은 제목의 열린 할 일이 있으면 제목 끝에 " (2)" 처럼 번호를 더한다(DECISION14). 할 일 알림은 만들지 않는다. 그 넘기기의 알림은 지금 닫기처럼 읽음이 된다
-- **"지금 하기".** 새 API `POST /api/v1/follow-ups/{id}/resume-payment` 는 `connector.payment` 의 컨트롤러다. 할 일 주인과 `payment_action_id` 를 확인하고 묶음을 `DEFERRED` 에서 `LOOKUP` 으로 바꿔 내역 읽기부터 이어 간다. 이어 가기는 위 "두 경계" 의 이어 가기와 같다. 두 번 눌러도 상태 조건 때문에 한 번만 이어 간다
-- **끝냄과 그만둠.** 할 일은 지금 API 로 닫는다. `followup` 은 할 일이 닫히면 새 사건 `FollowUpClosed`(할 일 번호, 끝냄 또는 그만둠)를 커밋 뒤에 낸다. 이 사건은 지금 코드에 없어 PR2 가 새로 만든다. `connector.payment` 가 받아 `payment_action_id` 로 묶음을 찾고, `DEFERRED` 일 때만 끝냄이면 `TODO_DONE`, 그만둠이면 `STOPPED` 로 바꾼다. 같은 트랜잭션에서 멈춘 맡긴 일 카드를 끝냄이면 끝남으로, 그만둠이면 그만둠으로 닫는다(스펙 DECISION18, DECISION27). `TODO_DONE` 은 결제 결과를 확인한 것이 아니므로 승인 줄과 결과 글을 바꾸지 않고 카드 상태만 끝남으로 둔다
+- **"지금 하기".** 새 API `POST /api/v1/follow-ups/{id}/resume-payment` 는 `connector.payment` 의 컨트롤러다. 할 일 주인과 `payment_action_id` 를 확인하고 묶음을 `DEFERRED` 에서 `LOOKUP` 으로 바꾸고 `resumed` 를 참으로 두어 내역 읽기부터 이어 간다. 이어 가기는 위 "두 경계" 의 이어 가기와 같다. 두 번 눌러도 상태 조건 때문에 한 번만 이어 간다
+- **끝냄과 그만둠.** 할 일은 지금 API 로 닫는다. `followup` 은 할 일이 닫히면 새 사건 `FollowUpClosed`(할 일 번호, 끝냄 또는 그만둠)를 커밋 뒤에 낸다. 이 사건은 지금 코드에 없어 PR2 가 새로 만든다. `connector.payment` 가 받아 `payment_action_id` 로 묶음을 찾고, `DEFERRED` 일 때만 끝냄이면 `TODO_DONE`, 그만둠이면 `STOPPED` 로 바꾼다. 같은 트랜잭션에서 멈춘 맡긴 일 카드를 끝냄이면 끝남으로, 그만둠이면 그만둠으로 닫는다(스펙 DECISION18, DECISION27). `TODO_DONE` 은 결제 결과를 확인한 것이 아니므로 승인 줄과 결과 글을 바꾸지 않고 카드 상태만 끝남으로 둔다. 묶음이 `DEFERRED` 가 아니면(아래 "할 일이 남은 묶음의 끝" 의 `UNKNOWN`, `STOPPED`) 묶음과 카드는 이미 끝 상태라 바꾸지 않고 할 일만 닫힌다
+- **할 일이 남은 묶음의 끝.** "지금 하기" 로 이어 간 묶음은 할 일(`followUpId`)이 열린 채 진행한다. 묶음이 `DEFERRED` 가 아닌 끝 상태로 가면 그 전이의 트랜잭션에서 아래처럼 한다(코디네이터 2026-12-13, DECISION31)
+  - `DONE`(내역에서 찾음, 새 승인 결제나 다시 연 주문서를 사람이 마침): 할 일을 끝냄으로 닫는다. `connector` 는 `followup` 보다 위라 직접 부른다. 이 닫기로 나는 `FollowUpClosed` 는 묶음이 `DEFERRED` 가 아니라 아무것도 하지 않는다
+  - `UNKNOWN`, `STOPPED`(시간 제한이 아닌 결과 모름, 새 카드 그만두기나 만료, 작성자 관찰): 할 일은 열린 채 둔다. "지금 하기" 단추는 보이지 않는다(`paymentResumable` 은 묶음이 `DEFERRED` 일 때만 참). 결제가 됐는지 모르는 묶음에서 다시 누르면 두 번 결제될 수 있기 때문이다. 사람은 주문 내역을 확인하고 할 일을 끝냄이나 그만둠으로 닫거나, 인증 묶음의 결과 모름이면 대화에서 "다시 찾기" 를 말한다. 그 "다시 찾기" 가 `FOUND` 로 닫히면 위 `DONE` 처럼 할 일도 끝냄으로 닫힌다
+  - 맡긴 일 카드는 묶음 상태대로 계산한다(`DONE` 은 끝남, `UNKNOWN` 은 결과 모름, `STOPPED` 는 그만둠)
 
 ### 맡긴 일 카드와 보드(PR2)
 
@@ -303,8 +313,8 @@ stateDiagram-v2
 
 - **경합.** 묶음 전이는 위 잠금 순서와 `phase` 조건 갱신이다. 다시 누르기는 `resubmit_claimed_at`, 확정 누르기는 `confirm_claimed_at` 의 조건부 갱신이 한 번을 지킨다. 다시 알림은 `payment_reminded` 조건부 증가라 서버가 겹쳐 돌아도 한 번이다
 - **판단 실패.** 열 때의 만료 판단이 실패하면 만료가 아닌 것으로 본다. 마침 단추 뒤의 판단이 실패하면 완료 페이지를 보지 못한 것으로 보아 내역을 읽는다. 다시 누르기는 만료와 내역 없음이 모두 확인될 때만 하므로 판단 실패가 두 번 결제로 이어지지 않는다
-- **비서의 보고가 오지 않음.** 일정은 `payment_wait_since` 가 10분(`wait-limit`)보다 앞선 첫 줄만 골라 묶음 상태를 푼다. `LOOKUP`, `WRAPPING`, `REOPENING`, 카드가 붙기 전의 `REAPPROVING` 이면 결과 모름으로 닫는다. 비서가 다른 일을 하다 보고나 새 승인 카드를 빠뜨려도 묶음이 멈추지 않는다(사용자 2026-12-13, DECISION12). 서버가 쥔 `CHECKING` 과 `RESUBMITTING` 은 일정이 닫지 않고 아래 기동 정리가 맡는다. 카드가 붙은 `REAPPROVING` 은 `payment_wait_since` 가 비어 있어 일정이 고르지 않고 카드 수명이 끝을 정한다(위 "새 승인 카드를 묶음에 붙이는 길")
-  - **"지금 하기" 로 이어 간 묶음(PR2).** 들어온 길이 "지금 하기" 인 `LOOKUP` 과, 그 내역 대조로 들어간 `REOPENING` 과 카드가 붙기 전의 `REAPPROVING` 은 시간 제한에서 결과 모름 대신 `DEFERRED` 로 돌린다. 할 일(`followUpId`)은 열린 채 남고 "지금 하기" 단추가 다시 보인다. 스펙 REQ8 이 애매한 경우를 할 일은 열린 채 두고 묶음을 `DEFERRED` 로 돌리는 것과 같은 뜻이다. 결과 모름으로 닫으면 할 일은 열려 있는데 묶음이 `DEFERRED` 가 아니라 "지금 하기" 단추(`paymentResumable`)가 없어지고, `FollowUpClosed` 도 `DEFERRED` 일 때만 받아 묶음이 결과 모름으로 남는다. 이 묶음은 그 시도의 넘기기가 이미 닫혀 있어 승인 줄 닫기가 없다. 그 뒤 새 넘기기(`HANDED`)가 생긴 다음의 상태는 위 규칙대로다
+- **비서의 보고가 오지 않음.** 시간 제한 일정(`PaymentWaitLimits`, PR1)이 1분마다 `payment_wait_since` 가 10분(`wait-limit`)보다 앞선 첫 줄만 골라 묶음 상태를 푼다. `LOOKUP`, `WRAPPING`, `REOPENING`, 카드가 붙기 전의 `REAPPROVING` 이면 결과 모름으로 닫는다. 비서가 다른 일을 하다 보고나 새 승인 카드를 빠뜨려도 묶음이 멈추지 않는다(사용자 2026-12-13, DECISION12). 서버가 쥔 `CHECKING` 과 `RESUBMITTING` 도 `payment_wait_since` 가 있어 골라지지만, 일정은 풀어 읽은 `phase` 로 건너뛰고 아래 기동 정리가 맡는다. 묶음 상태가 암호문이라 SQL 로 미리 빼지 못하기 때문이다. 카드가 붙은 `REAPPROVING` 은 `payment_wait_since` 가 카드 만료 시각이라 그 뒤 `wait-limit` 가 지나야 골라지고, 일정은 위 "새 승인 카드를 묶음에 붙이는 길" 의 끝(카드가 붙은 뒤)대로 묶음 닫기를 부른다. 이 일정은 PR1 이 만든다. `LOOKUP`, `WRAPPING`, `REOPENING`, `REAPPROVING` 이 PR1 에서 생기므로, PR1 만 배포해도 묶음이 남지 않게 하려는 것이다. PR2 의 다시 알림 일정(`PaymentHandoffReminders`)과는 따로다
+  - **"지금 하기" 로 이어 간 묶음(PR2).** `resumed` 가 참인 묶음의 `LOOKUP`, `REOPENING`, 카드가 붙기 전의 `REAPPROVING` 은 시간 제한에서 결과 모름 대신 `DEFERRED` 로 돌린다. 할 일(`followUpId`)은 열린 채 남고 "지금 하기" 단추가 다시 보인다. 스펙 REQ8 이 애매한 경우를 할 일은 열린 채 두고 묶음을 `DEFERRED` 로 돌리는 것과 같은 뜻이다. 결과 모름으로 닫으면 할 일은 열려 있는데 묶음이 `DEFERRED` 가 아니라 "지금 하기" 단추(`paymentResumable`)가 없어지고, `FollowUpClosed` 도 `DEFERRED` 일 때만 받아 묶음이 결과 모름으로 남는다. 이 묶음은 그 시도의 넘기기가 이미 닫혀 있어 승인 줄 닫기가 없다. 그 뒤 새 넘기기(`HANDED`)가 생기면 `resumed` 가 거짓이 되어, 그 다음의 시간 제한은 결과 모름으로 닫고 할 일은 위 "할 일이 남은 묶음의 끝" 을 따른다. `followUpId` 는 할 일이 열린 동안 남으므로 이 구분에 쓰지 않는다
 - **배포 종료(DECISION13).** 지금 무중단 배포의 받지 않기와 정상 종료(`server.shutdown=graceful`, 단계마다 20초)에 맞춘다
   - 새 확인을 받지 않는다. 열기 신호와 결제 마침 단추는 묶음의 일을 이어 가므로 이어지는 실행 갈래(`DeployIntake.admitFollowUp`)로 입장권을 받는다. 끊길 일이 없다고 답한 뒤에는 열기 신호는 판단하지 않고 `HANDED` 로 두고, 결제 마침 단추는 지금 로그인 이어 가기처럼 카드를 닫지 않고 409 로 거절해 카드가 남는다. 다시 뜬 뒤 사람이 다시 열거나 누른다
   - 진행 중인 확인은 끊길 일로 센다. `connector.payment` 가 `InterruptibleWork` 를 구현해 서버가 쥔 확인(`CHECKING`, `RESUBMITTING`, 판단 호출 중인 `WRAPPING`)의 수를 낸다. 비서가 하는 내역 읽기와 팝업 정리는 그 turn 의 실행 줄을 지금 `ChatInterruptibleWork` 가 센다. 배포는 이 수가 0이 될 때까지 기다리고, 3분 안에 0이 되지 않으면 지금 규칙대로 접는다
@@ -316,9 +326,9 @@ stateDiagram-v2
 | --- | --- |
 | `CHECKING` 이고 `checkFrom` 이 `OPEN` | `HANDED` 로 돌린다. 열기에서 시작한 확인은 사람이 결제 단추나 마침 단추를 누르기 전이고 넘기기 카드도 열려 있다. 사람이 화면을 다시 열면 판단을 다시 한다 |
 | `CHECKING` 이고 `checkFrom` 이 `FINISH` | 결과 모름으로 닫는다. 마침 단추로 카드가 이미 닫혔다 |
-| `WRAPPING`, `LOOKUP`, `REOPENING` | 결과 모름으로 닫는다. 비서와 판단이 하던 일이 끊긴 것이다. 들어온 길이 "지금 하기" 인 `LOOKUP` 과 그 뒤의 `REOPENING` 은 위 시간 제한처럼 `DEFERRED` 로 돌린다(PR2) |
+| `WRAPPING`, `LOOKUP`, `REOPENING` | 결과 모름으로 닫는다. 비서와 판단이 하던 일이 끊긴 것이다. `resumed` 가 참인 묶음의 `LOOKUP` 과 `REOPENING` 은 위 시간 제한처럼 `DEFERRED` 로 돌린다(PR2) |
 | `RESUBMITTING` | 결과 모름으로 닫는다. 봉인 단계 전에 끊겼으면 승인 줄이 `WAITING` 이라 위 "승인 줄 닫기" 를 따른다. 봉인 단계 뒤에 끊겼으면 승인 줄은 이미 `EXECUTING` 으로 돌아와 있다. "승인 줄 닫기" 는 `WAITING` 만 다루므로, 이 줄은 지금 실행 줄의 기동 정리(`ConnectorActionService.markInterrupted` 가 부르는 `PurchasePaymentExecutions.interrupted`)가 `settle` 로 닫는다. `resubmit_evidence` 가 있는 줄이라 위 "다시 누르기" 4 의 규칙대로 두 번째 claim 을 소비했는지와 상관없이 결과 모름이다. 묶음 정리는 승인 줄이 이미 끝 상태면 묶음만 닫는다 |
-| `REAPPROVING` | 닫지 않는다. 카드가 붙기 전이면 위 시간 제한이, 붙은 뒤면 카드 수명이 끝을 정한다 |
+| `REAPPROVING` | 기동 정리는 닫지 않는다. 카드가 붙기 전이면 위 시간 제한이 끝을 정한다. 카드가 붙은 뒤 승인한 결제가 실행 중에 끊겼으면 승인 줄은 `EXECUTING` 으로 남고, 지금 실행 줄의 기동 정리(`markInterrupted` 가 부르는 `PurchasePaymentExecutions.interrupted`)가 승인 줄을 결과 모름으로 닫으면서 위 "새 승인 카드를 묶음에 붙이는 길" 의 묶음 닫기를 불러 묶음도 `UNKNOWN` 이 된다. 승인 줄이 없으면 카드 만료 뒤 시간 제한 일정이 닫는다 |
 
 ## 검증 전략
 
@@ -327,12 +337,12 @@ stateDiagram-v2
 | 요구 | 경계 | 확인 |
 | --- | --- | --- |
 | REQ1 | backend 통합(H2), 가짜 탭 읽기 | 만료 화면으로 바꾼 뒤 열기 API 와 마침 단추 각각에서 판단이 한 번 돌고, 단추 뒤에는 결제 누르기 경계가 불리지 않으며 정해 둔 글 대신 `CHECKING` 이 온다. 단추 뒤 완료 페이지면 내역 읽기 없이 완료로 닫히고, 대조가 어긋난 완료 페이지는 내역 읽기로 간다. 주문서 넘기기는 금액이 다르거나 요약이나 화면에 금액이 없는 완료 페이지도 내역 읽기로 간다. 인증 넘기기를 완료나 결과 모름으로 닫으면 `WAITING` 승인 줄이 되돌린 뒤 닫힌다 |
-| REQ2 | `PaymentOrderMatch` 단위, backend 통합 | 승인값 둘(가격이 바뀐 새 승인 포함), 날짜만 보이는 같은 날 주문, 금액이 맞지 않는 같은 상품, 읽지 못한 한쪽 내역의 사례 표. 다시 누르기의 상태 전이(`WAITING` 에서 `EXECUTING`, `consumed_at` 유지, `resubmit_claimed_at`), 승인값과 다른 새 증거의 거절, 30분 안과 뒤, 두 번째 다시 누르기 거절, 두 번째 claim 의 해시 대조가 새 증거로 통과하고 처음 증거로는 거절됨, 두 번째 claim 을 소비하기 전 실패(금액이나 조건이 바뀜, 옵션 단계, 그 밖의 멈춤)도 결과 모름과 탭 확인 넘기기로 닫히고 "직접 마치세요" 의 `PAYMENT` 넘기기가 생기지 않음, 두 번째 인증 넘기기의 새 30분, 새 승인 카드가 범위와 같은 상품일 때만 묶음에 붙는지와 범위 밖이나 다른 상품, 같은지 갈리는 상품의 구매가 붙지 않는지, 한 묶음에 두 번째 준비값이 붙지 않는지, 끝 상태 묶음을 가리키는 준비값의 승인이 묶음 없는 일반 승인이 되고 묶음의 `attemptFrom` 과 `retried` 가 바뀌지 않는지, 카드가 붙지 않은 `REAPPROVING` 이 `payment_wait_since` 로 골라져 시간 제한 뒤 결과 모름으로 닫히는지, 열기에서 `FOUND` 로 닫을 때 열린 인증 넘기기가 `DONE` 으로 닫히는지 |
+| REQ2 | `PaymentOrderMatch` 단위, backend 통합 | 승인값 둘(가격이 바뀐 새 승인 포함), 날짜만 보이는 같은 날 주문, 금액이 맞지 않는 같은 상품, 읽지 못한 한쪽 내역의 사례 표. 다시 누르기의 상태 전이(`WAITING` 에서 `EXECUTING`, `consumed_at` 유지, `resubmit_claimed_at`), 승인값과 다른 새 증거의 거절, 30분 안과 뒤, 두 번째 다시 누르기 거절, 두 번째 claim 의 해시 대조가 새 증거로 통과하고 처음 증거로는 거절됨, 두 번째 claim 을 소비하기 전 실패(금액이나 조건이 바뀜, 옵션 단계, 그 밖의 멈춤)도 결과 모름과 탭 확인 넘기기로 닫히고 "직접 마치세요" 의 `PAYMENT` 넘기기가 생기지 않음, 두 번째 인증 넘기기의 새 30분, 새 승인 카드가 범위와 같은 상품일 때만 묶음에 붙는지와 범위 밖이나 다른 상품, 같은지 갈리는 상품의 구매가 붙지 않는지, 한 묶음에 두 번째 준비값이 붙지 않는지, 끝 상태 묶음을 가리키는 준비값의 승인이 묶음 없는 일반 승인이 되고 묶음의 `attemptFrom` 과 `retried` 가 바뀌지 않는지, 카드가 붙지 않은 `REAPPROVING` 이 `payment_wait_since` 로 골라져 시간 제한 뒤 결과 모름으로 닫히는지, 카드가 붙을 때 `payment_wait_since` 가 카드 만료 시각으로 바뀌는지, 카드가 붙은 `REAPPROVING` 을 카드 만료(승인 줄 없음, `STOPPED`)와 그만두기와 직접 결제(`STOPPED`), 승인한 결제의 완료(`DONE`)와 결과 모름(`UNKNOWN`), 승인 뒤 끊김(`markInterrupted` 뒤 `UNKNOWN`)이 각각 닫는지, 카드 만료 뒤에도 승인 줄이 `EXECUTING` 이면 일정이 닫지 않는지, 일정이 `CHECKING` 과 `RESUBMITTING` 을 건너뛰는지, 두 번째 시도의 소비 전 실패가 고치지 않은 지금 `settle` 로 결과 모름이 되고 첫 시도의 소비 전 실패는 그대로 "직접 마치세요" 인지, 열기에서 `FOUND` 로 닫을 때 열린 인증 넘기기가 `DONE` 으로 닫히는지 |
 | REQ3 | backend 통합 | 다시 열기 한 번, 다시 연 화면 만료 뒤 내리기 요청, 애매하면 지금 화면을 넘김, "지금 하기" 뒤 다시 열기 한 번을 새로 셈 |
 | REQ4 | 브라우저 테스트(가짜 쿠페이 HTML), backend 단위 | `HANDED` 동안 화면 조작 거절, `LOOKUP` 동안 내역 읽기 조작 허용, 키패드 덩어리 표시, HTML 의 클릭 수 0 |
 | REQ5, REQ6 | 브라우저 테스트(가짜 확정 화면과 팝업) | 값이 같을 때만 한 번 누름, 다르거나 금액이 안 보이면 넘김, 판단이 고른 거절 단추만 카드 없이 누르고 "가입하기" 를 고르면 거절 |
 | 배포 종료 | backend 통합 | 받지 않기 뒤 열기와 마침 단추가 확인을 시작하지 않음, 진행 중인 확인이 끊길 일로 세어짐, 판단 실행기가 종료 시한 안에서 돌던 판단을 기다림, 기동 정리가 열기에서 시작한 `CHECKING` 은 `HANDED` 로 돌리고 나머지 남은 확인은 결과 모름으로 닫으며 다시 누르지 않음, 봉인 단계 뒤 끊긴 `RESUBMITTING` 의 `EXECUTING` 승인 줄이 결과 모름으로 닫힘, `REAPPROVING` 은 기동 정리가 닫지 않음, 기다리는 상태를 나간 묶음은 `payment_wait_since` 가 비어 고르지 않음 |
-| REQ7, REQ8 | backend 통합(고정 시계) | 열기와 접기의 시계 멈춤과 다시 세기, 조용한 시간, 묶음 끄기, 30분의 할 일과 카드 상태, 같은 제목의 번호, 끝냄과 그만둠의 카드 닫기, "지금 하기" 의 두 번 누름, "지금 하기" 뒤 `LOOKUP`, `REOPENING`, 카드가 붙기 전 `REAPPROVING` 의 시간 제한이 `DEFERRED` 로 돌아가 "지금 하기" 단추가 다시 보임 |
+| REQ7, REQ8 | backend 통합(고정 시계) | 열기와 접기의 시계 멈춤과 다시 세기, 조용한 시간, 묶음 끄기, 30분의 할 일과 카드 상태, 같은 제목의 번호, 끝냄과 그만둠의 카드 닫기, "지금 하기" 의 두 번 누름, "지금 하기" 뒤 `LOOKUP`, `REOPENING`, 카드가 붙기 전 `REAPPROVING` 의 시간 제한이 `DEFERRED` 로 돌아가 "지금 하기" 단추가 다시 보임, 그 뒤 새 넘기기가 생기면 `resumed` 가 비워져 다음 시간 제한은 결과 모름, 할 일이 남은 묶음이 `DONE` 이면 할 일이 끝냄으로 닫히고 `UNKNOWN` 이나 `STOPPED` 면 할 일은 열린 채 "지금 하기" 단추가 없음 |
 | REQ2, REQ3, REQ8 화면 | 브라우저 테스트(데스크톱과 모바일) | PR3 의 한 줄과 "지금 하기" |
 
 대화 동작이 바뀌므로 PR1 과 PR2 는 품질 묶음 `payment-handoff` 에 문항을 더한다. 대화로 볼 수 있는 것(마침 단추 뒤 다시 결제하지 않고 주문 내역 확인을 안내함, 애매하면 새 승인을 띄우지 않음, 팝업은 거절 쪽만 누름)만 문항으로 두고, 결제 단추와 키패드는 위 테스트가 본다.
@@ -381,14 +391,16 @@ stateDiagram-v2
 | DECISION19 | 팝업의 거절 단추를 누르는 길 | `WRAPPING` 인 묶음의 넘긴 탭에서만, 판단 호출이 고른 거절 단추와 비서가 고른 요소가 같을 때 카드 없이 한 번 누른다. 3번까지 | 작성자 | 스펙 REQ6 은 비서가 닫는다고 정했다. 승인 카드를 받으면 사람이 팝업마다 눌러야 해 스펙과 다르다. 가입과 구독 단어를 사람 몫 글자 규칙에 더하는 안은 다른 화면의 동의 단계까지 막아 고르지 않았다 |
 | DECISION20 | 새 승인 카드를 묶음에 붙이는 길 | Control Plane 이 준비값을 만들 때 범위(하위 작업 또는 대화의 기본 비서)의 `REAPPROVING` 묶음을 찾아 `paymentRootId` 를 적고, 승인 API 가 승인 줄에 옮긴다 | 작성자 | 묶음 번호를 모델이 전하게 하면 다른 묶음에 붙일 수 있다. 지금 "다시 찾기" 단추는 시간이 지난 하위 작업 카드에만 있어 이 길에 쓰지 못한다 |
 | DECISION21 | 화면 조작을 거절하는 범위 | 묶음이 `HANDED` 인 동안만 거절한다. `CHECKING` 뒤는 내역 읽기와 팝업 정리를 위해 연다 | 작성자 | 사람이 키패드를 쓰는 것은 넘긴 동안뿐이다. 넘기기 카드가 닫힐 때까지로 두면 같은 트리의 내역 읽기가 막혀 REQ2, REQ3 이 성립하지 않는다 |
-| DECISION22 | 새 승인을 기다리는 묶음(`REAPPROVING`)의 끝 | 카드가 붙기 전에는 비서를 기다리는 시간 제한(10분)을 넘으면 결과 모름으로 닫는다. 카드가 붙은 뒤에는 카드 수명이 끝을 정한다 | 코디네이터 2026-12-13 | 비서 turn 이 끊기면 묶음이 영원히 남고, 한 범위에 하나만 두므로 그 범위의 다음 묶음이 새 승인 카드를 받지 못한다. 카드가 붙은 뒤에는 사람이 카드를 보고 있으므로 비서의 시간 제한으로 끊지 않는다 |
+| DECISION22 | 새 승인을 기다리는 묶음(`REAPPROVING`)의 끝 | 카드가 붙기 전에는 비서를 기다리는 시간 제한(10분)을 넘으면 결과 모름으로 닫는다. 카드가 붙은 뒤에는 카드 만료가 끝을 정한다(DECISION30) | 코디네이터 2026-12-13 | 비서 turn 이 끊기면 묶음이 영원히 남고, 한 범위에 하나만 두므로 그 범위의 다음 묶음이 새 승인 카드를 받지 못한다. 카드가 붙은 뒤에는 사람이 카드를 보고 있으므로 비서의 시간 제한으로 끊지 않는다 |
 | DECISION23 | 주문서 넘기기의 완료 페이지 대조 | 지금 넘긴 주문서 요약과 상품, 금액(수량이 보이면 수량도)이 같을 때만 완료로 받는다. 비교할 금액이 없거나 어긋나면 내역 읽기의 대비 길로 간다 | 코디네이터 2026-12-13 | 스펙 DECISION28 의 "승인 카드가 없으면 주문서" 와 맞춘다. 상품만 보면 결제 직전 화면을 모델이 완료로 잘못 읽을 때 결제 안 된 주문이 완료로 닫힌다. 스펙 REQ3 의 금액을 보지 않는 규칙은 내역 대조의 것이다 |
 | DECISION24 | 다시 누른 뒤 두 번째 인증 넘기기의 수명 | 두 번째 넘기기 때부터 새 30분을 준다 | 코디네이터 2026-12-13 | 스펙이 넘기기마다의 수명을 정하지 않았다. 처음 멈춘 때를 이어받으면 사람이 새 화면을 받았는데 일찍 만료로 보인다. 다시 누르기는 승인 한 번에 한 번이라 수명이 늘어도 세 번째 누르기는 생기지 않는다 |
 | DECISION25 | 새 승인 카드를 묶음에 붙이는 조건 | 같은 범위이고 준비값의 상품이 묶음의 상품과 같을 때만 붙인다 | 코디네이터 2026-12-13 | 같은 범위에서 다른 상품을 사면 그 승인값이 묶음에 섞여 다른 상품의 주문으로 원래 결제가 완료로 닫힐 수 있다 |
 | DECISION26 | 두 번째 시도(다시 누르기)의 실패 결과 | 완료와 인증 요구가 아닌 모든 결과를 결과 모름으로 닫고 주문 내역 확인을 안내한다. 소비 전 실패도 "직접 마치세요" 로 보내지 않는다 | 코디네이터 2026-12-13 | 첫 시도가 이미 단추를 눌러 결제됐을 수 있고 내역 반영이 늦을 수 있다. 사람에게 결제 단추를 누르게 하면 두 번 결제된다. 스펙 REQ2 의 "금액과 조건이 다르면 결과 모름" 과 같다 |
-| DECISION27 | 일정과 기동 정리가 고를 줄 | 첫 줄의 평문 칸 `payment_wait_since`(색인)에 기다리는 상태에 들어간 시각을 적고 나갈 때 비운다. 묶음 상태 안의 시각 칸은 두지 않는다 | 코디네이터 2026-12-13 | 묶음 상태는 암호문이라 SQL 로 고르지 못한다. 칸이 없으면 모든 결제 묶음을 풀어 읽어야 하고, 못 고르면 카드 없는 `REAPPROVING` 이 남아 그 범위의 다음 새 승인 카드를 막는다 |
+| DECISION27 | 일정과 기동 정리가 고를 줄 | 첫 줄의 평문 칸 `payment_wait_since`(색인)에 기다리는 상태에 들어간 시각을 적고 나갈 때 비운다. 카드가 붙은 `REAPPROVING` 은 카드 만료 시각을 적는다(DECISION30). 묶음 상태 안의 시각 칸은 두지 않는다 | 코디네이터 2026-12-13 | 묶음 상태는 암호문이라 SQL 로 고르지 못한다. 칸이 없으면 모든 결제 묶음을 풀어 읽어야 하고, 못 고르면 카드 없는 `REAPPROVING` 이 남아 그 범위의 다음 새 승인 카드를 막는다 |
 | DECISION28 | 한 묶음에 붙는 새 승인 카드 수 | 하나. 승인 API 는 묶음이 `REAPPROVING` 일 때만 `phase` 조건으로 붙이고, 아니면 묶음 없는 일반 승인으로 둔다. 상품이 같은지 갈리면 붙이지 않는다 | 코디네이터 2026-12-13 | 두 번째 카드가 끝난 묶음에 붙으면 끝 상태 묶음의 횟수 칸이 되돌아간다(rule-68). 붙이기에서 "같음" 쪽으로 기울면 다른 상품의 승인값이 묶음에 섞인다 |
 | DECISION29 | "지금 하기" 로 이어 간 묶음의 시간 제한 | 결과 모름 대신 `DEFERRED` 로 돌려 할 일과 "지금 하기" 단추를 남긴다 | 코디네이터 2026-12-13 | 스펙 REQ8 의 애매한 경우와 같은 뜻이다. 결과 모름으로 닫으면 할 일은 열려 있는데 "지금 하기" 가 사라지고 할 일을 닫아도 카드가 정리되지 않는다 |
+| DECISION30 | 카드가 붙은 `REAPPROVING` 묶음을 닫는 길 | 카드가 붙을 때 `payment_wait_since` 를 비우지 않고 카드 만료 시각으로 적는다. 그만두기와 직접 결제, 승인한 결제의 끝(기동 때 `markInterrupted` 포함), 카드 만료 뒤 시간 제한 일정이 모두 같은 묶음 닫기를 부르고, 닫기는 승인 줄 상태를 본다. 승인 줄이 없으면 `STOPPED`, 끝났으면 그 결과, 실행 중이거나 인증 중이면 닫지 않는다 | 코디네이터 2026-12-13 | 시계가 없으면 카드가 만료되거나 승인 뒤 서버가 죽은 묶음이 `REAPPROVING` 으로 영원히 남고, 한 범위에 하나만 두므로 그 범위의 다음 새 승인 카드를 막는다. 승인 줄에 `payment_root_id` 를 카드를 붙일 때 미리 적는 안은 고르지 않았다. 지금 승인 줄(`connector_action`)은 승인 API 가 승인, 직접 결제를 받을 때 처음 만들어지므로(`PurchasePaymentExecutions.approved`, `ended`) 카드를 붙이는 때에는 적을 줄이 없고, 아무도 고르지 않은 카드는 끝까지 승인 줄이 없다 |
+| DECISION31 | "지금 하기" 로 이어 간 묶음이 `DEFERRED` 가 아닌 끝 상태로 갈 때의 할 일 | `DONE` 이면 할 일을 끝냄으로 닫는다. `UNKNOWN` 이나 `STOPPED` 면 할 일은 열린 채 두고 "지금 하기" 단추는 보이지 않는다. 사람이 내역을 확인하고 끝냄으로 닫거나 대화에서 "다시 찾기" 를 말한다. 시간 제한과 기동 정리의 `DEFERRED` 는 `resumed` 칸으로 정하고 새 넘기기가 생기면 비운다 | 코디네이터 2026-12-13 | 결제가 끝난 할 일이 열려 있으면 사람이 다시 결제할 수 있다. 결과를 모르는 묶음에 "지금 하기" 를 보이면 다시 누를 때 두 번 결제될 수 있다. `followUpId` 는 할 일이 열린 동안 남아 "지금 하기" 뒤 새 넘기기가 생긴 다음과 구분하지 못한다 |
 
 ## PR 나눔
 
@@ -398,6 +410,6 @@ stateDiagram-v2
 | 2 | 다시 알림과 할 일로 내리기 | REQ7, REQ8 | 1 |
 | 3 | 화면 | REQ2, REQ3, REQ8 | 2 |
 
-PR1 은 backend 와 웹의 열기 호출 하나다. 바뀌는 곳은 마이그레이션(`connector_action` 의 `payment_root_id`, `payment_flow`, `payment_flow_key_id`, `payment_wait_since` 와 `connector_action_execution` 의 `resubmit_evidence`, `resubmit_claimed_at`, `confirm_claimed_at`), `connector.payment` 새 하위 기능, 준비값의 `paymentRootId` 와 승인 API 의 옮기기, 두 번째 claim 과 확정 claim, `HandoffButtons` 의 결제 분기, `mcp` 의 두 도구와 화면 조작 거절, 팝업의 카드 없는 거절 단추 누르기, `page-read.js` 의 키패드 표시, 끊길 일 세기와 기동 정리, 공통 작업 지식의 결제 절, 계약과 위 문서 고침이다. 테스트는 `PaymentOrderMatchTest`(단위), `PaymentFlowsTest`(통합), 화면 조작 거절과 키패드 표시 테스트, 가짜 결제 화면의 브라우저 테스트다.
-PR2 는 backend 다. 시계 두 칸의 마이그레이션과 사용, `PaymentHandoffReminders`, `follow_up.payment_action_id` 마이그레이션, `FollowUpClosed` 사건, "지금 하기" API, 카드 상태와 작업 트리, 할 일 응답 칸이다. 테스트는 고정 시계 통합 테스트다.
+PR1 은 backend 와 웹의 열기 호출 하나다. 바뀌는 곳은 마이그레이션(`connector_action` 의 `payment_root_id`, `payment_flow`, `payment_flow_key_id`, `payment_wait_since` 와 `connector_action_execution` 의 `resubmit_evidence`, `resubmit_claimed_at`, `confirm_claimed_at`), `connector.payment` 새 하위 기능, 준비값의 `paymentRootId` 와 승인 API 의 옮기기, 두 번째 claim 과 확정 claim, `HandoffButtons` 의 결제 분기, `mcp` 의 두 도구와 화면 조작 거절, 팝업의 카드 없는 거절 단추 누르기, `page-read.js` 의 키패드 표시, 끊길 일 세기와 기동 정리, 기다리는 묶음의 시간 제한 일정(`PaymentWaitLimits`)과 카드가 붙은 묶음의 닫기, 공통 작업 지식의 결제 절, 계약과 위 문서 고침이다. 테스트는 `PaymentOrderMatchTest`(단위), `PaymentFlowsTest`(통합), 화면 조작 거절과 키패드 표시 테스트, 가짜 결제 화면의 브라우저 테스트다.
+PR2 는 backend 다. 시계 두 칸의 마이그레이션과 사용, `PaymentHandoffReminders`, 묶음의 `resumed` 칸과 할 일이 남은 묶음의 끝, `follow_up.payment_action_id` 마이그레이션, `FollowUpClosed` 사건, "지금 하기" API, 카드 상태와 작업 트리, 할 일 응답 칸이다. 테스트는 고정 시계 통합 테스트다.
 PR3 은 웹이다. 한 줄 글, "지금 하기" 단추, `DEFERRED` 글과 그 브라우저 테스트다.
