@@ -15,7 +15,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /**
  * 브라우저 공통 요령에 결제 넘기기 절을 더한다. 주문서를 넘기는 때, 넘긴 동안 기다리기, 내역 보고, 결제 뒤 팝업 정리를 적는다
- * (docs/features/connectors/payment-handoff/design.md 의 「팝업」 과 「내역 대조」). 앞 배포 그대로인 파일만 새 본문으로 바꾸고 바꾸기 전 본문을 이력에 둔다. 관리자가 편집한
+ * (docs/features/connectors/payment-handoff/design.md 의 「확정 단추(REQ5)와 팝업(REQ6)」 과 「내역 대조와 날짜만 보이는 주문」). 앞 배포 그대로인 파일만 새 본문으로 바꾸고 바꾸기 전 본문을 이력에 둔다. 관리자가 편집한
  * 파일은 그대로 두고 경고만 남긴다.
  */
 @Slf4j

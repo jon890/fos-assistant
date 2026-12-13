@@ -15,7 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /**
  * 브라우저 공통 요령에 결제 넘기기 절이 더해지고, 관리자가 편집한 본문은 그대로인지 실제 Flyway 로 본다
- * (docs/features/connectors/payment-handoff/design.md 의 「팝업」 과 「내역 대조」).
+ * (docs/features/connectors/payment-handoff/design.md 의 「확정 단추(REQ5)와 팝업(REQ6)」 과 「내역 대조와 날짜만 보이는 주문」).
  */
 @ExtendWith(OutputCaptureExtension.class)
 class BrowserPaymentHandoffPlaybookTest {
