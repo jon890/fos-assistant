@@ -163,8 +163,8 @@ export function actions(ROOT: string) {
         out,
       );
     };
-  // CI 의 hermes-python job 처럼 assistant.json 이 있는 플러그인마다 의존성과 생성 entry 를 준비한 뒤 테스트 하나만 돌린다.
-  const checkCatalog: Action = (out) => {
+  // CI 의 hermes-python job 처럼 assistant.json 이 있는 플러그인마다 의존성과 생성 entry 를 준비한 뒤 계약을 검사한다. 뒤의 카탈로그 검사도 이 빌드 결과를 쓴다.
+  const checkConnectorContracts: Action = (out) => {
     const connectors = join(ROOT, "connectors");
     const prepared = (
       existsSync(connectors)
@@ -185,11 +185,9 @@ export function actions(ROOT: string) {
       ]),
       () =>
         checkHermes(
-          [HERMES_YAML_REQUIREMENT],
+          HERMES_REQUIREMENTS,
           "-p",
-          "test_connector_argument_labels.py",
-          "-k",
-          "test_consumer_fixture_matches_actual_python_producer",
+          "test_connectors_contract.py",
         )(out),
     );
   };
@@ -252,7 +250,7 @@ export function actions(ROOT: string) {
     checkWebTypes,
     buildWeb,
     checkHermes,
-    checkCatalog,
+    checkConnectorContracts,
     checkContractFragments,
   };
 }

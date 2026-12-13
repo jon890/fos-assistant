@@ -132,7 +132,7 @@ export function checks(
     checkWebTypes,
     buildWeb,
     checkHermes,
-    checkCatalog,
+    checkConnectorContracts,
     checkContractFragments,
   } = actions(ROOT);
   const fastTests: Record<FastTest, Action> = {
@@ -151,7 +151,14 @@ export function checks(
       "-p",
       "test_dashboard_profile_api_connector_install_plugin.py",
     ),
-    "plugin-catalog": checkCatalog,
+    "connector-contract": checkConnectorContracts,
+    "plugin-catalog": checkHermes(
+      [HERMES_YAML_REQUIREMENT],
+      "-p",
+      "test_connector_argument_labels.py",
+      "-k",
+      "test_consumer_fixture_matches_actual_python_producer",
+    ),
     "contract-fragments": checkContractFragments,
   };
 
