@@ -3,6 +3,7 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
 import com.bifos.assistant.chat.attachment.application.AttachmentCleaner;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftCleaner;
 import com.bifos.assistant.chat.attachment.application.AttachmentImages;
@@ -216,7 +217,7 @@ public class AttachmentDeletionBarrierTest {
             }
         };
         var reading = new AttachmentService(
-            access, attachments, deletingStore, properties, clock, images, inspection, cleaner, manager);
+            access, attachments, deletingStore, properties, clock, images, inspection, cleaner, manager, new MediaPipelineEvents());
         assertCode(() -> reading.read(owner, conversation.id(), photo.id()), ErrorCode.ATTACHMENT_GONE);
         assertThat(closed).isTrue();
     }
@@ -236,7 +237,7 @@ public class AttachmentDeletionBarrierTest {
                 }
             };
             var reading = new AttachmentService(
-                access, attachments, deletingStore, properties, clock, images, new AttachmentInspection(deletingStore), cleaner, manager);
+                access, attachments, deletingStore, properties, clock, images, new AttachmentInspection(deletingStore), cleaner, manager, new MediaPipelineEvents());
             int selected = mode;
             assertCode(
                 () -> {

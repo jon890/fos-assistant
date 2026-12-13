@@ -46,7 +46,7 @@ class AttachmentInspectServiceTest {
     private final McpPrincipal principal = new McpPrincipal(1L, "demo", "key");
     private final McpCallContext context = new McpCallContext("root", "session", "actual-call");
     private final CurrentUser user = new CurrentUser(1L, "test@example.test", "사용자", 1L, UserRole.MEMBER);
-    private final AttachmentInspectService service = new AttachmentInspectService(callers, attachments, executions, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AttachmentInspectService service = new AttachmentInspectService(callers, attachments, executions, Clock.fixed(NOW, ZoneOffset.UTC), new MediaPipelineEvents());
 
 
     @BeforeEach

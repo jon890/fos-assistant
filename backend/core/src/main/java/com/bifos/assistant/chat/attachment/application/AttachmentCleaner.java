@@ -1,7 +1,7 @@
 package com.bifos.assistant.chat.attachment.application;
 
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftCleaner;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
+import com.bifos.assistant.chat.attachment.application.port.AttachmentDraftInvalidation;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
@@ -34,7 +34,7 @@ public class AttachmentCleaner {
     private final Clock clock;
     private final ChatContentMutationCoordinator mutations;
     private final MediaObservationCleaner observations;
-    private final ContentDraftCleaner drafts;
+    private final AttachmentDraftInvalidation drafts;
 
 
     /** 하루에 한 번 돈다. 시각은 Control Plane 의 시간대를 따르고, 검사에서는 {@code -} 로 끈다. */

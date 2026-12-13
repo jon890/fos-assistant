@@ -27,7 +27,7 @@ class AttachmentImagesTest {
     @Test
     @DisplayName("답장으로 집은 그림 원본은 줄인 사본으로 받은 순서대로 넣고, 읽지 못하는 바이트의 자리는 비운다")
     void embedsPickedImagesInOrder() throws IOException {
-        AttachmentImages images = new AttachmentImages(Mockito.mock(AttachmentStore.class));
+        AttachmentImages images = new AttachmentImages(Mockito.mock(AttachmentStore.class), new MediaPipelineEvents());
         byte[] picture = png(2000, 1000);
 
         EmbeddedImages embedded = images.embed(List.of(), Map.of(), List.of(
