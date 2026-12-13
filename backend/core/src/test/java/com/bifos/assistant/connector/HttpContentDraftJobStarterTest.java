@@ -9,7 +9,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftWorkerStatusDecoder;
 import com.bifos.assistant.connector.contentdraft.application.HttpContentDraftJobStarter;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
@@ -33,7 +32,7 @@ class HttpContentDraftJobStarterTest {
     private final ContentDraftSaveTicketPayload job = new ContentDraftSaveTicketPayload(UUID.randomUUID(), UUID.randomUUID(),
         "a".repeat(64), UUID.randomUUID(), 1L, 2L, 3L, 4L, Instant.parse("2026-10-11T00:00:00Z"),
         Instant.parse("2026-10-11T00:00:00.123400Z"), null, null);
-    private final ContentDraftWorkerStamp stamp = ContentDraftWorkerStatusDecoder.stamp("fixture", job);
+    private final ContentDraftWorkerStamp stamp = job.workerStamp("fixture");
     private final JsonNode snapshot = json.createObjectNode().put("snapshotHash", "a".repeat(64));
 
 
