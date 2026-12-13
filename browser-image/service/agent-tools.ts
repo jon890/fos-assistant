@@ -373,6 +373,8 @@ export const texts: Readonly<Record<string, string>> = {
     "구매 탭 허락으로 승인 카드 없이 했다. 바뀐 화면은 browser_page_read 로 다시 읽는다.",
   "purchase.failed.message":
     "구매 탭 조작을 끝내지 못했다. 화면에서 완료한 단계와 현재 상태를 확인한다.",
+  "purchase.split.next":
+    "상품 조작과 사람에게 넘기기를 나눠 요청한다. 먼저 옵션과 수량만 설정하고 화면을 다시 읽은 뒤 사람 몫인 단추 하나만 handoff_required 를 참으로 보내 넘긴다",
   "purchase.refused.next":
     "승인한 상품 화면을 다시 읽고 완료한 단계와 다음 조작을 확인한다",
 

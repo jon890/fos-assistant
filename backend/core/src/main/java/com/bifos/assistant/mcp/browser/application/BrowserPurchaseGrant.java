@@ -137,13 +137,16 @@ public class BrowserPurchaseGrant {
     private Optional<PurchaseActOutcome> shop(McpCaller caller, PageActScreen view, List<PageStep> steps, boolean handoff, PageActLog actLog) {
         PageRead read = view.seen().read();
         if (steps.isEmpty() || !steps.stream().allMatch(step -> read.element(step.ref())
-            .filter(row -> !Boolean.TRUE.equals(row.get("human_only")) && row.get("effect") instanceof String effect && BrowserEffects.shopping(effect))
+            .filter(row -> !Boolean.TRUE.equals(row.get("human_only")) && row.get("effect") instanceof String effect && BrowserEffects.shopping(effect, read.elements()))
             .isPresent())) {
             return Optional.empty();
         }
         Long userId = caller.user().id();
-        if (handoff || !attended(caller)) {
+        if (read.paymentScreen() || !attended(caller)) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+        }
+        if (handoff) {
+            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_split_handoff")));
         }
         return outcome(acts.shop(userId, view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, actLog));
     }

@@ -783,6 +783,27 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("상품 옵션과 사람 몫인 구매 단추를 함께 보내면 조작하지 않고 두 요청으로 나누도록 안내한다")
+    void separatesOptionAndHumanHandoff() throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "옵션을 골라 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e1","kind":"select","label":"색상","options":["검정"],"effect":"option:test"},
+            {"ref":"e2","kind":"button","label":"구매하기","human_only":true,"reason":"payment"}""");
+        readBeforeAction();
+        var arguments = json.createObjectNode().put("handoff_required", true);
+        var steps = arguments.putArray("steps");
+        steps.addObject().put("ref", "e1").put("action", "select").put("option", "검정");
+        steps.addObject().put("ref", "e2").put("action", "click");
+
+        assertThat(text(call("browser_page_act", arguments))).contains("purchase_split_handoff", "나눠 요청", "단추 하나만");
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("옵션 창으로 표시된 구매 단추가 곧바로 주문서를 열면 같은 탭을 결제 넘기기로 보낸다")
     void handsOffUnexpectedOrderAfterDialogClick() throws Exception {
         turnOn(dad);
