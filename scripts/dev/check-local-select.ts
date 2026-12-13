@@ -17,6 +17,7 @@ const FAST_TEST_PATHS = {
     "hermes/plugins/dashboard-profile-api/",
     "hermes/plugins/fos-ctx/",
   ],
+  "connector-contract": ["connectors/"],
   "plugin-catalog": [
     /^connectors\/[^/]+\/(?:\.claude-plugin\/plugin\.json|CHANGELOG\.md|assistant\.json)$/,
   ],
