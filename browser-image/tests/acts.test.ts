@@ -1826,6 +1826,45 @@ test(
 );
 
 test(
+  "action 이름의 칸이 있어도 실제 제출 주소로 결제 양식만 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      const page = await context.newPage();
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<base href="https://example.org/payment/">
+          <form method="post" action="submit"><input name="action"><button>저장</button></form>
+          <form action="/edit"><input name="action"><button>수정</button></form>`,
+        }),
+      );
+      await page.goto("https://example.org/edit");
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        "unused",
+      );
+      const raw = (await driver.read()) as { elements: Element[] };
+      assert.deepEqual(
+        raw.elements.map((row) => row.effect === "locked"),
+        [true, true, false, false],
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "링크 모양의 저장 단추와 스크립트 양식은 일반 화면에서만 작동하고 결제 링크는 사람에게 넘긴다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {

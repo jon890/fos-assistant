@@ -94,13 +94,20 @@
       (domain) => normalized === domain || normalized.endsWith("." + domain),
     );
   };
+  // name="action"인 칸이 form.action을 가려도 브라우저가 해석한 실제 제출 주소를 읽는다.
+  const formAction = (form) =>
+    Object.getOwnPropertyDescriptor(
+      HTMLFormElement.prototype,
+      "action",
+    ).get.call(form);
   const financialSubmission = (el, label) => {
     const form = el.form || el.closest("form");
     const submit =
       form &&
       (["submit", "image"].includes(el.type) ||
         el.getAttribute("role") === "button");
-    const destination = form && (el.getAttribute("formaction") || form.action);
+    const destination =
+      form && (el.getAttribute("formaction") || formAction(form));
     const action =
       destination && URL.canParse(destination, el.ownerDocument.URL)
         ? new URL(destination, el.ownerDocument.URL)
@@ -314,7 +321,7 @@
     if (
       el.form &&
       ((!confirming &&
-        (protectedAction(el.form.action) ||
+        (protectedAction(formAction(el.form)) ||
           (el.hasAttribute("formaction") && protectedAction(el.formAction)))) ||
         protectedGroups.has(el.form))
     )
@@ -333,7 +340,7 @@
       !form ||
       form.method !== "get" ||
       form.target ||
-      new URL(form.action).origin !== location.origin
+      new URL(formAction(form)).origin !== location.origin
     )
       return null;
     const fields = Array.from(form.elements).filter(
@@ -405,7 +412,7 @@
       el.id,
       el.href,
       form?.method,
-      form?.action,
+      form && formAction(form),
       form?.target,
       search?.name,
     ]);
@@ -577,7 +584,7 @@
       if (row.effect.startsWith("search:")) {
         const input = searchInput(el.form);
         if (!input || !input.value) return { ok: false };
-        const url = new URL(el.form.action);
+        const url = new URL(formAction(el.form));
         url.search = new URLSearchParams([
           [input.name, input.value],
         ]).toString();
