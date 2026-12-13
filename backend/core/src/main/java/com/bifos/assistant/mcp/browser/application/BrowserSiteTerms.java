@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class BrowserSiteTerms {
 
     /** 이 대화에서 이미 안내했는지 볼 최근 비서 답의 수다. */
@@ -38,28 +40,26 @@ public class BrowserSiteTerms {
     static final int MAX_ENTRIES = 1000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final ServicePlaybooks playbooks;
-    private final SessionOwnerResolver owners;
-    private final AnswerTexts answers;
-    private final AgentExecutionRepository executions;
-    private final String attended;
-    private final String unattended;
-    private final Set<String> given = new LinkedHashSet<>();
+    /** 대화에 주는 지시 글이다. 원문은 {@code mcp/site-terms.json} 이 갖는다. */
+    private static final String ATTENDED;
+    /** 사람이 없는 실행에 주는 지시 글이다. */
+    private static final String UNATTENDED;
 
-
-    public BrowserSiteTerms(ServicePlaybooks playbooks, SessionOwnerResolver owners, AnswerTexts answers, AgentExecutionRepository executions) {
-        this.playbooks = playbooks;
-        this.owners = owners;
-        this.answers = answers;
-        this.executions = executions;
+    static {
         try (InputStream in = new ClassPathResource("mcp/site-terms.json").getInputStream()) {
             JsonNode texts = JSON.readTree(in);
-            this.attended = texts.required("attended").asString();
-            this.unattended = texts.required("unattended").asString();
+            ATTENDED = texts.required("attended").asString();
+            UNATTENDED = texts.required("unattended").asString();
         } catch (IOException ex) {
             throw new IllegalStateException("약관 안내 지시 글을 읽지 못했습니다", ex);
         }
     }
+
+    private final ServicePlaybooks playbooks;
+    private final SessionOwnerResolver owners;
+    private final AnswerTexts answers;
+    private final AgentExecutionRepository executions;
+    private final Set<String> given = new LinkedHashSet<>();
 
 
     /** 그 호스트를 연 도구 결과에 넣을 항목이다. 넣을 것이 없거나 정하지 못하면 빈 값이고 도구 결과는 그대로 둔다. */
@@ -85,7 +85,7 @@ public class BrowserSiteTerms {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("site", terms.site());
         if (owners.unattendedTree(caller.originExecution())) {
-            item.put("instruction", unattended);
+            item.put("instruction", UNATTENDED);
             return Optional.of(item);
         }
         Long conversationId = caller.originExecution().conversationId();
@@ -93,7 +93,7 @@ public class BrowserSiteTerms {
             return Optional.empty();
         }
         item.put("notice", terms.notice());
-        item.put("instruction", attended);
+        item.put("instruction", ATTENDED);
         return Optional.of(item);
     }
 

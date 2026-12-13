@@ -47,7 +47,6 @@ public class V20261206142820__coupang_terms_playbook extends BaseJavaMigration {
         """;
 
 
-
     @Override
     public Integer getChecksum() {
         CRC32 crc = new CRC32();
