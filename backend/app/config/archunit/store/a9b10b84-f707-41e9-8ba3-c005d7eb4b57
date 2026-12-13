@@ -1,1 +1,0 @@
-Method <com.bifos.assistant.skill.upload.application.dto.CheckedSkillPackage.hasScripts()> calls method <com.bifos.assistant.skill.library.infra.SkillFilePaths.isScript(java.lang.String)> in (CheckedSkillPackage.java:35)
