@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
@@ -102,6 +103,7 @@ class EvalRunner {
     private final EvaluationModelPins pins;
     private final EvalUsageReader usageReader;
     private final EvalPrimaryName primaryName;
+    private final SyntheticOrders syntheticOrders;
 
 
     /** 평가 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#open} 이 먼저 만든다. */
@@ -335,6 +337,13 @@ class EvalRunner {
     /** 문항을 준비하고 차례를 보내 승인 카드와 차례 동작을 처리한다. 대화 밖에 만든 것은 {@code made} 로 바로 적는다. 시간 초과나 거절, 준비나 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline, Consumer<MadeThing> made) {
         Attempt attempt = new Attempt();
+        if (question.setup().syntheticStore() != null) {
+            if (evaluation.id() == null || evaluationUsers.idIn(evaluation.groupId()).filter(evaluation.id()::equals).isEmpty()) {
+                throw new IllegalStateException("평가 전용 사용자가 아닙니다.");
+            }
+            attempt.questionFailure = syntheticOrders.evaluate(evaluation.id(), opened.current(), question, deadline);
+            return attempt;
+        }
         attempt.actionFailure = actions.prepare(evaluation, question, attempt.trail, made);
         if (attempt.actionFailure != null) {
             return attempt;

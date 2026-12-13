@@ -543,6 +543,12 @@ fun contractResponseModels(contract: File): List<String> {
 }
 
 project(":core") {
+    // 합성 판매처 이름과 사이트 키는 브라우저 이미지와 한 파일을 쓴다.
+    tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+        from(rootProject.file("../browser-image/service/synthetic-stores.json")) {
+            into("quality")
+        }
+    }
     apply(plugin = "java-test-fixtures")
     // java-test-fixtures 는 testFixturesImplementation 이 implementation 을 잇지 않는다.
     // 예전 단일 프로젝트의 src/test 는 implementation 을 봤다. fixtures 도 같은 라이브러리를 컴파일해야 한다.
