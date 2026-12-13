@@ -3,7 +3,7 @@ import { limits, financialDomains } from "./read-values.ts";
 // 이동 검사와 격리된 화면 읽기가 같은 기준을 쓴다. 검색어와 로그인 뒤 돌아갈 주소는 검사하지 않는다.
 export function readableAddress(address: string) {
   const sensitive =
-    /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|(?:^|[^a-z0-9가-힣])(?:결제|checkout(?:page|form|submit|confirm)?|payment(?:page|form|submit|confirm)?|order[-_.\/]?(?:sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
+    /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|(?:^|[^a-z0-9가-힣])(?:결제|(?:checkouts?|payments?)(?:now|page|form|submit|confirm)?|order[-_.\/]?(?:(?:draw)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
   try {
     const url = new URL(address);
     return (

@@ -16,8 +16,8 @@ public final class BrowserEffects {
     // 주문 목록처럼 읽는 주소와 구별해 주문서와 결제 실행 경로, 결제 호스트만 막는다.
     private static final Pattern SENSITIVE = Pattern.compile(
         "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
-            + "(?:^|[^a-z0-9가-힣])(?:결제|checkout(?:page|form|submit|confirm)?|payment(?:page|form|submit|confirm)?|"
-            + "order[-_./]?(?:sheet|form|now|submit|confirm)|"
+            + "(?:^|[^a-z0-9가-힣])(?:결제|(?:checkouts?|payments?)(?:now|page|form|submit|confirm)?|"
+            + "order[-_./]?(?:(?:draw)?sheet|form|now|submit|confirm)|"
             + "(?:purchase|place|submit|confirm)[-_./]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])");
 
 

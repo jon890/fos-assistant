@@ -27,6 +27,23 @@ class BrowserEffectsTest {
 
 
     @Test
+    @DisplayName("복수형과 접미어가 붙은 주문서와 결제 실행 주소도 링크 이동과 화면 조작을 막는다")
+    void blocksCheckoutVariants() {
+        ActTarget link = new ActTarget("e1", "link", "계속", false, "", null);
+        for (String url : List.of(
+            "https://shop.example.org/checkouts/cn/xyz",
+            "https://shop.example.org/12345/checkouts/abc",
+            "https://shop.example.org/payments/new",
+            "https://paypal.com/checkoutnow",
+            "https://buy.11st.co.kr/order/OrderDrawSheet.tmall")) {
+            assertThat(BrowserEffects.readable(url)).as(url).isFalse();
+            assertThat(BrowserEffects.allows(SHOP, new ActStep("goto", link, null, null, url, true, false, false, "link:test"))).as(url).isFalse();
+            assertThat(BrowserEffects.allows(url, click("approved"))).as(url).isFalse();
+        }
+    }
+
+
+    @Test
     @DisplayName("주문 목록과 일반 문서는 링크로 열고 그 화면에서 다음 쪽도 누른다")
     void opensAndClicksOnHistoryAndArticles() {
         ActTarget link = new ActTarget("e1", "link", "내역", false, "", null);

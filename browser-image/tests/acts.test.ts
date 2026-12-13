@@ -1142,6 +1142,19 @@ test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리
   assert.equal(readableAddress("https://border.example.com/"), true);
 });
 
+const checkoutVariants = [
+  "https://shop.example.org/checkouts/cn/xyz",
+  "https://shop.example.org/12345/checkouts/abc",
+  "https://shop.example.org/payments/new",
+  "https://paypal.com/checkoutnow",
+  "https://buy.11st.co.kr/order/OrderDrawSheet.tmall",
+];
+
+test("복수형과 접미어가 붙은 주문서와 결제 실행 주소를 일반 주소로 열지 않는다", () => {
+  for (const url of checkoutVariants)
+    assert.equal(readableAddress(url), false, url);
+});
+
 test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이 되면 멈춘다", async () => {
   const { driver, calls } = fakeScreen(
     [
@@ -1513,6 +1526,7 @@ test(
       }
       for (const destination of [
         "https://pay.example.com/",
+        ...checkoutVariants,
         "https://shop.example.org/order/submit",
         "https://shop.example.org/checkout",
         "https://shop.example.org/payment",
