@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
+import com.bifos.assistant.connector.handoff.application.ConnectorSubtaskWaits;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
@@ -273,6 +274,50 @@ class WorkTaskCardsTest {
         assertThat(siteChanges.answer(user(), conversation.id(), choice, "KEEP")).isEqualTo(view);
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("STOPPED");
+    }
+
+
+    @Autowired
+    ConnectorSubtaskWaits waits;
+
+
+    @Test
+    @DisplayName("요청한 작업은 사이트 선택과 로그인 전송을 기다리고 새 로그인 카드가 열리면 그 카드를 기다린다")
+    void waitsThroughDispatch() {
+        enableLoginLoop();
+        var rows = work(2, List.of(List.of(), List.of()));
+        loginCard(rows.getFirst());
+        var row = rows.getLast();
+        var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
+        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null).orElseThrow();
+        assertThat(waits.of(row.id(), NOW).human()).isTrue();
+        jdbc.update("UPDATE connector_action SET decided_at = ?, login_dispatch = 'CLAIMED' WHERE origin_execution_id = ?",
+            Timestamp.from(NOW), run.id());
+        assertThat(waits.of(row.id(), NOW).executing()).isTrue();
+        action(run, null, "LOGIN", null, null);
+        jdbc.update("UPDATE connector_action SET login_dispatch = 'DONE' WHERE origin_execution_id = ? AND tool_name = 'site_change'", run.id());
+        assertThat(waits.of(row.id(), NOW).human()).isTrue();
+        assertThat(loginCards.findByPublicId(choice)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("사이트를 그대로 두거나 요청한 줄이 다시 시작되면 옛 선택을 기다리지 않는다")
+    void releasesSiteChoice() {
+        enableLoginLoop();
+        var rows = work(2, List.of(List.of(), List.of()));
+        loginCard(rows.getFirst());
+        var row = rows.getLast();
+        var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
+        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null).orElseThrow();
+        jdbc.update("UPDATE delegated_subtask SET current_execution_id = NULL WHERE id = ?", row.id());
+        assertThat(waits.of(row.id(), NOW).blocked()).isFalse();
+        jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", run.id(), row.id());
+        siteChanges.answer(user(), conversation.id(), choice, "KEEP");
+        assertThat(waits.of(row.id(), NOW).blocked()).isFalse();
+        assertThat(waits.of(row.id(), NOW).inputs()).isNotEmpty();
     }
 
 

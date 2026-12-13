@@ -218,9 +218,16 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     }
 
 
+    /** 요청한 줄이 이미 끝났거나 새 시도로 바뀌었다면 이전 선택으로 로그인을 시작하지 않는다. */
+    private boolean currentAttempt(AgentExecution origin) {
+        return origin.subtaskId() == null || subtasks.findById(origin.subtaskId())
+            .filter(row -> row.userId().equals(origin.userId()) && !row.status().terminal() && origin.id().equals(row.currentExecutionId())).isPresent();
+    }
+
+
     /** 새 대상이 생기면 앞선 동의를 옮기지 않는다. 이미 끝난 대상은 건너뛴다. */
     public boolean accept(CurrentUser user, AgentExecution origin, SiteChangePlan plan, UUID choiceId) {
-        if (!settings.current().enabled() || protectedScreen(user.id())) {
+        if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id())) {
             return false;
         }
         var conflicts = conflicts(user, plan.site());
@@ -260,7 +267,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     /** 저장한 탭이 다른 사이트로 바뀌었으면 그 화면에서 인증하지 않는다. */
     public void resume(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
-        if (!settings.current().enabled() || protectedScreen(user.id()) || pages.read(user.id(), tabId)
+        if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id()) || pages.read(user.id(), tabId)
             .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
             throw BrowserLogins.busy();
         }

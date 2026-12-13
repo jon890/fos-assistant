@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -163,6 +164,19 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         List<UUID> approvalsToShow = new ArrayList<>();
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             ActionStatus status = action.status();
+            if (status == null && ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId()) && "site_change".equals(action.toolName())) {
+                // 선택을 접수한 뒤 새 로그인 카드가 저장될 때까지도 기존 작업을 끝내지 않는다.
+                if (action.decidedAt() == null && action.expiresAt().isAfter(clock.instant())) {
+                    human = true;
+                    openCards.add(action.publicId());
+                } else if ("PENDING".equals(action.loginDispatch()) || "CLAIMED".equals(action.loginDispatch())) {
+                    executing = true;
+                } else if (after(action.decidedAt() == null ? action.expiresAt() : action.decidedAt(), since)) {
+                    inputs.add("DONE".equals(action.loginDispatch()) ? "사이트 변경 요청을 처리했다. 로그인 결과를 확인해 이어 간다."
+                        : "사이트 변경 요청이 끝났고 로그인을 시작하지 않았다. 자동으로 다시 요청하지 않는다.");
+                }
+                continue;
+            }
             boolean pending = status == ActionStatus.PENDING && (action.expiresAt() == null || action.expiresAt().isAfter(clock.instant()));
             if (pending || status == ActionStatus.WAITING || status == ActionStatus.EXECUTING
                 || status == ActionStatus.UNKNOWN && action.acknowledgedAt() == null) {
