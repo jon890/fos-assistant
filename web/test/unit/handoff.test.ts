@@ -349,3 +349,16 @@ test("연결 넘기기는 탭 없이 받고 로그인과 함께 답 아래 카�
     "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   );
 });
+
+test("닫힌 로그인 카드의 이유와 새 카드 번호를 보존한다", () => {
+  const closed = {
+    ...row,
+    closedReason: "REPLACED",
+    replacementId: row.handoffId,
+  };
+  assert.deepEqual(safeHandoff(closed), closed);
+  assert.equal(
+    safeHandoff({ ...closed, closedReason: "OTHER" })?.closedReason,
+    null,
+  );
+});

@@ -488,3 +488,11 @@ test("시간 지남 줄의 까닭은 브라우저 차례 포기만 읽고, 없�
   assert.equal(unknown.timedOut, null);
   assert.equal(old.timedOut, null);
 });
+
+test("로그인 만료로 멈춘 줄에서 원인이 된 줄 번호를 읽는다", () => {
+  const [expired] = safeSubtaskLines([
+    line(2, "TIMED_OUT", { timedOut: "LOGIN", loginExpiredSubtaskId: 1 }),
+  ]);
+  assert.equal(expired.timedOut, "LOGIN");
+  assert.equal(expired.loginExpiredSubtaskId, 1);
+});
