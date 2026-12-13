@@ -327,7 +327,7 @@
       ),
   );
   const paymentSubmit = Array.from(
-    document.querySelectorAll(keySelector + ",a[href]"),
+    document.querySelectorAll(keySelector + ",a[href],a[onclick]"),
   ).some((el) => {
     if (!visible(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
@@ -337,7 +337,11 @@
       ) &&
       (paymentArea ||
         (el.form && el.type === "submit") ||
-        (el.matches(keySelector) && !el.hasAttribute("aria-expanded")))
+        (el.matches(keySelector) && !el.hasAttribute("aria-expanded")) ||
+        (el.tagName === "A" &&
+          (el.protocol === "javascript:" ||
+            el.getAttribute("href")?.trim() === "#" ||
+            el.hasAttribute("onclick"))))
     );
   });
   const paymentScreen =

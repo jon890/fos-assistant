@@ -1873,3 +1873,46 @@ test(
     }
   },
 );
+
+test(
+  "결제하기 링크가 단추처럼 동작하면 제목이 일반 글이어도 쿠폰과 결제 수단, 동의 칸을 함께 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<div>상품</div>",
+        }),
+      );
+      await page.goto("https://shop.example.org/product");
+      for (const link of [
+        'href="#"',
+        'href="javascript:;"',
+        'href="/confirm" onclick="return false"',
+        'onclick="return false"',
+      ]) {
+        await page.setContent(`<div>결제 수단</div><button>쿠폰 사용</button>
+          <select aria-label="결제 수단"><option>카드</option></select>
+          <label><input type="checkbox">동의</label><a ${link}>결제하기</a>`);
+        const read = (await page.evaluate(pageExpression())) as {
+          payment_screen: boolean;
+          elements: { effect: string; label: string }[];
+        };
+        assert.equal(read.payment_screen, true, link);
+        assert.deepEqual(
+          read.elements.slice(0, 3).map((row) => row.effect),
+          ["locked", "locked", "locked"],
+          link,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
