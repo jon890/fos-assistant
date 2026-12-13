@@ -3892,7 +3892,8 @@ components:
           - FAILED
           - STOPPED
           - PLAN
-          description: TIMED_OUT 은 확인 필요와 진행 중인 줄이 없고 시간 지남 줄이 있는 카드다
+          - DEFERRED
+          description: TIMED_OUT 은 확인 필요와 진행 중인 줄이 없고 시간 지남 줄이 있는 카드다. DEFERRED 는 카드의 결제를 나중에 하기로 내려 결제 할 일로 옮긴 카드다("나중에 하기로 했어요")
         agent:
           $ref: common.yaml#/components/schemas/AgentLabelView
         startedAt:
