@@ -114,8 +114,7 @@ class CheckoutDrafts {
 
 
     String resume(CurrentUser user, AgentExecution caller, ProductOffer offer, String stuck, boolean end) {
-        if (!origins.allows(user.id(), caller.id(), offer.conversationId())
-            || !origins.allows(user.id(), offer.originExecutionId(), offer.conversationId())) {
+        if (!origins.allowsOffer(user.id(), offer.originExecutionId(), offer.conversationId(), caller.id())) {
             throw unavailable();
         }
         if (browsers.held(user.id())) {
@@ -194,7 +193,7 @@ class CheckoutDrafts {
     private Preparation prepareLocked(CurrentUser user, AgentExecution caller, UUID offerId, String stuck, boolean end, Tools tool, boolean granted) {
         var row = locked(user, offerId);
         var binding = binding(row);
-        if (!origins.allows(user.id(), caller.id(), row.conversationId())
+        if (!origins.allowsOffer(user.id(), row.originExecutionId(), row.conversationId(), caller.id())
             || !Objects.equals(caller.agentId(), binding.agent().id()) || !Objects.equals(caller.userId(), row.userId())
             || !Objects.equals(caller.conversationId(), row.conversationId())) {
             throw unavailable();
@@ -262,7 +261,8 @@ class CheckoutDrafts {
         var row = locked(user, offerId);
         var draft = read(row).filter(prep.draft()::equals).orElseThrow(CheckoutDrafts::unavailable);
         var binding = binding(row);
-        if (!matches(draft, binding) || !clock.instant().isBefore(draft.expiry())) {
+        if (!origins.allows(user.id(), caller.id(), row.conversationId())
+            || !matches(draft, binding) || !clock.instant().isBefore(draft.expiry())) {
             throw unavailable();
         }
         String state = result == null ? null : CheckoutSheetReader.text(result, "status");
@@ -350,7 +350,7 @@ class CheckoutDrafts {
         var origin = executions.findById(draft.executionId()).orElseThrow(CheckoutDrafts::unavailable);
         PurchasePaymentEvidence evidence = null;
         if (request.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
-            if (!origins.allows(offer.userId(), origin.id(), offer.conversationId()) || browsers.held(offer.userId())) {
+            if (!origins.allowsOffer(offer.userId(), offer.originExecutionId(), offer.conversationId(), origin.id()) || browsers.held(offer.userId())) {
                 throw unavailable();
             }
             try {

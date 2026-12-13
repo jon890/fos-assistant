@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.mcp.domain.BrowserScreenTools;
+import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
@@ -72,6 +75,13 @@ public class McpCallerResolver {
             ? parents.resolve(principal.profileName(), context.rootSessionId())
             : owners.resolve(principal.profileName(), context.rootSessionId(), context.sessionId());
         AppUser user = findUser(origin.userId()).orElseThrow(() -> reject(toolName, "origin 실행의 사용자가 없다"));
+        if (RunSession.synthetic(context.rootSessionId()) || RunSession.synthetic(context.sessionId())
+            || RunSession.synthetic(origin.hermesSessionId())) {
+            if (!user.evaluation() || !RunSession.synthetic(context.rootSessionId()) || !RunSession.synthetic(origin.hermesSessionId())
+                || !java.util.Set.of(McpTaskKnowledgeRead.NAME, BrowserScreenTools.READ, BrowserScreenTools.CLICK, BrowserScreenTools.ACT).contains(toolName)) {
+                throw reject(toolName, "합성 평가 세션에서 허용하지 않는 호출이다");
+            }
+        }
         return new McpCaller(current(user), origin, context);
     }
 

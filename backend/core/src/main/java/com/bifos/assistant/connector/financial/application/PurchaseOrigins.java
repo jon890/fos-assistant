@@ -30,6 +30,21 @@ public class PurchaseOrigins {
 
 
     public boolean allows(Long userId, Long executionId, Long conversationId) {
+        return allows(userId, executionId, conversationId, null);
+    }
+
+
+    /** 판매처를 고른 뒤 다시 시작한 같은 작업에서만 앞 시도의 카드를 이어 쓴다. */
+    public boolean allowsOffer(Long userId, Long executionId, Long conversationId, Long callerId) {
+        if (!allows(userId, callerId, conversationId)) {
+            return false;
+        }
+        Long task = executions.findById(callerId).map(AgentExecution::subtaskId).orElse(null);
+        return allows(userId, executionId, conversationId, task);
+    }
+
+
+    private boolean allows(Long userId, Long executionId, Long conversationId, Long resumedTask) {
         if (userId == null || executionId == null || conversationId == null
             || users.findById(userId).filter(user -> !user.evaluation()).isEmpty()) {
             return false;
@@ -51,14 +66,19 @@ public class PurchaseOrigins {
                 return false;
             }
             root = run.treeRootId();
-            if (run.subtaskId() != null && !currentTask(run)) {
+            if (run.subtaskId() != null && !currentTask(run, resumedTask)) {
                 return false;
             }
             current = run.parentExecutionId();
             if (current == null) {
-                return run.id().equals(root) && run.questionMessageId() != null
+                // 부모 없는 위임은 첫 실행에만 질문을 직접 연결한다. 이후 시도는 같은 작업에 저장한 질문을 쓴다.
+                Long question = run.questionMessageId();
+                if (question == null && run.subtaskId() != null) {
+                    question = tasks.findById(run.subtaskId()).orElseThrow().questionMessageId();
+                }
+                return run.id().equals(root) && question != null
                     && (run.subtaskId() != null || Objects.equals(run.agentId(), conversation.get().agentId()))
-                    && messages.findById(run.questionMessageId()).filter(message -> message.role() == MessageRole.USER
+                    && messages.findById(question).filter(message -> message.role() == MessageRole.USER
                         && userId.equals(message.senderUserId()) && conversationId.equals(message.conversationId())).isPresent();
             }
         }
@@ -66,14 +86,15 @@ public class PurchaseOrigins {
     }
 
 
-    private boolean currentTask(AgentExecution run) {
+    private boolean currentTask(AgentExecution run, Long resumedTask) {
         var task = tasks.findById(run.subtaskId()).orElse(null);
         if (task == null || !run.userId().equals(task.userId()) || !run.conversationId().equals(task.conversationId())
             || task.currentExecutionId() == null || task.workStoppedAt() != null || task.workFinishedAt() != null
             || task.status() != SubtaskStatus.RUNNING && task.status() != SubtaskStatus.PAUSED) {
             return false;
         }
-        if (!run.id().equals(task.currentExecutionId())) {
+        if (!run.id().equals(task.currentExecutionId()) && !(run.subtaskId().equals(resumedTask) && run.status() == ExecutionStatus.SUCCEEDED
+            && run.agentId().equals(task.agentId()) && Objects.equals(task.originExecutionId(), run.parentExecutionId()))) {
             // 같은 하위 작업에서 다시 맡긴 실행은 부모를 따라 현재 실행까지 이어져야 한다.
             return run.parentExecutionId() != null && executions.findById(run.parentExecutionId())
                 .filter(parent -> run.subtaskId().equals(parent.subtaskId())).isPresent();
@@ -82,6 +103,6 @@ public class PurchaseOrigins {
             return false;
         }
         return task.plannedAt() == null || task.startRequestedAt() != null
-            && !task.startRequestedAt().isBefore(task.plannedAt()) && !task.queuedAt().isBefore(task.startRequestedAt());
+            && task.queuedAt() != null && !task.startRequestedAt().isBefore(task.plannedAt()) && !task.queuedAt().isBefore(task.startRequestedAt());
     }
 }

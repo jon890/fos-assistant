@@ -36,6 +36,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class BrowserPurchaseGrant {
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -48,7 +49,7 @@ public class BrowserPurchaseGrant {
     public synchronized void remember(McpCaller caller, ScreenRead screen) {
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), screen.read().document(),
             screen.read().elements().stream().collect(java.util.stream.Collectors.toMap(
-                row -> row.get("ref").toString(), row -> Sha256.hex(row.toString())))));
+                row -> row.get("ref").toString(), row -> Sha256.hex(JSON.writeValueAsString(row))))));
         if (reads.size() > 1024) {
             reads.remove(reads.keySet().iterator().next());
         }
@@ -60,7 +61,7 @@ public class BrowserPurchaseGrant {
         return seen == null || !seen.user().equals(caller.user().id()) || !seen.tab().equals(screen.tabId())
             || seen.document() == null || seen.document().isBlank() || !seen.document().equals(screen.read().document())
             || refs.stream().anyMatch(ref -> screen.read().element(ref)
-                .filter(row -> Sha256.hex(row.toString()).equals(seen.elements().get(ref))).isEmpty());
+                .filter(row -> Sha256.hex(JSON.writeValueAsString(row)).equals(seen.elements().get(ref))).isEmpty());
     }
 
 
@@ -141,7 +142,7 @@ public class BrowserPurchaseGrant {
         Long userId = caller.user().id();
         return grants.find(userId, caller.browserTabScope(), tabId).isPresent()
             || preparation.active(userId) && preparation.find(userId, caller.originExecution().conversationId(),
-            caller.originExecution().treeRootId(), tabId, url).isPresent();
+                caller.originExecution().treeRootId(), tabId, url).isPresent();
     }
 
 

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 /** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
 public final class BrowserEffects {
     private static final Pattern SENSITIVE = Pattern.compile(
-        "checkout|order|payment|paynow|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문|결제|인증|배송지|쿠폰|포인트");
+        "checkout|order|payment|paynow|(?:^|[^a-z])pay(?:[^a-z]|$)|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문|결제|인증|배송지|쿠폰|포인트");
 
 
     private BrowserEffects() {
@@ -39,7 +39,7 @@ public final class BrowserEffects {
             URI url = URI.create(address);
             return "https".equals(url.getScheme()) && url.getHost() != null && url.getRawUserInfo() == null
                 && url.getRawQuery() == null && url.getRawFragment() == null && !address.contains("%") && url.normalize().equals(url)
-                && !address.toLowerCase(Locale.ROOT).matches(".*(submit|payment|confirm|charge|paynow|buy).*")
+                && !address.toLowerCase(Locale.ROOT).matches(".*(submit|payment|confirm|charge|paynow|/pay(?:/|$)|buy).*")
                 && pages.stream().anyMatch(page -> address.equals(page) || address.startsWith(page.endsWith("/") ? page : page + "/"));
         } catch (IllegalArgumentException ex) {
             return false;

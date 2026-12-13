@@ -155,7 +155,6 @@ abstract class FinancialConnectorTestBase {
     Instant connectionRevision;
     ConnectorApprovedExecution sent;
 
-
     @Autowired
     ChatMessageRepository purchaseMessages;
 

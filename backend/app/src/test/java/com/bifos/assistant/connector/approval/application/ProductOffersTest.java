@@ -818,16 +818,18 @@ class ProductOffersTest extends FinancialConnectorTestBase {
             ConnectorApprovedExecution sent = invocation.getArgument(3);
             var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);
             assertThat(evidence.chargeKrw()).isEqualTo(15_900L);
-            var oldClaim = new ConnectorExecutionClaimInput(sent.ticket(), "pay_order", sent.argsSha256(), Map.of());
-            assertThat(claimOverHttp(oldClaim).statusCode()).isEqualTo(409);
-            var mismatch = new PurchasePaymentEvidence(evidence.tab(), evidence.document(), evidence.checkoutRef(), evidence.button(), evidence.product(),
-                evidence.options(), evidence.quantity(), evidence.currency(), 18_901, 3_001, 15_900, evidence.cardRef());
-            assertThat(claimOverHttp(claimInput(sent, mismatch)).statusCode()).isEqualTo(409);
-            var correct = claimInput(sent, evidence);
-            var claimed = claimOverHttp(correct);
-            assertThat(claimed.statusCode()).isEqualTo(200);
-            assertThat(JSON.readTree(claimed.body()).path("allowed").asBoolean()).isTrue();
-            assertThat(claimOverHttp(correct).statusCode()).isEqualTo(409);
+            try (var http = HttpClient.newHttpClient()) {
+                var oldClaim = new ConnectorExecutionClaimInput(sent.ticket(), "pay_order", sent.argsSha256(), Map.of());
+                assertThat(claimOverHttp(http, oldClaim).statusCode()).isEqualTo(409);
+                var mismatch = new PurchasePaymentEvidence(evidence.tab(), evidence.document(), evidence.checkoutRef(), evidence.button(), evidence.product(),
+                    evidence.options(), evidence.quantity(), evidence.currency(), 18_901, 3_001, 15_900, evidence.cardRef());
+                assertThat(claimOverHttp(http, claimInput(sent, mismatch)).statusCode()).isEqualTo(409);
+                var correct = claimInput(sent, evidence);
+                var claimed = claimOverHttp(http, correct);
+                assertThat(claimed.statusCode()).isEqualTo(200);
+                assertThat(JSON.readTree(claimed.body()).path("allowed").asBoolean()).isTrue();
+                assertThat(claimOverHttp(http, correct).statusCode()).isEqualTo(409);
+            }
             return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
 
@@ -1333,15 +1335,13 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    private HttpResponse<String> claimOverHttp(ConnectorExecutionClaimInput input) throws Exception {
+    private HttpResponse<String> claimOverHttp(HttpClient http, ConnectorExecutionClaimInput input) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + springPort + "/internal/connector-executions/claim"))
             .timeout(Duration.ofSeconds(10))
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(input)))
             .build();
-        try (var client = HttpClient.newHttpClient()) {
-            return InternalResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
-        }
+        return InternalResponseContract.check(http.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
 

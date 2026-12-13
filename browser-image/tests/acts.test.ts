@@ -1061,3 +1061,25 @@ test("여는 항목을 누른 뒤 지키는 사이 마감이 오면 장치와 �
     "watch",
   ]);
 });
+
+test("읽은 뒤 폼 전송 방식이 바뀌거나 모델이 결제 단추를 검색이라고 적어도 누르지 않는다", async () => {
+  for (const effect of ["blocked", "search:post", "link:other"]) {
+    const screen = fakeScreen([
+      { ref: "e1", kind: "button", label: "검색", effect },
+    ]);
+    const result = await run(
+      screen.driver,
+      request([
+        {
+          action: "click",
+          target: target("e1", "button", "검색"),
+          effect: "search:get",
+        },
+      ]),
+    );
+    assert.deepEqual(
+      [result.done, result.stopped, screen.calls],
+      [0, "changed", []],
+    );
+  }
+});

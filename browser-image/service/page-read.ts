@@ -213,7 +213,13 @@ const readPage = (command, limits, financialDomains) => {
     /checkout|payment|passcode|password|keypad|주문서|결제수단|배송지|인증번호|비밀번호|포인트 사용|쿠폰 적용/i;
   const locked =
     sensitive.test(location.href) ||
-    sensitive.test(document.body?.innerText ?? "") ||
+    sensitive.test(document.title) ||
+    /배송지|쿠폰 적용|포인트 사용|결제수단|인증번호|비밀번호|보안 키패드/.test(
+      document.body?.innerText ?? "",
+    ) ||
+    Array.from(document.querySelectorAll("h1,h2,[role=heading]")).some((el) =>
+      sensitive.test(el.innerText),
+    ) ||
     !!document.querySelector(
       'input[type="password"], input[autocomplete="one-time-code"], input[autocomplete^="cc-"]',
     );

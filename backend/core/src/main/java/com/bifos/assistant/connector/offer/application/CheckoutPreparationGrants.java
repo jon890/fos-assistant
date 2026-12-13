@@ -31,6 +31,8 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
     public boolean allows(Long userId, Long executionId, Long conversationId) {
         return origins.allows(userId, executionId, conversationId);
     }
+
+
     private final ConnectorApprovalBrowser browsers;
 
 

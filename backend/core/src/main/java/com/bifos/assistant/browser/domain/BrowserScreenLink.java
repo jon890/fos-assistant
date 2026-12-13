@@ -117,6 +117,7 @@ public interface BrowserScreenLink {
             this(action, target, text, option, href, free, allowHuman, wide, null);
         }
 
+
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
             this(action, target, text, option, href, free, allowHuman, false);
         }

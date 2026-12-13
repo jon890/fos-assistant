@@ -60,7 +60,7 @@ class McpBrowserTabCallsTest {
 
 
     private static McpBrowserTabCalls calls(McpBrowserTabDefinitions definitions) {
-        var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions);
+        var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null);
         calls.registerScreenHandlers();
         return calls;
     }

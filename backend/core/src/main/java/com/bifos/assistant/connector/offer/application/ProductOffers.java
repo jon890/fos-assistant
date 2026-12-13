@@ -298,7 +298,7 @@ public class ProductOffers {
         if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
             // 결제 승인은 사람만 한다. 사람이 브라우저를 쥔 길과 차례 줄의 길 모두 그 앞에서 거절한다(evaluation-user-access 설계)
             spendGuard.requireHuman(user.id());
-            if (!origins.allows(user.id(), own.originExecutionId(), own.conversationId())) {
+            if (drafts.read(own).filter(draft -> origins.allowsOffer(user.id(), own.originExecutionId(), own.conversationId(), draft.executionId())).isEmpty()) {
                 throw CheckoutDrafts.unavailable();
             }
         }

@@ -44,7 +44,7 @@ public class BrowserServiceGate implements BrowserServiceLink {
      */
     static final Map<BrowserUse, Set<ServiceOperation>> USED = Map.of(
         // 합성 문항만 쓰는 동작이 없는 이미지도 일반 자동화는 계속 쓴다.
-        BrowserUse.AUTOMATION, Set.copyOf(EnumSet.complementOf(EnumSet.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_CLOSE))),
+        BrowserUse.AUTOMATION, Set.copyOf(EnumSet.complementOf(EnumSet.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_TOOL, ServiceOperation.EVALUATION_CLOSE))),
         BrowserUse.HUMAN_SCREEN, Set.of());
     /** 서비스가 서명해 준 실패 가운데 Chromium 이 답하지 않았다는 뜻의 원인 code 다. */
     static final Set<String> CHROMIUM_SILENT = Set.of("timeout", "chromium_unreachable");

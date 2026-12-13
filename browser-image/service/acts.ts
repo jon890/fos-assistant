@@ -96,7 +96,7 @@ export function readableAddress(address: string) {
       ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
       !url.password &&
-      !/%|checkout|order|payment|paynow|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문|결제|인증|배송지|쿠폰|포인트/i.test(
+      !/%|checkout|order|payment|paynow|(?:^|[^a-z])pay(?:[^a-z]|$)|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문|결제|인증|배송지|쿠폰|포인트/i.test(
         decodeURIComponent(address),
       )
     );
