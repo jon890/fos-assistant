@@ -78,6 +78,25 @@ class ShoppingBrowserPlaybooksTest {
 
 
     @Test
+    @DisplayName("관리자가 화면 흐름 절을 다른 파일로 옮겼다면 그 사이트만 건너뛰고 다른 사이트를 갱신한다")
+    void skipsSiteWithRelocatedScreenFlow() {
+        migrate("20261206142823");
+        String moved = content("oliveyoung", PlaybookFormat.MAIN) + "\n" + content("oliveyoung", FLOW);
+        String edited = "## 관리자가 적은 흐름 {#custom-flow}\n\n관리자 안내\n";
+        jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", moved, PlaybookFormat.documentKey("oliveyoung", PlaybookFormat.MAIN));
+        jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", edited, PlaybookFormat.documentKey("oliveyoung", FLOW));
+        var previousHistory = history("oliveyoung");
+
+        migrate("20261206142826");
+
+        assertThat(content("oliveyoung", PlaybookFormat.MAIN)).isEqualTo(moved);
+        assertThat(content("oliveyoung", FLOW)).isEqualTo(edited);
+        assertThat(history("oliveyoung")).isEqualTo(previousHistory);
+        assertThat(content("coupang", FLOW)).contains("{#browser-search}");
+    }
+
+
+    @Test
     @DisplayName("보관한 사이트는 그대로 두고 다른 사이트의 화면 흐름만 갱신한다")
     void skipsArchivedSiteIndependently() {
         migrate("20261206142823");

@@ -75,13 +75,13 @@ public class V20261206142826__shopping_browser_playbooks extends BaseJavaMigrati
                 log.warn("관리자가 작성한 브라우저 요령을 유지합니다. site={}", site);
                 return false;
             }
+            files.put(FLOW, content);
+            PlaybookFormat.parse(site, files);
+            return true;
         } catch (IllegalArgumentException ex) {
             log.warn("기존 작업 지식과 합칠 수 없어 화면 흐름을 그대로 둡니다. site={}", site);
             return false;
         }
-        files.put(FLOW, content);
-        PlaybookFormat.parse(site, files);
-        return true;
     }
 
 
