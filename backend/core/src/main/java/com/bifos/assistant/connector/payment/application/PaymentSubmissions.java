@@ -36,6 +36,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +59,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PaymentSubmissions implements PaymentSubmission {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 확정 누르기가 받는 사람 몫 요소의 까닭이다. 결제 확정류만 받는다. */
+    private static final Set<String> CONFIRM_REASONS = Set.of("payment", "financial_submit");
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
@@ -139,7 +142,7 @@ public class PaymentSubmissions implements PaymentSubmission {
         // claim 을 쓰기 전에 화면이 판단 때와 같은지 본다. 바뀌었으면 claim 을 남기고 누르지 않는다
         Optional<Boolean> human = sameScreen(pressing, ref, screen);
         if (human.isEmpty()) {
-            log.info("확정 단추를 누르지 않음 rootId={} why=screen_changed", rootId);
+            log.info("확정 단추를 누르지 않음 rootId={} why=screen_changed_or_not_confirm", rootId);
             return false;
         }
         boolean claimed = Boolean.TRUE.equals(tx.execute(status -> claimConfirm(rootId, approvalActionId, pressing.userId())));
@@ -159,7 +162,10 @@ public class PaymentSubmissions implements PaymentSubmission {
     }
 
 
-    /** 지금 화면이 그 탭이고 그 요소의 지문이 판단 때와 같으면 그 요소가 사람 몫인지를 돌려준다. 아니면 빈 값이다. */
+    /**
+     * 지금 화면이 그 탭이고 그 요소의 지문이 판단 때와 같으면 그 요소가 사람 몫인지를 돌려준다. 아니면 빈 값이다. 사람 몫 요소는 결제 확정류({@code payment},
+     * {@code financial_submit})만 받는다. 키패드 숫자 같은 비밀 칸({@code secret})이나 다른 까닭의 사람 몫 요소는 판단이 골랐어도 빈 값이다(스펙 REQ4).
+     */
     private Optional<Boolean> sameScreen(Pressing pressing, String ref, String screen) {
         try {
             ScreenRead seen = tabs.read(pressing.userId(), pressing.scope(), List.of());
@@ -167,7 +173,10 @@ public class PaymentSubmissions implements PaymentSubmission {
             if (read.status() != PageReadStatus.OK || !pressing.tab().equals(seen.tabId()) || !read.screen(List.of(ref)).equals(screen)) {
                 return Optional.empty();
             }
-            return read.element(ref).map(element -> Boolean.TRUE.equals(element.get("human_only")));
+            return read.element(ref).flatMap(element -> {
+                boolean human = Boolean.TRUE.equals(element.get("human_only"));
+                return human && !CONFIRM_REASONS.contains(element.get("reason")) ? Optional.empty() : Optional.of(human);
+            });
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

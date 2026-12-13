@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
@@ -22,6 +23,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -155,6 +157,45 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
         verify(pageActs, never()).act(any(), any(PageActScreen.class), anyString(), anyList(), anyBoolean(), any(PageActLog.class));
+    }
+
+
+    @Test
+    @DisplayName("판단이 확정 단추로 키패드 숫자 같은 비밀 칸 단추를 골라도 확정 claim 을 적지 않고 누르지 않는다")
+    void refusesSecretKeypadAsConfirmTarget() throws Exception {
+        var waiting = authenticationHanded();
+        PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "7", "human_only", true, "reason", "secret"));
+        confirmTargetAs(page, new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
+        verify(pageActs, never()).act(any(), any(PageActScreen.class), anyString(), anyList(), anyBoolean(), any(PageActLog.class));
+        verify(pageActs, never()).act(any(), any(PageActScreen.class), anyString(), anyList(), anyBoolean(), anyBoolean(), any(), any(PageActLog.class),
+            any());
+        verify(continuations).wrapUp(waiting.paymentRootId());
+    }
+
+
+    @Test
+    @DisplayName("판단이 고른 확정 단추가 결제 확정류의 사람 몫 단추면 구매 탭 허락과 같은 길로 한 번 누른다")
+    void pressesHumanOnlyPaymentButtonAsConfirm() throws Exception {
+        var waiting = authenticationHanded();
+        PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "결제 확정", "human_only", true, "reason", "payment"));
+        confirmTargetAs(page, new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        String tab = reload(waiting).handoff().tab();
+        doReturn(new BrowserTabs(true, List.of(new CdpTarget(tab, "결제", "https://pay.example/confirm")))).when(browserTabs).list(any(), any());
+        doReturn(new PageActResult(PageActStatus.DONE, 1)).when(pageActs)
+            .act(any(), any(PageActScreen.class), anyString(), anyList(), anyBoolean(), anyBoolean(), any(), any(PageActLog.class), any());
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNotNull();
+        verify(pageActs, times(1)).act(any(), any(PageActScreen.class), anyString(), anyList(), anyBoolean(), anyBoolean(), any(), any(PageActLog.class),
+            any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
     }
 
 
@@ -314,9 +355,14 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
     /** 넘긴 탭이 지금 화면이고 확정 단추 e1 이 있는 가짜 결제 화면을 읽게 한다. */
     private PageRead confirmPage(ConnectorAction waiting) {
+        return pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "결제 확정"));
+    }
+
+
+    /** 넘긴 탭이 지금 화면이고 요소 e1 하나가 있는 가짜 결제 화면을 읽게 한다. */
+    private PageRead pageWith(ConnectorAction waiting, Map<String, Object> e1) {
         String tab = reload(waiting).handoff().tab();
-        PageRead page = new PageRead(PageReadStatus.OK, "pay.example", "결제", "두유 2개 15,900원", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제 확정")), false, "CONFIRMDOC");
+        PageRead page = new PageRead(PageReadStatus.OK, "pay.example", "결제", "두유 2개 15,900원", false, List.of(e1), false, "CONFIRMDOC");
         doReturn(new ScreenRead(tab, page, null)).when(browserTabs).read(any(), any(), any());
         return page;
     }
