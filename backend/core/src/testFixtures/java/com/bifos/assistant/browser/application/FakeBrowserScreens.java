@@ -1,12 +1,9 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
-import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -17,7 +14,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.mockito.Mockito;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -114,16 +110,6 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     }
 
 
-    /**
-     * 서비스가 답하지 않을 때의 지금 화면이다. 원격 화면이 중계의 탭 목록만으로 도는 검사가 쓴다.
-     */
-    public static BrowserCurrentScreen relayOnly(CdpTargets targets, CdpConnector connector) {
-        FakeBrowserScreens silent = new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> targets.create(URI.create("http://fake"), url));
-        silent.unreachable = true;
-        return new BrowserCurrentScreen(targets, connector, silent, Mockito.mock(UserBrowserRepository.class));
-    }
-
-
     /** 검사 사이에 기억과 설정을 비운다. */
     public synchronized void reset() {
         calls.clear();
@@ -160,13 +146,6 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     @Override
     public synchronized Reply<Tabs> tabs(Target target, List<PluginTab> pluginTabs) {
         calls.add("screen.tabs");
-        return unreachable ? new Unreachable<>() : new Done<>(snapshot(pluginTabs));
-    }
-
-
-    @Override
-    public synchronized Reply<Tabs> tabsForScreen(Target target, List<PluginTab> pluginTabs) {
-        calls.add("screen.tabs:screen");
         return unreachable ? new Unreachable<>() : new Done<>(snapshot(pluginTabs));
     }
 

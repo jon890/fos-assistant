@@ -205,12 +205,6 @@ public interface BrowserScreenLink {
     Reply<Tabs> tabs(Target target, List<PluginTab> pluginTabs);
 
 
-    /**
-     * 원격 화면이 지금 화면을 묻는다. 왕복 전체에 짧은 마감을 두고 준비 확인이나 다시 보내기 없이 한 번만 보낸다. 실패하면 부르는 쪽이 중계의 목록으로 이어 간다.
-     */
-    Reply<Tabs> tabsForScreen(Target target, List<PluginTab> pluginTabs);
-
-
     /** 지금 화면의 보이는 글과 요소를 읽는다. */
     Reply<Screen> read(Target target, Rules rules);
 

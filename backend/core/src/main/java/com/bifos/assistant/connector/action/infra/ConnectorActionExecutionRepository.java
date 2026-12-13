@@ -37,11 +37,12 @@ public interface ConnectorActionExecutionRepository extends JpaRepository<Connec
     Optional<ConnectorActionExecution> findByActionIdForUpdate(@Param("actionId") Long actionId);
 
 
-    /** 승인 줄과 같은 purge 트랜잭션에서 실행 본문과 key만 지우고 해시·ticket·연결 참조는 남긴다. */
+    /** 승인 줄과 같은 purge 트랜잭션에서 실행 본문과 다시 누르기 증거, key만 지우고 해시·ticket·claim 시각·연결 참조는 남긴다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update ConnectorActionExecution e
-            set e.executionArgsJson = null, e.summaryJson = null, e.scopeJson = null, e.contentKeyId = null
+            set e.executionArgsJson = null, e.summaryJson = null, e.scopeJson = null, e.resubmitEvidence = null,
+                e.contentKeyId = null
             where e.actionId in :ids
             """)
     int eraseBodiesOf(@Param("ids") Collection<Long> ids);

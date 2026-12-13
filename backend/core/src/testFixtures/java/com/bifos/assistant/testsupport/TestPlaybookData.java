@@ -3,6 +3,7 @@ package com.bifos.assistant.testsupport;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import db.migration.V20261206142728__SeedServicePlaybooks;
 import db.migration.V20261206142748__SeedBrowserPlaybook;
+import db.migration.V20261206142820__coupang_terms_playbook;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import lombok.AccessLevel;
@@ -28,6 +29,16 @@ public final class TestPlaybookData {
     public static void seed(JdbcTemplate jdbc) {
         jdbc.execute((ConnectionCallback<Void>)connection -> {
             V20261206142728__SeedServicePlaybooks.seed(connection);
+            return null;
+        });
+    }
+
+
+    /** 공용 원문을 채운 뒤 배포 마이그레이션이 더하는 약관 절({@code terms})을 덧붙인다. 이미 있으면 그대로 둔다. */
+    public static void seedTerms(JdbcTemplate jdbc) {
+        seed(jdbc);
+        jdbc.execute((ConnectionCallback<Void>)connection -> {
+            V20261206142820__coupang_terms_playbook.apply(connection);
             return null;
         });
     }

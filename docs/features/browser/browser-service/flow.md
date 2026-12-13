@@ -1,11 +1,11 @@
 # 브라우저 서비스 흐름
 
-Control Plane 이 브라우저 컨테이너 안의 서비스에 서명한 요청을 보내고, 서비스가 동작을 돌려 서명한 응답과 기록 한 줄을 남기는 흐름이다.
+Control Plane 이 브라우저 컨테이너 안의 서비스에 서명한 요청을 보내고, 서비스가 요청을 확인한 뒤 HTTP 로 답하거나 원격 화면 연결을 여는 흐름이다.
 
-대조: 2026-12-10 (3번 Control Plane PR)
+대조: 2026-12-13 (5단계 원격 화면)
 
 기능 개요는 [README](README.md), 요구는 [스펙](spec.md), 구조와 단계는 [설계](design.md)에 있다.
-Control Plane 이 부르는 동작은 켜기의 준비 확인(`ready`)과 켠 직후 탭 정리(`startup.trim`), 쓰기 전의 버전과 살아 있음 확인(`ready`), 그리고 지금 화면을 다루는 동작이다. 주소로 가기와 누르기, 묶음 조작, 원격 화면, 플러그인은 아직 CDP 중계로 돈다.
+Control Plane 이 부르는 동작은 켜기의 준비 확인(`ready`)과 켠 직후 탭 정리(`startup.trim`), 쓰기 전의 버전과 살아 있음 확인(`ready`), 그리고 지금 화면을 다루는 동작이다. 원격 화면은 서명한 연결 하나로 서비스와 주고받는다. 로그인 채우기와 제출 감지, 플러그인은 아직 CDP 중계로 돈다.
 
 ```mermaid
 ---
@@ -19,13 +19,17 @@ flowchart TD
   call[Control Plane 이 요청에 시각, 한 번만 쓰는 값, 부른 쪽, 마감, 서명을 붙여 보낸다]:::cp
   check{서명과 시각, 한 번만 쓰는 값이 맞나}:::image
   reject[서명 없는 거절 no_key, bad_auth 또는 서명한 stale_request. 동작을 시작하지 않는다]:::image
-  run[동작을 마감 안에서 돌린다. Chromium 에는 loopback CDP 의 HTTP 주소로만 닿는다]:::image
+  run[동작을 마감 안에서 돌린다]:::image
   log[기록 폴더에 정한 칸만 한 줄 남긴다]:::image
   answer[응답에 서명을 붙여 답한다]:::image
   verify[Control Plane 이 응답 서명을 확인한다. 다르면 닿지 못한 것으로 본다]:::cp
   write --> read --> spawn --> call --> check
   check -- 아니다 --> reject
-  check -- 맞다 --> run --> log --> answer --> verify
+  check -- 일반 요청 --> run --> log --> answer --> verify
+  check -- 원격 화면 --> stream[서비스가 봉인한 열기를 확인하고 탭에 붙는다]:::image
+  stream --> view[Control Plane 이 수락과 첫 탭을 확인한 뒤 웹에 화면을 보낸다]:::cp
+  view --> input[사람과 탭 차지를 확인해 입력을 보내고 처리 확인을 받는다]:::cp
+  input --> endStream[연결이 끊기면 앞 입력을 다시 보내지 않는다]:::cp
   classDef image fill:#e3f2fd,stroke:#1565c0
   classDef cp fill:#fff3e0,stroke:#ef6c00
 ```
@@ -66,7 +70,9 @@ flowchart TD
 - 서명과 전송은 `BrowserServiceClient` 가 한다. 응답 서명이 다르거나 서명 없는 거절(`no_key`, `bad_auth`)이면 닿지 못한 것으로 본다. 닿지 못했을 때 다시 보내도 되는 동작은 `service-restart-wait` 까지 기다려 서명을 새로 만들어 한 번 다시 보낸다.
 - 지금 화면을 다루는 동작의 요청을 만들고 응답의 모양을 확인하는 것은 `BrowserServiceScreens` 다. 서명이 맞아도 약속한 칸이 없거나 모양이 다르면 닿지 못한 것으로 본다. `browser` 의 도구 쪽(`BrowserTabControl`, `BrowserHtmlRead`, `BrowserCurrentScreen`)은 포트 `BrowserScreenLink` 로만 부른다.
 - 읽기와 사진은 사람 차지와 로그인 잠금, 지킬 창 조회를 먼저 지나야 서비스에 요청 한 번을 보낸다. 답을 받은 뒤 사람 차지와 지킬 창, 돌아온 주소를 다시 보고, 달라졌으면 내용을 버린다. 실패 code 를 도구 상태로 옮기는 표는 [설계의 "사이트 판정 순서와 응답"](design.md#사이트-판정-순서와-응답)이 갖는다.
-- 원격 화면은 `screen.tabs` 를 왕복 200ms 마감으로 한 번만 묻고, 답이 없으면 중계의 탭 목록으로 고른 지금 화면을 그대로 쓴다.
+- 사람의 원격 화면은 `screen.stream` 이 있어야 열고, 자동 조작은 이 동작을 요구하지 않는다. 새로 켜면 두 용도에 필요한 동작을 모두 확인한다. 옛 브라우저에서 로그인 칸을 채우는 중이면 교체를 미루고 화면 열기는 실패한다.
+- `UserBrowserService` 가 요청자와 컨테이너를 확인하면 `BrowserScreens` 가 `GET /v1/screen.stream` 으로 연결한다. 양방향 메시지를 방향마다 다른 열쇠로 봉인한다. 수락과 첫 탭을 받은 뒤 웹에 화면을 보내고, 탭을 옮기면 앞 탭의 그림과 확인 창을 버린다.
+- 사람 입력과 시작 주소는 주인이 사람이고 탭을 비서가 쥐지 않았을 때만 보낸다. 크기만 주인 판정에서 뺀다. 탭을 비서가 쥐었을 때 바꾼 크기는 놓은 뒤 마지막 값만 적용한다. 차지를 넘길 때 이미 보낸 입력의 확인을 최대 1초 기다리고, 확인하지 못하면 조작을 시작하지 않는다. 돌려주기에서 확인이 늦으면 사람이 차지를 유지해 열린 확인 창에 답할 수 있다. 서비스가 끊기면 종료 사건 없이 웹 연결을 끝내 새 화면을 열게 한다. 앞 입력은 다시 보내지 않는다. [원격 화면 계약](design.md#5단계-원격-화면)이 메시지와 되돌리는 순서를 정한다.
 - Control Plane 이 쓰려는 동작 목록은 `ServiceOperation` 이고 `test/repo/browser-service-operations.test.ts` 가 이미지의 목록과 대조한다. 서명 글은 이미지의 견본 파일로 대조한다.
 - 켜진 브라우저를 쓰려는 자리가 지나는 진입점과 껐다 켜기, 서비스가 거듭 죽어 끝난 컨테이너의 처리, 기록 파일 정리는 [사용자 브라우저 흐름](../user-browser/flow.md) 의 "버전 맞추기", "서비스가 거듭 죽어 끝난 컨테이너", "점검과 재시작" 이 갖는다.
 

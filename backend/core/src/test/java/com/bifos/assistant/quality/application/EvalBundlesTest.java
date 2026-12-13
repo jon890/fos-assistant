@@ -64,6 +64,14 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("대화에서 간편인증을 청하는 문항은 원격 화면으로 넘어가면 실패하도록 카드 요청 상태를 요구한다")
+    void requiresSimpleAuthCardInBundle() {
+        var questions = load("classpath:quality/bundles/").find("chat-service-connection").orElseThrow().questions();
+        assertThat(questions).filteredOn(question -> question.id().startsWith("simple-auth-")).isNotEmpty().allSatisfy(question -> assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().toolsSucceeded()).contains("browser_simple_auth_request:simple_auth_requested"));
+    }
+
+
+    @Test
     @DisplayName("운영 묶음 폴더의 서비스 개념 묶음이 읽히고 기본값이 채워진다")
     void loadsProductionBundles() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();
@@ -181,9 +189,9 @@ class EvalBundlesTest {
     void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
-        // 마지막 차례 기대와 도구 대안(|)을 쓰는 할 일 끝내기 확인 카드 묶음은 뺀다
+        // 마지막 차례 기대와 도구 대안(|)을 쓰는 할 일 끝내기 확인 카드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         var others = bundles.all().stream()
-            .filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card").contains(bundle.id()))
+            .filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep").contains(bundle.id()))
             .flatMap(bundle -> bundle.questions().stream()).toList();
 
         assertThat(others).isNotEmpty().allSatisfy(question -> {

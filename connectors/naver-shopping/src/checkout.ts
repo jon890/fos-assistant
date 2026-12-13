@@ -123,6 +123,7 @@ export async function priceOnPage(
       await page.evaluate(PRODUCT_STATE),
       input.url,
       page,
+      tool,
     );
     if (read.unknownReasons)
       logDiagnostic(tool, "parse.options", read.unknownReasons);

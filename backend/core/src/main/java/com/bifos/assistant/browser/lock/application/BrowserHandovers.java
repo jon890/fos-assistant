@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.lock.application;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.lock.application.dto.BrowserGivenBack;
 import java.time.Instant;
 import java.util.HashSet;
@@ -30,6 +31,7 @@ public class BrowserHandovers {
     private final BrowserLoginHold userLocks;
     private final BrowserTurnSeats seats;
     private final ApplicationEventPublisher events;
+    private final BrowserScreens screens;
 
 
     /**
@@ -65,6 +67,12 @@ public class BrowserHandovers {
      * @param handoffId 멈춘 일의 카드에서 눌렀으면 그 넘기기 번호
      */
     public void giveBack(Long userId, UUID handoffId) {
+        // 웹은 주인이 바뀌면 사이트 확인 창을 숨긴다. 입력 확인이 늦으면 차지를 놓지 않아 사람이 계속 답할 수 있다.
+        screens.giveBack(userId, () -> release(userId, handoffId));
+    }
+
+
+    private void release(Long userId, UUID handoffId) {
         Set<String> marked = new HashSet<>();
         Optional<Instant> heldAt = userLocks.exclusive(userId, () -> {
             marked.addAll(seats.givingBack(userId));

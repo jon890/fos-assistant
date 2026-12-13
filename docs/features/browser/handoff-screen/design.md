@@ -146,6 +146,8 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 | 넘기기 카드, 알림 진입(카드가 있다) | `done(handoff, DONE)`. 서버가 카드를 닫고, 처음 닫은 때만 정해 둔 글을 보낸다(지금) | `done(handoff, STOP)`. 글을 보내지 않고 서버가 마무리 답을 연다(지금) |
 | 로그인 카드의 "화면에서 직접 할게요" | 지금 `LoginScreen` 의 `onDone`(카드의 완료와 같다). `busy` 면 끈다 | 화면만 접는다. 카드와 그 그만두기는 남는다 |
 
+**결제 넘기기(2026-12-13).** 결제 묶음에 든 넘기기 카드(`PAYMENT`, `PAYMENT_AUTH`)는 단추의 뜻은 같지만 서버가 하는 일이 다르다. 화면을 펼치고 접을 때 웹이 열기 신호(`POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view`)를 보내고, 서버는 펼친 화면이 만료인지 판단한다. "다 했어요" 를 누르면 닫기 결과가 `CHECKING` 이고, 서버가 넘긴 화면을 판단해 완료, 확정 단추, 팝업 정리, 내역 읽기로 이어 간다. 정해 둔 글을 비서에게 보내지 않는다. 자세한 흐름은 [결제 넘기기 설계](../../connectors/payment-handoff/design.md) 가 갖는다. 한 줄의 결제 상태 글은 같은 기능의 화면 PR 이 더한다.
+
 ### 카드 없는 알림 진입
 
 지금 코드에서는 생기지 않는다. 그래서 DECISION35 의 그 문장은 구현하지 않는다.

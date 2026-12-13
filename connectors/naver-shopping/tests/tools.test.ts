@@ -126,6 +126,61 @@ test("상태는 있는데 상품이 없으면 없는 상품, 상태가 없으면
   ).rejects.toMatchObject({ code: "NAVER_SHOPPING_PRODUCT_READ_FAILED" });
 });
 
+test("상품을 못 찾으면 값 없이 찾던 칸, 후보 칸, 상태 최상위 칸 이름을 진단 줄로 남긴다", async () => {
+  const lines: string[] = [];
+  const original = process.stderr.write;
+  process.stderr.write = ((chunk: unknown) => {
+    lines.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  const keys = Array.from({ length: 12 }, (_, i) => `stateKey${i}`);
+  try {
+    await expect(
+      productDetail(
+        ENV,
+        "https://smartstore.naver.com/a/products/1",
+        reader(
+          JSON.stringify({
+            present: true,
+            value: null,
+            keys,
+            candidates: ["productDetail.A", "비밀 이름"],
+          }),
+        ).deps,
+      ),
+    ).rejects.toMatchObject({ code: "NAVER_SHOPPING_NOT_FOUND" });
+  } finally {
+    process.stderr.write = original;
+  }
+  const entries = lines.map(
+    (line) =>
+      (
+        JSON.parse(line) as {
+          naver_shopping_diagnostic: Record<string, unknown>;
+        }
+      ).naver_shopping_diagnostic,
+  );
+  expect(entries).toEqual([
+    {
+      tool: "get_product_detail",
+      stage: "parse.not_found",
+      missing: ["simple_product_for_detail_page", "candidate.product_detail.a"],
+      state_keys: "12",
+    },
+    {
+      tool: "get_product_detail",
+      stage: "parse.not_found.keys",
+      missing: keys.slice(0, 10).map((_, i) => `state_key${i}`),
+    },
+    {
+      tool: "get_product_detail",
+      stage: "parse.not_found.keys",
+      missing: ["state_key10", "state_key11"],
+    },
+  ]);
+  expect(lines.join("")).not.toContain("비밀");
+});
+
 test("검색은 검색어 하나로 첫 페이지를 한 번 읽고, 목록이 없으면 바뀐 화면이다", async () => {
   const ok = reader("[]");
   expect(await searchProducts(ENV, "  물티슈  ", ok.deps)).toEqual({

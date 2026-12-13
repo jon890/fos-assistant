@@ -1460,6 +1460,42 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/close
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view:
+    post:
+      tags:
+      - chat
+      operationId: viewHandoff
+      description: 넘겨받은 화면을 펼치거나 접었다. 결제 넘기기를 펼치면 서버가 그 결제 화면이 만료됐는지 한 번 판단한다. 결제 넘기기가 아니거나 접기면 아무것도
+        하지 않는다. 남의 카드와 없는 카드는 CONVERSATION_NOT_FOUND 다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandoffViewRequest'
+      responses:
+        '204':
+          description: 받았다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view
   /api/v1/handoffs/{handoffId}/finish:
     post:
       tags:
@@ -4492,6 +4528,15 @@ components:
           - DONE
           - STOP
           - RETRY
+    HandoffViewRequest:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum:
+          - OPENED
+          - FOLDED
     HandoffCloseView:
       type: object
       required: [result, siteName]
@@ -4504,6 +4549,7 @@ components:
           - CONNECTED
           - STOPPED
           - UNAVAILABLE
+          - CHECKING
           - ALREADY_CLOSED
         siteName:
           type: string

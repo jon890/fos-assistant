@@ -136,6 +136,8 @@ const KINDS: Record<
       "browser_turn_wait",
       "browser_login_needed",
       "browser_simple_auth_request",
+      "payment_handoff",
+      "payment_orders_report",
     ],
   },
   computer: { name: "화면 조작", tools: ["computer_use"] },

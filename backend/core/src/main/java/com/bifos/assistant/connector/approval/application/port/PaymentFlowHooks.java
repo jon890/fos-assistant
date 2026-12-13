@@ -1,0 +1,65 @@
+package com.bifos.assistant.connector.approval.application.port;
+
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import java.time.Instant;
+import java.util.Optional;
+
+/**
+ * 승인, 주문서, 넘기기가 결제 묶음 전이를 부르는 포트다. 구현은 맨 위 하위 기능 {@code connector.payment} 의 {@code PaymentFlows} 이다
+ * (docs/features/connectors/payment-handoff/design.md 의 DECISION37). 모두 부르는 쪽이 사용자와 그 줄을 잠근 트랜잭션 안에서 부른다.
+ */
+public interface PaymentFlowHooks {
+
+    /**
+     * 승인 결제가 본인 확인을 요구해 인증 넘기기를 열었다. 묶음이 없으면 이 승인 줄을 첫 줄로 묶음을 만들고, 이미 묶음에 든 승인 줄이면 그 묶음을
+     * {@code HANDED} 로 보낸다.
+     *
+     * @param firstClaim 이 승인의 첫 claim 소비 시각. 새 묶음의 주문 하한이다
+     */
+    void authHanded(ConnectorAction approval, Instant firstClaim, Instant now);
+
+
+    /**
+     * 결제 넘기기의 마침 단추가 눌렸다. 묶음에 든 넘기기면 화면 판단을 시작하고 참을 돌려준다. 묶음 밖 넘기기면 아무것도 하지 않고 거짓이다.
+     *
+     * @param done 사람이 "끝냈어요" 를 눌렀으면 참, "못 했어요" 면 거짓
+     */
+    boolean finished(ConnectorAction handoff, boolean done);
+
+
+    /**
+     * 새 승인 카드의 주문서를 처음 읽었다. 같은 범위에 새 승인을 기다리는 묶음이 있고 상품이 같으면 그 묶음에 카드를 붙이고 묶음 번호를 돌려준다.
+     *
+     * @param subtaskId 준비를 부른 실행의 하위 작업. 없으면 null
+     * @param expiry 카드의 만료 시각. 묶음의 기다림 시각이 된다
+     */
+    Optional<Long> reapproving(Long userId, Long subtaskId, Long conversationId, String product, Instant expiry);
+
+
+    /** 붙은 카드를 승인해 승인 줄을 만들었다. 묶음이 아직 새 승인을 기다리면 그 승인 줄을 묶음의 지금 시도로 넣는다. */
+    void approvedForPayment(Long rootId, ConnectorAction approval);
+
+
+    /** 카드가 붙은 묶음을 닫을 수 있는지 본다. 마지막 승인 줄의 상태와 까닭으로 정한다. */
+    void reapprovalEnded(Long rootId, EndReason why);
+
+
+    /** 인증 기다림이 묶음 밖에서(수명 일정, 브라우저 꺼짐) 결과 모름으로 끝났다. 그 승인 줄이 지금 시도인 넘김 상태의 묶음을 결과 모름으로 닫는다. */
+    void authenticationEnded(Long rootId, Long approvalActionId);
+
+
+    /**
+     * 실행 줄 정리({@code settleAll})가 끊긴 승인 줄을 끝냈다. 그 승인 줄이 지금 시도인 다시 누르기 중({@code RESUBMITTING}) 묶음을 결과 모름으로 닫는다. 서버가 살아
+     * 있는 동안 결과 저장이 실패해 남은 묶음을 다음 기동까지 두지 않으려는 것이다(설계 「기동 정리」 표의 {@code RESUBMITTING} 줄).
+     */
+    void resubmitInterrupted(Long rootId, Long approvalActionId);
+
+
+    /** 카드가 붙은 묶음을 닫는 까닭이다. */
+    enum EndReason {
+        /** 승인한 결제가 끝났다. 금액이 바뀐 실패는 다시 연 카드를 기다린다. */
+        SETTLED,
+        /** 사람이 카드를 정했거나 카드가 만료됐다. */
+        FINAL
+    }
+}

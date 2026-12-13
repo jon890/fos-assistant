@@ -1,6 +1,7 @@
 """설치 묶음을 만드는 `hermes/bundle.sh` 의 모양과 실패 갈래를 검사한다."""
 
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -49,6 +50,28 @@ class BundleTest(unittest.TestCase):
         template = yaml.safe_load(text)
         self.assertEqual(template["mcp_servers"]["fos-assistant"]["url"], MCP_URL)
         self.assertEqual([p.name for p in self.out.rglob("__pycache__")], [])
+
+    def test_bundle_skips_python_caches_in_nested_directories(self):
+        """하위 폴더의 소스는 묶고 캐시 폴더와 따로 놓인 pyc 파일은 뺀다."""
+        source = self.base / "hermes"
+        source.mkdir()
+        script = shutil.copy2(BUNDLE_SCRIPT, source)
+        for name in ("plugins", "model-providers"):
+            shutil.copytree(ROOT / name, source / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        for name in ("profile-template", "judge-profile"):
+            (source / name).symlink_to(ROOT / name, target_is_directory=True)
+        for name in ("plugins/fos-ctx", "model-providers"):
+            nested = source / name / "nested"
+            (nested / "__pycache__").mkdir(parents=True)
+            (nested / "__pycache__" / "cache.pyc").touch()
+            (nested / "legacy.pyc").touch()
+            (nested / "module.py").touch()
+
+        subprocess.run([script, "--out", self.out, "--keep-placeholder"], check=True)
+        for name in ("profile-plugins/fos-ctx", "model-providers"):
+            self.assertTrue((self.out / name / "nested/module.py").is_file())
+        self.assertEqual(list(self.out.rglob("__pycache__")), [])
+        self.assertEqual(list(self.out.rglob("*.pyc")), [])
 
     def test_bundle_fills_an_existing_empty_directory(self):
         """비어 있는 디렉터리는 받는다. 경계는 파일이 하나라도 있는가다."""

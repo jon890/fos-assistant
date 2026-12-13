@@ -8,6 +8,9 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
+import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -25,7 +28,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,7 +38,6 @@ import tools.jackson.databind.json.JsonMapper;
  * 글자를 넣지 않고, 사람만 할 단추는 마지막 단계일 때만 받아 그 앞에서 멈출 곳으로 둔다.
  */
 @Component
-@RequiredArgsConstructor
 public class McpBrowserActPlan {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -52,7 +55,75 @@ public class McpBrowserActPlan {
     private static final Set<String> TEXT_INPUTS = Set.of("text", "search", "email", "tel", "url", "number");
     private static final Set<String> TEXT_KINDS = Set.of("textarea", "editor");
 
+    /** 결제를 넘긴 동안 화면 조작을 거절한 상태 값이다. */
+    static final String PAYMENT_HANDOFF_OPEN = "payment_handoff_open";
+    /** 결제 뒤 정리에서 팝업 단추가 아닌 요소를 거절한 상태 값이다. */
+    static final String PAYMENT_POPUP_REFUSED = "payment_popup_refused";
     private final McpBrowserTabDefinitions resources;
+    /** 결제 단추 앞에서 넘긴 카드를 결제 묶음으로 만든다. 단위 테스트의 계획 대조처럼 넘기기가 없는 쓰임에서는 null 이다. */
+    private final ObjectProvider<PaymentHandoffs> payments;
+    private final ObjectProvider<PaymentHandoffGuard> paymentGuard;
+    private final ObjectProvider<PaymentPopupGrant> popupGrant;
+
+
+    public McpBrowserActPlan(McpBrowserTabDefinitions resources) {
+        this(resources, null, null, null);
+    }
+
+
+    @Autowired
+    public McpBrowserActPlan(McpBrowserTabDefinitions resources, ObjectProvider<PaymentHandoffs> payments,
+        ObjectProvider<PaymentHandoffGuard> paymentGuard, ObjectProvider<PaymentPopupGrant> popupGrant) {
+        this.resources = resources;
+        this.payments = payments;
+        this.paymentGuard = paymentGuard;
+        this.popupGrant = popupGrant;
+    }
+
+
+    /**
+     * 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추 하나만 카드 없이 누르고, 아니면 빈 값이다(결제 넘기기 설계 「확정 단추(REQ5)와 팝업(REQ6)」). 로그인 화면
+     * 거절 다음, 구매 탭 허락 앞에서 부른다. 넘긴 탭이면 누르거나 거절하고 구매 탭 허락으로 내려가지 않는다.
+     */
+    Optional<Map<String, Object>> paymentPopup(BrowserPageActs acts, McpCaller caller, PageActScreen view, List<PageStep> steps, boolean handoff,
+        PageActLog actLog) {
+        PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
+        if (grant == null || view.seen() == null) {
+            return Optional.empty();
+        }
+        PageRead read = view.seen().read();
+        PaymentPopupGrant.Decision decision = grant.decide(caller.user().id(), caller.originExecution().conversationId(), view.seen().tabId(), read, handoff ? List.of() : steps);
+        if (decision == PaymentPopupGrant.Decision.NONE) {
+            return Optional.empty();
+        }
+        if (decision == PaymentPopupGrant.Decision.REFUSE) {
+            return Optional.of(McpToolService.jsonFailure(
+                Map.of("status", PAYMENT_POPUP_REFUSED, "message", resources.text(BrowserToolText.PAYMENT_POPUP_REFUSED_MESSAGE)),
+                ToolFailureText.alternative(PAYMENT_POPUP_REFUSED, resources.text(BrowserToolText.PAYMENT_POPUP_REFUSED_NEXT))));
+        }
+        PageActResult result = acts.act(caller.user().id(), view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, false, actLog);
+        String status = result.status().name().toLowerCase(Locale.ROOT);
+        Map<String, Object> body = Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
+            resources.text(result.status() == PageActStatus.DONE ? BrowserToolText.PAYMENT_POPUP_DONE_MESSAGE : BrowserToolText.ACT_RESULT_MESSAGE));
+        return Optional.of(result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
+            : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT))));
+    }
+
+
+    /**
+     * 결제를 사람에게 넘긴 동안이면 화면 조작(누르기, 조작, 열기)을 거절한다. 읽기와 새 탭 열기는 부르지 않는다
+     * (docs/features/connectors/payment-handoff/design.md 의 「본인 확인 화면의 클릭 막기(REQ4, 스펙 DECISION24)」).
+     */
+    Optional<Map<String, Object>> paymentHeld(McpCaller caller) {
+        PaymentHandoffGuard guard = paymentGuard == null ? null : paymentGuard.getIfAvailable();
+        Long root = caller.originExecution().treeRootId() != null ? caller.originExecution().treeRootId() : caller.executionId();
+        if (guard == null || root == null || !guard.open(root)) {
+            return Optional.empty();
+        }
+        return Optional.of(McpToolService.jsonFailure(
+            Map.of("status", PAYMENT_HANDOFF_OPEN, "message", resources.text(BrowserToolText.PAYMENT_HANDOFF_OPEN_MESSAGE)),
+            ToolFailureText.alternative(PAYMENT_HANDOFF_OPEN, resources.text(BrowserToolText.PAYMENT_HANDOFF_OPEN_NEXT))));
+    }
 
 
     Optional<Map<String, Object>> noConversation(McpCaller caller) {
@@ -160,12 +231,14 @@ public class McpBrowserActPlan {
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff) {
         List<BrowserActRequest.Step> rows = new ArrayList<>();
         String stop = null;
+        boolean payment = false;
         for (int i = 0; i < steps.size(); i++) {
             PageStep step = steps.get(i);
             Map<String, Object> element = read.element(step.ref()).orElseThrow();
             String label = String.valueOf(element.getOrDefault("label", ""));
             if (Boolean.TRUE.equals(element.get("human_only")) || handoff && i == steps.size() - 1) {
                 stop = label;
+                payment = "payment".equals(element.get("reason"));
             } else {
                 // 켜고 끄는 요소의 누르기는 카드에 「끄기」, 「켜기」 로 보인다(design DECISION14)
                 // 라디오 단추는 끄기·켜기가 아니라 고르기라 켜짐 상태를 넘기지 않는다
@@ -175,7 +248,7 @@ public class McpBrowserActPlan {
             }
         }
         String screen = read.screen(rows.stream().map(row -> row.step().ref()).toList());
-        return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop);
+        return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop, payment);
     }
 
 
@@ -187,7 +260,7 @@ public class McpBrowserActPlan {
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {
-            return handOff(requests, caller, request.tabId(), result.done());
+            return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment());
         }
         Map<String, Object> body = Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE));
@@ -200,7 +273,8 @@ public class McpBrowserActPlan {
     Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome) {
         String status = String.valueOf(outcome.body().get("status"));
         if ("handed_off".equals(status)) {
-            return handOff(requests, caller, tabId, outcome.body().get("done"));
+            // 구매 탭은 결제 단추를 마지막에 누를 때만 사람에게 넘긴다(BrowserPurchaseGrant)
+            return handOff(requests, caller, tabId, outcome.body().get("done"), true);
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
             resources.text(BrowserToolText.PURCHASE_REFUSED_NEXT)))
@@ -209,7 +283,16 @@ public class McpBrowserActPlan {
 
 
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done) {
+        return handOff(requests, caller, tabId, done, false);
+    }
+
+
+    /** @param payment 결제 단추 앞에서 멈췄다. 넘긴 카드를 요약 없는 주문서 묶음으로 만든다(결제 넘기기 설계 「비서가 부르는 도구」) */
+    Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment) {
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
+        if (requested && payment && payments != null) {
+            payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
+        }
         return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", done,
             "message", requested ? resources.text(BrowserToolText.ACT_HANDED_OFF_MESSAGE) : resources.text(BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE))));
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { ScreenBar } from "@/components/browser/screen-bar";
@@ -13,6 +13,7 @@ import {
   type HandoffAction,
   type HandoffWatch,
 } from "@/lib/handoff";
+import { viewHandoff } from "@/lib/handoff-api";
 import {
   handoffSiteName,
   stageActions,
@@ -20,6 +21,9 @@ import {
   stageKind,
   stageLine,
 } from "@/lib/handoff-stage";
+
+/** 펼치고 접을 때 서버에 알리는 넘기기다. 결제 넘기기는 펼칠 때 서버가 화면 만료를 판단한다(payment-handoff 「화면 판단」). */
+const VIEW_SIGNAL_NEEDS = new Set(["PAYMENT", "PAYMENT_AUTH", "HUMAN_STEP"]);
 
 /** 카드 자리 화면은 브라우저 상태를 다시 읽을 것이 없다. 렌더마다 같은 함수여야 화면 연결이 다시 열리지 않는다. */
 const NOOP = () => {};
@@ -99,6 +103,16 @@ export function HandoffScreen({
 }) {
   // 다시 열 때마다 화면을 새로 만들어 연결을 처음부터 다시 연다.
   const [screenKey, setScreenKey] = useState(0);
+  // 결제 넘기기를 펼치면 한 번, 접으면 한 번 알린다. 실패해도 화면은 그대로 둔다. 서버가 늦은 열기를 지금 상태로 받는다
+  const handoffId = handoff.handoffId;
+  const signals = VIEW_SIGNAL_NEEDS.has(handoff.need);
+  useEffect(() => {
+    if (conversationId === null || !signals) return;
+    void viewHandoff(conversationId, handoffId, "OPENED");
+    return () => {
+      void viewHandoff(conversationId, handoffId, "FOLDED");
+    };
+  }, [conversationId, handoffId, signals]);
   const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const actions = handoffActions(handoff.need);
   const [left, right] = stageActions({ kind: "handoff", need: handoff.need });

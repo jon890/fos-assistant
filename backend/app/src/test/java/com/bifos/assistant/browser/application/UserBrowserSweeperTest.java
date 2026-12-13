@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.ZoneOffset;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
@@ -523,8 +524,7 @@ class UserBrowserSweeperTest {
 
 
     private BrowserScreens screens() {
-        return new BrowserScreens(
-            new FakeCdp(), new FakeCdp(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), FakeBrowserScreens.relayOnly(new FakeCdp(), new FakeCdp()));
+        return new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), mock(BrowserCurrentScreen.class));
     }
 
 
@@ -536,8 +536,7 @@ class UserBrowserSweeperTest {
             address -> true,
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
             Clock.systemUTC(),
-            new BrowserScreens(
-                new FakeCdp(), new FakeCdp(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), FakeBrowserScreens.relayOnly(new FakeCdp(), new FakeCdp())));
+            new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), mock(BrowserCurrentScreen.class)));
     }
 
 

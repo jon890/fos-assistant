@@ -114,6 +114,7 @@ export async function checkRemote() {
     }
     await parent.evaluate("window.open('about:blank'); true");
     const popup = await wait("attached", (e) => e.popup);
+    assert.equal(popup.openerTabIds[0], parentId);
     send({ type: "claim", generation: popup.generation, claimed: false });
     const firstPopupFrame = await wait(
       "frame",

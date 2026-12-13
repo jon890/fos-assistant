@@ -393,6 +393,19 @@ export const texts: Readonly<Record<string, string>> = {
   // 플러그인이 맡는 사이트
   "plugin_site.unavailable.message":
     "맡는 사이트인지 확인하지 못해 열지 않았다.",
+  // 결제 넘기기가 열린 동안 화면을 바꾸는 도구를 거절한 결과
+  "payment_handoff_open.message":
+    "사람이 결제 화면을 마칠 때까지 화면을 누르지 않는다.",
+  "payment_handoff_open.next":
+    "사용자가 결제 화면을 마치고 단추를 누를 때까지 기다린다",
+  // 결제를 마친 화면에서 팝업의 거절 단추가 아닌 요소를 누르려 해 거절한 결과
+  "payment_popup_refused.message":
+    "결제를 마친 화면에서 그 요소는 누르지 않았다. 팝업의 닫기나 거절 단추가 아니거나, 확실하지 않거나, 정리 횟수를 다 썼다. 사람에게 넘긴다.",
+  "payment_popup_refused.next":
+    "더 누르지 말고 사용자에게 남은 팝업을 직접 닫아 달라고 알린다",
+  // 결제를 마친 화면에서 판단이 고른 팝업 단추를 한 번 누른 결과
+  "payment_popup.done.message":
+    "결제를 마친 화면의 팝업 단추를 한 번 눌렀다. 화면을 다시 읽어 주문 완료 화면인지 본다.",
   "plugin_site.connected.message":
     "이 사이트는 {title} 플러그인으로 한다. 이미 연결돼 있으니 그 플러그인 도구로 일을 한다. 브라우저로 열거나 읽지 않았다.",
   "plugin_site.connected.next": "{title} 플러그인 도구로 일을 한다",

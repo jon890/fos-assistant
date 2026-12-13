@@ -75,6 +75,21 @@ class SiteNoticesTest {
 
 
     @Test
+    @DisplayName("약관 안내 칸(terms)에 더하면 keep 목록은 그대로 두고, 같은 사이트를 다시 더하면 빈 목록이다")
+    void addsTermsBesideKeep() {
+        assertThat(add(List.of("coupang.com"))).containsExactly("coupang.com");
+
+        List<String> first = transactions.execute(status -> notices.addTerms(userId, List.of("coupang.com")));
+        List<String> again = transactions.execute(status -> notices.addTerms(userId, List.of("coupang.com")));
+        assertThat(first).containsExactly("coupang.com");
+        assertThat(again).isEmpty();
+
+        String json = transactions.execute(status -> repository.lockAndReadJson(userId).getFirst());
+        assertThat(json).isEqualTo("{\"keep\":[\"coupang.com\"],\"terms\":[\"coupang.com\"]}");
+    }
+
+
+    @Test
     @DisplayName("두 트랜잭션이 같은 사이트를 함께 더하면 사용자 줄 잠금으로 한쪽만 더한 사이트로 받는다")
     void concurrentAddIsSeenOnce() throws Exception {
         CountDownLatch added = new CountDownLatch(1);

@@ -12,8 +12,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -145,6 +145,58 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from ConnectorAction a where a.publicId = :publicId")
     Optional<ConnectorAction> findByPublicIdForUpdate(@Param("publicId") UUID publicId);
+
+
+    /** 결제 묶음 첫 줄처럼 번호로 아는 줄을 잠그고 읽는다. 사용자 줄을 먼저 잠근 뒤 부른다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from ConnectorAction a where a.id = :id")
+    Optional<ConnectorAction> findByIdForUpdate(@Param("id") Long id);
+
+
+    /**
+     * 그 사용자가 그 대화에서 연 결제 묶음 첫 줄을 최근 것부터 모두 읽는다. 묶음 상태가 지워진 줄은 고르지 않는다. 끝난 묶음도 상태를 남기므로 개수로 자르면 다른 결제가 처리할 묶음을
+     * 밀어낸다. 그래서 대화로 좁히고 자르지 않는다. 대화가 없으면 대화 없는 묶음을 읽는다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null
+                and (a.conversationId = :conversationId or (:conversationId is null and a.conversationId is null))
+            order by a.id desc
+            """)
+    List<ConnectorAction> findPaymentRoots(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
+
+
+    /** 결제 묶음에 든 줄을 번호 순으로 읽는다. 승인값을 모으고 지금 넘기기를 찾는 데 쓴다. */
+    List<ConnectorAction> findByPaymentRootIdOrderByIdAsc(Long paymentRootId);
+
+
+    /** 그 하위 작업이 연 결제 묶음 첫 줄을 최근 것부터 읽는다. 하위 작업 기다림 판정이 쓴다. */
+    @Query(value = """
+            select a.* from connector_action a
+            where a.payment_root_id = a.id and a.payment_flow is not null
+              and a.origin_execution_id in (select e.id from agent_execution e where e.subtask_id = :subtaskId)
+            order by a.id desc
+            limit 20
+            """, nativeQuery = true)
+    List<ConnectorAction> findPaymentRootsOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 기다림 시각이 {@code before} 보다 앞선 결제 묶음 첫 줄의 번호다. 시간 제한 일정이 쓴다. */
+    @Query("""
+            select a.id from ConnectorAction a
+            where a.paymentWaitSince < :before and a.paymentRootId = a.id and a.paymentFlow is not null
+            order by a.id
+            """)
+    List<Long> findPaymentRootsWaitingBefore(@Param("before") Instant before);
+
+
+    /** 기다리는 결제 묶음 첫 줄의 번호다. 기동 정리가 쓴다. */
+    @Query("""
+            select a.id from ConnectorAction a
+            where a.paymentWaitSince is not null and a.paymentRootId = a.id and a.paymentFlow is not null
+            order by a.id
+            """)
+    List<Long> findWaitingPaymentRoots();
 
 
     /** 그 사용자의 줄 여럿을 번호 순으로 잠그고 읽는다. 맡긴 일 카드의 그만두기가 그 카드의 승인 줄을 닫을 때 쓴다. */
@@ -359,13 +411,17 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     int clearAgentOf(@Param("agentId") Long agentId);
 
 
-    /** 사용자·대화 잠금 안에서 개인 본문과 key 참조만 지운다. 감사와 중복 방지 칸은 바꾸지 않는다. */
+    /**
+     * 사용자·대화 잠금 안에서 개인 본문과 key 참조만 지운다. 감사와 중복 방지 칸은 바꾸지 않는다. 결제 묶음 상태를 지우면 일정이 그 줄을 풀지 못하므로
+     * 기다림 시각도 함께 비운다. 묶음 번호는 남긴다.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update ConnectorAction a
             set a.storedArgsJson = null, a.argsKeyId = null, a.storedResultText = null, a.resultKeyId = null,
                 a.handoff.note = null, a.handoff.noteKeyId = null,
-                a.handoff.guide = null, a.handoff.guideKeyId = null, a.bodyErasedAt = :now
+                a.handoff.guide = null, a.handoff.guideKeyId = null,
+                a.paymentFlow = null, a.paymentFlowKeyId = null, a.paymentWaitSince = null, a.bodyErasedAt = :now
             where a.id in :ids and a.bodyErasedAt is null
             """)
     int eraseBodiesOf(@Param("ids") Collection<Long> ids, @Param("now") Instant now);

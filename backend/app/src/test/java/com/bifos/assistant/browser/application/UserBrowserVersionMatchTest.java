@@ -236,16 +236,12 @@ class UserBrowserVersionMatchTest {
 
 
     @Test
-    @DisplayName("사람의 화면 열기가 서비스 동작을 쓰지 않는 동안에는 열쇠가 없어도 서비스에 묻지 않고 껐다 켜지 않는다")
-    void humanScreenSkipsMatchWhileItUsesNoOperation() {
+    @DisplayName("화면을 열 때 서비스가 잠시 응답하지 않으면 버전 교체로 브라우저를 끄지 않는다")
+    void keepsContainerOnScreenOutage() {
+        link.using(BOTH);
         start();
-        jdbc.update("UPDATE user_browser SET service_container_id = NULL WHERE user_id = ?", USER);
-        int asked = link.stateCalls();
-
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN);
-
-        assertThat(reached.restarted()).isFalse();
-        assertThat(link.stateCalls()).isEqualTo(asked);
+        link.answer(ServiceState.UNREACHABLE);
+        assertThat(revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN).restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
     }
 
@@ -289,7 +285,8 @@ class UserBrowserVersionMatchTest {
         lacking.add("c1");
 
         try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
-            assertThat(revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN).restarted()).isFalse();
+            assertThatThrownBy(() -> revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         }
 
         assertThat(runtime.containers()).containsOnlyKeys("c1");

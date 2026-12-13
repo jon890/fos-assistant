@@ -1,0 +1,154 @@
+package com.bifos.assistant.mcp.presentation;
+
+import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
+import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
+import static com.bifos.assistant.mcp.presentation.McpRpc.response;
+
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+/** 결제 넘기기 도구 둘의 인자 모양을 확인하고 {@link McpPaymentTools} 로 넘긴다. 모르는 키나 틀린 타입, 길이 초과는 JSON-RPC 인자 오류다. */
+@Component
+@RequiredArgsConstructor
+public class McpPaymentCalls {
+
+    private static final Set<String> HANDOFF_FIELDS = Set.of("tab", "stage", "order");
+    private static final Set<String> ORDER_FIELDS = Set.of("siteName", "product", "options", "quantity", "amountKrw");
+    private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders");
+    private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status");
+    private static final Set<String> STAGES = Set.of("ORDER_SHEET", "VERIFY");
+    private static final Set<String> SOURCES = Set.of("PAYMENTS", "ORDERS");
+    private final McpPaymentTools tools;
+
+
+    Map<String, Object> handoff(McpCaller caller, JsonNode id, JsonNode arguments) {
+        if (!HANDOFF_FIELDS.containsAll(arguments.propertyNames()) || !McpRpc.text(arguments, "tab")
+            || arguments.get("tab").asString().length() > McpPaymentTools.TEXT_MAX || !McpRpc.text(arguments, "stage")
+            || !STAGES.contains(arguments.get("stage").asString())) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        Optional<Optional<PaymentHandoffs.Order>> order = orderOf(arguments.get("order"));
+        if (order.isEmpty()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        return response(id, tools.handoff(caller, arguments.get("tab").asString(), PaymentHandoffs.Stage.valueOf(arguments.get("stage").asString()),
+            order.get().orElse(null)));
+    }
+
+
+    Map<String, Object> report(McpCaller caller, JsonNode id, JsonNode arguments) {
+        JsonNode readable = arguments.get("readable");
+        JsonNode orders = arguments.get("orders");
+        if (!REPORT_FIELDS.containsAll(arguments.propertyNames()) || readable == null || !readable.isBoolean() || orders == null
+            || !orders.isArray() || orders.size() > McpPaymentTools.ORDERS_MAX) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        Optional<UUID> lookupId = Optional.empty();
+        JsonNode raw = arguments.get("lookupId");
+        if (raw != null && !raw.isNull()) {
+            try {
+                lookupId = Optional.of(UUID.fromString(raw.isString() ? raw.stringValue() : ""));
+            } catch (IllegalArgumentException ex) {
+                return invalidParams(id, INVALID_ARGUMENTS);
+            }
+        }
+        List<PaymentHandoffs.Line> lines = new ArrayList<>();
+        for (JsonNode item : orders) {
+            Optional<PaymentHandoffs.Line> line = lineOf(item);
+            if (line.isEmpty()) {
+                return invalidParams(id, INVALID_ARGUMENTS);
+            }
+            lines.add(line.get());
+        }
+        return response(id, tools.report(caller, lookupId.orElse(null), readable.booleanValue(), lines));
+    }
+
+
+    /** 주문서 요약이다. 없으면 안이 비고, 틀린 모양이면 바깥이 비어 있다. */
+    private static Optional<Optional<PaymentHandoffs.Order>> orderOf(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return Optional.of(Optional.empty());
+        }
+        if (!node.isObject() || !ORDER_FIELDS.containsAll(node.propertyNames()) || !shortText(node, "siteName") || !shortText(node, "product")
+            || !count(node, "quantity", 1) || !count(node, "amountKrw", 0)) {
+            return Optional.empty();
+        }
+        JsonNode options = node.get("options");
+        List<String> values = new ArrayList<>();
+        if (options != null && !options.isNull()) {
+            if (!options.isArray() || options.size() > McpPaymentTools.OPTIONS_MAX) {
+                return Optional.empty();
+            }
+            for (JsonNode option : options) {
+                if (!option.isString() || option.stringValue().length() > McpPaymentTools.TEXT_MAX) {
+                    return Optional.empty();
+                }
+                values.add(option.stringValue());
+            }
+        }
+        return Optional.of(Optional.of(new PaymentHandoffs.Order(textOrNull(node, "siteName"), textOrNull(node, "product"), values,
+            intOrNull(node, "quantity"), longOrNull(node, "amountKrw"))));
+    }
+
+
+    private static Optional<PaymentHandoffs.Line> lineOf(JsonNode item) {
+        if (!item.isObject() || !LINE_FIELDS.containsAll(item.propertyNames()) || !McpRpc.text(item, "source")
+            || !SOURCES.contains(item.get("source").asString()) || !shortText(item, "product") || !shortText(item, "status")
+            || !count(item, "quantity", 1) || !count(item, "amountKrw", 0) || !shortText(item, "orderedAt") || !shortText(item, "orderedOn")) {
+            return Optional.empty();
+        }
+        try {
+            String at = textOrNull(item, "orderedAt");
+            String on = textOrNull(item, "orderedOn");
+            return Optional.of(new PaymentHandoffs.Line(textOrNull(item, "product"), longOrNull(item, "amountKrw"), intOrNull(item, "quantity"),
+                at == null ? null : Instant.parse(at), on == null ? null : LocalDate.parse(on), item.get("source").asString(),
+                textOrNull(item, "status")));
+        } catch (DateTimeParseException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    private static boolean shortText(JsonNode node, String name) {
+        JsonNode value = node.get(name);
+        return value == null || value.isNull() || value.isString() && value.stringValue().length() <= McpPaymentTools.TEXT_MAX;
+    }
+
+
+    private static boolean count(JsonNode node, String name, long minimum) {
+        JsonNode value = node.get(name);
+        return value == null || value.isNull() || value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= minimum
+            && value.longValue() <= Integer.MAX_VALUE * 1000L;
+    }
+
+
+    private static String textOrNull(JsonNode node, String name) {
+        JsonNode value = node.get(name);
+        return value == null || value.isNull() || value.stringValue().isBlank() ? null : value.stringValue();
+    }
+
+
+    private static Integer intOrNull(JsonNode node, String name) {
+        JsonNode value = node.get(name);
+        return value == null || value.isNull() || !value.canConvertToInt() ? null : value.intValue();
+    }
+
+
+    private static Long longOrNull(JsonNode node, String name) {
+        JsonNode value = node.get(name);
+        return value == null || value.isNull() ? null : value.longValue();
+    }
+}

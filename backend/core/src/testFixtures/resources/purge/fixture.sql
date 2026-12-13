@@ -139,7 +139,9 @@ VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, '
 
 UPDATE connector_action SET agent_id = 900000001, status = 'SUCCEEDED', risk = 'WRITE' WHERE id = 900000001;
 UPDATE connector_action SET args_key_id = 900000001, result_key_id = 900000001 WHERE id = 900000001;
+UPDATE connector_action SET payment_root_id = 900000001, payment_flow = 'coverage-900000001', payment_flow_key_id = 900000001, payment_wait_since = '2020-01-01 00:00:00' WHERE id = 900000001;
 UPDATE connector_action_execution SET content_key_id = 900000001 WHERE action_id = 900000001;
+UPDATE connector_action_execution SET resubmit_evidence = 'coverage-900000001', resubmit_claimed_at = '2020-01-01 00:00:00' WHERE action_id = 900000001;
 UPDATE agent_execution SET output_key_id = 900000001 WHERE id = 900000001;
 UPDATE agent_execution SET progress_line = 'coverage-900000001', progress_key_id = 900000001 WHERE id = 900000001;
 UPDATE agent_execution SET task_title = 'coverage-900000001', task_title_key_id = 900000001 WHERE id = 900000001;
