@@ -311,18 +311,31 @@ export class ScreenService {
                 act.steps[0].effect === "payment-confirm"
                   ? paymentNavigation(session, siteRules)
                   : null;
-              if (confirmation) {
-                const click = driver.click;
-                driver.click = (command, timeout) =>
-                  confirmation.click(command, () => click(command, timeout));
-              }
+              let writing = false;
+              const click = driver.click;
+              driver.click = async (command, timeout) => {
+                if (confirmation)
+                  return confirmation.click(command, () =>
+                    click(command, timeout),
+                  );
+                // 일반 쓰기 단추를 누르는 동안에만 양식 전송을 허용하고 목적지는 계속 검사한다.
+                writing = command.effect === "write";
+                try {
+                  return await click(command, timeout);
+                } finally {
+                  writing = false;
+                }
+              };
               const guard = await fetchGuard(
                 session,
                 () => windows.closeOpened(id),
                 confirmation?.allowed ??
                   (({ url, body, method }) => {
-                    if (method === "POST" || body !== undefined) return false;
                     allowSite(url, siteRules);
+                    if (method === "POST" || body !== undefined)
+                      return (
+                        writing && method === "POST" && readableAddress(url)
+                      );
                     return (
                       readableAddress(url) ||
                       act.steps.some(

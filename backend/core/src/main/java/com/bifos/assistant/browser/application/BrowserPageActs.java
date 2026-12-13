@@ -250,9 +250,10 @@ public class BrowserPageActs {
         }
         if (authority == Authority.CARD) {
             effect = "approved";
-        }
-        if (authority == Authority.TOOL && (effect.startsWith("option:") || effect.startsWith("quantity:"))) {
-            return null;
+        } else if (authority == Authority.TOOL && !step.free() && !step.wide()
+            && !effect.startsWith("query:") && !effect.startsWith("search:") && !effect.startsWith("details:")) {
+            // 일반 쓰기는 사이트의 입력과 변경 처리를 실행한다. 읽기 전용 클릭과 구매 준비에는 주지 않는다.
+            effect = "write";
         }
         if (authority == Authority.PREPARATION && BrowserScreenLink.GOTO.equals(step.action()) && effect.startsWith("link:")) {
             effect = "checkout:" + effect.substring("link:".length());
@@ -532,7 +533,7 @@ public class BrowserPageActs {
     }
 
 
-    /** 카드 실행만 승인한 일반 양식을 쓸 수 있다. 도구 인자로 권한을 고르지 못한다. */
+    /** 일반 도구와 승인 카드, 구매 전용 실행을 구분한다. 도구 인자로 권한을 고르지 못한다. */
     private enum Authority {
         CARD,
         TOOL,

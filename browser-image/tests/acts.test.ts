@@ -1826,6 +1826,120 @@ test(
 );
 
 test(
+  "일반 글쓰기 화면에서 입력과 편집, 선택과 체크를 저장하고 같은 주문서 화면과 결제 제출은 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosordinarywrite";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      const html = `<form method="post" action="/save">
+        <input aria-label="제목" name="title">
+        <div aria-label="본문" contenteditable="true" oninput="this.nextElementSibling.value=this.textContent">초안</div>
+        <input type="hidden" name="body">
+        <select aria-label="분류" onchange="this.nextElementSibling.value=this.value"><option>기본</option><option>소식</option></select>
+        <input type="hidden" name="category">
+        <input aria-label="표시 개수" type="number" name="count">
+        <input aria-label="공개" type="checkbox" name="visible">
+        <button>저장</button><button formaction="/payment">다음</button>
+      </form>`;
+      const submissions: string[] = [];
+      await context.route("**/*", (route) => {
+        const req = route.request();
+        if (req.method() === "POST")
+          submissions.push(req.url() + "?" + req.postData());
+        return route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: html,
+        });
+      });
+      const page = await context.newPage();
+      const session = await context.newCDPSession(page);
+      const driver = playwrightDriver(page, session, engine);
+      const service = new ScreenService(
+        Object.assign(fakeWindows([], []), {
+          snapshot: async () => ({
+            currentTabId: "A",
+            tabs: [{ id: "A", url: page.url() }],
+          }),
+          session: async () => ({
+            page,
+            session,
+            engine,
+            drop: async () => {},
+          }),
+        }),
+      );
+      for (const address of [
+        "https://example.org/checkout",
+        "https://example.org/edit",
+      ]) {
+        await page.goto(address);
+        const raw = (await driver.read()) as {
+          url: string;
+          document: string;
+          elements: Element[];
+        };
+        const rows = screenRows(raw, publicUrl);
+        const step = (label: string, action: string, fields = {}) => {
+          const row = rows.find((row) => row.label === label);
+          assert.ok(row, label);
+          return { action, target: targetRow(row), effect: "write", ...fields };
+        };
+        const steps = [
+          step("제목", "type", { text: "공지" }),
+          step("본문", "type", { text: "내용" }),
+          step("분류", "select", { option: "소식" }),
+          step("표시 개수", "type", { text: "2" }),
+          step("공개", "click"),
+          step("저장", "click"),
+        ];
+        const act = (steps: object[]) =>
+          service.run(
+            "screen.act",
+            actBody({
+              documentUrl: raw.url,
+              document: raw.document,
+              steps,
+            }),
+            "tool",
+            signal(),
+          );
+        assert.equal((await act([step("다음", "click")])).done, 0);
+        if (address.endsWith("/checkout")) {
+          for (const single of steps)
+            assert.equal((await act([single])).done, 0);
+          assert.deepEqual(submissions, []);
+        } else {
+          assert.equal((await act(steps)).done, steps.length);
+          const values = new URLSearchParams({
+            title: "공지",
+            body: "내용",
+            category: "소식",
+            count: "2",
+            visible: "on",
+          });
+          assert.deepEqual(submissions, ["https://example.org/save?" + values]);
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "화면 서비스는 확정 전에 양식 값을 읽어도 POST와 결과 이동만 한 번 보내고 취소 뒤 다른 양식 제출은 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
@@ -1958,6 +2072,49 @@ test(
     }
   },
 );
+
+test("일반 저장을 누르는 동안에도 결제와 주문서로 바뀐 제출 목적지를 막는다", async () => {
+  const events = new EventEmitter();
+  const calls: string[] = [];
+  const windows = fakeWindows(
+    [{ ref: "e1", kind: "button", label: "저장", effect: "blocked" }],
+    calls,
+    {
+      events,
+      onClick: () => {
+        for (const dest of ["save", "checkout", "payment"]) {
+          events.emit("Fetch.requestPaused", {
+            requestId: dest,
+            frameId: "frame",
+            request: {
+              method: "POST",
+              url: "https://example.org/" + dest,
+              postData: "title=notice",
+            },
+          });
+        }
+      },
+    },
+  );
+  const body = actBody({
+    steps: [
+      {
+        action: "click",
+        target: target("e1", "button", "저장"),
+        effect: "write",
+      },
+    ],
+  });
+  await new ScreenService(windows).run("screen.act", body, "tool", signal());
+  assert.deepEqual(
+    calls.filter((call) => call.startsWith("Fetch.") && call.includes(" ")),
+    [
+      "Fetch.continueRequest save",
+      "Fetch.failRequest checkout",
+      "Fetch.failRequest payment",
+    ],
+  );
+});
 
 test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET만 허용하고 두 번째 POST와 다른 이동은 거절한다", async () => {
   const calls: string[] = [];

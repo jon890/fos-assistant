@@ -48,6 +48,7 @@ class BrowserEffectsTest {
             assertThat(BrowserEffects.readable(url)).as(url).isFalse();
             assertThat(BrowserEffects.allows(SHOP, new ActStep("goto", link, null, null, url, true, false, false, "link:test"))).as(url).isFalse();
             assertThat(BrowserEffects.allows(url, click("approved"))).as(url).isFalse();
+            assertThat(BrowserEffects.allows(url, click("write"))).as(url).isFalse();
         }
     }
 
