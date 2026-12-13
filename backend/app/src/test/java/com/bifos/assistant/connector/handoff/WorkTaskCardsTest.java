@@ -400,6 +400,27 @@ class WorkTaskCardsTest {
     }
 
 
+    @Test
+    @DisplayName("교체된 카드의 로그인 완료 안내는 다시 줄 선 뒤부터 새 실행을 연결할 때까지 재개 입력에 남는다")
+    void keepsReplacementResultUntilNextRun() {
+        var row = work(1, List.of(List.of())).getFirst();
+        var origin = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        var next = execution(answer, null, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", origin.id(), row.id());
+        var before = action(origin, null, "LOGIN", NOW.plusSeconds(1), "SUPERSEDED");
+        var after = action(next, null, "LOGIN", NOW.plusSeconds(2), "DONE");
+        var target = new SiteChangeTarget(before, row.id(), origin.id(), row.updatedAt(), "줄 0");
+        assertThat(loginWaits.move(owner.id(), List.of(target), after, next.id())).isOne();
+
+        for (String status : List.of("WAITING", "RUNNING")) {
+            jdbc.update("UPDATE delegated_subtask SET status = ? WHERE id = ?", status, row.id());
+            assertThat(waits.resumeInput(row.id(), NOW)).contains("로그인을 마쳤어요");
+        }
+        jdbc.update("UPDATE delegated_subtask SET login_wait_handoff_id = NULL, login_wait_execution_id = NULL WHERE id = ?", row.id());
+        assertThat(waits.resumeInput(row.id(), NOW)).isEmpty();
+    }
+
+
     @Autowired
     WorkLoopLoginWaits loginWaits;
 

@@ -117,7 +117,8 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
               and (exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId and e.userId = a.userId
                   and e.conversationId = a.conversationId)
                 or exists (select s.id from DelegatedSubtask s where s.id = :subtaskId and s.userId = a.userId
-                  and s.loginWaitHandoffId = a.publicId and s.loginWaitExecutionId = a.originExecutionId and s.status = PAUSED))
+                  and s.loginWaitHandoffId = a.publicId and s.loginWaitExecutionId = a.originExecutionId
+                  and (s.status = PAUSED or (s.status in (WAITING, RUNNING) and a.handoff.closedAt is not null))))
             order by a.id
             """)
     List<ConnectorAction> findOfSubtask(@Param("subtaskId") Long subtaskId);
