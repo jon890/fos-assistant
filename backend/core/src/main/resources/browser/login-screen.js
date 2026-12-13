@@ -7,6 +7,9 @@
 // 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다), 명령에 담긴 type, name, id, autocomplete 일 때만 다룬다. 이름표가 없는 칸 앞에 숨은 요소가 끼어
 // 번호가 밀려도 다른 칸에 넣지 않는다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
 // 같은 등록 도메인의 끼워진 화면에서도 그 화면의 격리된 실행 공간에서 같은 식이 돈다(설계 「PR9 같은 등록 도메인의 끼워진 화면」).
+// keep 은 로그인 상태 유지 선택 하나의 켜짐을 읽고, 꺼져 있으면 누를 좌표를 돌려준다. 함께 누르기 전 동의 낱말 확인에 쓸 그 요소의 글을 돌려준다.
+// markKeep 은 서버가 켠 유지 선택에 표시(data-fos-keep)를 남긴다(docs/features/browser/login-keep/design.md 의 「화면 요약」, 「원격 화면」).
+// 사이트는 흔히 원래 체크 상자를 숨기고 그 label 을 그린다. 숨은 체크 상자라도 보이는 label 이 있으면 요소로 넣고, 맨 위 요소 확인과 좌표는 그 label 로 한다.
 ((command) => {
   const visible = (el) => {
     const box = el.getBoundingClientRect();
@@ -42,8 +45,49 @@
     return found;
   }
 
+  // 유지 선택 하나를 다룬다. 같은 문서의 같은 번호와 서명인 요소일 때만 다룬다. 켜짐은 돌려주지만 화면 요약에는 넣지 않는다
+  function keep(order, all, attrs, labelOf, shown, labelBox) {
+    const el = all[order.n];
+    const own = el && attrs(el);
+    const same = el && performance.timeOrigin === order.origin && el.tagName.toLowerCase() === order.tag && labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") &&
+      Object.keys(own).every((key) => order[key] === undefined || own[key] === order[key]) && shown(el);
+    if (!same) return { top: window === window.top, ok: false };
+    if (order.op === "markKeep") {
+      el.setAttribute("data-fos-keep", "");
+      return { top: window === window.top, ok: true };
+    }
+    const checked = el instanceof HTMLInputElement ? el.checked : el.getAttribute("aria-checked") === "true";
+    // 동의 낱말 확인의 재료다. 그 요소의 이름표, 안 글, 연결된 label 과 감싼 label 의 글이고, 유지 질문 단추(dialog)면 가장 가까운 대화 상자 안의 보이는 글 전체다
+    const parts = [el.getAttribute("aria-label") || "", el instanceof HTMLInputElement ? "" : el.innerText || el.textContent || ""];
+    for (const id of (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)) {
+      const named = document.getElementById(id);
+      if (named) parts.push(named.innerText || named.textContent || "");
+    }
+    const byId = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+    if (byId) parts.push(byId.innerText || byId.textContent || "");
+    if (el.closest("label")) parts.push(el.closest("label").innerText || "");
+    if (order.dialog) {
+      const box = el.closest("dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]");
+      if (box) parts.push(box.innerText || "");
+    }
+    const consent = clean(parts.join(" ")).slice(0, 4000);
+    if (checked) return { top: window === window.top, ok: true, checked: true, consent };
+    // 숨은 체크 상자는 그 label 을 누른다
+    const target = visible(el) ? el : labelBox(el);
+    if (!target) return { top: window === window.top, ok: false };
+    target.scrollIntoView({ block: "center", behavior: "instant" });
+    // 여러 줄로 감긴 label 은 전체 상자의 가운데가 글 밖일 수 있어 첫 줄 상자의 가운데를 누른다
+    const rects = Array.from(target.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0);
+    const box = rects.length ? rects[0] : target.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const top = document.elementFromPoint(x, y);
+    const hit = Boolean(top) && (top === target || target.contains(top) || top === el || el.contains(top));
+    return { top: window === window.top, ok: hit, checked: false, x, y, consent };
+  }
+
   function page(order) {
-    const ELEMENTS = "a[href], button, input, select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option]";
+    const ELEMENTS = "a[href], button, input, select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option]";
     const all = Array.from(document.querySelectorAll(ELEMENTS));
     // 그림은 따로 센다. 늦게 뜬 그림이 칸 앞에 끼어도 칸과 단추의 번호가 밀리지 않게 그림 번호는 PICTURES 부터다
     const PICTURES = 100000;
@@ -53,7 +97,17 @@
       const box = el.getBoundingClientRect();
       return box.width >= 60 && box.height >= 20 && box.width * box.height < (window.innerWidth * window.innerHeight) / 2;
     };
-    const shown = (el) => visible(el) && !el.closest("[aria-hidden=true]") && (el.tagName !== "INPUT" || el.type !== "hidden");
+    const checkboxInput = (el) => el instanceof HTMLInputElement && el.type === "checkbox";
+    // 체크 상자의 보이는 이름표다. 연결된 label(for) 이 먼저이고 없으면 감싼 label 이다. 보이지 않으면 null 이다
+    const labelBox = (el) => {
+      if (!checkboxInput(el)) return null;
+      const byId = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+      const found = byId || el.closest("label");
+      return found && visible(found) && !found.closest("[aria-hidden=true]") ? found : null;
+    };
+    // 숨은 체크 상자는 보이는 label 이 있을 때만 요소로 본다. 쓸 수 없는 체크 상자는 넣지 않는다
+    const shown = (el) => !el.closest("[aria-hidden=true]") && (el.tagName !== "INPUT" || el.type !== "hidden") &&
+      (visible(el) || (checkboxInput(el) && !el.disabled && Boolean(labelBox(el))));
     // data:, blob: 주소는 그림 자체라 이름으로 쓰지 않는다(그림을 모델에 보내지 않는다)
     const fileName = (src) => (["data:", "blob:"].some((scheme) => (src || "").toLowerCase().startsWith(scheme)) ? "" : decodeURIComponent((src || "").split(/[?#]/)[0].split("/").pop() || ""));
     const labelOf = (el) => {
@@ -111,6 +165,7 @@
       }
       return { top: window === window.top, ok: true, options };
     }
+    if (order.op === "keep" || order.op === "markKeep") return keep(order, all, attrs, labelOf, shown, labelBox);
     if (order.op === "locate" || order.op === "focus" || order.op === "box" || order.op === "choose") {
       const el = order.n >= PICTURES ? pics[order.n - PICTURES] : all[order.n];
       const own = el && attrs(el);
@@ -178,7 +233,8 @@
       }
       return false;
     };
-    const kind = (el) => ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) ? 0
+    // 체크 상자와 스위치는 입력 칸과 같은 차례다. 링크가 많은 로그인 화면에서 유지 선택이 링크보다 먼저 빠지지 않게 하려는 것이다
+    const kind = (el) => ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || ["checkbox", "switch"].includes(el.getAttribute("role")) ? 0
       : el.tagName === "BUTTON" || el.getAttribute("role") === "button" ? 1 : el.tagName === "A" ? 2 : 3;
     // 조작 도구가 누르거나 글자를 넣으려는 요소(refs)는 꼭 담는다. 레이어 팝업 안의 링크 모양 간편 로그인 단추가 링크 수백 개에 밀려 빠지지 않게 하려는 것이다.
     // 먼저 대상 없이 200개를 고르고, 대상과 그 안팎 요소가 그 안에 있으면 그대로 둔다. 그래서 요약이 대상 없을 때와 같아 같은 화면의 판단을 다시 쓴다.

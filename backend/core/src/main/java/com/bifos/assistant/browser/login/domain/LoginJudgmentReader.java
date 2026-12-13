@@ -38,6 +38,9 @@ public final class LoginJudgmentReader {
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
+    /** 유지 선택이 체크 상자나 스위치여야 하는 단계다. 로그인 칸 단계는 로그인 상태 유지, 인증 단계는 기기 기억이다. */
+    private static final Set<JudgeStage> KEEP_CHECK_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED, JudgeStage.CODE,
+        JudgeStage.APPROVAL);
 
 
     /** 요소의 쓰임이다. 번호가 가리키는 요소가 이 쓰임에 맞아야 한다. */
@@ -115,7 +118,8 @@ public final class LoginJudgmentReader {
             screen.texts(root.path("guide"), MAX_GUIDE), seconds(root.path("remainingSeconds")), flag(root.path("expired")),
             buttons(root.path("buttons"), screen), screen.optionalElement(root.path("resend"), Use.PRESS),
             screen.optionalText(root.path("error")), shown, screen.elements(root.path("accounts"), Use.PRESS, MAX_ACCOUNTS), flag(root.path("blocked")),
-            screen.optionalText(root.path("question")), screen.optionalElement(root.path("answer"), Use.CODE), picture);
+            screen.optionalText(root.path("question")), screen.optionalElement(root.path("answer"), Use.CODE), picture,
+            screen.keep(root.path("keep"), stage));
     }
 
 
@@ -242,6 +246,23 @@ public final class LoginJudgmentReader {
                 found.add(element(row, use));
             }
             return cut(found, max);
+        }
+
+
+        /**
+         * 유지 선택의 번호다(docs/features/browser/login-keep/design.md 의 「판단 결과」). 로그인 칸 단계와 인증 단계는 체크 상자나 스위치, 유지 질문
+         * 단계는 단추 모양 요소일 때만 받는다. 그 밖의 단계이거나 모양이 맞지 않으면 판단 전체를 버리지 않고 이 칸만 null 이다.
+         */
+        Integer keep(JsonNode value, JudgeStage stage) {
+            if (!value.isInt()) {
+                return null;
+            }
+            LoginScreenDigest.Element element = elements.get(value.asInt());
+            if (element == null || element.disabled()) {
+                return null;
+            }
+            boolean fits = KEEP_CHECK_STAGES.contains(stage) ? element.checkbox() : stage == JudgeStage.KEEP_ASK && element.button();
+            return fits ? value.asInt() : null;
         }
 
 
