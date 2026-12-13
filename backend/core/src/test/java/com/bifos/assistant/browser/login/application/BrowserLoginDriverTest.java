@@ -706,6 +706,39 @@ class BrowserLoginDriverTest {
         }
 
 
+        /** 유지 질문 화면의 유지 단추를 누른다. */
+        private KeepPress pressAsk() {
+            LoginScreenDigest ask = new LoginScreenDigest("https://accounts.example.com/login", "", 1001, List.of(),
+                List.of(new LoginScreenDigest.Element(2, "button", "", "", "로그인 상태 유지")), List.of());
+            JudgeSlot.Result judged = new JudgeSlot.Result(
+                LoginJudgmentReader.read("{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", ask).orElseThrow(), ask, Instant.now());
+            return keepDriver.keep(tab(), entry, judged, ask, true);
+        }
+
+
+        @Test
+        @DisplayName("유지 질문 단추가 띄운 confirm 을 취소했으면 사이트가 유지를 받지 않은 것이라 켜지 않은 것으로 센다")
+        void askConfirmCanceledIsNotKept() {
+            dialogType = "confirm";
+
+            assertThat(pressAsk()).isEqualTo(KeepPress.NONE);
+
+            assertThat(handled()).containsExactly(false);
+            assertThat(entry.keeping).isFalse();
+        }
+
+
+        @Test
+        @DisplayName("유지 질문 단추가 띄운 alert 을 확인으로 닫았으면 켠 것으로 센다")
+        void askAlertAcceptedIsKept() {
+            dialogType = "alert";
+
+            assertThat(pressAsk()).isEqualTo(KeepPress.PRESSED);
+
+            assertThat(handled()).containsExactly(true);
+        }
+
+
         @Test
         @DisplayName("창 열림 사건도 마우스 응답도 오지 않으면 제한 시간에 끝나 켜지 않은 것으로 보고, 공유 연결인 탭 연결은 닫지 않는다")
         void silentPressTimesOut() {

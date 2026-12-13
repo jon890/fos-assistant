@@ -101,7 +101,8 @@ public class BrowserLoginDriver {
      * 판단이 고른 유지 선택이나 유지 질문 단추를 경계를 모두 지날 때만 누른다(login-keep 설계 「켜고 누르는 경계」, 「유지 누르기의 확인 창」 의 서버 길).
      * {@code connection} 은 값을 넣는 탭({@link LoginEntry#working()})의 연결이어야 한다. 흐름 조건(그 단계에서 누를 때인지)은 부르는 쪽이 본다.
      * 한 문서의 한 요소는 한 번만 누른다. 다시 오면 켜짐만 읽는다. 누른 뒤 뜬 {@code alert} 은 닫고 {@code confirm}, {@code prompt} 는 취소한다. 창의
-     * 글은 읽지도 적지도 않는다. 읽기나 누르기가 실패하면 던진다. 부르는 쪽이 켜지 않은 것으로 본다.
+     * 글은 읽지도 적지도 않는다. 유지 질문 단추는 다시 읽을 켜짐이 없으므로, 누른 뒤 창을 취소했으면 사이트가 유지를 받지 않은 것으로 보고 켜지 않은 것으로 센다.
+     * 읽기나 누르기가 실패하면 던진다. 부르는 쪽이 켜지 않은 것으로 본다.
      *
      * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 동의 낱말 확인에 그 대화 상자의 글 전체를 함께 본다
      */
@@ -122,11 +123,12 @@ public class BrowserLoginDriver {
         if (!entry.keepTried.add(doc.timeOrigin() + ":" + element.n())) {
             return KeepPress.TRIED;
         }
-        if (!press(connection, entry, kept.x(), kept.y())) {
+        Pressed pressed = press(connection, entry, kept.x(), kept.y());
+        if (pressed == Pressed.MISSED) {
             return KeepPress.NONE;
         }
         if (dialog) {
-            return KeepPress.PRESSED;
+            return pressed == Pressed.CLICKED ? KeepPress.PRESSED : KeepPress.NONE;
         }
         LoginScreenScript.Kept after = LoginScreenScript.keep(connection, doc, element, false);
         return after.ok() && after.checked() ? KeepPress.PRESSED : KeepPress.NONE;
@@ -190,10 +192,10 @@ public class BrowserLoginDriver {
      * 공유 연결이라 시간이 다 되어도 {@code connection} 은 닫지 않는다. 창을 닫았으면 그 닫힘 사건까지 기다린 뒤 누르는 중 표시를 내린다. 카드 흐름의 창
      * 받기가 늦게 받은 그 창을 사이트 거부 글로 적지 않게 하려는 것이다.
      */
-    private boolean press(CdpConnection connection, LoginEntry entry, double x, double y) {
+    private Pressed press(CdpConnection connection, LoginEntry entry, double x, double y) {
         Optional<RunningBrowser> running = tabs.running(entry.userId);
         if (running.isEmpty()) {
-            return false;
+            return Pressed.MISSED;
         }
         CompletableFuture<Boolean> opened = new CompletableFuture<>();
         CompletableFuture<Boolean> closed = new CompletableFuture<>();
@@ -213,7 +215,7 @@ public class BrowserLoginDriver {
                 CompletableFuture.anyOf(mouse, opened).get(wait, TimeUnit.MILLISECONDS);
             } catch (TimeoutException ex) {
                 log.info("login keep press timed out");
-                return false;
+                return Pressed.MISSED;
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("login keep interrupted", ex);
@@ -224,15 +226,27 @@ public class BrowserLoginDriver {
                 // 창을 닫으면 마우스 응답이 풀린다. 닫힘 사건과 그 응답을 제한 안에서 기다린다
                 closed.completeOnTimeout(false, wait, TimeUnit.MILLISECONDS).join();
                 mouse.handle((ignored, failure) -> null).completeOnTimeout(null, wait, TimeUnit.MILLISECONDS).join();
+                return opened.join() ? Pressed.CLICKED : Pressed.CANCELED;
             }
-            return true;
+            return Pressed.CLICKED;
         } finally {
             entry.keeping = false;
         }
     }
 
 
-    /** 유지 누르기 동안 그 탭의 확인 창 사건을 받는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. 창 글은 읽지 않는다. */
+    /** 한 번 누른 결과다. 누르지 못했거나, 눌렀거나, 누른 뒤 뜬 창을 취소했다. */
+    private enum Pressed {
+        MISSED,
+        CLICKED,
+        CANCELED
+    }
+
+
+    /**
+     * 유지 누르기 동안 그 탭의 확인 창 사건을 받는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. 창 글은 읽지 않는다. {@code opened} 는 확인으로 닫은
+     * {@code alert} 이면 참, 취소로 닫은 창이면 거짓으로 끝난다.
+     */
     static void keepDialog(CdpEvent event, CdpConnection connection, CompletableFuture<Boolean> opened, CompletableFuture<Boolean> closed) {
         if ("Page.javascriptDialogClosed".equals(event.method())) {
             closed.complete(true);
@@ -246,7 +260,7 @@ public class BrowserLoginDriver {
             connection.send("Page.handleJavaScriptDialog", Map.of("accept", alert));
         }
         log.info("login keep dialog closed kind={}", alert ? "alert" : "other");
-        opened.complete(true);
+        opened.complete(alert);
     }
 
 
