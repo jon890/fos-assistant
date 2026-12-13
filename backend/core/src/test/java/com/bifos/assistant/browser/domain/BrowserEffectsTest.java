@@ -40,6 +40,9 @@ class BrowserEffectsTest {
             "https://shop.example.org/checkouts/cn/xyz",
             "https://shop.example.org/12345/checkouts/abc",
             "https://shop.example.org/payments/new",
+            "https://pay.naver.com/pc/history?pay=1",
+            "https://pay.naver.com/pc/history/submit",
+            "https://pay.checkout.example.com/pc/history",
             "https://paypal.com/checkoutnow",
             "https://buy.11st.co.kr/order/OrderDrawSheet.tmall")) {
             assertThat(BrowserEffects.readable(url)).as(url).isFalse();
@@ -50,10 +53,23 @@ class BrowserEffectsTest {
 
 
     @Test
+    @DisplayName("주문서 이동은 같은 출처의 주문서 링크만 받고 결제나 다른 호스트와 인자를 거절한다")
+    void verifiesOrderSheet() {
+        assertThat(BrowserEffects.orderSheet(SHOP + "product", SHOP + "checkout")).isTrue();
+        for (String url : List.of(SHOP + "checkout/submit", SHOP + "checkout?confirm=true", SHOP + "pay",
+            "https://other.example.test/checkout", "http://shop.example.test/checkout", SHOP + "checkout#pay")) {
+            assertThat(BrowserEffects.orderSheet(SHOP, url)).as(url).isFalse();
+        }
+    }
+
+
+    @Test
     @DisplayName("주문 목록과 일반 문서는 링크로 열고 그 화면에서 다음 쪽도 누른다")
     void opensAndClicksOnHistoryAndArticles() {
         ActTarget link = new ActTarget("e1", "link", "내역", false, "", null);
         for (String url : List.of(
+            "https://pay.naver.com/pc/history",
+            "https://pay.naver.com/pc/history?keyword=milk&page=1",
             "https://mc.coupang.com/ssr/desktop/order/list",
             "https://11st.co.kr/my11st/order/OrderList.tmall",
             "https://wikipedia.org/wiki/Point_(geometry)",

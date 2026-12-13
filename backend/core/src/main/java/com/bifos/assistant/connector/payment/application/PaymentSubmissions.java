@@ -34,7 +34,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,8 +56,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PaymentSubmissions implements PaymentSubmission {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    /** 확정 누르기가 받는 사람 몫 요소의 까닭이다. 결제 확정류만 받는다. */
-    private static final Set<String> CONFIRM_REASONS = Set.of("payment", "financial_submit");
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
@@ -172,15 +169,7 @@ public class PaymentSubmissions implements PaymentSubmission {
             if (read.status() != PageReadStatus.OK || !pressing.tab().equals(seen.tabId()) || !read.screen(List.of(ref)).equals(screen)) {
                 return Optional.empty();
             }
-            return read.element(ref).flatMap(element -> {
-                boolean human = Boolean.TRUE.equals(element.get("human_only"));
-                if (!"button".equals(element.get("kind")) || !seen.documentUrl().startsWith("https://")
-                    || Boolean.TRUE.equals(element.get("disabled")) || Boolean.TRUE.equals(element.get("toggle"))
-                    || human && !CONFIRM_REASONS.contains(element.getOrDefault("reason", ""))) {
-                    return Optional.empty();
-                }
-                return Optional.of(seen);
-            });
+            return seen.documentUrl().startsWith("https://") && read.paymentConfirmation(ref) ? Optional.of(seen) : Optional.empty();
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

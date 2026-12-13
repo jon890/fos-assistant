@@ -119,7 +119,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     private static String lookupText(PaymentFlow flow) {
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
-        return "[결제 확인] 결제 결과를 확인해야 한다. 넘긴 화면은 그대로 두고 새 탭(browser_tab_open)에서 그 사이트의 " + where + "을 읽는다. "
+        return "[결제 확인] 결제 결과를 확인해야 한다. 사람이 화면을 마쳤거나 넘기기가 만료된 뒤에만 browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "
             + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. "
             + "보이는 상품, 금액, 수량, 주문 시각이나 날짜만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. 결제 단추와 주문 단추는 누르지 않는다.";
     }

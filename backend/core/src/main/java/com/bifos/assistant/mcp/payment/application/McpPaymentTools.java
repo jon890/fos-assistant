@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.payment.application;
 
 import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -30,7 +31,7 @@ public class McpPaymentTools {
     public static final int ORDERS_MAX = 50;
     static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
 
-    private static final String HANDOFF_DESCRIPTION = "결제 단추 앞 주문서나 결제 단추를 누른 뒤 따로 남은 본인 확인 화면을 사람에게 넘긴다. 결제 단추 앞에서는 화면 조작으로 "
+    private static final String HANDOFF_DESCRIPTION = "browser_page_read 로 방금 읽은 주문서나 본인 확인 화면을 사람에게 넘긴다. tab 은 current 로 준다. 결제 단추 앞에서는 화면 조작으로 "
         + "멈추지 말고 이 도구로 넘긴다. stage 는 결제 단추 앞이면 ORDER_SHEET, 승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 "
         + "VERIFY 다. order 에는 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다. 넘긴 뒤에는 사람이 마칠 때까지 그 화면을 "
         + "누르지 않는다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
@@ -39,6 +40,7 @@ public class McpPaymentTools {
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
         + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 둔다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
 
+    private final McpBrowserTabTools browser;
     private final PaymentHandoffs handoffs;
     private final AgentExecutionRepository executions;
 
@@ -47,7 +49,11 @@ public class McpPaymentTools {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
-        PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), tab, stage, order);
+        var target = browser.paymentTab(caller, tab);
+        if (target.isEmpty()) {
+            return refused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
+        }
+        PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), target.get(), stage, order);
         return opened.opened() ? McpToolService.success(opened.message()) : refused(opened.message());
     }
 

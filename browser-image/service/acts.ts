@@ -104,18 +104,19 @@ function validEffect(step: ActStep, actual: unknown) {
       !step.wide &&
       step.action !== "goto" &&
       typeof actual === "string" &&
+      !actual.startsWith("purchase-") &&
       actual !== "locked"
     );
   if (effect.replace(/^checkout:/, "link:") !== actual) return false;
   switch (step.action) {
     case "goto":
       return (
-        effect.startsWith("checkout:") ||
+        effect.startsWith("checkout:") || effect.startsWith("purchase-link:") ||
         (effect.startsWith("link:") && readableAddress(step.href ?? ""))
       );
     case "click":
       return (
-        /^(search|details):/.test(effect) ||
+        /^(search|details|purchase-details|purchase-dialog):/.test(effect) ||
         (step.free &&
           (effect.startsWith("expand:") ||
             (step.wide && effect.startsWith("wide:"))))
@@ -193,7 +194,7 @@ async function perform(
   };
   if (
     step.effect &&
-    /^(query|quantity|search|details):/.test(step.effect) &&
+    /^(query|quantity|search|details|purchase-details):/.test(step.effect) &&
     (step.action === "type" || step.action === "click")
   ) {
     const result = await driver.command({
@@ -325,8 +326,8 @@ export async function runAct(
     const payment = confirm || step.effect === "payment-dismiss";
     if (
       !row ||
-      (row.human &&
-        (!confirm || !["payment", "financial_submit"].includes(row.reason))) ||
+      row.human !== confirm ||
+      (confirm && !["payment", "financial_submit"].includes(row.reason)) ||
       step.allowHuman ||
       (step.free &&
         !row.free &&

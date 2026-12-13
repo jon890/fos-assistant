@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.taskknowledge.application;
 
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,8 +54,13 @@ public class PlaybookRoutes {
 
     /** 브라우저 요령을 배포한 사이트에서는 절 목록과 직접 읽기가 같은 요령을 쓴다. */
     public static PlaybookSite ordinary(PlaybookSite source) {
-        PlaybookSite browser = select(source, true);
-        return browser.playbook().sections().isEmpty() ? source : browser;
+        var book = source.playbook();
+        if (book.common() || book.sections().stream().noneMatch(section -> section.key().startsWith("browser-"))) {
+            return source;
+        }
+        var sections = book.sections().stream().filter(section -> section.key().startsWith("browser-")
+            || PlaybookFormat.TERMS.equals(section.key())).toList();
+        return new PlaybookSite(new Playbook(book.site(), book.title(), book.domains(), book.connector(), sections), source.files());
     }
 
 

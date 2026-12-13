@@ -565,9 +565,8 @@ public class PaymentFlows implements PaymentFlowHooks {
                 }
                 return;
             }
-            boolean completed = flow.kind() == PaymentKind.AUTH
-                ? PaymentScreens.completed(judgement, approvals.of(rootId))
-                : PaymentScreens.completed(judgement, flow.sheet());
+            // 사람이 직접 결제한 주문서는 화면이 완료로 바뀌어도 주문 내역을 대조해야 한다.
+            boolean completed = flow.kind() == PaymentKind.AUTH && PaymentScreens.completed(judgement, approvals.of(rootId));
             if (completed) {
                 close(locked, true, now);
             } else if (judgement.screen() == PaymentJudgement.Screen.ACTIVE) {
@@ -661,9 +660,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             Instant now = clock.instant();
             PaymentFlow flow = locked.flow();
-            boolean completed = flow.kind() == PaymentKind.AUTH
-                ? PaymentScreens.completed(judgement, approvals.of(rootId))
-                : PaymentScreens.completed(judgement, flow.sheet());
+            // 사람이 직접 결제한 주문서는 화면이 완료로 바뀌어도 주문 내역을 대조해야 한다.
+            boolean completed = flow.kind() == PaymentKind.AUTH && PaymentScreens.completed(judgement, approvals.of(rootId));
             if (completed) {
                 close(locked, true, now);
             } else if (continueIfActive && judgement.screen() == PaymentJudgement.Screen.ACTIVE) {

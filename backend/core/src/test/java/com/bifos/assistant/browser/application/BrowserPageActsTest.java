@@ -788,12 +788,15 @@ class BrowserPageActsTest {
         when(checkoutPages.blocked()).thenReturn(url -> true);
         String elements = """
             [{"ref":"e1","kind":"button","label":"결제 확정","effect":"locked","human_only":true,"reason":"payment"},
-            {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"}]""";
+            {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"},
+            {"ref":"e3","kind":"button","label":"가입하기","effect":"locked"}]""";
         show(elements);
         ScreenRead seen = tabs.read(OWNER, PURCHASE_SCOPE, List.of());
         var steps = List.of(PageStep.click("e1"));
         String screen = screen(elements, steps);
         assertThat(acts.act(OWNER, unread(), screen, steps, false, true, URL, LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.act(OWNER, unread(), screen, steps, false, LOG).done()).isZero();
+        assertThat(acts.confirmPayment(OWNER, seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.confirmPayment(OWNER, seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.confirmPayment(OWNER, seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.confirmPayment(OWNER, seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isOne();
@@ -907,6 +910,27 @@ class BrowserPageActsTest {
             .isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
         assertThat(service.acts.getFirst().steps()).containsExactly(
             new ActStep("goto", new ActTarget("e1", "link", "주문서 열기", false, "", null), null, null, checkout + "sheet", true, false, false, "checkout:test"));
+    }
+
+
+    @Test
+    @DisplayName("사람 대화의 전용 조작만 옵션 창과 주문서 링크를 열고 결제는 누르지 않는다")
+    void opensOrderInAttendedChat() {
+        String elements = """
+            [{"ref":"e1","kind":"button","label":"구매하기","effect":"purchase-details:test"},
+             {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","free_click":true,"effect":"purchase-link:test"},
+             {"ref":"e3","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked"}]""";
+        show(elements);
+        ScreenRead seen = tabs.read(OWNER, null, List.of());
+        var view = PageActScreen.seen(seen, List.of());
+        assertThat(seen.read().modelElements().get(1)).doesNotContainKeys("free_click", "effect", "href");
+        for (String ref : List.of("e1", "e2", "e3")) {
+            var steps = List.of(PageStep.click(ref));
+            assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
+            assertThat(acts.actApproved(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
+            assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isEqualTo("e3".equals(ref) ? 0 : 1);
+        }
+        assertThat(service.acts).extracting(act -> act.steps().getFirst().action()).containsExactly("click", "goto");
     }
 
 

@@ -58,6 +58,11 @@ public class BrowserPurchaseGrant {
     }
 
 
+    public boolean attended(McpCaller caller) {
+        return preparation.allows(caller.user().id(), caller.executionId(), caller.originExecution().conversationId());
+    }
+
+
     public synchronized boolean stale(McpCaller caller, ScreenRead screen, List<String> refs) {
         Observation seen = reads.get(caller.executionId());
         return seen == null || !seen.user().equals(caller.user().id()) || !seen.tab().equals(screen.tabId())
@@ -84,7 +89,7 @@ public class BrowserPurchaseGrant {
         Optional<Grant> grant = grants.find(userId, scope, tabId);
         boolean activePreparation = preparation.active(userId);
         if (grant.isEmpty() && !activePreparation) {
-            return Optional.empty();
+            return shop(caller, view, steps, handoff, actLog);
         }
         String url;
         try {
@@ -108,10 +113,10 @@ public class BrowserPurchaseGrant {
             }
         }
         if (grant.isEmpty()) {
-            // 다른 탭에서 읽기와 검색은 계속하되 준비 권한은 옮기지 않는다.
-            return Optional.empty();
+            // 다른 탭으로 전용 권한을 옮기지 않고, 사람이 시작한 일반 대화인지 따로 확인한다.
+            return shop(caller, view, steps, handoff, actLog);
         }
-        if (!preparation.allows(userId, caller.executionId(), caller.originExecution().conversationId())) {
+        if (!attended(caller)) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
         }
         PurchaseGrantDecision decision = judge(grant.get(), url, read, steps);
@@ -125,6 +130,26 @@ public class BrowserPurchaseGrant {
         PageActResult result = grant.get().preparation()
             ? acts.prepareCheckout(userId, view, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
             : acts.act(userId, view, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
+        return outcome(result);
+    }
+
+
+    private Optional<PurchaseActOutcome> shop(McpCaller caller, PageActScreen view, List<PageStep> steps, boolean handoff, PageActLog actLog) {
+        PageRead read = view.seen().read();
+        if (steps.isEmpty() || !steps.stream().allMatch(step -> read.element(step.ref())
+            .filter(row -> !Boolean.TRUE.equals(row.get("human_only")) && row.get("effect") instanceof String effect && BrowserEffects.shopping(effect))
+            .isPresent())) {
+            return Optional.empty();
+        }
+        Long userId = caller.user().id();
+        if (handoff || !attended(caller)) {
+            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+        }
+        return outcome(acts.shop(userId, view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, actLog));
+    }
+
+
+    private Optional<PurchaseActOutcome> outcome(PageActResult result) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", result.status().name().toLowerCase(Locale.ROOT));
         body.put("done", result.done());

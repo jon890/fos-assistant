@@ -28,7 +28,7 @@ public final class BrowserEffects {
         try {
             URI url = URI.create(address);
             if (url.getHost() == null || url.getRawUserInfo() != null || !List.of("https", "http").contains(url.getScheme())
-                || sensitive(url.getHost()) || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
+                || sensitiveHost(url) || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
                 return false;
             }
             // 검색어와 돌아갈 주소는 실행할 동작이 아니다. 쿼리는 이름만 검사한다.
@@ -43,6 +43,36 @@ public final class BrowserEffects {
         } catch (IllegalArgumentException ex) {
             return false;
         }
+    }
+
+
+    public static boolean shopping(String effect) {
+        return effect.startsWith("purchase-") || effect.startsWith("option:") || effect.startsWith("quantity:");
+    }
+
+
+    /** 상품과 같은 출처의 주문서로 직접 이동한다. 인자나 제출 경로는 허용하지 않는다. */
+    public static boolean orderSheet(String source, String address) {
+        if (!readable(source) || address == null) {
+            return false;
+        }
+        try {
+            URI from = URI.create(source);
+            URI to = URI.create(address);
+            return "https".equals(from.getScheme()) && "https".equals(to.getScheme())
+                && from.getRawAuthority().equalsIgnoreCase(to.getRawAuthority()) && to.getRawQuery() == null
+                && to.getRawFragment() == null && to.getRawPath().matches("(?i)/(order|order[-_]?sheet|checkout)/?");
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
+    // 결제 서비스도 주문 내역을 제공한다. 내역 경로에서만 맨 앞의 pay 레이블을 제외한다.
+    private static boolean sensitiveHost(URI url) {
+        String host = url.getHost().toLowerCase(Locale.ROOT);
+        boolean history = "https".equals(url.getScheme()) && host.startsWith("pay.") && "/pc/history".equals(url.getRawPath());
+        return sensitive(history ? host.substring(4) : host);
     }
 
 
@@ -75,8 +105,9 @@ public final class BrowserEffects {
         }
         String kind = step.effect().split(":", 2)[0];
         return switch (step.action()) {
-            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind);
-            case BrowserScreenLink.CLICK -> "details".equals(kind) || "search".equals(kind)
+            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind)
+                || "purchase-link".equals(kind) && orderSheet(source, step.href());
+            case BrowserScreenLink.CLICK -> List.of("details", "search", "purchase-details", "purchase-dialog").contains(kind)
                 || step.free() && ("expand".equals(kind) || step.wide() && "wide".equals(kind));
             case BrowserScreenLink.TYPE -> "query".equals(kind) || "quantity".equals(kind);
             case BrowserScreenLink.SELECT -> "option".equals(kind);

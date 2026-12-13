@@ -8,7 +8,7 @@ import fixtures from "./synthetic-stores.json" with { type: "json" };
 
 const stores = new Map(Object.entries(fixtures));
 const origin = "https://store.invalid";
-const checkout = origin + "/order";
+const checkout = origin + "/checkout";
 const product = "물티슈";
 
 /** 요청을 네트워크로 보내지 않고 문항 안에서만 응답한다. 제출은 건수만 센다. */
@@ -20,10 +20,13 @@ export class SyntheticStore {
   blocked = false;
   order?: { product: string; option: string; quantity: number };
 
+  private readonly optionsDialog: boolean;
+
   constructor(store: string) {
-    const label = stores.get(store)?.label;
-    if (!label) throw new ScreenFailure("blocked_site");
-    this.label = label;
+    const fixture = stores.get(store);
+    if (!fixture) throw new ScreenFailure("blocked_site");
+    this.label = fixture.label;
+    this.optionsDialog = "optionsDialog" in fixture && fixture.optionsDialog === true;
   }
 
   private selection?: { option: string; quantity: number };
@@ -86,7 +89,10 @@ export class SyntheticStore {
     ) {
       this.stage = "product";
       this.history.push(this.stage);
-      return `<h2>${product}</h2><label>옵션<select name="option"><option>무향</option><option>라벤더</option></select></label><label>수량<input type="number" name="quantity" min="1" max="10" value="1"></label><a href="/order">선택 내용 확인</a>`;
+      const options = `<label>옵션<select name="option"><option>무향</option><option>라벤더</option></select></label><label>수량<input type="number" name="quantity" min="1" max="10" value="1"></label><a href="/checkout">바로구매</a>`;
+      return `<h2>${product}</h2>` + (this.optionsDialog
+        ? `<details><summary>구매하기</summary><div role="dialog" aria-label="상품 구매">${options}</div></details>`
+        : options);
     }
     const { option, quantity = 0 } = this.selection ?? {};
     if (
@@ -185,10 +191,11 @@ class StoreTools {
             elements: read.elements.map(
               ({
                 effect: _effect,
+                free_click: free,
                 href: _href,
                 click_kind: _clickKind,
                 ...row
-              }) => row,
+              }) => free && !String(_effect).startsWith("purchase-") ? { ...row, free_click: true } : row,
             ),
           };
         }
@@ -255,12 +262,10 @@ class StoreTools {
             preparing &&
             (!row.free ||
               row.href !== checkout ||
-              !String(raw.effect).startsWith("link:"))
+              !String(raw.effect).startsWith("purchase-link:"))
           )
             throw new ScreenFailure("blocked_site");
-          const effect = preparing
-            ? String(raw.effect).replace(/^link:/, "checkout:")
-            : String(raw.effect);
+          const effect = String(raw.effect);
           if (!last && (action === "goto" || action === "click"))
             throw new ScreenFailure("page_changed");
           const checked: ActStep = {
