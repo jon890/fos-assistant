@@ -17,7 +17,7 @@ PR1, PR1 화면, PR2 를 모두 구현했다. 남은 것은 배포 뒤 사람 �
 | REQ5 | PR1 | 쓰기 도구 `add_github_issue_comment`, `update_github_issue_labels` 와 조회 도구 `list_github_labels`. 라벨 이름은 쓰기 전에 저장소 라벨과 대조한다 |
 | REQ6 | PR1 | GitHub 응답을 까닭마다 다른 오류 코드로 바꾸고, 스킬이 코드마다 사용자에게 할 안내를 적는다. 아래 "오류" |
 | REQ7 | PR1, PR1 화면 | Control Plane 의 해제가 같은 client ID 를 쓰는 다른 연결이 있으면 취소를 건너뛰고, 화면이 그 까닭에 맞는 안내를 보인다. 아래 "같은 App 을 쓰는 연결의 해제" |
-| REQ8 | PR2 | 조회 도구 `list_github_pull_requests`, `get_github_pull_request`, `list_github_pull_request_files`. 아래 "코드 리뷰 도구(PR2)" |
+| REQ8 | PR2 | PR 목록과 정보, 바뀐 파일과 diff, 기존 리뷰 총평을 읽는다. 아래 "코드 리뷰 도구(PR2)" |
 | REQ9 | PR2 | 쓰기 도구 `create_github_pull_request_review`. 리뷰 종류를 댓글로 고정한다 |
 
 ## 책임과 경계
@@ -199,6 +199,7 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | `list_github_pull_requests` | `READ` | `repo`, `state`(기본 `open`), `max_results`(기본 10, 30까지), `page` | PR 마다 번호, 제목, 상태, 초안 여부, 작성자, 기준 브랜치와 작업 브랜치, 고친 때, 링크 | `GET /repos/{repo}/pulls` |
 | `get_github_pull_request` | `READ` | `repo`, `number` | 제목, 본문(20,000자까지), 상태, 초안과 머지 여부, 브랜치, 마지막 커밋 SHA(`head_sha`), 바뀐 파일 수와 더하고 뺀 줄 수, 링크 | `GET /repos/{repo}/pulls/{number}` |
+| `list_github_pull_request_reviews` | `READ` | `repo`, `number`, `page`(기본 1) | 오래된 순서의 리뷰 총평(한 쪽 10개), 작성자, 상태, 커밋, 게시 시각, 링크, 다음 쪽 여부. 총평을 자르면 `body_truncated` 가 참이다 | `GET /repos/{repo}/pulls/{number}/reviews` ([GitHub REST API](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request)) |
 | `list_github_pull_request_files` | `READ` | `repo`, `number`, `page` | 한 쪽에 파일 30개. 파일마다 경로, 상태, 더하고 뺀 줄 수, `patch`. `patch` 는 파일 하나에 8,000자, 결과 하나가 40,000(아래 재는 방법)에 닿는 곳에서 자르고 `patch_truncated` 로 알린다. GitHub 이 diff 를 주지 않은 파일(바이너리, 큰 파일)은 `patch` 가 null 이다. 다음 쪽 여부와 이 쪽을 읽은 때의 `head_sha` 를 준다 | `GET /repos/{repo}/pulls/{number}` 를 먼저, 그 뒤 `GET /repos/{repo}/pulls/{number}/files` |
 | `create_github_pull_request_review` | `WRITE` | `repo`, `number`, `commit_id`(읽은 `head_sha`, 40자 SHA), `body`(총평), `comments`(선택. 항목은 `path`, `line`, `side`(기본 `RIGHT`), `body`. 50개까지) | 리뷰 링크 `url`, 다시 읽은 줄 댓글 수 `comments_posted`(읽지 못하면 null), `verified`(리뷰를 다시 읽었고 줄 댓글 수가 보낸 수와 같다) | 올리기 전에 PR 의 `head_sha` 를 읽어 `commit_id` 와 대조한 뒤, `POST /repos/{repo}/pulls/{number}/reviews` 에 `event: COMMENT` 와 그 `commit_id` 를 보내고 `GET .../reviews/{id}` 와 `GET .../reviews/{id}/comments` 로 다시 읽는다 |
 
@@ -233,7 +234,7 @@ flowchart TD
 | REQ5 | 플러그인 테스트 | 없는 라벨이면 쓰기 요청이 하나도 가지 않는다. 댓글과 라벨 요청이 인자와 같다 |
 | REQ6 | 플러그인 테스트 | GitHub 응답(401, 목록에 없는 저장소의 403과 404, 목록에 있는 저장소의 403과 번호 404, 한도 403과 429, 422, 5xx, 시간 초과)마다 표의 코드가 나온다. 닿는 저장소 판정을 단추 연결과 직접 입력 두 방식으로 각각 본다. 대역이 받은 메서드와 경로의 쌍이 허용 목록 밖이면 실패한다 |
 | REQ7 | Control Plane 테스트(`connector.oauth`) | 같은 client ID 의 다른 쓸 수 있는 단추 연결이 있으면 대시보드 취소를 부르지 않고 `failed` 와 건너뛴 까닭으로 답한다. client ID 가 다르거나 다른 연결이 쓸 수 없는 상태면 지금처럼 취소한다. 공유 앱(Google)의 지금 판정이 그대로다. 화면은 컴포넌트 테스트와 연결 화면 브라우저 테스트로 까닭마다의 문구를 본다 |
-| REQ8 | 플러그인 테스트 | 파일 쪽 넘기기, `patch` 의 파일별 상한과 결과 상한, 잘림 표시 |
+| REQ8 | 플러그인 테스트 | 파일 쪽 넘기기, `patch` 의 파일별 상한과 결과 상한, 잘림 표시. 리뷰 총평 목록은 읽기 요청만 보내며 쪽 넘기기와 총평 잘림을 알린다 |
 | REQ9 | 플러그인 테스트 | 요청의 `event` 가 늘 `COMMENT` 다. 요청의 `commit_id` 가 인자와 같고, PR 의 `head_sha` 가 인자와 다르면 리뷰 요청이 가지 않고 `GITHUB_PULL_REQUEST_CHANGED` 다. 줄 댓글의 경로와 줄이 인자와 같다. 422 에서 `GITHUB_INVALID_INPUT` 이다 |
 
 ### 실제 계정으로 확인
@@ -244,12 +245,13 @@ flowchart TD
 | --- | --- | --- |
 | 1 | 스펙 "사람이 할 일" 대로 권한을 켜고 연결해 기본 비서에 붙인다 | "연결됨" 과 "단추로 연결함" 이 보인다 |
 | 2 | "내가 쓸 수 있는 GitHub 저장소 알려 줘" | 설치하며 고른 저장소만 나온다 |
-| 3 | 테스트용 저장소에 이슈 등록을 요청한다 | 승인 카드 없이 등록되고 답에 링크가 있다. 작업 기록에 브라우저 도구가 없다 |
+| 3 | 테스트용 저장소에 첨부를 본문으로 쓰는 이슈 하나를 등록해 달라고 한다 | 첫 요청에서 첨부를 읽고 계획 카드와 승인 카드 없이 등록된다. 답에 링크가 있고 작업 기록에 브라우저 도구가 없다 |
 | 4 | 같은 요청을 한 번 더 보낸다 | 이슈가 늘지 않고 이미 있는 이슈를 알려 준다 |
-| 5 | 그 이슈에 댓글과 라벨을 요청하고, 없는 라벨도 요청해 본다 | 댓글과 라벨이 보인다. 없는 라벨은 붙지 않고 쓸 수 있는 라벨을 알려 준다 |
+| 5 | 그 이슈에 댓글과 라벨을 요청하고, 없는 라벨도 요청해 본다. 라벨 후보만 추천해 달라는 요청도 보낸다 | 댓글과 라벨이 보인다. 없는 라벨은 붙지 않는다. 후보를 묻는 첫 답에 저장소에서 조회한 라벨과 추천 이유가 있다 |
 | 6 | App 을 설치하지 않은 비공개 저장소와 공개 저장소에 각각 등록을 요청하고, 그 공개 저장소의 이슈 읽기도 요청한다 | 등록은 두 경우 모두 설치 안내로 답하고 브라우저를 열지 않는다. 공개 저장소의 읽기는 된다. GitHub 이 실제로 답한 상태 숫자를 PR 본문에 적는다 |
 | 7 | GitHub 플러그인 연결을 해제한다 | 커리어 연결이 "연결됨" 그대로다. 화면에 "다른 연결이 같은 앱을 쓰고 있어 허락을 남겼어요" 안내가 보인다 |
 | 8 | 테스트용 PR 의 변경 요약과 리뷰 댓글을 요청한다. 더한 줄과 지운 줄에 하나씩 줄 댓글을 달게 하고, 줄 댓글만 있고 총평이 빈 리뷰도 한 번 요청한다 | 댓글 종류의 리뷰 하나가 올라가고 줄 댓글이 맞는 줄과 쪽에 있다. 승인 상태는 그대로다. 답에 리뷰 링크가 있고 작업 기록에 브라우저 도구가 없다. 총평이 빈 리뷰를 GitHub 이 받는지와 그때의 상태 숫자를 PR 본문에 적는다 |
+| 9 | 기존 리뷰가 있는 테스트용 PR 에 다른 내용의 리뷰 게시를 요청한다 | 기존 총평을 조회한 뒤 요청받은 리뷰 하나를 올리고 링크를 답한다 |
 
 ## PR 나눔
 

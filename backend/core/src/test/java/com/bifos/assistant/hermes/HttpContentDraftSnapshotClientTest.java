@@ -5,7 +5,6 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftWorkerStatusDecoder;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import java.time.Instant;
 import java.util.UUID;
@@ -269,7 +268,7 @@ class HttpContentDraftSnapshotClientTest {
     @DisplayName("compile 과 start·status 요청은 h2c upgrade 없이 HTTP/1.1 로 보낸다")
     void sendsHttp11WithoutH2cUpgrade() {
         compile();
-        var stamp = ContentDraftWorkerStatusDecoder.stamp("synthetic-profile", job());
+        var stamp = job().workerStamp("synthetic-profile");
         var refused = json.createObjectNode().put("error", "unavailable");
         response.set(json.writeValueAsBytes(jobAnswer(refused)));
         assertThat(client.start("synthetic-profile", "snapshot-test", golden.path("snapshot"), stamp, "TICKET_MARKER")).isEqualTo(refused);
@@ -342,7 +341,7 @@ class HttpContentDraftSnapshotClientTest {
     @DisplayName("실제 start·status HTTP body는 예약 ID·stamp와 ticket을 분리하고 자동 재전송하지 않는다")
     void sendsReservedStartAndStatusBodiesWithoutRetry() {
         var job = job();
-        var stamp = ContentDraftWorkerStatusDecoder.stamp("synthetic-profile", job);
+        var stamp = job.workerStamp("synthetic-profile");
         var result = json.createObjectNode().put("job_id", job.jobId().toString()).set("stamp", json.valueToTree(stamp))
             .put("status", "running").putNull("error_code");
         response.set(json.writeValueAsBytes(jobAnswer(result)));
@@ -366,7 +365,7 @@ class HttpContentDraftSnapshotClientTest {
     @Test
     @DisplayName("status의 not_found는 전용 예외이고 다른 worker 오류 code와 모르는 code는 일시 장애다")
     void separatesStatusNotFoundFromTransientErrors() {
-        var stamp = ContentDraftWorkerStatusDecoder.stamp("synthetic-profile", job());
+        var stamp = job().workerStamp("synthetic-profile");
         response.set(json.writeValueAsBytes(jobAnswer(json.createObjectNode().put("error", "not_found"))));
         assertThatThrownBy(() -> client.status("synthetic-profile", "snapshot-test", stamp)).isInstanceOf(ContentDraftJobNotFound.class);
         for (var code : List.of("unavailable", "invalid_input", "other_code")) {
@@ -389,7 +388,7 @@ class HttpContentDraftSnapshotClientTest {
         client = shortLimitClient();
         stall = true;
         delayBody = true;
-        var stamp = ContentDraftWorkerStatusDecoder.stamp("synthetic-profile", job());
+        var stamp = job().workerStamp("synthetic-profile");
         var started = System.nanoTime();
         assertThatThrownBy(() -> client.status("synthetic-profile", "snapshot-test", stamp)).isInstanceOfSatisfying(ApiException.class, ex -> {
             assertThat(ex.code()).isEqualTo(ErrorCode.CONTENT_DRAFT_JOB_UNAVAILABLE);

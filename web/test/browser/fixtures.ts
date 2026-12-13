@@ -1,3 +1,4 @@
+import { killGroup, watchServerGroup } from "./server-group.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createWriteStream, readFileSync } from "node:fs";
 import {
@@ -703,20 +704,11 @@ function startControlPlane(
   return app;
 }
 
-async function stopProcess(app: ChildProcess | undefined): Promise<void> {
-  if (app?.pid === undefined) return;
-  try {
-    process.kill(-app.pid, "SIGTERM");
-  } catch {
-    // 이미 내려갔다.
-  }
-}
-
 export default async function setupServices(): Promise<() => Promise<void>> {
   const work = await mkdtemp(join(tmpdir(), "fos-assistant-browser-"));
   const logPath = join(work, "control-plane.log");
   let hermes: FakeHermes | undefined;
-  let app: ChildProcess | undefined;
+  let stopProcess: (() => void) | undefined;
 
   try {
     const skillRoot = await makeSkillRoot(work);
@@ -738,11 +730,18 @@ export default async function setupServices(): Promise<() => Promise<void>> {
       skillRoot,
       workspaceRoot,
     );
-    app = controlPlane;
+    const pid = controlPlane.pid;
+    if (pid !== undefined) {
+      const unwatch = watchServerGroup(pid);
+      stopProcess = () => {
+        unwatch();
+        killGroup(pid, "SIGTERM");
+      };
+    }
     await waitForHealth(logPath, controlPlane);
     await seedAgents(hermes.baseUrl);
   } catch (error) {
-    await stopProcess(app);
+    stopProcess?.();
     await hermes?.close();
     await rm(HERMES_CONTROL_PATH, { force: true });
     await rm(WORKSPACE_CONTROL_PATH, { force: true });
@@ -751,7 +750,7 @@ export default async function setupServices(): Promise<() => Promise<void>> {
   }
 
   return async () => {
-    await stopProcess(app);
+    stopProcess?.();
     try {
       const evidence = process.env.BROWSER_CONNECTOR_CALLS_LOG;
       if (evidence && hermes) {

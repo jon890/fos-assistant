@@ -27,8 +27,9 @@
 //   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
 //   평가 묶음이 바뀌면 EvalBundlesTest, profile 설치 코드나 fos-ctx 가 바뀌면 Hermes 설치 대조 테스트를 추가로 돌린다.
+//   connectors/ 아래가 바뀌면 플러그인 계약 테스트를 돌린다.
 //   플러그인의 버전 파일(.claude-plugin/plugin.json), CHANGELOG.md, assistant.json 이 바뀌면 인자 카탈로그 계약 자료 대조 테스트를 돌린다.
-//   그 테스트는 플러그인의 생성 entry(dist)를 읽으므로 CI 의 hermes-python job 처럼 플러그인마다 lockfile 설치와 build 를 먼저 한다.
+//   두 테스트는 플러그인의 생성 entry(dist)를 읽으므로 CI 의 hermes-python job 처럼 플러그인마다 lockfile 설치와 build 를 먼저 한다.
 //   contracts/ 아래가 바뀌면 CI unit job 과 같은 계약 변경 조각 검사(scripts/contracts/changes.ts check)를 origin/main 과의 공통 조상부터 HEAD 까지 돌린다.
 //   그 검사는 커밋만 읽으므로 커밋하지 않은 계약 변경이 있으면 알리고, 커밋한 뒤 다시 돌려야 확인된다.
 //   어느 경로가 어느 테스트를 부르는지는 check-local-select.ts 의 FAST_TEST_PATHS 가 갖는다.

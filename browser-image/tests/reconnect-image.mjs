@@ -101,6 +101,9 @@ try {
     parentId,
   );
   assert.equal((await call("screen.read", rules)).result.tabId, parentId);
+  await checkRemote();
+  const interrupted = await openRemote();
+  await interrupted.wait("frame");
   const running = await windows("running");
   process.kill(pid, "SIGSTOP");
   let stopped;
@@ -120,7 +123,9 @@ try {
   const orphan = await until(async () =>
     (await targetIds()).find((id) => !beforeDocument.includes(id)),
   );
+  const disconnected = interrupted.disconnected();
   process.kill(pid, "SIGKILL");
+  await disconnected;
   await pending;
   console.error("서비스 종료 뒤 창 열기");
   const killed = await windows("killed");
@@ -151,7 +156,13 @@ try {
   assert.ok(remoteMs < 200);
   const blocked = await call("screen.read", rules, "tool", 650);
   assert.deepEqual(blocked, { ok: false, code: "timeout", kind: "timeout" });
-  await parent.send("Page.handleJavaScriptDialog", { accept: true });
+  const resumed = await openRemote();
+  await resumed.wait("dialog", (e) => e.open && e.message === "probe-dialog");
+  assert.equal(
+    await resumed.input({ type: "dialog", action: "accept" }),
+    "done",
+  );
+  await resumed.close();
   const recovered = await call("screen.tabs", { pluginTabs: [] });
   assert.ok(recovered.result.tabs.some((tab) => tab.id === parentId));
   assert.ok(!(await targetIds()).includes(orphan));
@@ -162,6 +173,7 @@ try {
       killed,
       orphan_cleaned: true,
       dialog_recovered: true,
+      screen_stream: true,
       remote_ms: Math.round(remoteMs),
       restart_and_recover_ms: Math.round(performance.now() - remoteStart),
     }),

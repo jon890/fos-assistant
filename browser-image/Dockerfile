@@ -52,6 +52,7 @@ COPY cdp-relay.ts /usr/local/bin/cdp-relay.ts
 # 브라우저 서비스다. 시작 스크립트가 네 번째 자식으로 띄운다. 서로 import 하므로 폴더째 둔다.
 COPY --from=node /build/node_modules/ /usr/local/lib/browser-service/node_modules/
 COPY service/ /usr/local/lib/browser-service/
+RUN ln -s ../lib/browser-service /usr/local/bin/service
 RUN install -d -m 0755 /etc/chromium/policies /etc/chromium/policies/managed
 COPY --chown=0:0 --chmod=0444 password-policy.json /etc/chromium/policies/managed/password-policy.json
 USER browser
