@@ -108,7 +108,7 @@ public class LoginCardExpirySweep {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
-            if (paymentExecution(action) || humanCharge.human(action.userId())) {
+            if (paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
                 return false;
             }
             Boolean closed = subtasks.locked(action.userId(), ignored -> transactions.execute(status -> {
@@ -143,6 +143,12 @@ public class LoginCardExpirySweep {
     }
 
 
+    private boolean protectedScreen(Long userId, Instant cutoff) {
+        var charge = humanCharge.read(userId);
+        return charge.taken() || charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
+    }
+
+
     private static boolean expired(ConnectorAction action, Instant cutoff) {
         return action.loginActivityAt() != null && !action.loginActivityAt().isAfter(cutoff);
     }
@@ -150,6 +156,6 @@ public class LoginCardExpirySweep {
 
     /** 로그인 카드가 결제 승인 실행을 이어 가는 중이면 카드 수명과 별도로 그 실행을 보호한다. */
     private static boolean paymentExecution(ConnectorAction action) {
-        return action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING;
+        return action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING || action.status() == ActionStatus.PENDING;
     }
 }

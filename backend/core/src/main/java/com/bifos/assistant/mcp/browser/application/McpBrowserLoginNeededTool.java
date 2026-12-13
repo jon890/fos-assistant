@@ -116,6 +116,11 @@ public class McpBrowserLoginNeededTool {
                 return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
                     ToolFailureText.askUser("human_held"));
             }
+            if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
+                return McpToolService.jsonFailure(Map.of("status", "login_busy", "waiting", true, "screen", "내 브라우저",
+                    "message", "현재 로그인이나 화면 조작의 종료를 확인하지 못했다. 내 브라우저에서 진행 중인 일을 확인하고 차례를 기다린다."),
+                    ToolFailureText.alternative("login_busy", "browser_turn_wait 로 차례를 기다린 뒤 화면을 다시 확인한다."));
+            }
             log.warn("browser login needed failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
         } catch (RuntimeException ex) {
@@ -230,7 +235,7 @@ public class McpBrowserLoginNeededTool {
         try {
             return requests.requestLoginAt(caller.user(), caller.originExecution().id(), tabId, site, message);
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -277,7 +282,7 @@ public class McpBrowserLoginNeededTool {
         try {
             return requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message);
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());

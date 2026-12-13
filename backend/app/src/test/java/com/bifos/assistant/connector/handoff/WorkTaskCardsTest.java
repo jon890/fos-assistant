@@ -44,6 +44,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
+import com.bifos.assistant.connector.workloop.application.WorkLoopLoginWaits;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -130,6 +132,34 @@ class WorkTaskCardsTest {
     @AfterEach
     void tearDown() {
         cleanup();
+    }
+
+
+    @Autowired
+    WorkLoopLoginWaits loginWaits;
+
+
+    @Test
+    @DisplayName("이전 로그인만 기다리던 줄을 새 카드로 옮기고 오래된 시도나 다른 사용자의 이동 요청을 거절한다")
+    void moveOnlyCurrentLoginWait() {
+        var rows = work(2, List.of(List.of(), List.of()));
+        var first = rows.getFirst();
+        var origin = execution(answer, first, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        var next = execution(answer, rows.getLast(), NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", origin.id(), first.id());
+        UUID before = action(origin, null, "LOGIN", NOW.plusSeconds(1), "SUPERSEDED");
+        UUID after = action(next, null, "LOGIN", null, null);
+        var stale = new SiteChangeTarget(before, first.id(), origin.id(), first.updatedAt().minusSeconds(1), "줄 0");
+        var target = new SiteChangeTarget(before, first.id(), origin.id(), first.updatedAt(), "줄 0");
+
+        assertThat(loginWaits.move(owner.id(), List.of(stale), after, next.id())).isZero();
+        assertThat(loginWaits.move(owner.id() + 1, List.of(target), after, next.id())).isZero();
+        assertThat(loginWaits.move(owner.id(), List.of(target), after, next.id())).isOne();
+        assertThat(loginWaits.move(owner.id(), List.of(target), UUID.randomUUID(), next.id())).isZero();
+        assertThat(subtasks.loginFollowers(owner.id(), after, next.id())).extracting(DelegatedSubtask::id).containsExactly(first.id());
+        var line = onlyCard().subtasks().getFirst();
+        assertThat(line.handoffIds()).containsExactly(after);
+        assertThat(line.state()).isEqualTo(SubtaskLineState.NEEDS_ACTION);
     }
 
 

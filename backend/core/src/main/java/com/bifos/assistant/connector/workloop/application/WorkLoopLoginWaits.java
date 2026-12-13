@@ -49,7 +49,7 @@ public class WorkLoopLoginWaits {
     public int move(Long userId, Collection<SiteChangeTarget> targets, UUID replacementHandoffId, Long replacementExecutionId) {
         int moved = 0;
         for (SiteChangeTarget target : targets) {
-            moved += subtasks.moveLoginWait(target.subtaskId(), userId, target.executionId(), target.handoffId(), replacementHandoffId,
+            moved += subtasks.moveLoginWait(target.subtaskId(), userId, target.executionId(), target.updatedAt(), target.handoffId(), replacementHandoffId,
                 replacementExecutionId);
         }
         return moved;

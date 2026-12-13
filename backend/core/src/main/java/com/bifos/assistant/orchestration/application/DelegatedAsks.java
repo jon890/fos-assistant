@@ -162,7 +162,7 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     /** 그 줄들 가운데 끝 상태가 아닌 줄에 답을 기다리는 질문이 있는가. 일 단위 기다림이 질문이 생기면 바로 풀린다(스펙 DECISION16). */
-    boolean asking(Collection<DelegatedSubtask> rows) {
+    public boolean asking(Collection<DelegatedSubtask> rows) {
         return rows.stream().anyMatch(row -> !row.status().terminal() && !openIn(row).isEmpty());
     }
 

@@ -181,10 +181,11 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     @Query("""
             update DelegatedSubtask s set s.loginWaitHandoffId = :nextHandoffId, s.loginWaitExecutionId = :nextExecutionId
             where s.id = :id and s.userId = :userId and s.status = 'PAUSED' and s.currentExecutionId = :expectedExecutionId
+              and s.updatedAt = :observedAt
               and (s.loginWaitHandoffId is null or s.loginWaitHandoffId = :previousHandoffId)
             """)
     int moveLoginWait(@Param("id") Long id, @Param("userId") Long userId, @Param("expectedExecutionId") Long expectedExecutionId,
-        @Param("previousHandoffId") UUID previousHandoffId, @Param("nextHandoffId") UUID nextHandoffId,
+        @Param("observedAt") Instant observedAt, @Param("previousHandoffId") UUID previousHandoffId, @Param("nextHandoffId") UUID nextHandoffId,
         @Param("nextExecutionId") Long nextExecutionId);
 
 

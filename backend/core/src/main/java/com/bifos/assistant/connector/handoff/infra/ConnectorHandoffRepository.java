@@ -284,6 +284,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginReplacementId = :replacementId
         where a.id = :id and a.userId = :userId and a.handoff.need = LOGIN and a.handoff.closedAt is null
         and coalesce(a.loginActivityAt, a.handoff.at) = :observedAt
+        and (a.status is null or a.status not in (EXECUTING, WAITING, PENDING))
         """)
     int closeLogin(@Param("id") Long id, @Param("userId") Long userId, @Param("observedAt") Instant observedAt, @Param("now") Instant now,
         @Param("outcome") HandoffOutcome outcome, @Param("replacementId") UUID replacementId);

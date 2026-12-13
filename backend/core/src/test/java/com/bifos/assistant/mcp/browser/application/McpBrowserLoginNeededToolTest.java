@@ -27,6 +27,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -217,6 +218,30 @@ class McpBrowserLoginNeededToolTest {
 
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), eq("OTHER"), anyBoolean());
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면 조작이 끝나지 않았으면 자동 재요청 없이 기다릴 이유와 확인할 곳을 알린다")
+    void protectedScreenWaits() {
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null)).thenThrow(BrowserLogins.busy());
+
+        var result = tool.notify(caller, null, "https://login.coupang.com/login/login.pang");
+
+        assertThat(text(result)).contains("login_busy", "내 브라우저", "waiting").doesNotContain("T1");
+        verify(requests).requestLoginAt(OWNER, 31L, "T1", "coupang.com", null);
+    }
+
+
+    @Test
+    @DisplayName("사이트를 바꾸기 전에 고를 카드의 공개 번호를 알리고 추가 로그인을 요청하지 않도록 한다")
+    void choiceResponse() {
+        String id = "0190f5b4-0000-7000-8000-000000000001";
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null)).thenReturn(BrowserLoginRequests.SITE_CHANGE_PENDING + ":" + id);
+
+        var result = tool.notify(caller, null, "https://login.coupang.com/login/login.pang");
+
+        assertThat(text(result)).contains("site_change_pending", id, "다시 요청하지 않는다");
     }
 
 

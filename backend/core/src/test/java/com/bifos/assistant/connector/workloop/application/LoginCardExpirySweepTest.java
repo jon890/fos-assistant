@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -71,7 +72,7 @@ class LoginCardExpirySweepTest {
     void keepsCardWhileHumanUsesBrowser() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
         when(gate.enterExpiry(action.userId())).thenReturn(true);
-        when(human.human(action.userId())).thenReturn(true);
+        when(human.read(action.userId())).thenReturn(new HumanCharge(true, false, NOW.minusSeconds(900), null, NOW));
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
 
@@ -96,6 +97,7 @@ class LoginCardExpirySweepTest {
 
     private ConnectorAction action(Instant activityAt) {
         ConnectorAction action = mock(ConnectorAction.class);
+        when(human.read(7L)).thenReturn(HumanCharge.NOBODY);
         when(action.id()).thenReturn(11L);
         when(action.userId()).thenReturn(7L);
         when(action.publicId()).thenReturn(UUID.randomUUID());

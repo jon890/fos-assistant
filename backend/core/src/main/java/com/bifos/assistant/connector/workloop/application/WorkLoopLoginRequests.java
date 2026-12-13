@@ -34,6 +34,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.time.Clock;
 import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
@@ -48,6 +51,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     private final WorkLoopSettings settings;
     private final Subtasks work;
+    private final DelegatedAsks asks;
+    private final SubtaskOfferWaits offers;
     private final ReloginGate gate;
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
@@ -156,8 +161,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         var result = new ArrayList<SiteChangeTarget>();
         target(card).ifPresent(result::add);
         for (var row : subtasks.loginFollowers(card.userId(), card.publicId(), card.originExecutionId())) {
-            if (result.stream().noneMatch(target -> target.subtaskId().equals(row.id()))) {
-                result.add(new SiteChangeTarget(card.publicId(), row.id(), row.currentExecutionId(), texts.name(row)));
+            if (!otherWait(card, row) && result.stream().noneMatch(target -> target.subtaskId().equals(row.id()))) {
+                result.add(new SiteChangeTarget(card.publicId(), row.id(), row.currentExecutionId(), row.updatedAt(), texts.name(row)));
             }
         }
         return result;
@@ -178,13 +183,18 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         if (row.status() != SubtaskStatus.PAUSED || !execution.id().equals(row.currentExecutionId())) {
             throw BrowserLogins.busy();
         }
-        if (handoffRows.findOfSubtask(row.id()).stream().filter(a -> !a.id().equals(action.id()))
-            .anyMatch(a -> a.status() == ActionStatus.EXECUTING || a.status() == ActionStatus.WAITING
-                || a.status() == ActionStatus.PENDING && a.expiresAt().isAfter(clock.instant())
-                || a.handoff() != null && a.handoff().need() != null && a.handoff().closedAt() == null)) {
-            return Optional.empty();
-        }
-        return Optional.of(new SiteChangeTarget(action.publicId(), row.id(), execution.id(), texts.name(row)));
+        return otherWait(action, row) ? Optional.empty()
+            : Optional.of(new SiteChangeTarget(action.publicId(), row.id(), execution.id(), row.updatedAt(), texts.name(row)));
+    }
+
+
+    private boolean otherWait(ConnectorAction action, DelegatedSubtask row) {
+        return asks.asking(List.of(row)) || offers.of(row.id(), row.updatedAt()).human()
+            || handoffRows.findOfSubtask(row.id()).stream().filter(a -> !a.id().equals(action.id()))
+                .anyMatch(a -> a.status() == ActionStatus.EXECUTING || a.status() == ActionStatus.WAITING
+                    || a.status() == ActionStatus.PENDING && (a.expiresAt() == null || a.expiresAt().isAfter(clock.instant()))
+                    || a.status() == ActionStatus.UNKNOWN && a.acknowledgedAt() == null
+                    || a.handoff() != null && a.handoff().need() != null && a.handoff().closedAt() == null);
     }
 
 
