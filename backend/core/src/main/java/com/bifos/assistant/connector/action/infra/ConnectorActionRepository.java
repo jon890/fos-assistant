@@ -147,6 +147,11 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     Optional<ConnectorAction> findByPublicIdForUpdate(@Param("publicId") UUID publicId);
 
 
+    /** 줄의 사용자 번호만 읽는다. 엔티티를 영속성 문맥에 올리지 않아, 뒤이은 {@link #findByIdForUpdate(Long)} 가 잠근 뒤의 최신 칸을 읽는다. */
+    @Query("select a.userId from ConnectorAction a where a.id = :id")
+    Optional<Long> findUserIdById(@Param("id") Long id);
+
+
     /** 결제 묶음 첫 줄처럼 번호로 아는 줄을 잠그고 읽는다. 사용자 줄을 먼저 잠근 뒤 부른다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from ConnectorAction a where a.id = :id")
@@ -190,7 +195,16 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<Long> findPaymentRootsWaitingBefore(@Param("before") Instant before);
 
 
-    /** 기다리는 결제 묶음 첫 줄의 번호다. 기동 정리가 쓴다. */
+    /** 다시 알림 시계가 도는 결제 묶음 첫 줄의 번호다. 다시 알림 일정이 쓴다. */
+    @Query("""
+            select a.id from ConnectorAction a
+            where a.paymentClockFrom is not null and a.paymentRootId = a.id and a.paymentFlow is not null
+            order by a.id
+            """)
+    List<Long> findPaymentRootsWithClock();
+
+
+    /** 기다리거나 할 일로 내린 결제 묶음 첫 줄의 번호다. 기동 정리가 쓴다. */
     @Query("""
             select a.id from ConnectorAction a
             where a.paymentWaitSince is not null and a.paymentRootId = a.id and a.paymentFlow is not null

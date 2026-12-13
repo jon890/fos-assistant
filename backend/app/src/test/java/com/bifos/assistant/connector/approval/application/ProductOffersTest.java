@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
@@ -839,7 +840,7 @@ class ProductOffersTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("결제 인증 대기가 만료되면 같은 결제를 다시 보내지 않고 결과 확인을 안내한다")
+    @DisplayName("한 번도 열지 않은 결제 인증 대기가 만료되면 같은 결제를 다시 보내지 않고 탭 확인 대신 결제 할 일로 내린다")
     void endsExpiredAuthenticationAsUnknown() throws Exception {
         var ready = prepareFinalPurchase();
         waitForPaymentAuthentication();
@@ -848,7 +849,10 @@ class ProductOffersTest extends ProductOfferTestBase {
 
         assertThat(resumes.endStale(now.plus(Duration.ofMinutes(31)))).isPositive();
 
-        assertUnknownPayment(actions.findByPublicId(waiting.publicId()).orElseThrow());
+        // 열어 본 인증의 결과 모름과 탭 확인은 PaymentFlowsTest 가, 할 일로 내린 뒤의 길은 PaymentRemindersTest 가 본다
+        var ended = actions.findByPublicId(waiting.publicId()).orElseThrow();
+        assertThat(ended.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(ended.handoff().outcome()).isEqualTo(HandoffOutcome.DEFERRED);
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
 

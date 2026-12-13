@@ -43,7 +43,7 @@ public final class FollowUpDtos {
         };
         return new FollowUpView(snapshot.publicId(), snapshot.title(), status, snapshot.dueAt(),
             snapshot.waiting(), snapshot.conversationPublicId(), snapshot.proposed(),
-            snapshot.createdAt(), snapshot.acceptedAt(), snapshot.closedAt());
+            snapshot.createdAt(), snapshot.acceptedAt(), snapshot.closedAt(), snapshot.paymentResumable());
     }
 
 

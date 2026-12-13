@@ -11,6 +11,7 @@ import java.util.UUID;
  * @param conversationPublicId 연결한 대화의 공개 식별자. 대화가 없거나 지워졌으면 null 이다. 눌러도 갈 곳이 없기 때문이다
  * @param proposed 에이전트가 제안한 줄인가
  * @param proposedByExecutionId 제안했거나 사용자가 시켜 바로 만든 실행의 번호. 사람이 화면에서 더했으면 null
+ * @param paymentResumable 결제 할 일이고 그 결제를 "지금 하기" 로 이어 갈 수 있는가(docs/features/connectors/payment-handoff/design.md)
  */
 public record FollowUpSnapshot(
     UUID publicId,
@@ -25,7 +26,8 @@ public record FollowUpSnapshot(
     Instant createdAt,
     Instant updatedAt,
     Instant acceptedAt,
-    Instant closedAt) {
+    Instant closedAt,
+    boolean paymentResumable) {
 
     /** 제목을 빼고 번호와 상태만 낸다. 제목을 로그에 남기지 않는다. */
     @Override

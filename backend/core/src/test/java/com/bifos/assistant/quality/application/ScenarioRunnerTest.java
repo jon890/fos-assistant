@@ -775,6 +775,6 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot card(FollowUpStatus status) {
         Instant now = Instant.now();
-        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null);
+        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false);
     }
 }
