@@ -218,6 +218,25 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("사이트 변경 뒤 연결만 요청한 로그인은 연결 카드와 이어 갈 일 없음 설정을 유지한다")
+    void resumesConnectOnlyAfterSiteChoice() {
+        var origin = executions.findById(ORIGIN).orElseThrow();
+        var connect = new ServiceConnectArgs("naver.com", false);
+        when(siteChanges.enabled()).thenReturn(true);
+        when(siteChanges.offer(OWNER, origin, "naver.com", "TAB1", null, connect))
+            .thenReturn(Optional.of(UUID.randomUUID()), Optional.empty());
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
+
+        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status())
+            .isEqualTo(BrowserLoginRequests.SITE_CHANGE_PENDING);
+        assertThat(requester.resumeConnect(OWNER, origin, "TAB1", connect, null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.SERVICE_CONNECT);
+        verify(bodies).sealArgs(saved.get(), connect.json());
+    }
+
+
+    @Test
     @DisplayName("연결만 부탁한 연결은 저장한 로그인으로 다시 로그인하면 줄 없이 다시 로그인 알림 뒤에 연결 알림 줄을 남긴다")
     void connectReloggedPostsConnectedNotice() {
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))

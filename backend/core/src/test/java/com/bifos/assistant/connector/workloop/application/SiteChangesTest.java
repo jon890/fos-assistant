@@ -94,12 +94,12 @@ class SiteChangesTest {
         when(origin.conversationId()).thenReturn(4L);
         when(runs.findById(5L)).thenReturn(Optional.of(origin));
         when(cards.dispatches(eq("CLAIMED"), eq(0L), any())).thenReturn(List.of(card));
-        when(requests.alreadyRequested(any(), eq(origin), eq("example.org"))).thenReturn(true, false);
+        when(requests.alreadyRequested(any(), eq(origin), any())).thenReturn(true, false);
 
         service.afterStart();
         verify(cards).transition(12L, 7L, "CLAIMED", "DONE");
         service.afterStart();
         verify(cards).transition(12L, 7L, "CLAIMED", "RETRY_REQUEST");
-        verify(requests, never()).resume(any(), any(), any(), any(), any());
+        verify(requests, never()).resume(any(), any(), any());
     }
 }

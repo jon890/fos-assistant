@@ -16,6 +16,7 @@ import java.time.Duration;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -68,6 +69,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private final ConnectorHandoffs handoffs;
     private final WorkLoopSiteChanges workChanges;
     private final ObjectProvider<BrowserLoginRequests> loginRequests;
+    private final ObjectProvider<ServiceConnectResumes> connections;
     private final WorkLoopLoginWaits loginWaits;
     private final ConnectorHandoffRepository handoffRows;
     private final Clock clock;
@@ -77,7 +79,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
 
     @Override
-    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
+    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect) {
         if (!settings.current().enabled() || origin.conversationId() == null) {
             return Optional.empty();
         }
@@ -93,7 +95,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                 var conflicts = conflicts(user, site);
                 var targets = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
                 if (!targets.isEmpty()) {
-                    return Optional.of(changes.offer(origin, site, tabId, guide, targets));
+                    return Optional.of(changes.offer(origin, site, tabId, guide, targets, connect));
                 }
                 for (var card : conflicts) {
                     close(card, HandoffOutcome.STOPPED, null, !Objects.equals(tabId, card.handoff().tab()));
@@ -233,7 +235,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         var conflicts = conflicts(user, plan.site());
         var current = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
         if (!plan.targets().containsAll(current)) {
-            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current);
+            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current, plan.connect());
             return false;
         }
         if (current.isEmpty()) {
@@ -260,18 +262,23 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     }
 
 
-    boolean alreadyRequested(CurrentUser user, AgentExecution origin, String site) {
-        return loginRequests.getObject().existingAt(user, origin.id(), site).isPresent();
+    boolean alreadyRequested(CurrentUser user, AgentExecution origin, SiteChangePlan plan) {
+        return plan.connect() == null ? loginRequests.getObject().existingAt(user, origin.id(), plan.site()).isPresent()
+            : connections.getObject().hasConnect(user, origin, plan.site());
     }
 
 
     /** 저장한 탭이 다른 사이트로 바뀌었으면 그 화면에서 인증하지 않는다. */
-    public void resume(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
+    public void resume(CurrentUser user, AgentExecution origin, SiteChangePlan plan) {
+        String site = plan.site();
+        String tabId = plan.tabId();
         if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id()) || pages.read(user.id(), tabId)
             .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
             throw BrowserLogins.busy();
         }
-        String result = loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, guide);
+        String result = plan.connect() == null
+            ? loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, plan.guide())
+            : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide());
         if (BrowserLoginRequests.CLOSED.equals(result) || BrowserLoginRequests.NO_CONVERSATION.equals(result)) {
             throw new ApiException(ErrorCode.PLAN_CHANGED, "login request changed");
         }

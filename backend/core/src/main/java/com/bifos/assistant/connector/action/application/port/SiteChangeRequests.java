@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.action.application.port;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,7 +20,13 @@ public interface SiteChangeRequests {
      *
      * @return 선택 카드 공개 번호. 비어 있으면 로그인 요청을 바로 이어도 된다
      */
-    Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide);
+    default Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
+        return offer(user, origin, site, tabId, guide, null);
+    }
+
+
+    /** 서비스 연결에서 요청하면 연결 뒤 할 일이 있는지도 함께 보존한다. */
+    Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect);
 
 
     /** 같은 사이트에 자동으로 로그인한 뒤 멈춘 작업을 깨운다. */

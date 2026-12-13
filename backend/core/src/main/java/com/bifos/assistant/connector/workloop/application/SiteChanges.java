@@ -19,6 +19,7 @@ import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeAnswer;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangePlan;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeView;
 import com.bifos.assistant.connector.workloop.infra.SiteChangeRepository;
@@ -74,7 +75,7 @@ public class SiteChanges {
 
 
     @Transactional
-    public UUID offer(AgentExecution origin, String site, String tabId, String guide, List<SiteChangeTarget> targets) {
+    public UUID offer(AgentExecution origin, String site, String tabId, String guide, List<SiteChangeTarget> targets, ServiceConnectArgs connect) {
         if (!settings.current().enabled() || targets.isEmpty() || origin.conversationId() == null) {
             throw changed();
         }
@@ -82,8 +83,8 @@ public class SiteChanges {
         var ordered = targets.stream().sorted(Comparator.comparing(SiteChangeTarget::handoffId)
             .thenComparing(SiteChangeTarget::subtaskId)).toList();
         var browser = browsers.findByUserId(origin.userId()).filter(b -> b.status() == UserBrowserStatus.RUNNING).orElseThrow(SiteChanges::changed);
-        String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.screenSince(), ordered));
-        String key = Sha256.hex(TOOL + ":" + origin.userId() + ":" + origin.id() + ":" + site + ":" + browser.screenSince() + ":" + JSON.writeValueAsString(ordered));
+        String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.screenSince(), ordered, connect));
+        String key = Sha256.hex(TOOL + ":" + origin.userId() + ":" + origin.id() + ":" + site + ":" + (connect == null ? "login" : connect.json()) + ":" + browser.screenSince() + ":" + JSON.writeValueAsString(ordered));
         return actions.findByDedupeKey(key).orElseGet(() -> {
             Instant now = clock.instant();
             var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
@@ -203,14 +204,14 @@ public class SiteChanges {
             var origin = origin(card);
             if (interrupted) {
                 // 이미 만들어진 로그인 시도를 먼저 찾는다. 외부 조작을 보냈는지 모르면 재전송하지 않는다.
-                if (!requests.getObject().alreadyRequested(user, origin, plan.site())) {
+                if (!requests.getObject().alreadyRequested(user, origin, plan)) {
                     next = "RETRY_REQUEST";
                 }
             } else {
                 if (!sameBrowser(user, plan)) {
                     throw changed();
                 }
-                requests.getObject().resume(user, origin, plan.site(), plan.tabId(), plan.guide());
+                requests.getObject().resume(user, origin, plan);
             }
         } catch (RuntimeException ex) {
             next = "RETRY_REQUEST";

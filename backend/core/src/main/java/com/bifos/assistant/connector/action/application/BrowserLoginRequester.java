@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
+import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
@@ -59,7 +60,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class BrowserLoginRequester implements BrowserLoginRequests {
+class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResumes {
 
     /** 줄의 판정이다. 승인 없이 지난 줄이고 상시 허락과 대화 허락이 없다. */
     static final ToolPolicyDecision DECISION = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
@@ -295,6 +296,18 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     }
 
 
+    @Override
+    public String resumeConnect(CurrentUser user, AgentExecution origin, String tabId, ServiceConnectArgs connect, String guide) {
+        return request(user, origin, tabId, connectKey(user, origin, connect.site()), ControlPlaneActions.SERVICE_CONNECT, connect, guide).status();
+    }
+
+
+    @Override
+    public boolean hasConnect(CurrentUser user, AgentExecution origin, String site) {
+        return actions.findByDedupeKey(connectKey(user, origin, site)).isPresent();
+    }
+
+
     private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
         String guide) {
         Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
@@ -304,7 +317,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         }
         if (siteChanges.enabled()) {
             String requestedSite = connect == null ? site(user.id(), tabId).orElseThrow(BrowserLogins::busy) : connect.site();
-            var choice = siteChanges.offer(user, origin, requestedSite, tabId, guide);
+            var choice = siteChanges.offer(user, origin, requestedSite, tabId, guide, connect);
             if (choice.isPresent()) {
                 return new ConnectRequested(SITE_CHANGE_PENDING, choice.get());
             }
