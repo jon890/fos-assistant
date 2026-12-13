@@ -188,6 +188,9 @@ async function readOptions(
     const api = page ? await apiProduct(url, page) : null;
     if (api === null) notFound(raw, tool);
     ({ value, product } = api);
+    // 응답에서 필수 옵션을 읽었으면 아래 응답 덮기 경로처럼 추가 옵션을 화면에서 함께 읽는다(PR #1837 리뷰).
+    if (page && !product.options_unknown && product.options.length > 0)
+      return { value, product: await withSupplements(product, page) };
   }
   if (!product.options_unknown || !page) return { value, product };
   const reasons: OptionsUnknownReason[] = [];
@@ -197,16 +200,8 @@ async function readOptions(
     const body = await page.response(productApi(no), page.apiWaitMs);
     const merged = withApiOptions(value, parseJson(body));
     const parsed = parseStoreProduct(merged, url);
-    if (parsed !== null && !parsed.options_unknown) {
-      // 추가 옵션은 응답 칸 꼴을 재지 않아 화면 드롭다운에서 누르지 않고 한 번 읽는다(PR #1026 리뷰).
-      const supplements = parseScreenSupplements(
-        parseJson(await page.evaluate(PRODUCT_SCREEN_OPTIONS)),
-      );
-      return {
-        value: merged,
-        product: supplements.length ? { ...parsed, supplements } : parsed,
-      };
-    }
+    if (parsed !== null && !parsed.options_unknown)
+      return { value: merged, product: await withSupplements(parsed, page) };
   }
   reasons.push("api_not_loaded");
   const drawnBy = Date.now() + Math.min(page.optionWaitMs, page.remaining());
@@ -259,6 +254,17 @@ async function readOptions(
       };
     await Bun.sleep(Math.min(OPTION_POLL_MS, Math.max(1, until - Date.now())));
   }
+}
+
+/**
+ * 필수 옵션을 상품 요청 응답에서 읽은 상품에 화면 드롭다운의 추가 옵션을 더한다. 누르지 않고 한 번 읽는다.
+ * 추가 옵션은 응답 칸 꼴을 재지 않아 화면에서 읽는다(PR #1026 리뷰). 그려진 추가 옵션이 없으면 상품을 그대로 둔다.
+ */
+async function withSupplements(product: StoreRead["product"], page: Page) {
+  const supplements = parseScreenSupplements(
+    parseJson(await page.evaluate(PRODUCT_SCREEN_OPTIONS)),
+  );
+  return supplements.length ? { ...product, supplements } : product;
 }
 
 /**

@@ -241,27 +241,33 @@ test("옵션은 상품 요청 응답의 조합에서 가격과 재고까지 읽�
   expect(clicks()).toHaveLength(0);
 });
 
-test("필수 옵션을 상품 요청 응답에서 읽어도 화면 드롭다운의 추가 옵션은 누르지 않고 함께 낸다", async () => {
-  const { body } = await detail({
-    product: OPTION_PRODUCT,
-    productApi: PRODUCT_API,
-    screenOptions: {
-      required: SCREEN.required,
-      supplements: [{ name: "함께 사요", values: ["합성 받침 (+2,000원)"] }],
-    },
-  });
-  expect(body.options[0].values[1]).toEqual({
-    label: "합성 대",
-    extra_krw: 4000,
-    sold_out: true,
-  });
-  expect(body.supplements).toEqual([
-    {
-      name: "함께 사요",
-      values: [{ label: "합성 받침", extra_krw: 2000, sold_out: null }],
-    },
-  ]);
-  expect(clicks()).toHaveLength(0);
+test("필수 옵션을 상품 요청 응답에서 읽어도 화면 드롭다운의 추가 옵션은 누르지 않고 함께 낸다. 상태에 상품이 없어 응답이 상품 전체여도 같다", async () => {
+  for (const [product, productApi] of [
+    [OPTION_PRODUCT, PRODUCT_API],
+    [null, API_ONLY_PRODUCT],
+  ] as const) {
+    const { body } = await detail({
+      product,
+      productApi,
+      screenOptions: {
+        required: SCREEN.required,
+        supplements: [{ name: "함께 사요", values: ["합성 받침 (+2,000원)"] }],
+      },
+    });
+    expect(body.options[0].values[1]).toEqual({
+      label: "합성 대",
+      extra_krw: 4000,
+      sold_out: true,
+    });
+    expect(body.supplements).toEqual([
+      {
+        name: "함께 사요",
+        values: [{ label: "합성 받침", extra_krw: 2000, sold_out: null }],
+      },
+    ]);
+    expect(clicks()).toHaveLength(0);
+    shop!.stop();
+  }
 });
 
 test("주문서 준비도 상품 요청 응답의 조합으로 고른 옵션의 추가 금액과 품절을 맞춘다", async () => {
