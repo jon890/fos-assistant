@@ -284,7 +284,10 @@ test(
           "payment_handoff_required" in sheet &&
             sheet.payment_handoff_required === true,
         );
-        const handed = await tool([click("e1")], true);
+        const handed = await tool(
+          store === "naver-delivery" ? [click("e1")] : [],
+          true,
+        );
         assert.ok("status" in handed && handed.status === "handed_off");
         assert.deepEqual(
           await sessions.run("evaluation.close", "system", opened, signal),
@@ -308,6 +311,7 @@ test(
   { skip: !executablePath },
   async () => {
     for (const attempted of [
+      { handoff: true },
       { tabId: "other" },
       { url: "https://other.invalid" },
       { steps: [{ ref: "e1", action: "submit" }] },

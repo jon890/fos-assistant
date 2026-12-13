@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import java.util.Set;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -79,7 +80,7 @@ public class McpCallerResolver {
         if (RunSession.synthetic(context.rootSessionId()) || RunSession.synthetic(context.sessionId())
             || RunSession.synthetic(origin.hermesSessionId())) {
             if (!user.evaluation() || !RunSession.synthetic(context.rootSessionId()) || !RunSession.synthetic(origin.hermesSessionId())
-                || !Set.of(McpTaskKnowledgeRead.NAME, BrowserScreenTools.READ, BrowserScreenTools.CLICK, BrowserScreenTools.ACT).contains(toolName)) {
+                || !Set.of(McpTaskKnowledgeRead.NAME, BrowserScreenTools.READ, BrowserScreenTools.CLICK, BrowserScreenTools.ACT, McpPaymentTools.HANDOFF).contains(toolName)) {
                 throw reject(toolName, "합성 평가 세션에서 허용하지 않는 호출이다");
             }
         }
