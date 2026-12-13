@@ -48,6 +48,13 @@ public interface PaymentFlowHooks {
     void authenticationEnded(Long rootId, Long approvalActionId);
 
 
+    /**
+     * 실행 줄 정리({@code settleAll})가 끊긴 승인 줄을 끝냈다. 그 승인 줄이 지금 시도인 다시 누르기 중({@code RESUBMITTING}) 묶음을 결과 모름으로 닫는다. 서버가 살아
+     * 있는 동안 결과 저장이 실패해 남은 묶음을 다음 기동까지 두지 않으려는 것이다(설계 「기동 정리」 표의 {@code RESUBMITTING} 줄).
+     */
+    void resubmitInterrupted(Long rootId, Long approvalActionId);
+
+
     /** 카드가 붙은 묶음을 닫는 까닭이다. */
     enum EndReason {
         /** 승인한 결제가 끝났다. 금액이 바뀐 실패는 다시 연 카드를 기다린다. */

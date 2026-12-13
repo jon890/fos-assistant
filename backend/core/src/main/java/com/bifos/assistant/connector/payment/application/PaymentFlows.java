@@ -477,6 +477,21 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void resubmitInterrupted(Long rootId, Long approvalActionId) {
+        if (rootId == null) {
+            return;
+        }
+        lock(rootId).filter(locked -> locked.flow().phase() == PaymentPhase.RESUBMITTING
+            && Objects.equals(locked.flow().attemptActionId(), approvalActionId)).ifPresent(locked -> {
+                // 승인 줄은 이미 끝 상태라 묶음만 닫는다. 기동 정리와 같은 phase 조건이라 먼저 닿은 쪽 하나만 닫는다
+                close(locked, false, clock.instant());
+                log.info("끊긴 다시 누르기의 결제 묶음을 결과 모름으로 닫음 rootId={}", rootId);
+            });
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void authenticationEnded(Long rootId, Long approvalActionId) {
         if (rootId == null) {
             return;

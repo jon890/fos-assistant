@@ -272,6 +272,14 @@ public class PurchasePaymentExecutions {
     }
 
 
+    /** 실행 줄 정리가 끊긴 승인 줄을 끝냈다. 그 줄로 다시 누르던 결제 묶음을 결과 모름으로 닫는다. 사용자와 승인 줄을 잠근 트랜잭션에서 부른다. */
+    void resubmitInterrupted(ConnectorAction action) {
+        if (action.paymentRootId() != null && action.status() != ActionStatus.WAITING && action.status() != ActionStatus.EXECUTING) {
+            paymentFlows.getObject().resubmitInterrupted(action.paymentRootId(), action.id());
+        }
+    }
+
+
     /** 인증 기다림이 묶음 밖에서 끝났다. 그 승인 줄을 지금 시도로 둔 결제 묶음을 결과 모름으로 닫는다. */
     void authenticationEnded(ConnectorAction action) {
         if (action.paymentRootId() != null) {
