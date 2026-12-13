@@ -16,6 +16,7 @@ import {
 import { viewHandoff } from "@/lib/handoff-api";
 import {
   handoffSiteName,
+  paymentReopened,
   stageActions,
   stageGuide,
   stageKind,
@@ -116,11 +117,14 @@ export function HandoffScreen({
   const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const actions = handoffActions(handoff.need);
   const [left, right] = stageActions({ kind: "handoff", need: handoff.need });
+  // 새로 띄운 결제 화면의 까닭은 화면을 닫을 때까지 남고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞선다(payment-handoff 스펙 DECISION25)
+  const reopened = paymentReopened(handoff);
   const line = stageLine({
     need: handoff.need,
     siteName: handoffSiteName(handoff),
     changed,
     doneLabel: left.label,
+    reopened,
   });
 
   return (
@@ -140,7 +144,7 @@ export function HandoffScreen({
           <ScreenBar
             ctx={ctx}
             line={line}
-            guide={stageGuide(handoff.guide, changed)}
+            guide={stageGuide(handoff.guide, changed, reopened)}
             kind={stageKind(handoff.need)}
             tools
             left={{ label: left.label, onClick: () => onDone(actions[0]) }}
