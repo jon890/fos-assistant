@@ -27,6 +27,27 @@ class ConnectorCheckoutPagesTest {
 
 
     @Test
+    @DisplayName("잘못된 선언의 판매처를 식별하지 못하면 앞서 다른 판매처를 식별했어도 모든 조작을 막는다")
+    void unidentifiedInvalidNavigationStopsAllActions() {
+        ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
+        var json = JsonMapper.builder().build();
+        ConnectorManifest known = mock(ConnectorManifest.class);
+        when(known.ownedSites()).thenReturn(List.of("known.example.com"));
+        when(known.executionGuard()).thenReturn(json.readTree("""
+            {"navigation":{"checkout_pages":[],"avoid_labels":[]}}"""));
+        ConnectorManifest unknown = mock(ConnectorManifest.class);
+        when(unknown.ownedSites()).thenReturn(List.of());
+        when(unknown.executionGuard()).thenReturn(json.readTree("""
+            {"navigation":{"checkout_pages":["shop.example.org/cart/step2"],"avoid_labels":[]}}"""));
+        when(catalog.manifests()).thenReturn(List.of(known, unknown));
+
+        var blocked = new ConnectorCheckoutPages(catalog).blocked();
+        assertThat(blocked.test("https://shop.example.org/cart/step2")).isTrue();
+        assertThat(blocked.test("https://other.example.org/posts")).isTrue();
+    }
+
+
+    @Test
     @DisplayName("한 판매처의 주문서 선언이 잘못되면 그 판매처의 호스트만 막고 다른 판매처의 주문서 규칙은 지킨다")
     void isolatesInvalidNavigation() {
         ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);

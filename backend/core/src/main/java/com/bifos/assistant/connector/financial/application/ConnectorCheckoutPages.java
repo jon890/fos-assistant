@@ -31,7 +31,12 @@ class ConnectorCheckoutPages implements BrowserCheckoutPages {
                 ConnectorPurchaseNavigation.read(manifest).ifPresent(valid::add);
             } catch (IllegalArgumentException ex) {
                 log.warn("판매처의 주문서 주소 선언을 읽지 못했다 connector={}", manifest.id());
-                collectHosts(manifest, invalidHosts);
+                Set<String> hosts = declaredHosts(manifest);
+                if (hosts.isEmpty()) {
+                    // 어느 판매처의 요청인지 가릴 수 없으므로 다른 판매처의 호스트가 있어도 모두 멈춘다.
+                    return url -> true;
+                }
+                invalidHosts.addAll(hosts);
             }
         }
         return url -> valid.stream().anyMatch(navigation -> navigation.checkout(url))
@@ -40,8 +45,8 @@ class ConnectorCheckoutPages implements BrowserCheckoutPages {
 
 
     /** 경로를 신뢰할 수 없으면 그 판매처가 맡는 호스트와 선언에서 식별할 수 있는 주문서 호스트를 통째로 막는다. */
-    private static void collectHosts(ConnectorManifest manifest, Set<String> hosts) {
-        hosts.addAll(manifest.ownedSites());
+    private static Set<String> declaredHosts(ConnectorManifest manifest) {
+        var hosts = new HashSet<>(manifest.ownedSites());
         var pages = manifest.executionGuard().path("navigation").path("checkout_pages");
         if (pages.isString()) {
             hosts.add(WebHosts.host(pages.stringValue()));
@@ -52,6 +57,7 @@ class ConnectorCheckoutPages implements BrowserCheckoutPages {
                 }
             }
         }
-        hosts.remove("");
+        hosts.removeIf(String::isBlank);
+        return hosts;
     }
 }
