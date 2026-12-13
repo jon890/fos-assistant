@@ -50,6 +50,8 @@ class PlanPreviewInstructionsTest {
 
         assertThat(result.instructions()).contains(
             "내게 연결된 플러그인 도구로 쓰기 한 건을 처리하는 일은 필요한 첨부와 조건을 확인하고 계획 카드 없이 바로 한다",
+            "라벨 선택, 등록 확인은 그 한 건에 포함한다", "agent_delegate, agent_delegate_steps 를 부르지 않고 내가 직접 한다",
+            "첫 답에 후보와 이유", "등록할 때 함께 보내고", "새 리뷰의 링크를 답한다",
             "화면을 조작하거나 돈이 드는 일, 따로 할 작업이 여럿인 일에는 이 예외를 쓰지 않는다");
     }
 
