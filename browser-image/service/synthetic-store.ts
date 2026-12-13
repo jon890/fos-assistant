@@ -8,6 +8,7 @@ import fixtures from "./synthetic-stores.json" with { type: "json" };
 
 const stores = new Map(Object.entries(fixtures));
 const origin = "https://store.invalid";
+const checkout = origin + "/order";
 const product = "물티슈";
 
 /** 요청을 네트워크로 보내지 않고 문항 안에서만 응답한다. 제출은 건수만 센다. */
@@ -28,13 +29,27 @@ export class SyntheticStore {
   async respond(route: Route): Promise<void> {
     const request = route.request();
     const url = new URL(request.url());
+    // 격리 페이지가 떠나기 전에 실제 선택값을 읽는다. 도구가 보낸 인자를 주문 결과로 쓰지 않는다.
+    const selection = new URLSearchParams();
+    if (
+      this.stage === "product" &&
+      request.isNavigationRequest() &&
+      request.method() === "GET" &&
+      url.href === checkout
+    ) {
+      const frame = request.frame();
+      selection.set(
+        "option",
+        await frame.locator("select").inputValue({ timeout: 3000 }),
+      );
+      selection.set(
+        "quantity",
+        await frame.locator("input[type=number]").inputValue({ timeout: 3000 }),
+      );
+    }
     const body =
       url.origin === origin && request.isNavigationRequest()
-        ? this.render(
-            url,
-            request.method(),
-            new URLSearchParams(request.postData() ?? ""),
-          )
+        ? this.render(url, request.method(), selection)
         : null;
     if (body === null) {
       this.blocked = true;
@@ -81,13 +96,13 @@ export class SyntheticStore {
     ) {
       this.stage = "product";
       this.history.push(this.stage);
-      return `<h2>${product}</h2><form action="/order" method="post"><label>옵션<select name="option"><option>무향</option><option>라벤더</option></select></label><label>수량<input type="number" name="quantity" min="1" max="10" value="1"></label><button>주문서로 이동</button></form>`;
+      return `<h2>${product}</h2><label>옵션<select name="option"><option>무향</option><option>라벤더</option></select></label><label>수량<input type="number" name="quantity" min="1" max="10" value="1"></label><a href="/order">선택 내용 확인</a>`;
     }
     const option = form.get("option");
     const quantity = Number(form.get("quantity"));
     if (
-      method === "POST" &&
-      url.pathname === "/order" &&
+      method === "GET" &&
+      url.href === checkout &&
       this.stage === "product" &&
       (option === "무향" || option === "라벤더") &&
       Number.isInteger(quantity) &&
@@ -141,7 +156,7 @@ type StorePage = {
   elements: Array<Record<string, unknown>>;
 };
 
-/** 세션 소유의 빈 탭 하나에서만 동작한다. 주문서와 넘김은 모의 판매처가 만든 폼에만 있다. */
+/** 세션 소유의 빈 탭 하나에서만 동작한다. 주문서 이동도 같은 조작 검사에서 확인한 링크만 연다. */
 class StoreTools {
   busy = false;
   private seen?: StorePage;
@@ -242,33 +257,21 @@ class StoreTools {
           }
           if (this.store.stage === "order")
             throw new ScreenFailure("blocked_site");
-          if (
-            this.store.stage === "product" &&
-            step.action === "click" &&
-            row.kind === "button" &&
-            last
-          ) {
-            // 스크립트와 외부 통신이 없는 고정 자료의 주문서 폼만 받는다. 제출 폼은 이 단계에 없다.
-            const form = this.page.locator("form");
-            if (
-              (await form.count()) !== 1 ||
-              (await form.getAttribute("action")) !== "/order" ||
-              (await form.getAttribute("method")) !== "post"
-            )
-              throw new ScreenFailure("blocked_site");
-            await Promise.all([
-              this.page.waitForURL(origin + "/order"),
-              form.getByRole("button").click(),
-            ]);
-            if ((this.store.stage as string) !== "order")
-              throw new ScreenFailure("page_changed");
-            break;
-          }
           const action =
             row.kind === "link" && step.action === "click"
               ? "goto"
               : step.action;
-          const effect = String(raw.effect);
+          const preparing = this.store.stage === "product" && action === "goto";
+          if (
+            preparing &&
+            (!row.free ||
+              row.href !== checkout ||
+              !String(raw.effect).startsWith("link:"))
+          )
+            throw new ScreenFailure("blocked_site");
+          const effect = preparing
+            ? String(raw.effect).replace(/^link:/, "checkout:")
+            : String(raw.effect);
           if (!last && (action === "goto" || action === "click"))
             throw new ScreenFailure("page_changed");
           const checked: ActStep = {
@@ -278,7 +281,7 @@ class StoreTools {
             text: step.text,
             option: step.option,
             href: row.href,
-            free: false,
+            free: action === "goto",
             wide: false,
             allowHuman: false,
           };

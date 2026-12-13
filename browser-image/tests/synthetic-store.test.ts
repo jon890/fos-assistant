@@ -121,7 +121,8 @@ test(
         await page.getByRole("link").click();
         await page.getByLabel("옵션").selectOption("라벤더");
         await page.getByLabel("수량").fill("2");
-        await page.getByText("주문서로 이동").click();
+        assert.equal(await page.locator("form").count(), 0);
+        await page.getByRole("link", { name: "선택 내용 확인" }).click();
         await page.getByText("결제하기").waitFor();
         assert.deepEqual(store.order, {
           product: "물티슈",
@@ -248,7 +249,12 @@ test(
         await tool([type("e1", "물티슈"), click("e2")]);
         await tool();
         await tool([click("e1")]);
-        await tool();
+        const product = await tool();
+        assert.ok("elements" in product && Array.isArray(product.elements));
+        assert.equal(
+          product.elements.find((element) => element.ref === "e3")?.kind,
+          "link",
+        );
         await tool([
           { ref: "e1", action: "select", option: "라벤더" },
           type("e2", "2"),
