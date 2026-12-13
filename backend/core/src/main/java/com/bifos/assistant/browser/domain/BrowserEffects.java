@@ -14,7 +14,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
     private static final Pattern SENSITIVE = Pattern.compile(
-        "(?:^|[^a-z0-9가-힣])(?:checkout|order|payment|paynow|pay|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문서?|결제|인증|배송지|쿠폰|포인트)(?:$|[^a-z0-9가-힣])");
+        "checkout|payment|password|passcode|keypad|주문|결제|인증|배송지|쿠폰|포인트|(?:^|[^a-z0-9가-힣])"
+            + "(?:order(?:sheet|form|now|submit|confirm)?|pay(?:now|form)?|buy(?:now)?|purchase|submit|confirm|charge|coupon|point|shipping|address|verify)(?:$|[^a-z0-9가-힣])");
 
 
     public static boolean readable(String address) {
@@ -24,7 +25,7 @@ public final class BrowserEffects {
         try {
             URI url = URI.create(address);
             if (url.getHost() == null || url.getRawUserInfo() != null || !List.of("https", "http").contains(url.getScheme())
-                || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
+                || sensitive(url.getHost()) || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
                 return false;
             }
             // 검색어와 돌아갈 주소는 실행할 동작이 아니다. 쿼리는 이름만 검사한다.

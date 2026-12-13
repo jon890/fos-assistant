@@ -5,7 +5,11 @@
 // 계약과 판정 순서는 docs/features/browser/browser-service/design.md 의 "3단계 바꾸는 동작" 이 갖는다.
 
 import type { CDPSession, Page } from "playwright-core";
-import { elementSelector, pageExpression } from "./page-read.ts";
+import {
+  elementSelector,
+  pageExpression,
+  readableAddress,
+} from "./page-read.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import {
   locate,
@@ -18,6 +22,8 @@ import {
   type TargetState,
   unchanged,
 } from "./targets.ts";
+
+export { readableAddress };
 
 /** 요소 하나를 다루는 기다림 상한이다. 옮기기 전 CDP 명령의 상한과 같다. */
 export const STEP_TIMEOUT_MS = 10_000;
@@ -87,25 +93,6 @@ export interface ActDriver {
     },
   ): Promise<{ ok?: boolean; cleared?: boolean; destination?: string }>;
   goto(url: string, timeout: number): Promise<void>;
-}
-
-const sensitive =
-  /%|(?:^|[^a-z0-9가-힣])(?:checkout|order|payment|paynow|pay|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문서?|결제|인증|배송지|쿠폰|포인트)(?:$|[^a-z0-9가-힣])/i;
-
-export function readableAddress(address: string) {
-  try {
-    const url = new URL(address);
-    return (
-      ["http:", "https:"].includes(url.protocol) &&
-      !url.username &&
-      !url.password &&
-      !sensitive.test(decodeURIComponent(url.pathname)) &&
-      !sensitive.test(decodeURIComponent(url.hash)) &&
-      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
-    );
-  } catch {
-    return false;
-  }
 }
 
 function validEffect(step: ActStep, actual: unknown) {

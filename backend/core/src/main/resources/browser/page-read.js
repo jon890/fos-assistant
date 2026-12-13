@@ -1,7 +1,7 @@
 // 이 파일은 browser-image/service/page-read.ts 에서 만든다. 직접 고치지 않는다.
 // 다시 만들기: node scripts/dev/generate-page-read.ts
 // 명령 자리에 null(읽기)이나 요소 하나를 다루는 명령(JSON)을, 금융 도메인 자리에 financial-domains.json 을 넣어 식으로 쓴다.
-((command, limits, financialDomains) => {
+((command, limits, financialDomains, readableAddress) => {
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
@@ -212,11 +212,7 @@
   const sensitive =
     /checkout|payment|passcode|password|keypad|주문서|결제수단|배송지|인증번호|비밀번호|포인트 사용|쿠폰 적용/i;
   const locked =
-    location.pathname
-      .split("/")
-      .some((part) =>
-        /^(checkout|payment|passcode|password|keypad)$/i.test(part),
-      ) ||
+    !readableAddress(location.href) ||
     sensitive.test(document.title) ||
     /배송지|쿠폰 적용|포인트 사용|결제수단|인증번호|비밀번호|보안 키패드/.test(
       document.body?.innerText ?? "",
@@ -568,4 +564,21 @@
     elements,
     elements_truncated: more,
   };
-})(__COMMAND__,{"MAX_TEXT":20000,"MAX_ELEMENTS":150,"MAX_HUMAN_EXTRA":30,"MAX_PAYMENT_EXTRA":10,"MAX_REF":9999,"MAX_OPTIONS":100,"MAX_ALL_OPTIONS":400},__FINANCIAL_DOMAINS__)
+})(__COMMAND__,{"MAX_TEXT":20000,"MAX_ELEMENTS":150,"MAX_HUMAN_EXTRA":30,"MAX_PAYMENT_EXTRA":10,"MAX_REF":9999,"MAX_OPTIONS":100,"MAX_ALL_OPTIONS":400},__FINANCIAL_DOMAINS__,function readableAddress(address        ) {
+  const sensitive =
+    /%|checkout|payment|password|passcode|keypad|주문|결제|인증|배송지|쿠폰|포인트|(?:^|[^a-z0-9가-힣])(?:order(?:sheet|form|now|submit|confirm)?|pay(?:now|form)?|buy(?:now)?|purchase|submit|confirm|charge|coupon|point|shipping|address|verify)(?:$|[^a-z0-9가-힣])/i;
+  try {
+    const url = new URL(address);
+    return (
+      ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !sensitive.test(url.hostname) &&
+      !sensitive.test(decodeURIComponent(url.pathname)) &&
+      !sensitive.test(decodeURIComponent(url.hash)) &&
+      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
+    );
+  } catch {
+    return false;
+  }
+})

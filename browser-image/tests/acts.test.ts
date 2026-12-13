@@ -1103,9 +1103,20 @@ test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리
     "item?%70ay=1",
     "%2573ubmit",
     "#/order",
+    "주문하기",
+    "결제하기",
+    "주문서작성",
+    "orderSheet",
+    "buyNow",
+    "paymentForm",
+    "order_form",
+    "Checkout.html",
   ]) {
     assert.equal(readableAddress("https://shop.test/" + path), false, path);
   }
+  assert.equal(readableAddress("https://checkout.example.com/"), false);
+  assert.equal(readableAddress("https://pay.example.com/"), false);
+  assert.equal(readableAddress("https://border.example.com/"), true);
 });
 
 test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이 되면 멈춘다", async () => {

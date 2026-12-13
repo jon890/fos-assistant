@@ -1,7 +1,27 @@
 import { limits, financialDomains } from "./read-values.ts";
 
+// 이동 검사와 격리된 화면 읽기가 같은 기준을 쓴다. 검색어와 로그인 뒤 돌아갈 주소는 검사하지 않는다.
+export function readableAddress(address: string) {
+  const sensitive =
+    /%|checkout|payment|password|passcode|keypad|주문|결제|인증|배송지|쿠폰|포인트|(?:^|[^a-z0-9가-힣])(?:order(?:sheet|form|now|submit|confirm)?|pay(?:now|form)?|buy(?:now)?|purchase|submit|confirm|charge|coupon|point|shipping|address|verify)(?:$|[^a-z0-9가-힣])/i;
+  try {
+    const url = new URL(address);
+    return (
+      ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !sensitive.test(url.hostname) &&
+      !sensitive.test(decodeURIComponent(url.pathname)) &&
+      !sensitive.test(decodeURIComponent(url.hash)) &&
+      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 값은 인자로 넘긴다.
-const readPage = (command, limits, financialDomains) => {
+const readPage = (command, limits, financialDomains, readableAddress) => {
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
@@ -212,11 +232,7 @@ const readPage = (command, limits, financialDomains) => {
   const sensitive =
     /checkout|payment|passcode|password|keypad|주문서|결제수단|배송지|인증번호|비밀번호|포인트 사용|쿠폰 적용/i;
   const locked =
-    location.pathname
-      .split("/")
-      .some((part) =>
-        /^(checkout|payment|passcode|password|keypad)$/i.test(part),
-      ) ||
+    !readableAddress(location.href) ||
     sensitive.test(document.title) ||
     /배송지|쿠폰 적용|포인트 사용|결제수단|인증번호|비밀번호|보안 키패드/.test(
       document.body?.innerText ?? "",
@@ -576,7 +592,7 @@ const readPage = (command, limits, financialDomains) => {
  * 격리된 실행 공간에서 돌므로 페이지 스크립트가 바꿔 끼운 내장 함수가 판정에 닿지 못한다.
  */
 export function selectorEngine(): string {
-  const engine = (read, limits, financialDomains) => {
+  const engine = (read, limits, financialDomains, readableAddress) => {
     const find = (root, selector) => {
       const binary = atob(selector.replace(/-/g, "+").replace(/_/g, "/"));
       const command = JSON.parse(
@@ -588,6 +604,7 @@ export function selectorEngine(): string {
         { ...command, op: "locate" },
         limits,
         financialDomains,
+        readableAddress,
       );
       return found.ok && root.contains(found.el) ? found.el : null;
     };
@@ -599,7 +616,7 @@ export function selectorEngine(): string {
       },
     };
   };
-  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${JSON.stringify(financialDomains)})`;
+  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${JSON.stringify(financialDomains)},${readableAddress.toString()})`;
 }
 
 /** 선택자 엔진에 넘길 선택자다. engine 은 그 연결에 등록한 엔진 이름이다. 본문에 선택자 문법의 글자가 남지 않게 base64url 로 싼다. */
@@ -610,5 +627,5 @@ export function elementSelector(engine: string, command: object): string {
 }
 
 export function pageExpression(command: object | null = null): string {
-  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${JSON.stringify(financialDomains)})`;
+  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${JSON.stringify(financialDomains)},${readableAddress.toString()})`;
 }
