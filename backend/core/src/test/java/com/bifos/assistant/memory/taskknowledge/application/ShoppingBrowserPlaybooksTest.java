@@ -43,6 +43,11 @@ class ShoppingBrowserPlaybooksTest {
             assertThat(sections).filteredOn(section -> section.key().startsWith("browser-"))
                 .containsExactlyElementsOf(PlaybookRoutes.select(current, true).playbook().sections());
             assertThat(sections).extracting(Playbook.Section::key).contains("browser-search", "browser-product", "browser-checkout", "browser-orders");
+            if (site.equals("coupang")) {
+                assertThat(sections).extracting(Playbook.Section::key).contains(PlaybookFormat.TERMS, "browser-terms");
+                assertThat(sections).filteredOn(section -> section.key().equals("browser-terms")).singleElement()
+                    .satisfies(section -> assertThat(section.body()).contains("사전 서면 승인", "로그인", "본인 확인", "결제", "대량 조회"));
+            }
             assertThat(sections).filteredOn(section -> section.key().equals("browser-checkout")).singleElement()
                 .satisfies(section -> assertThat(section.body()).contains("payment_handoff", "ORDER_SHEET"));
             assertThat(history(site)).endsWith(original);
