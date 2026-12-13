@@ -16,7 +16,7 @@
 
 - 답 저장은 `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnLifecycle.java` 의 `finish` 와 `finishCheck` 다. `finish` 는 예약 작업의 알림 요약 줄(`NoticeSummary.split`)을 떼어 낸 뒤 `transactions.execute` 안에서 답을 저장한다. 그 트랜잭션 안에서 줄을 정해 붙인다.
 - `chat/turn/application` 은 클래스 29개라 `AnswerSiteNotices` 하나를 둘 수 있다.
-- 범위의 실행: 새 질문, 다시 생성, 그만둔 뒤 마무리, 예약 작업, 먼저 살펴보기는 이번 실행 하나. `TurnIntent.LoginContinuation` 은 이번 실행과 `originExecutionId`. `TurnIntent.DelegationResults` 는 이번 실행과 이 turn 이 결과를 전하는 하위 작업들의 실행이다. 지금 `DeliveryAttemptRef` 로 하위 작업 실행을 찾는 조회가 없으므로, 그 turn 이 전하는 결과 항목(`DELEGATION_RESULT`)이 가리키는 하위 작업의 실행 번호를 읽는 조회를 `chat.delivery` 에 더한다.
+- 범위의 실행: 새 질문, 다시 생성, 그만둔 뒤 마무리, 예약 작업, 먼저 살펴보기는 이번 실행 하나. `TurnIntent.LoginContinuation` 은 이번 실행과 `originExecutionId`. `TurnIntent.DelegationResults` 는 이번 실행과 이 turn 이 결과를 전하는 하위 작업들의 실행이다. 하위 작업들의 실행은 이미 있는 `OpenWorkInstructions.deliveredExecutions` 가 그 turn 이 전하는 결과 항목에서 읽으므로 그것을 쓰고 `chat.delivery` 는 고치지 않는다.
 - 하위 작업이 낸 카드에서 `LoginContinuation.originExecutionId` 와 `LoginEntry.judgeOrigin` 이 같은 실행인지 테스트로 고정한다. 다르면 `LoginContinuation` 범위에 `judgeOrigin` 의 실행을 넣는다(설계 "켠 사실의 기록").
 - 사이트 이름은 `LoginSites.name`(`backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java`)이고 이름표에 `coupang.com` 의 "쿠팡" 을 더한다. 보이는 이름 표이고 동작 분기가 아니다.
 
@@ -81,9 +81,11 @@ orch slot heavy -- pnpm --dir web test:browser login-keep-script.spec.ts login-k
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/AnswerSiteNotices.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnLifecycle.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/ExecutionEventRepository.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/ModelTraceWriter.java` | 수정 (범위 실행의 `LOGIN_KEPT` 사이트 읽기) |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/chat/LoginKeepNoticeTurnTest.java` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/domain/LoginSitesTest.java` | 신규 |
 | `docs/features/browser/login-keep/README.md` | 수정 |
 | `docs/features/browser/login-keep/flow.md` | 신규 |
 | `docs/features/browser/README.md` | 수정 |
+| `docs/features/browser/login-keep/design.md` | 수정 (하위 작업 안 로그인 안내의 한계 개정 줄, 이슈 #1811) |

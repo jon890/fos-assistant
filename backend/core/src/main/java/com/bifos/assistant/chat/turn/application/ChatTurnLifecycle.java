@@ -74,6 +74,7 @@ class ChatTurnLifecycle {
     private final OpenWorkInstructions openWork;
     private final ResponseTimeRecorder responseTimes;
     private final TransactionTemplate transactions;
+    private final AnswerSiteNotices siteNotices;
 
 
     /**
@@ -212,14 +213,17 @@ class ChatTurnLifecycle {
         }
         // 예약 작업의 답 끝 알림용 요약 줄은 대화에 남기지 않고 알림 본문으로만 넘긴다(알림 스펙 DECISION25)
         NoticeSummary notice = pending.intent() instanceof TurnIntent.Scheduled ? NoticeSummary.split(answer) : new NoticeSummary(answer, null);
-        answer = notice.text();
-        String saved = answer;
+        String split = notice.text();
         // 답 저장과 응답 시간의 답 저장 시각을 한 트랜잭션에 둔다. 답 저장이 실패한 실행을 완료로 세지 않는다(응답 시간 추이 설계)
+        // 같은 트랜잭션에서 처음 켠 사이트의 유지 안내 줄을 답 끝에 붙이고 사용자 줄에 적는다(login-keep 설계 「답 끝 안내 줄」)
+        String[] saved = new String[1];
         ChatMessage message = transactions.execute(status -> {
-            ChatMessage line = messages.save(answerMessage(pending, saved, execution.id()));
+            saved[0] = siteNotices.append(pending.user().id(), pending.intent(), execution.id(), split);
+            ChatMessage line = messages.save(answerMessage(pending, saved[0], execution.id()));
             responseTimes.answered(execution.id(), clock.instant());
             return line;
         });
+        answer = saved[0];
         starterSuggestions.refreshIfStale(pending.user(), pending.agent());
         return new ChatTurn(
             pending.conversation().id(),
@@ -247,11 +251,15 @@ class ChatTurnLifecycle {
         if (checked.notice()) {
             message = messages.save(ChatMessage.fromSystem(conversation.id(), checked.text(), clock.instant()));
             pending.onEvent().accept(ChatEvent.system(conversation.publicId(), message.id(), message.content()));
-        } else {
-            message = messages.save(answerMessage(pending, checked.text(), executionId));
+            return new ChatTurn(conversation.id(), conversation.publicId(), executionId, checked.text(), message.id(), false);
         }
-        return new ChatTurn(
-            conversation.id(), conversation.publicId(), executionId, checked.text(), message.id(), false);
+        // 답 줄로 남기면 처음 켠 사이트의 유지 안내를 붙이고 같은 트랜잭션에서 사용자 줄에 적는다. 알림 줄에는 붙이지 않는다(login-keep 설계 DECISION17)
+        String[] text = new String[1];
+        message = transactions.execute(status -> {
+            text[0] = siteNotices.append(pending.user().id(), pending.intent(), executionId, checked.text());
+            return messages.save(answerMessage(pending, text[0], executionId));
+        });
+        return new ChatTurn(conversation.id(), conversation.publicId(), executionId, text[0], message.id(), false);
     }
 
 

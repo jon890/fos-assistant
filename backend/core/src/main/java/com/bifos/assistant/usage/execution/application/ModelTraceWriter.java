@@ -6,7 +6,11 @@ import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.time.Clock;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ModelTraceWriter implements LoginKeepRecords {
+
+    /** {@link ExecutionEvent#loginKept} 가 쓰는 {@code detail} 모양이다. */
+    private static final Pattern KEPT_DETAIL = Pattern.compile("\\{\"site\":\"([a-z0-9.-]+)\"}");
 
     private final AgentExecutionRepository executions;
     private final ExecutionEventRepository events;
@@ -63,5 +70,22 @@ public class ModelTraceWriter implements LoginKeepRecords {
         for (String site : sites) {
             events.save(ExecutionEvent.loginKept(originExecutionId, --sequence, site, clock.instant()));
         }
+    }
+
+
+    /** 그 실행들에서 서버가 로그인 상태 유지를 켠 사이트다. 겹치지 않게 적은 순서대로 돌려준다. 답 끝 안내가 읽는다. */
+    @Transactional(readOnly = true)
+    public List<String> keptSites(Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> sites = new LinkedHashSet<>();
+        for (String detail : events.findLoginKeptDetails(executionIds)) {
+            Matcher matcher = KEPT_DETAIL.matcher(detail == null ? "" : detail);
+            if (matcher.matches()) {
+                sites.add(matcher.group(1));
+            }
+        }
+        return List.copyOf(sites);
     }
 }

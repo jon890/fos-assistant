@@ -102,6 +102,15 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
     long lastTreeEventId(@Param("executionIds") Collection<Long> executionIds);
 
 
+    /** 그 실행들에 적힌 로그인 유지 줄({@code LOGIN_KEPT})의 {@code detail} 을 적은 순서대로 읽는다. 실행 번호가 비어 있으면 부르지 않는다. */
+    @Query("""
+            select event.detail from ExecutionEvent event
+             where event.executionId in :executionIds and event.eventType = 'LOGIN_KEPT'
+             order by event.id asc
+            """)
+    List<String> findLoginKeptDetails(@Param("executionIds") Collection<Long> executionIds);
+
+
     /** 그 실행의 모델 왕복과 턴 종료 표식 줄을 받은 순서대로 읽는다. {@code uk_execution_event_seq} 의 앞 칸을 탄다. */
     @Query("""
             select event from ExecutionEvent event
