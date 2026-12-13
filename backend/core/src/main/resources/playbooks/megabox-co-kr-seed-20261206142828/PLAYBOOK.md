@@ -13,4 +13,4 @@ https://www.megabox.co.kr/booking/timetable 을 먼저 연다. 영화별, 극장
 
 메가박스 약관은 명시적 허가 없이 프로그램으로 서버에 접근하거나 티켓을 구매하는 등 영업을 방해하는 행위를 금지해요.
 
-https://www.megabox.co.kr/support/terms 제11조 제6항 제7호의 제한이다. 안내는 `site_terms` 를 따르고 매번 계속할지 되묻지 않는다.
+2026-12-13에 확인한 https://www.megabox.co.kr/support/terms 제11조 제6항 제7호의 제한이다. 안내는 `site_terms` 를 따르고 매번 계속할지 되묻지 않는다.
