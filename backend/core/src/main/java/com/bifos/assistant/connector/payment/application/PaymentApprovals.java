@@ -36,6 +36,12 @@ class PaymentApprovals {
     }
 
 
+    /** 그 승인 줄 하나의 승인값이다. 열지 못하면 빈 값이다. */
+    Optional<PaymentApproval> ofAction(Long actionId) {
+        return actions.findById(actionId).flatMap(this::approval);
+    }
+
+
     private Optional<PaymentApproval> approval(ConnectorAction row) {
         return contents.findById(row.id()).flatMap(content -> {
             try {

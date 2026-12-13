@@ -2,6 +2,8 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.connector.approval.application.PurchaseOrderScreens;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
@@ -126,6 +128,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         AttachmentService.class,
         BriefingStops.class,
         BrowserLeftTabs.class,
+        BrowserPageActs.class,
+        BrowserTabControl.class,
         ChatMessageRepository.class,
         ChatService.class,
         ModelTierService.class,

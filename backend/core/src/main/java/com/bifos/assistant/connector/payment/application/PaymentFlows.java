@@ -2,7 +2,10 @@ package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.connector.payment.domain.PaymentApproval;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -25,6 +28,9 @@ import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -36,6 +42,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -70,6 +77,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다.";
     /** 금액이나 조건이 바뀌어 카드를 다시 연 실패다. {@code ConnectorCheckoutOutcome.AMOUNT_CHANGED} 와 같은 값이다. */
     private static final String AMOUNT_CHANGED = "purchase_amount_changed";
+    /** 한 {@code WRAPPING} 에서 카드 없이 누르는 팝업 거절 단추의 상한이다. */
+    static final int MAX_WRAP_CLICKS = 3;
     private static final Set<HandoffNeed> PAYMENT_NEEDS = EnumSet.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH, HandoffNeed.HUMAN_STEP);
 
     private final AppUserRepository users;
@@ -90,6 +99,15 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final ServiceTimeProperties serviceTime;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final TurnCancellation turns;
+    private final AgentExecutionRepository executions;
+
+
+    /** 결제 뒤 정리를 이어 간 turn 이 끝나면 화면을 다시 판단한다. turn 을 닫는 스레드를 붙잡지 않게 판단 실행기에서 돈다. */
+    @PostConstruct
+    void listenToTurnClose() {
+        turns.addCloseListener(closed -> executor.submit(() -> wrapTurnEnded(closed.conversationId())));
+    }
 
 
     @Override
@@ -509,6 +527,101 @@ public class PaymentFlows implements PaymentFlowHooks {
                 close(locked, true, now);
             } else if (judgement.screen() == PaymentJudgement.Screen.ACTIVE) {
                 seal(locked.first(), flow.withPhase(PaymentPhase.WRAPPING), now);
+                // 인증 넘기기는 확정 단추를 먼저 본다. 승인 카드가 없는 결제는 이 길이 없다
+                after[0] = flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null ? () -> confirmThenWrap(rootId)
+                    : () -> continuations.wrapUp(rootId);
+            } else {
+                after[0] = startLookup(locked, PaymentEntry.FINISH, now);
+            }
+        });
+        if (after[0] != null) {
+            after[0].run();
+        }
+    }
+
+
+    /** 넘긴 화면을 다시 판단할 재료다. */
+    private record Screen(Long userId, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order, PaymentApproval approval) {
+    }
+
+
+    /** 결제 뒤 정리 중인 묶음의 넘긴 화면을 읽을 재료다. 정리 중이 아니거나 넘긴 탭을 모르면 빈 값이다. */
+    private Optional<Screen> wrappingScreen(Long rootId) {
+        return Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> peek(rootId)
+            .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
+            .flatMap(found -> handedRow(rootId, found.flow()).map(row -> new Screen(found.first().userId(), row.originExecutionId(),
+                row.handoff().tab(), row.handoff().at(), approvals.orderOf(found.flow(), rootId),
+                found.flow().attemptActionId() == null ? null : approvals.ofAction(found.flow().attemptActionId()).orElse(null))))
+            .orElse(null)));
+    }
+
+
+    /**
+     * 인증 넘기기의 마침 단추 뒤 화면이 아직 결제 중이다(설계 「확정 단추(REQ5)와 팝업(REQ6)」). 확정 단추 판단을 한 번 해, 보이는 값이 모두 승인값과 같을 때만 확정
+     * 누르기 경계로 한 번 누른다. 누른 뒤에는 화면을 한 번 더 판단한다. 누르지 않았으면 승인 줄이 그사이 끝났을 때 내역 읽기로, 아니면 팝업 정리로 간다.
+     */
+    void confirmThenWrap(Long rootId) {
+        Screen screen = wrappingScreen(rootId).orElse(null);
+        if (screen == null) {
+            return;
+        }
+        Long approvalId = peek(rootId).map(found -> found.flow().attemptActionId()).orElse(null);
+        boolean pressed = false;
+        if (screen.approval() != null && approvalId != null) {
+            Optional<PaymentScreens.ConfirmTarget> target = screens.confirmTarget(screen.userId(), screen.originExecutionId(), scopeOf(rootId),
+                screen.tab(), screen.order());
+            if (target.isPresent() && PaymentScreens.confirmable(target.get(), screen.approval())) {
+                pressed = submissions.getObject().confirm(rootId, approvalId, target.get().token());
+            } else if (target.isPresent()) {
+                log.info("확정 단추의 보이는 값이 승인값과 달라 누르지 않음 rootId={}", rootId);
+            }
+        }
+        if (pressed) {
+            wrapJudged(rootId, screens.judge(screen.userId(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), true);
+            return;
+        }
+        Runnable[] after = new Runnable[1];
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            users.findByIdForUpdate(screen.userId()).orElseThrow();
+            PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
+            if (locked == null) {
+                return;
+            }
+            boolean authenticating = locked.flow().attemptActionId() != null
+                && actions.findByIdForUpdate(locked.flow().attemptActionId()).map(PaymentFlows::waitingAuthentication).orElse(false);
+            // 판단 사이에 수명 일정이 승인 줄을 끝냈으면 누르지 않고 내역 읽기의 대비 길로 간다
+            after[0] = authenticating ? () -> continuations.wrapUp(rootId) : startLookup(locked, PaymentEntry.FINISH, clock.instant());
+        });
+        if (after[0] != null) {
+            after[0].run();
+        }
+    }
+
+
+    /**
+     * 정리 중인 묶음의 화면 판단을 적는다. 완료 대조를 통과하면 완료, 아직 결제 중이고 {@code continueIfActive} 면 비서에게 팝업 정리를 시키고, 그 밖은 내역
+     * 읽기의 대비 길로 간다. 확정 단추는 다시 누르지 않는다.
+     */
+    void wrapJudged(Long rootId, PaymentJudgement judgement, boolean continueIfActive) {
+        Runnable[] after = new Runnable[1];
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ConnectorAction peeked = actions.findById(rootId).orElse(null);
+            if (peeked == null) {
+                return;
+            }
+            users.findByIdForUpdate(peeked.userId()).orElseThrow();
+            PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
+            if (locked == null) {
+                return;
+            }
+            Instant now = clock.instant();
+            PaymentFlow flow = locked.flow();
+            boolean completed = flow.kind() == PaymentKind.AUTH
+                ? PaymentScreens.completed(judgement, approvals.of(rootId))
+                : PaymentScreens.completed(judgement, flow.sheet());
+            if (completed) {
+                close(locked, true, now);
+            } else if (continueIfActive && judgement.screen() == PaymentJudgement.Screen.ACTIVE) {
                 after[0] = () -> continuations.wrapUp(rootId);
             } else {
                 after[0] = startLookup(locked, PaymentEntry.FINISH, now);
@@ -517,6 +630,68 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (after[0] != null) {
             after[0].run();
         }
+    }
+
+
+    /**
+     * 대화의 turn 이 닫혔다. 그 대화 범위의 정리 중인 묶음 가운데 정리가 시작된 뒤 시작한 turn 이 끝났고 도는 실행이 없으면 화면을 한 번 더 판단해 완료나 내역
+     * 읽기로 간다(설계 「확정 단추(REQ5)와 팝업(REQ6)」 의 마지막 줄).
+     */
+    public void wrapTurnEnded(Long conversationId) {
+        if (conversationId == null) {
+            return;
+        }
+        try {
+            AgentExecution latest = executions.findFirstByConversationIdOrderByIdDesc(conversationId).orElse(null);
+            if (latest == null || latest.startedAt() == null || executions.existsByConversationIdAndStatus(conversationId, ExecutionStatus.RUNNING)) {
+                return;
+            }
+            List<Long> due = roots(latest.userId()).stream()
+                .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING && conversationId.equals(found.flow().scope().conversationId()))
+                .filter(found -> found.first().paymentWaitSince() != null && !latest.startedAt().isBefore(found.first().paymentWaitSince()))
+                .map(found -> found.first().id())
+                .toList();
+            for (Long rootId : due) {
+                Screen screen = wrappingScreen(rootId).orElse(null);
+                if (screen != null) {
+                    wrapJudged(rootId, screens.judge(screen.userId(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), false);
+                }
+            }
+        } catch (RuntimeException ex) {
+            // 다시 판단하지 못하면 시간 제한 일정이 결과 모름으로 닫는다
+            log.warn("결제 뒤 정리의 끝을 판단하지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 넘긴 탭이 있는 넘기기 줄이다. 인증 묶음은 지금 시도의 승인 줄, 주문서 묶음은 가장 최근 결제 넘기기 줄이다. */
+    Optional<ConnectorAction> handedRow(Long rootId, PaymentFlow flow) {
+        if (flow.kind() == PaymentKind.AUTH) {
+            return flow.attemptActionId() == null ? Optional.empty()
+                : actions.findById(flow.attemptActionId()).filter(row -> row.handoff() != null && row.handoff().tab() != null);
+        }
+        return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream()
+            .filter(row -> row.handoff() != null && row.handoff().need() != null && PAYMENT_NEEDS.contains(row.handoff().need()))
+            .filter(row -> row.handoff().tab() != null)
+            .reduce((first, second) -> second);
+    }
+
+
+    /** 팝업 거절 단추 하나를 눌렀다고 센다. 정리 중이고 3번 전일 때만 센다. 기다림 시각은 그대로 둔다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean popupClicked(Long userId, Long rootId) {
+        users.findByIdForUpdate(userId).orElseThrow();
+        PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
+        if (locked == null || locked.flow().wrapClicks() >= MAX_WRAP_CLICKS) {
+            return false;
+        }
+        codec.seal(locked.first(), locked.flow().wrapClicked(), locked.first().paymentWaitSince());
+        return true;
+    }
+
+
+    private BrowserTabScope scopeOf(Long rootId) {
+        return peek(rootId).map(found -> new BrowserTabScope(found.flow().scope().conversationId(), found.flow().scope().subtaskId())).orElse(null);
     }
 
 
@@ -578,6 +753,12 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 묶음 첫 줄을 잠그고 상태를 연다. 상태가 지워졌거나 열지 못하면 빈 값이다. 사용자 줄은 부르는 쪽이 먼저 잠근다. */
     Optional<PaymentRoot> lock(Long rootId) {
         return actions.findByIdForUpdate(rootId).flatMap(first -> codec.open(first).map(flow -> new PaymentRoot(first, flow)));
+    }
+
+
+    /** 묶음 첫 줄과 상태를 잠그지 않고 읽는다. 잠금 순서를 지키지 않아도 되는 읽기에만 쓴다. */
+    Optional<PaymentRoot> peek(Long rootId) {
+        return actions.findById(rootId).flatMap(first -> codec.open(first).map(flow -> new PaymentRoot(first, flow)));
     }
 
 

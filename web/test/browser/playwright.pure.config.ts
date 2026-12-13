@@ -12,6 +12,7 @@ const { defineConfig } = playwright;
  */
 export const PURE_SPECS = [
   "page-read-script.spec.ts",
+  "payment-keypad.spec.ts",
   "login-form-script.spec.ts",
   "login-screen-script.spec.ts",
   "provider-targets.spec.ts",

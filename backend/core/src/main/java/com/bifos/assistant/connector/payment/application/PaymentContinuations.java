@@ -46,7 +46,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
 
     /** 결제 뒤 화면의 팝업을 정리하게 한다. */
-    void wrapUp(Long rootId) {
+    public void wrapUp(Long rootId) {
         resume(rootId);
     }
 

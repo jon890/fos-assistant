@@ -48,24 +48,32 @@
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.mcp.McpBrowserTabToolsTest' --tests 'com.bifos.assistant.connector.payment.*'
+cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assistant.mcp.application.McpBrowserActPlanTest' :app:test --tests 'com.bifos.assistant.connector.approval.application.Payment*'
 orch slot heavy -- pnpm --dir web test:browser:pure page-read-script.spec.ts payment-keypad.spec.ts
 ```
 
 ## 변경 파일
 
+앞 회차 커밋이 넘긴 동안 거절(`PaymentHandoffGuard`)과 키패드 표시를 먼저 넣었다. 이 표는 남은 확정 단추와 팝업 커밋의 파일이다.
+
 | 파일 | 변경 |
 |---|---|
-| `backend/core/src/main/java/com/bifos/assistant/mcp/payment/application/port/PaymentHandoffGuard.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/payment/application/port/PaymentPopupGrant.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentPopupGrants.java` | 신규 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentHandoffGuards.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentFlows.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentSubmissions.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorActionExecution.java` | 수정 |
-| `backend/core/src/main/resources/browser/page-read.js` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/domain/BrowserToolText.java` | 수정 |
 | `backend/core/src/main/resources/mcp/browser-tools.json` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/mcp/McpBrowserTabToolsTest.java` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/connector/payment/PaymentWrapUpTest.java` | 신규 |
-| `web/test/browser/page-read-script.spec.ts` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentFlows.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentScreens.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentSubmissions.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentApprovals.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentContinuations.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/domain/PaymentFlow.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/AgentExecutionRepository.java` | 수정 |
+| `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/BackendIntegrationTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/application/McpBrowserActPlanTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/PaymentWrapUpTest.java` | 신규 |
 | `web/test/browser/payment-keypad.spec.ts` | 신규 |
+| `web/test/browser/playwright.pure.config.ts` | 수정 |
+| `docs/features/connectors/payment-handoff/design.md` | 수정 |
