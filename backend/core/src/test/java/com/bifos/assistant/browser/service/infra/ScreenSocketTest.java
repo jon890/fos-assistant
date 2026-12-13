@@ -62,6 +62,24 @@ class ScreenSocketTest {
 
 
     @Test
+    @DisplayName("큰 그림이 여러 조각으로 온 뒤 짧은 메시지가 오면 각각의 길이만큼만 봉인을 확인한다")
+    void reusesBufferAcrossFrames() {
+        var sender = new ScreenCipher(new byte[32], "sample", "response");
+        String data = "x".repeat(80000);
+        byte[] frame = sender.seal(("{\"data\":\"" + data + "\"}").getBytes(StandardCharsets.UTF_8));
+        for (int start = 0; start < frame.length;) {
+            int length = Math.min(7000, frame.length - start);
+            stream.onBinary(socket, ByteBuffer.wrap(frame, start, length), start + length == frame.length);
+            start += length;
+        }
+        stream.onBinary(socket, ByteBuffer.wrap(sender.seal("{}".getBytes(StandardCharsets.UTF_8))), true);
+        assertThat(events).hasSize(2);
+        assertThat(events.getFirst().path("data").asString()).isEqualTo(data);
+        assertThat(events.getLast().isEmpty()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("한 조각의 한글 확인 창은 UTF-8 로 받고 다른 문자 인코딩의 메시지는 거절한다")
     void acceptsOnlyUtf8() {
         var sender = new ScreenCipher(new byte[32], "sample", "response");

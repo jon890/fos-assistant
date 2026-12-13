@@ -22,22 +22,28 @@ public final class ScreenCipher {
 
 
     public byte[] seal(byte[] json) {
-        byte[] encrypted = apply(Cipher.ENCRYPT_MODE, json, 0);
+        byte[] encrypted = apply(Cipher.ENCRYPT_MODE, json, 0, json.length);
         return ByteBuffer.allocate(Long.BYTES + encrypted.length).putLong(next++).put(encrypted).array();
     }
 
 
     public byte[] open(byte[] message) {
-        if (message.length < Long.BYTES + 16 || ByteBuffer.wrap(message).getLong() != next) {
+        return open(message, message.length);
+    }
+
+
+    /** 수신 버퍼의 이번 메시지 구간만 검증한다. 남은 공간에 앞 메시지가 있어도 읽지 않는다. */
+    public byte[] open(byte[] message, int length) {
+        if (length < Long.BYTES + 16 || length > message.length || ByteBuffer.wrap(message).getLong() != next) {
             throw new IllegalArgumentException("invalid screen sequence");
         }
-        byte[] plain = apply(Cipher.DECRYPT_MODE, message, Long.BYTES);
+        byte[] plain = apply(Cipher.DECRYPT_MODE, message, Long.BYTES, length - Long.BYTES);
         next++;
         return plain;
     }
 
 
-    private byte[] apply(int mode, byte[] bytes, int offset) {
+    private byte[] apply(int mode, byte[] bytes, int offset, int length) {
         if (next == -1L) {
             throw new IllegalStateException("screen sequence exhausted");
         }
@@ -46,7 +52,7 @@ public final class ScreenCipher {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(mode, key, new GCMParameterSpec(128, iv));
             cipher.updateAAD(iv, 4, Long.BYTES);
-            return cipher.doFinal(bytes, offset, bytes.length - offset);
+            return cipher.doFinal(bytes, offset, length);
         } catch (GeneralSecurityException ex) {
             throw new IllegalArgumentException("invalid screen message");
         }

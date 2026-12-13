@@ -16,7 +16,7 @@ final class BrowserScreenOutput {
     private final Deque<Event> controls = new ArrayDeque<>();
     private Event frame;
     private boolean dialogShown;
-    private boolean writing;
+    private boolean started;
     private boolean stopped;
 
 
@@ -41,9 +41,11 @@ final class BrowserScreenOutput {
         } else {
             throw new IllegalStateException("screen output full");
         }
-        if (!writing) {
-            writing = true;
+        if (!started) {
+            started = true;
             background.start("browser-screen-write", this::write);
+        } else {
+            notifyAll();
         }
     }
 
@@ -57,13 +59,19 @@ final class BrowserScreenOutput {
                     return;
                 }
             }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            lost.run();
         } catch (RuntimeException ex) {
             lost.run();
         }
     }
 
 
-    private synchronized Event next() {
+    private synchronized Event next() throws InterruptedException {
+        while (!stopped && controls.isEmpty() && frame == null) {
+            wait();
+        }
         Event event = controls.pollFirst();
         if (event != null && "dialog".equals(event.name())) {
             dialogShown = event.data() instanceof Map<?, ?> dialog && Boolean.TRUE.equals(dialog.get("open"));
@@ -71,9 +79,6 @@ final class BrowserScreenOutput {
         if (event == null) {
             event = frame;
             frame = null;
-        }
-        if (event == null) {
-            writing = false;
         }
         return event;
     }
@@ -83,6 +88,7 @@ final class BrowserScreenOutput {
         stopped = true;
         controls.clear();
         frame = null;
+        notifyAll();
     }
 
 

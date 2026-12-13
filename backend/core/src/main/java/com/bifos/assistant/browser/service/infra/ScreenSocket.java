@@ -4,10 +4,10 @@ import com.bifos.assistant.browser.domain.BrowserRemoteScreen.Channel;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.domain.ScreenCipher;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
-import java.io.ByteArrayOutputStream;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -26,7 +26,8 @@ final class ScreenSocket implements WebSocket.Listener, Channel {
         JsonFactory.builder().disable(TokenStreamFactory.Feature.CHARSET_DETECTION).build()).build();
     private static final int MAX_EVENT = 4 * 1024 * 1024;
     private static final int MAX_PENDING = 128;
-    private final ByteArrayOutputStream fragments = new ByteArrayOutputStream();
+    private byte[] fragments = new byte[16 * 1024];
+    private int length;
     private final ScreenCipher inbound;
     private final ScreenCipher outbound;
     private final Consumer<JsonNode> receive;
@@ -61,31 +62,26 @@ final class ScreenSocket implements WebSocket.Listener, Channel {
     @Override
     public CompletionStage<?> onBinary(WebSocket webSocket, ByteBuffer data, boolean last) {
         try {
-            if (data.remaining() > MAX_EVENT - fragments.size()) {
+            if (data.remaining() > MAX_EVENT - length) {
                 throw new IllegalArgumentException("oversized screen event");
             }
-            byte[] part = new byte[data.remaining()];
-            data.get(part);
-            // 한 번에 온 그림은 조각 버퍼로 옮기지 않는다. 봉인을 푼 UTF-8 바이트도 문자열 복사 없이 읽는다.
-            if (last && fragments.size() == 0) {
-                deliver(part);
-            } else {
-                fragments.writeBytes(part);
-                if (last) {
-                    deliver(fragments.toByteArray());
-                    fragments.reset();
-                }
+            // 리스너는 조각을 차례로 받는다. 연결마다 버퍼를 하나만 키우고 매번 메시지 전체를 다시 복사하지 않는다.
+            int size = length + data.remaining();
+            if (size > fragments.length) {
+                fragments = Arrays.copyOf(fragments, Math.min(MAX_EVENT, Math.max(size, fragments.length * 2)));
+            }
+            data.get(fragments, length, data.remaining());
+            length = size;
+            if (last) {
+                byte[] plain = inbound.open(fragments, length);
+                length = 0;
+                receive.accept(JSON.readTree(plain));
             }
             webSocket.request(1);
         } catch (RuntimeException ex) {
             fail(webSocket);
         }
         return null;
-    }
-
-
-    private void deliver(byte[] message) {
-        receive.accept(JSON.readTree(inbound.open(message)));
     }
 
 
