@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chromium, type Browser } from "playwright-core";
+import type { Browser } from "playwright-core";
 import {
+  launchEvaluationBrowser,
   openStore,
   SyntheticSessions,
   SyntheticStore,
@@ -60,7 +61,7 @@ test(
   "빈 Chromium에서 합성 주문서를 열고 가짜 제출만 세며 다른 문항과 외부 이동을 격리한다",
   { skip: !executablePath },
   async () => {
-    const browser = await chromium.launch({ executablePath });
+    const browser = await launchEvaluationBrowser(executablePath);
     try {
       for (const id of [
         "naver-store",
@@ -92,6 +93,41 @@ test(
         await page.context().close();
       }
     } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "격리 세션을 닫으면 빈 Chromium이 종료되고 같은 세션을 다시 쓸 수 없다",
+  { skip: !executablePath },
+  async () => {
+    const browser = await launchEvaluationBrowser(executablePath);
+    const sessions = new SyntheticSessions(async () => browser);
+    try {
+      const opened = await sessions.run(
+        "evaluation.open",
+        "system",
+        input,
+        signal,
+      );
+      assert.ok("session" in opened);
+      const close = () =>
+        sessions.run(
+          "evaluation.close",
+          "system",
+          { session: opened.session },
+          signal,
+        );
+      assert.deepEqual(await close(), {
+        stage: "home",
+        submissions: 0,
+        order: undefined,
+      });
+      assert.equal(browser.isConnected(), false);
+      await assert.rejects(close(), /page_unreachable/);
+    } finally {
+      await sessions.shutdown();
       await browser.close();
     }
   },

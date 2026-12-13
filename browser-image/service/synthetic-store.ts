@@ -117,6 +117,18 @@ export async function openStore(
   return page;
 }
 
+export function launchEvaluationBrowser(executablePath = "/usr/bin/chromium") {
+  return chromium.launch({
+    executablePath,
+    args: [
+      "--host-resolver-rules=MAP * ~NOTFOUND",
+      "--disable-background-networking",
+      "--proxy-server=http://unreachable.invalid",
+      "--proxy-bypass-list=<-loopback>",
+    ],
+  });
+}
+
 export class SyntheticSessions {
   private readonly active = new Map<
     string,
@@ -129,18 +141,7 @@ export class SyntheticSessions {
   >();
   private readonly launch: () => Promise<Browser>;
 
-  constructor(
-    launch = () =>
-      chromium.launch({
-        executablePath: "/usr/bin/chromium",
-        args: [
-          "--host-resolver-rules=MAP * ~NOTFOUND",
-          "--disable-background-networking",
-          "--proxy-server=http://unreachable.invalid",
-          "--proxy-bypass-list=<-loopback>",
-        ],
-      }),
-  ) {
+  constructor(launch = () => launchEvaluationBrowser()) {
     this.launch = launch;
   }
 
