@@ -45,6 +45,10 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   const PAYMENT_LABEL =
     /결제|구매|주문|송금|이체|매수|매도|주식|매매|충전|checkout|\bpay\b|buy|purchase|\border\b|\bsell\b|\btrade\b/i;
   const visible = (el) => {
+    // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
+    const closed = el.closest("details:not([open])");
+    if (closed && closed.querySelector(":scope > summary")?.contains(el) !== true)
+      return false;
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return false;
     const style = getComputedStyle(el);
@@ -269,7 +273,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   let seen = 0;
   let payments = 0;
   let others = 0;
-  const locked = !readableAddress(location.href);
+
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
   const keySelector =
@@ -332,6 +336,19 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   ) {
     protectKeypad(overlay);
   }
+  // 상품의 구매 창과 실제 제출을 구분한다. 주소가 바뀌지 않는 주문서도 매 조작 직전에 다시 본다.
+  const paymentArea = Array.from(
+    document.querySelectorAll("h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label]"),
+  ).some(el => visible(el) && /^(주문서|주문\s*결제|결제\s*(수단|방법|정보|금액)|최종\s*결제|payment\s*(method|details)|checkout)/i.test(clip(el.getAttribute("aria-label") || el.innerText)));
+  const paymentSubmit = Array.from(document.querySelectorAll(keySelector + ",a[href]")).some(el => {
+    if (!visible(el)) return false;
+    const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
+    return /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(name)
+      && (paymentArea || (el.form && el.type === "submit") || !el.hasAttribute("aria-expanded"));
+  });
+  const paymentScreen = paymentSubmit || (paymentArea && (hasSecret || keypad.size > 0 ||
+    Array.from(document.querySelectorAll("input[type=radio], [role=radio], select, [autocomplete^='cc-']")).some(visible)));
+  const locked = paymentScreen || !readableAddress(location.href);
   const protectedTarget = (el, confirming = false) => {
     if (
       el.form &&
@@ -728,6 +745,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   };
   inspect(document, 0);
   return {
+    payment_screen: paymentScreen,
     secret_filled: secretFilled,
     frames,
     frames_truncated: framesTruncated,

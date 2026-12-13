@@ -110,6 +110,12 @@ public class McpBrowserActPlan {
     }
 
 
+    public static Map<String, Object> paymentRequired() {
+        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
+            ToolFailureText.alternative("payment_handoff_required", "payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다."));
+    }
+
+
     /**
      * 결제를 사람에게 넘긴 동안이면 화면 조작(누르기, 조작, 열기)을 거절한다. 읽기와 새 탭 열기는 부르지 않는다
      * (docs/features/connectors/payment-handoff/design.md 의 「본인 확인 화면의 클릭 막기(REQ4, 스펙 DECISION24)」).

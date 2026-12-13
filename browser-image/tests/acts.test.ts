@@ -1515,7 +1515,7 @@ test(
         await page.setContent(
           `<form><button type="submit" ${opener}>${label}</button></form>`,
         );
-        assert.equal(await options.perform(open), 0, opener);
+        await assert.rejects(options.perform(open), /page_changed/, opener);
         const form = await read();
         assert.equal(form.step(label, "click").target.human, true);
       }
@@ -1832,7 +1832,7 @@ test(
       assert.deepEqual(read.elements.slice(0,3).map(row => row.effect.split(":")[0]),
         ["purchase-details","purchase-dialog","purchase-link"]);
       for (const row of read.elements.slice(3)) {
-        assert.equal(row.human_only,true);
+        assert.ok(row.human_only || row.effect === "locked");
         assert.doesNotMatch(row.effect,/^purchase-/);
       }
     } finally {
