@@ -5,6 +5,7 @@ import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -28,7 +29,7 @@ public class WorkLoopSiteChanges {
      * 다른 사용자나 이미 끝난 줄은 {@link Subtasks#stop}의 조건부 전이가 건너뛴다.
      */
     @Transactional
-    public List<StoppedSubtasks> stop(ConnectorAction choice, Collection<Long> subtaskIds) {
+    public List<StoppedSubtasks> stop(ConnectorAction choice, Collection<Long> subtaskIds, Instant now) {
         Map<Long, List<Long>> byWork = new LinkedHashMap<>();
         for (Long id : subtaskIds) {
             DelegatedSubtask row = subtasks.findById(id).orElse(null);
@@ -37,7 +38,7 @@ public class WorkLoopSiteChanges {
             }
         }
         return byWork.entrySet().stream()
-            .map(entry -> workSubtasks.stop(choice.userId(), entry.getKey(), entry.getValue(), false, false))
+            .map(entry -> workSubtasks.stopLocked(choice.userId(), entry.getKey(), entry.getValue(), false, false, now))
             .toList();
     }
 }

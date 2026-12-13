@@ -31,7 +31,8 @@ public class WorkLoopExpirations {
         var rows = new ArrayList<>(subtasks.loginFollowers(action.userId(), action.publicId(), action.originExecutionId()));
         Long id = executions.findSubtaskId(action.originExecutionId());
         if (id != null && rows.stream().noneMatch(row -> id.equals(row.id()))) {
-            subtasks.findById(id).filter(row -> row.userId().equals(action.userId())).ifPresent(rows::add);
+            subtasks.findById(id).filter(row -> row.userId().equals(action.userId()))
+                .filter(row -> row.status().terminal() || action.originExecutionId().equals(row.currentExecutionId())).ifPresent(rows::add);
         }
         return rows;
     }
@@ -54,7 +55,7 @@ public class WorkLoopExpirations {
     @Transactional
     public LoginExpiryResult expire(ConnectorAction action, Instant now) {
         for (var row : waiting(action)) {
-            if (!row.status().terminal() && !workSubtasks.expireLoginWait(action.userId(), row.id(), row.currentExecutionId(), row.updatedAt())) {
+            if (!row.status().terminal() && !workSubtasks.expireLoginWaitLocked(action.userId(), row.id(), row.currentExecutionId(), row.updatedAt(), now)) {
                 return LoginExpiryResult.STALE_ACTIVE;
             }
         }

@@ -317,35 +317,40 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * @return 이 호출이 그만둔 줄과, 그 가운데 실행 중이던 줄의 지금 실행 번호
      */
     public StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean continueDependents) {
-        return locked(userId, now -> {
-            if (waits.lockForStop(userId, subtaskIds)) {
-                return StoppedSubtasks.APPROVED_RUNNING;
+        return locked(userId, now -> stopLocked(userId, workId, subtaskIds, whole, continueDependents, now));
+    }
+
+
+    /** 호출자가 locked 로 사용자 잠금과 트랜잭션을 잡은 뒤 카드 전이와 함께 호출한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StoppedSubtasks stopLocked(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean continueDependents, Instant now) {
+        if (waits.lockForStop(userId, subtaskIds)) {
+            return StoppedSubtasks.APPROVED_RUNNING;
+        }
+        Map<Long, DelegatedSubtask> before = subtasks.findByWorkIdOrderBySeqAsc(workId).stream()
+            .collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
+        if (before.values().stream().anyMatch(row -> row.status() == SubtaskStatus.PLANNED)) {
+            // 시작하지 않은 계획은 줄 하나만 그만두지 않고 계획 전체를 접는다(docs/features/agent/plan-preview/design.md 의 「접기」)
+            return new StoppedSubtasks(subtasks.foldPlan(workId, now) > 0 ? List.copyOf(before.keySet()) : List.of(), List.of(), false);
+        }
+        List<Long> stopped = new ArrayList<>();
+        List<Long> runningExecutions = new ArrayList<>();
+        for (Long id : subtaskIds) {
+            DelegatedSubtask row = before.get(id);
+            if (row == null || subtasks.stopOpen(id, continueDependents, now) == 0) {
+                continue;
             }
-            Map<Long, DelegatedSubtask> before = subtasks.findByWorkIdOrderBySeqAsc(workId).stream()
-                .collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
-            if (before.values().stream().anyMatch(row -> row.status() == SubtaskStatus.PLANNED)) {
-                // 시작하지 않은 계획은 줄 하나만 그만두지 않고 계획 전체를 접는다(docs/features/agent/plan-preview/design.md 의 「접기」)
-                return new StoppedSubtasks(subtasks.foldPlan(workId, now) > 0 ? List.copyOf(before.keySet()) : List.of(), List.of(), false);
+            stopped.add(id);
+            asks.resolveClosed(userId, id);
+            if (row.status() == SubtaskStatus.RUNNING && row.currentExecutionId() != null) {
+                runningExecutions.add(row.currentExecutionId());
             }
-            List<Long> stopped = new ArrayList<>();
-            List<Long> runningExecutions = new ArrayList<>();
-            for (Long id : subtaskIds) {
-                DelegatedSubtask row = before.get(id);
-                if (row == null || subtasks.stopOpen(id, continueDependents, now) == 0) {
-                    continue;
-                }
-                stopped.add(id);
-                asks.resolveClosed(userId, id);
-                if (row.status() == SubtaskStatus.RUNNING && row.currentExecutionId() != null) {
-                    runningExecutions.add(row.currentExecutionId());
-                }
-            }
-            if (whole && !stopped.isEmpty()) {
-                subtasks.markWorkStopped(workId, now);
-            }
-            settleWorkLocked(workId, now);
-            return new StoppedSubtasks(stopped, runningExecutions, false);
-        });
+        }
+        if (whole && !stopped.isEmpty()) {
+            subtasks.markWorkStopped(workId, now);
+        }
+        settleWorkLocked(workId, now);
+        return new StoppedSubtasks(stopped, runningExecutions, false);
     }
 
 
@@ -400,25 +405,30 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * 만료 결과가 필요한 뒤 줄만 못 함으로 끝내고, 모든 줄이 끝난 경우 결과 답을 만들지 않는 마무리 이유를 남긴다.
      */
     public boolean expireLoginWait(Long userId, Long subtaskId, Long executionId, Instant observedAt) {
-        return Boolean.TRUE.equals(locked(userId, now -> {
-            DelegatedSubtask row = subtasks.findById(subtaskId).orElse(null);
-            if (row == null || !userId.equals(row.userId()) || !executionId.equals(row.currentExecutionId())
-                || !observedAt.equals(row.updatedAt()) || row.status() != SubtaskStatus.PAUSED) {
-                return false;
-            }
-            var run = executions.findById(executionId).filter(e -> userId.equals(e.userId())).orElse(null);
-            if (run == null) {
-                return false;
-            }
-            if (asks.merge(row, run.startedAt(), waits.of(subtaskId, run.startedAt())).blocked()) {
-                return true;
-            }
-            if (subtasks.expireLoginWait(subtaskId, userId, executionId, observedAt, now) == 0) {
-                return false;
-            }
-            settleWorkLocked(row.workId(), now, true);
+        return locked(userId, now -> expireLoginWaitLocked(userId, subtaskId, executionId, observedAt, now));
+    }
+
+
+    /** 호출자가 locked 로 사용자 잠금과 트랜잭션을 잡은 뒤 카드 전이와 함께 호출한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean expireLoginWaitLocked(Long userId, Long subtaskId, Long executionId, Instant observedAt, Instant now) {
+        DelegatedSubtask row = subtasks.findById(subtaskId).orElse(null);
+        if (row == null || !userId.equals(row.userId()) || !executionId.equals(row.currentExecutionId())
+            || !observedAt.equals(row.updatedAt()) || row.status() != SubtaskStatus.PAUSED) {
+            return false;
+        }
+        var run = executions.findById(executionId).filter(e -> userId.equals(e.userId())).orElse(null);
+        if (run == null) {
+            return false;
+        }
+        if (asks.merge(row, run.startedAt(), waits.of(subtaskId, run.startedAt())).blocked()) {
             return true;
-        }));
+        }
+        if (subtasks.expireLoginWait(subtaskId, userId, executionId, observedAt, now) == 0) {
+            return false;
+        }
+        settleWorkLocked(row.workId(), now, true);
+        return true;
     }
 
 

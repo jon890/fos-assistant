@@ -18,6 +18,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
@@ -73,13 +74,13 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final ApplicationEventPublisher events;
     private final ContinuedRoots continuedRoots;
     private final Clock clock;
-    private final WorkLoopSettings settings;
+    private final LiveProperties<WorkLoopSettings> settings;
 
 
     /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. */
     @Transactional
     public void confirmed(UUID card, Long userId) {
-        if (settings.enabled()) {
+        if (settings.current().enabled()) {
             handoffs.confirmLogin(card, userId);
         }
     }
@@ -124,6 +125,12 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     }
 
 
+    private boolean touchCurrent(ConnectorAction card, Instant now) {
+        return card.loginActivityAt().isAfter(now.minus(LOGIN_CARD_LIFETIME))
+            && handoffs.touchLogin(card.id(), card.userId(), card.loginActivityAt(), now) == 1;
+    }
+
+
     /**
      * 사람이 그 로그인 카드에서 요청을 보냈다. 로그인 카드의 사람 차지(마지막 요청부터 10분)가 이어지거나 다시 시작될 수 있어 주인을 다시 읽게 한다
      * (docs/features/browser/browser-lock/design.md 의 「주인 판정」). 수명 정리나 동시 닫힘으로 갱신하지 못하면 원격 입력을 시작하지 않는다.
@@ -136,9 +143,13 @@ public class HandoffLoginTurns implements EarlierLoginCards {
         try {
             Instant now = clock.instant();
             // 준비 스위치가 꺼진 동안에는 기존 카드 동작을 유지한다. 켜진 뒤에도 기한을 넘긴 카드를 조작으로 되살리지는 않는다.
-            if (settings.enabled() && (!handoff.loginActivityAt().isAfter(now.minus(LOGIN_CARD_LIFETIME))
-                || handoffs.touchLogin(handoff.id(), handoff.userId(), handoff.loginActivityAt(), now) == 0)) {
-                return false;
+            if (settings.current().enabled() && !touchCurrent(handoff, now)) {
+                var latest = handoffs.findByPublicId(handoff.publicId())
+                    .filter(card -> handoff.userId().equals(card.userId()) && card.handoff() != null
+                        && card.handoff().need() == HandoffNeed.LOGIN && card.handoff().closedAt() == null);
+                if (latest.isEmpty() || !touchCurrent(latest.get(), clock.instant())) {
+                    return false;
+                }
             }
             events.publishEvent(new BrowserOwnerChanged(handoff.userId()));
             return true;
@@ -276,7 +287,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
      * 로그인 기록을 끝내며 놓는다.
      */
     private void close(AgentExecution caller, Predicate<ConnectorAction> same) {
-        if (settings.enabled() || caller == null || caller.conversationId() == null) {
+        if (settings.current().enabled() || caller == null || caller.conversationId() == null) {
             return;
         }
         List<ConnectorAction> closed = handoffs.findOpen(caller.conversationId(), caller.userId()).stream()

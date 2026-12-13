@@ -27,6 +27,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -59,7 +60,7 @@ class HandoffLoginTurnsMovedOnTest {
     private final ConnectorBindingRepository bindings = mock(ConnectorBindingRepository.class);
     private final HandoffLoginTurns moved = new HandoffLoginTurns(executions, turns, handoffs, closer, loginFinish, logins, tabs, catalog,
         agents, bindings, mock(WorkPlanStarts.class), mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), Clock.systemUTC(),
-        new WorkLoopSettings(false));
+        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(false)));
     private final AgentExecution later = execution(200L, null);
 
 

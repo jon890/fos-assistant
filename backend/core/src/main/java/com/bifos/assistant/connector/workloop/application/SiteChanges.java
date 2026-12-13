@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeAnswer;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangePlan;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeView;
@@ -65,7 +66,7 @@ public class SiteChanges {
     private final ConversationEntry entry;
     private final ObjectProvider<WorkLoopLoginRequests> requests;
     private final TransactionTemplate transactions;
-    private final WorkLoopSettings settings;
+    private final LiveProperties<WorkLoopSettings> settings;
     private final Clock clock;
     private final UserBrowserRepository browsers;
     private final ReloginGate gate;
@@ -74,7 +75,7 @@ public class SiteChanges {
 
     @Transactional
     public UUID offer(AgentExecution origin, String site, String tabId, String guide, List<SiteChangeTarget> targets) {
-        if (!settings.enabled() || targets.isEmpty() || origin.conversationId() == null) {
+        if (!settings.current().enabled() || targets.isEmpty() || origin.conversationId() == null) {
             throw changed();
         }
         users.findByIdForUpdate(origin.userId()).orElseThrow(SiteChanges::changed);
@@ -127,7 +128,7 @@ public class SiteChanges {
         if (card.decidedAt() != null || !clock.instant().isBefore(card.expiresAt())) {
             return card;
         }
-        if (!settings.enabled()) {
+        if (!settings.current().enabled()) {
             throw changed();
         }
         var plan = plan(card);
@@ -241,6 +242,8 @@ public class SiteChanges {
 
 
     private SiteChangeView view(ConnectorAction card) {
+        Long rootId = executions.findById(card.originExecutionId()).filter(run -> card.userId().equals(run.userId()))
+            .map(AgentExecution::treeRootId).orElse(card.originExecutionId());
         var plan = plan(card);
         var answer = card.decidedAt() == null ? null : JSON.readValue(card.resultText(), SiteChangeAnswer.class);
         String state = state(answer, card.expiresAt(), clock.instant());
@@ -250,7 +253,7 @@ public class SiteChanges {
             default -> "RETRY_REQUEST".equals(card.loginDispatch()) ? "대화에서 로그인을 다시 요청해 주세요" : null;
         };
         return new SiteChangeView(card.publicId(), plan.site(), plan.targets().stream().map(SiteChangeTarget::name).toList(), state,
-            answer == null ? null : answer.choice(), card.expiresAt(), card.originExecutionId(), answer == null ? null : answer.replacementId(), message);
+            answer == null ? null : answer.choice(), card.expiresAt(), rootId, answer == null ? null : answer.replacementId(), message);
     }
 
 

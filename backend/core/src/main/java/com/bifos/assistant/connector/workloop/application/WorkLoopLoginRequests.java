@@ -15,6 +15,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -22,6 +24,7 @@ import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -49,7 +52,7 @@ import org.springframework.beans.factory.ObjectProvider;
 @RequiredArgsConstructor
 public class WorkLoopLoginRequests implements SiteChangeRequests {
 
-    private final WorkLoopSettings settings;
+    private final LiveProperties<WorkLoopSettings> settings;
     private final Subtasks work;
     private final DelegatedAsks asks;
     private final SubtaskOfferWaits offers;
@@ -60,6 +63,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
     private final BrowserLogins logins;
+    private final ConnectorActionBodies bodies;
     private final SiteChanges changes;
     private final ConnectorHandoffs handoffs;
     private final WorkLoopSiteChanges workChanges;
@@ -74,7 +78,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     @Override
     public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
-        if (!settings.enabled() || origin.conversationId() == null) {
+        if (!settings.current().enabled() || origin.conversationId() == null) {
             return Optional.empty();
         }
         if (!origin.userId().equals(user.id()) || protectedScreen(user.id())) {
@@ -104,24 +108,40 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     @Override
     public void loggedIn(CurrentUser user, String site) {
-        if (!settings.enabled() || site == null || site.isBlank() || !gate.enterExpiry(user.id())) {
+        if (!settings.current().enabled() || site == null || site.isBlank()) {
             return;
         }
+        boolean reserved = gate.enterExpiry(user.id());
         try {
             work.locked(user.id(), now -> {
                 users.findByIdForUpdate(user.id()).orElseThrow(BrowserLogins::busy);
                 var current = charge.read(user.id());
-                if (current.startedAt() != null && !protectedScreen(user.id())) {
+                if (current.startedAt() != null) {
+                    boolean defer = !reserved || protectedScreen(user.id());
                     handoffRows.findOpenHandoffsSince(user.id(), current.startedAt()).stream()
                         .filter(a -> a.handoff().need() == HandoffNeed.LOGIN && a.status() == null)
-                        .filter(a -> logins.site(user.id(), a.publicId()).filter(site::equals).isPresent())
-                        .forEach(a -> close(a, HandoffOutcome.DONE, null, false));
+                        .filter(a -> loginSite(a).filter(site::equals).isPresent())
+                        .forEach(a -> {
+                            if (defer) {
+                                handoffRows.confirmLogin(a.publicId(), user.id());
+                            } else {
+                                close(a, HandoffOutcome.DONE, null, false);
+                            }
+                        });
                 }
                 return true;
             });
         } finally {
-            gate.leaveExpiry(user.id());
+            if (reserved) {
+                gate.leaveExpiry(user.id());
+            }
         }
+    }
+
+
+    private Optional<String> loginSite(ConnectorAction card) {
+        card.attachOpener(bodies);
+        return logins.site(card.userId(), card.publicId()).or(() -> ServiceConnectArgs.loginSiteOf(card));
     }
 
 
@@ -151,7 +171,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                 if (action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING) {
                     throw BrowserLogins.busy();
                 }
-                return !site.equals(logins.site(user.id(), action.publicId()).orElseThrow(BrowserLogins::busy));
+                return !site.equals(loginSite(action).orElseThrow(BrowserLogins::busy));
             })
             .toList();
     }
@@ -177,10 +197,10 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
             return Optional.empty();
         }
         var row = subtasks.findById(execution.subtaskId()).filter(s -> action.userId().equals(s.userId())).orElseThrow(BrowserLogins::busy);
-        if (row.status().terminal()) {
+        if (row.status().terminal() || !execution.id().equals(row.currentExecutionId())) {
             return Optional.empty();
         }
-        if (row.status() != SubtaskStatus.PAUSED || !execution.id().equals(row.currentExecutionId())) {
+        if (row.status() != SubtaskStatus.PAUSED) {
             throw BrowserLogins.busy();
         }
         return otherWait(action, row) ? Optional.empty()
@@ -200,7 +220,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     /** 새 대상이 생기면 앞선 동의를 옮기지 않는다. 이미 끝난 대상은 건너뛴다. */
     public boolean accept(CurrentUser user, AgentExecution origin, SiteChangePlan plan, UUID choiceId) {
-        if (!settings.enabled() || protectedScreen(user.id())) {
+        if (!settings.current().enabled() || protectedScreen(user.id())) {
             return false;
         }
         var conflicts = conflicts(user, plan.site());
@@ -214,7 +234,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         }
         var ids = current.stream().map(SiteChangeTarget::subtaskId).toList();
         var first = actions.findByPublicId(current.getFirst().handoffId()).orElseThrow(BrowserLogins::busy);
-        var stopped = workChanges.stop(first, ids).stream().flatMap(group -> group.subtaskIds().stream()).toList();
+        var stopped = workChanges.stop(first, ids, clock.instant()).stream().flatMap(group -> group.subtaskIds().stream()).toList();
         if (!stopped.containsAll(ids)) {
             throw BrowserLogins.busy();
         }
@@ -240,7 +260,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     /** 저장한 탭이 다른 사이트로 바뀌었으면 그 화면에서 인증하지 않는다. */
     public void resume(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
-        if (!settings.enabled() || protectedScreen(user.id()) || pages.read(user.id(), tabId)
+        if (!settings.current().enabled() || protectedScreen(user.id()) || pages.read(user.id(), tabId)
             .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
             throw BrowserLogins.busy();
         }
@@ -253,13 +273,13 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     @Override
     public boolean enabled() {
-        return settings.enabled();
+        return settings.current().enabled();
     }
 
 
     @Override
     public boolean replaceSameSite(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement) {
-        if (!settings.enabled() || earlier.handoff() == null || replacement.publicId() == null) {
+        if (!settings.current().enabled() || earlier.handoff() == null || replacement.publicId() == null) {
             return false;
         }
         if (!user.id().equals(earlier.userId()) || !user.id().equals(replacement.userId()) || !gate.enterExpiry(user.id())) {

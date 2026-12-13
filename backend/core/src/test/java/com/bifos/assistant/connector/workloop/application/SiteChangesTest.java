@@ -20,6 +20,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.workloop.infra.SiteChangeRepository;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -75,7 +76,7 @@ class SiteChangesTest {
         }).when(transactions).executeWithoutResult(any());
         var service = new SiteChanges(mock(ConnectorActionRepository.class), cards, mock(ConnectorActionBodies.class),
             mock(ConnectorHandoffs.class), users, runs, mock(ConversationAccess.class), mock(ConversationEntry.class),
-            provider, transactions, new WorkLoopSettings(false), Clock.systemUTC(), mock(UserBrowserRepository.class),
+            provider, transactions, LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(false)), Clock.systemUTC(), mock(UserBrowserRepository.class),
             new ReloginGate(), mock(Subtasks.class));
         var card = mock(ConnectorAction.class);
         when(card.id()).thenReturn(12L);
