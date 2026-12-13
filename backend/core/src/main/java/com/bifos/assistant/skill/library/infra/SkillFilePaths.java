@@ -34,8 +34,6 @@ public final class SkillFilePaths {
     /** 두 조각 이상인 경로의 첫 조각이 될 수 있는 디렉터리다. */
     private static final Set<String> FILE_DIRECTORIES = Set.of("references", "templates", "scripts", "assets");
 
-    private static final String SCRIPTS_PREFIX = "scripts/";
-
 
     /** 스킬 이름이 규칙에 맞는지 본다. 아니면 {@link ErrorCode#VALIDATION_FAILED} 다. */
     public static void requireSkillName(String name) {
@@ -79,12 +77,6 @@ public final class SkillFilePaths {
                 }
             }
         }
-    }
-
-
-    /** 실행 공간에서 돌리는 스크립트 경로인가. {@code scripts/} 로 시작하면 참이다. */
-    public static boolean isScript(String path) {
-        return path != null && path.startsWith(SCRIPTS_PREFIX);
     }
 
 
