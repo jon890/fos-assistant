@@ -132,6 +132,22 @@ public class BrowserAgentTabs {
     }
 
 
+    /** 화면 서비스가 알려 준 부모 중 하나라도 쥐면 팝업도 쥔다. 부모를 알리지 않는 옛 이미지의 팝업은 마지막 탭을 놓을 때까지 막는다. */
+    boolean heldForScreen(Long browserId, String targetId, List<String> openerTabIds) {
+        Tabs tabs = browsers.get(browserId);
+        if (tabs == null) {
+            return false;
+        }
+        synchronized (tabs) {
+            Instant now = clock.instant();
+            if (openerTabIds == null) {
+                return tabs.anyHeld(now);
+            }
+            return tabs.direct(targetId, now) || openerTabIds.stream().anyMatch(id -> tabs.direct(id, now));
+        }
+    }
+
+
     /** 중계 연결이 붙었거나 중계가 막 만든 탭이다. 그 탭이 연 탭은 넣지 않는다. 브라우저 서비스가 연 창 관계로 자손을 찾는다. */
     public Set<String> direct(Long browserId) {
         Tabs tabs = browsers.get(browserId);

@@ -61,6 +61,8 @@ final class BrowserScreenSession {
     private BrowserRemoteScreen.Channel channel;
     private List<PluginTab> plugins;
     private String targetId;
+    /** 옛 이미지가 팝업이라고만 알려 주고 부모 목록을 주지 않으면 null 이다. */
+    private List<String> openerTabIds = List.of();
     private String startUrl;
     private long generation;
     private long sequence;
@@ -174,10 +176,9 @@ final class BrowserScreenSession {
             dialogOpen = false;
             targetId = text(message, "tabId");
             require(targetId.matches("[a-zA-Z0-9]{1,128}"));
-            updateClaim(true);
             output.attached();
             shown = null;
-            screen(message);
+            screen(message, true);
             if (startUrl != null) {
                 if (transitions == 0 && !returning.getAsBoolean() && !claimed && !hold.blocksInput()) {
                     submit(Map.of("type", "navigate", "url", startUrl), true);
@@ -192,7 +193,7 @@ final class BrowserScreenSession {
             return;
         }
         switch (type) {
-            case "screen" -> screen(message);
+            case "screen" -> screen(message, false);
             case "frame" -> {
                 restoreSize();
                 output.offer("frame", Map.of("data", text(message, "data"),
@@ -208,14 +209,31 @@ final class BrowserScreenSession {
     }
 
 
-    private void screen(JsonNode message) {
+    private void screen(JsonNode message, boolean first) {
         require(targetId.equals(text(message, "tabId")));
+        boolean popup = flag(message, "popup");
+        openerTabIds = openers(message.path("openerTabIds"), popup);
+        updateClaim(first);
         Map<String, Object> view = BrowserScreenTabs.screen(
-            new CdpTarget(targetId, text(message, "title"), text(message, "url")), flag(message, "popup"));
+            new CdpTarget(targetId, text(message, "title"), text(message, "url")), popup);
         if (!view.equals(shown)) {
             output.offer("screen", view);
             shown = view;
         }
+    }
+
+
+    private static List<String> openers(JsonNode ids, boolean popup) {
+        if (ids.isMissingNode()) {
+            return popup ? null : List.of();
+        }
+        require(ids.isArray() && popup == !ids.isEmpty());
+        List<String> parents = new ArrayList<>();
+        for (JsonNode id : ids) {
+            require(id.isString() && id.asString().matches("[a-zA-Z0-9]{1,128}"));
+            parents.add(id.asString());
+        }
+        return parents;
     }
 
 
@@ -323,7 +341,7 @@ final class BrowserScreenSession {
         if (closed() || generation == 0) {
             return;
         }
-        boolean next = agentTabs.held(browserId, targetId);
+        boolean next = agentTabs.heldForScreen(browserId, targetId, openerTabIds);
         if (force || next != claimed) {
             claimed = next;
             send(Map.of("type", "claim", "generation", generation, "claimed", next));

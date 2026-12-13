@@ -253,6 +253,7 @@ export type ScreenEvent =
       title: string;
       url: string;
       popup: boolean;
+      openerTabIds: string[];
     }
   | {
       type: "frame";

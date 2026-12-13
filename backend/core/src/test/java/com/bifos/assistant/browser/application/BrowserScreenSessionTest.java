@@ -22,6 +22,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -126,6 +127,74 @@ class BrowserScreenSessionTest {
         verify(owners).humanInput(2L);
         assertThat(remote.inputs("text")).hasSize(1);
         assertThat(remote.messages("claim")).extracting(m -> m.path("claimed").asBoolean()).containsExactly(true, false);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭의 손자 팝업에 처음부터 입력과 크기를 막고, 탭을 놓으면 기억한 크기를 적용한다")
+    void blocksPopupOfHeldAncestor() throws Exception {
+        owner(BrowserOwner.HUMAN);
+        open(null);
+        try (var ignored = tabs.hold(1L, "LOGIN")) {
+            popup("attached", List.of("PARENT", "LOGIN"));
+            assertThat(remote.messages("claim").getLast().path("claimed").asBoolean()).isTrue();
+            input(Kind.KEY);
+            input(Kind.RESIZE);
+            assertThat(remote.messages("input")).isEmpty();
+            await(() -> sink.data("screen").stream().anyMatch(value -> value.toString().contains("팝업")));
+            assertThat(sink.data("screen").toString()).doesNotContain("LOGIN", "PARENT", "openerTabIds");
+        }
+        input(Kind.KEY);
+        assertThat(remote.inputs("resize")).hasSize(1);
+        assertThat(remote.inputs("key")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("관계없는 탭을 쥐어도 사람 팝업을 허용하고 같은 세대의 부모 갱신과 차지 변경을 즉시 따른다")
+    void refreshesPopupAncestors() {
+        owner(BrowserOwner.HUMAN);
+        open(null);
+        try (var ignored = tabs.hold(1L, "OTHER")) {
+            popup("attached", List.of("PARENT"));
+            input(Kind.KEY);
+            try (var parent = tabs.hold(1L, "PARENT")) {
+                input(Kind.KEY);
+                assertThat(remote.inputs("key")).hasSize(1);
+            }
+            input(Kind.KEY);
+            popup("screen", List.of("OTHER"));
+            input(Kind.KEY);
+            assertThat(remote.inputs("key")).hasSize(2);
+        }
+    }
+
+
+    @Test
+    @DisplayName("부모 목록이 없는 옛 이미지의 팝업은 마지막 쥔 탭을 놓을 때까지 사람 입력과 크기를 막는다")
+    void guardsLegacyPopup() {
+        owner(BrowserOwner.HUMAN);
+        open(null);
+        try (var first = tabs.hold(1L, "FIRST")) {
+            input(Kind.KEY);
+            try (var second = tabs.hold(1L, "SECOND")) {
+                remote.attach(2, "POPUP");
+                input(Kind.RESIZE);
+                input(Kind.KEY);
+            }
+            input(Kind.KEY);
+            assertThat(remote.inputs("resize")).isEmpty();
+            assertThat(remote.inputs("key")).hasSize(1);
+        }
+        input(Kind.KEY);
+        assertThat(remote.inputs("resize")).hasSize(1);
+        assertThat(remote.inputs("key")).hasSize(2);
+    }
+
+
+    private void popup(String type, List<String> openers) {
+        remote.emit(Map.of("type", type, "generation", 2, "tabId", "POPUP", "title", "팝업", "url", URL, "popup", true,
+            "openerTabIds", openers));
     }
 
 
