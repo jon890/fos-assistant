@@ -14,7 +14,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AccessLevel;
 import org.hibernate.annotations.ColumnDefault;
 import lombok.Getter;
@@ -133,6 +136,22 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
     @Column(name = "work_finished_at", updatable = false)
     private Instant workFinishedAt;
+
+    /** 로그인 만료로 이 줄이 끝났거나 시작하지 못했을 때 원인이 된 하위 작업 번호다. */
+    @Column(name = "login_expired_subtask_id", updatable = false)
+    private Long loginExpiredSubtaskId;
+
+    /** 로그인 기다림을 만든 넘기기와 실행이다. 같은 사이트의 새 로그인과 만료 전이가 최신 기다림만 고른다. */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "login_wait_handoff_id", updatable = false, columnDefinition = "BINARY(16)")
+    private UUID loginWaitHandoffId;
+
+    @Column(name = "login_wait_execution_id", updatable = false)
+    private Long loginWaitExecutionId;
+
+    /** 일이 마지막으로 끝난 까닭이다. 로그인 만료는 결과 답을 만들지 않는다. */
+    @Column(name = "work_finish_reason", length = 32, updatable = false)
+    private String workFinishReason;
 
     @Column(name = "updated_at", nullable = false, updatable = false)
     private Instant updatedAt;

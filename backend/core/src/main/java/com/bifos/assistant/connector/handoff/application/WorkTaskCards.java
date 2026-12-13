@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -67,6 +68,7 @@ class WorkTaskCards {
     private static final String HELD_TEXT = "다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요";
 
     private final WorkViews works;
+    private final ConnectorSubtaskWaits waits;
     private final ResultDeliveryReads deliveries;
     private final AgentService agents;
     private final ExecutionProgress progress;
@@ -198,25 +200,33 @@ class WorkTaskCards {
             .collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::statusForDependents));
         Map<Long, SubtaskLineState> lineStates = new LinkedHashMap<>();
         Set<Long> browserTimedOut = new LinkedHashSet<>();
+        Map<Long, SubtaskWaitRead> waiting = new LinkedHashMap<>();
         for (WorkSubtaskView line : work) {
             List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();
             // 열린 질문도 사람 손을 기다리는 것이라 멈춘 줄을 확인 필요로 보인다(docs/features/agent/delegated-ask/design.md 의 「카드 응답」)
             OfferWaitLine offers = offersBySubtask.get(line.subtaskId());
-            boolean needsAction = rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(TaskActionRow::needsAction)
+            var current = runById.get(line.currentExecutionId());
+            if (line.status() == SubtaskStatus.PAUSED && current != null) {
+                waiting.put(line.subtaskId(), waits.read(line.subtaskId(), current.startedAt()));
+            }
+            boolean needsAction = (waiting.containsKey(line.subtaskId())
+                ? waiting.get(line.subtaskId()).state().human()
+                : rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(TaskActionRow::needsAction))
                 || asksBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(DelegatedAskView::open)
                 || offers != null && offers.human();
             lineStates.put(line.subtaskId(), browserTimedOut(userId, line.subtaskId(),
                 WorkCardState.line(line.status(), previous, needsAction, offers != null && offers.timedOut()), browserTimedOut));
         }
         boolean stopped = first.workStoppedAt() != null;
-        boolean answered = first.workFinishedAt() != null && !stopped
+        boolean answered = first.workFinishedAt() != null && !stopped && !"LOGIN_EXPIRED".equals(first.workFinishReason())
             && work.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED);
         // 묶음 없이 결과를 전했다고 적힌 일은 맡긴 답이 도구 응답으로 받아 갔다(스펙 DECISION25)
         boolean receivedByAnswer = answered && delivery == null && receivedInTurn(work, runById);
         boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
         WorkPlanView.Plan plan = planView == null ? null : planView.plan();
-        TaskCardState state = plan != null ? TaskCardState.PLAN : WorkCardState.card(lineStates.values(), stopped, summarizing);
+        TaskCardState state = plan != null ? TaskCardState.PLAN : WorkCardState.card(lineStates.values(), stopped, summarizing,
+            work.stream().allMatch(line -> line.status().terminal()) && work.stream().anyMatch(line -> line.status() == SubtaskStatus.LOGIN_EXPIRED));
         Map<Long, TaskCardProgress> lineProgress = withBrowserWaits(userId, lineStates, progressOf(work, lineStates, runById));
         List<SubtaskLineView> lines = new ArrayList<>();
         List<UUID> handoffIds = new ArrayList<>();
@@ -224,8 +234,9 @@ class WorkTaskCards {
         List<WorkAskView> cardAsks = new ArrayList<>();
         for (WorkSubtaskView line : work) {
             List<TaskActionRow> its = rowsBySubtask.getOrDefault(line.subtaskId(), List.of());
-            List<UUID> handoffs = its.stream().filter(TaskActionRow::openHandoff).map(TaskActionRow::publicId).toList();
-            List<UUID> approvals = its.stream()
+            var active = waiting.get(line.subtaskId());
+            List<UUID> handoffs = active != null ? active.openCards() : its.stream().filter(TaskActionRow::openHandoff).map(TaskActionRow::publicId).toList();
+            List<UUID> approvals = active != null ? active.approvals() : its.stream()
                 .filter(row -> row.shownApproval() || state == TaskCardState.STOPPED && row.status() == ActionStatus.REJECTED
                     && ConnectorActionService.TASK_STOPPED.equals(row.errorCode()))
                 .map(TaskActionRow::publicId)
@@ -241,7 +252,8 @@ class WorkTaskCards {
                 lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals,
                 offersBySubtask.containsKey(line.subtaskId()) ? offersBySubtask.get(line.subtaskId()).offerIds() : List.of(), lineAsks,
                 SubtaskReportView.from(line.report()), steps.getOrDefault(line.subtaskId(), 0L),
-                browserTimedOut.contains(line.subtaskId()) ? SubtaskLineView.TIMED_OUT_BROWSER : null));
+                line.loginExpiredSubtaskId(), line.status() == SubtaskStatus.LOGIN_EXPIRED ? SubtaskLineView.TIMED_OUT_LOGIN
+                    : browserTimedOut.contains(line.subtaskId()) ? SubtaskLineView.TIMED_OUT_BROWSER : null));
         }
         return new TaskCardView(
             null,
@@ -285,7 +297,7 @@ class WorkTaskCards {
 
     /** 끝남인 줄의 보고에 반영하지 않은 칸이 남았는가. 실패, 못 함, 그만둠인 줄의 보고는 세지 않는다(스펙 DECISION49). */
     private static boolean partial(List<WorkSubtaskView> work) {
-        return work.stream()
+        return work.stream().anyMatch(line -> line.status() == SubtaskStatus.LOGIN_EXPIRED) || work.stream()
             .filter(line -> line.status() == SubtaskStatus.SUCCEEDED && line.report() != null)
             .anyMatch(line -> line.report().pending());
     }

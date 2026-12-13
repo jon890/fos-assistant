@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -71,7 +72,7 @@ class BrowserOwnershipTest {
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
         }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
-        ownership = new BrowserOwnership(charge, turns, labelProvider());
+        ownership = new BrowserOwnership(new ReloginGate(), charge, turns, labelProvider());
     }
 
 

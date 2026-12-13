@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
+import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
@@ -38,9 +40,11 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -57,7 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class BrowserLoginRequester implements BrowserLoginRequests {
+class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResumes {
 
     /** 줄의 판정이다. 승인 없이 지난 줄이고 상시 허락과 대화 허락이 없다. */
     static final ToolPolicyDecision DECISION = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
@@ -77,6 +81,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final LoginWaits waits;
     private final ReloginNotices reloginNotices;
     private final HandoffOpenings openings;
+    private final SiteChangeRequests siteChanges;
 
 
     /**
@@ -92,6 +97,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     @Override
     public String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide) {
         var origin = executions.findById(originExecutionId)
+            .filter(execution -> user.id().equals(execution.userId()))
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
@@ -119,6 +125,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     @Override
     public String requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide) {
         var origin = executions.findById(originExecutionId)
+            .filter(execution -> user.id().equals(execution.userId()))
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
@@ -129,6 +136,10 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         if (existing.isPresent()) {
             ActionHandoff handoff = existing.get().handoff();
             return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
+        }
+        var choice = siteChanges.offer(user, origin, site, tabId, cleaned);
+        if (choice.isPresent()) {
+            return SITE_CHANGE_PENDING + ":" + choice.get();
         }
         if (relogin.worthTrying(user.id(), site)) {
             Relogin result = relogin.attemptAtLoginUrl(user.id(), tabId, origin.id());
@@ -144,12 +155,17 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site, true);
+        if (open.isPresent() && siteChanges.enabled()) {
+            var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
+            logins.unjudged(next.publicId(), user.id(), site);
+            return REQUESTED;
+        }
         if (open.isPresent() && touch(open.get(), cleaned)) {
             waitOn(user, tabId, site, open.get().handoff().tab());
             return REQUESTED;
         }
         Optional<ConnectorAction> leader = openCard(user, origin, tabId, site, false);
-        ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, null, cleaned,
+        ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, loginArgs(site), cleaned,
             leader.isEmpty()));
         if (leader.isPresent()) {
             follow(user, written, leader.get(), tabId, site);
@@ -225,6 +241,23 @@ class BrowserLoginRequester implements BrowserLoginRequests {
 
 
     @Override
+    public Optional<UUID> blockingLogin(CurrentUser user, Long conversationId) {
+        if (conversationId == null) {
+            return Optional.empty();
+        }
+        try {
+            return Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.SERVICE_CONNECT)
+                .flatMap(tool -> actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, tool).stream())
+                .filter(action -> conversationId.equals(action.conversationId()) && action.handoff().need() == HandoffNeed.LOGIN)
+                .map(ConnectorAction::publicId).findFirst();
+        } catch (RuntimeException ex) {
+            log.warn("open login card lookup failed kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    @Override
     public boolean waiting(Long userId, String tabId) {
         try {
             // 간편인증 카드가 열린 탭도 같다. 카드가 값을 받는 동안 비서가 그 화면을 다루지 않는다
@@ -264,12 +297,31 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     }
 
 
+    @Override
+    public String resumeConnect(CurrentUser user, AgentExecution origin, String tabId, ServiceConnectArgs connect, String guide) {
+        return request(user, origin, tabId, connectKey(user, origin, connect.site()), ControlPlaneActions.SERVICE_CONNECT, connect, guide).status();
+    }
+
+
+    @Override
+    public boolean hasConnect(CurrentUser user, AgentExecution origin, String site) {
+        return actions.findByDedupeKey(connectKey(user, origin, site)).isPresent();
+    }
+
+
     private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
         String guide) {
         Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
         if (existing.isPresent()) {
             ActionHandoff handoff = existing.get().handoff();
             return new ConnectRequested(handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED, existing.get().publicId());
+        }
+        if (siteChanges.enabled()) {
+            String requestedSite = connect == null ? site(user.id(), tabId).orElseThrow(BrowserLogins::busy) : connect.site();
+            var choice = siteChanges.offer(user, origin, requestedSite, tabId, guide, connect);
+            if (choice.isPresent()) {
+                return new ConnectRequested(SITE_CHANGE_PENDING, choice.get());
+            }
         }
         Relogin result = relogin.attempt(user.id(), tabId, origin.id());
         return settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result, false);
@@ -287,6 +339,9 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         // 다시 해 본 방식과 끝을 대화의 알림 줄로 남긴다(in-chat-login 설계 「PR9 저장한 방식으로 바로 로그인」)
         reloginNotices.lines(result, first).forEach(line -> notice(origin, line));
         if (result.done()) {
+            if (siteChanges.enabled()) {
+                siteChanges.loggedIn(user, result.site());
+            }
             if (connect != null && !connect.then()) {
                 notice(origin, ServiceConnectArgs.connectedNotice(connect.site()));
             }
@@ -304,9 +359,15 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             return new ConnectRequested(REFRESHED, null);
         }
         alerts.blocked(user.id(), result);
-        if (connect == null) {
-            Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site(), true);
+        if (connect == null || siteChanges.enabled()) {
+            String site = connect == null ? result.site() : connect.site();
+            Optional<ConnectorAction> open = openCard(user, origin, tabId, site, true);
             // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
+            if (open.isPresent() && siteChanges.enabled()) {
+                var next = replaceSameSite(user, origin, tabId, dedupeKey, guide, open.get(), site, connect);
+                logins.adopt(next.publicId(), user.id(), result);
+                return new ConnectRequested(REQUESTED, next.publicId());
+            }
             if (open.isPresent() && touch(open.get(), guide)) {
                 // 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)은 그 카드가 이어받는다. 카드가 이미 로그인 탭을 가졌으면 adopt 가 닫는다
                 logins.adopt(open.get().publicId(), user.id(), result);
@@ -318,7 +379,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         Optional<ConnectorAction> leader = connect == null && result.tab() == null ? openCard(user, origin, tabId, result.site(), false) : Optional.empty();
         ConnectorAction written;
         try {
-            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect, guide, leader.isEmpty()));
+            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect == null ? loginArgs(result.site()) : connect, guide, leader.isEmpty()));
         } catch (RuntimeException ex) {
             relogin.discard(user.id(), result);
             throw ex;
@@ -345,14 +406,24 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             // 따라가는 넘기기는 앞 카드가 닫힐 때 하위 작업의 다시 실행으로만 이어 간다. 대화 turn 의 넘기기는 따라가지 않는다
             return Optional.empty();
         }
-        List<ConnectorAction> open = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
-            .stream().filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
+        boolean enabled = siteChanges.enabled();
+        Stream<String> tools = enabled ? Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.SERVICE_CONNECT)
+            : Stream.of(ControlPlaneActions.BROWSER_LOGIN);
+        List<ConnectorAction> open = tools.flatMap(tool -> actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, tool).stream())
+            .filter(action -> enabled ? action.status() == null : Objects.equals(action.conversationId(), origin.conversationId()))
             .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null)
-            .filter(action -> sameSubtask(action, origin) == own && waits.following(action.publicId()).isEmpty()).toList();
+            .filter(action -> (enabled ? own : sameSubtask(action, origin) == own) && waits.following(action.publicId()).isEmpty()).toList();
         if (open.isEmpty()) {
             return Optional.empty();
         }
         Optional<String> site = knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
+        if (enabled && site.isPresent()) {
+            return open.stream().filter(action -> {
+                action.attachOpener(bodies);
+                return logins.site(user.id(), action.publicId()).or(() -> ServiceConnectArgs.loginSiteOf(action))
+                    .filter(site.get()::equals).isPresent();
+            }).max(Comparator.comparing(ConnectorAction::id));
+        }
         Predicate<ConnectorAction> sameLogin = action -> site.isEmpty()
             || logins.site(user.id(), action.publicId()).filter(working -> !working.equals(site.get())).isEmpty();
         Optional<ConnectorAction> sameTab = open.stream().filter(action -> action.handoff().tab().equals(tabId)).filter(sameLogin)
@@ -417,6 +488,24 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         site.ifPresent(found -> {
             waits.waitOn(user.id(), found, tabId);
             waits.waitOn(user.id(), found, cardTab);
+        });
+    }
+
+
+    private ServiceConnectArgs loginArgs(String site) {
+        return siteChanges.enabled() && site != null && !site.isBlank() ? new ServiceConnectArgs(site, true) : null;
+    }
+
+
+    /** 새 카드를 먼저 저장해 공개 번호를 만든 뒤 앞 카드와 그 카드만 기다리던 작업을 한 트랜잭션에서 옮긴다. */
+    private ConnectorAction replaceSameSite(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String guide, ConnectorAction earlier, String site, ServiceConnectArgs connect) {
+        return transactions.execute(status -> {
+            String tool = connect == null ? ControlPlaneActions.BROWSER_LOGIN : ControlPlaneActions.SERVICE_CONNECT;
+            ConnectorAction replacement = write(user, origin, dedupeKey, tabId, tool, connect == null ? loginArgs(site) : connect, guide, true);
+            if (!siteChanges.replaceSameSite(user, earlier, replacement)) {
+                throw new ApiException(ErrorCode.PLAN_CHANGED, "login card changed");
+            }
+            return replacement;
         });
     }
 

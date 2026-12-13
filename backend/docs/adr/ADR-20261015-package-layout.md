@@ -37,7 +37,7 @@
 | 기능 | 하위 기능(아래에서 위로) |
 | --- | --- |
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
-| `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff`, `plan`, `browserlock` |
+| `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff`, `workloop`, `plan`, `browserlock` |
 | `proactive` | `check`, `seed`, `organize` |
 | `usage` | `pricing`, `execution`, `responsetime`, `subagent`, `tree`, `summary` |
 | `skill` | `usage`, `library`, `upload` |
@@ -68,6 +68,7 @@
 | `connector.approval` | 도구 호출의 판정, 승인 흐름의 조율, 승인 API |
 | `connector.offer` | 상품 고르기 카드의 저장, 수명, 고르기와 취소, 카드 API(2026-12-03 구매 흐름 PR3 에서 더함. 카드는 승인 줄보다 먼저 생기고 승인 판정이 포트로 부른다) |
 | `connector.handoff` | 플러그인이 사람에게 화면을 넘긴 호출의 기록, 알림과 대화의 카드, 다음 turn 에서 닫기 |
+| `connector.workloop` | 로그인 카드 만료, 새 로그인 시도로의 대기 이동과 사이트 변경 선택 |
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn. 카드 조회와 넘기기는 `connector.handoff` 를 쓴다 |
 | `connector.browserlock` | 브라우저 잠금의 넘기기 쪽 일. 사람 차지를 만드는 카드 읽기, 차례 줄 열쇠의 상태, 가져간 일의 넘기기 적기, 돌려주기 이어 가기(2026-12-08 브라우저 잠금 PR1 에서 더함. `connector.handoff.application` 이 클래스 상한에 닿아 있었다) |
 | `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |

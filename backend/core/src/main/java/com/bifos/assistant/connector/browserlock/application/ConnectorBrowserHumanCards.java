@@ -95,7 +95,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
             return false;
         }
         Optional<Instant> touched = touchedAt(card);
-        return Stream.of(Optional.ofNullable(card.handoff().at()), touched, Optional.ofNullable(humanActiveAt))
+        return Stream.of(Optional.ofNullable(card.loginActivityAt()), touched, Optional.ofNullable(humanActiveAt))
             .flatMap(Optional::stream)
             .anyMatch(at -> at.isAfter(cutoff));
     }

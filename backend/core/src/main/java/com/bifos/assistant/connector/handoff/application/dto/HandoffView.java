@@ -21,11 +21,19 @@ import java.util.UUID;
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
-    Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName) {
+    Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName,
+    String closedReason, UUID replacementId) {
+
+    public HandoffView(UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
+        Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName) {
+        this(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
+            siteName, null, null);
+    }
 
 
     /** 사이트 이름의 최대 글자 수다. 계약 {@code HandoffView.siteName} 의 {@code maxLength} 와 웹 {@code safeHandoff} 가 같은 값을 쓴다. */
     public static final int SITE_NAME_MAX = 100;
+
 
     public HandoffView {
         if (siteName != null && siteName.codePointCount(0, siteName.length()) > SITE_NAME_MAX) {
@@ -37,13 +45,13 @@ public record HandoffView(
     /** 탭 번호를 비운 값이다. 웹은 탭 번호 없이 지금 화면을 연다. */
     public HandoffView withoutTab() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, null, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName);
+            siteName, closedReason, replacementId);
     }
 
 
     /** 사이트 이름을 채운 값이다. */
     public HandoffView withSiteName(String name) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            name);
+            name, closedReason, replacementId);
     }
 }

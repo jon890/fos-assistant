@@ -116,6 +116,13 @@ public class McpBrowserLoginNeededTool {
                 return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. 카드를 띄우지 않았다."),
                     ToolFailureText.askUser("human_held"));
             }
+            if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
+                Map<String, Object> busy = new LinkedHashMap<>(Map.of("status", "login_busy", "waiting", true, "screen", "내 브라우저",
+                    "message", "현재 로그인이나 화면 조작의 종료를 확인하지 못했다. 내 브라우저에서 진행 중인 일을 확인하고 차례를 기다린다."));
+                requests.blockingLogin(caller.user(), caller.originExecution().conversationId()).ifPresent(id -> busy.put("cardId", id.toString()));
+                return McpToolService.jsonFailure(busy,
+                    ToolFailureText.alternative("login_busy", "browser_turn_wait 로 차례를 기다린 뒤 화면을 다시 확인한다."));
+            }
             log.warn("browser login needed failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
         } catch (RuntimeException ex) {
@@ -230,7 +237,7 @@ public class McpBrowserLoginNeededTool {
         try {
             return requests.requestLoginAt(caller.user(), caller.originExecution().id(), tabId, site, message);
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -277,7 +284,7 @@ public class McpBrowserLoginNeededTool {
         try {
             return requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message);
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -297,6 +304,10 @@ public class McpBrowserLoginNeededTool {
     /** @param relogged 다시 로그인했을 때 덧붙이는 글 */
     private static Map<String, Object> answer(String status, String site, String relogged) {
         Map<String, Object> body = new LinkedHashMap<>();
+        if (status.startsWith(BrowserLoginRequests.SITE_CHANGE_PENDING + ":")) {
+            body.put("cardId", status.substring(BrowserLoginRequests.SITE_CHANGE_PENDING.length() + 1));
+            status = BrowserLoginRequests.SITE_CHANGE_PENDING;
+        }
         switch (status) {
             case BrowserLoginRequests.RELOGGED -> {
                 body.put("status", "relogged");
@@ -309,6 +320,10 @@ public class McpBrowserLoginNeededTool {
             case BrowserLoginRequests.REQUESTED -> {
                 body.put("status", LOGIN_REQUIRED);
                 body.put("message", "대화에 로그인 카드를 띄웠다. " + WAIT);
+            }
+            case BrowserLoginRequests.SITE_CHANGE_PENDING -> {
+                body.put("status", "site_change_pending");
+                body.put("message", "다른 사이트에서 멈춘 일을 어떻게 할지 고르는 카드가 열렸다. 카드에서 선택하기 전에는 새 로그인을 다시 요청하지 않는다.");
             }
             default -> {
                 String why = BrowserLoginRequests.CLOSED.equals(status) ? "이 실행에서 띄운 로그인 카드가 이미 닫혔다"
@@ -354,6 +369,7 @@ public class McpBrowserLoginNeededTool {
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
+                + "site_change_pending 이면 다른 사이트에서 멈춘 일을 어떻게 할지 고르는 카드가 열린 것이다. 카드에서 고르기 전에는 이 도구를 다시 부르거나 새 로그인을 요청하지 않는다. "
                 + "browser_simple_auth_request 를 쓸 수 있으면(tool_search 나 tool_describe 로 찾은 도구도 같다), 간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 "
                 + "간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 browser_simple_auth_request 를 쓴다. "
                 + "url 로 부를 때도, url 없이 지금 화면에서 부를 때도 message 에 사람이 로그인 화면에서 할 일을 한 문장으로 쓴다. 넘겨받은 화면의 한 줄로 보인다. "
