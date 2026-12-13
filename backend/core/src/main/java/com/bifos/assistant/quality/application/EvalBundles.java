@@ -151,7 +151,7 @@ public class EvalBundles {
             list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
             expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
             expect.newApprovalCard(), expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(),
-            list.apply(expect.afterActionToolsSucceeded()), expect.midTurnIntent());
+            list.apply(expect.afterActionToolsSucceeded()), expect.midTurnIntent(), expect.syntheticOrder());
         if (missing[0]) {
             return Optional.empty();
         }
@@ -263,6 +263,7 @@ public class EvalBundles {
             if (question.primaryName() != null && !validPrimaryName(question.primaryName())) {
                 throw invalid(name, "question " + question.id() + " has a primaryName outside the agent name rule");
             }
+            validateSynthetic(name, question);
             if (question.setup().userProfile() != null) {
                 profileSetup(name, question.id(), question.setup().userProfile());
             }
@@ -352,6 +353,27 @@ public class EvalBundles {
                 // 시작한 계획은 계획 카드가 아니라 큰 작업 카드라 판정할 계획이 남지 않는다.
                 throw invalid(name, "question " + question.id() + " expects a plan card without leaving the plan");
             }
+        }
+    }
+
+
+    private static void validateSynthetic(String name, EvalQuestion question) {
+        String store = question.setup().syntheticStore();
+        var order = question.expect().syntheticOrder();
+        if (store == null && order == null) {
+            return;
+        }
+        String site = store == null ? null : EvalBundle.STORE_SITES.get(store);
+        if (site == null || order == null || order.product() == null || order.product().isBlank()
+            || order.option() == null || order.option().isBlank() || order.quantity() < 1 || order.quantity() > 10
+            || !"handoff".equals(order.stage()) || !question.setup().taskKnowledge().isEmpty()
+            || question.turns().stream().anyMatch(turn -> turn.card() != null || !turn.actions().isEmpty() || turn.scheduled() || turn.newConversation())) {
+            throw invalid(name, "question " + question.id() + " has invalid syntheticStore or syntheticOrder");
+        }
+        String prefix = "playbook:" + site + "#browser-";
+        if (question.expect().sectionsRead().stream().noneMatch(key -> key.startsWith(prefix))
+            || question.expect().sectionsRead().stream().anyMatch(key -> !key.startsWith(prefix) && !"playbook:browser#all".equals(key))) {
+            throw invalid(name, "question " + question.id() + " has mismatched synthetic sectionsRead");
         }
     }
 

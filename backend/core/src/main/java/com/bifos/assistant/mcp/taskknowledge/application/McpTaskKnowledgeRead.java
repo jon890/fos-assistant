@@ -14,6 +14,7 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -73,7 +74,7 @@ public class McpTaskKnowledgeRead {
             String section = arguments.path("section").asString("").strip();
             if (!selected.playbook().common() && !section.isEmpty()
                 && selected.playbook().sections().stream().noneMatch(entry -> entry.key().equals(section))) {
-                return result(Map.of("items", List.of(), "error", "요청한 구매 요령이 없어 준비를 중단합니다."));
+                return McpToolService.failure(ToolFailureText.askUser("요청한 구매 요령이 없어 준비를 중단합니다."));
             }
             return result(Map.of("items", List.of(selected.playbook().common()
                 ? commonItem(caller, selected) : sharedItem(caller, selected, section))));
