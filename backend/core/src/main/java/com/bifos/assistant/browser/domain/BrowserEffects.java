@@ -108,7 +108,7 @@ public final class BrowserEffects {
         if (!readable(source) || step.target().human() || step.allowHuman() || step.effect() == null) {
             return false;
         }
-        if ("approved".equals(step.effect())) {
+        if ("approved".equals(step.effect()) || "write".equals(step.effect())) {
             return !step.free() && !step.wide() && List.of(BrowserScreenLink.TYPE, BrowserScreenLink.SELECT, BrowserScreenLink.CLICK).contains(step.action());
         }
         String kind = step.effect().split(":", 2)[0];
