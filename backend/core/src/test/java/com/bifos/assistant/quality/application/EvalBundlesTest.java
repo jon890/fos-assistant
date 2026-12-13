@@ -216,16 +216,20 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("내 파일 긴 글 문항만 마지막 차례 읽기 두 번 이상을 요구하고 채워도 유지되며, 다른 운영 묶음 문항은 그 칸이 비어 판정이 바뀌지 않는다")
-    void onlyLongFileQuestionNeedsRepeatedReads() {
+    @DisplayName("긴 파일과 쇼핑 화면은 마지막 차례에 두 번 이상 읽고 문항을 채워도 횟수가 유지된다")
+    void repeatedReadsSurviveFilling() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         var longFile = bundles.find("file-space-read").orElseThrow().questions().stream()
             .filter(question -> question.id().equals("long-file-continue")).findFirst().orElseThrow();
 
         assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
         assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
-        assertThat(bundles.all().stream().flatMap(bundle -> bundle.questions().stream()).filter(question -> question != longFile))
-            .isNotEmpty().allSatisfy(question -> assertThat(question.expect().lastTurnToolMinCalls()).isEmpty());
+        var shopping = bundles.find("purchase-flow").orElseThrow().questions();
+        for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
+            var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
+            assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
+            assertThat(EvalBundles.fill(screen, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).isEqualTo(screen.expect().lastTurnToolMinCalls());
+        }
     }
 
 
