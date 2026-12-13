@@ -228,21 +228,62 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   let seen = 0;
   let payments = 0;
   let others = 0;
-  // 화면이 붙인 이름과 무관하게 이벤트를 일으키지 않고 실행할 수 있는 효과만 기록한다.
+  // 본문에 나오는 메일 제목이나 상품의 배송 안내는 화면 전체의 용도를 정하지 않는다.
   const sensitive =
-    /checkout|payment|passcode|password|keypad|주문서|결제수단|배송지|인증번호|비밀번호|포인트 사용|쿠폰 적용/i;
+    /checkout|payment|passcode|password|keypad|주문서|결제\s*수단|배송지|인증\s*번호|비밀번호|보안\s*키패드|포인트\s*사용|쿠폰\s*적용/i;
   const locked =
     !readableAddress(location.href) ||
     sensitive.test(document.title) ||
-    /배송지|쿠폰 적용|포인트 사용|결제수단|인증번호|비밀번호|보안 키패드/.test(
-      document.body?.innerText ?? "",
-    ) ||
-    Array.from(document.querySelectorAll("h1,h2,[role=heading]")).some((el) =>
-      sensitive.test(el.innerText),
-    ) ||
-    !!document.querySelector(
-      'input[type="password"], input[autocomplete="one-time-code"], input[autocomplete^="cc-"]',
+    sensitive.test(
+      document.querySelector("h1,[role=heading][aria-level='1']")?.innerText ??
+        "",
     );
+  // 인증 칸과 키패드가 속한 양식만 잠근다. 양식이 없는 칸은 같은 부모 아래의 조작만 함께 막는다.
+  const groupSelector =
+    "form,fieldset,dialog,[role=dialog],[role=form],[role=group]";
+  const group = (el) =>
+    el.form || el.closest(groupSelector) || el.parentElement;
+  const protectedGroups = new Set();
+  for (const field of document.querySelectorAll("input:not([type=hidden])")) {
+    if (
+      visible(field) &&
+      (reasonOf(field, "input", labelOf(field, "input")) === "secret" ||
+        field.autocomplete.includes("cc-"))
+    )
+      protectedGroups.add(group(field));
+  }
+  const protectedTarget = (el, row) => {
+    const area = group(el);
+    if (protectedGroups.has(area)) return true;
+    if (el.form && !readableAddress(el.form.action)) return true;
+    if (area && area !== document.body) {
+      const heading =
+        area
+          .querySelector(":scope > :is(legend,h2,h3,[role=heading])")
+          ?.innerText.trim() ?? "";
+      if (
+        area.matches(groupSelector) &&
+        sensitive.test(heading + " " + (area.getAttribute("aria-label") ?? ""))
+      )
+        return true;
+      if (
+        /^(보안\s*키패드|인증\s*번호|비밀번호|주문서|결제\s*수단|배송지|쿠폰\s*적용|포인트\s*사용)$/.test(
+          heading,
+        )
+      )
+        return true;
+    }
+    if (!["input", "select", "textarea", "editor"].includes(row.kind))
+      return false;
+    return (
+      sensitive.test(row.label) ||
+      Array.from(el.labels ?? []).some((label) =>
+        sensitive.test(label.innerText),
+      ) ||
+      (el.previousSibling?.nodeType === Node.TEXT_NODE &&
+        sensitive.test(el.previousSibling.textContent))
+    );
+  };
   const searchInput = (form) => {
     if (
       !form ||
@@ -263,7 +304,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       : null;
   };
   const effectOf = (el, row) => {
-    if (locked) return "locked";
+    if (locked || protectedTarget(el, row)) return "locked";
     if (
       row.human_only ||
       row.disabled ||

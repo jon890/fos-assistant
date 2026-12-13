@@ -13,7 +13,11 @@ import {
   runAct,
   untilExpired,
 } from "../service/acts.ts";
-import { elementSelector, selectorEngine } from "../service/page-read.ts";
+import {
+  elementSelector,
+  pageExpression,
+  selectorEngine,
+} from "../service/page-read.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
 import { allowSite } from "../service/sites.ts";
@@ -764,10 +768,12 @@ test("선택자는 요소 명령을 선택자 문법의 글자 없이 담고, �
     "a >> b \"c\" 'd' 가",
   );
   const source = selectorEngine();
-  assert.ok(
-    source.includes("document.querySelectorAll(selector)") &&
-      source.includes('op: "locate"'),
-  );
+  // Bun은 선택자 상수를 호출 자리에 넣기도 한다. 변수 이름 대신 화면 읽기 함수 전체를 대조한다.
+  const expression = pageExpression();
+  const args = expression.lastIndexOf(")(null,");
+  assert.ok(args > 0);
+  assert.ok(source.includes(expression.slice(1, args)));
+  assert.ok(source.includes('op: "locate"'));
 });
 
 /** 화면 서비스의 창 대역이다. 지금 화면 하나와 그 화면의 대역 손을 준다. */
@@ -1249,6 +1255,167 @@ test(
         0,
       );
       assert.equal(await page.getByLabel("이름").inputValue(), "홍길동");
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "격리 Chromium에서 메일 제목과 상품의 배송 안내는 읽고 인증과 배송지 양식만 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "foslocalguard";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body:
+            route.request().url() === URL_NOW
+              ? `<!doctype html><title>받은 편지함</title>
+            <h1>받은 편지함</h1>
+            <main><h2>[서비스] 인증번호 안내</h2><p>비밀번호 변경 안내</p>
+            <button role="tab" onclick="this.dataset.open='yes'">다음 쪽</button>
+            <button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">더 보기</button>
+            <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form>
+            <form><input aria-label="비밀번호" type="password"><button type="button">1</button></form>
+            <form><label>제목<input></label></form></main>`
+              : `<!doctype html><title>상품 목록</title>
+            <h1>상품 목록</h1><p>배송지: 서울</p><a href="/product">상품 상세</a>
+            <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form>
+            <form><label for="address">배송지</label><select id="address"><option>서울</option><option>부산</option></select></form>
+            <div><h2>보안 키패드</h2><button>2</button></div>`,
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto(URL_NOW);
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      const read = async () => {
+        const raw = (await driver.read()) as {
+          document: string;
+          elements: Element[];
+          url: string;
+        };
+        const rows = screenRows(raw, publicUrl);
+        const step = (label: string, action: string, extra: object = {}) => {
+          const idx = raw.elements.findIndex((row) => row.label === label);
+          assert.notEqual(idx, -1, label);
+          return {
+            action,
+            target: targetRow(rows[idx]),
+            effect: raw.elements[idx].effect,
+            ...extra,
+          };
+        };
+        const perform = async (...steps: object[]) =>
+          (
+            await run(driver, {
+              ...request(steps),
+              document: raw.document,
+              documentUrl: raw.url,
+            })
+          ).done;
+        return { step, perform };
+      };
+      const { step, perform } = await read();
+      assert.equal(
+        await perform(
+          step("다음 쪽", "click", { free: true, wide: true }),
+          step("더 보기", "click", { free: true }),
+        ),
+        2,
+      );
+      assert.equal(
+        await page.getByText("다음 쪽").getAttribute("data-open"),
+        "yes",
+      );
+      assert.equal(
+        await page.getByText("더 보기").getAttribute("aria-expanded"),
+        "true",
+      );
+      assert.equal(
+        await perform(
+          step("제목", "type", { text: "초안", effect: "approved" }),
+        ),
+        1,
+      );
+      assert.equal(
+        await perform(step("1", "click", { effect: "approved" })),
+        0,
+      );
+      assert.equal(
+        await perform(
+          step("검색어", "type", { text: "쿠폰" }),
+          step("검색", "click"),
+        ),
+        2,
+      );
+      await page.waitForLoadState("domcontentloaded");
+      assert.equal(new URL(page.url()).searchParams.get("q"), "쿠폰");
+      const product = await read();
+      assert.equal(
+        await product.perform(
+          product.step("배송지", "select", {
+            effect: "approved",
+            option: "부산",
+          }),
+        ),
+        0,
+      );
+      assert.equal(await page.locator("select").inputValue(), "서울");
+      assert.equal(
+        await product.perform(
+          product.step("2", "click", { effect: "approved" }),
+        ),
+        0,
+      );
+      assert.equal(
+        await product.perform(
+          product.step("검색어", "type", { text: "물티슈" }),
+        ),
+        1,
+      );
+      assert.equal(
+        await product.perform(
+          product.step("상품 상세", "goto", {
+            free: true,
+            href: new URL("/product", URL_NOW).href,
+          }),
+        ),
+        1,
+      );
+      await page.waitForLoadState("domcontentloaded");
+      assert.equal(new URL(page.url()).pathname, "/product");
+      for (const destination of [
+        "https://pay.example.com/",
+        "https://shop.example.org/orderSheet",
+        "https://shop.example.org/결제하기",
+      ]) {
+        await page.goto(destination);
+        const locked = (await driver.read()) as { elements: Element[] };
+        assert.ok(
+          locked.elements.length &&
+            locked.elements.every((row) => row.effect === "locked"),
+          destination,
+        );
+      }
     } finally {
       await browser.close();
     }
