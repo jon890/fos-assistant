@@ -2,7 +2,6 @@ package com.bifos.assistant.skill.upload.application.dto;
 
 import com.bifos.assistant.skill.library.application.dto.SkillPackageProblem;
 import com.bifos.assistant.skill.library.domain.SkillFile;
-import com.bifos.assistant.skill.library.infra.SkillFilePaths;
 import java.util.List;
 
 /**
@@ -32,6 +31,6 @@ public record CheckedSkillPackage(
 
     /** {@code scripts/} 아래 파일이 있는가. */
     public boolean hasScripts() {
-        return files.stream().anyMatch(file -> SkillFilePaths.isScript(file.path()));
+        return files.stream().anyMatch(file -> SkillFile.isScript(file.path()));
     }
 }

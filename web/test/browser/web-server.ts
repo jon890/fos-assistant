@@ -1,4 +1,6 @@
-import { spawn, spawnSync } from "node:child_process";
+import { watchServerGroup } from "./server-group.ts";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
@@ -32,6 +34,7 @@ const BUILD_PLACEHOLDER_ENV = {
   APP_NAME: "build-time-name",
 };
 
+const groupLeader = process.argv.includes("--group-leader");
 const mode = process.env.BROWSER_WEB_SERVER ?? "build";
 const port = process.argv[2];
 if (!port) throw new Error("포트를 첫째 인자로 주어야 한다.");
@@ -39,9 +42,19 @@ if (!port) throw new Error("포트를 첫째 인자로 주어야 한다.");
 // 「개발 문서」 화면이 읽을 가짜 문서 트리와 커밋이다. 두 모드 모두 같은 값을 받는다.
 const DEV_DOCS_ROOT = await writeDevDocsFixture();
 // 서버가 끝나면 임시 문서 트리를 지운다.
-process.on("exit", () =>
-  rmSync(DEV_DOCS_ROOT, { recursive: true, force: true }),
-);
+function removeDocs() {
+  rmSync(DEV_DOCS_ROOT, { recursive: true, force: true });
+}
+process.on("exit", removeDocs);
+
+// Playwright가 강제로 끝내도 자손까지 함께 끝나도록 같은 그룹에 둔다.
+// 직접 실행할 때만 자식이 새 그룹을 만든다.
+function watchChild(pid: number | undefined) {
+  if (!pid) throw new Error("브라우저 검사 프로세스를 시작하지 못했다.");
+  return groupLeader
+    ? watchServerGroup(process.pid, removeDocs)
+    : watchServerGroup(pid);
+}
 const DEV_DOCS_ENV = { DEV_DOCS_ROOT, SOURCE_COMMIT: DEV_DOCS_COMMIT };
 
 console.error(
@@ -50,7 +63,7 @@ console.error(
 if (mode === "dev") {
   run("pnpm", ["dev", "--hostname", "127.0.0.1", "--port", port], DEV_DOCS_ENV);
 } else if (mode === "build") {
-  build();
+  await build();
   // standalone 결과는 정적 파일을 담지 않는다. `Dockerfile` 이 옮기는 것과 같은 두 디렉터리를 옮긴다.
   await cp(
     join(WEB_DIR, ".next/static"),
@@ -72,16 +85,20 @@ if (mode === "dev") {
   throw new Error(`BROWSER_WEB_SERVER 는 build 나 dev 여야 한다: ${mode}`);
 }
 
-function build(): void {
+async function build(): Promise<void> {
   // Playwright 는 웹 서버의 표준 출력을 버리고 표준 오류만 보인다. 빌드가 왜 실패했는지 보이도록 둘 다 표준 오류로 보낸다.
-  const result = spawnSync("pnpm", ["build"], {
+  const result = spawn("pnpm", ["build"], {
     cwd: WEB_DIR,
     env: { ...process.env, ...BUILD_PLACEHOLDER_ENV },
     stdio: ["ignore", 2, 2],
+    detached: !groupLeader,
   });
-  if (result.status !== 0) {
+  const unwatch = watchChild(result.pid);
+  const [status] = await once(result, "exit");
+  unwatch();
+  if (status !== 0) {
     throw new Error(
-      `브라우저 검사 전에 웹을 빌드하지 못했다: 종료 코드 ${result.status}`,
+      `브라우저 검사 전에 웹을 빌드하지 못했다: 종료 코드 ${status}`,
     );
   }
 }
@@ -96,9 +113,8 @@ function run(
     cwd: WEB_DIR,
     env: { ...process.env, ...env },
     stdio: "inherit",
+    detached: !groupLeader,
   });
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => server.kill(signal));
-  }
+  watchChild(server.pid);
   server.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 }

@@ -26,6 +26,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.skill.library.domain.SkillBundle;
+import com.bifos.assistant.skill.library.domain.SkillFile;
 import com.bifos.assistant.skill.library.infra.PreviousSkill;
 import com.bifos.assistant.skill.library.infra.PreviousSkillStore;
 import com.bifos.assistant.skill.library.infra.SkillFilePaths;
@@ -303,7 +304,7 @@ public class SkillService {
         Map<String, SkillBundle> next = new LinkedHashMap<>(current);
         next.put(bundle.name(), bundle);
         requireNoStoredSecretRequests(next, bundle.name());
-        boolean withScripts = bundle.files().stream().anyMatch(file -> SkillFilePaths.isScript(file.path()));
+        boolean withScripts = bundle.files().stream().anyMatch(file -> SkillFile.isScript(file.path()));
         if (withScripts && !publisher.terminalEnabled(agent)) {
             throw new ApiException(
                 ErrorCode.SKILL_SCRIPTS_NEED_SANDBOX, "this agent has no sandbox shell to run skill scripts");

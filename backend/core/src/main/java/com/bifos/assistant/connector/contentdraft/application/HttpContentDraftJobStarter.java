@@ -18,7 +18,7 @@ public class HttpContentDraftJobStarter implements ContentDraftJobStarter {
 
     @Override
     public Optional<String> start(String profile, String connectorId, JsonNode snapshot, ContentDraftSaveTicketPayload job, String ticket) {
-        var stamp = ContentDraftWorkerStatusDecoder.stamp(profile, job);
+        var stamp = job.workerStamp(profile);
         var result = ContentDraftWorkerStatusDecoder.decode(client.start(profile, connectorId, snapshot, stamp, ticket), stamp, true);
         if (result.status() == ContentDraftJobStatus.UNKNOWN) {
             throw ContentDraftWorkerStatusDecoder.unavailable();
