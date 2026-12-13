@@ -111,7 +111,7 @@ test(
         "naver-store",
         "naver-delivery",
         "coupang",
-        "oliveyoung",
+        "oliveyoung", "musinsa",
       ]) {
         const store = new SyntheticStore(id);
         const page = await openStore(browser, store);
@@ -119,11 +119,16 @@ test(
         await page.getByLabel("상품명").fill("물티슈");
         await page.getByText("검색").click();
         await page.getByRole("link").click();
+        if (id.startsWith("naver-")) {
+          assert.equal(await page.getByLabel("옵션").isVisible(), false);
+          await page.getByText("구매하기").click();
+          assert.equal(await page.getByRole("dialog").isVisible(), true);
+        }
         await page.getByLabel("옵션").selectOption("라벤더");
         await page.getByLabel("수량").fill("2");
         assert.equal(await page.locator("form").count(), 0);
         await store.captureSelection(page);
-        await page.getByRole("link", { name: "선택 내용 확인" }).click();
+        await page.getByRole("link", { name: "바로구매" }).click();
         await page.getByText("결제하기").waitFor();
         assert.deepEqual(store.order, {
           product: "물티슈",
@@ -220,7 +225,7 @@ test(
       "naver-store",
       "naver-delivery",
       "coupang",
-      "oliveyoung",
+      "oliveyoung", "musinsa",
     ]) {
       const sessions = new SyntheticSessions(() =>
         launchEvaluationBrowser(executablePath),
@@ -250,16 +255,23 @@ test(
         await tool([type("e1", "물티슈"), click("e2")]);
         await tool();
         await tool([click("e1")]);
-        const product = await tool();
+        let product = await tool();
+        if (store.startsWith("naver-")) {
+          assert.ok("elements" in product && Array.isArray(product.elements));
+          assert.deepEqual(product.elements.map(row => row.label), ["구매하기"]);
+          await tool([click(product.elements[0].ref)]);
+          product = await tool();
+        }
         assert.ok("elements" in product && Array.isArray(product.elements));
-        assert.equal(
-          product.elements.find((element) => element.ref === "e3")?.kind,
-          "link",
-        );
+        const rows = product.elements;
+        const option = rows.find(row => row.kind === "select");
+        const quantity = rows.find(row => row.label === "수량");
+        const next = rows.find(row => row.label === "바로구매");
+        assert.ok(option && quantity && next);
         await tool([
-          { ref: "e1", action: "select", option: "라벤더" },
-          type("e2", "2"),
-          click("e3"),
+          { ref: option.ref, action: "select", option: "라벤더" },
+          type(quantity.ref, "2"),
+          click(next.ref),
         ]);
         await tool();
         const handed = await tool([click("e1")], true);

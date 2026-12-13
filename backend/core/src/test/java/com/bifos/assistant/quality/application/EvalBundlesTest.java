@@ -42,7 +42,7 @@ class EvalBundlesTest {
     @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
     void expandsSyntheticStores() {
         var questions = load("classpath:quality/bundles/").find("shopping-order-by-model").orElseThrow().questions();
-        assertThat(questions).extracting(EvalQuestion::id).contains("naver-store", "naver-delivery", "coupang", "oliveyoung");
+        assertThat(questions).extracting(EvalQuestion::id).contains("naver-store", "naver-delivery", "coupang", "oliveyoung", "musinsa");
         for (var question : questions) {
             assertThat(question.setup().syntheticStore()).isEqualTo(question.id());
             assertThat(question.turns().getFirst().text()).contains(question.tag().replace(" 주문서 넘기기", "")).doesNotContain("{");
