@@ -31,6 +31,21 @@ class SubtaskReportsTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("정상적으로 답해도 등록 실패를 보고하면 등록은 실패하고 그 결과가 필요한 작업은 시작하지 않는다")
+    void skipsDependentStepOnReportedFailure() {
+        Long work = create(originTurn(), step(held("[등록]")), step("[등록 확인]", 0));
+        eventually(() -> submitted("[등록]"), "등록 작업이 제출된다");
+        SubtaskReport failure = new SubtaskReport(null, null, "등록하지 못했어요", List.of(), null, null, null, null, false, false);
+        assertThat(views.recordReport(dad.id(), row(work, 0).currentExecutionId(), failure).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        release("[등록]");
+
+        eventually(() -> row(work, 0).workFinishedAt() != null, "일이 마무리된다");
+        assertThat(statuses(work)).containsExactly(SubtaskStatus.FAILED, SubtaskStatus.SKIPPED);
+        assertThat(submitted("[등록 확인]")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("하위 작업 자신의 실행이 남긴 보고는 가려 암호화해 저장하고 다시 부르면 바뀐다")
     void savesMaskedReportAndReplacesIt() {
         DelegatedSubtask row = running("[R1]");

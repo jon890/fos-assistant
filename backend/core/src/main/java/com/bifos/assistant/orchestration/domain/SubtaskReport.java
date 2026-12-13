@@ -16,12 +16,13 @@ import java.util.List;
  * @param view 결과를 보러 갈 단추. {@code label} 에 사이트 이름을 둔다
  * @param executionId 보고를 부른 실행
  * @param reportedAt 보고를 저장한 시각
+ * @param achieved 맡은 목표를 이뤘는지. 진행 중이거나 이전 형식의 보고면 비어 있다
  * @param steps 칸이 차례로 하는 단계다. 화면이 칸 목록 대신 단계 줄로 그린다(docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계
  * 보기(2026-12-07)」)
  */
 public record SubtaskReport(
     String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId,
-    Instant reportedAt, Boolean steps) {
+    Instant reportedAt, Boolean steps, Boolean achieved) {
 
 
     /** 화면이 아이콘을 고르는 일 종류 코드다(docs/features/agent/multi-task-card/spec.md 의 DECISION39). */
@@ -49,7 +50,7 @@ public record SubtaskReport(
     /** 단계 보고가 아닌 보고다. */
     public SubtaskReport(
         String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId, Instant reportedAt) {
-        this(kind, basis, summary, fields, nextAction, view, executionId, reportedAt, false);
+        this(kind, basis, summary, fields, nextAction, view, executionId, reportedAt, false, null);
     }
 
 
@@ -61,7 +62,7 @@ public record SubtaskReport(
 
     /** 보고를 부른 실행과 저장 시각을 적은 값이다. */
     public SubtaskReport recorded(Long byExecutionId, Instant at) {
-        return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at, steps);
+        return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at, steps, achieved);
     }
 
 

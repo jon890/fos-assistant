@@ -6,6 +6,18 @@ import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEE
 import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.WAITING;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.user.domain.AppUser;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -22,6 +34,47 @@ import org.junit.jupiter.api.Test;
 @BackendIntegrationTest
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation-wake.enabled=true"})
 class SubtaskChainTest extends SubtaskTestSupport {
+
+    @Autowired
+    AttachmentService attachments;
+
+    @Autowired
+    ChatAttachmentRepository files;
+
+
+    @Test
+    @DisplayName("하위 작업 입력에는 보낸 문서만 붙고 공유 에이전트에게는 이름과 경로도 넘기지 않는다")
+    void passesSentDocumentsOnlyToPrivateAgent() {
+        AgentExecution origin = originTurn();
+        Long conversation = origin.conversationId();
+        AppUser other = users.save(AppUser.of("other@example.com", "다른 사용자", 1L, UserRole.MEMBER));
+        ChatAttachment memo = document(conversation, dad.id(), "메모.txt", "memo.txt");
+        ChatAttachment draft = document(conversation, dad.id(), "미전송.txt", "draft.txt");
+        ChatAttachment foreign = document(conversation, other.id(), "다른 사용자.txt", "other.txt");
+        try {
+            attachments.attach(9901L, conversation, List.of(memo.id(), foreign.id()));
+            Long work = create(origin, step("[등록]"));
+            eventually(() -> row(work, 0).status() == SUCCEEDED, "등록 작업이 끝난다");
+            assertThat(stub().received().stream().filter(command -> command.input().contains("[등록] 를 한다"))
+                .findFirst().orElseThrow().input())
+                    .contains("[이 대화의 문서 참조]", "/memo.txt", "메모.txt")
+                    .doesNotContain("미전송.txt", "draft.txt", "다른 사용자.txt", "other.txt");
+            Agent shared = Agent.of("shared-test", "공유", "shared-test", "http://agent-runtime.test/p/shared-test",
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, dad.id());
+            assertThat(attachments.delegatedDocuments(dad.id(), conversation, shared)).isEmpty();
+        } finally {
+            files.deleteAllById(List.of(memo.id(), draft.id(), foreign.id()));
+            users.deleteById(other.id());
+        }
+    }
+
+
+    private ChatAttachment document(Long conversation, Long owner, String name, String storedName) {
+        ChatAttachment file = ChatAttachment.of(conversation, owner, name, "text/plain", 4, Instant.parse("2099-01-01T00:00:00Z"));
+        file.nameStoredFile(storedName);
+        return files.save(file);
+    }
+
 
     @Test
     @DisplayName("두 조회가 끝나기 전 가계부 줄은 기다리고, 끝나면 두 결과를 external-data 로 받아 시작하며 대화 메시지는 늘지 않는다")
@@ -49,7 +102,7 @@ class SubtaskChainTest extends SubtaskTestSupport {
             .contains("agent_report");
         assertThat(stub().received().stream().filter(command -> command.input().contains("[올리브영] 를 한다")).findFirst().orElseThrow().input())
             .as("앞 결과가 없는 하위 작업도 보고 안내를 받는다. 바꾼 것 없는 찾아보기와 정리 일도 summary 로 부르라고 한다")
-            .contains("agent_report(mcp__fos_assistant__agent_report)", "바꾼 것이 없는 찾아보기나 정리 일도 끝내기 직전에 summary 만 넣어 부른다");
+            .contains("agent_report(mcp__fos_assistant__agent_report)", "찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다");
         assertThat(messages.count()).as("하위 작업이 끝나는 동안 대화 메시지 수").isEqualTo(messagesBefore);
         release("[가계부]");
         eventually(() -> row(work, 2).workFinishedAt() != null, "일이 마무리된다");

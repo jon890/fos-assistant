@@ -62,6 +62,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
+    private final WorkViews views;
     private final AgentExecutionRepository executions;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final UserExecutionLimiter limiter;
@@ -231,7 +232,14 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
-                    subtasks.succeed(subtaskId, current.id(), now);
+                    // 실행이 답을 돌려줘도 맡은 목표를 이루지 못할 수 있다. 이어 가기 전의 보고는 쓰지 않는다.
+                    if (views.report(subtask).filter(report -> current.id().equals(report.executionId()))
+                        .filter(report -> Boolean.FALSE.equals(report.achieved())).isPresent()) {
+                        subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
+                        asks.resolveClosed(userId, subtaskId);
+                    } else {
+                        subtasks.succeed(subtaskId, current.id(), now);
+                    }
                 }
                 case FAILED -> {
                     if (busy) {
