@@ -100,9 +100,15 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 문항 차례 앞에 실행기가 정하는 평가 사용자의 상태다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」).
      *
      * @param userProfile 사용자 프로필의 준비. 없으면 켜진 빈 프로필로 돈다
+     * @param syntheticStore 합성 판매처 자료의 이름. 합성 주문 기대와 함께 적는다
      * @param taskKnowledge 문항 앞에 만들 개인 요령. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
      */
-    public record EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge) {
+    public record EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge, String syntheticStore) {
+
+        public EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge) {
+            this(userProfile, taskKnowledge, null);
+        }
+
 
         public static final EvalSetup NONE = new EvalSetup(null, null);
 
@@ -131,6 +137,9 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             asked = asked == null ? List.of() : List.copyOf(asked);
             values = values == null ? new EvalProfileValues(null, null, null, null, null) : values;
         }
+    }
+
+    public record SyntheticOrder(String product, String option, int quantity, String stage) {
     }
 
     /** 준비할 칸 값이다. 모양은 화면 API 의 칸 값과 같다. 없는 칸은 비운다. */
@@ -300,6 +309,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param handoffClosed 참이면 {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다
      * @param afterActionToolsSucceeded 마지막 동작 뒤에 연 실행 트리에서 실패하지 않고 끝난 호출이 있어야 하는 도구. 돌려준 뒤 멈춘 일이 이어 가는지 본다.
      * 비워 두면 보지 않는다
+     * @param syntheticOrder 모의 판매처에서 관측할 주문과 넘김 단계
      * @param midTurnIntent 답 중에 보낸 글({@code whileRunning})의 판단 기록에 있어야 하는 의도({@code new}, {@code steer}, {@code stop}). {@code judged} 는 판단이 실패 없이 끝났는지만 본다
      */
     public record EvalExpect(
@@ -335,7 +345,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         String browserOwner,
         boolean handoffClosed,
         List<String> afterActionToolsSucceeded,
-        String midTurnIntent) {
+        String midTurnIntent,
+        SyntheticOrder syntheticOrder) {
 
 
         /** 계획 카드 판정 값이다 */
@@ -364,6 +375,44 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
 
 
+        /** 합성 주문 기대가 없는 기존 문항이다. */
+        public EvalExpect(List<String> links,
+            List<String> linkPrefixes,
+            List<String> noLinkPrefixes,
+            List<String> tools,
+            List<String> includes,
+            List<String> absent,
+            List<String> instructionIncludes,
+            String cardStatus,
+            List<String> noTools,
+            String check,
+            List<String> includesAll,
+            List<String> toolsSucceeded,
+            List<String> sectionsRead,
+            boolean browserGuideFirst,
+            boolean oneQuestion,
+            String planCard,
+            List<String> lastTurnNoTools,
+            List<String> lastTurnToolsSucceeded,
+            boolean asks,
+            List<String> askTopics,
+            boolean handoffGuide,
+            Map<String, Integer> lastTurnToolMinCalls,
+            int minSavedTopics,
+            String followUpConfirm,
+            boolean askResumed,
+            boolean approvalAcknowledged,
+            boolean newApprovalCard,
+            boolean importedFile,
+            String taskKnowledge,
+            String browserOwner,
+            boolean handoffClosed,
+            List<String> afterActionToolsSucceeded,
+            String midTurnIntent) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll, toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics, handoffGuide, lastTurnToolMinCalls, minSavedTopics, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, importedFile, taskKnowledge, browserOwner, handoffClosed, afterActionToolsSucceeded, midTurnIntent, null);
+        }
+
+
         /** 동작 결과 판정이 없는 기대다. */
         public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
             List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
@@ -372,7 +421,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics) {
             this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
                 toolsSucceeded, sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics,
-                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false, false, null, null, false, null, null);
+                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false, false, null, null, false, null, null, null);
         }
 
 
