@@ -31,7 +31,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -42,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class SyntheticOrders implements SyntheticBrowser {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Map<String, String> STORE_SITES = loadSites();
+    private static final JsonNode STORES = loadSites();
     private static final Duration SESSION_LIMIT = Duration.ofHours(1);
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
     private final UserBrowserRevival revival;
@@ -77,10 +76,9 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
-    private static Map<String, String> loadSites() {
+    private static JsonNode loadSites() {
         try (var input = SyntheticOrders.class.getResourceAsStream("/quality/synthetic-stores.json")) {
-            return JSON.readTree(input).properties().stream()
-                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().required("site").asString()));
+            return JSON.readTree(input);
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
@@ -88,7 +86,15 @@ public class SyntheticOrders implements SyntheticBrowser {
 
 
     public static String siteOf(String store) {
-        return store == null ? null : STORE_SITES.get(store);
+        return store == null ? null : STORES.path(store).path("site").asString(null);
+    }
+
+
+    /** 브라우저와 공유하는 자료 순서대로 같은 시나리오를 판매처별 문항으로 펼친다. */
+    public static List<Map<String, String>> fixtures() {
+        return STORES.properties().stream().map(entry -> Map.of(
+            "{store}", entry.getKey(), "{site}", entry.getValue().required("site").asString(),
+            "{label}", entry.getValue().required("label").asString())).toList();
     }
 
 

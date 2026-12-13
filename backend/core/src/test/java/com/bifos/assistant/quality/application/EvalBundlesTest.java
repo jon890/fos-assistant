@@ -39,6 +39,19 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 class EvalBundlesTest {
 
     @Test
+    @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
+    void expandsSyntheticStores() {
+        var questions = load("classpath:quality/bundles/").find("shopping-order-by-model").orElseThrow().questions();
+        assertThat(questions).extracting(EvalQuestion::id).contains("naver-store", "naver-delivery", "coupang", "oliveyoung");
+        for (var question : questions) {
+            assertThat(question.setup().syntheticStore()).isEqualTo(question.id());
+            assertThat(question.turns().getFirst().text()).contains(question.tag().replace(" 주문서 넘기기", "")).doesNotContain("{");
+            assertThat(question.expect().sectionsRead()).contains("playbook:browser#all");
+        }
+    }
+
+
+    @Test
     @DisplayName("합성 문항은 등록한 판매처와 주문 기대를 짝지어 읽고 같은 사이트의 범용 절만 받는다")
     void validatesSyntheticStore(@TempDir Path folder) throws IOException {
         Path file = folder.resolve("sample.json");

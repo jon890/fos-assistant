@@ -208,6 +208,85 @@
   let seen = 0;
   let payments = 0;
   let others = 0;
+  // 화면이 붙인 이름과 무관하게 이벤트를 일으키지 않고 실행할 수 있는 효과만 기록한다.
+  const sensitive =
+    /checkout|payment|passcode|password|keypad|주문서|결제수단|배송지|인증번호|비밀번호|포인트 사용|쿠폰 적용/i;
+  const locked =
+    sensitive.test(location.href) ||
+    sensitive.test(document.title) ||
+    /배송지|쿠폰 적용|포인트 사용|결제수단|인증번호|비밀번호|보안 키패드/.test(
+      document.body?.innerText ?? "",
+    ) ||
+    Array.from(document.querySelectorAll("h1,h2,[role=heading]")).some((el) =>
+      sensitive.test(el.innerText),
+    ) ||
+    !!document.querySelector(
+      'input[type="password"], input[autocomplete="one-time-code"], input[autocomplete^="cc-"]',
+    );
+  const searchInput = (form) => {
+    if (
+      !form ||
+      form.method !== "get" ||
+      form.target ||
+      new URL(form.action).origin !== location.origin
+    )
+      return null;
+    const fields = Array.from(form.elements).filter(
+      (field) => field.name && !field.disabled,
+    );
+    const input = fields[0];
+    return fields.length === 1 &&
+      input.type === "search" &&
+      !input.readOnly &&
+      /^(q|query|keyword|search)$/i.test(input.name)
+      ? input
+      : null;
+  };
+  const effectOf = (el, row) => {
+    if (
+      locked ||
+      row.human_only ||
+      row.disabled ||
+      row.readonly ||
+      row.toggle ||
+      el.hasAttribute("formaction") ||
+      el.hasAttribute("formmethod") ||
+      el.hasAttribute("formtarget") ||
+      el.hasAttribute("onclick")
+    )
+      return "blocked";
+    const form = el.form;
+    const tag = el.tagName.toLowerCase();
+    const search = searchInput(form);
+    const type =
+      tag === "a" && row.free_click && !el.hasAttribute("download")
+        ? "link"
+        : tag === "summary" && el.parentElement?.tagName === "DETAILS"
+          ? "details"
+          : search && search === el
+            ? "query"
+            : search && el.type === "submit"
+              ? "search"
+              : tag === "select" && !el.multiple
+                ? "option"
+                : tag === "input" && el.type === "number"
+                  ? "quantity"
+                  : "blocked";
+    if (type === "blocked") return type;
+    const proof = JSON.stringify([
+      tag,
+      roleOf(el),
+      el.type,
+      el.name,
+      el.id,
+      el.href,
+      form?.method,
+      form?.action,
+      form?.target,
+      search?.name,
+    ]);
+    return proof.length > 2048 ? "blocked" : type + ":" + proof;
+  };
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
     if (
@@ -287,6 +366,7 @@
     if (freeOf(el, kind, row)) row.free_click = true;
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind) row.click_kind = clickKind;
+    row.effect = effectOf(el, row);
     elements.push(row);
     nodes.push(el);
   }
@@ -294,14 +374,7 @@
     const index = elements.findIndex((row) => row.ref === command.ref);
     const row = elements[index];
     const el = nodes[index];
-    // 사람 몫 요소는 서버가 허락한 마지막 누르기(allow_human)일 때만 누른다. 비밀 칸은 표시가 있어도 다루지 않는다
-    // (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」)
-    // locate 는 요소를 다루지 않고 돌려주기만 한다. 선택자 엔진이 쓴다. 무엇을 하려는지(intent)로 같은 조건을 본다
     const intent = command.op === "locate" ? command.intent : command.op;
-    const allowedHuman =
-      command.allow_human === true &&
-      intent === "click" &&
-      row?.reason === "payment";
     // 서비스의 조작은 방금 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수(seen)를 함께 보낸다. 기다리는 사이 문서가
     // 바뀌어 번호와 이름이 같은 다른 요소가 생겨도 그 요소를 다루지 않는다
     const seen = command.seen;
@@ -324,7 +397,8 @@
       moved ||
       row.kind !== command.kind ||
       row.label !== command.label ||
-      (row.human_only && !allowedHuman) ||
+      row.human_only ||
+      (command.effect !== undefined && command.effect !== row.effect) ||
       row.disabled ||
       // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다
       (command.free &&
@@ -335,6 +409,33 @@
       (intent === "paragraph" && row.kind !== "editor")
     ) {
       return { ok: false, url: location.href };
+    }
+    if (command.op === "safe") {
+      if (!command.effect || command.effect !== row.effect)
+        return { ok: false };
+      if (
+        row.effect.startsWith("query:") ||
+        row.effect.startsWith("quantity:")
+      ) {
+        if (typeof command.text !== "string" || /[\r\n]/.test(command.text))
+          return { ok: false };
+        el.value = command.text;
+        return { ok: el.value === command.text };
+      }
+      if (row.effect.startsWith("details:")) {
+        el.parentElement.open = !el.parentElement.open;
+        return { ok: true };
+      }
+      if (row.effect.startsWith("search:")) {
+        const input = searchInput(el.form);
+        if (!input || !input.value) return { ok: false };
+        const url = new URL(el.form.action);
+        url.search = new URLSearchParams([
+          [input.name, input.value],
+        ]).toString();
+        return { ok: true, destination: url.href };
+      }
+      return { ok: false };
     }
     if (command.op === "locate") return { ok: true, el, url: location.href };
     if (command.op === "paragraph") {
@@ -364,8 +465,10 @@
       if (matched.length !== 1) return { ok: false, url: location.href };
       // 값이 같은 다른 선택지가 있어도 이름으로 찾은 그 선택지를 고른다
       el.selectedIndex = matched[0].index;
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!command.effect) {
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       return {
         ok: el.selectedIndex === matched[0].index && matched[0].selected,
         url: location.href,
