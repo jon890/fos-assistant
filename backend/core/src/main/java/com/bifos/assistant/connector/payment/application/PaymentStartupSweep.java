@@ -1,0 +1,76 @@
+package com.bifos.assistant.connector.payment.application;
+
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.domain.PaymentRoot;
+import java.time.Clock;
+import java.time.Instant;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 다시 뜬 뒤 배포나 비정상 종료로 끊긴 결제 확인을 정리한다(설계 「실패와 일관성」 의 기동 정리 표, DECISION13). 결제 단추를 다시 누르지 않는다.
+ *
+ * <p>열기에서 시작한 판단은 넘긴 상태로 돌리고, 마침 단추 뒤의 확인과 정리, 내역 읽기, 다시 열기와 다시 누르기는 결과 모름으로 닫는다. 새 승인 카드를 기다리는 묶음은
+ * 시간 제한 일정에 맡긴다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class PaymentStartupSweep {
+    private final ConnectorActionRepository actions;
+    private final PaymentFlows flows;
+    private final PlatformTransactionManager transactionManager;
+    private final Clock clock;
+
+
+    /** 애플리케이션이 준비되면 한 번 돈다. 한 묶음이 실패해도 나머지는 정리한다. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void sweep() {
+        Instant now = clock.instant();
+        for (Long rootId : actions.findWaitingPaymentRoots()) {
+            try {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> sweepOne(rootId, now));
+            } catch (RuntimeException ex) {
+                log.warn("기동 때 남은 결제 묶음을 정리하지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
+            }
+        }
+    }
+
+
+    private void sweepOne(Long rootId, Instant now) {
+        PaymentRoot locked = flows.lockWithUser(rootId).orElse(null);
+        if (locked == null) {
+            return;
+        }
+        PaymentFlow flow = locked.flow();
+        switch (flow.phase()) {
+            case CHECKING -> {
+                if (flow.checkFrom() == PaymentEntry.OPEN) {
+                    // 사람이 결제 단추나 마침 단추를 누르기 전이고 카드도 열려 있다. 다시 열면 판단한다
+                    flows.seal(locked.first(), flow.withPhase(PaymentPhase.HANDED), now);
+                    log.info("기동 정리가 열기 판단을 넘긴 상태로 돌림 rootId={}", rootId);
+                } else {
+                    close(locked, now);
+                }
+            }
+            case WRAPPING, LOOKUP, REOPENING, RESUBMITTING -> close(locked, now);
+            default -> {
+                // REAPPROVING 은 시간 제한 일정과 실행 줄 정리가 닫는다
+            }
+        }
+    }
+
+
+    private void close(PaymentRoot locked, Instant now) {
+        flows.close(locked, false, now);
+        log.info("기동 정리가 끊긴 결제 확인을 결과 모름으로 닫음 rootId={} phase={}", locked.first().id(), locked.flow().phase());
+    }
+}

@@ -28,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -391,13 +392,17 @@ class PurgeCoverageMysqlTest {
                     }
                     case "execution_event" -> assertCleared("execution_event", "detail");
                     case "connector_action" -> {
-                        List<String> bodies = List.of("args_json", "args_key_id", "result_text", "result_key_id");
+                        List<String> bodies = List.of("args_json", "args_key_id", "result_text", "result_key_id", "payment_flow",
+                            "payment_flow_key_id", "payment_wait_since");
                         bodies.forEach(column -> assertCleared(table.table(), column));
                         assertThat(value(table.table(), "body_erased_at")).isNotNull();
-                        assertPreservedExcept(table, List.of("args_json", "args_key_id", "result_text", "result_key_id", "body_erased_at"));
+                        List<String> changed = new ArrayList<>(bodies);
+                        changed.add("body_erased_at");
+                        assertPreservedExcept(table, changed);
                     }
                     case "connector_action_execution" -> {
-                        List<String> bodies = List.of("execution_args_json", "summary_json", "scope_json", "content_key_id");
+                        List<String> bodies = List.of("execution_args_json", "summary_json", "scope_json", "resubmit_evidence",
+                            "content_key_id");
                         bodies.forEach(column -> assertCleared(table.table(), column));
                         assertPreservedExcept(table, bodies);
                     }

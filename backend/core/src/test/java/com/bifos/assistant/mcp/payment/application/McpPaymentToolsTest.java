@@ -1,0 +1,95 @@
+package com.bifos.assistant.mcp.payment.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 결제 넘기기 도구와 내역 보고 도구가 사람이 지켜보지 않는 실행을 거절하고, 그 밖은 결제 묶음 포트의 결과를 그대로 돌려주는지 고정한다(설계 「비서가 부르는 도구」). */
+class McpPaymentToolsTest {
+    private static final CurrentUser OWNER = new CurrentUser(7L, "a@example.com", "아빠", 1L, UserRole.MEMBER);
+    private static final PaymentHandoffs.Order ORDER = new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 18900L);
+
+    private final PaymentHandoffs handoffs = mock(PaymentHandoffs.class);
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
+    private final McpPaymentTools tools = new McpPaymentTools(handoffs, executions);
+
+
+    @Test
+    @DisplayName("사람이 지켜보는 실행의 결제 넘기기는 포트로 넘기고 그 글을 성공으로 돌려준다")
+    void handsOffForAttendedRun() {
+        McpCaller caller = caller(false, null);
+        when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)).thenReturn(new PaymentHandoffs.Opened(true, "넘겼다"));
+
+        Map<String, Object> result = tools.handoff(caller, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER);
+
+        assertThat(String.valueOf(result)).contains("넘겼다").doesNotContain("refused");
+    }
+
+
+    @Test
+    @DisplayName("포트가 넘기기를 열지 못하면 그 까닭을 거절로 돌려준다")
+    void refusesWhenPortDidNotOpen() {
+        McpCaller caller = caller(false, null);
+        when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.VERIFY, null)).thenReturn(new PaymentHandoffs.Opened(false, "대화가 없다"));
+
+        Map<String, Object> result = tools.handoff(caller, "TAB1", PaymentHandoffs.Stage.VERIFY, null);
+
+        assertThat(String.valueOf(result)).contains("refused", "대화가 없다");
+    }
+
+
+    @Test
+    @DisplayName("사람 없음 표시가 있는 실행이나 그 루트가 사람 없음인 실행은 결제 넘기기와 내역 보고를 모두 거절하고 포트를 부르지 않는다")
+    void refusesUnattendedRuns() {
+        AgentExecution root = mock(AgentExecution.class);
+        when(root.unattended()).thenReturn(true);
+        when(executions.findById(9L)).thenReturn(Optional.of(root));
+
+        for (McpCaller caller : List.of(caller(true, null), caller(false, 9L))) {
+            assertThat(String.valueOf(tools.handoff(caller, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)))
+                .contains("refused", McpPaymentTools.UNATTENDED);
+            assertThat(String.valueOf(tools.report(caller, UUID.randomUUID(), true, List.of()))).contains("refused");
+        }
+        verifyNoInteractions(handoffs);
+    }
+
+
+    @Test
+    @DisplayName("내역 보고는 기다리던 번호와 읽은 줄을 포트에 그대로 넘기고 포트가 정한 다음 할 일 글을 돌려준다")
+    void reportsThroughPort() {
+        McpCaller caller = caller(false, null);
+        UUID lookupId = UUID.randomUUID();
+        var line = new PaymentHandoffs.Line("두유", 18900L, 2, null, null, "ORDERS", "결제완료");
+        when(handoffs.report(7L, 5L, lookupId, true, List.of(line))).thenReturn("결제 완료로 닫았다.");
+
+        Map<String, Object> result = tools.report(caller, lookupId, true, List.of(line));
+
+        assertThat(String.valueOf(result)).contains("결제 완료로 닫았다.");
+        verify(handoffs).report(7L, 5L, lookupId, true, List.of(line));
+    }
+
+
+    private static McpCaller caller(boolean unattended, Long treeRootId) {
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(5L);
+        when(origin.unattended()).thenReturn(unattended);
+        when(origin.treeRootId()).thenReturn(treeRootId);
+        return new McpCaller(OWNER, origin, new McpCallContext("root", "session", "call_1"));
+    }
+}

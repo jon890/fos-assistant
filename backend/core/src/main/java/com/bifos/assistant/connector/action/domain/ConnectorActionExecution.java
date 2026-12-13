@@ -27,7 +27,10 @@ import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
-/** 승인 줄에 속한 금융 실행 내용이다. 저장한 값은 대화 purge의 본문 삭제 외에는 바꾸지 않는다. */
+/**
+ * 승인 줄에 속한 금융 실행 내용이다. 저장한 값은 대화 purge의 본문 삭제 외에는 바꾸지 않는다. 결제 넘기기의 다시 누르기 증거와 두 claim
+ * 시각만 비었을 때 한 번 적는다.
+ */
 @Entity
 @Table(
     name = "connector_action_execution",
@@ -105,6 +108,18 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
 
     @Column(name = "consumed_at")
     private Instant consumedAt;
+
+    /** 다시 누르기 직전에 새로 읽은 결제 증거의 암호문이다. {@link #contentKeyId} 를 함께 쓴다. 한 번 적으면 바꾸지 않는다. */
+    @Column(name = "resubmit_evidence", columnDefinition = "TEXT")
+    private String resubmitEvidence;
+
+    /** 다시 누르기 claim 을 소비한 시각이다. 승인 하나에 한 번이다. */
+    @Column(name = "resubmit_claimed_at")
+    private Instant resubmitClaimedAt;
+
+    /** 인증 뒤 확정 단추 claim 을 소비한 시각이다. 승인 하나에 한 번이다. */
+    @Column(name = "confirm_claimed_at")
+    private Instant confirmClaimedAt;
 
 
     /** 검증하고 암호화한 값을 담는다. 원래 action의 인자와 상태를 바꾸지 않는다. */
@@ -196,6 +211,43 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
             throw new IllegalStateException("financial execution unavailable");
         }
         consumedAt = now;
+    }
+
+
+    /**
+     * 다시 누를 새 증거를 봉인해 둔다. 첫 claim 을 소비한 줄에만, 한 번만 적는다(docs/features/connectors/payment-handoff/design.md 의
+     * 「다시 누르기와 다시 열기」). 첫 {@code consumed_at} 은 그대로 둔다.
+     */
+    public void sealResubmit(String stored) {
+        if (consumedAt == null || resubmitEvidence != null || resubmitClaimedAt != null) {
+            throw new IllegalStateException("financial execution unavailable");
+        }
+        resubmitEvidence = Objects.requireNonNull(stored);
+        // 두 번째 claim 은 새 ticket 으로 한다. 첫 claim 의 ticket 은 소비했으므로 거둔다
+        ticketId = null;
+        ticketExpiresAt = null;
+    }
+
+
+    /** 다시 누르기 증거가 있는 줄의 미만료 권한을 한 번 소비한다. 첫 claim 과 따로 센다. */
+    public void consumeResubmit(UUID id, Instant now) {
+        if (resubmitEvidence == null
+            || resubmitClaimedAt != null
+            || !Objects.equals(ticketId, id)
+            || ticketExpiresAt == null
+            || !now.isBefore(ticketExpiresAt)) {
+            throw new IllegalStateException("financial execution unavailable");
+        }
+        resubmitClaimedAt = now;
+    }
+
+
+    /** 인증 뒤 확정 단추 누르기를 한 번만 허락한다. 첫 claim 을 소비한 줄에만 쓴다. */
+    public void claimConfirm(Instant now) {
+        if (consumedAt == null || confirmClaimedAt != null) {
+            throw new IllegalStateException("financial execution unavailable");
+        }
+        confirmClaimedAt = Objects.requireNonNull(now);
     }
 
 

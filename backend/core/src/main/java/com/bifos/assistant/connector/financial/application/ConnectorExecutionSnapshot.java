@@ -267,6 +267,42 @@ public final class ConnectorExecutionSnapshot {
 
 
     /**
+     * 다시 누르기의 새 증거로 실행 인자와 해시를 바꾼 스냅숏이다. 결제 승인에만 쓴다. ticket 발급과 claim 이 같은 기준을 보도록
+     * {@link ConnectorExecutionCurrent#validateLocked} 가 돌려준다(docs/features/connectors/payment-handoff/design.md 의 「다시 누르기와 다시 열기(REQ2, REQ3)」).
+     */
+    public ConnectorExecutionSnapshot withPayment(String raw) {
+        require(PAYMENT.equals(kind()));
+        JsonNode args = object(raw, 16 * 1024);
+        PurchasePaymentSnapshot.read(args);
+        return new ConnectorExecutionSnapshot(raw, summaryJson, scopeJson, Sha256.hex(raw), scopeSha256, args);
+    }
+
+
+    /** 다시 누르기의 새 증거를 같은 줄의 key 로 봉인한다. 칸 이름 {@code resubmit_evidence} 를 AAD 에 넣는다. */
+    public static String sealResubmit(ConnectorAction action, ConnectorActionExecution row, PurchasePaymentEvidence evidence, TextCipher cipher) {
+        require(row.contentKeyId() != null);
+        String raw = JSON.writeValueAsString(evidence);
+        SealedText sealed;
+        try {
+            sealed = cipher.seal(action.userId(), aad(action, "resubmit_evidence"), raw).orElseThrow();
+        } catch (RuntimeException ignored) {
+            throw new IllegalStateException("financial snapshot encryption failed");
+        }
+        require(row.contentKeyId().equals(sealed.keyId()));
+        return sealed.content();
+    }
+
+
+    /** 봉인한 다시 누르기 증거의 원문이다. 없으면 빈 값이다. */
+    public static Optional<String> openResubmit(ConnectorAction action, ConnectorActionExecution row, TextCipher cipher) {
+        if (row.resubmitEvidence() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(openColumn(action, row.contentKeyId(), "resubmit_evidence", row.resubmitEvidence(), cipher));
+    }
+
+
+    /**
      * 중복 의도 키의 원재료를 한 함수에서 계산한다. decimal은 정확한 문자열로 정규화한다.
      *
      * <p>연결 번호가 아니라 커넥터 이름을 넣는다. 같은 계좌를 다시 등록해 연결이 바뀌어도 같은 의도는 같은 키다(#507 후속).

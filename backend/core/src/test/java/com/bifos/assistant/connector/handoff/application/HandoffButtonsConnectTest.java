@@ -25,6 +25,7 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
@@ -49,6 +50,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 /** 연결만 부탁한 사이트 연결 카드의 닫기다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 끝과 이어 가기」). */
 class HandoffButtonsConnectTest {
@@ -66,7 +68,7 @@ class HandoffButtonsConnectTest {
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
         siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), mock(HandoffLoginTurns.class), mock(BrowserHandovers.class),
-        mock(SubtaskOfferWaits.class), readyFollowUps);
+        mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class));
 
 
     private UUID card(boolean then) {

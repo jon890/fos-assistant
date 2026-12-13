@@ -1,0 +1,33 @@
+package com.bifos.assistant.mcp.payment.application.port;
+
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageStep;
+import java.util.List;
+
+/**
+ * 결제 뒤 정리 중인 묶음의 넘긴 탭에서 팝업 거절 단추 하나를 카드 없이 누르게 하는 포트다. 구현은 {@code connector.payment} 가 갖는다
+ * (docs/features/connectors/payment-handoff/design.md 의 「확정 단추(REQ5)와 팝업(REQ6)」, DECISION19). 화면 조작 도구가 로그인 화면 거절 다음, 구매 탭
+ * 허락 앞에서 묻는다. 트랜잭션 밖에서 부른다.
+ */
+public interface PaymentPopupGrant {
+
+    /**
+     * 그 탭의 조작을 판정한다.
+     *
+     * @param conversationId 비서가 도는 대화. 그 대화의 묶음만 본다
+     * @param read 비서가 조작하려는 탭을 방금 읽은 결과
+     * @param steps 비서가 고른 조작 단계
+     */
+    Decision decide(Long userId, Long conversationId, String tabId, PageRead read, List<PageStep> steps);
+
+
+    /** 판정이다. */
+    enum Decision {
+        /** 정리 중인 묶음의 넘긴 탭이 아니다. 지금 순서대로 구매 탭 허락으로 간다 */
+        NONE,
+        /** 판단이 고른 거절 단추와 같다. 카드 없이 한 번 누른다 */
+        ALLOW,
+        /** 넘긴 탭이지만 누르지 않는다. 사람에게 넘긴다 */
+        REFUSE
+    }
+}
