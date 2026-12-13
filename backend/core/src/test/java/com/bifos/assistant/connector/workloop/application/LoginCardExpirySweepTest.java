@@ -31,8 +31,6 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.TransactionStatus;
-import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 로그인 카드의 수명 정리가 사람 조작과 새 상태를 보존하는지 본다. */
@@ -49,6 +47,24 @@ class LoginCardExpirySweepTest {
     private final Subtasks subtasks = mock(Subtasks.class);
     private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
         LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), mock(ConnectorHandoffs.class), mock(HandoffLogins.class), mock(AppUserRepository.class), subtasks);
+
+
+    @Test
+    @DisplayName("로그인 카드를 닫는 사이 작업이 바뀌면 만료를 되돌리고 브라우저를 정리하지 않는다")
+    void rollsBackStaleExpiry() {
+        ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
+        when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.STALE_ACTIVE);
+        transactionRunsImmediately();
+
+        assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
+
+        verify(finishes, never()).release(action.publicId(), false);
+        verify(turns, never()).refresh(action.userId());
+        verify(gate).leaveExpiry(action.userId());
+    }
 
 
     @Test
@@ -108,10 +124,8 @@ class LoginCardExpirySweepTest {
     }
 
 
-    @SuppressWarnings("unchecked")
     private void transactionRunsImmediately() {
         when(subtasks.locked(anyLong(), any())).thenAnswer(call -> call.<Function<Instant, Boolean>>getArgument(1).apply(NOW));
-        when(transactions.execute(any(TransactionCallback.class))).thenAnswer(invocation -> ((TransactionCallback<Boolean>)invocation.getArgument(0)).doInTransaction(mock(TransactionStatus.class)));
     }
 
 

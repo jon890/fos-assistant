@@ -26,6 +26,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -111,25 +112,29 @@ public class LoginCardExpirySweep {
             if (paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
                 return false;
             }
-            Boolean closed = subtasks.locked(action.userId(), ignored -> transactions.execute(status -> {
-                users.findByIdForUpdate(action.userId());
-                Instant now = clock.instant();
-                LoginExpiryResult result = expirations.classify(action);
-                if (result == LoginExpiryResult.STALE_ACTIVE || result != LoginExpiryResult.INVALID_TERMINAL && !expired(action, cutoff)) {
-                    return false;
-                }
-                HandoffOutcome outcome = result == LoginExpiryResult.INVALID_TERMINAL
-                    ? HandoffOutcome.INVALID : HandoffOutcome.LOGIN_EXPIRED;
-                if (handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null) == 0) {
-                    return false;
-                }
-                if (result == LoginExpiryResult.EXPIRED && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {
-                    status.setRollbackOnly();
-                    return false;
-                }
-                closer.finishClosed(action, true, outcome);
-                return true;
-            }));
+            Boolean closed;
+            try {
+                closed = subtasks.locked(action.userId(), now -> {
+                    users.findByIdForUpdate(action.userId());
+                    LoginExpiryResult result = expirations.classify(action);
+                    if (result == LoginExpiryResult.STALE_ACTIVE || result != LoginExpiryResult.INVALID_TERMINAL && !expired(action, cutoff)) {
+                        return false;
+                    }
+                    HandoffOutcome outcome = result == LoginExpiryResult.INVALID_TERMINAL
+                        ? HandoffOutcome.INVALID : HandoffOutcome.LOGIN_EXPIRED;
+                    if (handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null) == 0) {
+                        return false;
+                    }
+                    if (result == LoginExpiryResult.EXPIRED && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {
+                        throw new OptimisticLockingFailureException("로그인 만료 대상이 바뀌었다");
+                    }
+                    closer.finishClosed(action, true, outcome);
+                    return true;
+                });
+            } catch (OptimisticLockingFailureException ex) {
+                // 줄이 먼저 바뀌었으면 카드 닫기까지 되돌린 뒤 다음 점검에서 다시 읽는다.
+                return false;
+            }
             if (!Boolean.TRUE.equals(closed)) {
                 return false;
             }

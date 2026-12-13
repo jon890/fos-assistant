@@ -38,6 +38,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -180,6 +181,9 @@ class WorkTaskCardsTest {
     @Autowired
     HandoffLoginTurns loginTurns;
 
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
+
 
     /** 기본 설정에서 새 전이를 켜고 실제 저장소에 브라우저 회차와 쓰기 가능한 대화를 준비한다. */
     private void enableLoginLoop() {
@@ -317,7 +321,7 @@ class WorkTaskCardsTest {
 
     @Test
     @DisplayName("같은 사이트의 새 카드는 이전 기다림을 이어받고 자동 로그인 성공으로 한 번만 닫힌다")
-    void sameSiteReplacementAndSuccess() {
+    void sameSiteReplacementAndSuccess() throws InterruptedException {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
@@ -325,7 +329,11 @@ class WorkTaskCardsTest {
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).isNull();
         loginRequests.loggedIn(user(), "example.org");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).isEqualTo(clock.instant());
         assertThat(loginCards.findByPublicId(previous.loginReplacementId()).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
     }
 
