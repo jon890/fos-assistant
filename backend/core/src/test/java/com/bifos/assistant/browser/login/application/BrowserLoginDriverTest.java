@@ -472,6 +472,31 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("제출 감지는 서버가 켜 둔 유지 선택의 켜짐 줄을 값과 따로 읽어 넘기고, 그 줄이 없으면 켜짐을 비워 둔다")
+    void watchReadsKeepLineApartFromValues() {
+        LoginTab tab = open();
+        List<String> got = new ArrayList<>();
+
+        Runnable stop = new LoginSubmitWatch(runningTabs(), cdp).watch(OWNER, tab, values -> {
+            got.add(new String(values.get("username").orElseThrow(), StandardCharsets.UTF_8) + "/" + values.keep().map(String::valueOf).orElse("none"));
+            values.wipe();
+        });
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submitKeep(LOGIN, "keep:1\n", "on-user"));
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submitKeep(LOGIN, "keep:0\n", "off-user"));
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submit(LOGIN, USER, SECRET));
+        stop.run();
+
+        assertThat(got).containsExactly("on-user/true", "off-user/false", USER + "/none");
+    }
+
+
+    private static String submitKeep(String url, String keepLine, String username) {
+        String payload = url + "\n" + keepLine + JSON.writeValueAsString(Map.of("username", username, "password", SECRET));
+        return JSON.writeValueAsString(Map.of("name", "fosLoginSubmit", "payload", payload));
+    }
+
+
+    @Test
     @DisplayName("2단계 인증 칸이 뜨면 CODE 이고 인증번호를 넣어 끝낸다")
     void codeStep() {
         onSubmit = page -> page("https://nid.naver.com/2fa", "code");

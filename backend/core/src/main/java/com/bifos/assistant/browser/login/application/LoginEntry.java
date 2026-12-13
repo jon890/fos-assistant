@@ -191,6 +191,11 @@ final class LoginEntry {
     volatile Instant keepAskAt;
     /** 유지 선택을 해 본 문서와 요소다. 한 문서에서 한 번만 해 본다. {@code timeOrigin} 과 요소 번호를 함께 적는다. */
     final Set<String> keepTried = Collections.synchronizedSet(new HashSet<>());
+    /**
+     * 원격 화면의 제출 감지가 마지막 제출에서 받은 유지 선택의 켜짐이다. 서버가 켜 둔 선택이 없었으면 null 이다. 사건 스레드가 잠금 없이 쓰고, 로그인이 끝날
+     * 때 참이면 켠 사이트로 센다(login-keep 설계 DECISION5).
+     */
+    volatile Boolean keptByScreen;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
@@ -488,6 +493,7 @@ final class LoginEntry {
             Optional<byte[]> password = values.get("password");
             if (password.isPresent() && !ended) {
                 valuesAt = valuesAt == null ? now : valuesAt;
+                keptByScreen = values.keep().orElse(null);
                 byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
                 Optional.ofNullable(captured.getAndSet(new LoginCredentials(username, password.get().clone())))
                     .ifPresent(LoginCredentials::wipe);

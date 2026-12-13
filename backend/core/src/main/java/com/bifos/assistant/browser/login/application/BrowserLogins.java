@@ -8,8 +8,10 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -41,6 +43,8 @@ public class BrowserLogins {
     private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
     /** 제출에 한 번 쓰고 저장 후보에 넣지 않는 칸이다(설계 DECISION51). */
     private static final List<String> ONE_TIME = List.of("code", "answer", "captcha");
+    /** 원격 화면을 넘기기 전에 유지 선택을 켜는 판단 단계다. 사이트가 카드 제출을 받지 않아 원격 화면으로 가는 흔한 경우가 거절과 틀림이다. */
+    private static final Set<JudgeStage> SCREEN_KEEP_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED);
 
     private final BrowserLoginDriver driver;
     private final LoginJudging judging;
@@ -331,10 +335,30 @@ public class BrowserLogins {
             }
             if (entry.watch == null) {
                 entry.watch = watcher.watch(userId, entry.working(), values -> entry.capture(values, clock.instant()));
+                keepBeforeScreen(entry);
             }
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.working().tab());
         } finally {
             entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 카드가 보인 판단이 로그인 칸 단계({@code credentials}, {@code wrong}, {@code rejected})이고 유지 선택을 골랐으면 화면을 넘기기 전에 켠다(login-keep
+     * 설계 「원격 화면」, 스펙 REQ4). 화면을 넘기려고 판단을 새로 부르지 않는다. 판단 없는 기본 칸 카드와 {@code human} 판단은 켜지 않는다. 켰는지는 제출
+     * 감지가 받은 켜짐으로 로그인이 끝날 때 정한다. 실패하면 켜지 않은 것으로 보고 화면을 넘긴다.
+     */
+    private void keepBeforeScreen(LoginEntry entry) {
+        JudgeSlot.Result shown = entry.shown;
+        if (shown == null || shown.judgment() == null || !SCREEN_KEEP_STAGES.contains(shown.judgment().stage()) || shown.judgment().keep() == null) {
+            return;
+        }
+        try {
+            BrowserLoginDriver.Keep keep = driver.keepBeforeScreen(entry, shown);
+            log.info("login keep before screen result={}", keep);
+        } catch (RuntimeException ex) {
+            log.info("login keep before screen failed kind={}", ex.getClass().getSimpleName());
         }
     }
 
@@ -362,6 +386,8 @@ public class BrowserLogins {
             }
             // 받은 값은 판정이 끝난 뒤에 꺼낸다. 판정이 예외(사람 잠금 등)로 끝나거나 탭을 읽지 못하면 값을 그대로 두고 다시 누르게 한다.
             // 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면으로 끝을 본다
+            // 사이트가 로그인 뒤 유지 질문을 띄웠으면 사람이 화면을 돌려준 지금 서버가 유지 단추를 누른다(login-keep 스펙 REQ4)
+            judging.keepAskAfterScreen(entry);
             return cards.screenDone(entry, steps.settle(entry, driver.judge(userId, entry.working(), LoginForm.Progress.FRESH)), this::finish);
         } finally {
             entry.lock.unlock();
@@ -536,6 +562,10 @@ public class BrowserLogins {
     /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. */
     private void finish(LoginEntry entry, boolean reloadStuck) {
         entry.finished = true;
+        // 원격 화면에서 사람이 유지 선택을 켠 채 제출했으면 켠 사이트다. 꺼서 냈거나 켜 둔 선택이 없었으면 세지 않는다
+        if (Boolean.TRUE.equals(entry.keptByScreen)) {
+            entry.keptSites.add(entry.workingSite());
+        }
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
         try {
             outcome = cards.save(entry);

@@ -144,6 +144,25 @@ public class BrowserLoginDriver {
     }
 
 
+    /**
+     * 원격 화면을 넘기기 전에 카드가 보인 판단의 유지 선택을 로그인 탭에서 켜고, 켠 요소에 표시({@code data-fos-keep})를 남긴다(login-keep 설계 「원격 화면」).
+     * 켜기는 서버 길과 같다. 누른 뒤 뜬 {@code alert} 은 닫고 {@code confirm}, {@code prompt} 는 취소한 뒤 켜짐을 다시 읽는다. 창이 뜬 뒤 붙은 연결은 그 창을
+     * 받지 못해 원격 화면의 사람에게 보이지 않기 때문이다(설계 DECISION14). 표시를 남기지 못하면 제출 감지가 켜짐을 받지 못하므로 켜지 않은 것으로 본다.
+     * 읽기나 누르기가 실패하면 던진다.
+     */
+    Keep keepBeforeScreen(LoginEntry entry, JudgeSlot.Result shown) {
+        return onTab(entry.userId, entry.working().tab(), connection -> {
+            LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress);
+            Keep keep = keep(connection, entry, shown, digest, false);
+            if (keep != Keep.PRESSED) {
+                return keep;
+            }
+            return keepTarget(entry, shown, digest, false).filter(target -> LoginScreenScript.markKeep(connection, target.doc(), target.element()))
+                .map(target -> Keep.PRESSED).orElse(Keep.NONE);
+        }).orElse(Keep.NONE);
+    }
+
+
     /** 판단이 고른 유지 선택이 지금 켜져 있는가. 제출 직전에 다시 읽는다. 찾지 못하면 거짓이고, 읽기가 실패하면 던진다. */
     boolean keptNow(CdpConnection connection, LoginEntry entry, JudgeSlot.Result judged, LoginScreenDigest digest) {
         return keepTarget(entry, judged, digest, false).map(target -> LoginScreenScript.keep(connection, target.doc(), target.element(), false))

@@ -225,6 +225,49 @@ class LoginJudgingTest {
     }
 
 
+    @Test
+    @DisplayName("사람이 원격 화면을 쥔 동안에는 우리가 제출한 뒤라도 승인 화면의 기기 기억과 유지 질문을 누르지 않는다")
+    void screenHeldPressesNothing() {
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        LoginEntry approval = keepEntry(true);
+        approval.watch = () -> {
+        };
+        LoginEntry ask = keepEntry(true);
+        ask.watch = () -> {
+        };
+
+        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}", driver)
+            .card(approval, "T1", form(), true);
+        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver).card(ask, "T1", form(), true);
+
+        verify(driver, never()).onTab(anyLong(), anyString(), any());
+        assertThat(approval.keptSites).isEmpty();
+        assertThat(ask.keptSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("「다 했어요」 뒤 유지 질문이면 우리가 제출하지 않았어도 유지 단추를 누르고 화면을 기다리며, 유지 질문이 아니면 누르지 않는다")
+    void keepAskAfterScreenPressesOnlyKeepAsk() {
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(BrowserLoginDriver.Keep.PRESSED));
+        LoginEntry entry = keepEntry(false);
+        entry.watch = () -> {
+        };
+
+        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver).keepAskAfterScreen(entry);
+
+        assertThat(entry.keptSites).containsExactly("example.com");
+        verify(driver).settle(7L, "T1");
+
+        BrowserLoginDriver unused = mock(BrowserLoginDriver.class);
+        LoginEntry done = keepEntry(false);
+        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"done\"}", unused).keepAskAfterScreen(done);
+        verify(unused, never()).onTab(anyLong(), anyString(), any());
+        assertThat(done.keptSites).isEmpty();
+    }
+
+
     /** 로그인 탭 T1 을 연 진행 기록이다. {@code submitted} 면 그 흐름에서 우리가 값을 제출했다. */
     private static LoginEntry entry(boolean submitted) {
         LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));

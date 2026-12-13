@@ -24,6 +24,8 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
@@ -736,6 +738,86 @@ class BrowserLoginsTest {
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
         assertThat(stopped).hasValue(1);
         assertThat(released).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 서버가 켜 둔 유지 선택을 켠 채 제출하고 마치면 켠 사이트로 세고, 사람이 꺼서 제출했거나 켜 둔 선택이 없었으면 세지 않는다")
+    void screenKeepCountsOnlyWhenSubmittedOn() {
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+
+        assertThat(screenSubmitAndDone(values("username", USER, "password", SECRET).withKeep(true)).keptSites).containsExactly("naver.com");
+        assertThat(screenSubmitAndDone(values("username", USER, "password", SECRET).withKeep(false)).keptSites).isEmpty();
+        assertThat(screenSubmitAndDone(values("username", USER, "password", SECRET)).keptSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("카드가 보인 로그인 칸 판단(credentials, wrong, rejected)이 유지 선택을 골랐으면 제출 감지를 건 뒤 화면을 넘기기 전에 켜고, 켜기가 실패해도 화면은 넘긴다")
+    void screenKeepsShownCredentials() {
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(driver.keepBeforeScreen(any(), any())).thenReturn(BrowserLoginDriver.Keep.PRESSED)
+            .thenThrow(new IllegalStateException("read failed"));
+
+        for (String stage : List.of("credentials", "wrong", "rejected")) {
+            UUID key = UUID.randomUUID();
+            shownBeforeScreen(key, "{\"login\": true, \"stage\": \"" + stage + "\", \"password\": 2, \"keep\": 3}");
+            assertThat(logins.screen(OWNER, key, STUCK).tab()).isEqualTo("LOGIN1");
+        }
+
+        var order = inOrder(watcher, driver);
+        order.verify(watcher).watch(eq(OWNER), eq(tab), any());
+        order.verify(driver).keepBeforeScreen(any(), any());
+        verify(driver, org.mockito.Mockito.times(3)).keepBeforeScreen(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("human 판단, 유지 선택이 없는 판단, 판단 없는 기본 칸 카드에서 연 원격 화면은 서버가 유지 선택을 켜지 않는다")
+    void screenWithoutKeepJudgmentPressesNothing() {
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        UUID human = UUID.randomUUID();
+        shownBeforeScreen(human, "{\"login\": true, \"stage\": \"human\"}");
+        UUID noKeep = UUID.randomUUID();
+        shownBeforeScreen(noKeep, "{\"login\": true, \"stage\": \"credentials\", \"password\": 2}");
+
+        logins.screen(OWNER, human, STUCK);
+        logins.screen(OWNER, noKeep, STUCK);
+        logins.screen(OWNER, UUID.randomUUID(), STUCK);
+
+        verify(driver, never()).keepBeforeScreen(any(), any());
+    }
+
+
+    /** 카드가 멈춘 탭에서 그 판단을 보인 진행 기록을 만든다. */
+    private void shownBeforeScreen(UUID key, String answer) {
+        LoginScreenDigest digest = new LoginScreenDigest(LOGIN, "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"),
+                new LoginScreenDigest.Element(3, "input", "checkbox", "", "로그인 상태 유지")),
+            List.of());
+        LoginEntry entry = logins.lockedLoginEntry(OWNER, key);
+        entry.lock.unlock();
+        entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(answer, digest).orElse(null), digest, now);
+        entry.shownTab = STUCK;
+    }
+
+
+    /** 새 카드에서 원격 화면을 열고 제출 감지에 그 값을 넘긴 뒤 「다 했어요」 를 누른 진행 기록이다. */
+    private LoginEntry screenSubmitAndDone(LoginValues submitted) {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        logins.screen(OWNER, key, STUCK);
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        onSubmit.get().accept(submitted);
+        assertThat(logins.done(OWNER, key).step()).isEqualTo(LoginStep.DONE);
+        return entry;
     }
 
 

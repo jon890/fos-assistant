@@ -51,7 +51,13 @@
       if (state.newPassword || count("password") !== 1 || count("code") > 0 || count("text") > 0 || count("username") > 1) return;
       const password = inputs[kinds.indexOf("password")].value;
       const user = kinds.indexOf("username");
-      if (password) window[binding](`${location.href}\n${JSON.stringify({ username: user >= 0 ? inputs[user].value : "", password })}`);
+      // 서버가 켜고 표시(data-fos-keep)를 남긴 유지 선택이 있으면 주소 다음 줄에 제출할 때의 켜짐을 붙인다(login-keep 설계의 원격 화면 길).
+      // 사람이 원격 화면에서 끌 수 있으므로 제출할 때 다시 읽는다. 표시가 없으면 줄을 붙이지 않는다
+      const kept = document.querySelector("[data-fos-keep]");
+      const on = kept && (kept.checked === true || kept.getAttribute("aria-checked") === "true");
+      const keepLine = kept ? `keep:${on ? 1 : 0}\n` : "";
+      const values = JSON.stringify({ username: user >= 0 ? inputs[user].value : "", password });
+      if (password) window[binding](`${location.href}\n${keepLine}${values}`);
     };
     document.addEventListener("submit", send, true);
     document.addEventListener(

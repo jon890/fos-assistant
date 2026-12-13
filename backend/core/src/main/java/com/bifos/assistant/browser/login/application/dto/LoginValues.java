@@ -31,10 +31,30 @@ public final class LoginValues {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final Map<String, byte[]> values;
+    /** 원격 화면 제출 감지가 값과 함께 받은 유지 선택의 켜짐이다. 서버가 켜 둔 선택이 없었으면 null 이다. 값 바이트와 섞지 않는다. */
+    private final Boolean keep;
 
 
     public LoginValues(Map<String, byte[]> values) {
+        this(values, null);
+    }
+
+
+    private LoginValues(Map<String, byte[]> values, Boolean keep) {
         this.values = Map.copyOf(values);
+        this.keep = keep;
+    }
+
+
+    /** 같은 값에 제출 감지가 받은 유지 선택의 켜짐을 붙인다. 값 바이트는 복사하지 않고 함께 쓴다. */
+    public LoginValues withKeep(Boolean on) {
+        return new LoginValues(values, on);
+    }
+
+
+    /** 제출할 때 서버가 켜 둔 유지 선택이 켜져 있었는지다. 그런 선택이 없었으면 빈 값이다. */
+    public Optional<Boolean> keep() {
+        return Optional.ofNullable(keep);
     }
 
 

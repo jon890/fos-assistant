@@ -266,7 +266,35 @@ public class LoginJudging {
      * 제출한 뒤일 때만 한다(설계 「켜고 누르는 경계」 5). 서버가 눌러 켰으면 켠 사이트에 넣은 화면의 등록 도메인을 더한다. 던지지 않는다.
      */
     BrowserLoginDriver.Keep keep(LoginEntry entry, String tab, JudgeSlot.Result result, boolean dialog) {
-        if (entry.progress.submitted().isEmpty() || !tab.equals(entry.working().tab())) {
+        // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
+        if (entry.progress.submitted().isEmpty() || entry.watch != null) {
+            return BrowserLoginDriver.Keep.NONE;
+        }
+        return press(entry, tab, result, dialog);
+    }
+
+
+    /**
+     * 사람이 원격 화면에서 「다 했어요」 를 누른 뒤 로그인 탭을 한 번 판단해, 유지 질문이면 서버 길로 유지 단추를 누르고 화면이 바뀌기를 기다린다(login-keep 설계
+     * 「원격 화면」, 스펙 REQ4). 판단이나 누르기가 실패하면 아무것도 하지 않고 지금 판정으로 넘긴다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    void keepAskAfterScreen(LoginEntry entry) {
+        String tab = entry.working().tab();
+        try {
+            Optional<JudgeSlot.Result> now = nowOn(entry, tab);
+            boolean ask = now.map(JudgeSlot.Result::judgment).filter(LoginJudgment::login).map(LoginJudgment::stage).filter(JudgeStage.KEEP_ASK::equals)
+                .isPresent();
+            if (ask && press(entry, tab, now.get(), true) == BrowserLoginDriver.Keep.PRESSED) {
+                driver.settle(entry.userId, tab);
+            }
+        } catch (RuntimeException ex) {
+            log.info("login keep ask after screen skipped kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private BrowserLoginDriver.Keep press(LoginEntry entry, String tab, JudgeSlot.Result result, boolean dialog) {
+        if (!tab.equals(entry.working().tab())) {
             return BrowserLoginDriver.Keep.NONE;
         }
         BrowserLoginDriver.Keep keep;
