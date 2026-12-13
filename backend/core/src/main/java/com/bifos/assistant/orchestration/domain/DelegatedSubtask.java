@@ -11,11 +11,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import java.util.UUID;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AccessLevel;
 import org.hibernate.annotations.ColumnDefault;
 import lombok.Getter;
@@ -140,7 +142,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
     private Long loginExpiredSubtaskId;
 
     /** 로그인 기다림을 만든 넘기기와 실행이다. 같은 사이트의 새 로그인과 만료 전이가 최신 기다림만 고른다. */
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.BINARY)
+    @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "login_wait_handoff_id", updatable = false, columnDefinition = "BINARY(16)")
     private UUID loginWaitHandoffId;
 
