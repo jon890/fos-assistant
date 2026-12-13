@@ -1143,6 +1143,12 @@ test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리
 });
 
 const checkoutVariants = [
+  "https://shop.example.org/onestepcheckout/",
+  "https://shop.example.org/onepagecheckout",
+  "https://shop.example.org/checkoutv2",
+  "https://shop.example.org/paymentmethods",
+  "https://shop.example.org/order_draw_sheet",
+  "https://shop.example.org/order-draw-sheet",
   "https://shop.example.org/checkouts/cn/xyz",
   "https://shop.example.org/12345/checkouts/abc",
   "https://shop.example.org/payments/new",
@@ -1150,7 +1156,7 @@ const checkoutVariants = [
   "https://buy.11st.co.kr/order/OrderDrawSheet.tmall",
 ];
 
-test("복수형과 접미어가 붙은 주문서와 결제 실행 주소를 일반 주소로 열지 않는다", () => {
+test("앞뒤에 다른 말이나 구분자가 붙은 주문서와 결제 실행 주소를 일반 주소로 열지 않는다", () => {
   for (const url of checkoutVariants)
     assert.equal(readableAddress(url), false, url);
 });

@@ -629,7 +629,7 @@
   };
 })(__COMMAND__,{"MAX_TEXT":20000,"MAX_ELEMENTS":150,"MAX_HUMAN_EXTRA":30,"MAX_PAYMENT_EXTRA":10,"MAX_REF":9999,"MAX_OPTIONS":100,"MAX_ALL_OPTIONS":400},__FINANCIAL_DOMAINS__,function readableAddress(address        ) {
   const sensitive =
-    /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|(?:^|[^a-z0-9가-힣])(?:결제|(?:checkouts?|payments?)(?:now|page|form|submit|confirm)?|order[-_.\/]?(?:(?:draw)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
+    /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|order[-_.\/]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
   try {
     const url = new URL(address);
     return (

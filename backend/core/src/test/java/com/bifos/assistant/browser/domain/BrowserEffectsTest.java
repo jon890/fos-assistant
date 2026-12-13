@@ -27,10 +27,16 @@ class BrowserEffectsTest {
 
 
     @Test
-    @DisplayName("복수형과 접미어가 붙은 주문서와 결제 실행 주소도 링크 이동과 화면 조작을 막는다")
+    @DisplayName("앞뒤에 다른 말이나 구분자가 붙은 주문서와 결제 실행 주소도 링크 이동과 화면 조작을 막는다")
     void blocksCheckoutVariants() {
         ActTarget link = new ActTarget("e1", "link", "계속", false, "", null);
         for (String url : List.of(
+            "https://shop.example.org/onestepcheckout/",
+            "https://shop.example.org/onepagecheckout",
+            "https://shop.example.org/checkoutv2",
+            "https://shop.example.org/paymentmethods",
+            "https://shop.example.org/order_draw_sheet",
+            "https://shop.example.org/order-draw-sheet",
             "https://shop.example.org/checkouts/cn/xyz",
             "https://shop.example.org/12345/checkouts/abc",
             "https://shop.example.org/payments/new",
