@@ -248,6 +248,8 @@
     "login_check_limit.message": "이 실행에서 화면이 로그인 화면인지 확인할 수 있는 횟수를 다 써서 처음 보는 화면은 조작하지 않았다. 다시 해도 같다. 로그인 화면이면 browser_login_needed 로 알리고, 아니면 사용자에게 그 화면에서 직접 해 달라고 알린다.",
     "login_screen.oauth.message": "로그인 제공자의 승인 주소라 열거나 옮겨 가지 않았다. 승인 주소를 직접 열지 않는다. 로그인이 필요한 화면이면 browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.",
     "plugin_site.unavailable.message": "맡는 사이트인지 확인하지 못해 열지 않았다.",
+    "payment_handoff_open.message": "사람이 결제 화면을 마칠 때까지 화면을 누르지 않는다.",
+    "payment_handoff_open.next": "사용자가 결제 화면을 마치고 단추를 누를 때까지 기다린다",
     "plugin_site.connected.message": "이 사이트는 {title} 플러그인으로 한다. 이미 연결돼 있으니 그 플러그인 도구로 일을 한다. 브라우저로 열거나 읽지 않았다.",
     "plugin_site.connected.next": "{title} 플러그인 도구로 일을 한다",
     "plugin_site.card_shown.message": "이 사이트는 {title} 플러그인으로 한다. 브라우저로 열거나 읽지 않았다. 대화에 연결 카드를 띄웠다. 사용자가 카드에서 연결하면 일을 이어 간다. 연결했다고 말하지 않는다.",

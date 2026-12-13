@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-class HandoffLoginContinuation implements HeldContinuations {
+public class HandoffLoginContinuation implements HeldContinuations {
 
     private static final String RESUME_FAILED = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
     /** 웹 {@code handoff.ts} 의 {@code LOGIN} 「다 했어요」 글의 가운데 문장과 같다. */
@@ -140,6 +140,18 @@ class HandoffLoginContinuation implements HeldContinuations {
      *
      * @return 이어 가는 turn 을 열었거나 미뤘으면 참
      */
+    /**
+     * 카드 없이 서버가 같은 대화에서 정해 둔 글로 이어 간다. 결제 넘기기의 묶음이 내역 읽기와 다시 맞추기를 비서에게 시킬 때 쓴다
+     * (docs/features/connectors/payment-handoff/design.md 의 「두 경계」). 그 대화에 도는 turn 이 있으면 닫힐 때 연다.
+     *
+     * @return 이어 가는 turn 을 열었거나 미뤘으면 참
+     */
+    public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
+        return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
+        });
+    }
+
+
     boolean continueAfterGiveBack(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
         return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
         });

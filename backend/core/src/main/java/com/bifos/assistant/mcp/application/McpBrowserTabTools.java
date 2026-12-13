@@ -234,6 +234,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> runTool(McpCaller caller, String name, Supplier<Map<String, Object>> action) {
+        if (BrowserScreenTools.RULES.get(name).kind() == BrowserScreenTools.Kind.CHANGE) {
+            Optional<Map<String, Object>> paymentHeld = actPlan.paymentHeld(caller);
+            if (paymentHeld.isPresent()) {
+                return paymentHeld.get();
+            }
+        }
         if (BrowserScreenTools.RULES.get(name).requiresWrite()) {
             return refuseWrite(caller).orElseGet(action);
         }
@@ -385,6 +391,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
+        Optional<Map<String, Object>> paymentHeld = actPlan.paymentHeld(caller);
+        if (paymentHeld.isPresent()) {
+            return paymentHeld.get();
+        }
         return scoped(caller, true, root -> ready(caller).orElseGet(() -> clicks.click(caller, tabId, ref, this, root)));
     }
 

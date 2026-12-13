@@ -7,12 +7,15 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** 내역 보고를 승인값이나 주문서 요약과 대조하는 규칙을 본다. 판단이 갈리면 애매 쪽으로 가야 한다. */
 class PaymentOrderMatchTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
 
     /** 한국 시각 2026-12-13 14:00. */
     private static final Instant SINCE = Instant.parse("2026-12-13T05:00:00Z");
@@ -41,7 +44,7 @@ class PaymentOrderMatchTest {
     @DisplayName("인증 넘기기: 가격이 바뀐 새 승인이 있어도 옛 승인 금액과 같은 하한 뒤 주문은 있음이다")
     void foundByEarlierApprovalAmount() {
         var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST, REPRICED),
-            report(timed("[무료배송] 무선 키보드 K10 블랙", 39_000L, 1, SINCE.plusSeconds(60))));
+            report(timed("[무료배송] 무선 키보드 K10 블랙", 39_000L, 1, SINCE.plusSeconds(60))), ZONE);
 
         assertThat(result).isEqualTo(Result.FOUND);
     }
@@ -50,7 +53,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("인증 넘기기: 청구액 대신 주문 금액이 보여도 있음이다")
     void foundByOrderTotal() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed("무선키보드k10", 42_000L, null, SINCE)));
+        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed("무선키보드k10", 42_000L, null, SINCE)), ZONE);
 
         assertThat(result).isEqualTo(Result.FOUND);
     }
@@ -59,7 +62,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("인증 넘기기: 하한과 같은 날의 날짜만 보이는 같은 상품은 뒤인지 정할 수 없어 애매다")
     void sameDayDateOnlyIsAmbiguous() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 13))));
+        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 13))), ZONE);
 
         assertThat(result).isEqualTo(Result.AMBIGUOUS);
     }
@@ -68,9 +71,9 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("인증 넘기기: 하한 다음 날짜의 같은 상품과 금액은 있음, 앞 날짜는 대조에서 빠져 없음이다")
     void dateOnlyAfterAndBefore() {
-        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 14)))))
+        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 14))), ZONE))
             .isEqualTo(Result.FOUND);
-        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 12)))))
+        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 12))), ZONE))
             .isEqualTo(Result.NONE);
     }
 
@@ -78,7 +81,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("인증 넘기기: 하한 뒤 같은 상품인데 어느 승인 금액과도 맞지 않으면 애매다")
     void amountMismatchIsAmbiguous() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST, REPRICED), report(timed("무선 키보드 K10", 45_000L, 1, SINCE.plusSeconds(5))));
+        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST, REPRICED), report(timed("무선 키보드 K10", 45_000L, 1, SINCE.plusSeconds(5))), ZONE);
 
         assertThat(result).isEqualTo(Result.AMBIGUOUS);
     }
@@ -89,7 +92,7 @@ class PaymentOrderMatchTest {
     void noneWhenOnlyOtherOrders() {
         var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(
             timed("무선 키보드 K10", 39_000L, 1, SINCE.minusSeconds(60)),
-            timed("마우스 패드", 9_000L, 1, SINCE.plusSeconds(60))));
+            timed("마우스 패드", 9_000L, 1, SINCE.plusSeconds(60))), ZONE);
 
         assertThat(result).isEqualTo(Result.NONE);
     }
@@ -98,7 +101,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("수량이 보이고 승인과 다르면 대조에서 빠진다")
     void differentQuantityIsExcluded() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed("무선 키보드 K10", 39_000L, 2, SINCE.plusSeconds(60))));
+        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed("무선 키보드 K10", 39_000L, 2, SINCE.plusSeconds(60))), ZONE);
 
         assertThat(result).isEqualTo(Result.NONE);
     }
@@ -107,7 +110,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("상품 이름을 읽지 못한 하한 뒤 주문은 같은 상품일 수 있어 애매다")
     void blankProductIsAmbiguous() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed(" ", 39_000L, 1, SINCE.plusSeconds(60))));
+        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed(" ", 39_000L, 1, SINCE.plusSeconds(60))), ZONE);
 
         assertThat(result).isEqualTo(Result.AMBIGUOUS);
     }
@@ -116,8 +119,8 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("내역을 하나라도 읽지 못했거나 승인값을 하나도 열지 못하면 읽지 못함이다")
     void unreadable() {
-        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), new PaymentOrderReport(false, List.of()))).isEqualTo(Result.UNREADABLE);
-        assertThat(PaymentOrderMatch.decide(AUTH, List.of(), report())).isEqualTo(Result.UNREADABLE);
+        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), new PaymentOrderReport(false, List.of()), ZONE)).isEqualTo(Result.UNREADABLE);
+        assertThat(PaymentOrderMatch.decide(AUTH, List.of(), report(), ZONE)).isEqualTo(Result.UNREADABLE);
     }
 
 
@@ -126,7 +129,7 @@ class PaymentOrderMatchTest {
     void orderSheetIgnoresAmount() {
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "무선 키보드 K10", List.of(), 1, 39_000L));
 
-        var result = PaymentOrderMatch.decide(flow, List.of(), report(timed("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60))));
+        var result = PaymentOrderMatch.decide(flow, List.of(), report(timed("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60))), ZONE);
 
         assertThat(result).isEqualTo(Result.FOUND);
     }
@@ -137,7 +140,7 @@ class PaymentOrderMatchTest {
     void orderSheetWithoutSummaryIsAmbiguous() {
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, null);
 
-        assertThat(PaymentOrderMatch.decide(flow, List.of(), report())).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.decide(flow, List.of(), report(), ZONE)).isEqualTo(Result.AMBIGUOUS);
     }
 
 

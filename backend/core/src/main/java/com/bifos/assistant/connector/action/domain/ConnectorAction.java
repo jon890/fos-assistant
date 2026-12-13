@@ -359,6 +359,17 @@ public class ConnectorAction {
     }
 
 
+    /**
+     * 다시 누르기가 다시 본인 확인을 요구받았다. 기다림을 이 시각부터 다시 센다. 다시 누르기 결과 처리에서만 쓴다
+     * (docs/features/connectors/payment-handoff/design.md 의 「두 번째 인증 넘기기의 수명」).
+     */
+    public void awaitHumanAgain(Duration life, Instant now) {
+        require(ActionStatus.WAITING);
+        this.waiting = ActionWaiting.restarted(waiting, now);
+        this.expiresAt = now.plus(life);
+    }
+
+
     /** 같은 승인으로 한 번 더 실행한다. 멈출 때마다 한 번이다(spec REQ9). */
     public void resume(Instant now) {
         require(ActionStatus.WAITING);

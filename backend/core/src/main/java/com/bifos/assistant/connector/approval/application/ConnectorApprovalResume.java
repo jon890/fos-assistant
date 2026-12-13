@@ -112,6 +112,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final Clock clock;
     private final ConnectorWorkLogs workLogs;
     private final StoppedSubtaskActions stoppedSubtasks;
+    private final PurchasePaymentExecutions finalPayments;
 
 
     @Override
@@ -446,6 +447,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
                 .map(action -> {
                     if (action.waiting() != null && PurchasePaymentOutcome.AUTH.equals(action.waiting().step())) {
                         PurchasePaymentOutcome.endAuthentication(action, bodies, now);
+                        finalPayments.authenticationEnded(action);
                     } else {
                         ConnectorCheckoutOutcome.endWaiting(action, bodies, now);
                     }

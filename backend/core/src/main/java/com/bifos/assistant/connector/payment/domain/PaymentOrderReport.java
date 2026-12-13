@@ -22,7 +22,6 @@ public record PaymentOrderReport(boolean readable, List<Line> orders) {
         ORDERS
     }
 
-
     /**
      * 주문 한 줄이다. 시각이 보이면 {@code orderedAt}, 날짜만 보이면 {@code orderedOn} 을 담는다.
      *

@@ -24,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, PaymentSheet orderSheet, PaymentSheet sheet, Long attemptActionId,
     boolean retried, PaymentPhase phase, PaymentEntry checkFrom, boolean reapprovalCard, Lookup lookup) {
 
+
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
     public PaymentFlow {
@@ -55,7 +56,6 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
             }
         }
     }
-
 
     /**
      * 기다리는 내역 읽기 요청이다.

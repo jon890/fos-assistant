@@ -280,6 +280,11 @@ assistant:
     ops:
       # 운영 정기 작업이 공유 gateway 재시작 조회에 보내는 서비스 Bearer 토큰. 비어 있으면 조회는 늘 거절한다
       token: ${CONNECTOR_OPS_TOKEN:}
+  payment-handoff:
+    # 비서나 서버, 새 승인 카드를 기다리는 결제 묶음을 결과 모름으로 닫기까지의 시간(payment-handoff design 「바꿀 수 있는 값」)
+    wait-limit: 10m
+    # 넘긴 때부터 같은 승인으로 결제 단추를 다시 누를 수 있는 시간. 지나면 새 승인 카드부터 한다(스펙 DECISION20)
+    resubmit-within: 30m
   deploy-intake:
     # 운영 배포가 받지 않기 켜기, 조회, 풀기에 보내는 서비스 Bearer 토큰. 비어 있으면 늘 거절한다
     token: ${DEPLOY_OPS_TOKEN:}

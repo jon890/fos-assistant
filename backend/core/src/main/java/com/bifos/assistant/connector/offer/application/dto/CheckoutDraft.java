@@ -18,10 +18,29 @@ import tools.jackson.databind.json.JsonMapper;
 /** 사용자 데이터 key 로만 읽는 주문서 준비와 카드 개정이다. */
 public record CheckoutDraft(long executionId, long rootId, long connectionId, String bindingUpdatedAt, String connectionUpdatedAt,
     String startedAt, String productTab, String productDocument, List<String> checkoutPages, List<String> avoidLabels,
-    long revision, Sheet sheet, boolean ended, Long handoffId, Instant observedAt) {
+    long revision, Sheet sheet, boolean ended, Long handoffId, Instant observedAt, Long paymentRootId) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** 결제 묶음 칸이 생기기 전 모양이다. 묶음 번호는 비어 있다. */
+    public CheckoutDraft(long executionId, long rootId, long connectionId, String bindingUpdatedAt, String connectionUpdatedAt,
+        String startedAt, String productTab, String productDocument, List<String> checkoutPages, List<String> avoidLabels,
+        long revision, Sheet sheet, boolean ended, Long handoffId, Instant observedAt) {
+        this(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument, checkoutPages,
+            avoidLabels, revision, sheet, ended, handoffId, observedAt, null);
+    }
+
+
+    /**
+     * 새 승인 카드를 결제 묶음에 붙인다. 승인 API 가 승인 줄을 만들 때 이 번호의 묶음이 아직 새 승인을 기다리면 그 묶음에 넣는다
+     * (docs/features/connectors/payment-handoff/design.md 의 「새 승인 카드를 묶음에 붙이는 길(REQ2, REQ8)」).
+     */
+    public CheckoutDraft forPayment(Long rootId) {
+        return new CheckoutDraft(executionId, this.rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
+            checkoutPages, avoidLabels, revision, sheet, ended, handoffId, observedAt, rootId);
+    }
+
 
     public Instant screenObservedAt() {
         return observedAt == null ? Instant.parse(startedAt) : observedAt;
@@ -37,39 +56,39 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
         if (!PurchasePaymentEvidence.token(tab, 128) || !PurchasePaymentEvidence.token(document, 128)) {
             throw new IllegalArgumentException("invalid product tab");
         }
-        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, tab, document, checkoutPages, avoidLabels, revision, sheet, ended, null, readAt);
+        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, tab, document, checkoutPages, avoidLabels, revision, sheet, ended, null, readAt, paymentRootId);
     }
 
 
     public CheckoutDraft ready(Sheet observed, Instant readAt) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision + 1, observed, false, null, readAt);
+            checkoutPages, avoidLabels, revision + 1, observed, false, null, readAt, paymentRootId);
     }
 
 
     public CheckoutDraft end() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, true, null, observedAt);
+            checkoutPages, avoidLabels, revision, sheet, true, null, observedAt, paymentRootId);
     }
 
 
     /** 다시 찾기로 끝낸다. 열린 준비 넘기기를 사건 수신기가 닫을 수 있게 그 번호를 남긴다. */
     public CheckoutDraft endForRetry() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, true, handoffId, observedAt);
+            checkoutPages, avoidLabels, revision, sheet, true, handoffId, observedAt, paymentRootId);
     }
 
 
     /** 막힌 준비를 처음부터 다시 한다. 시작 시각과 개정은 그대로라 같은 준비 권한(같은 30분)을 쓴다. */
     public CheckoutDraft restart() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, null, null, checkoutPages,
-            avoidLabels, revision, null, false, null, null);
+            avoidLabels, revision, null, false, null, null, paymentRootId);
     }
 
 
     public CheckoutDraft handoff(Long id) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
-            checkoutPages, avoidLabels, revision, sheet, ended, id, observedAt);
+            checkoutPages, avoidLabels, revision, sheet, ended, id, observedAt, paymentRootId);
     }
 
 
@@ -179,7 +198,6 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
                 choice.pointsKrw(), choice.chargeKrw(), ref);
         }
     }
-
 
     public record Card(UUID id, String ref, String label) {
         public Card {

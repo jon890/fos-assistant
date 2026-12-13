@@ -1,0 +1,126 @@
+package com.bifos.assistant.connector.payment.application;
+
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
+import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
+import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentKind;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 결제 묶음의 일을 이어 간다(docs/features/connectors/payment-handoff/design.md 의 「두 경계」 의 이어 가기). 맡긴 일이면 그 하위 작업을 다시 실행하고, 없으면
+ * 그 대화의 기본 비서 turn 을 연다. 정해 둔 글은 사용자 메시지로 저장하지 않는다. 사람이 연 화면이나 누른 단추가 시작한 일이라 사람 없음 표시를 달지 않는다.
+ *
+ * <p>글은 묶음의 지금 상태로 정한다. 하위 작업은 다시 실행할 때 {@link PaymentSubtaskInputs} 로 같은 글을 읽는다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs {
+
+    private final ConnectorActionRepository actions;
+    private final PaymentFlowCodec codec;
+    private final AppUserRepository users;
+    private final HandoffLoginContinuation conversations;
+    private final SubtaskScheduler subtasks;
+
+
+    @Override
+    public void request(Long rootId, Set<PaymentOrderReport.Source> sources) {
+        resume(rootId);
+    }
+
+
+    /** 결제 뒤 화면의 팝업을 정리하게 한다. */
+    void wrapUp(Long rootId) {
+        resume(rootId);
+    }
+
+
+    /** 주문서를 다시 맞춰 넘기거나 새 승인 카드를 준비하게 한다. */
+    void reprepare(Long rootId) {
+        resume(rootId);
+    }
+
+
+    private void resume(Long rootId) {
+        ConnectorAction first = actions.findById(rootId).orElse(null);
+        PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
+        String text = flow == null ? null : instruction(flow);
+        if (text == null) {
+            return;
+        }
+        try {
+            if (flow.scope().subtaskId() != null) {
+                subtasks.requestResume(first.userId(), flow.scope().subtaskId());
+                return;
+            }
+            users.findById(first.userId()).ifPresent(user -> conversations.continueQuietly(
+                new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), flow.scope().conversationId(),
+                first.originExecutionId(), text));
+        } catch (RuntimeException ex) {
+            // 이어 가지 못하면 묶음은 기다리는 상태로 남고 시간 제한이 결과 모름으로 닫는다
+            log.warn("결제 묶음을 이어 가지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<State> of(Long subtaskId) {
+        Set<Long> roots = new HashSet<>();
+        boolean busy = false;
+        String input = null;
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            PaymentFlow flow = codec.open(first).orElse(null);
+            if (flow == null || flow.phase() == PaymentPhase.HANDED || flow.phase().ended() || flow.phase() == PaymentPhase.DEFERRED) {
+                continue;
+            }
+            roots.add(first.id());
+            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING) {
+                busy = true;
+            } else if (input == null) {
+                input = instruction(flow);
+            }
+        }
+        return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy, input));
+    }
+
+
+    /** 묶음 상태에 맞는 이어 갈 글이다. 비서가 할 일이 없는 상태면 null 이다. */
+    static String instruction(PaymentFlow flow) {
+        return switch (flow.phase()) {
+            case LOOKUP -> flow.lookup() == null ? null : lookupText(flow);
+            case WRAPPING -> "[결제 정리] 사용자가 결제를 마쳤다. 넘겼던 결제 화면에 팝업이 있으면 닫기나 거절 쪽 단추로 닫고 주문 완료 화면까지 간다. "
+                + "가입, 구독, 약관 동의, 금액이 늘어나는 단추는 누르지 않는다. 판단하기 어려우면 사람에게 넘긴다.";
+            case REOPENING -> "[결제 다시 열기] 결제 화면이 만료됐고 주문 내역에 그 주문이 없다. 주문서를 다시 열고 배송지, 쿠폰, 결제 수단을 처음과 같게 맞춘 뒤 "
+                + "결제 단추 앞에서 payment_handoff 로 넘긴다. 결제 단추는 누르지 않는다.";
+            case REAPPROVING -> flow.reapprovalCard() ? null
+                : "[결제 다시 준비] 결제 승인 시간이 지났고 주문 내역에 그 주문이 없다. 같은 상품의 지금 판매처와 가격을 다시 확인해 주문서와 승인 카드를 다시 "
+                    + "준비한다. 지난 승인으로 결제하지 않는다.";
+            default -> null;
+        };
+    }
+
+
+    private static String lookupText(PaymentFlow flow) {
+        String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
+        return "[결제 확인] 결제 결과를 확인해야 한다. 넘긴 화면은 그대로 두고 새 탭(browser_tab_open)에서 그 사이트의 " + where + "을 읽는다. "
+            + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. "
+            + "보이는 상품, 금액, 수량, 주문 시각이나 날짜만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. 결제 단추와 주문 단추는 누르지 않는다.";
+    }
+}

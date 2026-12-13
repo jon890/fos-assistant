@@ -1,0 +1,296 @@
+package com.bifos.assistant.connector.approval.application;
+
+import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.payment.application.PaymentContinuations;
+import com.bifos.assistant.connector.payment.application.PaymentFlows;
+import com.bifos.assistant.connector.payment.application.PaymentHandoffGuards;
+import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
+import com.bifos.assistant.connector.payment.application.PaymentScreens;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 결제 묶음의 인증 넘기기를 공개 진입점(마침 단추, 화면 열림 신호, 내역 보고)으로 끝까지 돌려 본다. 화면 판단은 대역으로 정하고, 판단과 다시 누르기는 같은 스레드에서
+ * 돈다. 결제는 대역 실행기에만 보내고 실제 결제는 하지 않는다.
+ */
+class PaymentFlowsTest extends ProductOfferTestBase {
+    @Autowired
+    PaymentFlows flows;
+    @Autowired
+    PaymentFlowCodec codec;
+    @Autowired
+    PaymentJudgeExecutor judges;
+    @Autowired
+    PaymentScreens paymentScreens;
+    @Autowired
+    PaymentContinuations continuations;
+    @Autowired
+    PaymentHandoffGuards guards;
+    @Autowired
+    AgentExecutionRepository executions;
+
+
+    @BeforeEach
+    void runInline() {
+        doAnswer(invocation -> {
+            ((Runnable)invocation.getArgument(0)).run();
+            return null;
+        }).when(judges).submit(any());
+        doNothing().when(continuations).request(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("인증 넘기기에서 끝냈어요를 누르고 화면이 승인한 주문의 완료면 묶음과 승인 줄을 완료로 닫는다")
+    void closesDoneWhenScreenShowsCompletedOrder() throws Exception {
+        var waiting = authenticationHanded();
+        var origin = executions.findById(waiting.originExecutionId()).orElseThrow();
+        Long tree = origin.treeRootId() != null ? origin.treeRootId() : origin.id();
+        assertThat(guards.open(tree)).as("사람에게 넘긴 동안 그 실행 트리의 화면 조작을 막는다").isTrue();
+        assertThat(guards.open(tree + 1000)).as("다른 실행 트리는 막지 않는다").isFalse();
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.COMPLETED, true, 15900L, 2));
+
+        assertThat(handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE))
+            .isEqualTo(HandoffCloseResult.CHECKING);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(guards.open(tree)).as("묶음이 끝나면 막지 않는다").isFalse();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("끝냈어요 뒤 화면을 읽지 못하면 내역 읽기를 시키고, 내역에 그 주문이 있으면 완료로 닫는다")
+    void looksUpAfterFinishAndClosesDoneWhenFound() throws Exception {
+        var waiting = authenticationHanded();
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.UNREADABLE, false, null, null));
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+        var lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        verify(continuations).request(any(), any());
+
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of(paidLine(now.plusSeconds(5)))));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
+    }
+
+
+    @Test
+    @DisplayName("끝냈어요 뒤 내역에 그 주문이 없으면 다시 누르지 않고 결과 모름으로 닫는다")
+    void finishWithoutOrderIsUnknownWithoutResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.UNREADABLE, false, null, null));
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("열 때 만료된 인증 화면이고 내역에 주문이 없으면 새 주문서로 한 번만 다시 누르고, 두 번째 claim 은 새 증거로만 통과해 완료로 닫는다")
+    void resubmitsOnceWithFreshEvidence() throws Exception {
+        var waiting = authenticationHanded();
+        var firstClaim = contents.findById(waiting.id()).orElseThrow().consumedAt();
+        var first = new ArrayList<PurchasePaymentEvidence>();
+        first.add(JSON.readValue(sentArgs().get(0), PurchasePaymentEvidence.class));
+        reprepareAs(sheet -> sheet);
+        doAnswer(invocation -> {
+            ConnectorApprovedExecution next = invocation.getArgument(3);
+            assertThatThrownBy(() -> claims.claim(claimInput(next, first.getFirst())))
+                .as("처음 증거로는 두 번째 claim 을 받지 않는다").isInstanceOf(ApiException.class);
+            consumePayment(next);
+            var evidence = JSON.readValue(next.argsJson(), PurchasePaymentEvidence.class);
+            return CallResult.success(JSON.createObjectNode().put("status", "CONFIRMED").put("document", evidence.document())
+                .put("checkoutRef", evidence.checkoutRef()).put("orderRef", "ORDER2"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        openExpiredAndFindNothing(waiting);
+
+        var row = contents.findById(waiting.id()).orElseThrow();
+        assertThat(row.consumedAt()).as("첫 claim 시각은 비우지 않는다").isEqualTo(firstClaim);
+        assertThat(row.resubmitClaimedAt()).isNotNull();
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(JSON.readTree(sentArgs().get(1)).path("checkoutRef").stringValue()).isEqualTo("DRAFT2");
+    }
+
+
+    @Test
+    @DisplayName("다시 준비한 주문서의 금액이 승인값과 다르면 다시 누르지 않고 결과 모름으로 닫는다")
+    void doesNotResubmitWhenAmountChanged() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet.replace("18900", "19900"));
+
+        openExpiredAndFindNothing(waiting);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitEvidence()).isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("두 번째 시도가 누르기 전에 멈춰도 직접 마치라고 하지 않고 결과 모름과 탭 확인으로 닫는다")
+    void unclaimedSecondAttemptIsUnknown() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        doReturn(CallResult.success(JSON.readTree("{\"status\":\"CHANGED\",\"orderTotalKrw\":19900}")))
+            .when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        openExpiredAndFindNothing(waiting);
+
+        var settled = reload(waiting);
+        assertUnknownPayment(settled);
+        assertThat(settled.errorCode()).as("직접 마치세요 안내를 내지 않는다").isNull();
+        assertThat(settled.handoff().need()).isEqualTo(HandoffNeed.TAB_CHECK);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("다시 누른 결제가 다시 본인 확인을 요구하면 새 30분을 받고 묶음은 다시 넘김 상태다")
+    void secondAuthenticationGetsFreshThirtyMinutes() throws Exception {
+        var waiting = authenticationHanded();
+        Instant later = now.plus(Duration.ofMinutes(10));
+        clock.set(later);
+        reprepareAs(sheet -> sheet);
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        openExpiredAndFindNothing(waiting);
+
+        var again = reload(waiting);
+        assertThat(again.status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(again.expiresAt()).isEqualTo(later.plus(Duration.ofMinutes(30)));
+        assertThat(again.handoff().need()).isEqualTo(HandoffNeed.PAYMENT_AUTH);
+        assertThat(again.handoff().closedAt()).isNull();
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.HANDED);
+    }
+
+
+    @Test
+    @DisplayName("인증 기다림이 수명 일정으로 끝나면 넘김 상태의 묶음도 결과 모름으로 닫힌다")
+    void endStaleClosesHandedFlow() throws Exception {
+        var waiting = authenticationHanded();
+
+        assertThat(resumes.endStale(now.plus(Duration.ofMinutes(31)))).isPositive();
+
+        assertUnknownPayment(reload(waiting));
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    /** 결제 승인 뒤 본인 확인을 요구받아 인증 넘기기 묶음이 생긴 상태로 만든다. */
+    private ConnectorAction authenticationHanded() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        var waiting = approveAndWait(ready);
+        assertThat(waiting.status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(waiting.paymentRootId()).as("승인 줄이 묶음 첫 줄이다").isEqualTo(waiting.id());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.HANDED);
+        return waiting;
+    }
+
+
+    /** 화면을 여니 만료였고, 비서가 읽은 내역에 그 주문이 없었다. */
+    private void openExpiredAndFindNothing(ConnectorAction waiting) {
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        var lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of()));
+    }
+
+
+    private void judgeAs(PaymentJudgement judgement) {
+        doReturn(judgement).when(paymentScreens).judge(any(), any(), any(), any(), any());
+    }
+
+
+    /** 다시 준비가 읽을 새 주문서다. 탭과 문서, 주문서 번호는 새로 받는다. */
+    private void reprepareAs(Function<String, String> change) {
+        String sheet = """
+            {"status":"READY","tab":"TAB3","document":"DOC2","checkoutRef":"DRAFT2","button":"BUTTON1","product":"1234567",
+             "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":18900,
+             "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
+             "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
+            """;
+        doAnswer(invocation -> {
+            JsonNode asked = JSON.readTree((String)invocation.getArgument(3));
+            assertThat(asked.path("stage").stringValue()).isEqualTo("READ");
+            return CallResult.success(JSON.readTree(change.apply(sheet)));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    private List<String> sentArgs() {
+        var captor = ArgumentCaptor.forClass(ConnectorApprovedExecution.class);
+        verify(hermes, atLeastOnce()).executeApproved(anyString(), anyString(), anyString(), captor.capture());
+        return captor.getAllValues().stream().map(ConnectorApprovedExecution::argsJson).toList();
+    }
+
+
+    private static PaymentOrderReport report(List<PaymentOrderReport.Line> lines) {
+        return new PaymentOrderReport(true, lines);
+    }
+
+
+    private static PaymentOrderReport.Line paidLine(Instant at) {
+        return new PaymentOrderReport.Line("1234567", 15900L, 2, at, null, PaymentOrderReport.Source.PAYMENTS, "결제완료");
+    }
+
+
+    private PaymentFlow flowOf(ConnectorAction approval) {
+        return codec.open(actions.findById(approval.paymentRootId()).orElseThrow()).orElseThrow();
+    }
+
+
+    private ConnectorAction reload(ConnectorAction action) {
+        return actions.findByPublicId(action.publicId()).orElseThrow();
+    }
+}

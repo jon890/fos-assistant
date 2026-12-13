@@ -36,6 +36,8 @@ public enum BrowserToolText {
     LOGIN_IN_PROGRESS_MESSAGE("login_in_progress.message"),
     READ_ONLY_RUN_MESSAGE("read_only_run.message"),
     NO_CONVERSATION_MESSAGE("no_conversation.message"),
+    PAYMENT_HANDOFF_OPEN_MESSAGE("payment_handoff_open.message"),
+    PAYMENT_HANDOFF_OPEN_NEXT("payment_handoff_open.next"),
     BROWSER_CAPACITY_MESSAGE("browser_capacity.message"),
     BROWSER_STRAINED_MESSAGE("browser_strained.message"),
     BROWSER_RESTARTED_MESSAGE("browser_restarted.message"),

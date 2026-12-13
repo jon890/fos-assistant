@@ -6,19 +6,15 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * 내역 보고를 승인값이나 주문서 요약과 대조한다. 규칙은 docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만 보이는
  * 주문」 이 갖는다. 판단이 갈리면 두 번 결제를 막는 쪽(애매)으로 간다.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PaymentOrderMatch {
-
-    /** 날짜만 보이는 주문을 비교할 때 하한을 바꾸는 시간대다. */
-    static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
-
-    private PaymentOrderMatch() {
-    }
-
 
     public enum Result {
         FOUND,
@@ -26,7 +22,6 @@ public final class PaymentOrderMatch {
         AMBIGUOUS,
         UNREADABLE
     }
-
 
     private enum When {
         AFTER,
@@ -38,21 +33,22 @@ public final class PaymentOrderMatch {
     /**
      * @param approvals 묶음의 승인 줄마다 연 승인값. 인증 넘기기에서 하나도 열지 못했으면 빈 목록이다
      */
-    public static Result decide(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report) {
+    /** @param zone 날짜만 보이는 주문을 비교할 때 하한을 날짜로 바꾸는 서비스 시간대 */
+    public static Result decide(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
         if (!report.readable()) {
             return Result.UNREADABLE;
         }
-        return flow.kind() == PaymentKind.AUTH ? authentication(flow.orderSince(), approvals, report) : orderSheet(flow, report);
+        return flow.kind() == PaymentKind.AUTH ? authentication(flow.orderSince(), approvals, report, zone) : orderSheet(flow, report, zone);
     }
 
 
-    private static Result authentication(Instant since, List<PaymentApproval> approvals, PaymentOrderReport report) {
+    private static Result authentication(Instant since, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
         if (approvals.isEmpty()) {
             return Result.UNREADABLE;
         }
         boolean ambiguous = false;
         for (PaymentOrderReport.Line line : report.orders()) {
-            When when = when(line, since);
+            When when = when(line, since, zone);
             if (when == When.BEFORE) {
                 continue;
             }
@@ -70,7 +66,7 @@ public final class PaymentOrderMatch {
     }
 
 
-    private static Result orderSheet(PaymentFlow flow, PaymentOrderReport report) {
+    private static Result orderSheet(PaymentFlow flow, PaymentOrderReport report, ZoneId zone) {
         List<String> products = Stream.of(flow.orderSheet(), flow.sheet())
             .filter(sheet -> sheet != null && sheet.hasProduct()).map(PaymentSheet::product).distinct().toList();
         if (products.isEmpty()) {
@@ -81,7 +77,7 @@ public final class PaymentOrderMatch {
             : flow.orderSheet() == null ? null : flow.orderSheet().quantity();
         boolean ambiguous = false;
         for (PaymentOrderReport.Line line : report.orders()) {
-            When when = when(line, flow.orderSince());
+            When when = when(line, flow.orderSince(), zone);
             if (when == When.BEFORE) {
                 continue;
             }
@@ -99,12 +95,12 @@ public final class PaymentOrderMatch {
     }
 
 
-    private static When when(PaymentOrderReport.Line line, Instant since) {
+    private static When when(PaymentOrderReport.Line line, Instant since, ZoneId zone) {
         if (line.orderedAt() != null) {
             return line.orderedAt().isBefore(since) ? When.BEFORE : When.AFTER;
         }
         if (line.orderedOn() != null) {
-            LocalDate from = since.atZone(KOREA).toLocalDate();
+            LocalDate from = since.atZone(zone).toLocalDate();
             if (line.orderedOn().isAfter(from)) {
                 return When.AFTER;
             }

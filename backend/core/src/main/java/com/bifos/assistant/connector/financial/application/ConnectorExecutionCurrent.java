@@ -119,7 +119,9 @@ public class ConnectorExecutionCurrent {
                 && policy.approval() == ToolApproval.ALWAYS
                 && action.risk() == risk
                 && action.approvalMode() == ToolApproval.ALWAYS);
-            var snapshot = ConnectorExecutionSnapshot.open(action, row, cipher, digest);
+            var opened = ConnectorExecutionSnapshot.open(action, row, cipher, digest);
+            // 다시 누르기 증거가 있으면 ticket 발급과 claim 이 모두 그 증거를 기준으로 본다(docs/features/connectors/payment-handoff/design.md 의 「다시 누르기와 다시 열기(REQ2, REQ3)」)
+            var snapshot = ConnectorExecutionSnapshot.openResubmit(action, row, cipher).map(opened::withPayment).orElse(opened);
             String operation = catalog.guard().operations().get(action.toolName());
             require(operation != null
                 && operation.equals(snapshot.operation())

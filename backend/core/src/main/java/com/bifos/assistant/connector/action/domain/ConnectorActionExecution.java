@@ -223,6 +223,9 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
             throw new IllegalStateException("financial execution unavailable");
         }
         resubmitEvidence = Objects.requireNonNull(stored);
+        // 두 번째 claim 은 새 ticket 으로 한다. 첫 claim 의 ticket 은 소비했으므로 거둔다
+        ticketId = null;
+        ticketExpiresAt = null;
     }
 
 

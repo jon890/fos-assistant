@@ -17,6 +17,7 @@ public enum PaymentPhase {
     TODO_DONE,
     STOPPED;
 
+
     private static final Set<PaymentPhase> WAITING = Set.of(CHECKING, WRAPPING, LOOKUP, RESUBMITTING, REOPENING, REAPPROVING);
     private static final Set<PaymentPhase> ENDED = Set.of(DONE, UNKNOWN, TODO_DONE, STOPPED);
 
