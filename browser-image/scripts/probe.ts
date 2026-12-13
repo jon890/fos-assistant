@@ -923,10 +923,17 @@ function main(): number {
     if (serviceAtStart === null)
       problems.push("service process was not found after start");
 
+    const loginScript = readFileSync(
+      new URL(
+        "../../backend/core/src/main/resources/browser/login-screen.js",
+        import.meta.url,
+      ),
+      "utf8",
+    );
     const loginProbe = readFileSync(
       new URL("../tests/login-screen.mjs", import.meta.url),
       "utf8",
-    );
+    ).replace('"__LOGIN_SCRIPT__"', () => JSON.stringify(loginScript));
     emit(
       JSON.parse(
         docker(

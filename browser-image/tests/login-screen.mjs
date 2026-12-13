@@ -92,6 +92,89 @@ async function addFrame(page) {
   })`);
 }
 
+// probe.ts 가 서버에서 쓰는 원본을 넣는다. 입력 칸 번호를 미리 정해 주지 않고 실제 DOM 에서 계산한다.
+async function checkAuthFields(page) {
+  const script = "__LOGIN_SCRIPT__";
+  const header =
+    '<header><form><input type="search" name="search"></form></header>';
+  const login =
+    '<form id="other"><input name="id"><input type="password" name="password"></form>';
+  const fields = '<button>앱</button><input name="name">';
+  const secret = '<input type="password" name="secret">';
+  const siblings = `<div>${fields}</div><div>${secret}</div>`;
+  const cases = [
+    [
+      "양식 없는 창 밖의 검색과 다른 로그인을 뺀다",
+      header + login + `<section>${fields}</section>`,
+      ["name"],
+    ],
+    [
+      "창 안의 비밀번호 칸을 포함한다",
+      `<section>${fields}${secret}</section>`,
+      ["name", "secret"],
+    ],
+    [
+      "공통 조상이 본문이면 같은 본문의 비밀번호 칸을 포함한다",
+      fields + secret,
+      ["name", "secret"],
+    ],
+    [
+      "쪽 전체 양식보다 안쪽의 고정 팝업을 먼저 본다",
+      `<form><input name="search"><div style="position:fixed">${fields}</div></form>`,
+      ["name"],
+    ],
+    [
+      "대화 상자의 형제 묶음도 포함한다",
+      `<dialog open>${siblings}</dialog>`,
+      ["name", "secret"],
+    ],
+    [
+      "다른 양식에 연결된 칸을 뺀다",
+      login +
+        `<dialog open>${fields}<input form="other" name="outside"></dialog>`,
+      ["name"],
+    ],
+    [
+      "절대 위치 팝업의 형제 묶음을 포함한다",
+      header + `<div style="position:absolute">${siblings}</div>`,
+      ["name", "secret"],
+    ],
+    [
+      "겹침 순서가 있는 레이어의 형제 묶음을 포함한다",
+      `<div style="position:relative;z-index:1">${siblings}</div>`,
+      ["name", "secret"],
+    ],
+    [
+      "본인 정보 칸이 없으면 요청 단추와 앱이 있는 창을 본다",
+      header +
+        login +
+        "<section><button>앱</button><button>요청</button></section>",
+      [],
+    ],
+  ];
+  for (const [scenario, html, expected] of cases) {
+    const refs = await page.evaluate(`(() => {
+      document.body.innerHTML = ${JSON.stringify(html)};
+      const items = [...document.querySelectorAll("button, input")];
+      const app = items.findIndex(el => el.tagName === "BUTTON");
+      return ["e" + (app + 1), "e" + (app + 2)];
+    })()`);
+    const digest = await page.evaluate(
+      script.replace(
+        "__COMMAND__",
+        JSON.stringify({ op: "digest", refs, authRefs: refs }),
+      ),
+    );
+    assert.deepEqual(
+      digest.authFields.map(
+        (n) => digest.elements.find((el) => el.n === n).name,
+      ),
+      expected,
+      scenario,
+    );
+  }
+}
+
 try {
   const parentTarget = await (
     await request("/json/new?" + encodeURIComponent("about:blank"), "PUT")
@@ -155,6 +238,7 @@ try {
     'opener.postMessage("completed", location.origin); true',
   );
   assert.equal(await parent.evaluate("popupResult"), true);
+  await checkAuthFields(parent);
   console.log(JSON.stringify({ login_screen_isolation: true }));
 } finally {
   for (const socket of sockets) socket.close();
