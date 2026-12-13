@@ -46,6 +46,19 @@ class McpBrowserTabCallsTest {
     }
 
 
+    @Test
+    @DisplayName("폼 제출, Enter, 좌표, 스크립트, 다른 탭과 임의 요청은 조작 단계로 받지 않는다")
+    void rejectsAlternateCommands() {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        for (var action : java.util.List.of("submit", "Enter", "press", "evaluate", "script", "fetch", "goto")) {
+            assertThat(McpBrowserTabCalls.steps(json.valueToTree(java.util.List.of(Map.of("ref", "e1", "action", action))))).isEmpty();
+        }
+        for (var key : java.util.List.of("x", "y", "tab_id", "session", "effect", "allowHuman", "url")) {
+            assertThat(McpBrowserTabCalls.steps(json.valueToTree(java.util.List.of(Map.of("ref", "e1", "action", "click", key, "1"))))).isEmpty();
+        }
+    }
+
+
     private static McpBrowserTabCalls calls(McpBrowserTabDefinitions definitions) {
         var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions);
         calls.registerScreenHandlers();

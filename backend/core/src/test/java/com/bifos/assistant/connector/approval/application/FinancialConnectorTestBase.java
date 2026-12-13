@@ -161,7 +161,7 @@ abstract class FinancialConnectorTestBase {
 
 
     void linkPurchaseQuestion(String sessionId) {
-        var run = runs.findAll().stream().filter(row -> sessionId.equals(row.hermesSessionId())).findFirst().orElseThrow();
+        var run = runs.findTop2ByHermesSessionIdAndStatusAndProfileName(sessionId, ExecutionStatus.RUNNING, profile).getFirst();
         var message = purchaseMessages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "상품 주문을 준비해 주세요.", now));
         jdbc.update("update agent_execution set question_message_id = ? where id = ?", message.id(), run.id());
     }

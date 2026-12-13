@@ -57,13 +57,13 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("승인한 상품 화면에서 팝업 닫기, 승인한 옵션 고르기, 승인한 수량 넣기, 마지막 구매하기는 카드 없이 받는다")
+    @DisplayName("승인한 상품의 옵션과 수량은 받고 마지막 결제는 거절한다")
     void grantsApprovedSteps() {
-        PurchaseGrantDecision decision = judge.judge(GRANT, PRODUCT + "?NaPm=ct", READ, List.of(PageStep.click("e1"),
-            PageStep.select("e2", "검정"), PageStep.type("e3", "2"), PageStep.click("e4")));
+        PurchaseGrantDecision decision = judge.judge(GRANT, PRODUCT + "?NaPm=ct", READ, List.of(
+            PageStep.select("e2", "검정"), PageStep.type("e3", "2")));
         assertThat(decision.granted()).isTrue();
         assertThat(decision.refusal()).isNull();
-        assertThat(decision.allowHuman()).isTrue();
+        assertThat(status(judge.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e4"))))).isEqualTo("purchase_human_only");
         assertThat(judge.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e1"))).allowHuman()).isFalse();
     }
 
@@ -99,7 +99,7 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("허락이 있으면 그 탭의 주소를 읽어 판정 때 주소와 마지막 결제 단추 허락을 실행에 넘기고 grant 결과를 낸다")
+    @DisplayName("사람이 시작한 실행의 허락은 같은 주소의 옵션과 수량에만 쓴다")
     void actPassesUrlAndAllowHuman() {
         PurchaseTabGrants grants = mock(PurchaseTabGrants.class);
         BrowserTabControl tabs = mock(BrowserTabControl.class);
@@ -112,15 +112,19 @@ class BrowserPurchaseGrantTest {
         var scope = caller.browserTabScope();
         when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
         when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT + "?NaPm=ct"))));
-        when(acts.act(eq(7L), eq(VIEW), anyString(), any(), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope)))
+        when(acts.act(eq(7L), eq(VIEW), anyString(), any(), eq(false), eq(false), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope)))
             .thenReturn(new PageActResult(PageActStatus.DONE, 2));
-        List<PageStep> steps = List.of(PageStep.click("e1"), PageStep.click("e4"));
+        List<PageStep> steps = List.of(PageStep.select("e2", "검정"), PageStep.type("e3", "2"));
 
-        var outcome = new BrowserPurchaseGrant(grants, mock(PurchasePreparationGrants.class), tabs, acts, RESOURCES).act(caller, VIEW, steps, false, log).orElseThrow();
+        var preparation = mock(PurchasePreparationGrants.class);
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES);
+        assertThat(gate.act(caller, VIEW, steps, false, log).orElseThrow().refused()).isTrue();
+        when(preparation.allows(7L, caller.executionId(), 40L)).thenReturn(true);
+        var outcome = gate.act(caller, VIEW, steps, false, log).orElseThrow();
 
         assertThat(outcome.refused()).isFalse();
         assertThat(outcome.body()).containsEntry("grant", "purchase").containsEntry("status", "done").containsEntry("done", 2);
-        verify(acts).act(eq(7L), eq(VIEW), eq(READ.screen(List.of("e1", "e4"))), eq(steps), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope));
+        verify(acts).act(eq(7L), eq(VIEW), eq(READ.screen(List.of("e2", "e3"))), eq(steps), eq(false), eq(false), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope));
     }
 
 
@@ -138,6 +142,21 @@ class BrowserPurchaseGrantTest {
         var allowed = judge.judge(preparing, PRODUCT, READ, List.of(PageStep.select("e2", "검정")));
         assertThat(status(allowed)).isNull();
         assertThat(allowed.allowHuman()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("모델이 읽은 뒤 탭이나 같은 번호의 폼이 바뀌면 클릭할 수 없다")
+    void requiresSamePageAndEffect() {
+        var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
+            mock(AgentExecution.class), new McpCallContext("root", "root", "call"));
+        assertThat(judge.stale(caller, VIEW.seen(), List.of("e1"))).isTrue();
+        judge.remember(caller, VIEW.seen());
+        assertThat(judge.stale(caller, VIEW.seen(), List.of("e1"))).isFalse();
+        assertThat(judge.stale(caller, new ScreenRead("T2", READ, null), List.of("e1"))).isTrue();
+        var changed = new PageRead(PageReadStatus.OK, READ.site(), "", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "팝업 닫기", "effect", "blocked")), false, "S1");
+        assertThat(judge.stale(caller, new ScreenRead("T1", changed, null), List.of("e1"))).isTrue();
     }
 
 

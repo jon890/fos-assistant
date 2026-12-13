@@ -77,9 +77,9 @@ class BrowserPageActsTest {
     private static final URI CDP = URI.create("http://192.0.2.10:9222");
     private static final String URL = "https://booking.example.com/apply";
     private static final String ELEMENTS = """
-        [{"ref":"e1","kind":"input","label":"이름","input_type":"text"},
-        {"ref":"e2","kind":"button","label":"다음"},
-        {"ref":"e3","kind":"button","label":"신청하기","human_only":true,"reason":"publish"}]""";
+        [{"ref":"e1","kind":"input","effect":"query:test","label":"이름","input_type":"text"},
+        {"ref":"e2","kind":"button","effect":"details:test","label":"다음"},
+        {"ref":"e3","kind":"button","effect":"details:test","label":"신청하기","human_only":true,"reason":"publish"}]""";
     private static final String DOCUMENT = "1764374400000.5";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final PageActLog LOG = new PageActLog(new WorkLogContext(OWNER, null, null, null, null), "browser-card:test");
@@ -202,8 +202,8 @@ class BrowserPageActsTest {
         assertThat(sent.documentUrl()).isEqualTo(URL);
         assertThat(sent.document()).isEqualTo(DOCUMENT);
         assertThat(sent.steps()).extracting(ActStep::action).containsExactly("type", "click", "type");
-        assertThat(sent.steps().get(0)).isEqualTo(new ActStep("type", new ActTarget("e1", "input", "이름", false, "", null), "홍길동", null, null, false, false));
-        assertThat(sent.steps().get(1)).isEqualTo(new ActStep("click", new ActTarget("e2", "button", "다음", false, "", null), null, null, null, false, false));
+        assertThat(sent.steps().get(0)).isEqualTo(new ActStep("type", new ActTarget("e1", "input", "이름", false, "", null), "홍길동", null, null, false, false, false, "query:test"));
+        assertThat(sent.steps().get(1)).isEqualTo(new ActStep("click", new ActTarget("e2", "button", "다음", false, "", null), null, null, null, false, false, false, "details:test"));
         assertThat(heldDuring).isTrue();
         assertThat(agentTabs.held(11L, "T1")).isFalse();
     }
@@ -224,21 +224,17 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("고르기는 선택지 이름을, 켜고 끄는 요소는 켜짐 상태를 대상 줄에 넣어 보낸다")
+    @DisplayName("권한 없이 선택지와 동의 칸을 바꾸지 않는다")
     void sendsOptionAndToggleState() {
         String form = """
             [{"ref":"e1","kind":"input","label":"동의","toggle":true,"checked":false},
             {"ref":"e2","kind":"select","label":"시작 연도","options":["2024","2025"]},
-            {"ref":"e3","kind":"button","label":"알림","toggle":true}]""";
+            {"ref":"e3","kind":"button","effect":"details:test","label":"알림","toggle":true}]""";
         show(form);
 
-        PageActResult result = act(form, List.of(PageStep.click("e1"), PageStep.select("e2", "2025"), PageStep.click("e3")), false);
-
-        assertThat(result.status()).isEqualTo(PageActStatus.DONE);
-        List<ActStep> steps = service.acts.getFirst().steps();
-        assertThat(steps.get(0).target().state()).isEqualTo(false);
-        assertThat(steps.get(1)).isEqualTo(new ActStep("select", new ActTarget("e2", "select", "시작 연도", false, "", null), null, "2025", null, false, false));
-        assertThat(steps.get(2).target().state()).isEqualTo("unknown");
+        PageActResult result = act(form, List.of(PageStep.click("e1"), PageStep.select("e2", "2025")), false);
+        assertThat(result.status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(service.acts).isEmpty();
     }
 
 
@@ -258,7 +254,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("광고·소식처럼 대상이 아닌 영역의 글이 승인 뒤에 바뀌어도 같은 문서면 조작을 보낸다")
     void ignoresMovingAreaOnSameDocument() {
-        String moving = ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"link\",\"label\":\"%s\"}]");
+        String moving = ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"link\",\"effect\":\"link:test\",\"label\":\"%s\"}]");
         show(moving.formatted("소식 2"));
 
         PageActResult result = act(moving.formatted("소식 1"), List.of(PageStep.type("e1", "가습기"), PageStep.click("e2")), false);
@@ -271,18 +267,18 @@ class BrowserPageActsTest {
     @DisplayName("이름이 같은 요소가 여럿인 대상은 화면 전체의 요소 줄을 함께 보내고, 이웃 요소가 그 번호로 밀려 오거나 다른 영역이 바뀌면 보내지 않는다")
     void sendsRowsForTwinTargetAndRefusesShiftedOnes() {
         String twins = """
-            [{"ref":"e1","kind":"link","label":"소식 1"},
-            {"ref":"e2","kind":"button","label":"담기"},
-            {"ref":"e3","kind":"button","label":"담기"}]""";
+            [{"ref":"e1","kind":"link","effect":"link:test","label":"소식 1"},
+            {"ref":"e2","kind":"button","effect":"details:test","label":"담기"},
+            {"ref":"e3","kind":"button","effect":"details:test","label":"담기"}]""";
         List<PageStep> steps = List.of(PageStep.click("e3"));
         String approved = screen(twins, steps);
 
         // 앞에 「담기」 가 하나 끼어 승인한 두 번째 「담기」 자리(e3)에 다른 「담기」 가 왔다
         show("""
-            [{"ref":"e1","kind":"link","label":"소식 1"},
-            {"ref":"e2","kind":"button","label":"담기"},
-            {"ref":"e3","kind":"button","label":"담기"},
-            {"ref":"e4","kind":"button","label":"담기"}]""");
+            [{"ref":"e1","kind":"link","effect":"link:test","label":"소식 1"},
+            {"ref":"e2","kind":"button","effect":"details:test","label":"담기"},
+            {"ref":"e3","kind":"button","effect":"details:test","label":"담기"},
+            {"ref":"e4","kind":"button","effect":"details:test","label":"담기"}]""");
         assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         // 이름이 같은 요소가 여럿이면 다른 영역의 글이 바뀌어도 그 번호의 요소를 믿지 않는다
         show(twins.replace("소식 1", "소식 2"));
@@ -301,7 +297,7 @@ class BrowserPageActsTest {
     void refusesWhenTargetGetsTwin() {
         List<PageStep> steps = List.of(PageStep.click("e2"));
         String approved = screen(ELEMENTS, steps);
-        show(ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"다음\"}]"));
+        show(ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"button\",\"effect\":\"details:test\",\"label\":\"다음\"}]"));
 
         assertThat(acts.act(OWNER, unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(service.count("screen.act")).isZero();
@@ -532,8 +528,8 @@ class BrowserPageActsTest {
     @DisplayName("꺼짐과 입력 종류가 바뀌는 것만으로는 승인 지문이 바뀌지 않는다")
     void screenIgnoresDisabledAndInputType() {
         List<PageStep> steps = List.of(PageStep.click("e2"));
-        assertThat(screen(ELEMENTS.replace("{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"다음\"}",
-            "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"다음\",\"disabled\":true}"), steps)).isEqualTo(screen(ELEMENTS, steps));
+        assertThat(screen(ELEMENTS.replace("{\"ref\":\"e2\",\"kind\":\"button\",\"effect\":\"details:test\",\"label\":\"다음\"}",
+            "{\"ref\":\"e2\",\"kind\":\"button\",\"effect\":\"details:test\",\"label\":\"다음\",\"disabled\":true}"), steps)).isEqualTo(screen(ELEMENTS, steps));
     }
 
 
@@ -572,13 +568,13 @@ class BrowserPageActsTest {
     @DisplayName("쓰기가 아닌 링크는 요소를 누르지 않고 그 목적지로 가는 단계를, 펼치기 단추는 승인 없는 누르기 표시를 단 누르기 단계를 보낸다")
     void clicksFreeLinkByGoingToItsTarget() {
         show("""
-            [{"ref":"e1","kind":"link","label":"다음 쪽","href":"https://booking.example.com/apply?page=2","free_click":true},
-            {"ref":"e2","kind":"button","label":"더 보기","free_click":true}]""");
+            [{"ref":"e1","kind":"link","effect":"link:test","label":"다음 쪽","href":"https://booking.example.com/apply?page=2","free_click":true},
+            {"ref":"e2","kind":"button","effect":"details:test","label":"더 보기","free_click":true}]""");
 
         assertThat(click("e1")).isEqualTo(new PageClick(PageClick.Status.CLICKED, "booking.example.com"));
         assertThat(service.calls).containsExactly("screen.read", "screen.act");
         assertThat(service.acts.getFirst().steps()).containsExactly(new ActStep("goto", new ActTarget("e1", "link", "다음 쪽", false, "", null), null, null,
-            "https://booking.example.com/apply?page=2", true, false));
+            "https://booking.example.com/apply?page=2", true, false, false, "link:test"));
         assertThat(heldDuring).isTrue();
         assertThat(agentTabs.held(11L, "T1")).isFalse();
         assertThat(logged).as("승인 없는 누르기는 쓰기가 아니라 줄을 남기지 않는다").isEmpty();
@@ -586,7 +582,7 @@ class BrowserPageActsTest {
         cdp.pages.set(0, new CdpTarget("T1", "신청서", URL));
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(service.acts.get(1).steps()).containsExactly(new ActStep("click", new ActTarget("e2", "button", "더 보기", false, "", null), null, null, null,
-            true, false));
+            true, false, false, "details:test"));
     }
 
 
@@ -594,7 +590,7 @@ class BrowserPageActsTest {
     @DisplayName("플러그인이 맡는 화면이나 링크 목적지는 조작 요청을 보내지 않고 맡는 쪽 호스트를 돌려준다")
     void refusesPluginOwnedSites() {
         show("""
-            [{"ref":"e1","kind":"link","label":"메일","href":"https://mail.example.org/inbox","free_click":true}]""");
+            [{"ref":"e1","kind":"link","effect":"link:test","label":"메일","href":"https://mail.example.org/inbox","free_click":true}]""");
 
         assertThat(acts.click(OWNER, unread(), "e1", url -> url.contains("mail.example.org")))
             .isEqualTo(new PageClick(PageClick.Status.OWNED_SITE, "mail.example.org"));
@@ -608,7 +604,7 @@ class BrowserPageActsTest {
     @DisplayName("접속하지 못한 주소의 Chrome 오류 화면이 뜬 탭은 조작 요청을 보내지 않고 접속하지 못했다(page_unreachable)로 알린다")
     void refusesClickOnChromeErrorPage() {
         cdp.responses.put("Runtime.evaluate", read("""
-            [{"ref":"e2","kind":"button","label":"다시 시도","free_click":true}]""", "chrome-error://chromewebdata/", DOCUMENT));
+            [{"ref":"e2","kind":"button","effect":"details:test","label":"다시 시도","free_click":true}]""", "chrome-error://chromewebdata/", DOCUMENT));
 
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_UNREACHABLE);
         assertThat(service.count("screen.act")).isZero();
@@ -619,10 +615,10 @@ class BrowserPageActsTest {
     @DisplayName("넓힌 누르기는 탭 모양과 정할 수 없는 단추를 넓힌 표시와 함께 누르고, 쓰기 이름 단추와 종류가 없는 단추, 켜고 끄는 요소는 받지 않는다")
     void wideClickAcceptsTabLikeAndUndecidedButNotWrites() {
         show("""
-            [{"ref":"e1","kind":"button","label":"다음 달","click_kind":"undecided"},
-            {"ref":"e2","kind":"button","label":"주간","click_kind":"tab_like"},
-            {"ref":"e3","kind":"button","label":"일정 삭제","click_kind":"undecided"},
-            {"ref":"e4","kind":"button","label":"검색"},
+            [{"ref":"e1","kind":"button","effect":"details:test","label":"다음 달","click_kind":"undecided"},
+            {"ref":"e2","kind":"button","effect":"details:test","label":"주간","click_kind":"tab_like"},
+            {"ref":"e3","kind":"button","effect":"details:test","label":"일정 삭제","click_kind":"undecided"},
+            {"ref":"e4","kind":"button","effect":"details:test","label":"검색"},
             {"ref":"e5","kind":"input","label":"알림","toggle":true,"checked":false}]""");
 
         assertThat(acts.click(OWNER, unread(), "e1", url -> false, false).status()).as("범위 밖의 누르기는 지금 그대로다").isEqualTo(PageClick.Status.WRITE_REQUIRED);
@@ -642,12 +638,12 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("넓힌 누르기의 탭 모양 링크가 다른 문서로 가면 목적지가 맡는 사이트 판정을 지나야 누르고, 같은 문서 안의 자리 옮기기 링크는 그대로 누른다")
+    @DisplayName("넓힌 누르기의 탭 모양 링크가 다른 문서로 가면 목적지가 맡는 사이트 판정을 지나야 누르고, 목적지가 없는 자리 옮기기는 거절한다")
     void wideClickJudgesLinkDestination() {
         show("""
-            [{"ref":"e1","kind":"link","label":"링크 메뉴","href":"https://other.example.org/menu","click_kind":"tab_like"},
-            {"ref":"e2","kind":"link","label":"주간","href":"https://booking.example.com/week","click_kind":"tab_like"},
-            {"ref":"e3","kind":"link","label":"위로","href":"https://booking.example.com/apply#top","click_kind":"undecided"}]""");
+            [{"ref":"e1","kind":"link","effect":"link:test","label":"링크 메뉴","href":"https://other.example.org/menu","click_kind":"tab_like"},
+            {"ref":"e2","kind":"link","effect":"link:test","label":"주간","href":"https://booking.example.com/week","click_kind":"tab_like"},
+            {"ref":"e3","kind":"link","effect":"link:test","label":"위로","href":"https://booking.example.com/apply#top","click_kind":"undecided"}]""");
         List<String> judged = new ArrayList<>();
         Predicate<String> outside = url -> {
             judged.add(url);
@@ -658,21 +654,21 @@ class BrowserPageActsTest {
         assertThat(service.count("screen.act")).isZero();
         assertThat(judged).contains("https://other.example.org/menu");
 
+        assertThat(acts.click(OWNER, unread(), "e3", outside, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(judged).as("같은 문서의 조각 링크는 목적지 판정을 거치지 않는다").noneMatch(url -> url.contains("#top"));
         assertThat(acts.click(OWNER, unread(), "e2", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(judged).contains("https://booking.example.com/week");
-        assertThat(acts.click(OWNER, unread(), "e3", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(judged).as("같은 문서의 조각 링크는 목적지 판정을 거치지 않는다").noneMatch(url -> url.contains("#top"));
-        assertThat(service.acts).hasSize(2).as("넓힌 누르기는 링크도 옮기지 않고 요소를 누른다")
-            .allSatisfy(act -> assertThat(act.steps()).extracting(ActStep::action).containsExactly("click"));
+        assertThat(service.acts).hasSize(1).as("링크는 이벤트를 실행하지 않고 목적지로 이동한다")
+            .allSatisfy(act -> assertThat(act.steps()).extracting(ActStep::action).containsExactly("goto"));
     }
 
 
     @Test
     @DisplayName("이름이 상한에 닿았거나 두 칸 글자 때문에 한 칸 앞에서 잘렸을 수 있는 단추는 넓힌 누르기로 받지 않는다")
     void wideClickRefusesClippedNames() {
-        show("[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"" + "다".repeat(78) + "😀" + "\",\"click_kind\":\"undecided\"},"
-            + "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"" + "다".repeat(79) + "\",\"click_kind\":\"undecided\"},"
-            + "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"" + "다".repeat(78) + "\",\"click_kind\":\"undecided\"}]");
+        show("[{\"ref\":\"e1\",\"kind\":\"button\",\"effect\":\"details:test\",\"label\":\"" + "다".repeat(78) + "😀" + "\",\"click_kind\":\"undecided\"},"
+            + "{\"ref\":\"e2\",\"kind\":\"button\",\"effect\":\"details:test\",\"label\":\"" + "다".repeat(79) + "\",\"click_kind\":\"undecided\"},"
+            + "{\"ref\":\"e3\",\"kind\":\"button\",\"effect\":\"details:test\",\"label\":\"" + "다".repeat(78) + "\",\"click_kind\":\"undecided\"}]");
 
         assertThat(acts.click(OWNER, unread(), "e1", url -> false, true).status()).as("UTF-16 길이 80").isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(acts.click(OWNER, unread(), "e2", url -> false, true).status()).as("79자 뒤의 두 칸 글자에서 잘린 이름일 수 있다")
@@ -685,9 +681,9 @@ class BrowserPageActsTest {
     @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 내부 주소로 가는 링크는 조작 요청을 보내지 않고 탭도 쥐지 않는다")
     void refusesWriteClicks() {
         show("""
-            [{"ref":"e1","kind":"button","label":"다음"},
-            {"ref":"e2","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true},
-            {"ref":"e3","kind":"link","label":"사내","href":"https://office.internal/","free_click":true},
+            [{"ref":"e1","kind":"button","effect":"details:test","label":"다음"},
+            {"ref":"e2","kind":"button","effect":"details:test","label":"보내기","human_only":true,"reason":"publish","free_click":true},
+            {"ref":"e3","kind":"link","effect":"link:test","label":"사내","href":"https://office.internal/","free_click":true},
             {"ref":"e4","kind":"input","label":"동의","toggle":true,"checked":false,"free_click":true}]""");
 
         assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
@@ -708,7 +704,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("누르기는 서비스의 답을 누르기 결과로 옮긴다. 대상이 달라졌거나 가려 누르지 못했으면 화면이 바뀐 것이고, 멈춤을 받았으면 사람이 가져감이다")
     void mapsClickReplies() {
-        show("[{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"더 보기\",\"free_click\":true}]");
+        show("[{\"ref\":\"e2\",\"kind\":\"button\",\"effect\":\"details:test\",\"label\":\"더 보기\",\"free_click\":true}]");
 
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.CHANGED));
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.PAGE_CHANGED);
@@ -737,7 +733,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 누르기 요청을 보내지 않는다")
     void clickStopsWhenTakenOverAfterHolding() {
-        show("[{\"ref\":\"e1\",\"kind\":\"link\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
+        show("[{\"ref\":\"e1\",\"kind\":\"link\",\"effect\":\"link:test\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
         when(holds.watch(anyLong(), any())).thenAnswer(call -> {
             when(owners.human(OWNER)).thenReturn(true);
             return (BrowserUsageHandle)() -> {
@@ -752,7 +748,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("승인한 뒤 사람이 스위치를 바꿨으면 그 누르기를 보내지 않는다")
     void refusesChangedToggle() {
-        String on = "[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"인맥에게 알리기\",\"toggle\":true,\"checked\":true}]";
+        String on = "[{\"ref\":\"e1\",\"kind\":\"button\",\"effect\":\"details:test\",\"label\":\"인맥에게 알리기\",\"toggle\":true,\"checked\":true}]";
         List<PageStep> steps = List.of(PageStep.click("e1"));
         String approved = screen(on, steps);
 
@@ -775,17 +771,13 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("허락한 마지막 사람 몫 단추만 사람 몫 허락 표시를 달아 보내고, 마지막이 아니면 아무것도 보내지 않는다")
-    void allowHumanOnlyOnLastGrantedButton() {
+    @DisplayName("예전 구매 허락이 있어도 마지막 사람 몫 단추는 누르지 않는다")
+    void neverClickPayment() {
         allowPurchaseTab();
         List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
         PageActResult done = acts.act(OWNER, unread(), screen(ELEMENTS, buy), buy, false, true, URL, LOG, PURCHASE_SCOPE);
-
-        assertThat(done).isEqualTo(new PageActResult(PageActStatus.DONE, 2, "T1"));
-        assertThat(logged).extracting(WorkLogEntry::sourceKey).containsExactly("browser-card:test:0", "browser-card:test:1");
-        List<ActStep> sent = service.acts.getFirst().steps();
-        assertThat(sent.get(0).allowHuman()).isFalse();
-        assertThat(sent.get(1)).isEqualTo(new ActStep("click", new ActTarget("e3", "button", "신청하기", true, "", null), null, null, null, false, true));
+        assertThat(done).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1, "T1"));
+        assertThat(service.acts.getFirst().steps()).extracting(ActStep::action).containsExactly("type");
 
         service.acts.clear();
         List<PageStep> early = List.of(PageStep.click("e3"), PageStep.click("e2"));
@@ -796,10 +788,10 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("구매 허락이 있어도 작업 기록을 남기지 못하면 결제 단추를 포함해 아무 단계도 보내지 않는다")
+    @DisplayName("구매 허락이 있어도 작업 기록을 남기지 못하면 아무 단계도 보내지 않는다")
     void purchaseGrantSendsNothingWhenLogFails() {
         allowPurchaseTab();
-        List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
+        List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.type("e1", "2"));
         WorkLog first = mock(WorkLog.class);
         when(first.id()).thenReturn(101L);
         when(workLogs.record(any())).thenReturn(first).thenThrow(new IllegalStateException("work log"));
@@ -841,8 +833,8 @@ class BrowserPageActsTest {
     void preparationGoesOnlyFromTheExpectedFreeTab() {
         String checkout = "https://checkout.example.com/";
         String elements = """
-            [{"ref":"e1","kind":"link","label":"주문서 열기","href":"https://checkout.example.com/sheet","free_click":true},
-            {"ref":"e2","kind":"link","label":"다른 곳","href":"https://elsewhere.example.com/","free_click":true}]""";
+            [{"ref":"e1","kind":"link","effect":"link:test","label":"주문서 열기","href":"https://checkout.example.com/sheet","free_click":true},
+            {"ref":"e2","kind":"link","effect":"link:test","label":"다른 곳","href":"https://elsewhere.example.com/","free_click":true}]""";
         show(elements);
         List<PageStep> steps = List.of(PageStep.click("e1"));
         String screen = screen(elements, steps);
@@ -861,7 +853,7 @@ class BrowserPageActsTest {
         assertThat(acts.prepareCheckout(OWNER, unread(), screen, steps, false, URL, List.of(checkout), LOG))
             .isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
         assertThat(service.acts.getFirst().steps()).containsExactly(
-            new ActStep("goto", new ActTarget("e1", "link", "주문서 열기", false, "", null), null, null, checkout + "sheet", true, false));
+            new ActStep("goto", new ActTarget("e1", "link", "주문서 열기", false, "", null), null, null, checkout + "sheet", true, false, false, "checkout:test"));
     }
 
 

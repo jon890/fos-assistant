@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
 import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -98,13 +99,12 @@ public class BrowserPageActs {
 
 
     /**
-     * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). {@code allowHuman} 이면 마지막
-     * 단계의 사람 몫 단추를 누른다. 비밀 칸에는 넣지 않는다. 구매 허락을 쓰면 보내기 전에 같은 범위의 구매 탭이고 주소가 판정 때와 같은지 확인한다.
+     * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 사람 몫 단추는 누르지 않는다. 비밀 칸에는 넣지 않는다. 구매 허락을 쓰면 보내기 전에 같은 범위의 구매 탭이고 주소가 판정 때와 같은지 확인한다.
      * 각 단계는 다른 화면 조작과 같이 조작 요청 전에 작업 기록을 남긴다.
      */
     public PageActResult act(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
         String expectedUrl, PageActLog actLog, BrowserTabScope purchaseScope) {
-        return act(userId, view, new Approved(screen, steps, stop, purchaseScope != null && allowHuman, actLog, List.of()), expectedUrl, purchaseScope);
+        return act(userId, view, new Approved(screen, steps, stop, purchaseScope != null, actLog, List.of()), expectedUrl, purchaseScope);
     }
 
 
@@ -169,7 +169,8 @@ public class BrowserPageActs {
         if (!read.screen(steps.stream().map(PageStep::ref).toList()).equals(approved.screen())) {
             return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
         }
-        List<ActStep> sendable = sendable(read, approved);
+        List<ActStep> sendable = sendable(read, approved).stream().map(step -> checked(seen, step, approved.purchase(),
+            !approved.checkoutPages().isEmpty())).takeWhile(Objects::nonNull).toList();
         // 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보낸다. 남은 단계는 멈춘 것으로 알려 화면을 다시 읽고 하게 한다
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
@@ -192,10 +193,23 @@ public class BrowserPageActs {
     }
 
 
-    /**
-     * 서비스에 보낼 단계다. 읽은 화면에서 대상이 없거나, 사람만 할 요소인데 허락이 없거나, 주문서 준비가 허락하지 않은 누르기가 나오면 그 앞까지만 돌려준다. 사람 몫
-     * 단추는 구매 허락이 연 마지막 누르기만 보낸다.
-     */
+    /** 카드와 별도 클릭이 같은 검사를 지난다. 허락은 선택한 옵션과 수량, 확인한 주문서 이동에만 쓴다. */
+    private static ActStep checked(ScreenRead seen, ActStep step, boolean purchase, boolean preparing) {
+        var row = seen.read().element(step.target().ref()).orElseThrow();
+        if (!(row.get("effect") instanceof String effect)) {
+            return null;
+        }
+        if (!purchase && !preparing && (effect.startsWith("option:") || effect.startsWith("quantity:"))) {
+            return null;
+        }
+        if (preparing && BrowserScreenLink.GOTO.equals(step.action()) && effect.startsWith("link:")) {
+            effect = "checkout:" + effect.substring("link:".length());
+        }
+        var bound = new ActStep(step.action(), step.target(), step.text(), step.option(), step.href(), step.free(), false, step.wide(), effect);
+        return BrowserEffects.allows(seen.documentUrl(), bound) ? bound : null;
+    }
+
+
     private static List<ActStep> sendable(PageRead read, Approved approved) {
         List<PageStep> steps = approved.steps();
         List<ActStep> out = new ArrayList<>();
@@ -206,8 +220,7 @@ public class BrowserPageActs {
             if (element.isEmpty() || target.isEmpty()) {
                 return out;
             }
-            boolean allowed = target.get().human() && approved.allowHuman() && i == steps.size() - 1 && step.action() == PageStep.Action.CLICK;
-            if (target.get().human() && !allowed) {
+            if (target.get().human()) {
                 return out;
             }
             if (!approved.checkoutPages().isEmpty() && step.action() == PageStep.Action.CLICK) {
@@ -218,8 +231,15 @@ public class BrowserPageActs {
                 out.add(prepared.get());
                 continue;
             }
+            if (step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href) {
+                if (!BrowserEffects.readable(href) || BrowserTabControl.nonPublicAddress(href)) {
+                    return out;
+                }
+                out.add(new ActStep(BrowserScreenLink.GOTO, target.get(), null, null, href, true, false));
+                continue;
+            }
             out.add(switch (step.action()) {
-                case CLICK -> new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, false, allowed);
+                case CLICK -> new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, false, false);
                 case TYPE -> new ActStep(BrowserScreenLink.TYPE, target.get(), step.text(), null, null, false, false);
                 case SELECT -> new ActStep(BrowserScreenLink.SELECT, target.get(), null, step.option(), null, false, false);
             });
@@ -234,10 +254,10 @@ public class BrowserPageActs {
             return Optional.empty();
         }
         if (!"link".equals(target.kind())) {
-            return Optional.of(new ActStep(BrowserScreenLink.CLICK, target, null, null, null, true, false));
+            return Optional.empty();
         }
         if (!(element.get(PageRead.HREF) instanceof String href) || BrowserTabControl.nonPublicAddress(href)
-            || checkoutPages.stream().noneMatch(href::startsWith)) {
+            || !BrowserEffects.checkout(href, checkoutPages)) {
             return Optional.empty();
         }
         return Optional.of(new ActStep(BrowserScreenLink.GOTO, target, null, null, href, true, false));
@@ -428,7 +448,9 @@ public class BrowserPageActs {
                         return new PageClick(PageClick.Status.OWNED_SITE, WebHosts.host(href));
                     }
                 }
-                step = new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, true, false, true);
+                step = element.get().get(PageRead.HREF) instanceof String href
+                    ? new ActStep(BrowserScreenLink.GOTO, target.get(), null, null, href, true, false, true)
+                    : new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, true, false, true);
             } else if ("link".equals(target.get().kind())) {
                 // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소)을 다시 지난다
                 if (!(element.get().get(PageRead.HREF) instanceof String href) || BrowserTabControl.nonPublicAddress(href)) {
@@ -445,6 +467,10 @@ public class BrowserPageActs {
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
+            step = checked(seen, step, false, false);
+            if (step == null) {
+                return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
+            }
             Sent sent = exchange(userId, browser, seen, rules.get(), List.of(step));
             PageClick.Status status = BrowserScreenReplies.clicked(sent, seen, step, view.ownedSites(), owned);
             if (status == PageClick.Status.CLICKED && owners.human(userId)) {
@@ -457,7 +483,7 @@ public class BrowserPageActs {
 
 
     /** 승인 때의 승인 지문과 단계, 끝에 넘길지, 마지막 사람 몫 단추를 누를지, 작업 기록의 맥락, 주문서 준비가 허락한 주소다. */
-    private record Approved(String screen, List<PageStep> steps, boolean stop, boolean allowHuman, PageActLog actLog,
+    private record Approved(String screen, List<PageStep> steps, boolean stop, boolean purchase, PageActLog actLog,
         List<String> checkoutPages) {
     }
 

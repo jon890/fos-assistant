@@ -96,6 +96,9 @@ public class McpBrowserClicks {
                 }
             }
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
+                if (purchase.stale(caller, seen, List.of(ref))) {
+                    return McpToolService.jsonFailure(Map.of("status", "page_changed"), ToolFailureText.askUser("page_changed"));
+                }
                 Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(ref));
                 if (login.isPresent()) {
                     return login.get();

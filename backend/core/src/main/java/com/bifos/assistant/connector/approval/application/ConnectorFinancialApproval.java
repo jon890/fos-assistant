@@ -87,8 +87,19 @@ class ConnectorFinancialApproval {
     private final HandoffOpenings openings;
 
 
-    void requirePurchaseOrigin(ConnectorAction action) {
+    Optional<ConnectorActionView> checkPurchaseOrigin(ConnectorAction action) {
+        if (stoppedSubtasks.stopped(action)) {
+            return new TransactionTemplate(transactionManager).execute(status -> {
+                users.findByIdForUpdate(action.userId()).orElseThrow(ConnectorActionDetails::notFound);
+                var locked = actions.findByPublicIdForUpdate(action.publicId()).orElseThrow(ConnectorActionDetails::notFound);
+                require(locked.status() == ActionStatus.PENDING && stoppedSubtasks.stopped(locked));
+                locked.refuse(ConnectorAction.TASK_STOPPED, clock.instant());
+                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(actions.save(locked)));
+                return Optional.of(ConnectorActionDetails.view(locked, Optional.empty()));
+            });
+        }
         require(origins.allows(action.userId(), action.originExecutionId(), action.conversationId()));
+        return Optional.empty();
     }
 
 

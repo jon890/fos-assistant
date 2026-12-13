@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.CrashedTabException;
@@ -178,6 +179,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
         // 읽기만 하는 범위에서는 넓힌 누르기로 받는 요소에도 누를 수 있다는 표시를 붙인다
+        purchase.remember(caller, screen);
         body.put("elements", root == null ? read.modelElements() : read.wideModelElements(WriteClickNames::write));
         body.put("elements_truncated", read.elementsTruncated());
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
@@ -268,6 +270,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         PageActScreen view = PageActScreen.seen(screen, sites.get());
         String tabId = screen.tabId();
         PageRead read = screen.read();
+        if (purchase.stale(caller, screen, McpBrowserActPlan.refs(steps))) {
+            return McpToolService.jsonFailure(Map.of("status", "page_changed"), ToolFailureText.askUser("page_changed"));
+        }
         Optional<Map<String, Object>> invalid = actPlan.refusal(read, steps, handoff);
         if (invalid.isPresent()) {
             return McpToolService.jsonFailure(invalid.get(), ToolFailureText.alternative(String.valueOf(invalid.get().get("status")),
@@ -398,6 +403,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private Map<String, Object> openPage(McpCaller caller, String url) {
         try {
             BrowserTabControl.requireWebAddress(url);
+            if (!BrowserEffects.readable(url)) {
+                throw new IllegalArgumentException("읽기 전용 이동이 아닙니다.");
+            }
         } catch (IllegalArgumentException ex) {
             return McpToolService.jsonFailure(
                 Map.of("status", "invalid_url", "message", resources.text(BrowserToolText.INVALID_URL_MESSAGE)),

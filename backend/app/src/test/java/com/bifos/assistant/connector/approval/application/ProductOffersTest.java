@@ -289,7 +289,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
                 .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.CONVERSATION_BUSY);
             assertThat(onlyCard().status()).isEqualTo("OPEN");
             assertThat(onlyCard().choice()).isNull();
-            assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).extracting("content").containsExactly("상품 주문을 준비해 주세요.");
+            assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).extracting(message -> message.content()).containsExactly("상품 주문을 준비해 주세요.");
         } finally {
             turns.close(handle);
         }
@@ -417,7 +417,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> offers.cancel(user, first))
             .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
         assertThat(storedStatus(first)).isEqualTo("FOLDED");
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).extracting("content").containsExactly("상품 주문을 준비해 주세요.");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).extracting(message -> message.content()).containsExactly("상품 주문을 준비해 주세요.");
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
             user.id())).isZero();
     }

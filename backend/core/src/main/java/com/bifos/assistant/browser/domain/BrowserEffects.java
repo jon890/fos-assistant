@@ -1,0 +1,63 @@
+package com.bifos.assistant.browser.domain;
+
+import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
+public final class BrowserEffects {
+    private static final Pattern SENSITIVE = Pattern.compile(
+        "checkout|order|payment|paynow|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문|결제|인증|배송지|쿠폰|포인트");
+
+
+    private BrowserEffects() {
+    }
+
+
+    public static boolean readable(String address) {
+        if (address == null) {
+            return false;
+        }
+        try {
+            URI url = URI.create(address);
+            String decoded = URLDecoder.decode(address, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+            return url.getHost() != null && url.getRawUserInfo() == null && List.of("https", "http").contains(url.getScheme())
+                && !decoded.contains("%") && !SENSITIVE.matcher(decoded).find();
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
+    /** 허용한 주문서 경로의 경계와 일치해야 한다. 제출과 임의 인자가 붙은 이동은 받지 않는다. */
+    public static boolean checkout(String address, List<String> pages) {
+        try {
+            URI url = URI.create(address);
+            return "https".equals(url.getScheme()) && url.getHost() != null && url.getRawUserInfo() == null
+                && url.getRawQuery() == null && url.getRawFragment() == null && !address.contains("%") && url.normalize().equals(url)
+                && !address.toLowerCase(Locale.ROOT).matches(".*(submit|payment|confirm|charge|paynow|buy).*")
+                && pages.stream().anyMatch(page -> address.equals(page) || address.startsWith(page.endsWith("/") ? page : page + "/"));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
+    public static boolean allows(String source, ActStep step) {
+        if (!readable(source) || step.target().human() || step.allowHuman() || step.effect() == null) {
+            return false;
+        }
+        String kind = step.effect().split(":", 2)[0];
+        return switch (step.action()) {
+            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind);
+            case BrowserScreenLink.CLICK -> "details".equals(kind) || "search".equals(kind);
+            case BrowserScreenLink.TYPE -> "query".equals(kind) || "quantity".equals(kind);
+            case BrowserScreenLink.SELECT -> "option".equals(kind);
+            default -> false;
+        };
+    }
+}

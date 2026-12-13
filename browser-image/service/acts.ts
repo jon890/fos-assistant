@@ -31,6 +31,7 @@ export interface ActStep {
   text?: string;
   option?: string;
   href?: string;
+  effect?: string;
   free: boolean;
   /**
    * 읽기만 하는 범위의 넓힌 누르기인가. free 와 함께 온다. 요소가 free 가 아니어도 넓힌 누르기 종류(wide)가 그대로면 받는다
@@ -63,7 +64,7 @@ export interface ElementCommand {
   label: string;
   free?: boolean;
   wide?: boolean;
-  allow_human?: boolean;
+  effect?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
   seen: { document: string; state: TargetState; same: number };
 }
@@ -79,12 +80,47 @@ export interface ActDriver {
   /** 읽기 식의 명령 분기(고르기, 문단 나눔)를 격리된 실행 공간에서 돌린다. */
   command(
     command: ElementCommand & {
-      op: "select" | "paragraph";
+      op: "select" | "paragraph" | "safe";
+      text?: string;
       option?: string;
       after?: string;
     },
-  ): Promise<{ ok?: boolean; cleared?: boolean }>;
+  ): Promise<{ ok?: boolean; cleared?: boolean; destination?: string }>;
   goto(url: string, timeout: number): Promise<void>;
+}
+
+export function readableAddress(address: string) {
+  try {
+    const url = new URL(address);
+    return (
+      ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !/%|checkout|order|payment|paynow|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문|결제|인증|배송지|쿠폰|포인트/i.test(
+        decodeURIComponent(address),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+function validEffect(step: ActStep, actual: unknown) {
+  const effect = step.effect ?? "";
+  if (effect.replace(/^checkout:/, "link:") !== actual) return false;
+  switch (step.action) {
+    case "goto":
+      return (
+        effect.startsWith("checkout:") ||
+        (effect.startsWith("link:") && readableAddress(step.href ?? ""))
+      );
+    case "click":
+      return /^(search|details):/.test(effect);
+    case "type":
+      return /^(query|quantity):/.test(effect);
+    case "select":
+      return effect.startsWith("option:");
+  }
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
@@ -104,7 +140,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
     const target = parseTarget(step.target);
     const action = ACTIONS.find((each) => each === step.action);
     if (!target || !action) return null;
-    for (const name of ["text", "option", "href"])
+    for (const name of ["text", "option", "href", "effect"])
       if (step[name] !== undefined && !isString(step[name])) return null;
     for (const name of ["free", "wide", "allowHuman"])
       if (step[name] !== undefined && typeof step[name] !== "boolean")
@@ -121,6 +157,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       text: step.text as string | undefined,
       option: step.option as string | undefined,
       href: step.href as string | undefined,
+      effect: step.effect as string | undefined,
       free: step.free === true,
       wide: step.wide === true,
       allowHuman: step.allowHuman === true,
@@ -143,9 +180,23 @@ async function perform(
     label: row.label,
     ...(step.free ? { free: true } : {}),
     ...(step.wide ? { wide: true } : {}),
-    ...(step.allowHuman ? { allow_human: true } : {}),
+    ...(step.effect ? { effect: step.effect } : {}),
     seen,
   };
+  if (step.effect && (step.action === "type" || step.action === "click")) {
+    const result = await driver.command({
+      ...command,
+      op: "safe",
+      text: step.text,
+    });
+    if (!result.ok) return "changed";
+    if (result.destination) {
+      if (!readableAddress(result.destination)) return "changed";
+      allowSite(result.destination, rules);
+      await driver.goto(result.destination, timeout);
+    }
+    return "ok";
+  }
   switch (step.action) {
     case "click":
       return driver.click(command, timeout);
@@ -257,12 +308,10 @@ export async function runAct(
     }
     const row =
       index === 0 ? unchanged(rows, step.target) : locate(rows, step.target);
-    // 사람 몫 요소는 구매 허락이 연 결제 단추의 누르기만 한다. 비밀 칸은 표시가 있어도 다루지 않는다
-    const humanAllowed =
-      step.allowHuman && step.action === "click" && row?.reason === "payment";
     if (
       !row ||
-      (row.human && !humanAllowed) ||
+      row.human ||
+      step.allowHuman ||
       (step.free &&
         !row.free &&
         !(step.wide && step.action === "click" && row.wide))
@@ -279,8 +328,17 @@ export async function runAct(
       Array.isArray((value as { elements?: unknown }).elements)
         ? (value as { elements: unknown[] }).elements
         : []
-    ) as { ref?: unknown; kind?: unknown; label?: unknown }[];
+    ) as { ref?: unknown; kind?: unknown; label?: unknown; effect?: unknown }[];
     const self = raw.find((each) => each?.ref === row.ref);
+    if (step.effect !== undefined || self?.effect !== undefined) {
+      if (
+        !step.effect ||
+        !readableAddress(url) ||
+        url !== request.documentUrl ||
+        !validEffect(step, self?.effect)
+      )
+        return stop("changed");
+    }
     const same = raw.filter(
       (each) => each?.kind === self?.kind && each?.label === self?.label,
     ).length;

@@ -111,7 +111,11 @@ public interface BrowserScreenLink {
      * @param wide 읽기만 하는 범위의 넓힌 누르기인가. {@code free} 와 함께 보낸다. 서비스는 그 요소가 승인 없이 눌러도 되는 요소가 아니어도 넓힌 누르기 종류가
      * 그대로면 누른다. 이 칸을 모르는 옛 서비스는 받지 않는다
      */
-    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide) {
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide, String effect) {
+
+        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide) {
+            this(action, target, text, option, href, free, allowHuman, wide, null);
+        }
 
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
             this(action, target, text, option, href, free, allowHuman, false);

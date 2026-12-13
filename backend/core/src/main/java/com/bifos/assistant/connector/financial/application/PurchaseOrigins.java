@@ -69,10 +69,16 @@ public class PurchaseOrigins {
     private boolean currentTask(AgentExecution run) {
         var task = tasks.findById(run.subtaskId()).orElse(null);
         if (task == null || !run.userId().equals(task.userId()) || !run.conversationId().equals(task.conversationId())
-            || !run.agentId().equals(task.agentId()) || !run.id().equals(task.currentExecutionId())
-            || task.workStoppedAt() != null || task.workFinishedAt() != null
-            || task.status() != SubtaskStatus.RUNNING && task.status() != SubtaskStatus.PAUSED
-            || !Objects.equals(task.originExecutionId(), run.parentExecutionId())) {
+            || task.currentExecutionId() == null || task.workStoppedAt() != null || task.workFinishedAt() != null
+            || task.status() != SubtaskStatus.RUNNING && task.status() != SubtaskStatus.PAUSED) {
+            return false;
+        }
+        if (!run.id().equals(task.currentExecutionId())) {
+            // 같은 하위 작업에서 다시 맡긴 실행은 부모를 따라 현재 실행까지 이어져야 한다.
+            return run.parentExecutionId() != null && executions.findById(run.parentExecutionId())
+                .filter(parent -> run.subtaskId().equals(parent.subtaskId())).isPresent();
+        }
+        if (!run.agentId().equals(task.agentId()) || !Objects.equals(task.originExecutionId(), run.parentExecutionId())) {
             return false;
         }
         return task.plannedAt() == null || task.startRequestedAt() != null

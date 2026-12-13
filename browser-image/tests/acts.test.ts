@@ -410,7 +410,7 @@ test("앞 단계가 문서는 두고 주소만 바꿨으면 남은 단계를 이
   );
 });
 
-test("사람 몫 단추와 비밀 칸은 allowHuman 없이 누르지도 채우지도 않고, allowHuman 은 결제 단추의 누르기에만 통한다", async () => {
+test("예전 허락 표시를 붙여도 결제 단추와 비밀 칸은 조작하지 않는다", async () => {
   const elements = [
     {
       ref: "e1",
@@ -476,9 +476,9 @@ test("사람 몫 단추와 비밀 칸은 allowHuman 없이 누르지도 채우�
         ]),
       )
     ).done,
-    1,
+    0,
   );
-  assert.deepEqual(allowed.calls, ["click e1 human"]);
+  assert.deepEqual(allowed.calls, []);
 });
 
 test("넓힌 표시가 온 누르기는 요소가 넓힌 누르기 종류일 때만 하고, 넓힌 표시가 없으면 그 요소를 승인 없는 누르기로 받지 않는다", async () => {

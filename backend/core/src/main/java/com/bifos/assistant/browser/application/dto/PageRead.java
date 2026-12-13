@@ -49,10 +49,11 @@ public record PageRead(
     /** 모델에 줄 요소 목록이다. 링크의 목적지와 넓힌 누르기 종류를 뺀다. */
     public List<Map<String, Object>> modelElements() {
         return elements.stream().map(each -> {
-            if (!each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
+            if (!each.containsKey("effect") && !each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
                 return each;
             }
             Map<String, Object> copy = new LinkedHashMap<>(each);
+            copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
@@ -72,6 +73,7 @@ public record PageRead(
             if (wideClick(each, writeName)) {
                 copy.put("free_click", true);
             }
+            copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
