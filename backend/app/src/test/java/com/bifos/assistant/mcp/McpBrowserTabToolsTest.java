@@ -783,6 +783,31 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("옵션 창으로 표시된 구매 단추가 곧바로 주문서를 열면 같은 탭을 결제 넘기기로 보낸다")
+    void handsOffUnexpectedOrderAfterDialogClick() throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "주문서까지 준비해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"구매하기","effect":"purchase-dialog:test","free_click":true}""");
+        service.acting = act -> {
+            cdp.pageRead = """
+                {"result":{"value":{"url":"https://mail.example.com/inbox","payment_screen":true,"title":"주문서","text":"결제 수단","elements":[
+                {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}]}}}""";
+            return FakeBrowserScreens.allDone(act);
+        };
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).hasSize(1));
+    }
+
+
+    @Test
     @DisplayName("플러그인 없이 사람 대화에서 주문서를 열고 방금 읽은 탭만 결제 넘기기 카드로 보낸다")
     void preparesAndHandsOffCurrentOrder() throws Exception {
         turnOn(dad);

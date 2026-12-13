@@ -1530,6 +1530,22 @@ test(
         const label = await page.locator("button").innerText();
         assert.equal(blocked.step(label, "click").target.human, true, html);
       }
+      // 합성 판매처가 옵션 창을 예고했지만 곧바로 같은 주소에 주문서를 그린다.
+      await page.setContent(`<button type="button" aria-haspopup="dialog" onclick="this.hidden=true;document.querySelector('section').hidden=false">구매하기</button>
+        <section hidden><h2>결제 수단</h2><button onclick="this.dataset.submitted='yes'">결제하기</button></section>`);
+      const dialog = await read();
+      const buy = dialog.step("구매하기", "click");
+      assert.match(String(buy.effect), /^purchase-dialog:/);
+      assert.equal(await dialog.perform(buy), 1);
+      const sheet = (await driver.read()) as { payment_screen: boolean };
+      assert.equal(sheet.payment_screen, true);
+      const pay = (await read()).step("결제하기", "click");
+      assert.equal(pay.target.human, true);
+      assert.equal(pay.effect, "locked");
+      assert.equal(
+        await page.getByText("결제하기").getAttribute("data-submitted"),
+        null,
+      );
       // 실제 판매처로 나가지 않고 같은 모의 응답을 주문 내역과 일반 글 주소에서 연다.
       for (const destination of [
         "https://pay.naver.com/pc/history",

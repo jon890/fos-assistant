@@ -328,7 +328,21 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
             Optional<PurchaseActOutcome> granted = purchase.act(caller, view, purchaseSteps, handoff, actLog);
             if (granted.isPresent()) {
-                return actPlan.purchaseResult(requests, caller, tabId, granted.get());
+                // 판매처가 옵션 창이라고 표시한 구매 단추도 주문서를 바로 열 수 있다.
+                var outcome = granted.get();
+                if (!outcome.refused() && "done".equals(outcome.body().get("status"))
+                    && purchaseSteps.stream().anyMatch(step -> read.element(step.ref())
+                        .map(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-dialog:")).orElse(false))) {
+                    Map<String, Object> afterFailure = new LinkedHashMap<>();
+                    ScreenRead after = readPage(caller, sites.get(), tabId, afterFailure, false, null);
+                    if (after == null) {
+                        return afterFailure;
+                    }
+                    if (after.read().paymentScreen()) {
+                        return actPlan.unexpectedOrder(caller, tabId, outcome);
+                    }
+                }
+                return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff), actLog, view);
         } catch (ApiException ex) {
