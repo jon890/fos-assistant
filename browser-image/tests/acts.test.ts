@@ -1576,24 +1576,35 @@ test(
         await context.newCDPSession(page),
         engine,
       );
-      for (const field of [
+      const cases = [
         'type="password"',
         'autocomplete="one-time-code"',
         'autocomplete="cc-number"',
         'autocomplete="cc-name"',
         'aria-label="카드번호"',
         'aria-label="인증번호"',
-      ]) {
+      ].map((field) => {
         const keys =
           field === 'autocomplete="cc-name"'
             ? "<button></button><button></button>"
             : "<button>1</button><button>2</button>";
-        await page.setContent(
-          `<!doctype html><div><form id="auth"><input ${field}><label>이름<input></label>
+        return [
+          field,
+          `<div><form id="auth"><input ${field}><label>이름<input></label>
             <button>다음</button></form></div>
             <section><div>${keys}<button>확인</button></div></section>
             <button form="auth">제출</button>`,
-        );
+        ];
+      });
+      cases.push([
+        "양식 없는 로그인과 본문 끝 키패드",
+        `
+            <aside><label>비밀번호<input type="password"></label><button>로그인</button></aside>
+            <main><p>관련 없는 게시물</p></main>
+            <div><div><button>1</button><button>2</button></div><button>확인</button></div>`,
+      ]);
+      for (const [field, html] of cases) {
+        await page.setContent("<!doctype html>" + html);
         const raw = (await driver.read()) as {
           url: string;
           document: string;

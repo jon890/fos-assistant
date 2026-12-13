@@ -231,6 +231,7 @@
       for (const key of keys) protectedGroups.add(key);
     }
   };
+  let hasSecret = false;
   for (const field of document.querySelectorAll("input,select,textarea")) {
     const kind = kindOf(field);
     if (
@@ -239,6 +240,7 @@
       reasonOf(field, kind, labelOf(field, kind)) !== "secret"
     )
       continue;
+    hasSecret = true;
     const form = field.form || field.closest("[role=form],fieldset");
     protectedGroups.add(field);
     if (form) protectedGroups.add(form);
@@ -250,8 +252,22 @@
     ) {
       anchor = anchor.parentElement;
     }
+    // form 없이 비밀 칸과 단추를 나란히 놓은 로그인 상자도 있다.
+    if (!form && anchor.nextElementSibling?.matches(keySelector))
+      protectedGroups.add(anchor.nextElementSibling);
     protectKeypad(anchor.previousElementSibling);
     protectKeypad(anchor.nextElementSibling);
+  }
+  // 별도 레이어는 양식과 멀리 떨어진 본문 끝에 붙기도 한다. 본문 전체를 감싼 요소는 제외한다.
+  const overlay = document.body?.lastElementChild;
+  if (
+    hasSecret &&
+    overlay &&
+    !overlay.querySelector(
+      "main,article,form,input:not([type=button],[type=submit]),textarea,select",
+    )
+  ) {
+    protectKeypad(overlay);
   }
   const protectedTarget = (el) => {
     if (
