@@ -1,4 +1,5 @@
 {
+  "설명": "signing.json의 합성 열쇠로 만든 원격 화면 서명과 양방향 봉인 견본이다. 이미지와 Control Plane이 같은 허용 키와 입력 경곗값을 대조한다.",
   "request": {
     "method": "GET",
     "path": "/v1/screen.stream",
