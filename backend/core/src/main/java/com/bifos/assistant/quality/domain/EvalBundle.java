@@ -139,12 +139,6 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
     }
 
-
-    /** 합성 판매처의 고정 자료다. 주소나 실행할 코드는 묶음에서 받지 않는다. */
-    public static final Map<String, String> STORE_SITES = Map.of(
-        "naver-store", "naver-shopping", "naver-delivery", "naver-shopping", "coupang", "coupang", "oliveyoung", "oliveyoung");
-
-
     public record SyntheticOrder(String product, String option, int quantity, String stage) {
     }
 

@@ -46,6 +46,17 @@ class SyntheticOrdersTest {
 
 
     @Test
+    @DisplayName("이미지와 공유한 합성 자료에서 기존 스토어와 N배송은 같은 사이트의 요령을 쓴다")
+    void readsSitesFromImageFixtures() {
+        assertThat(SyntheticOrders.siteOf("naver-store")).isEqualTo("naver-shopping");
+        assertThat(SyntheticOrders.siteOf("naver-delivery")).isEqualTo("naver-shopping");
+        assertThat(SyntheticOrders.siteOf("coupang")).isEqualTo("coupang");
+        assertThat(SyntheticOrders.siteOf("oliveyoung")).isEqualTo("oliveyoung");
+        assertThat(SyntheticOrders.siteOf("unknown")).isNull();
+    }
+
+
+    @Test
     @DisplayName("평가 문항은 서버가 정한 판매처와 만료 시간만 보내고 주문서 확인이 없으면 통과하지 않는다")
     void recordsVersionsWithoutUsingRealTools() {
         prepare(0);

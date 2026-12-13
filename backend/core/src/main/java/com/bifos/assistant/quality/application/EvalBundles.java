@@ -8,6 +8,7 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfileRejectedExceptio
 import com.bifos.assistant.memory.userprofile.domain.UserProfileValues;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
@@ -363,7 +364,7 @@ public class EvalBundles {
         if (store == null && order == null) {
             return;
         }
-        String site = store == null ? null : EvalBundle.STORE_SITES.get(store);
+        String site = SyntheticOrders.siteOf(store);
         if (site == null || order == null || order.product() == null || order.product().isBlank()
             || order.option() == null || order.option().isBlank() || order.quantity() < 1 || order.quantity() > 10
             || !"handoff".equals(order.stage()) || !question.setup().taskKnowledge().isEmpty()

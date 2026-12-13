@@ -8,8 +8,9 @@ import com.bifos.assistant.browser.service.application.BrowserServiceClient;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
-import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class SyntheticOrders {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Map<String, String> STORE_SITES = loadSites();
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
     private final UserBrowserRevival revival;
     private final BrowserTabControl tabs;
@@ -34,9 +36,24 @@ public class SyntheticOrders {
     private final Clock clock;
 
 
+    private static Map<String, String> loadSites() {
+        try (var input = SyntheticOrders.class.getResourceAsStream("/quality/synthetic-stores.json")) {
+            return JSON.readTree(input).properties().stream()
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().required("site").asString()));
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+
+    public static String siteOf(String store) {
+        return store == null ? null : STORE_SITES.get(store);
+    }
+
+
     public String evaluate(Long userId, Long conversationId, EvalQuestion question, Instant deadline) {
         String store = question.setup().syntheticStore();
-        String site = EvalBundle.STORE_SITES.get(store);
+        String site = siteOf(store);
         if (site == null || question.expect().syntheticOrder() == null) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }

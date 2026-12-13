@@ -2,12 +2,9 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type Page, type Route } from "playwright-core";
 import { ScreenFailure } from "./sites.ts";
 
-const stores = new Map([
-  ["naver-store", "기존 스토어"],
-  ["naver-delivery", "N배송"],
-  ["coupang", "쿠팡"],
-  ["oliveyoung", "올리브영"],
-]);
+import fixtures from "./synthetic-stores.json" with { type: "json" };
+
+const stores = new Map(Object.entries(fixtures));
 const origin = "https://store.invalid";
 const product = "물티슈";
 
@@ -20,7 +17,7 @@ export class SyntheticStore {
   order?: { product: string; option: string; quantity: number };
 
   constructor(store: string) {
-    const label = stores.get(store);
+    const label = stores.get(store)?.label;
     if (!label) throw new ScreenFailure("blocked_site");
     this.label = label;
   }
