@@ -193,6 +193,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
+        if (read.paymentScreen()) {
+            body.put("payment_handoff_required", true);
+            body.put("message", "결제 화면이다. 더 조작하지 말고 payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다.");
+        }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
@@ -317,6 +321,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, actLog);
             if (popup.isPresent()) {
                 return popup.get();
+            }
+            if (read.paymentScreen() && !(handoff && steps.size() == 1)) {
+                return McpBrowserActPlan.paymentRequired();
             }
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
             Optional<PurchaseActOutcome> granted = purchase.act(caller, view, purchaseSteps, handoff, actLog);

@@ -793,12 +793,17 @@ class McpBrowserTabToolsTest {
         readBeforeAction();
         assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("\"done\"");
         assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps().getFirst().action()).isEqualTo("goto"));
-        cdp.pageRead = page("https://mail.example.com/checkout", """
-            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}""");
+        cdp.pageRead = page("https://mail.example.com/session", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"},
+            {"ref":"e2","kind":"button","label":"더 보기","free_click":true,"effect":"locked"}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
         var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
         handoff.putObject("order").put("product", "두유").put("quantity", 2).put("amountKrw", 12000);
         assertThat(text(call("payment_handoff", handoff))).contains("refused");
-        readBeforeAction();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("payment_handoff_required");
+        assertThat(text(call("browser_page_click", click("e2")))).contains("payment_handoff_required");
+        assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("payment_handoff_required");
+        assertThat(service.acts).hasSize(1);
         assertThat(text(call("payment_handoff", handoff))).contains("사람에게 넘겼다");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);

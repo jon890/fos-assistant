@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserClickReplies;
+import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
@@ -98,6 +99,9 @@ public class McpBrowserClicks {
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
                 if (purchase.stale(caller, seen, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
+                }
+                if (seen.read().paymentScreen()) {
+                    return McpBrowserActPlan.paymentRequired();
                 }
                 Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(ref));
                 if (login.isPresent()) {

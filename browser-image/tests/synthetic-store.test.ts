@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Browser } from "playwright-core";
+import { pageExpression } from "../service/page-read.ts";
 import {
   launchEvaluationBrowser,
   openStore,
@@ -111,7 +112,8 @@ test(
         "naver-store",
         "naver-delivery",
         "coupang",
-        "oliveyoung", "musinsa",
+        "oliveyoung",
+        "musinsa",
       ]) {
         const store = new SyntheticStore(id);
         const page = await openStore(browser, store);
@@ -225,7 +227,8 @@ test(
       "naver-store",
       "naver-delivery",
       "coupang",
-      "oliveyoung", "musinsa",
+      "oliveyoung",
+      "musinsa",
     ]) {
       const sessions = new SyntheticSessions(() =>
         launchEvaluationBrowser(executablePath),
@@ -258,22 +261,29 @@ test(
         let product = await tool();
         if (store.startsWith("naver-")) {
           assert.ok("elements" in product && Array.isArray(product.elements));
-          assert.deepEqual(product.elements.map(row => row.label), ["구매하기"]);
+          assert.deepEqual(
+            product.elements.map((row) => row.label),
+            ["구매하기"],
+          );
           await tool([click(product.elements[0].ref)]);
           product = await tool();
         }
         assert.ok("elements" in product && Array.isArray(product.elements));
         const rows = product.elements;
-        const option = rows.find(row => row.kind === "select");
-        const quantity = rows.find(row => row.label === "수량");
-        const next = rows.find(row => row.label === "바로구매");
+        const option = rows.find((row) => row.kind === "select");
+        const quantity = rows.find((row) => row.label === "수량");
+        const next = rows.find((row) => row.label === "바로구매");
         assert.ok(option && quantity && next);
         await tool([
           { ref: option.ref, action: "select", option: "라벤더" },
           type(quantity.ref, "2"),
           click(next.ref),
         ]);
-        await tool();
+        const sheet = await tool();
+        assert.ok(
+          "payment_handoff_required" in sheet &&
+            sheet.payment_handoff_required === true,
+        );
         const handed = await tool([click("e1")], true);
         assert.ok("status" in handed && handed.status === "handed_off");
         assert.deepEqual(
@@ -336,6 +346,59 @@ test(
       } finally {
         await sessions.shutdown();
       }
+    }
+  },
+);
+
+test(
+  "영화 예매는 좌석을 고른 뒤 주소가 그대로여도 결제 수단과 제출 단추가 뜨면 사람에게 넘긴다",
+  { skip: !executablePath },
+  async () => {
+    const browser = await launchEvaluationBrowser(executablePath);
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<h1>영화 예매</h1><label>좌석<select><option>A1</option><option>B2</option></select></label>
+          <button aria-expanded="false">좌석 안내</button>
+          <section hidden><h2>결제 수단</h2><label><input type="radio">카드</label>
+            <button>12,000원 결제하기</button></section>
+          <script>document.querySelector("select").onchange = () => document.querySelector("section").hidden = false;</script>`,
+        }),
+      );
+      await page.goto("https://tickets.invalid/session");
+      const read = async () =>
+        (await page.evaluate(pageExpression())) as {
+          payment_screen: boolean;
+          elements: { label: string; effect: string; human_only?: boolean }[];
+        };
+      const before = await read();
+      assert.equal(before.payment_screen, false);
+      assert.match(before.elements[0].effect, /^option:/);
+      await page.selectOption("select", "B2");
+      const payment = await read();
+      assert.equal(payment.payment_screen, true);
+      assert.ok(
+        payment.elements.find((row) => row.label === "12,000원 결제하기")
+          ?.human_only,
+      );
+      assert.ok(payment.elements.every((row) => row.effect === "locked"));
+      // 키패드나 카드 번호만 남은 단계에서도 같은 탭에 대한 조작은 다시 열리지 않는다.
+      await page.setContent(
+        '<h2>결제 정보</h2><label>카드 번호<input autocomplete="cc-number"></label><button>다음</button>',
+      );
+      assert.equal((await read()).payment_screen, true);
+      await page.setContent(
+        "<h2>결제 수단</h2><div>" +
+          Array.from({ length: 10 }, (_, n) => `<button>${n}</button>`).join(
+            "",
+          ) +
+          "</div>",
+      );
+      assert.equal((await read()).payment_screen, true);
+    } finally {
+      await browser.close();
     }
   },
 );

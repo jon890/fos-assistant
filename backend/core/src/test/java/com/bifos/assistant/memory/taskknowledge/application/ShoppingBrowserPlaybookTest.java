@@ -41,6 +41,8 @@ class ShoppingBrowserPlaybookTest {
         assertThat(sections).extracting(Playbook.Section::key).contains("browser-search", "browser-product", "browser-compare", "browser-history", "browser-checkout", "browser-payment", "browser-access");
         assertThat(sections).allSatisfy(section -> assertThat(section.body()).doesNotContain("search_products", "get_product_detail", "prepare_offer",
             "find_shopping_purchases", "approval_resume", "execute_payment"));
+        assertThat(sections).filteredOn(section -> section.key().equals("browser-access")).singleElement()
+            .satisfies(section -> assertThat(section.body()).contains("접속이 일시적으로 제한", "확인하지 못한 항목", "반복하지 않는다", "로그인 요청을 보내지 않고"));
         assertThat(sections).filteredOn(section -> section.key().equals("browser-payment")).singleElement()
             .satisfies(section -> assertThat(section.body()).contains("payment_handoff", "ORDER_SHEET", "payment_orders_report", "결제 단추는 누르지 않는다"));
     }
