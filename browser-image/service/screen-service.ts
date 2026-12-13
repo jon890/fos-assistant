@@ -314,7 +314,8 @@ export class ScreenService {
                     readableAddress(url) ||
                     act.steps.some(
                       (step) =>
-                        (step.effect?.startsWith("checkout:") || step.effect?.startsWith("purchase-link:")) &&
+                        (step.effect?.startsWith("checkout:") ||
+                          step.effect?.startsWith("purchase-link:")) &&
                         step.href === url,
                     )
                   );

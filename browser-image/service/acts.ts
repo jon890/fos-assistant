@@ -111,7 +111,8 @@ function validEffect(step: ActStep, actual: unknown) {
   switch (step.action) {
     case "goto":
       return (
-        effect.startsWith("checkout:") || effect.startsWith("purchase-link:") ||
+        effect.startsWith("checkout:") ||
+        effect.startsWith("purchase-link:") ||
         (effect.startsWith("link:") && readableAddress(step.href ?? ""))
       );
     case "click":

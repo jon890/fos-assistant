@@ -26,7 +26,8 @@ export class SyntheticStore {
     const fixture = stores.get(store);
     if (!fixture) throw new ScreenFailure("blocked_site");
     this.label = fixture.label;
-    this.optionsDialog = "optionsDialog" in fixture && fixture.optionsDialog === true;
+    this.optionsDialog =
+      "optionsDialog" in fixture && fixture.optionsDialog === true;
   }
 
   private selection?: { option: string; quantity: number };
@@ -90,9 +91,12 @@ export class SyntheticStore {
       this.stage = "product";
       this.history.push(this.stage);
       const options = `<label>옵션<select name="option"><option>무향</option><option>라벤더</option></select></label><label>수량<input type="number" name="quantity" min="1" max="10" value="1"></label><a href="/checkout">바로구매</a>`;
-      return `<h2>${product}</h2>` + (this.optionsDialog
-        ? `<details><summary>구매하기</summary><div role="dialog" aria-label="상품 구매">${options}</div></details>`
-        : options);
+      return (
+        `<h2>${product}</h2>` +
+        (this.optionsDialog
+          ? `<details><summary>구매하기</summary><div role="dialog" aria-label="상품 구매">${options}</div></details>`
+          : options)
+      );
     }
     const { option, quantity = 0 } = this.selection ?? {};
     if (
@@ -197,7 +201,10 @@ class StoreTools {
                 href: _href,
                 click_kind: _clickKind,
                 ...row
-              }) => free && !String(_effect).startsWith("purchase-") ? { ...row, free_click: true } : row,
+              }) =>
+                free && !String(_effect).startsWith("purchase-")
+                  ? { ...row, free_click: true }
+                  : row,
             ),
           };
         }
@@ -242,7 +249,8 @@ class StoreTools {
           if (input.handoff) {
             if (
               this.store.stage !== "order" ||
-              !seen.payment_screen || !current.payment_screen ||
+              !seen.payment_screen ||
+              !current.payment_screen ||
               step.action !== "click" ||
               row.kind !== "button" ||
               !row.human ||
