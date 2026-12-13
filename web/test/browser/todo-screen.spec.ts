@@ -237,6 +237,87 @@ test("대기 열의 할 일은 열린 할 일만 기한 이른 순으로 보이�
   await expect(row.getByRole("link", { name: "대화에서 보기" })).toHaveCount(0);
 });
 
+test("결제 할 일 줄만 끝냄 앞에 「지금 하기」 가 있고, 누르면 지금 하기 API 를 부른 뒤 다시 읽으며, 더 이어 갈 수 없는 결제면 안내를 보이고 단추가 빠진다", async ({
+  page,
+  context,
+}, testInfo) => {
+  /** payment-handoff 스펙 REQ8, DECISION23 의 할 일 줄 단추와 계약의 409, 404 처리가 어긋나면 깨진다. */
+  await setSession(context, isolatedUser(testInfo, "todo-pay"));
+  const paymentId = await addFollowUp(page, "장보기 결제 마치기");
+  const plainId = await addFollowUp(page, "보통 할 일");
+  // 결제 할 일은 결제 넘기기를 30분 동안 열지 않아야 생겨, 이 테스트는 칸만 바꿔 준다. 이어 가기는 backend 통합 테스트가 본다.
+  let resumable = true;
+  let reads = 0;
+  await page.route("**/api/follow-ups", async (route: Route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    reads += 1;
+    const response = await route.fetch();
+    const rows = (await response.json()) as Record<string, unknown>[];
+    return route.fulfill({
+      response,
+      json: rows.map((row) =>
+        row.id === paymentId ? { ...row, paymentResumable: resumable } : row,
+      ),
+    });
+  });
+  const answers: number[] = [];
+  await page.route(
+    `**/api/follow-ups/${paymentId}/resume-payment`,
+    (route: Route) => {
+      const status = answers.shift() ?? 204;
+      if (status === 204) return route.fulfill({ status });
+      resumable = false;
+      return route.fulfill({
+        status,
+        json: {
+          code: "FOLLOW_UP_STATE_CONFLICT",
+          message: "follow-up is not in a state for this action",
+        },
+      });
+    },
+  );
+  await page.goto("/todo");
+
+  const cards = openSection(page).getByTestId("follow-up-card");
+  const payment = cards.filter({ hasText: "장보기 결제 마치기" });
+  const plain = cards.filter({ hasText: "보통 할 일" });
+  await expect(payment.getByRole("button")).toHaveText([
+    "지금 하기",
+    "끝냄",
+    "그만둠",
+    "고치기",
+  ]);
+  await expect(plain.getByRole("button", { name: "지금 하기" })).toHaveCount(0);
+
+  const before = reads;
+  await clickAndWaitForResponse(
+    page,
+    payment.getByRole("button", { name: "지금 하기" }),
+    "POST",
+    /\/resume-payment$/,
+  );
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await expect(payment).not.toContainText("결제예요");
+
+  // 그사이 결제가 이어 가거나 끝났으면 서버가 409 로 거절한다. 안내를 보이고 다시 읽어 단추를 뺀다.
+  answers.push(409);
+  await payment.getByRole("button", { name: "지금 하기" }).click();
+  await expect(payment).toContainText("이미 이어 가고 있거나 끝난 결제예요.");
+  await expect(payment.getByRole("button", { name: "지금 하기" })).toHaveCount(
+    0,
+  );
+  await expect(payment.getByRole("button", { name: "끝냄" })).toBeVisible();
+
+  // 결제 할 일이 아닌 할 일은 실제 Control Plane 이 없는 할 일과 같이 404 로 거절한다.
+  const refused = await page.request.post(
+    `/api/follow-ups/${plainId}/resume-payment`,
+  );
+  expect(refused.status()).toBe(404);
+  expect(((await refused.json()) as { code: string }).code).toBe(
+    "FOLLOW_UP_NOT_FOUND",
+  );
+});
+
 test("완료한 일은 날짜 머리로 묶이고 종류와 상태를 보이며, 비서가 한 일과 안의 줄은 다섯 줄을 넘으면 접고 줄을 누르면 펼친다", async ({
   page,
   context,

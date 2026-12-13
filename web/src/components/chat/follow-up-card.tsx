@@ -7,8 +7,10 @@ import { formatWhen } from "@/lib/format";
 import {
   acceptFollowUp,
   dropFollowUp,
+  ATTENTION_CHANGED_EVENT,
   finishFollowUp,
   rejectFollowUp,
+  resumePaymentFollowUp,
   type FollowUpView,
 } from "@/lib/follow-up-api";
 import type { MemoryApiResult } from "@/lib/memory-api";
@@ -17,8 +19,17 @@ import { touchTarget } from "./touch-target";
 
 type Change = {
   label: string;
-  request: (id: string) => Promise<MemoryApiResult<FollowUpView>>;
+  request: (id: string) => Promise<MemoryApiResult<FollowUpView | null>>;
 };
+
+/**
+ * 결제 할 일의 「지금 하기」 다. 서버가 결제를 나중에 하기로 내린 할 일에만 `paymentResumable` 을 참으로 준다(payment-handoff 스펙
+ * REQ8, DECISION23).
+ */
+const RESUME: Change = { label: "지금 하기", request: resumePaymentFollowUp };
+
+/** 「지금 하기」 를 누르는 사이 결제가 이미 이어 가거나 끝나 더 이어 갈 수 없을 때 보일 글이다(409). */
+const RESUME_STALE = "이미 이어 가고 있거나 끝난 결제예요.";
 
 /** 제안은 받아들이거나 거절하고, 챙기는 할 일은 끝내거나 그만둔다(single-chat-ui design 「할 일과 제안 카드」). */
 const CHANGES: Record<"PROPOSED" | "OPEN", Change[]> = {
@@ -46,13 +57,26 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
     followUp.status === "PROPOSED" || followUp.status === "OPEN"
       ? CHANGES[followUp.status]
       : [];
+  // 「지금 하기」 는 끝냄 앞에 둔다(payment-handoff 설계 「화면(PR3)」)
+  const shown =
+    followUp.status === "OPEN" && followUp.paymentResumable
+      ? [RESUME, ...changes]
+      : changes;
 
-  async function change({ label, request }: Change) {
-    setPending(label);
+  async function change(item: Change) {
+    setPending(item.label);
     setError(null);
-    const result = await request(followUp.id);
+    const result = await item.request(followUp.id);
     setPending(null);
-    if (!result.ok) setError(result.message);
+    if (result.ok) return;
+    if (item === RESUME && result.code === "FOLLOW_UP_STATE_CONFLICT") {
+      // 결제가 더 이어 갈 상태가 아니다. 다시 읽으면 단추가 빠진다
+      window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
+      setError(RESUME_STALE);
+    } else if (item === RESUME && result.code === "FOLLOW_UP_NOT_FOUND") {
+      // 할 일이 지워졌다. 다시 읽으면 카드가 빠진다
+      window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
+    } else setError(result.message);
   }
 
   return (
@@ -71,7 +95,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
         {followUp.title}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {changes.map((item, index) => (
+        {shown.map((item, index) => (
           <Button
             key={item.label}
             size="sm"
