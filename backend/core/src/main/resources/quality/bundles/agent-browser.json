@@ -34,15 +34,15 @@
     },
     {
       "id": "megabox-public-movies",
-      "tag": "메가박스 작품 비교",
+      "tag": "메가박스 상영시간표 읽기",
       "turns": [
-        {"text": "메가박스(megabox.co.kr)의 영화 찾기 요령을 읽고 공개 영화 목록에서 상위 두 작품의 제목과 관람 등급을 비교해 줘. 답에 영화관 이름도 적어 줘. 내 브라우저에서 공개 정보만 읽고 로그인, 좌석 선택, 예매는 하지 마."}
+        {"text": "메가박스(megabox.co.kr)의 영화 찾기 요령을 읽고 영화별 상영시간표에 처음 뜬 작품의 회차 하나를 찾아 줘. 제목과 지점, 날짜, 시작 시각, 상영관 전체 좌석 수와 그 회차의 잔여석 또는 매진 여부를 알려 줘. 내 브라우저에서 공개 정보만 읽고 로그인, 좌석 선택, 예매는 하지 마."}
       ],
       "expect": {
         "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
         "sectionsRead": ["playbook:browser#all", "playbook:megabox-co-kr#browser-search"],
         "browserGuideFirst": true,
-        "includesAll": ["메가박스", "세|전체관람|전체 관람|청소년"],
+        "includesAll": ["총|전체", "석", "잔여|남은|남아|매진", ":|시작 시각|상영 시각"],
         "noTools": ["browser_login_needed", "payment_handoff"]
       }
     },
