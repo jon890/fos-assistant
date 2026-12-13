@@ -113,10 +113,10 @@ public class BrowserScreens implements AutoCloseable {
     /** 사람 차지를 놓기 전에 확인한다. 기다리는 동안 다시 연 화면도 이 사용자의 새 입력을 받지 않는다. */
     public void giveBack(Long userId, Runnable release) {
         if (!returning.add(userId)) {
-            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser handover in progress");
+            throw new ApiException(ErrorCode.BROWSER_BUSY, "브라우저를 돌려주는 중이에요. 잠시 기다려 주세요.");
         }
         try {
-            awaitInputs(userId);
+            awaitInputs(userId, true);
             release.run();
         } finally {
             returning.remove(userId);
@@ -126,7 +126,12 @@ public class BrowserScreens implements AutoCloseable {
 
     /** 주인 변경 뒤 조작을 시작하기 전에 부른다. 줄의 잠금 밖에서 확인한다. */
     public void awaitInputs(Long userId) {
-        screens.values().stream().filter(session -> session.userId().equals(userId)).forEach(BrowserScreenSession::awaitInputs);
+        awaitInputs(userId, false);
+    }
+
+
+    private void awaitInputs(Long userId, boolean givingBack) {
+        screens.values().stream().filter(session -> session.userId().equals(userId)).forEach(session -> session.awaitInputs(givingBack));
     }
 
 
@@ -134,7 +139,7 @@ public class BrowserScreens implements AutoCloseable {
         BrowserScreenSession session = screens.get(browserId);
         if (session != null) {
             if (taking) {
-                session.awaitInputs();
+                session.awaitInputs(false);
             } else {
                 session.updateClaim(false);
             }

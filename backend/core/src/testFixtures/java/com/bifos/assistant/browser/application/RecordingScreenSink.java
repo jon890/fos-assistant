@@ -9,7 +9,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.function.BooleanSupplier;
 
 /** 받은 화면 사건을 모아 두는 대역 받는 쪽이다. */
-final class RecordingScreenSink implements BrowserScreenSink {
+public final class RecordingScreenSink implements BrowserScreenSink {
 
     final List<Event> events = new CopyOnWriteArrayList<>();
     volatile boolean completed;

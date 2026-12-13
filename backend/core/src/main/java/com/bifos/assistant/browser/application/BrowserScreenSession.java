@@ -12,7 +12,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,7 +54,9 @@ final class BrowserScreenSession {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final List<ScheduledFuture<?>> tasks = new ArrayList<>();
     private final CompletableFuture<Void> attached = new CompletableFuture<>();
-    private final Set<Long> pending = new HashSet<>();
+    /** 순번별로 확인 창을 열 수 있는 사람 입력의 세대를 기억한다. 크기와 확인 창 응답은 세대 0으로 구분한다. */
+    private final Map<Long, Long> pending = new HashMap<>();
+    private boolean dialogOpen;
     private BrowserScreenOutput output;
     private BrowserRemoteScreen.Channel channel;
     private List<PluginTab> plugins;
@@ -91,7 +93,7 @@ final class BrowserScreenSession {
             send(Map.of("type", "open", "deadlineMs", timeout.toMillis(), "pluginTabs", plugins));
         }
         attached.orTimeout(5, TimeUnit.SECONDS).join();
-        hold.send(output);
+        hold.send(output, canAnswerDialog());
         synchronized (this) {
             if (closed()) {
                 throw unavailable();
@@ -131,7 +133,7 @@ final class BrowserScreenSession {
             updateClaim(false);
             restoreSize();
         }
-        hold.send(output);
+        hold.send(output, canAnswerDialog());
     }
 
 
@@ -161,7 +163,7 @@ final class BrowserScreenSession {
     private void handle(String type, JsonNode message) {
         if ("ack".equals(type)) {
             require(Set.of("done", "discarded", "failed").contains(text(message, "result")));
-            require(pending.remove(number(message, "seq")));
+            require(pending.remove(number(message, "seq")) != null);
             notifyAll();
             return;
         }
@@ -169,6 +171,7 @@ final class BrowserScreenSession {
         if ("attached".equals(type)) {
             require(next > generation);
             generation = next;
+            dialogOpen = false;
             targetId = text(message, "tabId");
             require(targetId.matches("[a-zA-Z0-9]{1,128}"));
             updateClaim(true);
@@ -177,7 +180,7 @@ final class BrowserScreenSession {
             screen(message);
             if (startUrl != null) {
                 if (transitions == 0 && !returning.getAsBoolean() && !claimed && !hold.blocksInput()) {
-                    submit(Map.of("type", "navigate", "url", startUrl));
+                    submit(Map.of("type", "navigate", "url", startUrl), true);
                 }
                 startUrl = null;
             }
@@ -196,8 +199,8 @@ final class BrowserScreenSession {
                     "width", Math.toIntExact(number(message, "width")), "height", Math.toIntExact(number(message, "height"))));
             }
             case "dialog" -> {
-                boolean dialog = flag(message, "open");
-                output.offer("dialog", dialog ? Map.of("open", true, "type", text(message, "kind"),
+                dialogOpen = flag(message, "open");
+                output.offer("dialog", dialogOpen ? Map.of("open", true, "type", text(message, "kind"),
                     "message", PageReadScript.clip(text(message, "message"), 500)) : Map.of("open", false));
             }
             default -> throw unavailable();
@@ -259,21 +262,34 @@ final class BrowserScreenSession {
                 restoreSize();
                 return;
             }
-            if (transitions > 0 || returning.getAsBoolean() || claimed || hold.blocksInput()) {
+            if (returning.getAsBoolean() || claimed) {
                 return;
             }
-            submit(input.message());
+            boolean answer = input.kind() == BrowserScreenInput.Kind.DIALOG;
+            if (transitions > 0 || hold.blocksInput()) {
+                // 카드가 닫히거나 만료돼도 바로 앞 사람 입력을 끝낼 답만 받는다. 새 사람 활동으로 세지 않는다.
+                if (answer && canAnswerDialog()) {
+                    submit(input.message(), false);
+                }
+                return;
+            }
+            submit(input.message(), !answer);
         }
         hold.humanInput();
     }
 
 
-    private void submit(Map<String, ?> input) {
+    private synchronized boolean canAnswerDialog() {
+        return dialogOpen && !claimed && pending.containsValue(generation);
+    }
+
+
+    private void submit(Map<String, ?> input, boolean mayOpenDialog) {
         if (pending.size() >= 128) {
             close(null);
             throw unavailable();
         }
-        pending.add(++sequence);
+        pending.put(++sequence, mayOpenDialog ? generation : 0L);
         send(Map.of("type", "input", "generation", generation, "seq", sequence, "input", input));
     }
 
@@ -308,13 +324,13 @@ final class BrowserScreenSession {
         if (deferredSize != null && !claimed && transitions == 0 && !returning.getAsBoolean()) {
             BrowserScreenInput size = deferredSize;
             deferredSize = null;
-            submit(size.message());
+            submit(size.message(), false);
         }
     }
 
 
     /** 확인 창 응답이 앞 입력보다 먼저 끝날 수 있어, 마지막 순번 하나로 완료를 판정하지 않는다. */
-    synchronized void awaitInputs() {
+    synchronized void awaitInputs(boolean givingBack) {
         transitions++;
         try {
             updateClaim(false);
@@ -324,7 +340,7 @@ final class BrowserScreenSession {
                 require(!BrowserLoginHold.inScreenAccess(userId));
                 long left = deadline - System.nanoTime();
                 if (left <= 0) {
-                    throw unavailable();
+                    throw givingBack ? giveBackTimeout() : unavailable();
                 }
                 TimeUnit.NANOSECONDS.timedWait(this, left);
             }
@@ -335,6 +351,14 @@ final class BrowserScreenSession {
         } finally {
             transitions--;
         }
+    }
+
+
+    private ApiException giveBackTimeout() {
+        if (canAnswerDialog()) {
+            return new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "사이트 확인 창에 먼저 답한 뒤 다시 돌려주세요.");
+        }
+        return new ApiException(ErrorCode.BROWSER_BUSY, "화면 입력이 아직 끝나지 않았어요. 잠시 뒤 다시 시도해 주세요.");
     }
 
 

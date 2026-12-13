@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -218,7 +219,10 @@ class BrowserScreenSessionTest {
         input(Kind.KEY);
         remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "confirm", "message", "확인"));
         Runnable release = mock(Runnable.class);
-        assertThatThrownBy(() -> screens.giveBack(2L, release)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> screens.giveBack(2L, release)).isInstanceOfSatisfying(ApiException.class, ex -> {
+            assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD);
+            assertThat(ex.getMessage()).contains("확인 창");
+        });
         verify(release, never()).run();
 
         input(Kind.DIALOG);
@@ -232,6 +236,62 @@ class BrowserScreenSessionTest {
         input(Kind.DIALOG);
         assertThat(remote.inputs("key")).hasSize(1);
         assertThat(remote.inputs("dialog")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("돌려주기를 두 번 누르면 진행 중임을 알리고 차지를 한 번만 놓는다")
+    void reportsDuplicateGiveBack() {
+        Runnable duplicate = mock(Runnable.class);
+        screens.giveBack(2L, () -> assertThatThrownBy(() -> screens.giveBack(2L, duplicate))
+            .isInstanceOfSatisfying(ApiException.class, ex -> {
+                assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_BUSY);
+                assertThat(ex.getMessage()).contains("돌려주는 중");
+            }));
+        verify(duplicate, never()).run();
+    }
+
+
+    @Test
+    @DisplayName("주인이 바뀐 뒤 도착한 확인 창도 앞 입력이 남아 있는 동안 웹에서 답할 수 있고 그 뒤에는 보기 전용이다")
+    void restoresDialogUntilInputFinishes() throws Exception {
+        owner(BrowserOwner.HUMAN);
+        remote.autoAck = false;
+        open(null);
+        input(Kind.KEY);
+        owner(BrowserOwner.AGENT);
+        await(() -> sink.data("owner").size() == 2);
+        input(Kind.DIALOG);
+        assertThat(remote.inputs("dialog")).isEmpty();
+        remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "confirm", "message", "확인"));
+        await(() -> sink.data("owner").size() == 3);
+        assertThat(((BrowserOwnerView)sink.data("owner").getLast()).owner()).isEqualTo(BrowserOwner.HUMAN);
+        input(Kind.TEXT);
+        input(Kind.DIALOG);
+        assertThat(remote.inputs("text")).isEmpty();
+        assertThat(remote.inputs("dialog")).hasSize(1);
+        remote.ack(1, "done");
+        input(Kind.DIALOG);
+        assertThat(remote.inputs("dialog")).hasSize(1);
+        remote.ack(2, "done");
+        await(() -> sink.data("owner").size() == 4);
+        assertThat(((BrowserOwnerView)sink.data("owner").getLast()).owner()).isEqualTo(BrowserOwner.AGENT);
+    }
+
+
+    @Test
+    @DisplayName("옛 탭의 미처리 입력과 새 탭의 크기 변경으로는 비서 탭의 확인 창에 답할 수 없다")
+    void excludesResizeAndOldTabFromDialog() {
+        owner(BrowserOwner.HUMAN);
+        remote.autoAck = false;
+        open(null);
+        input(Kind.KEY);
+        owner(BrowserOwner.APPROVED);
+        remote.attach(2, "T2");
+        input(Kind.RESIZE);
+        remote.emit(Map.of("type", "dialog", "generation", 2, "open", true, "kind", "alert", "message", "확인"));
+        input(Kind.DIALOG);
+        assertThat(remote.inputs("dialog")).isEmpty();
     }
 
 

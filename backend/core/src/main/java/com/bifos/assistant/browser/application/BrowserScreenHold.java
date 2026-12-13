@@ -40,7 +40,7 @@ final class BrowserScreenHold {
 
 
     /** 주인을 다시 읽고 앞서 보낸 것과 다르면 {@code hold} 와 {@code owner} 사건을 전송 대기열에 넣는다. */
-    synchronized void send(BrowserScreenOutput output) {
+    synchronized void send(BrowserScreenOutput output, boolean answering) {
         BrowserOwner owner;
         try {
             owner = owners.refreshed(userId);
@@ -49,22 +49,27 @@ final class BrowserScreenHold {
             log.debug("browser screen owner read failed error={}", ex.getClass().getSimpleName());
             return;
         }
+        // 웹은 보기 전용일 때 확인 창도 숨긴다. 앞 입력을 마칠 때까지 이 화면에만 답할 차례를 표시한다.
+        boolean finishing = answering && owner.blocksHuman();
+        if (finishing) {
+            owner = BrowserOwner.HUMAN;
+        }
         Map<String, Object> view = BrowserOwnership.view(owner);
         if (!Objects.equals(view, last)) {
             last = view;
             output.offer("hold", view);
         }
-        sendOwner(output, owner);
+        sendOwner(output, owner, finishing);
     }
 
 
-    private void sendOwner(BrowserScreenOutput output, BrowserOwner owner) {
+    private void sendOwner(BrowserScreenOutput output, BrowserOwner owner, boolean finishing) {
         String holder = owner.agentUses() ? owners.holder(userId).orElse(null) : null;
         // 이름은 DB 를 읽는다. 주인이나 쥔 열쇠가 그대로면 다시 읽지 않는다. 사람 차지는 부탁 카드가 바뀌므로 다시 본다
         if (lastOwner != null && lastOwner.owner() == owner && Objects.equals(holder, lastHolder) && owner != BrowserOwner.HUMAN) {
             return;
         }
-        BrowserOwnerView next = owners.view(userId);
+        BrowserOwnerView next = finishing ? new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0) : owners.view(userId);
         lastHolder = holder;
         if (next.equals(lastOwner)) {
             return;
