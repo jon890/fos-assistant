@@ -26,6 +26,7 @@ export const OPERATIONS = {
   "screen.act": "POST",
   "screen.stop": "POST",
   "screen.entry": "POST",
+  "screen.stream": "GET",
 } as const;
 
 export type Operation = keyof typeof OPERATIONS;
@@ -49,6 +50,7 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "screen.stop": true,
   // 여는 항목 누르기도 한 번 눌린 뒤 다시 보내면 바뀐 화면의 다른 것을 누를 수 있다
   "screen.entry": false,
+  "screen.stream": false,
 };
 
 /** 실패 응답의 원인 code 와 HTTP 상태 코드다. */
@@ -183,3 +185,88 @@ export function sameSignature(expected: string, actual: string): boolean {
     Buffer.from(actual, "hex"),
   );
 }
+
+// 화면 연결은 HTTP 동작 목록에 광고하되 upgrade 에서만 연다. deadlineMs 는 열기 이후의 수명이다.
+export const STREAM_PATH = "/v1/screen.stream";
+export const STREAM = {
+  payload: 65536,
+  inputBytes: 8192,
+  queue: 128,
+  resizeMs: 150,
+  pollMs: 2000,
+  retries: 3,
+  dialogChars: 500,
+  textChars: 500,
+  urlChars: 2048,
+  wheel: 2000,
+  minSize: 320,
+  maxWidth: 1600,
+  maxHeight: 2000,
+} as const;
+export const KEYS = {
+  Enter: 13,
+  Backspace: 8,
+  Tab: 9,
+  Escape: 27,
+  ArrowLeft: 37,
+  ArrowUp: 38,
+  ArrowRight: 39,
+  ArrowDown: 40,
+  Delete: 46,
+  PageUp: 33,
+  PageDown: 34,
+  Home: 36,
+  End: 35,
+  Space: 32,
+} as const;
+export type ScreenInput =
+  | {
+      type: "mouse";
+      action: "down" | "move" | "up";
+      x: number;
+      y: number;
+      button?: "left";
+    }
+  | { type: "wheel"; x: number; y: number; deltaY: number }
+  | { type: "scroll"; action: "top" | "bottom" }
+  | { type: "key"; key: keyof typeof KEYS }
+  | { type: "text"; text: string }
+  | { type: "navigate"; url: string }
+  | { type: "dialog"; action: "accept" | "dismiss" }
+  | { type: "resize"; width: number; height: number }
+  | { type: "back" | "reload" };
+type Tabs = { pluginTabs: import("./windows.ts").PluginTab[] };
+export type CloseReason = "timeout" | "replaced" | "stopped";
+export type ScreenRequest =
+  | ({ type: "open"; deadlineMs: number } & Tabs)
+  | ({ type: "tabs" } & Tabs)
+  | { type: "input"; generation: number; seq: number; input: ScreenInput }
+  // Control Plane 은 attached 마다 새 탭의 차지를 판정해 보내고, 이후 차지가 바뀔 때도 보낸다.
+  | { type: "claim"; generation: number; claimed: boolean }
+  | { type: "close"; reason: CloseReason };
+export type ScreenEvent =
+  | { type: "accepted" }
+  | {
+      type: "attached" | "screen";
+      generation: number;
+      tabId: string;
+      title: string;
+      url: string;
+      popup: boolean;
+    }
+  | {
+      type: "frame";
+      generation: number;
+      data: string;
+      width: number;
+      height: number;
+    }
+  | {
+      type: "dialog";
+      generation: number;
+      open: boolean;
+      kind?: string;
+      message?: string;
+    }
+  | { type: "ack"; seq: number; result: "done" | "discarded" | "failed" }
+  | { type: "closed"; reason: CloseReason };

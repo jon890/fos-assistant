@@ -21,6 +21,7 @@ import { ScreenService } from "./screen-service.ts";
 import { ScreenFailure, siteHost } from "./sites.ts";
 import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
+import { installStream } from "./stream.ts";
 import {
   ChromiumUnreachable,
   type CdpHttp,
@@ -88,6 +89,7 @@ export interface ServiceOptions {
   cdp: CdpHttp;
   evaluations?: SyntheticSessions;
   screen?: Pick<ScreenService, "run">;
+  stream?: { windows: BrowserWindows; port: number };
   /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
   attached?: () => boolean;
   /** 이미지를 빌드한 commit 이다. ready 가 답한다. 모르면 null 이다. */
@@ -226,6 +228,13 @@ export function createService(options: ServiceOptions): Server {
     }
   });
 
+  const shutdown = installStream(server, options, verifier, rejects);
+  const close = server.close.bind(server);
+  server.close = (callback) => {
+    shutdown();
+    return close(callback);
+  };
+
   function send(
     response: ServerResponse,
     outcome: Outcome,
@@ -286,6 +295,7 @@ export function createService(options: ServiceOptions): Server {
     const started = clock();
     const name = path.startsWith("/v1/") ? path.slice(4) : "";
     const operation =
+      name !== "screen.stream" &&
       Object.hasOwn(OPERATIONS, name) &&
       OPERATIONS[name as Operation] === method
         ? (name as Operation)
@@ -417,7 +427,8 @@ async function main(): Promise<void> {
   const connection = new BrowserConnection(cdpPort);
   // 열쇠를 받은 서비스만 요청을 기다리지 않고 붙는다. 열쇠 없이 뜬 서비스는 아무 요청도 받지 않으므로 Chromium 에 붙지 않는다
   if (key !== null) connection.keep();
-  const screen = new ScreenService(new BrowserWindows(cdp, connection));
+  const windows = new BrowserWindows(cdp, connection);
+  const screen = new ScreenService(windows);
   const evaluations = new SyntheticSessions();
   const server = createService({
     evaluations,
@@ -425,6 +436,7 @@ async function main(): Promise<void> {
     allowed: values.allow,
     cdp,
     screen,
+    stream: { windows, port: cdpPort },
     log,
     attached: () => connection.attached(),
     commit: sourceCommit(process.env.SOURCE_COMMIT),

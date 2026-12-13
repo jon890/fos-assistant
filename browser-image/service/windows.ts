@@ -158,6 +158,18 @@ export class BrowserWindows {
     this.save();
   }
 
+  hiddenPages(pages: CdpPage[]) {
+    return new Set(
+      pages
+        .filter((page) =>
+          this.entries.some((entry) =>
+            entry.id ? entry.id === page.id : entry.marker === page.url,
+          ),
+        )
+        .map((page) => page.id),
+    );
+  }
+
   async snapshot(plugins: PluginTab[], signal: AbortSignal, wait: boolean) {
     const browser = await this.connection.get(signal, wait);
     if (this.browser !== browser || !this.targets) {
@@ -186,12 +198,11 @@ export class BrowserWindows {
         .map((t) => [t.targetId, t.openerId!]),
     );
     const pages = await this.cdp.pages(signal);
-    const hidden = new Set<string>();
+    const hidden = this.hiddenPages(pages);
     for (const entry of [...this.entries]) {
       const page = pages.find((p) =>
         entry.id ? p.id === entry.id : p.url === entry.marker,
       );
-      if (page) hidden.add(page.id);
       if (page && this.stale.has(entry)) await this.cdp.close(page.id, signal);
       if (!page || this.stale.has(entry)) {
         this.entries.splice(this.entries.indexOf(entry), 1);

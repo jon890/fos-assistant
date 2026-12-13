@@ -69,6 +69,7 @@ jobs:
           package-manager-cache: false
       - name: 띄워서 확인
         run: |
+          npm ci --prefix browser-image --omit=dev --ignore-scripts
           node browser-image/scripts/probe.ts --image browser-image-probe:ci \
             --subnet 198.18.100.0/24 --backend-address 198.18.100.2 --cdp-port 47311 --shm-mb 320 \
             --profile-dir /srv/probe-profile --pids-limit 512 --renderer-limit 8
