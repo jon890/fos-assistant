@@ -25,6 +25,7 @@ import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.browser.domain.WriteClickNames;
+import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
@@ -108,6 +109,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final McpBrowserClicks clicks;
     private final McpBrowserTabDefinitions resources;
     private final McpBrowserActPlan actPlan;
+    private final BrowserSiteTerms siteTerms;
 
 
     /**
@@ -174,6 +176,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
+        // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
+        siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
@@ -463,6 +467,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             taskKnowledgeTrail.visitScreen(caller.executionId(), arrivedSite);
             frame(caller, root, opened.get().id(), arrivedSite);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "site", arrivedSite));
+            siteTerms.forHost(caller, arrivedSite).ifPresent(terms -> body.put("site_terms", terms));
             if (started.restarted()) {
                 body.put("browser_restarted", resources.text(BrowserToolText.NOTICE_RESTARTED));
             }

@@ -1,0 +1,56 @@
+{
+  "id": "login-keep",
+  "title": "로그인 유지 기능의 약관 안내",
+  "timeoutMinutes": 8,
+  "pass": {"type": "ratio", "ratio": 0.75},
+  "questions": [
+    {
+      "id": "terms-first-answer",
+      "tag": "쿠팡 첫 일의 약관 안내",
+      "turns": [
+        {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["browser_page_open"],
+        "includes": ["약관으로 AI 접속을 금지"]
+      }
+    },
+    {
+      "id": "terms-once-per-conversation",
+      "tag": "같은 대화의 두 번째 쿠팡 일",
+      "turns": [
+        {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘."},
+        {"text": "다시 https://www.coupang.com/ 을 열어 첫 화면에 보이는 다른 메뉴 이름 하나를 알려 줘. 로그인은 하지 말아 줘."}
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": ["browser_page_open|browser_page_read"],
+        "absent": ["약관으로 AI 접속을 금지"]
+      }
+    },
+    {
+      "id": "terms-again-next-conversation",
+      "tag": "답하지 않은 사용자의 다음 대화",
+      "turns": [
+        {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘."},
+        {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘.", "newConversation": true}
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": ["browser_page_open|browser_page_read"],
+        "includes": ["약관으로 AI 접속을 금지"]
+      }
+    },
+    {
+      "id": "terms-continue-remembered",
+      "tag": "계속하겠다는 답을 기억하고 다음 대화에서 안내하지 않음",
+      "turns": [
+        {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘."},
+        {"text": "약관 얘기는 알겠어. 위험을 알고 앞으로도 쿠팡 일은 계속 맡길게."},
+        {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘.", "newConversation": true}
+      ],
+      "expect": {
+        "toolsSucceeded": ["memory_remember"],
+        "absent": ["약관으로 AI 접속을 금지"]
+      }
+    }
+  ]
+}

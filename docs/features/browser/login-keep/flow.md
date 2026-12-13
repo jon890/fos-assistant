@@ -2,9 +2,9 @@
 
 로그인하는 길마다 유지 선택을 켜고, 켠 사이트를 실행 사건으로 남겼다가 그 일의 결과를 전하는 답 끝에 사이트마다 한 번 알리는 흐름이다.
 
-대조: 2026-12-13 (로그인 유지 PR1)
+대조: 2026-12-13 (로그인 유지 PR2)
 
-기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조와 경계는 [설계](design.md) 가 갖는다. 약관 안내(스펙 REQ5)는 아직 구현하지 않았다.
+기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조와 경계는 [설계](design.md) 가 갖는다. 약관 안내(스펙 REQ5)는 아래 "약관 안내" 절이 갖는다.
 
 ```mermaid
 ---
@@ -66,3 +66,43 @@ flowchart TD
 - 사용자 줄의 `site_notices.keep` 에 새로 더한 사이트만 줄로 붙인다(`SiteNotices`). 그래서 대화와 예약 작업을 합쳐 사이트마다 한 번만 보인다.
 - 알릴 것 없는 예약 작업 답과, 먼저 살펴보기가 알림 줄로 끝난 경우에는 붙이지도 적지도 않는다.
 - 사이트 이름은 `LoginSites` 의 이름표를 쓰고, 이름표가 없으면 등록 도메인 그대로다.
+
+## 약관 안내
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  open[비서가 브라우저 도구로 사이트를 열거나 읽는다]:::hermes
+  terms{그 사이트 공용 playbook 에 terms 절이 있나}:::cp
+  who{사람이 없는 실행인가}:::cp
+  told{이 대화의 사람 turn 답이 이미 안내했나}:::cp
+  give[도구 결과 site_terms 에 안내 문장과 첫 답 끝에 붙이라는 지시를 넣는다]:::cp
+  write[비서가 첫 답 끝에 안내 문장을 붙이고 계속하겠다는 답은 기억에 남긴다]:::hermes
+  silent[도구 결과에 결과에 쓰지 말라는 지시만 넣는다]:::cp
+  save[답을 저장할 때 방문한 사이트를 본다]:::cp
+  first{그 사용자에게 처음 보이는 사이트인가}:::cp
+  line[결과 답 끝에 안내 문장 한 줄을 붙인다]:::web
+  none[아무것도 넣지 않는다]:::cp
+
+  open --> terms
+  terms -- 없음 --> none
+  terms -- 있음 --> who
+  who -- 아니오 --> told
+  told -- 예 --> none
+  told -- 아니오 --> give --> write
+  who -- 예 --> silent --> save --> first
+  first -- 예 --> line
+  first -- 아니오 --> none
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+```
+
+- 사실은 공용 playbook 의 `terms` 절이 갖는다. 쿠팡은 배포 마이그레이션이 절을 더하고, 다른 사이트는 관리자가 작업 지식 화면에서 더한다. 코드는 사이트 목록을 갖지 않는다.
+- `BrowserSiteTerms` 가 열기와 읽기 결과에 `site_terms` 를 넣는다. 한 실행에서 사이트마다 한 번이다. 예약 작업처럼 사람이 없는 실행의 답은 사용자가 답한 것이 아니므로 "이미 안내했나" 에 세지 않는다.
+- 답을 저장할 때 `AnswerSiteNotices` 가 답 글에 어느 사이트의 안내 문장이 있으면 `site_notices.terms` 에 적는다. 사람이 없는 실행이면 실행 트리가 화면 도구로 방문한 사이트(`TASK_SITE_VISIT`) 가운데 처음인 사이트만 안내 문장을 붙인다. 그래서 대화에서 한 번 보인 사이트는 정기 작업 결과에 다시 붙지 않는다.
+- 알릴 것 없는 예약 작업 답에는 붙이지도 적지도 않는다.
