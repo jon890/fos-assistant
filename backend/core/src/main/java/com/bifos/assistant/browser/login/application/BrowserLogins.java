@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -8,6 +9,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -50,6 +52,7 @@ public class BrowserLogins {
     private final LoginJudging judging;
     private final LoginFill loginFill;
     private final LoginSubmitWatch watcher;
+    private final LoginKeepRecords keepRecords;
     private final LoginCards cards;
     private final ProviderSteps steps;
     private final Clock clock;
@@ -355,7 +358,7 @@ public class BrowserLogins {
             return;
         }
         try {
-            BrowserLoginDriver.Keep keep = driver.keepBeforeScreen(entry, shown);
+            KeepPress keep = driver.keepBeforeScreen(entry, shown);
             log.info("login keep before screen result={}", keep);
         } catch (RuntimeException ex) {
             log.info("login keep before screen failed kind={}", ex.getClass().getSimpleName());
@@ -566,6 +569,7 @@ public class BrowserLogins {
         if (Boolean.TRUE.equals(entry.keptByScreen)) {
             entry.keptSites.add(entry.workingSite());
         }
+        entry.reportKept(keepRecords);
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
         try {
             outcome = cards.save(entry);

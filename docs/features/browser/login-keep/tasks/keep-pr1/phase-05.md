@@ -15,7 +15,7 @@
 **근거 문서**: `docs/features/browser/login-keep/design.md` 의 "켠 사실의 기록", "사이트마다 한 번의 기록", 설계 DECISION6, DECISION7, `backend/docs/data-schema.md` 의 "테이블을 추가하는 기준" 과 "마이그레이션 작성 규칙"
 
 - 포트는 `browser.login.application.port` 에 둔다(`LoginJudgeRuns`, `LoginWorkLogContexts` 와 같은 자리).
-- `usage/execution/application` 은 이미 클래스 30개다. 포트 구현은 그 패키지에 새 클래스를 두지 않는다. `usage/execution/infra` 의 어댑터(`LoginKeepEventWriter`)로 둔다. `usage` 가 `browser` 위 층이라 층 규칙(`PackageLayoutRules`)이 허용하고, `crypto/infra/DatabaseServerSecrets` 와 같은 꼴이다.
+- `usage/execution/application` 은 이미 클래스 30개다. 포트 구현은 그 패키지에 새 클래스를 두지 않는다. 같은 음수 순번 쓰기를 하는 `ModelTraceWriter` 가 포트를 구현한다. infra 에는 `@Transactional` 을 둘 수 없다(`ArchitectureRules.TRANSACTIONAL_ONLY_IN_APPLICATION`).
 - `execution_event` 는 `(execution_id, sequence)` 가 유일하다(`V10__execution_event.sql`). 실행 중인 origin 실행에 양수 순번을 쓰면 다음 실시간 사건 저장이 걸린다. 그래서 `LOGIN_KEPT` 는 모델 왕복 줄처럼 0 아래로 내려가는 음수 순번을 쓰고, 실행 줄을 잠근 트랜잭션에서 지금 가장 작은 순번 아래를 받는다(`backend/docs/data-schema.md` 의 모델 왕복 줄 절). 작업 과정과 실행 트리 읽기(`findByExecutionIdInOrderByExecutionIdAscSequenceAsc`)와 마지막 트리 사건 번호(`lastTreeEventId`)가 이 종류도 빼고 읽게 한다. 설계 문서에 이 순번 규칙이 없어 같은 커밋에서 설계 "켠 사실의 기록" 에 한 줄 더한다.
 - 새 마이그레이션 번호는 `orch queue reserve --kind migration` 이 낸 `RESERVED` 경로를 쓴다(공통 지시서의 번호 예약).
 - `AppUser` 의 JSON 칸 매핑과 전용 쿼리 꼴은 `push_devices` 와 `backend/core/src/main/java/com/bifos/assistant/notification/infra/PushDeviceRepository.java` 를 따른다.
@@ -37,7 +37,7 @@
 ### 2. 실행 사건
 
 - `ExecutionEventType` 에 `LOGIN_KEPT` 를 더하고 `backend/app/src/test/java/com/bifos/assistant/architecture/StoredEnumNamesTest.java` 의 저장 이름 목록에 더한다.
-- `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/LoginKeepEventWriter.java`(신규): 실행 줄을 잠그고 사이트마다 음수 순번으로 한 줄씩 적는다. 실행 줄이 없으면 적지 않는다.
+- `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/ModelTraceWriter.java`: 포트를 구현해 실행 줄을 잠그고 사이트마다 음수 순번으로 한 줄씩 적는다. 실행 줄이 없으면 적지 않는다.
 - 작업 과정 읽기 쿼리와 `lastTreeEventId` 가 `LOGIN_KEPT` 를 빼게 한다(`ExecutionEventRepository`).
 
 ### 3. `app_user.site_notices`
@@ -51,7 +51,7 @@
 ### 4. 테스트
 
 - `backend/app/src/test/java/com/bifos/assistant/user/SiteNoticesTest.java`(신규, 스프링 통합): 처음 더한 사이트만 돌려줌, 같은 사이트를 두 번 더하면 두 번째는 빈 목록, 두 트랜잭션이 동시에 같은 사이트를 더하면 한쪽만 받음, `terms` 값이 보존됨.
-- `backend/app/src/test/java/com/bifos/assistant/usage/LoginKeepEventWriterTest.java`(신규, 스프링 통합): 실행 중 사건이 양수 순번으로 이미 있어도 음수 순번으로 적히고, 그 뒤 양수 순번 사건 저장이 걸리지 않음, 작업 과정 읽기에 나오지 않음.
+- `backend/app/src/test/java/com/bifos/assistant/usage/LoginKeptEventTest.java`(신규, 스프링 통합): 실행 중 사건이 양수 순번으로 이미 있어도 음수 순번으로 적히고, 그 뒤 양수 순번 사건 저장이 걸리지 않음, 작업 과정 읽기에 나오지 않음.
 - `BrowserLoginsTest`, `SavedLoginFillTest`: 끝난 로그인에서만 포트를 부르고, 그만둔 로그인에서는 부르지 않음, origin 이 없으면 부르지 않음, 카드에서 저장한 로그인을 골라 `fillAll` 과 `finish` 를 모두 지나도 한 번만 부름.
 - `BrowserLogins` 와 `SavedLoginFill` 의 생성자에 포트를 더하면 직접 조립하는 테스트의 조립을 맞춘다.
 - `StoredEnumNamesTest`.
@@ -60,7 +60,7 @@
 
 ```bash
 cd backend && orch slot heavy -- ./gradlew :core:test --tests 'com.bifos.assistant.browser.login.*'
-cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.user.SiteNoticesTest' --tests 'com.bifos.assistant.usage.LoginKeepEventWriterTest' --tests 'com.bifos.assistant.architecture.StoredEnumNamesTest' --tests 'com.bifos.assistant.architecture.*'
+cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistant.user.SiteNoticesTest' --tests 'com.bifos.assistant.usage.LoginKeptEventTest' --tests 'com.bifos.assistant.architecture.StoredEnumNamesTest' --tests 'com.bifos.assistant.architecture.*'
 ```
 
 ## 변경 파일
@@ -72,7 +72,13 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistan
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLoginFill.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/browser/login/application/ProviderRelogin.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/type/ExecutionEventType.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/LoginKeepEventWriter.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/ModelTraceWriter.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/ExecutionEvent.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginEntry.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/domain/type/KeepPress.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLoginDriver.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginFill.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudging.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/usage/execution/infra/ExecutionEventRepository.java` | 수정 |
 | `backend/core/src/main/resources/db/migration/*__app_user_site_notices.sql` | 신규/수정 |
 | `backend/core/src/main/java/com/bifos/assistant/user/domain/AppUser.java` | 수정 |
@@ -82,7 +88,15 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests 'com.bifos.assistan
 | `docs/features/browser/login-keep/design.md` | 수정 (LOGIN_KEPT 순번 한 줄) |
 | `backend/app/src/test/java/com/bifos/assistant/architecture/StoredEnumNamesTest.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/user/SiteNoticesTest.java` | 신규 |
-| `backend/app/src/test/java/com/bifos/assistant/usage/LoginKeepEventWriterTest.java` | 신규 |
+| `backend/app/src/test/java/com/bifos/assistant/usage/LoginKeptEventTest.java` | 신규 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginsTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/SavedLoginFillTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderReloginTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginDriverTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginsRejectedTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginsUnjudgedTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginApprovalsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginCardFollowTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginCardRepeatTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgingTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/browser/login/application/ProviderLoginsTest.java` | 수정 |

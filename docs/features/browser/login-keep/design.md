@@ -142,7 +142,7 @@
 
 진행 기록(`LoginEntry`)에 켠 사이트 집합을 둔다. 로그인이 끝날 때(`BrowserLogins.finish`, `SavedLoginFill` 의 끝, 바로 로그인의 끝) 포트 `LoginKeepRecords.kept(사용자, origin 실행, 사이트들)` 를 부른다. 끝나지 않고 그만둔 로그인은 부르지 않는다.
 
-`usage.execution` 의 구현이 origin 실행에 실행 사건 `LOGIN_KEPT` 를 사이트마다 한 줄 적는다. `detail` 은 `{"site": "<등록 도메인>"}` 이다. `event_type` 이 `VARCHAR(40)` 이라 마이그레이션이 없다. origin 실행은 지금 진행 기록이 이미 쥔 값이다. 카드 흐름은 `LoginEntry.judgeOrigin`(로그인을 넘긴 실행, 판단을 돌리는 실행과 같다)이고, 카드 흐름에서 `LoginEntry.originExecutionId` 는 null 이다. 다시 로그인은 `LoginEntry.originExecutionId`(그 MCP 호출이나 플러그인 호출의 실행)다. 포트는 둘 중 null 이 아닌 값을 받는다.
+`usage.execution` 의 구현이 origin 실행에 실행 사건 `LOGIN_KEPT` 를 사이트마다 한 줄 적는다. 실행 중에 적을 수 있어 모델 왕복 줄처럼 실행 줄을 잠근 뒤 0 아래로 내려가는 음수 순번을 쓰고(`ModelTraceWriter`), 작업 과정과 실행 트리 읽기에서 뺀다. `detail` 은 `{"site": "<등록 도메인>"}` 이다. `event_type` 이 `VARCHAR(40)` 이라 마이그레이션이 없다. origin 실행은 지금 진행 기록이 이미 쥔 값이다. 카드 흐름은 `LoginEntry.judgeOrigin`(로그인을 넘긴 실행, 판단을 돌리는 실행과 같다)이고, 카드 흐름에서 `LoginEntry.originExecutionId` 는 null 이다. 다시 로그인은 `LoginEntry.originExecutionId`(그 MCP 호출이나 플러그인 호출의 실행)다. 포트는 둘 중 null 이 아닌 값을 받는다.
 답 쪽의 `LoginContinuation.originExecutionId` 는 넘기기 카드의 `originExecutionId` 이고, 대화의 turn 이 낸 카드면 `judgeOrigin` 과 같은 실행이다. 하위 작업이 낸 카드면 두 값이 하위 작업의 실행인지 그 turn 의 루트 실행인지가 넘기기 쪽 코드에 달렸다. 계획 단계에서 그 길을 테스트로 고정하고, 다르면 `LoginContinuation` 의 범위에 `judgeOrigin` 의 실행을 넣는다. 어느 쪽이든 `site_notices` 가 사이트마다 한 번을 지켜, 줄이 붙는 답이 달라질 뿐 두 번 붙지 않는다.
 Control Plane 이 다시 뜨면 진행 기록이 사라져 그 로그인의 사건은 남지 않는다. 안내가 빠질 뿐 잘못 알리지 않는다.
 

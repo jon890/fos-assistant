@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
@@ -90,7 +91,7 @@ public class LoginFill {
         if (picks.isEmpty() || !picks.get().fields().keySet().equals(values.fields()) || !allowed(entry, tab, digest, picks.get())) {
             return current;
         }
-        BrowserLoginDriver.Keep keep = keepBefore(connection, entry, source, digest);
+        KeepPress keep = keepBefore(connection, entry, source, digest);
         List<LoginScreenDigest.Element> filled = List.copyOf(picks.get().fields().values());
         // 경계가 고른 칸이 모두 한 문서에 있는 것을 봤다. 끼워진 화면이면 그 화면의 실행 공간에서 초점을 준다
         LoginScreenDigest.Doc doc = digest.docOf(filled.getFirst()).orElseThrow();
@@ -132,15 +133,15 @@ public class LoginFill {
      * 값을 넣기 전에 판단의 유지 선택을 켠다(login-keep 설계 「길마다 켜는 자리」 의 {@code LoginFill}, DECISION15). 로그인 칸과 인증번호 단계에서만 하고,
      * 실패하면 켜지 않은 것으로 보고 넣기와 제출을 그대로 한다.
      */
-    private BrowserLoginDriver.Keep keepBefore(CdpConnection connection, LoginEntry entry, JudgeSlot.Result source, LoginScreenDigest digest) {
+    private KeepPress keepBefore(CdpConnection connection, LoginEntry entry, JudgeSlot.Result source, LoginScreenDigest digest) {
         if (source == null || source.judgment() == null || !KEEP_STAGES.contains(source.judgment().stage())) {
-            return BrowserLoginDriver.Keep.NONE;
+            return KeepPress.NONE;
         }
         try {
             return driver.keep(connection, entry, source, digest, false);
         } catch (RuntimeException ex) {
             log.info("login keep failed kind={}", ex.getClass().getSimpleName());
-            return BrowserLoginDriver.Keep.NONE;
+            return KeepPress.NONE;
         }
     }
 
@@ -149,8 +150,8 @@ public class LoginFill {
      * 제출 직전에 서버가 눌러 켠 유지 선택을 다시 읽어, 켜져 있으면 진행 기록의 켠 사이트에 넣은 화면의 등록 도메인을 더한다. 간편 로그인 계정 탭이면 제공자
      * 사이트다(설계 DECISION9). 꺼졌거나 읽기가 실패하면 더하지 않고 제출한다. 이미 켜져 있던 선택은 더하지 않는다(스펙 REQ3 의 "실제로 켰을 때만").
      */
-    private void keepAtSubmit(CdpConnection connection, LoginEntry entry, JudgeSlot.Result source, LoginScreenDigest digest, BrowserLoginDriver.Keep keep) {
-        if (keep != BrowserLoginDriver.Keep.PRESSED) {
+    private void keepAtSubmit(CdpConnection connection, LoginEntry entry, JudgeSlot.Result source, LoginScreenDigest digest, KeepPress keep) {
+        if (keep != KeepPress.PRESSED) {
             return;
         }
         try {

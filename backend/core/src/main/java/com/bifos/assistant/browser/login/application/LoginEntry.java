@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
@@ -30,9 +31,11 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** {@link BrowserLogins} 의 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
+@Slf4j
 final class LoginEntry {
     private static final SecureRandom RANDOM = new SecureRandom();
     /**
@@ -484,6 +487,29 @@ final class LoginEntry {
             Arrays.fill(old, (byte)0);
         }
         return value.clone();
+    }
+
+
+    /**
+     * 끝난 로그인에서 서버가 켠 사이트를 origin 실행에 적고 켠 사이트를 비운다(login-keep 설계 「켠 사실의 기록」). 같은 로그인을 두 끝 자리(저장한 로그인을
+     * 넣은 끝과 카드의 끝)가 함께 지나도 한 번만 적게 하려는 것이다. origin 은 다시 로그인의 실행이 있으면 그것이고 없으면 카드를 낸 실행이다. 둘 다
+     * 없거나 켠 사이트가 없으면 적지 않는다. 적기가 실패해도 로그인 흐름을 막지 않는다.
+     */
+    void reportKept(LoginKeepRecords records) {
+        List<String> sites;
+        synchronized (keptSites) {
+            sites = List.copyOf(keptSites);
+            keptSites.clear();
+        }
+        Long origin = originExecutionId != null ? originExecutionId : judgeOrigin;
+        if (origin == null || sites.isEmpty()) {
+            return;
+        }
+        try {
+            records.kept(userId, origin, sites);
+        } catch (RuntimeException ex) {
+            log.warn("login keep record failed sites={} kind={}", sites.size(), ex.getClass().getSimpleName());
+        }
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -7,6 +8,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
@@ -54,6 +56,7 @@ public class SavedLoginFill {
     private final LoginJudging judging;
     private final LoginFill loginFill;
     private final LoginEndCheck endCheck;
+    private final LoginKeepRecords keepRecords;
 
 
     /**
@@ -151,6 +154,12 @@ public class SavedLoginFill {
     }
 
 
+    /** 간편 로그인의 다시 로그인이 끝났을 때 켠 사이트를 적는다. */
+    void reportKept(LoginEntry entry) {
+        entry.reportKept(keepRecords);
+    }
+
+
     /** 사람이 카드에서 한 꺼내기다. 실행이 없다. 작업 기록을 남기지 못하면 넣지 않고 카드가 칸을 다시 보인다. */
     private Optional<Judged> forPerson(LoginEntry entry, boolean humanRetry) {
         try {
@@ -195,6 +204,9 @@ public class SavedLoginFill {
                 last = new Judged(LoginStep.SETTLED, last.form(), last.progress(), last.submitted());
             }
             outcome = last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED;
+            if (last.step() == LoginStep.DONE) {
+                entry.reportKept(keepRecords);
+            }
             return last;
         } finally {
             if (workLog[0] != null) {
@@ -271,7 +283,7 @@ public class SavedLoginFill {
     Optional<JudgeSlot.Result> keepSteps(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
         Optional<JudgeSlot.Result> now = shown;
         for (int i = 0; i < MAX_KEEP_ASKS && stage(now) == JudgeStage.KEEP_ASK; i++) {
-            if (judging.keep(entry, tab.tab(), now.get(), true) != BrowserLoginDriver.Keep.PRESSED) {
+            if (judging.keep(entry, tab.tab(), now.get(), true) != KeepPress.PRESSED) {
                 break;
             }
             driver.settle(entry.userId, tab.tab());

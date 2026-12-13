@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
@@ -265,10 +266,10 @@ public class LoginJudging {
      * 판단의 유지 동작(승인 화면의 기기 기억, 유지 질문 단추)을 그 탭에서 한다(login-keep 설계 「길마다 켜는 자리」). 값을 넣는 탭이고 이 흐름에서 우리가 값을
      * 제출한 뒤일 때만 한다(설계 「켜고 누르는 경계」 5). 서버가 눌러 켰으면 켠 사이트에 넣은 화면의 등록 도메인을 더한다. 던지지 않는다.
      */
-    BrowserLoginDriver.Keep keep(LoginEntry entry, String tab, JudgeSlot.Result result, boolean dialog) {
+    KeepPress keep(LoginEntry entry, String tab, JudgeSlot.Result result, boolean dialog) {
         // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
         if (entry.progress.submitted().isEmpty() || entry.watch != null) {
-            return BrowserLoginDriver.Keep.NONE;
+            return KeepPress.NONE;
         }
         return press(entry, tab, result, dialog);
     }
@@ -284,7 +285,7 @@ public class LoginJudging {
             Optional<JudgeSlot.Result> now = nowOn(entry, tab);
             boolean ask = now.map(JudgeSlot.Result::judgment).filter(LoginJudgment::login).map(LoginJudgment::stage).filter(JudgeStage.KEEP_ASK::equals)
                 .isPresent();
-            if (ask && press(entry, tab, now.get(), true) == BrowserLoginDriver.Keep.PRESSED) {
+            if (ask && press(entry, tab, now.get(), true) == KeepPress.PRESSED) {
                 driver.settle(entry.userId, tab);
             }
         } catch (RuntimeException ex) {
@@ -293,19 +294,19 @@ public class LoginJudging {
     }
 
 
-    private BrowserLoginDriver.Keep press(LoginEntry entry, String tab, JudgeSlot.Result result, boolean dialog) {
+    private KeepPress press(LoginEntry entry, String tab, JudgeSlot.Result result, boolean dialog) {
         if (!tab.equals(entry.working().tab())) {
-            return BrowserLoginDriver.Keep.NONE;
+            return KeepPress.NONE;
         }
-        BrowserLoginDriver.Keep keep;
+        KeepPress keep;
         try {
             keep = driver.onTab(entry.userId, tab, connection -> driver.keep(connection, entry, result,
-                LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress), dialog)).orElse(BrowserLoginDriver.Keep.NONE);
+                LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress), dialog)).orElse(KeepPress.NONE);
         } catch (RuntimeException ex) {
             log.info("login keep failed kind={}", ex.getClass().getSimpleName());
-            return BrowserLoginDriver.Keep.NONE;
+            return KeepPress.NONE;
         }
-        if (keep == BrowserLoginDriver.Keep.PRESSED) {
+        if (keep == KeepPress.PRESSED) {
             entry.keptSites.add(entry.workingSite());
             if (dialog) {
                 entry.keepAskAt = clock.instant();
@@ -322,12 +323,12 @@ public class LoginJudging {
      * 누르지 않았으면 로그인을 마친 화면으로 보고 끝 처리로 간다.
      */
     private LoginCardState keepAsk(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
-        BrowserLoginDriver.Keep keep = keep(entry, tab, result, true);
-        if (keep == BrowserLoginDriver.Keep.PRESSED) {
+        KeepPress keep = keep(entry, tab, result, true);
+        if (keep == KeepPress.PRESSED) {
             return card(entry, tab, formState, true);
         }
         Instant pressedAt = entry.keepAskAt;
-        if (keep == BrowserLoginDriver.Keep.TRIED && (pressedAt == null || !result.judgedAt().isAfter(pressedAt))) {
+        if (keep == KeepPress.TRIED && (pressedAt == null || !result.judgedAt().isAfter(pressedAt))) {
             return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
                 formState.provider(), null, LoginCardState.SECONDARY);
         }

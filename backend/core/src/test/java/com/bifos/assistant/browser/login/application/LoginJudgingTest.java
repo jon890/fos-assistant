@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -159,7 +160,7 @@ class LoginJudgingTest {
     @DisplayName("제출 뒤 승인 화면은 카드를 보이기 전에 기기 기억을 켜고, 서버가 켰으면 켠 사이트에 더한다. 제출 전 승인 화면은 켜지 않는다")
     void approvalTurnsOnRemember() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(BrowserLoginDriver.Keep.PRESSED));
+        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.PRESSED));
         String answer = "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}";
         LoginEntry entry = keepEntry(true);
 
@@ -180,7 +181,7 @@ class LoginJudgingTest {
     @DisplayName("이미 켜져 있던 기기 기억은 켠 사이트에 더하지 않는다")
     void alreadyOnRememberIsNotKept() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(BrowserLoginDriver.Keep.ALREADY));
+        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.ALREADY));
         LoginEntry entry = keepEntry(true);
 
         keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}", driver)
@@ -194,8 +195,8 @@ class LoginJudgingTest {
     @DisplayName("유지 질문 단추를 누르면 누르기 차례를 올려 새 화면을 판단하는 동안 판단 중이고, 켠 사이트에 더한다")
     void keepAskIsPressedAndJudgedAgain() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(BrowserLoginDriver.Keep.PRESSED),
-            Optional.of(BrowserLoginDriver.Keep.TRIED));
+        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.PRESSED),
+            Optional.of(KeepPress.TRIED));
         LoginEntry entry = keepEntry(true);
 
         LoginCardState card = keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver)
@@ -212,13 +213,13 @@ class LoginJudgingTest {
     void unpressedKeepAskGoesToEnd() {
         String answer = "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}";
         BrowserLoginDriver refused = mock(BrowserLoginDriver.class);
-        when(refused.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(BrowserLoginDriver.Keep.NONE));
+        when(refused.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.NONE));
         LoginEntry entry = keepEntry(true);
         assertThat(keepJudging(mock(LoginElements.class), answer, refused).card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.SETTLED);
         assertThat(entry.keptSites).isEmpty();
 
         BrowserLoginDriver tried = mock(BrowserLoginDriver.class);
-        when(tried.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(BrowserLoginDriver.Keep.TRIED));
+        when(tried.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.TRIED));
         LoginEntry pressed = keepEntry(true);
         pressed.keepAskAt = Instant.parse("2026-12-05T23:59:00Z");
         assertThat(keepJudging(mock(LoginElements.class), answer, tried).card(pressed, "T1", form(), true).step()).isEqualTo(LoginStep.SETTLED);
@@ -250,7 +251,7 @@ class LoginJudgingTest {
     @DisplayName("「다 했어요」 뒤 유지 질문이면 우리가 제출하지 않았어도 유지 단추를 누르고 화면을 기다리며, 유지 질문이 아니면 누르지 않는다")
     void keepAskAfterScreenPressesOnlyKeepAsk() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(BrowserLoginDriver.Keep.PRESSED));
+        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.PRESSED));
         LoginEntry entry = keepEntry(false);
         entry.watch = () -> {
         };

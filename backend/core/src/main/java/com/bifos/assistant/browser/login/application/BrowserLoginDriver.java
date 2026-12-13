@@ -25,6 +25,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -91,18 +92,6 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 유지 누르기의 결과다. 켠 사이트에는 {@link #PRESSED} 만 센다(스펙 REQ3 의 "실제로 켰을 때만"). */
-    enum Keep {
-        /** 누르지 않았거나, 눌렀으나 켜지지 않았다. */
-        NONE,
-        /** 이미 켜져 있어 누르지 않았다. */
-        ALREADY,
-        /** 같은 문서의 같은 요소를 이미 해 봐서 다시 누르지 않았다. */
-        TRIED,
-        /** 서버가 눌러 켰다. 유지 질문 단추면 눌렀다. */
-        PRESSED
-    }
-
     /** 판단의 유지 요소와 그 문서다. */
     private record KeepTarget(LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
     }
@@ -116,31 +105,31 @@ public class BrowserLoginDriver {
      *
      * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 동의 낱말 확인에 그 대화 상자의 글 전체를 함께 본다
      */
-    Keep keep(CdpConnection connection, LoginEntry entry, JudgeSlot.Result judged, LoginScreenDigest digest, boolean dialog) {
+    KeepPress keep(CdpConnection connection, LoginEntry entry, JudgeSlot.Result judged, LoginScreenDigest digest, boolean dialog) {
         Optional<KeepTarget> target = keepTarget(entry, judged, digest, dialog);
         if (target.isEmpty()) {
-            return Keep.NONE;
+            return KeepPress.NONE;
         }
         LoginScreenDigest.Doc doc = target.get().doc();
         LoginScreenDigest.Element element = target.get().element();
         LoginScreenScript.Kept kept = LoginScreenScript.keep(connection, doc, element, dialog);
         if (!kept.ok() || ConsentWords.mentions(kept.consent())) {
-            return Keep.NONE;
+            return KeepPress.NONE;
         }
         if (!dialog && kept.checked()) {
-            return Keep.ALREADY;
+            return KeepPress.ALREADY;
         }
         if (!entry.keepTried.add(doc.timeOrigin() + ":" + element.n())) {
-            return Keep.TRIED;
+            return KeepPress.TRIED;
         }
         if (!press(connection, entry, kept.x(), kept.y())) {
-            return Keep.NONE;
+            return KeepPress.NONE;
         }
         if (dialog) {
-            return Keep.PRESSED;
+            return KeepPress.PRESSED;
         }
         LoginScreenScript.Kept after = LoginScreenScript.keep(connection, doc, element, false);
-        return after.ok() && after.checked() ? Keep.PRESSED : Keep.NONE;
+        return after.ok() && after.checked() ? KeepPress.PRESSED : KeepPress.NONE;
     }
 
 
@@ -150,16 +139,16 @@ public class BrowserLoginDriver {
      * 받지 못해 원격 화면의 사람에게 보이지 않기 때문이다(설계 DECISION14). 표시를 남기지 못하면 제출 감지가 켜짐을 받지 못하므로 켜지 않은 것으로 본다.
      * 읽기나 누르기가 실패하면 던진다.
      */
-    Keep keepBeforeScreen(LoginEntry entry, JudgeSlot.Result shown) {
+    KeepPress keepBeforeScreen(LoginEntry entry, JudgeSlot.Result shown) {
         return onTab(entry.userId, entry.working().tab(), connection -> {
             LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress);
-            Keep keep = keep(connection, entry, shown, digest, false);
-            if (keep != Keep.PRESSED) {
+            KeepPress keep = keep(connection, entry, shown, digest, false);
+            if (keep != KeepPress.PRESSED) {
                 return keep;
             }
             return keepTarget(entry, shown, digest, false).filter(target -> LoginScreenScript.markKeep(connection, target.doc(), target.element()))
-                .map(target -> Keep.PRESSED).orElse(Keep.NONE);
-        }).orElse(Keep.NONE);
+                .map(target -> KeepPress.PRESSED).orElse(KeepPress.NONE);
+        }).orElse(KeepPress.NONE);
     }
 
 

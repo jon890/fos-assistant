@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -200,7 +202,7 @@ class BrowserLoginDriverTest {
         assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
         SavedLogins saved = mock(SavedLogins.class);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved);
-        BrowserLogins logins = new BrowserLogins(driver, mock(LoginJudging.class), mock(LoginFill.class), mock(LoginSubmitWatch.class),
+        BrowserLogins logins = new BrowserLogins(driver, mock(LoginJudging.class), mock(LoginFill.class), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class),
             cards, BrowserLoginsTest.passthroughSteps(), clock);
         UUID key = UUID.randomUUID();
         logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", waiting.step(),
@@ -588,7 +590,7 @@ class BrowserLoginDriverTest {
     /** 서버 길의 유지 누르기가 누른 뒤 뜬 확인 창을 다루는 방법이다(login-keep 설계 「유지 누르기의 확인 창」, DECISION14). */
     @Nested
     @DisplayName("유지 누르기의 확인 창")
-    class KeepPress {
+    class KeepPressing {
 
         private final FakeCdp keepCdp = new FakeCdp();
         /** 마우스 호출의 응답이다. 창이 떠 있는 동안 Chrome 이 돌려주지 않는 것을 흉내 낸다. */
@@ -666,7 +668,7 @@ class BrowserLoginDriverTest {
         }
 
 
-        private BrowserLoginDriver.Keep press() {
+        private KeepPress press() {
             JudgeSlot.Result judged = new JudgeSlot.Result(
                 LoginJudgmentReader.read("{\"login\": true, \"stage\": \"credentials\", \"keep\": 2}", digest).orElseThrow(), digest, Instant.now());
             return keepDriver.keep(tab(), entry, judged, digest, false);
@@ -683,7 +685,7 @@ class BrowserLoginDriverTest {
         void confirmIsCanceledAndReread() {
             dialogType = "confirm";
 
-            assertThat(press()).isEqualTo(BrowserLoginDriver.Keep.NONE);
+            assertThat(press()).isEqualTo(KeepPress.NONE);
 
             assertThat(handled()).containsExactly(false);
             assertThat(entry.keeping).isFalse();
@@ -697,7 +699,7 @@ class BrowserLoginDriverTest {
             dialogType = "alert";
             keptAfterClose = true;
 
-            assertThat(press()).isEqualTo(BrowserLoginDriver.Keep.PRESSED);
+            assertThat(press()).isEqualTo(KeepPress.PRESSED);
 
             assertThat(handled()).containsExactly(true);
             assertThat(entry.keeping).isFalse();
@@ -707,7 +709,7 @@ class BrowserLoginDriverTest {
         @Test
         @DisplayName("창 열림 사건도 마우스 응답도 오지 않으면 제한 시간에 끝나 켜지 않은 것으로 보고, 공유 연결인 탭 연결은 닫지 않는다")
         void silentPressTimesOut() {
-            assertThat(press()).isEqualTo(BrowserLoginDriver.Keep.NONE);
+            assertThat(press()).isEqualTo(KeepPress.NONE);
 
             assertThat(closed.get()).isFalse();
             assertThat(handled()).isEmpty();

@@ -82,21 +82,22 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
      * {@code in} 절은 데이터베이스마다 다르게 동작한다.
      *
      * <p>플러그인이 보낸 모델 왕복 줄({@code MODEL_CALL}, {@code MODEL_TURN_END})은 빼고 읽는다. 작업 과정과 실행 트리 응답에 넣지 않는
-     * 관리자 측정 기록이다(docs/features/admin/response-time-trends/design.md). 그 줄은 {@link #findModelTrace} 로 읽는다.
+     * 관리자 측정 기록이다(docs/features/admin/response-time-trends/design.md). 그 줄은 {@link #findModelTrace} 로 읽는다. 로그인 유지를 켠 줄
+     * ({@code LOGIN_KEPT})도 답 끝 안내의 재료라 뺀다.
      */
     @Query("""
             select event from ExecutionEvent event
-             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END')
+             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT')
              order by event.executionId asc, event.sequence asc
             """)
     List<ExecutionEvent> findByExecutionIdInOrderByExecutionIdAscSequenceAsc(
         @Param("executionIds") Collection<Long> executionIds);
 
 
-    /** 실행 트리에서 모델 측정 줄을 뺀 마지막 사건 번호다. 사건이 없으면 0 이다. */
+    /** 실행 트리에서 모델 측정 줄과 로그인 유지 줄을 뺀 마지막 사건 번호다. 사건이 없으면 0 이다. */
     @Query("""
             select coalesce(max(event.id), 0) from ExecutionEvent event
-             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END')
+             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT')
             """)
     long lastTreeEventId(@Param("executionIds") Collection<Long> executionIds);
 
