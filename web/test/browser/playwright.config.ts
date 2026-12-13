@@ -42,7 +42,8 @@ export default defineConfig({
   ],
   webServer: {
     // 기본은 빌드한 서버다. `BROWSER_WEB_SERVER=dev` 면 개발 서버를 띄운다. 까닭은 web-server.ts 에 있다.
-    command: `node test/browser/web-server.ts ${WEB_PORT}`,
+    // 셸을 교체해 웹 서버의 PID가 Playwright가 만든 그룹의 ID와 같게 한다.
+    command: `exec node test/browser/web-server.ts ${WEB_PORT} --group-leader`,
     cwd: join(import.meta.dirname, "../.."),
     url: WEB_BASE_URL,
     reuseExistingServer: false,
