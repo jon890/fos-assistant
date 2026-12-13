@@ -104,6 +104,26 @@ class LoginDialogsTest {
 
 
     @Test
+    @DisplayName("서버가 유지 선택을 누르는 동안 뜬 창은 카드 흐름의 창 받기가 적지도 닫지도 않고, 누르기를 마치면 다시 받는다")
+    void keepingSkipsCardDialogs() {
+        LoginEntry entry = entry();
+        entry.pressed();
+        entry.keeping = true;
+
+        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "alert", "유지 안내"), entry, connection, opened::add);
+        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "confirm", "로그인 상태를 유지할까요?"), entry, connection, opened::add);
+
+        verify(connection, never()).send(eq("Page.handleJavaScriptDialog"), any());
+        assertThat(entry.dialogText).isNull();
+        assertThat(entry.dialogOpen).isFalse();
+        assertThat(opened).isEmpty();
+        entry.keeping = false;
+        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "confirm", "정말 나갈까요?"), entry, connection, opened::add);
+        assertThat(entry.dialogOpen).isTrue();
+    }
+
+
+    @Test
     @DisplayName("닫지 않은 확인 창이 떠 있으면 카드 판단은 요약을 읽지 않고 큰 화면 단추의 UNKNOWN 이다")
     void openDialogMakesCardUnknown() {
         LoginElements elements = mock(LoginElements.class);

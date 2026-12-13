@@ -139,6 +139,49 @@ class LoginScreenScriptTest {
     }
 
 
+    @Test
+    @DisplayName("유지 선택 읽기와 표시 명령은 요소 서명을 담고, 유지 질문 단추면 대화 상자 글을 읽으라는 표시를 함께 보낸다")
+    void keepCommands() {
+        LoginScreenDigest.Element box = new LoginScreenDigest.Element(4, "input", "checkbox", "", "로그인 상태 유지");
+
+        JsonNode keep = LoginScriptCommand.of(LoginScreenScript.keep(12.5, box, true));
+        JsonNode mark = LoginScriptCommand.of(LoginScreenScript.markKeep(12.5, box));
+
+        assertThat(keep.path("op").asString()).isEqualTo("keep");
+        assertThat(keep.path("n").asInt()).isEqualTo(4);
+        assertThat(keep.path("type").asString()).isEqualTo("checkbox");
+        assertThat(keep.path("dialog").asBoolean()).isTrue();
+        assertThat(LoginScriptCommand.of(LoginScreenScript.keep(12.5, box, false)).path("dialog").asBoolean(true)).isFalse();
+        assertThat(mark.path("op").asString()).isEqualTo("markKeep");
+        assertThat(mark.path("label").asString()).isEqualTo("로그인 상태 유지");
+    }
+
+
+    @Test
+    @DisplayName("유지 선택 답은 켜져 있으면 좌표 없이도 성공이고, 꺼져 있으면 좌표가 있어야 누를 수 있으며, 문서 층이 다르면 실패다")
+    void readsKept() {
+        LoginScreenScript.Kept on = LoginScreenScript.kept(answer("{\"top\":true,\"ok\":true,\"checked\":true,\"consent\":\"로그인 상태 유지\"}"), true);
+        LoginScreenScript.Kept off = LoginScreenScript.kept(answer("{\"top\":true,\"ok\":true,\"checked\":false,\"x\":3,\"y\":4,\"consent\":\"유지\"}"), true);
+
+        assertThat(on.ok()).isTrue();
+        assertThat(on.checked()).isTrue();
+        assertThat(on.consent()).isEqualTo("로그인 상태 유지");
+        assertThat(List.of(off.ok(), off.checked(), off.x(), off.y())).containsExactly(true, false, 3.0, 4.0);
+        assertThat(LoginScreenScript.kept(answer("{\"top\":true,\"ok\":true,\"checked\":false}"), true).ok()).isFalse();
+        assertThat(LoginScreenScript.kept(answer("{\"top\":false,\"ok\":true,\"checked\":true}"), true).ok()).isFalse();
+        assertThat(LoginScreenScript.kept(answer("{\"top\":false,\"ok\":true,\"checked\":true}"), false).ok()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("유지 선택 답을 로그에 찍어도 동의 낱말 확인에 쓰는 화면 글은 나오지 않는다")
+    void keptHidesConsentText() {
+        LoginScreenScript.Kept kept = LoginScreenScript.kept(answer("{\"top\":true,\"ok\":true,\"checked\":true,\"consent\":\"마케팅 정보 수신 동의\"}"), true);
+
+        assertThat(kept.toString()).doesNotContain("마케팅").contains("checked=true");
+    }
+
+
     private static String resource(String name) throws Exception {
         try (InputStream in = LoginScreenScriptTest.class.getResourceAsStream(name)) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);

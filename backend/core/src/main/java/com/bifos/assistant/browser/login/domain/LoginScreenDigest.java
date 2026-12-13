@@ -146,6 +146,12 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         public boolean link() {
             return tag.equals("a") || role.equals("link");
         }
+
+
+        /** 체크 상자나 스위치인가. 유지 선택이 될 수 있는 모양이다(docs/features/browser/login-keep/design.md 의 「판단 결과」). */
+        public boolean checkbox() {
+            return (tag.equals("input") && type.equals("checkbox")) || role.equals("checkbox") || role.equals("switch");
+        }
     }
 
 

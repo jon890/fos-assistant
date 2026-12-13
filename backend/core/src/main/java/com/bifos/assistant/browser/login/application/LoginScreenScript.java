@@ -128,6 +128,75 @@ final class LoginScreenScript {
     }
 
 
+    /**
+     * 같은 문서의 같은 번호와 서명인 유지 선택의 켜짐과 동의 낱말 확인 재료를 읽고, 꺼져 있으면 누를 좌표를 돌려주는 식이다(login-keep 설계 「화면 요약」).
+     * {@code dialog} 면 유지 질문 단추라 가장 가까운 대화 상자의 글도 읽는다.
+     */
+    static String keep(double origin, LoginScreenDigest.Element element, boolean dialog) {
+        Map<String, Object> command = new LinkedHashMap<>(at("keep", origin, element));
+        command.put("dialog", dialog);
+        return command(command);
+    }
+
+
+    /** 같은 문서의 같은 번호와 서명인 유지 선택에 서버가 켰다는 표시({@code data-fos-keep})를 남기는 식이다. 원격 화면의 제출 감지가 그 요소의 켜짐을 읽는다. */
+    static String markKeep(double origin, LoginScreenDigest.Element element) {
+        return command(at("markKeep", origin, element));
+    }
+
+
+    /**
+     * 유지 선택 읽기 식의 답이다. {@code ok} 이고 {@code checked} 면 이미 켜져 있고, {@code ok} 이고 켜져 있지 않으면 {@code x}, {@code y} 가 누를
+     * 좌표다. {@code consent} 는 동의 낱말 확인에만 쓰는 그 요소의 글이고 로그, 모델, 진행 기록에 남기지 않는다. {@link #toString()} 은 그 글을 내지 않는다.
+     */
+    record Kept(boolean ok, boolean checked, double x, double y, String consent) {
+
+
+        static final Kept MISSING = new Kept(false, false, 0, 0, "");
+
+        @Override
+        public String toString() {
+            return "Kept[ok=" + ok + ", checked=" + checked + ", 글 숨김]";
+        }
+    }
+
+
+    /** 유지 선택 읽기 식의 답을 읽는다. {@code top} 이 거짓이면 끼워진 화면의 답이어야 한다. 좌표는 그 문서 안 좌표다. */
+    static Kept kept(JsonNode result, boolean top) {
+        JsonNode value = LoginFormScript.value(result);
+        boolean ok = value.path("top").asBoolean(!top) == top && value.path("ok").asBoolean(false);
+        boolean checked = value.path("checked").asBoolean(false);
+        boolean placed = checked || value.path("x").isNumber() && value.path("y").isNumber();
+        return new Kept(ok && placed, checked, value.path("x").asDouble(), value.path("y").asDouble(), cut(value.path("consent").asString(""), 4_000));
+    }
+
+
+    /**
+     * 그 문서 유지 선택의 켜짐을 읽는다. 끼워진 화면이면 좌표를 최상위 화면 좌표로 바꾸고, 조상 화면이 덮었으면 {@code ok} 가 아니다. 화면 요약이 같은 등록
+     * 도메인의 끼워진 화면만 담으므로 다른 등록 도메인 화면의 요소는 여기 오지 않는다.
+     */
+    static Kept keep(CdpConnection connection, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element, boolean dialog) {
+        long context = context(connection, doc);
+        Kept local = kept(BrowserLoginDriver.evaluate(connection, context, keep(doc.timeOrigin(), element, dialog)), doc.top());
+        if (!local.ok() || local.checked() || doc.top()) {
+            return local;
+        }
+        try {
+            Located top = toTop(connection, doc.frameId(), local.x(), local.y());
+            return top.ok() ? new Kept(true, false, top.x(), top.y(), local.consent()) : Kept.MISSING;
+        } catch (CompletionException | IllegalStateException ex) {
+            return Kept.MISSING;
+        }
+    }
+
+
+    /** 그 문서의 유지 선택에 켰다는 표시를 남긴다. 남기지 못하면 거짓이다. */
+    static boolean markKeep(CdpConnection connection, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+        JsonNode value = LoginFormScript.value(BrowserLoginDriver.evaluate(connection, context(connection, doc), markKeep(doc.timeOrigin(), element)));
+        return value.path("top").asBoolean(!doc.top()) == doc.top() && value.path("ok").asBoolean(false);
+    }
+
+
     /** 같은 문서의 같은 번호와 서명인 고를 칸(select)에서 글이 {@code option} 인 선택지를 고르는 식이다. 간편인증 카드가 쓴다. */
     static String choose(double origin, LoginScreenDigest.Element element, String option) {
         Map<String, Object> command = new LinkedHashMap<>(at("choose", origin, element));
@@ -344,7 +413,7 @@ final class LoginScreenScript {
 
 
     private static int rank(LoginScreenDigest.Element element) {
-        if (List.of("input", "select", "textarea").contains(element.tag())) {
+        if (List.of("input", "select", "textarea").contains(element.tag()) || element.checkbox()) {
             return 0;
         }
         return element.button() ? 1 : element.link() ? 2 : 3;

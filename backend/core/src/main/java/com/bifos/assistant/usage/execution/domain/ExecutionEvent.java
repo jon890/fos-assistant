@@ -80,6 +80,9 @@ public class ExecutionEvent {
     /** 모델 왕복 줄의 턴과 요청 키 칸 길이다. SHA-256 소문자 16진수가 들어간다. */
     public static final int MODEL_KEY_LIMIT = 64;
 
+    /** 로그인 유지 줄의 사이트 모양이다. 등록 도메인만 받는다. */
+    private static final Pattern LOGIN_KEPT_SITE = Pattern.compile("[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+");
+
     /** 턴 종료 표식 줄의 요청 키다. SHA-256 16진수와 겹치지 않는다. */
     public static final String MODEL_TURN_END_KEY = "end";
 
@@ -252,6 +255,26 @@ public class ExecutionEvent {
         event.modelChildSession = childSession;
         event.receivedAt = receivedAt;
         return event;
+    }
+
+
+    /**
+     * 로그인 상태 유지를 켠 사이트 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다.
+     *
+     * @param site 등록 도메인. 소문자, 숫자, 점, 하이픈만 받아 JSON 글에 그대로 넣는다
+     * @throws IllegalArgumentException 등록 도메인 모양이 아니면
+     */
+    public static ExecutionEvent loginKept(Long executionId, int sequence, String site, Instant occurredAt) {
+        if (site == null || !LOGIN_KEPT_SITE.matcher(site).matches()) {
+            throw new IllegalArgumentException("login kept site is not a registrable domain");
+        }
+        return builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.LOGIN_KEPT)
+            .detail("{\"site\":\"" + site + "\"}")
+            .occurredAt(occurredAt)
+            .build();
     }
 
 
