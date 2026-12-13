@@ -162,7 +162,17 @@ public class SiteChanges {
     /** 재기동 전에 이미 로그인 호출을 시작했다면 전송 여부가 불분명하므로 사람에게 새 요청을 안내한다. */
     @EventListener(ApplicationReadyEvent.class)
     public void afterStart() {
-        transactions.executeWithoutResult(tx -> cards.interrupted());
+        long afterId = 0L;
+        while (true) {
+            var interrupted = cards.dispatches("CLAIMED", afterId, PageRequest.of(0, 32));
+            if (interrupted.isEmpty()) {
+                break;
+            }
+            for (var card : interrupted) {
+                afterId = card.id();
+                finishDispatch(card, true);
+            }
+        }
         recover();
     }
 
@@ -170,7 +180,7 @@ public class SiteChanges {
     /** 커밋과 로그인 호출 사이에 서버가 내려간 경우에만 다시 획득한다. 제출 여부가 모호한 호출은 재전송하지 않는다. */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void recover() {
-        cards.pending(PageRequest.of(0, 32)).forEach(this::dispatch);
+        cards.dispatches("PENDING", 0L, PageRequest.of(0, 32)).forEach(this::dispatch);
     }
 
 
@@ -178,16 +188,29 @@ public class SiteChanges {
         if (!Boolean.TRUE.equals(transactions.execute(tx -> cards.transition(card.id(), card.userId(), "PENDING", "CLAIMED") == 1))) {
             return;
         }
+        finishDispatch(card, false);
+    }
+
+
+    private void finishDispatch(ConnectorAction card, boolean interrupted) {
         String next = "DONE";
         try {
             var owner = users.findById(card.userId()).orElseThrow(SiteChanges::changed);
             var user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
             entry.requireWritable(user, card.conversationId());
             var plan = plan(card);
-            if (!sameBrowser(user, plan)) {
-                throw changed();
+            var origin = origin(card);
+            if (interrupted) {
+                // 이미 만들어진 로그인 시도를 먼저 찾는다. 외부 조작을 보냈는지 모르면 재전송하지 않는다.
+                if (!requests.getObject().alreadyRequested(user, origin, plan.site())) {
+                    next = "RETRY_REQUEST";
+                }
+            } else {
+                if (!sameBrowser(user, plan)) {
+                    throw changed();
+                }
+                requests.getObject().resume(user, origin, plan.site(), plan.tabId(), plan.guide());
             }
-            requests.getObject().resume(user, origin(card), plan.site(), plan.tabId(), plan.guide());
         } catch (RuntimeException ex) {
             next = "RETRY_REQUEST";
             log.warn("사이트 변경 뒤 로그인 확인 필요 card={} kind={}", card.publicId(), ex.getClass().getSimpleName());

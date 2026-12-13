@@ -233,9 +233,14 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     }
 
 
+    boolean alreadyRequested(CurrentUser user, AgentExecution origin, String site) {
+        return loginRequests.getObject().existingAt(user, origin.id(), site).isPresent();
+    }
+
+
     /** 저장한 탭이 다른 사이트로 바뀌었으면 그 화면에서 인증하지 않는다. */
     public void resume(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
-        if (protectedScreen(user.id()) || pages.read(user.id(), tabId)
+        if (!settings.enabled() || protectedScreen(user.id()) || pages.read(user.id(), tabId)
             .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
             throw BrowserLogins.busy();
         }
@@ -257,6 +262,16 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         if (!settings.enabled() || earlier.handoff() == null || replacement.publicId() == null) {
             return false;
         }
+        if (!user.id().equals(earlier.userId()) || !user.id().equals(replacement.userId()) || !gate.enterExpiry(user.id())) {
+            return false;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                gate.leaveExpiry(user.id());
+            }
+        });
+        users.findByIdForUpdate(user.id()).orElseThrow(BrowserLogins::busy);
         var targets = waiting(earlier);
         if (protectedScreen(user.id()) || loginWaits.move(user.id(), targets, replacement.publicId(), replacement.originExecutionId()) != targets.size()) {
             return false;

@@ -224,14 +224,14 @@ public class ConnectorAction {
     @Embedded
     private ActionGrant grant;
 
-    @Column(name = "login_activity_at")
+    @Column(name = "login_activity_at", updatable = false)
     private Instant loginActivityAt;
 
     @JdbcTypeCode(SqlTypes.BINARY)
-    @Column(name = "login_replacement_id", columnDefinition = "BINARY(16)")
+    @Column(name = "login_replacement_id", updatable = false, columnDefinition = "BINARY(16)")
     private UUID loginReplacementId;
 
-    @Column(name = "login_dispatch", length = 16)
+    @Column(name = "login_dispatch", updatable = false, length = 16)
     private String loginDispatch;
 
 
