@@ -40,6 +40,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -421,7 +422,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 action.attachOpener(bodies);
                 return logins.site(user.id(), action.publicId()).or(() -> ServiceConnectArgs.loginSiteOf(action))
                     .filter(site.get()::equals).isPresent();
-            }).max(java.util.Comparator.comparing(ConnectorAction::id));
+            }).max(Comparator.comparing(ConnectorAction::id));
         }
         Predicate<ConnectorAction> sameLogin = action -> site.isEmpty()
             || logins.site(user.id(), action.publicId()).filter(working -> !working.equals(site.get())).isEmpty();
