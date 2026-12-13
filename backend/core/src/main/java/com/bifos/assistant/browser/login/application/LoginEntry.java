@@ -513,13 +513,20 @@ final class LoginEntry {
     }
 
 
-    /** 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. */
+    /**
+     * 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. 그 제출의 유지 선택이 켜져 있지 않으면 앞서 켠 사이트
+     * 기록에서 그 사이트를 뺀다.
+     */
     void capture(LoginValues values, Instant now) {
         try {
             Optional<byte[]> password = values.get("password");
             if (password.isPresent() && !ended) {
                 valuesAt = valuesAt == null ? now : valuesAt;
                 keptByScreen = values.keep().orElse(null);
+                if (!Boolean.TRUE.equals(keptByScreen)) {
+                    // 사람이 유지를 끄고 냈거나 켜짐을 모르는 제출이다. 앞서 카드 제출에서 켠 기록도 이 제출로 무효다(login-keep 설계 「원격 화면」)
+                    keptSites.remove(workingSite());
+                }
                 byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
                 Optional.ofNullable(captured.getAndSet(new LoginCredentials(username, password.get().clone())))
                     .ifPresent(LoginCredentials::wipe);

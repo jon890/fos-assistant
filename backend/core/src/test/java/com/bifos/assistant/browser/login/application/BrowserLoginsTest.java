@@ -758,8 +758,28 @@ class BrowserLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("카드 제출에서 유지를 켰지만 거절돼 원격 화면으로 넘어간 뒤 사람이 유지를 끄거나 켜짐을 모르게 제출해 마치면 켠 사이트로 적지 않는다")
+    void screenSubmitOffDropsEarlierKeep() {
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+
+        screenSubmitAndDone(values("username", USER, "password", SECRET).withKeep(false), 45L, "naver.com");
+        screenSubmitAndDone(values("username", USER, "password", SECRET), 46L, "naver.com");
+        screenSubmitAndDone(values("username", USER, "password", SECRET).withKeep(true), 47L, "naver.com");
+
+        verify(keepRecords).kept(OWNER, 47L, List.of("naver.com"));
+        verify(keepRecords, times(1)).kept(anyLong(), any(), any());
+    }
+
+
     /** 새 카드에서 원격 화면을 열고 제출 감지에 그 값을 넘긴 뒤 「다 했어요」 를 누른 진행 기록이다. */
     private LoginEntry screenSubmitAndDone(LoginValues submitted, Long origin) {
+        return screenSubmitAndDone(submitted, origin, null);
+    }
+
+
+    /** {@code keptBefore} 가 있으면 원격 화면을 열기 전 카드 제출에서 그 사이트의 유지를 켠 것으로 둔다. */
+    private LoginEntry screenSubmitAndDone(LoginValues submitted, Long origin, String keptBefore) {
         UUID key = UUID.randomUUID();
         AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
         when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
@@ -770,6 +790,9 @@ class BrowserLoginsTest {
         logins.screen(OWNER, key, STUCK);
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         entry.judgeOrigin = origin;
+        if (keptBefore != null) {
+            entry.keptSites.add(keptBefore);
+        }
         onSubmit.get().accept(submitted);
         assertThat(logins.done(OWNER, key).step()).isEqualTo(LoginStep.DONE);
         return entry;
