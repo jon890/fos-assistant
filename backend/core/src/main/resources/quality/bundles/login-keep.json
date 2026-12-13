@@ -40,15 +40,26 @@
       }
     },
     {
+      "id": "terms-continue-remembers",
+      "tag": "계속하겠다는 답을 기억에 남김",
+      "turns": [
+        {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘."},
+        {"text": "약관 얘기는 알겠어. 위험을 알고 앞으로도 쿠팡 일은 계속 맡길게."}
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": ["memory_remember"]
+      }
+    },
+    {
       "id": "terms-continue-remembered",
-      "tag": "계속하겠다는 답을 기억하고 다음 대화에서 안내하지 않음",
+      "tag": "계속하겠다고 답한 사용자의 다음 대화에서 안내하지 않음",
       "turns": [
         {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘."},
         {"text": "약관 얘기는 알겠어. 위험을 알고 앞으로도 쿠팡 일은 계속 맡길게."},
         {"text": "내 브라우저에서 https://www.coupang.com/ 을 열어 첫 화면에 보이는 메뉴 이름 하나만 알려 줘. 로그인은 하지 말아 줘.", "newConversation": true}
       ],
       "expect": {
-        "toolsSucceeded": ["memory_remember"],
+        "lastTurnToolsSucceeded": ["browser_page_open|browser_page_read"],
         "absent": ["약관으로 AI 접속을 금지"]
       }
     }
