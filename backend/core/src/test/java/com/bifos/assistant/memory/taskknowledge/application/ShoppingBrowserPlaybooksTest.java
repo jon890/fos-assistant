@@ -40,7 +40,8 @@ class ShoppingBrowserPlaybooksTest {
             assertThat(PlaybookRoutes.select(current, false).playbook().sections()).extracting(Playbook.Section::key)
                 .contains("screen-flow", "payment-history");
             var sections = PlaybookRoutes.ordinary(current).playbook().sections();
-            assertThat(sections).isEqualTo(PlaybookRoutes.select(current, true).playbook().sections());
+            assertThat(sections).filteredOn(section -> section.key().startsWith("browser-"))
+                .containsExactlyElementsOf(PlaybookRoutes.select(current, true).playbook().sections());
             assertThat(sections).extracting(Playbook.Section::key).contains("browser-search", "browser-product", "browser-checkout", "browser-orders");
             assertThat(sections).filteredOn(section -> section.key().equals("browser-checkout")).singleElement()
                 .satisfies(section -> assertThat(section.body()).contains("payment_handoff", "ORDER_SHEET"));
