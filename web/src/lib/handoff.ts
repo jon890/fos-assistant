@@ -133,13 +133,14 @@ export const HANDOFF_TEXT: Record<
  */
 export type HandoffOutcome = "DONE" | "STOP" | "RETRY";
 
-/** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. */
+/** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. `CHECKING` 은 결제 넘기기를 닫고 서버가 결제 화면을 확인하는 중이다. */
 export type HandoffCloseResult =
   | "CONTINUE"
   | "RESUMED"
   | "CONNECTED"
   | "STOPPED"
   | "UNAVAILABLE"
+  | "CHECKING"
   | "ALREADY_CLOSED";
 
 const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
@@ -148,6 +149,7 @@ const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
   "CONNECTED",
   "STOPPED",
   "UNAVAILABLE",
+  "CHECKING",
   "ALREADY_CLOSED",
 ];
 

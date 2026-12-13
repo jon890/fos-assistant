@@ -84,6 +84,21 @@ test("작업 보드 조회 도구 둘은 보기만 했다는 문장이다", () =
   );
 });
 
+test("결제 넘기기 도구 둘은 화면을 넘기고 주문 내역을 확인하는 말로 보인다", () => {
+  assert.equal(
+    toolLabel("mcp__fos_assistant__payment_handoff", true),
+    "결제 화면을 넘기고 있어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__payment_handoff", false),
+    "결제 화면을 넘겼어요",
+  );
+  assert.equal(
+    toolLabel("mcp__fos_assistant__payment_orders_report", false),
+    "주문 내역을 확인했어요",
+  );
+});
+
 test("표에 없는 이름과 null 은 일반 문장이다", () => {
   assert.equal(toolLabel("fake-tool", true), "도구를 쓰고 있어요");
   assert.equal(toolLabel("fake-tool", false), "도구를 썼어요");
