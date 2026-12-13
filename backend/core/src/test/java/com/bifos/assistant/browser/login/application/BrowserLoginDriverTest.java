@@ -32,6 +32,13 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.Nested;
+import tools.jackson.databind.JsonNode;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -550,5 +557,136 @@ class BrowserLoginDriverTest {
         assertThat(typed.get(tab.tab())).as("같은 등록 도메인의 다른 호스트").containsExactly(USER, SECRET);
         assertThat(sameSite.submitted()).isTrue();
         assertThat(sameSite.progress().loginHost()).isEqualTo("m.naver.com");
+    }
+
+
+    /** 서버 길의 유지 누르기가 누른 뒤 뜬 확인 창을 다루는 방법이다(login-keep 설계 「유지 누르기의 확인 창」, DECISION14). */
+    @Nested
+    @DisplayName("유지 누르기의 확인 창")
+    class KeepPress {
+
+        private final FakeCdp keepCdp = new FakeCdp();
+        /** 마우스 호출의 응답이다. 창이 떠 있는 동안 Chrome 이 돌려주지 않는 것을 흉내 낸다. */
+        private final CompletableFuture<JsonNode> mouse = new CompletableFuture<>();
+        private final AtomicBoolean on = new AtomicBoolean();
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private BrowserLoginDriver keepDriver;
+        private LoginEntry entry;
+        private LoginScreenDigest digest;
+        /** 놓은 뒤 뜨는 창의 종류다. null 이면 창이 뜨지 않는다. */
+        private String dialogType;
+        /** 창을 닫으면 유지가 켜지는가. alert 뒤 누르기가 그대로 반영되는 사이트를 흉내 낸다. */
+        private boolean keptAfterClose;
+
+
+        @BeforeEach
+        void setUpKeep() {
+            BrowserTabControl tabs = mock(BrowserTabControl.class);
+            UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-13T00:00:00Z"));
+            ReflectionTestUtils.setField(browser, "id", 11L);
+            when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+            keepDriver = new BrowserLoginDriver(tabs, keepCdp, keepCdp, new BrowserLoginHold(), new BrowserUsage(),
+                new BrowserAgentTabs(keepCdp, Clock.systemUTC()));
+            keepDriver.keepWait(Duration.ofMillis(100));
+            keepCdp.pages.add(new CdpTarget("LOGIN1", "", "https://accounts.example.com/login"));
+            // 창 받기 연결이 창을 닫으면 마우스 응답이 풀리고 닫힘 사건이 온다
+            keepCdp.onSend = () -> {
+                FakeCdp.Sent last = keepCdp.sent.getLast();
+                if (last.method().equals("Page.handleJavaScriptDialog")) {
+                    on.set(keptAfterClose && Boolean.TRUE.equals(last.params().get("accept")));
+                    mouse.complete(JSON.createObjectNode());
+                    keepCdp.event("LOGIN1", "Page.javascriptDialogClosed", "{\"result\":false}");
+                }
+            };
+            entry = new LoginEntry(OWNER, Instant.now());
+            entry.site = "example.com";
+            entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
+            digest = new LoginScreenDigest("https://accounts.example.com/login", "", 1001, List.of(),
+                List.of(new LoginScreenDigest.Element(2, "input", "checkbox", "", "로그인 상태 유지")), List.of());
+        }
+
+
+        /** 값을 넣는 탭의 연결이다. 유지 읽기에는 켜짐으로 답하고, 놓기에는 창을 띄우며 응답을 붙잡는다. */
+        private CdpConnection tab() {
+            return new CdpConnection() {
+
+                @Override
+                public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
+                    return switch (method) {
+                        case "Page.getFrameTree" -> done("{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
+                        case "Page.createIsolatedWorld" -> done("{\"executionContextId\":7}");
+                        case "Runtime.evaluate" -> done("{\"result\":{\"value\":{\"top\":true,\"ok\":true,\"checked\":" + on.get()
+                            + ",\"x\":5,\"y\":6,\"consent\":\"로그인 상태 유지\"}}}");
+                        case "Input.dispatchMouseEvent" -> {
+                            if ("mouseReleased".equals(params.get("type")) && dialogType != null) {
+                                keepCdp.event("LOGIN1", "Page.javascriptDialogOpening", "{\"type\":\"" + dialogType + "\",\"message\":\"m\"}");
+                            }
+                            yield "mouseReleased".equals(params.get("type")) ? mouse : done("{}");
+                        }
+                        default -> done("{}");
+                    };
+                }
+
+
+                @Override
+                public void close() {
+                    closed.set(true);
+                }
+            };
+        }
+
+
+        private CompletableFuture<JsonNode> done(String json) {
+            return CompletableFuture.completedFuture(JSON.readTree(json));
+        }
+
+
+        private BrowserLoginDriver.Keep press() {
+            JudgeSlot.Result judged = new JudgeSlot.Result(
+                LoginJudgmentReader.read("{\"login\": true, \"stage\": \"credentials\", \"keep\": 2}", digest).orElseThrow(), digest, Instant.now());
+            return keepDriver.keep(tab(), entry, judged, digest, false);
+        }
+
+
+        private List<Object> handled() {
+            return keepCdp.sent("Page.handleJavaScriptDialog").stream().map(sent -> sent.params().get("accept")).toList();
+        }
+
+
+        @Test
+        @DisplayName("누른 뒤 confirm 이 뜨면 취소로 닫고 켜짐을 다시 읽어, 켜지지 않았으면 켜지 않은 것으로 보고 누르는 중 표시를 내린다")
+        void confirmIsCanceledAndReread() {
+            dialogType = "confirm";
+
+            assertThat(press()).isEqualTo(BrowserLoginDriver.Keep.NONE);
+
+            assertThat(handled()).containsExactly(false);
+            assertThat(entry.keeping).isFalse();
+            assertThat(keepCdp.connected("LOGIN1")).as("창 받기 연결은 마치면 닫는다").isFalse();
+        }
+
+
+        @Test
+        @DisplayName("누른 뒤 alert 이 뜨면 확인으로 닫고, 다시 읽어 켜져 있으면 서버가 켠 것으로 본다")
+        void alertIsAcceptedAndKept() {
+            dialogType = "alert";
+            keptAfterClose = true;
+
+            assertThat(press()).isEqualTo(BrowserLoginDriver.Keep.PRESSED);
+
+            assertThat(handled()).containsExactly(true);
+            assertThat(entry.keeping).isFalse();
+        }
+
+
+        @Test
+        @DisplayName("창 열림 사건도 마우스 응답도 오지 않으면 제한 시간에 끝나 켜지 않은 것으로 보고, 공유 연결인 탭 연결은 닫지 않는다")
+        void silentPressTimesOut() {
+            assertThat(press()).isEqualTo(BrowserLoginDriver.Keep.NONE);
+
+            assertThat(closed.get()).isFalse();
+            assertThat(handled()).isEmpty();
+            assertThat(entry.keeping).isFalse();
+        }
     }
 }

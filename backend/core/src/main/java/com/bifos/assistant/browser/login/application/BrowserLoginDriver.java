@@ -7,6 +7,15 @@ import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.CompletableFuture;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
+import com.bifos.assistant.browser.login.domain.ConsentWords;
+import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
@@ -60,6 +69,8 @@ public class BrowserLoginDriver {
     private final Map<CdpConnection, String> connectionTabs = new ConcurrentHashMap<>();
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
+    /** 유지 누르기가 마우스 호출의 응답이나 창 열림을 기다리는 상한이다(login-keep 설계 「누르기 응답 기다림」). 테스트가 줄인다. */
+    private volatile Duration keepWait = Duration.ofSeconds(2);
 
 
     /** 판정 간격, 바뀐 화면이 이어져야 하는 시간({@code SETTLED} 은 따로), 제출 뒤나 탭을 연 뒤 기다리는 상한이다. */
@@ -71,6 +82,161 @@ public class BrowserLoginDriver {
     /** 기다리는 시간을 바꾼다. 테스트가 쓴다. */
     void timing(Duration poll, Duration stable, Duration settled, Duration limit) {
         this.timing = new Timing(poll, stable, settled, limit);
+    }
+
+
+    /** 유지 누르기의 기다림 상한을 바꾼다. 테스트가 쓴다. */
+    void keepWait(Duration wait) {
+        this.keepWait = wait;
+    }
+
+
+    /** 유지 누르기의 결과다. 켠 사이트에는 {@link #PRESSED} 만 센다(스펙 REQ3 의 "실제로 켰을 때만"). */
+    enum Keep {
+        /** 누르지 않았거나, 눌렀으나 켜지지 않았다. */
+        NONE,
+        /** 이미 켜져 있어 누르지 않았다. */
+        ALREADY,
+        /** 서버가 눌러 켰다. 유지 질문 단추면 눌렀다. */
+        PRESSED
+    }
+
+    /** 판단의 유지 요소와 그 문서다. */
+    private record KeepTarget(LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+    }
+
+
+    /**
+     * 판단이 고른 유지 선택이나 유지 질문 단추를 경계를 모두 지날 때만 누른다(login-keep 설계 「켜고 누르는 경계」, 「유지 누르기의 확인 창」 의 서버 길).
+     * {@code connection} 은 값을 넣는 탭({@link LoginEntry#working()})의 연결이어야 한다. 흐름 조건(그 단계에서 누를 때인지)은 부르는 쪽이 본다.
+     * 한 문서의 한 요소는 한 번만 누른다. 다시 오면 켜짐만 읽는다. 누른 뒤 뜬 {@code alert} 은 닫고 {@code confirm}, {@code prompt} 는 취소한다. 창의
+     * 글은 읽지도 적지도 않는다. 읽기나 누르기가 실패하면 던진다. 부르는 쪽이 켜지 않은 것으로 본다.
+     *
+     * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 동의 낱말 확인에 그 대화 상자의 글 전체를 함께 본다
+     */
+    Keep keep(CdpConnection connection, LoginEntry entry, JudgeSlot.Result judged, LoginScreenDigest digest, boolean dialog) {
+        Optional<KeepTarget> target = keepTarget(entry, judged, digest, dialog);
+        if (target.isEmpty()) {
+            return Keep.NONE;
+        }
+        LoginScreenDigest.Doc doc = target.get().doc();
+        LoginScreenDigest.Element element = target.get().element();
+        LoginScreenScript.Kept kept = LoginScreenScript.keep(connection, doc, element, dialog);
+        if (!kept.ok() || ConsentWords.mentions(kept.consent())) {
+            return Keep.NONE;
+        }
+        if (!dialog && kept.checked()) {
+            return Keep.ALREADY;
+        }
+        if (!entry.keepTried.add(doc.timeOrigin() + ":" + element.n())) {
+            return Keep.NONE;
+        }
+        if (!press(connection, entry, kept.x(), kept.y())) {
+            return Keep.NONE;
+        }
+        if (dialog) {
+            return Keep.PRESSED;
+        }
+        LoginScreenScript.Kept after = LoginScreenScript.keep(connection, doc, element, false);
+        return after.ok() && after.checked() ? Keep.PRESSED : Keep.NONE;
+    }
+
+
+    /** 판단이 고른 유지 선택이 지금 켜져 있는가. 제출 직전에 다시 읽는다. 찾지 못하면 거짓이고, 읽기가 실패하면 던진다. */
+    boolean keptNow(CdpConnection connection, LoginEntry entry, JudgeSlot.Result judged, LoginScreenDigest digest) {
+        return keepTarget(entry, judged, digest, false).map(target -> LoginScreenScript.keep(connection, target.doc(), target.element(), false))
+            .filter(kept -> kept.ok() && kept.checked() && !ConsentWords.mentions(kept.consent())).isPresent();
+    }
+
+
+    /**
+     * 모델 판단과 상관없이 코드가 보는 유지 누르기 경계다. 지금 화면이 {@code https} 최상위이고 그 줄의 등록 도메인 아래 공개 웹 주소이며, 판단한 화면과 같은
+     * 주소이고, 판단의 요소를 지금 화면에서 같은 문서의 같은 서명이나 서명이 하나만 맞는 요소로 찾았으며, 그 요소가 단계에 맞는 모양이고 쓸 수 있을 때만 찾는다.
+     * 끼워진 화면 요소는 그 화면도 같은 경계를 지나야 한다.
+     */
+    private static Optional<KeepTarget> keepTarget(LoginEntry entry, JudgeSlot.Result judged, LoginScreenDigest digest, boolean dialog) {
+        LoginJudgment judgment = judged == null ? null : judged.judgment();
+        if (judgment == null || judgment.keep() == null || !digest.https() || !LoginSites.belongs(digest.host(), entry.workingSite())
+            || BrowserTabControl.nonPublicAddress(digest.url()) || !judged.digest().url().equals(digest.url())) {
+            return Optional.empty();
+        }
+        Optional<LoginScreenDigest.Element> found = LoginFill.find(judged.digest(), digest, judgment.keep())
+            .filter(element -> !element.disabled() && (dialog ? element.button() : element.checkbox()));
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        LoginScreenDigest.Element element = found.get();
+        if (element.frame() != 0 && digest.inner(element.frame()).filter(inner -> inner.https() && LoginSites.belongs(inner.host(), entry.workingSite())
+            && !BrowserTabControl.nonPublicAddress(inner.url())).isEmpty()) {
+            return Optional.empty();
+        }
+        return digest.docOf(element).map(doc -> new KeepTarget(doc, element));
+    }
+
+
+    /**
+     * 그 좌표를 누른다. 같은 탭에 창 받기 연결을 따로 붙이고 진행 기록에 누르는 중 표시를 둔 뒤 누르고, 마우스 호출의 응답이나 창 열림 사건 중 먼저 오는 쪽까지
+     * {@link #keepWait} 안에서 기다린다. 창이 뜨면 {@code alert} 은 확인, 나머지는 취소로 닫는다. 창도 응답도 없이 시간이 다 되면 누르지 못한 것으로 본다.
+     * 공유 연결이라 시간이 다 되어도 {@code connection} 은 닫지 않는다. 창을 닫았으면 그 닫힘 사건까지 기다린 뒤 누르는 중 표시를 내린다. 카드 흐름의 창
+     * 받기가 늦게 받은 그 창을 사이트 거부 글로 적지 않게 하려는 것이다.
+     */
+    private boolean press(CdpConnection connection, LoginEntry entry, double x, double y) {
+        Optional<RunningBrowser> running = tabs.running(entry.userId);
+        if (running.isEmpty()) {
+            return false;
+        }
+        CompletableFuture<Boolean> opened = new CompletableFuture<>();
+        CompletableFuture<Boolean> closed = new CompletableFuture<>();
+        AtomicReference<CdpConnection> held = new AtomicReference<>();
+        long wait = keepWait.toMillis();
+        entry.keeping = true;
+        try (CdpConnection dialogs = connector.connect(running.get().cdp(), entry.working().tab(), event -> keepDialog(event, held.get(), opened, closed),
+            () -> {
+            })) {
+            held.set(dialogs);
+            dialogs.send("Page.enable", Map.of()).join();
+            CompletableFuture<JsonNode> mouse = connection.send("Input.dispatchMouseEvent", Map.of("type", "mousePressed", "x", x, "y", y, "button", "left",
+                "clickCount", 1)).thenCompose(
+                    ignored -> connection.send("Input.dispatchMouseEvent", Map.of("type", "mouseReleased", "x", x, "y", y, "button",
+                        "left", "clickCount", 1)));
+            try {
+                CompletableFuture.anyOf(mouse, opened).get(wait, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException ex) {
+                log.info("login keep press timed out");
+                return false;
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("login keep interrupted", ex);
+            } catch (ExecutionException ex) {
+                throw new CompletionException(ex.getCause());
+            }
+            if (opened.isDone()) {
+                // 창을 닫으면 마우스 응답이 풀린다. 닫힘 사건과 그 응답을 제한 안에서 기다린다
+                closed.completeOnTimeout(false, wait, TimeUnit.MILLISECONDS).join();
+                mouse.handle((ignored, failure) -> null).completeOnTimeout(null, wait, TimeUnit.MILLISECONDS).join();
+            }
+            return true;
+        } finally {
+            entry.keeping = false;
+        }
+    }
+
+
+    /** 유지 누르기 동안 그 탭의 확인 창 사건을 받는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. 창 글은 읽지 않는다. */
+    static void keepDialog(CdpEvent event, CdpConnection connection, CompletableFuture<Boolean> opened, CompletableFuture<Boolean> closed) {
+        if ("Page.javascriptDialogClosed".equals(event.method())) {
+            closed.complete(true);
+            return;
+        }
+        if (!"Page.javascriptDialogOpening".equals(event.method())) {
+            return;
+        }
+        boolean alert = "alert".equals(event.params().path("type").asString(""));
+        if (connection != null) {
+            connection.send("Page.handleJavaScriptDialog", Map.of("accept", alert));
+        }
+        log.info("login keep dialog closed kind={}", alert ? "alert" : "other");
+        opened.complete(true);
     }
 
 

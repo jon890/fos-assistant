@@ -111,8 +111,12 @@ public class LoginSubmitWatch {
     }
 
 
-    /** 확인 창 사건 하나를 진행 기록에 적는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. */
+    /** 확인 창 사건 하나를 진행 기록에 적는다. 서버가 유지 선택을 누르는 중이면 적지도 닫지도 않는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. */
     static void dialog(CdpEvent event, LoginEntry entry, CdpConnection connection, Consumer<Boolean> onOpen) {
+        if (entry.keeping) {
+            // 서버가 유지 선택을 누르는 중에 뜬 창은 그 누르기가 받아 닫는다(login-keep 설계 「유지 누르기의 확인 창」)
+            return;
+        }
         if ("Page.javascriptDialogClosed".equals(event.method())) {
             entry.dialogOpen = false;
             onOpen.accept(false);

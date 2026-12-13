@@ -18,9 +18,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -178,6 +180,15 @@ final class LoginEntry {
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
     Runnable dialogWatch;
+    /**
+     * 이 로그인 흐름에서 로그인 상태 유지를 켠 채 제출한 사이트(등록 도메인)다. 켠 차례를 지킨다. 값이 아니라 {@link #wipe()} 가 지우지 않고, 로그인이 끝날 때
+     * 실행 사건과 답 끝 안내에 쓴다(login-keep 설계 「켠 사실의 기록」).
+     */
+    final Set<String> keptSites = Collections.synchronizedSet(new LinkedHashSet<>());
+    /** 서버가 유지 선택을 누르는 중이다. 그동안 카드 흐름의 창 받기는 창을 적지도 닫지도 않는다(login-keep 설계 「유지 누르기의 확인 창」). */
+    volatile boolean keeping;
+    /** 유지 선택을 해 본 문서와 요소다. 한 문서에서 한 번만 해 본다. {@code timeOrigin} 과 요소 번호를 함께 적는다. */
+    final Set<String> keepTried = Collections.synchronizedSet(new HashSet<>());
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
