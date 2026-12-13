@@ -1,5 +1,5 @@
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
-import { existsSync, readdirSync, rmSync, writeSync } from "node:fs";
+import { existsSync, readdirSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 // CI 의 hermes job 과 같은 버전이어야 한다. 다른 버전이 깔려 있으면 맞춰 설치한 뒤 검사한다.
@@ -107,17 +107,8 @@ export function actions(ROOT: string) {
     );
   };
 
-  // 브라우저 빌드와 개발 서버가 남긴 검증 파일에는 지워진 라우트가 있을 수 있다.
   const checkWebTypes: Action = (out) =>
-    chain(
-      () => {
-        for (const types of [".next/types", ".next/dev/types"])
-          rmSync(join(web, types), { recursive: true, force: true });
-        return 0;
-      },
-      () => run("pnpm", ["--dir", web, "exec", "next", "typegen"], {}, out),
-      () => run("pnpm", ["--dir", web, "typecheck"], {}, out),
-    );
+    run("pnpm", ["--dir", web, "typecheck"], {}, out);
 
   const buildWeb: Action = (out) =>
     run(
@@ -172,8 +163,8 @@ export function actions(ROOT: string) {
         out,
       );
     };
-  // CI 의 hermes-python job 처럼 assistant.json 이 있는 플러그인마다 의존성과 생성 entry 를 준비한 뒤 테스트 하나만 돌린다.
-  const checkCatalog: Action = (out) => {
+  // CI 의 hermes-python job 처럼 assistant.json 이 있는 플러그인마다 의존성과 생성 entry 를 준비한 뒤 계약을 검사한다. 뒤의 카탈로그 검사도 이 빌드 결과를 쓴다.
+  const checkConnectorContracts: Action = (out) => {
     const connectors = join(ROOT, "connectors");
     const prepared = (
       existsSync(connectors)
@@ -194,11 +185,9 @@ export function actions(ROOT: string) {
       ]),
       () =>
         checkHermes(
-          [HERMES_YAML_REQUIREMENT],
+          HERMES_REQUIREMENTS,
           "-p",
-          "test_connector_argument_labels.py",
-          "-k",
-          "test_consumer_fixture_matches_actual_python_producer",
+          "test_connectors_contract.py",
         )(out),
     );
   };
@@ -261,7 +250,7 @@ export function actions(ROOT: string) {
     checkWebTypes,
     buildWeb,
     checkHermes,
-    checkCatalog,
+    checkConnectorContracts,
     checkContractFragments,
   };
 }
