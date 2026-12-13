@@ -1,11 +1,13 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSiteSummary;
+import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -15,6 +17,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 공용 파일과 해당 버전을 DB에서 함께 읽는다. */
@@ -77,6 +80,32 @@ public class ServicePlaybooks {
 
     public Optional<String> siteKey(String site) {
         return PlaybookFormat.siteKey(site, all());
+    }
+
+
+    /** 그 호스트가 속한 공용 playbook 의 약관 안내다. 그 사이트에 playbook 이 없거나 {@code terms} 절이 없으면 빈 값이다. */
+    public Optional<SiteTerms> termsForHost(String host) {
+        List<Playbook> playbooks = all();
+        return PlaybookFormat.siteKey(host, playbooks).flatMap(site -> terms(site, playbooks));
+    }
+
+
+    /**
+     * {@code terms} 절이 있는 모든 공용 playbook 의 약관 안내다. 사이트 key 차례다. 답을 저장하는 트랜잭션 안에서 불려도 그 트랜잭션에 참여하지 않는다. 읽다
+     * 난 예외가 답 저장 트랜잭션을 rollback-only 로 만들지 않게 하려는 것이다.
+     */
+    @Transactional(readOnly = true, propagation = Propagation.NOT_SUPPORTED)
+    public List<SiteTerms> allTerms() {
+        List<Playbook> playbooks = all();
+        return playbooks.stream().map(playbook -> terms(playbook.site(), playbooks)).flatMap(Optional::stream).toList();
+    }
+
+
+    private static Optional<SiteTerms> terms(String siteKey, List<Playbook> playbooks) {
+        return playbooks.stream().filter(playbook -> playbook.site().equals(siteKey) && !playbook.common() && !playbook.domains().isEmpty())
+            .findFirst().flatMap(playbook -> playbook.sections().stream().filter(section -> PlaybookFormat.TERMS.equals(section.key())).findFirst()
+                .flatMap(section -> section.body().lines().map(String::strip).filter(line -> !line.isEmpty()).findFirst())
+                .flatMap(notice -> LoginSites.site(playbook.domains().getFirst()).map(site -> new SiteTerms(siteKey, site, notice))));
     }
 
 

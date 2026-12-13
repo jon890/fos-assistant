@@ -24,12 +24,14 @@ import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.DelegationWakeEnabled;
+import com.bifos.assistant.testsupport.TestPlaybookData;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -66,6 +68,8 @@ class LoginKeepNoticeTurnTest {
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
     private static final String COUPANG_LINE = "쿠팡 로그인 상태 유지를 켜 두었어요";
     private static final String KAKAO_LINE = "카카오 로그인 상태 유지를 켜 두었어요";
+    /** 쿠팡 공용 playbook 의 terms 절 첫 줄이다. 마이그레이션 시드가 넣는다. */
+    private static final String COUPANG_TERMS = "쿠팡은 약관으로 AI 접속을 금지해 계정 이용이 제한될 수 있어요";
 
     @Autowired
     ChatService chat;
@@ -115,6 +119,9 @@ class LoginKeepNoticeTurnTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    TaskKnowledgeTrail siteVisits;
+
     private CurrentUser dad;
     private Agent chief;
 
@@ -129,6 +136,7 @@ class LoginKeepNoticeTurnTest {
         conversations.findAll().forEach(it -> awaitIdle(it.id()));
         stub().reset();
         deleteRows();
+        TestPlaybookData.seedTerms(jdbc);
         AppUser user = users.save(AppUser.of("dad@example.com", "dad", 1L, UserRole.MEMBER));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         chief = primaries.make(user, agents.save(agent("dad", "비서", user.id())));
@@ -319,6 +327,123 @@ class LoginKeepNoticeTurnTest {
 
         assertThat(answerOf(turn.executionId()).content()).isEqualTo("카카오 일정을 확인했어요\n\n" + KAKAO_LINE);
         assertThat(keptJson()).isEqualTo("{\"keep\":[\"kakao.com\"]}");
+    }
+
+
+    @Test
+    @DisplayName("쿠팡을 연 예약 작업 답 끝에 약관 안내 문장이 한 줄 붙고 site_notices.terms 에 적히며, 다음 예약 작업 답에는 다시 붙지 않는다")
+    void appendsTermsLineToFirstScheduledAnswerOnly() {
+        stub().willReturn(result("run-1", "쿠팡 특가를 정리했어요"));
+        visitDuringRun("www.coupang.com");
+        ChatTurn first = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 특가 알려 줘", null, event -> {
+        });
+        assertThat(answerOf(first.executionId()).content()).isEqualTo("쿠팡 특가를 정리했어요\n\n" + COUPANG_TERMS);
+        assertThat(keptJson()).isEqualTo("{\"terms\":[\"coupang.com\"]}");
+
+        stub().willReturn(result("run-2", "오늘의 쿠팡 특가예요"));
+        visitDuringRun("www.coupang.com");
+        ChatTurn next = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 특가 알려 줘", null, event -> {
+        });
+        assertThat(answerOf(next.executionId()).content()).as("한 번 보인 사이트에는 다시 붙지 않는다").isEqualTo("오늘의 쿠팡 특가예요");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에서 유지도 켜고 쿠팡도 열었으면 유지 줄 다음에 약관 줄이 붙는다")
+    void appendsKeepLineThenTermsLine() {
+        stub().willReturn(result("run-1", "주문을 확인했어요"));
+        stub().beforeAwait(() -> {
+            AgentExecution run = running();
+            keptRecords.kept(dad.id(), run.id(), List.of("coupang.com"));
+            siteVisits.visitScreen(run.id(), "www.coupang.com");
+            stub().beforeAwait(() -> {
+            });
+        });
+
+        ChatTurn scheduled = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 주문 확인해 줘", null, event -> {
+        });
+
+        assertThat(answerOf(scheduled.executionId()).content()).isEqualTo("주문을 확인했어요\n\n" + COUPANG_LINE + "\n" + COUPANG_TERMS);
+        assertThat(keptJson()).isEqualTo("{\"keep\":[\"coupang.com\"],\"terms\":[\"coupang.com\"]}");
+    }
+
+
+    @Test
+    @DisplayName("대화 답에는 Control Plane 이 약관 줄을 붙이지 않고, 비서가 답에 안내 문장을 썼을 때만 site_notices.terms 에 적으며, 그 뒤 예약 작업 답에는 붙지 않는다")
+    void conversationAnswerRecordsTermsOnlyWhenAssistantWroteIt() {
+        stub().willReturn(result("run-1", "쿠팡 검색 결과예요"));
+        visitDuringRun("www.coupang.com");
+        ChatTurn silent = chat.send(dad, room(), "쿠팡에서 생수 찾아 줘", "dad");
+        assertThat(answerOf(silent.executionId()).content()).as("대화 답에 줄을 붙이지 않는다").isEqualTo("쿠팡 검색 결과예요");
+        assertThat(keptJson()).as("보이지 않은 안내는 적지 않는다").isNull();
+
+        String written = "쿠팡 검색 결과예요\n\n" + COUPANG_TERMS;
+        stub().willReturn(result("run-2", written));
+        visitDuringRun("www.coupang.com");
+        ChatTurn told = chat.send(dad, room(), "쿠팡에서 생수 찾아 줘", "dad");
+        assertThat(answerOf(told.executionId()).content()).as("비서가 쓴 답 그대로").isEqualTo(written);
+        assertThat(keptJson()).isEqualTo("{\"terms\":[\"coupang.com\"]}");
+
+        stub().willReturn(result("run-3", "쿠팡 특가예요"));
+        visitDuringRun("www.coupang.com");
+        ChatTurn scheduled = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 특가 알려 줘", null, event -> {
+        });
+        assertThat(answerOf(scheduled.executionId()).content()).as("대화에서 보인 사이트는 예약 결과에 다시 붙지 않는다").isEqualTo("쿠팡 특가예요");
+    }
+
+
+    @Test
+    @DisplayName("방문 기록이 없는 실행의 결과를 옮겨 온 답이라도 안내 문장이 있으면 보인 것으로 적는다")
+    void recordsNoticeCopiedFromOutOfScopeRun() {
+        String written = "조사원이 정리했어요. " + COUPANG_TERMS;
+        stub().willReturn(result("run-1", written));
+
+        chat.send(dad, room(), "쿠팡 조사 결과 알려 줘", "dad");
+
+        assertThat(keptJson()).isEqualTo("{\"terms\":[\"coupang.com\"]}");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 답에 비서가 이미 안내 문장을 썼으면 줄을 더 붙이지 않고 보인 것으로 적는다")
+    void scheduledAnswerWithNoticeIsNotRepeated() {
+        String written = "쿠팡 특가예요. " + COUPANG_TERMS;
+        stub().willReturn(result("run-1", written));
+        visitDuringRun("www.coupang.com");
+
+        ChatTurn scheduled = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 특가 알려 줘", null, event -> {
+        });
+
+        assertThat(answerOf(scheduled.executionId()).content()).isEqualTo(written);
+        assertThat(keptJson()).isEqualTo("{\"terms\":[\"coupang.com\"]}");
+    }
+
+
+    @Test
+    @DisplayName("약관 절이 없는 사이트를 연 예약 작업 답과 알릴 것 없는 예약 작업 답에는 약관 줄이 없고 기록도 없다")
+    void noTermsLineWithoutTermsSectionOrForSilentAnswer() {
+        stub().willReturn(result("run-1", "네이버 소식이에요"));
+        visitDuringRun("www.naver.com");
+        ChatTurn naver = chat.runScheduledTurn(dad, room(), null, "예약 작업", "네이버 소식 알려 줘", null, event -> {
+        });
+        assertThat(answerOf(naver.executionId()).content()).isEqualTo("네이버 소식이에요");
+
+        stub().willReturn(result("run-2", "[SILENT]"));
+        visitDuringRun("www.coupang.com");
+        ChatTurn silent = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 특가 알려 줘", null, event -> {
+        });
+        assertThat(answerOf(silent.executionId()).content()).isEqualTo("[SILENT]");
+        assertThat(keptJson()).isNull();
+    }
+
+
+    /** 가짜 Hermes 가 답을 돌려주기 전에, 지금 도는 실행이 화면 도구로 그 호스트를 연 것처럼 방문을 적는다. 한 번만 적는다. */
+    private void visitDuringRun(String host) {
+        stub().beforeAwait(() -> {
+            siteVisits.visitScreen(running().id(), host);
+            stub().beforeAwait(() -> {
+            });
+        });
     }
 
 
