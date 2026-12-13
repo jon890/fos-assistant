@@ -66,7 +66,11 @@ PR3에서 범용 브라우저가 이동 직후와 각 조작 직전에 현재 �
 
 ### 작업 지식 배포
 
-작업 지식을 추가하거나 바꾸는 PR마다 `backend/core/src/main/resources/playbooks/` 아래 새 버전 폴더에 원문을 두고 새 Java 시드 마이그레이션 하나로 공용 파일에 반영한다. [기존 초기화와 버전 관리](../../memory/task-knowledge/design.md)를 따르고, 이미 적용한 마이그레이션과 체크섬으로 잠긴 원문은 그대로 둔다. 새 설치와 기존 설치에서 같은 절이 보이는지, 관리자가 고친 최신 본문을 덮지 않는지 확인한다.
+작업 지식을 추가하거나 바꾸는 PR마다 `backend/core/src/main/resources/playbooks/` 아래 새 버전 폴더에 원문을 두고 새 Java 시드 마이그레이션 하나로 공용 파일에 반영한다. 이미 적용한 마이그레이션과 체크섬으로 잠긴 원문은 그대로 둔다.
+
+- 새 사이트는 [공용 파일 초기화](../../memory/task-knowledge/design.md#공용-playbook-초기화와-읽기-전환pr4b)를 따른다.
+- 기존 파일에는 [절을 덧붙이는 마이그레이션](../../../../backend/core/src/main/java/db/migration/V20261206142758__AppendPlaybookSections.java)처럼 관리자가 고친 최신 본문을 보존하고 없는 절만 덧붙인다. 보관한 파일은 건너뛴다.
+- `terms` 절은 [약관 안내](../../browser/login-keep/design.md#약관-안내)의 형식과 [쿠팡 약관 시드](../../../../backend/core/src/main/java/db/migration/V20261206142820__coupang_terms_playbook.java)를 참고한다. 새 설치와 기존 설치에서 같은 절이 보이는지 확인한다.
 
 ### 관리자 편집 뒤 반복 확인
 
