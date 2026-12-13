@@ -1,4 +1,4 @@
-## ADR-20261208 / purchase-approval-boundary: 쇼핑 구매는 금액 상한 없이 최종 결제 조건 카드에서 한 번 승인하고, 그 카드를 쓸 수 없을 때만 사람이 결제한다
+## ADR-20261208 / purchase-approval-boundary: 기존 승인 결제는 최종 조건을 한 번 승인하고 기본 비서의 새 구매와 예매는 사람이 결제한다
 
 - **status**: `accepted`
 - Date: 2026-12-08
