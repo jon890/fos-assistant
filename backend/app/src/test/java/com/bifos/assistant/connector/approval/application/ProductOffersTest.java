@@ -815,7 +815,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
 
         // 처음 한 번 계약을 읽는 시간은 일회 권한의 수명과 분리한다. 모든 응답은 실행이 끝난 뒤 대조한다.
-        var replies = new java.util.ArrayList<HttpResponse<String>>();
+        var replies = new ArrayList<HttpResponse<String>>();
         doAnswer(invocation -> {
             ConnectorApprovedExecution sent = invocation.getArgument(3);
             var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);

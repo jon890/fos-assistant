@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.synthetic.application;
 
+import java.util.UUID;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -139,7 +140,7 @@ class SyntheticOrdersTest {
         when(run.id()).thenReturn(8L);
         when(run.userId()).thenReturn(7L);
         when(run.conversationId()).thenReturn(2L);
-        var root = RunSession.syntheticSession(RunSession.newQualitySessionId(java.util.UUID.randomUUID()));
+        var root = RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID()));
         when(run.hermesSessionId()).thenReturn(root);
         var caller = new McpCaller(user, run, new McpCallContext(root, root, "one"));
         when(reads.taskKnowledgeRefs(List.of(8L))).thenReturn(List.of("file:1#browser-search@r4"), List.of("file:1#browser-search@r5"));

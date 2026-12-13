@@ -179,7 +179,12 @@ class StoreTools {
             title: read.title,
             page_text: read.text,
             elements: read.elements.map(
-              ({ effect, href, click_kind, ...row }) => row,
+              ({
+                effect: _effect,
+                href: _href,
+                click_kind: _clickKind,
+                ...row
+              }) => row,
             ),
           };
         }

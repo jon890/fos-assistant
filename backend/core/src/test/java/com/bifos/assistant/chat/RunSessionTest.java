@@ -2,6 +2,7 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,7 @@ class RunSessionTest {
     @Test
     @DisplayName("합성 문항을 위임하거나 압축해도 품질 실행과 격리 표시가 함께 남는다")
     void syntheticMarkSurvivesDelegation() {
-        var run = java.util.UUID.randomUUID();
+        var run = UUID.randomUUID();
         var normal = RunSession.newQualitySessionId(run);
         var root = RunSession.syntheticSession(normal);
         var child = RunSession.fresh().inQualityRunOf(root);

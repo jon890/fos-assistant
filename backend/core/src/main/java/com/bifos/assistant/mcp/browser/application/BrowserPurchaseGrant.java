@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import java.util.stream.Collectors;
+import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.shared.util.Sha256;
@@ -36,7 +38,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class BrowserPurchaseGrant {
-    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -48,7 +50,7 @@ public class BrowserPurchaseGrant {
     /** 마지막으로 모델에 보여 준 화면만 기억하고 본문과 입력값은 남기지 않는다. */
     public synchronized void remember(McpCaller caller, ScreenRead screen) {
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), screen.read().document(),
-            screen.read().elements().stream().collect(java.util.stream.Collectors.toMap(
+            screen.read().elements().stream().collect(Collectors.toMap(
                 row -> row.get("ref").toString(), row -> Sha256.hex(JSON.writeValueAsString(row))))));
         if (reads.size() > 1024) {
             reads.remove(reads.keySet().iterator().next());

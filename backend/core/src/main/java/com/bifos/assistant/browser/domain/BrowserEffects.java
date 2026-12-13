@@ -7,15 +7,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
     private static final Pattern SENSITIVE = Pattern.compile(
         "checkout|order|payment|paynow|(?:^|[^a-z])pay(?:[^a-z]|$)|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문|결제|인증|배송지|쿠폰|포인트");
-
-
-    private BrowserEffects() {
-    }
 
 
     public static boolean readable(String address) {
