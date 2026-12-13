@@ -437,6 +437,27 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("서비스 연결 로그인을 일반 로그인으로 교체해도 기다리던 작업은 새 카드의 완료를 받아 이어 간다")
+    void replacesServiceConnectLogin() throws InterruptedException {
+        enableLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var old = loginCard(row);
+        var original = loginCards.findByPublicId(old).orElseThrow();
+        jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE id = ?", ControlPlaneActions.SERVICE_CONNECT,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), original.id());
+
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+        var previous = loginCards.findByPublicId(old).orElseThrow();
+        assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
+        assertThat(previous.loginReplacementId()).isNotNull();
+        assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());
+        loginRequests.loggedIn(user(), "example.org");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).isEqualTo(clock.instant());
+    }
+
+
+    @Test
     @DisplayName("같은 사이트의 새 카드는 이전 기다림을 이어받고 자동 로그인 성공으로 한 번만 닫힌다")
     void sameSiteReplacementAndSuccess() throws InterruptedException {
         enableLoginLoop();

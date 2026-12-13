@@ -155,7 +155,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site, true);
         if (open.isPresent() && siteChanges.enabled()) {
-            var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site);
+            var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
             logins.unjudged(next.publicId(), user.id(), site);
             return REQUESTED;
         }
@@ -358,11 +358,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             return new ConnectRequested(REFRESHED, null);
         }
         alerts.blocked(user.id(), result);
-        if (connect == null) {
-            Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site(), true);
+        if (connect == null || siteChanges.enabled()) {
+            String site = connect == null ? result.site() : connect.site();
+            Optional<ConnectorAction> open = openCard(user, origin, tabId, site, true);
             // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
             if (open.isPresent() && siteChanges.enabled()) {
-                var next = replaceSameSite(user, origin, tabId, dedupeKey, guide, open.get(), result.site());
+                var next = replaceSameSite(user, origin, tabId, dedupeKey, guide, open.get(), site, connect);
                 logins.adopt(next.publicId(), user.id(), result);
                 return new ConnectRequested(REQUESTED, next.publicId());
             }
@@ -404,20 +405,23 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             // 따라가는 넘기기는 앞 카드가 닫힐 때 하위 작업의 다시 실행으로만 이어 간다. 대화 turn 의 넘기기는 따라가지 않는다
             return Optional.empty();
         }
-        List<ConnectorAction> open = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
-            .stream().filter(action -> siteChanges.enabled() || Objects.equals(action.conversationId(), origin.conversationId()))
+        boolean enabled = siteChanges.enabled();
+        Stream<String> tools = enabled ? Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.SERVICE_CONNECT)
+            : Stream.of(ControlPlaneActions.BROWSER_LOGIN);
+        List<ConnectorAction> open = tools.flatMap(tool -> actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, tool).stream())
+            .filter(action -> enabled ? action.status() == null : Objects.equals(action.conversationId(), origin.conversationId()))
             .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null)
-            .filter(action -> (siteChanges.enabled() ? own : sameSubtask(action, origin) == own) && waits.following(action.publicId()).isEmpty()).toList();
+            .filter(action -> (enabled ? own : sameSubtask(action, origin) == own) && waits.following(action.publicId()).isEmpty()).toList();
         if (open.isEmpty()) {
             return Optional.empty();
         }
         Optional<String> site = knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
-        if (siteChanges.enabled() && site.isPresent()) {
+        if (enabled && site.isPresent()) {
             return open.stream().filter(action -> {
                 action.attachOpener(bodies);
                 return logins.site(user.id(), action.publicId()).or(() -> ServiceConnectArgs.loginSiteOf(action))
                     .filter(site.get()::equals).isPresent();
-            }).reduce((first, second) -> second);
+            }).max(java.util.Comparator.comparing(ConnectorAction::id));
         }
         Predicate<ConnectorAction> sameLogin = action -> site.isEmpty()
             || logins.site(user.id(), action.publicId()).filter(working -> !working.equals(site.get())).isEmpty();
@@ -493,9 +497,10 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
 
     /** 새 카드를 먼저 저장해 공개 번호를 만든 뒤 앞 카드와 그 카드만 기다리던 작업을 한 트랜잭션에서 옮긴다. */
-    private ConnectorAction replaceSameSite(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String guide, ConnectorAction earlier, String site) {
+    private ConnectorAction replaceSameSite(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String guide, ConnectorAction earlier, String site, ServiceConnectArgs connect) {
         return transactions.execute(status -> {
-            ConnectorAction replacement = write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, loginArgs(site), guide, true);
+            String tool = connect == null ? ControlPlaneActions.BROWSER_LOGIN : ControlPlaneActions.SERVICE_CONNECT;
+            ConnectorAction replacement = write(user, origin, dedupeKey, tabId, tool, connect == null ? loginArgs(site) : connect, guide, true);
             if (!siteChanges.replaceSameSite(user, earlier, replacement)) {
                 throw new ApiException(ErrorCode.PLAN_CHANGED, "login card changed");
             }
