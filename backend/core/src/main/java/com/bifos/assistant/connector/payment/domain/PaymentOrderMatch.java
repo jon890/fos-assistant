@@ -77,10 +77,6 @@ public final class PaymentOrderMatch {
             : flow.orderSheet() == null ? null : flow.orderSheet().quantity();
         boolean ambiguous = false;
         for (PaymentOrderReport.Line line : report.orders()) {
-            if (line.source() != PaymentOrderReport.Source.ORDERS) {
-                ambiguous = true;
-                continue;
-            }
             When when = when(line, flow.orderSince(), zone);
             if (when == When.BEFORE) {
                 continue;
@@ -89,7 +85,7 @@ public final class PaymentOrderMatch {
                 if (!sameProductLoose(line.product(), product) || quantity != null && quantityDiffers(line, quantity)) {
                     continue;
                 }
-                if (when == When.AFTER && named(line.product())) {
+                if (when == When.AFTER && named(line.product()) && line.source() == PaymentOrderReport.Source.ORDERS) {
                     return Result.FOUND;
                 }
                 ambiguous = true;

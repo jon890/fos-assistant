@@ -140,6 +140,17 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("주문서 넘기기에서 이전 결제나 상품과 수량이 다른 결제만 있으면 일치하는 주문이 없다")
+    void unrelatedPaymentsDoNotObscureMissingOrder() {
+        var flow = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "무선 키보드 K10", List.of(), 1, 39_000L));
+        var history = report(timed("무선 키보드 K10", 39_000L, 1, SINCE.minusSeconds(1)),
+            timed("마우스", 39_000L, 1, SINCE), timed("무선 키보드 K10", 78_000L, 2, SINCE));
+
+        assertThat(PaymentOrderMatch.decide(flow, List.of(), history, ZONE)).isEqualTo(Result.NONE);
+    }
+
+
+    @Test
     @DisplayName("주문서 넘기기: 요약 없이 생긴 묶음은 상품을 대조하지 못해 애매다")
     void orderSheetWithoutSummaryIsAmbiguous() {
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, null);
