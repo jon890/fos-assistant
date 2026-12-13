@@ -177,6 +177,21 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("판단이 가입 단추를 확정으로 골라도 결제 확정류가 아니면 일회 권한을 쓰지 않는다")
+    void refusesOrdinaryButtonAsConfirmation() throws Exception {
+        var waiting = authenticationHanded();
+        var page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "가입하기"));
+        confirmTargetAs(page, new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+    }
+
+
+    @Test
     @DisplayName("판단이 확정 단추로 키패드 숫자 같은 비밀 칸 단추를 골라도 확정 claim 을 적지 않고 누르지 않는다")
     void refusesSecretKeypadAsConfirmTarget() throws Exception {
         var waiting = authenticationHanded();
@@ -196,7 +211,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @DisplayName("판단이 고른 확정 단추가 결제 확정류의 사람 몫 단추면 확정 전용 경로로 한 번 누른다")
     void pressesHumanOnlyPaymentButtonAsConfirm() throws Exception {
         var waiting = authenticationHanded();
-        PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "결제 확정", "human_only", true, "reason", "payment"));
+        PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "확인", "human_only", true, "reason", "financial_submit"));
         confirmTargetAs(page, new Values(true, true, 2, 15900L));
         doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
@@ -429,7 +444,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
     /** 넘긴 탭이 지금 화면이고 확정 단추 e1 이 있는 가짜 결제 화면을 읽게 한다. */
     private PageRead confirmPage(ConnectorAction waiting) {
-        return pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "결제 확정"));
+        return pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "결제 확정", "human_only", true, "reason", "payment"));
     }
 
 

@@ -438,7 +438,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private Map<String, Object> openPage(McpCaller caller, String url) {
         try {
             BrowserTabControl.requireWebAddress(url);
-            if (!BrowserEffects.canOpen(url)) {
+            if (!BrowserEffects.readable(url)) {
                 throw new IllegalArgumentException("읽기 전용 이동이 아닙니다.");
             }
         } catch (IllegalArgumentException ex) {
@@ -488,7 +488,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             String arrived = opened.get().url();
             try {
                 BrowserTabControl.requireWebAddress(arrived);
-                if (!BrowserEffects.canOpen(arrived)) {
+                if (!BrowserEffects.readable(arrived)) {
                     throw new IllegalArgumentException("이동한 주소가 읽기 범위를 벗어났습니다.");
                 }
             } catch (IllegalArgumentException ex) {

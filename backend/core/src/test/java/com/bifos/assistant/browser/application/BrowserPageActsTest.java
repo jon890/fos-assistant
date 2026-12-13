@@ -788,12 +788,15 @@ class BrowserPageActsTest {
         when(checkoutPages.blocked()).thenReturn(url -> true);
         String elements = """
             [{"ref":"e1","kind":"button","label":"결제 확정","effect":"locked","human_only":true,"reason":"payment"},
-            {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"}]""";
+            {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"},
+            {"ref":"e3","kind":"button","label":"가입하기","effect":"locked"}]""";
         show(elements);
         ScreenRead seen = tabs.read(OWNER, PURCHASE_SCOPE, List.of());
         var steps = List.of(PageStep.click("e1"));
         String screen = screen(elements, steps);
         assertThat(acts.act(OWNER, unread(), screen, steps, false, true, URL, LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.act(OWNER, unread(), screen, steps, false, LOG).done()).isZero();
+        assertThat(acts.confirmPayment(OWNER, seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.confirmPayment(OWNER, seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.confirmPayment(OWNER, seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.confirmPayment(OWNER, seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isOne();

@@ -326,8 +326,8 @@ export async function runAct(
     const payment = confirm || step.effect === "payment-dismiss";
     if (
       !row ||
-      (row.human &&
-        (!confirm || !["payment", "financial_submit"].includes(row.reason))) ||
+      row.human !== confirm ||
+      (confirm && !["payment", "financial_submit"].includes(row.reason)) ||
       step.allowHuman ||
       (step.free &&
         !row.free &&

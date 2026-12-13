@@ -1,4 +1,3 @@
-import { openableAddress } from "./page-read.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
@@ -202,7 +201,7 @@ export class ScreenService {
         inspected?.(body.url);
         // 요청받은 주소를 한 번 더 본다. 떠나는 화면의 주소는 보지 않는다
         allowSite(body.url, rules(body));
-        if (caller === "tool" && !openableAddress(body.url))
+        if (caller === "tool" && !readableAddress(body.url))
           throw new ScreenFailure("blocked_site");
         // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 빈 화면을 만든다
         const tab = page ?? (await windows.cdp.create(BLANK, signal));
@@ -217,7 +216,7 @@ export class ScreenService {
                 selected.session,
                 () => windows.closeOpened(tab.id),
                 ({ url, body: post }) => {
-                  if (post !== undefined || !openableAddress(url)) return false;
+                  if (post !== undefined || !readableAddress(url)) return false;
                   allowSite(url, rules(body));
                   return true;
                 },

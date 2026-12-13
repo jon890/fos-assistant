@@ -87,6 +87,14 @@ public record PageRead(
     }
 
 
+    /** 승인 조건과 일회 권한을 대조한 뒤에도 결제 확정류로 분류한 단추만 누른다. */
+    public boolean paymentConfirmation(String ref) {
+        return element(ref).filter(row -> "button".equals(row.get("kind")) && Boolean.TRUE.equals(row.get("human_only"))
+            && !Boolean.TRUE.equals(row.get("disabled")) && !Boolean.TRUE.equals(row.get("toggle"))
+            && List.of("payment", "financial_submit").contains(row.getOrDefault("reason", ""))).isPresent();
+    }
+
+
     /** 그 번호의 요소다. */
     public Optional<Map<String, Object>> element(String ref) {
         return elements.stream().filter(each -> ref.equals(each.get("ref"))).findFirst();

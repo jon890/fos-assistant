@@ -6,27 +6,20 @@ export function readableAddress(address: string) {
     /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|order[-_.\/]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
   try {
     const url = new URL(address);
+    // 내역 조회에서만 결제 서비스의 첫 호스트 레이블을 제외한다.
+    const history =
+      url.protocol === "https:" &&
+      url.hostname.startsWith("pay.") &&
+      url.pathname === "/pc/history";
     return (
       ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
       !url.password &&
-      !sensitive.test(url.hostname) &&
+      !sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
       !sensitive.test(decodeURIComponent(url.pathname)) &&
       !sensitive.test(decodeURIComponent(url.hash)) &&
       !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
     );
-  } catch {
-    return false;
-  }
-}
-
-// 결제 내역의 목록은 주소로 열 수 있지만 화면 조작은 여전히 잠근다.
-export function openableAddress(address: string) {
-  if (readableAddress(address)) return true;
-  try {
-    const url = new URL(address);
-    return url.protocol === "https:" && url.href === url.origin + url.pathname &&
-      /^\/(?:pc\/|m\/)?history\/?$/.test(url.pathname);
   } catch {
     return false;
   }
@@ -186,7 +179,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   };
   const withoutHash = (url) => String(url).split("#")[0];
   // 쓰기가 아닌 누르기인가. 켜고 끄는 요소, 눌림 표시 단추, 선택지·탭 모양, aria-expanded 링크, 사람 몫, 꺼진 요소, 제출 단추는 늘 쓰기다
-  const freeOf = (el, kind, row) => {
+  const freeOf = (el, kind, row, optionOpener) => {
     const role = roleOf(el);
     if (
       row.human_only ||
@@ -207,7 +200,8 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     }
     return (
       kind === "button" &&
-      (el.hasAttribute("aria-expanded") ||
+      (optionOpener ||
+        el.hasAttribute("aria-expanded") ||
         el.tagName.toLowerCase() === "summary")
     );
   };
@@ -379,19 +373,35 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       locked || protectedTarget(el) || el.disabled || el.closest("form") ||
       el.hasAttribute("onclick") || el.hasAttribute("download") ||
       el.hasAttribute("aria-pressed") || el.getAttribute("aria-disabled") === "true" ||
-      (el.innerText.trim() && clip(el.innerText) !== label) ||
+      (el.innerText?.trim() && clip(el.innerText) !== label) ||
       !/^(구매하기|바로구매|주문서로이동|주문서보기)$/.test(label.replace(/\s/g, ""))
     ) return null;
     if (el.tagName === "SUMMARY" && el.parentElement?.tagName === "DETAILS")
       return "purchase-details";
-    if (el.tagName === "BUTTON" && !financialHost(location.hostname) && el.type === "button" && !el.form &&
-        (el.getAttribute("aria-haspopup") === "dialog" || el.getAttribute("aria-expanded") === "false"))
-      return "purchase-dialog";
     if (el.tagName === "A" && el.protocol === "https:" && el.origin === location.origin &&
         el.href === location.origin + el.pathname && /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(el.pathname))
       return "purchase-link";
     return null;
   };
+  // 구매 단추라도 양식과 무관하고 펼치기 동작이 명시된 경우에만 옵션 창을 열 수 있다.
+  const opensOptions = (el, label) =>
+    /^(?:(?:구매하기|바로\s*구매)\s*){1,2}$/.test(label) &&
+    (!el.innerText?.trim() || clip(el.innerText) === label) &&
+    el.tagName === "BUTTON" &&
+    !el.form &&
+    !el.closest("form,[role=form]") &&
+    !el.matches(
+      "[form],[formaction],[formmethod],[formtarget],[type=submit],[type=reset]",
+    ) &&
+    !locked &&
+    !financialHost(location.hostname) &&
+    !protectedTarget(el) &&
+    (el.getAttribute("aria-expanded") === "false" ||
+      ["dialog", "listbox"].includes(el.getAttribute("aria-haspopup")) ||
+      el.popoverTargetElement ||
+      Object.values(el.dataset).some((value) =>
+        /^(buy|options?)[_-]open$/i.test(value),
+      ));
   const effectOf = (el, row, purchase) => {
     if (locked || protectedTarget(el)) return "locked";
     if (
@@ -411,13 +421,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     const kindOfEffect = () => {
       if (purchase) return purchase;
       if (row.click_kind && !form) return "wide";
-      if (
-        row.free_click &&
-        !form &&
-        tag === "button" &&
-        el.hasAttribute("aria-expanded")
-      )
-        return "expand";
+      if (row.free_click && !form && tag === "button") return "expand";
       if (el.hasAttribute("onclick")) return "blocked";
       if (tag === "a" && row.free_click && !el.hasAttribute("download"))
         return "link";
@@ -467,7 +471,9 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       continue;
     }
     const label = labelOf(el, kind);
-    const reason = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
+    const classified = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
+    const optionOpener = classified === "payment" && opensOptions(el, label);
+    const reason = classified;
     if (past) {
       more = true;
       if (!reason) continue;
@@ -492,7 +498,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     if (el.readOnly) row.readonly = true;
     // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
     if (kind === "link" && el.href) row.href = String(el.href);
-    const purchase = reason === "payment" ? purchaseEffect(el, label) : null;
+    const purchase = optionOpener ? "purchase-dialog" : reason === "payment" ? purchaseEffect(el, label) : null;
     if (reason && !purchase) {
       row.human_only = true;
       row.reason = reason;
@@ -522,7 +528,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       }
       row.options = names;
     }
-    if ((!purchase || purchase === "purchase-link") && freeOf(el, kind, row)) row.free_click = true;
+    if (purchase !== "purchase-details" && freeOf(el, kind, row, optionOpener)) row.free_click = true;
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !purchase) row.click_kind = clickKind;
     row.effect = effectOf(el, row, purchase);
@@ -557,8 +563,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       !el.matches("a[href]") &&
       command.payment.human === !!row.human_only &&
       (confirm
-        ? !row.human_only ||
-          ["payment", "financial_submit"].includes(row.reason)
+        ? row.human_only && ["payment", "financial_submit"].includes(row.reason)
         : !row.human_only && (!el.form || el.type === "button")) &&
       !protectedTarget(el, confirm);
     const moved =
