@@ -82,6 +82,10 @@ public class V20261206142824__shopping_browser_playbook extends BaseJavaMigratio
         PlaybookFormat.validateContent(site, body);
         try {
             var current = PlaybookFormat.parse(site, files);
+            if (current.sections().stream().anyMatch(section -> PlaybookFormat.TERMS.equals(section.key()))) {
+                // 새 원문의 마지막 약관 절 대신 관리자가 적은 문구를 유지한다.
+                body = body.split("\\n## 약관 \\{#terms}", 2)[0].stripTrailing();
+            }
             if (current.sections().stream().anyMatch(section -> section.key().startsWith("browser-"))) {
                 log.warn("관리자가 작성한 브라우저 요령을 유지합니다 site={}", site);
                 return;

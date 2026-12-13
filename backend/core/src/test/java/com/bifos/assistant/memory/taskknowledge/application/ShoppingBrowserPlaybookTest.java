@@ -32,7 +32,9 @@ class ShoppingBrowserPlaybookTest {
         migrate("20261206142824");
 
         var after = site();
-        assertThat(PlaybookRoutes.select(after, false).playbook()).isEqualTo(before.playbook());
+        assertThat(after.playbook().sections()).containsAll(before.playbook().sections());
+        assertThat(PlaybookRoutes.ordinary(after).playbook().sections()).filteredOn(section -> section.key().equals("terms"))
+            .singleElement().satisfies(section -> assertThat(section.body()).contains("로그인", "본인 확인", "결제", "대량 조회"));
         assertThat(jdbc.queryForObject("SELECT content FROM memory_revision WHERE document_key = ? AND revision = 7", String.class, MAIN)).isEqualTo(edited);
         assertThat(jdbc.queryForObject("SELECT revision FROM memory WHERE document_key = ?", Integer.class, MAIN)).isEqualTo(8);
         var sections = PlaybookRoutes.select(after, true).playbook().sections();
@@ -56,6 +58,20 @@ class ShoppingBrowserPlaybookTest {
 
         assertThat(main()).isEqualTo(before);
         assertThat(PlaybookRoutes.select(site(), true).playbook().sections()).extracting(Playbook.Section::body).containsExactly("관리자 안내");
+    }
+
+
+    @Test
+    @DisplayName("기존 약관 안내는 남겨 두고 브라우저 요령만 더한다")
+    void keepsEditedTerms() {
+        migrate("20261206142823");
+        jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", main() + "\n## 약관 {#terms}\n\n관리자 안내\n", MAIN);
+
+        migrate("20261206142824");
+
+        assertThat(PlaybookRoutes.ordinary(site()).playbook().sections()).filteredOn(section -> section.key().equals("terms"))
+            .singleElement().satisfies(section -> assertThat(section.body()).isEqualTo("관리자 안내"));
+        assertThat(main()).contains("{#browser-search}");
     }
 
 
