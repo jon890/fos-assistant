@@ -1882,3 +1882,34 @@ test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목�
     card.getByRole("button", { name: "화면에서 직접 할게요" }),
   ).not.toHaveClass(/underline/);
 });
+
+test("로그인 기한이 지나거나 이미 끝난 일은 카드에 이유만 남기고 로그인 조작과 대화 메시지를 추가하지 않는다", async ({
+  page,
+}) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "주문 내역 찾기", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: ["LOGIN_EXPIRED", "INVALID"].map((closedReason, i) => ({
+          ...HANDOFF,
+          handoffId: i ? ID.replace(/aa$/, "ab") : ID,
+          tab: null,
+          closedReason,
+          originExecutionId: executionId,
+        })),
+      }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const closed = page.getByTestId("closed-login");
+  await expect(closed).toHaveCount(2);
+  await expect(closed.first()).toContainText(
+    "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요.",
+  );
+  await expect(closed.last()).toContainText("이미 끝난 일");
+  await expect(closed.getByRole("button")).toHaveCount(0);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+});

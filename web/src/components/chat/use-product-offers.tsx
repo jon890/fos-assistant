@@ -19,6 +19,7 @@ export function useProductOffers({
   shownAnswers,
   inLines,
   timedOut,
+  expiredLogins,
   linesReady,
 }: {
   conversationId: string | null;
@@ -31,6 +32,7 @@ export function useProductOffers({
   inLines: ReadonlySet<string>;
   /** 시간 지남(`TIMED_OUT`)인 줄의 가장 새 카드 번호다. 주문서 전에 준비 시간이 지난 고른 카드도 이 표시로 「다시 찾기」 를 둔다 */
   timedOut: ReadonlySet<string>;
+  expiredLogins: ReadonlySet<string>;
   /**
    * 일 카드 목록 읽기가 답을 받았는가(실패 포함). 받기 전에는 어느 카드가 줄의 카드인지 몰라 답 아래와 맨 아래에 그리지 않는다. 먼저 답 아래에
    * 보였다가 줄 안으로 옮겨지지 않게 한다(rule-69). 읽기가 실패하면 줄을 그리지 않으므로 모든 카드를 줄 밖에 그린다
@@ -112,7 +114,7 @@ export function useProductOffers({
     <div key={offer.offerId} data-product-offer={offer.offerId}>
       <ProductOfferCard
         offer={offer}
-        inLine={inLines.has(offer.offerId)}
+        inLine={inLines.has(offer.offerId) && !expiredLogins.has(offer.offerId)}
         lineTimedOut={timedOut.has(offer.offerId)}
         onChanged={changed}
         approvalPick={approvalPick(offer)}
@@ -195,10 +197,17 @@ export function lineOfferSets(cards: readonly TaskCard[]) {
   const lines = cards.flatMap((card) => card.subtasks);
   return {
     inLines: new Set(lines.flatMap((line) => line.offerIds ?? [])),
+    expiredLogins: new Set(
+      lines.flatMap((line) =>
+        line.timedOut === "LOGIN" ? (line.offerIds ?? []) : [],
+      ),
+    ),
     timedOut: new Set(
       lines.flatMap((line) => {
         const latest = line.offerIds?.at(-1);
-        return line.state === "TIMED_OUT" && latest ? [latest] : [];
+        return line.state === "TIMED_OUT" && line.timedOut !== "LOGIN" && latest
+          ? [latest]
+          : [];
       }),
     ),
   };

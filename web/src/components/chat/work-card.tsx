@@ -204,7 +204,7 @@ function WorkCardHead({
       </span>
       <span
         data-testid="work-card-count"
-        className="shrink-0 text-muted-foreground"
+        className="min-w-0 text-muted-foreground"
       >
         {workCountText(card)}
       </span>

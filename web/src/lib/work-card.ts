@@ -78,8 +78,12 @@ export type SubtaskResult = {
 };
 
 /** 끝나지 않은 줄인가. 그만두기 단추는 이 줄에만 있다(spec REQ7) */
-export function subtaskOpen(state: SubtaskLineState): boolean {
+export function subtaskOpen({
+  state,
+  timedOut,
+}: Pick<SubtaskLine, "state" | "timedOut">): boolean {
   return (
+    timedOut !== "LOGIN" &&
     state !== "SUCCEEDED" &&
     state !== "FAILED" &&
     state !== "SKIPPED" &&
@@ -99,7 +103,15 @@ export function workCardName(card: Pick<TaskCard, "workTitle">): string {
 }
 
 /** 일 카드 머리의 상태 글이다. 끝난 카드에 반영하지 않은 칸이 남았으면 「일부 끝남」 이다(spec DECISION49) */
-export function workStateText(card: Pick<TaskCard, "state" | "partial">) {
+export function workStateText(
+  card: Pick<TaskCard, "state" | "partial"> &
+    Partial<Pick<TaskCard, "subtasks">>,
+) {
+  if (
+    card.state === "FAILED" &&
+    card.subtasks?.some((line) => line.timedOut === "LOGIN")
+  )
+    return "실패";
   return card.state === "SUCCEEDED" && card.partial
     ? "일부 끝남"
     : taskStateText(card.state);
@@ -110,7 +122,10 @@ export function workStateText(card: Pick<TaskCard, "state" | "partial">) {
  * 대기는 서버가 준 글(`다른 작업이 브라우저를 쓰는 중이에요 · 앞에 N건` 이나 `브라우저를 돌려주시면 이어 할게요`)이고, 없으면 앞에 선 수 없이 보인다.
  */
 export function subtaskStateText(
-  line: Pick<SubtaskLine, "state" | "progress">,
+  line: Pick<
+    SubtaskLine,
+    "state" | "progress" | "timedOut" | "loginExpiredSubtaskId"
+  >,
 ): string {
   switch (line.state) {
     case "RUNNING":
@@ -126,13 +141,15 @@ export function subtaskStateText(
     case "NEEDS_ACTION":
       return "확인이 필요해요";
     case "TIMED_OUT":
-      return "시간이 지났어요";
+      return line.timedOut === "LOGIN" ? "시간 지남" : "시간이 지났어요";
     case "SUCCEEDED":
       return "끝났어요";
     case "FAILED":
       return "실패했어요";
     case "SKIPPED":
-      return "앞 작업이 실패해 하지 않았어요";
+      return line.loginExpiredSubtaskId
+        ? "못 함 · 앞 작업의 로그인 시간이 지났어요."
+        : "앞 작업이 실패해 하지 않았어요";
     case "STOPPED":
       return "그만뒀어요";
   }
@@ -171,18 +188,24 @@ export function workCountText(
   const lines = card.subtasks;
   const count = (state: SubtaskLineState) =>
     lines.filter((line) => line.state === state).length;
+  const expired = lines.filter((line) => line.timedOut === "LOGIN").length;
   const parts = (
     [
       ["FAILED", "실패"],
+      ["TIMED_OUT", "시간 지남"],
       ["SKIPPED", "못 함"],
       ["STOPPED", "그만둠"],
     ] as const
   )
-    .map(([state, word]) => [count(state), word] as const)
+    .map(
+      ([state, word]) =>
+        [state === "TIMED_OUT" ? expired : count(state), word] as const,
+    )
     .filter(([n]) => n > 0)
     .map(([n, word]) => `${n}건 ${word}`);
   const ended =
-    card.state === "SUCCEEDED" ||
+    (card.state === "SUCCEEDED" && !expired) ||
+    (card.state === "TIMED_OUT" && expired && !lines.some(subtaskOpen)) ||
     card.state === "FAILED" ||
     card.state === "STOPPED";
   if (ended && parts.length > 0)

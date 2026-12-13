@@ -1,5 +1,6 @@
 "use client";
 
+import { loginExpiredText } from "./closed-login";
 import { BrowserWaitRow } from "./browser-wait-row";
 import { ChevronRight } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -57,7 +58,7 @@ export function WorkSubtaskRow({
     report !== null &&
     ((active && line.state === "NEEDS_ACTION") ||
       line.state === "TIMED_OUT" ||
-      (report.steps === true && subtaskOpen(line.state)) ||
+      (report.steps === true && subtaskOpen(line)) ||
       (line.state === "SUCCEEDED" &&
         reportPending(report) &&
         report.nextAction !== null));
@@ -77,7 +78,7 @@ export function WorkSubtaskRow({
   const logins = needs ? (actions.loginCardsOf?.(line.handoffIds) ?? []) : [];
   const stoppable =
     taskStoppable(card) &&
-    subtaskOpen(line.state) &&
+    subtaskOpen(line) &&
     actions.onStopSubtask !== undefined;
   // 보고가 있는 줄은 상태와 상관없이 펼쳐 보고를 보고, 보고가 없는 끝난 줄은 펼쳐 결과 글을 읽는다.
   const expandable =
@@ -142,15 +143,7 @@ export function WorkSubtaskRow({
           </div>
         ) : null}
       </div>
-      {summaryFirst ? null : (
-        <p
-          data-testid="work-subtask-state"
-          className="mt-0.5 line-clamp-2 min-w-0 break-words pl-7 text-muted-foreground"
-        >
-          {subtaskStateText(line)}
-        </p>
-      )}
-      <BrowserWaitRow line={line} className="mt-1 pl-7" />
+      {!summaryFirst && <RowState line={line} />}
       {summary !== null ? (
         <p
           data-testid="work-subtask-summary"
@@ -189,6 +182,23 @@ export function WorkSubtaskRow({
       ) : null}
       {stepped ? null : waits}
     </li>
+  );
+}
+
+function RowState({ line }: { line: SubtaskLine }) {
+  return (
+    <>
+      <p
+        data-testid="work-subtask-state"
+        className="mt-0.5 line-clamp-2 min-w-0 break-words pl-7 text-muted-foreground"
+      >
+        {subtaskStateText(line)}
+      </p>
+      {line.timedOut === "LOGIN" && (
+        <p className="mt-1 pl-7 text-muted-foreground">{loginExpiredText}</p>
+      )}
+      <BrowserWaitRow line={line} className="mt-1 pl-7" />
+    </>
   );
 }
 
