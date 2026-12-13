@@ -85,6 +85,7 @@ import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
@@ -184,7 +185,7 @@ class EvalRunnerTest {
                 outside, mock(ApprovalRetries.class)),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
-            new EvalPrimaryName(evaluationUsers, runs));
+            new EvalPrimaryName(evaluationUsers, runs), mock(SyntheticOrders.class));
         // 판정은 문항마다 계획 카드의 모양을 읽는다. 카드를 따로 정하지 않은 문항은 카드가 없는 대화다.
         when(taskCards.cards(any(), any())).thenReturn(new TaskCardsView(List.of(), null, List.of(), List.of()));
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
@@ -245,6 +246,18 @@ class EvalRunnerTest {
         } else {
             assertThat(result.failures()).as(scenario).containsExactly(failureCode);
         }
+    }
+
+
+    @Test
+    @DisplayName("평가 전용 사용자 확인이 실패한 합성 문항은 일반 대화나 구매 카드로 보내지 않는다")
+    void refusesSyntheticQuestionForUnverifiedUser() {
+        var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문", null, null)), null, false, null, null,
+            new EvalBundle.EvalSetup(null, null, "naver-store"));
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        verify(driver, never()).send(any(), any(), any(), anyList(), any(), any());
+        verify(driver, never()).send(any(), any(), any(), anyList(), any(), any(), any());
     }
 
 

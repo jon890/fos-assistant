@@ -67,6 +67,7 @@ export const RULES = [
   [/^\.github\/workflows\/browser-image\.yml$/, NONE],
   // 브라우저 서비스의 응답과 서명 견본은 Control Plane 의 서비스 대역 테스트도 읽는다. 아래 넓은 규칙보다 위에 둔다.
   [/^browser-image\/tests\/fixtures\//, ["backend"]],
+  [/^browser-image\/service\/synthetic-stores\.json$/, ["backend"]],
   [/^browser-image\//, NONE],
   // 사람이 CI 시간을 잴 때 돌리는 측정 도구다. CI job 이 부르지 않는다.
   [/^scripts\/ci\/ci-timing\.ts$/, NONE],
