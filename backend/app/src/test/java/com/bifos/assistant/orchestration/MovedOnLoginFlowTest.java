@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -21,7 +22,9 @@ import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.sql.Timestamp;
@@ -41,6 +44,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 @BackendIntegrationTest
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=3"})
 class MovedOnLoginFlowTest extends SubtaskTestSupport {
+
+    @Autowired
+    LiveProperties<WorkLoopSettings> settings;
 
     @Autowired
     EarlierLoginCards earlierLogins;
@@ -65,7 +71,7 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("앞 turn 의 열린 로그인 카드가 브라우저 차례를 쥔 채 뒤 turn 이 같은 사이트를 쓰면 그 카드를 이어 가지 않고 닫아, 뒤 turn 이 맡긴 하위 작업이 바로 차례를 받는다")
+    @DisplayName("같은 사이트를 써도 로그인 카드를 유지하고 새 전이를 끈 뒤에만 카드를 닫아 하위 작업에 차례를 넘긴다")
     void laterTurnOnSameSiteClosesEarlierLoginCard() {
         runningBrowser();
         AgentExecution earlier = originTurn();
@@ -89,6 +95,12 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
         earlierLogins.siteUsed(later, "https://www.naver.com/");
 
+        assertThat(outcomeOf(card)).as("사이트 사용만으로 로그인 대기를 끝내지 않는다").isNull();
+        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.HANDED);
+
+        OverridableLiveProperties.during(settings, new WorkLoopSettings(false));
+        earlierLogins.siteUsed(later, "https://www.naver.com/");
+
         assertThat(outcomeOf(card)).as("같은 사이트 키(등록 도메인)면 이어 가지 않는 닫힘으로 닫는다").isEqualTo("MOVED_ON");
         assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.GONE);
         assertThat(requests.refusal(execution(subtask))).as("맡긴 하위 작업이 5분을 기다리지 않고 바로 차례를 받는다").isEmpty();
@@ -97,7 +109,7 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("뒤 turn 이 앞 카드가 남긴 탭을 읽기 도구로 다시 읽으면, 차례를 청하기 전에 그 카드를 닫아 차례를 놓는다")
+    @DisplayName("로그인 탭을 읽어도 카드와 차례를 유지하고 새 전이를 끈 뒤에만 카드를 닫아 차례를 놓는다")
     void readToolOnLeftTabClosesEarlierCard() {
         runningBrowser();
         AgentExecution earlier = originTurn();
@@ -112,6 +124,12 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
         tabTools.read(caller, "OTHER-TAB");
         assertThat(outcomeOf(card)).as("다른 탭은 사이트를 모르므로 닫지 않는다").isNull();
 
+        tabTools.read(caller, "LOGIN-TAB");
+
+        assertThat(outcomeOf(card)).as("탭 읽기만으로 로그인 대기를 끝내지 않는다").isNull();
+        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.HANDED);
+
+        OverridableLiveProperties.during(settings, new WorkLoopSettings(false));
         tabTools.read(caller, "LOGIN-TAB");
 
         assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
