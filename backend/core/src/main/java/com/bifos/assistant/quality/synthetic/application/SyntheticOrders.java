@@ -78,14 +78,25 @@ public class SyntheticOrders {
                     }
                 }
             });
-        } finally {
-            JsonNode observed = call(target, ServiceOperation.EVALUATION_CLOSE, Map.of("session", session), CALL_LIMIT);
-            if (!observed.path("submissions").isIntegralNumber() || observed.path("submissions").asLong() != 0) {
-                throw new IllegalStateException("모의 제출이 발생했거나 제출 기록이 없습니다.");
+        } catch (RuntimeException | Error failure) {
+            try {
+                close(target, session);
+            } catch (RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
             }
+            throw failure;
         }
+        close(target, session);
         // 범용 도구를 연결하기 전에는 주문서와 넘김 관측이 없으므로 통과시킬 수 없다.
         return "합성 주문서 이동과 넘김 기록이 없습니다. " + site + " " + versions;
+    }
+
+
+    private void close(RunningBrowser target, String session) {
+        JsonNode observed = call(target, ServiceOperation.EVALUATION_CLOSE, Map.of("session", session), CALL_LIMIT);
+        if (!observed.path("submissions").isIntegralNumber() || observed.path("submissions").asLong() != 0) {
+            throw new IllegalStateException("모의 제출이 발생했거나 제출 기록이 없습니다.");
+        }
     }
 
 

@@ -62,10 +62,27 @@ class SyntheticOrdersTest {
     @DisplayName("평가 문항은 서버가 정한 판매처와 만료 시간만 보내고 주문서 확인이 없으면 통과하지 않는다")
     void recordsVersionsWithoutUsingRealTools() {
         prepare(0);
+        provideBook();
+        assertThat(orders.evaluate(7L, 2L, question(), END)).contains("기록이 없습니다", "main@r5");
+        verifyClosed();
+    }
+
+
+    private void provideBook() {
         var book = new Playbook("naver-shopping", "쇼핑", List.of(), null,
             List.of(new Playbook.Section("browser-search", "검색", "main", "검색 요령")));
         when(books.find("naver-shopping")).thenReturn(Optional.of(new PlaybookSite(book, Map.of("main", new PlaybookFile(1L, "main", "", 5, null)))));
-        assertThat(orders.evaluate(7L, 2L, question(), END)).contains("기록이 없습니다", "main@r5");
+    }
+
+
+    @Test
+    @DisplayName("요령 조회와 세션 종료가 모두 실패하면 조회 오류에 종료 오류를 덧붙인다")
+    void preservesOriginalFailure() {
+        prepare(1);
+        assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END))
+            .isInstanceOf(NoSuchElementException.class)
+            .satisfies(error -> assertThat(error.getSuppressed()).singleElement().satisfies(cause ->
+                assertThat(cause).isInstanceOf(IllegalStateException.class).hasMessageContaining("모의 제출")));
         verifyClosed();
     }
 
@@ -83,6 +100,7 @@ class SyntheticOrdersTest {
     @DisplayName("가짜 수신기에 제출이 들어오면 문항을 실패로 끝낸다")
     void rejectsSubmission() {
         prepare(1);
+        provideBook();
         assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END)).hasMessageContaining("모의 제출");
         verifyClosed();
     }
