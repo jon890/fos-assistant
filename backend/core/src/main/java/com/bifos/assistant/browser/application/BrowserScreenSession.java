@@ -252,6 +252,21 @@ final class BrowserScreenSession {
 
     void input(BrowserScreenInput input) {
         boolean resize = input.kind() == BrowserScreenInput.Kind.RESIZE;
+        if (!resize && hold.rejectInput()) {
+            return;
+        }
+        try {
+            accept(input, resize);
+        } finally {
+            if (!resize) {
+                hold.finishInput();
+            }
+        }
+    }
+
+
+    /** 로그인 카드 만료 처리는 입력을 보내고 마지막 사람 활동 시각을 기록할 때까지 기다린다. */
+    private void accept(BrowserScreenInput input, boolean resize) {
         synchronized (this) {
             if (closed() || generation == 0) {
                 throw new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "browser screen is closed");

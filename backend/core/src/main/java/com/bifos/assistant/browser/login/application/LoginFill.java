@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
@@ -21,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,11 +35,14 @@ import org.springframework.stereotype.Service;
  * 도메인 아래이고 공개 웹 주소일 때만 그 화면의 실행 공간에서 초점을 주고 넣는다(설계 「PR9 같은 등록 도메인의 끼워진 화면」). 판단의 제출 단추가 넣은 칸과 같은 양식의 단추 모양 요소이고 맨 위 요소면 누르고, 아니면 Enter 를 보낸다. 끝은 지금처럼
  * 판정 식이 기다리고, 넣은 문서의 호스트를 로그인 호스트로 본다. 값, 주소, 화면 글을 로그와 예외 메시지에 넣지 않는다. 진행 기록의 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LoginFill {
 
     static final Set<String> CODE_TYPES = Set.of("", "text", "number", "tel");
+    /** 값을 넣기 전에 유지 선택(인증번호 단계면 기기 기억)을 켜는 단계다. */
+    private static final Set<JudgeStage> KEEP_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED, JudgeStage.CODE);
 
     private final BrowserLoginDriver driver;
     private final LoginJudging judging;
@@ -76,11 +81,17 @@ public class LoginFill {
         LoginForm.Progress before = entry.progress;
         LoginForm.Progress progress = driver.progress(entry.userId, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
         Judged current = new Judged(form.step(progress), form, progress);
-        Optional<Picks> picks = picks(entry.shown, digest, values.fields()).or(() -> judging.now(entry, digest).flatMap(result -> picks(result, digest,
-            values.fields())));
+        JudgeSlot.Result source = entry.shown;
+        Optional<Picks> picks = picks(source, digest, values.fields());
+        if (picks.isEmpty()) {
+            Optional<JudgeSlot.Result> now = judging.now(entry, digest);
+            picks = now.flatMap(result -> picks(result, digest, values.fields()));
+            source = now.orElse(source);
+        }
         if (picks.isEmpty() || !picks.get().fields().keySet().equals(values.fields()) || !allowed(entry, tab, digest, picks.get())) {
             return current;
         }
+        KeepPress keep = keepBefore(connection, entry, source, digest);
         List<LoginScreenDigest.Element> filled = List.copyOf(picks.get().fields().values());
         // 경계가 고른 칸이 모두 한 문서에 있는 것을 봤다. 끼워진 화면이면 그 화면의 실행 공간에서 초점을 준다
         LoginScreenDigest.Doc doc = digest.docOf(filled.getFirst()).orElseThrow();
@@ -98,6 +109,7 @@ public class LoginFill {
                 byte[] value = values.get(field.getKey()).orElseThrow();
                 connection.send("Input.insertText", Map.of("text", new String(value, StandardCharsets.UTF_8))).join();
             }
+            keepAtSubmit(connection, entry, source, digest, keep);
             submit(connection, digest, picks.get());
         } catch (RuntimeException ex) {
             // 넣는 도중 실패하면 이미 넣은 칸을 비운다
@@ -114,6 +126,41 @@ public class LoginFill {
             clearAfterSubmit(connection, entry.userId, digest, picks.get());
         }
         return new Judged(judged.step(), judged.form(), judged.progress(), true);
+    }
+
+
+    /**
+     * 값을 넣기 전에 판단의 유지 선택을 켠다(login-keep 설계 「길마다 켜는 자리」 의 {@code LoginFill}, DECISION15). 로그인 칸과 인증번호 단계에서만 하고,
+     * 실패하면 켜지 않은 것으로 보고 넣기와 제출을 그대로 한다.
+     */
+    private KeepPress keepBefore(CdpConnection connection, LoginEntry entry, JudgeSlot.Result source, LoginScreenDigest digest) {
+        if (source == null || source.judgment() == null || !KEEP_STAGES.contains(source.judgment().stage())) {
+            return KeepPress.NONE;
+        }
+        try {
+            return driver.keep(connection, entry, source, digest, false);
+        } catch (RuntimeException ex) {
+            log.info("login keep failed kind={}", ex.getClass().getSimpleName());
+            return KeepPress.NONE;
+        }
+    }
+
+
+    /**
+     * 제출 직전에 서버가 눌러 켠 유지 선택을 다시 읽어, 켜져 있으면 진행 기록의 켠 사이트에 넣은 화면의 등록 도메인을 더한다. 간편 로그인 계정 탭이면 제공자
+     * 사이트다(설계 DECISION9). 꺼졌거나 읽기가 실패하면 더하지 않고 제출한다. 이미 켜져 있던 선택은 더하지 않는다(스펙 REQ3 의 "실제로 켰을 때만").
+     */
+    private void keepAtSubmit(CdpConnection connection, LoginEntry entry, JudgeSlot.Result source, LoginScreenDigest digest, KeepPress keep) {
+        if (keep != KeepPress.PRESSED) {
+            return;
+        }
+        try {
+            if (driver.keptNow(connection, entry, source, digest)) {
+                entry.keptSites.add(entry.workingSite());
+            }
+        } catch (RuntimeException ex) {
+            log.info("login keep reread failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 
@@ -162,7 +209,7 @@ public class LoginFill {
      * frame 번호)이고, 번호로 찾을 때는 그 화면의 문서도 같으며, 서명으로 옮길 때는 그 화면의 주소가 같을 때만 찾는다(서명에 화면 주소가 들어 있다).
      * 화면 차례가 밀려도 다른 화면의 요소로 넣지 않게 하려는 것이다.
      */
-    private static Optional<LoginScreenDigest.Element> find(LoginScreenDigest judged, LoginScreenDigest digest, int n) {
+    static Optional<LoginScreenDigest.Element> find(LoginScreenDigest judged, LoginScreenDigest digest, int n) {
         String signature = judged.signatures().get(n);
         Optional<LoginScreenDigest.Element> was = judged.element(n);
         Optional<LoginScreenDigest.Doc> wasDoc = was.flatMap(judged::docOf);

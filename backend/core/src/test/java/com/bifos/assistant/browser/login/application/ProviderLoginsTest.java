@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -158,12 +159,12 @@ class ProviderLoginsTest {
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
             return Optional.ofNullable(judgeAnswer(judged));
-        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), judgeClock);
+        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging);
-        SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck());
+        SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck(), mock(LoginKeepRecords.class));
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks());
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
-        logins = new BrowserLogins(driver, judging, loginFill, watcher, cards, steps, Clock.systemUTC());
+        logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
             captured = call.getArgument(2);
             return (Runnable)() -> {

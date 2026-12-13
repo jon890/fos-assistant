@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.contentdraft.application;
 
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
+import com.bifos.assistant.chat.attachment.application.dto.DraftAssetPosition;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftCreationContext;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftCreationRequest;
@@ -58,6 +59,7 @@ public class ContentDraftService {
     private final Clock clock;
     private final ContentDraftCreationRequestRepository creationRequests;
     private final ContentDraftCreationCallRepository creationCalls;
+    private final MediaPipelineEvents mediaEvents;
 
 
     public ContentDraftView create(CurrentUser user, Long conversationId, ContentDraftInput input) {
@@ -311,7 +313,8 @@ public class ContentDraftService {
         if (!draft.expiresAt().isAfter(clock.instant()) || !references.valid(draft, prepared, true)) {
             throw ContentDraftBodies.unavailable();
         }
-        MediaPipelineEvents.draftReferenced(draft.conversationId(), draft.publicId(), revision, prepared);
+        mediaEvents.draftReferenced(draft.conversationId(), draft.publicId(), revision,
+            prepared.stream().map(asset -> new DraftAssetPosition(asset.position(), asset.attachmentId())).toList());
     }
 
 

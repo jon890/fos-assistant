@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import java.util.function.Supplier;
@@ -75,6 +76,7 @@ class McpBrowserPageReadTest {
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private final EarlierLoginCards earlierLogins = mock(EarlierLoginCards.class);
+    private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
     private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container");
@@ -104,6 +106,18 @@ class McpBrowserPageReadTest {
 
         verify(runFrames).record(7L, 30L, "A1", "mail.example.com");
         verifyNoMoreInteractions(runFrames);
+    }
+
+
+    @Test
+    @DisplayName("약관 안내가 있는 사이트를 읽으면 결과에 site_terms 가 들고, 없는 사이트의 결과에는 없다")
+    void addsSiteTermsToReadResult() {
+        when(siteTerms.forHost(caller, "www.coupang.com")).thenReturn(Optional.of(Map.of("site", "coupang.com", "notice", "쿠팡 약관 안내")));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "www.coupang.com", "쿠팡", "", false, List.of(), false, "S1"));
+        assertThat(text(tools.read(caller, "A1"))).contains("\"site_terms\":{").contains("\"notice\":\"쿠팡 약관 안내\"");
+
+        screenOn("A1", new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "", false, List.of(), false, "S1"));
+        assertThat(text(tools.read(caller, "A1"))).doesNotContain("site_terms");
     }
 
 
@@ -452,6 +466,6 @@ class McpBrowserPageReadTest {
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             earlierLogins, loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES), RESOURCES, new McpBrowserActPlan(RESOURCES));
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms);
     }
 }

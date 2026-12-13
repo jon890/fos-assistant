@@ -19,6 +19,10 @@ public enum ServiceOperation {
     READY("ready", "GET", true),
     /** 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. */
     STARTUP_TRIM("startup.trim", "POST", true),
+    /** 합성 문항 전용 프로세스와 모의 판매처를 만든다. */
+    EVALUATION_OPEN("evaluation.open", "POST", false),
+    /** 문항을 폐기하고 같은 세션에서 관측한 결과를 받는다. */
+    EVALUATION_CLOSE("evaluation.close", "POST", false),
     /** 지금 화면과 살아 있는 창을 묻는다. */
     SCREEN_TABS("screen.tabs", "POST", true),
     /** 사람의 화면과 입력을 한 연결로 주고받는다. */

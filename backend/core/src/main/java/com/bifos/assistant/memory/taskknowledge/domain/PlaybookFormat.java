@@ -32,6 +32,11 @@ public final class PlaybookFormat {
      * 받는다. 공통 요령의 참조는 공통 파일 번호로 가려지므로 사이트 파일의 같은 key 와 섞이지 않는다.
      */
     public static final String ALL = "all";
+    /**
+     * 약관으로 AI 접속을 금지한 사이트의 절 key 다. 본문 첫 줄이 사용자에게 보일 안내 문장이다
+     * ({@code docs/features/browser/login-keep/design.md} 의 「약관 안내」).
+     */
+    public static final String TERMS = "terms";
     private static final String FILE_MARKER = "--file--";
     private static final Pattern SITE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern KEY = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");

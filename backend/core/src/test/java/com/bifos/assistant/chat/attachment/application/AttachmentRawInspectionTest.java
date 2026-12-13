@@ -40,7 +40,7 @@ class AttachmentRawInspectionTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final AttachmentService service = new AttachmentService(
         mock(ConversationAccess.class), attachments, store, null, Clock.fixed(now, ZoneOffset.UTC), null,
-        new AttachmentInspection(store), mock(AttachmentCleaner.class), transactions);
+        new AttachmentInspection(store), mock(AttachmentCleaner.class), transactions, new MediaPipelineEvents());
 
 
     @BeforeEach

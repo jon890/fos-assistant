@@ -70,6 +70,18 @@ class LoginFillTest {
     /** 끼워진 화면 문서가 초점을 쥐었는가. */
     private boolean innerFocused = true;
     private static final double INNER_ORIGIN = 2002;
+    /** 가짜 유지 선택이 켜져 있는가. 유지 읽기 명령 뒤 누르면 켜진다. */
+    private boolean keepOn;
+    /** 가짜 유지 선택의 동의 낱말 확인 재료다. */
+    private String keepText = "로그인 상태 유지";
+    /** 유지 읽기 명령을 받은 횟수다. */
+    private int keepReads;
+    /** 이 차례(0부터)의 유지 읽기는 식 예외로 답한다. */
+    private int failKeepRead = -1;
+    /** 이 차례(0부터)의 유지 읽기는 꺼짐으로 답한다. 제출 직전에 사람이나 사이트가 끈 경우다. */
+    private int offKeepRead = -1;
+    /** 마지막으로 받은 화면 명령이다. */
+    private String lastOp = "";
 
 
     /** 가짜 끼워진 화면이다. {@code parent} 는 부모 frame 번호다. */
@@ -79,6 +91,11 @@ class LoginFillTest {
 
     private static LoginScreenDigest.Element input(int n, String type, String label) {
         return new LoginScreenDigest.Element(n, "input", type, "", label, "", "", "", 0, "", false);
+    }
+
+
+    private static LoginScreenDigest.Element checkbox(int n, String label) {
+        return new LoginScreenDigest.Element(n, "input", "checkbox", "", label, "", "", "", 0, "", false);
     }
 
 
@@ -142,6 +159,10 @@ class LoginFillTest {
         if (last.method().equals("Input.insertText")) {
             typed.add(String.valueOf(last.params().get("text")));
         }
+        if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && "keep".equals(lastOp)) {
+            keepOn = true;
+            return;
+        }
         if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && afterClick != null) {
             elements = afterClick;
         }
@@ -151,6 +172,7 @@ class LoginFillTest {
         String expression = String.valueOf(last.params().get("expression")).strip();
         String command = expression.substring(expression.lastIndexOf("})(") + 3, expression.length() - 1);
         Map<?, ?> parsed = "null".equals(command) ? Map.of() : JSON.readValue(command, HashMap.class);
+        lastOp = String.valueOf(parsed.get("op"));
         int context = ((Number)last.params().getOrDefault("contextId", 7)).intValue();
         Inner inner = context >= 20 ? inners.get(context - 20) : null;
         List<LoginScreenDigest.Element> elements = inner == null ? this.elements : inner.elements();
@@ -167,7 +189,7 @@ class LoginFillTest {
         List<Map<String, Object>> fields = new ArrayList<>();
         for (LoginScreenDigest.Element element : elements) {
             rows.add(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(), "label", element.label(), "form", element.form()));
-            if (element.tag().equals("input")) {
+            if (element.tag().equals("input") && !element.checkbox()) {
                 fields.add(Map.of("n", fields.size(), "kind", element.password() ? "password" : "username", "empty", true, "invalid", false));
             }
         }
@@ -176,6 +198,15 @@ class LoginFillTest {
         state.put("newPassword", false);
         if ("locate".equals(parsed.get("op"))) {
             state.put("ok", ((Number)parsed.get("n")).intValue() < elements.size());
+        }
+        if ("keep".equals(parsed.get("op"))) {
+            int read = keepReads++;
+            if (read == failKeepRead) {
+                cdp.responses.put("Runtime.evaluate", "{\"exceptionDetails\":{\"text\":\"fail\"}}");
+                return;
+            }
+            state.put("checked", keepOn && read != offKeepRead);
+            state.put("consent", keepText);
         }
         cdp.responses.put("Runtime.evaluate", JSON.writeValueAsString(Map.of("result", Map.of("value", state))));
     }
@@ -335,6 +366,172 @@ class LoginFillTest {
 
         assertThat(judged.submitted()).isFalse();
         assertThat(cdp.sent).isEmpty();
+    }
+
+
+    /** 아이디 0, 비밀번호 1, 유지 체크 2, 로그인 단추 3 의 화면에 그 판단을 보인 진행 기록이다. 제출 단추가 없으면 판단에서 뺀다. */
+    private LoginEntry keepScreen(boolean submitButton) {
+        elements = submitButton ? List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), checkbox(2, "로그인 상태 유지"), button(3, "submit", "로그인", 0))
+            : List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), checkbox(2, "로그인 상태 유지"));
+        return shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"keep\": 2"
+            + (submitButton ? ", \"submit\": 3}" : "}"));
+    }
+
+
+    /** 제출(Enter 나 로그인 단추) 전에 넣은 칸을 비우는 명령을 보냈는가. 제출 뒤 같은 문서에 남은 칸을 비우는 것은 지금 동작이라 세지 않는다. */
+    private boolean clearedBeforeSubmit() {
+        List<FakeCdp.Sent> sent = cdp.sent;
+        int submit = -1;
+        for (int i = 0; i < sent.size(); i++) {
+            String method = sent.get(i).method();
+            if (method.equals("Input.dispatchKeyEvent") || method.equals("Input.dispatchMouseEvent") && "mouseReleased".equals(sent.get(i).params().get("type"))) {
+                submit = i;
+            }
+        }
+        for (int i = 0; i < submit; i++) {
+            if (String.valueOf(sent.get(i).params().get("expression")).contains("\"op\":\"clear\"")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    @Test
+    @DisplayName("꺼진 로그인 상태 유지 체크는 값을 넣기 전에 눌러 켜고, 제출 직전에도 켜져 있으면 켠 사이트에 그 등록 도메인을 더한다")
+    void pressesKeepBeforeFilling() {
+        LoginEntry entry = keepScreen(true);
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(keepOn).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(sentTypes("Input.dispatchMouseEvent")).as("유지 누르기 뒤 로그인 단추").containsExactly("mousePressed", "mouseReleased", "mousePressed",
+            "mouseReleased");
+        assertThat(cdp.methods().indexOf("Input.insertText")).isGreaterThan(cdp.methods().indexOf("Input.dispatchMouseEvent"));
+        assertThat(cdp.sent("Page.enable")).as("유지 누르기는 창 받기 연결을 따로 붙인다").isNotEmpty();
+        assertThat(entry.keptSites).containsExactly("example.com");
+        assertThat(entry.keeping).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("이미 켜진 유지 체크는 누르지 않고, 서버가 켠 것이 아니라 켠 사이트에도 더하지 않는다")
+    void alreadyOnIsNotPressed() {
+        LoginEntry entry = keepScreen(true);
+        keepOn = true;
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(sentTypes("Input.dispatchMouseEvent")).as("로그인 단추만").containsExactly("mousePressed", "mouseReleased");
+        assertThat(entry.keptSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("유지 체크의 글에 동의 낱말이 있으면 누르지 않고 값만 넣어 제출한다")
+    void consentMixedKeepIsNotPressed() {
+        LoginEntry entry = keepScreen(true);
+        keepText = "자동 로그인(마케팅 정보 수신 동의)";
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(keepOn).isFalse();
+        assertThat(sentTypes("Input.dispatchMouseEvent")).containsExactly("mousePressed", "mouseReleased");
+        assertThat(entry.keptSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("유지 누르기가 예외로 끝나도 값을 넣고 Enter 로 제출하며, 넣은 칸을 비우지 않고 켠 사이트에 더하지 않는다")
+    void keepPressFailureStillSubmits() {
+        LoginEntry entry = keepScreen(false);
+        cdp.failMethod = "Input.dispatchMouseEvent";
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(sentTypes("Input.dispatchKeyEvent")).containsExactly("keyDown", "keyUp");
+        assertThat(clearedBeforeSubmit()).isFalse();
+        assertThat(entry.keptSites).isEmpty();
+        assertThat(entry.keeping).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("제출 직전의 켜짐 다시 읽기가 예외로 끝나거나 꺼짐이면 켠 사이트에 더하지 않고 그대로 제출한다")
+    void rereadFailureOrOffIsNotKept() {
+        LoginEntry failed = keepScreen(true);
+        failKeepRead = 2;
+
+        assertThat(fill.fill(failed, values()).orElseThrow().submitted()).isTrue();
+        assertThat(failed.keptSites).isEmpty();
+        assertThat(clearedBeforeSubmit()).isFalse();
+
+        keepOn = false;
+        keepReads = 0;
+        failKeepRead = -1;
+        offKeepRead = 2;
+        LoginEntry off = keepScreen(true);
+        assertThat(fill.fill(off, values()).orElseThrow().submitted()).isTrue();
+        assertThat(off.keptSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("제출 단추가 없는 화면에서 유지를 켠 뒤에도 마지막 칸에 초점을 두고 Enter 로 제출한다")
+    void enterAfterKeep() {
+        LoginEntry entry = keepScreen(false);
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(sentTypes("Input.dispatchMouseEvent")).containsExactly("mousePressed", "mouseReleased");
+        assertThat(sentTypes("Input.dispatchKeyEvent")).containsExactly("keyDown", "keyUp");
+        List<String> methods = cdp.methods();
+        assertThat(methods.lastIndexOf("Input.insertText")).isGreaterThan(methods.lastIndexOf("Input.dispatchMouseEvent"));
+        assertThat(entry.keptSites).containsExactly("example.com");
+    }
+
+
+    @Test
+    @DisplayName("같은 문서에서 두 번째 넣기는 유지 선택을 다시 누르지 않는다")
+    void keepIsTriedOncePerDocument() {
+        LoginEntry entry = keepScreen(true);
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+        keepOn = false;
+        cdp.sent.clear();
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(sentTypes("Input.dispatchMouseEvent")).as("로그인 단추만").containsExactly("mousePressed", "mouseReleased");
+    }
+
+
+    @Test
+    @DisplayName("인증번호 단계의 기기 기억 체크도 값을 넣기 전에 켠다")
+    void codeStageRemembersDevice() {
+        elements = List.of(input(0, "text", "인증번호"), checkbox(1, "이 기기 기억하기"), button(2, "submit", "확인", 0));
+        LoginEntry entry = submitted("{\"login\": true, \"stage\": \"code\", \"code\": 0, \"keep\": 1, \"submit\": 2}");
+
+        assertThat(fill.fill(entry, one("code", "123456")).orElseThrow().submitted()).isTrue();
+
+        assertThat(keepOn).isTrue();
+        assertThat(entry.keptSites).containsExactly("example.com");
+    }
+
+
+    @Test
+    @DisplayName("판단의 유지 체크가 등록 도메인이 다른 끼워진 화면에 있으면 누르지 않는다")
+    void otherSiteFrameKeepIsNotPressed() {
+        inners = List.of(new Inner("F2", "F1", "https://widget.example.net/frame", true, List.of(checkbox(0, "로그인 상태 유지"))));
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2, \"keep\": "
+            + LoginScreenDigest.FRAME_STEP + "}");
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(keepReads).isZero();
+        assertThat(entry.keptSites).isEmpty();
     }
 
 

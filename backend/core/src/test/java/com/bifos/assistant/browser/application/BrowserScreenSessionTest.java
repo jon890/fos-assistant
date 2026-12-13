@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import static com.bifos.assistant.browser.application.RecordingScreenSink.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -83,6 +84,25 @@ class BrowserScreenSessionTest {
         assertThat(remote.messages("input")).hasSize(1);
         assertThat(remote.inputs("resize")).hasSize(1);
         verify(owners, never()).humanInput(2L);
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드 만료 중에는 크기만 받고, 만료 뒤의 사람 입력은 활동 기록까지 마치고 자리를 놓는다")
+    void excludesCardExpiryDuringInput() {
+        owner(BrowserOwner.HUMAN);
+        open(null);
+        when(owners.rejectInput(2L)).thenReturn(true, false);
+        input(Kind.KEY);
+        input(Kind.RESIZE);
+        assertThat(remote.inputs("key")).isEmpty();
+        assertThat(remote.inputs("resize")).hasSize(1);
+        verify(owners, never()).finishInput(2L);
+        input(Kind.KEY);
+        assertThat(remote.inputs("key")).hasSize(1);
+        var order = inOrder(owners);
+        order.verify(owners).humanInput(2L);
+        order.verify(owners).finishInput(2L);
     }
 
 

@@ -153,6 +153,52 @@ class LoginJudgmentReaderTest {
     }
 
 
+    /** 아이디 칸 1, 비밀번호 칸 2, 로그인 단추 3, 체크 상자 4, 스위치 5, 쓸 수 없는 체크 상자 6, 유지 질문의 확인 단추 7. */
+    private static final LoginScreenDigest KEEP_SCREEN = new LoginScreenDigest(List.of(new LoginScreenDigest.Text(0, "로그인 상태 유지")),
+        List.of(
+            new LoginScreenDigest.Element(1, "input", "text", "", "아이디"),
+            new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"),
+            new LoginScreenDigest.Element(3, "button", "submit", "", "로그인"),
+            new LoginScreenDigest.Element(4, "input", "checkbox", "", "로그인 상태 유지"),
+            new LoginScreenDigest.Element(5, "div", "", "switch", "자동 로그인"),
+            new LoginScreenDigest.Element(6, "input", "checkbox", "", "로그인 상태 유지", "", "", "", -1, "", true),
+            new LoginScreenDigest.Element(7, "button", "button", "", "확인")));
+
+
+    @Test
+    @DisplayName("로그인 칸 화면의 keep 은 체크 상자나 스위치 번호로 받고, 유지 질문 화면의 keep 은 단추 번호로 받는다")
+    void readsKeepByStage() {
+        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3, \"keep\": 4}").keep())
+            .isEqualTo(4);
+        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3, \"keep\": 5}").keep())
+            .isEqualTo(5);
+        LoginJudgment ask = readKeep("{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 7}");
+        assertThat(ask.stage()).isEqualTo(JudgeStage.KEEP_ASK);
+        assertThat(ask.keep()).isEqualTo(7);
+    }
+
+
+    @Test
+    @DisplayName("keep 이 단계에 맞지 않는 요소이거나 쓸 수 없거나 숫자가 아니면 keep 만 비우고 나머지 판단은 그대로 받는다")
+    void dropsOnlyKeepWhenItDoesNotFit() {
+        List<String> wrong = List.of("3", "6", "77", "\"4\"", "[4]");
+        for (String keep : wrong) {
+            LoginJudgment judged = readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3, \"keep\": "
+                + keep + "}");
+            assertThat(judged.keep()).as("keep=%s", keep).isNull();
+            assertThat(List.of(judged.username(), judged.password(), judged.submit())).containsExactly(1, 2, 3);
+        }
+        assertThat(readKeep("{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 4}").keep()).isNull();
+        assertThat(readKeep("{\"login\": true, \"stage\": \"done\", \"keep\": 4}").keep()).isNull();
+        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}").keep()).isNull();
+    }
+
+
+    private static LoginJudgment readKeep(String answer) {
+        return LoginJudgmentReader.read(answer, KEEP_SCREEN).orElseThrow();
+    }
+
+
     private static Optional<LoginJudgment> read(String answer) {
         return LoginJudgmentReader.read(answer, SCREEN);
     }

@@ -38,10 +38,13 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserServiceGate implements BrowserServiceLink {
 
+    // 합성 문항 전용 동작이 없어도 새로 켜거나 일반 자동 조작을 할 수 있다.
+    private static final Set<ServiceOperation> STARTUP = Set.copyOf(EnumSet.complementOf(
+        EnumSet.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_CLOSE)));
     static final Map<BrowserUse, Set<ServiceOperation>> USED = Map.of(
-        BrowserUse.AUTOMATION, Set.copyOf(EnumSet.complementOf(EnumSet.of(ServiceOperation.SCREEN_STREAM))),
+        BrowserUse.AUTOMATION, automation(),
         BrowserUse.HUMAN_SCREEN, Set.of(ServiceOperation.SCREEN_STREAM),
-        BrowserUse.STARTUP, Set.of(ServiceOperation.values()));
+        BrowserUse.STARTUP, STARTUP);
     /** 서비스가 서명해 준 실패 가운데 Chromium 이 답하지 않았다는 뜻의 원인 code 다. */
     static final Set<String> CHROMIUM_SILENT = Set.of("timeout", "chromium_unreachable");
     /** 탭 정리는 0.5초 간격으로 세 번 본다. 그보다 넉넉하게 둔다. */
@@ -53,6 +56,13 @@ public class BrowserServiceGate implements BrowserServiceLink {
     private final BrowserServiceSecret secret;
     private final BrowserProfileStore profiles;
     private final LiveProperties<BrowserProperties> properties;
+
+
+    private static Set<ServiceOperation> automation() {
+        EnumSet<ServiceOperation> required = EnumSet.copyOf(STARTUP);
+        required.remove(ServiceOperation.SCREEN_STREAM);
+        return Set.copyOf(required);
+    }
 
 
     @Override

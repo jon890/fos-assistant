@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
@@ -13,6 +14,7 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -41,6 +43,7 @@ public class McpTaskKnowledgeRead {
     private final TaskKnowledge knowledge;
     private final TaskKnowledgeTrail trail;
     private final BrowserToolSites details;
+    private final PlaybookRoutes routes;
 
 
     public Map<String, Object> definition() {
@@ -61,6 +64,21 @@ public class McpTaskKnowledgeRead {
 
 
     public Map<String, Object> read(McpCaller caller, JsonNode arguments) {
+        var assigned = routes.evaluation(caller.user().id(), caller.originExecution().conversationId());
+        if (assigned.isPresent()) {
+            if (arguments.has("topic")) {
+                return result(Map.of("items", List.of()));
+            }
+            String requested = arguments.path("site").asString().strip();
+            PlaybookSite selected = PlaybookFormat.common(requested) ? playbooks.find(PlaybookFormat.COMMON).orElseThrow() : assigned.get();
+            String section = arguments.path("section").asString("").strip();
+            if (!selected.playbook().common() && !section.isEmpty()
+                && selected.playbook().sections().stream().noneMatch(entry -> entry.key().equals(section))) {
+                return McpToolService.failure(ToolFailureText.askUser("요청한 구매 요령이 없어 준비를 중단합니다."));
+            }
+            return result(Map.of("items", List.of(selected.playbook().common()
+                ? commonItem(caller, selected) : sharedItem(caller, selected, section))));
+        }
         List<Memory> personal = knowledge.owned(caller.user()).stream()
             .filter(item -> item.retrieval() != MemoryRetrieval.ARCHIVE && item.readable())
             .toList();
@@ -77,7 +95,7 @@ public class McpTaskKnowledgeRead {
         personal.stream().filter(item -> site.get().equals(TaskKnowledge.siteOf(item)))
             .filter(item -> key.isEmpty() || key.equals(TaskKnowledge.sectionOf(item)))
             .forEach(item -> items.add(personalItem(caller, item)));
-        playbooks.find(site.get()).ifPresent(playbook -> items.add(playbook.playbook().common()
+        playbooks.find(site.get()).map(book -> PlaybookRoutes.select(book, false)).ifPresent(playbook -> items.add(playbook.playbook().common()
             ? commonItem(caller, playbook)
             : sharedItem(caller, playbook, key)));
         return items.isEmpty() ? sites(personal) : result(Map.of("items", items));

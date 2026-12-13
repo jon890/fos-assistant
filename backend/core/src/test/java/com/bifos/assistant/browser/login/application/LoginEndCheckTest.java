@@ -174,6 +174,16 @@ class LoginEndCheckTest {
 
 
     @Test
+    @DisplayName("처음 주소 화면이 로그인 뒤 유지 질문이면 로그인은 끝난 것으로 본다")
+    void keepAskStartPageIsDone() {
+        LoginJudgment keepAsk = stage(true, JudgeStage.KEEP_ASK);
+        when(judge.judgeEnd(any(), any(), any())).thenReturn(Optional.of(keepAsk));
+
+        assertThat(check.confirm(entry, done("https://www.linkedin.example/keep"))).isTrue();
+    }
+
+
+    @Test
     @DisplayName("처음 주소에 로그인 칸이 다시 보이거나 판단이 실패하면 끝이 아니고, 확인 탭은 그래도 닫힌다")
     void loginAgainOrFailureIsNotDone() {
         LoginJudgment again = stage(true, JudgeStage.CREDENTIALS);

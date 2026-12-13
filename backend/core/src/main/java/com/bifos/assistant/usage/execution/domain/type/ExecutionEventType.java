@@ -33,7 +33,14 @@ public enum ExecutionEventType {
      */
     MODEL_CALL,
     /** 같은 session 과 턴의 모델 왕복이 끝났다는 표식이다. 그 턴의 고유 응답 수를 함께 적는다. */
-    MODEL_TURN_END;
+    MODEL_TURN_END,
+    /**
+     * 그 실행이 넘긴 로그인에서 서버가 로그인 상태 유지를 켠 사이트 하나다(docs/features/browser/login-keep/design.md 「켠 사실의 기록」).
+     * {@code detail} 은 {@code {"site":"<등록 도메인>"}} 이고 사용자 값을 넣지 않는다.
+     *
+     * <p>실행 중에 적을 수 있어 모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
+     */
+    LOGIN_KEPT;
 
 
     /** 플러그인이 보낸 모델 왕복 기록 줄인가. 작업 과정을 읽는 쪽에서 뺀다. */

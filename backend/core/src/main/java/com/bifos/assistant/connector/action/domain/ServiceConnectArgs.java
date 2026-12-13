@@ -59,6 +59,16 @@ public record ServiceConnectArgs(String site, boolean then, String connector) {
     }
 
 
+    /** 재기동 뒤에도 서버가 카드 생성 때 확인해 봉인한 사이트만 비교한다. */
+    public static Optional<String> loginSiteOf(ConnectorAction action) {
+        if (!ControlPlaneActions.owns(action)
+            || !(ControlPlaneActions.BROWSER_LOGIN.equals(action.toolName()) || ControlPlaneActions.SERVICE_CONNECT.equals(action.toolName()))) {
+            return Optional.empty();
+        }
+        return Optional.of(parse(action.argsJson()).site()).filter(site -> !site.isBlank());
+    }
+
+
     /** 그 줄이 {@code service_connect} 면 인자다. 읽지 못하면 {@code then} 을 참으로 본다. 틀려도 이어 가기가 될 뿐 권한은 바뀌지 않는다(스펙 DECISION31). */
     public static Optional<ServiceConnectArgs> of(ConnectorAction action) {
         if (!ControlPlaneActions.owns(action) || !ControlPlaneActions.SERVICE_CONNECT.equals(action.toolName())) {

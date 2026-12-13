@@ -43,6 +43,13 @@ jobs:
             -t browser-image-probe:ci browser-image
           label="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' browser-image-probe:ci)"
           [ "$label" = "$GITHUB_SHA" ] || { echo "revision 라벨이 SOURCE_COMMIT 과 다르다: $label" >&2; exit 1; }
+      - name: 외부 망 없이 이미지의 Chromium으로 합성 판매처와 세션 격리 확인
+        run: |
+          docker run --rm --network none --entrypoint node \
+            --env TEST_CHROMIUM=/usr/bin/chromium \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
+            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/synthetic-store.test.ts
       - name: 빌드 인자가 빠지거나 SOURCE_COMMIT 모양이 틀리면 빌드가 멈춘다
         run: |
           if docker build --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 browser-image >/dev/null 2>&1; then

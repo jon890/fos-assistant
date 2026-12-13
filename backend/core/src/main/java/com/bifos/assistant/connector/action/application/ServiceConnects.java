@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -242,8 +243,8 @@ class ServiceConnects implements ServiceConnectRequests {
         } else {
             ConnectRequested requested = requester.requestConnect(user, origin, tab, site, then);
             body = status(requested.status());
-            if (requested.handoffId() != null) {
-                body.put("handoff_id", requested.handoffId().toString());
+            if (requested.cardId() != null) {
+                body.put(BrowserLoginRequests.SITE_CHANGE_PENDING.equals(requested.status()) ? "cardId" : "handoff_id", requested.cardId().toString());
             }
             body.put("then", then);
         }

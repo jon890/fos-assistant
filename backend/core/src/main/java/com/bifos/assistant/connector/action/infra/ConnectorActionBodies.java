@@ -121,6 +121,12 @@ public class ConnectorActionBodies implements ConnectorActionBodyOpener {
     }
 
 
+    /** 내부 선택은 승인 상태 전이 없이 조건부 갱신에 넣을 값만 봉인한다. */
+    public SealedText sealChoice(ConnectorAction action, String plain) {
+        return seal(action, "result_text", plain);
+    }
+
+
     private SealedText seal(ConnectorAction action, String column, String plain) {
         if (action.id() == null || plain == null) {
             throw new IllegalStateException("connector action body requires an id and content");

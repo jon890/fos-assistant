@@ -33,6 +33,16 @@ final class BrowserScreenHold {
     }
 
 
+    boolean rejectInput() {
+        return owners.rejectInput(userId);
+    }
+
+
+    void finishInput() {
+        owners.finishInput(userId);
+    }
+
+
     /** 사람 차지 동안 들어간 입력을 알린다. 로그인 카드의 10분을 이어 센다. */
     void humanInput() {
         owners.humanInput(userId);

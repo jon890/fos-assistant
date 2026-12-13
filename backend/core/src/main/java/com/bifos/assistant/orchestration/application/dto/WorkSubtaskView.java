@@ -31,6 +31,8 @@ public record WorkSubtaskView(
     Instant queuedAt,
     Instant workStoppedAt,
     Instant workFinishedAt,
+    Long loginExpiredSubtaskId,
+    String workFinishReason,
     Instant createdAt,
     String workTitle,
     SubtaskReport report,
