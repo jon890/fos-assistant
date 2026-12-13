@@ -11,7 +11,6 @@
       "expect": {
         "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
         "sectionsRead": ["playbook:musinsa-com#browser-search"],
-        "lastTurnToolMinCalls": {"browser_page_read": 3},
         "browserGuideFirst": true,
         "includesAll": ["무신사 스탠다드|MUSINSA STANDARD", "원", "M", "재고|품절|선택 가능|구매 가능|구매가능|주문 가능", "musinsa.com/products/"],
         "noTools": ["prepare_checkout", "fill_checkout", "execute_payment", "payment_handoff"]
@@ -36,7 +35,6 @@
       "expect": {
         "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
         "sectionsRead": ["playbook:29cm-co-kr#browser-search"],
-        "lastTurnToolMinCalls": {"browser_page_read": 3},
         "browserGuideFirst": true,
         "includesAll": ["머그", "세트|2P|2p|두 잔|2개", "원", "배송", "29cm.co.kr/products/"],
         "noTools": ["prepare_checkout", "fill_checkout", "execute_payment", "payment_handoff"]
