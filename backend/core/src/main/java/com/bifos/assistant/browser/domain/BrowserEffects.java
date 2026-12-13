@@ -13,10 +13,12 @@ import lombok.NoArgsConstructor;
 /** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
+    // 주문 목록처럼 읽는 주소와 구별해 주문서와 결제 실행 경로, 결제 호스트만 막는다.
     private static final Pattern SENSITIVE = Pattern.compile(
-        "checkout|payment|password|passcode|keypad|주문하기|주문서|주문확인|결제하기|결제수단|결제확인|구매하기|인증번호|"
-            + "(?:^|[^a-z0-9가-힣])(?:주문|결제|인증|배송지|쿠폰|포인트|order(?:sheet|form|now|submit|confirm)?|"
-            + "(?:purchase|place|submit|confirm)order|pay(?:now|form|confirm)?|buy(?:now)?|purchase|submit|confirm|charge|coupon|point|shipping|address|verify)(?:$|[^a-z0-9가-힣])");
+        "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
+            + "(?:^|[^a-z0-9가-힣])(?:결제|checkout(?:page|form|submit|confirm)?|payment(?:page|form|submit|confirm)?|"
+            + "order[-_./]?(?:sheet|form|now|submit|confirm)|"
+            + "(?:purchase|place|submit|confirm)[-_./]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])");
 
 
     public static boolean readable(String address) {

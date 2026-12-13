@@ -1103,15 +1103,25 @@ test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리
     "?query=쿠폰",
     "?next=%2Forder",
     "buying",
+    "order",
+    "address",
+    "purchase",
+    "coupon",
+    "shipping",
+    "confirm",
+    "submit",
+    "verify",
+    "item?confirm=true",
+    "#/order",
   ]) {
     assert.equal(readableAddress("https://shop.test/" + path), true, path);
   }
   for (const path of [
     "order/submit",
-    "item?confirm=true",
+    "item?submit_order=true",
     "item?%70ay=1",
     "%2573ubmit",
-    "#/order",
+    "#/order/sheet",
     "주문하기",
     "결제하기",
     "주문서작성",
@@ -1122,6 +1132,7 @@ test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리
     "buyNow",
     "paymentForm",
     "order_form",
+    "checkoutPage",
     "Checkout.html",
   ]) {
     assert.equal(readableAddress("https://shop.test/" + path), false, path);
@@ -1464,8 +1475,47 @@ test(
       );
       await page.waitForLoadState("domcontentloaded");
       assert.equal(new URL(page.url()).pathname, "/product");
+      // 실제 판매처로 나가지 않고 같은 모의 응답을 주문 내역과 일반 글 주소에서 연다.
+      for (const destination of [
+        "https://mc.coupang.com/ssr/desktop/order/list",
+        "https://11st.co.kr/my11st/order/OrderList.tmall",
+        "https://wikipedia.org/wiki/Point_(geometry)",
+        "https://example.org/how-to-buy-a-house",
+        "https://example.org/src/address.ts",
+      ]) {
+        assert.equal(readableAddress(destination), true, destination);
+        await page.setContent(`<a href="${destination}">내역</a>`);
+        const link = await read();
+        assert.equal(
+          await link.perform(
+            link.step("내역", "goto", { free: true, href: destination }),
+          ),
+          1,
+          destination,
+        );
+        await page.waitForLoadState("domcontentloaded");
+        assert.equal(page.url(), destination);
+        await page.setContent(
+          '<button role="tab" onclick="this.dataset.open=\'yes\'">다음 쪽</button>',
+        );
+        const history = await read();
+        assert.equal(
+          await history.perform(
+            history.step("다음 쪽", "click", { free: true, wide: true }),
+          ),
+          1,
+          destination,
+        );
+        assert.equal(
+          await page.getByText("다음 쪽").getAttribute("data-open"),
+          "yes",
+        );
+      }
       for (const destination of [
         "https://pay.example.com/",
+        "https://shop.example.org/order/submit",
+        "https://shop.example.org/checkout",
+        "https://shop.example.org/payment",
         "https://shop.example.org/orderSheet",
         "https://shop.example.org/결제하기",
       ]) {
