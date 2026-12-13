@@ -42,10 +42,11 @@ class ConnectorBrowserHumanCardsReloginTest {
         UUID id = UUID.randomUUID();
         ConnectorAction card = mock(ConnectorAction.class);
         when(card.publicId()).thenReturn(id);
-        when(card.loginActivityAt()).thenCallRealMethod();
         when(card.userId()).thenReturn(OWNER);
         when(card.conversationId()).thenReturn(30L);
-        when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", NOW.minusSeconds(30)));
+        var handoff = ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", NOW.minusSeconds(30));
+        when(card.handoff()).thenReturn(handoff);
+        when(card.loginActivityAt()).thenReturn(handoff.at());
         when(handoffs.findOpenHandoffsSince(OWNER, STARTED)).thenReturn(List.of(card));
         ObjectProvider<HandoffRelogins> reloginProvider = mock(ObjectProvider.class);
         when(reloginProvider.getIfAvailable()).thenReturn(relogins);
@@ -73,10 +74,11 @@ class ConnectorBrowserHumanCardsReloginTest {
         UUID id = UUID.randomUUID();
         ConnectorAction card = mock(ConnectorAction.class);
         when(card.publicId()).thenReturn(id);
-        when(card.loginActivityAt()).thenCallRealMethod();
         when(card.userId()).thenReturn(OWNER);
         when(card.conversationId()).thenReturn(30L);
-        when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.SIMPLE_AUTH, "TAB1", NOW.minus(Duration.ofMinutes(11))));
+        var handoff = ActionHandoff.open(HandoffNeed.SIMPLE_AUTH, "TAB1", NOW.minus(Duration.ofMinutes(11)));
+        when(card.handoff()).thenReturn(handoff);
+        when(card.loginActivityAt()).thenReturn(handoff.at());
         when(handoffs.findOpenHandoffsSince(OWNER, STARTED)).thenReturn(List.of(card));
         SimpleAuths auths = mock(SimpleAuths.class);
         ObjectProvider<SimpleAuths> authProvider = mock(ObjectProvider.class);
