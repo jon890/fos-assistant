@@ -33,6 +33,15 @@ const SOURCE = readFileSync(
   .replace("__MAX_OPTIONS__", "100")
   .replace("__MAX_ALL_OPTIONS__", "400");
 
+// setContent만 쓰면 조작을 허용하지 않는 about:blank에 남는다. 외부 요청 없이 일반 웹 문서를 만든다.
+test.beforeEach(async ({ page }) => {
+  const url = "https://example.invalid/form";
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  );
+  await page.goto(url);
+});
+
 type Row = {
   ref: string;
   kind: string;
