@@ -208,7 +208,8 @@ stateDiagram-v2
 | `SUCCEEDED` 이고 남은 기다림이 있다(열린 넘기기, `PENDING`, `EXECUTING`, `WAITING`, 확인하지 않은 `UNKNOWN` 승인) | `PAUSED`. 그 실행의 답은 결과로 쓰지 않는다 |
 | `SUCCEEDED` 이고 이 실행에서 브라우저 차례 때문에 막힌 뒤 브라우저 호출이 통과한 적이 없다(PR3) | `BROWSER_WAIT` |
 | `SUCCEEDED` 이고 남은 기다림은 없는데, 이 실행이 만든 기다림 가운데 사람이나 Control Plane 이 끝낸 것이 있다(사람이 닫은 넘기기, 다시 로그인, 끝난 승인) | `WAITING`(`resumed_at` 적음). 그 실행은 끝난 결과를 모르므로 바로 다시 실행한다 |
-| `SUCCEEDED` 이고 위 셋이 아니다 | `SUCCEEDED`, `result_execution_id` 는 그 실행. 같은 플러그인의 다음 호출이 닫은 넘기기(`PLUGIN_SUCCEEDED`, `SUPERSEDED`)는 그 실행 안에서 이어 간 것이라 다시 실행하지 않는다 |
+| `SUCCEEDED` 이고 기다림과 이어 갈 일이 없으며 이번 실행이 마지막 보고에 `achieved: false` 를 남겼다 | `FAILED`. 뒤에 이어지는 줄은 못 함으로 끝난다 |
+| `SUCCEEDED` 이고 위 조건에 들지 않는다 | `SUCCEEDED`, `result_execution_id` 는 그 실행. 같은 플러그인의 다음 호출이 닫은 넘기기(`PLUGIN_SUCCEEDED`, `SUPERSEDED`)는 그 실행 안에서 이어 간 것이라 다시 실행하지 않는다 |
 | `FAILED` 이고 오류가 `HERMES_BUSY` | `WAITING`(`resumed_at` 적음) |
 | `FAILED` | `FAILED`. 같은 잠금 안에서 그 뒤에 이어지는 끝나지 않은 하위 작업을 모두 `SKIPPED` 로 바꾸고 일의 마무리를 본다. 4자리가 차 있어도 일이 끝난다 |
 | `CANCELLED` | `STOPPED`. 그만두기가 먼저 바꿨으면 이미 `STOPPED` 다 |
@@ -322,13 +323,13 @@ stateDiagram-v2
 
 | 도구 | 받는 것 | 하는 일 |
 | --- | --- | --- |
-| `agent_report`(새것) | `kind`(일 종류 코드 여섯 가운데 하나, 선택), `basis`(무엇을 기준으로 했는지 한 줄, 선택), `summary`(결과 한 줄), `fields`(칸마다 `name`, `before`, `after`, `state`, `wait_label`, `sensitive`), `next_action`(`label`, `url`), `view`(`site`, `url`) | 부른 실행이 하위 작업 자신의 실행이고 그 실행의 루트 session 에서 부른 호출이면 그 하위 작업의 마지막 보고로 저장한다. 손자, 일이 아닌 실행, 하위 작업 실행에 묶인 Hermes 내장 하위 에이전트(자식 session)가 부르면 저장하지 않고 "결과는 답 글로 돌려준다" 로 거절한다(스펙 DECISION51, 아래 DECISION25) |
+| `agent_report`(새것) | `kind`(일 종류 코드 여섯 가운데 하나, 선택), `basis`(무엇을 기준으로 했는지 한 줄, 선택), `summary`(결과 한 줄), `achieved`(목표 달성 여부, 선택), `fields`(칸마다 `name`, `before`, `after`, `state`, `wait_label`, `sensitive`), `next_action`(`label`, `url`), `view`(`site`, `url`) | 부른 실행이 하위 작업 자신의 실행이고 그 실행의 루트 session 에서 부른 호출이면 그 하위 작업의 마지막 보고로 저장한다. 손자, 일이 아닌 실행, 하위 작업 실행에 묶인 Hermes 내장 하위 에이전트(자식 session)가 부르면 저장하지 않고 "결과는 답 글로 돌려준다" 로 거절한다(스펙 DECISION51, 아래 DECISION25) |
 
 - `state` 는 `applied`, `waiting`, `not_yet` 셋이다. 화면의 반영함, 기다림, 아직이고 색과 칸 아이콘은 이 값이 정한다. `wait_label` 은 기다림 알약의 글이다(스펙 DECISION47, DECISION48). 모르는 값은 검사에서 거절하고 고칠 방법을 알려 다시 부르게 한다
 - `kind` 의 모르는 값과 빈 값은 저장하지 않아 화면이 기본 아이콘을 쓴다. 사이트 이름으로 종류를 고르는 코드는 두지 않는다(스펙 DECISION39)
 - 글 칸마다 길이 상한(`assistant.delegation.report.*`, 값은 plan 이 정한다)을 두고 넘으면 자른다. 칸은 12개까지이고 넘으면 저장하지 않고 "칸을 묶어 12개 안으로 다시 부른다" 로 거절한다. 칸을 잘라 버리면 사람이 빠진 칸을 모른다
 - 주소는 `https` 만 받는다. 그 밖이거나, 주소에 개인 식별 값 형식이나 비밀 이름의 값(`token=` 같은 질의)이 있거나, 길이 상한을 넘으면 그 단추 값만 버린다(스펙 DECISION50). 퍼센트 인코딩을 푼 주소도 같게 보고, 풀 수 없는 주소는 버린다. 주소는 고쳐 쓸 수 없어 부분 가림 대신 버린다. 긴 글자 규칙은 쓰지 않는다. 문서 주소의 긴 id 가 걸려 정상 단추가 사라진다(아래 DECISION26)
-- 도구 설명과 하위 작업을 시작할 때의 입력에 "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 `agent_report` 를 한 번 부른다. 바꾼 것이 없는 찾아보기나 정리 일도 끝내기 직전에 결과 한 줄(`summary`)만 넣어 부른다. 비밀값이나 개인 식별 값이 든 칸은 `sensitive` 를 참으로 두고 전과 후를 비운다" 를 넣는다. 입력에는 전체 도구 이름(`mcp__fos_assistant__agent_report`)도 함께 적는다. 일 종류는 모델이 고른다. 2026-12-07 품질 묶음에서 "무엇을 바꿨는지 남긴다" 만 적은 안내로는 목록을 뽑는 일의 맡은 에이전트가 보고를 부르지 않아 고쳤다
+- 도구 설명과 하위 작업을 시작할 때의 입력에 "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 `agent_report` 를 한 번 부른다. 바꾼 것이 없는 찾아보기나 정리 일도 끝내기 직전에 결과 한 줄과 목표 달성 여부를 넣어 부른다. 진행 중이거나 사람을 기다리면 달성 여부는 생략한다. 비밀값이나 개인 식별 값이 든 칸은 `sensitive` 를 참으로 두고 전과 후를 비운다" 를 넣는다. 입력에는 전체 도구 이름(`mcp__fos_assistant__agent_report`)도 함께 적는다. 일 종류는 모델이 고른다. 2026-12-07 품질 묶음에서 "무엇을 바꿨는지 남긴다" 만 적은 안내로는 목록을 뽑는 일의 맡은 에이전트가 보고를 부르지 않아 고쳤다
 
 **저장.** `delegated_subtask` 에 칸 둘을 더한다. 테이블은 늘리지 않는다.
 

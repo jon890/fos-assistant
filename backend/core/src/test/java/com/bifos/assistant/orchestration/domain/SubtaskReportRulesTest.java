@@ -122,7 +122,7 @@ class SubtaskReportRulesTest {
         SubtaskReport cleaned = RULES.clean(new SubtaskReport(null, null, "주문서까지", List.of(
             new Field("상품 찾기", null, "가게A", "applied", null, false, " FIND "),
             new Field("고르기", null, null, "not_yet", null, false, "pick"),
-            new Field("다른 일", null, null, "not_yet", null, false, "travel")), null, null, null, null, true));
+            new Field("다른 일", null, null, "not_yet", null, false, "travel")), null, null, null, null, true, null));
 
         assertThat(cleaned.steps()).isTrue();
         assertThat(cleaned.fields()).extracting(Field::stage).containsExactly("find", "pick", null);

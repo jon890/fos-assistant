@@ -154,7 +154,7 @@ class McpToolCatalogTest {
                     "사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일", "맡을 에이전트가 플러그인 연결(API 키, 토큰)로 하는 일은 브라우저 로그인과 상관없으니 확인 없이 맡긴다");
         }
         assertThat(description(tools, McpReportTool.NAME))
-            .contains("바꾼 칸이 없는 찾아보기와 정리 일도 끝내기 직전에 summary 만 넣어 부른다");
+            .contains("찾아보기와 정리도 최종 보고에는 summary 와 achieved 를 넣는다");
     }
 
 

@@ -67,7 +67,8 @@ public record SubtaskReportRules(
             link(raw.view()),
             null,
             null,
-            raw.steps());
+            raw.steps(),
+            raw.achieved());
     }
 
 
