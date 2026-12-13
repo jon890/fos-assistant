@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -152,6 +154,17 @@ abstract class FinancialConnectorTestBase {
     Long connectionId;
     Instant connectionRevision;
     ConnectorApprovedExecution sent;
+
+
+    @Autowired
+    ChatMessageRepository purchaseMessages;
+
+
+    void linkPurchaseQuestion(String sessionId) {
+        var run = runs.findAll().stream().filter(row -> sessionId.equals(row.hermesSessionId())).findFirst().orElseThrow();
+        var message = purchaseMessages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "상품 주문을 준비해 주세요.", now));
+        jdbc.update("update agent_execution set question_message_id = ? where id = ?", message.id(), run.id());
+    }
 
 
     @BeforeEach

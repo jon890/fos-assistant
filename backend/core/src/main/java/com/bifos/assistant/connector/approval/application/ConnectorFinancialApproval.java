@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
@@ -63,6 +64,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @RequiredArgsConstructor
 class ConnectorFinancialApproval {
+    private final PurchaseOrigins origins;
     private final ConnectorExecutionCurrent current;
     private final ConnectorExecutionGuard guard;
     private final ConnectorExecutionTicket tickets;
@@ -83,6 +85,11 @@ class ConnectorFinancialApproval {
     private final ConnectorWorkLogs workLogs;
     private final StoppedSubtaskActions stoppedSubtasks;
     private final HandoffOpenings openings;
+
+
+    void requirePurchaseOrigin(ConnectorAction action) {
+        require(origins.allows(action.userId(), action.originExecutionId(), action.conversationId()));
+    }
 
 
     ConnectorActionView approve(CurrentUser user, UUID actionId) {

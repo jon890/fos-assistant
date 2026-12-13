@@ -40,14 +40,16 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests '*PurchaseOriginsT
 
 | 파일 | 변경 |
 | --- | --- |
-| `backend/core/src/main/java/com/bifos/assistant/connector/financial/application/PurchaseOrigins.java` | 신규 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ProductOfferIntakeService.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ProductOffers.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/CheckoutDrafts.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/CheckoutApprovalTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/ProductOffersTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/SubtaskProductOffersTest.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionService.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorFinancialApproval.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorFinancialProducer.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorExecutionCurrent.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionService.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/financial/application/PurchaseOrigins.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/CheckoutDrafts.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ProductOfferIntakeService.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ProductOffers.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/connector/approval/application/FinancialConnectorTestBase.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/connector/financial/application/PurchaseOriginsTest.java` | 신규 |
-| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/ProductOffersTest.java` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/CheckoutApprovalTest.java` | 수정 |
-| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/SubtaskProductOffersTest.java` | 수정 |

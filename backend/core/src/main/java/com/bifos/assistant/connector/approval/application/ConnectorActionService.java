@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
@@ -295,6 +296,9 @@ public class ConnectorActionService {
         }
         if (stored.isPresent() && ConnectorFinancialIntake.owns(stored.get()) && user.id().equals(stored.get().userId())) {
             spendGuard.requireHuman(user.id());
+            if (stored.get().risk() == ToolRisk.PURCHASE) {
+                financialApproval.requirePurchaseOrigin(stored.get());
+            }
         }
         // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다. 차례가 아니면 줄 그대로 기다림을 알린다 (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
         if (approvalBrowser.require(user, actionId) && grant == null && !conversationGrant) {

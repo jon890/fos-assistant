@@ -140,6 +140,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
     @BeforeEach
     void offerCatalog() throws Exception {
+        linkPurchaseQuestion(session);
         checkout = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
             .get("payload").deepCopy();
@@ -288,7 +289,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
                 .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.CONVERSATION_BUSY);
             assertThat(onlyCard().status()).isEqualTo("OPEN");
             assertThat(onlyCard().choice()).isNull();
-            assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).isEmpty();
+            assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).extracting("content").containsExactly("상품 주문을 준비해 주세요.");
         } finally {
             turns.close(handle);
         }
@@ -416,7 +417,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> offers.cancel(user, first))
             .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
         assertThat(storedStatus(first)).isEqualTo("FOLDED");
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).isEmpty();
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).extracting("content").containsExactly("상품 주문을 준비해 주세요.");
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
             user.id())).isZero();
     }
@@ -714,6 +715,34 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @MysqlCase(MysqlCase.Reason.QUERY_OUTSIDE_REPOSITORY)
+    @DisplayName("카드를 띄운 뒤 질문 연결이 사라지면 판매처를 골라도 주문서 준비와 실행 줄이 없다")
+    void rejectsLostOriginAtSelection() {
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+        jdbc.update("update agent_execution set question_message_id = null where hermes_session_id = ?", session);
+        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThat(onlyCard().status()).isEqualTo("OPEN");
+        assertThat(prepareCalls.get()).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class, user.id())).isZero();
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.QUERY_OUTSIDE_REPOSITORY)
+    @DisplayName("주문서를 연 뒤 무인 실행으로 바뀌면 최종 승인과 실행을 거절한다")
+    void rejectsUnattendedAtApproval() throws Exception {
+        var ready = prepareFinalPurchase();
+        jdbc.update("update agent_execution set unattended = true where hermes_session_id = ?", session);
+        assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThat(onlyCard().actionId()).isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
     private ConnectorPolicyAnswer showCard(String toolCallId) {
         return publicPolicy.decide(profile, session, session, toolCallId, OFFER_HERMES_TOOL, OFFER_TOOL,
             "{\"v\":1,\"title\":\"두유\",\"sellers\":[\"" + SELLER_URL + "\"]}");
@@ -766,6 +795,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(previous.agentId()).profileName(profile)
             .conversationId(previous.conversationId()).hermesSessionId(session).costMode(previous.costMode())
             .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        linkPurchaseQuestion(session);
         var fresh = prepareFinalPurchase();
         waitForPaymentAuthentication();
         assertThat(approveAndWait(fresh).status()).isEqualTo(ActionStatus.WAITING);
@@ -1240,6 +1270,8 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         var caller = owners.resolve(profile, session, session);
         long message = messages.findByConversationIdOrderByIdAsc(conversationId()).reversed().stream()
             .filter(row -> row.role() == MessageRole.USER).findFirst().orElseThrow().id();
+        // 대역이 같은 실행 줄을 재사용하므로 새 판매처 선택 질문으로 바꾼다.
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", caller.treeRootId());
         questions.link(caller.treeRootId(), message);
         doAnswer(invocation -> {
             JsonNode asked = JSON.readTree((String)invocation.getArgument(3));

@@ -103,6 +103,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     @BeforeEach
     void offerCatalog() throws Exception {
+        linkPurchaseQuestion(session);
         offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
             .get("payload").deepCopy();
         ObjectNode first = (ObjectNode)offer.get("sellers").get(0);
@@ -843,6 +844,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .startedAt(clock.instant()).build());
         jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where hermes_session_id = ?", otherSubtaskId,
             "delegation-" + other, other);
+        linkPurchaseQuestion(other);
+        attachExecution(otherSubtaskId, other);
         return other;
     }
 
@@ -861,7 +864,14 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         jdbc.update("update delegated_subtask set work_id = ? where id = ?", id, id);
         jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where hermes_session_id = ?", id, "delegation-" + id,
             session);
+        attachExecution(id, session);
         return id;
+    }
+
+
+    private void attachExecution(Long id, String executionSession) {
+        Long execution = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ?", Long.class, executionSession);
+        jdbc.update("update delegated_subtask set current_execution_id = ? where id = ?", execution, id);
     }
 
 

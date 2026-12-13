@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
@@ -63,6 +64,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class ProductOffers {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final PurchaseOrigins origins;
     private final ProductOfferRepository offers;
     private final ConversationAccess conversations;
     private final ConnectorActionRepository actions;
@@ -158,6 +160,9 @@ public class ProductOffers {
             return null;
         }
         requireOpen(offer, now);
+        if (!origins.allows(user.id(), offer.originExecutionId(), offer.conversationId())) {
+            throw CheckoutDrafts.unavailable();
+        }
         JsonNode snapshot = snapshot(offer).orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer unreadable"));
         JsonNode sellers = snapshot.get("sellers");
         if (choice.seller() < 0 || choice.seller() >= sellers.size()) {
@@ -293,6 +298,9 @@ public class ProductOffers {
         if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
             // 결제 승인은 사람만 한다. 사람이 브라우저를 쥔 길과 차례 줄의 길 모두 그 앞에서 거절한다(evaluation-user-access 설계)
             spendGuard.requireHuman(user.id());
+            if (!origins.allows(user.id(), own.originExecutionId(), own.conversationId())) {
+                throw CheckoutDrafts.unavailable();
+            }
         }
         if (!CheckoutDrafts.requested(own)) {
             throw CheckoutDrafts.unavailable();

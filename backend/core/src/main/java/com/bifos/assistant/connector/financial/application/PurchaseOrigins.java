@@ -1,0 +1,81 @@
+package com.bifos.assistant.connector.financial.application;
+
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.HashSet;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** 구매 권한을 쓸 때마다 저장된 실행에서 사람의 질문까지 거슬러 올라간다. */
+@Component
+@RequiredArgsConstructor
+public class PurchaseOrigins {
+    private final AgentExecutionRepository executions;
+    private final AppUserRepository users;
+    private final AgentRepository agents;
+    private final ConversationRepository conversations;
+    private final ChatMessageRepository messages;
+    private final DelegatedSubtaskRepository tasks;
+    private final ProactiveCheckGuard checks;
+
+
+    public boolean allows(Long userId, Long executionId, Long conversationId) {
+        if (userId == null || executionId == null || conversationId == null
+            || users.findById(userId).filter(user -> !user.evaluation()).isEmpty()) {
+            return false;
+        }
+        var conversation = conversations.findByIdAndUserIdAndDeletedAtIsNull(conversationId, userId);
+        if (conversation.isEmpty() || conversation.get().purpose().isCheck()) {
+            return false;
+        }
+        var visited = new HashSet<Long>();
+        Long root = null;
+        Long current = executionId;
+        while (current != null && visited.add(current)) {
+            AgentExecution run = executions.findById(current).orElse(null);
+            if (run == null || !userId.equals(run.userId()) || !conversationId.equals(run.conversationId())
+                || run.agentId() == null || run.unattended() || run.status() == ExecutionStatus.CANCELLED
+                || checks.isCheckTree(run) || root != null && !root.equals(run.treeRootId())
+                || agents.findById(run.agentId()).filter(agent -> agent.enabled() && agent.deletedAt() == null
+                    && userId.equals(agent.ownerUserId()) && agent.hermesProfile().equals(run.profileName())).isEmpty()) {
+                return false;
+            }
+            root = run.treeRootId();
+            if (run.subtaskId() != null && !currentTask(run)) {
+                return false;
+            }
+            current = run.parentExecutionId();
+            if (current == null) {
+                return run.id().equals(root) && run.questionMessageId() != null
+                    && (run.subtaskId() != null || Objects.equals(run.agentId(), conversation.get().agentId()))
+                    && messages.findById(run.questionMessageId()).filter(message -> message.role() == MessageRole.USER
+                        && userId.equals(message.senderUserId()) && conversationId.equals(message.conversationId())).isPresent();
+            }
+        }
+        return false;
+    }
+
+
+    private boolean currentTask(AgentExecution run) {
+        var task = tasks.findById(run.subtaskId()).orElse(null);
+        if (task == null || !run.userId().equals(task.userId()) || !run.conversationId().equals(task.conversationId())
+            || !run.agentId().equals(task.agentId()) || !run.id().equals(task.currentExecutionId())
+            || task.workStoppedAt() != null || task.workFinishedAt() != null
+            || task.status() != SubtaskStatus.RUNNING && task.status() != SubtaskStatus.PAUSED
+            || !Objects.equals(task.originExecutionId(), run.parentExecutionId())) {
+            return false;
+        }
+        return task.plannedAt() == null || task.startRequestedAt() != null
+            && !task.startRequestedAt().isBefore(task.plannedAt()) && !task.queuedAt().isBefore(task.startRequestedAt());
+    }
+}

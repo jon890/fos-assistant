@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
@@ -69,6 +70,7 @@ class ProductOfferIntakeService implements ProductOfferIntake {
     /** 그 판매처의 플러그인이 최종 결제 승인을 쓰지 못해 담당의 고르기를 버린 답이다. */
     static final String PICK_FINAL_UNSUPPORTED = "이 판매처는 최종 결제 승인을 쓸 수 없어 사람이 고르게 카드를 열어 두었다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final PurchaseOrigins origins;
     private final ProductOfferRepository offers;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final CheckoutDrafts drafts;
@@ -114,6 +116,9 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         if (origin.conversationId() == null) {
             return NO_CONVERSATION_MESSAGE.text();
         }
+        if (!origins.allows(origin.userId(), origin.id(), origin.conversationId())) {
+            return OFFER_UNAVAILABLE_MESSAGE.text();
+        }
         String key = ConnectorActionKey.of(call.profileName(), call.rootSessionId(), call.sessionId(), call.toolCallId()).value();
         var repeated = offers.findByDedupeKey(key);
         if (repeated.isPresent()) {
@@ -147,6 +152,9 @@ class ProductOfferIntakeService implements ProductOfferIntake {
             return tx.execute(status -> {
                 // 고르기도 대화 줄을 먼저 잠근다. 열린 카드의 빈 자리 잠금을 대화 줄보다 먼저 잡으면 생성이 겹칠 때 교착이 난다.
                 conversations.findByIdForMessageWrite(conversationId);
+                if (!origins.allows(origin.userId(), origin.id(), conversationId)) {
+                    return OFFER_UNAVAILABLE_MESSAGE.text();
+                }
                 var raced = offers.findByDedupeKey(key);
                 if (raced.isPresent()) {
                     return answerFor(raced.get(), pick);
