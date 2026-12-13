@@ -111,6 +111,13 @@ test("누르기 명령이 허락 표시와 함께 와도 키패드 단추는 누
   };
 
   expect(pressed.ok).toBe(true);
-  expect(await page.evaluate(() => (window as any).keypadClicks)).toBe(0);
-  expect(await page.evaluate(() => (window as any).cancelClicks)).toBe(1);
+  const counts = await page.evaluate(() => {
+    const clicks = window as unknown as {
+      keypadClicks: number;
+      cancelClicks: number;
+    };
+    return { keypad: clicks.keypadClicks, cancel: clicks.cancelClicks };
+  });
+  expect(counts.keypad).toBe(0);
+  expect(counts.cancel).toBe(1);
 });
