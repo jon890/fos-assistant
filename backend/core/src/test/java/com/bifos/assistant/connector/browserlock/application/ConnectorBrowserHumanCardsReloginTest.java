@@ -42,6 +42,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         UUID id = UUID.randomUUID();
         ConnectorAction card = mock(ConnectorAction.class);
         when(card.publicId()).thenReturn(id);
+        when(card.loginActivityAt()).thenCallRealMethod();
         when(card.userId()).thenReturn(OWNER);
         when(card.conversationId()).thenReturn(30L);
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", NOW.minusSeconds(30)));
@@ -72,6 +73,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         UUID id = UUID.randomUUID();
         ConnectorAction card = mock(ConnectorAction.class);
         when(card.publicId()).thenReturn(id);
+        when(card.loginActivityAt()).thenCallRealMethod();
         when(card.userId()).thenReturn(OWNER);
         when(card.conversationId()).thenReturn(30L);
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.SIMPLE_AUTH, "TAB1", NOW.minus(Duration.ofMinutes(11))));
