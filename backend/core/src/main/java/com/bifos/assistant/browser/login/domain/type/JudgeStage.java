@@ -29,5 +29,10 @@ public enum JudgeStage {
      * 값을 넣고 제출한 뒤 사이트가 오류 창이나 오류 글로 로그인을 받지 않은 화면이다. 제출 뒤 물음({@code after_submit})에만 쓴다(설계 「PR11 사이트 거부의
      * 판단」). {@code error} 칸이 그 오류 글의 번호다.
      */
-    REJECTED
+    REJECTED,
+    /**
+     * 로그인을 마친 뒤 "로그인 상태를 유지할까요?", "이 기기를 기억할까요?" 처럼 유지 여부만 묻는 화면이다. 카드 단계가 아니고 서버가 유지 단추를 누른 뒤 다시
+     * 판단한다(docs/features/browser/login-keep/design.md 의 「판단 결과」). {@code keep} 칸이 유지 단추다.
+     */
+    KEEP_ASK
 }

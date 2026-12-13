@@ -245,15 +245,21 @@ public class LoginJudge {
     }
 
 
-    /** 값을 넣거나 누르지 않고 쓰는 답인가. 로그인 화면이 아니라는 답과 끝 답이다. */
+    /**
+     * 값을 넣지 않고 쓰는 답인가. 로그인 화면이 아니라는 답, 끝 답, 로그인을 마친 뒤의 유지 질문이다. 유지 질문의 단추는 누르기 직전에 지금 화면에서 서명을 다시
+     * 맞추므로 덜어 낸 요약의 판단이어도 쓴다(docs/features/browser/login-keep/design.md 의 「판단 결과」).
+     */
     private static boolean endAnswer(LoginJudgment judgment) {
-        return !judgment.login() || judgment.stage() == JudgeStage.DONE;
+        return !judgment.login() || judgment.stage() == JudgeStage.DONE || judgment.stage() == JudgeStage.KEEP_ASK;
     }
 
 
-    /** 요소를 남기는 차례다. 작을수록 먼저 남는다. */
+    /**
+     * 요소를 남기는 차례다. 작을수록 먼저 남는다. 체크 상자와 스위치는 입력 칸과 같은 차례다. 링크가 많은 로그인 화면에서 유지 선택이 링크보다 먼저 빠지지 않게
+     * 하려는 것이다(docs/features/browser/login-keep/design.md 의 「화면 요약」).
+     */
     private static int rank(LoginScreenDigest.Element element) {
-        if (element.textInput() || element.password()) {
+        if (element.textInput() || element.password() || element.checkbox()) {
             return 0;
         }
         if (element.button()) {

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -132,7 +133,7 @@ class ProviderReloginTest {
 
 
     @Test
-    @DisplayName("끝나면 사이트 줄에 그 제공자 방식을 남기고(처음 쓰는 조합이어도) 사용을 기록하며 탭을 닫는다")
+    @DisplayName("끝나면 사이트 줄에 그 제공자 방식을 남기고(처음 쓰는 조합이어도) 사용을 기록하며, 켠 사이트를 적은 뒤 탭을 닫는다")
     void doneRemembersProvider() {
         pressed(LoginStep.DONE, false);
 
@@ -146,7 +147,9 @@ class ProviderReloginTest {
         });
         verify(saved).rememberProvider(eq(OWNER), eq("linkedin.com"), eq("www.linkedin.com"), any());
         verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.USED, null);
-        verify(logins).discard(entry);
+        var order = inOrder(fill, logins);
+        order.verify(fill).reportKept(entry);
+        order.verify(logins).discard(entry);
     }
 
 
@@ -166,6 +169,7 @@ class ProviderReloginTest {
         assertThat(stopped.tries()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.STOP);
 
         verify(saved, never()).rememberProvider(any(), any(), any(), any());
+        verify(fill, never()).reportKept(any());
     }
 
 

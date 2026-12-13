@@ -133,9 +133,9 @@ public class LoginEndCheck {
     }
 
 
-    /** 처음 주소 화면이 로그인 칸 없는 서비스 화면인가. 판단은 로그인 화면이 아니라고 보거나 끝이라고 본다. */
+    /** 처음 주소 화면이 로그인 칸 없는 서비스 화면인가. 판단은 로그인 화면이 아니라고 보거나 끝이라고 본다. 로그인 뒤 유지 질문도 끝이다(login-keep 설계 DECISION13). */
     private static boolean ended(LoginJudgment judgment) {
-        return !judgment.login() || judgment.stage() == JudgeStage.DONE;
+        return !judgment.login() || judgment.stage() == JudgeStage.DONE || judgment.stage() == JudgeStage.KEEP_ASK;
     }
 
 

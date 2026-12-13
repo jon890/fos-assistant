@@ -29,11 +29,14 @@ import java.util.List;
  * @param question 보안 질문 글 덩어리
  * @param answer 보안 질문의 답 칸
  * @param captcha 그림 글자 보안문자의 그림, 글자 칸, "다른 그림" 단추. 없으면 null 이다
+ * @param keep 유지 선택(docs/features/browser/login-keep/design.md 의 「판단 결과」). 로그인 칸 단계({@code credentials}, {@code wrong},
+ * {@code rejected})면 로그인 상태 유지 체크 상자나 스위치, 인증 단계({@code code}, {@code approval})면 기기 기억 체크 상자, {@code keep_ask} 면 유지
+ * 단추다. 없거나 모양이 단계와 맞지 않으면 null 이다
  */
 public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
     List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
-    Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha) {
+    Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep) {
 
     public LoginJudgment {
         providers = List.copyOf(providers);
@@ -47,7 +50,7 @@ public record LoginJudgment(
     /** 로그인 화면이 아니라는 판단이다. */
     public static LoginJudgment notLogin() {
         return new LoginJudgment(false, null, null, null, null, List.of(), null, List.of(), List.of(), null, false, List.of(), null, null, null,
-            List.of(), false, null, null, null);
+            List.of(), false, null, null, null, null);
     }
 
 
