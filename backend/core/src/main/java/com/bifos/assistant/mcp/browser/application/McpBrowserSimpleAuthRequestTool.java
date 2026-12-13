@@ -7,12 +7,14 @@ import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
+import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -58,6 +60,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SavedLoginProperties properties;
     private final SimpleAuthEntryCheck entryCheck;
     private final SimpleAuthEntryOpener entryOpener;
+    private final BrowserToolSites details;
 
 
     /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
@@ -138,7 +141,7 @@ public class McpBrowserSimpleAuthRequestTool {
         try {
             return tabs.current(caller.user().id())
                 .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
-                    : answer(requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
+                    : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -172,15 +175,17 @@ public class McpBrowserSimpleAuthRequestTool {
         Long origin = caller.originExecution().id();
         Optional<String> card = requests.entryCard(caller.user(), origin, tabId);
         if (card.isPresent()) {
-            return answer(card.get());
+            return answer(caller, new SimpleAuthResult(card.get()));
         }
-        return switch (entryOpener.open(caller.user().id(), checked)) {
+        var pressed = entryOpener.open(caller.user().id(), checked);
+        return switch (pressed) {
             case OPENED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", ENTRY_OPENED, "message",
                 "간편인증 항목을 서버가 대신 눌렀다. browser_page_read 로 지금 화면을 다시 읽는다. 인증 앱 선택지와 본인 정보 칸, 인증 요청 단추가 보이면 "
                     + "apps, fields, submit 을 적어 이 도구를 다시 부른다. 아직 보이지 않으면 여는 항목을 entry 에만 적어 다시 부른다. 그러면 화면에서 직접 "
                     + "하는 카드를 띄운다.")));
             case TAKEN, TAKEN_AFTER -> humanHeld();
-            case LEFT, UNSURE, NOT_PRESSED -> answer(requests.openEntry(caller.user(), origin, tabId, call.message()));
+            case LEFT, UNSURE, NOT_PRESSED -> answer(caller, new SimpleAuthResult(requests.openEntry(caller.user(), origin, tabId, call.message()),
+                "entry_" + pressed.name().toLowerCase(Locale.ROOT)));
         };
     }
 
@@ -191,14 +196,17 @@ public class McpBrowserSimpleAuthRequestTool {
     }
 
 
-    private static Map<String, Object> answer(String status) {
+    private Map<String, Object> answer(McpCaller caller, SimpleAuthResult result) {
+        String status = result.status();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
         switch (status) {
             case SimpleAuthRequests.REQUESTED -> body.put("message", "대화에 간편인증 카드를 띄웠다. " + WAIT + " 카드에서 본인 정보를 넣고 휴대폰 앱에서 승인해 달라고 알린다.");
             case SimpleAuthRequests.APPROVAL -> body.put("message", "저장한 본인 정보로 인증을 요청했고 대화에 카드를 띄웠다. " + WAIT + " 휴대폰 앱에서 승인해 달라고 알린다.");
-            case SimpleAuthRequests.REMOTE, BrowserLoginRequests.REQUESTED -> body.put("message",
-                "카드로 받지 못하는 칸이 있는 화면이라 화면에서 직접 하는 로그인 카드를 띄웠다. " + WAIT + " 카드에서 화면을 열어 직접 인증해 달라고 알린다.");
+            case SimpleAuthRequests.REMOTE, BrowserLoginRequests.REQUESTED -> {
+                body.put("message", "화면에서 직접 하는 로그인 카드를 띄웠다. " + WAIT + " 카드에서 화면을 열어 직접 인증해 달라고 알린다.");
+                body.put("reason", result.reason());
+            }
             case BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED -> body.put("message",
                 "화면을 새로 고쳤다. browser_page_read 로 지금 화면을 다시 읽고 이어 간다.");
             case SimpleAuthRequests.INVALID -> {
@@ -217,6 +225,8 @@ public class McpBrowserSimpleAuthRequestTool {
                 return failure(status, why + ". " + ASK_USER);
             }
         }
+        // 도구 응답 원문은 가린다. 실행 기록에는 서버가 만든 판정만 남긴다.
+        details.recordSimpleAuth(caller.executionId(), caller.context().toolCallId(), status + (body.containsKey("reason") ? " " + result.reason() : ""));
         return McpToolService.success(JSON.writeValueAsString(body));
     }
 

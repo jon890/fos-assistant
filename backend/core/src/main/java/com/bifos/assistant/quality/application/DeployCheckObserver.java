@@ -21,6 +21,7 @@ import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -94,8 +95,19 @@ class DeployCheckObserver {
     List<ToolObservation> toolsAfter(Long conversationId, long afterEventId) {
         return treeEvents(conversationId).stream()
             .filter(event -> event.id() > afterEventId && event.eventType() == ExecutionEventType.TOOL_COMPLETED)
-            .map(event -> new ToolObservation(event.toolName(), Boolean.TRUE.equals(event.failed())))
+            .map(DeployCheckObserver::observedTool)
             .toList();
+    }
+
+
+    /** 간편인증 도구에 서버가 남긴 상태만 읽는다. 다른 도구의 상세 기록은 평가에 싣지 않는다. */
+    static ToolObservation observedTool(ExecutionEvent event) {
+        String name = event.calledToolName() == null ? event.toolName() : event.calledToolName();
+        if (WithheldToolContent.simpleAuth(name)) {
+            String status = event.detail() == null ? null : event.detail().split(" ", 2)[0];
+            return new ToolObservation(name, Boolean.TRUE.equals(event.failed()), status);
+        }
+        return new ToolObservation(event.toolName(), Boolean.TRUE.equals(event.failed()));
     }
 
 
@@ -278,7 +290,7 @@ class DeployCheckObserver {
             List<ToolObservation> tools = tree.stream()
                 .flatMap(execution -> eventsByExecution.getOrDefault(execution.id(), List.of()).stream())
                 .filter(event -> event.eventType() == ExecutionEventType.TOOL_COMPLETED)
-                .map(event -> new ToolObservation(event.toolName(), Boolean.TRUE.equals(event.failed())))
+                .map(DeployCheckObserver::observedTool)
                 .toList();
             List<ChildObservation> children = descendants.stream()
                 .filter(execution -> root.id().equals(execution.parentExecutionId()))

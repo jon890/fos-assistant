@@ -102,6 +102,17 @@ fi
 
 python3 -c 'import yaml' 2>/dev/null || fail "python3 에 PyYAML 이 없다. 틀을 읽으려면 필요하다."
 
+# 병렬 테스트가 캐시를 지울 수 있으므로 복사할 목록에서 먼저 뺀다.
+copy_tree() {
+  python3 - "$1" "$2" <<'PY'
+import shutil
+import sys
+
+shutil.copytree(sys.argv[1], sys.argv[2], symlinks=True,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+PY
+}
+
 FILLING=1
 mkdir -p -- "$OUT/profile-plugins"
 
@@ -109,7 +120,7 @@ cp -- "$DASHBOARD_PLUGIN/"*.py "$DASHBOARD_PLUGIN/plugin.yaml" "$OUT/"
 cp -- "$DASHBOARD_PLUGIN/connector_diagnostics_source.json" "$OUT/"
 cp -- "$SCRIPT_DIR/judge-profile/config.yaml.template" "$OUT/judge-config.yaml.template"
 if [[ -d "$SCRIPT_DIR/model-providers" ]]; then
-  cp -R -- "$SCRIPT_DIR/model-providers" "$OUT/model-providers"
+  copy_tree "$SCRIPT_DIR/model-providers" "$OUT/model-providers"
 fi
 
 # 주소를 글자 그대로 넣는다. sed 의 구분자와 특수 글자를 피하려고 Python 으로 바꾼다.
@@ -154,8 +165,7 @@ while IFS= read -r name; do
   [[ "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail "틀의 plugins.enabled 에 이름이 올바르지 않은 항목이 있다: $name"
   [[ -f "$SCRIPT_DIR/plugins/$name/plugin.yaml" && -f "$SCRIPT_DIR/plugins/$name/__init__.py" ]] \
     || fail "틀이 켜는 plugin '$name' 이 $SCRIPT_DIR/plugins 에 온전하지 않다."
-  cp -R -- "$SCRIPT_DIR/plugins/$name" "$OUT/profile-plugins/$name"
-  rm -rf -- "$OUT/profile-plugins/$name/__pycache__"
+  copy_tree "$SCRIPT_DIR/plugins/$name" "$OUT/profile-plugins/$name"
 done <<< "$names"
 
 # BSD chmod 는 모드 뒤의 `--` 를 파일 이름으로 읽는다. 모드 앞에 둔다.
