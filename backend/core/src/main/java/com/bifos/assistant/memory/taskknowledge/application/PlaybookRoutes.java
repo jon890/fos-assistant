@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.taskknowledge.application;
 
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,12 +35,19 @@ public class PlaybookRoutes {
         }
         try {
             work.run();
-            if (!snapshot.equals(select(playbooks.find(site).orElseThrow(), true))) {
+            if (!versions(snapshot).equals(versions(select(playbooks.find(site).orElseThrow(), true)))) {
                 throw new IllegalStateException("평가 중 공용 요령이 바뀌었습니다.");
             }
         } finally {
             evaluations.remove(scope, snapshot);
         }
+    }
+
+
+    /** 목록에 남은 절이 쓰는 파일만 비교한다. 읽은 날짜는 파일 버전에 속하지 않는다. */
+    public static List<String> versions(PlaybookSite selected) {
+        return selected.playbook().sections().stream().map(Playbook.Section::file).distinct().sorted()
+            .map(path -> path + "@" + selected.files().get(path).version()).toList();
     }
 
 

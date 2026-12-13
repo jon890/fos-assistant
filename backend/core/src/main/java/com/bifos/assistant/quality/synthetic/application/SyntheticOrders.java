@@ -70,8 +70,7 @@ public class SyntheticOrders {
         try {
             routes.withBrowser(userId, conversationId, site, () -> {
                 var snapshot = routes.evaluation(userId, conversationId).orElseThrow();
-                versions.append(snapshot.files().values().stream().map(file -> file.path() + "@" + file.version()).sorted()
-                    .collect(Collectors.joining(", ")));
+                versions.append(String.join(", ", PlaybookRoutes.versions(snapshot)));
                 for (String ref : question.expect().sectionsRead()) {
                     if (!"playbook:browser#all".equals(ref) && snapshot.playbook().sections().stream()
                         .noneMatch(section -> ref.equals("playbook:" + site + "#" + section.key()))) {
