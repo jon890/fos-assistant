@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
@@ -119,6 +120,7 @@ class BrowserPageActsTest {
     private BrowserAgentTabs agentTabs;
     private BrowserTabControl tabs;
     private BrowserPageActs acts;
+    private final BrowserCheckoutPages checkoutPages = mock(BrowserCheckoutPages.class);
 
     private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
@@ -147,7 +149,7 @@ class BrowserPageActsTest {
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
             mock(BrowserStartupCookies.class), FakeBrowserScreens.relayOnly(cdp, cdp), mock(UserBrowserRevival.class), service);
         acts = new BrowserPageActs(tabs, cdp, service, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
-            workLogResults, INLINE);
+            workLogResults, INLINE, checkoutPages);
         service.acting = act -> {
             heldDuring.set(agentTabs.held(11L, "T1"));
             return FakeBrowserScreens.allDone(act);
@@ -895,6 +897,45 @@ class BrowserPageActsTest {
         String locked = ELEMENTS.replace("blocked", "locked");
         show(locked);
         assertThat(act(locked, steps, false).done()).isZero();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판매처가 주문서로 지정한 평범한 주소에서는 승인한 카드와 읽기용 단추도 거절한다")
+    void blocksConfiguredCheckoutPage() {
+        when(checkoutPages.checkoutPages()).thenReturn(List.of(URL));
+        String elements = """
+            [{"ref":"e1","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""";
+        show(elements);
+        assertThat(act(elements, List.of(PageStep.click("e1")), false).done()).isZero();
+        assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("평범한 주소의 주문서 링크는 구매 허락이 확인한 이동으로만 열 수 있다")
+    void onlyPreparedLinkCanOpenConfiguredCheckoutPage() {
+        String page = "https://booking.example.com/cart/step2";
+        when(checkoutPages.checkoutPages()).thenReturn(List.of(page));
+        String elements = """
+            [{"ref":"e1","kind":"link","effect":"link:test","label":"계속","href":"https://booking.example.com/cart/step2","free_click":true}]""";
+        show(elements);
+        var steps = List.of(PageStep.click("e1"));
+        assertThat(act(elements, steps, false).done()).isZero();
+        assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(service.acts).isEmpty();
+        assertThat(acts.prepareCheckout(OWNER, unread(), screen(elements, steps), steps, false, URL, List.of(page), LOG).done()).isOne();
+        assertThat(service.acts.getFirst().steps().getFirst().effect()).isEqualTo("checkout:test");
+    }
+
+
+    @Test
+    @DisplayName("판매처의 주문서 주소를 확인할 수 없으면 승인 카드로도 조작하지 않는다")
+    void unavailableCheckoutCatalogStopsCard() {
+        when(checkoutPages.checkoutPages()).thenThrow(new IllegalStateException("unavailable"));
+        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "이름")), false).done()).isZero();
         assertThat(service.acts).isEmpty();
     }
 

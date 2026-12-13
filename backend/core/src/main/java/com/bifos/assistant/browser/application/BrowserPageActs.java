@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
 import com.bifos.assistant.browser.domain.WriteClickNames;
@@ -81,6 +82,7 @@ public class BrowserPageActs {
     private final WorkLogWriter workLogs;
     private final WorkLogResults workLogResults;
     private final BackgroundTasks background;
+    private final BrowserCheckoutPages checkoutPages;
 
 
     /**
@@ -175,7 +177,9 @@ public class BrowserPageActs {
         if (!read.screen(steps.stream().map(PageStep::ref).toList()).equals(approved.screen())) {
             return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
         }
-        List<ActStep> sendable = sendable(read, approved).stream().map(step -> checked(seen, step, approved.authority())).takeWhile(Objects::nonNull).toList();
+        Predicate<String> checkout = checkoutGuard();
+        List<ActStep> sendable = sendable(read, approved).stream()
+            .map(step -> checked(seen, step, approved.authority(), checkout)).takeWhile(Objects::nonNull).toList();
         // 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보낸다. 남은 단계는 멈춘 것으로 알려 화면을 다시 읽고 하게 한다
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
@@ -198,9 +202,26 @@ public class BrowserPageActs {
     }
 
 
+    /** 같은 묶음에서는 카탈로그를 한 번만 읽는다. 주소 목록을 확인하지 못하면 어느 화면에서도 조작하지 않는다. */
+    private Predicate<String> checkoutGuard() {
+        try {
+            List<String> pages = checkoutPages.checkoutPages();
+            return url -> pages.stream().anyMatch(url::startsWith);
+        } catch (RuntimeException ex) {
+            log.warn("주문서 주소 목록을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return url -> true;
+        }
+    }
+
+
     /** 카드와 별도 클릭이 같은 검사를 지난다. 허락은 선택한 옵션과 수량, 확인한 주문서 이동에만 쓴다. */
-    private static ActStep checked(ScreenRead seen, ActStep step, Authority authority) {
+    private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, Predicate<String> checkout) {
         var row = seen.read().element(step.target().ref()).orElseThrow();
+        // 주문서로 가는 링크는 prepareClick 에서 구매 허락과 대조한 이동만 쓴다. 주문서 안의 조작은 늘 막는다.
+        if (checkout.test(seen.documentUrl()) || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
+            && (checkout.test(href) || !BrowserEffects.readable(href))) {
+            return null;
+        }
         if (!(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
             return null;
         }
@@ -473,7 +494,7 @@ public class BrowserPageActs {
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
-            step = checked(seen, step, Authority.TOOL);
+            step = checked(seen, step, Authority.TOOL, checkoutGuard());
             if (step == null) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }
