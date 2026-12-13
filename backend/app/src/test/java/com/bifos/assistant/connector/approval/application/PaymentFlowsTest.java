@@ -51,6 +51,14 @@ import tools.jackson.databind.JsonNode;
  * 돈다. 결제는 대역 실행기에만 보내고 실제 결제는 하지 않는다.
  */
 class PaymentFlowsTest extends ProductOfferTestBase {
+    /** 다시 준비가 읽을 새 주문서다. 탭과 문서, 주문서 번호는 새로 받는다. */
+    private static final String SHEET = """
+            {"status":"READY","tab":"TAB3","document":"DOC2","checkoutRef":"DRAFT2","button":"BUTTON1","product":"1234567",
+             "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":18900,
+             "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
+             "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
+            """;
+
     @Autowired
     PaymentFlows flows;
     @Autowired
@@ -326,6 +334,27 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("다시 누르기로 바뀐 뒤 봉인 전에 인증하지 않을래요를 누르면 결제 단추를 다시 누르지 않고 결과 모름으로 닫는다")
+    void stopBeforeResubmitSealDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        doAnswer(invocation -> {
+            // 다시 준비가 도는 사이(묶음은 이미 다시 누르기, 봉인 전)에 사람이 카드를 닫는다
+            assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+            handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
+            assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+            return CallResult.success(JSON.readTree(SHEET));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+
+        openExpiredAndFindNothing(waiting);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitEvidence()).as("새 증거를 봉인하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("다시 누르는 동안 주기 정리가 끊긴 승인 줄을 끝내면 다시 누르기 중인 묶음도 결과 모름으로 닫고, 늦게 온 결과는 묶음을 바꾸지 않는다")
     void staleSweepClosesResubmittingFlow() throws Exception {
         var waiting = authenticationHanded();
@@ -372,18 +401,12 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
-    /** 다시 준비가 읽을 새 주문서다. 탭과 문서, 주문서 번호는 새로 받는다. */
+    /** 다시 준비가 {@link #SHEET} 을 바꾼 주문서를 읽게 한다. */
     private void reprepareAs(Function<String, String> change) {
-        String sheet = """
-            {"status":"READY","tab":"TAB3","document":"DOC2","checkoutRef":"DRAFT2","button":"BUTTON1","product":"1234567",
-             "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":18900,
-             "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
-             "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
-            """;
         doAnswer(invocation -> {
             JsonNode asked = JSON.readTree((String)invocation.getArgument(3));
             assertThat(asked.path("stage").stringValue()).isEqualTo("READ");
-            return CallResult.success(JSON.readTree(change.apply(sheet)));
+            return CallResult.success(JSON.readTree(change.apply(SHEET)));
         }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
     }
 
