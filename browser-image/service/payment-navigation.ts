@@ -50,21 +50,26 @@ function observeSubmission(found, notify) {
     },
     options,
   );
+  // new FormData(form)으로 값을 읽어도 formdata가 발생한다. submit 처리기가 끝나고
+  // 취소되지 않은 양식의 데이터를 브라우저가 만들 때만 감시를 끝낸다.
   form.addEventListener(
     "formdata",
     (event) => {
       if (
         submit &&
+        submit.eventPhase === Event.NONE &&
         event.isTrusted &&
         event.target === form &&
         !click.defaultPrevented &&
         !submit.defaultPrevented &&
         button.form === form &&
         destination() === expected
-      )
+      ) {
+        controller.abort();
         notify(expected);
+      }
     },
-    options,
+    { capture: true, signal: controller.signal },
   );
   return () => controller.abort();
 }

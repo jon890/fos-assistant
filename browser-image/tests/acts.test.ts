@@ -1826,7 +1826,7 @@ test(
 );
 
 test(
-  "화면 서비스는 확정한 양식의 POST와 결과 이동만 한 번 보내고 일반 클릭과 뒤이은 거절 단추의 제출은 막는다",
+  "화면 서비스는 확정 전에 양식 값을 읽어도 POST와 결과 이동만 한 번 보내고 취소 뒤 다른 양식 제출은 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -1847,7 +1847,8 @@ test(
       const checkout = "https://shop.example.org/checkout";
       const submit = "https://shop.example.org/payment/submit";
       const receipt = "https://shop.example.org/payment/result";
-      const html = `<form method="post" action="${submit}"><input name="item" value="milk"><button>결제 확정</button></form>
+      // 버튼이 값을 먼저 읽어도 브라우저가 실제 양식을 제출할 때까지 감시한다.
+      const html = `<form method="post" action="${submit}"><input name="item" value="milk"><button onclick="new FormData(this.form)">결제 확정</button></form>
         <button onclick="document.forms[0].submit()">혜택 포기</button>
         <button onclick="location.href='${receipt}'">다음에</button>`;
       await context.route("**/*", (route) =>
@@ -1942,7 +1943,7 @@ test(
       }
       // 같은 주소라도 확정 양식의 제출을 취소하고 다른 양식을 보내면 거절한다.
       await page.goto(checkout);
-      await page.setContent(`<form method="post" action="${submit}" onsubmit="event.preventDefault();document.forms[1].submit()">
+      await page.setContent(`<form method="post" action="${submit}" onsubmit="new FormData(this);event.preventDefault();document.forms[1].submit()">
         <button>결제 확정</button></form><form method="post" action="${submit}"></form>`);
       const replaced = await action("결제 확정", "payment-confirm");
       await replaced();
