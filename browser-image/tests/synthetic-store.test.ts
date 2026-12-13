@@ -28,6 +28,50 @@ test("일반 도구와 임의 주소, 세션 지정은 Chromium을 열기 전에
   }
 });
 
+test("시작 중이거나 사용 중이거나 닫는 중이면 두 번째 Chromium을 띄우지 않는다", async () => {
+  const closing = Promise.withResolvers<void>();
+  let launches = 0;
+  const sessions = new SyntheticSessions(async () => {
+    launches++;
+    return {
+      newContext: async () => ({
+        route: async () => {},
+        newPage: async () => ({ goto: async () => {}, isClosed: () => false }),
+      }),
+      close: () => closing.promise,
+      isConnected: () => true,
+    } as unknown as Browser;
+  });
+  const open = () => sessions.run("evaluation.open", "system", input, signal);
+  const starting = open();
+  await assert.rejects(open(), /tab_in_use/);
+  const first = await starting;
+  assert.ok("session" in first);
+  await assert.rejects(open(), /tab_in_use/);
+  const stopping = sessions.run(
+    "evaluation.close",
+    "system",
+    { session: first.session },
+    signal,
+  );
+  await assert.rejects(open(), /tab_in_use/);
+  assert.equal(launches, 1);
+  closing.resolve();
+  await stopping;
+  await open();
+  assert.equal(launches, 2);
+  await sessions.shutdown();
+});
+
+test("시작 실패 뒤에는 다음 문항이 격리 세션을 요청할 수 있다", async () => {
+  const sessions = new SyntheticSessions(async () => {
+    throw new Error("시작 실패");
+  });
+  const open = () => sessions.run("evaluation.open", "system", input, signal);
+  await assert.rejects(open(), /시작 실패/);
+  await assert.rejects(open(), /시작 실패/);
+});
+
 test("마감 뒤 세션을 회수하고 사라진 세션으로 다시 종료할 수 없다", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let closed = false;

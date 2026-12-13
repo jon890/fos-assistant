@@ -120,6 +120,7 @@ export function launchEvaluationBrowser(executablePath = "/usr/bin/chromium") {
     args: [
       "--host-resolver-rules=MAP * ~NOTFOUND",
       "--disable-background-networking",
+      "--renderer-process-limit=1",
       "--proxy-server=http://unreachable.invalid",
       "--proxy-bypass-list=<-loopback>",
     ],
@@ -127,6 +128,8 @@ export function launchEvaluationBrowser(executablePath = "/usr/bin/chromium") {
 }
 
 export class SyntheticSessions {
+  // 첫 비동기 호출 전에 자리를 잡고 프로세스가 종료된 뒤에만 돌려준다.
+  private occupied = false;
   private readonly active = new Map<
     string,
     {
@@ -166,6 +169,21 @@ export class SyntheticSessions {
     )
       throw new ScreenFailure("blocked_site");
     const fixture = new SyntheticStore(store);
+    if (this.occupied) throw new ScreenFailure("tab_in_use");
+    this.occupied = true;
+    try {
+      return await this.open(fixture, ttlMs, signal);
+    } catch (error) {
+      this.occupied = false;
+      throw error;
+    }
+  }
+
+  private async open(
+    fixture: SyntheticStore,
+    ttlMs: number,
+    signal: AbortSignal,
+  ) {
     const expires = performance.now() + ttlMs;
     const browser = await this.launch();
     const abort = () => void browser.close();
@@ -198,6 +216,7 @@ export class SyntheticSessions {
     clearTimeout(entry.timer);
     const lost = entry.page.isClosed() || !entry.browser.isConnected();
     await entry.browser.close();
+    this.occupied = false;
     if (lost || entry.store.blocked)
       throw new ScreenFailure("page_unreachable");
     return {
