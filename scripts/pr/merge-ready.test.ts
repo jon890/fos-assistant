@@ -688,6 +688,7 @@ test("마지막 head 조회에 검사:전체가 붙으면 요약 검사만 성�
   const facts = collect(
     "7",
     fakeRun({
+      "git diff": { stdout: "web/src/app/page.tsx\0" },
       "gh pr view 7 --json headRefOid,labels": {
         stdout: JSON.stringify({
           headRefOid: "abc",
@@ -729,4 +730,18 @@ test("마지막 head 조회에 검사:전체가 붙으면 요약 검사만 성�
       name,
     );
   }
+});
+
+test("검사:전체라도 Hermes 변경은 CI가 선택한 E2E만 요구하고 문서 변경은 둘 다 생략한다", () => {
+  const input = {
+    ...base,
+    labels: [{ name: "검사:전체" }],
+    prFiles: ["hermes/bundle.sh"],
+  };
+  assert.equal(decide(input).code, EXIT.WAIT);
+  assert.equal(
+    decide({ ...input, runs: [...base.runs, ok("e2e-tests")] }).code,
+    EXIT.READY,
+  );
+  assert.equal(decide({ ...input, prFiles: ["docs/prd.md"] }).code, EXIT.READY);
 });

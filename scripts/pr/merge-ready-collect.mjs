@@ -1,3 +1,4 @@
+import { FULL_LABEL } from "../ci/ci-paths.mjs";
 import { spawnSync } from "node:child_process";
 
 export function realRun(command, args) {
@@ -116,6 +117,7 @@ export function collectFacts(pr, run, findRemergeReasons) {
     run("git", ["merge-base", "--is-ancestor", base, view.headRefOid])
       .status === 0;
   let reasons = [];
+  let prFiles;
   if (!containsMain) {
     // 전체 재실행은 check 의 startedAt 을 재실행 시각으로 바꾸므로 workflow run 의 created_at 도 함께 본다.
     // run 의 created_at 은 처음 만들어진 시각이라 더 이르다. 이른 쪽을 쓰면 더 많은 main 커밋을 살피는 쪽이라 안전하다.
@@ -162,7 +164,7 @@ export function collectFacts(pr, run, findRemergeReasons) {
     const mergeBase = lines(
       must(run, "git", ["merge-base", base, view.headRefOid], "merge-base"),
     )[0];
-    const prFiles = must(
+    prFiles = must(
       run,
       "git",
       ["diff", "--name-only", "--no-renames", mergeBase, view.headRefOid],
@@ -180,7 +182,21 @@ export function collectFacts(pr, run, findRemergeReasons) {
       "PR head 재확인",
     ),
   );
+  if (
+    containsMain &&
+    latest.labels?.some((label) => label.name === FULL_LABEL)
+  ) {
+    prFiles = must(
+      run,
+      "git",
+      ["diff", "--name-only", "--no-renames", "-z", base, view.headRefOid],
+      "PR 변경 파일",
+    )
+      .split("\0")
+      .filter(Boolean);
+  }
   return {
+    prFiles,
     ...view,
     required,
     runs,
