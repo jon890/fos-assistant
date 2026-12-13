@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorApprovalResum
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -104,7 +105,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     @Override
     @Transactional
     public String resumeInput(Long subtaskId, Instant since) {
-        Read read = read(subtaskId, since);
+        SubtaskWaitRead read = read(subtaskId, since);
         if (!read.delivered().isEmpty()) {
             results.markDelivered(read.delivered(), clock.instant());
         }
@@ -153,7 +154,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
-    Read read(Long subtaskId, Instant since) {
+    SubtaskWaitRead read(Long subtaskId, Instant since) {
         boolean human = false;
         boolean executing = false;
         List<String> inputs = new ArrayList<>();
@@ -225,7 +226,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        return new Read(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered, openCards, approvalsToShow);
+        return new SubtaskWaitRead(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered, openCards, approvalsToShow);
     }
 
 
@@ -304,10 +305,5 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     /** 기준 실행이 시작한 뒤의 시각인가. 기준이 없으면 끝난 것은 모두 넘긴다. */
     private static boolean after(Instant at, Instant since) {
         return at != null && (since == null || !at.isBefore(since));
-    }
-
-
-    /** @param delivered 넘길 글에 넣은 실행한 승인 줄의 공개 번호. 자동 turn 이 다시 내지 않게 전했다고 적는다 */
-    record Read(SubtaskWaitState state, List<String> delivered, List<UUID> openCards, List<UUID> approvals) {
     }
 }

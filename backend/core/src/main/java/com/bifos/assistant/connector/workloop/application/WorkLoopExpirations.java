@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -21,15 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class WorkLoopExpirations {
 
-    /** 카드 닫기 뒤에 현재 하위 작업에 적용할 결과다. */
-    public enum Result {
-        EXPIRED,
-        NO_SUBTASK,
-        STALE_ACTIVE,
-        INVALID_TERMINAL
-    }
-
-
     private final SubtaskExecutionRepository executions;
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks workSubtasks;
@@ -45,27 +37,27 @@ public class WorkLoopExpirations {
     }
 
 
-    public Result classify(ConnectorAction action) {
+    public LoginExpiryResult classify(ConnectorAction action) {
         var rows = waiting(action);
         if (rows.isEmpty()) {
-            return Result.NO_SUBTASK;
+            return LoginExpiryResult.NO_SUBTASK;
         }
         if (rows.stream().allMatch(row -> row.status().terminal())) {
-            return Result.INVALID_TERMINAL;
+            return LoginExpiryResult.INVALID_TERMINAL;
         }
         return rows.stream().filter(row -> !row.status().terminal()).allMatch(row -> row.status() == SubtaskStatus.PAUSED
             && (action.originExecutionId().equals(row.currentExecutionId()) || action.publicId().equals(row.loginWaitHandoffId())))
-                ? Result.EXPIRED : Result.STALE_ACTIVE;
+                ? LoginExpiryResult.EXPIRED : LoginExpiryResult.STALE_ACTIVE;
     }
 
 
     @Transactional
-    public Result expire(ConnectorAction action, Instant now) {
+    public LoginExpiryResult expire(ConnectorAction action, Instant now) {
         for (var row : waiting(action)) {
             if (!row.status().terminal() && !workSubtasks.expireLoginWait(action.userId(), row.id(), row.currentExecutionId(), row.updatedAt())) {
-                return Result.STALE_ACTIVE;
+                return LoginExpiryResult.STALE_ACTIVE;
             }
         }
-        return Result.EXPIRED;
+        return LoginExpiryResult.EXPIRED;
     }
 }

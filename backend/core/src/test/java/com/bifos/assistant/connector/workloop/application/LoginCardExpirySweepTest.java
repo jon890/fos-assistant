@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
@@ -55,8 +56,8 @@ class LoginCardExpirySweepTest {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
         when(gate.enterExpiry(action.userId())).thenReturn(true);
         when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
-        when(expirations.classify(action)).thenReturn(WorkLoopExpirations.Result.EXPIRED);
-        when(expirations.expire(action, NOW)).thenReturn(WorkLoopExpirations.Result.EXPIRED);
+        when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
         transactionRunsImmediately();
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isTrue();

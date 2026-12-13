@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -199,7 +200,7 @@ class WorkTaskCards {
             .collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::statusForDependents));
         Map<Long, SubtaskLineState> lineStates = new LinkedHashMap<>();
         Set<Long> browserTimedOut = new LinkedHashSet<>();
-        Map<Long, ConnectorSubtaskWaits.Read> waiting = new LinkedHashMap<>();
+        Map<Long, SubtaskWaitRead> waiting = new LinkedHashMap<>();
         for (WorkSubtaskView line : work) {
             List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();
             // 열린 질문도 사람 손을 기다리는 것이라 멈춘 줄을 확인 필요로 보인다(docs/features/agent/delegated-ask/design.md 의 「카드 응답」)

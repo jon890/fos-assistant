@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
@@ -112,16 +113,16 @@ public class LoginCardExpirySweep {
             Boolean closed = subtasks.locked(action.userId(), ignored -> transactions.execute(status -> {
                 users.findByIdForUpdate(action.userId());
                 Instant now = clock.instant();
-                WorkLoopExpirations.Result result = expirations.classify(action);
-                if (result == WorkLoopExpirations.Result.STALE_ACTIVE || result != WorkLoopExpirations.Result.INVALID_TERMINAL && !expired(action, cutoff)) {
+                LoginExpiryResult result = expirations.classify(action);
+                if (result == LoginExpiryResult.STALE_ACTIVE || result != LoginExpiryResult.INVALID_TERMINAL && !expired(action, cutoff)) {
                     return false;
                 }
-                HandoffOutcome outcome = result == WorkLoopExpirations.Result.INVALID_TERMINAL
+                HandoffOutcome outcome = result == LoginExpiryResult.INVALID_TERMINAL
                     ? HandoffOutcome.INVALID : HandoffOutcome.LOGIN_EXPIRED;
                 if (handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null) == 0) {
                     return false;
                 }
-                if (result == WorkLoopExpirations.Result.EXPIRED && expirations.expire(action, now) != WorkLoopExpirations.Result.EXPIRED) {
+                if (result == LoginExpiryResult.EXPIRED && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {
                     status.setRollbackOnly();
                     return false;
                 }
