@@ -978,13 +978,16 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 사용자 줄과 묶음 첫 줄을 차례로 잠그고 상태를 연다. 일정과 기동 정리처럼 사용자를 모르고 묶음 번호만 가진 쪽이 쓴다. 트랜잭션 안에서 부른다. */
+    /**
+     * 사용자 줄과 묶음 첫 줄을 차례로 잠그고 상태를 연다. 일정과 기동 정리처럼 사용자를 모르고 묶음 번호만 가진 쪽이 쓴다. 트랜잭션 안에서 부른다. 사용자 번호는 엔티티를 올리지
+     * 않는 값 조회로 읽는다. 잠금 전에 첫 줄 엔티티를 올려 두면 사용자 잠금을 기다리는 동안 다른 요청이 바꾼 상태를 잠금 조회가 덮지 못해 옛 상태로 판단한다(rule-68).
+     */
     Optional<PaymentRoot> lockWithUser(Long rootId) {
-        ConnectorAction peek = actions.findById(rootId).orElse(null);
-        if (peek == null) {
+        Long userId = actions.findUserIdById(rootId).orElse(null);
+        if (userId == null) {
             return Optional.empty();
         }
-        users.findByIdForUpdate(peek.userId()).orElseThrow();
+        users.findByIdForUpdate(userId).orElseThrow();
         return lock(rootId);
     }
 

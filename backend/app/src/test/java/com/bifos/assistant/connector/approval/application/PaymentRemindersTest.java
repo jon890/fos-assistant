@@ -54,11 +54,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 결제 넘기기의 다시 알림과 결제 할 일로 내리기(스펙 REQ7), 할 일의 "지금 하기" 와 할 일 닫기(스펙 REQ8)를 고정 시계로 돌려 본다. 일정은 끄고 시각을 넘겨 직접
@@ -385,6 +388,36 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         assertThat(executeApprovedCalls()).as("결제를 실행하지 않는다").isEqualTo(paidBefore);
         assertThat(wakes(done)).as("끝낸 묶음은 커밋 뒤 하위 작업을 한 번 깨운다").isEqualTo(1);
         assertThat(wakes(dropped)).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 알림 일정이 사용자 잠금을 기다리는 동안 사람이 화면을 열어 시계를 멈추고 커밋하면, 일정은 잠근 뒤의 최신 상태를 읽어 할 일로 내리지 않는다")
+    void reminderReadsClockStoppedWhileWaitingForUserLock() {
+        ConnectorAction sheet = openSheet("TAB7");
+        Long rootId = reload(sheet).paymentRootId();
+        TransactionTemplate separate = new TransactionTemplate(manager);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        AtomicBoolean opened = new AtomicBoolean();
+        // 일정이 사용자 줄을 잠그기 직전에 다른 요청이 화면을 열어 확인을 시작하고 시계를 멈춘 뒤 커밋한 상황이다
+        doAnswer(invocation -> {
+            if (opened.compareAndSet(false, true)) {
+                separate.executeWithoutResult(status -> {
+                    ConnectorAction first = actions.findById(rootId).orElseThrow();
+                    codec.seal(first, codec.open(first).orElseThrow().withPhase(PaymentPhase.CHECKING), now.plus(Duration.ofMinutes(29)));
+                    actions.saveAndFlush(first);
+                    jdbc.update("UPDATE connector_action SET payment_clock_from = NULL WHERE id = ?", rootId);
+                });
+            }
+            // 저장소 스파이는 인터페이스라 실제 메서드를 부르지 못한다. 잠금은 이 테스트가 보는 것이 아니라 같은 줄을 읽어 돌려준다
+            return users.findById(user.id());
+        }).when(users).findByIdForUpdate(user.id());
+
+        reminders.remind(now.plus(Duration.ofMinutes(30)));
+
+        assertThat(opened).as("경합 지점을 지났다").isTrue();
+        assertThat(flowOf(sheet).phase()).as("연 화면의 확인 상태를 옛 상태로 덮어 내리지 않는다").isEqualTo(PaymentPhase.CHECKING);
+        assertThat(reload(sheet).handoff().outcome()).isNotEqualTo(HandoffOutcome.DEFERRED);
     }
 
 

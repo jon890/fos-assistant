@@ -147,6 +147,11 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     Optional<ConnectorAction> findByPublicIdForUpdate(@Param("publicId") UUID publicId);
 
 
+    /** 줄의 사용자 번호만 읽는다. 엔티티를 영속성 문맥에 올리지 않아, 뒤이은 {@link #findByIdForUpdate(Long)} 가 잠근 뒤의 최신 칸을 읽는다. */
+    @Query("select a.userId from ConnectorAction a where a.id = :id")
+    Optional<Long> findUserIdById(@Param("id") Long id);
+
+
     /** 결제 묶음 첫 줄처럼 번호로 아는 줄을 잠그고 읽는다. 사용자 줄을 먼저 잠근 뒤 부른다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from ConnectorAction a where a.id = :id")
