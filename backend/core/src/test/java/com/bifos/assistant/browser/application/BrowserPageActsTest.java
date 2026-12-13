@@ -899,6 +899,20 @@ class BrowserPageActsTest {
     }
 
 
+    @Test
+    @DisplayName("주문서의 검색은 읽기 전용 검색으로만 보내고 승인 카드의 일반 클릭으로는 보내지 않는다")
+    void readOnlySearchIsNeverAnApprovedClick() {
+        String elements = """
+            [{"ref":"e1","kind":"button","label":"검색","effect":"search:readonly:test"}]""";
+        show(elements);
+        var steps = List.of(PageStep.click("e1"));
+        assertThat(act(elements, steps, false).done()).isZero();
+        assertThat(service.acts).isEmpty();
+        assertThat(acts.act(OWNER, unread(), screen(elements, steps), steps, false, LOG).done()).isEqualTo(1);
+        assertThat(service.acts.getFirst().steps().getFirst().effect()).isEqualTo("search:readonly:test");
+    }
+
+
     private void allowPurchaseTab() {
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.PURCHASE);
     }

@@ -1268,7 +1268,7 @@ test(
 );
 
 test(
-  "격리 Chromium에서 메일 제목과 상품의 배송 안내는 읽고 인증과 배송지 양식만 잠근다",
+  "격리 Chromium에서 메일 제목과 상품의 배송 안내는 읽고 인증 키패드와 배송지 변경은 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -1297,13 +1297,12 @@ test(
             <button role="tab" onclick="this.dataset.open='yes'">다음 쪽</button>
             <button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">더 보기</button>
             <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form>
-            <form><input aria-label="비밀번호" type="password"><button type="button">1</button></form>
             <form><label>제목<input></label></form></main>`
               : `<!doctype html><title>상품 목록</title>
             <h1>상품 목록</h1><p>배송지: 서울</p><a href="/product">상품 상세</a>
             <form action="/search"><input type="search" name="q" aria-label="검색어"><button>검색</button></form>
             <form><label for="address">배송지</label><select id="address"><option>서울</option><option>부산</option></select></form>
-            <div><h2>보안 키패드</h2><button>2</button></div>`,
+            <div><h2>보안 키패드</h2><div><button>2</button></div></div>`,
         }),
       );
       const page = await context.newPage();
@@ -1362,14 +1361,35 @@ test(
         ),
         1,
       );
+      // 인증 칸이 나타나면 다른 부모 아래의 키패드도 승인 카드로 누를 수 없다.
+      await page.evaluate(() =>
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          '<form><input aria-label="비밀번호" type="password"></form><div><button>1</button><button>확인</button></div>',
+        ),
+      );
+      const auth = await read();
+      for (const key of ["1", "확인", "다음 쪽"]) {
+        assert.equal(auth.step(key, "click").effect, "locked");
+        assert.equal(
+          await auth.perform(auth.step(key, "click", { effect: "approved" })),
+          0,
+        );
+      }
       assert.equal(
-        await perform(step("1", "click", { effect: "approved" })),
+        await auth.perform(
+          auth.step("제목", "type", { text: "변경", effect: "approved" }),
+        ),
         0,
       );
       assert.equal(
-        await perform(
-          step("검색어", "type", { text: "쿠폰" }),
-          step("검색", "click"),
+        await auth.perform(auth.step("검색", "click", { effect: "approved" })),
+        0,
+      );
+      assert.equal(
+        await auth.perform(
+          auth.step("검색어", "type", { text: "쿠폰" }),
+          auth.step("검색", "click"),
         ),
         2,
       );
@@ -1421,6 +1441,107 @@ test(
             locked.elements.every((row) => row.effect === "locked"),
           destination,
         );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "격리 Chromium에서 평범한 주소의 주문서와 인증 화면은 카드 승인 뒤에도 결제 조건과 키패드를 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<!doctype html><title>장바구니</title>",
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto("https://shop.example.org/cart/step2");
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        "",
+      );
+      const fields = `<select aria-label="쿠폰 선택"><option>없음</option><option>할인</option></select>
+      <select aria-label="카드사 선택"><option>기본</option><option>다른 카드</option></select>
+      <select aria-label="배송 요청사항"><option>기본</option><option>경비실</option></select>
+      <input type="number" aria-label="포인트" value="0">`;
+      const buttons = "<button>배송지 변경</button><button>전액 사용</button>";
+      const secret =
+        '<form><input type="password"></form><div><button>1</button><button>확인</button></div>';
+      const cases = [
+        ["주문/결제", fields + buttons],
+        ["장바구니", "<h1>결제하기</h1>" + fields + buttons],
+        ["장바구니", "<h1>바로구매</h1>" + fields + buttons],
+        ["장바구니", fields + buttons],
+        [
+          "장바구니",
+          "<form><fieldset><legend>배송지</legend><div><select aria-label='선택'><option>기본</option></select></div></fieldset></form>",
+        ],
+        ["로그인", secret],
+        [
+          "로그인",
+          secret.replace('type="password"', 'autocomplete="one-time-code"'),
+        ],
+        [
+          "로그인",
+          secret.replace('type="password"', 'autocomplete="cc-number"'),
+        ],
+        [
+          "로그인",
+          "<section><h2>보안 키패드</h2><div><button>2</button><button>확인</button></div></section>",
+        ],
+      ];
+      for (const [title, content] of cases) {
+        await page.setContent(
+          `<!doctype html><title>${title}</title>${content}`,
+        );
+        const raw = (await driver.read()) as {
+          url: string;
+          document: string;
+          elements: Element[];
+        };
+        const rows = screenRows(raw, publicUrl);
+        assert.ok(rows.length > 0, title);
+        for (const [idx, row] of rows.entries()) {
+          assert.equal(
+            raw.elements[idx].effect,
+            "locked",
+            title + " " + row.label,
+          );
+          const action =
+            row.kind === "select"
+              ? "select"
+              : row.kind === "input"
+                ? "type"
+                : "click";
+          const result = await run(driver, {
+            ...request([
+              {
+                action,
+                target: targetRow(row),
+                effect: "approved",
+                option: "할인",
+                text: "8",
+              },
+            ]),
+            documentUrl: raw.url,
+            document: raw.document,
+          });
+          assert.equal(result.done, 0, title + " " + row.label);
+        }
       }
     } finally {
       await browser.close();

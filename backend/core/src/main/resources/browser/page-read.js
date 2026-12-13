@@ -208,61 +208,87 @@
   let seen = 0;
   let payments = 0;
   let others = 0;
-  // 본문에 나오는 메일 제목이나 상품의 배송 안내는 화면 전체의 용도를 정하지 않는다.
-  const sensitive =
-    /checkout|payment|passcode|password|keypad|주문서|결제\s*수단|배송지|인증\s*번호|비밀번호|보안\s*키패드|포인트\s*사용|쿠폰\s*적용/i;
-  const locked =
-    !readableAddress(location.href) ||
-    sensitive.test(document.title) ||
-    sensitive.test(
-      document.querySelector("h1,[role=heading][aria-level='1']")?.innerText ??
-        "",
+  // 메일 제목이나 상품 설명에 나온 낱말로는 다른 조작을 막지 않는다.
+  const paymentScreen =
+    /주문|결제|구매|배송지|쿠폰\s*적용|포인트\s*사용|checkout|payment|purchase|\border\b|\bpay\b/i;
+  const authentication =
+    /비밀번호|인증\s*(번호|코드)|보안\s*키패드|password|passcode|keypad/i;
+  const sensitiveField =
+    /쿠폰|포인트|결제|카드사|배송|전액\s*사용|coupon|\bpoints?\b|payment|shipping/i;
+  const sensitiveTitle = (text) =>
+    paymentScreen.test(text) || authentication.test(text);
+  const locked = !readableAddress(location.href);
+  // 키패드는 비밀 칸의 양식 밖에도 뜬다. 이때는 일반 카드 권한으로도 화면을 바꾸지 못한다.
+  const readOnly =
+    sensitiveTitle(document.title) ||
+    Array.from(
+      document.querySelectorAll("h1,[role=heading][aria-level='1']"),
+    ).some(
+      (heading) => visible(heading) && sensitiveTitle(heading.innerText),
+    ) ||
+    Array.from(document.querySelectorAll("input,select,textarea")).some(
+      (field) =>
+        kindOf(field) !== "button" &&
+        visible(field) &&
+        (field.type === "password" ||
+          SECRET_AUTOCOMPLETE.test(field.autocomplete) ||
+          field.autocomplete.includes("cc-") ||
+          SECRET_LABEL.test(labelOf(field, kindOf(field)))),
+    ) ||
+    Array.from(document.querySelectorAll("h2,h3,legend,[role=heading]")).some(
+      (heading) =>
+        visible(heading) && /보안\s*키패드|keypad/i.test(heading.innerText),
     );
-  // 인증 칸과 키패드가 속한 양식만 잠근다. 양식이 없는 칸은 같은 부모 아래의 조작만 함께 막는다.
   const groupSelector =
     "form,fieldset,dialog,[role=dialog],[role=form],[role=group]";
-  const group = (el) =>
-    el.form || el.closest(groupSelector) || el.parentElement;
+  // 양식과 묶음의 머리글은 안쪽을 한 번 더 감싼 칸과 단추에도 적용한다.
   const protectedGroups = new Set();
-  for (const field of document.querySelectorAll("input:not([type=hidden])")) {
+  const protectedName = (value) =>
+    sensitiveTitle(value) || sensitiveField.test(value);
+  for (const area of document.querySelectorAll(groupSelector)) {
+    if (protectedName(area.getAttribute("aria-label") ?? ""))
+      protectedGroups.add(area);
+  }
+  for (const heading of document.querySelectorAll(
+    "legend,h2,h3,[role=heading]",
+  )) {
+    const area = heading.parentElement;
+    if (!area || area === document.body || !visible(heading)) continue;
+    const name = heading.innerText.trim();
     if (
-      visible(field) &&
-      (reasonOf(field, "input", labelOf(field, "input")) === "secret" ||
-        field.autocomplete.includes("cc-"))
+      (area.matches(groupSelector) && protectedName(name)) ||
+      /^(보안\s*키패드|인증\s*번호|비밀번호|주문서|결제\s*수단|배송지|쿠폰\s*적용|포인트\s*사용)$/.test(
+        name,
+      )
     )
-      protectedGroups.add(group(field));
+      protectedGroups.add(area);
   }
   const protectedTarget = (el, row) => {
-    const area = group(el);
-    if (protectedGroups.has(area)) return true;
-    if (el.form && !readableAddress(el.form.action)) return true;
-    if (area && area !== document.body) {
-      const heading =
-        area
-          .querySelector(":scope > :is(legend,h2,h3,[role=heading])")
-          ?.innerText.trim() ?? "";
-      if (
-        area.matches(groupSelector) &&
-        sensitive.test(heading + " " + (area.getAttribute("aria-label") ?? ""))
-      )
-        return true;
-      if (
-        /^(보안\s*키패드|인증\s*번호|비밀번호|주문서|결제\s*수단|배송지|쿠폰\s*적용|포인트\s*사용)$/.test(
-          heading,
-        )
-      )
-        return true;
+    if (
+      el.form &&
+      (!readableAddress(el.form.action) || protectedGroups.has(el.form))
+    )
+      return true;
+    if (row.kind === "button" && sensitiveField.test(row.label)) return true;
+    const field = ["input", "select", "textarea", "editor"].includes(row.kind);
+    if (
+      field &&
+      (sensitiveField.test(row.label) ||
+        Array.from(el.labels ?? []).some((label) =>
+          sensitiveField.test(label.innerText),
+        ) ||
+        (el.previousSibling?.nodeType === Node.TEXT_NODE &&
+          sensitiveField.test(el.previousSibling.textContent)))
+    )
+      return true;
+    for (
+      let area = el.parentElement;
+      area && area !== document.body;
+      area = area.parentElement
+    ) {
+      if (protectedGroups.has(area)) return true;
     }
-    if (!["input", "select", "textarea", "editor"].includes(row.kind))
-      return false;
-    return (
-      sensitive.test(row.label) ||
-      Array.from(el.labels ?? []).some((label) =>
-        sensitive.test(label.innerText),
-      ) ||
-      (el.previousSibling?.nodeType === Node.TEXT_NODE &&
-        sensitive.test(el.previousSibling.textContent))
-    );
+    return false;
   };
   const searchInput = (form) => {
     if (
@@ -285,6 +311,7 @@
   };
   const effectOf = (el, row) => {
     if (locked || protectedTarget(el, row)) return "locked";
+    const blocked = readOnly ? "locked" : "blocked";
     if (
       row.human_only ||
       row.disabled ||
@@ -294,7 +321,7 @@
       el.hasAttribute("formmethod") ||
       el.hasAttribute("formtarget")
     )
-      return "blocked";
+      return blocked;
     const form = el.form;
     const tag = el.tagName.toLowerCase();
     const search = searchInput(form);
@@ -320,7 +347,16 @@
       return "blocked";
     };
     const type = kindOfEffect();
-    if (type === "blocked") return type;
+    if (type === "blocked") return blocked;
+    if (
+      readOnly &&
+      !(
+        type === "query" ||
+        type === "search" ||
+        (type === "link" && readableAddress(el.href))
+      )
+    )
+      return "locked";
     const proof = JSON.stringify([
       tag,
       roleOf(el),
@@ -333,7 +369,10 @@
       form?.target,
       search?.name,
     ]);
-    return proof.length > 2048 ? "blocked" : type + ":" + proof;
+    // 제한 화면의 검색과 이동은 확인한 값만 쓰며 승인 카드의 일반 클릭으로 전환하지 않는다.
+    return proof.length > 2048
+      ? blocked
+      : type + (readOnly ? ":readonly:" : ":") + proof;
   };
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
@@ -447,6 +486,7 @@
       row.label !== command.label ||
       row.human_only ||
       row.effect === "locked" ||
+      (readOnly && command.op !== "safe") ||
       (command.effect !== undefined && command.effect !== row.effect) ||
       row.disabled ||
       // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다
