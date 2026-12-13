@@ -1,0 +1,119 @@
+package com.bifos.assistant.connector.workloop.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
+import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.orchestration.application.Subtasks;
+import java.util.function.Function;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 로그인 카드의 수명 정리가 사람 조작과 새 상태를 보존하는지 본다. */
+class LoginCardExpirySweepTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-13T00:00:00Z");
+    private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
+    private final WorkLoopExpirations expirations = mock(WorkLoopExpirations.class);
+    private final CardLoginFinish finishes = mock(CardLoginFinish.class);
+    private final BrowserTurns turns = mock(BrowserTurns.class);
+    private final BrowserHumanCharge human = mock(BrowserHumanCharge.class);
+    private final ReloginGate gate = mock(ReloginGate.class);
+    private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final Subtasks subtasks = mock(Subtasks.class);
+    private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
+        new WorkLoopSettings(true), transactions, Clock.fixed(NOW, ZoneOffset.UTC), mock(ConnectorHandoffs.class), mock(HandoffLogins.class), mock(AppUserRepository.class), subtasks);
+
+
+    @Test
+    @DisplayName("10분 동안 조작하지 않은 로그인 카드를 조건부로 닫고 맡긴 일과 브라우저 차례를 함께 정리한다")
+    void expiresInactiveLoginCard() {
+        ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
+        when(expirations.classify(action)).thenReturn(WorkLoopExpirations.Result.EXPIRED);
+        when(expirations.expire(action, NOW)).thenReturn(WorkLoopExpirations.Result.EXPIRED);
+        transactionRunsImmediately();
+
+        assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isTrue();
+
+        verify(expirations).expire(action, NOW);
+        verify(finishes).release(action.publicId(), false);
+        verify(turns).refresh(action.userId());
+    }
+
+
+    @Test
+    @DisplayName("사람이 브라우저를 조작 중이면 기한이 지나도 로그인 카드와 맡긴 일을 닫지 않는다")
+    void keepsCardWhileHumanUsesBrowser() {
+        ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(human.human(action.userId())).thenReturn(true);
+
+        assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
+
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+        verifyNoExpirySideEffects();
+    }
+
+
+    @Test
+    @DisplayName("결제 승인 실행을 이어 가는 로그인 카드는 기한이 지나도 닫지 않는다")
+    void keepsCardWhilePaymentExecutionRuns() {
+        ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(action.status()).thenReturn(ActionStatus.WAITING);
+
+        assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
+
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+        verifyNoExpirySideEffects();
+    }
+
+
+    private ConnectorAction action(Instant activityAt) {
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.id()).thenReturn(11L);
+        when(action.userId()).thenReturn(7L);
+        when(action.publicId()).thenReturn(UUID.randomUUID());
+        when(action.loginActivityAt()).thenReturn(activityAt);
+        return action;
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private void transactionRunsImmediately() {
+        when(subtasks.locked(anyLong(), any())).thenAnswer(call -> call.<Function<Instant, Boolean>>getArgument(1).apply(NOW));
+        when(transactions.execute(any(TransactionCallback.class))).thenAnswer(invocation -> ((TransactionCallback<Boolean>)invocation.getArgument(0)).doInTransaction(mock(TransactionStatus.class)));
+    }
+
+
+    private void verifyNoExpirySideEffects() {
+        verify(expirations, never()).expire(any(), any());
+        verify(finishes, never()).release(any(), anyBoolean());
+        verify(turns, never()).refresh(anyLong());
+    }
+}

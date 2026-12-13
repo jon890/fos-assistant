@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -91,11 +92,12 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
     private final ServiceConnectTabs connectTabs = mock(ServiceConnectTabs.class);
     private final LoginPages pages = mock(LoginPages.class);
+    private final SiteChangeRequests siteChanges = mock(SiteChangeRequests.class);
     /** 따라가기 기록은 실제로 남아야 하므로 진짜 객체를 감싸 부른 것만 본다. */
     private final LoginWaits waits = spy(new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices(),
-        new HandoffOpenings(actions, notifications, conversations, mock(BrowserHumanHold.class), events));
+        new HandoffOpenings(actions, notifications, conversations, mock(BrowserHumanHold.class), events), siteChanges);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 
@@ -104,11 +106,15 @@ class BrowserLoginRequesterTest {
     void setUp() {
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(ORIGIN);
+        when(origin.userId()).thenReturn(OWNER.id());
         when(origin.conversationId()).thenReturn(CONVERSATION);
         when(origin.agentId()).thenReturn(3L);
         when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
-        when(executions.findById(30L)).thenReturn(Optional.of(mock(AgentExecution.class)));
+        AgentExecution other = mock(AgentExecution.class);
+        when(other.userId()).thenReturn(OWNER.id());
+        when(executions.findById(30L)).thenReturn(Optional.of(other));
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.empty());
+        when(siteChanges.offer(any(), any(), anyString(), anyString(), any())).thenReturn(Optional.empty());
         when(conversations.publicIdOf(CONVERSATION)).thenReturn(Optional.of(UUID.randomUUID()));
         when(actions.saveAndFlush(any(ConnectorAction.class))).thenAnswer(call -> {
             saved.set(call.getArgument(0));
@@ -432,6 +438,7 @@ class BrowserLoginRequesterTest {
     @DisplayName("같은 대화라도 다른 하위 작업의 실행이 만든 열린 카드는 이어받지 않고 새 줄을 적는다")
     void openCardOfOtherSubtaskIsNotReused() {
         AgentExecution subtaskRun = mock(AgentExecution.class);
+        when(subtaskRun.userId()).thenReturn(OWNER.id());
         when(subtaskRun.id()).thenReturn(32L);
         when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
         when(subtaskRun.agentId()).thenReturn(3L);
@@ -453,6 +460,7 @@ class BrowserLoginRequesterTest {
     @DisplayName("(c) 다른 하위 작업이 같은 사이트의 로그인 카드를 띄워 두었으면 새 로그인 알림 없이 그 카드를 따라가는 줄을 적고, 로그인이 끝나면 새로 고칠 탭으로 둔다")
     void secondSubtaskFollowsTheOpenCardOfAnotherSubtask() {
         AgentExecution subtaskRun = mock(AgentExecution.class);
+        when(subtaskRun.userId()).thenReturn(OWNER.id());
         when(subtaskRun.id()).thenReturn(32L);
         when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
         when(subtaskRun.agentId()).thenReturn(3L);
@@ -624,6 +632,7 @@ class BrowserLoginRequesterTest {
     @DisplayName("(c) 따라가는 줄을 적는 사이 앞 카드가 로그인을 마쳐 닫혔으면 지금 탭을 새로 고치고 닫힘 사건을 한 번 더 내어 새 넘기기가 열린 채 남지 않게 한다")
     void followerOfACardClosedMeanwhileGetsTheCloseEventAgain() {
         AgentExecution subtaskRun = mock(AgentExecution.class);
+        when(subtaskRun.userId()).thenReturn(OWNER.id());
         when(subtaskRun.id()).thenReturn(32L);
         when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
         when(subtaskRun.agentId()).thenReturn(3L);
@@ -679,14 +688,30 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("사이트 변경을 물어야 하면 선택 카드 번호만 돌려주고 자동 로그인과 새 카드 생성을 미룬다")
+    void choiceComesBeforeRelogin() {
+        UUID choice = UUID.randomUUID();
+        when(siteChanges.offer(any(), any(), anyString(), anyString(), any())).thenReturn(Optional.of(choice));
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.org", null))
+            .isEqualTo(BrowserLoginRequests.SITE_CHANGE_PENDING + ":" + choice);
+
+        verify(relogin, never()).worthTrying(any(), anyString());
+        verify(actions, never()).saveAndFlush(any());
+    }
+
+
+    @Test
     @DisplayName("PR10: 저장한 로그인이 있으면 쿠키와 상관없이 로그인 주소 화면으로 저장한 로그인을 해 보고, 마치면 다시 없이 로그인했다는 알림 줄과 relogged 다")
     void loginUrlWithSavedLogsIn() {
+        when(siteChanges.enabled()).thenReturn(true);
         when(relogin.worthTrying(OWNER.id(), "linkedin.com")).thenReturn(true);
         when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "linkedin.com", null)).isEqualTo(BrowserLoginRequests.RELOGGED);
 
+        verify(siteChanges).loggedIn(OWNER, "linkedin.com");
         verify(conversations).post(CONVERSATION, "저장한 로그인으로 LinkedIn에 로그인했어요.");
         verify(relogin).reload(OWNER.id(), "TAB1");
         verify(actions, never()).saveAndFlush(any());

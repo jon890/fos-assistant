@@ -97,7 +97,7 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
             case WAITING, RUNNING, BROWSER_WAIT -> HolderState.ACTIVE;
             case PAUSED -> cardState(handoffs.findOpenOfSubtask(subtaskId), charge, pending(userId, subtaskId, null, charge) ? HolderState.HOLDING : HolderState.IDLE);
             // 시작하지 않은 계획 줄은 브라우저 차례를 쥐지 않는다(docs/features/agent/plan-preview/design.md 의 「계획 저장」)
-            case SUCCEEDED, FAILED, SKIPPED, STOPPED, PLANNED, UNSTARTED -> HolderState.GONE;
+            case SUCCEEDED, FAILED, SKIPPED, LOGIN_EXPIRED, STOPPED, PLANNED, UNSTARTED -> HolderState.GONE;
         };
     }
 

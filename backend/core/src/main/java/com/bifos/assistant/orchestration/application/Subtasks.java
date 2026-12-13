@@ -316,7 +316,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * @param continueDependents 그만둔 줄 뒤에 이어지는 줄이 그 줄을 끝난 앞 작업으로 보고 시작한다({@link SubtaskStatus#forDependents})
      * @return 이 호출이 그만둔 줄과, 그 가운데 실행 중이던 줄의 지금 실행 번호
      */
-    StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean continueDependents) {
+    public StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean continueDependents) {
         return locked(userId, now -> {
             if (waits.lockForStop(userId, subtaskIds)) {
                 return StoppedSubtasks.APPROVED_RUNNING;
@@ -396,6 +396,33 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /**
+     * 로그인만 기다리던 현재 시도를 만료로 끝낸다. 관측한 시도와 달라졌으면 아무 것도 바꾸지 않는다.
+     * 만료 결과가 필요한 뒤 줄만 못 함으로 끝내고, 모든 줄이 끝난 경우 결과 답을 만들지 않는 마무리 이유를 남긴다.
+     */
+    public boolean expireLoginWait(Long userId, Long subtaskId, Long executionId, Instant observedAt) {
+        return Boolean.TRUE.equals(locked(userId, now -> {
+            DelegatedSubtask row = subtasks.findById(subtaskId).orElse(null);
+            if (row == null || !userId.equals(row.userId()) || !executionId.equals(row.currentExecutionId())
+                || !observedAt.equals(row.updatedAt()) || row.status() != SubtaskStatus.PAUSED) {
+                return false;
+            }
+            var run = executions.findById(executionId).filter(e -> userId.equals(e.userId())).orElse(null);
+            if (run == null) {
+                return false;
+            }
+            if (asks.merge(row, run.startedAt(), waits.of(subtaskId, run.startedAt())).blocked()) {
+                return true;
+            }
+            if (subtasks.expireLoginWait(subtaskId, userId, executionId, observedAt, now) == 0) {
+                return false;
+            }
+            settleWorkLocked(row.workId(), now, true);
+            return true;
+        }));
+    }
+
+
+    /**
      * 앞 하위 작업이 {@code FAILED} 나 {@code SKIPPED} 인 차례 대기 줄은 {@code SKIPPED}, {@code STOPPED} 인 줄은 {@code STOPPED} 로 바꾼다.
      * 로그인 그만두기로 그 줄만 그만둔 앞 줄은 끝난 앞 작업으로 보아 뒤 줄이 시작한다({@link DelegatedSubtask#statusForDependents()}).
      * 바꾼 줄 뒤의 줄도 같은 규칙을 받도록 더 바꿀 줄이 없을 때까지 되풀이한다. 그 뒤 모든 줄이 끝 상태면 일의 마무리 시각을 적는다.
@@ -403,14 +430,25 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * @return 이 호출이 일을 마무리했다
      */
     boolean settleWorkLocked(Long workId, Instant now) {
+        return settleWorkLocked(workId, now, false);
+    }
+
+
+    /** 로그인 만료 전이가 이번 호출에서 일을 마지막으로 끝냈을 때만 결과 답 생략 이유를 남긴다. */
+    private boolean settleWorkLocked(Long workId, Instant now, boolean loginExpiryTransition) {
         for (boolean changed = true; changed;) {
             changed = false;
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
             Map<Long, SubtaskStatus> statuses = rows.stream()
                 .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::statusForDependents));
+            Map<Long, DelegatedSubtask> byId = rows.stream().collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
             for (DelegatedSubtask row : rows) {
                 SubtaskStatus to = row.status() == SubtaskStatus.WAITING ? afterDependencies(row, statuses) : null;
-                if (to != null && subtasks.end(row.id(), SubtaskStatus.WAITING, to, row.updatedAt(), now) == 1) {
+                Long expiryCause = loginExpiryCause(row, byId);
+                int ended = to == SubtaskStatus.SKIPPED && expiryCause != null
+                    ? subtasks.skipForLoginExpiry(row.id(), row.updatedAt(), expiryCause, now)
+                    : to == null ? 0 : subtasks.end(row.id(), SubtaskStatus.WAITING, to, row.updatedAt(), now);
+                if (ended == 1) {
                     changed = true;
                 }
             }
@@ -419,7 +457,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (rows.isEmpty() || !rows.stream().allMatch(row -> row.status().terminal())) {
             return false;
         }
-        if (subtasks.markWorkFinished(workId, now) == 0) {
+        int finished = loginExpiryTransition ? subtasks.markWorkFinishedForLoginExpiry(workId, now) : subtasks.markWorkFinished(workId, now);
+        if (finished == 0) {
             return false;
         }
         DelegatedSubtask first = rows.getFirst();
@@ -431,10 +470,21 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     /** 앞 하위 작업 때문에 시작할 수 없게 된 줄의 끝 상태다. 아직 시작할 수 있으면 null 이다. */
     static SubtaskStatus afterDependencies(DelegatedSubtask row, Map<Long, SubtaskStatus> statuses) {
         List<SubtaskStatus> previous = row.dependsOn().stream().map(statuses::get).toList();
-        if (previous.contains(SubtaskStatus.FAILED) || previous.contains(SubtaskStatus.SKIPPED)) {
+        if (previous.contains(SubtaskStatus.FAILED) || previous.contains(SubtaskStatus.SKIPPED)
+            || previous.contains(SubtaskStatus.LOGIN_EXPIRED)) {
             return SubtaskStatus.SKIPPED;
         }
         return previous.contains(SubtaskStatus.STOPPED) ? SubtaskStatus.STOPPED : null;
+    }
+
+
+    private static Long loginExpiryCause(DelegatedSubtask row, Map<Long, DelegatedSubtask> rows) {
+        return row.dependsOn().stream()
+            .map(rows::get)
+            .filter(Objects::nonNull)
+            .map(previous -> previous.status() == SubtaskStatus.LOGIN_EXPIRED ? previous.id() : previous.loginExpiredSubtaskId())
+            .filter(Objects::nonNull)
+            .findFirst().orElse(null);
     }
 
 

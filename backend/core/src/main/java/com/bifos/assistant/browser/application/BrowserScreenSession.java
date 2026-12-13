@@ -129,12 +129,26 @@ class BrowserScreenSession {
         }
         // 비서나 승인한 실행이 쓰는 동안과 Control Plane 이 로그인 칸을 채우는 탭은 보기 전용이다. 화면 크기만 받는다
         boolean viewOnly = input.kind() != BrowserScreenInput.Kind.RESIZE;
-        if (viewOnly && (hold.blocksInput() || agentTabs.held(browserId, target))) {
+        if (viewOnly && hold.rejectInput()) {
             return;
         }
-        if (viewOnly) {
-            hold.humanInput();
+        try {
+            if (viewOnly) {
+                if (hold.blocksInput() || agentTabs.held(browserId, target)) {
+                    return;
+                }
+                hold.humanInput();
+            }
+            sendInput(current, input);
+        } finally {
+            if (viewOnly) {
+                hold.finishInput();
+            }
         }
+    }
+
+
+    private void sendInput(CdpConnection current, BrowserScreenInput input) {
         switch (input.kind()) {
             case MOUSE -> mouse(current, input);
             case WHEEL -> wheel(current, input);

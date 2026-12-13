@@ -144,10 +144,11 @@ public class HandoffLogins implements LoginCardSignals {
             values.wipe();
             throw busy();
         }
-        turns.touched(action);
         try {
+            touch(action);
             return followed(user, handoffId, logins.submit(user.id(), handoffId, action.handoff().tab(), values, action.originExecutionId()));
         } finally {
+            values.wipe();
             gate.leaveCard(user.id());
         }
     }
@@ -158,11 +159,11 @@ public class HandoffLogins implements LoginCardSignals {
         ConnectorAction action = open(user, conversationId, handoffId);
         String tab = action.handoff().tab();
         refuseFollower(user, handoffId);
-        turns.touched(action);
         if (!gate.enterCard(user.id())) {
             throw busy();
         }
         try {
+            touch(action);
             return logins.screen(user.id(), handoffId, tab);
         } finally {
             gate.leaveCard(user.id());
@@ -176,28 +177,25 @@ public class HandoffLogins implements LoginCardSignals {
      */
     public LoginCardState action(CurrentUser user, Long conversationId, UUID handoffId, String actionId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        turns.touched(opened);
-        return followed(user, handoffId, card(user, handoffId, () -> approvals.action(user.id(), handoffId, opened.handoff().tab(), actionId)));
+        return followed(user, handoffId, card(user, handoffId, opened, () -> approvals.action(user.id(), handoffId, opened.handoff().tab(), actionId)));
     }
 
 
     /** 시간이 지난 승인을 다시 요청한다(설계 「PR6 다시 요청」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState retry(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        turns.touched(opened);
-        return followed(user, handoffId, card(user, handoffId, () -> approvals.retry(user.id(), handoffId, opened.handoff().tab())));
+        return followed(user, handoffId, card(user, handoffId, opened, () -> approvals.retry(user.id(), handoffId, opened.handoff().tab())));
     }
 
 
     /** 카드에서 고른 간편 로그인 단추를 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        turns.touched(opened);
-        return followed(user, handoffId, card(user, handoffId, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), choiceId)));
+        return followed(user, handoffId, card(user, handoffId, opened, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), choiceId)));
     }
 
 
-    private LoginCardState card(CurrentUser user, UUID handoffId, Supplier<LoginCardState> work) {
+    private LoginCardState card(CurrentUser user, UUID handoffId, ConnectorAction opened, Supplier<LoginCardState> work) {
         if (relogins.running(handoffId)) {
             return relogging();
         }
@@ -206,6 +204,7 @@ public class HandoffLogins implements LoginCardSignals {
             throw busy();
         }
         try {
+            touch(opened);
             return work.get();
         } finally {
             gate.leaveCard(user.id());
@@ -257,7 +256,7 @@ public class HandoffLogins implements LoginCardSignals {
 
 
     /** 끝난 넘기기가 아직 열려 있으면 그 주인으로 닫는다. 서버가 대신 닫는 돌려주기와 같은 입구라 처음 닫을 때만 이어 간다. */
-    void closeFinished(UUID handoffId, Long userId) {
+    public void closeFinished(UUID handoffId, Long userId) {
         Optional<ConnectorAction> open = actions.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null);
         if (open.isEmpty()) {
@@ -292,8 +291,8 @@ public class HandoffLogins implements LoginCardSignals {
 
     /** 사람이 원격 화면에서 로그인을 마쳤다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId) {
-        turns.touched(open(user, conversationId, handoffId));
-        return logins.done(user.id(), handoffId);
+        ConnectorAction opened = open(user, conversationId, handoffId);
+        return card(user, handoffId, opened, () -> logins.done(user.id(), handoffId));
     }
 
 
@@ -303,6 +302,14 @@ public class HandoffLogins implements LoginCardSignals {
             .filter(found -> found.handoff() != null && found.handoff().need() == HandoffNeed.LOGIN && found.handoff().closedAt() == null
                 && found.handoff().tab() != null)
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist"));
+    }
+
+
+    /** 카드 수명이 끝났거나 다른 요청이 먼저 닫았으면 원격 입력을 보내지 않는다. */
+    private void touch(ConnectorAction action) {
+        if (!turns.touched(action)) {
+            throw notFound();
+        }
     }
 
 

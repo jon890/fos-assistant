@@ -1,0 +1,155 @@
+package com.bifos.assistant.connector.workloop.application;
+
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
+import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.orchestration.application.Subtasks;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 열린 로그인 카드를 주기적으로 다시 읽어, 사람 조작과 로그인 완료를 보호한 채 수명이 지난 카드만 닫는다.
+ * 카드 닫기와 맡긴 일 전이는 조건부 갱신이 성공한 한 트랜잭션에서 처리한다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class LoginCardExpirySweep {
+
+    static final Duration LIFETIME = Duration.ofMinutes(10);
+    static final int PAGE_SIZE = 100;
+
+    private final ConnectorHandoffRepository handoffs;
+    private final WorkLoopExpirations expirations;
+    private final CardLoginFinish loginFinish;
+    private final BrowserTurns turns;
+    private final BrowserHumanCharge humanCharge;
+    private final ReloginGate gate;
+    private final WorkLoopSettings settings;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+    private final ConnectorHandoffs closer;
+    private final HandoffLogins logins;
+    private final AppUserRepository users;
+    private final Subtasks subtasks;
+
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void afterStart() {
+        sweep();
+    }
+
+
+    @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
+    public void scheduledSweep() {
+        sweep();
+    }
+
+
+    /** 기동 뒤와 주기마다 열린 로그인 카드를 고정 크기로 읽는다. 하나를 처리하지 못해도 다음 카드를 계속 본다. */
+    void sweep() {
+        if (!settings.enabled()) {
+            return;
+        }
+        long afterId = 0L;
+        Instant cutoff = clock.instant().minus(LIFETIME);
+        while (true) {
+            List<ConnectorAction> candidates;
+            try {
+                candidates = handoffs.findOpenLoginsAfter(afterId, PageRequest.of(0, PAGE_SIZE));
+            } catch (RuntimeException ex) {
+                log.warn("login card expiry candidate read failed kind={}", ex.getClass().getSimpleName());
+                return;
+            }
+            if (candidates.isEmpty()) {
+                return;
+            }
+            for (ConnectorAction candidate : candidates) {
+                afterId = candidate.id();
+                try {
+                    expire(candidate, cutoff);
+                } catch (RuntimeException ex) {
+                    log.warn("login card expiry failed handoffId={} kind={}", candidate.publicId(), ex.getClass().getSimpleName());
+                }
+            }
+            if (candidates.size() < PAGE_SIZE) {
+                return;
+            }
+        }
+    }
+
+
+    /** @return 조건부 닫기와 관련 하위 작업 전이를 처음 적용했으면 참 */
+    boolean expire(ConnectorAction action, Instant cutoff) {
+        if (!gate.enterExpiry(action.userId())) {
+            return false;
+        }
+        try {
+            if (loginFinish.loggedIn(action.userId(), action.publicId())) {
+                logins.closeFinished(action.publicId(), action.userId());
+                return false;
+            }
+            if (paymentExecution(action) || humanCharge.human(action.userId())) {
+                return false;
+            }
+            Boolean closed = subtasks.locked(action.userId(), ignored -> transactions.execute(status -> {
+                users.findByIdForUpdate(action.userId());
+                Instant now = clock.instant();
+                WorkLoopExpirations.Result result = expirations.classify(action);
+                if (result == WorkLoopExpirations.Result.STALE_ACTIVE || result != WorkLoopExpirations.Result.INVALID_TERMINAL && !expired(action, cutoff)) {
+                    return false;
+                }
+                HandoffOutcome outcome = result == WorkLoopExpirations.Result.INVALID_TERMINAL
+                    ? HandoffOutcome.INVALID : HandoffOutcome.LOGIN_EXPIRED;
+                if (handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null) == 0) {
+                    return false;
+                }
+                if (result == WorkLoopExpirations.Result.EXPIRED && expirations.expire(action, now) != WorkLoopExpirations.Result.EXPIRED) {
+                    status.setRollbackOnly();
+                    return false;
+                }
+                closer.finishClosed(action, true, outcome);
+                return true;
+            }));
+            if (!Boolean.TRUE.equals(closed)) {
+                return false;
+            }
+            // 외부 브라우저 정리는 커밋 밖에서 한다. 실패하면 다음 점검이 저장된 닫힘을 다시 읽어 보호한다.
+            loginFinish.release(action.publicId(), false);
+            turns.refresh(action.userId());
+            return true;
+        } finally {
+            gate.leaveExpiry(action.userId());
+        }
+    }
+
+
+    private static boolean expired(ConnectorAction action, Instant cutoff) {
+        return action.loginActivityAt() != null && !action.loginActivityAt().isAfter(cutoff);
+    }
+
+
+    /** 로그인 카드가 결제 승인 실행을 이어 가는 중이면 카드 수명과 별도로 그 실행을 보호한다. */
+    private static boolean paymentExecution(ConnectorAction action) {
+        return action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING;
+    }
+}

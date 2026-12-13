@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
+import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
@@ -25,6 +26,9 @@ import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -36,6 +40,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 로그인 카드와 브라우저 차례 줄을 연결한다. 사람이 로그인 카드에서 요청을 보내면 주인을 다시 읽게 하고, 카드를 닫고 이어 가는 turn 이 카드를 띄운 일의
@@ -51,6 +56,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class HandoffLoginTurns implements EarlierLoginCards {
 
+    private static final Duration LOGIN_CARD_LIFETIME = Duration.ofMinutes(10);
+
     private final AgentExecutionRepository executions;
     private final BrowserTurns turns;
     private final ConnectorHandoffRepository handoffs;
@@ -64,6 +71,8 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final WorkPlanStarts plans;
     private final ApplicationEventPublisher events;
     private final ContinuedRoots continuedRoots;
+    private final Clock clock;
+    private final WorkLoopSettings settings;
 
 
     /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */
@@ -94,13 +103,25 @@ public class HandoffLoginTurns implements EarlierLoginCards {
 
     /**
      * 사람이 그 로그인 카드에서 요청을 보냈다. 로그인 카드의 사람 차지(마지막 요청부터 10분)가 이어지거나 다시 시작될 수 있어 주인을 다시 읽게 한다
-     * (docs/features/browser/browser-lock/design.md 의 「주인 판정」). 실패해도 카드 요청은 그대로 한다.
+     * (docs/features/browser/browser-lock/design.md 의 「주인 판정」). 수명 정리나 동시 닫힘으로 갱신하지 못하면 원격 입력을 시작하지 않는다.
      */
-    public void touched(ConnectorAction handoff) {
+    @Transactional
+    public boolean touched(ConnectorAction handoff) {
+        if (handoff.handoff() == null || handoff.handoff().need() != HandoffNeed.LOGIN) {
+            return false;
+        }
         try {
+            Instant now = clock.instant();
+            // 준비 스위치가 꺼진 동안에는 기존 카드 동작을 유지한다. 켜진 뒤에도 기한을 넘긴 카드를 조작으로 되살리지는 않는다.
+            if (settings.enabled() && (!handoff.loginActivityAt().isAfter(now.minus(LOGIN_CARD_LIFETIME))
+                || handoffs.touchLogin(handoff.id(), handoff.userId(), handoff.loginActivityAt(), now) == 0)) {
+                return false;
+            }
             events.publishEvent(new BrowserOwnerChanged(handoff.userId()));
+            return true;
         } catch (RuntimeException ex) {
             log.warn("로그인 카드 요청 뒤 브라우저 주인을 다시 읽게 하지 못했다 kind={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -232,7 +253,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
      * 로그인 기록을 끝내며 놓는다.
      */
     private void close(AgentExecution caller, Predicate<ConnectorAction> same) {
-        if (caller == null || caller.conversationId() == null) {
+        if (settings.enabled() || caller == null || caller.conversationId() == null) {
             return;
         }
         List<ConnectorAction> closed = handoffs.findOpen(caller.conversationId(), caller.userId()).stream()

@@ -113,6 +113,8 @@ public class WorkViews {
                 row.queuedAt(),
                 row.workStoppedAt(),
                 row.workFinishedAt(),
+                row.loginExpiredSubtaskId(),
+                row.workFinishReason(),
                 row.createdAt(),
                 texts.title(row),
                 report(row).orElse(null), row.startRequestedAt()))

@@ -38,6 +38,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,6 +48,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -108,7 +110,18 @@ public class ConnectorHandoffController {
 
     /** 주소의 번호는 대화의 공개 식별자다. 주인의 대화가 아니면 다른 대화 경로와 같은 응답이다. */
     @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs")
-    public List<HandoffView> open(@PathVariable UUID conversationId) {
+    public List<HandoffView> open(@PathVariable UUID conversationId, @RequestParam(defaultValue = "false") boolean includeClosedLogins) {
+        var result = open(conversationId);
+        if (!includeClosedLogins) {
+            return result;
+        }
+        var user = currentUser.require();
+        var closed = handoffs.closedLogins(user, conversations.requireOwnId(user, conversationId));
+        return Stream.concat(result.stream(), closed.stream()).toList();
+    }
+
+
+    public List<HandoffView> open(UUID conversationId) {
         CurrentUser user = currentUser.require();
         // 다시 로그인 결과를 기다리는 동안은 카드를 띄우지 않는다(스펙 REQ4 의 카드 없이)
         List<HandoffView> open = handoffs.open(user, conversations.requireOwnId(user, conversationId)).stream()

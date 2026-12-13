@@ -1,0 +1,257 @@
+package com.bifos.assistant.connector.workloop.application;
+
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.workloop.application.dto.SiteChangePlan;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import java.time.Duration;
+import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
+import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.time.Clock;
+import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.ArrayList;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.ObjectProvider;
+
+/** 새 로그인 전에 다른 사이트 로그인만 기다리는 일을 찾아 선택 카드로 넘긴다. */
+@Service
+@RequiredArgsConstructor
+public class WorkLoopLoginRequests implements SiteChangeRequests {
+
+    private final WorkLoopSettings settings;
+    private final Subtasks work;
+    private final ReloginGate gate;
+    private final AppUserRepository users;
+    private final ConnectorActionRepository actions;
+    private final AgentExecutionRepository executions;
+    private final DelegatedSubtaskRepository subtasks;
+    private final SubtaskTexts texts;
+    private final BrowserLogins logins;
+    private final SiteChanges changes;
+    private final ConnectorHandoffs handoffs;
+    private final WorkLoopSiteChanges workChanges;
+    private final ObjectProvider<BrowserLoginRequests> loginRequests;
+    private final WorkLoopLoginWaits loginWaits;
+    private final ConnectorHandoffRepository handoffRows;
+    private final Clock clock;
+    private final BrowserHumanCharge charge;
+    private final LoginPages pages;
+    private final ConversationNotices notices;
+
+
+    @Override
+    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
+        if (!settings.enabled() || origin.conversationId() == null) {
+            return Optional.empty();
+        }
+        if (!origin.userId().equals(user.id()) || protectedScreen(user.id())) {
+            throw BrowserLogins.busy();
+        }
+        if (!gate.enterExpiry(user.id())) {
+            throw BrowserLogins.busy();
+        }
+        try {
+            return work.locked(user.id(), now -> {
+                users.findByIdForUpdate(user.id()).orElseThrow(BrowserLogins::busy);
+                var conflicts = conflicts(user, site);
+                var targets = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
+                if (!targets.isEmpty()) {
+                    return Optional.of(changes.offer(origin, site, tabId, guide, targets));
+                }
+                for (var card : conflicts) {
+                    close(card, HandoffOutcome.STOPPED, null, !Objects.equals(tabId, card.handoff().tab()));
+                }
+                return Optional.empty();
+            });
+        } finally {
+            gate.leaveExpiry(user.id());
+        }
+    }
+
+
+    @Override
+    public void loggedIn(CurrentUser user, String site) {
+        if (!settings.enabled() || site == null || site.isBlank() || !gate.enterExpiry(user.id())) {
+            return;
+        }
+        try {
+            work.locked(user.id(), now -> {
+                users.findByIdForUpdate(user.id()).orElseThrow(BrowserLogins::busy);
+                var current = charge.read(user.id());
+                if (current.startedAt() != null && !protectedScreen(user.id())) {
+                    handoffRows.findOpenHandoffsSince(user.id(), current.startedAt()).stream()
+                        .filter(a -> a.handoff().need() == HandoffNeed.LOGIN && a.status() == null)
+                        .filter(a -> logins.site(user.id(), a.publicId()).filter(site::equals).isPresent())
+                        .forEach(a -> close(a, HandoffOutcome.DONE, null, false));
+                }
+                return true;
+            });
+        } finally {
+            gate.leaveExpiry(user.id());
+        }
+    }
+
+
+    private void close(ConnectorAction card, HandoffOutcome outcome, UUID replacement, boolean releaseTab) {
+        if (handoffRows.closeLogin(card.id(), card.userId(), card.loginActivityAt(), clock.instant(), outcome, replacement) != 1) {
+            throw BrowserLogins.busy();
+        }
+        handoffs.finishClosed(card, releaseTab, outcome);
+    }
+
+
+    private boolean protectedScreen(Long userId) {
+        var current = charge.read(userId);
+        return current.taken() || current.approved() || current.human() && current.activeAt() != null
+            && current.activeAt().isAfter(clock.instant().minus(Duration.ofMinutes(10)));
+    }
+
+
+    private List<ConnectorAction> conflicts(CurrentUser user, String site) {
+        var current = charge.read(user.id());
+        if (current.startedAt() == null) {
+            throw BrowserLogins.busy();
+        }
+        return handoffRows.findOpenHandoffsSince(user.id(), current.startedAt()).stream()
+            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN)
+            .filter(action -> {
+                if (action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING) {
+                    throw BrowserLogins.busy();
+                }
+                return !site.equals(logins.site(user.id(), action.publicId()).orElseThrow(BrowserLogins::busy));
+            })
+            .toList();
+    }
+
+
+    private List<SiteChangeTarget> waiting(ConnectorAction card) {
+        var result = new ArrayList<SiteChangeTarget>();
+        target(card).ifPresent(result::add);
+        for (var row : subtasks.loginFollowers(card.userId(), card.publicId(), card.originExecutionId())) {
+            if (result.stream().noneMatch(target -> target.subtaskId().equals(row.id()))) {
+                result.add(new SiteChangeTarget(card.publicId(), row.id(), row.currentExecutionId(), texts.name(row)));
+            }
+        }
+        return result;
+    }
+
+
+    private Optional<SiteChangeTarget> target(ConnectorAction action) {
+        AgentExecution execution = executions.findById(action.originExecutionId())
+            .filter(e -> action.userId().equals(e.userId()) && Objects.equals(action.conversationId(), e.conversationId()))
+            .orElseThrow(BrowserLogins::busy);
+        if (execution.subtaskId() == null) {
+            return Optional.empty();
+        }
+        var row = subtasks.findById(execution.subtaskId()).filter(s -> action.userId().equals(s.userId())).orElseThrow(BrowserLogins::busy);
+        if (row.status().terminal()) {
+            return Optional.empty();
+        }
+        if (row.status() != SubtaskStatus.PAUSED || !execution.id().equals(row.currentExecutionId())) {
+            throw BrowserLogins.busy();
+        }
+        if (handoffRows.findOfSubtask(row.id()).stream().filter(a -> !a.id().equals(action.id()))
+            .anyMatch(a -> a.status() == ActionStatus.EXECUTING || a.status() == ActionStatus.WAITING
+                || a.status() == ActionStatus.PENDING && a.expiresAt().isAfter(clock.instant())
+                || a.handoff() != null && a.handoff().need() != null && a.handoff().closedAt() == null)) {
+            return Optional.empty();
+        }
+        return Optional.of(new SiteChangeTarget(action.publicId(), row.id(), execution.id(), texts.name(row)));
+    }
+
+
+    /** 새 대상이 생기면 앞선 동의를 옮기지 않는다. 이미 끝난 대상은 건너뛴다. */
+    public boolean accept(CurrentUser user, AgentExecution origin, SiteChangePlan plan, UUID choiceId) {
+        if (!settings.enabled() || protectedScreen(user.id())) {
+            return false;
+        }
+        var conflicts = conflicts(user, plan.site());
+        var current = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
+        if (!plan.targets().containsAll(current)) {
+            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current);
+            return false;
+        }
+        if (current.isEmpty()) {
+            return true;
+        }
+        var ids = current.stream().map(SiteChangeTarget::subtaskId).toList();
+        var first = actions.findByPublicId(current.getFirst().handoffId()).orElseThrow(BrowserLogins::busy);
+        var stopped = workChanges.stop(first, ids).stream().flatMap(group -> group.subtaskIds().stream()).toList();
+        if (!stopped.containsAll(ids)) {
+            throw BrowserLogins.busy();
+        }
+        for (var action : conflicts) {
+            if (plan.targets().stream().anyMatch(target -> target.handoffId().equals(action.publicId()))) {
+                close(action, HandoffOutcome.STOPPED, choiceId, !Objects.equals(plan.tabId(), action.handoff().tab()));
+            }
+        }
+        notices.save(origin.conversationId(), "로그인할 사이트를 바꿔 이전 로그인을 기다리던 일을 그만뒀어요.").ifPresent(saved -> TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                notices.publish(origin.conversationId(), saved);
+            }
+        }));
+        return true;
+    }
+
+
+    /** 저장한 탭이 다른 사이트로 바뀌었으면 그 화면에서 인증하지 않는다. */
+    public void resume(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
+        if (protectedScreen(user.id()) || pages.read(user.id(), tabId)
+            .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
+            throw BrowserLogins.busy();
+        }
+        String result = loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, guide);
+        if (BrowserLoginRequests.CLOSED.equals(result) || BrowserLoginRequests.NO_CONVERSATION.equals(result)) {
+            throw new ApiException(ErrorCode.PLAN_CHANGED, "login request changed");
+        }
+    }
+
+
+    @Override
+    public boolean enabled() {
+        return settings.enabled();
+    }
+
+
+    @Override
+    public boolean replaceSameSite(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement) {
+        if (!settings.enabled() || earlier.handoff() == null || replacement.publicId() == null) {
+            return false;
+        }
+        var targets = waiting(earlier);
+        if (protectedScreen(user.id()) || loginWaits.move(user.id(), targets, replacement.publicId(), replacement.originExecutionId()) != targets.size()) {
+            return false;
+        }
+        return handoffRows.closeLogin(earlier.id(), user.id(), earlier.loginActivityAt(), clock.instant(), HandoffOutcome.SUPERSEDED,
+            replacement.publicId()) == 1 && handoffs.finishClosed(earlier, !Objects.equals(earlier.handoff().tab(), replacement.handoff().tab()), HandoffOutcome.SUPERSEDED);
+    }
+}

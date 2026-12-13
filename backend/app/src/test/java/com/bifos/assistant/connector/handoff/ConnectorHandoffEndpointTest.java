@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -37,6 +40,9 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.workloop.application.SiteChanges;
+import com.bifos.assistant.connector.workloop.infra.SiteChangeRepository;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -205,6 +211,76 @@ class ConnectorHandoffEndpointTest {
     private Agent agent;
     private Conversation conversation;
     private Conversation other;
+
+
+    @Autowired
+    ConnectorHandoffRepository loginCards;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+
+    @Autowired
+    SiteChanges siteChanges;
+
+    @Autowired
+    SiteChangeRepository choices;
+
+    @Autowired
+    ConnectorActionBodies choiceBodies;
+
+
+    @Test
+    @DisplayName("사이트 변경 선택은 한 번만 접수하고 기능을 끈 뒤에도 다른 선택을 보내면 저장한 답을 돌려준다")
+    void keepsFirstSiteChoice() {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
+        var execution = running("site-choice", null);
+        insertAction("choice", "site", false, conversation.id(), "fos-assistant", execution.id());
+        var key = ConnectorActionKey.of(PROFILE, "choice", "choice", "site").value();
+        jdbc.update("update connector_action set tool_name = 'site_change', expires_at = ? where dedupe_key = ?",
+            Timestamp.from(NOW.plus(Duration.ofDays(1))), key);
+        UUID id = transactions.execute(tx -> {
+            var card = loginCards.findByDedupeKey(key).orElseThrow();
+            choiceBodies.sealArgs(card, """
+                {"site":"example.org","tabId":"TAB","guide":null,"browserId":1,"startedAt":"2026-12-13T00:00:00Z","targets":[]}
+                """);
+            var sealed = choiceBodies.sealChoice(card, """
+                {"choice":"KEEP","replacementId":null}
+                """);
+            var now = clock.instant();
+            assertThat(choices.answer(card.id(), owner.id(), other.id(), now, sealed.content(), sealed.keyId(), null)).isZero();
+            assertThat(choices.answer(card.id(), owner.id(), conversation.id(), card.expiresAt(), sealed.content(), sealed.keyId(), null)).isZero();
+            assertThat(choices.answer(card.id(), owner.id(), conversation.id(), now, sealed.content(), sealed.keyId(), null)).isOne();
+            assertThat(choices.answer(card.id(), owner.id(), conversation.id(), now, sealed.content(), sealed.keyId(), "PENDING")).isZero();
+            return card.publicId();
+        });
+        var view = siteChanges.answer(user(), conversation.id(), id, "SWITCH");
+        assertThat(view.choice()).isEqualTo("KEEP");
+        assertThat(view.state()).isEqualTo("ANSWERED");
+        assertThat(siteChanges.list(user(), conversation.id())).containsExactly(view);
+        assertThatThrownBy(() -> siteChanges.answer(user(), other.id(), id, "KEEP")).isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 로그인 카드를 조작하면 예전 활동 시각으로는 닫을 수 없고 같은 카드도 한 번만 닫힌다")
+    void loginActivityWinsOverStaleSweep() {
+        insertAction("login-race", "login-card", true, conversation.id());
+        var action = loginCards.findByDedupeKey(ConnectorActionKey.of(PROFILE, "login-race", "login-race", "login-card").value()).orElseThrow();
+        var touched = NOW.plusSeconds(30);
+        var end = touched.plusSeconds(600);
+        transactions.executeWithoutResult(tx -> {
+            assertThat(loginCards.record(action.id(), HandoffNeed.LOGIN, "TAB", NOW)).isOne();
+            assertThat(loginCards.touchLogin(action.id(), owner.id(), NOW, touched)).isOne();
+            assertThat(loginCards.closeLogin(action.id(), owner.id(), NOW, end, HandoffOutcome.LOGIN_EXPIRED, null)).isZero();
+            assertThat(loginCards.closeLogin(action.id(), owner.id() + 1, touched, end, HandoffOutcome.LOGIN_EXPIRED, null)).isZero();
+            assertThat(loginCards.closeLogin(action.id(), owner.id(), touched, end, HandoffOutcome.LOGIN_EXPIRED, null)).isOne();
+            assertThat(loginCards.closeLogin(action.id(), owner.id(), touched, end, HandoffOutcome.DONE, null)).isZero();
+        });
+        assertThat(loginCards.findOpen(conversation.id(), owner.id())).isEmpty();
+        assertThat(loginCards.closedLogins(owner.id(), conversation.id())).singleElement()
+            .satisfies(row -> assertThat(row.handoff().outcome()).isEqualTo(HandoffOutcome.LOGIN_EXPIRED));
+    }
 
 
     @BeforeEach

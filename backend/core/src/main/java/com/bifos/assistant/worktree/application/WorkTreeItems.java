@@ -197,15 +197,15 @@ final class WorkTreeItems {
         Integer total = null;
         if (view.subtasks().size() > 1) {
             total = view.subtasks().size();
-            done = (int)view.subtasks().stream().filter(line -> !line.state().open()).count();
+            done = (int)view.subtasks().stream().filter(line -> !line.state().open() || line.loginExpiredSubtaskId() != null).count();
         }
         if (column == WorkTreeColumnView.RUNNING) {
-            return new WorkTreeNow(null, null, null, progress(view.progress()), done, total, null, null, false);
+            return new WorkTreeNow(null, null, null, progress(view.progress()), done, total, null, null, false, loginExpiredSubtask(view));
         }
         if (ended) {
             TaskCardRow refused = card.rows().stream().filter(TaskCardRow::pendingRefusal).findFirst().orElseThrow();
             return new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, rowTitle(refused.publicId()), null, done, total, null, refused.errorCode(),
-                retryable(refused));
+                retryable(refused), loginExpiredSubtask(view));
         }
         String waitingLine = view.subtasks().stream()
             .filter(line -> line.state() == SubtaskLineState.NEEDS_ACTION)
@@ -216,7 +216,8 @@ final class WorkTreeItems {
         if (handoff != null) {
             WaitingApproval info = cardRows.get(handoff.publicId());
             return new WorkTreeNow(WorkTreeWaitView.HANDOFF, handoff.need().wire(),
-                waitingLine != null ? waitingLine : info == null ? null : info.pluginName(), null, done, total, null, null, false);
+                waitingLine != null ? waitingLine : info == null ? null : info.pluginName(), null, done, total, null, null, false,
+                loginExpiredSubtask(view));
         }
         TaskCardRow approval = card.rows().stream()
             .filter(row -> row.status() == ActionStatus.PENDING || row.status() == ActionStatus.UNKNOWN && row.acknowledgedAt() == null)
@@ -224,10 +225,17 @@ final class WorkTreeItems {
             .orElse(null);
         if (approval != null) {
             return new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, waitingLine != null ? waitingLine : rowTitle(approval.publicId()), null, done,
-                total, null, null, false);
+                total, null, null, false, loginExpiredSubtask(view));
         }
         String question = openAsks(view).stream().findFirst().map(ask -> ask.questions().getFirst().text()).orElse(null);
-        return new WorkTreeNow(WorkTreeWaitView.ASK, null, waitingLine != null ? waitingLine : question, null, done, total, null, null, false);
+        return new WorkTreeNow(WorkTreeWaitView.ASK, null, waitingLine != null ? waitingLine : question, null, done, total, null, null, false,
+            loginExpiredSubtask(view));
+    }
+
+
+    /** 로그인 만료가 원인인 줄은 보드에서도 같은 원인을 보여 준다. */
+    private static Long loginExpiredSubtask(TaskCardView view) {
+        return view.subtasks().stream().map(SubtaskLineView::loginExpiredSubtaskId).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
 
@@ -312,11 +320,11 @@ final class WorkTreeItems {
             WaitingApproval handoff = group.stream().filter(WaitingApproval::openHandoff).findFirst().orElse(null);
             String refusal = group.stream().allMatch(row -> ConnectorAction.unexecuted(row.status(), row.errorCode())) ? first.errorCode() : null;
             now = handoff != null
-                ? new WorkTreeNow(WorkTreeWaitView.HANDOFF, handoff.need().wire(), handoff.pluginName(), null, null, null, null, null, false)
+                ? new WorkTreeNow(WorkTreeWaitView.HANDOFF, handoff.need().wire(), handoff.pluginName(), null, null, null, null, null, false, null)
                 : new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, first.title(), null, null, null, null, refusal,
-                    refusal != null && !ConnectorAction.POLICY_DENIED.equals(refusal));
+                    refusal != null && !ConnectorAction.POLICY_DENIED.equals(refusal), null);
         } else {
-            now = new WorkTreeNow(null, null, first.title(), null, null, null, null, null, false);
+            now = new WorkTreeNow(null, null, first.title(), null, null, null, null, null, false, null);
         }
         List<WorkTreeStep> steps = group.size() < 2 ? List.of() : group.stream()
             .sorted(Comparator.comparing(WaitingApproval::rowId))
@@ -336,14 +344,14 @@ final class WorkTreeItems {
     /** 승인 상태가 없는 넘기기 줄이다. 로그인 카드도 이 줄이다. 제목은 플러그인 이름이고 단계는 {@code now.need} 가 갖는다. */
     private WorkTreeItem handoff(WaitingApproval row, ConversationFact conversation) {
         return new WorkTreeItem("handoff:" + row.publicId(), WorkTreeKindView.HANDOFF, WorkTreeColumnView.WAITING, row.pluginName(), null,
-            row.handoffAt(), new WorkTreeNow(WorkTreeWaitView.HANDOFF, row.need().wire(), row.pluginName(), null, null, null, null, null, false),
+            row.handoffAt(), new WorkTreeNow(WorkTreeWaitView.HANDOFF, row.need().wire(), row.pluginName(), null, null, null, null, null, false, null),
             List.of(), place(conversation, row.originExecutionId()), elsewhere(conversation), false, List.of());
     }
 
 
     private WorkTreeItem followUp(FollowUpSnapshot followUp) {
         return new WorkTreeItem("follow-up:" + followUp.publicId(), WorkTreeKindView.FOLLOW_UP, WorkTreeColumnView.WAITING, followUp.title(), null,
-            followUp.updatedAt(), new WorkTreeNow(WorkTreeWaitView.FOLLOW_UP, null, null, null, null, null, followUp.dueAt(), null, false), List.of(),
+            followUp.updatedAt(), new WorkTreeNow(WorkTreeWaitView.FOLLOW_UP, null, null, null, null, null, followUp.dueAt(), null, false, null), List.of(),
             place(conversations.get(followUp.conversationId()), followUp.proposedByExecutionId()), false, false, List.of());
     }
 
@@ -356,7 +364,7 @@ final class WorkTreeItems {
                 null, false, null, false))
             .toList();
         return new WorkTreeItem("ask:" + ask.messageId(), WorkTreeKindView.ASK, WorkTreeColumnView.WAITING, title, null, ask.createdAt(),
-            new WorkTreeNow(WorkTreeWaitView.ASK, null, title, null, null, null, null, null, false), steps, place(room, ask.executionId()), false, false,
+            new WorkTreeNow(WorkTreeWaitView.ASK, null, title, null, null, null, null, null, false, null), steps, place(room, ask.executionId()), false, false,
             List.of());
     }
 

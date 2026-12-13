@@ -26,6 +26,7 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -106,6 +107,9 @@ class WorkTaskCardsTest {
     @Autowired
     BrowserTurnSeats browserSeats;
 
+    @Autowired
+    Subtasks transitions;
+
     private AppUser owner;
     private Agent agent;
     private Conversation conversation;
@@ -126,6 +130,43 @@ class WorkTaskCardsTest {
     @AfterEach
     void tearDown() {
         cleanup();
+    }
+
+
+    @Test
+    @DisplayName("로그인 만료로 마지막 줄이 닫히면 의존 줄에 최초 원인을 남기고 성공한 줄이 있어도 자동 답을 쓰지 않는다")
+    void loginExpiryFinishesDependentChain() {
+        var rows = work(4, List.of(List.of(), List.of(0), List.of(1), List.of()));
+        var first = rows.getFirst();
+        var run = execution(answer, first, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), first.id());
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED' WHERE id = ?", rows.getLast().id());
+        clock.advance(Duration.ofMinutes(10));
+        assertThat(transitions.expireLoginWait(owner.id(), first.id(), run.id(), first.updatedAt())).isTrue();
+        var ended = subtasks.findByWorkIdOrderBySeqAsc(first.workId());
+        assertThat(ended).allSatisfy(row -> assertThat(row.workFinishedAt()).isNotNull());
+        assertThat(ended).extracting(DelegatedSubtask::workFinishReason).containsExactly("LOGIN_EXPIRED", null, null, null);
+        assertThat(ended).extracting(DelegatedSubtask::loginExpiredSubtaskId).containsExactly(first.id(), first.id(), first.id(), null);
+        assertThat(subtasks.findUndeliveredWorkIds(conversation.id())).isEmpty();
+        var card = onlyCard();
+        assertThat(card.partial()).isTrue();
+        assertThat(card.summarizing()).isFalse();
+        assertThat(card.subtasks()).extracting(SubtaskLineView::state).containsExactly(SubtaskLineState.TIMED_OUT,
+            SubtaskLineState.SKIPPED, SubtaskLineState.SKIPPED, SubtaskLineState.SUCCEEDED);
+        assertThat(card.subtasks().getFirst().timedOut()).isEqualTo("LOGIN");
+    }
+
+
+    @Test
+    @DisplayName("현재 실행이 다르거나 유효한 승인을 함께 기다리면 로그인 만료가 하위 작업을 끝내지 않는다")
+    void protectsCurrentExecutionAndApproval() {
+        var first = work(1, List.of(List.of())).getFirst();
+        var run = execution(answer, first, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), first.id());
+        action(run, "PENDING", null, null, null);
+        assertThat(transitions.expireLoginWait(owner.id(), first.id(), answer.id(), first.updatedAt())).isFalse();
+        assertThat(transitions.expireLoginWait(owner.id(), first.id(), run.id(), first.updatedAt())).isTrue();
+        assertThat(subtasks.findById(first.id()).orElseThrow().status().name()).isEqualTo("PAUSED");
     }
 
 

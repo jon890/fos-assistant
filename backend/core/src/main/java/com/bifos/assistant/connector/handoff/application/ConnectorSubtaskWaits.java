@@ -153,15 +153,23 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
-    private Read read(Long subtaskId, Instant since) {
+    Read read(Long subtaskId, Instant since) {
         boolean human = false;
         boolean executing = false;
         List<String> inputs = new ArrayList<>();
         List<String> delivered = new ArrayList<>();
+        List<UUID> openCards = new ArrayList<>();
+        List<UUID> approvalsToShow = new ArrayList<>();
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             ActionStatus status = action.status();
+            boolean pending = status == ActionStatus.PENDING && (action.expiresAt() == null || action.expiresAt().isAfter(clock.instant()));
+            if (pending || status == ActionStatus.WAITING || status == ActionStatus.EXECUTING
+                || status == ActionStatus.UNKNOWN && action.acknowledgedAt() == null) {
+                approvalsToShow.add(action.publicId());
+            }
             // 수명이 끝나 실패한 승인의 넘기기는 열린 채 남아도 더 이어 갈 수 없다. 사람 손으로 보지 않고 실패 결과로 마무리하게 한다
-            if (openHandoff(action) && status != ActionStatus.FAILED) {
+            if (openHandoff(action) && status != ActionStatus.FAILED && status != ActionStatus.EXECUTING) {
+                openCards.add(action.publicId());
                 human = true;
                 continue;
             }
@@ -170,7 +178,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 continue;
             }
             switch (status) {
-                case PENDING -> human = true;
+                case PENDING -> human |= pending;
                 case EXECUTING -> executing = true;
                 case WAITING -> {
                     // 기준 실행 뒤에 이어 갈 수 있게 된 기다림만 넘긴다. 앞 실행이 이어 가지 못하고 같은 기다림이 남았으면(사람이 브라우저를 쥐고 있는 등)
@@ -217,7 +225,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        return new Read(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered);
+        return new Read(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered, openCards, approvalsToShow);
     }
 
 
@@ -300,6 +308,6 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     /** @param delivered 넘길 글에 넣은 실행한 승인 줄의 공개 번호. 자동 turn 이 다시 내지 않게 전했다고 적는다 */
-    private record Read(SubtaskWaitState state, List<String> delivered) {
+    record Read(SubtaskWaitState state, List<String> delivered, List<UUID> openCards, List<UUID> approvals) {
     }
 }
