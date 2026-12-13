@@ -207,6 +207,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     private boolean finishAdmitted(ConnectorAction handoff, boolean done) {
+        Runnable[] after = new Runnable[1];
         Boolean judge = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(handoff.userId()).orElseThrow();
             PaymentRoot locked = lock(handoff.paymentRootId()).orElse(null);
@@ -223,6 +224,12 @@ public class PaymentFlows implements PaymentFlowHooks {
                 seal(first, flow.withPhase(PaymentPhase.STOPPED), now);
                 return false;
             }
+            if (!done && flow.kind() == PaymentKind.AUTH && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING)) {
+                // 「인증하지 않을래요」 다. 결제 요청은 이미 보냈으니 화면을 판단하거나 확정 단추를 누르지 않고 주문 내역만 읽는다.
+                // 마침 단추 뒤 규칙이라 있음이면 완료, 그 밖은 결과 모름이고 다시 누르지 않는다. 열기 판단이 돌던 중이면 그 결과는 CHECKING 이 아니라 버려진다
+                after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
+                return false;
+            }
             if (flow.phase() == PaymentPhase.HANDED) {
                 seal(first, flow.checking(PaymentEntry.FINISH), now);
                 return true;
@@ -235,6 +242,9 @@ public class PaymentFlows implements PaymentFlowHooks {
         });
         if (judge == null) {
             return false;
+        }
+        if (after[0] != null) {
+            after[0].run();
         }
         if (judge) {
             executor.submit(() -> judgeSafely(handoff.paymentRootId(), handoff.id()));

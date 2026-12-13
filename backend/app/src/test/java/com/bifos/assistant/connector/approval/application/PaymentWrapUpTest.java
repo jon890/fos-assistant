@@ -27,6 +27,7 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
@@ -196,6 +197,26 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         verify(pageActs, times(1)).act(any(), any(PageActScreen.class), anyString(), anyList(), anyBoolean(), anyBoolean(), any(), any(PageActLog.class),
             any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    @Test
+    @DisplayName("확정 단추를 누른 뒤 온 인증하지 않을래요는 이미 닫힌 카드라 묶음과 확정 claim 을 바꾸지 않고 다시 누르지도 않는다")
+    void stopAfterConfirmClaimChangesNothing() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+        var claimed = contents.findById(waiting.id()).orElseThrow().confirmClaimedAt();
+        assertThat(claimed).isNotNull();
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
+
+        var result = handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
+
+        assertThat(result).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isEqualTo(claimed);
+        verify(pageActs, times(1)).act(any(), any(PageActScreen.class), anyString(), anyList(), anyBoolean(), any(PageActLog.class));
     }
 
 

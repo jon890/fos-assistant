@@ -9,6 +9,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -24,6 +25,7 @@ import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentHandoffGuards;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
@@ -222,6 +224,124 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
         assertUnknownPayment(reload(waiting));
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("인증하지 않을래요를 누르면 화면이 결제 중이어도 화면 판단과 확정 단추 판단 없이 내역만 읽고, 내역에 없으면 다시 누르지 않고 결과 모름으로 닫는다")
+    void stopAuthenticationOnlyLooksUpOrders() throws Exception {
+        var waiting = authenticationHanded();
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE));
+
+        HandoffCloseResult result = handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
+
+        assertThat(result).isEqualTo(HandoffCloseResult.CHECKING);
+        PaymentFlow lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(lookup.lookup().entry()).as("마침 단추 뒤 규칙으로 읽는다").isEqualTo(PaymentEntry.FINISH);
+        assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        verify(paymentScreens, never()).judge(any(), any(), any(), any(), any());
+        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
+        verify(continuations).request(any(), any());
+
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of()));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
+        assertUnknownPayment(reload(waiting));
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("인증하지 않을래요 뒤 내역에 그 주문이 있으면 완료로 닫는다")
+    void stopAuthenticationClosesDoneWhenOrderFound() throws Exception {
+        var waiting = authenticationHanded();
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(paidLine(now.plusSeconds(5)))));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
+    }
+
+
+    @Test
+    @DisplayName("열기 판단이 도는 중에 인증하지 않을래요를 누르면 늦게 온 판단이 결제 중이어도 확정 단추로 가지 않고 내역 읽기에 남는다")
+    void stopDuringOpenJudgementDropsLateJudgement() throws Exception {
+        var waiting = authenticationHanded();
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.CHECKING);
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
+        queued.forEach(Runnable::run);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flowOf(waiting).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("열기 판단이 결제 중으로 끝나 넘김 상태로 돌아온 직후 인증하지 않을래요를 눌러도 확정 단추를 보지 않고 내역 읽기로 간다")
+    void stopRightAfterOpenJudgementOnlyLooksUp() throws Exception {
+        var waiting = authenticationHanded();
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.HANDED);
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flowOf(waiting).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        verify(paymentScreens, times(1)).judge(any(), any(), any(), any(), any());
+        verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("열기 판단이 도는 중에 인증을 마쳤어요를 누르면 판단 결과를 마침 단추 규칙으로 적는다(만료는 내역 읽기, 내역 없음은 다시 누르지 않고 결과 모름)")
+    void finishDuringOpenJudgementFollowsFinishRules() throws Exception {
+        var waiting = authenticationHanded();
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+        assertThat(flowOf(waiting).checkFrom()).isEqualTo(PaymentEntry.FINISH);
+        assertThat(queued).as("판단을 새로 시작하지 않는다").hasSize(1);
+        queued.forEach(Runnable::run);
+
+        PaymentFlow lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(lookup.lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of()));
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("다시 누르는 동안 주기 정리가 끊긴 승인 줄을 끝내면 다시 누르기 중인 묶음도 결과 모름으로 닫고, 늦게 온 결과는 묶음을 바꾸지 않는다")
+    void staleSweepClosesResubmittingFlow() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        doAnswer(invocation -> {
+            consumePayment(invocation.getArgument(3));
+            assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+            assertThat(approvalCards.markStale(now.plus(Duration.ofHours(1)), now.plus(Duration.ofHours(1)))).isPositive();
+            assertThat(flowOf(waiting).phase()).as("settleAll 의 hook 이 닫는다").isEqualTo(PaymentPhase.UNKNOWN);
+            return CallResult.success(JSON.readTree("{\"status\":\"CONFIRMED\",\"orderRef\":\"ORDER2\"}"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        openExpiredAndFindNothing(waiting);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.UNKNOWN);
     }
 
 
