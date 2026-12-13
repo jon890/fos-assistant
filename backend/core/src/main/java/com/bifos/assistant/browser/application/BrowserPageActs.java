@@ -250,7 +250,7 @@ public class BrowserPageActs {
             return null;
         }
         if (authority == Authority.SHOPPING) {
-            if (!BrowserEffects.shopping(effect)) {
+            if (seen.read().paymentScreen() || !BrowserEffects.shopping(effect, seen.read().elements())) {
                 return null;
             }
         } else if (effect.startsWith("purchase-") || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href

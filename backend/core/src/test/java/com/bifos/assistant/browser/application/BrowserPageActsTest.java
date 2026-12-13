@@ -948,6 +948,11 @@ class BrowserPageActsTest {
         }
         assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(click("e4").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
+        for (var step : List.of(PageStep.select("e2", "라벤더"), PageStep.type("e3", "2"))) {
+            var steps = List.of(step);
+            assertThat(acts.shop(OWNER, view, screen(form, steps), steps, LOG).done()).as("상품 화면이 아닌 일반 양식").isZero();
+        }
         assertThat(service.acts).isEmpty();
         assertThat(logged).isEmpty();
     }
