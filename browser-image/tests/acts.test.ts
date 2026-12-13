@@ -1826,6 +1826,90 @@ test(
 );
 
 test(
+  "링크 모양의 저장 단추와 스크립트 양식은 일반 화면에서만 작동하고 결제 링크는 사람에게 넘긴다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosactionlinks";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      const html = `<script>function save(){document.querySelector("output").textContent += "저장"}</script>
+        <form action="javascript:save()"><input aria-label="제목"><button>확인</button></form>
+        <a href="#" onclick="save()">저장</a>
+        <a href="javascript:save()">글쓰기</a>
+        <a href="javascript:save()">결제하기</a>
+        <output></output>`;
+      await context.route("**/*", (route) =>
+        route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+      );
+      const page = await context.newPage();
+      const session = await context.newCDPSession(page);
+      const driver = playwrightDriver(page, session, engine);
+      for (const slug of ["checkout", "edit"]) {
+        await page.goto("https://example.org/" + slug);
+        const raw = (await driver.read()) as {
+          url: string;
+          document: string;
+          elements: Element[];
+        };
+        const rows = screenRows(raw, publicUrl);
+        assert.deepEqual(
+          rows.map((row) => row.human),
+          [false, false, false, false, true],
+        );
+        const script = rows.find((row) => row.label === "글쓰기")!;
+        assert.equal(script.free || script.wide, false);
+        assert.equal(script.href, "");
+        const write = async (label: string) => {
+          const row = rows.find((row) => row.label === label)!;
+          return run(driver, {
+            ...request([
+              {
+                action: row.kind === "input" ? "type" : "click",
+                text: "공지",
+                effect: "write",
+                target: targetRow(row),
+              },
+            ]),
+            documentUrl: raw.url,
+            document: raw.document,
+          });
+        };
+        assert.equal((await write("결제하기")).done, 0);
+        for (const label of ["제목", "확인", "글쓰기", "저장"]) {
+          assert.equal(
+            (await write(label)).done,
+            slug === "checkout" ? 0 : 1,
+            label,
+          );
+        }
+        assert.equal(
+          await page.locator("input").inputValue(),
+          slug === "checkout" ? "" : "공지",
+        );
+        assert.equal(
+          await page.locator("output").textContent(),
+          slug === "checkout" ? "" : "저장저장저장",
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "일반 글쓰기 화면에서 입력과 편집, 선택과 체크를 저장하고 같은 주문서 화면과 결제 제출은 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
@@ -1932,6 +2016,99 @@ test(
           });
           assert.deepEqual(submissions, ["https://example.org/save?" + values]);
         }
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "고르는 즉시 제출하는 양식의 일반 POST는 보내고 결제로 바뀐 목적지는 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      for (const destination of ["save", "payment"]) {
+        const page = await context.newPage();
+        await page.route(
+          "https://example.org/edit",
+          (route) =>
+            route.fulfill({
+              contentType: "text/html; charset=utf-8",
+              body: `<form method="post" action="/save">
+            <select aria-label="분류" name="category" onchange="this.form.action='/${destination}';this.form.submit()">
+              <option>기본</option><option>소식</option>
+            </select></form>`,
+            }),
+          { times: 1 },
+        );
+        await page.goto("https://example.org/edit");
+        const session = await context.newCDPSession(page);
+        const answers: string[] = [];
+        const send = session.send.bind(session);
+        const guarded = new Proxy(session, {
+          get(target, name) {
+            if (name !== "send") return Reflect.get(target, name);
+            return (method: string, params: object) => {
+              if (
+                method === "Fetch.continueRequest" ||
+                method === "Fetch.failRequest"
+              )
+                answers.push(method);
+              return send(method, params);
+            };
+          },
+        });
+        const service = new ScreenService(
+          Object.assign(fakeWindows([], []), {
+            snapshot: async () => ({
+              currentTabId: "A",
+              tabs: [{ id: "A", url: page.url() }],
+            }),
+            session: async () => ({
+              page,
+              session: guarded,
+              engine: "unused",
+              drop: async () => {},
+            }),
+          }),
+        );
+        const raw = await playwrightDriver(page, session, "unused").read();
+        const [row] = screenRows(raw, publicUrl);
+        const body = actBody({
+          documentUrl: raw.url,
+          document: raw.document,
+          steps: [
+            {
+              action: "select",
+              effect: "write",
+              option: "소식",
+              target: targetRow(row),
+            },
+          ],
+        });
+        // 외부 통신을 끈 브라우저라 허용한 요청도 네트워크에서는 실패한다. 전송 여부는 서비스의 응답으로 확인한다.
+        const [request, result] = await Promise.all([
+          page.waitForEvent("requestfailed", (req) => req.method() === "POST"),
+          service.run("screen.act", body, "tool", signal()),
+        ]);
+        assert.equal(result.done, 1);
+        assert.equal(request.url(), "https://example.org/" + destination);
+        assert.equal(
+          answers[0],
+          destination === "save"
+            ? "Fetch.continueRequest"
+            : "Fetch.failRequest",
+        );
+        await page.close();
       }
     } finally {
       await browser.close();

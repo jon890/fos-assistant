@@ -941,6 +941,26 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("일반 도구는 저장용 링크를 직접 누르고 읽기 전용 링크만 주소로 이동한다")
+    void clicksActionLinksAndNavigatesReadOnlyLinks() {
+        // 스크립트 링크는 읽기 식이 실행할 코드를 주소로 내보내지 않는다.
+        String form = """
+            [{"ref":"e1","kind":"link","label":"저장","href":"https://booking.example.com/apply#","click_kind":"undecided","effect":"wide:form"},
+             {"ref":"e2","kind":"link","label":"글쓰기","effect":"blocked"},
+             {"ref":"e3","kind":"link","label":"삭제","href":"https://booking.example.com/list","free_click":true,"effect":"blocked"},
+             {"ref":"e4","kind":"link","label":"목록","href":"https://booking.example.com/list","free_click":true,"effect":"link:read"}]""";
+        show(form);
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(click("e3").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        var steps = List.of(PageStep.click("e1"), PageStep.click("e2"), PageStep.click("e3"), PageStep.click("e4"));
+        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isEqualTo(steps.size());
+        var sent = service.acts.getFirst().steps();
+        assertThat(sent).extracting(ActStep::action).containsExactly("click", "click", "click", "goto");
+        assertThat(sent).extracting(ActStep::effect).containsExactly("write", "write", "write", "link:read");
+    }
+
+
+    @Test
     @DisplayName("일반 쓰기로 주문서에 이동하거나 읽기 전용 클릭으로 쓰기 단추를 누를 수 없다")
     void refusesCheckoutAndReadOnlyWrites() {
         String form = """

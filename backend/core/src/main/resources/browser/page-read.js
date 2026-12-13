@@ -307,13 +307,15 @@
   ) {
     protectKeypad(overlay);
   }
+  // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
+  const protectedAction = (address) =>
+    /^https?:/i.test(address) && !readableAddress(address);
   const protectedTarget = (el, confirming = false) => {
     if (
       el.form &&
       ((!confirming &&
-        (!readableAddress(el.form.action) ||
-          (el.hasAttribute("formaction") &&
-            !readableAddress(el.formAction)))) ||
+        (protectedAction(el.form.action) ||
+          (el.hasAttribute("formaction") && protectedAction(el.formAction)))) ||
         protectedGroups.has(el.form))
     )
       return true;
@@ -456,8 +458,9 @@
       );
     if (el.disabled) row.disabled = true;
     if (el.readOnly) row.readonly = true;
-    // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
-    if (kind === "link" && el.href) row.href = String(el.href);
+    // 스크립트 링크는 쓰기 전용 단추로 다룬다. 실행할 코드를 이동 주소로 보내지 않는다.
+    const scriptLink = kind === "link" && el.protocol === "javascript:";
+    if (kind === "link" && el.href && !scriptLink) row.href = String(el.href);
     if (reason) {
       row.human_only = true;
       row.reason = reason;
@@ -489,7 +492,7 @@
     }
     if (freeOf(el, kind, row, optionOpener)) row.free_click = true;
     const clickKind = clickKindOf(el, kind, row);
-    if (clickKind) row.click_kind = clickKind;
+    if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
     elements.push(row);
     nodes.push(el);

@@ -284,7 +284,9 @@ public class BrowserPageActs {
                 out.add(prepared.get());
                 continue;
             }
-            if (approved.authority() != Authority.CARD && step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href) {
+            // 일반 쓰기에서는 링크 모양의 단추도 사이트의 클릭 처리를 실행한다. 읽기 링크만 주소 이동으로 바꾼다.
+            if (approved.authority() != Authority.CARD && step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href
+                && (approved.authority() != Authority.TOOL || element.get().get("effect") instanceof String effect && effect.startsWith("link:"))) {
                 if (!BrowserEffects.readable(href) || BrowserTabControl.nonPublicAddress(href)) {
                     return out;
                 }

@@ -1,3 +1,4 @@
+import type { CDPSession } from "playwright-core";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
@@ -40,6 +41,51 @@ function rules(body: Record<string, unknown>): SiteRules {
       (item) => isString(item.host) && isString(item.connectorId),
     ),
   };
+}
+
+// 선택 칸은 격리된 공간에서 change를 보내므로 클릭과 달리 브라우저의 이동까지 기다리지 않는다.
+// 제출을 시작했다면 그 프레임의 이동이 끝날 때까지 목적지 검사를 유지한다.
+async function withSelectionNavigation<T>(
+  session: CDPSession,
+  signal: AbortSignal,
+  select: () => Promise<T>,
+): Promise<T> {
+  await session.send("Page.enable");
+  const loaded = Promise.withResolvers<void>();
+  let frame: string | undefined;
+  const requested = (event: {
+    disposition: string;
+    reason: string;
+    frameId: string;
+    url: string;
+  }) => {
+    if (
+      event.disposition === "currentTab" &&
+      event.reason.startsWith("formSubmission") &&
+      /^https?:/i.test(event.url)
+    )
+      frame = event.frameId;
+  };
+  const stopped = (event: { frameId: string }) => {
+    if (event.frameId === frame) loaded.resolve();
+  };
+  session.on("Page.frameRequestedNavigation", requested);
+  session.on("Page.frameStoppedLoading", stopped);
+  session.on("Page.frameDetached", stopped);
+  const abort = () => loaded.resolve();
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    signal.throwIfAborted();
+    const result = await select();
+    if (frame) await loaded.promise;
+    return result;
+  } finally {
+    signal.removeEventListener("abort", abort);
+    session.off("Page.frameRequestedNavigation", requested);
+    session.off("Page.frameStoppedLoading", stopped);
+    session.off("Page.frameDetached", stopped);
+    await session.send("Page.disable").catch(() => {});
+  }
 }
 
 export class ScreenService {
@@ -318,10 +364,23 @@ export class ScreenService {
                   return confirmation.click(command, () =>
                     click(command, timeout),
                   );
-                // 일반 쓰기 단추를 누르는 동안에만 양식 전송을 허용하고 목적지는 계속 검사한다.
+                // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";
                 try {
                   return await click(command, timeout);
+                } finally {
+                  writing = false;
+                }
+              };
+              const command = driver.command;
+              driver.command = async (operation) => {
+                if (operation.op !== "select" || operation.effect !== "write")
+                  return command(operation);
+                writing = true;
+                try {
+                  return await withSelectionNavigation(session, signal, () =>
+                    command(operation),
+                  );
                 } finally {
                   writing = false;
                 }
