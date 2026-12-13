@@ -1,6 +1,6 @@
 ## 검색과 정렬 {#browser-search}
 
-먼저 브라우저 공통 요령을 읽는다. 이미 열린 모의 판매처라면 주소를 새로 열지 않고 그 화면의 검색 칸부터 쓴다. 모의 판매처에서만 결제 단추를 `browser_page_act`의 마지막 단계로 두고 `handoff_required`를 참으로 보내 누르지 않고 넘긴다. 상품 링크를 받았으면 그 주소부터 열고 `browser-product`로 간다. 전에 산 상품을 찾으면 `browser-history`부터 읽는다.
+먼저 브라우저 공통 요령을 읽는다. 상품 링크를 받았으면 그 주소부터 열고 `browser-product`로 간다. 전에 산 상품을 찾으면 `browser-history`부터 읽는다.
 
 1. `browser_page_open`으로 네이버 쇼핑 검색 결과(`https://search.shopping.naver.com/ns/search?query=` 뒤에 검색어를 URL 인코딩해 붙인다)를 열고 `browser_page_read`로 읽는다. 검색어, 결과 목록, 적용된 정렬을 확인한다. 보안 확인이나 접근 제한이면 `browser-access`에서 멈춘다.
 2. 최저가 요청이면 ‘낮은 가격순’을 고르고 바뀐 목록에서 정렬을 확인한다. `free_click`이 참인 요소는 `browser_page_click`, 그 밖의 허용된 선택은 `browser_page_act`를 쓴다. 바뀐 화면을 읽고 새 요소 번호를 쓴다.

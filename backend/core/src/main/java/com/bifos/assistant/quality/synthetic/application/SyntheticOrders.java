@@ -92,9 +92,11 @@ public class SyntheticOrders implements SyntheticBrowser {
 
     /** 브라우저와 공유하는 자료 순서대로 같은 시나리오를 판매처별 문항으로 펼친다. */
     public static List<Map<String, String>> fixtures() {
-        return STORES.properties().stream().map(entry -> Map.of(
-            "{store}", entry.getKey(), "{site}", entry.getValue().required("site").asString(),
-            "{label}", entry.getValue().required("label").asString())).toList();
+        return STORES.properties().stream()
+            .filter(entry -> entry.getValue().path("evaluation").asBoolean(true))
+            .map(entry -> Map.of(
+                "{store}", entry.getKey(), "{site}", entry.getValue().required("site").asString(),
+                "{label}", entry.getValue().required("label").asString())).toList();
     }
 
 
