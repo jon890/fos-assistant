@@ -79,7 +79,7 @@ class McpBrowserPageReadTest {
     private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
-    private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"));
+    private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container");
 
 
     @BeforeEach

@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -8,57 +7,30 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
-import com.bifos.assistant.connector.handoff.application.HandoffButtons;
-import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
-import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
-import com.bifos.assistant.connector.offer.application.ProductOffers;
-import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.contract.common.OfferView;
-import com.bifos.assistant.shared.contract.common.PurchaseApprovalView;
 import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.testsupport.CapturingTaskScheduler;
-import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.testsupport.MysqlCase;
-import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
-import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -70,19 +42,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.ConnectionCallback;
-import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -91,92 +53,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>대역 토스 플러그인의 연결 상태는 그대로 쓰고, 카탈로그는 실행 도구를 주문서 준비로, 읽기 도구 하나를 카드 도구로 바꾼 선언으로 읽는다.
  * 카드 원문은 공유 사례 표의 첫 줄이고, 주문서 준비 응답은 주문서 사례 표의 첫 줄이다.
  */
-class ProductOffersTest extends FinancialConnectorTestBase {
-    static final String OFFER_TOOL = "get_quotes";
-    static final String OFFER_HERMES_TOOL = "mcp__tossinvest__get_quotes";
-    static final String SELLER_URL = "https://smartstore.naver.com/sample-shop/products/1234567";
-    @Autowired
-    ConnectorPolicyService publicPolicy;
-    @Autowired
-    ProductOffers offers;
-    @Autowired
-    ConnectorCatalogCache cache;
-    @Autowired
-    ConnectorApprovalResume resumes;
-    @Autowired
-    ConnectorActionService approvalCards;
-    @Autowired
-    ConnectorExecutionClaims claims;
-    @Autowired
-    SessionOwnerResolver owners;
-    @Autowired
-    ExecutionQuestions questions;
-    @Autowired
-    TurnCancellation turns;
-    @Autowired
-    TrackingBackgroundTasks background;
-    @Autowired
-    ChatMessageRepository messages;
-    @Autowired
-    HandoffButtons handoffButtons;
-    @Autowired
-    CapturingTaskScheduler scheduler;
-    @Autowired
-    PurchaseTaskFacts purchaseTasks;
-    @Autowired
-    ConnectorPaymentContexts paymentContexts;
-    @Autowired
-    PurchaseOrderScreens screens;
-    @Autowired
-    UserBrowserRepository browsers;
-    JsonNode checkout;
-    ObjectNode offer;
-    /** 카드 도구 대역이 돌려줄 값이다. */
-    Supplier<CallResult> offerAnswer;
-    final AtomicInteger offerCalls = new AtomicInteger();
-    final AtomicInteger prepareCalls = new AtomicInteger();
-    volatile String preparedArgs;
-
-
-    @BeforeEach
-    void offerCatalog() throws Exception {
-        checkout = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
-        offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
-            .get("payload").deepCopy();
-        // 첫 판매처를 주문서 사례의 상품으로 맞춘다. 준비 대역의 응답이 그 상품이다.
-        ObjectNode first = (ObjectNode)offer.get("sellers").get(0);
-        first.put("url", SELLER_URL).put("price_krw", 10000);
-        ObjectNode color = JSON.createObjectNode().put("name", "색상");
-        color.putArray("values").add(JSON.createObjectNode().put("label", "빨강").put("extra_krw", 0).put("sold_out", false))
-            .add(JSON.createObjectNode().put("label", "파랑").put("extra_krw", 0).put("sold_out", true));
-        first.putArray("options").add(color);
-        offerAnswer = () -> CallResult.success(offer);
-        doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::offered).toList()).when(hermes).readCatalog();
-        doAnswer(invocation -> {
-            offerCalls.incrementAndGet();
-            return offerAnswer.get();
-        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
-        doAnswer(invocation -> {
-            prepareCalls.incrementAndGet();
-            preparedArgs = invocation.getArgument(3);
-            ObjectNode prepared = JSON.createObjectNode().put("v", 1);
-            prepared.set("executionArgs", checkout.get("executionArgs"));
-            prepared.set("summary", checkout.get("summary"));
-            return CallResult.success(prepared);
-        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
-        resetCache();
-    }
-
-
-    @AfterEach
-    void forgetOffers() {
-        if (user != null) {
-            jdbc.update("delete from product_offer where user_id = ?", user.id());
-            jdbc.update("delete from user_browser where user_id = ?", user.id());
-        }
-        resetCache();
-    }
-
+class ProductOffersTest extends ProductOfferTestBase {
 
     @Test
     @DisplayName("카드 도구 호출은 플러그인 원문으로 30분짜리 열린 카드를 만들고 같은 호출이 다시 와도 카드는 하나다")
@@ -618,130 +495,6 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    /** 대화 줄을 잡은 채 기다리게 하고, 대기가 보이면 카드를 접고 커밋한다. 잠금 전 상태를 쓰면 고르기나 취소가 성공한다. */
-    private ApiException foldWhileWaiting(UUID offerId, Supplier<ApiException> attempt) throws Exception {
-        boolean mysql = mysql();
-        CountDownLatch seen = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        AtomicReference<Long> holdingSession = new AtomicReference<>();
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        try {
-            Future<?> holding = pool.submit(() -> new TransactionTemplate(manager).execute(status -> {
-                holdingSession.set(sessionId(mysql));
-                conversations.findByIdForMessageWrite(conversationId()).orElseThrow();
-                seen.countDown();
-                await(release);
-                jdbc.update("update product_offer set status = 'FOLDED' where public_id = ?", uuidBytes(offerId));
-                return null;
-            }));
-            assertThat(seen.await(5, TimeUnit.SECONDS)).isTrue();
-            Future<ApiException> waiting = pool.submit(attempt::get);
-            assertConversationLockWait(mysql, holdingSession.get(), 1, List.of(waiting));
-            release.countDown();
-            holding.get(20, TimeUnit.SECONDS);
-            return waiting.get(20, TimeUnit.SECONDS);
-        } finally {
-            release.countDown();
-            pool.shutdownNow();
-        }
-    }
-
-
-    /** 대화 줄을 배타 잠근 채 둔다. 생성이 그 줄에서 기다리는지 확인한 뒤에 푼다. */
-    private Future<?> holdConversation(ExecutorService pool, AtomicReference<Long> holdingSession, CountDownLatch release) throws Exception {
-        boolean mysql = mysql();
-        CountDownLatch seen = new CountDownLatch(1);
-        Future<?> holding = pool.submit(() -> new TransactionTemplate(manager).execute(status -> {
-            holdingSession.set(sessionId(mysql));
-            conversations.findByIdForMessageWrite(conversationId()).orElseThrow();
-            seen.countDown();
-            await(release);
-            return null;
-        }));
-        assertThat(seen.await(5, TimeUnit.SECONDS)).isTrue();
-        return holding;
-    }
-
-
-    private void assertConversationLockWait(boolean mysql, Long holdingSession, int waiters, List<? extends Future<?>> pending)
-        throws InterruptedException {
-        // 한 요청이 잠금 대기를 여러 줄로 남겨도 요청 수로 센다. 공유 잠금 대기는 세지 않는다. 그 잠금은 이후 쓰기 잠금과 교착한다.
-        String sql = mysql
-            ? "select count(distinct w.requesting_thread_id) from performance_schema.data_lock_waits w"
-                + " join performance_schema.data_locks l on l.engine_lock_id = w.requesting_engine_lock_id"
-                + " join performance_schema.threads t on t.thread_id = w.blocking_thread_id"
-                + " where l.object_schema = database() and l.object_name = 'conversation' and t.processlist_id = ?"
-                + " and l.lock_mode like 'X%'"
-            : "select count(distinct session_id) from information_schema.sessions where blocker_id = ?"
-                + " and lower(executing_statement) like '%conversation%'"
-                + " and lower(executing_statement) like '%for update%'";
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        Long observed = 0L;
-        while (System.nanoTime() < deadline) {
-            observed = jdbc.queryForObject(sql, Long.class, holdingSession);
-            if (observed != null && observed >= waiters) {
-                break;
-            }
-            if (pending.stream().anyMatch(Future::isDone)) {
-                break;
-            }
-            Thread.sleep(20);
-        }
-        assertThat(observed).as("DB가 보유 세션의 conversation 행 쓰기 잠금을 기다리는 요청을 확인해야 한다").isGreaterThanOrEqualTo((long)waiters);
-        assertThat(pending).allMatch(future -> !future.isDone());
-    }
-
-
-    private boolean mysql() {
-        return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>)connection -> "MySQL".equals(connection.getMetaData().getDatabaseProductName())));
-    }
-
-
-    private Long sessionId(boolean mysql) {
-        return jdbc.queryForObject(mysql ? "select connection_id()" : "select session_id()", Long.class);
-    }
-
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(10, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("lock wait timed out");
-            }
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(ex);
-        }
-    }
-
-
-    private ConnectorPolicyAnswer showCard(String toolCallId) {
-        return publicPolicy.decide(profile, session, session, toolCallId, OFFER_HERMES_TOOL, OFFER_TOOL,
-            "{\"v\":1,\"title\":\"두유\",\"sellers\":[\"" + SELLER_URL + "\"]}");
-    }
-
-
-    private OfferView onlyCard() {
-        var cards = offers.list(user, conversationId());
-        assertThat(cards).hasSize(1);
-        return cards.getFirst();
-    }
-
-
-    private Long conversationId() {
-        return jdbc.queryForObject("select conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
-    }
-
-
-    private String storedStatus(UUID id) {
-        return jdbc.queryForObject("select status from product_offer where public_id = ?", String.class, uuidBytes(id));
-    }
-
-
-    private static byte[] uuidBytes(UUID id) {
-        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
-    }
-
-
     @Test
     @DisplayName("결제 카드에서 승인 전 화면이 넘어가면 결제 0건, screen_passed 기록, 다시 시작은 정상")
     void screenPassedBeforePayment() throws Exception {
@@ -1085,106 +838,6 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("인증 화면을 닫으면 같은 주문인지 읽기만 하고 그 주문을 확인했을 때만 완료로 저장한다")
-    void readsReceiptWithoutSubmittingAfterAuthentication(boolean sameOrder) throws Exception {
-        var ready = prepareFinalPurchase();
-        waitForPaymentAuthentication();
-        var waiting = approveAndWait(ready);
-        assertThat(waiting.status()).isEqualTo(ActionStatus.WAITING);
-        assertThat(waiting.handoff().need()).isEqualTo(HandoffNeed.PAYMENT_AUTH);
-        doAnswer(invocation -> {
-            var request = JSON.readTree((String)invocation.getArgument(3));
-            assertThat(request.path("stage").stringValue()).isEqualTo("CONFIRM");
-            assertThat(request.path("tab").stringValue()).isEqualTo("TAB2");
-            assertThat(request.path("document").stringValue()).isEqualTo("DOC1");
-            assertThat(request.path("checkoutRef").stringValue()).isEqualTo("DRAFT1");
-            assertThat(request.path("product").stringValue()).as("결제 내역에서 찾을 상품 번호").isNotBlank();
-            assertThat(request.path("chargeKrw").isIntegralNumber()).as("결제 내역에서 맞출 청구액").isTrue();
-            assertThat(request.path("sinceMs").longValue()).as("결제 권한을 쓴 시각 뒤의 주문만 본다").isPositive();
-            return CallResult.success(JSON.createObjectNode().put("status", "CONFIRMED").put("document", "DOC1")
-                .put("checkoutRef", sameOrder ? "DRAFT1" : "OTHERDRAFT").put("orderRef", "ORDER1"));
-        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
-        scheduler.capture();
-        try {
-            assertThat(handoffButtons.close(user, conversationId(), waiting.publicId(), sameOrder ? HandoffCloseOutcome.DONE : HandoffCloseOutcome.STOP))
-                .isEqualTo(HandoffCloseResult.RESUMED);
-            scheduler.drain().forEach(Runnable::run);
-            var settled = actions.findByPublicId(waiting.publicId()).orElseThrow();
-            if (sameOrder) {
-                assertThat(settled.status()).isEqualTo(ActionStatus.SUCCEEDED);
-                assertThat(purchaseTasks.startedSince(now.minusSeconds(1), false)).anySatisfy(task -> {
-                    assertThat(task.actionId()).isEqualTo(settled.id());
-                    assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
-                });
-            } else {
-                assertUnknownPayment(settled);
-            }
-        } finally {
-            scheduler.reset();
-        }
-        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
-    }
-
-
-    @Test
-    @DisplayName("돌려받은 탭이 승인한 주문의 완료 화면이면 결제 내역을 읽지 않고 완료로 저장하며 다시 결제하지 않는다")
-    void confirmsFromReturnedScreenWithoutHistory() throws Exception {
-        var ready = prepareFinalPurchase();
-        waitForPaymentAuthentication();
-        var waiting = approveAndWait(ready);
-        doReturn(true).when(screens).completed(any(), any(), any(), any());
-        doAnswer(invocation -> {
-            throw new AssertionError("화면에서 완료를 확인했으면 결제 내역을 읽지 않는다");
-        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
-        scheduler.capture();
-        try {
-            assertThat(handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE))
-                .isEqualTo(HandoffCloseResult.RESUMED);
-            scheduler.drain().forEach(Runnable::run);
-            var settled = actions.findByPublicId(waiting.publicId()).orElseThrow();
-            assertThat(settled.status()).isEqualTo(ActionStatus.SUCCEEDED);
-            assertThat(settled.handoff().need()).as("탭 확인을 새로 열지 않는다").isEqualTo(HandoffNeed.PAYMENT_AUTH);
-            assertThat(purchaseTasks.startedSince(now.minusSeconds(1), false)).anySatisfy(task -> {
-                assertThat(task.actionId()).isEqualTo(settled.id());
-                assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
-            });
-        } finally {
-            scheduler.reset();
-        }
-        verify(screens).completed(any(), any(), any(), any());
-        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
-    }
-
-
-    @Test
-    @DisplayName("돌려받은 탭이 완료 화면이 아니고 결제 내역에서도 주문을 못 찾으면 실패가 아니라 결과 모름이고 다시 결제하지 않는다")
-    void keepsUnknownWhenScreenAndHistoryMiss() throws Exception {
-        var ready = prepareFinalPurchase();
-        waitForPaymentAuthentication();
-        var waiting = approveAndWait(ready);
-        doReturn(false).when(screens).completed(any(), any(), any(), any());
-        var historyReads = new AtomicInteger();
-        doAnswer(invocation -> {
-            historyReads.incrementAndGet();
-            return CallResult.success(JSON.createObjectNode().put("status", "UNKNOWN"));
-        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
-        scheduler.capture();
-        try {
-            handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-            scheduler.drain().forEach(Runnable::run);
-            var settled = actions.findByPublicId(waiting.publicId()).orElseThrow();
-            assertUnknownPayment(settled);
-            assertThat(settled.errorCode()).as("결과 모름은 실패 코드를 남기지 않는다").isNull();
-        } finally {
-            scheduler.reset();
-        }
-        assertThat(historyReads).as("결제 내역은 한 번만 읽는다").hasValue(1);
-        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
-    }
-
-
     @Test
     @DisplayName("결제 인증 대기가 만료되면 같은 결제를 다시 보내지 않고 결과 확인을 안내한다")
     void endsExpiredAuthenticationAsUnknown() throws Exception {
@@ -1227,150 +880,5 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertUnknownPayment(actions.findByPublicId(sent.actionId()).orElseThrow());
         assertThat(offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())).actionId()).isEqualTo(sent.actionId());
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
-    }
-
-
-    private OfferView prepareFinalPurchase() throws Exception {
-        useFinalPurchaseCatalog();
-        showCard(UUID.randomUUID().toString());
-        UUID id = offers.list(user, conversationId()).getLast().offerId();
-        var chosen = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
-        background.awaitIdle(Duration.ofSeconds(10));
-        assertThat(chosen.actionId()).isNull();
-        var caller = owners.resolve(profile, session, session);
-        long message = messages.findByConversationIdOrderByIdAsc(conversationId()).reversed().stream()
-            .filter(row -> row.role() == MessageRole.USER).findFirst().orElseThrow().id();
-        questions.link(caller.treeRootId(), message);
-        doAnswer(invocation -> {
-            JsonNode asked = JSON.readTree((String)invocation.getArgument(3));
-            if (!asked.has("stage")) {
-                return offerAnswer.get();
-            }
-            return CallResult.success("START".equals(asked.path("stage").stringValue())
-                ? JSON.readTree("{\"status\":\"NAVIGATE\",\"tab\":\"TAB1\",\"document\":\"PRODUCTDOC\"}")
-                : JSON.readTree("""
-                    {"status":"READY","tab":"TAB2","document":"DOC1","checkoutRef":"DRAFT1","button":"BUTTON1","product":"1234567",
-                     "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":18900,
-                     "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
-                     "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
-                    """));
-        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
-
-        resumes.resume(user, caller, null, false, id);
-        resumes.resume(user, caller, null, false, id);
-        var ready = offers.list(user, conversationId()).getLast();
-        assertThat(ready.purchaseApproval()).isNotNull();
-        return ready;
-    }
-
-
-    private void useFinalPurchaseCatalog() {
-        doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::withFinalPurchase).toList()).when(hermes).readCatalog();
-    }
-
-
-    private static PurchaseApprovalDecision approve(PurchaseApprovalView card) {
-        return new PurchaseApprovalDecision(card.revision(), PurchaseApprovalDecision.Decision.APPROVE,
-            PurchasePointsMode.ALL, card.defaultCardId());
-    }
-
-
-    private ConnectorAction approveAndWait(OfferView ready) throws InterruptedException {
-        var approved = offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
-        background.awaitIdle(Duration.ofSeconds(10));
-        return actions.findByPublicId(approved.actionId()).orElseThrow();
-    }
-
-
-    private void consumePayment(ConnectorApprovedExecution sent) {
-        var evidence = JSON.readValue(sent.argsJson(), PurchasePaymentEvidence.class);
-        assertThat(claims.claim(claimInput(sent, evidence)).allowed()).isTrue();
-    }
-
-
-    private void waitForPaymentAuthentication() {
-        doAnswer(invocation -> {
-            consumePayment(invocation.getArgument(3));
-            return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
-        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
-    }
-
-
-    private static ConnectorExecutionClaimInput claimInput(ConnectorApprovedExecution sent, PurchasePaymentEvidence evidence) {
-        return new ConnectorExecutionClaimInput(sent.ticket(), "pay_order", sent.argsSha256(), Map.of(), evidence);
-    }
-
-
-    private HttpResponse<String> claimOverHttp(ConnectorExecutionClaimInput input) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + springPort + "/internal/connector-executions/claim"))
-            .timeout(Duration.ofSeconds(10))
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(input)))
-            .build();
-        try (var client = HttpClient.newHttpClient()) {
-            return InternalResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
-        }
-    }
-
-
-    private static void assertUnknownPayment(ConnectorAction action) {
-        assertThat(action.status()).isEqualTo(ActionStatus.UNKNOWN);
-        assertThat(action.handoff().need()).isEqualTo(HandoffNeed.TAB_CHECK);
-    }
-
-
-    /** 대역 토스의 보호 해시는 연결 상태와 맞도록 그대로 쓰고 최종 승인 도구를 추가한다. */
-    static ConnectorManifest withFinalPurchase(ConnectorManifest original) {
-        var manifest = offered(original);
-        var tools = new ArrayList<>(manifest.tools());
-        tools.add(new ConnectorTool("read_purchase", "READ", "none", "주문서 읽기", false, List.of(),
-            "", Map.of(), "", false, false, true, false, false, true));
-        tools.add(new ConnectorTool("pay_order", "PURCHASE", "always", "결제", false, List.of(),
-            "", Map.of(), "", false, false, true, false, false, true));
-        var guard = (ObjectNode)manifest.executionGuard();
-        guard.put("purchase_prepare_tool", "read_purchase");
-        ((ObjectNode)guard.get("operations")).put("pay_order", "CREATE");
-        ((ObjectNode)guard.get("kinds")).put("pay_order", "PAYMENT");
-        var navigation = guard.putObject("navigation");
-        navigation.putArray("checkout_pages").add("https://shop.example.test/checkout/");
-        navigation.putArray("avoid_labels");
-        return new ConnectorManifest(manifest.id(), manifest.title(), manifest.description(), manifest.fields(), manifest.verifyTool(),
-            manifest.mcpServer(), manifest.schema(), tools, manifest.skills(), manifest.appearance(), manifest.singleBinding(),
-            manifest.ownerBrowser(), manifest.ownerBrowserLoginUrl(), guard, manifest.executionGuardManifestSha256(),
-            manifest.snapshot(), manifest.unknownErrors(), manifest.defaultToolPolicy(), manifest.eventWatch());
-    }
-
-
-    static ConnectorManifest offered(ConnectorManifest manifest) {
-        var tools = manifest.tools().stream().map(tool -> switch (tool.name()) {
-            case "create_order" -> new ConnectorTool(tool.name(), "PURCHASE", "always", tool.title(), tool.grant(), List.of(),
-                tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), tool.attendedOnly());
-            case "prepare_trade" -> new ConnectorTool(tool.name(), "READ", "none", tool.title(), tool.grant(), List.of(),
-                tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), true, false, false, true);
-            case OFFER_TOOL -> new ConnectorTool(tool.name(), "READ", "none", tool.title(), tool.grant(), tool.identifiers(),
-                tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), true);
-            default -> tool;
-        })
-            .toList();
-        ObjectNode guard = JSON.createObjectNode().put("protocol", "approval-claim-v2").put("prepare_tool", "prepare_trade")
-            .put("offer_tool", OFFER_TOOL);
-        guard.putArray("scope_fields");
-        guard.putObject("operations").put("create_order", "CREATE");
-        guard.putObject("kinds").put("create_order", "CHECKOUT");
-        return new ConnectorManifest(manifest.id(), manifest.title(), manifest.description(), manifest.fields(), manifest.verifyTool(),
-            manifest.mcpServer(), manifest.schema(), tools, manifest.skills(), manifest.appearance(), manifest.singleBinding(),
-            manifest.ownerBrowser(), manifest.ownerBrowserLoginUrl(), guard, manifest.executionGuardManifestSha256(),
-            manifest.snapshot(), manifest.unknownErrors(), manifest.defaultToolPolicy(), manifest.eventWatch());
-    }
-
-
-    private void resetCache() {
-        try {
-            var field = cache.getClass().getDeclaredField("readAt");
-            field.setAccessible(true);
-            field.set(cache, null);
-        } catch (ReflectiveOperationException ex) {
-            throw new IllegalStateException(ex);
-        }
     }
 }

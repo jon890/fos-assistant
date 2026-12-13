@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -23,7 +22,6 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.application.BrowserCurrentScreen;
-import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
@@ -74,7 +72,7 @@ class LoginEndCheckTest {
     /** 임시 탭을 서비스가 연다. 서비스 대역은 탭 창구 대역으로 탭을 만든다. */
     private BrowserCurrentScreen screens() {
         FakeBrowserScreens service = new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> targets.create(null, url));
-        return new BrowserCurrentScreen(targets, mock(CdpConnector.class), service, mock(UserBrowserRepository.class));
+        return new BrowserCurrentScreen(service);
     }
 
 

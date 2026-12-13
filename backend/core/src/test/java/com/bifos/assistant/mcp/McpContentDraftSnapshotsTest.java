@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
@@ -100,7 +101,7 @@ class McpContentDraftSnapshotsTest {
             mock(McpArtifactCalls.class), mock(McpFileSpaceCalls.class), callers, mock(McpMediaObservationTools.class), drafts, tool,
             mock(McpApprovalResumeTool.class), mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
             mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class), mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class),
-            mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpWorkTreeTools.class), checks, mock(BuildProperties.class));
+            mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), checks, mock(BuildProperties.class));
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(41L);

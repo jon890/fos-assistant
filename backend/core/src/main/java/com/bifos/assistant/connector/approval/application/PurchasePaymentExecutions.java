@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.application.LastPurchaseCard;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -37,16 +38,19 @@ import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -86,6 +90,8 @@ public class PurchasePaymentExecutions {
     private final ConnectorApprovalBrowser browsers;
     private final PurchaseOrderScreens screens;
     private final HandoffOpenings openings;
+    /** 결제 묶음 전이다. {@code connector.payment} 가 이 클래스를 쓰므로 늦게 꺼낸다(설계 DECISION37). */
+    private final ObjectProvider<PaymentFlowHooks> paymentFlows;
 
 
     /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
@@ -173,10 +179,21 @@ public class PurchasePaymentExecutions {
             var action = actions.findByPublicIdForUpdate(actionId).orElseThrow(ConnectorActionDetails::notFound);
             if (action.status() == ActionStatus.EXECUTING) {
                 var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorActionDetails::notFound);
-                PurchasePaymentOutcome.settle(action, row, approved, result, bodies, clock.instant());
+                Instant now = clock.instant();
+                PurchasePaymentOutcome.settle(action, row, approved, result, bodies, now);
                 if (action.status() == ActionStatus.SUCCEEDED) {
                     remember(action, row, approved);
                 }
+                if (row.resubmitEvidence() != null && action.status() == ActionStatus.WAITING) {
+                    // 다시 누르기가 다시 본인 확인을 요구받았다. 새 30분을 준다(docs/features/connectors/payment-handoff/design.md 의 「두 번째 인증 넘기기의 수명」)
+                    action.awaitHumanAgain(Duration.ofMinutes(30), now);
+                }
+                if (authHanded(action)) {
+                    // 인증 넘기기는 결제 묶음으로 다룬다(docs/features/connectors/payment-handoff/design.md 의 「결제 묶음과 승인값의 보관」)
+                    paymentFlows.getObject().authHanded(action, row.consumedAt(), now);
+                }
+                // 새 승인 카드로 한 결제가 끝났으면 붙은 묶음을 그 결과로 닫는다
+                paymentSettled(action);
                 if (action.handoff() != null) {
                     openings.announce(action, NOTICE);
                 } else {
@@ -244,6 +261,74 @@ public class PurchasePaymentExecutions {
             actions.reopenDelivery(action.id());
             signals().publishAfterCommit(List.of(action));
         });
+    }
+
+
+    /** 승인 줄이 끝났다. 새 승인 카드의 결제 묶음에 든 줄이면 그 묶음을 결과로 닫는다. 사용자와 승인 줄을 잠근 트랜잭션에서 부른다. */
+    void paymentSettled(ConnectorAction action) {
+        if (action.paymentRootId() != null && action.status() != ActionStatus.WAITING && action.status() != ActionStatus.EXECUTING) {
+            paymentFlows.getObject().reapprovalEnded(action.paymentRootId(), PaymentFlowHooks.EndReason.SETTLED);
+        }
+    }
+
+
+    /** 실행 줄 정리가 끊긴 승인 줄을 끝냈다. 그 줄로 다시 누르던 결제 묶음을 결과 모름으로 닫는다. 사용자와 승인 줄을 잠근 트랜잭션에서 부른다. */
+    void resubmitInterrupted(ConnectorAction action) {
+        if (action.paymentRootId() != null && action.status() != ActionStatus.WAITING && action.status() != ActionStatus.EXECUTING) {
+            paymentFlows.getObject().resubmitInterrupted(action.paymentRootId(), action.id());
+        }
+    }
+
+
+    /** 인증 기다림이 묶음 밖에서 끝났다. 그 승인 줄을 지금 시도로 둔 결제 묶음을 결과 모름으로 닫는다. */
+    void authenticationEnded(ConnectorAction action) {
+        if (action.paymentRootId() != null) {
+            paymentFlows.getObject().authenticationEnded(action.paymentRootId(), action.id());
+        }
+    }
+
+
+    private static boolean authHanded(ConnectorAction action) {
+        return action.status() == ActionStatus.WAITING && action.waiting() != null && PurchasePaymentOutcome.AUTH.equals(action.waiting().step())
+            && action.handoff() != null && action.handoff().need() == HandoffNeed.PAYMENT_AUTH && action.handoff().closedAt() == null;
+    }
+
+
+    /**
+     * 결제 묶음이 인증 중인 승인 줄을 닫는다(docs/features/connectors/payment-handoff/design.md 의 「승인 줄 닫기」). 승인 줄이 인증을 기다릴 때만
+     * 다시 실행으로 되돌린 뒤 완료나 결과 모름으로 끝낸다. 열린 인증 넘기기는 완료면 {@code DONE}, 결과 모름이면 {@code UNAVAILABLE} 로 닫고 결과 모름은
+     * 탭 확인 넘기기를 연다. 이미 끝난 승인 줄은 건드리지 않는다.
+     *
+     * @param confirmed 결제 완료를 확인했는가
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settleAuthentication(ConnectorAction action, boolean confirmed, Instant now) {
+        if (action.status() != ActionStatus.WAITING) {
+            return;
+        }
+        action.resume(now);
+        var auth = action.handoff();
+        boolean openAuth = auth != null && auth.closedAt() == null;
+        if (confirmed) {
+            if (auth != null) {
+                auth.close(now, HandoffOutcome.DONE);
+            }
+            PurchasePaymentOutcome.recordConfirmed(action, bodies, now);
+            contents.findByActionIdForUpdate(action.id()).ifPresent(row -> ConnectorExecutionSnapshot.open(action, row, cipher, digest).payment()
+                .ifPresent(evidence -> remember(action, row, evidence)));
+        } else {
+            bodies.unknown(action, "결제 결과를 확인하지 못했어요. 주문 내역을 확인해 주세요.", now);
+            if (auth != null) {
+                auth.close(now, HandoffOutcome.UNAVAILABLE);
+                action.handOff(ActionHandoff.open(HandoffNeed.TAB_CHECK, auth.tab(), now));
+            }
+        }
+        actions.reopenDelivery(action.id());
+        // 알림 정리는 일괄 갱신이라 영속성 문맥을 비울 수 있다. 줄을 모두 바꾸고 저장한 뒤에 부른다
+        if (openAuth) {
+            notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
+        }
+        signals().publishAfterCommit(List.of(action));
     }
 
 

@@ -5,7 +5,8 @@ import {
   PRODUCT_SCREEN_OPTIONS,
   PRODUCT_STATE,
 } from "./expressions.ts";
-import { ToolError } from "./errors.ts";
+import { logDiagnostic, ToolError } from "./errors.ts";
+import { PRODUCT_STATE_PATH } from "./fields.ts";
 import { MissingFields, parseStoreProduct } from "./parse-product.ts";
 import {
   parseScreenOptions,
@@ -33,6 +34,56 @@ function productValue(raw: unknown): Json {
     | undefined;
   if (wrapped?.present !== true) throw new MissingFields(["preloaded_state"]);
   return wrapped.value;
+}
+
+/** 진단 줄 한 줄에 넣는 칸 이름 수. `logDiagnostic` 이 `missing` 을 이만큼만 받는다. */
+const DIAGNOSTIC_CHUNK = 10;
+
+/**
+ * 칸 이름을 진단 줄의 낱말 꼴(영문 소문자, 숫자, `_`, `.`)로 바꾼다. `simpleProductForDetailPage` 는 `simple_product_for_detail_page` 가 된다.
+ * 바꾼 뒤에도 꼴에 맞지 않으면(빈 이름, 60자 넘음) `logDiagnostic` 이 버린다.
+ */
+export function diagnosticKey(key: string) {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9_.]/g, "_");
+}
+
+/**
+ * 상태는 있는데 상품이 없을 때 상품 식이 준 칸 이름을 진단 줄로 남기고 `NAVER_SHOPPING_NOT_FOUND` 를 던진다. 값은 남기지 않는다.
+ * `parse.not_found` 줄이 찾던 칸과 상품 후보 칸(`candidate.<이름>`)을, `parse.not_found.keys` 줄들이 상태 최상위 칸 이름을 10개씩 남긴다.
+ */
+function notFound(raw: unknown, tool: string): never {
+  const wrapped = parseJson(raw) as
+    | { keys?: unknown; candidates?: unknown }
+    | undefined;
+  const words = (value: unknown) =>
+    Array.isArray(value)
+      ? value
+          .filter((v): v is string => typeof v === "string")
+          .map(diagnosticKey)
+          // 영문과 숫자가 하나도 없는 이름(한글 이름 등)은 밑줄만 남아 뜻이 없으니 뺀다.
+          .filter((word) => /[a-z0-9]/.test(word))
+      : [];
+  const keys = words(wrapped?.keys);
+  logDiagnostic(
+    tool,
+    "parse.not_found",
+    [
+      ...PRODUCT_STATE_PATH.map(diagnosticKey),
+      ...words(wrapped?.candidates).map((word) => `candidate.${word}`),
+    ],
+    undefined,
+    { state_keys: String(keys.length) },
+  );
+  for (let i = 0; i < keys.length; i += DIAGNOSTIC_CHUNK)
+    logDiagnostic(
+      tool,
+      "parse.not_found.keys",
+      keys.slice(i, i + DIAGNOSTIC_CHUNK),
+    );
+  throw new ToolError("NAVER_SHOPPING_NOT_FOUND");
 }
 
 /**
@@ -97,7 +148,7 @@ export async function layoutWords(page: Page): Promise<string[]> {
 }
 
 /**
- * 스마트스토어·브랜드스토어 상품을 읽는다. 상품이 없으면 `NAVER_SHOPPING_NOT_FOUND` 다.
+ * 스마트스토어·브랜드스토어 상품을 읽는다. 상품이 없으면 칸 이름 진단 줄(`tool` 이름으로)을 남기고 `NAVER_SHOPPING_NOT_FOUND` 다.
  * 옵션이 있는데(`optionUsable`) 상태에 옵션이 없고 탭이 열려 있으면 아래 차례로 읽는다. 앞에서 읽으면 거기서 끝낸다.
  * 1. 상품 화면이 따로 부른 상품 요청의 응답(조합, 가격, 재고. 2026-12-01 실측). 탭이 받아 둔 것을 기다려 읽고 요청을 새로 보내지 않는다
  * 2. 누르지 않고 화면에 그려진 드롭다운(`PRODUCT_SCREEN_OPTIONS`, 2026-11-29 브랜드스토어 실측). 준비 상태가 된 직후에는 구매 상자가
@@ -111,8 +162,9 @@ export async function readStore(
   raw: unknown,
   url: string,
   page?: Page,
+  tool = "product_read",
 ): Promise<StoreRead> {
-  const read = await readOptions(raw, url, page);
+  const read = await readOptions(raw, url, tool, page);
   if (read.unknownReasons && page)
     return {
       ...read,
@@ -124,11 +176,12 @@ export async function readStore(
 async function readOptions(
   raw: unknown,
   url: string,
+  tool: string,
   page?: Page,
 ): Promise<StoreRead> {
   let value = productValue(raw);
   let product = parseStoreProduct(value, url);
-  if (product === null) throw new ToolError("NAVER_SHOPPING_NOT_FOUND");
+  if (product === null) notFound(raw, tool);
   if (!product.options_unknown || !page) return { value, product };
   const reasons: OptionsUnknownReason[] = [];
   const no = productNumber(url);
@@ -180,9 +233,10 @@ async function readOptions(
     };
   const until = Date.now() + Math.min(page.optionWaitMs, page.remaining());
   while (true) {
-    const again = productValue(await page.evaluate(PRODUCT_STATE));
+    const rawAgain = await page.evaluate(PRODUCT_STATE);
+    const again = productValue(rawAgain);
     const parsed = parseStoreProduct(again, url);
-    if (parsed === null) throw new ToolError("NAVER_SHOPPING_NOT_FOUND");
+    if (parsed === null) notFound(rawAgain, tool);
     value = again;
     product = parsed;
     if (!product.options_unknown) return { value, product };

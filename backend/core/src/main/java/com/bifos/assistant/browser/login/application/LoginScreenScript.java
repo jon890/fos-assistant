@@ -100,6 +100,12 @@ final class LoginScreenScript {
     }
 
 
+    /** 간편인증 요청의 요소와 같은 범위에 있는 입력 칸 번호도 함께 읽는다. */
+    static String authDigest(List<String> refs, List<String> authRefs) {
+        return command(Map.of("op", "digest", "refs", refs, "authRefs", authRefs));
+    }
+
+
     /** 같은 문서의 같은 번호와 서명인 요소를 화면 안으로 옮기고, 그 가운데가 맨 위 요소일 때 좌표를 돌려주는 식이다. */
     static String locate(double origin, LoginScreenDigest.Element element) {
         return command(at("locate", origin, element));

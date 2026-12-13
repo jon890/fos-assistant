@@ -22,6 +22,7 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -40,6 +41,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 /** 남긴 탭이 닫힌 로그인 카드의 「다 했어요」 다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인 카드」). */
 class HandoffButtonsLoginTabTest {
@@ -59,7 +61,7 @@ class HandoffButtonsLoginTabTest {
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
         mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns, mock(BrowserHandovers.class),
-        mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class));
+        mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class));
 
 
     /** 비서 turn 의 에이전트 브라우저 로그인 카드다. 남긴 탭은 이미 닫혔다. */

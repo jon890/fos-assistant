@@ -48,8 +48,6 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     static final Duration STOP_DEADLINE = Duration.ofSeconds(2);
     /** 문서 한 건의 마감이다. 옮기기 전 문서 읽기의 시간 초과와 같다. */
     static final Duration DOCUMENT_DEADLINE = Duration.ofSeconds(10);
-    /** 원격 화면의 조회는 왕복 전체가 이 시간 안에 끝나야 한다. */
-    static final Duration SCREEN_ROUND_TRIP = Duration.ofMillis(200);
     /** 사진의 base64 글자 수 상한이다. 약 2MB 다. */
     static final int MAX_IMAGE_BASE64 = 2 * 1024 * 1024 * 4 / 3;
     /** 문서 한 건의 본문 바이트 상한이다. */
@@ -71,14 +69,6 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         byte[] body = json(Map.of("pluginTabs", plugins(pluginTabs)));
         return reply(ServiceOperation.SCREEN_TABS, client.call(
             ServiceOperation.SCREEN_TABS, target.containerId(), target.cdp(), DEADLINE, true, TOOL, body), List.of(), BrowserServiceScreens::readTabs);
-    }
-
-
-    @Override
-    public Reply<Tabs> tabsForScreen(Target target, List<PluginTab> pluginTabs) {
-        byte[] body = json(Map.of("pluginTabs", plugins(pluginTabs)));
-        return reply(ServiceOperation.SCREEN_TABS, client.callOnce(
-            ServiceOperation.SCREEN_TABS, target.containerId(), target.cdp(), SCREEN_ROUND_TRIP, SCREEN, body), List.of(), BrowserServiceScreens::readTabs);
     }
 
 

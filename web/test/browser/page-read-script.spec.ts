@@ -82,6 +82,25 @@ test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기�
   );
 });
 
+test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람만 할 요소로 읽고, 흩어진 숫자 단추는 그대로 둔다", async ({
+  page,
+}) => {
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", ""]
+    .map((key) => `<button class="key">${key}</button>`)
+    .join("");
+  await page.setContent(
+    `<div><div id="pad">${keys}</div></div><section><p><span><button>7</button></span></p></section><button>다음</button>`,
+  );
+  const value = (await page.evaluate(read())) as { elements: Row[] };
+  const pad = value.elements.slice(0, 12);
+  expect(pad.every((row) => row.human_only && row.reason === "secret")).toBe(
+    true,
+  );
+  const rest = value.elements.slice(12);
+  expect(rest.map((row) => row.label)).toEqual(["7", "다음"]);
+  expect(rest.every((row) => row.human_only === undefined)).toBe(true);
+});
+
 test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례의 번호로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다", async ({
   page,
 }) => {

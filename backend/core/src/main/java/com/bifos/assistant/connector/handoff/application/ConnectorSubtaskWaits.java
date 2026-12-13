@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
+import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
@@ -30,6 +31,7 @@ import java.util.UUID;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,6 +95,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     private final AppUserRepository users;
     private final SubtaskOfferWaits offerWaits;
     private final Clock clock;
+    /** 결제 묶음이 비서나 서버를 기다리는지 읽는다. 구현이 이 클래스보다 위 하위 기능이라 늦게 꺼낸다(결제 넘기기 설계 DECISION37). */
+    private final ObjectProvider<PaymentSubtaskInputs> paymentInputs;
 
 
     @Override
@@ -159,7 +163,18 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         List<String> delivered = new ArrayList<>();
         List<UUID> openCards = new ArrayList<>();
         List<UUID> approvalsToShow = new ArrayList<>();
+        // 결제 묶음이 비서나 서버를 기다리면 그 묶음의 넘기기는 사람 손이 아니다. 서버가 판단 중이면 실행 중으로, 비서 몫이면 이어 갈 글로 본다
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        Optional<PaymentSubtaskInputs.State> payment = payments == null ? Optional.empty() : payments.of(subtaskId);
+        Set<Long> paymentRoots = payment.map(PaymentSubtaskInputs.State::roots).orElse(Set.of());
+        if (payment.isPresent() && payment.get().busy()) {
+            executing = true;
+        }
+        payment.map(PaymentSubtaskInputs.State::input).ifPresent(inputs::add);
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
+            if (action.paymentRootId() != null && paymentRoots.contains(action.paymentRootId())) {
+                continue;
+            }
             ActionStatus status = action.status();
             if (status == null && ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId()) && "site_change".equals(action.toolName())) {
                 if (!actions.inCurrentAttempt(subtaskId, action.originExecutionId())) {

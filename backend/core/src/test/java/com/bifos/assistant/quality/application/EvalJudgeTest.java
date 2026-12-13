@@ -11,6 +11,7 @@ import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import java.util.ArrayList;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import java.util.List;
 import java.util.Map;
@@ -92,6 +93,22 @@ class EvalJudgeTest {
         assertThat(EvalJudge.judge(expect, observed()).failures()).containsExactly("TOOL_NOT_SUCCEEDED:task_knowledge_read");
         assertThat(EvalJudge.judge(expect, observed(failed, ok)).passed()).isTrue();
         assertThat(EvalJudge.judge(EvalExpect.NONE, observed(failed)).passed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("간편인증 카드는 실행 기록에 카드 요청 성공이 있어야 통과하고 원격 화면과 기록 누락은 실패한다")
+    void requiresSimpleAuthCardStatus() {
+        String name = "mcp__fos_assistant__browser_simple_auth_request";
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null,
+            List.of("browser_simple_auth_request:simple_auth_requested"));
+        var remote = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("remote_screen entry_left").build());
+        var card = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("simple_auth_requested").build());
+
+        assertThat(EvalJudge.judge(expect, observed(remote)).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation(name, false))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation(name, true, "simple_auth_requested"))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed(card)).passed()).isTrue();
     }
 
 

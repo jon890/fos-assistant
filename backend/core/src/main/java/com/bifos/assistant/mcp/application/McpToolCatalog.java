@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.mcp.filespace.application.McpFileSpaceRead;
@@ -77,7 +78,9 @@ public class McpToolCatalog {
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
-        Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."));
+        Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."),
+        Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
+        Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 
     private final LiveProperties<DelegationProperties> delegationProperties;
     private final McpMemoryRemember memoryRemember;
@@ -158,6 +161,7 @@ public class McpToolCatalog {
                 Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
             McpWorkTools.definitions(delegation),
             List.of(McpReportTool.definition(), McpAskTool.definition()),
+            List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition()),
             List.<Map<String, Object>>of(
                 Map.of(
                     "name",

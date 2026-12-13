@@ -51,7 +51,14 @@ public class ActionWaiting {
     }
 
 
+    /** 같은 단계의 기다림을 이 시각부터 다시 센다. */
+    static ActionWaiting restarted(ActionWaiting previous, Instant now) {
+        return new ActionWaiting(Objects.requireNonNull(now), previous.step, previous.resumedAt);
+    }
+
+
     /** 이어 간다. */
+
     ActionWaiting resumed(Instant now) {
         return new ActionWaiting(since, step, now);
     }

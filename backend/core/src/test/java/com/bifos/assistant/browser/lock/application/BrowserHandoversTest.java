@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
@@ -56,6 +58,7 @@ class BrowserHandoversTest {
     private final Map<String, HolderState> states = new ConcurrentHashMap<>();
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
     private BrowserTurns turns;
+    private final BrowserScreens screens = mock(BrowserScreens.class);
     private BrowserHandovers handovers;
 
 
@@ -71,7 +74,20 @@ class BrowserHandoversTest {
         when(charge.lastKnown(anyLong())).thenAnswer(call -> human.get());
         turns = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class), LiveProperties.fixed(BrowserTurnProperties.class, properties), clock,
             mock(BrowserScreenLifecycle.class));
-        handovers = new BrowserHandovers(holds, new BrowserLoginHold(), new BrowserTurnSeats(turns), mock(ApplicationEventPublisher.class));
+        handovers = new BrowserHandovers(holds, new BrowserLoginHold(), new BrowserTurnSeats(turns), mock(ApplicationEventPublisher.class), screens);
+    }
+
+
+    @Test
+    @DisplayName("돌려주기 입력 확인이 끝나기 전에는 사람 차지를 놓지 않는다")
+    void keepsOwnerUntilInputsFinish() {
+        doAnswer(call -> {
+            verify(holds, never()).giveBack(USER);
+            call.getArgument(1, Runnable.class).run();
+            return null;
+        }).when(screens).giveBack(eq(USER), any());
+        handovers.giveBack(USER, null);
+        verify(holds).giveBack(USER);
     }
 
 

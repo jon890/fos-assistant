@@ -64,6 +64,14 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("대화에서 간편인증을 청하는 문항은 원격 화면으로 넘어가면 실패하도록 카드 요청 상태를 요구한다")
+    void requiresSimpleAuthCardInBundle() {
+        var questions = load("classpath:quality/bundles/").find("chat-service-connection").orElseThrow().questions();
+        assertThat(questions).filteredOn(question -> question.id().startsWith("simple-auth-")).isNotEmpty().allSatisfy(question -> assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().toolsSucceeded()).contains("browser_simple_auth_request:simple_auth_requested"));
+    }
+
+
+    @Test
     @DisplayName("운영 묶음 폴더의 서비스 개념 묶음이 읽히고 기본값이 채워진다")
     void loadsProductionBundles() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();

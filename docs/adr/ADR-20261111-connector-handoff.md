@@ -6,6 +6,7 @@
 - **areas**: `security, operations`
 - **현재 규칙의 원본**: 설계 [`docs/features/connectors/naver-shopping/design.md`](../features/connectors/naver-shopping/design.md) 의 「PR2 화면 넘기기(REQ7, REQ8)」, 스펙 [`spec.md`](../features/connectors/naver-shopping/spec.md) 의 REQ7, REQ8(사용자 확인 2026-11-10)
 - [ADR-026](ADR-026-에이전트가-물을-것은-답-끝의-태그로-두고-화면이-카드로-그린다.md) 의 묻는 카드처럼 실행은 기다리지 않고, 카드는 다음 메시지를 보내는 단추다. [ADR-070](ADR-070-알림은-control-plane-의-notification-테이블이-원장이고-웹은-사용자-단위-sse-로-받는다.md) 의 `notification` 에 종류 하나를 더한다
+- 2026-12-13 개정: [결제 넘기기 설계](../features/connectors/payment-handoff/design.md) 가 결제 넘기기(`PAYMENT`, `PAYMENT_AUTH`)의 카드를 결제 묶음으로 묶는다. 사람이 넘긴 화면을 열면 서버가 화면 만료를 판단하고, 만료면 다시 누르기 전에 주문 내역부터 확인한다. 마침 단추를 누르면 카드를 닫고 서버가 화면을 판단해 완료, 확정 단추, 팝업 정리, 내역 읽기로 이어 간다. 넘긴 동안 그 실행 트리의 화면 조작은 거절된다. 다시 알림은 같은 기능의 다음 PR 이 더한다
 - 2026-12-10 개정: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 넘기기 칸이 탭 하나를 가리키는 것을 바꾼다. 카드는 그 브라우저의 지금 화면을 가리킨다. 아직 구현하지 않았다
 
 ### 결정

@@ -143,7 +143,7 @@ export async function productDetail(
           ]);
         return catalog;
       }
-      const store = await readStore(raw, target.url, page);
+      const store = await readStore(raw, target.url, page, tool);
       // 옵션을 모르는 결과도 정상 결과로 돌려준다. 까닭은 진단 줄로만 남긴다.
       if (store.unknownReasons)
         logDiagnostic(tool, "parse.options", store.unknownReasons);

@@ -3,12 +3,14 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type Dispatch,
   type SetStateAction,
 } from "react";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/components/notification/notifications-provider";
+import { isMultiWork } from "@/lib/work-card";
 import { readTasks } from "@/lib/handoff-api";
 import {
   keepEndedLines,
@@ -62,36 +64,6 @@ export function useConversationTasks(
     };
   }, []);
 
-  useEffect(() => {
-    if (conversationId === null) return;
-    let stale = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    void readTasks(conversationId).then((result) => {
-      if (stale) return;
-      setAnswered(conversationId);
-      if (!result.ok) return;
-      setLoaded({
-        conversationId,
-        cards: result.data.cards,
-        // 대역이나 옛 서버의 응답에는 이 칸이 없을 수 있다.
-        elsewhere: result.data.elsewhere ?? [],
-        failedDeliveries: result.data.failedDeliveries ?? [],
-      });
-      if (result.data.recheckAt !== null) {
-        const wait = Date.parse(result.data.recheckAt) - Date.now();
-        // 서버와 시계가 조금 달라도 카드가 될 시각을 지나서 읽도록 1초를 더한다.
-        timer = setTimeout(
-          () => setTicks((count) => count + 1),
-          Math.max(wait, 0) + 1000,
-        );
-      }
-    });
-    return () => {
-      stale = true;
-      if (timer !== undefined) clearTimeout(timer);
-    };
-  }, [conversationId, refreshKey, ticks]);
-
   const stoppedIds =
     stopped !== null && stopped.conversationId === conversationId
       ? stopped.ids
@@ -100,6 +72,49 @@ export function useConversationTasks(
     loaded !== null && loaded.conversationId === conversationId
       ? withStopped(loaded.cards, stoppedIds)
       : [];
+  // 조회에 실패해도 마지막으로 보인 묶음이 진행 중이면 다음 조회를 예약한다.
+  const hasRunningWork = useEffectEvent((received?: TaskCard[]) =>
+    (received ?? cards).some(
+      (card) =>
+        card.state === "RUNNING" &&
+        isMultiWork(card) &&
+        !stoppedIds.has(taskCardKey(card)),
+    ),
+  );
+  useEffect(() => {
+    if (conversationId === null) return;
+    let stale = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void readTasks(conversationId).then((result) => {
+      if (stale) return;
+      setAnswered(conversationId);
+      // 단계가 바뀔 때마다 대화 사건이 오지는 않는다. 응답 뒤에만 예약해 느린 조회가 겹치지 않게 한다.
+      const running = hasRunningWork(result.ok ? result.data.cards : undefined);
+      const wait = nextReadDelay(
+        result.ok ? result.data.recheckAt : null,
+        running,
+      );
+      if (wait !== null) {
+        timer = setTimeout(() => {
+          if (document.visibilityState === "visible")
+            setTicks((count) => count + 1);
+        }, wait);
+      }
+      if (!result.ok) return;
+      setLoaded({
+        conversationId,
+        cards: result.data.cards,
+        // 대역이나 옛 서버의 응답에는 이 칸이 없을 수 있다.
+        elsewhere: result.data.elsewhere ?? [],
+        failedDeliveries: result.data.failedDeliveries ?? [],
+      });
+    });
+    return () => {
+      stale = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [conversationId, refreshKey, ticks]);
+
   /**
    * 그만두기 답을 화면에 반영한다. 멈췄거나, 이미 끝났다는데 답의 카드가 아직 진행 중이면(다른 창이 멈추는 중) 그만둔 카드로 보인다. 그 밖에는 답의
    * 카드로 바꾼다. 어느 답이든 카드를 다시 읽는다
@@ -176,6 +191,19 @@ export function useConversationTasks(
     applyStop,
     applyCard,
   };
+}
+
+const WORK_REFRESH_MS = 15_000;
+
+function nextReadDelay(
+  recheckAt: string | null,
+  running: boolean,
+): number | null {
+  const at = recheckAt === null ? NaN : Date.parse(recheckAt);
+  if (!Number.isFinite(at)) return running ? WORK_REFRESH_MS : null;
+  // 서버와 시계가 조금 달라도 카드가 될 시각을 지나서 읽도록 1초를 더한다.
+  const wait = Math.max(at - Date.now(), 0) + 1000;
+  return running ? Math.min(wait, WORK_REFRESH_MS) : wait;
 }
 
 const NO_IDS: ReadonlySet<string> = new Set();

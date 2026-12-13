@@ -48,14 +48,23 @@ public final class WithheldToolContent {
     /** 맡은 에이전트가 사람에게 묻는 질문 카드 도구다. 질문과 선택지에 사람의 일정, 결제, 가족 정보가 들어 있다. 질문 칸은 암호화해 둔다. */
     public static final List<String> ASK_TOOLS = List.of("ask_user");
 
+    /** 결제 넘기기 도구다. 인자에 사람의 주문서와 주문 내역(상품, 금액, 주문 시각)이 들어 있다(docs/features/connectors/payment-handoff/design.md). */
+    public static final List<String> PAYMENT_TOOLS = List.of("payment_handoff", "payment_orders_report");
+
     /**
      * 「내 브라우저」 의 탭 도구다. 결과와 인자에 탭 제목과 주소, 화면 글, 넣을 글, 화면 사진의 캐시 경로가 들어 있다(docs/features/browser/agent-browser/spec.md 의
-     * REQ8). 도구 줄에는 서버가 적은 사이트 이름만 남는다({@code BrowserToolSites}). {@code browser_turn_wait} 는 탭을 다루지 않지만 같은 줄에 앞에 선
+     * REQ8). 도구 줄에는 서버가 적은 사이트 이름이나 간편인증 판정만 남는다({@code BrowserToolSites}). {@code browser_turn_wait} 는 탭을 다루지 않지만 같은 줄에 앞에 선
      * 건수를 적으려고 함께 둔다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」).
      */
     public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open", "browser_page_open",
         "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect", "browser_turn_wait", "browser_login_needed",
         "browser_simple_auth_request");
+
+
+    /** 사이트 이름 대신 관리자용 판정이 남는 간편인증 도구다. */
+    public static boolean simpleAuth(String toolName) {
+        return named(toolName, List.of("browser_simple_auth_request"));
+    }
 
 
     /** 「내 브라우저」 탭 도구인가. */
@@ -83,7 +92,7 @@ public final class WithheldToolContent {
 
 
     /**
-     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_forget}, 지식 문서 도구, 사용자 프로필 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user})인가.
+     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_forget}, 지식 문서 도구, 사용자 프로필 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user}, 결제 넘기기 도구)인가.
      * 시작과 끝 사건 모두 내용을 남기지 않는다. {@code memory_forget} 은 남길 본문이 인자에 들어 있고, 보고의 칸 값에는 이메일이나 전화번호가 들어올 수 있다
      * (docs/features/agent/multi-task-card/spec.md 의 DECISION44).
      */
@@ -95,7 +104,8 @@ public final class WithheldToolContent {
                 || named(toolName, USER_PROFILE_TOOLS)
                 || named(toolName, List.of("task_knowledge_write"))
                 || named(toolName, REPORT_TOOLS)
-                || named(toolName, ASK_TOOLS));
+                || named(toolName, ASK_TOOLS)
+                || named(toolName, PAYMENT_TOOLS));
     }
 
 

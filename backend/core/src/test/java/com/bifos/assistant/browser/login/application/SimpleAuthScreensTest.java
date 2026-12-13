@@ -63,6 +63,7 @@ class SimpleAuthScreensTest {
     private List<LoginScreenDigest.Element> elements = List.of();
     /** 누를 때마다 차례로 바뀔 화면이다. */
     private final List<List<LoginScreenDigest.Element>> afterClicks = new ArrayList<>();
+    private List<Integer> authFields;
     private String url = PAGE;
     private double origin = 1001;
     /** 서버가 대신 누른 여는 항목이다. 열쇠는 누를 때의 문서 주소다. */
@@ -151,9 +152,12 @@ class SimpleAuthScreensTest {
         state.put("texts", List.of());
         List<Map<String, Object>> rows = new ArrayList<>();
         for (LoginScreenDigest.Element element : elements) {
-            rows.add(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(), "label", element.label(), "form", element.form()));
+            rows.add(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(), "label", element.label(), "form", element.form(), "name", element.name()));
         }
         state.put("elements", rows);
+        if (parsed.containsKey("authRefs")) {
+            state.put("authFields", authFields != null ? authFields : elements.stream().filter(el -> el.form() == 0).map(LoginScreenDigest.Element::n).toList());
+        }
         List<Map<String, Object>> refs = new ArrayList<>();
         if (parsed.get("refs") instanceof List<?> wanted) {
             for (Object ref : wanted) {
@@ -250,6 +254,26 @@ class SimpleAuthScreensTest {
         elements = page;
 
         assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+    }
+
+
+    @Test
+    @DisplayName("양식 없는 팝업과 앱만 고르는 창은 머리 검색과 다른 로그인 칸을 제외하고 창 안의 빠진 비밀번호 칸은 원격으로 보낸다")
+    void limitsFieldsToAuthLayer() {
+        elements = List.of(input(0, "search", "통합검색", -1), input(1, "text", "아이디", 1), input(2, "password", "비밀번호", 1),
+            button(3, "가짜톡"), input(4, "text", "이름", -1), button(5, "인증 요청"),
+            new LoginScreenDigest.Element(6, "input", "password", "", "개인 정보", "", PHONE, "", -1, "", false));
+        var request = new SimpleAuthRequest(List.of("e4"), List.of(new SimpleAuthRequest.Field("e5", "name")), "e6", null);
+        authFields = List.of(4);
+        assertThat(screens.judge(OWNER, TAB, request).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        authFields = List.of();
+        assertThat(screens.judge(OWNER, TAB, new SimpleAuthRequest(List.of("e4"), List.of(), "e6", null)).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        authFields = List.of(4, 6);
+        var remote = screens.judge(OWNER, TAB, request);
+        assertThat(remote.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(remote.reason()).isEqualTo("unlisted_field type=password name=other").doesNotContain(PHONE, "개인 정보");
+        authFields = List.of(4, 999);
+        assertThat(screens.judge(OWNER, TAB, request).reason()).isEqualTo("incomplete_fields");
     }
 
 

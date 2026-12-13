@@ -381,8 +381,9 @@ public class ConnectorHandoffs {
             runAfterCommit(() -> scheduler.schedule(() -> simpleAuths.end(action.publicId(), outcome == HandoffOutcome.DONE),
                 scheduler.getClock().instant()));
         }
-        if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH
+        if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH && action.paymentRootId() == null
             && (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.STOPPED)) {
+            // 결제 묶음의 인증 넘기기는 묶음의 화면 판단과 내역 대조가 결과를 정한다(docs/features/connectors/payment-handoff/design.md 의 「화면 판단(REQ1)」)
             runAfterCommit(() -> scheduler.schedule(() -> payments.confirm(action.userId(), action.publicId()), scheduler.getClock().instant()));
         }
         if (releaseTab && action.handoff().tab() != null) {

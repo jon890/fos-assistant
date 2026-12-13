@@ -31,7 +31,7 @@ public class LoginSubmitWatch {
 
     /** 제출 감지를 거는 격리 공간의 이름이다. 바인딩은 이 이름의 공간에만 열린다. */
     private static final String WATCH_WORLD = "fos-login-watch";
-    /** 받은 확인 창 글의 상한이다. 원격 화면의 창 글({@code BrowserScreenDialog})과 같다. */
+    /** 받은 확인 창 글의 상한이다. 원격 화면의 창 글과 같다. */
     static final int MAX_DIALOG = 500;
     /** 제출 감지 값에서 유지 선택의 켜짐 줄 머리다. 뒤에 {@code 1} 이나 {@code 0} 이 온다. */
     private static final String KEEP_LINE = "keep:";

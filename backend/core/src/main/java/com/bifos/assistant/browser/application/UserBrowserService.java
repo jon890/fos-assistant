@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.browser.domain.ServiceState;
@@ -205,8 +206,13 @@ public class UserBrowserService {
 
     /** 진입점({@link UserBrowserRevival#ensureUsable})이 켜 둔 브라우저에 로그인 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. 활동은 열기 전에 기록한다. */
     public void openScreen(Long userId, BrowserEndpoint endpoint, String url, BrowserScreenSink sink) {
+        UserBrowser browser = browsers.findByUserId(userId)
+            .filter(row -> row.status() == UserBrowserStatus.RUNNING && row.id().equals(endpoint.browserId()))
+            .filter(row -> row.containerId() != null && row.containerId().equals(endpoint.containerId()))
+            .filter(row -> runtime.cdpAddress(row.containerId()).filter(endpoint.cdp()::equals).isPresent())
+            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "browser changed before screen open"));
         touch(userId);
-        screens.open(endpoint.browserId(), userId, endpoint.cdp(), url, sink);
+        screens.open(browser.id(), userId, new BrowserScreenLink.Target(browser.containerId(), endpoint.cdp()), url, sink);
     }
 
 
@@ -231,7 +237,7 @@ public class UserBrowserService {
         URI address = Optional.ofNullable(running.containerId())
             .flatMap(runtime::cdpAddress)
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "user browser has no cdp address"));
-        return new BrowserEndpoint(running.id(), address);
+        return new BrowserEndpoint(running.id(), address, running.containerId());
     }
 
 
@@ -267,6 +273,11 @@ public class UserBrowserService {
             }
             sleeper.accept(left.compareTo(POLL_INTERVAL) < 0 ? left : POLL_INTERVAL);
         }
+    }
+
+
+    void awaitScreenInputs(Long userId) {
+        screens.awaitInputs(userId);
     }
 
 
@@ -330,7 +341,7 @@ public class UserBrowserService {
         while (true) {
             Optional<URI> address = runtime.cdpAddress(containerId);
             if (address.isPresent()) {
-                last = service.state(containerId, address.get(), BrowserUse.AUTOMATION, false);
+                last = service.state(containerId, address.get(), BrowserUse.STARTUP, false);
             }
             if (address.isPresent() && last == ServiceState.STALE) {
                 // 새로 켠 브라우저가 이미 다른 commit 을 알린다. 지금 태그의 이미지가 그렇다. 켜기는 막지 않고 운영 배포 검사가 알아채게 둔다

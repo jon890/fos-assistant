@@ -38,14 +38,13 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserServiceGate implements BrowserServiceLink {
 
-    /**
-     * 사람의 원격 화면은 서비스로 옮기기 전까지 CDP 로 돌아 목록이 비어 있다. 원격 화면이 지금 화면을 물을 때 쓰는 {@code screen.tabs} 는 실패하면 중계의 목록으로
-     * 이어 가므로 사람 쪽 목록에 넣지 않는다.
-     */
+    // 합성 문항 전용 동작이 없어도 새로 켜거나 일반 자동 조작을 할 수 있다.
+    private static final Set<ServiceOperation> STARTUP = Set.copyOf(EnumSet.complementOf(
+        EnumSet.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_CLOSE)));
     static final Map<BrowserUse, Set<ServiceOperation>> USED = Map.of(
-        // 합성 문항만 쓰는 동작이 없는 이미지도 일반 자동화는 계속 쓴다.
-        BrowserUse.AUTOMATION, Set.copyOf(EnumSet.complementOf(EnumSet.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_CLOSE))),
-        BrowserUse.HUMAN_SCREEN, Set.of());
+        BrowserUse.AUTOMATION, automation(),
+        BrowserUse.HUMAN_SCREEN, Set.of(ServiceOperation.SCREEN_STREAM),
+        BrowserUse.STARTUP, STARTUP);
     /** 서비스가 서명해 준 실패 가운데 Chromium 이 답하지 않았다는 뜻의 원인 code 다. */
     static final Set<String> CHROMIUM_SILENT = Set.of("timeout", "chromium_unreachable");
     /** 탭 정리는 0.5초 간격으로 세 번 본다. 그보다 넉넉하게 둔다. */
@@ -57,6 +56,13 @@ public class BrowserServiceGate implements BrowserServiceLink {
     private final BrowserServiceSecret secret;
     private final BrowserProfileStore profiles;
     private final LiveProperties<BrowserProperties> properties;
+
+
+    private static Set<ServiceOperation> automation() {
+        EnumSet<ServiceOperation> required = EnumSet.copyOf(STARTUP);
+        required.remove(ServiceOperation.SCREEN_STREAM);
+        return Set.copyOf(required);
+    }
 
 
     @Override

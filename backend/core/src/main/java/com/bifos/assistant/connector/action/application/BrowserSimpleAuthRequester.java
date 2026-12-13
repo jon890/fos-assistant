@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
+import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
@@ -56,26 +57,27 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
 
     @Override
-    public String request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide) {
+    public SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide) {
         AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
-            return NO_CONVERSATION;
+            return new SimpleAuthResult(NO_CONVERSATION);
         }
         String dedupeKey = dedupeKey(user, originExecutionId, tabId);
         Optional<String> existing = existing(dedupeKey);
         if (existing.isPresent()) {
-            return existing.get();
+            return new SimpleAuthResult(existing.get());
         }
         SimpleAuthVerdict verdict = screens.judge(user.id(), tabId, request);
         switch (verdict.kind()) {
             case INVALID :
-                return INVALID;
+                return new SimpleAuthResult(INVALID);
             case BLOCKED :
-                return BLOCKED;
+                return new SimpleAuthResult(BLOCKED);
             case UNREADABLE :
-                return UNREADABLE;
+                return new SimpleAuthResult(UNREADABLE);
             case REMOTE :
-                return remote(user, originExecutionId, tabId, guide);
+                String status = remote(user, originExecutionId, tabId, guide);
+                return new SimpleAuthResult(status, REMOTE.equals(status) ? verdict.reason() : null);
             default :
                 break;
         }
@@ -85,17 +87,17 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (owners.unattendedTree(origin)) {
             // 루트로 판정한다. 예약 작업이나 먼저 살펴보기가 맡긴 자식 실행은 자기 줄에 사람 없음 표시가 없다.
             // 사람이 없는 트리에서는 저장한 본인 정보를 꺼내지 않는다. 카드가 남고 사람이 「인증 요청」 을 누르면 채운다
-            return REQUESTED;
+            return new SimpleAuthResult(REQUESTED);
         }
         if (!auths.auto(user.id(), written.publicId(), verdict.site(), plan, tabId, originExecutionId)) {
-            return REQUESTED;
+            return new SimpleAuthResult(REQUESTED);
         }
         try {
             conversations.post(origin.conversationId(), "저장한 본인 정보로 " + LoginSites.name(verdict.site()) + " 간편인증을 요청했어요");
         } catch (RuntimeException ex) {
             log.warn("simple auth notice failed kind={}", ex.getClass().getSimpleName());
         }
-        return APPROVAL;
+        return new SimpleAuthResult(APPROVAL);
     }
 
 
