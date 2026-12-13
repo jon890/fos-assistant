@@ -128,6 +128,7 @@ class BrowserPageActsTest {
 
     @BeforeEach
     void setUp() {
+        when(checkoutPages.blocked()).thenReturn(url -> false);
         AppUser owner = mock(AppUser.class);
         when(owner.groupId()).thenReturn(1L);
         when(users.findById(OWNER)).thenReturn(Optional.of(owner));
@@ -904,7 +905,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("판매처가 주문서로 지정한 평범한 주소에서는 승인한 카드와 읽기용 단추도 거절한다")
     void blocksConfiguredCheckoutPage() {
-        when(checkoutPages.checkoutPages()).thenReturn(List.of(URL));
+        when(checkoutPages.blocked()).thenReturn(url -> url.startsWith(URL));
         String elements = """
             [{"ref":"e1","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""";
         show(elements);
@@ -918,7 +919,7 @@ class BrowserPageActsTest {
     @DisplayName("평범한 주소의 주문서 링크는 구매 허락이 확인한 이동으로만 열 수 있다")
     void onlyPreparedLinkCanOpenConfiguredCheckoutPage() {
         String page = "https://booking.example.com/cart/step2";
-        when(checkoutPages.checkoutPages()).thenReturn(List.of(page));
+        when(checkoutPages.blocked()).thenReturn(url -> url.startsWith(page));
         String elements = """
             [{"ref":"e1","kind":"link","effect":"link:test","label":"계속","href":"https://booking.example.com/cart/step2","free_click":true}]""";
         show(elements);
@@ -934,7 +935,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("판매처의 주문서 주소를 확인할 수 없으면 승인 카드로도 조작하지 않는다")
     void unavailableCheckoutCatalogStopsCard() {
-        when(checkoutPages.checkoutPages()).thenThrow(new IllegalStateException("unavailable"));
+        when(checkoutPages.blocked()).thenThrow(new IllegalStateException("unavailable"));
         assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "이름")), false).done()).isZero();
         assertThat(service.acts).isEmpty();
     }

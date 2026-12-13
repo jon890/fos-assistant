@@ -1,8 +1,8 @@
 package com.bifos.assistant.browser.application.port;
 
-import java.util.List;
+import java.util.function.Predicate;
 
-/** 판매처가 주문서로 선언한 주소의 앞부분이다. 카탈로그를 읽지 못하면 조작을 보내지 않는다. */
+/** 판매처의 주문서 선언에 따라 조작을 막을 주소를 판정한다. 카탈로그를 읽지 못하면 조작을 보내지 않는다. */
 public interface BrowserCheckoutPages {
-    List<String> checkoutPages();
+    Predicate<String> blocked();
 }

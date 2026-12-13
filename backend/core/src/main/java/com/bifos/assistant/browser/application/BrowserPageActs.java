@@ -205,8 +205,7 @@ public class BrowserPageActs {
     /** 같은 묶음에서는 카탈로그를 한 번만 읽는다. 주소 목록을 확인하지 못하면 어느 화면에서도 조작하지 않는다. */
     private Predicate<String> checkoutGuard() {
         try {
-            List<String> pages = checkoutPages.checkoutPages();
-            return url -> pages.stream().anyMatch(url::startsWith);
+            return checkoutPages.blocked();
         } catch (RuntimeException ex) {
             log.warn("주문서 주소 목록을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
             return url -> true;

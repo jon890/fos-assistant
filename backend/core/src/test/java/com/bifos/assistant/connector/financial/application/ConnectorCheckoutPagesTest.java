@@ -20,6 +20,31 @@ class ConnectorCheckoutPagesTest {
         when(shop.executionGuard()).thenReturn(JsonMapper.builder().build().readTree("""
             {"navigation":{"checkout_pages":["https://shop.example.com/cart/step2"],"avoid_labels":[]}}"""));
         when(catalog.manifests()).thenReturn(List.of(mock(ConnectorManifest.class), shop));
-        assertThat(new ConnectorCheckoutPages(catalog).checkoutPages()).containsExactly("https://shop.example.com/cart/step2");
+        var blocked = new ConnectorCheckoutPages(catalog).blocked();
+        assertThat(blocked.test("https://shop.example.com/cart/step2?id=1")).isTrue();
+        assertThat(blocked.test("https://shop.example.com/cart/step1")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("한 판매처의 주문서 선언이 잘못되면 그 판매처의 호스트만 막고 다른 판매처의 주문서 규칙은 지킨다")
+    void isolatesInvalidNavigation() {
+        ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
+        var json = JsonMapper.builder().build();
+        ConnectorManifest invalid = mock(ConnectorManifest.class);
+        when(invalid.ownedSites()).thenReturn(List.of("broken.example.org"));
+        when(invalid.executionGuard()).thenReturn(json.readTree("""
+            {"navigation":{"checkout_pages":["https://sheet.example.com/cart/step2", 42],"avoid_labels":[]}}"""));
+        ConnectorManifest valid = mock(ConnectorManifest.class);
+        when(valid.executionGuard()).thenReturn(json.readTree("""
+            {"navigation":{"checkout_pages":["https://shop.example.com/cart/step2"],"avoid_labels":[]}}"""));
+        when(catalog.manifests()).thenReturn(List.of(invalid, valid));
+        var blocked = new ConnectorCheckoutPages(catalog).blocked();
+        assertThat(blocked.test("https://m.broken.example.org/product")).isTrue();
+        assertThat(blocked.test("https://sheet.example.com/cart/step1")).isTrue();
+        assertThat(blocked.test("https://shop.example.com/cart/step2")).isTrue();
+        assertThat(blocked.test("https://shop.example.com/order/list")).isFalse();
+        assertThat(blocked.test("https://other.example.org/posts")).isFalse();
+        assertThat(blocked.test("https://sheet.example.com.example.org/")).isFalse();
     }
 }
