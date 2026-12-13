@@ -1,3 +1,4 @@
+import { SHARDS } from "../ci/ci-required.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -681,4 +682,51 @@ test("설정 파일이 없으면 기본값을 쓴다", () => {
     loadRules(() => ({ status: 1, stdout: "", stderr: "" })),
     DEFAULT_RULES,
   );
+});
+
+test("마지막 head 조회에 검사:전체가 붙으면 요약 검사만 성공해도 실제 브라우저와 E2E 검사를 기다린다", () => {
+  const facts = collect(
+    "7",
+    fakeRun({
+      "gh pr view 7 --json headRefOid,labels": {
+        stdout: JSON.stringify({
+          headRefOid: "abc",
+          labels: [{ name: "검사:전체" }],
+        }),
+      },
+    }),
+  );
+  const input = {
+    ...facts,
+    unresolvedThreads: 0,
+    runs: [
+      ...base.runs,
+      ok("browser-mobile"),
+      ok("browser-desktop"),
+      ok("e2e"),
+    ],
+  };
+  assert.equal(decide(input).code, EXIT.WAIT);
+  const jobs = [
+    "e2e-tests",
+    ...["desktop", "mobile"].flatMap((project) =>
+      Array.from(
+        { length: SHARDS },
+        (_, i) => `browser-${project}-shard-${i + 1}`,
+      ),
+    ),
+  ];
+  const runs = [...input.runs, ...jobs.map(ok)];
+  assert.equal(decide({ ...input, runs }).code, EXIT.READY);
+  for (const name of jobs) {
+    const remaining = runs.filter((run) => run.name !== name);
+    assert.equal(decide({ ...input, runs: remaining }).code, EXIT.WAIT, name);
+    const skipped = [...remaining, { name, state: "SKIPPED" }];
+    assert.equal(decide({ ...input, runs: skipped }).code, EXIT.BLOCKED, name);
+    assert.equal(
+      decide({ ...input, labels: [], runs: skipped }).code,
+      EXIT.READY,
+      name,
+    );
+  }
 });

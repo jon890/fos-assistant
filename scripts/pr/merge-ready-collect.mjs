@@ -172,14 +172,14 @@ export function collectFacts(pr, run, findRemergeReasons) {
       .filter(Boolean);
     reasons = findRemergeReasons(prFiles, mainFiles);
   }
-  const headRecheck = JSON.parse(
+  const latest = JSON.parse(
     must(
       run,
       "gh",
-      ["pr", "view", pr, "--json", "headRefOid"],
+      ["pr", "view", pr, "--json", "headRefOid,labels"],
       "PR head 재확인",
     ),
-  ).headRefOid;
+  );
   return {
     ...view,
     required,
@@ -187,6 +187,7 @@ export function collectFacts(pr, run, findRemergeReasons) {
     unresolvedThreads,
     containsMain,
     remergeReasons: reasons,
-    headRecheck,
+    headRecheck: latest.headRefOid,
+    labels: latest.labels,
   };
 }
