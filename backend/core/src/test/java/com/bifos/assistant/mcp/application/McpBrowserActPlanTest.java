@@ -70,7 +70,7 @@ class McpBrowserActPlanTest {
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, null), "k");
         var view = PageActScreen.seen(new ScreenRead("TAB1", READ, null), List.of());
         var beans = new StaticListableBeanFactory();
-        beans.addBean("popup", (PaymentPopupGrant)(userId, tab, read, steps) -> switch (steps.getFirst().ref()) {
+        beans.addBean("popup", (PaymentPopupGrant)(userId, conversationId, tab, read, steps) -> switch (steps.getFirst().ref()) {
             case "e3" -> PaymentPopupGrant.Decision.ALLOW;
             case "e1" -> PaymentPopupGrant.Decision.REFUSE;
             default -> PaymentPopupGrant.Decision.NONE;

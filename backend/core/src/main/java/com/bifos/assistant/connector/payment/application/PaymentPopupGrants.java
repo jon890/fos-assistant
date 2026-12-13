@@ -34,11 +34,11 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
 
 
     @Override
-    public Decision decide(Long userId, String tabId, PageRead read, List<PageStep> steps) {
+    public Decision decide(Long userId, Long conversationId, String tabId, PageRead read, List<PageStep> steps) {
         if (tabId == null) {
             return Decision.NONE;
         }
-        Optional<Handed> handed = Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> flows.roots(userId).stream()
+        Optional<Handed> handed = Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> flows.roots(userId, conversationId).stream()
             .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
             .flatMap(found -> flows.handedRow(found.first().id(), found.flow()).filter(row -> tabId.equals(row.handoff().tab()))
                 .map(row -> new Handed(found, row)).stream())

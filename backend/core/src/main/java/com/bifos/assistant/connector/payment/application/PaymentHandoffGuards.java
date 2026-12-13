@@ -27,7 +27,7 @@ public class PaymentHandoffGuards implements PaymentHandoffGuard {
         if (root == null) {
             return false;
         }
-        return flows.roots(root.userId()).stream()
+        return flows.roots(root.userId(), root.conversationId()).stream()
             .filter(locked -> locked.flow().phase() == PaymentPhase.HANDED)
             .anyMatch(locked -> flows.openHandoffs(locked.first().id()).stream()
                 .anyMatch(row -> row.originExecutionId() != null && executions.findById(row.originExecutionId())

@@ -26,6 +26,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -176,6 +177,39 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(reply).contains("다시 누르지 말고");
+    }
+
+
+    @Test
+    @DisplayName("결과 모름 묶음 뒤에 같은 대화와 대화 밖에서 끝난 결제가 스무 건 넘게 쌓여도 다시 찾기가 그 묶음을 찾는다")
+    void searchAgainFindsRootBehindManyFinishedRoots() throws Exception {
+        var waiting = unknownAfterFinish();
+        for (int i = 0; i < 25; i++) {
+            finishedCopyOf(waiting, i % 2 == 0 ? conversationId() : null);
+        }
+
+        flows.report(user.id(), conversationId(), null, null, new PaymentOrderReport(true, List.of(paidLine(now.plusSeconds(5)))));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    /** 그 묶음 첫 줄을 복제해 완료로 닫힌 새 묶음을 만든다. 실제 결제를 거치지 않고 묶음 수만 늘린다. */
+    private void finishedCopyOf(ConnectorAction approval, Long conversation) {
+        List<String> columns = jdbc.queryForList("""
+            select column_name from information_schema.columns
+             where lower(table_name) = 'connector_action' and lower(column_name) not in ('id', 'public_id', 'dedupe_key', 'conversation_id')
+            """, String.class);
+        String list = String.join(", ", columns);
+        jdbc.update("insert into connector_action (public_id, dedupe_key, conversation_id, " + list + ") select ?, ?, ?, " + list
+            + " from connector_action where id = ?", UUID.randomUUID(), "copy-" + UUID.randomUUID(), conversation, approval.paymentRootId());
+        Long copy = jdbc.queryForObject("select max(id) from connector_action", Long.class);
+        jdbc.update("update connector_action set payment_root_id = id where id = ?", copy);
+        inTransaction(() -> {
+            ConnectorAction row = actions.findById(copy).orElseThrow();
+            codec.seal(row, codec.open(root(approval)).orElseThrow().withPhase(PaymentPhase.DONE), null);
+            actions.save(row);
+        });
     }
 
 

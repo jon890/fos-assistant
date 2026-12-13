@@ -49,7 +49,6 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -142,7 +141,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<String> orderSheetHanded(ConnectorAction handoff, PaymentSheet sheet, Instant now) {
         PaymentFlow.Scope scope = scopeOf(handoff);
-        Optional<PaymentRoot> reopening = roots(handoff.userId()).stream()
+        Optional<PaymentRoot> reopening = roots(handoff.userId(), scope.conversationId()).stream()
             .filter(locked -> locked.flow().phase() == PaymentPhase.REOPENING && locked.flow().scope().equals(scope))
             .findFirst();
         if (reopening.isEmpty()) {
@@ -175,7 +174,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     @Transactional(propagation = Propagation.MANDATORY)
     public void verifyHanded(ConnectorAction handoff, Instant now) {
         PaymentFlow.Scope scope = scopeOf(handoff);
-        Optional<PaymentRoot> wrapping = roots(handoff.userId()).stream()
+        Optional<PaymentRoot> wrapping = roots(handoff.userId(), scope.conversationId()).stream()
             .filter(found -> found.flow().kind() == PaymentKind.ORDER_SHEET && found.flow().scope().equals(scope))
             .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
             .findFirst()
@@ -300,7 +299,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         Runnable[] after = new Runnable[1];
         String reply = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
-            Optional<PaymentRoot> target = roots(userId).stream()
+            Optional<PaymentRoot> target = roots(userId, conversationId).stream()
                 .filter(found -> found.flow().scope().equals(scope))
                 .filter(found -> lookupId == null
                     ? found.flow().phase() == PaymentPhase.UNKNOWN && found.flow().kind() == PaymentKind.AUTH
@@ -415,7 +414,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> reapproving(Long userId, Long subtaskId, Long conversationId, String product, Instant expiry) {
         PaymentFlow.Scope scope = new PaymentFlow.Scope(subtaskId, conversationId);
-        for (PaymentRoot found : roots(userId)) {
+        for (PaymentRoot found : roots(userId, conversationId)) {
             PaymentFlow flow = found.flow();
             if (flow.phase() != PaymentPhase.REAPPROVING || flow.reapprovalCard() || !flow.scope().equals(scope)) {
                 continue;
@@ -692,7 +691,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (latest == null || latest.startedAt() == null || executions.existsByConversationIdAndStatus(conversationId, ExecutionStatus.RUNNING)) {
                 return;
             }
-            List<Long> due = roots(latest.userId()).stream()
+            List<Long> due = roots(latest.userId(), conversationId).stream()
                 .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING && conversationId.equals(found.flow().scope().conversationId()))
                 .filter(found -> found.first().paymentWaitSince() != null && !latest.startedAt().isBefore(found.first().paymentWaitSince()))
                 .map(found -> found.first().id())
@@ -819,9 +818,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 그 사용자의 최근 묶음 첫 줄과 상태다. 잠그지 않는다. */
-    List<PaymentRoot> roots(Long userId) {
-        return actions.findPaymentRoots(userId, PageRequest.of(0, 20)).stream()
+    /** 그 사용자가 그 대화에서 연 묶음 첫 줄과 상태를 최근 것부터 모두 읽는다. 잠그지 않는다. */
+    List<PaymentRoot> roots(Long userId, Long conversationId) {
+        return actions.findPaymentRoots(userId, conversationId).stream()
             .flatMap(first -> codec.open(first).map(flow -> new PaymentRoot(first, flow)).stream())
             .toList();
     }

@@ -153,13 +153,17 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     Optional<ConnectorAction> findByIdForUpdate(@Param("id") Long id);
 
 
-    /** 그 사용자의 결제 묶음 첫 줄을 최근 것부터 읽는다. 묶음 상태가 지워진 줄은 끝난 묶음이라 고르지 않는다. */
+    /**
+     * 그 사용자가 그 대화에서 연 결제 묶음 첫 줄을 최근 것부터 모두 읽는다. 묶음 상태가 지워진 줄은 고르지 않는다. 끝난 묶음도 상태를 남기므로 개수로 자르면 다른 결제가 처리할 묶음을
+     * 밀어낸다. 그래서 대화로 좁히고 자르지 않는다. 대화가 없으면 대화 없는 묶음을 읽는다.
+     */
     @Query("""
             select a from ConnectorAction a
             where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null
+                and (a.conversationId = :conversationId or (:conversationId is null and a.conversationId is null))
             order by a.id desc
             """)
-    List<ConnectorAction> findPaymentRoots(@Param("userId") Long userId, Pageable page);
+    List<ConnectorAction> findPaymentRoots(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
 
 
     /** 결제 묶음에 든 줄을 번호 순으로 읽는다. 승인값을 모으고 지금 넘기기를 찾는 데 쓴다. */

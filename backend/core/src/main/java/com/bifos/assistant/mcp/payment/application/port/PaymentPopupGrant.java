@@ -14,10 +14,11 @@ public interface PaymentPopupGrant {
     /**
      * 그 탭의 조작을 판정한다.
      *
+     * @param conversationId 비서가 도는 대화. 그 대화의 묶음만 본다
      * @param read 비서가 조작하려는 탭을 방금 읽은 결과
      * @param steps 비서가 고른 조작 단계
      */
-    Decision decide(Long userId, String tabId, PageRead read, List<PageStep> steps);
+    Decision decide(Long userId, Long conversationId, String tabId, PageRead read, List<PageStep> steps);
 
 
     /** 판정이다. */
