@@ -41,6 +41,7 @@ async function openRemote() {
   await wait("accepted");
   const attached = await wait("attached");
   assert.equal(attached.tabId, parentId);
+  send({ type: "claim", generation: attached.generation, claimed: false });
   let seq = 0;
   async function input(value, generation = attached.generation) {
     const id = ++seq;
@@ -113,12 +114,27 @@ export async function checkRemote() {
     }
     await parent.evaluate("window.open('about:blank'); true");
     const popup = await wait("attached", (e) => e.popup);
+    send({ type: "claim", generation: popup.generation, claimed: false });
+    const firstPopupFrame = await wait(
+      "frame",
+      (e) => e.generation === popup.generation,
+    );
+    assert.deepEqual(
+      [firstPopupFrame.width, firstPopupFrame.height],
+      [720, 640],
+    );
     assert.equal(
       await input({ type: "text", text: "probe-private-secret" }),
       "discarded",
     );
     await fetch(relay + "/json/close/" + popup.tabId);
-    await wait("attached", (e) => e.tabId === parentId);
+    const restored = await wait("attached", (e) => e.tabId === parentId);
+    send({ type: "claim", generation: restored.generation, claimed: true });
+    const agentFrame = await wait(
+      "frame",
+      (e) => e.generation === restored.generation,
+    );
+    assert.deepEqual([agentFrame.width, agentFrame.height], [1920, 1080]);
   } finally {
     await remote.close();
   }

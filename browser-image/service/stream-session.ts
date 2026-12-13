@@ -17,8 +17,9 @@ export class ScreenSession {
     cdp: ScreenCdp;
     inputs: TabInputs;
     dialogs: ReturnType<typeof watchDialogs>;
+    start?: () => void;
   };
-  private sizes = {};
+  private sizes: { last?: { width: number; height: number } } = {};
   private timer?: NodeJS.Timeout;
   private polling = false;
   private again = false;
@@ -47,15 +48,23 @@ export class ScreenSession {
     const current = tab && m.generation === this.generation;
     if (m.type === "claim") {
       if (current)
-        void tab.inputs.claim(m.claimed).catch(() => {
-          if (this.tab === tab) this.fail();
-        });
+        void tab.inputs.claim(m.claimed).then(
+          () => {
+            if (this.tab !== tab) return;
+            tab.start?.();
+            tab.start = undefined;
+          },
+          () => {
+            if (this.tab === tab) this.fail();
+          },
+        );
       return;
     }
     if (m.seq <= this.lastSeq || this.pending >= STREAM.queue)
       return this.fail();
     this.lastSeq = m.seq;
-    if (!current)
+    // 열린 확인 창이 크기 적용을 막을 수 있어 그 창에는 먼저 답할 수 있게 한다.
+    if (!current || (tab.start && m.input.type !== "dialog"))
       return this.emit({ type: "ack", seq: m.seq, result: "discarded" });
     this.pending++;
     void tab.inputs
@@ -146,7 +155,6 @@ export class ScreenSession {
       );
     });
     const inputs = new TabInputs(cdp.send, this.sizes, dialogs.answer);
-    this.tab = { id: info.tabId, inputs, cdp, dialogs };
     const lost = () => {
       if (this.tab?.cdp !== cdp) return;
       this.detach();
@@ -179,14 +187,26 @@ export class ScreenSession {
         }
       }
     };
+    const start = () => {
+      void cdp
+        .send("Page.startScreencast", {
+          format: "jpeg",
+          quality: 60,
+          maxWidth: STREAM.maxWidth,
+          maxHeight: STREAM.maxHeight,
+        })
+        .catch(lost);
+    };
+    // 앞 탭의 사람 크기를 새 탭에 적용해도 되는지 판정받은 뒤 첫 그림을 보낸다.
+    const restore = !!this.sizes.last;
+    this.tab = {
+      id: info.tabId,
+      inputs,
+      cdp,
+      dialogs,
+      start: restore ? start : undefined,
+    };
     this.emit({ type: "attached", generation, ...info });
-    void cdp
-      .send("Page.startScreencast", {
-        format: "jpeg",
-        quality: 60,
-        maxWidth: STREAM.maxWidth,
-        maxHeight: STREAM.maxHeight,
-      })
-      .catch(lost);
+    if (!restore) start();
   }
 }

@@ -237,6 +237,7 @@ export type ScreenRequest =
   | ({ type: "open"; deadlineMs: number } & Tabs)
   | ({ type: "tabs" } & Tabs)
   | { type: "input"; generation: number; seq: number; input: ScreenInput }
+  // Control Plane 은 attached 마다 새 탭의 차지를 판정해 보내고, 이후 차지가 바뀔 때도 보낸다.
   | { type: "claim"; generation: number; claimed: boolean }
   | { type: "close"; reason: CloseReason };
 export type ScreenEvent =
