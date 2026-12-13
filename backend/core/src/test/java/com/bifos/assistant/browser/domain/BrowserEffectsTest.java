@@ -16,7 +16,7 @@ class BrowserEffectsTest {
     @Test
     @DisplayName("붙여 쓴 주문과 결제 경로, 결제 전용 호스트도 일반 읽기로 열지 않는다")
     void blocksCheckoutNamesAndHosts() {
-        for (String page : List.of("주문하기", "결제하기", "주문서작성", "orderSheet", "buyNow", "paymentForm", "order_form", "Checkout.html")) {
+        for (String page : List.of("주문하기", "결제하기", "주문서작성", "orderSheet", "purchaseOrder", "placeOrder", "payconfirm", "buyNow", "paymentForm", "order_form", "Checkout.html")) {
             assertThat(BrowserEffects.readable(SHOP + page)).as(page).isFalse();
         }
         assertThat(BrowserEffects.readable("https://checkout.example.com/")).isFalse();
@@ -28,7 +28,7 @@ class BrowserEffectsTest {
     @Test
     @DisplayName("상품 경로의 낱말 일부와 검색어, 로그인 뒤 돌아갈 주소는 읽고 제출 경로와 쿼리 키는 거절한다")
     void checksOnlyActionNames() {
-        for (String page : List.of("wiki/Border", "endpoints.html", "usb-c-charger", "?query=쿠폰", "?next=%2Forder", "buying")) {
+        for (String page : List.of("주문내역", "포인트몰", "인증샷-후기", "wiki/Border", "endpoints.html", "usb-c-charger", "?query=쿠폰", "?next=%2Forder", "buying")) {
             assertThat(BrowserEffects.readable(SHOP + page)).as(page).isTrue();
         }
         for (String page : List.of("order/submit", "item?confirm=true", "item?%70ay=1", "%2573ubmit", "#/order")) {

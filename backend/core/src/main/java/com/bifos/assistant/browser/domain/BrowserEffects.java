@@ -14,8 +14,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
     private static final Pattern SENSITIVE = Pattern.compile(
-        "checkout|payment|password|passcode|keypad|주문|결제|인증|배송지|쿠폰|포인트|(?:^|[^a-z0-9가-힣])"
-            + "(?:order(?:sheet|form|now|submit|confirm)?|pay(?:now|form)?|buy(?:now)?|purchase|submit|confirm|charge|coupon|point|shipping|address|verify)(?:$|[^a-z0-9가-힣])");
+        "checkout|payment|password|passcode|keypad|주문하기|주문서|주문확인|결제하기|결제수단|결제확인|구매하기|인증번호|"
+            + "(?:^|[^a-z0-9가-힣])(?:주문|결제|인증|배송지|쿠폰|포인트|order(?:sheet|form|now|submit|confirm)?|"
+            + "(?:purchase|place|submit|confirm)order|pay(?:now|form|confirm)?|buy(?:now)?|purchase|submit|confirm|charge|coupon|point|shipping|address|verify)(?:$|[^a-z0-9가-힣])");
 
 
     public static boolean readable(String address) {

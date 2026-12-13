@@ -607,7 +607,7 @@
   };
 })(__COMMAND__,{"MAX_TEXT":20000,"MAX_ELEMENTS":150,"MAX_HUMAN_EXTRA":30,"MAX_PAYMENT_EXTRA":10,"MAX_REF":9999,"MAX_OPTIONS":100,"MAX_ALL_OPTIONS":400},__FINANCIAL_DOMAINS__,function readableAddress(address        ) {
   const sensitive =
-    /%|checkout|payment|password|passcode|keypad|주문|결제|인증|배송지|쿠폰|포인트|(?:^|[^a-z0-9가-힣])(?:order(?:sheet|form|now|submit|confirm)?|pay(?:now|form)?|buy(?:now)?|purchase|submit|confirm|charge|coupon|point|shipping|address|verify)(?:$|[^a-z0-9가-힣])/i;
+    /%|checkout|payment|password|passcode|keypad|주문하기|주문서|주문확인|결제하기|결제수단|결제확인|구매하기|인증번호|(?:^|[^a-z0-9가-힣])(?:주문|결제|인증|배송지|쿠폰|포인트|order(?:sheet|form|now|submit|confirm)?|(?:purchase|place|submit|confirm)order|pay(?:now|form|confirm)?|buy(?:now)?|purchase|submit|confirm|charge|coupon|point|shipping|address|verify)(?:$|[^a-z0-9가-힣])/i;
   try {
     const url = new URL(address);
     return (

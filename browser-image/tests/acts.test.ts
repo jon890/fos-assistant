@@ -1094,6 +1094,9 @@ test("읽은 뒤 폼 전송 방식이 바뀌거나 모델이 결제 단추를 �
 
 test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리 이름은 막는다", () => {
   for (const path of [
+    "주문내역",
+    "포인트몰",
+    "인증샷-후기",
     "wiki/Border",
     "endpoints.html",
     "usb-c-charger",
@@ -1113,6 +1116,9 @@ test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리
     "결제하기",
     "주문서작성",
     "orderSheet",
+    "purchaseOrder",
+    "placeOrder",
+    "payconfirm",
     "buyNow",
     "paymentForm",
     "order_form",
