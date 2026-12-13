@@ -52,13 +52,22 @@
     if (!anchors.length) return [];
     let common = anchors[0];
     while (common && !anchors.every((el) => common.contains(el))) common = common.parentElement;
-    const boundary = "form, dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [popover]";
+    const boundary = "dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [popover]";
     let scope = common;
+    let layer = null;
     for (let node = common; node && node !== document.body; node = node.parentElement) {
-      if (node.matches(boundary) || getComputedStyle(node).position === "fixed") {
+      const style = getComputedStyle(node);
+      if (node.matches(boundary) || style.position === "fixed") {
         scope = node;
         break;
       }
+      // 쪽 전체를 감싼 양식 안에도 별도 팝업이 뜬다. 명시적인 창이 없으면 형제 칸까지 담는 레이어를 우선한다.
+      if (!layer && (style.position === "absolute" || style.zIndex !== "auto")) layer = node;
+      if (node.tagName === "FORM") {
+        scope = layer || node;
+        break;
+      }
+      if (layer) scope = layer;
     }
     return visibleAll.filter(([, el]) => {
       if (!el.matches("input, textarea, select")) return false;
