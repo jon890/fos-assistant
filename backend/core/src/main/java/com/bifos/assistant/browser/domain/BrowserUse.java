@@ -9,5 +9,7 @@ public enum BrowserUse {
     /** 비서 도구, 플러그인의 중계 요청, 승인한 실행, 서비스 연결 도구다. */
     AUTOMATION,
     /** 사람의 원격 화면 열기다. */
-    HUMAN_SCREEN
+    HUMAN_SCREEN,
+    /** 새로 켤 때는 사람과 자동 양쪽의 동작을 확인한다. */
+    STARTUP
 }

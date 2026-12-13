@@ -15,6 +15,8 @@ public enum HandoffCloseResult {
     STOPPED,
     /** 이 요청이 닫았지만 남긴 탭이나 연결이 없어 이어 가지 않는다. 대화에 알림 줄을 남겼다. */
     UNAVAILABLE,
+    /** 이 요청이 결제 넘기기를 닫았고 서버가 결제 화면을 확인한다. 웹은 글을 보내지 않는다(docs/features/connectors/payment-handoff/design.md 의 「화면 판단(REQ1)」). */
+    CHECKING,
     /**
      * 다른 요청이나 플러그인의 다음 호출이 먼저 닫았다. 탭이 없는 로그인 카드를 사람이 이미 대화로 넘어간 뒤 「다 했어요」 로 닫았을 때도 이 답이다. 그때는
      * 이어 가지 않고 알림 줄도 남기지 않는다.

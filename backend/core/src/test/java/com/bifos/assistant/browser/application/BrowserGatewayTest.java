@@ -85,8 +85,8 @@ class BrowserGatewayTest {
         browsers = mock(UserBrowserService.class);
         revival = mock(UserBrowserRevival.class);
         when(browsers.enabled()).thenReturn(true);
-        when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(BROWSER_ID, CDP), false));
-        when(revival.ensureUsable(OTHER_OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(OTHER_BROWSER_ID, OTHER_CDP), false));
+        when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(BROWSER_ID, CDP, "container"), false));
+        when(revival.ensureUsable(OTHER_OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(OTHER_BROWSER_ID, OTHER_CDP, "container"), false));
         usage = new BrowserUsage();
     }
 

@@ -201,6 +201,41 @@
       return "tab_like";
     return "undecided";
   };
+  // 이름이 숫자 한 글자이거나 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람 몫(secret)으로 둔다. 사이트를 보지 않는다
+  const keypad = new Set();
+  {
+    const keyLike = (el) =>
+      /^\d?$/.test(
+        (
+          el.innerText ||
+          el.value ||
+          el.getAttribute("aria-label") ||
+          ""
+        ).trim(),
+      );
+    const keys = [
+      ...document.querySelectorAll("button, [role=button], input[type=button]"),
+    ].filter((el) => visible(el) && keyLike(el));
+    const counts = new Map();
+    const lift = (key, visit) => {
+      let node = key.parentElement;
+      for (let depth = 0; node && depth < 3; depth++) {
+        if (visit(node)) return;
+        node = node.parentElement;
+      }
+    };
+    for (const key of keys)
+      lift(key, (node) => {
+        counts.set(node, (counts.get(node) || 0) + 1);
+        return false;
+      });
+    for (const key of keys)
+      lift(key, (node) => {
+        if (counts.get(node) < 10) return false;
+        keypad.add(key);
+        return true;
+      });
+  }
   let optionCount = 0;
   const elements = [];
   const nodes = [];
@@ -379,7 +414,7 @@
       continue;
     }
     const label = labelOf(el, kind);
-    const reason = reasonOf(el, kind, label);
+    const reason = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
     if (past) {
       more = true;
       if (!reason) continue;

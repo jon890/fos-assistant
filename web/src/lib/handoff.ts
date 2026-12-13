@@ -58,6 +58,13 @@ export type Handoff = {
   guide?: string | null;
   /** Control Plane 이 낸 넘기기의 사이트 이름이다. 플러그인 넘기기와 정하지 못한 넘기기는 null 이다. 넘겨받은 화면의 정해 둔 글에 붙인다. */
   siteName?: string | null;
+  closedReason?:
+    | "LOGIN_EXPIRED"
+    | "INVALID"
+    | "REPLACED"
+    | "SITE_CHANGED"
+    | null;
+  replacementId?: string | null;
 };
 
 /**
@@ -133,13 +140,14 @@ export const HANDOFF_TEXT: Record<
  */
 export type HandoffOutcome = "DONE" | "STOP" | "RETRY";
 
-/** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. */
+/** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. `CHECKING` 은 결제 넘기기를 닫고 서버가 결제 화면을 확인하는 중이다. */
 export type HandoffCloseResult =
   | "CONTINUE"
   | "RESUMED"
   | "CONNECTED"
   | "STOPPED"
   | "UNAVAILABLE"
+  | "CHECKING"
   | "ALREADY_CLOSED";
 
 const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
@@ -148,6 +156,7 @@ const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
   "CONNECTED",
   "STOPPED",
   "UNAVAILABLE",
+  "CHECKING",
   "ALREADY_CLOSED",
 ];
 
@@ -254,6 +263,26 @@ export function inChatHandoff(need: HandoffNeed): boolean {
 /** 넘기기 응답의 `tab` 모양이다. 웹은 이 값을 쓰지 않고 모양만 본다. */
 export const HANDOFF_TAB_PATTERN = /^[A-Za-z0-9]{1,128}$/;
 
+function loginClosure(row: Record<string, unknown>): Partial<Handoff> {
+  const reason = row.closedReason;
+  const result: Partial<Handoff> = {};
+  if ("closedReason" in row)
+    result.closedReason =
+      reason === "LOGIN_EXPIRED" ||
+      reason === "INVALID" ||
+      reason === "REPLACED" ||
+      reason === "SITE_CHANGED"
+        ? reason
+        : null;
+  if ("replacementId" in row)
+    result.replacementId =
+      typeof row.replacementId === "string" &&
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.replacementId)
+        ? row.replacementId
+        : null;
+  return result;
+}
+
 /** 응답 한 줄을 계약대로 읽는다. 모양이 틀린 줄은 버린다. */
 export function safeHandoff(value: unknown): Handoff | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -295,6 +324,7 @@ export function safeHandoff(value: unknown): Handoff | null {
     // 사이트 이름의 100자는 계약 HandoffView.siteName 의 maxLength 와 같다
     ...optionalText(row, "guide", 80),
     ...optionalText(row, "siteName", 100),
+    ...loginClosure(row),
   };
 }
 

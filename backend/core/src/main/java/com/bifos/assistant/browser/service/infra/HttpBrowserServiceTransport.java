@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.service.infra;
 
+import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
 import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
@@ -9,6 +10,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Consumer;
+import tools.jackson.databind.JsonNode;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -65,5 +68,11 @@ public class HttpBrowserServiceTransport implements BrowserServiceTransport {
             Thread.currentThread().interrupt();
             return Optional.empty();
         }
+    }
+
+
+    @Override
+    public BrowserRemoteScreen.Channel connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
+        return new ScreenSocket(client, request, key, receive, lost);
     }
 }

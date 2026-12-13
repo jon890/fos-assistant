@@ -142,7 +142,7 @@ public class UserBrowserRevival {
         Optional<URI> address = runtime.cdpAddress(seen.get().containerId());
         if (address.isPresent()
             && service.state(seen.get().containerId(), address.get(), BrowserUse.AUTOMATION, false) != ServiceState.CHROMIUM_DOWN) {
-            return new ReachableBrowser(new BrowserEndpoint(seen.get().id(), address.get()), false);
+            return new ReachableBrowser(new BrowserEndpoint(seen.get().id(), address.get(), seen.get().containerId()), false);
         }
         return revive(seen.get(), address.isEmpty() ? NO_CDP_ADDRESS : CDP_UNREACHABLE);
     }
@@ -264,9 +264,17 @@ public class UserBrowserRevival {
         String deferral = deferReason(browser, use);
         if (deferral != null) {
             log.info("user browser version restart deferred id={} reason={}", browser.id(), deferral);
+            requireDeferrable(use);
             return new Matched(asIs, null);
         }
         return new Matched(restartForVersion(browser, use, started), null);
+    }
+
+
+    private static void requireDeferrable(BrowserUse use) {
+        if (use == BrowserUse.HUMAN_SCREEN) {
+            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser screen upgrade deferred");
+        }
     }
 
 
@@ -321,6 +329,7 @@ public class UserBrowserRevival {
                     return false;
                 });
                 if (kept) {
+                    requireDeferrable(use);
                     return new ReachableBrowser(started, false);
                 }
                 break;

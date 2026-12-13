@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationCallRepository;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
 import com.bifos.assistant.testsupport.MysqlCase;
@@ -355,7 +356,7 @@ class ContentDraftServiceTest extends ContentDraftFixture {
         var id = drafts.create(owner, conversation.id(), inputDraft("첫", false)).draft().draftId();
         var broken = fail(ContentDraftRevisionRepository.class, revisionRows, "saveAndFlush", 1);
         var failing = new ContentDraftService(access, messages, mutations, draftRows, broken,
-            new ContentDraftReferences(attachments, store, observations, bodies, clock, json), draftBodies, reader, json, clock, creationRequests, creationCalls);
+            new ContentDraftReferences(attachments, store, observations, bodies, clock, json), draftBodies, reader, json, clock, creationRequests, creationCalls, new MediaPipelineEvents());
         assertThatThrownBy(() -> failing.revise(owner, conversation.id(), id, 1, inputDraft("새", false)))
             .isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(draftRows.findAll().getFirst().currentRevision()).isEqualTo(1);
@@ -402,7 +403,7 @@ class ContentDraftServiceTest extends ContentDraftFixture {
     @DisplayName("커밋 뒤 경쟁 수정이 끝나도 생성과 수정은 이번 수락 판을 응답한다")
     void returnsAcceptedRevisionWhenAnotherCasCommitsBeforeResponseRead() {
         var racing = new ContentDraftService(access, messages, mutations, draftRows, revisionRows,
-            new ContentDraftReferences(attachments, store, observations, bodies, clock, json), draftBodies, reader, json, clock, creationRequests, creationCalls) {
+            new ContentDraftReferences(attachments, store, observations, bodies, clock, json), draftBodies, reader, json, clock, creationRequests, creationCalls, new MediaPipelineEvents()) {
             @Override
             public ContentDraftView read(CurrentUser user, Long conversationId, UUID id, Long revision) {
                 long current = draftRows.findByPublicIdAndConversationIdAndOwnerUserId(id.toString(), conversationId, user.id())
@@ -472,7 +473,7 @@ abstract class ContentDraftFixture extends ObservationFixture {
 
 
     ContentDraftService localDrafts(ContentDraftReferences refs, ContentDraftBodies localBodies) {
-        return new ContentDraftService(access, messages, mutations, draftRows, revisionRows, refs, localBodies, reader, json, clock, creationRequests, creationCalls);
+        return new ContentDraftService(access, messages, mutations, draftRows, revisionRows, refs, localBodies, reader, json, clock, creationRequests, creationCalls, new MediaPipelineEvents());
     }
 
 

@@ -1,0 +1,112 @@
+package com.bifos.assistant.connector.payment.application;
+
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
+import com.bifos.assistant.connector.payment.domain.PaymentSheet;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 결제 넘기기 도구 둘의 구현이다(docs/features/connectors/payment-handoff/design.md 의 「비서가 부르는 도구」). 넘기기 줄은 화면 조작의 사람 몫 넘기기와 같은
+ * Control Plane 줄로 만들고, 묶음 전이는 {@link PaymentFlows} 가 한다.
+ */
+@Service
+@RequiredArgsConstructor
+public class PaymentHandoffService implements PaymentHandoffs {
+
+    static final String REOPENED_NOTE = "결제 화면이 만료돼 새로 띄웠어요";
+    static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
+    static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
+    private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;
+
+    private final AgentExecutionRepository executions;
+    private final AppUserRepository users;
+    private final ConnectorActionRepository actions;
+    private final ConnectorActionBodies bodies;
+    private final HandoffOpenings openings;
+    private final PaymentFlows flows;
+    private final PlatformTransactionManager transactionManager;
+    private final Clock clock;
+
+
+    @Override
+    public Opened open(Long userId, Long originExecutionId, String tab, Stage stage, Order order) {
+        return new TransactionTemplate(transactionManager).execute(status -> {
+            AgentExecution origin = executions.findById(originExecutionId).orElse(null);
+            if (origin == null || origin.conversationId() == null || !Objects.equals(origin.userId(), userId)) {
+                return new Opened(false, NO_CONVERSATION);
+            }
+            users.findByIdForUpdate(userId).orElseThrow();
+            Instant now = clock.instant();
+            var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
+            String dedupeKey = Sha256.hex("fos-payment-handoff:" + userId + ":" + originExecutionId + ":" + tab + ":" + UUID.randomUUID());
+            ConnectorAction row = ConnectorAction.decided(userId, ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
+                ControlPlaneActions.hermesTool(TOOL), TOOL, decision, true, dedupeKey, Sha256.hex(tab), now);
+            openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+            if (stage == Stage.VERIFY) {
+                flows.verifyHanded(row, now);
+                return new Opened(true, HANDED);
+            }
+            PaymentSheet sheet = order == null ? null
+                : new PaymentSheet(order.siteName(), order.product(), order.options(), order.quantity(), order.amountKrw());
+            Optional<String> differences = flows.orderSheetHanded(row, sheet, now);
+            if (!Objects.equals(row.paymentRootId(), row.id())) {
+                // 다시 연 주문서다. 넘겨받은 화면이 새로 띄운 까닭을 보이게 한다
+                bodies.noteHandoff(row, REOPENED_NOTE);
+            }
+            return new Opened(true, differences.map(text -> HANDED + " " + text).orElse(HANDED));
+        });
+    }
+
+
+    @Override
+    public void humanStep(Long userId, Long originExecutionId, String tab) {
+        // 화면 조작의 사람 몫 넘기기가 만든 줄이다. 같은 실행과 탭의 넘기기는 하나라 그 키로 찾는다
+        String dedupeKey = Sha256.hex("fos-browser-handoff:" + userId + ":" + originExecutionId + ":" + tab);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            users.findByIdForUpdate(userId).orElseThrow();
+            actions.findByDedupeKey(dedupeKey)
+                .filter(row -> row.handoff() != null && row.handoff().closedAt() == null && row.handoff().need() == HandoffNeed.HUMAN_STEP)
+                .filter(row -> row.paymentRootId() == null)
+                .ifPresent(row -> flows.orderSheetHanded(row, null, clock.instant()));
+        });
+    }
+
+
+    @Override
+    public String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders) {
+        AgentExecution origin = executions.findById(originExecutionId).orElse(null);
+        if (origin == null || !Objects.equals(origin.userId(), userId)) {
+            return PaymentFlows.REPORT_IGNORED;
+        }
+        List<PaymentOrderReport.Line> lines = orders.stream()
+            .map(line -> new PaymentOrderReport.Line(line.product(), line.amountKrw(), line.quantity(), line.orderedAt(), line.orderedOn(),
+                PaymentOrderReport.Source.valueOf(line.source()), line.status()))
+            .toList();
+        return flows.report(userId, origin.conversationId(), originExecutionId, lookupId, new PaymentOrderReport(readable, lines));
+    }
+}

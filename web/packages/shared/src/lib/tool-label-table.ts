@@ -315,6 +315,15 @@ export const LABELS: Record<string, Label> = {
     running: "간편인증 화면을 확인하고 있어요",
     done: "간편인증 카드를 요청했어요",
   },
+  // 결제 화면을 사람에게 넘기고, 결제 결과 확인에 읽은 주문 내역을 서버에 알린다(payment-handoff 「비서가 부르는 도구」).
+  payment_handoff: {
+    running: "결제 화면을 넘기고 있어요",
+    done: "결제 화면을 넘겼어요",
+  },
+  payment_orders_report: {
+    running: "주문 내역을 확인하고 있어요",
+    done: "주문 내역을 확인했어요",
+  },
   browser_page_click: {
     running: "내 브라우저의 화면에서 누르고 있어요",
     done: "내 브라우저의 화면에서 눌렀어요",

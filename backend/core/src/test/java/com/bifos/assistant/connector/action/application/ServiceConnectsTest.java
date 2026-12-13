@@ -101,6 +101,19 @@ class ServiceConnectsTest {
 
 
     @Test
+    @DisplayName("사이트를 바꿀지 고르는 중이면 연결 상태와 선택 카드 번호를 나눠 돌려준다")
+    void siteChoiceIsNotLoginHandoff() {
+        UUID card = UUID.randomUUID();
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
+        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true)).thenReturn(new ConnectRequested("site_change_pending", card));
+
+        assertThat(connects.connect(OWNER, 31L, URL, true, true)).containsEntry("status", "site_change_pending")
+            .containsEntry("cardId", card.toString()).doesNotContainKey("handoff_id");
+    }
+
+
+    @Test
     @DisplayName("로그인 화면이면 그 사이트와 then 으로 로그인 카드를 적고 탭과 사이트를 준다")
     void loginPageWritesCard() {
         UUID handoff = UUID.randomUUID();

@@ -78,7 +78,7 @@ public record ActivityUse(String kind, String toolName, ConnectorToolName connec
 
     /** 그 도구 사건이 적은 사이트 이름이다. 「내 브라우저」 도구의 끝 사건만 {@code detail} 에 사이트를 둔다. */
     private static String siteOf(ExecutionEvent event) {
-        return WithheldToolContent.browser(nameOf(event)) && event.detail() != null && !event.detail().isBlank() ? event.detail() : null;
+        return !WithheldToolContent.simpleAuth(nameOf(event)) && WithheldToolContent.browser(nameOf(event)) && event.detail() != null && !event.detail().isBlank() ? event.detail() : null;
     }
 
 

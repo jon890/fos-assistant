@@ -1,6 +1,9 @@
 package com.bifos.assistant.browser.presentation;
 
-import com.bifos.assistant.browser.application.FakeBrowserScreens;
+import java.util.Map;
+import com.bifos.assistant.browser.application.FakeRemoteScreen;
+import com.bifos.assistant.browser.application.BrowserCurrentScreen;
+import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -24,7 +27,6 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -64,7 +66,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * 로그인 화면 경로가 HTTP 경계에서 돌려주는 상태 코드를 본다. 계약은 {@code docs/features/browser/user-browser/flow.md} 의 「로그인 화면」 이다.
  *
- * <p>요청자는 인증 필터가 채우는 것과 같은 보안 문맥으로 넣는다. 서비스는 실제 DB 와 대역 proxy, 대역 CDP 로 돈다.
+ * <p>요청자는 인증 필터가 채우는 것과 같은 보안 문맥으로 넣는다. 서비스는 실제 DB 와 대역 proxy, 대역 화면 서비스 로 돈다.
  */
 @BackendIntegrationTest
 @ExtendWith(OutputCaptureExtension.class)
@@ -81,7 +83,7 @@ class UserBrowserScreenControllerTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    private FakeCdp cdp;
+    private final FakeRemoteScreen remote = new FakeRemoteScreen();
     private BrowserScreens screens;
     private final BrowserHandovers holds = mock(BrowserHandovers.class);
 
@@ -89,8 +91,6 @@ class UserBrowserScreenControllerTest {
     @BeforeEach
     void setUp() {
         jdbc.update("DELETE FROM user_browser");
-        cdp = new FakeCdp();
-        cdp.pages.add(new CdpTarget("T1", "첫 탭", "https://example.com/"));
         signIn(OWNER);
     }
 
@@ -121,23 +121,31 @@ class UserBrowserScreenControllerTest {
             .andExpect(status().isNoContent())
             .andExpect(matchesContract("browser"));
 
-        cdp.frame("T1", 640, 480, 1);
-        cdp.event("T1", "Page.javascriptDialogOpening", "{\"type\":\"alert\",\"message\":\"확인\"}");
-        cdp.event("T1", "Page.javascriptDialogClosed", "{}");
+        remote.frame(1, "jpeg");
+        remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "alert", "message", "확인"));
+        remote.emit(Map.of("type", "dialog", "generation", 1, "open", false));
+        long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+        while (System.nanoTime() < deadline) {
+            String body = opened.getResponse().getContentAsString();
+            if (body.contains("event:frame") && body.contains("event:dialog")) {
+                break;
+            }
+            Thread.sleep(10);
+        }
         screens.close();
         assertThat(opened.getResponse().getContentAsString())
             .contains("event:screen", "event:hold", "event:owner", "event:frame", "event:dialog", "event:closed")
             .doesNotContain("event:tabs");
         matchesContract("browser").match(opened);
-        assertThat(cdp.sent("Page.navigate").get(0).params()).containsEntry("url", "https://example.com/login");
-        assertThat(cdp.sent("Input.insertText").get(0).params()).containsEntry("text", "안녕");
-        assertThat(cdp.sent("Runtime.evaluate").get(0).params())
-            .containsEntry("expression", "window.scrollTo(0, document.documentElement.scrollHeight)");
+        assertThat(remote.inputs("navigate").getFirst().path("url").asString()).isEqualTo("https://example.com/login");
+        assertThat(remote.inputs("text").getFirst().path("text").asString()).isEqualTo("안녕");
+        assertThat(remote.inputs("scroll").getFirst().path("action").asString()).isEqualTo("bottom");
+        assertThat(remote.inputs("scroll").getFirst().has("text")).isFalse();
     }
 
 
     @Test
-    @DisplayName("글자 입력이 받아들여져도 CDP 가 거절해도 입력한 글자가 로그에 남지 않는다")
+    @DisplayName("글자 입력이 받아들여져도 서비스가 거절해도 입력한 글자가 로그에 남지 않는다")
     void keepsTypedTextOutOfLogs(CapturedOutput output) throws Exception {
         MockMvc mvc = mvc(true);
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
@@ -148,7 +156,7 @@ class UserBrowserScreenControllerTest {
         logger.setLevel(Level.DEBUG);
         try {
             input(mvc, "{\"type\":\"text\",\"text\":\"" + SECRET + "\"}").andExpect(status().isNoContent());
-            cdp.failMethod = "Input.insertText";
+            remote.rejectInput = true;
             input(mvc, "{\"type\":\"text\",\"text\":\"" + SECRET + "\"}").andExpect(status().isNoContent());
             input(mvc, "{\"type\":\"navigate\",\"url\":\"https://example.com/?q=" + SECRET + "\"}")
                 .andExpect(status().isNoContent());
@@ -156,8 +164,8 @@ class UserBrowserScreenControllerTest {
             logger.setLevel(before);
         }
 
-        assertThat(cdp.sent("Input.insertText")).hasSize(2);
-        assertThat(output.getAll()).contains("browser screen command failed").doesNotContain(SECRET);
+        assertThat(remote.inputs("text")).hasSize(2);
+        assertThat(output.getAll()).doesNotContain(SECRET);
     }
 
 
@@ -238,7 +246,7 @@ class UserBrowserScreenControllerTest {
             .andExpect(status().isBadRequest())
             .andExpect(matchesContract("browser"));
 
-        assertThat(cdp.attached).isEmpty();
+        assertThat(remote.sent).isEmpty();
     }
 
 
@@ -315,7 +323,7 @@ class UserBrowserScreenControllerTest {
             .andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"))
             .andExpect(matchesContract("browser"));
 
-        assertThat(cdp.sent("Page.reload")).isEmpty();
+        assertThat(remote.inputs("reload")).isEmpty();
     }
 
 
@@ -327,8 +335,7 @@ class UserBrowserScreenControllerTest {
 
 
     private MockMvc mvc(boolean enabled) {
-        screens = new BrowserScreens(
-            cdp, cdp, new BrowserUsage(), new BrowserAgentTabs(cdp, Clock.systemUTC()), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)), FakeBrowserScreens.relayOnly(cdp, cdp));
+        screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(), new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)), mock(BrowserCurrentScreen.class));
         BrowserRuntime runtime = runtime();
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,

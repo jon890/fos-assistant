@@ -5,6 +5,7 @@ import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,6 +19,14 @@ import org.springframework.data.repository.query.Param;
  * 않으므로 부르는 쪽이 준 시각을 적는다(rule-1).
  */
 public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubtask, Long> {
+
+    @Query("""
+        select s from DelegatedSubtask s where s.userId = :userId and s.status = PAUSED
+        and s.loginWaitHandoffId = :handoffId and s.loginWaitExecutionId = :executionId
+        """)
+    List<DelegatedSubtask> loginFollowers(@Param("userId") Long userId, @Param("handoffId") UUID handoffId,
+        @Param("executionId") Long executionId);
+
 
     Optional<DelegatedSubtask> findByCreateKey(String createKey);
 
@@ -84,7 +93,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.currentExecutionId = :executionId
+            update DelegatedSubtask s set s.currentExecutionId = :executionId, s.loginWaitHandoffId = null, s.loginWaitExecutionId = null
             where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt
             """)
     int attachExecution(@Param("id") Long id, @Param("executionId") Long executionId, @Param("startedAt") Instant startedAt);
@@ -146,6 +155,40 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
+    /** 관측한 멈춤 시도가 아직 로그인만 기다리면 만료로 끝낸다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'LOGIN_EXPIRED', s.loginExpiredSubtaskId = s.id,
+                s.updatedAt = :now, s.endedAt = :now
+            where s.id = :id and s.userId = :userId and s.currentExecutionId = :executionId and s.status = 'PAUSED' and s.updatedAt = :observedAt
+            """)
+    int expireLoginWait(@Param("id") Long id, @Param("userId") Long userId, @Param("executionId") Long executionId, @Param("observedAt") Instant observedAt, @Param("now") Instant now);
+
+
+    /** 로그인 만료 결과가 필요한 대기 줄만 못 함으로 끝내고 원인 줄을 남긴다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'SKIPPED', s.loginExpiredSubtaskId = :expiredSubtaskId,
+                s.updatedAt = :now, s.endedAt = :now
+            where s.id = :id and s.status = 'WAITING' and s.updatedAt = :observedAt
+            """)
+    int skipForLoginExpiry(@Param("id") Long id, @Param("observedAt") Instant observedAt,
+        @Param("expiredSubtaskId") Long expiredSubtaskId, @Param("now") Instant now);
+
+
+    /** 같은 사이트의 새 로그인 카드가 현재 기다림을 이어 받을 때만 참조를 옮긴다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.loginWaitHandoffId = :nextHandoffId, s.loginWaitExecutionId = :nextExecutionId
+            where s.id = :id and s.userId = :userId and s.status = 'PAUSED' and s.currentExecutionId = :expectedExecutionId
+              and s.updatedAt = :observedAt
+              and (s.loginWaitHandoffId is null or s.loginWaitHandoffId = :previousHandoffId)
+            """)
+    int moveLoginWait(@Param("id") Long id, @Param("userId") Long userId, @Param("expectedExecutionId") Long expectedExecutionId,
+        @Param("observedAt") Instant observedAt, @Param("previousHandoffId") UUID previousHandoffId, @Param("nextHandoffId") UUID nextHandoffId,
+        @Param("nextExecutionId") Long nextExecutionId);
+
+
     /**
      * 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다.
      *
@@ -153,7 +196,8 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.status = 'STOPPED', s.continueDependents = :continueDependents, s.updatedAt = :now, s.endedAt = :now
+            update DelegatedSubtask s set s.status = 'STOPPED', s.continueDependents = :continueDependents, s.updatedAt = :now, s.endedAt = :now,
+                s.loginWaitHandoffId = null, s.loginWaitExecutionId = null
             where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
             """)
     int stopOpen(@Param("id") Long id, @Param("continueDependents") boolean continueDependents, @Param("now") Instant now);
@@ -243,6 +287,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.status = 'WAITING', s.queuedAt = :now, s.resumedAt = null, s.pausedAt = null,
+                s.loginExpiredSubtaskId = null, s.loginWaitHandoffId = null, s.loginWaitExecutionId = null, s.workFinishReason = null,
                 s.resultExecutionId = null, s.endedAt = null, s.reportText = null, s.reportKeyId = null, s.updatedAt = :now
             where s.id = :id and s.status <> 'STOPPED'
             """)
@@ -302,6 +347,16 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int markWorkFinished(@Param("workId") Long workId, @Param("now") Instant now);
 
 
+    /** 로그인 만료가 마지막 전이면 모든 줄에 마무리 시각과 첫 줄의 이유를 함께 남긴다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.workFinishedAt = :now,
+                s.workFinishReason = case when s.seq = 0 then 'LOGIN_EXPIRED' else s.workFinishReason end
+            where s.workId = :workId and s.workFinishedAt is null
+            """)
+    int markWorkFinishedForLoginExpiry(@Param("workId") Long workId, @Param("now") Instant now);
+
+
     /**
      * 그 사용자의 하위 작업 4자리에 드는 수다. 하위 작업에 딸린 {@code RUNNING} 실행 줄(하위 작업 자신과 그 아래)과, {@code RUNNING} 인데 그
      * 아래 도는 실행 줄이 아직 없는 하위 작업을 더한다.
@@ -325,6 +380,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             select s.work_id from delegated_subtask s
             where s.conversation_id = :conversationId and s.seq = 0
               and s.work_finished_at is not null and s.work_stopped_at is null
+              and (s.work_finish_reason is null or s.work_finish_reason <> 'LOGIN_EXPIRED')
               and exists (select 1 from delegated_subtask d where d.work_id = s.work_id and d.status = 'SUCCEEDED')
               and exists (select 1 from agent_execution e join delegated_subtask x on x.id = e.subtask_id
                           where x.work_id = s.work_id and e.result_delivered_at is null)
@@ -337,6 +393,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     @Query(value = """
             select s.* from delegated_subtask s
             where s.seq = 0 and s.work_finished_at > :since
+              and s.work_finish_reason is null
               and exists (select 1 from agent_execution e join delegated_subtask x on x.id = e.subtask_id
                           where x.work_id = s.work_id and e.result_delivered_at is null)
             order by s.work_finished_at, s.work_id

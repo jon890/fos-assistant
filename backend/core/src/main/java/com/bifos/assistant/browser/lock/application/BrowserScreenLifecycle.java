@@ -37,6 +37,11 @@ public class BrowserScreenLifecycle {
     private final Map<Long, Instant> firstPass = new ConcurrentHashMap<>();
 
 
+    void awaitInputs(Long userId) {
+        remote.getObject().awaitInputs(userId);
+    }
+
+
     boolean remoteOpen(Long userId) {
         return browsers.findByUserId(userId).map(browser -> remote.getObject().isOpen(browser.id())).orElse(false);
     }

@@ -63,12 +63,12 @@ class WorkTreeControllerTest {
         when(currentUser.require()).thenReturn(MEMBER);
         WorkTreeItem approval = new WorkTreeItem("approval:" + ACTION, WorkTreeKindView.APPROVAL, WorkTreeColumnView.WAITING, "메일 보내기", null,
             Instant.parse("2026-12-04T01:00:00Z"),
-            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, "메일 보내기", null, null, null, null, "not_executable", true),
+            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, "메일 보내기", null, null, null, null, "not_executable", true, null),
             List.of(new WorkTreeStep(WorkTreeStepKindView.APPROVAL, "a@example.com", null, "REJECTED", null, null, ACTION, "not_executable", true,
                 null, false)),
             new ChatPlace(ROOM, 41L, null, null), false, false, List.of());
         WorkTreeItem running = new WorkTreeItem("task:42", WorkTreeKindView.TASK, WorkTreeColumnView.RUNNING, null, null,
-            Instant.parse("2026-12-04T02:00:00Z"), new WorkTreeNow(null, null, null, null, 2, 5, null, null, false), List.of(), null, true, false,
+            Instant.parse("2026-12-04T02:00:00Z"), new WorkTreeNow(null, null, null, null, 2, 5, null, null, false, null), List.of(), null, true, false,
             List.of(new MessageFile(11L, "그림", "figure.png", MessageFileType.IMAGE, false)));
         when(service.of(MEMBER)).thenReturn(new WorkTreeView(List.of(approval), List.of(running)));
 

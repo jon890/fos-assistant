@@ -163,8 +163,16 @@ export const CATALOG_STATE = `(() => { const r = ${fragmentScan(
         });`,
 )}; return r === null ? null : JSON.stringify(r); })()`;
 
-/** 상품 화면은 상태가 있는지(`present`)와 상품 칸(`value`)을 함께 준다. 상태는 있는데 상품이 없으면 없는 상품이다. */
-export const PRODUCT_STATE = `(() => { try { const s = window.__PRELOADED_STATE__; if (!s || typeof s !== "object") return null; const v = ${walk("s", PRODUCT_STATE_PATH)}; return JSON.stringify({ present: true, value: v ?? null }); } catch { return null; } })()`;
+/** 상품을 찾지 못했을 때 진단 재료로 주는 상태 최상위 칸 이름과 상품 후보 칸 이름의 최대 수. */
+export const PRODUCT_STATE_KEYS_MAX = 40;
+export const PRODUCT_STATE_CANDIDATES_MAX = 10;
+
+/**
+ * 상품 화면은 상태가 있는지(`present`)와 상품 칸(`value`)을 함께 준다. 상태는 있는데 상품이 없으면 없는 상품이다.
+ * 상품이 없을 때만 진단 재료로 상태 최상위 칸 이름(`keys`)과, 바로 아래나 한 단계 아래 객체에 `salePrice` 칸을 가진 칸의 이름(`candidates`)을 함께 준다.
+ * 칸 이름만 주고 값은 주지 않는다. 상품 칸이 다른 이름으로 옮겨 갔을 때 운영 진단 줄에서 그 이름을 보려는 것이다.
+ */
+export const PRODUCT_STATE = `(() => { try { const s = window.__PRELOADED_STATE__; if (!s || typeof s !== "object") return null; const v = ${walk("s", PRODUCT_STATE_PATH)}; if (v !== undefined && v !== null) return JSON.stringify({ present: true, value: v }); const isObj = (o) => o !== null && typeof o === "object" && !Array.isArray(o); const has = (o) => isObj(o) && Object.prototype.hasOwnProperty.call(o, "salePrice"); const candidates = []; for (const k of Object.keys(s)) { if (candidates.length >= ${PRODUCT_STATE_CANDIDATES_MAX}) break; const o = s[k]; if (has(o)) { candidates.push(k); continue; } if (!isObj(o)) continue; for (const c of Object.keys(o)) { if (candidates.length >= ${PRODUCT_STATE_CANDIDATES_MAX}) break; if (has(o[c])) candidates.push(k + "." + c); } } return JSON.stringify({ present: true, value: null, keys: Object.keys(s).slice(0, ${PRODUCT_STATE_KEYS_MAX}), candidates }); } catch { return null; } })()`;
 
 /**
  * 결제 내역 화면의 결제 목록에서 항목마다 칸 표 `item` 의 칸만 골라 JSON 배열 글로 주는 식을 만든다(2026-11-16, 2026-12-01 실측).

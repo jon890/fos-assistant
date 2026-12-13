@@ -164,6 +164,23 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("링크가 많아 요소를 덜어도 로그인 상태 유지 체크 상자와 스위치는 링크보다 먼저 남고, 유지 질문 답은 끝 답처럼 쓴다")
+    void bigScreenKeepsKeepCheckboxes() {
+        LoginScreenDigest base = bigScreen();
+        List<LoginScreenDigest.Element> elements = new ArrayList<>(base.elements());
+        elements.add(new LoginScreenDigest.Element(500, "input", "checkbox", "", "로그인 상태 유지"));
+        elements.add(new LoginScreenDigest.Element(501, "div", "", "switch", "자동 로그인"));
+        elements.add(new LoginScreenDigest.Element(502, "button", "button", "", "확인"));
+        LoginScreenDigest big = new LoginScreenDigest(base.url(), base.title(), base.timeOrigin(), base.texts(), elements, List.of());
+
+        Optional<LoginJudgment> judged = judge("{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 502}").judge(ask(11L, List.of()), big);
+
+        assertThat(runs.getFirst().input()).contains("로그인 상태 유지").contains("자동 로그인");
+        assertThat(judged).map(LoginJudgment::stage).contains(JudgeStage.KEEP_ASK);
+    }
+
+
+    @Test
     @DisplayName("로그인 칸만 남겨도 16KB 를 넘는 요약은 부르지 않고 판단 실패다")
     void tooManyInputsFails() {
         List<LoginScreenDigest.Element> elements = IntStream.range(1, 400)

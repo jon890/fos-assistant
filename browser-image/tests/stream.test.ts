@@ -110,6 +110,7 @@ test("느린 수신자에게는 최신 그림만 보내고 탭 교체 때 묵은
     title: "",
     url: "",
     popup: false,
+    openerTabIds: [],
     generation: 2,
   });
   resume!();
@@ -239,7 +240,7 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
   );
 });
 
-test("다른 세대의 입력을 버리고 입력이 밀리면 탭과 확인 창 구독을 한 번만 정리한다", async (t) => {
+test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력과 밀린 입력을 정리한다", async (t) => {
   const { ScreenSession } = await import("../service/stream-session.ts");
   const { ScreenCdp } = await import("../service/stream-cdp.ts");
   const { WindowOrder } = await import("../service/windows.ts");
@@ -260,7 +261,14 @@ test("다른 세대의 입력을 버리고 입력이 밀리면 탭과 확인 창
       if (method === "Input.insertText") return slow.promise;
       return {
         targetInfos: [
-          { type: "page", title: "", url: "about:blank", targetId: "A" },
+          {
+            type: "page",
+            title: "",
+            url: "about:blank",
+            targetId: "A",
+            openerId: "B",
+          },
+          { type: "page", targetId: "B", openerId: "C" },
         ],
       };
     },
@@ -289,6 +297,9 @@ test("다른 세대의 입력을 버리고 입력이 밀리면 탭과 확인 창
   t.after(() => session.close());
   session.receive({ type: "open", pluginTabs: [], deadlineMs: 10000 });
   await ready.promise;
+  const attached = events.find((e) => e.type === "attached");
+  assert.ok(attached?.popup);
+  assert.deepEqual(attached.openerTabIds, ["B", "C"]);
   const input = {
     type: "input",
     generation: 1,

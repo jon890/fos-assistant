@@ -19,6 +19,8 @@ public enum SubtaskStatus {
     FAILED,
     /** 앞 하위 작업이 실패해 하지 않았다 */
     SKIPPED,
+    /** 로그인 기한이 지나 더 기다리지 않는다 */
+    LOGIN_EXPIRED,
     /** 그만뒀다 */
     STOPPED,
     /**
@@ -42,6 +44,6 @@ public enum SubtaskStatus {
 
     /** 끝 상태인가. 사람의 고침으로 다시 하는 경우 말고는 바뀌지 않는다. */
     public boolean terminal() {
-        return this == SUCCEEDED || this == FAILED || this == SKIPPED || this == STOPPED || this == UNSTARTED;
+        return this == SUCCEEDED || this == FAILED || this == SKIPPED || this == LOGIN_EXPIRED || this == STOPPED || this == UNSTARTED;
     }
 }

@@ -267,19 +267,27 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("비서 제안 트리는 기억 읽기와 맡기기만 받고 기억 쓰기, 할 일 제안, 질문 카드, 예약 작업 도구는 거절한다")
-    void suggestTreeAcceptsOnlyReadsAndDelegation() throws Exception {
+    @DisplayName("비서 제안 트리는 맡길 곳 목록과 사이트 요령을 읽고 기억 쓰기, 브라우저 도구, 질문 카드는 거절한다")
+    void suggestTreeAcceptsReadsAndRejectsRestrictedTools() throws Exception {
+        TestPlaybookData.seed(jdbc);
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.TASK_SUGGEST, false, Instant.now());
         check.attachRoot(run.id(), null);
         checks.save(check);
 
-        for (String tool : List.of("memory_remember", "knowledge_write", "follow_up_propose", "ask_user", "task_list", "agent_list")) {
+        for (String tool : List.of("memory_remember", "knowledge_write", "follow_up_propose", "ask_user", "task_list", "browser_page_read")) {
             JsonNode result = call(tool, json.createObjectNode());
             assertThat(result.path("isError").asBoolean()).as(tool).isTrue();
             assertThat(text(result)).as(tool).startsWith("먼저 살펴보기에서는 쓸 수 없는 도구");
         }
         JsonNode search = call("memory_search", json.createObjectNode().put("query", "이사"));
         assertThat(search.path("isError").asBoolean()).isFalse();
+        JsonNode agents = call("agent_list", json.createObjectNode());
+        assertThat(agents.path("isError").asBoolean()).isFalse();
+        assertThat(json.readTree(text(agents)).isArray()).isTrue();
+
+        JsonNode siteGuide = call("task_knowledge_read", json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases"));
+        assertThat(siteGuide.path("isError").asBoolean()).isFalse();
+        assertThat(text(siteGuide)).contains("#past-purchases@r1");
         checks.delete(check);
     }
 

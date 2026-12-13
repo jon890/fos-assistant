@@ -31,8 +31,10 @@ public class LoginSubmitWatch {
 
     /** 제출 감지를 거는 격리 공간의 이름이다. 바인딩은 이 이름의 공간에만 열린다. */
     private static final String WATCH_WORLD = "fos-login-watch";
-    /** 받은 확인 창 글의 상한이다. 원격 화면의 창 글({@code BrowserScreenDialog})과 같다. */
+    /** 받은 확인 창 글의 상한이다. 원격 화면의 창 글과 같다. */
     static final int MAX_DIALOG = 500;
+    /** 제출 감지 값에서 유지 선택의 켜짐 줄 머리다. 뒤에 {@code 1} 이나 {@code 0} 이 온다. */
+    private static final String KEEP_LINE = "keep:";
 
     private final BrowserTabControl tabs;
     private final CdpConnector connector;
@@ -111,8 +113,12 @@ public class LoginSubmitWatch {
     }
 
 
-    /** 확인 창 사건 하나를 진행 기록에 적는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. */
+    /** 확인 창 사건 하나를 진행 기록에 적는다. 서버가 유지 선택을 누르는 중이면 적지도 닫지도 않는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. */
     static void dialog(CdpEvent event, LoginEntry entry, CdpConnection connection, Consumer<Boolean> onOpen) {
+        if (entry.keeping) {
+            // 서버가 유지 선택을 누르는 중에 뜬 창은 그 누르기가 받아 닫는다(login-keep 설계 「유지 누르기의 확인 창」)
+            return;
+        }
         if ("Page.javascriptDialogClosed".equals(event.method())) {
             entry.dialogOpen = false;
             onOpen.accept(false);
@@ -157,9 +163,16 @@ public class LoginSubmitWatch {
         if (!at.https() || !at.host().equals(loginHost) || blocked.test(url)) {
             return;
         }
-        byte[] payload = raw.substring(line + 1).getBytes(StandardCharsets.UTF_8);
+        // 서버가 켜 둔 유지 선택이 있으면 주소 다음 줄이 제출할 때의 켜짐이다(login-keep 설계의 「원격 화면」)
+        String rest = raw.substring(line + 1);
+        Boolean keep = null;
+        if (rest.startsWith(KEEP_LINE) && rest.length() > KEEP_LINE.length() + 1 && rest.charAt(KEEP_LINE.length() + 1) == '\n') {
+            keep = rest.charAt(KEEP_LINE.length()) == '1';
+            rest = rest.substring(KEEP_LINE.length() + 2);
+        }
+        byte[] payload = rest.getBytes(StandardCharsets.UTF_8);
         try {
-            onSubmit.accept(LoginValues.read(payload));
+            onSubmit.accept(LoginValues.read(payload).withKeep(keep));
         } catch (RuntimeException ex) {
             log.debug("login submit payload ignored kind={}", ex.getClass().getSimpleName());
         } finally {

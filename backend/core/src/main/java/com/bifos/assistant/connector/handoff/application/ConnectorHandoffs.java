@@ -241,6 +241,26 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 닫힌 로그인은 탭이나 입력 안내를 다시 돌려주지 않는다. */
+    @Transactional(readOnly = true)
+    public List<HandoffView> closedLogins(CurrentUser user, Long conversationId) {
+        var closed = handoffs.closedLogins(user.id(), conversationId);
+        var roots = actionRoots.ofExecutions(closed.stream().map(ConnectorAction::originExecutionId).toList());
+        return closed.stream().map(action -> {
+            String reason = switch (action.handoff().outcome()) {
+                case SUPERSEDED -> "REPLACED";
+                case STOPPED -> "SITE_CHANGED";
+                default -> action.handoff().outcome().name();
+            };
+            String note = "LOGIN_EXPIRED".equals(reason) ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
+            String connector = ServiceConnectArgs.connectorOf(action);
+            return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
+                null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null, null, reason,
+                action.loginReplacementId());
+        }).toList();
+    }
+
+
     /** 카드에 보일 한 줄이다(purchase-flow 설계 「PR1 구매 탭 허락」). 없거나 풀지 못하면 null 이다. */
     private String note(ConnectorAction action) {
         var handoff = action.handoff();
@@ -344,6 +364,12 @@ public class ConnectorHandoffs {
         if (handoffs.close(List.of(action.id()), clock.instant(), outcome) == 0) {
             return false;
         }
+        return finishClosed(action, releaseTab, outcome);
+    }
+
+
+    /** 활동 시각과 주인까지 확인해 닫은 로그인도 기존 알림과 탭 정리를 거친다. */
+    public boolean finishClosed(ConnectorAction action, boolean releaseTab, HandoffOutcome outcome) {
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
         afterCommit(action);
         if (action.handoff().need() == HandoffNeed.LOGIN) {
@@ -355,8 +381,9 @@ public class ConnectorHandoffs {
             runAfterCommit(() -> scheduler.schedule(() -> simpleAuths.end(action.publicId(), outcome == HandoffOutcome.DONE),
                 scheduler.getClock().instant()));
         }
-        if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH
+        if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH && action.paymentRootId() == null
             && (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.STOPPED)) {
+            // 결제 묶음의 인증 넘기기는 묶음의 화면 판단과 내역 대조가 결과를 정한다(docs/features/connectors/payment-handoff/design.md 의 「화면 판단(REQ1)」)
             runAfterCommit(() -> scheduler.schedule(() -> payments.confirm(action.userId(), action.publicId()), scheduler.getClock().instant()));
         }
         if (releaseTab && action.handoff().tab() != null) {

@@ -27,6 +27,20 @@ export const closeHandoff = (
     { method: "POST", body: { outcome } },
   );
 
+/**
+ * 넘겨받은 화면을 펼치거나 접었다고 알린다. 결제 넘기기를 펼치면 서버가 결제 화면이 만료됐는지 판단한다. 판단 결과는 넘기기 변경 사건으로 온다
+ * (`docs/features/connectors/payment-handoff/design.md` 의 「화면 판단(REQ1)」).
+ */
+export const viewHandoff = (
+  conversationId: string,
+  handoffId: string,
+  state: "OPENED" | "FOLDED",
+) =>
+  callConnectorApi<null>(
+    `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/view`,
+    { method: "POST", body: { state } },
+  );
+
 /** 그 대화의 맡긴 일 카드를 읽는다. */
 export const readTasks = (conversationId: string) =>
   callConnectorApi<TaskCards>(

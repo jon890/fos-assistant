@@ -29,6 +29,7 @@ public class ConnectorExecutionClaims {
     private final ConnectorActionExecutionRepository contents;
     private final ConnectorFinancialConflicts conflicts;
     private final ConnectorFinancialGate gate;
+    private final FinancialDigest digest;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
@@ -63,12 +64,22 @@ public class ConnectorExecutionClaims {
                 gate.requireOpen();
                 var payment = snapshot.payment();
                 require(Objects.equals(payment.orElse(null), input.evidence()));
-                if (payment.isPresent()) {
+                boolean resubmit = row.resubmitEvidence() != null;
+                if (resubmit) {
+                    // 다시 누르기는 새 주문서의 의도 키로 다른 승인 줄의 제출을 본다
+                    conflicts.requireUnsubmitted(row.requestKey(), action.id());
+                    conflicts.requireUnsubmitted(snapshot.storedRequestKey(digest, action.userId(), action.connectorId(), action.toolName()),
+                        action.id());
+                } else if (payment.isPresent()) {
                     conflicts.requireUnsubmitted(row.requestKey(), action.id());
                 } else if (snapshot.expectedTotalKrw().isEmpty()) {
                     gate.requireScope(payload.userId(), snapshot.scopeJson());
                 }
-                row.consumeTicket(payload.ticketId(), now.truncatedTo(ChronoUnit.MICROS));
+                if (resubmit) {
+                    row.consumeResubmit(payload.ticketId(), now.truncatedTo(ChronoUnit.MICROS));
+                } else {
+                    row.consumeTicket(payload.ticketId(), now.truncatedTo(ChronoUnit.MICROS));
+                }
                 tickets.beforeCommit(action, payload);
                 return new ConnectorExecutionClaimResult(1, true, payload.ticketId(), payload.expiresAt());
             });

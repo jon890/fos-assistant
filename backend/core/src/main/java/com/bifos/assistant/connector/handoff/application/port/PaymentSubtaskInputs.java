@@ -1,0 +1,23 @@
+package com.bifos.assistant.connector.handoff.application.port;
+
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * 하위 작업의 결제 묶음이 무엇을 기다리는지 읽는 포트다. 구현은 {@code connector.payment} 다(docs/features/connectors/payment-handoff/design.md 의
+ * DECISION37). 하위 작업 기다림 판정이 부른다.
+ */
+public interface PaymentSubtaskInputs {
+
+    /** 그 하위 작업의 진행 중인 결제 묶음 상태다. 묶음이 없으면 빈 값이다. */
+    Optional<State> of(Long subtaskId);
+
+
+    /**
+     * @param roots 그 하위 작업의 진행 중인 묶음 번호. 이 묶음의 넘기기 줄은 사람 손으로 보지 않는다
+     * @param busy 서버가 화면을 판단하거나 결제 단추를 누르는 중이다
+     * @param input 비서가 이어 할 글. 없으면 null
+     */
+    record State(Set<Long> roots, boolean busy, String input) {
+    }
+}

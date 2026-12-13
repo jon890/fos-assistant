@@ -5,6 +5,7 @@ import static java.util.Map.entry;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Map;
+import java.util.Locale;
 
 /**
  * 화면에 보내는 입력 하나다. 종류는 {@link Kind} 가, 받는 특수 키는 {@link #KEYS} 가 갖는다.
@@ -56,6 +57,22 @@ public record BrowserScreenInput(
         RELOAD,
         RESIZE,
         DIALOG
+    }
+
+
+    /** 판정을 마친 종류에 필요한 칸만 전송한다. */
+    public Map<String, ?> message() {
+        String type = kind.name().toLowerCase(Locale.ROOT);
+        return switch (kind) {
+            case MOUSE -> Map.of("type", type, "action", action, "x", x, "y", y);
+            case WHEEL -> Map.of("type", type, "x", x, "y", y, "deltaY", deltaY);
+            case SCROLL, DIALOG -> Map.of("type", type, "action", action);
+            case KEY -> Map.of("type", type, "key", key);
+            case TEXT -> Map.of("type", type, "text", text);
+            case NAVIGATE -> Map.of("type", type, "url", url);
+            case RESIZE -> Map.of("type", type, "width", width, "height", height);
+            case BACK, RELOAD -> Map.of("type", type);
+        };
     }
 
 

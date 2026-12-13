@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.KeepPress;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -66,7 +68,8 @@ class SavedLoginFillTest {
     private final LoginJudging judging = mock(LoginJudging.class);
     private final LoginFill loginFill = mock(LoginFill.class);
     private final LoginEndCheck endCheck = mock(LoginEndCheck.class);
-    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, endCheck);
+    private final LoginKeepRecords keepRecords = mock(LoginKeepRecords.class);
+    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, endCheck, keepRecords);
     private final LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
     });
     private final LoginForm form = new LoginForm(LOGIN, 1, false,
@@ -274,6 +277,75 @@ class SavedLoginFillTest {
         assertThat(fill.result(OWNER, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
         verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 로그인 뒤 유지 질문이 나오면 유지 단추를 누르고 화면이 자리 잡은 뒤 다시 판단해, 끝이면 끝 확인을 거쳐 끝이다")
+    void pressesKeepAskAfterSubmit() {
+        JudgeSlot.Result ask = screen(true, JudgeStage.KEEP_ASK, null, null);
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), ask, screen(true, JudgeStage.DONE, null, null));
+        when(judging.keep(any(), eq("LOGIN1"), eq(ask), eq(true))).thenReturn(KeepPress.PRESSED);
+        when(endCheck.confirm(any(), any())).thenReturn(true);
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(judging).keep(any(), eq("LOGIN1"), eq(ask), eq(true));
+        verify(driver).settle(OWNER, "LOGIN1");
+    }
+
+
+    @Test
+    @DisplayName("누르지 못한 유지 질문은 로그인을 마친 화면으로 보고 끝 확인으로 간다")
+    void unpressedKeepAskIsEnd() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.KEEP_ASK, null, null));
+        when(judging.keep(any(), any(), any(), eq(true))).thenReturn(KeepPress.NONE);
+        when(endCheck.confirm(any(), any())).thenReturn(true);
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver, never()).settle(OWNER, "LOGIN1");
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 승인 화면이면 카드로 넘기기 전에 그 화면의 기기 기억을 켠다")
+    void approvalTurnsOnRemember() {
+        JudgeSlot.Result approval = screen(true, JudgeStage.APPROVAL, null, null);
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), approval);
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
+
+        verify(judging).keep(any(), eq("LOGIN1"), eq(approval), eq(false));
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인을 넣어 끝나면 켠 사이트를 다시 로그인을 부른 실행에 한 번 적고 비우며, 끝나지 않은 로그인은 적지 않는다")
+    void reportsKeptOnlyWhenDone() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
+        when(endCheck.confirm(any(), any())).thenReturn(true);
+        entry.originExecutionId = 11L;
+        entry.keptSites.add("naver.com");
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(keepRecords).kept(OWNER, 11L, List.of("naver.com"));
+        assertThat(entry.keptSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 승인 화면에서 멈춘 로그인은 끝나지 않아 켠 사이트를 적지 않는다")
+    void unfinishedLoginIsNotReported() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.APPROVAL, null, null));
+        entry.originExecutionId = 11L;
+        entry.keptSites.add("naver.com");
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
+
+        verify(keepRecords, never()).kept(anyLong(), any(), any());
+        assertThat(entry.keptSites).containsExactly("naver.com");
     }
 
 

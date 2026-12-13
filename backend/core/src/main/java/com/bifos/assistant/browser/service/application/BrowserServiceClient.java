@@ -2,6 +2,8 @@ package com.bifos.assistant.browser.service.application;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
+import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
 import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
@@ -39,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class BrowserServiceClient {
+public class BrowserServiceClient implements BrowserRemoteScreen {
 
     /** 켜기와 살아 있음 확인은 Control Plane 이 스스로 부른다. 부른 쪽은 서명에 들어가고 서비스가 동작 기록에 적는다. */
     static final String CALLER = "system";
@@ -104,17 +106,36 @@ public class BrowserServiceClient {
     }
 
 
-    /**
-     * 준비 확인이나 다시 보내기 없이 한 번만 보내고 왕복 전체를 {@code roundTrip} 안에 끝낸다. 원격 화면처럼 서비스를 기다리다 막히면 안 되는 쪽이 쓴다.
-     */
-    public ServiceReply callOnce(ServiceOperation operation, String containerId, URI cdp, Duration roundTrip, String caller, byte[] body) {
-        byte[] authKey = ServiceKeys.authKey(ServiceKeys.containerKey(secret.secret(), containerId));
-        return once(operation, authKey, cdp, roundTrip, roundTrip, caller, body);
+    @Override
+    public Channel connect(BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
+        byte[] key = ServiceKeys.containerKey(secret.secret(), target.containerId());
+        Duration deadline = Duration.ofSeconds(5);
+        ServiceRequest request = signed(ServiceOperation.SCREEN_STREAM, ServiceKeys.authKey(key), target.cdp(), deadline,
+            deadline, BrowserScreenLink.SCREEN, NO_BODY);
+        return transport.connect(request, key, receive, lost);
     }
 
 
     private ServiceReply once(
         ServiceOperation operation, byte[] authKey, URI cdp, Duration deadline, Duration timeout, String caller, byte[] body) {
+        ServiceRequest request = signed(operation, authKey, cdp, deadline, timeout, caller, body);
+        String nonce = request.headers().get(ServiceSignature.NONCE);
+        Optional<ServiceResponse> sent = transport.send(request);
+        if (sent.isEmpty()) {
+            return ServiceReply.UNREACHABLE;
+        }
+        ServiceResponse response = sent.get();
+        String expected = ServiceSignature.response(authKey, nonce, response.status(), response.body());
+        if (!ServiceSignature.matches(expected, response.signature())) {
+            log.debug("browser service reply unsigned op={} status={}", operation.operationName(), response.status());
+            return ServiceReply.UNREACHABLE;
+        }
+        return read(response.body());
+    }
+
+
+    private ServiceRequest signed(ServiceOperation operation, byte[] authKey, URI cdp, Duration deadline, Duration timeout,
+        String caller, byte[] body) {
         String time = Long.toString(clock.millis());
         String deadlineMillis = Long.toString(deadline.toMillis());
         String nonce = nonce();
@@ -126,18 +147,7 @@ public class BrowserServiceClient {
             ServiceSignature.CALLER, caller,
             ServiceSignature.DEADLINE, deadlineMillis,
             ServiceSignature.SIGNATURE, signature);
-        Optional<ServiceResponse> sent = transport.send(new ServiceRequest(
-            address(cdp, operation.path()), operation.method(), headers, body, timeout));
-        if (sent.isEmpty()) {
-            return ServiceReply.UNREACHABLE;
-        }
-        ServiceResponse response = sent.get();
-        String expected = ServiceSignature.response(authKey, nonce, response.status(), response.body());
-        if (!ServiceSignature.matches(expected, response.signature())) {
-            log.debug("browser service reply unsigned op={} status={}", operation.operationName(), response.status());
-            return ServiceReply.UNREACHABLE;
-        }
-        return read(response.body());
+        return new ServiceRequest(address(cdp, operation), operation.method(), headers, body, timeout);
     }
 
 
@@ -154,10 +164,10 @@ public class BrowserServiceClient {
     }
 
 
-    private static URI address(URI cdp, String path) {
+    private static URI address(URI cdp, ServiceOperation operation) {
         int relay = cdp.getPort() < 0 ? DEFAULT_PORT : cdp.getPort();
         try {
-            return new URI("http", null, cdp.getHost(), relay + PORT_OFFSET, path, null, null);
+            return new URI(operation == ServiceOperation.SCREEN_STREAM ? "ws" : "http", null, cdp.getHost(), relay + PORT_OFFSET, operation.path(), null, null);
         } catch (URISyntaxException ex) {
             throw new IllegalStateException("browser service address is not valid", ex);
         }

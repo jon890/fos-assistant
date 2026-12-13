@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -62,8 +64,7 @@ class BrowserHumanHoldTest {
             address -> true,
             LiveProperties.fixed(BrowserProperties.class, properties()),
             Clock.systemUTC(),
-            new BrowserScreens(
-                new FakeCdp(), new FakeCdp(), new BrowserUsage(), agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), FakeBrowserScreens.relayOnly(new FakeCdp(), new FakeCdp())),
+            new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), new BrowserUsage(), agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), mock(BrowserCurrentScreen.class)),
             holds);
     }
 

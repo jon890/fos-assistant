@@ -33,6 +33,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class BrowserLoginHold {
 
+    /** 도구 호출이 로그인 잠금을 쥔 동안 새 입력 확인을 기다리면 로그인 시작까지 막힌다. */
+    private static final ScopedValue<Long> SCREEN_USER = ScopedValue.newInstance();
+
     /** 사용자마다 잠금이 지키는 사이트다. 카드 둘이 같은 브라우저에서 겹칠 수 있다. */
     private final Map<Long, List<Predicate<String>>> holds = new ConcurrentHashMap<>();
     /** 로그인 시작과 도구 호출 사이의 잠금이다. 호출이 끝난 사용자의 잠금은 회수할 수 있다. */
@@ -44,6 +47,11 @@ public class BrowserLoginHold {
     private final Map<Long, Set<Runnable>> relays = new ConcurrentHashMap<>();
     /** 사용자의 마지막 잠금이 풀리면 부를 함수다. 브라우저 차례 줄이 차례를 쥔 쪽에 다시 알린다. */
     private final List<Consumer<Long>> releaseListeners = new CopyOnWriteArrayList<>();
+
+
+    static boolean inScreenAccess(Long userId) {
+        return SCREEN_USER.isBound() && userId.equals(SCREEN_USER.get());
+    }
 
 
     /** 잠금을 잡고 그 브라우저의 중계 연결을 모두 닫는다. 돌려받은 핸들을 닫으면 놓는다. */
@@ -72,7 +80,7 @@ public class BrowserLoginHold {
         Lock lock = screen.readLock();
         lock.lock();
         try {
-            return action.get();
+            return ScopedValue.where(SCREEN_USER, userId).call(action::get);
         } finally {
             lock.unlock();
             Reference.reachabilityFence(screen);

@@ -168,7 +168,7 @@ public final class UserBrowserDtos {
                 }
                 case WHEEL -> {
                     requireRatio();
-                    require("deltaY", deltaY != null && Math.abs(deltaY) <= MAX_WHEEL);
+                    require("deltaY", deltaY != null && deltaY >= -MAX_WHEEL && deltaY <= MAX_WHEEL);
                 }
                 case SCROLL -> require("action", "top".equals(action) || "bottom".equals(action));
                 case KEY -> require("key", key != null && BrowserScreenInput.KEYS.containsKey(key));

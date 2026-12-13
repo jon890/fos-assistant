@@ -2,12 +2,14 @@ package com.bifos.assistant.chat.conversation.application;
 
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +33,20 @@ public class AnswerTexts {
         }
         messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(conversationId, present, MessageRole.ASSISTANT)
             .forEach(message -> found.put(message.executionId(), message.content()));
+        return found;
+    }
+
+
+    /**
+     * 그 대화의 최근 비서 답 {@code limit} 개 가운데 그 글을 그대로 담은 답의 실행 번호다. 실행이 없는 답은 null 로 든다. 약관 안내를 이 대화에서 이미
+     * 보였는지 볼 때 쓴다(docs/features/browser/login-keep/design.md 「약관 안내」).
+     */
+    @Transactional(readOnly = true)
+    public List<Long> recentAnswerExecutionsContaining(Long conversationId, String text, int limit) {
+        List<Long> found = new ArrayList<>();
+        messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.ASSISTANT, PageRequest.of(0, limit)).stream()
+            .filter(message -> message.content() != null && message.content().contains(text))
+            .forEach(message -> found.add(message.executionId()));
         return found;
     }
 

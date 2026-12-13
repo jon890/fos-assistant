@@ -114,7 +114,8 @@ public class WorkResultSource implements AutoTurnResultSource {
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
             boolean own = !rows.isEmpty() && rows.stream().allMatch(row -> Objects.equals(row.userId(), userId)
                 && Objects.equals(row.conversationId(), conversationId));
-            if (own && rows.getFirst().workFinishedAt() != null && rows.getFirst().workStoppedAt() == null) {
+            if (own && rows.getFirst().workFinishedAt() != null && rows.getFirst().workStoppedAt() == null
+                && !"LOGIN_EXPIRED".equals(rows.getFirst().workFinishReason())) {
                 found.add(resultOf(workId, rows));
             }
         }
@@ -183,6 +184,7 @@ public class WorkResultSource implements AutoTurnResultSource {
     /** 결과 답을 쓸 일인가. 그만두지 않았고 끝남인 줄이 있다. */
     static boolean answers(List<DelegatedSubtask> rows) {
         return !rows.isEmpty() && rows.getFirst().workStoppedAt() == null
+            && !"LOGIN_EXPIRED".equals(rows.getFirst().workFinishReason())
             && rows.stream().anyMatch(row -> row.status() == SubtaskStatus.SUCCEEDED);
     }
 
@@ -210,6 +212,7 @@ public class WorkResultSource implements AutoTurnResultSource {
             case SUCCEEDED -> "끝남";
             case FAILED -> "실패";
             case SKIPPED -> "앞 작업이 실패해 하지 않음";
+            case LOGIN_EXPIRED -> "로그인 시간이 지남";
             case STOPPED -> "그만둠";
             default -> "끝나지 않음";
         };

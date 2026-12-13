@@ -356,6 +356,9 @@ class ConnectorActionLifecycle {
                             if (!finalPayment) {
                                 ConnectorFinancialOutcome.settle(action, content, null, bodies, now);
                             }
+                            // 두 분기 가운데 하나로 승인 줄을 끝낸 뒤에 부른다. 증거를 열지 못해 interrupted 가 거짓이어도 결제 묶음(새 승인 카드, 다시 누르기)이 남지 않는다
+                            finalPayments.paymentSettled(action);
+                            finalPayments.resubmitInterrupted(action);
                             action.revokeConversationGrant(now);
                             // 승인 카드 줄의 작업 기록도 같은 결과(실패나 결과 모름)로 채운다(ADR-20261203 / work-log)
                             workLogs.settleApproved(action);

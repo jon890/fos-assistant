@@ -6,9 +6,10 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
  * 간편인증 카드 요청의 판정이다(chat-service-connection 설계 「PR8 간편인증 카드」).
  *
  * @param plan 카드로 받을 수 있으면 넣고 누를 요소. 아니면 null 이다
+ * @param reason 원격 화면으로 넘기는 판정과 값이 없는 칸 정보
  * @param site 그 화면의 등록 도메인. 읽지 못했으면 빈 글이다
  */
-public record SimpleAuthVerdict(Kind kind, SimpleAuthPlan plan, String site) {
+public record SimpleAuthVerdict(Kind kind, SimpleAuthPlan plan, String site, String reason) {
 
     public enum Kind {
         /** 카드로 받는다. */
@@ -25,6 +26,6 @@ public record SimpleAuthVerdict(Kind kind, SimpleAuthPlan plan, String site) {
 
 
     public static SimpleAuthVerdict of(Kind kind, String site) {
-        return new SimpleAuthVerdict(kind, null, site);
+        return new SimpleAuthVerdict(kind, null, site, null);
     }
 }

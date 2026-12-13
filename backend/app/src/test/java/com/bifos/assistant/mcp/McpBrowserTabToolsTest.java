@@ -659,9 +659,10 @@ class McpBrowserTabToolsTest {
     void actTypesAndHandsOff() throws Exception {
         turnOn(dad);
         cdp.pageRead = """
-            {"result":{"value":{"url":"https://shop.example.com/product","title":"상품","text":"본문","elements":[
+            {"result":{"value":{"url":"https://board.example.com/write","title":"글쓰기","text":"본문","elements":[
             {"ref":"e1","kind":"input","label":"검색어","input_type":"search","effect":"query:test"},
-            {"ref":"e2","kind":"button","label":"결제하기","human_only":true,"reason":"payment"}]}}}""";
+            {"ref":"e2","kind":"button","label":"올리기","human_only":true,"reason":"publish"}]}}}""";
+        // 결제 단추 앞 넘기기는 결제 묶음이 되어 마침 단추가 화면 판단으로 간다. 여기서는 결제가 아닌 사람 몫 단추를 본다
         ObjectNode arguments = act("e1", "type", "안녕하세요");
         ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
 
@@ -690,6 +691,26 @@ class McpBrowserTabToolsTest {
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
             .isEqualTo(HandoffCloseResult.CONTINUE);
         assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("결제 단추 앞에서 멈춘 사람 몫 넘기기는 결제 묶음이 되어 「다 했어요」 뒤 정해 둔 글 대신 서버가 화면을 판단한다")
+    void paymentStepHandOffJoinsPaymentFlow() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://shop.example.com/checkout","title":"주문서","text":"본문","elements":[
+            {"ref":"e2","kind":"button","label":"결제하기","human_only":true,"reason":"payment"}]}}}""";
+        readBeforeAction();
+        ObjectNode arguments = act("e2", "click", null);
+
+        JsonNode requested = call("browser_page_act", arguments);
+
+        assertThat(text(requested)).contains("handed_off");
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(actions.findById(card.id()).orElseThrow().paymentRootId()).as("요약 없는 주문서 묶음의 첫 줄이다").isEqualTo(card.id());
+        assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
+            .isEqualTo(HandoffCloseResult.CHECKING);
     }
 
 

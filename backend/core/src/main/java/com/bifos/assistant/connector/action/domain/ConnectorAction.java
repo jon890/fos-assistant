@@ -224,6 +224,42 @@ public class ConnectorAction {
     @Embedded
     private ActionGrant grant;
 
+    /** 결제 묶음의 첫 줄 번호다. 첫 줄은 자기 번호를 적고, 결제 넘기기가 아닌 줄은 null 이다(docs/features/connectors/payment-handoff/design.md). */
+    @Column(name = "payment_root_id")
+    private Long paymentRootId;
+
+    /** 첫 줄에만 있는 결제 묶음 상태의 암호문이다. 대화 purge 가 지운다. */
+    @Column(name = "payment_flow", columnDefinition = "TEXT")
+    private String paymentFlow;
+
+    @Column(name = "payment_flow_key_id")
+    private Long paymentFlowKeyId;
+
+    /** 묶음이 서버나 비서, 새 승인 카드를 기다리기 시작한 시각이다. 기다리는 상태가 아니면 null 이다. */
+    @Column(name = "payment_wait_since")
+    private Instant paymentWaitSince;
+
+    @Column(name = "login_activity_at", updatable = false)
+    private Instant loginActivityAt;
+
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "login_replacement_id", updatable = false, columnDefinition = "BINARY(16)")
+    private UUID loginReplacementId;
+
+    @Column(name = "login_dispatch", updatable = false, length = 16)
+    private String loginDispatch;
+
+
+    public Instant loginActivityAt() {
+        return loginActivityAt == null ? handoff.at() : loginActivityAt;
+    }
+
+
+    /** 승인 상태를 만들지 않는 내부 선택 카드다. */
+    public void siteChoiceUntil(Instant deadline) {
+        expiresAt = deadline;
+    }
+
 
     /**
      * 판정 한 줄이다. 인자 원문과 승인 상태는 담지 않는다.
@@ -341,6 +377,17 @@ public class ConnectorAction {
         this.waiting = ActionWaiting.stopped(waiting, step, now);
         this.expiresAt = waiting.since().plus(life);
         this.executedAt = now;
+    }
+
+
+    /**
+     * 다시 누르기가 다시 본인 확인을 요구받았다. 기다림을 이 시각부터 다시 센다. 다시 누르기 결과 처리에서만 쓴다
+     * (docs/features/connectors/payment-handoff/design.md 의 「두 번째 인증 넘기기의 수명」).
+     */
+    public void awaitHumanAgain(Duration life, Instant now) {
+        require(ActionStatus.WAITING);
+        this.waiting = ActionWaiting.restarted(waiting, now);
+        this.expiresAt = now.plus(life);
     }
 
 
@@ -488,6 +535,27 @@ public class ConnectorAction {
     /** 함께 준 대화 허락이 {@code now} 에 아직 유효하면 끝나는 시각이고 아니면 null 이다. */
     public Instant activeConversationGrantExpiresAt(Instant now) {
         return ActionGrant.conversationExpiresAt(grant, now);
+    }
+
+
+    /** 결제 묶음에 넣는다. {@code rootId} 가 null 이면 이 줄이 첫 줄이라 자기 번호를 적는다. 이미 다른 묶음에 든 줄은 옮기지 않는다. */
+    public void joinPayment(Long rootId) {
+        Long target = rootId == null ? Objects.requireNonNull(id) : rootId;
+        if (paymentRootId != null && !paymentRootId.equals(target)) {
+            throw new IllegalStateException("payment root already set");
+        }
+        paymentRootId = target;
+    }
+
+
+    /** 결제 묶음 상태를 봉인해 둔다. key 가 null 이면 암호화를 쓰지 않은 저장이다. 기다리는 상태가 아니면 {@code waitSince} 가 null 이다. */
+    public void sealPaymentFlow(String stored, Long keyId, Instant waitSince) {
+        if (paymentRootId == null || !paymentRootId.equals(id)) {
+            throw new IllegalStateException("payment flow belongs to the first row");
+        }
+        paymentFlow = Objects.requireNonNull(stored);
+        paymentFlowKeyId = keyId;
+        paymentWaitSince = waitSince;
     }
 
 

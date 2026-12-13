@@ -150,11 +150,13 @@ export async function currentScreen(
       return null;
     }
     const tab = targets.get(currentTabId)!;
+    const openerTabIds = windows.order.ancestors(currentTabId);
     return {
       tabId: currentTabId,
       url: tab.url,
       title: tab.title,
-      popup: windows.order.ancestors(currentTabId).length > 0,
+      popup: openerTabIds.length > 0,
+      openerTabIds,
     };
   } finally {
     browser.close();

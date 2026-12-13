@@ -19,7 +19,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PluginTab;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Refused;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Rules;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Screen;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.Tabs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Unreachable;
 import com.bifos.assistant.browser.domain.OwnedSite;
@@ -393,23 +392,6 @@ class BrowserServiceScreensTest {
         unreachable = 1;
         assertThat(screens.stop(TARGET, "act-1")).isEqualTo(new Done<Void>(null));
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.stop", "/v1/ready", "/v1/screen.stop");
-    }
-
-
-    @Test
-    @DisplayName("원격 화면의 조회는 왕복 200ms 마감으로 한 번만 보내고 닿지 못해도 준비 확인을 기다리지 않는다")
-    void screenLookupHasShortDeadline() {
-        assertThat(screens.tabsForScreen(TARGET, List.of())).isInstanceOfSatisfying(Done.class,
-            done -> assertThat(((Tabs)done.value()).currentTabId()).isEqualTo("A"));
-        ServiceRequest request = sent.getFirst();
-        assertThat(request.timeout()).isEqualTo(Duration.ofMillis(200));
-        assertThat(request.headers().get(ServiceSignature.DEADLINE)).isEqualTo("200");
-        assertThat(request.headers().get(ServiceSignature.CALLER)).isEqualTo("screen");
-
-        sent.clear();
-        unreachable = Integer.MAX_VALUE;
-        assertThat(screens.tabsForScreen(TARGET, List.of())).isInstanceOf(Unreachable.class);
-        assertThat(sent).hasSize(1);
     }
 
 

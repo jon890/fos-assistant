@@ -26,6 +26,7 @@ import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.browser.domain.WriteClickNames;
+import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
@@ -109,6 +110,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final McpBrowserClicks clicks;
     private final McpBrowserTabDefinitions resources;
     private final McpBrowserActPlan actPlan;
+    private final BrowserSiteTerms siteTerms;
 
 
     /**
@@ -175,6 +177,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
+        // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
+        siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
@@ -236,6 +240,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> runTool(McpCaller caller, String name, Supplier<Map<String, Object>> action) {
+        if (BrowserScreenTools.RULES.get(name).kind() == BrowserScreenTools.Kind.CHANGE) {
+            Optional<Map<String, Object>> paymentHeld = actPlan.paymentHeld(caller);
+            if (paymentHeld.isPresent()) {
+                return paymentHeld.get();
+            }
+        }
         if (BrowserScreenTools.RULES.get(name).requiresWrite()) {
             return refuseWrite(caller).orElseGet(action);
         }
@@ -287,6 +297,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
+            // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
+            Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, actLog);
+            if (popup.isPresent()) {
+                return popup.get();
+            }
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
             Optional<PurchaseActOutcome> granted = purchase.act(caller, view, purchaseSteps, handoff, actLog);
             if (granted.isPresent()) {
@@ -390,6 +405,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
+        Optional<Map<String, Object>> paymentHeld = actPlan.paymentHeld(caller);
+        if (paymentHeld.isPresent()) {
+            return paymentHeld.get();
+        }
         return scoped(caller, true, root -> ready(caller).orElseGet(() -> clicks.click(caller, tabId, ref, this, root)));
     }
 
@@ -474,6 +493,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             taskKnowledgeTrail.visitScreen(caller.executionId(), arrivedSite);
             frame(caller, root, opened.get().id(), arrivedSite);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "site", arrivedSite));
+            siteTerms.forHost(caller, arrivedSite).ifPresent(terms -> body.put("site_terms", terms));
             if (started.restarted()) {
                 body.put("browser_restarted", resources.text(BrowserToolText.NOTICE_RESTARTED));
             }

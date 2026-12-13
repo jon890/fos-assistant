@@ -22,6 +22,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
+import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
@@ -47,6 +48,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -79,6 +81,7 @@ class CheckoutDrafts {
     private final BrowserTurns turns;
     private final BrowserTurnSeats seats;
     private final PrepareRelogins relogins;
+    private final ObjectProvider<PaymentFlowHooks> paymentFlows;
 
 
     static boolean requested(ProductOffer offer) {
@@ -276,6 +279,13 @@ class CheckoutDrafts {
         CheckoutDraft.Sheet sheet = CheckoutSheetReader.readSheet(result, JSON.readTree(row.choice()), lastCards.read(binding.connection()));
         if (sheet != null) {
             var ready = draft.ready(sheet, clock.instant());
+            if (draft.sheet() == null && draft.paymentRootId() == null) {
+                // 새 승인 카드의 주문서를 처음 읽었다. 같은 범위에서 새 승인을 기다리는 결제 묶음이 있으면 붙인다(결제 넘기기 설계 「새 승인 카드를 묶음에 붙이는 길」)
+                var root = paymentFlows.getObject().reapproving(row.userId(), caller.subtaskId(), caller.conversationId(), sheet.product(), draft.expiry());
+                if (root.isPresent()) {
+                    ready = ready.forPayment(root.get());
+                }
+            }
             seal(row, ready);
             ProductOfferIntakeService.publishAfterCommit(events, row);
             return reply(offerId, ready);
@@ -368,6 +378,14 @@ class CheckoutDrafts {
                 : payments.ended(binding, origin, paymentTool, offer.id(), draft.expiry(),
                     request.decision() == PurchaseApprovalDecision.Decision.MANUAL ? draft.sheet().tab() : null);
         offer.attach(action.id());
+        if (draft.paymentRootId() != null) {
+            // 붙은 카드의 결정이다. 승인 결제면 그 승인 줄을 묶음에 넣고, 그만두기와 직접 결제, 화면 넘어감이면 묶음을 닫는다
+            if (evidence != null && !passed) {
+                paymentFlows.getObject().approvedForPayment(draft.paymentRootId(), action);
+            } else {
+                paymentFlows.getObject().reapprovalEnded(draft.paymentRootId(), PaymentFlowHooks.EndReason.FINAL);
+            }
+        }
         seal(offer, draft.end());
         ProductOfferIntakeService.publishAfterCommit(events, offer);
         return new PurchaseDecided(evidence == null || passed ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence), true);
@@ -466,6 +484,49 @@ class CheckoutDrafts {
                 seal(offer, draft.ready(next, clock.instant()));
                 ProductOfferIntakeService.publishAfterCommit(events, offer);
             });
+        });
+    }
+
+
+    /**
+     * 같은 승인으로 결제 단추를 다시 누르기 전에 주문서를 다시 준비해 증거를 새로 읽는다. 트랜잭션 밖에서 부른다. 처음 승인과 같은 포인트 방식과 카드로 증거를 만들고,
+     * 준비하지 못했거나 그 선택을 다시 고를 수 없으면 빈 값이다. 승인값과의 대조는 부르는 쪽이 잠근 뒤에 한다
+     * (docs/features/connectors/payment-handoff/design.md 의 「다시 누르기와 다시 열기(REQ2, REQ3)」).
+     */
+    Optional<PurchasePaymentEvidence> reprepare(Long userId, Long productOfferId, PurchasePaymentEvidence approved) {
+        var tx = new TransactionTemplate(transactionManager);
+        var input = tx.execute(status -> offers.findById(productOfferId).filter(offer -> offer.userId().equals(userId))
+            .flatMap(offer -> read(offer).filter(draft -> matches(draft, binding(offer))).map(draft -> {
+                var bound = binding(offer);
+                return new Refresh(draft, offer.connectorId(), bound.agent().hermesProfile(), bound.mcpServer(), offer.choice());
+            })).orElse(null));
+        if (input == null || browsers.held(userId)) {
+            return Optional.empty();
+        }
+        var args = JSON.createObjectNode().put("v", 1).put("stage", "READ").put("productTab", input.draft().productTab());
+        args.set("choice", purchaseChoice(JSON.readTree(input.choice())));
+        var result = hermes.prepareOffer(input.profile(), input.connector(), HermesToolName.of(input.server(), tools(input.connector()).prepare()),
+            args.toString());
+        if (!result.ok()) {
+            return Optional.empty();
+        }
+        return tx.execute(status -> {
+            var offer = offers.findById(productOfferId).orElse(null);
+            if (offer == null) {
+                return Optional.<PurchasePaymentEvidence>empty();
+            }
+            var next = CheckoutSheetReader.readSheet(result.result(), JSON.readTree(offer.choice()), lastCards.read(binding(offer).connection()));
+            if (next == null) {
+                return Optional.<PurchasePaymentEvidence>empty();
+            }
+            var mode = approved.pointsKrw() > 0 ? PurchasePointsMode.ALL : PurchasePointsMode.NONE;
+            UUID card = approved.cardRef() == null ? null
+                : next.cards().stream().filter(choice -> choice.ref().equals(approved.cardRef())).findFirst().map(CheckoutDraft.Card::id).orElse(null);
+            try {
+                return Optional.of(next.approve(mode, card));
+            } catch (IllegalArgumentException ex) {
+                return Optional.<PurchasePaymentEvidence>empty();
+            }
         });
     }
 

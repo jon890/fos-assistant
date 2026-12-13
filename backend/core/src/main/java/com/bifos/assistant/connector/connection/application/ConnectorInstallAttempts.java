@@ -1,12 +1,12 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.application.port.ConnectionExecutionGuards;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallResult;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -47,7 +47,7 @@ public class ConnectorInstallAttempts {
     private final ConnectorBindingInstalls installs;
     private final SignInRevocation access;
     private final TransactionTemplate transactions;
-    private final ConnectorExecutionGuard guards;
+    private final ConnectionExecutionGuards guards;
 
 
     /** 호출자가 잠금과 권한 검사를 마친 뒤 불변 입력만 반환하도록 시작 트랜잭션을 연다. 상위 트랜잭션은 허용하지 않는다. */
@@ -113,7 +113,7 @@ public class ConnectorInstallAttempts {
         String protocol = null;
         String manifestSha = null;
         if (declared != null && declared.executionGuard() != null && !declared.executionGuard().isNull()) {
-            protocol = guards.read(declared).protocol();
+            protocol = guards.protocol(declared);
             manifestSha = declared.executionGuardManifestSha256();
             if (manifestSha == null || !manifestSha.matches("[0-9a-f]{64}")) {
                 throw new IllegalArgumentException("invalid execution guard manifest hash");
