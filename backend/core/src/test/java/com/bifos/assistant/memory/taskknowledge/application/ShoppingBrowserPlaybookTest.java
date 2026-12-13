@@ -29,7 +29,7 @@ class ShoppingBrowserPlaybookTest {
         jdbc.update("UPDATE memory SET content = ?, revision = 7 WHERE document_key = ?", edited, MAIN);
         var before = site();
 
-        migrate("20261206142824");
+        migrate("20261206142829");
 
         var after = site();
         assertThat(after.playbook().sections()).containsAll(before.playbook().sections());
@@ -56,7 +56,7 @@ class ShoppingBrowserPlaybookTest {
         String key = PlaybookFormat.documentKey(SITE, "references/flow.md");
         jdbc.update("UPDATE memory SET content = CONCAT(content, ?) WHERE document_key = ?", "\n## 직접 검색 {#browser-search}\n\n관리자 안내\n", key);
 
-        migrate("20261206142824");
+        migrate("20261206142829");
 
         assertThat(main()).isEqualTo(before);
         assertThat(PlaybookRoutes.select(site(), true).playbook().sections()).extracting(Playbook.Section::body).containsExactly("관리자 안내");
@@ -69,7 +69,7 @@ class ShoppingBrowserPlaybookTest {
         migrate("20261206142823");
         jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", main() + "\n## 약관 {#terms}\n\n관리자 안내\n", MAIN);
 
-        migrate("20261206142824");
+        migrate("20261206142829");
 
         assertThat(PlaybookRoutes.ordinary(site()).playbook().sections()).filteredOn(section -> section.key().equals("terms"))
             .singleElement().satisfies(section -> assertThat(section.body()).isEqualTo("관리자 안내"));
@@ -84,7 +84,7 @@ class ShoppingBrowserPlaybookTest {
         String before = main();
         jdbc.update("UPDATE memory SET retrieval = 'ARCHIVE' WHERE document_key = ?", MAIN);
 
-        migrate("20261206142824");
+        migrate("20261206142829");
 
         assertThat(jdbc.queryForMap("SELECT content, retrieval FROM memory WHERE document_key = ?", MAIN))
             .containsEntry("CONTENT", before).containsEntry("RETRIEVAL", "ARCHIVE");

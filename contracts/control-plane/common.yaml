@@ -296,6 +296,7 @@ components:
       - createdAt
       - acceptedAt
       - closedAt
+      - paymentResumable
       properties:
         id:
           type: string
@@ -328,6 +329,9 @@ components:
           type: string
           nullable: true
           format: date-time
+        paymentResumable:
+          type: boolean
+          description: 결제 넘기기를 나중에 하기로 내린 결제 할 일이고, 그 결제를 "지금 하기" 로 이어 갈 수 있으면 참이다. 참일 때만 할 일 줄에 "지금 하기" 단추를 둔다
     FollowUpConfirmView:
       x-log-fields: [followUpId, answerExecutionId, state]
       type: object

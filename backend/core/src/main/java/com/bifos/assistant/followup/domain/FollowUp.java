@@ -123,6 +123,10 @@ public class FollowUp {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    /** 결제 할 일이면 그 결제 묶음 첫 줄 번호다(docs/features/connectors/payment-handoff/design.md 의 DECISION9). 그 밖의 할 일은 비어 있다. */
+    @Column(name = "payment_action_id")
+    private Long paymentActionId;
+
 
     /** 에이전트가 제안한 할 일이다. 사람이 받아들이기 전까지 {@code PROPOSED} 다. */
     public static FollowUp proposed(
@@ -197,6 +201,19 @@ public class FollowUp {
         Instant now) {
         FollowUp followUp = opened(userId, conversationId, title, titleKey, dueAt, waiting, now);
         followUp.proposedByExecutionId = executionId;
+        return followUp;
+    }
+
+
+    /**
+     * 결제 넘기기를 나중에 하기로 내려 Control Plane 이 만든 결제 할 일이다. 바로 {@code OPEN} 이고 기한이 없다(docs/features/connectors/payment-handoff/design.md
+     * 의 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」).
+     *
+     * @param paymentActionId 결제 묶음 첫 줄 번호
+     */
+    public static FollowUp payment(Long userId, Long conversationId, String title, String titleKey, long paymentActionId, Instant now) {
+        FollowUp followUp = opened(userId, conversationId, title, titleKey, null, false, now);
+        followUp.paymentActionId = paymentActionId;
         return followUp;
     }
 
