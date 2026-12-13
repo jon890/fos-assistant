@@ -154,7 +154,7 @@
   };
   const withoutHash = (url) => String(url).split("#")[0];
   // 쓰기가 아닌 누르기인가. 켜고 끄는 요소, 눌림 표시 단추, 선택지·탭 모양, aria-expanded 링크, 사람 몫, 꺼진 요소, 제출 단추는 늘 쓰기다
-  const freeOf = (el, kind, row) => {
+  const freeOf = (el, kind, row, optionOpener) => {
     const role = roleOf(el);
     if (
       row.human_only ||
@@ -175,7 +175,8 @@
     }
     return (
       kind === "button" &&
-      (el.hasAttribute("aria-expanded") ||
+      (optionOpener ||
+        el.hasAttribute("aria-expanded") ||
         el.tagName.toLowerCase() === "summary")
     );
   };
@@ -341,6 +342,24 @@
       ? input
       : null;
   };
+  // 구매 단추라도 양식과 무관하고 펼치기 동작이 명시된 경우에만 옵션 창을 열 수 있다.
+  const opensOptions = (el, label) =>
+    /^(?:구매하기\s*){1,2}$/.test(label) &&
+    el.tagName === "BUTTON" &&
+    !el.form &&
+    !el.closest("form,[role=form]") &&
+    !el.matches(
+      "[form],[formaction],[formmethod],[formtarget],[type=submit],[type=reset]",
+    ) &&
+    !locked &&
+    !financialHost(location.hostname) &&
+    !protectedTarget(el) &&
+    (el.getAttribute("aria-expanded") === "false" ||
+      ["dialog", "listbox"].includes(el.getAttribute("aria-haspopup")) ||
+      el.popoverTargetElement ||
+      Object.values(el.dataset).some((value) =>
+        /^(buy|options?)[_-]open$/i.test(value),
+      ));
   const effectOf = (el, row) => {
     if (locked || protectedTarget(el)) return "locked";
     if (
@@ -359,13 +378,7 @@
     // 읽기 전용 누르기의 범위는 서버가 정한다. 승인한 양식은 이 분류로 권한을 넓히지 않는다.
     const kindOfEffect = () => {
       if (row.click_kind && !form) return "wide";
-      if (
-        row.free_click &&
-        !form &&
-        tag === "button" &&
-        el.hasAttribute("aria-expanded")
-      )
-        return "expand";
+      if (row.free_click && !form && tag === "button") return "expand";
       if (el.hasAttribute("onclick")) return "blocked";
       if (tag === "a" && row.free_click && !el.hasAttribute("download"))
         return "link";
@@ -415,7 +428,9 @@
       continue;
     }
     const label = labelOf(el, kind);
-    const reason = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
+    const classified = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
+    const optionOpener = classified === "payment" && opensOptions(el, label);
+    const reason = optionOpener ? null : classified;
     if (past) {
       more = true;
       if (!reason) continue;
@@ -469,7 +484,7 @@
       }
       row.options = names;
     }
-    if (freeOf(el, kind, row)) row.free_click = true;
+    if (freeOf(el, kind, row, optionOpener)) row.free_click = true;
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
@@ -686,11 +701,16 @@
     /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|order[-_.\/]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
   try {
     const url = new URL(address);
+    // 내역 조회에서만 결제 서비스의 첫 호스트 레이블을 제외한다.
+    const history =
+      url.protocol === "https:" &&
+      url.hostname.startsWith("pay.") &&
+      url.pathname === "/pc/history";
     return (
       ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
       !url.password &&
-      !sensitive.test(url.hostname) &&
+      !sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
       !sensitive.test(decodeURIComponent(url.pathname)) &&
       !sensitive.test(decodeURIComponent(url.hash)) &&
       !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))

@@ -1500,8 +1500,40 @@ test(
       );
       await page.waitForLoadState("domcontentloaded");
       assert.equal(new URL(page.url()).pathname, "/product");
+      // 옵션을 여는 구매 단추만 누른다. 같은 단추가 제출용으로 바뀌면 읽어 둔 허락은 쓸 수 없다.
+      for (const [label, opener] of [
+        ["구매하기", 'aria-expanded="false"'],
+        ["구매하기", 'aria-haspopup="listbox"'],
+        ["구매하기구매하기", 'data-action="buy_open"'],
+      ] as const) {
+        await page.setContent(`<button type="button" ${opener} onclick="document.querySelector('select').hidden=false">${label}</button>
+          <select hidden><option>라벤더</option></select>`);
+        const options = await read();
+        const open = options.step(label, "click", { free: true });
+        assert.equal(await options.perform(open), 1, opener);
+        assert.equal(await page.locator("select").isVisible(), true);
+        await page.setContent(
+          `<form><button type="submit" ${opener}>${label}</button></form>`,
+        );
+        assert.equal(await options.perform(open), 0, opener);
+        const form = await read();
+        assert.equal(form.step(label, "click").target.human, true);
+      }
+      for (const html of [
+        '<button type="button">구매하기</button>',
+        '<button type="button" aria-expanded="false">결제하기</button>',
+        '<button type="submit" aria-expanded="false">구매하기</button>',
+        '<input type="password"><button type="button" aria-haspopup="dialog">구매하기</button>',
+      ]) {
+        await page.setContent(html);
+        const blocked = await read();
+        const label = await page.locator("button").innerText();
+        assert.equal(blocked.step(label, "click").target.human, true, html);
+      }
       // 실제 판매처로 나가지 않고 같은 모의 응답을 주문 내역과 일반 글 주소에서 연다.
       for (const destination of [
+        "https://pay.naver.com/pc/history",
+        "https://pay.naver.com/pc/history?keyword=milk&page=1",
         "https://mc.coupang.com/ssr/desktop/order/list",
         "https://11st.co.kr/my11st/order/OrderList.tmall",
         "https://wikipedia.org/wiki/Point_(geometry)",
@@ -1538,6 +1570,9 @@ test(
       }
       for (const destination of [
         "https://pay.example.com/",
+        "https://pay.naver.com/pc/history?pay=1",
+        "https://pay.naver.com/pc/history/submit",
+        "https://pay.checkout.example.com/pc/history",
         ...checkoutVariants,
         "https://shop.example.org/order/submit",
         "https://shop.example.org/checkout",

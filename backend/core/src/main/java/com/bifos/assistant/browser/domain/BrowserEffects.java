@@ -28,7 +28,7 @@ public final class BrowserEffects {
         try {
             URI url = URI.create(address);
             if (url.getHost() == null || url.getRawUserInfo() != null || !List.of("https", "http").contains(url.getScheme())
-                || sensitive(url.getHost()) || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
+                || sensitiveHost(url) || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
                 return false;
             }
             // 검색어와 돌아갈 주소는 실행할 동작이 아니다. 쿼리는 이름만 검사한다.
@@ -43,6 +43,14 @@ public final class BrowserEffects {
         } catch (IllegalArgumentException ex) {
             return false;
         }
+    }
+
+
+    // 결제 서비스도 주문 내역을 제공한다. 내역 경로에서만 맨 앞의 pay 레이블을 제외한다.
+    private static boolean sensitiveHost(URI url) {
+        String host = url.getHost().toLowerCase(Locale.ROOT);
+        boolean history = "https".equals(url.getScheme()) && host.startsWith("pay.") && "/pc/history".equals(url.getRawPath());
+        return sensitive(history ? host.substring(4) : host);
     }
 
 

@@ -40,6 +40,9 @@ class BrowserEffectsTest {
             "https://shop.example.org/checkouts/cn/xyz",
             "https://shop.example.org/12345/checkouts/abc",
             "https://shop.example.org/payments/new",
+            "https://pay.naver.com/pc/history?pay=1",
+            "https://pay.naver.com/pc/history/submit",
+            "https://pay.checkout.example.com/pc/history",
             "https://paypal.com/checkoutnow",
             "https://buy.11st.co.kr/order/OrderDrawSheet.tmall")) {
             assertThat(BrowserEffects.readable(url)).as(url).isFalse();
@@ -54,6 +57,8 @@ class BrowserEffectsTest {
     void opensAndClicksOnHistoryAndArticles() {
         ActTarget link = new ActTarget("e1", "link", "내역", false, "", null);
         for (String url : List.of(
+            "https://pay.naver.com/pc/history",
+            "https://pay.naver.com/pc/history?keyword=milk&page=1",
             "https://mc.coupang.com/ssr/desktop/order/list",
             "https://11st.co.kr/my11st/order/OrderList.tmall",
             "https://wikipedia.org/wiki/Point_(geometry)",
