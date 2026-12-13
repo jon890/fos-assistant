@@ -31,6 +31,7 @@ public class AttachmentInspectService {
     private final AttachmentService attachments;
     private final AgentExecutionRepository executions;
     private final Clock clock;
+    private final MediaPipelineEvents mediaEvents;
     private final Map<Long, Budget> budgets = new HashMap<>();
 
 
@@ -63,8 +64,8 @@ public class AttachmentInspectService {
     }
 
 
-    private static void record(AgentExecution execution, AttachmentInspectRequest request, ErrorCode failure) {
-        MediaPipelineEvents.inspected(
+    private void record(AgentExecution execution, AttachmentInspectRequest request, ErrorCode failure) {
+        mediaEvents.inspected(
             execution.conversationId(), execution.id(), request.attachmentId(), request.overview(), request.region() != null, failure);
     }
 

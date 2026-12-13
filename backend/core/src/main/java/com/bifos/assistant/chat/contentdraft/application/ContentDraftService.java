@@ -59,6 +59,7 @@ public class ContentDraftService {
     private final Clock clock;
     private final ContentDraftCreationRequestRepository creationRequests;
     private final ContentDraftCreationCallRepository creationCalls;
+    private final MediaPipelineEvents mediaEvents;
 
 
     public ContentDraftView create(CurrentUser user, Long conversationId, ContentDraftInput input) {
@@ -312,7 +313,7 @@ public class ContentDraftService {
         if (!draft.expiresAt().isAfter(clock.instant()) || !references.valid(draft, prepared, true)) {
             throw ContentDraftBodies.unavailable();
         }
-        MediaPipelineEvents.draftReferenced(draft.conversationId(), draft.publicId(), revision,
+        mediaEvents.draftReferenced(draft.conversationId(), draft.publicId(), revision,
             prepared.stream().map(asset -> new DraftAssetPosition(asset.position(), asset.attachmentId())).toList());
     }
 
