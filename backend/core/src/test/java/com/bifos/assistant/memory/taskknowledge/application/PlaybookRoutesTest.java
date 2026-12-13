@@ -56,8 +56,7 @@ class PlaybookRoutesTest {
             "main", new PlaybookFile(1L, "main", "처음", 1, LocalDate.of(2026, 12, 13)),
             "other", new PlaybookFile(2L, "other", "이전 경로 편집", 2, null)));
         when(books.find("store")).thenReturn(Optional.of(first), Optional.of(next));
-        routes.withBrowser(1L, 2L, "store", () ->
-            assertThat(PlaybookRoutes.versions(routes.evaluation(1L, 2L).orElseThrow())).containsExactly("main@r1"));
+        routes.withBrowser(1L, 2L, "store", () -> assertThat(PlaybookRoutes.versions(routes.evaluation(1L, 2L).orElseThrow())).containsExactly("main@r1"));
     }
 
 

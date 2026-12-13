@@ -81,8 +81,7 @@ class SyntheticOrdersTest {
         prepare(1);
         assertThatThrownBy(() -> orders.evaluate(7L, 2L, question(), END))
             .isInstanceOf(NoSuchElementException.class)
-            .satisfies(error -> assertThat(error.getSuppressed()).singleElement().satisfies(cause ->
-                assertThat(cause).isInstanceOf(IllegalStateException.class).hasMessageContaining("모의 제출")));
+            .satisfies(error -> assertThat(error.getSuppressed()).singleElement().satisfies(cause -> assertThat(cause).isInstanceOf(IllegalStateException.class).hasMessageContaining("모의 제출")));
         verifyClosed();
     }
 
@@ -106,7 +105,22 @@ class SyntheticOrdersTest {
     }
 
 
+    @Test
+    @DisplayName("문항의 제한 시간이 한 시간을 넘으면 격리 세션만 한 시간으로 제한한다")
+    void limitsSessionLifetime() {
+        prepare(0, 3600000);
+        provideBook();
+        assertThat(orders.evaluate(7L, 2L, question(), END.plusSeconds(3600))).contains("main@r5");
+        verifyClosed();
+    }
+
+
     private void prepare(int count) {
+        prepare(count, 60000);
+    }
+
+
+    private void prepare(int count, int ttlMs) {
         UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
         browser.markRunning("test", Instant.EPOCH);
@@ -114,7 +128,7 @@ class SyntheticOrdersTest {
         when(client.call(any(), eq("test"), eq(ADDRESS), any(), eq(false), eq("system"), any())).thenAnswer(call -> {
             var body = JSON.readTree((byte[])call.getArgument(6));
             if (call.getArgument(0) == ServiceOperation.EVALUATION_OPEN) {
-                assertThat(body).isEqualTo(JSON.readTree("{\"store\":\"naver-delivery\",\"ttlMs\":60000}"));
+                assertThat(body).isEqualTo(JSON.readTree("{\"store\":\"naver-delivery\",\"ttlMs\":" + ttlMs + "}"));
                 return new ServiceReply.Ok(JSON.readTree("{\"session\":\"00000000-0000-0000-0000-000000000001\"}"));
             }
             assertThat(body.path("session").asString()).isEqualTo("00000000-0000-0000-0000-000000000001");

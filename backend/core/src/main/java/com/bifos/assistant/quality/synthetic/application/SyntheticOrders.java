@@ -28,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SyntheticOrders {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Map<String, String> STORE_SITES = loadSites();
+    private static final Duration SESSION_LIMIT = Duration.ofHours(1);
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
     private final UserBrowserRevival revival;
     private final BrowserTabControl tabs;
@@ -64,7 +65,7 @@ public class SyntheticOrders {
             throw new IllegalStateException("문항 시간이 끝났습니다.");
         }
         JsonNode opened = call(target, ServiceOperation.EVALUATION_OPEN,
-            Map.of("store", store, "ttlMs", remaining.toMillis()), remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
+            Map.of("store", store, "ttlMs", Math.min(remaining.toMillis(), SESSION_LIMIT.toMillis())), remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
         String session = UUID.fromString(opened.path("session").asString("")).toString();
         StringBuilder versions = new StringBuilder();
         try {
