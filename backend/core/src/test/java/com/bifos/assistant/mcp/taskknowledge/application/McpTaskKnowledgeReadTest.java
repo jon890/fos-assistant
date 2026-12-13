@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
 
 class McpTaskKnowledgeReadTest {
     @Test
-    @DisplayName("같은 사이트의 절 목록과 직접 읽기가 서버 배정을 따르고 반대 경로 본문을 돌려주지 않는다")
+    @DisplayName("일반 대화와 합성 평가 모두 브라우저 요령을 읽고 이전 플러그인 절을 직접 지정해도 본문을 주지 않는다")
     void filtersIndexAndDirectRead() {
         var books = mock(ServicePlaybooks.class);
         var knowledge = mock(TaskKnowledge.class);
@@ -47,9 +47,9 @@ class McpTaskKnowledgeReadTest {
         var index = json.valueToTree(Map.of("site", "store"));
         var old = json.valueToTree(Map.of("site", "store", "section", "old"));
         var search = json.valueToTree(Map.of("site", "store", "section", "browser-find"));
-        assertThat(reader.read(caller, index).toString()).contains("이전 절").doesNotContain("검색 절");
-        assertThat(reader.read(caller, old).toString()).contains("플러그인 본문");
-        assertThat(reader.read(caller, search).toString()).doesNotContain("브라우저 본문");
+        assertThat(reader.read(caller, index).toString()).contains("검색 절").doesNotContain("이전 절");
+        assertThat(reader.read(caller, old).toString()).doesNotContain("플러그인 본문");
+        assertThat(reader.read(caller, search).toString()).contains("브라우저 본문");
         routes.withBrowser(7L, 3L, "store", () -> {
             assertThat(reader.read(caller, index).toString()).contains("검색 절").doesNotContain("이전 절");
             assertThat(reader.read(caller, old)).containsEntry("isError", true);

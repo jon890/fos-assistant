@@ -51,6 +51,13 @@ public class PlaybookRoutes {
     }
 
 
+    /** 브라우저 요령을 배포한 사이트에서는 절 목록과 직접 읽기가 같은 요령을 쓴다. */
+    public static PlaybookSite ordinary(PlaybookSite source) {
+        PlaybookSite browser = select(source, true);
+        return browser.playbook().sections().isEmpty() ? source : browser;
+    }
+
+
     public static PlaybookSite select(PlaybookSite source, boolean browser) {
         Playbook book = source.playbook();
         if (book.common()) {
