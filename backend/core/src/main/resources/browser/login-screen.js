@@ -57,8 +57,11 @@
       return { top: window === window.top, ok: true };
     }
     const checked = el instanceof HTMLInputElement ? el.checked : el.getAttribute("aria-checked") === "true";
-    // 동의 낱말 확인의 재료다. 그 요소의 이름표, 안 글, 연결된 label 과 감싼 label 의 글이고, 유지 질문 단추(dialog)면 가장 가까운 대화 상자 안의 보이는 글 전체다
-    const parts = [el.getAttribute("aria-label") || "", el instanceof HTMLInputElement ? "" : el.innerText || el.textContent || ""];
+    // 동의 낱말 확인의 재료다. 그 요소의 이름표, 안 글(단추 모양 input 은 화면에 보이는 value 와 alt), 연결된 label 과 감싼 label 의 글이고,
+    // 유지 질문 단추(dialog)면 가장 가까운 대화 상자 안의 보이는 글 전체다. 칸에 넣은 값은 읽지 않는다
+    const buttonInput = el instanceof HTMLInputElement && ["submit", "button", "reset", "image"].includes(el.type);
+    const shownText = el instanceof HTMLInputElement ? (buttonInput ? `${el.value || ""} ${el.alt || ""}` : "") : el.innerText || el.textContent || "";
+    const parts = [el.getAttribute("aria-label") || "", shownText];
     for (const id of (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)) {
       const named = document.getElementById(id);
       if (named) parts.push(named.innerText || named.textContent || "");

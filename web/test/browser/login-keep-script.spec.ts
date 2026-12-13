@@ -164,6 +164,25 @@ test("모달 로그인 창의 유지 체크는 대화 상자 글을 읽지 않�
   expect(ask.consent).toContain("로그인 상태 유지");
 });
 
+test("유지 질문 단추가 글을 value 에 둔 input 이면 그 value 를 동의 낱말 확인 재료로 읽는다", async ({
+  page,
+}) => {
+  await page.setContent(
+    `<input type="submit" value="약관에 동의하고 로그인 유지">`,
+  );
+  const read = await digest(page);
+  const ask = await keep(
+    page,
+    read,
+    find(read, "약관에 동의하고 로그인 유지"),
+    "keep",
+    true,
+  );
+
+  expect(ask.ok).toBe(true);
+  expect(ask.consent).toBe("약관에 동의하고 로그인 유지");
+});
+
 test("markKeep 은 같은 요소에만 켰다는 표시를 남긴다", async ({ page }) => {
   await page.setContent(
     `<label><input type="checkbox" id="k"> 로그인 상태 유지</label>`,
