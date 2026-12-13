@@ -4,6 +4,7 @@
 - Date: 2026-11-10
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
+- **개정(2026-12-13, 사용자 결정)**: [ADR-20261213 / api-plugins-browser-playbooks](ADR-20261213-api-plugins-browser-playbooks.md)가 네이버 전용 플러그인과 화면 읽기 방식을 대체한다. 기존 경로는 새 구매 경로의 검증과 전환이 끝날 때까지 쓴다. 공통 도구 선언과 사람이 있는 실행의 판정 근거는 적용한다.
 - **현재 규칙의 원본**: [네이버 쇼핑 플러그인](../features/connectors/naver-shopping/README.md), 스펙 [`docs/features/connectors/naver-shopping/spec.md`](../features/connectors/naver-shopping/spec.md)(사용자 확인 2026-11-10), 설계 [`design.md`](../features/connectors/naver-shopping/design.md)
 - 개정 2026-12-01: 지난 구매 내역 도구 `find_shopping_purchases` 는 사람이 없는 실행에서도 부른다([네이버 쇼핑 스펙의 DECISION38](../features/connectors/naver-shopping/spec.md#결정), 사용자 2026-12-01). 아래 「쇼핑 도구는 사람이 연 대화에서만 부른다」 는 그 도구를 뺀 나머지에 적용한다. 그 도구는 결제 내역 화면을 읽고, 화면 넘기기와 사람 잠금은 다른 도구와 같다.
 - 개정 2026-11-21: 요청당 검색 횟수는 [네이버 쇼핑 스펙의 DECISION34](../features/connectors/naver-shopping/spec.md#결정)가 대체한다. 아래의 검색 한 번은 도구 호출 하나가 읽는 첫 페이지 범위에 해당한다.

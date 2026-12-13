@@ -27,7 +27,10 @@ serialized = json.dumps(produced, ensure_ascii=False, indent=2) + "\n"
 target = REPO / "test/resources/connector-argument-catalog.json"
 if "--check" in sys.argv:
     if target.read_text() != serialized:
-        raise SystemExit("카탈로그 계약 자료가 실제 Python producer와 다르다")
+        raise SystemExit(
+            f"카탈로그 계약 자료가 실제 Python producer와 다르다. {target.relative_to(REPO)}\n"
+            "저장소 루트에서 다시 만들기: python3 hermes/tests/fixtures/export_argument_catalog.py"
+        )
 else:
     target.write_text(serialized)
 
@@ -50,6 +53,9 @@ with tempfile.TemporaryDirectory() as temporary:
     target = REPO / "test/resources/connector-argument-masked-catalog.json"
     if "--check" in sys.argv:
         if target.read_text() != serialized:
-            raise SystemExit("가림 회귀 자료가 실제 Python producer와 다르다")
+            raise SystemExit(
+                f"가림 회귀 자료가 실제 Python producer와 다르다. {target.relative_to(REPO)}\n"
+                "저장소 루트에서 다시 만들기: python3 hermes/tests/fixtures/export_argument_catalog.py"
+            )
     else:
         target.write_text(serialized)

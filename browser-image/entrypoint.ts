@@ -24,6 +24,7 @@ import {
 import { constants as osConstants } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
+import { Dialogs } from "./service/dialogs.ts";
 
 // Chrome은 정상 종료에서도 이 잠금을 남긴다. 잠금에는 앞 컨테이너의 호스트 이름이 적혀 있어,
 // 지우지 않으면 다음 컨테이너의 Chrome이 다른 컴퓨터가 쓰는 프로필로 보고 종료 코드 21로 끝난다.
@@ -354,6 +355,7 @@ export function serviceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /** 브라우저 서비스를 띄우고, 끝나거나 답하지 않으면 다시 띄운다. 거듭 죽으면 failed 가 끝난다. */
 export class ServiceSupervisor {
+  private readonly dialogs?: Dialogs;
   private readonly host: EntrypointHost;
   private readonly command: string[];
   private readonly key: string | null;
@@ -374,6 +376,7 @@ export class ServiceSupervisor {
     this.command = command;
     this.key = key;
     this.port = servicePort;
+    this.dialogs = host.startDialogs?.(key, servicePort - 1);
     this.failed = this.loop();
   }
 
@@ -381,7 +384,7 @@ export class ServiceSupervisor {
     while (!this.stopped) {
       const child = this.host.spawnService(
         this.command,
-        { env: serviceEnv(this.host.env) },
+        { env: serviceEnv(this.host.env), dialogs: this.dialogs },
         this.key,
       );
       this.child = child;
@@ -435,6 +438,7 @@ export class ServiceSupervisor {
 
   /** 다시 띄우기를 멈추고 지금 서비스를 끈다. */
   async stop(): Promise<void> {
+    this.dialogs?.close();
     this.stopped = true;
     if (this.child !== null)
       await stopChildren([["browser-service", this.child]]);
@@ -463,6 +467,7 @@ export async function stopChildren(
 /** main 이 바깥 세계와 닿는 곳이다. 테스트가 대역으로 바꾼다. */
 export interface EntrypointHost {
   env: NodeJS.ProcessEnv;
+  startDialogs?(key: string | null, port: number): Dialogs | undefined;
   startDisplay(): Promise<{ child: Child; display: string | null }>;
   spawn(
     command: string[],
@@ -471,7 +476,7 @@ export interface EntrypointHost {
   /** 서비스를 띄우고 열쇠 글을 fd 3 의 파이프로 넘긴 뒤 닫는다. 열쇠가 없으면 바로 닫는다. */
   spawnService(
     command: string[],
-    options: { env: NodeJS.ProcessEnv },
+    options: { env: NodeJS.ProcessEnv; dialogs?: Dialogs },
     key: string | null,
   ): Child;
   /** loopback 의 살아 있음 확인이 시간 안에 답하면 true 다. */
@@ -484,6 +489,7 @@ export interface EntrypointHost {
 
 export const nodeHost: EntrypointHost = {
   env: process.env,
+  startDialogs: Dialogs.start,
   startDisplay,
   holdProfile,
   spawn: (command, options) =>
@@ -492,8 +498,15 @@ export const nodeHost: EntrypointHost = {
     // 서비스의 오류 출력은 컨테이너 로그로 둔다. 거절과 실패의 종류만 적고 내용은 적지 않는다
     const service = spawn(command[0], command.slice(1), {
       env: options.env,
-      stdio: ["ignore", "ignore", "inherit", "pipe"],
+      stdio: [
+        "ignore",
+        "ignore",
+        "inherit",
+        "pipe",
+        options.dialogs ? "ipc" : "ignore",
+      ],
     });
+    options.dialogs?.bind(service);
     const pipe = service.stdio[3] as NodeJS.WritableStream & {
       on(event: "error", listener: () => void): void;
     };

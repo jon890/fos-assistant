@@ -15,6 +15,8 @@
 // 판정 규칙
 //   1. 브랜치 보호의 필수 검사 이름을 읽고 현재 head 의 check run 과 이름으로 대조한다.
 //      조회가 실패하거나 필수 검사가 0개면 통과와 구분되지 않아 판정하지 않는다(종료 코드 2).
+//      마지막 head 재조회 때 검사:전체 라벨이 있으면 CI 경로 판정이 선택한 e2e-tests 와 모바일·데스크톱의 모든 browser shard 도 필수다.
+//      요약 검사가 성공해도 실제 job 이 없거나 실행 중이면 대기하고, 건너뛰거나 실패하면 막는다.
 //   2. 미해결 리뷰 스레드, Draft, mergeStateStatus 를 본다.
 //      필수가 아닌 claude-review 만 실패해 UNSTABLE 이면 CLEAN 과 같이 본다. 필수가 아닌 검사가 도는 중이면 기다린다.
 //      CLEAN 과 그 UNSTABLE 이 아닌 mergeStateStatus 는 모두 막힘이다.
@@ -26,6 +28,8 @@
 //
 // CI 가 돈 기준 main 은 PR 의 merge 커밋 부모가 아니라 가장 이른 workflow run 생성과 검사 시작 시각의 main 으로 정한다.
 // refs/pull/N/merge 는 main 이 움직이면 GitHub 가 다시 만들어 그때의 base 를 git 에서 읽을 수 없다.
+import { classify, FULL_LABEL } from "../ci/ci-paths.mjs";
+import { REQUIRED, SHARDS } from "../ci/ci-required.ts";
 import { collectFacts, LookupError, realRun } from "./merge-ready-collect.mjs";
 export { LookupError, realRun } from "./merge-ready-collect.mjs";
 import { readFileSync, realpathSync } from "node:fs";
@@ -204,13 +208,29 @@ export function pendingOthers(required, runs) {
   ];
 }
 
+function requiredChecks({ required, labels, prFiles }) {
+  if (!labels?.some((label) => label.name === FULL_LABEL)) return required;
+  const { browser, e2e } = classify(prFiles);
+  const shards = REQUIRED.flatMap(({ shards }) =>
+    browser.run && shards
+      ? Array.from(
+          { length: SHARDS },
+          (_, i) => `browser-${shards}-shard-${i + 1}`,
+        )
+      : [],
+  );
+  return [
+    ...new Set([...required, ...(e2e.run ? ["e2e-tests"] : []), ...shards]),
+  ];
+}
+
 /**
  * 모은 사실로 판정 하나를 낸다. 순서가 곧 우선순위다.
- * input: { required, runs, isDraft, mergeable, mergeStateStatus, unresolvedThreads, containsMain, remergeReasons, headRefOid, headRecheck }
+ * input: { prFiles, labels, required, runs, isDraft, mergeable, mergeStateStatus, unresolvedThreads, containsMain, remergeReasons, headRefOid, headRecheck }
  */
 export function decide(input) {
+  const required = requiredChecks(input);
   const {
-    required,
     runs,
     isDraft,
     mergeable,
@@ -303,10 +323,11 @@ export function execute(
     error(caught.message);
     return EXIT.LOOKUP;
   }
-  const { pending, failed } = checkRequired(facts.required, facts.runs);
+  const required = requiredChecks(facts);
+  const { pending, failed } = checkRequired(required, facts.runs);
   log(`head: ${facts.headRefOid}`);
   log(
-    `필수 검사 ${facts.required.length}개: 통과 ${facts.required.length - pending.length - failed.length}, 도는 중 ${pending.length}, 실패 ${failed.length}`,
+    `필수 검사 ${required.length}개: 통과 ${required.length - pending.length - failed.length}, 도는 중 ${pending.length}, 실패 ${failed.length}`,
   );
   log(
     `Draft: ${facts.isDraft ? "예" : "아니오"}, mergeable: ${facts.mergeable}, mergeStateStatus: ${facts.mergeStateStatus}`,
