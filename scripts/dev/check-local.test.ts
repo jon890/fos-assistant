@@ -99,7 +99,7 @@ test("--all 이거나 비교 기준이 없으면 특정 경로의 테스트도 �
 });
 
 test("플러그인 README 변경은 계약 검사를 고르고 이름이 비슷한 경로는 건너뛴다", () => {
-  assert.deepEqual(fastPlan(["connectors/demo/README.md"]).tests, [
+  assert.deepEqual(fastPlan(["connectors/gmail/README.md"]).tests, [
     "connector-contract",
   ]);
   assert.deepEqual(fastPlan(["connectors-extra/demo/README.md"]).tests, []);
