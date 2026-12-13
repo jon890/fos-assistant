@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
+import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -27,7 +28,20 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserOwnership {
 
+    private final ReloginGate gate;
     private final BrowserHumanCharge charge;
+
+
+    public boolean rejectInput(Long userId) {
+        return !gate.reserveInput(userId);
+    }
+
+
+    public void finishInput(Long userId) {
+        gate.leaveCard(userId);
+    }
+
+
     private final BrowserTurns turns;
     /** 띠의 일 이름이다. {@code connector} 가 구현하고 그 빈이 이 판정에 기대므로 늦게 받는다. */
     private final ObjectProvider<BrowserOwnerLabels> labels;

@@ -115,13 +115,13 @@ class ApprovalRetryTextTest {
 
     private static WorkTreeItem approval(String label, String refusal) {
         return new WorkTreeItem("approval:" + A1, WorkTreeKindView.APPROVAL, WorkTreeColumnView.WAITING, label, null, Instant.EPOCH,
-            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, label, null, null, null, null, refusal, true), List.of(), null, false, false, List.of());
+            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, label, null, null, null, null, refusal, true, null), List.of(), null, false, false, List.of());
     }
 
 
     private static WorkTreeItem task(String title, WorkTreeStep step, boolean ended) {
         return new WorkTreeItem("work:7", WorkTreeKindView.TASK, WorkTreeColumnView.WAITING, title, null, Instant.EPOCH,
-            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, null, null, null, null, null, step.refusal(), step.retry()), List.of(step), null, false, ended,
+            new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, null, null, null, null, null, step.refusal(), step.retry(), null), List.of(step), null, false, ended,
             List.of());
     }
 

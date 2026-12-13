@@ -27,5 +27,9 @@ public enum HandoffOutcome {
      * 하위 작업의 막힌 주문서 준비 넘기기를 「다시 하기」 로 닫았다. 그 하위 작업이 같은 카드와 같은 준비 권한으로 주문서 준비를 처음부터 다시 한다
      * (docs/features/connectors/purchase-flow/design.md 의 「막힌 넘기기의 다시 하기」).
      */
-    RETRY
+    RETRY,
+    /** 로그인 조작 기한이 지났다. */
+    LOGIN_EXPIRED,
+    /** 기다리던 일이 이미 끝났다. */
+    INVALID
 }

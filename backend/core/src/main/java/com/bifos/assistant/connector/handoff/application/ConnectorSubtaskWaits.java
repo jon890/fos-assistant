@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -12,6 +13,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorApprovalResum
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -22,7 +24,6 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -104,7 +105,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     @Override
     @Transactional
     public String resumeInput(Long subtaskId, Instant since) {
-        Read read = read(subtaskId, since);
+        SubtaskWaitRead read = read(subtaskId, since);
         if (!read.delivered().isEmpty()) {
             results.markDelivered(read.delivered(), clock.instant());
         }
@@ -126,9 +127,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     public void close(Long userId, Long subtaskId) {
-        List<ConnectorAction> rows = actions.findOfSubtask(subtaskId).stream()
-            .filter(action -> Objects.equals(action.userId(), userId))
-            .toList();
+        List<ConnectorAction> rows = actions.findOwnedBySubtask(userId, subtaskId);
         // 그만두기는 이어 가는 실행이 없어 남긴 탭을 놓을 쪽이 없다. 닫으면서 함께 놓는다(DelegatedTaskStop 과 같다)
         rows.stream().filter(ConnectorSubtaskWaits::openHandoff)
             .forEach(action -> transactions.executeWithoutResult(status -> handoffs.close(action, true, HandoffOutcome.STOPPED)));
@@ -153,15 +152,39 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
-    private Read read(Long subtaskId, Instant since) {
+    SubtaskWaitRead read(Long subtaskId, Instant since) {
         boolean human = false;
         boolean executing = false;
         List<String> inputs = new ArrayList<>();
         List<String> delivered = new ArrayList<>();
+        List<UUID> openCards = new ArrayList<>();
+        List<UUID> approvalsToShow = new ArrayList<>();
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             ActionStatus status = action.status();
+            if (status == null && ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId()) && "site_change".equals(action.toolName())) {
+                if (!actions.inCurrentAttempt(subtaskId, action.originExecutionId())) {
+                    continue;
+                }
+                // 선택을 접수한 뒤 새 로그인 카드가 저장될 때까지도 기존 작업을 끝내지 않는다.
+                if (action.decidedAt() == null && action.expiresAt().isAfter(clock.instant())) {
+                    human = true;
+                    openCards.add(action.publicId());
+                } else if ("PENDING".equals(action.loginDispatch()) || "CLAIMED".equals(action.loginDispatch())) {
+                    executing = true;
+                } else if (after(action.decidedAt() == null ? action.expiresAt() : action.decidedAt(), since)) {
+                    inputs.add("DONE".equals(action.loginDispatch()) ? "사이트 변경 요청을 처리했다. 로그인 결과를 확인해 이어 간다."
+                        : "사이트 변경 요청이 끝났고 로그인을 시작하지 않았다. 자동으로 다시 요청하지 않는다.");
+                }
+                continue;
+            }
+            boolean pending = status == ActionStatus.PENDING && (action.expiresAt() == null || action.expiresAt().isAfter(clock.instant()));
+            if (pending || status == ActionStatus.WAITING || status == ActionStatus.EXECUTING
+                || status == ActionStatus.UNKNOWN && action.acknowledgedAt() == null) {
+                approvalsToShow.add(action.publicId());
+            }
             // 수명이 끝나 실패한 승인의 넘기기는 열린 채 남아도 더 이어 갈 수 없다. 사람 손으로 보지 않고 실패 결과로 마무리하게 한다
-            if (openHandoff(action) && status != ActionStatus.FAILED) {
+            if (openHandoff(action) && status != ActionStatus.FAILED && status != ActionStatus.EXECUTING) {
+                openCards.add(action.publicId());
                 human = true;
                 continue;
             }
@@ -170,7 +193,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 continue;
             }
             switch (status) {
-                case PENDING -> human = true;
+                case PENDING -> human |= pending;
                 case EXECUTING -> executing = true;
                 case WAITING -> {
                     // 기준 실행 뒤에 이어 갈 수 있게 된 기다림만 넘긴다. 앞 실행이 이어 가지 못하고 같은 기다림이 남았으면(사람이 브라우저를 쥐고 있는 등)
@@ -217,7 +240,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        return new Read(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered);
+        return new SubtaskWaitRead(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered, openCards, approvalsToShow);
     }
 
 
@@ -296,10 +319,5 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     /** 기준 실행이 시작한 뒤의 시각인가. 기준이 없으면 끝난 것은 모두 넘긴다. */
     private static boolean after(Instant at, Instant since) {
         return at != null && (since == null || !at.isBefore(since));
-    }
-
-
-    /** @param delivered 넘길 글에 넣은 실행한 승인 줄의 공개 번호. 자동 turn 이 다시 내지 않게 전했다고 적는다 */
-    private record Read(SubtaskWaitState state, List<String> delivered) {
     }
 }

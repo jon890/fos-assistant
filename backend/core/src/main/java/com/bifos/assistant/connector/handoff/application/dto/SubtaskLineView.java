@@ -14,6 +14,7 @@ import java.util.UUID;
  * @param asks 이 줄의 하위 작업 실행(자신과 손자)이 올린 질문. 올린 순서다
  * @param report 맡은 에이전트가 {@code agent_report} 로 남긴 마지막 보고. 없으면 null
  * @param stepCount 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
+ * @param loginExpiredSubtaskId 로그인 기한이 지나 끝난 줄 또는 그 결과를 기다리다 못 한 줄의 최초 만료 작업 번호
  * @param timedOut 시간 지남 줄의 까닭. 브라우저 차례를 너무 오래 기다려 포기했으면 {@code BROWSER} 이고, 그 밖에는 null
  * (docs/features/browser/browser-lock/design.md 의 「기다림과 포기」)
  */
@@ -29,11 +30,14 @@ public record SubtaskLineView(
     List<WorkAskView> asks,
     SubtaskReportView report,
     long stepCount,
+    Long loginExpiredSubtaskId,
     String timedOut) {
 
 
     /** 브라우저 차례를 너무 오래 기다려 시간 지남이 된 줄이다. */
     public static final String TIMED_OUT_BROWSER = "BROWSER";
+    /** 로그인 기한이 지나 끝난 줄이다. */
+    public static final String TIMED_OUT_LOGIN = "LOGIN";
 
     public SubtaskLineView {
         handoffIds = List.copyOf(handoffIds);

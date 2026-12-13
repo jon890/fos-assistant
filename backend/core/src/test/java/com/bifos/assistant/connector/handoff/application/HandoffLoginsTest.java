@@ -66,15 +66,17 @@ class HandoffLoginsTest {
     private final HandoffRelogins relogins = mock(HandoffRelogins.class);
     private final LoginApprovals approvals = mock(LoginApprovals.class);
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
+    private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final LoginWaits follows = new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC());
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
-        mock(HandoffLoginTurns.class), simpleAuths, follows, mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class),
+        turns, simpleAuths, follows, mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class),
         mock(ConversationNotices.class), mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class));
 
 
     @BeforeEach
     void setUp() {
         when(gate.enterCard(anyLong())).thenReturn(true);
+        when(turns.touched(any())).thenReturn(true);
     }
 
 

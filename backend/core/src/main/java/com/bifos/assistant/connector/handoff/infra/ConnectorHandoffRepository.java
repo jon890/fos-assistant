@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -106,11 +107,53 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     boolean existsOpenInTree(@Param("rootId") Long rootId, @Param("need") HandoffNeed need);
 
 
+    /** 같은 작업의 이전 시도와 현재 시도가 다시 위임한 실행을 구분한다. 부모는 자식보다 먼저 저장된다. */
+    default boolean inCurrentAttempt(Long subtaskId, Long originId) {
+        Long current = currentRun(subtaskId);
+        if (current == null) {
+            return false;
+        }
+        Long id = originId;
+        while (id != null && id > current) {
+            id = parentInSubtask(subtaskId, id);
+        }
+        return current.equals(id);
+    }
+
+
+    @Query("select s.currentExecutionId from DelegatedSubtask s where s.id = :subtaskId")
+    Long currentRun(@Param("subtaskId") Long subtaskId);
+
+
+    @Query("""
+            select e.parentExecutionId from AgentExecution e, DelegatedSubtask s
+            where e.id = :id and e.parentExecutionId < e.id and e.subtaskId = :subtaskId and s.id = :subtaskId
+              and e.userId = s.userId and e.conversationId = s.conversationId
+            """)
+    Long parentInSubtask(@Param("subtaskId") Long subtaskId, @Param("id") Long id);
+
+
+    /** 작업을 그만둘 때는 이 작업이 직접 연 카드만 정리한다. 다른 작업에서 빌려 온 로그인은 닫지 않는다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and (a.status is not null or a.handoff.need is not null)
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId
+                and e.userId = a.userId and e.conversationId = a.conversationId)
+            order by a.id
+            """)
+    List<ConnectorAction> findOwnedBySubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
+
+
     /** 그 하위 작업의 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 만든 넘기기와 승인 줄이다. 번호 순이다. */
     @Query("""
             select a from ConnectorAction a
-            where (a.status is not null or a.handoff.need is not null)
-              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            where (a.status is not null or a.handoff.need is not null
+                or (a.connectorId = 'fos-assistant' and a.toolName = 'site_change' and a.bodyErasedAt is null))
+              and (exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId and e.userId = a.userId
+                  and e.conversationId = a.conversationId)
+                or exists (select s.id from DelegatedSubtask s where s.id = :subtaskId and s.userId = a.userId
+                  and s.loginWaitHandoffId = a.publicId and s.loginWaitExecutionId = a.originExecutionId
+                  and (s.status = PAUSED or (s.status in (WAITING, RUNNING) and a.handoff.closedAt is not null))))
             order by a.id
             """)
     List<ConnectorAction> findOfSubtask(@Param("subtaskId") Long subtaskId);
@@ -188,7 +231,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     /** 그 사용자의 그 대화에서 넘기기나 승인이 있었던 줄이다. 맡긴 일 카드가 읽는다. 본문 칸은 읽지 않는다. */
     @Query("select new com.bifos.assistant.connector.handoff.domain.TaskActionRow("
         + " a.publicId, a.originExecutionId, a.connectorId, a.status, a.handoff.need, a.handoff.at, a.handoff.closedAt,"
-        + " a.handoff.outcome, a.errorCode, a.acknowledgedAt, a.executedAt, a.decidedAt)"
+        + " a.handoff.outcome, a.errorCode, a.acknowledgedAt, a.executedAt, a.decidedAt, a.loginReplacementId)"
         + " from ConnectorAction a"
         + " where a.userId = :userId and a.conversationId = :conversationId"
         + " and (a.handoff.need is not null or a.status is not null)"
@@ -257,4 +300,68 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
               )
             """)
     List<ConnectorAction> findOpenInTree(@Param("rootId") Long rootId);
+
+
+    /** 성공 확인을 먼저 저장한 로그인은 만료나 교체가 닫지 못한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = 'CONFIRMED'
+        where a.publicId = :card and a.userId = :owner and a.handoff.need = LOGIN
+        and a.handoff.closedAt is null and a.loginDispatch is null
+        """)
+    int confirmLogin(@Param("card") UUID card, @Param("owner") Long owner);
+
+
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = :next where a.publicId = :card and a.userId = :owner
+        and a.handoff.need = LOGIN and a.handoff.closedAt is null and a.loginDispatch = :expected
+        """)
+    int changeLoginDispatch(@Param("card") UUID card, @Param("owner") Long owner,
+        @Param("expected") String expected, @Param("next") String next);
+
+
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = 'CONFIRMED' where a.handoff.need = LOGIN
+        and a.handoff.closedAt is null and a.loginDispatch = 'CLOSING'
+        """)
+    int recoverConfirmedLogins();
+
+
+    @Query("""
+        select a from ConnectorAction a where a.id > :afterId and a.handoff.need = LOGIN
+        and a.handoff.closedAt is null and (:enabled = true or a.loginDispatch = 'CONFIRMED') order by a.id
+        """)
+    List<ConnectorAction> findOpenLoginsAfter(@Param("afterId") Long afterId, @Param("enabled") boolean enabled, Pageable pageable);
+
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginActivityAt = :now
+        where a.id = :id and a.userId = :userId and a.handoff.need = LOGIN and a.handoff.closedAt is null
+        and coalesce(a.loginActivityAt, a.handoff.at) = :observedAt and :now >= :observedAt
+        """)
+    int touchLogin(@Param("id") Long id, @Param("userId") Long userId, @Param("observedAt") Instant observedAt, @Param("now") Instant now);
+
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginReplacementId = :replacementId
+        where a.id = :id and a.userId = :userId and a.handoff.need = LOGIN and a.handoff.closedAt is null
+        and coalesce(a.loginActivityAt, a.handoff.at) = :observedAt
+        and (a.status is null or a.status not in (EXECUTING, WAITING, PENDING))
+        and a.loginDispatch is null
+        """)
+    int closeLogin(@Param("id") Long id, @Param("userId") Long userId, @Param("observedAt") Instant observedAt, @Param("now") Instant now,
+        @Param("outcome") HandoffOutcome outcome, @Param("replacementId") UUID replacementId);
+
+
+    @Query("""
+        select a from ConnectorAction a where a.userId = :userId and a.conversationId = :conversationId
+        and a.handoff.need = LOGIN and a.handoff.closedAt is not null
+        and (a.handoff.outcome in (LOGIN_EXPIRED, INVALID) or a.loginReplacementId is not null)
+        order by a.id desc
+        """)
+    List<ConnectorAction> closedLogins(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
 }

@@ -67,8 +67,9 @@ class HandoffLoginSignalsTest {
     private final ConversationNotices notices = mock(ConversationNotices.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
-        mock(ProviderLogins.class), mock(HandoffLoginTurns.class), mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class),
+        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class),
             Clock.systemUTC()),
         follow, buttons, openings, notices, users, transactions, mock(BackgroundTasks.class));
     private ConnectorAction open;
@@ -78,6 +79,7 @@ class HandoffLoginSignalsTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         when(gate.enterCard(anyLong())).thenReturn(true);
+        when(turns.touched(any())).thenReturn(true);
         doAnswer(call -> {
             ((Consumer<TransactionStatus>)call.getArgument(0)).accept(mock(TransactionStatus.class));
             return null;

@@ -224,6 +224,27 @@ public class ConnectorAction {
     @Embedded
     private ActionGrant grant;
 
+    @Column(name = "login_activity_at", updatable = false)
+    private Instant loginActivityAt;
+
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "login_replacement_id", updatable = false, columnDefinition = "BINARY(16)")
+    private UUID loginReplacementId;
+
+    @Column(name = "login_dispatch", updatable = false, length = 16)
+    private String loginDispatch;
+
+
+    public Instant loginActivityAt() {
+        return loginActivityAt == null ? handoff.at() : loginActivityAt;
+    }
+
+
+    /** 승인 상태를 만들지 않는 내부 선택 카드다. */
+    public void siteChoiceUntil(Instant deadline) {
+        expiresAt = deadline;
+    }
+
 
     /**
      * 판정 한 줄이다. 인자 원문과 승인 상태는 담지 않는다.
