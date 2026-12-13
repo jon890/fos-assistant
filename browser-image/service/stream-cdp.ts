@@ -43,15 +43,21 @@ export class ScreenCdp {
       this.lost();
     });
     socket.on("message", (bytes) => {
-      const { id, method, params, error, result } = JSON.parse(
-        bytes.toString(),
-      );
-      if (method) this.event(method, params);
-      else {
-        const job = this.pending.get(id);
-        this.pending.delete(id);
-        if (error) job?.reject(new Error("cdp"));
-        else job?.resolve(result);
+      // 탭 탐색과 확인 창 구독도 이 콜백에서 돈다. 파싱이나 사건 처리 실패는 이 연결에만 가둔다.
+      try {
+        const { id, method, params, error, result } = JSON.parse(
+          bytes.toString(),
+        );
+        if (method) this.event(method, params);
+        else {
+          const job = this.pending.get(id);
+          this.pending.delete(id);
+          if (error) job?.reject(new Error("cdp"));
+          else job?.resolve(result);
+        }
+      } catch {
+        // close 사건이 대기 중인 명령을 거절하고 구독자에게 연결 끊김을 알린다.
+        socket.terminate();
       }
     });
   }

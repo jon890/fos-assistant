@@ -86,3 +86,53 @@ test("확인 창을 보관하고 전달하는 모듈에는 파일 쓰기와 로�
     /\b(?:node:)?fs\b|console\.|process\.std(?:out|err)|action-log|writeFile/,
   );
 });
+
+test("CDP 메시지 파싱이나 탭 탐색과 확인 창 처리에 실패해도 해당 연결만 끊는다", async (t) => {
+  const { once } = await import("node:events");
+  const { WebSocketServer } = await import("ws");
+  const { ScreenCdp: Connection } = await import("../service/stream-cdp.ts");
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await once(server, "listening");
+  const life = new AbortController();
+  t.after(() => {
+    life.abort();
+    for (const client of server.clients) client.terminate();
+    server.close();
+  });
+  async function connect() {
+    const connected = once(server, "connection");
+    const { port } = server.address() as { port: number };
+    const cdp = await Connection.connect("ws://127.0.0.1:" + port, life.signal);
+    const [peer] = await connected;
+    return { cdp, peer };
+  }
+  const healthy = await connect();
+  const dialogs = new Dialogs();
+  t.after(() => dialogs.close());
+  for (const message of [
+    "{",
+    JSON.stringify({ method: "Target.targetCreated" }),
+    JSON.stringify({ method: "Page.javascriptDialogOpening" }),
+  ]) {
+    const { cdp, peer } = await connect();
+    if (message.includes("Page.")) dialogs.track("A", cdp);
+    else
+      cdp.event = () => {
+        throw new Error("탐색 실패");
+      };
+    const lost = Promise.withResolvers<void>();
+    const cleanup = cdp.lost;
+    cdp.lost = () => {
+      cleanup();
+      lost.resolve();
+    };
+    peer.send(message);
+    await lost.promise;
+  }
+  const received = Promise.withResolvers<string>();
+  healthy.cdp.event = (method) => received.resolve(method);
+  healthy.peer.send(
+    JSON.stringify({ method: "Page.javascriptDialogClosed", params: {} }),
+  );
+  assert.equal(await received.promise, "Page.javascriptDialogClosed");
+});
