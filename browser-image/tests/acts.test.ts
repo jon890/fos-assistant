@@ -1841,6 +1841,7 @@ test(
         <details><summary>구매하기</summary></details>
         <button type="button" aria-haspopup="dialog">구매하기</button>
         <a href="/checkout">바로 구매</a>
+        <nav><a href="/help">결제</a></nav>
         <a href="/checkout?submit=1">바로구매</a>
         <a href="https://other.invalid/checkout">구매하기</a>
         <form><button>바로구매</button></form>
@@ -1862,6 +1863,11 @@ test(
         assert.ok(row.human_only || row.effect === "locked");
         assert.doesNotMatch(row.effect, /^purchase-/);
       }
+      await page.setContent('<h2>결제 수단</h2><a href="/confirm">결제</a>');
+      const checkout = (await page.evaluate(pageExpression())) as {
+        payment_screen: boolean;
+      };
+      assert.equal(checkout.payment_screen, true);
     } finally {
       await browser.close();
     }

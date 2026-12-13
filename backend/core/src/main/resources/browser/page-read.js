@@ -337,7 +337,7 @@
       ) &&
       (paymentArea ||
         (el.form && el.type === "submit") ||
-        !el.hasAttribute("aria-expanded"))
+        (el.matches(keySelector) && !el.hasAttribute("aria-expanded")))
     );
   });
   const paymentScreen =
