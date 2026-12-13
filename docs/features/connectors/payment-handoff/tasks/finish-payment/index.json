@@ -1,0 +1,91 @@
+{
+  "name": "finish-payment",
+  "description": "결제 넘기기 PR1: 만료를 알아채 새 화면을 띄우고, 본인 확인은 사람에게 두고, 확정 단추와 팝업까지 정리해 결제를 끝까지 마친다",
+  "pr_scope": "결제 묶음 저장, 열기와 마침 단추의 화면 판단, 내역 대조, 다시 누르기와 다시 열기, 새 승인 카드 연결, 넘긴 동안의 화면 조작 거절과 키패드 표시, 확정 단추와 팝업 정리, 시간 제한과 기동 정리를 backend 와 웹 열기 호출 하나로 완성한다.",
+  "deferred": [
+    {
+      "what": "PR2 다시 알림(3, 10, 25분)과 30분에 할 일로 내리기, 할 일의 지금 하기",
+      "why": "스펙 DECISION14 가 결제를 끝까지 마치는 일과 알림을 따로 검증하게 나눴다",
+      "after": "이 PR 의 결제 묶음 칸과 PaymentFlows 상태 전이가 머지된 뒤"
+    },
+    {
+      "what": "PR3 넘겨받은 화면의 만료 한 줄, 결제 할 일의 지금 하기 단추, 나중에 하기 글",
+      "why": "화면 층은 web PR 로 나눈다(AGENTS.md 의 층 나눔)",
+      "after": "PR2 의 할 일 응답 칸이 머지된 뒤"
+    }
+  ],
+  "status": "in_progress",
+  "created_at": "2026-12-13",
+  "spec": "docs/features/connectors/payment-handoff/spec.md",
+  "design": "docs/features/connectors/payment-handoff/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3",
+    "REQ4",
+    "REQ5",
+    "REQ6"
+  ],
+  "total_phases": 6,
+  "current_phase": 2,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ3"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ3"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ3"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4",
+        "REQ5",
+        "REQ6"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ3"
+      ]
+    },
+    {
+      "number": 6,
+      "file": "phase-06.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4",
+        "REQ6"
+      ]
+    }
+  ]
+}

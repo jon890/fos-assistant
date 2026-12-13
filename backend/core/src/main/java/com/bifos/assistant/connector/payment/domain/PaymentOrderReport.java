@@ -1,0 +1,34 @@
+package com.bifos.assistant.connector.payment.domain;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * 비서가 결제 내역과 주문 내역을 읽어 보고한 주문 후보다. 글은 모델이 화면에서 읽은 값이다.
+ *
+ * @param readable 읽을 내역을 모두 읽었는가. 하나라도 읽지 못했으면 거짓이다
+ */
+public record PaymentOrderReport(boolean readable, List<Line> orders) {
+
+    public PaymentOrderReport {
+        orders = orders == null ? List.of() : List.copyOf(orders);
+    }
+
+
+    /** 내역의 출처다. */
+    public enum Source {
+        PAYMENTS,
+        ORDERS
+    }
+
+
+    /**
+     * 주문 한 줄이다. 시각이 보이면 {@code orderedAt}, 날짜만 보이면 {@code orderedOn} 을 담는다.
+     *
+     * @param quantity 보이지 않으면 null
+     * @param amountKrw 보이지 않으면 null
+     */
+    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status) {
+    }
+}
