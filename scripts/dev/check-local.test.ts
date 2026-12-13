@@ -89,6 +89,7 @@ test("--all 이거나 비교 기준이 없으면 특정 경로의 테스트도 �
     "purge-classification",
     "eval-bundles",
     "profile-install",
+    "connector-contract",
     "plugin-catalog",
     "contract-fragments",
   ];
@@ -97,13 +98,24 @@ test("--all 이거나 비교 기준이 없으면 특정 경로의 테스트도 �
   assert.deepEqual(fastPlan([]).tests, []);
 });
 
-test("플러그인 버전 파일, CHANGELOG, assistant.json 이 바뀌면 인자 카탈로그 테스트만 돈다", () => {
+test("플러그인 README 변경은 계약 검사를 고르고 이름이 비슷한 경로는 건너뛴다", () => {
+  assert.deepEqual(fastPlan(["connectors/gmail/README.md"]).tests, [
+    "connector-contract",
+  ]);
+  assert.deepEqual(fastPlan(["connectors-extra/demo/README.md"]).tests, []);
+});
+
+test("플러그인 버전 파일, CHANGELOG, assistant.json 이 바뀌면 계약과 인자 카탈로그를 함께 검사한다", () => {
   for (const file of [
     "connectors/gmail/.claude-plugin/plugin.json",
     "connectors/naver-blog/CHANGELOG.md",
     "connectors/tossinvest/assistant.json",
   ]) {
-    assert.deepEqual(fastPlan([file]).tests, ["plugin-catalog"], file);
+    assert.deepEqual(
+      fastPlan([file]).tests,
+      ["connector-contract", "plugin-catalog"],
+      file,
+    );
   }
 });
 

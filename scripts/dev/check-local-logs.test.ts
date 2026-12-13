@@ -243,16 +243,27 @@ test("낡은 빌드와 개발 타입을 지운 다음 현재 라우트 타입으
         "낡은 타입",
       );
     }
+    const { scripts } = JSON.parse(
+      readFileSync(new URL("../../web/package.json", import.meta.url), "utf8"),
+    );
+    writeFileSync(
+      join(fixture.bin, "next"),
+      [
+        "#!/bin/bash",
+        'test "$1" = typegen || exit 1',
+        "test ! -e .next/types/stale.ts && test ! -e .next/dev/types/stale.ts || exit 1",
+        "mkdir -p .next/types && touch .next/types/current.ts",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
     writeFileSync(
       join(fixture.bin, "pnpm"),
       [
         "#!/bin/bash",
-        'if [ "$1" = --version ]; then exit 0; fi',
-        'cd "$2" || exit 1',
-        'if [ "$3" = exec ] && [ "$4 $5" = "next typegen" ]; then',
-        "  test ! -e .next/types/stale.ts && test ! -e .next/dev/types/stale.ts || exit 1",
-        "  mkdir -p .next/types && touch .next/types/current.ts",
-        'elif [ "$3" = typecheck ]; then',
+        'if [ "$3" = exec ] && [ "$4 $5" = "next typegen" ]; then exit 1; fi',
+        'if [ "$3" = typecheck ]; then',
+        '  cd "$2" || exit 1',
+        scripts.pretypecheck + " || exit 1",
         "  test -f .next/types/current.ts",
         "fi",
       ].join("\n"),

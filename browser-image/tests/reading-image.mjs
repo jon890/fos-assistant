@@ -66,6 +66,16 @@ try {
     } finally {
       client.close();
       await fetch(relay + "/json/close/" + tab.id);
+      // 닫기 요청이 돌아와도 목록에는 잠시 남을 수 있다. 다음 읽기가 내려받기 창을 고르지 않게 한다.
+      const deadline = Date.now() + 4000;
+      while (
+        (await browser.send("Target.getTargets")).targetInfos.some(
+          (t) => t.targetId === tab.id,
+        )
+      ) {
+        if (Date.now() >= deadline) throw new Error("내려받기 창 닫기 마감");
+        await delay(20);
+      }
     }
   };
   await download("probe-before.txt");

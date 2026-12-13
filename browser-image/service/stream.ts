@@ -1,0 +1,173 @@
+import type { Server } from "node:http";
+import { WebSocketServer, type WebSocket } from "ws";
+import type { RequestVerifier } from "./auth.ts";
+import type { ServiceOptions, RejectLog } from "./server.ts";
+import {
+  STREAM_PATH,
+  STREAM,
+  type CloseReason,
+  type ScreenEvent,
+} from "./protocol.ts";
+import { StreamCodec, request } from "./stream-codec.ts";
+import { ScreenSession } from "./stream-session.ts";
+
+// 쓰기 완료를 기다리는 동안 그림은 최신 한 장만 보관한다. 제어 메시지를 먼저 내보낸다.
+export class ScreenOutput {
+  private controls: ScreenEvent[] = [];
+  private frame?: ScreenEvent;
+  private busy = false;
+  private write: (event: ScreenEvent, next: () => void) => void;
+  private overflow: () => void;
+  constructor(
+    write: (event: ScreenEvent, next: () => void) => void,
+    overflow: () => void,
+  ) {
+    this.write = write;
+    this.overflow = overflow;
+  }
+  push(event: ScreenEvent) {
+    if (event.type === "frame") this.frame = event;
+    else {
+      if (event.type === "attached" || event.type === "closed")
+        this.frame = undefined;
+      if (this.controls.length >= STREAM.queue) return this.overflow();
+      this.controls.push(event);
+    }
+    this.flush();
+  }
+  private flush() {
+    if (this.busy) return;
+    const event = this.controls.shift() ?? this.frame;
+    if (!event) return;
+    if (event === this.frame) this.frame = undefined;
+    this.busy = true;
+    this.write(event, () => {
+      this.busy = false;
+      this.flush();
+    });
+  }
+}
+
+export function installStream(
+  server: Server,
+  options: ServiceOptions,
+  verifier: RequestVerifier,
+  rejects: Pick<RejectLog, "rejected">,
+) {
+  const sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: STREAM.payload,
+    perMessageDeflate: false,
+  });
+  let active: ((reason: CloseReason) => void) | undefined;
+  server.on("upgrade", (req, socket, head) => {
+    socket.on("error", () => socket.destroy());
+    if (
+      !options.stream ||
+      req.socket.remoteAddress !== options.allowed ||
+      req.url !== STREAM_PATH ||
+      req.method !== "GET" ||
+      req.headers["transfer-encoding"] ||
+      Number(req.headers["content-length"] ?? 0) !== 0
+    ) {
+      socket.destroy();
+      return;
+    }
+    const verdict = verifier.verify({
+      method: req.method,
+      path: req.url,
+      headers: req.headers,
+      body: Buffer.alloc(0),
+    });
+    if (!verdict.ok || verdict.caller !== "screen") {
+      rejects.rejected(verdict.ok ? "caller" : verdict.code);
+      socket.destroy();
+      return;
+    }
+    sockets.handleUpgrade(req, socket, head, (ws) =>
+      connect(ws, verdict.nonce, verdict.deadlineMs),
+    );
+  });
+  function connect(ws: WebSocket, nonce: string, deadline: number) {
+    const inbound = new StreamCodec(options.key!, nonce, "request");
+    const outbound = new StreamCodec(options.key!, nonce, "response");
+    let session: ScreenSession | undefined;
+    let ended = false;
+    const start = performance.now();
+    let timer = setTimeout(() => finish("timeout", true), deadline);
+    const record = (kind: string, failed = false) =>
+      options.log.write({
+        op: "screen.stream",
+        caller: "screen",
+        ms: Math.round(performance.now() - start),
+        result: failed ? "failed" : "ok",
+        kind,
+      });
+    function abort() {
+      finish("stopped", true, false);
+      ws.terminate();
+    }
+    const output = new ScreenOutput((event, next) => {
+      try {
+        ws.send(outbound.seal(event), (error) => {
+          if (error) return abort();
+          if (event.type === "closed") ws.close();
+          else next();
+        });
+      } catch {
+        abort();
+      }
+    }, abort);
+    function finish(reason: CloseReason, failed = false, notify = true) {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      session?.close();
+      if (active === finish) active = undefined;
+      record(reason, failed);
+      if (notify && session) {
+        timer = setTimeout(() => ws.terminate(), 1000);
+        output.push({ type: "closed", reason });
+      } else ws.terminate();
+    }
+    ws.on("error", abort);
+    ws.once("close", () => {
+      clearTimeout(timer);
+      finish("stopped", true, false);
+    });
+    ws.on("message", (bytes, binary) => {
+      if (ended) return;
+      try {
+        if (!binary || !Buffer.isBuffer(bytes)) return abort();
+        const message = request(inbound.open(bytes));
+        if (message.type === "open") {
+          if (session) return abort();
+          clearTimeout(timer);
+          active?.("replaced");
+          active = finish;
+          timer = setTimeout(() => finish("timeout"), message.deadlineMs);
+          record("open");
+          const { windows, port } = options.stream!;
+          session = new ScreenSession(
+            port,
+            windows,
+            (event) => {
+              if (!ended) output.push(event);
+            },
+            () => finish("stopped", true),
+          );
+          output.push({ type: "accepted" });
+        } else if (!session) return abort();
+        if (message.type === "close") finish(message.reason);
+        else session!.receive(message);
+      } catch {
+        abort();
+      }
+    });
+  }
+  return () => {
+    active?.("stopped");
+    for (const ws of sockets.clients) ws.terminate();
+    sockets.close();
+  };
+}

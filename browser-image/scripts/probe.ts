@@ -303,6 +303,7 @@ let out;
 if (action === "key_present") out = fs.existsSync(path.join(profile, ".fos-service", "key"));
 else if (action === "service") { const item = service(); out = item ? { pid: item.pid, ...status(item.pid) } : null; }
 else if (action === "heap_peak") out = Number(fs.readFileSync("/tmp/probe-heap-" + Number(process.env.PROBE_SERVICE_PID), "utf8"));
+else if (action === "stream_leak") out = fs.existsSync("/tmp/probe-stream-leak");
 else if (action === "signal") { const item = service(); if (item) process.kill(item.pid, process.env.PROBE_SIGNAL); out = item ? item.pid : null; }
 else if (action === "listeners") {
   out = ["tcp", "tcp6"].flatMap(file => fs.readFileSync("/proc/net/" + file, "utf8").trim().split("\n").slice(1)
@@ -684,7 +685,20 @@ function main(): number {
     ]);
 
     // 이미지 검사의 서비스만 힙을 표본으로 읽는다. 운영 이미지에는 측정 경로나 포트를 더하지 않는다.
-    const sampler = `if (process.argv[1]?.endsWith("/browser-service/server.ts")) {
+    const sampler = `if (process.argv[1]?.endsWith("/browser-service/server.ts") || process.argv[1]?.endsWith("/browser-entrypoint.ts")) {
+      const fs = require("node:fs");
+      for (const stream of [process.stdout, process.stderr]) {
+        const write = stream.write.bind(stream);
+        let tail = "";
+        stream.write = (chunk, ...args) => {
+          const text = tail + chunk.toString();
+          if (/probe-private-|Backspace|probe-dialog/.test(text)) fs.writeFileSync("/tmp/probe-stream-leak", "1");
+          tail = text.slice(-32);
+          return write(chunk, ...args);
+        };
+      }
+    }
+    if (process.argv[1]?.endsWith("/browser-service/server.ts")) {
       const fs = require("node:fs");
       const file = "/tmp/probe-heap-" + process.pid;
       let peak = 0;
@@ -1128,6 +1142,10 @@ function main(): number {
     const reconnect =
       client +
       readFileSync(
+        new URL("../tests/stream-image.mjs", import.meta.url),
+        "utf8",
+      ) +
+      readFileSync(
         new URL("../tests/reconnect-image.mjs", import.meta.url),
         "utf8",
       );
@@ -1191,6 +1209,8 @@ function main(): number {
 
     // 기록에는 정한 칸만 있다(REQ11).
     const linesBefore: string[] = inside(identifier, "log");
+    if (inside(identifier, "stream_leak"))
+      problems.push("서비스 출력에 입력이나 확인 창 본문이 남았다");
     emit({ log_lines: linesBefore.length });
     for (const marker of [
       "probe-private-screen",
@@ -1198,12 +1218,22 @@ function main(): number {
       "probe-private-html",
       "probe-private-text",
       "probe-private-secret",
+      "probe-private-dialog",
+      "probe-dialog",
+      "Backspace",
       reading.image_prefix,
     ]) {
       if (linesBefore.some((line) => line.includes(marker)))
         problems.push("동작 기록에 문서 내용이 남았다");
     }
     const records = linesBefore.map((line) => JSON.parse(line));
+    if (
+      records
+        .filter((row) => row.op === "screen.stream")
+        .map((row) => row.kind)
+        .join(",") !== "open,stopped,open,open,stopped"
+    )
+      problems.push("원격 화면의 열기와 닫기 기록이 다르다");
     if (
       !records.some(
         (row) =>
