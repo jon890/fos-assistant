@@ -117,8 +117,10 @@ public class McpBrowserLoginNeededTool {
                     ToolFailureText.askUser("human_held"));
             }
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
-                return McpToolService.jsonFailure(Map.of("status", "login_busy", "waiting", true, "screen", "내 브라우저",
-                    "message", "현재 로그인이나 화면 조작의 종료를 확인하지 못했다. 내 브라우저에서 진행 중인 일을 확인하고 차례를 기다린다."),
+                Map<String, Object> busy = new LinkedHashMap<>(Map.of("status", "login_busy", "waiting", true, "screen", "내 브라우저",
+                    "message", "현재 로그인이나 화면 조작의 종료를 확인하지 못했다. 내 브라우저에서 진행 중인 일을 확인하고 차례를 기다린다."));
+                requests.blockingLogin(caller.user(), caller.originExecution().conversationId()).ifPresent(id -> busy.put("cardId", id.toString()));
+                return McpToolService.jsonFailure(busy,
                     ToolFailureText.alternative("login_busy", "browser_turn_wait 로 차례를 기다린 뒤 화면을 다시 확인한다."));
             }
             log.warn("browser login needed failed executionId={} kind={}", caller.executionId(), ex.code());

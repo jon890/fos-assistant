@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * 에이전트 브라우저 도구가 로그인 화면을 만나면 대화에 로그인 카드를 띄운다(docs/features/browser/in-chat-login/design.md 의 「PR1 에이전트 도구의 로그인
@@ -25,6 +26,12 @@ public interface BrowserLoginRequests {
     String NOT_LOGIN = "not_login";
     /** 다른 사이트에서 멈춘 일을 그만둘지 고르는 카드가 열렸다. 카드에서 선택하기 전에는 새 로그인을 시작하지 않는다. */
     String SITE_CHANGE_PENDING = "site_change_pending";
+
+
+    /** 현재 대화에서 확인할 수 있는 열린 로그인 카드의 공개 번호다. */
+    default Optional<UUID> blockingLogin(CurrentUser user, Long conversationId) {
+        return Optional.empty();
+    }
 
 
     /**

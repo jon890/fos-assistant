@@ -36,6 +36,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -224,11 +225,13 @@ class McpBrowserLoginNeededToolTest {
     @Test
     @DisplayName("로그인 화면 조작이 끝나지 않았으면 자동 재요청 없이 기다릴 이유와 확인할 곳을 알린다")
     void protectedScreenWaits() {
+        UUID card = UUID.randomUUID();
+        when(requests.blockingLogin(OWNER, 40L)).thenReturn(Optional.of(card));
         when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null)).thenThrow(BrowserLogins.busy());
 
         var result = tool.notify(caller, null, "https://login.coupang.com/login/login.pang");
 
-        assertThat(text(result)).contains("login_busy", "내 브라우저", "waiting").doesNotContain("T1");
+        assertThat(text(result)).contains("login_busy", "내 브라우저", "waiting", "cardId", card.toString()).doesNotContain("T1");
         verify(requests).requestLoginAt(OWNER, 31L, "T1", "coupang.com", null);
     }
 
