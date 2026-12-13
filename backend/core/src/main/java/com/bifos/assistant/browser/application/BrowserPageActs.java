@@ -116,6 +116,13 @@ public class BrowserPageActs {
     }
 
 
+    /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
+    public PageActResult confirmPayment(Long userId, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
+        var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
+        return act(userId, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
+    }
+
+
     /** 검증한 주문서 주소로만 읽기 이동한다. 링크를 눌러 사이트의 클릭 처리기를 실행하지 않는다. */
     public PageActResult prepareCheckout(Long userId, PageActScreen view, String screen, List<PageStep> steps, boolean stop,
         String expectedUrl, List<String> checkoutPages, PageActLog actLog) {
@@ -216,7 +223,15 @@ public class BrowserPageActs {
     /** 카드와 별도 클릭이 같은 검사를 지난다. 허락은 선택한 옵션과 수량, 확인한 주문서 이동에만 쓴다. */
     private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, Predicate<String> checkout) {
         var row = seen.read().element(step.target().ref()).orElseThrow();
-        // 주문서로 가는 링크는 prepareClick 에서 구매 허락과 대조한 이동만 쓴다. 주문서 안의 조작은 늘 막는다.
+        if (authority == Authority.PAYMENT_CONFIRM) {
+            if (!BrowserScreenLink.CLICK.equals(step.action()) || !"button".equals(step.target().kind())
+                || !seen.documentUrl().startsWith("https://") || Boolean.TRUE.equals(row.get("disabled")) || Boolean.TRUE.equals(row.get("toggle"))
+                || step.target().human() && !List.of("payment", "financial_submit").contains(row.getOrDefault("reason", ""))) {
+                return null;
+            }
+            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, false, "payment-confirm");
+        }
+        // 주문서로 가는 링크는 prepareClick 에서 구매 허락과 대조한 이동만 쓴다. 일반 조작은 주문서에서 막는다.
         if (checkout.test(seen.documentUrl()) || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
             && (checkout.test(href) || !BrowserEffects.readable(href))) {
             return null;
@@ -248,7 +263,7 @@ public class BrowserPageActs {
             if (element.isEmpty() || target.isEmpty()) {
                 return out;
             }
-            if (target.get().human()) {
+            if (target.get().human() && approved.authority() != Authority.PAYMENT_CONFIRM) {
                 return out;
             }
             if (approved.authority() == Authority.PREPARATION && step.action() == PageStep.Action.CLICK) {
@@ -513,7 +528,8 @@ public class BrowserPageActs {
         CARD,
         TOOL,
         PURCHASE,
-        PREPARATION
+        PREPARATION,
+        PAYMENT_CONFIRM
     }
 
     private record Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog,

@@ -71,6 +71,7 @@ export interface ElementCommand {
   free?: boolean;
   wide?: boolean;
   effect?: string;
+  payment?: { url: string; human: boolean };
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
   seen: { document: string; state: TargetState; same: number };
 }
@@ -176,6 +177,7 @@ async function perform(
   seen: ElementCommand["seen"],
   rules: SiteRules,
   timeout: number,
+  payment?: ElementCommand["payment"],
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -187,6 +189,7 @@ async function perform(
       ? { effect: step.effect }
       : {}),
     seen,
+    ...(payment ? { payment } : {}),
   };
   if (
     step.effect &&
@@ -317,9 +320,12 @@ export async function runAct(
     }
     const row =
       index === 0 ? unchanged(rows, step.target) : locate(rows, step.target);
+    // 서버가 이미 일회 권한을 소비한 인증 뒤 확정이다. 예전 allowHuman 표시로는 열리지 않는다.
+    const payment = step.effect === "payment-confirm";
     if (
       !row ||
-      row.human ||
+      (row.human &&
+        (!payment || !["payment", "financial_submit"].includes(row.reason))) ||
       step.allowHuman ||
       (step.free &&
         !row.free &&
@@ -339,7 +345,19 @@ export async function runAct(
         : []
     ) as { ref?: unknown; kind?: unknown; label?: unknown; effect?: unknown }[];
     const self = raw.find((each) => each?.ref === row.ref);
-    if (step.effect !== undefined || self?.effect !== undefined) {
+    if (payment) {
+      if (
+        request.steps.length !== 1 ||
+        step.action !== "click" ||
+        step.free ||
+        step.wide ||
+        row.kind !== "button" ||
+        !url.startsWith("https://") ||
+        url !== request.documentUrl ||
+        typeof self?.effect !== "string"
+      )
+        return stop("changed");
+    } else if (step.effect !== undefined || self?.effect !== undefined) {
       if (
         !step.effect ||
         !readableAddress(url) ||
@@ -359,6 +377,7 @@ export async function runAct(
         { document: request.document, state: row.state, same },
         rules,
         timeout,
+        payment ? { url, human: row.human } : undefined,
       );
     } catch {
       outcome = "failed";

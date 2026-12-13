@@ -782,6 +782,28 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("주문서 확정은 예전 구매 허락으로 거절하고 확정 전용 경로로 같은 탭과 문서에서만 한 번 보낸다")
+    void confirmedPaymentOnly() {
+        allowPurchaseTab();
+        when(checkoutPages.blocked()).thenReturn(url -> true);
+        String elements = """
+            [{"ref":"e1","kind":"button","label":"결제 확정","effect":"locked","human_only":true,"reason":"payment"},
+            {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"}]""";
+        show(elements);
+        ScreenRead seen = tabs.read(OWNER, PURCHASE_SCOPE, List.of());
+        var steps = List.of(PageStep.click("e1"));
+        String screen = screen(elements, steps);
+        assertThat(acts.act(OWNER, unread(), screen, steps, false, true, URL, LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(OWNER, seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(OWNER, seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(OWNER, seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isOne();
+        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
+        assertThat(acts.confirmPayment(OWNER, seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
+    }
+
+
+    @Test
     @DisplayName("예전 구매 허락이 있어도 마지막 사람 몫 단추는 누르지 않는다")
     void neverClickPayment() {
         allowPurchaseTab();

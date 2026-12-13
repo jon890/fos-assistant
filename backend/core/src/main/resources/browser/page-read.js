@@ -306,10 +306,11 @@
   ) {
     protectKeypad(overlay);
   }
-  const protectedTarget = (el) => {
+  const protectedTarget = (el, confirming = false) => {
     if (
       el.form &&
-      (!readableAddress(el.form.action) || protectedGroups.has(el.form))
+      ((!confirming && !readableAddress(el.form.action)) ||
+        protectedGroups.has(el.form))
     )
       return true;
     for (
@@ -489,6 +490,21 @@
           ? each.checked
           : "unknown"
         : "";
+    // 결제 묶음의 확정 전용 요청도 비밀 양식과 키패드를 건드리지 않는다.
+    const confirmed =
+      command.effect === "payment-confirm" &&
+      command.op === "locate" &&
+      intent === "click" &&
+      seen &&
+      command.payment?.url === location.href &&
+      location.protocol === "https:" &&
+      row?.kind === "button" &&
+      !row.toggle &&
+      !el.matches("a[href]") &&
+      command.payment.human === !!row.human_only &&
+      (!row.human_only ||
+        ["payment", "financial_submit"].includes(row.reason)) &&
+      !protectedTarget(el, true);
     const moved =
       !!seen &&
       !!row &&
@@ -502,9 +518,10 @@
       moved ||
       row.kind !== command.kind ||
       row.label !== command.label ||
-      row.human_only ||
-      row.effect === "locked" ||
-      (command.effect !== undefined && command.effect !== row.effect) ||
+      (!confirmed &&
+        (row.human_only ||
+          row.effect === "locked" ||
+          (command.effect !== undefined && command.effect !== row.effect))) ||
       row.disabled ||
       // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다
       (command.free &&

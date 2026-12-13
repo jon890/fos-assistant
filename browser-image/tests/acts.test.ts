@@ -1536,6 +1536,29 @@ test(
           "yes",
         );
       }
+      await page.goto("https://shop.example.org/checkout");
+      await page.setContent(`<button onclick="this.dataset.done='yes'">결제 확정</button>
+        <form><input type="password"><button type="button">인증 완료</button></form>
+        <div>${Array.from({ length: 10 }, (_, n) => `<button>${n}</button>`).join("")}</div>`);
+      const payment = await read();
+      const confirm = (label: string) =>
+        payment.step(label, "click", { effect: "payment-confirm" });
+      assert.equal(
+        await payment.perform(
+          payment.step("결제 확정", "click", { allowHuman: true }),
+        ),
+        0,
+      );
+      assert.equal(await payment.perform(confirm("7")), 0);
+      assert.equal(
+        await payment.perform(confirm("결제 확정"), confirm("결제 확정")),
+        0,
+      );
+      assert.equal(await payment.perform(confirm("결제 확정")), 1);
+      assert.equal(
+        await page.getByText("결제 확정").getAttribute("data-done"),
+        "yes",
+      );
       for (const destination of [
         "https://pay.example.com/",
         ...checkoutVariants,
