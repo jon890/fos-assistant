@@ -62,6 +62,18 @@ class ScreenSocketTest {
 
 
     @Test
+    @DisplayName("한 조각의 한글 확인 창은 UTF-8 로 받고 다른 문자 인코딩의 메시지는 거절한다")
+    void acceptsOnlyUtf8() {
+        var sender = new ScreenCipher(new byte[32], "sample", "response");
+        String message = "{\"message\":\"확인\"}";
+        stream.onBinary(socket, ByteBuffer.wrap(sender.seal(message.getBytes(StandardCharsets.UTF_8))), true);
+        stream.onBinary(socket, ByteBuffer.wrap(sender.seal(message.getBytes(StandardCharsets.UTF_16LE))), true);
+        assertThat(events).extracting(event -> event.path("message").asString()).containsExactly("확인");
+        verify(lost).run();
+    }
+
+
+    @Test
     @DisplayName("느린 연결의 쓰기 상한을 넘기면 새 입력을 거절하고 종료 뒤 대기 중이던 입력은 전송하지 않는다")
     void boundsPendingWrites() {
         var first = new CompletableFuture<WebSocket>();

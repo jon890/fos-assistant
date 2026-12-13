@@ -8,8 +8,6 @@ import java.io.ByteArrayOutputStream;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.nio.charset.CharacterCodingException;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -17,12 +15,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import tools.jackson.core.TokenStreamFactory;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 메시지 조각을 한도 안에서 모으고, 쓰기는 앞 쓰기가 끝난 뒤에만 시작한다. */
 final class ScreenSocket implements WebSocket.Listener, Channel {
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final JsonMapper JSON = JsonMapper.builder(
+        JsonFactory.builder().disable(TokenStreamFactory.Feature.CHARSET_DETECTION).build()).build();
     private static final int MAX_EVENT = 4 * 1024 * 1024;
     private static final int MAX_PENDING = 128;
     private final ByteArrayOutputStream fragments = new ByteArrayOutputStream();
@@ -65,17 +66,26 @@ final class ScreenSocket implements WebSocket.Listener, Channel {
             }
             byte[] part = new byte[data.remaining()];
             data.get(part);
-            fragments.writeBytes(part);
-            if (last) {
-                byte[] plain = inbound.open(fragments.toByteArray());
-                fragments.reset();
-                receive.accept(JSON.readTree(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(plain)).toString()));
+            // 한 번에 온 그림은 조각 버퍼로 옮기지 않는다. 봉인을 푼 UTF-8 바이트도 문자열 복사 없이 읽는다.
+            if (last && fragments.size() == 0) {
+                deliver(part);
+            } else {
+                fragments.writeBytes(part);
+                if (last) {
+                    deliver(fragments.toByteArray());
+                    fragments.reset();
+                }
             }
             webSocket.request(1);
-        } catch (RuntimeException | CharacterCodingException ex) {
+        } catch (RuntimeException ex) {
             fail(webSocket);
         }
         return null;
+    }
+
+
+    private void deliver(byte[] message) {
+        receive.accept(JSON.readTree(inbound.open(message)));
     }
 
 
