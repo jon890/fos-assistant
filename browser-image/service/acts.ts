@@ -89,6 +89,9 @@ export interface ActDriver {
   goto(url: string, timeout: number): Promise<void>;
 }
 
+const sensitive =
+  /%|(?:^|[^a-z0-9가-힣])(?:checkout|order|payment|paynow|pay|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문서?|결제|인증|배송지|쿠폰|포인트)(?:$|[^a-z0-9가-힣])/i;
+
 export function readableAddress(address: string) {
   try {
     const url = new URL(address);
@@ -96,9 +99,9 @@ export function readableAddress(address: string) {
       ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
       !url.password &&
-      !/%|checkout|order|payment|paynow|(?:^|[^a-z])pay(?:[^a-z]|$)|purchase|buy|submit|confirm|charge|coupon|point|shipping|address|password|passcode|keypad|verify|주문|결제|인증|배송지|쿠폰|포인트/i.test(
-        decodeURIComponent(address),
-      )
+      !sensitive.test(decodeURIComponent(url.pathname)) &&
+      !sensitive.test(decodeURIComponent(url.hash)) &&
+      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
     );
   } catch {
     return false;

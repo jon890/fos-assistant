@@ -212,7 +212,11 @@
   const sensitive =
     /checkout|payment|passcode|password|keypad|주문서|결제수단|배송지|인증번호|비밀번호|포인트 사용|쿠폰 적용/i;
   const locked =
-    sensitive.test(location.href) ||
+    location.pathname
+      .split("/")
+      .some((part) =>
+        /^(checkout|payment|passcode|password|keypad)$/i.test(part),
+      ) ||
     sensitive.test(document.title) ||
     /배송지|쿠폰 적용|포인트 사용|결제수단|인증번호|비밀번호|보안 키패드/.test(
       document.body?.innerText ?? "",

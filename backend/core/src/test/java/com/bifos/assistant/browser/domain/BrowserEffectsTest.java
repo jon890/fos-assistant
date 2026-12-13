@@ -14,6 +14,18 @@ class BrowserEffectsTest {
 
 
     @Test
+    @DisplayName("상품 경로의 낱말 일부와 검색어, 로그인 뒤 돌아갈 주소는 읽고 제출 경로와 쿼리 키는 거절한다")
+    void checksOnlyActionNames() {
+        for (String page : List.of("wiki/Border", "endpoints.html", "usb-c-charger", "?query=쿠폰", "?next=%2Forder", "buying")) {
+            assertThat(BrowserEffects.readable(SHOP + page)).as(page).isTrue();
+        }
+        for (String page : List.of("order/submit", "item?confirm=true", "item?%70ay=1", "%2573ubmit", "#/order")) {
+            assertThat(BrowserEffects.readable(SHOP + page)).as(page).isFalse();
+        }
+    }
+
+
+    @Test
     @DisplayName("검색으로 표시한 스크립트 단추와 폼 전송, 주문서와 인증 화면의 조작은 거절한다")
     void onlyVerifiedSearch() {
         ActStep search = click("search:form");

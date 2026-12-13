@@ -8,6 +8,7 @@ import {
   type ActDriver,
   type ActRequest,
   parseAct,
+  readableAddress,
   runAct,
   untilExpired,
 } from "../service/acts.ts";
@@ -1081,5 +1082,27 @@ test("읽은 뒤 폼 전송 방식이 바뀌거나 모델이 결제 단추를 �
       [result.done, result.stopped, screen.calls],
       [0, "changed", []],
     );
+  }
+});
+
+test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리 이름은 막는다", () => {
+  for (const path of [
+    "wiki/Border",
+    "endpoints.html",
+    "usb-c-charger",
+    "?query=쿠폰",
+    "?next=%2Forder",
+    "buying",
+  ]) {
+    assert.equal(readableAddress("https://shop.test/" + path), true, path);
+  }
+  for (const path of [
+    "order/submit",
+    "item?confirm=true",
+    "item?%70ay=1",
+    "%2573ubmit",
+    "#/order",
+  ]) {
+    assert.equal(readableAddress("https://shop.test/" + path), false, path);
   }
 });
