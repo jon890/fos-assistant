@@ -193,7 +193,7 @@ Control Plane 전용 `prepare_purchase` 가 상품 탭을 열고 그 탭의 주�
 | `NAVER_SHOPPING_BROWSER_UNREACHABLE` | `unavailable` | `retry_later` | 중계에 닿지 않거나 비었다 |
 | `NAVER_SHOPPING_LOGIN_REQUIRED` | `credential_rejected` | `reconnect` | 로그인 쿠키가 없거나(`check_shopping_login`, 오류) 로그인 화면으로 넘어갔다(읽기 도구, 넘기기 결과) |
 | `NAVER_SHOPPING_CAPTCHA` | `unavailable` | | 보안 확인 화면이다(넘기기 결과) |
-| `NAVER_SHOPPING_NOT_FOUND` | `invalid_input` | | 상품 화면에 상태는 있는데 상품이 없다 |
+| `NAVER_SHOPPING_NOT_FOUND` | `invalid_input` | | 상품 화면에 상태는 있는데 상품이 없고, 화면이 받은 상품 요청의 응답도 없다 |
 | `NAVER_SHOPPING_PAGE_CHANGED` | `unavailable` | | 상태 JSON 이 기대한 모양이 아니거나 최종 주소가 네이버가 아니다(넘기기 결과) |
 | `NAVER_SHOPPING_UNAVAILABLE` | `unavailable` | `retry_later` | 시간 초과와 그 밖의 실패 |
 | `NAVER_SHOPPING_OPTION_MISMATCH` | `invalid_input` | `fix_input` | 준비의 옵션 글이 조합 하나로 맞지 않는다 |

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import org.springframework.beans.factory.ObjectProvider;
+import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
@@ -68,6 +70,7 @@ public class DelegatedTaskCards {
     private final LiveProperties<DelegationProperties> delegation;
     private final Clock clock;
     private final WorkTaskCards workCards;
+    private final ObjectProvider<PaymentFlowHooks> paymentHooks;
 
 
     /** 주인의 대화에 있는 맡긴 일 카드다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -254,7 +257,7 @@ public class DelegatedTaskCards {
                 }
                 continue;
             }
-            TaskCardState state = TaskCardStates.of(anchor, bound, entry.getValue(), its);
+            TaskCardState state = TaskCardStates.withPayment(TaskCardStates.of(anchor, bound, entry.getValue(), its), its, paymentHooks);
             Long resultMessageId = null;
             Long resultExecutionId = null;
             if (state == TaskCardState.SUCCEEDED) {

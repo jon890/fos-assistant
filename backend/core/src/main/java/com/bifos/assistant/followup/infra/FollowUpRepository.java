@@ -36,6 +36,12 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     Optional<FollowUp> findByPublicIdAndUserIdForUpdate(@Param("publicId") UUID publicId, @Param("userId") Long userId);
 
 
+    /** 할 일을 번호로 잠그고 읽는다. 결제 할 일을 Control Plane 이 닫을 때 쓴다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from FollowUp f where f.id = :id")
+    Optional<FollowUp> findByIdForUpdate(@Param("id") Long id);
+
+
     List<FollowUp> findByUserIdAndStatusInOrderByIdAsc(Long userId, Collection<FollowUpStatus> statuses);
 
 
