@@ -94,7 +94,8 @@ function ElsewhereConversation({
   useEffect(() => {
     let stale = false;
     void readHandoffs(line.conversationId).then((result) => {
-      if (!stale && result.ok) setHandoffs(result.data);
+      if (!stale && result.ok)
+        setHandoffs(result.data.filter((item) => !item.closedReason));
     });
     return () => {
       stale = true;

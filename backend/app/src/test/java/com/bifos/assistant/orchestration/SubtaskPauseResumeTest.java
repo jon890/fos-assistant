@@ -60,13 +60,16 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("열린 로그인 넘기기를 남기고 끝나면 멈추고, 다 했어요로 닫으면 RESUMED 이고 같은 session 에 로그인 끝 글로 다시 실행하며 대화 메시지는 그대로다")
+    @DisplayName("로그인 대기 중 목표 미달 보고는 이어 간 실행을 실패로 만들지 않고, 다 했어요로 닫으면 RESUMED 이고 같은 session 에 로그인 끝 글로 다시 실행하며 대화 메시지는 그대로다")
     void pausesOnOpenLoginAndResumesSilently() {
         AgentExecution origin = originTurn();
         String mark = held("로그인작업");
         Long workId = create(origin, step(mark));
         DelegatedSubtask running = runningRow(workId);
         UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        SubtaskReport waiting = new SubtaskReport(null, null, "로그인 전이라 아직 등록하지 못했어요", List.of(),
+            null, null, null, null, false, false);
+        assertThat(views.recordReport(dad.id(), running.currentExecutionId(), waiting).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
         long messagesBefore = messages.count();
 
         release(mark);

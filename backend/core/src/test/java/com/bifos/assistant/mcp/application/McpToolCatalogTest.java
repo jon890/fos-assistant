@@ -154,7 +154,7 @@ class McpToolCatalogTest {
                     "사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일", "맡을 에이전트가 플러그인 연결(API 키, 토큰)로 하는 일은 브라우저 로그인과 상관없으니 확인 없이 맡긴다");
         }
         assertThat(description(tools, McpReportTool.NAME))
-            .contains("바꾼 칸이 없는 찾아보기와 정리 일도 끝내기 직전에 summary 만 넣어 부른다");
+            .contains("찾아보기와 정리도 최종 보고에는 summary 와 achieved 를 넣는다");
     }
 
 
@@ -243,7 +243,7 @@ class McpToolCatalogTest {
         assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
         assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드").contains("이대로 시작");
         assertThat(description(planned, "agent_delegate_steps")).as("매 실행 목록에 들어가는 첫 문장이 계획 카드를 말한다")
-            .startsWith("Delegate steps to agents, or preview a plan card before site or paid work. ");
+            .startsWith("Preview a plan card for browser actions, paid work or independent steps. ");
         assertThat(description(plain, "agent_delegate_steps")).startsWith("Delegate one user task split into steps to other agents at once. ");
         assertThat(description(planned, "agent_delegate_steps")).contains("고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다");
         assertThat(description(planned, "agent_delegate")).contains("preview 로 계획을 먼저 보인다");

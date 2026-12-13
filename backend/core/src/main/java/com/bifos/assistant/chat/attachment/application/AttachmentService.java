@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.attachment.application;
 
+import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
 import com.bifos.assistant.chat.attachment.application.dto.AgentPhoto;
 import com.bifos.assistant.chat.attachment.application.dto.AttachmentContent;
@@ -285,6 +286,18 @@ public class AttachmentService {
                 throw notAttachable();
             }
         }
+    }
+
+
+    /** 요청자가 소유한 비공개 에이전트에게만 대화에 보낸 문서의 참조를 넘긴다. */
+    public String delegatedDocuments(Long userId, Long conversationId, Agent target) {
+        if (!target.acceptsAttachmentsFrom(userId)) {
+            return "";
+        }
+        List<ChatAttachment> owned = allOf(conversationId).stream()
+            .filter(file -> userId.equals(file.uploadedByUserId()))
+            .toList();
+        return DocumentInputSection.of(properties.agentRoot(), conversationId, owned, clock.instant());
     }
 
 

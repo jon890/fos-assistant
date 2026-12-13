@@ -146,6 +146,8 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 
 상품은 `window.__PRELOADED_STATE__.simpleProductForDetailPage` 에 있다. 검색 결과의 `/main/products/<번호>` 주소는 열면 실제 스토어 주소(`/<스토어>/products/<번호>`)로 넘어가고, 로그인하지 않은 브라우저는 네이버 로그인 화면으로 간다(그 경우는 로그인 넘기기다). 같은 상태의 `product` 는 칸만 있고 값이 비어 있다(`name` 없음, `salePrice` 0). 옛 가설 `product.A` 는 그 빈 객체를 상품으로 오인할 수 있어 후보로 남기지 않았다.
 
+2026-12-13 실측(스마트스토어 옵션 상품, 브랜드스토어 옵션 없는 상품, 쇼핑 검색 결과에서 눌러 들어감)에서는 상태에 `simpleProductForDetailPage` 가 없었다. 그 화면은 상품 값을 띄운 뒤 부르는 상품 요청(`/{i|n}/v2/channels/<채널>/products/<번호>`)으로 받는다. 그 응답은 위 칸 이름을 그대로 쓰고, `id` 가 주소의 상품 번호다. 그래서 상태에 상품이 없으면 탭이 받아 둔 그 상품 번호의 응답을 상품으로 읽고, 응답도 없을 때만 `NAVER_SHOPPING_NOT_FOUND` 다. 응답으로 읽은 상품은 옵션도 그 응답에서 읽고, 옵션이 없으면 화면 드롭다운으로 넘어간다.
+
 | 칸 | 실측 | 쓰임 |
 | --- | --- | --- |
 | `name`, `dispName` | 이름(둘 다 실측, `name` 을 먼저 본다) | 제목 |
@@ -587,6 +589,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 
 끝 줄의 `stage` 는 `<단계>.failed` 나 `done` 이고, `code` 는 채우기와 같은 규칙의 오류 이름이다. 브라우저 연결이 끊기면 `price.failed` 와 `naver_shopping_browser_unreachable` 이 남는다. 옵션을 모른다로 바꾸지 않으므로, 사용자는 다시 시도하면 되는 연결 오류로 안내받는다.
 옵션을 읽지 못하면 끝 줄 앞에 `parse.options` 줄이 남고 `missing` 에 까닭 낱말이 든다. 상품 정보(`get_product_detail`)와 채우기의 상품 읽기도 같은 줄을 남긴다.
+상태는 있는데 상품 칸이 없고 상품 요청의 응답도 받지 못해 `NAVER_SHOPPING_NOT_FOUND` 로 끝나면 같은 도구 이름으로 `parse.not_found` 줄이 남는다. `missing` 에 찾던 칸과 `salePrice` 를 가진 후보 칸(`candidate.<이름>`)이, `state_keys` 에 상태 최상위 칸 수가 든다. 이어서 `parse.not_found.keys` 줄들이 최상위 칸 이름을 10개씩 남긴다. 칸 이름은 소문자와 `_` 로 바꾸고 값은 남기지 않는다. 상품 칸이 다른 이름으로 옮겨 갔는지를 운영 기록에서 보려는 것이다.
 
 | 까닭 | 뜻 |
 | --- | --- |

@@ -33,6 +33,7 @@ import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -67,6 +68,7 @@ public class SubtaskRunner {
     private final SubtaskTexts texts;
     private final WorkPlans plans;
     private final SentTextAttachments sentTexts;
+    private final AttachmentService attachments;
     private final WorkViews views;
     private final SubtaskWaits waits;
     private final BrowserTurns browserTurns;
@@ -109,7 +111,7 @@ public class SubtaskRunner {
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
-            String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask));
+            String input = grandchild.map(row -> grandchildInput(subtask, row)).orElseGet(() -> inputOf(subtask, agent));
             Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
             if (plan.map(WorkPlan::withUserMessage).orElse(false) && store.resumeSince(subtask) == null) {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
@@ -214,7 +216,8 @@ public class SubtaskRunner {
     static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
     /** 결과 보고를 부르라는 안내다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
     static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 "
-        + "결과 한 줄(summary)과 바꾼 칸을 남긴다. 바꾼 것이 없는 찾아보기나 정리 일도 끝내기 직전에 summary 만 넣어 부른다. "
+        + "결과 한 줄(summary)과 바꾼 칸을 남긴다. 찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
+        + "목표를 이뤘으면 achieved 를 true 로 둔다. 첨부를 읽지 못해 등록하지 않은 경우처럼 목표를 이루지 못하고 끝내면 반드시 false 로 두고 이유를 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
         + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
@@ -233,10 +236,10 @@ public class SubtaskRunner {
      * 이어 간 결과만 보낸다(설계 DECISION4, docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」, 「손자의 질문」).
      * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
      */
-    String inputOf(DelegatedSubtask subtask) {
+    private String inputOf(DelegatedSubtask subtask, Agent agent) {
         Instant since = store.resumeSince(subtask);
         if (since == null) {
-            return compose(subtask);
+            return attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent) + compose(subtask);
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));

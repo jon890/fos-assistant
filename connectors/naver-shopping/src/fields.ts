@@ -21,6 +21,8 @@
  * 스마트스토어·브랜드스토어 상품 화면의 `window.__PRELOADED_STATE__` 에서 상품까지의 경로(2026-11-13 실측).
  * 같은 상태의 `product` 는 칸만 있고 값이 비어 있다(`name` 없음, `salePrice` 0). 옛 후보 `product.A` 를 남기면 그 빈 객체를
  * 상품으로 오인할 수 있어 후보에 두지 않는다.
+ * 2026-12-13 실측(스마트스토어 옵션 상품, 브랜드스토어 옵션 없는 상품)에서는 이 칸이 상태에 없었다. 그때는 상품 요청의 응답
+ * (`STORE_API.product`)이 상품이고 칸 이름은 `PRODUCT` 와 같다(`product-read.ts` 의 `apiProduct`).
  */
 export const PRODUCT_STATE_PATH = ["simpleProductForDetailPage"];
 
@@ -269,6 +271,9 @@ export const ORDER_RAW_MAX = 100;
 /**
  * 상품 화면이 따로 부르는 요청(2026-12-01 실측, 구조만). 스마트스토어는 `/i/`, 브랜드스토어는 `/n/` 로 시작한다.
  * 상태(`__PRELOADED_STATE__`)에는 옵션 상품도 옵션 칸이 비어 있고, 옵션과 조합, 재고는 상품 요청의 응답에만 있다.
+ * 2026-12-13 실측: 상태에 상품 칸이 아예 없는 화면이 있고, 그때 상품 요청 응답이 상품 전체(`PRODUCT` 의 칸: `name`, `channel.channelName`,
+ * `salePrice`, `benefitsView.discountedSalePrice`, `productStatusType`, `optionUsable`, `productDeliveryInfo`, 옵션 칸)를 갖는다.
+ * 응답의 `id` 가 주소의 상품 번호이고 `productNo` 는 다른 번호다. 브랜드스토어는 같은 화면이 `/n/v1/group-products/<번호>` 도 부르지만 읽지 않는다.
  * 적립은 혜택 요청(POST)의 응답에만 있다. 탭은 이 두 응답만 받아 둔다(`tab.ts` 의 `watchResponses`).
  */
 export const STORE_API = {

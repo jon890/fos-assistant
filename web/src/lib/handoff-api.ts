@@ -10,7 +10,7 @@ import type { StartPlanBody } from "@/lib/work-plan";
 import type { SubtaskResult } from "@/lib/work-card";
 import type { SubtaskSteps } from "@/lib/work-report";
 
-/** 그 대화의 열린 화면 넘기기를 읽는다. */
+/** 그 대화의 닫힌 로그인과 열린 화면 넘기기를 읽는다. */
 export const readHandoffs = (conversationId: string) =>
   callConnectorApi<Handoff[]>(
     `/api/chat/conversations/${conversationId}/handoffs`,

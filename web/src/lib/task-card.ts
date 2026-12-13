@@ -133,9 +133,15 @@ export function taskActive(card: Pick<TaskCard, "state">): boolean {
   return card.state === "NEEDS_ACTION" || card.state === "RUNNING";
 }
 
-/** 그만둘 수 있는 카드인가. 시간이 지난 카드는 셈에 들지 않지만 일이 끝나지 않아 그만둘 수 있다 */
-export function taskStoppable(card: Pick<TaskCard, "state">): boolean {
-  return taskActive(card) || card.state === "TIMED_OUT";
+/** 로그인 만료로 끝난 카드와 달리 상품 선택 등에서 멈춘 카드는 그만둘 수 있다. */
+export function taskStoppable(
+  card: Pick<TaskCard, "state"> & Partial<Pick<TaskCard, "subtasks">>,
+): boolean {
+  return (
+    taskActive(card) ||
+    (card.state === "TIMED_OUT" &&
+      (!card.subtasks?.length || card.subtasks.some(subtaskOpen)))
+  );
 }
 
 /** 화면 안에서 카드를 가리키는 열쇠다. 맡긴 일 카드는 `task:<번호>`, 일 카드는 `work:<번호>` 다 */
@@ -148,10 +154,10 @@ export function taskCardKey(card: Pick<TaskCard, "taskId" | "workId">): string {
  * 진행 내역은 기준 실행의 실행 패널을 여는데 일 카드에는 기준 실행이 없다
  */
 export function taskMenu(
-  state: TaskCardState,
+  card: Pick<TaskCard, "state"> & Partial<Pick<TaskCard, "subtasks">>,
   work = false,
 ): ("history" | "stop")[] {
-  const active = taskStoppable({ state });
+  const active = taskStoppable(card);
   if (work) return active ? ["stop"] : [];
   return active ? ["history", "stop"] : ["history"];
 }
@@ -207,7 +213,7 @@ export function withStopped(
           asks: closeOpenAsks(card.asks),
           // 큰 작업 카드의 끝나지 않은 줄도 그만둠이다. 접힌 카드를 펼쳐도 옛 넘기기 카드가 보이지 않는다.
           subtasks: card.subtasks.map((line) =>
-            subtaskOpen(line.state)
+            subtaskOpen(line)
               ? {
                   ...line,
                   state: "STOPPED",
@@ -233,7 +239,7 @@ export function keepEndedLines(shown: TaskCard, answer: TaskCard): TaskCard {
       const before = shown.subtasks.find(
         (row) => row.subtaskId === line.subtaskId,
       );
-      return before && !subtaskOpen(before.state) && subtaskOpen(line.state)
+      return before && !subtaskOpen(before) && subtaskOpen(line)
         ? before
         : line;
     }),

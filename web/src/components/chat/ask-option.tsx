@@ -59,7 +59,7 @@ export function optionClass({
     selected
       ? "border-primary bg-primary-soft text-primary-soft-foreground"
       : "border-border bg-background text-foreground enabled:hover:bg-accent has-[:enabled]:hover:bg-accent",
-    dimmed && "opacity-50",
+    dimmed && "opacity-75",
     wide && "col-span-2",
   );
 }
@@ -69,11 +69,13 @@ export function OptionFace({
   layout,
   selected,
   showCheck,
+  dimmed,
 }: {
   option: AskOption;
   layout: Exclude<AskLayout, "free">;
   selected: boolean;
   showCheck: boolean;
+  dimmed: boolean;
 }) {
   const emoji = option.emoji ? (
     <span
@@ -109,7 +111,11 @@ export function OptionFace({
             <span
               className={cn(
                 "block break-words text-xs",
-                selected ? "text-foreground-soft" : "text-muted-foreground",
+                dimmed
+                  ? "text-foreground"
+                  : selected
+                    ? "text-foreground-soft"
+                    : "text-muted-foreground",
               )}
             >
               {option.description}
@@ -177,7 +183,7 @@ export function CustomChoice({
     selected
       ? "border-primary bg-primary-soft text-primary-soft-foreground"
       : "border-input text-foreground enabled:hover:bg-accent has-[:enabled]:hover:bg-accent",
-    dimmed && "opacity-50",
+    dimmed && "opacity-75",
   );
   const content: ReactNode = (
     <>

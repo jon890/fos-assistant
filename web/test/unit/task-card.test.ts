@@ -155,10 +155,10 @@ test("카드의 한 줄은 중간 안내가 있으면 그 글, 없으면 마지�
 });
 
 test("「⋯」 의 그만두기는 진행 중과 확인 필요 카드에만 있고 끝난 카드에는 진행 내역 보기만 있다", () => {
-  assert.deepEqual(taskMenu("RUNNING"), ["history", "stop"]);
-  assert.deepEqual(taskMenu("NEEDS_ACTION"), ["history", "stop"]);
+  assert.deepEqual(taskMenu({ state: "RUNNING" }), ["history", "stop"]);
+  assert.deepEqual(taskMenu({ state: "NEEDS_ACTION" }), ["history", "stop"]);
   for (const state of ["SUCCEEDED", "FAILED", "STOPPED"] as const)
-    assert.deepEqual(taskMenu(state), ["history"], state);
+    assert.deepEqual(taskMenu({ state: state }), ["history"], state);
 });
 
 test("그만두기 답은 계약대로 읽고 틀린 답은 버리며, 틀린 카드는 카드만 비운다", () => {
@@ -291,8 +291,8 @@ test("대화 끝의 다시 전달 묶음은 번호와 상태가 있는 것만 �
 });
 
 test("일 카드의 메뉴에는 진행 내역이 없고, 결과를 정리하는 중이면 그 글이 한 줄이다", () => {
-  assert.deepEqual(taskMenu("RUNNING", true), ["stop"]);
-  assert.deepEqual(taskMenu("SUCCEEDED", true), []);
+  assert.deepEqual(taskMenu({ state: "RUNNING" }, true), ["stop"]);
+  assert.deepEqual(taskMenu({ state: "SUCCEEDED" }, true), []);
   assert.deepEqual(taskProgressLine(null, true, true), {
     interim: false,
     text: "결과를 정리하고 있어요",
@@ -432,7 +432,7 @@ test("시간이 지난 카드는 「맡긴 일 N건」 에 세지 않지만 「�
   assert.equal(cards.length, 1, "시간 지남 카드를 버리지 않는다");
   assert.equal(taskActive(cards[0]), false);
   assert.equal(taskStoppable(cards[0]), true);
-  assert.deepEqual(taskMenu("TIMED_OUT", true), ["stop"]);
-  assert.deepEqual(taskMenu("TIMED_OUT"), ["history", "stop"]);
+  assert.deepEqual(taskMenu({ state: "TIMED_OUT" }, true), ["stop"]);
+  assert.deepEqual(taskMenu({ state: "TIMED_OUT" }), ["history", "stop"]);
   assert.equal(taskStateText("TIMED_OUT"), "시간이 지났어요");
 });

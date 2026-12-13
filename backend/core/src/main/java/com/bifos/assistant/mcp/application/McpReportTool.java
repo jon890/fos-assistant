@@ -26,7 +26,8 @@ public class McpReportTool {
     public static final String NAME = "agent_report";
 
     private static final String DESCRIPTION = "다른 에이전트가 맡긴 일을 하는 중일 때만 부른다. 일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 한 번 불러 "
-        + "결과 한 줄과 바꾼 칸을 남긴다. 새 보고가 앞 보고를 바꾼다. summary 는 결과 한 줄이다. 바꾼 칸이 없는 찾아보기와 정리 일도 끝내기 직전에 summary 만 넣어 부른다. "
+        + "결과 한 줄과 바꾼 칸을 남긴다. 새 보고가 앞 보고를 바꾼다. summary 는 결과 한 줄이다. 찾아보기와 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
+        + "맡은 목표를 이루면 achieved 를 true, 등록하지 못한 채 끝나는 등 목표를 이루지 못하면 false 로 둔다. 진행 중이나 사람을 기다릴 때는 생략한다. "
         + "fields 는 칸마다 name, before, after 와 state(applied 반영함, waiting 기다림, not_yet 아직)이고, 기다림이면 wait_label 에 짧은 알약 글을 둔다. "
         + "비밀값이나 개인 식별 값(이메일, 전화번호, 주소, 계좌)이 든 칸은 sensitive 를 true 로 두고 before, after 를 비운다. "
         + "kind 는 일 종류로 profile, resume, shopping, ledger, schedule, research 가운데 고르고 모르면 비운다. "
@@ -88,6 +89,7 @@ public class McpReportTool {
                 "properties", Map.of(
                     "kind", Map.of("type", "string"),
                     "basis", Map.of("type", "string"),
+                    "achieved", Map.of("type", "boolean"),
                     "summary", Map.of("type", "string", "minLength", 1),
                     "fields", Map.of("type", "array", "items", field),
                     "next_action", link,
