@@ -46,6 +46,47 @@ public final class BrowserEffects {
     }
 
 
+    /** 결제 호스트도 내역 목록으로만 열 수 있다. 목록 안의 조작 권한은 주지 않는다. */
+    public static boolean canOpen(String address) {
+        if (address == null) {
+            return false;
+        }
+        if (readable(address)) {
+            return true;
+        }
+        try {
+            URI url = URI.create(address);
+            return "https".equals(url.getScheme()) && url.getHost() != null && url.getRawUserInfo() == null
+                && url.getRawQuery() == null && url.getRawFragment() == null
+                && url.getRawPath().matches("/(?:pc/|m/)?history/?");
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
+    public static boolean shopping(String effect) {
+        return effect.startsWith("purchase-") || effect.startsWith("option:") || effect.startsWith("quantity:");
+    }
+
+
+    /** 상품과 같은 출처의 주문서로 직접 이동한다. 인자나 제출 경로는 허용하지 않는다. */
+    public static boolean orderSheet(String source, String address) {
+        if (!readable(source) || address == null) {
+            return false;
+        }
+        try {
+            URI from = URI.create(source);
+            URI to = URI.create(address);
+            return "https".equals(from.getScheme()) && "https".equals(to.getScheme())
+                && from.getRawAuthority().equalsIgnoreCase(to.getRawAuthority()) && to.getRawQuery() == null
+                && to.getRawFragment() == null && to.getRawPath().matches("(?i)/(order|order[-_]?sheet|checkout)/?");
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
     private static boolean sensitive(String value) {
         String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
         return decoded.contains("%") || SENSITIVE.matcher(decoded).find();
@@ -75,8 +116,9 @@ public final class BrowserEffects {
         }
         String kind = step.effect().split(":", 2)[0];
         return switch (step.action()) {
-            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind);
-            case BrowserScreenLink.CLICK -> "details".equals(kind) || "search".equals(kind)
+            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind)
+                || "purchase-link".equals(kind) && orderSheet(source, step.href());
+            case BrowserScreenLink.CLICK -> List.of("details", "search", "purchase-details", "purchase-dialog").contains(kind)
                 || step.free() && ("expand".equals(kind) || step.wide() && "wide".equals(kind));
             case BrowserScreenLink.TYPE -> "query".equals(kind) || "quantity".equals(kind);
             case BrowserScreenLink.SELECT -> "option".equals(kind);

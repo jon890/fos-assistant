@@ -25,6 +25,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
@@ -778,6 +779,32 @@ class McpBrowserTabToolsTest {
 
         assertThat(actions.findAll()).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("플러그인 없이 사람 대화에서 주문서를 열고 방금 읽은 탭만 결제 넘기기 카드로 보낸다")
+    void preparesAndHandsOffCurrentOrder() throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "주문서까지 준비해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"link","label":"바로구매","effect":"purchase-link:test","free_click":true,"href":"https://mail.example.com/checkout"}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("\"done\"");
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps().getFirst().action()).isEqualTo("goto"));
+        cdp.pageRead = page("https://mail.example.com/checkout", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}""");
+        var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+        handoff.putObject("order").put("product", "두유").put("quantity", 2).put("amountKrw", 12000);
+        assertThat(text(call("payment_handoff", handoff))).contains("refused");
+        readBeforeAction();
+        assertThat(text(call("payment_handoff", handoff))).contains("사람에게 넘겼다");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).hasSize(1);
     }
 
 

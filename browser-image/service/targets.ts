@@ -74,8 +74,9 @@ export function screenRows(
     if (!KINDS.includes(kind) || !REF.test(ref)) continue;
     const reason = typeof row.reason === "string" ? row.reason : "";
     if (out.length >= limits.MAX_ELEMENTS) {
-      if (row.human_only !== true) continue;
-      if (reason === "payment" && payments < limits.MAX_PAYMENT_EXTRA)
+      const purchase = typeof row.effect === "string" && row.effect.startsWith("purchase-");
+      if (!purchase && row.human_only !== true) continue;
+      if ((purchase || reason === "payment") && payments < limits.MAX_PAYMENT_EXTRA)
         payments++;
       else if (others < limits.MAX_HUMAN_EXTRA - limits.MAX_PAYMENT_EXTRA)
         others++;

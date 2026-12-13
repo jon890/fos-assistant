@@ -1723,3 +1723,36 @@ test(
     }
   },
 );
+
+test(
+  "구매하기는 옵션 창과 같은 출처 주문서에만 허용하고 결제·폼 제출·키패드는 사람에게 남긴다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: `
+        <details><summary>구매하기</summary></details>
+        <button type="button" aria-haspopup="dialog">구매하기</button>
+        <a href="/checkout">바로 구매</a>
+        <a href="/checkout?submit=1">바로구매</a>
+        <a href="https://other.invalid/checkout">구매하기</a>
+        <form><button>바로구매</button></form>
+        <button type="button" aria-expanded="false">결제하기</button>
+        <button>구매하기</button>
+        <input type="password"><div><button>1</button><button type="button" aria-haspopup="dialog">구매하기</button></div>
+      ` }));
+      await page.goto("https://shop.example.com/product");
+      const read = await page.evaluate(pageExpression()) as { elements: {effect:string;human_only?:boolean}[] };
+      assert.deepEqual(read.elements.slice(0,3).map(row => row.effect.split(":")[0]),
+        ["purchase-details","purchase-dialog","purchase-link"]);
+      for (const row of read.elements.slice(3)) {
+        assert.equal(row.human_only,true);
+        assert.doesNotMatch(row.effect,/^purchase-/);
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);

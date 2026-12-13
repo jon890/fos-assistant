@@ -129,6 +129,35 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("구매 탭 허락이 없어도 사람이 시작한 대화만 상품 옵션과 주문서를 다룬다")
+    void shopsOnlyInAttendedConversation() {
+        var grants = mock(PurchaseTabGrants.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var acts = mock(BrowserPageActs.class);
+        var gate = new BrowserPurchaseGrant(grants, preparation, mock(BrowserTabControl.class), acts, RESOURCES);
+        var execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(31L);
+        when(execution.conversationId()).thenReturn(40L);
+        CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
+        var caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
+        PageRead read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(
+            Map.of("ref", "e1", "kind", "button", "label", "구매하기", "effect", "purchase-dialog:open"),
+            Map.of("ref", "e2", "kind", "select", "label", "색상", "options", List.of("검정"), "effect", "option:test"),
+            Map.of("ref", "e3", "kind", "input", "label", "수량", "effect", "quantity:test"),
+            Map.of("ref", "e4", "kind", "button", "label", "결제하기", "human_only", true, "reason", "payment")), false, "S1");
+        var view = PageActScreen.seen(new ScreenRead("T1", read, null, PRODUCT, "1"), List.of());
+        var steps = List.of(PageStep.click("e1"), PageStep.select("e2", "검정"), PageStep.type("e3", "2"));
+        var log = new PageActLog(new WorkLogContext(7L, null, null, null, 31L), "browser:mcp:call_1");
+        assertThat(gate.act(caller, view, steps, false, log).orElseThrow().refused()).isTrue();
+        when(preparation.allows(7L, 31L, 40L)).thenReturn(true);
+        when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 3));
+        assertThat(gate.act(caller, view, steps, false, log).orElseThrow().refused()).isFalse();
+        assertThat(gate.act(caller, view, List.of(PageStep.click("e4")), false, log)).isEmpty();
+        verify(acts).shop(eq(7L), eq(view), anyString(), eq(steps), eq(log));
+    }
+
+
+    @Test
     @DisplayName("새 주문서 준비는 결제 단추와 주문서의 범용 변경을 막고 같은 문서의 옵션만 받는다")
     void preparationNeverGrantsPayment() {
         var preparing = new Grant(PRODUCT, List.of("검정"), 2, GRANT.checkoutPages(), GRANT.avoidLabels(), true, true, READ.document());

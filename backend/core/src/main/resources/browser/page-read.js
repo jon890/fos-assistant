@@ -341,7 +341,26 @@
       ? input
       : null;
   };
-  const effectOf = (el, row) => {
+  // 결제 문구를 넓게 풀지 않는다. 펼침과 같은 출처의 주문서 이동은 사이트의 클릭 처리기를 부르지 않는다.
+  const purchaseEffect = (el, label) => {
+    if (
+      locked || protectedTarget(el) || el.disabled || el.closest("form") ||
+      el.hasAttribute("onclick") || el.hasAttribute("download") ||
+      el.hasAttribute("aria-pressed") || el.getAttribute("aria-disabled") === "true" ||
+      (el.innerText.trim() && clip(el.innerText) !== label) ||
+      !/^(구매하기|바로구매|주문서로이동|주문서보기)$/.test(label.replace(/\s/g, ""))
+    ) return null;
+    if (el.tagName === "SUMMARY" && el.parentElement?.tagName === "DETAILS")
+      return "purchase-details";
+    if (el.tagName === "BUTTON" && !financialHost(location.hostname) && el.type === "button" && !el.form &&
+        (el.getAttribute("aria-haspopup") === "dialog" || el.getAttribute("aria-expanded") === "false"))
+      return "purchase-dialog";
+    if (el.tagName === "A" && el.protocol === "https:" && el.origin === location.origin &&
+        el.href === location.origin + el.pathname && /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(el.pathname))
+      return "purchase-link";
+    return null;
+  };
+  const effectOf = (el, row, purchase) => {
     if (locked || protectedTarget(el)) return "locked";
     if (
       row.human_only ||
@@ -358,6 +377,7 @@
     const search = searchInput(form);
     // 읽기 전용 누르기의 범위는 서버가 정한다. 승인한 양식은 이 분류로 권한을 넓히지 않는다.
     const kindOfEffect = () => {
+      if (purchase) return purchase;
       if (row.click_kind && !form) return "wide";
       if (
         row.free_click &&
@@ -440,7 +460,8 @@
     if (el.readOnly) row.readonly = true;
     // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
     if (kind === "link" && el.href) row.href = String(el.href);
-    if (reason) {
+    const purchase = reason === "payment" ? purchaseEffect(el, label) : null;
+    if (reason && !purchase) {
       row.human_only = true;
       row.reason = reason;
     }
@@ -469,10 +490,10 @@
       }
       row.options = names;
     }
-    if (freeOf(el, kind, row)) row.free_click = true;
+    if ((!purchase || purchase === "purchase-link") && freeOf(el, kind, row)) row.free_click = true;
     const clickKind = clickKindOf(el, kind, row);
-    if (clickKind) row.click_kind = clickKind;
-    row.effect = effectOf(el, row);
+    if (clickKind && !purchase) row.click_kind = clickKind;
+    row.effect = effectOf(el, row, purchase);
     elements.push(row);
     nodes.push(el);
   }
@@ -548,7 +569,7 @@
         el.value = command.text;
         return { ok: el.value === command.text };
       }
-      if (row.effect.startsWith("details:")) {
+      if (/^(details|purchase-details):/.test(row.effect)) {
         el.parentElement.open = !el.parentElement.open;
         return { ok: true };
       }

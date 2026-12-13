@@ -116,6 +116,12 @@ public class BrowserPageActs {
     }
 
 
+    /** 사람이 시작한 대화에서 방금 본 상품 화면의 옵션 선택과 주문서 이동만 허용한다. */
+    public PageActResult shop(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog) {
+        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, actLog, List.of()), view.seen().documentUrl(), null);
+    }
+
+
     /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
     public PageActResult confirmPayment(Long userId, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
         var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
@@ -240,12 +246,15 @@ public class BrowserPageActs {
             }
             return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, false, confirm ? "payment-confirm" : "payment-dismiss");
         }
-        // 주문서로 가는 링크는 prepareClick 에서 구매 허락과 대조한 이동만 쓴다. 일반 조작은 주문서에서 막는다.
-        if (checkout.test(seen.documentUrl()) || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
-            && (checkout.test(href) || !BrowserEffects.readable(href))) {
+        if (checkout.test(seen.documentUrl()) || !(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
             return null;
         }
-        if (!(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
+        if (authority == Authority.SHOPPING) {
+            if (!BrowserEffects.shopping(effect)) {
+                return null;
+            }
+        } else if (effect.startsWith("purchase-") || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
+            && (checkout.test(href) || !BrowserEffects.readable(href))) {
             return null;
         }
         if (authority == Authority.CARD) {
@@ -284,7 +293,7 @@ public class BrowserPageActs {
                 continue;
             }
             if (approved.authority() != Authority.CARD && step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href) {
-                if (!BrowserEffects.readable(href) || BrowserTabControl.nonPublicAddress(href)) {
+                if (BrowserTabControl.nonPublicAddress(href) || approved.authority() != Authority.SHOPPING && !BrowserEffects.readable(href)) {
                     return out;
                 }
                 out.add(new ActStep(BrowserScreenLink.GOTO, target.get(), null, null, href, true, false));
@@ -537,6 +546,7 @@ public class BrowserPageActs {
         CARD,
         TOOL,
         PURCHASE,
+        SHOPPING,
         PREPARATION,
         PAYMENT_CONFIRM,
         PAYMENT_DISMISS
