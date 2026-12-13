@@ -13,6 +13,8 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.user.domain.AppUser;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,21 +47,32 @@ class SubtaskChainTest extends SubtaskTestSupport {
     void passesSentDocumentsOnlyToPrivateAgent() {
         AgentExecution origin = originTurn();
         Long conversation = origin.conversationId();
-        ChatAttachment memo = ChatAttachment.of(conversation, dad.id(), "메모.txt", "text/plain", 4, Instant.parse("2099-01-01T00:00:00Z"));
-        memo.nameStoredFile("memo.txt");
-        files.save(memo);
+        AppUser other = users.save(AppUser.of("other@example.com", "다른 사용자", 1L, UserRole.MEMBER));
+        ChatAttachment memo = document(conversation, dad.id(), "메모.txt", "memo.txt");
+        ChatAttachment draft = document(conversation, dad.id(), "미전송.txt", "draft.txt");
+        ChatAttachment foreign = document(conversation, other.id(), "다른 사용자.txt", "other.txt");
         try {
-            attachments.attach(9901L, conversation, List.of(memo.id()));
+            attachments.attach(9901L, conversation, List.of(memo.id(), foreign.id()));
             Long work = create(origin, step("[등록]"));
             eventually(() -> row(work, 0).status() == SUCCEEDED, "등록 작업이 끝난다");
             assertThat(stub().received().stream().filter(command -> command.input().contains("[등록] 를 한다"))
-                .findFirst().orElseThrow().input()).contains("[이 대화의 문서 참조]", "/memo.txt", "메모.txt");
+                .findFirst().orElseThrow().input())
+                .contains("[이 대화의 문서 참조]", "/memo.txt", "메모.txt")
+                .doesNotContain("미전송.txt", "draft.txt", "다른 사용자.txt", "other.txt");
             Agent shared = Agent.of("shared-test", "공유", "shared-test", "http://agent-runtime.test/p/shared-test",
                 CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, dad.id());
             assertThat(attachments.delegatedDocuments(dad.id(), conversation, shared)).isEmpty();
         } finally {
-            files.deleteById(memo.id());
+            files.deleteAllById(List.of(memo.id(), draft.id(), foreign.id()));
+            users.deleteById(other.id());
         }
+    }
+
+
+    private ChatAttachment document(Long conversation, Long owner, String name, String storedName) {
+        ChatAttachment file = ChatAttachment.of(conversation, owner, name, "text/plain", 4, Instant.parse("2099-01-01T00:00:00Z"));
+        file.nameStoredFile(storedName);
+        return files.save(file);
     }
 
 
