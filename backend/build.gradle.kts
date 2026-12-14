@@ -246,9 +246,7 @@ subprojects {
      * 새 테스트가 고정된 경로나 포트를 쓰면 JVM 사이에 부딪히므로 번호가 든 경로나 임시 디렉터리, 0번 포트를 쓴다.
      * 근거는 backend/docs/adr/ADR-20261007-test-context-base.md 의 「테스트 JVM 을 나눈다」 절이 갖는다.
      */
-    // 기본은 2 다. 같은 맥에서 worker 여럿이 Gradle 을 돌려 로컬은 늘리지 않는다.
-    // CI 는 4 vCPU runner 를 혼자 쓰므로 -PtestForks=4 를 준다(.github/workflows/ci.yml 의 backend-tests).
-    val testForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(2)
+    val testForks = 2
     val sourceSets = extensions.getByType(SourceSetContainer::class.java)
 
     tasks.named<Test>("test") {
@@ -302,6 +300,18 @@ subprojects {
         // 테스트가 backend 밖의 파일(hermes/, test/, connectors/ 의 원본)을 입력으로 선언하지 않고 읽는다.
         // 빌드 캐시에서 결과를 가져오면 그 파일만 바뀐 PR 이 테스트를 돌리지 않고 통과하므로 테스트는 캐시하지 않는다.
         outputs.doNotCacheIf("backend 밖의 파일을 선언하지 않고 읽는다") { true }
+        // -PtestShard=<k>/<n> 이면 테스트 클래스를 n 묶음으로 나눠 k 번째만 돈다. CI 가 runner 여러 대에 나눠 돌릴 때 쓴다.
+        // 테스트가 CPU 를 다 써서 한 runner 안에서 JVM 을 늘려도 빨라지지 않았다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
+        // 묶음은 바깥 클래스 이름의 hash 로 정한다. 중첩 클래스는 바깥 클래스와 같은 묶음에 든다.
+        providers.gradleProperty("testShard").orNull?.let { shard ->
+            val (index, count) = shard.split("/").map(String::toInt)
+            require(count >= 1 && index in 1..count) { "testShard 는 <k>/<n> 이고 1 <= k <= n 이다: $shard" }
+            exclude { element ->
+                !element.isDirectory &&
+                    element.name.endsWith(".class") &&
+                    Math.floorMod(element.path.substringBefore('$').removeSuffix(".class").hashCode(), count) != index - 1
+            }
+        }
     }
 
     fun registerTaggedTest(name: String, descriptionText: String, tag: String, configure: Test.() -> Unit = {}) {
