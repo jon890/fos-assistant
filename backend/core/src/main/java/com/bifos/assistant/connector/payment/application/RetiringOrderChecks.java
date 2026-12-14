@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.offer.application.CheckoutDrafts;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker;
+import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker.Result;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
@@ -52,23 +53,32 @@ class RetiringOrderChecks implements RetiringOrderChecker {
     }
 
 
-    public boolean confirmed(ConnectorAction action) {
+    public Result check(ConnectorAction action) {
         Long owner = action.userId();
         String key = BrowserTurnKeys.action(action.publicId());
         boolean requested = false;
+        boolean acquisitionAttempted = false;
+        boolean acquired = false;
+        boolean wasKnown = false;
         try {
             if (!ConnectorManifests.RETIRING.equals(action.connectorId()) || !access.allowed(owner)
                 || !origins.allows(owner, action.originExecutionId(), action.conversationId())) {
-                return false;
+                return Result.UNCONFIRMED;
             }
             Lookup check = lookup(action);
             if (check == null) {
-                return false;
+                return Result.UNCONFIRMED;
             }
             requested = true;
+            wasKnown = turns.known(owner, key);
+            acquisitionAttempted = true;
             if (!turns.request(owner, key, action.conversationId(), false).granted()) {
-                return false;
+                if (!wasKnown) {
+                    turns.withdraw(owner, key);
+                }
+                return Result.DEFERRED;
             }
+            acquired = true;
             // 카탈로그의 일반 진입점에서는 이미 빠졌다. 이 경로만 읽기 전용 주문 확인 도구를 찾는다.
             var manifest = hermes.readCatalog().stream()
                 .filter(row -> ConnectorManifests.RETIRING.equals(row.id()) && check.server().equals(row.mcpServer()))
@@ -77,24 +87,30 @@ class RetiringOrderChecks implements RetiringOrderChecker {
                 .filter(policy -> policy.paymentContext() && policy.risk() == ToolRisk.READ && policy.approval() == ToolApproval.NONE)
                 .isPresent()).toList();
             if (tools.size() != 1) {
-                return false;
+                return Result.UNCONFIRMED;
             }
             var args = JSON.createObjectNode();
             args.putObject("_fos_payment").put("v", 1).put("handed_off_at_ms", check.since().toEpochMilli())
                 .put("final_amount_krw", check.amount()).put("expected_total_krw", check.amount()).put("url", check.url());
             var answer = hermes.execute(check.profile(), manifest.id(), HermesToolName.of(check.server(), tools.getFirst().name()), args.toString());
             if (!answer.ok() || answer.result() == null || !check.equals(lookup(action))) {
-                return false;
+                return Result.UNCONFIRMED;
             }
             var result = answer.result();
             var order = result.path("order");
             return "CONFIRMED".equals(result.path("status").asString("")) && result.path("paid").isBoolean() && result.path("paid").booleanValue()
                 && order.path("paid_amount_krw").isIntegralNumber() && order.path("paid_amount_krw").canConvertToLong()
                 && order.path("paid_amount_krw").longValue() == check.amount()
-                && !Instant.parse(order.path("ordered_at").asString("")).isBefore(check.since());
+                && !Instant.parse(order.path("ordered_at").asString("")).isBefore(check.since()) ? Result.CONFIRMED : Result.UNCONFIRMED;
         } catch (RuntimeException ex) {
             log.warn("이전 주문 내역을 확인하지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());
-            return false;
+            if (acquisitionAttempted && !acquired) {
+                if (!wasKnown) {
+                    turns.withdraw(owner, key);
+                }
+                return Result.DEFERRED;
+            }
+            return Result.UNCONFIRMED;
         } finally {
             if (requested) {
                 seats.release(owner, key);

@@ -40,11 +40,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -80,6 +82,7 @@ public class PurchaseRetirement {
     private final NotificationService notifications;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final Set<Long> deferredOwners = ConcurrentHashMap.newKeySet();
 
 
     /** 일반 승인 중단 처리와 하위 작업 재개보다 먼저 돈다. 주문 내역을 읽는 동안에는 잠금을 잡지 않는다. */
@@ -97,7 +100,11 @@ public class PurchaseRetirement {
         attachments.forEach(row -> owners.add(row.userId()));
         for (Long owner : owners) {
             try {
-                retire(owner, unfinished, attachments, cards);
+                if (retire(owner, unfinished, attachments, cards)) {
+                    deferredOwners.remove(owner);
+                } else {
+                    deferredOwners.add(owner);
+                }
             } catch (RuntimeException ex) {
                 log.warn("이전 쇼핑 요청을 정리하지 못했다 userId={} kind={}", owner, ex.getClass().getSimpleName());
             }
@@ -105,12 +112,29 @@ public class PurchaseRetirement {
     }
 
 
-    private void retire(Long owner, List<ConnectorAction> unfinished, List<ConnectorAction> attachments, List<ProductOffer> cards) {
+    /** 사람 차지가 끝난 뒤 브라우저 조회를 다시 시도한다. */
+    @Scheduled(fixedDelayString = "${assistant.purchase-retirement.retry-delay:5m}",
+        initialDelayString = "${assistant.purchase-retirement.retry-delay:5m}")
+    public void retryDeferred() {
+        if (!deferredOwners.isEmpty()) {
+            sweep();
+        }
+    }
+
+
+    private boolean retire(Long owner, List<ConnectorAction> unfinished, List<ConnectorAction> attachments, List<ProductOffer> cards) {
         var rows = unfinished.stream().filter(row -> owner.equals(row.userId())).toList();
         Set<Long> paid = new HashSet<>();
         for (var row : rows) {
-            if (needsCheck(row) && checks.confirmed(row)) {
-                paid.add(row.id());
+            if (needsCheck(row)) {
+                var result = checks.check(row);
+                if (result == RetiringOrderChecker.Result.DEFERRED) {
+                    log.info("사람 차지가 끝날 때까지 이전 주문 종료를 미룬다 userId={}", owner);
+                    return false;
+                }
+                if (result == RetiringOrderChecker.Result.CONFIRMED) {
+                    paid.add(row.id());
+                }
             }
         }
         transactions.executeWithoutResult(status -> {
@@ -152,6 +176,7 @@ public class PurchaseRetirement {
                 }
             });
         });
+        return true;
     }
 
 

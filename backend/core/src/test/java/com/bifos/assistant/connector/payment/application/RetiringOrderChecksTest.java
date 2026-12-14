@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -23,6 +25,7 @@ import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionReadContext;
 import com.bifos.assistant.connector.offer.application.CheckoutDrafts;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker.Result;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
@@ -93,14 +96,19 @@ class RetiringOrderChecksTest {
         var reply = JsonMapper.builder().build().createObjectNode().put("status", "CONFIRMED");
         var order = reply.putObject("order").put("ordered_at", "2026-01-01T00:00:01Z").put("paid_amount_krw", 12000);
         when(hermes.execute(eq("owner"), eq(ID), eq(HermesToolName.of(ID, "check_shopping_order")), anyString())).thenReturn(CallResult.success(reply));
-        assertThat(checks.confirmed(action)).isFalse();
+        assertThat(checks.check(action)).isEqualTo(Result.UNCONFIRMED);
         reply.put("paid", false);
-        assertThat(checks.confirmed(action)).isFalse();
+        assertThat(checks.check(action)).isEqualTo(Result.UNCONFIRMED);
         reply.put("paid", true);
-        assertThat(checks.confirmed(action)).isTrue();
+        assertThat(checks.check(action)).isEqualTo(Result.CONFIRMED);
         order.put("paid_amount_krw", 10000);
-        assertThat(checks.confirmed(action)).isFalse();
+        assertThat(checks.check(action)).isEqualTo(Result.UNCONFIRMED);
         order.put("paid_amount_krw", 12000).put("ordered_at", "2025-12-31T23:59:59Z");
-        assertThat(checks.confirmed(action)).isFalse();
+        assertThat(checks.check(action)).isEqualTo(Result.UNCONFIRMED);
+        order.put("ordered_at", "2026-01-01T00:00:01Z");
+        when(turns.request(eq(2L), anyString(), eq(3L), eq(false)))
+            .thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
+        assertThat(checks.check(action)).isEqualTo(Result.DEFERRED);
+        verify(turns).withdraw(eq(2L), anyString());
     }
 }

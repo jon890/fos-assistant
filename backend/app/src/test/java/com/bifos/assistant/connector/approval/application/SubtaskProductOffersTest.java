@@ -12,6 +12,8 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.payment.application.PurchaseRetirement;
 import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker;
+import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker.Result;
+import com.bifos.assistant.connector.GrantRows;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -146,8 +148,6 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
         long before = messageCount();
         retirement.sweep();
-        jdbc.update("update connector_connection set connector_id = 'naver-shopping' where id = ?", connectionId);
-        jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
         retirement.sweep();
         var result = actions.findById(waiting.id()).orElseThrow();
         assertThat(result.status()).isEqualTo(ActionStatus.UNKNOWN);
@@ -223,7 +223,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         action.beginExecution(clock.instant());
         action.unknown(clock.instant());
         actions.saveAndFlush(action);
-        when(orderChecks.confirmed(any(ConnectorAction.class))).thenReturn(true);
+        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.CONFIRMED);
+        long grantId = new GrantRows(jdbc).tool(user.id(), "naver-shopping", "fill_checkout", clock.instant().plus(Duration.ofHours(1)));
         retirement.sweep();
         assertThat(actions.findById(action.id()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(storedStatus(card)).isEqualTo("CANCELLED");
@@ -231,6 +232,10 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
         assertThat(subtaskStatus()).isEqualTo("STOPPED");
         assertThat(actions.findById(action.id()).orElseThrow().resultText()).contains("PURCHASE_CONFIRMED");
+        assertThat(jdbc.queryForObject("select grant_revoked_at is not null from connector_action where id = ?", Boolean.class, grantId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where grant_scope = 'TOOL' and connector_id = 'naver-shopping' and grant_revoked_at is null", Integer.class)).isZero();
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content())
+            .contains("결제 완료를 주문 내역에서 확인");
         reset(orderChecks);
     }
 
@@ -249,13 +254,46 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         action.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
         action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
         actions.saveAndFlush(action);
-        when(orderChecks.confirmed(any(ConnectorAction.class))).thenReturn(true);
+        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.CONFIRMED);
+        long grantId = new GrantRows(jdbc).tool(user.id(), "naver-shopping", "fill_checkout", clock.instant().plus(Duration.ofHours(1)));
         retirement.sweep();
         assertThat(actions.findById(action.id()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(storedStatus(card)).isEqualTo("CANCELLED");
         assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();
         assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
         assertThat(subtaskStatus()).isEqualTo("STOPPED");
+        assertThat(jdbc.queryForObject("select grant_revoked_at is not null from connector_action where id = ?", Boolean.class, grantId)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where grant_scope = 'TOOL' and connector_id = 'naver-shopping' and grant_revoked_at is null", Integer.class)).isZero();
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content())
+            .contains("결제 완료를 주문 내역에서 확인");
+        reset(orderChecks);
+    }
+
+
+    @Test
+    @DisplayName("브라우저 차례를 못 얻은 결제 조회는 이전 담당과 주문 상태를 닫지 않고 미룬다")
+    void defersRetirementWhileBrowserIsHeld() {
+        var origin = owners.resolve(profile, session, session);
+        showCard(UUID.randomUUID().toString());
+        var card = onlyCard().offerId();
+        jdbc.update("update product_offer set connector_id='naver-shopping' where user_id=?", user.id());
+        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
+        jdbc.update("update agent set profile_managed=true where id=?", origin.agentId());
+        var action = oldApproval(origin);
+        action.beginExecution(clock.instant());
+        action.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
+        action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
+        actions.saveAndFlush(action);
+        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.DEFERRED);
+        long before = messageCount();
+
+        retirement.sweep();
+
+        assertThat(actions.findById(action.id()).orElseThrow().status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(storedStatus(card)).isEqualTo("OPEN");
+        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isTrue();
+        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isTrue();
+        assertThat(messageCount()).isEqualTo(before);
         reset(orderChecks);
     }
 
