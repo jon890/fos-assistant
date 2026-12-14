@@ -431,6 +431,56 @@ class TaskKnowledgeAdminApiTest {
 
 
     @Test
+    @DisplayName("관리자만 제안 없이 새 사이트 전체를 등록하고 다시 등록해도 원문과 버전은 바뀌지 않는다")
+    void createsSiteWithoutProposal() throws Exception {
+        String url = "/api/v1/admin/task-knowledge/playbooks/example-org";
+        var files = exampleFiles();
+        try {
+            assertThat(call(member, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(403);
+            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+            var changed = new LinkedHashMap<>(files);
+            changed.put("references/flow.md", "## 흐름 {#flow}\n다른 순서로 연다.\n");
+            assertThat(body(call(other, "POST", url, Map.of("files", changed)), 409).path("code").asString())
+                .isEqualTo("MEMORY_REVISION_CONFLICT");
+            for (var file : files.entrySet()) {
+                var saved = body(call(other, "GET", url + "?path=" + file.getKey(), null), 200);
+                assertThat(saved.path("content").asString()).isEqualTo(file.getValue());
+                assertThat(saved.path("revision").asInt()).isEqualTo(1);
+            }
+        } finally {
+            jdbc.update("delete from memory where scope = 'SERVICE' and document_key like 'example-org--file--%'");
+        }
+    }
+
+
+    @Test
+    @DisplayName("관리자가 직접 등록해도 파일 누락, 개인정보, 도메인 불일치와 기존 도메인의 중복 등록을 막는다")
+    void rejectsInvalidSiteWithoutCreatingFiles() throws Exception {
+        String base = "/api/v1/admin/task-knowledge/playbooks/";
+        String url = base + "example-org";
+        var files = new LinkedHashMap<>(exampleFiles());
+        String main = files.remove(PlaybookFormat.MAIN);
+        assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(400);
+        files.put(PlaybookFormat.MAIN, main + "연락처 010-1234-5678");
+        assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(400);
+        files.put(PlaybookFormat.MAIN, main.replace("example.org", "example.net"));
+        assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(400);
+        assertThat(call(admin, "GET", url + "?path=PLAYBOOK.md", null).statusCode()).isEqualTo(404);
+        files.put(PlaybookFormat.MAIN, main.replace("example-org", "coupang-com").replace("example.org", "coupang.com"));
+        assertThat(call(admin, "POST", base + "coupang-com", Map.of("files", files)).statusCode()).isEqualTo(409);
+    }
+
+
+    private static Map<String, String> exampleFiles() {
+        return Map.of("PLAYBOOK.md", "---\nsite: example-org\ntitle: 이용 내역\ndomains: [example.org]\n---\n## 이용 내역 {#history}\n내역 메뉴를 연다.\n",
+            "references/access.md", "## 접근 {#access}\n첫 화면을 연다.\n",
+            "references/flow.md", "## 흐름 {#flow}\n메뉴에서 고른다.\n",
+            "references/blocks.md", "## 막힘 {#blocks}\n새로 열어 확인한다.\n",
+            "references/handoff.md", "## 넘기기 {#handoff}\n확인이 필요하면 알린다.\n");
+    }
+
+
+    @Test
     @DisplayName("새 사이트는 필수 파일을 한 번에 만들고 막힘은 파일 변경 없이 닫는다")
     void createsSiteAndAcknowledgesBlock() throws Exception {
         long tip = tip(member, "example-org--history", "내역 메뉴를 연다.");
@@ -443,11 +493,7 @@ class TaskKnowledgeAdminApiTest {
                 "example-org", "PLAYBOOK.md", "history", List.of("a".repeat(64)), null, false);
             return memories.save(Memory.proposedForService(metadata, "이 절에서 막혔어요.", "b".repeat(64), Instant.now())).id();
         });
-        var files = Map.of("PLAYBOOK.md", "---\nsite: example-org\ntitle: 이용 내역\ndomains: [example.org]\n---\n## 이용 내역 {#history}\n내역 메뉴를 연다.\n",
-            "references/access.md", "## 접근 {#access}\n첫 화면을 연다.\n",
-            "references/flow.md", "## 흐름 {#flow}\n메뉴에서 고른다.\n",
-            "references/blocks.md", "## 막힘 {#blocks}\n새로 열어 확인한다.\n",
-            "references/handoff.md", "## 넘기기 {#handoff}\n확인이 필요하면 알린다.\n");
+        var files = exampleFiles();
         try {
             var mismatched = new LinkedHashMap<>(files);
             mismatched.put(PlaybookFormat.MAIN, files.get(PlaybookFormat.MAIN).replace("example.org", "example.net"));
@@ -497,7 +543,7 @@ class TaskKnowledgeAdminApiTest {
             }
             return taskKnowledge.lockPublicFile(mainKey);
         }).when(racingEntries).lockPublicFile(mainKey);
-        var racingEdits = new ServicePlaybookEdits(racingEntries, memories, revisions, users, clock);
+        var racingEdits = new ServicePlaybookEdits(racingEntries, new ServicePlaybooks(racingEntries), memories, revisions, users, clock);
         var reviews = new TaskProposalReviews(racingEntries, racingEdits, new ServicePlaybooks(racingEntries), transactions, clock);
         var acceptance = new TaskProposalAcceptance(1, PlaybookFormat.MAIN, main.revision(), main.content() + duplicateSection, null);
 
