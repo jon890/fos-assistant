@@ -301,6 +301,8 @@ public class DelegatedTaskCards {
                     .toList(),
                 resultMessageId,
                 resultExecutionId,
+                // 일 카드가 아닌 맡긴 일 카드도 스펙의 일 카드라 옮긴다. 멈춤 기록이 없어 단계가 있는 넘기기를 띄운 가장 늦은 시각을 쓴다. 배포 전 넘기기도
+                // 그 시각에 마지막이던 메시지로 자리를 정하므로, 맡긴 답 안에서 띄운 넘기기는 옮기지 않고 그 뒤에 띄운 넘기기만 그 자리로 옮긴다
                 null).withMovedAt(its.stream().map(TaskActionRow::humanAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null)));
             List<Long> stopDelegations = new ArrayList<>(delegated ? List.of(anchor.id()) : List.of());
             List<Long> stopTurns = new ArrayList<>();
