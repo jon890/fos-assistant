@@ -11,6 +11,8 @@ import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -26,18 +28,16 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.Objects;
 import java.util.Optional;
-import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
-import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -268,6 +268,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    private static void require(boolean allowed) {
+        if (!allowed) {
+            throw CheckoutDrafts.unavailable();
+        }
+    }
+
+
     /** 실제로 배정된 화면을 처음 읽을 때만 탭을 정한다. 이전 조작의 이동 결과가 없으면 현재 탭으로 추측하지 않는다. */
     Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
         if (caller.subtaskId() == null || tab == null || document == null || document.isBlank() || !usesChoice(caller)) {
@@ -393,13 +400,6 @@ public class LastChoiceOffers implements PurchaseCandidates {
         return offers.findOfSubtask(caller.subtaskId()).stream()
             .filter(row -> row.lastChoice() && caller.userId().equals(row.userId()) && row.actionId() != null)
             .map(ProductOffer::actionId).reduce((first, last) -> last);
-    }
-
-
-    private static void require(boolean allowed) {
-        if (!allowed) {
-            throw CheckoutDrafts.unavailable();
-        }
     }
 
 
