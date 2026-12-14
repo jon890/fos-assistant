@@ -228,6 +228,23 @@ jobs:
       - name: smokeRun classpath 묶음 빌드
         working-directory: backend
         run: ./gradlew --quiet smokeBundle
+      - name: 웹 standalone 빌드
+        working-directory: web
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          AUTH_SECRET: build-time-placeholder
+          ASSISTANT_JWT_SECRET: build-time-placeholder
+          CONTROL_PLANE_BASE_URL: http://build-time-placeholder
+          AUTH_GOOGLE_ID: build-time-placeholder
+          AUTH_GOOGLE_SECRET: build-time-placeholder
+          APP_NAME: build-time-name
+        run: pnpm install --frozen-lockfile && pnpm build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-standalone
+          path: web/.next/standalone
+          if-no-files-found: error
+          retention-days: 3
       # 파일 수천 개를 하나씩 올리지 않게 한 파일로 묶는다.
       - name: 묶음 압축
         run: tar -cf "$RUNNER_TEMP/smoke-bundle.tar" -C backend/app/build smoke-bundle
@@ -286,6 +303,25 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: 웹 standalone 묶음 받기
+        id: web-build
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        continue-on-error: true
+        with:
+          name: web-standalone
+          path: web/.next/standalone
+      - name: 웹 standalone 묶음이 없으면 빌드
+        if: steps.web-build.outcome != 'success'
+        working-directory: web
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          AUTH_SECRET: build-time-placeholder
+          ASSISTANT_JWT_SECRET: build-time-placeholder
+          CONTROL_PLANE_BASE_URL: http://build-time-placeholder
+          AUTH_GOOGLE_ID: build-time-placeholder
+          AUTH_GOOGLE_SECRET: build-time-placeholder
+          APP_NAME: build-time-name
+        run: pnpm build
       # PR 은 main 이 저장한 것을 읽기만 한다. PR 마다 저장하면 같은 키의 약 280MB 가 PR 수만큼 쌓여 저장소 캐시 한도를 넘는다.
       - name: Chromium 캐시 읽기
         if: github.event_name == 'pull_request'
