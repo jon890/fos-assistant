@@ -101,9 +101,16 @@ function checkPlaybookSeeds(directory: string) {
   );
 }
 
-test("공용 playbook은 관리자 기능으로만 넣고 기존 원문 폴더와 시드 클래스만 남긴다", () => {
-  checkPlaybookSeeds(MAIN_DIR);
-});
+// migration-versions.test.ts는 SQL만 둔 임시 저장소에 이 검사 파일을 복사해 실행한다.
+test(
+  "공용 playbook은 관리자 기능으로만 넣고 기존 원문 폴더와 시드 클래스만 남긴다",
+  {
+    skip:
+      !existsSync(join(MAIN_DIR, "java")) &&
+      !existsSync(join(MAIN_DIR, "resources/playbooks")),
+  },
+  () => checkPlaybookSeeds(MAIN_DIR),
+);
 
 test("새 버전 폴더와 이름에 playbook이 없는 시드도 거절하고 일반 마이그레이션은 허용한다", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "playbook-seeds-"));
