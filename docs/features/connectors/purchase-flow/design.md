@@ -1,10 +1,24 @@
 # 대화로 하는 쇼핑 구매 기술 설계
 
-스펙은 [`spec.md`](spec.md)(사용자 확인 2026-12-07)다. 이 문서는 스펙을 지금 코드와 맞춰 본 구조, 모듈 책임, PR 나눔과 검증 전략을 갖는다.
-현재 결제 승인 경계의 근거는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 갖는다.
+## 마지막 선택에서 결제 조건을 읽는 설계안
+
+2026-12-14 [개정 스펙](spec.md#마지막-선택)을 위한 안이다. 일반 대화와 네이버 플러그인에서 **후보를 살펴보는 동작과 구매를 맡기는 동작을 구분한다.** 아래 기존 설계의 자동 선택과 최종 승인 카드, 화면만으로 완료를 판단하는 절차를 새 구매에 사용하지 않는다.
+
+1. 후보 카드에서 한 상품을 펼치거나 옵션 카드에서 값을 바꾸면 해당 구성의 결제 정보를 조회한다. 옵션이 없거나 하나면 펼친 후보 안에서 처리한다. 처음부터 모든 후보의 주문서를 열지 않는다.
+2. 잔액과 등록 카드를 미리 알 수 없으면 같은 작업의 탭에서 결제 없이 주문서를 열어 읽는다. 비서는 미리 보는 동안 결제, 실제 예약이나 포인트 사용을 확정하지 않는다. 미리 열지 않고 조건을 확인할 방법도 [진행할 수 없는 경우](spec.md#진행할-수-없는-경우)에 따른다.
+3. 선택이 바뀔 때마다 이전 조회 결과와 제출 권한을 폐기한다. 현재 구성에 해당하는 값만 같은 카드에 표시한다. 잔액과 사용 가능한 범위, 가린 카드 표시와 결제할 금액을 확인한 뒤에만 구매 단추를 연다. 확인하지 못한 값은 같은 절의 대안을 먼저 시도한다.
+4. 마지막 단추를 누른 사람과 대화, 일, 상품과 선택 조건을 묶는다. 비서는 주문서를 이어서 채우거나 ‘구매하기’로 열어 완성한다. 비서가 같은 탭의 주문서에서 [조건과 금액](spec.md#금액과-조건-대조)을 다시 확인한다. 금액이 바뀌면 맡긴 일 카드에 먼저 알린다. 상품이 달라진 경우와 즉시 결제 때 인상된 경우에만 다시 묻도록 제안한다.
+5. 비서는 [맡긴 탭에서 모델이 고른 단추](../shopping-order-by-model/design.md#일반-조작과-결제-전용-명령)를 누른다. 첫 제출과 [인증 화면 만료 시 재시도](../payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우)를 구분하고 각 시도를 한 번만 한다. 인증을 거치든 바로 결제되든 [주문 내역](spec.md#결과-확인)을 대조한다.
+
+**버린 대안**으로 주문서 기본값을 그대로 쓰면 사람이 포인트와 카드를 고르지 못한다. 주문서를 연 뒤 별도 승인 카드를 붙이면 이미 끝낸 선택을 또 확인해야 한다. 먼저 사람에게 카드나 잔액을 묻는 방법도 비서가 읽을 수 있는 내용을 다시 입력하게 한다.
+
+## 개정 전 플러그인 설계
+
+아래 요구사항 연결과 PR 나눔은 2026-12-07에 확인한 스펙과 당시 구현을 설명한다. 개정 뒤 작업은 [스펙의 PR 순서](spec.md#pr-순서)를 따른다.
+이전 결제 승인 경계의 근거는 [ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)가 갖는다.
 평가 전용 사용자의 구매 승인(판매처 고르기, 구매 승인 카드, 최종 결제 승인)은 사람이 없으므로 서버가 `EVALUATION_SPEND_FORBIDDEN` 으로 거절한다. 자리와 규칙은 [평가 사용자를 실제 사용자처럼 쓰기 설계](../../admin/evaluation-user-access/design.md) 의 "구매와 금융 승인" 이 갖는다.
 
-2026-12-07 개정(스펙 REQ13 부터 REQ15, DECISION29 부터 DECISION40): 로그인 뒤 구매 흐름을 맡긴 일 카드 한 장으로 만든다. 상품 고르기 카드를 하위 작업의 기다림으로 삼고, 담당이 고르는 길과 시간 지남, 다시 찾기를 더한다. 이 개정이 닿는 곳은 아래 "PR6 카드 한 장(서버)", "PR7 카드 한 장(웹)" 과 각 표의 PR6, PR7 줄이다. 하위 작업과 카드의 일반 규칙(고르기 카드 기다림, 시간 지남, 단계 보기)은 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "플러그인 카드 기다림과 단계 보기(2026-12-07)" 가 갖는다. 사람 단추 없이 주문서 준비를 시작하는 근거도 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md) 가 갖는다.
+2026-12-07 개정(스펙 REQ13 부터 REQ15, DECISION29 부터 DECISION40): 로그인 뒤 구매 흐름을 맡긴 일 카드 한 장으로 만든다. 상품 고르기 카드를 하위 작업의 기다림으로 삼고, 담당이 고르는 길과 시간 지남, 다시 찾기를 더한다. 이 개정이 닿는 곳은 아래 "PR6 카드 한 장(서버)", "PR7 카드 한 장(웹)" 과 각 표의 PR6, PR7 줄이다. 하위 작업과 카드의 일반 규칙(고르기 카드 기다림, 시간 지남, 단계 보기)은 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "플러그인 카드 기다림과 단계 보기(2026-12-07)" 가 갖는다. 사람 단추 없이 주문서 준비를 시작하는 근거도 [ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md) 가 갖는다.
 
 2026-12-13 개정. [기본 비서의 구매와 예매 설계](../shopping-order-by-model/design.md#인터페이스와-데이터)는 주문서나 결제 화면에 닿으면 그 탭을 넘긴다. 새 경로에서는 결제 실행기를 부르지 않고 내역으로만 완료를 판단한다. [이전 요청](../shopping-order-by-model/design.md#전환과-이전-작업-종료)의 승인과 권한은 옮기지 않는다.
 
@@ -409,8 +423,8 @@ PR1~PR4a 와 PR5 의 역할은 스펙의 범위 표를 따른다. PR4b 는 아�
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 주문서 준비 뒤 최종 조건을 한 카드에서 승인하고 Control Plane 이 승인과 결제 직전 대조를 강제한다 | architecture | [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)(처음 기록은 [ADR-20261206 / purchase-final-approval](../../../adr/archive/ADR-20261206-purchase-final-approval.md)) | [스펙](spec.md) DECISION3, DECISION9, DECISION22, DECISION26, DECISION28 |
-| 고르기를 맡겼거나 후보가 하나면 담당이 사람 단추 없이 주문서 준비를 시작한다. 결제 권한은 최종 승인만 연다 | architecture | [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)(처음 기록은 [ADR-20261207 / purchase-agent-pick](../../../adr/archive/ADR-20261207-purchase-agent-pick.md)) | [스펙](spec.md) DECISION31, DECISION32 |
+| 주문서 준비 뒤 최종 조건을 한 카드에서 승인하고 Control Plane 이 승인과 결제 직전 대조를 강제한다 | architecture | [ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)(처음 기록은 [ADR-20261206 / purchase-final-approval](../../../adr/archive/ADR-20261206-purchase-final-approval.md)) | [스펙](spec.md) DECISION3, DECISION9, DECISION22, DECISION26, DECISION28 |
+| 고르기를 맡겼거나 후보가 하나면 담당이 사람 단추 없이 주문서 준비를 시작한다. 결제 권한은 최종 승인만 연다 | architecture | [ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)(처음 기록은 [ADR-20261207 / purchase-agent-pick](../../../adr/archive/ADR-20261207-purchase-agent-pick.md)) | [스펙](spec.md) DECISION31, DECISION32 |
 | 안전 판정은 코드, 화면 탐색과 사이트 요령은 모델과 작업 지식에 둔다 | architecture | [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) | [코드 아키텍처](../../../code-architecture.md#모델-판단을-구조로-정하는-범위) |
 
 ## 결정
