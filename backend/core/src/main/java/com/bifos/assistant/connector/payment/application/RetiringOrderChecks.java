@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.financial.application.ConnectorExecutionCur
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.offer.application.CheckoutDrafts;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
@@ -31,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class RetiringOrderChecks {
+class RetiringOrderChecks implements RetiringOrderChecker {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ConnectorActionExecutionRepository contents;
     private final ConnectorExecutionCurrent current;
@@ -51,7 +52,7 @@ class RetiringOrderChecks {
     }
 
 
-    boolean confirmed(ConnectorAction action) {
+    public boolean confirmed(ConnectorAction action) {
         Long owner = action.userId();
         String key = BrowserTurnKeys.action(action.publicId());
         boolean requested = false;

@@ -25,6 +25,7 @@ import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -73,7 +74,7 @@ public class PurchaseRetirement {
     private final DelegatedSubtaskRepository tasks;
     private final SubtaskExecutionRepository executions;
     private final PaymentFlows flows;
-    private final RetiringOrderChecks checks;
+    private final RetiringOrderChecker checks;
     private final ConversationRepository conversations;
     private final ConversationNotices notices;
     private final NotificationService notifications;
@@ -203,7 +204,7 @@ public class PurchaseRetirement {
                     row.resume(now);
                 }
                 if (paid) {
-                    bodies.confirmUnknownPaid(row, now);
+                    bodies.succeed(row, "{\"status\":\"PURCHASE_CONFIRMED\"}", now);
                 } else {
                     bodies.unknown(row, UNKNOWN, now);
                 }
