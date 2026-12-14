@@ -356,6 +356,8 @@ export const texts: Readonly<Record<string, string>> = {
     "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다",
 
   // 구매 탭 허락
+  "purchase.action.message":
+    "사람이 주문서 준비를 맡겼다면 계획 카드로 시작한 하위 작업에서도 purchase_action 이 표시된 단추를 browser_page_act 로 누른다. options 는 옵션 열기다. 옵션과 금액이 맞으면 order_sheet 단추 하나로 주문서를 연다. 이 단계에 handoff_required 를 쓰지 않는다. 이미 넘겼으면 멈춘다. 아니면 다시 읽고 주문서에 도착하면 결제 단추를 누르지 말고 payment_handoff 에 tab 은 current, stage 는 ORDER_SHEET 로 준다.",
   "purchase.checkout_page.message":
     "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
   "purchase.unverified.message":

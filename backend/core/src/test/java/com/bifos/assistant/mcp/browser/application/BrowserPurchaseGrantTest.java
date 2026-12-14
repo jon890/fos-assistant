@@ -158,6 +158,41 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("구매 탭 허락이 있는 상품에서만 스크립트 단추를 주문서 이동으로 표시하고 전송할 때도 구매 탭 범위를 지킨다")
+    void displaysAndChecksGrantedPurchaseButton() {
+        var grants = mock(PurchaseTabGrants.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES);
+        var execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(31L);
+        when(execution.conversationId()).thenReturn(40L);
+        when(execution.subtaskId()).thenReturn(null);
+        var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
+            execution, new McpCallContext("root", "root", "call"));
+        var read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(
+            Map.of("ref", "e1", "kind", "button", "label", "바로구매", "effect", "purchase-script:test")), false, "S1");
+        var seen = new ScreenRead("T1", read, null, PRODUCT, "1");
+        var view = PageActScreen.seen(seen, List.of());
+        var steps = List.of(PageStep.click("e1"));
+        var log = new PageActLog(new WorkLogContext(7L, null, null, null, 31L), "browser:mcp:call_1");
+        when(preparation.allows(7L, 31L, 40L)).thenReturn(true);
+        assertThat(gate.modelElements(caller, seen).getFirst()).containsEntry("human_only", true);
+        assertThat(gate.act(caller, view, steps, false, log).orElseThrow().refused()).isTrue();
+
+        var scope = caller.browserTabScope();
+        when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
+        when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT))));
+        when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(scope))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+        assertThat(gate.modelElements(caller, seen).getFirst()).containsEntry("purchase_action", "order_sheet").doesNotContainKey("human_only");
+        assertThat(gate.modelElements(caller, new ScreenRead("T1", read, null, PRODUCT + "4", "1")).getFirst()).containsEntry("human_only", true);
+        assertThat(gate.act(caller, view, steps, false, log).orElseThrow().refused()).isFalse();
+        verify(acts).shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(scope));
+    }
+
+
+    @Test
     @DisplayName("새 주문서 준비는 결제 단추와 주문서의 범용 변경을 막고 같은 문서의 옵션만 받는다")
     void preparationNeverGrantsPayment() {
         var preparing = new Grant(PRODUCT, List.of("검정"), 2, GRANT.checkoutPages(), GRANT.avoidLabels(), true, true, READ.document());

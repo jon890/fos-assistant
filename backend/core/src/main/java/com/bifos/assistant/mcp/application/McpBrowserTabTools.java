@@ -205,9 +205,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         purchase.remember(caller, screen);
         var elements = modelElements(caller, screen, root);
         if (elements.stream().anyMatch(row -> row.containsKey("purchase_action"))) {
-            body.put("message", "사람이 주문서 준비를 맡겼다면 계획 카드로 시작한 하위 작업에서도 purchase_action 이 표시된 단추는 "
-                + "browser_page_act 로 누른다. options 는 옵션 열기, order_sheet 는 주문서 이동이다. 이 단계에 handoff_required 를 쓰지 않는다. "
-                + "누른 뒤 다시 읽고 주문서에 도착하면 결제 단추를 누르지 말고 payment_handoff 에 tab 은 current, stage 는 ORDER_SHEET 로 준다.");
+            body.put("message", resources.text(BrowserToolText.PURCHASE_ACTION_MESSAGE));
         }
         body.put("elements", elements);
         body.put("elements_truncated", read.elementsTruncated());
@@ -223,11 +221,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return read.wideModelElements(WriteClickNames::write);
         }
         if (read.paymentScreen() || read.elements().stream().noneMatch(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-"))
-            || access.writeBlocked(caller) || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()
-            || purchase.restrictFreeClick(caller, screen.tabId(), screen.documentUrl())) {
+            || access.writeBlocked(caller) || actPlan.paymentHeld(caller).isPresent()) {
             return read.modelElements();
         }
-        return read.shoppingModelElements(screen.documentUrl());
+        return purchase.modelElements(caller, screen);
     }
 
 
@@ -348,11 +345,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
             Optional<PurchaseActOutcome> granted = purchase.act(caller, view, purchaseSteps, handoff, actLog);
             if (granted.isPresent()) {
-                // 판매처가 옵션 창이라고 표시한 구매 단추도 주문서를 바로 열 수 있다.
+                // 옵션 창이나 스크립트 단추가 주문서를 열면 같은 탭을 바로 넘긴다.
                 var outcome = granted.get();
                 if (!outcome.refused() && "done".equals(outcome.body().get("status"))
                     && purchaseSteps.stream().anyMatch(step -> read.element(step.ref())
-                        .map(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-dialog:")).orElse(false))) {
+                        .map(row -> row.get("effect") instanceof String effect && (effect.startsWith("purchase-dialog:") || effect.startsWith("purchase-script:"))).orElse(false))) {
                     Map<String, Object> afterFailure = new LinkedHashMap<>();
                     ScreenRead after = readPage(caller, sites.get(), tabId, afterFailure, false, null);
                     if (after == null) {

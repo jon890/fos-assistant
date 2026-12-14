@@ -858,12 +858,48 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("이대로 시작한 하위 작업에서 옵션을 고른 뒤 스크립트 구매하기를 누르면 네이버페이 주문서를 같은 탭으로 넘긴다")
+    void handsOffScriptOrderFromPlan() throws Exception {
+        startPurchasePlan();
+        String url = "https://smartstore.naver.com/example/products/123";
+        cdp.pages.set(0, new CdpTarget("TAB1", "상품", url));
+        cdp.pageRead = page(url, """
+            {"ref":"e1","kind":"select","label":"색상","options":["크림","회색"],"effect":"option:test"},
+            {"ref":"e2","kind":"button","label":"구매하기","effect":"purchase-script:test"}""");
+        readBeforeAction();
+        var select = act("e1", "select", null);
+        ((ObjectNode)select.path("steps").get(0)).put("option", "크림");
+        assertThat(text(call("browser_page_act", select))).contains("done");
+        cdp.pageRead = cdp.pageRead.replace("\"options\":", "\"selected\":\"크림\",\"options\":");
+        var product = json.readTree(text(call("browser_page_read", json.createObjectNode())));
+        var buy = product.path("elements").get(1);
+        assertThat(buy.has("human_only")).isFalse();
+        assertThat(buy.path("purchase_action").asString("")).isEqualTo("order_sheet");
+        service.acting = act -> {
+            String sheet = "https://orders.pay.naver.com/ordersheet/test-123";
+            cdp.pages.set(0, new CdpTarget("TAB1", "주문서", sheet));
+            cdp.pageRead = """
+                {"result":{"value":{"url":"%s","payment_screen":true,"title":"주문서","text":"결제 수단","elements":[
+                {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}]}}}""".formatted(sheet);
+            return FakeBrowserScreens.allDone(act);
+        };
+        assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).flatExtracting(sent -> sent.steps()).extracting(step -> step.action()).containsExactly("select", "click");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"purchase-dialog:test", "purchase-script:test"})
     @DisplayName("예약 실행에서 나온 계획은 시작 요청이 있어도 바로구매를 사람 몫으로 남기고 누르지 않는다")
-    void refusesUnattendedPlannedPurchase() throws Exception {
+    void refusesUnattendedPlannedPurchase(String effect) throws Exception {
         startPurchasePlan();
         jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", run.id());
         cdp.pageRead = page("https://mail.example.com/inbox", """
-            {"ref":"e1","kind":"button","label":"바로구매","effect":"purchase-dialog:test"}""");
+            {"ref":"e1","kind":"button","label":"바로구매","effect":"%s"}""".formatted(effect));
         var product = json.readTree(text(call("browser_page_read", json.createObjectNode())));
         var buy = product.path("elements").get(0);
         assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("purchase_page_changed");

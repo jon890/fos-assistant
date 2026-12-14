@@ -63,6 +63,32 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 조작 때와 같은 상품·문서·승인 조건을 통과한 단추만 모델에게 알린다. */
+    public List<Map<String, Object>> modelElements(McpCaller caller, ScreenRead screen) {
+        PageRead read = screen.read();
+        if (!attended(caller)) {
+            return read.modelElements();
+        }
+        Long userId = caller.user().id();
+        String url = screen.documentUrl();
+        Optional<Grant> restricted = preparation.active(userId) ? preparation.find(userId, caller.originExecution().conversationId(),
+            caller.originExecution().treeRootId(), screen.tabId(), url) : Optional.empty();
+        Optional<Grant> grant = restricted.or(() -> grants.find(userId, caller.browserTabScope(), screen.tabId()));
+        return read.shoppingModelElements(url, ref -> {
+            if (grant.isEmpty()) {
+                return caller.originExecution().subtaskId() != null || !script(read, ref);
+            }
+            var decision = judge(grant.get(), url, read, List.of(PageStep.click(ref)));
+            return decision.granted() && decision.refusal() == null;
+        });
+    }
+
+
+    private static boolean script(PageRead read, String ref) {
+        return read.element(ref).filter(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-script:")).isPresent();
+    }
+
+
     public synchronized boolean stale(McpCaller caller, ScreenRead screen, List<String> refs) {
         Observation seen = reads.get(caller.executionId());
         return seen == null || !seen.user().equals(caller.user().id()) || !seen.tab().equals(screen.tabId())
@@ -86,6 +112,11 @@ public class BrowserPurchaseGrant {
         PageRead read = view.seen().read();
         Long userId = caller.user().id();
         BrowserTabScope scope = caller.browserTabScope();
+        // 스크립트가 화면을 바꿀 수 있으므로 뒤에 다른 조작이나 넘기기를 묶지 않는다.
+        boolean scripted = steps.stream().anyMatch(step -> script(read, step.ref()));
+        if (scripted && (handoff || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK)) {
+            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_split_handoff")));
+        }
         Optional<Grant> grant = grants.find(userId, scope, tabId);
         boolean activePreparation = preparation.active(userId);
         if (grant.isEmpty() && !activePreparation) {
@@ -127,6 +158,13 @@ public class BrowserPurchaseGrant {
             return Optional.of(new PurchaseActOutcome(true, decision.refusal()));
         }
         String screen = read.screen(steps.stream().map(PageStep::ref).toList());
+        if (steps.size() == 1 && steps.getFirst().action() == PageStep.Action.CLICK && read.element(steps.getFirst().ref())
+            .filter(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-")).isPresent()) {
+            if (handoff || !url.equals(view.seen().documentUrl())) {
+                return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+            }
+            return outcome(acts.shop(userId, view, screen, steps, actLog, grant.get().preparation() ? null : scope));
+        }
         PageActResult result = grant.get().preparation()
             ? acts.prepareCheckout(userId, view, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
             : acts.act(userId, view, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
@@ -142,7 +180,8 @@ public class BrowserPurchaseGrant {
             return Optional.empty();
         }
         Long userId = caller.user().id();
-        if (read.paymentScreen() || !attended(caller)) {
+        if (read.paymentScreen() || !attended(caller)
+            || caller.originExecution().subtaskId() == null && steps.stream().anyMatch(step -> script(read, step.ref()))) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
         }
         if (handoff) {
@@ -218,10 +257,15 @@ public class BrowserPurchaseGrant {
 
 
     private static boolean safePreparationClick(Map<String, Object> element, Grant grant) {
-        if (Boolean.TRUE.equals(element.get("human_only")) || !Boolean.TRUE.equals(element.get("free_click"))) {
+        if (Boolean.TRUE.equals(element.get("human_only"))) {
             return false;
         }
-        if ("link".equals(element.get("kind"))) {
+        String effect = String.valueOf(element.get("effect"));
+        if ("button".equals(element.get("kind")) && (effect.startsWith("purchase-script:")
+            || effect.startsWith("purchase-details:") || effect.startsWith("purchase-dialog:"))) {
+            return true;
+        }
+        if ("link".equals(element.get("kind")) && (Boolean.TRUE.equals(element.get("free_click")) || effect.startsWith("purchase-link:"))) {
             Object href = element.get(PageRead.HREF);
             return href instanceof String url && BrowserEffects.checkout(url, grant.checkoutPages());
         }

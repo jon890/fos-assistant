@@ -56,23 +56,23 @@ public record PageRead(
 
     /** 모델에 줄 요소 목록이다. 링크의 목적지와 넓힌 누르기 종류를 뺀다. */
     public List<Map<String, Object>> modelElements() {
-        return modelElements(null, null);
+        return modelElements(null, null, null);
     }
 
 
     /** 주문서 준비가 허용된 상품 문서의 주소는 이동을 대조할 때만 쓰고 모델에는 동작만 알린다. */
-    public List<Map<String, Object>> shoppingModelElements(String productUrl) {
-        return modelElements(productUrl, null);
+    public List<Map<String, Object>> shoppingModelElements(String productUrl, Predicate<String> allowed) {
+        return modelElements(productUrl, null, allowed);
     }
 
 
     /** 읽기만 하는 범위에서 넓힌 누르기로 받는 요소에도 free_click 을 붙인다. */
     public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
-        return modelElements(null, writeName);
+        return modelElements(null, writeName, null);
     }
 
 
-    private List<Map<String, Object>> modelElements(String productUrl, Predicate<String> wideWriteName) {
+    private List<Map<String, Object>> modelElements(String productUrl, Predicate<String> wideWriteName, Predicate<String> allowed) {
         return elements.stream().map(each -> {
             Map<String, Object> copy = new LinkedHashMap<>(each);
             if (wideWriteName != null && wideClick(each, wideWriteName)) {
@@ -81,7 +81,7 @@ public record PageRead(
             if (copy.remove("effect") instanceof String effect && effect.startsWith("purchase-")) {
                 copy.remove("free_click");
                 String action = purchaseAction(productUrl, each, effect);
-                if (action == null) {
+                if (action == null || allowed == null || !allowed.test(each.get("ref").toString())) {
                     copy.put("human_only", true);
                 } else {
                     copy.put("purchase_action", action);
@@ -99,6 +99,9 @@ public record PageRead(
             return null;
         }
         if (effect.startsWith("purchase-link:") && "link".equals(row.get("kind")) && row.get(HREF) instanceof String href && BrowserEffects.orderSheet(productUrl, href)) {
+            return "order_sheet";
+        }
+        if ("button".equals(row.get("kind")) && effect.startsWith("purchase-script:") && productUrl.startsWith("https://")) {
             return "order_sheet";
         }
         return "button".equals(row.get("kind")) && (effect.startsWith("purchase-details:") || effect.startsWith("purchase-dialog:"))

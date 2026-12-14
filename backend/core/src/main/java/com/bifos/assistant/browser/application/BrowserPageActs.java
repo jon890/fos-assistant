@@ -118,7 +118,13 @@ public class BrowserPageActs {
 
     /** 사람이 시작한 대화에서 방금 본 상품 화면의 옵션 선택과 주문서 이동만 허용한다. */
     public PageActResult shop(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog) {
-        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, actLog, List.of()), view.seen().documentUrl(), null);
+        return shop(userId, view, screen, steps, actLog, null);
+    }
+
+
+    /** 플러그인이 넘긴 구매 탭은 전송 직전에도 그 대화와 하위 작업에 속하는지 검사한다. */
+    public PageActResult shop(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog, BrowserTabScope purchaseScope) {
+        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, actLog, List.of()), view.seen().documentUrl(), purchaseScope);
     }
 
 
