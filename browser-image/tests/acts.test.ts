@@ -2502,6 +2502,9 @@ test(
         <details><summary>구매하기</summary></details>
         <button type="button" aria-haspopup="dialog">구매하기</button>
         <a href="/checkout">바로 구매</a>
+        <a href="/checkout">구매하기구매하기</a>
+        <a href="/checkout?submit=1">구매하기구매하기</a>
+        <button type="button">구매하기구매하기</button>
         <nav><a href="/help">결제</a></nav>
         <a href="/checkout?submit=1">바로구매</a>
         <a href="https://other.invalid/checkout">구매하기</a>
@@ -2517,10 +2520,15 @@ test(
         elements: { effect: string; human_only?: boolean }[];
       };
       assert.deepEqual(
-        read.elements.slice(0, 3).map((row) => row.effect.split(":")[0]),
-        ["purchase-details", "purchase-dialog", "purchase-link"],
+        read.elements.slice(0, 4).map((row) => row.effect.split(":")[0]),
+        [
+          "purchase-details",
+          "purchase-dialog",
+          "purchase-link",
+          "purchase-link",
+        ],
       );
-      for (const row of read.elements.slice(3)) {
+      for (const row of read.elements.slice(4)) {
         assert.ok(row.human_only || row.effect === "locked");
         assert.doesNotMatch(row.effect, /^purchase-/);
       }

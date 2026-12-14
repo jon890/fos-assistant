@@ -414,7 +414,8 @@
       el.hasAttribute("aria-pressed") ||
       el.getAttribute("aria-disabled") === "true" ||
       (el.innerText?.trim() && clip(el.innerText) !== label) ||
-      !/^(구매하기|바로구매|주문서로이동|주문서보기)$/.test(
+      // 좁은 화면에서 같은 구매 문구가 두 번 이어 읽혀도 펼침과 주문서 주소 조건은 그대로 적용한다.
+      !/^(?:(구매하기|바로구매)\1?|주문서로이동|주문서보기)$/.test(
         label.replace(/\s/g, ""),
       )
     )
