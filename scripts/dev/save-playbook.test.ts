@@ -63,10 +63,7 @@ test("승인 전에는 요청하지 않고 승인한 원문 전체와 읽은 파
   assert.ok(!result.includes(content));
 });
 
-test("새 사이트 제안에는 빠진 파일이 없어야 하며 제안 버전과 필수 원문을 한 번에 보낸다", async (t) => {
-  const { dir } = fixture(t);
-  const args = ["--proposal", "42", "--revision", "2", "--dir", dir];
-  await assert.rejects(savePlaybook(args), /읽을 수 없다/);
+function writeSite(dir: string) {
   mkdirSync(join(dir, "references"));
   const files = {
     "PLAYBOOK.md":
@@ -78,6 +75,115 @@ test("새 사이트 제안에는 빠진 파일이 없어야 하며 제안 버전
   };
   for (const [name, text] of Object.entries(files))
     writeFileSync(join(dir, name), text);
+  return files;
+}
+
+test("제안 없이 등록할 때는 승인한 사이트에 전체 파일을 보내고 충돌해도 덮어쓰지 않는다", async (t) => {
+  const { dir } = fixture(t);
+  const files = writeSite(dir);
+  const args = ["--create", "--site", "example-org", "--dir", dir];
+  const hash = await savePlaybook(args, {}, async () => assert.fail());
+  const apply = [...args, "--apply", hash];
+  await savePlaybook(apply, env, async (url, init) => {
+    assert.equal(
+      url,
+      "https://example.invalid/api/v1/admin/task-knowledge/playbooks/example-org",
+    );
+    assert.equal(init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(init?.body)), { files });
+    return new Response(null, { status: 204 });
+  });
+  await assert.rejects(
+    savePlaybook(apply, env, async () => new Response(null, { status: 409 })),
+    /409/,
+  );
+  for (const invalid of [
+    args.with(2, "browser"),
+    [...args, "--revision", "2"],
+    [...args, "--proposal", "1"],
+    args.slice(1),
+  ])
+    await assert.rejects(savePlaybook(invalid), /--site/);
+  writeFileSync(join(dir, "references/access.md"), "다른 원문");
+  await assert.rejects(
+    savePlaybook(apply, env, async () => assert.fail()),
+    /승인한 요청/,
+  );
+});
+
+test("사이트 원문과 버전만 조회하고 브라우저 공통 요령은 본문 파일만 읽는다", async (t) => {
+  const files = writeSite(fixture(t).dir);
+  for (const site of ["example-org", "browser"]) {
+    const paths = site === "browser" ? ["PLAYBOOK.md"] : Object.keys(files);
+    const result = await savePlaybook(
+      ["--show", "--site", site],
+      env,
+      async (url, init) => {
+        const target = new URL(String(url));
+        assert.equal(
+          target.pathname,
+          "/api/v1/admin/task-knowledge/playbooks/" + site,
+        );
+        assert.equal(init?.method, "GET");
+        assert.equal(init?.body, undefined);
+        return Response.json({
+          path: target.searchParams.get("path"),
+          revision: 3,
+          content,
+          revisions: ["이전 원문"],
+        });
+      },
+    );
+    assert.deepEqual(JSON.parse(result), {
+      site,
+      files: paths.map((path) => ({ path, revision: 3, content })),
+    });
+  }
+});
+
+test("해당 사이트의 열린 제안만 조회하고 다른 사이트 응답과 조회·저장 옵션 혼용을 거절한다", async () => {
+  const args = ["--proposals", "--site", "example-org"];
+  const proposal = {
+    id: 7,
+    revision: 2,
+    site: "example-org",
+    kind: "NEW_PLAYBOOK",
+    section: "flow",
+    filePath: null,
+    content,
+  };
+  const result = await savePlaybook(args, env, async (url, init) => {
+    assert.equal(
+      url,
+      "https://example.invalid/api/v1/admin/task-knowledge/proposals?site=example-org",
+    );
+    assert.equal(init?.method, "GET");
+    return Response.json([{ ...proposal, rejectedReason: "지난 검토" }]);
+  });
+  assert.deepEqual(JSON.parse(result), [proposal]);
+  await assert.rejects(
+    savePlaybook(args, env, async () =>
+      Response.json([{ ...proposal, site: "other" }]),
+    ),
+    /조회 결과/,
+  );
+  for (const invalid of [
+    [...args, "--apply", "anything"],
+    [...args, "--show"],
+    [...args, "--create"],
+    ["--show", "--site", ".."],
+  ])
+    await assert.rejects(
+      savePlaybook(invalid, env, async () => assert.fail()),
+      /--site/,
+    );
+});
+
+test("새 사이트 제안에는 빠진 파일이 없어야 하며 제안 버전과 필수 원문을 한 번에 보낸다", async (t) => {
+  const { dir } = fixture(t);
+  const args = ["--proposal", "42", "--revision", "2", "--dir", dir];
+  await assert.rejects(savePlaybook(args), /읽을 수 없다/);
+  const files = writeSite(dir);
   const hash = await savePlaybook(args);
   await savePlaybook([...args, "--apply", hash], env, async (url, init) => {
     assert.equal(
