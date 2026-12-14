@@ -72,4 +72,4 @@
 
 ## 결정 기록 연결
 
-사이트별 판단과 공통 보호를 나눈 이유는 [화면 플러그인 전환 결정](../../../adr/ADR-20261213-api-plugins-browser-playbooks.md)에 남긴다. 기존 승인 결제와 새 선택의 구분은 [구매 승인 경계](../../../adr/ADR-20261208-purchase-approval-boundary.md)를 따른다.
+사이트별 판단과 공통 보호를 나눈 이유는 [화면 플러그인 전환 결정](../../../adr/ADR-20261213-api-plugins-browser-playbooks.md)에 남긴다. 기존 승인 결제와 새 선택의 구분은 [구매 승인 경계](../../../adr/ADR-20261214-purchase-last-choice.md)를 따른다.

@@ -1,33 +1,23 @@
-## ADR-20261208 / purchase-approval-boundary: 사람의 마지막 선택과 주문서 대조로 구매 한 건의 결제 권한을 제한한다
+## ADR-20261208 / purchase-approval-boundary: 기존 승인 결제는 최종 조건을 한 번 승인하고 기본 비서의 새 구매와 예매는 사람이 결제한다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-12-08
-- **부분 대체(2026-12-14, 사용자 결정)**. [쇼핑 구매와 영화 예매](../features/connectors/purchase-flow/spec.md)는 아래의 담당 자동 선택, 최종 조건 승인 카드, 일반 대화의 주문서 즉시 넘기기를 대체한다. 2026-12-10에 설정을 없앤 결정은 유지한다. 아래 이전 승인으로 다시 누르기와 인증 뒤 확정은 새 구매에 적용하지 않는다.
-- **개정(2026-12-13, 결제 넘기기)**: [결제 넘기기 설계](../features/connectors/payment-handoff/design.md) 가 같은 승인의 claim 을 두 번 더 연다. 넘긴 결제 화면이 만료됐고 주문 내역에 그 주문이 없다고 확인되면, 넘긴 때부터 30분 안에서 같은 승인으로 결제 단추를 한 번 다시 누른다(다시 누르기). 첫 claim 의 `consumed_at` 은 그대로 두고 실행 줄의 `resubmit_evidence` 와 `resubmit_claimed_at` 에 두 번째 소비를 한 번만 적으며, 승인 줄은 같은 트랜잭션에서 `WAITING` 에서 `EXECUTING` 으로 돌아온다. 인증을 마친 화면의 확정 단추는 승인 줄이 아직 `WAITING` 이고 화면에 보인 상품, 옵션, 수량, 최종 금액이 승인값과 같을 때만 `confirm_claimed_at` 을 한 번 적고 누른다. 두 claim 모두 두 번째 시도는 거절되고, 누른 뒤 결과를 모르면 다시 누르지 않고 결과 모름이다
-- **개정(2026-12-13, 사용자 결정)**: [기본 비서의 쇼핑과 예매](../features/connectors/shopping-order-by-model/spec.md#공통-안전-경계)는 [범용 브라우저와 작업 지식](ADR-20261213-api-plugins-browser-playbooks.md)으로 주문서나 결제 화면에 도달하면 그 탭을 넘긴다. 새 경로에서는 사람이 직접 제출하고 인증한다. 아래 승인 뒤 결제 실행, 재제출과 인증 뒤 확정은 기존 경로에만 적용한다. 새 경로는 일치하는 주문이나 예매 내역으로만 완료를 확인한다.
+- **대체됨(2026-12-14)**: [ADR-20261214 / purchase-last-choice](../ADR-20261214-purchase-last-choice.md)가 이 결정 전체를 대체한다. 아래는 이전 승인 카드와 주문서 넘기기의 결정과 근거다.
+- **개정(2026-12-13, 결제 넘기기)**: [결제 넘기기 설계](../../features/connectors/payment-handoff/design.md) 가 같은 승인의 claim 을 두 번 더 연다. 넘긴 결제 화면이 만료됐고 주문 내역에 그 주문이 없다고 확인되면, 넘긴 때부터 30분 안에서 같은 승인으로 결제 단추를 한 번 다시 누른다(다시 누르기). 첫 claim 의 `consumed_at` 은 그대로 두고 실행 줄의 `resubmit_evidence` 와 `resubmit_claimed_at` 에 두 번째 소비를 한 번만 적으며, 승인 줄은 같은 트랜잭션에서 `WAITING` 에서 `EXECUTING` 으로 돌아온다. 인증을 마친 화면의 확정 단추는 승인 줄이 아직 `WAITING` 이고 화면에 보인 상품, 옵션, 수량, 최종 금액이 승인값과 같을 때만 `confirm_claimed_at` 을 한 번 적고 누른다. 두 claim 모두 두 번째 시도는 거절되고, 누른 뒤 결과를 모르면 다시 누르지 않고 결과 모름이다
+- **개정(2026-12-13, 사용자 결정)**: [기본 비서의 쇼핑과 예매](../../features/connectors/shopping-order-by-model/spec.md#공통-안전-경계)는 [범용 브라우저와 작업 지식](../ADR-20261213-api-plugins-browser-playbooks.md)으로 주문서나 결제 화면에 도달하면 그 탭을 넘긴다. 새 경로에서는 사람이 직접 제출하고 인증한다. 아래 승인 뒤 결제 실행, 재제출과 인증 뒤 확정은 기존 경로에만 적용한다. 새 경로는 일치하는 주문이나 예매 내역으로만 완료를 확인한다.
 - **개정(2026-12-10, 사용자 결정)**: 서버 설정 `final-purchase-enabled` 를 없애 최종 결제 승인 길을 늘 켠다. 사용자 원문은 "바로 켜. 이걸 왜 스위치로 만든 거야. 끌 필요가 없어, 내가 원하는 기능이야." 다. 처음 정한 "최종 결제 승인이 꺼진 동안은 사람이 결제한다" 와 그 설정의 기본값 꺼짐은 이 개정이 대체한다. 화면 신호(`X-Fos-Purchase-Approval`), 승인값 대조, 결제 비밀번호와 인증을 사람이 하는 경계는 그대로다.
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
-- **현재 규칙의 원본**: [쇼핑 구매 스펙](../features/connectors/purchase-flow/spec.md)과 [기술 설계](../features/connectors/purchase-flow/design.md), 지금 동작은 [쇼핑 구매 흐름](../features/connectors/purchase-flow/README.md)
+- **현재 규칙의 원본**: [쇼핑 구매 스펙](../../features/connectors/purchase-flow/spec.md)과 [기술 설계](../../features/connectors/purchase-flow/design.md), 지금 동작은 [쇼핑 구매 흐름](../../features/connectors/purchase-flow/README.md)
 - 흩어져 있던 구매 승인 결정 넷을 지금 동작 기준으로 모은 ADR 이다. 새로 정한 것은 없다. 아래 넷의 결정 전체를 대체하고, 그 근거와 버린 대안은 보관한 파일에 남아 있다.
-  - [ADR-20261121 / purchase-approval](archive/ADR-20261121-purchase-approval.md): 한 건과 하루 구매 상한을 없앴다(사용자 결정 2026-11-21)
-  - [ADR-20261202 / purchase-one-approval](archive/ADR-20261202-purchase-one-approval.md): 주문서까지는 비서가 범용 "내 브라우저" 도구로 길을 찾고, 코드는 안전 조건만 막는다
-  - [ADR-20261206 / purchase-final-approval](archive/ADR-20261206-purchase-final-approval.md): 주문서에서 읽은 최종 결제 조건을 한 카드에서 승인하고, Control Plane 이 결제 직전 값과 대조한다
-  - [ADR-20261207 / purchase-agent-pick](archive/ADR-20261207-purchase-agent-pick.md): 고르기를 맡겼거나 후보가 하나면 쇼핑 담당이 판매처를 골라 주문서 준비를 시작한다
-- [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 승인 카드, 구매 상한, 결제 직전 금액 판정, 결제 단추를 사람이 누르는 결정을 대체한다. 그 ADR 의 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작, 결과 불명 처리는 그대로다.
-- 금융 주문의 금액은 [ADR-20261201 / financial-no-limits](ADR-20261201-financial-no-limits.md) 가 갖는다.
-
-### 마지막 선택으로 한 건만 제출하는 경계
-
-[기본 비서와 전환 중인 네이버 플러그인](../features/connectors/purchase-flow/spec.md#범위)에 같은 보호를 적용한다. 후보가 하나여도 사람이 고른다. 결제 없이 주문서를 미리 읽을 권한과 돈이 나갈 수 있는 제출 권한을 구분한다. **사람이 마지막 선택을 마쳤을 때만** 그 사람의 대화와 주문 한 건에 한정해 제출을 허용한다. Control Plane이 [주문 조건과 금액](../features/connectors/purchase-flow/spec.md#금액과-조건-대조)을 직전에 다시 대조하고 보호된 실행기만 한 번 누른다. 이전 카드의 승인, 작업 지식과 일반 브라우저 조작은 이 권한을 대신하지 못한다.
-
-추가 인증 없이 바로 결제될 수 있어 마지막 선택 전에 그 사실을 알린다. 인증이 필요하면 [사람에게 화면을 넘기고](../features/connectors/payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우) 일치하는 주문 내역으로만 완료를 확인한다. 응답 유실이나 만료 때 같은 선택으로 다시 제출하지 않는다.
-
-기존 최종 조건 카드를 유지하면 이미 고른 조건을 다시 승인해야 한다. 반대로 모델이 고른 값으로 제출하면 사람의 선택을 건너뛴다. 선택 시점에 잔액과 카드가 보이지 않는 문제는 [같은 카드에서 미리 읽는 방법](../features/connectors/purchase-flow/design.md#마지막-선택에서-결제-조건을-읽는-설계안)으로 다룬다.
+  - [ADR-20261121 / purchase-approval](ADR-20261121-purchase-approval.md): 한 건과 하루 구매 상한을 없앴다(사용자 결정 2026-11-21)
+  - [ADR-20261202 / purchase-one-approval](ADR-20261202-purchase-one-approval.md): 주문서까지는 비서가 범용 "내 브라우저" 도구로 길을 찾고, 코드는 안전 조건만 막는다
+  - [ADR-20261206 / purchase-final-approval](ADR-20261206-purchase-final-approval.md): 주문서에서 읽은 최종 결제 조건을 한 카드에서 승인하고, Control Plane 이 결제 직전 값과 대조한다
+  - [ADR-20261207 / purchase-agent-pick](ADR-20261207-purchase-agent-pick.md): 고르기를 맡겼거나 후보가 하나면 쇼핑 담당이 판매처를 골라 주문서 준비를 시작한다
+- [ADR-20261113 / purchase-checkout](../ADR-20261113-purchase-checkout.md) 의 승인 카드, 구매 상한, 결제 직전 금액 판정, 결제 단추를 사람이 누르는 결정을 대체한다. 그 ADR 의 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작, 결과 불명 처리는 그대로다.
+- 금융 주문의 금액은 [ADR-20261201 / financial-no-limits](../ADR-20261201-financial-no-limits.md) 가 갖는다.
 
 ### 결정
-
-아래는 개정 전의 결정과 근거다. 금액 상한을 설정하지 않는 원칙과 사람이 연 대화에서만 구매하는 원칙은 유지한다.
 
 **구매에는 한 건과 하루 금액 상한이 없다.** 금액의 동의는 매번의 승인이 맡는다. 상한 설정, API, 화면 칸, `app_user` 의 상한 컬럼은 지웠다.
 
@@ -55,14 +45,14 @@ Control Plane 은 고른 값이 그 카드에 봉인한 판매처와 옵션 안�
 
 ### 맥락
 
-구매 승인 경계는 11월 13일부터 12월 7일까지 다섯 번 바뀌었고, 뒤 ADR 이 앞 ADR 의 일부만 대체했다. 지금 규칙을 알려면 다섯 개를 모두 읽어야 했다. 최종 결제 승인은 서버 설정 뒤에 있어 기본 배포에서는 사람이 결제한다는 사실도 어느 ADR 에도 없었다. [ADR 목록](INDEX.md) 의 규칙대로 지금 결정을 이 ADR 에 모으고 대체된 넷은 보관한다.
+구매 승인 경계는 11월 13일부터 12월 7일까지 다섯 번 바뀌었고, 뒤 ADR 이 앞 ADR 의 일부만 대체했다. 지금 규칙을 알려면 다섯 개를 모두 읽어야 했다. 최종 결제 승인은 서버 설정 뒤에 있어 기본 배포에서는 사람이 결제한다는 사실도 어느 ADR 에도 없었다. [ADR 목록](../INDEX.md) 의 규칙대로 지금 결정을 이 ADR 에 모으고 대체된 넷은 보관한다.
 
 2026-12-10 에 사용자가 최종 결제 승인을 스위치 뒤에 둘 까닭이 없다고 정해, 설정을 없애고 늘 켰다. 결제 직전 승인값 대조와 사람이 하는 결제 비밀번호, 인증 단계가 안전 경계로 남는다.
 
 ### 대안 기각
 
 - **각 ADR 에 대체 줄만 맞춘다**: 지금 규칙을 찾으려면 여전히 여러 ADR 을 읽어야 한다.
-- **[ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 까지 보관한다**: 위험도 `PURCHASE` 와 주문서 종류 `CHECKOUT` 결정은 아직 유효하고, 코드 주석이 그 ADR 을 근거로 가리킨다. 승인과 관련된 부분만 이 ADR 이 대체한다.
+- **[ADR-20261113 / purchase-checkout](../ADR-20261113-purchase-checkout.md) 까지 보관한다**: 위험도 `PURCHASE` 와 주문서 종류 `CHECKOUT` 결정은 아직 유효하고, 코드 주석이 그 ADR 을 근거로 가리킨다. 승인과 관련된 부분만 이 ADR 이 대체한다.
 
 각 결정의 버린 대안은 보관한 ADR 이 갖는다.
 

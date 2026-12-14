@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-12-13
-- **부분 대체(2026-12-14)**. 주문서 즉시 넘기기와 비서의 결제 제출 금지는 [구매 승인 경계](ADR-20261208-purchase-approval-boundary.md#마지막-선택으로-한-건만-제출하는-경계)가 대체한다.
+- **부분 대체(2026-12-14)**. 주문서 즉시 넘기기와 비서의 결제 제출 금지는 [구매 승인 경계](ADR-20261214-purchase-last-choice.md)가 대체한다.
 - **decision-type**: `architecture`
 - **areas**: `connector, browser, security`
 - **현재 규칙의 원본**: [코드 아키텍처](../code-architecture.md#모델-판단을-구조로-정하는-범위), 첫 적용과 전환은 [기본 비서의 쇼핑 주문 스펙](../features/connectors/shopping-order-by-model/spec.md)
