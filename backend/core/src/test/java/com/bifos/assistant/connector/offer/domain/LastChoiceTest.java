@@ -64,6 +64,24 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("옵션 없는 후보를 먼저 살펴봐도 별도 옵션 단계를 처음 연 때부터 30분이며 다시 열어도 연장하지 않는다")
+    void firstOptionStepSetsDeadlineOnce() {
+        var plain = new Candidate("plain", "무지 컵", "가게", "https://example.com/plain", null, null, 8000, null, null, null, null, true, List.of());
+        var listing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(plain, LISTING.candidates().getFirst()));
+        var noOptions = new Selection("plain", List.of(), 1, 0, null);
+        var expand = new Selection("cup", List.of(), 1, 0, null);
+        var first = LastChoice.open(NOW.plusSeconds(1800)).preview(listing, noOptions, NOW.plusSeconds(100));
+        assertThat(first.expiresAt()).isEqualTo(NOW.plusSeconds(1800));
+        var options = first.preview(listing, expand, NOW.plusSeconds(600));
+        assertThat(options.expiresAt()).isEqualTo(NOW.plusSeconds(2400));
+        var read = options.preview(listing, item(0, null), NOW.plusSeconds(800));
+        var ready = read.report(listing, read.lookupId(), TERMS, NOW.plusSeconds(900));
+        var other = ready.preview(listing, noOptions, NOW.plusSeconds(1000));
+        assertThat(other.preview(listing, expand, NOW.plusSeconds(1100)).expiresAt()).isEqualTo(options.expiresAt());
+    }
+
+
+    @Test
     @DisplayName("지난 조회와 만료된 선택, 품절 옵션, 다른 상품과 예산 초과 조합은 허용하지 않는다")
     void stale() {
         var ready = ready();
