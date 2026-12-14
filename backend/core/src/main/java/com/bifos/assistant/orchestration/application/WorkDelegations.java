@@ -121,7 +121,7 @@ public class WorkDelegations {
                 throw refused(Refusal.INVALID_STEPS, checked.problem());
             }
             List<WorkStep> steps = written.stream().map(step -> new WorkStep(step.key(), step.name(), step.agentCode(),
-                handovers.getOrDefault(step.agentCode(), "") + step.task(), step.afterKeys(), step.afterSubtasks(), step.replaces())).toList();
+                handovers.getOrDefault(step.agentCode(), "") + step.task(), step.afterKeys(), step.afterSubtasks(), step.replaces(), step.purchaseScope())).toList();
             List<Integer> order = checked.order();
             Target target = targetOf(user, origin, workId, steps);
             requireReferences(target, steps);
@@ -281,7 +281,7 @@ public class WorkDelegations {
             List<Long> afterExisting = new ArrayList<>(step.afterSubtasks());
             step.afterKeys().stream().filter(redoId::containsKey).map(redoId::get).forEach(afterExisting::add);
             if (step.replaces() == null) {
-                news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), afterNew, afterExisting));
+                news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), afterNew, afterExisting, step.purchaseScope()));
             } else {
                 redoes.add(new SubtaskRedo(step.replaces(), step.name().strip(), agent.id(), step.task(), afterNew, afterExisting));
             }

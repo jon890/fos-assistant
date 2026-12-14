@@ -1,0 +1,113 @@
+package com.bifos.assistant.connector.offer.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Card;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Listing;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Price;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Terms;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class LastChoiceTest {
+    private static final Instant NOW = Instant.parse("2026-12-14T00:00:00Z");
+    private static final Card CARD = new Card(UUID.randomUUID(), "가족카드", "1234");
+    private static final Listing LISTING = new Listing(1L, 2L, 3L, null, null, null, "BUY", 18900L, 2, List.of(
+        new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, 8000L, null, null, null, null, true, List.of(
+            new Variant("blue", "색", "파랑", null, 500L, false), new Variant("red", "색", "빨강", null, 0L, true)))));
+    private static final Terms TERMS = new Terms(2000, 100, "집", true, 20000L, 18900L, true, List.of(CARD), true);
+
+
+    private Selection item(long points, UUID card) {
+        return new Selection("cup", List.of("blue"), 2, points, card);
+    }
+
+
+    private LastChoice ready() {
+        var awaiting = LastChoice.open(NOW.plusSeconds(1800)).preview(LISTING, item(0, null), NOW);
+        return awaiting.report(LISTING, awaiting.lookupId(), TERMS, NOW);
+    }
+
+
+    @Test
+    @DisplayName("옵션 추가금과 수량, 배송비, 할인을 합산하고 포인트 일부와 전액을 구분한다")
+    void points() {
+        var ready = ready();
+        assertThat(ready.price()).isEqualTo(new Price(18900, 18900));
+        assertThat(ready.choose(LISTING, item(2000, CARD.id()), "BUY", NOW).price()).isEqualTo(new Price(18900, 16900));
+        assertThat(ready.choose(LISTING, item(18900, null), "BUY", NOW).price()).isEqualTo(new Price(18900, 0));
+        for (var invalid : List.of(item(18901, null), item(1000, null), item(0, UUID.randomUUID()), item(18900, CARD.id()))) {
+            assertThatThrownBy(() -> ready.choose(LISTING, invalid, "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("옵션이 여러 개이면 후보만 펼쳐서는 미리 읽거나 주문을 확정할 수 없다")
+    void options() {
+        var open = LastChoice.open(NOW.plusSeconds(1800));
+        var options = open.preview(LISTING, new Selection("cup", List.of(), 1, 0, null), NOW);
+        var later = open.preview(LISTING, new Selection("cup", List.of(), 1, 0, null), NOW.plusSeconds(600));
+        assertThat(later.expiresAt()).isEqualTo(NOW.plusSeconds(2400));
+        assertThat(later.preview(LISTING, item(0, null), NOW.plusSeconds(900)).expiresAt()).isEqualTo(later.expiresAt());
+        assertThat(options.lookupId()).isNull();
+        assertThat(options.selectable(LISTING)).isFalse();
+        assertThat(options.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("옵션 없는 후보를 먼저 살펴봐도 별도 옵션 단계를 처음 연 때부터 30분이며 다시 열어도 연장하지 않는다")
+    void firstOptionStepSetsDeadlineOnce() {
+        var plain = new Candidate("plain", "무지 컵", "가게", "https://example.com/plain", null, null, 8000, null, null, null, null, true, List.of());
+        var listing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(plain, LISTING.candidates().getFirst()));
+        var noOptions = new Selection("plain", List.of(), 1, 0, null);
+        var expand = new Selection("cup", List.of(), 1, 0, null);
+        var first = LastChoice.open(NOW.plusSeconds(1800)).preview(listing, noOptions, NOW.plusSeconds(100));
+        assertThat(first.expiresAt()).isEqualTo(NOW.plusSeconds(1800));
+        var options = first.preview(listing, expand, NOW.plusSeconds(600));
+        assertThat(options.expiresAt()).isEqualTo(NOW.plusSeconds(2400));
+        var read = options.preview(listing, item(0, null), NOW.plusSeconds(800));
+        var ready = read.report(listing, read.lookupId(), TERMS, NOW.plusSeconds(900));
+        var other = ready.preview(listing, noOptions, NOW.plusSeconds(1000));
+        assertThat(other.preview(listing, expand, NOW.plusSeconds(1100)).expiresAt()).isEqualTo(options.expiresAt());
+    }
+
+
+    @Test
+    @DisplayName("지난 조회와 만료된 선택, 품절 옵션, 다른 상품과 예산 초과 조합은 허용하지 않는다")
+    void stale() {
+        var ready = ready();
+        var read = ready.preview(LISTING, item(0, null), NOW);
+        assertThatThrownBy(() -> read.report(LISTING, UUID.randomUUID(), TERMS, NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ready.choose(LISTING, item(0, CARD.id()), "BUY", ready.expiresAt())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ready.preview(LISTING, new Selection("cup", List.of("red"), 1, 0, null), NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ready.choose(LISTING, new Selection("other", List.of("blue"), 2, 0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        var over = read.report(LISTING, read.lookupId(), new Terms(2000, 0, "집", true, 20000L, 19000L, true, List.of(CARD), true), NOW);
+        assertThat(over.selectable(LISTING)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("인증 없는 인상은 그때 본 금액만 수락하며 추가 인상은 다시 확인한다")
+    void increase() {
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        var raised = chosen.compare(new Price(19400, 17400), false);
+        assertThat(raised.change().pending()).isTrue();
+        assertThat(raised.confirm(false, NOW).change().declined()).isTrue();
+        var accepted = raised.confirm(true, NOW);
+        assertThat(accepted.price()).isEqualTo(new Price(19400, 17400));
+        assertThatThrownBy(() -> accepted.confirm(true, NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(accepted.compare(new Price(19500, 17500), false).change().pending()).isTrue();
+        assertThat(chosen.compare(new Price(19400, 17400), true).change().pending()).isFalse();
+        var lower = chosen.compare(new Price(18400, 16400), false);
+        assertThat(lower.change()).isEqualTo(new LastChoice.Change(chosen.price(), new Price(18400, 16400), false, false));
+    }
+}

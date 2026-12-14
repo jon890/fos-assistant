@@ -50,7 +50,7 @@
 | 진입점 | 지금 하는 일 | 평가 사용자일 때 |
 | --- | --- | --- |
 | 승인 카드 승인(`ConnectorActionService.approve`, 저장 위험도 `FINANCIAL` 과 `PURCHASE`) | 금융 주문 실행, 주문서 준비 같은 구매 앞 단계 승인 | 거절. 카드는 `PENDING` 으로 남고 실행하지 않는다 |
-| 판매처 고르기(`ProductOffers.choose`) | 사람이 판매처 단추를 누르면 주문서 채우기의 사람 승인이 된다([구매 승인 경계 ADR](../../../adr/ADR-20261208-purchase-approval-boundary.md)) | 거절. 카드는 고르기 전 상태로 남는다 |
+| 판매처 고르기(`ProductOffers.choose`) | 사람이 판매처 단추를 누르면 주문서 채우기의 사람 승인이 된다([구매 승인 경계 ADR](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)) | 거절. 카드는 고르기 전 상태로 남는다 |
 | 최종 결제 승인(`ProductOffers.decidePurchase` 의 `APPROVE`) | 일회성 결제 권한을 열고 결제 실행기가 결제 단추를 누른다 | 거절. 승인 아닌 결정 `STOP`(그만두기)과 `MANUAL`(사람이 직접 결제하는 넘기기)은 그대로 받는다 |
 
 - `connector.financial.application.EvaluationSpendGuard` 가 사용자 번호로 `app_user.evaluation` 을 읽어 참이면 403 `EVALUATION_SPEND_FORBIDDEN` 을 돌려준다. 승인 카드와 구매 제안 양쪽에서 이 판정을 부른다.
@@ -111,7 +111,7 @@
 
 - [사용자 접근 철회 ADR](../../../adr/ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md)은 매 요청 인증과 웹 세션 종료를 정한다.
 - [에이전트 품질 설계](../agent-quality/design.md#평가-전용-사용자)는 평가 사용자 준비와 숨기기를 정한다. [단일 채팅 설계](../../chat/single-chat-ui/design.md)는 기본 비서의 옛 대화를 이어 쓸 때의 평가 사용자 예외를 정한다.
-- [구매 승인 경계 ADR](../../../adr/ADR-20261208-purchase-approval-boundary.md)은 구매를 사람이 승인하는 경계를 정하고 [구매 설계](../../connectors/purchase-flow/design.md)가 평가 사용자의 승인 거절을 연결한다.
+- [구매 승인 경계 ADR](../../../adr/ADR-20261214-purchase-last-choice.md)은 구매를 사람이 승인하는 경계를 정하고 [구매 설계](../../connectors/purchase-flow/design.md)가 평가 사용자의 승인 거절을 연결한다.
 - [사용자 브라우저 ADR](../../../adr/ADR-20261007-user-browser.md)은 가족과 평가 사용자의 브라우저 동시 수를 따로 세는 결정을 기록한다.
 
 ## 결정

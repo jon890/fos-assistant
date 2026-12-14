@@ -35,6 +35,12 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
 
 
     @Override
+    public boolean startedPlan(Long executionId) {
+        return origins.startedPlan(executionId);
+    }
+
+
+    @Override
     public boolean active(Long userId) {
         return offers.existsByUserIdAndSealedCheckoutDraftIsNotNull(userId);
     }

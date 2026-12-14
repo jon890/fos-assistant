@@ -1,6 +1,7 @@
 package com.bifos.assistant.admin.taskknowledge.presentation;
 
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.FileView;
+import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.CreateRequest;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.SiteView;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.KeepRequest;
 import com.bifos.assistant.admin.taskknowledge.presentation.TaskKnowledgeAdminDtos.SaveRequest;
@@ -53,6 +54,14 @@ public class TaskKnowledgeAdminController {
     public FileView read(@PathVariable String site, @RequestParam String path) {
         current.requireAdmin();
         return FileView.of(edits.read(site, path));
+    }
+
+
+    @PostMapping("/{site}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void create(@PathVariable String site, @Valid @RequestBody CreateRequest request) {
+        Long editor = current.requireAdmin().id();
+        edits.createDirectly(editor, site, request.files());
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
@@ -30,7 +31,7 @@ public class McpWorkCalls {
     /** 받는 단계 수의 겉 상한이다. 일의 상한(8개)을 넘는 목록은 도구가 "더 크게 묶어" 로 거절하도록 여기서는 넉넉히 받는다. */
     private static final int STEPS_PARSE_MAX = 50;
     private static final Set<String> STEPS_FIELDS = Set.of("steps", "work_id", "title", "with_user_message");
-    private static final Set<String> STEP_FIELDS = Set.of("key", "name", "agent_code", "task", "after", "replaces");
+    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "key", "name", "agent_code", "task", "after", "replaces");
     private static final Set<String> STATUS_FIELDS = Set.of("execution_id", "work_id", "wait_seconds");
     private static final String EXECUTION_ID = "execution_id";
     private static final String WORK_ID = "work_id";
@@ -139,6 +140,7 @@ public class McpWorkCalls {
     /** 단계 하나다. 선택 인자의 {@code null} 은 없는 것으로 본다. 모르는 키나 틀린 모양이면 비어 있다. */
     private static Optional<WorkStep> stepOf(JsonNode step) {
         if (step == null || !step.isObject() || !STEP_FIELDS.containsAll(step.propertyNames())
+            || step.has("purchase_scope") && (!step.path("purchase_scope").isString() || !Set.of("LOOKUP", "PREPARE", "BUY").contains(step.path("purchase_scope").asString()))
             || !McpRpc.text(step, "key") || !McpRpc.text(step, "name") || !McpRpc.text(step, "agent_code") || !McpRpc.text(step, "task")
             || !optionalLong(step.get("replaces"))) {
             return Optional.empty();
@@ -161,7 +163,7 @@ public class McpWorkCalls {
             }
         }
         return Optional.of(new WorkStep(step.get("key").asString(), step.get("name").asString(), step.get("agent_code").asString(),
-            step.get("task").asString(), afterKeys, afterSubtasks, longOrNull(step.get("replaces"))));
+            step.get("task").asString(), afterKeys, afterSubtasks, longOrNull(step.get("replaces")), PurchaseScope.read(step.path("purchase_scope").stringValue(null))));
     }
 
 

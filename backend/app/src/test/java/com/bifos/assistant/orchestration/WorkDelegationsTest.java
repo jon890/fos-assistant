@@ -9,6 +9,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
 import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -393,6 +394,52 @@ class WorkDelegationsTest extends SubtaskTestSupport {
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(2);
         release("[AS1]");
         release("[AS2]");
+    }
+
+
+    @Test
+    @DisplayName("구매 범위 없이 맡긴 일에 구매 단계를 추가해도 첫 질문의 권한은 생기지 않는다")
+    void appendCannotRegisterPurchase() {
+        var origin = choiceOrigin();
+        Long workId = create(dad, origin, "initial", List.of(step("find", held("[A1]"), List.of())), null).workId();
+        var added = new WorkStep("added", "컵 구매", WORKER, held("[A2]"), List.of(), List.of(), null, PurchaseScope.BUY);
+
+        var result = create(dad, origin, "added", List.of(added), workId);
+
+        assertThat(result.accepted()).as("%s", result).isTrue();
+        assertThat(row(workId, 1).purchaseScope()).isNull();
+        assertThat(row(workId, 1).purchaseQuestionId()).isNull();
+        assertThat(executions.findById(origin.id()).orElseThrow().purchaseRegistered()).isFalse();
+        release("[A1]");
+        release("[A2]");
+    }
+
+
+    @Test
+    @DisplayName("구매를 맡긴 줄을 같은 자리에서 교체하면 새 지시에 구매를 적어도 기존 권한을 지운다")
+    void replacementRevokesPurchase() {
+        var origin = choiceOrigin();
+        var first = new WorkStep("original", "컵 구매", WORKER, "[R1] 를 한다", List.of(), List.of(), null, PurchaseScope.BUY);
+        Long workId = create(dad, origin, "initial", List.of(first, step("hold", held("[R2]"), List.of())), null).workId();
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "교체할 줄이 끝난다");
+        var previous = row(workId, 0);
+        assertThat(previous.purchaseScope()).isEqualTo(PurchaseScope.BUY);
+        var replaced = new WorkStep("replaced", "다른 컵 구매", WORKER, held("[R1b]"), List.of(), List.of(), previous.id(), PurchaseScope.BUY);
+
+        var result = create(dad, origin, "replace", List.of(replaced), workId);
+
+        assertThat(result.accepted()).as("%s", result).isTrue();
+        assertThat(row(workId, 0).id()).isEqualTo(previous.id());
+        assertThat(row(workId, 0).purchaseScope()).isNull();
+        release("[R1b]");
+        release("[R2]");
+    }
+
+
+    private AgentExecution choiceOrigin() {
+        var origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", origin.id());
+        return executions.findById(origin.id()).orElseThrow();
     }
 
 

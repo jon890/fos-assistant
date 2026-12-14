@@ -1,45 +1,119 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
-import db.migration.V20261206142728__SeedServicePlaybooks;
-import db.migration.V20261206142748__SeedBrowserPlaybook;
-import db.migration.V20261206142820__coupang_terms_playbook;
-import org.springframework.jdbc.core.ConnectionCallback;
-import org.springframework.jdbc.core.JdbcTemplate;
+import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 엔티티로 스키마를 만든 검사에 운영과 같은 공용 원문을 채운다. */
+/** 파일 형식 검사와 앱 통합 테스트가 함께 쓰는 고정 원문이다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestPlaybookData {
+    private static final String COMMON = """
+        ---
+        site: browser
+        title: 브라우저 공통
+        ---
+        ## 먼저 화면 읽기 {#read-first}
+        현재 화면을 본다.
+        ## 팝업 {#popups}
+        닫기 단추를 찾는다.
+        ## 막혔을 때 넘기기 {#handoff}
+        사용자에게 알린다.
+        """;
+    private static final String TERMS = """
+        ## 약관 {#terms}
+        쿠팡은 약관으로 AI 접속을 금지해 계정 이용이 제한될 수 있어요
+        """;
 
-    /** 배포 마이그레이션이 넣는 브라우저 공통 요령의 첫 본문을 넣는다. 이미 있으면 그대로 둔다. 사이트 파일 정리는 하지 않는다. */
+
+    public static Map<String, Map<String, String>> sites() {
+        return Map.of(
+            "naver-shopping", files("""
+                ---
+                site: naver-shopping
+                title: 네이버 쇼핑
+                domains: [pay.naver.com, smartstore.naver.com, shopping.naver.com]
+                connector: naver-shopping
+                ---
+                ## 지난 구매 {#past-purchases}
+                주문 목록을 연다.
+                ## 상품 비교 {#compare}
+                가격을 비교한다.
+                """),
+            "naver-blog", files("""
+                ---
+                site: naver-blog
+                title: 네이버 블로그
+                domains: [blog.naver.com]
+                connector: naver-blog
+                ---
+                ## 글쓰기 {#overview}
+                편집기를 연다.
+                """),
+            "oliveyoung", files(paymentHistory("oliveyoung", "올리브영", "oliveyoung.co.kr")),
+            "coupang", files(paymentHistory("coupang", "쿠팡", "coupang.com")));
+    }
+
+
+    private static String paymentHistory(String site, String title, String domain) {
+        return """
+            ---
+            site: %s
+            title: %s
+            domains: [%s]
+            ---
+            ## 결제 내역 {#payment-history}
+            결제일을 확인한다.
+            """.formatted(site, title, domain);
+    }
+
+
+    private static Map<String, String> files(String main) {
+        return Map.of(PlaybookFormat.MAIN, main,
+            "references/access.md", "## 접근 {#access}\n로그인 상태를 본다.",
+            "references/flow.md", "## 흐름 {#screen-flow}\n목록을 연다.",
+            "references/blocks.md", "## 막힘 {#blocks}\nnarrow_layout 이면 메뉴를 펼친다.",
+            "references/handoff.md", "## 넘기기 {#handoff}\n사용자에게 알린다.");
+    }
+
+
     public static void seedCommon(JdbcTemplate jdbc) {
-        Integer count = jdbc.queryForObject("select count(*) from memory where document_key = ?", Integer.class,
-            PlaybookFormat.documentKey(PlaybookFormat.COMMON, PlaybookFormat.MAIN));
-        if (count != null && count == 0) {
-            jdbc.execute((ConnectionCallback<Void>)connection -> {
-                V20261206142748__SeedBrowserPlaybook.insertCommon(connection, V20261206142748__SeedBrowserPlaybook.seed());
-                return null;
-            });
-        }
+        insertMissing(jdbc, PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, COMMON));
     }
 
 
     public static void seed(JdbcTemplate jdbc) {
-        jdbc.execute((ConnectionCallback<Void>)connection -> {
-            V20261206142728__SeedServicePlaybooks.seed(connection);
-            return null;
-        });
+        sites().forEach((site, files) -> insertMissing(jdbc, site, files));
     }
 
 
-    /** 공용 원문을 채운 뒤 배포 마이그레이션이 더하는 약관 절({@code terms})을 덧붙인다. 이미 있으면 그대로 둔다. */
+    /** 같은 테스트에서 먼저 채운 파일에는 약관을 한 번만 더하고 편집한 파일은 보존한다. */
     public static void seedTerms(JdbcTemplate jdbc) {
         seed(jdbc);
-        jdbc.execute((ConnectionCallback<Void>)connection -> {
-            V20261206142820__coupang_terms_playbook.apply(connection);
-            return null;
+        String original = sites().get("coupang").get(PlaybookFormat.MAIN);
+        jdbc.update("""
+            UPDATE memory SET content = ?
+             WHERE scope = 'SERVICE' AND collection = 'task-knowledge'
+               AND document_key = ? AND revision = 1 AND content = ?
+            """, original + TERMS, PlaybookFormat.documentKey("coupang", PlaybookFormat.MAIN), original);
+    }
+
+
+    private static void insertMissing(JdbcTemplate jdbc, String site, Map<String, String> files) {
+        PlaybookFormat.parse(site, files);
+        files.forEach((path, content) -> {
+            String key = PlaybookFormat.documentKey(site, path);
+            PlaybookFormat.validateContent(key, content);
+            jdbc.update("""
+                INSERT INTO memory
+                    (scope, collection, entry_type, document_key, title, content, summary, retrieval,
+                     always_inject, revision, status, accepted_at, created_at, updated_at)
+                SELECT 'SERVICE', 'task-knowledge', 'DOCUMENT', ?, ?, ?, '', 'SEARCH',
+                       FALSE, 1, 'ACCEPTED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                 WHERE NOT EXISTS (SELECT 1 FROM memory WHERE scope = 'SERVICE'
+                                   AND collection = 'task-knowledge' AND document_key = ?)
+                """, key, path, content, key);
         });
     }
 }

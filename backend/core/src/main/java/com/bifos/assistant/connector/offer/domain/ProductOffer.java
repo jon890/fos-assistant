@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.offer.domain;
 import java.util.Objects;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
+import org.hibernate.annotations.ColumnDefault;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -65,7 +66,11 @@ public class ProductOffer extends CreatedAtEntity {
     @Column(name = "connector_id", nullable = false, length = 64)
     private String connectorId;
 
-    @Column(name = "binding_id", nullable = false)
+    @Column(name = "last_choice", nullable = false, updatable = false)
+    @ColumnDefault("false")
+    private boolean lastChoice;
+
+    @Column(name = "binding_id")
     private Long bindingId;
 
     @Column(name = "dedupe_key", nullable = false, length = 64)
@@ -117,6 +122,14 @@ public class ProductOffer extends CreatedAtEntity {
     }
 
 
+    public static ProductOffer forChoice(Long userId, Long conversationId, Long executionId, String connectorId, Long bindingId,
+        String key, Instant expiry) {
+        var row = open(userId, conversationId, executionId, connectorId, bindingId, key, expiry);
+        row.lastChoice = true;
+        return row;
+    }
+
+
     public void seal(String sealed, Long keyId) {
         this.sealedSnapshot = sealed;
         this.snapshotKeyId = keyId;
@@ -125,11 +138,21 @@ public class ProductOffer extends CreatedAtEntity {
 
     /** 상태 변경을 카드 잠금 아래에서 봉인한다. */
     public void sealCheckoutDraft(String sealed, Long keyId) {
-        if (status != OfferStatus.CHOSEN) {
+        if (status != OfferStatus.CHOSEN && !(lastChoice && status == OfferStatus.OPEN)) {
             throw new IllegalStateException("product offer is not chosen");
         }
         this.sealedCheckoutDraft = sealed;
         this.checkoutDraftKeyId = keyId;
+    }
+
+
+    /** 후보 다음에 별도 옵션 단계를 처음 펼칠 때만 새 기한을 쓴다. */
+    public void choiceDeadline(Instant deadline) {
+        requireOpen();
+        if (!lastChoice) {
+            throw new IllegalStateException("not a last choice offer");
+        }
+        expiresAt = deadline;
     }
 
 

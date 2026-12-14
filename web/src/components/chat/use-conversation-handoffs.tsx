@@ -124,32 +124,37 @@ export function useConversationHandoffs({
   const router = useRouter();
   const pathname = usePathname();
 
-  const { reset: resetWatch } = watches;
+  const { reset: resetWatch, fold: foldWatch } = watches;
   /**
    * 카드의 「내 브라우저 열기」 다. 다른 카드의 화면은 접고, 펼친 카드를 다시 누르면 접는다. 펼칠 때 주소 바뀜의 기준을 비워 그때 화면을
-   * 새 기준으로 삼는다(handoff-screen 스펙 DECISION31)
+   * 새 기준으로 삼는다(handoff-screen 스펙 DECISION31). 접히는 화면은 닫은 것으로 기억한다(payment-handoff 스펙 DECISION25)
    */
   const open = useCallback(
     (handoff: Handoff) => {
       if (inChatHandoff(handoff.need)) return;
       if (screen !== handoff.handoffId) resetWatch(handoff);
+      if (screen !== null) foldWatch(screen);
       setScreen((current) =>
         current === handoff.handoffId ? null : handoff.handoffId,
       );
       stopFollowing(conversationId);
     },
-    [conversationId, resetWatch, screen],
+    [conversationId, foldWatch, resetWatch, screen],
   );
 
-  /** 화면만 접고 넘기기는 열린 채 둔다. 초점을 그 카드의 「내 브라우저 열기」 로 돌린다 */
-  const closeScreen = useCallback((handoffId: string) => {
-    setScreen((current) => (current === handoffId ? null : current));
-    window.requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(`[data-handoff-open="${handoffId}"]`)
-        ?.focus(),
-    );
-  }, []);
+  /** 화면만 접고 넘기기는 열린 채 둔다. 닫은 것으로 기억하고 초점을 그 카드의 「내 브라우저 열기」 로 돌린다 */
+  const closeScreen = useCallback(
+    (handoffId: string) => {
+      foldWatch(handoffId);
+      setScreen((current) => (current === handoffId ? null : current));
+      window.requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>(`[data-handoff-open="${handoffId}"]`)
+          ?.focus(),
+      );
+    },
+    [foldWatch],
+  );
 
   useEffect(() => {
     if (conversationId === null) return;
@@ -299,6 +304,7 @@ export function useConversationHandoffs({
         handoff={handoff}
         conversationId={conversationId}
         changed={watches.changed(id)}
+        folded={watches.folded(id)}
         onScreen={(view) => watches.onScreen(handoff, view)}
         onReset={() => watches.reset(handoff)}
         onClose={() => closeScreen(id)}

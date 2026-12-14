@@ -2,7 +2,7 @@
 
 - **status**: `superseded`
 - Date: 2026-12-02
-- **대체됨(2026-12-08)**: 이 결정 전체를 [ADR-20261208 / purchase-approval-boundary](../ADR-20261208-purchase-approval-boundary.md) 가 대체한다. 흩어진 구매 승인 결정을 한곳에 모으며 보관했다. 아래는 당시 결정과 근거다
+- **대체됨(2026-12-08)**: 이 결정 전체를 [ADR-20261208 / purchase-approval-boundary](ADR-20261208-purchase-approval-boundary.md) 가 대체한다. 흩어진 구매 승인 결정을 한곳에 모으며 보관했다. 아래는 당시 결정과 근거다
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
 - **당시 규칙의 원본**: 스펙 [`docs/features/connectors/purchase-flow/spec.md`](../../features/connectors/purchase-flow/spec.md)(사용자 확인 2026-12-02)의 DECISION3, DECISION5, DECISION9, DECISION11, 설계 [`design.md`](../../features/connectors/purchase-flow/design.md), [네이버 쇼핑 기능 파일](../../features/connectors/naver-shopping/README.md)

@@ -110,6 +110,12 @@ public class McpBrowserActPlan {
     }
 
 
+    public static Map<String, Object> verificationRequired(McpBrowserTabDefinitions resources) {
+        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "추가 인증은 사용자가 직접 한다."),
+            ToolFailureText.alternative("payment_handoff_required", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));
+    }
+
+
     public static Map<String, Object> paymentRequired() {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
             ToolFailureText.alternative("payment_handoff_required", "payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다."));
@@ -194,13 +200,18 @@ public class McpBrowserActPlan {
 
     /** 카드 없이 거절할 까닭이다. 받을 수 있으면 비어 있다. */
     Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps, boolean handoff) {
+        return refusal(read, steps, handoff, false);
+    }
+
+
+    Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps, boolean handoff, boolean delegated) {
         for (int i = 0; i < steps.size(); i++) {
             PageStep step = steps.get(i);
             Optional<Map<String, Object>> element = read.element(step.ref());
             if (element.isEmpty()) {
                 return refuse("unknown_element", resources.text(BrowserToolText.ACT_UNKNOWN_ELEMENT_MESSAGE, i + 1));
             }
-            boolean humanOnly = Boolean.TRUE.equals(element.get().get("human_only")) || handoff && i == steps.size() - 1;
+            boolean humanOnly = Boolean.TRUE.equals(element.get().get("human_only")) && !(delegated && PageRead.delegatable(element.get())) || handoff && i == steps.size() - 1;
             if (step.action() != PageStep.Action.CLICK && humanOnly) {
                 return refuse("human_only", resources.text(BrowserToolText.ACT_HUMAN_ONLY_MESSAGE));
             }
@@ -288,9 +299,9 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 옵션을 열려다 주문서에 닿으면 주문 요약을 추측하지 않고 같은 탭을 즉시 넘긴다. */
-    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome) {
-        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, PaymentHandoffs.Stage.ORDER_SHEET, null);
+    /** 구매 중 주문서나 추가 인증 화면에 닿으면 그 탭을 즉시 넘긴다. */
+    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
+        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
             return paymentRequired();
         }

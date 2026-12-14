@@ -24,6 +24,20 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AgentExecutionRepository extends JpaRepository<AgentExecution, Long> {
+    Optional<AgentExecution> findFirstByUserIdAndConversationIdAndQuestionMessageIdOrderByIdAsc(
+        Long userId, Long conversationId, Long questionMessageId);
+
+
+    @Modifying
+    @Query("update AgentExecution e set e.externalReadAt = :now where e.id = :id and e.lastChoice = true and e.externalReadAt is null")
+    int markExternalRead(@Param("id") Long id, @Param("now") Instant now);
+
+
+    @Modifying
+    @Query("update AgentExecution e set e.purchaseRegistered = true where e.id = :id and e.lastChoice = true and e.externalReadAt is null and e.purchaseRegistered = false")
+    int registerPurchase(@Param("id") Long id);
+
+
     /** 엔티티 캐시를 거치지 않고 원본 조회 중 실행의 현재 상태를 확인한다. */
     boolean existsByIdAndStatus(Long id, ExecutionStatus status);
 

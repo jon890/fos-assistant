@@ -23,6 +23,12 @@ import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
+import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import tools.jackson.databind.JsonNode;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.hermes.application.dto.CallResult;
@@ -51,6 +57,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
@@ -101,6 +112,286 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     /** 플러그인 카드 도구와 준비 대역이 마지막으로 받은 인자다. */
     final AtomicReference<String> offerArgs = new AtomicReference<>();
     Long subtaskId;
+
+    @Autowired
+    PurchaseCandidates candidates;
+    @Autowired
+    LastChoiceOffers lastChoices;
+    private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
+
+
+    @Test
+    @DisplayName("범용 후보는 한 장만 열고 이전 미리 읽기와 중복 보고를 버리며 마지막 선택 뒤에도 결제를 제출하지 않는다")
+    void choiceFollowsLatestPreview() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        assertThat(openChoice(caller)).isEqualTo(id);
+        long messages = messageCount();
+        var first = preview(id, 1);
+        var latest = preview(id, 2);
+        assertThat(candidates.report(caller, first)).contains("조회만");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+        assertThat(candidates.report(caller, latest)).contains("조건을 카드에");
+        assertThat(candidates.report(caller, latest)).contains("조회만");
+        var card = onlyCard().lastChoice().conditions().cards().getFirst();
+        assertThat(card.label()).isEqualTo("가족카드 •••• 1234");
+        var selection = new LastChoice.Selection("cup", List.of(), 1, 2000, card.id());
+        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of(), 1))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> offers.commitChoice(user, id, 3, selection, ChoiceIntent.BUY)).isInstanceOf(ApiException.class);
+        var chosen = offers.commitChoice(user, id, 4, selection, ChoiceIntent.BUY);
+        assertThat(chosen.lastChoice().chargeKrw()).isEqualTo(16900);
+        assertThat(chosen.choice()).isNull();
+        assertThat(chosen.purchaseApproval()).isNull();
+        assertThatThrownBy(() -> offers.commitChoice(user, id, 4, selection, ChoiceIntent.BUY)).isInstanceOf(ApiException.class);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains("16900", "제출하지 않는다").doesNotContain(card.id().toString());
+        assertThat(approvalRows()).isZero();
+        assertThat(messageCount()).isEqualTo(messages);
+    }
+
+
+    @Test
+    @DisplayName("서버가 대조한 인상만 한 번 수락하며 수락해도 결제 승인을 만들지 않는다")
+    void confirmPriceOnce() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        var card = onlyCard().lastChoice().conditions().cards().getFirst();
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+        assertThatThrownBy(() -> offers.confirmPrice(user, id, 4, true)).isInstanceOf(ApiException.class);
+        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
+        assertThat(offers.confirmPrice(user, id, 5, true).lastChoice().chargeKrw()).isEqualTo(19900);
+        assertThatThrownBy(() -> offers.confirmPrice(user, id, 5, true)).isInstanceOf(ApiException.class);
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("주문서 준비로 맡긴 일은 구매로 넓히지 못하고 취소 뒤에는 늦은 보고로 재개하지 않는다")
+    void cannotUpgradeOrReviveChoice() {
+        var caller = withChoice("PREPARE");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        assertThatThrownBy(() -> offers.commitChoice(user, id, 3, CUP, ChoiceIntent.BUY)).isInstanceOf(ApiException.class);
+        var pending = preview(id, 3);
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        offers.cancel(user, id);
+        assertThat(candidates.report(caller, pending)).contains("조회만");
+        assertThat(storedStatus(id)).isEqualTo("CANCELLED");
+        assertThat(subtaskStatus()).isEqualTo("STOPPED");
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("플러그인 후보의 담당자 선택을 무시하고 범용 후보로 같은 작업의 판매처를 바꾸지 않는다")
+    void pluginChoiceWaitsForHuman() {
+        var caller = withChoice("BUY");
+        assertThat(showCard(session, UUID.randomUUID().toString(), PICK)).contains("사람이 고를 카드");
+        assertThat(onlyCard().status()).isEqualTo("OPEN");
+        assertThat(candidates.receive(caller, cupListing())).contains("조회만");
+        var listed = onlyCard().lastChoice().candidates();
+        assertThat(listed.getFirst().id()).isEqualTo("seller-0");
+        assertThat(listed.getLast().store()).isEqualTo("다른몰");
+        assertThat(listed.getLast().available()).isFalse();
+        assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("조회만 맡긴 일에는 카드를 만들지 않고 이전 형식 카드에 새 선택 API를 허용하지 않는다")
+    void legacyAndReadOnlyCannotOpenChoice() {
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+        assertThat(onlyCard().lastChoice()).isNull();
+        assertThatThrownBy(() -> offers.preview(user, id, 1, CUP)).isInstanceOf(ApiException.class);
+        assertThat(candidates.receive(withChoice("LOOKUP"), cupListing())).contains("조회만");
+        assertThat(onlyCard().lastChoice()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("미리 읽기를 반복해도 만료가 늦춰지지 않고 다시 찾기를 눌러야 새 검색이 시작된다")
+    void choiceExpires() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        preview(id, 1);
+        clock.set(clock.instant().plus(Duration.ofMinutes(29)));
+        var pending = preview(id, 2);
+        clock.set(clock.instant().plus(Duration.ofMinutes(2)));
+        assertThat(candidates.report(caller, pending)).contains("조회만");
+        assertThat(waits.of(subtaskId, Instant.EPOCH).timedOut()).isTrue();
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        assertThat(offers.retry(user, id).status()).isEqualTo("RETRIED");
+        assertThat(offers.retry(user, id).status()).isEqualTo("RETRIED");
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains("다시 찾기");
+    }
+
+
+    @Test
+    @DisplayName("제출 전에 다시 고르면 이전 카드를 닫고 같은 작업의 새 카드에서 조건부터 다시 읽는다")
+    void reselectRevokesChoice() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 18900, null), ChoiceIntent.BUY);
+        var next = offers.preview(user, id, 4, CUP);
+        assertThat(next.offerId()).isNotEqualTo(id);
+        assertThat(next.lastChoice().loading()).isTrue();
+        assertThat(next.lastChoice().conditions()).isNull();
+        assertThat(storedStatus(id)).isEqualTo("CANCELLED");
+        assertThatThrownBy(() -> offers.preview(user, id, 4, CUP)).isInstanceOf(ApiException.class);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains(next.offerId().toString()).doesNotContain(id.toString());
+    }
+
+
+    @Test
+    @DisplayName("두 기기가 같은 주문서 준비를 확정하면 한 번만 저장하고 타인과 예전 결제 승인 경로는 거절한다")
+    void concurrentPreparation() throws Exception {
+        var caller = withChoice("PREPARE");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        var stranger = new CurrentUser(otherUser(), "other@example.com", "다른 사용자", 1L, UserRole.MEMBER);
+        assertThatThrownBy(() -> offers.preview(stranger, id, 3, CUP))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND));
+        assertThatThrownBy(() -> offers.commitChoice(stranger, id, 3, CUP, ChoiceIntent.PREPARE))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND));
+        var results = race(() -> offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE),
+            () -> offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE));
+        assertThat(results).containsExactlyInAnyOrder(true, false);
+        var previous = new PurchaseApprovalDecision(4, PurchaseApprovalDecision.Decision.APPROVE, null, null);
+        assertThatThrownBy(() -> offers.decidePurchase(user, id, previous)).isInstanceOf(ApiException.class);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains("PREPARE");
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("선택과 취소가 겹치면 취소된 카드에는 다시 실행할 입력을 남기지 않는다")
+    void cancelWhileCommitting() throws Exception {
+        var caller = withChoice("PREPARE");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        var results = race(() -> offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE), () -> offers.cancel(user, id));
+        assertThat(results.getLast()).isTrue();
+        assertThat(storedStatus(id)).isEqualTo("CANCELLED");
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).isEmpty();
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("브라우저와 플러그인이 같은 질문에 후보를 동시에 보내도 한 경로의 카드만 열고 자동 선택하지 않는다")
+    void concurrentCandidateSources() throws Exception {
+        var caller = withChoice("BUY");
+        var browser = new AtomicReference<String>();
+        var plugin = new AtomicReference<String>();
+
+        var results = race(() -> browser.set(candidates.receive(caller, cupListing())),
+            () -> plugin.set(showCard(session, UUID.randomUUID().toString(), PICK)));
+
+        assertThat(results).containsExactly(true, true);
+        var card = onlyCard();
+        assertThat(card.status()).isEqualTo("OPEN");
+        assertThat(List.of(browser.get(), plugin.get())).filteredOn(answer -> answer.contains(card.offerId().toString())).hasSize(1);
+        assertThat(List.of(browser.get(), plugin.get())).filteredOn(answer -> answer.contains("조회만")).hasSize(1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    private static List<Boolean> race(Runnable first, Runnable second) throws Exception {
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var left = pool.submit(() -> runTogether(start, first));
+            var right = pool.submit(() -> runTogether(start, second));
+            return List.of(left.get(20, TimeUnit.SECONDS), right.get(20, TimeUnit.SECONDS));
+        }
+    }
+
+
+    private static boolean runTogether(CyclicBarrier start, Runnable action) throws Exception {
+        start.await(5, TimeUnit.SECONDS);
+        try {
+            action.run();
+            return true;
+        } catch (ApiException ex) {
+            return false;
+        }
+    }
+
+
+    @Test
+    @DisplayName("배송지와 카드 정보는 봉인하고 봉인을 읽지 못하면 카드와 선택 권한을 내주지 않는다")
+    void sealedChoiceRequired() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        var stored = jdbc.queryForMap("select choice, checkout_draft from product_offer where user_id = ?", user.id());
+        assertThat(stored.get("choice")).isNull();
+        assertThat(stored.get("checkout_draft").toString()).doesNotContain("가족카드", "집", "lastFour");
+        jdbc.update("update product_offer set checkout_draft = 'broken' where user_id = ?", user.id());
+        assertThat(offers.list(user, conversationId())).isEmpty();
+        assertThatThrownBy(() -> offers.preview(user, id, 3, CUP)).isInstanceOf(ApiException.class);
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    @Autowired
+    PurchaseRequests purchases;
+
+
+    @Test
+    @DisplayName("플러그인 정책 판정으로 후보를 먼저 읽으면 같은 질문에 뒤늦게 구매 권한을 등록하지 못한다")
+    void pluginReadPreventsLatePurchase() {
+        var caller = owners.resolve(profile, session, session);
+        jdbc.update("update agent_execution set last_choice = true where id = ?", caller.id());
+        assertThat(caller.externalReadAt()).isNull();
+
+        assertThat(showCard(session, UUID.randomUUID().toString(), null)).contains("조회만");
+
+        assertThat(offerCalls.get()).isOne();
+        assertThat(runs.findById(caller.id()).orElseThrow().externalReadAt()).isNotNull();
+        var registered = tx().execute(status -> purchases.register(user.id(), caller.conversationId(), caller.id()));
+        assertThat(registered).isEmpty();
+        assertThat(offers.list(user, conversationId())).isEmpty();
+    }
+
+
+    private AgentExecution withChoice(String scope) {
+        jdbc.update("update agent_execution set last_choice = true, purchase_registered = true where hermes_session_id = ?", session);
+        var caller = owners.resolve(profile, session, session);
+        jdbc.update("update delegated_subtask set purchase_question_id = ?, purchase_scope = ?, status = 'RUNNING' where id = ?",
+            caller.questionMessageId(), scope, subtaskId);
+        return caller;
+    }
+
+
+    private static JsonNode cupListing() {
+        return JSON.readTree("""
+            {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
+            """);
+    }
+
+
+    private UUID openChoice(AgentExecution caller) {
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        return onlyCard().offerId();
+    }
+
+
+    private ObjectNode preview(UUID id, long revision) {
+        var view = offers.preview(user, id, revision, CUP);
+        assertThat(view.lastChoice().loading()).isTrue();
+        String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
+        var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
+        var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
+            .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0).put("destination", "집")
+            .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true);
+        report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
+        return report;
+    }
 
 
     @BeforeEach

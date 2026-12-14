@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -124,6 +127,42 @@ class McpWorkToolsTest {
         // 하위 작업 실행은 가상 스레드에서 돈다. 다음 검사의 준비가 줄을 지우기 전에 끝나야 한다.
         awaitTrue(() -> executions.findAll().stream().noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null),
             "도는 하위 작업 실행이 끝났다");
+    }
+
+
+    @Autowired
+    ChatMessageRepository messages;
+
+
+    @Test
+    @DisplayName("바로 맡기기에서 일반 단계의 구매 범위를 생략해도 되고 구매 단계에만 처음 맡긴 범위를 기록한다")
+    void optionalPurchaseScope() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        var run = turn(root);
+        var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵 주문서를 준비해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+        var steps = json.createArrayNode().add(step("find", "컵 찾기", "컵을 찾는다"))
+            .add(step("shop", "컵 찾기", "컵을 찾는다").put("purchase_scope", "PREPARE"));
+
+        long id = result(call("agent_delegate_steps", stepsArguments(steps), root)).path("work_id").asLong();
+
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(id)).extracting(DelegatedSubtask::purchaseScope)
+            .containsExactly(null, PurchaseScope.PREPARE);
+    }
+
+
+    @Test
+    @DisplayName("바로 맡기기에서 알 수 없는 구매 범위는 일을 저장하기 전에 입력 오류로 거절한다")
+    void invalidPurchaseScope() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        var steps = json.createArrayNode().add(step("shop", "컵 찾기", "컵을 찾는다").put("purchase_scope", "PAY"));
+
+        var response = call("agent_delegate_steps", stepsArguments(steps), root);
+
+        assertThat(json.readTree(response.body()).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(subtasks.findAll()).isEmpty();
     }
 
 

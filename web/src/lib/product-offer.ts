@@ -1,3 +1,4 @@
+import type { components } from "@/lib/contracts/generated/control-plane";
 import { PICKERS, type OfferPicker } from "./offer-state.ts";
 import {
   safePurchaseApproval,
@@ -79,6 +80,7 @@ export type ProductOffer = {
   actionId: string | null;
   /** 주문서를 읽은 뒤의 최종 구매 승인 카드다. 없으면 `null` 이다 */
   purchaseApproval: PurchaseApproval | null;
+  lastChoice?: components["schemas"]["LastChoiceView"];
 };
 
 /** 묶음 이름마다 고른 값 글이다. */

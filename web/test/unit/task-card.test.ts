@@ -33,10 +33,19 @@ const CARD = {
 test("카드 목록은 계약대로 읽고 모양이 틀린 카드는 버리며 버린 수를 남긴다", (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const read = safeTaskCards({
-    cards: [CARD, { ...CARD, state: "WEIRD" }, { taskId: "x" }],
+    cards: [
+      CARD,
+      { ...CARD, state: "DEFERRED" },
+      { ...CARD, state: "WEIRD" },
+      { taskId: "x" },
+    ],
     recheckAt: "2026-11-29T00:00:30Z",
   });
-  assert.equal(read.cards.length, 1);
+  // 결제를 나중에 하기로 내린 카드(payment-handoff 스펙 REQ8)도 버리지 않는다.
+  assert.deepEqual(
+    read.cards.map((card) => card.state),
+    [CARD.state, "DEFERRED"],
+  );
   assert.deepEqual(read.cards[0].handoffIds, ["h1"]);
   assert.equal(read.recheckAt, "2026-11-29T00:00:30Z");
   assert.deepEqual(safeTaskCards(null), {
@@ -85,7 +94,7 @@ test("다른 대화의 기다리는 것은 공개 번호와 제목, 0 이상의 
 test("진행 중과 확인 필요만 「맡긴 일 N건」 에 세고 끝난 카드는 뺀다", () => {
   assert.equal(taskActive({ ...CARD, state: "RUNNING" } as never), true);
   assert.equal(taskActive({ ...CARD, state: "NEEDS_ACTION" } as never), true);
-  for (const state of ["SUCCEEDED", "FAILED", "STOPPED"])
+  for (const state of ["SUCCEEDED", "FAILED", "STOPPED", "DEFERRED"])
     assert.equal(taskActive({ ...CARD, state } as never), false);
 });
 
@@ -94,6 +103,7 @@ test("상태 글은 정해 둔 문구다", () => {
   assert.equal(taskStateText("SUCCEEDED"), "끝났어요");
   assert.equal(taskStateText("FAILED"), "실패했어요");
   assert.equal(taskStateText("STOPPED"), "그만뒀어요");
+  assert.equal(taskStateText("DEFERRED"), "나중에 하기로 했어요");
 });
 
 test("「다시 맡기기」 는 카드가 달린 답 바로 앞의 사람 메시지를 쓴다", () => {
