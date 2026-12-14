@@ -108,7 +108,7 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다(multiplex). 보내
 | `error_type VARCHAR(64) NULL` | plugin 이 보낸 오류 종류. 스펙 DECISION17 대로 받은 값을 바꾸지 않고, 칸 길이인 64자로만 자른다 |
 | `error_summary VARCHAR(255) NULL` | 가린 뒤 200자로 자른 오류 글. 오류 글을 남기지 않는 도구는 가린 까닭을 적는다. 대화를 지우면 비운다 |
 
-실패한 인자는 `failed_arguments TEXT NULL` 에 둔다(마이그레이션 `V20261206142830__execution_failed_arguments.sql`). `detail`(500자)은 도구 결과의 미리보기와 관리자 화면 규칙(ADR-038)을 이미 갖고 있고 인자를 보기에 짧아, 칸을 늘리지 않고 따로 둔다. 실패 표시가 참이고 막힌 줄이 아닌 완료 줄에만 적고, 응답에는 넣지 않는 운영 조회용이다. 대화를 지우면 비운다.
+실패한 인자는 `failed_arguments TEXT NULL` 에 둔다(마이그레이션 `V20261206142834__execution_failed_arguments.sql`). `detail`(500자)은 도구 결과의 미리보기와 관리자 화면 규칙(ADR-038)을 이미 갖고 있고 인자를 보기에 짧아, 칸을 늘리지 않고 따로 둔다. 실패 표시가 참이고 막힌 줄이 아닌 완료 줄에만 적고, 응답에는 넣지 않는 운영 조회용이다. 대화를 지우면 비운다.
 
 색인은 더하지 않는다. PR1 은 장부의 사건 번호로 줄을 고치고 `tool_call_id` 로 찾지 않는다.
 원본 스키마는 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「execution_event」 다.
