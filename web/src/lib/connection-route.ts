@@ -170,9 +170,8 @@ function count(value: unknown): number {
   return value as number;
 }
 
-/** 연결이 붙은 에이전트 한 줄이다. 칸이 없는 옛 응답은 빈 목록으로 읽는다. */
+/** 연결이 붙은 에이전트 한 줄이다. */
 function safeBindings(value: unknown) {
-  if (value === null || value === undefined) return [];
   return list(value).map((entry) => {
     const item = record(entry);
     return {
@@ -180,8 +179,7 @@ function safeBindings(value: unknown) {
       agentName: text(item.agentName),
       status: bindingStatus(item.status),
       restartRequired: bool(item.restartRequired),
-      // 옛 Control Plane 은 이 칸을 내지 않는다. 없으면 실패가 아니다.
-      applyFailed: bool(item.applyFailed ?? false),
+      applyFailed: bool(item.applyFailed),
       skippedSkills: safeSkippedSkills(item.skippedSkills),
     };
   });
@@ -195,7 +193,7 @@ function stringMap(value: unknown): Record<string, string> {
   return result;
 }
 
-/** 링크 종류다. 모르는 값과 옛 응답은 service 로 읽는다. */
+/** 링크 종류다. 모르는 값은 service 로 읽는다. */
 function linkKind(value: unknown): "service" | "project" | "own" {
   return value === "project" || value === "own" ? value : "service";
 }
@@ -340,10 +338,9 @@ function safeAdmin(value: unknown) {
     restartRequired: bool(item.restartRequired),
     restartRequiredSince: since,
     undeclaredTools: undeclaredCount(item.undeclaredTools),
-    // 옛 Control Plane 은 아래 칸을 내지 않는다. 그때는 지금처럼 PENDING 줄을 모두 다시 확인할 수 있게 둔다.
-    applyFailed: bool(item.applyFailed ?? false),
+    applyFailed: bool(item.applyFailed),
     waitingSince: waiting,
-    recheckable: bool(item.recheckable ?? item.status === "PENDING"),
+    recheckable: bool(item.recheckable),
   };
 }
 
@@ -369,10 +366,9 @@ function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
         ? null
         : bindingStatus(item.status),
     restartRequired: bool(item.restartRequired),
-    applyFailed: bool(item.applyFailed ?? false),
+    applyFailed: bool(item.applyFailed),
     toolCount: count(item.toolCount),
-    skills: list(item.skills ?? []).map(text),
-    // 옛 Control Plane 은 이 칸을 내지 않는다. 없으면 빈 목록이다.
+    skills: list(item.skills).map(text),
     skippedSkills: safeSkippedSkills(item.skippedSkills),
   };
 }

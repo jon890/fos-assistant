@@ -23,8 +23,10 @@ function view(change: Record<string, unknown> = {}) {
     bound: true,
     status: "PENDING",
     restartRequired: false,
+    applyFailed: false,
     toolCount: 2,
     skills: ["demo-runner"],
+    skippedSkills: [],
     ...change,
   };
 }
@@ -109,10 +111,9 @@ test("붙이기 라우트는 빠진 스킬의 이름과 까닭을 그대로 옮�
   assert.deepEqual((await response.json()).skippedSkills, skippedSkills);
 });
 
-test("빠진 스킬 칸이 없는 옛 Control Plane 응답은 빈 목록이다", async () => {
-  const response = await bind(view());
-  assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).skippedSkills, []);
+test("빠진 스킬 칸이 없는 응답은 계약과 달라 붙이기 실패로 응답한다", async () => {
+  const response = await bind(view({ skippedSkills: undefined }));
+  assert.equal(response.status, 502);
 });
 
 test("기본 비서에서 연결을 뗀 뒤 다시 읽으면 기본 비서 안내를 표시할 수 있다", async () => {
