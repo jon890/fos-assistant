@@ -93,26 +93,24 @@ jobs:
     runs-on: ubuntu-latest
     # 2026-12-09 측정. PR 의 backend-unit 은 12.6~20.0분이고 상한 20분에 닿았다(실행 48292328461, Gradle test 19.2분).
     # 테스트가 runner 의 CPU 를 다 써서 JVM 을 늘려도 빨라지지 않는다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
-    # 그래서 runner 를 늘린다. app 은 패키지 묶음 넷, MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
+    # 그래서 runner 를 늘린다. app 은 묶음 넷(그 가운데 admin 은 core 와 한 job), MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
+    # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
     # 필수 검사 이름은 backend 그대로다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
+          # core 는 짧아 app 의 admin 묶음과 한 job 에서 돈다. 이름 묶음은 core 를 나누지 않는다.
           - suite: unit
             module: core
-            check_name: backend-unit-core
-            tasks: ":core:test"
+            check_name: backend-unit-core admin
+            tasks: ":core:test :app:test :admin:test -PtestShard=admin"
           - suite: unit
             module: app-connector
             check_name: backend-unit-app connector
             tasks: ":app:test :admin:test -PtestShard=connector"
             save_cache: true
-          - suite: unit
-            module: app-admin
-            check_name: backend-unit-app admin
-            tasks: ":app:test :admin:test -PtestShard=admin"
           - suite: unit
             module: app-chat
             check_name: backend-unit-app chat
