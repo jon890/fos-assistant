@@ -18,7 +18,12 @@ class ChoicePaymentTest {
 
 
     private static PaymentFlow submitted() {
-        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, NOW, "컵", "가게", List.of("색 흰색"), 1, 2000, "카드 •••• 1234", "집", 18900, 16900);
+        return submitted(NOW);
+    }
+
+
+    private static PaymentFlow submitted(Instant at) {
+        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, at, "컵", "가게", List.of("색 흰색"), 1, 2000, "카드 •••• 1234", "집", 18900, 16900);
         return PaymentFlow.submitting(new PaymentFlow.Scope(1L, 2L), attempt);
     }
 
@@ -30,6 +35,20 @@ class ChoicePaymentTest {
 
     private static Result match(PaymentFlow flow, Line... lines) {
         return PaymentOrderMatch.decide(flow, List.of(), new PaymentOrderReport(true, List.of(lines), true, true), ZoneOffset.UTC);
+    }
+
+
+    @Test
+    @DisplayName("같은 초에 찍힌 주문과 결제 내역은 제출보다 앞서 보이더라도 완료와 재제출을 모두 막는다")
+    void sameSecondMayIncludeSubmission() {
+        var flow = submitted(NOW.plusMillis(500));
+        var order = new Line("컵", 18900L, 1, NOW, null, Source.ORDERS, "CONFIRMED", "A", List.of("색 흰색"), "ORDER_TOTAL");
+        var payment = new Line("가게", 16900L, null, NOW, null, Source.PAYMENTS, "승인");
+        assertThat(match(flow, order)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(match(flow, payment)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(match(flow, order, payment)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(match(submitted(NOW.plusSeconds(1)), order, payment)).isEqualTo(Result.NONE);
+        assertThat(match(flow, order("A", 18900, "ORDER_TOTAL"))).isEqualTo(Result.FOUND);
     }
 
 

@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.payment.domain;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
@@ -53,8 +54,10 @@ public final class PaymentOrderMatch {
         }
         boolean payment = false;
         String found = null;
+        // 초까지만 보이는 내역은 같은 초에 제출했을 수 있다. 완료 여부는 아래에서 각 시도의 원래 시각과 대조한다.
+        Instant earliest = flow.orderSince().truncatedTo(ChronoUnit.SECONDS);
         for (var line : report.orders()) {
-            if (when(line, flow.orderSince(), zone) == When.BEFORE) {
+            if (when(line, earliest, zone) == When.BEFORE) {
                 continue;
             }
             if (line.source() == PaymentOrderReport.Source.PAYMENTS) {
