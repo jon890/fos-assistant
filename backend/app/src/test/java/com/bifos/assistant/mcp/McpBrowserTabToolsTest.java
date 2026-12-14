@@ -34,6 +34,7 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
@@ -988,6 +989,27 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", act("e1", "click", null).put("handoff_required", true)))).contains("handed_off");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP));
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Autowired
+    PurchaseRequests purchases;
+
+
+    @Test
+    @DisplayName("브라우저 도구로 페이지를 읽은 뒤에는 같은 질문에 구매 범위를 등록하지 못한다")
+    void browserReadPreventsLatePurchase() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = PRODUCT;
+        var question = messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), "컵을 찾아 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+        assertThat(executions.findById(run.id()).orElseThrow().externalReadAt()).isNull();
+
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+
+        assertThat(executions.findById(run.id()).orElseThrow().externalReadAt()).isNotNull();
+        var registered = store.locked(dad.id(), now -> purchases.register(dad.id(), conversation.id(), run.id()));
+        assertThat(registered).isEmpty();
     }
 
 

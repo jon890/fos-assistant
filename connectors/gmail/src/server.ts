@@ -13,6 +13,7 @@ import { registerReadTools } from "./read-tools.ts";
 import { registerDraftTool, registerSendTools } from "./mail-tools.ts";
 import { registerModifyLabelsTool, registerLabelTools } from "./label-tools.ts";
 import { registerFilterTools } from "./filter-tools.ts";
+import { registerTrashTools } from "./trash-tools.ts";
 
 export { confirmComposedMessage } from "./compose.ts";
 export { isSupportedBunVersion } from "./runtime.ts";
@@ -28,6 +29,7 @@ export function createGmailServer(options: GmailOptions = {}) {
   registerSendTools(register, gmail);
   registerLabelTools(register, gmail);
   registerFilterTools(register, gmail);
+  registerTrashTools(register, gmail);
   return server;
 }
 
