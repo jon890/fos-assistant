@@ -148,28 +148,6 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("실패한 전달은 마지막 알림 줄 아래에만 상태와 결과 다시 전달 단추를 보인다", async ({
-  page,
-}) => {
-  await openWithDelivery(page, "전달 실패 표시 검사", {
-    id: DELIVERY_ID,
-    status: "FAILED",
-  });
-
-  const notices = page.getByTestId("system-message");
-  await expect(notices.nth(1)).toContainText(LAST_NOTICE);
-  await expect(notices.nth(1).getByTestId("delivery-status")).toHaveText(
-    "결과를 정리하지 못했어요",
-  );
-  await expect(
-    notices.nth(1).getByRole("button", { name: "결과 다시 전달" }),
-  ).toBeEnabled();
-  await expect(notices.first()).toContainText(EARLIER_NOTICE);
-  await expect(notices.first().getByTestId("delivery-status")).toHaveCount(0);
-  await expect(notices.first().getByRole("button")).toHaveCount(0);
-  await expect(page.getByTestId("delivery-retry")).toHaveCount(1);
-});
-
 test("중지한 전달은 같은 이름의 단추를 보인다", async ({ page }) => {
   await openWithDelivery(page, "전달 중지 표시 검사", {
     id: DELIVERY_ID,
@@ -266,6 +244,20 @@ test("누르면 단추를 막고 한 번만 보내며 다시 전달한 답을 �
     },
   );
   await page.goto(`/chat/${conversationId}`);
+
+  await expect(page.getByTestId("system-message")).toHaveCount(2);
+  const notices = page.getByTestId("system-message");
+  await expect(notices.nth(1)).toContainText(LAST_NOTICE);
+  await expect(notices.nth(1).getByTestId("delivery-status")).toHaveText(
+    "결과를 정리하지 못했어요",
+  );
+  await expect(
+    notices.nth(1).getByRole("button", { name: "결과 다시 전달" }),
+  ).toBeEnabled();
+  await expect(notices.first()).toContainText(EARLIER_NOTICE);
+  await expect(notices.first().getByTestId("delivery-status")).toHaveCount(0);
+  await expect(notices.first().getByRole("button")).toHaveCount(0);
+  await expect(page.getByTestId("delivery-retry")).toHaveCount(1);
 
   const button = page.getByRole("button", { name: "결과 다시 전달" });
   await button.click();
