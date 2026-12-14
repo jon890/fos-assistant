@@ -572,18 +572,20 @@ class ToolDetailRedactorTest {
 
 
     @Test
-    @DisplayName("실패한 인자에 공백 없는 한글 20000자나 '가a' 반복, 점과 하이픈으로 이은 글, 명령 이름 반복 글, 이름 붙은 긴 따옴표 값, 밑줄과 숫자 덩어리가 와도 오류 없이 각각 1초 안에 가린다")
+    @DisplayName("실패한 인자에 공백 없는 한글 20000자나 '가a' 반복, 점과 하이픈으로 이은 글, 명령 이름 반복 글, 따옴표 안팎의 명령 이름 반복, 이름 붙은 긴 따옴표 값, 밑줄과 숫자 덩어리가 와도 오류 없이 각각 1초 안에 가린다")
     void redactsLongUnbrokenTextOfFailedArgumentsInLinearTime() throws Exception {
-        Map<String, String> inputs = Map.of(
-            "한글 한 덩어리", "가".repeat(20_000),
-            "가a 반복", "가a".repeat(10_000),
-            "하이픈으로 이은 글", "가-".repeat(15_000),
-            "점으로 이은 글", "a.".repeat(15_000),
-            "curl 반복", "curl ".repeat(6_000),
-            "mysql 반복", "mysql ".repeat(5_000),
-            "이름 붙은 긴 따옴표 값", "memo: \"" + "가 ".repeat(15_000) + "\"",
-            "밑줄 덩어리", "_".repeat(20_000),
-            "숫자와 밑줄 반복", "1_".repeat(15_000));
+        Map<String, String> inputs = Map.ofEntries(
+            Map.entry("한글 한 덩어리", "가".repeat(20_000)),
+            Map.entry("가a 반복", "가a".repeat(10_000)),
+            Map.entry("하이픈으로 이은 글", "가-".repeat(15_000)),
+            Map.entry("점으로 이은 글", "a.".repeat(15_000)),
+            Map.entry("curl 반복", "curl ".repeat(6_000)),
+            Map.entry("따옴표 안 curl 반복", ("curl '" + "curl ".repeat(30) + "' ").repeat(380)),
+            Map.entry("짝 없는 따옴표 반복", "curl '".repeat(9_000)),
+            Map.entry("mysql 반복", "mysql ".repeat(5_000)),
+            Map.entry("이름 붙은 긴 따옴표 값", "memo: \"" + "가 ".repeat(15_000) + "\""),
+            Map.entry("밑줄 덩어리", "_".repeat(20_000)),
+            Map.entry("숫자와 밑줄 반복", "1_".repeat(15_000)));
 
         for (Map.Entry<String, String> input : inputs.entrySet()) {
             String args = mapper.writeValueAsString(Map.of("command", input.getValue()));
@@ -608,6 +610,20 @@ class ToolDetailRedactorTest {
 
         assertThat(redacted).doesNotContain("v1", "v2", "v3", "v4", "v5", "v6")
             .contains("--password [가림]", "-u kim", "keep1", "ssh -p 2222");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 따옴표 안 주소 질의의 & 를 명령 경계로 읽지 않아 그 뒤의 curl -u 와 -b 값을 가리고, 따옴표 밖 && 뒤의 다른 명령 옵션은 건드리지 않는다")
+    void hidesCurlUserAfterQuotedUrlWithQueryInFailedArguments() throws Exception {
+        String command = "curl 'https://example.com/?a=1&b=2' -u alice:tinysecret"
+            + " && curl -H \"X: 1&2\" \"https://h.example/?c=3&d=4\" -b sid=v2 && other -u keep1";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("tinysecret", "alice", "v2")
+            .contains("a=1&b=2", "-u [가림]", "-b [가림]", "other -u keep1");
     }
 
 
