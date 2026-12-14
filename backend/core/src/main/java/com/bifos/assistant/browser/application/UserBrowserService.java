@@ -27,6 +27,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.locks.ReentrantLock;
@@ -233,11 +234,24 @@ public class UserBrowserService {
         } finally {
             startLock.unlock();
         }
+        return awaitEndpoint(userId);
+    }
+
+
+    /** 이미 있던 브라우저가 교체 중이면 켜질 때까지 기다린다. 삭제된 브라우저를 다시 만들지 않는다. */
+    BrowserEndpoint awaitEndpoint(Long userId) {
         UserBrowser running = awaitRunning(userId);
-        URI address = Optional.ofNullable(running.containerId())
-            .flatMap(runtime::cdpAddress)
-            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "user browser has no cdp address"));
-        return new BrowserEndpoint(running.id(), address, running.containerId());
+        Optional<URI> address = Optional.ofNullable(running.containerId()).flatMap(runtime::cdpAddress);
+        if (address.isEmpty()) {
+            // 줄을 읽고 주소를 얻는 사이에 다른 호출이 컨테이너를 지웠으면 새 컨테이너를 한 번 기다린다.
+            UserBrowser current = owned(userId);
+            if (current.status() != UserBrowserStatus.RUNNING || !Objects.equals(current.containerId(), running.containerId())) {
+                running = awaitRunning(userId);
+                address = Optional.ofNullable(running.containerId()).flatMap(runtime::cdpAddress);
+            }
+        }
+        URI cdp = address.orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "user browser has no cdp address"));
+        return new BrowserEndpoint(running.id(), cdp, running.containerId());
     }
 
 

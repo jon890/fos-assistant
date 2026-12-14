@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application.dto;
 
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import java.util.List;
 
 /**
@@ -11,7 +12,12 @@ import java.util.List;
  * @param after 먼저 끝나야 하는 같은 요청 안의 순번. 자기보다 앞 순번만 받는다
  * @param afterExisting 먼저 끝나야 하는, 더하는 일에 이미 있는 하위 작업 번호. 부르는 쪽이 같은 일의 그만두지 않은 줄인지 확인했다
  */
-public record NewSubtask(String name, Long agentId, String task, List<Integer> after, List<Long> afterExisting) {
+public record NewSubtask(String name, Long agentId, String task, List<Integer> after, List<Long> afterExisting, PurchaseScope purchaseScope) {
+
+    public NewSubtask(String name, Long agentId, String task, List<Integer> after, List<Long> afterExisting) {
+        this(name, agentId, task, after, afterExisting, null);
+    }
+
 
     public NewSubtask {
         after = List.copyOf(after);

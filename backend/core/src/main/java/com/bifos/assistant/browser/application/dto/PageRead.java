@@ -20,11 +20,12 @@ import tools.jackson.databind.json.JsonMapper;
  * @param document 문서 지문. 주소와 그 문서가 열린 시각의 SHA-256 이다. 모델에 주지 않는다. 승인 지문은 {@link #screen(List)} 다
  * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 비밀 칸을 검사하지 못한 화면이 끼워져 있다. 값은 담지 않는다
  * @param paymentScreen 결제 제출 단추나 결제 수단과 인증 영역이 보여 사용자에게 넘겨야 하는 화면인가
+ * @param authenticationRequired 본인이 승인하거나 추가 인증해야 하는 화면인가
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen) {
+    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -53,33 +54,46 @@ public record PageRead(
     }
 
 
-    /** 모델에 줄 요소 목록이다. 링크의 목적지와 넓힌 누르기 종류를 뺀다. */
-    public List<Map<String, Object>> modelElements() {
-        return elements.stream().map(each -> {
-            if (!each.containsKey("effect") && !each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
-                return each;
-            }
-            Map<String, Object> copy = new LinkedHashMap<>(each);
-            copy.remove("effect");
-            copy.remove(HREF);
-            copy.remove(CLICK_KIND);
-            return Collections.unmodifiableMap(copy);
-        }).toList();
+    public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
+        boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen) {
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, paymentScreen, false);
     }
 
 
-    /**
-     * 읽기만 하는 범위의 모델에 줄 요소 목록이다. {@link #modelElements()} 에 더해, 넓힌 누르기로 받는 요소({@link #wideClick})에도 {@code free_click} 을
-     * 붙여 모델이 {@code browser_page_click} 으로 누를 수 있다고 알게 한다.
-     *
-     * @param writeName 단추 이름이 쓰기 이름인가
-     */
+    public List<Map<String, Object>> modelElements() {
+        return modelElements(false, null);
+    }
+
+
     public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
+        return modelElements(false, writeName);
+    }
+
+
+    public List<Map<String, Object>> shoppingModelElements() {
+        return modelElements(true, null);
+    }
+
+
+    /** 읽기 식과 서버가 모두 허용한 경우에만 일반 조작의 사람 몫 표시를 걷는다. */
+    public static boolean delegatable(Map<String, Object> row) {
+        return Boolean.TRUE.equals(row.get("delegatable")) && !Boolean.TRUE.equals(row.get("disabled"))
+            && (!Boolean.TRUE.equals(row.get("human_only")) || "payment".equals(row.get("reason")));
+    }
+
+
+    private List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName) {
         return elements.stream().map(each -> {
             Map<String, Object> copy = new LinkedHashMap<>(each);
-            if (wideClick(each, writeName)) {
+            if (writeName != null && wideClick(each, writeName)) {
                 copy.put("free_click", true);
             }
+            if (shopping && delegatable(each)) {
+                copy.remove("human_only");
+                copy.remove("reason");
+                copy.remove("free_click");
+            }
+            copy.remove("delegatable");
             copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);

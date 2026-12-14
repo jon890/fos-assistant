@@ -16,6 +16,8 @@ import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
@@ -64,6 +66,8 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class ProductOffers {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final LastChoiceOffers lastChoices;
+    private final ChoiceCards choiceCards;
     private final PurchaseOrigins origins;
     private final ProductOfferRepository offers;
     private final ConversationAccess conversations;
@@ -104,8 +108,7 @@ public class ProductOffers {
                 .stream().collect(Collectors.toMap(ConnectorAction::id, ConnectorAction::publicId));
             Instant now = clock.instant();
             return found.stream()
-                .flatMap(offer -> snapshot(offer).map(snapshot -> view(offer, snapshot, now, rootOf.get(offer.originExecutionId()),
-                    actionOf.get(offer.actionId()))).stream())
+                .flatMap(offer -> listed(offer, now, rootOf.get(offer.originExecutionId()), actionOf.get(offer.actionId())).stream())
                 .toList();
         });
     }
@@ -159,6 +162,9 @@ public class ProductOffers {
             return null;
         }
         requireOpen(offer, now);
+        if (offer.lastChoice()) {
+            throw CheckoutDrafts.unavailable();
+        }
         if (!origins.allows(user.id(), offer.originExecutionId(), offer.conversationId())) {
             throw CheckoutDrafts.unavailable();
         }
@@ -224,7 +230,13 @@ public class ProductOffers {
         var tx = new TransactionTemplate(transactionManager);
         Long subtaskId = tx.execute(status -> {
             var offer = locked(user, offerId);
-            requireOpen(offer, clock.instant());
+            if (offer.lastChoice()) {
+                if (offer.status() != OfferStatus.OPEN && offer.status() != OfferStatus.EXPIRED && !offer.awaitingCheckout()) {
+                    throw CheckoutDrafts.unavailable();
+                }
+            } else {
+                requireOpen(offer, clock.instant());
+            }
             Long found = subtaskExecutions.findSubtaskId(offer.originExecutionId());
             if (found == null) {
                 closeCancelled(offer);
@@ -235,7 +247,9 @@ public class ProductOffers {
             scheduler.stopSubtask(user.id(), subtaskId, false);
             tx.executeWithoutResult(status -> {
                 var offer = locked(user, offerId);
-                if (offer.openAt(clock.instant())) {
+                if (offer.lastChoice() && offer.closeForStop()) {
+                    ProductOfferIntakeService.publishAfterCommit(events, offer);
+                } else if (offer.openAt(clock.instant())) {
                     closeCancelled(offer);
                 }
             });
@@ -347,6 +361,27 @@ public class ProductOffers {
     }
 
 
+    public OfferView preview(CurrentUser user, UUID offerId, long revision, LastChoice.Selection selection) {
+        spendGuard.requireHuman(user.id());
+        UUID current = lastChoices.preview(user, offerId, revision, selection);
+        return viewOf(user, current);
+    }
+
+
+    public OfferView commitChoice(CurrentUser user, UUID offerId, long revision, LastChoice.Selection selection, ChoiceIntent intent) {
+        spendGuard.requireHuman(user.id());
+        lastChoices.choose(user, offerId, revision, selection, intent.name());
+        return viewOf(user, offerId);
+    }
+
+
+    public OfferView confirmPrice(CurrentUser user, UUID offerId, long revision, boolean accept) {
+        spendGuard.requireHuman(user.id());
+        lastChoices.confirm(user, offerId, revision, accept);
+        return viewOf(user, offerId);
+    }
+
+
     private OfferView viewOf(CurrentUser user, UUID offerId) {
         var read = new TransactionTemplate(transactionManager);
         read.setReadOnly(true);
@@ -398,9 +433,28 @@ public class ProductOffers {
     }
 
 
+    private Optional<OfferView> listed(ProductOffer offer, Instant now, Long root, UUID action) {
+        try {
+            return snapshot(offer).map(snapshot -> view(offer, snapshot, now, root, action));
+        } catch (ApiException ex) {
+            if (!offer.lastChoice()) {
+                throw ex;
+            }
+            // 봉인한 선택을 읽지 못해도 같은 대화의 다른 카드는 보여 준다.
+            return Optional.empty();
+        }
+    }
+
+
     private OfferView view(ProductOffer offer, JsonNode snapshot, Instant now, Long root, UUID action) {
+        if (offer.lastChoice()) {
+            var listing = JSON.treeToValue(snapshot, LastChoice.Listing.class);
+            var view = choiceCards.view(offer, listing, now);
+            return new OfferView(offer.publicId(), offer.statusAt(now).name(), offer.expiresAt(), root,
+                JSON.createObjectNode().put("title", listing.candidates().getFirst().title()), null, action, null, view);
+        }
         return new OfferView(offer.publicId(), offer.statusAt(now).name(), offer.expiresAt(), root, snapshot,
-            publicChoice(offer), action, drafts.view(offer, now));
+            publicChoice(offer), action, drafts.view(offer, now), null);
     }
 
 

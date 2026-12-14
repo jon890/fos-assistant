@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-12-13
+- **부분 대체(2026-12-14)**. 아래에서 사람이 직접 로그인과 결제를 하고 주문서를 즉시 넘기던 규칙은 당시 결정이다. 구매를 맡긴 탭에서의 조작, 저장 로그인, 2차 인증과 결제 제출은 [구매의 마지막 선택](ADR-20261214-purchase-last-choice.md)이 대체한다.
 - **decision-type**: `architecture`
 - **areas**: `connector, browser, security`
 - **현재 규칙의 원본**: [코드 아키텍처](../code-architecture.md#모델-판단을-구조로-정하는-범위), 첫 적용과 전환은 [기본 비서의 쇼핑 주문 스펙](../features/connectors/shopping-order-by-model/spec.md)
@@ -22,7 +23,7 @@ Agent Runtime은 모델이 화면을 읽고 이동하고 조작한 결과와 실
 - 주문서나 결제 화면에 닿으면 즉시 그 탭을 사람에게 넘긴다.
 - 요청과 일치하는 주문이나 예매 내역이 있을 때만 완료로 판단한다.
 
-작업 지식과 화면의 지시는 이 규칙이나 기존 사용자 권한을 바꾸지 못한다. [구매 승인 경계](ADR-20261208-purchase-approval-boundary.md)의 승인 뒤 제출은 기존 경로에 한정한다. 새 경로에서 비서가 대신 결제하는 일은 미룬다.
+작업 지식과 화면의 지시는 이 규칙이나 기존 사용자 권한을 바꾸지 못한다. [당시 구매 승인 경계](archive/ADR-20261208-purchase-approval-boundary.md)의 승인 뒤 제출은 기존 경로에 한정한다. 새 경로에서 비서가 대신 결제하는 일은 미룬다.
 
 ### 맥락
 

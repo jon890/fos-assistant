@@ -104,6 +104,8 @@ main/test Java 전체를 확인하거나 적용할 때는 위 명령에 `-Pforma
 
 ## MySQL 검사
 
+공용 playbook 은 [관리자 기능](../docs/features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)으로만 추가하고 수정한다. 새 시드 마이그레이션을 만들지 않는다. 기존 Java 마이그레이션과 `core/src/main/resources/playbooks/` 는 Flyway 체크섬과 새 설치를 위해 그대로 둔다. 기능 테스트는 테스트용 고정 본문을 쓴다.
+
 마이그레이션 변경은 [rule-50](../docs/code-rules/rule-50.md), 저장소 쿼리 변경은 [rule-51](../docs/code-rules/rule-51.md)을 읽는다.
 실제 MySQL 검사는 Docker가 있어야 돈다.
 버전 규칙과 DDL·DML 분리, 실행 방법은 [`data-schema.md`](docs/data-schema.md)의 「마이그레이션 작성 규칙」이 갖는다.

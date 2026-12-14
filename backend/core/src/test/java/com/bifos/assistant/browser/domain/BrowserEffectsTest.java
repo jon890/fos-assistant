@@ -54,13 +54,9 @@ class BrowserEffectsTest {
 
 
     @Test
-    @DisplayName("주문서 이동은 같은 출처의 주문서 링크만 받고 결제나 다른 호스트와 인자를 거절한다")
-    void verifiesOrderSheet() {
-        assertThat(BrowserEffects.orderSheet(SHOP + "product", SHOP + "checkout")).isTrue();
-        for (String url : List.of(SHOP + "checkout/submit", SHOP + "checkout?confirm=true", SHOP + "pay",
-            "https://other.example.test/checkout", "http://shop.example.test/checkout", SHOP + "checkout#pay")) {
-            assertThat(BrowserEffects.orderSheet(SHOP, url)).as(url).isFalse();
-        }
+    @DisplayName("일반 도구는 구매 맡김용 동작을 직접 보낼 수 없다")
+    void rejectsDelegatedEffectInOrdinaryActions() {
+        assertThat(BrowserEffects.allows(SHOP, click("delegated"))).isFalse();
     }
 
 

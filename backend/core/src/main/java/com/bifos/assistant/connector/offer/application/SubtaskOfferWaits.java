@@ -55,6 +55,7 @@ public class SubtaskOfferWaits {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
+    private final ChoiceCards choices;
     private final CheckoutDrafts drafts;
     private final ConversationRepository conversations;
     private final ApplicationEventPublisher events;
@@ -98,7 +99,12 @@ public class SubtaskOfferWaits {
                 case HUMAN -> human = true;
                 case TIMED_OUT -> timedOut = true;
                 case CHOSEN -> {
-                    if (after(at(offer, "chosen_at"), since)) {
+                    if (offer.lastChoice()) {
+                        var choice = choices.read(offer);
+                        if (after(choice.resumeAt(), since)) {
+                            inputs.add(choices.resume(offer, choice));
+                        }
+                    } else if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));
                     }
                 }
@@ -214,6 +220,21 @@ public class SubtaskOfferWaits {
         if (status == OfferStatus.RETRIED) {
             return Wait.RETRIED;
         }
+        if (offer.lastChoice()) {
+            if (status != OfferStatus.OPEN && status != OfferStatus.EXPIRED && !offer.awaitingCheckout()) {
+                return Wait.NONE;
+            }
+            try {
+                return switch (ChoiceCards.stage(offer, choices.read(offer), now)) {
+                    case READING, CHOSEN -> Wait.CHOSEN;
+                    case EXPIRED -> Wait.TIMED_OUT;
+                    case CLOSED, DECLINED -> Wait.NONE;
+                    default -> Wait.HUMAN;
+                };
+            } catch (RuntimeException ex) {
+                return Wait.NONE;
+            }
+        }
         if (status == OfferStatus.OPEN) {
             return Wait.HUMAN;
         }
@@ -296,6 +317,9 @@ public class SubtaskOfferWaits {
      * 장(서버)」 첫 표).
      */
     private String retriedInput(ProductOffer offer, Long subtaskId) {
+        if (offer.lastChoice()) {
+            return "이전 선택이 만료되어 사용자가 다시 찾기를 눌렀다. 같은 상품의 현재 가격부터 다시 읽고 후보를 제시한다. 대신 선택하거나 주문하지 않는다.";
+        }
         String again = "같은 상품의 지금 판매처와 가격을 다시 읽고 prepare_offer 를 다시 부른다. 사용자가 고르기를 맡겼거나 후보가 하나면 pick 으로 고른다.";
         String head = "상품 고르기 카드 " + offer.publicId() + " 의 시간이 지나 사용자가 다시 찾기를 눌렀다. ";
         return head + cardAgentCode(offer, subtaskId)

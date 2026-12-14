@@ -1,0 +1,273 @@
+package com.bifos.assistant.connector.offer.application;
+
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Listing;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
+import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.function.Function;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+
+/** 두 경로가 한 하위 작업에 만든 카드를 직렬화한다. 브라우저와 플러그인 호출은 이 트랜잭션 밖에서 끝낸다. */
+@Service
+@RequiredArgsConstructor
+public class LastChoiceOffers implements PurchaseCandidates {
+    private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
+    private final PurchaseRequests requests;
+    private final PurchaseOrigins origins;
+    private final AppUserRepository users;
+    private final ConversationRepository conversations;
+    private final DelegatedSubtaskRepository tasks;
+    private final AgentExecutionRepository executions;
+    private final ProductOfferRepository offers;
+    private final ChoiceCards cards;
+    private final CheckoutDrafts drafts;
+    private final Clock clock;
+    private final PlatformTransactionManager transactions;
+
+
+    boolean usesChoice(AgentExecution caller) {
+        return requests.usesChoice(caller);
+    }
+
+
+    @Override
+    public String receive(AgentExecution caller, JsonNode input) {
+        return accept(() -> create(caller, null, ChoiceReports.candidates(input), ChoiceReports.optionalNumber(input, "budgetKrw"),
+            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1));
+    }
+
+
+    String plugin(AgentExecution caller, ConnectorBinding binding, JsonNode input) {
+        return accept(() -> create(caller, binding, ChoiceReports.plugin(input), null, input.path("defaults").path("quantity").asInt(1)));
+    }
+
+
+    private String accept(Supplier<String> action) {
+        try {
+            return new TransactionTemplate(transactions).execute(status -> action.get());
+        } catch (ApiException ex) {
+            return READ_ONLY;
+        } catch (IllegalArgumentException | ArithmeticException ex) {
+            return "후보나 조회 결과의 형식을 확인해 주세요.";
+        }
+    }
+
+
+    private String create(AgentExecution caller, ConnectorBinding binding, List<Candidate> candidates, Long budget, int quantity) {
+        require(caller != null && caller.subtaskId() != null);
+        users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
+        var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
+        require(current(caller, task) && origins.allows(caller.userId(), caller.id(), caller.conversationId()));
+        Long bindingId = binding == null ? null : binding.id();
+        var existing = offers.findOfSubtask(task.id());
+        if (!existing.isEmpty()) {
+            var previous = existing.getLast();
+            require(previous.lastChoice() && Objects.equals(previous.bindingId(), bindingId));
+            if (previous.status() != OfferStatus.RETRIED) {
+                require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
+                validate(previous, task);
+                return waiting(previous);
+            }
+            require(!previous.originExecutionId().equals(caller.id()));
+        }
+        var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), binding == null ? null : binding.connection().id(),
+            binding == null ? null : binding.updatedAt().toString(), binding == null ? null : binding.connection().updatedAt().toString(),
+            task.purchaseScope().name(), budget, quantity, candidates);
+        String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
+        ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
+            binding == null ? "browser" : binding.connection().connectorId(), bindingId, key, clock.instant().plus(Duration.ofMinutes(30)));
+        checkBinding(created, listing);
+        var row = offers.saveAndFlush(created);
+        cards.initialize(row, listing);
+        return waiting(row);
+    }
+
+
+    private static String waiting(ProductOffer row) {
+        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 직접 선택하거나 주문하지 않는다.";
+    }
+
+
+    @Override
+    public String report(AgentExecution caller, JsonNode input) {
+        return accept(() -> {
+            var offerId = uuid(input, "offerId");
+            var lookupId = uuid(input, "lookupId");
+            var terms = ChoiceReports.terms(input);
+            var state = lock(caller.userId(), offerId, ChoiceReports.number(input, "revision"), OfferStatus.OPEN);
+            require(current(caller, state.task()) && state.choice().lookupId() != null && state.choice().lookupId().equals(lookupId));
+            cards.save(state.row(), state.choice().report(state.listing(), lookupId, terms, state.now()));
+            return "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다.";
+        });
+    }
+
+
+    private static UUID uuid(JsonNode input, String key) {
+        String value = ChoiceReports.text(input, key);
+        require(value != null && value.length() == 36);
+        return UUID.fromString(value);
+    }
+
+
+    UUID preview(CurrentUser user, UUID id, long revision, Selection selection) {
+        try {
+            return new TransactionTemplate(transactions).execute(status -> {
+                var state = lock(user.id(), id, revision, null);
+                var row = state.row();
+                var choice = state.choice();
+                if (row.awaitingCheckout()) {
+                    // 선택을 바꾸면 이전 카드의 권한과 조회를 함께 끝낸다. 새 카드의 조건을 읽지 못하면 전체를 되돌린다.
+                    require(row.closeForStop());
+                    var next = ProductOffer.forChoice(row.userId(), row.conversationId(), state.task().currentExecutionId(),
+                        row.connectorId(), row.bindingId(), Sha256.hex("purchase-reselect:" + id), row.expiresAt());
+                    row = offers.saveAndFlush(next);
+                    cards.initialize(row, state.listing());
+                    choice = LastChoice.open(row.expiresAt());
+                }
+                var preview = choice.preview(state.listing(), selection, state.now());
+                row.choiceDeadline(preview.expiresAt());
+                cards.save(row, preview);
+                return row.publicId();
+            });
+        } catch (IllegalArgumentException | ArithmeticException ex) {
+            throw new ApiException(ErrorCode.PRODUCT_OFFER_INVALID_CHOICE, "invalid purchase selection");
+        }
+    }
+
+
+    void choose(CurrentUser user, UUID id, long revision, Selection selection, String intent) {
+        update(user, id, revision, OfferStatus.OPEN, state -> {
+            var result = state.choice().choose(state.listing(), selection, intent, state.now());
+            state.row().choose(null);
+            return result;
+        });
+    }
+
+
+    /** 제출 직전 대조를 맡은 서버만 호출한다. 모델이나 화면이 인상 확인을 직접 만들 수 없다. */
+    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed, boolean humanConfirms) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var state = lock(caller.userId(), id, revision, OfferStatus.CHOSEN);
+            require(current(caller, state.task()));
+            var compared = state.choice().compare(observed, humanConfirms);
+            if (compared != state.choice()) {
+                cards.save(state.row(), compared);
+            }
+        });
+    }
+
+
+    void confirm(CurrentUser user, UUID id, long revision, boolean accept) {
+        update(user, id, revision, OfferStatus.CHOSEN, state -> state.choice().confirm(accept, state.now()));
+    }
+
+
+    private void update(CurrentUser user, UUID id, long revision, OfferStatus expected, Function<Locked, LastChoice> change) {
+        try {
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                var state = lock(user.id(), id, revision, expected);
+                cards.save(state.row(), change.apply(state));
+            });
+        } catch (IllegalArgumentException | ArithmeticException ex) {
+            throw new ApiException(ErrorCode.PRODUCT_OFFER_INVALID_CHOICE, "invalid purchase selection");
+        }
+    }
+
+
+    private Locked lock(Long userId, UUID id, long revision, OfferStatus expected) {
+        users.findByIdForUpdate(userId).orElseThrow(CheckoutDrafts::unavailable);
+        Long originId = offers.findOwnerAndOriginByPublicId(id).filter(row -> userId.equals(row.getUserId()))
+            .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found")).getOriginExecutionId();
+        var origin = executions.findById(originId).orElseThrow(CheckoutDrafts::unavailable);
+        require(origin.subtaskId() != null);
+        var task = lockTask(userId, origin.conversationId(), origin.subtaskId());
+        var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
+        Instant now = clock.instant();
+        require(row.lastChoice() && (expected == null ? row.status() == OfferStatus.OPEN || row.awaitingCheckout() : row.status() == expected) && row.actionId() == null && now.isBefore(row.expiresAt()));
+        Listing listing = validate(row, task);
+        var choice = cards.read(row);
+        require(revision == choice.revision() && now.isBefore(choice.expiresAt()));
+        return new Locked(row, task, listing, choice, now);
+    }
+
+
+    private DelegatedSubtask lockTask(Long userId, Long conversationId, Long taskId) {
+        require(conversationId != null && taskId != null);
+        conversations.findByIdForMessageWrite(conversationId).filter(c -> userId.equals(c.userId()) && c.deletedAt() == null).orElseThrow(CheckoutDrafts::unavailable);
+        var task = tasks.lockForPurchase(taskId, userId).orElseThrow(CheckoutDrafts::unavailable);
+        require(conversationId.equals(task.conversationId()) && task.purchaseQuestionId() != null &&
+            (task.purchaseScope() == PurchaseScope.PREPARE || task.purchaseScope() == PurchaseScope.BUY) && task.currentExecutionId() != null);
+        return task;
+    }
+
+
+    private boolean current(AgentExecution caller, DelegatedSubtask task) {
+        if (!task.id().equals(caller.subtaskId()) || !task.currentExecutionId().equals(caller.id()) || !usesChoice(caller)) {
+            return false;
+        }
+        return executions.findById(caller.treeRootId())
+            .filter(root -> root.purchaseRegistered() && task.purchaseQuestionId().equals(root.questionMessageId())).isPresent();
+    }
+
+
+    private Listing validate(ProductOffer row, DelegatedSubtask task) {
+        var caller = executions.findById(task.currentExecutionId()).orElseThrow(CheckoutDrafts::unavailable);
+        require(current(caller, task) && origins.allowsOffer(row.userId(), row.originExecutionId(), row.conversationId(), caller.id()));
+        var listing = cards.listing(row);
+        require(task.id().equals(listing.subtaskId()) && task.workId().equals(listing.workId()) &&
+            task.purchaseQuestionId().equals(listing.questionId()) && task.purchaseScope().name().equals(listing.scope()));
+        checkBinding(row, listing);
+        return listing;
+    }
+
+
+    private void checkBinding(ProductOffer row, Listing listing) {
+        if (row.bindingId() == null) {
+            require(listing.connectionId() == null);
+            return;
+        }
+        var binding = drafts.binding(row);
+        require(binding.connection().id().equals(listing.connectionId()) && binding.updatedAt().toString().equals(listing.bindingVersion())
+            && binding.connection().updatedAt().toString().equals(listing.connectionVersion()));
+    }
+
+
+    private static void require(boolean allowed) {
+        if (!allowed) {
+            throw CheckoutDrafts.unavailable();
+        }
+    }
+
+
+    private record Locked(ProductOffer row, DelegatedSubtask task, Listing listing, LastChoice choice, Instant now) {
+    }
+}

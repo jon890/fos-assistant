@@ -1,0 +1,130 @@
+package com.bifos.assistant.connector.offer.application;
+
+import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Listing;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
+import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.shared.contract.common.ChoiceConditions;
+import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import com.bifos.assistant.shared.contract.common.ChoicePriceChange;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
+import com.bifos.assistant.shared.contract.common.LastChoiceView;
+import com.bifos.assistant.shared.contract.common.OfferCandidate;
+import com.bifos.assistant.shared.contract.common.PurchaseCardChoice;
+import com.bifos.assistant.shared.util.ExternalData;
+import java.time.Instant;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 카드 원문은 고정하고 조회와 선택은 별도 열에 봉인한다. 목록과 작업 재개에는 각자 필요한 값만 보낸다. */
+@Component
+@RequiredArgsConstructor
+class ChoiceCards {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final TextCipher cipher;
+    private final ApplicationEventPublisher events;
+
+
+    void initialize(ProductOffer row, Listing listing) {
+        var snapshot = cipher.seal(row.userId(), ProductOffers.aad(row), JSON.writeValueAsString(listing)).orElseThrow(CheckoutDrafts::unavailable);
+        row.seal(snapshot.content(), snapshot.keyId());
+        save(row, LastChoice.open(row.expiresAt()));
+    }
+
+
+    Listing listing(ProductOffer row) {
+        return cipher.open(row.snapshotKeyId(), row.userId(), ProductOffers.aad(row), row.sealedSnapshot())
+            .map(text -> JSON.readValue(text, Listing.class)).orElseThrow(CheckoutDrafts::unavailable);
+    }
+
+
+    LastChoice read(ProductOffer row) {
+        try {
+            return cipher.open(row.checkoutDraftKeyId(), row.userId(), CheckoutDrafts.aad(row), row.sealedCheckoutDraft())
+                .map(text -> JSON.readValue(text, LastChoice.class)).orElseThrow(CheckoutDrafts::unavailable);
+        } catch (RuntimeException ex) {
+            throw CheckoutDrafts.unavailable();
+        }
+    }
+
+
+    void save(ProductOffer row, LastChoice choice) {
+        var sealed = cipher.seal(row.userId(), CheckoutDrafts.aad(row), JSON.writeValueAsString(choice)).orElseThrow(CheckoutDrafts::unavailable);
+        row.sealCheckoutDraft(sealed.content(), sealed.keyId());
+        ProductOfferIntakeService.publishAfterCommit(events, row);
+    }
+
+
+    LastChoiceView view(ProductOffer row, Listing listing, Instant now) {
+        var choice = read(row);
+        ChoiceStage stage = stage(row, choice, now);
+        var selected = choice.selection();
+        var terms = choice.terms();
+        var price = choice.price();
+        var change = choice.change();
+        boolean open = row.openAt(now);
+        boolean confirm = stage == ChoiceStage.PRICE;
+        return new LastChoiceView(stage, choice.revision(), choice.expiresAt(), ChoiceIntent.valueOf(listing.scope()),
+            listing.candidates().stream().map(candidate -> JSON.convertValue(candidate, OfferCandidate.class)).toList(),
+            selected == null ? listing.quantity() : selected.quantity(), listing.budgetKrw(), selected == null ? null : selected.candidateId(),
+            selected == null ? List.of() : selected.optionIds(), open && choice.lookupId() != null,
+            terms == null ? null : new ChoiceConditions(terms.shippingKrw(), terms.discountKrw(), terms.destination(), terms.pointsSupported(),
+                terms.balanceKrw(), terms.usableKrw(), terms.cardsSupported(), terms.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(), terms.ready()),
+            selected == null ? 0L : selected.pointsKrw(), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), price == null ? null : price.chargeKrw(),
+            change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
+            open || row.awaitingCheckout() && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null);
+    }
+
+
+    static ChoiceStage stage(ProductOffer row, LastChoice choice, Instant now) {
+        if (row.status() == OfferStatus.EXPIRED) {
+            return ChoiceStage.EXPIRED;
+        }
+        if (row.status() != OfferStatus.OPEN && !row.awaitingCheckout()) {
+            return ChoiceStage.CLOSED;
+        }
+        if (!now.isBefore(choice.expiresAt())) {
+            return ChoiceStage.EXPIRED;
+        }
+        if (choice.change() != null && choice.change().declined()) {
+            return ChoiceStage.DECLINED;
+        }
+        if (choice.change() != null && choice.change().pending()) {
+            return ChoiceStage.PRICE;
+        }
+        if (choice.intent() != null) {
+            return ChoiceStage.CHOSEN;
+        }
+        if (choice.lookupId() != null) {
+            return ChoiceStage.READING;
+        }
+        if (choice.terms() != null) {
+            return ChoiceStage.READY;
+        }
+        return choice.selection() == null ? ChoiceStage.CANDIDATES : ChoiceStage.OPTIONS;
+    }
+
+
+    String resume(ProductOffer row, LastChoice choice) {
+        var item = choice.selection();
+        var candidate = listing(row).candidate(item.candidateId());
+        var data = JSON.createObjectNode();
+        data.put("offerId", row.publicId().toString()).put("revision", choice.revision()).put("quantity", item.quantity())
+            .put("title", candidate.title()).put("store", candidate.store()).put("url", candidate.url()).put("pointsKrw", item.pointsKrw());
+        data.set("options", JSON.valueToTree(candidate.options().stream().filter(o -> item.optionIds().contains(o.id())).map(o -> o.group() + " " + o.label()).toList()));
+        String instruction;
+        if (choice.lookupId() != null) {
+            data.put("lookupId", choice.lookupId().toString());
+            instruction = "결제나 포인트 사용 없이 이 구성의 조건만 읽고 purchase_preview_report로 보고한다.";
+        } else {
+            data.put("intent", choice.intent()).put("orderTotalKrw", choice.price().orderTotalKrw()).put("chargeKrw", choice.price().chargeKrw());
+            choice.terms().cards().stream().filter(card -> card.id().equals(item.cardId())).findFirst().ifPresent(card -> data.put("card", card.label()));
+            instruction = "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
+        }
+        return instruction + "\n" + ExternalData.wrap(JSON.writeValueAsString(data));
+    }
+}

@@ -67,7 +67,7 @@ class SelectedOfferApprovals implements OfferApprovals {
     @Override
     public boolean attach(Long userId, Selected selected, Long actionId, Instant now) {
         return offers.findByPublicIdAndUserIdForUpdate(selected.publicId(), userId)
-            .filter(offer -> offer.awaitingCheckout() && offer.expiresAt().isAfter(now)
+            .filter(offer -> !offer.lastChoice() && offer.awaitingCheckout() && offer.expiresAt().isAfter(now)
                 && Objects.equals(offer.conversationId(), selected.conversationId())
                 && Objects.equals(offer.choice(), selected.choice()))
             .map(offer -> {
@@ -88,7 +88,7 @@ class SelectedOfferApprovals implements OfferApprovals {
 
     /** 사람이 판매처 단추로 고른 카드다. 쇼핑 담당이 고른 카드({@code by} 가 {@code DELEGATED}, {@code SINGLE})는 사람의 승인이 아니다. */
     private static boolean directApproval(ProductOffer offer) {
-        return !CheckoutDrafts.requested(offer) && offer.choice() != null && JSON.readTree(offer.choice()).path("chosen_at").isString()
+        return !offer.lastChoice() && !CheckoutDrafts.requested(offer) && offer.choice() != null && JSON.readTree(offer.choice()).path("chosen_at").isString()
             && !SubtaskOfferWaits.picker(offer).agent();
     }
 }
