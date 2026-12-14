@@ -299,6 +299,9 @@ subprojects {
         // 모듈이 나란히 돌면 worker 번호가 다시 1부터라, 파일 디렉터리는 프로젝트 이름으로 나눈다.
         workingDir = rootProject.projectDir
         systemProperty("fos.test.project", project.name)
+        // 테스트 JVM 은 C1 컴파일러만 쓴다. 기동 동안 클래스 약 3만 개를 올리며 JIT 가 벽시계 27초에 CPU 41초를 썼고(2026-12-14 JFR),
+        // 4 vCPU runner 에서 JVM 두 개의 C2 컴파일이 테스트와 CPU 를 다퉜다. 테스트 코드는 짧게 돌아 C2 의 최적화를 거의 쓰지 못한다.
+        jvmArgs("-XX:TieredStopAtLevel=1")
         // --tests 필터는 모듈마다 적용된다. 한 모듈에만 있는 테스트를 루트에서 고르면 나머지 모듈은 대상이 없다.
         filter.isFailOnNoMatchingTests = false
         archunitFreezeProperties.forEach { name ->
