@@ -1,0 +1,391 @@
+import type { CDPSession } from "playwright-core";
+import { loginForm } from "./login-form.ts";
+import { loginScreen } from "./login-screen.ts";
+import {
+  allowed,
+  type DocumentId,
+  type LoginRequest,
+  type Picked,
+} from "./login-request.ts";
+import { sha256Hex } from "./protocol.ts";
+import { ScreenFailure, allowSite } from "./sites.ts";
+
+export function check(ok: unknown): asserts ok {
+  if (!ok) throw new ScreenFailure("page_changed");
+}
+export type ElementInfo = Picked & {
+  tag: string;
+  label: string;
+  type: string;
+  role: string;
+  name: string;
+  id: string;
+  autocomplete: string;
+  disabled: boolean;
+  readOnly: boolean;
+  formIdentity: string | null;
+  options?: string[];
+  basic?: string;
+};
+type FrameTree = {
+  frame: {
+    id: string;
+    parentId?: string;
+    loaderId: string;
+    url: string;
+    urlFragment?: string;
+  };
+  childFrames?: FrameTree[];
+};
+type Point = { x: number; y: number };
+type Doc = {
+  document: DocumentId;
+  context: number;
+  form: {
+    fields: { kind: string; n: number }[];
+    newPassword: boolean;
+    passwords: number;
+    marked: boolean;
+  };
+  screen: { elements: ElementInfo[]; authFields?: number[] };
+};
+const worldName = "fos-login";
+
+// 부모 문서에서 프레임의 실제 위치와 가림을 확인한다. 좌표 환산이 불분명한 변환은 거절한다.
+function owner(this: HTMLIFrameElement, point?: Point, focus?: boolean) {
+  if (point) this.scrollIntoView({ block: "center", behavior: "instant" });
+  const rect = this.getBoundingClientRect();
+  if (
+    !(this instanceof HTMLIFrameElement) ||
+    !this.checkVisibility({
+      opacityProperty: true,
+      visibilityProperty: true,
+    }) ||
+    this.closest("[aria-hidden=true]") ||
+    rect.width <= 0 ||
+    rect.height <= 0
+  )
+    return null;
+  if (!point) return true;
+  if (
+    Math.abs(rect.width - this.offsetWidth) > 1 ||
+    Math.abs(rect.height - this.offsetHeight) > 1 ||
+    (focus && document.activeElement !== this)
+  )
+    return null;
+  const x = rect.left + this.clientLeft + point.x,
+    y = rect.top + this.clientTop + point.y;
+  return document.elementFromPoint(x, y) === this ? { x, y } : null;
+}
+
+// 고정 함수만 실행하고 선택지와 명령은 CDP 인자로만 전달한다.
+export async function invoke(
+  session: CDPSession,
+  context: number,
+  fn: (...args: never[]) => unknown,
+  ...args: unknown[]
+) {
+  const reply = await session.send("Runtime.callFunctionOn", {
+    executionContextId: context,
+    functionDeclaration: fn.toString(),
+    arguments: args.map((value) => ({ value })),
+    returnByValue: true,
+  });
+  check(!reply.exceptionDetails);
+  return reply.result.value;
+}
+
+function documentRead(input, form, screen) {
+  if (
+    location.href !== input.url ||
+    (window === window.top) !== input.top ||
+    location.origin !== self.origin
+  )
+    return null;
+  const state = form(null);
+  if (input.formOnly) return { form: state, screen: { elements: [] } };
+  const digest = screen(input);
+  // 판정 식은 읽기 전용 칸을 빼지만 비밀번호 중복 검사는 보이는 칸 전체에서 한다.
+  const visiblePasswords = Array.from(
+    document.querySelectorAll("input[type=password]"),
+  ).filter(
+    (el) =>
+      el.checkVisibility({ visibilityProperty: true }) &&
+      el.getClientRects().length,
+  );
+  state.passwords = visiblePasswords.length;
+  if (visiblePasswords.some((el) => /new-password/i.test(el.autocomplete)))
+    state.newPassword = true;
+  const ids = globalThis.__fosLoginIds;
+  for (const [input, kind] of form({ op: "basic" })) {
+    const el = digest.elements.find((el) => el.identity === ids?.get(input));
+    if (el) el.basic = kind;
+  }
+  const selects = digest.elements.filter((el) => el.tag === "select");
+  const { options } = screen({ op: "options", ns: selects.map((el) => el.n) });
+  for (const el of selects) el.options = options[el.n];
+  return { form: state, screen: digest };
+}
+const readFunction =
+  "function(input){return (" +
+  documentRead.toString() +
+  ")(input," +
+  loginForm.toString() +
+  "," +
+  loginScreen.toString() +
+  ")}";
+
+export class LoginPage {
+  readonly session: CDPSession;
+  readonly signal: AbortSignal;
+  readonly request: LoginRequest;
+  docs: Doc[] = [];
+  constructor(session: CDPSession, signal: AbortSignal, r: LoginRequest) {
+    this.session = session;
+    this.signal = signal;
+    this.request = r;
+  }
+  get top() {
+    return this.docs[0];
+  }
+  get target() {
+    const doc = this.docs.find((d) => d.document.id === this.request.frameId);
+    check(doc);
+    return doc;
+  }
+  get documents() {
+    return this.docs.map((d) => d.document);
+  }
+  result() {
+    return {
+      documents: this.documents,
+      frames: this.docs.map(({ document, form, screen }) => ({
+        frameId: document.id,
+        form,
+        screen,
+      })),
+    };
+  }
+  async owner(frameId: string, parent: Doc, point?: Point, focus = false) {
+    const { backendNodeId } = await this.session.send("DOM.getFrameOwner", {
+      frameId,
+    });
+    const { object } = await this.session.send("DOM.resolveNode", {
+      backendNodeId,
+      executionContextId: parent.context,
+    });
+    check(object.objectId);
+    try {
+      const reply = await this.session.send("Runtime.callFunctionOn", {
+        objectId: object.objectId,
+        functionDeclaration: owner.toString(),
+        arguments: [{ value: point }, { value: focus }],
+        returnByValue: true,
+      });
+      check(!reply.exceptionDetails);
+      return reply.result.value;
+    } finally {
+      await this.session.send("Runtime.releaseObject", {
+        objectId: object.objectId,
+      });
+    }
+  }
+  async read(anchors?: number[]) {
+    this.signal.throwIfAborted();
+    const r = this.request;
+    const docs: Doc[] = [];
+    const visit = async (tree: FrameTree, parent?: Doc) => {
+      const { id, parentId, loaderId, urlFragment } = tree.frame;
+      const url = tree.frame.url + (urlFragment ?? "");
+      check(parentId === parent?.document.id);
+      if (!r.site) {
+        allowSite(url, { ownedSites: [] });
+        if (!url.startsWith("https://"))
+          throw new ScreenFailure("blocked_site");
+      } else {
+        try {
+          const host = allowed(url, r, docs[0]?.document.url);
+          if (!parent) check(host === r.host);
+        } catch (e) {
+          if (parent) return;
+          throw e;
+        }
+      }
+      if (parent && !(await this.owner(id, parent))) return;
+      check(docs.length < 32);
+      const { executionContextId: context } = await this.session.send(
+        "Page.createIsolatedWorld",
+        { frameId: id, worldName },
+      );
+      const input = {
+        op: "digest",
+        url,
+        top: !parent,
+        pin: true,
+        formOnly: !r.site,
+        refs: r.refs,
+        authRefs: r.authRefs,
+        appRefs: r.appRefs,
+        anchorNumbers: id === r.frameId ? anchors : undefined,
+      };
+      const reply = await this.session.send("Runtime.callFunctionOn", {
+        executionContextId: context,
+        functionDeclaration: readFunction,
+        arguments: [{ value: input }],
+        returnByValue: true,
+      });
+      check(!reply.exceptionDetails && reply.result.value);
+      const { form, screen } = reply.result.value;
+      const document = {
+        id,
+        parent: parentId ?? null,
+        url,
+        timeOrigin: form.timeOrigin,
+        loader: loaderId,
+      };
+      for (const el of screen.elements) {
+        el.signature = sha256Hex(
+          JSON.stringify([
+            el.tag,
+            el.type,
+            el.role,
+            el.name,
+            el.id,
+            el.autocomplete,
+            el.label,
+            el.href,
+            el.form,
+          ]),
+        );
+      }
+      if (r.appRefs) {
+        screen.apps = screen.refs
+          .filter(({ ref }) => r.appRefs!.includes(ref))
+          .flatMap(({ ref, n }) => {
+            const el = screen.elements.find(
+              (e) => e.n === n && !e.disabled && e.label,
+            );
+            return el
+              ? [
+                  {
+                    ref,
+                    n,
+                    label: el.label,
+                    signature: el.signature,
+                    identity: el.identity,
+                  },
+                ]
+              : [];
+          });
+      }
+      const doc = { document, context, form, screen };
+      docs.push(doc);
+      if (r.site)
+        for (const child of tree.childFrames ?? []) await visit(child, doc);
+    };
+    const tree = (await this.session.send("Page.getFrameTree")).frameTree;
+    await visit(tree);
+    this.docs = docs;
+    return this;
+  }
+  async verify(anchors?: number[]) {
+    await this.read(anchors);
+    const expected = this.request.documents;
+    check(
+      this.docs.length === expected.length &&
+        this.docs.every(({ document: d }, i) => {
+          const e = expected[i];
+          return (
+            d.id === e.id &&
+            d.parent === e.parent &&
+            d.loader === e.loader &&
+            d.url === e.url &&
+            d.timeOrigin === e.timeOrigin
+          );
+        }),
+    );
+    return this;
+  }
+  find(p: Picked) {
+    const el = this.target.screen.elements.find((e) => e.n === p.n);
+    check(
+      el &&
+        el.identity === p.identity &&
+        el.signature === p.signature &&
+        !el.disabled,
+    );
+    return el;
+  }
+  async command(el: ElementInfo, op: string, more = {}) {
+    this.signal.throwIfAborted();
+    const doc = this.target;
+    const result = await invoke(this.session, doc.context, loginScreen, {
+      ...el,
+      op,
+      origin: doc.document.timeOrigin,
+      ...more,
+    });
+    check(result?.ok);
+    return result;
+  }
+  async point(el: ElementInfo, focus = false, located?: Point) {
+    let doc = this.target;
+    let point = located ?? (await this.command(el, "locate"));
+    while (doc.document.parent) {
+      const parent = this.docs.find(
+        (p) => p.document.id === doc.document.parent,
+      )!;
+      point = await this.owner(doc.document.id, parent, point, focus);
+      check(point);
+      doc = parent;
+    }
+    check(Number.isFinite(point.x) && Number.isFinite(point.y));
+    return { x: point.x, y: point.y };
+  }
+  async click(el: ElementInfo, located?: Point) {
+    const point = await this.point(el, false, located);
+    this.signal.throwIfAborted();
+    await this.session.send("Input.dispatchMouseEvent", {
+      ...point,
+      type: "mousePressed",
+      button: "left",
+      clickCount: 1,
+    });
+    await this.session.send("Input.dispatchMouseEvent", {
+      ...point,
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+    });
+  }
+  async picture() {
+    await this.verify();
+    check(this.target === this.top);
+    const el = this.find(this.request.target);
+    const { x, y, width, height, viewWidth, viewHeight } = await this.command(
+      el,
+      "box",
+    );
+    check(
+      ["img", "canvas"].includes(el.tag) &&
+        width * height < (viewWidth * viewHeight) / 2,
+    );
+    await this.point(el);
+    const { data } = await this.session.send("Page.captureScreenshot", {
+      format: "png",
+      clip: { x, y, width, height, scale: 1 },
+      captureBeyondViewport: false,
+    });
+    await this.verify();
+    const after = await this.command(this.find(el), "box");
+    check(
+      data.length > 0 &&
+        data.length <= 200000 &&
+        x === after.x &&
+        y === after.y &&
+        width === after.width &&
+        height === after.height,
+    );
+    return { picture: "data:image/png;base64," + data };
+  }
+}

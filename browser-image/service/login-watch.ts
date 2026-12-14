@@ -1,0 +1,220 @@
+import { randomUUID } from "node:crypto";
+import type { WebSocket } from "ws";
+import type { ServiceOptions } from "./server.ts";
+import { StreamCodec } from "./stream-codec.ts";
+import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
+import { loginForm } from "./login-form.ts";
+import { check } from "./login-page.ts";
+import { allowed, tabId } from "./login-request.ts";
+import { STREAM } from "./protocol.ts";
+
+// 그림 연결의 교체와 무관한 한 탭의 구독이다. 연결을 잃으면 등록을 해제하고 놓친 사건은 다시 만들지 않는다.
+export function loginWatch(
+  ws: WebSocket,
+  options: ServiceOptions,
+  nonce: string,
+  deadline: number,
+) {
+  const incoming = new StreamCodec(
+    options.key!,
+    nonce,
+    "request",
+    "login.watch",
+  );
+  const outgoing = new StreamCodec(
+    options.key!,
+    nonce,
+    "response",
+    "login.watch",
+  );
+  const login = options.login!;
+  const { windows, port } = options.stream!;
+  const life = new AbortController();
+  const { signal } = life;
+  let timer = setTimeout(stop, deadline),
+    opened = false;
+  let tab: string, subscription: string;
+  const start = performance.now();
+  function stop() {
+    if (signal.aborted) return;
+    clearTimeout(timer);
+    if (login.watching.get(tab)?.stop === stop) login.watching.delete(tab);
+    life.abort();
+    ws.terminate();
+    options.log.write({
+      op: "login.watch",
+      caller: "login",
+      ms: Math.round(performance.now() - start),
+      result: opened ? "ok" : "failed",
+    });
+  }
+  function send(event: object) {
+    if (signal.aborted) return;
+    if (ws.bufferedAmount > STREAM.payload) return stop();
+    try {
+      ws.send(
+        outgoing.seal({ tabId: tab, subscription, ...event }),
+        (error) => {
+          if (error) stop();
+        },
+      );
+    } catch {
+      stop();
+    }
+  }
+  ws.on("error", stop);
+  ws.once("close", stop);
+  ws.on("message", (bytes, binary) => {
+    try {
+      check(binary && Buffer.isBuffer(bytes));
+      const m = incoming.open(bytes);
+      if (m?.type === "close") return stop();
+      check(
+        !tab &&
+          m?.type === "open" &&
+          tabId(m.tabId) &&
+          typeof m.subscription === "string" &&
+          /^[a-z0-9_-]{1,64}$/i.test(m.subscription) &&
+          ["provider", "card", "human"].includes(m.mode) &&
+          Number.isInteger(m.deadlineMs) &&
+          m.deadlineMs > 0 &&
+          m.deadlineMs <= 2147483647,
+      );
+      tab = m.tabId;
+      subscription = m.subscription;
+      void open(m).catch(stop);
+    } catch {
+      stop();
+    }
+  });
+  async function open(m) {
+    await windows.exclusive(signal, async () => {
+      const { tabs } = await windows.snapshot([], signal, true);
+      const target = tabs.find((t) => t.id === tab);
+      check(target && windows.isLogin(tab));
+      if (m.mode === "human")
+        check(
+          allowed(target.url, { ...m, purpose: "auth", site: m.host }) ===
+            m.host,
+        );
+      signal.throwIfAborted();
+      login.watching.get(tab)?.stop();
+      login.watching.set(tab, { stop, mode: m.mode });
+    });
+    const page = await ScreenCdp.connect(
+      "ws://127.0.0.1:" + port + "/devtools/page/" + tab,
+      signal,
+    );
+    page.lost = stop;
+    if (m.mode === "provider") {
+      const browser = await connectBrowser(port, signal);
+      browser.lost = stop;
+      const family = new Set([tab]);
+      const existing = new Set(
+        (await browser.send("Target.getTargets")).targetInfos.map(
+          (t) => t.targetId,
+        ),
+      );
+      browser.event = (method, p) => {
+        const info = p.targetInfo;
+        if (
+          method === "Target.targetCreated" &&
+          info.type === "page" &&
+          !existing.has(info.targetId) &&
+          family.has(info.openerId)
+        ) {
+          family.add(info.targetId);
+          windows.order.parents.set(info.targetId, info.openerId);
+          send({
+            type: "popup",
+            id: info.targetId,
+            parent: info.openerId,
+            url: info.url,
+          });
+        }
+        if (method === "Target.targetDestroyed" && family.has(p.targetId))
+          send({ type: "destroyed", id: p.targetId });
+      };
+      await browser.send("Target.setDiscoverTargets", {
+        discover: true,
+        filter: [{ type: "page" }],
+      });
+      page.event = (method, p) => {
+        if (method === "Page.frameNavigated" && !p.frame.parentId)
+          send({ type: "navigated", url: p.frame.url });
+      };
+      await page.send("Page.enable");
+    } else if (m.mode === "card") {
+      page.event = (method, p) => {
+        if (method !== "Page.javascriptDialogOpening") return;
+        if (p.type !== "alert") return send({ type: "choice" });
+        send({
+          type: "alert",
+          message: String(p.message).slice(0, STREAM.dialogChars),
+        });
+        void page
+          .send("Page.handleJavaScriptDialog", { accept: true })
+          .catch(stop);
+      };
+      await page.send("Page.enable");
+    } else {
+      const binding = "fos" + randomUUID().replaceAll("-", "");
+      const source =
+        'if(window===window.top && location.protocol==="https:" && location.hostname===' +
+        JSON.stringify(m.host) +
+        "){(" +
+        loginForm.toString() +
+        ")(" +
+        JSON.stringify({ op: "watch", binding }) +
+        ")}";
+      let received = false;
+      page.event = (method, p) => {
+        if (
+          received ||
+          method !== "Runtime.bindingCalled" ||
+          p.name !== binding ||
+          !opened
+        )
+          return;
+        try {
+          const [url, line, body] = String(p.payload).split("\n");
+          check(
+            allowed(url, { ...m, purpose: "auth", site: m.host }) === m.host,
+          );
+          const values = JSON.parse(body ?? line);
+          check(
+            typeof values.username === "string" &&
+              typeof values.password === "string" &&
+              values.password &&
+              Buffer.byteLength(values.username) <= 512 &&
+              Buffer.byteLength(values.password) <= 512,
+          );
+          received = true;
+          send({
+            type: "submitted",
+            host: m.host,
+            values,
+            ...(body ? { keep: line === "keep:1" } : {}),
+          });
+        } catch {
+          stop();
+        }
+      };
+      await page.send("Runtime.enable");
+      await page.send("Runtime.addBinding", {
+        name: binding,
+        executionContextName: binding,
+      });
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        worldName: binding,
+        source,
+        runImmediately: true,
+      });
+    }
+    signal.throwIfAborted();
+    clearTimeout(timer);
+    timer = setTimeout(stop, m.deadlineMs);
+    opened = true;
+    send({ type: "accepted" });
+  }
+}

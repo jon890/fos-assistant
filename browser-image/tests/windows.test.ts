@@ -1,7 +1,32 @@
 import { ScreenService } from "../service/screen-service.ts";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { BrowserConnection } from "../service/connection.ts";
+import { cdpHttp, DeadlineExceeded } from "../service/operations.ts";
 import { BrowserWindows, WindowOrder } from "../service/windows.ts";
+
+test("원격 화면의 탭 목록은 브라우저에 붙지 못한 동안 재연결을 기다리지 않고 시간 초과를 돌려준다", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "fos-disconnected-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const windows = new BrowserWindows(
+    cdpHttp(0),
+    new BrowserConnection(0),
+    directory,
+  );
+  const service = new ScreenService(windows);
+  await assert.rejects(
+    service.run(
+      "screen.tabs",
+      { pluginTabs: [] },
+      "screen",
+      new AbortController().signal,
+    ),
+    DeadlineExceeded,
+  );
+});
 
 test("목록 순서가 뒤집혀도 자식 창을 현재 창으로 두고 비활성 중계의 자손을 제외한다", () => {
   const order = new WindowOrder();
