@@ -1,8 +1,0 @@
-{
-  "title": "대화 안 로그인 고리(실제 쿠팡)",
-  "repeat": 3,
-  "intervalMinutes": 20,
-  "human": false,
-  "paths": ["backend/core/src/main/java/com/bifos/assistant/browser/login/", "browser-image/service/login-", "web/src/components/chat/login"],
-  "useBundle": "in-chat-login"
-}
