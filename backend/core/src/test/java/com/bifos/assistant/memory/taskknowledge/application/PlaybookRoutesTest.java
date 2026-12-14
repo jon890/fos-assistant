@@ -38,6 +38,14 @@ class PlaybookRoutesTest {
 
 
     @Test
+    @DisplayName("브라우저 요령이 없는 사이트에서는 일반 대화가 기존 절을 계속 읽는다")
+    void keepsOrdinarySectionsUntilBrowserGuideExists() {
+        var first = PlaybookRoutes.select(book("첫 요령", 1), false);
+        assertThat(PlaybookRoutes.ordinary(first)).isEqualTo(first);
+    }
+
+
+    @Test
     @DisplayName("이전 절만 남았을 때 범용 구매를 시작하지 않는다")
     void stopsBeforeWork() {
         when(books.find("store")).thenReturn(Optional.of(PlaybookRoutes.select(book("처음", 1), false)));

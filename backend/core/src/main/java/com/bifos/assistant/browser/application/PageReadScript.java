@@ -103,9 +103,10 @@ final class PageReadScript {
                 continue;
             }
             if (elements.size() >= MAX_ELEMENTS) {
-                // 상한 뒤에는 사람만 할 요소만 읽기 식과 같은 몫으로 받는다
-                boolean payment = "payment".equals(row.path("reason").asString(""));
-                if (!row.path("human_only").asBoolean(false)) {
+                // 상품 아래쪽의 구매 단추도 읽기 식에서 결제 단추와 같은 몫으로 남긴다.
+                boolean purchase = row.path("effect").asString("").startsWith("purchase-");
+                boolean payment = purchase || "payment".equals(row.path("reason").asString(""));
+                if (!purchase && !row.path("human_only").asBoolean(false)) {
                     continue;
                 }
                 if (payment && payments < MAX_PAYMENT_EXTRA) {
@@ -146,7 +147,9 @@ final class PageReadScript {
             } else if (row.path("free_click").asBoolean(false) && !row.path("toggle").asBoolean(false) && !row.path("disabled").asBoolean(false)
                 && ("link".equals(kind) ? !href.isEmpty() : "button".equals(kind))) {
                 // 사람 몫으로 바꾼 요소에는 붙이지 않는다(design DECISION7). 링크는 누르지 않고 이 주소로 옮긴다. 모델에는 주지 않는다
-                element.put("free_click", true);
+                if (!row.path("effect").asString("").startsWith("purchase-")) {
+                    element.put("free_click", true);
+                }
                 if (!href.isEmpty()) {
                     element.put(PageRead.HREF, href);
                 }
@@ -175,7 +178,7 @@ final class PageReadScript {
         return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value),
-            "");
+            "", value.path("payment_screen").asBoolean(false));
     }
 
 
