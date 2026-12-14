@@ -79,7 +79,7 @@ General-purpose plugins live in this repository under `connectors/` and are main
 They are:
 
 - **GitHub**: it searches and reads the issues of your repositories, and creates issues, comments and changes labels through the GitHub API instead of driving a browser. It does not create a second open issue with the same title, never closes or deletes issues, and never changes code.
-- **Gmail**: it searches and reads your mail and filters without asking, and creates drafts, sends, replies, manages labels and changes filters only after you approve. It never moves mail to the trash or deletes it.
+- **Gmail**: it searches and reads your mail and filters without asking, and creates drafts, sends, replies, manages labels and changes filters only after you approve. It moves mail to the trash and restores it only after you approve each time, and never deletes mail permanently or marks it as spam.
 - **Naver Blog**: it uses the Naver account you signed in to in your browser and, after you approve, saves a post with your chat photos as a Naver Blog draft. It never publishes.
 - **Naver Shopping**: it uses the Naver account you signed in to in your browser to search products, read product details and find your past purchases, and fills the Naver order sheet for one product you approve. It never presses the payment button; you pay yourself, and it then checks that the order went through.
 - **Toss Securities**: it reads your own holdings, quotes, buying power, order history and conditional orders, along with sectors, rankings and market indicators. It places or cancels only the regular and conditional orders you approve, one at a time, and never modifies orders. One connection attaches to a single agent that has an execution space.
