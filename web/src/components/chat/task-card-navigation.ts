@@ -24,8 +24,11 @@ export function taskCardNavigation({
   shownAnswers,
   setPanelTarget,
   setDraft,
+  hasMessage,
 }: {
   paging: MessagePaging;
+  /** 그 메시지를 이미 받았는가 */
+  hasMessage: (messageId: number) => boolean;
   /** 카드를 그린 답의 실행 번호다. 그 답이 지금 보이면 버전을 고르지 않고 카드로 간다 */
   shownAnswers: ReadonlySet<number>;
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
@@ -76,10 +79,23 @@ export function taskCardNavigation({
         .querySelector<HTMLElement>('textarea[aria-label="메시지"]')
         ?.focus();
     },
-    /** 그 카드로 간다. 카드가 달린 답이 이전 버전으로 숨었거나 아직 받지 않았으면 그 답을 먼저 연다. */
+    /**
+     * 그 카드로 간다. 사람 차례가 되어 옮긴 카드는 옮긴 자리의 메시지를, 그 밖은 카드가 달린 답이나 `/` 질문을 받지 않았으면 먼저 연다
+     * (work-in-view design 의 REQ4). 답이 이전 버전으로 숨었으면 그 답을 연다.
+     */
     goTo: async (card: TaskCard) => {
       setPanelTarget(null);
-      if (
+      const near =
+        card.movedAfterMessageId ??
+        (card.answerExecutionId === null ? card.anchorMessageId : null);
+      if (near !== null) {
+        // 받은 줄에 있으면 카드가 이미 그려져 있어 바로 간다. 받지 않았으면 그 주변을 받아 그린 뒤 간다.
+        if (
+          !hasMessage(near) &&
+          (await paging.openMessage({ messageId: near }))
+        )
+          paging.jumpTo(near);
+      } else if (
         card.answerExecutionId !== null &&
         !shownAnswers.has(card.answerExecutionId)
       ) {
