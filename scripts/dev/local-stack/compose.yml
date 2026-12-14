@@ -162,6 +162,8 @@ services:
       ASSISTANT_SKILL_ROOT: /data/skills
       ASSISTANT_SKILL_AGENT_ROOT: /data/skills
       ASSISTANT_QUALITY_BUNDLE_LOCATION: file:/data/quality-bundles/
+      # 사람 계정으로 돈 대화를 판정하는 본인 대화 판정 경로를 연다. 운영 기본값은 꺼짐이다
+      ASSISTANT_QUALITY_SELF_JUDGE_ENABLED: "true"
       ASSISTANT_BROWSER_ENABLED: "true"
       ASSISTANT_BROWSER_PROXY_URL: http://fos-local-docker-proxy:2375
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}

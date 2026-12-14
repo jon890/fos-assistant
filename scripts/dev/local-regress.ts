@@ -59,6 +59,15 @@ export type Scenario = {
   paths: string[];
   bundleId: string | null;
   disabled: string | null;
+  /** 사람 계정으로 돌릴 문항. `human` 시나리오가 로컬 묶음을 적었을 때만 있다 */
+  questions: HumanQuestion[];
+};
+
+/** 사람 계정 실행기가 보낼 문항이다. 묶음 문항의 차례 글과 기대만 쓴다. */
+export type HumanQuestion = {
+  id: string;
+  turns: string[];
+  expect: Record<string, unknown>;
 };
 
 export function parseScenario(name: string, text: string): Scenario {
@@ -84,17 +93,51 @@ export function parseScenario(name: string, text: string): Scenario {
     raw.intervalMinutes === undefined ? 0 : Number(raw.intervalMinutes);
   if (!Number.isFinite(intervalMinutes) || intervalMinutes < 0)
     throw new RegressError(`${name}: intervalMinutes 는 0 이상이다`);
+  const human = raw.human === true;
+  if (human && !bundle && disabled === null)
+    throw new RegressError(
+      `${name}: 사람 계정 시나리오는 로컬 묶음(bundle)으로 적는다. 운영 묶음은 평가 사용자로만 돈다`,
+    );
+  const questions: HumanQuestion[] =
+    human && bundle ? humanQuestions(name, bundle) : [];
   return {
     name,
     title: typeof raw.title === "string" ? raw.title : name,
     repeat,
     intervalMinutes,
-    human: raw.human === true,
+    human,
     humanSteps: Array.isArray(raw.humanSteps) ? raw.humanSteps.map(String) : [],
     paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
     bundleId,
     disabled,
+    questions,
   };
+}
+
+/** 묶음 문항에서 사람 계정 실행기가 쓰는 차례 글과 기대를 꺼낸다. 차례 동작과 카드 누르기는 사람이 하므로 받지 않는다. */
+function humanQuestions(
+  name: string,
+  bundle: { questions?: unknown },
+): HumanQuestion[] {
+  const list = Array.isArray(bundle.questions) ? bundle.questions : [];
+  return list.map((question: Record<string, unknown>) => {
+    const turns = Array.isArray(question.turns) ? question.turns : [];
+    if (
+      turns.some(
+        (turn: Record<string, unknown>) =>
+          typeof turn.text !== "string" ||
+          Object.keys(turn).some((key) => key !== "text"),
+      )
+    )
+      throw new RegressError(
+        `${name}: 사람 계정 문항 ${String(question.id)} 의 차례는 text 만 적는다`,
+      );
+    return {
+      id: String(question.id),
+      turns: turns.map((turn: { text: string }) => turn.text),
+      expect: (question.expect ?? {}) as Record<string, unknown>,
+    };
+  });
 }
 
 export function loadScenarios(dir: string = SCENARIO_DIR): Scenario[] {
@@ -380,6 +423,79 @@ async function runEval(
   return view;
 }
 
+/** 사람 계정 실행기의 대화 한 차례 상한이다. 서버의 사람 기다림 실행 한도(5분)보다 넉넉히 둔다. */
+const HUMAN_TURN_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * 사람 계정 칸 하나를 돈다. 문항마다 관리자 본인 계정으로 새 대화에 차례 글을 보내고, 사람 단계(로그인 값, 2차 인증, 결제 비밀번호)는
+ * 멈춰서 사람이 로컬 web 에서 마치기를 기다린 뒤 본인 대화 판정 API 로 판정한다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다.
+ */
+async function runHuman(
+  token: string,
+  scenario: Scenario,
+  round: number,
+  repeat: number,
+  prompt: ReturnType<typeof createInterface>,
+  cells: Map<string, Cell>,
+): Promise<void> {
+  console.error(
+    `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
+  );
+  await prompt.question("시작 전에 할 단계를 마쳤으면 Enter 를 누른다: ");
+  for (const question of scenario.questions) {
+    const key = `${scenario.name}/${question.id}`;
+    const cell = cells.get(key) ?? emptyCell(scenario.name, question.id);
+    const since = new Date().toISOString();
+    const started = Date.now();
+    cell.runs += 1;
+    try {
+      let conversationId: string | undefined;
+      for (const text of question.turns) {
+        const response = await fetch(`${BASE_URL}/api/v1/chat/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            text,
+            ...(conversationId ? { conversationId } : {}),
+          }),
+          signal: AbortSignal.timeout(HUMAN_TURN_TIMEOUT_MS),
+        });
+        if (!response.ok)
+          throw new RegressError(`글을 보내지 못했다: HTTP ${response.status}`);
+        conversationId = ((await response.json()) as { conversationId: string })
+          .conversationId;
+      }
+      await prompt.question(
+        `[${key}] 로컬 web 의 대화에서 카드와 사람 단계를 마치고, 이어 간 일이 끝나면 Enter 를 누른다(결제 비밀번호와 최종 결제 승인은 사람만 한다): `,
+      );
+      const judged = await call(token, "POST", "/admin/quality/self-judge", {
+        conversation: conversationId,
+        since,
+        expect: question.expect,
+      });
+      if (judged.status === 404)
+        throw new RegressError(
+          "본인 대화 판정이 꺼져 있다. local-stack up 으로 띄운 스택에서 돌린다",
+        );
+      if (!judged.ok)
+        throw new RegressError(`판정하지 못했다: HTTP ${judged.status}`);
+      const verdict = (await judged.json()) as {
+        passed: boolean;
+        failures: string[];
+      };
+      if (verdict.passed) cell.passed += 1;
+      else cell.failures.push(verdict.failures.join(", ") || "RULES");
+    } catch (error) {
+      cell.failures.push((error as Error).message.split("\n")[0]);
+    }
+    cell.elapsedMs += Date.now() - started;
+    cells.set(key, cell);
+  }
+}
+
 /** 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다. */
 async function ensureEvaluationUser(token: string): Promise<void> {
   const response = await call(token, "POST", "/admin/quality/evaluation-user", {
@@ -603,15 +719,12 @@ async function main(argv: string[]): Promise<number> {
           setTimeout(done, scenario.intervalMinutes * 60_000),
         );
       }
-      if (scenario.human && prompt) {
-        console.error(
-          `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
-        );
-        await prompt.question(
-          "준비되면 Enter 를 누른다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다: ",
-        );
-      }
       console.error(`[${scenario.name} ${round}/${repeat}] 도는 중`);
+      if (scenario.human && prompt) {
+        // 사람 계정 칸은 평가 사용자가 아니라 로그인한 관리자 본인 계정으로 보낸다. 본인 데이터는 지우거나 되돌리지 않는다
+        await runHuman(token, scenario, round, repeat, prompt, cells);
+        continue;
+      }
       try {
         addEval(
           cells,
