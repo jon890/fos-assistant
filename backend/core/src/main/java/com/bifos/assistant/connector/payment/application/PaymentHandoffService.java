@@ -68,6 +68,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 ControlPlaneActions.hermesTool(TOOL), TOOL, decision, true, dedupeKey, Sha256.hex(tab), now);
             openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
             if (stage == Stage.VERIFY) {
+                bodies.noteHandoff(row, "추가 인증은 직접 진행해 주세요.");
                 flows.verifyHanded(row, now);
                 return new Opened(true, HANDED);
             }

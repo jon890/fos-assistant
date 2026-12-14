@@ -910,6 +910,7 @@ class McpBrowserTabToolsTest {
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
             assertThat(open.tab()).isEqualTo("TAB1");
+            assertThat(open.note()).contains("추가 인증");
         });
         assertThat(service.acts).hasSize(1);
     }

@@ -639,6 +639,48 @@ test("넘긴 화면의 주소가 바뀌면 한 줄이 「다 했어요를 눌러
   expect(ofType(fake.inputs, "tab")).toEqual([]);
 });
 
+test("상품 화면에서 멈추면 주문서를 채웠다고 알리지 않고 현재 화면을 확인하도록 안내한다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  await routeHandoffs(page, conversationId, () => [
+    {
+      ...HANDOFF,
+      need: "PAYMENT",
+      finalAmountKrw: null,
+      expectedTotalKrw: null,
+      note: "추가 인증은 직접 진행해 주세요.",
+    },
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("handoff-card");
+  await expect(card).toContainText("현재 화면을 확인해 주세요");
+  await expect(card).toContainText("옵션과 수량, 주문서의 최종 금액");
+  await expect(card).not.toContainText("「내 브라우저」에서 결제해 주세요");
+  await expect(card).toContainText("추가 인증은 직접 진행해 주세요");
+  await expect(card).not.toContainText("주문서까지 채웠고");
+});
+
+test("주문서의 최종 금액을 확인하면 결제 단추 앞에서 멈췄다고 안내한다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  await routeHandoffs(page, conversationId, () => [
+    {
+      ...HANDOFF,
+      need: "PAYMENT",
+      finalAmountKrw: 12000,
+      expectedTotalKrw: 13000,
+    },
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("handoff-card");
+  await expect(card).toContainText(
+    "주문서까지 채웠고 결제 단추는 누르지 않았어요",
+  );
+  await expect(card.getByTestId("handoff-amounts")).toContainText("12,000원");
+});
+
 test("결제 화면을 새로 띄운 넘기기는 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 로 정해 둔 글과 비서 글보다 앞서고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄로 돌아간다", async ({
   page,
 }, testInfo) => {

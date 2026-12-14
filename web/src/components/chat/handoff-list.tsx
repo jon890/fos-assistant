@@ -54,13 +54,16 @@ export function HandoffCard({
   onDone?: (action: HandoffAction) => void;
   onStop?: () => void;
 }) {
-  const text = HANDOFF_TEXT[handoff.need];
+  const title =
+    handoff.need === "PAYMENT" && handoff.finalAmountKrw === null
+      ? "「내 브라우저」에서 현재 화면을 확인해 주세요"
+      : HANDOFF_TEXT[handoff.need].title;
   if (onStop)
     return (
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
-        title={text.title}
+        title={title}
         status={handoff.connectorTitle}
         actions={
           <Button
@@ -83,7 +86,7 @@ export function HandoffCard({
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
-        title={text.title}
+        title={title}
         status={handoff.connectorTitle}
         actions={
           <>
@@ -173,9 +176,11 @@ export function HandoffCard({
 function handoffLead(handoff: Handoff): string {
   switch (handoff.need) {
     case "PAYMENT":
+      if (handoff.finalAmountKrw === null)
+        return `「${handoff.connectorTitle}」 결제하기 전에 옵션과 수량, 주문서의 최종 금액을 확인해 주세요.`;
       return `「${handoff.connectorTitle}」 주문서까지 채웠고 결제 단추는 누르지 않았어요. 결제는 「내 브라우저」에서 직접 해 주세요.`;
     case "PAYMENT_AUTH":
-      return `「${handoff.connectorTitle}」 결제 단추를 누른 뒤 비밀번호나 휴대폰 인증 화면이 떴어요. 인증은 「내 브라우저」에서 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
+      return `「${handoff.connectorTitle}」 추가 인증이 필요해요. 인증은 「내 브라우저」에서 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
     case "TAB_CHECK":
       return `「${handoff.connectorTitle}」 주문서를 채운 결과를 확인하지 못해 다시 보내지 않았어요. 「내 브라우저」에 열린 탭을 확인해 주세요.`;
     case "HUMAN_STEP":
