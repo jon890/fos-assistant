@@ -73,6 +73,7 @@ test("내 대화의 옛 번호 주소는 공개 식별자 주소로 넘어가고
 
 test("남의 대화 번호로 옛 주소를 열면 첫 화면으로 간다", async ({
   context,
+  isolatedMember,
   page,
 }) => {
   // 씨 뿌린 에이전트는 모두 TEST_EMAIL 만 쓰는 PRIVATE 라 다른 사용자가 대화를 시작하지 못한다.
@@ -80,15 +81,13 @@ test("남의 대화 번호로 옛 주소를 열면 첫 화면으로 간다", asy
   // 정확히 하나라고 가정하고 있고, Playwright 설정의 workers: 1 이 다른 spec 과 겹치지 않게 한다.
   await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "GROUP");
   try {
-    await setSession(context, {
-      email: "member@example.com",
-      name: "가족 사용자",
-    });
+    // 대화 준비 요청에는 표시 이름이 없어 다른 검사의 계정을 먼저 만들면 이름이 이메일로 굳는다.
+    await setSession(context, isolatedMember);
     // 빈 대화라 Hermes 실행이 돌지 않는다. 새 대화는 기본 비서로만 열리므로 그룹 에이전트와의 지난 대화를 만든다(스펙
     // assistant-hub REQ4).
     const conversationId = await seedConversation(
       PERSONA_GROUP_AGENT_CODE,
-      "member@example.com",
+      isolatedMember.email,
     );
     const number = await conversationNumber(conversationId);
 
