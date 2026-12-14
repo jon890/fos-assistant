@@ -259,7 +259,10 @@ export class BrowserWindows {
    * 그 창과 그 창이 연 창이 지금부터 새로 여는 창을 닫는다. 켜기 전에 있던 창은 건드리지 않는다.
    * 돌려준 함수가 감시를 끄고 닫은 수를 준다. snapshot 뒤에 부른다. 창 목록을 읽지 못하면 던진다.
    */
-  async closeOpened(openerId: string): Promise<() => Promise<number>> {
+  async closeOpened(
+    openerId: string,
+    keepChild?: (tabId: string) => boolean,
+  ): Promise<() => Promise<number>> {
     const targets = this.targets;
     if (!targets) throw new Error("no target session");
     const pages = async () =>
@@ -269,15 +272,22 @@ export class BrowserWindows {
     const before = new Set((await pages()).map((info) => info.targetId));
     const family = new Set([openerId]);
     const closing = new Map<string, Promise<boolean>>();
+    const kept = new Set<string>();
     const close = (info: { targetId: string; openerId?: string }) => {
       if (
         before.has(info.targetId) ||
         closing.has(info.targetId) ||
+        kept.has(info.targetId) ||
         !info.openerId ||
         !family.has(info.openerId)
       )
         return;
       family.add(info.targetId);
+      // 맡긴 탭이 직접 연 새 창만 이어받는다. 원래 있던 창과 손자 창에는 허락이 옮겨 가지 않는다.
+      if (info.openerId === openerId && keepChild?.(info.targetId)) {
+        kept.add(info.targetId);
+        return;
+      }
       closing.set(
         info.targetId,
         this.cdp.close(info.targetId, AbortSignal.timeout(2000)).then(

@@ -917,11 +917,11 @@ class BrowserPageActsTest {
     @DisplayName("사람 대화의 전용 조작만 옵션 창과 주문서 링크를 열고 결제는 누르지 않는다")
     void opensOrderInAttendedChat() {
         String elements = """
-            [{"ref":"e1","kind":"button","label":"구매하기","effect":"purchase-details:test"},
-             {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","free_click":true,"effect":"purchase-link:test"},
+            [{"ref":"e1","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true},
+             {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","human_only":true,"reason":"payment","effect":"blocked","delegatable":true},
              {"ref":"e3","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked"},
-             {"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test"},
-             {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test"}]""";
+             {"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test","delegatable":true},
+             {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test","delegatable":true}]""";
         show(elements);
         ScreenRead seen = tabs.read(OWNER, null, List.of());
         var view = PageActScreen.seen(seen, List.of());
@@ -937,7 +937,7 @@ class BrowserPageActsTest {
             assertThat(acts.actApproved(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
             assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isEqualTo("e3".equals(ref) ? 0 : 1);
         }
-        assertThat(service.acts).extracting(act -> act.steps().getFirst().action()).containsExactly("select", "type", "click", "goto");
+        assertThat(service.acts).extracting(act -> act.steps().getFirst().action()).containsExactly("select", "type", "click", "click");
     }
 
 

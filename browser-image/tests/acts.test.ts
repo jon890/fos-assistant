@@ -29,7 +29,7 @@ import {
   targetRow,
   unchanged,
 } from "../service/targets.ts";
-import type { BrowserWindows } from "../service/windows.ts";
+import { BrowserWindows } from "../service/windows.ts";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -1513,47 +1513,32 @@ test(
       );
       await page.waitForLoadState("domcontentloaded");
       assert.equal(new URL(page.url()).pathname, "/product");
-      // 옵션을 여는 구매 단추만 누른다. 같은 단추가 제출용으로 바뀌면 읽어 둔 허락은 쓸 수 없다.
-      for (const [label, opener] of [
-        ["구매하기", 'aria-expanded="false"'],
-        ["구매하기", 'aria-haspopup="listbox"'],
-        ["구매하기구매하기", 'data-action="buy_open"'],
-      ] as const) {
-        await page.setContent(`<button type="button" ${opener} onclick="document.querySelector('select').hidden=false">${label}</button>
+      // 맡기지 않은 실행과 맡긴 실행에 같은 단추를 보여 준다. 인증 화면으로 바뀌면 예전 허락도 쓸 수 없다.
+      for (const label of ["구매하기", "구매하기구매하기", "다음 단계"]) {
+        await page.setContent(`<button onclick="document.querySelector('select').hidden=false">${label}</button>
           <select hidden><option>라벤더</option></select>`);
         const options = await read();
-        const open = options.step(label, "click", { free: true });
-        assert.equal(await options.perform(open), 1, opener);
+        if (label.startsWith("구매")) {
+          assert.equal(
+            await options.perform(
+              options.step(label, "click", { effect: "approved" }),
+            ),
+            0,
+          );
+        }
+        const open = options.step(label, "click", { effect: "delegated" });
+        assert.equal(await options.perform(open), 1);
         assert.equal(await page.locator("select").isVisible(), true);
         await page.setContent(
-          `<form><button type="submit" ${opener}>${label}</button></form>`,
+          `<button>${label}</button><input autocomplete="one-time-code">`,
         );
-        await assert.rejects(
-          options.perform(open),
-          { code: "page_changed" },
-          opener,
-        );
-
-        const form = await read();
-        assert.equal(form.step(label, "click").target.human, true);
-      }
-      for (const html of [
-        '<button type="button">구매하기</button>',
-        '<button type="button" aria-expanded="false">결제하기</button>',
-        '<button type="submit" aria-expanded="false">구매하기</button>',
-        '<input type="password"><button type="button" aria-haspopup="dialog">구매하기</button>',
-      ]) {
-        await page.setContent(html);
-        const blocked = await read();
-        const label = await page.locator("button").innerText();
-        assert.equal(blocked.step(label, "click").target.human, true, html);
+        assert.equal(await options.perform(open), 0);
       }
       // 합성 판매처가 옵션 창을 예고했지만 곧바로 같은 주소에 주문서를 그린다.
       await page.setContent(`<button type="button" aria-haspopup="dialog" onclick="this.hidden=true;document.querySelector('section').hidden=false">구매하기</button>
         <section hidden><h2>결제 수단</h2><button onclick="this.dataset.submitted='yes'">결제하기</button></section>`);
       const dialog = await read();
-      const buy = dialog.step("구매하기", "click");
-      assert.match(String(buy.effect), /^purchase-dialog:/);
+      const buy = dialog.step("구매하기", "click", { effect: "delegated" });
       assert.equal(await dialog.perform(buy), 1);
       const sheet = (await driver.read()) as { payment_screen: boolean };
       assert.equal(sheet.payment_screen, true);
@@ -2178,7 +2163,7 @@ test(
 );
 
 test(
-  "화면 서비스는 결제 확정에만 한 번 제출하고 옵션 창에서는 같은 출처의 주문서로 직접 이동만 허용한다",
+  "결제 확정의 제출 제한을 지키고 맡긴 상품 화면에서 스크립트 단추로 다른 출처의 주문서를 같은 탭과 새 탭에 연다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2314,32 +2299,52 @@ test(
       ]);
       assert.equal(sent.length, 2);
       const product = "https://shop.example.org/product";
-      const openOptions = async (destination: string) => {
+      const root = await browser.newBrowserCDPSession();
+      await root.send("Target.setDiscoverTargets", { discover: true });
+      const tab = (await session.send("Target.getTargetInfo")).targetInfo
+        .targetId;
+      Object.assign(windows, {
+        targets: root,
+        closeOpened: (_id: string, keep?: (id: string) => boolean) =>
+          BrowserWindows.prototype.closeOpened.call(windows, tab, keep),
+        cdp: {
+          close: (targetId: string) =>
+            root.send("Target.closeTarget", { targetId }),
+        },
+      });
+      for (const destination of [
+        "https://orders.pay.naver.com/ordersheet/seller/00000000-0000-4000-8000-000000000123",
+        "https://pay.example.org/custom/session?step=checkout",
+      ]) {
         await page.goto(product);
         await page.setContent(
-          `<button type="button" aria-haspopup="dialog" onclick="location.href='${destination}'">구매하기</button>`,
+          `<button onclick="location.href='${destination}'">구매하기</button>`,
         );
-        return (await action("구매하기"))();
-      };
-      for (const blocked of [
-        submit,
-        checkout + "?submit=1",
-        "https://other.example.org/checkout",
-      ]) {
-        await openOptions(blocked);
-        assert.equal(denied.at(-1), "GET " + blocked);
+        assert.equal((await (await action("구매하기", "approved"))()).done, 0);
+        assert.equal(page.url(), product);
+        assert.equal((await (await action("구매하기", "delegated"))()).done, 1);
+        assert.equal(sent.at(-1), "GET " + destination);
+        assert.equal(page.url(), destination);
+        assert.equal(
+          ((await driver.read()) as { payment_screen: boolean }).payment_screen,
+          true,
+        );
+        await page.goto(product);
+        await page.setContent(
+          `<button onclick="window.open('${destination}')">구매하기</button>`,
+        );
+        const popup = page.waitForEvent("popup");
+        const result = await (await action("구매하기", "delegated"))();
+        const next = await popup;
+        const child = await context.newCDPSession(next);
+        assert.equal(
+          result.openedTabId,
+          (await child.send("Target.getTargetInfo")).targetInfo.targetId,
+        );
+        assert.equal(next.url(), destination);
+        assert.equal(page.url(), product);
+        await next.close();
       }
-      assert.equal((await openOptions(checkout)).done, 1);
-      assert.deepEqual(sent, [
-        "POST " + submit,
-        "GET " + receipt,
-        "GET " + checkout,
-      ]);
-      assert.equal(page.url(), checkout);
-      assert.equal(
-        ((await driver.read()) as { payment_screen: boolean }).payment_screen,
-        true,
-      );
     } finally {
       await browser.close();
     }
@@ -2486,7 +2491,7 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
 });
 
 test(
-  "구매하기는 옵션 창과 같은 출처 주문서에만 허용하고 결제·폼 제출·키패드는 사람에게 남긴다",
+  "구매를 맡겨도 로그인 비밀번호와 결제 비밀번호, 카드번호, 키패드, 추가 인증은 직접 조작하지 않는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -2496,39 +2501,54 @@ test(
     try {
       const page = await browser.newPage({ offline: true });
       await page.route("**/*", (route) =>
-        route.fulfill({
-          contentType: "text/html; charset=utf-8",
-          body: `
-        <details><summary>구매하기</summary></details>
-        <button type="button" aria-haspopup="dialog">구매하기</button>
-        <a href="/checkout">바로 구매</a>
-        <nav><a href="/help">결제</a></nav>
-        <a href="/checkout?submit=1">바로구매</a>
-        <a href="https://other.invalid/checkout">구매하기</a>
-        <form><button>바로구매</button></form>
-        <button type="button" aria-expanded="false">결제하기</button>
-        <button>구매하기</button>
-        <input type="password"><div><button>1</button><button type="button" aria-haspopup="dialog">구매하기</button></div>
-      `,
-        }),
+        route.fulfill({ body: "<html></html>" }),
       );
-      await page.goto("https://shop.example.com/product");
-      const read = (await page.evaluate(pageExpression())) as {
-        elements: { effect: string; human_only?: boolean }[];
-      };
-      assert.deepEqual(
-        read.elements.slice(0, 3).map((row) => row.effect.split(":")[0]),
-        ["purchase-details", "purchase-dialog", "purchase-link"],
-      );
-      for (const row of read.elements.slice(3)) {
-        assert.ok(row.human_only || row.effect === "locked");
-        assert.doesNotMatch(row.effect, /^purchase-/);
+      await page.goto(URL_NOW);
+      for (const [html, verify] of [
+        ['<input type="password" autocomplete="current-password">', false],
+        ['<input autocomplete="cc-number">', false],
+        ['<input type="password" aria-label="결제 비밀번호">', true],
+        ['<input autocomplete="one-time-code">', true],
+        ['<input aria-label="문자 인증번호">', true],
+        ["<h2>앱에서 승인해 주세요</h2><button>계속</button>", true],
+        ["<h2>간편인증 승인</h2><button>계속</button>", true],
+        [
+          "<div>" +
+            Array.from(
+              "0123456789",
+              (digit) => `<button>${digit}</button>`,
+            ).join("") +
+            "</div>",
+          true,
+        ],
+        ['<button aria-label="구매하기">결제확정</button>', false],
+      ] as const) {
+        await page.setContent(html);
+        const read = (await page.evaluate(pageExpression())) as {
+          authentication_required: boolean;
+          elements: {
+            kind: string;
+            ref: string;
+            label: string;
+            delegatable?: boolean;
+          }[];
+        };
+        assert.equal(read.authentication_required, verify, html);
+        assert.ok(read.elements.length, html);
+        for (const row of read.elements) {
+          assert.ok(!row.delegatable, html);
+          const result = (await page.evaluate(
+            pageExpression({
+              op: row.kind === "button" ? "click" : "focus",
+              ref: row.ref,
+              kind: row.kind,
+              label: row.label,
+              effect: "delegated",
+            }),
+          )) as { ok: boolean };
+          assert.equal(result.ok, false, html);
+        }
       }
-      await page.setContent('<h2>결제 수단</h2><a href="/confirm">결제</a>');
-      const checkout = (await page.evaluate(pageExpression())) as {
-        payment_screen: boolean;
-      };
-      assert.equal(checkout.payment_screen, true);
     } finally {
       await browser.close();
     }

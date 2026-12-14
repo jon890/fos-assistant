@@ -1,11 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { chromium, type Browser, type Page, type Route } from "playwright-core";
+import {
+  chromium,
+  selectors,
+  type Browser,
+  type Page,
+  type Route,
+} from "playwright-core";
 import { playwrightDriver, runAct, type ActStep } from "./acts.ts";
+import { selectorEngine } from "./page-read.ts";
 import { screenRows, targetRow } from "./targets.ts";
 import { ScreenFailure } from "./sites.ts";
 
 import fixtures from "./synthetic-stores.json" with { type: "json" };
 
+const engine = "fosstore";
+let registered: Promise<void> | undefined;
 const stores = new Map(Object.entries(fixtures));
 const origin = "https://store.invalid";
 const checkout = origin + "/checkout";
@@ -122,6 +131,12 @@ export async function openStore(
   browser: Browser,
   store: SyntheticStore,
 ): Promise<Page> {
+  registered ??= selectors.register(
+    engine,
+    { content: selectorEngine() },
+    { contentScript: true },
+  );
+  await registered;
   const context = await browser.newContext({
     offline: true,
     javaScriptEnabled: false,
@@ -198,7 +213,7 @@ class StoreTools {
     try {
       const session = await this.page.context().newCDPSession(this.page);
       try {
-        const driver = playwrightDriver(this.page, session, "");
+        const driver = playwrightDriver(this.page, session, engine);
         signal.throwIfAborted();
         const read = (await driver.read()) as StorePage;
         if (!input.steps.length && !input.handoff) {
@@ -208,17 +223,27 @@ class StoreTools {
             title: read.title,
             page_text: read.text,
             ...(read.payment_screen ? { payment_handoff_required: true } : {}),
+            ...(this.store.stage === "product"
+              ? { purchase_available: true }
+              : {}),
             elements: read.elements.map(
               ({
                 effect: _effect,
-                free_click: free,
                 href: _href,
                 click_kind: _clickKind,
+                delegatable,
                 ...row
-              }) =>
-                free && !String(_effect).startsWith("purchase-")
-                  ? { ...row, free_click: true }
-                  : row,
+              }) => {
+                if (
+                  this.store.stage === "product" &&
+                  delegatable &&
+                  row.reason === "payment"
+                ) {
+                  delete row.human_only;
+                  delete row.reason;
+                }
+                return row;
+              },
             ),
           };
         }
@@ -269,19 +294,16 @@ class StoreTools {
           }
           if (this.store.stage === "order")
             throw new ScreenFailure("blocked_site");
+          const delegated =
+            this.store.stage === "product" && step.action === "click";
           const action =
-            row.kind === "link" && step.action === "click"
+            !delegated && row.kind === "link" && step.action === "click"
               ? "goto"
               : step.action;
-          const preparing = this.store.stage === "product" && action === "goto";
-          if (
-            preparing &&
-            (!row.free ||
-              row.href !== checkout ||
-              !String(raw.effect).startsWith("purchase-link:"))
-          )
+          const preparing = delegated && row.kind === "link";
+          if (preparing && row.href !== checkout)
             throw new ScreenFailure("blocked_site");
-          const effect = String(raw.effect);
+          const effect = delegated ? "delegated" : String(raw.effect);
           if (!last && (action === "goto" || action === "click"))
             throw new ScreenFailure("page_changed");
           const checked: ActStep = {

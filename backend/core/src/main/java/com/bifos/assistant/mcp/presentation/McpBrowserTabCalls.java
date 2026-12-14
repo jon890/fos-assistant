@@ -182,11 +182,16 @@ public class McpBrowserTabCalls {
         }
         JsonNode arguments = rest.get();
         JsonNode handoff = arguments.get("handoff_required");
+        JsonNode purchase = arguments.get("purchase");
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
-        if (steps.isEmpty() || (handoff == null ? arguments.size() != 1 : arguments.size() != 2 || !handoff.isBoolean())) {
+        if (steps.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
+            || arguments.size() != 1 + (handoff == null ? 0 : 1) + (purchase == null ? 0 : 1)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         boolean stop = handoff != null && handoff.asBoolean();
+        if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
+            return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get()));
+        }
         return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop));
     }
 

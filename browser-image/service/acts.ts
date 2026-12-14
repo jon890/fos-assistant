@@ -112,12 +112,11 @@ function validEffect(step: ActStep, actual: unknown) {
     case "goto":
       return (
         effect.startsWith("checkout:") ||
-        effect.startsWith("purchase-link:") ||
         (effect.startsWith("link:") && readableAddress(step.href ?? ""))
       );
     case "click":
       return (
-        /^(search|details|purchase-details|purchase-dialog):/.test(effect) ||
+        /^(search|details):/.test(effect) ||
         (step.free &&
           (effect.startsWith("expand:") ||
             (step.wide && effect.startsWith("wide:"))))
@@ -195,7 +194,7 @@ async function perform(
   };
   if (
     step.effect &&
-    /^(query|quantity|search|details|purchase-details):/.test(step.effect) &&
+    /^(query|quantity|search|details):/.test(step.effect) &&
     (step.action === "type" || step.action === "click")
   ) {
     const result = await driver.command({
@@ -272,6 +271,7 @@ export async function runAct(
   rules: SiteRules,
   taken: () => boolean,
   remaining: () => number,
+  opened: () => boolean = () => false,
 ): Promise<ActResult> {
   const publicUrl = (url: string) => {
     try {
@@ -285,6 +285,7 @@ export async function runAct(
   const stop = (stopped: Stopped): ActResult => ({ ...result, stopped });
   for (const [index, step] of request.steps.entries()) {
     if (taken()) return stop("taken");
+    if (opened()) return stop("changed");
     const timeout = Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS);
     if (timeout <= 0) return stop("failed");
     let value: { url?: unknown; document?: unknown };
@@ -323,11 +324,12 @@ export async function runAct(
     const row =
       index === 0 ? unchanged(rows, step.target) : locate(rows, step.target);
     // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
+    const delegated = step.effect === "delegated";
     const confirm = step.effect === "payment-confirm";
     const payment = confirm || step.effect === "payment-dismiss";
     if (
       !row ||
-      row.human !== confirm ||
+      (row.human !== confirm && !(delegated && row.reason === "payment")) ||
       (confirm && !["payment", "financial_submit"].includes(row.reason)) ||
       step.allowHuman ||
       (step.free &&
@@ -346,7 +348,13 @@ export async function runAct(
       Array.isArray((value as { elements?: unknown }).elements)
         ? (value as { elements: unknown[] }).elements
         : []
-    ) as { ref?: unknown; kind?: unknown; label?: unknown; effect?: unknown }[];
+    ) as {
+      ref?: unknown;
+      kind?: unknown;
+      label?: unknown;
+      effect?: unknown;
+      delegatable?: boolean;
+    }[];
     const self = raw.find((each) => each?.ref === row.ref);
     if (payment) {
       if (
@@ -358,6 +366,15 @@ export async function runAct(
         !url.startsWith("https://") ||
         url !== request.documentUrl ||
         typeof self?.effect !== "string"
+      )
+        return stop("changed");
+    } else if (delegated) {
+      if (
+        !self?.delegatable ||
+        step.free ||
+        step.wide ||
+        step.action === "goto" ||
+        url !== request.documentUrl
       )
         return stop("changed");
     } else if (step.effect !== undefined || self?.effect !== undefined) {
