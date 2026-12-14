@@ -348,6 +348,15 @@ public class ConnectorAction {
     }
 
 
+    /** 내역 확인으로 결제가 입증된 UNKNOWN 실행을 완료로 바꾼다. */
+    public void confirmUnknownPaid(String storedResult, Instant now) {
+        require(ActionStatus.UNKNOWN);
+        this.status = ActionStatus.SUCCEEDED;
+        sealResult(storedResult, null);
+        this.executedAt = now;
+    }
+
+
     /** 실행이나 사람 기다림을 실패로 끝낸다. {@code storedResult} 는 봉인한 오류 계약이고 없으면 null 이다. */
     public void fail(String errorCode, String storedResult, Long keyId, Instant now) {
         require(status == ActionStatus.WAITING ? ActionStatus.WAITING : ActionStatus.EXECUTING);

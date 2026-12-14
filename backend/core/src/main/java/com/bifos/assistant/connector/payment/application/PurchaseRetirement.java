@@ -194,7 +194,7 @@ public class PurchaseRetirement {
         if (pending) {
             row.refuse(ConnectorAction.TASK_STOPPED, now);
         } else if (alreadyUnknown && paid) {
-            bodies.succeed(row, "{\"status\":\"PURCHASE_CONFIRMED\"}", now);
+            row.confirmUnknownPaid("{\"status\":\"PURCHASE_CONFIRMED\"}", now);
         } else if (row.status() == ActionStatus.EXECUTING || row.status() == ActionStatus.WAITING) {
             if (!checking) {
                 bodies.fail(row, "resume_ended", null, now);
@@ -203,7 +203,7 @@ public class PurchaseRetirement {
                     row.resume(now);
                 }
                 if (paid) {
-                    bodies.succeed(row, "{\"status\":\"PURCHASE_CONFIRMED\"}", now);
+                    row.confirmUnknownPaid("{\"status\":\"PURCHASE_CONFIRMED\"}", now);
                 } else {
                     bodies.unknown(row, UNKNOWN, now);
                 }
@@ -221,7 +221,9 @@ public class PurchaseRetirement {
             row.markDelivered(now);
         }
         if (checking) {
-            if (!alreadyUnknown || paid) {
+            if (alreadyUnknown && !paid) {
+                messages.merge(row.conversationId(), UNKNOWN, (previous, next) -> UNKNOWN);
+            } else {
                 messages.merge(row.conversationId(), paid ? PAID : UNKNOWN, (previous, next) -> previous.equals(UNKNOWN) ? UNKNOWN : next);
             }
         } else {

@@ -200,6 +200,23 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("확인되지 않은 기존 결제는 기본 비서에게 다시 맡기라고 안내하지 않는다")
+    void unknownPaymentDoesNotInviteReorder() {
+        var origin = owners.resolve(profile, session, session);
+        var waiting = oldApproval(origin);
+        waiting.beginExecution(clock.instant());
+        waiting.unknown(clock.instant());
+        actions.saveAndFlush(waiting);
+        retirement.sweep();
+        var result = actions.findById(waiting.id()).orElseThrow();
+        assertThat(result.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content())
+            .contains("다시 주문하지 말고").doesNotContain("다시 부탁해");
+        assertThat(subtaskStatus()).isEqualTo("STOPPED");
+    }
+
+
+    @Test
     @DisplayName("범용 후보는 한 장만 열고 이전 미리 읽기와 중복 보고를 버리며 마지막 선택 뒤에도 결제를 제출하지 않는다")
     void choiceFollowsLatestPreview() {
         var caller = withChoice("BUY");
