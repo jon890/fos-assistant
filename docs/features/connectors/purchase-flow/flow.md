@@ -20,9 +20,14 @@ flowchart TD
   read[비서가 필요하면 주문서를 미리 열어 잔액과 카드를 읽는다]:::future
   choice[같은 카드에서 수량과 포인트와 카드를 정해 구매를 맡긴다]:::future
   fill[비서가 구매하기로 열었거나 미리 읽은 주문서를 완성한다]:::future
-  match{선택 조건과 금액 대조를 통과했는가}:::future
-  stop[누르지 않고 달라진 점을 알린다]:::future
-  submit[비서가 최종 결제 단추를 한 번 누른다]:::future
+  match{고른 상품과 옵션과 수량이 맞는가}:::future
+  stop[달라진 구성을 다시 고른다]:::future
+  notice[금액이 달라지면 맡긴 일 카드에 알린다]:::future
+  instant{인증 없이 인상된 금액이 결제될 수 있는가}:::future
+  confirm[인상된 금액을 한 번 확인한다]:::future
+  submit[비서가 최종 결제 단추를 누른다]:::future
+  expired{인증 화면을 열 때 만료됐는가}:::future
+  retry{결제와 주문 내역에 모두 없고 재시도 조건이 맞는가}:::future
   auth{인증이 필요한가}:::cp
   human[사람이 비밀번호나 인증을 입력하고 확정한다]:::web
   history{이번 주문이나 예매 내역이 있는가}:::future
@@ -34,11 +39,19 @@ flowchart TD
   options -- 아니오 --> read
   read -- 확인 가능 --> choice --> fill --> match
   read -- 안전하게 확인 불가 --> hand[멈춘 이유와 화면을 사람에게 넘긴다]:::web
-  match -- 아니오 --> stop
-  stop -- 후보 변경 --> list
-  stop -- 조건 변경 --> read
-  match -- 예 --> submit --> auth
-  auth -- 예 --> human --> history
+  match -- 아니오 --> stop --> list
+  match -- 예 --> notice --> instant
+  instant -- 아니오 --> submit
+  instant -- 예 --> confirm
+  confirm -- 동의 --> submit
+  confirm -- 거절 --> cancel[결제하지 않는다]:::future
+  submit --> auth
+  auth -- 예 --> expired
+  expired -- 아니오 --> human --> history
+  expired -- 예 --> retry
+  retry -- 예 --> once[한 번만 새 인증 화면을 요청한다]:::future
+  once --> match
+  retry -- 아니오 --> history
   auth -- 아니오 --> history
   history -- 예 --> done
   history -- 없거나 불확실 --> unknown
@@ -59,8 +72,8 @@ flowchart TD
 ## 멈춤과 실패
 
 - 후보가 없거나 사람이 취소하면 진행하지 않는다. 시간이 지난 선택은 같은 자리에서 다시 찾는다.
-- 조건이 다르거나 금액이 오르면 바뀐 단계에서 다시 고른다. 확인하지 못한 값을 추측하지 않는다.
-- 제출한 뒤에는 인증이 만료되거나 응답을 잃어도 다시 결제하지 않는다.
+- 금액 변동은 안내하고 계속한다. 다른 주문 방지와 인증 없는 인상 확인은 [코디네이터가 제안한 예외](spec.md#금액과-조건-대조)다.
+- 인증 화면을 열 때 만료됐다면 [재시도 조건](../payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우)을 확인한다. 결제와 주문 내역 모두에 해당 건이 없을 때만 한 번 다시 누른다. 마침 뒤나 응답 유실만으로는 다시 누르지 않는다.
 
 ## 요구
 
