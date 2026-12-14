@@ -37,9 +37,16 @@ export const DATA_ROOT =
  * 모델 계정은 여기 넣지 않는다. 운영과 같이 Claude 구독은 web 의 AI 구독 화면, Codex 는 Hermes root 로그인으로 넣는다.
  */
 export const REQUIRED_FIELDS: Record<string, string> = {
+  ASSISTANT_FIRST_ADMIN_EMAIL: "로컬 web 에 관리자로 들어갈 Google 계정 주소",
+};
+
+/**
+ * 비어도 뜨는 칸이다. 회귀 실행기는 로컬 JWT 로 관리자 토큰을 만들어 Google 로그인 없이 돈다.
+ * 비면 로컬 web 의 Google 로그인만 꺼진다.
+ */
+export const GOOGLE_FIELDS: Record<string, string> = {
   AUTH_GOOGLE_ID: `Google OAuth 웹 클라이언트 id. 승인된 리디렉션 URI 에 http://localhost:${WEB_PORT}/api/auth/callback/google 을 넣는다`,
   AUTH_GOOGLE_SECRET: "위 클라이언트의 secret",
-  ASSISTANT_FIRST_ADMIN_EMAIL: "로컬 web 에 관리자로 들어갈 Google 계정 주소",
 };
 
 /** `KEY=VALUE` 줄만 읽는다. 따옴표 하나로 감싼 값은 벗긴다. 주석과 빈 줄은 건너뛴다. */
@@ -71,11 +78,12 @@ export function loosePermissions(file: string): boolean {
   return (statSync(file).mode & 0o077) !== 0;
 }
 
-/** 비었거나 없는 필수 칸 이름이다. 값은 돌려주지 않는다. */
-export function missingFields(values: Map<string, string> | null): string[] {
-  return Object.keys(REQUIRED_FIELDS).filter(
-    (key) => !(values?.get(key) ?? "").trim(),
-  );
+/** 비었거나 없는 칸 이름이다. 값은 돌려주지 않는다. */
+export function missingFields(
+  values: Map<string, string> | null,
+  fields: Record<string, string> = REQUIRED_FIELDS,
+): string[] {
+  return Object.keys(fields).filter((key) => !(values?.get(key) ?? "").trim());
 }
 
 /** 칸이 빠졌을 때 보여 줄 안내다. 값은 담지 않는다. */
@@ -84,6 +92,15 @@ export function missingMessage(file: string, missing: string[]): string {
     `사용자 파일 ${file} 에 아래 칸을 채운 뒤 다시 실행한다. 파일은 mode 600 으로 둔다.`,
   ];
   for (const key of missing) lines.push(`  ${key}=  # ${REQUIRED_FIELDS[key]}`);
+  return lines.join("\n");
+}
+
+/** Google 칸이 비었을 때 띄우기 전에 보여 줄 경고다. 값은 담지 않는다. */
+export function googleOffWarning(file: string, missing: string[]): string {
+  const lines = [
+    `경고: 로컬 web 의 Google 로그인은 꺼짐. 회귀 실행은 그대로 된다. 켜려면 ${file} 에 아래 칸을 채우고 다시 up 한다.`,
+  ];
+  for (const key of missing) lines.push(`  ${key}=  # ${GOOGLE_FIELDS[key]}`);
   return lines.join("\n");
 }
 

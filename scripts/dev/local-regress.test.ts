@@ -17,6 +17,8 @@ import {
 } from "./local-regress.ts";
 import {
   loosePermissions,
+  GOOGLE_FIELDS,
+  googleOffWarning,
   missingFields,
   missingMessage,
   parseEnvFile,
@@ -67,14 +69,24 @@ test("사용자 파일의 빈 칸과 없는 칸 이름만 알리고 값은 안�
     "# 주석\nAUTH_GOOGLE_ID='secret-id'\nexport AUTH_GOOGLE_SECRET=\n",
   );
   assert.equal(values.get("AUTH_GOOGLE_ID"), "secret-id");
-  assert.deepEqual(missingFields(values), [
-    "AUTH_GOOGLE_SECRET",
-    "ASSISTANT_FIRST_ADMIN_EMAIL",
-  ]);
-  assert.equal(missingFields(null).length, 3);
+  assert.deepEqual(missingFields(values), ["ASSISTANT_FIRST_ADMIN_EMAIL"]);
+  assert.deepEqual(missingFields(null), ["ASSISTANT_FIRST_ADMIN_EMAIL"]);
   const message = missingMessage("/tmp/local.env", missingFields(values));
-  assert.ok(message.includes("AUTH_GOOGLE_SECRET="));
+  assert.ok(message.includes("ASSISTANT_FIRST_ADMIN_EMAIL="));
   assert.ok(!message.includes("secret-id"));
+});
+
+test("Google 칸이 비면 멈추지 않고 로그인 꺼짐 경고에 빈 칸 이름만 담는다", () => {
+  const values = parseEnvFile(
+    "AUTH_GOOGLE_ID='secret-id'\nAUTH_GOOGLE_SECRET=\nASSISTANT_FIRST_ADMIN_EMAIL=a@example.com\n",
+  );
+  assert.deepEqual(missingFields(values), []);
+  const missing = missingFields(values, GOOGLE_FIELDS);
+  assert.deepEqual(missing, ["AUTH_GOOGLE_SECRET"]);
+  const warning = googleOffWarning("/tmp/local.env", missing);
+  assert.ok(warning.includes("Google 로그인은 꺼짐"));
+  assert.ok(warning.includes("AUTH_GOOGLE_SECRET="));
+  assert.ok(!warning.includes("secret-id"));
 });
 
 test("사용자 파일을 그룹이나 다른 사람이 읽을 수 있으면 막는다", () => {

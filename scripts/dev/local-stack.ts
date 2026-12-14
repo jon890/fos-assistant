@@ -41,6 +41,8 @@ import {
   WEB_PORT,
   dataPaths,
   loosePermissions,
+  GOOGLE_FIELDS,
+  googleOffWarning,
   missingFields,
   missingMessage,
   parseEnvFile,
@@ -129,6 +131,9 @@ function readUserEnv(): Map<string, string> {
   const missing = missingFields(values);
   if (missing.length > 0)
     throw new StackError(missingMessage(USER_ENV_FILE, missing));
+  const googleMissing = missingFields(values, GOOGLE_FIELDS);
+  if (googleMissing.length > 0)
+    console.warn(googleOffWarning(USER_ENV_FILE, googleMissing));
   return values!;
 }
 
@@ -166,7 +171,6 @@ function writeSecretEnvFiles(
       MYSQL_USER: "assistant",
       MYSQL_PASSWORD: secrets["mysql-password"],
       MYSQL_ROOT_PASSWORD: secrets["mysql-root-password"],
-      MYSQL_PWD: secrets["mysql-root-password"],
     },
     // Hermes 환경에는 모델 자격 증명(ANTHROPIC_*, CLAUDE_*)을 두지 않는다. 운영과 같은 길로만 넣는다
     hermes: {
@@ -182,8 +186,8 @@ function writeSecretEnvFiles(
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
       AUTH_SECRET: secrets["auth-secret"],
-      AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID")!,
-      AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET")!,
+      AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID") ?? "",
+      AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET") ?? "",
     },
   };
   for (const [name, env] of Object.entries(files))

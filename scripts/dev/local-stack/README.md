@@ -42,12 +42,14 @@ node scripts/dev/local-stack.ts down               # 컨테이너만 내린다. 
 
 ## 사용자 파일
 
-`~/.config/fos-assistant/local.env` 에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. 칸이 비었으면 빠진 칸 이름만 알리고 멈추고, 파일을 그룹이나 다른 사람이 읽을 수 있으면(mode 600 이 아니면) 멈춘다.
+`~/.config/fos-assistant/local.env` 에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. `ASSISTANT_FIRST_ADMIN_EMAIL` 이 비었으면 칸 이름만 알리고 멈춘다.
+Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼졌다고 경고한다. 회귀 실행은 로컬 비밀값으로 관리자 토큰을 만들어 로그인 없이 돈다.
+파일을 그룹이나 다른 사람이 읽을 수 있으면(mode 600 이 아니면) 멈춘다.
 
 | 칸 | 뜻 |
 | --- | --- |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth 웹 클라이언트. 승인된 리디렉션 URI 에 `http://localhost:47300/api/auth/callback/google` 을 넣는다 |
-| `ASSISTANT_FIRST_ADMIN_EMAIL` | 로컬 web 에 관리자로 들어갈 Google 계정 |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | 고를 수 있다. Google OAuth 웹 클라이언트이고, 로컬 web 에 로그인할 때만 쓴다. 승인된 리디렉션 URI 에 `http://localhost:47300/api/auth/callback/google` 을 넣는다 |
+| `ASSISTANT_FIRST_ADMIN_EMAIL` | 반드시 채운다. 로컬 첫 관리자이자 회귀 실행이 관리자 토큰을 만드는 계정 |
 
 ## 모델 계정
 
