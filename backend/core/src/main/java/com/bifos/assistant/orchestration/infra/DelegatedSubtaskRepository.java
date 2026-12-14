@@ -2,6 +2,8 @@ package com.bifos.assistant.orchestration.infra;
 
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -26,6 +28,11 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         """)
     List<DelegatedSubtask> loginFollowers(@Param("userId") Long userId, @Param("handoffId") UUID handoffId,
         @Param("executionId") Long executionId);
+
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from DelegatedSubtask s where s.id = :id and s.userId = :userId")
+    Optional<DelegatedSubtask> lockForPurchase(@Param("id") Long id, @Param("userId") Long userId);
 
 
     Optional<DelegatedSubtask> findByCreateKey(String createKey);
@@ -286,7 +293,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.status = 'WAITING', s.queuedAt = :now, s.resumedAt = null, s.pausedAt = null,
+            update DelegatedSubtask s set s.status = 'WAITING', s.queuedAt = :now, s.resumedAt = null, s.pausedAt = null, s.purchaseScope = null,
                 s.loginExpiredSubtaskId = null, s.loginWaitHandoffId = null, s.loginWaitExecutionId = null, s.workFinishReason = null,
                 s.resultExecutionId = null, s.endedAt = null, s.reportText = null, s.reportKeyId = null, s.updatedAt = :now
             where s.id = :id and s.status <> 'STOPPED'

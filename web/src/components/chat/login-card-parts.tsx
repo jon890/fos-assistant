@@ -106,6 +106,7 @@ export function LoginCollapsed({
 
 /**
  * 카드 한 줄이다. 끝난 카드(`done`)는 왼쪽 서비스 색 줄과 확인 표시를, 저장한 값으로 로그인하는 중(`busy`)은 서비스 색 바탕과 도는 표시를 그린다.
+ * 마침을 서버가 받지 않은 카드(`unfinished`)는 끝난 카드의 틀에 확인 표시만 뺀다. 끝났다는 표시와 오류를 함께 보이지 않는다.
  */
 export function LoginLine({
   mark,
@@ -117,7 +118,7 @@ export function LoginLine({
   mark: ServiceMark;
   title: string;
   sub?: string | null;
-  tone: "done" | "busy";
+  tone: "done" | "busy" | "unfinished";
   testId?: string;
 }) {
   const busy = tone === "busy";
@@ -162,7 +163,7 @@ export function LoginLine({
           aria-hidden="true"
           className="size-6 shrink-0 animate-spin motion-reduce:animate-none"
         />
-      ) : (
+      ) : tone === "unfinished" ? null : (
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-soft text-success">
           <Check aria-hidden="true" className="size-4" />
         </span>

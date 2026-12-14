@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.plan.application.dto;
 
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import java.util.List;
 
 /**
@@ -12,7 +13,12 @@ import java.util.List;
  * @param task 맡을 에이전트에게 줄 지시
  * @param afterKeys 먼저 끝나야 하는 같은 요청의 {@code key}
  */
-public record PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys) {
+public record PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys, PurchaseScope purchaseScope) {
+
+    public PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys) {
+        this(key, name, summary, agentCode, task, afterKeys, null);
+    }
+
 
     public PlanStep {
         afterKeys = afterKeys == null ? List.of() : List.copyOf(afterKeys);

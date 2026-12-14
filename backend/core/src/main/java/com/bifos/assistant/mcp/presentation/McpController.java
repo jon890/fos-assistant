@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
@@ -46,12 +47,15 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Map;
+import java.util.HashMap;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -137,13 +141,15 @@ public class McpController {
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
     private final ProactiveCheckGuard checkGuard;
+    private final PurchaseCandidates candidates;
+    private final PurchaseRequests purchases;
     private final BuildProperties buildProperties;
     private final Map<String, ToolHandler> handlers = handlers();
 
 
     /** 받아들이는 도구 이름과 그 처리. 이름 검사와 분기가 이 한 곳에서 정해진다. */
     private Map<String, ToolHandler> handlers() {
-        return Map.ofEntries(
+        Map<String, ToolHandler> common = Map.ofEntries(
             Map.entry(MEMORY_READ, this::readMemory),
             Map.entry(MEMORY_SEARCH, this::searchMemory),
             Map.entry(McpTaskKnowledgeRead.NAME, (caller, id, args) -> McpTaskKnowledgeRead.accepts(args)
@@ -205,6 +211,13 @@ public class McpController {
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
+        if (!AgentExecution.LAST_CHOICE_INTAKE) {
+            return common;
+        }
+        var enabled = new HashMap<>(common);
+        enabled.put(PurchaseCandidates.OFFER, (caller, id, args) -> response(id, McpToolService.success(candidates.receive(caller.originExecution(), args))));
+        enabled.put(PurchaseCandidates.REPORT, (caller, id, args) -> response(id, McpToolService.success(candidates.report(caller.originExecution(), args))));
+        return Map.copyOf(enabled);
     }
 
 
@@ -310,6 +323,10 @@ public class McpController {
             if (check.isPresent() && !writeAllowedInCheck(toolName, check.get(), caller, arguments)) {
                 return response(id, tools.notAllowedInCheck());
             }
+        }
+        if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
+            && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
+            purchases.beforeRead(caller.originExecution());
         }
         return handler.handle(caller, id, McpCallContext.strip(arguments));
     }
