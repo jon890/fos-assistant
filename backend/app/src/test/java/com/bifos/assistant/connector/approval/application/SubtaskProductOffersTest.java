@@ -108,7 +108,9 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         retirement.sweep();
         retirement.sweep();
         assertThat(storedStatus(card)).isEqualTo("CANCELLED");
-        assertThat(actions.findById(pending.id()).orElseThrow().status()).isEqualTo(ActionStatus.REJECTED);
+        var rejected = actions.findById(pending.id()).orElseThrow();
+        assertThat(rejected.status()).isEqualTo(ActionStatus.REJECTED);
+        assertThat(rejected.resultDeliveredAt()).isNotNull();
         assertThat(subtaskStatus()).isEqualTo("STOPPED");
         assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
         assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();

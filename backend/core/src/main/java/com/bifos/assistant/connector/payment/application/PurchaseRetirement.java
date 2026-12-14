@@ -176,9 +176,9 @@ public class PurchaseRetirement {
         if (!checking && !open && row.status() != ActionStatus.WAITING && row.status() != ActionStatus.PENDING && row.status() != ActionStatus.EXECUTING) {
             return;
         }
-        if (row.status() == ActionStatus.PENDING) {
+        boolean pending = row.status() == ActionStatus.PENDING;
+        if (pending) {
             row.refuse(ConnectorAction.TASK_STOPPED, now);
-            notifications.resolve(row.userId(), NotificationKind.APPROVAL_REQUESTED, row.publicId());
         } else if (row.status() == ActionStatus.EXECUTING || row.status() == ActionStatus.WAITING) {
             if (!checking) {
                 bodies.fail(row, "resume_ended", null, now);
@@ -194,7 +194,6 @@ public class PurchaseRetirement {
             }
         }
         if (open) {
-            notifications.resolve(row.userId(), NotificationKind.HANDOFF_REQUESTED, row.publicId());
             handoff.close(now, paid ? HandoffOutcome.DONE : HandoffOutcome.UNAVAILABLE);
         }
         if (row.paymentRootId() != null && row.id().equals(row.paymentRootId())) {
@@ -212,6 +211,13 @@ public class PurchaseRetirement {
         }
         affected.add(executions.findSubtaskId(row.originExecutionId()));
         logs.settleApproved(row);
+        // 알림 일괄 갱신은 영속성 컨텍스트를 비우므로 승인과 넘기기 변경을 모두 마친 뒤에 한다.
+        if (pending) {
+            notifications.resolve(row.userId(), NotificationKind.APPROVAL_REQUESTED, row.publicId());
+        }
+        if (open) {
+            notifications.resolve(row.userId(), NotificationKind.HANDOFF_REQUESTED, row.publicId());
+        }
     }
 
 
