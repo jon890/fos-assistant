@@ -12,6 +12,9 @@ import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.web.OpensRun;
+import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -57,6 +60,71 @@ public class ProductOfferController {
         @RequestHeader(name = "X-Fos-Purchase-Approval", required = false) String purchaseApproval) {
         var user = currentUser.require();
         return "1".equals(purchaseApproval) ? offers.choose(user, offerId, choice, true) : offers.choose(user, offerId, choice);
+    }
+
+
+    @OpensRun
+    @PostMapping("/product-offers/{offerId}/preview")
+    public OfferView preview(@PathVariable UUID offerId, @RequestBody JsonNode body) {
+        return offers.preview(currentUser.require(), offerId, revision(body), selection(body, false));
+    }
+
+
+    @OpensRun
+    @PostMapping("/product-offers/{offerId}/commit-choice")
+    public OfferView commitChoice(@PathVariable UUID offerId, @RequestBody JsonNode body) {
+        var user = currentUser.require();
+        var intent = body.path("intent");
+        if (!intent.isString() || !Set.of("PREPARE", "BUY").contains(intent.stringValue())) {
+            throw invalidPurchaseDecision();
+        }
+        return offers.commitChoice(user, offerId, revision(body), selection(body, true), ChoiceIntent.valueOf(intent.stringValue()));
+    }
+
+
+    @OpensRun
+    @PostMapping("/product-offers/{offerId}/confirm-price")
+    public OfferView confirmPrice(@PathVariable UUID offerId, @RequestBody JsonNode body) {
+        var user = currentUser.require();
+        if (!body.isObject() || body.size() != 2 || !body.path("accept").isBoolean()) {
+            throw invalidPurchaseDecision();
+        }
+        return offers.confirmPrice(user, offerId, revision(body), body.get("accept").booleanValue());
+    }
+
+
+    private static long revision(JsonNode body) {
+        var revision = body.path("revision");
+        if (!revision.isIntegralNumber() || !revision.canConvertToLong() || revision.longValue() < 1) {
+            throw invalidPurchaseDecision();
+        }
+        return revision.longValue();
+    }
+
+
+    private static Selection selection(JsonNode body, boolean committing) {
+        var quantity = body.path("quantity");
+        var points = body.path("pointsKrw");
+        var card = body.path("cardId");
+        if (!body.isObject() || !Set.of("revision", "candidateId", "optionIds", "quantity", "pointsKrw", "cardId", "intent").containsAll(body.propertyNames())
+            || body.has("intent") != committing || !body.path("candidateId").isString() || !body.path("optionIds").isArray()
+            || !quantity.isIntegralNumber() || !quantity.canConvertToInt() || !points.isIntegralNumber() || !points.canConvertToLong()
+            || !card.isMissingNode() && (!card.isString() || card.stringValue().length() != 36)) {
+            throw invalidPurchaseDecision();
+        }
+        List<String> ids = new ArrayList<>();
+        for (var option : body.get("optionIds")) {
+            if (!option.isString()) {
+                throw invalidPurchaseDecision();
+            }
+            ids.add(option.stringValue());
+        }
+        try {
+            return new Selection(body.get("candidateId").stringValue(), ids, quantity.intValue(), points.longValue(),
+                card.isMissingNode() ? null : UUID.fromString(card.stringValue()));
+        } catch (IllegalArgumentException ex) {
+            throw invalidPurchaseDecision();
+        }
     }
 
 

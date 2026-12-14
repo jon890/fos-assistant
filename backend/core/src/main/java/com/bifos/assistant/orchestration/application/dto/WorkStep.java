@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application.dto;
 
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import java.util.List;
 
 /**
@@ -14,7 +15,12 @@ import java.util.List;
  * @param replaces 사람이 고쳐 달라고 해 이 지시로 다시 할 같은 일의 하위 작업 번호. 새 하위 작업이면 null
  */
 public record WorkStep(
-    String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces) {
+    String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces, PurchaseScope purchaseScope) {
+
+    public WorkStep(String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces) {
+        this(key, name, agentCode, task, afterKeys, afterSubtasks, replaces, null);
+    }
+
 
     public WorkStep {
         afterKeys = List.copyOf(afterKeys);

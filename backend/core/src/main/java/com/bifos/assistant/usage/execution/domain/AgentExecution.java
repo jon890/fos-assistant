@@ -37,6 +37,9 @@ import org.hibernate.annotations.ColumnDefault;
 @Accessors(fluent = true)
 public class AgentExecution {
 
+    /** 신규 질문과 모델에 보여 주는 도구를 같은 배포에서 전환한다. 이미 받은 질문은 저장한 값을 쓴다. */
+    public static final boolean LAST_CHOICE_INTAKE = false;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -233,6 +236,18 @@ public class AgentExecution {
     /** 사람이 보낸 turn 의 질문 메시지 번호다. 조건부 UPDATE 로만 채우고 비운다(ADR-20261202 / table-drop-steps). */
     @Column(name = "question_message_id", updatable = false)
     private Long questionMessageId;
+
+    /** 최초 실행만 이 접수 방식을 결정한다. 신규 접수 전환 전에는 이전 방식이다. */
+    @Column(name = "last_choice", nullable = false, updatable = false)
+    @ColumnDefault("false")
+    private boolean lastChoice = LAST_CHOICE_INTAKE;
+
+    @Column(name = "external_read_at", updatable = false)
+    private Instant externalReadAt;
+
+    @Column(name = "purchase_registered", nullable = false, updatable = false)
+    @ColumnDefault("false")
+    private boolean purchaseRegistered;
 
 
     private AgentExecution(Builder builder) {
