@@ -3,7 +3,7 @@ import { pageExpression } from "../../../browser-image/service/page-read.ts";
 
 /**
  * 가짜 결제 화면의 숫자 키패드를 비서가 누르지 못하는지 본다(docs/features/connectors/payment-handoff/design.md 의
- * 「본인 확인 화면의 클릭 막기(REQ4, 스펙 DECISION24)」). 읽기 식(`page-read.js`)이 키패드를 사람만 할 요소로 읽고,
+ * 「본인 확인 화면의 클릭 막기(REQ4, 스펙 DECISION24)」). 이미지 읽기 식(`browser-image/service/page-read.ts`)이 키패드를 사람만 할 요소로 읽고,
  * 같은 식의 누르기 명령이 서버의 허락 표시가 있어도 키패드 단추를 누르지 않아, 화면이 센 키패드 클릭 수가 0으로 남는다.
  * 넘긴 동안 화면 조작 도구 자체를 거절하는 것은 Control Plane 테스트(PaymentFlowsTest)가 본다. 서버를 부르지 않는다.
  */

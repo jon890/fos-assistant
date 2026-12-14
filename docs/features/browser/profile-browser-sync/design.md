@@ -70,7 +70,7 @@ CDP client 는 네이버 블로그 플러그인의 것과 같은 계약(중계 �
 
 | 모듈 | 바뀌는 책임 | 맡는 PR |
 | --- | --- | --- |
-| `browser` | 읽기 식(`browser/page-read.js`)이 요소마다 `free_click`, `toggle`, `checked`, `selected`, `options` 를 정한다. `PageReadScript` 가 그 칸을 정한 길이로만 옮기고 고르기와 문단 나눔 명령을 만든다. `PageRead` 가 단계의 대상을 이름으로 다시 찾는 열쇠(「두 번째 PR 한 카드 안에서 화면 구성이 바뀔 때」)와 대상의 켜짐 상태를 갖는다. `BrowserPageActs` 가 카드 없는 누르기 하나(링크는 주소로 옮기기, 펼치기는 누르기)와 고르기, 문단 나눔을 한다. `BrowserTabControl.open` 이 꺼진 브라우저를 켤지 인자로 받는다 | 두 번째 PR |
+| `browser` | 읽기 식(`browser/browser-image/service/page-read.ts`)이 요소마다 `free_click`, `toggle`, `checked`, `selected`, `options` 를 정한다. `PageReadScript` 가 그 칸을 정한 길이로만 옮기고 고르기와 문단 나눔 명령을 만든다. `PageRead` 가 단계의 대상을 이름으로 다시 찾는 열쇠(`두 번째 PR 한 카드 안에서 화면 구성이 바뀔 때`)와 대상의 켜짐 상태를 갖는다. `BrowserPageActs` 가 카드 없는 누르기 하나(링크는 주소로 옮기기, 펼치기는 누르기)와 고르기, 문단 나눔을 한다. `BrowserTabControl.open` 이 꺼진 브라우저를 켤지 인자로 받는다 | 두 번째 PR |
 | `mcp` | `McpBrowserTabTools` 가 새 도구 `browser_page_click` 을 두고, 탭 열기와 닫기를 카드 없이 `BrowserTabControl` 로 바로 한다. 먼저 살펴보기 트리인지는 `ProactiveCheckGuard.isCheckTree` 로 본다(`McpFollowUpTools` 와 같은 방식). 열기와 닫기의 「대화가 없으면 거절」 검사는 카드가 없어져 지운다. `McpBrowserActPlan` 이 `select` 단계와 줄바꿈 든 글을 검사한다 | 두 번째 PR |
 | `connector.action` | 탭 열기·닫기 실행기와 카드 요청(`BrowserTabOpenRunner`, `BrowserTabCloseRunner`, `BrowserTabRequester` 의 두 요청)을 지운다. `BrowserTabRequester` 가 고르기와 켜고 끄기, 여러 줄 글의 카드 줄을 쓰고 `BrowserPageActRunner` 가 새 실행 칸과 옛 실행 칸을 읽는다 | 두 번째 PR |
 | `connector.action` | 도메인 `ControlPlaneActions` 가 브라우저 승인 카드의 도구 집합(`BROWSER_APPROVAL_TOOLS`)과 줄만 보는 판정(도구, 상태, 넘기기, 오류 코드)을 갖는다. 트리와 깨우기 설정을 함께 보는 판정은 애플리케이션 층 `ConnectorActionDetails` 가 갖고 결과와 알림 줄 나누기에 쓴다. `ControlPlaneActionOutcome` 에 오류 코드 칸을 두고 `BrowserPageActRunner`, `BrowserTabRunners`, `ControlPlaneApprovals.record` 와 예외 경로가 그 코드를 적는다. `ControlPlaneApprovals` 가 그 카드를 승인할 때 자동 turn 수를 0 으로 돌린다 | 이어 가기 PR |
@@ -84,7 +84,7 @@ CDP client 는 네이버 블로그 플러그인의 것과 같은 계약(중계 �
 
 코드를 고치지 않는다. 커리어 플러그인의 에이전트 스킬 `connectors/career/plugin/agent-skills/career-connector/SKILL.md` 와 `connectors/career/plugin/assistant.json` 의 `description` 만 고친다(스펙 DECISION35).
 LinkedIn 화면을 아는 것은 그 스킬의 글뿐이다. 편집 화면 주소, 소개 문단을 `\n\n` 으로 넣는 요령, 「저장」 과 인맥 알림 스위치의 처리가 모두 그 스킬에 있다.
-두 번째 PR 의 Control Plane 코드와 `page-read.js` 에는 사이트 이름과 사이트별 분기를 넣지 않는다. 판정은 요소의 성질(링크, `aria-expanded`, 체크 칸, 고르기 칸)로만 한다([ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md), 사용자 방향 2026-12-01 「backend 는 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인」).
+두 번째 PR 의 Control Plane 코드와 `browser-image/service/page-read.ts` 에는 사이트 이름과 사이트별 분기를 넣지 않는다. 판정은 요소의 성질(링크, `aria-expanded`, 체크 칸, 고르기 칸)로만 한다([ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md), 사용자 방향 2026-12-01 `backend 는 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인`).
 로그인은 Control Plane 의 대화 안 로그인이 맡고, 스킬은 로그인 화면에서 멈추기만 한다(스펙 DECISION28).
 LinkedIn 반영은 커리어 플러그인이 붙은 전문 에이전트(커리어 담당)가 한다. 기본 비서는 그 에이전트에게 맡기고, 카드 결과의 자동 turn 을 받으면 같은 에이전트에게 이어 맡긴다(DECISION18).
 
@@ -361,7 +361,7 @@ flowchart TD
 
 ## 다른 기능과의 순서
 
-[대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md)(확인 2026-12-01)도 범용 「내 브라우저」 조작을 바꾼다. 두 기능은 같은 파일(`page-read.js`, `McpBrowserTabTools`, `McpBrowserActPlan`, `ControlPlaneActions`, 기능 파일 `agent-browser.md`)을 고친다. 아래처럼 나눈다.
+[대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md)(확인 2026-12-01)도 범용 `내 브라우저` 조작을 바꾼다. 두 기능은 같은 파일(`browser-image/service/page-read.ts`, `McpBrowserTabTools`, `McpBrowserActPlan`, `ControlPlaneActions`, 기능 파일 `agent-browser.md`)을 고친다. 아래처럼 나눈다.
 
 | 무엇 | 이 기능 | 서비스 연결 기능 |
 | --- | --- | --- |
@@ -456,7 +456,7 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 | REQ3, REQ9 | 인자 검사(16KB, 범위 밖 칸, 중복)와 `assistant.json` 선언 테스트 | `bun test` |
 | REQ10 | 스킬 검사 | `bun test` |
 | REQ2, REQ8, REQ12 | 비서의 대화 흐름 | 배포 뒤 실제 계정 확인(코디네이터와 사용자) |
-| REQ21, REQ27 의 읽기 식 | 지금 `page-read.js` 테스트의 고정 화면에 링크, `aria-expanded` 단추, `summary`, `href="#"` 링크, 양식 제출 단추, 체크 칸, 스위치 역할 요소, 고르기 칸을 두고 `free_click`, `toggle`, `checked`, `selected`, `options` 를 본다. Enter 를 받으면 글을 비우고 「보냄」 을 적는 가짜 편집기에 문단 나눔을 넣어 문단이 둘이 되고 보내지 않는 것을 본다 | 브라우저 테스트(실제 Chrome) |
+| REQ21, REQ27 의 읽기 식 | 지금 `browser-image/service/page-read.ts` 테스트의 고정 화면에 링크, `aria-expanded` 단추, `summary`, `href="#"` 링크, 양식 제출 단추, 체크 칸, 스위치 역할 요소, 고르기 칸을 두고 `free_click`, `toggle`, `checked`, `selected`, `options` 를 본다. Enter 를 받으면 글을 비우고 `보냄` 을 적는 가짜 편집기에 문단 나눔을 넣어 문단이 둘이 되고 보내지 않는 것을 본다 | 브라우저 테스트(실제 Chrome) |
 | REQ21, REQ27 의 도구 | `McpBrowserTabToolsTest` 와 `BrowserPageActs` 테스트. 카드 없는 누르기, `needs_approval` 거절, 사람 몫 요소 거절, 탭 열기·닫기가 카드 없이 실행되고 막는 사이트와 쥔 탭이 그대로 막히는 것, `select` 단계와 한 줄 칸의 `\n` 거절, 켜짐 상태가 바뀐 스위치 단계를 하지 않는 것, 카드 줄의 「끄기」, 「고르기」 문구, 도구 줄의 사이트 이름만 남는 것 | backend 테스트 |
 | 카드 없는 누르기의 옮기기 | `data-method="post"` 링크와 `onclick` 으로 기록을 남기는 링크를 카드 없이 누르면, 클릭 처리가 돌지 않고 그 `href` 로 GET 이동만 일어난다 | 브라우저 테스트 |
 | 한 카드 안의 화면 구성 변화 | 체크 칸을 누르면 다른 칸이 사라지는 고정 화면에서, 체크 칸 뒤의 이름이 하나뿐인 「저장」 단계는 실행되고, 이름이 같은 요소가 여럿인 뒤 단계는 멈춘다. `beforeinput` 의 문단 나눔을 받으면 글을 비우고 「보냄」 을 적는 가짜 편집기에서는 남은 조각을 넣지 않고 `editor_cleared` 로 끝난다 | 브라우저 테스트 |

@@ -22,7 +22,7 @@
 
 | 모듈 | 갖는 것 |
 | --- | --- |
-| `browser` | 두 스위치의 판정과 저장(`BrowserAgentControl`), 사용자 브라우저의 탭 목록, 읽기, 열기와 닫기(`BrowserTabControl`), 막는 사이트(그룹 목록 `BrowserSiteBlocks`), 화면 사진(`BrowserTabControl.screenshot`), 탭에서 돌릴 읽기 식(`PageReadScript`, `browser/page-read.js`), 승인한 화면 조작(`BrowserPageActs`). CDP 를 부르는 것은 이 모듈뿐이다 |
+| `browser` | 두 스위치의 판정과 저장(`BrowserAgentControl`), 사용자 브라우저의 탭 목록, 읽기, 열기와 닫기(`BrowserTabControl`), 막는 사이트(그룹 목록 `BrowserSiteBlocks`), 화면 사진(`BrowserTabControl.screenshot`), 탭에서 돌릴 읽기 식(`PageReadScript`, `browser/browser-image/service/page-read.ts`), 승인한 화면 조작(`BrowserPageActs`). CDP 를 부르는 것은 이 모듈뿐이다 |
 | `mcp` | 브라우저 도구(`McpBrowserTabCalls.NAMES`)의 정의와 인자 검사, 화면 조작 단계를 읽은 화면과 맞춰 보기(`McpBrowserActPlan`), 먼저 살펴보기 트리에서 받을 도구 목록. 승인 카드는 포트 `BrowserTabRequests` 로 띄운다 |
 | `connector.action` | 포트 구현 `BrowserTabRequester`(카드 띄우기)와 실행기 `BrowserPageActRunner`. 탭 열기·닫기 실행기는 지웠다(「PR1 도구」 의 바뀐 부분). 카드의 정책과 문구는 `ControlPlaneActions` |
 | `runtime` | 내용을 남기지 않는 도구 이름 목록(`WithheldToolContent`)에 브라우저 도구를 더한다. 사건 스트림(`hermes`)과 run-trace(`orchestration`)가 이 목록을 읽고, `usage` 의 `ToolDetailPolicy` 가 브라우저 도구의 `detail` 을 사용자에게 보인다. 호출마다의 사이트 이름 표(`BrowserToolSites`)는 `mcp` 가 적고 `chat`, `orchestration` 이 끝 사건에 붙인다 |

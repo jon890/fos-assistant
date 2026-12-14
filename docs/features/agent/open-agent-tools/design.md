@@ -34,7 +34,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | 실행 공간 주인 키 | `Agent.sandboxOwner()` | 그룹 공개면 에이전트 키(PR2) |
 | 사람이 없는 실행의 시작과 도구 | `ProactiveCheckReadiness`, `ProactiveCheck`, `EventToolGuard`, `AgentDelegationService` | 쓰기 허용 설정 삭제, 위임과 되묻기, 셸 계열(PR3) |
 | 플러그인 호출 판정 | `ToolPolicyDecision`, `ConnectorPolicyService` | 돈만 승인(PR4), 작업 기록 쓰기(PR5) |
-| 화면 조작 | `BrowserPageActs`, `McpBrowserTabTools`, `page-read.js` | 카드 없는 쓰기와 결제, 주문 넘기기(PR4). 쓰기 단계 기록(PR5) |
+| 화면 조작 | `BrowserPageActs`, `McpBrowserTabTools`, `browser-image/service/page-read.ts` | 카드 없는 쓰기와 결제, 주문 넘기기(PR4). 쓰기 단계 기록(PR5) |
 | 작업 기록 | 새 최상위 패키지 `worklog` | 저장, 봉인, 조회, 원문 지우기(PR5) |
 | 비밀값 꺼내기 | `SavedLogins`, `ConnectorCredentials` | 꺼내기 전에 작업 기록을 쓴다(PR5) |
 | 셸 명령 원문 전달 | fos-ctx `tool_guard.py` | 셸 계열 호출의 인자를 판정 질의에 함께 보낸다(PR5) |
@@ -125,7 +125,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 **화면 조작.** 이 PR 이 화면 조작의 카드를 없애고 넘기기 범위를 바꾼다(스펙 "범위" 의 순서 줄). [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md#pr7-화면-조작과-작업-기록) 의 PR7 은 이 PR 뒤에 머지되어 플러그인 결제 화면 판정을 더한다.
 
 - 쓰기 단계와 화면 묶음 조작 도구가 승인 카드 없이 실행된다. 막는 사이트, 사람이 쥔 탭, "직접 할게요" 잠금, 비밀번호와 인증번호와 카드 칸에 넣지 않는 규칙은 그대로다.
-- `page-read.js` 의 사람 몫 판정(`REASONS`)에서 `publish`, `delete`, `account` 를 빼고 돈이 나가는 `payment`(결제, 구매, 주문, 송금, 이체)만 남긴다. 증권 주문 단추를 잡도록 `매수`, `매도` 를 `payment` 에 더한다. 이름과 상관없이 양식 제출 단추를 `publish` 로 넘기던 규칙을 지운다. 양식 제출 단추는 이름이 `payment` 에 걸릴 때만 사람 몫이고, 나머지는 쓰기 요소로 카드 없이 누른다. 계정 탈퇴, 서비스와 구독 해지, 계정 설정 변경은 묻지 않고 누르고 작업 기록에 남긴다(스펙 DECISION29 개정, 사용자 2026-12-03).
+- `browser-image/service/page-read.ts` 의 사람 몫 판정(`REASONS`)에서 `publish`, `delete`, `account` 를 빼고 돈이 나가는 `payment`(결제, 구매, 주문, 송금, 이체)만 남긴다. 증권 주문 단추를 잡도록 `매수`, `매도` 를 `payment` 에 더한다. 이름과 상관없이 양식 제출 단추를 `publish` 로 넘기던 규칙을 지운다. 양식 제출 단추는 이름이 `payment` 에 걸릴 때만 사람 몫이고, 나머지는 쓰기 요소로 카드 없이 누른다. 계정 탈퇴, 서비스와 구독 해지, 계정 설정 변경은 묻지 않고 누르고 작업 기록에 남긴다(스펙 DECISION29 개정, 사용자 2026-12-03).
 - 모델은 일반 사이트의 결제나 증권 주문이라고 보거나 판단하기 어려운 단추에 `handoff_required: true` 를 주고, 서버는 그 표시나 자기 판정이 있으면 누르지 않고 지금의 넘기기 카드를 띄운다. `false` 로 서버 판정을 끄지 못한다.
 
 ### PR5 작업 기록
@@ -215,7 +215,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | REQ6 | Control Plane 단위 테스트(시작 판정이 위임과 되묻기에서 막지 않음, `EventToolGuard` 순서 표, 사건 트리의 맡기기 거절과 살펴보기 트리의 상한 안 허용). fos-ctx 왕복 테스트(`delegate_task`, `clarify` 가 사람이 없는 트리에서 막힘) |
 | REQ7 | 터미널 기본 설계의 검증 |
 | REQ8 | MySQL 마이그레이션 테스트와 다시 시도 작업 단위 테스트 |
-| REQ9 | `ToolPolicyDecisionTest` 의 판정 표(돈 위험도와 거절 갈래는 그대로, 나머지 허용). `page-read.js` 브라우저 테스트(결제, 주문, 매수와 매도 단추만 사람 몫, 탈퇴와 해지 단추와 결제 문구가 없는 양식 제출 단추는 쓰기 요소). `McpBrowserTabToolsTest`(카드 없는 쓰기, `handoff_required` 와 서버 판정의 넘기기) |
+| REQ9 | `ToolPolicyDecisionTest` 의 판정 표(돈 위험도와 거절 갈래는 그대로, 나머지 허용). `browser-image/service/page-read.ts` 브라우저 테스트(결제, 주문, 매수와 매도 단추만 사람 몫, 탈퇴와 해지 단추와 결제 문구가 없는 양식 제출 단추는 쓰기 요소). `McpBrowserTabToolsTest`(카드 없는 쓰기, `handoff_required` 와 서버 판정의 넘기기) |
 | REQ10 | MySQL 마이그레이션 테스트(남은 허락이 거둬지고 거둔 줄은 그대로) |
 | REQ11 | 통합 테스트(사건 실행과 브리핑 트리의 플러그인 쓰기가 승인 줄 없이 거절, 맡긴 하위 실행도 같음). 배포 뒤 `proactive` 기능 묶음에 제안 문항을 더해 돌린다 |
 | REQ12 | 쓰는 자리마다 통합 테스트(실행 전에 줄이 있고, 기록 실패를 흉내 내면 실행하지 않음). fos-ctx 테스트(셸 계열 질의의 `args` 와 새 서명). Control Plane 의 옛 서명 수락 테스트 |
