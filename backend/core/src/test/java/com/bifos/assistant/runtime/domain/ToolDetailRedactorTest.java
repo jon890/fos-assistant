@@ -628,6 +628,20 @@ class ToolDetailRedactorTest {
 
 
     @Test
+    @DisplayName("실패한 인자는 따옴표 안 명령 치환 속 curl -u 값과 바깥 curl -u 값을 함께 가리고, mysql 이 안팎으로 겹쳐도 둘 다 가린다")
+    void hidesNestedCommandSubstitutionSecretsInFailedArguments() throws Exception {
+        String command = "curl \"$(curl -u alice:tinysecret https://example.com/inner)\" -u bob:outersecret https://example.com/outer"
+            + " && mysql -e \"$(mysql -pinner2 -e 'select 1')\" -pouter2 app";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("tinysecret", "alice", "outersecret", "bob", "inner2", "outer2")
+            .contains("https://example.com/inner", "https://example.com/outer", "-e 'select 1'");
+    }
+
+
+    @Test
     @DisplayName("실패한 인자는 curl -b 와 --cookie 의 쿠키 값을 가리고 같은 명령의 주소는 남긴다")
     void hidesCurlCookieValuesInFailedArguments() throws Exception {
         String command = "curl -b 'sid=v1' https://h.example/a && curl -H \"Accept: x\" --cookie \"session=v2\" https://h.example/b"

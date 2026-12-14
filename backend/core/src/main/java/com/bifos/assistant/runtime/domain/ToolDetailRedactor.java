@@ -1,6 +1,8 @@
 package com.bifos.assistant.runtime.domain;
 
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -481,11 +483,40 @@ public final class ToolDetailRedactor {
             isQuerySecretName(match.group(2)) && !match.group(3).isEmpty()
                 ? match.group(1) + match.group(2) + "=" + HIDDEN
                 : match.group()));
-        for (Pattern option : List.of(CURL_USER, CURL_COOKIE, DOCKER_LOGIN_PASSWORD, SECRET_OPTION)) {
-            masked = option.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
+        for (Pattern option : List.of(CURL_USER, CURL_COOKIE, DOCKER_LOGIN_PASSWORD, SSHPASS_PASSWORD, MYSQL_PASSWORD)) {
+            masked = maskOptionOfEachCommand(option, masked);
         }
-        masked = SSHPASS_PASSWORD.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
-        return MYSQL_PASSWORD.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
+        return SECRET_OPTION.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
+    }
+
+
+    /**
+     * 명령 이름이 나오는 자리마다 따로 옵션 값을 찾아 모두 가린다. 따옴표 덩어리가 안쪽 명령 치환({@code "$(curl -u 값 …)"})까지 바깥 명령의
+     * 앞부분으로 읽어도, 안쪽 명령의 자리에서 다시 찾으므로 안쪽 값과 바깥 값이 함께 가려진다. {@code replaceAll} 은 찾은 글 뒤에서만 다시
+     * 찾아 안쪽 값을 놓친다.
+     */
+    private static String maskOptionOfEachCommand(Pattern option, String text) {
+        Matcher matcher = option.matcher(text);
+        List<int[]> values = new ArrayList<>();
+        int from = 0;
+        while (from < text.length() && matcher.find(from)) {
+            values.add(new int[] {matcher.end(1), matcher.end()});
+            from = matcher.start() + 1;
+        }
+        if (values.isEmpty()) {
+            return text;
+        }
+        values.sort(Comparator.comparingInt(range -> range[0]));
+        StringBuilder masked = new StringBuilder(text.length());
+        int written = 0;
+        for (int[] range : values) {
+            if (range[1] <= written) {
+                continue;
+            }
+            masked.append(text, written, Math.max(written, range[0])).append(HIDDEN);
+            written = range[1];
+        }
+        return masked.append(text, written, text.length()).toString();
     }
 
 
