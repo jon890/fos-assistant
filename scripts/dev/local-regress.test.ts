@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -24,7 +30,12 @@ import {
   parseEnvFile,
 } from "./local-stack/config.ts";
 import { allowed, allowedCreate } from "./local-stack/docker-proxy.ts";
-import { envText, withPluginLoadTimeout } from "./local-stack.ts";
+import {
+  envText,
+  removeManagedProfiles,
+  withPluginLoadTimeout,
+  withRootModel,
+} from "./local-stack.ts";
 
 const item = (question: string, status: string, failures: string[] = []) => ({
   bundle: "local-x",
@@ -155,6 +166,30 @@ test("Hermes 설정에 plugin 적재 한도를 한 번만 더한다", () => {
   );
   assert.ok(once.startsWith("plugins:\n  load_timeout_seconds: 120\n"));
   assert.equal(withPluginLoadTimeout(once), once);
+});
+
+test("model 절이 없는 옛 Hermes root 설정에만 Codex 기본 모델을 앞에 더한다", () => {
+  const old = "plugins:\n  enabled:\n    - dashboard-profile-api\n";
+  const fixed = withRootModel(old);
+  assert.ok(
+    fixed.startsWith(
+      "model:\n  provider: openai-codex\n  default: gpt-6-sol\nplugins:",
+    ),
+  );
+  assert.equal(withRootModel(fixed), fixed);
+  const own = "model:\n  provider: openrouter\n  default: x\n";
+  assert.equal(withRootModel(own), own);
+});
+
+test("DB 비우기는 Control Plane 이 만든 profile 만 지우고 사람이 만든 profile 은 남긴다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "profiles-"));
+  mkdirSync(join(dir, "local-admin"));
+  writeFileSync(join(dir, "local-admin/.fos-assistant-managed"), "");
+  mkdirSync(join(dir, "by-hand"));
+  assert.deepEqual(removeManagedProfiles(dir), ["local-admin"]);
+  assert.ok(!existsSync(join(dir, "local-admin")));
+  assert.ok(existsSync(join(dir, "by-hand")));
+  assert.deepEqual(removeManagedProfiles(join(dir, "none")), []);
 });
 
 test("compose env 파일은 JSON 값을 작은따옴표로 감싸고 나머지는 그대로 쓴다", () => {
