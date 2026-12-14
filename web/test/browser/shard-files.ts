@@ -28,9 +28,21 @@ export function shardFiles(
   const [index, count] = shard.split("/").map(Number);
   if (!/^\d+\/\d+$/.test(shard) || index < 1 || index > count)
     throw new Error(`브라우저 shard 번호가 잘못됐다: ${shard}`);
-  const files = readdirSync(dir, { recursive: true })
-    .filter((name) => name.endsWith(".spec.ts") && !ignore.includes(name))
-    .sort()
+  const names = readdirSync(dir, { recursive: true }).filter(
+    (name) => name.endsWith(".spec.ts") && !ignore.includes(name),
+  );
+  return splitFiles(dir, names, count)[index - 1].map(
+    (name) => new RegExp(filePattern(dir, name)),
+  );
+}
+
+export function filePattern(dir: string, name: string) {
+  return `^${RegExp.escape(join(dir, name))}$`;
+}
+
+export function splitFiles(dir: string, names: string[], count: number) {
+  const files = names
+    .toSorted()
     .map((name) => ({
       name,
       weight:
@@ -43,12 +55,12 @@ export function shardFiles(
     .sort((a, b) => b.weight - a.weight);
   const groups = Array.from({ length: count }, () => ({
     weight: 0,
-    files: [] as RegExp[],
+    files: [] as string[],
   }));
   for (const file of files) {
     const group = groups.reduce((a, b) => (a.weight <= b.weight ? a : b));
-    group.files.push(new RegExp(`^${RegExp.escape(join(dir, file.name))}$`));
+    group.files.push(file.name);
     group.weight += file.weight;
   }
-  return groups[index - 1].files;
+  return groups.map((group) => group.files);
 }

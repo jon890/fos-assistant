@@ -13,9 +13,18 @@
 ## 독립성과 대기
 
 로컬에서 인자 없이 `pnpm test:browser`를 실행하면 웹과 Control Plane을 한 번씩 빌드하고 모바일과 데스크톱을 나란히 돌린다.
-파일이나 옵션, 개발 서버, 고정 포트를 지정하면 한 실행에서 차례로 돌린다.
-로컬 병렬 실행은 폭마다, CI는 shard마다 웹 서버, Control Plane, H2 DB와 임시 파일을 따로 만든다.
-한 shard 안에서는 `workers: 1`을 유지한다. 서버 상태를 바꾸는 검사를 병렬로 돌리지 않는다.
+특정 파일이나 개발 서버, 고정 포트를 지정하면 한 실행에서 차례로 돌린다.
+로컬 전체 검사는 폭마다, CI는 shard 안의 묶음마다 웹 서버, Control Plane, H2 메모리 DB, 가짜 Hermes와 임시 파일을 따로 만든다.
+서버 상태를 함께 쓰는 묶음 안에서는 `workers: 1`로 차례로 검사한다.
+
+CI는 `BROWSER_SHARD`로 고른 파일을 예상 시간에 따라 다시 나눠 동시에 돌린다.
+`BROWSER_SHARD_PARALLEL`은 동시 실행할 묶음 수다. 기본은 2이고 1이면 나누지 않는다.
+병렬 실행은 Playwright의 `--list`로 얻은 테스트와 합친 결과를 대조한다. 누락이나 중복이 있거나 한 묶음이라도 실패하면 shard가 실패한다.
+저장소 루트에서 데스크톱 첫 shard만 확인하려면 다음처럼 실행한다.
+
+```bash
+BROWSER_SHARD=1/5 BROWSER_SHARD_PARALLEL=2 pnpm --dir web test:browser --project=desktop
+```
 
 - 다른 테스트가 만든 대화나 할 일을 다음 테스트의 준비 데이터로 쓰지 않는다.
   사용자 데이터는 `isolatedMember` fixture나 `helpers.ts`의 `isolatedUser`로 나눈다.
