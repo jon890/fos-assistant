@@ -1,20 +1,22 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { pageExpression } from "../../browser-image/service/page-read.ts";
-import {
-  financialDomains,
-  limits,
-} from "../../browser-image/service/read-values.ts";
+import { limits } from "../../browser-image/service/read-values.ts";
 
-const source = readFileSync(
-  new URL("../../browser-image/service/page-read.ts", import.meta.url),
+const pageReadScript = readFileSync(
+  new URL(
+    "../../backend/core/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java",
+    import.meta.url,
+  ),
   "utf8",
 );
 
-test("이미지 읽기 식의 생성 결과와 상한 및 금융 도메인을 대조한다", () => {
-  assert.match(source, /export function pageExpression/);
-  assert.match(pageExpression(), /MAX_TEXT/);
-  assert.equal(limits.MAX_TEXT, 20000);
-  assert.ok(financialDomains);
+test("Control Plane과 이미지의 페이지 읽기 상한이 같다", () => {
+  for (const [name, limit] of Object.entries(limits)) {
+    const match = pageReadScript.match(
+      new RegExp(`static final int ${name} = ([0-9_]+);`),
+    );
+    assert.ok(match, `${name} 상한이 Java에 있다`);
+    assert.equal(Number(match[1].replaceAll("_", "")), limit, name);
+  }
 });
