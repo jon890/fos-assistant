@@ -219,7 +219,12 @@ export class BrowserWindows {
         .map((t) => [t.targetId, t.openerId!]),
     );
     const pages = await this.cdp.pages(signal);
-    const hidden = this.hiddenPages(pages);
+    const snapshot = this.order.snapshot(
+      pages,
+      parents,
+      plugins,
+      this.hiddenPages(pages),
+    );
     for (const entry of [...this.entries]) {
       const page = pages.find((p) =>
         entry.id ? p.id === entry.id : p.url === entry.marker,
@@ -233,13 +238,21 @@ export class BrowserWindows {
         if ((await this.cdp.pages(signal)).some((p) => p.id === page.id))
           continue;
       }
+      // 사람이 전용 창을 먼저 닫아도 살아 있는 팝업이 어느 로그인에 속하는지 확인할 수 있어야 한다.
+      if (
+        !page &&
+        entry.kind === "dedicated" &&
+        entry.id &&
+        pages.some((p) => this.order.ancestors(p.id).includes(entry.id!))
+      )
+        continue;
       if (!page || this.stale.has(entry)) {
         this.entries.splice(this.entries.indexOf(entry), 1);
         this.stale.delete(entry);
         this.save();
       }
     }
-    return this.order.snapshot(pages, parents, plugins, hidden);
+    return snapshot;
   }
 
   /**

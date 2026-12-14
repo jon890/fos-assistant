@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -227,6 +227,60 @@ test("로그인과 표지 확인, 임시 탭의 명령이 멈추면 요청 중�
     await assert.rejects(result, { message: "timeout" }, op);
     assert.equal(await next, "next", op);
   }
+});
+
+test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하고 일반 창의 자식은 건드리지 않는다", async (t) => {
+  const pages = new Map([
+    ["popup", "login"],
+    ["child", "popup"],
+    ["other", "work"],
+  ]);
+  const targets = Object.assign(new EventEmitter(), {
+    send: async () => ({
+      targetInfos: [...pages].map(([targetId, openerId]) => ({
+        type: "page",
+        targetId,
+        openerId,
+      })),
+    }),
+  });
+  const browser = { newBrowserCDPSession: async () => targets };
+  const windows = testWindows(
+    t,
+    {
+      create: async (url) => ({ id: "login", url }),
+      pages: async () =>
+        [...pages.keys()].map((id) => ({
+          id,
+          url: "https://id.example.test/",
+        })),
+      close: async (id) => assert.ok(pages.delete(id)),
+    },
+    { get: async () => browser },
+  );
+  const signal = new AbortController().signal;
+  await windows.temporary("dedicated", signal);
+  const service = new LoginService(windows);
+  for (const id of ["login", "popup", "child", "other"])
+    service.watching.set(id, {
+      mode: "provider",
+      stop: () => service.watching.delete(id),
+    });
+  const close = (tabId: string) =>
+    service.run(
+      "login.close",
+      key,
+      sealedRequest("login.close", { ...base, tabId }),
+      signal,
+    );
+  await close("login");
+  assert.deepEqual([...pages.keys()], ["other"]);
+  assert.deepEqual([...service.watching.keys()], ["other"]);
+  await close("login");
+  assert.equal(windows.isLogin("login"), false);
+  await assert.rejects(close("work"), { message: "page_changed" });
+  assert.deepEqual([...pages.keys()], ["other"]);
+  assert.deepEqual([...service.watching.keys()], ["other"]);
 });
 
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {

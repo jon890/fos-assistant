@@ -191,7 +191,23 @@ export class LoginService {
       return { marked };
     }
     const tab = tabs.find((t) => t.id === r.tabId);
-    if (op === "login.close" && !tab) return { closed: true };
+    if (op === "login.close") {
+      const belongs = (id: string) =>
+        id === r.tabId || w.order.ancestors(id).includes(r.tabId);
+      const popups = tabs.filter((t) => t.id !== r.tabId && belongs(t.id));
+      if (tab || popups.length) check(w.isLogin(r.tabId));
+      const stop = await w.closeOpened(r.tabId);
+      try {
+        for (const [id, watch] of this.watching) if (belongs(id)) watch.stop();
+        for (const popup of popups.reverse()) await w.closeTemporary(popup.id);
+        if (tab) await w.closeTemporary(tab.id);
+      } finally {
+        await stop();
+      }
+      const remaining = await w.cdp.pages(signal);
+      check(!remaining.some((t) => belongs(t.id)));
+      return { closed: true };
+    }
     check(tab);
     if (op === "login.open") {
       check(!w.isLogin(tab.id) && tab.url === r.url && !w.loginId(r.opening));
@@ -200,28 +216,6 @@ export class LoginService {
     }
     const dedicated = w.isLogin(tab.id);
     check(dedicated === (r.purpose !== "work"));
-    if (op === "login.close") {
-      const stop = await w.closeOpened(tab.id);
-      try {
-        this.watching.get(tab.id)?.stop();
-        for (const popup of tabs
-          .filter((t) => w.order.ancestors(t.id).includes(tab.id))
-          .reverse()) {
-          this.watching.get(popup.id)?.stop();
-          await w.closeTemporary(popup.id);
-        }
-        await w.closeTemporary(tab.id);
-      } finally {
-        await stop();
-      }
-      const remaining = await w.cdp.pages(signal);
-      check(
-        !remaining.some(
-          (t) => t.id === tab.id || w.order.ancestors(t.id).includes(tab.id),
-        ),
-      );
-      return { closed: true };
-    }
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
