@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.taskknowledge.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import java.util.LinkedHashMap;
@@ -23,7 +24,7 @@ class Gov24PlaybookTest {
 
 
     @Test
-    @DisplayName("정부24 첫 화면과 로그인 화면에서 같은 발급 요령과 약관 안내를 찾는다")
+    @DisplayName("일반 대화에서 정부24 첫 화면과 로그인 화면의 발급 요령과 약관 안내를 함께 읽는다")
     void seedsIssuanceGuideAndTerms() {
         var flyway = Flyway.configure().dataSource(database).target(VERSION).load();
         flyway.migrate();
@@ -40,9 +41,12 @@ class Gov24PlaybookTest {
         Playbook book = PlaybookFormat.parse(SITE, files);
         assertThat(PlaybookFormat.siteKey("www.gov.kr", List.of(book))).contains(SITE);
         assertThat(PlaybookFormat.siteKey("https://plus.gov.kr/login/", List.of(book))).contains(SITE);
-        assertThat(book.sections()).extracting(Playbook.Section::key)
+        var sections = PlaybookRoutes.ordinary(new PlaybookSite(book, Map.of())).playbook().sections();
+        assertThat(sections).extracting(Playbook.Section::key)
             .contains("browser-issue", "browser-auth", "browser-options", "browser-blocks", "browser-result", PlaybookFormat.TERMS);
-        assertThat(book.sections()).filteredOn(section -> PlaybookFormat.TERMS.equals(section.key())).singleElement()
+        assertThat(sections).filteredOn(section -> "browser-auth".equals(section.key())).singleElement()
+            .satisfies(section -> assertThat(section.body()).contains("browser_simple_auth_request", "entry_opened", "browser_page_read"));
+        assertThat(sections).filteredOn(section -> PlaybookFormat.TERMS.equals(section.key())).singleElement()
             .satisfies(section -> assertThat(section.body().lines().findFirst().orElseThrow()).contains("정부24", "사전 허락", "로그인", "이용이 제한"));
     }
 
