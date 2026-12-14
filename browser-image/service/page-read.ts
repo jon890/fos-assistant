@@ -45,6 +45,13 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   const PAYMENT_LABEL =
     /결제|구매|주문|송금|이체|매수|매도|주식|매매|충전|checkout|\bpay\b|buy|purchase|\border\b|\bsell\b|\btrade\b/i;
   const visible = (el) => {
+    // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
+    const closed = el.closest("details:not([open])");
+    if (
+      closed &&
+      closed.querySelector(":scope > summary")?.contains(el) !== true
+    )
+      return false;
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return false;
     const style = getComputedStyle(el);
@@ -276,7 +283,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   let seen = 0;
   let payments = 0;
   let others = 0;
-  const locked = !readableAddress(location.href);
+
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
   const keySelector =
@@ -339,6 +346,47 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   ) {
     protectKeypad(overlay);
   }
+  // 상품의 구매 창과 실제 제출을 구분한다. 주소가 바뀌지 않는 주문서도 매 조작 직전에 다시 본다.
+  const paymentArea = Array.from(
+    document.querySelectorAll(
+      "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label]",
+    ),
+  ).some(
+    (el) =>
+      visible(el) &&
+      /^(주문서|주문\s*결제|결제\s*(수단|방법|정보|금액)|최종\s*결제|payment\s*(method|details)|checkout)/i.test(
+        clip(el.getAttribute("aria-label") || el.innerText),
+      ),
+  );
+  const paymentSubmit = Array.from(
+    document.querySelectorAll(keySelector + ",a[href],a[onclick]"),
+  ).some((el) => {
+    if (!visible(el)) return false;
+    const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
+    return (
+      /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
+        name,
+      ) &&
+      (paymentArea ||
+        (el.form && el.type === "submit") ||
+        (el.matches(keySelector) && !el.hasAttribute("aria-expanded")) ||
+        (el.tagName === "A" &&
+          (el.protocol === "javascript:" ||
+            el.getAttribute("href")?.trim() === "#" ||
+            el.hasAttribute("onclick"))))
+    );
+  });
+  const paymentScreen =
+    paymentSubmit ||
+    (paymentArea &&
+      (hasSecret ||
+        keypad.size > 0 ||
+        Array.from(
+          document.querySelectorAll(
+            "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
+          ),
+        ).some(visible)));
+  const locked = paymentScreen || !readableAddress(location.href);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
     /^https?:/i.test(address) && !readableAddress(address);
@@ -379,9 +427,39 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       ? input
       : null;
   };
+  // 결제 문구를 넓게 풀지 않는다. 펼침과 같은 출처의 주문서 이동은 사이트의 클릭 처리기를 부르지 않는다.
+  const purchaseEffect = (el, label) => {
+    if (
+      locked ||
+      protectedTarget(el) ||
+      el.disabled ||
+      el.closest("form") ||
+      el.hasAttribute("onclick") ||
+      el.hasAttribute("download") ||
+      el.hasAttribute("aria-pressed") ||
+      el.getAttribute("aria-disabled") === "true" ||
+      (el.innerText?.trim() && clip(el.innerText) !== label) ||
+      !/^(구매하기|바로구매|주문서로이동|주문서보기)$/.test(
+        label.replace(/\s/g, ""),
+      )
+    )
+      return null;
+    if (el.tagName === "SUMMARY" && el.parentElement?.tagName === "DETAILS")
+      return "purchase-details";
+    if (
+      el.tagName === "A" &&
+      el.protocol === "https:" &&
+      el.origin === location.origin &&
+      el.href === location.origin + el.pathname &&
+      /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(el.pathname)
+    )
+      return "purchase-link";
+    return null;
+  };
   // 구매 단추라도 양식과 무관하고 펼치기 동작이 명시된 경우에만 옵션 창을 열 수 있다.
   const opensOptions = (el, label) =>
-    /^(?:구매하기\s*){1,2}$/.test(label) &&
+    /^(?:(?:구매하기|바로\s*구매)\s*){1,2}$/.test(label) &&
+    (!el.innerText?.trim() || clip(el.innerText) === label) &&
     el.tagName === "BUTTON" &&
     !el.form &&
     !el.closest("form,[role=form]") &&
@@ -397,7 +475,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       Object.values(el.dataset).some((value) =>
         /^(buy|options?)[_-]open$/i.test(value),
       ));
-  const effectOf = (el, row) => {
+  const effectOf = (el, row, purchase) => {
     if (locked || protectedTarget(el)) return "locked";
     if (
       row.human_only ||
@@ -414,6 +492,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     const search = searchInput(form);
     // 읽기 전용 누르기의 범위는 서버가 정한다. 승인한 양식은 이 분류로 권한을 넓히지 않는다.
     const kindOfEffect = () => {
+      if (purchase) return purchase;
       if (row.click_kind && !form) return "wide";
       if (row.free_click && !form && tag === "button") return "expand";
       if (el.hasAttribute("onclick")) return "blocked";
@@ -467,7 +546,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     const label = labelOf(el, kind);
     const classified = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
     const optionOpener = classified === "payment" && opensOptions(el, label);
-    const reason = optionOpener ? null : classified;
+    const reason = classified;
     if (past) {
       more = true;
       if (!reason) continue;
@@ -493,7 +572,12 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     // 스크립트 링크는 쓰기 전용 단추로 다룬다. 실행할 코드를 이동 주소로 보내지 않는다.
     const scriptLink = kind === "link" && el.protocol === "javascript:";
     if (kind === "link" && el.href && !scriptLink) row.href = String(el.href);
-    if (reason) {
+    const purchase = optionOpener
+      ? "purchase-dialog"
+      : reason === "payment"
+        ? purchaseEffect(el, label)
+        : null;
+    if (reason && !purchase) {
       row.human_only = true;
       row.reason = reason;
     }
@@ -522,10 +606,11 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       }
       row.options = names;
     }
-    if (freeOf(el, kind, row, optionOpener)) row.free_click = true;
+    if (purchase !== "purchase-details" && freeOf(el, kind, row, optionOpener))
+      row.free_click = true;
     const clickKind = clickKindOf(el, kind, row);
-    if (clickKind && !scriptLink) row.click_kind = clickKind;
-    row.effect = effectOf(el, row);
+    if (clickKind && !purchase && !scriptLink) row.click_kind = clickKind;
+    row.effect = effectOf(el, row, purchase);
     elements.push(row);
     nodes.push(el);
   }
@@ -602,7 +687,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
         el.value = command.text;
         return { ok: el.value === command.text };
       }
-      if (row.effect.startsWith("details:")) {
+      if (/^(details|purchase-details):/.test(row.effect)) {
         el.parentElement.open = !el.parentElement.open;
         return { ok: true };
       }
@@ -724,6 +809,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   };
   inspect(document, 0);
   return {
+    payment_screen: paymentScreen,
     secret_filled: secretFilled,
     frames,
     frames_truncated: framesTruncated,

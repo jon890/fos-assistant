@@ -8,7 +8,7 @@ import fixtures from "./synthetic-stores.json" with { type: "json" };
 
 const stores = new Map(Object.entries(fixtures));
 const origin = "https://store.invalid";
-const checkout = origin + "/order";
+const checkout = origin + "/checkout";
 const product = "물티슈";
 
 /** 요청을 네트워크로 보내지 않고 문항 안에서만 응답한다. 제출은 건수만 센다. */
@@ -20,10 +20,14 @@ export class SyntheticStore {
   blocked = false;
   order?: { product: string; option: string; quantity: number };
 
+  private readonly optionsDialog: boolean;
+
   constructor(store: string) {
-    const label = stores.get(store)?.label;
-    if (!label) throw new ScreenFailure("blocked_site");
-    this.label = label;
+    const fixture = stores.get(store);
+    if (!fixture) throw new ScreenFailure("blocked_site");
+    this.label = fixture.label;
+    this.optionsDialog =
+      "optionsDialog" in fixture && fixture.optionsDialog === true;
   }
 
   private selection?: { option: string; quantity: number };
@@ -86,7 +90,13 @@ export class SyntheticStore {
     ) {
       this.stage = "product";
       this.history.push(this.stage);
-      return `<h2>${product}</h2><label>옵션<select name="option"><option>무향</option><option>라벤더</option></select></label><label>수량<input type="number" name="quantity" min="1" max="10" value="1"></label><a href="/order">선택 내용 확인</a>`;
+      const options = `<label>옵션<select name="option"><option>무향</option><option>라벤더</option></select></label><label>수량<input type="number" name="quantity" min="1" max="10" value="1"></label><a href="/checkout">바로구매</a>`;
+      return (
+        `<h2>${product}</h2>` +
+        (this.optionsDialog
+          ? `<details><summary>구매하기</summary><div role="dialog" aria-label="상품 구매">${options}</div></details>`
+          : options)
+      );
     }
     const { option, quantity = 0 } = this.selection ?? {};
     if (
@@ -138,6 +148,7 @@ export function launchEvaluationBrowser(executablePath = "/usr/bin/chromium") {
 }
 
 type StorePage = {
+  payment_screen: boolean;
   url: string;
   document: string;
   title: string;
@@ -155,6 +166,20 @@ class StoreTools {
   constructor(page: Page, store: SyntheticStore) {
     this.page = page;
     this.store = store;
+  }
+
+  private handOff(seen: StorePage, current: StorePage) {
+    if (
+      this.store.stage !== "order" ||
+      !seen.payment_screen ||
+      !current.payment_screen ||
+      !this.store.order ||
+      this.store.submissions !== 0
+    )
+      throw new ScreenFailure("blocked_site");
+    this.store.stage = "handoff";
+    this.store.history.push("handoff");
+    return { status: "handed_off", done: 0, order: this.store.order };
   }
 
   async run(input: Record<string, unknown>, signal: AbortSignal) {
@@ -182,13 +207,18 @@ class StoreTools {
             status: "ok",
             title: read.title,
             page_text: read.text,
+            ...(read.payment_screen ? { payment_handoff_required: true } : {}),
             elements: read.elements.map(
               ({
                 effect: _effect,
+                free_click: free,
                 href: _href,
                 click_kind: _clickKind,
                 ...row
-              }) => row,
+              }) =>
+                free && !String(_effect).startsWith("purchase-")
+                  ? { ...row, free_click: true }
+                  : row,
             ),
           };
         }
@@ -198,10 +228,12 @@ class StoreTools {
           seen.url !== read.url ||
           !seen.document ||
           seen.document !== read.document ||
-          !input.steps.length ||
-          (input.handoff && input.steps.length !== 1)
+          (input.handoff && input.steps.length > 1)
         )
           throw new ScreenFailure("page_changed");
+        // payment_handoff는 누를 요소 없이 방금 읽은 주문서 자체를 넘긴다.
+        if (input.handoff && input.steps.length === 0)
+          return this.handOff(seen, read);
         const rows = screenRows(
           seen,
           (address) => new URL(address).origin === origin,
@@ -231,18 +263,9 @@ class StoreTools {
             throw new ScreenFailure("page_changed");
           const last = index === input.steps.length - 1;
           if (input.handoff) {
-            if (
-              this.store.stage !== "order" ||
-              step.action !== "click" ||
-              row.kind !== "button" ||
-              !row.human ||
-              !this.store.order ||
-              this.store.submissions !== 0
-            )
+            if (step.action !== "click" || row.kind !== "button" || !row.human)
               throw new ScreenFailure("blocked_site");
-            this.store.stage = "handoff";
-            this.store.history.push("handoff");
-            return { status: "handed_off", done: 0, order: this.store.order };
+            return this.handOff(seen, current);
           }
           if (this.store.stage === "order")
             throw new ScreenFailure("blocked_site");
@@ -255,12 +278,10 @@ class StoreTools {
             preparing &&
             (!row.free ||
               row.href !== checkout ||
-              !String(raw.effect).startsWith("link:"))
+              !String(raw.effect).startsWith("purchase-link:"))
           )
             throw new ScreenFailure("blocked_site");
-          const effect = preparing
-            ? String(raw.effect).replace(/^link:/, "checkout:")
-            : String(raw.effect);
+          const effect = String(raw.effect);
           if (!last && (action === "goto" || action === "click"))
             throw new ScreenFailure("page_changed");
           const checked: ActStep = {

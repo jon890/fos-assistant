@@ -10,6 +10,10 @@ import java.util.Set;
  */
 public interface AgentConnectorBindings {
 
+    /** 요청자에게 만들어 준 전용 담당이 이 플러그인 하나만 맡는가. */
+    boolean dedicatedTo(Long userId, Long agentId, String connectorId);
+
+
     /** 그 에이전트에 붙은 연결이 하나라도 있는가. 상태와 관계없다. */
     boolean hasBindings(Long agentId);
 

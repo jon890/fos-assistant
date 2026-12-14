@@ -110,6 +110,12 @@ public class McpBrowserActPlan {
     }
 
 
+    public static Map<String, Object> paymentRequired() {
+        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
+            ToolFailureText.alternative("payment_handoff_required", "payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다."));
+    }
+
+
     /**
      * 결제를 사람에게 넘긴 동안이면 화면 조작(누르기, 조작, 열기)을 거절한다. 읽기와 새 탭 열기는 부르지 않는다
      * (docs/features/connectors/payment-handoff/design.md 의 「본인 확인 화면의 클릭 막기(REQ4, 스펙 DECISION24)」).
@@ -277,8 +283,19 @@ public class McpBrowserActPlan {
             return handOff(requests, caller, tabId, outcome.body().get("done"), true);
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
-            resources.text(BrowserToolText.PURCHASE_REFUSED_NEXT)))
+            resources.text("purchase_split_handoff".equals(status) ? BrowserToolText.PURCHASE_SPLIT_NEXT : BrowserToolText.PURCHASE_REFUSED_NEXT)))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));
+    }
+
+
+    /** 옵션을 열려다 주문서에 닿으면 주문 요약을 추측하지 않고 같은 탭을 즉시 넘긴다. */
+    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, PaymentHandoffs.Stage.ORDER_SHEET, null);
+        if (!opened.opened()) {
+            return paymentRequired();
+        }
+        return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", outcome.body().get("done"),
+            "message", opened.message())));
     }
 
 

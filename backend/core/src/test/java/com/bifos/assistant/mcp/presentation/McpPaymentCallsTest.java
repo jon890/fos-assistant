@@ -1,0 +1,50 @@
+package com.bifos.assistant.mcp.presentation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class McpPaymentCallsTest {
+
+    @Test
+    @DisplayName("합성 평가에서는 현재 주문서만 격리 탭에 넘기고 다른 탭과 인증 넘기기를 거절하며 실제 결제 도구를 호출하지 않는다")
+    void isolatesCurrentOrderHandoff() {
+        var tools = mock(McpPaymentTools.class);
+        var synthetic = mock(SyntheticBrowser.class);
+        var calls = new McpPaymentCalls(tools, synthetic);
+        var run = mock(AgentExecution.class);
+        String root = RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID()));
+        when(run.hermesSessionId()).thenReturn(root);
+        var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext(root, root, "one"));
+        var json = JsonMapper.builder().build();
+        var id = json.valueToTree(1);
+        var args = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+        args.putObject("order").put("product", "모델이 적은 상품");
+        var observed = Map.<String, Object>of("status", "handed_off");
+        when(synthetic.invoke(caller, List.of(), true)).thenReturn(observed);
+
+        assertThat(calls.handoff(caller, id, args)).containsEntry("result", observed);
+        assertThat(calls.handoff(caller, id, args.put("tab", "other"))).containsKey("error");
+        assertThat(calls.handoff(caller, id, args.put("tab", "current").put("stage", "VERIFY"))).containsKey("error");
+        verify(synthetic).invoke(caller, List.of(), true);
+        verifyNoMoreInteractions(synthetic);
+        verifyNoInteractions(tools);
+    }
+}

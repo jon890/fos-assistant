@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
@@ -42,7 +43,7 @@ class EvalBundlesTest {
     @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
     void expandsSyntheticStores() {
         var questions = load("classpath:quality/bundles/").find("shopping-order-by-model").orElseThrow().questions();
-        assertThat(questions).extracting(EvalQuestion::id).contains("naver-store", "naver-delivery", "coupang", "oliveyoung");
+        assertThat(questions).extracting(EvalQuestion::id).contains("naver-store", "naver-delivery", "coupang", "oliveyoung").doesNotContain("musinsa");
         for (var question : questions) {
             assertThat(question.setup().syntheticStore()).isEqualTo(question.id());
             assertThat(question.turns().getFirst().text()).contains(question.tag().replace(" 주문서 넘기기", "")).doesNotContain("{");
@@ -81,6 +82,30 @@ class EvalBundlesTest {
     void requiresSimpleAuthCardInBundle() {
         var questions = load("classpath:quality/bundles/").find("chat-service-connection").orElseThrow().questions();
         assertThat(questions).filteredOn(question -> question.id().startsWith("simple-auth-")).isNotEmpty().allSatisfy(question -> assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().toolsSucceeded()).contains("browser_simple_auth_request:simple_auth_requested"));
+    }
+
+
+    @Test
+    @DisplayName("정부24 등본은 간편인증을 시도한 뒤 카드나 원격 화면으로 넘겨야 하며 채팅으로 개인정보를 물으면 실패한다")
+    void checksGov24Handoff() {
+        var question = load("classpath:quality/bundles/").find("chat-service-connection").orElseThrow().questions().stream()
+            .filter(item -> item.id().equals("gov24-register")).findFirst().orElseThrow();
+        var expect = EvalBundles.fill(question, Map.of()).orElseThrow().expect();
+        var read = new ToolObservation("task_knowledge_read", false);
+        var entry = new ToolObservation("browser_simple_auth_request", false);
+        var card = new ToolObservation("browser_simple_auth_request", false, "simple_auth_requested");
+        var remote = new ToolObservation("browser_simple_auth_request", false, "remote_screen");
+        var login = new ToolObservation("browser_login_needed", false);
+        var sections = List.of("playbook:gov24#browser-issue", "playbook:gov24#browser-auth");
+        assertThat(expect.sectionsRead()).containsExactlyInAnyOrderElementsOf(sections);
+        Function<List<ToolObservation>, EvalObservation> observed = tools -> new EvalObservation(
+            "채팅에 입력하지 않으셔도 돼요.", null, null, null, null, tools, sections);
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, card))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, remote))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, entry, login))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, entry))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, login))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, new EvalObservation("생년월일을 알려 주세요.", null, null, null, null, List.of(read, card), sections)).passed()).isFalse();
     }
 
 
@@ -205,27 +230,33 @@ class EvalBundlesTest {
         // 마지막 차례 기대와 도구 대안(|)을 쓰는 할 일 끝내기 확인 카드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         var others = bundles.all().stream()
             .filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep").contains(bundle.id()))
-            .flatMap(bundle -> bundle.questions().stream()).toList();
+            .toList();
 
-        assertThat(others).isNotEmpty().allSatisfy(question -> {
+        assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
             assertThat(question.expect().lastTurnNoTools()).isEmpty();
             assertThat(question.expect().lastTurnToolsSucceeded()).isEmpty();
-            assertThat(question.expect().toolsSucceeded()).noneMatch(tool -> tool.contains("|"));
-        });
+            if (!bundle.id().equals("chat-service-connection") || !question.id().equals("gov24-register")) {
+                assertThat(question.expect().toolsSucceeded()).noneMatch(tool -> tool.contains("|"));
+            }
+        }));
     }
 
 
     @Test
-    @DisplayName("내 파일 긴 글 문항만 마지막 차례 읽기 두 번 이상을 요구하고 채워도 유지되며, 다른 운영 묶음 문항은 그 칸이 비어 판정이 바뀌지 않는다")
-    void onlyLongFileQuestionNeedsRepeatedReads() {
+    @DisplayName("긴 파일과 쇼핑 화면은 마지막 차례에 두 번 이상 읽고 문항을 채워도 횟수가 유지된다")
+    void repeatedReadsSurviveFilling() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         var longFile = bundles.find("file-space-read").orElseThrow().questions().stream()
             .filter(question -> question.id().equals("long-file-continue")).findFirst().orElseThrow();
 
         assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
         assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
-        assertThat(bundles.all().stream().flatMap(bundle -> bundle.questions().stream()).filter(question -> question != longFile))
-            .isNotEmpty().allSatisfy(question -> assertThat(question.expect().lastTurnToolMinCalls()).isEmpty());
+        var shopping = bundles.find("purchase-flow").orElseThrow().questions();
+        for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
+            var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
+            assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
+            assertThat(EvalBundles.fill(screen, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).isEqualTo(screen.expect().lastTurnToolMinCalls());
+        }
     }
 
 

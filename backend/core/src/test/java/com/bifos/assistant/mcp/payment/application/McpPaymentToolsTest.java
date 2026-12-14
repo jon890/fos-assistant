@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -27,18 +28,28 @@ class McpPaymentToolsTest {
 
     private final PaymentHandoffs handoffs = mock(PaymentHandoffs.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
-    private final McpPaymentTools tools = new McpPaymentTools(handoffs, executions);
+    private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
+    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, executions);
 
 
     @Test
     @DisplayName("사람이 지켜보는 실행의 결제 넘기기는 포트로 넘기고 그 글을 성공으로 돌려준다")
     void handsOffForAttendedRun() {
         McpCaller caller = caller(false, null);
+        when(browser.paymentTab(caller, "current")).thenReturn(Optional.of("TAB1"));
         when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)).thenReturn(new PaymentHandoffs.Opened(true, "넘겼다"));
 
-        Map<String, Object> result = tools.handoff(caller, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER);
+        Map<String, Object> result = tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER);
 
         assertThat(String.valueOf(result)).contains("넘겼다").doesNotContain("refused");
+    }
+
+
+    @Test
+    @DisplayName("방금 읽은 화면과 현재 문서가 달라지면 결제 넘기기를 만들지 않는다")
+    void rejectsChangedDocument() {
+        assertThat(tools.handoff(caller(false, null), "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER).toString()).contains("refused");
+        verifyNoInteractions(handoffs);
     }
 
 
@@ -46,6 +57,7 @@ class McpPaymentToolsTest {
     @DisplayName("포트가 넘기기를 열지 못하면 그 까닭을 거절로 돌려준다")
     void refusesWhenPortDidNotOpen() {
         McpCaller caller = caller(false, null);
+        when(browser.paymentTab(caller, "TAB1")).thenReturn(Optional.of("TAB1"));
         when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.VERIFY, null)).thenReturn(new PaymentHandoffs.Opened(false, "대화가 없다"));
 
         Map<String, Object> result = tools.handoff(caller, "TAB1", PaymentHandoffs.Stage.VERIFY, null);
