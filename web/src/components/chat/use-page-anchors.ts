@@ -22,6 +22,11 @@ type Options = {
   streamedAnswer: boolean;
   /** 끝부분 신호다. 이것이 바뀔 때만 맨 아래를 따라가거나 「새 메시지」 단추를 켠다 */
   tailVersion: string;
+  /**
+   * 대화 흐름의 카드 자리 신호다. 사람 차례가 된 일 카드를 옮기면 바뀐다. 메시지가 그대로여도 원래 자리가 한 줄로 줄어 위쪽 높이가 바뀌므로
+   * 읽던 위치를 다시 맞추고, 펼쳐지며 나타나는 동안의 높이 변화도 따라간다(work-in-view design "실패와 일관성")
+   */
+  placeVersion?: string;
   turns: Turn[];
   paging: MessagePaging;
   jumpTarget: number | null;
@@ -29,6 +34,9 @@ type Options = {
   takeJumpAsk?(messageId: number, turns: Turn[]): number | null | undefined;
   onVersionChange(slotId: number, index: number): void;
 };
+
+/** 카드를 옮긴 뒤 높이 변화를 따라가는 시간(ms)이다. `globals.css` 의 `--duration-slow` 보다 넉넉하게 둔다. */
+const PLACE_SETTLE_MS = 600;
 
 /** 화면 맨 위에 걸친 메시지와 스크롤 상자 위쪽에서 그 메시지까지의 거리다. */
 type Anchor = { id: string; offset: number };
@@ -66,6 +74,7 @@ export function usePageAnchors({
   sending,
   streamedAnswer,
   tailVersion,
+  placeVersion = "",
   turns,
   paging,
   jumpTarget,
@@ -130,10 +139,10 @@ export function usePageAnchors({
       setHasNewMessage(true);
     }
   }, [tailVersion, loading]);
-  // 앞선 기록을 붙이거나 구간을 채우면 읽던 메시지를 같은 자리에 둔다. 맨 아래를 따라가는 중이면 맨 아래에 둔다.
-  useLayoutEffect(() => {
+  /** 맨 아래를 따라가는 중이면 맨 아래에, 아니면 읽던 메시지를 적어 둔 자리에 둔다. */
+  const keepPlace = () => {
     const element = scrollRef.current;
-    if (!element || loading) return;
+    if (!element) return;
     if (shouldFollow.current) {
       element.scrollTop = element.scrollHeight;
     } else if (anchor.current) {
@@ -147,8 +156,34 @@ export function usePageAnchors({
         element.scrollTop += offset - anchor.current.offset;
       }
     }
+  };
+  // 앞선 기록을 붙이거나 구간을 채우면 읽던 메시지를 같은 자리에 둔다. 맨 아래를 따라가는 중이면 맨 아래에 둔다.
+  useLayoutEffect(() => {
+    if (!scrollRef.current || loading) return;
+    keepPlace();
     remember();
+    // keepPlace 와 remember 는 ref 만 읽는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turns, loading, paging.pages]);
+  // 카드를 옮기면 메시지가 그대로여도 위쪽 높이가 바뀐다. 그린 직후와, 펼쳐지며 나타나는 동안(접힘 움직임 시간)의 높이 변화마다 자리를 맞춘다.
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!scrollRef.current || !content || loading || placeVersion === "")
+      return;
+    keepPlace();
+    const observer = new ResizeObserver(() => keepPlace());
+    observer.observe(content);
+    const timer = window.setTimeout(() => {
+      observer.disconnect();
+      remember();
+    }, PLACE_SETTLE_MS);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+    // keepPlace 와 remember 는 ref 만 읽는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeVersion, loading]);
   // 답을 풀어 그리는 동안 실제 높이는 뒤늦게 늘어난다. 끝난 답의 작업 과정을 펼친 것은 따라가지 않는다.
   useLayoutEffect(() => {
     const element = scrollRef.current;

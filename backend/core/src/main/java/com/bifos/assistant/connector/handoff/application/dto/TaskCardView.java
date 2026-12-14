@@ -33,6 +33,9 @@ import java.util.UUID;
  * @param partial 끝난 일 카드에서, 끝남인 줄의 보고에 반영하지 않은 칸이 남았다. 화면은 일부 끝남으로 보인다
  * @param plan 시작하지 않은 계획 카드(상태 {@code PLAN})의 계획. 그 밖은 null 이다(docs/features/agent/plan-preview/design.md 의 「카드 응답」)
  * @param conditions 계획으로 시작한 일 카드의 「조건:」 줄. 계획 없이 만든 일이나 조건이 없는 일은 null 이다
+ * @param movedAt 화면이 카드를 맨 아래로 옮길 기준 시각. 그 일에 딸린 사람 차례(넘기기, 승인, 질문, 상품 고르기와 구매 승인 카드)가 생긴 가장 늦은 시각이다. 사람
+ * 차례가 없었던 카드와 계획 카드는 null 이다(docs/features/agent/work-in-view/design.md 의 "인터페이스와 데이터")
+ * @param movedAfterMessageId {@code movedAt} 에 대화의 마지막이던 메시지 번호. 화면이 카드를 이 메시지 아래로 옮긴다. {@code movedAt} 이 없으면 null 이다
  */
 public record TaskCardView(
     Long taskId,
@@ -56,7 +59,9 @@ public record TaskCardView(
     String workTitle,
     boolean partial,
     WorkPlanView.Plan plan,
-    String conditions) {
+    String conditions,
+    Instant movedAt,
+    Long movedAfterMessageId) {
 
     public TaskCardView {
         subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
@@ -78,27 +83,43 @@ public record TaskCardView(
         Long resultExecutionId,
         TaskCardProgress progress) {
         this(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress,
-            null, null, false, null, List.of(), List.of(), null, List.of(), null, false, null, null);
+            null, null, false, null, List.of(), List.of(), null, List.of(), null, false, null, null, null, null);
+    }
+
+
+    /** 맨 아래로 옮길 기준 시각만 바꾼 카드다. */
+    public TaskCardView withMovedAt(Instant at) {
+        return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan,
+            conditions, at, movedAfterMessageId);
+    }
+
+
+    /** 옮겨 그릴 메시지 번호만 바꾼 카드다. */
+    public TaskCardView withMovedAfter(Long messageId) {
+        return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan,
+            conditions, movedAt, messageId);
     }
 
 
     /** 한 줄만 바꾼 카드다. */
     public TaskCardView withProgress(TaskCardProgress line) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions);
+            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId);
     }
 
 
     /** 작업 이름만 바꾼 카드다. */
     public TaskCardView withTitle(String name) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, name, asks, workTitle, partial, plan, conditions);
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, name, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId);
     }
 
 
     /** 보는 맡긴 실행 번호만 바꾼 카드다. */
     public TaskCardView withDelegations(List<Long> ids) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids, title, asks, workTitle, partial, plan, conditions);
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId);
     }
 }

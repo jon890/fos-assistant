@@ -118,6 +118,10 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "paused_at", updatable = false)
     private Instant pausedAt;
 
+    /** 카드를 맨 아래로 옮길 기준 시각이다. 실행이 끝나 사람 손을 기다리며 멈춘 마지막 시각이고 지우지 않는다(work-in-view 설계 "인터페이스와 데이터"). */
+    @Column(name = "moved_at", updatable = false)
+    private Instant movedAt;
+
     @Column(name = "current_execution_id", updatable = false)
     private Long currentExecutionId;
 
