@@ -22,14 +22,14 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class WorkSubtaskReads {
 
-    private final WorkViews views;
-    private final SubtaskSteps steps;
-
-    /** 줄의 결과다. 대화가 요청자의 것인지는 부르는 쪽이 확인했다. */
     /** 마지막 줄만 읽을 때의 상한이다. 진행 중 카드의 최근 세 줄보다 넉넉하게 둔다. */
     static final int MAX_LAST = 20;
 
+    private final WorkViews views;
+    private final SubtaskSteps steps;
 
+
+    /** 줄의 결과다. 대화가 요청자의 것인지는 부르는 쪽이 확인했다. */
     public SubtaskResultView result(CurrentUser user, Long conversationId, Long workId, Long subtaskId) {
         return views.result(user.id(), conversationId, workId, subtaskId)
             .map(found -> new SubtaskResultView(found.subtaskId(), found.status().name(), mask(found.text())))
