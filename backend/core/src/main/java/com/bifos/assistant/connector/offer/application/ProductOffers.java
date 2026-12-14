@@ -400,7 +400,7 @@ public class ProductOffers {
 
     private OfferView view(ProductOffer offer, JsonNode snapshot, Instant now, Long root, UUID action) {
         return new OfferView(offer.publicId(), offer.statusAt(now).name(), offer.expiresAt(), root, snapshot,
-            publicChoice(offer), action, drafts.view(offer, now));
+            publicChoice(offer), action, drafts.view(offer, now), null);
     }
 
 

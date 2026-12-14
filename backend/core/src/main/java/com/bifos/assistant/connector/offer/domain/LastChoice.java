@@ -1,0 +1,218 @@
+package com.bifos.assistant.connector.offer.domain;
+
+import java.net.URI;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/** 마지막 선택의 봉인 원문이다. 조회 번호는 한 개정에서 한 번만 쓰며 사람의 선택을 대신하지 않는다. */
+public record LastChoice(long revision, Instant expiresAt, Selection selection, UUID lookupId, Terms terms,
+    Price price, String intent, Change change, Instant resumeAt) {
+
+    public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
+        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates) {
+        public Listing {
+            candidates = List.copyOf(candidates);
+            require(questionId != null && workId != null && subtaskId != null && Set.of("PREPARE", "BUY").contains(scope));
+            require(!candidates.isEmpty() && candidates.stream().map(Candidate::id).distinct().count() == candidates.size());
+            require(quantity > 0 && quantity <= 99 && (budgetKrw == null || budgetKrw >= 0));
+        }
+
+
+        public Candidate candidate(String id) {
+            return candidates.stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow(IllegalArgumentException::new);
+        }
+    }
+
+    public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
+        Long shippingKrw, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+        public Candidate {
+            text(id);
+            text(title);
+            text(store);
+            link(url);
+            if (imageUrl != null) {
+                link(imageUrl);
+            }
+            if (compareUrl != null) {
+                link(compareUrl);
+            }
+            require(priceKrw > 0 && (shippingKrw == null || shippingKrw >= 0) && (lastPriceKrw == null || lastPriceKrw >= 0));
+            options = List.copyOf(options);
+            require(options.stream().map(Variant::id).distinct().count() == options.size());
+            require(options.stream().map(o -> List.of(o.group(), o.label())).distinct().count() == options.size());
+        }
+
+
+        /** 묶음마다 한 값만 허용한다. 빠졌거나 품절인 옵션을 다른 값으로 바꾸지 않는다. */
+        long subtotal(Selection selected) {
+            require(available && id.equals(selected.candidateId()));
+            Set<String> unmatched = new HashSet<>(selected.optionIds());
+            Set<String> groups = new HashSet<>();
+            long unit = priceKrw;
+            for (Variant option : options) {
+                if (unmatched.remove(option.id())) {
+                    require(!option.soldOut() && option.extraKrw() != null && groups.add(option.group()));
+                    unit = Math.addExact(unit, option.extraKrw());
+                }
+            }
+            require(unmatched.isEmpty() && unit > 0 && options.stream().allMatch(o -> groups.contains(o.group())));
+            return Math.multiplyExact(unit, selected.quantity());
+        }
+    }
+
+    public record Variant(String id, String group, String label, String imageUrl, Long extraKrw, boolean soldOut) {
+        public Variant {
+            text(id);
+            text(group);
+            text(label);
+            if (imageUrl != null) {
+                link(imageUrl);
+            }
+        }
+    }
+
+    public record Selection(String candidateId, List<String> optionIds, int quantity, long pointsKrw, UUID cardId) {
+        public Selection {
+            text(candidateId);
+            optionIds = List.copyOf(optionIds);
+            require(optionIds.stream().distinct().count() == optionIds.size() && quantity > 0 && quantity <= 99 && pointsKrw >= 0);
+        }
+
+
+        boolean sameItem(Selection other) {
+            return candidateId.equals(other.candidateId) && optionIds.equals(other.optionIds) && quantity == other.quantity;
+        }
+    }
+
+    /** 카드 번호를 받지 않는다. 화면에서 읽은 발급사와 끝자리만 그 조회의 임의 번호에 연결한다. */
+    public record Card(UUID id, String issuer, String lastFour) {
+        public Card {
+            require(id != null && issuer != null && issuer.matches("[\\p{L} .&-]{1,40}") && lastFour != null && lastFour.matches("[0-9]{4}"));
+        }
+
+
+        public String label() { return issuer + " •••• " + lastFour; }
+    }
+
+    public record Terms(long shippingKrw, long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
+        Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready) {
+        public Terms {
+            cards = List.copyOf(cards);
+            require(shippingKrw >= 0 && discountKrw >= 0 && (balanceKrw == null || balanceKrw >= 0)
+                && (usableKrw == null || usableKrw >= 0) && (pointsSupported || balanceKrw == null && usableKrw == null));
+            require((cardsSupported || cards.isEmpty()) && cards.stream().map(Card::id).distinct().count() == cards.size()
+                && cards.stream().map(Card::label).distinct().count() == cards.size());
+        }
+
+
+        public long limit(long total) {
+            return balanceKrw == null || usableKrw == null ? 0 : Math.min(total, Math.min(balanceKrw, usableKrw));
+        }
+    }
+
+    public record Price(long orderTotalKrw, long chargeKrw) {
+        public Price {
+            require(orderTotalKrw >= 0 && chargeKrw >= 0 && chargeKrw <= orderTotalKrw);
+        }
+    }
+
+    public record Change(Price before, Price after, boolean pending, boolean declined) {
+    }
+
+
+    public static LastChoice open(Instant expiry) {
+        return new LastChoice(1, expiry, null, null, null, null, null, null, null);
+    }
+
+
+    public LastChoice preview(Listing listing, Selection item, Instant now) {
+        require(intent == null && now.isBefore(expiresAt));
+        Candidate candidate = listing.candidate(item.candidateId());
+        if (item.optionIds().isEmpty() && !candidate.options().isEmpty()) {
+            require(candidate.available() && item.pointsKrw() == 0 && item.cardId() == null);
+            if (candidate.options().stream().map(Variant::group).distinct().count() < candidate.options().size()) {
+                return new LastChoice(revision + 1, expiresAt, item, null, null, null, null, null, null);
+            }
+            item = new Selection(item.candidateId(), candidate.options().stream().map(Variant::id).toList(), item.quantity(), 0, null);
+        }
+        candidate.subtotal(item);
+        UUID cardId = item.cardId();
+        if (item.pointsKrw() > 0 || cardId != null) {
+            require(terms != null && selection.sameItem(item) && item.pointsKrw() <= terms.limit(price.orderTotalKrw())
+                && (cardId == null || terms.cards().stream().anyMatch(card -> card.id().equals(cardId))));
+        }
+        return new LastChoice(revision + 1, expiresAt, item, UUID.randomUUID(), null, null, null, null, now);
+    }
+
+
+    public LastChoice report(Listing listing, UUID lookup, Terms read, Instant now) {
+        require(lookupId != null && lookupId.equals(lookup) && now.isBefore(expiresAt));
+        long subtotal = listing.candidate(selection.candidateId()).subtotal(selection);
+        long total = Math.subtractExact(Math.addExact(subtotal, read.shippingKrw()), read.discountKrw());
+        require(total >= 0);
+        long points = selection.pointsKrw() <= read.limit(total) ? selection.pointsKrw() : 0;
+        Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), points, null);
+        return new LastChoice(revision + 1, expiresAt, current, null, read, new Price(total, total - points), null, null, null);
+    }
+
+
+    public boolean selectable(Listing listing) {
+        return terms != null && terms.ready() && intent == null && (listing.budgetKrw() == null || price.orderTotalKrw() <= listing.budgetKrw())
+            && ("PREPARE".equals(listing.scope()) || price.orderTotalKrw() == terms.limit(price.orderTotalKrw()) || !terms.cards().isEmpty());
+    }
+
+
+    public LastChoice choose(Listing listing, Selection item, String requested, Instant now) {
+        require(selectable(listing) && now.isBefore(expiresAt) && selection.sameItem(item) && listing.scope().equals(requested));
+        long total = price.orderTotalKrw();
+        require(item.pointsKrw() <= terms.limit(total));
+        long charge = total - item.pointsKrw();
+        if ("PREPARE".equals(requested)) {
+            require(item.pointsKrw() == 0 && item.cardId() == null);
+        } else {
+            require(charge == 0 ? item.cardId() == null : terms.cards().stream().anyMatch(card -> card.id().equals(item.cardId())));
+        }
+        return new LastChoice(revision + 1, expiresAt, item, null, terms, new Price(total, charge), requested, null, now);
+    }
+
+
+    /** 수락한 값만 다음 비교의 기준으로 삼는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
+    public LastChoice compare(Price observed, boolean humanConfirms) {
+        require("BUY".equals(intent) && (change == null || !change.pending() && !change.declined()));
+        require(observed.orderTotalKrw() - observed.chargeKrw() == selection.pointsKrw());
+        if (price.equals(observed)) {
+            return this;
+        }
+        boolean pending = !humanConfirms && (observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw());
+        return new LastChoice(revision + 1, expiresAt, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null);
+    }
+
+
+    public LastChoice confirm(boolean accept, Instant now) {
+        require(change != null && change.pending() && now.isBefore(expiresAt));
+        return new LastChoice(revision + 1, expiresAt, selection, null, terms, accept ? change.after() : price, intent,
+            new Change(change.before(), change.after(), false, !accept), accept ? now : null);
+    }
+
+
+    private static void link(String value) {
+        require(value != null && value.length() <= 2048);
+        URI uri = URI.create(value);
+        require("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getRawUserInfo() == null);
+    }
+
+
+    private static void text(String value) {
+        require(value != null && !value.isBlank() && value.length() <= 200 && value.chars().noneMatch(Character::isISOControl));
+    }
+
+
+    private static void require(boolean valid) {
+        if (!valid) {
+            throw new IllegalArgumentException("invalid purchase choice");
+        }
+    }
+}

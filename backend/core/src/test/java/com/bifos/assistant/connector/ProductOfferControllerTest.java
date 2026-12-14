@@ -42,7 +42,7 @@ class ProductOfferControllerTest {
     private static final UUID OFFER = UUID.fromString("019a0000-0000-7000-8000-000000000003");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final OfferView OPEN = new OfferView(OFFER, "OPEN", Instant.parse("2026-12-03T00:30:00Z"), 11L,
-        JSON.readTree("{\"v\":1,\"title\":\"두유\"}"), null, null, null);
+        JSON.readTree("{\"v\":1,\"title\":\"두유\"}"), null, null, null, null);
 
     private final ProductOffers offers = mock(ProductOffers.class);
     private final ConversationAccess conversations = mock(ConversationAccess.class);
@@ -108,7 +108,7 @@ class ProductOfferControllerTest {
     @DisplayName("취소는 카드를 취소한 상태로 돌려준다")
     void cancelReturnsCancelledCard() throws Exception {
         when(offers.cancel(MEMBER, OFFER)).thenReturn(new OfferView(OFFER, "CANCELLED", OPEN.expiresAt(), 11L, OPEN.snapshot(), null,
-            null, null));
+            null, null, null));
         mvc.perform(post("/api/v1/product-offers/{id}/cancel", OFFER))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"));

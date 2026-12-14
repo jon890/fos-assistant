@@ -156,6 +156,169 @@ components:
           format: uuid
         purchaseApproval:
           $ref: '#/components/schemas/PurchaseApprovalView'
+        lastChoice:
+          $ref: '#/components/schemas/LastChoiceView'
+    LastChoiceView:
+      type: object
+      x-log-fields: [stage, revision]
+      required: [stage, revision, expiresAt, intent, candidates, quantity, optionIds, loading, pointsKrw, canPreview, canCommit, canConfirmPrice, canCancel, canRetry]
+      properties:
+        stage:
+          $ref: '#/components/schemas/ChoiceStage'
+        revision:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+        intent:
+          $ref: '#/components/schemas/ChoiceIntent'
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferCandidate'
+        quantity:
+          type: integer
+          format: int32
+        budgetKrw:
+          type: integer
+          format: int64
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        loading:
+          type: boolean
+        conditions:
+          $ref: '#/components/schemas/ChoiceConditions'
+        pointsKrw:
+          type: integer
+          format: int64
+        cardId:
+          type: string
+          format: uuid
+        orderTotalKrw:
+          type: integer
+          format: int64
+        chargeKrw:
+          type: integer
+          format: int64
+        change:
+          $ref: '#/components/schemas/ChoicePriceChange'
+        canPreview:
+          type: boolean
+        canCommit:
+          type: boolean
+        canConfirmPrice:
+          type: boolean
+        canCancel:
+          type: boolean
+        canRetry:
+          type: boolean
+    OfferCandidate:
+      type: object
+      required: [id, title, store, url, priceKrw, available, options]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        store:
+          type: string
+        url:
+          type: string
+        imageUrl:
+          type: string
+        compareUrl:
+          type: string
+        priceKrw:
+          type: integer
+          format: int64
+        shippingKrw:
+          type: integer
+          format: int64
+        arrival:
+          type: string
+        lastPriceKrw:
+          type: integer
+          format: int64
+        lastPaidAt:
+          type: string
+        available:
+          type: boolean
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferVariant'
+    OfferVariant:
+      type: object
+      required: [id, group, label, soldOut]
+      properties:
+        id:
+          type: string
+        group:
+          type: string
+        label:
+          type: string
+        imageUrl:
+          type: string
+        extraKrw:
+          type: integer
+          format: int64
+        soldOut:
+          type: boolean
+    ChoiceConditions:
+      type: object
+      required: [shippingKrw, discountKrw, pointsSupported, cardsSupported, cards, ready]
+      properties:
+        shippingKrw:
+          type: integer
+          format: int64
+        discountKrw:
+          type: integer
+          format: int64
+        destination:
+          type: string
+        pointsSupported:
+          type: boolean
+        balanceKrw:
+          type: integer
+          format: int64
+        usableKrw:
+          type: integer
+          format: int64
+        cardsSupported:
+          type: boolean
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseCardChoice'
+        ready:
+          type: boolean
+    ChoicePriceChange:
+      type: object
+      required: [previousTotalKrw, previousChargeKrw, orderTotalKrw, chargeKrw]
+      properties:
+        previousTotalKrw:
+          type: integer
+          format: int64
+        previousChargeKrw:
+          type: integer
+          format: int64
+        orderTotalKrw:
+          type: integer
+          format: int64
+        chargeKrw:
+          type: integer
+          format: int64
+    ChoiceStage:
+      type: string
+      enum: [CANDIDATES, OPTIONS, READING, READY, CHOSEN, PRICE, DECLINED, EXPIRED, CLOSED]
+    ChoiceIntent:
+      type: string
+      enum: [PREPARE, BUY]
     PurchasePointsMode:
       type: string
       enum: [ALL, NONE]
