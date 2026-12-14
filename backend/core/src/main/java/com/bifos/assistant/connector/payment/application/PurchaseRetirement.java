@@ -194,7 +194,7 @@ public class PurchaseRetirement {
         if (pending) {
             row.refuse(ConnectorAction.TASK_STOPPED, now);
         } else if (alreadyUnknown && paid) {
-            row.confirmUnknownPaid("{\"status\":\"PURCHASE_CONFIRMED\"}", now);
+            bodies.confirmUnknownPaid(row, now);
         } else if (row.status() == ActionStatus.EXECUTING || row.status() == ActionStatus.WAITING) {
             if (!checking) {
                 bodies.fail(row, "resume_ended", null, now);
@@ -203,7 +203,7 @@ public class PurchaseRetirement {
                     row.resume(now);
                 }
                 if (paid) {
-                    row.confirmUnknownPaid("{\"status\":\"PURCHASE_CONFIRMED\"}", now);
+                    bodies.confirmUnknownPaid(row, now);
                 } else {
                     bodies.unknown(row, UNKNOWN, now);
                 }

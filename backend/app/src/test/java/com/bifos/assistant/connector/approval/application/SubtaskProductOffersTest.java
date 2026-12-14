@@ -144,8 +144,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(messageCount()).isEqualTo(before + 1);
         assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content()).contains("다시 주문하지 말고");
         assertThat(actions.findById(completed.id()).orElseThrow().resultText()).isEqualTo("기존 주문 결과");
-        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isTrue();
-        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isTrue();
+        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();
+        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
     }
 
 

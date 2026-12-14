@@ -349,10 +349,10 @@ public class ConnectorAction {
 
 
     /** 내역 확인으로 결제가 입증된 UNKNOWN 실행을 완료로 바꾼다. */
-    public void confirmUnknownPaid(String storedResult, Instant now) {
+    public void confirmUnknownPaid(String storedResult, Long keyId, Instant now) {
         require(ActionStatus.UNKNOWN);
         this.status = ActionStatus.SUCCEEDED;
-        sealResult(storedResult, null);
+        sealResult(storedResult, keyId);
         this.executedAt = now;
     }
 
