@@ -1533,6 +1533,7 @@ test(
           { code: "page_changed" },
           opener,
         );
+
         const form = await read();
         assert.equal(form.step(label, "click").target.human, true);
       }
@@ -1547,6 +1548,22 @@ test(
         const label = await page.locator("button").innerText();
         assert.equal(blocked.step(label, "click").target.human, true, html);
       }
+      // 합성 판매처가 옵션 창을 예고했지만 곧바로 같은 주소에 주문서를 그린다.
+      await page.setContent(`<button type="button" aria-haspopup="dialog" onclick="this.hidden=true;document.querySelector('section').hidden=false">구매하기</button>
+        <section hidden><h2>결제 수단</h2><button onclick="this.dataset.submitted='yes'">결제하기</button></section>`);
+      const dialog = await read();
+      const buy = dialog.step("구매하기", "click");
+      assert.match(String(buy.effect), /^purchase-dialog:/);
+      assert.equal(await dialog.perform(buy), 1);
+      const sheet = (await driver.read()) as { payment_screen: boolean };
+      assert.equal(sheet.payment_screen, true);
+      const pay = (await read()).step("결제하기", "click");
+      assert.equal(pay.target.human, true);
+      assert.equal(pay.effect, "locked");
+      assert.equal(
+        await page.getByText("결제하기").getAttribute("data-submitted"),
+        null,
+      );
       // 실제 판매처로 나가지 않고 같은 모의 응답을 주문 내역과 일반 글 주소에서 연다.
       for (const destination of [
         "https://pay.naver.com/pc/history",
@@ -1926,6 +1943,11 @@ test(
           });
         };
         assert.equal((await write("결제하기")).done, 0);
+        // 결제 링크가 있으면 일반 주소라도 잠긴다. 링크를 뺀 뒤에는 주문서 주소에서만 계속 잠긴다.
+        assert.equal((await write("저장")).done, 0);
+        await page
+          .getByText("결제하기", { exact: true })
+          .evaluate((el) => el.remove());
         for (const label of ["제목", "확인", "글쓰기", "저장"]) {
           assert.equal(
             (await write(label)).done,
@@ -2156,7 +2178,7 @@ test(
 );
 
 test(
-  "화면 서비스는 확정 전에 양식 값을 읽어도 POST와 결과 이동만 한 번 보내고 취소 뒤 다른 양식 제출은 막는다",
+  "화면 서비스는 결제 확정에만 한 번 제출하고 옵션 창에서는 같은 출처의 주문서로 직접 이동만 허용한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2166,6 +2188,7 @@ test(
       { content: selectorEngine() },
       { contentScript: true },
     );
+
     const browser = await chromium.launch({
       executablePath: process.env.TEST_CHROMIUM,
     });
@@ -2243,7 +2266,7 @@ test(
         }),
       );
       const driver = playwrightDriver(page, session, engine);
-      const action = async (label: string, effect: string) => {
+      const action = async (label: string, effect?: string) => {
         const raw = (await driver.read()) as {
           url: string;
           document: string;
@@ -2254,7 +2277,14 @@ test(
         const body = actBody({
           documentUrl: raw.url,
           document: raw.document,
-          steps: [{ action: "click", target: targetRow(row), effect }],
+          steps: [
+            {
+              action: "click",
+              target: targetRow(row),
+              effect:
+                effect ?? raw.elements.find((el) => el.ref === row.ref)?.effect,
+            },
+          ],
         });
         return () => service.run("screen.act", body, "tool", signal());
       };
@@ -2283,6 +2313,33 @@ test(
         "POST " + submit,
       ]);
       assert.equal(sent.length, 2);
+      const product = "https://shop.example.org/product";
+      const openOptions = async (destination: string) => {
+        await page.goto(product);
+        await page.setContent(
+          `<button type="button" aria-haspopup="dialog" onclick="location.href='${destination}'">구매하기</button>`,
+        );
+        return (await action("구매하기"))();
+      };
+      for (const blocked of [
+        submit,
+        checkout + "?submit=1",
+        "https://other.example.org/checkout",
+      ]) {
+        await openOptions(blocked);
+        assert.equal(denied.at(-1), "GET " + blocked);
+      }
+      assert.equal((await openOptions(checkout)).done, 1);
+      assert.deepEqual(sent, [
+        "POST " + submit,
+        "GET " + receipt,
+        "GET " + checkout,
+      ]);
+      assert.equal(page.url(), checkout);
+      assert.equal(
+        ((await driver.read()) as { payment_screen: boolean }).payment_screen,
+        true,
+      );
     } finally {
       await browser.close();
     }
@@ -2427,3 +2484,96 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
   assert.equal(events.listenerCount("Runtime.bindingCalled"), 0);
   assert.equal(events.listenerCount("Fetch.requestPaused"), 0);
 });
+
+test(
+  "구매하기는 옵션 창과 같은 출처 주문서에만 허용하고 결제·폼 제출·키패드는 사람에게 남긴다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `
+        <details><summary>구매하기</summary></details>
+        <button type="button" aria-haspopup="dialog">구매하기</button>
+        <a href="/checkout">바로 구매</a>
+        <nav><a href="/help">결제</a></nav>
+        <a href="/checkout?submit=1">바로구매</a>
+        <a href="https://other.invalid/checkout">구매하기</a>
+        <form><button>바로구매</button></form>
+        <button type="button" aria-expanded="false">결제하기</button>
+        <button>구매하기</button>
+        <input type="password"><div><button>1</button><button type="button" aria-haspopup="dialog">구매하기</button></div>
+      `,
+        }),
+      );
+      await page.goto("https://shop.example.com/product");
+      const read = (await page.evaluate(pageExpression())) as {
+        elements: { effect: string; human_only?: boolean }[];
+      };
+      assert.deepEqual(
+        read.elements.slice(0, 3).map((row) => row.effect.split(":")[0]),
+        ["purchase-details", "purchase-dialog", "purchase-link"],
+      );
+      for (const row of read.elements.slice(3)) {
+        assert.ok(row.human_only || row.effect === "locked");
+        assert.doesNotMatch(row.effect, /^purchase-/);
+      }
+      await page.setContent('<h2>결제 수단</h2><a href="/confirm">결제</a>');
+      const checkout = (await page.evaluate(pageExpression())) as {
+        payment_screen: boolean;
+      };
+      assert.equal(checkout.payment_screen, true);
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "결제하기 링크가 단추처럼 동작하면 제목이 일반 글이어도 쿠폰과 결제 수단, 동의 칸을 함께 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<div>상품</div>",
+        }),
+      );
+      await page.goto("https://shop.example.org/product");
+      for (const link of [
+        'href="#"',
+        'href="javascript:;"',
+        'href="/confirm" onclick="return false"',
+        'onclick="return false"',
+      ]) {
+        await page.setContent(`<div>결제 수단</div><button>쿠폰 사용</button>
+          <select aria-label="결제 수단"><option>카드</option></select>
+          <label><input type="checkbox">동의</label><a ${link}>결제하기</a>`);
+        const read = (await page.evaluate(pageExpression())) as {
+          payment_screen: boolean;
+          elements: { effect: string; label: string }[];
+        };
+        assert.equal(read.payment_screen, true, link);
+        assert.deepEqual(
+          read.elements.slice(0, 3).map((row) => row.effect),
+          ["locked", "locked", "locked"],
+          link,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);

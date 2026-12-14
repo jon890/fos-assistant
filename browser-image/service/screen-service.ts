@@ -358,6 +358,7 @@ export class ScreenService {
                   ? paymentNavigation(session, siteRules)
                   : null;
               let writing = false;
+              let openingOptions = false;
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 if (confirmation)
@@ -366,10 +367,13 @@ export class ScreenService {
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";
+                openingOptions =
+                  command.effect?.startsWith("purchase-dialog:") === true;
                 try {
                   return await click(command, timeout);
                 } finally {
                   writing = false;
+                  openingOptions = false;
                 }
               };
               const command = driver.command;
@@ -389,17 +393,33 @@ export class ScreenService {
                 session,
                 () => windows.closeOpened(id),
                 confirmation?.allowed ??
-                  (({ url, body, method }) => {
+                  (({ url, body, method, top, redirectedRequestId }) => {
                     allowSite(url, siteRules);
                     if (method === "POST" || body !== undefined)
                       return (
                         writing && method === "POST" && readableAddress(url)
                       );
+                    if (method !== "GET") return false;
+                    // 옵션 창 대신 주문서가 열려도 같은 출처의 최상위 주문서로 직접 가는 한 번만 받는다.
+                    if (openingOptions && top && !redirectedRequestId) {
+                      openingOptions = false;
+                      const sheet = new URL(url);
+                      if (
+                        sheet.protocol === "https:" &&
+                        sheet.origin === new URL(act.documentUrl).origin &&
+                        sheet.origin + sheet.pathname === url &&
+                        /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(
+                          sheet.pathname,
+                        )
+                      )
+                        return true;
+                    }
                     return (
                       readableAddress(url) ||
                       act.steps.some(
                         (step) =>
-                          step.effect?.startsWith("checkout:") &&
+                          (step.effect?.startsWith("checkout:") ||
+                            step.effect?.startsWith("purchase-link:")) &&
                           step.href === url,
                       )
                     );

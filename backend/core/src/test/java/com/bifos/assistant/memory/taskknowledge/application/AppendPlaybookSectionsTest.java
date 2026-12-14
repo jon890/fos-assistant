@@ -17,6 +17,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 class AppendPlaybookSectionsTest {
     /** 이 마이그레이션 바로 앞 버전이다. */
     private static final String BEFORE = "20261206142756";
+    private static final String APPEND = "20261206142758";
     private static final String MAIN = PlaybookFormat.documentKey("naver-shopping", PlaybookFormat.MAIN);
 
 
@@ -29,8 +30,8 @@ class AppendPlaybookSectionsTest {
         String seeded = jdbc.queryForObject("select content from memory where document_key = ?", String.class, MAIN);
         Long id = jdbc.queryForObject("select id from memory where document_key = ?", Long.class, MAIN);
 
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target(APPEND).load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target(APPEND).load().migrate();
 
         var row = jdbc.queryForMap("select content, revision from memory where id = ?", id);
         assertThat((String)row.get("CONTENT")).startsWith(seeded.stripTrailing()).contains("## 구매 단계 보고 {#purchase-steps}")
@@ -52,7 +53,7 @@ class AppendPlaybookSectionsTest {
             + "\n## 구매 단계 보고 {#purchase-steps}\n\n관리자가 먼저 적은 절이다.\n";
         jdbc.update("update memory set content = ?, revision = 3 where document_key = ?", edited, MAIN);
 
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target(APPEND).load().migrate();
 
         assertThat(jdbc.queryForMap("select content, revision from memory where document_key = ?", MAIN))
             .containsEntry("CONTENT", edited).containsEntry("REVISION", 3);
@@ -68,7 +69,7 @@ class AppendPlaybookSectionsTest {
         String seeded = jdbc.queryForObject("select content from memory where document_key = ?", String.class, MAIN);
         jdbc.update("update memory set retrieval = 'ARCHIVE' where document_key = ?", MAIN);
 
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target(APPEND).load().migrate();
 
         assertThat(jdbc.queryForMap("select content, revision from memory where document_key = ?", MAIN))
             .containsEntry("CONTENT", seeded).containsEntry("REVISION", 1);
@@ -85,7 +86,7 @@ class AppendPlaybookSectionsTest {
         // 참고 파일 하나가 빠진 사이트는 파일 묶음 검사를 통과하지 못한다
         jdbc.update("delete from memory where document_key = ?", PlaybookFormat.documentKey("naver-shopping", "references/access.md"));
 
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target(APPEND).load().migrate();
 
         assertThat(jdbc.queryForMap("select content, revision from memory where document_key = ?", MAIN))
             .containsEntry("CONTENT", seeded).containsEntry("REVISION", 1);

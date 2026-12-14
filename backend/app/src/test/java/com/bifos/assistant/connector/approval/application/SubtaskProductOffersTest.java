@@ -94,7 +94,6 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     ConnectorExecutionClaims claims;
     /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 판매처가 최종 결제 승인을 쓰지 못해 버린 답이다({@code ProductOfferIntakeService}). */
     static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
-    static final String PICK_FINAL_UNSUPPORTED = "이 판매처는 최종 결제 승인을 쓸 수 없어 사람이 고르게 카드를 열어 두었다.";
     static final String PICK = "{\"seller_url\":\"" + ProductOffersTest.SELLER_URL
         + "\",\"options\":{\"색상\":\"빨강\"},\"quantity\":2,\"reason\":\"delegated\"}";
     ObjectNode offer;
@@ -499,8 +498,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("담당의 pick 이 원문에 없는 판매처거나 모양이 틀리면 카드를 열어 두고, 판매처가 최종 결제 승인을 쓰지 못하면 버리고 열어 둔다")
-    void unusablePickLeavesOfferOpen() {
+    @DisplayName("원문과 다른 선택은 버리고 구매 선언이 없는 판매처의 유효한 선택은 승인 없이 브라우저로 이어 간다")
+    void unusablePickLeavesOfferOpen() throws Exception {
         useFinalPurchase();
         String missing = showCard(session, UUID.randomUUID().toString(),
             "{\"seller_url\":\"https://smartstore.naver.com/other/products/9\",\"quantity\":1,\"reason\":\"single\"}");
@@ -512,9 +511,14 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::offered).toList()).when(hermes).readCatalog();
         resetCache();
         String off = showCard(session, UUID.randomUUID().toString(), PICK);
-        assertThat(off).contains(PICK_FINAL_UNSUPPORTED);
-        assertThat(offers.list(user, conversationId()).getLast().status()).isEqualTo("OPEN");
-        assertThat(offers.list(user, conversationId()).getLast().choice()).isNull();
+        assertThat(off).contains("approval_resume");
+        var chosen = offers.list(user, conversationId()).getLast();
+        assertThat(chosen.status()).isEqualTo("CHOSEN");
+        assertThat(chosen.choice().path("by").stringValue()).isEqualTo("DELEGATED");
+        resumeChosenWork();
+        var next = resumes.resume(user, owners.resolve(profile, session, session), null, false, chosen.offerId());
+        assertThat(next).contains("browser_page_open", "payment_handoff", chosen.choice().path("url").stringValue());
+        assertThat(approvalRows()).isZero();
     }
 
 
@@ -742,10 +746,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    private void answerPreparation() {
+    private void resumeChosenWork() {
         // 고른 뒤 대기열에 들어간 작업을 시험 실행이 다시 맡는다.
         jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
         attachExecution(subtaskId, session);
+    }
+
+
+    private void answerPreparation() {
+        resumeChosenWork();
         doAnswer(invocation -> {
             offerArgs.set(invocation.getArgument(3));
             var asked = JSON.readTree((String)invocation.getArgument(3));

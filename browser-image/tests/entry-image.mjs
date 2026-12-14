@@ -20,7 +20,6 @@ async function until(work, ms = 4000) {
 
 const html = `
   <a href="javascript:void(window.opened=(window.opened||0)+1)" onclick="window.trusted=event.isTrusted">간편인증</a>
-  <a href="javascript:void(window.paid=1)">결제하기</a>
   <button onclick="window.renamed=(window.renamed||0)+1">공동인증서</button>
   <button onclick="location.href='${authorize}'">바로 승인</button>
   <button onclick="location.href='${otherSite}entry-far'">다른 사이트</button>
@@ -48,8 +47,13 @@ async function press(label, { before, change = {}, extra = {} } = {}) {
   });
   assert.equal(went.code, undefined, "여는 항목 화면으로 가기 실패");
   await until(() => page.evaluate("document.readyState === 'complete'"));
+  // 결제 실행 링크가 있는 화면은 일반 인증 화면과 분리한다.
+  const content =
+    label === "결제하기"
+      ? html + '<a href="javascript:void(window.paid=1)">결제하기</a>'
+      : html;
   await page.evaluate(
-    "document.body.innerHTML=" + JSON.stringify(html) + "; true",
+    "document.body.innerHTML=" + JSON.stringify(content) + "; true",
   );
   const read = await call("screen.read", { ...rules, ...extra });
   assert.equal(read.code, undefined, "누르기 전 읽기 실패");

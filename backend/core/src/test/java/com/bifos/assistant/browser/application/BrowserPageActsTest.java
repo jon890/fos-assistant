@@ -914,6 +914,34 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("사람 대화의 전용 조작만 옵션 창과 주문서 링크를 열고 결제는 누르지 않는다")
+    void opensOrderInAttendedChat() {
+        String elements = """
+            [{"ref":"e1","kind":"button","label":"구매하기","effect":"purchase-details:test"},
+             {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","free_click":true,"effect":"purchase-link:test"},
+             {"ref":"e3","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked"},
+             {"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test"},
+             {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test"}]""";
+        show(elements);
+        ScreenRead seen = tabs.read(OWNER, null, List.of());
+        var view = PageActScreen.seen(seen, List.of());
+        assertThat(seen.read().modelElements().get(1)).doesNotContainKeys("free_click", "effect", "href");
+        for (var step : List.of(PageStep.select("e4", "라벤더"), PageStep.type("e5", "2"))) {
+            var steps = List.of(step);
+            assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
+            assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isOne();
+        }
+        for (String ref : List.of("e1", "e3", "e2")) {
+            var steps = List.of(PageStep.click(ref));
+            assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
+            assertThat(acts.actApproved(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
+            assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isEqualTo("e3".equals(ref) ? 0 : 1);
+        }
+        assertThat(service.acts).extracting(act -> act.steps().getFirst().action()).containsExactly("select", "type", "click", "goto");
+    }
+
+
+    @Test
     @DisplayName("일반 도구와 승인 카드는 글과 설정을 저장하지만 같은 화면이 주문서로 등록되면 모든 단계가 막힌다")
     void writesOutsideCheckout() {
         String form = """
@@ -926,6 +954,11 @@ class BrowserPageActsTest {
         show(form);
         var steps = List.of(PageStep.type("e1", "공지"), PageStep.type("e2", "내용"), PageStep.select("e3", "소식"),
             PageStep.type("e4", "2"), PageStep.click("e5"), PageStep.click("e6"));
+        var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
+        for (var step : List.of(steps.get(2), steps.get(3))) {
+            var single = List.of(step);
+            assertThat(acts.shop(OWNER, view, screen(form, single), single, LOG).done()).as("상품 화면이 아닌 일반 양식").isZero();
+        }
         assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isEqualTo(steps.size());
         assertThat(act(form, steps, false).done()).isEqualTo(steps.size());
         assertThat(service.acts.getFirst().steps()).extracting(ActStep::effect).containsOnly("write");
