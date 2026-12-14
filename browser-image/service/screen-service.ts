@@ -1,6 +1,4 @@
 import type { CDPSession } from "playwright-core";
-import { financialDomains } from "./read-values.ts";
-import { orderSheetAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
@@ -344,6 +342,10 @@ export class ScreenService {
           try {
             signal.throwIfAborted();
             const actId = body.actId as string;
+            let openedTabId: string | undefined;
+            const delegated = act?.steps.every(
+              (step) => step.effect === "delegated",
+            );
             const driver = untilExpired(
               playwrightDriver(selected.page, session, selected.engine),
               () => signal.aborted,
@@ -360,7 +362,7 @@ export class ScreenService {
                   ? paymentNavigation(session, siteRules)
                   : null;
               let writing = false;
-              let openingOrder = false;
+
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 if (confirmation)
@@ -369,14 +371,11 @@ export class ScreenService {
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";
-                openingOrder = /^(purchase-dialog|purchase-script):/.test(
-                  command.effect ?? "",
-                );
+
                 try {
                   return await click(command, timeout);
                 } finally {
                   writing = false;
-                  openingOrder = false;
                 }
               };
               const command = driver.command;
@@ -394,34 +393,27 @@ export class ScreenService {
               };
               const guard = await fetchGuard(
                 session,
-                () => windows.closeOpened(id),
+                () =>
+                  windows.closeOpened(id, (child) => {
+                    if (!delegated || openedTabId || signal.aborted)
+                      return false;
+                    openedTabId = child;
+                    return true;
+                  }),
                 confirmation?.allowed ??
-                  (({ url, body, method, top, redirectedRequestId }) => {
+                  (({ url, body, method }) => {
                     allowSite(url, siteRules);
+                    if (delegated) return method === "GET" || method === "POST";
                     if (method === "POST" || body !== undefined)
                       return (
                         writing && method === "POST" && readableAddress(url)
                       );
                     if (method !== "GET") return false;
-                    // 구매 단추를 누르는 동안 최상위 주문서로 바로 가는 GET 한 번만 받는다.
-                    if (openingOrder && top) {
-                      openingOrder = false;
-                      if (
-                        !redirectedRequestId &&
-                        orderSheetAddress(
-                          act.documentUrl,
-                          url,
-                          financialDomains.orderSheetHosts,
-                        )
-                      )
-                        return true;
-                    }
                     return (
                       readableAddress(url) ||
                       act.steps.some(
                         (step) =>
-                          (step.effect?.startsWith("checkout:") ||
-                            step.effect?.startsWith("purchase-link:")) &&
+                          step.effect?.startsWith("checkout:") &&
                           step.href === url,
                       )
                     );
@@ -437,6 +429,7 @@ export class ScreenService {
                   siteRules,
                   () => this.taken(actId),
                   remaining,
+                  () => openedTabId !== undefined,
                 )
               : runEntry(
                   driver,
@@ -461,9 +454,28 @@ export class ScreenService {
                   afterUrl: selected.page.url(),
                 }));
             void running.catch(() => {});
+            const result = await Promise.race([running, expired.promise]);
+            // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.
+            if (delegated)
+              await Promise.all(guards.map((guard) => guard.stop()));
+            if (openedTabId) {
+              // 새 창은 열리자마자 빈 문서일 수 있다. 후속 읽기가 최초 이동보다 앞서지 않게 한다.
+              const child = await windows.session(openedTabId, signal);
+              await child?.page
+                .waitForURL((url) => /^https?:$/.test(url.protocol), {
+                  waitUntil: "domcontentloaded",
+                  timeout: Math.min(
+                    3000,
+                    Math.max(1, remaining() - STEP_MARGIN_MS),
+                  ),
+                })
+                .catch(() => {});
+              signal.throwIfAborted();
+            }
             return {
               tabId: id,
-              ...(await Promise.race([running, expired.promise])),
+              ...result,
+              ...(openedTabId ? { openedTabId } : {}),
             };
           } catch (error) {
             if (signal.aborted) throw new DeadlineExceeded();
