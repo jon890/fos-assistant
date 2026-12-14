@@ -2632,6 +2632,13 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: last
+        in: query
+        required: false
+        description: 있으면 마지막 그 줄만 일어난 순서로 준다. 1부터 20 사이로 맞춘다. 앞에 줄이 더 있으면 truncated 가 참이다
+        schema:
+          type: integer
+          format: int32
       responses:
         '200':
           description: OK
@@ -3871,7 +3878,7 @@ components:
           description: HELD 일 때 확인을 기다리며 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이거나 다른 까닭이면 null 이다
     TaskCardView:
       type: object
-      required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions]
+      required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId]
       description: 예약 작업과 아침 브리핑의 질문으로 생긴 일 카드는 workId만으로 식별한다. answerExecutionId와 anchorMessageId가 모두 비어 있으므로 대화 끝에 표시한다.
       properties:
         taskId:
@@ -3962,6 +3969,16 @@ components:
           type: string
           nullable: true
           description: 계획으로 시작한 일 카드의 "조건:" 줄. 계획 없이 만든 일이나 조건이 없는 일은 null 이다
+        movedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 카드가 마지막으로 사람 차례가 된 시각. 일 카드는 하위 작업이 실행을 마치고 사람 손을 기다리며 멈춘 가장 늦은 시각, 맡긴 일 카드는 넘기기를 띄운 가장 늦은 시각이고 사람 차례가 끝나도 남는다. 사람 차례가 없었던 카드와 계획 카드는 null 이다
+        movedAfterMessageId:
+          type: integer
+          format: int64
+          nullable: true
+          description: movedAt 에 대화의 마지막이던 메시지 번호. 답은 그 답을 만든 실행이 시작한 시각으로 본다. 화면은 이 메시지가 카드의 원래 자리보다 뒤면 카드를 이 메시지 아래로 옮긴다. movedAt 이 없으면 null 이다
     WorkPlanCard:
       type: object
       required: [state, plannedAt, expiresAt, questions, known, steps]

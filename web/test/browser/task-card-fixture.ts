@@ -21,6 +21,8 @@ export function taskCardFixture(
     partial: false,
     plan: null,
     conditions: null,
+    movedAt: null,
+    movedAfterMessageId: null,
     ...fields,
   };
 }

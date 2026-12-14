@@ -48,10 +48,14 @@ export type TaskCardActions = PlanCardActions & {
     card: TaskCard,
     subtaskId: number,
   ) => Promise<SubtaskResult | null>;
-  /** 일 카드 줄의 「작업 과정 보기」 를 처음 펼칠 때 그 줄의 작업 과정을 읽는다. 읽지 못하면 null 이다 */
+  /**
+   * 일 카드 줄의 「작업 과정 보기」 를 처음 펼칠 때 그 줄의 작업 과정을 읽는다. `last` 를 주면 마지막 그 줄만 읽는다(진행 중 줄의 최근 세 줄).
+   * 읽지 못하면 null 이다
+   */
   subtaskSteps?: (
     card: TaskCard,
     subtaskId: number,
+    last?: number,
   ) => Promise<SubtaskSteps | null>;
   /** 일 카드 안 질문 카드의 답을 보낸다. 그만두기처럼 이어 쓸 수 없는 대화에도 늘 준다. 없으면 질문 카드는 누를 수 없는 모양이다 */
   onAnswerAsk?: (
