@@ -613,7 +613,9 @@ function workflowJobs(): Map<string, string> {
 // 판정 job 은 자기 이름의 검사 job 만 기다려, 마지막 검사가 끝난 뒤 runner 를 기다리는 판정 job 이 하나만 남는다.
 test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 job 이 판정 값과 그 이름의 job 결과만 받는다", () => {
   const jobs = workflowJobs();
-  const judges = [...jobs.entries()].filter(([id]) => id.startsWith("required"));
+  const judges = [...jobs.entries()].filter(([id]) =>
+    id.startsWith("required"),
+  );
   assert.ok(judges.length > 0, "required-* 판정 job 이 없다");
   for (const { name, flag, works } of REQUIRED) {
     const found = judges.filter(([, body]) => {
