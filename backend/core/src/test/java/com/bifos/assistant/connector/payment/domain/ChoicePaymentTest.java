@@ -39,7 +39,7 @@ class ChoicePaymentTest {
 
 
     @Test
-    @DisplayName("같은 초에 찍힌 주문과 결제 내역은 제출보다 앞서 보이더라도 완료와 재제출을 모두 막는다")
+    @DisplayName("분이나 초 단위 표시와 시계 차이로 제출보다 5분까지 앞서 보이는 내역은 완료와 재제출을 모두 막는다")
     void sameSecondMayIncludeSubmission() {
         var flow = submitted(NOW.plusMillis(500));
         var order = new Line("컵", 18900L, 1, NOW, null, Source.ORDERS, "CONFIRMED", "A", List.of("색 흰색"), "ORDER_TOTAL");
@@ -47,7 +47,13 @@ class ChoicePaymentTest {
         assertThat(match(flow, order)).isEqualTo(Result.AMBIGUOUS);
         assertThat(match(flow, payment)).isEqualTo(Result.AMBIGUOUS);
         assertThat(match(flow, order, payment)).isEqualTo(Result.AMBIGUOUS);
-        assertThat(match(submitted(NOW.plusSeconds(1)), order, payment)).isEqualTo(Result.NONE);
+        var minuteOnly = submitted(NOW.plusSeconds(10));
+        assertThat(match(minuteOnly, order)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(match(minuteOnly, payment)).isEqualTo(Result.AMBIGUOUS);
+        var slowClock = submitted(NOW.plusSeconds(4));
+        assertThat(match(slowClock, order, payment)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(match(submitted(NOW.plusSeconds(300)), order, payment)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(match(submitted(NOW.plusSeconds(301)), order, payment)).isEqualTo(Result.NONE);
         assertThat(match(flow, order("A", 18900, "ORDER_TOTAL"))).isEqualTo(Result.FOUND);
     }
 
