@@ -1,6 +1,17 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.payment.application.PurchaseRetirement;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,6 +90,72 @@ import tools.jackson.databind.node.ObjectNode;
  * 하위 작업 실행으로 만든다.
  */
 class SubtaskProductOffersTest extends FinancialConnectorTestBase {
+    @Autowired
+    PurchaseRetirement retirement;
+
+
+    @Test
+    @DisplayName("이전 쇼핑 담당의 선택과 승인을 한 번만 닫고 예전 카드를 다시 눌러도 담당이나 주문을 되살리지 않는다")
+    void retireOldCardsOnce() {
+        showCard(UUID.randomUUID().toString());
+        UUID card = onlyCard().offerId();
+        var origin = owners.resolve(profile, session, session);
+        var pending = actions.saveAndFlush(oldApproval(origin));
+        jdbc.update("update product_offer set connector_id = 'naver-shopping' where user_id = ?", user.id());
+        jdbc.update("update connector_connection set connector_id = 'naver-shopping' where id = ?", connectionId);
+        jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
+        long before = messageCount();
+        retirement.sweep();
+        retirement.sweep();
+        assertThat(storedStatus(card)).isEqualTo("CANCELLED");
+        assertThat(actions.findById(pending.id()).orElseThrow().status()).isEqualTo(ActionStatus.REJECTED);
+        assertThat(subtaskStatus()).isEqualTo("STOPPED");
+        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
+        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();
+        assertThat(messageCount()).isEqualTo(before + 1);
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content()).contains("기본 비서");
+        assertThatThrownBy(() -> offers.choose(user, card, new OfferChoice(0, Map.of(), 1))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> offers.retry(user, card)).isInstanceOf(ApiException.class);
+        assertThat(runs.findById(origin.id())).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("결제 인증 중 결과를 확인할 수 없으면 재주문을 막고 완료된 주문 기록과 다른 담당은 그대로 둔다")
+    void preserveOldOrders() {
+        var origin = owners.resolve(profile, session, session);
+        var waiting = oldApproval(origin);
+        waiting.beginExecution(clock.instant());
+        waiting.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
+        waiting.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
+        actions.saveAndFlush(waiting);
+        var completed = oldApproval(origin);
+        completed.beginExecution(clock.instant());
+        completed.succeed("기존 주문 결과", null, clock.instant());
+        actions.saveAndFlush(completed);
+        long before = messageCount();
+        retirement.sweep();
+        retirement.sweep();
+        var result = actions.findById(waiting.id()).orElseThrow();
+        assertThat(result.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(result.handoff().closedAt()).isNotNull();
+        assertThat(messageCount()).isEqualTo(before + 1);
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content()).contains("다시 주문하지 말고");
+        assertThat(actions.findById(completed.id()).orElseThrow().resultText()).isEqualTo("기존 주문 결과");
+        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isTrue();
+        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isTrue();
+    }
+
+
+    private ConnectorAction oldApproval(AgentExecution origin) {
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS);
+        var row = ConnectorAction.decided(user.id(), ConnectorManifests.RETIRING, origin.agentId(), origin, "mcp__naver_shopping__fill_checkout",
+            "fill_checkout", decision, false, Sha256.hex(UUID.randomUUID().toString()), Sha256.hex("{}"), clock.instant());
+        row.awaitApproval(clock.instant().plusSeconds(300));
+        return row;
+    }
+
+
     @Autowired
     ConnectorPolicyService publicPolicy;
     @Autowired
@@ -184,16 +261,16 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("플러그인 후보의 담당자 선택을 무시하고 범용 후보로 같은 작업의 판매처를 바꾸지 않는다")
-    void pluginChoiceWaitsForHuman() {
+    @DisplayName("새 주문은 플러그인에 후보를 요청하지 않고 기본 비서가 보낸 후보만 받는다")
+    void onlyBrowserCandidatesForNewOrders() {
         var caller = withChoice("BUY");
-        assertThat(showCard(session, UUID.randomUUID().toString(), PICK)).contains("사람이 고를 카드");
-        assertThat(onlyCard().status()).isEqualTo("OPEN");
-        assertThat(candidates.receive(caller, cupListing())).contains("조회만");
-        var listed = onlyCard().lastChoice().candidates();
-        assertThat(listed.getFirst().id()).isEqualTo("seller-0");
-        assertThat(listed.getLast().store()).isEqualTo("다른몰");
-        assertThat(listed.getLast().available()).isFalse();
+        assertThat(showCard(session, UUID.randomUUID().toString(), PICK)).contains("기본 비서");
+        assertThat(offerCalls.get()).isZero();
+        assertThat(offers.list(user, conversationId())).isEmpty();
+
+        UUID id = openChoice(caller);
+        assertThat(onlyCard().offerId()).isEqualTo(id);
+        assertThat(onlyCard().lastChoice().candidates().getFirst().id()).isEqualTo("cup");
         assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
         assertThat(approvalRows()).isZero();
     }
@@ -282,7 +359,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("브라우저와 플러그인이 같은 질문에 후보를 동시에 보내도 한 경로의 카드만 열고 자동 선택하지 않는다")
+    @DisplayName("브라우저와 플러그인이 동시에 보내도 브라우저 카드만 열고 자동 선택하지 않는다")
     void concurrentCandidateSources() throws Exception {
         var caller = withChoice("BUY");
         var browser = new AtomicReference<String>();
@@ -294,8 +371,9 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(results).containsExactly(true, true);
         var card = onlyCard();
         assertThat(card.status()).isEqualTo("OPEN");
-        assertThat(List.of(browser.get(), plugin.get())).filteredOn(answer -> answer.contains(card.offerId().toString())).hasSize(1);
-        assertThat(List.of(browser.get(), plugin.get())).filteredOn(answer -> answer.contains("조회만")).hasSize(1);
+        assertThat(browser.get()).contains(card.offerId().toString());
+        assertThat(plugin.get()).contains("기본 비서");
+        assertThat(offerCalls.get()).isZero();
         assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
         assertThat(approvalRows()).isZero();
     }
@@ -343,15 +421,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("플러그인 정책 판정으로 후보를 먼저 읽으면 같은 질문에 뒤늦게 구매 권한을 등록하지 못한다")
+    @DisplayName("플러그인 후보 호출을 막아도 같은 질문에 뒤늦게 구매 권한을 등록하지 못한다")
     void pluginReadPreventsLatePurchase() {
         var caller = owners.resolve(profile, session, session);
         jdbc.update("update agent_execution set last_choice = true where id = ?", caller.id());
         assertThat(caller.externalReadAt()).isNull();
 
-        assertThat(showCard(session, UUID.randomUUID().toString(), null)).contains("조회만");
+        assertThat(showCard(session, UUID.randomUUID().toString(), null)).contains("기본 비서");
 
-        assertThat(offerCalls.get()).isOne();
+        assertThat(offerCalls.get()).isZero();
         assertThat(runs.findById(caller.id()).orElseThrow().externalReadAt()).isNotNull();
         var registered = tx().execute(status -> purchases.register(user.id(), caller.conversationId(), caller.id()));
         assertThat(registered).isEmpty();

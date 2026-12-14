@@ -14,6 +14,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface ConnectorConnectionRepository extends JpaRepository<ConnectorConnection, Long> {
 
+    List<ConnectorConnection> findByConnectorId(String connectorId);
+
+
     Optional<ConnectorConnection> findByUserIdAndConnectorId(Long userId, String connectorId);
 
 

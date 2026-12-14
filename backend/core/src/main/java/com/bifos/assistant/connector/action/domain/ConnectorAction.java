@@ -557,6 +557,13 @@ public class ConnectorAction {
     }
 
 
+    /** 읽지 못한 결제 상태는 원문을 보존하고 더 이상 자동으로 이어 가지 않는다. */
+    public void stopPaymentTimers() {
+        paymentWaitSince = null;
+        stopPaymentClock();
+    }
+
+
     /** 결제 묶음 상태를 봉인해 둔다. key 가 null 이면 암호화를 쓰지 않은 저장이다. 기다리는 상태가 아니면 {@code waitSince} 가 null 이다. */
     public void sealPaymentFlow(String stored, Long keyId, Instant waitSince) {
         if (paymentRootId == null || !paymentRootId.equals(id)) {
