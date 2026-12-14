@@ -50,7 +50,7 @@ PR 과 main push 는 빠른 검사만 돌아 약 10분 안에 끝내는 것을 �
 
 실행 48292328461 의 JUnit 보고서 합은 core 13.2분, app 17.5분이다. 이 합은 JVM 둘이 겹쳐 돌아 실제로 걸린 시간보다 길다. admin 모듈에는 단위 테스트가 없다.
 
-단위 검사는 `backend-unit-core`(`:core:test`)와 `backend-unit-app`(`:app:test`, `:admin:test`)로 나눠 한 job 의 matrix 에서 나란히 돈다. 필수 검사 이름 `backend` 와 브랜치 보호는 바꾸지 않는다. 갈래 상한은 30분이다. 나눔으로 동시 job 이 하나 늘지만, 이 검사가 PR 에서 가장 길어 그 비용을 받아들인다. 합성 loopback 이미지 준비는 app 갈래만 하고, 링크 경쟁 재현은 core 갈래만 한다. Gradle 캐시는 main 의 app 갈래만 저장한다. app 이 core 를 컴파일하므로 의존 범위가 더 넓다.
+단위 검사는 `backend-unit-core`(`:core:test`)와 `backend-unit-app`(`:app:test`, `:admin:test`)로 나눠 한 job 의 matrix 에서 나란히 돈다. 필수 검사 이름 `backend` 와 브랜치 보호는 바꾸지 않는다. 갈래 상한은 30분이다. 나눔으로 동시 job 이 하나 늘지만, 이 검사가 PR 에서 가장 길어 그 비용을 받아들인다. 링크 경쟁 재현은 core 갈래만 한다. Gradle 캐시는 main 의 app 갈래만 저장한다. app 이 core 를 컴파일하므로 의존 범위가 더 넓다.
 
 ### 대안 기각
 
