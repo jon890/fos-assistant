@@ -20,7 +20,7 @@ import {
   parseEnvFile,
 } from "./local-stack/config.ts";
 import { allowed, allowedCreate } from "./local-stack/docker-proxy.ts";
-import { withPluginLoadTimeout } from "./local-stack.ts";
+import { envText, withPluginLoadTimeout } from "./local-stack.ts";
 
 const item = (question: string, status: string, failures: string[] = []) => ({
   bundle: "local-x",
@@ -92,6 +92,10 @@ test("시나리오 파일은 반복 기본값이 3이고 로컬 묶음 id 는 lo
     JSON.stringify({ bundle: { id: "local-a" }, paths: ["web/"] }),
   );
   assert.equal(scenario.repeat, 3);
+  assert.equal(scenario.intervalMinutes, 0);
+  assert.throws(() =>
+    parseScenario("e", JSON.stringify({ useBundle: "x", intervalMinutes: -1 })),
+  );
   assert.equal(scenario.bundleId, "local-a");
   assert.throws(() =>
     parseScenario("b", JSON.stringify({ bundle: { id: "b" } })),
@@ -171,4 +175,11 @@ test("밤 실행 예약은 저장소 자리에서 --nightly 로 돈다", () => {
   writeFileSync(join(dir, "x.plist"), text);
   assert.ok(text.includes("<string>--nightly</string>"));
   assert.ok(text.includes("<key>WorkingDirectory</key><string>/repo</string>"));
+});
+
+test("compose env 파일은 JSON 값을 작은따옴표로 감싸고 나머지는 그대로 쓴다", () => {
+  assert.equal(
+    envText({ A: "1", ROOTS: '{"a":{"root":"/x"}}' }),
+    'A=1\nROOTS=\'{"a":{"root":"/x"}}\'\n',
+  );
 });

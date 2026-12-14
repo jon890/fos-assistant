@@ -52,6 +52,8 @@ export type Scenario = {
   name: string;
   title: string;
   repeat: number;
+  /** 반복 사이에 기다리는 분. 실제 사이트를 짧은 시간에 거듭 열어 계정이 잠기지 않게 한다 */
+  intervalMinutes: number;
   human: boolean;
   humanSteps: string[];
   paths: string[];
@@ -78,10 +80,15 @@ export function parseScenario(name: string, text: string): Scenario {
   const repeat = raw.repeat === undefined ? DEFAULT_REPEAT : Number(raw.repeat);
   if (!Number.isInteger(repeat) || repeat < 1)
     throw new RegressError(`${name}: repeat 는 1 이상의 정수다`);
+  const intervalMinutes =
+    raw.intervalMinutes === undefined ? 0 : Number(raw.intervalMinutes);
+  if (!Number.isFinite(intervalMinutes) || intervalMinutes < 0)
+    throw new RegressError(`${name}: intervalMinutes 는 0 이상이다`);
   return {
     name,
     title: typeof raw.title === "string" ? raw.title : name,
     repeat,
+    intervalMinutes,
     human: raw.human === true,
     humanSteps: Array.isArray(raw.humanSteps) ? raw.humanSteps.map(String) : [],
     paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
@@ -508,7 +515,7 @@ async function main(argv: string[]): Promise<number> {
   if (chosen.some((s) => s.bundleId?.startsWith("local-"))) {
     const up = spawnSync(
       process.execPath,
-      [join(ROOT, "scripts/dev/local-stack.ts"), "up"],
+      [join(ROOT, "scripts/dev/local-stack.ts"), "up", "backend"],
       { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] },
     );
     if (up.status !== 0) throw new RegressError("local-stack up 이 실패했다");
@@ -523,6 +530,14 @@ async function main(argv: string[]): Promise<number> {
   for (const scenario of chosen) {
     const repeat = repeatOverride ?? scenario.repeat;
     for (let round = 1; round <= repeat; round++) {
+      if (round > 1 && scenario.intervalMinutes > 0) {
+        console.error(
+          `[${scenario.name}] 실제 사이트를 거듭 열지 않게 ${scenario.intervalMinutes}분 기다린다`,
+        );
+        await new Promise((done) =>
+          setTimeout(done, scenario.intervalMinutes * 60_000),
+        );
+      }
       if (scenario.human && prompt) {
         console.error(
           `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
