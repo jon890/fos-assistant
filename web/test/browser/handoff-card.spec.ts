@@ -639,7 +639,7 @@ test("넘긴 화면의 주소가 바뀌면 한 줄이 「다 했어요를 눌러
   expect(ofType(fake.inputs, "tab")).toEqual([]);
 });
 
-test("상품 화면에서 멈추면 주문서를 채웠다고 알리지 않고 현재 화면을 확인하도록 안내한다", async ({
+test("추가 인증 단계에서는 주문서를 채웠다고 알리지 않고 인증을 안내한다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -654,11 +654,30 @@ test("상품 화면에서 멈추면 주문서를 채웠다고 알리지 않고 �
   ]);
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText("현재 화면을 확인해 주세요");
-  await expect(card).toContainText("옵션과 수량, 주문서의 최종 금액");
+  await expect(card).toContainText("추가 인증을 진행해 주세요");
+  await expect(card).toContainText("인증 화면에서 멈췄어요");
   await expect(card).not.toContainText("「내 브라우저」에서 결제해 주세요");
   await expect(card).toContainText("추가 인증은 직접 진행해 주세요");
   await expect(card).not.toContainText("주문서까지 채웠고");
+});
+
+test("승인 카드를 거치지 않은 주문서는 금액이 비어 있어도 직접 결제를 안내한다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  await routeHandoffs(page, conversationId, () => [
+    {
+      ...HANDOFF,
+      need: "PAYMENT",
+      finalAmountKrw: null,
+      expectedTotalKrw: null,
+    },
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("handoff-card");
+  await expect(card).toContainText("「내 브라우저」에서 결제해 주세요");
+  await expect(card).toContainText("주문서까지 채웠고");
+  await expect(card).not.toContainText("추가 인증");
 });
 
 test("주문서의 최종 금액을 확인하면 결제 단추 앞에서 멈췄다고 안내한다", async ({

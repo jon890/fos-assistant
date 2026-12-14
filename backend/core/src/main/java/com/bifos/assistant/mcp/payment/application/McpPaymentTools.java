@@ -49,7 +49,7 @@ public class McpPaymentTools {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
-        var target = browser.paymentTab(caller, tab);
+        var target = browser.paymentTab(caller, tab, stage == PaymentHandoffs.Stage.VERIFY);
         if (target.isEmpty()) {
             return refused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         }
