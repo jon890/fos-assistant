@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,8 +39,10 @@ public class CardLoginFinish {
      */
     public void confirmApproval(Long userId, UUID key, String stuckTab, Long origin) {
         if (follows.following(key).isPresent()) {
+            log.info("card login finish refused reason=following");
             throw BrowserLogins.busy();
         }
+        Instant refusedBefore = logins.entry(userId, key).map(found -> found.refusedWorkAt).orElse(null);
         if (stuckTab != null && origin != null) {
             try {
                 // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
@@ -53,6 +56,7 @@ public class CardLoginFinish {
             return;
         }
         if (!entry.lockSoon()) {
+            log.info("card login finish refused site={} reason=busy", entry.site);
             throw BrowserLogins.busy();
         }
         try {
@@ -61,10 +65,12 @@ public class CardLoginFinish {
             }
             String watched = entry.tab == null ? stuckTab : entry.working().tab();
             if (watched != null && (entry.approvalSeen || entry.shown == null) && waitsForApproval(entry, watched)) {
-                throw notDone();
+                throw notDone(entry, "approval screen");
             }
-            if (entry.pendingApproval() && !logins.confirmApproval(entry)) {
-                throw notDone();
+            // 바로 앞 카드 읽기가 이 요청에서 작업 탭을 보고 거절했으면 다시 열지 않는다. 아니면 사람이 누른 마침이라 한 번 본다
+            boolean checkedNow = entry.refusedWorkAt != null && !entry.refusedWorkAt.equals(refusedBefore);
+            if (entry.pendingApproval() && !logins.confirmApproval(entry, !checkedNow)) {
+                throw notDone(entry, entry.expiredBack ? "approval expired" : "work tab");
             }
         } finally {
             entry.lock.unlock();
@@ -79,7 +85,9 @@ public class CardLoginFinish {
     }
 
 
-    private static ApiException notDone() {
+    /** 마침을 거절한다. 거절 까닭을 남긴다. 주소와 화면 글, 받은 값은 남기지 않는다. */
+    private static ApiException notDone(LoginEntry entry, String reason) {
+        log.info("card login finish refused site={} reason={} step={}", entry.site, reason, entry.step);
         return new ApiException(ErrorCode.BROWSER_LOGIN_NOT_DONE, "the login is not finished yet");
     }
 
