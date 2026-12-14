@@ -162,6 +162,11 @@ function ElsewhereConversation({
             conversationId={line.conversationId}
             screenOpen={loginScreen === handoff.handoffId}
             error={error?.id === handoff.handoffId ? error.message : undefined}
+            onErrorClear={() =>
+              setError((previous) =>
+                previous?.id === handoff.handoffId ? null : previous,
+              )
+            }
             onScreenChange={(open) =>
               setLoginScreen(open ? handoff.handoffId : null)
             }
