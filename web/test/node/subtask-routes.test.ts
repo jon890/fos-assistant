@@ -98,6 +98,7 @@ async function load(
   }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
+    URL,
     module,
     exports: module.exports,
     require: (name: string) => dependencies[name] ?? webRequire(name),
@@ -132,9 +133,10 @@ async function result(
   answer: unknown,
   calls: unknown[] = [],
   kind: "result" | "steps" = "result",
+  search = "",
 ) {
   const route = await load(kind, answer, calls);
-  return route.GET(new Request("http://localhost/"), {
+  return route.GET(new Request(`http://localhost/${search}`), {
     params: Promise.resolve({
       conversationId: CONVERSATION,
       workId,
@@ -276,4 +278,20 @@ test("작업 과정 라우트는 서버의 작업 과정 경로를 읽어 계약
     (await result("7", "11", { truncated: false }, [], "steps")).status,
     502,
   );
+});
+
+test("작업 과정 라우트는 last 를 받으면 마지막 그 줄만 서버에 묻고, last 가 숫자가 아니면 400 이다", async () => {
+  const answer = { steps: [], truncated: true };
+  const calls: unknown[] = [];
+  const response = await result("7", "11", answer, calls, "steps", "?last=3");
+
+  assert.equal(response.status, 200);
+  assert.match(JSON.stringify(calls), /last/);
+  assert.match(JSON.stringify(calls), /3/);
+  const none: unknown[] = [];
+  assert.equal(
+    (await result("7", "11", answer, none, "steps", "?last=abc")).status,
+    400,
+  );
+  assert.deepEqual(none, []);
 });
