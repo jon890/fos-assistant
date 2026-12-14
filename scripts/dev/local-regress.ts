@@ -1,0 +1,688 @@
+#!/usr/bin/env node
+// 로컬 실제 검증 스택에서 시나리오를 실제 모델로 돌리고, 칸마다 통과 횟수와 비용을 남긴다.
+// 시나리오는 scripts/dev/scenarios/<기능>.json 하나가 기능 하나다. 형식과 쓰는 법은 scripts/dev/local-stack/README.md 가 갖는다.
+//
+//   node scripts/dev/local-regress.ts                      # 사람 없이 도는 시나리오 전체
+//   node scripts/dev/local-regress.ts --scenario chat-today-date --repeat 1
+//   node scripts/dev/local-regress.ts --changed            # 바꾼 파일에 걸린 시나리오만(PR 열기 전)
+//   node scripts/dev/local-regress.ts --with-human         # 사람 계정 칸도 돈다. 사람 단계 앞에서 멈춰 기다린다
+//   node scripts/dev/local-regress.ts schedule install     # 맥에서 밤마다 사람 없이 도는 칸 전체를 돌린다(launchd)
+//
+// 결과는 저장소 밖 결과 자리에 실행마다 남기고, 직전 실행과 비교해 새로 실패한 칸을 맨 위에 보인다.
+// 답 본문, 토큰, 개인 정보는 남기지 않는다. 평가 API 가 주는 판정 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+import { DATA_ROOT } from "./local-stack/config.ts";
+import {
+  BASE_URL,
+  LocalApiError,
+  adminToken,
+  call,
+} from "./local-stack/api.ts";
+import type { EvalView, ItemUsage } from "./run-eval.ts";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const SCENARIO_DIR = join(ROOT, "scripts/dev/scenarios");
+export const RESULT_ROOT =
+  process.env.FOS_LOCAL_REGRESS_HOME ??
+  join(homedir(), ".local/share/fos-assistant/regress");
+const POLL_MS = 5_000;
+/** 시나리오 한 번의 기다림 상한이다. 묶음의 문항 상한이 먼저 끊으므로 넉넉히 둔다. */
+const RUN_WAIT_MS = 60 * 60_000;
+export const DEFAULT_REPEAT = 3;
+const PLIST_LABEL = "com.fos-assistant.local-regress";
+const EVALUATION_PROFILE = "local-evaluation";
+const FRESH_PROFILE_WAIT_MS = 4 * 60_000;
+
+class RegressError extends Error {}
+
+/** 시나리오 파일의 모양이다. `bundle` 은 품질 묶음 형식 그대로이고, `useBundle` 은 운영 묶음 id 다. */
+export type Scenario = {
+  name: string;
+  title: string;
+  repeat: number;
+  /** 반복 사이에 기다리는 분. 실제 사이트를 짧은 시간에 거듭 열어 계정이 잠기지 않게 한다 */
+  intervalMinutes: number;
+  human: boolean;
+  humanSteps: string[];
+  paths: string[];
+  bundleId: string | null;
+  disabled: string | null;
+};
+
+export function parseScenario(name: string, text: string): Scenario {
+  const raw = JSON.parse(text) as Record<string, unknown>;
+  const bundle = raw.bundle as { id?: unknown } | undefined;
+  const bundleId =
+    typeof bundle?.id === "string"
+      ? bundle.id
+      : typeof raw.useBundle === "string"
+        ? raw.useBundle
+        : null;
+  const disabled = typeof raw.disabled === "string" ? raw.disabled : null;
+  if (bundleId === null && disabled === null)
+    throw new RegressError(
+      `${name}: bundle 이나 useBundle 이 없으면 disabled 까닭을 적는다`,
+    );
+  if (bundle && !String(bundle.id).startsWith("local-"))
+    throw new RegressError(`${name}: 로컬 묶음 id 는 local- 로 시작한다`);
+  const repeat = raw.repeat === undefined ? DEFAULT_REPEAT : Number(raw.repeat);
+  if (!Number.isInteger(repeat) || repeat < 1)
+    throw new RegressError(`${name}: repeat 는 1 이상의 정수다`);
+  const intervalMinutes =
+    raw.intervalMinutes === undefined ? 0 : Number(raw.intervalMinutes);
+  if (!Number.isFinite(intervalMinutes) || intervalMinutes < 0)
+    throw new RegressError(`${name}: intervalMinutes 는 0 이상이다`);
+  return {
+    name,
+    title: typeof raw.title === "string" ? raw.title : name,
+    repeat,
+    intervalMinutes,
+    human: raw.human === true,
+    humanSteps: Array.isArray(raw.humanSteps) ? raw.humanSteps.map(String) : [],
+    paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
+    bundleId,
+    disabled,
+  };
+}
+
+export function loadScenarios(dir: string = SCENARIO_DIR): Scenario[] {
+  return readdirSync(dir)
+    .filter((file) => file.endsWith(".json"))
+    .sort()
+    .map((file) =>
+      parseScenario(
+        file.replace(/\.json$/, ""),
+        readFileSync(join(dir, file), "utf-8"),
+      ),
+    );
+}
+
+/** 바꾼 파일 가운데 하나라도 시나리오의 경로 앞머리로 시작하거나 시나리오 파일 자신이면 고른다. */
+export function touches(scenario: Scenario, changed: string[]): boolean {
+  return changed.some(
+    (file) =>
+      file === `scripts/dev/scenarios/${scenario.name}.json` ||
+      scenario.paths.some((prefix) => file.startsWith(prefix)),
+  );
+}
+
+function changedFiles(base: string): string[] {
+  const run = (args: string[]) =>
+    spawnSync("git", args, { cwd: ROOT, encoding: "utf-8" })
+      .stdout.split("\n")
+      .filter(Boolean);
+  return [
+    ...new Set([
+      ...run(["diff", "--name-only", `${base}...HEAD`]),
+      ...run(["diff", "--name-only", "HEAD"]),
+      ...run(["ls-files", "--others", "--exclude-standard"]),
+    ]),
+  ];
+}
+
+// ---------- 결과 ----------
+
+/** 칸 하나(시나리오의 문항 하나)의 반복 결과다. */
+export type Cell = {
+  scenario: string;
+  question: string;
+  runs: number;
+  passed: number;
+  failures: string[];
+  elapsedMs: number;
+  executions: number;
+  toolCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  models: string[];
+};
+
+export type RunRecord = {
+  startedAt: string;
+  commit: string;
+  cells: Cell[];
+  skipped: { scenario: string; reason: string }[];
+};
+
+/** 판정 결과 없이 실패를 적을 칸이다. `failure` 를 주면 한 번 돈 실패 칸이다. */
+function emptyCell(scenario: string, question: string, failure?: string): Cell {
+  return {
+    scenario,
+    question,
+    runs: failure ? 1 : 0,
+    passed: 0,
+    failures: failure ? [failure] : [],
+    elapsedMs: 0,
+    executions: 0,
+    toolCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    models: [],
+  };
+}
+
+const cellKey = (cell: { scenario: string; question: string }) =>
+  `${cell.scenario}/${cell.question}`;
+
+/** 평가 한 번의 문항들을 칸에 더한다. 건너뛴 문항은 세지 않는다. */
+export function addEval(
+  cells: Map<string, Cell>,
+  scenario: string,
+  view: Pick<EvalView, "items">,
+): void {
+  for (const item of view.items) {
+    if (item.status === "SKIPPED") continue;
+    const key = cellKey({ scenario, question: item.question });
+    const cell = cells.get(key) ?? {
+      scenario,
+      question: item.question,
+      runs: 0,
+      passed: 0,
+      failures: [],
+      elapsedMs: 0,
+      executions: 0,
+      toolCalls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      models: [],
+    };
+    cell.runs += 1;
+    if (item.status === "PASSED") cell.passed += 1;
+    else
+      cell.failures.push(
+        item.failures.length > 0
+          ? item.failures.join(", ")
+          : (item.reasonCode ?? item.status),
+      );
+    cell.elapsedMs += item.elapsedMs;
+    const usage: ItemUsage | null | undefined = item.usage;
+    if (usage) {
+      cell.executions += usage.executions;
+      cell.toolCalls += usage.toolCalls;
+      cell.inputTokens += usage.inputTokens;
+      cell.outputTokens += usage.outputTokens;
+      for (const served of usage.served) {
+        const model = [served.provider, served.model].filter(Boolean).join("/");
+        if (model && !cell.models.includes(model)) cell.models.push(model);
+      }
+    }
+    cells.set(key, cell);
+  }
+}
+
+/**
+ * 이번에 한 번이라도 틀렸고 그 칸의 가장 최근 결과는 모두 통과였던 칸이다. 전에 없던 칸은 새 칸이라 넣지 않는다.
+ * 실행 하나가 아니라 칸마다 가장 최근 결과와 비교한다. 낮에 일부 시나리오만 돌린 실행이 밤 실행의 기준을 가리지 않게 하려는 것이다.
+ */
+export function newFailures(current: Cell[], previous: Cell[] | null): Cell[] {
+  if (!previous) return [];
+  const before = new Map(previous.map((cell) => [cellKey(cell), cell]));
+  return current.filter((cell) => {
+    const old = before.get(cellKey(cell));
+    return (
+      cell.passed < cell.runs && old !== undefined && old.passed === old.runs
+    );
+  });
+}
+
+export function render(record: RunRecord, fresh: Cell[]): string {
+  const lines = [
+    `# 로컬 회귀 ${record.startedAt}`,
+    "",
+    `commit ${record.commit.slice(0, 12)}`,
+    "",
+  ];
+  lines.push(
+    fresh.length > 0
+      ? `## 새로 실패한 칸 ${fresh.length}개`
+      : "## 새로 실패한 칸 없음",
+    "",
+  );
+  for (const cell of fresh)
+    lines.push(
+      `- ${cellKey(cell)}: ${cell.passed}/${cell.runs} 통과. ${cell.failures.join(" / ")}`,
+    );
+  lines.push(
+    "",
+    "## 칸마다 결과와 비용",
+    "",
+    "| 칸 | 통과 | 실패 내용 | 모델 | 모델 호출 | 도구 호출 | 입력 토큰 | 출력 토큰 | 걸린 시간(초) |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  );
+  for (const cell of record.cells)
+    lines.push(
+      `| ${cellKey(cell)} | ${cell.passed}/${cell.runs} | ${cell.failures.join(" / ") || "-"} | ${cell.models.join(", ") || "-"} | ${cell.executions} | ${cell.toolCalls} | ${cell.inputTokens} | ${cell.outputTokens} | ${Math.round(cell.elapsedMs / 1000)} |`,
+    );
+  const total = record.cells.reduce(
+    (sum, cell) => ({
+      in: sum.in + cell.inputTokens,
+      out: sum.out + cell.outputTokens,
+      calls: sum.calls + cell.executions,
+    }),
+    { in: 0, out: 0, calls: 0 },
+  );
+  lines.push(
+    "",
+    `합계: 모델 호출 ${total.calls}, 입력 토큰 ${total.in}, 출력 토큰 ${total.out}`,
+  );
+  if (record.skipped.length > 0) {
+    lines.push("", "## 돌리지 않은 시나리오", "");
+    for (const skip of record.skipped)
+      lines.push(`- ${skip.scenario}: ${skip.reason}`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+/** 지난 실행 기록을 오래된 것부터 읽는다. */
+function pastRecords(): RunRecord[] {
+  if (!existsSync(RESULT_ROOT)) return [];
+  return readdirSync(RESULT_ROOT)
+    .filter((name) => existsSync(join(RESULT_ROOT, name, "result.json")))
+    .sort()
+    .map(
+      (name) =>
+        JSON.parse(
+          readFileSync(join(RESULT_ROOT, name, "result.json"), "utf-8"),
+        ) as RunRecord,
+    );
+}
+
+/** 칸마다 가장 최근 결과다. 기록이 없으면 null 이다. */
+export function latestCells(records: RunRecord[]): Cell[] | null {
+  if (records.length === 0) return null;
+  const latest = new Map<string, Cell>();
+  for (const record of records)
+    for (const cell of record.cells) latest.set(cellKey(cell), cell);
+  return [...latest.values()];
+}
+
+// ---------- Control Plane 호출 ----------
+
+async function runEval(
+  token: string,
+  bundleId: string,
+  pin: Record<string, unknown>,
+): Promise<EvalView> {
+  const started = await call(token, "POST", "/admin/quality/evals", {
+    bundles: [bundleId],
+    ...pin,
+  });
+  if (started.status !== 202) {
+    const parsed = (await started.json().catch(() => ({}))) as {
+      code?: string;
+    };
+    throw new RegressError(
+      `평가를 시작하지 못했다: HTTP ${started.status} ${parsed.code ?? ""}`,
+    );
+  }
+  let view = (await started.json()) as EvalView;
+  const deadline = Date.now() + RUN_WAIT_MS;
+  while (view.status === "RUNNING") {
+    if (Date.now() > deadline)
+      throw new RegressError(`평가 ${view.publicId} 가 끝나지 않았다`);
+    await new Promise((done) => setTimeout(done, POLL_MS));
+    view = (await (
+      await call(token, "GET", `/admin/quality/evals/${view.publicId}`)
+    ).json()) as EvalView;
+  }
+  return view;
+}
+
+/** 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다. */
+async function ensureEvaluationUser(token: string): Promise<void> {
+  const profileDir = join(
+    DATA_ROOT,
+    "hermes-home/profiles",
+    EVALUATION_PROFILE,
+  );
+  const fresh = !existsSync(profileDir);
+  const createdAt = Math.floor(Date.now() / 1000);
+  const response = await call(token, "POST", "/admin/quality/evaluation-user", {
+    hermesProfile: EVALUATION_PROFILE,
+  });
+  if (response.status !== 200 && response.status !== 409)
+    throw new RegressError(
+      `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
+    );
+  if (!fresh) return;
+  await waitForMcpReconcile(createdAt);
+}
+
+/**
+ * 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 실패한 채 남는다.
+ * Hermes 의 주기적인 profile 맞추기가 다시 붙인다(2026-12-15 실측 1~2분). 그 전에 돌면 첫 칸이 도구 없이 끝나므로
+ * Hermes 기록에 그 profile 의 맞추기 줄이 나올 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다.
+ */
+async function waitForMcpReconcile(since: number): Promise<void> {
+  console.error(
+    "[local-regress] 평가 profile 을 새로 만들었다. Hermes 가 MCP 연결을 다시 맞출 때까지 기다린다",
+  );
+  const marker = `MCP servers reconciled with config (${EVALUATION_PROFILE})`;
+  const deadline = Date.now() + FRESH_PROFILE_WAIT_MS;
+  while (Date.now() < deadline) {
+    const logs = spawnSync(
+      "docker",
+      ["logs", "--since", String(since), "fos-local-hermes"],
+      { encoding: "utf-8" },
+    );
+    if (`${logs.stdout}${logs.stderr}`.includes(marker)) return;
+    await new Promise((done) => setTimeout(done, POLL_MS));
+  }
+  console.error(
+    "[local-regress] 경고: MCP 맞추기를 확인하지 못했다. 첫 칸이 도구 없이 실패할 수 있다",
+  );
+}
+
+// ---------- 밤 실행 예약 ----------
+
+/** 원래 checkout 의 자리다. 워크트리에서 불러도 같은 값이다. */
+function mainCheckout(): string {
+  const common = spawnSync(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    { cwd: ROOT, encoding: "utf-8" },
+  ).stdout.trim();
+  return dirname(common);
+}
+
+/**
+ * launchd 는 로그인 셸의 PATH 를 주지 않는다. 밤 실행이 부르는 docker, java, git 과 지금 node 의 폴더를 PATH 로 넣는다.
+ * java 는 Gradle 이 쓰는 Java 25 여야 하므로 지금 셸에서 찾은 것을 쓴다.
+ */
+function nightlyPath(): string {
+  const dirs = [dirname(process.execPath)];
+  for (const tool of ["docker", "java", "git"]) {
+    const found = spawnSync("sh", ["-c", `command -v ${tool}`], {
+      encoding: "utf-8",
+    }).stdout.trim();
+    if (!found)
+      throw new RegressError(`${tool} 을 찾지 못했다. 밤 실행에 필요하다`);
+    dirs.push(dirname(found));
+  }
+  dirs.push("/usr/bin", "/bin", "/usr/sbin", "/sbin");
+  return [...new Set(dirs)].join(":");
+}
+
+/** 예약 실행이 새 실패를 남기는 자리다. 코디네이터가 보는 원래 checkout 의 `.orch/` 아래다. */
+function alertDir(): string {
+  return join(mainCheckout(), ".orch/local-regress");
+}
+
+export function plist(
+  node: string,
+  script: string,
+  cwd: string,
+  logDir: string,
+  path: string,
+): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${PLIST_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array><string>${node}</string><string>${script}</string><string>--nightly</string></array>
+  <key>WorkingDirectory</key><string>${cwd}</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${path}</string></dict>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>${logDir}/nightly.log</string>
+  <key>StandardErrorPath</key><string>${logDir}/nightly.log</string>
+</dict>
+</plist>
+`;
+}
+
+function schedule(action: string | undefined): void {
+  const file = join(homedir(), "Library/LaunchAgents", `${PLIST_LABEL}.plist`);
+  if (action === "install") {
+    // 워크트리에서 예약하면 그 워크트리를 지운 뒤 밤 실행이 말없이 멈춘다. 원래 checkout 에서만 예약한다
+    if (resolve(ROOT) !== resolve(mainCheckout()))
+      throw new RegressError(
+        `밤 실행은 원래 checkout(${mainCheckout()})에서 예약한다. 워크트리를 지우면 예약이 멈추기 때문이다`,
+      );
+    mkdirSync(RESULT_ROOT, { recursive: true });
+    mkdirSync(dirname(file), { recursive: true });
+    spawnSync("launchctl", ["unload", file], { stdio: "ignore" });
+    writeFileSync(
+      file,
+      plist(
+        process.execPath,
+        join(ROOT, "scripts/dev/local-regress.ts"),
+        ROOT,
+        RESULT_ROOT,
+        nightlyPath(),
+      ),
+    );
+    if (
+      spawnSync("launchctl", ["load", file], { stdio: "inherit" }).status !== 0
+    )
+      throw new RegressError("launchctl load 실패");
+    console.log(`매일 03:00 에 ${ROOT} 에서 돈다. 예약 파일: ${file}`);
+  } else if (action === "remove") {
+    spawnSync("launchctl", ["unload", file], { stdio: "ignore" });
+    if (existsSync(file)) writeFileSync(file, "");
+    spawnSync("rm", ["-f", file]);
+    console.log("예약을 지웠다");
+  } else throw new RegressError("schedule install 이나 schedule remove 다");
+}
+
+// ---------- 실행 ----------
+
+const USAGE = `사용법: node scripts/dev/local-regress.ts [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--repeat <횟수>]
+                                        [--provider <provider> --model <모델> | --tier <단계>] [--nightly]
+       node scripts/dev/local-regress.ts schedule <install|remove>
+결과 자리: ${RESULT_ROOT}. 종료 코드: 0 모두 통과, 1 실패한 칸이 있다, 2 사용법이나 환경 오류`;
+
+async function main(argv: string[]): Promise<number> {
+  if (argv[0] === "schedule") {
+    schedule(argv[1]);
+    return 0;
+  }
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      scenario: { type: "string", multiple: true },
+      changed: { type: "boolean" },
+      base: { type: "string" },
+      "with-human": { type: "boolean" },
+      repeat: { type: "string" },
+      provider: { type: "string" },
+      model: { type: "string" },
+      tier: { type: "string" },
+      nightly: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  if (values.help) {
+    console.log(USAGE);
+    return 0;
+  }
+  const repeatOverride =
+    values.repeat === undefined ? null : Number(values.repeat);
+  if (
+    repeatOverride !== null &&
+    (!Number.isInteger(repeatOverride) || repeatOverride < 1)
+  )
+    throw new RegressError("--repeat 는 1 이상의 정수다");
+  if ((values.provider === undefined) !== (values.model === undefined))
+    throw new RegressError("--provider 와 --model 은 함께 준다");
+  const pin = values.model
+    ? {
+        model: {
+          provider: values.provider,
+          model: values.model,
+          reasoningEffort: null,
+        },
+      }
+    : values.tier
+      ? { tier: values.tier }
+      : {};
+
+  const record: RunRecord = {
+    startedAt: new Date().toISOString(),
+    commit: spawnSync("git", ["rev-parse", "HEAD"], {
+      cwd: ROOT,
+      encoding: "utf-8",
+    }).stdout.trim(),
+    cells: [],
+    skipped: [],
+  };
+  const changed = values.changed
+    ? changedFiles(values.base ?? "origin/main")
+    : null;
+  const chosen: Scenario[] = [];
+  for (const scenario of loadScenarios()) {
+    if (values.scenario && !values.scenario.includes(scenario.name)) continue;
+    if (changed && !touches(scenario, changed)) continue;
+    if (scenario.disabled)
+      record.skipped.push({
+        scenario: scenario.name,
+        reason: scenario.disabled,
+      });
+    else if (scenario.human && !values["with-human"])
+      record.skipped.push({
+        scenario: scenario.name,
+        reason: "사람 계정 칸이라 --with-human 일 때만 돈다",
+      });
+    else chosen.push(scenario);
+  }
+
+  if (chosen.length === 0)
+    throw new RegressError(
+      `돌릴 시나리오가 없다. 고른 조건에 맞는 시나리오가 없거나 모두 꺼져 있다(${record.skipped.map((skip) => skip.scenario).join(", ") || "없음"})`,
+    );
+  const health = await fetch(`${BASE_URL}/actuator/health`, {
+    signal: AbortSignal.timeout(5_000),
+  }).catch(() => null);
+  if (!health?.ok)
+    throw new RegressError(
+      "로컬 스택이 떠 있지 않다. node scripts/dev/local-stack.ts up 을 먼저 돌린다",
+    );
+  // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다
+  if (chosen.some((s) => s.bundleId?.startsWith("local-"))) {
+    const up = spawnSync(
+      process.execPath,
+      [join(ROOT, "scripts/dev/local-stack.ts"), "up", "backend"],
+      { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] },
+    );
+    if (up.status !== 0) throw new RegressError("local-stack up 이 실패했다");
+  }
+  const token = adminToken();
+  await ensureEvaluationUser(token);
+
+  const cells = new Map<string, Cell>();
+  const prompt = values["with-human"]
+    ? createInterface({ input: process.stdin, output: process.stderr })
+    : null;
+  for (const scenario of chosen) {
+    const repeat = repeatOverride ?? scenario.repeat;
+    for (let round = 1; round <= repeat; round++) {
+      if (round > 1 && scenario.intervalMinutes > 0) {
+        console.error(
+          `[${scenario.name}] 실제 사이트를 거듭 열지 않게 ${scenario.intervalMinutes}분 기다린다`,
+        );
+        await new Promise((done) =>
+          setTimeout(done, scenario.intervalMinutes * 60_000),
+        );
+      }
+      if (scenario.human && prompt) {
+        console.error(
+          `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
+        );
+        await prompt.question(
+          "준비되면 Enter 를 누른다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다: ",
+        );
+      }
+      console.error(`[${scenario.name} ${round}/${repeat}] 도는 중`);
+      try {
+        addEval(
+          cells,
+          scenario.name,
+          await runEval(token, scenario.bundleId!, pin),
+        );
+      } catch (error) {
+        const key = `${scenario.name}/(실행)`;
+        const cell = cells.get(key) ?? emptyCell(scenario.name, "(실행)");
+        cell.runs += 1;
+        cell.failures.push((error as Error).message.split("\n")[0]);
+        cells.set(key, cell);
+      }
+    }
+  }
+  prompt?.close();
+  // 돌았는데 판정한 칸이 하나도 없는 시나리오는 실패로 센다. 모든 문항이 건너뜀이면 아무것도 확인하지 못한 것이다
+  for (const scenario of chosen)
+    if (![...cells.values()].some((cell) => cell.scenario === scenario.name))
+      cells.set(
+        `${scenario.name}/(칸 없음)`,
+        emptyCell(
+          scenario.name,
+          "(칸 없음)",
+          "판정한 문항이 없다. 모든 문항이 건너뜀이다",
+        ),
+      );
+  record.cells = [...cells.values()];
+
+  const fresh = newFailures(record.cells, latestCells(pastRecords()));
+  const dir = join(RESULT_ROOT, record.startedAt.replace(/[:.]/g, "-"));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "result.json"),
+    JSON.stringify(record, null, 2) + "\n",
+  );
+  const text = render(record, fresh);
+  writeFileSync(join(dir, "report.md"), text);
+  console.log(text);
+  console.error(`결과: ${join(dir, "report.md")}`);
+  if (values.nightly && fresh.length > 0) {
+    const alerts = alertDir();
+    mkdirSync(alerts, { recursive: true });
+    writeFileSync(
+      join(alerts, `new-failures-${record.startedAt.slice(0, 10)}.md`),
+      text,
+    );
+  }
+  return record.cells.every((cell) => cell.passed === cell.runs) ? 0 : 1;
+}
+
+/** 밤 실행이 돌지 못했으면 그 까닭을 알림 자리에 남긴다. 아무 기록 없이 멈추면 코디네이터가 모른다. */
+function alertRunFailure(error: unknown): void {
+  const alerts = alertDir();
+  mkdirSync(alerts, { recursive: true });
+  const message = error instanceof Error ? error.message : String(error);
+  writeFileSync(
+    join(alerts, `run-failed-${new Date().toISOString().slice(0, 10)}.md`),
+    `# 로컬 회귀 밤 실행이 돌지 못했다\n\n${message}\n`,
+  );
+}
+
+if (import.meta.main) {
+  const argv = process.argv.slice(2);
+  main(argv).then(
+    (code) => process.exit(code),
+    (error: unknown) => {
+      if (argv.includes("--nightly")) alertRunFailure(error);
+      console.error(
+        error instanceof RegressError
+          ? `${error.message}\n\n${USAGE}`
+          : error instanceof LocalApiError
+            ? error.message
+            : error,
+      );
+      process.exit(2);
+    },
+  );
+}
