@@ -736,12 +736,9 @@ test("브라우저 폭별 shard 수와 필수 검사에서 조회하는 결과 �
       `shard: \\[${Array.from({ length: SHARDS }, (_, index) => index + 1).join(", ")}\\]`,
     ),
   );
-  assert.equal(
-    work.match(
-      new RegExp(`--shard=\\$\\{\\{ matrix.shard \\}\\}/${SHARDS}`, "g"),
-    )?.length,
-    2,
-  );
+  const shard = "${{ matrix.shard }}/" + SHARDS;
+  assert.ok(work.includes(`BROWSER_SHARD: ${shard}\n`));
+  assert.ok(work.includes(`--shard=${shard}\n`));
   assert.deepEqual(
     REQUIRED.filter((entry) => entry.shards).map((entry) => entry.shards),
     ["mobile", "desktop"],

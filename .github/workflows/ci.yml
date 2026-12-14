@@ -258,7 +258,7 @@ jobs:
       fail-fast: false
       matrix:
         project: [mobile, desktop]
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: [1, 2, 3, 4, 5]
     defaults:
       run:
         working-directory: web
@@ -309,9 +309,11 @@ jobs:
       # junit 결과는 테스트 시간 기록이다. 아래 연속 통과 단계는 이 파일을 덮지 않는다.
       - name: 브라우저 shard 검사
         env:
+          # 전체 실행은 파일별 예상 시간으로 나눈다. 아래 변경 파일 반복은 Playwright가 따로 나눈다.
+          BROWSER_SHARD: ${{ matrix.shard }}/5
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ runner.temp }}/test-times-browser-${{ matrix.project }}-${{ matrix.shard }}.xml
-        run: pnpm test:browser --project=${{ matrix.project }} --shard=${{ matrix.shard }}/7 --reporter=list,json,junit
+        run: pnpm test:browser --project=${{ matrix.project }} --reporter=list,json,junit
       # 전체 검사가 통과한 뒤에도 변경 spec과 매일 회귀 묶음은 재시도 없이 3회 연속 통과해야 한다.
       # JSON 결과는 마지막 단계의 결과로 바꿔, 반복 단계에서 실패한 spec도 기존 실패 이슈 집계에 들어간다.
       - name: 브라우저 변경 spec 연속 통과
@@ -321,7 +323,7 @@ jobs:
           BROWSER_REUSE_SHARD_BUILD: "1"
           BROWSER_STABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
-        run: node scripts/ci/browser-stability.mjs --project=${{ matrix.project }} --shard=${{ matrix.shard }}/7
+        run: node scripts/ci/browser-stability.mjs --project=${{ matrix.project }} --shard=${{ matrix.shard }}/5
       - name: 브라우저 JSON 결과
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
