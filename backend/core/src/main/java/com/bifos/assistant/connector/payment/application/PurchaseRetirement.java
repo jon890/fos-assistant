@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.offer.application.CheckoutDrafts;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.HashMap;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
@@ -49,6 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 이전 구매의 권한을 닫고 결과만 남긴다. profile과 연결 행은 운영에서 확인하고 해제할 때까지 유지한다. */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class PurchaseRetirement {
     private static final String ASK = "이전 쇼핑 요청을 실행하지 않고 닫았어요. 새 대화에서 기본 비서에게 다시 부탁해 주세요.";
     private static final String UNKNOWN = "이전 주문의 결제 결과를 확인하지 못했어요. 다시 주문하지 말고 쇼핑몰의 주문 내역과 결제 내역을 확인해 주세요.";
@@ -92,53 +95,62 @@ public class PurchaseRetirement {
             ActionStatus.PENDING).stream().filter(PurchaseRetirement::attaches).toList();
         attachments.forEach(row -> owners.add(row.userId()));
         for (Long owner : owners) {
-            var rows = unfinished.stream().filter(row -> owner.equals(row.userId())).toList();
-            Set<Long> paid = new HashSet<>();
-            for (var row : rows) {
-                if (needsCheck(row) && checks.confirmed(row)) {
-                    paid.add(row.id());
-                }
+            try {
+                retire(owner, unfinished, attachments, cards);
+            } catch (RuntimeException ex) {
+                log.warn("이전 쇼핑 요청을 정리하지 못했다 userId={} kind={}", owner, ex.getClass().getSimpleName());
             }
-            transactions.executeWithoutResult(status -> {
-                users.findByIdForUpdate(owner).orElseThrow();
-                Instant now = clock.instant();
-                Map<Long, String> messages = new HashMap<>();
-                Set<Long> affected = new HashSet<>();
-                for (var row : rows) {
-                    actions.findByIdForUpdate(row.id()).filter(a -> owner.equals(a.userId()) && RETIRING.equals(a.connectorId()))
-                        .ifPresent(a -> finish(a, paid.contains(a.id()) && sameAttempt(row, a), now, messages, affected));
-                }
-                attachments.stream().filter(row -> owner.equals(row.userId())).forEach(row -> actions.findByIdForUpdate(row.id())
-                    .filter(a -> owner.equals(a.userId()) && a.status() == ActionStatus.PENDING && attaches(a)).ifPresent(a -> {
-                        a.refuse(ConnectorAction.TASK_STOPPED, now);
-                        a.markDelivered(now);
-                        notifications.resolve(owner, NotificationKind.APPROVAL_REQUESTED, a.publicId());
-                        messages.putIfAbsent(a.conversationId(), ASK);
-                    }));
-                for (var row : cards) {
-                    if (!owner.equals(row.userId())) {
-                        continue;
-                    }
-                    conversations.findByIdForMessageWrite(row.conversationId());
-                    offers.findByPublicIdAndUserIdForUpdate(row.publicId(), owner)
-                        .filter(card -> RETIRING.equals(card.connectorId()) && card.actionId() == null).ifPresent(card -> {
-                            drafts.endForStop(card, false);
-                            if (card.closeForStop()) {
-                                messages.putIfAbsent(card.conversationId(), ASK);
-                                affected.add(executions.findSubtaskId(card.originExecutionId()));
-                            }
-                        });
-                }
-                disable(owner, affected, messages, now);
-                grants.revokeAllOfConnector(owner, RETIRING, now);
-                conversationGrants.revokeAllOfConnector(owner, RETIRING, now);
-                messages.forEach((conversation, text) -> {
-                    if (conversation != null) {
-                        notices.save(conversation, text);
-                    }
-                });
-            });
         }
+    }
+
+
+    private void retire(Long owner, List<ConnectorAction> unfinished, List<ConnectorAction> attachments, List<ProductOffer> cards) {
+        var rows = unfinished.stream().filter(row -> owner.equals(row.userId())).toList();
+        Set<Long> paid = new HashSet<>();
+        for (var row : rows) {
+            if (needsCheck(row) && checks.confirmed(row)) {
+                paid.add(row.id());
+            }
+        }
+        transactions.executeWithoutResult(status -> {
+            users.findByIdForUpdate(owner).orElseThrow();
+            Instant now = clock.instant();
+            Map<Long, String> messages = new HashMap<>();
+            Set<Long> affected = new HashSet<>();
+            for (var row : rows) {
+                actions.findByIdForUpdate(row.id()).filter(a -> owner.equals(a.userId()) && RETIRING.equals(a.connectorId()))
+                    .ifPresent(a -> finish(a, paid.contains(a.id()) && sameAttempt(row, a), now, messages, affected));
+            }
+            attachments.stream().filter(row -> owner.equals(row.userId())).forEach(row -> actions.findByIdForUpdate(row.id())
+                .filter(a -> owner.equals(a.userId()) && a.status() == ActionStatus.PENDING && attaches(a)).ifPresent(a -> {
+                    a.refuse(ConnectorAction.TASK_STOPPED, now);
+                    a.markDelivered(now);
+                    notifications.resolve(owner, NotificationKind.APPROVAL_REQUESTED, a.publicId());
+                    messages.putIfAbsent(a.conversationId(), ASK);
+                }));
+            for (var row : cards) {
+                if (!owner.equals(row.userId())) {
+                    continue;
+                }
+                conversations.findByIdForMessageWrite(row.conversationId());
+                offers.findByPublicIdAndUserIdForUpdate(row.publicId(), owner)
+                    .filter(card -> RETIRING.equals(card.connectorId()) && card.actionId() == null).ifPresent(card -> {
+                        drafts.endForStop(card, false);
+                        if (card.closeForStop()) {
+                            messages.putIfAbsent(card.conversationId(), ASK);
+                            affected.add(executions.findSubtaskId(card.originExecutionId()));
+                        }
+                    });
+            }
+            disable(owner, affected, messages, now);
+            grants.revokeAllOfConnector(owner, RETIRING, now);
+            conversationGrants.revokeAllOfConnector(owner, RETIRING, now);
+            messages.forEach((conversation, text) -> {
+                if (conversation != null) {
+                    notices.save(conversation, text);
+                }
+            });
+        });
     }
 
 
@@ -158,7 +170,8 @@ public class PurchaseRetirement {
     private static boolean needsCheck(ConnectorAction row) {
         var handoff = row.handoff();
         return row.status() == ActionStatus.EXECUTING || row.status() == ActionStatus.UNKNOWN
-            || row.status() == ActionStatus.WAITING && row.waiting() != null && "payment_auth".equals(row.waiting().step())
+            || row.status() == ActionStatus.WAITING && (row.waiting() != null && "payment_auth".equals(row.waiting().step())
+                || row.handoff() != null && row.handoff().need() == HandoffNeed.PAYMENT_AUTH)
             || row.paymentWaitSince() != null || row.paymentClockFrom() != null
             || handoff != null && handoff.closedAt() == null && (handoff.need() == HandoffNeed.PAYMENT
                 || handoff.need() == HandoffNeed.PAYMENT_AUTH || handoff.need() == HandoffNeed.TAB_CHECK);
@@ -177,8 +190,11 @@ public class PurchaseRetirement {
             return;
         }
         boolean pending = row.status() == ActionStatus.PENDING;
+        boolean alreadyUnknown = row.status() == ActionStatus.UNKNOWN;
         if (pending) {
             row.refuse(ConnectorAction.TASK_STOPPED, now);
+        } else if (alreadyUnknown && paid) {
+            bodies.succeed(row, "{\"status\":\"PURCHASE_CONFIRMED\"}", now);
         } else if (row.status() == ActionStatus.EXECUTING || row.status() == ActionStatus.WAITING) {
             if (!checking) {
                 bodies.fail(row, "resume_ended", null, now);
@@ -205,7 +221,9 @@ public class PurchaseRetirement {
             row.markDelivered(now);
         }
         if (checking) {
-            messages.merge(row.conversationId(), paid ? PAID : UNKNOWN, (previous, next) -> previous.equals(UNKNOWN) ? UNKNOWN : next);
+            if (!alreadyUnknown || paid) {
+                messages.merge(row.conversationId(), paid ? PAID : UNKNOWN, (previous, next) -> previous.equals(UNKNOWN) ? UNKNOWN : next);
+            }
         } else {
             messages.putIfAbsent(row.conversationId(), ASK);
         }
