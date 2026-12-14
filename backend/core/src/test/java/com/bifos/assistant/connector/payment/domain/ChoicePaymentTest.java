@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch.Result;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,7 @@ class ChoicePaymentTest {
         var retry = flow.withPhase(PaymentPhase.REOPENING).sendingAgain(attempt);
         assertThat(match(retry, order("A", 18900, "ORDER_TOTAL"))).isEqualTo(Result.FOUND);
         assertThat(match(retry, order("B", 19400, "ORDER_TOTAL"))).isEqualTo(Result.AMBIGUOUS);
-        assertThat(retry.resumedLookup(new PaymentFlow.Lookup(UUID.randomUUID(), java.util.Set.of(Source.ORDERS, Source.PAYMENTS),
+        assertThat(retry.resumedLookup(new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(Source.ORDERS, Source.PAYMENTS),
             PaymentEntry.RESUME, NOW, false)).retried()).isTrue();
     }
 

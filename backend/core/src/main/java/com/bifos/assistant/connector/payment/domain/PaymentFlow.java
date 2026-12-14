@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.domain;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -44,7 +45,7 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
 
     public static PaymentFlow submitting(Scope scope, ChoicePayment.Attempt attempt) {
         return new PaymentFlow(PaymentKind.LAST_CHOICE, scope, attempt.sentAt(), attempt.sheet(), attempt.sheet(), null, false,
-            PaymentPhase.RESUBMITTING, null, false, null, 0, false, false, null, false, new ChoicePayment(java.util.List.of(attempt)));
+            PaymentPhase.RESUBMITTING, null, false, null, 0, false, false, null, false, new ChoicePayment(List.of(attempt)));
     }
 
 

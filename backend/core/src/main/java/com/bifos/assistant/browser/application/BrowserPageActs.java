@@ -37,6 +37,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.ArrayList;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -128,7 +129,7 @@ public class BrowserPageActs {
     }
 
 
-    public PageActResult assigned(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, java.time.Instant since) {
+    public PageActResult assigned(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, Instant since) {
         return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of()), view.seen().documentUrl(), null, since);
     }
 
@@ -160,7 +161,7 @@ public class BrowserPageActs {
     }
 
 
-    private PageActResult act(Long userId, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope, java.time.Instant since) {
+    private PageActResult act(Long userId, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope, Instant since) {
         Objects.requireNonNull(approved.actLog(), "page act log");
         requireNotHeld(userId);
         Optional<RunningBrowser> running = tabs.running(userId);

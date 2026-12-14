@@ -120,7 +120,7 @@ public class McpPaymentTools {
 
     public static Map<String, Object> reportDefinition(boolean choice) {
         Map<String, Object> text = Map.of("type", "string", "maxLength", TEXT_MAX);
-        var fields = new java.util.LinkedHashMap<String, Object>(Map.of(
+        var fields = new LinkedHashMap<String, Object>(Map.of(
             "product", text,
             "amountKrw", Map.of("type", "integer", "minimum", 0),
             "quantity", Map.of("type", "integer", "minimum", 1),
@@ -134,7 +134,7 @@ public class McpPaymentTools {
             fields.put("amountKind", Map.of("type", "string", "enum", List.of("ORDER_TOTAL", "CHARGE")));
         }
         var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));
-        var report = new java.util.LinkedHashMap<String, Object>();
+        var report = new LinkedHashMap<String, Object>();
         report.put("lookupId", Map.of("type", "string", "format", "uuid"));
         report.put("readable", Map.of("type", "boolean"));
         report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));

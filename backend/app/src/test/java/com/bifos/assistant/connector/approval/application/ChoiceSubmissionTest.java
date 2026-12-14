@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -249,7 +250,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var order = order("컵", 0, 18900, true);
         var start = new CyclicBarrier(2);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            java.util.concurrent.Callable<Boolean> attempt = () -> {
+            Callable<Boolean> attempt = () -> {
                 start.await(10, TimeUnit.SECONDS);
                 try {
                     return click(order, true);
