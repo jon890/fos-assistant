@@ -12,9 +12,8 @@ import { DEV_DOCS_COMMIT, writeDevDocsFixture } from "./dev-docs-fixture.ts";
  * <p>기본은 운영과 같은 빌드 결과를 띄운다. `BROWSER_WEB_SERVER=dev` 를 주면 개발 서버를 띄운다.
  * 화면을 고치며 같은 검사를 되풀이할 때 빌드를 기다리지 않으려는 길이다.
  *
- * <p>**빌드한 서버를 띄울 때는 언제나 먼저 빌드한다.** 한 번에 10초 남짓이라 이미 있는 빌드가 지금 소스와
- * 같은지 따지는 것보다 싸다. 수정 시각으로 따지면 지운 파일과 브랜치 전환과 빌드 때의 환경 변수를 놓쳐
- * 옛 화면을 검사할 수 있다.
+ * <p>로컬은 소스 삭제와 브랜치 전환까지 반영하도록 매번 빌드한다. CI의 같은 shard에서 바로 이어지는
+ * 반복 검사만 직전 단계의 standalone 결과를 쓴다. 실행 프로세스와 임시 문서는 매번 새로 만든다.
  *
  * <p>빌드에는 `Dockerfile` 과 같은 자리표시자를 주고, 검사용 값은 서버를 띄울 때만 준다. 운영 이미지도
  * 자리표시자로 빌드하고 실행할 때 값을 받으므로, 빌드 때 값을 읽어 굳히는 코드가 생기면 여기서 드러난다.
@@ -63,16 +62,21 @@ console.error(
 if (mode === "dev") {
   run("pnpm", ["dev", "--hostname", "127.0.0.1", "--port", port], DEV_DOCS_ENV);
 } else if (mode === "build") {
-  await build();
-  // standalone 결과는 정적 파일을 담지 않는다. `Dockerfile` 이 옮기는 것과 같은 두 디렉터리를 옮긴다.
-  await cp(
-    join(WEB_DIR, ".next/static"),
-    join(STANDALONE_DIR, ".next/static"),
-    { recursive: true },
-  );
-  await cp(join(WEB_DIR, "public"), join(STANDALONE_DIR, "public"), {
-    recursive: true,
-  });
+  const reuseBuild =
+    process.env.GITHUB_ACTIONS === "true" &&
+    process.env.BROWSER_REUSE_SHARD_BUILD === "1";
+  if (!reuseBuild) {
+    await build();
+    // standalone 결과는 정적 파일을 담지 않는다. `Dockerfile` 이 옮기는 것과 같은 두 디렉터리를 옮긴다.
+    await cp(
+      join(WEB_DIR, ".next/static"),
+      join(STANDALONE_DIR, ".next/static"),
+      { recursive: true },
+    );
+    await cp(join(WEB_DIR, "public"), join(STANDALONE_DIR, "public"), {
+      recursive: true,
+    });
+  }
   run("node", [join(STANDALONE_DIR, "server.js")], {
     NODE_ENV: "production",
     NEXT_TELEMETRY_DISABLED: "1",

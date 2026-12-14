@@ -33,7 +33,7 @@ type Required = {
   shards?: string;
 };
 
-export const SHARDS = 5;
+export const SHARDS = 7;
 
 export const REQUIRED: Required[] = [
   { name: "backend", flag: "backend", works: ["backend-tests"] },

@@ -727,7 +727,7 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
-test("브라우저 shard 는 폭마다 5개이고 ci-required.ts 가 같은 수로 결과를 조회한다", () => {
+test("브라우저 폭별 shard 수와 필수 검사에서 조회하는 결과 수가 같다", () => {
   const work = workflowJobs().get("browser")!;
   assert.match(work, /project: \[mobile, desktop\]/);
   assert.match(
