@@ -119,6 +119,16 @@ export function useLoginCard(
   // 끝났으면 안내를 보인 뒤 닫는다. 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다.
   // 카드가 새로 그려져 위쪽에서 끝난 상태를 이어받아도 닫되, 저절로 보내는 마침은 넘기기마다 한 번뿐이다
   const doneState = state?.step === "DONE" && state.notice !== "reenter";
+  // 서버가 끝 아닌 단계를 알리면 앞선 끝은 지났다. 다음에 오는 끝은 서버가 작업 탭을 다시 확인한 새 끝이라 한 번 더 저절로 마친다.
+  // 새로 그려진 카드가 이어받은 끝은 끝 아닌 단계를 거치지 않아 다시 보내지 않는다
+  const leftDone = state !== null && state.step !== "DONE";
+  useEffect(() => {
+    if (!leftDone) return;
+    if (finishTimer.current !== null) window.clearTimeout(finishTimer.current);
+    finishTimer.current = null;
+    finished.current = false;
+    autoFinished.delete(handoffId);
+  }, [leftDone, handoffId]);
   useEffect(() => {
     if (!doneState || finished.current || autoFinished.has(handoffId)) return;
     finished.current = true;

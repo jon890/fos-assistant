@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -62,6 +63,7 @@ export function LoginCard({
   jumpFromNotice,
   screenOpen,
   error,
+  onErrorClear,
   shared,
   onScreenChange,
   onDone,
@@ -72,6 +74,8 @@ export function LoginCard({
   jumpFromNotice?: boolean;
   screenOpen: boolean;
   error?: string;
+  /** 마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우게 부른다 */
+  onErrorClear?: () => void;
   /** 위쪽이 넘기기 번호별로 들고 있는 카드 상태다. 카드가 지워졌다 새로 그려져도 이어받는다 */
   shared?: LoginShared;
   onScreenChange: (open: boolean) => void;
@@ -111,6 +115,21 @@ export function LoginCard({
   }, [jumpFromNotice]);
 
   useUnfoldScroll(card, Boolean(login.workingLine), state?.step === "DONE");
+
+  // 마침이 거절된 뒤 이 카드가 끝 아닌 단계를 보았다가 서버가 다시 끝을 알리면, 지난 거절은 낡았다. 그리기 전에 지워 제목이 "아직 마치지
+  // 못했어요" 로 남지 않게 한다. 새로 그려진 카드가 이어받은 끝은 새 끝이 아니라 지우지 않는다
+  const seenStep = useRef(state?.step);
+  useLayoutEffect(() => {
+    const before = seenStep.current;
+    seenStep.current = state?.step;
+    if (
+      state?.step === "DONE" &&
+      before !== undefined &&
+      before !== "DONE" &&
+      error
+    )
+      onErrorClear?.();
+  }, [state?.step, error, onErrorClear]);
 
   const siteName = state?.siteName ?? "";
   // 사이트를 아직 모르면(저장한 값으로 다시 로그인하는 중 등) 플러그인 이름으로 부르고 기본 색을 쓴다.

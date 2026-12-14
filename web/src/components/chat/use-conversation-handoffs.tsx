@@ -351,6 +351,11 @@ export function useConversationHandoffs({
         error={
           loginError?.id === handoff.handoffId ? loginError.message : undefined
         }
+        onErrorClear={() =>
+          setLoginError((previous) =>
+            previous?.id === handoff.handoffId ? null : previous,
+          )
+        }
         onScreenChange={(open) =>
           setLoginScreen(open ? handoff.handoffId : null)
         }
