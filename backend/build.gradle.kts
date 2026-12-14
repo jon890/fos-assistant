@@ -250,13 +250,20 @@ subprojects {
      * 근거는 backend/docs/adr/ADR-20261007-test-context-base.md 의 「테스트 JVM 을 나눈다」 절이 갖는다.
      */
     val testForks = 2
-    // CI 가 app 테스트를 runner 여러 대에 나눌 때의 패키지 묶음이다(-PtestShard=<이름>). 묶음마다 JUnit 합이 비슷하게 골랐다.
-    // 2026-12-14 CI 측정(JVM 2개): connector 약 280초, admin 과 mcp 약 250초, chat 과 architecture 약 250초, 나머지 약 230초.
-    // 새 패키지는 rest 에 든다. 한 묶음이 다른 묶음보다 크게 길어지면 여기를 고친다.
+    // CI 가 app 테스트를 runner 여러 대에 나눌 때의 묶음이다(-PtestShard=<이름>). 항목은 패키지이고, `*` 로 끝나면 클래스 이름의 앞부분이다.
+    // 한 클래스가 여러 묶음에 걸리면 가장 긴 항목의 묶음에 든다. 새 패키지는 rest 에 든다. 한 묶음이 크게 길어지면 여기를 고친다.
+    // 2026-12-14 CI 측정(C1 컴파일러, JVM 2개)의 테스트 구간: connector 203초, rest 171초, chat 122초, admin 과 mcp 66초.
+    // admin 묶음은 CI 에서 core 와 한 job 에서 돈다. connector 의 금융 왕복 테스트 셋(JUnit 합 약 98초)은 chat 묶음으로 옮겨 균형을 맞춘다.
     val testShardPackages = mapOf(
         "connector" to listOf("connector"),
         "admin" to listOf("admin", "mcp"),
-        "chat" to listOf("chat", "architecture"),
+        "chat" to listOf(
+            "chat",
+            "architecture",
+            "connector/ConnectorGuardBindingRoundTripTest*",
+            "connector/approval/application/FinancialConditionalProducerRoundTripTest*",
+            "connector/approval/application/FinancialConnectorProducerRoundTripTest*",
+        ),
     )
     val sourceSets = extensions.getByType(SourceSetContainer::class.java)
 
@@ -324,7 +331,8 @@ subprojects {
         // 묶음은 바깥 클래스 이름의 hash 로 정한다. 중첩 클래스는 바깥 클래스와 같은 묶음에 든다.
         // -PtestShard=<이름> 이면 testShardPackages 의 패키지 묶음만 돌고, rest 는 어느 묶음에도 들지 않은 나머지를 돈다.
         // hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다.
-        providers.gradleProperty("testShard").orNull?.let { shard ->
+        // 이름 묶음은 app 과 admin 만 나눈다. core 는 CI 에서 admin 묶음과 한 job 에서 통째로 돈다.
+        providers.gradleProperty("testShard").orNull?.takeIf { '/' in it || project.name != "core" }?.let { shard ->
             val inShard = testShardFilter(shard, testShardPackages)
             exclude { element ->
                 !element.isDirectory &&
@@ -808,9 +816,14 @@ fun testShardFilter(shard: String, packages: Map<String, List<String>>): (String
         return { name -> Math.floorMod(name.hashCode(), count) == index - 1 }
     }
     require(shard == "rest" || shard in packages) { "testShard 는 ${packages.keys} 나 rest 다: $shard" }
-    fun inGroup(group: String, name: String) = packages.getValue(group).any { name.startsWith("com/bifos/assistant/$it/") }
+    fun matches(entry: String, name: String) =
+        if (entry.endsWith("*")) name.startsWith("com/bifos/assistant/" + entry.removeSuffix("*"))
+        else name.startsWith("com/bifos/assistant/$entry/")
+    fun groupOf(name: String): String? = packages.flatMap { (group, entries) -> entries.map { group to it } }
+        .filter { (_, entry) -> matches(entry, name) }
+        .maxByOrNull { (_, entry) -> entry.length }?.first
     if (shard == "rest") {
-        return { name -> packages.keys.none { inGroup(it, name) } }
+        return { name -> groupOf(name) == null }
     }
-    return { name -> inGroup(shard, name) }
+    return { name -> groupOf(name) == shard }
 }
