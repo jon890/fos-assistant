@@ -54,10 +54,14 @@ class BrowserEffectsTest {
 
 
     @Test
-    @DisplayName("주문서 이동은 같은 출처의 주문서 링크만 받고 결제나 다른 호스트와 인자를 거절한다")
+    @DisplayName("주문서 이동은 같은 출처 또는 네이버페이 주문서만 받고 결제나 다른 호스트와 인자를 거절한다")
     void verifiesOrderSheet() {
         assertThat(BrowserEffects.orderSheet(SHOP + "product", SHOP + "checkout")).isTrue();
-        for (String url : List.of(SHOP + "checkout/submit", SHOP + "checkout?confirm=true", SHOP + "pay",
+        String sheet = "https://orders.pay.naver.com/ordersheet/test-123";
+        assertThat(BrowserEffects.orderSheet(SHOP, sheet)).isTrue();
+        assertThat(BrowserEffects.readable(sheet)).isFalse();
+        for (String url : List.of(sheet + "/submit", sheet + "?pay", sheet + "#confirm", sheet.replace("test-123", "submit"),
+            sheet.replace("naver.com", "naver.com.example.test"), sheet.replace("orders.", "user@orders."), SHOP + "checkout/submit", SHOP + "checkout?confirm=true", SHOP + "pay",
             "https://other.example.test/checkout", "http://shop.example.test/checkout", SHOP + "checkout#pay")) {
             assertThat(BrowserEffects.orderSheet(SHOP, url)).as(url).isFalse();
         }

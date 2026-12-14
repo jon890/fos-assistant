@@ -59,7 +59,7 @@ public final class BrowserEffects {
     }
 
 
-    /** 상품과 같은 출처의 주문서로 직접 이동한다. 인자나 제출 경로는 허용하지 않는다. */
+    /** 상품과 같은 출처 또는 허용한 결제 서비스의 주문서로 직접 이동한다. 인자나 제출 경로는 허용하지 않는다. */
     public static boolean orderSheet(String source, String address) {
         if (!readable(source) || address == null) {
             return false;
@@ -68,8 +68,10 @@ public final class BrowserEffects {
             URI from = URI.create(source);
             URI to = URI.create(address);
             return "https".equals(from.getScheme()) && "https".equals(to.getScheme())
-                && from.getRawAuthority().equalsIgnoreCase(to.getRawAuthority()) && to.getRawQuery() == null
-                && to.getRawFragment() == null && to.getRawPath().matches("(?i)/(order|order[-_]?sheet|checkout)/?");
+                && to.getRawQuery() == null && to.getRawFragment() == null
+                && (from.getRawAuthority().equalsIgnoreCase(to.getRawAuthority()) && to.getRawPath().matches("(?i)/(order|order[-_]?sheet|checkout)/?")
+                    || "orders.pay.naver.com".equalsIgnoreCase(to.getRawAuthority()) && to.getRawPath().matches("/ordersheet/[A-Za-z0-9_-]+")
+                        && !to.getRawPath().matches("(?i)/ordersheet/(submit|confirm|payment|pay|charge|buy)"));
         } catch (IllegalArgumentException ex) {
             return false;
         }
@@ -115,7 +117,8 @@ public final class BrowserEffects {
         return switch (step.action()) {
             case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind)
                 || "purchase-link".equals(kind) && orderSheet(source, step.href());
-            case BrowserScreenLink.CLICK -> List.of("details", "search", "purchase-details", "purchase-dialog").contains(kind)
+            case BrowserScreenLink.CLICK -> "purchase-script".equals(kind) && source.startsWith("https://") && "button".equals(step.target().kind())
+                || List.of("details", "search", "purchase-details", "purchase-dialog").contains(kind)
                 || step.free() && ("expand".equals(kind) || step.wide() && "wide".equals(kind));
             case BrowserScreenLink.TYPE -> "query".equals(kind) || "quantity".equals(kind);
             case BrowserScreenLink.SELECT -> "option".equals(kind);

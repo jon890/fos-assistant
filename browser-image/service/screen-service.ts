@@ -1,4 +1,5 @@
 import type { CDPSession } from "playwright-core";
+import { orderSheetAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
@@ -358,7 +359,7 @@ export class ScreenService {
                   ? paymentNavigation(session, siteRules)
                   : null;
               let writing = false;
-              let openingOptions = false;
+              let openingOrder = false;
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 if (confirmation)
@@ -367,13 +368,14 @@ export class ScreenService {
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";
-                openingOptions =
-                  command.effect?.startsWith("purchase-dialog:") === true;
+                openingOrder = /^(purchase-dialog|purchase-script):/.test(
+                  command.effect ?? "",
+                );
                 try {
                   return await click(command, timeout);
                 } finally {
                   writing = false;
-                  openingOptions = false;
+                  openingOrder = false;
                 }
               };
               const command = driver.command;
@@ -400,17 +402,12 @@ export class ScreenService {
                         writing && method === "POST" && readableAddress(url)
                       );
                     if (method !== "GET") return false;
-                    // 옵션 창 대신 주문서가 열려도 같은 출처의 최상위 주문서로 직접 가는 한 번만 받는다.
-                    if (openingOptions && top && !redirectedRequestId) {
-                      openingOptions = false;
-                      const sheet = new URL(url);
+                    // 구매 단추를 누르는 동안 최상위 주문서로 바로 가는 GET 한 번만 받는다.
+                    if (openingOrder && top) {
+                      openingOrder = false;
                       if (
-                        sheet.protocol === "https:" &&
-                        sheet.origin === new URL(act.documentUrl).origin &&
-                        sheet.origin + sheet.pathname === url &&
-                        /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(
-                          sheet.pathname,
-                        )
+                        !redirectedRequestId &&
+                        orderSheetAddress(act.documentUrl, url)
                       )
                         return true;
                     }

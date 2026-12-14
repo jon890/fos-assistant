@@ -1,7 +1,13 @@
 // 이 파일은 browser-image/service/page-read.ts 에서 만든다. 직접 고치지 않는다.
 // 다시 만들기: node scripts/dev/generate-page-read.ts
 // 명령 자리에 null(읽기)이나 요소 하나를 다루는 명령(JSON)을, 금융 도메인 자리에 financial-domains.json 을 넣어 식으로 쓴다.
-((command, limits, financialDomains, readableAddress) => {
+((
+  command,
+  limits,
+  financialDomains,
+  readableAddress,
+  orderSheetAddress,
+) => {
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
@@ -402,7 +408,7 @@
       ? input
       : null;
   };
-  // 결제 문구를 넓게 풀지 않는다. 펼침과 같은 출처의 주문서 이동은 사이트의 클릭 처리기를 부르지 않는다.
+  // 결제 문구를 넓게 풀지 않는다. 펼침과 검증한 주문서 이동은 사이트의 클릭 처리기를 부르지 않는다.
   const purchaseEffect = (el, label) => {
     if (
       locked ||
@@ -425,16 +431,14 @@
     if (
       el.tagName === "A" &&
       el.protocol === "https:" &&
-      el.origin === location.origin &&
-      el.href === location.origin + el.pathname &&
-      /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(el.pathname)
+      orderSheetAddress(location.href, el.href)
     )
       return "purchase-link";
     return null;
   };
-  // 구매 단추라도 양식과 무관하고 펼치기 동작이 명시된 경우에만 옵션 창을 열 수 있다.
-  const opensOptions = (el, label) =>
-    /^(?:(?:구매하기|바로\s*구매)\s*){1,2}$/.test(label) &&
+  // 옵션을 고른 뒤에는 펼침 표시가 사라지기도 한다. 양식 제출이나 인증 영역의 단추는 제외한다.
+  const purchaseButton = (el, label) =>
+    /^(구매하기|바로구매)\1?$/.test(label.replace(/\s/g, "")) &&
     (!el.innerText?.trim() || clip(el.innerText) === label) &&
     el.tagName === "BUTTON" &&
     !el.form &&
@@ -445,11 +449,39 @@
     !locked &&
     !financialHost(location.hostname) &&
     !protectedTarget(el) &&
-    (el.getAttribute("aria-expanded") === "false" ||
-      ["dialog", "listbox"].includes(el.getAttribute("aria-haspopup")) ||
-      el.popoverTargetElement ||
-      Object.values(el.dataset).some((value) =>
-        /^(buy|options?)[_-]open$/i.test(value),
+    !el.disabled &&
+    !el.matches("[aria-disabled=true],[aria-pressed],[download]") &&
+    (!roleOf(el) || roleOf(el) === "button");
+  const opensOptions = (el) =>
+    el.getAttribute("aria-expanded") === "false" ||
+    ["dialog", "listbox"].includes(el.getAttribute("aria-haspopup")) ||
+    el.popoverTargetElement ||
+    Object.values(el.dataset).some((value) =>
+      /^(buy|options?)[_-]open$/i.test(value),
+    );
+  // 선택 칸을 닫은 뒤 옵션 대신 수량과 합계만 남는 상품도 있다.
+  const productSelected = () =>
+    !paymentArea &&
+    !hasSecret &&
+    !keypad.size &&
+    (Array.from(
+      document.querySelectorAll(
+        'select, [role=option][aria-selected=true], input[type=radio]:checked, input[type=number], [role=spinbutton], input[aria-label*="수량"]',
+      ),
+    ).some((field) => {
+      if (!visible(field) || field.disabled || protectedTarget(field))
+        return false;
+      if (field.tagName === "SELECT")
+        return (
+          !!field.value &&
+          field.selectedIndex >= 0 &&
+          !field.options[field.selectedIndex].matches(":disabled")
+        );
+      if (field.matches("[role=option],input[type=radio]")) return true;
+      return Number(field.value || field.getAttribute("aria-valuenow")) > 0;
+    }) ||
+      /총\s*(?:상품\s*금액|수량)\s*[:：]?\s*[1-9]/.test(
+        document.body.innerText,
       ));
   const effectOf = (el, row, purchase) => {
     if (locked || protectedTarget(el)) return "locked";
@@ -521,7 +553,8 @@
     }
     const label = labelOf(el, kind);
     const classified = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
-    const optionOpener = classified === "payment" && opensOptions(el, label);
+    const buy = classified === "payment" && purchaseButton(el, label);
+    const optionOpener = buy && opensOptions(el);
     const reason = classified;
     if (past) {
       more = true;
@@ -550,9 +583,11 @@
     if (kind === "link" && el.href && !scriptLink) row.href = String(el.href);
     const purchase = optionOpener
       ? "purchase-dialog"
-      : reason === "payment"
-        ? purchaseEffect(el, label)
-        : null;
+      : buy && location.protocol === "https:" && productSelected()
+        ? "purchase-script"
+        : reason === "payment"
+          ? purchaseEffect(el, label)
+          : null;
     if (reason && !purchase) {
       row.human_only = true;
       row.reason = reason;
@@ -587,6 +622,11 @@
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !purchase && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row, purchase);
+    if (purchase && !row.effect.startsWith("purchase-")) {
+      row.human_only = true;
+      row.reason = reason;
+      delete row.free_click;
+    }
     elements.push(row);
     nodes.push(el);
   }
@@ -820,4 +860,21 @@
   } catch {
     return false;
   }
+},function orderSheetAddress(source        , address        ) {
+  const from = new URL(source);
+  const sheet = new URL(address);
+  if (
+    from.protocol !== "https:" ||
+    sheet.protocol !== "https:" ||
+    sheet.origin + sheet.pathname !== address
+  )
+    return false;
+  return (
+    (from.origin === sheet.origin &&
+      /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(sheet.pathname)) ||
+    (sheet.hostname === "orders.pay.naver.com" &&
+      !sheet.port &&
+      /^\/ordersheet\/[A-Za-z0-9_-]+$/.test(sheet.pathname) &&
+      !/\/(?:submit|confirm|payment|pay|charge|buy)$/i.test(sheet.pathname))
+  );
 })

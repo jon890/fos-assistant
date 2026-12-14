@@ -2178,7 +2178,7 @@ test(
 );
 
 test(
-  "화면 서비스는 결제 확정에만 한 번 제출하고 옵션 창에서는 같은 출처의 주문서로 직접 이동만 허용한다",
+  "화면 서비스는 결제 확정에만 제출하고 구매 단추에서는 검증한 주문서로 직접 이동만 허용한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2340,6 +2340,34 @@ test(
         ((await driver.read()) as { payment_screen: boolean }).payment_screen,
         true,
       );
+      // 옵션 선택 뒤 링크 없는 단추가 다른 출처의 네이버페이 주문서를 연다.
+      const sheet = "https://orders.pay.naver.com/ordersheet/test-123";
+      const buy = async (destination: string) => {
+        await page.goto("https://smartstore.naver.com/example/products/123");
+        await page.setContent(
+          `<select><option selected>크림</option></select>
+           <button onclick="location.href='${destination}'">구매하기</button>`,
+        );
+        return (await action("구매하기"))();
+      };
+      for (const blocked of [
+        sheet + "?submit=1",
+        sheet + "/confirm",
+        sheet.replace("test-123", "submit"),
+        sheet.replace("naver.com", "naver.com.example.org"),
+        sheet.replace("https:", "http:"),
+      ]) {
+        await buy(blocked);
+        assert.equal(denied.at(-1), "GET " + blocked);
+      }
+      assert.equal(readableAddress(sheet), false);
+      assert.equal((await buy(sheet)).done, 1);
+      assert.equal(sent.at(-1), "GET " + sheet);
+      assert.equal(page.url(), sheet);
+      assert.equal(
+        ((await driver.read()) as { payment_screen: boolean }).payment_screen,
+        true,
+      );
     } finally {
       await browser.close();
     }
@@ -2486,7 +2514,7 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
 });
 
 test(
-  "구매하기는 옵션 창과 같은 출처 주문서에만 허용하고 결제·폼 제출·키패드는 사람에게 남긴다",
+  "구매하기는 옵션 창과 확인한 주문서에 허용하고 결제·폼 제출·키패드는 사람에게 남긴다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -2532,6 +2560,25 @@ test(
         assert.ok(row.human_only || row.effect === "locked");
         assert.doesNotMatch(row.effect, /^purchase-/);
       }
+      await page.setContent(`
+        <select><option selected>크림</option></select>
+        <button type="button">바로구매</button>
+        <button type="submit">구매하기</button>
+        <button aria-disabled="true">구매하기</button>
+        <form><button type="button">구매하기</button></form>
+        <button aria-label="구매하기">결제확정</button>
+        <a href="https://orders.pay.naver.com/ordersheet/test-123">구매하기</a>`);
+      const selected = (await page.evaluate(pageExpression())) as typeof read;
+      assert.match(selected.elements[1].effect, /^purchase-script:/);
+      for (const row of selected.elements.slice(2, -1)) {
+        assert.equal(row.human_only, true);
+      }
+      assert.match(selected.elements.at(-1)!.effect, /^purchase-link:/);
+      await page.setContent(
+        '<select><option selected>크림</option></select><input type="password"><button>구매하기</button>',
+      );
+      const secret = (await page.evaluate(pageExpression())) as typeof read;
+      assert.equal(secret.elements.at(-1)!.human_only, true);
       await page.setContent('<h2>결제 수단</h2><a href="/confirm">결제</a>');
       const checkout = (await page.evaluate(pageExpression())) as {
         payment_screen: boolean;

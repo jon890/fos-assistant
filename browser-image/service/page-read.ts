@@ -25,8 +25,34 @@ export function readableAddress(address: string) {
   }
 }
 
+// 일반 읽기 주소로 풀지 않고 상품의 구매 동작으로 직접 여는 주문서만 대조한다.
+export function orderSheetAddress(source: string, address: string) {
+  const from = new URL(source);
+  const sheet = new URL(address);
+  if (
+    from.protocol !== "https:" ||
+    sheet.protocol !== "https:" ||
+    sheet.origin + sheet.pathname !== address
+  )
+    return false;
+  return (
+    (from.origin === sheet.origin &&
+      /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(sheet.pathname)) ||
+    (sheet.hostname === "orders.pay.naver.com" &&
+      !sheet.port &&
+      /^\/ordersheet\/[A-Za-z0-9_-]+$/.test(sheet.pathname) &&
+      !/\/(?:submit|confirm|payment|pay|charge|buy)$/i.test(sheet.pathname))
+  );
+}
+
 // Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 값은 인자로 넘긴다.
-const readPage = (command, limits, financialDomains, readableAddress) => {
+const readPage = (
+  command,
+  limits,
+  financialDomains,
+  readableAddress,
+  orderSheetAddress,
+) => {
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
@@ -427,7 +453,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       ? input
       : null;
   };
-  // 결제 문구를 넓게 풀지 않는다. 펼침과 같은 출처의 주문서 이동은 사이트의 클릭 처리기를 부르지 않는다.
+  // 결제 문구를 넓게 풀지 않는다. 펼침과 검증한 주문서 이동은 사이트의 클릭 처리기를 부르지 않는다.
   const purchaseEffect = (el, label) => {
     if (
       locked ||
@@ -450,16 +476,14 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     if (
       el.tagName === "A" &&
       el.protocol === "https:" &&
-      el.origin === location.origin &&
-      el.href === location.origin + el.pathname &&
-      /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(el.pathname)
+      orderSheetAddress(location.href, el.href)
     )
       return "purchase-link";
     return null;
   };
-  // 구매 단추라도 양식과 무관하고 펼치기 동작이 명시된 경우에만 옵션 창을 열 수 있다.
-  const opensOptions = (el, label) =>
-    /^(?:(?:구매하기|바로\s*구매)\s*){1,2}$/.test(label) &&
+  // 옵션을 고른 뒤에는 펼침 표시가 사라지기도 한다. 양식 제출이나 인증 영역의 단추는 제외한다.
+  const purchaseButton = (el, label) =>
+    /^(구매하기|바로구매)\1?$/.test(label.replace(/\s/g, "")) &&
     (!el.innerText?.trim() || clip(el.innerText) === label) &&
     el.tagName === "BUTTON" &&
     !el.form &&
@@ -470,11 +494,39 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     !locked &&
     !financialHost(location.hostname) &&
     !protectedTarget(el) &&
-    (el.getAttribute("aria-expanded") === "false" ||
-      ["dialog", "listbox"].includes(el.getAttribute("aria-haspopup")) ||
-      el.popoverTargetElement ||
-      Object.values(el.dataset).some((value) =>
-        /^(buy|options?)[_-]open$/i.test(value),
+    !el.disabled &&
+    !el.matches("[aria-disabled=true],[aria-pressed],[download]") &&
+    (!roleOf(el) || roleOf(el) === "button");
+  const opensOptions = (el) =>
+    el.getAttribute("aria-expanded") === "false" ||
+    ["dialog", "listbox"].includes(el.getAttribute("aria-haspopup")) ||
+    el.popoverTargetElement ||
+    Object.values(el.dataset).some((value) =>
+      /^(buy|options?)[_-]open$/i.test(value),
+    );
+  // 선택 칸을 닫은 뒤 옵션 대신 수량과 합계만 남는 상품도 있다.
+  const productSelected = () =>
+    !paymentArea &&
+    !hasSecret &&
+    !keypad.size &&
+    (Array.from(
+      document.querySelectorAll(
+        'select, [role=option][aria-selected=true], input[type=radio]:checked, input[type=number], [role=spinbutton], input[aria-label*="수량"]',
+      ),
+    ).some((field) => {
+      if (!visible(field) || field.disabled || protectedTarget(field))
+        return false;
+      if (field.tagName === "SELECT")
+        return (
+          !!field.value &&
+          field.selectedIndex >= 0 &&
+          !field.options[field.selectedIndex].matches(":disabled")
+        );
+      if (field.matches("[role=option],input[type=radio]")) return true;
+      return Number(field.value || field.getAttribute("aria-valuenow")) > 0;
+    }) ||
+      /총\s*(?:상품\s*금액|수량)\s*[:：]?\s*[1-9]/.test(
+        document.body.innerText,
       ));
   const effectOf = (el, row, purchase) => {
     if (locked || protectedTarget(el)) return "locked";
@@ -546,7 +598,8 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     }
     const label = labelOf(el, kind);
     const classified = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
-    const optionOpener = classified === "payment" && opensOptions(el, label);
+    const buy = classified === "payment" && purchaseButton(el, label);
+    const optionOpener = buy && opensOptions(el);
     const reason = classified;
     if (past) {
       more = true;
@@ -575,9 +628,11 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     if (kind === "link" && el.href && !scriptLink) row.href = String(el.href);
     const purchase = optionOpener
       ? "purchase-dialog"
-      : reason === "payment"
-        ? purchaseEffect(el, label)
-        : null;
+      : buy && location.protocol === "https:" && productSelected()
+        ? "purchase-script"
+        : reason === "payment"
+          ? purchaseEffect(el, label)
+          : null;
     if (reason && !purchase) {
       row.human_only = true;
       row.reason = reason;
@@ -612,6 +667,11 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !purchase && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row, purchase);
+    if (purchase && !row.effect.startsWith("purchase-")) {
+      row.human_only = true;
+      row.reason = reason;
+      delete row.free_click;
+    }
     elements.push(row);
     nodes.push(el);
   }
@@ -831,7 +891,13 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
  * 격리된 실행 공간에서 돌므로 페이지 스크립트가 바꿔 끼운 내장 함수가 판정에 닿지 못한다.
  */
 export function selectorEngine(): string {
-  const engine = (read, limits, financialDomains, readableAddress) => {
+  const engine = (
+    read,
+    limits,
+    financialDomains,
+    readableAddress,
+    orderSheetAddress,
+  ) => {
     const find = (root, selector) => {
       const binary = atob(selector.replace(/-/g, "+").replace(/_/g, "/"));
       const command = JSON.parse(
@@ -844,6 +910,7 @@ export function selectorEngine(): string {
         limits,
         financialDomains,
         readableAddress,
+        orderSheetAddress,
       );
       return found.ok && root.contains(found.el) ? found.el : null;
     };
@@ -855,7 +922,7 @@ export function selectorEngine(): string {
       },
     };
   };
-  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${JSON.stringify(financialDomains)},${readableAddress.toString()})`;
+  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${JSON.stringify(financialDomains)},${readableAddress.toString()},${orderSheetAddress.toString()})`;
 }
 
 /** 선택자 엔진에 넘길 선택자다. engine 은 그 연결에 등록한 엔진 이름이다. 본문에 선택자 문법의 글자가 남지 않게 base64url 로 싼다. */
@@ -866,5 +933,5 @@ export function elementSelector(engine: string, command: object): string {
 }
 
 export function pageExpression(command: object | null = null): string {
-  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${JSON.stringify(financialDomains)},${readableAddress.toString()})`;
+  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${JSON.stringify(financialDomains)},${readableAddress.toString()},${orderSheetAddress.toString()})`;
 }

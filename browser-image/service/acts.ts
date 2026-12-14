@@ -117,7 +117,9 @@ function validEffect(step: ActStep, actual: unknown) {
       );
     case "click":
       return (
-        /^(search|details|purchase-details|purchase-dialog):/.test(effect) ||
+        /^(search|details|purchase-details|purchase-dialog|purchase-script):/.test(
+          effect,
+        ) ||
         (step.free &&
           (effect.startsWith("expand:") ||
             (step.wide && effect.startsWith("wide:"))))
