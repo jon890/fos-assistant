@@ -471,6 +471,25 @@ class TaskKnowledgeAdminApiTest {
     }
 
 
+    @Test
+    @DisplayName("기존 요령이 맡은 하위 도메인은 추가할 수 없지만 별도 요령이 없는 상위 도메인은 등록할 수 있다")
+    void rejectsDomainsAlreadyRoutedToAnotherSite() throws Exception {
+        String base = "/api/v1/admin/task-knowledge/playbooks/";
+        var files = new LinkedHashMap<>(exampleFiles());
+        String main = files.get(PlaybookFormat.MAIN);
+        files.put(PlaybookFormat.MAIN, main.replace("example-org", "coupang-com").replace("example.org", "www.coupang.com"));
+        assertThat(call(admin, "POST", base + "coupang-com", Map.of("files", files)).statusCode()).isEqualTo(409);
+        files.put(PlaybookFormat.MAIN, main.replace("example.org", "example.org, www.coupang.com"));
+        assertThat(call(admin, "POST", base + "example-org", Map.of("files", files)).statusCode()).isEqualTo(409);
+        files.put(PlaybookFormat.MAIN, main.replace("example-org", "naver-com").replace("example.org", "naver.com"));
+        try {
+            assertThat(call(admin, "POST", base + "naver-com", Map.of("files", files)).statusCode()).isEqualTo(204);
+        } finally {
+            jdbc.update("delete from memory where scope = 'SERVICE' and document_key like 'naver-com--file--%'");
+        }
+    }
+
+
     private static Map<String, String> exampleFiles() {
         return Map.of("PLAYBOOK.md", "---\nsite: example-org\ntitle: 이용 내역\ndomains: [example.org]\n---\n## 이용 내역 {#history}\n내역 메뉴를 연다.\n",
             "references/access.md", "## 접근 {#access}\n첫 화면을 연다.\n",

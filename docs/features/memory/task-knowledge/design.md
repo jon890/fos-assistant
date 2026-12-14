@@ -207,7 +207,7 @@
 | `GET /api/v1/admin/task-knowledge/proposals?site=` | `ADMIN` | 사이트별, 사용자 수 많은 순. 본문 전체와 버린 적 표시 |
 | `POST /api/v1/admin/task-knowledge/proposals/{id}/accept`, `/reject` | `ADMIN` | 편집한 공용 파일과 확인한 버전으로 제안 반영, 막힘 확인, 버리기(까닭 필수) |
 | `GET /api/v1/admin/task-knowledge/playbooks` 와 사이트와 파일 조회 | `ADMIN` | 사이트와 상대 경로별 파일 목록, 공용 정리 후보, Markdown 원문, 현재 버전과 이력 |
-| `POST /api/v1/admin/task-knowledge/playbooks/{site}` | `ADMIN` | 제안 없이 `files`에 담은 사이트 파일 전체를 등록하면 204를 준다. 잘못된 구성과 내용은 400, 이미 등록한 사이트 key 나 같은 도메인은 409로 거절한다 |
+| `POST /api/v1/admin/task-knowledge/playbooks/{site}` | `ADMIN` | 제안 없이 `files`에 담은 사이트 파일 전체를 등록하면 204를 준다. 잘못된 구성과 내용은 400, 이미 등록한 사이트 key 나 기존 요령이 적용되는 도메인과 그 하위 도메인은 409로 거절한다 |
 | `POST /api/v1/admin/task-knowledge/playbooks/{site}/review?path=` | `ADMIN` | 읽은 버전의 파일을 그대로 두기로 확인한다 |
 | 관리자 playbook 파일 수정과 되돌리기 | `ADMIN` | 읽은 버전과 편집 원문 또는 되돌릴 버전을 받는다. 저장 후 새 버전을 내고, 충돌이면 409 와 지금 버전과 본문을 낸다 |
 

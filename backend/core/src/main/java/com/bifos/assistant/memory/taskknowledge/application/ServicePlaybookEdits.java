@@ -75,9 +75,11 @@ public class ServicePlaybookEdits {
     @Transactional
     public void createDirectly(Long editor, String site, Map<String, String> contents) {
         Playbook draft = validateNewSite(site, contents);
-        // 예전 사이트는 등록 도메인으로 만든 key와 다를 수 있다.
-        if (playbooks.all().stream().anyMatch(existing -> existing.site().equals(site)
-            || existing.domains().stream().anyMatch(draft.domains()::contains))) {
+        // 실행 때와 같은 규칙으로 기존 사이트가 맡은 하위 도메인까지 확인한다.
+        var existing = playbooks.all();
+        var keys = existing.stream().map(Playbook::site).collect(Collectors.toSet());
+        if (keys.contains(site) || draft.domains().stream()
+            .anyMatch(domain -> PlaybookFormat.siteKey(domain, existing).filter(keys::contains).isPresent())) {
             throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "이미 등록된 사이트입니다. 현재 파일을 다시 읽어 주세요.");
         }
         try {
