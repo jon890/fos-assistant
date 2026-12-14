@@ -13,9 +13,9 @@ USER root
 ENV DISABLE_AUTOUPDATER=1
 ENV HERMES_DISABLE_LAZY_INSTALLS=1
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
-# 대시보드 plugin(hermes/plugins/dashboard-profile-api/plugin.yaml)이 요구하는 PyYAML 판과, 도구가 import 하는 패키지다
+# 대시보드 plugin(hermes/plugins/dashboard-profile-api/plugin.yaml)이 요구하는 PyYAML 버전과, 도구가 import 하는 패키지다. 버전을 고정한다
 RUN /opt/hermes/tools/uv-*/uv pip install --python /opt/hermes/.venv/bin/python \
-      "PyYAML==6.0.3" beautifulsoup4 soupsieve numpy pandas \
+      "PyYAML==6.0.3" "beautifulsoup4==4.15.0" "soupsieve==4.1.4" "numpy==2.5.5" "pandas==3.1.2" \
     && /opt/hermes/.venv/bin/python -c "import yaml, mcp, cryptography, bs4, numpy, pandas"
 # 설치 스크립트가 플랫폼 실행 파일을 놓는다. npm 이 기본으로 막으므로 이 패키지만 허락한다.
 # 상류 이미지의 npm prefix 는 PATH 밖이라 플러그인이 찾는 /usr/local/bin 에 링크를 둔다
