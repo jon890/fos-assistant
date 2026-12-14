@@ -40,6 +40,8 @@ services:
     environment:
       PROXY_PORT: "2375"
       PROXY_IMAGE_PREFIX: "fos-local-browser:"
+      PROXY_NETWORK: fos-local
+      PROXY_BIND_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./docker-proxy.ts:/proxy/docker-proxy.ts:ro

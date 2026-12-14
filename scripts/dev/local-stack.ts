@@ -40,6 +40,7 @@ import {
   USER_ENV_FILE,
   WEB_PORT,
   dataPaths,
+  loosePermissions,
   missingFields,
   missingMessage,
   parseEnvFile,
@@ -118,6 +119,10 @@ function composeArgs(args: string[]): string[] {
 // ---------- 사용자 파일과 만든 비밀값 ----------
 
 function readUserEnv(): Map<string, string> {
+  if (existsSync(USER_ENV_FILE) && loosePermissions(USER_ENV_FILE))
+    throw new StackError(
+      `${USER_ENV_FILE} 을 다른 사람이 읽을 수 있다. chmod 600 으로 바꾼 뒤 다시 실행한다`,
+    );
   const values = existsSync(USER_ENV_FILE)
     ? parseEnvFile(readFileSync(USER_ENV_FILE, "utf-8"))
     : null;

@@ -1,5 +1,6 @@
 // 로컬 실제 검증 스택의 이름, 포트, 자리, 사용자 파일 검사다. 실행하는 쪽은 scripts/dev/local-stack.ts 다.
 // 여기 적은 이름과 포트는 이 맥에서만 쓰는 로컬 값이고 운영 값과 관계없다. 컨테이너 구성은 compose.yml 이 갖는다.
+import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -63,6 +64,11 @@ export function parseEnvFile(text: string): Map<string, string> {
     values.set(key, value);
   }
   return values;
+}
+
+/** 그룹이나 다른 사람이 읽을 수 있는 파일이면 참이다. 사용자 파일은 mode 600 이어야 한다. */
+export function loosePermissions(file: string): boolean {
+  return (statSync(file).mode & 0o077) !== 0;
 }
 
 /** 비었거나 없는 필수 칸 이름이다. 값은 돌려주지 않는다. */
