@@ -377,7 +377,7 @@ async function cardWithLogin(
   // 사람이 할 것이 정해진 단계로 열리면 카드가 저절로 펼쳐진다
   const waiting =
     "step" in first &&
-    ["SETTLED", "CODE", "QUESTION", "CAPTCHA", "CONSENT", "ACCOUNT"].includes(
+    ["HUMAN", "CODE", "QUESTION", "CAPTCHA", "CONSENT", "ACCOUNT"].includes(
       first.step as string,
     );
   if (waiting) {
@@ -619,7 +619,7 @@ test("끝난 카드의 저절로 마침이 거절되면 다시 저절로 보내�
 
   await page.clock.runFor(2_000);
   await expect(card).toContainText(
-    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+    "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
   );
   await expect(card).toContainText("로그인을 아직 마치지 못했어요");
   await expect(card).not.toContainText("로그인했어요");
@@ -640,7 +640,7 @@ test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누�
   page,
 }) => {
   const { card, closes } = await cardWithLogin(page, SETTLED, []);
-  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+  await expect(card).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   let ready = false;
   await page.route(`**/handoffs/${ID}/close`, (route) =>
     ready
@@ -654,7 +654,7 @@ test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누�
   const done = card.getByRole("button", { name: "로그인을 마쳤어요" });
   await done.click();
   await expect(card).toContainText(
-    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+    "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
   );
   await expect(done).toBeVisible();
   expect(closes).toEqual([]);
@@ -700,11 +700,11 @@ test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 �
     .getByTestId("assistant-message")
     .last()
     .getByTestId("login-card");
-  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+  await expect(card).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
 
   await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
   await expect(card).toContainText(
-    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+    "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
   );
 
   // 휴대폰 승인을 마쳐 서버가 작업 탭을 확인한 끝을 알린다
@@ -743,7 +743,7 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
   page,
 }) => {
   const settled = await cardWithLogin(page, STATE, [
-    { ...STATE, step: "SETTLED", fields: [] },
+    { ...STATE, step: "HUMAN", fields: [] },
   ]);
   await enterLogin(
     page,
@@ -756,7 +756,9 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
     false,
   );
 
-  await expect(settled.card).toContainText("휴대폰에서 승인해 주세요");
+  await expect(settled.card).toContainText(
+    "화면에서 남은 로그인 단계를 마쳐 주세요",
+  );
   await settled.card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
   await expect(page.getByTestId("login-card")).toHaveCount(0);
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
@@ -891,7 +893,7 @@ test("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않�
   expect(dones).toEqual([]);
 });
 
-const SETTLED = { ...STATE, step: "SETTLED", fields: [] };
+const SETTLED = { ...STATE, step: "HUMAN", fields: [] };
 const APPROVAL = {
   guide: ["카카오톡 메시지를 확인해 주세요. <b>굵게</b> **별표**"],
   remaining: 299,
@@ -911,7 +913,7 @@ test("5분 뒤 작업 탭이 아직 열리지 않았으면 승인 카드를 두�
   await page.clock.install();
   await fakeScreen(page);
   const { card, closes } = await cardWithLogin(page, SETTLED, []);
-  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+  await expect(card).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   let ready = false;
   await page.route(`**/handoffs/${ID}/close`, (route) =>
     ready
@@ -1727,7 +1729,7 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
   release();
 
   const next = page.getByTestId("login-card");
-  await expect(next).toContainText("휴대폰에서 승인해 주세요");
+  await expect(next).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   await expect(
     next.getByRole("button", { name: "로그인을 마쳤어요" }),
   ).toBeVisible();
@@ -1787,7 +1789,7 @@ test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 �
   release();
 
   const next = page.getByTestId("login-card");
-  await expect(next).toContainText("휴대폰에서 승인해 주세요");
+  await expect(next).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   await expect(
     next.getByRole("button", { name: "로그인을 마쳤어요" }),
   ).toBeVisible();
@@ -1812,7 +1814,7 @@ test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와
   }).toPass();
   fail = false;
   await again.getByRole("button", { name: "다시 읽기" }).click();
-  await expect(again).toContainText("휴대폰에서 승인해 주세요");
+  await expect(again).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   void card;
 });
 

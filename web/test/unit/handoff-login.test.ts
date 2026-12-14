@@ -89,7 +89,7 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
 });
 
 test("승인 칸은 안내 3개, 남은 초 0~1800, 단추 4개와 정한 모양의 번호만 받고, 없으면 null 이다", () => {
-  const settled = { ...STATE, step: "SETTLED", fields: [], approval: APPROVAL };
+  const settled = { ...STATE, step: "HUMAN", fields: [], approval: APPROVAL };
   assert.deepEqual(safeLoginCardState(settled)?.approval, APPROVAL);
   const { approval: _omitted, ...withoutApproval } = STATE;
   assert.equal(safeLoginCardState(withoutApproval)?.approval, null);
@@ -209,7 +209,7 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
   const long = "등록한 휴대폰으로 인증 요청을 다시 보내고 앱에서 확인하기";
   const settled = {
     ...STATE,
-    step: "SETTLED",
+    step: "HUMAN",
     fields: [],
     approval: {
       ...APPROVAL,
@@ -316,8 +316,8 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
     "문자로 받은 인증번호를 넣어 주세요.",
   );
   assert.match(
-    loginCardText({ ...STATE, step: "SETTLED", fields: [] }) ?? "",
-    /휴대폰에서 승인해 주세요/,
+    loginCardText({ ...STATE, step: "HUMAN", fields: [] }) ?? "",
+    /화면에서 남은 로그인 단계를 마쳐 주세요/,
   );
   assert.match(
     loginCardText({ ...STATE, step: "DONE", notice: "saved" }) ?? "",
@@ -565,4 +565,18 @@ test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체
     loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
     "화면에서 직접 계정을 골라 주세요.",
   );
+});
+
+test("사람 할 일 카드는 판단이 쓴 안내 한 줄을 보이고 휴대폰 승인 같은 고정 문구를 쓰지 않는다", () => {
+  const text = loginCardText({
+    ...STATE,
+    step: "HUMAN",
+    fields: [],
+    siteMessage: "예시 앱에서 로그인 요청을 승인해 주세요",
+  });
+  assert.equal(
+    text,
+    "예시 앱에서 로그인 요청을 승인해 주세요. 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.",
+  );
+  assert.doesNotMatch(text ?? "", /휴대폰/);
 });

@@ -122,7 +122,7 @@ const STEPS = [
   "CAPTCHA",
   "WRONG",
   "DONE",
-  "SETTLED",
+  "HUMAN",
   "UNKNOWN",
   "JUDGING",
   "NOT_LOGIN",
@@ -411,9 +411,19 @@ export function loginCardText(state: LoginCardState): string | null {
     return state.siteMessage
       ? `로그인되지 않았어요: ${state.siteMessage}`
       : "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).";
-  if (state.step === "SETTLED")
-    return "휴대폰에서 승인해 주세요. 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.";
+  if (state.step === "HUMAN") return humanText(state.siteMessage);
   return null;
+}
+
+/**
+ * 사람 할 일 카드의 안내다. 비서의 판단이 쓴 안내 한 줄을 그대로 보이고, 없으면 화면에서 남은 단계를 마쳐 달라고 한다. 휴대폰 승인처럼 한 가지 방식으로
+ * 정해 쓰지 않는다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
+ */
+function humanText(message: string | null): string {
+  const guide = message
+    ? message.replace(/[.。]?$/, ".")
+    : "화면에서 남은 로그인 단계를 마쳐 주세요.";
+  return `${guide} 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.`;
 }
 
 export type LoginCallResult =

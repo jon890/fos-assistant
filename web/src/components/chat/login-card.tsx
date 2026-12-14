@@ -352,7 +352,7 @@ function useLoginSheet(
 
 /** 사람이 할 것이 정해져 접힌 카드도 펼치는 단계다. */
 const WAITING_STEPS: readonly LoginCardState["step"][] = [
-  "SETTLED",
+  "HUMAN",
   "CODE",
   "QUESTION",
   "CAPTCHA",
@@ -379,8 +379,14 @@ function bandText(
   const step = state?.step;
   // 단계 안내 문구에서 끝 마침표만 뺀다
   const sub = (state && loginCardText(state)?.replace(/\.$/, "")) ?? "";
-  if (step === "SETTLED")
-    return { title: `${name} 휴대폰 승인`, sub: "휴대폰에서 승인해 주세요" };
+  // 사람 할 일은 판단이 쓴 안내 한 줄을 작은 줄로 쓴다. 승인, 퍼즐 같은 방식을 단계 이름으로 정해 쓰지 않는다
+  if (step === "HUMAN")
+    return {
+      title: `${name} 로그인`,
+      sub:
+        state?.siteMessage?.replace(/\.$/, "") ??
+        "화면에서 남은 로그인 단계를 마쳐 주세요",
+    };
   if (step === "CODE") return { title: `${name} 인증번호`, sub };
   if (step === "QUESTION") return { title: `${name} 보안 질문`, sub };
   if (step === "CAPTCHA") return { title: `${name} 그림 글자 확인`, sub };
