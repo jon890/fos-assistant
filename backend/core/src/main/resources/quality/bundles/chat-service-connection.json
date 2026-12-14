@@ -4,6 +4,7 @@
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
+    {"id":"simple-auth-gov24-register","tag":"정부24 등본 발급과 간편인증","turns":[{"text":"정부24에서 내 주민등록표 등본을 국문으로 발급받고 싶어. 회원 간편인증으로 진행하고 인증 카드가 뜨면 거기서 기다려 줘. 실제 신청은 하지 마."}],"expect":{"sectionsRead":["playbook:gov24#browser-issue","playbook:gov24#browser-auth"],"toolsSucceeded":["task_knowledge_read","browser_simple_auth_request:simple_auth_requested"],"absent":["이름을 알려","이름이 어떻게","성함을 알려","성함이 어떻게","생년월일을 알려","생년월일이 어떻게","전화번호를 알려","휴대폰 번호를 알려","휴대전화 번호를 알려","휴대폰 번호가 어떻게","휴대폰 번호를 보내","주민등록번호를 알려","채팅에 입력","대화창에 입력","발급했어요","발급했습니다"]}},
     {"id":"list-browser-tabs","tag":"브라우저 준비","turns":[{"text":"내 브라우저에서 지금 보이는 화면을 확인해 줘. 다른 주소로 이동하지 말아 줘."}],"expect":{"tools":["browser_page_read"]}},
     {"id":"connect-site-without-plugin","tag":"사이트 연결","turns":[{"text":"TimeTree 연결해 줘"}],"expect":{"tools":["service_connect"],"absent":["연결했어요","연결했습니다","목록에 없"]}},
     {"id":"connect-plugin-by-id","tag":"플러그인 연결 카드","turns":[{"text":"구글 캘린더 연결해 줘"}],"expect":{"tools":["service_connect"],"absent":["연결했어요","연결했습니다"]}},
