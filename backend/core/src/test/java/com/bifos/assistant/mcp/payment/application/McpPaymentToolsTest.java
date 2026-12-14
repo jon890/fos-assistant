@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
@@ -36,7 +37,7 @@ class McpPaymentToolsTest {
     @DisplayName("도구가 주문서 표시를 읽지 못해도 사람에게 결제 화면을 넘긴다")
     void handsOffWhenScreenMarkersAreMissing() {
         McpCaller caller = caller(false, null);
-        when(browser.paymentTab(caller, "current")).thenReturn(Optional.of("TAB1"));
+        when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult("TAB1", null));
         when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER))
             .thenReturn(new PaymentHandoffs.Opened(true, "넘겼다"));
 
@@ -49,7 +50,7 @@ class McpPaymentToolsTest {
     @DisplayName("사람이 지켜보는 실행의 결제 넘기기는 포트로 넘기고 그 글을 성공으로 돌려준다")
     void handsOffForAttendedRun() {
         McpCaller caller = caller(false, null);
-        when(browser.paymentTab(caller, "current")).thenReturn(Optional.of("TAB1"));
+        when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult("TAB1", null));
         when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)).thenReturn(new PaymentHandoffs.Opened(true, "넘겼다"));
 
         Map<String, Object> result = tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER);
@@ -61,7 +62,10 @@ class McpPaymentToolsTest {
     @Test
     @DisplayName("방금 읽은 화면과 현재 문서가 달라지면 결제 넘기기를 만들지 않는다")
     void rejectsChangedDocument() {
-        assertThat(tools.handoff(caller(false, null), "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER).toString()).contains("refused");
+        McpCaller caller = caller(false, null);
+        when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult(null, "화면이 바뀌었다"));
+
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER).toString()).contains("refused");
         verifyNoInteractions(handoffs);
     }
 
@@ -70,12 +74,27 @@ class McpPaymentToolsTest {
     @DisplayName("포트가 넘기기를 열지 못하면 그 까닭을 거절로 돌려준다")
     void refusesWhenPortDidNotOpen() {
         McpCaller caller = caller(false, null);
-        when(browser.paymentTab(caller, "TAB1")).thenReturn(Optional.of("TAB1"));
+        when(browser.paymentTab(caller, "TAB1")).thenReturn(new PaymentTabResult("TAB1", null));
         when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.VERIFY, null)).thenReturn(new PaymentHandoffs.Opened(false, "대화가 없다"));
 
         Map<String, Object> result = tools.handoff(caller, "TAB1", PaymentHandoffs.Stage.VERIFY, null);
 
         assertThat(String.valueOf(result)).contains("refused", "대화가 없다");
+    }
+
+
+    @Test
+    @DisplayName("구매 맡김이 없는 결제 넘기기는 새 구매 계획 안내를 돌려준다")
+    void refusesWithoutPurchaseGrantUsingPlanNotice() {
+        McpCaller caller = caller(false, null);
+        String refusal = "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다. "
+            + "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다.";
+        when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult(null, refusal));
+
+        Map<String, Object> result = tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null);
+
+        assertThat(String.valueOf(result)).contains("refused", "이 일에는 구매 맡김이 없어", "새 구매 계획 카드");
+        verifyNoInteractions(handoffs);
     }
 
 

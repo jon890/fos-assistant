@@ -875,7 +875,8 @@ class McpBrowserTabToolsTest {
             .doesNotContain("VERIFY", "추가 인증", "payment_handoff_required", "purchase_page_changed");
         for (String stage : List.of("VERIFY", "ORDER_SHEET")) {
             assertThat(text(call("payment_handoff", json.createObjectNode().put("tab", "current").put("stage", stage))))
-                .contains("refused");
+                .contains("refused", "구매 맡김이 없어", "새 구매 계획 카드")
+                .doesNotContain("결제 화면을 확인하지 못했다");
         }
         assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
@@ -917,6 +918,46 @@ class McpBrowserTabToolsTest {
             assertThat(open.note()).isEqualTo("추가 인증은 직접 진행해 주세요.");
         });
         assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("구매 맡긴 탭이 직접 연 팝업의 인증은 넘기고 관계없는 탭은 거절한다")
+    void handsOffAuthenticationFromDirectPopupOnly() throws Exception {
+        startPurchasePlan();
+        service.current = "TAB1";
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"계속","delegatable":true}""");
+        readBeforeAction();
+        service.acting = act -> {
+            cdp.pages.add(new CdpTarget("POPUP", "인증", "https://mail.example.com/auth"));
+            cdp.openedBy.put("POPUP", "TAB1");
+            cdp.pageRead = page("https://mail.example.com/inbox", """
+                {"ref":"e1","kind":"button","label":"확인","delegatable":true}""");
+            return FakeBrowserScreens.allDone(act);
+        };
+        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true)))).contains("done");
+
+        String authentication = """
+            {"result":{"value":{"url":"https://mail.example.com/auth","authentication_required":true,"title":"인증","text":"문자 인증","elements":[
+            {"ref":"e1","kind":"input","label":"인증번호","human_only":true,"reason":"secret"}]}}}""";
+        cdp.pages.add(new CdpTarget("OTHER", "인증", "https://mail.example.com/auth"));
+        service.current = "OTHER";
+        cdp.pageRead = authentication;
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("payment_handoff", json.createObjectNode().put("tab", "current").put("stage", "VERIFY"))))
+            .contains("refused", "결제 화면을 확인하지 못했다");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        service.current = "POPUP";
+        cdp.pageRead = authentication;
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("payment_handoff", json.createObjectNode().put("tab", "current").put("stage", "VERIFY"))))
+            .contains("결제 화면을 사람에게 넘겼다");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("POPUP");
+        });
     }
 
 

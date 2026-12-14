@@ -24,6 +24,7 @@ import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -127,6 +128,24 @@ public class BrowserPurchaseGrant {
 
     public boolean available(McpCaller caller, ScreenRead screen) {
         return assignment(caller, screen).bound() != null;
+    }
+
+
+    /** 결제 화면은 맡긴 탭이 직접 연 자식 탭에서도 넘긴다. 권한 없는 다른 탭은 화면 변경과 구분한다. */
+    public PaymentHandoffAccess paymentHandoffAccess(McpCaller caller, ScreenRead screen) {
+        AssignmentCheck check = assignment(caller, screen);
+        if (check.bound() != null) {
+            return PaymentHandoffAccess.ALLOWED;
+        }
+        if (check.missing() && !grantedElsewhere(caller, screen.tabId())) {
+            return PaymentHandoffAccess.PURCHASE_NOT_GRANTED;
+        }
+        Assignment current;
+        synchronized (this) {
+            current = assigned.get(caller.executionId());
+        }
+        return current != null && tabs.directlyOpenedBy(caller.user().id(), screen.tabId(), current.tab())
+            ? PaymentHandoffAccess.ALLOWED : PaymentHandoffAccess.SCREEN_CHANGED;
     }
 
 

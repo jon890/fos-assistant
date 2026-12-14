@@ -34,6 +34,8 @@ import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
+import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
@@ -143,21 +145,31 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
-    public Optional<String> paymentTab(McpCaller caller, String requested) {
+    public PaymentTabResult paymentTab(McpCaller caller, String requested) {
         if (refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
-            return Optional.empty();
+            return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         }
         return tabs.withScreenAccess(caller.user().id(), () -> {
             if (ready(caller).isPresent()) {
-                return Optional.empty();
+                return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
             }
             String expected = "current".equals(requested) ? null : requested;
             ScreenRead screen = readPage(caller, expected, new LinkedHashMap<>(), false, null);
-            if (screen == null || purchase.stale(caller, screen, List.of()) || !purchase.available(caller, screen)) {
-                return Optional.empty();
+            if (screen == null || purchase.stale(caller, screen, List.of())) {
+                return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
             }
-            return Optional.of(screen.tabId());
+            var access = purchase.paymentHandoffAccess(caller, screen);
+            return access == PaymentHandoffAccess.ALLOWED
+                ? new PaymentTabResult(screen.tabId(), null)
+                : paymentTabRefused(access == PaymentHandoffAccess.PURCHASE_NOT_GRANTED
+                    ? resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_MESSAGE) + " " + resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_NEXT)
+                    : "방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         });
+    }
+
+
+    private static PaymentTabResult paymentTabRefused(String refusal) {
+        return new PaymentTabResult(null, refusal);
     }
 
 
