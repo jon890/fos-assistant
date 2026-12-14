@@ -3,6 +3,8 @@ package com.bifos.assistant.browser.application;
 import static com.bifos.assistant.browser.application.RecordingScreenSink.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
+import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
@@ -244,11 +247,18 @@ class BrowserScreenSessionTest {
     void drainsOutOfOrderWithoutWaitingForSse() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
-        open(null);
-        await(() -> !sink.data("screen").isEmpty());
-        sink.gate = new CountDownLatch(1);
+        var first = Map.of("width", 640, "height", 480, "data", "first");
+        var writingFirst = new CountDownLatch(1);
+        var slowSink = mock(BrowserScreenSink.class, delegatesTo(sink));
+        doAnswer(invocation -> {
+            // 초기 화면 알림이 먼저 쓰이더라도 첫 그림을 꺼낸 뒤에만 쓰기를 막는다.
+            sink.gate = new CountDownLatch(1);
+            writingFirst.countDown();
+            return sink.send("frame", first);
+        }).when(slowSink).send("frame", first);
+        screens.open(1L, 2L, TARGET, null, slowSink);
         remote.frame(1, "first");
-        await(() -> sink.writing);
+        assertThat(writingFirst.await(5, TimeUnit.SECONDS)).isTrue();
         for (int i = 0; i < 200; i++) {
             remote.frame(1, "image" + i);
         }
@@ -263,8 +273,8 @@ class BrowserScreenSessionTest {
         remote.ack(1, "discarded");
         taking.get(1, TimeUnit.SECONDS).close();
         sink.gate.countDown();
-        await(() -> sink.data("frame").size() == 2);
-        assertThat(sink.data("frame").getLast().toString()).contains("image199");
+        await(() -> sink.data("frame").size() >= 2);
+        assertThat(sink.data("frame")).containsExactly(first, Map.of("width", 640, "height", 480, "data", "image199"));
         assertThat(remote.messages("nextFrame")).isEmpty();
     }
 
