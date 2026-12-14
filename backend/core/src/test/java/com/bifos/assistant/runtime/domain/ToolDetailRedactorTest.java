@@ -557,4 +557,68 @@ class ToolDetailRedactorTest {
 
         assertThat(ToolDetailRedactor.redactArguments(args)).contains("합성계정", "\"pin\":\"1\"");
     }
+
+
+    @Test
+    @DisplayName("실패한 인자에 공백 없는 한글 20000자나 '가a' 반복, 점과 하이픈으로 이은 글, 명령 이름 반복 글, 이름 붙은 긴 따옴표 값이 와도 오류 없이 각각 1초 안에 가린다")
+    void redactsLongUnbrokenTextOfFailedArgumentsInLinearTime() throws Exception {
+        Map<String, String> inputs = Map.of(
+            "한글 한 덩어리", "가".repeat(20_000),
+            "가a 반복", "가a".repeat(10_000),
+            "하이픈으로 이은 글", "가-".repeat(15_000),
+            "점으로 이은 글", "a.".repeat(15_000),
+            "curl 반복", "curl ".repeat(6_000),
+            "mysql 반복", "mysql ".repeat(5_000),
+            "이름 붙은 긴 따옴표 값", "memo: \"" + "가 ".repeat(15_000) + "\"");
+
+        for (Map.Entry<String, String> input : inputs.entrySet()) {
+            String args = mapper.writeValueAsString(Map.of("command", input.getValue()));
+            long started = System.nanoTime();
+
+            ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+            long millis = (System.nanoTime() - started) / 1_000_000;
+            assertThat(millis).as(input.getKey() + " 을 가리는 데 걸린 시간(ms)").isLessThan(1_000);
+        }
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 띄어 쓴 --password, --passwd, --token, --secret, --api-key 값과 docker login -p 값을 가리고 --password-stdin 뒤 값과 ssh -p 포트는 남긴다")
+    void hidesSpacedSecretOptionValuesInFailedArguments() throws Exception {
+        String command = "tool --password v1 && tool --passwd 'v2' && gh --token v3 && x --secret=v4 && y --api-key \"v5\""
+            + " && docker login -u kim -p v6 reg.example && docker login --password-stdin keep1 && ssh -p 2222 h";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3", "v4", "v5", "v6")
+            .contains("--password [가림]", "-u kim", "keep1", "ssh -p 2222");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 curl -b 와 --cookie 의 쿠키 값을 가리고 같은 명령의 주소는 남긴다")
+    void hidesCurlCookieValuesInFailedArguments() throws Exception {
+        String command = "curl -b 'sid=v1' https://h.example/a && curl -H \"Accept: x\" --cookie \"session=v2\" https://h.example/b"
+            + " && curl -b sid=v3 https://h.example/c";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3").contains("h.example/a", "h.example/b", "h.example/c");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 [이름, 값] 배열 쌍과 field/val, name/content 쌍에서 이름이 비밀 이름이면 값을 가리고 다른 쌍의 값은 남긴다")
+    void hidesValuesOfArrayAndFieldPairsInFailedArguments() {
+        String args = "{\"headers\":[[\"Authorization\",\"v1\"],[\"Accept\",\"text/html\"]],"
+            + "\"fields\":[{\"field\":\"password\",\"val\":\"v2\"},{\"name\":\"api_token\",\"content\":\"v3\"},"
+            + "{\"field\":\"email\",\"val\":\"남김값\"}]}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3").contains("text/html", "Authorization", "남김값");
+    }
 }

@@ -88,7 +88,7 @@ public final class ToolDetailRedactor {
         + "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9_+/=-])"
         + "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_-]{32,}={0,2}(?![A-Za-z0-9_+/=-])");
     private static final Pattern ASSIGNMENT = Pattern.compile("(?i)([\"']?[A-Za-z][A-Za-z0-9_-]*[\"']?\\s*[:=]\\s*)"
-        + "(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s,;}&]+)");
+        + "(\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|[^\\s,;}&]+)");
     /** 식별자로 선언한 칸에서 길이 규칙을 면제받는 값의 모양이다(ADR-089). */
     private static final Pattern IDENTIFIER_VALUE = Pattern.compile("[A-Za-z0-9_-]{1,256}");
 
@@ -121,17 +121,45 @@ public final class ToolDetailRedactor {
     /** 주소 질의의 이름과 값이다. 값은 다음 {@code &}, {@code #}, 공백, 따옴표에서 끝난다. */
     private static final Pattern QUERY_PARAMETER = Pattern.compile("([?&;])([A-Za-z0-9_.-]+)=([^&#\\s\"'\\\\]*)");
 
+
+    /**
+     * 명령 이름에서 옵션까지 사이의 글이다. 같은 명령 안에서만 찾도록 따옴표, 줄바꿈, {@code |}, {@code ;}, {@code &} 와 같은 명령 이름이 다시
+     * 나오는 곳에서 멈추고 길이 상한을 둔다. 둘이 없으면 명령 이름이 여러 번 나오는 긴 글에서 시간이 길이의 제곱으로 는다. JSON 으로 다시 쓴 글의
+     * {@code \"} 는 건너뛴다.
+     */
+    private static String commandGap(String commandName) {
+        return "(?:(?!" + commandName + ")(?:[^\"\\\\\\n|;&]|\\\\[^n])){0,1000}?";
+    }
+
+
+    /** 옵션 값이다. 작은따옴표 값, JSON 으로 다시 쓴 글의 {@code \"..\"} 값, 공백까지의 값 중 하나다. */
+    private static final String OPTION_VALUE = "(?:'[^']*'|\\\\\"[^\"\\\\]*\\\\\"|[^\\s\"\\\\]+)";
+
     /** {@code curl -u 사용자:값} 의 사용자와 값이다. 같은 명령 안에서만 찾는다. */
     private static final Pattern CURL_USER = Pattern.compile(
-        "(\\bcurl\\b[^\"\\n|;&]*?\\s(?:-u|--user)(?:\\s+|=))(?:'[^']*'|[^\\s\"\\\\]+)");
+        "(\\bcurl\\b" + commandGap("\\bcurl\\b") + "\\s(?:-u|--user)(?:\\s+|=))" + OPTION_VALUE);
+
+    /** {@code curl -b 이름=값} 과 {@code curl --cookie 이름=값} 의 쿠키 값이다. */
+    private static final Pattern CURL_COOKIE = Pattern.compile(
+        "(\\bcurl\\b" + commandGap("\\bcurl\\b") + "\\s(?:-b|--cookie)(?:\\s+|=))" + OPTION_VALUE);
 
     /** {@code sshpass -p 값} 과 {@code sshpass -p값} 의 값이다. */
     private static final Pattern SSHPASS_PASSWORD = Pattern.compile(
-        "(\\bsshpass\\b[^\"\\n|;&]*?\\s-p\\s*)(?:'[^']*'|[^\\s\"\\\\]+)");
+        "(\\bsshpass\\b" + commandGap("\\bsshpass\\b") + "\\s-p\\s*)" + OPTION_VALUE);
+
+    /** {@code docker login -p 값} 의 값이다. */
+    private static final Pattern DOCKER_LOGIN_PASSWORD = Pattern.compile(
+        "(\\bdocker\\s+login\\b" + commandGap("\\bdocker\\s+login\\b") + "\\s-p(?:\\s+|=))" + OPTION_VALUE);
+
+    /**
+     * 띄어 쓰거나 {@code =} 로 붙인 비밀 옵션의 값이다. {@code --password-stdin} 처럼 이름이 더 이어지는 옵션은 값을 받지 않아 건드리지 않는다.
+     */
+    private static final Pattern SECRET_OPTION = Pattern.compile(
+        "(?i)((?<![\\w-])--(?:password|passwd|token|secret|api-key|api_key|apikey)(?:\\s+|=))" + OPTION_VALUE);
 
     /** 주소의 사용자 정보 {@code 방식://사용자:값@} 의 값이다. 방식을 가리지 않는다. */
     private static final Pattern URL_USER_INFO = Pattern.compile(
-        "(?i)(\\b[a-z][a-z0-9+.-]*://[^\\s/@:\"'\\\\]+:)[^\\s/@\"'\\\\]+(?=@)");
+        "(?i)((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,31}://[^\\s/@:\"'\\\\]+:)[^\\s/@\"'\\\\]+(?=@)");
 
     /** 주소 질의에서 칸 이름 규칙 밖으로 더 가릴 낱말이다. 서명, 인가 코드, 세션 값이 붙는다. */
     private static final Set<String> QUERY_SECRET_WORDS = Set.of(
@@ -139,21 +167,26 @@ public final class ToolDetailRedactor {
 
     /**
      * 실패한 인자의 글에서 이름 붙은 값을 찾는다. {@link #ASSIGNMENT} 와 달리 값이 여는 중괄호나 대괄호면 그 한 글자에서 멈춰 안쪽 키를 따로 찾고,
-     * 이름 뒤에서 줄을 넘지 않아 들여쓴 YAML 의 안쪽 줄을 따로 본다. 한글 칸 이름과 셸 글 속 역슬래시 따옴표로 감싼 이름과 값도 본다.
+     * 이름 뒤에서 줄을 넘지 않아 들여쓴 YAML 의 안쪽 줄을 따로 본다. 한글 칸 이름과 셸 글 속 역슬래시 따옴표로 감싼 이름과 값도 본다. 이름은 글자
+     * 덩어리의 맨 앞에서만 시작하고 길이 상한을 둔다. 둘이 없으면 공백 없는 긴 글자 덩어리에서 모든 위치를 이름 시작으로 보고 끝까지 읽어 시간이 길이의
+     * 제곱으로 는다. 상한보다 긴 이름은 이름으로 보지 않는다.
      */
     private static final Pattern FAILED_ASSIGNMENT = Pattern.compile(
-        "(?i)((?:\\\\?[\"'])?\\p{L}[\\p{L}\\p{N}_-]*(?:\\\\?[\"'])?[ \\t]*[:=][ \\t]*)"
-            + "(\\\\\"[^\"\\\\]*\\\\\"|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[{\\[]|[^\\s,;}&{\\[]+)");
+        "(?i)((?:\\\\?[\"'])?(?<![\\p{L}\\p{N}_])\\p{L}[\\p{L}\\p{N}_-]{0,127}(?:\\\\?[\"'])?[ \\t]*[:=][ \\t]*)"
+            + "(\\\\\"[^\"\\\\]*\\\\\"|\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|[{\\[]|[^\\s,;}&{\\[]+)");
 
     /** 실패한 인자에서 문자열 안 JSON 을 다시 읽는 깊이 상한이다. 두 번 인코딩한 글과 셸 명령 속 JSON 을 덮는다. */
     private static final int NESTED_DEPTH_LIMIT = 4;
 
     /** 이름과 값을 따로 담는 쌍({@code {"name":"Set-Cookie","value":"..."}})에서 이름을 담는 칸이다. */
-    private static final Set<String> PAIR_NAME_KEYS = Set.of("name", "key", "header");
+    private static final Set<String> PAIR_NAME_KEYS = Set.of("name", "key", "header", "field");
+
+    /** 이름과 값을 따로 담는 쌍에서 값을 담는 칸이다. */
+    private static final Set<String> PAIR_VALUE_KEYS = Set.of("value", "val", "content");
 
     /** MySQL 계열 명령의 {@code -p값} 이다. {@code -p} 뒤에 붙여 쓴 값만 가린다. 띄어 쓴 {@code -p} 는 값을 묻는 뜻이다. */
     private static final Pattern MYSQL_PASSWORD = Pattern.compile(
-        "(\\b(?:mysql|mysqldump|mysqladmin|mariadb)\\b[^\"\\n|;&]*?\\s-p)(?:'[^']*'|[^\\s\"\\\\]+)");
+        "(\\b(?:mysql|mysqldump|mysqladmin|mariadb)\\b" + commandGap("\\b(?:mysql|mysqldump|mysqladmin|mariadb)\\b") + "\\s-p)" + OPTION_VALUE);
 
 
     static String redact(String detail, boolean connectorManaged) {
@@ -311,7 +344,7 @@ public final class ToolDetailRedactor {
             ObjectNode result = MAPPER.createObjectNode();
             node.properties().forEach(entry -> {
                 String key = entry.getKey();
-                boolean hide = isFailedSecretKey(key) || secretPair && "value".equalsIgnoreCase(key);
+                boolean hide = isFailedSecretKey(key) || secretPair && PAIR_VALUE_KEYS.contains(key.toLowerCase(Locale.ROOT));
                 JsonNode value = hide
                     ? MAPPER.getNodeFactory().stringNode(HIDDEN)
                     : redactFailedJson(entry.getValue(), identifiers, depth);
@@ -321,6 +354,12 @@ public final class ToolDetailRedactor {
         }
         if (node.isArray()) {
             ArrayNode result = MAPPER.createArrayNode();
+            if (node.size() == 2 && node.get(0).isString() && isFailedSecretKey(node.get(0).asString())) {
+                // [["Authorization", "값"]] 처럼 이름과 값을 배열 두 칸에 담은 쌍이다.
+                result.add(redactFailedJson(node.get(0), identifiers, depth));
+                result.add(HIDDEN);
+                return result;
+            }
             node.forEach(value -> result.add(redactFailedJson(value, identifiers, depth)));
             return result;
         }
@@ -429,7 +468,9 @@ public final class ToolDetailRedactor {
                 ? match.group(1) + match.group(2) + "=" + HIDDEN
                 : match.group()));
         masked = URL_USER_INFO.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
-        masked = CURL_USER.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
+        for (Pattern option : List.of(CURL_USER, CURL_COOKIE, DOCKER_LOGIN_PASSWORD, SECRET_OPTION)) {
+            masked = option.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
+        }
         masked = SSHPASS_PASSWORD.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
         return MYSQL_PASSWORD.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
     }
