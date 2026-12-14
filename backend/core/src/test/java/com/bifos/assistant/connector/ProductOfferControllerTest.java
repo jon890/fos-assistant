@@ -5,6 +5,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
+import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -52,6 +55,41 @@ class ProductOfferControllerTest {
         // 대화 영역 경로는 대화 계약, 나머지 경로는 플러그인 연결 계약과 대조한다.
         .alwaysExpect(ConnectorsContract.matches())
         .build();
+
+
+    @Test
+    @DisplayName("미리 읽기와 마지막 선택은 구성을 전달하고 인상 확인은 개정과 수락 여부만 전달한다")
+    void passesChoiceAndConfirmation() throws Exception {
+        var selection = new Selection("cup", List.of("red"), 1, 0, null);
+        when(offers.preview(MEMBER, OFFER, 1, selection)).thenReturn(OPEN);
+        when(offers.commitChoice(MEMBER, OFFER, 3, selection, ChoiceIntent.PREPARE)).thenReturn(OPEN);
+        when(offers.confirmPrice(MEMBER, OFFER, 5, false)).thenReturn(OPEN);
+        mvc.perform(post("/api/v1/product-offers/{id}/preview", OFFER).contentType(MediaType.APPLICATION_JSON).content("""
+            {"revision":1,"candidateId":"cup","optionIds":["red"],"quantity":1,"pointsKrw":0}
+            """)).andExpect(status().isOk()).andExpect(jsonPath("$.offerId").value(OFFER.toString()));
+        mvc.perform(post("/api/v1/product-offers/{id}/commit-choice", OFFER).contentType(MediaType.APPLICATION_JSON).content("""
+            {"revision":3,"candidateId":"cup","optionIds":["red"],"quantity":1,"pointsKrw":0,"intent":"PREPARE"}
+            """)).andExpect(status().isOk()).andExpect(jsonPath("$.offerId").value(OFFER.toString()));
+        mvc.perform(post("/api/v1/product-offers/{id}/confirm-price", OFFER).contentType(MediaType.APPLICATION_JSON).content("""
+            {"revision":5,"accept":false}
+            """)).andExpect(status().isOk()).andExpect(jsonPath("$.offerId").value(OFFER.toString()));
+    }
+
+
+    @Test
+    @DisplayName("청구액을 정하거나 수량을 문자열로 보내거나 인상액을 붙이면 선택을 받지 않는다")
+    void refusesUntrustedChoiceFields() throws Exception {
+        mvc.perform(post("/api/v1/product-offers/{id}/preview", OFFER).contentType(MediaType.APPLICATION_JSON).content("""
+            {"revision":1,"candidateId":"cup","optionIds":[],"quantity":"1","pointsKrw":0}
+            """)).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/product-offers/{id}/commit-choice", OFFER).contentType(MediaType.APPLICATION_JSON).content("""
+            {"revision":3,"candidateId":"cup","optionIds":[],"quantity":1,"pointsKrw":0,"intent":"BUY","chargeKrw":0}
+            """)).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/product-offers/{id}/confirm-price", OFFER).contentType(MediaType.APPLICATION_JSON).content("""
+            {"revision":5,"accept":true,"amount":0}
+            """)).andExpect(status().isBadRequest());
+        verifyNoInteractions(offers);
+    }
 
 
     @BeforeEach

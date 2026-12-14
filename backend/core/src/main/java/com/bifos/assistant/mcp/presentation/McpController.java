@@ -53,6 +53,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -138,6 +139,7 @@ public class McpController {
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
     private final ProactiveCheckGuard checkGuard;
+    private final PurchaseCandidates candidates;
     private final PurchaseRequests purchases;
     private final BuildProperties buildProperties;
     private final Map<String, ToolHandler> handlers = handlers();
@@ -165,6 +167,8 @@ public class McpController {
             Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
             Map.entry(McpReportTool.NAME, (caller, id, args) -> reportCalls.report(caller, id, args)),
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
+            Map.entry(PurchaseCandidates.OFFER, (caller, id, args) -> response(id, McpToolService.success(candidates.receive(caller.originExecution(), args)))),
+            Map.entry(PurchaseCandidates.REPORT, (caller, id, args) -> response(id, McpToolService.success(candidates.report(caller.originExecution(), args)))),
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
             Map.entry(McpPlanTools.START, (caller, id, args) -> workCalls.startPlan(caller, id, args)),

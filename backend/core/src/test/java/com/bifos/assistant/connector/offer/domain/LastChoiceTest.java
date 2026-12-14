@@ -25,7 +25,9 @@ class LastChoiceTest {
     private static final Terms TERMS = new Terms(2000, 100, "집", true, 20000L, 18900L, true, List.of(CARD), true);
 
 
-    private Selection item(long points, UUID card) { return new Selection("cup", List.of("blue"), 2, points, card); }
+    private Selection item(long points, UUID card) {
+        return new Selection("cup", List.of("blue"), 2, points, card);
+    }
 
 
     private LastChoice ready() {
@@ -52,6 +54,9 @@ class LastChoiceTest {
     void options() {
         var open = LastChoice.open(NOW.plusSeconds(1800));
         var options = open.preview(LISTING, new Selection("cup", List.of(), 1, 0, null), NOW);
+        var later = open.preview(LISTING, new Selection("cup", List.of(), 1, 0, null), NOW.plusSeconds(600));
+        assertThat(later.expiresAt()).isEqualTo(NOW.plusSeconds(2400));
+        assertThat(later.preview(LISTING, item(0, null), NOW.plusSeconds(900)).expiresAt()).isEqualTo(later.expiresAt());
         assertThat(options.lookupId()).isNull();
         assertThat(options.selectable(LISTING)).isFalse();
         assertThat(options.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();

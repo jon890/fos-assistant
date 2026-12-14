@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.offer.domain;
 
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -39,7 +40,7 @@ public record LastChoice(long revision, Instant expiresAt, Selection selection, 
             if (compareUrl != null) {
                 link(compareUrl);
             }
-            require(priceKrw > 0 && (shippingKrw == null || shippingKrw >= 0) && (lastPriceKrw == null || lastPriceKrw >= 0));
+            require(priceKrw >= 0 && (!available || priceKrw > 0) && (shippingKrw == null || shippingKrw >= 0) && (lastPriceKrw == null || lastPriceKrw >= 0));
             options = List.copyOf(options);
             require(options.stream().map(Variant::id).distinct().count() == options.size());
             require(options.stream().map(o -> List.of(o.group(), o.label())).distinct().count() == options.size());
@@ -94,7 +95,9 @@ public record LastChoice(long revision, Instant expiresAt, Selection selection, 
         }
 
 
-        public String label() { return issuer + " •••• " + lastFour; }
+        public String label() {
+            return issuer + " •••• " + lastFour;
+        }
     }
 
     public record Terms(long shippingKrw, long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
@@ -134,7 +137,8 @@ public record LastChoice(long revision, Instant expiresAt, Selection selection, 
         if (item.optionIds().isEmpty() && !candidate.options().isEmpty()) {
             require(candidate.available() && item.pointsKrw() == 0 && item.cardId() == null);
             if (candidate.options().stream().map(Variant::group).distinct().count() < candidate.options().size()) {
-                return new LastChoice(revision + 1, expiresAt, item, null, null, null, null, null, null);
+                Instant deadline = selection == null ? now.plus(Duration.ofMinutes(30)) : expiresAt;
+                return new LastChoice(revision + 1, deadline, item, null, null, null, null, null, null);
             }
             item = new Selection(item.candidateId(), candidate.options().stream().map(Variant::id).toList(), item.quantity(), 0, null);
         }

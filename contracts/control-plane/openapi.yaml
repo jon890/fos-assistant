@@ -348,6 +348,12 @@ paths:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1cancel'
   /api/v1/product-offers/{offerId}/choose:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1choose'
+  /api/v1/product-offers/{offerId}/preview:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1preview'
+  /api/v1/product-offers/{offerId}/commit-choice:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1commit-choice'
+  /api/v1/product-offers/{offerId}/confirm-price:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1confirm-price'
   /api/v1/product-offers/{offerId}/purchase-approval:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1purchase-approval'
   /api/v1/product-offers/{offerId}/retry:

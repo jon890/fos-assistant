@@ -563,6 +563,120 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/product-offers/{offerId}/choose
+  /api/v1/product-offers/{offerId}/preview:
+    post:
+      tags:
+      - connectors
+      operationId: previewProductOffer
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewProductOfferRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/OfferView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/product-offers/{offerId}/preview
+  /api/v1/product-offers/{offerId}/commit-choice:
+    post:
+      tags:
+      - connectors
+      operationId: commitProductChoice
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommitProductChoiceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/OfferView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/product-offers/{offerId}/commit-choice
+  /api/v1/product-offers/{offerId}/confirm-price:
+    post:
+      tags:
+      - connectors
+      operationId: confirmProductPrice
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmProductPriceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/OfferView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/product-offers/{offerId}/confirm-price
   /api/v1/product-offers/{offerId}/purchase-approval:
     post:
       tags:
@@ -667,6 +781,64 @@ components:
           additionalProperties:
             type: string
           description: 칸 이름과 값이다. 값에 비밀 원문이 있을 수 있다
+    PreviewProductOfferRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, candidateId, optionIds, quantity, pointsKrw]
+      properties:
+        revision:
+          type: integer
+          format: int64
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        quantity:
+          type: integer
+          format: int32
+        pointsKrw:
+          type: integer
+          format: int64
+        cardId:
+          type: string
+          format: uuid
+    CommitProductChoiceRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, candidateId, optionIds, quantity, pointsKrw, intent]
+      properties:
+        revision:
+          type: integer
+          format: int64
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        quantity:
+          type: integer
+          format: int32
+        pointsKrw:
+          type: integer
+          format: int64
+        cardId:
+          type: string
+          format: uuid
+        intent:
+          $ref: 'common.yaml#/components/schemas/ChoiceIntent'
+    ConfirmProductPriceRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, accept]
+      properties:
+        revision:
+          type: integer
+          format: int64
+        accept:
+          type: boolean
     OfferChoice:
       type: object
       properties:

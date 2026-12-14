@@ -2,6 +2,8 @@ package com.bifos.assistant.orchestration.infra;
 
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -26,6 +28,11 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
         """)
     List<DelegatedSubtask> loginFollowers(@Param("userId") Long userId, @Param("handoffId") UUID handoffId,
         @Param("executionId") Long executionId);
+
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from DelegatedSubtask s where s.id = :id and s.userId = :userId")
+    Optional<DelegatedSubtask> lockForPurchase(@Param("id") Long id, @Param("userId") Long userId);
 
 
     Optional<DelegatedSubtask> findByCreateKey(String createKey);

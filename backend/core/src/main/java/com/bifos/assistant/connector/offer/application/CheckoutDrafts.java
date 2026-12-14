@@ -99,7 +99,7 @@ class CheckoutDrafts {
 
     /** 카드에 봉인한 주문서 준비를 사용자 데이터 key 로 연다. 봉인한 것이 없으면 빈 값이다. */
     static Optional<CheckoutDraft> open(TextCipher cipher, ProductOffer offer) {
-        if (offer.checkoutDraftKeyId() == null || offer.sealedCheckoutDraft() == null) {
+        if (offer.lastChoice() || offer.checkoutDraftKeyId() == null || offer.sealedCheckoutDraft() == null) {
             return Optional.empty();
         }
         return cipher.open(offer.checkoutDraftKeyId(), offer.userId(), aad(offer), offer.sealedCheckoutDraft()).map(CheckoutDraft::read);
@@ -595,7 +595,7 @@ class CheckoutDrafts {
     }
 
 
-    private static String aad(ProductOffer offer) {
+    static String aad(ProductOffer offer) {
         return "product_offer:" + offer.id() + ":column:checkout_draft:user:" + offer.userId();
     }
 

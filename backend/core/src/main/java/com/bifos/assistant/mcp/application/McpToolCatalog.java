@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
@@ -160,6 +162,7 @@ public class McpToolCatalog {
                 "inputSchema",
                 Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
             McpWorkTools.definitions(delegation),
+            AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.<Map<String, Object>>of(),
             List.of(McpReportTool.definition(), McpAskTool.definition()),
             List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition()),
             List.<Map<String, Object>>of(
@@ -254,6 +257,39 @@ public class McpToolCatalog {
         var definition = new LinkedHashMap<>(tool);
         definition.put("description", lead + " " + description);
         return definition;
+    }
+
+
+    private static List<Map<String, Object>> purchaseTools() {
+        var text = Map.of("type", "string");
+        var number = Map.of("type", "integer");
+        var flag = Map.of("type", "boolean");
+        var option = Map.of("type", "object", "additionalProperties", false, "required", List.of("id", "group", "label", "soldOut"),
+            "properties", Map.of("id", text, "group", text, "label", text, "soldOut", flag, "imageUrl", text, "extraKrw", number));
+        var candidate = Map.of("type", "object", "additionalProperties", false,
+            "required", List.of("id", "title", "store", "url", "priceKrw", "available", "options"),
+            "properties", Map.ofEntries(Map.entry("id", text), Map.entry("title", text), Map.entry("store", text), Map.entry("url", text),
+                Map.entry("priceKrw", number), Map.entry("available", flag), Map.entry("imageUrl", text), Map.entry("compareUrl", text),
+                Map.entry("shippingKrw", number), Map.entry("arrival", text), Map.entry("lastPriceKrw", number), Map.entry("lastPaidAt", text),
+                Map.entry("options", Map.of("type", "array", "items", option))));
+        var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer", "lastFour"),
+            "properties", Map.of("issuer", text, "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
+        return List.of(
+            Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다.",
+                "inputSchema", Map.of("type", "object", "required", List.of("candidates"), "additionalProperties", false,
+                    "properties", Map.of("candidates", Map.of("type", "array", "items", candidate),
+                        "quantity", number, "budgetKrw", number))),
+            Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사와 끝 네 자리만 보낸다.",
+                "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId", "shippingKrw", "discountKrw",
+                    "pointsSupported", "cardsSupported", "cards", "ready"),
+                    "properties", Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number),
+                        Map.entry("lookupId", text), Map.entry("shippingKrw", number),
+                        Map.entry("discountKrw", number), Map.entry("destination", text),
+                        Map.entry("pointsSupported", flag), Map.entry("balanceKrw", number),
+                        Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
+                        Map.entry("cards", Map.of("type", "array", "items", card)),
+                        Map.entry("ready", flag)),
+                    "additionalProperties", false)));
     }
 
 
