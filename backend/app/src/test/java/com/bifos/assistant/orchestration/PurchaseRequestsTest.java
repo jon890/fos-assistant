@@ -62,6 +62,22 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("예약과 먼저 살펴보기처럼 사람이 없는 실행은 질문이 연결돼 있어도 구매 범위를 얻지 못한다")
+    void unattendedCannotRegister() {
+        var origin = choice();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", origin.id());
+        var unattended = executions.findById(origin.id()).orElseThrow();
+        assertThat(unattended.questionMessageId()).isNotNull();
+        assertThat(unattended.unattended()).isTrue();
+
+        var registered = store.locked(dad.id(), now -> requests.register(dad.id(), unattended.conversationId(), unattended.id()));
+
+        assertThat(registered).isEmpty();
+        assertThat(executions.findById(origin.id()).orElseThrow().purchaseRegistered()).isFalse();
+    }
+
+
     private AgentExecution choice() {
         var origin = originTurn();
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", origin.id());

@@ -26,6 +26,7 @@ import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import tools.jackson.databind.JsonNode;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
@@ -251,8 +252,11 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var caller = withChoice("PREPARE");
         UUID id = openChoice(caller);
         candidates.report(caller, preview(id, 1));
-        var stranger = new CurrentUser(user.id() + 1, "other@example.com", "다른 사용자", 1L, UserRole.MEMBER);
-        assertThatThrownBy(() -> offers.commitChoice(stranger, id, 3, CUP, ChoiceIntent.PREPARE)).isInstanceOf(ApiException.class);
+        var stranger = new CurrentUser(otherUser(), "other@example.com", "다른 사용자", 1L, UserRole.MEMBER);
+        assertThatThrownBy(() -> offers.preview(stranger, id, 3, CUP))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND));
+        assertThatThrownBy(() -> offers.commitChoice(stranger, id, 3, CUP, ChoiceIntent.PREPARE))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND));
         var results = race(() -> offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE),
             () -> offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE));
         assertThat(results).containsExactlyInAnyOrder(true, false);
@@ -273,6 +277,26 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(results.getLast()).isTrue();
         assertThat(storedStatus(id)).isEqualTo("CANCELLED");
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).isEmpty();
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("브라우저와 플러그인이 같은 질문에 후보를 동시에 보내도 한 경로의 카드만 열고 자동 선택하지 않는다")
+    void concurrentCandidateSources() throws Exception {
+        var caller = withChoice("BUY");
+        var browser = new AtomicReference<String>();
+        var plugin = new AtomicReference<String>();
+
+        var results = race(() -> browser.set(candidates.receive(caller, cupListing())),
+            () -> plugin.set(showCard(session, UUID.randomUUID().toString(), PICK)));
+
+        assertThat(results).containsExactly(true, true);
+        var card = onlyCard();
+        assertThat(card.status()).isEqualTo("OPEN");
+        assertThat(List.of(browser.get(), plugin.get())).filteredOn(answer -> answer.contains(card.offerId().toString())).hasSize(1);
+        assertThat(List.of(browser.get(), plugin.get())).filteredOn(answer -> answer.contains("조회만")).hasSize(1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
         assertThat(approvalRows()).isZero();
     }
 
@@ -311,6 +335,27 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(offers.list(user, conversationId())).isEmpty();
         assertThatThrownBy(() -> offers.preview(user, id, 3, CUP)).isInstanceOf(ApiException.class);
         assertThat(approvalRows()).isZero();
+    }
+
+
+    @Autowired
+    PurchaseRequests purchases;
+
+
+    @Test
+    @DisplayName("플러그인 정책 판정으로 후보를 먼저 읽으면 같은 질문에 뒤늦게 구매 권한을 등록하지 못한다")
+    void pluginReadPreventsLatePurchase() {
+        var caller = owners.resolve(profile, session, session);
+        jdbc.update("update agent_execution set last_choice = true where id = ?", caller.id());
+        assertThat(caller.externalReadAt()).isNull();
+
+        assertThat(showCard(session, UUID.randomUUID().toString(), null)).contains("조회만");
+
+        assertThat(offerCalls.get()).isOne();
+        assertThat(runs.findById(caller.id()).orElseThrow().externalReadAt()).isNotNull();
+        var registered = tx().execute(status -> purchases.register(user.id(), caller.conversationId(), caller.id()));
+        assertThat(registered).isEmpty();
+        assertThat(offers.list(user, conversationId())).isEmpty();
     }
 
 
