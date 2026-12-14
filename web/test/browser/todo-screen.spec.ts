@@ -318,6 +318,80 @@ test("결제 할 일 줄만 끝냄 앞에 「지금 하기」 가 있고, 누르
   );
 });
 
+test("결제 할 일의 「지금 하기」 는 업데이트 중이면 그 글을 보이고 단추를 남기며, 성공하면 다시 읽을 때까지 단추를 막고, 할 일이 지워졌으면 다시 읽어 카드를 뺀다", async ({
+  page,
+  context,
+}, testInfo) => {
+  /** payment-handoff 설계 「화면(PR3)」 의 지금 하기 실패 처리(503, 404)와 성공 뒤 두 번 누르기 막기가 어긋나면 깨진다. */
+  await setSession(context, isolatedUser(testInfo, "todo-pay-fail"));
+  const paymentId = await addFollowUp(page, "장보기 결제 마치기");
+  // 결제 할 일은 결제 넘기기를 30분 동안 열지 않아야 생겨, 이 테스트는 칸만 바꿔 준다.
+  let gone = false;
+  let hold: Promise<void> | null = null;
+  await page.route("**/api/follow-ups", async (route: Route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    if (hold) await hold;
+    const response = await route.fetch();
+    const rows = (await response.json()) as Record<string, unknown>[];
+    return route.fulfill({
+      response,
+      json: rows
+        .filter((row) => !(gone && row.id === paymentId))
+        .map((row) =>
+          row.id === paymentId ? { ...row, paymentResumable: true } : row,
+        ),
+    });
+  });
+  const answers: number[] = [];
+  await page.route(
+    `**/api/follow-ups/${paymentId}/resume-payment`,
+    (route: Route) => {
+      const status = answers.shift() ?? 204;
+      if (status === 204) return route.fulfill({ status });
+      if (status === 404) gone = true;
+      return route.fulfill({
+        status,
+        json:
+          status === 404
+            ? { code: "FOLLOW_UP_NOT_FOUND", message: "follow-up not found" }
+            : { code: "SERVICE_UPDATING", message: "the service is updating" },
+      });
+    },
+  );
+  await page.goto("/todo");
+
+  const cards = openSection(page).getByTestId("follow-up-card");
+  const payment = cards.filter({ hasText: "장보기 결제 마치기" });
+  const resume = payment.getByRole("button", { name: "지금 하기" });
+  await expect(resume).toBeEnabled();
+
+  // 서버가 업데이트 중이면 그 글을 보이고, 다시 누를 수 있게 단추를 남긴다.
+  answers.push(503);
+  await resume.click();
+  await expect(payment).toContainText(
+    "업데이트 중이에요. 잠시 뒤 다시 보내 주세요.",
+  );
+  await expect(resume).toBeEnabled();
+
+  // 성공하면 다시 읽은 할 일이 올 때까지 단추를 막는다.
+  let release = () => {};
+  hold = new Promise((resolve) => {
+    release = resolve;
+  });
+  await clickAndWaitForResponse(page, resume, "POST", /\/resume-payment$/);
+  await expect(payment.getByRole("button", { name: "끝냄" })).toBeDisabled();
+  await expect(payment.getByRole("button").first()).toBeDisabled();
+  hold = null;
+  release();
+  await expect(resume).toBeEnabled();
+  await expect(payment).not.toContainText("업데이트 중이에요");
+
+  // 그사이 할 일이 지워졌으면 서버가 404 로 거절한다. 다시 읽어 카드를 뺀다.
+  answers.push(404);
+  await resume.click();
+  await expect(payment).toHaveCount(0);
+});
+
 test("완료한 일은 날짜 머리로 묶이고 종류와 상태를 보이며, 비서가 한 일과 안의 줄은 다섯 줄을 넘으면 접고 줄을 누르면 펼친다", async ({
   page,
   context,

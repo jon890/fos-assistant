@@ -53,6 +53,13 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  /**
+   * 「지금 하기」 가 성공했을 때 보던 할 일이다. 다시 읽은 할 일이 올 때까지 단추를 막아, 그 사이 다시 눌러 409 안내가 잠깐 보이지 않게
+   * 한다. 다시 읽으면 목록이 새 값을 주므로 그때 푼다.
+   */
+  const [settling, setSettling] = useState<FollowUpView | null>(null);
+  if (settling !== null && settling !== followUp) setSettling(null);
+  const busy = pending !== null || settling !== null;
   const changes =
     followUp.status === "PROPOSED" || followUp.status === "OPEN"
       ? CHANGES[followUp.status]
@@ -67,6 +74,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
     setPending(item.label);
     setError(null);
     const result = await item.request(followUp.id);
+    if (result.ok && item === RESUME) setSettling(followUp);
     setPending(null);
     if (result.ok) return;
     if (item === RESUME && result.code === "FOLLOW_UP_STATE_CONFLICT") {
@@ -101,8 +109,10 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
             size="sm"
             variant={index === 0 ? "default" : "outline"}
             className={touchTarget}
-            loading={pending === item.label}
-            disabled={pending !== null}
+            loading={
+              pending === item.label || (settling !== null && item === RESUME)
+            }
+            disabled={busy}
             onClick={() => void change(item)}
           >
             {item.label}
@@ -112,7 +122,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
           size="sm"
           variant="outline"
           className={touchTarget}
-          disabled={pending !== null}
+          disabled={busy}
           onClick={() => setEditing(true)}
         >
           고치기
