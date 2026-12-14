@@ -118,12 +118,16 @@ class LoginScreenScriptTest {
     void refCountingMatchesPageRead() throws Exception {
         String pageRead = Files.readString(Path.of("../browser-image/service/page-read.ts"));
         String loginScreen = Files.readString(Path.of("../browser-image/service/login-screen.ts"));
+        String legacyLoginScreen = Files.readString(Path.of("core/src/main/resources/browser/login-screen.js"));
         Matcher read = Pattern.compile("const\\s+selector\\s*=\\s*(\"[^\"]+\")\\s*;").matcher(pageRead);
         Matcher login = Pattern.compile("const\\s+REF_SELECTOR\\s*=\\s*(\"[^\"]+\")\\s*;").matcher(loginScreen);
+        Matcher legacyLogin = Pattern.compile("const\\s+REF_SELECTOR\\s*=\\s*(\"[^\"]+\")\\s*;").matcher(legacyLoginScreen);
 
         assertThat(read.find()).isTrue();
         assertThat(login.find()).isTrue();
+        assertThat(legacyLogin.find()).isTrue();
         assertThat(login.group(1)).isEqualTo(read.group(1));
+        assertThat(legacyLogin.group(1)).isEqualTo(read.group(1));
         String visible = """
                 const box = el.getBoundingClientRect();
                 if (box.width <= 0 || box.height <= 0) return false;
@@ -132,10 +136,12 @@ class LoginScreenScriptTest {
             """.lines().map(String::strip).reduce("", String::concat);
         assertThat(squeeze(pageRead)).contains(visible);
         assertThat(squeeze(loginScreen)).contains(visible);
+        assertThat(squeeze(legacyLoginScreen)).contains(visible);
         Pattern nestedEditor = Pattern.compile(
             "if\\s*\\(\\s*el\\.isContentEditable\\s*&&\\s*el\\.parentElement\\s*&&\\s*el\\.parentElement\\.isContentEditable\\s*\\)\\s*continue;");
         assertThat(nestedEditor.matcher(pageRead).find()).as("읽기 식은 안쪽 편집기 조각을 건너뛴다").isTrue();
         assertThat(nestedEditor.matcher(loginScreen).find()).as("요약 식은 안쪽 편집기 조각을 건너뛴다").isTrue();
+        assertThat(nestedEditor.matcher(legacyLoginScreen).find()).as("기존 요약 식은 안쪽 편집기 조각을 건너뛴다").isTrue();
     }
 
 
