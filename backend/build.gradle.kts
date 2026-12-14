@@ -135,6 +135,9 @@ val rewriteChangedRestore = tasks.register("rewriteChangedRestore") {
     }
 }
 
+/** :core:bundleContract 가 계약을 풀어 쓰는 파일이다(core 의 build 디렉터리 기준). */
+val CONTRACT_BUNDLE = "contract-bundle/control-plane.json"
+
 fun Project.exportTestClasses() {
     val exported = configurations.create("exportedTestClasses") {
         isCanBeConsumed = true
@@ -308,6 +311,11 @@ subprojects {
         // 테스트가 backend 밖의 파일(hermes/, test/, connectors/ 의 원본)을 입력으로 선언하지 않고 읽는다.
         // 빌드 캐시에서 결과를 가져오면 그 파일만 바뀐 PR 이 테스트를 돌리지 않고 통과하므로 테스트는 캐시하지 않는다.
         outputs.doNotCacheIf("backend 밖의 파일을 선언하지 않고 읽는다") { true }
+        // 계약 검사는 :core:bundleContract 가 미리 풀어 둔 계약을 읽는다(ContractFiles.load). JVM 마다 다시 풀지 않게 한다.
+        val contractBundle = rootProject.project(":core").layout.buildDirectory.file(CONTRACT_BUNDLE)
+        dependsOn(":core:bundleContract")
+        inputs.file(contractBundle).withPropertyName("contractBundle").withPathSensitivity(PathSensitivity.NONE)
+        systemProperty("fos.contract.bundle", contractBundle.get().asFile.absolutePath)
         // -PtestShard=<k>/<n> 이면 테스트 클래스를 n 묶음으로 나눠 k 번째만 돈다. CI 가 runner 여러 대에 나눠 돌릴 때 쓴다.
         // 테스트가 CPU 를 다 써서 한 runner 안에서 JVM 을 늘려도 빨라지지 않았다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
         // 묶음은 바깥 클래스 이름의 hash 로 정한다. 중첩 클래스는 바깥 클래스와 같은 묶음에 든다.
@@ -648,6 +656,25 @@ project(":core") {
         selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView"),
     )
     contractModels("memory")
+
+    /**
+     * 계약의 `$ref` 를 한 번 풀어 JSON 한 파일로 쓴다. 테스트 JVM 이 계약을 저마다 풀면 JVM 마다 CI 에서 약 15초가 든다.
+     * 입력은 계약 파일과 푸는 코드뿐이라 빌드 캐시에서 다시 쓴다. 까닭은 ContractBundle 의 주석이 갖는다.
+     */
+    val testFixturesSourceSet = extensions.getByType(SourceSetContainer::class.java).getByName("testFixtures")
+    tasks.register<JavaExec>("bundleContract") {
+        description = "계약의 \$ref 를 풀어 테스트가 읽을 JSON 한 파일로 쓴다."
+        val contracts = rootProject.layout.projectDirectory.dir("../contracts/control-plane")
+        val bundle = layout.buildDirectory.file(CONTRACT_BUNDLE)
+        classpath = testFixturesSourceSet.runtimeClasspath
+        mainClass.set("com.bifos.assistant.shared.contract.ContractBundle")
+        inputs.dir(contracts).withPropertyName("contracts").withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.file(bundle).withPropertyName("bundle")
+        outputs.cacheIf { true }
+        argumentProviders.add(CommandLineArgumentProvider {
+            listOf(contracts.file("openapi.yaml").asFile.absolutePath, bundle.get().asFile.absolutePath)
+        })
+    }
     exportTestClasses()
 }
 
