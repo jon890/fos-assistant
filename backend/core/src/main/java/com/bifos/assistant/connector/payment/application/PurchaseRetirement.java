@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -56,6 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Slf4j
 public class PurchaseRetirement {
+    private static final int MAX_DEFERRED_ATTEMPTS = 6;
     private static final String ASK = "이전 쇼핑 요청을 실행하지 않고 닫았어요. 새 대화에서 기본 비서에게 다시 부탁해 주세요.";
     private static final String UNKNOWN = "이전 주문의 결제 결과를 확인하지 못했어요. 다시 주문하지 말고 쇼핑몰의 주문 내역과 결제 내역을 확인해 주세요.";
     private static final String PAID = "이전 주문의 결제 완료를 주문 내역에서 확인했어요.";
@@ -82,32 +84,41 @@ public class PurchaseRetirement {
     private final NotificationService notifications;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final Set<Long> deferredOwners = ConcurrentHashMap.newKeySet();
+    private final Map<Long, Integer> deferredOwners = new ConcurrentHashMap<>();
+    private final AtomicBoolean sweepRunning = new AtomicBoolean();
 
 
     /** 일반 승인 중단 처리와 하위 작업 재개보다 먼저 돈다. 주문 내역을 읽는 동안에는 잠금을 잡지 않는다. */
     @EventListener(ApplicationReadyEvent.class)
     @Order(4)
     public void sweep() {
-        Set<Long> owners = new HashSet<>(actions.findGrantOwners(RETIRING));
-        connections.findByConnectorId(RETIRING).forEach(row -> owners.add(row.userId()));
-        var unfinished = actions.findUnfinishedForRetirement(RETIRING);
-        unfinished.forEach(row -> owners.add(row.userId()));
-        var cards = offers.findByConnectorIdAndStatusInAndActionIdIsNull(RETIRING, List.of(OfferStatus.OPEN, OfferStatus.EXPIRED, OfferStatus.CHOSEN));
-        cards.forEach(row -> owners.add(row.userId()));
-        var attachments = actions.findByConnectorIdAndToolNameAndStatus(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.CONNECTOR_ATTACH,
-            ActionStatus.PENDING).stream().filter(PurchaseRetirement::attaches).toList();
-        attachments.forEach(row -> owners.add(row.userId()));
-        for (Long owner : owners) {
-            try {
-                if (retire(owner, unfinished, attachments, cards)) {
-                    deferredOwners.remove(owner);
-                } else {
-                    deferredOwners.add(owner);
+        if (!sweepRunning.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Set<Long> owners = new HashSet<>(actions.findGrantOwners(RETIRING));
+            connections.findByConnectorId(RETIRING).forEach(row -> owners.add(row.userId()));
+            var unfinished = actions.findUnfinishedForRetirement(RETIRING);
+            unfinished.forEach(row -> owners.add(row.userId()));
+            var cards = offers.findByConnectorIdAndStatusInAndActionIdIsNull(RETIRING,
+                List.of(OfferStatus.OPEN, OfferStatus.EXPIRED, OfferStatus.CHOSEN));
+            cards.forEach(row -> owners.add(row.userId()));
+            var attachments = actions.findByConnectorIdAndToolNameAndStatus(ControlPlaneActions.CONNECTOR_ID,
+                ControlPlaneActions.CONNECTOR_ATTACH, ActionStatus.PENDING).stream().filter(PurchaseRetirement::attaches).toList();
+            attachments.forEach(row -> owners.add(row.userId()));
+            for (Long owner : owners) {
+                try {
+                    if (retire(owner, unfinished, attachments, cards)) {
+                        deferredOwners.remove(owner);
+                    } else {
+                        deferredOwners.merge(owner, 1, Integer::sum);
+                    }
+                } catch (RuntimeException ex) {
+                    log.warn("이전 쇼핑 요청을 정리하지 못했다 userId={} kind={}", owner, ex.getClass().getSimpleName());
                 }
-            } catch (RuntimeException ex) {
-                log.warn("이전 쇼핑 요청을 정리하지 못했다 userId={} kind={}", owner, ex.getClass().getSimpleName());
             }
+        } finally {
+            sweepRunning.set(false);
         }
     }
 
@@ -129,8 +140,12 @@ public class PurchaseRetirement {
             if (needsCheck(row)) {
                 var result = checks.check(row);
                 if (result == RetiringOrderChecker.Result.DEFERRED) {
-                    log.info("사람 차지가 끝날 때까지 이전 주문 종료를 미룬다 userId={}", owner);
-                    return false;
+                    int attempt = deferredOwners.getOrDefault(owner, 0) + 1;
+                    if (attempt < MAX_DEFERRED_ATTEMPTS) {
+                        log.info("사람 차지가 끝날 때까지 이전 주문 종료를 미룬다 userId={} attempt={}", owner, attempt);
+                        return false;
+                    }
+                    log.warn("브라우저 차례를 얻지 못해 이전 주문 결과를 모름으로 닫는다 userId={} attempts={}", owner, attempt);
                 }
                 if (result == RetiringOrderChecker.Result.CONFIRMED) {
                     paid.add(row.id());

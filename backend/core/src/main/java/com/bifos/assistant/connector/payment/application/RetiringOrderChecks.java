@@ -56,7 +56,6 @@ class RetiringOrderChecks implements RetiringOrderChecker {
     public Result check(ConnectorAction action) {
         Long owner = action.userId();
         String key = BrowserTurnKeys.action(action.publicId());
-        boolean requested = false;
         boolean acquisitionAttempted = false;
         boolean acquired = false;
         boolean wasKnown = false;
@@ -69,13 +68,9 @@ class RetiringOrderChecks implements RetiringOrderChecker {
             if (check == null) {
                 return Result.UNCONFIRMED;
             }
-            requested = true;
             wasKnown = turns.known(owner, key);
             acquisitionAttempted = true;
             if (!turns.request(owner, key, action.conversationId(), false).granted()) {
-                if (!wasKnown) {
-                    turns.withdraw(owner, key);
-                }
                 return Result.DEFERRED;
             }
             acquired = true;
@@ -105,15 +100,12 @@ class RetiringOrderChecks implements RetiringOrderChecker {
         } catch (RuntimeException ex) {
             log.warn("이전 주문 내역을 확인하지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());
             if (acquisitionAttempted && !acquired) {
-                if (!wasKnown) {
-                    turns.withdraw(owner, key);
-                }
                 return Result.DEFERRED;
             }
             return Result.UNCONFIRMED;
         } finally {
-            if (requested) {
-                seats.release(owner, key);
+            if (acquired || acquisitionAttempted && !wasKnown) {
+                seats.releaseLookup(owner, key);
             }
         }
     }

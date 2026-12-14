@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -71,8 +72,9 @@ class RetiringOrderChecksTest {
         var origins = mock(PurchaseOrigins.class);
         var access = mock(UserAccessPolicy.class);
         var turns = mock(BrowserTurns.class);
+        var seats = mock(BrowserTurnSeats.class);
         var checks = new RetiringOrderChecks(contents, current, summaries, mock(PaymentApprovals.class), mock(ProductOfferRepository.class),
-            mock(CheckoutDrafts.class), hermes, origins, access, turns, mock(BrowserTurnSeats.class), mock(TransactionTemplate.class));
+            mock(CheckoutDrafts.class), hermes, origins, access, turns, seats, mock(TransactionTemplate.class));
         var action = mock(ConnectorAction.class);
         var id = UUID.randomUUID();
         when(action.publicId()).thenReturn(id);
@@ -109,6 +111,6 @@ class RetiringOrderChecksTest {
         when(turns.request(eq(2L), anyString(), eq(3L), eq(false)))
             .thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
         assertThat(checks.check(action)).isEqualTo(Result.DEFERRED);
-        verify(turns).withdraw(eq(2L), anyString());
+        verify(seats, times(6)).releaseLookup(eq(2L), anyString());
     }
 }

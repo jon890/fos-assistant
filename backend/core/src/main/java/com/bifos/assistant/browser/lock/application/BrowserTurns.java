@@ -183,22 +183,6 @@ public class BrowserTurns {
     }
 
 
-    /** 즉시 차례를 얻지 못한 일회성 조회 요청을 줄에서 뺀다. 이미 차례를 쥔 열쇠는 건드리지 않는다. */
-    public void withdraw(Long userId, String key) {
-        BrowserTurnLine line = line(userId);
-        synchronized (line) {
-            if (line.holds(key)) {
-                return;
-            }
-            line.waiting.remove(key);
-            line.since.remove(key);
-            line.conversations.remove(key);
-            line.touched.remove(key);
-            line.heldSince.remove(key);
-        }
-    }
-
-
     /** 그 열쇠가 막힌 뒤 브라우저 호출이 통과한 적이 없는가. 하위 작업을 브라우저 대기로 옮길지와 이어 갈 글을 정한다. */
     public boolean blocked(Long userId, String key) {
         return read(userId, false, line -> line.blocked.contains(key));

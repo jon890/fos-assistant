@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
@@ -271,6 +272,40 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("한 사용자의 서로 다른 대화에 남은 두 결제 승인을 한 번의 정리로 닫는다")
+    void retiresOrdersFromSeparateConversationsInOneSweep() {
+        var firstOrigin = owners.resolve(profile, session, session);
+        var secondConversation = conversations.saveAndFlush(Conversation.startedBy(user.id(), "다른 주문 대화", firstOrigin.agentId(), clock.instant()));
+        var secondOrigin = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(firstOrigin.agentId()).profileName(profile)
+            .conversationId(secondConversation.id()).hermesSessionId("fos-second-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        var first = oldApproval(firstOrigin);
+        first.beginExecution(clock.instant());
+        first.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
+        first.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
+        actions.saveAndFlush(first);
+        var second = oldApproval(secondOrigin);
+        second.beginExecution(clock.instant());
+        second.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
+        second.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB2", clock.instant()));
+        actions.saveAndFlush(second);
+        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
+        jdbc.update("update agent set profile_managed=true where id=?", firstOrigin.agentId());
+        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.CONFIRMED);
+
+        retirement.sweep();
+
+        assertThat(actions.findById(first.id()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(actions.findById(second.id()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(firstOrigin.conversationId()).getLast().content())
+            .contains("결제 완료를 주문 내역에서 확인");
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(secondConversation.id()).getLast().content())
+            .contains("결제 완료를 주문 내역에서 확인");
+        reset(orderChecks);
+    }
+
+
+    @Test
     @DisplayName("브라우저 차례를 못 얻은 결제 조회는 이전 담당과 주문 상태를 닫지 않고 미룬다")
     void defersRetirementWhileBrowserIsHeld() {
         var origin = owners.resolve(profile, session, session);
@@ -294,6 +329,30 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isTrue();
         assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isTrue();
         assertThat(messageCount()).isEqualTo(before);
+        reset(orderChecks);
+    }
+
+
+    @Test
+    @DisplayName("브라우저 차례를 여섯 번 연속 얻지 못하면 결과 모름으로 닫고 재주문을 막는다")
+    void closesAfterBrowserTurnDeferralLimit() {
+        var origin = owners.resolve(profile, session, session);
+        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
+        jdbc.update("update agent set profile_managed=true where id=?", origin.agentId());
+        var action = oldApproval(origin);
+        action.beginExecution(clock.instant());
+        action.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
+        action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
+        actions.saveAndFlush(action);
+        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.DEFERRED);
+
+        for (int attempt = 0; attempt < 6; attempt++) {
+            retirement.sweep();
+        }
+
+        assertThat(actions.findById(action.id()).orElseThrow().status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content())
+            .contains("다시 주문하지 말고");
         reset(orderChecks);
     }
 

@@ -272,18 +272,29 @@ class BrowserTurnsTest {
 
 
     @Test
-    @DisplayName("사람이 브라우저를 쓰는 동안 미룬 주문 조회를 줄에서 빼 다음 호출이 빈 줄을 받는다")
-    void withdrawsDeferredOneOffRequest() {
+    @DisplayName("일회성 주문 조회 뒤 차례를 맡겨 두지 않아 다른 대화가 바로 브라우저를 쓴다")
+    void releasesOneOffLookupWithoutReservingItsTurn() {
         human.set(Optional.of(new HumanCharge(true, false, clock.instant(), null, null)));
         assertThat(turns.request(USER, "retirement:1", 10L, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
         assertThat(turns.known(USER, "retirement:1")).isTrue();
 
-        turns.withdraw(USER, "retirement:1");
+        seats.releaseLookup(USER, "retirement:1");
+        assertThat(turns.known(USER, "retirement:1")).isFalse();
         human.set(Optional.of(HumanCharge.NOBODY));
         turns.refresh(USER);
 
-        assertThat(turns.known(USER, "retirement:1")).isFalse();
         assertThat(granted).noneMatch(event -> event.holderKey().equals("retirement:1"));
+        assertThat(turns.request(USER, "retirement:2", 20L, false).granted()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("끝난 일회성 조회는 다음 대화를 먼저 맡기지 않는다")
+    void releasesUsedLookupBeforeGrantingNextTurn() {
+        assertThat(turns.request(USER, "retirement:1", 10L, false).granted()).isTrue();
+
+        seats.releaseLookup(USER, "retirement:1");
+
         assertThat(turns.request(USER, "retirement:2", 20L, false).granted()).isTrue();
     }
 
