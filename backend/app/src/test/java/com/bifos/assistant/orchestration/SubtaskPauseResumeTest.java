@@ -93,6 +93,35 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("맡긴 답 뒤에 대화가 이어진 뒤 사람 손을 기다리며 멈추면 카드 응답이 그 시각과 그때의 마지막 메시지를 주고, 이어 가 끝나도 그 자리를 준다")
+    void pausedCardPointsBelowLatestMessage() {
+        AgentExecution origin = originTurn();
+        String mark = held("옮길카드");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        eventually(() -> messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
+            .anyMatch(message -> origin.id().equals(message.executionId())), "맡긴 답이 저장된다");
+        var later = chat.send(dad, origin.conversationId(), "그 사이 다른 질문", CHIEF);
+        eventually(() -> messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
+            .anyMatch(message -> later.executionId().equals(message.executionId())), "뒤 질문의 답이 저장된다");
+        Long lastMessage = messages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().id();
+
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "열린 넘기기를 남긴 하위 작업이 멈춘다");
+        var paused = cards.work(dad, origin.conversationId(), workId).orElseThrow();
+        assertThat(paused.movedAt()).isEqualTo(row(workId, 0).movedAt());
+        assertThat(paused.movedAfterMessageId()).isEqualTo(lastMessage);
+        assertThat(cards.cards(dad, origin.conversationId()).cards()).filteredOn(card -> workId.equals(card.workId()))
+            .singleElement().satisfies(card -> assertThat(card.movedAfterMessageId()).isEqualTo(lastMessage));
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "이어 가 끝난다");
+        assertThat(cards.work(dad, origin.conversationId(), workId).orElseThrow().movedAfterMessageId()).isEqualTo(lastMessage);
+    }
+
+
+    @Test
     @DisplayName("멈추기 전에 남긴 보고가 멈춘 카드 줄에 보이고, 이어 간 새 실행의 보고가 그것을 바꾸며, 옛 실행으로 부른 보고는 받지 않는다")
     void reportSurvivesPauseAndResumedRunReplacesIt() {
         AgentExecution origin = originTurn();
