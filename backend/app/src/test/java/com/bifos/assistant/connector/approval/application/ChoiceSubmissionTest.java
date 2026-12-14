@@ -165,7 +165,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), submissions);
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-1"));
         var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제", "delegatable", true)), false, "doc");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
         var screen = new ScreenRead("tab", read, null, "https://example.org/checkout", "1");
         when(tabs.screenSince(user.id())).thenReturn(Optional.of(now));
         when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
@@ -176,6 +176,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             afterClick.run();
             return new PageActResult(PageActStatus.DONE, 1, "tab");
         });
+        if (order == null) {
+            return !gate.delegated(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class)).refused();
+        }
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", true, "", true, auth);
         return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> new ScreenRead(next, after, null)).refused();
@@ -268,7 +271,17 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("준비만 맡긴 카드에서 결제 제출을 보고해도 단추를 누르지 않는다")
+    @DisplayName("구매를 맡겨도 마지막 선택 전에는 미리 읽은 탭에서 일반 조작으로 결제할 수 없다")
+    void previewOnly() {
+        preview(id, 1);
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
+        assertThat(click(null, false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("주문서 준비만 맡기면 일반 조작과 결제 제출 모두 결제 단추를 누르지 않는다")
     void prepareOnly() {
         jdbc.update("delete from product_offer where user_id = ?", user.id());
         caller = withChoice("PREPARE");
@@ -276,7 +289,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         id = openChoice(caller);
         assertThat(candidates.report(caller, preview(id, 1))).contains("조건을 카드에");
         offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE);
-        assertThatThrownBy(() -> click(order("컵", 0, 18900, false), false)).isInstanceOf(ApiException.class);
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
+        assertThat(click(null, false)).isFalse();
+        assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
         assertThat(clicks).hasValue(0);
     }
 

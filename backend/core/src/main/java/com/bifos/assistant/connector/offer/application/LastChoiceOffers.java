@@ -287,16 +287,19 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return Optional.empty();
             }
             var row = rows.getLast();
-            if (!row.lastChoice() || row.bindingId() != null || !row.openAt(clock.instant()) && row.status() != OfferStatus.CHOSEN) {
+            if (!row.lastChoice() || row.bindingId() != null || row.status() != OfferStatus.CHOSEN) {
                 return Optional.empty();
             }
             var choice = cards.read(row);
-            if (row.actionId() != null && !choice.reopening() || choice.lookupId() == null && choice.intent() == null || !clock.instant().isBefore(choice.expiresAt())
+            if (row.actionId() != null && !choice.reopening() || !"BUY".equals(choice.intent()) || !clock.instant().isBefore(choice.expiresAt())
                 || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
                 return Optional.empty();
             }
             var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());
             require(current(caller, state.task()));
+            if (state.task().purchaseScope() != PurchaseScope.BUY) {
+                return Optional.empty();
+            }
             var previous = choice.tab();
             if (previous == null && !initial || previous != null && (previous.moving() || !previous.since().equals(since) || !previous.current().equals(tab))) {
                 return Optional.empty();
