@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { BrowserWindows } from "../service/windows.ts";
 import test from "node:test";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { chromium } from "playwright-core";
@@ -150,6 +153,80 @@ test("제출 감지의 사건은 그림 연결과 다른 열쇠로 봉인하고 
   assert.throws(() => new StreamCodec(key, nonce, "response").open(bytes));
   assert.deepEqual(reader.open(bytes), value);
   assert.throws(() => reader.open(bytes));
+});
+
+function sealedRequest(op: string, request: object) {
+  const parts = {
+    method: "POST",
+    path: "/v1/" + op,
+    caller: op === "cookies.clear" ? "system" : "login",
+    time: "1",
+    nonce: "test",
+    deadline: "1",
+    body: "",
+  };
+  parts.body = JSON.stringify(sealLogin(key, parts, "request", request));
+  return parts;
+}
+
+function testWindows(t, cdp, connection) {
+  const directory = mkdtempSync(join(tmpdir(), "fos-login-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  return new BrowserWindows(cdp, connection, directory);
+}
+
+test("로그인과 표지 확인, 임시 탭의 명령이 멈추면 요청 중단 때 세션을 떼고 다음 작업을 실행한다", async (t) => {
+  const tab = { id: "A", url: "https://id.example.test/" };
+  for (const [op, request] of [
+    ["login.read", { ...base, tabId: tab.id }],
+    ["login.marked", {}],
+    ["login.check", { ...base, tabId: tab.id, url: tab.url }],
+    ["cookies.clear", { domains: [base.site] }],
+  ] as const) {
+    const started = Promise.withResolvers<void>();
+    const blocked = Promise.withResolvers<never>();
+    let detached = false;
+    const windows = testWindows(
+      t,
+      {
+        create: async () => tab,
+        close: async () => {},
+        pages: async () => [],
+      },
+      {
+        session: async () => ({
+          session: {
+            send: () => {
+              started.resolve();
+              return blocked.promise;
+            },
+          },
+          drop: async () => {
+            detached = true;
+            blocked.reject(new Error("detached"));
+          },
+        }),
+      },
+    );
+    windows.snapshot = async () => ({ currentTabId: tab.id, tabs: [tab] });
+    windows.isLogin = () => true;
+    const controller = new AbortController();
+    const result = new LoginService(windows).run(
+      op,
+      key,
+      sealedRequest(op, request),
+      controller.signal,
+    );
+    await started.promise;
+    const next = windows.exclusive(
+      new AbortController().signal,
+      async () => "next",
+    );
+    controller.abort();
+    assert.equal(detached, true, op);
+    await assert.rejects(result, { message: "timeout" }, op);
+    assert.equal(await next, "next", op);
+  }
 });
 
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {

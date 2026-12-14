@@ -11,6 +11,22 @@ import {
 import { check, invoke, LoginPage } from "./login-page.ts";
 import { clearDocument, fill, keep, press } from "./login-fill.ts";
 
+// HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
+async function withSession<T>(
+  active: NonNullable<Awaited<ReturnType<BrowserWindows["session"]>>>,
+  signal: AbortSignal,
+  work: (session: CDPSession) => Promise<T>,
+) {
+  signal.throwIfAborted();
+  const detach = () => void active.drop();
+  signal.addEventListener("abort", detach, { once: true });
+  try {
+    return await work(active.session);
+  } finally {
+    signal.removeEventListener("abort", detach);
+  }
+}
+
 async function navigate(page: LoginPage, url: string) {
   const { session, signal } = page;
   const previous = (await session.send("Page.getFrameTree")).frameTree.frame
@@ -131,9 +147,11 @@ export class LoginService {
       try {
         const active = await w.session(tab.id, signal);
         check(active);
-        return op === "cookies.clear"
-          ? await cookies(active.session, r.domains, signal)
-          : await navigate(new LoginPage(active.session, signal, r), r.url);
+        return await withSession(active, signal, (session) =>
+          op === "cookies.clear"
+            ? cookies(session, r.domains, signal)
+            : navigate(new LoginPage(session, signal, r), r.url),
+        );
       } finally {
         await w.closeTemporary(tab.id);
       }
@@ -156,17 +174,19 @@ export class LoginService {
         if (!tab.url.startsWith("https://")) continue;
         const active = await w.session(tab.id, signal);
         if (!active) continue;
-        const { frameTree } = await active.session.send("Page.getFrameTree");
-        const { executionContextId } = await active.session.send(
-          "Page.createIsolatedWorld",
-          { frameId: frameTree.frame.id, worldName: "fos-login" },
-        );
-        if (
-          await invoke(active.session, executionContextId, () =>
-            document.documentElement.hasAttribute("data-fos-login"),
+        await withSession(active, signal, async (session) => {
+          const { frameTree } = await session.send("Page.getFrameTree");
+          const { executionContextId } = await session.send(
+            "Page.createIsolatedWorld",
+            { frameId: frameTree.frame.id, worldName: "fos-login" },
+          );
+          if (
+            await invoke(session, executionContextId, () =>
+              document.documentElement.hasAttribute("data-fos-login"),
+            )
           )
-        )
-          marked.push(tab.id);
+            marked.push(tab.id);
+        });
       }
       return { marked };
     }
@@ -204,51 +224,53 @@ export class LoginService {
     }
     const active = await w.session(tab.id, signal);
     check(active);
-    const page = new LoginPage(active.session, signal, r);
-    switch (op) {
-      case "login.reopen":
-        check(dedicated);
-        return navigate(page, r.url);
-      case "login.resume": {
-        check(!dedicated);
-        if (tab.url !== r.url) return (await page.read()).result();
-        const { entries, currentIndex } = await active.session.send(
-          "Page.getNavigationHistory",
-        );
-        check(
-          entries
-            .slice(0, currentIndex + 1)
-            .some((e) => e.url === r.originalUrl),
-        );
-        return navigate(page, r.originalUrl);
+    return withSession(active, signal, async (session) => {
+      const page = new LoginPage(session, signal, r);
+      switch (op) {
+        case "login.reopen":
+          check(dedicated);
+          return navigate(page, r.url);
+        case "login.resume": {
+          check(!dedicated);
+          if (tab.url !== r.url) return (await page.read()).result();
+          const { entries, currentIndex } = await session.send(
+            "Page.getNavigationHistory",
+          );
+          check(
+            entries
+              .slice(0, currentIndex + 1)
+              .some((e) => e.url === r.originalUrl),
+          );
+          return navigate(page, r.originalUrl);
+        }
+        case "login.read":
+          return (await page.read()).result();
+        case "login.picture":
+          return page.picture();
+        case "login.keep":
+          return keep(page, r.target, r.dialog);
+        case "login.press":
+          return press(page);
+        case "login.clear": {
+          await page.verify();
+          const ids = page.target.screen.elements
+            .filter(
+              (e) =>
+                e.type === "password" ||
+                (r.purpose === "auth" && (e.tag === "select" || e.basic)),
+            )
+            .map((e) => e.identity);
+          await clearDocument(page, page.target.context, ids);
+          return { cleared: true };
+        }
+        case "login.fill":
+        case "login.auth":
+          if (this.watching.get(tab.id)?.mode === "human")
+            this.watching.get(tab.id)?.stop();
+          return fill(page, values!);
+        default:
+          invalid();
       }
-      case "login.read":
-        return (await page.read()).result();
-      case "login.picture":
-        return page.picture();
-      case "login.keep":
-        return keep(page, r.target, r.dialog);
-      case "login.press":
-        return press(page);
-      case "login.clear": {
-        await page.verify();
-        const ids = page.target.screen.elements
-          .filter(
-            (e) =>
-              e.type === "password" ||
-              (r.purpose === "auth" && (e.tag === "select" || e.basic)),
-          )
-          .map((e) => e.identity);
-        await clearDocument(page, page.target.context, ids);
-        return { cleared: true };
-      }
-      case "login.fill":
-      case "login.auth":
-        if (this.watching.get(tab.id)?.mode === "human")
-          this.watching.get(tab.id)?.stop();
-        return fill(page, values!);
-      default:
-        invalid();
-    }
+    });
   }
 }
