@@ -1225,10 +1225,11 @@ class ToolGuardTest(GuardServerFixture):
                 self.assertEqual(self.call("vision_analyze", args=args), {"action": "block", "message": "x"})
 
     def test_unusable_answers_block(self):
-        """allow 가 아닌 답, 5xx, JSON 이 아닌 답, 글 없는 block 은 정해 둔 글로 막는다. 404 만 옛 Control Plane 이라 통과한다."""
+        """allow 가 아닌 답, 4xx 와 5xx, JSON 이 아닌 답, 글 없는 block 은 정해 둔 글로 막는다."""
         cases = {
             "500": (500, b'{"decision": "allow"}'),
             "403": (403, b'{}'),
+            "404": (404, b'{}'),
             "not json": (200, b'allow'),
             "block without message": (200, b'{"decision": "block"}'),
             "unknown": (200, b'{"decision": "maybe"}'),
@@ -1237,8 +1238,6 @@ class ToolGuardTest(GuardServerFixture):
             with self.subTest(label=label):
                 self.answer = answer
                 self.assertEqual(self.call("terminal"), {"action": "block", "message": self.plugin.GUARD_BLOCK_MESSAGE})
-        self.answer = (404, b'{}')
-        self.assertIsNone(self.call("terminal"))
 
     def test_missing_material_blocks_without_request(self):
         """토큰이 없거나 주소가 http(s) 가 아니면 묻지 않고 막는다."""
