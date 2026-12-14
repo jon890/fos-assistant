@@ -130,8 +130,11 @@ class ChoiceCards {
             choice.terms().cards().stream().filter(card -> card.id().equals(item.cardId())).findFirst().ifPresent(card -> data.put("card", card.label()));
             data.put("destination", choice.terms().destination());
             instruction = row.bindingId() == null && "BUY".equals(choice.intent())
-                ? "사람이 마지막 선택을 마쳤다. 조건을 다시 읽고 일치하면 browser_page_act에 purchase=true와 submission을 넣어 한 번만 누른다. "
-                    + "인증 여부가 확실하지 않으면 humanConfirms는 false다. 일반 준비 동작으로는 결제를 제출하지 않는다."
+                ? "사람이 마지막 선택을 마쳤다. 상품과 판매처, 옵션, 수량, 배송지, 카드와 포인트를 주문서와 비교한다. "
+                    + "표기가 달라도 같은 주문이면 진행한다. 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. "
+                    + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. "
+                    + "browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
+                    + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 일반 준비 동작으로는 결제를 제출하지 않는다."
                 : "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
         }
         return instruction + "\n" + ExternalData.wrap(JSON.writeValueAsString(data));

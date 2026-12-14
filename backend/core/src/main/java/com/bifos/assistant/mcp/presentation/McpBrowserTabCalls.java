@@ -222,7 +222,7 @@ public class McpBrowserTabCalls {
             return Optional.of(new Order(UUID.fromString(label(raw.path("offerId"))), number(raw, "revision"), label(raw.path("product")),
                 label(raw.path("store")), options, Math.toIntExact(number(raw, "quantity")), number(raw, "pointsKrw"),
                 raw.has("card") ? label(raw.get("card")) : null, raw.has("destination") ? label(raw.get("destination")) : null,
-                number(raw, "orderTotalKrw"), number(raw, "chargeKrw"), raw.path("humanConfirms").asBoolean(false)));
+                number(raw, "orderTotalKrw"), number(raw, "chargeKrw"), raw.has("humanConfirms") ? raw.path("humanConfirms").booleanValue() : null));
         } catch (IllegalArgumentException | ArithmeticException ex) {
             return Optional.empty();
         }

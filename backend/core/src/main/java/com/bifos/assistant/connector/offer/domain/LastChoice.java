@@ -213,13 +213,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     /** 수락한 값만 다음 비교의 기준으로 삼는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
-    public LastChoice compare(Price observed, boolean humanConfirms) {
+    public LastChoice compare(Price observed, Boolean humanConfirms) {
         require("BUY".equals(intent) && (change == null || !change.pending() && !change.declined()));
-        require(observed.orderTotalKrw() - observed.chargeKrw() == selection.pointsFor(observed.orderTotalKrw()));
         if (price.equals(observed)) {
             return this;
         }
-        boolean pending = !humanConfirms && (observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw());
+        boolean pending = Boolean.FALSE.equals(humanConfirms) && (observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw());
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null, tab, reopening);
     }
 

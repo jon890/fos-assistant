@@ -38,7 +38,7 @@ class McpToolCatalogTest {
     @DisplayName("접수 전환 뒤의 화면 조작에만 결제 조건을 추가하고 기존 도구는 그대로 둔다")
     void submissionOnlyAfterSwitch() {
         var act = new McpBrowserTabDefinitions().all().stream().filter(t -> McpBrowserTabTools.ACT.equals(t.get("name"))).findFirst().orElseThrow();
-        assertThat(McpToolCatalog.submissionContract(act, true).toString()).contains("submission", "orderTotalKrw", "humanConfirms");
+        assertThat(McpToolCatalog.submissionContract(act, true).toString()).contains("submission", "orderTotalKrw", "humanConfirms=false", "모르면 생략", "다른 상품이나 옵션", "다시 묻는다");
         assertThat(McpToolCatalog.submissionContract(act, false).toString()).doesNotContain("submission");
     }
 

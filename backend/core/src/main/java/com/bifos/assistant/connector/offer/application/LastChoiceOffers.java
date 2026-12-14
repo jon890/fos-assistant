@@ -336,13 +336,6 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var tab = choice.tab();
         require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
-        var item = choice.selection();
-        var candidate = state.listing().candidate(item.candidateId());
-        var options = candidate.options().stream().filter(o -> item.optionIds().contains(o.id())).map(o -> o.group() + " " + o.label()).toList();
-        String card = choice.terms().cards().stream().filter(c -> c.id().equals(item.cardId())).map(LastChoice.Card::label).findFirst().orElse(null);
-        require(candidate.title().equals(order.product()) && candidate.store().equals(order.store()) && options.equals(order.options())
-            && item.quantity() == order.quantity() && item.pointsFor(order.orderTotalKrw()) == order.pointsKrw()
-            && Objects.equals(card, order.card()) && Objects.equals(choice.terms().destination(), order.destination()));
         var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
         if (compared != choice) {
             cards.save(state.row(), compared);

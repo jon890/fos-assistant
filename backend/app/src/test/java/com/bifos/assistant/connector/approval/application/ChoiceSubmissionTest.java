@@ -200,17 +200,47 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("선택 전과 다른 상품은 한 번도 누르지 않고 포인트 일부 사용은 제출을 기록한 뒤 한 번만 누른다")
+    @DisplayName("선택 전에는 누르지 않고 포인트 일부 사용은 제출을 기록한 뒤 한 번만 누른다")
     void comparesBeforeClick() {
         assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
         choose(2000);
-        assertThatThrownBy(() -> click(order("접시", 2000, 18900, false), false)).isInstanceOf(ApiException.class);
         assertThat(clicks).hasValue(0);
         assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
         assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
         assertThat(clicks).hasValue(1);
         assertThat(flow().choice().current().chargeKrw()).isEqualTo(16900);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+    }
+
+
+    @Test
+    @DisplayName("모델이 같은 주문으로 판단하면 선택 문구와 달라도 화면에서 보고한 주문 조건을 그대로 기록한다")
+    void recordsObservedOrder() {
+        choose(2000);
+        var observed = new Order(id, onlyCard().lastChoice().revision(), "컵 (화이트)", "가게 본점", List.of("흰색"), 2,
+            1800, "가족카드 1234", "집 기본", 18900, 17100, true);
+        assertThat(click(observed, true)).isTrue();
+        var attempt = flow().choice().current();
+        assertThat(attempt.product()).isEqualTo("컵 (화이트)");
+        assertThat(attempt.store()).isEqualTo("가게 본점");
+        assertThat(attempt.options()).containsExactly("흰색");
+        assertThat(attempt.quantity()).isEqualTo(2);
+        assertThat(attempt.pointsKrw()).isEqualTo(1800);
+        assertThat(attempt.card()).isEqualTo("가족카드 1234");
+        assertThat(attempt.destination()).isEqualTo("집 기본");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("인증 여부를 모르면 금액이 올라가도 변경을 알리고 한 번 제출한다")
+    void increaseWithUnknownAuthentication() {
+        choose(0);
+        var order = new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of(), 1, 0, CARD, "집", 19400, 19400, null);
+        assertThat(click(order, false)).isTrue();
+        assertThat(onlyCard().lastChoice().change()).isNotNull();
+        assertThat(flow().choice().current().chargeKrw()).isEqualTo(19400);
+        assertThat(clicks).hasValue(1);
     }
 
 
