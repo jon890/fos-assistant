@@ -1,49 +1,65 @@
 # 로컬 실제 검증
 
 동작을 바꾸는 PR 은 가짜 Hermes 테스트만으로 열지 않는다. 이 맥에서 실제 Control Plane, 실제 Hermes(실제 모델 호출), 실제 Chromium 을 띄워 바꾼 흐름의 칸마다 돌려 본 뒤 연다.
+사이트 칸은 실제 사이트와 사용자의 실제 계정으로 돈다. 가짜 사이트는 검증 근거로 쓰지 않는다.
 이 문서는 그 스택을 띄우는 법과 시나리오를 돌리는 법을 갖는다. 여기 적은 포트와 이름은 이 맥에서만 쓰는 로컬 값이다.
 
-## 띄우기
+## 처음 띄우기
+
+1. `~/.config/fos-assistant/local.env` 를 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
+2. 저장소 root 에서 `node scripts/dev/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
+3. `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 Google 계정으로 들어간다.
+4. Codex 계정을 연결한다(아래 "모델 계정"). 관리자 "모델" 화면에서 단계별 모델을 고른다.
+5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣고 관리자 "모델" 화면에서 Claude 범주를 켠다.
+
+## 띄우고 내리기
+
+구성은 [`compose.yml`](compose.yml) 이 갖는다. `local-stack.ts` 는 그 앞의 준비(사용자 파일 칸 검사, 로컬 비밀값, 고정 commit 원본, 대시보드 plugin 묶음, 플러그인 묶음, Control Plane jar)만 하고 compose 를 부른다.
 
 ```bash
 # cwd: 저장소 root
-node scripts/dev/local-stack.ts up        # 없으면 만들고 띄운다. 바뀐 것만 다시 만든다
+node scripts/dev/local-stack.ts up                 # 모두 띄운다. 바뀐 것만 다시 만든다
+node scripts/dev/local-stack.ts up backend         # Control Plane 만 다시 만들어 띄운다(Gradle bootJar 뒤 컨테이너 교체)
+node scripts/dev/local-stack.ts compose build web  # 같은 env 파일로 docker compose 를 그대로 부른다
 node scripts/dev/local-stack.ts status
-node scripts/dev/local-stack.ts logs backend --follow   # mysql, proxy, hermes, backend, web
-node scripts/dev/local-stack.ts down      # 컨테이너만 내린다. 로컬 데이터는 남는다
+node scripts/dev/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
+node scripts/dev/local-stack.ts down               # 컨테이너만 내린다. 로컬 데이터는 남는다
 ```
 
-`up` 이 하는 일은 아래와 같다. 처음에는 이미지 빌드로 20분 넘게 걸리고, 그 뒤에는 바뀐 것만 다시 만든다.
-
-| 구성 | 만드는 법 | 맥에서 여는 주소 |
+| 서비스 | 만드는 법 | 맥에서 여는 주소 |
 | --- | --- | --- |
-| MySQL | `mysql:8.4`, 데이터는 볼륨 `fos-local-mysql` | 열지 않는다 |
-| Hermes | `hermes/tests/hermes_contract.py` 가 고정한 상류 commit 의 이미지에 `scripts/dev/local-stack/hermes.Dockerfile` 이 bun, Claude Code, PyYAML 을 더한다. `hermes/bundle.sh` 로 만든 대시보드 plugin 묶음과 `connectors/Dockerfile` 의 플러그인 묶음을 붙인다 | 열지 않는다 |
-| 브라우저 | `browser-image/Dockerfile`. Control Plane 이 `scripts/dev/local-stack/docker-proxy.ts` 중계로 사용자마다 띄운다 | 열지 않는다 |
-| Control Plane | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | `http://127.0.0.1:47380` |
+| mysql | `mysql:8.4`. 데이터는 볼륨 `fos-local-mysql` | 열지 않는다 |
+| hermes | `hermes/tests/hermes_contract.py` 의 상류 버전 이미지에 [`hermes.Dockerfile`](hermes.Dockerfile) 이 Claude Code CLI, Python 패키지, managed 설정, bun 을 더한다. `hermes/bundle.sh` 묶음, 고정 commit 의 provider 플러그인, `connectors/Dockerfile` 의 플러그인 묶음을 붙인다 | 열지 않는다 |
+| docker-proxy | [`docker-proxy.ts`](docker-proxy.ts). Control Plane 이 사용자 브라우저(`browser-image/Dockerfile`)를 띄우는 중계 | 열지 않는다 |
+| backend | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | loopback 의 `BACKEND_PORT`(`config.ts`) |
 | web | `web/Dockerfile` | `http://localhost:47300` |
 
+화면만 고칠 때는 web 컨테이너 대신 `web/` 에서 `pnpm dev` 를 띄워도 된다. Control Plane 주소는 위 backend 포트다.
 로컬 데이터(Hermes 집, 첨부, 브라우저 프로필, 만든 비밀값, 받은 원본)는 `~/.local/share/fos-assistant/local-stack/` 에 남는다. `down` 뒤 `up` 해도 로그인, 연결, 대화가 그대로다.
 처음부터 다시 시작하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
 
-## 사용자 파일과 계정
+## 사용자 파일
 
-`~/.config/fos-assistant/local.env`(mode 600)에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. 칸이 비었으면 빠진 칸 이름만 알리고 멈춘다.
+`~/.config/fos-assistant/local.env` 에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. 칸이 비었으면 빠진 칸 이름만 알리고 멈춘다.
 
 | 칸 | 뜻 |
 | --- | --- |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth 웹 클라이언트. 승인된 리디렉션 URI 에 `http://localhost:47300/api/auth/callback/google` 을 넣는다 |
 | `ASSISTANT_FIRST_ADMIN_EMAIL` | 로컬 web 에 관리자로 들어갈 Google 계정 |
-| `CLAUDE_CODE_OAUTH_TOKEN` | 선택. `claude setup-token` 으로 만든 토큰. Hermes 컨테이너 전체가 쓰는 공용 값이 된다. 개인 구독으로 시험하려면 넣지 않고 web 의 AI 구독 화면에 넣는다 |
 
-Codex(ChatGPT) 계정은 기기 코드로 Hermes 의 공용 provider `openai-codex` 에 연결한다. 같은 OpenAI 계정으로 두 곳에 로그인하면 앞선 로그인이 끊길 수 있다.
+## 모델 계정
 
-```bash
-node scripts/dev/local-stack.ts login codex
-```
+운영과 같은 길로 넣는다. Hermes 컨테이너 환경에 모델 자격 증명(`ANTHROPIC_*`, `CLAUDE_*`)을 두지 않고, 다른 곳의 로그인 파일을 복사하거나 붙이지 않는다.
 
-연결한 뒤 관리자 화면의 모델 설정에서 그룹 모델 단계를 고른다. 시나리오는 `--provider`, `--model` 로 모델을 고정해 돌릴 수도 있다.
-서비스(네이버, Gmail 등)는 로컬 web 에서 사람이 직접 로그인하고 연결한다. 운영자 값(`operator_env`)이 필요한 플러그인은 로컬 목록에 넣지 않는다.
+- Codex(가족 공용): Hermes root 의 공용 provider `openai-codex` 에 기기 코드로 로그인한다. 아래 명령이 보여 주는 주소와 코드를 브라우저에 넣는다. 같은 OpenAI 계정으로 다른 곳에도 로그인해 두었으면 한도를 함께 쓰고, 앞선 로그인이 끊길 수 있다.
+
+  ```bash
+  node scripts/dev/local-stack.ts login codex
+  ```
+
+- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 로컬 web 설정의 "AI 구독" 에 넣는다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../../docs/features/admin/claude-subscription/README.md)).
+
+서비스(네이버, 쿠팡, Gmail 등)는 로컬 web 에서 사람이 직접 로그인하고 연결한다. 저장한 로그인은 그 뒤 사람 없이 쓰인다. 운영자 값(`operator_env`)이 필요한 플러그인은 로컬 목록에 넣지 않는다.
 결제 비밀번호 입력과 최종 결제 승인은 어떤 경우에도 자동으로 하지 않는다.
 
 ## 시나리오 돌리기
@@ -52,8 +68,9 @@ node scripts/dev/local-stack.ts login codex
 node scripts/dev/local-regress.ts                         # 사람 없이 도는 시나리오 전체
 node scripts/dev/local-regress.ts --scenario chat-today-date --repeat 1
 node scripts/dev/local-regress.ts --changed               # origin/main 대비 바꾼 파일에 걸린 시나리오만. PR 열기 전에 돌린다
-node scripts/dev/local-regress.ts --with-human            # 사람 계정 칸도 돈다. 사람 단계 앞에서 멈춘다
-node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 칸 전체를 돌린다(launchd)
+node scripts/dev/local-regress.ts --with-human            # 사람 단계가 있는 시나리오도 돈다. 사람 단계 앞에서 멈춘다
+node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   # 모델을 고정한다
+node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
 
 시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 판정 규칙은 [품질 묶음](../../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
@@ -68,7 +85,9 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 | --- | --- |
 | `title` | 보고서에 보일 이름 |
 | `repeat` | 반복 횟수. 없으면 3. LLM 판단이 드는 칸은 3 이상이다 |
-| `human` | 사람 계정이 필요하면 참. `--with-human` 일 때만 돈다. `humanSteps` 에 사람이 할 단계를 적는다 |
+| `intervalMinutes` | 반복 사이에 기다리는 분. 실제 사이트를 거듭 열어 계정이 잠기지 않게 한다. 로그인 칸은 1시간에 3번 안에 들게 둔다 |
+| `human` | 사람 단계가 있으면 참. `--with-human` 일 때만 돈다 |
+| `humanSteps` | 사람이 할 단계(로그인 값 입력, 2차 인증, 결제 비밀번호). 실행기가 반복마다 이 목록을 보이고 멈춰 기다린다 |
 | `paths` | `--changed` 가 이 시나리오를 고르는 경로 앞머리 |
 | `bundle` | 품질 묶음 형식 그대로의 묶음. id 는 `local-` 로 시작한다. `up` 이 운영 묶음과 함께 Control Plane 에 넣는다 |
 | `useBundle` | `bundle` 대신 운영 묶음 id 를 그대로 돌린다 |
