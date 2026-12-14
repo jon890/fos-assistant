@@ -311,7 +311,10 @@ function installConnectors(image: string): Record<string, { root: string }> {
     } finally {
       tryRun("docker", ["rm", "-f", id]);
     }
-    rmSync(PATHS.connectors, { recursive: true, force: true });
+    // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
+    mkdirSync(PATHS.connectors, { recursive: true });
+    for (const entry of readdirSync(PATHS.connectors))
+      rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
     cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
       recursive: true,
     });
