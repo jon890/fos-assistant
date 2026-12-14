@@ -79,7 +79,7 @@ export class WindowOrder {
 
 interface Temporary {
   marker: string;
-  kind: "document" | "login";
+  kind: "document" | "login" | "dedicated";
   id?: string;
 }
 
@@ -132,8 +132,24 @@ export class BrowserWindows {
     return result;
   }
 
-  async temporary(kind: Temporary["kind"], signal: AbortSignal) {
-    const entry: Temporary = { kind, marker: BLANK + "#" + randomUUID() };
+  loginId(opening: string) {
+    return this.entries.find(
+      (e) => e.kind === "dedicated" && e.marker === BLANK + "#" + opening,
+    )?.id;
+  }
+
+  isLogin(id: string) {
+    return [id, ...this.order.ancestors(id)].some((candidate) =>
+      this.entries.some((e) => e.kind === "dedicated" && e.id === candidate),
+    );
+  }
+
+  async temporary(
+    kind: Temporary["kind"],
+    signal: AbortSignal,
+    opening = randomUUID().toString(),
+  ) {
+    const entry: Temporary = { kind, marker: BLANK + "#" + opening };
     this.entries.push(entry);
     this.save();
     let tab: CdpPage;
@@ -151,7 +167,10 @@ export class BrowserWindows {
   async closeTemporary(id: string) {
     for (const entry of this.entries)
       if (entry.id === id) this.stale.add(entry);
-    await this.cdp.close(id, AbortSignal.timeout(2000));
+    const signal = AbortSignal.timeout(2000);
+    await this.cdp.close(id, signal);
+    while ((await this.cdp.pages(signal)).some((p) => p.id === id))
+      await new Promise((resolve) => setTimeout(resolve, 20));
     for (const entry of this.entries)
       if (entry.id === id) this.stale.delete(entry);
     this.entries = this.entries.filter((entry) => entry.id !== id);
@@ -162,8 +181,10 @@ export class BrowserWindows {
     return new Set(
       pages
         .filter((page) =>
-          this.entries.some((entry) =>
-            entry.id ? entry.id === page.id : entry.marker === page.url,
+          this.entries.some(
+            (entry) =>
+              entry.kind !== "dedicated" &&
+              (entry.id ? entry.id === page.id : entry.marker === page.url),
           ),
         )
         .map((page) => page.id),
@@ -203,7 +224,15 @@ export class BrowserWindows {
       const page = pages.find((p) =>
         entry.id ? p.id === entry.id : p.url === entry.marker,
       );
-      if (page && this.stale.has(entry)) await this.cdp.close(page.id, signal);
+      if (page && !entry.id && entry.kind === "dedicated") {
+        entry.id = page.id;
+        this.save();
+      }
+      if (page && this.stale.has(entry)) {
+        await this.cdp.close(page.id, signal);
+        if ((await this.cdp.pages(signal)).some((p) => p.id === page.id))
+          continue;
+      }
       if (!page || this.stale.has(entry)) {
         this.entries.splice(this.entries.indexOf(entry), 1);
         this.stale.delete(entry);
