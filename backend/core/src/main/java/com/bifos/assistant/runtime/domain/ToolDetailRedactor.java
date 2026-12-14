@@ -302,7 +302,9 @@ public final class ToolDetailRedactor {
         }
         try {
             String redacted = redactFailedContent(argsJson);
-            return truncate(maskCommandSecrets(PersonalDataPatterns.mask(redacted)), FAILED_ARGUMENTS_LIMIT);
+            // 주소의 사용자 정보는 개인 정보 모양보다 먼저 가린다. 이메일 모양이 값의 뒷부분과 호스트를 먼저 잡으면 앞부분이 남는다.
+            String userInfoMasked = URL_USER_INFO.matcher(redacted).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
+            return truncate(maskCommandSecrets(PersonalDataPatterns.mask(userInfoMasked)), FAILED_ARGUMENTS_LIMIT);
         } catch (StackOverflowError ex) {
             // 정규식이 반복 하나를 재귀로 읽어 긴 글에서 스택이 넘칠 수 있다. 기록 수신을 실패시키지 않고 인자를 통째로 가린다.
             return FAILED_ARGUMENTS_UNREADABLE;
@@ -468,7 +470,7 @@ public final class ToolDetailRedactor {
 
 
     /**
-     * JSON 으로 다시 쓴 실패 인자 글에서 글 속 계좌번호, 주소 질의의 비밀 값, 주소의 사용자 정보, 셸 명령의 비밀번호를 가린다. 따옴표 밖으로
+     * JSON 으로 다시 쓴 실패 인자 글에서 글 속 계좌번호, 주소 질의의 비밀 값, 셸 명령의 비밀번호를 가린다. 따옴표 밖으로
      * 넘지 않는다.
      */
     private static String maskCommandSecrets(String text) {
@@ -477,7 +479,6 @@ public final class ToolDetailRedactor {
             isQuerySecretName(match.group(2)) && !match.group(3).isEmpty()
                 ? match.group(1) + match.group(2) + "=" + HIDDEN
                 : match.group()));
-        masked = URL_USER_INFO.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
         for (Pattern option : List.of(CURL_USER, CURL_COOKIE, DOCKER_LOGIN_PASSWORD, SECRET_OPTION)) {
             masked = option.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
         }

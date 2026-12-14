@@ -538,6 +538,18 @@ class ToolDetailRedactorTest {
 
 
     @Test
+    @DisplayName("실패한 인자의 주소 사용자 정보 값에 한글이나 $, ! 가 섞여도 이메일 모양이 뒷부분만 잡아 앞부분이 남지 않고 값 전체를 가린다")
+    void hidesWholeUrlUserInfoWithNonEmailCharactersInFailedArguments() {
+        String args = "{\"url\":\"https://user:합성비번J0@example.com/x\",\"dsn\":\"mysql://app:Pa$$w0rd!@db.example/x\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("합성비번", "J0", "Pa$$", "w0rd")
+            .contains("https://user:[가림]@example.com/x", "mysql://app:[가림]@db.example/x");
+    }
+
+
+    @Test
     @DisplayName("실패한 인자는 account 낱말이나 은행 이름 뒤 숫자열, 계좌번호 뒤 줄바꿈을 건너 붙은 숫자열을 가리고 주문 번호는 남긴다")
     void hidesAccountNumbersAfterBankNamesInFailedArguments() {
         String args = "{\"memo\":\"account 110123456789 로 이체\",\"note\":\"신한 110-123-456789 홍길동\","
