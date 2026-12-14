@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.confirmedTool;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.internalTool;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.ownServerTool;
@@ -215,6 +216,9 @@ public class ConnectorPolicyService {
         String hermesTool,
         String toolName,
         String argsJson) {
+        if (RunSession.synthetic(rootSessionId) || RunSession.synthetic(sessionId)) {
+            return blockedWithoutRecord("합성 평가에서는 플러그인을 사용할 수 없습니다.");
+        }
         String dedupeKey = ConnectorActionKey.of(profileName, rootSessionId, sessionId, toolCallId)
             .value();
         String argsSha256 = Sha256.hex(argsJson);

@@ -57,6 +57,21 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 할 일이 닫혀 끝난 묶음의 하위 작업을 깨워 기다림을 다시 읽게 한다. 이어 갈 글은 없다. 하위 작업이 없는 대화 묶음은 할 일이 없다. */
+    void wake(Long rootId) {
+        ConnectorAction first = actions.findById(rootId).orElse(null);
+        PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
+        if (flow == null || flow.scope().subtaskId() == null) {
+            return;
+        }
+        try {
+            subtasks.requestResume(first.userId(), flow.scope().subtaskId());
+        } catch (RuntimeException ex) {
+            log.warn("결제 할 일이 닫힌 하위 작업을 깨우지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
+        }
+    }
+
+
     private void resume(Long rootId) {
         ConnectorAction first = actions.findById(rootId).orElse(null);
         PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
@@ -87,11 +102,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         String input = null;
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
             PaymentFlow flow = codec.open(first).orElse(null);
-            if (flow == null || flow.phase() == PaymentPhase.HANDED || flow.phase().ended() || flow.phase() == PaymentPhase.DEFERRED) {
+            if (flow == null || flow.phase() == PaymentPhase.HANDED || flow.phase().ended()) {
                 continue;
             }
             roots.add(first.id());
-            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING) {
+            // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
+            if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.DEFERRED) {
                 busy = true;
             } else if (input == null) {
                 input = instruction(flow);
@@ -119,7 +135,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     private static String lookupText(PaymentFlow flow) {
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
-        return "[결제 확인] 결제 결과를 확인해야 한다. 넘긴 화면은 그대로 두고 새 탭(browser_tab_open)에서 그 사이트의 " + where + "을 읽는다. "
+        return "[결제 확인] 결제 결과를 확인해야 한다. 사람이 화면을 마쳤거나 넘기기가 만료된 뒤에만 browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "
             + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. "
             + "보이는 상품, 금액, 수량, 주문 시각이나 날짜만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. 결제 단추와 주문 단추는 누르지 않는다.";
     }

@@ -461,8 +461,8 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 카탈로그의 플러그인 이름이다. 읽지 못하면 플러그인 번호다. */
-    String titleOf(String connectorId) {
+    /** 카탈로그의 플러그인 이름이다. 읽지 못하면 플러그인 번호다. 결제 할 일의 제목도 일 이름이 없을 때 쓴다. */
+    public String titleOf(String connectorId) {
         if (ControlPlaneActions.CONNECTOR_ID.equals(connectorId)) {
             return ControlPlaneActions.TITLE;
         }

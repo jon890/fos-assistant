@@ -148,7 +148,8 @@ export async function layoutWords(page: Page): Promise<string[]> {
 }
 
 /**
- * 스마트스토어·브랜드스토어 상품을 읽는다. 상품이 없으면 칸 이름 진단 줄(`tool` 이름으로)을 남기고 `NAVER_SHOPPING_NOT_FOUND` 다.
+ * 스마트스토어·브랜드스토어 상품을 읽는다. 상태에 상품이 없으면 탭이 받아 둔 상품 요청의 응답을 상품으로 읽는다(`apiProduct`).
+ * 그 응답도 없으면 칸 이름 진단 줄(`tool` 이름으로)을 남기고 `NAVER_SHOPPING_NOT_FOUND` 다.
  * 옵션이 있는데(`optionUsable`) 상태에 옵션이 없고 탭이 열려 있으면 아래 차례로 읽는다. 앞에서 읽으면 거기서 끝낸다.
  * 1. 상품 화면이 따로 부른 상품 요청의 응답(조합, 가격, 재고. 2026-12-01 실측). 탭이 받아 둔 것을 기다려 읽고 요청을 새로 보내지 않는다
  * 2. 누르지 않고 화면에 그려진 드롭다운(`PRODUCT_SCREEN_OPTIONS`, 2026-11-29 브랜드스토어 실측). 준비 상태가 된 직후에는 구매 상자가
@@ -181,24 +182,26 @@ async function readOptions(
 ): Promise<StoreRead> {
   let value = productValue(raw);
   let product = parseStoreProduct(value, url);
-  if (product === null) notFound(raw, tool);
+  // 상태에 상품이 없으면 화면이 받은 상품 요청의 응답이 상품이다(2026-12-13 실측). 응답도 없을 때만 NOT_FOUND 다.
+  const fromApi = product === null;
+  if (product === null) {
+    const api = page ? await apiProduct(url, page) : null;
+    if (api === null) notFound(raw, tool);
+    ({ value, product } = api);
+    // 응답에서 필수 옵션을 읽었으면 아래 응답 덮기 경로처럼 추가 옵션을 화면에서 함께 읽는다(PR #1837 리뷰).
+    if (page && !product.options_unknown && product.options.length > 0)
+      return { value, product: await withSupplements(product, page) };
+  }
   if (!product.options_unknown || !page) return { value, product };
   const reasons: OptionsUnknownReason[] = [];
   const no = productNumber(url);
-  if (no !== null) {
+  // 응답으로 상품을 읽었으면 그 응답에도 옵션이 없던 것이다. 같은 응답을 다시 덮지 않고 화면으로 넘어간다.
+  if (no !== null && !fromApi) {
     const body = await page.response(productApi(no), page.apiWaitMs);
     const merged = withApiOptions(value, parseJson(body));
     const parsed = parseStoreProduct(merged, url);
-    if (parsed !== null && !parsed.options_unknown) {
-      // 추가 옵션은 응답 칸 꼴을 재지 않아 화면 드롭다운에서 누르지 않고 한 번 읽는다(PR #1026 리뷰).
-      const supplements = parseScreenSupplements(
-        parseJson(await page.evaluate(PRODUCT_SCREEN_OPTIONS)),
-      );
-      return {
-        value: merged,
-        product: supplements.length ? { ...parsed, supplements } : parsed,
-      };
-    }
+    if (parsed !== null && !parsed.options_unknown)
+      return { value: merged, product: await withSupplements(parsed, page) };
   }
   reasons.push("api_not_loaded");
   const drawnBy = Date.now() + Math.min(page.optionWaitMs, page.remaining());
@@ -236,9 +239,12 @@ async function readOptions(
     const rawAgain = await page.evaluate(PRODUCT_STATE);
     const again = productValue(rawAgain);
     const parsed = parseStoreProduct(again, url);
-    if (parsed === null) notFound(rawAgain, tool);
-    value = again;
-    product = parsed;
+    // 응답으로 읽은 상품은 상태가 계속 비어 있다. 응답의 상품을 그대로 두고 기다린다.
+    if (parsed === null && !fromApi) notFound(rawAgain, tool);
+    if (parsed !== null) {
+      value = again;
+      product = parsed;
+    }
     if (!product.options_unknown) return { value, product };
     if (Date.now() >= until)
       return {
@@ -248,6 +254,32 @@ async function readOptions(
       };
     await Bun.sleep(Math.min(OPTION_POLL_MS, Math.max(1, until - Date.now())));
   }
+}
+
+/**
+ * 필수 옵션을 상품 요청 응답에서 읽은 상품에 화면 드롭다운의 추가 옵션을 더한다. 누르지 않고 한 번 읽는다.
+ * 추가 옵션은 응답 칸 꼴을 재지 않아 화면에서 읽는다(PR #1026 리뷰). 그려진 추가 옵션이 없으면 상품을 그대로 둔다.
+ */
+async function withSupplements(product: StoreRead["product"], page: Page) {
+  const supplements = parseScreenSupplements(
+    parseJson(await page.evaluate(PRODUCT_SCREEN_OPTIONS)),
+  );
+  return supplements.length ? { ...product, supplements } : product;
+}
+
+/**
+ * 상태에 상품이 없을 때 탭이 받아 둔 그 상품 번호의 상품 요청 응답을 상품 칸으로 읽는다. 요청을 새로 보내지 않는다.
+ * 응답의 칸 이름은 상태의 상품 칸과 같다(`PRODUCT`, 2026-12-13 실측). 받지 못했거나 객체가 아니면 `null` 이다.
+ * 응답이 객체인데 필수 칸이 비면 `MissingFields` 가 그대로 나가 바뀐 화면으로 끝난다.
+ */
+async function apiProduct(url: string, page: Page) {
+  const no = productNumber(url);
+  if (no === null) return null;
+  const value = parseJson(await page.response(productApi(no), page.apiWaitMs));
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return null;
+  const product = parseStoreProduct(value, url);
+  return product === null ? null : { value, product };
 }
 
 /**

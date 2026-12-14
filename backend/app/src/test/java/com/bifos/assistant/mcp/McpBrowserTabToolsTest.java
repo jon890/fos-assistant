@@ -25,6 +25,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
@@ -76,6 +77,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -111,8 +113,8 @@ class McpBrowserTabToolsTest {
     /** 쓰기가 아닌 누르기 요소가 있는 화면이다. */
     private static final String FREE = """
         {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"메일","elements":[
-        {"ref":"e1","kind":"link","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
-        {"ref":"e2","kind":"button","label":"더 보기","free_click":true},
+        {"ref":"e1","kind":"link","effect":"link:test","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
+        {"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true},
         {"ref":"e3","kind":"input","label":"검색","input_type":"text"},
         {"ref":"e4","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true}]}}}""";
 
@@ -418,6 +420,7 @@ class McpBrowserTabToolsTest {
             assertThat(isError(call("browser_page_open", url("https://www.example.com/")))).isFalse();
             assertThat(cdp.created).isEmpty();
             cdp.pageRead = FREE;
+            readBeforeAction();
             JsonNode clicked = call("browser_page_click", click("e1"));
             assertThat(isError(clicked)).as(text(clicked)).isFalse();
             assertThat(call("browser_page_act", json.createObjectNode()).path("error").path("code").asInt()).isEqualTo(-32602);
@@ -440,6 +443,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = FREE;
 
+        readBeforeAction();
         JsonNode link = call("browser_page_click", click("e1"));
 
         assertThat(isError(link)).as(text(link)).isFalse();
@@ -449,6 +453,7 @@ class McpBrowserTabToolsTest {
             .satisfies(step -> assertThat(step.action()).isEqualTo(BrowserScreenLink.GOTO)));
         service.acts.clear();
 
+        readBeforeAction();
         JsonNode more = call("browser_page_click", click("e2"));
 
         assertThat(isError(more)).as(text(more)).isFalse();
@@ -470,6 +475,7 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = FREE;
         judgeRuns.answer(LOGIN);
 
+        readBeforeAction();
         JsonNode clicked = call("browser_page_click", click("e2"));
         JsonNode typed = call("browser_page_act", act("e3", "type", "검색어"));
 
@@ -489,6 +495,7 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = OAUTH_LINK;
         int tabs = cdp.pages.size();
 
+        readBeforeAction();
         JsonNode clicked = call("browser_page_click", click("e1"));
         JsonNode acted = call("browser_page_act", act("e1", "click", null));
         JsonNode opened = call("browser_page_open", url("https://kauth.example.com/oauth/authorize?client_id=abc&response_type=code"));
@@ -510,9 +517,10 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = FREE;
 
+        readBeforeAction();
         assertThat(text(call("browser_page_click", click("e3")))).contains("write_required", "browser_page_act");
         assertThat(text(call("browser_page_click", click("e4")))).contains("human_only");
-        assertThat(text(call("browser_page_click", click("e9")))).contains("unknown_element");
+        assertThat(text(call("browser_page_click", click("e9")))).contains("page_changed");
         assertThat(call("browser_page_click", tabId("NOPE").put("ref", "e1")).has("error")).isTrue();
         assertThat(call("browser_page_click", tabId("TAB1")).has("error")).isTrue();
         control.setUser(current(dad), false);
@@ -630,7 +638,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("묶음 조작의 첫 입력 뒤 사람이 가져오면 두 번째 입력을 보내지 않는다")
     void humanTakesOverBetweenInputs() throws Exception {
         turnOn(dad);
-        cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"제목\",\"input_type\":\"text\"}");
+        cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"제목\",\"input_type\":\"text\",\"effect\":\"blocked\"}");
         // 첫 입력을 한 뒤 사람이 가져온다. 서비스는 멈춤을 받은 조작을 한 단계에서 끝낸다
         service.acting = act -> {
             CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(5, TimeUnit.SECONDS).join();
@@ -638,6 +646,7 @@ class McpBrowserTabToolsTest {
         };
         var steps = act("e1", "type", "첫 입력");
         ((ArrayNode)steps.get("steps")).addObject().put("ref", "e1").put("action", "type").put("text", "다음 입력");
+        readBeforeAction();
         assertThat(text(call("browser_page_act", steps))).contains("taken_over");
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(BrowserScreenLink.ActStep::text)
             .containsExactly("첫 입력", "다음 입력"));
@@ -653,12 +662,13 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://board.example.com/write","title":"글쓰기","text":"본문","elements":[
-            {"ref":"e1","kind":"input","label":"제목","input_type":"text"},
+            {"ref":"e1","kind":"input","label":"제목","input_type":"text","effect":"blocked"},
             {"ref":"e2","kind":"button","label":"올리기","human_only":true,"reason":"publish"}]}}}""";
         // 결제 단추 앞 넘기기는 결제 묶음이 되어 마침 단추가 화면 판단으로 간다. 여기서는 결제가 아닌 사람 몫 단추를 본다
         ObjectNode arguments = act("e1", "type", "안녕하세요");
         ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
 
+        readBeforeAction();
         JsonNode requested = call("browser_page_act", arguments);
 
         assertThat(isError(requested)).as(text(requested)).isFalse();
@@ -692,10 +702,9 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://shop.example.com/checkout","title":"주문서","text":"본문","elements":[
-            {"ref":"e1","kind":"input","label":"요청 사항","input_type":"text"},
             {"ref":"e2","kind":"button","label":"결제하기","human_only":true,"reason":"payment"}]}}}""";
-        ObjectNode arguments = act("e1", "type", "문 앞에 두세요");
-        ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
+        readBeforeAction();
+        ObjectNode arguments = act("e2", "click", null);
 
         JsonNode requested = call("browser_page_act", arguments);
 
@@ -775,6 +784,84 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("상품 옵션과 사람 몫인 구매 단추를 함께 보내면 조작하지 않고 두 요청으로 나누도록 안내한다")
+    void separatesOptionAndHumanHandoff() throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "옵션을 골라 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e1","kind":"select","label":"색상","options":["검정"],"effect":"option:test"},
+            {"ref":"e2","kind":"button","label":"구매하기","human_only":true,"reason":"payment"}""");
+        readBeforeAction();
+        var arguments = json.createObjectNode().put("handoff_required", true);
+        var steps = arguments.putArray("steps");
+        steps.addObject().put("ref", "e1").put("action", "select").put("option", "검정");
+        steps.addObject().put("ref", "e2").put("action", "click");
+
+        assertThat(text(call("browser_page_act", arguments))).contains("purchase_split_handoff", "나눠 요청", "단추 하나만");
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://mail.example.com/inbox", "https://mail.example.com/checkout"})
+    @DisplayName("옵션 창으로 표시된 구매 단추가 곧바로 주문서를 열면 같은 탭을 결제 넘기기로 보낸다")
+    void handsOffUnexpectedOrderAfterDialogClick(String destination) throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "주문서까지 준비해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"구매하기","effect":"purchase-dialog:test","free_click":true}""");
+        service.acting = act -> {
+            cdp.pageRead = """
+                {"result":{"value":{"url":"%s","payment_screen":true,"title":"주문서","text":"결제 수단","elements":[
+                {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}]}}}""".formatted(destination);
+            return FakeBrowserScreens.allDone(act);
+        };
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).hasSize(1));
+    }
+
+
+    @Test
+    @DisplayName("플러그인 없이 사람 대화에서 주문서를 열고 방금 읽은 탭만 결제 넘기기 카드로 보낸다")
+    void preparesAndHandsOffCurrentOrder() throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "주문서까지 준비해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"link","label":"바로구매","effect":"purchase-link:test","free_click":true,"href":"https://mail.example.com/checkout"}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("\"done\"");
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps().getFirst().action()).isEqualTo("goto"));
+        cdp.pageRead = page("https://mail.example.com/session", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"},
+            {"ref":"e2","kind":"button","label":"더 보기","free_click":true,"effect":"locked"}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+        handoff.putObject("order").put("product", "두유").put("quantity", 2).put("amountKrw", 12000);
+        assertThat(text(call("payment_handoff", handoff))).contains("refused");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("payment_handoff_required");
+        assertThat(text(call("browser_page_click", click("e2")))).contains("payment_handoff_required");
+        assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("payment_handoff_required");
+        assertThat(service.acts).hasSize(1);
+        assertThat(text(call("payment_handoff", handoff))).contains("사람에게 넘겼다");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("돈이 나가는 단추는 서버 판정과 모델 표시로 넘기고 누르지 않는다")
     void purchaseButtonEndsInHandoffCard() throws Exception {
         turnOn(dad);
@@ -782,6 +869,7 @@ class McpBrowserTabToolsTest {
 
         ObjectNode arguments = act("e3", "click", null);
         arguments.put("handoff_required", false);
+        readBeforeAction();
         JsonNode requested = call("browser_page_act", arguments);
 
         assertThat(isError(requested)).as(text(requested)).isFalse();
@@ -804,6 +892,7 @@ class McpBrowserTabToolsTest {
         ObjectNode arguments = act("e1", "click", null);
         arguments.put("handoff_required", false);
 
+        readBeforeAction();
         assertThat(text(call("browser_page_act", arguments))).contains("handed_off", "넘기기 카드");
         assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
@@ -819,6 +908,7 @@ class McpBrowserTabToolsTest {
         ObjectNode arguments = act("e2", "click", null);
         arguments.put("handoff_required", true);
 
+        readBeforeAction();
         JsonNode result = call("browser_page_act", arguments);
 
         assertThat(text(result)).contains("handed_off");
@@ -829,20 +919,59 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("일반 단추는 같은 호출에서 누르고 화면을 다시 확인하라고 안내한다")
-    void plainButtonIsClicked() throws Exception {
+    @DisplayName("일반 글쓰기 도구는 제목과 본문, 분류와 공개 여부를 한 번에 저장하고 승인 카드를 띄우지 않는다")
+    void writesPostWithoutCard() throws Exception {
         turnOn(dad);
-        cdp.pageRead = PRODUCT;
+        cdp.pageRead = page("https://board.example.com/write", """
+            {"ref":"e1","kind":"input","label":"제목","input_type":"text","effect":"blocked"},
+            {"ref":"e2","kind":"editor","label":"본문","effect":"blocked"},
+            {"ref":"e3","kind":"select","label":"분류","options":["소식"],"effect":"option:form"},
+            {"ref":"e4","kind":"input","input_type":"checkbox","label":"공개","toggle":true,"checked":false,"effect":"blocked"},
+            {"ref":"e5","kind":"button","label":"저장","effect":"blocked"}""");
+        readBeforeAction();
+        ObjectNode arguments = act("e1", "type", "공지");
+        ArrayNode steps = (ArrayNode)arguments.get("steps");
+        steps.addObject().put("ref", "e2").put("action", "type").put("text", "내용");
+        steps.addObject().put("ref", "e3").put("action", "select").put("option", "소식");
+        steps.addObject().put("ref", "e4").put("action", "click");
+        steps.addObject().put("ref", "e5").put("action", "click");
+        JsonNode result = call("browser_page_act", arguments);
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(BrowserScreenLink.ActStep::action)
+            .containsExactly("type", "type", "select", "click", "click"));
+        assertThat(actions.findAll()).isEmpty();
+    }
 
-        JsonNode result = call("browser_page_act", act("e2", "click", null));
 
+    @Test
+    @DisplayName("읽은 검색 단추는 카드 없이 누르고 화면을 다시 확인하라고 안내한다")
+    void clicksVerifiedButton() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e1","kind":"button","label":"검색","effect":"search:test"}""");
+        readBeforeAction();
+        JsonNode result = call("browser_page_act", act("e1", "click", null));
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("done", "browser_page_read").doesNotContain("approval_requested");
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
             assertThat(step.action()).isEqualTo(BrowserScreenLink.CLICK);
-            assertThat(step.target().ref()).isEqualTo("e2");
-            assertThat(step.target().label()).contains("장바구니");
+            assertThat(step.target().ref()).isEqualTo("e1");
+            assertThat(step.target().label()).isEqualTo("검색");
         }));
+    }
+
+
+    @Test
+    @DisplayName("효과를 증명할 수 없는 장바구니 단추는 읽은 뒤에도 누르지 않는다")
+    void refusesUnverifiedButton() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = PRODUCT;
+
+        readBeforeAction();
+        JsonNode result = call("browser_page_act", act("e2", "click", null));
+
+        assertThat(isError(result)).as(text(result)).isTrue();
+        assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
@@ -888,6 +1017,7 @@ class McpBrowserTabToolsTest {
 
         turnOn(dad);
         cdp.pageRead = FREE;
+        readBeforeAction();
         JsonNode clicked = call("browser_page_click", click("e2"));
         assertThat(isError(clicked)).as(text(clicked)).isFalse();
         assertThat(text(clicked)).contains("눌렀다.").doesNotContain("다시 읽는다");
@@ -962,6 +1092,23 @@ class McpBrowserTabToolsTest {
             .filter(message -> message.role() == MessageRole.SYSTEM)
             .map(message -> message.content())
             .toList();
+    }
+
+
+    private void readBeforeAction() throws Exception {
+        var response = call("browser_page_read", json.createObjectNode());
+        assertThat(isError(response)).as(text(response)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("화면을 읽기 전에는 읽기용 링크도 별도 클릭이나 단계 조작으로 열지 않는다")
+    void refusesUnseenElement() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = FREE;
+        assertThat(text(call("browser_page_click", click("e1")))).contains("page_changed");
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("page_changed");
+        assertThat(service.acts).isEmpty();
     }
 
 

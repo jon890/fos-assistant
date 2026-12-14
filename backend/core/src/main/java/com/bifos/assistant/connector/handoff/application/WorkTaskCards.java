@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import org.springframework.beans.factory.ObjectProvider;
+import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -80,6 +82,7 @@ class WorkTaskCards {
     private final DelegatedAsks asks;
     private final WorkPlans plans;
     private final SubtaskOfferWaits offerWaits;
+    private final ObjectProvider<PaymentFlowHooks> paymentHooks;
 
 
     /**
@@ -225,8 +228,9 @@ class WorkTaskCards {
         boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
         WorkPlanView.Plan plan = planView == null ? null : planView.plan();
-        TaskCardState state = plan != null ? TaskCardState.PLAN : WorkCardState.card(lineStates.values(), stopped, summarizing,
-            work.stream().allMatch(line -> line.status().terminal()) && work.stream().anyMatch(line -> line.status() == SubtaskStatus.LOGIN_EXPIRED));
+        TaskCardState state = plan != null ? TaskCardState.PLAN : TaskCardStates.withPayment(WorkCardState.card(lineStates.values(), stopped, summarizing,
+            work.stream().allMatch(line -> line.status().terminal()) && work.stream().anyMatch(line -> line.status() == SubtaskStatus.LOGIN_EXPIRED)),
+            work.stream().flatMap(line -> rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream()).toList(), paymentHooks);
         Map<Long, TaskCardProgress> lineProgress = withBrowserWaits(userId, lineStates, progressOf(work, lineStates, runById));
         List<SubtaskLineView> lines = new ArrayList<>();
         List<UUID> handoffIds = new ArrayList<>();

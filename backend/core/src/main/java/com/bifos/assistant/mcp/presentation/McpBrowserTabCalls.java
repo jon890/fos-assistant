@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
@@ -68,6 +70,7 @@ public class McpBrowserTabCalls {
     private final McpBrowserSimpleAuthRequestTool simpleAuth;
     private final ToolPurposes purposes;
     private final McpBrowserTabDefinitions definitions;
+    private final SyntheticBrowser synthetic;
     private Map<String, ToolHandler> screenHandlers;
 
 
@@ -150,7 +153,7 @@ public class McpBrowserTabCalls {
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
         return withoutPurpose(caller, arguments).filter(JsonNode::isEmpty)
-            .map(ignored -> response(id, tools.read(caller)))
+            .map(ignored -> response(id, isolated(caller) ? synthetic.invoke(caller, List.of(), false) : tools.read(caller)))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
@@ -165,7 +168,9 @@ public class McpBrowserTabCalls {
 
     Map<String, Object> click(McpCaller caller, JsonNode id, JsonNode given) {
         return withoutPurpose(caller, given).filter(args -> args.size() == 1 && REF.matcher(args.path("ref").asString("")).matches())
-            .map(args -> response(id, tools.click(caller, args.path("ref").asString())))
+            .map(args -> response(id, isolated(caller)
+                ? synthetic.invoke(caller, List.of(PageStep.click(args.path("ref").asString())), false)
+                : tools.click(caller, args.path("ref").asString())))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
@@ -181,7 +186,13 @@ public class McpBrowserTabCalls {
         if (steps.isEmpty() || (handoff == null ? arguments.size() != 1 : arguments.size() != 2 || !handoff.isBoolean())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.act(caller, steps.get(), handoff != null && handoff.asBoolean()));
+        boolean stop = handoff != null && handoff.asBoolean();
+        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop));
+    }
+
+
+    private static boolean isolated(McpCaller caller) {
+        return RunSession.synthetic(caller.originExecution().hermesSessionId());
     }
 
 

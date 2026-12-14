@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
+import java.util.UUID;
+import java.util.List;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
@@ -65,6 +68,26 @@ class McpCallerResolverTest {
         when(origin.userId()).thenReturn(USER_ID);
         when(origin.agentId()).thenReturn(AGENT_ID);
         when(owners.resolve(PROFILE, ROOT_SESSION_ID, ROOT_SESSION_ID)).thenReturn(origin);
+    }
+
+
+    @Test
+    @DisplayName("합성 실행의 서명이 맞아도 주소 열기와 다른 도구, 일반 사용자로 바꾸기는 거절한다")
+    void syntheticCallerOnlyUsesIsolatedTools() {
+        String root = RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID()));
+        when(owners.resolve(PROFILE, root, root)).thenReturn(origin);
+        when(origin.hermesSessionId()).thenReturn(root);
+        String read = "browser_page_read";
+        assertThatThrownBy(() -> resolver.resolve(principal, read, McpCallSigner.context(TOKEN, read, root)))
+            .isInstanceOf(ApiException.class);
+        var evaluation = users.findById(USER_ID).orElseThrow();
+        when(evaluation.evaluation()).thenReturn(true);
+        assertThat(resolver.resolve(principal, read, McpCallSigner.context(TOKEN, read, root)).originExecution()).isSameAs(origin);
+        String handoff = "payment_handoff";
+        assertThat(resolver.resolve(principal, handoff, McpCallSigner.context(TOKEN, handoff, root)).originExecution()).isSameAs(origin);
+        for (String name : List.of("payment_orders_report", "browser_page_open", "browser_screenshot", "approval_resume", "agent_delegate", "memory_read")) {
+            assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name, root))).isInstanceOf(ApiException.class);
+        }
     }
 
 

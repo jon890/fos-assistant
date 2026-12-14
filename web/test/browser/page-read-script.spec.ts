@@ -40,6 +40,15 @@ const FORM = `
   <button disabled>제출</button>
   <div contenteditable="true" aria-label="본문">초안</div>`;
 
+// setContent만 쓰면 조작을 허용하지 않는 about:blank에 남는다. 외부 요청 없이 일반 웹 문서를 만든다.
+test.beforeEach(async ({ page }) => {
+  const url = "https://example.invalid/form";
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  );
+  await page.goto(url);
+});
+
 type Row = {
   ref: string;
   kind: string;
@@ -271,6 +280,16 @@ test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도
     "Trade",
     "주식 매매",
   ]);
+});
+
+test("웹 주소가 없는 빈 탭에서는 같은 이름의 단추라도 누르지 않는다", async ({
+  page,
+}) => {
+  await page.goto("about:blank");
+  await page.setContent("<button>다음</button>");
+  expect(
+    await page.evaluate(command("e1", "click", "button", "다음")),
+  ).toMatchObject({ ok: false });
 });
 
 test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({

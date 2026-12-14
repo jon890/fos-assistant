@@ -40,7 +40,7 @@ public class BrowserServiceGate implements BrowserServiceLink {
 
     // 합성 문항 전용 동작이 없어도 새로 켜거나 일반 자동 조작을 할 수 있다.
     private static final Set<ServiceOperation> STARTUP = Set.copyOf(EnumSet.complementOf(
-        EnumSet.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_CLOSE)));
+        EnumSet.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_TOOL, ServiceOperation.EVALUATION_CLOSE)));
     static final Map<BrowserUse, Set<ServiceOperation>> USED = Map.of(
         BrowserUse.AUTOMATION, automation(),
         BrowserUse.HUMAN_SCREEN, Set.of(ServiceOperation.SCREEN_STREAM),

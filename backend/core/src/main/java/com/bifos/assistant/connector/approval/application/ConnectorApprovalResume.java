@@ -252,7 +252,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             .filter(action -> action.status() == ActionStatus.WAITING && Objects.equals(action.userId(), userId) && openLogin(action));
         Optional<CurrentUser> owner = users.findById(userId)
             .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()));
-        if (found.isEmpty() || owner.isEmpty()) {
+        if (found.isEmpty() || owner.isEmpty() || stoppedSubtasks.stopped(found.get())) {
             return ReloggedResume.KEPT;
         }
         ConnectorAction waiting = found.get();
@@ -405,7 +405,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             try {
                 boolean stale = !candidate.expiresAt().isAfter(now)
                     || !browsers.runningSince(candidate.userId(), candidate.waiting().since());
-                if (stale && endLocked(candidate.userId(), candidate.publicId(), now, true)) {
+                if (stale && endLocked(candidate.userId(), candidate.publicId(), now, true, true)) {
                     ended++;
                 }
             } catch (RuntimeException ex) {
@@ -435,24 +435,42 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
 
     /**
-     * 사용자와 줄을 잠그고 아직 기다림이면 끝낸다. 그 사이 이어 갔거나 끝났으면 건드리지 않는다.
+     * 사용자와 줄을 잠그고 아직 기다림이면 끝낸다. 그 사이 이어 갔거나 끝났으면 건드리지 않는다. 수명 일정이 아닌 끝내기다.
      *
      * @param delivered 모델이 이미 멈춤을 전해 받았거나 이 도구의 결과로 받는다. 거짓이면 끝낸 결과를 자동 turn 으로 전한다
      */
     private boolean endLocked(Long userId, UUID actionId, Instant now, boolean delivered) {
+        return endLocked(userId, actionId, now, delivered, false);
+    }
+
+
+    /** @param stale 수명 일정이 끝낸다(수명이 지났거나 남긴 탭의 브라우저가 꺼짐). 결제 인증은 이때만 할 일로 내릴 수 있다 */
+    private boolean endLocked(Long userId, UUID actionId, Instant now, boolean delivered, boolean stale) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow(ConnectorActionDetails::notFound);
+            if (stale) {
+                // 결제 인증을 할 일로 내릴 수 있다. 잠금 순서(사용자, 묶음 첫 줄, 승인 줄)를 지키려고 묶음 첫 줄을 먼저 잠근다
+                actions.findByPublicId(actionId).map(ConnectorAction::paymentRootId).ifPresent(actions::findByIdForUpdate);
+            }
             return actions.findByPublicIdForUpdate(actionId)
                 .filter(action -> action.status() == ActionStatus.WAITING)
                 .map(action -> {
+                    boolean deferred = false;
                     if (action.waiting() != null && PurchasePaymentOutcome.AUTH.equals(action.waiting().step())) {
-                        PurchasePaymentOutcome.endAuthentication(action, bodies, now);
-                        finalPayments.authenticationEnded(action);
+                        // 수명 일정이 끝내는 한 번도 열지 않은 결제 인증은 결과 모름 대신 결제 할 일로 내린다(payment-handoff 설계 DECISION33)
+                        deferred = stale && finalPayments.deferAuthentication(action, now);
+                        if (!deferred) {
+                            PurchasePaymentOutcome.endAuthentication(action, bodies, now);
+                            finalPayments.authenticationEnded(action);
+                        }
                     } else {
                         ConnectorCheckoutOutcome.endWaiting(action, bodies, now);
                     }
                     workLogs.settleApproved(action);
                     settled(action, now, delivered);
+                    if (deferred) {
+                        finalPayments.resolveDeferred(action);
+                    }
                     return true;
                 })
                 .orElse(false);

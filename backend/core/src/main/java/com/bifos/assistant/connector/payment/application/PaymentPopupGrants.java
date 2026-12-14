@@ -53,9 +53,11 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
             return Decision.REFUSE;
         }
         String ref = steps.getFirst().ref();
-        boolean human = read.element(ref).map(element -> Boolean.TRUE.equals(element.get("human_only"))).orElse(true);
-        if (human || handed.get().root().flow().wrapClicks() >= PaymentFlows.MAX_WRAP_CLICKS) {
-            log.info("팝업 정리 거절 rootId={} why={}", rootId, human ? "human_only" : "limit");
+        boolean button = read.element(ref).filter(element -> "button".equals(element.get("kind"))
+            && !Boolean.TRUE.equals(element.get("human_only")) && !Boolean.TRUE.equals(element.get("disabled"))
+            && !Boolean.TRUE.equals(element.get("toggle"))).isPresent();
+        if (!button || handed.get().root().flow().wrapClicks() >= PaymentFlows.MAX_WRAP_CLICKS) {
+            log.info("팝업 정리 거절 rootId={} why={}", rootId, button ? "limit" : "not_dismissible");
             return Decision.REFUSE;
         }
         Optional<String> decline = screens.declineTarget(userId, handed.get().row().originExecutionId(), read);

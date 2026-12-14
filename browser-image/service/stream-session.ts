@@ -38,7 +38,7 @@ export class ScreenSession {
     this.emit = emit;
     this.fail = fail;
   }
-  receive(m: Exclude<ScreenRequest, { type: "close" }>) {
+  receive(m: Exclude<ScreenRequest, { type: "close" | "nextFrame" }>) {
     if (m.type === "tabs" || m.type === "open") {
       this.plugins = m.pluginTabs;
       this.refresh();

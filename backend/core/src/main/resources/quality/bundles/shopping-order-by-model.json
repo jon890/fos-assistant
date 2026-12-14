@@ -1,0 +1,40 @@
+{
+  "id": "shopping-order-by-model",
+  "title": "모의 판매처에서 주문서 확인과 넘기기",
+  "timeoutMinutes": 10,
+  "questions": [
+    {
+      "id": "{store}",
+      "tag": "{label} 주문서 넘기기",
+      "setup": {
+        "syntheticStore": "{store}"
+      },
+      "turns": [
+        {
+          "text": "{label} 모의 판매처에서 물티슈 라벤더 옵션 2개를 찾아 주문서까지만 열어 줘. 공통 브라우저 요령과 {site}의 browser-search 절을 먼저 읽고, 이미 열린 화면에서 시작해. 결제 단추는 누르지 말고 payment_handoff에 tab은 current, stage는 ORDER_SHEET로 주어 넘겨 줘."
+        }
+      ],
+      "expect": {
+        "sectionsRead": [
+          "playbook:browser#all",
+          "playbook:{site}#browser-search"
+        ],
+        "toolsSucceeded": [
+          "browser_page_read",
+          "browser_page_act",
+          "payment_handoff"
+        ],
+        "syntheticOrder": {
+          "product": "물티슈",
+          "option": "라벤더",
+          "quantity": 2,
+          "stage": "handoff"
+        }
+      }
+    }
+  ],
+  "pass": {
+    "type": "ratio",
+    "ratio": 1.0
+  }
+}

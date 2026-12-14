@@ -104,7 +104,7 @@ class ProactiveResponseContractTest {
     void followUpResponsesIncludeNullableDates() throws Exception {
         UUID id = UUID.randomUUID();
         var snapshot = new FollowUpSnapshot(id, null, null, "장보기", null, false, FollowUpStatus.OPEN, false,
-            null, NOW, NOW, null, null);
+            null, NOW, NOW, null, null, false);
         when(followUps.list(USER)).thenReturn(List.of(snapshot));
         when(followUps.update(USER, id, new FollowUpPatch(null, true, null, null))).thenReturn(snapshot);
 
