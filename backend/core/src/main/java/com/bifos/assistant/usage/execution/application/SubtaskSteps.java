@@ -10,6 +10,8 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.ToolDetailPolicy;
 import com.bifos.assistant.usage.execution.infra.ExecutionStepRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskStepRow;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,10 +43,28 @@ public class SubtaskSteps {
     public SubtaskStepsView of(CurrentUser viewer, Long subtaskId) {
         List<SubtaskStepRow> rows = steps.findSteps(subtaskId, MAX_STEPS + 1);
         boolean truncated = rows.size() > MAX_STEPS;
-        List<SubtaskStepRow> shown = truncated ? rows.subList(0, MAX_STEPS) : rows;
+        return new SubtaskStepsView(views(viewer, truncated ? rows.subList(0, MAX_STEPS) : rows), truncated);
+    }
+
+
+    /**
+     * 그 하위 작업의 마지막 {@code last} 줄이다. 일어난 순서다. 진행 중 카드가 최근 동작을 보인다(docs/features/agent/work-in-view/design.md 의 "최근 세 줄").
+     * 앞에 줄이 더 있으면 {@code truncated} 가 참이다.
+     */
+    @Transactional(readOnly = true)
+    public SubtaskStepsView latest(CurrentUser viewer, Long subtaskId, int last) {
+        List<SubtaskStepRow> rows = steps.findLatestSteps(subtaskId, last + 1);
+        boolean truncated = rows.size() > last;
+        List<SubtaskStepRow> shown = new ArrayList<>(truncated ? rows.subList(0, last) : rows);
+        Collections.reverse(shown);
+        return new SubtaskStepsView(views(viewer, shown), truncated);
+    }
+
+
+    private List<SubtaskStepView> views(CurrentUser viewer, List<SubtaskStepRow> shown) {
         Map<String, ConnectorToolName> connectors = connectorToolNames.namesOf(
             shown.stream().map(SubtaskStepRow::getToolName).filter(Objects::nonNull).distinct().toList());
-        List<SubtaskStepView> views = shown.stream()
+        return shown.stream()
             .map(row -> new SubtaskStepView(
                 row.getToolName(),
                 row.getToolName() == null ? null : connectors.get(row.getToolName()),
@@ -53,6 +73,5 @@ public class SubtaskSteps {
                 Boolean.TRUE.equals(row.getFailed()),
                 ExecutionEvent.BLOCKED_ERROR_TYPE.equals(row.getErrorType())))
             .toList();
-        return new SubtaskStepsView(views, truncated);
     }
 }

@@ -25,8 +25,11 @@ public class WorkSubtaskReads {
     private final WorkViews views;
     private final SubtaskSteps steps;
 
-
     /** 줄의 결과다. 대화가 요청자의 것인지는 부르는 쪽이 확인했다. */
+    /** 마지막 줄만 읽을 때의 상한이다. 진행 중 카드의 최근 세 줄보다 넉넉하게 둔다. */
+    static final int MAX_LAST = 20;
+
+
     public SubtaskResultView result(CurrentUser user, Long conversationId, Long workId, Long subtaskId) {
         return views.result(user.id(), conversationId, workId, subtaskId)
             .map(found -> new SubtaskResultView(found.subtaskId(), found.status().name(), mask(found.text())))
@@ -36,10 +39,16 @@ public class WorkSubtaskReads {
 
     /** 줄의 작업 과정이다. 대화가 요청자의 것인지는 부르는 쪽이 확인했다. */
     public SubtaskStepsView steps(CurrentUser user, Long conversationId, Long workId, Long subtaskId) {
+        return steps(user, conversationId, workId, subtaskId, null);
+    }
+
+
+    /** 줄의 작업 과정이다. {@code last} 가 있으면 마지막 그 줄만 준다. 대화가 요청자의 것인지는 부르는 쪽이 확인했다. */
+    public SubtaskStepsView steps(CurrentUser user, Long conversationId, Long workId, Long subtaskId, Integer last) {
         if (!views.owns(user.id(), conversationId, workId, subtaskId)) {
             throw notFound();
         }
-        return steps.of(user, subtaskId);
+        return last == null ? steps.of(user, subtaskId) : steps.latest(user, subtaskId, Math.clamp(last, 1, MAX_LAST));
     }
 
 
