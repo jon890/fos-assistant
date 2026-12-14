@@ -3,7 +3,13 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionReads;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
+import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
@@ -15,6 +21,7 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -185,14 +192,21 @@ class EvalJudgeTest {
     @Test
     @DisplayName("sectionsRead 는 그 사이트 절의 본문을 읽은 기록이 있어야 하고 목차만 읽거나 다른 사이트만 읽으면 실패한다")
     void sectionsReadNeedsThatSitesBody() {
-        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, List.of("playbook:coupang#payment-history"));
-        String failure = "SECTION_NOT_READ:playbook:coupang#payment-history";
+        var entries = mock(TaskKnowledgeRepository.class);
+        var file = mock(Memory.class);
+        when(file.documentKey()).thenReturn(PlaybookFormat.documentKey("sample", PlaybookFormat.MAIN));
+        when(entries.publicFile(7L)).thenReturn(Optional.of(file));
+        var reads = new PlaybookExecutionReads(entries);
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, List.of("playbook:sample#orders"));
+        String failure = "SECTION_NOT_READ:playbook:sample#orders";
 
-        assertThat(EvalJudge.judge(expect, withRefs("playbook:coupang#index")).failures()).containsExactly(failure);
-        assertThat(EvalJudge.judge(expect, withRefs("playbook:oliveyoung#payment-history")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("playbook:sample#index")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("playbook:other#orders")).failures()).containsExactly(failure);
         assertThat(EvalJudge.judge(expect, withRefs()).failures()).containsExactly(failure);
-        assertThat(EvalJudge.judge(expect, withRefs("playbook:coupang#payment-history-old")).failures()).containsExactly(failure);
-        assertThat(EvalJudge.judge(expect, withRefs("playbook:coupang#payment-history")).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, withRefs("playbook:sample#orders-old")).failures()).containsExactly(failure);
+        var sections = reads.sections(List.of("file:7#index@r2", "file:7#orders@r2"));
+        assertThat(sections).containsExactly("playbook:sample#orders");
+        assertThat(EvalJudge.judge(expect, withRefs(sections.getFirst())).passed()).isTrue();
         assertThat(EvalJudge.judge(EvalExpect.NONE, withRefs()).passed()).isTrue();
     }
 
