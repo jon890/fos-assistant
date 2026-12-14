@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-11-29
+- **부분 대체(2026-12-14)**. 아래 구매 승인 카드와 결제 직전 멈춤, 승인 금액 비교는 이전 플러그인에만 적용한다. 구매를 맡긴 탭은 [마지막 선택과 금액 안내](ADR-20261214-purchase-last-choice.md)를 따른다.
 - **decision-type**: `architecture`
 - **areas**: `connector`, `browser`
 - **현재 규칙의 원본**: [플러그인 연결](../features/connectors/connector/flow.md) 의 "플러그인 코드의 범위", [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md), [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md)
