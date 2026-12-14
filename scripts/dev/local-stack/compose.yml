@@ -144,40 +144,12 @@ services:
       mysql: { condition: service_healthy }
       hermes: { condition: service_healthy }
     env_file: ${FOS_LOCAL_STACK_HOME}/run/backend.env
+    # 로컬 망 안의 주소와 컨테이너 안 경로는 Control Plane 의 real profile(application-real.yml)이 갖는다.
+    # 여기에는 띄울 때마다 정해지는 값만 둔다. 비밀값은 위 env_file 이 준다
     environment:
-      DB_URL: jdbc:mysql://fos-local-mysql:3306/assistant
-      DB_USERNAME: assistant
-      SERVER_PORT: "8080"
-      ASSISTANT_DATA_ENCRYPTION_KEK_FILE: /data/secrets/kek.keys
-      ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID: local-kek-1
-      ASSISTANT_FIRST_ADMIN_DISPLAY_NAME: 관리자
-      ASSISTANT_FIRST_ADMIN_HERMES_PROFILE: local-admin
-      HERMES_PROFILE_KEY_DIR: /data/profile-keys
-      HERMES_DASHBOARD_BASE_URL: http://fos-local-hermes:9119
-      HERMES_SHARED_LISTENER_BASE_URL: http://fos-local-hermes:8642
-      ASSISTANT_ATTACHMENT_ROOT: /data/attachments
-      ASSISTANT_ATTACHMENT_AGENT_ROOT: /data/attachments
-      ASSISTANT_ARTIFACT_ROOT: /data/artifacts
-      ASSISTANT_ARTIFACT_AGENT_ROOT: /data/artifacts
-      ASSISTANT_SKILL_ROOT: /data/skills
-      ASSISTANT_SKILL_AGENT_ROOT: /data/skills
-      ASSISTANT_QUALITY_BUNDLE_LOCATION: file:/data/quality-bundles/
-      # 사람 계정으로 돈 대화를 판정하는 본인 대화 판정 경로를 연다. 운영 기본값은 꺼짐이다
-      ASSISTANT_QUALITY_SELF_JUDGE_ENABLED: "true"
-      ASSISTANT_BROWSER_ENABLED: "true"
-      ASSISTANT_BROWSER_PROXY_URL: http://fos-local-docker-proxy:2375
+      SPRING_PROFILES_ACTIVE: real
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}
-      ASSISTANT_BROWSER_NETWORK: fos-local
-      ASSISTANT_BROWSER_CDP_PORT: "9222"
-      ASSISTANT_BROWSER_PROFILE_ROOT: /data/browser-profiles
       ASSISTANT_BROWSER_PROFILE_HOST_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
-      ASSISTANT_BROWSER_PROFILE_MOUNT: /home/browser/profile
-      ASSISTANT_BROWSER_CPU: "1"
-      ASSISTANT_BROWSER_PIDS_LIMIT: "512"
-      ASSISTANT_BROWSER_SHM_MB: "512"
-      ASSISTANT_BROWSER_GATEWAY_BASE_URL: http://fos-local-backend:8080/internal/browser-gateway
-      # 사람이 보지 않는 동안 매일 도는 제안 실행을 끈다. 토큰을 쓰지 않게 하려는 것이다
-      ASSISTANT_TASK_CATALOG_SUGGESTIONS_ENABLED: "false"
     labels:
       # 시나리오 묶음은 기동 때만 읽힌다. 바뀌면 다시 만든다. jar 는 이름에 원본 내용 값이 들어 있어 명령이 바뀐다
       fos-local.bundles: ${QUALITY_BUNDLES_TAG}

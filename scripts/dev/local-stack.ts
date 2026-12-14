@@ -5,6 +5,7 @@
 //
 //   node scripts/dev/local-stack.ts up [서비스...]   # 준비하고 compose 로 띄운다. 서비스를 주면 그것만 다시 만든다
 //   node scripts/dev/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
+//   node scripts/dev/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
 //   node scripts/dev/local-stack.ts status
 //   node scripts/dev/local-stack.ts logs <서비스> [--follow]
 //   node scripts/dev/local-stack.ts login codex     # Hermes root 에 Codex(ChatGPT) 계정을 기기 코드로 연결한다
@@ -41,10 +42,13 @@ import {
   WEB_PORT,
   dataPaths,
   loosePermissions,
+  GOOGLE_FIELDS,
+  googleOffWarning,
   missingFields,
   missingMessage,
   parseEnvFile,
 } from "./local-stack/config.ts";
+import { adminToken, call } from "./local-stack/api.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const PATHS = dataPaths(DATA_ROOT);
@@ -52,6 +56,9 @@ const COMPOSE_FILE = join(ROOT, "scripts/dev/local-stack/compose.yml");
 const COMPOSE_ENV = join(PATHS.run, "compose.env");
 
 class StackError extends Error {}
+
+/** Control Plane 이 토큰으로 만든 profile 에 dashboard-profile-api 가 남기는 표식 파일이다(common.py 의 MANAGED_MARKER). */
+const MANAGED_MARKER = ".fos-assistant-managed";
 
 function log(message: string): void {
   console.error(`[local-stack] ${message}`);
@@ -129,6 +136,9 @@ function readUserEnv(): Map<string, string> {
   const missing = missingFields(values);
   if (missing.length > 0)
     throw new StackError(missingMessage(USER_ENV_FILE, missing));
+  const googleMissing = missingFields(values, GOOGLE_FIELDS);
+  if (googleMissing.length > 0)
+    console.warn(googleOffWarning(USER_ENV_FILE, googleMissing));
   return values!;
 }
 
@@ -166,7 +176,6 @@ function writeSecretEnvFiles(
       MYSQL_USER: "assistant",
       MYSQL_PASSWORD: secrets["mysql-password"],
       MYSQL_ROOT_PASSWORD: secrets["mysql-root-password"],
-      MYSQL_PWD: secrets["mysql-root-password"],
     },
     // Hermes 환경에는 모델 자격 증명(ANTHROPIC_*, CLAUDE_*)을 두지 않는다. 운영과 같은 길로만 넣는다
     hermes: {
@@ -182,8 +191,8 @@ function writeSecretEnvFiles(
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
       AUTH_SECRET: secrets["auth-secret"],
-      AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID")!,
-      AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET")!,
+      AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID") ?? "",
+      AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET") ?? "",
     },
   };
   for (const [name, env] of Object.entries(files))
@@ -357,7 +366,10 @@ function installHermesBundle(): string {
   rmSync(staging, { recursive: true, force: true });
   const config = join(PATHS.hermesHome, "config.yaml");
   if (!existsSync(config)) writeFileSync(config, ROOT_CONFIG);
-  writeFileSync(config, withPluginLoadTimeout(readFileSync(config, "utf-8")));
+  writeFileSync(
+    config,
+    withRootModel(withPluginLoadTimeout(readFileSync(config, "utf-8"))),
+  );
   return treeHash(target);
 }
 
@@ -365,8 +377,17 @@ function installHermesBundle(): string {
  * 처음 만드는 Hermes root 설정이다. 운영처럼 공용 모델은 Codex(openai-codex)이고 root plugin 은 대시보드 plugin 이다.
  * 기본 모델은 Codex 로그인 뒤 관리자 모델 화면이나 `hermes model` 로 바꾼다.
  */
-const ROOT_CONFIG =
-  "model:\n  provider: openai-codex\n  default: gpt-6-sol\nfallback_providers: []\nplugins:\n  enabled:\n    - dashboard-profile-api\n";
+const ROOT_MODEL = "model:\n  provider: openai-codex\n  default: gpt-6-sol\n";
+const ROOT_CONFIG = `${ROOT_MODEL}fallback_providers: []\nplugins:\n  enabled:\n    - dashboard-profile-api\n`;
+
+/**
+ * root 설정에 model 절이 없으면 운영과 같은 Codex 기본값을 앞에 더한다. 이미 있으면 건드리지 않는다.
+ * 새 profile 은 root 의 model 절을 물려받는다. 없으면 profile 이 provider 없이 만들어져 실행마다
+ * "Hermes is not connected to any AI provider" 로 끝난다(이 절이 생기기 전에 만든 데이터 자리가 그랬다).
+ */
+export function withRootModel(text: string): string {
+  return /^model:/m.test(text) ? text : ROOT_MODEL + text;
+}
 
 /**
  * 대시보드 plugin 의 적재 한도를 늘린다. 기본 10초는 첫 기동의 import 에 모자라 실측에서 적재가 끊겼고,
@@ -500,15 +521,92 @@ async function up(services: string[]): Promise<void> {
     composeArgs(["up", "-d", "--wait", "--wait-timeout", "1200", ...services]),
   );
   log(`떴다. web: http://localhost:${WEB_PORT}`);
-  log(
-    "Codex 계정을 아직 연결하지 않았으면: node scripts/dev/local-stack.ts login codex",
-  );
+  if (services.length === 0 || services.includes("backend"))
+    await prepareModelTiers();
+}
+
+/** 빈 DB 에 채우는 그룹 모델 단계표다. 운영 기본과 같은 Codex 모델 하나를 추론 강도만 달리해 세 칸에 둔다. */
+export const LOCAL_MODEL_TIERS = {
+  tiers: [
+    {
+      tier: "INSTANT",
+      provider: "openai-codex",
+      model: "gpt-6-sol",
+      reasoningEffort: "low",
+    },
+    {
+      tier: "MEDIUM",
+      provider: "openai-codex",
+      model: "gpt-6-sol",
+      reasoningEffort: "medium",
+    },
+    {
+      tier: "HIGH",
+      provider: "openai-codex",
+      model: "gpt-6-sol",
+      reasoningEffort: "high",
+    },
+    { tier: "EXTRA_HIGH" },
+    { tier: "PRO" },
+  ],
+  defaultTier: "MEDIUM",
+};
+
+/**
+ * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채운다. 운영은 관리자 「모델」 화면에서 채우는 값이다.
+ * 비어 있으면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다. 이미 채운 표는 건드리지 않는다.
+ * 실패해도 띄우기는 끝난 것으로 두고 고칠 길만 알린다. Codex 로그인 전이면 그룹 모델 목록이 비어 저장이 거절된다.
+ */
+async function prepareModelTiers(): Promise<void> {
+  const loginHint =
+    "Codex 계정을 연결한 뒤(node scripts/dev/local-stack.ts login codex) up 을 다시 돌리면 채운다";
+  try {
+    const token = adminToken();
+    const current = await call(token, "GET", "/admin/model-tiers");
+    if (!current.ok) {
+      log(
+        `그룹 모델 단계표를 읽지 못했다: HTTP ${current.status}. ${loginHint}`,
+      );
+      return;
+    }
+    const view = (await current.json()) as {
+      tiers: { provider: string | null }[];
+      groupDefaultTier: string | null;
+    };
+    if (view.groupDefaultTier !== null || view.tiers.some((t) => t.provider)) {
+      log("그룹 모델 단계표가 이미 있어 그대로 둔다");
+      return;
+    }
+    const saved = await call(
+      token,
+      "PUT",
+      "/chat/model-tiers/group",
+      LOCAL_MODEL_TIERS,
+    );
+    if (saved.status !== 204) {
+      log(
+        `그룹 모델 단계표를 채우지 못했다: HTTP ${saved.status}. ${loginHint}`,
+      );
+      return;
+    }
+    log(
+      "빈 그룹 모델 단계표를 로컬 기본값(openai-codex/gpt-6-sol, 기본 칸 Medium)으로 채웠다",
+    );
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    log(`그룹 모델 단계표를 채우지 못했다: ${error.message}. ${loginHint}`);
+  }
 }
 
 function down(): void {
   if (existsSync(COMPOSE_ENV))
     longRun("compose-down", "docker", composeArgs(["down"]));
-  // 브라우저 컨테이너는 Control Plane 이 만들어 compose 가 모른다. 이 스택의 망에 붙은 것만 고른다
+  removeBrowsers();
+  log(`내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`);
+}
+
+/** 브라우저 컨테이너는 Control Plane 이 만들어 compose 가 모른다. 이 스택의 망에 붙은 것만 고른다 */
+function removeBrowsers(): void {
   const browsers = sh("docker", [
     "ps",
     "-aq",
@@ -520,7 +618,55 @@ function down(): void {
     .split("\n")
     .filter(Boolean);
   if (browsers.length > 0) sh("docker", ["rm", "-f", ...browsers]);
-  log(`내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`);
+}
+
+/**
+ * Control Plane DB 와 Control Plane 이 만든 Hermes profile, profile 키만 비우고 다시 띄운다.
+ * Hermes root 의 Codex 로그인(auth.json)과 root 설정, 사용자 브라우저 저장 로그인은 남긴다.
+ * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
+ */
+async function resetDb(): Promise<void> {
+  if (!existsSync(COMPOSE_ENV))
+    throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+  longRun(
+    "reset-stop",
+    "docker",
+    composeArgs(["stop", "web", "backend", "hermes"]),
+  );
+  removeBrowsers();
+  longRun(
+    "reset-mysql",
+    "docker",
+    composeArgs(["up", "-d", "--wait", "mysql"]),
+  );
+  // 비밀번호는 컨테이너 안의 환경 변수로만 넘긴다. 사용자 권한은 DB 단위라 지웠다 만들어도 남는다
+  sh("docker", [
+    "exec",
+    `${CONTAINER_PREFIX}mysql`,
+    "sh",
+    "-c",
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS assistant; CREATE DATABASE assistant CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"',
+  ]);
+  const removed = removeManagedProfiles(join(PATHS.hermesHome, "profiles"));
+  rmSync(PATHS.profileKeys, { recursive: true, force: true });
+  mkdirSync(PATHS.profileKeys, { recursive: true });
+  log(
+    `DB 를 비우고 Control Plane 이 만든 profile ${removed.length}개(${removed.join(", ") || "없음"})와 profile 키를 지웠다. Codex 로그인은 남겼다`,
+  );
+  await up([]);
+}
+
+/** 관리 표식(dashboard-profile-api 의 MANAGED_MARKER)이 있는 profile 만 지운다. 사람이 만든 profile 은 남긴다. */
+export function removeManagedProfiles(profilesDir: string): string[] {
+  if (!existsSync(profilesDir)) return [];
+  const removed: string[] = [];
+  for (const name of readdirSync(profilesDir)) {
+    const dir = join(profilesDir, name);
+    if (!existsSync(join(dir, MANAGED_MARKER))) continue;
+    rmSync(dir, { recursive: true, force: true });
+    removed.push(name);
+  }
+  return removed;
 }
 
 async function status(): Promise<number> {
@@ -580,7 +726,7 @@ function loginCodex(): void {
   if (result.status !== 0) throw new StackError("Codex 연결이 끝나지 않았다");
 }
 
-const USAGE = `사용법: node scripts/dev/local-stack.ts <up [서비스...]|down|status|logs <서비스> [--follow]|login codex|compose <인자...>>
+const USAGE = `사용법: node scripts/dev/local-stack.ts <up [서비스...]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>>
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
 데이터 자리: ${DATA_ROOT} (FOS_LOCAL_STACK_HOME 으로 바꾼다)`;
@@ -593,6 +739,9 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     case "down":
       down();
+      return 0;
+    case "reset-db":
+      await resetDb();
       return 0;
     case "status":
       return status();

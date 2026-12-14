@@ -117,7 +117,7 @@ public class WorkViews {
                 row.workFinishReason(),
                 row.createdAt(),
                 texts.title(row),
-                report(row).orElse(null), row.startRequestedAt()))
+                report(row).orElse(null), row.startRequestedAt(), row.movedAt()))
             .toList();
     }
 

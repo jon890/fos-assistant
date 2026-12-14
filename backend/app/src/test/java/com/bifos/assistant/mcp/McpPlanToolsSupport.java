@@ -106,9 +106,12 @@ abstract class McpPlanToolsSupport {
     @AfterEach
     void foldPlans() throws Exception {
         release.countDown();
-        // 하위 작업 실행은 가상 스레드에서 돈다. 다음 검사의 준비가 줄을 지우기 전에 끝나야 한다
+        // 하위 작업 실행은 가상 스레드에서 돈다. 다음 검사의 준비가 줄을 지우기 전에 끝나야 한다.
+        // 이 검사의 사용자가 시작한 실행만 기다린다. 같은 JVM 에서 먼저 돈 다른 클래스가 RUNNING 으로 남긴 실행까지 기다리면
+        // 클래스가 도는 순서에 따라 10초를 넘겨 실패한다(2026-12-14, CI 에서 테스트 클래스를 나눠 돌릴 때 드러남).
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (executions.findAll().stream().anyMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null)) {
+        while (executions.findAll().stream().anyMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null
+            && user.id().equals(row.userId()))) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("도는 하위 작업 실행이 10초 안에 끝나지 않았다");
             }

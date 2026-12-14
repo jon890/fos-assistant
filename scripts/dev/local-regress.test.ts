@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -17,12 +23,19 @@ import {
 } from "./local-regress.ts";
 import {
   loosePermissions,
+  GOOGLE_FIELDS,
+  googleOffWarning,
   missingFields,
   missingMessage,
   parseEnvFile,
 } from "./local-stack/config.ts";
 import { allowed, allowedCreate } from "./local-stack/docker-proxy.ts";
-import { envText, withPluginLoadTimeout } from "./local-stack.ts";
+import {
+  envText,
+  removeManagedProfiles,
+  withPluginLoadTimeout,
+  withRootModel,
+} from "./local-stack.ts";
 
 const item = (question: string, status: string, failures: string[] = []) => ({
   bundle: "local-x",
@@ -67,14 +80,24 @@ test("사용자 파일의 빈 칸과 없는 칸 이름만 알리고 값은 안�
     "# 주석\nAUTH_GOOGLE_ID='secret-id'\nexport AUTH_GOOGLE_SECRET=\n",
   );
   assert.equal(values.get("AUTH_GOOGLE_ID"), "secret-id");
-  assert.deepEqual(missingFields(values), [
-    "AUTH_GOOGLE_SECRET",
-    "ASSISTANT_FIRST_ADMIN_EMAIL",
-  ]);
-  assert.equal(missingFields(null).length, 3);
+  assert.deepEqual(missingFields(values), ["ASSISTANT_FIRST_ADMIN_EMAIL"]);
+  assert.deepEqual(missingFields(null), ["ASSISTANT_FIRST_ADMIN_EMAIL"]);
   const message = missingMessage("/tmp/local.env", missingFields(values));
-  assert.ok(message.includes("AUTH_GOOGLE_SECRET="));
+  assert.ok(message.includes("ASSISTANT_FIRST_ADMIN_EMAIL="));
   assert.ok(!message.includes("secret-id"));
+});
+
+test("Google 칸이 비면 멈추지 않고 로그인 꺼짐 경고에 빈 칸 이름만 담는다", () => {
+  const values = parseEnvFile(
+    "AUTH_GOOGLE_ID='secret-id'\nAUTH_GOOGLE_SECRET=\nASSISTANT_FIRST_ADMIN_EMAIL=a@example.com\n",
+  );
+  assert.deepEqual(missingFields(values), []);
+  const missing = missingFields(values, GOOGLE_FIELDS);
+  assert.deepEqual(missing, ["AUTH_GOOGLE_SECRET"]);
+  const warning = googleOffWarning("/tmp/local.env", missing);
+  assert.ok(warning.includes("Google 로그인은 꺼짐"));
+  assert.ok(warning.includes("AUTH_GOOGLE_SECRET="));
+  assert.ok(!warning.includes("secret-id"));
 });
 
 test("사용자 파일을 그룹이나 다른 사람이 읽을 수 있으면 막는다", () => {
@@ -143,6 +166,30 @@ test("Hermes 설정에 plugin 적재 한도를 한 번만 더한다", () => {
   );
   assert.ok(once.startsWith("plugins:\n  load_timeout_seconds: 120\n"));
   assert.equal(withPluginLoadTimeout(once), once);
+});
+
+test("model 절이 없는 옛 Hermes root 설정에만 Codex 기본 모델을 앞에 더한다", () => {
+  const old = "plugins:\n  enabled:\n    - dashboard-profile-api\n";
+  const fixed = withRootModel(old);
+  assert.ok(
+    fixed.startsWith(
+      "model:\n  provider: openai-codex\n  default: gpt-6-sol\nplugins:",
+    ),
+  );
+  assert.equal(withRootModel(fixed), fixed);
+  const own = "model:\n  provider: openrouter\n  default: x\n";
+  assert.equal(withRootModel(own), own);
+});
+
+test("DB 비우기는 Control Plane 이 만든 profile 만 지우고 사람이 만든 profile 은 남긴다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "profiles-"));
+  mkdirSync(join(dir, "local-admin"));
+  writeFileSync(join(dir, "local-admin/.fos-assistant-managed"), "");
+  mkdirSync(join(dir, "by-hand"));
+  assert.deepEqual(removeManagedProfiles(dir), ["local-admin"]);
+  assert.ok(!existsSync(join(dir, "local-admin")));
+  assert.ok(existsSync(join(dir, "by-hand")));
+  assert.deepEqual(removeManagedProfiles(join(dir, "none")), []);
 });
 
 test("compose env 파일은 JSON 값을 작은따옴표로 감싸고 나머지는 그대로 쓴다", () => {

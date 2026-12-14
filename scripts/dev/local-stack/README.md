@@ -10,9 +10,18 @@
 
 1. `~/.config/fos-assistant/local.env` 를 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node scripts/dev/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
-3. `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 Google 계정으로 들어간다.
-4. Codex 계정을 연결한다(아래 "모델 계정"). 관리자 "모델" 화면에서 단계별 모델을 고른다.
+3. Codex 계정을 연결한다(아래 "모델 계정"). 연결한 뒤 `up` 을 한 번 더 돌린다.
+4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면을 쓰려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
 5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣고 관리자 "모델" 화면에서 Claude 범주를 켠다.
+
+`up` 은 빈 DB 에서도 실제 모델로 돌 수 있게 아래를 맞춘다. 이미 있는 값은 건드리지 않는다.
+
+| 맞추는 것 | 값 |
+| --- | --- |
+| Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
+| 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. Codex 로그인 전이면 채우지 못했다고 알리고, 로그인 뒤 `up` 을 다시 돌리면 채운다 |
+
+MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
 
 ## 띄우고 내리기
 
@@ -26,6 +35,7 @@ node scripts/dev/local-stack.ts compose build web  # 같은 env 파일로 docker
 node scripts/dev/local-stack.ts status
 node scripts/dev/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
 node scripts/dev/local-stack.ts down               # 컨테이너만 내린다. 로컬 데이터는 남는다
+node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것이 만든 profile, profile 키만 비우고 다시 띄운다
 ```
 
 | 서비스 | 만드는 법 | 맥에서 여는 주소 |
@@ -38,16 +48,20 @@ node scripts/dev/local-stack.ts down               # 컨테이너만 내린다. 
 
 화면만 고칠 때는 web 컨테이너 대신 `web/` 에서 `pnpm dev` 를 띄워도 된다. Control Plane 주소는 위 backend 포트다.
 로컬 데이터(Hermes 집, 첨부, 브라우저 프로필, 만든 비밀값, 받은 원본)는 `~/.local/share/fos-assistant/local-stack/` 에 남는다. `down` 뒤 `up` 해도 로그인, 연결, 대화가 그대로다.
-처음부터 다시 시작하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
+테스트 데이터만 비우려면 `reset-db` 를 쓴다. DB 를 지웠다 만들고, Control Plane 이 만든 Hermes profile(관리 표식이 있는 것)과 profile 키를 지운 뒤 다시 띄운다. Hermes root 의 Codex 로그인과 root 설정, 브라우저 프로필은 남긴다. DB 만 비우고 profile 을 남기면 첫 관리자 만들기가 "profile already exists" 로 실패한다.
+Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
+Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
 ## 사용자 파일
 
-`~/.config/fos-assistant/local.env` 에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. 칸이 비었으면 빠진 칸 이름만 알리고 멈추고, 파일을 그룹이나 다른 사람이 읽을 수 있으면(mode 600 이 아니면) 멈춘다.
+`~/.config/fos-assistant/local.env` 에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. `ASSISTANT_FIRST_ADMIN_EMAIL` 이 비었으면 칸 이름만 알리고 멈춘다.
+Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼졌다고 경고한다. 회귀 실행은 로컬 비밀값으로 관리자 토큰을 만들어 로그인 없이 돈다.
+파일을 그룹이나 다른 사람이 읽을 수 있으면(mode 600 이 아니면) 멈춘다.
 
 | 칸 | 뜻 |
 | --- | --- |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth 웹 클라이언트. 승인된 리디렉션 URI 에 `http://localhost:47300/api/auth/callback/google` 을 넣는다 |
-| `ASSISTANT_FIRST_ADMIN_EMAIL` | 로컬 web 에 관리자로 들어갈 Google 계정 |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | 고를 수 있다. Google OAuth 웹 클라이언트이고, 로컬 web 에 로그인할 때만 쓴다. 승인된 리디렉션 URI 에 `http://localhost:47300/api/auth/callback/google` 을 넣는다 |
+| `ASSISTANT_FIRST_ADMIN_EMAIL` | 반드시 채운다. 로컬 첫 관리자이자 회귀 실행이 관리자 토큰을 만드는 계정 |
 
 ## 모델 계정
 
@@ -81,6 +95,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
 밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
 밤 실행 예약은 원래 checkout 에서만 한다. 워크트리에서 예약하면 그 워크트리를 지운 뒤 예약이 멈추므로 거절한다. 예약 파일에는 지금 셸에서 찾은 node, docker, java, git 의 PATH 를 넣는다.
+평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)은 Hermes 가 그 profile 의 MCP 연결을 다시 맞출 때까지(실측 1~2분) 기다린 뒤 돈다. 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 빠진 채 남고, 그 사이에 돌면 첫 칸이 도구 없이 끝난다.
 고른 시나리오가 없으면 종료 코드 2 로 끝나고, 돌았는데 판정한 문항이 하나도 없는 시나리오는 실패 칸으로 남긴다.
 
 ### 시나리오 파일

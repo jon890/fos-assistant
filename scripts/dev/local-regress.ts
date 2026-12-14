@@ -11,7 +11,6 @@
 // 결과는 저장소 밖 결과 자리에 실행마다 남기고, 직전 실행과 비교해 새로 실패한 칸을 맨 위에 보인다.
 // 답 본문, 토큰, 개인 정보는 남기지 않는다. 평가 API 가 주는 판정 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
 import { spawnSync } from "node:child_process";
-import { createHmac } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -25,12 +24,13 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { DATA_ROOT } from "./local-stack/config.ts";
 import {
-  BACKEND_PORT,
-  DATA_ROOT,
-  USER_ENV_FILE,
-  parseEnvFile,
-} from "./local-stack/config.ts";
+  BASE_URL,
+  LocalApiError,
+  adminToken,
+  call,
+} from "./local-stack/api.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -38,12 +38,13 @@ const SCENARIO_DIR = join(ROOT, "scripts/dev/scenarios");
 export const RESULT_ROOT =
   process.env.FOS_LOCAL_REGRESS_HOME ??
   join(homedir(), ".local/share/fos-assistant/regress");
-const BASE_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 const POLL_MS = 5_000;
 /** 시나리오 한 번의 기다림 상한이다. 묶음의 문항 상한이 먼저 끊으므로 넉넉히 둔다. */
 const RUN_WAIT_MS = 60 * 60_000;
 export const DEFAULT_REPEAT = 3;
 const PLIST_LABEL = "com.fos-assistant.local-regress";
+const EVALUATION_PROFILE = "local-evaluation";
+const FRESH_PROFILE_WAIT_MS = 4 * 60_000;
 
 class RegressError extends Error {}
 
@@ -353,46 +354,6 @@ export function latestCells(records: RunRecord[]): Cell[] | null {
 
 // ---------- Control Plane 호출 ----------
 
-/** 로컬 스택이 만든 JWT 비밀값으로 관리자 토큰을 만든다. web 이 Control Plane 에 보내는 것과 같은 모양이다. */
-function adminToken(): string {
-  const secret = readFileSync(
-    join(DATA_ROOT, "secrets/jwt-secret"),
-    "utf-8",
-  ).trim();
-  const email = existsSync(USER_ENV_FILE)
-    ? parseEnvFile(readFileSync(USER_ENV_FILE, "utf-8")).get(
-        "ASSISTANT_FIRST_ADMIN_EMAIL",
-      )
-    : undefined;
-  if (!email)
-    throw new RegressError(
-      `${USER_ENV_FILE} 의 ASSISTANT_FIRST_ADMIN_EMAIL 이 없다. local-stack up 을 먼저 돌린다`,
-    );
-  const encode = (value: object) =>
-    Buffer.from(JSON.stringify(value)).toString("base64url");
-  const now = Math.floor(Date.now() / 1000);
-  const body = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: email, name: email, iat: now, exp: now + 6 * 3600 })}`;
-  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
-}
-
-async function call(
-  token: string,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<Response> {
-  const response = await fetch(`${BASE_URL}/api/v1${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
-  });
-  return response;
-}
-
 async function runEval(
   token: string,
   bundleId: string,
@@ -498,13 +459,47 @@ async function runHuman(
 
 /** 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다. */
 async function ensureEvaluationUser(token: string): Promise<void> {
+  const profileDir = join(
+    DATA_ROOT,
+    "hermes-home/profiles",
+    EVALUATION_PROFILE,
+  );
+  const fresh = !existsSync(profileDir);
+  const createdAt = Math.floor(Date.now() / 1000);
   const response = await call(token, "POST", "/admin/quality/evaluation-user", {
-    hermesProfile: "local-evaluation",
+    hermesProfile: EVALUATION_PROFILE,
   });
   if (response.status !== 200 && response.status !== 409)
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
     );
+  if (!fresh) return;
+  await waitForMcpReconcile(createdAt);
+}
+
+/**
+ * 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 실패한 채 남는다.
+ * Hermes 의 주기적인 profile 맞추기가 다시 붙인다(2026-12-15 실측 1~2분). 그 전에 돌면 첫 칸이 도구 없이 끝나므로
+ * Hermes 기록에 그 profile 의 맞추기 줄이 나올 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다.
+ */
+async function waitForMcpReconcile(since: number): Promise<void> {
+  console.error(
+    "[local-regress] 평가 profile 을 새로 만들었다. Hermes 가 MCP 연결을 다시 맞출 때까지 기다린다",
+  );
+  const marker = `MCP servers reconciled with config (${EVALUATION_PROFILE})`;
+  const deadline = Date.now() + FRESH_PROFILE_WAIT_MS;
+  while (Date.now() < deadline) {
+    const logs = spawnSync(
+      "docker",
+      ["logs", "--since", String(since), "fos-local-hermes"],
+      { encoding: "utf-8" },
+    );
+    if (`${logs.stdout}${logs.stderr}`.includes(marker)) return;
+    await new Promise((done) => setTimeout(done, POLL_MS));
+  }
+  console.error(
+    "[local-regress] 경고: MCP 맞추기를 확인하지 못했다. 첫 칸이 도구 없이 실패할 수 있다",
+  );
 }
 
 // ---------- 밤 실행 예약 ----------
@@ -794,7 +789,11 @@ if (import.meta.main) {
     (error: unknown) => {
       if (argv.includes("--nightly")) alertRunFailure(error);
       console.error(
-        error instanceof RegressError ? `${error.message}\n\n${USAGE}` : error,
+        error instanceof RegressError
+          ? `${error.message}\n\n${USAGE}`
+          : error instanceof LocalApiError
+            ? error.message
+            : error,
       );
       process.exit(2);
     },
