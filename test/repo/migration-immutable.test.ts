@@ -99,6 +99,23 @@ function checkPlaybookSeeds(directory: string) {
     playbookMigrations,
     "새 playbook 시드 클래스는 만들지 않는다. 관리자 기능으로 등록한다.",
   );
+  checkPlaybookSql(join(directory, "resources/db/migration"), LOCKED);
+}
+
+function checkPlaybookSql(directory: string, locked: Record<string, string>) {
+  for (const file of globSync("**/*.sql", { cwd: directory })) {
+    if (Object.hasOwn(locked, file)) continue;
+    // 기존 SQL의 설명 주석은 작업 지식 설계 문서의 경로를 가리키기도 한다.
+    const sql = readFileSync(join(directory, file), "utf8").replace(
+      /^\s*--\s+.*$/gm,
+      "",
+    );
+    assert.doesNotMatch(
+      sql,
+      /task-knowledge|--file--/i,
+      `새 playbook SQL 시드는 만들지 않는다. 관리자 기능으로 등록한다: ${file}`,
+    );
+  }
 }
 
 // migration-versions.test.ts는 SQL만 둔 임시 저장소에 이 검사 파일을 복사해 실행한다.
@@ -117,6 +134,7 @@ test("새 버전 폴더와 이름에 playbook이 없는 시드도 거절하고 �
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = join(directory, "resources/playbooks");
   const java = join(directory, "java/db/migration");
+  mkdirSync(join(directory, "resources/db/migration"), { recursive: true });
   mkdirSync(java, { recursive: true });
   for (const name of playbookFolders)
     mkdirSync(join(root, name), { recursive: true });
@@ -132,6 +150,26 @@ test("새 버전 폴더와 이름에 playbook이 없는 시드도 거절하고 �
     'String root = "/playbooks/";',
   );
   assert.throws(() => checkPlaybookSeeds(directory), /새 playbook 시드/);
+});
+
+test("잠긴 SQL과 설명 주석은 허용하고 새 작업 지식 SQL 시드는 컬렉션이나 문서 key로 막는다", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "playbook-sql-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const locked = { "V1__old.sql": "locked" };
+  writeFileSync(join(directory, "V1__old.sql"), "SELECT 'task-knowledge';");
+  const file = join(directory, "V2__new.sql");
+  writeFileSync(
+    file,
+    "-- docs/features/memory/task-knowledge/design.md\nSELECT 1;",
+  );
+  checkPlaybookSql(directory, locked);
+  for (const value of ["task-knowledge", "example-org--file--main"]) {
+    writeFileSync(file, `INSERT INTO memory VALUES ('${value}');`);
+    assert.throws(
+      () => checkPlaybookSql(directory, locked),
+      /새 playbook SQL 시드.*V2__new.sql/,
+    );
+  }
 });
 
 function assertLockedFiles(
