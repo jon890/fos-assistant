@@ -57,7 +57,7 @@ abstract class SubtaskTestSupport {
 
     static final Duration WAIT_LIMIT = Duration.ofSeconds(15);
     static final String WORKER = "subtask-worker";
-    private static final String CHIEF = "subtask-chief";
+    static final String CHIEF = "subtask-chief";
     /** 일의 결과 답 입력의 머리다({@code WorkResultSource}). */
     static final String RESULT_ANSWER = "맡긴 일이 모두 끝났다";
     /** 앞 결과 단락의 머리다({@code Subtasks.RESULTS_HEADER}). */
