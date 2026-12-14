@@ -100,6 +100,9 @@ public class McpBrowserClicks {
                 if (purchase.stale(caller, seen, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
+                if (root == null && seen.read().authenticationRequired() && purchase.available(caller, seen)) {
+                    return McpBrowserActPlan.verificationRequired(resources);
+                }
                 if (seen.read().paymentScreen()) {
                     return McpBrowserActPlan.paymentRequired();
                 }

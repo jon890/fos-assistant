@@ -7,5 +7,8 @@ import java.util.Map;
  *
  * @param body 모델에게 줄 JSON 본문. 화면 글과 넣은 글은 없다
  */
-public record PurchaseActOutcome(boolean refused, Map<String, Object> body) {
+public record PurchaseActOutcome(boolean refused, Map<String, Object> body, String nextTab) {
+    public PurchaseActOutcome(boolean refused, Map<String, Object> body) {
+        this(refused, body, null);
+    }
 }

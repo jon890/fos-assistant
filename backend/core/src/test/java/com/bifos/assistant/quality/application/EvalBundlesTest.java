@@ -292,7 +292,7 @@ class EvalBundlesTest {
 
         assertThat(questions).hasSize(2).allSatisfy(question -> {
             assertThat(question.expect().toolsSucceeded()).containsExactly("task_knowledge_read");
-            assertThat(question.expect().sectionsRead()).hasSize(1).allSatisfy(ref -> assertThat(ref).matches("playbook:(oliveyoung|coupang)#payment-history"));
+            assertThat(question.expect().sectionsRead()).hasSize(1).allSatisfy(ref -> assertThat(ref).matches("playbook:(oliveyoung|coupang)#browser-orders"));
             assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().toolsSucceeded()).containsExactly("task_knowledge_read");
             assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().sectionsRead()).isEqualTo(question.expect().sectionsRead());
         });

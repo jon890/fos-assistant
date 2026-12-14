@@ -639,6 +639,61 @@ test("넘긴 화면의 주소가 바뀌면 한 줄이 「다 했어요를 눌러
   expect(ofType(fake.inputs, "tab")).toEqual([]);
 });
 
+test("결제 화면을 새로 띄운 넘기기는 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 로 정해 둔 글과 비서 글보다 앞서고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄로 돌아간다", async ({
+  page,
+}, testInfo) => {
+  /** payment-handoff 스펙 DECISION25 의 한 줄 우선순위가 어긋나면 깨진다. */
+  await narrowToPhone(page, testInfo.project.name);
+  const fake = await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  const reopened = "결제 화면이 만료돼 새로 띄웠어요";
+  await routeHandoffs(page, conversationId, () => [
+    {
+      ...HANDOFF,
+      need: "PAYMENT",
+      note: reopened,
+      guide: "결제 단추를 눌러 주세요",
+      finalAmountKrw: 12000,
+      expectedTotalKrw: null,
+    },
+  ]);
+  // 결제 넘기기는 펼치고 접을 때 서버에 알린다. 이 테스트는 그 신호의 결과를 보지 않는다.
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs/*/view`,
+    (route: Route) => route.fulfill({ status: 204 }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const opener = page
+    .getByTestId("handoff-card")
+    .getByRole("button", { name: "내 브라우저 열기" });
+  await opener.click();
+  const bar = page.getByTestId("handoff-screen").getByTestId("screen-bar");
+  const line = bar.getByTestId("screen-bar-line");
+
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["screen", view("https://pay.example.com/order")],
+  ]);
+  await expect(line).toHaveText(reopened);
+  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
+
+  await fake.push([["screen", view("https://pay.example.com/done")]]);
+  await expect(line).toHaveText(
+    "화면이 바뀌었어요. 다 마치셨으면 결제했어요를 눌러 주세요",
+  );
+
+  // 한 번 닫으면 그 넘기기에는 까닭 글을 더 보이지 않고 원래 한 줄(비서 글이 있으면 비서 글)로 돌아간다.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
+  await opener.click();
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["screen", view("https://pay.example.com/order")],
+  ]);
+  await expect(line).toHaveText("결제 단추를 눌러 주세요");
+  await expect(bar.getByTestId("screen-bar-guide-label")).toBeVisible();
+});
+
 test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번에 하나만 펼치며, 새 답과 다른 넘기기의 판정은 넘어오지 않고, 넘기기가 닫히면 화면도 접힌다", async ({
   page,
 }, testInfo) => {

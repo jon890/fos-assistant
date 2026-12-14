@@ -21,6 +21,8 @@ import { parseArgs } from "node:util";
 import { SERVICE_HEAP_MB } from "../entrypoint.ts";
 import { FIELDS } from "../service/action-log.ts";
 import { probeTls } from "./probe-tls.ts";
+import { loginScreen } from "../service/login-screen.ts";
+import { pageExpression } from "../service/page-read.ts";
 import { OPERATIONS } from "../service/protocol.ts";
 
 // 이미지 안의 node 로 돌리는 CDP 손님이다. backend 자리(허용 주소)에서 브라우저에 붙는다.
@@ -923,13 +925,7 @@ function main(): number {
     if (serviceAtStart === null)
       problems.push("service process was not found after start");
 
-    const loginScript = readFileSync(
-      new URL(
-        "../../backend/core/src/main/resources/browser/login-screen.js",
-        import.meta.url,
-      ),
-      "utf8",
-    );
+    const loginScript = `(${loginScreen.toString()})(__COMMAND__)`;
     const loginProbe = readFileSync(
       new URL("../tests/login-screen.mjs", import.meta.url),
       "utf8",
@@ -1023,13 +1019,7 @@ function main(): number {
         new URL("../tests/reading-image.mjs", import.meta.url),
         "utf8",
       );
-    const legacy = readFileSync(
-      new URL(
-        "../../backend/core/src/main/resources/browser/page-read.js",
-        import.meta.url,
-      ),
-      "utf8",
-    );
+    const reference = pageExpression();
     const reading = JSON.parse(
       docker(
         [
@@ -1037,7 +1027,7 @@ function main(): number {
           "-e",
           `PROBE_KEY=${key}`,
           "-e",
-          `PROBE_LEGACY=${legacy}`,
+          `PROBE_REFERENCE=${reference}`,
           "-e",
           `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
           image,

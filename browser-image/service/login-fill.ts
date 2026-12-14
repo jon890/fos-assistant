@@ -1,0 +1,289 @@
+import { setTimeout as pause } from "node:timers/promises";
+import { check, invoke, LoginPage, type ElementInfo } from "./login-page.ts";
+import { loginScreen } from "./login-screen.ts";
+import { LoginBytes, type Picked } from "./login-request.ts";
+import { ScreenFailure } from "./sites.ts";
+
+const textTypes = ["", "text", "number", "tel"];
+const pressable = (el: ElementInfo) =>
+  ["a", "button", "summary"].includes(el.tag) ||
+  (el.tag === "input" &&
+    ["button", "submit", "image", "radio"].includes(el.type)) ||
+  (!["input", "textarea", "select"].includes(el.tag) &&
+    ["link", "button", "tab", "option", "radio"].includes(el.role));
+const toggle = (el: ElementInfo) =>
+  el.type === "checkbox" || ["checkbox", "switch"].includes(el.role);
+const consentWords =
+  /동의|약관|개인정보|정보제공|제3자|마케팅|광고|혜택|이벤트|수신|소식|뉴스레터|알림받기|쿠폰|agree|consent|terms|privacy|marketing|advertis|newsletter|promotion|offers|subscribe/i;
+
+export async function press(page: LoginPage) {
+  await page.verify();
+  const el = page.find(page.request.target);
+  check(pressable(el));
+  await page.click(el);
+  return { pressed: true };
+}
+
+export async function keep(
+  page: LoginPage,
+  target: Picked,
+  dialog = false,
+  consent = false,
+) {
+  await page.verify();
+  const el = page.find(target);
+  check(dialog ? pressable(el) : toggle(el));
+  const before = await page.command(el, "keep", { dialog });
+  if (!consent) check(!consentWords.test(before.consent.replace(/\s/g, "")));
+  if (before.checked) return { before: true, after: true };
+  await page.click(el, before);
+  if (dialog) return { before: false, after: null };
+  await page.verify();
+  const after = await page.command(page.find(el), "keep");
+  check(after.checked);
+  if (!consent) await page.command(el, "markKeep");
+  return { before: false, after: true };
+}
+
+function checkLogin(page: LoginPage) {
+  const { fields, mode, submitted, submit } = page.request;
+  const forms = page.docs.map((d) => d.form);
+  const passwords = forms.reduce((sum, form) => sum + form.passwords, 0);
+  check(passwords <= 1 && forms.every((f) => !f.newPassword));
+  const credential = fields.some(
+    (f) => f.kind === "username" || f.kind === "password",
+  );
+  if (mode === "basic") {
+    const kinds = page.top.form.fields
+      .map((f) => f.kind)
+      .sort()
+      .join(",");
+    check(
+      page.target === page.top &&
+        ["username", "password", "password,username", "code"].includes(kinds) &&
+        fields
+          .map((f) => f.kind)
+          .sort()
+          .join(",") === kinds,
+    );
+  }
+  const selected = fields.map((f) => {
+    const el = page.find(f);
+    check(
+      el.tag === "input" &&
+        !el.readOnly &&
+        (mode !== "basic" || el.basic === f.kind),
+    );
+    switch (f.kind) {
+      case "password":
+        check(el.type === "password" && passwords === 1);
+        break;
+      case "username":
+        check([...textTypes, "email"].includes(el.type));
+        break;
+      default:
+        check(
+          textTypes.includes(el.type) &&
+            (credential ? f.kind === "captcha" : submitted && passwords === 0),
+        );
+    }
+    return el;
+  });
+  check(selected.every((el) => el.formIdentity === selected[0].formIdentity));
+  if (submit) {
+    const button = page.find(submit);
+    check(
+      pressable(button) && button.formIdentity === selected[0].formIdentity,
+    );
+  }
+}
+
+function checkAuth(page: LoginPage) {
+  const { fields, submit, app, consent } = page.request;
+  check(
+    pressable(page.find(app)) &&
+      pressable(page.find(submit!)) &&
+      app.n !== submit!.n,
+  );
+  if (consent) check(toggle(page.find(consent)));
+  const scope = page.target.screen.authFields;
+  check(scope);
+  for (const n of scope) {
+    const el = page.target.screen.elements.find((e) => e.n === n);
+    check(el);
+    if (
+      el.tag === "textarea" ||
+      el.tag === "select" ||
+      (el.tag === "input" &&
+        [...textTypes, "email", "search", "url", "password"].includes(el.type))
+    )
+      check(fields.some((f) => f.n === n));
+  }
+  for (const f of fields) {
+    const el = page.find(f);
+    check(scope.includes(el.n) && !el.readOnly);
+    if (el.tag === "select") {
+      check(
+        f.options && JSON.stringify(f.options) === JSON.stringify(el.options),
+      );
+    } else {
+      check(
+        f.kind !== "phone_prefix" &&
+          !f.options &&
+          el.tag === "input" &&
+          (textTypes.includes(el.type) ||
+            (el.type === "password" && f.kind === "rrn_back")),
+      );
+    }
+  }
+}
+
+async function refresh(page: LoginPage) {
+  const { app, fields, submit } = page.request;
+  if (page.request.purpose === "auth") {
+    await page.verify([app.n, ...fields.map((f) => f.n), submit!.n]);
+    checkAuth(page);
+  } else {
+    await page.verify();
+    checkLogin(page);
+  }
+}
+
+// 앱을 누른 뒤에만 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
+async function prepareAuth(page: LoginPage) {
+  const r = page.request;
+  await page.verify();
+  const resolve = (p: Picked) => {
+    const matches = page.target.screen.elements.filter(
+      (el) => el.signature === p.signature,
+    );
+    check(matches.length === 1 && !matches[0].disabled);
+    return matches[0];
+  };
+  const select = async (p: Picked) => {
+    const el = page.find(p);
+    check(pressable(el));
+    await page.click(el);
+  };
+  if (
+    r.entry &&
+    !page.target.screen.elements.some((el) => el.signature === r.app.signature)
+  ) {
+    await select(r.entry);
+    await page.verify();
+    Object.assign(r.app, resolve(r.app));
+  }
+  await select(r.app);
+  const until = performance.now() + 3000;
+  for (;;) {
+    await page.verify();
+    try {
+      for (const p of [
+        r.app,
+        ...r.fields,
+        r.submit!,
+        ...(r.consent ? [r.consent] : []),
+      ]) {
+        const el = resolve(p);
+        p.identity = el.identity;
+        p.n = el.n;
+      }
+      await refresh(page);
+      break;
+    } catch (e) {
+      if (!(e instanceof ScreenFailure) || performance.now() >= until) throw e;
+      await pause(50, undefined, { signal: page.signal });
+    }
+  }
+  if (r.consent) await keep(page, r.consent, false, true);
+}
+
+export async function clearDocument(
+  page: LoginPage,
+  context: number,
+  ids: string[],
+) {
+  if (ids.length)
+    await invoke(page.session, context, loginScreen, {
+      op: "clearPinned",
+      ids,
+    });
+}
+
+export async function fill(page: LoginPage, values: LoginBytes) {
+  const r = page.request;
+  const auth = r.purpose === "auth";
+  let kept;
+  await page.session.send("Page.bringToFront");
+  if (auth) await prepareAuth(page);
+  else {
+    await refresh(page);
+    if (r.keep) kept = await keep(page, r.keep);
+  }
+  await refresh(page);
+  const { context, document } = page.target;
+  const written: string[] = [];
+  await invoke(page.session, page.top.context, loginScreen, { op: "mark" });
+  let submitted = false;
+  try {
+    for (const field of r.fields) {
+      await refresh(page);
+      const el = page.find(field);
+      await page.point(el);
+      written.push(el.identity);
+      if (el.tag === "select") {
+        const option = values.take(field.kind);
+        check(el.options?.includes(option));
+        await page.command(el, "choose", { option });
+      } else {
+        check((await page.command(el, "focus")).focused);
+        await refresh(page);
+        await page.point(el, true);
+        await page.command(el, "focused");
+        page.signal.throwIfAborted();
+        await page.session.send("Input.insertText", {
+          text: values.take(field.kind),
+        });
+      }
+    }
+    await refresh(page);
+    if (r.keep)
+      kept = {
+        ...kept,
+        after: (await page.command(page.find(r.keep), "keep")).checked,
+      };
+    if (r.submit) await page.click(page.find(r.submit));
+    else {
+      check(!auth);
+      const last = page.find(r.fields.at(-1)!);
+      await page.point(last, true);
+      await page.command(last, "focused");
+      page.signal.throwIfAborted();
+      for (const type of ["keyDown", "keyUp"] as const)
+        await page.session.send("Input.dispatchKeyEvent", {
+          type,
+          key: "Enter",
+          code: "Enter",
+          windowsVirtualKeyCode: 13,
+          ...(type === "keyDown" ? { text: "\r" } : {}),
+        });
+    }
+    submitted = true;
+    return {
+      submitted,
+      host: new URL(document.url).hostname,
+      timeOrigin: document.timeOrigin,
+      ...(auth ? { url: document.url } : {}),
+      kept,
+    };
+  } finally {
+    values.wipe();
+    // 실패하면 같은 격리 공간의 같은 노드만 비운다. 이동한 뒤 같은 번호를 받은 다른 칸은 건드리지 않는다.
+    const ids = !submitted
+      ? written
+      : auth
+        ? []
+        : r.fields.filter((f) => f.kind === "password").map((f) => f.identity);
+    await clearDocument(page, context, ids).catch(() => {});
+  }
+}

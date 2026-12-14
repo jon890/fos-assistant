@@ -294,7 +294,11 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             }
             steps.add(new ActedStep(row.path("beforeUrl").asString(), row.path("document").asString(), target.get()));
         }
-        return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps)));
+        Optional<String> opened = tabId(result.path("openedTabId"));
+        if (result.has("openedTabId") && (opened.isEmpty() || opened.equals(tab))) {
+            return Optional.empty();
+        }
+        return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps), opened.orElse(null)));
     }
 
 

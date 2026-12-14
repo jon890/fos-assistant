@@ -28,6 +28,22 @@ export const OPERATIONS = {
   "screen.stop": "POST",
   "screen.entry": "POST",
   "screen.stream": "GET",
+  "login.open": "POST",
+  "login.reopen": "POST",
+  "login.read": "POST",
+  "login.picture": "POST",
+  "login.press": "POST",
+  "login.keep": "POST",
+  "login.fill": "POST",
+  "login.auth": "POST",
+  "login.watch": "GET",
+  "login.tabs": "POST",
+  "login.check": "POST",
+  "login.resume": "POST",
+  "login.clear": "POST",
+  "login.close": "POST",
+  "login.marked": "POST",
+  "cookies.clear": "POST",
 } as const;
 
 export type Operation = keyof typeof OPERATIONS;
@@ -53,10 +69,27 @@ export const RETRYABLE: Record<Operation, boolean> = {
   // 여는 항목 누르기도 한 번 눌린 뒤 다시 보내면 바뀐 화면의 다른 것을 누를 수 있다
   "screen.entry": false,
   "screen.stream": false,
+  "login.open": false,
+  "login.reopen": false,
+  "login.read": true,
+  "login.picture": true,
+  "login.press": false,
+  "login.keep": false,
+  "login.fill": false,
+  "login.auth": false,
+  "login.watch": false,
+  "login.tabs": true,
+  "login.check": false,
+  "login.resume": false,
+  "login.clear": false,
+  "login.close": false,
+  "login.marked": true,
+  "cookies.clear": false,
 };
 
 /** 실패 응답의 원인 code 와 HTTP 상태 코드다. */
 export const ERROR_CODES = {
+  invalid_login_request: 400,
   no_key: 503,
   bad_auth: 401,
   stale_request: 401,

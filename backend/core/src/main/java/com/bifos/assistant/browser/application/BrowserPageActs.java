@@ -118,7 +118,13 @@ public class BrowserPageActs {
 
     /** 사람이 시작한 대화에서 방금 본 상품 화면의 옵션 선택과 주문서 이동만 허용한다. */
     public PageActResult shop(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog) {
-        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, actLog, List.of()), view.seen().documentUrl(), null);
+        return shop(userId, view, screen, steps, actLog, null);
+    }
+
+
+    /** 플러그인이 넘긴 구매 탭은 전송 직전에도 그 대화와 하위 작업에 속하는지 검사한다. */
+    public PageActResult shop(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog actLog, BrowserTabScope purchaseScope) {
+        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, actLog, List.of()), view.seen().documentUrl(), purchaseScope);
     }
 
 
@@ -198,7 +204,7 @@ public class BrowserPageActs {
         if (!read.screen(steps.stream().map(PageStep::ref).toList()).equals(approved.screen())) {
             return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
         }
-        Predicate<String> checkout = checkoutGuard();
+        Predicate<String> checkout = approved.authority() == Authority.SHOPPING ? url -> false : checkoutGuard();
         List<ActStep> sendable = sendable(read, approved).stream()
             .map(step -> checked(seen, step, approved.authority(), checkout)).takeWhile(Objects::nonNull).toList();
         // 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보낸다. 남은 단계는 멈춘 것으로 알려 화면을 다시 읽고 하게 한다
@@ -217,9 +223,9 @@ public class BrowserPageActs {
         }
         if (sending.size() < steps.size()) {
             // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
-            return new PageActResult(PageActStatus.STOPPED, result.done(), tabId);
+            return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId());
         }
-        return new PageActResult(approved.stop() ? PageActStatus.HANDED_OFF : PageActStatus.DONE, result.done(), tabId);
+        return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId) : result;
     }
 
 
@@ -246,14 +252,16 @@ public class BrowserPageActs {
             }
             return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, false, confirm ? "payment-confirm" : "payment-dismiss");
         }
+        if (authority == Authority.SHOPPING) {
+            if (seen.read().paymentScreen() || seen.read().authenticationRequired() || !PageRead.delegatable(row)) {
+                return null;
+            }
+            return new ActStep(step.action(), step.target(), step.text(), step.option(), null, false, false, false, "delegated");
+        }
         if (checkout.test(seen.documentUrl()) || !(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
             return null;
         }
-        if (authority == Authority.SHOPPING) {
-            if (seen.read().paymentScreen() || !BrowserEffects.shopping(effect, seen.read().elements())) {
-                return null;
-            }
-        } else if (effect.startsWith("purchase-") || authority == Authority.TOOL && BrowserEffects.shopping(effect, seen.read().elements())
+        if (effect.startsWith("purchase-") || authority == Authority.TOOL && BrowserEffects.shopping(effect, seen.read().elements())
             || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
                 && (checkout.test(href) || !BrowserEffects.readable(href))) {
             return null;
@@ -283,7 +291,7 @@ public class BrowserPageActs {
             if (element.isEmpty() || target.isEmpty()) {
                 return out;
             }
-            if (target.get().human() && approved.authority() != Authority.PAYMENT_CONFIRM) {
+            if (target.get().human() && approved.authority() != Authority.PAYMENT_CONFIRM && approved.authority() != Authority.SHOPPING) {
                 return out;
             }
             if (approved.authority() == Authority.PREPARATION && step.action() == PageStep.Action.CLICK) {
@@ -295,9 +303,9 @@ public class BrowserPageActs {
                 continue;
             }
             // 일반 쓰기에서는 링크 모양의 단추도 사이트의 클릭 처리를 실행한다. 읽기 링크만 주소 이동으로 바꾼다.
-            if (approved.authority() != Authority.CARD && step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href
+            if (approved.authority() != Authority.CARD && approved.authority() != Authority.SHOPPING && step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href
                 && (approved.authority() != Authority.TOOL || element.get().get("effect") instanceof String effect && effect.startsWith("link:"))) {
-                if (BrowserTabControl.nonPublicAddress(href) || approved.authority() != Authority.SHOPPING && !BrowserEffects.readable(href)) {
+                if (BrowserTabControl.nonPublicAddress(href) || !BrowserEffects.readable(href)) {
                     return out;
                 }
                 out.add(new ActStep(BrowserScreenLink.GOTO, target.get(), null, null, href, true, false));
@@ -386,14 +394,14 @@ public class BrowserPageActs {
                     yield new PageActResult(PageActStatus.TAKEN_OVER, count, tabId);
                 }
                 if (acted.stopped() == null) {
-                    yield new PageActResult(PageActStatus.DONE, count, tabId);
+                    yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId());
                 }
                 if (count > 0 && !BrowserScreenLink.CLEARED.equals(acted.stopped())) {
                     // 앞 단계가 페이지를 옮겨 다음 단계의 대상을 찾지 못했다. 한 것까지 알리고 남은 단계를 멈춘다
                     log.warn("browser page act stopped after step done={} stopped={}", count, acted.stopped());
                 }
                 yield new PageActResult(BrowserScreenLink.CLEARED.equals(acted.stopped()) ? PageActStatus.EDITOR_CLEARED
-                    : count == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, count, tabId);
+                    : count == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, count, tabId, acted.openedTabId());
             }
         };
     }

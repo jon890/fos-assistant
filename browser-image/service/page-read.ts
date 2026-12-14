@@ -193,7 +193,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   };
   const withoutHash = (url) => String(url).split("#")[0];
   // 쓰기가 아닌 누르기인가. 켜고 끄는 요소, 눌림 표시 단추, 선택지·탭 모양, aria-expanded 링크, 사람 몫, 꺼진 요소, 제출 단추는 늘 쓰기다
-  const freeOf = (el, kind, row, optionOpener) => {
+  const freeOf = (el, kind, row) => {
     const role = roleOf(el);
     if (
       row.human_only ||
@@ -214,8 +214,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     }
     return (
       kind === "button" &&
-      (optionOpener ||
-        el.hasAttribute("aria-expanded") ||
+      (el.hasAttribute("aria-expanded") ||
         el.tagName.toLowerCase() === "summary")
     );
   };
@@ -427,55 +426,25 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       ? input
       : null;
   };
-  // 결제 문구를 넓게 풀지 않는다. 펼침과 같은 출처의 주문서 이동은 사이트의 클릭 처리기를 부르지 않는다.
-  const purchaseEffect = (el, label) => {
-    if (
-      locked ||
-      protectedTarget(el) ||
-      el.disabled ||
-      el.closest("form") ||
-      el.hasAttribute("onclick") ||
-      el.hasAttribute("download") ||
-      el.hasAttribute("aria-pressed") ||
-      el.getAttribute("aria-disabled") === "true" ||
-      (el.innerText?.trim() && clip(el.innerText) !== label) ||
-      !/^(구매하기|바로구매|주문서로이동|주문서보기)$/.test(
-        label.replace(/\s/g, ""),
-      )
-    )
-      return null;
-    if (el.tagName === "SUMMARY" && el.parentElement?.tagName === "DETAILS")
-      return "purchase-details";
-    if (
-      el.tagName === "A" &&
-      el.protocol === "https:" &&
-      el.origin === location.origin &&
-      el.href === location.origin + el.pathname &&
-      /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(el.pathname)
-    )
-      return "purchase-link";
-    return null;
-  };
-  // 구매 단추라도 양식과 무관하고 펼치기 동작이 명시된 경우에만 옵션 창을 열 수 있다.
-  const opensOptions = (el, label) =>
-    /^(?:(?:구매하기|바로\s*구매)\s*){1,2}$/.test(label) &&
-    (!el.innerText?.trim() || clip(el.innerText) === label) &&
-    el.tagName === "BUTTON" &&
-    !el.form &&
-    !el.closest("form,[role=form]") &&
-    !el.matches(
-      "[form],[formaction],[formmethod],[formtarget],[type=submit],[type=reset]",
-    ) &&
-    !locked &&
-    !financialHost(location.hostname) &&
-    !protectedTarget(el) &&
-    (el.getAttribute("aria-expanded") === "false" ||
-      ["dialog", "listbox"].includes(el.getAttribute("aria-haspopup")) ||
-      el.popoverTargetElement ||
-      Object.values(el.dataset).some((value) =>
-        /^(buy|options?)[_-]open$/i.test(value),
-      ));
-  const effectOf = (el, row, purchase) => {
+  // 주문 준비에서는 사이트나 이동 주소를 판정하지 않는다. 비밀 입력과 추가 인증은 매 단계에서 다시 확인한다.
+  const authentication =
+    keypad.size > 0 ||
+    Array.from(
+      document.querySelectorAll(
+        "input,textarea,h1,h2,h3,legend,[role=heading],[role=dialog]",
+      ),
+    ).some((element) => {
+      if (!visible(element)) return false;
+      if (element.autocomplete === "one-time-code") return true;
+      const name = labelOf(element, kindOf(element));
+      return /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i.test(
+        name,
+      );
+    });
+  // 기존 결제 확정과 금융 거래는 일반 주문 준비로 열지 않는다.
+  const reserved =
+    /결제|송금|이체|매수|매도|주식|매매|충전|주문\s*(확정|제출)|\bpay(?:ment|now)?\b|place\s*order|\bsell\b|\btrade\b/i;
+  const effectOf = (el, row) => {
     if (locked || protectedTarget(el)) return "locked";
     if (
       row.human_only ||
@@ -492,7 +461,6 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     const search = searchInput(form);
     // 읽기 전용 누르기의 범위는 서버가 정한다. 승인한 양식은 이 분류로 권한을 넓히지 않는다.
     const kindOfEffect = () => {
-      if (purchase) return purchase;
       if (row.click_kind && !form) return "wide";
       if (row.free_click && !form && tag === "button") return "expand";
       if (el.hasAttribute("onclick")) return "blocked";
@@ -544,9 +512,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       continue;
     }
     const label = labelOf(el, kind);
-    const classified = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
-    const optionOpener = classified === "payment" && opensOptions(el, label);
-    const reason = classified;
+    const reason = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
     if (past) {
       more = true;
       if (!reason) continue;
@@ -572,15 +538,23 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     // 스크립트 링크는 쓰기 전용 단추로 다룬다. 실행할 코드를 이동 주소로 보내지 않는다.
     const scriptLink = kind === "link" && el.protocol === "javascript:";
     if (kind === "link" && el.href && !scriptLink) row.href = String(el.href);
-    const purchase = optionOpener
-      ? "purchase-dialog"
-      : reason === "payment"
-        ? purchaseEffect(el, label)
-        : null;
-    if (reason && !purchase) {
+    if (reason) {
       row.human_only = true;
       row.reason = reason;
     }
+    if (
+      !paymentScreen &&
+      !authentication &&
+      !protectedTarget(el, true) &&
+      !row.disabled &&
+      !row.readonly &&
+      el.getAttribute("aria-disabled") !== "true" &&
+      (!reason || reason === "payment") &&
+      !reserved.test(label) &&
+      !reserved.test(clip(el.innerText)) &&
+      !(kind === "editor" && SECRET_LABEL.test(label))
+    )
+      row.delegatable = true;
     if (toggleOf(el, kind)) {
       row.toggle = true;
       // 라디오 단추는 다시 눌러도 꺼지지 않는다. 고르기로 다룬다
@@ -606,11 +580,10 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       }
       row.options = names;
     }
-    if (purchase !== "purchase-details" && freeOf(el, kind, row, optionOpener))
-      row.free_click = true;
+    if (freeOf(el, kind, row)) row.free_click = true;
     const clickKind = clickKindOf(el, kind, row);
-    if (clickKind && !purchase && !scriptLink) row.click_kind = clickKind;
-    row.effect = effectOf(el, row, purchase);
+    if (clickKind && !scriptLink) row.click_kind = clickKind;
+    row.effect = effectOf(el, row);
     elements.push(row);
     nodes.push(el);
   }
@@ -658,12 +631,14 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       moved ||
       row.kind !== command.kind ||
       row.label !== command.label ||
-      (!paymentClick &&
-        (row.human_only ||
-          row.effect === "locked" ||
-          (command.effect !== undefined &&
-            command.effect !== "write" &&
-            command.effect !== row.effect))) ||
+      (command.effect === "delegated"
+        ? !row.delegatable
+        : !paymentClick &&
+          (row.human_only ||
+            row.effect === "locked" ||
+            (command.effect !== undefined &&
+              command.effect !== "write" &&
+              command.effect !== row.effect))) ||
       row.disabled ||
       // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다
       (command.free &&
@@ -687,7 +662,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
         el.value = command.text;
         return { ok: el.value === command.text };
       }
-      if (/^(details|purchase-details):/.test(row.effect)) {
+      if (/^details:/.test(row.effect)) {
         el.parentElement.open = !el.parentElement.open;
         return { ok: true };
       }
@@ -730,7 +705,11 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       if (matched.length !== 1) return { ok: false, url: location.href };
       // 값이 같은 다른 선택지가 있어도 이름으로 찾은 그 선택지를 고른다
       el.selectedIndex = matched[0].index;
-      if (!command.effect || command.effect === "write") {
+      if (
+        !command.effect ||
+        command.effect === "write" ||
+        command.effect === "delegated"
+      ) {
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       }
@@ -810,6 +789,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   inspect(document, 0);
   return {
     payment_screen: paymentScreen,
+    authentication_required: authentication,
     secret_filled: secretFilled,
     frames,
     frames_truncated: framesTruncated,

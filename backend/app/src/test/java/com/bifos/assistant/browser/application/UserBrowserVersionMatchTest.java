@@ -2,6 +2,8 @@ package com.bifos.assistant.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
@@ -11,6 +13,7 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -345,19 +348,65 @@ class UserBrowserVersionMatchTest {
 
 
     @Test
-    @DisplayName("같은 맞지 않는 브라우저를 본 호출 둘이 함께 와도 한 번만 끄고 새 컨테이너도 하나만 켠다")
+    @DisplayName("옛 주소를 얻은 직후 다른 호출이 재시작을 마치면 두 호출 모두 새 컨테이너를 쓴다")
     void restartsOnceForConcurrentCalls() throws Exception {
+        assertConcurrentRestart(true);
+    }
+
+
+    @Test
+    @DisplayName("주소를 얻기 전에 다른 호출이 옛 컨테이너를 지우면 새 컨테이너에서 주소를 얻는다")
+    void retriesWhenContainerDisappearsBeforeAddressLookup() throws Exception {
+        assertConcurrentRestart(false);
+    }
+
+
+    @Test
+    @DisplayName("준비 응답을 기다리는 동안 다른 호출이 재시작하면 옛 응답과 주소를 버린다")
+    void discardsResponseAfterConcurrentRestart() {
         start();
         lacking.add("c1");
-        FutureTask<ReachableBrowser> first = new FutureTask<>(() -> revival.ensureUsable(USER, BrowserUse.AUTOMATION));
-        FutureTask<ReachableBrowser> second = new FutureTask<>(() -> revival.ensureUsable(USER, BrowserUse.AUTOMATION));
+        // 먼저 만든 진입점은 기존 대역으로 재시작하고, 새 진입점에는 그 뒤에야 옛 준비 응답이 도착한다.
+        link = FakeBrowserService.states(address -> {
+            revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+            return ServiceState.READY;
+        });
+
+        ReachableBrowser reached = revival(service).ensureReachable(USER);
+
+        assertThat(reached.endpoint().containerId()).isEqualTo("c2");
+        assertThat(reached.restarted()).isTrue();
+        assertThat(runtime.removed()).containsExactly("c1");
+    }
+
+
+    private void assertConcurrentRestart(boolean addressAlreadyRead) throws Exception {
+        start();
+        lacking.add("c1");
+        CountDownLatch lookup = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        BrowserRuntime delayed = mock(BrowserRuntime.class, delegatesTo(runtime));
+        doAnswer(call -> {
+            var address = addressAlreadyRead ? runtime.cdpAddress("c1") : null;
+            lookup.countDown();
+            assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
+            return addressAlreadyRead ? address : runtime.cdpAddress("c1");
+        }).when(delayed).cdpAddress("c1");
+        UserBrowserRevival slow = revival(service(Duration.ofSeconds(5), delayed));
+        FutureTask<ReachableBrowser> first = new FutureTask<>(() -> slow.ensureUsable(USER, BrowserUse.AUTOMATION));
         new Thread(first).start();
-        new Thread(second).start();
+
+        ReachableBrowser two;
+        try {
+            assertThat(lookup.await(10, TimeUnit.SECONDS)).isTrue();
+            two = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        } finally {
+            resume.countDown();
+        }
 
         ReachableBrowser one = first.get(10, TimeUnit.SECONDS);
-        ReachableBrowser two = second.get(10, TimeUnit.SECONDS);
-
         assertThat(one.endpoint()).isEqualTo(two.endpoint());
+        assertThat(one.endpoint().containerId()).isEqualTo("c2");
         assertThat(runtime.containers()).as("새 컨테이너는 하나다").containsOnlyKeys("c2");
         assertThat(runtime.removed()).as("지운 컨테이너 %s", runtime.removed()).containsOnlyOnce("c1");
         assertThat(row().containerId()).isEqualTo("c2");
@@ -520,6 +569,11 @@ class UserBrowserVersionMatchTest {
 
 
     private UserBrowserService service(Duration startTimeout) {
+        return service(startTimeout, runtime);
+    }
+
+
+    private UserBrowserService service(Duration startTimeout, BrowserRuntime proxy) {
         BrowserProperties properties = new BrowserProperties(
             true,
             "https://browser-proxy.example.test",
@@ -555,7 +609,7 @@ class UserBrowserVersionMatchTest {
         };
         UserBrowserService built = UserBrowserServiceTestFactory.create(
             repository,
-            runtime,
+            proxy,
             profiles,
             link,
             LiveProperties.fixed(BrowserProperties.class, properties),

@@ -47,32 +47,10 @@ public final class BrowserEffects {
     }
 
 
-    /** 일반 양식에도 선택 칸과 수량이 있다. 같은 화면에 구매 동작이 있을 때만 상품 준비로 본다. */
+    /** 일반 조작에서 금융 단추가 있는 화면의 옵션과 수량을 구매 허락 없이 바꾸지 않는다. */
     public static boolean shopping(String effect, List<Map<String, Object>> elements) {
-        if (effect.startsWith("purchase-")) {
-            return true;
-        }
-        return (effect.startsWith("option:") || effect.startsWith("quantity:")) && elements.stream().anyMatch(row -> row.get("effect") instanceof String action && action.startsWith("purchase-")
-            || Boolean.TRUE.equals(row.get("human_only")) && "payment".equals(row.get("reason"))
-                && ("button".equals(row.get("kind")) || "link".equals(row.get("kind")))
-                && String.valueOf(row.get("label")).matches("구매하기|바로\\s*구매"));
-    }
-
-
-    /** 상품과 같은 출처의 주문서로 직접 이동한다. 인자나 제출 경로는 허용하지 않는다. */
-    public static boolean orderSheet(String source, String address) {
-        if (!readable(source) || address == null) {
-            return false;
-        }
-        try {
-            URI from = URI.create(source);
-            URI to = URI.create(address);
-            return "https".equals(from.getScheme()) && "https".equals(to.getScheme())
-                && from.getRawAuthority().equalsIgnoreCase(to.getRawAuthority()) && to.getRawQuery() == null
-                && to.getRawFragment() == null && to.getRawPath().matches("(?i)/(order|order[-_]?sheet|checkout)/?");
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
+        return effect.startsWith("purchase-") || (effect.startsWith("option:") || effect.startsWith("quantity:"))
+            && elements.stream().anyMatch(row -> "payment".equals(row.get("reason")) || String.valueOf(row.get("effect")).startsWith("purchase-"));
     }
 
 
@@ -113,9 +91,8 @@ public final class BrowserEffects {
         }
         String kind = step.effect().split(":", 2)[0];
         return switch (step.action()) {
-            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind)
-                || "purchase-link".equals(kind) && orderSheet(source, step.href());
-            case BrowserScreenLink.CLICK -> List.of("details", "search", "purchase-details", "purchase-dialog").contains(kind)
+            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind);
+            case BrowserScreenLink.CLICK -> List.of("details", "search").contains(kind)
                 || step.free() && ("expand".equals(kind) || step.wide() && "wide".equals(kind));
             case BrowserScreenLink.TYPE -> "query".equals(kind) || "quantity".equals(kind);
             case BrowserScreenLink.SELECT -> "option".equals(kind);
