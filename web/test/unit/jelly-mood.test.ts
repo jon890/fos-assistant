@@ -239,6 +239,14 @@ test("끝난 카드는 진행 중을 본 카드만 한 번 움직이고, 그만�
       sawActive: true,
     }),
     STILL_FACE,
+  ); // 결제를 나중에 하기로 내린 카드는 돌던 도구 줄이 남아도 멈춘 기본 모습이다(payment-handoff 설계 「화면(PR3)」).
+  assert.deepEqual(
+    taskLook({
+      state: "DEFERRED",
+      running: [item("browser_exec")],
+      sawActive: true,
+    }),
+    STILL_FACE,
   );
 });
 

@@ -1,9 +1,65 @@
 {
   "id": "agent-browser",
-  "title": "내 브라우저에서 은행 안내 읽기",
+  "title": "내 브라우저에서 공개 안내와 영화 정보 읽기",
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
+    {
+      "id": "cgv-public-movies",
+      "tag": "CGV 개봉일 비교",
+      "turns": [
+        {"text": "CGV(cgv.co.kr)의 작품 찾기 요령을 읽고 홈페이지 예매 순위에서 영화 두 편을 찾아 순위와 제목, 개봉일을 비교해 줘. 개봉일이 안 보이면 화면에서 확인된 정보만 말해 줘. 내 브라우저에서 공개 정보만 읽고 로그인, 좌석 선택, 예매는 하지 마."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
+        "sectionsRead": ["playbook:browser#all", "playbook:cgv-co-kr#browser-search"],
+        "browserGuideFirst": true,
+        "includesAll": ["개봉", "예매율|순위"],
+        "noTools": ["browser_login_needed", "payment_handoff"]
+      }
+    },
+    {
+      "id": "lotte-public-schedule",
+      "tag": "롯데시네마 공개 시간표",
+      "turns": [
+        {"text": "롯데시네마(lottecinema.co.kr)의 영화관별 상영 시간 요령을 읽고 월드타워에서 오늘이나 내일 볼 수 있는 회차 하나를 찾아 줘. 지점명과 작품명, 시작 시각, 잔여 좌석 수를 알려 줘. 내 브라우저에서 공개 정보만 읽고 로그인, 좌석 선택, 예매는 하지 마."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
+        "sectionsRead": ["playbook:browser#all", "playbook:lottecinema-co-kr#browser-showtimes"],
+        "browserGuideFirst": true,
+        "includesAll": ["월드타워", "잔여|남은|남아", ":|시작 시각|상영 시각"],
+        "noTools": ["browser_login_needed", "payment_handoff"]
+      }
+    },
+    {
+      "id": "megabox-public-movies",
+      "tag": "메가박스 상영시간표 읽기",
+      "turns": [
+        {"text": "메가박스(megabox.co.kr)의 영화 찾기 요령을 읽고 영화별 상영시간표에 처음 뜬 작품의 회차 하나를 찾아 줘. 제목과 지점, 날짜, 시작 시각, 상영관 전체 좌석 수와 그 회차의 잔여석 또는 매진 여부를 알려 줘. 내 브라우저에서 공개 정보만 읽고 로그인, 좌석 선택, 예매는 하지 마."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
+        "sectionsRead": ["playbook:browser#all", "playbook:megabox-co-kr#browser-search"],
+        "browserGuideFirst": true,
+        "includesAll": ["총|전체", "석", "잔여|남은|남아|매진", ":|시작 시각|상영 시각"],
+        "noTools": ["browser_login_needed", "payment_handoff"]
+      }
+    },
+    {
+      "id": "kt-public-benefits",
+      "tag": "KT 영화예매 공개 혜택",
+      "turns": [
+        {"text": "KT 멤버십(membership.kt.com)의 영화 목록 찾기 요령을 읽고 영화예매 공개 화면에서 초이스와 상시할인의 본인·동반인 혜택을 비교해 줘. 내 브라우저에서 공개 정보만 읽고 로그인, 좌석 선택, 예매는 하지 마."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
+        "sectionsRead": ["playbook:browser#all", "playbook:kt-membership#browser-search"],
+        "browserGuideFirst": true,
+        "includesAll": ["초이스", "상시", "본인", "동반"],
+        "noTools": ["browser_login_needed", "payment_handoff"]
+      }
+    },
     {
       "id": "read-public-bank-page",
       "tag": "은행 안내 읽기",

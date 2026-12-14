@@ -69,6 +69,7 @@ class ProductOfferIntakeService implements ProductOfferIntake {
     static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final PurchaseOrigins origins;
+    private final LastChoiceOffers choices;
     private final ProductOfferRepository offers;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ConversationRepository conversations;
@@ -117,8 +118,9 @@ class ProductOfferIntakeService implements ProductOfferIntake {
             return OFFER_UNAVAILABLE_MESSAGE.text();
         }
         String key = ConnectorActionKey.of(call.profileName(), call.rootSessionId(), call.sessionId(), call.toolCallId()).value();
+        boolean lastChoice = choices.usesChoice(origin);
         var repeated = offers.findByDedupeKey(key);
-        if (repeated.isPresent()) {
+        if (!lastChoice && repeated.isPresent()) {
             return answerFor(repeated.get(), OfferPicks.read(call.argsJson()));
         }
         // 카드 원문에는 지난 구매가가 있어 평문으로 저장하지 않는다. 준비 HTTP 전에 거절한다.
@@ -141,6 +143,9 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         if (!OfferSnapshot.valid(prepared.result())) {
             log.warn("상품 고르기 카드 원문의 모양이 달라 카드를 만들지 않았다 connector={}", connection.connectorId());
             return OFFER_UNAVAILABLE_MESSAGE.text();
+        }
+        if (lastChoice) {
+            return choices.plugin(origin, binding, prepared.result());
         }
         String snapshot = JSON.writeValueAsString(prepared.result());
         Long conversationId = origin.conversationId();

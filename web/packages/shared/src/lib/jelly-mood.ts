@@ -111,7 +111,8 @@ type CardState =
   | "SUCCEEDED"
   | "FAILED"
   | "STOPPED"
-  | "PLAN";
+  | "PLAN"
+  | "DEFERRED";
 
 /**
  * 맡긴 일 카드 캐릭터의 모습이다(스펙 REQ9, DECISION17, DECISION23).
@@ -139,6 +140,8 @@ export function taskLook({
       return { mood: "failed", motion: sawActive ? "once" : "still" };
     case "TIMED_OUT":
     case "STOPPED":
+    // 결제를 나중에 하기로 내린 카드는 할 일의 「지금 하기」 를 기다리며 멈춰 있다(payment-handoff 스펙 DECISION18).
+    case "DEFERRED":
     // 시작하지 않은 계획 카드는 아무것도 돌지 않는다(plan-preview design 「카드 응답」).
     case "PLAN":
       return STILL_FACE;

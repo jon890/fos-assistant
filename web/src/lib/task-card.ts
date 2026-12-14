@@ -31,7 +31,8 @@ export {
 /**
  * 카드 상태다. `TIMED_OUT` 은 확인 필요와 진행 중인 줄이 없고 고르기 카드나 구매 승인 카드의 수명이 지난 줄이 있는 일 카드다
  * (docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」). `PLAN` 은 시작하지
- * 않은 계획 카드다. 진행 중으로도 끝남으로도 세지 않는다(plan-preview design 「카드 응답」)
+ * 않은 계획 카드다. 진행 중으로도 끝남으로도 세지 않는다(plan-preview design 「카드 응답」). `DEFERRED` 는 카드의 결제를 나중에 하기로
+ * 내려 결제 할 일로 옮긴 카드다. 끝나지 않고 멈춘 채 남고, 이어 가기는 할 일의 「지금 하기」 가 맡는다(payment-handoff 스펙 DECISION18)
  */
 export type TaskCardState =
   | "NEEDS_ACTION"
@@ -40,7 +41,8 @@ export type TaskCardState =
   | "SUCCEEDED"
   | "FAILED"
   | "STOPPED"
-  | "PLAN";
+  | "PLAN"
+  | "DEFERRED";
 
 const STATES: readonly TaskCardState[] = [
   "NEEDS_ACTION",
@@ -50,6 +52,7 @@ const STATES: readonly TaskCardState[] = [
   "FAILED",
   "STOPPED",
   "PLAN",
+  "DEFERRED",
 ];
 
 /**
@@ -281,6 +284,8 @@ export function taskStateText(state: TaskCardState): string {
       return "그만뒀어요";
     case "PLAN":
       return "시작 전";
+    case "DEFERRED":
+      return "나중에 하기로 했어요";
   }
 }
 

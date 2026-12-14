@@ -4,6 +4,7 @@ import {
   handoffSiteName,
   objectParticle,
   stageActions,
+  paymentReopened,
   stageGuide,
   stageKind,
   stageLine,
@@ -189,4 +190,35 @@ test("로그인 카드에서 연 화면의 왼쪽은 카드의 완료이고 「�
     { label: "다 했어요", kind: "done" },
     { label: "그만할래요", kind: "fold" },
   ]);
+});
+
+test("결제 화면을 새로 띄운 넘기기는 그 까닭이 정해 둔 글과 비서 글보다 앞서고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞선다", () => {
+  /** payment-handoff 스펙 DECISION25 의 한 줄 우선순위가 바뀌면 깨진다. */
+  const reopened = "결제 화면이 만료돼 새로 띄웠어요";
+  assert.equal(paymentReopened({ need: "PAYMENT", note: reopened }), true);
+  assert.equal(
+    paymentReopened({ need: "PAYMENT_AUTH", note: ` ${reopened} ` }),
+    true,
+  );
+  // 다른 넘기기의 같은 글이나 결제 넘기기의 다른 글은 한 줄에 쓰지 않는다.
+  assert.equal(paymentReopened({ need: "CAPTCHA", note: reopened }), false);
+  assert.equal(
+    paymentReopened({ need: "PAYMENT", note: "인증 뒤에 주문이 확인되면" }),
+    false,
+  );
+  assert.equal(paymentReopened({ need: "PAYMENT" }), false);
+  const line = (changed: boolean) =>
+    stageLine({
+      need: "PAYMENT",
+      siteName: "쿠팡",
+      changed,
+      doneLabel: "결제했어요",
+      reopened: true,
+    });
+  assert.equal(line(false), reopened);
+  assert.equal(
+    line(true),
+    "화면이 바뀌었어요. 다 마치셨으면 결제했어요를 눌러 주세요",
+  );
+  assert.equal(stageGuide("결제 단추를 눌러 주세요", false, true), null);
 });
