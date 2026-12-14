@@ -185,6 +185,14 @@ public class ExecutionEvent {
     private String errorSummary;
 
     /**
+     * 실패한 도구의 인자를 가린 글이다({@code ToolDetailRedactor.redactFailedArguments}). plugin 의 도구 기록이 실패한 완료 줄에만 채운다. 원인을 실행
+     * 기록에서 보려는 운영 조회용이라 응답에 넣지 않는다. 대화를 지우면 비운다.
+     */
+    @Column(name = "failed_arguments", columnDefinition = "TEXT")
+    @Getter
+    private String failedArguments;
+
+    /**
      * 브라우저 도구가 받은 조작 목적과 그 key 다. 암호문일 수 있고 사건 줄을 저장한 뒤에야 AAD 의 번호가 생겨 {@code ToolPurposes} 의 쿼리로만 쓰고 읽는다.
      * 테스트 스키마가 엔티티로 만들어져 읽기 전용으로 매핑한다.
      */
@@ -318,6 +326,20 @@ public class ExecutionEvent {
                 ? traceErrorSummary
                 : traceErrorSummary.substring(0, ERROR_SUMMARY_LIMIT);
         }
+    }
+
+
+    /** plugin 기록의 가린 인자를 실패한 완료 줄에 적는다. 성공한 줄과 Control Plane 이 막은 줄, 빈 값은 적지 않는다. */
+    public void recordFailedArguments(String redactedArguments) {
+        if (redactedArguments == null
+            || eventType != ExecutionEventType.TOOL_COMPLETED
+            || !Boolean.TRUE.equals(failed)
+            || BLOCKED_ERROR_TYPE.equals(errorType)) {
+            return;
+        }
+        failedArguments = redactedArguments.length() <= ToolDetailRedactor.FAILED_ARGUMENTS_LIMIT
+            ? redactedArguments
+            : redactedArguments.substring(0, ToolDetailRedactor.FAILED_ARGUMENTS_LIMIT);
     }
 
 
