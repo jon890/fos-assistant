@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
+import com.bifos.assistant.testsupport.TestPlaybookData;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,29 +15,8 @@ import org.junit.jupiter.api.Test;
 class PlaybookFormatTest {
 
     private static List<Playbook> examples() {
-        return List.of(
-            PlaybookFormat.parse("naver-shopping", files("naver-shopping", "pay.naver.com, smartstore.naver.com", "past-purchases", "naver-shopping")),
-            PlaybookFormat.parse("naver-blog", files("naver-blog", "blog.naver.com", "overview", "naver-blog")),
-            PlaybookFormat.parse("oliveyoung", files("oliveyoung", "oliveyoung.co.kr", "payment-history", null)),
-            PlaybookFormat.parse("coupang", files("coupang", "coupang.com", "payment-history", null)));
-    }
-
-
-    private static Map<String, String> files(String site, String domains, String section, String connector) {
-        String main = """
-            ---
-            site: %s
-            title: 예시
-            domains: [%s]
-            %s---
-            ## 첫 화면 {#%s}
-            메뉴를 연다.
-            """.formatted(site, domains, connector == null ? "" : "connector: " + connector + "\n", section);
-        return Map.of(PlaybookFormat.MAIN, main,
-            "references/access.md", "## 접근 {#access}\n로그인 상태를 본다.",
-            "references/flow.md", "## 흐름 {#screen-flow}\n목록을 연다.",
-            "references/blocks.md", "## 막힘 {#blocks}\n화면을 확인한다.",
-            "references/handoff.md", "## 넘기기 {#handoff}\n사용자에게 알린다.");
+        return TestPlaybookData.sites().entrySet().stream()
+            .map(entry -> PlaybookFormat.parse(entry.getKey(), entry.getValue())).toList();
     }
 
 
@@ -152,7 +132,7 @@ class PlaybookFormatTest {
         assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, main)))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(PlaybookFormat.validSection(PlaybookFormat.ALL)).isTrue();
-        Map<String, String> site = new LinkedHashMap<>(files("coupang", "coupang.com", "payment-history", null));
+        Map<String, String> site = new LinkedHashMap<>(TestPlaybookData.sites().get("coupang"));
         site.put("references/handoff.md", site.get("references/handoff.md") + "\n## 전체 흐름 {#all}\n\n관리자가 전에 남긴 절이다.\n");
         assertThat(PlaybookFormat.parse("coupang", site).sections()).extracting(Playbook.Section::key).contains(PlaybookFormat.ALL);
     }
