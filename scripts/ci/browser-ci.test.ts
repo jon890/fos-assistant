@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { SHARDS } from "./ci-required.ts";
 import {
   checkShards,
   collectFailures,
@@ -45,21 +46,16 @@ test("필수 검사는 각 폭의 모든 shard 가 성공했을 때만 통과한
   assert.throws(() => checkShards([...jobs, jobs[0]], "mobile", 4));
 });
 
-test("5개로 늘린 shard도 마지막 shard 실패와 누락을 통과시키지 않는다", () => {
+test("각 화면 폭에서 마지막 shard가 실패하거나 누락되면 통과하지 않는다", () => {
   for (const project of ["mobile", "desktop"]) {
-    const jobs = [1, 2, 3, 4, 5].map((shard) => ({
-      name: `browser-${project}-shard-${shard}`,
+    const jobs = Array.from({ length: SHARDS }, (_, index) => ({
+      name: `browser-${project}-shard-${index + 1}`,
       conclusion: "success",
     }));
-    checkShards(jobs, project, 5);
-    assert.throws(() => checkShards(jobs.slice(0, 4), project, 5));
-    assert.throws(() =>
-      checkShards(
-        [...jobs.slice(0, 4), { ...jobs[4], conclusion: "failure" }],
-        project,
-        5,
-      ),
-    );
+    checkShards(jobs, project, SHARDS);
+    assert.throws(() => checkShards(jobs.slice(0, -1), project, SHARDS));
+    jobs[SHARDS - 1].conclusion = "failure";
+    assert.throws(() => checkShards(jobs, project, SHARDS));
   }
 });
 

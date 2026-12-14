@@ -157,11 +157,6 @@
       "count": 1
     }
   },
-  "connectors/naver-blog/tests/content-snapshot-loopback-entry.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
   "connectors/naver-blog/tests/fake-cdp.ts": {
     "typescript/no-explicit-any": {
       "count": 3
