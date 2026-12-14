@@ -148,7 +148,8 @@ jobs:
       - name: 백엔드 테스트
         if: matrix.suite == 'unit'
         working-directory: backend
-        run: ./gradlew ${{ matrix.tasks }}
+        # runner 는 4 vCPU 이고 이 job 만 쓴다. 테스트 JVM 을 4개로 나눈다(로컬 기본은 2). 근거는 ADR-20261007-test-context-base 의 「테스트 JVM 을 나눈다」.
+        run: ./gradlew ${{ matrix.tasks }} -PtestForks=4
       # 링크 바꿔치기 경쟁(#359) 재현 테스트는 스레드 경쟁이라 결과가 확률적이고 시간이 든다. PR 마다 돌리지 않고
       # 정기 실행과 수동 실행에서만 짧게 돌려 핸들 경로가 유출 0 을 지키는지 본다. Linux 라 MOVE 와 EXCHANGE 모두 돈다.
       - name: 링크 경쟁 재현 테스트 (#359)
@@ -159,7 +160,8 @@ jobs:
       # 마이그레이션과 저장소 쿼리를 검사한다.
       - name: 실제 MySQL 검사
         if: matrix.suite == 'mysql'
-        run: bun scripts/checks/check-mysql-migration.ts
+        # core 와 app 의 MySQL 검사를 나란히 돌린다. DB 는 JVM 마다 무작위 이름이라 겹치지 않는다(MysqlTestDatabase).
+        run: bun scripts/checks/check-mysql-migration.ts --parallel -PtestForks=4
       # 버전 날짜로 14일이 지난 마이그레이션 데이터 테스트가 남아 있으면 경고만 낸다. 지우는 절차는 backend/docs/data-schema.md 가 갖는다.
       - name: 지울 마이그레이션 데이터 테스트 후보 (경고)
         if: matrix.suite == 'mysql'

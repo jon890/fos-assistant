@@ -246,7 +246,9 @@ subprojects {
      * 새 테스트가 고정된 경로나 포트를 쓰면 JVM 사이에 부딪히므로 번호가 든 경로나 임시 디렉터리, 0번 포트를 쓴다.
      * 근거는 backend/docs/adr/ADR-20261007-test-context-base.md 의 「테스트 JVM 을 나눈다」 절이 갖는다.
      */
-    val testForks = 2
+    // 기본은 2 다. 같은 맥에서 worker 여럿이 Gradle 을 돌려 로컬은 늘리지 않는다.
+    // CI 는 4 vCPU runner 를 혼자 쓰므로 -PtestForks=4 를 준다(.github/workflows/ci.yml 의 backend-tests).
+    val testForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(2)
     val sourceSets = extensions.getByType(SourceSetContainer::class.java)
 
     tasks.named<Test>("test") {
