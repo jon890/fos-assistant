@@ -5,6 +5,7 @@
 - **decision-type**: `domain-policy`
 
 **전체 대체** (2026-12-14). 휴지통 이동과 되살리기를 매번 승인으로 연 현행 결정은 [ADR-20261214 / gmail-trash-approval](../ADR-20261214-gmail-trash-approval.md) 가 갖는다.
+
 - 이전 기록: [ADR-066](ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md), [ADR-084](ADR-084-gmail-typescript-filters.md)
 
 ### 결정
