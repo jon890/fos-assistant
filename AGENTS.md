@@ -43,6 +43,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
   제목만 주입한 항목은 Control Plane 이 응답을 고르는 MCP 도구로만 읽는다.
   실행 밖의 서비스에 Memory 문서를 읽는 경로는 두지 않는다.
 - 실행 기록은 실패해도 남긴다.
+- 공용 playbook 은 [작업 지식 관리자 기능](docs/features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)으로만 만들고 고친다. 새 시드 마이그레이션을 만들지 않는다. 실측한 원문은 저장소 밖 세션 임시 폴더에 두고, 코디네이터가 보드에서 사용자 승인을 받은 뒤 반영한다.
 
 ## 공개 저장소
 

@@ -30,6 +30,8 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +44,7 @@ public class ServicePlaybookEdits {
     public static final int CONTENT_MAX = 65536;
 
     private final TaskKnowledgeRepository entries;
+    private final ServicePlaybooks playbooks;
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
     private final AppUserRepository users;
@@ -70,14 +73,44 @@ public class ServicePlaybookEdits {
 
 
     @Transactional
+    public void createDirectly(Long editor, String site, Map<String, String> contents) {
+        Playbook draft = validateNewSite(site, contents);
+        // 실행 때와 같은 규칙으로 기존 사이트가 맡은 하위 도메인까지 확인한다.
+        var existing = playbooks.all();
+        var keys = existing.stream().map(Playbook::site).collect(Collectors.toSet());
+        if (keys.contains(site) || draft.domains().stream()
+            .anyMatch(domain -> PlaybookFormat.siteKey(domain, existing).filter(keys::contains).isPresent())) {
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "이미 등록된 사이트입니다. 현재 파일을 다시 읽어 주세요.");
+        }
+        try {
+            insert(editor, site, contents);
+        } catch (DataIntegrityViolationException | ConcurrencyFailureException ex) {
+            // 제안 수락은 같은 충돌 때 현재 파일을 돌려주므로 직접 등록만 여기서 처리한다.
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "등록 요청이 충돌했습니다. 현재 사이트를 다시 확인해 주세요.");
+        }
+    }
+
+
+    @Transactional
     public void create(Long editor, String site, Map<String, String> contents) {
+        validateNewSite(site, contents);
+        insert(editor, site, contents);
+    }
+
+
+    private static Playbook validateNewSite(String site, Map<String, String> contents) {
         if (PlaybookFormat.common(site)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "브라우저 공통 요령은 사이트로 만들 수 없습니다.");
         }
         Playbook playbook = validateSite(site, contents);
         if (playbook.domains().stream().noneMatch(host -> PlaybookFormat.siteKey(host, List.of()).filter(site::equals).isPresent())) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "제안의 사이트와 같은 등록 도메인을 PLAYBOOK.md에 넣어 주세요.");
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "사이트에 해당하는 등록 도메인을 PLAYBOOK.md에 넣어 주세요.");
         }
+        return playbook;
+    }
+
+
+    private void insert(Long editor, String site, Map<String, String> contents) {
         Instant now = clock.instant();
         var files = PlaybookFormat.FILES.stream().map(path -> Memory.accepted(MemoryScope.SERVICE, null, null, path,
             contents.get(path), new MemoryPlacement(MemoryCollection.TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), editor, now)

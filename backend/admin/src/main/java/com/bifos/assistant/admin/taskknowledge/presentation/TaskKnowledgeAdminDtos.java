@@ -28,6 +28,9 @@ public final class TaskKnowledgeAdminDtos {
         }
     }
 
+    public record CreateRequest(@NotNull Map<String, @NotBlank @Size(max = ServicePlaybookEdits.CONTENT_MAX) String> files) {
+    }
+
     public record SaveRequest(@NotNull @Positive Integer expectedRevision,
         @NotBlank @Size(max = ServicePlaybookEdits.CONTENT_MAX) String content) {
     }
