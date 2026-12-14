@@ -128,6 +128,11 @@ public class BrowserPageActs {
     }
 
 
+    public PageActResult assigned(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, java.time.Instant since) {
+        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of()), view.seen().documentUrl(), null, since);
+    }
+
+
     /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
     public PageActResult confirmPayment(Long userId, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
         var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
@@ -151,6 +156,11 @@ public class BrowserPageActs {
 
 
     private PageActResult act(Long userId, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope) {
+        return act(userId, view, approved, expectedUrl, purchaseScope, null);
+    }
+
+
+    private PageActResult act(Long userId, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope, java.time.Instant since) {
         Objects.requireNonNull(approved.actLog(), "page act log");
         requireNotHeld(userId);
         Optional<RunningBrowser> running = tabs.running(userId);
@@ -188,7 +198,10 @@ public class BrowserPageActs {
                     return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
                 }
             }
-            PageActResult result = run(userId, browser, seen, rules.get(), approved, view.ownedSites());
+            if (since != null && !since.equals(browser.browser().screenSince())) {
+                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+            }
+            PageActResult result = run(userId, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites());
             browsers.touch(userId);
             return result;
         }

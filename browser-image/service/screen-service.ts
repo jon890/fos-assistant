@@ -314,7 +314,7 @@ export class ScreenService {
         const siteRules = rules(body);
         inspected?.(page.url);
         allowSite(page.url, siteRules);
-        if (changing && id !== body.tabId)
+        if ((changing || body.purchaseAssigned === true) && id !== body.tabId)
           throw new ScreenFailure("page_changed");
         const crashed = () => windows.crashed.has(id);
         // 이 연결이 붙인 뒤의 렌더러 종료는 연결의 사건이 알린다. 붙이기 전에 죽은 창과 사건이 온 창만 새 연결로 확인한다.
@@ -347,7 +347,12 @@ export class ScreenService {
               (step) => step.effect === "delegated",
             );
             const driver = untilExpired(
-              playwrightDriver(selected.page, session, selected.engine),
+              playwrightDriver(
+                selected.page,
+                session,
+                selected.engine,
+                delegated === true && body.purchaseAssigned === true,
+              ),
               () => signal.aborted,
             );
             if (
@@ -498,6 +503,7 @@ export class ScreenService {
             siteRules,
             op === "screen.screenshot",
             signal,
+            op === "screen.read" && body.purchaseAssigned === true,
           );
           return { tabId: id, openerTabIds: ancestors, ...result };
         } catch (error) {

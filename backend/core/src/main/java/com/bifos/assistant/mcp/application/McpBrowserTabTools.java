@@ -144,7 +144,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
     public Optional<String> paymentTab(McpCaller caller, String requested) {
-        if (refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
+        if (purchase.usesChoice(caller) || refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
             return Optional.empty();
         }
         return tabs.withScreenAccess(caller.user().id(), () -> {
@@ -310,7 +310,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return ownedSites.listUnavailable();
         }
-        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null);
+        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated);
         if (screen == null) {
             return failure;
         }
@@ -354,14 +354,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     if (after == null) {
                         return afterFailure;
                     }
-                    if (after.read().paymentScreen() || after.read().authenticationRequired()) {
+                    if (!purchase.usesChoice(caller) && (after.read().paymentScreen() || after.read().authenticationRequired())) {
                         return actPlan.unexpectedOrder(caller, after.tabId(), outcome, after.read().authenticationRequired());
                     }
                 }
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
-            Optional<PurchaseActOutcome> granted = purchase.act(caller, view, purchaseSteps, handoff, actLog);
+            Optional<PurchaseActOutcome> granted = purchase.usesChoice(caller) ? Optional.empty() : purchase.act(caller, view, purchaseSteps, handoff, actLog);
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get());
             }
@@ -392,16 +392,25 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             failure.putAll(ownedSites.listUnavailable());
             return null;
         }
-        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root);
+        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root, !screenshot && root == null && expectedTab == null);
     }
 
 
     private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
         BrowserScopeRoot root) {
+        return readPage(caller, sites, expectedTab, failure, screenshot, root, false);
+    }
+
+
+    private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
+        BrowserScopeRoot root, boolean assigned) {
         BrowserTabScope scope = caller.browserTabScope();
         ScreenRead screen;
         try {
             screen = screenshot ? tabs.screenshot(caller.user().id(), scope, sites) : tabs.read(caller.user().id(), scope, sites);
+            if (assigned && purchase.usesChoice(caller) && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty()) {
+                screen = purchase.assignedRead(caller, screen, sites);
+            }
         } catch (ApiException ex) {
             log.info("browser page read tool stopped executionId={} kind={}", caller.executionId(), ex.code());
             failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(resources.text(BrowserToolText.DONE_NOT_READ)) : unavailable());

@@ -40,7 +40,7 @@ import java.util.Optional;
 /** 구매 탭 허락이 지키는 조건만 보는지 본다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). */
 class BrowserPurchaseGrantTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
-    private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, null, null, null, RESOURCES);
+    private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, mock(PurchasePreparationGrants.class), null, null, RESOURCES);
 
     private static final String PRODUCT = "https://shop.example.test/products/123";
     private static final Grant GRANT = new Grant(PRODUCT, List.of("검정"), 2, List.of("https://orders.example.test/"), List.of("장바구니"));
@@ -153,6 +153,9 @@ class BrowserPurchaseGrantTest {
         when(preparation.allows(7L, 31L, 40L)).thenReturn(true);
         assertThat(gate.delegated(caller, view, steps, log).refused()).isTrue();
         when(preparation.startedPlan(31L)).thenReturn(true);
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        assertThat(gate.delegated(caller, view, steps, log).refused()).as("새 접수는 계획 시작으로 탭을 맡기지 않는다").isTrue();
+        when(preparation.usesChoice(execution)).thenReturn(false);
         when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(null))).thenReturn(new PageActResult(PageActStatus.DONE, 3, "T1", "CHILD"));
         assertThat(gate.delegated(caller, view, steps, log).refused()).isFalse();
         assertThat(gate.delegated(caller, view, List.of(PageStep.click("e4")), log).refused()).isTrue();

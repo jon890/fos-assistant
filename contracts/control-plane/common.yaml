@@ -159,6 +159,7 @@ components:
         lastChoice:
           $ref: '#/components/schemas/LastChoiceView'
     LastChoiceView:
+      description: 제출 직전 금액이 변하면 변경 전후 금액을 표시한다. 즉시 결제 인상은 같은 개정에서만 확인하고 제출 뒤에는 다시 고르거나 취소할 수 없다.
       type: object
       x-log-fields: [stage, revision]
       required: [stage, revision, expiresAt, intent, candidates, quantity, optionIds, loading, pointsKrw, canPreview, canCommit, canConfirmPrice, canCancel, canRetry]

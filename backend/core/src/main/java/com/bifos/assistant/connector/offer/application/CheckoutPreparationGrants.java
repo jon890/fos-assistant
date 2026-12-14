@@ -8,6 +8,8 @@ import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import java.time.Clock;
+import java.time.Instant;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -26,6 +28,31 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
     private final Clock clock;
     private final PurchaseOrigins origins;
     private final ConnectorApprovalBrowser browsers;
+    private final LastChoiceOffers choices;
+
+
+    @Override
+    public boolean usesChoice(AgentExecution caller) {
+        return choices.usesChoice(caller);
+    }
+
+
+    @Override
+    public Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
+        return choices.bind(caller, tab, since, document, initial);
+    }
+
+
+    @Override
+    public void moving(AgentExecution caller, Bound bound) {
+        choices.move(caller, bound, null);
+    }
+
+
+    @Override
+    public void moved(AgentExecution caller, Bound bound, String next) {
+        choices.move(caller, bound, next);
+    }
 
 
     @Override

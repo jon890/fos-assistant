@@ -2,6 +2,7 @@
 // 다시 만들기: node scripts/dev/generate-page-read.ts
 // 명령 자리에 null(읽기)이나 요소 하나를 다루는 명령(JSON)을, 금융 도메인 자리에 financial-domains.json 을 넣어 식으로 쓴다.
 ((command, limits, financialDomains, readableAddress) => {
+  const purchaseAssigned = command?.purchaseAssigned === true;
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
@@ -351,16 +352,18 @@
     );
   });
   const paymentScreen =
-    paymentSubmit ||
-    (paymentArea &&
-      (hasSecret ||
-        keypad.size > 0 ||
-        Array.from(
-          document.querySelectorAll(
-            "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
-          ),
-        ).some(visible)));
-  const locked = paymentScreen || !readableAddress(location.href);
+    !purchaseAssigned &&
+    (paymentSubmit ||
+      (paymentArea &&
+        (hasSecret ||
+          keypad.size > 0 ||
+          Array.from(
+            document.querySelectorAll(
+              "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
+            ),
+          ).some(visible))));
+  const locked =
+    paymentScreen || !readableAddress(location.href, purchaseAssigned);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
     /^https?:/i.test(address) && !readableAddress(address);
@@ -518,15 +521,15 @@
       row.reason = reason;
     }
     if (
-      !paymentScreen &&
+      (purchaseAssigned ? !locked : !paymentScreen) &&
       !authentication &&
       !protectedTarget(el, true) &&
       !row.disabled &&
       !row.readonly &&
       el.getAttribute("aria-disabled") !== "true" &&
       (!reason || reason === "payment") &&
-      !reserved.test(label) &&
-      !reserved.test(clip(el.innerText)) &&
+      (purchaseAssigned ||
+        (!reserved.test(label) && !reserved.test(clip(el.innerText)))) &&
       !(kind === "editor" && SECRET_LABEL.test(label))
     )
       row.delegatable = true;
@@ -562,7 +565,7 @@
     elements.push(row);
     nodes.push(el);
   }
-  if (command) {
+  if (command && command.op !== "read") {
     const index = elements.findIndex((row) => row.ref === command.ref);
     const row = elements[index];
     const el = nodes[index];
@@ -777,7 +780,7 @@
     elements,
     elements_truncated: more,
   };
-})(__COMMAND__,{"MAX_TEXT":20000,"MAX_ELEMENTS":150,"MAX_HUMAN_EXTRA":30,"MAX_PAYMENT_EXTRA":10,"MAX_REF":9999,"MAX_OPTIONS":100,"MAX_ALL_OPTIONS":400},__FINANCIAL_DOMAINS__,function readableAddress(address        ) {
+})(__COMMAND__,{"MAX_TEXT":20000,"MAX_ELEMENTS":150,"MAX_HUMAN_EXTRA":30,"MAX_PAYMENT_EXTRA":10,"MAX_REF":9999,"MAX_OPTIONS":100,"MAX_ALL_OPTIONS":400},__FINANCIAL_DOMAINS__,function readableAddress(address        , purchaseAssigned = false) {
   const sensitive =
     /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|order[-_.\/]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
   try {
@@ -791,10 +794,13 @@
       ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
       !url.password &&
-      !sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
-      !sensitive.test(decodeURIComponent(url.pathname)) &&
-      !sensitive.test(decodeURIComponent(url.hash)) &&
-      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
+      (purchaseAssigned ||
+        (!sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
+          !sensitive.test(decodeURIComponent(url.pathname)) &&
+          !sensitive.test(decodeURIComponent(url.hash)) &&
+          !Array.from(url.searchParams.keys()).some((key) =>
+            sensitive.test(key),
+          )))
     );
   } catch {
     return false;

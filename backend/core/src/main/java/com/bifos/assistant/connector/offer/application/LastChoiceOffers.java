@@ -27,6 +27,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.function.Function;
@@ -258,6 +260,54 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var binding = drafts.binding(row);
         require(binding.connection().id().equals(listing.connectionId()) && binding.updatedAt().toString().equals(listing.bindingVersion())
             && binding.connection().updatedAt().toString().equals(listing.connectionVersion()));
+    }
+
+
+    /** 실제로 배정된 화면을 처음 읽을 때만 탭을 정한다. 이전 조작의 이동 결과가 없으면 현재 탭으로 추측하지 않는다. */
+    Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
+        if (caller.subtaskId() == null || tab == null || document == null || document.isBlank() || !usesChoice(caller)) {
+            return Optional.empty();
+        }
+        return new TransactionTemplate(transactions).execute(status -> {
+            users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
+            var rows = offers.findOfSubtask(caller.subtaskId());
+            if (rows.isEmpty()) {
+                return Optional.empty();
+            }
+            var row = rows.getLast();
+            if (!row.lastChoice() || row.bindingId() != null || row.actionId() != null || !row.openAt(clock.instant()) && !row.awaitingCheckout()) {
+                return Optional.empty();
+            }
+            var choice = cards.read(row);
+            if (choice.lookupId() == null && choice.intent() == null || !clock.instant().isBefore(choice.expiresAt())
+                || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
+                return Optional.empty();
+            }
+            var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());
+            require(current(caller, state.task()));
+            var previous = choice.tab();
+            if (previous == null && !initial || previous != null && (previous.moving() || !previous.since().equals(since) || !previous.current().equals(tab))) {
+                return Optional.empty();
+            }
+            var next = new LastChoice.Tab(since, previous == null ? tab : previous.first(), tab, document, false);
+            if (!next.equals(previous)) {
+                cards.save(row, choice.withTab(next));
+            }
+            return Optional.of(new Bound(row.publicId(), choice.revision(), tab, since, document));
+        });
+    }
+
+
+    void move(AgentExecution caller, Bound bound, String next) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var state = lock(caller.userId(), bound.offerId(), bound.revision(), null);
+            require(current(caller, state.task()) && state.row().bindingId() == null);
+            var tab = state.choice().tab();
+            require(tab != null && tab.moving() == (next != null) && tab.since().equals(bound.since())
+                && tab.current().equals(bound.tab()) && Objects.equals(tab.document(), bound.document()));
+            cards.save(state.row(), state.choice().withTab(new LastChoice.Tab(tab.since(), tab.first(),
+                next == null ? tab.current() : next, next == null ? tab.document() : null, next == null)));
+        });
     }
 
 

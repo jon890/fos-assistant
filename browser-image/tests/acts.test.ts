@@ -2491,6 +2491,67 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
 });
 
 test(
+  "맡긴 주문서에서만 문구가 다른 결제 단추를 누르고 인증과 비밀 양식은 다시 검사한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({ body: "<html></html>" }),
+      );
+      await page.goto("https://checkout.example.org/payment");
+      const read = async (purchaseAssigned: boolean) =>
+        (await page.evaluate(
+          pageExpression({ op: "read", purchaseAssigned }),
+        )) as {
+          elements: {
+            ref: string;
+            label: string;
+            kind: string;
+            delegatable?: boolean;
+          }[];
+        };
+      for (const label of ["18,900원 결제하기", "주문 확정"]) {
+        await page.setContent(
+          `<button onclick="document.title+='1'">${label}</button>`,
+        );
+        assert.ok(!(await read(false)).elements[0].delegatable);
+        const row = (await read(true)).elements[0];
+        assert.equal(row.delegatable, true);
+        const command = {
+          op: "click",
+          ref: row.ref,
+          kind: row.kind,
+          label: row.label,
+          effect: "delegated",
+          purchaseAssigned: true,
+        };
+        await page.evaluate(pageExpression(command));
+        assert.equal(await page.title(), "1");
+        await page.setContent(
+          `<form><input type="password"><button>${label}</button></form>`,
+        );
+        assert.ok((await read(true)).elements.every((row) => !row.delegatable));
+        await page.setContent(
+          `<h2>앱에서 승인해 주세요</h2><button>${label}</button>`,
+        );
+        assert.equal(
+          ((await page.evaluate(pageExpression(command))) as { ok: boolean })
+            .ok,
+          false,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "구매를 맡겨도 로그인 비밀번호와 결제 비밀번호, 카드번호, 키패드, 추가 인증은 직접 조작하지 않는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
